@@ -42,6 +42,7 @@
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
+#include "llvolumetricclouds.h" // <Vulkanstorm/>
 #include "llheroprobemanager.h"
 
 #include <stack>
@@ -322,6 +323,9 @@ public:
     // <Vulkanstorm> stage L2: the cloud transmittance map (llcloudshadowmap.h)
     void bindCloudShadow(LLGLSLShader& shader) { mCloudShadowMap.bind(shader); }
     LLCloudShadowMap mCloudShadowMap;
+    // stage L7: the volumetric clouds (llvolumetricclouds.h), drawn over the lit sky in the main view and the photos;
+    // the sky's pool and the cloud shadow map ask it whether it draws this frame
+    LLVolumetricClouds mVolumetricClouds;
     // </Vulkanstorm>
     void bindDeferredShaderFast(LLGLSLShader& shader);
     void bindDeferredShader(LLGLSLShader& shader, LLRenderTarget* light_target = nullptr, LLRenderTarget* depth_target = nullptr);
