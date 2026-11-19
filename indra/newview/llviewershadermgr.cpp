@@ -231,6 +231,8 @@ LLGLSLShader            gExposureProgram;
 LLGLSLShader            gExposureProgramNoFade;
 LLGLSLShader            gLuminanceProgram;
 LLGLSLShader            gCloudShadowMapProgram; // <Vulkanstorm/> stage L2
+LLGLSLShader            gAtmosphereTableProgram[ATMOSPHERE_TABLE_PASSES]; // <Vulkanstorm/> stage AT2-1
+LLGLSLShader            gSkyFilterProgram[SKY_FILTER_PASSES]; // <Vulkanstorm/> stage AT2-1
 // <Vulkanstorm> stage L7: the volumetric clouds
 LLGLSLShader            gCloudsVolWeatherProgram;
 LLGLSLShader            gCloudsVolTraceProgram;
@@ -613,6 +615,12 @@ void LLViewerShaderMgr::finalizeShaderList()
     mShaderList.push_back(&gDeferredWLSkyProgram);
     mShaderList.push_back(&gDeferredWLCloudProgram);
     mShaderList.push_back(&gCloudShadowMapProgram); // <Vulkanstorm/> L2: gets the sky uniforms like the clouds
+    // <Vulkanstorm> AT2-1: the EEP filter's passes get the sky uniforms the dome gets (skyV.glsl's, the lighting pass's decode)
+    for (LLGLSLShader& program : gSkyFilterProgram)
+    {
+        mShaderList.push_back(&program);
+    }
+    // </Vulkanstorm>
     mShaderList.push_back(&gCloudsVolTraceProgram); // <Vulkanstorm/> L7: the flat clouds' sky uniforms (light, haze)
     mShaderList.push_back(&gCloudsVolStillProgram); // <Vulkanstorm/>
     mShaderList.push_back(&gDeferredWLMoonProgram);
@@ -1468,6 +1476,16 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gExposureProgramNoFade.unload();
         gLuminanceProgram.unload();
         gCloudShadowMapProgram.unload(); // <Vulkanstorm/>
+        // <Vulkanstorm> AT2-1
+        for (LLGLSLShader& program : gAtmosphereTableProgram)
+        {
+            program.unload();
+        }
+        for (LLGLSLShader& program : gSkyFilterProgram)
+        {
+            program.unload();
+        }
+        // </Vulkanstorm>
         // <Vulkanstorm> stage L7
         gCloudsVolWeatherProgram.unload();
         gCloudsVolTraceProgram.unload();
@@ -2890,6 +2908,51 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         }
         // </Vulkanstorm>
     }
+
+    // <Vulkanstorm> stage AT2-1: the physical atmosphere's table passes and the EEP filter's (llatmosphereluts.cpp). Each is one fragment
+    // pass over a full-screen triangle; the pass is a permutation of one file. The table passes read the `Atmosphere` uniform block
+    // (atmosphereCommonF.glsl, linked as its own unit); the filter's passes are in the sky's group, so they get the dome's uniforms.
+    // Nothing draws with the tables yet: a pass that fails to load only leaves them unbuilt (logged), and the viewer runs as before.
+    if (success)
+    {
+        static const char* table_names[ATMOSPHERE_TABLE_PASSES] = { "Atmosphere Transmittance Table", "Atmosphere Multiple Scattering Split",
+            "Atmosphere Multiple Scattering Table", "Atmosphere Sky Irradiance Split", "Atmosphere Sky Irradiance Table", "Atmosphere Sky View" };
+        for (int i = 0; i < ATMOSPHERE_TABLE_PASSES; ++i)
+        {
+            LLGLSLShader& program = gAtmosphereTableProgram[i];
+            program.mName = table_names[i];
+            program.mShaderFiles.clear();
+            program.clearPermutations();
+            program.addPermutation("AT_PASS", std::to_string(i + 1));
+            program.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
+            program.mShaderFiles.push_back(make_pair("windlight/atmosphereCommonF.glsl", GL_FRAGMENT_SHADER));
+            program.mShaderFiles.push_back(make_pair("windlight/atmosphereTablesF.glsl", GL_FRAGMENT_SHADER));
+            program.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+            if (!program.createShader())
+            {
+                LL_WARNS("ShaderLoading") << program.mName << " failed to load: the atmosphere's tables are not built" << LL_ENDL;
+            }
+        }
+        static const char* filter_names[SKY_FILTER_PASSES] = { "Sky Filter Tables", "Sky Cast Light Rows", "Sky Cast Light" };
+        for (int i = 0; i < SKY_FILTER_PASSES; ++i)
+        {
+            LLGLSLShader& program = gSkyFilterProgram[i];
+            program.mName = filter_names[i];
+            program.mShaderFiles.clear();
+            program.clearPermutations();
+            program.addPermutation("SF_PASS", std::to_string(i + 1));
+            program.mFeatures.hasSrgb = true;
+            program.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
+            program.mShaderFiles.push_back(make_pair("windlight/skyFilterF.glsl", GL_FRAGMENT_SHADER));
+            program.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+            program.mShaderGroup = LLGLSLShader::SG_SKY;
+            if (!program.createShader())
+            {
+                LL_WARNS("ShaderLoading") << program.mName << " failed to load: the sky filter's tables are not built" << LL_ENDL;
+            }
+        }
+    }
+    // </Vulkanstorm>
 
     if (success)
     {
