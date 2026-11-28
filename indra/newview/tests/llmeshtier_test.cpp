@@ -82,6 +82,14 @@ int main()
     const Obj unrigged_attachment{&self_av, false};
     const Obj rigged_attachment{&self_av, false};
     const Obj hud{&self_av, false};
+    // a chain deeper than the bound is not followed
+    std::vector<Obj> chain;
+    chain.reserve(MAX_PARENT_DEPTH + 8);
+    chain.push_back({nullptr, true});
+    for (int i = 0; i < MAX_PARENT_DEPTH + 6; ++i)
+    {
+        chain.push_back({&chain.back(), false});
+    }
     const Obj child_prim{&unrigged_attachment, false};
     const Obj grandchild_prim{&child_prim, false};
     const Obj animesh_child{&rigged_attachment, false};
@@ -89,12 +97,14 @@ int main()
     const Obj others_child{&others_attachment, false};
     const Obj rezzed_prim{nullptr, false};
     const Obj rezzed_child{&rezzed_prim, false};
-    check(under_self(&unrigged_attachment), "an unrigged attachment is tier 1");
-    check(under_self(&rigged_attachment), "a rigged attachment is tier 1");
-    check(under_self(&hud), "a HUD attachment is tier 1");
+    check(under_self(&unrigged_attachment), "a child of the self avatar is tier 1 (chain walk, depth 1)");
+    check(under_self(&rigged_attachment), "a second child of the self avatar is tier 1 (chain walk, depth 1)");
+    check(under_self(&hud), "a third child of the self avatar is tier 1 (chain walk, depth 1)");
+    check(under_self(&chain[MAX_PARENT_DEPTH]), "an ancestor at the depth bound is still found");
+    check(!under_self(&chain.back()), "a chain deeper than the bound is not followed, so it ends");
     check(under_self(&child_prim), "a child prim of an attachment is tier 1");
     check(under_self(&grandchild_prim), "a deeper child prim is tier 1");
-    check(under_self(&animesh_child), "a prim of an animesh attached to self is tier 1");
+    check(under_self(&animesh_child), "a grandchild reached through a second child is tier 1 (chain walk, depth 2)");
     check(!under_self(&others_attachment), "an attachment of another avatar is tier 2");
     check(!under_self(&others_child), "a child prim of another avatar's attachment is tier 2");
     check(!under_self(&rezzed_prim), "a rezzed prim is tier 2");
@@ -111,6 +121,9 @@ int main()
     std::vector<Req> w = sample();
     orderForHandOff(w.begin(), w.end(), 4, rank_of);
     check(ids_are(w, {5, 2, 4, 0}), "a partial order places the first ones in order");
+    std::vector<Req> z = sample();
+    orderForHandOff(z.begin(), z.end(), 0, rank_of);
+    check(ids_are(z, {0, 1, 2, 3, 4, 5, 6, 7}), "a count of 0 leaves the list as it is");
     orderForHandOff(w.begin(), w.end(), 100, rank_of);
     check(ids_are(w, {5, 2, 4, 0, 3, 1, 6, 7}), "a count above the size is clamped");
 
@@ -122,6 +135,20 @@ int main()
     check(handOffCount(3, HANDOFF_CAP, 20) == 3, "tier 1 never waits for a free place");
     check(handOffCount(3, HANDOFF_CAP, 15) == 8, "tier 1 and the free places for the others");
     check(HANDOFF_CAP == 20, "the cap is 20");
+    check(handOffCap(0) == 40 && handOffCap(10) == 40 && handOffCap(10) == HANDOFF_CAP + 20, "the backlog is at least 20");
+    check(handOffCap(32) == 20 + 64, "the backlog is twice the connection limit when that is more than 20");
+    // slot accounting: in flight plus the runnable part of the queues, delayed ones take no place
+    {
+        OwnFirstQueue<Q> backlog;
+        for (int i = 0; i < 30; ++i)
+        {
+            backlog.push({i % 3 == 0, i});   // ids that are multiples of 5 stand for delayed requests
+        }
+        const std::size_t runnable = backlog.countIf([](const Q& r) { return r.mId % 5 != 0; });
+        check(runnable == 24, "countIf leaves the delayed requests out");
+        check(handOffCount(0, handOffCap(16), 20 + runnable) == 52 - 44, "the free places count in flight and the runnable backlog only");
+        check(handOffCount(0, handOffCap(16), 20 + backlog.size()) == 52 - 50, "counting the delayed ones would take places they do not use");
+    }
 
     // the own-first queue
     OwnFirstQueue<Q> q;
@@ -134,6 +161,11 @@ int main()
     check(q.size() == 5 && q.hasOwn(), "the queue counts both tiers");
     check(q.anyOf([](const Q& r) { return r.mId == 4; }), "anyOf sees tier 2");
     check(q.anyOf([](const Q& r) { return r.mId == 5; }), "anyOf sees tier 1");
+    check(q.anyFront([](const Q& r) { return r.mId == 3; }) && q.anyFront([](const Q& r) { return r.mId == 1; }),
+          "anyFront sees the first request of each tier");
+    check(!q.anyFront([](const Q& r) { return r.mId == 4; }) && !q.anyFront([](const Q& r) { return r.mId == 5; }),
+          "anyFront does not look behind the fronts");
+    check(q.countIf([](const Q& r) { return r.mId != 2; }) == 4, "countIf counts both tiers (delayed ones left out)");
     int order[5];
     for (int i = 0; i < 5; ++i)
     {
@@ -143,6 +175,14 @@ int main()
     check(order[0] == 3 && order[1] == 5 && order[2] == 1 && order[3] == 2 && order[4] == 4,
           "the queue serves tier 1 first, arrival order inside a tier");
     check(q.empty(), "the queue is empty after its last pop");
+
+    // a retry is a copy of the failed request: it keeps its tier, so a tier-1 retry goes before waiting tier-2 ones
+    q.push({false, 30});
+    Q failed{true, 31};
+    q.push(Q(failed));   // the retry of a tier-1 request, queued again behind a tier-2 one
+    check(q.front().mId == 31 && q.front().mOwn, "a retry keeps its tier and goes first");
+    q.pop();
+    q.pop();
 
     q.push({false, 10});
     q.push({false, 11});

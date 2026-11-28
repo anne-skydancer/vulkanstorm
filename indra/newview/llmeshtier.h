@@ -21,9 +21,21 @@
 
 namespace LLMeshTier
 {
-    // At most this many requests are handed to llcorehttp at once (owner, 2026-11-28; it replaces the high-water
-    // mark of about 80).  The rest wait in the viewer's own list, where the priority still counts.
+    // At most this many requests are in flight at once (owner, 2026-11-28; it replaces the high-water mark of about
+    // 80).  The rest wait in the viewer's own list, where the priority still counts.
     constexpr std::size_t HANDOFF_CAP = 20;
+
+    // The most requests that are handed over and not finished (in flight, plus the backlog in the repo thread's
+    // queues): the 20 in flight and a backlog of max(20, 2 * connection limit), so that the pipeline (2 * the
+    // connection limit of the policy class, depth 5) stays full at a low frame rate.
+    constexpr std::size_t handOffCap(std::size_t connection_limit)
+    {
+        const std::size_t backlog = 2 * connection_limit > HANDOFF_CAP ? 2 * connection_limit : HANDOFF_CAP;
+        return HANDOFF_CAP + backlog;
+    }
+
+    // A chain of parents longer than this is not followed (a cycle cannot be ruled out in the scene graph).
+    constexpr int MAX_PARENT_DEPTH = 32;
 
     // True if one of the ancestors of the object is the agent's own avatar.  parent(node) gives the parent
     // (nullptr at the top); is_self_avatar(node) says whether a node is the agent's own avatar.  An attachment's
@@ -32,7 +44,8 @@ namespace LLMeshTier
     template <class Node, class ParentFn, class SelfAvatarFn>
     bool isUnderSelf(const Node* node, ParentFn parent, SelfAvatarFn is_self_avatar)
     {
-        for (const Node* up = node ? parent(node) : nullptr; up; up = parent(up))
+        const Node* up = node ? parent(node) : nullptr;
+        for (int depth = 0; up && depth < MAX_PARENT_DEPTH; ++depth, up = parent(up))
         {
             if (is_self_avatar(up))
             {
@@ -82,6 +95,10 @@ namespace LLMeshTier
         {
             count = n;
         }
+        if (count == 0)
+        {
+            return;
+        }
         std::partial_sort(first, first + static_cast<std::ptrdiff_t>(count), last,
                           [&rank](const auto& a, const auto& b) { return before(rank(a), rank(b)); });
     }
@@ -107,6 +124,20 @@ namespace LLMeshTier
         const T& front() const { return mOwn.empty() ? mOther.front() : mOwn.front(); }
         void pop() { (mOwn.empty() ? mOther : mOwn).pop_front(); }
         void pop_front() { pop(); }
+
+        // true if the first request of either tier matches (the ones a pass would serve next)
+        template <class Pred>
+        bool anyFront(Pred pred) const
+        {
+            return (!mOwn.empty() && pred(mOwn.front())) || (!mOther.empty() && pred(mOther.front()));
+        }
+
+        template <class Pred>
+        std::size_t countIf(Pred pred) const
+        {
+            return static_cast<std::size_t>(std::count_if(mOwn.begin(), mOwn.end(), pred)
+                                            + std::count_if(mOther.begin(), mOther.end(), pred));
+        }
 
         template <class Pred>
         bool anyOf(Pred pred) const
