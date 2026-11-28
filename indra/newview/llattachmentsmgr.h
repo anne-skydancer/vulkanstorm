@@ -129,12 +129,21 @@ public:
     // The outfit check takes this item off to wear it again: keep its COF link
     bool isOutfitRewear(const LLUUID& inv_item_id) const;
 
-    // Called by LLAgent when an arrival is complete (login or teleport): arms the outfit check
-    void onTeleportFinished();
+    // Called by LLAgent when a teleport (or the login) finished.  region_changed: the agent really moved
+    // into another region, which arms the outfit check; a local teleport leaves everything as it is.
+    void onTeleportFinished(bool region_changed);
+    // Called by LLAgent when a teleport failed or was cancelled
+    void onTeleportFailed();
+    // Called by LLAgent when the agent crosses into a neighbour region (not a teleport)
+    void onRegionCrossed();
+    // Take the item's object off by item (DetachAttachmentIntoInv), never touching the COF.  Only for an item
+    // that has a local object; false when nothing was sent.
+    static bool detachAttachmentByItem(const LLUUID& item_id);
     // Called by LLAgent when the server starts a teleport the viewer did not ask for
     void onServerTeleportStart();
     // Teleport gate, called by LLAgent::startTeleportRequest.  True: hold the teleport (the state is set to
-    // TELEPORT_PENDING by the caller and the request is re-issued from onIdle when the outfit is ready)
+    // TELEPORT_PENDING by the caller and the request is re-issued from onIdle when the outfit is ready,
+    // after 10 s the user is asked)
     bool holdTeleport();
     bool isGateHolding() const { return mGateHolding; }
 
@@ -179,6 +188,7 @@ private:
     LLTimer mCOFLinkBatchTimer;
     // Attachments that have pending COF link creation
     std::set<LLUUID> mPendingAttachLinks;
+    std::map<LLUUID, F64> mPendingLinkTimes;        // item -> when its COF link was requested
 
     // ---- Outfit check ----
     struct OutfitScan
@@ -202,8 +212,8 @@ private:
     void checkOutfit();
     void refuseOutfitItem(const LLUUID& item_id, bool rlv);
     void showRefusedNotice();
-    void outfitRequestExpired(const LLUUID& inv_item_id);
-    S32 countOutfitNotReady();
+    bool isOutfitTrafficBusy() const;
+    S32 countOutfitNotReady(bool& cannot_judge);
     bool isOutfitReadyForTeleport();
     void gateIdle();
     void endGate();
@@ -213,6 +223,7 @@ private:
     F64 mOutfitArmTime = 0.0;
     F64 mLastArrivalTime = 0.0;
     F64 mNextOutfitScan = 0.0;
+    F64 mRegionCrossTime = -1000.0;                 // when the agent last crossed into a neighbour region
     S32 mLoggedCof = -1, mLoggedWorn = -1, mLoggedPhantom = -1, mLoggedMissing = -1;
     std::map<LLUUID, LLOutfitCheck::RetryState> mOutfitStates;
     std::map<LLUUID, F64> mOutfitRewear;            // item -> when it was taken off for the re-wear
@@ -224,6 +235,7 @@ private:
     bool mGateForced = false;                       // RLVa forced teleport: goes after the limit
     bool mGateOverride = false;                     // the user chose "Teleport anyway"
     bool mGateNoticeShown = false;
+    bool mGateWarned = false;                       // the forced-teleport warning was given
     F64 mGateStart = 0.0;
     LLNotificationPtr mGateNotice;
 };

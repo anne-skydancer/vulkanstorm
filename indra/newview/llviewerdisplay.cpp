@@ -339,8 +339,15 @@ static void update_tp_display(bool minimized)
         case LLAgent::TELEPORT_PENDING:
         {
             gTeleportDisplayTimer.reset();
-            const std::string& msg = LLAgent::sTeleportProgressMessages[
-                LLAttachmentsMgr::instance().isGateHolding() ? "outfit_pending" : "pending"];
+            std::string msg;
+            if (LLAttachmentsMgr::instance().isGateHolding())
+            {
+                msg = LLAgent::sTeleportProgressMessages["outfit_pending"];
+            }
+            if (msg.empty())    // no translation of the outfit message: fall back to the plain one
+            {
+                msg = LLAgent::sTeleportProgressMessages["pending"];
+            }
             if (!minimized)
             {
                 // <FS:PP> Speed optimisation
