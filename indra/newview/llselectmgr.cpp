@@ -5400,6 +5400,66 @@ void LLSelectMgr::sendDetach()
     }
 // [/RLVa:KB]
 
+    // Own attachments the current region did not announce (phantoms of an earlier region) have a local ID the
+    // region may have given to another object: they are taken off by item, and only the others go by local ID.
+    struct CollectPhantoms : public LLSelectedNodeFunctor
+    {
+        std::vector<LLUUID> mItems;
+        S32 mOthers = 0;
+        bool apply(LLSelectNode* node) override
+        {
+            LLViewerObject* objectp = node->getObject();
+            if (objectp && objectp->isAttachment() && objectp->permYouOwner() && node->mItemID.notNull()
+                && !LLAttachmentsMgr::isAnnouncedByCurrentRegion(objectp))
+            {
+                mItems.push_back(node->mItemID);
+            }
+            else
+            {
+                ++mOthers;
+            }
+            return true;
+        }
+    } phantoms;
+    mSelectedObjects->applyToRootNodes(&phantoms);
+    if (!phantoms.mItems.empty())
+    {
+        for (const LLUUID& item_id : phantoms.mItems)
+        {
+            LLAttachmentsMgr::instance().onDetachRequested(item_id);
+            LLAttachmentsMgr::detachAttachmentByItem(item_id);
+        }
+        if (phantoms.mOthers == 0)
+        {
+            return;
+        }
+        // Mixed selection: the announced ones by local ID, as before
+        struct SendAnnounced : public LLSelectedNodeFunctor
+        {
+            LLMessageSystem* mMsg;
+            bool apply(LLSelectNode* node) override
+            {
+                LLViewerObject* objectp = node->getObject();
+                if (objectp && !(objectp->isAttachment() && objectp->permYouOwner() && node->mItemID.notNull()
+                    && !LLAttachmentsMgr::isAnnouncedByCurrentRegion(objectp)))
+                {
+                    mMsg->nextBlockFast(_PREHASH_ObjectData);
+                    mMsg->addU32Fast(_PREHASH_ObjectLocalID, objectp->getLocalID());
+                    LLAttachmentsMgr::instance().onDetachRequested(node->mItemID);
+                }
+                return true;
+            }
+        } announced;
+        announced.mMsg = gMessageSystem;
+        gMessageSystem->newMessage("ObjectDetach");
+        gMessageSystem->nextBlockFast(_PREHASH_AgentData);
+        gMessageSystem->addUUIDFast(_PREHASH_AgentID, gAgent.getID());
+        gMessageSystem->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
+        mSelectedObjects->applyToRootNodes(&announced);
+        gMessageSystem->sendReliable(gAgent.getRegionHost());
+        return;
+    }
+
     sendListToRegions(
         "ObjectDetach",
         packAgentAndSessionID,

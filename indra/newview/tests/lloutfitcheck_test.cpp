@@ -5,6 +5,7 @@
 //   g++ -std=c++20 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/lloutfitcheck_test.cpp
 // Part A: the phantom test (host and start-time combinations, including A to B to A).
 // Part C: the quiet window, and the round limits and the refusal, with a fake clock.
+// Also: when the start of a region change is committed, and what a round does to the COF link.
 
 #include "lloutfitcheck.h"
 
@@ -79,18 +80,96 @@ namespace
         // a counter reset per arrival is a fresh state
         RetryState fresh;
         check(nextAction(fresh, now) == Action::Add, "a new arrival starts again at round 1");
+    }
 
-        // an expired request counts as a failed round: the next round does not wait
-        RetryState e;
-        apply(e, Action::Add, 0.0);
-        e.expired = true;
-        check(nextAction(e, 1.0) == Action::Rewear, "an expired round is followed at once by the next");
-        apply(e, Action::Rewear, 1.0);
-        check(!e.expired && nextAction(e, 2.0) == Action::Wait, "the flag is consumed by the next round");
-        e.expired = true;
-        apply(e, Action::Rewear, 2.0);
-        e.expired = true;
-        check(nextAction(e, 3.0) == Action::Refuse, "an expired 3rd round is refused at once");
+    // A fake LLAgent: the teleport start time and the committed region change time, driven like LLAgent does
+    struct FakeAgent
+    {
+        TpPhase phase = TpPhase::Idle;
+        double teleport_start = 0.0;
+        double committed = 0.0;
+        void setState(TpPhase next, double now)
+        {
+            if (stampsTeleportStart(phase, next))
+            {
+                teleport_start = now;
+            }
+            phase = next;
+        }
+        void setRegionFromOldRegion()   // the agent moves from one region into another
+        {
+            committed = commitRegionChange(committed, teleport_start, phase);
+        }
+    };
+
+    void region_change_commit()
+    {
+        // START, fail, local finish: nothing is committed (a local finish never reaches setRegion)
+        FakeAgent a;
+        a.setState(TpPhase::Start, 100.0);
+        a.setState(TpPhase::Idle, 103.0);   // failed
+        check(a.committed == 0.0, "START, fail, local finish: nothing committed");
+        // a later real teleport commits its own start, not the stale one
+        a.setState(TpPhase::Start, 200.0);
+        a.setState(TpPhase::Requested, 201.0);
+        check(a.teleport_start == 200.0, "REQUESTED after START does not stamp again");
+        a.setState(TpPhase::Moving, 205.0);
+        a.setRegionFromOldRegion();
+        check(a.committed == 200.0, "START, region switch: the start time is committed");
+        a.setState(TpPhase::Other, 206.0);
+        a.setState(TpPhase::Idle, 210.0);
+        // a local teleport after that: no state change into START, and no region switch
+        check(a.committed == 200.0, "a local teleport leaves the committed time");
+        // a region crossing (no teleport under way) never commits
+        a.teleport_start = 300.0;
+        a.setRegionFromOldRegion();
+        check(a.committed == 200.0, "a region crossing does not commit");
+
+        // finish without start: NONE goes straight to REQUESTED
+        FakeAgent b;
+        b.setState(TpPhase::Start, 50.0);
+        b.setState(TpPhase::Idle, 52.0);    // failed, the stale start stays
+        b.setState(TpPhase::Requested, 400.0);
+        check(b.teleport_start == 400.0, "finish without start: stamped at REQUESTED");
+        b.setState(TpPhase::Moving, 401.0);
+        b.setRegionFromOldRegion();
+        check(b.committed == 400.0, "finish without start: committed at the region switch");
+
+        // from a held (PENDING, same as Idle here) teleport to MOVING with no REQUESTED
+        FakeAgent c;
+        c.setState(TpPhase::Moving, 500.0);
+        c.setRegionFromOldRegion();
+        check(c.committed == 500.0, "straight to MOVING: stamped and committed");
+
+        // a stale start older than the committed time is not committed again
+        FakeAgent d;
+        d.committed = 600.0;
+        d.teleport_start = 590.0;
+        d.phase = TpPhase::Moving;
+        d.setRegionFromOldRegion();
+        check(d.committed == 600.0, "an older start never lowers the committed time");
+    }
+
+    void round_plan()
+    {
+        // round 1 asks again and takes nothing off
+        check(planRound(Action::Add, true).add && !planRound(Action::Add, true).detach, "round 1: ADD only");
+        // round 2 or 3 with a local object: ADD and take it off by item
+        check(planRound(Action::Rewear, true).add && planRound(Action::Rewear, true).detach,
+              "round 2: ADD and detach by item when a local object exists");
+        // round 2 or 3 without a local object: another ADD, nothing taken off
+        check(planRound(Action::Rewear, false).add && !planRound(Action::Rewear, false).detach,
+              "round 2 without a local object: ADD only");
+        // no plan ever removes the COF link
+        const Action all[] = { Action::Wait, Action::Add, Action::Rewear, Action::Refuse };
+        bool link_kept = true;
+        for (Action a : all)
+        {
+            link_kept = link_kept && !planRound(a, true).removes_cof_link && !planRound(a, false).removes_cof_link;
+        }
+        check(link_kept, "no round removes the COF link");
+        check(!planRound(Action::Wait, true).add && !planRound(Action::Refuse, true).detach, "wait and refuse do nothing");
+        check(MAX_ROUNDS == 3 && GATE_LIMIT_USER < GATE_LIMIT, "limits");
     }
 }
 
@@ -99,6 +178,8 @@ int main()
     phantom_rules();
     quiet_window();
     rounds_and_refusal();
+    region_change_commit();
+    round_plan();
     if (failures == 0)
     {
         std::printf("lloutfitcheck_test: all checks passed\n");

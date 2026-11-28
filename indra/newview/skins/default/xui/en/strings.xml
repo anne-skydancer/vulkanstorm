@@ -1404,6 +1404,7 @@ If you continue to receive this message, please contact Second Life support for 
 	<!-- Viewer menu -->
 	<string name="AcquiredItems">Acquired Items</string>
 	<string name="Cancel">Cancel</string>
+	<string name="OutfitForcedTeleportWarning">Warning: a forced teleport started while your outfit was still attaching.</string>
 	<string name="UploadingCosts">Uploading [NAME] costs L$ [AMOUNT]</string>
 	<string name="UnknownFileExtension">
 		Unknown file extension .%s
