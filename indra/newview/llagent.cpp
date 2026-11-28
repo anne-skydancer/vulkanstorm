@@ -39,6 +39,7 @@
 #include "llagentui.h"
 #include "llappearancemgr.h"
 #include "llattachmentsmgr.h"
+#include "lloutfitcheck.h"
 #include "llanimationstates.h"
 #include "llavatarappearancedefines.h"
 #include "llcallingcard.h"
@@ -171,6 +172,9 @@ public:
 
     virtual bool canRestartTeleport();
 
+    // True when the destination is known to lie in this region (the outfit gate has nothing to wait for)
+    virtual bool isWithinRegion(const LLViewerRegion*) const { return false; }
+
     virtual void startTeleport() = 0;
     virtual void restartTeleport();
 
@@ -234,6 +238,8 @@ public:
     virtual void toOstream(std::ostream& os) const;
 
     virtual bool canRestartTeleport();
+
+    virtual bool isWithinRegion(const LLViewerRegion* regionp) const;
 
     virtual void startTeleport();
     virtual void restartTeleport();
@@ -1191,6 +1197,20 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
                                              << LL_ENDL;
         if (mRegionp)
         {
+            // The region really changes during a teleport: that is when its start time counts as the start of
+            // the region change (a local, failed or cancelled teleport never gets here).  A region crossing
+            // is left alone.
+            const LLOutfitCheck::TpPhase phase = teleportPhase(mTeleportState);
+            if (LLOutfitCheck::tpInFlight(phase))
+            {
+                mRegionChangeStartTime = LLOutfitCheck::commitRegionChange(mRegionChangeStartTime, mTeleportStartTime, phase);
+                mTeleportChangedRegion = true;
+            }
+            else
+            {
+                LLAttachmentsMgr::instance().onRegionCrossed();
+            }
+
             // NaCl - Antispam Registry clear anti-spam queues when changing regions
             NACLAntiSpamRegistry::instance().purgeAllQueues();
             // NaCl End
@@ -1238,6 +1258,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
         else
         {
             // First time initialization.
+            mTeleportChangedRegion = true;
             // We've changed regions, we're now going to change our agent coordinate frame.
             mAgentOriginGlobal = regionp->getOriginGlobal();
 
@@ -4949,10 +4970,12 @@ void LLAgent::startTeleportRequest()
             LL_INFOS("Teleport") << "Maturity preference not synced yet, setting teleport state to TELEPORT_PENDING" << LL_ENDL;
             setTeleportState(TELEPORT_PENDING);
         }
-        else if (LLAttachmentsMgr::instance().holdTeleport())
+        else if ((mTeleportState == TELEPORT_NONE || mTeleportState == TELEPORT_PENDING)
+                 && !mTeleportRequest->isWithinRegion(mRegionp)
+                 && LLAttachmentsMgr::instance().holdTeleport())
         {
             // Own attachments must not get lost along the way: wait until the outfit is attached.
-            // LLAttachmentsMgr::onIdle starts the request again when it is ready, or asks after 30 s.
+            // LLAttachmentsMgr::onIdle starts the request again when it is ready, or asks the user after a while.
             gTeleportDisplay = true;
             LL_INFOS("Teleport") << "Outfit still attaching, setting teleport state to TELEPORT_PENDING" << LL_ENDL;
             setTeleportState(TELEPORT_PENDING);
@@ -4981,13 +5004,10 @@ void LLAgent::startTeleportRequest()
 void LLAgent::handleTeleportFinished()
 {
     LL_INFOS("Teleport") << "Agent handling teleport finished." << LL_ENDL;
-    // The region has changed (this also runs for the login arrival): objects announced before this teleport
-    // began are not the new region's.  A teleport that failed or was cancelled never gets here.
-    if (mTeleportStartTime > mRegionChangeStartTime)
-    {
-        mRegionChangeStartTime = mTeleportStartTime;
-    }
-    LLAttachmentsMgr::instance().onTeleportFinished();
+    // This also runs for the login arrival, for a local teleport and after a failed one.  The start of the
+    // region change is committed in setRegion, only when the region really changed (mTeleportChangedRegion).
+    LLAttachmentsMgr::instance().onTeleportFinished(mTeleportChangedRegion);
+    mTeleportChangedRegion = false;
     if (mTPNeedsNeabyChatSeparator)
     {
         // parcel is ready at this point
@@ -5033,6 +5053,7 @@ void LLAgent::handleTeleportFinished()
 void LLAgent::handleTeleportFailed()
 {
     LL_WARNS("Teleport") << "Agent handling teleport failure!" << LL_ENDL;
+    LLAttachmentsMgr::instance().onTeleportFailed();
     if(LLVoiceClient::instanceExists())
     {
         LLVoiceClient::getInstance()->setHidden(false);
@@ -5570,6 +5591,40 @@ LLAgent::ETeleportState LLAgent::getTeleportState() const
 //  teleportRequest(region_handle, pos_local, getTeleportKeepsLookAt());
 //}
 
+// static
+LLOutfitCheck::TpPhase LLAgent::teleportPhase(ETeleportState state)
+{
+    switch (state)
+    {
+        case TELEPORT_NONE:
+        case TELEPORT_PENDING:
+            return LLOutfitCheck::TpPhase::Idle;
+        case TELEPORT_START:
+            return LLOutfitCheck::TpPhase::Start;
+        case TELEPORT_REQUESTED:
+            return LLOutfitCheck::TpPhase::Requested;
+        case TELEPORT_MOVING:
+            return LLOutfitCheck::TpPhase::Moving;
+        default:
+            return LLOutfitCheck::TpPhase::Other;
+    }
+}
+
+bool LLAgent::hasHeldTeleport()
+{
+    return mTeleportState == TELEPORT_PENDING && hasPendingTeleportRequest();
+}
+
+void LLAgent::resumeHeldTeleport()
+{
+    // Wait for the maturity sync (its callback starts the request): no repeat of the start every frame
+    if (!isMaturityPreferenceSyncedWithServer())
+    {
+        return;
+    }
+    startTeleportRequest();
+}
+
 void LLAgent::setTeleportState(ETeleportState state)
 {
     if (mTeleportRequest && (state != TELEPORT_NONE) && (mTeleportRequest->getStatus() == LLTeleportRequest::kFailed))
@@ -5584,7 +5639,7 @@ void LLAgent::setTeleportState(ETeleportState state)
                           << " Previous state: "
                           << teleportStateName(mTeleportState) << "(" << mTeleportState << ")"
                           << LL_ENDL;
-    if (state == TELEPORT_START && mTeleportState != TELEPORT_START)
+    if (LLOutfitCheck::stampsTeleportStart(teleportPhase(mTeleportState), teleportPhase(state)))
     {
         mTeleportStartTime = LLTimer::getTotalSeconds();
     }
@@ -6333,6 +6388,11 @@ void LLTeleportRequestViaLocation::toOstream(std::ostream& os) const
 {
     os << "mPosGlobal " << mPosGlobal << " ";
     LLTeleportRequest::toOstream(os);
+}
+
+bool LLTeleportRequestViaLocation::isWithinRegion(const LLViewerRegion* regionp) const
+{
+    return regionp && LLWorld::getInstance()->getRegionFromPosGlobal(mPosGlobal) == regionp;
 }
 
 bool LLTeleportRequestViaLocation::canRestartTeleport()

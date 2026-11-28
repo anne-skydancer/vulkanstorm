@@ -43,6 +43,9 @@
 #include "llnotificationsutil.h"
 #include "llnotifications.h"
 #include "lltimer.h"
+#include "llviewercontrol.h"
+#include "llviewerwindow.h"
+#include "lltrans.h"
 // [RLVa:KB] - Checked: 2011-05-22 (RLVa-1.3.1a)
 #include "rlvactions.h"
 #include "rlvlocks.h"
@@ -100,12 +103,6 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
         return true;
     }
 
-    if (isRequestPendingToSend(item_id))
-    {
-        // Queued and held (a teleport is under way): a second entry would send it twice
-        return true;
-    }
-
     LL_DEBUGS("Avatar") << "ATT adding attachment to mPendingAttachments "
                         << (item ? item->getName() : "UNKNOWN") << " id " << item_id << LL_ENDL;
 
@@ -132,6 +129,18 @@ bool LLAttachmentsMgr::addAttachmentRequest(const LLUUID& item_id,
         attachment.mAdd = true;
     }
 // [/RLVa:KB]
+
+    // Queued and held (a teleport is under way): a second entry would send it twice.  The newer request
+    // replaces it when the attachment point or the mode differs.
+    for (AttachmentsInfo& queued : mPendingAttachments)
+    {
+        if (queued.mItemID == item_id)
+        {
+            queued = attachment;
+            mAttachmentRequests.addTime(item_id);
+            return true;
+        }
+    }
 
     mPendingAttachments.push_back(attachment);
 
@@ -373,6 +382,7 @@ void LLAttachmentsMgr::linkRecentlyArrivedAttachments()
                 {
                     LLAppearanceMgr::instance().addCOFItemLink(id_item, cb);
                     mPendingAttachLinks.insert(id_item);
+                    mPendingLinkTimes[id_item] = LLTimer::getTotalSeconds();
                 }
             }
         }
@@ -393,6 +403,7 @@ bool LLAttachmentsMgr::getPendingAttachments(std::set<LLUUID>& ids) const
 void LLAttachmentsMgr::clearPendingAttachmentLink(const LLUUID& idItem)
 {
     mPendingAttachLinks.erase(idItem);
+    mPendingLinkTimes.erase(idItem);
 }
 
 void LLAttachmentsMgr::onRegisterAttachmentComplete(const LLUUID& id_item_link)
@@ -486,8 +497,6 @@ void LLAttachmentsMgr::expireOldAttachmentRequests()
             LL_WARNS("Avatar") << "ATT expiring request for attachment "
                                 << (item ? item->getName() : "UNKNOWN") << " item_id " << curr_it->first
                                 << " after " << MAX_ATTACHMENT_REQUEST_LIFETIME << " seconds" << LL_ENDL;
-            // The round of the outfit check that sent it has failed
-            outfitRequestExpired(curr_it->first);
             mAttachmentRequests.erase(curr_it);
         }
     }
@@ -772,10 +781,27 @@ void LLAttachmentsMgr::armOutfitCheck(bool new_arrival, bool settled)
     }
 }
 
-void LLAttachmentsMgr::onTeleportFinished()
+void LLAttachmentsMgr::onTeleportFinished(bool region_changed)
 {
+    if (!region_changed)
+    {
+        // A local teleport (or one that failed): the region and its objects are the same, so are the rounds
+        LL_INFOS("Outfit") << "OUTFIT teleport finished without a region change, not armed" << LL_ENDL;
+        return;
+    }
     LL_INFOS("Outfit") << "OUTFIT armed after arrival" << LL_ENDL;
     armOutfitCheck(true, false);
+}
+
+void LLAttachmentsMgr::onTeleportFailed()
+{
+    mTeleportedWhileLoading = false;
+}
+
+void LLAttachmentsMgr::onRegionCrossed()
+{
+    // The new region announces our attachments after a moment: the gate does not judge before that
+    mRegionCrossTime = LLTimer::getTotalSeconds();
 }
 
 void LLAttachmentsMgr::onServerTeleportStart()
@@ -788,20 +814,11 @@ void LLAttachmentsMgr::onServerTeleportStart()
     }
 }
 
-void LLAttachmentsMgr::outfitRequestExpired(const LLUUID& inv_item_id)
-{
-    auto it = mOutfitStates.find(inv_item_id);
-    if (it != mOutfitStates.end())
-    {
-        LL_INFOS("Outfit") << "OUTFIT request expired item " << inv_item_id << " round " << it->second.rounds << LL_ENDL;
-        it->second.expired = true;
-    }
-}
-
 void LLAttachmentsMgr::refuseOutfitItem(const LLUUID& item_id, bool rlv)
 {
     LLOutfitCheck::RetryState& state = mOutfitStates[item_id];
     state.refused = true;
+    mAttachmentRequests.removeTime(item_id);    // a refused item never holds the gate or the COF link batch
     mOutfitRefused.push_back({ item_id, rlv });
     if (rlv)
     {
@@ -839,6 +856,7 @@ void LLAttachmentsMgr::showRefusedNotice()
     }
     LLSD args;
     args["ITEMS"] = names;
+    args["ATTEMPTS"] = LLOutfitCheck::MAX_ROUNDS;
     LLNotificationsUtil::add(region_reason && rlv_reason ? "OutfitItemsRefusedMixed"
                                                          : (rlv_reason ? "OutfitItemsBlocked" : "OutfitItemsRefused"), args);
     mOutfitRefused.clear();
@@ -937,12 +955,13 @@ void LLAttachmentsMgr::checkOutfit()
                 continue;
             }
             work_left = true;
-            if (action == LLOutfitCheck::Action::Rewear)
+            // Round 2 and 3: take a held object off and wear it again by item, keeping the COF link.  An item with
+            // no local object (or one that cannot be taken off) gets another ADD, which was sent above.
+            const bool has_local_object = isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id);
+            if (LLOutfitCheck::planRound(action, has_local_object).detach)
             {
-                // Take it off and wear it again by item, keeping its COF link.  If it cannot be taken off
-                // (locked), the ADD above is the whole round.
                 mOutfitRewear[item_id] = now;
-                if (!LLVOAvatarSelf::detachAttachmentIntoInventory(item_id))
+                if (!detachAttachmentByItem(item_id))
                 {
                     mOutfitRewear.erase(item_id);
                 }
@@ -964,37 +983,89 @@ void LLAttachmentsMgr::checkOutfit()
     }
 }
 
-// How many outfit items hold a teleport back?  0: the outfit is ready.
-S32 LLAttachmentsMgr::countOutfitNotReady()
+// static
+bool LLAttachmentsMgr::detachAttachmentByItem(const LLUUID& item_id)
 {
+    // Unlike LLVOAvatarSelf::detachAttachmentIntoInventory this never touches the COF: the item stays part of
+    // the outfit.  Only for an item that has a local object.
+    LLInventoryItem* item = gInventory.getItem(item_id);
+    if (!item || !isAgentAvatarValid() || !gAgentAvatarp->isWearingAttachment(item_id))
+    {
+        return false;
+    }
+    if (rlv_handler_t::isEnabled() && !gRlvAttachmentLocks.canDetach(item)
+        && !FSLSLBridge::instance().canDetach(item->getUUID()))
+    {
+        return false;
+    }
+    gMessageSystem->newMessageFast(_PREHASH_DetachAttachmentIntoInv);
+    gMessageSystem->nextBlockFast(_PREHASH_ObjectData);
+    gMessageSystem->addUUIDFast(_PREHASH_AgentID, gAgent.getID());
+    gMessageSystem->addUUIDFast(_PREHASH_ItemID, item_id);
+    gMessageSystem->sendReliable(gAgent.getRegionHost());
+    return true;
+}
+
+// Is any request or COF link still on its way?  A COF link request older than a few seconds counts as done.
+bool LLAttachmentsMgr::isOutfitTrafficBusy() const
+{
+    if (!mPendingAttachments.empty() || !mAttachmentRequests.empty() || !mDetachRequests.empty()
+        || !mRecentlyArrivedAttachments.empty())
+    {
+        return true;
+    }
+    const F64 now = LLTimer::getTotalSeconds();
+    for (const auto& link : mPendingLinkTimes)
+    {
+        if (now - link.second < LLOutfitCheck::PENDING_LINK_STALE)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// How many outfit items hold a teleport back?  0: the outfit is ready.  cannot_judge: the count is not known
+// (the COF is not loaded, an outfit change is running, or requests are still on their way).
+S32 LLAttachmentsMgr::countOutfitNotReady(bool& cannot_judge)
+{
+    cannot_judge = false;
     if (!isAgentAvatarValid() || LLStartUp::getStartupState() < STATE_STARTED)
     {
         return 0;   // no outfit to wait for yet
     }
+    if (LLTimer::getTotalSeconds() - mRegionCrossTime < LLOutfitCheck::QUIET_AFTER_ARRIVAL)
+    {
+        cannot_judge = true;    // just crossed into a region: it has not announced our attachments yet
+        return 1;
+    }
     OutfitScan scan;
     if (!scanOutfit(scan))
     {
-        return 1;   // the COF is not loaded or an outfit change is running
+        cannot_judge = true;
+        return 1;
     }
     S32 not_ready = 0;
     for (const LLUUID& item_id : scan.mMissing)
     {
         auto it = mOutfitStates.find(item_id);
-        if (it == mOutfitStates.end() || !it->second.refused)    // refused items never hold the gate
+        if (it == mOutfitStates.end() || !it->second.refused)    // a refused item does not hold the gate
         {
             ++not_ready;
         }
     }
-    if (not_ready == 0 && !isAttachmentStateComplete())
+    if (not_ready == 0 && isOutfitTrafficBusy())
     {
-        return 1;   // requests or COF links still on their way
+        cannot_judge = true;    // requests or COF links still on their way
+        return 1;
     }
     return not_ready;
 }
 
 bool LLAttachmentsMgr::isOutfitReadyForTeleport()
 {
-    return countOutfitNotReady() == 0;
+    bool cannot_judge = false;
+    return countOutfitNotReady(cannot_judge) == 0;
 }
 
 void LLAttachmentsMgr::endGate()
@@ -1005,7 +1076,9 @@ void LLAttachmentsMgr::endGate()
     }
     mGateHolding = false;
     mGateForced = false;
+    mGateOverride = false;
     mGateNoticeShown = false;
+    mGateWarned = false;
     if (mGateNotice)
     {
         LLNotificationPtr notice = mGateNotice;
@@ -1018,9 +1091,12 @@ bool LLAttachmentsMgr::holdTeleport()
 {
     if (mGateOverride)
     {
-        mGateOverride = false;
-        endGate();
+        endGate();      // also consumes the override
         return false;
+    }
+    if (gSavedSettings.getBOOL("OutfitTeleportGateDisabled"))
+    {
+        return false;   // automated runs only
     }
     if (isOutfitReadyForTeleport())
     {
@@ -1030,10 +1106,17 @@ bool LLAttachmentsMgr::holdTeleport()
     if (!mGateHolding)
     {
         mGateHolding = true;
+        mGateOverride = false;
         mGateNoticeShown = false;
+        mGateWarned = false;
         mGateStart = LLTimer::getTotalSeconds();
         mGateForced = RlvActions::isRlvEnabled() && (RlvUtil::isForceTp() || !gRlvHandler.getCanCancelTp());
         LL_INFOS("Outfit") << "OUTFIT gate hold" << (mGateForced ? " (forced teleport)" : "") << LL_ENDL;
+        if (!mGateForced)
+        {
+            // The user can give up waiting
+            gViewerWindow->setProgressCancelButtonVisible(true, LLTrans::getString("Cancel"));
+        }
         armOutfitCheck(false, true);
     }
     return true;
@@ -1046,29 +1129,35 @@ void LLAttachmentsMgr::gateIdle()
     {
         return;
     }
-    if (!gAgent.hasPendingTeleportRequest() || gAgent.getTeleportState() != LLAgent::TELEPORT_PENDING)
+    if (!gAgent.hasHeldTeleport())
     {
         // cancelled, or something else took the teleport over
         endGate();
         return;
     }
-    const S32 not_ready = countOutfitNotReady();
+    bool cannot_judge = false;
+    const S32 not_ready = countOutfitNotReady(cannot_judge);
     if (not_ready == 0)
     {
-        gAgent.startTeleportRequest();
+        gAgent.resumeHeldTeleport();
         return;
     }
-    if (LLTimer::getTotalSeconds() - mGateStart < LLOutfitCheck::GATE_LIMIT)
+    const F64 limit = mGateForced ? LLOutfitCheck::GATE_LIMIT : LLOutfitCheck::GATE_LIMIT_USER;
+    if (LLTimer::getTotalSeconds() - mGateStart < limit)
     {
         return;
     }
     if (mGateForced)
     {
         // A teleport that RLVa forces cannot wait for ever
-        FSCommon::report_to_nearby_chat("Warning: a forced teleport started while your outfit was still attaching.");
-        LL_INFOS("Outfit") << "OUTFIT gate limit, forced teleport goes" << LL_ENDL;
+        if (!mGateWarned)
+        {
+            mGateWarned = true;
+            FSCommon::report_to_nearby_chat(LLTrans::getString("OutfitForcedTeleportWarning"));
+            LL_INFOS("Outfit") << "OUTFIT gate limit, forced teleport goes" << LL_ENDL;
+        }
         mGateOverride = true;
-        gAgent.startTeleportRequest();
+        gAgent.resumeHeldTeleport();
         return;
     }
     if (!mGateNoticeShown)
@@ -1077,7 +1166,7 @@ void LLAttachmentsMgr::gateIdle()
         LL_INFOS("Outfit") << "OUTFIT gate limit, asking the user" << LL_ENDL;
         LLSD args;
         args["COUNT"] = not_ready;
-        mGateNotice = LLNotificationsUtil::add("OutfitTeleportWait", args, LLSD(),
+        mGateNotice = LLNotificationsUtil::add(cannot_judge ? "OutfitTeleportWaitUnknown" : "OutfitTeleportWait", args, LLSD(),
             [](const LLSD& notification, const LLSD& response)
             {
                 LLAttachmentsMgr::instance().onGateNotice(notification, response);
@@ -1097,7 +1186,7 @@ void LLAttachmentsMgr::onGateNotice(const LLSD& notification, const LLSD& respon
         case 1:     // Teleport anyway
             LL_INFOS("Outfit") << "OUTFIT gate: the user chose to teleport anyway" << LL_ENDL;
             mGateOverride = true;
-            gAgent.startTeleportRequest();
+            gAgent.resumeHeldTeleport();
             break;
         case 2:     // Cancel
             endGate();
