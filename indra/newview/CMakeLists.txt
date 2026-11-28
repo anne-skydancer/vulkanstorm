@@ -1446,6 +1446,7 @@ set(viewer_HEADER_FILES
     llnotificationstorage.h
     lloutfitgallery.h
     lloutfitslist.h
+    lloutfitcheck.h
     lloutfitobserver.h
     lloutputmonitorctrl.h
     llpanelappearancetab.h
