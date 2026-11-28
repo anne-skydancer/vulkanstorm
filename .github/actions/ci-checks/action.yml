@@ -163,6 +163,11 @@ runs:
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llmeshretry_test.cpp -o "$RUNNER_TEMP/mesh-retry-test"
         "$RUNNER_TEMP/mesh-retry-test"
+    - name: Check the mesh repository's request tiers (own avatar and attachments first, hand-off cap, own-first queue)
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llmeshtier_test.cpp -o "$RUNNER_TEMP/mesh-tier-test"
+        "$RUNNER_TEMP/mesh-tier-test"
     - name: Check the mesh repo thread's wait (no lost wake-up, no hang on quit, wakes by itself while requests are in flight)
       shell: bash
       run: |
