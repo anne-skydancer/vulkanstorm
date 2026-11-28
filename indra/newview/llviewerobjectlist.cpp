@@ -427,6 +427,9 @@ LLViewerObject* LLViewerObjectList::processObjectUpdateFromCache(LLVOCacheEntry*
         LL_WARNS() << "Dead object " << objectp->mID << " in UUID map 1!" << LL_ENDL;
     }
 
+    // A cache hit is an announcement by this region as well (see processObjectUpdate)
+    objectp->mLastUpdateHost = regionp->getHost();
+    objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
     processUpdateCore(objectp, NULL, 0, OUT_FULL_CACHED, cached_dpp, justCreated, true);
     objectp->loadFlags(entry->getUpdateFlags()); //just in case, reload update flags from cache.
 
@@ -717,6 +720,10 @@ void LLViewerObjectList::processObjectUpdate(LLMessageSystem *mesgsys,
             LL_WARNS() << "Dead object " << objectp->mID << " in UUID map 1!" << LL_ENDL;
         }
 #endif
+
+        // Who announced this object, and when: the outfit check tells phantom attachments from real ones by it
+        objectp->mLastUpdateHost = gMessageSystem->getSender();
+        objectp->mLastUpdateTime = LLTimer::getTotalSeconds();
 
         //bool bCached = false;
         if (compressed)

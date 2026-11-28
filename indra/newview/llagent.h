@@ -783,6 +783,7 @@ private:
     friend class LLTeleportRequestViaLure;
     friend class LLTeleportRequestViaLocation;
     friend class LLTeleportRequestViaLocationLookAt;
+    friend class LLAttachmentsMgr;      // the teleport gate (holdTeleport, gateIdle)
 
     LLTeleportRequestPtr        mTeleportRequest;
     LLTeleportRequestPtr        mTeleportCanceled;
@@ -813,6 +814,10 @@ private:
     void            handleTeleportFinished();
     void            handleTeleportFailed();
 
+    // When the last teleport that changed the region began (LLTimer::getTotalSeconds(); 0 until the first
+    // one).  An attachment object is really worn only if the current region announced it after this time.
+    F64             getRegionChangeStartTime() const { return mRegionChangeStartTime; }
+
     static void     addTPNearbyChatSeparator();
     static void     onCapabilitiesReceivedAfterTeleport();
 
@@ -824,6 +829,8 @@ public:
     void            setTeleportState(ETeleportState state);
 private:
     ETeleportState  mTeleportState;
+    F64             mTeleportStartTime = 0.0;       // when the state last entered TELEPORT_START
+    F64             mRegionChangeStartTime = 0.0;   // the start time of the last teleport that arrived
 
     //--------------------------------------------------------------------
     // Teleport Message

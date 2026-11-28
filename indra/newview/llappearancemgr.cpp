@@ -4887,6 +4887,11 @@ void dumpAttachmentSet(const std::set<LLUUID>& atts, const std::string& msg)
        LL_INFOS() << LL_ENDL;
 }
 
+bool LLAppearanceMgr::isOutfitChangeRunning() const
+{
+    return mIsInUpdateAppearanceFromCOF || LLWearableHoldingPattern::countActive() > 0;
+}
+
 void LLAppearanceMgr::registerAttachment(const LLUUID& item_id)
 {
     LLViewerInventoryItem *item = gInventory.getItem(item_id);
@@ -4909,7 +4914,11 @@ void LLAppearanceMgr::unregisterAttachment(const LLUUID& item_id)
     gInventory.addChangedMask(LLInventoryObserver::LABEL, item_id);
 
     LLAttachmentsMgr::instance().onDetachCompleted(item_id);
-    if (mAttachmentInvLinkEnabled && isLinkedInCOF(item_id))
+    // The COF link stays when the outfit check takes the item off to wear it again, and when another object
+    // of the same item is still worn (a phantom replaced by the real one): the item is part of the outfit.
+    const bool keep_link = LLAttachmentsMgr::instance().isOutfitRewear(item_id)
+                        || (isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id));
+    if (mAttachmentInvLinkEnabled && !keep_link && isLinkedInCOF(item_id))
     {
         LL_DEBUGS("Avatar") << "ATT removing COF link for attachment "
                             << (item ? item->getName() : "UNKNOWN") << " " << item_id << LL_ENDL;
