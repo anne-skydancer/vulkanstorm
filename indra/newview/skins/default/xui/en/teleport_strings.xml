@@ -91,5 +91,8 @@ Go to [http://maps.secondlife.com/secondlife/Firestorm%20Social%20Island/8/6/270
     <message name="pending">
       Pending Teleport...
     </message>
+    <message name="outfit_pending">
+      Waiting for your outfit to finish attaching&#8230;
+    </message>
   </message_set>
 </teleport_messages>

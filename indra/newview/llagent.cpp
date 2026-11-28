@@ -38,6 +38,7 @@
 #include "llagentwearables.h"
 #include "llagentui.h"
 #include "llappearancemgr.h"
+#include "llattachmentsmgr.h"
 #include "llanimationstates.h"
 #include "llavatarappearancedefines.h"
 #include "llcallingcard.h"
@@ -4952,6 +4953,14 @@ void LLAgent::startTeleportRequest()
             LL_INFOS("Teleport") << "Maturity preference not synced yet, setting teleport state to TELEPORT_PENDING" << LL_ENDL;
             setTeleportState(TELEPORT_PENDING);
         }
+        else if (LLAttachmentsMgr::instance().holdTeleport())
+        {
+            // Own attachments must not get lost along the way: wait until the outfit is attached.
+            // LLAttachmentsMgr::onIdle starts the request again when it is ready, or asks after 30 s.
+            gTeleportDisplay = true;
+            LL_INFOS("Teleport") << "Outfit still attaching, setting teleport state to TELEPORT_PENDING" << LL_ENDL;
+            setTeleportState(TELEPORT_PENDING);
+        }
         else
         {
             switch (mTeleportRequest->getStatus())
@@ -4976,6 +4985,13 @@ void LLAgent::startTeleportRequest()
 void LLAgent::handleTeleportFinished()
 {
     LL_INFOS("Teleport") << "Agent handling teleport finished." << LL_ENDL;
+    // The region has changed (this also runs for the login arrival): objects announced before this teleport
+    // began are not the new region's.  A teleport that failed or was cancelled never gets here.
+    if (mTeleportStartTime > mRegionChangeStartTime)
+    {
+        mRegionChangeStartTime = mTeleportStartTime;
+    }
+    LLAttachmentsMgr::instance().onTeleportFinished();
     if (mTPNeedsNeabyChatSeparator)
     {
         // parcel is ready at this point
@@ -5577,6 +5593,10 @@ void LLAgent::setTeleportState(ETeleportState state)
                           << " Previous state: "
                           << teleportStateName(mTeleportState) << "(" << mTeleportState << ")"
                           << LL_ENDL;
+    if (state == TELEPORT_START && mTeleportState != TELEPORT_START)
+    {
+        mTeleportStartTime = LLTimer::getTotalSeconds();
+    }
     mTeleportState = state;
     // <FS:PP> Speed optimisation
     // if (mTeleportState > TELEPORT_NONE && gSavedSettings.getBOOL("FreezeTime"))

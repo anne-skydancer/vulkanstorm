@@ -254,6 +254,9 @@ public:
 
     bool isInUpdateAppearanceFromCOF() { return mIsInUpdateAppearanceFromCOF; }
 
+    // An outfit change is under way: an appearance update from the COF runs, or wearables are still being fetched
+    bool isOutfitChangeRunning() const;
+
     static void onIdle(void *);
     void requestServerAppearanceUpdate();
 

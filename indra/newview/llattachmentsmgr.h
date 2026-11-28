@@ -29,6 +29,16 @@
 #define LL_LLATTACHMENTSMGR_H
 
 #include "llsingleton.h"
+#include "llnotificationptr.h"
+#include "lloutfitcheck.h"
+#include "llsd.h"
+#include "lluuid.h"
+
+#include <map>
+#include <set>
+#include <vector>
+
+class LLViewerObject;
 
 //--------------------------------------------------------------------------------
 // LLAttachmentsMgr
@@ -57,6 +67,17 @@
 //
 // To handle attachments that never arrive, we forget about requests
 // that exceed a timeout value.
+//
+// Own attachments must get rezzed with the own avatar and not get lost along
+// the way (a teleport soon after login or during an outfit change used to leave
+// "phantom" attachments: objects held locally that the region does not have).
+// Hotfix 2026-11-28, all on the main thread:
+//  - no attachment request goes out while a teleport is under way, and a
+//    request is aged from when it is sent (so it reaches the destination);
+//  - after every arrival checkOutfit() compares the COF with the attachments
+//    the region really announced (see lloutfitcheck.h) and asks again in
+//    rounds, then refuses the item with one notice;
+//  - a teleport the viewer starts is held (gate) until the outfit is attached.
 //--------------------------------------------------------------------------------
 class LLAttachmentsMgr: public LLSingleton<LLAttachmentsMgr>
 {
@@ -74,7 +95,8 @@ public:
     typedef std::deque<AttachmentsInfo> attachments_vec_t;
 
 // [RLVa:KB] - Checked: 2010-09-13 (RLVa-1.2.1)
-    void addAttachmentRequest(const LLUUID& item_id,
+    // Returns false when no request was made (null item, or blocked by RLV restrictions)
+    bool addAttachmentRequest(const LLUUID& item_id,
                               const U8 attachment_pt,
                               const bool add, const bool fRlvForce = false);
 // [/RLVa:KB]
@@ -97,6 +119,25 @@ public:
     // [SL:KB] - Patch: Appearance-PhantomAttach | Checked: Catznip-5.0
     void refreshAttachments();
 
+    //----------------------------------------------------------------
+    // Outfit check (parts A, C and D of the hotfix)
+    //----------------------------------------------------------------
+    // The item is worn and the current region announced the object after the last region change began
+    bool isReallyWorn(const LLUUID& inv_item_id) const;
+    // Same test for one object (used when a second object of one item arrives)
+    static bool isAnnouncedByCurrentRegion(const LLViewerObject* objectp);
+    // The outfit check takes this item off to wear it again: keep its COF link
+    bool isOutfitRewear(const LLUUID& inv_item_id) const;
+
+    // Called by LLAgent when an arrival is complete (login or teleport): arms the outfit check
+    void onTeleportFinished();
+    // Called by LLAgent when the server starts a teleport the viewer did not ask for
+    void onServerTeleportStart();
+    // Teleport gate, called by LLAgent::startTeleportRequest.  True: hold the teleport (the state is set to
+    // TELEPORT_PENDING by the caller and the request is re-issued from onIdle when the outfit is ready)
+    bool holdTeleport();
+    bool isGateHolding() const { return mGateHolding; }
+
 protected:
     void onRegisterAttachmentComplete(const LLUUID& id_item_link);
     friend class LLRegisterAttachmentCallback;
@@ -117,7 +158,6 @@ private:
         std::string mOpName;
     };
 
-    void removeAttachmentRequestTime(const LLUUID& inv_item_id);
     void onIdle();
     void requestPendingAttachments();
     void linkRecentlyArrivedAttachments();
@@ -139,6 +179,53 @@ private:
     LLTimer mCOFLinkBatchTimer;
     // Attachments that have pending COF link creation
     std::set<LLUUID> mPendingAttachLinks;
+
+    // ---- Outfit check ----
+    struct OutfitScan
+    {
+        std::vector<LLUUID> mMissing;   // COF object items that are not really worn
+        S32 mCofCount = 0;
+        S32 mWorn = 0;                  // really worn
+        S32 mPhantom = 0;               // held locally, not announced by the current region
+    };
+    struct OutfitRefusal
+    {
+        LLUUID mItemID;
+        bool mRlv = false;
+    };
+
+    static bool isTeleportUnderWay();
+    bool isRequestPendingToSend(const LLUUID& inv_item_id) const;
+    bool scanOutfit(OutfitScan& scan) const;        // false: cannot judge now (no avatar, COF not loaded)
+    bool canJudgeOutfit() const;
+    void armOutfitCheck(bool new_arrival, bool settled);
+    void checkOutfit();
+    void refuseOutfitItem(const LLUUID& item_id, bool rlv);
+    void showRefusedNotice();
+    void outfitRequestExpired(const LLUUID& inv_item_id);
+    S32 countOutfitNotReady();
+    bool isOutfitReadyForTeleport();
+    void gateIdle();
+    void endGate();
+    void onGateNotice(const LLSD& notification, const LLSD& response);
+
+    bool mOutfitArmed = false;
+    F64 mOutfitArmTime = 0.0;
+    F64 mLastArrivalTime = 0.0;
+    F64 mNextOutfitScan = 0.0;
+    S32 mLoggedCof = -1, mLoggedWorn = -1, mLoggedPhantom = -1, mLoggedMissing = -1;
+    std::map<LLUUID, LLOutfitCheck::RetryState> mOutfitStates;
+    std::map<LLUUID, F64> mOutfitRewear;            // item -> when it was taken off for the re-wear
+    std::vector<OutfitRefusal> mOutfitRefused;      // refused in this arrival
+    bool mTeleportedWhileLoading = false;           // the server teleported us while the outfit was loading
+
+    // ---- Teleport gate ----
+    bool mGateHolding = false;
+    bool mGateForced = false;                       // RLVa forced teleport: goes after the limit
+    bool mGateOverride = false;                     // the user chose "Teleport anyway"
+    bool mGateNoticeShown = false;
+    F64 mGateStart = 0.0;
+    LLNotificationPtr mGateNotice;
 };
 
 #endif
