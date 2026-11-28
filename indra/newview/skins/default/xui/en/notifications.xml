@@ -15608,9 +15608,32 @@ The volumetric clouds' noise file is missing or damaged, so the flat clouds are 
 
   <notification
    icon="alertmodal.tga"
+   name="OutfitTeleportWaitUnknown"
+   type="alertmodal">
+Your outfit is still loading or changing. Teleporting now may leave your avatar without some items for everyone who sees you.
+    <tag>confirm</tag>
+    <form name="form">
+      <button
+       default="true"
+       index="0"
+       name="KeepWaiting"
+       text="Keep waiting"/>
+      <button
+       index="1"
+       name="TeleportAnyway"
+       text="Teleport anyway"/>
+      <button
+       index="2"
+       name="Cancel"
+       text="Cancel"/>
+    </form>
+  </notification>
+
+  <notification
+   icon="alertmodal.tga"
    name="OutfitItemsRefused"
    type="alert">
-These outfit items could not be attached; the region did not attach them after 3 attempts: [ITEMS]
+These outfit items could not be attached; the region did not attach them after [ATTEMPTS] attempts: [ITEMS]
     <tag>fail</tag>
     <usetemplate
      name="okbutton"
@@ -15632,7 +15655,7 @@ These outfit items could not be attached; restrictions (RLV) block them: [ITEMS]
    icon="alertmodal.tga"
    name="OutfitItemsRefusedMixed"
    type="alert">
-These outfit items could not be attached; the region did not attach them after 3 attempts, or restrictions (RLV) block them: [ITEMS]
+These outfit items could not be attached; the region did not attach them after [ATTEMPTS] attempts, or restrictions (RLV) block them: [ITEMS]
     <tag>fail</tag>
     <usetemplate
      name="okbutton"

@@ -39,6 +39,7 @@
 #include "httprequest.h"
 #include "llcorehttputil.h"
 #include "llviewerinventory.h"  // <FS:CR> Needed for LLViewerInventoryItem
+#include "lloutfitcheck.h"
 
 #include <boost/signals2.hpp>
 
@@ -769,6 +770,12 @@ protected:
     //--------------------------------------------------------------------
 
 public:
+    // The outfit gate (LLAttachmentsMgr): a teleport held in TELEPORT_PENDING, and starting it again
+    bool            hasHeldTeleport();
+    void            resumeHeldTeleport();
+    // When the last teleport that changed the region began (LLTimer::getTotalSeconds(); 0 until the first
+    // one).  An attachment object is really worn only if the current region announced it after this time.
+    F64             getRegionChangeStartTime() const { return mRegionChangeStartTime; }
     bool            hasRestartableFailedTeleportRequest();
     void            restartFailedTeleportRequest();
     void            clearTeleportRequest();
@@ -783,7 +790,6 @@ private:
     friend class LLTeleportRequestViaLure;
     friend class LLTeleportRequestViaLocation;
     friend class LLTeleportRequestViaLocationLookAt;
-    friend class LLAttachmentsMgr;      // the teleport gate (holdTeleport, gateIdle)
 
     LLTeleportRequestPtr        mTeleportRequest;
     LLTeleportRequestPtr        mTeleportCanceled;
@@ -814,9 +820,6 @@ private:
     void            handleTeleportFinished();
     void            handleTeleportFailed();
 
-    // When the last teleport that changed the region began (LLTimer::getTotalSeconds(); 0 until the first
-    // one).  An attachment object is really worn only if the current region announced it after this time.
-    F64             getRegionChangeStartTime() const { return mRegionChangeStartTime; }
 
     static void     addTPNearbyChatSeparator();
     static void     onCapabilitiesReceivedAfterTeleport();
@@ -829,8 +832,10 @@ public:
     void            setTeleportState(ETeleportState state);
 private:
     ETeleportState  mTeleportState;
-    F64             mTeleportStartTime = 0.0;       // when the state last entered TELEPORT_START
-    F64             mRegionChangeStartTime = 0.0;   // the start time of the last teleport that arrived
+    F64             mTeleportStartTime = 0.0;       // when the current teleport began (LLOutfitCheck::stampsTeleportStart)
+    F64             mRegionChangeStartTime = 0.0;   // committed in setRegion when the agent really moves into another region
+    bool            mTeleportChangedRegion = false; // setRegion moved the agent into another region since the last arrival
+    static LLOutfitCheck::TpPhase teleportPhase(ETeleportState state);
 
     //--------------------------------------------------------------------
     // Teleport Message

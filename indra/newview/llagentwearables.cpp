@@ -1568,17 +1568,35 @@ void LLAgentWearables::userRemoveMultipleAttachments(llvo_vec_t& objects_to_remo
     }
 // [/RLVa:KB]
 
-    if (objects_to_remove.empty())
+    // An object the current region did not announce (a phantom of an earlier region) has a local ID the region
+    // may have given to another object: such an item is taken off by item instead.
+    llvo_vec_t announced;
+    for (LLViewerObject* objectp : objects_to_remove)
+    {
+        const LLUUID& item_id = objectp->getAttachmentItemID();
+        if (item_id.notNull() && !LLAttachmentsMgr::isAnnouncedByCurrentRegion(objectp))
+        {
+            LL_DEBUGS("Avatar") << "ATT removing phantom by item " << item_id << LL_ENDL;
+            LLAttachmentsMgr::instance().onDetachRequested(item_id);
+            LLAttachmentsMgr::detachAttachmentByItem(item_id);
+        }
+        else
+        {
+            announced.push_back(objectp);
+        }
+    }
+
+    if (announced.empty())
         return;
 
-    LL_DEBUGS("Avatar") << "ATT [ObjectDetach] removing " << objects_to_remove.size() << " objects" << LL_ENDL;
+    LL_DEBUGS("Avatar") << "ATT [ObjectDetach] removing " << announced.size() << " objects" << LL_ENDL;
     gMessageSystem->newMessage("ObjectDetach");
     gMessageSystem->nextBlockFast(_PREHASH_AgentData);
     gMessageSystem->addUUIDFast(_PREHASH_AgentID, gAgent.getID());
     gMessageSystem->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
 
-    for (llvo_vec_t::iterator it = objects_to_remove.begin();
-         it != objects_to_remove.end();
+    for (llvo_vec_t::iterator it = announced.begin();
+         it != announced.end();
          ++it)
     {
         LLViewerObject *objectp = *it;
