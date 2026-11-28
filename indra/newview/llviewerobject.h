@@ -32,6 +32,7 @@
 #include <unordered_map>
 
 #include "llassetstorage.h"
+#include "llhost.h"
 #include "llhudicon.h" // <FS:Ansariel> Changed to get the attached icon
 #include "llinventory.h"
 #include "llrefcount.h"
@@ -1093,6 +1094,12 @@ public:
     void setLastUpdateType(EObjectUpdateType last_update_type);
     bool getLastUpdateCached() const;
     void setLastUpdateCached(bool last_update_cached);
+
+    // Which host last sent an update for this object, and when (LLTimer::getTotalSeconds()).  Lets the
+    // outfit check tell an attachment the current region really has from a phantom left by an earlier
+    // region (see lloutfitcheck.h).  Set by LLViewerObjectList only.
+    LLHost  mLastUpdateHost;
+    F64     mLastUpdateTime = 0.0;
 
     virtual void updateRiggingInfo() {}
 

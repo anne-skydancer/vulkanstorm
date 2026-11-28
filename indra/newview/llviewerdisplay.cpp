@@ -31,6 +31,7 @@
 #include "fsyspath.h"
 #include "hexdump.h"
 #include "llagent.h"
+#include "llattachmentsmgr.h"
 #include "llagentcamera.h"
 #include "llappviewer.h"
 #include "llcoord.h"
@@ -338,7 +339,8 @@ static void update_tp_display(bool minimized)
         case LLAgent::TELEPORT_PENDING:
         {
             gTeleportDisplayTimer.reset();
-            const std::string& msg = LLAgent::sTeleportProgressMessages["pending"];
+            const std::string& msg = LLAgent::sTeleportProgressMessages[
+                LLAttachmentsMgr::instance().isGateHolding() ? "outfit_pending" : "pending"];
             if (!minimized)
             {
                 // <FS:PP> Speed optimisation

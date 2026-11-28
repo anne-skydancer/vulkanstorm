@@ -30,6 +30,7 @@
 
 // [SL:KB] - Patch: Appearance-PhantomAttach | Checked: Catznip-5.0
 #include "llagent.h"
+#include "llattachmentsmgr.h"
 // [/SL:KB]
 #include "llviewercontrol.h"
 #include "lldrawable.h"
@@ -191,7 +192,9 @@ bool LLViewerJointAttachment::addObject(LLViewerObject* object)
     {
         LL_INFOS() << "(same object re-attached)" << LL_ENDL;
         pAttachObj->markDead();
-        if (pAttachObj->permYouOwner())
+        // Only an object the current region announced after the last teleport has a local ID the region
+        // knows.  A phantom's stale ID may belong to another of our attachments there: drop it locally only.
+        if (pAttachObj->permYouOwner() && LLAttachmentsMgr::isAnnouncedByCurrentRegion(pAttachObj))
         {
             gMessageSystem->newMessage("ObjectDetach");
             gMessageSystem->nextBlockFast(_PREHASH_AgentData);
