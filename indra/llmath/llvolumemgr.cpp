@@ -66,7 +66,7 @@ bool LLVolumeMgr::cleanup()
     {
         mDataMutex->lock();
     }
-    for (auto& entry : mVolumeLODGroups)
+    for (volume_lod_group_map_t::value_type& entry : mVolumeLODGroups)
     {
         LLVolumeLODGroup *volgroupp = entry.second;
         if (!volgroupp->cleanupRefs())
@@ -192,7 +192,7 @@ void LLVolumeMgr::dump()
     {
         mDataMutex->lock();
     }
-    for (auto& entry : mVolumeLODGroups)
+    for (volume_lod_group_map_t::value_type& entry : mVolumeLODGroups)
     {
         LLVolumeLODGroup *volgroupp = entry.second;
         avg += volgroupp->dump();
@@ -224,7 +224,7 @@ std::ostream& operator<<(std::ostream& s, const LLVolumeMgr& volume_mgr)
         volume_mgr.mDataMutex->lock();
     }
 
-    for (const auto& entry : volume_mgr.mVolumeLODGroups)
+    for (const LLVolumeMgr::volume_lod_group_map_t::value_type& entry : volume_mgr.mVolumeLODGroups)
     {
         LLVolumeLODGroup *volgroupp = entry.second;
         total_refs += volgroupp->getNumRefs();

@@ -74,7 +74,7 @@ public:
     LLJointRiggingInfoTab(const LLJointRiggingInfoTab& src) = delete;
 
 private:
-    LLJointRiggingInfo *mRigInfoPtr{NULL};
+    LLJointRiggingInfo *mRigInfoPtr{nullptr};
     S32 mSize{0};
     bool mNeedsUpdate{true};
 };

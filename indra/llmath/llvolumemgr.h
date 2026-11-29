@@ -106,7 +106,7 @@ protected:
     typedef std::map<const LLVolumeParams*, LLVolumeLODGroup*, LLVolumeParams::compare> volume_lod_group_map_t;
     volume_lod_group_map_t mVolumeLODGroups;
 
-    LLMutex* mDataMutex{NULL};
+    LLMutex* mDataMutex{nullptr};
 };
 
 #endif // LL_LLVOLUMEMGR_H

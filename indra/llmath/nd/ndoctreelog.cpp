@@ -28,6 +28,8 @@
 #include "llfile.h"
 
 #include <iomanip>
+#include <memory>
+#include <mutex>
 
 namespace nd
 {
@@ -36,45 +38,59 @@ namespace nd
         namespace debug
         {
             U32 gOctreeDebug;
-            llofstream *pLogStream;
-            std::string mOctreeLogFilename;
+
+            namespace
+            {
+                // Octree insert/remove can log from several threads: one lock covers creating the stream and every
+                // write. The stream is created once; a failed open is kept (and not retried on every call).
+                std::mutex sLogMutex;
+                std::unique_ptr<llofstream> sLogStream;
+                bool sLogTried = false;
+                std::string sOctreeLogFilename;
+            }
 
             void setOctreeLogFilename( std::string const &aFilename )
             {
-                mOctreeLogFilename = aFilename;
+                std::lock_guard<std::mutex> lock(sLogMutex);
+                sOctreeLogFilename = aFilename;
             }
 
             void doOctreeLog( std::string const &aStr )
             {
-                if( pLogStream )
+                std::lock_guard<std::mutex> lock(sLogMutex);
+                if( sLogStream && sLogStream->is_open() )
                 {
-                    *pLogStream << aStr;
-                    pLogStream->flush();
+                    *sLogStream << aStr;
+                    sLogStream->flush();
                 }
             }
 
             void checkOctreeLog()
             {
-                if( !pLogStream && mOctreeLogFilename.size() )
+                std::lock_guard<std::mutex> lock(sLogMutex);
+                if( sLogTried || sOctreeLogFilename.empty() )
                 {
-                    pLogStream = new llofstream();
-                    pLogStream->open(  mOctreeLogFilename.c_str(), std::ios::out );
-                    if( pLogStream->is_open() )
-                    {
-                        time_t curTime;
-                        time(&curTime);
-                        tm *curTimeUTC = gmtime( &curTime );
+                    return;
+                }
+                sLogTried = true;
 
-                        // asctime() is not reentrant; put_time writes the same text (asctime ends it with a newline)
-                        *pLogStream << "Starting octree log" << std::put_time( curTimeUTC, "%a %b %e %H:%M:%S %Y" ) << '\n' << std::endl; // NOLINT(performance-avoid-endl): the log is read while the viewer runs
-                        pLogStream->flush();
-                    }
-                    else
-                    {
-                        // the next doOctreeLog() must not write to a deleted stream
-                        delete pLogStream;
-                        pLogStream = nullptr;
-                    }
+                sLogStream = std::make_unique<llofstream>();
+                sLogStream->open( sOctreeLogFilename.c_str(), std::ios::out );
+                if( sLogStream->is_open() )
+                {
+                    time_t curTime;
+                    time(&curTime);
+                    tm curTimeUTC {};
+#if LL_WINDOWS
+                    gmtime_s( &curTimeUTC, &curTime );
+#else
+                    gmtime_r( &curTime, &curTimeUTC );
+#endif
+
+                    // put_time writes what asctime did (which ends its text with a newline); gmtime_s/gmtime_r keep the
+                    // broken-down time out of a shared static buffer
+                    *sLogStream << "Starting octree log" << std::put_time( &curTimeUTC, "%a %b %e %H:%M:%S %Y" ) << '\n' << std::endl; // NOLINT(performance-avoid-endl): the log is read while the viewer runs
+                    sLogStream->flush();
                 }
             }
         }

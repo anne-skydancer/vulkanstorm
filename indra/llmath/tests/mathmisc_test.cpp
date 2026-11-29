@@ -743,8 +743,12 @@ namespace tut
         ensure("one double step apart", is_approx_equal(1.0, std::nextafter(1.0, 2.0)));
         ensure("far doubles", !is_approx_equal(1.0, 2.0));
         // 2^32 steps apart: the old 32-bit truncation made these compare equal
-        F64 far = std::bit_cast<F64>(std::bit_cast<U64>(1.0) + (U64(1) << 32));
-        ensure("doubles 2^32 steps apart", !is_approx_equal(1.0, far));
+        F64 far_value = std::bit_cast<F64>(std::bit_cast<U64>(1.0) + (U64(1) << 32));
+        ensure("doubles 2^32 steps apart", !is_approx_equal(1.0, far_value));
+        // round values: their bit patterns differ only above bit 32, which the old 32-bit cut never saw
+        ensure("1.0 and 0.5", !is_approx_equal(1.0, 0.5));
+        ensure("6.0 and 5.0", !is_approx_equal(6.0, 5.0));
+        ensure("100 and 50", !is_approx_equal(100.0, 50.0));
     }
 
     // LLSphere::collapse erased through an iterator it had already advanced past an invalidating erase
@@ -772,6 +776,14 @@ namespace tut
             F32 approx = (F32) LL_FAST_EXP(y);
             F32 exact = expf(y);
             ensure("fast exp within 4%", fabsf(approx - exact) <= 0.04f * exact);
+        }
+
+        // golden bit patterns: the result is bit for bit what the old shared-union code produced
+        const F32 inputs[] = { 0.f, 1.f, -1.f, 2.5f };
+        const U64 golden[] = { 0x3fef127f00000000ull, 0x400627c600000000ull, 0x3fd7fd3800000000ull, 0x4028c7b200000000ull };
+        for (int i = 0; i < 4; ++i)
+        {
+            ensure_equals("fast exp golden bits", std::bit_cast<U64>(LL_FAST_EXP(inputs[i])), golden[i]);
         }
     }
 }

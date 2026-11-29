@@ -712,7 +712,8 @@ bool LLSettingsBase::Validator::verifyFloatRange(LLSD &value, U32, LLSD range)
 
     F64 clampedval = llclamp(LLSD::Real(real), range[0].asReal(), range[1].asReal());
 
-    if (is_approx_equal(clampedval, real))
+    // llclamp returns the value unchanged when it is in range
+    if (clampedval == real)
         return true;
 
     value = LLSD::Real(clampedval);

@@ -32,6 +32,7 @@
 
 #include "../llcategory.h"
 #include "../llinventory.h"
+#include "../llsettingsbase.h"
 #include "../test/lltut.h"
 
 
@@ -857,5 +858,29 @@ namespace tut
         ensure_equals("item: everyone mask", dst->getPermissions().getMaskEveryone(), (U32)PERM_NONE);
         ensure_equals("item: base mask", dst->getPermissions().getMaskBase(), src->getPermissions().getMaskBase());
         ensure_equals("item: name", dst->getName(), src->getName());
+    }
+
+    template<> template<>
+    void inventory_object::test<24>()
+    {
+        set_test_name("verifyFloatRange clamps out-of-range values (the old is_approx_equal let many through)");
+        LLSD range = LLSD::emptyArray();
+        range.append(0.0);
+        range.append(5.0);
+        LLSD v(6.0);
+        ensure("verify returns true", LLSettingsBase::Validator::verifyFloatRange(v, 0, range));
+        ensure_equals("6 clamped to 5", v.asReal(), 5.0);
+        v = LLSD(-3.0);
+        LLSettingsBase::Validator::verifyFloatRange(v, 0, range);
+        ensure_equals("-3 clamped to 0", v.asReal(), 0.0);
+        v = LLSD(2.5);
+        LLSettingsBase::Validator::verifyFloatRange(v, 0, range);
+        ensure_equals("2.5 kept", v.asReal(), 2.5);
+        LLSD range1 = LLSD::emptyArray();
+        range1.append(0.0);
+        range1.append(1.0);
+        v = LLSD(1.5);
+        LLSettingsBase::Validator::verifyFloatRange(v, 0, range1);
+        ensure_equals("1.5 clamped to 1", v.asReal(), 1.0);
     }
 }
