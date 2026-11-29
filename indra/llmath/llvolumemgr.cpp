@@ -67,11 +67,9 @@ bool LLVolumeMgr::cleanup()
     {
         mDataMutex->lock();
     }
-    for (volume_lod_group_map_t::iterator iter = mVolumeLODGroups.begin(),
-             end = mVolumeLODGroups.end();
-         iter != end; iter++)
+    for (auto& entry : mVolumeLODGroups)
     {
-        LLVolumeLODGroup *volgroupp = iter->second;
+        LLVolumeLODGroup *volgroupp = entry.second;
         if (!volgroupp->cleanupRefs())
         {
             no_refs = false;
@@ -195,11 +193,9 @@ void LLVolumeMgr::dump()
     {
         mDataMutex->lock();
     }
-    for (volume_lod_group_map_t::iterator iter = mVolumeLODGroups.begin(),
-             end = mVolumeLODGroups.end();
-         iter != end; iter++)
+    for (auto& entry : mVolumeLODGroups)
     {
-        LLVolumeLODGroup *volgroupp = iter->second;
+        LLVolumeLODGroup *volgroupp = entry.second;
         avg += volgroupp->dump();
     }
     int count = (int)mVolumeLODGroups.size();
@@ -229,10 +225,9 @@ std::ostream& operator<<(std::ostream& s, const LLVolumeMgr& volume_mgr)
         volume_mgr.mDataMutex->lock();
     }
 
-    for (LLVolumeMgr::volume_lod_group_map_t::const_iterator iter = volume_mgr.mVolumeLODGroups.begin();
-         iter != volume_mgr.mVolumeLODGroups.end(); ++iter)
+    for (const auto& entry : volume_mgr.mVolumeLODGroups)
     {
-        LLVolumeLODGroup *volgroupp = iter->second;
+        LLVolumeLODGroup *volgroupp = entry.second;
         total_refs += volgroupp->getNumRefs();
         s << ", " << (*volgroupp);
     }
@@ -259,9 +254,9 @@ LLVolumeLODGroup::LLVolumeLODGroup(const LLVolumeParams &params)
 
 LLVolumeLODGroup::~LLVolumeLODGroup()
 {
-    for (S32 i = 0; i < NUM_LODS; i++)
+    for (S32 lod_refs : mLODRefs)
     {
-        llassert_always(mLODRefs[i] == 0);
+        llassert_always(lod_refs == 0);
     }
 }
 
@@ -383,9 +378,9 @@ S32 LLVolumeLODGroup::getVolumeDetailFromScale(const F32 detail)
 F32 LLVolumeLODGroup::dump()
 {
     F32 usage = 0.f;
-    for (S32 i = 0; i < NUM_LODS; i++)
+    for (S32 access_count : mAccessCount)
     {
-        if (mAccessCount[i] > 0)
+        if (access_count > 0)
         {
             usage += 1.f;
         }

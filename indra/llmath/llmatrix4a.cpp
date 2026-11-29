@@ -38,9 +38,9 @@ void matMulBoundBox(const LLMatrix4a &mat, const LLVector4a *in_extents, LLVecto
         //get 8 corners of bounding box
         LLVector4Logical mask[6];
 
-        for (U32 i = 0; i < 6; ++i)
+        for (LLVector4Logical& m : mask)
         {
-            mask[i].clear();
+            m.clear();
         }
 
         mask[0].setElement<2>(); //001

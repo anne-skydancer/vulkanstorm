@@ -259,10 +259,10 @@ void LLVolumeOctreeValidate::visit(const LLOctreeNode<LLVolumeTriangle, LLVolume
         const LLVolumeTriangle* tri = *iter;
 
         //validate triangle
-        for (U32 i = 0; i < 3; i++)
+        for (const LLVector4a* v : tri->mV)
         {
-            if (tri->mV[i]->greaterThan(test_max).areAnySet(LLVector4Logical::MASK_XYZ) ||
-                tri->mV[i]->lessThan(test_min).areAnySet(LLVector4Logical::MASK_XYZ))
+            if (v->greaterThan(test_max).areAnySet(LLVector4Logical::MASK_XYZ) ||
+                v->lessThan(test_min).areAnySet(LLVector4Logical::MASK_XYZ))
             {
                 LL_ERRS() << "Triangle protrudes from node." << LL_ENDL;
             }
