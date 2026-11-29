@@ -326,29 +326,12 @@ public:
             request->setScoreDirty();
         }
     }
-    // True if an own volume joined (or became own in) an entry whose request was already handed over to the repo
-    // thread: the main thread's pending request is gone, so the repo thread's queues must be promoted, once per
-    // entry (LLMeshTier::shouldPromote).  A request that still waits is told to look at its tier again instead.
-    bool takeOwnPromotion()
-    {
-        if (std::shared_ptr<PendingRequestBase> request = mRequest.lock())
-        {
-            request->setScoreDirty();
-            return false;
-        }
-        if (LLMeshTier::shouldPromote(true, true, mPromoted))
-        {
-            mPromoted = true;
-            return true;
-        }
-        return false;
-    }
-    // cheap pre-check, so that the walk up the parents is done only when a promotion could follow
-    bool canPromote() const { return mRequest.expired() && !mPromoted; }
+    // True once the request was handed over to the repo thread: the pending request on the main thread is gone, so
+    // an own volume can only promote the repo thread's queues (LLMeshRepoThread::promoteOwn).
+    bool handedOver() const { return mRequest.expired(); }
     std::unordered_set<LLVOVolume*> mVolumes;
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
-    bool mPromoted = false;   // main thread only: the repo thread's queues were promoted for this entry
 };
 
 class LLMeshHeader
@@ -609,6 +592,9 @@ public:
     // Meshes in mPendingLOD that a tier-1 wish waits for (their header and LODs go first).  Guarded by
     // mPendingMutex; erased with the mPendingLOD entry.
     std::unordered_set<LLUUID> mPendingOwn;
+    // Meshes an own object wants, from promoteOwn on, until cleanup(): every request of such a mesh is queued as
+    // tier 1 (wantedOwn).  One id per distinct own mesh of the session.  Guarded by mPendingMutex.
+    std::unordered_set<LLUUID> mOwnMeshes;
 
     // The failed header asks of a mesh (index 0: the header a LOD wish waits for, 1: the header a physics shape or
     // decomposition waits for): the consecutive failures so far, and whether the ask was given up (see
@@ -681,9 +667,11 @@ public:
     void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, bool own = false);
     // own: tier 1 (see llmeshtier.h)
     void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, bool own = false);
-    // An own object now waits for a mesh whose requests were handed over already (any thread; main thread in
-    // practice): everything of the mesh that is queued, or parked for the header, goes to tier 1.  Queues nothing,
-    // takes mPendingMutex then mMutex (never call it with either held).
+    // An own object now waits for a mesh whose requests were handed over already (main thread: LLMutex::lock
+    // asserts on_main_coro): everything of the mesh that is queued, or parked for the header, goes to tier 1.  Queues nothing,
+    // takes mPendingMutex then mMutex (the main thread, which holds both in notifyLoadedMeshes, may call it from
+    // there: LLMutex is recursive).  The id is remembered in mOwnMeshes, so requests of the mesh that are in flight,
+    // retried, or created later (the header's LODs, the skin) are queued as tier 1 as well.
     void promoteOwn(const LLUUID& mesh_id);
 
     // stats: the retry state of the request being served, kept by the HTTP handler for a retry on failure

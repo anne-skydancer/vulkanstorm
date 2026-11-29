@@ -222,7 +222,10 @@
 //     [5]  Read of a double-checked lock.
 //     [6]  when blocking, mPendingMutex then mMutex; the main thread only try-locks mMeshMutex, mMutex,
 //          mHeaderMutex and mPendingMutex, in that order, and runs everything inside them re-entrantly; never
-//          together with mLoadedMutex.
+//          together with mLoadedMutex.  That includes loadMesh, getSkinInfo and (through them) promoteOwn, wantedOwn
+//          and loadMeshSkinInfo, reached through notifyLoadedMeshes with all four held: LLMutex is recursive, so
+//          they take mPendingMutex and mMutex again on the same thread.  Outside that frame the main thread calls
+//          promoteOwn (notifyBecameOwn, a join) with mMeshMutex released.
 //     [7]  mLoadedMutex is held alone for these (never together with mPendingMutex or mMutex).  The main thread
 //          only try-locks it for mFailedAskQ.
 //
@@ -271,10 +274,9 @@
 //
 //     sActiveHeaderRequests    mMutex        rw.any.mMutex, ro.repo.none [1]
 //     sActiveLODRequests       mMutex        rw.any.mMutex, ro.repo.none [1]
-//     mPendingOwn              mPendingMutex rw.any.mPendingMutex (tier-1 wishes parked with mPendingLOD; promoteOwn
-//                                            adds to it from the main thread, then promotes the queues under mMutex)
-//     MeshLoadData::mPromoted  none          rw.main.none (entry data of the main thread; promoteOwn is called after
-//                                            mMeshMutex is released, so mMeshMutex is never held with mPendingMutex)
+//     mPendingOwn              mPendingMutex rw.any.mPendingMutex (tier-1 wishes parked with mPendingLOD)
+//     mOwnMeshes               mPendingMutex rw.any.mPendingMutex (meshes an own object wants, set by promoteOwn,
+//                                            read by wantedOwn at every push of a request; cleared in cleanup())
 //     sRequestWaterLevel       atomic        wo.repo, ro.any (relaxed; statistics only)
 //     mMeshHeader              mHeaderMutex  rw.repo.mHeaderMutex, ro.main.mHeaderMutex, ro.main.none [0]
 //     mSkinRequests            mMutex        rw.repo.mMutex, ro.repo.none [5]
@@ -1304,6 +1306,10 @@ void LLMeshRepoThread::run()
 
                     if (!incomplete.empty())
                     {
+                        for (auto& req : incomplete)
+                        {
+                            req.mOwn = req.mOwn || wantedOwn(req.mId);   // promoted meanwhile (mPendingMutex before mMutex)
+                        }
                         LLMutexLock locker(mMutex);
                         for (const auto& req : incomplete)
                         {
@@ -1353,6 +1359,10 @@ void LLMeshRepoThread::run()
 
                 if (!incomplete.empty())
                 {
+                    for (LODRequest& req : incomplete)
+                    {
+                        req.mOwn = req.mOwn || wantedOwn(req.mMeshParams.getSculptID());   // promoted meanwhile
+                    }
                     LLMutexLock locker(mMutex);
                     for (std::list<LODRequest>::iterator iter = incomplete.begin(); iter != incomplete.end(); iter++)
                     {
@@ -1571,11 +1581,16 @@ void LLMeshRepoThread::cleanup()
 {
     mSignal->changeAndBroadcast([this] { mShuttingDown = true; });
     mMeshThreadPool->close();
+    {
+        LLMutexLock lock(mPendingMutex);
+        mOwnMeshes.clear();
+    }
 }
 
 // Mutex:  LLMeshRepoThread::mMutex must be held on entry
 void LLMeshRepoThread::loadMeshSkinInfo(const LLUUID& mesh_id, bool own)
 {
+    own = own || wantedOwn(mesh_id);   // mPendingMutex is held already when this is called (main thread, recursive)
     UUIDBasedRequest req(mesh_id);
     req.mOwn = own;
     mSkinRequests.push(req);
@@ -1602,11 +1617,9 @@ void LLMeshRepoThread::promoteOwn(const LLUUID& mesh_id)
 {
     // same order as loadMeshLOD: mPendingMutex, then mMutex
     LLMutexLock pending_lock(mPendingMutex);
-    if (mPendingLOD.find(mesh_id) != mPendingLOD.end())
-    {
-        // the header is on its way: the LODs parked for it go first when it arrives
-        mPendingOwn.insert(mesh_id);
-    }
+    // remembered: a header in transit, a request in flight or being retried, the skin that follows the header, all
+    // queue as tier 1 from now on (wantedOwn)
+    mOwnMeshes.insert(mesh_id);
     LLMutexLock lock(mMutex);
     auto same_mesh = [&mesh_id](const auto& req) { return req.mMeshParams.getSculptID() == mesh_id; };
     mHeaderReqQ.promoteIf(same_mesh);
@@ -1630,6 +1643,7 @@ void LLMeshRepoThread::loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, b
 
 void LLMeshRepoThread::loadMeshLOD(const LLUUID& mesh_id, const LLVolumeParams& mesh_params, S32 lod, bool own)
 {
+    own = own || wantedOwn(mesh_id);   // before any mMutex: mPendingMutex is taken first
     if (hasHeader(mesh_id))
     { //if we have the header, request LOD byte range
 
@@ -1979,9 +1993,10 @@ bool LLMeshRepoThread::fetchMeshSkinInfo(const LLUUID& mesh_id, const RequestSta
                             }
 
                             {
+                                const bool wanted = own || gMeshRepo.mThread->wantedOwn(mesh_id);   // before mMutex
                                 LLMutexLock lock(gMeshRepo.mThread->mMutex);
                                 UUIDBasedRequest req(mesh_id);
-                                req.mOwn = own;
+                                req.mOwn = wanted;
                                 gMeshRepo.mThread->mSkinRequests.push_back(req);
                             }
                         }
@@ -2540,9 +2555,10 @@ bool LLMeshRepoThread::fetchMeshLOD(const LLVolumeParams& mesh_params, S32 lod, 
                             }
 
                             {
+                                const bool wanted = own || gMeshRepo.mThread->wantedOwn(mesh_id);   // before mMutex
                                 LLMutexLock lock(gMeshRepo.mThread->mMutex);
                                 LODRequest req(params, lod);
-                                req.mOwn = own;
+                                req.mOwn = wanted;
                                 gMeshRepo.mThread->mLODReqQ.push(req);
                                 LLMeshRepository::sLODProcessing++;
                             }
@@ -2801,9 +2817,11 @@ EMeshProcessingResult LLMeshRepoThread::headerReceived(const LLVolumeParams& mes
                     }
                     if (request_lod)
                     {
+                        // read per LOD, just before mMutex: a promotion that came in during the decode counts
+                        const bool wanted = pending_own || wantedOwn(mesh_id);
                         LLMutexLock lock(mMutex);
                         LODRequest req(mesh_params, i);
-                        req.mOwn = pending_own;
+                        req.mOwn = wanted;
                         mLODReqQ.push(req);
                         LLMeshRepository::sLODProcessing++;
                     }
@@ -4199,7 +4217,7 @@ LLMeshHeaderHandler::~LLMeshHeaderHandler()
             // something went wrong, retry
             LL_WARNS(LOG_MESH) << "Mesh header fetch canceled unexpectedly, retrying." << LL_ENDL;
             LLMeshRepoThread::HeaderRequest req(mMeshParams, mPhysicsOnly);
-            req.mOwn = mStats.mOwn;
+            req.mOwn = mStats.mOwn || gMeshRepo.mThread->wantedOwn(mMeshParams.getSculptID());   // before mMutex
             LLMutexLock lock(gMeshRepo.mThread->mMutex);
             gMeshRepo.mThread->mHeaderReqQ.push(req);
         }
@@ -4362,6 +4380,7 @@ void LLMeshLODHandler::processFailure(LLCore::HttpStatus status)
                            << LL_ENDL;
 
         LLMeshRepoThread::LODRequest req(mMeshParams, mLOD, retry_stats);
+        req.mOwn = req.mOwn || gMeshRepo.mThread->wantedOwn(mMeshParams.getSculptID());   // before mMutex
         LLMutexLock lock(gMeshRepo.mThread->mMutex);
         gMeshRepo.mThread->mLODReqQ.push(req);
         LLMeshRepository::sLODProcessing++;
@@ -4901,6 +4920,18 @@ void LLMeshRepository::unregisterSkinInfo(const LLUUID& mesh_id, LLVOVolume* vob
     }
 }
 
+// true if the entry's request is in the repo thread already (to promote there); a request that still waits is told to
+// look at its tier again
+static bool becameOwn(MeshLoadData& entry, LLVOVolume* vobj)
+{
+    if (entry.handedOver())
+    {
+        return true;
+    }
+    entry.addVolume(vobj);   // already a member: only marks the pending request dirty
+    return false;
+}
+
 void LLMeshRepository::notifyBecameOwn(LLVOVolume* vobj)
 {
     if (!vobj || !vobj->getVolume() || !vobj->isMeshFast())
@@ -4917,13 +4948,13 @@ void LLMeshRepository::notifyBecameOwn(LLVOVolume* vobj)
             auto iter = lod.find(mesh_id);
             if (iter != lod.end() && iter->second.mVolumes.contains(vobj))
             {
-                promote_own |= iter->second.takeOwnPromotion();
+                promote_own |= becameOwn(iter->second, vobj);
             }
         }
         auto skin = mLoadingSkins.find(mesh_id);
         if (skin != mLoadingSkins.end() && skin->second.mVolumes.contains(vobj))
         {
-            promote_own |= skin->second.takeOwnPromotion();
+            promote_own |= becameOwn(skin->second, vobj);
         }
     }
     if (promote_own)
@@ -4979,9 +5010,10 @@ S32 LLMeshRepository::loadMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_para
             auto it = iter->second.mVolumes.find(vobj);
             if (it == iter->second.mVolumes.end()) {
                 iter->second.addVolume(vobj);
+                // a request that is in the repo thread already cannot see its new own volume through the pending
+                // list (a volume that becomes own later is notifyBecameOwn's); promoteOwn is idempotent
+                promote_own = iter->second.handedOver() && is_self_volume(vobj);
             }
-            // the request is in the repo thread already: an own volume cannot reach it through the pending list
-            promote_own = iter->second.canPromote() && is_self_volume(vobj) && iter->second.takeOwnPromotion();
         }
         else
         {
@@ -5574,10 +5606,9 @@ const LLMeshSkinInfo* LLMeshRepository::getSkinInfo(const LLUUID& mesh_id, LLVOV
                     auto it = iter->second.mVolumes.find(requesting_obj);
                     if (it == iter->second.mVolumes.end()) {
                         iter->second.addVolume(requesting_obj);
+                        // handed over already (or asked for by the repo thread itself): see loadMesh
+                        promote_own = iter->second.handedOver() && is_self_volume(requesting_obj);
                     }
-                    // handed over already (or asked for by the repo thread itself): see loadMesh
-                    promote_own = iter->second.canPromote() && is_self_volume(requesting_obj)
-                                  && iter->second.takeOwnPromotion();
                 }
                 else
                 {
@@ -5779,7 +5810,7 @@ bool LLMeshRepoThread::headerPending(const LLUUID& mesh_id) const
 bool LLMeshRepoThread::wantedOwn(const LLUUID& mesh_id) const
 {
     LLMutexLock lock(mPendingMutex);
-    return mPendingOwn.find(mesh_id) != mPendingOwn.end();
+    return mPendingOwn.find(mesh_id) != mPendingOwn.end() || mOwnMeshes.find(mesh_id) != mOwnMeshes.end();
 }
 
 bool LLMeshRepoThread::hasCapabilities() const
@@ -5836,7 +5867,7 @@ void LLMeshRepoThread::headerFailed(const LLVolumeParams& mesh_params, bool perm
             failures = ++state.mCount[kind];
             reask = LLMeshRetry::mayReask(failures);
             state.mGaveUp[kind] = !reask;
-            own = !physics_only && mPendingOwn.count(mesh_id) > 0;
+            own = !physics_only && (mPendingOwn.count(mesh_id) > 0 || mOwnMeshes.count(mesh_id) > 0);
         }
 
         if (!reask)

@@ -201,10 +201,24 @@ int main()
     q.push_back(Q{false, 21});
     check(q.front().mId == 20 && q.size() == 2, "emplace_back and push_back follow the tier");
 
-    check(shouldPromote(true, true, false), "a handed-over request that an own object joins is promoted");
-    check(!shouldPromote(true, true, true), "and only once per entry");
-    check(!shouldPromote(false, true, false), "a request still pending is left to the score and own checks");
-    check(!shouldPromote(true, false, false), "a tier-2 object does not promote");
+    {
+        // promoteOwn promotes the header, LOD and skin queues of one mesh with the same predicate: the three kinds of
+        // queue move for the mesh and not for another one
+        OwnFirstQueue<Q> header_q, lod_q, skin_q;
+        for (OwnFirstQueue<Q>* queue : {&header_q, &lod_q, &skin_q})
+        {
+            queue->push({false, 1});
+            queue->push({false, 2});
+        }
+        const auto same_mesh = [](const Q& r) { return r.mId == 2; };
+        std::size_t moved = header_q.promoteIf(same_mesh) + lod_q.promoteIf(same_mesh) + skin_q.promoteIf(same_mesh);
+        check(moved == 3, "one request of the mesh moves in each of the three queues");
+        check(header_q.front().mId == 2 && lod_q.front().mId == 2 && skin_q.front().mId == 2,
+              "the promoted request of the mesh goes first");
+        header_q.pop();
+        check(header_q.front().mId == 1 && header_q.promoteIf(same_mesh) == 0, "the other mesh stays in tier 2");
+        check(header_q.promoteIf(same_mesh) == 0, "promoting again moves nothing (idempotent)");
+    }
 
     if (failures == 0)
     {

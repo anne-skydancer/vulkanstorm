@@ -1691,6 +1691,11 @@ static void notify_mesh_own(LLViewerObject* object, int depth)
     }
 }
 
+void notifyMeshesBecameOwn(LLViewerObject* object)
+{
+    notify_mesh_own(object, 0);
+}
+
 //virtual
 const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *viewer_object)
 {
@@ -1703,7 +1708,7 @@ const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *view
     updateAttachmentVisibility(gAgentCamera.getCameraMode());
 
     // Mesh requests of the new attachment (and of its child prims) that are in the repo thread already go to tier 1
-    notify_mesh_own(viewer_object, 0);
+    notifyMeshesBecameOwn(viewer_object);
 
     // Then make sure the inventory is in sync with the avatar.
 

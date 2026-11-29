@@ -55,14 +55,6 @@ namespace LLMeshTier
         return false;
     }
 
-    // A mesh request that was handed over to the repo thread no longer has a pending request on the main thread to
-    // carry a tier change: when an own object joins it (or becomes own), it is promoted in the repo thread's queues,
-    // once per entry.
-    constexpr bool shouldPromote(bool handed_over, bool own, bool already_promoted)
-    {
-        return handed_over && own && !already_promoted;
-    }
-
     // What the order of the pending list depends on.
     struct Rank
     {
