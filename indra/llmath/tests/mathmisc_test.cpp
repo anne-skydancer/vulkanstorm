@@ -29,6 +29,10 @@
 #include "linden_common.h"
 #include "../test/lltut.h"
 
+#include <bit>
+#include <cmath>
+#include <vector>
+
 #include "llcrc.h"
 #include "llrand.h"
 #include "lluuid.h"
@@ -717,6 +721,53 @@ namespace tut
 
             ensure("measured intersection should pass near known point",
                     measured_intersection.intersects(some_point, LARGE_RADIUS * allowable_relative_error));
+        }
+    }
+
+    // is_approx_equal compares the bit patterns; the double version must look at all 64 bits
+    template<> template<>
+    void math_object::test<12>()
+    {
+        ensure("equal floats", is_approx_equal(1.f, 1.f));
+        ensure("one step apart", is_approx_equal(1.f, std::nextafter(1.f, 2.f)));
+        ensure("two steps apart", !is_approx_equal(1.f, std::nextafter(std::nextafter(1.f, 2.f), 2.f)));
+        ensure("far apart", !is_approx_equal(1.f, 2.f));
+        // bit patterns that differ by the most negative 32-bit value: std::abs of the difference was undefined
+        ensure("sign flip", !is_approx_equal(std::bit_cast<F32>(U32(0x80000000)), 0.f));
+
+        ensure("equal doubles", is_approx_equal(1.0, 1.0));
+        ensure("one double step apart", is_approx_equal(1.0, std::nextafter(1.0, 2.0)));
+        ensure("far doubles", !is_approx_equal(1.0, 2.0));
+        // 2^32 steps apart: the old 32-bit truncation made these compare equal
+        F64 far = std::bit_cast<F64>(std::bit_cast<U64>(1.0) + (U64(1) << 32));
+        ensure("doubles 2^32 steps apart", !is_approx_equal(1.0, far));
+    }
+
+    // LLSphere::collapse erased through an iterator it had already advanced past an invalidating erase
+    template<> template<>
+    void math_object::test<13>()
+    {
+        std::vector<LLSphere> spheres;
+        spheres.push_back(LLSphere(LLVector3(0.f, 0.f, 0.f), 10.f));    // contains the next two
+        spheres.push_back(LLSphere(LLVector3(1.f, 0.f, 0.f), 1.f));
+        spheres.push_back(LLSphere(LLVector3(2.f, 0.f, 0.f), 1.f));
+        spheres.push_back(LLSphere(LLVector3(100.f, 0.f, 0.f), 1.f));   // separate
+        spheres.push_back(LLSphere(LLVector3(0.f, 0.f, 0.f), 20.f));    // contains the first
+        LLSphere::collapse(spheres);
+        ensure_equals("two spheres left", spheres.size(), size_t(2));
+        ensure("separate sphere kept", spheres[0].getCenter().mV[0] == 100.f);
+        ensure("containing sphere kept", spheres[1].getRadius() == 20.f);
+    }
+
+    // the Schraudolph approximation: within a few percent of exp() on its useful range
+    template<> template<>
+    void math_object::test<14>()
+    {
+        for (F32 y = -4.f; y <= 4.f; y += 0.25f)
+        {
+            F32 approx = (F32) LL_FAST_EXP(y);
+            F32 exact = expf(y);
+            ensure("fast exp within 4%", fabsf(approx - exact) <= 0.04f * exact);
         }
     }
 }
