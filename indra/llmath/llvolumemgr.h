@@ -67,7 +67,7 @@ public:
 protected:
     LLVolumeParams mVolumeParams;
 
-    S32 mRefs;
+    S32 mRefs{0};
     S32 mLODRefs[NUM_LODS];
     LLPointer<LLVolume> mVolumeLODs[NUM_LODS];
     static F32 mDetailThresholds[NUM_LODS];
@@ -106,7 +106,7 @@ protected:
     typedef std::map<const LLVolumeParams*, LLVolumeLODGroup*, LLVolumeParams::compare> volume_lod_group_map_t;
     volume_lod_group_map_t mVolumeLODGroups;
 
-    LLMutex* mDataMutex;
+    LLMutex* mDataMutex{NULL};
 };
 
 #endif // LL_LLVOLUMEMGR_H

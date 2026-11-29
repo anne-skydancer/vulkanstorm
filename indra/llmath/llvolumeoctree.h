@@ -104,7 +104,7 @@ public:
     LLVector4a* mTangent;
     F32* mClosestT;
     LLVolumeFace* mFace;
-    bool mHitFace;
+    bool mHitFace{false};
     const LLVolumeTriangle* mHitTriangle = nullptr;
 
     LLOctreeTriangleRayIntersect(const LLVector4a& start, const LLVector4a& dir,

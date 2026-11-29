@@ -1969,7 +1969,6 @@ S32 LLVolume::sNumMeshPoints = 0;
 
 LLVolume::LLVolume(const LLVolumeParams &params, const F32 detail, const bool generate_single_face, const bool is_unique)
     : mParams(params)
-    , mTrianglesCache(0) // <FS:ND> cache for trianges/LOD estimation
 {
     mUnique = is_unique;
     mFaceMask = 0x0;
@@ -4983,30 +4982,7 @@ std::ostream& operator<<(std::ostream &s, const LLVolume *volumep)
     return s;
 }
 
-LLVolumeFace::LLVolumeFace() :
-    mID(0),
-    mTypeMask(0),
-    mBeginS(0),
-    mBeginT(0),
-    mNumS(0),
-    mNumT(0),
-    mNumVertices(0),
-    mNumAllocatedVertices(0),
-    mNumIndices(0),
-    mPositions(NULL),
-    mNormals(NULL),
-    mTangents(NULL),
-    mTexCoords(NULL),
-    mIndices(NULL),
-    mWeights(NULL),
-#if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
-    mJustWeights(NULL),
-    mJointIndices(NULL),
-#endif
-    mWeightsScrubbed(false),
-    mOctree(NULL),
-    mOctreeTriangles(NULL),
-    mOptimized(false)
+LLVolumeFace::LLVolumeFace()
 {
     mExtents = (LLVector4a*) ll_aligned_malloc_16(sizeof(LLVector4a)*3);
     mExtents[0].splat(-0.5f);

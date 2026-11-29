@@ -82,12 +82,7 @@ void LLJointRiggingInfo::merge(const LLJointRiggingInfo& other)
     }
 }
 
-LLJointRiggingInfoTab::LLJointRiggingInfoTab():
-    mRigInfoPtr(NULL),
-    mSize(0),
-    mNeedsUpdate(true)
-{
-}
+LLJointRiggingInfoTab::LLJointRiggingInfoTab() = default;
 
 LLJointRiggingInfoTab::~LLJointRiggingInfoTab()
 {

@@ -99,8 +99,7 @@ LLOctreeTriangleRayIntersect::LLOctreeTriangleRayIntersect(const LLVector4a& sta
      mNormal(normal),
      mTangent(tangent),
      mFace(face),
-     mClosestT(closest_t),
-     mHitFace(false)
+     mClosestT(closest_t)
 {
     mEnd.setAdd(mStart, mDir);
 }
