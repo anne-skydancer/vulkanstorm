@@ -167,41 +167,124 @@ namespace
 
     void arrival_finish()
     {
-        // The first parcel update of the login: no teleport under way
-        check(finishIsArrival(TpPhase::Idle), "finish with no teleport (login, local, after arrival): consumes");
-        // A late login update while a teleport is under way must leave the flag for the real arrival
-        check(!finishIsArrival(TpPhase::Start), "finish in START: not the arrival");
-        check(!finishIsArrival(TpPhase::Requested), "finish in REQUESTED: not the arrival");
-        check(!finishIsArrival(TpPhase::Moving), "finish in MOVING: not the arrival");
-        check(!finishIsArrival(TpPhase::StartArrival), "finish in START_ARRIVAL: not yet the arrival");
-        // ARRIVING, LOCAL and the like map to Other
-        check(finishIsArrival(TpPhase::Other), "finish in ARRIVING: the arrival");
-        // START_ARRIVAL does not change what stamps or commits
-        check(!stampsTeleportStart(TpPhase::StartArrival, TpPhase::Other), "START_ARRIVAL to ARRIVING stamps nothing");
-        check(stampsTeleportStart(TpPhase::StartArrival, TpPhase::Start), "a new teleport after START_ARRIVAL stamps");
-        check(commitRegionChange(5.0, 9.0, TpPhase::StartArrival) == 5.0, "START_ARRIVAL never commits");
+        check(finishIsArrival(TpPhase::Idle), "finish with no teleport (login, local, after arrival) is an arrival");
+        check(!finishIsArrival(TpPhase::Start), "finish in START is not an arrival");
+        check(!finishIsArrival(TpPhase::Requested), "finish in REQUESTED is not an arrival");
+        check(!finishIsArrival(TpPhase::Moving), "finish in MOVING is not an arrival");
+        // START_ARRIVAL and ARRIVING map to Other: the new region is set, the update counts
+        check(finishIsArrival(TpPhase::Other), "finish in START_ARRIVAL or ARRIVING is an arrival");
+    }
+
+    // The arming sequence of LLAgent: setRegion, teleport-finished signals and the end of a failed or cancelled
+    // teleport, with a fake state sequence.  arms = how many times the outfit check was armed for a region change.
+    struct FakeArming
+    {
+        ArrivalFlag flag;
+        TpPhase state = TpPhase::Idle;
+        int arms = 0;
+        int local_finishes = 0;
+        void setRegionFirst() { flag.onSetRegion(false, state); }
+        void setRegionFromOld() { flag.onSetRegion(true, state); }
+        void finish()
+        {
+            bool changed = false;
+            if (flag.onFinish(state, changed))
+            {
+                if (changed) ++arms; else ++local_finishes;
+            }
+        }
+        void end()    // failed or cancelled teleport, the state is Idle now
+        {
+            state = TpPhase::Idle;
+            if (flag.onTeleportEnd(state)) ++arms;
+        }
+    };
+
+    void arming_sequences()
+    {
+        // login: the first parcel update arms
+        FakeArming a;
+        a.setRegionFirst();
+        a.finish();
+        check(a.arms == 1, "login arms on the first parcel update");
+
+        // plain teleport: setRegion in MOVING, START_ARRIVAL, parcel update arrives in ARRIVING
+        a.state = TpPhase::Start; a.state = TpPhase::Requested; a.state = TpPhase::Moving;
+        a.setRegionFromOld();
+        a.state = TpPhase::Other;   // START_ARRIVAL, then ARRIVING
+        a.finish();
+        check(a.arms == 2, "a teleport arms on its parcel update");
+        a.finish();
+        check(a.arms == 2 && a.local_finishes == 1, "a second finish does not arm again");
+
+        // a local teleport: no setRegion, the finish arms nothing
+        FakeArming b;
+        b.state = TpPhase::Other;
+        b.finish();
+        check(b.arms == 0 && b.local_finishes == 1, "a local teleport arms nothing");
+
+        // teleport before the login's first parcel update: the late login update in MOVING is skipped, the
+        // update of B in START_ARRIVAL arms (the flag is set by then)
+        FakeArming c;
+        c.setRegionFirst();
+        c.state = TpPhase::Moving;
+        c.finish();
+        check(c.arms == 0, "a finish in MOVING is skipped");
+        c.setRegionFromOld();
+        c.state = TpPhase::Other;   // START_ARRIVAL
+        c.finish();
+        check(c.arms == 1, "the update of the new region in START_ARRIVAL arms");
+        c.finish();
+        check(c.arms == 1, "and it arms only once");
+
+        // the login update skipped in flight, then the teleport fails: armed once at the end
+        FakeArming d;
+        d.setRegionFirst();
+        d.state = TpPhase::Requested;
+        d.finish();
+        check(d.arms == 0, "a finish in REQUESTED is skipped");
+        d.end();
+        check(d.arms == 1, "a failed or cancelled teleport arms what was skipped");
+        d.end();
+        check(d.arms == 1, "and only once");
+
+        // the end of a teleport does not arm while another teleport is in flight, nor without a region change
+        FakeArming e;
+        e.setRegionFirst();
+        e.state = TpPhase::Moving;
+        check(!e.flag.onTeleportEnd(e.state), "no arming at the end while a teleport is in flight");
+        FakeArming f;
+        f.state = TpPhase::Start;
+        f.end();
+        check(f.arms == 0, "a failed teleport without a region change arms nothing");
+
+        // a region crossing (no teleport) never sets the flag
+        FakeArming g;
+        g.setRegionFromOld();
+        g.finish();
+        check(g.arms == 0, "a region crossing arms nothing");
     }
 
     void cof_link_rules()
     {
         // a rewear detach (mark live): the link stays
-        check(keepCofLink(rewearMarkLive(true, 110.0, 100.0), false), "rewear detach keeps the COF link");
-        // the user takes the item off: the mark was cleared, the link goes
-        check(!keepCofLink(rewearMarkLive(false, 110.0, 100.0), false), "user detach removes the COF link");
+        check(keepCofLink(rewearMarkLive(110.0, 100.0), false), "rewear detach keeps the COF link");
+        // the user takes the item off: the mark was cleared (no mark at all), the link goes
+        check(!keepCofLink(false, false), "user detach removes the COF link");
         // a mark older than its lifetime no longer protects the link
-        check(!rewearMarkLive(true, 100.0 + REWEAR_MARK_LIFETIME, 100.0), "a stale rewear mark expires");
-        check(rewearMarkLive(true, 100.0 + REWEAR_MARK_LIFETIME - 0.5, 100.0), "a fresh rewear mark holds");
+        check(!rewearMarkLive(100.0 + REWEAR_MARK_LIFETIME, 100.0), "a stale rewear mark expires");
+        check(rewearMarkLive(100.0 + REWEAR_MARK_LIFETIME - 0.5, 100.0), "a fresh rewear mark holds");
         // another object of the item is worn (a phantom replaced by the real one): the link stays
         check(keepCofLink(false, true), "another worn object keeps the COF link");
-        check(!keepCofLink(false, false), "nothing keeps the COF link");
     }
 
     void phantom_drop()
     {
-        check(dropPhantomLocally(false, false), "a phantom the user takes off is dropped locally");
-        check(!dropPhantomLocally(true, false), "an announced object is killed by the sim, not dropped");
-        check(!dropPhantomLocally(false, true), "a blocked detach drops nothing");
-        check(!dropPhantomLocally(true, true), "announced and blocked drops nothing");
+        check(dropPhantomLocally(false, false, true, true), "a phantom whose detach was sent is dropped");
+        check(dropPhantomLocally(false, false, false, false), "a phantom whose item is gone is dropped");
+        check(!dropPhantomLocally(false, false, false, true), "a known item with nothing sent is kept");
+        check(!dropPhantomLocally(true, false, true, true), "an announced object is killed by the sim, not dropped");
+        check(!dropPhantomLocally(false, true, false, true), "a blocked detach drops nothing");
     }
 }
 
@@ -213,6 +296,7 @@ int main()
     region_change_commit();
     round_plan();
     arrival_finish();
+    arming_sequences();
     cof_link_rules();
     phantom_drop();
     if (failures == 0)
