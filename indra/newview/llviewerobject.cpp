@@ -107,6 +107,7 @@
 #include "llvocache.h"
 #include "llcleanup.h"
 #include "llmeshrepository.h"
+#include "llmeshtier.h"
 #include "llgltfmateriallist.h"
 #include "llgl.h"
 #include "gltf/asset.h"
@@ -999,6 +1000,22 @@ void LLViewerObject::addChild(LLViewerObject *childp)
     {
         mChildList.push_back(childp);
         childp->afterReparent();
+
+        // a prim linked under an attachment of the agent's own avatar (the avatar's own addChild only reaches the
+        // root through attachObject): its mesh requests that are in the repo thread already go to tier 1.  Main thread;
+        // the walk up is a few pointers, and nothing happens unless the new parent is under the own avatar.
+        if (!childp->isAvatar() && !isAvatar() && isAgentAvatarValid()
+            && LLMeshTier::isUnderSelf<LLViewerObject>(
+                childp,
+                [](const LLViewerObject* obj) { return (const LLViewerObject*) obj->getParent(); },
+                [](const LLViewerObject* obj)
+                {
+                    LLVOAvatar* avatar = const_cast<LLViewerObject*>(obj)->asAvatar();
+                    return avatar && avatar->isSelf();
+                }))
+        {
+            notifyMeshesBecameOwn(childp);
+        }
 
         if (childp->isAvatar())
         {

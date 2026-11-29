@@ -745,12 +745,12 @@ void LLGLTexMemBar::draw()
                                              color, LLFontGL::LEFT, LLFontGL::TOP);
 
     // Mesh status line
-    text = llformat("Mesh: Reqs(Tot/Htp/Big): %u/%u/%u Rtr/Err: %u/%u Cread/Cwrite: %u/%u Low/At/High: %d/%d/%d",
+    text = llformat("Mesh: Reqs(Tot/Htp/Big): %u/%u/%u Rtr/Err: %u/%u Cread/Cwrite: %u/%u At/Cap: %d/%d",
                     LLMeshRepository::sMeshRequestCount, LLMeshRepository::sHTTPRequestCount, LLMeshRepository::sHTTPLargeRequestCount,
                     LLMeshRepository::sHTTPRetryCount, LLMeshRepository::sHTTPErrorCount,
                     (U32)LLMeshRepository::sCacheReads, (U32)LLMeshRepository::sCacheWrites,
-                    LLMeshRepoThread::sRequestLowWater.load(std::memory_order_relaxed), LLMeshRepoThread::sRequestWaterLevel.load(std::memory_order_relaxed),
-                    LLMeshRepoThread::sRequestHighWater.load(std::memory_order_relaxed));
+                    LLMeshRepoThread::sRequestWaterLevel.load(std::memory_order_relaxed),
+                    LLMeshRepoThread::REQUEST_HANDOFF_CAP);
     LLFontGL::getFontMonospace()->renderUTF8(text, 0, 0, v_offset + line_height*2,
                                              text_color, LLFontGL::LEFT, LLFontGL::TOP);
 

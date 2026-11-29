@@ -31,6 +31,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "llassettype.h"
+#include "llmeshtier.h"
 #include "llmodel.h"
 #include "lluuid.h"
 #include "llviewertexture.h"
@@ -203,6 +204,10 @@ public:
     bool isDelayed() const;
     U32 getRetries() { return mRetries; }
 
+    // Tier 1 (see llmeshtier.h): a request for a mesh that the agent's own avatar or one of its attachments waits
+    // for.  Copied with the stats, so a retry keeps its tier.
+    bool mOwn = false;
+
     // A request that was issued and then failed over HTTP with a transient failure (see
     // LLMeshHandlerBase::retryStats) may be queued again a couple of times only.  llcorehttp retries only the
     // statuses HttpStatus::isRetryable lists (5xx, 499, transport errors) before the failure gets here; the
@@ -220,15 +225,7 @@ class MeshLoadData;
 class PendingRequestBase
 {
 public:
-    struct CompareScoreGreater
-    {
-        bool operator()(const std::shared_ptr<PendingRequestBase>& lhs, const std::shared_ptr<PendingRequestBase>& rhs)
-        {
-            return lhs->mScore > rhs->mScore; // greatest = first
-        }
-    };
-
-    PendingRequestBase() : mScore(0.f), mTrackedData(nullptr), mScoreDirty(true) {};
+    PendingRequestBase() : mScore(0.f), mScoreDirty(true), mTrackedData(nullptr), mSeq(nextSeq()) {};
     virtual ~PendingRequestBase() {}
 
     bool operator<(const PendingRequestBase& rhs) const
@@ -237,33 +234,39 @@ public:
     }
 
     F32 getScore() const { return mScore; }
-    void checkScore()
-    {
-        constexpr F32 EXPIRE_TIME_SECS = 8.f;
-        if (mScoreTimer.getElapsedTimeF32() > EXPIRE_TIME_SECS || mScoreDirty)
-        {
-            updateScore();
-            mScoreDirty = false;
-            mScoreTimer.reset();
-        }
-    };
+    // tier 1: an object of the agent's own avatar (or of its attachments) waits for it
+    // (a request nothing waits for any more is never tier 1: it is dropped, not handed over)
+    bool isOwn() const { return mOwn && mTrackedData != nullptr; }
+    LLMeshTier::Rank getRank() const { return { isOwn(), mScore, mSeq }; }
+    // Main thread.  The score is refreshed when it is dirty or 8 s old, and the tier with it.
+    void checkScore();
+    // Main thread.  Only the tier: checked again about every 30 frames while a request is not tier 1 (an
+    // attachment may be attached after its mesh was asked for), and when something new waits for the request.
+    void checkOwn();
 
     LLUUID getId() const { return mId; }
     virtual EMeshRequestType getRequestType() const = 0;
 
-    void trackData(MeshLoadData* data) { mTrackedData = data; mScoreDirty = true; }
+    void trackData(MeshLoadData* data) { mTrackedData = data; mScoreDirty = true; mOwnDirty = true; }
     void untrackData() { mTrackedData = nullptr; }
     bool hasTrackedData() { return mTrackedData != nullptr; }
-    void setScoreDirty() { mScoreDirty = true; }
+    void setScoreDirty() { mScoreDirty = true; mOwnDirty = true; }
 
 protected:
     void updateScore();
+    void updateOwn();
 
     LLUUID mId;
     F32 mScore;
     bool mScoreDirty;
+    bool mOwn = false;
+    bool mOwnDirty = true;   // something new waits for the request: look at its tier again
+    U32 mOwnCheckFrame = 0;
     LLTimer mScoreTimer;
     MeshLoadData* mTrackedData;
+    // arrival order, the tie-break that keeps the order stable inside a tier (main thread only)
+    U64 mSeq;
+    static U64 nextSeq() { static U64 seq = 0; return ++seq; }
 };
 
 class PendingRequestLOD : public PendingRequestBase
@@ -323,6 +326,9 @@ public:
             request->setScoreDirty();
         }
     }
+    // True once the request was handed over to the repo thread: the pending request on the main thread is gone, so
+    // an own volume can only promote the repo thread's queues (LLMeshRepoThread::promoteOwn).
+    bool handedOver() const { return mRequest.expired(); }
     std::unordered_set<LLVOVolume*> mVolumes;
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
@@ -450,8 +456,10 @@ public:
     static std::atomic<S32> sActiveHeaderRequests;
     static std::atomic<S32> sActiveLODRequests;
     static std::atomic<S32> sActiveSkinRequests;
-    static std::atomic<S32> sRequestLowWater;
-    static std::atomic<S32> sRequestHighWater;
+    // At most this many requests are in the hands of llcorehttp (and in the repo thread's queues) at once; the
+    // viewer's own sorted list holds the rest, so the priority decides late (owner, 2026-11-28; the connection
+    // limit is unchanged).  Tier-1 requests are handed over whatever the count.
+    static constexpr S32 REQUEST_HANDOFF_CAP = static_cast<S32>(LLMeshTier::HANDOFF_CAP);
     static std::atomic<S32> sRequestWaterLevel; // Stats-use only: written by the repo thread, read by the stats view
 
     LLMutex*    mMutex;
@@ -468,10 +476,10 @@ public:
     class HeaderRequest : public RequestStats
     {
     public:
-        const LLVolumeParams mMeshParams;
+        LLVolumeParams mMeshParams;   // not const: the own-first queue moves requests between its tiers
         // true for the header a physics shape or decomposition waits for (see requestPhysicsHeader): mMeshParams
         // then only carries the mesh id, no LOD wish belongs to the request
-        const bool mPhysicsOnly;
+        bool mPhysicsOnly;
 
         HeaderRequest(const LLVolumeParams&  mesh_params, bool physics_only = false)
             : RequestStats(), mMeshParams(mesh_params), mPhysicsOnly(physics_only)
@@ -545,7 +553,7 @@ public:
     };
 
     //set of requested skin info
-    std::deque<UUIDBasedRequest> mSkinRequests;
+    LLMeshTier::OwnFirstQueue<UUIDBasedRequest> mSkinRequests;
 
     // list of completed skin info requests
     std::deque<LLPointer<LLMeshSkinInfo>> mSkinInfoQ;
@@ -566,10 +574,10 @@ public:
     std::list<LLModel::Decomposition*> mPhysicsQ;
 
     //queue of requested headers
-    std::queue<HeaderRequest> mHeaderReqQ;
+    LLMeshTier::OwnFirstQueue<HeaderRequest> mHeaderReqQ;
 
     //queue of requested LODs
-    std::queue<LODRequest> mLODReqQ;
+    LLMeshTier::OwnFirstQueue<LODRequest> mLODReqQ;
 
     //queue of unavailable LODs (either asset doesn't exist or asset doesn't have desired LOD)
     std::deque<LODRequest> mUnavailableQ;
@@ -580,6 +588,13 @@ public:
     //map of pending header requests and currently desired LODs
     typedef std::unordered_map<LLUUID, std::array<S32, LLModel::NUM_LODS> > pending_lod_map;
     pending_lod_map mPendingLOD;
+
+    // Meshes in mPendingLOD that a tier-1 wish waits for (their header and LODs go first).  Guarded by
+    // mPendingMutex; erased with the mPendingLOD entry.
+    std::unordered_set<LLUUID> mPendingOwn;
+    // Meshes an own object wants, from promoteOwn on, until cleanup(): every request of such a mesh is queued as
+    // tier 1 (wantedOwn).  One id per distinct own mesh of the session.  Guarded by mPendingMutex.
+    std::unordered_set<LLUUID> mOwnMeshes;
 
     // The failed header asks of a mesh (index 0: the header a LOD wish waits for, 1: the header a physics shape or
     // decomposition waits for): the consecutive failures so far, and whether the ask was given up (see
@@ -649,8 +664,15 @@ public:
     // Tells the repo thread that there is something to do (main thread, once per frame).
     void wake();
 
-    void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
-    void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
+    void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, bool own = false);
+    // own: tier 1 (see llmeshtier.h)
+    void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, bool own = false);
+    // An own object now waits for a mesh whose requests were handed over already (main thread: LLMutex::lock
+    // asserts on_main_coro): everything of the mesh that is queued, or parked for the header, goes to tier 1.  Queues nothing,
+    // takes mPendingMutex then mMutex (the main thread, which holds both in notifyLoadedMeshes, may call it from
+    // there: LLMutex is recursive).  The id is remembered in mOwnMeshes, so requests of the mesh that are in flight,
+    // retried, or created later (the header's LODs, the skin) are queued as tier 1 as well.
+    void promoteOwn(const LLUUID& mesh_id);
 
     // stats: the retry state of the request being served, kept by the HTTP handler for a retry on failure
     bool fetchMeshHeader(const LLVolumeParams& mesh_params, const RequestStats& stats, bool physics_only = false);
@@ -668,6 +690,8 @@ public:
     bool hasHeader(const LLUUID& mesh_id) const;
     // true while a header request for the mesh is outstanding (LODs are parked in mPendingLOD)
     bool headerPending(const LLUUID& mesh_id) const;
+    // true while a tier-1 wish waits for the header of the mesh (takes mPendingMutex: never call it with mMutex held)
+    bool wantedOwn(const LLUUID& mesh_id) const;
     // true once the main thread has stored at least one capability address (see constructUrl)
     bool hasCapabilities() const;
     // Thread: repo.  A header request failed.  permanent: the sim said there is no (usable) header; it is
@@ -692,7 +716,7 @@ public:
     void notifyLoadedMeshes();
     S32 getActualMeshLOD(const LLVolumeParams& mesh_params, S32 lod);
 
-    void loadMeshSkinInfo(const LLUUID& mesh_id);
+    void loadMeshSkinInfo(const LLUUID& mesh_id, bool own = false);
     void loadMeshDecomposition(const LLUUID& mesh_id);
     void loadMeshPhysicsShape(const LLUUID& mesh_id);
 
@@ -748,7 +772,7 @@ private:
                                     const LLCore::HttpHandler::ptr_t &handler);
 
     // Mutex: acquires mPendingMutex, mMutex and mHeaderMutex as needed
-    void loadMeshLOD(const LLUUID &mesh_id, const LLVolumeParams& mesh_params, S32 lod);
+    void loadMeshLOD(const LLUUID &mesh_id, const LLVolumeParams& mesh_params, S32 lod, bool own);
 
     // Threads:  Repo thread only
     U8* getDiskCacheBuffer(S32 size);
@@ -1006,6 +1030,9 @@ public:
 
     void unregisterMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_params, S32 detail);
     void unregisterSkinInfo(const LLUUID& mesh_id, LLVOVolume* vobj);
+    // vobj (a mesh volume) became part of the agent's own avatar: its requests that are already in the repo thread
+    // go to tier 1, the ones that still wait here are told to look at their tier (main thread)
+    void notifyBecameOwn(LLVOVolume* vobj);
     //mesh management functions
     S32 loadMesh(LLVOVolume* volume, const LLVolumeParams& mesh_params, S32 new_lod = 0, S32 last_lod = -1);
 

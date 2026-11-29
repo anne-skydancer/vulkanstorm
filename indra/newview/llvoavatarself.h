@@ -468,6 +468,11 @@ extern LLPointer<LLVOAvatarSelf> gAgentAvatarp;
 
 bool isAgentAvatarValid();
 
+// The object and its child prims became part of the agent's own avatar (an attachment, or a prim linked under one):
+// their mesh requests that are in the repo thread already go to tier 1 (main thread, see LLMeshRepository)
+class LLViewerObject;
+void notifyMeshesBecameOwn(LLViewerObject* object);
+
 void selfStartPhase(const std::string& phase_name);
 void selfStopPhase(const std::string& phase_name, bool err_check = true);
 void selfClearPhases();
