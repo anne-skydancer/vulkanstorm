@@ -201,6 +201,11 @@ int main()
     q.push_back(Q{false, 21});
     check(q.front().mId == 20 && q.size() == 2, "emplace_back and push_back follow the tier");
 
+    check(shouldPromote(true, true, false), "a handed-over request that an own object joins is promoted");
+    check(!shouldPromote(true, true, true), "and only once per entry");
+    check(!shouldPromote(false, true, false), "a request still pending is left to the score and own checks");
+    check(!shouldPromote(true, false, false), "a tier-2 object does not promote");
+
     if (failures == 0)
     {
         std::printf("llmeshtier_test: all checks passed\n");

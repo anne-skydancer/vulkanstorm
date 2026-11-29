@@ -326,9 +326,29 @@ public:
             request->setScoreDirty();
         }
     }
+    // True if an own volume joined (or became own in) an entry whose request was already handed over to the repo
+    // thread: the main thread's pending request is gone, so the repo thread's queues must be promoted, once per
+    // entry (LLMeshTier::shouldPromote).  A request that still waits is told to look at its tier again instead.
+    bool takeOwnPromotion()
+    {
+        if (std::shared_ptr<PendingRequestBase> request = mRequest.lock())
+        {
+            request->setScoreDirty();
+            return false;
+        }
+        if (LLMeshTier::shouldPromote(true, true, mPromoted))
+        {
+            mPromoted = true;
+            return true;
+        }
+        return false;
+    }
+    // cheap pre-check, so that the walk up the parents is done only when a promotion could follow
+    bool canPromote() const { return mRequest.expired() && !mPromoted; }
     std::unordered_set<LLVOVolume*> mVolumes;
 private:
     std::weak_ptr<PendingRequestBase> mRequest;
+    bool mPromoted = false;   // main thread only: the repo thread's queues were promoted for this entry
 };
 
 class LLMeshHeader
@@ -661,6 +681,10 @@ public:
     void lockAndLoadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, bool own = false);
     // own: tier 1 (see llmeshtier.h)
     void loadMeshLOD(const LLVolumeParams& mesh_params, S32 lod, bool own = false);
+    // An own object now waits for a mesh whose requests were handed over already (any thread; main thread in
+    // practice): everything of the mesh that is queued, or parked for the header, goes to tier 1.  Queues nothing,
+    // takes mPendingMutex then mMutex (never call it with either held).
+    void promoteOwn(const LLUUID& mesh_id);
 
     // stats: the retry state of the request being served, kept by the HTTP handler for a retry on failure
     bool fetchMeshHeader(const LLVolumeParams& mesh_params, const RequestStats& stats, bool physics_only = false);
@@ -1018,6 +1042,9 @@ public:
 
     void unregisterMesh(LLVOVolume* vobj, const LLVolumeParams& mesh_params, S32 detail);
     void unregisterSkinInfo(const LLUUID& mesh_id, LLVOVolume* vobj);
+    // vobj (a mesh volume) became part of the agent's own avatar: its requests that are already in the repo thread
+    // go to tier 1, the ones that still wait here are told to look at their tier (main thread)
+    void notifyBecameOwn(LLVOVolume* vobj);
     //mesh management functions
     S32 loadMesh(LLVOVolume* volume, const LLVolumeParams& mesh_params, S32 new_lod = 0, S32 last_lod = -1);
 

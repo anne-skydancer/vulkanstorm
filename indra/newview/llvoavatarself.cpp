@@ -1674,6 +1674,23 @@ bool LLVOAvatarSelf::getAttachedPointName(const LLUUID& inv_item_id, std::string
     return false;
 }
 
+// The object and its child prims became part of the agent's own avatar: tell the mesh repository (main thread)
+static void notify_mesh_own(LLViewerObject* object, int depth)
+{
+    if (!object || depth > LLMeshTier::MAX_PARENT_DEPTH)
+    {
+        return;
+    }
+    if (object->getPCode() == LL_PCODE_VOLUME)
+    {
+        gMeshRepo.notifyBecameOwn(static_cast<LLVOVolume*>(object));
+    }
+    for (const LLPointer<LLViewerObject>& child : object->getChildren())
+    {
+        notify_mesh_own(child.get(), depth + 1);
+    }
+}
+
 //virtual
 const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *viewer_object)
 {
@@ -1684,6 +1701,9 @@ const LLViewerJointAttachment *LLVOAvatarSelf::attachObject(LLViewerObject *view
     }
 
     updateAttachmentVisibility(gAgentCamera.getCameraMode());
+
+    // Mesh requests of the new attachment (and of its child prims) that are in the repo thread already go to tier 1
+    notify_mesh_own(viewer_object, 0);
 
     // Then make sure the inventory is in sync with the avatar.
 
