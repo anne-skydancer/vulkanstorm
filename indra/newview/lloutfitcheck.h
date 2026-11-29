@@ -33,21 +33,62 @@ namespace LLOutfitCheck
     // The commit rule: the start time of a teleport counts as "the region changed" only when the agent really
     // moves into another region (LLAgent::setRegion with an old region), not when a teleport merely finishes.
     // A local teleport, a failed or a cancelled teleport never commits.
-    enum class TpPhase { Idle, Start, Requested, Moving, StartArrival, Other };
+    enum class TpPhase { Idle, Start, Requested, Moving, Other };
 
     constexpr bool tpInFlight(TpPhase p)
     {
         return p == TpPhase::Start || p == TpPhase::Requested || p == TpPhase::Moving;
     }
 
-    // Does a "teleport finished" signal (the first parcel update) count as the arrival of a teleport, so that it
-    // consumes the committed region change and arms the outfit check?  Not while a teleport has not reached
-    // ARRIVING yet: a late first parcel update of the login would otherwise consume the flag of the teleport
-    // that follows it, and the real arrival would not arm.
+    // Does a "teleport finished" signal (a first parcel update) count as an arrival, so that it consumes the
+    // region-change flag and arms the outfit check?  Not while the teleport is in START, REQUESTED or MOVING: a
+    // late first parcel update of the login would otherwise consume the flag of the teleport that follows it.
+    // From START_ARRIVAL on the new region is set (the flag is set), so the update counts.
     constexpr bool finishIsArrival(TpPhase p)
     {
-        return !tpInFlight(p) && p != TpPhase::StartArrival;
+        return !tpInFlight(p);
     }
+
+    // The flag "the agent moved into a region since the last arrival" and when it arms the outfit check.
+    struct ArrivalFlag
+    {
+        bool changed = false;
+
+        // LLAgent::setRegion: the first region of the session (login), or a move out of an old region while a
+        // teleport is in flight.  A region crossing does not set it.
+        void onSetRegion(bool had_region, TpPhase p)
+        {
+            if (!had_region || tpInFlight(p))
+            {
+                changed = true;
+            }
+        }
+
+        // A teleport-finished signal in state p.  Returns false: the signal is not an arrival, nothing changes.
+        // Returns true: arrival; region_changed tells whether the region changed (arms), and the flag is consumed.
+        bool onFinish(TpPhase p, bool& region_changed)
+        {
+            if (!finishIsArrival(p))
+            {
+                return false;
+            }
+            region_changed = changed;
+            changed = false;
+            return true;
+        }
+
+        // A teleport failed or was cancelled and the state is p now: a finish skipped during that flight is
+        // never replayed, so it arms here.  Returns true: arm (once).  Never while another teleport is in flight.
+        bool onTeleportEnd(TpPhase p)
+        {
+            if (changed && finishIsArrival(p))
+            {
+                changed = false;
+                return true;
+            }
+            return false;
+        }
+    };
 
     // Is the teleport start time stamped when the state changes from prev to next?  START stamps; REQUESTED
     // or MOVING stamp when no START (or later phase) of this teleport was seen ("finish without start").
@@ -132,9 +173,9 @@ namespace LLOutfitCheck
 
     // Is the rewear mark of an item still live?  The mark is set when a round takes the item off to wear it again
     // (marked_at, same clock as now) and cleared when the user, or an outfit change, takes the item off.
-    constexpr bool rewearMarkLive(bool marked, double now, double marked_at)
+    constexpr bool rewearMarkLive(double now, double marked_at)
     {
-        return marked && now - marked_at < REWEAR_MARK_LIFETIME;
+        return now - marked_at < REWEAR_MARK_LIFETIME;
     }
 
     // An object of an item is gone: does the item keep its COF link?  Yes while a round takes it off to wear it
@@ -145,12 +186,15 @@ namespace LLOutfitCheck
         return rewear_mark_live || other_object_worn;
     }
 
-    // The user takes off an object the current region did not announce (a phantom): the sim has nothing to kill.
-    // The local object is dropped, so the item leaves the avatar and the COF at once, unless a restriction blocks
-    // the detach, or the region announced the object meanwhile (then the sim kills it).
-    constexpr bool dropPhantomLocally(bool announced_by_current_region, bool detach_blocked)
+    // The user takes off an object the current region did not announce (a phantom): the sim may have nothing to
+    // kill.  The local object is dropped, so the item leaves the avatar and the COF at once, unless a restriction
+    // blocks the detach, or the region announced the object meanwhile (then the sim kills it).  It is dropped only
+    // if the detach by item was sent, or the item is gone from the inventory (nothing can be sent for it).  An
+    // item that is known but not sent (e.g. its object waits in the pending list) is kept: the sim may have it.
+    constexpr bool dropPhantomLocally(bool announced_by_current_region, bool detach_blocked,
+                                      bool detach_sent, bool item_known)
     {
-        return !announced_by_current_region && !detach_blocked;
+        return !announced_by_current_region && !detach_blocked && (detach_sent || !item_known);
     }
 
     constexpr void apply(RetryState& s, Action a, double now)

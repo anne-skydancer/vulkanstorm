@@ -701,7 +701,7 @@ bool LLAttachmentsMgr::isOutfitRewear(const LLUUID& inv_item_id) const
 {
     auto it = mOutfitRewear.find(inv_item_id);
     return it != mOutfitRewear.end()
-        && LLOutfitCheck::rewearMarkLive(true, LLTimer::getTotalSeconds(), it->second);
+        && LLOutfitCheck::rewearMarkLive(LLTimer::getTotalSeconds(), it->second);
 }
 
 // Can the outfit be compared with the COF now?
@@ -1007,7 +1007,8 @@ void LLAttachmentsMgr::detachPhantomByUser(const LLUUID& object_id, const LLUUID
     const LLInventoryItem* item = gInventory.getItem(item_id);
     LLViewerObject* objectp = gObjectList.findObject(object_id);
     const bool announced = !objectp || isAnnouncedByCurrentRegion(objectp);
-    if (!LLOutfitCheck::dropPhantomLocally(announced, isDetachBlocked(item)))
+    const bool blocked = isDetachBlocked(item);
+    if (announced || blocked)
     {
         if (!announced)
         {
@@ -1016,10 +1017,20 @@ void LLAttachmentsMgr::detachPhantomByUser(const LLUUID& object_id, const LLUUID
         return;
     }
     instance().onDetachRequested(item_id);
-    if (!detachAttachmentByItem(item_id))
+    const bool sent = detachAttachmentByItem(item_id);
+    if (!LLOutfitCheck::dropPhantomLocally(announced, blocked, sent, item != nullptr))
     {
-        LL_WARNS("Outfit") << "OUTFIT phantom detach by item not sent (item " << (item ? "known" : "gone")
-                           << "), dropping the local object, item " << item_id << " object " << object_id << LL_ENDL;
+        // The item is known but no detach could be sent (its object is not on the avatar yet): the sim may
+        // have it, so it stays visible
+        instance().mDetachRequests.removeTime(item_id);
+        LL_WARNS("Outfit") << "OUTFIT phantom detach by item not sent, object kept, item " << item_id
+                           << " object " << object_id << LL_ENDL;
+        return;
+    }
+    if (!sent)
+    {
+        LL_WARNS("Outfit") << "OUTFIT item gone from the inventory, dropping the phantom object, item " << item_id
+                           << " object " << object_id << LL_ENDL;
     }
     gObjectList.killObject(objectp);
     // Like processKill: a dead object must not stay in the selection

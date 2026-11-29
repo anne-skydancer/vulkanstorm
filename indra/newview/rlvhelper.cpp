@@ -1763,9 +1763,10 @@ void RlvForceWear::done()
     // Attachments
     if (m_remAttachments.size())
     {
-        LLAgentWearables::userRemoveMultipleAttachments(m_remAttachments);
+        // The ids first: removing may kill the objects
         for (const LLViewerObject* pAttachObj : m_remAttachments)
             remItems.push_back(pAttachObj->getAttachmentItemID());
+        LLAgentWearables::userRemoveMultipleAttachments(m_remAttachments);
         m_remAttachments.clear();
     }
 
