@@ -20,7 +20,6 @@ set(llmath_SOURCE_FILES
     llmatrix4a.cpp
     llmodularmath.cpp
     lloctree.cpp
-    llperlin.cpp
     llquaternion.cpp
     llrigginginfo.cpp
     llrect.cpp
@@ -46,8 +45,6 @@ set(llmath_SOURCE_FILES
 set(llmath_HEADER_FILES
     CMakeLists.txt
 
-    camera.h
-    coordframe.h
     llbbox.h
     llbboxlocal.h
     llcalc.h
@@ -63,7 +60,6 @@ set(llmath_HEADER_FILES
     llmatrix4a.h
     llmodularmath.h
     lloctree.h
-    llperlin.h
     llplane.h
     llquantize.h
     llquaternion.h
