@@ -592,7 +592,7 @@ inline bool LLVector4a::equals4(const LLVector4a& rhs, F32 tolerance ) const
     LLVector4a diff; diff.setSub( *this, rhs );
     diff.setAbs( diff );
     const LLQuad tol = _mm_set1_ps( tolerance );
-    const LLQuad cmp = _mm_cmplt_ps( diff, tol );
+    const LLQuad cmp = _mm_cmple_ps( diff, tol );
     return (_mm_movemask_ps( cmp ) & LLVector4Logical::MASK_XYZW) == LLVector4Logical::MASK_XYZW;
 }
 
@@ -601,7 +601,7 @@ inline bool LLVector4a::equals3(const LLVector4a& rhs, F32 tolerance ) const
     LLVector4a diff; diff.setSub( *this, rhs );
     diff.setAbs( diff );
     const LLQuad tol = _mm_set1_ps( tolerance );
-    const LLQuad t = _mm_cmplt_ps( diff, tol );
+    const LLQuad t = _mm_cmple_ps( diff, tol );
     return (_mm_movemask_ps( t ) & LLVector4Logical::MASK_XYZ) == LLVector4Logical::MASK_XYZ;
 
 }
