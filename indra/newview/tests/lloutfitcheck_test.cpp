@@ -248,6 +248,27 @@ namespace
         d.end();
         check(d.arms == 1, "and only once");
 
+        // the teleport gives up (timeout, state straight to NONE) after a skipped login finish: armed once
+        FakeArming h;
+        h.setRegionFirst();
+        h.state = TpPhase::Moving;
+        h.finish();
+        h.end();
+        check(h.arms == 1, "a teleport that gives up arms what was skipped");
+
+        // the arrival ends in NONE without any parcel update: the flag set by the region switch arms there, and
+        // a parcel update after that does not arm again
+        FakeArming i;
+        i.setRegionFirst();
+        i.finish();
+        i.state = TpPhase::Moving;
+        i.setRegionFromOld();
+        i.state = TpPhase::Other;   // START_ARRIVAL, ARRIVING
+        i.end();                    // ARRIVING to NONE with no parcel update yet
+        check(i.arms == 2, "ARRIVING to NONE without a parcel update arms for the region change");
+        i.finish();
+        check(i.arms == 2, "the late parcel update does not arm again");
+
         // the end of a teleport does not arm while another teleport is in flight, nor without a region change
         FakeArming e;
         e.setRegionFirst();
