@@ -48,10 +48,7 @@ public:
         *this = rhs;
     }
 
-    ~LLVolumeTriangle() override
-    {
-
-    }
+    ~LLVolumeTriangle() override = default;
 
     LL_ALIGN_16(LLVector4a mPositionGroup);
 
@@ -128,9 +125,7 @@ class LLVolumeOctreeValidate : public LLOctreeTraveler<LLVolumeTriangle, LLVolum
 class LLVolumeOctreeRebound : public LLOctreeTravelerDepthFirst<LLVolumeTriangle, LLVolumeTriangle*>
 {
 public:
-    LLVolumeOctreeRebound()
-    {
-    }
+    LLVolumeOctreeRebound() = default;
 
     void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* branch) override
     { //this is a depth first traversal, so it's safe to assum all children have complete

@@ -81,10 +81,7 @@ LLVolumeOctreeListener::LLVolumeOctreeListener(LLOctreeNode<LLVolumeTriangle, LL
     node->addListener(this);
 }
 
-LLVolumeOctreeListener::~LLVolumeOctreeListener()
-{
-
-}
+LLVolumeOctreeListener::~LLVolumeOctreeListener() = default;
 
 void LLVolumeOctreeListener::handleChildAddition(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* parent,
     LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* child)

@@ -70,10 +70,7 @@ LLCamera::LLCamera(F32 vertical_fov_rads, F32 aspect_ratio, S32 view_height_in_p
     setView(vertical_fov_rads);
 }
 
-LLCamera::~LLCamera()
-{
-
-}
+LLCamera::~LLCamera() = default;
 
 // ---------------- LLCamera::getFoo() member functions ----------------
 
