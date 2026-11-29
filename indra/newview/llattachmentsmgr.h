@@ -138,14 +138,15 @@ public:
     // Called by LLAgent when the agent crosses into a neighbour region (not a teleport)
     void onRegionCrossed();
     // Take the item's object off by item (DetachAttachmentIntoInv), never touching the COF.  Only for an item
-    // that has a local object; false when nothing was sent.
+    // that has a local object; false when nothing was sent (item unknown, no object on the avatar, or blocked).
     static bool detachAttachmentByItem(const LLUUID& item_id);
     // Does an RLVa lock or the bridge forbid taking this item off?
     static bool isDetachBlocked(const LLInventoryItem* item);
     // The user takes off an own attachment object the current region did not announce (a phantom): by item to
     // the sim, and the local object is dropped, so the item and its COF link go even if the sim has nothing to
-    // kill.  Does nothing for an object the region announced meanwhile (the sim kills it), or when a lock
-    // forbids the detach.  Takes the object ID, not a pointer: the caller's selection may change.
+    // kill.  The local object is dropped only if the detach was sent, or the item is gone from the inventory; an
+    // item that is known but could not be sent (its object is not on the avatar yet) stays.  Does nothing for an
+    // object the region announced meanwhile (the sim kills it), or when a lock forbids the detach.  Takes the object ID, not a pointer: the caller's selection may change.
     static void detachPhantomByUser(const LLUUID& object_id, const LLUUID& item_id);
     // Called by LLAgent when the server starts a teleport the viewer did not ask for
     void onServerTeleportStart();
