@@ -5333,7 +5333,7 @@ void LLVolumeFace::remap()
     // but all examples use indice count. There are out of bounds crashes when using vertice count.
     // To be on the safe side use bigger of the two.
     std::vector<unsigned int> remap(llmax(mNumIndices, mNumVertices), 0);
-    S32 remap_vertices_count = static_cast<S32>(LLMeshOptimizer::generateRemapMultiU16(&remap[0],
+    S32 remap_vertices_count = static_cast<S32>(LLMeshOptimizer::generateRemapMultiU16(remap.data(),
         mIndices,
         mNumIndices,
         mPositions,
@@ -5351,10 +5351,10 @@ void LLVolumeFace::remap()
     LLVector2* remap_tex_coords = (LLVector2*)(remap_normals + remap_vertices_count);
 
     // Fill the buffers
-    LLMeshOptimizer::remapIndexBufferU16(remap_indices, mIndices, mNumIndices, &remap[0]);
-    LLMeshOptimizer::remapPositionsBuffer(remap_positions, mPositions, mNumVertices, &remap[0]);
-    LLMeshOptimizer::remapNormalsBuffer(remap_normals, mNormals, mNumVertices, &remap[0]);
-    LLMeshOptimizer::remapUVBuffer(remap_tex_coords, mTexCoords, mNumVertices, &remap[0]);
+    LLMeshOptimizer::remapIndexBufferU16(remap_indices, mIndices, mNumIndices, remap.data());
+    LLMeshOptimizer::remapPositionsBuffer(remap_positions, mPositions, mNumVertices, remap.data());
+    LLMeshOptimizer::remapNormalsBuffer(remap_normals, mNormals, mNumVertices, remap.data());
+    LLMeshOptimizer::remapUVBuffer(remap_tex_coords, mTexCoords, mNumVertices, remap.data());
 
     // Free unused buffers
     ll_aligned_free_16(mIndices);
@@ -5860,11 +5860,11 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
         //re-weld
         meshopt_Stream mos[] =
         {
-            { &data.p[0], sizeof(LLVector3), sizeof(LLVector3) },
-            { &data.n[0], sizeof(LLVector3), sizeof(LLVector3) },
-            { &data.t[0], sizeof(LLVector4), sizeof(LLVector4) },
-            { &data.tc[0], sizeof(LLVector2), sizeof(LLVector2) },
-            { data.w.empty() ? nullptr : &data.w[0], sizeof(LLVector4), sizeof(LLVector4) }
+            { data.p.data(), sizeof(LLVector3), sizeof(LLVector3) },
+            { data.n.data(), sizeof(LLVector3), sizeof(LLVector3) },
+            { data.t.data(), sizeof(LLVector4), sizeof(LLVector4) },
+            { data.tc.data(), sizeof(LLVector2), sizeof(LLVector2) },
+            { data.w.data(), sizeof(LLVector4), sizeof(LLVector4) }
         };
 
         std::vector<U32> remap;
