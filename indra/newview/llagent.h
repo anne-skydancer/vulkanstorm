@@ -834,7 +834,8 @@ private:
     ETeleportState  mTeleportState;
     F64             mTeleportStartTime = 0.0;       // when the current teleport began (LLOutfitCheck::stampsTeleportStart)
     F64             mRegionChangeStartTime = 0.0;   // committed in setRegion when the agent really moves into another region
-    bool            mTeleportChangedRegion = false; // setRegion moved the agent into another region since the last arrival
+    LLOutfitCheck::ArrivalFlag mArrival;            // setRegion moved the agent into another region since the last arrival
+    void            armSkippedArrival();
     static LLOutfitCheck::TpPhase teleportPhase(ETeleportState state);
 
     //--------------------------------------------------------------------

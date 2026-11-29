@@ -1201,10 +1201,10 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
             // the region change (a local, failed or cancelled teleport never gets here).  A region crossing
             // is left alone.
             const LLOutfitCheck::TpPhase phase = teleportPhase(mTeleportState);
+            mArrival.onSetRegion(true, phase);
             if (LLOutfitCheck::tpInFlight(phase))
             {
                 mRegionChangeStartTime = LLOutfitCheck::commitRegionChange(mRegionChangeStartTime, mTeleportStartTime, phase);
-                mTeleportChangedRegion = true;
             }
             else
             {
@@ -1258,7 +1258,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
         else
         {
             // First time initialization.
-            mTeleportChangedRegion = true;
+            mArrival.onSetRegion(false, teleportPhase(mTeleportState));
             // We've changed regions, we're now going to change our agent coordinate frame.
             mAgentOriginGlobal = regionp->getOriginGlobal();
 
@@ -5005,13 +5005,13 @@ void LLAgent::handleTeleportFinished()
 {
     LL_INFOS("Teleport") << "Agent handling teleport finished." << LL_ENDL;
     // This also runs for the login arrival, for a local teleport and after a failed one.  The start of the
-    // region change is committed in setRegion, only when the region really changed (mTeleportChangedRegion).
-    // A finish while a teleport has not reached ARRIVING (a late first parcel update of the login) is not the
-    // arrival of that teleport: it leaves the flag for the real arrival.
-    if (LLOutfitCheck::finishIsArrival(teleportPhase(mTeleportState)))
+    // region change is committed in setRegion, only when the region really changed (mArrival).
+    // A finish in START, REQUESTED or MOVING (a late first parcel update of the login) is not the arrival of that
+    // teleport: it leaves the flag for the real arrival (or for the end of a failed or cancelled teleport).
+    bool region_changed = false;
+    if (mArrival.onFinish(teleportPhase(mTeleportState), region_changed))
     {
-        LLAttachmentsMgr::instance().onTeleportFinished(mTeleportChangedRegion);
-        mTeleportChangedRegion = false;
+        LLAttachmentsMgr::instance().onTeleportFinished(region_changed);
     }
     else
     {
@@ -5070,6 +5070,7 @@ void LLAgent::handleTeleportFailed()
     }
 
     setTeleportState(LLAgent::TELEPORT_NONE);
+    armSkippedArrival();
     // Unlock the UI if the progress bar has been shown.
 //     gViewerWindow->setShowProgress(false);
 //     gTeleportDisplay = false;
@@ -5313,6 +5314,18 @@ void LLAgent::teleportCancel()
     }
     clearTeleportRequest();
     gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
+    armSkippedArrival();
+}
+
+// A teleport failed or was cancelled (the state is NONE now): a first parcel update that was skipped while it was
+// in flight (see handleTeleportFinished) is not replayed, so the outfit check is armed here.
+void LLAgent::armSkippedArrival()
+{
+    if (mArrival.onTeleportEnd(teleportPhase(mTeleportState)))
+    {
+        LL_INFOS("Outfit") << "OUTFIT teleport ended before the arrival, arming for the region change" << LL_ENDL;
+        LLAttachmentsMgr::instance().onTeleportFinished(true);
+    }
 }
 
 void LLAgent::restoreCanceledTeleportRequest()
@@ -5615,8 +5628,6 @@ LLOutfitCheck::TpPhase LLAgent::teleportPhase(ETeleportState state)
             return LLOutfitCheck::TpPhase::Requested;
         case TELEPORT_MOVING:
             return LLOutfitCheck::TpPhase::Moving;
-        case TELEPORT_START_ARRIVAL:
-            return LLOutfitCheck::TpPhase::StartArrival;
         default:
             return LLOutfitCheck::TpPhase::Other;
     }
