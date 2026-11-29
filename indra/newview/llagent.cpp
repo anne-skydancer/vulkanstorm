@@ -5079,7 +5079,6 @@ void LLAgent::handleTeleportFailed()
     }
 
     setTeleportState(LLAgent::TELEPORT_NONE);
-    armSkippedArrival();
     // Unlock the UI if the progress bar has been shown.
 //     gViewerWindow->setShowProgress(false);
 //     gTeleportDisplay = false;
@@ -5323,11 +5322,11 @@ void LLAgent::teleportCancel()
     }
     clearTeleportRequest();
     gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
-    armSkippedArrival();
 }
 
-// A teleport failed or was cancelled (the state is NONE now): a first parcel update that was skipped while it was
-// in flight (see handleTeleportFinished) is not replayed, so the outfit check is armed here.
+// A teleport ended (setTeleportState moved to NONE from another state, by failure, cancel, timeout or the end of the
+// arrival): a first parcel update that was skipped while it was in flight (see handleTeleportFinished) is not
+// replayed, so the outfit check is armed here.  The state is NONE now.
 void LLAgent::armSkippedArrival()
 {
     if (mArrival.onTeleportEnd(teleportPhase(mTeleportState)))
@@ -5675,6 +5674,7 @@ void LLAgent::setTeleportState(ETeleportState state)
     {
         mTeleportStartTime = LLTimer::getTotalSeconds();
     }
+    const ETeleportState previous_state = mTeleportState;
     mTeleportState = state;
     // <FS:PP> Speed optimisation
     // if (mTeleportState > TELEPORT_NONE && gSavedSettings.getBOOL("FreezeTime"))
@@ -5689,6 +5689,10 @@ void LLAgent::setTeleportState(ETeleportState state)
     {
         case TELEPORT_NONE:
             mbTeleportKeepsLookAt = false;
+            if (previous_state != TELEPORT_NONE)    // NONE to NONE (login, region crossing) is no end of a teleport
+            {
+                armSkippedArrival();
+            }
             // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP; always reset region crossing state after a finished TP
             if (isAgentAvatarValid())
             {
