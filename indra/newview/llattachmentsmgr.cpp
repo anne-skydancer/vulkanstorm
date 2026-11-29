@@ -789,8 +789,12 @@ void LLAttachmentsMgr::onTeleportFinished(bool region_changed)
     {
         // A local teleport (or one that failed): the region and its objects are the same, so are the rounds
         LL_INFOS("Outfit") << "OUTFIT teleport finished without a region change, not armed" << LL_ENDL;
-        // A server teleport that ended as a local one has no new region to judge the outfit in
-        mTeleportedWhileLoading = false;
+        // A server teleport that ended as a local one has no new region to judge the outfit in.  Not while a check
+        // is armed: a second finish after an arrival that armed it must not drop the notice.
+        if (!mOutfitArmed)
+        {
+            mTeleportedWhileLoading = false;
+        }
         return;
     }
     LL_INFOS("Outfit") << "OUTFIT armed after arrival" << LL_ENDL;
@@ -1016,13 +1020,11 @@ void LLAttachmentsMgr::detachPhantomByUser(const LLUUID& object_id, const LLUUID
         }
         return;
     }
-    instance().onDetachRequested(item_id);
     const bool sent = detachAttachmentByItem(item_id);
     if (!LLOutfitCheck::dropPhantomLocally(announced, blocked, sent, item != nullptr))
     {
         // The item is known but no detach could be sent (its object is not on the avatar yet): the sim may
-        // have it, so it stays visible
-        instance().mDetachRequests.removeTime(item_id);
+        // have it, so it stays visible, and nothing of its state (rewear mark, detach request) is touched
         LL_WARNS("Outfit") << "OUTFIT phantom detach by item not sent, object kept, item " << item_id
                            << " object " << object_id << LL_ENDL;
         return;
@@ -1032,6 +1034,8 @@ void LLAttachmentsMgr::detachPhantomByUser(const LLUUID& object_id, const LLUUID
         LL_WARNS("Outfit") << "OUTFIT item gone from the inventory, dropping the phantom object, item " << item_id
                            << " object " << object_id << LL_ENDL;
     }
+    // The user's intent: no rewear, the COF link goes with the object, and the detach is expected
+    instance().onDetachRequested(item_id);
     gObjectList.killObject(objectp);
     // Like processKill: a dead object must not stay in the selection
     LLSelectMgr::getInstance()->removeObjectFromSelections(object_id);

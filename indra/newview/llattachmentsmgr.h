@@ -145,8 +145,9 @@ public:
     // The user takes off an own attachment object the current region did not announce (a phantom): by item to
     // the sim, and the local object is dropped, so the item and its COF link go even if the sim has nothing to
     // kill.  The local object is dropped only if the detach was sent, or the item is gone from the inventory; an
-    // item that is known but could not be sent (its object is not on the avatar yet) stays.  Does nothing for an
-    // object the region announced meanwhile (the sim kills it), or when a lock forbids the detach.  Takes the object ID, not a pointer: the caller's selection may change.
+    // item that is known but could not be sent (its object is not on the avatar yet) stays, with its state
+    // untouched.  Does nothing for an object the region announced meanwhile (the sim kills it), or when a lock
+    // forbids the detach.  Takes the object ID, not a pointer: the caller's selection may change.
     static void detachPhantomByUser(const LLUUID& object_id, const LLUUID& item_id);
     // Called by LLAgent when the server starts a teleport the viewer did not ask for
     void onServerTeleportStart();
