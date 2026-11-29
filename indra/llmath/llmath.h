@@ -115,10 +115,11 @@ inline bool is_zero(F32 x)
 inline bool is_approx_equal(F32 x, F32 y)
 {
     // The difference of the bit patterns as a signed number, checked against the range: std::abs of the most
-    // negative value would be undefined.
+    // negative value is undefined, and it is the difference of x and -x, which are not approximately equal (the old
+    // code said they were). +0 and -0 differ by that value too, and are equal.
     constexpr S32 COMPARE_MANTISSA_UP_TO_BIT = 0x02;
     const S32 diff = (S32) (std::bit_cast<U32>(x) - std::bit_cast<U32>(y));
-    return diff > -COMPARE_MANTISSA_UP_TO_BIT && diff < COMPARE_MANTISSA_UP_TO_BIT;
+    return x == y || (diff > -COMPARE_MANTISSA_UP_TO_BIT && diff < COMPARE_MANTISSA_UP_TO_BIT);
 }
 
 inline bool is_approx_equal(F64 x, F64 y)
@@ -126,7 +127,7 @@ inline bool is_approx_equal(F64 x, F64 y)
     // The whole 64-bit difference: the old 32-bit cast made two doubles 2^32 bit patterns apart compare equal.
     constexpr S64 COMPARE_MANTISSA_UP_TO_BIT = 0x02;
     const S64 diff = (S64) (std::bit_cast<U64>(x) - std::bit_cast<U64>(y));
-    return diff > -COMPARE_MANTISSA_UP_TO_BIT && diff < COMPARE_MANTISSA_UP_TO_BIT;
+    return x == y || (diff > -COMPARE_MANTISSA_UP_TO_BIT && diff < COMPARE_MANTISSA_UP_TO_BIT);
 }
 
 inline S32 llabs(const S32 a)

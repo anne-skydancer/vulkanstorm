@@ -732,8 +732,12 @@ namespace tut
         ensure("one step apart", is_approx_equal(1.f, std::nextafter(1.f, 2.f)));
         ensure("two steps apart", !is_approx_equal(1.f, std::nextafter(std::nextafter(1.f, 2.f), 2.f)));
         ensure("far apart", !is_approx_equal(1.f, 2.f));
-        // bit patterns that differ by the most negative 32-bit value: std::abs of the difference was undefined
-        ensure("sign flip", !is_approx_equal(std::bit_cast<F32>(U32(0x80000000)), 0.f));
+        // bit patterns that differ by the most negative 32-bit value: std::abs of the difference was undefined, and
+        // the old code called x and -x approximately equal
+        ensure("x and -x are not equal", !is_approx_equal(1.f, -1.f));
+        ensure("-0 and +0 are equal", is_approx_equal(0.f, -0.f));
+        ensure("doubles x and -x are not equal", !is_approx_equal(1.0, -1.0));
+        ensure("double -0 and +0 are equal", is_approx_equal(0.0, -0.0));
 
         ensure("equal doubles", is_approx_equal(1.0, 1.0));
         ensure("one double step apart", is_approx_equal(1.0, std::nextafter(1.0, 2.0)));
