@@ -1,0 +1,88 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# llmath: root causes of the analysis findings (part 1: bugs and safety)
+
+Analysis run 46263263731 on `clean/llmath` (release-clean 715e8abaf1c, neo-j2k static), artifacts
+`analysis-triage-llmath`, `analysis-clang-tidy`, `analysis-msvc`, `analysis-asan`, `analysis-tsan`. The run found
+clang-tidy 724, MSVC `/analyze` 78, ASan/UBSan/LSan 2 and TSan 2 (both are the same failing test). Read and checked
+against the code on 2026-11-29. Every case is Linden Lab code that is also in upstream Firestorm and Linden Lab's
+viewer, unless it says otherwise. This is the first of the two pull requests of `doc/clean/plan.md` ("Two pull requests
+per subsystem"): the defect fixes, the sanitizer and analyser findings and the fix-it families that can change
+behaviour. The style families (use-auto, use-using, use-nullptr, return-braced-init-list, type-traits,
+redundant-void-arg, concat-nested-namespaces, use-designated-initializers, use-bool-literals, deprecated-headers) are the
+second pull request and are not touched here.
+
+Behaviour is identical except for the proven bugs below. No interface of llmath changed, so no caller in another
+library needed an edit.
+
+## Sanitizers and failing tests
+
+| What | Root cause | Verdict and fix |
+|---|---|---|
+| `LLVolumeUnpack` test 7 fails ("extents min kept"), ASan and TSan jobs | The test compares the extents with `LLVector4a::equals3(v, 0.f)`; `equals3` and `equals4` tested `|difference| < tolerance`, so two identical vectors were never equal at tolerance 0. Normal CI never runs llmath's tests, so only the analysis saw it. | **Real bug (library, not the test).** `<=` (`_mm_cmple_ps`). Every other caller passes a positive tolerance; only a difference exactly equal to it changes. The test passes unchanged. |
+| UBSan: reference binding to null pointer, `LLVolumeFace::cacheOptimize` (5 reports, `llvolume.cpp:5808-5811`) | `&data.p[0]`, `&data.n[0]`, `&data.t[0]`, `&data.tc[0]` (and `&remap[0]` in `remap()`) on a `std::vector` that is empty when the face has no vertices. | **Real UB, harmless today.** `data()` (defined for an empty vector); `&remap[0]` in `remap()` the same. |
+
+## Defects found by the tools and by reading
+
+| Where | Tool | Verdict and fix |
+|---|---|---|
+| `llsphere.cpp` `LLSphere::collapse` | read | **Real bug.** `sphere_list.erase(it++)` on a `std::vector` leaves the post-incremented iterator dangling (undefined; it works only while the vector does not reallocate). Continues from the iterator `erase` returns. Test `mathmisc` 13. |
+| `llmath.h` `is_approx_equal(F32/F64)`, `is_zero` | read | **Real bugs.** Bit patterns read through `(U32&)x` (strict aliasing; `std::bit_cast` now). The F32 version took `std::abs` of the bit difference: undefined for the most negative value, which is the difference of `x` and `-x`, so `is_approx_equal(1.f, -1.f)` was true. The F64 version cut the 64-bit difference to 32 bits, so doubles 2^32 steps apart compared equal. The signed difference is checked against the range and `x == y` is accepted first (+0 and -0 stay equal, as they were). Tests `mathmisc` 12. The skipped `m3math` test 12 ("fails depending on architecture ... is_approx_equal") stays skipped: not re-checked here. |
+| `llmath.h` `LL_FAST_EXP` | read | **Real race and UB.** The macro wrote a file-static union shared by every caller in the translation unit and read the member it had not written. It is `ll_fast_exp()`, built from locals with `std::bit_cast`, bit for bit the same result; the macro name stays (`v3color.h`, `lllegacyatmospherics`, `llxyvector`). Test `mathmisc` 14. |
+| `llquaternion.cpp` `lerp(F32, const LLQuaternion&)` | read | **Real bug.** `w = t * (q.z - 1) + 1`; it is `q.w` (t = 1 must give q). Three expected values of `llquaternion` test 8 had been computed from the wrong formula and are corrected; no caller in `indra/` uses the two-argument `lerp` or `nlerp(t, q)`. |
+| `llquaternion.cpp` `slerp(F32, const LLQuaternion&)` | read | **Real bug (edge case).** For q = (0,0,0,-1), a valid unit quaternion, `sqrt(1 - c*c)` is 0 and the result was NaN. Returns the identity, the same rotation. |
+| `nd/ndoctreelog.cpp` `checkOctreeLog` | read | **Real bug (use after free).** When the log file could not be opened the stream was deleted and the pointer kept, so the next `doOctreeLog()` wrote to a deleted object. The pointer is reset. `asctime` (not reentrant, clang `bugprone-unsafe-functions`) became `std::put_time`, the same text. |
+| `llvolume.cpp` `importFile` / `importLegacyStream` of `LLProfileParams`, `LLPathParams`, `LLVolumeParams` | MSVC C6031 (44), C6340 (4) | **Real bug.** The result of every `sscanf` was ignored: a missing or malformed value was applied from an uninitialised or stale variable, a keyword without value reused the previous line's value, and a blank line repeated the previous keyword. A value is applied only when it parsed, a blank line is skipped. The unsigned curve type is read with `%u` (it was `%d` into a `U32`). Valid files import exactly as before. |
+| `llvolume.cpp` log messages (4) | clang `bugprone-unintended-char-ostream-output` | **Real, cosmetic.** A `U8` curve type printed as a character. Cast to `U32`. |
+| `llvolume.cpp` `LLVolumeFace::createSide` | clang `bugprone-switch-missing-default-case` (3 in all) | Not a bug: `i%2+1` is always 1 or 2 (`case 0` is unreachable; left as it was, `default: break` added). The other two (`LLVector4a::splat(v, i)`, `LLVolumeParams::setHollow`) got a `default: break`; `setHollow` also had a fall-through-looking missing `break`. |
+| dead stores (7) | clang `deadcode.DeadStores` | Removed where the value is overwritten before use: `t_fraction` in two `LLProfile` generators, `numVectors` in `LLMatrix3a::rotate`, `shortest_distance` in the cylinder ray test. The two `distance_squared` stores in the last branch of `ray_prism` follow the five identical branches above them and are left. |
+| `lloctree.h` / `llvolumeoctree.h` copy constructors | clang `bugprone-copy-constructor-init` (2) | `LLCamera`: its copy constructor default-constructed the base and assigned; `= default`. `LLVolumeTriangle`: the reference count is deliberately not copied (a copy starts at zero); `NOLINT` with the reason. |
+| `llvolume.cpp` `createOctree` | clang `bugprone-pointer-arithmetic-on-polymorphic-object` | False positive: `new LLVolumeTriangle[n]` indexed as `LLVolumeTriangle`; `NOLINT` with the reason. |
+| macro arguments (4) | clang `bugprone-macro-parentheses` | `CHECK_FINITE` and `U8_TO_F32` parenthesised; `s_curve` and `lerp_m` went with the dead file below. |
+
+## Dead code removed
+
+All unreachable by name: no include, no use, no setting, XUI file or script mentions them.
+
+- `llperlin.cpp`, `llperlin.h` (`LLPerlinNoise`): not used anywhere in the repository. It took its three float-loop
+  findings (`clang-analyzer-security.FloatLoopCounter`), the two macro-parenthesis findings, a lazy `init()` that two
+  threads could race on, and its macros-to-enum finding with it.
+- `camera.h`, `coordframe.h`: one-line headers that include `llcamera.h` and `llcoordframe.h`; included by nothing.
+- In `llmath.h`: the `BOGUS_ROUND` branch of `ll_round` and `round_int` (x86 inline assembly), `LL_DOUBLE_TO_FIX_MAGIC`,
+  `LL_SHIFT_AMOUNT`, `LL_EXP_INDEX`, `LL_MAN_INDEX`.
+
+## Fix-it families applied (each is its own commit)
+
+| Family | Count | What was done |
+|---|---|---|
+| `modernize-use-override` | 19 | Applied (the fix-it is correct). |
+| `modernize-use-equals-default` | 11 | Applied; the fix-it's two-line form joined by hand. |
+| `modernize-use-emplace` | 8 | Applied (all `push_back(LLVector3(...))`). |
+| `modernize-loop-convert` | 25 | Applied, then reviewed by hand: the tool names the variable after the container and wrote `unsigned char &`; one body still indexed the container (an `llassert`, would not compile with asserts on) and was rewritten. |
+| `modernize-use-default-member-init` | 26 | Applied; the fix-it left empty initializer lists and, in `LLVolumeFace`'s constructor, a dangling `#if` block (finished by hand). `LLProfile` and `LLPath` constructors are `= default`. |
+
+## Fix-it families and findings left, with the reason
+
+| Check | Count | Why it was left |
+|---|---|---|
+| `cppcoreguidelines-pro-type-member-init` | 233 | Checked by class. The members of the vector, matrix, quaternion and colour classes are set by the constructor body or by `init()`; the `LLVector4a`/`LLMatrix4a` locals are written by the next statement and zero-filling them in the hot paths of `llvolume.cpp` costs time for nothing; `LLXform`, `LLOctreeNode`, `LLSphere`, `LLJointRiggingInfo`, `LLOctreeTriangleRayIntersect` and `LLVolumeOctreeListener` initialise through helpers called from the constructor. The scalar members of `LLVolumeFace`, `LLProfile`, `LLPath`, `LLVolumeLODGroup` and `LLVolumeMgr` got default member initialisers (above). |
+| `performance-type-promotion-in-math-fn` | 13 | `sqrt`, `sin`, `fabs`, `pow` on floats run in double. Changing them to `sqrtf` and the like changes the last bit of the result; the plan asks for identical results. |
+| `modernize-use-std-numbers` | 11 | `std::numbers::pi_v<float>` differs from the literals in `llmath.h` by 1e-9 to 9e-8 (one float step), and the two in `llvolume.h` (`3.14159f`) are marker values in the padding of `PathPt`, not pi. Moving a constant changes results by a bit; the plan asks for identical results. |
+| `performance-avoid-endl` | 12 | Debug dumps of the octree and the volume to a caller's stream: removing the flush changes what a reader of a running log sees (llcommon kept the same one in its log file). `ndoctreelog.cpp`'s one has a `NOLINT` with the reason. |
+| `modernize-macro-to-enum` | 7 | `OCTREE_DEBUG_COLOR_*` appear only in commented-out profiler lines; an enum constant would be an `int` where the profiler wants a colour code. |
+| `clang-analyzer-core.NullDereference` (`mIndices`, 5) and `CallAndMessage` (`mProfilep`, 1) | 6 | Paths where `resizeIndices` ran out of memory or the face is empty: the loops are sized from the same count, so an empty buffer runs no iteration; the allocation-failure path has no recovery in the generators (the unpack path, which does have one, checks). `mProfilep` is allocated with `new` in the constructor and never null. Left, not suppressed. |
+| `clang-analyzer-deadcode.DeadStores` (`distance_squared`, 2) | 2 | See above. |
+| MSVC C6246 (local hides outer variable) | 22 | Nested loop counters (`i`) and a few `min_tc`/`max_tc` in `LLVolumeFace` generators; each is a legitimate inner scope. Renaming them in a 7,400-line file only risks typos. |
+| MSVC C6262 (stack use 16 to 17 KB) | 6 | The `importFile` and `importLegacyStream` readers of the legacy prim file format keep one 16 KB line buffer; not recursive, not on a worker thread's small stack (viewer-side import runs on the main thread). |
+| MSVC C6386 (`lloctree.h` `mChild`) | 1 | `mChildCount >= 8` is tested (`LL_ERRS`) before the store; the analyser does not know `LL_ERRS` does not return. |
+| MSVC C6001 (`matMulBoundBox` `mask`) | 1 | All six elements are cleared by the loop above. |
+| `LLLine`, `LLQuaternion2` | | Used only by tests (`LLLine`) or only by forward declarations in `llvector4a` (`LLQuaternion2`). Kept: removing a tested class is not a bug fix; owner's call. |
+
+## Summary
+
+- **Real bugs fixed:** 10 (`LLSphere::collapse` iterator, `is_approx_equal`/`is_zero` aliasing and `x`/`-x`, the F64 32-bit
+  truncation, the `LL_FAST_EXP` shared static, `equals3`/`equals4` at tolerance 0, empty-vector `&v[0]` (6 sites), octree log
+  use after free, ignored `sscanf` results, `lerp(t, q)` w component, `slerp(t, -1)` NaN) plus 4 cosmetic (log messages).
+- **Dead code removed:** `LLPerlinNoise`, two forwarding headers, 5 dead macros and an inline-assembly branch.
+- **Interface changes:** none visible to other libraries (`LL_FAST_EXP` keeps its name; `LLPerlinNoise` had no user).
+- **Origin:** all inherited from Linden Lab or Firestorm; none from Vulkanstorm.
