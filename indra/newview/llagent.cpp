@@ -5006,8 +5006,18 @@ void LLAgent::handleTeleportFinished()
     LL_INFOS("Teleport") << "Agent handling teleport finished." << LL_ENDL;
     // This also runs for the login arrival, for a local teleport and after a failed one.  The start of the
     // region change is committed in setRegion, only when the region really changed (mTeleportChangedRegion).
-    LLAttachmentsMgr::instance().onTeleportFinished(mTeleportChangedRegion);
-    mTeleportChangedRegion = false;
+    // A finish while a teleport has not reached ARRIVING (a late first parcel update of the login) is not the
+    // arrival of that teleport: it leaves the flag for the real arrival.
+    if (LLOutfitCheck::finishIsArrival(teleportPhase(mTeleportState)))
+    {
+        LLAttachmentsMgr::instance().onTeleportFinished(mTeleportChangedRegion);
+        mTeleportChangedRegion = false;
+    }
+    else
+    {
+        LL_INFOS("Outfit") << "OUTFIT teleport finish before the arrival (state " << teleportStateName(mTeleportState)
+                           << "), the real arrival arms" << LL_ENDL;
+    }
     if (mTPNeedsNeabyChatSeparator)
     {
         // parcel is ready at this point
@@ -5605,6 +5615,8 @@ LLOutfitCheck::TpPhase LLAgent::teleportPhase(ETeleportState state)
             return LLOutfitCheck::TpPhase::Requested;
         case TELEPORT_MOVING:
             return LLOutfitCheck::TpPhase::Moving;
+        case TELEPORT_START_ARRIVAL:
+            return LLOutfitCheck::TpPhase::StartArrival;
         default:
             return LLOutfitCheck::TpPhase::Other;
     }

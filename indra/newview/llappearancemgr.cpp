@@ -4916,8 +4916,8 @@ void LLAppearanceMgr::unregisterAttachment(const LLUUID& item_id)
     LLAttachmentsMgr::instance().onDetachCompleted(item_id);
     // The COF link stays when the outfit check takes the item off to wear it again, and when another object
     // of the same item is still worn (a phantom replaced by the real one): the item is part of the outfit.
-    const bool keep_link = LLAttachmentsMgr::instance().isOutfitRewear(item_id)
-                        || (isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id));
+    const bool keep_link = LLOutfitCheck::keepCofLink(LLAttachmentsMgr::instance().isOutfitRewear(item_id),
+                                                      isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id));
     if (mAttachmentInvLinkEnabled && !keep_link && isLinkedInCOF(item_id))
     {
         LL_DEBUGS("Avatar") << "ATT removing COF link for attachment "
