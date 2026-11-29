@@ -102,8 +102,10 @@ passed and skipped counts, and the exit status.
 
 ## The baseline and the gate
 
-`.github/analysis/baseline/<lib>.json` holds, per job, the known findings as counts per `tool|checker|file` (for `build`
-findings the failing target or test). The gate compares **counts per (tool, checker, file)**, never message text,
+`.github/analysis/baseline/<lib>.json` holds, per job, the known findings as counts per `tool|checker|file`. It never
+holds `build` findings: a failed test, a library not built, a silent sanitizer canary or an incomplete clang-tidy run
+means the run itself is broken, so the `report` job is red on any of them, with or without a baseline, and the baseline
+proposal leaves them out. A known test failure is skipped in the test, with the reason, never baselined. The gate compares **counts per (tool, checker, file)**, never message text,
 fingerprints or line numbers: a rename inside a file, a reworded message or an edit above a finding does not make it new
 (a cleanup branch edits and moves code all the time). A file rename does show up as new in the new file and gone in the
 old one until the baseline is updated. The detailed findings (message, line, the sanitizer stack key) stay in the
@@ -117,7 +119,7 @@ before `For additional information` so the SARIF and the build-log fallback give
 frame keeps its kind and top frame, so unrelated third-party reports are not merged.
 
 - **No baseline committed** (the first runs on a library): the report says "no baseline committed: report-only" and is
-  green. The `report` artifact holds `baseline-<lib>.json`, the proposal of that run (jobs that failed or were cancelled
+  green unless a `build` finding breaks the run. The `report` artifact holds `baseline-<lib>.json`, the proposal of that run (jobs that failed or were cancelled
   are left out; a job the run did not execute keeps its old entry).
 - **A baseline exists**: the `report` job is red when a job finds more of any group than the baseline holds, or did not
   finish. Fixed findings never turn it red; the summary says "N baseline entries are gone: shrink the baseline" (a note,

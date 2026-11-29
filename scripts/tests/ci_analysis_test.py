@@ -683,6 +683,31 @@ class CommandTest(unittest.TestCase):
         proposal = json.loads((self.dir / "report" / "baseline-llcommon.json").read_text(encoding="utf-8"))
         self.assertEqual(proposal["jobs"], {"asan": {"old": 1}, "tsan": {"old": 1}})
 
+    def build_record(self, job, baselined):
+        out = self.dir / "collected" / f"analysis-{job}"
+        out.mkdir(parents=True, exist_ok=True)
+        failed = ca.build_finding("test-failed", "test group(s) m3math_h: 11 of 12 passed", "group m3math_h")
+        (out / f"findings-{job}.json").write_text(json.dumps(
+            {"job": job, "lib": "llcommon", "new": 0 if baselined else 1, "gone": 0,
+             "groups": {failed["group"]: 1, "t|c|indra/llcommon/x.cpp": 1},
+             "findings": [failed, found("t", "c")], "notes": []}), encoding="utf-8")
+        return failed["group"]
+
+    def test_a_failed_test_is_red_without_a_baseline_and_never_baselined(self):
+        group = self.build_record("asan", baselined=False)
+        self.assertEqual(self.report({"asan": "success"}), 1)
+        proposal = json.loads((self.dir / "report" / "baseline-llcommon.json").read_text(encoding="utf-8"))
+        self.assertEqual(proposal["jobs"], {"asan": {"t|c|indra/llcommon/x.cpp": 1}})
+        self.assertNotIn(group, proposal["jobs"]["asan"])
+        self.assertIn("The run is broken", (self.dir / "report" / "report.md").read_text(encoding="utf-8"))
+
+    def test_a_baseline_holding_a_failed_test_does_not_make_it_green(self):
+        group = self.build_record("asan", baselined=True)
+        self.write_baseline("llcommon", {"asan": {group: 1, "t|c|indra/llcommon/x.cpp": 1}})
+        self.assertEqual(self.report({"asan": "success"}), 1)
+        proposal = json.loads((self.dir / "report" / "baseline-llcommon.json").read_text(encoding="utf-8"))
+        self.assertEqual(proposal["jobs"], {"asan": {"t|c|indra/llcommon/x.cpp": 1}})
+
     def test_a_successful_job_without_findings_is_a_missing_record(self):
         self.write_baseline("llcommon", {})
         self.assertEqual(self.report({"msvc": "success"}), 1)

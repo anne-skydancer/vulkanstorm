@@ -963,13 +963,17 @@ def cmd_report(args):
     existing = {}
     if has_baseline:
         existing = json.loads(baseline_path(args.lib).read_text(encoding="utf-8")).get("jobs", {})
-    proposal = {"lib": args.lib, "jobs": dict(existing)}
+    # A `build` finding (a failed test, a library not built, a silent sanitizer canary, an incomplete clang-tidy run) means
+    # the run itself is broken, not that the code has a known finding: it is red with or without a baseline, and it never
+    # enters the baseline, so a baseline cannot make a failing test green. A known failure is skipped in the test instead.
+    broken = [f for record in records if record["job"] not in bad for f in record["findings"] if f["tool"] == "build"]
+    proposal = {"lib": args.lib, "jobs": {job: without_build(groups) for job, groups in existing.items()}}
     lines = [f"## Analysis of {args.lib}", ""]
     total_new = 0
     for record in records:
         if record["job"] in bad:
             continue
-        proposal["jobs"][record["job"]] = record["groups"]
+        proposal["jobs"][record["job"]] = without_build(record["groups"])
     for record in records:
         total_new += record["new"] or 0
         lines.append(f"- {record['job']}: {len(record['findings'])} finding(s), "
@@ -977,7 +981,11 @@ def cmd_report(args):
     if bad:
         lines.append(f"- jobs that did not finish or left no findings: {', '.join(bad)} "
                      "(left out of the baseline proposal)")
-    lines += ["", "The gate is red only on new findings, and only once a baseline is committed; a cleanup pull request "
+    if broken:
+        lines += ["", f"The run is broken ({len(broken)} build finding(s): red with or without a baseline, never "
+                  "baselined):"]
+        lines += [f"- {f['check']} {f['file']}: {f['message'][:160]}" for f in broken[:30]]
+    lines += ["", "Build findings are always red. Otherwise the gate is red only on new findings, and only once a baseline is committed; a cleanup pull request "
               "commits its own baseline update (`baseline-<lib>.json` of this report's artifact, reviewed by the owner)."]
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -990,7 +998,12 @@ def cmd_report(args):
     (out / "report.md").write_text(text, encoding="utf-8")
     summary(text)
     print(text)
-    return 1 if has_baseline and (total_new or bad) else 0
+    return 1 if broken or (has_baseline and (total_new or bad)) else 0
+
+
+def without_build(groups):
+    """The groups a baseline may hold: every group except the `build` ones (see cmd_report)."""
+    return {group: count for group, count in groups.items() if not group.startswith("build|")}
 
 
 def main(argv=None):
