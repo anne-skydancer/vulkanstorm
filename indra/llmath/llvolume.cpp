@@ -1042,10 +1042,12 @@ bool LLProfileParams::importFile(LLFILE *fp)
             buffer[0] = '\0';
         }
 
-        sscanf( /* Flawfinder: ignore */
-            buffer,
-            " %255s %255s",
-            keyword, valuestr);
+        keyword[0] = 0;
+        valuestr[0] = 0;
+        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
+        {
+            continue;   // a blank line
+        }
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1056,23 +1058,31 @@ bool LLProfileParams::importFile(LLFILE *fp)
         }
         else if (!strcmp("curve", keyword))
         {
-            sscanf(valuestr,"%d",&tempU32);
-            setCurveType((U8) tempU32);
+            if (sscanf(valuestr, "%u", &tempU32) == 1)
+            {
+                setCurveType((U8) tempU32);
+            }
         }
         else if (!strcmp("begin",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setBegin(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setBegin(tempF32);
+            }
         }
         else if (!strcmp("end",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setEnd(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setEnd(tempF32);
+            }
         }
         else if (!strcmp("hollow",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setHollow(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setHollow(tempF32);
+            }
         }
         else
         {
@@ -1113,11 +1123,12 @@ bool LLProfileParams::importLegacyStream(std::istream& input_stream)
     while (input_stream.good())
     {
         input_stream.getline(buffer, BUFSIZE);
-        sscanf( /* Flawfinder: ignore */
-            buffer,
-            " %255s %255s",
-            keyword,
-            valuestr);
+        keyword[0] = 0;
+        valuestr[0] = 0;
+        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
+        {
+            continue;   // a blank line
+        }
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1128,23 +1139,31 @@ bool LLProfileParams::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("curve", keyword))
         {
-            sscanf(valuestr,"%d",&tempU32);
-            setCurveType((U8) tempU32);
+            if (sscanf(valuestr, "%u", &tempU32) == 1)
+            {
+                setCurveType((U8) tempU32);
+            }
         }
         else if (!strcmp("begin",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setBegin(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setBegin(tempF32);
+            }
         }
         else if (!strcmp("end",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setEnd(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setEnd(tempF32);
+            }
         }
         else if (!strcmp("hollow",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setHollow(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setHollow(tempF32);
+            }
         }
         else
         {
@@ -1642,10 +1661,12 @@ bool LLPathParams::importFile(LLFILE *fp)
             buffer[0] = '\0';
         }
 
-        sscanf( /* Flawfinder: ignore */
-            buffer,
-            " %255s %255s",
-            keyword, valuestr);
+        keyword[0] = 0;
+        valuestr[0] = 0;
+        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
+        {
+            continue;   // a blank line
+        }
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1656,79 +1677,109 @@ bool LLPathParams::importFile(LLFILE *fp)
         }
         else if (!strcmp("curve", keyword))
         {
-            sscanf(valuestr,"%d",&tempU32);
-            setCurveType((U8) tempU32);
+            if (sscanf(valuestr, "%u", &tempU32) == 1)
+            {
+                setCurveType((U8) tempU32);
+            }
         }
         else if (!strcmp("begin",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setBegin(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setBegin(tempF32);
+            }
         }
         else if (!strcmp("end",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setEnd(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setEnd(tempF32);
+            }
         }
         else if (!strcmp("scale",keyword))
         {
             // Legacy for one dimensional scale per path
-            sscanf(valuestr,"%g",&tempF32);
-            setScale(tempF32, tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setScale(tempF32, tempF32);
+            }
         }
         else if (!strcmp("scale_x", keyword))
         {
-            sscanf(valuestr, "%g", &x);
-            setScaleX(x);
+            if (sscanf(valuestr, "%g", &x) == 1)
+            {
+                setScaleX(x);
+            }
         }
         else if (!strcmp("scale_y", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setScaleY(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setScaleY(y);
+            }
         }
         else if (!strcmp("shear_x", keyword))
         {
-            sscanf(valuestr, "%g", &x);
-            setShearX(x);
+            if (sscanf(valuestr, "%g", &x) == 1)
+            {
+                setShearX(x);
+            }
         }
         else if (!strcmp("shear_y", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setShearY(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setShearY(y);
+            }
         }
         else if (!strcmp("twist",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setTwist(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setTwist(tempF32);
+            }
         }
         else if (!strcmp("twist_begin", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setTwistBegin(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setTwistBegin(y);
+            }
         }
         else if (!strcmp("radius_offset", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setRadiusOffset(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setRadiusOffset(y);
+            }
         }
         else if (!strcmp("taper_x", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setTaperX(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setTaperX(y);
+            }
         }
         else if (!strcmp("taper_y", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setTaperY(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setTaperY(y);
+            }
         }
         else if (!strcmp("revolutions", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setRevolutions(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setRevolutions(y);
+            }
         }
         else if (!strcmp("skew", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setSkew(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setSkew(y);
+            }
         }
         else
         {
@@ -1782,10 +1833,12 @@ bool LLPathParams::importLegacyStream(std::istream& input_stream)
     while (input_stream.good())
     {
         input_stream.getline(buffer, BUFSIZE);
-        sscanf( /* Flawfinder: ignore */
-            buffer,
-            " %255s %255s",
-            keyword, valuestr);
+        keyword[0] = 0;
+        valuestr[0] = 0;
+        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
+        {
+            continue;   // a blank line
+        }
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1796,79 +1849,109 @@ bool LLPathParams::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("curve", keyword))
         {
-            sscanf(valuestr,"%d",&tempU32);
-            setCurveType((U8) tempU32);
+            if (sscanf(valuestr, "%u", &tempU32) == 1)
+            {
+                setCurveType((U8) tempU32);
+            }
         }
         else if (!strcmp("begin",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setBegin(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setBegin(tempF32);
+            }
         }
         else if (!strcmp("end",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setEnd(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setEnd(tempF32);
+            }
         }
         else if (!strcmp("scale",keyword))
         {
             // Legacy for one dimensional scale per path
-            sscanf(valuestr,"%g",&tempF32);
-            setScale(tempF32, tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setScale(tempF32, tempF32);
+            }
         }
         else if (!strcmp("scale_x", keyword))
         {
-            sscanf(valuestr, "%g", &x);
-            setScaleX(x);
+            if (sscanf(valuestr, "%g", &x) == 1)
+            {
+                setScaleX(x);
+            }
         }
         else if (!strcmp("scale_y", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setScaleY(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setScaleY(y);
+            }
         }
         else if (!strcmp("shear_x", keyword))
         {
-            sscanf(valuestr, "%g", &x);
-            setShearX(x);
+            if (sscanf(valuestr, "%g", &x) == 1)
+            {
+                setShearX(x);
+            }
         }
         else if (!strcmp("shear_y", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setShearY(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setShearY(y);
+            }
         }
         else if (!strcmp("twist",keyword))
         {
-            sscanf(valuestr,"%g",&tempF32);
-            setTwist(tempF32);
+            if (sscanf(valuestr, "%g", &tempF32) == 1)
+            {
+                setTwist(tempF32);
+            }
         }
         else if (!strcmp("twist_begin", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setTwistBegin(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setTwistBegin(y);
+            }
         }
         else if (!strcmp("radius_offset", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setRadiusOffset(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setRadiusOffset(y);
+            }
         }
         else if (!strcmp("taper_x", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setTaperX(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setTaperX(y);
+            }
         }
         else if (!strcmp("taper_y", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setTaperY(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setTaperY(y);
+            }
         }
         else if (!strcmp("revolutions", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setRevolutions(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setRevolutions(y);
+            }
         }
         else if (!strcmp("skew", keyword))
         {
-            sscanf(valuestr, "%g", &y);
-            setSkew(y);
+            if (sscanf(valuestr, "%g", &y) == 1)
+            {
+                setSkew(y);
+            }
         }
         else
         {
@@ -4576,7 +4659,11 @@ bool LLVolumeParams::importFile(LLFILE *fp)
             buffer[0] = '\0';
         }
 
-        sscanf(buffer, " %255s", keyword);  /* Flawfinder: ignore */
+        keyword[0] = 0;
+        if (sscanf(buffer, " %255s", keyword) < 1) /* Flawfinder: ignore */
+        {
+            continue;   // a blank line
+        }
         if (!strcmp("{", keyword))
         {
             continue;
@@ -4626,7 +4713,11 @@ bool LLVolumeParams::importLegacyStream(std::istream& input_stream)
     while (input_stream.good())
     {
         input_stream.getline(buffer, BUFSIZE);
-        sscanf(buffer, " %255s", keyword);
+        keyword[0] = 0;
+        if (sscanf(buffer, " %255s", keyword) < 1) /* Flawfinder: ignore */
+        {
+            continue;   // a blank line
+        }
         if (!strcmp("{", keyword))
         {
             continue;
