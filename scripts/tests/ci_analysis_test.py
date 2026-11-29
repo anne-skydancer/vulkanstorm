@@ -612,6 +612,25 @@ class CommandTest(unittest.TestCase):
         record = json.loads((self.dir / "out" / "findings-clang-tidy.json").read_text(encoding="utf-8"))
         self.assertEqual([f["check"] for f in record["findings"]], ["tidy-incomplete"])
 
+    def test_tidy_step_passes_when_no_cxx_file_changed(self):
+        saved = ca.changed_files
+        ca.changed_files = lambda subdir: []
+        try:
+            out = self.dir / "tidy.log"
+            code = quiet(ca.cmd_tidy, argparse.Namespace(dir=str(self.dir), lib="newview-x", scope="newview",
+                                                         out=str(out), jobs=1))
+        finally:
+            ca.changed_files = saved
+        self.assertEqual(code, 0)
+        self.assertIn(ca.TIDY_NOTHING_CHANGED, out.read_text(encoding="utf-8"))
+
+    def test_tidy_with_nothing_changed_is_complete(self):
+        (self.dir / "t.log").write_text(ca.TIDY_NOTHING_CHANGED + " under indra/newview\n", encoding="utf-8")
+        quiet(ca.cmd_collect, self.args(job="clang-tidy", lib="newview-x", log=str(self.dir / "t.log")))
+        record = json.loads((self.dir / "out" / "findings-clang-tidy.json").read_text(encoding="utf-8"))
+        self.assertEqual([f["check"] for f in record["findings"] if f["tool"] != "build"], [])
+        self.assertTrue(any("nothing to analyse" in note for note in record["notes"]))
+
     def test_baseline_is_per_library_and_job(self):
         self.write_baseline("newview-x", {"clang-tidy": {"clang-tidy|bugprone-a|indra/newview/a.cpp": 1}})
         log = ("analysis: clang-tidy over 1 translation unit(s) of newview-x\nanalysis: only indra/newview/a.cpp\n"

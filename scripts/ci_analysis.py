@@ -281,6 +281,11 @@ def parse_tidy(text, lib=None):
     return found
 
 
+# cmd_tidy writes this when a newview branch changes no C++ file (e.g. a push of a branch already merged into its
+# base): nothing to analyse is a pass, not an incomplete run.
+TIDY_NOTHING_CHANGED = "analysis: no changed C++ file: nothing to analyse"
+
+
 def parse_tidy_markers(text):
     """The markers cmd_tidy writes: translation units planned and processed, non-zero exits, files to report."""
     planned = processed = None
@@ -662,11 +667,14 @@ def cmd_collect(args):
     if args.job == "clang-tidy":
         findings = parse_tidy(log, lib_dir)
         planned, processed, exits, only = parse_tidy_markers(log)
-        notes.append(f"{processed if processed is not None else 0} of {planned if planned is not None else 0} "
-                     "translation unit(s) processed")
-        if not planned or processed != planned:
+        if TIDY_NOTHING_CHANGED in log and planned is None:
+            planned = processed = 0
+            notes.append("no changed C++ file: nothing to analyse")
+        elif not planned or processed != planned:
             findings.append(build_finding("tidy-incomplete", f"clang-tidy processed {processed} of {planned} "
                                           "translation units", "tidy units"))
+        notes.append(f"{processed if processed is not None else 0} of {planned if planned is not None else 0} "
+                     "translation unit(s) processed")
         for code, path in exits:
             findings.append(build_finding("tidy-exit", f"clang-tidy exited with status {code} on {path}", path))
         if exits:
@@ -811,6 +819,10 @@ def changed_files(subdir):
 def cmd_tidy(args):
     lib_dir = "newview" if args.lib.startswith("newview-") else args.lib
     changed = changed_files(lib_dir) if args.scope == "newview" else None
+    if changed == []:
+        pathlib.Path(args.out).write_text(f"{TIDY_NOTHING_CHANGED} under indra/{lib_dir}\n", encoding="utf-8")
+        print(f"::notice::{TIDY_NOTHING_CHANGED} under indra/{lib_dir} (against {NEWVIEW_BASE})", flush=True)
+        return 0
     files = tidy_files(pathlib.Path(args.dir) / "compile_commands.json", lib_dir, changed)
     lines = [f"analysis: clang-tidy over {len(files)} translation unit(s) of {args.lib}"]
     if changed is not None:
@@ -835,7 +847,7 @@ def cmd_tidy(args):
                 log.write(f"\nanalysis: tidy-exit {code} {path}\n")
         log.write(f"analysis: processed {processed} of {len(files)}\n")
     if not files:
-        print("::error::0 translation units to analyse: " + ("no changed C++ file under indra/" + lib_dir
+        print("::error::0 translation units to analyse: " + ("the changed C++ files map to no unit of indra/" + lib_dir
                                                            if changed is not None else "empty compile database"))
         return 1
     return 0
