@@ -65,10 +65,7 @@ class LLCamera
 :   public LLCoordFrame
 {
 public:
-    LLCamera(const LLCamera& rhs)
-    {
-        *this = rhs;
-    }
+    LLCamera(const LLCamera& rhs) = default;
 
     enum {
         PLANE_LEFT = 0,

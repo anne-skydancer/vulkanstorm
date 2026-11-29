@@ -43,7 +43,8 @@ public:
         mBinIndex = -1;
     }
 
-    LLVolumeTriangle(const LLVolumeTriangle& rhs)
+    // The reference count starts at zero in a copy: the base class is deliberately not copied.
+    LLVolumeTriangle(const LLVolumeTriangle& rhs) // NOLINT(bugprone-copy-constructor-init)
     {
         *this = rhs;
     }

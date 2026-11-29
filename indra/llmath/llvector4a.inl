@@ -151,6 +151,8 @@ inline void LLVector4a::splat(const LLVector4a& v, U32 i)
         case 3:
             mQ = _mm_shuffle_ps(v.mQ, v.mQ, _MM_SHUFFLE(3, 3, 3, 3));
             break;
+        default:
+            break;  // an index above 3 leaves this vector as it is
     }
 }
 

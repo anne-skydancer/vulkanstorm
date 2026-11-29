@@ -444,8 +444,6 @@ S32 LLProfile::getNumNGonPoints(const LLProfileParams& params, S32 sides, F32 of
         t += t_step;
     }
 
-    t_fraction = (end - (t - t_step))*sides;
-
     // Find the fraction that we need to add to the end point.
     t_fraction = (end - (t - t_step))*sides;
     if (t_fraction > 0.0001f)
@@ -539,8 +537,6 @@ void LLProfile::genNGon(const LLProfileParams& params, S32 sides, F32 offset, F3
         t += t_step;
         ang += ang_step;
     }
-
-    t_fraction = (end - (t - t_step))*sides;
 
     // pt1 is the first point on the fractional face
     // pt2 is the end point on the fractional face
@@ -998,7 +994,7 @@ bool LLProfile::generate(const LLProfileParams& params, bool path_open,F32 detai
         }
         break;
     default:
-        LL_ERRS() << "Unknown profile: getCurveType()=" << params.getCurveType() << LL_ENDL;
+        LL_ERRS() << "Unknown profile: getCurveType()=" << (U32) params.getCurveType() << LL_ENDL;
         break;
     };
 
@@ -3486,6 +3482,9 @@ bool LLVolumeParams::setHollow(const F32 h)
         case LL_PCODE_PROFILE_CIRCLE_HALF:
         case LL_PCODE_PROFILE_EQUALTRI:
             max_hollow = HOLLOW_MAX_SQUARE;
+            break;
+        default:
+            break;
         }
     }
 
@@ -3678,7 +3677,7 @@ bool LLVolumeParams::setType(U8 profile, U8 path)
         // Bad profile.  Make it square.
         profile = LL_PCODE_PROFILE_SQUARE;
         result = false;
-        LL_WARNS() << "LLVolumeParams::setType changing bad profile type (" << profile_type
+        LL_WARNS() << "LLVolumeParams::setType changing bad profile type (" << (U32) profile_type
                 << ") to be LL_PCODE_PROFILE_SQUARE" << LL_ENDL;
     }
     else if (hole_type > LL_PCODE_HOLE_MAX)
@@ -3686,7 +3685,7 @@ bool LLVolumeParams::setType(U8 profile, U8 path)
         // Bad hole.  Make it the same.
         profile = profile_type;
         result = false;
-        LL_WARNS() << "LLVolumeParams::setType changing bad hole type (" << hole_type
+        LL_WARNS() << "LLVolumeParams::setType changing bad hole type (" << (U32) hole_type
                 << ") to be LL_PCODE_HOLE_SAME" << LL_ENDL;
     }
 
@@ -3695,7 +3694,7 @@ bool LLVolumeParams::setType(U8 profile, U8 path)
     {
         // Bad path.  Make it linear.
         result = false;
-        LL_WARNS() << "LLVolumeParams::setType changing bad path (" << path
+        LL_WARNS() << "LLVolumeParams::setType changing bad path (" << (U32) path
                 << ") to be LL_PCODE_PATH_LINE" << LL_ENDL;
         path = LL_PCODE_PATH_LINE;
     }
@@ -5920,7 +5919,7 @@ void LLVolumeFace::createOctree(F32 scaler, const LLVector4a& center, const LLVe
     mOctree = new LLVolumeOctree(center, size);
     const U32 num_triangles = mNumIndices / 3;
     // Initialize all the triangles we need
-    mOctreeTriangles = new LLVolumeTriangle[num_triangles];
+    mOctreeTriangles = new LLVolumeTriangle[num_triangles]; // NOLINT(bugprone-pointer-arithmetic-on-polymorphic-object): an array of the exact type, indexed below as that type
 
     for (U32 triangle_index = 0; triangle_index < num_triangles; ++triangle_index)
     { //for each triangle
@@ -7150,7 +7149,8 @@ bool LLVolumeFace::createSide(LLVolume* volume, bool partial_build)
             case 0: n0.add(c); break;
             case 1: n1.add(c); break;
             case 2: n2.add(c); break;
-        };
+            default: break;
+        }
 
         n0.store4a((F32*) n0p);
         n1.store4a((F32*) n1p);

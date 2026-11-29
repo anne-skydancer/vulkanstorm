@@ -332,7 +332,7 @@ inline bool LLProfileParams::operator<(const LLProfileParams &params) const
     }
 }
 
-#define U8_TO_F32(x) (F32)(*((S8 *)&x))
+#define U8_TO_F32(x) (F32)(*((S8 *)&(x)))
 
 class LLPathParams
 {

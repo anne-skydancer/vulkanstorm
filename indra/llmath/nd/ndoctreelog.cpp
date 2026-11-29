@@ -27,6 +27,8 @@
 #include "nd/ndoctreelog.h"
 #include "llfile.h"
 
+#include <iomanip>
+
 namespace nd
 {
     namespace octree
@@ -63,11 +65,16 @@ namespace nd
                         time(&curTime);
                         tm *curTimeUTC = gmtime( &curTime );
 
-                        *pLogStream << "Starting octree log" << asctime( curTimeUTC ) << std::endl;
+                        // asctime() is not reentrant; put_time writes the same text (asctime ends it with a newline)
+                        *pLogStream << "Starting octree log" << std::put_time( curTimeUTC, "%a %b %e %H:%M:%S %Y" ) << '\n' << std::endl; // NOLINT(performance-avoid-endl): the log is read while the viewer runs
                         pLogStream->flush();
                     }
                     else
+                    {
+                        // the next doOctreeLog() must not write to a deleted stream
                         delete pLogStream;
+                        pLogStream = nullptr;
+                    }
                 }
             }
         }

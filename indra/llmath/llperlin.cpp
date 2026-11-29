@@ -113,9 +113,9 @@ void LLPerlinNoise::init(void)
 //============================================================================
 // Noise functions
 
-#define s_curve(t) ( t * t * (3.f - 2.f * t) )
+#define s_curve(t) ( (t) * (t) * (3.f - 2.f * (t)) )
 
-#define lerp_m(t, a, b) ( a + t * (b - a) )
+#define lerp_m(t, a, b) ( (a) + (t) * ((b) - (a)) )
 
 F32 LLPerlinNoise::noise1(F32 x)
 {
@@ -250,6 +250,7 @@ F32 LLPerlinNoise::turbulence2(F32 x, F32 y, F32 freq)
 {
     F32 t, lx, ly;
 
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): freq halves each pass, so the loop ends when it drops below 1
     for (t = 0.f ; freq >= 1.f ; freq *= 0.5f)
     {
         lx = freq * x;
@@ -263,6 +264,7 @@ F32 LLPerlinNoise::turbulence3(F32 x, F32 y, F32 z, F32 freq)
 {
     F32 t, lx, ly, lz;
 
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): freq halves each pass, so the loop ends when it drops below 1
     for (t = 0.f ; freq >= 1.f ; freq *= 0.5f)
     {
         lx = freq * x;
@@ -280,6 +282,7 @@ F32 LLPerlinNoise::clouds3(F32 x, F32 y, F32 z, F32 freq)
 {
     F32 t, lx, ly, lz;
 
+    // NOLINTNEXTLINE(clang-analyzer-security.FloatLoopCounter): freq halves each pass, so the loop ends when it drops below 1
     for (t = 0.f ; freq >= 1.f ; freq *= 0.5f)
     {
         lx = freq * x;
