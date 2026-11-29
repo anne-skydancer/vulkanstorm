@@ -73,22 +73,6 @@ void LLVector4a::setRotated( const LLRotation& rot, const LLVector4a& vec )
     *this = result;
 }
 
-void LLVector4a::setRotated( const LLQuaternion2& quat, const LLVector4a& vec )
-{
-    const LLVector4a& quatVec = quat.getVector4a();
-    LLVector4a temp; temp.setCross3(quatVec, vec);
-    temp.add( temp );
-
-    const LLVector4a realPart( quatVec.getScalarAt<3>() );
-    LLVector4a tempTimesReal; tempTimesReal.setMul( temp, realPart );
-
-    mQ = vec;
-    add( tempTimesReal );
-
-    LLVector4a imagCrossTemp; imagCrossTemp.setCross3( quatVec, temp );
-    add(imagCrossTemp);
-}
-
 void LLVector4a::quantize8( const LLVector4a& low, const LLVector4a& high )
 {
     LLVector4a val(mQ);

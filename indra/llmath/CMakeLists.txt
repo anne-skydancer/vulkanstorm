@@ -15,7 +15,6 @@ set(llmath_SOURCE_FILES
     llcalcparser.cpp
     llcamera.cpp
     llcoordframe.cpp
-    llline.cpp
     llmatrix3a.cpp
     llmatrix4a.cpp
     llmodularmath.cpp
@@ -53,7 +52,6 @@ set(llmath_HEADER_FILES
     llcoord.h
     llcoordframe.h
     llinterp.h
-    llline.h
     llmath.h
     llmatrix3a.h
     llmatrix3a.inl
@@ -63,8 +61,6 @@ set(llmath_HEADER_FILES
     llplane.h
     llquantize.h
     llquaternion.h
-    llquaternion2.h
-    llquaternion2.inl
     llrect.h
     llrigginginfo.h
     llsimdmath.h

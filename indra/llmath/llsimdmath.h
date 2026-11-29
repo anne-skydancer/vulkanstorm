@@ -65,10 +65,8 @@ class LLMatrix3;
 #include "llvector4logical.h"
 #include "llvector4a.h"
 #include "llmatrix3a.h"
-#include "llquaternion2.h"
 #include "llvector4a.inl"
 #include "llmatrix3a.inl"
-#include "llquaternion2.inl"
 
 
 #endif //LL_SIMD_MATH_H
