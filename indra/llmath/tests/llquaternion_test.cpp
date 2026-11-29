@@ -218,10 +218,10 @@ namespace tut
         //test case for lerp(F32 t, const LLQuaternion &q) fn.
         res_lerp = lerp(value1, quat1);
         ensure("1. LLQuaternion lerp(F32 t, const LLQuaternion &q) failed",
-                                        is_approx_equal_fraction(0.181355f, res_lerp.mQ[0], 16) &&
-                                        is_approx_equal_fraction(0.362711f, res_lerp.mQ[1], 16) &&
-                                        is_approx_equal_fraction(0.725423f, res_lerp.mQ[2], 16) &&
-                                        is_approx_equal_fraction(0.556158f, res_lerp.mQ[3], 16));
+                                        is_approx_equal_fraction(0.218195f, res_lerp.mQ[0], 16) &&
+                                        is_approx_equal_fraction(0.436390f, res_lerp.mQ[1], 16) &&
+                                        is_approx_equal_fraction(0.872779f, res_lerp.mQ[2], 16) &&
+                                        is_approx_equal_fraction(0.014546f, res_lerp.mQ[3], 16));
 
         //test case for lerp(F32 t, const LLQuaternion &p, const LLQuaternion &q) fn.
         res_lerp = lerp(value1, quat1, quat2);
@@ -260,17 +260,32 @@ namespace tut
         value1 = 100.0f;
         res_nlerp1 = nlerp(value1, quat3);
         ensure("6. LLQuaternion nlerp(F32 t, const LLQuaternion &q)  failed",
-                                        is_approx_equal_fraction(0.268245f, res_nlerp1.mQ[0], 16) &&                                        is_approx_equal_fraction(0.134122f, res_nlerp1.mQ[1], 2) &&
-                                        is_approx_equal_fraction(0.737673f, res_nlerp1.mQ[2], 16) &&
-                                        is_approx_equal_fraction(0.604892f, res_nlerp1.mQ[3], 16));
+                                        is_approx_equal_fraction(0.178394f, res_nlerp1.mQ[0], 16) &&
+                                        is_approx_equal_fraction(0.089197f, res_nlerp1.mQ[1], 16) &&
+                                        is_approx_equal_fraction(0.490583f, res_nlerp1.mQ[2], 16) &&
+                                        is_approx_equal_fraction(0.848262f, res_nlerp1.mQ[3], 16));
 
         //test case for lerp(F32 t, const LLQuaternion &q) fn.
         res_lerp = lerp(value1, quat2);
         ensure("7. LLQuaternion lerp(F32 t, const LLQuaternion &q) failed",
-                                        is_approx_equal_fraction(0.404867f, res_lerp.mQ[0], 16) &&
-                                        is_approx_equal_fraction(0.303650f, res_lerp.mQ[1], 16) &&
-                                        is_approx_equal_fraction(0.657909f, res_lerp.mQ[2], 16) &&
-                                        is_approx_equal_fraction(0.557704f, res_lerp.mQ[3], 16));
+                                        is_approx_equal_fraction(0.334363f, res_lerp.mQ[0], 16) &&
+                                        is_approx_equal_fraction(0.250773f, res_lerp.mQ[1], 16) &&
+                                        is_approx_equal_fraction(0.543341f, res_lerp.mQ[2], 16) &&
+                                        is_approx_equal_fraction(0.728076f, res_lerp.mQ[3], 16));
+
+        // lerp from the identity: t = 1 gives q itself (the w component used q's z), and slerp from the identity to -1
+        // (the identity again) must not divide by zero
+        LLQuaternion unit(0.5f, 0.5f, 0.5f, 0.5f);
+        res_lerp = lerp(1.f, unit);
+        ensure("8. lerp(1, q) is q", is_approx_equal_fraction(0.5f, res_lerp.mQ[0], 16) &&
+                                        is_approx_equal_fraction(0.5f, res_lerp.mQ[1], 16) &&
+                                        is_approx_equal_fraction(0.5f, res_lerp.mQ[2], 16) &&
+                                        is_approx_equal_fraction(0.5f, res_lerp.mQ[3], 16));
+        LLQuaternion minus_one(0.f, 0.f, 0.f, -1.f);
+        res_slerp = slerp(0.5f, minus_one);
+        ensure("9. slerp(t, -1) is finite", llfinite(res_slerp.mQ[0]) && llfinite(res_slerp.mQ[1]) &&
+                                        llfinite(res_slerp.mQ[2]) && llfinite(res_slerp.mQ[3]));
+        ensure("10. slerp(t, -1) is the identity", is_approx_equal_fraction(1.f, res_slerp.mQ[3], 16));
 
     }
 
