@@ -1,10 +1,7 @@
 {
  "lib": "llmath",
  "jobs": {
-  "asan": {
-   "build|test-failed|group mNmath_h": 1,
-   "build|test-failed|sharedlibs/bin/INTEGRATION_TEST_mNmath": 1
-  },
+  "asan": {},
   "clang-tidy": {
    "clang-tidy|bugprone-pointer-arithmetic-on-polymorphic-object|indra/llmath/llvolume.cpp": 1,
    "clang-tidy|clang-analyzer-core.CallAndMessage|indra/llmath/llvolume.cpp": 1,
@@ -139,9 +136,6 @@
    "msvc|C6262|indra/llmath/llvolume.cpp": 6,
    "msvc|C6386|indra/llmath/lloctree.h": 1
   },
-  "tsan": {
-   "build|test-failed|group mNmath_h": 1,
-   "build|test-failed|sharedlibs/bin/INTEGRATION_TEST_mNmath": 1
-  }
+  "tsan": {}
  }
 }

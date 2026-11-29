@@ -290,16 +290,20 @@ namespace tut
         llmat_obj.setRows(llvec1, llvec2, llvec3);
         llmat_obj.orthogonalize();
 
+        // The expected values are the exact result (computed in extended precision). The F32 Gram-Schmidt step
+        // y - x * (x . y) cancels: y[1] comes out 3 ulps (1e-7) from the exact value, more than is_approx_equal
+        // (1 ulp) accepts, so compare with an absolute tolerance of 1e-6.
+        const auto close_to = [](F32 expected, F32 actual) { return std::fabs(expected - actual) < 1e-6f; };
         ensure("LLMatrix3::orthogonalize failed ",
-               is_approx_equal(0.19611614f, llmat_obj.mMatrix[0][0]) &&
-               is_approx_equal(0.78446454f, llmat_obj.mMatrix[0][1]) &&
-               is_approx_equal(0.58834841f, llmat_obj.mMatrix[0][2]) &&
-               is_approx_equal(0.47628204f, llmat_obj.mMatrix[1][0]) &&
-               is_approx_equal(0.44826545f, llmat_obj.mMatrix[1][1]) &&
-               is_approx_equal(-0.75644795f, llmat_obj.mMatrix[1][2]) &&
-               is_approx_equal(-0.85714286f, llmat_obj.mMatrix[2][0]) &&
-               is_approx_equal(0.42857143f, llmat_obj.mMatrix[2][1]) &&
-               is_approx_equal(-0.28571429f, llmat_obj.mMatrix[2][2]));
+               close_to(0.19611614f, llmat_obj.mMatrix[0][0]) &&
+               close_to(0.78446454f, llmat_obj.mMatrix[0][1]) &&
+               close_to(0.58834841f, llmat_obj.mMatrix[0][2]) &&
+               close_to(0.47628204f, llmat_obj.mMatrix[1][0]) &&
+               close_to(0.44826545f, llmat_obj.mMatrix[1][1]) &&
+               close_to(-0.75644795f, llmat_obj.mMatrix[1][2]) &&
+               close_to(-0.85714286f, llmat_obj.mMatrix[2][0]) &&
+               close_to(0.42857143f, llmat_obj.mMatrix[2][1]) &&
+               close_to(-0.28571429f, llmat_obj.mMatrix[2][2]));
     }
 
     //test case for adjointTranspose() fn.
