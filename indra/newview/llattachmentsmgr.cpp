@@ -35,6 +35,8 @@
 #include "lltooldraganddrop.h" // pack_permissions_slam
 #include "llviewerinventory.h"
 #include "llviewerobject.h"
+#include "llviewerobjectlist.h"
+#include "llselectmgr.h"
 #include "llviewerregion.h"
 #include "message.h"
 #include "fscommon.h"
@@ -56,7 +58,6 @@
 const F32 COF_LINK_BATCH_TIME = 5.0F;
 const F32 MAX_ATTACHMENT_REQUEST_LIFETIME = 30.0F;
 const F32 MIN_RETRY_REQUEST_TIME = 5.0F;
-const F64 REWEAR_MARK_LIFETIME = 30.0;      // the COF link is kept this long after an item was taken off to be worn again
 const F64 OUTFIT_SCAN_INTERVAL = 1.0;       // the outfit check scans the COF at most once a second
 const size_t MAX_NAMES_IN_NOTICE = 10;
 
@@ -699,7 +700,8 @@ bool LLAttachmentsMgr::isReallyWorn(const LLUUID& inv_item_id) const
 bool LLAttachmentsMgr::isOutfitRewear(const LLUUID& inv_item_id) const
 {
     auto it = mOutfitRewear.find(inv_item_id);
-    return it != mOutfitRewear.end() && LLTimer::getTotalSeconds() - it->second < REWEAR_MARK_LIFETIME;
+    return it != mOutfitRewear.end()
+        && LLOutfitCheck::rewearMarkLive(true, LLTimer::getTotalSeconds(), it->second);
 }
 
 // Can the outfit be compared with the COF now?
@@ -787,6 +789,8 @@ void LLAttachmentsMgr::onTeleportFinished(bool region_changed)
     {
         // A local teleport (or one that failed): the region and its objects are the same, so are the rounds
         LL_INFOS("Outfit") << "OUTFIT teleport finished without a region change, not armed" << LL_ENDL;
+        // A server teleport that ended as a local one has no new region to judge the outfit in
+        mTeleportedWhileLoading = false;
         return;
     }
     LL_INFOS("Outfit") << "OUTFIT armed after arrival" << LL_ENDL;
@@ -960,10 +964,13 @@ void LLAttachmentsMgr::checkOutfit()
             const bool has_local_object = isAgentAvatarValid() && gAgentAvatarp->isWearingAttachment(item_id);
             if (LLOutfitCheck::planRound(action, has_local_object).detach)
             {
+                // The detach is expected (no "unexpected detach" warning); onDetachRequested clears the mark, so set it after
+                onDetachRequested(item_id);
                 mOutfitRewear[item_id] = now;
                 if (!detachAttachmentByItem(item_id))
                 {
                     mOutfitRewear.erase(item_id);
+                    mDetachRequests.removeTime(item_id);
                 }
             }
             LLOutfitCheck::apply(state, action, now);
@@ -984,6 +991,42 @@ void LLAttachmentsMgr::checkOutfit()
 }
 
 // static
+bool LLAttachmentsMgr::isDetachBlocked(const LLInventoryItem* item)
+{
+    return item && rlv_handler_t::isEnabled() && !gRlvAttachmentLocks.canDetach(item)
+        && !FSLSLBridge::instance().canDetach(item->getUUID());
+}
+
+// static
+void LLAttachmentsMgr::detachPhantomByUser(const LLUUID& object_id, const LLUUID& item_id)
+{
+    // The user takes off an object the current region never announced.  The sim may have no such object, so no
+    // kill may ever come: the local object is dropped here, like the duplicate-item branch of
+    // LLViewerJointAttachment::addObject does.  unregisterAttachment then runs once (a late real kill finds the
+    // object dead) and removes the COF link, as onDetachRequested clears any rewear mark of the item.
+    const LLInventoryItem* item = gInventory.getItem(item_id);
+    LLViewerObject* objectp = gObjectList.findObject(object_id);
+    const bool announced = !objectp || isAnnouncedByCurrentRegion(objectp);
+    if (!LLOutfitCheck::dropPhantomLocally(announced, isDetachBlocked(item)))
+    {
+        if (!announced)
+        {
+            LL_INFOS("Outfit") << "OUTFIT phantom of item " << item_id << " not dropped: detach blocked" << LL_ENDL;
+        }
+        return;
+    }
+    instance().onDetachRequested(item_id);
+    if (!detachAttachmentByItem(item_id))
+    {
+        LL_WARNS("Outfit") << "OUTFIT phantom detach by item not sent (item " << (item ? "known" : "gone")
+                           << "), dropping the local object, item " << item_id << " object " << object_id << LL_ENDL;
+    }
+    gObjectList.killObject(objectp);
+    // Like processKill: a dead object must not stay in the selection
+    LLSelectMgr::getInstance()->removeObjectFromSelections(object_id);
+}
+
+// static
 bool LLAttachmentsMgr::detachAttachmentByItem(const LLUUID& item_id)
 {
     // Unlike LLVOAvatarSelf::detachAttachmentIntoInventory this never touches the COF: the item stays part of
@@ -993,8 +1036,7 @@ bool LLAttachmentsMgr::detachAttachmentByItem(const LLUUID& item_id)
     {
         return false;
     }
-    if (rlv_handler_t::isEnabled() && !gRlvAttachmentLocks.canDetach(item)
-        && !FSLSLBridge::instance().canDetach(item->getUUID()))
+    if (isDetachBlocked(item))
     {
         return false;
     }
