@@ -5,7 +5,8 @@
 //   g++ -std=c++20 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/lloutfitcheck_test.cpp
 // Part A: the phantom test (host and start-time combinations, including A to B to A).
 // Part C: the quiet window, and the round limits and the refusal, with a fake clock.
-// Also: when the start of a region change is committed, and what a round does to the COF link.
+// Also: when the start of a region change is committed, which teleport finish arms, what keeps a COF link when an
+// object goes, and when a phantom is dropped locally.
 
 #include "lloutfitcheck.h"
 
@@ -160,16 +161,47 @@ namespace
         // round 2 or 3 without a local object: another ADD, nothing taken off
         check(planRound(Action::Rewear, false).add && !planRound(Action::Rewear, false).detach,
               "round 2 without a local object: ADD only");
-        // no plan ever removes the COF link
-        const Action all[] = { Action::Wait, Action::Add, Action::Rewear, Action::Refuse };
-        bool link_kept = true;
-        for (Action a : all)
-        {
-            link_kept = link_kept && !planRound(a, true).removes_cof_link && !planRound(a, false).removes_cof_link;
-        }
-        check(link_kept, "no round removes the COF link");
         check(!planRound(Action::Wait, true).add && !planRound(Action::Refuse, true).detach, "wait and refuse do nothing");
         check(MAX_ROUNDS == 3 && GATE_LIMIT_USER < GATE_LIMIT, "limits");
+    }
+
+    void arrival_finish()
+    {
+        // The first parcel update of the login: no teleport under way
+        check(finishIsArrival(TpPhase::Idle), "finish with no teleport (login, local, after arrival): consumes");
+        // A late login update while a teleport is under way must leave the flag for the real arrival
+        check(!finishIsArrival(TpPhase::Start), "finish in START: not the arrival");
+        check(!finishIsArrival(TpPhase::Requested), "finish in REQUESTED: not the arrival");
+        check(!finishIsArrival(TpPhase::Moving), "finish in MOVING: not the arrival");
+        check(!finishIsArrival(TpPhase::StartArrival), "finish in START_ARRIVAL: not yet the arrival");
+        // ARRIVING, LOCAL and the like map to Other
+        check(finishIsArrival(TpPhase::Other), "finish in ARRIVING: the arrival");
+        // START_ARRIVAL does not change what stamps or commits
+        check(!stampsTeleportStart(TpPhase::StartArrival, TpPhase::Other), "START_ARRIVAL to ARRIVING stamps nothing");
+        check(stampsTeleportStart(TpPhase::StartArrival, TpPhase::Start), "a new teleport after START_ARRIVAL stamps");
+        check(commitRegionChange(5.0, 9.0, TpPhase::StartArrival) == 5.0, "START_ARRIVAL never commits");
+    }
+
+    void cof_link_rules()
+    {
+        // a rewear detach (mark live): the link stays
+        check(keepCofLink(rewearMarkLive(true, 110.0, 100.0), false), "rewear detach keeps the COF link");
+        // the user takes the item off: the mark was cleared, the link goes
+        check(!keepCofLink(rewearMarkLive(false, 110.0, 100.0), false), "user detach removes the COF link");
+        // a mark older than its lifetime no longer protects the link
+        check(!rewearMarkLive(true, 100.0 + REWEAR_MARK_LIFETIME, 100.0), "a stale rewear mark expires");
+        check(rewearMarkLive(true, 100.0 + REWEAR_MARK_LIFETIME - 0.5, 100.0), "a fresh rewear mark holds");
+        // another object of the item is worn (a phantom replaced by the real one): the link stays
+        check(keepCofLink(false, true), "another worn object keeps the COF link");
+        check(!keepCofLink(false, false), "nothing keeps the COF link");
+    }
+
+    void phantom_drop()
+    {
+        check(dropPhantomLocally(false, false), "a phantom the user takes off is dropped locally");
+        check(!dropPhantomLocally(true, false), "an announced object is killed by the sim, not dropped");
+        check(!dropPhantomLocally(false, true), "a blocked detach drops nothing");
+        check(!dropPhantomLocally(true, true), "announced and blocked drops nothing");
     }
 }
 
@@ -180,6 +212,9 @@ int main()
     rounds_and_refusal();
     region_change_commit();
     round_plan();
+    arrival_finish();
+    cof_link_rules();
+    phantom_drop();
     if (failures == 0)
     {
         std::printf("lloutfitcheck_test: all checks passed\n");

@@ -5402,10 +5402,11 @@ void LLSelectMgr::sendDetach()
 // [/RLVa:KB]
 
     // Own attachments the current region did not announce (phantoms of an earlier region) have a local ID the
-    // region may have given to another object: they are taken off by item, and only the others go by local ID.
+    // region may have given to another object: they are taken off by item and dropped locally (the sim may have
+    // nothing to kill), and only the others go by local ID.
     struct CollectPhantoms : public LLSelectedNodeFunctor
     {
-        std::vector<LLUUID> mItems;
+        std::vector<std::pair<LLUUID, LLUUID>> mItems;     // object ID, item ID
         S32 mOthers = 0;
         bool apply(LLSelectNode* node) override
         {
@@ -5413,7 +5414,7 @@ void LLSelectMgr::sendDetach()
             if (objectp && objectp->isAttachment() && objectp->permYouOwner() && node->mItemID.notNull()
                 && !LLAttachmentsMgr::isAnnouncedByCurrentRegion(objectp))
             {
-                mItems.push_back(node->mItemID);
+                mItems.emplace_back(objectp->getID(), node->mItemID);
             }
             else
             {
@@ -5425,13 +5426,17 @@ void LLSelectMgr::sendDetach()
     mSelectedObjects->applyToRootNodes(&phantoms);
     if (!phantoms.mItems.empty())
     {
-        for (const LLUUID& item_id : phantoms.mItems)
+        // The drop comes last: it changes the selection's objects, and the announced ones are packed from it
+        auto drop_phantoms = [&phantoms]()
         {
-            LLAttachmentsMgr::instance().onDetachRequested(item_id);
-            LLAttachmentsMgr::detachAttachmentByItem(item_id);
-        }
+            for (const auto& phantom : phantoms.mItems)
+            {
+                LLAttachmentsMgr::detachPhantomByUser(phantom.first, phantom.second);
+            }
+        };
         if (phantoms.mOthers == 0)
         {
+            drop_phantoms();
             return;
         }
         // Mixed selection: the announced ones by local ID, as before
@@ -5458,6 +5463,7 @@ void LLSelectMgr::sendDetach()
         gMessageSystem->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
         mSelectedObjects->applyToRootNodes(&announced);
         gMessageSystem->sendReliable(gAgent.getRegionHost());
+        drop_phantoms();
         return;
     }
 

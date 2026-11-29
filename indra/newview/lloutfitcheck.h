@@ -27,16 +27,26 @@ namespace LLOutfitCheck
     constexpr double GATE_LIMIT = 30.0;             // a held teleport asks the user after this long (forced teleport)
     constexpr double GATE_LIMIT_USER = 10.0;        // the same for a teleport the user asked for
     constexpr double PENDING_LINK_STALE = 5.0;      // a COF link request older than this counts as done for the gate
+    constexpr double REWEAR_MARK_LIFETIME = 30.0;   // the COF link is kept this long after a rewear detach
 
     // ---- When did the region change begin? ----
     // The commit rule: the start time of a teleport counts as "the region changed" only when the agent really
     // moves into another region (LLAgent::setRegion with an old region), not when a teleport merely finishes.
     // A local teleport, a failed or a cancelled teleport never commits.
-    enum class TpPhase { Idle, Start, Requested, Moving, Other };
+    enum class TpPhase { Idle, Start, Requested, Moving, StartArrival, Other };
 
     constexpr bool tpInFlight(TpPhase p)
     {
         return p == TpPhase::Start || p == TpPhase::Requested || p == TpPhase::Moving;
+    }
+
+    // Does a "teleport finished" signal (the first parcel update) count as the arrival of a teleport, so that it
+    // consumes the committed region change and arms the outfit check?  Not while a teleport has not reached
+    // ARRIVING yet: a late first parcel update of the login would otherwise consume the flag of the teleport
+    // that follows it, and the real arrival would not arm.
+    constexpr bool finishIsArrival(TpPhase p)
+    {
+        return !tpInFlight(p) && p != TpPhase::StartArrival;
     }
 
     // Is the teleport start time stamped when the state changes from prev to next?  START stamps; REQUESTED
@@ -106,20 +116,41 @@ namespace LLOutfitCheck
     }
 
     // What a round does.  Every round asks again (ADD); a round that takes the item off first (round 2 and 3)
-    // does so only when a local object exists, and by item, so it never removes the COF link.  An item with no
-    // local object gets another ADD.
+    // does so only when a local object exists, and by item.  An item with no local object gets another ADD.
+    // Whether the COF link survives that detach is decided by keepCofLink.
     struct RoundPlan
     {
         bool add;
         bool detach;
-        bool removes_cof_link;
     };
 
     constexpr RoundPlan planRound(Action a, bool has_local_object)
     {
         return RoundPlan{ a == Action::Add || a == Action::Rewear,
-                          a == Action::Rewear && has_local_object,
-                          false };
+                          a == Action::Rewear && has_local_object };
+    }
+
+    // Is the rewear mark of an item still live?  The mark is set when a round takes the item off to wear it again
+    // (marked_at, same clock as now) and cleared when the user, or an outfit change, takes the item off.
+    constexpr bool rewearMarkLive(bool marked, double now, double marked_at)
+    {
+        return marked && now - marked_at < REWEAR_MARK_LIFETIME;
+    }
+
+    // An object of an item is gone: does the item keep its COF link?  Yes while a round takes it off to wear it
+    // again (live mark), and while another object of the same item is still worn.  A user detach clears the mark,
+    // so its link goes.
+    constexpr bool keepCofLink(bool rewear_mark_live, bool other_object_worn)
+    {
+        return rewear_mark_live || other_object_worn;
+    }
+
+    // The user takes off an object the current region did not announce (a phantom): the sim has nothing to kill.
+    // The local object is dropped, so the item leaves the avatar and the COF at once, unless a restriction blocks
+    // the detach, or the region announced the object meanwhile (then the sim kills it).
+    constexpr bool dropPhantomLocally(bool announced_by_current_region, bool detach_blocked)
+    {
+        return !announced_by_current_region && !detach_blocked;
     }
 
     constexpr void apply(RetryState& s, Action a, double now)
