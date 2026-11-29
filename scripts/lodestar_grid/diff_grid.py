@@ -11,7 +11,8 @@ Stdlib only (Python 3.13). Reads, from the viewer's logs folder:
 N is the viewer's per-session counter, one per "Calculate weights & fee". Each N is classified by
 what its uploaded asset contains: variant 0 (control), 1, 2 or 3. When a variant has several N, the
 highest N with an upload response is used. Stored assets are paired with uploads by the order of
-the header date (stored assets sorted by date against the uploads sorted by N); the new asset id in
+the header date (stored assets sorted by date against the uploads sorted by N; the date is an LLSD
+date or an ISO 8601 string, whichever the server wrote); the new asset id in
 the upload response is only a cross-check, because the viewer reports the inventory object's asset,
 which probably is not the mesh asset's UUID.
 
@@ -23,6 +24,7 @@ Usage:
 """
 import argparse
 import base64
+import datetime
 import re
 import struct
 import sys
@@ -49,6 +51,19 @@ V1_VALUES, V2_VALUE, V3_BLOCK, V3_TRAILER = grid_bytes(0x10), grid_bytes(0x20), 
 
 class Date(float):
     """An LLSD date, seconds since the epoch."""
+
+
+def date_seconds(v):
+    """Seconds since the epoch of a header date: an LLSD Date or a number, or an ISO 8601 string (a naive
+    one counts as UTC). None or empty gives 0.0. Raises ValueError for a string that is not a date."""
+    if v is None or v == "":
+        return 0.0
+    if isinstance(v, str):
+        t = datetime.datetime.fromisoformat(v.strip())
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=datetime.timezone.utc)
+        return t.timestamp()
+    return float(v)
 
 
 def parse_binary(buf, i=0):
@@ -437,7 +452,15 @@ def analyse(logs):
 
     # pair stored assets with uploads: date order; the new asset id is only a cross-check
     uploaded_ns = sorted(n for n in chosen.values() if "upload_response" in runs[n])
-    dated = sorted(stored, key=lambda k: float(Asset(stored[k].read_bytes()).header.get("date") or 0))
+    def stored_date(k):
+        v = Asset(stored[k].read_bytes()).header.get("date")
+        try:
+            return date_seconds(v)
+        except ValueError:
+            rep.warn("stored asset %s: header date %r is not a date; it sorts as 0 (the oldest)" % (k[:8], v))
+            return 0.0
+
+    dated = sorted(stored, key=stored_date)
     if len(dated) > len(uploaded_ns):
         ignored = dated[:len(dated) - len(uploaded_ns)]
         rep.warn("%d stored asset(s) but %d upload(s): the newest %d are used; ignored (older): %s"
@@ -558,7 +581,7 @@ def synth_store(up, survive, date=1.0e9):
         header["lodestar_block"] = {"offset": off, "size": 64}
         body += a.block("lodestar_block")
     header["creator"] = "uuid:" + "ab" * 16
-    header["date"] = Date(date)
+    header["date"] = Date(date) if isinstance(date, (int, float)) else date
     return write_binary(header) + body
 
 
@@ -636,6 +659,22 @@ def self_test():
         expect("variant 0 has several uploads, N=[1, 2]; using N=2" in text2, "several uploads of a variant: the highest N with a response is used, with a warning")
         expect("ignored (older): " + "99" * 16 in text2, "the extra older stored asset is ignored and listed")
         expect(rep2.failed == 2, "same verdicts with the strays present: %d failing checks (expected 2)" % rep2.failed)
+
+    # header dates as ISO strings (with Z, with fractional seconds) mixed with an LLSD Date, and an unparsable one
+    expect(date_seconds("2026-11-28T21:04:05Z") == 1795899845.0 and date_seconds("2026-11-28T21:04:05.5Z") == 1795899845.5
+           and date_seconds(Date(7.0)) == 7.0 and date_seconds(None) == 0.0 and date_seconds("") == 0.0, "date_seconds parses Date, ISO with Z and with fractions, empty")
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        write_session(d, {"lodestar", "lodestar_block", "lowest_lod"}, date0=1.0e9)
+        dates = {0: "2026-11-28T21:04:05Z", 1: "2026-11-28T21:05:05.25Z", 2: Date(1795899965.0), 3: "2026-11-28T21:07:05+00:00"}
+        for v in range(4):
+            uuid = "%02x" % (0x10 + v) * 16
+            uuid_path(d, uuid).write_bytes(synth_store(synth_asset(v), {"lodestar", "lodestar_block", "lowest_lod"}, dates[v]))
+        rep7 = analyse(d)
+        expect(rep7.failed == 0 and not rep7.error and "equals the stored asset's UUID" in "\n".join(rep7.lines), "ISO string and LLSD dates mixed pair in the right order, PASS (%d failing)" % rep7.failed)
+        uuid_path(d, "%02x" % 0x10 * 16).write_bytes(synth_store(synth_asset(0), {"lodestar", "lodestar_block", "lowest_lod"}, "not a date"))
+        rep8 = analyse(d)
+        expect(any("is not a date" in x for x in rep8.lines) and not rep8.error, "an unparsable date warns and sorts as 0, no crash")
 
     # a server that keeps everything passes every check; a response without streaming_params is "field missing"
     with tempfile.TemporaryDirectory() as td:
