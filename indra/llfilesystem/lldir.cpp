@@ -1116,7 +1116,7 @@ void LLDir::setSkinFolder(const std::string &skin_folder, const std::string& the
 
 void LLDir::addSearchSkinDir(const std::string& skindir)
 {
-    if (std::find(mSearchSkinDirs.begin(), mSearchSkinDirs.end(), skindir) == mSearchSkinDirs.end())
+    if (std::ranges::find(mSearchSkinDirs, skindir) == mSearchSkinDirs.end())
     {
         LL_DEBUGS("LLDir") << "search skin: '" << skindir << "'" << LL_ENDL;
         mSearchSkinDirs.push_back(skindir);

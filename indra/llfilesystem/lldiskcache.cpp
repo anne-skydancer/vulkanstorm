@@ -231,10 +231,8 @@ void LLDiskCache::purge()
     }
     // If we reach here we are above the trigger level so we must purge until we've removed enough to take us down to the low water mark.
     // </FS:Beq>
-    std::sort(file_info.begin(), file_info.end(), [](const CacheFile& x, const CacheFile& y)
-    {
-        return x.time < y.time; // <FS:Beq/> sort oldest to newest, to we can remove the oldest files first.
-    });
+    // <FS:Beq/> sort oldest to newest, to we can remove the oldest files first.
+    std::ranges::sort(file_info, {}, &CacheFile::time);
 
 
     // <FS:Beq> add high water/low water thresholds to reduce the churn in the cache.
