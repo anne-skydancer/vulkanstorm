@@ -515,7 +515,7 @@ static std::string ELLPathToString(ELLPath location)
     };
 #undef ENT
 
-    ELLPathMap::const_iterator found = sMap.find(location);
+    auto found = sMap.find(location);
     if (found != sMap.end())
         return found->second;
     return STRINGIZE("Invalid ELLPath value " << location);
@@ -809,7 +809,7 @@ std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
     static StringMap sLocalized;
 
     // Check whether we've already discovered if this subdir is localized.
-    StringMap::const_iterator found = sLocalized.find(subdir);
+    auto found = sLocalized.find(subdir);
     if (found == sLocalized.end())
     {
         // We have not yet determined that. Is it one of the subdirs "known"

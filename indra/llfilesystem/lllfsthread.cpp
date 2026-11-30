@@ -86,10 +86,10 @@ LLLFSThread::handle_t LLLFSThread::read(const std::string& filename,    /* Flawf
     LL_PROFILE_ZONE_SCOPED;
     handle_t handle = generateHandle();
 
-    Request* req = new Request(this, handle,
-                               FILE_READ, filename,
-                               buffer, offset, numbytes,
-                               responder);
+    auto* req = new Request(this, handle,
+                            FILE_READ, filename,
+                            buffer, offset, numbytes,
+                            responder);
 
     bool res = addRequest(req);
     if (!res)
@@ -107,10 +107,10 @@ LLLFSThread::handle_t LLLFSThread::write(const std::string& filename,
     LL_PROFILE_ZONE_SCOPED;
     handle_t handle = generateHandle();
 
-    Request* req = new Request(this, handle,
-                               FILE_WRITE, filename,
-                               buffer, offset, numbytes,
-                               responder);
+    auto* req = new Request(this, handle,
+                            FILE_WRITE, filename,
+                            buffer, offset, numbytes,
+                            responder);
 
     bool res = addRequest(req);
     if (!res)
