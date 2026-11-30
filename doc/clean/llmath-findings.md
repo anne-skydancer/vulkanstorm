@@ -92,3 +92,46 @@ All unreachable by name: no include, no use, no setting, XUI file or script ment
 - **Dead code removed:** `LLLine`, `LLQuaternion2`, `LLPerlinNoise`, two forwarding headers, two dead macros, two dead constants and an inline-assembly branch.
 - **Interface changes:** none to llmath's interfaces (`LL_FAST_EXP` keeps its name; `LLPerlinNoise` had no user). One caller outside llmath changed behaviour and was edited: `verifyFloatRange`. Owner decision 2026-11-29: the clamping is kept (out-of-range sky and water values are now clamped); an in-world check of a sky with out-of-range values follows after the PR lands.
 - **Origin:** all inherited from Linden Lab or Firestorm; none from Vulkanstorm.
+
+# Part 2: style (the second pull request)
+
+The families that only change how the code is written, one commit per family, each title ending in `(style)`. Each
+commit was proven by the analysis workflow's identical-compiled-code check (`doc/clean/analysis.md`, "Identical
+compiled code"): on the final head all 9 commits compile to the same objects in the compiled configuration (Linux,
+GCC, `LL_RELEASE_FOR_DOWNLOAD`; 31 objects). clang-tidy findings went from 574 to 309 (the baseline shrinks by the same
+amount, with no `build` entries). The sites were applied with clang-tidy's own fix-its (run with clang-cl, so the sites
+in code the Linux build does not compile were reached too), then reviewed by hand.
+
+## Applied
+
+| Family | Sites | What was done |
+|---|---|---|
+| `modernize-use-nullptr` | 66 | `NULL` and a literal `0` used as a null pointer became `nullptr`. |
+| `modernize-use-using` | 27 | `typedef` became `using`. The tool dropped the `const` of `const_LLVolumeParamsPtr` (`const LLVolumeParams*`); that would not have compiled and was put back by hand. |
+| `modernize-redundant-void-arg` | 24 | `f(void)` became `f()`. |
+| `modernize-concat-nested-namespaces` | 1 | `nd::octree::debug` in `nd/ndoctreelog.h`, re-indented by hand. |
+| `modernize-deprecated-headers` | 1 | `stdint.h` became `<cstdint>` in `llvolume.cpp`. |
+| `modernize-type-traits` | 44 | `std::is_x<T>::value` became `std::is_x_v<T>` (all in `static_assert`s). |
+| `modernize-return-braced-init-list` | 49 | `return T(a, b)` became `return {a, b}`. In `v4coloru.h` the braced form rejects the narrowing from `int`, so the tool added `static_cast<U8>`, the conversion the constructor call did implicitly. |
+| `modernize-use-auto` | 48 | `auto` for casts to a pointer type, `new`, and iterators from `find()`/`begin()`. |
+| `modernize-use-designated-initializers` | 5 | The `meshopt_Stream` initializers in `LLVolumeFace::cacheOptimize` name `.data`, `.size`, `.stride`. |
+
+## Dropped or left, with the reason
+
+| Site | Count | Why |
+|---|---|---|
+| `return mikk::float3(...)` in `MikktData` (`llvolume.cpp`) | 3 | **Differs** in the compiled-code check (`generateSharedVerticesIndexList_impl`): `{v}` does not call the same constructor as `float3(v)`. Dropped. |
+| `LLColor4::operator LLColor4U` (`v4color.cpp`) | 1 | **Differs** (the object for `v4color.cpp`): the four arguments of the constructor call are evaluated in an unspecified order, in a braced list from left to right, and the arguments call `ll_round`. Dropped, so the evaluation order stays as the compiler chose it. |
+| `#include "math.h"` in `raytrace.cpp` | 1 | **Differs** (`ray_sphere`, `ray_pyramid`, `ray_cylinder` and others): `<cmath>` brings the `std::` overloads of `sqrt` and the like into the unqualified calls, so float arguments no longer go through the double version. Dropped; part of the same reasoning as `performance-type-promotion-in-math-fn` in part 1. |
+| `nd/ndoctreelog.cpp` namespace | 1 | **Unproven**: re-indenting the block changed two lines of the `LL_WINDOWS` branch (`gmtime_s`), which the Linux build does not compile. The header's concatenation is kept. |
+| `modernize-use-auto` in `llmath.h` (`llclampb`-style `VEC_TYPE min = (VEC_TYPE)...`, 2) | 2 | The type is a template parameter that is the numeric or vector type the reader needs; `auto` would hide it. Left. |
+| `modernize-return-braced-init-list` without a fix-it | 22 | `LLVector3`, `LLVector3d`, `LLQuaternion`, `LLSphere`, `LLBBoxLocal` and `LLMatrix3` constructors that are `explicit` or take their arguments in a form the tool does not rewrite; the tool offers no fix and a braced return would not compile. Left. |
+
+Out of scope, as in part 1 (they can change behaviour or results): `pro-type-member-init`, `type-promotion-in-math-fn`,
+`use-std-numbers`, `avoid-endl`, `macro-to-enum`, `use-scoped-lock`, and the `loop-convert`, `use-equals-default`
+and analyzer findings listed above.
+
+## Line-number effects
+
+Only the `ndoctreelog.h` commit changes the line count (6 fewer lines in a header with no `__LINE__` or assert); every
+other commit replaces lines one for one. No assert's reported line moves in a `.cpp`.
