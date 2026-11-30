@@ -107,12 +107,12 @@ std::ostream& operator<<( std::ostream& output_stream, const LLSphere& sphere)
 // removes any spheres that are contained in others
 void LLSphere::collapse(std::vector<LLSphere>& sphere_list)
 {
-    std::vector<LLSphere>::iterator first_itr = sphere_list.begin();
+    auto first_itr = sphere_list.begin();
     while (first_itr != sphere_list.end())
     {
         bool delete_from_front = false;
 
-        std::vector<LLSphere>::iterator second_itr = first_itr;
+        auto second_itr = first_itr;
         ++second_itr;
         while (second_itr != sphere_list.end())
         {
@@ -189,14 +189,14 @@ LLSphere LLSphere::getBoundingSphere(const std::vector<LLSphere>& sphere_list)
     if (1 == sphere_count)
     {
         // trivial case -- single sphere
-        std::vector<LLSphere>::const_iterator sphere_itr = sphere_list.begin();
+        auto sphere_itr = sphere_list.begin();
         bounding_sphere = *sphere_itr;
     }
     else if (2 == sphere_count)
     {
         // trivial case -- two spheres
-        std::vector<LLSphere>::const_iterator first_sphere = sphere_list.begin();
-        std::vector<LLSphere>::const_iterator second_sphere = first_sphere;
+        auto first_sphere = sphere_list.begin();
+        auto second_sphere = first_sphere;
         ++second_sphere;
         bounding_sphere = LLSphere::getBoundingSphere(*first_sphere, *second_sphere);
     }
@@ -216,11 +216,11 @@ LLSphere LLSphere::getBoundingSphere(const std::vector<LLSphere>& sphere_list)
         // and all others are contained therein.
 
         // compute the AABB
-        std::vector<LLSphere>::const_iterator first_itr = sphere_list.begin();
+        auto first_itr = sphere_list.begin();
         LLVector3 max_corner = first_itr->getCenter() + first_itr->getRadius() * LLVector3(1.f, 1.f, 1.f);
         LLVector3 min_corner = first_itr->getCenter() - first_itr->getRadius() * LLVector3(1.f, 1.f, 1.f);
         {
-            std::vector<LLSphere>::const_iterator sphere_itr = sphere_list.begin();
+            auto sphere_itr = sphere_list.begin();
             for (++sphere_itr; sphere_itr != sphere_list.end(); ++sphere_itr)
             {
                 LLVector3 center = sphere_itr->getCenter();

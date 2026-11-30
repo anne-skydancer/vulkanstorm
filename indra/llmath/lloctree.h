@@ -540,7 +540,7 @@ public:
 
         for (U32 i = 0; i < getChildCount(); i++)
         {   //we don't contain data, so pass this guy down
-            oct_node* child = (oct_node*) getChild(i);
+            auto* child = (oct_node*) getChild(i);
             child->removeByAddress(data);
         }
     }
@@ -840,7 +840,7 @@ public:
                 llassert(size[0] >= gOctreeMinSize);
 
                 //copy our children to a new branch
-                oct_node* newnode = new oct_node(center, size, this);
+                auto* newnode = new oct_node(center, size, this);
 
                 for (U32 i = 0; i < this->getChildCount(); i++)
                 {
