@@ -96,9 +96,9 @@ LLDir::~LLDir() = default;
 
 namespace
 {
-    // The names (not the full paths) of the regular files, or of the directories, in dirname. An unreadable folder, an
-    // entry that cannot be examined or a failure while stepping on end the listing with what was found so far; none
-    // of them throws.
+    // The names (not the full paths) of the regular files, or of the directories, in dirname. An entry that
+    // cannot be examined is skipped; an unreadable folder or a failure while stepping on ends the listing with what was
+    // found so far. None of them throws.
     std::vector<std::string> list_dir_names(const std::string& dirname, bool directories)
     {
         std::vector<std::string> v;
@@ -129,7 +129,7 @@ namespace
 
 std::vector<std::string> LLDir::getFilesInDir(const std::string &dirname)
 {
-    //Returns a vector of fullpath filenames.
+    // Returns the names (not the full paths) of the files in dirname.
     return list_dir_names(dirname, false);
 }
 

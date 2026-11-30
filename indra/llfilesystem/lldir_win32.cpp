@@ -42,10 +42,6 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-// Utility stuff to get versions of the sh
-#define PACKVERSION(major,minor) MAKELONG(minor,major)
-DWORD GetDllVersion(LPCTSTR lpszDllName);
-
 namespace
 { // anonymous
     enum class prst { INIT, OPEN, SKIP };
@@ -95,7 +91,7 @@ namespace
 
 namespace
 {
-    // The text of one of the Win32 functions of the GetModuleFileName, GetTempPath, GetCurrentDirectory kind: fn(size,
+    // The text that a Win32 function of the GetModuleFileName, GetTempPath, GetCurrentDirectory kind gives: fn(size,
     // buffer) returns the length written, 0 on failure, or (when the buffer is too small) the size needed or the size
     // given. The buffer grows until the result fits; it is empty on failure. Runs during static initialisation, so
     // nothing here may depend on another global.

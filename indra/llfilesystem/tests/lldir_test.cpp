@@ -828,6 +828,7 @@ namespace tut
         folder.touch("late.zzz");
         ensure("a later call finds the new file", gDirUtilp->getNextFileInDir(dir, "*.zzz", name));
         ensure_equals("its name", name, "late.zzz");
+        ensure("and then no more", !gDirUtilp->getNextFileInDir(dir, "*.zzz", name));
     }
 
     template<> template<>

@@ -5,7 +5,8 @@
  * Every path string in the viewer is UTF-8. boost::filesystem reads a narrow std::string through the ANSI code page
  * on Windows, so a path with a non-ASCII character in it (a user name, for example) names another file or none at
  * all. These two functions are the one place that crosses the line: on Windows through UTF-16, elsewhere the bytes
- * are used as they are.
+ * are used as they are. A Windows name that is not valid UTF-16 does not survive the round trip (its broken character
+ * becomes U+FFFD); code that will use such a file again keeps the path, not the string.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -23,9 +24,9 @@
 inline boost::filesystem::path ll_utf8_to_fspath(const std::string& utf8)
 {
 #if LL_WINDOWS
-    return boost::filesystem::path(ll_convert<std::wstring>(utf8));
+    return ll_convert<std::wstring>(utf8);
 #else
-    return boost::filesystem::path(utf8);
+    return utf8;
 #endif
 }
 

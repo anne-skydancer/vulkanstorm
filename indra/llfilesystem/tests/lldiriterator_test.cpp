@@ -89,6 +89,16 @@ namespace tut
         id.generate();
         const boost::filesystem::path folder = boost::filesystem::temp_directory_path() / ("lldiriterator_test_" + id.asString());
         const std::string dir = ll_fspath_to_utf8(folder);
+        // removes the folder also when an ensure() throws
+        struct Cleanup
+        {
+            const boost::filesystem::path& folder;
+            ~Cleanup()
+            {
+                boost::system::error_code ec;
+                boost::filesystem::remove_all(folder, ec);
+            }
+        } cleanup{ folder };
         LLFile::mkdir(dir);
         const std::string non_ascii = "caf\xC3\xA9_x.txt";
         for (const std::string& name : { non_ascii, std::string("plain.log"), std::string("other.dat") })
@@ -111,8 +121,6 @@ namespace tut
         std::vector<std::string> expected{ non_ascii, "plain.log" };
         std::sort(expected.begin(), expected.end());
 
-        boost::system::error_code ec;
-        boost::filesystem::remove_all(folder, ec);
         ensure("the matching names, in UTF-8", found == expected);
     }
 

@@ -63,8 +63,10 @@ namespace
     // recursive_directory_iterator) finds in dir, until visit returns false. A file that cannot be examined or that
     // vanished meanwhile is skipped and the scan goes on. A folder that cannot be read is skipped (the options below);
     // if stepping on fails for another reason, the scan ends there, because the iterator cannot be trusted any more.
+    // Returns false when the folder could not be read or the scan ended early on an error: what was seen is then only a
+    // part of what is there.
     template <typename ITER, typename VISIT>
-    void scan_files(const std::string& dir, const VISIT& visit)
+    bool scan_files(const std::string& dir, const VISIT& visit)
     {
         namespace fs = boost::filesystem;
 
@@ -72,7 +74,7 @@ namespace
         const fs::path root(ll_utf8_to_fspath(dir));
         if (!fs::is_directory(root, ec))
         {
-            return;
+            return false;
         }
 
         ec.clear();
@@ -83,7 +85,7 @@ namespace
             boost::system::error_code entry_ec;
             if (fs::is_regular_file(iter->status(entry_ec)) && !entry_ec && !visit(iter->path()))
             {
-                return;
+                return true;
             }
             iter.increment(ec);
         }
@@ -91,12 +93,13 @@ namespace
         {
             LL_WARNS("LLDiskCache") << "Scan of " << dir << " ended early: " << ec.message() << LL_ENDL;
         }
+        return !ec;
     }
 
     // A cache file is recognised by its file NAME starting with the prefix; a folder above it may be called anything.
     bool is_cache_file(const boost::filesystem::path& path)
     {
-        return ll_fspath_to_utf8(path.filename()).compare(0, CACHE_FILENAME_PREFIX.size(), CACHE_FILENAME_PREFIX) == 0;
+        return ll_fspath_to_utf8(path.filename()).starts_with(CACHE_FILENAME_PREFIX);
     }
 
     struct CacheFile
@@ -184,7 +187,7 @@ void LLDiskCache::purge()
 
     // <FS:Ansariel> Optimize asset simple disk cache: the files are in subfolders
     bool stopped = false;
-    scan_files<boost::filesystem::recursive_directory_iterator>(sCacheDir, [&](const boost::filesystem::path& path)
+    const bool complete = scan_files<boost::filesystem::recursive_directory_iterator>(sCacheDir, [&](const boost::filesystem::path& path)
     {
         if (!LLApp::isRunning())
         {
@@ -226,7 +229,11 @@ void LLDiskCache::purge()
     if( file_size_total < max_size_bytes * (high_percent/100) )
     {
         // Nothing to do here, but the scan found out how big the cache is (getCacheInfo and dirFileSize use it)
-        updateCacheSize(file_size_total);
+        // only a complete scan knows
+        if (complete)
+        {
+            updateCacheSize(file_size_total);
+        }
         LL_DEBUGS("LLDiskCache") << "Not exceded high water - do nothing" << LL_ENDL;
         return;
     }

@@ -102,8 +102,8 @@ public:
 
         std::string mFileName;
 
-        U8* mBuffer;    // dest for reads, source for writes, new UUID for rename
-        S32 mOffset;    // offset into file, -1 = append (WRITE only)
+        U8* mBuffer;    // dest for reads, source for writes
+        S32 mOffset;    // offset into file; WRITE only: -1 = append, 0 = replace the whole file
         S32 mBytes;     // bytes to read from file, -1 = all
         S32 mBytesRead = 0; // bytes read from file
 
