@@ -115,7 +115,7 @@ protected:
 
 };
 
-static_assert(std::is_trivial<LLMatrix3a>::value, "LLMatrix3a must be a trivial type");
+static_assert(std::is_trivial_v<LLMatrix3a>, "LLMatrix3a must be a trivial type");
 
 class LLRotation : public LLMatrix3a
 {
@@ -127,6 +127,6 @@ public:
     inline bool isOkRotation() const;
 };
 
-static_assert(std::is_trivial<LLRotation>::value, "LLRotation must be a trivial type");
+static_assert(std::is_trivial_v<LLRotation>, "LLRotation must be a trivial type");
 
 #endif

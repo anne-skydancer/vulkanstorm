@@ -146,9 +146,9 @@ public:
     inline void exp(); // Do an exponential on the color
 };
 
-static_assert(std::is_trivially_copyable<LLColor3>::value, "LLColor3 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLColor3>::value, "LLColor3 must be trivial move");
-static_assert(std::is_standard_layout<LLColor3>::value, "LLColor3 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLColor3>, "LLColor3 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLColor3>, "LLColor3 must be trivial move");
+static_assert(std::is_standard_layout_v<LLColor3>, "LLColor3 must be a standard layout type");
 
 LLColor3 lerp(const LLColor3& a, const LLColor3& b, F32 u);
 void LLColor3::clamp()

@@ -164,9 +164,9 @@ class LLVector3
         static bool parseVector3(const std::string& buf, LLVector3* value);
 };
 
-static_assert(std::is_trivially_copyable<LLVector3>::value, "LLVector3 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLVector3>::value, "LLVector3 must be trivial move");
-static_assert(std::is_standard_layout<LLVector3>::value, "LLVector3 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLVector3>, "LLVector3 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLVector3>, "LLVector3 must be trivial move");
+static_assert(std::is_standard_layout_v<LLVector3>, "LLVector3 must be a standard layout type");
 
 using LLSimLocalVec = LLVector3;
 

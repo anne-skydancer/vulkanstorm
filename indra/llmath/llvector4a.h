@@ -374,7 +374,7 @@ private:
     LLQuad mQ;
 };
 
-static_assert(std::is_trivial<LLVector4a>::value, "LLVector4a must be a trivial type");
+static_assert(std::is_trivial_v<LLVector4a>, "LLVector4a must be a trivial type");
 
 inline void update_min_max(LLVector4a& min, LLVector4a& max, const LLVector4a& p)
 {

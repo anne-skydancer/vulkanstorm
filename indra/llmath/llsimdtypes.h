@@ -49,7 +49,7 @@ private:
     int m_bool;
 };
 
-static_assert(std::is_trivial<LLBool32>::value, "LLBool32 must be a standard layout type");
+static_assert(std::is_trivial_v<LLBool32>, "LLBool32 must be a standard layout type");
 
 class LLSimdScalar
 {
@@ -105,6 +105,6 @@ private:
     LLQuad mQ;
 };
 
-static_assert(std::is_trivial<LLSimdScalar>::value, "LLSimdScalar must be a standard layout type");
+static_assert(std::is_trivial_v<LLSimdScalar>, "LLSimdScalar must be a standard layout type");
 
 #endif //LL_SIMD_TYPES_H

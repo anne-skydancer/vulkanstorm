@@ -123,9 +123,9 @@ public:
     static LLColor4U blue;
 };
 
-static_assert(std::is_trivially_copyable<LLColor4U>::value, "LLColor4U must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLColor4U>::value, "LLColor4U must be trivial move");
-static_assert(std::is_standard_layout<LLColor4U>::value, "LLColor4U must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLColor4U>, "LLColor4U must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLColor4U>, "LLColor4U must be trivial move");
+static_assert(std::is_standard_layout_v<LLColor4U>, "LLColor4U must be a standard layout type");
 
 // Non-member functions
 F32 distVec(const LLColor4U& a, const LLColor4U& b);         // Returns distance between a and b

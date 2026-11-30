@@ -240,9 +240,9 @@ public:
     friend std::ostream&     operator<<(std::ostream& s, const LLMatrix4 &a);   // Stream a
 };
 
-static_assert(std::is_trivially_copyable<LLMatrix4>::value, "LLMatrix4 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLMatrix4>::value, "LLMatrix4 must be trivial move");
-static_assert(std::is_standard_layout<LLMatrix4>::value, "LLMatrix4 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLMatrix4>, "LLMatrix4 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLMatrix4>, "LLMatrix4 must be trivial move");
+static_assert(std::is_standard_layout_v<LLMatrix4>, "LLMatrix4 must be a standard layout type");
 
 inline const LLMatrix4& LLMatrix4::setIdentity()
 {

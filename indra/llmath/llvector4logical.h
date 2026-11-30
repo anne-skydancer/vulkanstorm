@@ -123,6 +123,6 @@ private:
     LLQuad mQ;
 };
 
-static_assert(std::is_trivial<LLVector4Logical>::value, "LLVector4Logical must be a standard layout type");
+static_assert(std::is_trivial_v<LLVector4Logical>, "LLVector4Logical must be a standard layout type");
 
 #endif //LL_VECTOR4ALOGICAL_H
