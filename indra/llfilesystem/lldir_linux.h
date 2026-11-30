@@ -54,7 +54,6 @@ public:
     /*virtual*/ std::string getLLPluginFilename(std::string base_name);
 
 private:
-    DIR *mDirp;
     int mCurrentDirIndex;
     int mCurrentDirCount;
     std::string mCurrentDir;

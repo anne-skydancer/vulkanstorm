@@ -67,7 +67,6 @@ LLDir_Linux::LLDir_Linux()
     mDirDelimiter = "/";
     mCurrentDirIndex = -1;
     mCurrentDirCount = -1;
-    mDirp = NULL;
 
     char tmp_str[LL_MAX_PATH];  /* Flawfinder: ignore */
     if (getcwd(tmp_str, LL_MAX_PATH) == NULL)
@@ -119,8 +118,8 @@ LLDir_Linux::LLDir_Linux()
     {
         tmp_str[rc] = '\0'; //readlink() doesn't 0-terminate the buffer
         mExecutablePathAndName = tmp_str;
-        char *path_end;
-        if ((path_end = strrchr(tmp_str,'/')))
+        char *path_end = strrchr(tmp_str,'/');
+        if (path_end)
         {
             *path_end = '\0';
             mExecutableDir = tmp_str;
@@ -231,60 +230,59 @@ U32 LLDir_Linux::countFilesInDir(const std::string &dirname, const std::string &
 // AO: Used by LGG Selection Beams
 bool LLDir_Linux::getNextFileInDir(const std::string &dirname, const std::string &mask, std::string &fname)
 {
-        glob_t g;
-        bool result = false;
-        fname = "";
+    fname.clear();
 
-        if(!(dirname == mCurrentDir))
+    // The folder is a name, only the mask is a pattern: glob() would treat a "[" or "*" in the folder name as one.
+    std::string pattern;
+    for (const char c : dirname)
+    {
+        if (c == '*' || c == '?' || c == '[' || c == '\\')
         {
-                // different dir specified, close old search
-                mCurrentDirIndex = -1;
-                mCurrentDirCount = -1;
-                mCurrentDir = dirname;
+            pattern += '\\';
+        }
+        pattern += c;
+    }
+    pattern += mask;
+
+    // One enumeration per folder and mask; another folder or mask starts its own.
+    if (pattern != mCurrentDir)
+    {
+        mCurrentDirIndex = -1;
+        mCurrentDirCount = -1;
+        mCurrentDir = pattern;
+    }
+
+    bool result = false;
+    glob_t g;
+    if (glob(pattern.c_str(), GLOB_NOSORT, nullptr, &g) == 0)
+    {
+        if ((int)g.gl_pathc != mCurrentDirCount)
+        {
+            // Number of matches has changed since the last search, meaning a file has been added or deleted.
+            // Reset the index.
+            mCurrentDirIndex = -1;
+            mCurrentDirCount = (int)g.gl_pathc;
         }
 
-        std::string tmp_str;
-        tmp_str = dirname;
-        tmp_str += mask;
+        mCurrentDirIndex++;
 
-        if(glob(tmp_str.c_str(), GLOB_NOSORT, NULL, &g) == 0)
+        if (mCurrentDirIndex < (int)g.gl_pathc)
         {
-                if(g.gl_pathc > 0)
-                {
-                        if((int)g.gl_pathc != mCurrentDirCount)
-                        {
-                                // Number of matches has changed since the last search, meaning a file has been added or deleted.
-                                // Reset the index.
-                                mCurrentDirIndex = -1;
-                                mCurrentDirCount = g.gl_pathc;
-                        }
-
-                        mCurrentDirIndex++;
-
-                        if(mCurrentDirIndex < (int)g.gl_pathc)
-                        {
-//                              LL_INFOS() << "getNextFileInDir: returning number " << mCurrentDirIndex << ", path is " << g.gl_pathv[mCurrentDirIndex] << LL_ENDL;
-
-                                // The API wants just the filename, not the full path.
-                                //fname = g.gl_pathv[mCurrentDirIndex];
-
-                                char *s = strrchr(g.gl_pathv[mCurrentDirIndex], '/');
-
-                                if(s == NULL)
-                                        s = g.gl_pathv[mCurrentDirIndex];
-                                else if(s[0] == '/')
-                                        s++;
-
-                                fname = s;
-
-                                result = true;
-                        }
-                }
-
-                globfree(&g);
+            // The API wants just the filename, not the full path.
+            const char* path = g.gl_pathv[mCurrentDirIndex];
+            const char* s = strrchr(path, '/');
+            fname = s ? s + 1 : path;
+            result = true;
         }
+        globfree(&g);
+    }
 
-        return(result);
+    if (!result)
+    {
+        // No more files (or none at all): the next call starts from the beginning again, as on Windows.
+        mCurrentDirIndex = -1;
+    }
+    return result;
 }
 
 
