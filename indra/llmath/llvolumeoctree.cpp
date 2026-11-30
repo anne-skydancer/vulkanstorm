@@ -106,7 +106,7 @@ LLOctreeTriangleRayIntersect::LLOctreeTriangleRayIntersect(const LLVector4a& sta
 
 void LLOctreeTriangleRayIntersect::traverse(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node)
 {
-    LLVolumeOctreeListener* vl = (LLVolumeOctreeListener*) node->getListener(0);
+    auto* vl = (LLVolumeOctreeListener*) node->getListener(0);
 
     if (LLLineSegmentBoxIntersect(mStart, mEnd, vl->mBounds[0], vl->mBounds[1]))
     {
@@ -120,8 +120,7 @@ void LLOctreeTriangleRayIntersect::traverse(const LLOctreeNode<LLVolumeTriangle,
 
 void LLOctreeTriangleRayIntersect::visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node)
 {
-    for (typename LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>::const_element_iter iter =
-            node->getDataBegin(); iter != node->getDataEnd(); ++iter)
+    for (auto iter = node->getDataBegin(); iter != node->getDataEnd(); ++iter)
     {
         const LLVolumeTriangle* tri = *iter;
 
@@ -137,7 +136,7 @@ void LLOctreeTriangleRayIntersect::visit(const LLOctreeNode<LLVolumeTriangle, LL
                 *mClosestT = t;
                 mHitFace = true;
                 mHitTriangle = tri;
-                if (mIntersection != NULL)
+                if (mIntersection != nullptr)
                 {
                     LLVector4a intersect = mDir;
                     intersect.mul(*mClosestT);
@@ -149,16 +148,16 @@ void LLOctreeTriangleRayIntersect::visit(const LLOctreeNode<LLVolumeTriangle, LL
                 U32 idx1 = tri->mIndex[1];
                 U32 idx2 = tri->mIndex[2];
 
-                if (mTexCoord != NULL && mFace->mTexCoords)
+                if (mTexCoord != nullptr && mFace->mTexCoords)
                 {
-                    LLVector2* tc = (LLVector2*) mFace->mTexCoords;
+                    auto* tc = (LLVector2*) mFace->mTexCoords;
                     *mTexCoord = ((1.f - a - b)  * tc[idx0] +
                         a              * tc[idx1] +
                         b              * tc[idx2]);
 
                 }
 
-                if (mNormal != NULL && mFace->mNormals)
+                if (mNormal != nullptr && mFace->mNormals)
                 {
                     LLVector4a* norm = mFace->mNormals;
 
@@ -178,7 +177,7 @@ void LLOctreeTriangleRayIntersect::visit(const LLOctreeNode<LLVolumeTriangle, LL
                     *mNormal        = n1;
                 }
 
-                if (mTangent != NULL && mFace->mTangents)
+                if (mTangent != nullptr && mFace->mTangents)
                 {
                     LLVector4a* tangents = mFace->mTangents;
 
@@ -217,7 +216,7 @@ const F32& LLVolumeTriangle::getBinRadius() const
 
 void LLVolumeOctreeValidate::visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* branch)
 {
-    LLVolumeOctreeListener* node = (LLVolumeOctreeListener*) branch->getListener(0);
+    auto* node = (LLVolumeOctreeListener*) branch->getListener(0);
 
     //make sure bounds matches extents
     LLVector4a& min = node->mExtents[0];
@@ -241,7 +240,7 @@ void LLVolumeOctreeValidate::visit(const LLOctreeNode<LLVolumeTriangle, LLVolume
 
     for (U32 i = 0; i < branch->getChildCount(); ++i)
     {
-        LLVolumeOctreeListener* child = (LLVolumeOctreeListener*) branch->getChild(i)->getListener(0);
+        auto* child = (LLVolumeOctreeListener*) branch->getChild(i)->getListener(0);
 
         //make sure all children fit inside this node
         if (child->mExtents[0].lessThan(test_min).areAnySet(LLVector4Logical::MASK_XYZ) ||
@@ -252,8 +251,7 @@ void LLVolumeOctreeValidate::visit(const LLOctreeNode<LLVolumeTriangle, LLVolume
     }
 
     //children fit, check data
-    for (typename LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>::const_element_iter iter = branch->getDataBegin();
-            iter != branch->getDataEnd(); ++iter)
+    for (auto iter = branch->getDataBegin(); iter != branch->getDataEnd(); ++iter)
     {
         const LLVolumeTriangle* tri = *iter;
 

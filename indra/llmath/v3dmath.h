@@ -132,11 +132,11 @@ public:
     static bool parseVector3d(const std::string& buf, LLVector3d* value);
 };
 
-static_assert(std::is_trivially_copyable<LLVector3d>::value, "LLVector3d must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLVector3d>::value, "LLVector3d must be trivial move");
-static_assert(std::is_standard_layout<LLVector3d>::value, "LLVector3d must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLVector3d>, "LLVector3d must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLVector3d>, "LLVector3d must be trivial move");
+static_assert(std::is_standard_layout_v<LLVector3d>, "LLVector3d must be a standard layout type");
 
-typedef LLVector3d LLGlobalVec;
+using LLGlobalVec = LLVector3d;
 
 inline const LLVector3d &LLVector3d::set(const LLVector3 &vec)
 {
@@ -155,7 +155,7 @@ inline const LLVector3d &LLVector3d::setVec(const LLVector3 &vec)
 }
 
 
-inline LLVector3d::LLVector3d(void)
+inline LLVector3d::LLVector3d()
 {
     mdV[VX] = 0.f;
     mdV[VY] = 0.f;
@@ -203,7 +203,7 @@ inline bool LLVector3d::isFinite() const
 
 // Clear and Assignment Functions
 
-inline const LLVector3d&    LLVector3d::clear(void)
+inline const LLVector3d&    LLVector3d::clear()
 {
     mdV[VX] = 0.f;
     mdV[VY] = 0.f;
@@ -211,7 +211,7 @@ inline const LLVector3d&    LLVector3d::clear(void)
     return (*this);
 }
 
-inline const LLVector3d&    LLVector3d::clearVec(void)
+inline const LLVector3d&    LLVector3d::clearVec()
 {
     mdV[VX] = 0.f;
     mdV[VY] = 0.f;
@@ -219,7 +219,7 @@ inline const LLVector3d&    LLVector3d::clearVec(void)
     return (*this);
 }
 
-inline const LLVector3d&    LLVector3d::setZero(void)
+inline const LLVector3d&    LLVector3d::setZero()
 {
     mdV[VX] = 0.f;
     mdV[VY] = 0.f;
@@ -227,7 +227,7 @@ inline const LLVector3d&    LLVector3d::setZero(void)
     return (*this);
 }
 
-inline const LLVector3d&    LLVector3d::zeroVec(void)
+inline const LLVector3d&    LLVector3d::zeroVec()
 {
     mdV[VX] = 0.f;
     mdV[VY] = 0.f;

@@ -178,15 +178,15 @@ public:
     // Convenience func for simplifying comparison-heavy code by
     // intentionally stomping values [-FLT_EPS,FLT_EPS] to 0.0
     //
-    void condition(void);
+    void condition();
 
     ///////////////////////////
     //
     // Get properties of a matrix
     //
 
-    F32          determinant(void) const;                       // Return determinant
-    LLQuaternion quaternion(void) const;            // Returns quaternion
+    F32          determinant() const;                           // Return determinant
+    LLQuaternion quaternion() const;                // Returns quaternion
 
     LLVector4 getFwdRow4() const;
     LLVector4 getLeftRow4() const;
@@ -240,9 +240,9 @@ public:
     friend std::ostream&     operator<<(std::ostream& s, const LLMatrix4 &a);   // Stream a
 };
 
-static_assert(std::is_trivially_copyable<LLMatrix4>::value, "LLMatrix4 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLMatrix4>::value, "LLMatrix4 must be trivial move");
-static_assert(std::is_standard_layout<LLMatrix4>::value, "LLMatrix4 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLMatrix4>, "LLMatrix4 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLMatrix4>, "LLMatrix4 must be trivial move");
+static_assert(std::is_standard_layout_v<LLMatrix4>, "LLMatrix4 must be a standard layout type");
 
 inline const LLMatrix4& LLMatrix4::setIdentity()
 {

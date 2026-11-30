@@ -245,7 +245,7 @@ F32 LLMatrix4::determinant() const
 }
 
 // Only works for pure orthonormal, homogeneous transform matrices.
-const LLMatrix4&    LLMatrix4::invert(void)
+const LLMatrix4&    LLMatrix4::invert()
 {
     // transpose the rotation part
     F32 temp;
@@ -277,7 +277,7 @@ const LLMatrix4&    LLMatrix4::invert(void)
 // Convenience func for simplifying comparison-heavy code by
 // intentionally stomping values in [-FLT_EPS,FLT_EPS] to 0.0f
 //
-void LLMatrix4::condition(void)
+void LLMatrix4::condition()
 {
     U32 i;
     U32 j;
@@ -289,17 +289,17 @@ void LLMatrix4::condition(void)
 
 LLVector4 LLMatrix4::getFwdRow4() const
 {
-    return LLVector4(mMatrix[VX][VX], mMatrix[VX][VY], mMatrix[VX][VZ], mMatrix[VX][VW]);
+    return {mMatrix[VX][VX], mMatrix[VX][VY], mMatrix[VX][VZ], mMatrix[VX][VW]};
 }
 
 LLVector4 LLMatrix4::getLeftRow4() const
 {
-    return LLVector4(mMatrix[VY][VX], mMatrix[VY][VY], mMatrix[VY][VZ], mMatrix[VY][VW]);
+    return {mMatrix[VY][VX], mMatrix[VY][VY], mMatrix[VY][VZ], mMatrix[VY][VW]};
 }
 
 LLVector4 LLMatrix4::getUpRow4() const
 {
-    return LLVector4(mMatrix[VZ][VX], mMatrix[VZ][VY], mMatrix[VZ][VZ], mMatrix[VZ][VW]);
+    return {mMatrix[VZ][VX], mMatrix[VZ][VY], mMatrix[VZ][VZ], mMatrix[VZ][VW]};
 }
 
 // SJB: This code is correct for a logicly stored (non-transposed) matrix;
@@ -667,25 +667,25 @@ const LLMatrix4&    LLMatrix4::initMatrix(const LLMatrix3 &mat, const LLVector4 
 LLVector4 operator*(const LLVector4 &a, const LLMatrix4 &b)
 {
     // Operate "to the left" on row-vector a
-    return LLVector4(a.mV[VX] * b.mMatrix[VX][VX] +
-                     a.mV[VY] * b.mMatrix[VY][VX] +
-                     a.mV[VZ] * b.mMatrix[VZ][VX] +
-                     a.mV[VW] * b.mMatrix[VW][VX],
+    return {a.mV[VX] * b.mMatrix[VX][VX] +
+            a.mV[VY] * b.mMatrix[VY][VX] +
+            a.mV[VZ] * b.mMatrix[VZ][VX] +
+            a.mV[VW] * b.mMatrix[VW][VX],
 
-                     a.mV[VX] * b.mMatrix[VX][VY] +
-                     a.mV[VY] * b.mMatrix[VY][VY] +
-                     a.mV[VZ] * b.mMatrix[VZ][VY] +
-                     a.mV[VW] * b.mMatrix[VW][VY],
+            a.mV[VX] * b.mMatrix[VX][VY] +
+            a.mV[VY] * b.mMatrix[VY][VY] +
+            a.mV[VZ] * b.mMatrix[VZ][VY] +
+            a.mV[VW] * b.mMatrix[VW][VY],
 
-                     a.mV[VX] * b.mMatrix[VX][VZ] +
-                     a.mV[VY] * b.mMatrix[VY][VZ] +
-                     a.mV[VZ] * b.mMatrix[VZ][VZ] +
-                     a.mV[VW] * b.mMatrix[VW][VZ],
+            a.mV[VX] * b.mMatrix[VX][VZ] +
+            a.mV[VY] * b.mMatrix[VY][VZ] +
+            a.mV[VZ] * b.mMatrix[VZ][VZ] +
+            a.mV[VW] * b.mMatrix[VW][VZ],
 
-                     a.mV[VX] * b.mMatrix[VX][VW] +
-                     a.mV[VY] * b.mMatrix[VY][VW] +
-                     a.mV[VZ] * b.mMatrix[VZ][VW] +
-                     a.mV[VW] * b.mMatrix[VW][VW]);
+            a.mV[VX] * b.mMatrix[VX][VW] +
+            a.mV[VY] * b.mMatrix[VY][VW] +
+            a.mV[VZ] * b.mMatrix[VZ][VW] +
+            a.mV[VW] * b.mMatrix[VW][VW]};
 }
 
 LLVector4 rotate_vector(const LLVector4 &a, const LLMatrix4 &b)

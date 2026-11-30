@@ -92,3 +92,54 @@ All unreachable by name: no include, no use, no setting, XUI file or script ment
 - **Dead code removed:** `LLLine`, `LLQuaternion2`, `LLPerlinNoise`, two forwarding headers, two dead macros, two dead constants and an inline-assembly branch.
 - **Interface changes:** none to llmath's interfaces (`LL_FAST_EXP` keeps its name; `LLPerlinNoise` had no user). One caller outside llmath changed behaviour and was edited: `verifyFloatRange`. Owner decision 2026-11-29: the clamping is kept (out-of-range sky and water values are now clamped); an in-world check of a sky with out-of-range values follows after the PR lands.
 - **Origin:** all inherited from Linden Lab or Firestorm; none from Vulkanstorm.
+
+# Part 2: style (the second pull request)
+
+The families that only change how the code is written, one commit per family plus one formatting commit, each title
+ending in `(style)`. Each
+commit was proven by the analysis workflow's identical-compiled-code check (`doc/clean/analysis.md`, "Identical
+compiled code"): on the final head all 10 commits compile to the same objects (after
+the `__LINE__` normalisation described below) in the compiled configuration (Linux,
+GCC, `LL_RELEASE_FOR_DOWNLOAD`; 31 objects). clang-tidy findings went from 574 to 309 (the baseline shrinks by the same
+amount, with no `build` entries). The sites were applied with clang-tidy's own fix-its (run with clang-cl, so the sites
+in code the Linux build does not compile were reached too), then reviewed by hand.
+
+## Applied
+
+| Family | Sites | What was done |
+|---|---|---|
+| `modernize-use-nullptr` | 66 | `NULL` and a literal `0` used as a null pointer became `nullptr`. |
+| `modernize-use-using` | 27 | `typedef` became `using`. The tool dropped the `const` of `const_LLVolumeParamsPtr` (`const LLVolumeParams*`); that would not have compiled and was put back by hand. |
+| `modernize-redundant-void-arg` | 24 | `f(void)` became `f()`. |
+| `modernize-concat-nested-namespaces` | 1 | `nd::octree::debug` in `nd/ndoctreelog.h`, re-indented by hand. |
+| `modernize-deprecated-headers` | 1 | `stdint.h` became `<cstdint>` in `llvolume.cpp`. |
+| `modernize-type-traits` | 44 | `std::is_x<T>::value` became `std::is_x_v<T>` (all in `static_assert`s). |
+| `modernize-return-braced-init-list` | 49 | `return T(a, b)` became `return {a, b}`. In `v4coloru.h` the braced form rejects the narrowing from `int`, so the tool added `static_cast<U8>`, the conversion the constructor call did implicitly. |
+| `modernize-use-auto` | 48 | `auto` for casts to a pointer type, `new`, and iterators from `find()`/`begin()`. |
+| `modernize-use-designated-initializers` | 5 | The `meshopt_Stream` initializers in `LLVolumeFace::cacheOptimize` name `.data`, `.size`, `.stride`. |
+
+The tool's output `using EChangedFlags = enum ...` and `using eDName = enum ...` is kept as it is.
+
+The identical-compiled-code proof is Linux/GCC only. The auditor additionally parsed the 27 changed headers with clang-cl for Windows (syntax only).
+
+## Dropped or left, with the reason
+
+| Site | Count | Why |
+|---|---|---|
+| `return mikk::float3(...)` in `MikktData` (`llvolume.cpp`) | 3 | Only `GetTexCoord` (three arguments) differed in the auditor's repro with the real mikk headers: GCC evaluated the constructor's arguments right to left and a braced list is evaluated left to right, so two loads swap; no value changes. The two single-argument returns compiled identically in that repro but stay dropped. |
+| `LLColor4::operator LLColor4U` (`v4color.cpp`) | 1 | **Differs** (the object for `v4color.cpp`), same cause as above by a stand-alone repro, not checked on the real object: the four arguments of the constructor call are evaluated in an order the compiler chose, a braced list left to right. The arguments are pure (`ll_round`), so no value changes. Dropped. |
+| `#include "math.h"` in `raytrace.cpp` | 1 | **Differs** (`ray_sphere`, `ray_pyramid`, `ray_cylinder` and others). libstdc++'s `math.h` wrapper brings the float overloads of `sqrt` and `fabs` into the global namespace and `<cmath>` alone does not (repro with GCC 16.2: single-precision with the first, double with the second). Restoring the change is not a style change: `fabs(sqrt(x)/y)` at `raytrace.cpp:294` gives a different float for about 22 % of 49.6 million random input pairs (11,065,045), while `sqrt` alone gave the same float for all of them. It is not established that this explains every function that differed. Dropped. **Open, not fixed here:** inline members of `v3math.h` call unqualified `sqrt`/`fabs` (lines 308, 332, 484, 597), so their meaning depends on which header a file included first (`raytrace.cpp` and `llinterp.h` include `math.h`). To be settled in a behaviour change of its own, with every caller checked. |
+| `nd/ndoctreelog.cpp` namespace | 1 | **Unproven**: re-indenting the block changed two lines of the `LL_WINDOWS` branch (`gmtime_s`), which the Linux build does not compile. The header's concatenation is kept. |
+| `modernize-use-auto` in `llmath.h` (`VEC_TYPE min = (VEC_TYPE)...` in a template, 2) | 2 | The type is a template parameter that is the numeric or vector type the reader needs; `auto` would hide it. Left. |
+| `modernize-return-braced-init-list` without a fix-it | 22 | In `v3math.h`, `v3dmath.h`, `llquaternion.cpp`, `llsphere.cpp`, `llbboxlocal.cpp`, `m3math.cpp`, `llcamera.cpp` and `v4math.cpp` the tool reports the finding but offers no fix (several of these classes have `explicit` constructors). Not rewritten by hand. Left. |
+
+Out of scope, as in part 1 (they can change behaviour or results): `pro-type-member-init`, `type-promotion-in-math-fn`,
+`use-std-numbers`, `avoid-endl`, `macro-to-enum`, `use-scoped-lock`, and the `loop-convert`, `use-equals-default`
+and analyzer findings listed above.
+
+## Line-number effects
+
+Two commits change line counts: `ndoctreelog.h` (6 fewer lines, no `__LINE__` or assert in it), and the formatting
+commit: `v4coloru.h` gains 9 lines and `llvolumeoctree.cpp` loses 2, so the line numbers that three `LL_ERRS` messages in
+it report move by 1 or 2. The identical-code check replaces `__LINE__` before it compares. Every other style commit
+replaces lines one for one.

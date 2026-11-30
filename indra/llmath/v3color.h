@@ -114,13 +114,13 @@ public:
 
     LL_FORCE_INLINE LLColor3 divide(const LLColor3& col2) const
     {
-        return LLColor3(mV[VRED] / col2.mV[VRED], mV[VGREEN] / col2.mV[VGREEN], mV[VBLUE] / col2.mV[VBLUE]);
+        return {mV[VRED] / col2.mV[VRED], mV[VGREEN] / col2.mV[VGREEN], mV[VBLUE] / col2.mV[VBLUE]};
     }
 
     LL_FORCE_INLINE LLColor3 color_norm() const
     {
         F32 l = length();
-        return LLColor3(mV[VRED] / l, mV[VGREEN] / l, mV[VBLUE] / l);
+        return {mV[VRED] / l, mV[VGREEN] / l, mV[VBLUE] / l};
     }
 
     friend std::ostream& operator<<(std::ostream& s, const LLColor3& a);  // Print a
@@ -146,9 +146,9 @@ public:
     inline void exp(); // Do an exponential on the color
 };
 
-static_assert(std::is_trivially_copyable<LLColor3>::value, "LLColor3 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLColor3>::value, "LLColor3 must be trivial move");
-static_assert(std::is_standard_layout<LLColor3>::value, "LLColor3 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLColor3>, "LLColor3 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLColor3>, "LLColor3 must be trivial move");
+static_assert(std::is_standard_layout_v<LLColor3>, "LLColor3 must be a standard layout type");
 
 LLColor3 lerp(const LLColor3& a, const LLColor3& b, F32 u);
 void LLColor3::clamp()
@@ -365,27 +365,27 @@ inline void LLColor3::exp()
 
 inline LLColor3 operator+(const LLColor3& a, const LLColor3& b)
 {
-    return LLColor3(a.mV[VRED] + b.mV[VRED], a.mV[VGREEN] + b.mV[VGREEN], a.mV[VBLUE] + b.mV[VBLUE]);
+    return {a.mV[VRED] + b.mV[VRED], a.mV[VGREEN] + b.mV[VGREEN], a.mV[VBLUE] + b.mV[VBLUE]};
 }
 
 inline LLColor3 operator-(const LLColor3& a, const LLColor3& b)
 {
-    return LLColor3(a.mV[VRED] - b.mV[VRED], a.mV[VGREEN] - b.mV[VGREEN], a.mV[VBLUE] - b.mV[VBLUE]);
+    return {a.mV[VRED] - b.mV[VRED], a.mV[VGREEN] - b.mV[VGREEN], a.mV[VBLUE] - b.mV[VBLUE]};
 }
 
 inline LLColor3 operator*(const LLColor3& a, const LLColor3& b)
 {
-    return LLColor3(a.mV[VRED] * b.mV[VRED], a.mV[VGREEN] * b.mV[VGREEN], a.mV[VBLUE] * b.mV[VBLUE]);
+    return {a.mV[VRED] * b.mV[VRED], a.mV[VGREEN] * b.mV[VGREEN], a.mV[VBLUE] * b.mV[VBLUE]};
 }
 
 inline LLColor3 operator*(const LLColor3& a, F32 k)
 {
-    return LLColor3(a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k);
+    return {a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k};
 }
 
 inline LLColor3 operator*(F32 k, const LLColor3& a)
 {
-    return LLColor3(a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k);
+    return {a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k};
 }
 
 inline bool operator==(const LLColor3& a, const LLColor3& b)
@@ -432,7 +432,7 @@ inline const LLColor3& operator*=(LLColor3& a, F32 k)
 
 inline LLColor3 operator-(const LLColor3& a)
 {
-    return LLColor3(1.f - a.mV[VRED], 1.f - a.mV[VGREEN], 1.f - a.mV[VBLUE]);
+    return {1.f - a.mV[VRED], 1.f - a.mV[VGREEN], 1.f - a.mV[VBLUE]};
 }
 
 // Non-member functions
@@ -455,7 +455,7 @@ inline F32 distVec_squared(const LLColor3& a, const LLColor3& b)
 
 inline LLColor3 lerp(const LLColor3& a, const LLColor3& b, F32 u)
 {
-    return LLColor3(a.mV[VX] + (b.mV[VX] - a.mV[VX]) * u, a.mV[VY] + (b.mV[VY] - a.mV[VY]) * u, a.mV[VZ] + (b.mV[VZ] - a.mV[VZ]) * u);
+    return {a.mV[VX] + (b.mV[VX] - a.mV[VX]) * u, a.mV[VY] + (b.mV[VY] - a.mV[VY]) * u, a.mV[VZ] + (b.mV[VZ] - a.mV[VZ]) * u};
 }
 
 inline const LLColor3 srgbColor3(const LLColor3& a)

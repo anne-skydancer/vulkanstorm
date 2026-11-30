@@ -56,7 +56,7 @@ LLVolumeMgr::~LLVolumeMgr()
     cleanup();
 
     delete mDataMutex;
-    mDataMutex = NULL;
+    mDataMutex = nullptr;
 }
 
 bool LLVolumeMgr::cleanup()
@@ -94,7 +94,7 @@ LLVolume* LLVolumeMgr::refVolume(const LLVolumeParams &volume_params, const S32 
     {
         mDataMutex->lock();
     }
-    volume_lod_group_map_t::iterator iter = mVolumeLODGroups.find(&volume_params);
+    auto iter = mVolumeLODGroups.find(&volume_params);
     if( iter == mVolumeLODGroups.end() )
     {
         volgroupp = createNewGroup(volume_params);
@@ -113,12 +113,12 @@ LLVolume* LLVolumeMgr::refVolume(const LLVolumeParams &volume_params, const S32 
 // virtual
 LLVolumeLODGroup* LLVolumeMgr::getGroup( const LLVolumeParams& volume_params ) const
 {
-    LLVolumeLODGroup* volgroupp = NULL;
+    LLVolumeLODGroup* volgroupp = nullptr;
     if (mDataMutex)
     {
         mDataMutex->lock();
     }
-    volume_lod_group_map_t::const_iterator iter = mVolumeLODGroups.find(&volume_params);
+    auto iter = mVolumeLODGroups.find(&volume_params);
     if( iter != mVolumeLODGroups.end() )
     {
         volgroupp = iter->second;
@@ -142,7 +142,7 @@ void LLVolumeMgr::unrefVolume(LLVolume *volumep)
     {
         mDataMutex->lock();
     }
-    volume_lod_group_map_t::iterator iter = mVolumeLODGroups.find(params);
+    auto iter = mVolumeLODGroups.find(params);
     if( iter == mVolumeLODGroups.end() )
     {
         LL_ERRS() << "Warning! Tried to cleanup unknown volume type! " << *params << LL_ENDL;
@@ -179,7 +179,7 @@ void LLVolumeMgr::insertGroup(LLVolumeLODGroup* volgroup)
 // protected
 LLVolumeLODGroup* LLVolumeMgr::createNewGroup(const LLVolumeParams& volume_params)
 {
-    LLVolumeLODGroup* volgroup = new LLVolumeLODGroup(volume_params);
+    auto* volgroup = new LLVolumeLODGroup(volume_params);
     insertGroup(volgroup);
     return volgroup;
 }
@@ -272,7 +272,7 @@ bool LLVolumeLODGroup::cleanupRefs()
             {
                 LL_WARNS() << " LOD " << i << " refs = " << mLODRefs[i] << LL_ENDL;
                 mLODRefs[i] = 0;
-                mVolumeLODs[i] = NULL;
+                mVolumeLODs[i] = nullptr;
             }
         }
         LL_WARNS() << *getVolumeParams() << LL_ENDL;

@@ -82,7 +82,7 @@ const char* LLCalc::TEX_TRANSPARENCY = "TRNS";
 const char* LLCalc::TEX_GLOW = "GLOW";
 
 
-LLCalc* LLCalc::sInstance = NULL;
+LLCalc* LLCalc::sInstance = nullptr;
 
 LLCalc::LLCalc()
 {
@@ -104,7 +104,7 @@ LLCalc::~LLCalc() = default;
 void LLCalc::cleanUp()
 {
     delete sInstance;
-    sInstance = NULL;
+    sInstance = nullptr;
 }
 
 //static

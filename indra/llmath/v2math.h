@@ -110,9 +110,9 @@ class LLVector2
         friend std::ostream& operator<<(std::ostream& s, const LLVector2 &a);       // Stream a
 };
 
-static_assert(std::is_trivially_copyable<LLVector2>::value, "LLVector2 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLVector2>::value, "LLVector2 must be trivial move");
-static_assert(std::is_standard_layout<LLVector2>::value, "LLVector2 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLVector2>, "LLVector2 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLVector2>, "LLVector2 must be trivial move");
+static_assert(std::is_standard_layout_v<LLVector2>, "LLVector2 must be a standard layout type");
 
 // Non-member functions
 
@@ -312,23 +312,23 @@ inline F32 operator*(const LLVector2& a, const LLVector2& b)
 
 inline LLVector2 operator%(const LLVector2& a, const LLVector2& b)
 {
-    return LLVector2(a.mV[VX]*b.mV[VY] - b.mV[VX]*a.mV[VY], a.mV[VY]*b.mV[VX] - b.mV[VY]*a.mV[VX]);
+    return {a.mV[VX]*b.mV[VY] - b.mV[VX]*a.mV[VY], a.mV[VY]*b.mV[VX] - b.mV[VY]*a.mV[VX]};
 }
 
 inline LLVector2 operator/(const LLVector2& a, F32 k)
 {
     F32 t = 1.f / k;
-    return LLVector2( a.mV[VX] * t, a.mV[VY] * t );
+    return { a.mV[VX] * t, a.mV[VY] * t };
 }
 
 inline LLVector2 operator*(const LLVector2& a, F32 k)
 {
-    return LLVector2( a.mV[VX] * k, a.mV[VY] * k );
+    return { a.mV[VX] * k, a.mV[VY] * k };
 }
 
 inline LLVector2 operator*(F32 k, const LLVector2& a)
 {
-    return LLVector2( a.mV[VX] * k, a.mV[VY] * k );
+    return { a.mV[VX] * k, a.mV[VY] * k };
 }
 
 inline bool operator==(const LLVector2& a, const LLVector2& b)
@@ -378,7 +378,7 @@ inline const LLVector2& operator/=(LLVector2& a, F32 k)
 
 inline LLVector2 operator-(const LLVector2& a)
 {
-    return LLVector2( -a.mV[VX], -a.mV[VY] );
+    return { -a.mV[VX], -a.mV[VY] };
 }
 
 inline void update_min_max(LLVector2& min, LLVector2& max, const LLVector2& pos)

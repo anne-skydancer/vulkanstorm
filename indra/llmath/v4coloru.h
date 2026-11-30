@@ -123,9 +123,9 @@ public:
     static LLColor4U blue;
 };
 
-static_assert(std::is_trivially_copyable<LLColor4U>::value, "LLColor4U must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLColor4U>::value, "LLColor4U must be trivial move");
-static_assert(std::is_standard_layout<LLColor4U>::value, "LLColor4U must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLColor4U>, "LLColor4U must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLColor4U>, "LLColor4U must be trivial move");
+static_assert(std::is_standard_layout_v<LLColor4U>, "LLColor4U must be a standard layout type");
 
 // Non-member functions
 F32 distVec(const LLColor4U& a, const LLColor4U& b);         // Returns distance between a and b
@@ -163,7 +163,7 @@ inline LLColor4U::LLColor4U(const U8* vec)
     mV[VALPHA] = vec[VALPHA];
 }
 
-inline const LLColor4U& LLColor4U::setToBlack(void)
+inline const LLColor4U& LLColor4U::setToBlack()
 {
     mV[VRED]   = 0;
     mV[VGREEN] = 0;
@@ -172,7 +172,7 @@ inline const LLColor4U& LLColor4U::setToBlack(void)
     return (*this);
 }
 
-inline const LLColor4U& LLColor4U::setToWhite(void)
+inline const LLColor4U& LLColor4U::setToWhite()
 {
     mV[VRED]   = 255;
     mV[VGREEN] = 255;
@@ -295,31 +295,40 @@ inline F32 LLColor4U::magVecSquared() const
 
 inline LLColor4U operator+(const LLColor4U& a, const LLColor4U& b)
 {
-    return LLColor4U(a.mV[VRED] + b.mV[VRED], a.mV[VGREEN] + b.mV[VGREEN], a.mV[VBLUE] + b.mV[VBLUE], a.mV[VALPHA] + b.mV[VALPHA]);
+    return {static_cast<U8>(a.mV[VRED] + b.mV[VRED]),
+            static_cast<U8>(a.mV[VGREEN] + b.mV[VGREEN]),
+            static_cast<U8>(a.mV[VBLUE] + b.mV[VBLUE]),
+            static_cast<U8>(a.mV[VALPHA] + b.mV[VALPHA])};
 }
 
 inline LLColor4U operator-(const LLColor4U& a, const LLColor4U& b)
 {
-    return LLColor4U(a.mV[VRED] - b.mV[VRED], a.mV[VGREEN] - b.mV[VGREEN], a.mV[VBLUE] - b.mV[VBLUE], a.mV[VALPHA] - b.mV[VALPHA]);
+    return {static_cast<U8>(a.mV[VRED] - b.mV[VRED]),
+            static_cast<U8>(a.mV[VGREEN] - b.mV[VGREEN]),
+            static_cast<U8>(a.mV[VBLUE] - b.mV[VBLUE]),
+            static_cast<U8>(a.mV[VALPHA] - b.mV[VALPHA])};
 }
 
 inline LLColor4U operator*(const LLColor4U& a, const LLColor4U& b)
 {
-    return LLColor4U(a.mV[VRED] * b.mV[VRED], a.mV[VGREEN] * b.mV[VGREEN], a.mV[VBLUE] * b.mV[VBLUE], a.mV[VALPHA] * b.mV[VALPHA]);
+    return {static_cast<U8>(a.mV[VRED] * b.mV[VRED]),
+            static_cast<U8>(a.mV[VGREEN] * b.mV[VGREEN]),
+            static_cast<U8>(a.mV[VBLUE] * b.mV[VBLUE]),
+            static_cast<U8>(a.mV[VALPHA] * b.mV[VALPHA])};
 }
 
 inline LLColor4U LLColor4U::addClampMax(const LLColor4U& color)
 {
-    return LLColor4U(llmin((S32)mV[VRED] + color.mV[VRED], 255),
-                     llmin((S32)mV[VGREEN] + color.mV[VGREEN], 255),
-                     llmin((S32)mV[VBLUE] + color.mV[VBLUE], 255),
-                     llmin((S32)mV[VALPHA] + color.mV[VALPHA], 255));
+    return {static_cast<U8>(llmin(static_cast<S32>(mV[VRED]) + color.mV[VRED], 255)),
+            static_cast<U8>(llmin(static_cast<S32>(mV[VGREEN]) + color.mV[VGREEN], 255)),
+            static_cast<U8>(llmin(static_cast<S32>(mV[VBLUE]) + color.mV[VBLUE], 255)),
+            static_cast<U8>(llmin(static_cast<S32>(mV[VALPHA]) + color.mV[VALPHA], 255))};
 }
 
 inline LLColor4U LLColor4U::multAll(const F32 k)
 {
     // Round to nearest
-    return LLColor4U((U8)ll_round(mV[VRED] * k), (U8)ll_round(mV[VGREEN] * k), (U8)ll_round(mV[VBLUE] * k), (U8)ll_round(mV[VALPHA] * k));
+    return {(U8)ll_round(mV[VRED] * k), (U8)ll_round(mV[VGREEN] * k), (U8)ll_round(mV[VBLUE] * k), (U8)ll_round(mV[VALPHA] * k)};
 }
 
 inline bool operator==(const LLColor4U& a, const LLColor4U& b)

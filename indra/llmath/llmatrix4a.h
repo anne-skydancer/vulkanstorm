@@ -225,7 +225,7 @@ public:
     const LLVector4a& getTranslation() const { return mMatrix[3]; }
 };
 
-static_assert(std::is_trivial<LLMatrix4a>::value, "LLMatrix4a must be a trivial type");
+static_assert(std::is_trivial_v<LLMatrix4a>, "LLMatrix4a must be a trivial type");
 
 inline LLVector4a rowMul(const LLVector4a &row, const LLMatrix4a &mat)
 {

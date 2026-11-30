@@ -63,8 +63,8 @@ template <class T, typename T_PTR>
 class LLOctreeListener: public LLTreeListener<T>
 {
 public:
-    typedef LLTreeListener<T> BaseType;
-    typedef LLOctreeNode<T, T_PTR> oct_node;
+    using BaseType = LLTreeListener<T>;
+    using oct_node = LLOctreeNode<T, T_PTR>;
 
     virtual void handleChildAddition(const oct_node* parent, oct_node* child) = 0;
     virtual void handleChildRemoval(const oct_node* parent, const oct_node* child) = 0;
@@ -91,18 +91,18 @@ class alignas(16) LLOctreeNode : public LLTreeNode<T>
     LL_ALIGN_NEW
 public:
 
-    typedef LLOctreeTraveler<T, T_PTR>                          oct_traveler;
-    typedef LLTreeTraveler<T>                                   tree_traveler;
-    typedef std::vector<T_PTR>                                  element_list;
-    typedef typename element_list::iterator                     element_iter;
-    typedef typename element_list::const_iterator               const_element_iter;
-    typedef typename std::vector<LLTreeListener<T>*>::iterator  tree_listener_iter;
-    typedef LLOctreeNode<T, T_PTR>**                            child_list;
-    typedef LLOctreeNode<T, T_PTR>**                            child_iter;
+    using oct_traveler = LLOctreeTraveler<T, T_PTR>;
+    using tree_traveler = LLTreeTraveler<T>;
+    using element_list = std::vector<T_PTR>;
+    using element_iter = typename element_list::iterator;
+    using const_element_iter = typename element_list::const_iterator;
+    using tree_listener_iter = typename std::vector<LLTreeListener<T>*>::iterator;
+    using child_list = LLOctreeNode<T, T_PTR>**;
+    using child_iter = LLOctreeNode<T, T_PTR>**;
 
-    typedef LLTreeNode<T>               BaseType;
-    typedef LLOctreeNode<T, T_PTR>      oct_node;
-    typedef LLOctreeListener<T, T_PTR>  oct_listener;
+    using BaseType = LLTreeNode<T>;
+    using oct_node = LLOctreeNode<T, T_PTR>;
+    using oct_listener = LLOctreeListener<T, T_PTR>;
 
     enum
     {
@@ -139,7 +139,7 @@ public:
         for (U32 i = 0; i < element_count; ++i)
         {
             mData[i]->setBinIndex(-1);
-            mData[i] = NULL;
+            mData[i] = nullptr;
         }
 
         mData.clear();
@@ -211,7 +211,7 @@ public:
 
     bool contains(F32 radius)
     {
-        if (mParent == NULL)
+        if (mParent == nullptr)
         {   //root node contains nothing
             return false;
         }
@@ -315,7 +315,7 @@ public:
     {
         //LL_PROFILE_ZONE_NAMED_COLOR("Octree::insert()",OCTREE_DEBUG_COLOR_INSERT);
 
-        if (data == NULL || data->getBinIndex() != -1)
+        if (data == nullptr || data->getBinIndex() != -1)
         {
             OCT_ERRS << "!!! INVALID ELEMENT ADDED TO OCTREE BRANCH !!!" << LL_ENDL;
             return false;
@@ -347,7 +347,7 @@ public:
                 ND_OCTREE_LOG << "Inserting data into children this->getChildCount() " << this->getChildCount() << ND_OCTREE_LOG_END;
 
                 //find a child to give it to
-                oct_node* child = NULL;
+                oct_node* child = nullptr;
                 for (U32 i = 0; i < getChildCount(); i++)
                 {
                     child = getChild(i);
@@ -466,7 +466,7 @@ public:
                 mData[i]->setBinIndex(i);
             }
 
-            mData[new_element_count] = NULL;
+            mData[new_element_count] = nullptr;
             mData.pop_back();
         }
         else
@@ -512,7 +512,7 @@ public:
         oct_node* parent = getOctParent();
         oct_node* node = this;
 
-        while (parent != NULL)
+        while (parent != nullptr)
         {
             node = parent;
             parent = node->getOctParent();
@@ -540,7 +540,7 @@ public:
 
         for (U32 i = 0; i < getChildCount(); i++)
         {   //we don't contain data, so pass this guy down
-            oct_node* child = (oct_node*) getChild(i);
+            auto* child = (oct_node*) getChild(i);
             child->removeByAddress(data);
         }
     }
@@ -682,13 +682,13 @@ public:
     }
 
 protected:
-    typedef enum
+    using eDName = enum
     {
         CENTER = 0,
         SIZE = 1,
         MAX = 2,
         MIN = 3
-    } eDName;
+    };
 
     LLVector4a mCenter;
     LLVector4a mSize;
@@ -710,8 +710,8 @@ template <class T, typename T_PTR>
 class LLOctreeRoot : public LLOctreeNode<T, T_PTR>
 {
 public:
-    typedef LLOctreeNode<T, T_PTR> BaseType;
-    typedef LLOctreeNode<T, T_PTR> oct_node;
+    using BaseType = LLOctreeNode<T, T_PTR>;
+    using oct_node = LLOctreeNode<T, T_PTR>;
 
     LLOctreeRoot(const LLVector4a& center,
                  const LLVector4a& size,
@@ -840,7 +840,7 @@ public:
                 llassert(size[0] >= gOctreeMinSize);
 
                 //copy our children to a new branch
-                oct_node* newnode = new oct_node(center, size, this);
+                auto* newnode = new oct_node(center, size, this);
 
                 for (U32 i = 0; i < this->getChildCount(); i++)
                 {

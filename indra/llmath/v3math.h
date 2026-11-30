@@ -164,11 +164,11 @@ class LLVector3
         static bool parseVector3(const std::string& buf, LLVector3* value);
 };
 
-static_assert(std::is_trivially_copyable<LLVector3>::value, "LLVector3 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLVector3>::value, "LLVector3 must be trivial move");
-static_assert(std::is_standard_layout<LLVector3>::value, "LLVector3 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLVector3>, "LLVector3 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLVector3>, "LLVector3 must be trivial move");
+static_assert(std::is_standard_layout_v<LLVector3>, "LLVector3 must be a standard layout type");
 
-typedef LLVector3 LLSimLocalVec;
+using LLSimLocalVec = LLVector3;
 
 // Non-member functions
 
@@ -468,12 +468,12 @@ inline LLVector3 operator-(const LLVector3& a)
 inline LLVector3::operator glm::vec3() const
 {
     // Do not use glm::make_vec3 it can result in a buffer overrun on some platforms due to glm::vec3 being a simd vector internally
-    return glm::vec3(mV[VX], mV[VY], mV[VZ]);
+    return {mV[VX], mV[VY], mV[VZ]};
 }
 
 inline LLVector3::operator glm::vec4() const
 {
-    return glm::vec4(mV[VX], mV[VY], mV[VZ], 1.f);
+    return {mV[VX], mV[VY], mV[VZ], 1.f};
 }
 
 inline F32 dist_vec(const LLVector3& a, const LLVector3& b)

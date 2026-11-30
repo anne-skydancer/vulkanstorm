@@ -101,8 +101,8 @@ public:
     const LLQuaternion& setQuat(F32 angle, const LLVector4 &vec);   // deprecated
     const LLQuaternion& setQuat(F32 roll, F32 pitch, F32 yaw);      // deprecated
 
-    LLMatrix4   getMatrix4(void) const;                         // Returns the Matrix4 equivalent of Quaternion
-    LLMatrix3   getMatrix3(void) const;                         // Returns the Matrix3 equivalent of Quaternion
+    LLMatrix4   getMatrix4() const;                             // Returns the Matrix4 equivalent of Quaternion
+    LLMatrix3   getMatrix3() const;                             // Returns the Matrix3 equivalent of Quaternion
     void        getAngleAxis(F32* angle, F32* x, F32* y, F32* z) const; // returns rotation in radians about axis x,y,z
     void        getAngleAxis(F32* angle, LLVector3 &vec) const;
     void        getEulerAngles(F32 *roll, F32* pitch, F32 *yaw) const;
@@ -111,8 +111,8 @@ public:
     F32 normalize();    // Normalizes Quaternion and returns magnitude
     F32 normQuat();     // deprecated
 
-    const LLQuaternion& conjugate(void);    // Conjugates Quaternion and returns result
-    const LLQuaternion& conjQuat(void);     // deprecated
+    const LLQuaternion& conjugate();        // Conjugates Quaternion and returns result
+    const LLQuaternion& conjQuat();         // deprecated
 
     // Other useful methods
     const LLQuaternion& transpose();        // transpose (same as conjugate)
@@ -174,9 +174,9 @@ public:
     //static U32 mMultCount;
 };
 
-static_assert(std::is_trivially_copyable<LLQuaternion>::value, "LLQuaternion must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLQuaternion>::value, "LLQuaternion must be trivial move");
-static_assert(std::is_standard_layout<LLQuaternion>::value, "LLQuaternion must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLQuaternion>, "LLQuaternion must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLQuaternion>, "LLQuaternion must be trivial move");
+static_assert(std::is_standard_layout_v<LLQuaternion>, "LLQuaternion must be a standard layout type");
 
 inline LLSD LLQuaternion::getValue() const
 {
@@ -222,7 +222,7 @@ inline bool LLQuaternion::isNotIdentity() const
 
 
 
-inline LLQuaternion::LLQuaternion(void)
+inline LLQuaternion::LLQuaternion()
 {
     mQ[VX] = 0.f;
     mQ[VY] = 0.f;
@@ -415,51 +415,51 @@ inline const LLQuaternion& LLQuaternion::transQuat()
 
 inline LLQuaternion     operator+(const LLQuaternion &a, const LLQuaternion &b)
 {
-    return LLQuaternion(
+    return {
         a.mQ[VX] + b.mQ[VX],
         a.mQ[VY] + b.mQ[VY],
         a.mQ[VZ] + b.mQ[VZ],
-        a.mQ[VW] + b.mQ[VW] );
+        a.mQ[VW] + b.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator-(const LLQuaternion &a, const LLQuaternion &b)
 {
-    return LLQuaternion(
+    return {
         a.mQ[VX] - b.mQ[VX],
         a.mQ[VY] - b.mQ[VY],
         a.mQ[VZ] - b.mQ[VZ],
-        a.mQ[VW] - b.mQ[VW] );
+        a.mQ[VW] - b.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator-(const LLQuaternion &a)
 {
-    return LLQuaternion(
+    return {
         -a.mQ[VX],
         -a.mQ[VY],
         -a.mQ[VZ],
-        -a.mQ[VW] );
+        -a.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator*(F32 a, const LLQuaternion &q)
 {
-    return LLQuaternion(
+    return {
         a * q.mQ[VX],
         a * q.mQ[VY],
         a * q.mQ[VZ],
-        a * q.mQ[VW] );
+        a * q.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator*(const LLQuaternion &q, F32 a)
 {
-    return LLQuaternion(
+    return {
         a * q.mQ[VX],
         a * q.mQ[VY],
         a * q.mQ[VZ],
-        a * q.mQ[VW] );
+        a * q.mQ[VW] };
 }
 
 inline LLQuaternion operator~(const LLQuaternion &a)

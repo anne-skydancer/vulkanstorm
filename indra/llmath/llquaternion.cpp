@@ -376,7 +376,7 @@ const LLQuaternion& LLQuaternion::setQuat(const LLMatrix4 &mat)
 //      INVERSE matrix, or the CORRECT matrix form an INVERSE quaternion.
 //      Because we use similar logic in LLMatrix3::quaternion(),
 //      we are internally consistant so everything works OK :)
-LLMatrix3   LLQuaternion::getMatrix3(void) const
+LLMatrix3   LLQuaternion::getMatrix3() const
 {
     LLMatrix3   mat;
     F32     xx, xy, xz, xw, yy, yz, yw, zz, zw;
@@ -408,7 +408,7 @@ LLMatrix3   LLQuaternion::getMatrix3(void) const
     return mat;
 }
 
-LLMatrix4   LLQuaternion::getMatrix4(void) const
+LLMatrix4   LLQuaternion::getMatrix4() const
 {
     LLMatrix4   mat;
     F32     xx, xy, xz, xw, yy, yz, yw, zz, zw;
@@ -565,7 +565,7 @@ LLVector4       operator*(const LLVector4 &a, const LLQuaternion &rot)
     F32 ny = - rw * rot.mQ[VY] +  ry * rot.mQ[VW] - rz * rot.mQ[VX] + rx * rot.mQ[VZ];
     F32 nz = - rw * rot.mQ[VZ] +  rz * rot.mQ[VW] - rx * rot.mQ[VY] + ry * rot.mQ[VX];
 
-    return LLVector4(nx, ny, nz, a.mV[VW]);
+    return {nx, ny, nz, a.mV[VW]};
 }
 
 LLVector3       operator*(const LLVector3 &a, const LLQuaternion &rot)
@@ -795,7 +795,7 @@ LLQuaternion mayaQ(F32 xRot, F32 yRot, F32 zRot, LLQuaternion::Order order)
 
 const char *OrderToString( const LLQuaternion::Order order )
 {
-    const char *p = NULL;
+    const char *p = nullptr;
     switch( order )
     {
     default:
@@ -966,7 +966,7 @@ void LLQuaternion::unpackFromVector3( const LLVector3& vec )
 
 bool LLQuaternion::parseQuat(const std::string& buf, LLQuaternion* value)
 {
-    if( buf.empty() || value == NULL)
+    if( buf.empty() || value == nullptr)
     {
         return false;
     }

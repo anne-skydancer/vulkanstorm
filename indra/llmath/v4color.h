@@ -234,9 +234,9 @@ public:
     inline void clamp();
 };
 
-static_assert(std::is_trivially_copyable<LLColor4>::value, "LLColor4 must be trivial copy");
-static_assert(std::is_trivially_move_assignable<LLColor4>::value, "LLColor4 must be trivial move");
-static_assert(std::is_standard_layout<LLColor4>::value, "LLColor4 must be a standard layout type");
+static_assert(std::is_trivially_copyable_v<LLColor4>, "LLColor4 must be trivial copy");
+static_assert(std::is_trivially_move_assignable_v<LLColor4>, "LLColor4 must be trivial move");
+static_assert(std::is_standard_layout_v<LLColor4>, "LLColor4 must be a standard layout type");
 
 // Non-member functions
 F32      distVec(const LLColor4& a, const LLColor4& b);         // Returns distance between a and b
@@ -290,7 +290,7 @@ inline LLColor4::LLColor4(const F32* vec)
     mV[VALPHA] = vec[VALPHA];
 }
 
-inline const LLColor4& LLColor4::setToBlack(void)
+inline const LLColor4& LLColor4::setToBlack()
 {
     mV[VRED]   = 0.f;
     mV[VGREEN] = 0.f;
@@ -299,7 +299,7 @@ inline const LLColor4& LLColor4::setToBlack(void)
     return (*this);
 }
 
-inline const LLColor4& LLColor4::setToWhite(void)
+inline const LLColor4& LLColor4::setToWhite()
 {
     mV[VRED]   = 1.f;
     mV[VGREEN] = 1.f;
@@ -464,46 +464,46 @@ inline F32 LLColor4::normVec()
 
 inline LLColor4 operator+(const LLColor4& a, const LLColor4& b)
 {
-    return LLColor4(a.mV[VRED] + b.mV[VRED], a.mV[VGREEN] + b.mV[VGREEN], a.mV[VBLUE] + b.mV[VBLUE], a.mV[VALPHA] + b.mV[VALPHA]);
+    return {a.mV[VRED] + b.mV[VRED], a.mV[VGREEN] + b.mV[VGREEN], a.mV[VBLUE] + b.mV[VBLUE], a.mV[VALPHA] + b.mV[VALPHA]};
 }
 
 inline LLColor4 operator-(const LLColor4& a, const LLColor4& b)
 {
-    return LLColor4(a.mV[VRED] - b.mV[VRED], a.mV[VGREEN] - b.mV[VGREEN], a.mV[VBLUE] - b.mV[VBLUE], a.mV[VALPHA] - b.mV[VALPHA]);
+    return {a.mV[VRED] - b.mV[VRED], a.mV[VGREEN] - b.mV[VGREEN], a.mV[VBLUE] - b.mV[VBLUE], a.mV[VALPHA] - b.mV[VALPHA]};
 }
 
 inline LLColor4 operator*(const LLColor4& a, const LLColor4& b)
 {
-    return LLColor4(a.mV[VRED] * b.mV[VRED], a.mV[VGREEN] * b.mV[VGREEN], a.mV[VBLUE] * b.mV[VBLUE], a.mV[VALPHA] * b.mV[VALPHA]);
+    return {a.mV[VRED] * b.mV[VRED], a.mV[VGREEN] * b.mV[VGREEN], a.mV[VBLUE] * b.mV[VBLUE], a.mV[VALPHA] * b.mV[VALPHA]};
 }
 
 inline LLColor4 operator*(const LLColor4& a, F32 k)
 {
     // only affects rgb (not a!)
-    return LLColor4(a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k, a.mV[VALPHA]);
+    return {a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k, a.mV[VALPHA]};
 }
 
 inline LLColor4 operator/(const LLColor4& a, F32 k)
 {
-    return LLColor4(a.mV[VRED] / k, a.mV[VGREEN] / k, a.mV[VBLUE] / k, a.mV[VALPHA]);
+    return {a.mV[VRED] / k, a.mV[VGREEN] / k, a.mV[VBLUE] / k, a.mV[VALPHA]};
 }
 
 inline LLColor4 operator*(F32 k, const LLColor4& a)
 {
     // only affects rgb (not a!)
-    return LLColor4(a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k, a.mV[VALPHA]);
+    return {a.mV[VRED] * k, a.mV[VGREEN] * k, a.mV[VBLUE] * k, a.mV[VALPHA]};
 }
 
 inline LLColor4 operator%(F32 k, const LLColor4& a)
 {
     // only affects alpha (not rgb!)
-    return LLColor4(a.mV[VRED], a.mV[VGREEN], a.mV[VBLUE], a.mV[VALPHA] * k);
+    return {a.mV[VRED], a.mV[VGREEN], a.mV[VBLUE], a.mV[VALPHA] * k};
 }
 
 inline LLColor4 operator%(const LLColor4& a, F32 k)
 {
     // only affects alpha (not rgb!)
-    return LLColor4(a.mV[VRED], a.mV[VGREEN], a.mV[VBLUE], a.mV[VALPHA] * k);
+    return {a.mV[VRED], a.mV[VGREEN], a.mV[VBLUE], a.mV[VALPHA] * k};
 }
 
 inline bool operator==(const LLColor4& a, const LLColor4& b)
@@ -575,10 +575,10 @@ inline F32 distVec_squared(const LLColor4& a, const LLColor4& b)
 
 inline LLColor4 lerp(const LLColor4& a, const LLColor4& b, F32 u)
 {
-    return LLColor4(a.mV[VRED] + (b.mV[VRED] - a.mV[VRED]) * u,
-                    a.mV[VGREEN] + (b.mV[VGREEN] - a.mV[VGREEN]) * u,
-                    a.mV[VBLUE] + (b.mV[VBLUE] - a.mV[VBLUE]) * u,
-                    a.mV[VALPHA] + (b.mV[VALPHA] - a.mV[VALPHA]) * u);
+    return {a.mV[VRED] + (b.mV[VRED] - a.mV[VRED]) * u,
+            a.mV[VGREEN] + (b.mV[VGREEN] - a.mV[VGREEN]) * u,
+            a.mV[VBLUE] + (b.mV[VBLUE] - a.mV[VBLUE]) * u,
+            a.mV[VALPHA] + (b.mV[VALPHA] - a.mV[VALPHA]) * u};
 }
 
 inline bool LLColor4::operator<(const LLColor4& rhs) const

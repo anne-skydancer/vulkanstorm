@@ -110,7 +110,7 @@ void LLJointRiggingInfoTab::clear()
     if (mRigInfoPtr)
     {
         delete[](mRigInfoPtr);
-        mRigInfoPtr = NULL;
+        mRigInfoPtr = nullptr;
         mSize = 0;
     }
 }
