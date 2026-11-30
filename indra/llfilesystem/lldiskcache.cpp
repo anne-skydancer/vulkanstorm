@@ -64,7 +64,7 @@ namespace
     // vanished meanwhile is skipped and the scan goes on. A folder that cannot be read is skipped (the options below);
     // if stepping on fails for another reason, the scan ends there, because the iterator cannot be trusted any more.
     template <typename ITER, typename VISIT>
-    void scan_files(const std::string& dir, VISIT&& visit)
+    void scan_files(const std::string& dir, const VISIT& visit)
     {
         namespace fs = boost::filesystem;
 
