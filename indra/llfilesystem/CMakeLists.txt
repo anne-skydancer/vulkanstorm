@@ -16,7 +16,7 @@ set(llfilesystem_SOURCE_FILES
 set(llfilesystem_HEADER_FILES
     CMakeLists.txt
     lldir.h
-    lldirguard.h
+    llfspath.h
     lldiriterator.h
     lllfsthread.h
     lldiskcache.h
