@@ -95,9 +95,11 @@ All unreachable by name: no include, no use, no setting, XUI file or script ment
 
 # Part 2: style (the second pull request)
 
-The families that only change how the code is written, one commit per family, each title ending in `(style)`. Each
+The families that only change how the code is written, one commit per family plus one formatting commit, each title
+ending in `(style)`. Each
 commit was proven by the analysis workflow's identical-compiled-code check (`doc/clean/analysis.md`, "Identical
-compiled code"): on the final head all 9 commits compile to the same objects in the compiled configuration (Linux,
+compiled code"): on the final head all 10 commits compile to the same objects (after
+the `__LINE__` normalisation described below) in the compiled configuration (Linux,
 GCC, `LL_RELEASE_FOR_DOWNLOAD`; 31 objects). clang-tidy findings went from 574 to 309 (the baseline shrinks by the same
 amount, with no `build` entries). The sites were applied with clang-tidy's own fix-its (run with clang-cl, so the sites
 in code the Linux build does not compile were reached too), then reviewed by hand.
@@ -118,7 +120,7 @@ in code the Linux build does not compile were reached too), then reviewed by han
 
 The tool's output `using EChangedFlags = enum ...` and `using eDName = enum ...` is kept as it is.
 
-The identical-compiled-code proof is Linux/GCC only. The auditor additionally parsed the 28 changed headers with clang-cl for Windows (syntax only).
+The identical-compiled-code proof is Linux/GCC only. The auditor additionally parsed the 27 changed headers with clang-cl for Windows (syntax only).
 
 ## Dropped or left, with the reason
 
@@ -137,5 +139,7 @@ and analyzer findings listed above.
 
 ## Line-number effects
 
-Only the `ndoctreelog.h` commit changes the line count (6 fewer lines in a header with no `__LINE__` or assert); every
-other commit replaces lines one for one. No assert's reported line moves in a `.cpp`.
+Two commits change line counts: `ndoctreelog.h` (6 fewer lines, no `__LINE__` or assert in it), and the formatting
+commit: `v4coloru.h` gains 9 lines and `llvolumeoctree.cpp` loses 2, so the line numbers that three `LL_ERRS` messages in
+it report move by 1 or 2. The identical-code check replaces `__LINE__` before it compares. Every other style commit
+replaces lines one for one.
