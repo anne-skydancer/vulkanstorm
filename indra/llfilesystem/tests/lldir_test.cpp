@@ -31,6 +31,10 @@
 #include "tests/StringVec.h"
 #include "../lldir.h"
 #include "../lldiriterator.h"
+#include "../llfspath.h"
+
+#include <algorithm>
+#include <boost/filesystem.hpp>
 
 #include "../test/lltut.h"
 #include "stringize.h"
@@ -722,5 +726,131 @@ namespace tut
         ensure_equals("name leading slash", lldir.add("a", "/b"), "a/b");
         ensure_equals("path trailing slash", lldir.add("a/", "b"), "a/b");
         ensure_equals("both bring slashes", lldir.add("a/", "/b"), "a/b");
+    }
+
+    // A fresh folder under the system temp folder (TEMP, TMP or TMPDIR; CI points them at .fixture-tmp), removed again
+    // when the object goes away.
+    struct TempFolder
+    {
+        TempFolder()
+        {
+            LLUUID id;
+            id.generate();
+            mPath = ll_fspath_to_utf8(boost::filesystem::temp_directory_path() / ("lldir_test_" + id.asString()));
+            LLFile::mkdir(mPath);
+        }
+        ~TempFolder()
+        {
+            boost::system::error_code ec;
+            boost::filesystem::remove_all(ll_utf8_to_fspath(mPath), ec);
+        }
+        std::string file(const std::string& name) const { return mPath + "/" + name; }
+        void touch(const std::string& name, const char* content = "x") const
+        {
+            LLFILE* f = LLFile::fopen(file(name), "wb");
+            tut::ensure("create " + name, f != nullptr);
+            fputs(content, f);
+            fclose(f);
+        }
+        std::string mPath;
+    };
+
+    // a non-ASCII file name in UTF-8: "cafe" with an acute accent on the last e
+    const std::string NON_ASCII_NAME = "caf\xC3\xA9_x.txt";
+
+    template<> template<>
+    void LLDirTest_object_t::test<8>()
+    {
+        set_test_name("getFilesInDir() and getDirectoriesInDir() with non-ASCII names, missing folders");
+        TempFolder folder;
+        folder.touch("plain.txt");
+        folder.touch(NON_ASCII_NAME);
+        LLFile::mkdir(folder.file("sub"));
+        LLFile::mkdir(folder.file("dir_caf\xC3\xA9"));
+
+        LLDir_Dummy lldir;
+        std::vector<std::string> files = lldir.getFilesInDir(folder.mPath);
+        std::sort(files.begin(), files.end());
+        std::vector<std::string> expected_files{ NON_ASCII_NAME, "plain.txt" };
+        std::sort(expected_files.begin(), expected_files.end());
+        ensure("files, UTF-8 names", files == expected_files);
+
+        std::vector<std::string> dirs = lldir.getDirectoriesInDir(folder.mPath);
+        std::sort(dirs.begin(), dirs.end());
+        std::vector<std::string> expected_dirs{ "dir_caf\xC3\xA9", "sub" };
+        std::sort(expected_dirs.begin(), expected_dirs.end());
+        ensure("directories, UTF-8 names", dirs == expected_dirs);
+
+        ensure("missing folder lists nothing", lldir.getFilesInDir(folder.file("nowhere")).empty());
+        ensure("a file is not a folder", lldir.getFilesInDir(folder.file("plain.txt")).empty());
+        ensure("missing folder has no directories", lldir.getDirectoriesInDir(folder.file("nowhere")).empty());
+    }
+
+    namespace
+    {
+        // everything getNextFileInDir() returns until it says false (at most 20 calls)
+        std::vector<std::string> enumerate(const std::string& dir, const std::string& mask)
+        {
+            std::vector<std::string> names;
+            std::string name;
+            for (int i = 0; i < 20 && gDirUtilp->getNextFileInDir(dir, mask, name); ++i)
+            {
+                names.push_back(name);
+            }
+            std::sort(names.begin(), names.end());
+            return names;
+        }
+    }
+
+    template<> template<>
+    void LLDirTest_object_t::test<9>()
+    {
+        set_test_name("getNextFileInDir(): the same folder twice, two masks, a mask that matches nothing yet");
+        TempFolder folder;
+        folder.touch("a.txt");
+        folder.touch("b.txt");
+        folder.touch(NON_ASCII_NAME);
+        folder.touch("c.dat");
+        const std::string dir = folder.mPath + gDirUtilp->getDirDelimiter();
+
+        const std::vector<std::string> txt1 = enumerate(dir, "*.txt");
+        ensure_equals("three .txt files", txt1.size(), 3u);
+        ensure("UTF-8 name found", std::find(txt1.begin(), txt1.end(), NON_ASCII_NAME) != txt1.end());
+
+        const std::vector<std::string> dat = enumerate(dir, "*.dat");
+        ensure("the other mask has its own files", dat == std::vector<std::string>{ "c.dat" });
+
+        const std::vector<std::string> txt2 = enumerate(dir, "*.txt");
+        ensure("a second enumeration of the same folder finds the same files", txt2 == txt1);
+
+        std::string name;
+        ensure("nothing matches yet", !gDirUtilp->getNextFileInDir(dir, "*.zzz", name));
+        folder.touch("late.zzz");
+        ensure("a later call finds the new file", gDirUtilp->getNextFileInDir(dir, "*.zzz", name));
+        ensure_equals("its name", name, "late.zzz");
+    }
+
+    template<> template<>
+    void LLDirTest_object_t::test<10>()
+    {
+        set_test_name("setCacheDir() leaves a user's file called temp alone");
+        TempFolder folder;
+        folder.touch("temp", "mine");
+
+        LLDir_Dummy lldir;
+        ensure("the folder is usable", lldir.setCacheDir(folder.mPath));
+        ensure_equals("the cache folder is set", lldir.getCacheDir(), folder.mPath);
+
+        LLFILE* f = LLFile::fopen(folder.file("temp"), "rb");
+        ensure("the user's file still exists", f != nullptr);
+        char buffer[8] = {};
+        const size_t got = fread(buffer, 1, sizeof(buffer) - 1, f);
+        fclose(f);
+        ensure_equals("and has its content", std::string(buffer, got), "mine");
+
+        const std::vector<std::string> files = lldir.getFilesInDir(folder.mPath);
+        ensure("no probe file is left behind", files == std::vector<std::string>{ "temp" });
+
+        ensure("a folder that cannot be made is refused", !lldir.setCacheDir(folder.file("temp/inside")));
     }
 }
