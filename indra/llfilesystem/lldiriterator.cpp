@@ -47,11 +47,10 @@ public:
 private:
     boost::regex            mFilterExp;
     fs::directory_iterator  mIter;
-    bool                    mIsValid;
+    bool                    mIsValid = false;
 };
 
 LLDirIterator::Impl::Impl(const std::string &dirname, const std::string &mask)
-    : mIsValid(false)
 {
     const fs::path dir_path(ll_utf8_to_fspath(dirname));
 

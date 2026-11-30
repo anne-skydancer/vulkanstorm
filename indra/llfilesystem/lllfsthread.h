@@ -105,7 +105,7 @@ public:
         U8* mBuffer;    // dest for reads, source for writes, new UUID for rename
         S32 mOffset;    // offset into file, -1 = append (WRITE only)
         S32 mBytes;     // bytes to read from file, -1 = all
-        S32 mBytesRead; // bytes read from file
+        S32 mBytesRead = 0; // bytes read from file
 
         LLPointer<Responder> mResponder;
     };

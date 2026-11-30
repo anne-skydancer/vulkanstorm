@@ -298,7 +298,7 @@ std::string LLDir_Linux::getCurPath()
 
 bool LLDir_Linux::fileExists(const std::string &filename) const
 {
-    struct stat stat_data;
+    struct stat stat_data{};
     // Check the age of the file
     // Now, we see if the files we've gathered are recent...
     int res = stat(filename.c_str(), &stat_data);

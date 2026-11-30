@@ -135,7 +135,6 @@ LLLFSThread::Request::Request(LLLFSThread* thread,
     mBuffer(buffer),
     mOffset(offset),
     mBytes(numbytes),
-    mBytesRead(0),
     mResponder(responder)
 {
     if (numbytes <= 0)

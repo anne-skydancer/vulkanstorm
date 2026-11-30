@@ -1338,7 +1338,7 @@ void dir_exists_or_crash(const std::string &dir_name)
     // important since we don't deploy simulator to windows boxes.
     LLFile::mkdir(dir_name, 0700);
 #else
-    struct stat dir_stat;
+    struct stat dir_stat{};
     if(0 != LLFile::stat(dir_name, &dir_stat))
     {
         S32 stat_rv = errno;
