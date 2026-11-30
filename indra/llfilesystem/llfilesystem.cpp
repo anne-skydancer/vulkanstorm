@@ -36,12 +36,21 @@
 
 #include "boost/filesystem.hpp"
 
+#include "llfspath.h"
+
 constexpr S32 LLFileSystem::READ        = 0x00000001;
 constexpr S32 LLFileSystem::WRITE       = 0x00000002;
 constexpr S32 LLFileSystem::READ_WRITE  = 0x00000003;  // LLFileSystem::READ & LLFileSystem::WRITE
 constexpr S32 LLFileSystem::APPEND      = 0x00000006;  // 0x00000004 & LLFileSystem::WRITE
 
-static LLTrace::BlockTimerStatHandle FTM_VFILE_WAIT("VFile Wait");
+namespace
+{
+    struct FileCloser
+    {
+        void operator()(LLFILE* file) const { fclose(file); }
+    };
+    using FilePtr = std::unique_ptr<LLFILE, FileCloser>;
+}
 
 LLFileSystem::LLFileSystem(const LLUUID& file_id, const LLAssetType::EType file_type, S32 mode)
 {
@@ -78,9 +87,12 @@ bool LLFileSystem::getExists(const LLUUID& file_id, const LLAssetType::EType fil
     const std::string filename = LLDiskCache::metaDataToFilepath(file_id, file_type);
 
     boost::system::error_code ec;
-    if (boost::filesystem::exists(filename, ec) && boost::filesystem::is_regular_file(filename, ec))
+    const boost::filesystem::path path(ll_utf8_to_fspath(filename));
+    if (boost::filesystem::is_regular_file(path, ec))
     {
-        return boost::filesystem::file_size(filename, ec) > 0;
+        // a failed file_size() returns (uintmax_t)-1: it must not count as a file with content
+        const uintmax_t size = boost::filesystem::file_size(path, ec);
+        return !ec && size > 0;
     }
     return false;
 }
@@ -123,9 +135,14 @@ S32 LLFileSystem::getFileSize(const LLUUID& file_id, const LLAssetType::EType fi
     const std::string filename = LLDiskCache::metaDataToFilepath(file_id, file_type);
 
     boost::system::error_code ec;
-    if (boost::filesystem::exists(filename, ec) && boost::filesystem::is_regular_file(filename, ec))
+    const boost::filesystem::path path(ll_utf8_to_fspath(filename));
+    if (boost::filesystem::is_regular_file(path, ec))
     {
-        return static_cast<S32>(boost::filesystem::file_size(filename, ec));
+        const uintmax_t size = boost::filesystem::file_size(path, ec);
+        if (!ec)
+        {
+            return static_cast<S32>(std::min<uintmax_t>(size, INT_MAX));
+        }
     }
     return 0;
 }
@@ -133,55 +150,23 @@ S32 LLFileSystem::getFileSize(const LLUUID& file_id, const LLAssetType::EType fi
 bool LLFileSystem::read(U8* buffer, S32 bytes)
 {
     LL_PROFILE_ZONE_COLOR(tracy::Color::Gold); // <FS:Beq> measure cache performance
-    bool success = false;
+
+    // a read that fails must not leave the count of the previous read behind
+    mBytesRead = 0;
 
     const std::string filename = LLDiskCache::metaDataToFilepath(mFileID, mFileType);
 
-    // <FS:Ansariel> IO-streams replacement
-    //llifstream file(filename, std::ios::binary);
-    //if (file.is_open())
-    //{
-    //    file.seekg(mPosition, std::ios::beg);
-
-    //    file.read((char*)buffer, bytes);
-
-    //    if (file)
-    //    {
-    //        mBytesRead = bytes;
-    //    }
-    //    else
-    //    {
-    //        mBytesRead = (S32)file.gcount();
-    //    }
-
-    //    file.close();
-
-    //    mPosition += mBytesRead;
-    //    if (mBytesRead)
-    //    {
-    //        success = true;
-    //    }
-    //}
-    LLFILE* file = LLFile::fopen(filename, "rb");
-    if (file)
+    const FilePtr file(LLFile::fopen(filename, "rb"));
+    if (!file || fseek(file.get(), mPosition, SEEK_SET) != 0)
     {
-        if (fseek(file, mPosition, SEEK_SET) == 0)
-        {
-            mBytesRead = static_cast<S32>(fread(buffer, 1, bytes, file));
-            fclose(file);
-
-            mPosition += mBytesRead;
-            // It probably would be correct to check for mBytesRead == bytes,
-            // but that will break avatar rezzing...
-            if (mBytesRead)
-            {
-                success = true;
-            }
-        }
+        return false;
     }
-    // </FS:Ansariel>
 
-    return success;
+    mBytesRead = static_cast<S32>(fread(buffer, 1, bytes, file.get()));
+    mPosition += mBytesRead;
+    // It probably would be correct to check for mBytesRead == bytes,
+    // but that will break avatar rezzing...
+    return mBytesRead != 0;
 }
 
 S32 LLFileSystem::getLastBytesRead() const
@@ -201,106 +186,38 @@ bool LLFileSystem::write(const U8* buffer, S32 bytes)
     LL_PROFILE_ZONE_COLOR(tracy::Color::Gold); // <FS:Beq> measure cache performance
     const std::string filename = LLDiskCache::metaDataToFilepath(mFileID, mFileType);
 
-    bool success = false;
-
-    // <FS:Ansariel> IO-streams replacement
-    //if (mMode == APPEND)
-    //{
-    //    llofstream ofs(filename, std::ios::app | std::ios::binary);
-    //    if (ofs)
-    //    {
-    //        ofs.write((const char*)buffer, bytes);
-
-    //        mPosition = (S32)ofs.tellp();
-
-    //        success = true;
-    //    }
-    //}
-    //else if (mMode == READ_WRITE)
-    //{
-    //    // Don't truncate if file already exists
-    //    llofstream ofs(filename, std::ios::in | std::ios::binary);
-    //    if (ofs)
-    //    {
-    //        ofs.seekp(mPosition, std::ios::beg);
-    //        ofs.write((const char*)buffer, bytes);
-    //        mPosition += bytes;
-    //        success = true;
-    //    }
-    //    else
-    //    {
-    //        // File doesn't exist - open in write mode
-    //        ofs.open(filename, std::ios::binary);
-    //        if (ofs.is_open())
-    //        {
-    //            ofs.write((const char*)buffer, bytes);
-    //            mPosition += bytes;
-    //            success = true;
-    //        }
-    //    }
-    //}
-    //else
-    //{
-    //    llofstream ofs(filename, std::ios::binary);
-    //    if (ofs)
-    //    {
-    //        ofs.write((const char*)buffer, bytes);
-
-    //        mPosition += bytes;
-
-    //        success = true;
-    //    }
-    //}
+    // WRITE truncates, APPEND adds at the end, READ_WRITE writes at the current position and keeps the rest.
+    // READ_WRITE on a file that does not exist yet creates it (the position then does not matter).
+    bool seek_to_position = false;
+    FilePtr file;
     if (mMode == APPEND)
     {
-        LLFILE* ofs = LLFile::fopen(filename, "a+b");
-        if (ofs)
-        {
-            S32 bytes_written = static_cast<S32>(fwrite(buffer, 1, bytes, ofs));
-            mPosition = ftell(ofs);
-            fclose(ofs);
-            success = (bytes_written == bytes);
-        }
+        file.reset(LLFile::fopen(filename, "a+b"));
     }
     else if (mMode == READ_WRITE)
     {
-        LLFILE* ofs = LLFile::fopen(filename, "r+b");
-        if (ofs)
+        file.reset(LLFile::fopen(filename, "r+b"));
+        seek_to_position = (file != nullptr);
+        if (!file)
         {
-            if (fseek(ofs, mPosition, SEEK_SET) == 0)
-            {
-                S32 bytes_written = static_cast<S32>(fwrite(buffer, 1, bytes, ofs));
-                mPosition = ftell(ofs);
-                fclose(ofs);
-                success = (bytes_written == bytes);
-            }
-        }
-        else
-        {
-            ofs = LLFile::fopen(filename, "wb");
-            if (ofs)
-            {
-                S32 bytes_written = static_cast<S32>(fwrite(buffer, 1, bytes, ofs));
-                mPosition = ftell(ofs);
-                fclose(ofs);
-                success = (bytes_written == bytes);
-            }
+            file.reset(LLFile::fopen(filename, "wb"));
         }
     }
     else
     {
-        LLFILE* ofs = LLFile::fopen(filename, "wb");
-        if (ofs)
-        {
-            S32 bytes_written = static_cast<S32>(fwrite(buffer, 1, bytes, ofs));
-            mPosition = ftell(ofs);
-            fclose(ofs);
-            success = (bytes_written == bytes);
-        }
+        file.reset(LLFile::fopen(filename, "wb"));
     }
-    // </FS:Ansariel>
 
-    return success;
+    if (!file || (seek_to_position && fseek(file.get(), mPosition, SEEK_SET) != 0))
+    {
+        return false;
+    }
+
+    const bool all_written = (static_cast<S32>(fwrite(buffer, 1, bytes, file.get())) == bytes);
+    mPosition = ftell(file.get());
+
+    // fclose() flushes the buffered data: a full disk shows up only here
+    return (fclose(file.release()) == 0) && all_written;
 }
 
 bool LLFileSystem::seek(S32 offset, S32 origin)
@@ -311,18 +228,19 @@ bool LLFileSystem::seek(S32 offset, S32 origin)
         origin = mPosition;
     }
 
-    S32 new_pos = origin + offset;
+    // the sum of two S32 can leave the range of an S32
+    const S64 wide_pos = static_cast<S64>(origin) + offset;
 
     S32 size = getSize();
 
-    if (new_pos > size)
+    if (wide_pos > size)
     {
         LL_WARNS() << "Attempt to seek past end of file" << LL_ENDL;
 
         mPosition = size;
         return false;
     }
-    else if (new_pos < 0)
+    else if (wide_pos < 0)
     {
         LL_WARNS() << "Attempt to seek past beginning of file" << LL_ENDL;
 
@@ -330,7 +248,7 @@ bool LLFileSystem::seek(S32 offset, S32 origin)
         return false;
     }
 
-    mPosition = new_pos;
+    mPosition = static_cast<S32>(wide_pos);
     return true;
 }
 
@@ -388,9 +306,10 @@ void LLFileSystem::updateFileAccessTime(const std::string& file_path)
     const std::time_t cur_time = std::time(nullptr);
 
     boost::system::error_code ec;
-#if LL_WINDOWS
+    const boost::filesystem::path path(ll_utf8_to_fspath(file_path));
+
     // file last write time
-    const std::time_t last_write_time = boost::filesystem::last_write_time(ll_convert<std::wstring>(file_path), ec);
+    const std::time_t last_write_time = boost::filesystem::last_write_time(path, ec);
     if (ec.failed())
     {
         LL_WARNS() << "Failed to read last write time for cache file " << file_path << ": " << ec.message() << LL_ENDL;
@@ -404,27 +323,8 @@ void LLFileSystem::updateFileAccessTime(const std::string& file_path)
     // before the last one
     if (delta_time > time_threshold)
     {
-        boost::filesystem::last_write_time(ll_convert<std::wstring>(file_path), cur_time, ec);
+        boost::filesystem::last_write_time(path, cur_time, ec);
     }
-#else
-    // file last write time
-    const std::time_t last_write_time = boost::filesystem::last_write_time(file_path, ec);
-    if (ec.failed())
-    {
-        LL_WARNS() << "Failed to read last write time for cache file " << file_path << ": " << ec.message() << LL_ENDL;
-        return;
-    }
-
-    // delta between cur time and last time the file was written
-    const std::time_t delta_time = cur_time - last_write_time;
-
-    // we only write the new value if the time in time_threshold has elapsed
-    // before the last one
-    if (delta_time > time_threshold)
-    {
-        boost::filesystem::last_write_time(file_path, cur_time, ec);
-    }
-#endif
 
     if (ec.failed())
     {
