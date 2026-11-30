@@ -29,16 +29,18 @@
 #include "fix_macros.h"
 #include "llregex.h"
 #include <boost/filesystem.hpp>
+#include <optional>
+
+#include "llfspath.h"
 
 namespace fs = boost::filesystem;
 
-static std::string glob_to_regex(const std::string& glob);
+static std::optional<std::string> glob_to_regex(const std::string& glob);
 
 class LLDirIterator::Impl
 {
 public:
     Impl(const std::string &dirname, const std::string &mask);
-    ~Impl();
 
     bool next(std::string &fname);
 
@@ -51,11 +53,7 @@ private:
 LLDirIterator::Impl::Impl(const std::string &dirname, const std::string &mask)
     : mIsValid(false)
 {
-#ifdef LL_WINDOWS // or BOOST_WINDOWS_API
-    fs::path dir_path(ll_convert<std::wstring>(dirname));
-#else
-    fs::path dir_path(dirname);
-#endif
+    const fs::path dir_path(ll_utf8_to_fspath(dirname));
 
     bool is_dir = false;
 
@@ -72,7 +70,7 @@ LLDirIterator::Impl::Impl(const std::string &dirname, const std::string &mask)
 
     if (!is_dir)
     {
-        LL_WARNS() << "Invalid path: \"" << dir_path.string() << "\"" << LL_ENDL;
+        LL_WARNS() << "Invalid path: \"" << dirname << "\"" << LL_ENDL;
         return;
     }
 
@@ -88,7 +86,13 @@ LLDirIterator::Impl::Impl(const std::string &dirname, const std::string &mask)
     }
 
     // Convert the glob mask to a regular expression
-    std::string exp = glob_to_regex(mask);
+    const std::optional<std::string> converted = glob_to_regex(mask);
+    if (!converted)
+    {
+        LL_WARNS() << "\"" << mask << "\" is not a valid glob pattern, the iterator finds nothing" << LL_ENDL;
+        return;
+    }
+    const std::string& exp = *converted;
 
     // Initialize boost::regex with the expression converted from
     // the glob mask.
@@ -105,10 +109,6 @@ LLDirIterator::Impl::Impl(const std::string &dirname, const std::string &mask)
     }
 
     mIsValid = true;
-}
-
-LLDirIterator::Impl::~Impl()
-{
 }
 
 bool LLDirIterator::Impl::next(std::string &fname)
@@ -130,7 +130,7 @@ bool LLDirIterator::Impl::next(std::string &fname)
         while (mIter != end_itr && !found)
         {
             boost::smatch match;
-            std::string name = mIter->path().filename().string();
+            const std::string name = ll_fspath_to_utf8(mIter->path().filename());
             found = ll_regex_match(name, match, mFilterExp);
             if (found)
             {
@@ -155,8 +155,10 @@ at the same time, escaping any regex meaningful characters which
 do not have glob meaning, i.e.
             .()+|^$
 in the input.
+Returns nothing when the braces of the glob do not match; a mask built from user text (a group name, say) must not be
+able to bring the viewer down.
 */
-std::string glob_to_regex(const std::string& glob)
+std::optional<std::string> glob_to_regex(const std::string& glob)
 {
     std::string regex;
     regex.reserve(glob.size()<<1);
@@ -190,7 +192,8 @@ std::string glob_to_regex(const std::string& glob)
             case '}':
                 if (!braces)
                 {
-                    LL_ERRS() << "glob_to_regex: Closing brace without an equivalent opening brace: " << glob << LL_ENDL;
+                    LL_WARNS() << "glob_to_regex: Closing brace without an equivalent opening brace: " << glob << LL_ENDL;
+                    return std::nullopt;
                 }
 
                 regex+=')';
@@ -210,6 +213,7 @@ std::string glob_to_regex(const std::string& glob)
             case '|':
             case '$':
                 regex += '\\';
+                [[fallthrough]];
             default:
                 regex += c;
                 break;
@@ -221,21 +225,19 @@ std::string glob_to_regex(const std::string& glob)
 
     if (braces)
     {
-        LL_ERRS() << "glob_to_regex: Unterminated brace expression: " << glob << LL_ENDL;
+        LL_WARNS() << "glob_to_regex: Unterminated brace expression: " << glob << LL_ENDL;
+        return std::nullopt;
     }
 
     return regex;
 }
 
 LLDirIterator::LLDirIterator(const std::string &dirname, const std::string &mask)
+    : mImpl(std::make_unique<Impl>(dirname, mask))
 {
-    mImpl = new Impl(dirname, mask);
 }
 
-LLDirIterator::~LLDirIterator()
-{
-    delete mImpl;
-}
+LLDirIterator::~LLDirIterator() = default;
 
 bool LLDirIterator::next(std::string &fname)
 {
