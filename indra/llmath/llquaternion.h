@@ -101,8 +101,8 @@ public:
     const LLQuaternion& setQuat(F32 angle, const LLVector4 &vec);   // deprecated
     const LLQuaternion& setQuat(F32 roll, F32 pitch, F32 yaw);      // deprecated
 
-    LLMatrix4   getMatrix4(void) const;                         // Returns the Matrix4 equivalent of Quaternion
-    LLMatrix3   getMatrix3(void) const;                         // Returns the Matrix3 equivalent of Quaternion
+    LLMatrix4   getMatrix4() const;                         // Returns the Matrix4 equivalent of Quaternion
+    LLMatrix3   getMatrix3() const;                         // Returns the Matrix3 equivalent of Quaternion
     void        getAngleAxis(F32* angle, F32* x, F32* y, F32* z) const; // returns rotation in radians about axis x,y,z
     void        getAngleAxis(F32* angle, LLVector3 &vec) const;
     void        getEulerAngles(F32 *roll, F32* pitch, F32 *yaw) const;
@@ -111,8 +111,8 @@ public:
     F32 normalize();    // Normalizes Quaternion and returns magnitude
     F32 normQuat();     // deprecated
 
-    const LLQuaternion& conjugate(void);    // Conjugates Quaternion and returns result
-    const LLQuaternion& conjQuat(void);     // deprecated
+    const LLQuaternion& conjugate();    // Conjugates Quaternion and returns result
+    const LLQuaternion& conjQuat();     // deprecated
 
     // Other useful methods
     const LLQuaternion& transpose();        // transpose (same as conjugate)
@@ -222,7 +222,7 @@ inline bool LLQuaternion::isNotIdentity() const
 
 
 
-inline LLQuaternion::LLQuaternion(void)
+inline LLQuaternion::LLQuaternion()
 {
     mQ[VX] = 0.f;
     mQ[VY] = 0.f;
