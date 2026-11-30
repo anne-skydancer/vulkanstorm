@@ -1,0 +1,21 @@
+{
+ "lib": "llfilesystem",
+ "jobs": {
+  "asan": {},
+  "clang-tidy": {
+   "clang-tidy|modernize-deprecated-headers|indra/llfilesystem/lldir.cpp": 1,
+   "clang-tidy|modernize-return-braced-init-list|indra/llfilesystem/lldir.cpp": 7,
+   "clang-tidy|modernize-return-braced-init-list|indra/llfilesystem/llfspath.h": 1,
+   "clang-tidy|modernize-use-auto|indra/llfilesystem/lldir.cpp": 2,
+   "clang-tidy|modernize-use-auto|indra/llfilesystem/lllfsthread.cpp": 2,
+   "clang-tidy|modernize-use-nullptr|indra/llfilesystem/lldir_linux.cpp": 4,
+   "clang-tidy|modernize-use-nullptr|indra/llfilesystem/lllfsthread.cpp": 4,
+   "clang-tidy|modernize-use-starts-ends-with|indra/llfilesystem/lldiskcache.cpp": 1,
+   "clang-tidy|modernize-use-using|indra/llfilesystem/lldir.cpp": 2,
+   "clang-tidy|modernize-use-using|indra/llfilesystem/lldir.h": 3,
+   "clang-tidy|modernize-use-using|indra/llfilesystem/lldiskcache.h": 1
+  },
+  "msvc": {},
+  "tsan": {}
+ }
+}

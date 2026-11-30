@@ -89,3 +89,10 @@ of `lldir.cpp` and `lldir_linux.cpp`; nothing else in the commit history above i
 - L3 and L4 (above): not proven to be reached by more than one thread.
 - `countFilesInDir` on Linux still passes the folder name to `glob` unescaped (same class as X1, not asked).
 - The part-2 style families.
+
+## Result of the analysis run (run 46439263377, head a32553d77d0)
+
+All jobs green; `] fail` appears 0 times in the logs. ASan/UBSan/LSan 0, TSan 0, MSVC 0, clang-tidy 28 (all part-2
+style families: use-nullptr, use-auto, return-braced-init-list, deprecated-headers, use-using). Tests, from the ASan
+and TSan logs: unit group `LLDirIterator` 3 of 3 passed (it was 1), integration group `LLDir` 10 of 10 passed (it was
+7). The baseline is `.github/analysis/baseline/llfilesystem.json` (no `build|` entry).
