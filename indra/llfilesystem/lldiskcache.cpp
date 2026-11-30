@@ -222,10 +222,11 @@ void LLDiskCache::purge()
     const F32 low_percent = mLowPercent.load();
     const std::shared_ptr<const skip_set_t> skip_list = getSkipList();
 
-    LL_DEBUGS("LLDiskCache") << "Cache is " << (int)(((F32)file_size_total)/max_size_bytes*100.0) << "% full" << LL_ENDL;
+    LL_DEBUGS("LLDiskCache") << "Cache is " << (max_size_bytes ? (int)(((F32)file_size_total)/max_size_bytes*100.0) : 0) << "% full" << LL_ENDL;
     if( file_size_total < max_size_bytes * (high_percent/100) )
     {
-        // Nothing to do here 
+        // Nothing to do here, but the scan found out how big the cache is (getCacheInfo and dirFileSize use it)
+        updateCacheSize(file_size_total);
         LL_DEBUGS("LLDiskCache") << "Not exceded high water - do nothing" << LL_ENDL;
         return;
     }
@@ -362,16 +363,10 @@ const std::string LLDiskCache::getCacheInfo()
     const uintmax_t max_size_bytes = mMaxSizeBytes.load();
     F32 max_in_mb = (F32)max_size_bytes / (1024.0f * 1024.0f);
     // <FS:Beq> stall prevention. We still need to make sure this initialised when called at startup.
-    F32 percent_used;
     const uintmax_t stored_size = mStoredCacheSize.load();
-    if (stored_size > 0)
-    {
-        percent_used = ((F32)stored_size / (F32)max_size_bytes) * 100.0f;
-    }
-    else
-    {
-        percent_used = ((F32)dirFileSize(sCacheDir) / (F32)max_size_bytes) * 100.0f; 
-    }
+    const uintmax_t used_size = (stored_size > 0) ? stored_size : dirFileSize(sCacheDir);
+    // a cache of size 0 must not make a division by zero
+    const F32 percent_used = (max_size_bytes > 0) ? ((F32)used_size / (F32)max_size_bytes) * 100.0f : 0.0f;
     // </FS:Beq>
     cache_info << std::fixed;
     cache_info << std::setprecision(1);
