@@ -56,7 +56,7 @@ LLVolumeMgr::~LLVolumeMgr()
     cleanup();
 
     delete mDataMutex;
-    mDataMutex = NULL;
+    mDataMutex = nullptr;
 }
 
 bool LLVolumeMgr::cleanup()
@@ -113,7 +113,7 @@ LLVolume* LLVolumeMgr::refVolume(const LLVolumeParams &volume_params, const S32 
 // virtual
 LLVolumeLODGroup* LLVolumeMgr::getGroup( const LLVolumeParams& volume_params ) const
 {
-    LLVolumeLODGroup* volgroupp = NULL;
+    LLVolumeLODGroup* volgroupp = nullptr;
     if (mDataMutex)
     {
         mDataMutex->lock();
@@ -272,7 +272,7 @@ bool LLVolumeLODGroup::cleanupRefs()
             {
                 LL_WARNS() << " LOD " << i << " refs = " << mLODRefs[i] << LL_ENDL;
                 mLODRefs[i] = 0;
-                mVolumeLODs[i] = NULL;
+                mVolumeLODs[i] = nullptr;
             }
         }
         LL_WARNS() << *getVolumeParams() << LL_ENDL;
