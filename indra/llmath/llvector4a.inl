@@ -151,6 +151,8 @@ inline void LLVector4a::splat(const LLVector4a& v, U32 i)
         case 3:
             mQ = _mm_shuffle_ps(v.mQ, v.mQ, _MM_SHUFFLE(3, 3, 3, 3));
             break;
+        default:
+            break;  // an index above 3 leaves this vector as it is
     }
 }
 
@@ -530,12 +532,6 @@ inline void LLVector4a::setRotatedInv( const LLRotation& rot, const LLVector4a& 
     setRotated( inv, vec );
 }
 
-inline void LLVector4a::setRotatedInv( const LLQuaternion2& quat, const LLVector4a& vec )
-{
-    LLQuaternion2 invRot; invRot.setConjugate( quat );
-    setRotated(invRot, vec);
-}
-
 inline void LLVector4a::clamp( const LLVector4a& low, const LLVector4a& high )
 {
     const LLVector4Logical highMask = greaterThan( high );
@@ -590,7 +586,7 @@ inline bool LLVector4a::equals4(const LLVector4a& rhs, F32 tolerance ) const
     LLVector4a diff; diff.setSub( *this, rhs );
     diff.setAbs( diff );
     const LLQuad tol = _mm_set1_ps( tolerance );
-    const LLQuad cmp = _mm_cmplt_ps( diff, tol );
+    const LLQuad cmp = _mm_cmple_ps( diff, tol );
     return (_mm_movemask_ps( cmp ) & LLVector4Logical::MASK_XYZW) == LLVector4Logical::MASK_XYZW;
 }
 
@@ -599,7 +595,7 @@ inline bool LLVector4a::equals3(const LLVector4a& rhs, F32 tolerance ) const
     LLVector4a diff; diff.setSub( *this, rhs );
     diff.setAbs( diff );
     const LLQuad tol = _mm_set1_ps( tolerance );
-    const LLQuad t = _mm_cmplt_ps( diff, tol );
+    const LLQuad t = _mm_cmple_ps( diff, tol );
     return (_mm_movemask_ps( t ) & LLVector4Logical::MASK_XYZ) == LLVector4Logical::MASK_XYZ;
 
 }

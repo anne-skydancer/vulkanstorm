@@ -624,7 +624,7 @@ LLQuaternion lerp(F32 t, const LLQuaternion &q)
     r.mQ[VX] = t * q.mQ[VX];
     r.mQ[VY] = t * q.mQ[VY];
     r.mQ[VZ] = t * q.mQ[VZ];
-    r.mQ[VW] = t * (q.mQ[VZ] - 1.f) + 1.f;
+    r.mQ[VW] = t * (q.mQ[VW] - 1.f) + 1.f;
     r.normalize();
     return r;
 }
@@ -730,6 +730,12 @@ LLQuaternion slerp(F32 t, const LLQuaternion &q)
     F32 s, angle, stq, stp;
 
     s = (F32) sqrt(1.f - c*c);
+    if (0.f == s)
+    {
+        // q is -1 (c is -1, since 1 returned above): the same rotation as the identity, and sin(angle) = 0 would
+        // divide by zero below
+        return r;
+    }
 
     if (c < 0.0f)
     {

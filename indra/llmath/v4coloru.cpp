@@ -62,9 +62,9 @@ bool LLColor4U::parseColor4U(const std::string& buf, LLColor4U* value)
         return false;
     }
 
-    for (S32 i = 0; i < 4; i++)
+    for (U32 component : v)
     {
-        if (v[i] > U8_MAX)
+        if (component > U8_MAX)
         {
             return false;
         }

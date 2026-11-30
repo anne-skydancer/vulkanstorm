@@ -82,7 +82,7 @@ template <class T, typename T_PTR>
 class LLOctreeTravelerDepthFirst : public LLOctreeTraveler<T, T_PTR>
 {
 public:
-    virtual void traverse(const LLOctreeNode<T, T_PTR>* node) override;
+    void traverse(const LLOctreeNode<T, T_PTR>* node) override;
 };
 
 template <class T, typename T_PTR>
@@ -131,7 +131,7 @@ public:
         clearChildren();
     }
 
-    virtual ~LLOctreeNode()
+    ~LLOctreeNode() override
     {
         BaseType::destroyListeners();
 
@@ -311,7 +311,7 @@ public:
         return node;
     }
 
-    virtual bool insert(T* data)
+    bool insert(T* data) override
     {
         //LL_PROFILE_ZONE_NAMED_COLOR("Octree::insert()",OCTREE_DEBUG_COLOR_INSERT);
 
@@ -478,7 +478,7 @@ public:
         this->checkAlive();
     }
 
-    bool remove(T* data)
+    bool remove(T* data) override
     {
         //LL_PROFILE_ZONE_NAMED_COLOR("Octree::remove()", OCTREE_DEBUG_COLOR_REMOVE);
 

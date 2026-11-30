@@ -83,9 +83,9 @@ void LLBBox::addBBoxAgent(const LLBBox& b)
     m.translate( -mPosAgent );
     m.rotate( ~mRotation );
 
-    for( S32 i=0; i<8; i++ )
+    for (const LLVector3& corner : vertex)
     {
-        addPointLocal( vertex[i] * m );
+        addPointLocal( corner * m );
     }
 }
 

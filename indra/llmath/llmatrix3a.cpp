@@ -92,7 +92,6 @@ void LLMatrix3a::setMul( const LLMatrix3a& lhs, const LLMatrix3a& rhs )
     }
 
 
-    numVectors >>= 1;
     while ( src < maxAddr )
     {
         _mm_prefetch( (const char*)(src + 32 ), _MM_HINT_NTA );

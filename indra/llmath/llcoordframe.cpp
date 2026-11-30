@@ -34,7 +34,7 @@
 #include "llcoordframe.h"
 
 #define CHECK_FINITE(var)                                            \
-    if (!var.isFinite())                                             \
+    if (!(var).isFinite())                                           \
     {                                                                \
         LL_WARNS() << "Non Finite " << std::string(#var) << LL_ENDL; \
         reset();                                                     \

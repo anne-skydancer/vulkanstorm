@@ -27,6 +27,7 @@
 #ifndef LLMATH_H
 #define LLMATH_H
 
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <vector>
@@ -108,19 +109,25 @@ constexpr bool is_approx_zero(F32 f) { return (-F_APPROXIMATELY_ZERO < f) && (f 
 // handles negative and positive zeros
 inline bool is_zero(F32 x)
 {
-    return (*(U32*)(&x) & 0x7fffffff) == 0;
+    return (std::bit_cast<U32>(x) & 0x7fffffff) == 0;
 }
 
 inline bool is_approx_equal(F32 x, F32 y)
 {
+    // The difference of the bit patterns as a signed number, checked against the range: std::abs of the most
+    // negative value is undefined, and it is the difference of x and -x, which are not approximately equal (the old
+    // code said they were). +0 and -0 differ by that value too, and are equal.
     constexpr S32 COMPARE_MANTISSA_UP_TO_BIT = 0x02;
-    return (std::abs((S32) ((U32&)x - (U32&)y) ) < COMPARE_MANTISSA_UP_TO_BIT);
+    const S32 diff = (S32) (std::bit_cast<U32>(x) - std::bit_cast<U32>(y));
+    return x == y || (diff > -COMPARE_MANTISSA_UP_TO_BIT && diff < COMPARE_MANTISSA_UP_TO_BIT);
 }
 
 inline bool is_approx_equal(F64 x, F64 y)
 {
+    // The whole 64-bit difference: the old 32-bit cast made two doubles 2^32 bit patterns apart compare equal.
     constexpr S64 COMPARE_MANTISSA_UP_TO_BIT = 0x02;
-    return (std::abs((S32) ((U64&)x - (U64&)y) ) < COMPARE_MANTISSA_UP_TO_BIT);
+    const S64 diff = (S64) (std::bit_cast<U64>(x) - std::bit_cast<U64>(y));
+    return x == y || (diff > -COMPARE_MANTISSA_UP_TO_BIT && diff < COMPARE_MANTISSA_UP_TO_BIT);
 }
 
 inline S32 llabs(const S32 a)
@@ -175,55 +182,11 @@ inline S32 llceil( F32 f )
 }
 
 
-#ifndef BOGUS_ROUND
-// Use this round.  Does an arithmetic round (0.5 always rounds up)
+// Does an arithmetic round (0.5 always rounds up), the same on every platform
 inline S32 ll_round(const F32 val)
 {
     return llfloor(val + 0.5f);
 }
-
-#else // BOGUS_ROUND
-// Old ll_round implementation - does banker's round (toward nearest even in the case of a 0.5.
-// Not using this because we don't have a consistent implementation on both platforms, use
-// llfloor(val + 0.5f), which is consistent on all platforms.
-inline S32 ll_round(const F32 val)
-{
-    #if LL_WINDOWS
-        // Note: assumes that the floating point control word is set to rounding mode (the default)
-        S32 ret_val;
-        _asm fld    val
-        _asm fistp  ret_val;
-        return ret_val;
-    #elif LL_LINUX
-        // Note: assumes that the floating point control word is set
-        // to rounding mode (the default)
-        S32 ret_val;
-        __asm__ __volatile__( "flds %1    \n\t"
-                              "fistpl %0  \n\t"
-                              : "=m" (ret_val)
-                              : "m" (val) );
-        return ret_val;
-    #else
-        return llfloor(val + 0.5f);
-    #endif
-}
-
-// A fast arithmentic round on intel, from Laurent de Soras http://ldesoras.free.fr
-inline int round_int(double x)
-{
-    const float round_to_nearest = 0.5f;
-    int i;
-    __asm
-    {
-        fld x
-        fadd st, st (0)
-        fadd round_to_nearest
-        fistp i
-        sar i, 1
-    }
-    return (i);
-}
-#endif // BOGUS_ROUND
 
 inline F64 ll_round(const F64 val)
 {
@@ -267,24 +230,6 @@ constexpr F32 fastMagnitude(F32 a, F32 b)
 
 
 
-////////////////////
-//
-// Fast F32/S32 conversions
-//
-// Culled from www.stereopsis.com/FPU.html
-
-constexpr F64 LL_DOUBLE_TO_FIX_MAGIC    = 68719476736.0*1.5;     //2^36 * 1.5,  (52-_shiftamt=36) uses limited precisicion to floor
-constexpr S32 LL_SHIFT_AMOUNT           = 16;                    //16.16 fixed point representation,
-
-// Endian dependent code
-#ifdef LL_LITTLE_ENDIAN
-    #define LL_EXP_INDEX                1
-    #define LL_MAN_INDEX                0
-#else
-    #define LL_EXP_INDEX                0
-    #define LL_MAN_INDEX                1
-#endif
-
 ////////////////////////////////////////////////
 //
 // Fast exp and log
@@ -292,23 +237,20 @@ constexpr S32 LL_SHIFT_AMOUNT           = 16;                    //16.16 fixed p
 
 // Implementation of fast exp() approximation (from a paper by Nicol N. Schraudolph
 // http://www.inf.ethz.ch/~schraudo/pubs/exp.pdf
-static union
+// The result is a double whose high 32 bits are the integer below and whose low 32 bits are zero. It is built in
+// locals, so that callers on different threads do not share a scratch variable.
+
+constexpr F32 LL_EXP_A = 1048576 * OO_LN2;  // use 1512775 for integer
+constexpr S32 LL_EXP_C = 60801;             // this value of C good for -4 < y < 4
+
+template <class T>
+inline F64 ll_fast_exp(T y)
 {
-    double d;
-    struct
-    {
-#ifdef LL_LITTLE_ENDIAN
-        S32 j, i;
-#else
-        S32 i, j;
-#endif
-    } n;
-} LLECO; // not sure what the name means
+    const S32 hi = ll_round(F32(LL_EXP_A * y)) + (1072693248 - LL_EXP_C);
+    return std::bit_cast<F64>(U64(U32(hi)) << 32);
+}
 
-#define LL_EXP_A (1048576 * OO_LN2) // use 1512775 for integer
-#define LL_EXP_C (60801)            // this value of C good for -4 < y < 4
-
-#define LL_FAST_EXP(y) (LLECO.n.i = ll_round(F32(LL_EXP_A*(y))) + (1072693248 - LL_EXP_C), LLECO.d)
+#define LL_FAST_EXP(y) ll_fast_exp(y)
 
 inline F32 llfastpow(const F32 x, const F32 y)
 {

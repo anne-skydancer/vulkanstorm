@@ -84,7 +84,7 @@ public:
     typedef std::map<std::string, F32> calc_map_t;
 
 private:
-    std::string::size_type  mLastErrorPos;
+    std::string::size_type  mLastErrorPos{0};
 
     calc_map_t  mConstants;
     calc_map_t  mVariables;

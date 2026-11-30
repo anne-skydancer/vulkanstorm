@@ -43,15 +43,13 @@ public:
         mBinIndex = -1;
     }
 
-    LLVolumeTriangle(const LLVolumeTriangle& rhs)
+    // The reference count starts at zero in a copy: the base class is deliberately not copied.
+    LLVolumeTriangle(const LLVolumeTriangle& rhs) // NOLINT(bugprone-copy-constructor-init)
     {
         *this = rhs;
     }
 
-    ~LLVolumeTriangle()
-    {
-
-    }
+    ~LLVolumeTriangle() override = default;
 
     LL_ALIGN_16(LLVector4a mPositionGroup);
 
@@ -76,18 +74,18 @@ class alignas(16) LLVolumeOctreeListener : public LLOctreeListener<LLVolumeTrian
     LL_ALIGN_NEW
 public:
     LLVolumeOctreeListener(LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node);
-    ~LLVolumeOctreeListener();
+    ~LLVolumeOctreeListener() override;
 
     LLVolumeOctreeListener(const LLVolumeOctreeListener& rhs) = delete;
     const LLVolumeOctreeListener& operator=(const LLVolumeOctreeListener& rhs) = delete;
 
      //LISTENER FUNCTIONS
-    virtual void handleChildAddition(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* parent, LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* child);
-    virtual void handleStateChange(const LLTreeNode<LLVolumeTriangle>* node) { }
-    virtual void handleChildRemoval(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* parent, const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* child) { }
-    virtual void handleInsertion(const LLTreeNode<LLVolumeTriangle>* node, LLVolumeTriangle* tri) { }
-    virtual void handleRemoval(const LLTreeNode<LLVolumeTriangle>* node, LLVolumeTriangle* tri) { }
-    virtual void handleDestruction(const LLTreeNode<LLVolumeTriangle>* node) { }
+    void handleChildAddition(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* parent, LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* child) override;
+    void handleStateChange(const LLTreeNode<LLVolumeTriangle>* node) override { }
+    void handleChildRemoval(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* parent, const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* child) override { }
+    void handleInsertion(const LLTreeNode<LLVolumeTriangle>* node, LLVolumeTriangle* tri) override { }
+    void handleRemoval(const LLTreeNode<LLVolumeTriangle>* node, LLVolumeTriangle* tri) override { }
+    void handleDestruction(const LLTreeNode<LLVolumeTriangle>* node) override { }
 
 
 public:
@@ -107,7 +105,7 @@ public:
     LLVector4a* mTangent;
     F32* mClosestT;
     LLVolumeFace* mFace;
-    bool mHitFace;
+    bool mHitFace{false};
     const LLVolumeTriangle* mHitTriangle = nullptr;
 
     LLOctreeTriangleRayIntersect(const LLVector4a& start, const LLVector4a& dir,
@@ -115,24 +113,22 @@ public:
                                    F32* closest_t,
                                    LLVector4a* intersection,LLVector2* tex_coord, LLVector4a* normal, LLVector4a* tangent);
 
-    void traverse(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node);
+    void traverse(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node) override;
 
-    virtual void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node);
+    void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node) override;
 };
 
 class LLVolumeOctreeValidate : public LLOctreeTraveler<LLVolumeTriangle, LLVolumeTriangle*>
 {
-    virtual void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* branch);
+    void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* branch) override;
 };
 
 class LLVolumeOctreeRebound : public LLOctreeTravelerDepthFirst<LLVolumeTriangle, LLVolumeTriangle*>
 {
 public:
-    LLVolumeOctreeRebound()
-    {
-    }
+    LLVolumeOctreeRebound() = default;
 
-    virtual void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* branch)
+    void visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* branch) override
     { //this is a depth first traversal, so it's safe to assum all children have complete
         //bounding data
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;

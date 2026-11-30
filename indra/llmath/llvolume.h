@@ -332,7 +332,7 @@ inline bool LLProfileParams::operator<(const LLProfileParams &params) const
     }
 }
 
-#define U8_TO_F32(x) (F32)(*((S8 *)&x))
+#define U8_TO_F32(x) (F32)(*((S8 *)&(x)))
 
 class LLPathParams
 {
@@ -691,14 +691,7 @@ class LLProfile
     friend class LLVolume;
 
 public:
-    LLProfile()
-        : mOpen(false),
-          mConcave(false),
-          mDirty(true),
-          mTotalOut(0),
-          mTotal(2)
-    {
-    }
+    LLProfile() = default;
 
     S32  getTotal() const                               { return mTotal; }
     S32  getTotalOut() const                            { return mTotalOut; }   // Total number of outside points
@@ -742,12 +735,12 @@ protected:
     Face* addFace(S32 index, S32 count, F32 scaleU, S16 faceID, bool flat);
 
 protected:
-    bool          mOpen;
-    bool          mConcave;
-    bool          mDirty;
+    bool          mOpen{false};
+    bool          mConcave{false};
+    bool          mDirty{true};
 
-    S32           mTotalOut;
-    S32           mTotal;
+    S32           mTotalOut{0};
+    S32           mTotal{2};
 };
 
 //-------------------------------------------------------------------
@@ -783,13 +776,7 @@ public:
     };
 
 public:
-    LLPath()
-        : mOpen(false),
-          mTotal(0),
-          mDirty(true),
-          mStep(1)
-    {
-    }
+    LLPath() = default;
 
     virtual ~LLPath();
 
@@ -814,10 +801,10 @@ public:
     LLAlignedArray<PathPt, 64> mPath;
 
 protected:
-    bool          mOpen;
-    S32           mTotal;
-    bool          mDirty;
-    F32           mStep;
+    bool          mOpen{false};
+    S32           mTotal{0};
+    bool          mDirty{true};
+    F32           mStep{1};
 };
 
 class LLDynamicPath : public LLPath
@@ -825,7 +812,7 @@ class LLDynamicPath : public LLPath
 public:
     LLDynamicPath() : LLPath() { }
     /*virtual*/ bool generate(const LLPathParams& params, F32 detail=1.0f, S32 split = 0,
-                              bool is_sculpted = false, S32 sculpt_size = 0);
+                              bool is_sculpted = false, S32 sculpt_size = 0) override;
 };
 
 // Yet another "face" class - caches volume-specific, but not instance-specific data for faces)
@@ -945,53 +932,53 @@ public:
     };
 
 public:
-    S32 mID;
-    U32 mTypeMask;
+    S32 mID{0};
+    U32 mTypeMask{0};
 
     // Only used for INNER/OUTER faces
-    S32 mBeginS;
-    S32 mBeginT;
-    S32 mNumS;
-    S32 mNumT;
+    S32 mBeginS{0};
+    S32 mBeginT{0};
+    S32 mNumS{0};
+    S32 mNumT{0};
 
     LLVector4a* mExtents; //minimum and maximum point of face
     LLVector4a* mCenter;
     LLVector2   mTexCoordExtents[2]; //minimum and maximum of texture coordinates of the face.
 
-    S32 mNumVertices; // num vertices == num normals == num texcoords
-    S32 mNumAllocatedVertices;
-    S32 mNumIndices;
+    S32 mNumVertices{0}; // num vertices == num normals == num texcoords
+    S32 mNumAllocatedVertices{0};
+    S32 mNumIndices{0};
 
-    LLVector4a* mPositions; // Contains vertices, nortmals and texcoords
-    LLVector4a* mNormals; // pointer into mPositions
-    LLVector4a* mTangents;
-    LLVector2*  mTexCoords; // pointer into mPositions
+    LLVector4a* mPositions{nullptr}; // Contains vertices, nortmals and texcoords
+    LLVector4a* mNormals{nullptr}; // pointer into mPositions
+    LLVector4a* mTangents{nullptr};
+    LLVector2*  mTexCoords{nullptr}; // pointer into mPositions
 
     // mIndices contains mNumIndices amount of elements.
     // It contains triangles, each 3 indices describe one triangle.
     // If mIndices contains {0, 2, 3, 1, 2, 4}, it means there
     // are two triangles {0, 2, 3} and {1, 2, 4} with values being
     // indexes for mPositions/mNormals/mTexCoords
-    U16* mIndices;
+    U16* mIndices{nullptr};
 
     //list of skin weights for rigged volumes
     // format is mWeights[vertex_index].mV[influence] = <joint_index>.<weight>
     // mWeights.size() should be empty or match mVertices.size()
-    LLVector4a* mWeights;
+    LLVector4a* mWeights{nullptr};
 
 #if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
-    LLVector4a* mJustWeights;
-    U8* mJointIndices;
+    LLVector4a* mJustWeights{nullptr};
+    U8* mJointIndices{nullptr};
 #endif
 
-    mutable bool mWeightsScrubbed;
+    mutable bool mWeightsScrubbed{false};
 
     // Which joints are rigged to, and the bounding box of any rigged
     // vertices per joint.
     LLJointRiggingInfoTab mJointRiggingInfoTab;
 
     //whether or not face has been cache optimized
-    bool mOptimized;
+    bool mOptimized{false};
 
     // if this is a mesh asset, scale and translation that were applied
     // when encoding the source mesh into a unit cube
@@ -999,8 +986,8 @@ public:
     LLVector3 mNormalizedScale = LLVector3(1,1,1);
 
 private:
-    LLVolumeOctree* mOctree;
-    LLVolumeTriangle* mOctreeTriangles;
+    LLVolumeOctree* mOctree{nullptr};
+    LLVolumeTriangle* mOctreeTriangles{nullptr};
 
     bool createUnCutCubeCap(LLVolume* volume, bool partial_build = false);
     bool createCap(LLVolume* volume, bool partial_build = false);
@@ -1012,7 +999,7 @@ class LLVolume : public LLRefCount
     friend class LLVolumeLODGroup;
 
 protected:
-    virtual ~LLVolume(); // use unref
+    ~LLVolume() override; // use unref
 
 public:
     typedef std::vector<LLVolumeFace> face_list_t;
@@ -1161,7 +1148,7 @@ public:
     S32 mNumHullIndices;
 
 private:
-    struct TrianglesPerLODCache *mTrianglesCache;
+    struct TrianglesPerLODCache *mTrianglesCache{nullptr};
 };
 
 std::ostream& operator<<(std::ostream &s, const LLVolumeParams &volume_params);

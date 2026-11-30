@@ -123,7 +123,7 @@ void LLSphere::collapse(std::vector<LLSphere>& sphere_list)
             }
             else if (first_itr->contains(*second_itr))
             {
-                sphere_list.erase(second_itr++);
+                second_itr = sphere_list.erase(second_itr);
             }
             else
             {
@@ -133,7 +133,7 @@ void LLSphere::collapse(std::vector<LLSphere>& sphere_list)
 
         if (delete_from_front)
         {
-            sphere_list.erase(first_itr++);
+            first_itr = sphere_list.erase(first_itr);
         }
         else
         {

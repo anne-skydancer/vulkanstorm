@@ -307,14 +307,12 @@ bool ray_cylinder(const LLVector3 &ray_point, const LLVector3 &ray_direction,
             // ray_point is inside the cylinder
             // so we store the exiting intersection
             intersection = ray_point + out * ray_direction;
-            shortest_distance = out;
         }
         else
         {
             // ray hit cylinder from outside
             // so we store the entering intersection
             intersection = ray_point + in * ray_direction;
-            shortest_distance = in;
         }
 
         // calculate the normal at intersection

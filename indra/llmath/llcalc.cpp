@@ -84,7 +84,7 @@ const char* LLCalc::TEX_GLOW = "GLOW";
 
 LLCalc* LLCalc::sInstance = NULL;
 
-LLCalc::LLCalc() : mLastErrorPos(0)
+LLCalc::LLCalc()
 {
     // Init table of constants
     mConstants["PI"] = F_PI;
@@ -98,9 +98,7 @@ LLCalc::LLCalc() : mLastErrorPos(0)
     mConstants["GRAVITY"] = GRAVITY;
 }
 
-LLCalc::~LLCalc()
-{
-}
+LLCalc::~LLCalc() = default;
 
 //static
 void LLCalc::cleanUp()

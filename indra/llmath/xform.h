@@ -145,7 +145,7 @@ class LLXformMatrix : public LLXform
 {
 public:
     LLXformMatrix() : LLXform() {};
-    virtual ~LLXformMatrix();
+    ~LLXformMatrix() override;
 
     const LLMatrix4&    getWorldMatrix() const      { return mWorldMatrix; }
     void setWorldMatrix (const LLMatrix4& mat)   { mWorldMatrix = mat; }
