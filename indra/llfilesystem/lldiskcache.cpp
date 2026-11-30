@@ -385,7 +385,7 @@ const std::string LLDiskCache::getCacheInfo()
 // The list is a set (duplicates collapse); it is not otherwise validated.
 std::shared_ptr<const LLDiskCache::skip_set_t> LLDiskCache::getSkipList() const
 {
-    std::lock_guard<std::mutex> lock(mSkipListMutex);
+    std::scoped_lock lock(mSkipListMutex);
     return mSkipList;
 }
 
@@ -442,7 +442,7 @@ void LLDiskCache::prepopulateCacheWithStatic()
         }
     }
 
-    std::lock_guard<std::mutex> lock(mSkipListMutex);
+    std::scoped_lock lock(mSkipListMutex);
     mSkipList = std::move(new_skip_list);
 }
 // </FS:Beq>
