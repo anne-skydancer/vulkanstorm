@@ -56,7 +56,7 @@ class LLMatrix3
     public:
         F32 mMatrix[NUM_VALUES_IN_MAT3][NUM_VALUES_IN_MAT3];
 
-        LLMatrix3();                            // Initializes Matrix to identity matrix
+        LLMatrix3();                                // Initializes Matrix to identity matrix
         explicit LLMatrix3(const F32 *mat);                 // Initializes Matrix to values in mat
         explicit LLMatrix3(const LLQuaternion &q);          // Initializes Matrix with rotation q
 

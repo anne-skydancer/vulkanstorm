@@ -295,25 +295,34 @@ inline F32 LLColor4U::magVecSquared() const
 
 inline LLColor4U operator+(const LLColor4U& a, const LLColor4U& b)
 {
-    return {static_cast<U8>(a.mV[VRED] + b.mV[VRED]), static_cast<U8>(a.mV[VGREEN] + b.mV[VGREEN]), static_cast<U8>(a.mV[VBLUE] + b.mV[VBLUE]), static_cast<U8>(a.mV[VALPHA] + b.mV[VALPHA])};
+    return {static_cast<U8>(a.mV[VRED] + b.mV[VRED]),
+            static_cast<U8>(a.mV[VGREEN] + b.mV[VGREEN]),
+            static_cast<U8>(a.mV[VBLUE] + b.mV[VBLUE]),
+            static_cast<U8>(a.mV[VALPHA] + b.mV[VALPHA])};
 }
 
 inline LLColor4U operator-(const LLColor4U& a, const LLColor4U& b)
 {
-    return {static_cast<U8>(a.mV[VRED] - b.mV[VRED]), static_cast<U8>(a.mV[VGREEN] - b.mV[VGREEN]), static_cast<U8>(a.mV[VBLUE] - b.mV[VBLUE]), static_cast<U8>(a.mV[VALPHA] - b.mV[VALPHA])};
+    return {static_cast<U8>(a.mV[VRED] - b.mV[VRED]),
+            static_cast<U8>(a.mV[VGREEN] - b.mV[VGREEN]),
+            static_cast<U8>(a.mV[VBLUE] - b.mV[VBLUE]),
+            static_cast<U8>(a.mV[VALPHA] - b.mV[VALPHA])};
 }
 
 inline LLColor4U operator*(const LLColor4U& a, const LLColor4U& b)
 {
-    return {static_cast<U8>(a.mV[VRED] * b.mV[VRED]), static_cast<U8>(a.mV[VGREEN] * b.mV[VGREEN]), static_cast<U8>(a.mV[VBLUE] * b.mV[VBLUE]), static_cast<U8>(a.mV[VALPHA] * b.mV[VALPHA])};
+    return {static_cast<U8>(a.mV[VRED] * b.mV[VRED]),
+            static_cast<U8>(a.mV[VGREEN] * b.mV[VGREEN]),
+            static_cast<U8>(a.mV[VBLUE] * b.mV[VBLUE]),
+            static_cast<U8>(a.mV[VALPHA] * b.mV[VALPHA])};
 }
 
 inline LLColor4U LLColor4U::addClampMax(const LLColor4U& color)
 {
-    return {static_cast<U8>(llmin((S32)mV[VRED] + color.mV[VRED], 255)),
-                     static_cast<U8>(llmin((S32)mV[VGREEN] + color.mV[VGREEN], 255)),
-                     static_cast<U8>(llmin((S32)mV[VBLUE] + color.mV[VBLUE], 255)),
-                     static_cast<U8>(llmin((S32)mV[VALPHA] + color.mV[VALPHA], 255))};
+    return {static_cast<U8>(llmin(static_cast<S32>(mV[VRED]) + color.mV[VRED], 255)),
+            static_cast<U8>(llmin(static_cast<S32>(mV[VGREEN]) + color.mV[VGREEN], 255)),
+            static_cast<U8>(llmin(static_cast<S32>(mV[VBLUE]) + color.mV[VBLUE], 255)),
+            static_cast<U8>(llmin(static_cast<S32>(mV[VALPHA]) + color.mV[VALPHA], 255))};
 }
 
 inline LLColor4U LLColor4U::multAll(const F32 k)

@@ -257,7 +257,7 @@ const LLVector3& LLVector3::scaleVec(const LLVector3& vec)
 
 LLVector3 LLVector3::scaledVec(const LLVector3& vec) const
 {
-    auto ret = LLVector3(*this);
+    LLVector3 ret(*this);
     ret.scaleVec(vec);
     return ret;
 }

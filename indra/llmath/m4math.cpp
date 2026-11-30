@@ -668,24 +668,24 @@ LLVector4 operator*(const LLVector4 &a, const LLMatrix4 &b)
 {
     // Operate "to the left" on row-vector a
     return {a.mV[VX] * b.mMatrix[VX][VX] +
-                     a.mV[VY] * b.mMatrix[VY][VX] +
-                     a.mV[VZ] * b.mMatrix[VZ][VX] +
-                     a.mV[VW] * b.mMatrix[VW][VX],
+            a.mV[VY] * b.mMatrix[VY][VX] +
+            a.mV[VZ] * b.mMatrix[VZ][VX] +
+            a.mV[VW] * b.mMatrix[VW][VX],
 
-                     a.mV[VX] * b.mMatrix[VX][VY] +
-                     a.mV[VY] * b.mMatrix[VY][VY] +
-                     a.mV[VZ] * b.mMatrix[VZ][VY] +
-                     a.mV[VW] * b.mMatrix[VW][VY],
+            a.mV[VX] * b.mMatrix[VX][VY] +
+            a.mV[VY] * b.mMatrix[VY][VY] +
+            a.mV[VZ] * b.mMatrix[VZ][VY] +
+            a.mV[VW] * b.mMatrix[VW][VY],
 
-                     a.mV[VX] * b.mMatrix[VX][VZ] +
-                     a.mV[VY] * b.mMatrix[VY][VZ] +
-                     a.mV[VZ] * b.mMatrix[VZ][VZ] +
-                     a.mV[VW] * b.mMatrix[VW][VZ],
+            a.mV[VX] * b.mMatrix[VX][VZ] +
+            a.mV[VY] * b.mMatrix[VY][VZ] +
+            a.mV[VZ] * b.mMatrix[VZ][VZ] +
+            a.mV[VW] * b.mMatrix[VW][VZ],
 
-                     a.mV[VX] * b.mMatrix[VX][VW] +
-                     a.mV[VY] * b.mMatrix[VY][VW] +
-                     a.mV[VZ] * b.mMatrix[VZ][VW] +
-                     a.mV[VW] * b.mMatrix[VW][VW]};
+            a.mV[VX] * b.mMatrix[VX][VW] +
+            a.mV[VY] * b.mMatrix[VY][VW] +
+            a.mV[VZ] * b.mMatrix[VZ][VW] +
+            a.mV[VW] * b.mMatrix[VW][VW]};
 }
 
 LLVector4 rotate_vector(const LLVector4 &a, const LLMatrix4 &b)

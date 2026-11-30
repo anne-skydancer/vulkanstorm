@@ -120,8 +120,7 @@ void LLOctreeTriangleRayIntersect::traverse(const LLOctreeNode<LLVolumeTriangle,
 
 void LLOctreeTriangleRayIntersect::visit(const LLOctreeNode<LLVolumeTriangle, LLVolumeTriangle*>* node)
 {
-    for (auto iter =
-            node->getDataBegin(); iter != node->getDataEnd(); ++iter)
+    for (auto iter = node->getDataBegin(); iter != node->getDataEnd(); ++iter)
     {
         const LLVolumeTriangle* tri = *iter;
 
@@ -252,8 +251,7 @@ void LLVolumeOctreeValidate::visit(const LLOctreeNode<LLVolumeTriangle, LLVolume
     }
 
     //children fit, check data
-    for (auto iter = branch->getDataBegin();
-            iter != branch->getDataEnd(); ++iter)
+    for (auto iter = branch->getDataBegin(); iter != branch->getDataEnd(); ++iter)
     {
         const LLVolumeTriangle* tri = *iter;
 

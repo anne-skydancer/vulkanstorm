@@ -576,9 +576,9 @@ inline F32 distVec_squared(const LLColor4& a, const LLColor4& b)
 inline LLColor4 lerp(const LLColor4& a, const LLColor4& b, F32 u)
 {
     return {a.mV[VRED] + (b.mV[VRED] - a.mV[VRED]) * u,
-                    a.mV[VGREEN] + (b.mV[VGREEN] - a.mV[VGREEN]) * u,
-                    a.mV[VBLUE] + (b.mV[VBLUE] - a.mV[VBLUE]) * u,
-                    a.mV[VALPHA] + (b.mV[VALPHA] - a.mV[VALPHA]) * u};
+            a.mV[VGREEN] + (b.mV[VGREEN] - a.mV[VGREEN]) * u,
+            a.mV[VBLUE] + (b.mV[VBLUE] - a.mV[VBLUE]) * u,
+            a.mV[VALPHA] + (b.mV[VALPHA] - a.mV[VALPHA]) * u};
 }
 
 inline bool LLColor4::operator<(const LLColor4& rhs) const

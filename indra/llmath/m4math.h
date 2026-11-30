@@ -185,8 +185,8 @@ public:
     // Get properties of a matrix
     //
 
-    F32          determinant() const;                       // Return determinant
-    LLQuaternion quaternion() const;            // Returns quaternion
+    F32          determinant() const;                           // Return determinant
+    LLQuaternion quaternion() const;                // Returns quaternion
 
     LLVector4 getFwdRow4() const;
     LLVector4 getLeftRow4() const;
