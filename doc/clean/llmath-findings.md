@@ -116,13 +116,17 @@ in code the Linux build does not compile were reached too), then reviewed by han
 | `modernize-use-auto` | 48 | `auto` for casts to a pointer type, `new`, and iterators from `find()`/`begin()`. |
 | `modernize-use-designated-initializers` | 5 | The `meshopt_Stream` initializers in `LLVolumeFace::cacheOptimize` name `.data`, `.size`, `.stride`. |
 
+The tool's output `using EChangedFlags = enum ...` and `using eDName = enum ...` is kept as it is.
+
+The identical-compiled-code proof is Linux/GCC only. The auditor additionally parsed the 28 changed headers with clang-cl for Windows (syntax only).
+
 ## Dropped or left, with the reason
 
 | Site | Count | Why |
 |---|---|---|
-| `return mikk::float3(...)` in `MikktData` (`llvolume.cpp`) | 3 | **Differs** in the compiled-code check (`generateSharedVerticesIndexList_impl`): the compiled code of the braced form is not the same as that of the constructor call (the cause was not investigated further). Dropped. |
-| `LLColor4::operator LLColor4U` (`v4color.cpp`) | 1 | **Differs** (the object for `v4color.cpp`): the four arguments of the constructor call are evaluated in an unspecified order, in a braced list from left to right, and the arguments call `ll_round`. Dropped, so the evaluation order stays as the compiler chose it. |
-| `#include "math.h"` in `raytrace.cpp` | 1 | **Differs** (`ray_sphere`, `ray_pyramid`, `ray_cylinder` and others): the object differs; the likely cause is that `<cmath>` changes which overload an unqualified `sqrt` or similar call picks for a float argument (not checked further). Dropped. |
+| `return mikk::float3(...)` in `MikktData` (`llvolume.cpp`) | 3 | Only `GetTexCoord` (three arguments) differed in the auditor's repro with the real mikk headers: GCC evaluated the constructor's arguments right to left and a braced list is evaluated left to right, so two loads swap; no value changes. The two single-argument returns compiled identically in that repro but stay dropped. |
+| `LLColor4::operator LLColor4U` (`v4color.cpp`) | 1 | **Differs** (the object for `v4color.cpp`), same cause as above by a stand-alone repro, not checked on the real object: the four arguments of the constructor call are evaluated in an order the compiler chose, a braced list left to right. The arguments are pure (`ll_round`), so no value changes. Dropped. |
+| `#include "math.h"` in `raytrace.cpp` | 1 | **Differs** (`ray_sphere`, `ray_pyramid`, `ray_cylinder` and others). libstdc++'s `math.h` wrapper brings the float overloads of `sqrt` and `fabs` into the global namespace and `<cmath>` alone does not (repro with GCC 16.2: single-precision with the first, double with the second). Restoring the change is not a style change: `fabs(sqrt(x)/y)` at `raytrace.cpp:294` gives a different float for about 22 % of 49.6 million random input pairs (11,065,045), while `sqrt` alone gave the same float for all of them. It is not established that this explains every function that differed. Dropped. **Open, not fixed here:** inline members of `v3math.h` call unqualified `sqrt`/`fabs` (lines 308, 332, 484, 597), so their meaning depends on which header a file included first (`raytrace.cpp` and `llinterp.h` include `math.h`). To be settled in a behaviour change of its own, with every caller checked. |
 | `nd/ndoctreelog.cpp` namespace | 1 | **Unproven**: re-indenting the block changed two lines of the `LL_WINDOWS` branch (`gmtime_s`), which the Linux build does not compile. The header's concatenation is kept. |
 | `modernize-use-auto` in `llmath.h` (`VEC_TYPE min = (VEC_TYPE)...` in a template, 2) | 2 | The type is a template parameter that is the numeric or vector type the reader needs; `auto` would hide it. Left. |
 | `modernize-return-braced-init-list` without a fix-it | 22 | In `v3math.h`, `v3dmath.h`, `llquaternion.cpp`, `llsphere.cpp`, `llbboxlocal.cpp`, `m3math.cpp`, `llcamera.cpp` and `v4math.cpp` the tool reports the finding but offers no fix (several of these classes have `explicit` constructors). Not rewritten by hand. Left. |
