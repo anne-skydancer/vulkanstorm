@@ -92,9 +92,7 @@ LLDir::LLDir()
 {
 }
 
-LLDir::~LLDir()
-{
-}
+LLDir::~LLDir() = default;
 
 namespace
 {
