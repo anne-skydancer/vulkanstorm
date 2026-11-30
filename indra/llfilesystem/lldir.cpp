@@ -484,7 +484,7 @@ const std::string &LLDir::getSoundCacheDir() const
 
 static std::string ELLPathToString(ELLPath location)
 {
-    typedef std::map<ELLPath, const char*> ELLPathMap;
+    using ELLPathMap = std::map<ELLPath, const char*>;
 #define ENT(symbol) { symbol, #symbol }
     static const ELLPathMap sMap = {
         ENT(LL_PATH_NONE),
@@ -776,7 +776,7 @@ void LLDir::walkSearchSkinDirs(const std::string& subdir,
     }
 }
 
-typedef std::map<std::string, std::string> StringMap;
+using StringMap = std::map<std::string, std::string>;
 std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
                                                      const std::string& filename,
                                                      ESkinConstraint constraint) const

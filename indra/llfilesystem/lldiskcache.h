@@ -211,7 +211,7 @@ class LLDiskCache :
         // <FS:Beq/> "static" untouchable assets that should never be purged. The set is immutable once
         // published: prepopulateCacheWithStatic() (main thread) builds a new one and swaps it in under
         // mSkipListMutex, purge() (purge thread) takes a snapshot of the pointer under the same mutex.
-        typedef std::unordered_set<std::string> skip_set_t;
+        using skip_set_t = std::unordered_set<std::string>;
         std::shared_ptr<const skip_set_t> getSkipList() const;
         mutable std::mutex mSkipListMutex;
         std::shared_ptr<const skip_set_t> mSkipList{ std::make_shared<const skip_set_t>() };
