@@ -346,8 +346,8 @@ protected:
         std::string mName;
         mutable bool mExists;
 
-        SkinDirFile( std::string const &aName, bool aExists )
-        : mName( aName )
+        SkinDirFile( std::string aName, bool aExists )
+        : mName( std::move(aName) )
         , mExists( aExists )
         {   }
 
