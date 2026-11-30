@@ -468,12 +468,12 @@ inline LLVector3 operator-(const LLVector3& a)
 inline LLVector3::operator glm::vec3() const
 {
     // Do not use glm::make_vec3 it can result in a buffer overrun on some platforms due to glm::vec3 being a simd vector internally
-    return glm::vec3(mV[VX], mV[VY], mV[VZ]);
+    return {mV[VX], mV[VY], mV[VZ]};
 }
 
 inline LLVector3::operator glm::vec4() const
 {
-    return glm::vec4(mV[VX], mV[VY], mV[VZ], 1.f);
+    return {mV[VX], mV[VY], mV[VZ], 1.f};
 }
 
 inline F32 dist_vec(const LLVector3& a, const LLVector3& b)

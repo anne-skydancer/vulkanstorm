@@ -382,24 +382,24 @@ inline F32  operator*(const LLVector4& a, const LLVector4& b)
 
 inline LLVector4 operator%(const LLVector4& a, const LLVector4& b)
 {
-    return LLVector4(a.mV[VY]*b.mV[VZ] - b.mV[VY]*a.mV[VZ], a.mV[VZ]*b.mV[VX] - b.mV[VZ]*a.mV[VX], a.mV[VX]*b.mV[VY] - b.mV[VX]*a.mV[VY]);
+    return {a.mV[VY]*b.mV[VZ] - b.mV[VY]*a.mV[VZ], a.mV[VZ]*b.mV[VX] - b.mV[VZ]*a.mV[VX], a.mV[VX]*b.mV[VY] - b.mV[VX]*a.mV[VY]};
 }
 
 inline LLVector4 operator/(const LLVector4& a, F32 k)
 {
     F32 t = 1.f / k;
-    return LLVector4( a.mV[VX] * t, a.mV[VY] * t, a.mV[VZ] * t );
+    return { a.mV[VX] * t, a.mV[VY] * t, a.mV[VZ] * t };
 }
 
 
 inline LLVector4 operator*(const LLVector4& a, F32 k)
 {
-    return LLVector4( a.mV[VX] * k, a.mV[VY] * k, a.mV[VZ] * k );
+    return { a.mV[VX] * k, a.mV[VY] * k, a.mV[VZ] * k };
 }
 
 inline LLVector4 operator*(F32 k, const LLVector4& a)
 {
-    return LLVector4( a.mV[VX] * k, a.mV[VY] * k, a.mV[VZ] * k );
+    return { a.mV[VX] * k, a.mV[VY] * k, a.mV[VZ] * k };
 }
 
 inline bool operator==(const LLVector4& a, const LLVector4& b)
@@ -455,7 +455,7 @@ inline const LLVector4& operator/=(LLVector4& a, F32 k)
 
 inline LLVector4 operator-(const LLVector4& a)
 {
-    return LLVector4( -a.mV[VX], -a.mV[VY], -a.mV[VZ] );
+    return { -a.mV[VX], -a.mV[VY], -a.mV[VZ] };
 }
 
 // [RLVa:KB] - RlvBehaviourModifierCompMin/Max
@@ -467,7 +467,7 @@ inline bool operator<(const LLVector4& lhs, const LLVector4& rhs)
 
 inline LLVector4::operator glm::vec3() const
 {
-    return glm::vec3(mV[VX], mV[VY], mV[VZ]);
+    return {mV[VX], mV[VY], mV[VZ]};
 }
 
 inline LLVector4::operator glm::vec4() const
@@ -489,11 +489,11 @@ inline F32 dist_vec_squared(const LLVector4& a, const LLVector4& b)
 
 inline LLVector4 lerp(const LLVector4& a, const LLVector4& b, F32 u)
 {
-    return LLVector4(
+    return {
         a.mV[VX] + (b.mV[VX] - a.mV[VX]) * u,
         a.mV[VY] + (b.mV[VY] - a.mV[VY]) * u,
         a.mV[VZ] + (b.mV[VZ] - a.mV[VZ]) * u,
-        a.mV[VW] + (b.mV[VW] - a.mV[VW]) * u);
+        a.mV[VW] + (b.mV[VW] - a.mV[VW]) * u};
 }
 
 inline F32 LLVector4::normalize()

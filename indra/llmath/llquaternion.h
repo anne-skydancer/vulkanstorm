@@ -415,51 +415,51 @@ inline const LLQuaternion& LLQuaternion::transQuat()
 
 inline LLQuaternion     operator+(const LLQuaternion &a, const LLQuaternion &b)
 {
-    return LLQuaternion(
+    return {
         a.mQ[VX] + b.mQ[VX],
         a.mQ[VY] + b.mQ[VY],
         a.mQ[VZ] + b.mQ[VZ],
-        a.mQ[VW] + b.mQ[VW] );
+        a.mQ[VW] + b.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator-(const LLQuaternion &a, const LLQuaternion &b)
 {
-    return LLQuaternion(
+    return {
         a.mQ[VX] - b.mQ[VX],
         a.mQ[VY] - b.mQ[VY],
         a.mQ[VZ] - b.mQ[VZ],
-        a.mQ[VW] - b.mQ[VW] );
+        a.mQ[VW] - b.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator-(const LLQuaternion &a)
 {
-    return LLQuaternion(
+    return {
         -a.mQ[VX],
         -a.mQ[VY],
         -a.mQ[VZ],
-        -a.mQ[VW] );
+        -a.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator*(F32 a, const LLQuaternion &q)
 {
-    return LLQuaternion(
+    return {
         a * q.mQ[VX],
         a * q.mQ[VY],
         a * q.mQ[VZ],
-        a * q.mQ[VW] );
+        a * q.mQ[VW] };
 }
 
 
 inline LLQuaternion     operator*(const LLQuaternion &q, F32 a)
 {
-    return LLQuaternion(
+    return {
         a * q.mQ[VX],
         a * q.mQ[VY],
         a * q.mQ[VZ],
-        a * q.mQ[VW] );
+        a * q.mQ[VW] };
 }
 
 inline LLQuaternion operator~(const LLQuaternion &a)
