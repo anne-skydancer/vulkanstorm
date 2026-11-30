@@ -407,7 +407,9 @@ void LLDiskCache::prepopulateCacheWithStatic()
             const auto assets_to_copy = gDirUtilp->getFilesInDir(from_folder);
             for (const auto& file_name : assets_to_copy)
             {
-                const std::string from_asset_file = from_folder + gDirUtilp->getDirDelimiter() + file_name;
+                std::string from_asset_file = from_folder;
+                from_asset_file += gDirUtilp->getDirDelimiter();
+                from_asset_file += file_name;
                 // we store static assets as UUID.asset_type the asset_type is not used in the current simple cache format
                 const std::string base_name{ gDirUtilp->getBaseFileName(from_asset_file, true) };
                 if (!LLUUID::validate(base_name))
