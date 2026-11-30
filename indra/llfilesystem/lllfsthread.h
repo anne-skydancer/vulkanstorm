@@ -54,7 +54,7 @@ public:
     class Responder : public LLThreadSafeRefCount
     {
     protected:
-        ~Responder();
+        ~Responder() override;
     public:
         virtual void completed(S32 bytes) = 0;
     };
@@ -62,7 +62,7 @@ public:
     class Request : public QueuedRequest
     {
     protected:
-        virtual ~Request(); // use deleteRequest()
+        ~Request() override; // use deleteRequest()
 
     public:
         Request(LLLFSThread* thread,
@@ -92,9 +92,9 @@ public:
             return mFileName;
         }
 
-        /*virtual*/ bool processRequest();
-        /*virtual*/ void finishRequest(bool completed);
-        /*virtual*/ void deleteRequest();
+        bool processRequest() override;
+        void finishRequest(bool completed) override;
+        void deleteRequest() override;
 
     private:
         LLLFSThread* mThread;
@@ -113,7 +113,7 @@ public:
     //------------------------------------------------------------------------
 public:
     LLLFSThread(bool threaded = true);
-    ~LLLFSThread();
+    ~LLLFSThread() override;
 
     // Return a Request handle
     handle_t read(const std::string& filename,  /* Flawfinder: ignore */

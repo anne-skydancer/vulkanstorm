@@ -37,17 +37,17 @@ class LLDir_Win32 : public LLDir
 {
 public:
     LLDir_Win32();
-    virtual ~LLDir_Win32();
+    ~LLDir_Win32() override;
 
-    /*virtual*/ void initAppDirs(const std::string &app_name,
-        const std::string& app_read_only_data_dir);
+    void initAppDirs(const std::string &app_name,
+        const std::string& app_read_only_data_dir) override;
 
-    /*virtual*/ std::string getCurPath();
-    /*virtual*/ U32 countFilesInDir(const std::string &dirname, const std::string &mask);
-    /*virtual*/ bool fileExists(const std::string &filename) const;
-    /*virtual*/ bool getNextFileInDir(const std::string &dirname, const std::string &mask, std::string &fname); //FS:LGG  for LGG's particle beam
-    /*virtual*/ std::string getLLPluginLauncher();
-    /*virtual*/ std::string getLLPluginFilename(std::string base_name);
+    std::string getCurPath() override;
+    U32 countFilesInDir(const std::string &dirname, const std::string &mask) override;
+    bool fileExists(const std::string &filename) const override;
+    bool getNextFileInDir(const std::string &dirname, const std::string &mask, std::string &fname) override; //FS:LGG  for LGG's particle beam
+    std::string getLLPluginLauncher() override;
+    std::string getLLPluginFilename(std::string base_name) override;
 
 private:
     void closeDirSearch();

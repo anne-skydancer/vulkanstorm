@@ -113,7 +113,7 @@ class LLDiskCache :
                     // </FS:Beq>
                     );
 
-        virtual ~LLDiskCache() = default;
+        ~LLDiskCache() override = default;
 
     public:
         /**
