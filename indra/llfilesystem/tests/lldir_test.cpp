@@ -817,6 +817,19 @@ namespace tut
         ensure_equals("three .txt files", txt1.size(), 3u);
         ensure("UTF-8 name found", std::find(txt1.begin(), txt1.end(), NON_ASCII_NAME) != txt1.end());
 
+        // at once, with nothing in between: another mask would make a listing that does not restart look right
+        ensure("the same listing again, straight after the first, finds the same files", enumerate(dir, "*.txt") == txt1);
+
+        // two masks with as many files each, the first one left in the middle: the second has its own position
+        std::string first;
+        ensure("a first file", gDirUtilp->getNextFileInDir(dir, "*.txt", first));
+        folder.touch("d.dat");
+        folder.touch("e.dat");
+        ensure_equals("three .dat files, none skipped", enumerate(dir, "*.dat").size(), 3u);
+        boost::system::error_code ec;
+        boost::filesystem::remove(ll_utf8_to_fspath(folder.file("d.dat")), ec);
+        boost::filesystem::remove(ll_utf8_to_fspath(folder.file("e.dat")), ec);
+
         const std::vector<std::string> dat = enumerate(dir, "*.dat");
         ensure("the other mask has its own files", dat == std::vector<std::string>{ "c.dat" });
 
