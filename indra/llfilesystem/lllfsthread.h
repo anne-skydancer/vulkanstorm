@@ -45,9 +45,7 @@ class LLLFSThread : public LLQueuedThread
 public:
     enum operation_t {
         FILE_READ,
-        FILE_WRITE,
-        FILE_RENAME,
-        FILE_REMOVE
+        FILE_WRITE
     };
 
     //------------------------------------------------------------------------

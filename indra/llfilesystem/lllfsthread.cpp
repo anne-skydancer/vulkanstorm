@@ -117,7 +117,7 @@ LLLFSThread::handle_t LLLFSThread::write(const std::string& filename,
     bool res = addRequest(req);
     if (!res)
     {
-        LL_ERRS() << "LLLFSThread::read called after LLLFSThread::cleanupClass()" << LL_ENDL;
+        LL_ERRS() << "LLLFSThread::write called after LLLFSThread::cleanupClass()" << LL_ENDL;
     }
 
     return handle;
@@ -196,7 +196,12 @@ bool LLLFSThread::Request::processRequest()
             off = infile.seek(APR_END, 0);
         else
             off = infile.seek(APR_SET, mOffset);
-        llassert_always(off >= 0);
+        if (off < 0)
+        {
+            LL_WARNS() << "LLLFS: Unable to read file (seek failed): " << mFileName << LL_ENDL;
+            mBytesRead = 0; // fail
+            return true;
+        }
         mBytesRead = infile.read(mBuffer, mBytes );
         complete = true;
 //      LL_INFOS() << "LLLFSThread::READ:" << mFileName << " Bytes: " << mBytesRead << LL_ENDL;
@@ -206,6 +211,8 @@ bool LLLFSThread::Request::processRequest()
         apr_int32_t flags = APR_CREATE|APR_WRITE|APR_BINARY;
         if (mOffset < 0)
             flags |= APR_APPEND;
+        else if (mOffset == 0)
+            flags |= APR_TRUNCATE; // the whole file is written: a shorter one must not keep the tail of the old one
         LLAPRFile outfile ; // auto-closes
         outfile.open(mFileName, flags, mThread->getLocalAPRFilePool());
         if (!outfile.getFileHandle())
