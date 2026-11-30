@@ -5838,11 +5838,11 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
         //re-weld
         meshopt_Stream mos[] =
         {
-            { data.p.data(), sizeof(LLVector3), sizeof(LLVector3) },
-            { data.n.data(), sizeof(LLVector3), sizeof(LLVector3) },
-            { data.t.data(), sizeof(LLVector4), sizeof(LLVector4) },
-            { data.tc.data(), sizeof(LLVector2), sizeof(LLVector2) },
-            { data.w.data(), sizeof(LLVector4), sizeof(LLVector4) }
+            { .data = data.p.data(), .size = sizeof(LLVector3), .stride = sizeof(LLVector3) },
+            { .data = data.n.data(), .size = sizeof(LLVector3), .stride = sizeof(LLVector3) },
+            { .data = data.t.data(), .size = sizeof(LLVector4), .stride = sizeof(LLVector4) },
+            { .data = data.tc.data(), .size = sizeof(LLVector2), .stride = sizeof(LLVector2) },
+            { .data = data.w.data(), .size = sizeof(LLVector4), .stride = sizeof(LLVector4) }
         };
 
         std::vector<U32> remap;
