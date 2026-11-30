@@ -50,6 +50,7 @@ public:
     /*virtual*/ std::string getLLPluginFilename(std::string base_name);
 
 private:
+    void closeDirSearch();
     void* mDirSearch_h{ nullptr };
     std::wstring mCurrentDir;
 };
