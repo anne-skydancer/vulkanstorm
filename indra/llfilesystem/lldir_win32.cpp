@@ -34,16 +34,13 @@
 #include "stringize.h"
 #include "llfile.h"
 #include <shlobj.h>
+#include <algorithm>
 #include <fstream>
 
 #include <direct.h>
 #include <errno.h>
 #include <sys/types.h>
 #include <sys/stat.h>
-
-// Utility stuff to get versions of the sh
-#define PACKVERSION(major,minor) MAKELONG(minor,major)
-DWORD GetDllVersion(LPCTSTR lpszDllName);
 
 namespace
 { // anonymous
@@ -92,12 +89,58 @@ namespace
 
 #define PRELOG(expression) prelog(STRINGIZE(expression))
 
+namespace
+{
+    // The text that a Win32 function of the GetModuleFileName, GetTempPath, GetCurrentDirectory kind gives: fn(size,
+    // buffer) returns the length written, 0 on failure, or (when the buffer is too small) the size needed or the size
+    // given. The buffer grows until the result fits; it is empty on failure. Runs during static initialisation, so
+    // nothing here may depend on another global.
+    template <typename FN>
+    std::wstring get_win32_string(FN&& fn)
+    {
+        constexpr size_t MAX_CHARS = 65536;
+        std::wstring buffer(MAX_PATH, L'\0');
+        for (;;)
+        {
+            const DWORD length = fn(static_cast<DWORD>(buffer.size()), buffer.data());
+            if (length == 0)
+            {
+                return std::wstring();
+            }
+            if (length < buffer.size())
+            {
+                buffer.resize(length);
+                return buffer;
+            }
+            if (buffer.size() >= MAX_CHARS)
+            {
+                return std::wstring();
+            }
+            buffer.assign(std::max<size_t>(length + 1, buffer.size() * 2), L'\0');
+        }
+    }
+
+    std::wstring module_file_name()
+    {
+        return get_win32_string([](DWORD size, wchar_t* buffer) { return GetModuleFileNameW(nullptr, buffer, size); });
+    }
+
+    std::wstring temp_path()
+    {
+        return get_win32_string([](DWORD size, wchar_t* buffer) { return GetTempPathW(size, buffer); });
+    }
+
+    std::wstring current_directory()
+    {
+        return get_win32_string([](DWORD size, wchar_t* buffer) { return GetCurrentDirectoryW(size, buffer); });
+    }
+}
+
 LLDir_Win32::LLDir_Win32()
 {
     // set this first: used by append() and add() methods
     mDirDelimiter = "\\";
 
-    WCHAR w_str[MAX_PATH];
     // Application Data is where user settings go. We rely on $APPDATA being
     // correct.
     auto APPDATA = LLStringUtil::getoptenv("APPDATA");
@@ -113,7 +156,6 @@ LLDir_Win32::LLDir_Win32()
     if (mOSUserDir.empty() || ! fileExists(mOSUserDir))
     {
         PRELOG("APPDATA does not exist");
-        //HRESULT okay = SHGetFolderPath(NULL, CSIDL_APPDATA, NULL, 0, w_str);
         wchar_t *pwstr = NULL;
         HRESULT okay = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, NULL, &pwstr);
         PRELOG("SHGetKnownFolderPath(FOLDERID_RoamingAppData) returned " << okay);
@@ -124,10 +166,10 @@ LLDir_Win32::LLDir_Win32()
             // Not only that: update our environment so that child processes
             // will see a reasonable value as well.
             _wputenv_s(L"APPDATA", pwstr);
-            // SHGetKnownFolderPath() contract requires us to free pwstr
-            CoTaskMemFree(pwstr);
             PRELOG("mOSUserDir='" << mOSUserDir << "'");
         }
+        // SHGetKnownFolderPath() contract requires us to free pwstr, also when it failed
+        CoTaskMemFree(pwstr);
     }
 
     // We want cache files to go on the local disk, even if the
@@ -149,7 +191,6 @@ LLDir_Win32::LLDir_Win32()
     if (mOSCacheDir.empty() || ! fileExists(mOSCacheDir))
     {
         PRELOG("LOCALAPPDATA does not exist");
-        //HRESULT okay = SHGetFolderPath(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, w_str);
         wchar_t *pwstr = NULL;
         HRESULT okay = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &pwstr);
         PRELOG("SHGetKnownFolderPath(FOLDERID_LocalAppData) returned " << okay);
@@ -160,19 +201,17 @@ LLDir_Win32::LLDir_Win32()
             // Update our environment so that child processes will see a
             // reasonable value as well.
             _wputenv_s(L"LOCALAPPDATA", pwstr);
-            // SHGetKnownFolderPath() contract requires us to free pwstr
-            CoTaskMemFree(pwstr);
             PRELOG("mOSCacheDir='" << mOSCacheDir << "'");
         }
+        // SHGetKnownFolderPath() contract requires us to free pwstr, also when it failed
+        CoTaskMemFree(pwstr);
     }
 
-    if (GetTempPath(MAX_PATH, w_str))
+    std::wstring temp_dir = temp_path();
+    if (!temp_dir.empty())
     {
-        if (wcslen(w_str))  /* Flawfinder: ignore */
-        {
-            w_str[wcslen(w_str)-1] = '\0'; /* Flawfinder: ignore */ // remove trailing slash
-        }
-        mTempDir = ll_convert<std::string>(std::wstring(w_str));
+        temp_dir.pop_back(); // remove trailing slash
+        mTempDir = ll_convert<std::string>(temp_dir);
 
         if (mOSUserDir.empty())
         {
@@ -189,49 +228,13 @@ LLDir_Win32::LLDir_Win32()
         mTempDir = mOSUserDir;
     }
 
-/*==========================================================================*|
-    // Now that we've got mOSUserDir, one way or another, let's see how we did
-    // with our environment variables.
-    {
-        auto report = [this](std::ostream& out){
-            out << "mOSUserDir  = '" << mOSUserDir  << "'\n"
-                << "mOSCacheDir = '" << mOSCacheDir << "'\n"
-                << "mTempDir    = '" << mTempDir    << "'" << std::endl;
-        };
-        int res = LLFile::mkdir(mOSUserDir);
-        if (res == -1)
-        {
-            // If we couldn't even create the directory, just blurt to stderr
-            report(std::cerr);
-        }
-        else
-        {
-            // successfully created logdir, plunk a log file there
-            std::string logfilename(add(mOSUserDir, "lldir.log"));
-            std::ofstream logfile(logfilename.c_str());
-            if (! logfile.is_open())
-            {
-                report(std::cerr);
-            }
-            else
-            {
-                report(logfile);
-            }
-        }
-    }
-|*==========================================================================*/
-
-//  fprintf(stderr, "mTempDir = <%s>",mTempDir);
-
-#if 1
     // Don't use the real app path for now, as we'll have to add parsing to detect if
     // we're in a developer tree, which has a different structure from the installed product.
 
-    S32 size = GetModuleFileName(NULL, w_str, MAX_PATH);
-    if (size)
+    const std::wstring module_name = module_file_name();
+    if (!module_name.empty())
     {
-        w_str[size] = '\0';
-        mExecutablePathAndName = ll_convert<std::string>(std::wstring(w_str));
+        mExecutablePathAndName = ll_convert<std::string>(module_name);
         auto path_end = mExecutablePathAndName.find_last_of('\\');
         if (path_end != std::string::npos)
         {
@@ -242,22 +245,14 @@ LLDir_Win32::LLDir_Win32()
         {
             mExecutableFilename = mExecutablePathAndName;
         }
-        GetCurrentDirectory(MAX_PATH, w_str);
-        mWorkingDir = ll_convert<std::string>(std::wstring(w_str));
-
+        mWorkingDir = ll_convert<std::string>(current_directory());
     }
     else
     {
         LL_WARNS("AppInit") << "Couldn't get APP path, assuming current directory!\n" << LL_ENDL;
-        GetCurrentDirectory(MAX_PATH, w_str);
-        mExecutableDir = ll_convert<std::string>(std::wstring(w_str));
+        mExecutableDir = ll_convert<std::string>(current_directory());
         // Assume it's the current directory
     }
-#else
-    GetCurrentDirectory(MAX_PATH, w_str);
-    mExecutableDir = ll_convert<std::string>(std::wstring(w_str));
-#endif
-
 
     mAppRODataDir = mWorkingDir;
 
@@ -295,6 +290,18 @@ LLDir_Win32::LLDir_Win32()
 
 LLDir_Win32::~LLDir_Win32()
 {
+    closeDirSearch();
+}
+
+// Ends the search that getNextFileInDir() has open, if any; the next call starts again from the beginning.
+void LLDir_Win32::closeDirSearch()
+{
+    if (mDirSearch_h)
+    {
+        FindClose(mDirSearch_h);
+        mDirSearch_h = nullptr;
+    }
+    mCurrentDir.clear();
 }
 
 // Implementation
@@ -373,69 +380,50 @@ U32 LLDir_Win32::countFilesInDir(const std::string &dirname, const std::string &
 // AO: Used by LGG selection beams
 bool LLDir_Win32::getNextFileInDir(const std::string &dirname, const std::string &mask, std::string &fname)
 {
-    bool fileFound = false;
-    fname = "";
+    fname.clear();
 
     WIN32_FIND_DATAW FileData;
-    std::wstring pathname = ll_convert<std::wstring>(dirname) + ll_convert<std::wstring>(mask);
+    const std::wstring pathname = ll_convert<std::wstring>(dirname) + ll_convert<std::wstring>(mask);
 
-    if (pathname != mCurrentDir)
+    bool fileFound = false;
+    if (pathname != mCurrentDir || !mDirSearch_h)
     {
         // different dir specified, close old search
-        if (mCurrentDir[0])
-        {
-            FindClose(mDirSearch_h);
-        }
-        mCurrentDir = pathname;
+        closeDirSearch();
 
-        // and open new one
-        // Check error opening Directory structure
-        if ((mDirSearch_h = FindFirstFile(pathname.c_str(), &FileData)) != INVALID_HANDLE_VALUE)
+        // and open new one. When nothing matches, nothing is remembered: the next call looks again.
+        HANDLE search_h = FindFirstFileW(pathname.c_str(), &FileData);
+        if (search_h == INVALID_HANDLE_VALUE)
         {
-           fileFound = true;
+            return false;
         }
+        mDirSearch_h = search_h;
+        mCurrentDir = pathname;
+        fileFound = true;
     }
 
     // Loop to skip over the current (.) and parent (..) directory entries
     // (apparently returned in Win7 but not XP)
-    do
+    for (;;)
     {
-       if (   fileFound
-           && (  (lstrcmp(FileData.cFileName, (LPCTSTR)TEXT(".")) == 0)
-               ||(lstrcmp(FileData.cFileName, (LPCTSTR)TEXT("..")) == 0)
-               )
-           )
-       {
-          fileFound = false;
-       }
-    } while (   mDirSearch_h != INVALID_HANDLE_VALUE
-             && !fileFound
-             && (fileFound = FindNextFile(mDirSearch_h, &FileData)
-                 )
-             );
-
-    if (!fileFound && GetLastError() == ERROR_NO_MORE_FILES)
-    {
-       // No more files, so reset to beginning of directory
-       FindClose(mDirSearch_h);
-       mCurrentDir[0] = '\000';
+        if (fileFound && wcscmp(FileData.cFileName, L".") != 0 && wcscmp(FileData.cFileName, L"..") != 0)
+        {
+            fname = ll_convert<std::string>(std::wstring(FileData.cFileName));
+            return true;
+        }
+        if (!FindNextFileW(mDirSearch_h, &FileData))
+        {
+            // No more files (or the search broke), so reset to beginning of directory
+            closeDirSearch();
+            return false;
+        }
+        fileFound = true;
     }
-
-    if (fileFound)
-    {
-        // convert from TCHAR to char
-        fname = ll_convert<std::string>(std::wstring(FileData.cFileName));
-    }
-
-    return fileFound;
 }
 
 std::string LLDir_Win32::getCurPath()
 {
-    WCHAR w_str[MAX_PATH];
-    GetCurrentDirectory(MAX_PATH, w_str);
-
-    return ll_convert<std::string>(std::wstring(w_str));
+    return ll_convert<std::string>(current_directory());
 }
 
 
@@ -467,53 +455,6 @@ bool LLDir_Win32::fileExists(const std::string &filename) const
     return gDirUtilp->getLLPluginDir() + gDirUtilp->getDirDelimiter() +
         base_name + ".dll";
 }
-
-
-#if 0
-// Utility function to get version number of a DLL
-
-#define PACKVERSION(major,minor) MAKELONG(minor,major)
-
-DWORD GetDllVersion(LPCTSTR lpszDllName)
-{
-
-    HINSTANCE hinstDll;
-    DWORD dwVersion = 0;
-
-    hinstDll = LoadLibrary(lpszDllName);    /* Flawfinder: ignore */
-
-    if(hinstDll)
-    {
-        DLLGETVERSIONPROC pDllGetVersion;
-
-        pDllGetVersion = (DLLGETVERSIONPROC) GetProcAddress(hinstDll, "DllGetVersion");
-
-/*Because some DLLs might not implement this function, you
-  must test for it explicitly. Depending on the particular
-  DLL, the lack of a DllGetVersion function can be a useful
-  indicator of the version.
-*/
-        if(pDllGetVersion)
-        {
-            DLLVERSIONINFO dvi;
-            HRESULT hr;
-
-            ZeroMemory(&dvi, sizeof(dvi));
-            dvi.cbSize = sizeof(dvi);
-
-            hr = (*pDllGetVersion)(&dvi);
-
-            if(SUCCEEDED(hr))
-            {
-                dwVersion = PACKVERSION(dvi.dwMajorVersion, dvi.dwMinorVersion);
-            }
-        }
-
-        FreeLibrary(hinstDll);
-    }
-    return dwVersion;
-}
-#endif
 
 #endif
 

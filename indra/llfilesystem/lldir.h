@@ -112,7 +112,7 @@ class LLDir
     virtual std::string getCurPath() = 0;
     virtual bool fileExists(const std::string &filename) const = 0;
 
-    const std::string findFile(const std::string& filename, const std::vector<std::string> filenames) const;
+    const std::string findFile(const std::string& filename, const std::vector<std::string>& filenames) const;
     const std::string findFile(const std::string& filename, const std::string& searchPath1 = "", const std::string& searchPath2 = "", const std::string& searchPath3 = "") const;
 
     virtual std::string getLLPluginLauncher() = 0; // full path and name for the plugin shell
@@ -346,8 +346,8 @@ protected:
         std::string mName;
         mutable bool mExists;
 
-        SkinDirFile( std::string const &aName, bool aExists )
-        : mName( aName )
+        SkinDirFile( std::string aName, bool aExists )
+        : mName( std::move(aName) )
         , mExists( aExists )
         {   }
 

@@ -45,10 +45,10 @@
 #include "llstring.h"
 #include <boost/filesystem.hpp>
 #include "llprocess.h"
-#include <boost/bind.hpp>
 #include <algorithm>
 
 #include "indra_constants.h"
+#include "llfspath.h"
 
 #if LL_WINDOWS
 #include "lldir_win32.h"
@@ -92,73 +92,52 @@ LLDir::LLDir()
 {
 }
 
-LLDir::~LLDir()
+LLDir::~LLDir() = default;
+
+namespace
 {
+    // The names (not the full paths) of the regular files, or of the directories, in dirname. An entry that
+    // cannot be examined is skipped; an unreadable folder or a failure while stepping on ends the listing with what was
+    // found so far. None of them throws.
+    std::vector<std::string> list_dir_names(const std::string& dirname, bool directories)
+    {
+        std::vector<std::string> v;
+
+        boost::system::error_code ec;
+        const boost::filesystem::path p(ll_utf8_to_fspath(dirname));
+        if (!boost::filesystem::is_directory(p, ec))
+        {
+            return v;
+        }
+
+        const boost::filesystem::directory_iterator end_iter;
+        boost::filesystem::directory_iterator dir_itr(p, ec);
+        while (!ec && dir_itr != end_iter)
+        {
+            const boost::filesystem::file_status status = dir_itr->status(ec);
+            if (!ec && (directories ? boost::filesystem::is_directory(status) : boost::filesystem::is_regular_file(status)))
+            {
+                v.push_back(ll_fspath_to_utf8(dir_itr->path().filename()));
+            }
+            // an entry that vanished meanwhile (status failed) is skipped, the walk goes on
+            ec.clear();
+            dir_itr.increment(ec);
+        }
+        return v;
+    }
 }
 
 std::vector<std::string> LLDir::getFilesInDir(const std::string &dirname)
 {
-    //Returns a vector of fullpath filenames.
-
-#ifdef LL_WINDOWS // or BOOST_WINDOWS_API
-    boost::filesystem::path p(ll_convert<std::wstring>(dirname));
-#else
-    boost::filesystem::path p(dirname);
-#endif
-
-    std::vector<std::string> v;
-
-    boost::system::error_code ec;
-    if (exists(p, ec) && !ec.failed())
-    {
-        if (is_directory(p, ec) && !ec.failed())
-        {
-            boost::filesystem::directory_iterator end_iter;
-            for (boost::filesystem::directory_iterator dir_itr(p);
-                 dir_itr != end_iter;
-                 ++dir_itr)
-            {
-                if (boost::filesystem::is_regular_file(dir_itr->status()))
-                {
-                    v.push_back(dir_itr->path().filename().string());
-                }
-            }
-        }
-    }
-    return v;
+    // Returns the names (not the full paths) of the files in dirname.
+    return list_dir_names(dirname, false);
 }
 
 // <FS:TJ> For CEF cache purging in a background thread
 std::vector<std::string> LLDir::getDirectoriesInDir(const std::string &dirname)
 {
     //Returns a vector of directory names.
-
-#ifdef LL_WINDOWS // or BOOST_WINDOWS_API
-    boost::filesystem::path p(ll_convert<std::wstring>(dirname));
-#else
-    boost::filesystem::path p(dirname);
-#endif
-
-    std::vector<std::string> v;
-
-    boost::system::error_code ec;
-    if (exists(p, ec) && !ec.failed())
-    {
-        if (is_directory(p, ec) && !ec.failed())
-        {
-            boost::filesystem::directory_iterator end_iter;
-            for (boost::filesystem::directory_iterator dir_itr(p);
-                 dir_itr != end_iter;
-                 ++dir_itr)
-            {
-                if (boost::filesystem::is_directory(dir_itr->status()))
-                {
-                    v.push_back(dir_itr->path().filename().string());
-                }
-            }
-        }
-    }
-    return v;
+    return list_dir_names(dirname, true);
 }
 // </FS:TJ>
 
@@ -230,11 +209,7 @@ U32 LLDir::deleteDirAndContents(const std::string& dir_name)
 
     try
     {
-#ifdef LL_WINDOWS // or BOOST_WINDOWS_API
-        boost::filesystem::path dir_path(ll_convert<std::wstring>(dir_name));
-#else
-        boost::filesystem::path dir_path(dir_name);
-#endif
+        const boost::filesystem::path dir_path(ll_utf8_to_fspath(dir_name));
 
        if (boost::filesystem::exists(dir_path))
        {
@@ -267,7 +242,7 @@ const std::string LLDir::findFile(const std::string &filename,
     return findFile(filename, search_paths);
 }
 
-const std::string LLDir::findFile(const std::string& filename, const std::vector<std::string> search_paths) const
+const std::string LLDir::findFile(const std::string& filename, const std::vector<std::string>& search_paths) const
 {
     std::vector<std::string>::const_iterator search_path_iter;
     for (search_path_iter = search_paths.begin();
@@ -530,9 +505,12 @@ static std::string ELLPathToString(ELLPath location)
         ENT(LL_PATH_EXECUTABLE),
         ENT(LL_PATH_DEFAULT_SKIN),
         ENT(LL_PATH_FONTS),
+        ENT(LL_PATH_DUMP),
 // [SL:KB] - Patch: Viewer-Skins | Checked: 2012-12-26 (Catznip-3.4)
         ENT(LL_PATH_TOP_SKINTHEME),
 // [/SL:KB]
+        ENT(LL_PATH_FS_RESOURCES),
+        ENT(LL_PATH_FS_SOUND_CACHE),
         ENT(LL_PATH_LAST),
     };
 #undef ENT
@@ -798,19 +776,7 @@ void LLDir::walkSearchSkinDirs(const std::string& subdir,
     }
 }
 
-// ridiculous little helper function that should go away when we can use lambda
-inline void push_back(std::vector<std::string>& vector, const std::string& value)
-{
-    vector.push_back(value);
-}
-
 typedef std::map<std::string, std::string> StringMap;
-// ridiculous little helper function that should go away when we can use lambda
-inline void store_in_map(StringMap& map, const std::string& key, const std::string& value)
-{
-    map[key] = value;
-}
-
 std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
                                                      const std::string& filename,
                                                      ESkinConstraint constraint) const
@@ -887,7 +853,7 @@ std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
     if (found->second.empty())
     {
         // subdir is not localized. filename should be located directly within it.
-        subsubdirs.push_back("");
+        subsubdirs.emplace_back();
     }
     else
     {
@@ -909,7 +875,7 @@ std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
         // FUNCTION the subsubdir as well as the full pathname. We just want
         // the full pathname.
         walkSearchSkinDirs(subdir, subsubdirs, filename,
-                           boost::bind(push_back, boost::ref(results), _2));
+                           [&results](const std::string&, const std::string& path) { results.push_back(path); });
     }
     else                            // CURRENT_SKIN
     {
@@ -933,17 +899,17 @@ std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
         // walkSearchSkinDirs(), update the map entry for its subsubdir.
         StringMap path_for;
         walkSearchSkinDirs(subdir, subsubdirs, filename,
-                           boost::bind(store_in_map, boost::ref(path_for), _1, _2));
+                           [&path_for](const std::string& key, const std::string& path) { path_for[key] = path; });
         // Now that we have a path for each of the default language and the
         // current language, copy them -- in proper order -- into results.
         // Don't drive this by walking the map itself: it matters that we
         // generate results in the same order as subsubdirs.
         for (const std::string& subsubdir : subsubdirs)
         {
-            StringMap::const_iterator found(path_for.find(subsubdir));
-            if (found != path_for.end())
+            StringMap::const_iterator path_found(path_for.find(subsubdir));
+            if (path_found != path_for.end())
             {
-                results.push_back(found->second);
+                results.push_back(path_found->second);
             }
         }
     }
@@ -1150,7 +1116,7 @@ void LLDir::setSkinFolder(const std::string &skin_folder, const std::string& the
 
 void LLDir::addSearchSkinDir(const std::string& skindir)
 {
-    if (std::find(mSearchSkinDirs.begin(), mSearchSkinDirs.end(), skindir) == mSearchSkinDirs.end())
+    if (std::ranges::find(mSearchSkinDirs, skindir) == mSearchSkinDirs.end())
     {
         LL_DEBUGS("LLDir") << "search skin: '" << skindir << "'" << LL_ENDL;
         mSearchSkinDirs.push_back(skindir);
@@ -1174,6 +1140,26 @@ std::string LLDir::getLanguage() const
     return mLanguage;
 }
 
+namespace
+{
+    // Can a file be created in this folder? The probe has a name of its own, created exclusively: a file of the
+    // user's that is called "temp" is neither truncated nor deleted.
+    bool folder_is_writable(const LLDir& dir, const std::string& folder)
+    {
+        LLUUID id;
+        id.generate();
+        const std::string probe = dir.add(folder, "probe-" + id.asString() + ".tmp");
+        LLFILE* file = LLFile::fopen(probe, "wbx");
+        if (!file)
+        {
+            return false;
+        }
+        fclose(file);
+        LLFile::remove(probe);
+        return true;
+    }
+}
+
 bool LLDir::setCacheDir(const std::string &path)
 {
     if (path.empty() )
@@ -1185,12 +1171,8 @@ bool LLDir::setCacheDir(const std::string &path)
     else
     {
         LLFile::mkdir(path);
-        std::string tempname = add(path, "temp");
-        LLFILE* file = LLFile::fopen(tempname,"wt");
-        if (file)
+        if (folder_is_writable(*this, path))
         {
-            fclose(file);
-            LLFile::remove(tempname);
             mCacheDir = path;
             return true;
         }
@@ -1214,12 +1196,8 @@ bool LLDir::setSoundCacheDir(const std::string& path)
     else
     {
         LLFile::mkdir(path);
-        std::string tempname = add(path, "temp");
-        LLFILE* file = LLFile::fopen(tempname,"wt");
-        if (file)
+        if (folder_is_writable(*this, path))
         {
-            fclose(file);
-            LLFile::remove(tempname);
             mSoundCacheDir = path;
             result = true;
         }
@@ -1360,7 +1338,7 @@ void dir_exists_or_crash(const std::string &dir_name)
     // important since we don't deploy simulator to windows boxes.
     LLFile::mkdir(dir_name, 0700);
 #else
-    struct stat dir_stat;
+    struct stat dir_stat{};
     if(0 != LLFile::stat(dir_name, &dir_stat))
     {
         S32 stat_rv = errno;

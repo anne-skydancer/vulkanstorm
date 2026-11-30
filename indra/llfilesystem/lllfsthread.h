@@ -45,9 +45,7 @@ class LLLFSThread : public LLQueuedThread
 public:
     enum operation_t {
         FILE_READ,
-        FILE_WRITE,
-        FILE_RENAME,
-        FILE_REMOVE
+        FILE_WRITE
     };
 
     //------------------------------------------------------------------------
@@ -56,7 +54,7 @@ public:
     class Responder : public LLThreadSafeRefCount
     {
     protected:
-        ~Responder();
+        ~Responder() override;
     public:
         virtual void completed(S32 bytes) = 0;
     };
@@ -64,12 +62,12 @@ public:
     class Request : public QueuedRequest
     {
     protected:
-        virtual ~Request(); // use deleteRequest()
+        ~Request() override; // use deleteRequest()
 
     public:
         Request(LLLFSThread* thread,
                 handle_t handle,
-                operation_t op, const std::string& filename,
+                operation_t op, std::string filename,
                 U8* buffer, S32 offset, S32 numbytes,
                 Responder* responder);
 
@@ -94,9 +92,9 @@ public:
             return mFileName;
         }
 
-        /*virtual*/ bool processRequest();
-        /*virtual*/ void finishRequest(bool completed);
-        /*virtual*/ void deleteRequest();
+        bool processRequest() override;
+        void finishRequest(bool completed) override;
+        void deleteRequest() override;
 
     private:
         LLLFSThread* mThread;
@@ -104,10 +102,10 @@ public:
 
         std::string mFileName;
 
-        U8* mBuffer;    // dest for reads, source for writes, new UUID for rename
-        S32 mOffset;    // offset into file, -1 = append (WRITE only)
+        U8* mBuffer;    // dest for reads, source for writes
+        S32 mOffset;    // offset into file; WRITE only: -1 = append, 0 = replace the whole file
         S32 mBytes;     // bytes to read from file, -1 = all
-        S32 mBytesRead; // bytes read from file
+        S32 mBytesRead = 0; // bytes read from file
 
         LLPointer<Responder> mResponder;
     };
@@ -115,7 +113,7 @@ public:
     //------------------------------------------------------------------------
 public:
     LLLFSThread(bool threaded = true);
-    ~LLLFSThread();
+    ~LLLFSThread() override;
 
     // Return a Request handle
     handle_t read(const std::string& filename,  /* Flawfinder: ignore */

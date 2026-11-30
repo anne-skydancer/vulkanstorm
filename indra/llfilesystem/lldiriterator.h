@@ -29,6 +29,8 @@
 
 #include "linden_common.h"
 
+#include <memory>
+
 /**
  * Class LLDirIterator
  *
@@ -61,6 +63,10 @@ public:
 
     ~LLDirIterator();
 
+    // the iterator owns its state (a copy would share a directory position)
+    LLDirIterator(const LLDirIterator&) = delete;
+    LLDirIterator& operator=(const LLDirIterator&) = delete;
+
     /**
      * Searches for the next directory entry matching the glob mask
      * specified upon iterator construction.
@@ -81,7 +87,7 @@ public:
 
 protected:
     class Impl;
-    Impl* mImpl;
+    std::unique_ptr<Impl> mImpl;
 };
 
 #endif //LL_LLDIRITERATOR_H

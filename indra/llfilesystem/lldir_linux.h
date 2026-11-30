@@ -40,21 +40,20 @@ class LLDir_Linux : public LLDir
 {
 public:
     LLDir_Linux();
-    virtual ~LLDir_Linux();
+    ~LLDir_Linux() override;
 
-    /*virtual*/ void initAppDirs(const std::string &app_name,
-        const std::string& app_read_only_data_dir);
+    void initAppDirs(const std::string &app_name,
+        const std::string& app_read_only_data_dir) override;
 
-    virtual std::string getCurPath();
-    virtual U32 countFilesInDir(const std::string &dirname, const std::string &mask);
-    virtual bool getNextFileInDir(const std::string &dirname, const std::string &mask, std::string &fname);
-    /*virtual*/ bool fileExists(const std::string &filename) const;
+    std::string getCurPath() override;
+    U32 countFilesInDir(const std::string &dirname, const std::string &mask) override;
+    bool getNextFileInDir(const std::string &dirname, const std::string &mask, std::string &fname) override;
+    bool fileExists(const std::string &filename) const override;
 
-    /*virtual*/ std::string getLLPluginLauncher();
-    /*virtual*/ std::string getLLPluginFilename(std::string base_name);
+    std::string getLLPluginLauncher() override;
+    std::string getLLPluginFilename(std::string base_name) override;
 
 private:
-    DIR *mDirp;
     int mCurrentDirIndex;
     int mCurrentDirCount;
     std::string mCurrentDir;
