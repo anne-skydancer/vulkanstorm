@@ -156,8 +156,8 @@ LLDir_Win32::LLDir_Win32()
     if (mOSUserDir.empty() || ! fileExists(mOSUserDir))
     {
         PRELOG("APPDATA does not exist");
-        wchar_t *pwstr = NULL;
-        HRESULT okay = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, NULL, &pwstr);
+        wchar_t *pwstr = nullptr;
+        HRESULT okay = SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &pwstr);
         PRELOG("SHGetKnownFolderPath(FOLDERID_RoamingAppData) returned " << okay);
         if (SUCCEEDED(okay) && pwstr)
         {
@@ -191,8 +191,8 @@ LLDir_Win32::LLDir_Win32()
     if (mOSCacheDir.empty() || ! fileExists(mOSCacheDir))
     {
         PRELOG("LOCALAPPDATA does not exist");
-        wchar_t *pwstr = NULL;
-        HRESULT okay = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, NULL, &pwstr);
+        wchar_t *pwstr = nullptr;
+        HRESULT okay = SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &pwstr);
         PRELOG("SHGetKnownFolderPath(FOLDERID_LocalAppData) returned " << okay);
         if (SUCCEEDED(okay) && pwstr)
         {
