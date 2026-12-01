@@ -94,7 +94,7 @@ of `lldir.cpp` and `lldir_linux.cpp`; nothing else in the commit history above i
 - With a maximum cache size of 0 the purge deletes every file that is not a static asset, every minute (as before).
 - No Windows test ran: the analysis jobs run the tests on Linux, and the MSVC job only compiles. The Windows code was
   read line by line twice (coder and auditor), and the exclusive probe mode `wbx` was tried on Windows by itself.
-- The part-2 style families.
+- The style families: see "Part 2" at the end of this file.
 
 ## Result of the analysis run (run 46439263377, head a32553d77d0, before the audit round)
 
@@ -104,3 +104,24 @@ and TSan logs: unit group `LLDirIterator` 3 of 3 passed (it was 1), integration 
 7). The baseline is
 `.github/analysis/baseline/llfilesystem.json` (no `build|` entry): that run's 28 less two findings this pull request had
 itself introduced (`use-starts-ends-with` in `lldiskcache.cpp`, a braced return in `llfspath.h`), fixed in the audit round, so 26.
+
+# Part 2: style
+
+Five commits, one per family, each with `(style)` at the end of its subject, so that the analysis workflow compares the
+compiled code before and after each one (`doc/clean/analysis.md`, "Identical compiled code"). clang-tidy's 26 findings
+are all rewritten and the baseline is empty.
+
+| Family | What was done |
+|---|---|
+| `modernize-use-nullptr` | `lldir_linux.cpp`, `lllfsthread.cpp` and the four lines of `lldir_win32.cpp`, which the Linux analysis does not compile. The two `llassert` conditions in `lllfsthread.cpp` are changed too; a release build drops them. |
+| `modernize-use-using` | Six `typedef`s. `typedef enum ELLPath { } ELLPath;` became `enum ELLPath { };`, the plain C++ form, rather than the tool's `using ELLPath = enum ELLPath { };`. |
+| `modernize-deprecated-headers` | `errno.h` became `<cerrno>` in `lldir.cpp` and `lldir_linux.h`. |
+| `modernize-return-braced-init-list` | Three empty strings and the four `SepOff` pairs of `LLDir::needSep`. |
+| `modernize-use-auto` | Two iterators from `find()` and two `new` expressions. `found` in `findSkinnedFilenames` is now a plain iterator (it was a `const_iterator`); it is only read. |
+
+Every edit replaces lines one for one, so no line number moves.
+
+Not proven by the comparison: the four `nullptr` lines of `lldir_win32.cpp`, which are therefore in a commit of their
+own without the tag (the Windows builds compile them), and the two `llassert` conditions. Left: `errno.h` in `lldir_win32.cpp`, because only families that cannot change the meaning of
+the rest of the file are applied to code the comparison does not cover; the tests (`tests/`), which clang-tidy does not
+read; and the macOS files.
