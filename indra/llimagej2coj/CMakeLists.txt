@@ -2,9 +2,8 @@
 
 project(llimagej2coj)
 
-# <FS:ND> when using KDU, why compile the OpenJPEG library?
-# <Vulkanstorm> neither when the codec is neo-j2k (USE_NEOJ2K, llimagej2cneo)
-if (NOT USE_KDU AND NOT USE_NEOJ2K)
+# <Vulkanstorm> OpenJPEG is compiled only when it is the codec, not with neo-j2k (USE_NEOJ2K, llimagej2cneo)
+if (NOT USE_NEOJ2K)
 
 include(00-Common)
 include(LLCommon)

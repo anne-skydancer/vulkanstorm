@@ -14,7 +14,6 @@ FALSE=1
 #                  <string>-DCMAKE_BUILD_TYPE:STRING=Release</string>
 #                  <string>-DADDRESS_SIZE:STRING=32</string>
 #                  <string>-DROOT_PROJECT_NAME:STRING=SecondLife</string>
-#                  <string>-DUSE_KDU=TRUE</string>
 #                  <string>-DFMODSTUDIO:BOOL=ON</string>
 #                  <string>-DOPENSIM:BOOL=ON</string>
 #                  <string>-DUSE_AVX_OPTIMIZATION:BOOL=OFF</string>
@@ -33,7 +32,6 @@ WANTS_CONFIG=$FALSE
 WANTS_PACKAGE=$FALSE
 WANTS_VELOPACK=$FALSE
 WANTS_VERSION=$FALSE
-WANTS_KDU=$FALSE
 # <Vulkanstorm> neo-j2k is the J2C codec (USE_NEOJ2K, doc/neoj2k.md); --no-neoj2k builds with OpenJPEG. macOS has no neo-j2k package.
 WANTS_NEOJ2K=$TRUE
 WANTS_FMODSTUDIO=$FALSE
@@ -81,7 +79,6 @@ showUsage()
     echo "  --version                : Update version number"
     echo "  --chan  [Release|Beta|Private]   : Private is the default, sets channel"
     echo "  --btype [Release|RelWithDebInfo] : RelWithDebInfo is default, whether to use symbols"
-    echo "  --kdu                    : Build with KDU"
     echo "  --package                : Build installer"
     echo "  --velopack               : Build with velopack (Overrides --package)"
     echo "  --no-package             : Build without installer (Overrides --package)"
@@ -117,7 +114,7 @@ getArgs()
 # $* = the options passed in from main
 {
     if [ $# -gt 0 ]; then
-            while getoptex "clean build config version package velopack no-package fmodstudio openal soloud ninja vscode compiler-cache jobs: platform: kdu neoj2k no-neoj2k opensim no-opensim singlegrid: havok avx avx2 no-avx2 tracy zink lto no-lto crashreporting testbuild: help chan: btype:" "$@" ; do
+            while getoptex "clean build config version package velopack no-package fmodstudio openal soloud ninja vscode compiler-cache jobs: platform: neoj2k no-neoj2k opensim no-opensim singlegrid: havok avx avx2 no-avx2 tracy zink lto no-lto crashreporting testbuild: help chan: btype:" "$@" ; do
 
           #ensure options are valid
           if [  -z "$OPTOPT"  ] ; then
@@ -134,7 +131,6 @@ getArgs()
                             BTYPE="$OPTARG"
                           fi
                           ;;
-          kdu)            WANTS_KDU=$TRUE;;
           neoj2k)         WANTS_NEOJ2K=$TRUE;;
           no-neoj2k)      WANTS_NEOJ2K=$FALSE;;
           fmodstudio)     WANTS_FMODSTUDIO=$TRUE
@@ -354,7 +350,6 @@ DEFAULT_AUTOBUILD_VSVER=180
 
 echo -e "configure_firestorm.sh" > "$LOG"
 echo -e "       PLATFORM: $TARGET_PLATFORM"                                    | tee -a "$LOG"
-echo -e "            KDU: `b2a $WANTS_KDU`"                                    | tee -a "$LOG"
 if [ "$TARGET_PLATFORM" == "darwin" ] ; then
     WANTS_NEOJ2K=$FALSE
 fi
@@ -502,11 +497,6 @@ fi
 if [ $WANTS_CONFIG -eq $TRUE ] ; then
     echo "Configuring $TARGET_PLATFORM..."
 
-    if [ $WANTS_KDU -eq $TRUE ] ; then
-        KDU="-DUSE_KDU:BOOL=ON"
-    else
-        KDU="-DUSE_KDU:BOOL=OFF"
-    fi
     if [ $WANTS_NEOJ2K -eq $TRUE ] ; then
         NEOJ2K="-DUSE_NEOJ2K:BOOL=ON"
     else
@@ -673,7 +663,7 @@ if [ $WANTS_CONFIG -eq $TRUE ] ; then
         fi
     fi
 
-    cmake -G "$TARGET" $CMAKE_ARCH ../indra $CHANNEL ${GITHASH} $FMODSTUDIO $OPENAL $SOLOUD $KDU $NEOJ2K $OPENSIM $SINGLEGRID $HAVOK $AVX_OPTIMIZATION $AVX2_OPTIMIZATION $TRACY_PROFILER $MESAZINK $LTO $TESTBUILD $PACKAGE $INNO $VELOPACK \
+    cmake -G "$TARGET" $CMAKE_ARCH ../indra $CHANNEL ${GITHASH} $FMODSTUDIO $OPENAL $SOLOUD $NEOJ2K $OPENSIM $SINGLEGRID $HAVOK $AVX_OPTIMIZATION $AVX2_OPTIMIZATION $TRACY_PROFILER $MESAZINK $LTO $TESTBUILD $PACKAGE $INNO $VELOPACK \
           $UNATTENDED -DLL_TESTS:BOOL=OFF -DADDRESS_SIZE:STRING=$AUTOBUILD_ADDRSIZE -DCMAKE_BUILD_TYPE:STRING=$BTYPE $CACHE_OPT \
           $CRASH_REPORTING -DVIEWER_SYMBOL_FILE:STRING="${VIEWER_SYMBOL_FILE:-}" $LL_ARGS_PASSTHRU ${VSCODE_FLAGS:-} | tee "$LOG"
     configure_status=${PIPESTATUS[0]}

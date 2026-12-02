@@ -36,7 +36,6 @@ set(cmake_SOURCE_FILES
         LLAudio.cmake
         LLCommon.cmake
         LLImage.cmake
-        LLKDU.cmake
         LLPhysicsExtensions.cmake
         LLPrimitive.cmake
         LLSharedLibs.cmake

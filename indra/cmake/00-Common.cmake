@@ -144,7 +144,7 @@ if (WINDOWS)
   endif (USE_AVX_OPTIMIZATION)
   # </FS:Ansariel> AVX/AVX2 support
 
-  # Are we using the crummy Visual Studio KDU build workaround?
+  # /WX unless a project opts out with VS_DISABLE_FATAL_WARNINGS
   if (NOT VS_DISABLE_FATAL_WARNINGS)
     add_compile_options(/WX)
   endif (NOT VS_DISABLE_FATAL_WARNINGS)
