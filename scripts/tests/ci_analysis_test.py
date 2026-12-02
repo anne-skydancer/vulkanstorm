@@ -53,7 +53,7 @@ def found(tool, check, file="indra/llcommon/x.cpp", line=1, message="m", key="",
 
 class PlanTest(unittest.TestCase):
     def setUp(self):
-        self.root = make_repo(["llcommon", "llmath", "llmessage", "cmake", "llkdu"],
+        self.root = make_repo(["llcommon", "llmath", "llmessage", "cmake", "llphysicsextensionsos"],
                               {"llcommon": ["lltrace", "llcond", "llsingleton"], "llmath": [], "llmessage": []},
                               {"llcommon": ["llcond", "nosuchtest"]})
 
@@ -107,7 +107,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual((plan["run"], plan["lib"], plan["scope"]), (True, "newview-render-pipeline", "newview"))
 
     def test_clean_branch_naming_nothing_fails(self):
-        for head in ("clean/nosuchlib", "clean/newview", "clean/cmake", "clean/llkdu", "clean/"):
+        for head in ("clean/nosuchlib", "clean/newview", "clean/cmake", "clean/llphysicsextensionsos", "clean/"):
             plan = ca.resolve(head, "push", root=self.root)
             self.assertFalse(plan["run"], head)
             self.assertIn("names no analysable target", plan["error"], head)

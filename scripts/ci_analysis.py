@@ -54,9 +54,9 @@ CXX_SUFFIXES = (".cpp", ".cc", ".c", ".h", ".hpp", ".inl")
 
 # ---------------------------------------------------------------- plan
 
-# Directories with an add_library that the analysis configure does not build: the CMake helper project, the
-# proprietary KDU and physics-extension libraries (not shipped), and neo-j2k (the configure turns it off).
-NOT_BUILT = {"cmake", "llkdu", "llphysicsextensionsos", "llimagej2cneo"}
+# Directories with an add_library that the analysis configure does not build: the CMake helper project and the
+# proprietary physics-extension library (not shipped). llimagej2cneo is built: the configure turns USE_NEOJ2K on.
+NOT_BUILT = {"cmake", "llphysicsextensionsos"}
 
 
 def libraries(root=ROOT):
