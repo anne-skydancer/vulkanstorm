@@ -29,7 +29,7 @@
 #if !LL_WINDOWS
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <errno.h>
+#include <cerrno>
 #else
 #include <direct.h>
 #endif
@@ -484,7 +484,7 @@ const std::string &LLDir::getSoundCacheDir() const
 
 static std::string ELLPathToString(ELLPath location)
 {
-    typedef std::map<ELLPath, const char*> ELLPathMap;
+    using ELLPathMap = std::map<ELLPath, const char*>;
 #define ENT(symbol) { symbol, #symbol }
     static const ELLPathMap sMap = {
         ENT(LL_PATH_NONE),
@@ -515,7 +515,7 @@ static std::string ELLPathToString(ELLPath location)
     };
 #undef ENT
 
-    ELLPathMap::const_iterator found = sMap.find(location);
+    auto found = sMap.find(location);
     if (found != sMap.end())
         return found->second;
     return STRINGIZE("Invalid ELLPath value " << location);
@@ -583,7 +583,7 @@ std::string LLDir::getExpandedFilename(ELLPath location, const std::string& subd
                                << ELLPathToString(location)
                                << ", '" << subdir1 << "', '" << subdir2 << "', '" << in_filename
                                << "' => ''" << LL_ENDL;
-            return std::string();
+            return {};
         }
         break;
 
@@ -598,7 +598,7 @@ std::string LLDir::getExpandedFilename(ELLPath location, const std::string& subd
             // potentially directory was not set yet
             // intentionally return a blank string to the caller
             LL_DEBUGS("LLDir") << "Conversation log directory is not yet set" << LL_ENDL;
-            return std::string();
+            return {};
         }
         break;
 
@@ -708,7 +708,7 @@ std::string LLDir::getDirName(const std::string& filepath) const
 std::string LLDir::getExtension(const std::string& filepath) const
 {
     if (filepath.empty())
-        return std::string();
+        return {};
     std::string basename = getBaseFileName(filepath, false);
     std::size_t offset = basename.find_last_of('.');
     std::string exten = (offset == std::string::npos || offset == 0) ? "" : basename.substr(offset+1);
@@ -776,7 +776,7 @@ void LLDir::walkSearchSkinDirs(const std::string& subdir,
     }
 }
 
-typedef std::map<std::string, std::string> StringMap;
+using StringMap = std::map<std::string, std::string>;
 std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
                                                      const std::string& filename,
                                                      ESkinConstraint constraint) const
@@ -809,7 +809,7 @@ std::vector<std::string> LLDir::findSkinnedFilenames(const std::string& subdir,
     static StringMap sLocalized;
 
     // Check whether we've already discovered if this subdir is localized.
-    StringMap::const_iterator found = sLocalized.find(subdir);
+    auto found = sLocalized.find(subdir);
     if (found == sLocalized.end())
     {
         // We have not yet determined that. Is it one of the subdirs "known"
@@ -1250,7 +1250,7 @@ LLDir::SepOff LLDir::needSep(const std::string& path, const std::string& name) c
     {
         // If either path or name are empty, we do not need a separator
         // between them.
-        return SepOff(false, 0);
+        return {false, 0};
     }
     // Here we know path and name are both non-empty. But if path already ends
     // with a separator, or if name already starts with a separator, we need
@@ -1262,18 +1262,18 @@ LLDir::SepOff LLDir::needSep(const std::string& path, const std::string& name) c
     {
         // If neither path nor name brings a separator to the junction, then
         // we need one.
-        return SepOff(true, 0);
+        return {true, 0};
     }
     if (path_ends_sep && name_starts_sep)
     {
         // But if BOTH path and name bring a separator, we need not add one.
         // Moreover, we should actually skip the leading separator of 'name'.
-        return SepOff(false, (unsigned short)seplen);
+        return {false, (unsigned short)seplen};
     }
     // Here we know that either path_ends_sep or name_starts_sep is true --
     // but not both. So don't add a separator, and don't skip any characters:
     // simple concatenation will do the trick.
-    return SepOff(false, 0);
+    return {false, 0};
 }
 
 void LLDir::openDir(const std::string& filepath)
