@@ -71,8 +71,10 @@ the `char` overload of `find` for single quotes.
 
 ## Analysis
 
-Left for part 2 (style), as clang-tidy 22 counts them: `use-nullptr` 86, `use-auto` 25, `use-using` 17,
-`use-bool-literals` 6, `return-braced-init-list` 1.
+The analysis run on this pull request (47224749440) is clean apart from clang-tidy's style findings: the sanitizers
+(with the new llxmlnode test, 11 of 11, and llcontrol, 6 of 6, under ASan and TSan) and MSVC /analyze find nothing.
+Its 139 clang-tidy findings are the baseline (`.github/analysis/baseline/llxml.json`), all left for part 2 (style):
+`use-nullptr` 83, `use-auto` 35, `use-using` 14, `use-bool-literals` 6, `return-braced-init-list` 1.
 
 clang-tidy 22 has checks the CI runner's version lacks. On llxml it reports 47 C-style casts, five static initialisers
 that may throw (the profile's globals, the type-name tables and the tree's attribute-name table; they allocate at start

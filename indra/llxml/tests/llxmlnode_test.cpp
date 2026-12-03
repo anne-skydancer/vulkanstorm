@@ -149,8 +149,9 @@ namespace tut
         ensure_equals("no precision is %g", node->getValue(), std::string("0.5"));
     }
 
-    // Renaming a node that only its parent holds (its child map and list ends): removeChild dropped the last reference
-    // and setName went on writing to the freed node. Only ASan sees that on the old code; a plain build passes.
+    // Renaming a node that only its parent refers to, from its child map and its list's first and last links:
+    // removeChild dropped the last reference and setName went on writing to the freed node. Only ASan sees that on
+    // the old code; a plain build passes.
     template<> template<>
     void xmlnode_object::test<7>()
     {

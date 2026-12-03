@@ -1,0 +1,27 @@
+{
+ "lib": "llxml",
+ "jobs": {
+  "asan": {},
+  "clang-tidy": {
+   "clang-tidy|modernize-return-braced-init-list|indra/llxml/llcontrol.cpp": 1,
+   "clang-tidy|modernize-use-auto|indra/llxml/llcontrol.cpp": 5,
+   "clang-tidy|modernize-use-auto|indra/llxml/llxmlnode.cpp": 19,
+   "clang-tidy|modernize-use-auto|indra/llxml/llxmlparser.cpp": 9,
+   "clang-tidy|modernize-use-auto|indra/llxml/llxmltree.cpp": 1,
+   "clang-tidy|modernize-use-auto|indra/llxml/llxmltree.h": 1,
+   "clang-tidy|modernize-use-bool-literals|indra/llxml/llxmlnode.cpp": 4,
+   "clang-tidy|modernize-use-bool-literals|indra/llxml/llxmltree.cpp": 2,
+   "clang-tidy|modernize-use-nullptr|indra/llxml/llcontrol.cpp": 1,
+   "clang-tidy|modernize-use-nullptr|indra/llxml/llxmlnode.cpp": 69,
+   "clang-tidy|modernize-use-nullptr|indra/llxml/llxmlnode.h": 2,
+   "clang-tidy|modernize-use-nullptr|indra/llxml/llxmlparser.cpp": 1,
+   "clang-tidy|modernize-use-nullptr|indra/llxml/llxmltree.cpp": 9,
+   "clang-tidy|modernize-use-nullptr|indra/llxml/llxmltree.h": 1,
+   "clang-tidy|modernize-use-using|indra/llxml/llcontrol.h": 6,
+   "clang-tidy|modernize-use-using|indra/llxml/llxmlnode.h": 5,
+   "clang-tidy|modernize-use-using|indra/llxml/llxmltree.h": 3
+  },
+  "msvc": {},
+  "tsan": {}
+ }
+}
