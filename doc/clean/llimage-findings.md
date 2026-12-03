@@ -86,6 +86,32 @@ memory, well-formed and malformed, the scaler against digests of its output, and
 images and the last row of a stencilled convolution. Both run under ASan, UBSan, LSan and TSan in the analysis, and in
 every viewer build that runs tests (the build named the old unit-test target until the audit).
 
+## Part 2: style
+
+The 95 clang-tidy findings left in the baseline after part 1, rewritten one family per commit. The commits whose subject
+ends in "(style)" change only how the code is written, and the analysis compares their compiled code before and after;
+the two others change the code and are read line by line.
+
+| Family | Count | How |
+|---|---|---|
+| `modernize-use-nullptr` | 30 | `NULL` and a pointer `return 0` become `nullptr`. |
+| `modernize-use-designated-initializers` | 11 | The extension table and the PNG read and write records name their fields. |
+| `modernize-use-using` | 6 | Four `typedef enum e_x { ... } EX;` become `enum EX { ... };` (the `e_x` tags had no other use); two `typedef`s in the decode pool become `using`. |
+| `modernize-return-braced-init-list` | 6 | `getExtension()` returns `{"bmp"}` and so on. |
+| `modernize-loop-convert` | 6 | The filter's 3×3 kernel loops walk rows and values with range-for. |
+| `bugprone-switch-missing-default-case` | 4 | An empty default that says why nothing else arrives. |
+| `modernize-use-default-member-init`, `-auto`, `-bool-literals`, `-override`, `-equals-default`, `-scoped-lock`, `-ranges` | 10 | As the fix-it writes them; the decode request's two flags start `false` in the class. |
+| `bugprone-empty-catch` | 1 | Marked with its reason: a throwing allocation-failure callback must not replace the original failure. |
+| `bugprone-signed-char-misuse` | 13 | Not style: an image's channel count becomes a `U8`, as `LLImageGL::getComponents` already is (12), and `calcDataSize` reads the default discard level of -1 as full size instead of shifting by -1 (1). clang-tidy's option for integer aliases cannot help: it only knows `typedef`, and `S8` is a `using`. |
+| `cppcoreguidelines-pro-type-member-init`, `performance-unnecessary-value-param` | 7 | Not style: the JPEG error managers and DXT headers are value-initialised; `executeFilter` moves its pointer. |
+
+Left in the baseline: `xup_yup` in the scaler (`modernize-use-default-member-init`), which the CI runner's clang-tidy
+flags although the constructor computes it from its arguments; clang-tidy 22 does not.
+
+clang-tidy 22 has checks the CI runner's version lacks. On llimage it reports 293 C-style casts, 6 uses of `setjmp` (the
+libjpeg error handling, which needs them), 2 functions that may let an exception escape and one static initialiser
+that may throw. They are not in the baseline yet; they will be when the runner's clang-tidy moves on.
+
 ## Open for the owner
 
 - **DXT reader.** Nothing in the viewer writes these files, but a URL or cache file ending in
