@@ -93,13 +93,19 @@ namespace
         return err;
     }
 
-    // The source: the whole file, in memory. Running out of it is an error (fill_input_buffer has nothing to add).
+    // The source: the whole file, in memory.
     void init_source(j_decompress_ptr) {}
     void term_source(j_decompress_ptr) {}
 
+    // Called only when the file has run out. As libjpeg's own sources do, it warns and inserts an end-of-image
+    // marker: a file cut inside its compressed data still decodes, the missing part filled in by libjpeg (the old
+    // code kept such images too), while a file cut inside its header is refused (jpeg_read_header finds no image).
     boolean fill_input_buffer(j_decompress_ptr cinfo)
     {
-        ERREXIT(cinfo, JERR_INPUT_EMPTY);
+        static const JOCTET fake_eoi[2] = { 0xFF, JPEG_EOI };
+        WARNMS(cinfo, JWRN_JPEG_EOF);
+        cinfo->src->next_input_byte = fake_eoi;
+        cinfo->src->bytes_in_buffer = sizeof(fake_eoi);
         return TRUE;
     }
 
@@ -279,6 +285,7 @@ void LLImageJPEG::encodeTermDestination(j_compress_ptr cinfo)
     if (!data)
     {
         ERREXIT(cinfo, JERR_OUT_OF_MEMORY);
+        return; // not reached: ERREXIT does not return, which the analysers cannot see through its function pointer
     }
     memcpy(data, self->mOutputBuffer.data(), file_bytes);
 }

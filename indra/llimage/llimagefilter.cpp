@@ -36,6 +36,8 @@
 #include "llsdserialize.h"
 #include "llstring.h"
 
+#include <cstdlib>
+
 //---------------------------------------------------------------------------
 // LLImageFilter
 //---------------------------------------------------------------------------
@@ -545,7 +547,7 @@ void LLImageFilter::setStencil(EStencilShape shape, EStencilBlendMode mode, F32 
     // We compute each systematically, though, clearly, values are meaningless when the shape doesn't correspond to the parameters
     mStencilCenterX = (S32)(mImage->getWidth()  + params[0] * (F32)(mImage->getHeight()))/2;
     mStencilCenterY = (S32)(mImage->getHeight() + params[1] * (F32)(mImage->getHeight()))/2;
-    mStencilWidth = llmax((S32)(params[2] * (F32)(mImage->getHeight()))/2, 1); // a vignette needs a width
+    mStencilWidth = llmax(std::abs((S32)(params[2] * (F32)(mImage->getHeight()))/2), 1); // used squared; not 0
     mStencilGamma = (params[3] <= 0.0f ? 1.0f : params[3]);
 
     mStencilWavelength = (params[0] <= 0.0f ? 10.0f : params[0] * (F32)(mImage->getHeight()) / 2.0f);
@@ -561,7 +563,7 @@ void LLImageFilter::setStencil(EStencilShape shape, EStencilBlendMode mode, F32 
     mStencilGradN  = mStencilGradX*mStencilGradX + mStencilGradY*mStencilGradY;
     if (mStencilGradN <= 0.f)
     {
-        mStencilGradN = 1.f; // a gradient that starts where it ends: a step at the start
+        mStencilGradN = 1.f; // a gradient with no length: alpha is 0 everywhere, the whole image takes the minimum
     }
 }
 

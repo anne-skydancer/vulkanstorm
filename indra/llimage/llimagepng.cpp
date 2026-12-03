@@ -33,8 +33,8 @@
 #include "llpngwrapper.h"
 #include "llimagepng.h"
 
+#include <memory>
 #include <new>
-#include <vector>
 
 // ---------------------------------------------------------------------------
 // LLImagePNG
@@ -152,12 +152,9 @@ bool LLImagePNG::encode(const LLImageRaw* raw_image, F32 encode_time)
     // other chunks.
     const size_t row_data = (size_t)getHeight() * ((size_t)getWidth() * getComponents() + 1);
     const size_t buffer_size = row_data + row_data / 64 + 8192;
-    std::vector<U8> buffer;
-    try
-    {
-        buffer.resize(buffer_size);
-    }
-    catch (const std::bad_alloc&)
+    // not zero-filled: up to 64 MB for a 4096x4096 RGBA image, all of it written by the encoder before it is read
+    std::unique_ptr<U8[]> buffer(new (std::nothrow) U8[buffer_size]);
+    if (!buffer)
     {
         setLastError("LLImagePNG::out of memory");
         return false;
@@ -165,7 +162,7 @@ bool LLImagePNG::encode(const LLImageRaw* raw_image, F32 encode_time)
 
     // Delegate actual encoding work to wrapper
     LLPngWrapper pngWrapper;
-    if (!pngWrapper.writePng(raw_image, buffer.data(), buffer.size()))
+    if (!pngWrapper.writePng(raw_image, buffer.get(), buffer_size))
     {
         setLastError(pngWrapper.getErrorMessage());
         return false;
@@ -179,6 +176,6 @@ bool LLImagePNG::encode(const LLImageRaw* raw_image, F32 encode_time)
         setLastError("LLImagePNG::out of memory");
         return false;
     }
-    memcpy(data, buffer.data(), encoded_size);
+    memcpy(data, buffer.get(), encoded_size);
     return true;
 }

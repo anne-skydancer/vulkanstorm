@@ -595,6 +595,7 @@ bool LLImageTGA::decodeColorMap( LLImageRaw* raw_image, bool rle, bool flipped )
 
     if( 8 != mPixelSize )
     {
+        setLastError("Unable to load file.  Colormapped images must have 8 bits per pixel.");
         return false;
     }
 

@@ -10,13 +10,18 @@
 #include "../llimage.h"
 #include "../llimagebmp.h"
 #include "../llimagedxt.h"
+#include "../llimagefilter.h"
 #include "../llimagejpeg.h"
 #include "../llimagepng.h"
 #include "../llimagetga.h"
 
+#include <algorithm>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <iterator>
+#include <utility>
 #include <vector>
 
 namespace
@@ -393,7 +398,8 @@ namespace tut
         ensure_equals("height", S32(raw->getHeight()), 8);
         ensure_equals("components", S32(raw->getComponents()), 3);
 
-        // cut just inside the scan: the header is whole, the compressed data is not
+        // cut just inside the scan: the header is whole, the compressed data is not. As with libjpeg's own sources, the
+        // decode warns and keeps what it could recover; a file cut inside its header is refused.
         size_t sos = 0;
         for (size_t i = 0; i + 1 < good.size() && !sos; ++i)
         {
@@ -406,10 +412,15 @@ namespace tut
         LLPointer<LLImageJPEG> cut = load<LLImageJPEG>(std::vector<U8>(good.begin(), good.begin() + sos + 16));
         ensure("cut header read", cut->updateData());
         LLPointer<LLImageRaw> cut_raw = new LLImageRaw();
-        ensure("cut file refused", !cut->decode(cut_raw, 0.f));
+        ensure("cut scan decoded", cut->decode(cut_raw, 0.f));
+        ensure_equals("cut scan width", S32(cut_raw->getWidth()), 16);
+        ensure_equals("cut scan height", S32(cut_raw->getHeight()), 8);
+        ensure("cut scan reported", !LLImage::getLastThreadError().empty());
+        ensure("cut header refused", !load<LLImageJPEG>(std::vector<U8>(good.begin(), good.begin() + sos))->updateData());
 
-        // SOI, then an APP1 marker that claims 65535 bytes in a file of 8
-        const std::vector<U8> long_marker = { 0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0xFF, 0x00, 0x00 };
+        // SOI, then a comment marker that claims 65535 bytes in a file of 6: libjpeg skips a comment's body straight
+        // through skip_input_data, which went past the end of the file
+        const std::vector<U8> long_marker = { 0xFF, 0xD8, 0xFF, 0xFE, 0xFF, 0xFF };
         ensure("long marker refused", !load<LLImageJPEG>(long_marker)->updateData());
         ensure("not a JPEG", !load<LLImageJPEG>({ 1, 2, 3, 4 })->updateData());
     }
@@ -439,5 +450,49 @@ namespace tut
         ensure("width past 16 bits refused", !load<LLImagePNG>(png_header(70000, 1))->updateData());
         ensure("height past 16 bits refused", !load<LLImagePNG>(png_header(1, 70000))->updateData());
         ensure("short file refused", !load<LLImagePNG>({ 0x89, 'P', 'N' })->updateData());
+    }
+    // Filters, which LLImageFilter reads from a file: a convolution leaves an image 1 pixel wide or tall alone (it wrote
+    // past it); its last row takes the stencil alpha of its own row (it took row 0's)
+    template<> template<>
+    void llimageformats_object_t::test<16>()
+    {
+        const auto run = [](const std::string& commands, const LLPointer<LLImageRaw>& raw)
+        {
+            const std::filesystem::path path = std::filesystem::temp_directory_path() / "llimageformats_filter.xml";
+            {
+                std::ofstream xml(path, std::ios::binary | std::ios::trunc);
+                xml << "<llsd><array>" << commands << "</array></llsd>";
+            }
+            LLImageFilter filter(path.string());
+            filter.executeFilter(raw);
+            std::filesystem::remove(path);
+        };
+        const std::string blur = "<array><string>blur</string></array>";
+
+        for (const auto& [w, h] : { std::pair{ 1, 5 }, std::pair{ 5, 1 } })
+        {
+            LLPointer<LLImageRaw> raw = new LLImageRaw(w, h, 3);
+            for (S32 i = 0; i < raw->getDataSize(); ++i)
+            {
+                raw->getData()[i] = pattern(i);
+            }
+            const std::vector<U8> before = pixels(raw);
+            run(blur, raw);
+            ensure("a thin image is left alone", pixels(raw) == before);
+        }
+
+        // A vertical gradient stencil, alpha = row / 8 on an image 8 rows tall: the convolution sets the first and last
+        // rows to black through it, so the first stays white and the last keeps 1/8 of its white (255 / 8 = 31).
+        {
+            LLPointer<LLImageRaw> raw = new LLImageRaw(4, 8, 3);
+            memset(raw->getData(), 255, raw->getDataSize());
+            run("<array><string>stencil</string><string>gradient</string><string>blend</string>"
+                "<real>0</real><real>1</real><real>0</real><real>-1</real><real>0</real><real>1</real></array>" + blur,
+                raw);
+            const S32 row = 4 * 3;
+            const U8* data = raw->getData();
+            ensure("first row", std::all_of(data, data + row, [](U8 v) { return v == 255; }));
+            ensure("last row", std::all_of(data + 7 * row, data + 8 * row, [](U8 v) { return v == 31; }));
+        }
     }
 }
