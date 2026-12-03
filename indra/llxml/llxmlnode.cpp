@@ -32,6 +32,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <utility>
 
 #include "llxmlnode.h"
 
@@ -1298,15 +1299,17 @@ bool LLXMLNode::getAttributeU8(const char* name, U8& value )
     return (getAttribute(name, node) && node->getByteValue(1, &value));
 }
 
+// A value outside the type's range is refused, as LLStringUtil::convertToS8 and the others refuse it, instead of
+// wrapping (300 read as an S8 gave 44).
 bool LLXMLNode::getAttributeS8(const char* name, S8& value )
 {
     LLXMLNodePtr node;
     S32 val{};
-    if (!(getAttribute(name, node) && node->getIntValue(1, &val)))
+    if (!(getAttribute(name, node) && node->getIntValue(1, &val)) || !std::in_range<S8>(val))
     {
         return false;
     }
-    value = val;
+    value = static_cast<S8>(val);
     return true;
 }
 
@@ -1314,11 +1317,11 @@ bool LLXMLNode::getAttributeU16(const char* name, U16& value )
 {
     LLXMLNodePtr node;
     U32 val{};
-    if (!(getAttribute(name, node) && node->getUnsignedValue(1, &val)))
+    if (!(getAttribute(name, node) && node->getUnsignedValue(1, &val)) || !std::in_range<U16>(val))
     {
         return false;
     }
-    value = val;
+    value = static_cast<U16>(val);
     return true;
 }
 
@@ -1326,11 +1329,11 @@ bool LLXMLNode::getAttributeS16(const char* name, S16& value )
 {
     LLXMLNodePtr node;
     S32 val{};
-    if (!(getAttribute(name, node) && node->getIntValue(1, &val)))
+    if (!(getAttribute(name, node) && node->getIntValue(1, &val)) || !std::in_range<S16>(val))
     {
         return false;
     }
-    value = val;
+    value = static_cast<S16>(val);
     return true;
 }
 
@@ -1842,12 +1845,13 @@ U32 LLXMLNode::getIntValue(U32 expected_length, S32 *array, Encoding encoding)
         {
             break;
         }
-        if (value > 0x7fffffff)
+        // -2147483648 is in range; negating S32(value) for it overflowed
+        if (value > (is_negative ? 0x80000000ull : 0x7fffffffull))
         {
             LL_WARNS() << "getIntValue: Value outside of valid range." << LL_ENDL;
             break;
         }
-        array[i] = S32(value) * (is_negative?-1:1);
+        array[i] = static_cast<S32>(is_negative ? -static_cast<S64>(value) : static_cast<S64>(value));
     }
 
 #if LL_DEBUG

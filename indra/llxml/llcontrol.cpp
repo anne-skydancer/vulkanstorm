@@ -651,7 +651,9 @@ void LLControlGroup::incrCount(std::string_view name)
     {
         start_time = LLTimer::getTotalSeconds();
     }
-    getCount[name.data()] = getCount[name.data()].asInteger() + 1;
+    // a string_view is not terminated: name.data() read on to the next NUL
+    const std::string key(name);
+    getCount[key] = getCount[key].asInteger() + 1;
 }
 
 bool LLControlGroup::getBOOL(std::string_view name)
@@ -892,7 +894,7 @@ U32 LLControlGroup::loadFromFileLegacy(const std::string& filename, bool require
     }
 
     U32     validitems = 0;
-    S32 version;
+    S32 version = 0; // a version attribute that is not a number leaves it unset
 
     rootp->getAttributeS32("version", version);
 
@@ -1028,7 +1030,7 @@ U32 LLControlGroup::loadFromFileLegacy(const std::string& filename, bool require
 
                 child_nodep->getAttributeString("value", rect_string);
                 std::istringstream istream(rect_string);
-                S32 left, bottom, width, height;
+                S32 left = 0, bottom = 0, width = 0, height = 0; // a short or missing value leaves the rest unread
 
                 istream >> left >> bottom >> width >> height;
 

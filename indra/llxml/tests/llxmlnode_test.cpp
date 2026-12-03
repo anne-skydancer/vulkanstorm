@@ -8,12 +8,15 @@
 #include "linden_common.h"
 
 #include "../llxmlnode.h"
+#include "../llxmlparser.h"
+#include "../llxmltree.h"
 
 #include "llsd.h"
 #include "stringize.h"
 
 #include "../test/lltut.h"
 
+#include <limits>
 #include <string>
 
 namespace
@@ -85,5 +88,64 @@ namespace tut
         ensure_equals("markup is escaped", LLXMLNode::escapeXML("<a href=\"x\">&'</a>"),
                       std::string("&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;"));
         ensure_equals("UTF-8 passes", LLXMLNode::escapeXML("caf\xC3\xA9"), std::string("caf\xC3\xA9"));
+    }
+
+    // A CDATA section leaves the nesting depth as it found it; its end added one more instead of taking one off.
+    template<> template<>
+    void xmlnode_object::test<3>()
+    {
+        LLXmlParser parser;
+        const std::string xml = "<a><b><![CDATA[x < y]]></b><![CDATA[z]]></a>";
+        ensure("parses", parser.parse(xml.data(), static_cast<int>(xml.size()), true) != 0);
+        ensure_equals("depth after the document", parser.getDepth(), 0);
+    }
+
+    // LLXmlTreeNode::getTextContents gives the same text every time; it removed the escapes from the node's own
+    // contents, so a second call lost one more level of them.
+    template<> template<>
+    void xmlnode_object::test<4>()
+    {
+        LLXmlTree tree;
+        ensure("parses", tree.parseString("<m>\"a \\\\ b \\\" c\"</m>"));
+        LLXmlTreeNode* root = tree.getRoot();
+        ensure("has a root", root != nullptr);
+        const std::string first = root->getTextContents();
+        ensure_equals("escapes read once", first, std::string("a \\ b \" c"));
+        ensure_equals("the same the second time", root->getTextContents(), first);
+    }
+
+    // The integer readers: -2147483648 is an S32, and a value outside a narrower type is refused instead of wrapped.
+    template<> template<>
+    void xmlnode_object::test<5>()
+    {
+        LLXMLNodePtr node = parse("<n min=\"-2147483648\" over=\"2147483648\" s8=\"300\" s8ok=\"-128\" u16=\"70000\" s16=\"-40000\"/>");
+        ensure("parses", node.notNull());
+        S32 s32 = 0;
+        ensure("INT_MIN reads", node->getAttributeS32("min", s32));
+        ensure_equals("its value", s32, std::numeric_limits<S32>::min());
+        ensure("2^31 is refused", !node->getAttributeS32("over", s32));
+
+        S8 s8 = 1;
+        ensure("300 is not an S8", !node->getAttributeS8("s8", s8));
+        ensure_equals("the value is untouched", s8, S8(1));
+        ensure("-128 is", node->getAttributeS8("s8ok", s8));
+        ensure_equals("its value", s8, S8(-128));
+        U16 u16 = 1;
+        ensure("70000 is not a U16", !node->getAttributeU16("u16", u16));
+        S16 s16 = 1;
+        ensure("-40000 is not an S16", !node->getAttributeS16("s16", s16));
+    }
+
+    // The one-value float setters pass their precision on; they dropped it, so every value got %g.
+    template<> template<>
+    void xmlnode_object::test<6>()
+    {
+        LLXMLNodePtr node = new LLXMLNode("v", false);
+        node->setFloatValue(3.14159265f, LLXMLNode::ENCODING_DEFAULT, 3);
+        ensure_equals("F32 with 3 digits", node->getValue(), std::string("3.14"));
+        node->setDoubleValue(2.718281828459045, LLXMLNode::ENCODING_DEFAULT, 12);
+        ensure_equals("F64 with 12 digits", node->getValue(), std::string("2.71828182846"));
+        node->setFloatValue(0.5f);
+        ensure_equals("no precision is %g", node->getValue(), std::string("0.5"));
     }
 }

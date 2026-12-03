@@ -469,36 +469,39 @@ std::string LLXmlTreeNode::getTextContents()
     }
     else
     {
-        std::string::size_type n = mContents.find_first_not_of(" \t\n");
-        if (n != std::string::npos && mContents[n] == '\"')
+        // The escapes are removed from a copy: removing them from mContents made a second call read the text
+        // with one level of escapes fewer.
+        std::string contents = mContents;
+        std::string::size_type n = contents.find_first_not_of(" \t\n");
+        if (n != std::string::npos && contents[n] == '\"')
         {
             // Case 2: node has quoted text
             S32 num_lines = 0;
             while(1)
             {
-                // mContents[n] == '"'
+                // contents[n] == '"'
                 ++n;
                 std::string::size_type t = n;
                 std::string::size_type m = 0;
                 // fix-up escaped characters
                 while(1)
                 {
-                    m = mContents.find_first_of("\\\"", t); // find first \ or "
-                    if ((m == std::string::npos) || (mContents[m] == '\"'))
+                    m = contents.find_first_of("\\\"", t); // find first \ or "
+                    if ((m == std::string::npos) || (contents[m] == '\"'))
                     {
                         break;
                     }
-                    mContents.erase(m,1);
+                    contents.erase(m,1);
                     t = m+1;
                 }
                 if (m == std::string::npos)
                 {
                     break;
                 }
-                // mContents[m] == '"'
+                // contents[m] == '"'
                 num_lines++;
-                msg += mContents.substr(n,m-n) + "\n";
-                n = mContents.find_first_of("\"", m+1);
+                msg += contents.substr(n,m-n) + "\n";
+                n = contents.find_first_of("\"", m+1);
                 if (n == std::string::npos)
                 {
                     if (num_lines == 1)

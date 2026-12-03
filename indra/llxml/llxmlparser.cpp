@@ -223,7 +223,7 @@ void LLXmlParser::endCdataSectionHandler(void *userData)
 {
     LLXmlParser* self = (LLXmlParser*) userData;
     self->endCdataSection();
-    self->mDepth++;
+    self->mDepth--;
 }
 
 //  This is called for any characters in the XML document for
