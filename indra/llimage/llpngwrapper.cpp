@@ -142,7 +142,7 @@ bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, Im
         png_set_user_limits(mReadPngPtr, MAX_PNG_DIMENSION, MAX_PNG_DIMENSION);
 
         // Set up the input control
-        PngReadInfo dataPtr{ src, 0, dataSize > 0 ? (size_t)dataSize : 0 };
+        PngReadInfo dataPtr{ .mData = src, .mOffset = 0, .mDataSize = dataSize > 0 ? (size_t)dataSize : 0 };
 
         png_set_read_fn(mReadPngPtr, &dataPtr, &readDataCallback);
         png_set_sig_bytes(mReadPngPtr, 0);
@@ -316,7 +316,7 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
         }
 
         // Setup write function
-        PngWriteInfo dataPtr{ dest, 0, destSize };
+        PngWriteInfo dataPtr{ .mData = dest, .mOffset = 0, .mDataSize = destSize };
         png_set_write_fn(mWritePngPtr, &dataPtr, &writeDataCallback, &writeFlush);
 
         // Setup image params

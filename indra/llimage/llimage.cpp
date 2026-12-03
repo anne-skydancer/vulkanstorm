@@ -1408,15 +1408,15 @@ static struct
 }
 file_extensions[] =
 {
-    { "bmp", IMG_CODEC_BMP },
-    { "tga", IMG_CODEC_TGA },
-    { "j2c", IMG_CODEC_J2C },
-    { "texture", IMG_CODEC_J2C },
-    { "jpg", IMG_CODEC_JPEG },
-    { "jpeg", IMG_CODEC_JPEG },
-    { "mip", IMG_CODEC_DXT },
-    { "dxt", IMG_CODEC_DXT },
-    { "png", IMG_CODEC_PNG }
+    { .exten = "bmp", .codec = IMG_CODEC_BMP },
+    { .exten = "tga", .codec = IMG_CODEC_TGA },
+    { .exten = "j2c", .codec = IMG_CODEC_J2C },
+    { .exten = "texture", .codec = IMG_CODEC_J2C },
+    { .exten = "jpg", .codec = IMG_CODEC_JPEG },
+    { .exten = "jpeg", .codec = IMG_CODEC_JPEG },
+    { .exten = "mip", .codec = IMG_CODEC_DXT },
+    { .exten = "dxt", .codec = IMG_CODEC_DXT },
+    { .exten = "png", .codec = IMG_CODEC_PNG }
 };
 EImageCodec LLImageBase::getCodecFromExtension(const std::string& exten)
 {
