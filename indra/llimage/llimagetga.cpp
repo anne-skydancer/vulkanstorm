@@ -64,7 +64,7 @@ namespace
     // times; clear, that many literal pixels. Fails when the data ends before the image is complete; a last packet
     // that runs past the image is cut at its end.
     template<typename Emit>
-    bool expand_rle(const U8* src, const U8* src_end, S32 pixels, S32 src_bytes, Emit&& emit)
+    bool expand_rle(const U8* src, const U8* src_end, S32 pixels, S32 src_bytes, const Emit& emit)
     {
         S32 done = 0;
         while (done < pixels)
@@ -735,7 +735,6 @@ bool LLImageTGA::encode(const LLImageRaw* raw_image, F32 encode_time)
     mInterleave = 0;    // 2 bits: interleaved flag, 0 = none, 1 = interleaved 2, 2 = interleaved 4
 
 
-    const S32 TGA_HEADER_SIZE = 18;
     const S32 COLOR_MAP_SIZE = 0;
     mDataOffset = TGA_HEADER_SIZE + mIDLength + COLOR_MAP_SIZE; // Offset from start of data to the actual header.
 
