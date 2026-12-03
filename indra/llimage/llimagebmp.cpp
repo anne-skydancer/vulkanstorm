@@ -30,6 +30,10 @@
 
 #include "llendianswizzle.h"
 
+#include <algorithm>
+#include <bit>
+#include <limits>
+
 
 /**
  * @struct LLBMPHeader
@@ -52,44 +56,48 @@ struct LLBMPHeader
     S32 mNumColorsImportant;
 };
 
-/**
- * @struct Win95BmpHeaderExtension
- */
-struct Win95BmpHeaderExtension
+namespace
 {
-    U32 mReadMask;
-    U32 mGreenMask;
-    U32 mBlueMask;
-    U32 mAlphaMask;
-    U32 mColorSpaceType;
-    U16 mRed[3];    // Red CIE endpoint
-    U16 mGreen[3];  // Green CIE endpoint
-    U16 mBlue[3];   // Blue CIE endpoint
-    U32 mGamma[3];  // Gamma scale for r g and b
-};
+    constexpr S32 FILE_HEADER_SIZE = 14;   // "BM", file size, reserved, bitmap offset
+    constexpr S32 BITMAP_HEADER_SIZE = 40; // BITMAPINFOHEADER
+    constexpr U32 V4_HEADER_SIZE = 108;    // BITMAPV4HEADER; BITMAPV5HEADER and later are longer
+    constexpr S32 MAX_PALETTE_COLORS = 256;
+
+    // BMP fields are little endian and need not be aligned
+    U32 read_u32(const U8* p)
+    {
+        return U32(p[0]) | (U32(p[1]) << 8) | (U32(p[2]) << 16) | (U32(p[3]) << 24);
+    }
+
+    U16 read_u16(const U8* p)
+    {
+        return U16(p[0] | (p[1] << 8));
+    }
+
+    // The shift that brings a colour mask's lowest bit to bit 0 (0 for an empty mask, which yields 0)
+    U32 mask_shift(U32 mask)
+    {
+        return mask ? (U32)std::countr_zero(mask) : 0;
+    }
+
+    // Each row of pixels is padded to a multiple of 4 bytes
+    S64 row_bytes(S32 width, S32 bytes_per_pixel)
+    {
+        const S64 span = (S64)width * bytes_per_pixel;
+        return span + (3 * span) % 4;
+    }
+}
 
 /**
  * LLImageBMP
  */
 LLImageBMP::LLImageBMP()
     :
-    LLImageFormatted(IMG_CODEC_BMP),
-    mColorPaletteColors( 0 ),
-    mColorPalette( NULL ),
-    mBitmapOffset( 0 ),
-    mBitsPerPixel( 0 ),
-    mOriginAtTop( false )
+    LLImageFormatted(IMG_CODEC_BMP)
 {
-    mBitfieldMask[0] = 0;
-    mBitfieldMask[1] = 0;
-    mBitfieldMask[2] = 0;
-    mBitfieldMask[3] = 0;
 }
 
-LLImageBMP::~LLImageBMP()
-{
-    delete[] mColorPalette;
-}
+LLImageBMP::~LLImageBMP() = default;
 
 
 bool LLImageBMP::updateData()
@@ -99,10 +107,16 @@ bool LLImageBMP::updateData()
     LLImageDataLock lock(this);
 
     // Check to make sure that this instance has been initialized with data
-    U8* mdata = getData();
-    if (!mdata || (0 == getDataSize()))
+    const U8* mdata = getData();
+    const S64 data_size = getDataSize();
+    if (!mdata || (0 == data_size))
     {
         setLastError("Uninitialized instance of LLImageBMP");
+        return false;
+    }
+    if (data_size < FILE_HEADER_SIZE + BITMAP_HEADER_SIZE)
+    {
+        setLastError("BMP file too short for its headers");
         return false;
     }
 
@@ -116,105 +130,79 @@ bool LLImageBMP::updateData()
     // 4 bytes: file size in bytes
     // 4 bytes: reserved (always 0)
     // 4 bytes: bitmap offset (starting position of image data in bytes)
-    const S32 FILE_HEADER_SIZE = 14;
     if ((mdata[0] != 'B') || (mdata[1] != 'M'))
     {
-        if ((mdata[0] != 'B') || (mdata[1] != 'A'))
+        if ((mdata[0] == 'B') && (mdata[1] == 'A'))
         {
             setLastError("OS/2 bitmap array BMP files are not supported");
-            return false;
         }
         else
         {
             setLastError("Does not appear to be a bitmap file");
-            return false;
         }
+        return false;
     }
 
-    mBitmapOffset = mdata[13];
-    mBitmapOffset <<= 8; mBitmapOffset += mdata[12];
-    mBitmapOffset <<= 8; mBitmapOffset += mdata[11];
-    mBitmapOffset <<= 8; mBitmapOffset += mdata[10];
-
+    const U32 bitmap_offset = read_u32(mdata + 10);
+    if (bitmap_offset > data_size)
+    {
+        setLastError("BMP pixel data offset past the end of the file");
+        return false;
+    }
+    mBitmapOffset = (S32)bitmap_offset;
 
     ////////////////////////////////////////////////////////////////////
     // Part 2: "Bitmap Header"
-    const S32 BITMAP_HEADER_SIZE = 40;
-    LLBMPHeader header;
-    llassert( sizeof( header ) == BITMAP_HEADER_SIZE );
-
-    memcpy( /* Flawfinder: ignore */
-        (void*)&header,
-        mdata + FILE_HEADER_SIZE,
-        BITMAP_HEADER_SIZE);
-
-    // convert BMP header from little endian (no-op on little endian builds)
-    llendianswizzleone(header.mSize);
-    llendianswizzleone(header.mWidth);
-    llendianswizzleone(header.mHeight);
-    llendianswizzleone(header.mPlanes);
-    llendianswizzleone(header.mBitsPerPixel);
-    llendianswizzleone(header.mCompression);
-    llendianswizzleone(header.mAlignmentPadding);
-    llendianswizzleone(header.mImageSize);
-    llendianswizzleone(header.mHorzPelsPerMeter);
-    llendianswizzleone(header.mVertPelsPerMeter);
-    llendianswizzleone(header.mNumColors);
-    llendianswizzleone(header.mNumColorsImportant);
+    const U8* info = mdata + FILE_HEADER_SIZE;
+    const U32 header_size = read_u32(info);
+    const S32 width = (S32)read_u32(info + 4);
+    const S32 signed_height = (S32)read_u32(info + 8);
+    const U16 bits_per_pixel = read_u16(info + 14);
+    const U32 compression = read_u32(info + 16);
+    const U32 num_colors = read_u32(info + 32);
 
     bool windows_nt_version = false;
     bool windows_95_version = false;
-    if( 12 == header.mSize )
+    if( 12 == header_size )
     {
         setLastError("Windows 2.x and OS/2 1.x BMP files are not supported");
         return false;
     }
     else
-    if( 40 == header.mSize )
+    if( 40 == header_size )
     {
-        if( 3 == header.mCompression )
-        {
-            // Windows NT
-            windows_nt_version = true;
-        }
-        else
-        {
-            // Windows 3.x
-        }
+        // Windows NT when the colours are bit fields, Windows 3.x otherwise
+        windows_nt_version = (3 == compression);
     }
     else
-    if( 12 <= header.mSize && header.mSize <= 64 )
+    if( 12 <= header_size && header_size <= 64 )
     {
         setLastError("OS/2 2.x BMP files are not supported");
         return false;
     }
     else
-    if( 108 == header.mSize )
+    if( V4_HEADER_SIZE <= header_size )
     {
-        // BITMAPV4HEADER
-        windows_95_version = true;
-    }
-    else
-    if( 108 < header.mSize )
-    {
-        // BITMAPV5HEADER or greater
+        // BITMAPV4HEADER, BITMAPV5HEADER or greater
         // Should work as long at Microsoft maintained backwards compatibility (which they did in V4 and V5)
         windows_95_version = true;
     }
 
-    S32 width = header.mWidth;
-    S32 height = header.mHeight;
-    if (height < 0)
+    // A negative height means the rows are stored from the top
+    if (width <= 0 || signed_height == 0 || signed_height == std::numeric_limits<S32>::min())
     {
-        mOriginAtTop = true;
-        height = -height;
+        setLastError("Invalid BMP image dimensions");
+        return false;
     }
-    else
+    const S32 height = signed_height < 0 ? -signed_height : signed_height;
+    if (width > std::numeric_limits<U16>::max() || height > std::numeric_limits<U16>::max())
     {
-        mOriginAtTop = false;
+        setLastError("BMP image too large");
+        return false;
     }
+    mOriginAtTop = signed_height < 0;
 
-    mBitsPerPixel = header.mBitsPerPixel;
+    mBitsPerPixel = bits_per_pixel;
     S32 components;
     switch( mBitsPerPixel )
     {
@@ -227,7 +215,7 @@ bool LLImageBMP::updateData()
         break;
     case 1:
     case 4:
-    case 16: // Started work on 16, but doesn't work yet
+    case 16:
         // These are legal, but we don't support them yet.
         setLastError("Unsupported bit depth");
         return false;
@@ -238,7 +226,7 @@ bool LLImageBMP::updateData()
 
     setSize(width, height, components);
 
-    switch( header.mCompression )
+    switch( compression )
     {
     case 0:
         // Uncompressed
@@ -262,72 +250,79 @@ bool LLImageBMP::updateData()
     }
 
     ////////////////////////////////////////////////////////////////////
-    // Part 3: Bitfield Masks and other color data
-    S32 extension_size = 0;
+    // Part 3: Bitfield Masks and other color data (the colour space of a V4 or later header is ignored)
+    std::fill(std::begin(mBitfieldMask), std::end(mBitfieldMask), 0);
+    S64 palette_offset = FILE_HEADER_SIZE + BITMAP_HEADER_SIZE;
     if( windows_nt_version )
     {
-        if( (16 != header.mBitsPerPixel) && (32 != header.mBitsPerPixel) )
+        if( (16 != mBitsPerPixel) && (32 != mBitsPerPixel) )
         {
             setLastError("Bitfield encoding requires 16 or 32 bits per pixel.");
             return false;
         }
 
-        if( 0 != header.mNumColors )
+        if( 0 != num_colors )
         {
             setLastError("Bitfield encoding is not compatible with a color table.");
             return false;
         }
 
-
-        extension_size = 4 * 3;
-        memcpy( mBitfieldMask, mdata + FILE_HEADER_SIZE + BITMAP_HEADER_SIZE, extension_size);  /* Flawfinder: ignore */
+        // three masks follow the 40-byte header
+        if (data_size < FILE_HEADER_SIZE + BITMAP_HEADER_SIZE + 3 * 4)
+        {
+            setLastError("BMP file too short for its color masks");
+            return false;
+        }
+        for (S32 i = 0; i < 3; ++i)
+        {
+            mBitfieldMask[i] = read_u32(info + BITMAP_HEADER_SIZE + 4 * i);
+        }
+        palette_offset += 3 * 4;
     }
     else
     if( windows_95_version )
     {
-        Win95BmpHeaderExtension win_95_extension;
-        extension_size = sizeof( win_95_extension );
-
-        llassert( sizeof( win_95_extension ) + BITMAP_HEADER_SIZE == 108 );
-        memcpy( &win_95_extension, mdata + FILE_HEADER_SIZE + BITMAP_HEADER_SIZE, sizeof( win_95_extension ) ); /* Flawfinder: ignore */
-
-        if( 3 == header.mCompression )
+        // the masks are the first four fields after the 40 bytes of BITMAPINFOHEADER, the palette follows the header
+        palette_offset = FILE_HEADER_SIZE + (S64)header_size;
+        if (data_size < palette_offset)
         {
-            memcpy( mBitfieldMask, mdata + FILE_HEADER_SIZE + BITMAP_HEADER_SIZE, 4 * 4);   /* Flawfinder: ignore */
+            setLastError("BMP file too short for its header");
+            return false;
         }
-
-        // Color correction ignored for now
+        if( 3 == compression )
+        {
+            for (S32 i = 0; i < 4; ++i)
+            {
+                mBitfieldMask[i] = read_u32(info + BITMAP_HEADER_SIZE + 4 * i);
+            }
+        }
     }
-
 
     ////////////////////////////////////////////////////////////////////
     // Part 4: Color Palette (optional)
     // Note: There's no color palette if there are 16 or more bits per pixel
-    S32 color_palette_size = 0;
     mColorPaletteColors = 0;
-    if( header.mBitsPerPixel < 16 )
+    mColorPalette.clear();
+    if( mBitsPerPixel < 16 )
     {
-        if( 0 == header.mNumColors )
+        const U32 colors = (0 == num_colors) ? (1u << mBitsPerPixel) : num_colors;
+        if (colors > MAX_PALETTE_COLORS)
         {
-            mColorPaletteColors = (1 << header.mBitsPerPixel);
+            setLastError("Invalid BMP color table size");
+            return false;
         }
-        else
-        {
-            mColorPaletteColors = header.mNumColors;
-        }
+        mColorPaletteColors = (S32)colors;
     }
-    color_palette_size = mColorPaletteColors * 4;
 
     if( 0 != mColorPaletteColors )
     {
-        mColorPalette = new(std::nothrow) U8[color_palette_size];
-        if (!mColorPalette)
+        const S64 color_palette_size = (S64)mColorPaletteColors * 4;
+        if (palette_offset + color_palette_size > data_size)
         {
-            LLError::LLUserWarningMsg::showOutOfMemory();
-            LL_WARNS() << "Out of memory in LLImageBMP::updateData(), size: " << color_palette_size << LL_ENDL;
+            setLastError("BMP color table past the end of the file");
             return false;
         }
-        memcpy( mColorPalette, mdata + FILE_HEADER_SIZE + BITMAP_HEADER_SIZE + extension_size, color_palette_size );    /* Flawfinder: ignore */
+        mColorPalette.assign(mdata + palette_offset, mdata + palette_offset + color_palette_size);
     }
 
     return true;
@@ -350,6 +345,23 @@ bool LLImageBMP::decode(LLImageRaw* raw_image, F32 decode_time)
         return false;
     }
 
+    // the pixels must all be in the file
+    S64 pixel_bytes = 0;
+    switch (mBitsPerPixel)
+    {
+    case 8:  pixel_bytes = row_bytes(getWidth(), 1) * getHeight(); break;
+    case 24: pixel_bytes = row_bytes(getWidth(), 3) * getHeight(); break;
+    case 32: pixel_bytes = row_bytes(getWidth(), 4) * getHeight(); break;
+    default:
+        setLastError("llimagebmp: unsupported bit depth");
+        return false;
+    }
+    if (mBitmapOffset < 0 || (S64)mBitmapOffset + pixel_bytes > getDataSize())
+    {
+        setLastError("llimagebmp: the pixel data runs past the end of the file");
+        return false;
+    }
+
     if (!raw_image->resize(getWidth(), getHeight(), 3))
     {
         setLastError("llimagebmp failed to resize image!");
@@ -364,14 +376,10 @@ bool LLImageBMP::decode(LLImageRaw* raw_image, F32 decode_time)
     switch( mBitsPerPixel )
     {
     case 8:
-        if( mColorPaletteColors >= 256 )
+        if( mColorPaletteColors >= MAX_PALETTE_COLORS )
         {
             success = decodeColorTable8( dst, src );
         }
-        break;
-
-    case 16:
-        success = decodeColorMask16( dst, src );
         break;
 
     case 24:
@@ -391,54 +399,6 @@ bool LLImageBMP::decode(LLImageRaw* raw_image, F32 decode_time)
     return success;
 }
 
-U32 LLImageBMP::countTrailingZeros( U32 m )
-{
-    U32 shift_count = 0;
-    while( !(m & 1) )
-    {
-        shift_count++;
-        m >>= 1;
-    }
-    return shift_count;
-}
-
-
-bool LLImageBMP::decodeColorMask16( U8* dst, const U8* src )
-{
-    llassert( 16 == mBitsPerPixel );
-
-    if( !mBitfieldMask[0] && !mBitfieldMask[1] && !mBitfieldMask[2] )
-    {
-        // Use default values
-        mBitfieldMask[0] = 0x00007C00;
-        mBitfieldMask[1] = 0x000003E0;
-        mBitfieldMask[2] = 0x0000001F;
-    }
-
-    S32 src_row_span = getWidth() * 2;
-    S32 alignment_bytes = (3 * src_row_span) % 4;  // round up to nearest multiple of 4
-
-    U32 r_shift = countTrailingZeros( mBitfieldMask[2] );
-    U32 g_shift = countTrailingZeros( mBitfieldMask[1] );
-    U32 b_shift = countTrailingZeros( mBitfieldMask[0] );
-
-    for( S32 row = 0; row < getHeight(); row++ )
-    {
-        for( S32 col = 0; col < getWidth(); col++ )
-        {
-            U32 value = *((U16*)src);
-            dst[0] = U8((value & mBitfieldMask[2]) >> r_shift); // Red
-            dst[1] = U8((value & mBitfieldMask[1]) >> g_shift); // Green
-            dst[2] = U8((value & mBitfieldMask[0]) >> b_shift); // Blue
-            src += 2;
-            dst += 3;
-        }
-        src += alignment_bytes;
-    }
-
-    return true;
-}
-
 bool LLImageBMP::decodeColorMask32( U8* dst, const U8* src )
 {
     // Note: alpha is not supported
@@ -453,30 +413,22 @@ bool LLImageBMP::decodeColorMask32( U8* dst, const U8* src )
         mBitfieldMask[2] = 0x000000FF;
     }
 
-    if (getWidth() * getHeight() * 4 > getDataSize() - mBitmapOffset)
-    { //here we have situation when data size in src less than actually needed
-        return false;
-    }
-
-    S32 src_row_span = getWidth() * 4;
-    S32 alignment_bytes = (3 * src_row_span) % 4;  // round up to nearest multiple of 4
-
-    U32 r_shift = countTrailingZeros( mBitfieldMask[0] );
-    U32 g_shift = countTrailingZeros( mBitfieldMask[1] );
-    U32 b_shift = countTrailingZeros( mBitfieldMask[2] );
+    const U32 r_shift = mask_shift( mBitfieldMask[0] );
+    const U32 g_shift = mask_shift( mBitfieldMask[1] );
+    const U32 b_shift = mask_shift( mBitfieldMask[2] );
 
     for( S32 row = 0; row < getHeight(); row++ )
     {
         for( S32 col = 0; col < getWidth(); col++ )
         {
-            U32 value = *((U32*)src);
+            const U32 value = read_u32(src);
             dst[0] = U8((value & mBitfieldMask[0]) >> r_shift); // Red
             dst[1] = U8((value & mBitfieldMask[1]) >> g_shift); // Green
             dst[2] = U8((value & mBitfieldMask[2]) >> b_shift); // Blue
             src += 4;
             dst += 3;
         }
-        src += alignment_bytes;
+        // 4-byte pixels need no row padding
     }
 
     return true;
@@ -485,15 +437,9 @@ bool LLImageBMP::decodeColorMask32( U8* dst, const U8* src )
 
 bool LLImageBMP::decodeColorTable8( U8* dst, const U8* src )
 {
-    llassert( (8 == mBitsPerPixel) && (mColorPaletteColors >= 256) );
+    llassert( (8 == mBitsPerPixel) && (mColorPaletteColors >= MAX_PALETTE_COLORS) );
 
-    S32 src_row_span = getWidth() * 1;
-    S32 alignment_bytes = (3 * src_row_span) % 4;  // round up to nearest multiple of 4
-
-    if ((getWidth() * getHeight()) + getHeight() * alignment_bytes > getDataSize() - mBitmapOffset)
-    { //here we have situation when data size in src less than actually needed
-        return false;
-    }
+    const S32 alignment_bytes = (S32)(row_bytes(getWidth(), 1) - getWidth());
 
     for( S32 row = 0; row < getHeight(); row++ )
     {
@@ -517,13 +463,7 @@ bool LLImageBMP::decodeTruecolor24( U8* dst, const U8* src )
 {
     llassert( 24 == mBitsPerPixel );
     llassert( 3 == getComponents() );
-    S32 src_row_span = getWidth() * 3;
-    S32 alignment_bytes = (3 * src_row_span) % 4;  // round up to nearest multiple of 4
-
-    if ((getWidth() * getHeight() * 3) + getHeight() * alignment_bytes > getDataSize() - mBitmapOffset)
-    { //here we have situation when data size in src less than actually needed
-        return false;
-    }
+    const S32 alignment_bytes = (S32)(row_bytes(getWidth(), 3) - (S64)getWidth() * 3);
 
     for( S32 row = 0; row < getHeight(); row++ )
     {
@@ -567,7 +507,7 @@ bool LLImageBMP::encode(const LLImageRaw* raw_image, F32 encode_time)
     setSize(raw_image->getWidth(), raw_image->getHeight(), dst_components);
 
     U8 magic[14];
-    LLBMPHeader header;
+    LLBMPHeader header{};
     int header_bytes = 14+sizeof(header);
     llassert(header_bytes == 54);
     if (getComponents() == 1)
