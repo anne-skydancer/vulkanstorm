@@ -1302,67 +1302,6 @@ void LLControlGroup::applyToAll(ApplyFunctor* func)
 
 //============================================================================
 
-#ifdef TEST_HARNESS
-void main()
-{
-    F32_CONTROL foo, getfoo;
-
-    S32_CONTROL bar, getbar;
-
-    BOOL_CONTROL baz;
-
-    U32 count = gGlobals.loadFromFile("controls.ini");
-    LL_INFOS("Settings") << "Loaded " << count << " controls" << LL_ENDL;
-
-    // test insertion
-    foo = new LLControlVariable<F32>("gFoo", 5.f, 1.f, 20.f);
-    gGlobals.addEntry("gFoo", foo);
-
-    bar = new LLControlVariable<S32>("gBar", 10, 2, 22);
-    gGlobals.addEntry("gBar", bar);
-
-    baz = new LLControlVariable<bool>("gBaz", false);
-    gGlobals.addEntry("gBaz", baz);
-
-    // test retrieval
-    getfoo = (LLControlVariable<F32>*) gGlobals.resolveName("gFoo");
-    getfoo->dump();
-
-    getbar = (S32_CONTROL) gGlobals.resolveName("gBar");
-    getbar->dump();
-
-    // change data
-    getfoo->set(10.f);
-    getfoo->dump();
-
-    // Failure modes
-
-    // ...min > max
-    // badfoo = new LLControlVariable<F32>("gFoo2", 100.f, 20.f, 5.f);
-
-    // ...initial > max
-    // badbar = new LLControlVariable<S32>("gBar2", 10, 20, 100000);
-
-    // ...misspelled name
-    // getfoo = (F32_CONTROL) gGlobals.resolveName("fooMisspelled");
-    // getfoo->dump();
-
-    // ...invalid data type
-    getfoo = (F32_CONTROL) gGlobals.resolveName("gFoo");
-    getfoo->set(true);
-    getfoo->dump();
-
-    // ...out of range data
-    // getfoo->set(100000000.f);
-    // getfoo->dump();
-
-    // Clean Up
-    delete foo;
-    delete bar;
-    delete baz;
-}
-#endif
-
 
 template <> eControlType get_control_type<U32>()
 {
@@ -1629,41 +1568,4 @@ LLSD convert_from_llsd<LLSD>(const LLSD& sd, eControlType type, std::string_view
 {
     return sd;
 }
-
-
-#if TEST_CACHED_CONTROL
-
-#define DECL_LLCC(T, V) static LLCachedControl<T> mySetting_##T("TestCachedControl"#T, V)
-DECL_LLCC(U32, (U32)666);
-DECL_LLCC(S32, (S32)-666);
-DECL_LLCC(F32, (F32)-666.666);
-DECL_LLCC(bool, true);
-static LLCachedControl<std::string> mySetting_string("TestCachedControlstring", "Default String Value");
-DECL_LLCC(LLVector3, LLVector3(1.0f, 2.0f, 3.0f));
-DECL_LLCC(LLVector3d, LLVector3d(6.0f, 5.0f, 4.0f));
-DECL_LLCC(LLRect, LLRect(0, 0, 100, 500));
-DECL_LLCC(LLColor4, LLColor4(0.0f, 0.5f, 1.0f));
-DECL_LLCC(LLColor3, LLColor3(1.0f, 0.f, 0.5f));
-DECL_LLCC(LLColor4U, LLColor4U(255, 200, 100, 255));
-
-LLSD test_llsd = LLSD()["testing1"] = LLSD()["testing2"];
-DECL_LLCC(LLSD, test_llsd);
-
-void test_cached_control()
-{
-#define TEST_LLCC(T, V) if((T)mySetting_##T != V) LL_ERRS() << "Fail "#T << LL_ENDL
-    TEST_LLCC(U32, 666);
-    TEST_LLCC(S32, (S32)-666);
-    TEST_LLCC(F32, (F32)-666.666);
-    TEST_LLCC(bool, true);
-    if((std::string)mySetting_string != "Default String Value") LL_ERRS() << "Fail string" << LL_ENDL;
-    TEST_LLCC(LLVector3, LLVector3(1.0f, 2.0f, 3.0f));
-    TEST_LLCC(LLVector3d, LLVector3d(6.0f, 5.0f, 4.0f));
-    TEST_LLCC(LLRect, LLRect(0, 0, 100, 500));
-    TEST_LLCC(LLColor4, LLColor4(0.0f, 0.5f, 1.0f));
-    TEST_LLCC(LLColor3, LLColor3(1.0f, 0.f, 0.5f));
-    TEST_LLCC(LLColor4U, LLColor4U(255, 200, 100, 255));
-//There's no LLSD comparsion for LLCC yet. TEST_LLCC(LLSD, test_llsd);
-}
-#endif // TEST_CACHED_CONTROL
 
