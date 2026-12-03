@@ -27,9 +27,9 @@
 #ifndef LL_LLIMAGEJPEG_H
 #define LL_LLIMAGEJPEG_H
 
-#include <csetjmp>
-
 #include "llimage.h"
+
+#include <vector>
 
 extern "C" {
 #ifdef LL_USESYSTEMLIBS
@@ -44,43 +44,25 @@ extern "C" {
 class LLImageJPEG : public LLImageFormatted
 {
 protected:
-    virtual ~LLImageJPEG();
+    ~LLImageJPEG() override;
 
 public:
     LLImageJPEG(S32 quality = 75);
 
-    /*virtual*/ std::string getExtension() { return std::string("jpg"); }
-    /*virtual*/ bool updateData();
-    /*virtual*/ bool decode(LLImageRaw* raw_image, F32 decode_time);
-    /*virtual*/ bool encode(const LLImageRaw* raw_image, F32 encode_time);
+    std::string getExtension() override { return std::string("jpg"); }
+    bool updateData() override;
+    // false when the file cannot be decoded; corrupt-data warnings keep the image libjpeg recovered, with an error set
+    bool decode(LLImageRaw* raw_image, F32 decode_time) override;
+    bool encode(const LLImageRaw* raw_image, F32 encode_time) override;
 
-    void            setEncodeQuality( S32 q )   { mEncodeQuality = q; } // on a scale from 1 to 100
-    S32             getEncodeQuality()          { return mEncodeQuality; }
-
-    // Callbacks registered with jpeglib
-    static void     encodeInitDestination ( j_compress_ptr cinfo );
+private:
+    // Destination callbacks registered with libjpeg
+    static void     encodeInitDestination(j_compress_ptr cinfo);
     static boolean  encodeEmptyOutputBuffer(j_compress_ptr cinfo);
     static void     encodeTermDestination(j_compress_ptr cinfo);
 
-    static void     decodeInitSource(j_decompress_ptr cinfo);
-    static boolean  decodeFillInputBuffer(j_decompress_ptr cinfo);
-    static void     decodeSkipInputData(j_decompress_ptr cinfo, long num_bytes);
-    static void     decodeTermSource(j_decompress_ptr cinfo);
-
-
-    static void     errorExit(j_common_ptr cinfo);
-    static void     errorEmitMessage(j_common_ptr cinfo, int msg_level);
-    static void     errorOutputMessage(j_common_ptr cinfo);
-
-protected:
-    U8*             mOutputBuffer;      // temp buffer used during encoding
-    S32             mOutputBufferSize;  // bytes in mOuputBuffer
-
+    std::vector<U8> mOutputBuffer;      // the compressed file while encode() runs
     S32             mEncodeQuality;     // on a scale from 1 to 100
-private:
-#if !LL_ARM64
-    static jmp_buf  sSetjmpBuffer;      // To allow the library to abort.
-#endif
 };
 
 #endif  // LL_LLIMAGEJPEG_H

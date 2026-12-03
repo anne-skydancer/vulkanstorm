@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * @file llimageformats_test.cpp
- * @brief Characterisation tests for the TGA, BMP and DXT readers on well-formed and malformed files built in memory, and
+ * @brief Characterisation tests for the TGA, BMP, DXT and JPEG readers on well-formed and malformed files built in memory, and
  *        for LLImageRaw::scale against digests of the original imlib2 scaler's output.
  */
 
@@ -10,6 +10,7 @@
 #include "../llimage.h"
 #include "../llimagebmp.h"
 #include "../llimagedxt.h"
+#include "../llimagejpeg.h"
 #include "../llimagetga.h"
 
 #include <cstring>
@@ -338,5 +339,45 @@ namespace tut
         bigger.maxwidth = 64;
         bigger.maxheight = 64;
         ensure("mip past the end refused", decode<LLImageDXT>(with(bigger)).isNull());
+    }
+
+    // JPEG: an encode decodes back to an image of the same size; a file cut short, or a marker whose length runs past
+    // the end, is refused (decode used to report success, and the marker skip ran past the buffer)
+    template<> template<>
+    void llimageformats_object_t::test<14>()
+    {
+        LLPointer<LLImageRaw> src = new LLImageRaw(16, 8, 3);
+        for (S32 i = 0; i < src->getDataSize(); ++i)
+        {
+            src->getData()[i] = U8(i / 3);
+        }
+        LLPointer<LLImageJPEG> j = new LLImageJPEG(90);
+        ensure("encoded", j->encode(src, 0.f));
+        const std::vector<U8> good(j->getData(), j->getData() + j->getDataSize());
+        LLPointer<LLImageRaw> raw = decode<LLImageJPEG>(good);
+        ensure("decoded", raw.notNull());
+        ensure_equals("width", S32(raw->getWidth()), 16);
+        ensure_equals("height", S32(raw->getHeight()), 8);
+        ensure_equals("components", S32(raw->getComponents()), 3);
+
+        // cut just inside the scan: the header is whole, the compressed data is not
+        size_t sos = 0;
+        for (size_t i = 0; i + 1 < good.size() && !sos; ++i)
+        {
+            if (good[i] == 0xFF && good[i + 1] == 0xDA)
+            {
+                sos = i;
+            }
+        }
+        ensure("start of scan found", sos > 0 && sos + 16 < good.size());
+        LLPointer<LLImageJPEG> cut = load<LLImageJPEG>(std::vector<U8>(good.begin(), good.begin() + sos + 16));
+        ensure("cut header read", cut->updateData());
+        LLPointer<LLImageRaw> cut_raw = new LLImageRaw();
+        ensure("cut file refused", !cut->decode(cut_raw, 0.f));
+
+        // SOI, then an APP1 marker that claims 65535 bytes in a file of 8
+        const std::vector<U8> long_marker = { 0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0xFF, 0x00, 0x00 };
+        ensure("long marker refused", !load<LLImageJPEG>(long_marker)->updateData());
+        ensure("not a JPEG", !load<LLImageJPEG>({ 1, 2, 3, 4 })->updateData());
     }
 }
