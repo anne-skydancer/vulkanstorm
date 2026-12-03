@@ -159,7 +159,7 @@ git clone https://github.com/FirestormViewer/phoenix-firestorm.git
 
 ## Prepare third party libraries
 
-Most third party libraries needed to build the viewer will be automatically downloaded for you and installed into the build directory within your source tree during compilation. Some need to be manually prepared and are not normally required when using an open source configuration (ReleaseFS_open). Some libraries like Kakadu or Havok requires you to purchase a license and you will need to figure out yourself how to build and use them.
+Most third party libraries needed to build the viewer will be automatically downloaded for you and installed into the build directory within your source tree during compilation. Some need to be manually prepared and are not normally required when using an open source configuration (ReleaseFS_open). Some libraries like Havok require you to purchase a license and you will need to figure out yourself how to build and use them.
 
 > [!IMPORTANT]
 > If you are manually building the third party libraries, you will have to build the correct version (32bit libraries for a 32bit viewer, 64bit versions for a 64bit viewer)!
@@ -242,14 +242,14 @@ This will configure Firestorm to be built with all defaults and without third pa
 Available premade firestorm-specific build targets:
 
 ```
-ReleaseFS             (with KDU, with FMOD,   no OpenSim)
-ReleaseFS_AVX         (with KDU, with FMOD,   no OpenSim, optimized for AVX-enabled CPUs)
-ReleaseFS_AVX2        (with KDU, with FMOD,   no OpenSim, optimized for AVX2-enabled CPUs)
-ReleaseFS_open        (  no KDU,   no FMOD,   no OpenSim)
-ReleaseOS             (  no KDU,   no FMOD, with OpenSim)
-RelWithDebInfoFS      (with KDU, with FMOD,   no OpenSim, with debug info)
-RelWithDebInfoFS_open (  no KDU,   no FMOD,   no OpenSim, with debug info)
-RelWithDebInfoOS      (  no KDU,   no FMOD, with OpenSim, with debug info)
+ReleaseFS             (with FMOD,   no OpenSim)
+ReleaseFS_AVX         (with FMOD,   no OpenSim, optimized for AVX-enabled CPUs)
+ReleaseFS_AVX2        (with FMOD,   no OpenSim, optimized for AVX2-enabled CPUs)
+ReleaseFS_open        (  no FMOD,   no OpenSim)
+ReleaseOS             (  no FMOD, with OpenSim)
+RelWithDebInfoFS      (with FMOD,   no OpenSim, with debug info)
+RelWithDebInfoFS_open (  no FMOD,   no OpenSim, with debug info)
+RelWithDebInfoOS      (  no FMOD, with OpenSim, with debug info)
 ```
 
 > [!TIP]
@@ -265,7 +265,6 @@ There are a number of switches you can use to modify the configuration process. 
 - **--avx2** will enable AVX2 optimizations for AVX2-enabled CPUs. Mutually exclusive with --avx.
 - **--clean** will cause autobuild to remove any previously compiled objects and fetched packages. It can be useful if you need to force a reload of all packages.
 - **--fmodstudio** controls if the FMOD Studio package is incorporated into the viewer. You must have performed the FMOD Studio installation steps in [FMOD Studio using Autobuild](#fmod-studio-using-autobuild) for this to work. You will not have any sound if you do not include FMOD.
-- **--kdu** will tell autobuiild to use the KDU (Kakadu) package when compiling.
 - **--no-neoj2k** builds with OpenJPEG instead of neo-j2k, the default JPEG 2000 codec (`USE_NEOJ2K`, see [neoj2k.md](neoj2k.md)). Passing `-DUSE_NEOJ2K:BOOL=OFF` does the same.
 - **--package** makes sure all files are copied into viewers output directory. You won't be able to start your compiled viewer if you don't enable package or do 'compile' it in VS. It will also run NSIS to create a setup package.
 - **--chan \<channel name\>** will set a unique channel (and the name) for the viewer, appending whatever is defined to "Firestorm-". By default, the channel is "private" followed by your computer's name.

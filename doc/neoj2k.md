@@ -19,7 +19,7 @@ texture-sized images. **The viewer uses it by default**; OpenJPEG stays availabl
 
 One codec per binary: the implementation is the one `fallbackCreateLLImageJ2CImpl()` (`llimage/llimagej2c.cpp`)
 finds at link time. There is no runtime routing and no per-file fallback, and OpenJPEG is neither installed nor
-linked when the option is on. `indra/cmake/NeoJ2K.cmake` carries the option; `USE_NEOJ2K` with `USE_KDU` is an error.
+linked when the option is on. `indra/cmake/NeoJ2K.cmake` carries the option. Kakadu is not a third choice: it was removed on 2026-12-02 (#628).
 
 Where it is set, so that every way of configuring builds neo-j2k:
 
@@ -27,8 +27,8 @@ Where it is set, so that every way of configuring builds neo-j2k:
 - `autobuild.xml`: `-DUSE_NEOJ2K:BOOL=ON` in the `configure` options of every Windows and Linux configuration that lists CMake options (never in the `common` block, which macOS
   inherits) (the configurations `ReleaseFS`, `ReleaseFS_open`, `RelWithDebInfoFS` and the others go through
   `scripts/configure_firestorm.sh`, which passes the option: ON by default, `--no-neoj2k` for OpenJPEG, always OFF
-  on macOS, which has no neo-j2k package). The two configurations that set `INSTALL_PROPRIETARY=TRUE` (Kakadu) are
-  left alone: with `USE_KDU` on, `USE_NEOJ2K` is an error.
+  on macOS, which has no neo-j2k package). The two configurations that set `INSTALL_PROPRIETARY=TRUE` no longer
+  turn Kakadu on and build neo-j2k like the others.
 - The CI configure step passes it explicitly, ON or OFF, and a release build uses it as any other
   (`scripts/ci_release_config.py` checks it).
 - `fs-build-variables` carries no codec option.
@@ -66,9 +66,9 @@ neo-j2k, and the `<platform>-openjpeg` jobs of `build-windows.yaml`, `build-linu
   last tile or an image offset (neo-j2k plan finding F1: a 1000-wide image in 512-wide tiles read as 1024). The image
   area is the correct one. Second Life textures are one tile with no offset, so the two agree on every texture in the
   1,200-texture corpus (0 differences).
-- **The decoder string** (`getEngineInfo()`) is `Neo-J2K <version>` (`Neo-J2K 0.1.3`), as the OpenJPEG and KDU
-  decoders report theirs. The About box shows it and the texture cache keys on it, so a new neo-j2k version purges the
-  cache once, as a new OpenJPEG or KDU version does. Switching codec changes the string too.
+- **The decoder string** (`getEngineInfo()`) is `Neo-J2K <version>` (`Neo-J2K 0.1.3`), as the OpenJPEG decoder
+  reports its own. The About box shows it and the texture cache keys on it, so a new neo-j2k version purges the
+  cache once, as a new OpenJPEG version does. Switching codec changes the string too.
 - **Not in this change**: `TRUNCATED` and `NEED_DATA` statuses are not passed to the texture fetcher (a decode of a
   cut download succeeds as OpenJPEG's does), and the bake mask is not decoded with the colour in one pass.
 - **Floating point**: every decode and encode runs with round-to-nearest-even and no flush-to-zero or

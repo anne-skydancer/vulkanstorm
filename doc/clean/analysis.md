@@ -17,8 +17,8 @@ names, so that an agent reads code only after the tools have had their say.
 | a `clean/...` branch that names no library | the **plan job fails** with `::error::` and the reason; nothing else runs |
 | `workflow_dispatch` (input `lib`) | the named library; only possible once the file is on the default branch |
 
-A library is a directory `indra/<lib>` whose `CMakeLists.txt` has `add_library(<lib>`, except `cmake`, `llkdu`,
-`llphysicsextensionsos` and `llimagej2cneo` (the configure does not build them). `clean/newview-<area>` needs an area
+A library is a directory `indra/<lib>` whose `CMakeLists.txt` has `add_library(<lib>`, except `cmake` and
+`llphysicsextensionsos` (the configure does not build them; `llimagej2cneo` is built, since the configure turns `USE_NEOJ2K` on). `clean/newview-<area>` needs an area
 (`clean/newview` alone fails). Three branches are named after their work, not a library: `clean/coroutines` (the coroutine migration,
 `doc/clean/plan.md`) analyses `llcommon`, where the new task core and its tests live, and `clean/coroutines-callers`
 (the callers moved to Task coroutines) analyses `llmessage`, where `HttpCoroutineAdapter`, the coprocedure manager and the

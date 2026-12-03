@@ -20,8 +20,8 @@ package difference: the `vlc-speakerfill` package is not in this line's
 The CI builds configure `USE_NEOJ2K=ON`: neo-j2k is the J2C codec on this line (`doc/neoj2k.md`), as OpenJPEG
 remains the `USE_NEOJ2K=OFF` build.
 
-Confirmed on this line (2026-11-08): **Discord, BugSplat and KDU are off,
-Havok is a stub, FMOD is off, and Vivox is gone** (see below). Mesa/Zink is not
+Confirmed on this line (2026-11-08): **Discord and BugSplat are off,
+Havok is a stub, FMOD is off, and Vivox and Kakadu are gone** (see below). Mesa/Zink is not
 shipped (`USE_MESAZINK` is off in the CI configuration). This line has no
 GPL-only code that is not compatible with GPL-3.0.
 
@@ -136,13 +136,13 @@ installer-contents check of CI requires them.
 
 | Component | Licence | Status if enabled |
 |---|---|---|
-| Kakadu (`USE_KDU`) | proprietary | blocker |
 | FMOD Studio (`USE_FMODSTUDIO`) | proprietary | blocker |
 | Havok / `llphysicsextensions_tpv` (`HAVOK`, `HAVOK_TPV`) | proprietary | blocker; the stub is used |
 | BugSplat (`USE_BUGSPLAT`) | proprietary | blocker |
 | Discord Social SDK (`discord_sdk`, commented out in `indra/cmake/Discord.cmake`) | proprietary | blocker |
 | `llappearance_utility` (Linux, `INSTALL_PROPRIETARY`) | Linden Lab proprietary | blocker |
 | Vivox / SLVoice | proprietary | removed from the tree on 2026-11-08 |
+| Kakadu (KDU) | proprietary | removed from the tree on 2026-12-02 (`USE_KDU`, `cmake/LLKDU.cmake`, `indra/llkdu`, the `kdu` package; #628) |
 | discord-rpc (`USE_DISCORD`) | MIT | OK |
 | OpenAL Soft (`USE_OPENAL`) | LGPL-2.1-or-later | OK |
 | Mesa / Zink (`USE_MESAZINK`) | MIT | OK, not shipped |

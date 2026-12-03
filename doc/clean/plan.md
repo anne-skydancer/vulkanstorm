@@ -63,7 +63,7 @@ executor. `HttpCoroutineAdapter` stays with `co_await` calls.
    chat, IM, voice and groups; agent, world, regions, network and login; the app shell (startup, settings, menus);
    floaters and panels; audio, media and web; RLV/RLVa; the Firestorm and contributor features.
 8. The rest: `llplugin` and `media_plugins`, the crash loggers, `viewer_components`, `llwebrtc`, `llmeshoptimizer`,
-   `llphysicsextensionsos`, `llkdu`, the test framework.
+   `llphysicsextensionsos`, the test framework (Kakadu's `llkdu` was removed on 2026-12-02, #628).
 
 ## Inventory (`vkstorm-devel` tip, 2026-11-25)
 

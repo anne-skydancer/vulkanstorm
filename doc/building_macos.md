@@ -1,5 +1,8 @@
 # Build instructions for macOS
 
+> [!IMPORTANT]
+> Vulkanstorm is not built for macOS and will not be (decided 2026-12-02): there is no Apple hardware or Apple developer account for it. The supported platforms are Windows and Linux, with FreeBSD planned. This page is Firestorm's, kept for reference only.
+
 The viewer and its libraries are built with the current version of Xcode and Cmake, as well as the standard version of Autobuild from Linden Lab.
 
 > [!WARNING]
@@ -71,13 +74,11 @@ export PATH=$PATH:~/Library/Python/3.9/bin/
 - Once Autobuild is correctly installed, check Autobuild version to be "autobuild 3.9.6" or higher: `autobuild --version`
 
 ### Additional third party libraries 
-If you want to use licensed FMOD Studio API or KDU (short for Kakadu) build libraries (they are optional) you have to provide these yourself. If you're building Firestorm as part of the project team, ask for the libraries for fmodstudio and kdu. Put them into `/opt/firestorm`. Some libraries like Kakadu or Havok require that you purchase a license so do not set the flags to include those packages if you do not have the according licenses.
+If you want to use licensed FMOD Studio API build libraries (they are optional) you have to provide these yourself. If you're building Firestorm as part of the project team, ask for the libraries for fmodstudio. Put them into `/opt/firestorm`. Some libraries like Havok require that you purchase a license so do not set the flags to include those packages if you do not have the according licenses.
 
 If you're a community builder, you'll need to build these libraries yourself, then change your autobuild.xml file to point to your own versions, or create a different autobuild.xml with your customizations, and use this with autobuild instead of our default autobuild.xml. There are some examples of how to build FMOD Studio on the LL Wiki and opensource-dev mailing list.
 
-We've created a non-KDU build target to make this easier. Everywhere you see "ReleaseFS" below, use "ReleaseFS_open" instead. This will perform the same build, using openjpeg instead of KDU and omitting FMOD Studio.
-
-You will probably want to have FMOD enabled and no Kakadu, in that case, you can use the ReleaseFS_open target with the --fmodstudio switch.
+Everywhere you see "ReleaseFS" below, you can use "ReleaseFS_open" instead. This will perform the same build, omitting FMOD Studio; use the ReleaseFS_open target with the --fmodstudio switch to have FMOD enabled.
 
 ##  Set up your source code tree
 
@@ -111,12 +112,12 @@ export AUTOBUILD_VARIABLES_FILE=~/firestorm/fs-build-variables/variables
 Available premade firestorm-specific build targets:
 
 ```
-ReleaseFS             (with KDU, with FMOD,   no OpenSim)
-ReleaseFS_open        (  no KDU,   no FMOD,   no OpenSim)
-ReleaseOS             (  no KDU,   no FMOD, with OpenSim)
-RelWithDebInfoFS      (with KDU, with FMOD,   no OpenSim, with debug info)
-RelWithDebInfoFS_open (  no KDU,   no FMOD,   no OpenSim, with debug info)
-RelWithDebInfoOS      (  no KDU,   no FMOD, with OpenSim, with debug info)
+ReleaseFS             (with FMOD,   no OpenSim)
+ReleaseFS_open        (  no FMOD,   no OpenSim)
+ReleaseOS             (  no FMOD, with OpenSim)
+RelWithDebInfoFS      (with FMOD,   no OpenSim, with debug info)
+RelWithDebInfoFS_open (  no FMOD,   no OpenSim, with debug info)
+RelWithDebInfoOS      (  no FMOD, with OpenSim, with debug info)
 ```
 
 To build firestorm:
@@ -136,7 +137,7 @@ autobuild build -c ReleaseFS --no-configure                   # default quick re
 autobuild build -c ReleaseFS --no-configure -- --clean        # Clean rebuild
 
 autobuild configure -c ReleaseFS_open --                      # configure with no third-party libraries
-autobuild configure -c ReleaseFS_open -- --fmodstudio         # configure with FMOD Studio but no KDU
+autobuild configure -c ReleaseFS_open -- --fmodstudio         # configure with FMOD Studio
 ```
 
 Any of the configure options can also be used (and do the same thing) with the build options. Typical LL autobuild configure options should also work, as long as they don't duplicate configuration we are already doing.
@@ -216,7 +217,6 @@ There are a number of switches you can use to modify the configuration process. 
 - **-A \<architecture\>** sets the target architecture, that is if you want to build a 32bit or 64bit viewer (32bit is default if omitted). You probably want to set this to `-A 64`.
 - **--clean** will cause autobuild to remove any previously compiled objects and fetched packages. It can be useful if you need to force a reload of all packages
 - **--fmodstudio** controls if the FMOD Studio package is incorporated into the viewer. You must have performed the FMOD Studio installation steps in [FMOD Studio using autobuild](#fmod-studio-using-autobuild) for this to work.
-- **--kdu** will tell autobuiild to use the KDU (Kakadu) package when compiling. 
 - **--package** makes sure all files are copied into viewers output directory. It will also generate a DMG installer package
 - **--chan \<channel name\>** will set a unique channel (and the name) for the viewer, appending whatever is defined to "Firestorm-". By default, the channel is "private" followed by your computer's name.
 - **-LL_TESTS:BOOL=\<bool\>** controls if the tests are compiled and run. There are quite a lot of them so excluding them is recommended unless you have some reason to need one or more of them.
