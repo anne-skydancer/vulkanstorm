@@ -405,7 +405,7 @@ namespace LLError
 namespace
 {
     // Some logging calls happen very early in processing -- so early that our
-    // module-static variables aren't yet initialized. getMutex() wraps a
+    // module-static variables aren't yet initialized. getLogMutex() wraps a
     // function-static LLMutex so that early calls can still have a valid
     // LLMutex instance.
     auto getLogMutex()
