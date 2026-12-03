@@ -1433,6 +1433,9 @@ EImageCodec LLImageBase::getCodecFromExtension(const std::string& exten)
 // LLImageFormatted
 //---------------------------------------------------------------------------
 
+//static
+std::atomic<S64> LLImageFormatted::sGlobalFormattedMemory{0};
+
 LLImageFormatted::LLImageFormatted(S8 codec)
     : LLImageBase(),
       mCodec(codec)
@@ -1493,6 +1496,67 @@ LLImageFormatted* LLImageFormatted::createFromType(S8 codec)
       default:
         image = NULL;
         break;
+    }
+    return image;
+}
+
+// static
+S8 LLImageFormatted::getCodecFromMimeType(std::string_view mimetype)
+{
+    if (mimetype == "image/bmp")
+    {
+        return IMG_CODEC_BMP;
+    }
+    else if (mimetype == "image/tga")
+    {
+        return IMG_CODEC_TGA;
+    }
+    else if (mimetype == "image/jpeg")
+    {
+        return IMG_CODEC_JPEG;
+    }
+    else if (mimetype == "image/png")
+    {
+        return IMG_CODEC_PNG;
+    }
+    else if (mimetype == "image/j2c")
+    {
+        return IMG_CODEC_J2C;
+    }
+    else if (mimetype == "image/dxt")
+    {
+        return IMG_CODEC_DXT;
+    }
+    return IMG_CODEC_INVALID;
+}
+
+// static
+LLImageFormatted* LLImageFormatted::createFromMimeType(std::string_view mimetype)
+{
+    S8 codec = getCodecFromMimeType(mimetype);
+    return createFromType(codec);
+}
+
+// static
+LLImageFormatted* LLImageFormatted::loadFromMemory(const U8* data_in, U32 size, std::string_view mimetype)
+{
+    if (!data_in || size == 0 || size > (U32)S32_MAX)
+    {
+        return nullptr;
+    }
+    LLImageFormatted* image = createFromMimeType(mimetype);
+    if (image)
+    {
+        U8* data = image->allocateData((S32)size);
+        if (data)
+        {
+            memcpy(data, data_in, size);
+        }
+        if (!data || !image->updateData())
+        {
+            delete image;
+            image = nullptr;
+        }
     }
     return image;
 }
@@ -1578,7 +1642,9 @@ U8* LLImageFormatted::allocateData(S32 size)
 {
     LLImageDataLock lock(this);
 
-    return LLImageBase::allocateData(size); // calls deleteData()
+    U8* res = LLImageBase::allocateData(size); // calls deleteData()
+    updateFormattedMemory();
+    return res;
 }
 
 // virtual
@@ -1586,7 +1652,9 @@ U8* LLImageFormatted::reallocateData(S32 size)
 {
     LLImageDataLock lock(this);
 
-    return LLImageBase::reallocateData(size);
+    U8* res = LLImageBase::reallocateData(size);
+    updateFormattedMemory();
+    return res;
 }
 
 // virtual
@@ -1599,6 +1667,14 @@ void LLImageFormatted::deleteData()
         LL_ERRS() << "LLImageFormatted::deleteData() is called during decoding" << LL_ENDL;
     }
     LLImageBase::deleteData();
+    updateFormattedMemory();
+}
+
+void LLImageFormatted::updateFormattedMemory()
+{
+    const S32 size = getDataSize();
+    sGlobalFormattedMemory.fetch_add((S64)size - mCountedSize, std::memory_order_relaxed);
+    mCountedSize = size;
 }
 
 //----------------------------------------------------------------------------
@@ -1646,6 +1722,7 @@ void LLImageFormatted::setData(U8 *data, S32 size)
     {
         deleteData();
         setDataAndSize(data, size); // Access private LLImageBase members
+        updateFormattedMemory();
     }
 }
 

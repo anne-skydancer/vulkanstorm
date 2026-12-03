@@ -325,7 +325,13 @@ class LLImageFormatted : public LLImageBase
 {
 public:
     static LLImageFormatted* createFromType(S8 codec);
+    static LLImageFormatted* loadFromMemory(const U8* data, U32 size, std::string_view mimetype);
     static LLImageFormatted* createFromExtension(const std::string& instring);
+    static LLImageFormatted* createFromMimeType(std::string_view mimetype);
+    static S8 getCodecFromMimeType(std::string_view mimetype);
+
+    // The bytes held by every formatted image, for the FORMATTED_MEM statistic.
+    static S64 getGlobalFormattedMemory() { return sGlobalFormattedMemory.load(std::memory_order_relaxed); }
 
 protected:
     ~LLImageFormatted() override;
@@ -380,6 +386,14 @@ public:
 
 protected:
     bool copyData(U8 *data, S32 size); // calls updateData()
+
+private:
+    // Brings this image's share of sGlobalFormattedMemory to its current data size. Every path that changes the
+    // data ends with it, so nested calls (allocateData calls deleteData) count each byte once.
+    void updateFormattedMemory();
+
+    static std::atomic<S64> sGlobalFormattedMemory; // changed by the decode threads too
+    S32 mCountedSize = 0; // this image's share of sGlobalFormattedMemory
 
 protected:
     S8 mCodec;
