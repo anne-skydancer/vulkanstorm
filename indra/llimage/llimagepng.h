@@ -37,7 +37,7 @@ protected:
 public:
     LLImagePNG();
 
-    std::string getExtension() override { return std::string("png"); }
+    std::string getExtension() override { return {"png"}; }
     bool updateData() override;
     bool decode(LLImageRaw* raw_image, F32 decode_time) override;
     bool encode(const LLImageRaw* raw_image, F32 encode_time) override;

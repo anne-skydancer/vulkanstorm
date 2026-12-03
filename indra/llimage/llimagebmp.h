@@ -41,7 +41,7 @@ protected:
 public:
     LLImageBMP();
 
-    std::string getExtension() override { return std::string("bmp"); }
+    std::string getExtension() override { return {"bmp"}; }
     bool updateData() override;
     bool decode(LLImageRaw* raw_image, F32 decode_time) override;
     bool encode(const LLImageRaw* raw_image, F32 encode_time) override;

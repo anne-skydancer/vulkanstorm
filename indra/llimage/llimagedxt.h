@@ -96,7 +96,7 @@ protected:
 public:
     LLImageDXT();
 
-    std::string getExtension() override { return std::string("dxt"); }
+    std::string getExtension() override { return {"dxt"}; }
     bool updateData() override;
 
     bool decode(LLImageRaw* raw_image, F32 decode_time) override;

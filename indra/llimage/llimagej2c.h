@@ -46,7 +46,7 @@ public:
     LLImageJ2C();
 
     // Base class overrides
-    std::string getExtension() override { return std::string("j2c"); }
+    std::string getExtension() override { return {"j2c"}; }
     bool updateData() override;
     bool decode(LLImageRaw *raw_imagep, F32 decode_time) override;
     bool decodeChannels(LLImageRaw *raw_imagep, F32 decode_time, S32 first_channel, S32 max_channel_count) override;

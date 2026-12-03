@@ -43,7 +43,7 @@ public:
     LLImageTGA();
     LLImageTGA(const std::string& file_name);
 
-    std::string getExtension() override { return std::string("tga"); }
+    std::string getExtension() override { return {"tga"}; }
     bool updateData() override;
     bool decode(LLImageRaw* raw_image, F32 decode_time=0.0) override;
     bool encode(const LLImageRaw* raw_image, F32 encode_time=0.0) override;
