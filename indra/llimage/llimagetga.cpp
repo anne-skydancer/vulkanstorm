@@ -55,54 +55,67 @@ inline void LLImageTGA::decodeTruecolorPixel15( U8* dst, const U8* src )
     dst[0] = s5to8bits[t & 0x1F];  // red
 }
 
-LLImageTGA::LLImageTGA()
-    : LLImageFormatted(IMG_CODEC_TGA),
-      mColorMap( NULL ),
-      mColorMapStart( 0 ),
-      mColorMapLength( 0 ),
-      mColorMapBytesPerEntry( 0 ),
-      mIs15Bit( false ),
+namespace
+{
+    constexpr S32 TGA_HEADER_SIZE = 18;
 
-      mAttributeBits(0),
-      mColorMapDepth(0),
-      mColorMapIndexHi(0),
-      mColorMapIndexLo(0),
-      mColorMapLengthHi(0),
-      mColorMapLengthLo(0),
-      mColorMapType(0),
-      mDataOffset(0),
-      mHeightHi(0),
-      mHeightLo(0),
-      mIDLength(0),
-      mImageType(0),
-      mInterleave(0),
-      mOriginRightBit(0),
-      mOriginTopBit(0),
-      mPixelSize(0),
-      mWidthHi(0),
-      mWidthLo(0),
-      mXOffsetHi(0),
-      mXOffsetLo(0),
-      mYOffsetHi(0),
-      mYOffsetLo(0)
+    // Expands TGA run-length packets into `pixels` pixels of src_bytes each, calling emit(pixel_index, src_pixel)
+    // for every pixel. A packet is a header byte and pixel data: with bit 7 set, one pixel repeated (low 7 bits) + 1
+    // times; clear, that many literal pixels. Fails when the data ends before the image is complete; a last packet
+    // that runs past the image is cut at its end.
+    template<typename Emit>
+    bool expand_rle(const U8* src, const U8* src_end, S32 pixels, S32 src_bytes, Emit&& emit)
+    {
+        S32 done = 0;
+        while (done < pixels)
+        {
+            if (src >= src_end)
+            {
+                return false;
+            }
+            const U8 header = *src++;
+            const S32 count = llmin((header & 0x7F) + 1, pixels - done);
+            if (header & 0x80)
+            {
+                if (src_end - src < src_bytes)
+                {
+                    return false;
+                }
+                for (S32 k = 0; k < count; ++k)
+                {
+                    emit(done + k, src);
+                }
+                src += src_bytes;
+            }
+            else
+            {
+                if ((src_end - src) / src_bytes < count)
+                {
+                    return false;
+                }
+                for (S32 k = 0; k < count; ++k, src += src_bytes)
+                {
+                    emit(done + k, src);
+                }
+            }
+            done += count;
+        }
+        return true;
+    }
+}
+
+LLImageTGA::LLImageTGA()
+    : LLImageFormatted(IMG_CODEC_TGA)
 {
 }
 
 LLImageTGA::LLImageTGA(const std::string& file_name)
-    : LLImageFormatted(IMG_CODEC_TGA),
-      mColorMap( NULL ),
-      mColorMapStart( 0 ),
-      mColorMapLength( 0 ),
-      mColorMapBytesPerEntry( 0 ),
-      mIs15Bit( false )
+    : LLImageFormatted(IMG_CODEC_TGA)
 {
     loadFile(file_name);
 }
 
-LLImageTGA::~LLImageTGA()
-{
-    delete [] mColorMap;
-}
+LLImageTGA::~LLImageTGA() = default;
 
 bool LLImageTGA::updateData()
 {
@@ -116,10 +129,16 @@ bool LLImageTGA::updateData()
         setLastError("LLImageTGA uninitialized");
         return false;
     }
+    if (getDataSize() < TGA_HEADER_SIZE)
+    {
+        setLastError("Unable to load file.  TGA file too short for its header.");
+        return false;
+    }
 
     // Pull image information from the header...
     U8  flags;
-    U8  junk[256];
+    mColorMap.clear();
+    mIs15Bit = false;
 
     /****************************************************************************
     **
@@ -226,11 +245,12 @@ bool LLImageTGA::updateData()
         return false;
     }
 
-    // discard the ID field, if any
-    if (mIDLength)
+    // skip the ID field, if any
+    mDataOffset += mIDLength;
+    if (mDataOffset > (U32)getDataSize())
     {
-        memcpy(junk, getData()+mDataOffset, mIDLength); /* Flawfinder: ignore */
-        mDataOffset += mIDLength;
+        setLastError("Unable to load file.  TGA ID field past the end of the file.");
+        return false;
     }
 
     // check to see if there's a colormap since even rgb files can have them
@@ -259,20 +279,24 @@ bool LLImageTGA::updateData()
             mColorMapBytesPerEntry = 1;
         }
         color_map_bytes = mColorMapLength * mColorMapBytesPerEntry;
+        if ((S64)mDataOffset + color_map_bytes > getDataSize())
+        {
+            setLastError("Unable to load file.  TGA color map past the end of the file.");
+            return false;
+        }
 
         // Note: although it's legal for TGA files to have color maps and not use them
         // (some programs actually do this and use the color map for other ends), we'll
         // only allocate memory for one if _we_ intend to use it.
         if ( (1 == mImageType) || (9 == mImageType)  )
         {
-            mColorMap = new(std::nothrow) U8[ color_map_bytes ];
-            if (!mColorMap)
+            if (0 == mColorMapLength)
             {
-                LLError::LLUserWarningMsg::showOutOfMemory();
-                LL_WARNS() << "Out of Memory in bool LLImageTGA::updateData(), size: " << color_map_bytes << LL_ENDL;
+                setLastError("Unable to load file.  TGA color map is empty.");
                 return false;
             }
-            memcpy( mColorMap, getData() + mDataOffset, color_map_bytes );  /* Flawfinder: ignore */
+            const U8* map = getData() + mDataOffset;
+            mColorMap.assign(map, map + color_map_bytes);
         }
 
         mDataOffset += color_map_bytes;
@@ -284,7 +308,7 @@ bool LLImageTGA::updateData()
 
     // make sure that it's a pixel format that we understand
     S32 bits_per_pixel;
-    if( mColorMap )
+    if( !mColorMap.empty() )
     {
         bits_per_pixel = mColorMapDepth;
     }
@@ -376,7 +400,7 @@ bool LLImageTGA::decode(LLImageRaw* raw_image, F32 decode_time)
     bool flipped = (mOriginTopBit != 0);
     bool rle_compressed = ((mImageType & 0x08) != 0);
 
-    if( mColorMap )
+    if( !mColorMap.empty() )
     {
         return decodeColorMap( raw_image, rle_compressed, flipped );
     }
@@ -415,7 +439,7 @@ bool LLImageTGA::decodeTruecolor( LLImageRaw* raw_image, bool rle, bool flipped 
             break;
         case 4:
             success = decodeTruecolorRle32( raw_image, alpha_opaque );
-            if (alpha_opaque)
+            if (success && alpha_opaque)
             {
                 // alpha was entirely opaque
                 // convert to 24 bit image
@@ -434,9 +458,8 @@ bool LLImageTGA::decodeTruecolor( LLImageRaw* raw_image, bool rle, bool flipped 
     }
     else
     {
-        bool alpha_opaque;
         success = decodeTruecolorNonRle( raw_image, alpha_opaque );
-        if (alpha_opaque && raw_image->getComponents() == 4)
+        if (success && alpha_opaque && raw_image->getComponents() == 4)
         {
             // alpha was entirely opaque
             // convert to 24 bit image
@@ -477,7 +500,7 @@ bool LLImageTGA::decodeTruecolorNonRle( LLImageRaw* raw_image, bool &alpha_opaqu
 
     S32 pixels = getWidth() * getHeight();
 
-    if (pixels * (mIs15Bit ? 2 : getComponents()) > getDataSize() - (S32)mDataOffset)
+    if ((S64)pixels * (mIs15Bit ? 2 : getComponents()) > getDataSize() - (S64)mDataOffset)
     { //here we have situation when data size in src less than actually needed
         return false;
     }
@@ -539,7 +562,7 @@ void LLImageTGA::decodeColorMapPixel8( U8* dst, const U8* src )
 void LLImageTGA::decodeColorMapPixel15( U8* dst, const U8* src )
 {
     S32 index = llclamp( *src - mColorMapStart, 0, mColorMapLength - 1 );
-    decodeTruecolorPixel15( dst, mColorMap + 2 * index );
+    decodeTruecolorPixel15( dst, mColorMap.data() + 2 * index );
 }
 
 void LLImageTGA::decodeColorMapPixel24( U8* dst, const U8* src )
@@ -575,7 +598,8 @@ bool LLImageTGA::decodeColorMap( LLImageRaw* raw_image, bool rle, bool flipped )
         return false;
     }
 
-    U8* src = getData() + mDataOffset;
+    const U8* src = getData() + mDataOffset;
+    const U8* src_end = getData() + getDataSize();
     U8* dst = raw_image->getData(); // start from the top
 
     void (LLImageTGA::*pixel_decoder)( U8*, const U8* );
@@ -589,40 +613,13 @@ bool LLImageTGA::decodeColorMap( LLImageRaw* raw_image, bool rle, bool flipped )
         default: llassert(0); return false;
     }
 
+    const S32 components = getComponents();
     if( rle )
     {
-        U8* last_dst = dst + getComponents() * (getHeight() * getWidth() - 1);
-        while( dst <= last_dst )
+        if (!expand_rle(src, src_end, getWidth() * getHeight(), 1,
+                        [&](S32 i, const U8* pix) { (this->*pixel_decoder)(dst + components * i, pix); }))
         {
-            // Read RLE block header
-            U8 block_header_byte = *src;
-            src++;
-
-            U8 block_pixel_count = (block_header_byte & 0x7F) + 1;
-            if( block_header_byte & 0x80 )
-            {
-                // Encoded (duplicate-pixel) block
-                do
-                {
-                    (this->*pixel_decoder)( dst, src );
-                    dst += getComponents();
-                    block_pixel_count--;
-                }
-                while( block_pixel_count > 0 );
-                src++;
-            }
-            else
-            {
-                // Unencoded block
-                do
-                {
-                    (this->*pixel_decoder)( dst, src );
-                    dst += getComponents();
-                    src++;
-                    block_pixel_count--;
-                }
-                while( block_pixel_count > 0 );
-            }
+            return false;
         }
 
         raw_image->verticalFlip();
@@ -630,22 +627,23 @@ bool LLImageTGA::decodeColorMap( LLImageRaw* raw_image, bool rle, bool flipped )
     else
     {
         S32 src_row_bytes = getWidth();
-        S32 dst_row_bytes = getWidth() * getComponents();
+        S32 dst_row_bytes = getWidth() * components;
+
+        if ((S64)src_row_bytes * getHeight() > src_end - src)
+        { // the pixels run past the end of the file
+            return false;
+        }
 
         if( flipped )
         {
-            U8* src_last_row_start = src + (getHeight() - 1) * src_row_bytes;
+            const U8* src_last_row_start = src + (getHeight() - 1) * src_row_bytes;
             src = src_last_row_start;       // start from the bottom
             src_row_bytes *= -1;
         }
 
-
-        S32 i;
-        S32 j;
-
         for( S32 row = 0; row < getHeight(); row++ )
         {
-            for( i = 0, j = 0; j < getWidth(); i += getComponents(), j++ )
+            for( S32 i = 0, j = 0; j < getWidth(); i += components, j++ )
             {
                 (this->*pixel_decoder)( dst + i, src + j );
             }
@@ -740,6 +738,11 @@ bool LLImageTGA::encode(const LLImageRaw* raw_image, F32 encode_time)
     S32 pixels = getWidth() * getHeight();
     S32 datasize = mDataOffset + bytes_per_pixel * pixels;
     U8* dst = allocateData(datasize);
+    if (!dst)
+    {
+        setLastError("LLImageTGA::out of memory");
+        return false;
+    }
 
     // Write header
     *(dst++) = mIDLength;
@@ -759,10 +762,11 @@ bool LLImageTGA::encode(const LLImageRaw* raw_image, F32 encode_time)
     *(dst++) = mHeightLo;
     *(dst++) = mHeightHi;
     *(dst++) = mPixelSize;
+    // the image descriptor, as updateData reads it
     *(dst++) =
-        ((mInterleave & 3) << 5) |
-        ((mOriginTopBit & 1) << 4) |
-        ((mOriginRightBit & 1) << 3) |
+        ((mInterleave & 3) << 6) |
+        ((mOriginTopBit & 1) << 5) |
+        ((mOriginRightBit & 1) << 4) |
         ((mAttributeBits & 0xF) << 0);
 
     // Write pixels
@@ -819,77 +823,20 @@ bool LLImageTGA::decodeTruecolorRle32( LLImageRaw* raw_image, bool &alpha_opaque
     alpha_opaque = true;
 
     U8* dst = raw_image->getData();
-    U32* dst_pixels = (U32*) dst;
-
-    U8* src = getData() + mDataOffset;
-    U8* last_src = src + getDataSize();
-
-    U32 rgba;
-    U8* rgba_byte_p = (U8*) &rgba;
-
-    U32* last_dst_pixel = dst_pixels + getHeight() * getWidth() - 1;
-    while( dst_pixels <= last_dst_pixel )
-    {
-        // Read RLE block header
-
-        if (src >= last_src)
-            return false;
-
-        U8 block_header_byte = *src;
-        src++;
-
-        U32 block_pixel_count = (block_header_byte & 0x7F) + 1;
-        if( block_header_byte & 0x80 )
-        {
-            // Encoded (duplicate-pixel) block
-
-            if (src + 3 >= last_src)
-                return false;
-
-            rgba_byte_p[0] = src[2];
-            rgba_byte_p[1] = src[1];
-            rgba_byte_p[2] = src[0];
-            rgba_byte_p[3] = src[3];
-            if (rgba_byte_p[3] != 255)
-            {
-                alpha_opaque = false;
-            }
-
-            src += 4;
-            U32 value = rgba;
-            do
-            {
-                *dst_pixels = value;
-                dst_pixels++;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-        }
-        else
-        {
-            // Unencoded block
-            do
-            {
-                if (src + 3 >= last_src)
-                    return false;
-
-                ((U8*)dst_pixels)[0] = src[2];
-                ((U8*)dst_pixels)[1] = src[1];
-                ((U8*)dst_pixels)[2] = src[0];
-                ((U8*)dst_pixels)[3] = src[3];
-                if (src[3] != 255)
-                {
-                    alpha_opaque = false;
-                }
-                src += 4;
-                dst_pixels++;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-        }
-    }
-
-    return true;
+    return expand_rle(getData() + mDataOffset, getData() + getDataSize(), getWidth() * getHeight(), 4,
+                      [&](S32 i, const U8* pix)
+                      {
+                          // Our data is stored in RGBA.  TGA stores them as BGRA (little-endian ARGB)
+                          U8* out = dst + 4 * i;
+                          out[0] = pix[2];
+                          out[1] = pix[1];
+                          out[2] = pix[0];
+                          out[3] = pix[3];
+                          if (pix[3] != 255)
+                          {
+                              alpha_opaque = false;
+                          }
+                      });
 }
 
 bool LLImageTGA::decodeTruecolorRle15( LLImageRaw* raw_image )
@@ -898,168 +845,32 @@ bool LLImageTGA::decodeTruecolorRle15( LLImageRaw* raw_image )
     llassert( mIs15Bit );
 
     U8* dst = raw_image->getData();
-    U8* src = getData() + mDataOffset;
-
-    U8* last_src = src + getDataSize();
-    U8* last_dst = dst + getComponents() * (getHeight() * getWidth() - 1);
-
-    while( dst <= last_dst )
-    {
-        // Read RLE block header
-
-        if (src >= last_src)
-            return false;
-
-        U8 block_header_byte = *src;
-        src++;
-
-        U8 block_pixel_count = (block_header_byte & 0x7F) + 1;
-        if( block_header_byte & 0x80 )
-        {
-            // Encoded (duplicate-pixel) block
-            do
-            {
-                if (src + 2 >= last_src)
-                    return false;
-
-                decodeTruecolorPixel15( dst, src );   // slow
-                dst += 3;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-            src += 2;
-        }
-        else
-        {
-            // Unencoded block
-            do
-            {
-                if (src + 2 >= last_src)
-                    return false;
-
-                decodeTruecolorPixel15( dst, src );
-                dst += 3;
-                src += 2;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-        }
-    }
-
-    return true;
+    return expand_rle(getData() + mDataOffset, getData() + getDataSize(), getWidth() * getHeight(), 2,
+                      [&](S32 i, const U8* pix) { decodeTruecolorPixel15(dst + 3 * i, pix); });
 }
-
-
 
 bool LLImageTGA::decodeTruecolorRle24( LLImageRaw* raw_image )
 {
     llassert( getComponents() == 3 );
 
     U8* dst = raw_image->getData();
-    U8* src = getData() + mDataOffset;
-
-    U8* last_src = src + getDataSize();
-    U8* last_dst = dst + getComponents() * (getHeight() * getWidth() - 1);
-
-    while( dst <= last_dst )
-    {
-        // Read RLE block header
-
-        if (src >= last_src)
-            return false;
-
-        U8 block_header_byte = *src;
-        src++;
-
-        U8 block_pixel_count = (block_header_byte & 0x7F) + 1;
-        if( block_header_byte & 0x80 )
-        {
-            // Encoded (duplicate-pixel) block
-            do
-            {
-                if (src + 2 >= last_src)
-                    return false;
-                dst[0] = src[2];
-                dst[1] = src[1];
-                dst[2] = src[0];
-                dst += 3;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-            src += 3;
-        }
-        else
-        {
-            // Unencoded block
-            do
-            {
-                if (src + 2 >= last_src)
-                    return false;
-
-                dst[0] = src[2];
-                dst[1] = src[1];
-                dst[2] = src[0];
-                dst += 3;
-                src += 3;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-        }
-    }
-
-    return true;
+    return expand_rle(getData() + mDataOffset, getData() + getDataSize(), getWidth() * getHeight(), 3,
+                      [&](S32 i, const U8* pix)
+                      {
+                          U8* out = dst + 3 * i;
+                          out[0] = pix[2];
+                          out[1] = pix[1];
+                          out[2] = pix[0];
+                      });
 }
-
 
 bool LLImageTGA::decodeTruecolorRle8( LLImageRaw* raw_image )
 {
     llassert( getComponents() == 1 );
 
     U8* dst = raw_image->getData();
-    U8* src = getData() + mDataOffset;
-
-    U8* last_src = src + getDataSize();
-    U8* last_dst = dst + getHeight() * getWidth() - 1;
-
-    while( dst <= last_dst )
-    {
-        // Read RLE block header
-
-        if (src >= last_src)
-            return false;
-
-        U8 block_header_byte = *src;
-        src++;
-
-        U8 block_pixel_count = (block_header_byte & 0x7F) + 1;
-        if( block_header_byte & 0x80 )
-        {
-            if (src >= last_src)
-                return false;
-
-            // Encoded (duplicate-pixel) block
-            memset( dst, *src, block_pixel_count );
-            dst += block_pixel_count;
-            src++;
-        }
-        else
-        {
-            // Unencoded block
-            do
-            {
-                if (src >= last_src)
-                    return false;
-
-                *dst = *src;
-                dst++;
-                src++;
-                block_pixel_count--;
-            }
-            while( block_pixel_count > 0 );
-        }
-    }
-
-    return true;
+    return expand_rle(getData() + mDataOffset, getData() + getDataSize(), getWidth() * getHeight(), 1,
+                      [&](S32 i, const U8* pix) { dst[i] = pix[0]; });
 }
 
 
@@ -1098,96 +909,46 @@ bool LLImageTGA::decodeAndProcess( LLImageRaw* raw_image, F32 domain, F32 weight
     if( (getComponents() != 1) || (mImageType != 11) || mOriginTopBit || mOriginRightBit )
     {
         LL_WARNS() << "LLImageTGA trying to alpha-gradient process an image that's not a standard RLE, one component image" << LL_ENDL;
-        LL_WARNS() << "getComponents(): " << getComponents() << " mImageType: " << mImageType << " mOriginTopBit:" << mOriginTopBit << " mOriginRightBit: " << mOriginRightBit << LL_ENDL;
+        LL_WARNS() << "getComponents(): " << S32(getComponents()) << " mImageType: " << S32(mImageType)
+                   << " mOriginTopBit:" << S32(mOriginTopBit) << " mOriginRightBit: " << S32(mOriginRightBit) << LL_ENDL;
         return false;
     }
 
     if( !raw_image->resize(getWidth(), getHeight(), getComponents()) )
     {
-        LL_ERRS() << "LLImageTGA: Failed to resize image" << LL_ENDL;
+        LL_WARNS() << "LLImageTGA: Failed to resize image" << LL_ENDL;
         return false;
     }
 
-    U8* dst = raw_image->getData();
-    U8* src = getData() + mDataOffset;
-    U8* last_dst = dst + getHeight() * getWidth() - 1;
-
+    // The output for each input value: a ramp of width domain through a look-up table, or a step at a threshold
+    U8 lut[256];
     if( domain > 0 )
     {
-        // Process using a look-up table (lut)
-        const S32 LUT_LEN = 256;
-        U8 lut[LUT_LEN];
-        S32 i;
-
         F32 scale = 1.f / domain;
         F32 offset = (1.f - domain) * llclampf( 1.f - weight );
         F32 bias = -(scale * offset);
 
-        for( i = 0; i < LUT_LEN; i++ )
+        for( S32 i = 0; i < 256; i++ )
         {
             lut[i] = (U8)llclampb( 255.f * ( i/255.f * scale + bias ) );
-        }
-
-        while( dst <= last_dst )
-        {
-            // Read RLE block header
-            U8 block_header_byte = *src;
-            src++;
-
-            U8 block_pixel_count = (block_header_byte & 0x7F) + 1;
-            if( block_header_byte & 0x80 )
-            {
-                // Encoded (duplicate-pixel) block
-                memset( dst, lut[ *src ], block_pixel_count );
-                dst += block_pixel_count;
-                src++;
-            }
-            else
-            {
-                // Unencoded block
-                do
-                {
-                    *dst = lut[ *src ];
-                    dst++;
-                    src++;
-                    block_pixel_count--;
-                }
-                while( block_pixel_count > 0 );
-            }
         }
     }
     else
     {
         // Process using a simple comparison agains a threshold
         const U8 threshold = (U8)(0xFF * llclampf( 1.f - weight ));
-
-        while( dst <= last_dst )
+        for( S32 i = 0; i < 256; i++ )
         {
-            // Read RLE block header
-            U8 block_header_byte = *src;
-            src++;
-
-            U8 block_pixel_count = (block_header_byte & 0x7F) + 1;
-            if( block_header_byte & 0x80 )
-            {
-                // Encoded (duplicate-pixel) block
-                memset( dst, ((*src >= threshold) ? 0xFF : 0), block_pixel_count );
-                dst += block_pixel_count;
-                src++;
-            }
-            else
-            {
-                // Unencoded block
-                do
-                {
-                    *dst = (*src >= threshold) ? 0xFF : 0;
-                    dst++;
-                    src++;
-                    block_pixel_count--;
-                }
-                while( block_pixel_count > 0 );
-            }
+            lut[i] = (i >= threshold) ? 0xFF : 0;
         }
+    }
+
+    U8* dst = raw_image->getData();
+    if (!expand_rle(getData() + mDataOffset, getData() + getDataSize(), getWidth() * getHeight(), 1,
+                    [&](S32 i, const U8* pix) { dst[i] = lut[pix[0]]; }))
+    {
+        setLastError("LLImageTGA: the run-length data ends before the image");
+        return false;
     }
     return true;
 }
