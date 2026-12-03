@@ -476,7 +476,7 @@ void LLImageFilter::convolve(const LLMatrix3 &kernel, bool normalize, bool abs_v
     // Last line
     for (S32 i = 0; i < width; i++)
     {
-        blendStencil(getStencilAlpha(i,0), dst_data, 0, 0, 0);
+        blendStencil(getStencilAlpha(i,height-1), dst_data, 0, 0, 0);
         dst_data += components;
     }
 }
