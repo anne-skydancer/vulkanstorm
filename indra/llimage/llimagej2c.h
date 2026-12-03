@@ -40,24 +40,24 @@ class LLImageCompressionTester ;
 class LLImageJ2C : public LLImageFormatted
 {
 protected:
-    virtual ~LLImageJ2C();
+    ~LLImageJ2C() override;
 
 public:
     LLImageJ2C();
 
     // Base class overrides
-    /*virtual*/ std::string getExtension() { return std::string("j2c"); }
-    /*virtual*/ bool updateData();
-    /*virtual*/ bool decode(LLImageRaw *raw_imagep, F32 decode_time);
-    /*virtual*/ bool decodeChannels(LLImageRaw *raw_imagep, F32 decode_time, S32 first_channel, S32 max_channel_count);
-    /*virtual*/ bool encode(const LLImageRaw *raw_imagep, F32 encode_time);
-    /*virtual*/ S32 calcHeaderSize();
-    /*virtual*/ S32 calcDataSize(S32 discard_level = 0);
-    /*virtual*/ S32 calcDiscardLevelBytes(S32 bytes);
-    /*virtual*/ S8  getRawDiscardLevel();
+    std::string getExtension() override { return std::string("j2c"); }
+    bool updateData() override;
+    bool decode(LLImageRaw *raw_imagep, F32 decode_time) override;
+    bool decodeChannels(LLImageRaw *raw_imagep, F32 decode_time, S32 first_channel, S32 max_channel_count) override;
+    bool encode(const LLImageRaw *raw_imagep, F32 encode_time) override;
+    S32 calcHeaderSize() override;
+    S32 calcDataSize(S32 discard_level = 0) override;
+    S32 calcDiscardLevelBytes(S32 bytes) override;
+    S8  getRawDiscardLevel() override;
     // Override these so that we don't try to set a global variable from a DLL
-    /*virtual*/ void resetLastError();
-    /*virtual*/ void setLastError(const std::string& message, const std::string& filename = std::string());
+    void resetLastError() override;
+    void setLastError(const std::string& message, const std::string& filename = std::string()) override;
 
     bool initDecode(LLImageRaw &raw_image, int discard_level, int* region);
     bool initEncode(LLImageRaw &raw_image, int blocks_size, int precincts_size, int levels);
@@ -86,20 +86,23 @@ protected:
     void decodeFailed();
     void updateRawDiscardLevel();
 
-    S32 mMaxBytes; // Maximum number of bytes of data to use...
+    S32 mMaxBytes = 0; // Maximum number of bytes of data to use...
 
-    S32 mDataSizes[MAX_DISCARD_LEVEL+1];        // Size of data required to reach a given level
-    U32 mAreaUsedForDataSizeCalcs;              // Height * width used to calculate mDataSizes
+    S32 mDataSizes[MAX_DISCARD_LEVEL+1] = {};   // Size of data required to reach a given level
+    U32 mAreaUsedForDataSizeCalcs = 0;          // Height * width used to calculate mDataSizes
 
-    S8  mRawDiscardLevel;
+    S8  mRawDiscardLevel = -1;
     S32 mNumResolutions = 0;   // <Vulkanstorm> resolutions of the codestream's component with the fewest, from the last header read (getMetadata); 0 = not known
-    F32 mRate;
-    bool mReversible;
+    F32 mRate = DEFAULT_COMPRESSION_RATE;
+    bool mReversible = false;
     std::unique_ptr<LLImageJ2CImpl> mImpl;
     std::string mLastError;
 
-    // Image compression/decompression tester
-    static LLImageCompressionTester* sTesterp;
+    // Image compression/decompression tester (--logmetrics ImageCompressionTester): made by the first LLImageJ2C,
+    // on whatever thread makes it, and used by every decode and encode thread.
+    static std::atomic<LLImageCompressionTester*> sTesterp;
+    // Makes the tester once, when its metric log is requested; returns it, or null.
+    static LLImageCompressionTester* makeTester();
 };
 
 // Derive from this class to implement JPEG2000 decoding
@@ -141,7 +144,7 @@ class LLImageCompressionTester : public LLMetricPerformanceTesterBasic
 {
     public:
         LLImageCompressionTester();
-        ~LLImageCompressionTester();
+        ~LLImageCompressionTester() override;
 
         void updateDecompressionStats(const F32 deltaTime) ;
         void updateDecompressionStats(const S32 bytesIn, const S32 bytesOut) ;
@@ -149,25 +152,27 @@ class LLImageCompressionTester : public LLMetricPerformanceTesterBasic
         void updateCompressionStats(const S32 bytesIn, const S32 bytesOut) ;
 
     protected:
-        /*virtual*/ void outputTestRecord(LLSD* sd);
+        void outputTestRecord(LLSD* sd) override;
 
     private:
+        // Decode and encode threads update the statistics at once; the output reads them.
+        LLMutex mStatsMutex;
         //
         // Data size
         //
-        U32 mTotalBytesInDecompression;     // Total bytes fed to decompressor
-        U32 mTotalBytesOutDecompression;    // Total bytes produced by decompressor
-        U32 mTotalBytesInCompression;       // Total bytes fed to compressor
-        U32 mTotalBytesOutCompression;      // Total bytes produced by compressor
-        U32 mRunBytesInDecompression;       // Bytes fed to decompressor in this run
-        U32 mRunBytesOutDecompression;      // Bytes produced by the decompressor in this run
-        U32 mRunBytesInCompression;         // Bytes fed to compressor in this run
+        U32 mTotalBytesInDecompression = 0;     // Total bytes fed to decompressor
+        U32 mTotalBytesOutDecompression = 0;    // Total bytes produced by decompressor
+        U32 mTotalBytesInCompression = 0;       // Total bytes fed to compressor
+        U32 mTotalBytesOutCompression = 0;      // Total bytes produced by compressor
+        U32 mRunBytesInDecompression = 0;       // Bytes fed to decompressor in this run
+        U32 mRunBytesOutDecompression = 0;      // Bytes produced by the decompressor in this run
+        U32 mRunBytesInCompression = 0;         // Bytes fed to compressor in this run
         //
         // Time
         //
-        F32 mTotalTimeDecompression;        // Total time spent in computing decompression
-        F32 mTotalTimeCompression;          // Total time spent in computing compression
-        F32 mRunTimeDecompression;          // Time in this run (we output every 5 sec in decompress)
+        F32 mTotalTimeDecompression = 0.f;      // Total time spent in computing decompression
+        F32 mTotalTimeCompression = 0.f;        // Total time spent in computing compression
+        F32 mRunTimeDecompression = 0.f;        // Time in this run (we output every 5 sec in decompress)
     };
 
 #endif
