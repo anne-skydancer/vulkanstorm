@@ -39,7 +39,7 @@ public:
     class Responder : public LLThreadSafeRefCount
     {
     protected:
-        virtual ~Responder();
+        ~Responder() override;
     public:
         virtual void completed(bool success, const std::string& error_message, LLImageRaw* raw, LLImageRaw* aux, U32 request_id) = 0;
     };
