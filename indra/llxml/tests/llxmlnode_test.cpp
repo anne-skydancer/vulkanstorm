@@ -227,4 +227,20 @@ namespace tut
         ensure_equals("its value", n, 7);
         ensure("a missing one", !tree.getRoot()->hasAttribute("missing"));
     }
+
+    // The size and precision attributes are read as U32; a number that does not fit, or a negative one, is ignored
+    // instead of read with undefined behaviour or wrapped.
+    template<> template<>
+    void xmlnode_object::test<11>()
+    {
+        LLXMLNodePtr node = parse("<n size=\" 7\" precision=\"32\"/>");
+        ensure("parses", node.notNull());
+        ensure_equals("size", node->getLength(), 7U);
+        ensure_equals("precision", node->getPrecision(), 32U);
+
+        LLXMLNodePtr bad = parse("<n size=\"-1\" precision=\"99999999999\"/>");
+        ensure("parses", bad.notNull());
+        ensure_equals("a negative size is ignored", bad->getLength(), 0U);
+        ensure_equals("a precision out of range is ignored", bad->getPrecision(), 64U);
+    }
 }

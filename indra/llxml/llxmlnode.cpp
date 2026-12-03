@@ -30,10 +30,12 @@
 #include <algorithm>
 #include <bit>
 #include <cerrno>
+#include <charconv>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <map>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -375,6 +377,27 @@ void LLXMLNode::updateDefault()
     }
 }
 
+namespace
+{
+// Reads the unsigned decimal number at the start of text, after any white space, into value; rest gets what follows
+// it. False, with value untouched, when there is none or it does not fit a U32: sscanf("%u") had undefined behaviour
+// then, and read "-1" as 4294967295.
+bool read_u32(std::string_view text, U32& value, std::string_view* rest = nullptr)
+{
+    text.remove_prefix(std::min(text.find_first_not_of(" \t\n\v\f\r"), text.size()));
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc())
+    {
+        return false;
+    }
+    if (rest)
+    {
+        *rest = text.substr(end - text.data());
+    }
+    return true;
+}
+}
+
 void XMLCALL StartXMLNode(void *userData,
                           const XML_Char *name,
                           const XML_Char **atts)
@@ -418,24 +441,29 @@ void XMLCALL StartXMLNode(void *userData,
         {
             U32 version_major = 0;
             U32 version_minor = 0;
-            if (sscanf(attr_value.c_str(), "%u.%u", &version_major, &version_minor) > 0)
+            std::string_view rest;
+            if (read_u32(attr_value, version_major, &rest))
             {
+                if (rest.starts_with('.'))
+                {
+                    read_u32(rest.substr(1), version_minor); // a missing minor number stays 0
+                }
                 new_node->mVersionMajor = version_major;
                 new_node->mVersionMinor = version_minor;
             }
         }
         else if (('s' == attr_name[0] && "size" == attr_name) || ('l' == attr_name[0] && "length" == attr_name))
         {
-            U32 length;
-            if (sscanf(attr_value.c_str(), "%u", &length) > 0)
+            U32 length = 0;
+            if (read_u32(attr_value, length))
             {
                 new_node->mLength = length;
             }
         }
         else if ('p' == attr_name[0] && "precision" == attr_name)
         {
-            U32 precision;
-            if (sscanf(attr_value.c_str(), "%u", &precision) > 0)
+            U32 precision = 0;
+            if (read_u32(attr_value, precision))
             {
                 new_node->mPrecision = precision;
             }
@@ -2572,7 +2600,7 @@ std::string LLXMLNode::getTextContents() const
             // mContents[m] == '"'
             num_lines++;
             msg += contents.substr(n,m-n) + "\n";
-            n = contents.find_first_of("\"", m+1);
+            n = contents.find('"', m+1);
             if (n == std::string::npos)
             {
                 if (num_lines == 1)
