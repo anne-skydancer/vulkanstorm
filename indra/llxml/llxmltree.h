@@ -199,16 +199,16 @@ class LLXmlTreeParser : public LLXmlParser
 {
 public:
     LLXmlTreeParser(LLXmlTree* tree);
-    virtual ~LLXmlTreeParser();
+    ~LLXmlTreeParser() override;
 
     bool parseFile(const std::string &path, LLXmlTreeNode** root, bool keep_contents );
     bool parseString(const std::string &string, LLXmlTreeNode** root, bool keep_contents);
 
 protected:
     // Overrides from LLXmlParser
-    virtual void    startElement(const char *name, const char **attributes);
-    virtual void    endElement(const char *name);
-    virtual void    characterData(const char *s, int len);
+    void    startElement(const char *name, const char **attributes) override;
+    void    endElement(const char *name) override;
+    void    characterData(const char *s, int len) override;
 
     //template method pattern
     virtual LLXmlTreeNode* CreateXmlTreeNode(const std::string& name, LLXmlTreeNode* parent);

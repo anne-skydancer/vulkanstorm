@@ -115,7 +115,7 @@ public:
     };
 
 protected:
-    ~LLXMLNode();
+    ~LLXMLNode() override;
 
 public:
     LLXMLNode();

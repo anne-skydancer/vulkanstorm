@@ -125,7 +125,7 @@ public:
         // </FS:Zi>
     );
 
-    virtual ~LLControlVariable();
+    ~LLControlVariable() override;
 
     const std::string& getName() const { return mName; }
     const std::string& getComment() const { return mComment; }
@@ -217,14 +217,14 @@ public:
     static std::string sanityTypeEnumToString(eSanityType sanitytypeenum);
 
     LLControlGroup(const std::string& name);
-    ~LLControlGroup();
+    ~LLControlGroup() override;
     void cleanup();
 
     LLControlVariablePtr getControl(std::string_view name);
 
     struct ApplyFunctor
     {
-        virtual ~ApplyFunctor() {};
+        virtual ~ApplyFunctor() = default;
         virtual void apply(const std::string& name, LLControlVariable* control) = 0;
     };
     void applyToAll(ApplyFunctor* func);
@@ -372,9 +372,7 @@ public:
         bindToControl(group, name);
     }
 
-    ~LLControlCache()
-    {
-    }
+    ~LLControlCache() override = default;
 
     const T& getValue() const { return mCachedValue; }
 
