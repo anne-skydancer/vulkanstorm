@@ -46,7 +46,7 @@ public:
     };
 
     bool isValidPng(const U8* src, S32 size);
-    bool readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop = NULL);
+    bool readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop = nullptr);
     bool writePng(const LLImageRaw* rawImage, U8* dst, size_t destSize);
     U32  getFinalSize() const;
     const std::string& getErrorMessage() const;
