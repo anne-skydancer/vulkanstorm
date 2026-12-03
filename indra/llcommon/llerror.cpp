@@ -700,7 +700,7 @@ namespace LLError
 
     void CallSite::invalidate()
     {
-        mCached = false;
+        mLogState.store(LOG_STATE_UNKNOWN, std::memory_order_relaxed);
     }
 }
 
@@ -1402,9 +1402,10 @@ namespace LLError
             ? checkLevelMap(s->mTagLevelMap, site.mTags, site.mTagCount, compareLevel)
             : false);
 
-        site.mCached = true;
+        const bool should_log = site.mLevel >= compareLevel;
+        site.mLogState.store(should_log ? CallSite::LOG_STATE_YES : CallSite::LOG_STATE_NO, std::memory_order_relaxed);
         g->addCallSite(site);
-        return site.mShouldLog = site.mLevel >= compareLevel;
+        return should_log;
     }
 
 
