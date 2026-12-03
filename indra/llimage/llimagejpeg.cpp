@@ -366,7 +366,7 @@ bool LLImageJPEG::encode(const LLImageRaw* raw_image, F32 encode_time)
     while (cinfo.next_scanline < cinfo.image_height)
     {
         // jpeg_write_scanlines takes a non-const row, but only reads it
-        JSAMPROW row = const_cast<JSAMPROW>(last_row_data - (cinfo.next_scanline * row_stride));
+        auto row = const_cast<JSAMPROW>(last_row_data - (cinfo.next_scanline * row_stride));
         jpeg_write_scanlines(&cinfo, &row, 1);
     }
 

@@ -293,7 +293,7 @@ S32 LLImageJ2C::calcDataSizeJ2C(S32 w, S32 h, S32 comp, S32 discard_level, F32 r
     constexpr S64 base_layer_area = static_cast<S64>(MAX_BLOCK_SIZE) * static_cast<S64>(MAX_BLOCK_SIZE); // 64x64 blocks at discard 5
     constexpr S64 bits_per_tile = static_cast<S64>(max_components) * static_cast<S64>(precision);
     const S32 discard_layers = std::max(5 - discard_level, 0);
-    const double rate64 = static_cast<double>(rate);
+    const auto rate64 = static_cast<double>(rate);
     const S64 header_bytes = static_cast<S64>(calcHeaderSizeJ2C());
 
     // helper lambda: layer area to estimated bit budget
