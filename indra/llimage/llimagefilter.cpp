@@ -37,6 +37,7 @@
 #include "llstring.h"
 
 #include <cstdlib>
+#include <utility>
 
 //---------------------------------------------------------------------------
 // LLImageFilter
@@ -71,7 +72,7 @@ LLImageFilter::~LLImageFilter() = default;
 
 void LLImageFilter::executeFilter(LLPointer<LLImageRaw> raw_image)
 {
-    mImage = raw_image;
+    mImage = std::move(raw_image);
     mHistogramValid = false; // a new image: the histogram is computed again when a filter needs it
 
     LLImageDataSharedLock lock(mImage); // <FS:Beq> FIRE-34564 Bugsplat SHARED vs EXCLUSIVE lock conflict

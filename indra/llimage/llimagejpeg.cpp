@@ -162,7 +162,7 @@ bool LLImageJPEG::updateData()
     }
 
     jpeg_decompress_struct cinfo{};
-    ErrorManager jerr;
+    ErrorManager jerr{};
     cinfo.err = init_error_manager(jerr);
     if (setjmp(jerr.jump))
     {
@@ -196,7 +196,7 @@ bool LLImageJPEG::decode(LLImageRaw* raw_image, F32 decode_time)
     }
 
     jpeg_decompress_struct cinfo{};
-    ErrorManager jerr;
+    ErrorManager jerr{};
     cinfo.err = init_error_manager(jerr);
     if (setjmp(jerr.jump))
     {
@@ -333,7 +333,7 @@ bool LLImageJPEG::encode(const LLImageRaw* raw_image, F32 encode_time)
     }
 
     jpeg_compress_struct cinfo{};
-    ErrorManager jerr;
+    ErrorManager jerr{};
     cinfo.err = init_error_manager(jerr);
     cinfo.client_data = this;
     if (setjmp(jerr.jump))

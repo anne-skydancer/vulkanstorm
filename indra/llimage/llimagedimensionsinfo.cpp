@@ -205,7 +205,7 @@ bool LLImageDimensionsInfo::getImageDimensionsJpeg()
     // The header gives the dimensions; nothing is decompressed. An error jumps back here (STORM-472: libjpeg's own
     // error_exit ends the process). Nothing with a destructor is made between the setjmp and the end of the reads.
     jpeg_decompress_struct cinfo{};
-    JpegErrorManager jerr;
+    JpegErrorManager jerr{};
     cinfo.err = jpeg_std_error(&jerr.pub);
     cinfo.err->error_exit = &on_jpeg_error;
     if (setjmp(jerr.jump))
