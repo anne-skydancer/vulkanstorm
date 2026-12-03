@@ -213,6 +213,8 @@ protected:
         }
     }
 
+    // NOLINTBEGIN(clang-analyzer-cplusplus.NewDeleteLeaks): temp->unref() deletes the pointee when its count reaches
+    // zero; the count starts in an out-of-line constructor the analyser cannot see, so it takes "not zero" as a leak
     void unref()
     {
         if (mPointer)
@@ -228,6 +230,7 @@ protected:
             }
         }
     }
+    // NOLINTEND(clang-analyzer-cplusplus.NewDeleteLeaks)
 #endif // LL_LIBRARY_INCLUDE
 
 protected:

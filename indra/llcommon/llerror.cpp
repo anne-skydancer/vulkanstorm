@@ -618,7 +618,7 @@ namespace
 
     void Globals::resetSettingsConfig()
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         mSettingsConfig = new SettingsConfig();
         invalidateCallSites();
     }
@@ -632,7 +632,7 @@ namespace
 
     void Globals::restore(const LLError::SettingsStoragePtr& pSettingsStorage)
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         SettingsConfigPtr newSettingsConfig(dynamic_cast<SettingsConfig *>(pSettingsStorage.get()));
         mSettingsConfig = newSettingsConfig;
         invalidateCallSites();
@@ -842,7 +842,7 @@ namespace LLError
 
     void setDefaultLevel(ELevel level)
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mDefaultLevel = level;
@@ -881,7 +881,7 @@ namespace LLError
 
     void setFunctionLevel(const std::string& function_name, ELevel level)
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mFunctionLevelMap[function_name] = level;
@@ -890,7 +890,7 @@ namespace LLError
 
     void setClassLevel(const std::string& class_name, ELevel level)
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mClassLevelMap[class_name] = level;
@@ -899,7 +899,7 @@ namespace LLError
 
     void setFileLevel(const std::string& file_name, ELevel level)
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mFileLevelMap[file_name] = level;
@@ -908,7 +908,7 @@ namespace LLError
 
     void setTagLevel(const std::string& tag_name, ELevel level)
     {
-        std::lock_guard lock(*getLogMutex());
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mTagLevelMap[tag_name] = level;
@@ -957,7 +957,7 @@ namespace LLError
 {
     void configure(const LLSD& config)
     {
-        std::lock_guard lock(*getLogMutex()); // recursive: the setters below take it too
+        std::scoped_lock lock(*getLogMutex()); // recursive: the setters below take it too
         Globals *g = Globals::getInstance();
         SettingsConfigPtr s = g->getSettingsConfig();
 
