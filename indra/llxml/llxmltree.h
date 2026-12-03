@@ -89,7 +89,7 @@ class LLXmlTreeNode
 
 protected:
     // Protected since nodes are only created and destroyed by friend classes and other LLXmlTreeNodes
-    LLXmlTreeNode( const std::string& name, LLXmlTreeNode* parent, LLXmlTree* tree );
+    LLXmlTreeNode( std::string name, LLXmlTreeNode* parent, LLXmlTree* tree );
 
 public:
     virtual ~LLXmlTreeNode();
@@ -176,8 +176,8 @@ protected:
     attribute_map_t                     mAttributes;
 
 private:
-    std::string                         mName;
-    std::string                         mContents;
+    std::string                        mName;
+    std::string                        mContents;
 
     typedef std::vector<class LLXmlTreeNode *> children_t;
     children_t                          mChildren;

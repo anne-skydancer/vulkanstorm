@@ -98,11 +98,11 @@ public:
     };
 
 private:
-    std::string     mName;
-    std::string     mComment;
+    std::string    mName;
+    std::string    mComment;
     eControlType        mType;
     eSanityType     mSanityType;
-    std::string     mSanityComment;
+    std::string    mSanityComment;
     ePersist        mPersist;
     bool            mCanBackup;     // <FS:Zi> Backup Settings
     bool            mHideFromSettingsEditor;
@@ -114,11 +114,11 @@ private:
     sanity_signal_t mSanitySignal;
 
 public:
-    LLControlVariable(const std::string& name, eControlType type,
-        LLSD initial, const std::string& comment,
+    LLControlVariable(std::string name, eControlType type,
+        const LLSD& initial, std::string comment,
         eSanityType sanityType,
-        LLSD sanityValues,
-        const std::string& sanityComment,
+        const LLSD& sanityValues,
+        std::string sanityComment,
         // <FS:Zi> Backup Settings
         // ePersist persist = PERSIST_NONDFT, bool hidefromsettingseditor = false
         ePersist persist = PERSIST_NONDFT, bool can_backup = true, bool hidefromsettingseditor = false
@@ -231,7 +231,7 @@ public:
 
     // <FS:Zi> Backup Settings
     //LLControlVariable* declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, LLControlVariable::ePersist persist, bool hidefromsettingseditor = false);
-    LLControlVariable* declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, eSanityType sanity_type, LLSD sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup = true, bool hidefromsettingseditor = false);
+    LLControlVariable* declareControl(const std::string& name, eControlType type, const LLSD& initial_val, const std::string& comment, eSanityType sanity_type, const LLSD& sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup = true, bool hidefromsettingseditor = false);
     // </FS:Zi>
 
     LLControlVariable* declareU32(const std::string& name, U32 initial_val, const std::string& comment, LLControlVariable::ePersist persist = LLControlVariable::PERSIST_NONDFT);

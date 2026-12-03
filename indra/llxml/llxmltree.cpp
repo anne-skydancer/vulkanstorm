@@ -36,6 +36,8 @@
 #include "llquaternion.h"
 #include "lluuid.h"
 
+#include <utility>
+
 //////////////////////////////////////////////////////////////
 // LLXmlTree
 
@@ -97,8 +99,8 @@ bool LLXmlTree::parseString(const std::string &string, bool keep_contents)
 //////////////////////////////////////////////////////////////
 // LLXmlTreeNode
 
-LLXmlTreeNode::LLXmlTreeNode( const std::string& name, LLXmlTreeNode* parent, LLXmlTree* tree )
-    : mName(name),
+LLXmlTreeNode::LLXmlTreeNode( std::string name, LLXmlTreeNode* parent, LLXmlTree* tree )
+    : mName(std::move(name)),
       mParent(parent),
       mTree(tree)
 {

@@ -149,22 +149,22 @@ bool LLControlVariable::llsd_compare(const LLSD& a, const LLSD & b)
     return result;
 }
 
-LLControlVariable::LLControlVariable(const std::string& name, eControlType type,
-                             LLSD initial, const std::string& comment,
-                             eSanityType sanityType,LLSD sanityValues,const std::string& sanityComment,
+LLControlVariable::LLControlVariable(std::string name, eControlType type,
+                             const LLSD& initial, std::string comment,
+                             eSanityType sanityType, const LLSD& sanityValues,std::string sanityComment,
                              // <FS:Zi> Backup Settings
                              // ePersist persist, bool hidefromsettingseditor
                              ePersist persist, bool can_backup, bool hidefromsettingseditor
                              // </FS:Zi>
 )
-    : mName(name),
-      mComment(comment),
+    : mName(std::move(name)),
+      mComment(std::move(comment)),
       mType(type),
       mPersist(persist),
       mCanBackup(can_backup),       // <FS:Zi> Backup Settings
       mHideFromSettingsEditor(hidefromsettingseditor),
       mSanityType(sanityType),
-      mSanityComment(sanityComment)
+      mSanityComment(std::move(sanityComment))
 {
     if ((persist != PERSIST_NO) && mComment.empty())
     {
@@ -535,7 +535,7 @@ std::string LLControlGroup::sanityTypeEnumToString(eSanityType sanitytypeenum)
 
 // <FS:Zi> Backup Settings
 //LLControlVariable* LLControlGroup::declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, LLControlVariable::ePersist persist, bool hidefromsettingseditor)
-LLControlVariable* LLControlGroup::declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, eSanityType sanity_type, LLSD sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup, bool hidefromsettingseditor)
+LLControlVariable* LLControlGroup::declareControl(const std::string& name, eControlType type, const LLSD& initial_val, const std::string& comment, eSanityType sanity_type, const LLSD& sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup, bool hidefromsettingseditor)
 // </FS:Zi>
 {
     LLControlVariable* existing_control = getControl(name);
