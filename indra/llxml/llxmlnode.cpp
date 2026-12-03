@@ -2522,7 +2522,7 @@ std::string LLXMLNode::escapeXML(const std::string& xml)
 
         // <FS:ND> Skip invalid characters. There a s few more, but those would need inspecting of the UTF-8 sequence.
         // See http://en.wikipedia.org/wiki/Valid_characters_in_XML
-        if( c >= 0 && c < 20 && c != 0x09 && c != 0x0A && c != 0x0D )
+        if( c >= 0 && c < 0x20 && c != 0x09 && c != 0x0A && c != 0x0D )
         {
             out.append( "?" );
             continue;

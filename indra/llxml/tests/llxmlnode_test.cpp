@@ -10,6 +10,7 @@
 #include "../llxmlnode.h"
 
 #include "llsd.h"
+#include "stringize.h"
 
 #include "../test/lltut.h"
 
@@ -66,5 +67,23 @@ namespace tut
         ensure("its value", result.isBoolean() && result.asBoolean());
         ensure("a <double> reads", xmlrpc("<value><double>2.5</double></value>", result));
         ensure_equals("its value", result.asReal(), 2.5);
+    }
+
+    // Every control character XML 1.0 forbids is replaced, 0x14 to 0x1F included; tab, line feed and carriage
+    // return stay. The test compared with decimal 20, so 0x14 to 0x1F were written as they were.
+    template<> template<>
+    void xmlnode_object::test<2>()
+    {
+        for (int c = 0; c < 0x20; ++c)
+        {
+            std::string in = "a";
+            in.push_back(static_cast<char>(c));
+            in.push_back('b');
+            const bool kept = c == 0x09 || c == 0x0A || c == 0x0D;
+            ensure_equals(STRINGIZE("control character " << c), LLXMLNode::escapeXML(in), kept ? in : std::string("a?b"));
+        }
+        ensure_equals("markup is escaped", LLXMLNode::escapeXML("<a href=\"x\">&'</a>"),
+                      std::string("&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;"));
+        ensure_equals("UTF-8 passes", LLXMLNode::escapeXML("caf\xC3\xA9"), std::string("caf\xC3\xA9"));
     }
 }
