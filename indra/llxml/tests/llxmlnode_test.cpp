@@ -73,7 +73,7 @@ namespace tut
     }
 
     // Every control character XML 1.0 forbids is replaced, 0x14 to 0x1F included; tab, line feed and carriage
-    // return stay. The test compared with decimal 20, so 0x14 to 0x1F were written as they were.
+    // return stay. The old code compared with decimal 20, so 0x14 to 0x1F were written as they were.
     template<> template<>
     void xmlnode_object::test<2>()
     {

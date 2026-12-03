@@ -380,7 +380,7 @@ void LLXMLNode::updateDefault()
 namespace
 {
 // Reads the unsigned decimal number at the start of text, after any white space, into value; rest gets what follows
-// it. False, with value untouched, when there is none or it does not fit a U32: sscanf("%u") had undefined behaviour
+// it. False, with value untouched, when there is none or it does not fit a U32: sscanf("%d") had undefined behaviour
 // then, and read "-1" as 4294967295.
 bool read_u32(std::string_view text, U32& value, std::string_view* rest = nullptr)
 {

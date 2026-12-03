@@ -56,7 +56,7 @@ class LLSD;
 struct CompareAttributes
 {
     // A strict weak order, as std::map requires: a null name sorts first and equals only itself. Returning true for
-    // any null made a null compare less than itself, and the map's lookups undefined.
+    // any null made a null compare less than itself, and left the map's lookups undefined.
     bool operator()(const LLStringTableEntry* const lhs, const LLStringTableEntry* const rhs) const
     {
         if (lhs == NULL || rhs == NULL)
