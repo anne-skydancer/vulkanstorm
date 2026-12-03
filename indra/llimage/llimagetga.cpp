@@ -454,6 +454,8 @@ bool LLImageTGA::decodeTruecolor( LLImageRaw* raw_image, bool rle, bool flipped 
                 raw_image->copy(compacted_image);
             }
             break;
+        default: // no run-length decoder: not decoded
+            break;
         }
     }
     else
@@ -815,6 +817,9 @@ bool LLImageTGA::encode(const LLImageRaw* raw_image, F32 encode_time)
             dst[i + 3] = src[i + 3];    // alpha
             i += 4;
         }
+        break;
+
+    default: // the header switch above refuses every other count
         break;
     }
 

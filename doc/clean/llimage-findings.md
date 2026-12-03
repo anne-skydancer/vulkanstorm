@@ -86,6 +86,48 @@ memory, well-formed and malformed, the scaler against digests of its output, and
 images and the last row of a stencilled convolution. Both run under ASan, UBSan, LSan and TSan in the analysis, and in
 every viewer build that runs tests (the build named the old unit-test target until the audit).
 
+## Part 2: style
+
+The 95 clang-tidy findings left in the baseline after part 1, rewritten one family per commit (one commit has two). The commits whose subject
+ends in "(style)" change only how the code is written, and the analysis compares their compiled code before and after;
+the others change the code and are read line by line.
+
+Four commits were meant as style but the identical-code check could not prove them, so they carry no tag and were read
+line by line. Part 1 had already landed, so they stay in this pull request instead of moving to it.
+- `modernize-use-using`: the machine code is the same, but `setStencil` and `filterScreen` have new link names, since
+  a C++ function's link name carries its enum's tag name (`e_stencil_shape` becomes `EStencilShape`). Nothing else used
+  the old names.
+- `modernize-loop-convert`: GCC compiles the range-for loops differently. They visit the `F32[3][3]` kernel in the same
+  order, so every value and sum is the same.
+- `bugprone-switch-missing-default-case`: GCC lays out the BMP encoder's channel switch differently with the empty
+  default. Every channel count reaches the same code.
+- The audit's comment fixes: the codec files are not built into llimage, so the check cannot compare them. They change
+  comments and one test message.
+
+| Family | Count | How |
+|---|---|---|
+| `modernize-use-nullptr` | 30 | `NULL` and a pointer `return 0` become `nullptr`. |
+| `modernize-use-designated-initializers` | 11 | The extension table and the PNG read and write records name their fields. |
+| `modernize-use-using` | 6 | Four `typedef enum e_x { ... } EX;` become `enum EX { ... };` (the `e_x` tags had no other use); two `typedef`s in the decode pool become `using`. |
+| `modernize-return-braced-init-list` | 6 | `getExtension()` returns `{"bmp"}` and so on. |
+| `modernize-loop-convert` | 6 | The filter's 3×3 kernel loops walk rows and values with range-for. |
+| `bugprone-switch-missing-default-case` | 4 | An empty default that says why nothing else arrives. |
+| `modernize-use-default-member-init`, `-auto`, `-bool-literals`, `-override`, `-equals-default`, `-scoped-lock`, `-ranges` | 10 | As the fix-it writes them; the decode request's two flags start `false` in the class. |
+| `bugprone-empty-catch` | 1 | Marked with its reason: a throwing diagnostics callback must not replace the original allocation failure. |
+| `bugprone-signed-char-misuse` | 13 | Not style: an image's channel count becomes a `U8`, as `LLImageGL::getComponents` already is (12 findings), and `calcDataSize` reads the default discard level of -1 as full size instead of shifting by -1 (1 finding). clang-tidy's option for integer aliases cannot help: it only knows `typedef`, and `S8` is a `using`. |
+| `cppcoreguidelines-pro-type-member-init`, `performance-unnecessary-value-param` | 7 | Not style: the JPEG error managers and DXT headers are value-initialised; `executeFilter` moves its pointer. |
+
+Found by the audit of part 2: `LLImageBMP::encode` wrote the header of an image outside 1 to 4 channels (a decoded
+JPEG 2000 image can have up to 8) and left its pixels unwritten, so the file held whatever the buffer held. It now
+refuses such an image, as the TGA encoder already did. A test covers it and `calcDataSize(-1)`.
+
+Left in the baseline: `xup_yup` in the scaler (`modernize-use-default-member-init`), which the CI runner's clang-tidy
+flags although the constructor computes it from its arguments; clang-tidy 22 does not.
+
+clang-tidy 22 has checks the CI runner's version lacks. On llimage it reports 293 C-style casts, 6 uses of `setjmp` (the
+libjpeg error handling, which needs them), 2 functions that may let an exception escape and one static initialiser
+that may throw. They are not in the baseline yet; they will be when the runner's clang-tidy moves on.
+
 ## Open for the owner
 
 - **DXT reader.** Nothing in the viewer writes these files, but a URL or cache file ending in

@@ -251,7 +251,7 @@ bool LLImageBMP::updateData()
 
     ////////////////////////////////////////////////////////////////////
     // Part 3: Bitfield Masks and other color data (the colour space of a V4 or later header is ignored)
-    std::fill(std::begin(mBitfieldMask), std::end(mBitfieldMask), 0);
+    std::ranges::fill(mBitfieldMask, 0);
     S64 palette_offset = FILE_HEADER_SIZE + BITMAP_HEADER_SIZE;
     if( windows_nt_version )
     {
@@ -389,6 +389,9 @@ bool LLImageBMP::decode(LLImageRaw* raw_image, F32 decode_time)
     case 32:
         success = decodeColorMask32( dst, src );
         break;
+
+    default: // updateData refuses every other depth
+        break;
     }
 
     if( success && mOriginAtTop )
@@ -491,6 +494,12 @@ bool LLImageBMP::encode(const LLImageRaw* raw_image, F32 encode_time)
     LLImageDataLock lockOut(this);
 
     S32 src_components = raw_image->getComponents();
+    if (src_components < 1 || src_components > 4)
+    {
+        // a decoded JPEG 2000 image can have up to MAX_IMAGE_COMPONENTS; the pixels below would never be written
+        setLastError("LLImageBMP: only an image of 1 to 4 channels can be saved");
+        return false;
+    }
     S32 dst_components =  ( src_components < 3 ) ? 1 : 3;
 
     if( (2 == src_components) || (4 == src_components) )
@@ -612,6 +621,8 @@ bool LLImageBMP::encode(const LLImageRaw* raw_image, F32 encode_time)
                 dst[2] = src[0];
                 src += src_components;
                 dst += 3;
+                break;
+            default: // refused above
                 break;
             }
 

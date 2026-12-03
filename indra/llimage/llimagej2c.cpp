@@ -51,7 +51,7 @@ LLImageCompressionTester* LLImageJ2C::makeTester()
         return nullptr;
     }
     static std::mutex creation;
-    std::lock_guard lock(creation);
+    std::scoped_lock lock(creation);
     static bool made = false;
     if (!made)
     {
@@ -235,7 +235,7 @@ bool LLImageJ2C::decodeChannels(LLImageRaw *raw_imagep, F32 decode_time, S32 fir
 
 bool LLImageJ2C::encode(const LLImageRaw *raw_imagep, F32 encode_time)
 {
-    return encode(raw_imagep, NULL, encode_time);
+    return encode(raw_imagep, nullptr, encode_time);
 }
 
 
@@ -293,7 +293,7 @@ S32 LLImageJ2C::calcDataSizeJ2C(S32 w, S32 h, S32 comp, S32 discard_level, F32 r
     constexpr S64 base_layer_area = static_cast<S64>(MAX_BLOCK_SIZE) * static_cast<S64>(MAX_BLOCK_SIZE); // 64x64 blocks at discard 5
     constexpr S64 bits_per_tile = static_cast<S64>(max_components) * static_cast<S64>(precision);
     const S32 discard_layers = std::max(5 - discard_level, 0);
-    const double rate64 = static_cast<double>(rate);
+    const auto rate64 = static_cast<double>(rate);
     const S64 header_bytes = static_cast<S64>(calcHeaderSizeJ2C());
 
     // helper lambda: layer area to estimated bit budget
@@ -400,7 +400,7 @@ S32 LLImageJ2C::calcDiscardLevelBytes(S32 bytes)
     {
         return MAX_DISCARD_LEVEL;
     }
-    while (1)
+    while (true)
     {
         S64 bytes_needed = calcDataSize(discard_level);
         // Use TextureReverseByteRange percent (see settings.xml) of the optimal size to qualify as correct rendering
@@ -437,7 +437,7 @@ bool LLImageJ2C::loadAndValidate(const std::string &filename)
 
     S32 file_size = 0;
     LLAPRFile infile ;
-    infile.open(filename, LL_APR_RB, NULL, &file_size);
+    infile.open(filename, LL_APR_RB, nullptr, &file_size);
     apr_file_t* apr_file = infile.getFileHandle() ;
     if (!apr_file)
     {

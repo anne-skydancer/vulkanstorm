@@ -200,7 +200,7 @@ bool LLImageDXT::updateData()
     EFileFormat format;
     if (fourcc != DDS_FOURCC)
     {
-        dxtfile_header_old_t header;
+        dxtfile_header_old_t header{};
         memcpy(&header, data, sizeof(header));
         mHeaderSize = sizeof(dxtfile_header_old_t);
         format = (header.format >= FORMAT_I8 && header.format <= FORMAT_DXR5) ? EFileFormat(header.format)
@@ -216,7 +216,7 @@ bool LLImageDXT::updateData()
             setLastError("LLImageDXT: not enough data");
             return false;
         }
-        dxtfile_header_t header;
+        dxtfile_header_t header{};
         memcpy(&header, data, sizeof(header));
         mHeaderSize = sizeof(dxtfile_header_t);
         format = getFormat(header.pixel_fmt.fourcc);

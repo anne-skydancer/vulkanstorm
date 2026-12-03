@@ -37,6 +37,7 @@
 #include "llstring.h"
 
 #include <cstdlib>
+#include <utility>
 
 //---------------------------------------------------------------------------
 // LLImageFilter
@@ -71,7 +72,7 @@ LLImageFilter::~LLImageFilter() = default;
 
 void LLImageFilter::executeFilter(LLPointer<LLImageRaw> raw_image)
 {
-    mImage = raw_image;
+    mImage = std::move(raw_image);
     mHistogramValid = false; // a new image: the histogram is computed again when a filter needs it
 
     LLImageDataSharedLock lock(mImage); // <FS:Beq> FIRE-34564 Bugsplat SHARED vs EXCLUSIVE lock conflict
@@ -207,26 +208,26 @@ void LLImageFilter::executeFilter(LLPointer<LLImageRaw> raw_image)
         else if (filter_name == "blur")
         {
             LLMatrix3 kernel;
-            for (S32 k = 0; k < NUM_VALUES_IN_MAT3; k++)
-                for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
-                    kernel.mMatrix[k][j] = 1.0;
+            for (auto& row : kernel.mMatrix)
+                for (F32& value : row)
+                    value = 1.0;
             convolve(kernel,true,false);
         }
         else if (filter_name == "sharpen")
         {
             LLMatrix3 kernel;
-            for (S32 k = 0; k < NUM_VALUES_IN_MAT3; k++)
-                for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
-                    kernel.mMatrix[k][j] = -1.0;
+            for (auto& row : kernel.mMatrix)
+                for (F32& value : row)
+                    value = -1.0;
             kernel.mMatrix[1][1] = 9.0;
             convolve(kernel,false,false);
         }
         else if (filter_name == "gradient")
         {
             LLMatrix3 kernel;
-            for (S32 k = 0; k < NUM_VALUES_IN_MAT3; k++)
-                for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
-                    kernel.mMatrix[k][j] = -1.0;
+            for (auto& row : kernel.mMatrix)
+                for (F32& value : row)
+                    value = -1.0;
             kernel.mMatrix[1][1] = 8.0;
             convolve(kernel,false,true);
         }
@@ -236,18 +237,18 @@ void LLImageFilter::executeFilter(LLPointer<LLImageRaw> raw_image)
             S32 index = 1;
             bool normalize = (mFilterData[i][index++].asReal() > 0.0);
             bool abs_value = (mFilterData[i][index++].asReal() > 0.0);
-            for (S32 k = 0; k < NUM_VALUES_IN_MAT3; k++)
-                for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
-                    kernel.mMatrix[k][j] = (F32)mFilterData[i][index++].asReal();
+            for (auto& row : kernel.mMatrix)
+                for (F32& value : row)
+                    value = (F32)mFilterData[i][index++].asReal();
             convolve(kernel,normalize,abs_value);
         }
         else if (filter_name == "colortransform")
         {
             LLMatrix3 transform;
             S32 index = 1;
-            for (S32 k = 0; k < NUM_VALUES_IN_MAT3; k++)
-                for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
-                    transform.mMatrix[k][j] = (F32)mFilterData[i][index++].asReal();
+            for (auto& row : transform.mMatrix)
+                for (F32& value : row)
+                    value = (F32)mFilterData[i][index++].asReal();
             transform.transpose();
             colorTransform(transform);
         }
@@ -347,14 +348,14 @@ void LLImageFilter::convolve(const LLMatrix3 &kernel, bool normalize, bool abs_v
     // Compute normalization factors
     F32 kernel_min = 0.0;
     F32 kernel_max = 0.0;
-    for (S32 i = 0; i < NUM_VALUES_IN_MAT3; i++)
+    for (const auto& row : kernel.mMatrix)
     {
-        for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
+        for (F32 value : row)
         {
-            if (kernel.mMatrix[i][j] >= 0.0)
-                kernel_max += kernel.mMatrix[i][j];
+            if (value >= 0.0)
+                kernel_max += value;
             else
-                kernel_min += kernel.mMatrix[i][j];
+                kernel_min += value;
         }
     }
     if (abs_value)

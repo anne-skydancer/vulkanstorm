@@ -58,10 +58,11 @@ private:
     // output
     LLPointer<LLImageRaw> mDecodedImageRaw;
     LLPointer<LLImageRaw> mDecodedImageAux;
-    bool mDecodedRaw;
-    bool mDecodedAux;
+    bool mDecodedRaw = false;
+    bool mDecodedAux = false;
     LLPointer<LLImageDecodeThread::Responder> mResponder;
-    std::string mErrorString;};
+    std::string mErrorString;
+};
 
 
 //----------------------------------------------------------------------------
@@ -232,9 +233,7 @@ void LLImageDecodeThread::parallelFor(U32 count, job_fn job, void* job_ctx)
     state->wait();
 }
 
-LLImageDecodeThread::Responder::~Responder()
-{
-}
+LLImageDecodeThread::Responder::~Responder() = default;
 
 //----------------------------------------------------------------------------
 
@@ -246,8 +245,6 @@ ImageRequest::ImageRequest(const LLPointer<LLImageFormatted>& image,
     : mFormattedImage(image),
       mDiscardLevel(discard),
       mNeedsAux(needs_aux),
-      mDecodedRaw(false),
-      mDecodedAux(false),
       mResponder(responder),
       mRequestId(request_id)
 {
@@ -255,9 +252,9 @@ ImageRequest::ImageRequest(const LLPointer<LLImageFormatted>& image,
 
 ImageRequest::~ImageRequest()
 {
-    mDecodedImageRaw = NULL;
-    mDecodedImageAux = NULL;
-    mFormattedImage = NULL;
+    mDecodedImageRaw = nullptr;
+    mDecodedImageAux = nullptr;
+    mFormattedImage = nullptr;
 }
 
 //----------------------------------------------------------------------------

@@ -430,7 +430,7 @@ void LLImageBase::sanityCheck()
     if (mWidth > MAX_IMAGE_SIZE
         || mHeight > MAX_IMAGE_SIZE
         || mDataSize > (S32)MAX_IMAGE_DATA_SIZE
-        || mComponents > (S8)MAX_IMAGE_COMPONENTS
+        || mComponents > MAX_IMAGE_COMPONENTS
         )
     {
         // I think this is dead code anyway. Need to investigate later -Zi
@@ -449,7 +449,7 @@ void LLImageBase::deleteData()
 {
     ll_aligned_free_16(mData);
     mDataSize = 0;
-    mData = NULL;
+    mData = nullptr;
 }
 
 // virtual
@@ -533,7 +533,10 @@ U8* LLImageBase::allocateData(S32 size)
                     {
                         callback(failure_info);
                     }
-                    catch (...) // Diagnostics must not replace the original allocation failure.
+                    // Diagnostics must not replace the original allocation failure, and logging may fail too when
+                    // memory is short.
+                    // NOLINTNEXTLINE(bugprone-empty-catch)
+                    catch (...)
                     {
                     }
                 }
@@ -552,7 +555,7 @@ U8* LLImageBase::allocateData(S32 size)
         if (mData)
         {
             deleteData(); // virtual
-            mData = NULL;
+            mData = nullptr;
         }
         addAllocationError();
     }
@@ -574,7 +577,7 @@ U8* LLImageBase::reallocateData(S32 size)
         }
         // </FS:Beq>
         LL_WARNS() << "Out of memory in LLImageBase::reallocateData, size: " << size << LL_ENDL;
-        return 0;
+        return nullptr;
     }
     if (mData)
     {
@@ -593,7 +596,7 @@ const U8* LLImageBase::getData() const
     if(mBadBufferAllocation)
     {
         LL_WARNS() << "Bad memory allocation for the image buffer!" << LL_ENDL ;
-        return NULL;
+        return nullptr;
     }
 
     return mData;
@@ -604,7 +607,7 @@ U8* LLImageBase::getData()
     if(mBadBufferAllocation)
     {
         LL_WARNS() << "Bad memory allocation for the image buffer!" << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 
     return mData;
@@ -612,7 +615,7 @@ U8* LLImageBase::getData()
 
 bool LLImageBase::isBufferInvalid() const
 {
-    return mBadBufferAllocation || mData == NULL;
+    return mBadBufferAllocation || mData == nullptr;
 }
 
 void LLImageBase::setSize(S32 width, S32 height, S32 ncomponents)
@@ -654,7 +657,7 @@ LLImageRaw::LLImageRaw()
     sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
 
-LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components)
+LLImageRaw::LLImageRaw(U16 width, U16 height, U8 components)
     : LLImageBase()
 {
     //llassert( S32(width) * S32(height) * S32(components) <= MAX_IMAGE_DATA_SIZE );
@@ -662,7 +665,7 @@ LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components)
     sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
 
-LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, S8 components)
+LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, U8 components)
     : LLImageBase()
 {
     if (allocateDataSize(width, height, components))
@@ -672,7 +675,7 @@ LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, S8 components)
     sRawImageCount.fetch_add(1, std::memory_order_relaxed); // the destructor counts every LLImageRaw out
 }
 
-LLImageRaw::LLImageRaw(U8 *data, U16 width, U16 height, S8 components, bool no_copy)
+LLImageRaw::LLImageRaw(U8 *data, U16 width, U16 height, U8 components, bool no_copy)
     : LLImageBase()
 {
     if(no_copy)
@@ -728,7 +731,7 @@ void LLImageRaw::deleteData()
     LLImageBase::deleteData();
 }
 
-void LLImageRaw::setDataAndSize(U8 *data, S32 width, S32 height, S8 components)
+void LLImageRaw::setDataAndSize(U8 *data, S32 width, S32 height, U8 components)
 {
     LLImageDataLock lock(this);
 
@@ -743,7 +746,7 @@ void LLImageRaw::setDataAndSize(U8 *data, S32 width, S32 height, S8 components)
     LLImageBase::setDataAndSize(data, width * height * components) ;
 }
 
-bool LLImageRaw::resize(U16 width, U16 height, S8 components)
+bool LLImageRaw::resize(U16 width, U16 height, U8 components)
 {
     LLImageDataLock lock(this);
 
@@ -1273,7 +1276,7 @@ bool LLImageRaw::scale( S32 new_width, S32 new_height, bool scale_image_data )
         if (new_data_size > 0)
         {
             U8 *new_data = (U8*)ll_aligned_malloc_16(new_data_size);
-            if(NULL == new_data)
+            if(nullptr == new_data)
             {
                 return false;
             }
@@ -1408,15 +1411,15 @@ static struct
 }
 file_extensions[] =
 {
-    { "bmp", IMG_CODEC_BMP },
-    { "tga", IMG_CODEC_TGA },
-    { "j2c", IMG_CODEC_J2C },
-    { "texture", IMG_CODEC_J2C },
-    { "jpg", IMG_CODEC_JPEG },
-    { "jpeg", IMG_CODEC_JPEG },
-    { "mip", IMG_CODEC_DXT },
-    { "dxt", IMG_CODEC_DXT },
-    { "png", IMG_CODEC_PNG }
+    { .exten = "bmp", .codec = IMG_CODEC_BMP },
+    { .exten = "tga", .codec = IMG_CODEC_TGA },
+    { .exten = "j2c", .codec = IMG_CODEC_J2C },
+    { .exten = "texture", .codec = IMG_CODEC_J2C },
+    { .exten = "jpg", .codec = IMG_CODEC_JPEG },
+    { .exten = "jpeg", .codec = IMG_CODEC_JPEG },
+    { .exten = "mip", .codec = IMG_CODEC_DXT },
+    { .exten = "dxt", .codec = IMG_CODEC_DXT },
+    { .exten = "png", .codec = IMG_CODEC_PNG }
 };
 EImageCodec LLImageBase::getCodecFromExtension(const std::string& exten)
 {
@@ -1494,7 +1497,7 @@ LLImageFormatted* LLImageFormatted::createFromType(S8 codec)
         image = new LLImageDXT();
         break;
       default:
-        image = NULL;
+        image = nullptr;
         break;
     }
     return image;
@@ -1596,7 +1599,8 @@ S32 LLImageFormatted::calcDataSize(S32 discard_level)
 {
     if (discard_level < 0)
     {
-        discard_level = mDiscardLevel;
+        // the image's own level, which is -1 until one is set: a shift by -1 is undefined, so that reads as full size
+        discard_level = mDiscardLevel < 0 ? 0 : mDiscardLevel;
     }
     S32 w = getWidth() >> discard_level;
     S32 h = getHeight() >> discard_level;
@@ -1609,7 +1613,7 @@ S32 LLImageFormatted::calcDiscardLevelBytes(S32 bytes)
 {
     llassert(bytes >= 0);
     S32 discard_level = 0;
-    while (1)
+    while (true)
     {
         S32 bytes_needed = calcDataSize(discard_level); // virtual
         if (bytes_needed <= bytes)
@@ -1762,7 +1766,7 @@ bool LLImageFormatted::load(const std::string &filename, int load_size)
 
     S32 file_size = 0;
     LLAPRFile infile ;
-    infile.open(filename, LL_APR_RB, NULL, &file_size);
+    infile.open(filename, LL_APR_RB, nullptr, &file_size);
     apr_file_t* apr_file = infile.getFileHandle();
     if (!apr_file)
     {

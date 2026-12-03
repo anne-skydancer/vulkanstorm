@@ -324,7 +324,7 @@ namespace tut
         };
         for (const Case& c : cases)
         {
-            LLPointer<LLImageRaw> raw = new LLImageRaw(c.sw, c.sh, S8(c.ch));
+            LLPointer<LLImageRaw> raw = new LLImageRaw(c.sw, c.sh, U8(c.ch));
             for (S32 i = 0; i < raw->getDataSize(); ++i)
             {
                 raw->getData()[i] = pattern(i);
@@ -430,7 +430,7 @@ namespace tut
     template<> template<>
     void llimageformats_object_t::test<15>()
     {
-        for (S8 components : { S8(3), S8(4) })
+        for (U8 components : { U8(3), U8(4) })
         {
             LLPointer<LLImageRaw> src = new LLImageRaw(7, 5, components);
             for (S32 i = 0; i < src->getDataSize(); ++i)
@@ -513,5 +513,25 @@ namespace tut
             run(linearize, raw);
             ensure("a nearly black image is left as it is", pixels(raw) == before);
         }
+    }
+
+    // calcDataSize reads an image's unset discard level (-1) as full size (it shifted by -1); the BMP encoder refuses an
+    // image of more than 4 channels (it wrote the header and left the pixels unwritten)
+    template<> template<>
+    void llimageformats_object_t::test<17>()
+    {
+        LLPointer<LLImageRaw> raw = new LLImageRaw(4, 2, 3);
+        memset(raw->getData(), 128, raw->getDataSize());
+        LLPointer<LLImageBMP> bmp = new LLImageBMP();
+        ensure("encoded", bmp->encode(raw, 0.f));
+        ensure_equals("discard level unset", (S32)bmp->getDiscardLevel(), -1);
+        ensure_equals("unset level: full size", bmp->calcDataSize(-1), 4 * 2 * 3);
+        ensure_equals("level 0", bmp->calcDataSize(0), 4 * 2 * 3);
+        ensure_equals("level 1", bmp->calcDataSize(1), 2 * 1 * 3);
+
+        LLPointer<LLImageRaw> five = new LLImageRaw(2, 2, 5);
+        memset(five->getData(), 128, five->getDataSize());
+        LLPointer<LLImageBMP> refused = new LLImageBMP();
+        ensure("five channels refused", !refused->encode(five, 0.f));
     }
 }

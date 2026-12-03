@@ -27,7 +27,7 @@ namespace tut
         ~llimagej2c_decode_test() { LLImage::cleanupClass(); }
 
         // Encode a w x h image of the given component count. Returns the codestream bytes (empty on failure).
-        static std::vector<U8> encode(U16 w, U16 h, S8 comps)
+        static std::vector<U8> encode(U16 w, U16 h, U8 comps)
         {
             LLPointer<LLImageRaw> raw = new LLImageRaw(w, h, comps);
             U8* p = raw->getData();
@@ -246,7 +246,7 @@ namespace tut
     // the same expectations in both, which is what makes them a parity check.
 
     // A smooth gradient with some detail, so that a lossy encode is close to it and a lossless one is exact
-    static LLPointer<LLImageRaw> pattern(U16 w, U16 h, S8 comps)
+    static LLPointer<LLImageRaw> pattern(U16 w, U16 h, U8 comps)
     {
         LLPointer<LLImageRaw> raw = new LLImageRaw(w, h, comps);
         U8* p = raw->getData();
@@ -314,7 +314,7 @@ namespace tut
         set_test_name("a lossless encode of any small size and one to four components decodes exactly");
         for (U16 side : { 4, 5, 8, 16, 31, 32, 33, 63, 64, 100 })
         {
-            for (S8 comps = 1; comps <= 4; ++comps)
+            for (U8 comps = 1; comps <= 4; ++comps)
             {
                 LLPointer<LLImageRaw> raw = pattern(side, side + 3, comps);
                 LLPointer<LLImageJ2C> j2c = encodeImage(raw, nullptr, true);

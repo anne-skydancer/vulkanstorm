@@ -125,15 +125,15 @@ bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, Im
     {
         // Create and initialize the png structures
         mReadPngPtr = png_create_read_struct(PNG_LIBPNG_VER_STRING,
-            this, &errorHandler, NULL);
-        if (mReadPngPtr == NULL)
+            this, &errorHandler, nullptr);
+        if (mReadPngPtr == nullptr)
         {
             LLTHROW(PngError("Problem creating png read structure"));
         }
 
         // Allocate/initialize the memory for image information.
         mReadInfoPtr = png_create_info_struct(mReadPngPtr);
-        if (mReadInfoPtr == NULL)
+        if (mReadInfoPtr == nullptr)
         {
             LLTHROW(PngError("Problem creating png info structure"));
         }
@@ -142,7 +142,7 @@ bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, Im
         png_set_user_limits(mReadPngPtr, MAX_PNG_DIMENSION, MAX_PNG_DIMENSION);
 
         // Set up the input control
-        PngReadInfo dataPtr{ src, 0, dataSize > 0 ? (size_t)dataSize : 0 };
+        PngReadInfo dataPtr{ .mData = src, .mOffset = 0, .mDataSize = dataSize > 0 ? (size_t)dataSize : 0 };
 
         png_set_read_fn(mReadPngPtr, &dataPtr, &readDataCallback);
         png_set_sig_bytes(mReadPngPtr, 0);
@@ -160,7 +160,7 @@ bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, Im
 
         // If a raw object is supplied, read the PNG image into its
         // data space
-        if (rawImage != NULL)
+        if (rawImage != nullptr)
         {
             LLImageDataLock lock(rawImage);
 
@@ -182,15 +182,15 @@ bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, Im
             png_read_image(mReadPngPtr, mRowPointers.data());
 
             // Finish up, ensures all metadata are updated
-            png_read_end(mReadPngPtr, NULL);
+            png_read_end(mReadPngPtr, nullptr);
         }
 
         // If an info object is supplied, copy the relevant info
-        if (infop != NULL)
+        if (infop != nullptr)
         {
             infop->mHeight = static_cast<U16>(mHeight);
             infop->mWidth = static_cast<U16>(mWidth);
-            infop->mComponents = static_cast<S8>(mChannels);
+            infop->mComponents = static_cast<U8>(mChannels);
         }
 
         mFinalSize = static_cast<U32>(dataPtr.mOffset);
@@ -283,7 +283,7 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
 {
     try
     {
-        S8 numComponents = rawImage->getComponents();
+        U8 numComponents = rawImage->getComponents();
         switch (numComponents)
         {
         case 1:
@@ -303,7 +303,7 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
         }
 
         mWritePngPtr = png_create_write_struct(PNG_LIBPNG_VER_STRING,
-            NULL, &errorHandler, NULL);
+            nullptr, &errorHandler, nullptr);
         if (!mWritePngPtr)
         {
             LLTHROW(PngError("Problem creating png write structure"));
@@ -316,7 +316,7 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
         }
 
         // Setup write function
-        PngWriteInfo dataPtr{ dest, 0, destSize };
+        PngWriteInfo dataPtr{ .mData = dest, .mOffset = 0, .mDataSize = destSize };
         png_set_write_fn(mWritePngPtr, &dataPtr, &writeDataCallback, &writeFlush);
 
         // Setup image params
@@ -367,16 +367,16 @@ void LLPngWrapper::releaseResources()
 {
     if (mReadPngPtr || mReadInfoPtr)
     {
-        png_destroy_read_struct(&mReadPngPtr, &mReadInfoPtr, NULL);
-        mReadPngPtr = NULL;
-        mReadInfoPtr = NULL;
+        png_destroy_read_struct(&mReadPngPtr, &mReadInfoPtr, nullptr);
+        mReadPngPtr = nullptr;
+        mReadInfoPtr = nullptr;
     }
 
     if (mWritePngPtr || mWriteInfoPtr)
     {
         png_destroy_write_struct(&mWritePngPtr, &mWriteInfoPtr);
-        mWritePngPtr = NULL;
-        mWriteInfoPtr = NULL;
+        mWritePngPtr = nullptr;
+        mWriteInfoPtr = nullptr;
     }
 
     mRowPointers.clear();

@@ -42,11 +42,11 @@ public:
     {
         U16 mWidth = 0;
         U16 mHeight = 0;
-        S8  mComponents = 0;
+        U8  mComponents = 0;
     };
 
     bool isValidPng(const U8* src, S32 size);
-    bool readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop = NULL);
+    bool readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop = nullptr);
     bool writePng(const LLImageRaw* rawImage, U8* dst, size_t destSize);
     U32  getFinalSize() const;
     const std::string& getErrorMessage() const;

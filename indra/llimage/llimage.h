@@ -86,7 +86,7 @@ class LLImageFormatted;
 class LLImageRaw;
 class LLColor4U;
 
-typedef enum e_image_codec
+enum EImageCodec
 {
     IMG_CODEC_INVALID  = 0,
     IMG_CODEC_RGB  = 1,
@@ -97,7 +97,7 @@ typedef enum e_image_codec
     IMG_CODEC_DXT  = 6,
     IMG_CODEC_PNG  = 7,
     IMG_CODEC_EOF  = 8
-} EImageCodec;
+};
 
 //============================================================================
 // library initialization class
@@ -148,7 +148,7 @@ public:
 
     U16 getWidth() const        { return mWidth; }
     U16 getHeight() const       { return mHeight; }
-    S8  getComponents() const   { return mComponents; }
+    U8  getComponents() const   { return mComponents; }
     S32 getDataSize() const     { return mDataSize; }
 
     const U8 *getData() const   ;
@@ -186,7 +186,7 @@ private:
     U16 mWidth = 0;
     U16 mHeight = 0;
 
-    S8 mComponents = 0;
+    U8 mComponents = 0;
 
     bool mBadBufferAllocation = false;
     bool mAllowOverSize = false;
@@ -231,9 +231,9 @@ protected:
 
 public:
     LLImageRaw();
-    LLImageRaw(U16 width, U16 height, S8 components);
-    LLImageRaw(const U8* data, U16 width, U16 height, S8 components);
-    LLImageRaw(U8 *data, U16 width, U16 height, S8 components, bool no_copy = false);
+    LLImageRaw(U16 width, U16 height, U8 components);
+    LLImageRaw(const U8* data, U16 width, U16 height, U8 components);
+    LLImageRaw(U8 *data, U16 width, U16 height, U8 components, bool no_copy = false);
 
     void deleteData() override;
     U8* allocateData(S32 size = -1) override;
@@ -245,7 +245,7 @@ public:
     void releaseData();
 
 
-    bool resize(U16 width, U16 height, S8 components);
+    bool resize(U16 width, U16 height, U8 components);
 
     //U8 * getSubImage(U32 x_pos, U32 y_pos, U32 width, U32 height) const;
     bool setSubImage(U32 x_pos, U32 y_pos, U32 width, U32 height,
@@ -304,7 +304,7 @@ protected:
     // Src and dst can be any size.  Src has 4 components.  Dst has 3 components.
     void copyScaled4onto3( const LLImageRaw* src );
 
-    void setDataAndSize(U8 *data, S32 width, S32 height, S8 components) ;
+    void setDataAndSize(U8 *data, S32 width, S32 height, U8 components) ;
 
 public:
     // The LLImageRaw objects alive (statistics); images are made and freed on every thread.

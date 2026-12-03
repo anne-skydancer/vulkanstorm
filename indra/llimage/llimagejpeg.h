@@ -49,7 +49,7 @@ protected:
 public:
     LLImageJPEG(S32 quality = 75);
 
-    std::string getExtension() override { return std::string("jpg"); }
+    std::string getExtension() override { return {"jpg"}; }
     bool updateData() override;
     // false when the file cannot be decoded; corrupt-data warnings keep the image libjpeg recovered, with an error set
     bool decode(LLImageRaw* raw_image, F32 decode_time) override;

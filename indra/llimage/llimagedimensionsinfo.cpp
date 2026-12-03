@@ -57,7 +57,7 @@ bool LLImageDimensionsInfo::load(const std::string& src_filename,U32 codec)
     mSrcFilename = src_filename;
 
     S32 file_size = 0;
-    apr_status_t s = mInfile.open(src_filename, LL_APR_RB, NULL, &file_size);
+    apr_status_t s = mInfile.open(src_filename, LL_APR_RB, nullptr, &file_size);
 
     if (s != APR_SUCCESS)
     {
@@ -205,7 +205,7 @@ bool LLImageDimensionsInfo::getImageDimensionsJpeg()
     // The header gives the dimensions; nothing is decompressed. An error jumps back here (STORM-472: libjpeg's own
     // error_exit ends the process). Nothing with a destructor is made between the setjmp and the end of the reads.
     jpeg_decompress_struct cinfo{};
-    JpegErrorManager jerr;
+    JpegErrorManager jerr{};
     cinfo.err = jpeg_std_error(&jerr.pub);
     cinfo.err->error_exit = &on_jpeg_error;
     if (setjmp(jerr.jump))
