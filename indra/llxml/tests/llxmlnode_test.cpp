@@ -149,14 +149,14 @@ namespace tut
         ensure_equals("no precision is %g", node->getValue(), std::string("0.5"));
     }
 
-    // Renaming a node that only its parent holds: removeChild dropped the last reference and setName went on
-    // writing to the freed node (ASan reports it on the old code).
+    // Renaming a node that only its parent holds (its child map and list ends): removeChild dropped the last reference
+    // and setName went on writing to the freed node. Only ASan sees that on the old code; a plain build passes.
     template<> template<>
     void xmlnode_object::test<7>()
     {
         LLXMLNodePtr parent = new LLXMLNode("parent", false);
         parent->createChild("child", false);
-        LLXMLNode* child = parent->getFirstChild().get(); // the parent's list holds the only reference now
+        LLXMLNode* child = parent->getFirstChild().get(); // only the parent holds references to it now
         child->setName("renamed");
         LLXMLNodePtr found;
         ensure("the child is found by its new name", parent->getChild("renamed", found, false));
@@ -173,6 +173,13 @@ namespace tut
         ensure("parses", node.notNull());
         ensure("a name never seen is not an attribute", !node->hasAttribute("llxmlnode_test_name_never_seen_7f3a"));
         ensure("a known one is", node->hasAttribute("b"));
+
+        // The order itself: the lookup above can pass on the old comparator, which made a null less than itself.
+        const CompareAttributes less;
+        const LLStringTableEntry* b = gStringTable.addStringEntry("b");
+        ensure("a null is not less than itself", !less(nullptr, nullptr));
+        ensure("a null sorts first", less(nullptr, b) && !less(b, nullptr));
+        ensure("a name is not less than itself", !less(b, b));
     }
 
     // Floats written and read in hex keep their bits, infinities read in decimal; both were read and written

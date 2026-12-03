@@ -176,8 +176,8 @@ protected:
     attribute_map_t                     mAttributes;
 
 private:
-    std::string                        mName;
-    std::string                        mContents;
+    std::string                         mName;
+    std::string                         mContents;
 
     typedef std::vector<class LLXmlTreeNode *> children_t;
     children_t                          mChildren;

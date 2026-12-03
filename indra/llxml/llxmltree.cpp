@@ -427,13 +427,13 @@ std::string LLXmlTreeNode::getTextContents()
     }
     else
     {
-        // The escapes are removed from a copy: removing them from mContents made a second call read the text
-        // with one level of escapes fewer.
-        std::string contents = mContents;
-        std::string::size_type n = contents.find_first_not_of(" \t\n");
-        if (n != std::string::npos && contents[n] == '\"')
+        std::string::size_type n = mContents.find_first_not_of(" \t\n");
+        if (n != std::string::npos && mContents[n] == '\"')
         {
             // Case 2: node has quoted text
+            // The escapes are removed from a copy: removing them from mContents made a second call read the text
+            // with one level of escapes fewer.
+            std::string contents = mContents;
             S32 num_lines = 0;
             while(1)
             {
@@ -581,5 +581,3 @@ void LLXmlTreeParser::characterData(const char *s, int len)
         mCurrent->appendContents( std::string(s, len) );
     }
 }
-
-

@@ -98,11 +98,11 @@ public:
     };
 
 private:
-    std::string    mName;
-    std::string    mComment;
+    std::string     mName;
+    std::string     mComment;
     eControlType        mType;
     eSanityType     mSanityType;
-    std::string    mSanityComment;
+    std::string     mSanityComment;
     ePersist        mPersist;
     bool            mCanBackup;     // <FS:Zi> Backup Settings
     bool            mHideFromSettingsEditor;

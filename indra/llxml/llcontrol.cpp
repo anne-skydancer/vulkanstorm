@@ -1177,6 +1177,16 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
         }
         else
         {
+            const eControlType type = typeStringToEnum(control_map["Type"].asString());
+            if (type == TYPE_COUNT)
+            {
+                // A control of no known type would be saved by indexing the type names out of bounds, so it is not
+                // kept: unlike the settings of a known type below (CHOP-962), it is lost when the settings are saved.
+                LL_WARNS("Settings") << "Control " << name << " in " << filename << " has an unknown type \""
+                                     << control_map["Type"].asString() << "\"; ignored." << LL_ENDL;
+                continue;
+            }
+
             // We've never seen this control before. Either we're loading up
             // the initial set of default settings files (set_default_values)
             // -- or we're loading user settings last saved by a viewer that
@@ -1208,15 +1218,6 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
                     LL_INFOS("LLControlGroup") << "preserving unrecognized " << getKey()
                                                << " settings variable " << name << LL_ENDL;
                 }
-            }
-
-            const eControlType type = typeStringToEnum(control_map["Type"].asString());
-            if (type == TYPE_COUNT)
-            {
-                // a control of no known type would be saved by indexing the type names out of bounds
-                LL_WARNS("Settings") << "Control " << name << " in " << filename << " has an unknown type \""
-                                     << control_map["Type"].asString() << "\"; ignored." << LL_ENDL;
-                continue;
             }
 
             std::string comment = control_map["Comment"].asString();

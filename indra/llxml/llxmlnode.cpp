@@ -385,6 +385,10 @@ namespace
 bool read_u32(std::string_view text, U32& value, std::string_view* rest = nullptr)
 {
     text.remove_prefix(std::min(text.find_first_not_of(" \t\n\v\f\r"), text.size()));
+    if (text.starts_with('+')) // sscanf took a plus sign; from_chars does not
+    {
+        text.remove_prefix(1);
+    }
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
     if (error != std::errc())
     {
@@ -1601,6 +1605,10 @@ U32 LLXMLNode::getBoolValue(U32 expected_length, bool *array)
     {
         return 0;
     }
+    if (expected_length == 0)
+    {
+        return 0; // getStringValue asserts a non-null array, and an empty vector may have none
+    }
 
     std::vector<std::string> str_array(expected_length);
 
@@ -2514,12 +2522,13 @@ void LLXMLNode::setName(const std::string& name)
 
 void LLXMLNode::setName(LLStringTableEntry* name)
 {
-    // Held before the parent lets go: when the parent's list held the only reference, removeChild deleted this node
-    // and the rest of the function wrote to freed memory.
-    LLXMLNodePtr this_ptr(this);
+    LLXMLNodePtr this_ptr;
     LLXMLNode* old_parent = mParent;
     if (mParent)
     {
+        // Held before the parent lets go: when only the parent held references to this node, removeChild deleted it
+        // and the rest of the function wrote to freed memory.
+        this_ptr = this;
         // we need to remove and re-add to the parent so that
         // the multimap key agrees with this node's name
         mParent->removeChild(this);
