@@ -90,7 +90,19 @@ every viewer build that runs tests (the build named the old unit-test target unt
 
 The 95 clang-tidy findings left in the baseline after part 1, rewritten one family per commit (one commit has two). The commits whose subject
 ends in "(style)" change only how the code is written, and the analysis compares their compiled code before and after;
-the other three change the code and are read line by line.
+the others change the code and are read line by line.
+
+Four commits were meant as style but the identical-code check could not prove them, so they carry no tag and were read
+line by line. Part 1 had already landed, so they stay in this pull request instead of moving to it.
+- `modernize-use-using`: the machine code is the same, but `setStencil` and `filterScreen` have new link names, since
+  a C++ function's link name carries its enum's tag name (`e_stencil_shape` becomes `EStencilShape`). Nothing else used
+  the old names.
+- `modernize-loop-convert`: GCC compiles the range-for loops differently. They visit the `F32[3][3]` kernel in the same
+  order, so every value and sum is the same.
+- `bugprone-switch-missing-default-case`: GCC lays out the BMP encoder's channel switch differently with the empty
+  default. Every channel count reaches the same code.
+- The audit's comment fixes: the codec files are not built into llimage, so the check cannot compare them. They change
+  comments and one test message.
 
 | Family | Count | How |
 |---|---|---|
