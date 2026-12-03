@@ -106,12 +106,6 @@ LLXmlTreeNode::LLXmlTreeNode( const std::string& name, LLXmlTreeNode* parent, LL
 
 LLXmlTreeNode::~LLXmlTreeNode()
 {
-    for (auto& attr : mAttributes)
-    {
-        delete attr.second;
-    }
-    mAttributes.clear();
-
     for (auto& child : mChildren)
     {
         delete child;
@@ -129,8 +123,7 @@ bool LLXmlTreeNode::hasAttribute(const std::string& name)
 void LLXmlTreeNode::addAttribute(const std::string& name, const std::string& value)
 {
     LLStdStringHandle canonical_name = LLXmlTree::sAttributeKeys.addString(name);
-    const std::string *newstr = new std::string(value);
-    mAttributes[canonical_name] = newstr; // insert + copy
+    mAttributes[canonical_name] = value;
 }
 
 LLXmlTreeNode*  LLXmlTreeNode::getFirstChild()
@@ -587,11 +580,9 @@ void LLXmlTreeParser::endElement(const char* name)
 
 void LLXmlTreeParser::characterData(const char *s, int len)
 {
-    std::string str;
-    if (s) str = std::string(s, len);
-    if (mKeepContents)
+    if (mKeepContents && s)
     {
-        mCurrent->appendContents( str );
+        mCurrent->appendContents( std::string(s, len) );
     }
 }
 

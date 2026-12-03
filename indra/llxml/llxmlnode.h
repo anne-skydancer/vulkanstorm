@@ -250,6 +250,7 @@ public:
     void setStringValue(U32 length, const std::string *array);
     void setUUIDValue(U32 length, const LLUUID *array);
     void setValue(const std::string& value);
+    void appendValue(std::string_view value); // as setValue(getValue() + value), without the copy
     void setName(const std::string& name);
     void setName(LLStringTableEntry* name);
 

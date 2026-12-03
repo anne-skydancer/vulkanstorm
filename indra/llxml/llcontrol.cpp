@@ -29,6 +29,9 @@
 #include <iostream>
 #include <fstream>
 #include <algorithm>
+#include <functional>
+#include <utility>
+#include <vector>
 
 #include "llcontrol.h"
 
@@ -98,12 +101,12 @@ const S32 CURRENT_VERSION = 101;
 // the gSavedSettings profiling code.  This code tracks the calls to get a saved (debug) setting.
 // When the viewer exits the results are written to the log directory to the file specified
 // by SETTINGS_PROFILE below.  Only settings with an average access rate >= 2/second are output.
-typedef std::pair<std::string, U32> settings_pair_t;
-typedef std::vector<settings_pair_t> settings_vec_t;
-LLSD getCount;
-settings_vec_t getCount_v;
+namespace
+{
+LLSD getCount; // accesses per setting name, shared by every group
 F64 start_time = 0;
-std::string SETTINGS_PROFILE = "settings_profile.log";
+const std::string SETTINGS_PROFILE = "settings_profile.log";
+}
 
 bool LLControlVariable::llsd_compare(const LLSD& a, const LLSD & b)
 {
@@ -460,11 +463,6 @@ LLControlGroup::~LLControlGroup()
     cleanup();
 }
 
-static bool compareRoutine(settings_pair_t lhs, settings_pair_t rhs)
-{
-    return lhs.second > rhs.second;
-};
-
 void LLControlGroup::cleanup()
 {
     if(mSettingsProfile && getCount.size() != 0)
@@ -477,43 +475,29 @@ void LLControlGroup::cleanup()
         }
         else
         {
-            F64 end_time = LLTimer::getTotalSeconds();
-            U32 total_seconds = (U32)(end_time - start_time);
+            const U32 total_seconds = (U32)(LLTimer::getTotalSeconds() - start_time);
 
-            std::string msg = llformat("Runtime (seconds): %d\n\n No. accesses   Avg. accesses/sec  Name\n", total_seconds);
-            std::ostringstream data_msg;
-
-            data_msg << msg;
-            size_t data_size = data_msg.str().size();
-            if (fwrite(data_msg.str().c_str(), 1, data_size, out) != data_size)
-            {
-                LL_WARNS("SettingsProfile") << "Failed to write settings profile header" << LL_ENDL;
-            }
-
+            // The counts gathered since the last write, most accessed first. They were collected in a global
+            // vector that was never emptied, so a second write repeated the first one's rows.
+            std::vector<std::pair<std::string, U32>> counts;
             for (LLSD::map_const_iterator iter = getCount.beginMap(); iter != getCount.endMap(); ++iter)
             {
-                getCount_v.push_back(settings_pair_t(iter->first, iter->second.asInteger()));
+                counts.emplace_back(iter->first, (U32)iter->second.asInteger());
             }
-            sort(getCount_v.begin(), getCount_v.end(), compareRoutine);
+            std::ranges::sort(counts, std::greater<>(), &std::pair<std::string, U32>::second);
 
-            for (settings_vec_t::iterator iter = getCount_v.begin(); iter != getCount_v.end(); ++iter)
+            std::string text = llformat("Runtime (seconds): %u\n\n No. accesses   Avg. accesses/sec  Name\n", total_seconds);
+            for (const auto& [name, count] : counts)
             {
-                U32 access_rate = 0;
-                if (total_seconds != 0)
-                {
-                    access_rate = iter->second / total_seconds;
-                }
+                const U32 access_rate = total_seconds != 0 ? count / total_seconds : 0;
                 if (access_rate >= 2)
                 {
-                    std::ostringstream data_msg;
-                    msg = llformat("%13d        %7d       %s", iter->second, access_rate, iter->first.c_str());
-                    data_msg << msg << "\n";
-                    size_t data_size = data_msg.str().size();
-                    if (fwrite(data_msg.str().c_str(), 1, data_size, out) != data_size)
-                    {
-                        LL_WARNS("SettingsProfile") << "Failed to write settings profile" << LL_ENDL;
-                    }
+                    text += llformat("%13u        %7u       %s\n", count, access_rate, name.c_str());
                 }
+            }
+            if (fwrite(text.data(), 1, text.size(), out) != text.size())
+            {
+                LL_WARNS("SettingsProfile") << "Failed to write settings profile" << LL_ENDL;
             }
             getCount = LLSD::emptyMap();
             fclose(out);

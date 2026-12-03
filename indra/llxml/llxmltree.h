@@ -93,7 +93,7 @@ protected:
 
 public:
     virtual ~LLXmlTreeNode();
-    // owns its children and attribute values: a copy would delete them twice
+    // owns its children: a copy would delete them twice
     LLXmlTreeNode(const LLXmlTreeNode&) = delete;
     LLXmlTreeNode& operator=(const LLXmlTreeNode&) = delete;
 
@@ -163,7 +163,7 @@ protected:
     const std::string* getAttribute( LLStdStringHandle name)
     {
         attribute_map_t::iterator iter = mAttributes.find(name);
-        return (iter == mAttributes.end()) ? 0 : iter->second;
+        return (iter == mAttributes.end()) ? 0 : &iter->second;
     }
 
 private:
@@ -172,7 +172,7 @@ private:
     void            addChild( LLXmlTreeNode* child );
 
 protected:
-    typedef std::map<LLStdStringHandle, const std::string*> attribute_map_t;
+    typedef std::map<LLStdStringHandle, std::string> attribute_map_t; // the values, owned by the map
     attribute_map_t                     mAttributes;
 
 private:

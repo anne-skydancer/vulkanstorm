@@ -543,8 +543,9 @@ void XMLCALL XMLData(void *userData,
                      const XML_Char *s,
                      int len)
 {
+    // Appended in place: expat delivers text in many pieces, and copying the whole value for each one made reading
+    // a long text quadratic.
     LLXMLNode* current_node = (LLXMLNode *)userData;
-    std::string value = current_node->getValue();
     if (LLXMLNode::sStripEscapedStrings)
     {
         if (s[0] == '\"' && s[len-1] == '\"')
@@ -568,13 +569,11 @@ void XMLCALL XMLData(void *userData,
                     unescaped_string.append(&s[pos], 1);
                 }
             }
-            value.append(unescaped_string);
-            current_node->setValue(value);
+            current_node->appendValue(unescaped_string);
             return;
         }
     }
-    value.append(std::string(s, len));
-    current_node->setValue(value);
+    current_node->appendValue(std::string_view(s, len));
 }
 
 
@@ -1581,9 +1580,9 @@ U32 LLXMLNode::getBoolValue(U32 expected_length, bool *array)
         return 0;
     }
 
-    std::string *str_array = new std::string[expected_length];
+    std::vector<std::string> str_array(expected_length);
 
-    U32 length = getStringValue(expected_length, str_array);
+    U32 length = getStringValue(expected_length, str_array.data());
 
     U32 ret_length = 0;
     for (U32 i=0; i<length; ++i)
@@ -1598,8 +1597,6 @@ U32 LLXMLNode::getBoolValue(U32 expected_length, bool *array)
             array[ret_length++] = true;
         }
     }
-
-    delete[] str_array;
 
 #if LL_DEBUG
     if (ret_length != expected_length)
@@ -2399,6 +2396,15 @@ void LLXMLNode::setValue(const std::string& value)
         mType = TYPE_UNKNOWN;
     }
     mValue = value;
+}
+
+void LLXMLNode::appendValue(std::string_view value)
+{
+    if (TYPE_CONTAINER == mType)
+    {
+        mType = TYPE_UNKNOWN;
+    }
+    mValue.append(value);
 }
 
 void LLXMLNode::setDefault(LLXMLNode *default_node)

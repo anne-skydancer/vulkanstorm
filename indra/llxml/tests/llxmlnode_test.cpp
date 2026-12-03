@@ -202,4 +202,29 @@ namespace tut
         ensure("+inf", infinities[0] == std::numeric_limits<F64>::infinity());
         ensure("-inf", infinities[1] == -std::numeric_limits<F64>::infinity());
     }
+
+    // Text that expat delivers in pieces (here around an entity) is appended in place; a value read as one piece
+    // still has its escapes removed. The tree keeps its attribute values in the map.
+    template<> template<>
+    void xmlnode_object::test<10>()
+    {
+        LLXMLNodePtr node = parse("<v>a &amp; b &lt; c</v>");
+        ensure("parses", node.notNull());
+        ensure_equals("the pieces in order", node->getValue(), std::string("a & b < c"));
+        ensure("a node with text is no longer a container", node->getType() == LLXMLNode::TYPE_UNKNOWN);
+
+        LLXMLNodePtr quoted = parse("<v>\"say \\\"hi\\\" \\\\ bye\"</v>");
+        ensure("parses", quoted.notNull());
+        ensure_equals("escapes removed", quoted->getValue(), std::string("say \"hi\" \\ bye"));
+
+        LLXmlTree tree;
+        ensure("the tree parses", tree.parseString("<r name=\"first\" n=\"7\"><c/></r>"));
+        std::string name;
+        ensure("a string attribute", tree.getRoot()->getAttributeString("name", name));
+        ensure_equals("its value", name, std::string("first"));
+        S32 n = 0;
+        ensure("a number attribute", tree.getRoot()->getAttributeS32("n", n));
+        ensure_equals("its value", n, 7);
+        ensure("a missing one", !tree.getRoot()->hasAttribute("missing"));
+    }
 }
