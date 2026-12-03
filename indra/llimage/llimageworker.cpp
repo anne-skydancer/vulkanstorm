@@ -234,8 +234,7 @@ void LLImageDecodeThread::parallelFor(U32 count, job_fn job, void* job_ctx)
 }
 
 LLImageDecodeThread::Responder::~Responder()
-{
-}
+= default;
 
 //----------------------------------------------------------------------------
 
