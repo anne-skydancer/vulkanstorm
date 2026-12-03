@@ -452,7 +452,8 @@ namespace tut
         ensure("short file refused", !load<LLImagePNG>({ 0x89, 'P', 'N' })->updateData());
     }
     // Filters, which LLImageFilter reads from a file: a convolution leaves an image 1 pixel wide or tall alone (it wrote
-    // past it); its last row takes the stencil alpha of its own row (it took row 0's)
+    // past it); its last row takes the stencil alpha of its own row (it took row 0's); linearize leaves a nearly
+    // all-black image as it is (it read before its table, or turned every pixel white)
     template<> template<>
     void llimageformats_object_t::test<16>()
     {
@@ -493,6 +494,24 @@ namespace tut
             const U8* data = raw->getData();
             ensure("first row", std::all_of(data, data + row, [](U8 v) { return v == 255; }));
             ensure("last row", std::all_of(data + 7 * row, data + 8 * row, [](U8 v) { return v == 31; }));
+        }
+
+        const std::string linearize =
+            "<array><string>linearize</string><real>0.01</real><real>1</real><real>1</real><real>1</real></array>";
+        {
+            LLPointer<LLImageRaw> raw = new LLImageRaw(10, 10, 3);
+            memset(raw->getData(), 0, raw->getDataSize());
+            run(linearize, raw);
+            ensure("an all-black image stays black",
+                   std::all_of(raw->getData(), raw->getData() + raw->getDataSize(), [](U8 v) { return v == 0; }));
+        }
+        {
+            LLPointer<LLImageRaw> raw = new LLImageRaw(10, 10, 3);
+            memset(raw->getData(), 0, raw->getDataSize());
+            memset(raw->getData(), 1, 2 * 3); // 98 pixels black, 2 one level above
+            const std::vector<U8> before = pixels(raw);
+            run(linearize, raw);
+            ensure("a nearly black image is left as it is", pixels(raw) == before);
         }
     }
 }

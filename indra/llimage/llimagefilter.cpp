@@ -764,6 +764,14 @@ void LLImageFilter::filterLinearize(F32 tail, const LLColor3& alpha)
         max_v--;
     }
 
+    // Nearly the whole image is at the darkest level (more than 1 - tail of it black, or black and one level above):
+    // there is no range to stretch, and the binary split below, with nothing below its level, would turn every pixel
+    // white. The image is left as it is, as other autocontrast tools do.
+    if (max_v == 0)
+    {
+        return;
+    }
+
     // Compute linear lookup table
     U8 linear_red_lut[256]{};
     U8 linear_green_lut[256]{};
