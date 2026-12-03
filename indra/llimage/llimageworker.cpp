@@ -233,8 +233,7 @@ void LLImageDecodeThread::parallelFor(U32 count, job_fn job, void* job_ctx)
     state->wait();
 }
 
-LLImageDecodeThread::Responder::~Responder()
-= default;
+LLImageDecodeThread::Responder::~Responder() = default;
 
 //----------------------------------------------------------------------------
 

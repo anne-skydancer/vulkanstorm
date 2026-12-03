@@ -819,7 +819,7 @@ bool LLImageTGA::encode(const LLImageRaw* raw_image, F32 encode_time)
         }
         break;
 
-    default: // an image has 1 to 4 channels
+    default: // the header switch above refuses every other count
         break;
     }
 

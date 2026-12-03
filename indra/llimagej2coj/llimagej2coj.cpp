@@ -1000,7 +1000,7 @@ bool LLImageJ2COJ::getMetadata(LLImageJ2C &base)
         return false;
     }
 
-    // <Vulkanstorm> LLImageBase keeps the component count in a signed byte, where 260 components read as 4: refuse
+    // <Vulkanstorm> LLImageBase keeps the component count in a byte, where 260 components read as 4: refuse
     // a count the viewer does not take (1 to MAX_IMAGE_COMPONENTS, llj2cdecodeguard.h) before anything is stored,
     // as a header that does not read is, instead of letting it wrap.
     if (!LLJ2CDecodeGuard::componentsSupported(components, MAX_IMAGE_COMPONENTS))

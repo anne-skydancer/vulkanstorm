@@ -29,7 +29,7 @@ namespace LLJ2CDecodeGuard
     constexpr unsigned long long BYTES_PER_SAMPLE = 4;
 
     // A component count the viewer takes: 1 to `max_components` (MAX_IMAGE_COMPONENTS). LLImageBase keeps the
-    // count in a signed byte, where a larger one would wrap (260 reads as 4).
+    // count in a byte, where a larger one would wrap (260 reads as 4).
     constexpr bool componentsSupported(unsigned long long components, unsigned long long max_components)
     {
         return components >= 1 && components <= max_components;

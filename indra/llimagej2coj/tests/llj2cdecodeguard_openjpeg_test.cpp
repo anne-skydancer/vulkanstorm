@@ -10,7 +10,7 @@
 // of JPEG2KDecode::decode (llimagej2coj.cpp): the reduce factor is set before the header, and the guard runs between
 // opj_read_header and opj_decode. The largest image it admits, 8192 x 8192 with 4 components, takes 1 GiB here.
 // The header read before it (LLImageJ2COJ::getMetadata) refuses a component count the viewer does not take before
-// LLImageBase stores it in a signed byte, where 260 components read as 4.
+// LLImageBase stores it in a byte, where 260 components read as 4.
 
 #include "llj2cdecodeguard.h"
 
@@ -345,12 +345,12 @@ int main()
 {
     std::printf("OpenJPEG %s\n", opj_version());
     test_bounds();
-    // the header read: 260 components are refused, where LLImageBase's signed byte read them as 4
+    // the header read: 260 components are refused, where LLImageBase's byte read them as 4
     test_metadata(4096, 260, false, "4096 x 4096 x 260 is refused at the header read");
     {
         const Header header = readHeader(craft(64, 64, 260));
         check(header.ok && static_cast<signed char>(header.components) == 4,
-              "260 components in a signed byte, as LLImageBase stored them, read as 4");
+              "260 components in a byte, as LLImageBase stores them, read as 4");
     }
     test_metadata(64, 9, false, "9 components are refused at the header read");
     test_metadata(64, 8, true, "8 components are taken");
