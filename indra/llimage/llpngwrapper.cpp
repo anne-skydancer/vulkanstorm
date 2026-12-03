@@ -190,7 +190,7 @@ bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, Im
         {
             infop->mHeight = static_cast<U16>(mHeight);
             infop->mWidth = static_cast<U16>(mWidth);
-            infop->mComponents = static_cast<S8>(mChannels);
+            infop->mComponents = static_cast<U8>(mChannels);
         }
 
         mFinalSize = static_cast<U32>(dataPtr.mOffset);
@@ -283,7 +283,7 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
 {
     try
     {
-        S8 numComponents = rawImage->getComponents();
+        U8 numComponents = rawImage->getComponents();
         switch (numComponents)
         {
         case 1:

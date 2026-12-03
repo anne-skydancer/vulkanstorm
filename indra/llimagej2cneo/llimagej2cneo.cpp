@@ -368,7 +368,7 @@ bool LLImageJ2CNeo::decodeImpl(LLImageJ2C &base, LLImageRaw &raw_image, F32 deco
         // reset the channel count if necessary
         if (raw_image.getComponents() != channels && channels >= 1)
         {
-            raw_image.resize(raw_image.getWidth(), raw_image.getHeight(), S8(channels));
+            raw_image.resize(raw_image.getWidth(), raw_image.getHeight(), U8(channels));
         }
 
         if (header_read)
@@ -397,7 +397,7 @@ bool LLImageJ2CNeo::decodeImpl(LLImageJ2C &base, LLImageRaw &raw_image, F32 deco
         return true; // done
     }
 
-    raw_image.resize(U16(width), U16(height), S8(channels));
+    raw_image.resize(U16(width), U16(height), U8(channels));
 
     U8 *rawp = raw_image.getData();
 

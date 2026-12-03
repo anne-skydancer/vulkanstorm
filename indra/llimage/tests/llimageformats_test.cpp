@@ -430,7 +430,7 @@ namespace tut
     template<> template<>
     void llimageformats_object_t::test<15>()
     {
-        for (S8 components : { S8(3), S8(4) })
+        for (U8 components : { U8(3), U8(4) })
         {
             LLPointer<LLImageRaw> src = new LLImageRaw(7, 5, components);
             for (S32 i = 0; i < src->getDataSize(); ++i)

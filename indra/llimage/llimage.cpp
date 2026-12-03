@@ -654,7 +654,7 @@ LLImageRaw::LLImageRaw()
     sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
 
-LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components)
+LLImageRaw::LLImageRaw(U16 width, U16 height, U8 components)
     : LLImageBase()
 {
     //llassert( S32(width) * S32(height) * S32(components) <= MAX_IMAGE_DATA_SIZE );
@@ -662,7 +662,7 @@ LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components)
     sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
 
-LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, S8 components)
+LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, U8 components)
     : LLImageBase()
 {
     if (allocateDataSize(width, height, components))
@@ -672,7 +672,7 @@ LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, S8 components)
     sRawImageCount.fetch_add(1, std::memory_order_relaxed); // the destructor counts every LLImageRaw out
 }
 
-LLImageRaw::LLImageRaw(U8 *data, U16 width, U16 height, S8 components, bool no_copy)
+LLImageRaw::LLImageRaw(U8 *data, U16 width, U16 height, U8 components, bool no_copy)
     : LLImageBase()
 {
     if(no_copy)
@@ -728,7 +728,7 @@ void LLImageRaw::deleteData()
     LLImageBase::deleteData();
 }
 
-void LLImageRaw::setDataAndSize(U8 *data, S32 width, S32 height, S8 components)
+void LLImageRaw::setDataAndSize(U8 *data, S32 width, S32 height, U8 components)
 {
     LLImageDataLock lock(this);
 
@@ -743,7 +743,7 @@ void LLImageRaw::setDataAndSize(U8 *data, S32 width, S32 height, S8 components)
     LLImageBase::setDataAndSize(data, width * height * components) ;
 }
 
-bool LLImageRaw::resize(U16 width, U16 height, S8 components)
+bool LLImageRaw::resize(U16 width, U16 height, U8 components)
 {
     LLImageDataLock lock(this);
 
@@ -1596,7 +1596,8 @@ S32 LLImageFormatted::calcDataSize(S32 discard_level)
 {
     if (discard_level < 0)
     {
-        discard_level = mDiscardLevel;
+        // the image's own level, which is -1 until one is set: a shift by -1 is undefined, so that reads as full size
+        discard_level = mDiscardLevel < 0 ? 0 : mDiscardLevel;
     }
     S32 w = getWidth() >> discard_level;
     S32 h = getHeight() >> discard_level;

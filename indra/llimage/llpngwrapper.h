@@ -42,7 +42,7 @@ public:
     {
         U16 mWidth = 0;
         U16 mHeight = 0;
-        S8  mComponents = 0;
+        U8  mComponents = 0;
     };
 
     bool isValidPng(const U8* src, S32 size);

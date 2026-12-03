@@ -870,7 +870,7 @@ bool LLImageJ2COJ::decodeImpl(LLImageJ2C &base, LLImageRaw &raw_image, F32 decod
         // reset the channel count if necessary
         if (raw_image.getComponents() != channels)
         {
-            raw_image.resize(raw_image.getWidth(), raw_image.getHeight(), S8(channels));
+            raw_image.resize(raw_image.getWidth(), raw_image.getHeight(), U8(channels));
         }
 
         LL_DEBUGS("Texture") << "ERROR -> decodeImpl: failed to decode image!" << LL_ENDL;
@@ -917,7 +917,7 @@ bool LLImageJ2COJ::decodeImpl(LLImageJ2C &base, LLImageRaw &raw_image, F32 decod
         return true; // done
     }
 
-    raw_image.resize(U16(width), U16(height), S8(channels));
+    raw_image.resize(U16(width), U16(height), U8(channels));
 
     U8 *rawp = raw_image.getData();
 
