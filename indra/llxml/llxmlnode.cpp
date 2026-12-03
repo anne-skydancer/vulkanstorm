@@ -27,7 +27,10 @@
 
 #include "linden_common.h"
 
+#include <cerrno>
+#include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <map>
 
 #include "llxmlnode.h"
@@ -3396,6 +3399,39 @@ bool LLXMLNode::parseXmlRpcStructValue(LLSD& target)
     return true;
 }
 
+namespace
+{
+// std::stoi and std::stod throw on text that holds no number or one out of range, and this text comes from the
+// server. The same parse (strtol, strtod: leading blanks, a sign, trailing text ignored), refused instead.
+bool parse_xmlrpc_int(const std::string& text, S32& value)
+{
+    const char* begin = text.c_str();
+    char* end = nullptr;
+    errno = 0;
+    const long parsed = strtol(begin, &end, 10);
+    if (end == begin || errno == ERANGE || parsed < std::numeric_limits<S32>::min() || parsed > std::numeric_limits<S32>::max())
+    {
+        return false;
+    }
+    value = static_cast<S32>(parsed);
+    return true;
+}
+
+bool parse_xmlrpc_double(const std::string& text, F64& value)
+{
+    const char* begin = text.c_str();
+    char* end = nullptr;
+    errno = 0;
+    const F64 parsed = strtod(begin, &end);
+    if (end == begin || errno == ERANGE)
+    {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+}
+
 bool LLXMLNode::fromXMLRPCValue(LLSD& target)
 {
     target.clear();
@@ -3429,21 +3465,34 @@ bool LLXMLNode::fromXMLRPCValue(LLSD& target)
         return true;
     }
 
-    if (childp->hasName("int") || childp->hasName("i4"))
+    if (childp->hasName("int") || childp->hasName("i4") || childp->hasName("boolean"))
     {
-        target.assign(std::stoi(childp->getTextContents()));
+        S32 value = 0;
+        if (!parse_xmlrpc_int(childp->getTextContents(), value))
+        {
+            LL_WARNS() << "Invalid <" << childp->mName->mString << "> value" << LL_ENDL;
+            return false;
+        }
+        if (childp->hasName("boolean"))
+        {
+            target.assign(value != 0);
+        }
+        else
+        {
+            target.assign(value);
+        }
         return true;
     }
 
     if (childp->hasName("double"))
     {
-        target.assign(std::stod(childp->getTextContents()));
-        return true;
-    }
-
-    if (childp->hasName("boolean"))
-    {
-        target.assign(std::stoi(childp->getTextContents()) != 0);
+        F64 value = 0.0;
+        if (!parse_xmlrpc_double(childp->getTextContents(), value))
+        {
+            LL_WARNS() << "Invalid <double> value" << LL_ENDL;
+            return false;
+        }
+        target.assign(value);
         return true;
     }
 
