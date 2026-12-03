@@ -31,7 +31,6 @@
 
 #include "llmath.h"
 #include "v4coloru.h"
-#include "v3color.h"
 
 #include "llimagebmp.h"
 #include "llimagetga.h"
@@ -43,112 +42,21 @@
 
 #include <cerrno> // <FS:Beq/> [FIRE-36494] Small memory allocation fail bugsplat reporting improvement
 
-#include <boost/preprocessor.hpp>
+//---------------------------------------------------------------------------
+// Image scaling: imlib2's fixed-point area-averaging scaler, for 1, 3 or 4 channels. Every step works on the ch
+// channels of one pixel with plain loops over a constant count, which the compiler unrolls.
+//---------------------------------------------------------------------------
 
-//..................................................................................
-//..................................................................................
-// Helper macrose's for generate cycle unwrap templates
-//..................................................................................
-#define _UNROL_GEN_TPL_arg_0(arg)
-#define _UNROL_GEN_TPL_arg_1(arg) arg
-
-#define _UNROL_GEN_TPL_comma_0
-#define _UNROL_GEN_TPL_comma_1 BOOST_PP_COMMA()
-//..................................................................................
-#define _UNROL_GEN_TPL_ARGS_macro(z,n,seq) \
-    BOOST_PP_CAT(_UNROL_GEN_TPL_arg_, BOOST_PP_MOD(n, 2))(BOOST_PP_SEQ_ELEM(n, seq)) BOOST_PP_CAT(_UNROL_GEN_TPL_comma_, BOOST_PP_AND(BOOST_PP_MOD(n, 2), BOOST_PP_NOT_EQUAL(BOOST_PP_INC(n), BOOST_PP_SEQ_SIZE(seq))))
-
-#define _UNROL_GEN_TPL_ARGS(seq) \
-    BOOST_PP_REPEAT(BOOST_PP_SEQ_SIZE(seq), _UNROL_GEN_TPL_ARGS_macro, seq)
-//..................................................................................
-
-#define _UNROL_GEN_TPL_TYPE_ARGS_macro(z,n,seq) \
-    BOOST_PP_SEQ_ELEM(n, seq) BOOST_PP_CAT(_UNROL_GEN_TPL_comma_, BOOST_PP_AND(BOOST_PP_MOD(n, 2), BOOST_PP_NOT_EQUAL(BOOST_PP_INC(n), BOOST_PP_SEQ_SIZE(seq))))
-
-#define _UNROL_GEN_TPL_TYPE_ARGS(seq) \
-    BOOST_PP_REPEAT(BOOST_PP_SEQ_SIZE(seq), _UNROL_GEN_TPL_TYPE_ARGS_macro, seq)
-//..................................................................................
-#define _UNROLL_GEN_TPL_foreach_ee(z, n, seq) \
-    executor<n>(_UNROL_GEN_TPL_ARGS(seq));
-
-#define _UNROLL_GEN_TPL(name, args_seq, operation, spec) \
-    template<> struct name<spec> { \
-    private: \
-        template<S32 _idx> inline void executor(_UNROL_GEN_TPL_TYPE_ARGS(args_seq)) { \
-            BOOST_PP_SEQ_ENUM(operation) ; \
-        } \
-    public: \
-        inline void operator()(_UNROL_GEN_TPL_TYPE_ARGS(args_seq)) { \
-            BOOST_PP_REPEAT(spec, _UNROLL_GEN_TPL_foreach_ee, args_seq) \
-        } \
-};
-//..................................................................................
-#define _UNROLL_GEN_TPL_foreach_seq_macro(r, data, elem) \
-    _UNROLL_GEN_TPL(BOOST_PP_SEQ_ELEM(0, data), BOOST_PP_SEQ_ELEM(1, data), BOOST_PP_SEQ_ELEM(2, data), elem)
-
-#define UNROLL_GEN_TPL(name, args_seq, operation, spec_seq) \
-    /*general specialization - should not be implemented!*/ \
-    template<U8> struct name { inline void operator()(_UNROL_GEN_TPL_TYPE_ARGS(args_seq)) { /*static_assert(!"Should not be instantiated.");*/  } }; \
-    BOOST_PP_SEQ_FOR_EACH(_UNROLL_GEN_TPL_foreach_seq_macro, (name)(args_seq)(operation), spec_seq)
-//..................................................................................
-//..................................................................................
-
-
-//..................................................................................
-// Generated unrolling loop templates with specializations
-//..................................................................................
-//example: for(c = 0; c < ch; ++c) comp[c] = cx[0] = 0;
-UNROLL_GEN_TPL(uroll_zeroze_cx_comp, (S32 *)(cx)(S32 *)(comp), (cx[_idx] = comp[_idx] = 0), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] >>= 4;
-UNROLL_GEN_TPL(uroll_comp_rshftasgn_constval, (S32 *)(comp)(const S32)(cval), (comp[_idx] >>= cval), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] = (cx[c] >> 5) * yap;
-UNROLL_GEN_TPL(uroll_comp_asgn_cx_rshft_cval_all_mul_val, (S32 *)(comp)(S32 *)(cx)(const S32)(cval)(S32)(val), (comp[_idx] = (cx[_idx] >> cval) * val), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] += (cx[c] >> 5) * Cy;
-UNROLL_GEN_TPL(uroll_comp_plusasgn_cx_rshft_cval_all_mul_val, (S32 *)(comp)(S32 *)(cx)(const S32)(cval)(S32)(val), (comp[_idx] += (cx[_idx] >> cval) * val), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] += pix[c] * info.xapoints[x];
-UNROLL_GEN_TPL(uroll_inp_plusasgn_pix_mul_val, (S32 *)(comp)(const U8 *)(pix)(S32)(val), (comp[_idx] += pix[_idx] * val), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) cx[c] = pix[c] * info.xapoints[x];
-UNROLL_GEN_TPL(uroll_inp_asgn_pix_mul_val, (S32 *)(comp)(const U8 *)(pix)(S32)(val), (comp[_idx] = pix[_idx] * val), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] = ((cx[c] * info.yapoints[y]) + (comp[c] * (256 - info.yapoints[y]))) >> 16;
-UNROLL_GEN_TPL(uroll_comp_asgn_cx_mul_apoint_plus_comp_mul_inv_apoint_allshifted_16_r, (S32 *)(comp)(S32 *)(cx)(S32)(apoint), (comp[_idx] = ((cx[_idx] * apoint) + (comp[_idx] * (256 - apoint))) >> 16), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] = (comp[c] + pix[c] * info.yapoints[y]) >> 8;
-UNROLL_GEN_TPL(uroll_comp_asgn_comp_plus_pix_mul_apoint_allshifted_8_r, (S32 *)(comp)(const U8 *)(pix)(S32)(apoint), (comp[_idx] = (comp[_idx] + pix[_idx] * apoint) >> 8), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) comp[c] = ((comp[c]*(256 - info.xapoints[x])) + ((cx[c] * info.xapoints[x]))) >> 12;
-UNROLL_GEN_TPL(uroll_comp_asgn_comp_mul_inv_apoint_plus_cx_mul_apoint_allshifted_12_r, (S32 *)(comp)(S32)(apoint)(S32 *)(cx), (comp[_idx] = ((comp[_idx] * (256-apoint)) + (cx[_idx] * apoint)) >> 12), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) *dptr++ = comp[c]&0xff;
-UNROLL_GEN_TPL(uroll_uref_dptr_inc_asgn_comp_and_ff, (U8 *&)(dptr)(S32 *)(comp), (*dptr++ = comp[_idx]&0xff), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) *dptr++ = (sptr[info.xpoints[x]*ch + c])&0xff;
-UNROLL_GEN_TPL(uroll_uref_dptr_inc_asgn_sptr_apoint_plus_idx_alland_ff, (U8 *&)(dptr)(const U8 *)(sptr)(S32)(apoint), (*dptr++ = sptr[apoint + _idx]&0xff), (1)(3)(4));
-//example: for(c = 0; c < ch; ++c) *dptr++ = (comp[c]>>10)&0xff;
-UNROLL_GEN_TPL(uroll_uref_dptr_inc_asgn_comp_rshft_cval_and_ff, (U8 *&)(dptr)(S32 *)(comp)(const S32)(cval), (*dptr++ = (comp[_idx]>>cval)&0xff), (1)(3)(4));
-//..................................................................................
-
-
+namespace
+{
 template<U8 ch>
 struct scale_info
 {
-public:
     std::vector<S32> xpoints;
     std::vector<const U8*> ystrides;
     std::vector<S32> xapoints, yapoints;
-    S32 xup_yup;
+    S32 xup_yup; // bit 0: not narrower (dstW >= srcW), bit 1: not shorter (dstH >= srcH)
 
-public:
-    //unrolling loop types declaration
-    typedef uroll_zeroze_cx_comp<ch>                                                        uroll_zeroze_cx_comp_t;
-    typedef uroll_comp_rshftasgn_constval<ch>                                               uroll_comp_rshftasgn_constval_t;
-    typedef uroll_comp_asgn_cx_rshft_cval_all_mul_val<ch>                                   uroll_comp_asgn_cx_rshft_cval_all_mul_val_t;
-    typedef uroll_comp_plusasgn_cx_rshft_cval_all_mul_val<ch>                               uroll_comp_plusasgn_cx_rshft_cval_all_mul_val_t;
-    typedef uroll_inp_plusasgn_pix_mul_val<ch>                                              uroll_inp_plusasgn_pix_mul_val_t;
-    typedef uroll_inp_asgn_pix_mul_val<ch>                                                  uroll_inp_asgn_pix_mul_val_t;
-    typedef uroll_comp_asgn_cx_mul_apoint_plus_comp_mul_inv_apoint_allshifted_16_r<ch>      uroll_comp_asgn_cx_mul_apoint_plus_comp_mul_inv_apoint_allshifted_16_r_t;
-    typedef uroll_comp_asgn_comp_plus_pix_mul_apoint_allshifted_8_r<ch>                     uroll_comp_asgn_comp_plus_pix_mul_apoint_allshifted_8_r_t;
-    typedef uroll_comp_asgn_comp_mul_inv_apoint_plus_cx_mul_apoint_allshifted_12_r<ch>      uroll_comp_asgn_comp_mul_inv_apoint_plus_cx_mul_apoint_allshifted_12_r_t;
-    typedef uroll_uref_dptr_inc_asgn_comp_and_ff<ch>                                        uroll_uref_dptr_inc_asgn_comp_and_ff_t;
-    typedef uroll_uref_dptr_inc_asgn_sptr_apoint_plus_idx_alland_ff<ch>                     uroll_uref_dptr_inc_asgn_sptr_apoint_plus_idx_alland_ff_t;
-    typedef uroll_uref_dptr_inc_asgn_comp_rshft_cval_and_ff<ch>                             uroll_uref_dptr_inc_asgn_comp_rshft_cval_and_ff_t;
-
-public:
     scale_info(const U8 *src, U32 srcW, U32 srcH, U32 dstW, U32 dstH, U32 srcStride)
         : xup_yup((dstW >= srcW) + ((dstH >= srcH) << 1))
     {
@@ -159,7 +67,6 @@ public:
     }
 
 private:
-    //...........................................................................................
     void calc_x_points(U32 srcW, U32 dstW)
     {
         xpoints.resize(dstW+1);
@@ -167,12 +74,12 @@ private:
         S32 val = dstW >= srcW ? 0x8000 * srcW / dstW - 0x8000 : 0;
         S32 inc = (srcW << 16) / dstW;
 
-        for(U32 i = 0, j = 0; i < dstW; ++i, ++j, val += inc)
+        for (U32 i = 0; i < dstW; ++i, val += inc)
         {
-            xpoints[j] = llmax(0, val >> 16);
+            xpoints[i] = llmax(0, val >> 16);
         }
     }
-    //...........................................................................................
+
     void calc_y_strides(const U8 *src, U32 srcStride, U32 srcH, U32 dstH)
     {
         ystrides.resize(dstH+1);
@@ -180,386 +87,240 @@ private:
         S32 val = dstH >= srcH ? 0x8000 * srcH / dstH - 0x8000 : 0;
         S32 inc = (srcH << 16) / dstH;
 
-        for(U32 i = 0, j = 0; i < dstH; ++i, ++j, val += inc)
+        for (U32 i = 0; i < dstH; ++i, val += inc)
         {
-            ystrides[j] = src + llmax(0, val >> 16) * srcStride;
+            ystrides[i] = src + llmax(0, val >> 16) * srcStride;
         }
     }
-    //...........................................................................................
-    void calc_aa_points(U32 srcSz, U32 dstSz, bool scale_up, std::vector<S32> &vp)
+
+    // Scaling up: the weight (0-255) of the next source pixel, 0 at the last one. Scaling down: the weight of the
+    // first source pixel in the low 16 bits and the weight of each further one in the high 16 bits.
+    static void calc_aa_points(U32 srcSz, U32 dstSz, bool scale_up, std::vector<S32> &vp)
     {
         vp.resize(dstSz);
 
-        if(scale_up)
+        if (scale_up)
         {
             S32 val = 0x8000 * srcSz / dstSz - 0x8000;
             S32 inc = (srcSz << 16) / dstSz;
-            U32 pos;
 
-            for(U32 i = 0, j = 0; i < dstSz; ++i, ++j, val += inc)
+            for (U32 i = 0; i < dstSz; ++i, val += inc)
             {
-                pos = val >> 16;
-
+                U32 pos = val >> 16;
                 if (pos >= (srcSz - 1))
-                    vp[j] = 0;
+                    vp[i] = 0;
                 else
-                    vp[j] = (val >> 8) - ((val >> 8) & 0xffffff00);
+                    vp[i] = (val >> 8) - ((val >> 8) & 0xffffff00);
             }
         }
         else
         {
             S32 inc = (srcSz << 16) / dstSz;
             S32 Cp = ((dstSz << 14) / srcSz) + 1;
-            S32 ap;
 
-            for(U32 i = 0, j = 0, val = 0; i < dstSz; ++i, ++j, val += inc)
+            for (U32 i = 0, val = 0; i < dstSz; ++i, val += inc)
             {
-                ap = ((0x100 - ((val >> 8) & 0xff)) * Cp) >> 8;
-                vp[j] = ap | (Cp << 16);
+                S32 ap = ((0x100 - ((val >> 8) & 0xff)) * Cp) >> 8;
+                vp[i] = ap | (Cp << 16);
             }
         }
     }
 };
 
+// acc = pix * w
+template<U8 ch>
+inline void set_mul(S32* acc, const U8* pix, S32 w)
+{
+    for (U32 c = 0; c < ch; ++c) acc[c] = pix[c] * w;
+}
+
+// acc += pix * w
+template<U8 ch>
+inline void add_mul(S32* acc, const U8* pix, S32 w)
+{
+    for (U32 c = 0; c < ch; ++c) acc[c] += pix[c] * w;
+}
+
+// acc = sum of (cx >> 5) * w, first = true starts the sum
+template<U8 ch>
+inline void sum_shr5_mul(S32* acc, const S32* cx, S32 w, bool first)
+{
+    for (U32 c = 0; c < ch; ++c) acc[c] = (first ? 0 : acc[c]) + (cx[c] >> 5) * w;
+}
+
+// *out++ = (v >> shift) & 0xff
+template<U8 ch>
+inline void store(U8*& out, const S32* v, S32 shift)
+{
+    for (U32 c = 0; c < ch; ++c) *out++ = (v[c] >> shift) & 0xff;
+}
+
+// The area average of the source pixels one destination pixel covers along one axis, in (1 << 14) of weight:
+// the first pixel with weight first_w, the next ones with weight each_w while they fit, and what is left on the last.
+template<U8 ch>
+inline void area_sum(S32* acc, const U8* pix, S32 step, S32 first_w, S32 each_w)
+{
+    set_mul<ch>(acc, pix, first_w);
+    pix += step;
+    S32 j = (1 << 14) - first_w;
+    for (; j > each_w; j -= each_w, pix += step)
+    {
+        add_mul<ch>(acc, pix, each_w);
+    }
+    if (j > 0)
+    {
+        add_mul<ch>(acc, pix, j);
+    }
+}
 
 template<U8 ch>
-inline void bilinear_scale(
-    const U8 *src, U32 srcW, U32 srcH, U32 srcStride
-    , U8 *dst, U32 dstW, U32 dstH, U32 dstStride
-    )
+void bilinear_scale(const U8 *src, U32 srcW, U32 srcH, U32 srcStride, U8 *dst, U32 dstW, U32 dstH, U32 dstStride)
 {
-    typedef scale_info<ch> scale_info_t;
-
-    scale_info_t info(src, srcW, srcH, dstW, dstH, srcStride);
-
-    const U8 *sptr;
-    U8 *dptr;
-    U32 x, y;
-    const U8 *pix;
+    const scale_info<ch> info(src, srcW, srcH, dstW, dstH, srcStride);
 
     S32 cx[ch], comp[ch];
 
-
-    if(3 == info.xup_yup)
-    { //scale x/y - up
-        for(y = 0; y < dstH; ++y)
+    if (info.xup_yup == 3)
+    { // scale x/y - up: blend the 2x2 source pixels around each destination pixel
+        for (U32 y = 0; y < dstH; ++y)
         {
-            dptr = dst + (y * dstStride);
-            sptr = info.ystrides[y];
+            U8* dptr = dst + (y * dstStride);
+            const U8* sptr = info.ystrides[y];
+            const S32 ya = info.yapoints[y];
 
-            if(0 < info.yapoints[y])
+            if (ya > 0)
             {
-                for(x = 0; x < dstW; ++x)
+                for (U32 x = 0; x < dstW; ++x)
                 {
-                    //for(c = 0; c < ch; ++c) cx[c] = comp[c] = 0;
-                    typename scale_info_t::uroll_zeroze_cx_comp_t()(cx, comp);
-
-                    if(0 < info.xapoints[x])
+                    const S32 xa = info.xapoints[x];
+                    const U8* pix = sptr + info.xpoints[x] * ch;
+                    if (xa > 0)
                     {
-                        pix = info.ystrides[y] + info.xpoints[x] * ch;
-
-                        //for(c = 0; c < ch; ++c) comp[c] = pix[c] * (256 - info.xapoints[x]);
-                        typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(comp, pix, 256 - info.xapoints[x]);
-
-                        pix += ch;
-
-                        //for(c = 0; c < ch; ++c) comp[c] += pix[c] * info.xapoints[x];
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(comp, pix, info.xapoints[x]);
-
-                        pix += srcStride;
-
-                        //for(c = 0; c < ch; ++c) cx[c] = pix[c] * info.xapoints[x];
-                        typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(cx, pix, info.xapoints[x]);
-
-                        pix -= ch;
-
-                        //for(c = 0; c < ch; ++c) {
-                        //  cx[c] += pix[c] * (256 - info.xapoints[x]);
-                        //  comp[c] = ((cx[c] * info.yapoints[y]) + (comp[c] * (256 - info.yapoints[y]))) >> 16;
-                        //  *dptr++ = comp[c]&0xff;
-                        //}
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, 256 - info.xapoints[x]);
-                        typename scale_info_t::uroll_comp_asgn_cx_mul_apoint_plus_comp_mul_inv_apoint_allshifted_16_r_t()(comp, cx, info.yapoints[y]);
-                        typename scale_info_t::uroll_uref_dptr_inc_asgn_comp_and_ff_t()(dptr, comp);
+                        set_mul<ch>(comp, pix, 256 - xa);
+                        add_mul<ch>(comp, pix + ch, xa);
+                        set_mul<ch>(cx, pix + srcStride + ch, xa);
+                        add_mul<ch>(cx, pix + srcStride, 256 - xa);
+                        for (U32 c = 0; c < ch; ++c) comp[c] = ((cx[c] * ya) + (comp[c] * (256 - ya))) >> 16;
+                        store<ch>(dptr, comp, 0);
                     }
                     else
                     {
-                        pix = info.ystrides[y] + info.xpoints[x] * ch;
-
-                        //for(c = 0; c < ch; ++c) comp[c] = pix[c] * (256 - info.yapoints[y]);
-                        typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(comp, pix, 256-info.yapoints[y]);
-
-                        pix += srcStride;
-
-                        //for(c = 0; c < ch; ++c) {
-                        //  comp[c] = (comp[c] + pix[c] * info.yapoints[y]) >> 8;
-                        //  *dptr++ = comp[c]&0xff;
-                        //}
-                        typename scale_info_t::uroll_comp_asgn_comp_plus_pix_mul_apoint_allshifted_8_r_t()(comp, pix, info.yapoints[y]);
-                        typename scale_info_t::uroll_uref_dptr_inc_asgn_comp_and_ff_t()(dptr, comp);
+                        set_mul<ch>(comp, pix, 256 - ya);
+                        for (U32 c = 0; c < ch; ++c) comp[c] = (comp[c] + pix[srcStride + c] * ya) >> 8;
+                        store<ch>(dptr, comp, 0);
                     }
                 }
             }
             else
             {
-                for(x = 0; x < dstW; ++x)
+                for (U32 x = 0; x < dstW; ++x)
                 {
-                    if(0 < info.xapoints[x])
+                    const S32 xa = info.xapoints[x];
+                    const U8* pix = sptr + info.xpoints[x] * ch;
+                    if (xa > 0)
                     {
-                        pix = info.ystrides[y] + info.xpoints[x] * ch;
-
-                        //for(c = 0; c < ch; ++c) {
-                        //  comp[c] = pix[c] * (256 - info.xapoints[x]);
-                        //  comp[c] = (comp[c] + pix[c] * info.xapoints[x]) >> 8;
-                        //  *dptr++ = comp[c]&0xff;
-                        //}
-                        typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(comp, pix, 256 - info.xapoints[x]);
-                        typename scale_info_t::uroll_comp_asgn_comp_plus_pix_mul_apoint_allshifted_8_r_t()(comp, pix, info.xapoints[x]);
-                        typename scale_info_t::uroll_uref_dptr_inc_asgn_comp_and_ff_t()(dptr, comp);
+                        // The second weight applies to the same pixel, so a row without a vertical blend gets no
+                        // horizontal blend either: comp is the pixel itself.
+                        set_mul<ch>(comp, pix, 256 - xa);
+                        for (U32 c = 0; c < ch; ++c) comp[c] = (comp[c] + pix[c] * xa) >> 8;
+                        store<ch>(dptr, comp, 0);
                     }
                     else
                     {
-                        //for(c = 0; c < ch; ++c) *dptr++ = (sptr[info.xpoints[x]*ch + c])&0xff;
-                        typename scale_info_t::uroll_uref_dptr_inc_asgn_sptr_apoint_plus_idx_alland_ff_t()(dptr, sptr, info.xpoints[x]*ch);
+                        for (U32 c = 0; c < ch; ++c) *dptr++ = pix[c];
                     }
                 }
             }
         }
     }
-    else if(info.xup_yup == 1)
-    { //scaling down vertically
-        S32 Cy, j;
-        S32 yap;
-
-        for(y = 0; y < dstH; y++)
+    else if (info.xup_yup == 1)
+    { // scaling down vertically (not horizontally)
+        for (U32 y = 0; y < dstH; ++y)
         {
-            Cy = info.yapoints[y] >> 16;
-            yap = info.yapoints[y] & 0xffff;
+            const S32 Cy = info.yapoints[y] >> 16;
+            const S32 yap = info.yapoints[y] & 0xffff;
+            U8* dptr = dst + (y * dstStride);
 
-            dptr = dst + (y * dstStride);
-
-            for(x = 0; x < dstW; x++)
+            for (U32 x = 0; x < dstW; ++x)
             {
-                pix = info.ystrides[y] + info.xpoints[x] * ch;
-
-                //for(c = 0; c < ch; ++c) comp[c] = pix[c] * yap;
-                typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(comp, pix, yap);
-
-                pix += srcStride;
-
-                for(j = (1 << 14) - yap; j > Cy; j -= Cy, pix += srcStride)
+                const U8* pix = info.ystrides[y] + info.xpoints[x] * ch;
+                area_sum<ch>(comp, pix, srcStride, yap, Cy);
+                const S32 xa = info.xapoints[x];
+                if (xa > 0)
                 {
-                    //for(c = 0; c < ch; ++c) comp[c] += pix[c] * Cy;
-                    typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(comp, pix, Cy);
-                }
-
-                if(j > 0)
-                {
-                    //for(c = 0; c < ch; ++c) comp[c] += pix[c] * j;
-                    typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(comp, pix, j);
-                }
-
-                if(info.xapoints[x] > 0)
-                {
-                    pix = info.ystrides[y] + info.xpoints[x]*ch + ch;
-                    //for(c = 0; c < ch; ++c) cx[c] = pix[c] * yap;
-                    typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(cx, pix, yap);
-
-                    pix += srcStride;
-                    for(j = (1 << 14) - yap; j > Cy; j -= Cy)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * Cy;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, Cy);
-                        pix += srcStride;
-                    }
-
-                    if(j > 0)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * j;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, j);
-                    }
-
-                    //for(c = 0; c < ch; ++c) comp[c] = ((comp[c]*(256 - info.xapoints[x])) + ((cx[c] * info.xapoints[x]))) >> 12;
-                    typename scale_info_t::uroll_comp_asgn_comp_mul_inv_apoint_plus_cx_mul_apoint_allshifted_12_r_t()(comp, info.xapoints[x], cx);
+                    area_sum<ch>(cx, pix + ch, srcStride, yap, Cy);
+                    for (U32 c = 0; c < ch; ++c) comp[c] = ((comp[c] * (256 - xa)) + (cx[c] * xa)) >> 12;
                 }
                 else
                 {
-                    //for(c = 0; c < ch; ++c) comp[c] >>= 4;
-                    typename scale_info_t::uroll_comp_rshftasgn_constval_t()(comp, 4);
+                    for (U32 c = 0; c < ch; ++c) comp[c] >>= 4;
                 }
-
-                //for(c = 0; c < ch; ++c) *dptr++ = (comp[c]>>10)&0xff;
-                typename scale_info_t::uroll_uref_dptr_inc_asgn_comp_rshft_cval_and_ff_t()(dptr, comp, 10);
+                store<ch>(dptr, comp, 10);
             }
         }
     }
-    else if(info.xup_yup == 2)
-    { // scaling down horizontally
-        S32 Cx, j;
-        S32 xap;
-
-        for(y = 0; y < dstH; y++)
+    else if (info.xup_yup == 2)
+    { // scaling down horizontally (not vertically)
+        for (U32 y = 0; y < dstH; ++y)
         {
-            dptr = dst + (y * dstStride);
+            U8* dptr = dst + (y * dstStride);
+            const S32 ya = info.yapoints[y];
 
-            for(x = 0; x < dstW; x++)
+            for (U32 x = 0; x < dstW; ++x)
             {
-                Cx = info.xapoints[x] >> 16;
-                xap = info.xapoints[x] & 0xffff;
-
-                pix = info.ystrides[y] + info.xpoints[x] * ch;
-
-                //for(c = 0; c < ch; ++c) comp[c] = pix[c] * xap;
-                typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(comp, pix, xap);
-
-                pix+=ch;
-                for(j = (1 << 14) - xap; j > Cx; j -= Cx)
+                const S32 Cx = info.xapoints[x] >> 16;
+                const S32 xap = info.xapoints[x] & 0xffff;
+                const U8* pix = info.ystrides[y] + info.xpoints[x] * ch;
+                area_sum<ch>(comp, pix, ch, xap, Cx);
+                if (ya > 0)
                 {
-                    //for(c = 0; c < ch; ++c) comp[c] += pix[c] * Cx;
-                    typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(comp, pix, Cx);
-                    pix+=ch;
-                }
-
-                if(j > 0)
-                {
-                    //for(c = 0; c < ch; ++c) comp[c] += pix[c] * j;
-                    typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(comp, pix, j);
-                }
-
-                if(info.yapoints[y] > 0)
-                {
-                    pix = info.ystrides[y] + info.xpoints[x]*ch + srcStride;
-                    //for(c = 0; c < ch; ++c) cx[c] = pix[c] * xap;
-                    typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(cx, pix, xap);
-
-                    pix+=ch;
-                    for(j = (1 << 14) - xap; j > Cx; j -= Cx)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * Cx;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, Cx);
-                        pix+=ch;
-                    }
-
-                    if(j > 0)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * j;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, j);
-                    }
-
-                    //for(c = 0; c < ch; ++c) comp[c] = ((comp[c] * (256 - info.yapoints[y])) + ((cx[c] * info.yapoints[y]))) >> 12;
-                    typename scale_info_t::uroll_comp_asgn_comp_mul_inv_apoint_plus_cx_mul_apoint_allshifted_12_r_t()(comp, info.yapoints[y], cx);
+                    area_sum<ch>(cx, pix + srcStride, ch, xap, Cx);
+                    for (U32 c = 0; c < ch; ++c) comp[c] = ((comp[c] * (256 - ya)) + (cx[c] * ya)) >> 12;
                 }
                 else
                 {
-                    //for(c = 0; c < ch; ++c) comp[c] >>= 4;
-                    typename scale_info_t::uroll_comp_rshftasgn_constval_t()(comp, 4);
+                    for (U32 c = 0; c < ch; ++c) comp[c] >>= 4;
                 }
-
-                //for(c = 0; c < ch; ++c) *dptr++ = (comp[c]>>10)&0xff;
-                typename scale_info_t::uroll_uref_dptr_inc_asgn_comp_rshft_cval_and_ff_t()(dptr, comp, 10);
+                store<ch>(dptr, comp, 10);
             }
         }
     }
     else
-    { //scale x/y - down
-        S32 Cx, Cy, i, j;
-        S32 xap, yap;
-
-        for(y = 0; y < dstH; y++)
+    { // scale x/y - down
+        for (U32 y = 0; y < dstH; ++y)
         {
-            Cy = info.yapoints[y] >> 16;
-            yap = info.yapoints[y] & 0xffff;
+            const S32 Cy = info.yapoints[y] >> 16;
+            const S32 yap = info.yapoints[y] & 0xffff;
+            U8* dptr = dst + (y * dstStride);
 
-            dptr = dst + (y * dstStride);
-            for(x = 0; x < dstW; x++)
+            for (U32 x = 0; x < dstW; ++x)
             {
-                Cx = info.xapoints[x] >> 16;
-                xap = info.xapoints[x] & 0xffff;
+                const S32 Cx = info.xapoints[x] >> 16;
+                const S32 xap = info.xapoints[x] & 0xffff;
+                const U8* row = info.ystrides[y] + info.xpoints[x] * ch;
 
-                sptr = info.ystrides[y] + info.xpoints[x] * ch;
-                pix = sptr;
-                sptr += srcStride;
-
-                //for(c = 0; c < ch; ++c) cx[c] = pix[c] * xap;
-                typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(cx, pix, xap);
-
-                pix+=ch;
-                for(i = (1 << 14) - xap; i > Cx; i -= Cx)
+                // the rows as area_sum weighs the columns: the first with yap, the next with Cy, the rest last
+                area_sum<ch>(cx, row, ch, xap, Cx);
+                sum_shr5_mul<ch>(comp, cx, yap, true);
+                row += srcStride;
+                S32 j = (1 << 14) - yap;
+                for (; j > Cy; j -= Cy, row += srcStride)
                 {
-                    //for(c = 0; c < ch; ++c) cx[c] += pix[c] * Cx;
-                    typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, Cx);
-                    pix+=ch;
+                    area_sum<ch>(cx, row, ch, xap, Cx);
+                    sum_shr5_mul<ch>(comp, cx, Cy, false);
                 }
-
-                if(i > 0)
+                if (j > 0)
                 {
-                    //for(c = 0; c < ch; ++c) cx[c] += pix[c] * i;
-                    typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, i);
+                    area_sum<ch>(cx, row, ch, xap, Cx);
+                    sum_shr5_mul<ch>(comp, cx, j, false);
                 }
-
-                //for(c = 0; c < ch; ++c) comp[c] = (cx[c] >> 5) * yap;
-                typename scale_info_t::uroll_comp_asgn_cx_rshft_cval_all_mul_val_t()(comp, cx, 5, yap);
-
-                for(j = (1 << 14) - yap; j > Cy; j -= Cy)
-                {
-                    pix = sptr;
-                    sptr += srcStride;
-
-                    //for(c = 0; c < ch; ++c) cx[c] = pix[c] * xap;
-                    typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(cx, pix, xap);
-
-                    pix+=ch;
-                    for(i = (1 << 14) - xap; i > Cx; i -= Cx)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * Cx;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, Cx);
-                        pix+=ch;
-                    }
-
-                    if(i > 0)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * i;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, i);
-                    }
-
-                    //for(c = 0; c < ch; ++c) comp[c] += (cx[c] >> 5) * Cy;
-                    typename scale_info_t::uroll_comp_plusasgn_cx_rshft_cval_all_mul_val_t()(comp, cx, 5, Cy);
-                }
-
-                if(j > 0)
-                {
-                    pix = sptr;
-                    sptr += srcStride;
-
-                    //for(c = 0; c < ch; ++c) cx[c] = pix[c] * xap;
-                    typename scale_info_t::uroll_inp_asgn_pix_mul_val_t()(cx, pix, xap);
-
-                    pix+=ch;
-                    for(i = (1 << 14) - xap; i > Cx; i -= Cx)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * Cx;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, Cx);
-                        pix+=ch;
-                    }
-
-                    if(i > 0)
-                    {
-                        //for(c = 0; c < ch; ++c) cx[c] += pix[c] * i;
-                        typename scale_info_t::uroll_inp_plusasgn_pix_mul_val_t()(cx, pix, i);
-                    }
-
-                    //for(c = 0; c < ch; ++c) comp[c] += (cx[c] >> 5) * j;
-                    typename scale_info_t::uroll_comp_plusasgn_cx_rshft_cval_all_mul_val_t()(comp, cx, 5, j);
-                }
-
-                //for(c = 0; c < ch; ++c) *dptr++ = (comp[c]>>23)&0xff;
-                typename scale_info_t::uroll_uref_dptr_inc_asgn_comp_rshft_cval_and_ff_t()(dptr, comp, 23);
+                store<ch>(dptr, comp, 23);
             }
         }
-    } //else
+    }
 }
+} // namespace
 
-//wrapper
 static void bilinear_scale(const U8 *src, U32 srcW, U32 srcH, U32 srcCh, U32 srcStride, U8 *dst, U32 dstW, U32 dstH, U32 dstCh, U32 dstStride)
 {
     llassert(srcCh == dstCh);
@@ -579,7 +340,6 @@ static void bilinear_scale(const U8 *src, U32 srcW, U32 srcH, U32 srcCh, U32 src
         llassert(!"Implement if need");
         break;
     }
-
 }
 
 //---------------------------------------------------------------------------
@@ -621,7 +381,7 @@ void LLImage::setLastError(const std::string& message)
 //---------------------------------------------------------------------------
 
 // <FS:Beq> [FIRE-36494] Small memory allocation fail bugsplat reporting improvement
-U32 LLImageBase::sAllocationErrors;
+std::atomic<U32> LLImageBase::sAllocationErrors{0};
 std::atomic<LLImageBase::allocation_failure_callback_t> LLImageBase::sAllocationFailureCallback{nullptr};
 thread_local bool LLImageBase::sForceAllocationFailureForTesting = false;
 std::atomic<U64> LLImageBase::sNonFatalAllocationFailureCount{0};
@@ -644,26 +404,19 @@ U64 LLImageBase::getNonFatalAllocationFailureCount()
 }
 // </FS:Beq>
 
-LLImageBase::LLImageBase()
-:   mData(NULL),
-    mDataSize(0),
-    mWidth(0),
-    mHeight(0),
-    mComponents(0),
-    mBadBufferAllocation(false),
-    mAllowOverSize(false)
-{}
+LLImageBase::LLImageBase() = default;
 
 // virtual
 LLImageBase::~LLImageBase()
 {
-    deleteData(); // virtual
+    // A destructor calls its own class's version: ~LLImageRaw and ~LLImageFormatted have run theirs already.
+    LLImageBase::deleteData();
 }
 
 // virtual
 void LLImageBase::dump()
 {
-    LL_INFOS() << "LLImageBase mComponents " << mComponents
+    LL_INFOS() << "LLImageBase mComponents " << S32(mComponents)
         << " mData " << mData
         << " mDataSize " << mDataSize
         << " mWidth " << mWidth
@@ -681,12 +434,12 @@ void LLImageBase::sanityCheck()
         )
     {
         // I think this is dead code anyway. Need to investigate later -Zi
-        LL_WARNS() << "Failed LLImageBase::sanityCheck "
-               << "width " << mWidth
-               << "height " << mHeight
-               << "datasize " << mDataSize
-               << "components " << mComponents
-               << "data " << mData
+        LL_WARNS() << "Failed LLImageBase::sanityCheck"
+               << " width " << mWidth
+               << " height " << mHeight
+               << " datasize " << mDataSize
+               << " components " << S32(mComponents)
+               << " data " << static_cast<const void*>(mData)
                << LL_ENDL;
     }
 }
@@ -718,7 +471,7 @@ U8* LLImageBase::allocateData(S32 size)
 
     if (!mBadBufferAllocation && (size < 1 || size > MAX_BUFFER_SIZE))
     {
-        LL_INFOS() << "width: " << mWidth << " height: " << mHeight << " components: " << mComponents << LL_ENDL ;
+        LL_INFOS() << "width: " << mWidth << " height: " << mHeight << " components: " << S32(mComponents) << LL_ENDL ;
         if(mAllowOverSize)
         {
             LL_INFOS() << "Oversize: " << size << LL_ENDL ;
@@ -761,6 +514,7 @@ U8* LLImageBase::allocateData(S32 size)
                 // It's insightfull when crash logs without obvious cause are being analyzed,
                 // so a crash in a random location that normally is a mystery can get proper handling.
                 LL_WARNS() << "Failed to allocate image data size [" << size << "]" << LL_ENDL;
+                size = 0; // no buffer: getDataSize() must not report one
             }
             else
             {
@@ -878,13 +632,13 @@ U8* LLImageBase::allocateDataSize(S32 width, S32 height, S32 ncomponents, S32 si
 // static
 void LLImageBase::addAllocationError()
 {
-    ++sAllocationErrors;
+    sAllocationErrors.fetch_add(1, std::memory_order_relaxed);
 }
 
 // static
 U32 LLImageBase::getAllocationErrors()
 {
-    return sAllocationErrors;
+    return sAllocationErrors.load(std::memory_order_relaxed);
 }
 //</FS:ND>
 
@@ -892,12 +646,12 @@ U32 LLImageBase::getAllocationErrors()
 // LLImageRaw
 //---------------------------------------------------------------------------
 
-S32 LLImageRaw::sRawImageCount = 0;
+std::atomic<S32> LLImageRaw::sRawImageCount{0};
 
 LLImageRaw::LLImageRaw()
     : LLImageBase()
 {
-    ++sRawImageCount;
+    sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
 
 LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components)
@@ -905,7 +659,7 @@ LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components)
 {
     //llassert( S32(width) * S32(height) * S32(components) <= MAX_IMAGE_DATA_SIZE );
     allocateDataSize(width, height, components);
-    ++sRawImageCount;
+    sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
 
 LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, S8 components)
@@ -915,6 +669,7 @@ LLImageRaw::LLImageRaw(const U8* data, U16 width, U16 height, S8 components)
     {
         memcpy(getData(), data, width * height * components);
     }
+    sRawImageCount.fetch_add(1, std::memory_order_relaxed); // the destructor counts every LLImageRaw out
 }
 
 LLImageRaw::LLImageRaw(U8 *data, U16 width, U16 height, S8 components, bool no_copy)
@@ -928,21 +683,15 @@ LLImageRaw::LLImageRaw(U8 *data, U16 width, U16 height, S8 components, bool no_c
     {
         memcpy(getData(), data, width*height*components);
     }
-    ++sRawImageCount;
+    sRawImageCount.fetch_add(1, std::memory_order_relaxed);
 }
-
-//LLImageRaw::LLImageRaw(const std::string& filename, bool j2c_lowest_mip_only)
-//  : LLImageBase()
-//{
-//  createFromFile(filename, j2c_lowest_mip_only);
-//}
 
 LLImageRaw::~LLImageRaw()
 {
     // NOTE: ~LLimageBase() call to deleteData() calls LLImageBase::deleteData()
     //        NOT LLImageRaw::deleteData()
-    deleteData();
-    --sRawImageCount;
+    LLImageRaw::deleteData();
+    sRawImageCount.fetch_sub(1, std::memory_order_relaxed);
 }
 
 // virtual
@@ -1144,39 +893,16 @@ bool LLImageRaw::optimizeAwayAlpha()
 
         // alpha channel is all 255, make a new copy of data without alpha channel
         U8* new_data = (U8*) ll_aligned_malloc_16(getWidth() * getHeight() * 3);
+        if (!new_data)
+        {
+            LL_WARNS() << "Out of memory: the alpha channel is kept" << LL_ENDL;
+            return false;
+        }
 
         for (U32 i = 0; i < pixels; ++i)
         {
             U32 di = i * 3;
             U32 si = i * 4;
-            for (U32 j = 0; j < 3; ++j)
-            {
-                new_data[di+j] = data[si+j];
-            }
-        }
-
-        setDataAndSize(new_data, getWidth(), getHeight(), 3);
-
-        return true;
-    }
-
-    return false;
-}
-
-bool LLImageRaw::makeAlpha()
-{
-    if (getComponents() == 3)
-    {
-        U8* data = getData();
-        U32 pixels = getWidth() * getHeight();
-
-        // alpha channel doesn't exist, make a new copy of data with alpha channel
-        U8* new_data = (U8*) ll_aligned_malloc_16(getWidth() * getHeight() * 4);
-
-        for (U32 i = 0; i < pixels; ++i)
-        {
-            U32 di = i * 4;
-            U32 si = i * 3;
             for (U32 j = 0; j < 3; ++j)
             {
                 new_data[di+j] = data[si+j];
@@ -1198,17 +924,6 @@ void LLImageRaw::expandToPowerOfTwo(S32 max_dim, bool scale_image)
     // Find new sizes
     S32 new_width  = expandDimToPowerOfTwo(getWidth(), max_dim);
     S32 new_height = expandDimToPowerOfTwo(getHeight(), max_dim);
-
-    scale( new_width, new_height, scale_image );
-}
-
-void LLImageRaw::contractToPowerOfTwo(S32 max_dim, bool scale_image)
-{
-    LLImageDataLock lock(this);
-
-    // Find new sizes
-    S32 new_width  = contractDimToPowerOfTwo(getWidth(), MIN_IMAGE_SIZE);
-    S32 new_height = contractDimToPowerOfTwo(getHeight(), MIN_IMAGE_SIZE);
 
     scale( new_width, new_height, scale_image );
 }
@@ -1263,151 +978,6 @@ void LLImageRaw::biasedScaleToPowerOfTwo(S32 max_dim)
 
     scale( new_width, new_height );
 }
-
-// static
-// Calculates (U8)(255*(a/255.f)*(b/255.f) + 0.5f).  Thanks, Jim Blinn!
-inline U8 LLImageRaw::fastFractionalMult( U8 a, U8 b )
-{
-    U32 i = a * b + 128;
-    return U8((i + (i>>8)) >> 8);
-}
-
-
-void LLImageRaw::composite( const LLImageRaw* src )
-{
-    LLImageRaw* dst = this;  // Just for clarity.
-
-    LLImageDataSharedLock lockIn(src);
-    LLImageDataLock lockOut(this);
-
-    if (!validateSrcAndDst("LLImageRaw::composite", src, dst))
-    {
-        return;
-    }
-
-// <FS:Beq> These assertions are nonsense.
-    // llassert((3 == src->getComponents()) || (4 == src->getComponents()));
-    // llassert(3 == dst->getComponents());
-// </FS:Beq>
-    if( 3 == dst->getComponents() )
-    {
-        if( (src->getWidth() == dst->getWidth()) && (src->getHeight() == dst->getHeight()) )
-        {
-            // No scaling needed
-            if( 3 == src->getComponents() )
-            {
-                copyUnscaled( src );  // alpha is one so just copy the data.
-            }
-            else
-            {
-                compositeUnscaled4onto3( src );
-            }
-        }
-        else
-        {
-            if( 3 == src->getComponents() )
-            {
-                copyScaled( src );  // alpha is one so just copy the data.
-            }
-            else
-            {
-                compositeScaled4onto3( src );
-            }
-        }
-    }
-}
-
-
-// Src and dst can be any size.  Src has 4 components.  Dst has 3 components.
-void LLImageRaw::compositeScaled4onto3(const LLImageRaw* src)
-{
-    LL_INFOS() << "compositeScaled4onto3" << LL_ENDL;
-
-    LLImageRaw* dst = this;  // Just for clarity.
-
-    LLImageDataLock lock(this);
-
-    llassert( (4 == src->getComponents()) && (3 == dst->getComponents()) );
-
-    S32 temp_data_size = src->getWidth() * dst->getHeight() * src->getComponents();
-    llassert_always(temp_data_size > 0);
-    std::vector<U8> temp_buffer(temp_data_size);
-
-    // Vertical: scale but no composite
-    for( S32 col = 0; col < src->getWidth(); col++ )
-    {
-        copyLineScaled( src->getData() + (src->getComponents() * col), &temp_buffer[0] + (src->getComponents() * col), src->getHeight(), dst->getHeight(), src->getWidth(), src->getWidth() );
-    }
-
-    // Horizontal: scale and composite
-    for( S32 row = 0; row < dst->getHeight(); row++ )
-    {
-        compositeRowScaled4onto3( &temp_buffer[0] + (src->getComponents() * src->getWidth() * row), dst->getData() + (dst->getComponents() * dst->getWidth() * row), src->getWidth(), dst->getWidth() );
-    }
-}
-
-
-// Src and dst are same size.  Src has 4 components.  Dst has 3 components.
-void LLImageRaw::compositeUnscaled4onto3( const LLImageRaw* src )
-{
-    LLImageRaw* dst = this;  // Just for clarity.
-
-    LLImageDataLock lock(this);
-
-    // <FS:Beq> Correct bad assertion
-    // llassert( (3 == src->getComponents()) || (4 == src->getComponents()) );
-    llassert( (4 == src->getComponents()) || (3 == dst->getComponents()) );
-    // </FS:Beq>
-    llassert( (src->getWidth() == dst->getWidth()) && (src->getHeight() == dst->getHeight()) );
-
-    const U8* src_data = src->getData();
-    U8* dst_data = dst->getData();
-    S32 pixels = getWidth() * getHeight();
-    // <FS:Beq> suspicious crash avoid potential causes.
-    if(!src_data)
-    {
-        LL_WARNS() << "source is null!" << LL_ENDL;
-        return;
-    }
-    if(!dst_data)
-    {
-        LL_WARNS() << "destination is null!" << LL_ENDL;
-        return;
-    }
-    auto src_comps = src->getComponents();
-    if( src_comps != 4)
-    {
-        // This should never be reached, buit apparently it is.
-        LL_WARNS() << "src has incorrect number of layers (" << src_comps << ")" << LL_ENDL;
-        return;
-    }
-    // </FS:Beq>
-    while( pixels-- )
-    {
-        U8 alpha = src_data[3];
-        if( alpha )
-        {
-            if( 255 == alpha )
-            {
-                dst_data[0] = src_data[0];
-                dst_data[1] = src_data[1];
-                dst_data[2] = src_data[2];
-            }
-            else
-            {
-
-                U8 transparency = 255 - alpha;
-                dst_data[0] = fastFractionalMult( dst_data[0], transparency ) + fastFractionalMult( src_data[0], alpha );
-                dst_data[1] = fastFractionalMult( dst_data[1], transparency ) + fastFractionalMult( src_data[1], alpha );
-                dst_data[2] = fastFractionalMult( dst_data[2], transparency ) + fastFractionalMult( src_data[2], alpha );
-            }
-        }
-
-        src_data += 4;
-        dst_data += 3;
-    }
-}
-
 
 void LLImageRaw::copyUnscaledAlphaMask( const LLImageRaw* src, const LLColor4U& fill)
 {
@@ -1472,30 +1042,6 @@ void LLImageRaw::fill( const LLColor4U& color )
             data[2] = color.mV[2];
             data += 3;
         }
-    }
-}
-
-void LLImageRaw::tint( const LLColor3& color )
-{
-    llassert( (3 == getComponents()) || (4 == getComponents()) );
-    if (isBufferInvalid())
-    {
-        LL_WARNS() << "Invalid image buffer" << LL_ENDL;
-        return;
-    }
-
-    S32 pixels = getWidth() * getHeight();
-    const S32 components = getComponents();
-    U8* data = getData();
-    for( S32 i = 0; i < pixels; i++ )
-    {
-        const float c0 = data[0] * color.mV[0];
-        const float c1 = data[1] * color.mV[1];
-        const float c2 = data[2] * color.mV[2];
-        data[0] = llclamp((U8)c0, 0, 255);
-        data[1] = llclamp((U8)c1, 0, 255);
-        data[2] = llclamp((U8)c2, 0, 255);
-        data += components;
     }
 }
 
@@ -1587,6 +1133,11 @@ void LLImageRaw::copyScaled3onto4(const LLImageRaw* src)
 
     // Slow, but simple.  Optimize later if needed.
     LLImageRaw temp( src->getWidth(), src->getHeight(), 4);
+    if (temp.isBufferInvalid())
+    {
+        LL_WARNS() << "Out of memory for the temporary image" << LL_ENDL;
+        return;
+    }
     temp.copyUnscaled3onto4( src );
     copyScaled( &temp );
 }
@@ -1599,6 +1150,11 @@ void LLImageRaw::copyScaled4onto3(const LLImageRaw* src)
 
     // Slow, but simple.  Optimize later if needed.
     LLImageRaw temp( src->getWidth(), src->getHeight(), 3);
+    if (temp.isBufferInvalid())
+    {
+        LL_WARNS() << "Out of memory for the temporary image" << LL_ENDL;
+        return;
+    }
     temp.copyUnscaled4onto3( src );
     copyScaled( &temp );
 }
@@ -1680,24 +1236,6 @@ void LLImageRaw::copyScaled( const LLImageRaw* src )
             src->getData(), src->getWidth(), src->getHeight(), src->getComponents(), src->getWidth()*src->getComponents()
         ,   dst->getData(), dst->getWidth(), dst->getHeight(), dst->getComponents(), dst->getWidth()*dst->getComponents()
     );
-
-    /*
-    S32 temp_data_size = src->getWidth() * dst->getHeight() * getComponents();
-    llassert_always(temp_data_size > 0);
-    std::vector<U8> temp_buffer(temp_data_size);
-
-    // Vertical
-    for( S32 col = 0; col < src->getWidth(); col++ )
-    {
-        copyLineScaled( src->getData() + (getComponents() * col), &temp_buffer[0] + (getComponents() * col), src->getHeight(), dst->getHeight(), src->getWidth(), src->getWidth() );
-    }
-
-    // Horizontal
-    for( S32 row = 0; row < dst->getHeight(); row++ )
-    {
-        copyLineScaled( &temp_buffer[0] + (getComponents() * src->getWidth() * row), dst->getData() + (getComponents() * dst->getWidth() * row), src->getWidth(), dst->getWidth(), 1, 1 );
-    }
-    */
 }
 
 
@@ -1838,283 +1376,7 @@ LLPointer<LLImageRaw> LLImageRaw::scaled(S32 new_width, S32 new_height)
     return result;
 }
 
-void LLImageRaw::copyLineScaled( const U8* in, U8* out, S32 in_pixel_len, S32 out_pixel_len, S32 in_pixel_step, S32 out_pixel_step )
-{
-    const S32 components = getComponents();
-    llassert( components >= 1 && components <= 4 );
-
-    const F32 ratio = F32(in_pixel_len) / out_pixel_len; // ratio of old to new
-    const F32 norm_factor = 1.f / ratio;
-
-    S32 goff = components >= 2 ? 1 : 0;
-    S32 boff = components >= 3 ? 2 : 0;
-    for( S32 x = 0; x < out_pixel_len; x++ )
-    {
-        // Sample input pixels in range from sample0 to sample1.
-        // Avoid floating point accumulation error... don't just add ratio each time.  JC
-        const F32 sample0 = x * ratio;
-        const F32 sample1 = (x+1) * ratio;
-        const S32 index0 = llfloor(sample0);            // left integer (floor)
-        const S32 index1 = llfloor(sample1);            // right integer (floor)
-        const F32 fract0 = 1.f - (sample0 - F32(index0));   // spill over on left
-        const F32 fract1 = sample1 - F32(index1);           // spill-over on right
-
-        if( index0 == index1 )
-        {
-            // Interval is embedded in one input pixel
-            S32 t0 = x * out_pixel_step * components;
-            S32 t1 = index0 * in_pixel_step * components;
-            U8* outp = out + t0;
-            const U8* inp = in + t1;
-            for (S32 i = 0; i < components; ++i)
-            {
-                *outp = *inp;
-                ++outp;
-                ++inp;
-            }
-        }
-        else
-        {
-            // Left straddle
-            S32 t1 = index0 * in_pixel_step * components;
-            F32 r = in[t1 + 0] * fract0;
-            F32 g = in[t1 + goff] * fract0;
-            F32 b = in[t1 + boff] * fract0;
-            F32 a = 0;
-            if( components == 4)
-            {
-                a = in[t1 + 3] * fract0;
-            }
-
-            // Central interval
-            if (components < 4)
-            {
-                for( S32 u = index0 + 1; u < index1; u++ )
-                {
-                    S32 t2 = u * in_pixel_step * components;
-                    r += in[t2 + 0];
-                    g += in[t2 + goff];
-                    b += in[t2 + boff];
-                }
-            }
-            else
-            {
-                for( S32 u = index0 + 1; u < index1; u++ )
-                {
-                    S32 t2 = u * in_pixel_step * components;
-                    r += in[t2 + 0];
-                    g += in[t2 + 1];
-                    b += in[t2 + 2];
-                    a += in[t2 + 3];
-                }
-            }
-
-            // right straddle
-            // Watch out for reading off of end of input array.
-            if( fract1 && index1 < in_pixel_len )
-            {
-                S32 t3 = index1 * in_pixel_step * components;
-                if (components < 4)
-                {
-                    U8 in0 = in[t3 + 0];
-                    U8 in1 = in[t3 + goff];
-                    U8 in2 = in[t3 + boff];
-                    r += in0 * fract1;
-                    g += in1 * fract1;
-                    b += in2 * fract1;
-                }
-                else
-                {
-                    U8 in0 = in[t3 + 0];
-                    U8 in1 = in[t3 + 1];
-                    U8 in2 = in[t3 + 2];
-                    U8 in3 = in[t3 + 3];
-                    r += in0 * fract1;
-                    g += in1 * fract1;
-                    b += in2 * fract1;
-                    a += in3 * fract1;
-                }
-            }
-
-            r *= norm_factor;
-            g *= norm_factor;
-            b *= norm_factor;
-            a *= norm_factor;  // skip conditional
-
-            S32 t4 = x * out_pixel_step * components;
-            out[t4 + 0] = U8(ll_round(r));
-            if (components >= 2)
-                out[t4 + 1] = U8(ll_round(g));
-            if (components >= 3)
-                out[t4 + 2] = U8(ll_round(b));
-            if( components == 4)
-                out[t4 + 3] = U8(ll_round(a));
-        }
-    }
-}
-
-void LLImageRaw::compositeRowScaled4onto3( const U8* in, U8* out, S32 in_pixel_len, S32 out_pixel_len )
-{
-    llassert( getComponents() == 3 );
-
-    const S32 IN_COMPONENTS = 4;
-    const S32 OUT_COMPONENTS = 3;
-
-    const F32 ratio = F32(in_pixel_len) / out_pixel_len; // ratio of old to new
-    const F32 norm_factor = 1.f / ratio;
-
-    for( S32 x = 0; x < out_pixel_len; x++ )
-    {
-        // Sample input pixels in range from sample0 to sample1.
-        // Avoid floating point accumulation error... don't just add ratio each time.  JC
-        const F32 sample0 = x * ratio;
-        const F32 sample1 = (x+1) * ratio;
-        const S32 index0 = S32(sample0);            // left integer (floor)
-        const S32 index1 = S32(sample1);            // right integer (floor)
-        const F32 fract0 = 1.f - (sample0 - F32(index0));   // spill over on left
-        const F32 fract1 = sample1 - F32(index1);           // spill-over on right
-
-        U8 in_scaled_r;
-        U8 in_scaled_g;
-        U8 in_scaled_b;
-        U8 in_scaled_a;
-
-        if( index0 == index1 )
-        {
-            // Interval is embedded in one input pixel
-            S32 t1 = index0 * IN_COMPONENTS;
-            in_scaled_r = in[t1 + 0];
-            in_scaled_g = in[t1 + 0];
-            in_scaled_b = in[t1 + 0];
-            in_scaled_a = in[t1 + 0];
-        }
-        else
-        {
-            // Left straddle
-            S32 t1 = index0 * IN_COMPONENTS;
-            F32 r = in[t1 + 0] * fract0;
-            F32 g = in[t1 + 1] * fract0;
-            F32 b = in[t1 + 2] * fract0;
-            F32 a = in[t1 + 3] * fract0;
-
-            // Central interval
-            for( S32 u = index0 + 1; u < index1; u++ )
-            {
-                S32 t2 = u * IN_COMPONENTS;
-                r += in[t2 + 0];
-                g += in[t2 + 1];
-                b += in[t2 + 2];
-                a += in[t2 + 3];
-            }
-
-            // right straddle
-            // Watch out for reading off of end of input array.
-            if( fract1 && index1 < in_pixel_len )
-            {
-                S32 t3 = index1 * IN_COMPONENTS;
-                r += in[t3 + 0] * fract1;
-                g += in[t3 + 1] * fract1;
-                b += in[t3 + 2] * fract1;
-                a += in[t3 + 3] * fract1;
-            }
-
-            r *= norm_factor;
-            g *= norm_factor;
-            b *= norm_factor;
-            a *= norm_factor;
-
-            in_scaled_r = U8(ll_round(r));
-            in_scaled_g = U8(ll_round(g));
-            in_scaled_b = U8(ll_round(b));
-            in_scaled_a = U8(ll_round(a));
-        }
-
-        if( in_scaled_a )
-        {
-            if( 255 == in_scaled_a )
-            {
-                out[0] = in_scaled_r;
-                out[1] = in_scaled_g;
-                out[2] = in_scaled_b;
-            }
-            else
-            {
-                U8 transparency = 255 - in_scaled_a;
-                out[0] = fastFractionalMult( out[0], transparency ) + fastFractionalMult( in_scaled_r, in_scaled_a );
-                out[1] = fastFractionalMult( out[1], transparency ) + fastFractionalMult( in_scaled_g, in_scaled_a );
-                out[2] = fastFractionalMult( out[2], transparency ) + fastFractionalMult( in_scaled_b, in_scaled_a );
-            }
-        }
-        out += OUT_COMPONENTS;
-    }
-}
-
-void LLImageRaw::addEmissive(LLImageRaw* src)
-{
-    LLImageRaw* dst = this;  // Just for clarity.
-
-    if (!validateSrcAndDst(__FUNCTION__, src, dst))
-    {
-        return;
-    }
-
-    llassert((3 == src->getComponents()) || (4 == src->getComponents()));
-    llassert(3 == dst->getComponents());
-
-    if( 3 == dst->getComponents() )
-    {
-        if( (src->getWidth() == dst->getWidth()) && (src->getHeight() == dst->getHeight()) )
-        {
-            addEmissiveUnscaled(src);
-        }
-        else
-        {
-            addEmissiveScaled(src);
-        }
-    }
-}
-
-void LLImageRaw::addEmissiveUnscaled(LLImageRaw* src)
-{
-    LLImageRaw* dst = this;  // Just for clarity.
-
-    llassert((3 == src->getComponents()) || (4 == src->getComponents()));
-    llassert((3 == dst->getComponents()) || (4 == dst->getComponents()));
-    llassert( (src->getWidth() == dst->getWidth()) && (src->getHeight() == dst->getHeight()) );
-
-    U8* const src_data = src->getData();
-    U8* const dst_data = dst->getData();
-    for(S32 y = 0; y < dst->getHeight(); ++y)
-    {
-        const S32 src_row_offset = src->getComponents() * src->getWidth() * y;
-        const S32 dst_row_offset = dst->getComponents() * dst->getWidth() * y;
-        for (S32 x = 0; x < dst->getWidth(); ++x)
-        {
-            const S32 src_offset = src_row_offset + (x * src->getComponents());
-            const S32 dst_offset = dst_row_offset + (x * dst->getComponents());
-            U8* const src_pixel = src_data + src_offset;
-            U8* const dst_pixel = dst_data + dst_offset;
-            dst_pixel[0] = llmin(255, dst_pixel[0] + src_pixel[0]);
-            dst_pixel[1] = llmin(255, dst_pixel[1] + src_pixel[1]);
-            dst_pixel[2] = llmin(255, dst_pixel[2] + src_pixel[2]);
-        }
-    }
-}
-
-void LLImageRaw::addEmissiveScaled(LLImageRaw* src)
-{
-    LLImageRaw* dst = this;  // Just for clarity.
-
-    llassert( (4 == src->getComponents()) && (3 == dst->getComponents()) );
-
-    LLImageRaw temp(dst->getWidth(), dst->getHeight(), dst->getComponents());
-    llassert_always(temp.getDataSize() > 0);
-    temp.copyScaled(src);
-
-    dst->addEmissiveUnscaled(&temp);
-}
-
-bool LLImageRaw::validateSrcAndDst(std::string func, const LLImageRaw* src, const LLImageRaw* dst)
+bool LLImageRaw::validateSrcAndDst(std::string_view func, const LLImageRaw* src, const LLImageRaw* dst)
 {
     LLImageDataSharedLock lockIn(src);
     LLImageDataLock lockOut(dst);
@@ -2156,139 +1418,24 @@ file_extensions[] =
     { "dxt", IMG_CODEC_DXT },
     { "png", IMG_CODEC_PNG }
 };
-#define NUM_FILE_EXTENSIONS LL_ARRAY_SIZE(file_extensions)
-#if 0
-static std::string find_file(std::string &name, S8 *codec)
-{
-    std::string tname;
-    for (int i=0; i<(int)(NUM_FILE_EXTENSIONS); i++)
-    {
-        tname = name + "." + std::string(file_extensions[i].exten);
-        llifstream ifs(tname.c_str(), llifstream::binary);
-        if (ifs.is_open())
-        {
-            ifs.close();
-            if (codec)
-                *codec = file_extensions[i].codec;
-            return std::string(file_extensions[i].exten);
-        }
-    }
-    return std::string("");
-}
-#endif
 EImageCodec LLImageBase::getCodecFromExtension(const std::string& exten)
 {
-    if (!exten.empty())
+    for (const auto& entry : file_extensions)
     {
-        for (int i = 0; i < (int)(NUM_FILE_EXTENSIONS); i++)
+        if (exten == entry.exten)
         {
-            if (exten == file_extensions[i].exten)
-                return file_extensions[i].codec;
+            return entry.codec;
         }
     }
     return IMG_CODEC_INVALID;
 }
-#if 0
-bool LLImageRaw::createFromFile(const std::string &filename, bool j2c_lowest_mip_only)
-{
-    std::string name = filename;
-    size_t dotidx = name.rfind('.');
-    S8 codec = IMG_CODEC_INVALID;
-    std::string exten;
-
-    deleteData(); // delete any existing data
-
-    if (dotidx != std::string::npos)
-    {
-        exten = name.substr(dotidx+1);
-        LLStringUtil::toLower(exten);
-        codec = getCodecFromExtension(exten);
-    }
-    else
-    {
-        exten = find_file(name, &codec);
-        name = name + "." + exten;
-    }
-    if (codec == IMG_CODEC_INVALID)
-    {
-        return false; // format not recognized
-    }
-
-    llifstream ifs(name.c_str(), llifstream::binary);
-    if (!ifs.is_open())
-    {
-        // SJB: changed from LL_INFOS() to LL_DEBUGS() to reduce spam
-        LL_DEBUGS() << "Unable to open image file: " << name << LL_ENDL;
-        return false;
-    }
-
-    ifs.seekg (0, std::ios::end);
-    int length = ifs.tellg();
-    if (j2c_lowest_mip_only && length > 2048)
-    {
-        length = 2048;
-    }
-    ifs.seekg (0, std::ios::beg);
-
-    if (!length)
-    {
-        LL_INFOS() << "Zero length file file: " << name << LL_ENDL;
-        return false;
-    }
-
-    LLPointer<LLImageFormatted> image = LLImageFormatted::createFromType(codec);
-    llassert(image.notNull());
-
-    U8 *buffer = image->allocateData(length);
-    ifs.read ((char*)buffer, length);
-    ifs.close();
-
-    bool success;
-
-    success = image->updateData();
-    if (success)
-    {
-        if (j2c_lowest_mip_only && codec == IMG_CODEC_J2C)
-        {
-            S32 width = image->getWidth();
-            S32 height = image->getHeight();
-            S32 discard_level = 0;
-            while (width > 1 && height > 1 && discard_level < MAX_DISCARD_LEVEL)
-            {
-                width >>= 1;
-                height >>= 1;
-                discard_level++;
-            }
-            ((LLImageJ2C *)((LLImageFormatted*)image))->setDiscardLevel(discard_level);
-        }
-        success = image->decode(this, 100000.0f);
-    }
-
-    image = NULL; // deletes image
-    if (!success)
-    {
-        deleteData();
-        LL_WARNS() << "Unable to decode image" << name << LL_ENDL;
-        return false;
-    }
-
-    return true;
-}
-#endif
 //---------------------------------------------------------------------------
 // LLImageFormatted
 //---------------------------------------------------------------------------
 
-//static
-S32 LLImageFormatted::sGlobalFormattedMemory = 0;
-
 LLImageFormatted::LLImageFormatted(S8 codec)
     : LLImageBase(),
-      mCodec(codec),
-      mDecoding(0),
-      mDecoded(0),
-      mDiscardLevel(-1),
-      mLevels(0)
+      mCodec(codec)
 {
 }
 
@@ -2297,7 +1444,7 @@ LLImageFormatted::~LLImageFormatted()
 {
     // NOTE: ~LLimageBase() call to deleteData() calls LLImageBase::deleteData()
     //        NOT LLImageFormatted::deleteData()
-    deleteData();
+    LLImageFormatted::deleteData();
 }
 
 //----------------------------------------------------------------------------
@@ -2351,61 +1498,6 @@ LLImageFormatted* LLImageFormatted::createFromType(S8 codec)
 }
 
 // static
-S8 LLImageFormatted::getCodecFromMimeType(std::string_view mimetype)
-{
-    if (mimetype == "image/bmp")
-    {
-        return IMG_CODEC_BMP;
-    }
-    else if (mimetype == "image/tga")
-    {
-        return IMG_CODEC_TGA;
-    }
-    else if (mimetype == "image/jpeg")
-    {
-        return IMG_CODEC_JPEG;
-    }
-    else if (mimetype == "image/png")
-    {
-        return IMG_CODEC_PNG;
-    }
-    else if (mimetype == "image/j2c")
-    {
-        return IMG_CODEC_J2C;
-    }
-    else if (mimetype == "image/dxt")
-    {
-        return IMG_CODEC_DXT;
-    }
-    return IMG_CODEC_INVALID;
-}
-
-// static
-LLImageFormatted* LLImageFormatted::createFromMimeType(std::string_view mimetype)
-{
-    S8 codec = getCodecFromMimeType(mimetype);
-    return createFromType(codec);
-}
-
-// static
-LLImageFormatted* LLImageFormatted::loadFromMemory(const U8* data_in, U32 size, std::string_view mimetype)
-{
-    LLImageFormatted* image = createFromMimeType(mimetype);
-    if (image)
-    {
-        U8* data = image->allocateData(size);
-        memcpy(data, data_in, size);
-
-        if (!image->updateData())
-        {
-            delete image;
-            image = NULL;
-        }
-    }
-    return image;
-}
-
-// static
 LLImageFormatted* LLImageFormatted::createFromExtension(const std::string& instring)
 {
     std::string exten;
@@ -2429,9 +1521,8 @@ void LLImageFormatted::dump()
     LLImageBase::dump();
 
     LL_INFOS() << "LLImageFormatted"
-            << " mDecoding " << mDecoding
+            << " mDecoding " << S32(mDecoding)
             << " mCodec " << S32(mCodec)
-            << " mDecoded " << mDecoded
             << LL_ENDL;
 }
 
@@ -2487,10 +1578,7 @@ U8* LLImageFormatted::allocateData(S32 size)
 {
     LLImageDataLock lock(this);
 
-    U8* res = LLImageBase::allocateData(size); // calls deleteData()
-    if(res)
-        sGlobalFormattedMemory += getDataSize();
-    return res;
+    return LLImageBase::allocateData(size); // calls deleteData()
 }
 
 // virtual
@@ -2498,11 +1586,7 @@ U8* LLImageFormatted::reallocateData(S32 size)
 {
     LLImageDataLock lock(this);
 
-    sGlobalFormattedMemory -= getDataSize();
-    U8* res = LLImageBase::reallocateData(size);
-    if(res)
-        sGlobalFormattedMemory += getDataSize();
-    return res;
+    return LLImageBase::reallocateData(size);
 }
 
 // virtual
@@ -2514,7 +1598,6 @@ void LLImageFormatted::deleteData()
     {
         LL_ERRS() << "LLImageFormatted::deleteData() is called during decoding" << LL_ENDL;
     }
-    sGlobalFormattedMemory -= getDataSize();
     LLImageBase::deleteData();
 }
 
@@ -2528,10 +1611,9 @@ void LLImageFormatted::sanityCheck()
     if (mCodec >= IMG_CODEC_EOF)
     {
         // I think this is dead code anyway. Need to investigate later. -Zi
-        LL_WARNS() << "Failed LLImageFormatted::sanityCheck "
-               << "decoding " << S32(mDecoding)
-               << "decoded " << S32(mDecoded)
-               << "codec " << S32(mCodec)
+        LL_WARNS() << "Failed LLImageFormatted::sanityCheck"
+               << " decoding " << S32(mDecoding)
+               << " codec " << S32(mCodec)
                << LL_ENDL;
     }
 }
@@ -2545,8 +1627,12 @@ bool LLImageFormatted::copyData(U8 *data, S32 size)
     if ( data && ((data != getData()) || (size != getDataSize())) )
     {
         deleteData();
-        allocateData(size);
-        memcpy(getData(), data, size);  /* Flawfinder: ignore */
+        U8* buffer = allocateData(size);
+        if (!buffer)
+        {
+            return false;
+        }
+        memcpy(buffer, data, size);  /* Flawfinder: ignore */
     }
     return true;
 }
@@ -2560,8 +1646,6 @@ void LLImageFormatted::setData(U8 *data, S32 size)
     {
         deleteData();
         setDataAndSize(data, size); // Access private LLImageBase members
-
-        sGlobalFormattedMemory += getDataSize();
     }
 }
 
@@ -2579,9 +1663,15 @@ void LLImageFormatted::appendData(U8 *data, S32 size)
         {
             S32 cursize = getDataSize();
             S32 newsize = cursize + size;
-            reallocateData(newsize);
-            memcpy(getData() + cursize, data, size);
-            ll_aligned_free_16(data);
+            if (reallocateData(newsize))
+            {
+                memcpy(getData() + cursize, data, size);
+            }
+            else
+            {
+                LL_WARNS() << "Out of memory: " << size << " bytes not appended" << LL_ENDL;
+            }
+            ll_aligned_free_16(data); // ours in both cases
         }
     }
 }
@@ -2658,7 +1748,12 @@ bool LLImageFormatted::save(const std::string &filename)
 
     S32 result = outfile.write(getData(), getDataSize());
     outfile.close() ;
-    return (result != 0);
+    if (!getData() || result != getDataSize())
+    {
+        setLastError("Unable to write file", filename);
+        return false;
+    }
+    return true;
 }
 
 S8 LLImageFormatted::getCodec() const
@@ -2731,73 +1826,5 @@ void LLImageBase::generateMip(const U8* indata, U8* mipdata, S32 width, S32 heig
 
 
 //============================================================================
-
-//static
-F32 LLImageBase::calc_download_priority(F32 virtual_size, F32 visible_pixels, S32 bytes_sent)
-{
-    F32 w_priority;
-
-    F32 bytes_weight = 1.f;
-    if (!bytes_sent)
-    {
-        bytes_weight = 20.f;
-    }
-    else if (bytes_sent < 1000)
-    {
-        bytes_weight = 1.f;
-    }
-    else if (bytes_sent < 2000)
-    {
-        bytes_weight = 1.f/1.5f;
-    }
-    else if (bytes_sent < 4000)
-    {
-        bytes_weight = 1.f/3.f;
-    }
-    else if (bytes_sent < 8000)
-    {
-        bytes_weight = 1.f/6.f;
-    }
-    else if (bytes_sent < 16000)
-    {
-        bytes_weight = 1.f/12.f;
-    }
-    else if (bytes_sent < 32000)
-    {
-        bytes_weight = 1.f/20.f;
-    }
-    else if (bytes_sent < 64000)
-    {
-        bytes_weight = 1.f/32.f;
-    }
-    else
-    {
-        bytes_weight = 1.f/64.f;
-    }
-    bytes_weight *= bytes_weight;
-
-
-    //LL_INFOS() << "VS: " << virtual_size << LL_ENDL;
-    F32 virtual_size_factor = virtual_size / (10.f*10.f);
-
-    // The goal is for weighted priority to be <= 0 when we've reached a point where
-    // we've sent enough data.
-    //LL_INFOS() << "BytesSent: " << bytes_sent << LL_ENDL;
-    //LL_INFOS() << "BytesWeight: " << bytes_weight << LL_ENDL;
-    //LL_INFOS() << "PreLog: " << bytes_weight * virtual_size_factor << LL_ENDL;
-    w_priority = (F32)log10(bytes_weight * virtual_size_factor);
-
-    //LL_INFOS() << "PreScale: " << w_priority << LL_ENDL;
-
-    // We don't want to affect how MANY bytes we send based on the visible pixels, but the order
-    // in which they're sent.  We post-multiply so we don't change the zero point.
-    if (w_priority > 0.f)
-    {
-        F32 pixel_weight = (F32)log10(visible_pixels + 1)*3.0f;
-        w_priority *= pixel_weight;
-    }
-
-    return w_priority;
-}
 
 //============================================================================

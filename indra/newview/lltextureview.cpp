@@ -720,7 +720,7 @@ void LLGLTexMemBar::draw()
                     LLAppViewer::getTextureFetch()->mPacketCount, LLAppViewer::getTextureFetch()->mBadPacketCount,
                     LLAppViewer::getTextureCache()->getNumReads(), LLAppViewer::getTextureCache()->getNumWrites(),
                     (S32)LLLFSThread::sLocal->getPending(),
-                    (S32)LLImageRaw::sRawImageCount,
+                    LLImageRaw::getRawImageCount(),
                     LLAppViewer::getTextureFetch()->getNumHTTPRequests(),
                     (S32)LLAppViewer::getImageDecodeThread()->getPending(),
                     // <FS:Ansariel> Fast cache stats
