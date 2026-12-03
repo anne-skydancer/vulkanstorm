@@ -389,6 +389,9 @@ bool LLImageBMP::decode(LLImageRaw* raw_image, F32 decode_time)
     case 32:
         success = decodeColorMask32( dst, src );
         break;
+
+    default: // updateData refuses every other depth
+        break;
     }
 
     if( success && mOriginAtTop )
@@ -612,6 +615,8 @@ bool LLImageBMP::encode(const LLImageRaw* raw_image, F32 encode_time)
                 dst[2] = src[0];
                 src += src_components;
                 dst += 3;
+                break;
+            default:
                 break;
             }
 
