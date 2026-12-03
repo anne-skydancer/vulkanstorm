@@ -29,7 +29,8 @@
 #include "llimage.h"
 #include "llpointer.h"
 
-// This class decodes and encodes LL DXT files (which may unclude uncompressed RGB or RGBA mipped data)
+// This class decodes and encodes LL DXT files: uncompressed I8, A8, RGB or RGBA mips. The compressed formats are
+// recognised but refused.
 
 class LLImageDXT : public LLImageFormatted
 {
@@ -90,37 +91,23 @@ public:
     };
 
 protected:
-    /*virtual*/ ~LLImageDXT();
-
-private:
-    bool encodeDXT(const LLImageRaw* raw_image, F32 decode_time, bool explicit_mips);
+    ~LLImageDXT() override;
 
 public:
     LLImageDXT();
 
-    /*virtual*/ std::string getExtension() { return std::string("dxt"); }
-    /*virtual*/ bool updateData();
+    std::string getExtension() override { return std::string("dxt"); }
+    bool updateData() override;
 
-    /*virtual*/ bool decode(LLImageRaw* raw_image, F32 decode_time);
-    /*virtual*/ bool encode(const LLImageRaw* raw_image, F32 encode_time);
+    bool decode(LLImageRaw* raw_image, F32 decode_time) override;
+    bool encode(const LLImageRaw* raw_image, F32 encode_time) override;
 
-    /*virtual*/ S32 calcHeaderSize();
-    /*virtual*/ S32 calcDataSize(S32 discard_level = 0);
-
-    bool getMipData(LLPointer<LLImageRaw>& raw, S32 discard=-1);
-
-    void setFormat();
-    S32 getMipOffset(S32 discard);
-
-    EFileFormat getFileFormat() { return mFileFormat; }
-    bool isCompressed() { return (mFileFormat >= FORMAT_DXT1 && mFileFormat <= FORMAT_DXR5); }
-
-    bool convertToDXR(); // convert from DXT to DXR
+    S32 calcHeaderSize() override;
+    S32 calcDataSize(S32 discard_level = 0) override;
 
     static void checkMinWidthHeight(EFileFormat format, S32& width, S32& height);
     static S32 formatBits(EFileFormat format);
     static S32 formatBytes(EFileFormat format, S32 width, S32 height);
-    static S32 formatOffset(EFileFormat format, S32 width, S32 height, S32 max_width, S32 max_height);
     static S32 formatComponents(EFileFormat format);
 
     static EFileFormat getFormat(S32 fourcc);
@@ -130,12 +117,10 @@ public:
     static S32 calcNumMips(S32 width, S32 height);
 
 private:
-    static void extractMip(const U8 *indata, U8* mipdata, int width, int height,
-                           int mip_width, int mip_height, EFileFormat format);
+    S32 getMipOffset(S32 discard);
 
-private:
-    EFileFormat mFileFormat;
-    S32 mHeaderSize;
+    EFileFormat mFileFormat = FORMAT_UNKNOWN;
+    S32 mHeaderSize = 0;
 };
 
 #endif

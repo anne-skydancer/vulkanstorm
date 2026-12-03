@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * @file llimageformats_test.cpp
- * @brief Characterisation tests for the TGA and BMP readers on well-formed and malformed files built in memory, and
+ * @brief Characterisation tests for the TGA, BMP and DXT readers on well-formed and malformed files built in memory, and
  *        for LLImageRaw::scale against digests of the original imlib2 scaler's output.
  */
 
@@ -9,6 +9,7 @@
 #include "../test/lltut.h"
 #include "../llimage.h"
 #include "../llimagebmp.h"
+#include "../llimagedxt.h"
 #include "../llimagetga.h"
 
 #include <cstring>
@@ -294,5 +295,48 @@ namespace tut
             ensure_equals("height", S32(raw->getHeight()), c.dh);
             ensure_equals("digest", fnv1a(raw), c.digest);
         }
+    }
+
+    // DXT: an uncompressed encode decodes back to the same pixels; short files, compressed formats and oversized
+    // images are refused (they used to stop the viewer with LL_ERRS, or read past the file)
+    template<> template<>
+    void llimageformats_object_t::test<13>()
+    {
+        LLPointer<LLImageRaw> src = new LLImageRaw(5, 3, 3);
+        for (S32 i = 0; i < src->getDataSize(); ++i)
+        {
+            src->getData()[i] = pattern(i);
+        }
+        LLPointer<LLImageDXT> d = new LLImageDXT();
+        ensure("encoded", d->encode(src, 0.f));
+        const std::vector<U8> good(d->getData(), d->getData() + d->getDataSize());
+        LLPointer<LLImageRaw> raw = decode<LLImageDXT>(good);
+        ensure("decoded", raw.notNull());
+        ensure("pixels", pixels(raw) == pixels(src));
+
+        ensure("short file", !load<LLImageDXT>(std::vector<U8>(good.begin(), good.begin() + 8))->updateData());
+        ensure("short DDS header", !load<LLImageDXT>(std::vector<U8>(good.begin(), good.begin() + 40))->updateData());
+
+        LLImageDXT::dxtfile_header_t header;
+        memcpy(&header, good.data(), sizeof(header));
+        auto with = [&](const LLImageDXT::dxtfile_header_t& h)
+        {
+            std::vector<U8> f = good;
+            memcpy(f.data(), &h, sizeof(h));
+            return f;
+        };
+        LLImageDXT::dxtfile_header_t compressed = header;
+        compressed.pixel_fmt.fourcc = LLImageDXT::getFourCC(LLImageDXT::FORMAT_DXT1);
+        ensure("compressed refused", !load<LLImageDXT>(with(compressed))->updateData());
+        LLImageDXT::dxtfile_header_t unknown = header;
+        unknown.pixel_fmt.fourcc = 0x12345678;
+        ensure("unknown refused", !load<LLImageDXT>(with(unknown))->updateData());
+        LLImageDXT::dxtfile_header_t huge = header;
+        huge.maxwidth = 1 << 20;
+        ensure("oversized refused", !load<LLImageDXT>(with(huge))->updateData());
+        LLImageDXT::dxtfile_header_t bigger = header;
+        bigger.maxwidth = 64;
+        bigger.maxheight = 64;
+        ensure("mip past the end refused", decode<LLImageDXT>(with(bigger)).isNull());
     }
 }

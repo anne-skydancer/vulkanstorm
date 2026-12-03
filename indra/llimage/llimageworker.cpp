@@ -27,7 +27,6 @@
 #include "linden_common.h"
 
 #include "llimageworker.h"
-#include "llimagedxt.h"
 #include "threadpool.h"
 #include "llimagefpstate.h"
 
