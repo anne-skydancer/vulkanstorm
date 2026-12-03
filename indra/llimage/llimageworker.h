@@ -49,7 +49,7 @@ public:
     virtual ~LLImageDecodeThread();
 
     // meant to resemble LLQueuedThread::handle_t
-    typedef U32 handle_t;
+    using handle_t = U32;
     handle_t decodeImage(const LLPointer<LLImageFormatted>& image,
                          S32 discard, bool needs_aux,
                          const LLPointer<Responder>& responder);
@@ -62,7 +62,7 @@ public:
     // idle is decided for each decode: the pool is idle when fewer decode requests are in flight (waiting in the
     // queue or running) than it has workers, so at least one worker is free for a helper. Then a decode may split
     // its stages over the pool; otherwise it runs on its own thread.
-    typedef void (*job_fn)(void* job_ctx, U32 index);
+    using job_fn = void (*)(void* job_ctx, U32 index);
     // The pool whose decode request the calling thread is running, or null on every other thread (the main
     // thread, the mesh upload thread, a bake). Only a pool thread inside a request may borrow the pool, so the
     // pool outlives every borrower: shutdown() joins the workers.
