@@ -248,8 +248,8 @@ namespace LLError
         ~CallSite();
 
         // In line for efficiency: once the answer is cached, one relaxed byte load. Any thread may log, so the cache
-        // is one atomic byte that holds the answer itself (no flag and value pair a reader could see half written);
-        // Log::shouldLog fills it and invalidate() clears it, both under the log mutex.
+        // is one atomic byte that holds the answer itself (no flag and value pair a reader could see half written).
+        // Log::shouldLog fills it, and the level setters clear it after their change, both under the log mutex.
         bool shouldLog()
         {
             const U8 state = mLogState.load(std::memory_order_relaxed);
