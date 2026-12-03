@@ -148,4 +148,58 @@ namespace tut
         node->setFloatValue(0.5f);
         ensure_equals("no precision is %g", node->getValue(), std::string("0.5"));
     }
+
+    // Renaming a node that only its parent holds: removeChild dropped the last reference and setName went on
+    // writing to the freed node (ASan reports it on the old code).
+    template<> template<>
+    void xmlnode_object::test<7>()
+    {
+        LLXMLNodePtr parent = new LLXMLNode("parent", false);
+        parent->createChild("child", false);
+        LLXMLNode* child = parent->getFirstChild().get(); // the parent's list holds the only reference now
+        child->setName("renamed");
+        LLXMLNodePtr found;
+        ensure("the child is found by its new name", parent->getChild("renamed", found, false));
+        ensure("it is the same node", found.get() == child);
+        ensure("not by its old one", !parent->getChild("child", found, false));
+    }
+
+    // An attribute name that was never added to the string table is looked up as a null key; the comparator made a
+    // null compare less than everything, itself included, which std::map does not allow.
+    template<> template<>
+    void xmlnode_object::test<8>()
+    {
+        LLXMLNodePtr node = parse("<n a=\"1\" b=\"2\"/>");
+        ensure("parses", node.notNull());
+        ensure("a name never seen is not an attribute", !node->hasAttribute("llxmlnode_test_name_never_seen_7f3a"));
+        ensure("a known one is", node->hasAttribute("b"));
+    }
+
+    // Floats written and read in hex keep their bits, infinities read in decimal; both were read and written
+    // through pointers of another type.
+    template<> template<>
+    void xmlnode_object::test<9>()
+    {
+        LLXMLNodePtr node = new LLXMLNode("v", false);
+        const F32 floats[2] = { 1.5f, -0.25f };
+        node->setFloatValue(2, floats, LLXMLNode::ENCODING_HEX);
+        ensure_equals("F32 bits", node->getValue(), std::string("3FC00000BE800000"));
+        F32 floats_read[2] = {};
+        ensure_equals("both read", node->getFloatValue(2, floats_read), 2U);
+        ensure("same values", floats_read[0] == floats[0] && floats_read[1] == floats[1]);
+
+        const F64 doubles[1] = { -2.0 };
+        node->setDoubleValue(1, doubles, LLXMLNode::ENCODING_HEX);
+        ensure_equals("F64 bits", node->getValue(), std::string("C000000000000000"));
+        F64 double_read = 0.0;
+        ensure_equals("read", node->getDoubleValue(1, &double_read), 1U);
+        ensure_equals("same value", double_read, -2.0);
+
+        LLXMLNodePtr inf = parse("<v>inf -inf</v>");
+        ensure("parses", inf.notNull());
+        F64 infinities[2] = {};
+        ensure_equals("both read", inf->getDoubleValue(2, infinities), 2U);
+        ensure("+inf", infinities[0] == std::numeric_limits<F64>::infinity());
+        ensure("-inf", infinities[1] == -std::numeric_limits<F64>::infinity());
+    }
 }

@@ -41,6 +41,9 @@ class LLXmlParser
 public:
     LLXmlParser();
     virtual ~LLXmlParser();
+    // owns the expat parser, which the destructor frees: a copy would free it twice
+    LLXmlParser(const LLXmlParser&) = delete;
+    LLXmlParser& operator=(const LLXmlParser&) = delete;
 
     // Parses entire file
     bool parseFile(const std::string &path);

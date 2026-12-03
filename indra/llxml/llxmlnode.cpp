@@ -27,12 +27,15 @@
 
 #include "linden_common.h"
 
+#include <algorithm>
+#include <bit>
 #include <cerrno>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <map>
 #include <utility>
+#include <vector>
 
 #include "llxmlnode.h"
 
@@ -121,6 +124,7 @@ LLXMLNode::LLXMLNode(LLStringTableEntry* name, bool is_attribute) :
 
 // copy constructor (except for the children)
 LLXMLNode::LLXMLNode(const LLXMLNode& rhs) :
+    LLThreadSafeRefCount(rhs), // starts the copy with no references
     mID(rhs.mID),
     mIsAttribute(rhs.mIsAttribute),
     mVersionMajor(rhs.mVersionMajor),
@@ -420,7 +424,7 @@ void XMLCALL StartXMLNode(void *userData,
         {
             U32 version_major = 0;
             U32 version_minor = 0;
-            if (sscanf(attr_value.c_str(), "%d.%d", &version_major, &version_minor) > 0)
+            if (sscanf(attr_value.c_str(), "%u.%u", &version_major, &version_minor) > 0)
             {
                 new_node->mVersionMajor = version_major;
                 new_node->mVersionMinor = version_minor;
@@ -429,7 +433,7 @@ void XMLCALL StartXMLNode(void *userData,
         else if (('s' == attr_name[0] && "size" == attr_name) || ('l' == attr_name[0] && "length" == attr_name))
         {
             U32 length;
-            if (sscanf(attr_value.c_str(), "%d", &length) > 0)
+            if (sscanf(attr_value.c_str(), "%u", &length) > 0)
             {
                 new_node->mLength = length;
             }
@@ -437,7 +441,7 @@ void XMLCALL StartXMLNode(void *userData,
         else if ('p' == attr_name[0] && "precision" == attr_name)
         {
             U32 precision;
-            if (sscanf(attr_value.c_str(), "%d", &precision) > 0)
+            if (sscanf(attr_value.c_str(), "%u", &precision) > 0)
             {
                 new_node->mPrecision = precision;
             }
@@ -511,6 +515,8 @@ void XMLCALL EndXMLNode(void *userData,
     LLXMLNode *node = (LLXMLNode *)userData;
     XML_Parser *parser = node->mParser;
     XML_SetUserData(*parser, (void *)node->mParent);
+    // The parser is a local of parseBuffer: a node must not keep its address once the parse is over.
+    node->mParser = nullptr;
     // SJB: total hack:
     if (LLXMLNode::sStripWhitespaceValues)
     {
@@ -1552,7 +1558,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "inf", 3) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0x7FF0000000000000ll;
+            *dest = std::numeric_limits<F64>::infinity();
             return str + 3;
         }
         // <FS> Fix potential heap buffer overflow from using memcmp in llxmlnode; by Sovereign Engineer
@@ -1560,7 +1566,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "-inf", 4) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0xFFF0000000000000ll;
+            *dest = -std::numeric_limits<F64>::infinity();
             return str + 4;
         }
         // <FS> Fix potential heap buffer overflow from using memcmp in llxmlnode; by Sovereign Engineer
@@ -1568,7 +1574,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "1.#INF", 6) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0x7FF0000000000000ll;
+            *dest = std::numeric_limits<F64>::infinity();
             return str + 6;
         }
         // <FS> Fix potential heap buffer overflow from using memcmp in llxmlnode; by Sovereign Engineer
@@ -1576,7 +1582,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "-1.#INF", 7) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0xFFF0000000000000ll;
+            *dest = -std::numeric_limits<F64>::infinity();
             return str + 7;
         }
 
@@ -1695,19 +1701,19 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
     {
         U64 bytes_dest;
         bool is_negative;
-        str = parseInteger(str, (U64 *)&bytes_dest, &is_negative, precision, ENCODING_HEX);
+        str = parseInteger(str, &bytes_dest, &is_negative, precision, ENCODING_HEX);
         // Upcast to F64
         switch (precision)
         {
         case 32:
             {
                 U32 short_dest = (U32)bytes_dest;
-                F32 ret_val = *(F32 *)&short_dest;
+                F32 ret_val = std::bit_cast<F32>(short_dest);
                 *dest = ret_val;
             }
             break;
         case 64:
-            *dest = *(F64 *)&bytes_dest;
+            *dest = std::bit_cast<F64>(bytes_dest);
             break;
         default:
             return NULL;
@@ -2451,8 +2457,10 @@ void LLXMLNode::setFloatValue(U32 length, const F32 *array, Encoding encoding, U
     }
     else if (encoding == ENCODING_HEX)
     {
-        U32 *byte_array = (U32 *)array;
-        setUnsignedValue(length, byte_array, ENCODING_HEX);
+        // the bits of each float; reading the floats through a U32 pointer broke the aliasing rules
+        std::vector<U32> bits(length);
+        std::transform(array, array + length, bits.begin(), [](F32 value) { return std::bit_cast<U32>(value); });
+        setUnsignedValue(length, bits.data(), ENCODING_HEX);
     }
     else
     {
@@ -2501,8 +2509,9 @@ void LLXMLNode::setDoubleValue(U32 length, const F64 *array, Encoding encoding, 
     }
     if (encoding == ENCODING_HEX)
     {
-        U64 *byte_array = (U64 *)array;
-        setLongValue(length, byte_array, ENCODING_HEX);
+        std::vector<U64> bits(length);
+        std::transform(array, array + length, bits.begin(), [](F64 value) { return std::bit_cast<U64>(value); });
+        setLongValue(length, bits.data(), ENCODING_HEX);
     }
     else
     {
@@ -2701,6 +2710,9 @@ void LLXMLNode::setName(const std::string& name)
 
 void LLXMLNode::setName(LLStringTableEntry* name)
 {
+    // Held before the parent lets go: when the parent's list held the only reference, removeChild deleted this node
+    // and the rest of the function wrote to freed memory.
+    LLXMLNodePtr this_ptr(this);
     LLXMLNode* old_parent = mParent;
     if (mParent)
     {
@@ -2711,7 +2723,6 @@ void LLXMLNode::setName(LLStringTableEntry* name)
     mName = name;
     if (old_parent)
     {
-        LLXMLNodePtr this_ptr(this);
         old_parent->addChild(this_ptr);
     }
 }

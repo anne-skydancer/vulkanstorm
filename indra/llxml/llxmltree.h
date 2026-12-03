@@ -53,6 +53,9 @@ class LLXmlTree
 public:
     LLXmlTree();
     virtual ~LLXmlTree();
+    // owns its nodes, which the destructor deletes: a copy would delete them twice
+    LLXmlTree(const LLXmlTree&) = delete;
+    LLXmlTree& operator=(const LLXmlTree&) = delete;
     void cleanup();
 
     virtual bool    parseFile(const std::string &path, bool keep_contents = true);
@@ -93,6 +96,9 @@ protected:
 
 public:
     virtual ~LLXmlTreeNode();
+    // owns its children and attribute values: a copy would delete them twice
+    LLXmlTreeNode(const LLXmlTreeNode&) = delete;
+    LLXmlTreeNode& operator=(const LLXmlTreeNode&) = delete;
 
     const std::string&  getName()
     {
