@@ -251,7 +251,7 @@ bool LLImageBMP::updateData()
 
     ////////////////////////////////////////////////////////////////////
     // Part 3: Bitfield Masks and other color data (the colour space of a V4 or later header is ignored)
-    std::fill(std::begin(mBitfieldMask), std::end(mBitfieldMask), 0);
+    std::ranges::fill(mBitfieldMask, 0);
     S64 palette_offset = FILE_HEADER_SIZE + BITMAP_HEADER_SIZE;
     if( windows_nt_version )
     {
