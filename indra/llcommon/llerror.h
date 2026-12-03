@@ -28,6 +28,7 @@
 #ifndef LL_LLERROR_H
 #define LL_LLERROR_H
 
+#include <atomic>
 #include <sstream>
 #include <string>
 #include <typeinfo>
@@ -246,17 +247,16 @@ namespace LLError
 
         ~CallSite();
 
-#ifdef LL_LIBRARY_INCLUDE
-        bool shouldLog();
-#else // LL_LIBRARY_INCLUDE
+        // In line for efficiency: once the answer is cached, one relaxed byte load. Any thread may log, so the cache
+        // is one atomic byte that holds the answer itself (no flag and value pair a reader could see half written).
+        // Log::shouldLog fills it, and the level setters clear it after their change, both under the log mutex.
         bool shouldLog()
         {
-            return mCached
-                    ? mShouldLog
+            const U8 state = mLogState.load(std::memory_order_relaxed);
+            return state != LOG_STATE_UNKNOWN
+                    ? state == LOG_STATE_YES
                     : Log::shouldLog(*this);
         }
-            // this member function needs to be in-line for efficiency
-#endif // LL_LIBRARY_INCLUDE
 
         void invalidate();
 
@@ -274,8 +274,8 @@ namespace LLError
         const ELevel            mLevel;
         const int               mLine;
         const bool              mPrintOnce;
-        bool                    mCached{false},
-                                mShouldLog{false};
+        static constexpr U8     LOG_STATE_UNKNOWN = 0, LOG_STATE_NO = 1, LOG_STATE_YES = 2;
+        std::atomic<U8>         mLogState{LOG_STATE_UNKNOWN};
 
         friend class Log;
     };

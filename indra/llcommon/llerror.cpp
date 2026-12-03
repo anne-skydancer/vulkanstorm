@@ -404,6 +404,17 @@ namespace LLError
 
 namespace
 {
+    // Some logging calls happen very early in processing -- so early that our
+    // module-static variables aren't yet initialized. getLogMutex() wraps a
+    // function-static LLMutex so that early calls can still have a valid
+    // LLMutex instance.
+    auto getLogMutex()
+    {
+        // guaranteed to be initialized the first time control reaches here
+        static LL_PROFILE_MUTEX_NAMED(std::recursive_mutex, sLogMutex, "Log Mutex");
+        return &sLogMutex;
+    }
+
     std::string functionName(const std::string& preprocessor_name)
     {
 #if LL_WINDOWS
@@ -589,6 +600,7 @@ namespace
         callSites.push_back(&site);
     }
 
+    // The caller holds the log mutex: Log::shouldLog fills the call sites' caches and this list under it.
     void Globals::invalidateCallSites()
     {
         for (LLError::CallSite* site : callSites)
@@ -606,8 +618,9 @@ namespace
 
     void Globals::resetSettingsConfig()
     {
-        invalidateCallSites();
+        std::scoped_lock lock(*getLogMutex());
         mSettingsConfig = new SettingsConfig();
+        invalidateCallSites();
     }
 
     LLError::SettingsStoragePtr Globals::saveAndResetSettingsConfig()
@@ -619,9 +632,10 @@ namespace
 
     void Globals::restore(const LLError::SettingsStoragePtr& pSettingsStorage)
     {
-        invalidateCallSites();
+        std::scoped_lock lock(*getLogMutex());
         SettingsConfigPtr newSettingsConfig(dynamic_cast<SettingsConfig *>(pSettingsStorage.get()));
         mSettingsConfig = newSettingsConfig;
+        invalidateCallSites();
     }
 }
 
@@ -700,7 +714,7 @@ namespace LLError
 
     void CallSite::invalidate()
     {
-        mCached = false;
+        mLogState.store(LOG_STATE_UNKNOWN, std::memory_order_relaxed);
     }
 }
 
@@ -828,10 +842,11 @@ namespace LLError
 
     void setDefaultLevel(ELevel level)
     {
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
-        g->invalidateCallSites();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mDefaultLevel = level;
+        g->invalidateCallSites();
     }
 
     ELevel getDefaultLevel()
@@ -866,34 +881,38 @@ namespace LLError
 
     void setFunctionLevel(const std::string& function_name, ELevel level)
     {
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
-        g->invalidateCallSites();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mFunctionLevelMap[function_name] = level;
+        g->invalidateCallSites();
     }
 
     void setClassLevel(const std::string& class_name, ELevel level)
     {
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
-        g->invalidateCallSites();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mClassLevelMap[class_name] = level;
+        g->invalidateCallSites();
     }
 
     void setFileLevel(const std::string& file_name, ELevel level)
     {
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
-        g->invalidateCallSites();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mFileLevelMap[file_name] = level;
+        g->invalidateCallSites();
     }
 
     void setTagLevel(const std::string& tag_name, ELevel level)
     {
+        std::scoped_lock lock(*getLogMutex());
         Globals *g = Globals::getInstance();
-        g->invalidateCallSites();
         SettingsConfigPtr s = g->getSettingsConfig();
         s->mTagLevelMap[tag_name] = level;
+        g->invalidateCallSites();
     }
 
     LLError::ELevel decodeLevel(std::string name)
@@ -938,8 +957,8 @@ namespace LLError
 {
     void configure(const LLSD& config)
     {
+        std::scoped_lock lock(*getLogMutex()); // recursive: the setters below take it too
         Globals *g = Globals::getInstance();
-        g->invalidateCallSites();
         SettingsConfigPtr s = g->getSettingsConfig();
 
         s->mFunctionLevelMap.clear();
@@ -976,6 +995,7 @@ namespace LLError
                 }
             }
         }
+        g->invalidateCallSites(); // after the change: a logger that cached the old level in between is cleared
     }
 }
 
@@ -1298,16 +1318,6 @@ namespace
 }
 
 namespace {
-    // Some logging calls happen very early in processing -- so early that our
-    // module-static variables aren't yet initialized. getMutex() wraps a
-    // function-static LLMutex so that early calls can still have a valid
-    // LLMutex instance.
-    auto getLogMutex()
-    {
-        // guaranteed to be initialized the first time control reaches here
-        static LL_PROFILE_MUTEX_NAMED(std::recursive_mutex, sLogMutex, "Log Mutex");
-        return &sLogMutex;
-    }
     auto getStacksMutex()
     {
         // guaranteed to be initialized the first time control reaches here
@@ -1402,9 +1412,10 @@ namespace LLError
             ? checkLevelMap(s->mTagLevelMap, site.mTags, site.mTagCount, compareLevel)
             : false);
 
-        site.mCached = true;
+        const bool should_log = site.mLevel >= compareLevel;
+        site.mLogState.store(should_log ? CallSite::LOG_STATE_YES : CallSite::LOG_STATE_NO, std::memory_order_relaxed);
         g->addCallSite(site);
-        return site.mShouldLog = site.mLevel >= compareLevel;
+        return should_log;
     }
 
 

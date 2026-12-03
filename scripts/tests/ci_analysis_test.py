@@ -66,6 +66,13 @@ class PlanTest(unittest.TestCase):
     def test_integration_tests_skip_commented_lines(self):
         self.assertEqual(ca.integration_tests("llcommon", self.root), ["lltrace", "llcond", "llsingleton"])
 
+    def test_integration_tests_declared_twice_count_once(self):
+        path = self.root / "indra" / "llmath" / "CMakeLists.txt"
+        path.write_text('if (A)\n  LL_ADD_INTEGRATION_TEST(decode "" "a")\nelse ()\n'
+                        '  LL_ADD_INTEGRATION_TEST(decode "" "b")\nendif ()\n'
+                        'LL_ADD_INTEGRATION_TEST(worker "" "a")\n', encoding="utf-8")
+        self.assertEqual(ca.integration_tests("llmath", self.root), ["decode", "worker"])
+
     def test_library_branch_and_deny_list(self):
         plan = ca.resolve("clean/llcommon", "push", root=self.root)
         self.assertTrue(plan["run"])

@@ -33,36 +33,24 @@
 
 #include "llexception.h"
 
+#include <limits>
+
 namespace {
 // Failure to load an image shouldn't crash the whole viewer.
 struct PngError: public LLContinueError
 {
     PngError(png_const_charp msg): LLContinueError(msg) {}
 };
+
+// LLImageRaw holds its dimensions in 16 bits; libpng's own limit is 1,000,000
+constexpr png_uint_32 MAX_PNG_DIMENSION = std::numeric_limits<U16>::max();
 } // anonymous namespace
 
 // ---------------------------------------------------------------------------
 // LLPngWrapper
 // ---------------------------------------------------------------------------
 
-LLPngWrapper::LLPngWrapper()
-    : mReadPngPtr( NULL ),
-      mReadInfoPtr( NULL ),
-      mWritePngPtr( NULL ),
-      mWriteInfoPtr( NULL ),
-      mRowPointers( NULL ),
-      mWidth( 0 ),
-      mHeight( 0 ),
-      mBitDepth( 0 ),
-      mColorType( 0 ),
-      mChannels( 0 ),
-      mInterlaceType( 0 ),
-      mCompressionType( 0 ),
-      mFilterMethod( 0 ),
-      mFinalSize( 0 ),
-      mGamma(0.f)
-{
-}
+LLPngWrapper::LLPngWrapper() = default;
 
 LLPngWrapper::~LLPngWrapper()
 {
@@ -70,12 +58,11 @@ LLPngWrapper::~LLPngWrapper()
 }
 
 // Checks the src for a valid PNG header
-bool LLPngWrapper::isValidPng(U8* src)
+bool LLPngWrapper::isValidPng(const U8* src, S32 size)
 {
     const int PNG_BYTES_TO_CHECK = 8;
 
-    int sig = png_sig_cmp((png_bytep)src, (png_size_t)0, PNG_BYTES_TO_CHECK);
-    if (sig != 0)
+    if (!src || size < PNG_BYTES_TO_CHECK || png_sig_cmp(src, 0, PNG_BYTES_TO_CHECK) != 0)
     {
         mErrorMessage = "Invalid or corrupt PNG file";
         return false;
@@ -95,31 +82,29 @@ void LLPngWrapper::errorHandler(png_structp png_ptr, png_const_charp msg)
 // copy the PNG data from our internal buffer into the PNG's data buffer.
 void LLPngWrapper::readDataCallback(png_structp png_ptr, png_bytep dest, png_size_t length)
 {
-    PngDataInfo *dataInfo = (PngDataInfo *) png_get_io_ptr(png_ptr);
-    if(dataInfo->mOffset + length > dataInfo->mDataSize)
+    auto* dataInfo = static_cast<PngReadInfo*>(png_get_io_ptr(png_ptr));
+    if (length > dataInfo->mDataSize - dataInfo->mOffset)
     {
         png_error(png_ptr, "Data read error. Requested data size exceeds available data size.");
         return;
     }
 
-    U8 *src = &dataInfo->mData[dataInfo->mOffset];
-    memcpy(dest, src, length);
-    dataInfo->mOffset += static_cast<U32>(length);
+    memcpy(dest, dataInfo->mData + dataInfo->mOffset, length);
+    dataInfo->mOffset += length;
 }
 
 // Called by the libpng library when writing (encoding) the PNG file. We
 // copy the encoded result into our data buffer.
 void LLPngWrapper::writeDataCallback(png_structp png_ptr, png_bytep src, png_size_t length)
 {
-    PngDataInfo *dataInfo = (PngDataInfo *) png_get_io_ptr(png_ptr);
-    if (dataInfo->mOffset + length > dataInfo->mDataSize)
+    auto* dataInfo = static_cast<PngWriteInfo*>(png_get_io_ptr(png_ptr));
+    if (length > dataInfo->mDataSize - dataInfo->mOffset)
     {
         png_error(png_ptr, "Data write error. Requested data size exceeds available data size.");
         return;
     }
-    U8 *dest = &dataInfo->mData[dataInfo->mOffset];
-    memcpy(dest, src, length);
-    dataInfo->mOffset += static_cast<U32>(length);
+    memcpy(dataInfo->mData + dataInfo->mOffset, src, length);
+    dataInfo->mOffset += length;
 }
 
 // Flush the write output pointer
@@ -134,7 +119,7 @@ void LLPngWrapper::writeFlush(png_structp png_ptr)
 // The scanline also begins at the bottom of
 // the image (per SecondLife conventions) instead of at the top, so we
 // must assign row-pointers in "reverse" order.
-bool LLPngWrapper::readPng(U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop)
+bool LLPngWrapper::readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop)
 {
     try
     {
@@ -148,12 +133,16 @@ bool LLPngWrapper::readPng(U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInf
 
         // Allocate/initialize the memory for image information.
         mReadInfoPtr = png_create_info_struct(mReadPngPtr);
+        if (mReadInfoPtr == NULL)
+        {
+            LLTHROW(PngError("Problem creating png info structure"));
+        }
+
+        // A larger image would be cut to 16 bits below while its rows are read at full width
+        png_set_user_limits(mReadPngPtr, MAX_PNG_DIMENSION, MAX_PNG_DIMENSION);
 
         // Set up the input control
-        PngDataInfo dataPtr;
-        dataPtr.mData = src;
-        dataPtr.mOffset = 0;
-        dataPtr.mDataSize = dataSize;
+        PngReadInfo dataPtr{ src, 0, dataSize > 0 ? (size_t)dataSize : 0 };
 
         png_set_read_fn(mReadPngPtr, &dataPtr, &readDataCallback);
         png_set_sig_bytes(mReadPngPtr, 0);
@@ -181,16 +170,16 @@ bool LLPngWrapper::readPng(U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInf
                 LLTHROW(PngError("Failed to resize image"));
             }
             U8 *dest = rawImage->getData();
-            int offset = mWidth * mChannels;
+            const size_t row_bytes = (size_t)mWidth * mChannels;
 
             // Set up the row pointers and read the image
-            mRowPointers = new U8* [mHeight];
+            mRowPointers.resize(mHeight);
             for (U32 i=0; i < mHeight; i++)
             {
-                mRowPointers[i] = &dest[(mHeight-i-1)*offset];
+                mRowPointers[i] = dest + (mHeight-i-1)*row_bytes;
             }
 
-            png_read_image(mReadPngPtr, mRowPointers);
+            png_read_image(mReadPngPtr, mRowPointers.data());
 
             // Finish up, ensures all metadata are updated
             png_read_end(mReadPngPtr, NULL);
@@ -201,10 +190,10 @@ bool LLPngWrapper::readPng(U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInf
         {
             infop->mHeight = static_cast<U16>(mHeight);
             infop->mWidth = static_cast<U16>(mWidth);
-            infop->mComponents = mChannels;
+            infop->mComponents = static_cast<S8>(mChannels);
         }
 
-        mFinalSize = dataPtr.mOffset;
+        mFinalSize = static_cast<U32>(dataPtr.mOffset);
     }
     catch (const PngError& msg)
     {
@@ -310,11 +299,6 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
             mColorType = PNG_COLOR_TYPE_RGB_ALPHA;
             break;
         default:
-            mColorType = -1;
-        }
-
-        if (mColorType == -1)
-        {
             LLTHROW(PngError("Unsupported image: unexpected number of channels"));
         }
 
@@ -326,12 +310,13 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
         }
 
         mWriteInfoPtr = png_create_info_struct(mWritePngPtr);
+        if (!mWriteInfoPtr)
+        {
+            LLTHROW(PngError("Problem creating png info structure"));
+        }
 
         // Setup write function
-        PngDataInfo dataPtr{};
-        dataPtr.mData = dest;
-        dataPtr.mOffset = 0;
-        dataPtr.mDataSize = static_cast<S32>(destSize);
+        PngWriteInfo dataPtr{ dest, 0, destSize };
         png_set_write_fn(mWritePngPtr, &dataPtr, &writeDataCallback, &writeFlush);
 
         // Setup image params
@@ -350,22 +335,21 @@ bool LLPngWrapper::writePng(const LLImageRaw* rawImage, U8* dest, size_t destSiz
 
         // Get data and compute row size
         const U8* data = rawImage->getData();
-        int offset = mWidth * mChannels;
+        const size_t row_bytes = (size_t)mWidth * mChannels;
 
         // Ready to write, start with the header
         png_write_info(mWritePngPtr, mWriteInfoPtr);
 
         // Write image (sorry, must const-cast for libpng)
-        const U8 * rowPointer;
         for (U32 i=0; i < mHeight; i++)
         {
-            rowPointer = &data[(mHeight-1-i)*offset];
+            const U8* rowPointer = data + (mHeight-1-i)*row_bytes;
             png_write_row(mWritePngPtr, const_cast<png_bytep>(rowPointer));
         }
 
         // Finish up
         png_write_end(mWritePngPtr, mWriteInfoPtr);
-        mFinalSize = dataPtr.mOffset;
+        mFinalSize = static_cast<U32>(dataPtr.mOffset);
     }
     catch (const PngError& msg)
     {
@@ -395,21 +379,17 @@ void LLPngWrapper::releaseResources()
         mWriteInfoPtr = NULL;
     }
 
-    if (mRowPointers)
-    {
-        delete[] mRowPointers;
-        mRowPointers = NULL;
-    }
+    mRowPointers.clear();
 }
 
 // Get final image size after compression
-U32 LLPngWrapper::getFinalSize()
+U32 LLPngWrapper::getFinalSize() const
 {
     return mFinalSize;
 }
 
 // Get last error message, if any
-const std::string& LLPngWrapper::getErrorMessage()
+const std::string& LLPngWrapper::getErrorMessage() const
 {
     return mErrorMessage;
 }

@@ -47,43 +47,6 @@
 #endif
 
 // -------------------------------------------------------------------------------------------
-// Stubbing: Declarations required to link and run the class being tested
-// Notes:
-// * Add here stubbed implementation of the few classes and methods used in the class to be tested
-// * Add as little as possible (let the link errors guide you)
-// * Do not make any assumption as to how those classes or methods work (i.e. don't copy/paste code)
-// * A simulator for a class can be implemented here. Please comment and document thoroughly.
-
-LLImageBase::LLImageBase()
-: mData(NULL),
-mDataSize(0),
-mWidth(0),
-mHeight(0),
-mComponents(0),
-mBadBufferAllocation(false),
-mAllowOverSize(false)
-{
-}
-LLImageBase::~LLImageBase() {}
-void LLImageBase::dump() { }
-void LLImageBase::sanityCheck() { }
-void LLImageBase::deleteData() { }
-U8* LLImageBase::allocateData(S32 size) { return NULL; }
-U8* LLImageBase::reallocateData(S32 size) { return NULL; }
-
-LLImageRaw::LLImageRaw(U16 width, U16 height, S8 components) { }
-LLImageRaw::~LLImageRaw() { }
-void LLImageRaw::deleteData() { }
-U8* LLImageRaw::allocateData(S32 size) { return NULL; }
-U8* LLImageRaw::reallocateData(S32 size) { return NULL; }
-const U8* LLImageBase::getData() const { return NULL; }
-U8* LLImageBase::getData() { return NULL; }
-const std::string& LLImage::getLastThreadError() { static std::string msg; return msg; }
-
-// End Stubbing
-// -------------------------------------------------------------------------------------------
-
-// -------------------------------------------------------------------------------------------
 // TUT
 // -------------------------------------------------------------------------------------------
 
@@ -104,20 +67,20 @@ namespace tut
     class responder_test : public LLImageDecodeThread::Responder
     {
         public:
-            responder_test(bool* res)
+            explicit responder_test(std::atomic<bool>* res)
+                : done(res)
             {
-                done = res;
-                *done = false;
+                done->store(false);
             }
-            virtual void completed(bool success, const std::string& error_message, LLImageRaw* raw, LLImageRaw* aux, U32 request_id)
+            void completed(bool success, const std::string& error_message, LLImageRaw* raw, LLImageRaw* aux, U32 request_id) override
             {
-                *done = true;
+                done->store(true);
             }
         private:
             // This is what can be thought of as the minimal implementation of a responder
             // Done will be switched to true when completed() is called and can be tested
-            // outside the responder. A better way of doing this is to store a callback here.
-            bool* done;
+            // outside the responder, on another thread: hence atomic.
+            std::atomic<bool>* done;
     };
 
     // Test wrapper declaration : decode thread
@@ -160,7 +123,7 @@ namespace tut
         mThread = new LLImageDecodeThread(true);
         ensure("LLImageDecodeThread: threaded constructor failed", mThread != NULL);
         // Insert something in the queue
-        bool done = false;
+        std::atomic<bool> done{false};
         LLImageDecodeThread::handle_t decodeHandle = mThread->decodeImage(NULL, 0, false, new responder_test(&done));
         // Verifies we get back a valid handle
         ensure("LLImageDecodeThread:  threaded decodeImage(), returned handle is null", decodeHandle != 0);
@@ -168,13 +131,13 @@ namespace tut
         const U32 INCREMENT_TIME = 500;             // 500 milliseconds
         const U32 MAX_TIME = 20 * INCREMENT_TIME;   // Do the loop 20 times max, i.e. wait 10 seconds but no more
         U32 total_time = 0;
-        while ((done == false) && (total_time < MAX_TIME))
+        while (!done.load() && (total_time < MAX_TIME))
         {
             ms_sleep(INCREMENT_TIME);
             total_time += INCREMENT_TIME;
         }
         // Verifies that the responder has now been called
-        ensure("LLImageDecodeThread: threaded work unit not processed", done == true);
+        ensure("LLImageDecodeThread: threaded work unit not processed", done.load());
     }
 
     // <Vulkanstorm> parallelFor: the executor the J2C codec borrows (llimagej2cneo, USE_NEOJ2K).
@@ -312,7 +275,7 @@ namespace tut
     public:
         responder_blocking(std::atomic<U32>* started, std::atomic<U32>* finished, std::atomic<bool>* release)
             : mStarted(started), mFinished(finished), mRelease(release) {}
-        virtual void completed(bool, const std::string&, LLImageRaw*, LLImageRaw*, U32)
+        void completed(bool, const std::string&, LLImageRaw*, LLImageRaw*, U32) override
         {
             mStarted->fetch_add(1);
             const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(20);

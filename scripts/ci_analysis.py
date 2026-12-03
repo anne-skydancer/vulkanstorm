@@ -73,12 +73,13 @@ def libraries(root=ROOT):
 
 
 def integration_tests(lib, root=ROOT):
-    """The names of the library's active LL_ADD_INTEGRATION_TEST lines."""
+    """The names of the library's active LL_ADD_INTEGRATION_TEST lines, each once: a test declared in both branches
+    of an if/else (one per J2C codec in llimage) is one test binary."""
     path = root / "indra" / lib / "CMakeLists.txt"
     names = []
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         match = re.match(r"\s*LL_ADD_INTEGRATION_TEST\(\s*(\w+)", line)
-        if match:
+        if match and match.group(1) not in names:
             names.append(match.group(1))
     return names
 

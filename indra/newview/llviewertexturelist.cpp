@@ -865,8 +865,8 @@ void LLViewerTextureList::updateImages(F32 max_time)
     {
         using namespace LLStatViewer;
         sample(NUM_IMAGES, sNumImages);
-        sample(NUM_RAW_IMAGES, LLImageRaw::sRawImageCount);
-        sample(FORMATTED_MEM, F64Bytes(LLImageFormatted::sGlobalFormattedMemory));
+        sample(NUM_RAW_IMAGES, LLImageRaw::getRawImageCount());
+        sample(FORMATTED_MEM, F64Bytes((F64)LLImageFormatted::getGlobalFormattedMemory()));
     }
 
     // make sure each call below gets at least its "fair share" of time

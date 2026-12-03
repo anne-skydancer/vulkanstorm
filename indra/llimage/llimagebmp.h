@@ -29,36 +29,35 @@
 
 #include "llimage.h"
 
+#include <vector>
+
 // This class compresses and decompressed BMP files
 
 class LLImageBMP : public LLImageFormatted
 {
 protected:
-    virtual ~LLImageBMP();
+    ~LLImageBMP() override;
 
 public:
     LLImageBMP();
 
-    /*virtual*/ std::string getExtension() { return std::string("bmp"); }
-    /*virtual*/ bool updateData();
-    /*virtual*/ bool decode(LLImageRaw* raw_image, F32 decode_time);
-    /*virtual*/ bool encode(const LLImageRaw* raw_image, F32 encode_time);
+    std::string getExtension() override { return std::string("bmp"); }
+    bool updateData() override;
+    bool decode(LLImageRaw* raw_image, F32 decode_time) override;
+    bool encode(const LLImageRaw* raw_image, F32 encode_time) override;
 
 protected:
     bool        decodeColorTable8( U8* dst, const U8* src );
-    bool        decodeColorMask16( U8* dst, const U8* src );
     bool        decodeTruecolor24( U8* dst, const U8* src );
     bool        decodeColorMask32( U8* dst, const U8* src );
 
-    U32         countTrailingZeros( U32 m );
-
 protected:
-    S32         mColorPaletteColors;
-    U8*         mColorPalette;
-    S32         mBitmapOffset;
-    S32         mBitsPerPixel;
-    U32         mBitfieldMask[4]; // rgba
-    bool        mOriginAtTop;
+    S32             mColorPaletteColors = 0;
+    std::vector<U8> mColorPalette;          // 4 bytes (blue, green, red, unused) for each colour
+    S32             mBitmapOffset = 0;      // where the pixels start; checked to be inside the data
+    S32             mBitsPerPixel = 0;
+    U32             mBitfieldMask[4] = {};  // rgba
+    bool            mOriginAtTop = false;
 };
 
 #endif

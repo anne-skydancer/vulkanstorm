@@ -39,8 +39,38 @@
 LLImageJ2CImpl* fallbackCreateLLImageJ2CImpl();
 
 // Test data gathering handle
-LLImageCompressionTester* LLImageJ2C::sTesterp = NULL ;
+std::atomic<LLImageCompressionTester*> LLImageJ2C::sTesterp{nullptr};
 const std::string sTesterName("ImageCompressionTester");
+
+// static
+// The tester, made once by the first LLImageJ2C when its metric log is requested; null otherwise.
+LLImageCompressionTester* LLImageJ2C::makeTester()
+{
+    if (!LLMetricPerformanceTesterBasic::isMetricLogRequested(sTesterName))
+    {
+        return nullptr;
+    }
+    static std::mutex creation;
+    std::lock_guard lock(creation);
+    static bool made = false;
+    if (!made)
+    {
+        made = true;
+        if (!LLMetricPerformanceTesterBasic::getTester(sTesterName))
+        {
+            auto* tester = new LLImageCompressionTester();
+            if (tester->isValid())
+            {
+                sTesterp.store(tester, std::memory_order_release);
+            }
+            else
+            {
+                delete tester;
+            }
+        }
+    }
+    return sTesterp.load(std::memory_order_acquire);
+}
 
 //static
 std::string LLImageJ2C::getEngineInfo()
@@ -52,34 +82,14 @@ std::string LLImageJ2C::getEngineInfo()
 }
 
 LLImageJ2C::LLImageJ2C() :  LLImageFormatted(IMG_CODEC_J2C),
-                            mMaxBytes(0),
-                            mRawDiscardLevel(-1),
-                            mRate(DEFAULT_COMPRESSION_RATE),
-                            mReversible(false),
-                            mAreaUsedForDataSizeCalcs(0)
+                            mImpl(fallbackCreateLLImageJ2CImpl())
 {
-    mImpl.reset(fallbackCreateLLImageJ2CImpl());
-
-    // Clear data size table
-    for( S32 i = 0; i <= MAX_DISCARD_LEVEL; i++)
-    {   // Array size is MAX_DISCARD_LEVEL+1
-        mDataSizes[i] = 0;
-    }
-
-    // If that test log has ben requested but not yet created, create it
-    if (LLMetricPerformanceTesterBasic::isMetricLogRequested(sTesterName) && !LLMetricPerformanceTesterBasic::getTester(sTesterName))
-    {
-        sTesterp = new LLImageCompressionTester() ;
-        if (!sTesterp->isValid())
-        {
-            delete sTesterp;
-            sTesterp = NULL;
-        }
-    }
+    // If that test log has been requested, make the tester once
+    makeTester();
 }
 
 // virtual
-LLImageJ2C::~LLImageJ2C() {}
+LLImageJ2C::~LLImageJ2C() = default;
 
 // virtual
 void LLImageJ2C::resetLastError()
@@ -121,10 +131,8 @@ bool LLImageJ2C::updateData()
 
     if (res)
     {
-        // SJB: override discard based on mMaxBytes elsewhere
-        S32 max_bytes = getDataSize(); // mMaxBytes ? mMaxBytes : getDataSize();
-        S32 discard = calcDiscardLevelBytes(max_bytes);
-        setDiscardLevel(discard);
+        // The discard level that the bytes we have reach (mMaxBytes overrides it in updateRawDiscardLevel)
+        setDiscardLevel(calcDiscardLevelBytes(getDataSize()));
     }
 
     if (!mLastError.empty())
@@ -206,7 +214,7 @@ bool LLImageJ2C::decodeChannels(LLImageRaw *raw_imagep, F32 decode_time, S32 fir
         LLImage::setLastError(mLastError);
     }
 
-    LLImageCompressionTester* tester = (LLImageCompressionTester*)LLMetricPerformanceTesterBasic::getTester(sTesterName);
+    LLImageCompressionTester* tester = sTesterp.load(std::memory_order_acquire);
     if (tester)
     {
         // Decompression stat gathering
@@ -241,7 +249,7 @@ bool LLImageJ2C::encode(const LLImageRaw *raw_imagep, const char* comment_text, 
         LLImage::setLastError(mLastError);
     }
 
-    LLImageCompressionTester* tester = (LLImageCompressionTester*)LLMetricPerformanceTesterBasic::getTester(sTesterName);
+    LLImageCompressionTester* tester = sTesterp.load(std::memory_order_acquire);
     if (tester)
     {
         // Compression stat gathering
@@ -277,29 +285,8 @@ S32 LLImageJ2C::calcDataSizeJ2C(S32 w, S32 h, S32 comp, S32 discard_level, F32 r
     constexpr S32 precision = 8; // assumed bitrate per component channel, might change in future for HDR support
     constexpr S32 max_components = 4; // assumed the file has four components; three color and alpha
 
-    // <FS:Beq> [FIRE-35987] slow textures due to overfetch in j2c header size estimation
-    // Preserve recent LL body for reference (see PRs #2406, #2525, #4018, #4020):
-    // // Use MAX_IMAGE_SIZE_DEFAULT (currently 2048) if either dimension is unknown (zero)
-    // S32 width  = (w > 0) ? w : 2048;
-    // S32 height = (h > 0) ? h : 2048;
-    // S32 max_dimension = llmax(width, height); // Find largest dimension
-    // S32 block_area = MAX_BLOCK_SIZE * MAX_BLOCK_SIZE; // Calculated initial block area from established max block size (currently 64)
-    // S32 max_layers = (S32)llmax(llround(log2f((float)max_dimension) - log2f((float)MAX_BLOCK_SIZE)), 4); // Find number of powers of two between extents and block size to a minimum of 4
-    // block_area *= llmax(max_layers, 1); // Adjust initial block area by max number of layers
-    // S32 totalbytes = (S32) (MIN_LAYER_SIZE * max_components * precision); // Start estimation with a minimum reasonable size
-    // S32 block_layers = 0;
-    // while (block_layers <= max_layers) // Walk the layers
-    // {
-    //     if (block_layers <= (5 - discard_level))  // Walk backwards from discard 5 to required discard layer.
-    //         totalbytes += (S32) (block_area * max_components * precision * rate); // Add each block layer reduced by assumed compression rate
-    //     block_layers++; // Move to next layer
-    //     block_area *= 4; // Increase block area by power of four
-    // }
-    // totalbytes /= 8; // to bytes
-    // totalbytes += calcHeaderSizeJ2C();  // header
-    //
-    // return totalbytes;
-
+    // <FS:Beq> [FIRE-35987] slow textures due to overfetch in j2c header size estimation (Linden Lab's estimate
+    // of PRs #2406, #2525, #4018 and #4020 overfetched; this is the 7.1.11 basis with those PRs' fixes)
     // --- Use 7.1.11 basis with fixes implied by LL PRs ---
     (void)comp; // retained for parity with the viewer signature
     constexpr S32 hard_cap = 12; // sanity cap
@@ -415,9 +402,10 @@ S32 LLImageJ2C::calcDiscardLevelBytes(S32 bytes)
     }
     while (1)
     {
-        S32 bytes_needed = calcDataSize(discard_level);
-        // Use TextureReverseByteRange percent (see settings.xml) of the optimal size to qualify as correct rendering for the given discard level
-        if (bytes >= (bytes_needed*LLImage::getReverseByteRangePercent()/100))
+        S64 bytes_needed = calcDataSize(discard_level);
+        // Use TextureReverseByteRange percent (see settings.xml) of the optimal size to qualify as correct rendering
+        // for the given discard level; in 64 bits, as a size near the S32 limit times the percent does not fit in 32
+        if (bytes >= (bytes_needed * LLImage::getReverseByteRangePercent() / 100))
         {
             break;
         }
@@ -479,7 +467,7 @@ bool LLImageJ2C::loadAndValidate(const std::string &filename)
             if (s != APR_SUCCESS || (S32)bytes_read != file_size)
             {
                 ll_aligned_free_16(data);
-                setLastError("Unable to read entire file");
+                setLastError("Unable to read entire file", filename);
                 res = false;
             }
             else
@@ -506,20 +494,8 @@ bool LLImageJ2C::validate(U8 *data, U32 file_size)
 
     setData(data, file_size);
 
+    // updateData checks that there is data and reads the header (getMetadata)
     bool res = updateData();
-    if ( res )
-    {
-        // Check to make sure that this instance has been initialized with data
-        if (!getData() || (0 == getDataSize()))
-        {
-            setLastError("LLImageJ2C uninitialized");
-            res = false;
-        }
-        else
-        {
-            res = mImpl->getMetadata(*this);
-        }
-    }
 
     if (!mLastError.empty())
     {
@@ -538,9 +514,7 @@ void LLImageJ2C::updateRawDiscardLevel()
     mRawDiscardLevel = mMaxBytes ? calcDiscardLevelBytes(mMaxBytes) : mDiscardLevel;
 }
 
-LLImageJ2CImpl::~LLImageJ2CImpl()
-{
-}
+LLImageJ2CImpl::~LLImageJ2CImpl() = default;
 
 //----------------------------------------------------------------------------------------------
 // Start of LLImageCompressionTester
@@ -558,30 +532,19 @@ LLImageCompressionTester::LLImageCompressionTester() : LLMetricPerformanceTester
     addMetric("Volume Out Compression (kB)");
     addMetric("Compression Ratio (x:1)");
     addMetric("Perf Compression (kB/s)");
-
-    mRunBytesInDecompression = 0;
-    mRunBytesOutDecompression = 0;
-    mRunBytesInCompression = 0;
-
-    mTotalBytesInDecompression = 0;
-    mTotalBytesOutDecompression = 0;
-    mTotalBytesInCompression = 0;
-    mTotalBytesOutCompression = 0;
-
-    mTotalTimeDecompression = 0.0f;
-    mTotalTimeCompression = 0.0f;
-    mRunTimeDecompression = 0.0f;
 }
 
 LLImageCompressionTester::~LLImageCompressionTester()
 {
+    LLMutexLock lock(&mStatsMutex);
     outputTestResults();
-    LLImageJ2C::sTesterp = NULL;
+    LLImageJ2C::sTesterp.store(nullptr, std::memory_order_release);
 }
 
 //virtual
 void LLImageCompressionTester::outputTestRecord(LLSD *sd)
 {
+    LLMutexLock lock(&mStatsMutex);
     std::string currentLabel = getCurrentLabelName();
 
     F32 decompressionPerf = 0.0f;
@@ -624,13 +587,17 @@ void LLImageCompressionTester::outputTestRecord(LLSD *sd)
     (*sd)[currentLabel]["Perf Compression (kB/s)"]      = (LLSD::Real)compressionPerf;
 }
 
+// Each update holds the statistics lock (LLMutex is recursive) through any output, which also counts the record
+// (incrementCurrentCount): one thread at a time.
 void LLImageCompressionTester::updateCompressionStats(const F32 deltaTime)
 {
+    LLMutexLock lock(&mStatsMutex);
     mTotalTimeCompression += deltaTime;
 }
 
 void LLImageCompressionTester::updateCompressionStats(const S32 bytesCompress, const S32 bytesRaw)
 {
+    LLMutexLock lock(&mStatsMutex);
     mTotalBytesInCompression += bytesRaw;
     mRunBytesInCompression += bytesRaw;
     mTotalBytesOutCompression += bytesCompress;
@@ -645,18 +612,18 @@ void LLImageCompressionTester::updateCompressionStats(const S32 bytesCompress, c
 
 void LLImageCompressionTester::updateDecompressionStats(const F32 deltaTime)
 {
+    LLMutexLock lock(&mStatsMutex);
     mTotalTimeDecompression += deltaTime;
 }
 
 void LLImageCompressionTester::updateDecompressionStats(const S32 bytesIn, const S32 bytesOut)
 {
+    LLMutexLock lock(&mStatsMutex);
     mTotalBytesInDecompression += bytesIn;
     mRunBytesInDecompression += bytesIn;
     mTotalBytesOutDecompression += bytesOut;
     mRunBytesOutDecompression += bytesOut;
-    //if (mRunBytesInDecompression > (1000000))
     if (mRunBytesOutDecompression > (10000000))
-    //if ((mTotalTimeDecompression - mRunTimeDecompression) >= (5.0f))
     {
         // Output everything
         outputTestResults();
@@ -668,6 +635,6 @@ void LLImageCompressionTester::updateDecompressionStats(const S32 bytesIn, const
 }
 
 //----------------------------------------------------------------------------------------------
-// End of LLTexturePipelineTester
+// End of LLImageCompressionTester
 //----------------------------------------------------------------------------------------------
 

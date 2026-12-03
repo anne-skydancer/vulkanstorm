@@ -27,7 +27,6 @@
 #include "linden_common.h"
 
 #include "llimageworker.h"
-#include "llimagedxt.h"
 #include "threadpool.h"
 #include "llimagefpstate.h"
 
@@ -126,7 +125,11 @@ LLImageDecodeThread::LLImageDecodeThread(bool /*threaded*/)
 
 //virtual
 LLImageDecodeThread::~LLImageDecodeThread()
-{}
+{
+    // Join the workers while the members their tasks use (mInFlight) are still alive: the pool is the first member
+    // declared, so it would otherwise be destroyed, and its threads joined, after them.
+    shutdown();
+}
 
 // MAIN THREAD
 // virtual

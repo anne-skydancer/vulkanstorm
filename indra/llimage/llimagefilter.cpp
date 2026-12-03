@@ -36,22 +36,14 @@
 #include "llsdserialize.h"
 #include "llstring.h"
 
+#include <cstdlib>
+
 //---------------------------------------------------------------------------
 // LLImageFilter
 //---------------------------------------------------------------------------
 
 LLImageFilter::LLImageFilter(const std::string& file_path) :
-    mFilterData(LLSD::emptyArray()),
-    mImage(NULL),
-    mHistoRed(NULL),
-    mHistoGreen(NULL),
-    mHistoBlue(NULL),
-    mHistoBrightness(NULL),
-    mStencilBlendMode(STENCIL_BLEND_MODE_BLEND),
-    mStencilShape(STENCIL_SHAPE_UNIFORM),
-    mStencilGamma(1.0),
-    mStencilMin(0.0),
-    mStencilMax(1.0)
+    mFilterData(LLSD::emptyArray())
 {
     // Load filter description from file
     llifstream filter_xml(file_path.c_str());
@@ -64,14 +56,7 @@ LLImageFilter::LLImageFilter(const std::string& file_path) :
     }
 }
 
-LLImageFilter::~LLImageFilter()
-{
-    mImage = NULL;
-    ll_aligned_free_16(mHistoRed);
-    ll_aligned_free_16(mHistoGreen);
-    ll_aligned_free_16(mHistoBlue);
-    ll_aligned_free_16(mHistoBrightness);
-}
+LLImageFilter::~LLImageFilter() = default;
 
 /*
  *TODO
@@ -87,20 +72,20 @@ LLImageFilter::~LLImageFilter()
 void LLImageFilter::executeFilter(LLPointer<LLImageRaw> raw_image)
 {
     mImage = raw_image;
+    mHistogramValid = false; // a new image: the histogram is computed again when a filter needs it
 
     LLImageDataSharedLock lock(mImage); // <FS:Beq> FIRE-34564 Bugsplat SHARED vs EXCLUSIVE lock conflict
 
-    //std::cout << "Filter : size = " << mFilterData.size() << std::endl;
+    // Every filter reads and writes the red, green and blue of each pixel
+    if (mImage.isNull() || !mImage->getData() || mImage->getComponents() < 3)
+    {
+        LL_WARNS() << "Filters need an RGB or RGBA image" << LL_ENDL;
+        return;
+    }
+
     for (S32 i = 0; i < mFilterData.size(); ++i)
     {
         std::string filter_name = mFilterData[i][0].asString();
-        // Dump out the filter values (for debug)
-        //std::cout << "Filter : name = " << mFilterData[i][0].asString() << ", params = ";
-        //for (S32 j = 1; j < mFilterData[i].size(); ++j)
-        //{
-        //    std::cout << mFilterData[i][j].asString() << ", ";
-        //}
-        //std::cout << std::endl;
 
         if (filter_name == "stencil")
         {
@@ -222,9 +207,9 @@ void LLImageFilter::executeFilter(LLPointer<LLImageRaw> raw_image)
         else if (filter_name == "blur")
         {
             LLMatrix3 kernel;
-            for (S32 i = 0; i < NUM_VALUES_IN_MAT3; i++)
+            for (S32 k = 0; k < NUM_VALUES_IN_MAT3; k++)
                 for (S32 j = 0; j < NUM_VALUES_IN_MAT3; j++)
-                    kernel.mMatrix[i][j] = 1.0;
+                    kernel.mMatrix[k][j] = 1.0;
             convolve(kernel,true,false);
         }
         else if (filter_name == "sharpen")
@@ -380,10 +365,17 @@ void LLImageFilter::convolve(const LLMatrix3 &kernel, bool normalize, bool abs_v
         kernel_min = 0.0;
     }
     F32 kernel_range = kernel_max - kernel_min;
+    normalize = normalize && kernel_range > 0.f; // a kernel that sums to nothing cannot be normalised
 
     // Allocate temporary buffers and initialize algorithm's data
     S32 width  = mImage->getWidth();
     S32 height = mImage->getHeight();
+
+    // The first and last rows and columns are set apart below: they must be distinct
+    if (width < 2 || height < 2)
+    {
+        return;
+    }
 
     U8* dst_data = mImage->getData();
 
@@ -486,7 +478,7 @@ void LLImageFilter::convolve(const LLMatrix3 &kernel, bool normalize, bool abs_v
     // Last line
     for (S32 i = 0; i < width; i++)
     {
-        blendStencil(getStencilAlpha(i,0), dst_data, 0, 0, 0);
+        blendStencil(getStencilAlpha(i,height-1), dst_data, 0, 0, 0);
         dst_data += components;
     }
 }
@@ -555,7 +547,7 @@ void LLImageFilter::setStencil(EStencilShape shape, EStencilBlendMode mode, F32 
     // We compute each systematically, though, clearly, values are meaningless when the shape doesn't correspond to the parameters
     mStencilCenterX = (S32)(mImage->getWidth()  + params[0] * (F32)(mImage->getHeight()))/2;
     mStencilCenterY = (S32)(mImage->getHeight() + params[1] * (F32)(mImage->getHeight()))/2;
-    mStencilWidth = (S32)(params[2] * (F32)(mImage->getHeight()))/2;
+    mStencilWidth = llmax(std::abs((S32)(params[2] * (F32)(mImage->getHeight()))/2), 1); // used squared; not 0
     mStencilGamma = (params[3] <= 0.0f ? 1.0f : params[3]);
 
     mStencilWavelength = (params[0] <= 0.0f ? 10.0f : params[0] * (F32)(mImage->getHeight()) / 2.0f);
@@ -569,6 +561,10 @@ void LLImageFilter::setStencil(EStencilShape shape, EStencilBlendMode mode, F32 
     mStencilGradX  = end_x - mStencilStartX;
     mStencilGradY  = end_y - mStencilStartY;
     mStencilGradN  = mStencilGradX*mStencilGradX + mStencilGradY*mStencilGradY;
+    if (mStencilGradN <= 0.f)
+    {
+        mStencilGradN = 1.f; // a gradient with no length: alpha is 0 everywhere, the whole image takes the minimum
+    }
 }
 
 F32 LLImageFilter::getStencilAlpha(S32 i, S32 j)
@@ -601,61 +597,31 @@ F32 LLImageFilter::getStencilAlpha(S32 i, S32 j)
 // Histograms
 //============================================================================
 
-U32* LLImageFilter::getBrightnessHistogram()
+const U32* LLImageFilter::getBrightnessHistogram()
 {
-    if (!mHistoBrightness)
+    if (!mHistogramValid)
     {
         computeHistograms();
     }
-    return mHistoBrightness;
+    return mHistoBrightness.data();
 }
 
 void LLImageFilter::computeHistograms()
 {
     const S32 components = mImage->getComponents();
-    llassert( components >= 1 && components <= 4 );
 
-    // Allocate memory for the histograms
-    if (!mHistoRed)
-    {
-        mHistoRed = (U32*) ll_aligned_malloc_16(256*sizeof(U32));
-    }
-    if (!mHistoGreen)
-    {
-        mHistoGreen = (U32*) ll_aligned_malloc_16(256*sizeof(U32));
-    }
-    if (!mHistoBlue)
-    {
-        mHistoBlue = (U32*) ll_aligned_malloc_16(256*sizeof(U32));
-    }
-    if (!mHistoBrightness)
-    {
-        mHistoBrightness = (U32*) ll_aligned_malloc_16(256*sizeof(U32));
-    }
-
-    // Initialize them
-    for (S32 i = 0; i < 256; i++)
-    {
-        mHistoRed[i] = 0;
-        mHistoGreen[i] = 0;
-        mHistoBlue[i] = 0;
-        mHistoBrightness[i] = 0;
-    }
-
-    // Compute them
+    mHistoBrightness.fill(0);
     S32 pixels = mImage->getWidth() * mImage->getHeight();
-    U8* dst_data = mImage->getData();
+    const U8* dst_data = mImage->getData();
     for (S32 i = 0; i < pixels; i++)
     {
-        mHistoRed[dst_data[VRED]]++;
-        mHistoGreen[dst_data[VGREEN]]++;
-        mHistoBlue[dst_data[VBLUE]]++;
         // Note: this is a very simple shorthand for brightness but it's OK for our use
         S32 brightness = ((S32)(dst_data[VRED]) + (S32)(dst_data[VGREEN]) + (S32)(dst_data[VBLUE])) / 3;
         mHistoBrightness[brightness]++;
         // next pixel...
         dst_data += components;
     }
+    mHistogramValid = true;
 }
 
 //============================================================================
@@ -769,7 +735,7 @@ void LLImageFilter::filterGamma(F32 gamma, const LLColor3& alpha)
 void LLImageFilter::filterLinearize(F32 tail, const LLColor3& alpha)
 {
     // Get the histogram
-    U32* histo = getBrightnessHistogram();
+    const U32* histo = getBrightnessHistogram();
 
     // Compute cumulated histogram
     U32 cumulated_histo[256];
@@ -785,23 +751,32 @@ void LLImageFilter::filterLinearize(F32 tail, const LLColor3& alpha)
     U32 min_c = (U32)((F32)(total) * tail);
     U32 max_c = (U32)((F32)(total) * (1.0 - tail));
 
-    // Find min and max values
+    // Find min and max values. Both stay in the table: when the darkest value alone holds more than max_c pixels
+    // (a mostly black image), max_v stops at 0 instead of reading before the table.
     S32 min_v = 0;
-    while (cumulated_histo[min_v] < min_c)
+    while (min_v < 255 && cumulated_histo[min_v] < min_c)
     {
         min_v++;
     }
     S32 max_v = 255;
-    while (cumulated_histo[max_v] > max_c)
+    while (max_v > 0 && cumulated_histo[max_v] > max_c)
     {
         max_v--;
+    }
+
+    // Nearly the whole image is at the darkest level (more than 1 - tail of it black, or black and one level above):
+    // there is no range to stretch, and the binary split below, with nothing below its level, would turn every pixel
+    // white. The image is left as it is, as other autocontrast tools do.
+    if (max_v == 0)
+    {
+        return;
     }
 
     // Compute linear lookup table
     U8 linear_red_lut[256]{};
     U8 linear_green_lut[256]{};
     U8 linear_blue_lut[256]{};
-    if (max_v == min_v)
+    if (max_v <= min_v)
     {
         // Degenerated binary split case
         for (S32 i = 0; i < 256; i++)
@@ -839,7 +814,7 @@ void LLImageFilter::filterEqualize(S32 nb_classes, const LLColor3& alpha)
     nb_classes = llclampb(nb_classes);
 
     // Get the histogram
-    U32* histo = getBrightnessHistogram();
+    const U32* histo = getBrightnessHistogram();
 
     // Compute cumulated histogram
     U32 cumulated_histo[256];

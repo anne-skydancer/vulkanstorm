@@ -85,7 +85,6 @@ constexpr S32 HTTP_PACKET_SIZE = 1496;
 class LLImageFormatted;
 class LLImageRaw;
 class LLColor4U;
-class LLColor3;
 
 typedef enum e_image_codec
 {
@@ -129,7 +128,7 @@ class LLImageBase
 :   public LLThreadSafeRefCount
 {
 protected:
-    virtual ~LLImageBase();
+    ~LLImageBase() override;
 
     virtual void deleteData();
     virtual U8* allocateData(S32 size = -1);
@@ -176,25 +175,21 @@ public:
     static U64 getNonFatalAllocationFailureCount();
     // </FS:Beq>
 
-    // Function for calculating the download priority for textures
-    // <= 0 priority means that there's no need for more data.
-    static F32 calc_download_priority(F32 virtual_size, F32 visible_area, S32 bytes_sent);
-
     static EImageCodec getCodecFromExtension(const std::string& exten);
 
     //static LLTrace::MemStatHandle sMemStat;
 
 private:
-    U8 *mData;
-    S32 mDataSize;
+    U8 *mData = nullptr;
+    S32 mDataSize = 0;
 
-    U16 mWidth;
-    U16 mHeight;
+    U16 mWidth = 0;
+    U16 mHeight = 0;
 
-    S8 mComponents;
+    S8 mComponents = 0;
 
-    bool mBadBufferAllocation;
-    bool mAllowOverSize;
+    bool mBadBufferAllocation = false;
+    bool mAllowOverSize = false;
 
     // <FS:Beq> [FIRE-36494] Image allocation failure telemetry
     // Registration can occur after image worker threads have started.
@@ -221,7 +216,7 @@ public:
     static void addAllocationError();
     static U32 getAllocationErrors();
 private:
-    static U32 sAllocationErrors;
+    static std::atomic<U32> sAllocationErrors; // any thread that allocates an image adds to it
     // </FS:ND>
 };
 
@@ -232,19 +227,17 @@ using LLImageDataSharedLock = LLImageBase::DataLock<true>;
 class LLImageRaw : public LLImageBase
 {
 protected:
-    /*virtual*/ ~LLImageRaw();
+    ~LLImageRaw() override;
 
 public:
     LLImageRaw();
     LLImageRaw(U16 width, U16 height, S8 components);
     LLImageRaw(const U8* data, U16 width, U16 height, S8 components);
     LLImageRaw(U8 *data, U16 width, U16 height, S8 components, bool no_copy = false);
-    // Construct using createFromFile (used by tools)
-    //LLImageRaw(const std::string& filename, bool j2c_lowest_mip_only = false);
 
-    /*virtual*/ void deleteData();
-    /*virtual*/ U8* allocateData(S32 size = -1);
-    /*virtual*/ U8* reallocateData(S32 size);
+    void deleteData() override;
+    U8* allocateData(S32 size = -1) override;
+    U8* reallocateData(S32 size) override;
 
     // use in conjunction with "no_copy" constructor to release data pointer before deleting
     // so that deletion of this LLImageRaw will not free the memory at the "data" parameter
@@ -267,23 +260,17 @@ public:
     // if the alpha channel is all 100% opaque, delete it
     // returns true if alpha channel was deleted
     bool optimizeAwayAlpha();
-    // Create an alpha channel if this image doesn't have one
-    bool makeAlpha();
 
     static S32 biasedDimToPowerOfTwo(S32 curr_dim, S32 max_dim = MAX_IMAGE_SIZE);
     static S32 expandDimToPowerOfTwo(S32 curr_dim, S32 max_dim = MAX_IMAGE_SIZE);
     static S32 contractDimToPowerOfTwo(S32 curr_dim, S32 min_dim = MIN_IMAGE_SIZE);
     void expandToPowerOfTwo(S32 max_dim = MAX_IMAGE_SIZE, bool scale_image = true);
-    void contractToPowerOfTwo(S32 max_dim = MAX_IMAGE_SIZE, bool scale_image = true);
     void biasedScaleToPowerOfTwo(S32 max_dim = MAX_IMAGE_SIZE);
     bool scale(S32 new_width, S32 new_height, bool scale_image = true);
     LLPointer<LLImageRaw> scaled(S32 new_width, S32 new_height);
 
     // Fill the buffer with a constant color
     void fill( const LLColor4U& color );
-
-    // Multiply this raw image by the given color
-    void tint( const LLColor3& color );
 
     // Copy operations
 
@@ -310,49 +297,26 @@ public:
     // Src and dst can be any size.  Src and dst have same number of components.
     void copyScaled( const LLImageRaw* src );
 
-
-    // Composite operations
-
-    // Src and dst can be any size.  Src and dst can each have 3 or 4 components.
-    void composite( const LLImageRaw* src );
-
-    // Emissive operations used by minimap
-    // Roughly emulates GLTF emissive texture, but is not GLTF-compliant
-    // *TODO: Remove in favor of shader
-    void addEmissive(LLImageRaw* src);
-    void addEmissiveScaled(LLImageRaw* src);
-    void addEmissiveUnscaled(LLImageRaw* src);
 protected:
-    // Src and dst can be any size.  Src has 4 components.  Dst has 3 components.
-    void compositeScaled4onto3( const LLImageRaw* src );
-
-    // Src and dst are same size.  Src has 4 components.  Dst has 3 components.
-    void compositeUnscaled4onto3( const LLImageRaw* src );
-
     // Src and dst can be any size.  Src has 3 components.  Dst has 4 components.
     void copyScaled3onto4( const LLImageRaw* src );
 
     // Src and dst can be any size.  Src has 4 components.  Dst has 3 components.
     void copyScaled4onto3( const LLImageRaw* src );
 
-    // Create an image from a local file (generally used in tools)
-    //bool createFromFile(const std::string& filename, bool j2c_lowest_mip_only = false);
-
-    void copyLineScaled( const U8* in, U8* out, S32 in_pixel_len, S32 out_pixel_len, S32 in_pixel_step, S32 out_pixel_step );
-    void compositeRowScaled4onto3( const U8* in, U8* out, S32 in_pixel_len, S32 out_pixel_len );
-
-    static U8 fastFractionalMult(U8 a, U8 b);
-
     void setDataAndSize(U8 *data, S32 width, S32 height, S8 components) ;
 
 public:
-    static S32 sRawImageCount;
+    // The LLImageRaw objects alive (statistics); images are made and freed on every thread.
+    static S32 getRawImageCount() { return sRawImageCount.load(std::memory_order_relaxed); }
     // <FS:Techwolf Lupindo> texture comment metadata reader
     std::string mComment;
     // </FS:Techwolf Lupindo>
 
 private:
-    static bool validateSrcAndDst(std::string func, const LLImageRaw* src, const LLImageRaw* dst);
+    static bool validateSrcAndDst(std::string_view func, const LLImageRaw* src, const LLImageRaw* dst);
+
+    static std::atomic<S32> sRawImageCount;
 };
 
 // Compressed representation of image.
@@ -366,19 +330,22 @@ public:
     static LLImageFormatted* createFromMimeType(std::string_view mimetype);
     static S8 getCodecFromMimeType(std::string_view mimetype);
 
+    // The bytes held by every formatted image, for the FORMATTED_MEM statistic.
+    static S64 getGlobalFormattedMemory() { return sGlobalFormattedMemory.load(std::memory_order_relaxed); }
+
 protected:
-    /*virtual*/ ~LLImageFormatted();
+    ~LLImageFormatted() override;
 
 public:
     LLImageFormatted(S8 codec);
 
     // LLImageBase
-    /*virtual*/ void deleteData();
-    /*virtual*/ U8* allocateData(S32 size = -1);
-    /*virtual*/ U8* reallocateData(S32 size);
+    void deleteData() override;
+    U8* allocateData(S32 size = -1) override;
+    U8* reallocateData(S32 size) override;
 
-    /*virtual*/ void dump();
-    /*virtual*/ void sanityCheck();
+    void dump() override;
+    void sanityCheck() override;
 
     // New methods
     // subclasses must return a prefered file extension (lowercase without a leading dot)
@@ -408,8 +375,6 @@ public:
     virtual bool encode(const LLImageRaw* raw_image, F32 encode_time) = 0;
 
     S8 getCodec() const;
-    bool isDecoding() const { return mDecoding; }
-    bool isDecoded()  const { return mDecoded; }
     void setDiscardLevel(S8 discard_level) { mDiscardLevel = discard_level; }
     S8 getDiscardLevel() const { return mDiscardLevel; }
     S8 getLevels() const { return mLevels; }
@@ -422,15 +387,19 @@ public:
 protected:
     bool copyData(U8 *data, S32 size); // calls updateData()
 
+private:
+    // Brings this image's share of sGlobalFormattedMemory to its current data size. Every path that changes the
+    // data ends with it, so nested calls (allocateData calls deleteData) count each byte once.
+    void updateFormattedMemory();
+
+    static std::atomic<S64> sGlobalFormattedMemory; // changed by the decode threads too
+    S32 mCountedSize = 0; // this image's share of sGlobalFormattedMemory
+
 protected:
     S8 mCodec;
-    S8 mDecoding;
-    S8 mDecoded;  // unused, but changing LLImage layout requires recompiling static Mac/Linux libs. 2009-01-30 JC
-    S8 mDiscardLevel;   // Current resolution level worked on. 0 = full res, 1 = half res, 2 = quarter res, etc...
-    S8 mLevels;         // Number of resolution levels in that image. Min is 1. 0 means unknown.
-
-public:
-    static S32 sGlobalFormattedMemory;
+    S8 mDecoding = 0;
+    S8 mDiscardLevel = -1;  // Current resolution level worked on. 0 = full res, 1 = half res, 2 = quarter res, etc...
+    S8 mLevels = 0;         // Number of resolution levels in that image. Min is 1. 0 means unknown.
 };
 
 #endif
