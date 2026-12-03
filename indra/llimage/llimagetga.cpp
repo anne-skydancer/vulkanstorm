@@ -622,7 +622,11 @@ bool LLImageTGA::decodeColorMap( LLImageRaw* raw_image, bool rle, bool flipped )
             return false;
         }
 
-        raw_image->verticalFlip();
+        // As decodeTruecolor: the rows are in the file's order, which a top origin reverses.
+        if (flipped)
+        {
+            raw_image->verticalFlip();
+        }
     }
     else
     {
