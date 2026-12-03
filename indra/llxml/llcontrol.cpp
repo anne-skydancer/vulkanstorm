@@ -529,7 +529,7 @@ eControlType LLControlGroup::typeStringToEnum(const std::string& typestr)
     {
         if(mTypeString[i] == typestr) return (eControlType)i;
     }
-    return (eControlType)-1;
+    return TYPE_COUNT; // not a type: -1 was outside the enumeration, and typeEnumToString indexed the table with it
 }
 
 eSanityType LLControlGroup::sanityTypeStringToEnum(const std::string& sanitystr)
@@ -1232,6 +1232,15 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
                 }
             }
 
+            const eControlType type = typeStringToEnum(control_map["Type"].asString());
+            if (type == TYPE_COUNT)
+            {
+                // a control of no known type would be saved by indexing the type names out of bounds
+                LL_WARNS("Settings") << "Control " << name << " in " << filename << " has an unknown type \""
+                                     << control_map["Type"].asString() << "\"; ignored." << LL_ENDL;
+                continue;
+            }
+
             std::string comment = control_map["Comment"].asString();
             if (!error_when_no_comment
                 && !set_default_values
@@ -1249,7 +1258,7 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
             }
 
             declareControl(name,
-                           typeStringToEnum(control_map["Type"].asString()),
+                           type,
                            control_map["Value"],
                            comment,
                            sanityTypeStringToEnum(control_map["SanityCheckType"].asString()),
