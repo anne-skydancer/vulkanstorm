@@ -51,7 +51,7 @@ LLImageCompressionTester* LLImageJ2C::makeTester()
         return nullptr;
     }
     static std::mutex creation;
-    std::lock_guard lock(creation);
+    std::scoped_lock lock(creation);
     static bool made = false;
     if (!made)
     {
