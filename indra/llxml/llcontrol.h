@@ -329,7 +329,7 @@ public:
     void    resetToDefaults();
     void    incrCount(std::string_view name);
 
-    bool    mSettingsProfile;
+    bool    mSettingsProfile = false;
 };
 
 
@@ -386,9 +386,7 @@ private:
         // Add a listener to the controls signal...
         // NOTE: All listeners connected to 0 group, for guaranty that variable handlers (gSavedSettings) call last
         mConnection = controlp->getSignal()->connect(0,
-            std::bind(&LLControlCache<T>::handleValueChange, this, std::placeholders::_2)
-            );
-        mType = controlp->type();
+            [this](LLControlVariable*, const LLSD& new_value, const LLSD&) { handleValueChange(new_value); });
     }
     bool declareTypedControl(LLControlGroup& group,
                             const std::string& name,
@@ -417,7 +415,7 @@ private:
 
 private:
     T                           mCachedValue;
-    eControlType                mType;
+    eControlType                mType = TYPE_COUNT; // set by bindToControl before the value is first read
     boost::signals2::scoped_connection  mConnection;
 };
 

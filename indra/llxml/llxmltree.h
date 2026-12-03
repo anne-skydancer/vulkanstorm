@@ -73,7 +73,7 @@ public:
     static LLStdStringTable sAttributeKeys;
 
 protected:
-    LLXmlTreeNode* mRoot;
+    LLXmlTreeNode* mRoot = nullptr;
 
     // local
     LLStdStringTable mNodeNames;
@@ -215,9 +215,9 @@ protected:
 
 protected:
     LLXmlTree*      mTree;
-    LLXmlTreeNode*  mRoot;
-    LLXmlTreeNode*  mCurrent;
-    bool            mKeepContents;
+    LLXmlTreeNode*  mRoot = nullptr;
+    LLXmlTreeNode*  mCurrent = nullptr;
+    bool            mKeepContents = false;
 };
 
 #endif  // LL_LLXMLTREE_H

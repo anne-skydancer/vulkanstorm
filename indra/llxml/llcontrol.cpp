@@ -446,8 +446,7 @@ const std::string LLControlGroup::mSanityTypeString[SANITY_TYPE_COUNT] = { "None
                                                                           };
 
 LLControlGroup::LLControlGroup(const std::string& name)
-:   LLInstanceTracker<LLControlGroup, std::string>(name),
-    mSettingsProfile(false)
+:   LLInstanceTracker<LLControlGroup, std::string>(name)
 {
 
     if (NULL != getenv("LL_SETTINGS_PROFILE"))

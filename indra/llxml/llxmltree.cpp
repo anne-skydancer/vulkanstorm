@@ -45,8 +45,7 @@
 LLStdStringTable LLXmlTree::sAttributeKeys(1024);
 
 LLXmlTree::LLXmlTree()
-    : mRoot( NULL ),
-      mNodeNames(512)
+    : mNodeNames(512)
 {
 }
 
@@ -485,10 +484,7 @@ std::string LLXmlTreeNode::getTextContents()
 // LLXmlTreeParser
 
 LLXmlTreeParser::LLXmlTreeParser(LLXmlTree* tree)
-    : mTree(tree),
-      mRoot( NULL ),
-      mCurrent( NULL ),
-      mKeepContents(false)
+    : mTree(tree)
 {
 }
 

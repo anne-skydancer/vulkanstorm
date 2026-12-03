@@ -128,8 +128,8 @@ public:
 
 
 protected:
-    XML_Parser      mParser;
-    int             mDepth;
+    XML_Parser      mParser = nullptr;
+    int             mDepth = 0;
     std::string     mAuxErrorString;
 };
 

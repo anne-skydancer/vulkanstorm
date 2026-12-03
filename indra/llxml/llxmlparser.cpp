@@ -36,9 +36,6 @@
 
 
 LLXmlParser::LLXmlParser()
-    :
-    mParser( NULL ),
-    mDepth( 0 )
 {
     mAuxErrorString = "no error";
 
