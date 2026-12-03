@@ -30,6 +30,8 @@
 #include "llsd.h"
 #include "llimage.h"
 
+#include <array>
+
 class LLImageRaw;
 class LLColor4U;
 class LLColor3;
@@ -99,38 +101,36 @@ private:
     F32 getStencilAlpha(S32 i, S32 j);
 
     // Histograms
-    U32* getBrightnessHistogram();
+    const U32* getBrightnessHistogram();
     void computeHistograms();
 
     LLSD mFilterData;
     LLPointer<LLImageRaw> mImage;
 
-    // Histograms (if we ever happen to need them)
-    U32 *mHistoRed;
-    U32 *mHistoGreen;
-    U32 *mHistoBlue;
-    U32 *mHistoBrightness;
+    // Brightness histogram of mImage, computed when a filter first needs it
+    std::array<U32, 256> mHistoBrightness{};
+    bool mHistogramValid = false;
 
     // Current Stencil Settings
-    EStencilBlendMode mStencilBlendMode;
-    EStencilShape mStencilShape;
-    F32 mStencilMin;
-    F32 mStencilMax;
+    EStencilBlendMode mStencilBlendMode = STENCIL_BLEND_MODE_BLEND;
+    EStencilShape mStencilShape = STENCIL_SHAPE_UNIFORM;
+    F32 mStencilMin = 0.f;
+    F32 mStencilMax = 1.f;
 
-    S32 mStencilCenterX;
-    S32 mStencilCenterY;
-    S32 mStencilWidth;
-    F32 mStencilGamma;
+    S32 mStencilCenterX = 0;
+    S32 mStencilCenterY = 0;
+    S32 mStencilWidth = 1;
+    F32 mStencilGamma = 1.f;
 
-    F32 mStencilWavelength;
-    F32 mStencilSine;
-    F32 mStencilCosine;
+    F32 mStencilWavelength = 10.f;
+    F32 mStencilSine = 0.f;
+    F32 mStencilCosine = 1.f;
 
-    F32 mStencilStartX;
-    F32 mStencilStartY;
-    F32 mStencilGradX;
-    F32 mStencilGradY;
-    F32 mStencilGradN;
+    F32 mStencilStartX = 0.f;
+    F32 mStencilStartY = 0.f;
+    F32 mStencilGradX = 0.f;
+    F32 mStencilGradY = 0.f;
+    F32 mStencilGradN = 1.f;
 };
 
 
