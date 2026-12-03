@@ -349,7 +349,7 @@ int main()
     test_metadata(4096, 260, false, "4096 x 4096 x 260 is refused at the header read");
     {
         const Header header = readHeader(craft(64, 64, 260));
-        check(header.ok && static_cast<signed char>(header.components) == 4,
+        check(header.ok && static_cast<unsigned char>(header.components) == 4,
               "260 components in a byte, as LLImageBase stores them, read as 4");
     }
     test_metadata(64, 9, false, "9 components are refused at the header read");

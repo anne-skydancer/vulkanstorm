@@ -1000,9 +1000,9 @@ bool LLImageJ2COJ::getMetadata(LLImageJ2C &base)
         return false;
     }
 
-    // <Vulkanstorm> LLImageBase keeps the component count in a byte, where 260 components read as 4: refuse
-    // a count the viewer does not take (1 to MAX_IMAGE_COMPONENTS, llj2cdecodeguard.h) before anything is stored,
-    // as a header that does not read is, instead of letting it wrap.
+    // <Vulkanstorm> LLImageBase keeps the component count in a byte, where 260 components read as 4. A count the
+    // viewer does not take (1 to MAX_IMAGE_COMPONENTS, llj2cdecodeguard.h) is refused before anything is stored,
+    // like an unreadable header, instead of wrapping.
     if (!LLJ2CDecodeGuard::componentsSupported(components, MAX_IMAGE_COMPONENTS))
     {
         LL_WARNS("Texture") << "J2C header declares " << components << " components, refusing it" << LL_ENDL;

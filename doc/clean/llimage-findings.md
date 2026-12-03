@@ -88,9 +88,9 @@ every viewer build that runs tests (the build named the old unit-test target unt
 
 ## Part 2: style
 
-The 95 clang-tidy findings left in the baseline after part 1, rewritten one family per commit. The commits whose subject
+The 95 clang-tidy findings left in the baseline after part 1, rewritten one family per commit (one commit has two). The commits whose subject
 ends in "(style)" change only how the code is written, and the analysis compares their compiled code before and after;
-the two others change the code and are read line by line.
+the other three change the code and are read line by line.
 
 | Family | Count | How |
 |---|---|---|
@@ -101,11 +101,11 @@ the two others change the code and are read line by line.
 | `modernize-loop-convert` | 6 | The filter's 3×3 kernel loops walk rows and values with range-for. |
 | `bugprone-switch-missing-default-case` | 4 | An empty default that says why nothing else arrives. |
 | `modernize-use-default-member-init`, `-auto`, `-bool-literals`, `-override`, `-equals-default`, `-scoped-lock`, `-ranges` | 10 | As the fix-it writes them; the decode request's two flags start `false` in the class. |
-| `bugprone-empty-catch` | 1 | Marked with its reason: a throwing allocation-failure callback must not replace the original failure. |
-| `bugprone-signed-char-misuse` | 13 | Not style: an image's channel count becomes a `U8`, as `LLImageGL::getComponents` already is (12), and `calcDataSize` reads the default discard level of -1 as full size instead of shifting by -1 (1). clang-tidy's option for integer aliases cannot help: it only knows `typedef`, and `S8` is a `using`. |
+| `bugprone-empty-catch` | 1 | Marked with its reason: a throwing diagnostics callback must not replace the original allocation failure. |
+| `bugprone-signed-char-misuse` | 13 | Not style: an image's channel count becomes a `U8`, as `LLImageGL::getComponents` already is (12 findings), and `calcDataSize` reads the default discard level of -1 as full size instead of shifting by -1 (1 finding). clang-tidy's option for integer aliases cannot help: it only knows `typedef`, and `S8` is a `using`. |
 | `cppcoreguidelines-pro-type-member-init`, `performance-unnecessary-value-param` | 7 | Not style: the JPEG error managers and DXT headers are value-initialised; `executeFilter` moves its pointer. |
 
-Found by the audit of part 2: `LLImageBMP::encode` wrote the header of an image with more than 4 channels (a decoded
+Found by the audit of part 2: `LLImageBMP::encode` wrote the header of an image outside 1 to 4 channels (a decoded
 JPEG 2000 image can have up to 8) and left its pixels unwritten, so the file held whatever the buffer held. It now
 refuses such an image, as the TGA encoder already did. A test covers it and `calcDataSize(-1)`.
 
