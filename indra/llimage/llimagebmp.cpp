@@ -494,6 +494,12 @@ bool LLImageBMP::encode(const LLImageRaw* raw_image, F32 encode_time)
     LLImageDataLock lockOut(this);
 
     S32 src_components = raw_image->getComponents();
+    if (src_components < 1 || src_components > 4)
+    {
+        // a decoded JPEG 2000 image can have up to MAX_IMAGE_COMPONENTS; the pixels below would never be written
+        setLastError("LLImageBMP: only an image of 1 to 4 channels can be saved");
+        return false;
+    }
     S32 dst_components =  ( src_components < 3 ) ? 1 : 3;
 
     if( (2 == src_components) || (4 == src_components) )
@@ -616,7 +622,7 @@ bool LLImageBMP::encode(const LLImageRaw* raw_image, F32 encode_time)
                 src += src_components;
                 dst += 3;
                 break;
-            default:
+            default: // refused above
                 break;
             }
 

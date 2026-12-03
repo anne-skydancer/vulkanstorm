@@ -105,6 +105,10 @@ the two others change the code and are read line by line.
 | `bugprone-signed-char-misuse` | 13 | Not style: an image's channel count becomes a `U8`, as `LLImageGL::getComponents` already is (12), and `calcDataSize` reads the default discard level of -1 as full size instead of shifting by -1 (1). clang-tidy's option for integer aliases cannot help: it only knows `typedef`, and `S8` is a `using`. |
 | `cppcoreguidelines-pro-type-member-init`, `performance-unnecessary-value-param` | 7 | Not style: the JPEG error managers and DXT headers are value-initialised; `executeFilter` moves its pointer. |
 
+Found by the audit of part 2: `LLImageBMP::encode` wrote the header of an image with more than 4 channels (a decoded
+JPEG 2000 image can have up to 8) and left its pixels unwritten, so the file held whatever the buffer held. It now
+refuses such an image, as the TGA encoder already did. A test covers it and `calcDataSize(-1)`.
+
 Left in the baseline: `xup_yup` in the scaler (`modernize-use-default-member-init`), which the CI runner's clang-tidy
 flags although the constructor computes it from its arguments; clang-tidy 22 does not.
 

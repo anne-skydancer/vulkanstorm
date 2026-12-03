@@ -158,7 +158,7 @@ namespace
     // A deterministic image with smooth and detailed parts
     LLPointer<LLImageRaw> generated(S32 w, S32 h, S32 comps, U32 seed)
     {
-        LLPointer<LLImageRaw> raw = new LLImageRaw((U16)w, (U16)h, (S8)comps);
+        LLPointer<LLImageRaw> raw = new LLImageRaw((U16)w, (U16)h, (U8)comps);
         U8* p = raw->getData();
         U32 state = seed * 2654435761u + 12345u;
         for (S32 y = 0; p && y < h; ++y)

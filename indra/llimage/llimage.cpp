@@ -430,7 +430,7 @@ void LLImageBase::sanityCheck()
     if (mWidth > MAX_IMAGE_SIZE
         || mHeight > MAX_IMAGE_SIZE
         || mDataSize > (S32)MAX_IMAGE_DATA_SIZE
-        || mComponents > (S8)MAX_IMAGE_COMPONENTS
+        || mComponents > MAX_IMAGE_COMPONENTS
         )
     {
         // I think this is dead code anyway. Need to investigate later -Zi
