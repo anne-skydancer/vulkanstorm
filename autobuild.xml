@@ -1253,60 +1253,6 @@
         <key>description</key>
         <string>JPEG encoding, decoding library</string>
       </map>
-      <key>kdu</key>
-      <map>
-        <key>platforms</key>
-        <map>
-          <key>darwin64</key>
-          <map>
-            <key>archive</key>
-            <map>
-              <key>hash</key>
-              <string>68b1eae7b0f0b1c689f867ccc0045816</string>
-              <key>url</key>
-              <string>file:///opt/firestorm/kdu-8.6.1-darwin64-260220143.tar.bz2</string>
-            </map>
-            <key>name</key>
-            <string>darwin64</string>
-          </map>
-          <key>linux64</key>
-          <map>
-            <key>archive</key>
-            <map>
-              <key>hash</key>
-              <string>b06b152529a216491b954bc91850de0c</string>
-              <key>url</key>
-              <string>file:///opt/firestorm/kdu-8.6.1-linux64-260220142.tar.bz2</string>
-            </map>
-            <key>name</key>
-            <string>linux64</string>
-          </map>
-          <key>windows64</key>
-          <map>
-            <key>archive</key>
-            <map>
-              <key>hash</key>
-              <string>7b042bef7b06f122ac9755c02ee40f7d</string>
-              <key>url</key>
-              <string>file:///c:/cygwin/opt/firestorm/kdu-8.6.1-windows64-260220142.tar.bz2</string>
-            </map>
-            <key>name</key>
-            <string>windows64</string>
-          </map>
-        </map>
-        <key>license</key>
-        <string>Kakadu</string>
-        <key>license_file</key>
-        <string>LICENSES/kdu.txt</string>
-        <key>copyright</key>
-        <string>Kakadu software</string>
-        <key>version</key>
-        <string>8.6</string>
-        <key>name</key>
-        <string>kdu</string>
-        <key>description</key>
-        <string>JPEG2000 library by Kakadu</string>
-      </map>
       <key>libhunspell</key>
       <map>
         <key>platforms</key>
@@ -3832,7 +3778,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                 <array>
                   <string>--package</string>
                   <string>--platform darwin</string>
-                  <string>--kdu</string>
                 </array>
               </map>
               <key>configure</key>
@@ -3841,7 +3786,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                 <array>
                   <string>--platform darwin</string>
                   <string>--package</string>
-                  <string>--kdu</string>
                 </array>
               </map>
               <!-- FS:Ansariel: This will cause packages being installed twice
@@ -3879,7 +3823,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                 <key>options</key>
                 <array>
                   <string>--platform darwin</string>
-                  <string>--kdu</string>
                 </array>
               </map>
               <key>configure</key>
@@ -3887,7 +3830,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                 <key>options</key>
                 <array>
                   <string>--platform darwin</string>
-                  <string>--kdu</string>
                 </array>
               </map>
               <key>default</key>
@@ -3994,7 +3936,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--platform linux</string>
                   <string>--package</string>
                 </array>
@@ -4041,7 +3982,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--platform linux</string>
                 </array>
               </map>
@@ -4131,7 +4071,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                   <string>-A</string>
                   <string>${AUTOBUILD_WIN_VSPLATFORM|NOTWIN}</string>
                   <string>-DINSTALL_PROPRIETARY=FALSE</string>
-                  <string>-DUSE_KDU=FALSE</string>
                   <string>-DUSE_SOLOUD:BOOL=ON</string>
                   <string>-DUSE_OPENAL:BOOL=OFF</string>
                   <string>-DUSE_FMODSTUDIO:BOOL=OFF</string>
@@ -4211,7 +4150,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
                   <string>${AUTOBUILD_WIN_VSPLATFORM|NOTWIN}</string>
                   <string>-DUNATTENDED:BOOL=ON</string>
                   <string>-DINSTALL_PROPRIETARY=FALSE</string>
-                  <string>-DUSE_KDU=FALSE</string>
                   <string>-DUSE_SOLOUD:BOOL=ON</string>
                   <string>-DUSE_OPENAL:BOOL=OFF</string>
                   <string>-DUSE_FMODSTUDIO:BOOL=OFF</string>
@@ -4251,7 +4189,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4260,7 +4197,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4301,7 +4237,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4310,7 +4245,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4326,7 +4260,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4335,7 +4268,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4349,7 +4281,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>
@@ -4358,7 +4289,6 @@ Copyright (c) 2012, 2014, 2015, 2016 nghttp2 contributors</string>
               <map>
                 <key>options</key>
                 <array>
-                  <string>--kdu</string>
                   <string>--version</string>
                   <string>--platform windows</string>
                 </array>

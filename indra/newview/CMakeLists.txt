@@ -29,7 +29,6 @@ include(LLCA)
 include(LLCommon)
 include(LLCoreHttp)
 include(LLImage)
-include(LLKDU)
 include(LLPhysicsExtensions)
 include(LLPrimitive)
 include(LLWindow)
@@ -2430,7 +2429,7 @@ if (WINDOWS)
         list(APPEND COPY_INPUT_DEPENDENCIES
             ${SHARED_LIB_STAGING_DIR}/neoj2k.dll
             )
-    elseif (NOT USE_KDU)
+    else ()
         list(APPEND COPY_INPUT_DEPENDENCIES
             ${SHARED_LIB_STAGING_DIR}/openjp2.dll
             )

@@ -44,7 +44,7 @@ if(WINDOWS)
     if (USE_NEOJ2K AND NOT NEOJ2K_STATIC)
         set(release_files ${release_files} neoj2k.dll)
     elseif (USE_NEOJ2K) # static: nothing to copy
-    elseif (NOT USE_KDU)
+    else ()
         set(release_files ${release_files} openjp2.dll)
     endif ()
     # </FS:Ansariel>
@@ -267,12 +267,6 @@ else(WINDOWS)
     # or ARCH_PREBUILT_DIRS
     set(release_src_dir "${CMAKE_SOURCE_DIR}/../libraries/i686-linux/lib/release")
     set(release_files "")
-
-    set(debug_llkdu_src "")
-    set(debug_llkdu_dst "")
-    set(release_llkdu_src "")
-    set(release_llkdu_dst "")
-    set(relwithdebinfo_llkdu_dst "")
 endif(WINDOWS)
 
 

@@ -82,7 +82,6 @@ protected:
     friend class LLImageJ2CImpl;
     friend class LLImageJ2COJ;
     friend class LLImageJ2CNeo; // <Vulkanstorm> USE_NEOJ2K (llimagej2cneo)
-    friend class LLImageJ2CKDU;
     friend class LLImageCompressionTester;
     void decodeFailed();
     void updateRawDiscardLevel();
