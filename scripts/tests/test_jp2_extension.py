@@ -18,7 +18,8 @@ SOURCE = (ROOT / 'indra/llimage/llimage.cpp').read_text(encoding='utf-8')
 
 def extension_table():
     body = re.search(r'file_extensions\[\]\s*=\s*\{(.*?)\n\};', SOURCE, re.S).group(1)
-    return dict(re.findall(r'\{\s*"([^"]+)"\s*,\s*(IMG_CODEC_\w+)\s*\}', body))
+    # an entry with or without designated initialisers: { .exten = "bmp", .codec = IMG_CODEC_BMP }
+    return dict(re.findall(r'\{\s*(?:\.exten\s*=\s*)?"([^"]+)"\s*,\s*(?:\.codec\s*=\s*)?(IMG_CODEC_\w+)\s*\}', body))
 
 
 class Jp2ExtensionTest(unittest.TestCase):
