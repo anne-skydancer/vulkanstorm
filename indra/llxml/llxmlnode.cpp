@@ -152,17 +152,15 @@ LLXMLNodePtr LLXMLNode::deepCopy()
     LLXMLNodePtr newnode = LLXMLNodePtr(new LLXMLNode(*this));
     if (mChildren.notNull())
     {
-        for (LLXMLChildList::iterator iter = mChildren->map.begin();
-             iter != mChildren->map.end(); ++iter)
+        for (auto& [name, child] : mChildren->map)
         {
-            LLXMLNodePtr temp_ptr_for_gcc(iter->second->deepCopy());
+            LLXMLNodePtr temp_ptr_for_gcc(child->deepCopy());
             newnode->addChild(temp_ptr_for_gcc);
         }
     }
-    for (LLXMLAttribList::iterator iter = mAttributes.begin();
-         iter != mAttributes.end(); ++iter)
+    for (auto& [name, attribute] : mAttributes)
     {
-        LLXMLNodePtr temp_ptr_for_gcc(iter->second->deepCopy());
+        LLXMLNodePtr temp_ptr_for_gcc(attribute->deepCopy());
         newnode->addChild(temp_ptr_for_gcc);
     }
 
@@ -178,10 +176,8 @@ LLXMLNode::~LLXMLNode()
     // mess.
     if (mChildren.notNull())
     {
-        for (LLXMLChildList::iterator iter = mChildren->map.begin();
-             iter != mChildren->map.end(); ++iter)
+        for (auto& [name, child] : mChildren->map)
         {
-            LLXMLNodePtr child = iter->second;
             child->mParent = NULL;
             child->mNext = NULL;
             child->mPrev = NULL;
@@ -191,10 +187,8 @@ LLXMLNode::~LLXMLNode()
         mChildren->tail = NULL;
         mChildren = NULL;
     }
-    for (LLXMLAttribList::iterator iter = mAttributes.begin();
-         iter != mAttributes.end(); ++iter)
+    for (auto& [name, attr] : mAttributes)
     {
-        LLXMLNodePtr attr = iter->second;
         attr->mParent = NULL;
         attr->mNext = NULL;
         attr->mPrev = NULL;
@@ -2328,10 +2322,8 @@ void LLXMLNode::setDoubleValue(U32 length, const F64 *array, Encoding encoding, 
 std::string LLXMLNode::escapeXML(const std::string& xml)
 {
     std::string out;
-    for (std::string::size_type i = 0; i < xml.size(); ++i)
+    for (char c : xml)
     {
-        char c = xml[i];
-
         // <FS:ND> Skip invalid characters. There a s few more, but those would need inspecting of the UTF-8 sequence.
         // See http://en.wikipedia.org/wiki/Valid_characters_in_XML
         if( c >= 0 && c < 0x20 && c != 0x09 && c != 0x0A && c != 0x0D )

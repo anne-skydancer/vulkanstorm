@@ -721,15 +721,12 @@ LLSD LLControlGroup::asLLSD(bool diffs_only)
 {
     // Dump all stored values as LLSD
     LLSD result = LLSD::emptyArray();
-    for (ctrl_name_table_t::iterator iter = mNameTable.begin();
-         iter != mNameTable.end(); iter++)
+    for (auto& [name, control] : mNameTable)
     {
-        LLControlVariable *control = iter->second;
         if (!control || control->isType(TYPE_STRING) || (diffs_only && control->isDefault()))
         {
             continue;
         }
-        const std::string& name = iter->first;
         result[name] = getLLSD(name);
     }
     return result;
@@ -1057,20 +1054,18 @@ U32 LLControlGroup::saveToFile(const std::string& filename, bool nondefault_only
 {
     LLSD settings;
     int num_saved = 0;
-    for (ctrl_name_table_t::iterator iter = mNameTable.begin();
-         iter != mNameTable.end(); iter++)
+    for (auto& [name, control] : mNameTable)
     {
-        LLControlVariable* control = iter->second;
         if (!control)
         {
-            LL_WARNS("Settings") << "Tried to save invalid control: " << iter->first << LL_ENDL;
+            LL_WARNS("Settings") << "Tried to save invalid control: " << name << LL_ENDL;
         }
         else if( control->shouldSave(nondefault_only) )
         {
-            settings[iter->first]["Type"] = typeEnumToString(control->type());
-            settings[iter->first]["Comment"] = control->getComment();
-            settings[iter->first]["Value"] = control->getSaveValue();
-            settings[iter->first]["Backup"] = control->isBackupable();      // <FS:Zi> Backup Settings
+            settings[name]["Type"] = typeEnumToString(control->type());
+            settings[name]["Comment"] = control->getComment();
+            settings[name]["Value"] = control->getSaveValue();
+            settings[name]["Backup"] = control->isBackupable();      // <FS:Zi> Backup Settings
             ++num_saved;
         }
     }
@@ -1275,10 +1270,9 @@ void LLControlGroup::resetToDefaults()
 
 void LLControlGroup::applyToAll(ApplyFunctor* func)
 {
-    for (ctrl_name_table_t::iterator iter = mNameTable.begin();
-         iter != mNameTable.end(); iter++)
+    for (auto& [name, control] : mNameTable)
     {
-        func->apply(iter->first, iter->second);
+        func->apply(name, control);
     }
 }
 
