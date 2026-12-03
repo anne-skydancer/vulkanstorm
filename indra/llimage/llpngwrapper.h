@@ -29,39 +29,45 @@
 #include "png.h"
 #include "llimage.h"
 
+#include <string>
+#include <vector>
+
 class LLPngWrapper
 {
 public:
     LLPngWrapper();
-    virtual ~LLPngWrapper();
+    ~LLPngWrapper();
 
-public:
     struct ImageInfo
     {
-        U16 mWidth;
-        U16 mHeight;
-        S8  mComponents;
+        U16 mWidth = 0;
+        U16 mHeight = 0;
+        S8  mComponents = 0;
     };
 
-    bool isValidPng(U8* src);
-    bool readPng(U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop = NULL);
+    bool isValidPng(const U8* src, S32 size);
+    bool readPng(const U8* src, S32 dataSize, LLImageRaw* rawImage, ImageInfo *infop = NULL);
     bool writePng(const LLImageRaw* rawImage, U8* dst, size_t destSize);
-    U32  getFinalSize();
-    const std::string& getErrorMessage();
+    U32  getFinalSize() const;
+    const std::string& getErrorMessage() const;
 
-protected:
+private:
     void normalizeImage();
     void updateMetaData();
 
-private:
-
-    // Structure for writing/reading PNG data to/from memory
+    // Structures for reading/writing PNG data from/to memory
     // as opposed to using a file.
-    struct PngDataInfo
+    struct PngReadInfo
     {
-        U8 *mData;
-        U32 mOffset;
-        S32 mDataSize;
+        const U8* mData;
+        size_t mOffset;
+        size_t mDataSize;
+    };
+    struct PngWriteInfo
+    {
+        U8* mData;
+        size_t mOffset;
+        size_t mDataSize;
     };
 
     static void writeFlush(png_structp png_ptr);
@@ -71,25 +77,25 @@ private:
 
     void releaseResources();
 
-    png_structp mReadPngPtr;
-    png_infop mReadInfoPtr;
-    png_structp mWritePngPtr;
-    png_infop mWriteInfoPtr;
+    png_structp mReadPngPtr = nullptr;
+    png_infop mReadInfoPtr = nullptr;
+    png_structp mWritePngPtr = nullptr;
+    png_infop mWriteInfoPtr = nullptr;
 
-    U8 **mRowPointers;
+    std::vector<U8*> mRowPointers;
 
-    png_uint_32 mWidth;
-    png_uint_32 mHeight;
-    S32 mBitDepth;
-    S32 mColorType;
-    S32 mChannels;
-    S32 mInterlaceType;
-    S32 mCompressionType;
-    S32 mFilterMethod;
+    png_uint_32 mWidth = 0;
+    png_uint_32 mHeight = 0;
+    S32 mBitDepth = 0;
+    S32 mColorType = 0;
+    S32 mChannels = 0;
+    S32 mInterlaceType = 0;
+    S32 mCompressionType = 0;
+    S32 mFilterMethod = 0;
 
-    U32 mFinalSize;
+    U32 mFinalSize = 0;
 
-    F64 mGamma;
+    F64 mGamma = 0.0;
 
     std::string mErrorMessage;
 };

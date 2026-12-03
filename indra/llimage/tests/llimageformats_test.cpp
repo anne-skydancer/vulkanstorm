@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * @file llimageformats_test.cpp
- * @brief Characterisation tests for the TGA, BMP, DXT and JPEG readers on well-formed and malformed files built in memory, and
+ * @brief Characterisation tests for the TGA, BMP, DXT, JPEG and PNG readers on well-formed and malformed files built in memory, and
  *        for LLImageRaw::scale against digests of the original imlib2 scaler's output.
  */
 
@@ -11,10 +11,12 @@
 #include "../llimagebmp.h"
 #include "../llimagedxt.h"
 #include "../llimagejpeg.h"
+#include "../llimagepng.h"
 #include "../llimagetga.h"
 
 #include <cstring>
 #include <initializer_list>
+#include <iterator>
 #include <vector>
 
 namespace
@@ -54,6 +56,36 @@ namespace
     std::vector<U8> pixels(const LLImageRaw* raw)
     {
         return std::vector<U8>(raw->getData(), raw->getData() + raw->getDataSize());
+    }
+
+    // CRC-32 as PNG chunks use it
+    U32 crc32(const U8* p, size_t n)
+    {
+        U32 c = 0xFFFFFFFFu;
+        for (size_t i = 0; i < n; ++i)
+        {
+            c ^= p[i];
+            for (int k = 0; k < 8; ++k)
+            {
+                c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+            }
+        }
+        return c ^ 0xFFFFFFFFu;
+    }
+
+    // A PNG signature, an IHDR chunk for an 8-bit grey image of the given size, and the start of its data
+    std::vector<U8> png_header(U32 w, U32 h)
+    {
+        std::vector<U8> f = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13 };
+        const size_t type = f.size();
+        const U8 ihdr[] = { 'I', 'H', 'D', 'R', U8(w >> 24), U8(w >> 16), U8(w >> 8), U8(w),
+                            U8(h >> 24), U8(h >> 16), U8(h >> 8), U8(h), 8, 0, 0, 0, 0 };
+        f.insert(f.end(), std::begin(ihdr), std::end(ihdr));
+        const U32 crc = crc32(f.data() + type, sizeof(ihdr));
+        f.insert(f.end(), { U8(crc >> 24), U8(crc >> 16), U8(crc >> 8), U8(crc) });
+        // the header of an IDAT chunk: reading the image information stops there
+        f.insert(f.end(), { 0, 0, 0, 0, 'I', 'D', 'A', 'T' });
+        return f;
     }
 
     U8 pattern(U32 i)
@@ -379,5 +411,32 @@ namespace tut
         const std::vector<U8> long_marker = { 0xFF, 0xD8, 0xFF, 0xE1, 0xFF, 0xFF, 0x00, 0x00 };
         ensure("long marker refused", !load<LLImageJPEG>(long_marker)->updateData());
         ensure("not a JPEG", !load<LLImageJPEG>({ 1, 2, 3, 4 })->updateData());
+    }
+
+    // PNG: an encode decodes back to the same pixels; a width past 16 bits is refused (it was cut to 16 bits for the
+    // image while its rows were read at full width, past the buffer); a file shorter than the signature is refused
+    template<> template<>
+    void llimageformats_object_t::test<15>()
+    {
+        for (S8 components : { S8(3), S8(4) })
+        {
+            LLPointer<LLImageRaw> src = new LLImageRaw(7, 5, components);
+            for (S32 i = 0; i < src->getDataSize(); ++i)
+            {
+                src->getData()[i] = pattern(i);
+            }
+            LLPointer<LLImagePNG> p = new LLImagePNG();
+            ensure("encoded", p->encode(src, 0.f));
+            LLPointer<LLImageRaw> raw = decode<LLImagePNG>(std::vector<U8>(p->getData(), p->getData() + p->getDataSize()));
+            ensure("decoded", raw.notNull());
+            ensure("pixels", pixels(raw) == pixels(src));
+        }
+
+        LLPointer<LLImagePNG> small = load<LLImagePNG>(png_header(300, 2));
+        ensure("a header that fits is read", small->updateData());
+        ensure_equals("width", S32(small->getWidth()), 300);
+        ensure("width past 16 bits refused", !load<LLImagePNG>(png_header(70000, 1))->updateData());
+        ensure("height past 16 bits refused", !load<LLImagePNG>(png_header(1, 70000))->updateData());
+        ensure("short file refused", !load<LLImagePNG>({ 0x89, 'P', 'N' })->updateData());
     }
 }

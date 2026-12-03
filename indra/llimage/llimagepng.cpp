@@ -33,6 +33,9 @@
 #include "llpngwrapper.h"
 #include "llimagepng.h"
 
+#include <new>
+#include <vector>
+
 // ---------------------------------------------------------------------------
 // LLImagePNG
 // ---------------------------------------------------------------------------
@@ -41,9 +44,7 @@ LLImagePNG::LLImagePNG()
 {
 }
 
-LLImagePNG::~LLImagePNG()
-{
-}
+LLImagePNG::~LLImagePNG() = default;
 
 // Virtual
 // Parse PNG image information and set the appropriate
@@ -65,7 +66,7 @@ bool LLImagePNG::updateData()
 
         // Decode the PNG data and extract sizing information
         LLPngWrapper pngWrapper;
-        if (!pngWrapper.isValidPng(getData()))
+        if (!pngWrapper.isValidPng(getData(), getDataSize()))
         {
             setLastError("LLImagePNG data does not have a valid PNG header!");
             return false;
@@ -117,7 +118,7 @@ bool LLImagePNG::decode(LLImageRaw* raw_image, F32 decode_time)
 
     // Decode the PNG data into the raw image
     LLPngWrapper pngWrapper;
-    if (!pngWrapper.isValidPng(getData()))
+    if (!pngWrapper.isValidPng(getData(), getDataSize()))
     {
         setLastError("LLImagePNG data does not have a valid PNG header!");
         return false;
@@ -146,11 +147,17 @@ bool LLImagePNG::encode(const LLImageRaw* raw_image, F32 encode_time)
     // Image logical size
     setSize(raw_image->getWidth(), raw_image->getHeight(), raw_image->getComponents());
 
-    // Temporary buffer to hold the encoded image. Note: the final image
-    // size should be much smaller due to compression.
-    U32 bufferSize = getWidth() * getHeight() * getComponents() + 8192;
-    U8* tmpWriteBuffer = new(std::nothrow) U8[ bufferSize ];
-    if (!tmpWriteBuffer)
+    // Temporary buffer to hold the encoded image, even one that does not compress: every row with its filter byte,
+    // 1/64 more for deflate's stored blocks and the IDAT chunk headers (both well under that), and room for the
+    // other chunks.
+    const size_t row_data = (size_t)getHeight() * ((size_t)getWidth() * getComponents() + 1);
+    const size_t buffer_size = row_data + row_data / 64 + 8192;
+    std::vector<U8> buffer;
+    try
+    {
+        buffer.resize(buffer_size);
+    }
+    catch (const std::bad_alloc&)
     {
         setLastError("LLImagePNG::out of memory");
         return false;
@@ -158,21 +165,20 @@ bool LLImagePNG::encode(const LLImageRaw* raw_image, F32 encode_time)
 
     // Delegate actual encoding work to wrapper
     LLPngWrapper pngWrapper;
-    if (!pngWrapper.writePng(raw_image, tmpWriteBuffer, bufferSize))
+    if (!pngWrapper.writePng(raw_image, buffer.data(), buffer.size()))
     {
         setLastError(pngWrapper.getErrorMessage());
-        delete[] tmpWriteBuffer;
         return false;
     }
 
     // Resize internal buffer and copy from temp
-    U32 encodedSize = pngWrapper.getFinalSize();
-    if(allocateData(encodedSize))
-        memcpy(getData(), tmpWriteBuffer, encodedSize);
-    else
-        LL_WARNS() << "allocateData() failed." << LL_ENDL;
-
-    delete[] tmpWriteBuffer;
-
-    return (getData()!=NULL);
+    const U32 encoded_size = pngWrapper.getFinalSize();
+    U8* data = allocateData(encoded_size);
+    if (!data)
+    {
+        setLastError("LLImagePNG::out of memory");
+        return false;
+    }
+    memcpy(data, buffer.data(), encoded_size);
+    return true;
 }
