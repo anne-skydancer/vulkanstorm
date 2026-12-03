@@ -219,10 +219,10 @@ void bilinear_scale(const U8 *src, U32 srcW, U32 srcH, U32 srcStride, U8 *dst, U
                     const U8* pix = sptr + info.xpoints[x] * ch;
                     if (xa > 0)
                     {
-                        // The second weight applies to the same pixel, so a row without a vertical blend gets no
-                        // horizontal blend either: comp is the pixel itself.
+                        // A row without a vertical blend: the pixel and the next one, as imlib2 blends them
+                        // (xa > 0 only when the next pixel is in the row)
                         set_mul<ch>(comp, pix, 256 - xa);
-                        for (U32 c = 0; c < ch; ++c) comp[c] = (comp[c] + pix[c] * xa) >> 8;
+                        for (U32 c = 0; c < ch; ++c) comp[c] = (comp[c] + pix[ch + c] * xa) >> 8;
                         store<ch>(dptr, comp, 0);
                     }
                     else

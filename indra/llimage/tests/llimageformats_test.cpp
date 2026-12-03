@@ -295,16 +295,17 @@ namespace tut
         ensure("bad magic", !load<LLImageBMP>(not_bmp)->updateData());
     }
 
-    // Scaling up, down and mixed, for 1, 3 and 4 channels: the output matches the original imlib2 scaler's
+    // Scaling up, down and mixed, for 1, 3 and 4 channels: the output matches the original imlib2 scaler's, except
+    // where both axes scale up: there the rows without a vertical blend now blend each pixel with the next one
     template<> template<>
     void llimageformats_object_t::test<12>()
     {
         struct Case { S32 ch, sw, sh, dw, dh; U64 digest; };
         const Case cases[] = {
-            { 3, 7, 5, 16, 12, 0xa6e58cdcecec739fULL },
-            { 4, 3, 3, 8, 8, 0x4c213f3916ef168eULL },
-            { 1, 5, 4, 13, 9, 0x8375b83e26e20b94ULL },
-            { 3, 64, 64, 256, 128, 0x2038368ba4896389ULL },
+            { 3, 7, 5, 16, 12, 0x2c6b5ff63d81b89cULL },
+            { 4, 3, 3, 8, 8, 0xe423693408cdb941ULL },
+            { 1, 5, 4, 13, 9, 0xf37cd331e06bc9dfULL },
+            { 3, 64, 64, 256, 128, 0xe54adf8b855dc203ULL },
             { 3, 64, 48, 16, 12, 0xc8b571304e33d4ccULL },
             { 4, 33, 17, 7, 5, 0x86c48e879821e1f7ULL },
             { 1, 100, 80, 9, 11, 0x5800cc7c701534d0ULL },
