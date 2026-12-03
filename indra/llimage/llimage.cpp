@@ -533,7 +533,10 @@ U8* LLImageBase::allocateData(S32 size)
                     {
                         callback(failure_info);
                     }
-                    catch (...) // Diagnostics must not replace the original allocation failure.
+                    // Diagnostics must not replace the original allocation failure, and logging may fail too when
+                    // memory is short.
+                    // NOLINTNEXTLINE(bugprone-empty-catch)
+                    catch (...)
                     {
                     }
                 }
