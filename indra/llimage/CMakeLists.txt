@@ -72,6 +72,8 @@ if (LL_TESTS)
   # <Vulkanstorm> The decode pool against the real llimage (it was a unit test on stubs of LLImageBase and LLImageRaw;
   # a sanitizer build that checks dynamic types needs LLImageFormatted's type information, which stubs cannot give).
   LL_ADD_INTEGRATION_TEST(llimageworker "" "llimage;llfilesystem;llmath;llcommon")
+  # <Vulkanstorm> The TGA and BMP readers on files built in memory, and the scaler against digests of its original output
+  LL_ADD_INTEGRATION_TEST(llimageformats "" "llimage;llfilesystem;llmath;llcommon")
   if (USE_NEOJ2K)
     LL_ADD_INTEGRATION_TEST(llimagej2c_decode "" "llimage;llimagej2cneo;llfilesystem;llmath;llcommon")
     # the test writes its fixtures through OpenJPEG's names, which neo-j2k's compatibility headers map

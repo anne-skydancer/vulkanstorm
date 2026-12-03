@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * @file llimageformats_test.cpp
+ * @brief Characterisation tests for the TGA and BMP readers on well-formed and malformed files built in memory, and
+ *        for LLImageRaw::scale against digests of the original imlib2 scaler's output.
+ */
+
+#include "linden_common.h"
+#include "../test/lltut.h"
+#include "../llimage.h"
+#include "../llimagebmp.h"
+#include "../llimagetga.h"
+
+#include <cstring>
+#include <initializer_list>
+#include <vector>
+
+namespace
+{
+    // A TGA file: the 18-byte header, then the given body (ID field, color map and pixels, as the caller lays them).
+    std::vector<U8> tga(U8 type, U16 w, U16 h, U8 bpp, U8 descriptor, const std::vector<U8>& body, U8 id_length = 0,
+                        U8 map_type = 0, U16 map_length = 0, U8 map_depth = 0)
+    {
+        std::vector<U8> f = { id_length, map_type, type, 0, 0, U8(map_length), U8(map_length >> 8), map_depth,
+                              0, 0, 0, 0, U8(w), U8(w >> 8), U8(h), U8(h >> 8), bpp, descriptor };
+        f.insert(f.end(), body.begin(), body.end());
+        return f;
+    }
+
+    template<class Image>
+    LLPointer<Image> load(const std::vector<U8>& bytes)
+    {
+        LLPointer<Image> image = new Image();
+        U8* data = image->allocateData(static_cast<S32>(bytes.size()));
+        memcpy(data, bytes.data(), bytes.size());
+        return image;
+    }
+
+    // Decodes a file; null when the header or the pixels are refused.
+    template<class Image>
+    LLPointer<LLImageRaw> decode(const std::vector<U8>& bytes)
+    {
+        LLPointer<Image> image = load<Image>(bytes);
+        if (!image->updateData())
+        {
+            return nullptr;
+        }
+        LLPointer<LLImageRaw> raw = new LLImageRaw();
+        return image->decode(raw, 0.f) ? raw : nullptr;
+    }
+
+    std::vector<U8> pixels(const LLImageRaw* raw)
+    {
+        return std::vector<U8>(raw->getData(), raw->getData() + raw->getDataSize());
+    }
+
+    U8 pattern(U32 i)
+    {
+        return U8((i * 2654435761u) >> 23);
+    }
+
+    U64 fnv1a(const LLImageRaw* raw)
+    {
+        U64 h = 14695981039346656037ull;
+        for (S32 i = 0; i < raw->getDataSize(); ++i)
+        {
+            h ^= raw->getData()[i];
+            h *= 1099511628211ull;
+        }
+        return h;
+    }
+
+    // Six 24-bit pixels as a TGA stores them (BGR), and the same pixels as LLImageRaw holds them (RGB)
+    const std::vector<U8> BGR6 = { 1, 2, 3, 11, 12, 13, 21, 22, 23, 31, 32, 33, 41, 42, 43, 51, 52, 53 };
+    const std::vector<U8> RGB6 = { 3, 2, 1, 13, 12, 11, 23, 22, 21, 33, 32, 31, 43, 42, 41, 53, 52, 51 };
+}
+
+namespace tut
+{
+    struct llimageformats_test
+    {
+        llimageformats_test() { LLImage::initClass(); }
+        ~llimageformats_test() { LLImage::cleanupClass(); }
+    };
+
+    typedef test_group<llimageformats_test> llimageformats_t;
+    typedef llimageformats_t::object llimageformats_object_t;
+    tut::llimageformats_t tut_llimageformats("LLImageFormats");
+
+    // Uncompressed true color, bottom origin: the rows as stored, BGR swapped to RGB
+    template<> template<>
+    void llimageformats_object_t::test<1>()
+    {
+        LLPointer<LLImageRaw> raw = decode<LLImageTGA>(tga(2, 3, 2, 24, 0x00, BGR6));
+        ensure("decoded", raw.notNull());
+        ensure_equals("components", S32(raw->getComponents()), 3);
+        ensure("pixels", pixels(raw) == RGB6);
+    }
+
+    // Uncompressed true color, top origin: the rows reversed
+    template<> template<>
+    void llimageformats_object_t::test<2>()
+    {
+        LLPointer<LLImageRaw> raw = decode<LLImageTGA>(tga(2, 3, 2, 24, 0x20, BGR6));
+        ensure("decoded", raw.notNull());
+        std::vector<U8> flipped(RGB6.begin() + 9, RGB6.end());
+        flipped.insert(flipped.end(), RGB6.begin(), RGB6.begin() + 9);
+        ensure("pixels", pixels(raw) == flipped);
+    }
+
+    // Run-length true color: a repeat packet, then a literal packet
+    template<> template<>
+    void llimageformats_object_t::test<3>()
+    {
+        const std::vector<U8> body = { 0x82, 1, 2, 3, 0x02, 11, 12, 13, 21, 22, 23, 31, 32, 33 };
+        LLPointer<LLImageRaw> raw = decode<LLImageTGA>(tga(10, 3, 2, 24, 0x00, body));
+        ensure("decoded", raw.notNull());
+        const std::vector<U8> expected = { 3, 2, 1, 3, 2, 1, 3, 2, 1, 13, 12, 11, 23, 22, 21, 33, 32, 31 };
+        ensure("pixels", pixels(raw) == expected);
+    }
+
+    // A last packet longer than the pixels left is cut at the end of the image (it used to write past it)
+    template<> template<>
+    void llimageformats_object_t::test<4>()
+    {
+        const std::vector<U8> body = { 0x82, 1, 2, 3, 0xFF, 11, 12, 13, 0x7F, 21, 22, 23 };
+        LLPointer<LLImageRaw> raw = decode<LLImageTGA>(tga(10, 3, 2, 24, 0x00, body));
+        ensure("decoded", raw.notNull());
+        const std::vector<U8> expected = { 3, 2, 1, 3, 2, 1, 3, 2, 1, 13, 12, 11, 13, 12, 11, 13, 12, 11 };
+        ensure("pixels", pixels(raw) == expected);
+    }
+
+    // Run-length data that ends before the image is complete is refused (it used to read past it)
+    template<> template<>
+    void llimageformats_object_t::test<5>()
+    {
+        ensure("literal cut short", decode<LLImageTGA>(tga(10, 3, 2, 24, 0x00, { 0x82, 1, 2, 3, 0x02, 11, 12, 13, 21 })).isNull());
+        ensure("repeat cut short", decode<LLImageTGA>(tga(10, 3, 2, 24, 0x00, { 0x82, 1, 2, 3, 0x82, 11 })).isNull());
+        ensure("no packets", decode<LLImageTGA>(tga(10, 3, 2, 24, 0x00, {})).isNull());
+        ensure("8 bit cut short", decode<LLImageTGA>(tga(11, 4, 4, 8, 0x00, { 0x8E, 7 })).isNull());
+    }
+
+    // Color-mapped images, uncompressed and run-length, bottom and top origin: the same pixels from both encodings.
+    // The run-length path flipped the rows whatever the origin, so a bottom-origin image came out upside down.
+    template<> template<>
+    void llimageformats_object_t::test<6>()
+    {
+        const std::vector<U8> map = { 10, 20, 30, 40, 50, 60 }; // two BGR entries
+        std::vector<U8> plain = map, rle = map;
+        const std::vector<U8> indices = { 0, 1, 1, 1 };         // row 0: 0 1, row 1: 1 1
+        plain.insert(plain.end(), indices.begin(), indices.end());
+        const std::vector<U8> packets = { 0x01, 0, 1, 0x81, 1 };
+        rle.insert(rle.end(), packets.begin(), packets.end());
+
+        const std::vector<U8> bottom = { 30, 20, 10, 60, 50, 40, 60, 50, 40, 60, 50, 40 };
+        const std::vector<U8> top = { 60, 50, 40, 60, 50, 40, 30, 20, 10, 60, 50, 40 };
+        for (U8 descriptor : { U8(0x00), U8(0x20) })
+        {
+            const std::vector<U8>& expected = descriptor ? top : bottom;
+            LLPointer<LLImageRaw> a = decode<LLImageTGA>(tga(1, 2, 2, 8, descriptor, plain, 0, 1, 2, 24));
+            LLPointer<LLImageRaw> b = decode<LLImageTGA>(tga(9, 2, 2, 8, descriptor, rle, 0, 1, 2, 24));
+            ensure("uncompressed decoded", a.notNull());
+            ensure("run-length decoded", b.notNull());
+            ensure("uncompressed pixels", pixels(a) == expected);
+            ensure("run-length pixels", pixels(b) == expected);
+        }
+    }
+
+    // 32-bit: an opaque image is kept as RGB, a translucent one as RGBA
+    template<> template<>
+    void llimageformats_object_t::test<7>()
+    {
+        const std::vector<U8> opaque = { 1, 2, 3, 255, 4, 5, 6, 255 };
+        LLPointer<LLImageRaw> a = decode<LLImageTGA>(tga(2, 2, 1, 32, 0x08, opaque));
+        ensure("opaque decoded", a.notNull());
+        ensure_equals("opaque components", S32(a->getComponents()), 3);
+        ensure("opaque pixels", pixels(a) == std::vector<U8>({ 3, 2, 1, 6, 5, 4 }));
+
+        LLPointer<LLImageRaw> b = decode<LLImageTGA>(tga(10, 2, 1, 32, 0x08, { 0x81, 1, 2, 3, 128 }));
+        ensure("translucent decoded", b.notNull());
+        ensure_equals("translucent components", S32(b->getComponents()), 4);
+        ensure("translucent pixels", pixels(b) == std::vector<U8>({ 3, 2, 1, 128, 3, 2, 1, 128 }));
+    }
+
+    // Headers that point past the end of the file are refused
+    template<> template<>
+    void llimageformats_object_t::test<8>()
+    {
+        std::vector<U8> header = tga(2, 1, 1, 24, 0x00, {});
+        header.resize(10);
+        ensure("short header", !load<LLImageTGA>(header)->updateData());
+        ensure("ID field past the end", !load<LLImageTGA>(tga(2, 1, 1, 24, 0x00, { 1, 2, 3 }, 200))->updateData());
+        ensure("color map past the end", !load<LLImageTGA>(tga(1, 1, 1, 8, 0x00, { 0 }, 0, 1, 100, 24))->updateData());
+        ensure("empty color map", !load<LLImageTGA>(tga(1, 1, 1, 8, 0x00, { 0 }, 0, 1, 0, 24))->updateData());
+        ensure("pixels past the end", decode<LLImageTGA>(tga(2, 3, 2, 24, 0x00, { 1, 2, 3 })).isNull());
+        ensure("indices past the end", decode<LLImageTGA>(tga(1, 2, 2, 8, 0x00, { 10, 20, 30, 0 }, 0, 1, 1, 24)).isNull());
+    }
+
+    // The avatar gradient-mask path: a step at the threshold when the domain is 0, and refused on short data
+    template<> template<>
+    void llimageformats_object_t::test<9>()
+    {
+        LLPointer<LLImageTGA> mask = load<LLImageTGA>(tga(11, 2, 2, 8, 0x00, { 0x01, 0, 200, 0x81, 127 }));
+        ensure("header", mask->updateData());
+        LLPointer<LLImageRaw> raw = new LLImageRaw();
+        ensure("processed", mask->decodeAndProcess(raw, 0.f, 0.5f));
+        ensure("pixels", pixels(raw) == std::vector<U8>({ 0, 255, 255, 255 }));
+
+        LLPointer<LLImageTGA> cut = load<LLImageTGA>(tga(11, 2, 2, 8, 0x00, { 0x01, 0, 200 }));
+        ensure("short header", cut->updateData());
+        ensure("short data refused", !cut->decodeAndProcess(raw, 0.f, 0.5f));
+    }
+
+    // TGA and BMP encode and decode back to the same pixels
+    template<> template<>
+    void llimageformats_object_t::test<10>()
+    {
+        LLPointer<LLImageRaw> src = new LLImageRaw(5, 3, 3);
+        for (S32 i = 0; i < src->getDataSize(); ++i)
+        {
+            src->getData()[i] = pattern(i);
+        }
+
+        LLPointer<LLImageTGA> t = new LLImageTGA();
+        ensure("TGA encoded", t->encode(src, 0.f));
+        LLPointer<LLImageRaw> t_raw = decode<LLImageTGA>(std::vector<U8>(t->getData(), t->getData() + t->getDataSize()));
+        ensure("TGA decoded", t_raw.notNull());
+        ensure("TGA pixels", pixels(t_raw) == pixels(src));
+
+        LLPointer<LLImageBMP> b = new LLImageBMP();
+        ensure("BMP encoded", b->encode(src, 0.f));
+        LLPointer<LLImageRaw> b_raw = decode<LLImageBMP>(std::vector<U8>(b->getData(), b->getData() + b->getDataSize()));
+        ensure("BMP decoded", b_raw.notNull());
+        ensure("BMP pixels", pixels(b_raw) == pixels(src));
+    }
+
+    // BMP files cut short, or whose header points past their end, are refused
+    template<> template<>
+    void llimageformats_object_t::test<11>()
+    {
+        LLPointer<LLImageRaw> src = new LLImageRaw(4, 4, 3);
+        memset(src->getData(), 0x5A, src->getDataSize());
+        LLPointer<LLImageBMP> b = new LLImageBMP();
+        ensure("encoded", b->encode(src, 0.f));
+        const std::vector<U8> good(b->getData(), b->getData() + b->getDataSize());
+        ensure("good file decodes", decode<LLImageBMP>(good).notNull());
+
+        std::vector<U8> header_only(good.begin(), good.begin() + 30);
+        ensure("short header", !load<LLImageBMP>(header_only)->updateData());
+
+        std::vector<U8> short_pixels(good.begin(), good.end() - 8);
+        ensure("pixels past the end", decode<LLImageBMP>(short_pixels).isNull());
+
+        std::vector<U8> far_offset = good;
+        far_offset[10] = 0xFF; // bitmap data offset, little-endian
+        far_offset[11] = 0xFF;
+        ensure("offset past the end", !load<LLImageBMP>(far_offset)->updateData());
+
+        std::vector<U8> not_bmp = good;
+        not_bmp[0] = 'X';
+        ensure("bad magic", !load<LLImageBMP>(not_bmp)->updateData());
+    }
+
+    // Scaling up, down and mixed, for 1, 3 and 4 channels: the output matches the original imlib2 scaler's
+    template<> template<>
+    void llimageformats_object_t::test<12>()
+    {
+        struct Case { S32 ch, sw, sh, dw, dh; U64 digest; };
+        const Case cases[] = {
+            { 3, 7, 5, 16, 12, 0xa6e58cdcecec739fULL },
+            { 4, 3, 3, 8, 8, 0x4c213f3916ef168eULL },
+            { 1, 5, 4, 13, 9, 0x8375b83e26e20b94ULL },
+            { 3, 64, 64, 256, 128, 0x2038368ba4896389ULL },
+            { 3, 64, 48, 16, 12, 0xc8b571304e33d4ccULL },
+            { 4, 33, 17, 7, 5, 0x86c48e879821e1f7ULL },
+            { 1, 100, 80, 9, 11, 0x5800cc7c701534d0ULL },
+            { 4, 256, 256, 64, 64, 0xa75cc9b27870b04eULL },
+            { 3, 10, 40, 25, 7, 0x865d68f0849bec2fULL },
+            { 4, 5, 30, 5, 4, 0xbb454ccd7a537598ULL },
+            { 1, 8, 64, 20, 3, 0xeb50c3e133f600bdULL },
+            { 3, 40, 10, 7, 25, 0x8f4520bbb2431864ULL },
+            { 4, 64, 3, 5, 9, 0x21f59016e98d2234ULL },
+            { 1, 30, 6, 4, 6, 0xbdd2bfb4e6322ea7ULL },
+        };
+        for (const Case& c : cases)
+        {
+            LLPointer<LLImageRaw> raw = new LLImageRaw(c.sw, c.sh, S8(c.ch));
+            for (S32 i = 0; i < raw->getDataSize(); ++i)
+            {
+                raw->getData()[i] = pattern(i);
+            }
+            ensure("scaled", raw->scale(c.dw, c.dh, true));
+            ensure_equals("width", S32(raw->getWidth()), c.dw);
+            ensure_equals("height", S32(raw->getHeight()), c.dh);
+            ensure_equals("digest", fnv1a(raw), c.digest);
+        }
+    }
+}
