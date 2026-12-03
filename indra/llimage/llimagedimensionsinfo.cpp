@@ -30,8 +30,25 @@
 
 #include "llimagedimensionsinfo.h"
 
-// Value is true if one of Libjpeg's functions has encountered an error while working.
-static bool sJpegErrorEncountered = false;
+#include <csetjmp>
+#include <limits>
+#include <vector>
+
+namespace
+{
+    // libjpeg's error manager for one header read, and where error_exit jumps back to (error_exit must not return)
+    struct JpegErrorManager
+    {
+        jpeg_error_mgr pub; // first: libjpeg holds a jpeg_error_mgr*
+        jmp_buf jump;
+    };
+
+    [[noreturn]] void on_jpeg_error(j_common_ptr cinfo)
+    {
+        LL_WARNS() << "Libjpeg has encountered an error!" << LL_ENDL;
+        longjmp(reinterpret_cast<JpegErrorManager*>(cinfo->err)->jump, 1);
+    }
+}
 
 bool LLImageDimensionsInfo::load(const std::string& src_filename,U32 codec)
 {
@@ -95,10 +112,11 @@ bool LLImageDimensionsInfo::getImageDimensionsBmp()
         return false;
     }
 
-    // Read image dimensions.
+    // Read image dimensions. A negative height is a top-down bitmap of that many rows.
     mInfile.seek(APR_CUR, 16);
     mWidth = read_reverse_s32();
-    mHeight = read_reverse_s32();
+    const S32 height = read_reverse_s32();
+    mHeight = height >= 0 ? height : (height == std::numeric_limits<S32>::min() ? std::numeric_limits<S32>::max() : -height);
 
     return true;
 }
@@ -108,7 +126,7 @@ bool LLImageDimensionsInfo::getImageDimensionsTga()
     constexpr S32 TGA_FILE_HEADER_SIZE = 12;
 
     // Make sure the file is long enough.
-    if (!checkFileLength(TGA_FILE_HEADER_SIZE + 1 /* width */ + 1 /* height */))
+    if (!checkFileLength(TGA_FILE_HEADER_SIZE + 2 /* width */ + 2 /* height */))
     {
         LL_WARNS() << "Premature end of file" << LL_ENDL;
         return false;
@@ -116,8 +134,8 @@ bool LLImageDimensionsInfo::getImageDimensionsTga()
 
     // *TODO: Detect non-TGA files somehow.
     mInfile.seek(APR_CUR,TGA_FILE_HEADER_SIZE);
-    mWidth = read_byte() | read_byte() << 8;
-    mHeight = read_byte() | read_byte() << 8;
+    mWidth = read_le_u16();
+    mHeight = read_le_u16();
 
     return true;
 }
@@ -154,17 +172,8 @@ bool LLImageDimensionsInfo::getImageDimensionsPng()
     return true;
 }
 
-// Called instead of exit() if Libjpeg encounters an error.
-void on_jpeg_error(j_common_ptr cinfo)
-{
-    (void) cinfo;
-    sJpegErrorEncountered = true;
-    LL_WARNS() << "Libjpeg has encountered an error!" << LL_ENDL;
-}
-
 bool LLImageDimensionsInfo::getImageDimensionsJpeg()
 {
-    sJpegErrorEncountered = false;
     clean();
     FILE* fp = LLFile::fopen(mSrcFilename, "rb");
     if (!fp)
@@ -193,36 +202,40 @@ bool LLImageDimensionsInfo::getImageDimensionsJpeg()
     }
     fseek(fp, 0, SEEK_SET); // go back to start of the file
 
-    /* Init jpeg */
-    jpeg_error_mgr jerr;
+    // The header gives the dimensions; nothing is decompressed. An error jumps back here (STORM-472: libjpeg's own
+    // error_exit ends the process). Nothing with a destructor is made between the setjmp and the end of the reads.
     jpeg_decompress_struct cinfo{};
-    cinfo.err = jpeg_std_error(&jerr);
-    // Call our function instead of exit() if Libjpeg encounters an error.
-    // This is done to avoid crash in this case (STORM-472).
-    cinfo.err->error_exit = on_jpeg_error;
+    JpegErrorManager jerr;
+    cinfo.err = jpeg_std_error(&jerr.pub);
+    cinfo.err->error_exit = &on_jpeg_error;
+    if (setjmp(jerr.jump))
+    {
+        jpeg_destroy_decompress(&cinfo);
+        fclose(fp);
+        mWidth = 0;
+        mHeight = 0;
+        return false;
+    }
 
-    jpeg_create_decompress  (&cinfo);
-    jpeg_stdio_src      (&cinfo, fp);
-    jpeg_read_header    (&cinfo, true);
-    cinfo.out_color_space = JCS_RGB;
-    jpeg_start_decompress   (&cinfo);
+    jpeg_create_decompress(&cinfo);
+    jpeg_stdio_src(&cinfo, fp);
+    jpeg_read_header(&cinfo, TRUE);
 
-    mWidth = cinfo.output_width;
-    mHeight = cinfo.output_height;
+    mWidth = cinfo.image_width;
+    mHeight = cinfo.image_height;
 
     jpeg_destroy_decompress(&cinfo);
     fclose(fp);
 
-    return !sJpegErrorEncountered;
+    return true;
 }
 
 bool LLImageDimensionsInfo::checkFileLength(S32 min_len)
 {
     // Make sure the file is not shorter than min_len bytes.
     // so that we don't have to check value returned by each read() or seek().
-    char* buf = new char[min_len];
-    int nread = mInfile.read(buf, min_len);
-    delete[] buf;
+    std::vector<char> buf(min_len);
+    int nread = mInfile.read(buf.data(), min_len);
     mInfile.seek(APR_SET, 0);
     return nread == min_len;
 }

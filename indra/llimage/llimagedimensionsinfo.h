@@ -37,11 +37,7 @@
 class LLImageDimensionsInfo
 {
 public:
-    LLImageDimensionsInfo():
-        mData(nullptr)
-        ,mHeight(0)
-        ,mWidth(0)
-    {}
+    LLImageDimensionsInfo() = default;
     ~LLImageDimensionsInfo()
     {
         clean();
@@ -51,32 +47,24 @@ public:
     S32 getWidth() const { return mWidth;}
     S32 getHeight() const { return mHeight;}
 
-    const std::string& getLastError()
+    const std::string& getLastError() const
     {
         return mLastError;
     }
 
-    const std::string& getWarningName()
+    const std::string& getWarningName() const
     {
         return mWarning;
     }
 
-protected:
+private:
 
     void clean()
     {
         mInfile.close();
-        delete[] mData;
-        mData = nullptr;
         mWidth = 0;
         mHeight = 0;
     }
-
-    U8* getData()
-    {
-        return mData;
-    }
-
 
     void setLastError(const std::string& message, const std::string& filename)
     {
@@ -92,54 +80,38 @@ protected:
     bool getImageDimensionsPng();
     bool getImageDimensionsJpeg();
 
+    // Big-endian 32 bits (PNG)
     S32 read_s32()
     {
-        char p[4];
-        mInfile.read(&p[0],4);
-        S32 temp =  (((S32)p[3])       & 0x000000FF) |
-                    (((S32)p[2] << 8 ) & 0x0000FF00) |
-                    (((S32)p[1] << 16) & 0x00FF0000) |
-                    (((S32)p[0] << 24) & 0xFF000000);
-
-        return temp;
+        U8 p[4] = {};
+        mInfile.read(p, 4);
+        return (S32)((U32)p[0] << 24 | (U32)p[1] << 16 | (U32)p[2] << 8 | (U32)p[3]);
     }
+    // Little-endian 32 bits (BMP)
     S32 read_reverse_s32()
     {
-        char p[4];
-        mInfile.read(&p[0],4);
-        S32 temp =  (((S32)p[0])       & 0x000000FF) |
-                    (((S32)p[1] << 8 ) & 0x0000FF00) |
-                    (((S32)p[2] << 16) & 0x00FF0000) |
-                    (((S32)p[3] << 24) & 0xFF000000);
-
-        return temp;
+        U8 p[4] = {};
+        mInfile.read(p, 4);
+        return (S32)((U32)p[3] << 24 | (U32)p[2] << 16 | (U32)p[1] << 8 | (U32)p[0]);
     }
-
-    U8 read_byte()
+    // Little-endian 16 bits (TGA)
+    U16 read_le_u16()
     {
-        U8 bt;
-        mInfile.read(&bt,1);
-        return bt;
-    }
-
-    U16 read_short()
-    {
-        return read_byte() << 8 | read_byte();
+        U8 p[2] = {};
+        mInfile.read(p, 2);
+        return (U16)(p[0] | p[1] << 8);
     }
 
     /// Check if the file is not shorter than min_len bytes.
     bool checkFileLength(S32 min_len);
 
-protected:
     LLAPRFile mInfile ;
     std::string mSrcFilename;
 
     std::string mLastError;
     std::string mWarning;
 
-    U8* mData;
-
-    S32 mWidth;
-    S32 mHeight;
+    S32 mWidth = 0;
+    S32 mHeight = 0;
 };
 #endif
