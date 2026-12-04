@@ -55,12 +55,12 @@ class LLSD;
 
 struct CompareAttributes
 {
+    // A strict weak order, as std::map requires: a null name sorts first and equals only itself. Returning true for
+    // any null made a null compare less than itself, and left the map's lookups undefined.
     bool operator()(const LLStringTableEntry* const lhs, const LLStringTableEntry* const rhs) const
     {
-        if (lhs == NULL)
-            return true;
-        if (rhs == NULL)
-            return true;
+        if (lhs == NULL || rhs == NULL)
+            return lhs == NULL && rhs != NULL;
 
         return strcmp(lhs->mString, rhs->mString) < 0;
     }
@@ -115,7 +115,7 @@ public:
     };
 
 protected:
-    ~LLXMLNode();
+    ~LLXMLNode() override;
 
 public:
     LLXMLNode();
@@ -140,10 +140,6 @@ public:
         U64 length,
         LLXMLNodePtr& node,
         LLXMLNode* defaults = nullptr);
-    static bool parseStream(
-        std::istream& str,
-        LLXMLNodePtr& node,
-        LLXMLNode* defaults = nullptr);
     static bool updateNode(
         LLXMLNodePtr& node,
         LLXMLNodePtr& update_node);
@@ -163,7 +159,6 @@ public:
     // Utility
     void findName(const std::string& name, LLXMLNodeList &results);
     void findName(LLStringTableEntry* name, LLXMLNodeList &results);
-    void findID(const std::string& id, LLXMLNodeList &results);
 
 
     virtual LLXMLNodePtr createChild(const char* name, bool is_attribute);
@@ -180,7 +175,6 @@ public:
     U32 getDoubleValue(U32 expected_length, F64 *array, Encoding encoding = ENCODING_DEFAULT);
     U32 getStringValue(U32 expected_length, std::string *array);
     U32 getUUIDValue(U32 expected_length, LLUUID *array);
-    U32 getNodeRefValue(U32 expected_length, LLXMLNode **array);
 
     bool hasAttribute(const char* name );
 
@@ -221,9 +215,6 @@ public:
     void getChildren(const char* name, LLXMLNodeList &children, bool use_default_if_missing = true) const;
     void getChildren(const LLStringTableEntry* name, LLXMLNodeList &children, bool use_default_if_missing = true) const;
 
-    // recursively finds all children at any level matching name
-    void getDescendants(const LLStringTableEntry* name, LLXMLNodeList &children) const;
-
     bool getAttribute(const char* name, LLXMLNodePtr& node, bool use_default_if_missing = true);
     bool getAttribute(const LLStringTableEntry* name, LLXMLNodePtr& node, bool use_default_if_missing = true);
 
@@ -244,11 +235,10 @@ public:
     void setIntValue(const S32 value, Encoding encoding = ENCODING_DEFAULT) { setIntValue(1, &value, encoding); }
     void setUnsignedValue(const U32 value, Encoding encoding = ENCODING_DEFAULT) { setUnsignedValue(1, &value, encoding); }
     void setLongValue(const U64 value, Encoding encoding = ENCODING_DEFAULT) { setLongValue(1, &value, encoding); }
-    void setFloatValue(const F32 value, Encoding encoding = ENCODING_DEFAULT, U32 precision = 0) { setFloatValue(1, &value, encoding); }
-    void setDoubleValue(const F64 value, Encoding encoding = ENCODING_DEFAULT, U32 precision = 0) { setDoubleValue(1, &value, encoding); }
+    void setFloatValue(const F32 value, Encoding encoding = ENCODING_DEFAULT, U32 precision = 0) { setFloatValue(1, &value, encoding, precision); }
+    void setDoubleValue(const F64 value, Encoding encoding = ENCODING_DEFAULT, U32 precision = 0) { setDoubleValue(1, &value, encoding, precision); }
     void setStringValue(const std::string& value) { setStringValue(1, &value); }
     void setUUIDValue(const LLUUID value) { setUUIDValue(1, &value); }
-    void setNodeRefValue(const LLXMLNode *value) { setNodeRefValue(1, &value); }
 
     void setBoolValue(U32 length, const bool *array);
     void setByteValue(U32 length, const U8 *array, Encoding encoding = ENCODING_DEFAULT);
@@ -259,8 +249,8 @@ public:
     void setDoubleValue(U32 length, const F64 *array, Encoding encoding = ENCODING_DEFAULT, U32 precision = 0);
     void setStringValue(U32 length, const std::string *array);
     void setUUIDValue(U32 length, const LLUUID *array);
-    void setNodeRefValue(U32 length, const LLXMLNode **array);
     void setValue(const std::string& value);
+    void appendValue(std::string_view value); // as setValue(getValue() + value), without the copy
     void setName(const std::string& name);
     void setName(LLStringTableEntry* name);
 
@@ -277,19 +267,11 @@ public:
 
     void updateDefault();
 
-    // Delete any child nodes that aren't among the tree's children, recursive
-    void scrubToTree(LLXMLNode *tree);
-
     bool deleteChildren(const std::string& name);
     bool deleteChildren(LLStringTableEntry* name);
     void setAttributes(ValueType type, U32 precision, Encoding encoding, U32 length);
-//  void appendValue(const std::string& value); // Unused
 
     bool fromXMLRPCValue(LLSD& target);
-
-    // Unit Testing
-    void createUnitTest(S32 max_num_children);
-    bool performUnitTest(std::string &error_buffer);
 
 protected:
     bool removeChild(LLXMLNode* child);

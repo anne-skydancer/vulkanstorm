@@ -114,18 +114,18 @@ private:
     sanity_signal_t mSanitySignal;
 
 public:
-    LLControlVariable(const std::string& name, eControlType type,
-        LLSD initial, const std::string& comment,
+    LLControlVariable(std::string name, eControlType type,
+        const LLSD& initial, std::string comment,
         eSanityType sanityType,
-        LLSD sanityValues,
-        const std::string& sanityComment,
+        const LLSD& sanityValues,
+        std::string sanityComment,
         // <FS:Zi> Backup Settings
         // ePersist persist = PERSIST_NONDFT, bool hidefromsettingseditor = false
         ePersist persist = PERSIST_NONDFT, bool can_backup = true, bool hidefromsettingseditor = false
         // </FS:Zi>
     );
 
-    virtual ~LLControlVariable();
+    ~LLControlVariable() override;
 
     const std::string& getName() const { return mName; }
     const std::string& getComment() const { return mComment; }
@@ -217,21 +217,21 @@ public:
     static std::string sanityTypeEnumToString(eSanityType sanitytypeenum);
 
     LLControlGroup(const std::string& name);
-    ~LLControlGroup();
+    ~LLControlGroup() override;
     void cleanup();
 
     LLControlVariablePtr getControl(std::string_view name);
 
     struct ApplyFunctor
     {
-        virtual ~ApplyFunctor() {};
+        virtual ~ApplyFunctor() = default;
         virtual void apply(const std::string& name, LLControlVariable* control) = 0;
     };
     void applyToAll(ApplyFunctor* func);
 
     // <FS:Zi> Backup Settings
     //LLControlVariable* declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, LLControlVariable::ePersist persist, bool hidefromsettingseditor = false);
-    LLControlVariable* declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, eSanityType sanity_type, LLSD sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup = true, bool hidefromsettingseditor = false);
+    LLControlVariable* declareControl(const std::string& name, eControlType type, const LLSD& initial_val, const std::string& comment, eSanityType sanity_type, const LLSD& sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup = true, bool hidefromsettingseditor = false);
     // </FS:Zi>
 
     LLControlVariable* declareU32(const std::string& name, U32 initial_val, const std::string& comment, LLControlVariable::ePersist persist = LLControlVariable::PERSIST_NONDFT);
@@ -329,7 +329,7 @@ public:
     void    resetToDefaults();
     void    incrCount(std::string_view name);
 
-    bool    mSettingsProfile;
+    bool    mSettingsProfile = false;
 };
 
 
@@ -372,9 +372,7 @@ public:
         bindToControl(group, name);
     }
 
-    ~LLControlCache()
-    {
-    }
+    ~LLControlCache() override = default;
 
     const T& getValue() const { return mCachedValue; }
 
@@ -388,9 +386,7 @@ private:
         // Add a listener to the controls signal...
         // NOTE: All listeners connected to 0 group, for guaranty that variable handlers (gSavedSettings) call last
         mConnection = controlp->getSignal()->connect(0,
-            std::bind(&LLControlCache<T>::handleValueChange, this, std::placeholders::_2)
-            );
-        mType = controlp->type();
+            [this](LLControlVariable*, const LLSD& new_value, const LLSD&) { handleValueChange(new_value); });
     }
     bool declareTypedControl(LLControlGroup& group,
                             const std::string& name,
@@ -419,7 +415,7 @@ private:
 
 private:
     T                           mCachedValue;
-    eControlType                mType;
+    eControlType                mType = TYPE_COUNT; // set by bindToControl before the value is first read
     boost::signals2::scoped_connection  mConnection;
 };
 
@@ -491,10 +487,5 @@ template<> U32 convert_from_llsd<U32>(const LLSD& sd, eControlType type, std::st
 template<> LLColor3 convert_from_llsd<LLColor3>(const LLSD& sd, eControlType type, std::string_view control_name);
 template<> LLColor4 convert_from_llsd<LLColor4>(const LLSD& sd, eControlType type, std::string_view control_name);
 template<> LLSD convert_from_llsd<LLSD>(const LLSD& sd, eControlType type, std::string_view control_name);
-
-//#define TEST_CACHED_CONTROL 1
-#ifdef TEST_CACHED_CONTROL
-void test_cached_control();
-#endif // TEST_CACHED_CONTROL
 
 #endif

@@ -53,15 +53,15 @@ class LLXmlTree
 public:
     LLXmlTree();
     virtual ~LLXmlTree();
+    // owns its nodes, which the destructor deletes: a copy would delete them twice
+    LLXmlTree(const LLXmlTree&) = delete;
+    LLXmlTree& operator=(const LLXmlTree&) = delete;
     void cleanup();
 
     virtual bool    parseFile(const std::string &path, bool keep_contents = true);
     virtual bool    parseString(const std::string &string, bool keep_contents = true);
 
     LLXmlTreeNode*  getRoot() { return mRoot; }
-
-    void            dump();
-    void            dumpNode( LLXmlTreeNode* node, const std::string& prefix );
 
     static LLStdStringHandle addAttributeString( const std::string& name)
     {
@@ -73,7 +73,7 @@ public:
     static LLStdStringTable sAttributeKeys;
 
 protected:
-    LLXmlTreeNode* mRoot;
+    LLXmlTreeNode* mRoot = nullptr;
 
     // local
     LLStdStringTable mNodeNames;
@@ -89,10 +89,13 @@ class LLXmlTreeNode
 
 protected:
     // Protected since nodes are only created and destroyed by friend classes and other LLXmlTreeNodes
-    LLXmlTreeNode( const std::string& name, LLXmlTreeNode* parent, LLXmlTree* tree );
+    LLXmlTreeNode( std::string name, LLXmlTreeNode* parent, LLXmlTree* tree );
 
 public:
     virtual ~LLXmlTreeNode();
+    // owns its children: a copy would delete them twice
+    LLXmlTreeNode(const LLXmlTreeNode&) = delete;
+    LLXmlTreeNode& operator=(const LLXmlTreeNode&) = delete;
 
     const std::string&  getName()
     {
@@ -160,7 +163,7 @@ protected:
     const std::string* getAttribute( LLStdStringHandle name)
     {
         attribute_map_t::iterator iter = mAttributes.find(name);
-        return (iter == mAttributes.end()) ? 0 : iter->second;
+        return (iter == mAttributes.end()) ? 0 : &iter->second;
     }
 
 private:
@@ -168,10 +171,8 @@ private:
     void            appendContents( const std::string& str );
     void            addChild( LLXmlTreeNode* child );
 
-    void            dump( const std::string& prefix );
-
 protected:
-    typedef std::map<LLStdStringHandle, const std::string*> attribute_map_t;
+    typedef std::map<LLStdStringHandle, std::string> attribute_map_t; // the values, owned by the map
     attribute_map_t                     mAttributes;
 
 private:
@@ -198,39 +199,25 @@ class LLXmlTreeParser : public LLXmlParser
 {
 public:
     LLXmlTreeParser(LLXmlTree* tree);
-    virtual ~LLXmlTreeParser();
+    ~LLXmlTreeParser() override;
 
     bool parseFile(const std::string &path, LLXmlTreeNode** root, bool keep_contents );
     bool parseString(const std::string &string, LLXmlTreeNode** root, bool keep_contents);
 
 protected:
-    const std::string& tabs();
-
     // Overrides from LLXmlParser
-    virtual void    startElement(const char *name, const char **attributes);
-    virtual void    endElement(const char *name);
-    virtual void    characterData(const char *s, int len);
-    virtual void    processingInstruction(const char *target, const char *data);
-    virtual void    comment(const char *data);
-    virtual void    startCdataSection();
-    virtual void    endCdataSection();
-    virtual void    defaultData(const char *s, int len);
-    virtual void    unparsedEntityDecl(
-        const char* entity_name,
-        const char* base,
-        const char* system_id,
-        const char* public_id,
-        const char* notation_name);
+    void    startElement(const char *name, const char **attributes) override;
+    void    endElement(const char *name) override;
+    void    characterData(const char *s, int len) override;
 
     //template method pattern
     virtual LLXmlTreeNode* CreateXmlTreeNode(const std::string& name, LLXmlTreeNode* parent);
 
 protected:
     LLXmlTree*      mTree;
-    LLXmlTreeNode*  mRoot;
-    LLXmlTreeNode*  mCurrent;
-    bool            mDump;  // Dump parse tree to LL_INFOS() as it is read.
-    bool            mKeepContents;
+    LLXmlTreeNode*  mRoot = nullptr;
+    LLXmlTreeNode*  mCurrent = nullptr;
+    bool            mKeepContents = false;
 };
 
 #endif  // LL_LLXMLTREE_H

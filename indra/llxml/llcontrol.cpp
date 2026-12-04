@@ -29,6 +29,9 @@
 #include <iostream>
 #include <fstream>
 #include <algorithm>
+#include <functional>
+#include <utility>
+#include <vector>
 
 #include "llcontrol.h"
 
@@ -98,12 +101,12 @@ const S32 CURRENT_VERSION = 101;
 // the gSavedSettings profiling code.  This code tracks the calls to get a saved (debug) setting.
 // When the viewer exits the results are written to the log directory to the file specified
 // by SETTINGS_PROFILE below.  Only settings with an average access rate >= 2/second are output.
-typedef std::pair<std::string, U32> settings_pair_t;
-typedef std::vector<settings_pair_t> settings_vec_t;
-LLSD getCount;
-settings_vec_t getCount_v;
+namespace
+{
+LLSD getCount; // accesses per setting name, shared by every group
 F64 start_time = 0;
-std::string SETTINGS_PROFILE = "settings_profile.log";
+const std::string SETTINGS_PROFILE = "settings_profile.log";
+}
 
 bool LLControlVariable::llsd_compare(const LLSD& a, const LLSD & b)
 {
@@ -146,22 +149,22 @@ bool LLControlVariable::llsd_compare(const LLSD& a, const LLSD & b)
     return result;
 }
 
-LLControlVariable::LLControlVariable(const std::string& name, eControlType type,
-                             LLSD initial, const std::string& comment,
-                             eSanityType sanityType,LLSD sanityValues,const std::string& sanityComment,
+LLControlVariable::LLControlVariable(std::string name, eControlType type,
+                             const LLSD& initial, std::string comment,
+                             eSanityType sanityType, const LLSD& sanityValues,std::string sanityComment,
                              // <FS:Zi> Backup Settings
                              // ePersist persist, bool hidefromsettingseditor
                              ePersist persist, bool can_backup, bool hidefromsettingseditor
                              // </FS:Zi>
 )
-    : mName(name),
-      mComment(comment),
+    : mName(std::move(name)),
+      mComment(std::move(comment)),
       mType(type),
       mPersist(persist),
       mCanBackup(can_backup),       // <FS:Zi> Backup Settings
       mHideFromSettingsEditor(hidefromsettingseditor),
       mSanityType(sanityType),
-      mSanityComment(sanityComment)
+      mSanityComment(std::move(sanityComment))
 {
     if ((persist != PERSIST_NO) && mComment.empty())
     {
@@ -182,9 +185,7 @@ LLControlVariable::LLControlVariable(const std::string& name, eControlType type,
 
 
 
-LLControlVariable::~LLControlVariable()
-{
-}
+LLControlVariable::~LLControlVariable() = default;
 
 LLSD LLControlVariable::getComparableValue(const LLSD& value)
 {
@@ -445,8 +446,7 @@ const std::string LLControlGroup::mSanityTypeString[SANITY_TYPE_COUNT] = { "None
                                                                           };
 
 LLControlGroup::LLControlGroup(const std::string& name)
-:   LLInstanceTracker<LLControlGroup, std::string>(name),
-    mSettingsProfile(false)
+:   LLInstanceTracker<LLControlGroup, std::string>(name)
 {
 
     if (NULL != getenv("LL_SETTINGS_PROFILE"))
@@ -460,11 +460,6 @@ LLControlGroup::~LLControlGroup()
     cleanup();
 }
 
-static bool compareRoutine(settings_pair_t lhs, settings_pair_t rhs)
-{
-    return lhs.second > rhs.second;
-};
-
 void LLControlGroup::cleanup()
 {
     if(mSettingsProfile && getCount.size() != 0)
@@ -477,43 +472,29 @@ void LLControlGroup::cleanup()
         }
         else
         {
-            F64 end_time = LLTimer::getTotalSeconds();
-            U32 total_seconds = (U32)(end_time - start_time);
+            const U32 total_seconds = (U32)(LLTimer::getTotalSeconds() - start_time);
 
-            std::string msg = llformat("Runtime (seconds): %d\n\n No. accesses   Avg. accesses/sec  Name\n", total_seconds);
-            std::ostringstream data_msg;
-
-            data_msg << msg;
-            size_t data_size = data_msg.str().size();
-            if (fwrite(data_msg.str().c_str(), 1, data_size, out) != data_size)
-            {
-                LL_WARNS("SettingsProfile") << "Failed to write settings profile header" << LL_ENDL;
-            }
-
+            // The counts gathered since the last write, most accessed first. They were collected in a global
+            // vector that was never emptied, so a second write repeated the first one's rows.
+            std::vector<std::pair<std::string, U32>> counts;
             for (LLSD::map_const_iterator iter = getCount.beginMap(); iter != getCount.endMap(); ++iter)
             {
-                getCount_v.push_back(settings_pair_t(iter->first, iter->second.asInteger()));
+                counts.emplace_back(iter->first, (U32)iter->second.asInteger());
             }
-            sort(getCount_v.begin(), getCount_v.end(), compareRoutine);
+            std::ranges::sort(counts, std::greater<>(), &std::pair<std::string, U32>::second);
 
-            for (settings_vec_t::iterator iter = getCount_v.begin(); iter != getCount_v.end(); ++iter)
+            std::string text = llformat("Runtime (seconds): %u\n\n No. accesses   Avg. accesses/sec  Name\n", total_seconds);
+            for (const auto& [name, count] : counts)
             {
-                U32 access_rate = 0;
-                if (total_seconds != 0)
-                {
-                    access_rate = iter->second / total_seconds;
-                }
+                const U32 access_rate = total_seconds != 0 ? count / total_seconds : 0;
                 if (access_rate >= 2)
                 {
-                    std::ostringstream data_msg;
-                    msg = llformat("%13d        %7d       %s", iter->second, access_rate, iter->first.c_str());
-                    data_msg << msg << "\n";
-                    size_t data_size = data_msg.str().size();
-                    if (fwrite(data_msg.str().c_str(), 1, data_size, out) != data_size)
-                    {
-                        LL_WARNS("SettingsProfile") << "Failed to write settings profile" << LL_ENDL;
-                    }
+                    text += llformat("%13u        %7u       %s\n", count, access_rate, name.c_str());
                 }
+            }
+            if (fwrite(text.data(), 1, text.size(), out) != text.size())
+            {
+                LL_WARNS("SettingsProfile") << "Failed to write settings profile" << LL_ENDL;
             }
             getCount = LLSD::emptyMap();
             fclose(out);
@@ -529,7 +510,7 @@ eControlType LLControlGroup::typeStringToEnum(const std::string& typestr)
     {
         if(mTypeString[i] == typestr) return (eControlType)i;
     }
-    return (eControlType)-1;
+    return TYPE_COUNT; // not a type: -1 was outside the enumeration, and typeEnumToString indexed the table with it
 }
 
 eSanityType LLControlGroup::sanityTypeStringToEnum(const std::string& sanitystr)
@@ -553,7 +534,7 @@ std::string LLControlGroup::sanityTypeEnumToString(eSanityType sanitytypeenum)
 
 // <FS:Zi> Backup Settings
 //LLControlVariable* LLControlGroup::declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, LLControlVariable::ePersist persist, bool hidefromsettingseditor)
-LLControlVariable* LLControlGroup::declareControl(const std::string& name, eControlType type, const LLSD initial_val, const std::string& comment, eSanityType sanity_type, LLSD sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup, bool hidefromsettingseditor)
+LLControlVariable* LLControlGroup::declareControl(const std::string& name, eControlType type, const LLSD& initial_val, const std::string& comment, eSanityType sanity_type, const LLSD& sanity_value, const std::string& sanity_comment, LLControlVariable::ePersist persist, bool can_backup, bool hidefromsettingseditor)
 // </FS:Zi>
 {
     LLControlVariable* existing_control = getControl(name);
@@ -651,7 +632,9 @@ void LLControlGroup::incrCount(std::string_view name)
     {
         start_time = LLTimer::getTotalSeconds();
     }
-    getCount[name.data()] = getCount[name.data()].asInteger() + 1;
+    // a string_view is not terminated: name.data() read on to the next NUL
+    const std::string key(name);
+    getCount[key] = getCount[key].asInteger() + 1;
 }
 
 bool LLControlGroup::getBOOL(std::string_view name)
@@ -737,15 +720,12 @@ LLSD LLControlGroup::asLLSD(bool diffs_only)
 {
     // Dump all stored values as LLSD
     LLSD result = LLSD::emptyArray();
-    for (ctrl_name_table_t::iterator iter = mNameTable.begin();
-         iter != mNameTable.end(); iter++)
+    for (auto& [name, control] : mNameTable)
     {
-        LLControlVariable *control = iter->second;
         if (!control || control->isType(TYPE_STRING) || (diffs_only && control->isDefault()))
         {
             continue;
         }
-        const std::string& name = iter->first;
         result[name] = getLLSD(name);
     }
     return result;
@@ -892,7 +872,7 @@ U32 LLControlGroup::loadFromFileLegacy(const std::string& filename, bool require
     }
 
     U32     validitems = 0;
-    S32 version;
+    S32 version = 0; // a version attribute that is not a number leaves it unset
 
     rootp->getAttributeS32("version", version);
 
@@ -1028,7 +1008,7 @@ U32 LLControlGroup::loadFromFileLegacy(const std::string& filename, bool require
 
                 child_nodep->getAttributeString("value", rect_string);
                 std::istringstream istream(rect_string);
-                S32 left, bottom, width, height;
+                S32 left = 0, bottom = 0, width = 0, height = 0; // a short or missing value leaves the rest unread
 
                 istream >> left >> bottom >> width >> height;
 
@@ -1073,20 +1053,18 @@ U32 LLControlGroup::saveToFile(const std::string& filename, bool nondefault_only
 {
     LLSD settings;
     int num_saved = 0;
-    for (ctrl_name_table_t::iterator iter = mNameTable.begin();
-         iter != mNameTable.end(); iter++)
+    for (auto& [name, control] : mNameTable)
     {
-        LLControlVariable* control = iter->second;
         if (!control)
         {
-            LL_WARNS("Settings") << "Tried to save invalid control: " << iter->first << LL_ENDL;
+            LL_WARNS("Settings") << "Tried to save invalid control: " << name << LL_ENDL;
         }
         else if( control->shouldSave(nondefault_only) )
         {
-            settings[iter->first]["Type"] = typeEnumToString(control->type());
-            settings[iter->first]["Comment"] = control->getComment();
-            settings[iter->first]["Value"] = control->getSaveValue();
-            settings[iter->first]["Backup"] = control->isBackupable();      // <FS:Zi> Backup Settings
+            settings[name]["Type"] = typeEnumToString(control->type());
+            settings[name]["Comment"] = control->getComment();
+            settings[name]["Value"] = control->getSaveValue();
+            settings[name]["Backup"] = control->isBackupable();      // <FS:Zi> Backup Settings
             ++num_saved;
         }
     }
@@ -1199,6 +1177,16 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
         }
         else
         {
+            const eControlType type = typeStringToEnum(control_map["Type"].asString());
+            if (type == TYPE_COUNT)
+            {
+                // A control of no known type would be saved by indexing the type names out of bounds, so it is not
+                // kept: unlike the settings of a known type below (CHOP-962), it is lost when the settings are saved.
+                LL_WARNS("Settings") << "Control " << name << " in " << filename << " has an unknown type \""
+                                     << control_map["Type"].asString() << "\"; ignored." << LL_ENDL;
+                continue;
+            }
+
             // We've never seen this control before. Either we're loading up
             // the initial set of default settings files (set_default_values)
             // -- or we're loading user settings last saved by a viewer that
@@ -1249,7 +1237,7 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
             }
 
             declareControl(name,
-                           typeStringToEnum(control_map["Type"].asString()),
+                           type,
                            control_map["Value"],
                            comment,
                            sanityTypeStringToEnum(control_map["SanityCheckType"].asString()),
@@ -1282,75 +1270,13 @@ void LLControlGroup::resetToDefaults()
 
 void LLControlGroup::applyToAll(ApplyFunctor* func)
 {
-    for (ctrl_name_table_t::iterator iter = mNameTable.begin();
-         iter != mNameTable.end(); iter++)
+    for (auto& [name, control] : mNameTable)
     {
-        func->apply(iter->first, iter->second);
+        func->apply(name, control);
     }
 }
 
 //============================================================================
-
-#ifdef TEST_HARNESS
-void main()
-{
-    F32_CONTROL foo, getfoo;
-
-    S32_CONTROL bar, getbar;
-
-    BOOL_CONTROL baz;
-
-    U32 count = gGlobals.loadFromFile("controls.ini");
-    LL_INFOS("Settings") << "Loaded " << count << " controls" << LL_ENDL;
-
-    // test insertion
-    foo = new LLControlVariable<F32>("gFoo", 5.f, 1.f, 20.f);
-    gGlobals.addEntry("gFoo", foo);
-
-    bar = new LLControlVariable<S32>("gBar", 10, 2, 22);
-    gGlobals.addEntry("gBar", bar);
-
-    baz = new LLControlVariable<bool>("gBaz", false);
-    gGlobals.addEntry("gBaz", baz);
-
-    // test retrieval
-    getfoo = (LLControlVariable<F32>*) gGlobals.resolveName("gFoo");
-    getfoo->dump();
-
-    getbar = (S32_CONTROL) gGlobals.resolveName("gBar");
-    getbar->dump();
-
-    // change data
-    getfoo->set(10.f);
-    getfoo->dump();
-
-    // Failure modes
-
-    // ...min > max
-    // badfoo = new LLControlVariable<F32>("gFoo2", 100.f, 20.f, 5.f);
-
-    // ...initial > max
-    // badbar = new LLControlVariable<S32>("gBar2", 10, 20, 100000);
-
-    // ...misspelled name
-    // getfoo = (F32_CONTROL) gGlobals.resolveName("fooMisspelled");
-    // getfoo->dump();
-
-    // ...invalid data type
-    getfoo = (F32_CONTROL) gGlobals.resolveName("gFoo");
-    getfoo->set(true);
-    getfoo->dump();
-
-    // ...out of range data
-    // getfoo->set(100000000.f);
-    // getfoo->dump();
-
-    // Clean Up
-    delete foo;
-    delete bar;
-    delete baz;
-}
-#endif
 
 
 template <> eControlType get_control_type<U32>()
@@ -1618,41 +1544,4 @@ LLSD convert_from_llsd<LLSD>(const LLSD& sd, eControlType type, std::string_view
 {
     return sd;
 }
-
-
-#if TEST_CACHED_CONTROL
-
-#define DECL_LLCC(T, V) static LLCachedControl<T> mySetting_##T("TestCachedControl"#T, V)
-DECL_LLCC(U32, (U32)666);
-DECL_LLCC(S32, (S32)-666);
-DECL_LLCC(F32, (F32)-666.666);
-DECL_LLCC(bool, true);
-static LLCachedControl<std::string> mySetting_string("TestCachedControlstring", "Default String Value");
-DECL_LLCC(LLVector3, LLVector3(1.0f, 2.0f, 3.0f));
-DECL_LLCC(LLVector3d, LLVector3d(6.0f, 5.0f, 4.0f));
-DECL_LLCC(LLRect, LLRect(0, 0, 100, 500));
-DECL_LLCC(LLColor4, LLColor4(0.0f, 0.5f, 1.0f));
-DECL_LLCC(LLColor3, LLColor3(1.0f, 0.f, 0.5f));
-DECL_LLCC(LLColor4U, LLColor4U(255, 200, 100, 255));
-
-LLSD test_llsd = LLSD()["testing1"] = LLSD()["testing2"];
-DECL_LLCC(LLSD, test_llsd);
-
-void test_cached_control()
-{
-#define TEST_LLCC(T, V) if((T)mySetting_##T != V) LL_ERRS() << "Fail "#T << LL_ENDL
-    TEST_LLCC(U32, 666);
-    TEST_LLCC(S32, (S32)-666);
-    TEST_LLCC(F32, (F32)-666.666);
-    TEST_LLCC(bool, true);
-    if((std::string)mySetting_string != "Default String Value") LL_ERRS() << "Fail string" << LL_ENDL;
-    TEST_LLCC(LLVector3, LLVector3(1.0f, 2.0f, 3.0f));
-    TEST_LLCC(LLVector3d, LLVector3d(6.0f, 5.0f, 4.0f));
-    TEST_LLCC(LLRect, LLRect(0, 0, 100, 500));
-    TEST_LLCC(LLColor4, LLColor4(0.0f, 0.5f, 1.0f));
-    TEST_LLCC(LLColor3, LLColor3(1.0f, 0.f, 0.5f));
-    TEST_LLCC(LLColor4U, LLColor4U(255, 200, 100, 255));
-//There's no LLSD comparsion for LLCC yet. TEST_LLCC(LLSD, test_llsd);
-}
-#endif // TEST_CACHED_CONTROL
 

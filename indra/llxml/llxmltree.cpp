@@ -36,6 +36,8 @@
 #include "llquaternion.h"
 #include "lluuid.h"
 
+#include <utility>
+
 //////////////////////////////////////////////////////////////
 // LLXmlTree
 
@@ -43,8 +45,7 @@
 LLStdStringTable LLXmlTree::sAttributeKeys(1024);
 
 LLXmlTree::LLXmlTree()
-    : mRoot( NULL ),
-      mNodeNames(512)
+    : mNodeNames(512)
 {
 }
 
@@ -94,30 +95,11 @@ bool LLXmlTree::parseString(const std::string &string, bool keep_contents)
     return success;
 }
 
-void LLXmlTree::dump()
-{
-    if( mRoot )
-    {
-        dumpNode( mRoot, "    " );
-    }
-}
-
-void LLXmlTree::dumpNode( LLXmlTreeNode* node, const std::string& prefix )
-{
-    node->dump( prefix );
-
-    std::string new_prefix = prefix + "    ";
-    for( LLXmlTreeNode* child = node->getFirstChild(); child; child = node->getNextChild() )
-    {
-        dumpNode( child, new_prefix );
-    }
-}
-
 //////////////////////////////////////////////////////////////
 // LLXmlTreeNode
 
-LLXmlTreeNode::LLXmlTreeNode( const std::string& name, LLXmlTreeNode* parent, LLXmlTree* tree )
-    : mName(name),
+LLXmlTreeNode::LLXmlTreeNode( std::string name, LLXmlTreeNode* parent, LLXmlTree* tree )
+    : mName(std::move(name)),
       mParent(parent),
       mTree(tree)
 {
@@ -125,34 +107,11 @@ LLXmlTreeNode::LLXmlTreeNode( const std::string& name, LLXmlTreeNode* parent, LL
 
 LLXmlTreeNode::~LLXmlTreeNode()
 {
-    for (auto& attr : mAttributes)
-    {
-        delete attr.second;
-    }
-    mAttributes.clear();
-
     for (auto& child : mChildren)
     {
         delete child;
     }
     mChildren.clear();
-}
-
-void LLXmlTreeNode::dump( const std::string& prefix )
-{
-    LL_INFOS() << prefix << mName ;
-    if( !mContents.empty() )
-    {
-        LL_CONT << " contents = \"" << mContents << "\"";
-    }
-    attribute_map_t::iterator iter;
-    for (iter=mAttributes.begin(); iter != mAttributes.end(); iter++)
-    {
-        LLStdStringHandle key = iter->first;
-        const std::string* value = iter->second;
-        LL_CONT << prefix << " " << key << "=" << (value->empty() ? "NULL" : *value);
-    }
-    LL_CONT << LL_ENDL;
 }
 
 bool LLXmlTreeNode::hasAttribute(const std::string& name)
@@ -165,8 +124,7 @@ bool LLXmlTreeNode::hasAttribute(const std::string& name)
 void LLXmlTreeNode::addAttribute(const std::string& name, const std::string& value)
 {
     LLStdStringHandle canonical_name = LLXmlTree::sAttributeKeys.addString(name);
-    const std::string *newstr = new std::string(value);
-    mAttributes[canonical_name] = newstr; // insert + copy
+    mAttributes[canonical_name] = value;
 }
 
 LLXmlTreeNode*  LLXmlTreeNode::getFirstChild()
@@ -473,32 +431,35 @@ std::string LLXmlTreeNode::getTextContents()
         if (n != std::string::npos && mContents[n] == '\"')
         {
             // Case 2: node has quoted text
+            // The escapes are removed from a copy: removing them from mContents made a second call read the text
+            // with one level of escapes fewer.
+            std::string contents = mContents;
             S32 num_lines = 0;
             while(1)
             {
-                // mContents[n] == '"'
+                // contents[n] == '"'
                 ++n;
                 std::string::size_type t = n;
                 std::string::size_type m = 0;
                 // fix-up escaped characters
                 while(1)
                 {
-                    m = mContents.find_first_of("\\\"", t); // find first \ or "
-                    if ((m == std::string::npos) || (mContents[m] == '\"'))
+                    m = contents.find_first_of("\\\"", t); // find first \ or "
+                    if ((m == std::string::npos) || (contents[m] == '\"'))
                     {
                         break;
                     }
-                    mContents.erase(m,1);
+                    contents.erase(m,1);
                     t = m+1;
                 }
                 if (m == std::string::npos)
                 {
                     break;
                 }
-                // mContents[m] == '"'
+                // contents[m] == '"'
                 num_lines++;
-                msg += mContents.substr(n,m-n) + "\n";
-                n = mContents.find_first_of("\"", m+1);
+                msg += contents.substr(n,m-n) + "\n";
+                n = contents.find('"', m+1);
                 if (n == std::string::npos)
                 {
                     if (num_lines == 1)
@@ -523,17 +484,11 @@ std::string LLXmlTreeNode::getTextContents()
 // LLXmlTreeParser
 
 LLXmlTreeParser::LLXmlTreeParser(LLXmlTree* tree)
-    : mTree(tree),
-      mRoot( NULL ),
-      mCurrent( NULL ),
-      mDump( false ),
-      mKeepContents(false)
+    : mTree(tree)
 {
 }
 
-LLXmlTreeParser::~LLXmlTreeParser()
-{
-}
+LLXmlTreeParser::~LLXmlTreeParser() = default;
 
 bool LLXmlTreeParser::parseFile(const std::string &path, LLXmlTreeNode** root, bool keep_contents)
 {
@@ -578,32 +533,8 @@ bool LLXmlTreeParser::parseString(const std::string &string, LLXmlTreeNode** roo
 }
 
 
-const std::string& LLXmlTreeParser::tabs()
-{
-    static std::string s;
-    s = "";
-    S32 num_tabs = getDepth() - 1;
-    for( S32 i = 0; i < num_tabs; i++)
-    {
-        s += "    ";
-    }
-    return s;
-}
-
 void LLXmlTreeParser::startElement(const char* name, const char **atts)
 {
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "startElement " << name << LL_ENDL;
-
-        S32 i = 0;
-        while( atts[i] && atts[i+1] )
-        {
-            LL_INFOS() << tabs() << "attribute: " << atts[i] << "=" << atts[i+1] << LL_ENDL;
-            i += 2;
-        }
-    }
-
     LLXmlTreeNode* child = CreateXmlTreeNode( std::string(name), mCurrent );
 
     S32 i = 0;
@@ -634,11 +565,6 @@ LLXmlTreeNode* LLXmlTreeParser::CreateXmlTreeNode(const std::string& name, LLXml
 
 void LLXmlTreeParser::endElement(const char* name)
 {
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "endElement " << name << LL_ENDL;
-    }
-
     if( !mCurrent->mContents.empty() )
     {
         LLStringUtil::trim(mCurrent->mContents);
@@ -650,86 +576,8 @@ void LLXmlTreeParser::endElement(const char* name)
 
 void LLXmlTreeParser::characterData(const char *s, int len)
 {
-    std::string str;
-    if (s) str = std::string(s, len);
-    if( mDump )
+    if (mKeepContents && s)
     {
-        LL_INFOS() << tabs() << "CharacterData " << str << LL_ENDL;
-    }
-
-    if (mKeepContents)
-    {
-        mCurrent->appendContents( str );
+        mCurrent->appendContents( std::string(s, len) );
     }
 }
-
-void LLXmlTreeParser::processingInstruction(const char *target, const char *data)
-{
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "processingInstruction " << data << LL_ENDL;
-    }
-}
-
-void LLXmlTreeParser::comment(const char *data)
-{
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "comment " << data << LL_ENDL;
-    }
-}
-
-void LLXmlTreeParser::startCdataSection()
-{
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "startCdataSection" << LL_ENDL;
-    }
-}
-
-void LLXmlTreeParser::endCdataSection()
-{
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "endCdataSection" << LL_ENDL;
-    }
-}
-
-void LLXmlTreeParser::defaultData(const char *s, int len)
-{
-    if( mDump )
-    {
-        std::string str;
-        if (s) str = std::string(s, len);
-        LL_INFOS() << tabs() << "defaultData " << str << LL_ENDL;
-    }
-}
-
-void LLXmlTreeParser::unparsedEntityDecl(
-    const char* entity_name,
-    const char* base,
-    const char* system_id,
-    const char* public_id,
-    const char* notation_name)
-{
-    if( mDump )
-    {
-        LL_INFOS() << tabs() << "unparsed entity:"          << LL_ENDL;
-        LL_INFOS() << tabs() << "    entityName "           << entity_name  << LL_ENDL;
-        LL_INFOS() << tabs() << "    base "             << base         << LL_ENDL;
-        LL_INFOS() << tabs() << "    systemId "         << system_id    << LL_ENDL;
-        LL_INFOS() << tabs() << "    publicId "         << public_id    << LL_ENDL;
-        LL_INFOS() << tabs() << "    notationName "     << notation_name<< LL_ENDL;
-    }
-}
-
-void test_llxmltree()
-{
-    LLXmlTree tree;
-    bool success = tree.parseFile( "test.xml" );
-    if( success )
-    {
-        tree.dump();
-    }
-}
-

@@ -27,8 +27,17 @@
 
 #include "linden_common.h"
 
+#include <algorithm>
+#include <bit>
+#include <cerrno>
+#include <charconv>
+#include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <map>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "llxmlnode.h"
 
@@ -117,6 +126,7 @@ LLXMLNode::LLXMLNode(LLStringTableEntry* name, bool is_attribute) :
 
 // copy constructor (except for the children)
 LLXMLNode::LLXMLNode(const LLXMLNode& rhs) :
+    LLThreadSafeRefCount(rhs), // starts the copy with no references
     mID(rhs.mID),
     mIsAttribute(rhs.mIsAttribute),
     mVersionMajor(rhs.mVersionMajor),
@@ -144,17 +154,15 @@ LLXMLNodePtr LLXMLNode::deepCopy()
     LLXMLNodePtr newnode = LLXMLNodePtr(new LLXMLNode(*this));
     if (mChildren.notNull())
     {
-        for (LLXMLChildList::iterator iter = mChildren->map.begin();
-             iter != mChildren->map.end(); ++iter)
+        for (auto& [name, child] : mChildren->map)
         {
-            LLXMLNodePtr temp_ptr_for_gcc(iter->second->deepCopy());
+            LLXMLNodePtr temp_ptr_for_gcc(child->deepCopy());
             newnode->addChild(temp_ptr_for_gcc);
         }
     }
-    for (LLXMLAttribList::iterator iter = mAttributes.begin();
-         iter != mAttributes.end(); ++iter)
+    for (auto& [name, attribute] : mAttributes)
     {
-        LLXMLNodePtr temp_ptr_for_gcc(iter->second->deepCopy());
+        LLXMLNodePtr temp_ptr_for_gcc(attribute->deepCopy());
         newnode->addChild(temp_ptr_for_gcc);
     }
 
@@ -170,10 +178,8 @@ LLXMLNode::~LLXMLNode()
     // mess.
     if (mChildren.notNull())
     {
-        for (LLXMLChildList::iterator iter = mChildren->map.begin();
-             iter != mChildren->map.end(); ++iter)
+        for (auto& [name, child] : mChildren->map)
         {
-            LLXMLNodePtr child = iter->second;
             child->mParent = NULL;
             child->mNext = NULL;
             child->mPrev = NULL;
@@ -183,10 +189,8 @@ LLXMLNode::~LLXMLNode()
         mChildren->tail = NULL;
         mChildren = NULL;
     }
-    for (LLXMLAttribList::iterator iter = mAttributes.begin();
-         iter != mAttributes.end(); ++iter)
+    for (auto& [name, attr] : mAttributes)
     {
-        LLXMLNodePtr attr = iter->second;
         attr->mParent = NULL;
         attr->mNext = NULL;
         attr->mPrev = NULL;
@@ -373,6 +377,31 @@ void LLXMLNode::updateDefault()
     }
 }
 
+namespace
+{
+// Reads the unsigned decimal number at the start of text, after any white space, into value; rest gets what follows
+// it. False, with value untouched, when there is none or it does not fit a U32: sscanf("%d") had undefined behaviour
+// then, and read "-1" as 4294967295.
+bool read_u32(std::string_view text, U32& value, std::string_view* rest = nullptr)
+{
+    text.remove_prefix(std::min(text.find_first_not_of(" \t\n\v\f\r"), text.size()));
+    if (text.starts_with('+')) // sscanf took a plus sign; from_chars does not
+    {
+        text.remove_prefix(1);
+    }
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (error != std::errc())
+    {
+        return false;
+    }
+    if (rest)
+    {
+        *rest = text.substr(end - text.data());
+    }
+    return true;
+}
+}
+
 void XMLCALL StartXMLNode(void *userData,
                           const XML_Char *name,
                           const XML_Char **atts)
@@ -416,24 +445,29 @@ void XMLCALL StartXMLNode(void *userData,
         {
             U32 version_major = 0;
             U32 version_minor = 0;
-            if (sscanf(attr_value.c_str(), "%d.%d", &version_major, &version_minor) > 0)
+            std::string_view rest;
+            if (read_u32(attr_value, version_major, &rest))
             {
+                if (rest.starts_with('.'))
+                {
+                    read_u32(rest.substr(1), version_minor); // a missing minor number stays 0
+                }
                 new_node->mVersionMajor = version_major;
                 new_node->mVersionMinor = version_minor;
             }
         }
         else if (('s' == attr_name[0] && "size" == attr_name) || ('l' == attr_name[0] && "length" == attr_name))
         {
-            U32 length;
-            if (sscanf(attr_value.c_str(), "%d", &length) > 0)
+            U32 length = 0;
+            if (read_u32(attr_value, length))
             {
                 new_node->mLength = length;
             }
         }
         else if ('p' == attr_name[0] && "precision" == attr_name)
         {
-            U32 precision;
-            if (sscanf(attr_value.c_str(), "%d", &precision) > 0)
+            U32 precision = 0;
+            if (read_u32(attr_value, precision))
             {
                 new_node->mPrecision = precision;
             }
@@ -507,6 +541,8 @@ void XMLCALL EndXMLNode(void *userData,
     LLXMLNode *node = (LLXMLNode *)userData;
     XML_Parser *parser = node->mParser;
     XML_SetUserData(*parser, (void *)node->mParent);
+    // The parser is a local of parseBuffer: a node must not keep its address once the parse is over.
+    node->mParser = nullptr;
     // SJB: total hack:
     if (LLXMLNode::sStripWhitespaceValues)
     {
@@ -533,8 +569,9 @@ void XMLCALL XMLData(void *userData,
                      const XML_Char *s,
                      int len)
 {
+    // Appended in place: expat delivers text in many pieces, and copying the whole value for each one made reading
+    // a long text quadratic.
     LLXMLNode* current_node = (LLXMLNode *)userData;
-    std::string value = current_node->getValue();
     if (LLXMLNode::sStripEscapedStrings)
     {
         if (s[0] == '\"' && s[len-1] == '\"')
@@ -558,13 +595,11 @@ void XMLCALL XMLData(void *userData,
                     unescaped_string.append(&s[pos], 1);
                 }
             }
-            value.append(unescaped_string);
-            current_node->setValue(value);
+            current_node->appendValue(unescaped_string);
             return;
         }
     }
-    value.append(std::string(s, len));
-    current_node->setValue(value);
+    current_node->appendValue(std::string_view(s, len));
 }
 
 
@@ -731,75 +766,6 @@ bool LLXMLNode::parseBuffer(
     return true;
 }
 
-// static
-bool LLXMLNode::parseStream(
-    std::istream& str,
-    LLXMLNodePtr& node,
-    LLXMLNode* defaults)
-{
-    // Init
-    XML_Parser my_parser = XML_ParserCreate(NULL);
-    XML_SetElementHandler(my_parser, StartXMLNode, EndXMLNode);
-    XML_SetCharacterDataHandler(my_parser, XMLData);
-
-    // Create a root node
-    LLXMLNode *file_node_ptr = new LLXMLNode("XML", false);
-    LLXMLNodePtr file_node = file_node_ptr;
-
-    file_node->mParser = &my_parser;
-
-    XML_SetUserData(my_parser, (void *)file_node_ptr);
-
-    const int BUFSIZE = 1024;
-    U8* buffer = new U8[BUFSIZE];
-
-    while(str.good())
-    {
-        str.read((char*)buffer, BUFSIZE);
-        int count = (int)str.gcount();
-
-        if (XML_Parse(my_parser, (const char *)buffer, count, !str.good()) != XML_STATUS_OK)
-        {
-            LL_WARNS() << "Error parsing xml error code: "
-                    << XML_ErrorString(XML_GetErrorCode(my_parser))
-                    // <FS:AW> Return false and a NULL node if failing instead of a broken node and true
-                    //<< " on lne " << XML_GetCurrentLineNumber(my_parser)
-                    << " line:   " << XML_GetCurrentLineNumber(my_parser)
-                    << " column: " << XML_GetCurrentColumnNumber(my_parser)
-                    // </FS:AW> Return false and a NULL node if failing instead of a broken node and true
-                    << LL_ENDL;
-            // <FS:AW> Return false and a NULL node if failing instead of a broken node and true
-            //break;
-            delete []buffer;
-            node = NULL;
-            return false;
-            // </FS:AW> Return false and a NULL node if failing instead of a broken node and true
-        }
-    }
-
-    delete [] buffer;
-
-    // Deinit
-    XML_ParserFree(my_parser);
-
-    if (!file_node->mChildren || file_node->mChildren->map.size() != 1)
-    {
-        LL_WARNS() << "Parse failure - wrong number of top-level nodes xml."
-                << LL_ENDL;
-        node = NULL;
-        return false;
-    }
-
-    LLXMLNode *return_node = file_node->mChildren->map.begin()->second;
-
-    return_node->setDefault(defaults);
-    return_node->updateDefault();
-
-    node = return_node;
-    return true;
-}
-
-
 bool LLXMLNode::isFullyDefault()
 {
     if (mDefault.isNull())
@@ -845,7 +811,7 @@ bool LLXMLNode::getLayeredXMLNode(LLXMLNodePtr& root,
 {
     if (paths.empty()) return false;
 
-    std::string filename = paths.front();
+    const std::string& filename = paths.front();
     if (filename.empty())
     {
         return false;
@@ -864,7 +830,7 @@ bool LLXMLNode::getLayeredXMLNode(LLXMLNodePtr& root,
     // We've already dealt with the first item, skip that one
     for (itor = paths.begin() + 1; itor != paths.end(); ++itor)
     {
-        std::string layer_filename = *itor;
+        const std::string& layer_filename = *itor;
         if(layer_filename.empty() || layer_filename == filename)
         {
             // no localized version of this file, that's ok, keep looking
@@ -1105,70 +1071,6 @@ void LLXMLNode::findName(LLStringTableEntry* name, LLXMLNodeList &results)
     }
 }
 
-void LLXMLNode::findID(const std::string& id, LLXMLNodeList &results)
-{
-    if (id == mID)
-    {
-        results.insert(std::make_pair(this->mName->mString, this));
-        return;
-    }
-    if (mChildren.notNull())
-    {
-        LLXMLChildList::const_iterator children_itr;
-        LLXMLChildList::const_iterator children_end = mChildren->map.end();
-        for (children_itr = mChildren->map.begin(); children_itr != children_end; ++children_itr)
-        {
-            LLXMLNodePtr child = (*children_itr).second;
-            child->findID(id, results);
-        }
-    }
-}
-
-void LLXMLNode::scrubToTree(LLXMLNode *tree)
-{
-    if (!tree || tree->mChildren.isNull())
-    {
-        return;
-    }
-    if (mChildren.notNull())
-    {
-        std::vector<LLXMLNodePtr> to_delete_list;
-        LLXMLChildList::iterator itor = mChildren->map.begin();
-        while (itor != mChildren->map.end())
-        {
-            LLXMLNodePtr child = itor->second;
-            LLXMLNodePtr child_tree = NULL;
-            // Look for this child in the default's children
-            bool found = false;
-            LLXMLChildList::iterator itor2 = tree->mChildren->map.begin();
-            while (itor2 != tree->mChildren->map.end())
-            {
-                if (child->mName == itor2->second->mName)
-                {
-                    child_tree = itor2->second;
-                    found = true;
-                }
-                ++itor2;
-            }
-            if (!found)
-            {
-                to_delete_list.push_back(child);
-            }
-            else
-            {
-                child->scrubToTree(child_tree);
-            }
-            ++itor;
-        }
-        std::vector<LLXMLNodePtr>::iterator itor3;
-        for (itor3=to_delete_list.begin(); itor3!=to_delete_list.end(); ++itor3)
-        {
-            LLXMLNodePtr ptr;
-            (*itor3)->setParent(ptr);
-        }
-    }
-}
-
 bool LLXMLNode::getChild(const char* name, LLXMLNodePtr& node, bool use_default_if_missing)
 {
     return getChild(gStringTable.checkStringEntry(name), node, use_default_if_missing);
@@ -1224,25 +1126,6 @@ void LLXMLNode::getChildren(const LLStringTableEntry* name, LLXMLNodeList &child
     }
 }
 
-// recursively walks the tree and returns all children at all nesting levels matching the name
-void LLXMLNode::getDescendants(const LLStringTableEntry* name, LLXMLNodeList &children) const
-{
-    if (mChildren.notNull())
-    {
-        for (LLXMLChildList::const_iterator child_itr = mChildren->map.begin();
-             child_itr != mChildren->map.end(); ++child_itr)
-        {
-            LLXMLNodePtr child = (*child_itr).second;
-            if (name == child->mName)
-            {
-                children.insert(std::make_pair(child->mName->mString, child));
-            }
-            // and check each child as well
-            child->getDescendants(name, children);
-        }
-    }
-}
-
 bool LLXMLNode::getAttribute(const char* name, LLXMLNodePtr& node, bool use_default_if_missing)
 {
     return getAttribute(gStringTable.checkStringEntry(name), node, use_default_if_missing);
@@ -1295,15 +1178,17 @@ bool LLXMLNode::getAttributeU8(const char* name, U8& value )
     return (getAttribute(name, node) && node->getByteValue(1, &value));
 }
 
+// A value outside the type's range is refused, as LLStringUtil::convertToS8 and the others refuse it, instead of
+// wrapping (300 read as an S8 gave 44).
 bool LLXMLNode::getAttributeS8(const char* name, S8& value )
 {
     LLXMLNodePtr node;
     S32 val{};
-    if (!(getAttribute(name, node) && node->getIntValue(1, &val)))
+    if (!(getAttribute(name, node) && node->getIntValue(1, &val)) || !std::in_range<S8>(val))
     {
         return false;
     }
-    value = val;
+    value = static_cast<S8>(val);
     return true;
 }
 
@@ -1311,11 +1196,11 @@ bool LLXMLNode::getAttributeU16(const char* name, U16& value )
 {
     LLXMLNodePtr node;
     U32 val{};
-    if (!(getAttribute(name, node) && node->getUnsignedValue(1, &val)))
+    if (!(getAttribute(name, node) && node->getUnsignedValue(1, &val)) || !std::in_range<U16>(val))
     {
         return false;
     }
-    value = val;
+    value = static_cast<U16>(val);
     return true;
 }
 
@@ -1323,11 +1208,11 @@ bool LLXMLNode::getAttributeS16(const char* name, S16& value )
 {
     LLXMLNodePtr node;
     S32 val{};
-    if (!(getAttribute(name, node) && node->getIntValue(1, &val)))
+    if (!(getAttribute(name, node) && node->getIntValue(1, &val)) || !std::in_range<S16>(val))
     {
         return false;
     }
-    value = val;
+    value = static_cast<S16>(val);
     return true;
 }
 
@@ -1546,7 +1431,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "inf", 3) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0x7FF0000000000000ll;
+            *dest = std::numeric_limits<F64>::infinity();
             return str + 3;
         }
         // <FS> Fix potential heap buffer overflow from using memcmp in llxmlnode; by Sovereign Engineer
@@ -1554,7 +1439,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "-inf", 4) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0xFFF0000000000000ll;
+            *dest = -std::numeric_limits<F64>::infinity();
             return str + 4;
         }
         // <FS> Fix potential heap buffer overflow from using memcmp in llxmlnode; by Sovereign Engineer
@@ -1562,7 +1447,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "1.#INF", 6) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0x7FF0000000000000ll;
+            *dest = std::numeric_limits<F64>::infinity();
             return str + 6;
         }
         // <FS> Fix potential heap buffer overflow from using memcmp in llxmlnode; by Sovereign Engineer
@@ -1570,7 +1455,7 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
         if (strncmp(str, "-1.#INF", 7) == 0)
         // </FS>
         {
-            *(U64 *)dest = 0xFFF0000000000000ll;
+            *dest = -std::numeric_limits<F64>::infinity();
             return str + 7;
         }
 
@@ -1689,19 +1574,19 @@ const char *LLXMLNode::parseFloat(const char *str, F64 *dest, U32 precision, Enc
     {
         U64 bytes_dest;
         bool is_negative;
-        str = parseInteger(str, (U64 *)&bytes_dest, &is_negative, precision, ENCODING_HEX);
+        str = parseInteger(str, &bytes_dest, &is_negative, precision, ENCODING_HEX);
         // Upcast to F64
         switch (precision)
         {
         case 32:
             {
                 U32 short_dest = (U32)bytes_dest;
-                F32 ret_val = *(F32 *)&short_dest;
+                F32 ret_val = std::bit_cast<F32>(short_dest);
                 *dest = ret_val;
             }
             break;
         case 64:
-            *dest = *(F64 *)&bytes_dest;
+            *dest = std::bit_cast<F64>(bytes_dest);
             break;
         default:
             return NULL;
@@ -1720,10 +1605,14 @@ U32 LLXMLNode::getBoolValue(U32 expected_length, bool *array)
     {
         return 0;
     }
+    if (expected_length == 0)
+    {
+        return 0; // getStringValue asserts a non-null array, and an empty vector may have none
+    }
 
-    std::string *str_array = new std::string[expected_length];
+    std::vector<std::string> str_array(expected_length);
 
-    U32 length = getStringValue(expected_length, str_array);
+    U32 length = getStringValue(expected_length, str_array.data());
 
     U32 ret_length = 0;
     for (U32 i=0; i<length; ++i)
@@ -1738,8 +1627,6 @@ U32 LLXMLNode::getBoolValue(U32 expected_length, bool *array)
             array[ret_length++] = true;
         }
     }
-
-    delete[] str_array;
 
 #if LL_DEBUG
     if (ret_length != expected_length)
@@ -1839,12 +1726,13 @@ U32 LLXMLNode::getIntValue(U32 expected_length, S32 *array, Encoding encoding)
         {
             break;
         }
-        if (value > 0x7fffffff)
+        // -2147483648 is in range; negating S32(value) for it overflowed
+        if (value > (is_negative ? 0x80000000ull : 0x7fffffffull))
         {
             LL_WARNS() << "getIntValue: Value outside of valid range." << LL_ENDL;
             break;
         }
-        array[i] = S32(value) * (is_negative?-1:1);
+        array[i] = static_cast<S32>(is_negative ? -static_cast<S64>(value) : static_cast<S64>(value));
     }
 
 #if LL_DEBUG
@@ -2150,52 +2038,6 @@ U32 LLXMLNode::getUUIDValue(U32 expected_length, LLUUID *array)
     return i;
 }
 
-U32 LLXMLNode::getNodeRefValue(U32 expected_length, LLXMLNode **array)
-{
-    llassert(array);
-
-    // Check type
-    if (mType != TYPE_NODEREF && mType != TYPE_UNKNOWN)
-    {
-        return 0;
-    }
-
-    std::string *string_array = new std::string[expected_length];
-
-    U32 num_strings = getStringValue(expected_length, string_array);
-
-    U32 num_returned_refs = 0;
-
-    LLXMLNodePtr root = getRoot();
-    for (U32 strnum=0; strnum<num_strings; ++strnum)
-    {
-        LLXMLNodeList node_list;
-        root->findID(string_array[strnum], node_list);
-        if (node_list.empty())
-        {
-            LL_WARNS() << "XML: Could not find node ID: " << string_array[strnum] << LL_ENDL;
-        }
-        else if (node_list.size() > 1)
-        {
-            LL_WARNS() << "XML: Node ID not unique: " << string_array[strnum] << LL_ENDL;
-        }
-        else
-        {
-            LLXMLNodeList::const_iterator list_itr = node_list.begin();
-            if (list_itr != node_list.end())
-            {
-                LLXMLNode* child = (*list_itr).second;
-
-                array[num_returned_refs++] = child;
-            }
-        }
-    }
-
-    delete[] string_array;
-
-    return num_returned_refs;
-}
-
 void LLXMLNode::setBoolValue(U32 length, const bool *array)
 {
     if (length == 0) return;
@@ -2444,8 +2286,10 @@ void LLXMLNode::setFloatValue(U32 length, const F32 *array, Encoding encoding, U
     }
     else if (encoding == ENCODING_HEX)
     {
-        U32 *byte_array = (U32 *)array;
-        setUnsignedValue(length, byte_array, ENCODING_HEX);
+        // the bits of each float; reading the floats through a U32 pointer broke the aliasing rules
+        std::vector<U32> bits(length);
+        std::transform(array, array + length, bits.begin(), [](F32 value) { return std::bit_cast<U32>(value); });
+        setUnsignedValue(length, bits.data(), ENCODING_HEX);
     }
     else
     {
@@ -2494,8 +2338,9 @@ void LLXMLNode::setDoubleValue(U32 length, const F64 *array, Encoding encoding, 
     }
     if (encoding == ENCODING_HEX)
     {
-        U64 *byte_array = (U64 *)array;
-        setLongValue(length, byte_array, ENCODING_HEX);
+        std::vector<U64> bits(length);
+        std::transform(array, array + length, bits.begin(), [](F64 value) { return std::bit_cast<U64>(value); });
+        setLongValue(length, bits.data(), ENCODING_HEX);
     }
     else
     {
@@ -2513,13 +2358,11 @@ void LLXMLNode::setDoubleValue(U32 length, const F64 *array, Encoding encoding, 
 std::string LLXMLNode::escapeXML(const std::string& xml)
 {
     std::string out;
-    for (std::string::size_type i = 0; i < xml.size(); ++i)
+    for (char c : xml)
     {
-        char c = xml[i];
-
         // <FS:ND> Skip invalid characters. There a s few more, but those would need inspecting of the UTF-8 sequence.
         // See http://en.wikipedia.org/wiki/Valid_characters_in_XML
-        if( c >= 0 && c < 20 && c != 0x09 && c != 0x0A && c != 0x0D )
+        if( c >= 0 && c < 0x20 && c != 0x09 && c != 0x0A && c != 0x0D )
         {
             out.append( "?" );
             continue;
@@ -2574,30 +2417,6 @@ void LLXMLNode::setUUIDValue(U32 length, const LLUUID *array)
     mType = TYPE_UUID;
 }
 
-void LLXMLNode::setNodeRefValue(U32 length, const LLXMLNode **array)
-{
-    if (length == 0) return;
-
-    std::string new_value;
-    for (U32 pos=0; pos<length; ++pos)
-    {
-        if (array[pos]->mID != "")
-        {
-            new_value.append(array[pos]->mID);
-        }
-        else
-        {
-            new_value.append("(null)");
-        }
-        if (pos < length-1) new_value.append(" ");
-    }
-
-    mValue = new_value;
-    mEncoding = ENCODING_DEFAULT;
-    mLength = length;
-    mType = TYPE_NODEREF;
-}
-
 void LLXMLNode::setValue(const std::string& value)
 {
     if (TYPE_CONTAINER == mType)
@@ -2605,6 +2424,15 @@ void LLXMLNode::setValue(const std::string& value)
         mType = TYPE_UNKNOWN;
     }
     mValue = value;
+}
+
+void LLXMLNode::appendValue(std::string_view value)
+{
+    if (TYPE_CONTAINER == mType)
+    {
+        mType = TYPE_UNKNOWN;
+    }
+    mValue.append(value);
 }
 
 void LLXMLNode::setDefault(LLXMLNode *default_node)
@@ -2694,9 +2522,13 @@ void LLXMLNode::setName(const std::string& name)
 
 void LLXMLNode::setName(LLStringTableEntry* name)
 {
+    LLXMLNodePtr this_ptr;
     LLXMLNode* old_parent = mParent;
     if (mParent)
     {
+        // Held before the parent lets go: when only the parent held references to this node, removeChild deleted it
+        // and the rest of the function wrote to freed memory.
+        this_ptr = this;
         // we need to remove and re-add to the parent so that
         // the multimap key agrees with this node's name
         mParent->removeChild(this);
@@ -2704,16 +2536,9 @@ void LLXMLNode::setName(LLStringTableEntry* name)
     mName = name;
     if (old_parent)
     {
-        LLXMLNodePtr this_ptr(this);
         old_parent->addChild(this_ptr);
     }
 }
-
-// Unused
-// void LLXMLNode::appendValue(const std::string& value)
-// {
-//  mValue.append(value);
-// }
 
 U32 LLXMLNode::getChildCount() const
 {
@@ -2724,484 +2549,6 @@ U32 LLXMLNode::getChildCount() const
     return 0;
 }
 
-//***************************************************
-//  UNIT TESTING
-//***************************************************
-
-U32 get_rand(U32 max_value)
-{
-    U32 random_num = rand() + ((U32)rand() << 16);
-    return (random_num % max_value);
-}
-
-LLXMLNode *get_rand_node(LLXMLNode *node)
-{
-    if (node->mChildren.notNull())
-    {
-        U32 num_children = static_cast<U32>(node->mChildren->map.size());
-        if (get_rand(2) == 0)
-        {
-            while (true)
-            {
-                S32 child_num = S32(get_rand(num_children*2)) - num_children;
-                LLXMLChildList::iterator itor = node->mChildren->map.begin();
-                while (child_num > 0)
-                {
-                    --child_num;
-                    ++itor;
-                }
-                if (!itor->second->mIsAttribute)
-                {
-                    return get_rand_node(itor->second);
-                }
-            }
-        }
-    }
-    return node;
-}
-
-void LLXMLNode::createUnitTest(S32 max_num_children)
-{
-    // Random ID
-    std::string rand_id;
-    U32 rand_id_len = get_rand(10)+5;
-    for (U32 pos = 0; pos<rand_id_len; ++pos)
-    {
-        char c = 'a' + get_rand(26);
-        rand_id.append(1, c);
-    }
-    mID = rand_id;
-
-    if (max_num_children < 2)
-    {
-        setStringValue(1, &mID);
-        return;
-    }
-
-    // Checksums
-    U32 integer_checksum = 0;
-    U64 long_checksum = 0;
-    U32 bool_true_count = 0;
-    LLUUID uuid_checksum;
-    U32 noderef_checksum = 0;
-    U32 float_checksum = 0;
-
-    // Create a random number of children
-    U32 num_children = get_rand(max_num_children)+1;
-    for (U32 child_num=0; child_num<num_children; ++child_num)
-    {
-        // Random Name
-        std::string child_name;
-        U32 child_name_len = get_rand(10)+5;
-        for (U32 pos = 0; pos<child_name_len; ++pos)
-        {
-            char c = 'a' + get_rand(26);
-            child_name.append(1, c);
-        }
-
-        LLXMLNode *new_child = createChild(child_name.c_str(), false);
-
-        // Random ID
-        std::string child_id;
-        U32 child_id_len = get_rand(10)+5;
-        for (U32 pos=0; pos<child_id_len; ++pos)
-        {
-            char c = 'a' + get_rand(26);
-            child_id.append(1, c);
-        }
-        new_child->mID = child_id;
-
-        // Random Length
-        U32 array_size = get_rand(28)+1;
-
-        // Random Encoding
-        Encoding new_encoding = get_rand(2)?ENCODING_DECIMAL:ENCODING_HEX;
-
-        // Random Type
-        int type = get_rand(8);
-        switch (type)
-        {
-        case 0: // TYPE_CONTAINER
-            new_child->createUnitTest(max_num_children/2);
-            break;
-        case 1: // TYPE_BOOLEAN
-            {
-                bool random_bool_values[30];
-                for (U32 value=0; value<array_size; ++value)
-                {
-                    random_bool_values[value] = get_rand(2);
-                    if (random_bool_values[value])
-                    {
-                        ++bool_true_count;
-                    }
-                }
-                new_child->setBoolValue(array_size, random_bool_values);
-            }
-            break;
-        case 2: // TYPE_INTEGER (32-bit)
-            {
-                U32 random_int_values[30];
-                for (U32 value=0; value<array_size; ++value)
-                {
-                    random_int_values[value] = get_rand(0xffffffff);
-                    integer_checksum ^= random_int_values[value];
-                }
-                new_child->setUnsignedValue(array_size, random_int_values, new_encoding);
-            }
-            break;
-        case 3: // TYPE_INTEGER (64-bit)
-            {
-                U64 random_int_values[30];
-                for (U64 value=0; value<array_size; ++value)
-                {
-                    random_int_values[value] = (U64(get_rand(0xffffffff)) << 32) + get_rand(0xffffffff);
-                    long_checksum ^= random_int_values[value];
-                }
-                new_child->setLongValue(array_size, random_int_values, new_encoding);
-            }
-            break;
-        case 4: // TYPE_FLOAT (32-bit)
-            {
-                F32 random_float_values[30];
-                for (U32 value=0; value<array_size; ++value)
-                {
-                    S32 exponent = get_rand(256) - 128;
-                    S32 fractional_part = get_rand(0xffffffff);
-                    S32 sign = get_rand(2) * 2 - 1;
-                    random_float_values[value] = F32(fractional_part) / F32(0xffffffff) * exp(F32(exponent)) * F32(sign);
-
-                    U32 *float_bits = &((U32 *)random_float_values)[value];
-                    if (*float_bits == 0x80000000)
-                    {
-                        *float_bits = 0x00000000;
-                    }
-                    float_checksum ^= (*float_bits & 0xfffff000);
-                }
-                new_child->setFloatValue(array_size, random_float_values, new_encoding, 12);
-            }
-            break;
-        case 5: // TYPE_FLOAT (64-bit)
-            {
-                F64 random_float_values[30];
-                for (U32 value=0; value<array_size; ++value)
-                {
-                    S32 exponent = get_rand(2048) - 1024;
-                    S32 fractional_part = get_rand(0xffffffff);
-                    S32 sign = get_rand(2) * 2 - 1;
-                    random_float_values[value] = F64(fractional_part) / F64(0xffffffff) * exp(F64(exponent)) * F64(sign);
-
-                    U64 *float_bits = &((U64 *)random_float_values)[value];
-                    if (*float_bits == 0x8000000000000000ll)
-                    {
-                        *float_bits = 0x0000000000000000ll;
-                    }
-                    float_checksum ^= ((*float_bits & 0xfffffff000000000ll) >> 32);
-                }
-                new_child->setDoubleValue(array_size, random_float_values, new_encoding, 12);
-            }
-            break;
-        case 6: // TYPE_UUID
-            {
-                LLUUID random_uuid_values[30];
-                for (U32 value=0; value<array_size; ++value)
-                {
-                    random_uuid_values[value].generate();
-                    for (S32 byte=0; byte<UUID_BYTES; ++byte)
-                    {
-                        uuid_checksum.mData[byte] ^= random_uuid_values[value].mData[byte];
-                    }
-                }
-                new_child->setUUIDValue(array_size, random_uuid_values);
-            }
-            break;
-        case 7: // TYPE_NODEREF
-            {
-                LLXMLNode *random_node_array[30];
-                LLXMLNode *root = getRoot();
-                for (U32 value=0; value<array_size; ++value)
-                {
-                    random_node_array[value] = get_rand_node(root);
-                    const char *node_name = random_node_array[value]->mName->mString;
-                    for (U32 pos=0; pos<strlen(node_name); ++pos)       /* Flawfinder: ignore */
-                    {
-                        U32 hash_contrib = U32(node_name[pos]) << ((pos % 4) * 8);
-                        noderef_checksum ^= hash_contrib;
-                    }
-                }
-                new_child->setNodeRefValue(array_size, (const LLXMLNode **)random_node_array);
-            }
-            break;
-        }
-    }
-
-    createChild("integer_checksum", true)->setUnsignedValue(1, &integer_checksum, LLXMLNode::ENCODING_HEX);
-    createChild("long_checksum", true)->setLongValue(1, &long_checksum, LLXMLNode::ENCODING_HEX);
-    createChild("bool_true_count", true)->setUnsignedValue(1, &bool_true_count, LLXMLNode::ENCODING_HEX);
-    createChild("uuid_checksum", true)->setUUIDValue(1, &uuid_checksum);
-    createChild("noderef_checksum", true)->setUnsignedValue(1, &noderef_checksum, LLXMLNode::ENCODING_HEX);
-    createChild("float_checksum", true)->setUnsignedValue(1, &float_checksum, LLXMLNode::ENCODING_HEX);
-}
-
-bool LLXMLNode::performUnitTest(std::string &error_buffer)
-{
-    if (mChildren.isNull())
-    {
-        error_buffer.append(llformat("ERROR Node %s: No children found.\n", mName->mString));
-        return false;
-    }
-
-    // Checksums
-    U32 integer_checksum = 0;
-    U32 bool_true_count = 0;
-    LLUUID uuid_checksum;
-    U32 noderef_checksum = 0;
-    U32 float_checksum = 0;
-    U64 long_checksum = 0;
-
-    LLXMLChildList::iterator itor;
-    for (itor=mChildren->map.begin(); itor!=mChildren->map.end(); ++itor)
-    {
-        LLXMLNode *node = itor->second;
-        if (node->mIsAttribute)
-        {
-            continue;
-        }
-        if (node->mType == TYPE_CONTAINER)
-        {
-            if (!node->performUnitTest(error_buffer))
-            {
-                error_buffer.append(llformat("Child test failed for %s.\n", mName->mString));
-                //return false;
-            }
-            continue;
-        }
-        if (node->mLength < 1 || node->mLength > 30)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Invalid array length %d, child %s.\n", mName->mString, node->mLength, node->mName->mString));
-            return false;
-        }
-        switch (node->mType)
-        {
-        case TYPE_CONTAINER:
-        case TYPE_UNKNOWN:
-            break;
-        case TYPE_BOOLEAN:
-            {
-                bool bool_array[30];
-                if (node->getBoolValue(node->mLength, bool_array) < node->mLength)
-                {
-                    error_buffer.append(llformat("ERROR Node %s: Could not read boolean array, child %s.\n", mName->mString, node->mName->mString));
-                    return false;
-                }
-                for (U32 pos=0; pos<(U32)node->mLength; ++pos)
-                {
-                    if (bool_array[pos])
-                    {
-                        ++bool_true_count;
-                    }
-                }
-            }
-            break;
-        case TYPE_INTEGER:
-            {
-                if (node->mPrecision == 32)
-                {
-                    U32 integer_array[30];
-                    if (node->getUnsignedValue(node->mLength, integer_array, node->mEncoding) < node->mLength)
-                    {
-                        error_buffer.append(llformat("ERROR Node %s: Could not read integer array, child %s.\n", mName->mString, node->mName->mString));
-                        return false;
-                    }
-                    for (U32 pos=0; pos<(U32)node->mLength; ++pos)
-                    {
-                        integer_checksum ^= integer_array[pos];
-                    }
-                }
-                else
-                {
-                    U64 integer_array[30];
-                    if (node->getLongValue(node->mLength, integer_array, node->mEncoding) < node->mLength)
-                    {
-                        error_buffer.append(llformat("ERROR Node %s: Could not read long integer array, child %s.\n", mName->mString, node->mName->mString));
-                        return false;
-                    }
-                    for (U32 pos=0; pos<(U32)node->mLength; ++pos)
-                    {
-                        long_checksum ^= integer_array[pos];
-                    }
-                }
-            }
-            break;
-        case TYPE_FLOAT:
-            {
-                if (node->mPrecision == 32)
-                {
-                    F32 float_array[30];
-                    if (node->getFloatValue(node->mLength, float_array, node->mEncoding) < node->mLength)
-                    {
-                        error_buffer.append(llformat("ERROR Node %s: Could not read float array, child %s.\n", mName->mString, node->mName->mString));
-                        return false;
-                    }
-                    for (U32 pos=0; pos<(U32)node->mLength; ++pos)
-                    {
-                        U32 float_bits = ((U32 *)float_array)[pos];
-                        float_checksum ^= (float_bits & 0xfffff000);
-                    }
-                }
-                else
-                {
-                    F64 float_array[30];
-                    if (node->getDoubleValue(node->mLength, float_array, node->mEncoding) < node->mLength)
-                    {
-                        error_buffer.append(llformat("ERROR Node %s: Could not read float array, child %s.\n", mName->mString, node->mName->mString));
-                        return false;
-                    }
-                    for (U32 pos=0; pos<(U32)node->mLength; ++pos)
-                    {
-                        U64 float_bits = ((U64 *)float_array)[pos];
-                        float_checksum ^= ((float_bits & 0xfffffff000000000ll) >> 32);
-                    }
-                }
-            }
-            break;
-        case TYPE_STRING:
-            break;
-        case TYPE_UUID:
-            {
-                LLUUID uuid_array[30];
-                if (node->getUUIDValue(node->mLength, uuid_array) < node->mLength)
-                {
-                    error_buffer.append(llformat("ERROR Node %s: Could not read uuid array, child %s.\n", mName->mString, node->mName->mString));
-                    return false;
-                }
-                for (U32 pos=0; pos<(U32)node->mLength; ++pos)
-                {
-                    for (S32 byte=0; byte<UUID_BYTES; ++byte)
-                    {
-                        uuid_checksum.mData[byte] ^= uuid_array[pos].mData[byte];
-                    }
-                }
-            }
-            break;
-        case TYPE_NODEREF:
-            {
-                LLXMLNode *node_array[30];
-                if (node->getNodeRefValue(node->mLength, node_array) < node->mLength)
-                {
-                    error_buffer.append(llformat("ERROR Node %s: Could not read node ref array, child %s.\n", mName->mString, node->mName->mString));
-                    return false;
-                }
-                for (U32 pos=0; pos<node->mLength; ++pos)
-                {
-                    const char *node_name = node_array[pos]->mName->mString;
-                    for (U32 pos2=0; pos2<strlen(node_name); ++pos2)        /* Flawfinder: ignore */
-                    {
-                        U32 hash_contrib = U32(node_name[pos2]) << ((pos2 % 4) * 8);
-                        noderef_checksum ^= hash_contrib;
-                    }
-                }
-            }
-            break;
-        }
-    }
-
-    LLXMLNodePtr checksum_node;
-
-    // Compare checksums
-    {
-        U32 node_integer_checksum = 0;
-        if (!getAttribute("integer_checksum", checksum_node, false) ||
-            checksum_node->getUnsignedValue(1, &node_integer_checksum, ENCODING_HEX) != 1)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Integer checksum missing.\n", mName->mString));
-            return false;
-        }
-        if (node_integer_checksum != integer_checksum)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Integer checksum mismatch: read %X / calc %X.\n", mName->mString, node_integer_checksum, integer_checksum));
-            return false;
-        }
-    }
-
-    {
-        U64 node_long_checksum = 0;
-        if (!getAttribute("long_checksum", checksum_node, false) ||
-            checksum_node->getLongValue(1, &node_long_checksum, ENCODING_HEX) != 1)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Long Integer checksum missing.\n", mName->mString));
-            return false;
-        }
-        if (node_long_checksum != long_checksum)
-        {
-            U32 *pp1 = (U32 *)&node_long_checksum;
-            U32 *pp2 = (U32 *)&long_checksum;
-            error_buffer.append(llformat("ERROR Node %s: Long Integer checksum mismatch: read %08X%08X / calc %08X%08X.\n", mName->mString, pp1[1], pp1[0], pp2[1], pp2[0]));
-            return false;
-        }
-    }
-
-    {
-        U32 node_bool_true_count = 0;
-        if (!getAttribute("bool_true_count", checksum_node, false) ||
-            checksum_node->getUnsignedValue(1, &node_bool_true_count, ENCODING_HEX) != 1)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Boolean checksum missing.\n", mName->mString));
-            return false;
-        }
-        if (node_bool_true_count != bool_true_count)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Boolean checksum mismatch: read %X / calc %X.\n", mName->mString, node_bool_true_count, bool_true_count));
-            return false;
-        }
-    }
-
-    {
-        LLUUID node_uuid_checksum;
-        if (!getAttribute("uuid_checksum", checksum_node, false) ||
-            checksum_node->getUUIDValue(1, &node_uuid_checksum) != 1)
-        {
-            error_buffer.append(llformat("ERROR Node %s: UUID checksum missing.\n", mName->mString));
-            return false;
-        }
-        if (node_uuid_checksum != uuid_checksum)
-        {
-            error_buffer.append(llformat("ERROR Node %s: UUID checksum mismatch: read %s / calc %s.\n", mName->mString, node_uuid_checksum.asString().c_str(), uuid_checksum.asString().c_str()));
-            return false;
-        }
-    }
-
-    {
-        U32 node_noderef_checksum = 0;
-        if (!getAttribute("noderef_checksum", checksum_node, false) ||
-            checksum_node->getUnsignedValue(1, &node_noderef_checksum, ENCODING_HEX) != 1)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Node Ref checksum missing.\n", mName->mString));
-            return false;
-        }
-        if (node_noderef_checksum != noderef_checksum)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Node Ref checksum mismatch: read %X / calc %X.\n", mName->mString, node_noderef_checksum, noderef_checksum));
-            return false;
-        }
-    }
-
-    {
-        U32 node_float_checksum = 0;
-        if (!getAttribute("float_checksum", checksum_node, false) ||
-            checksum_node->getUnsignedValue(1, &node_float_checksum, ENCODING_HEX) != 1)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Float checksum missing.\n", mName->mString));
-            return false;
-        }
-        if (node_float_checksum != float_checksum)
-        {
-            error_buffer.append(llformat("ERROR Node %s: Float checksum mismatch: read %X / calc %X.\n", mName->mString, node_float_checksum, float_checksum));
-            return false;
-        }
-    }
-
-    return true;
-}
 
 LLXMLNodePtr LLXMLNode::getFirstChild() const
 {
@@ -3262,7 +2609,7 @@ std::string LLXMLNode::getTextContents() const
             // mContents[m] == '"'
             num_lines++;
             msg += contents.substr(n,m-n) + "\n";
-            n = contents.find_first_of("\"", m+1);
+            n = contents.find('"', m+1);
             if (n == std::string::npos)
             {
                 if (num_lines == 1)
@@ -3396,6 +2743,39 @@ bool LLXMLNode::parseXmlRpcStructValue(LLSD& target)
     return true;
 }
 
+namespace
+{
+// std::stoi and std::stod throw on text that holds no number or one out of range, and this text comes from the
+// server. The same parse (strtol, strtod: leading blanks, a sign, trailing text ignored), refused instead.
+bool parse_xmlrpc_int(const std::string& text, S32& value)
+{
+    const char* begin = text.c_str();
+    char* end = nullptr;
+    errno = 0;
+    const long parsed = strtol(begin, &end, 10);
+    if (end == begin || errno == ERANGE || parsed < std::numeric_limits<S32>::min() || parsed > std::numeric_limits<S32>::max())
+    {
+        return false;
+    }
+    value = static_cast<S32>(parsed);
+    return true;
+}
+
+bool parse_xmlrpc_double(const std::string& text, F64& value)
+{
+    const char* begin = text.c_str();
+    char* end = nullptr;
+    errno = 0;
+    const F64 parsed = strtod(begin, &end);
+    if (end == begin || errno == ERANGE)
+    {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+}
+
 bool LLXMLNode::fromXMLRPCValue(LLSD& target)
 {
     target.clear();
@@ -3429,21 +2809,34 @@ bool LLXMLNode::fromXMLRPCValue(LLSD& target)
         return true;
     }
 
-    if (childp->hasName("int") || childp->hasName("i4"))
+    if (childp->hasName("int") || childp->hasName("i4") || childp->hasName("boolean"))
     {
-        target.assign(std::stoi(childp->getTextContents()));
+        S32 value = 0;
+        if (!parse_xmlrpc_int(childp->getTextContents(), value))
+        {
+            LL_WARNS() << "Invalid <" << childp->mName->mString << "> value" << LL_ENDL;
+            return false;
+        }
+        if (childp->hasName("boolean"))
+        {
+            target.assign(value != 0);
+        }
+        else
+        {
+            target.assign(value);
+        }
         return true;
     }
 
     if (childp->hasName("double"))
     {
-        target.assign(std::stod(childp->getTextContents()));
-        return true;
-    }
-
-    if (childp->hasName("boolean"))
-    {
-        target.assign(std::stoi(childp->getTextContents()) != 0);
+        F64 value = 0.0;
+        if (!parse_xmlrpc_double(childp->getTextContents(), value))
+        {
+            LL_WARNS() << "Invalid <double> value" << LL_ENDL;
+            return false;
+        }
+        target.assign(value);
         return true;
     }
 

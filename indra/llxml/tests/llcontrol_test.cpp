@@ -179,4 +179,29 @@ namespace tut
         }
     }
 
+    // A user setting of a type this viewer does not know is ignored. It used to become a control of type -1,
+    // and saving the settings then read the type names out of bounds.
+    template<> template<>
+    void control_group_t::test<6>()
+    {
+        LLSD config;
+        config["FutureSetting"]["Comment"] = "Declared by a newer viewer";
+        config["FutureSetting"]["Persist"] = 1;
+        config["FutureSetting"]["Type"] = "Matrix4";
+        config["FutureSetting"]["Value"] = 1;
+        config["TestSetting"]["Comment"] = "Dummy setting used for testing";
+        config["TestSetting"]["Persist"] = 1;
+        config["TestSetting"]["Type"] = "U32";
+        config["TestSetting"]["Value"] = 12;
+        writeSettingsFile(config);
+
+        ensure_equals("only the known setting loads", mCG->loadFromFile(mTestConfigFile), 1U);
+        ensure("the unknown one is not declared", !mCG->controlExists("FutureSetting"));
+        ensure_equals("the known one has its value", mCG->getU32("TestSetting"), 12U);
+
+        std::string saved = mTestConfigDir + "unknown_type_saved.xml";
+        mCleanups.push_back(saved);
+        ensure_equals("saving writes the known setting", mCG->saveToFile(saved, false), 1U);
+    }
+
 }
