@@ -213,7 +213,7 @@ bool LLXMLNode::removeChild(LLXMLNode *target_child)
     }
     if (target_child->mIsAttribute)
     {
-        LLXMLAttribList::iterator children_itr = mAttributes.find(target_child->mName);
+        auto children_itr = mAttributes.find(target_child->mName);
         if (children_itr != mAttributes.end())
         {
             target_child->mParent = nullptr;
@@ -223,7 +223,7 @@ bool LLXMLNode::removeChild(LLXMLNode *target_child)
     }
     else if (mChildren.notNull())
     {
-        LLXMLChildList::iterator children_itr = mChildren->map.find(target_child->mName);
+        auto children_itr = mChildren->map.find(target_child->mName);
         while (children_itr != mChildren->map.end())
         {
             if (target_child == children_itr->second)
@@ -279,7 +279,7 @@ void LLXMLNode::addChild(LLXMLNodePtr& new_child)
     new_child->mParent = this;
     if (new_child->mIsAttribute)
     {
-        LLXMLAttribList::iterator found_it = mAttributes.find(new_child->mName);
+        auto found_it = mAttributes.find(new_child->mName);
         if (found_it != mAttributes.end())
         {
             removeChild(found_it->second);
@@ -407,14 +407,14 @@ void XMLCALL StartXMLNode(void *userData,
                           const XML_Char **atts)
 {
     // Create a new node
-    LLXMLNode *new_node_ptr = new LLXMLNode(name, false);
+    auto *new_node_ptr = new LLXMLNode(name, false);
 
     LLXMLNodePtr new_node = new_node_ptr;
     new_node->mID.clear();
     LLXMLNodePtr ptr_new_node = new_node;
 
     // Set the parent-child relationship with the current active node
-    LLXMLNode* parent = (LLXMLNode *)userData;
+    auto* parent = (LLXMLNode *)userData;
 
     if (nullptr == parent)
     {
@@ -538,7 +538,7 @@ void XMLCALL EndXMLNode(void *userData,
                         const XML_Char *name)
 {
     // [FUGLY] Set the current active node to the current node's parent
-    LLXMLNode *node = (LLXMLNode *)userData;
+    auto *node = (LLXMLNode *)userData;
     XML_Parser *parser = node->mParser;
     XML_SetUserData(*parser, (void *)node->mParent);
     // The parser is a local of parseBuffer: a node must not keep its address once the parse is over.
@@ -571,7 +571,7 @@ void XMLCALL XMLData(void *userData,
 {
     // Appended in place: expat delivers text in many pieces, and copying the whole value for each one made reading
     // a long text quadratic.
-    LLXMLNode* current_node = (LLXMLNode *)userData;
+    auto* current_node = (LLXMLNode *)userData;
     if (LLXMLNode::sStripEscapedStrings)
     {
         if (s[0] == '\"' && s[len-1] == '\"')
@@ -718,7 +718,7 @@ bool LLXMLNode::parseBuffer(
     XML_SetCharacterDataHandler(my_parser, XMLData);
 
     // Create a root node
-    LLXMLNode *file_node_ptr = new LLXMLNode("XML", false);
+    auto *file_node_ptr = new LLXMLNode("XML", false);
     LLXMLNodePtr file_node = file_node_ptr;
 
     file_node->mParser = &my_parser;
@@ -1080,7 +1080,7 @@ bool LLXMLNode::getChild(const LLStringTableEntry* name, LLXMLNodePtr& node, boo
 {
     if (mChildren.notNull())
     {
-        LLXMLChildList::const_iterator child_itr = mChildren->map.find(name);
+        auto child_itr = mChildren->map.find(name);
         if (child_itr != mChildren->map.end())
         {
             node = (*child_itr).second;
@@ -1104,10 +1104,10 @@ void LLXMLNode::getChildren(const LLStringTableEntry* name, LLXMLNodeList &child
 {
     if (mChildren.notNull())
     {
-        LLXMLChildList::const_iterator child_itr = mChildren->map.find(name);
+        auto child_itr = mChildren->map.find(name);
         if (child_itr != mChildren->map.end())
         {
-            LLXMLChildList::const_iterator children_end = mChildren->map.end();
+            auto children_end = mChildren->map.end();
             while (child_itr != children_end)
             {
                 LLXMLNodePtr child = (*child_itr).second;
@@ -1133,7 +1133,7 @@ bool LLXMLNode::getAttribute(const char* name, LLXMLNodePtr& node, bool use_defa
 
 bool LLXMLNode::getAttribute(const LLStringTableEntry* name, LLXMLNodePtr& node, bool use_default_if_missing)
 {
-    LLXMLAttribList::const_iterator child_itr = mAttributes.find(name);
+    auto child_itr = mAttributes.find(name);
     if (child_itr != mAttributes.end())
     {
         node = (*child_itr).second;
@@ -1150,7 +1150,7 @@ bool LLXMLNode::getAttribute(const LLStringTableEntry* name, LLXMLNodePtr& node,
 bool LLXMLNode::setAttributeString(const char* attr, const std::string& value)
 {
     LLStringTableEntry* name = gStringTable.checkStringEntry(attr);
-    LLXMLAttribList::const_iterator child_itr = mAttributes.find(name);
+    auto child_itr = mAttributes.find(name);
     if (child_itr != mAttributes.end())
     {
         LLXMLNodePtr node = (*child_itr).second;

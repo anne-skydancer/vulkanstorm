@@ -117,7 +117,7 @@ LLXmlTreeNode::~LLXmlTreeNode()
 bool LLXmlTreeNode::hasAttribute(const std::string& name)
 {
     LLStdStringHandle canonical_name = LLXmlTree::sAttributeKeys.addString(name);
-    attribute_map_t::iterator iter = mAttributes.find(canonical_name);
+    auto iter = mAttributes.find(canonical_name);
     return iter != mAttributes.end();
 }
 
