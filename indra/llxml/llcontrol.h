@@ -48,7 +48,7 @@ class LLColor4;
 class LLColor3;
 
 // if this is changed, also modify mTypeString in llcontrol.h
-typedef enum e_control_type
+enum eControlType
 {
     TYPE_U32 = 0,
     TYPE_S32,
@@ -63,9 +63,9 @@ typedef enum e_control_type
     TYPE_COL3,
     TYPE_LLSD,
     TYPE_COUNT
-} eControlType;
+};
 
-typedef enum e_sanity_type
+enum eSanityType
 {
     SANITY_TYPE_NONE = 0,
     SANITY_TYPE_EQUALS,
@@ -77,7 +77,7 @@ typedef enum e_sanity_type
     SANITY_TYPE_BETWEEN,
     SANITY_TYPE_NOT_BETWEEN,
     SANITY_TYPE_COUNT
-} eSanityType;
+};
 
 class LLControlVariable : public LLRefCount
 {
