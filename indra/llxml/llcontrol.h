@@ -47,7 +47,7 @@ class LLQuaternion;
 class LLColor4;
 class LLColor3;
 
-// if this is changed, also modify mTypeString in llcontrol.h
+// if this is changed, also modify LLControlGroup::mTypeString in llcontrol.cpp
 enum eControlType
 {
     TYPE_U32 = 0,
