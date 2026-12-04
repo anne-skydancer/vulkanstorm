@@ -81,6 +81,23 @@ that may throw (the profile's globals, the type-name tables and the tree's attri
 up) and one destructor that may let an exception escape (`~LLControlGroup` calls the profile's `cleanup`). They are not
 in the baseline.
 
+## Part 2: style
+
+The 139 clang-tidy findings left in the baseline after part 1, rewritten one family per commit. The commits whose
+subject ends in "(style)" change only how the code is written, and the analysis compares their compiled code before and
+after; the two untagged code commits are read line by line.
+
+| Family | Count | How |
+|---|---|---|
+| `modernize-use-nullptr` | 83 | `NULL` and two literal `0` pointer returns become `nullptr`, and one `NULL` in an `llassert`, which clang-tidy skips. |
+| `modernize-use-auto` | 29 | Iterators from `find` and `beginMap`, `new` expressions and the casts of expat's `userData`. |
+| `modernize-use-using` | 14 | The `typedef`s become `using`. Not style for the two control enums: `typedef enum e_control_type { ... } eControlType;` and its sanity twin become `enum eControlType { ... };` (the `e_` tags had no other use), in their own commit, because a function's link name includes its enum's tag. The machine code is the same. |
+| `modernize-use-bool-literals` | 6 | `while (1)` becomes `while (true)`, and a `0` passed as a `bool` becomes `false`. |
+| `modernize-return-braced-init-list` | 1 | `convert_from_llsd<LLQuaternion>` returns `{}` for a bad value. |
+| `modernize-use-auto` on hand-written loops | 6 | Not style: the six loops whose end iterator was flagged walk their maps with range-for. clang-tidy 22, used for part 1's `loop-convert`, does not flag them, so part 1 missed them. The five loops over the children and attribute maps no longer copy each child's pointer, which saves one reference increment and decrement per child; `findDefault`'s loop held a raw pointer and stays the same. |
+
+The comment above `eControlType` now says that `mTypeString` is defined in `llcontrol.cpp`.
+
 ## Notes, not fixed
 
 - **`LLControlCache` is shared by name.** Its instance tracker is keyed by the setting's name only, so an

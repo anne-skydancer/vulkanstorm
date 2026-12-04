@@ -412,7 +412,7 @@ LLPointer<LLControlVariable> LLControlGroup::getControl(std::string_view name)
         incrCount(name);
     }
 
-    ctrl_name_table_t::iterator iter = mNameTable.find(name);
+    auto iter = mNameTable.find(name);
     return iter == mNameTable.end() ? LLPointer<LLControlVariable>() : iter->second;
 }
 
@@ -449,7 +449,7 @@ LLControlGroup::LLControlGroup(const std::string& name)
 :   LLInstanceTracker<LLControlGroup, std::string>(name)
 {
 
-    if (NULL != getenv("LL_SETTINGS_PROFILE"))
+    if (nullptr != getenv("LL_SETTINGS_PROFILE"))
     {
         mSettingsProfile = true;
     }
@@ -477,7 +477,7 @@ void LLControlGroup::cleanup()
             // The counts gathered since the last write, most accessed first. They were collected in a global
             // vector that was never emptied, so a second write repeated the first one's rows.
             std::vector<std::pair<std::string, U32>> counts;
-            for (LLSD::map_const_iterator iter = getCount.beginMap(); iter != getCount.endMap(); ++iter)
+            for (auto iter = getCount.beginMap(); iter != getCount.endMap(); ++iter)
             {
                 counts.emplace_back(iter->first, (U32)iter->second.asInteger());
             }
@@ -560,7 +560,7 @@ LLControlVariable* LLControlGroup::declareControl(const std::string& name, eCont
     // if not, create the control and add it to the name table
     // <FS:Zi> Backup Settings
     // LLControlVariable* control = new LLControlVariable(name, type, initial_val, comment, sanity_type, sanity_value, sanity_comment, persist, hidefromsettingseditor);
-    LLControlVariable* control = new LLControlVariable(name, type, initial_val, comment, sanity_type, sanity_value, sanity_comment, persist, can_backup, hidefromsettingseditor);
+    auto* control = new LLControlVariable(name, type, initial_val, comment, sanity_type, sanity_value, sanity_comment, persist, can_backup, hidefromsettingseditor);
     // </FS:Zi>
     mNameTable[name] = control;
     return control;
@@ -733,7 +733,7 @@ LLSD LLControlGroup::asLLSD(bool diffs_only)
 
 bool LLControlGroup::controlExists(std::string_view name)
 {
-    ctrl_name_table_t::iterator iter = mNameTable.find(name);
+    auto iter = mNameTable.find(name);
     return iter != mNameTable.end();
 }
 
@@ -1107,7 +1107,7 @@ U32 LLControlGroup::loadFromFile(const std::string& filename, bool set_default_v
     U32 validitems = 0;
     bool hidefromsettingseditor = false;
 
-    for(LLSD::map_const_iterator itr = settings.beginMap(); itr != settings.endMap(); ++itr)
+    for (auto itr = settings.beginMap(); itr != settings.endMap(); ++itr)
     {
         LLControlVariable::ePersist persist = LLControlVariable::PERSIST_NONDFT;
         bool can_backup = true;     // <FS:Zi> Backup Settings
@@ -1478,7 +1478,7 @@ LLQuaternion convert_from_llsd<LLQuaternion>(const LLSD& sd, eControlType type, 
     else
     {
         CONTROL_ERRS << "Invalid LLQuaternion value for " << control_name << ": " << LLControlGroup::typeEnumToString(type) << " " << sd << LL_ENDL;
-        return LLQuaternion();
+        return {};
     }
 }
 

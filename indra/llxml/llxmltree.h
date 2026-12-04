@@ -162,8 +162,8 @@ public:
 protected:
     const std::string* getAttribute( LLStdStringHandle name)
     {
-        attribute_map_t::iterator iter = mAttributes.find(name);
-        return (iter == mAttributes.end()) ? 0 : &iter->second;
+        auto iter = mAttributes.find(name);
+        return (iter == mAttributes.end()) ? nullptr : &iter->second;
     }
 
 private:
@@ -172,18 +172,18 @@ private:
     void            addChild( LLXmlTreeNode* child );
 
 protected:
-    typedef std::map<LLStdStringHandle, std::string> attribute_map_t; // the values, owned by the map
+    using attribute_map_t = std::map<LLStdStringHandle, std::string>; // the values, owned by the map
     attribute_map_t                     mAttributes;
 
 private:
     std::string                         mName;
     std::string                         mContents;
 
-    typedef std::vector<class LLXmlTreeNode *> children_t;
+    using children_t = std::vector<class LLXmlTreeNode *>;
     children_t                          mChildren;
     children_t::iterator                mChildrenIter;
 
-    typedef std::multimap<LLStdStringHandle, LLXmlTreeNode *> child_map_t;
+    using child_map_t = std::multimap<LLStdStringHandle, LLXmlTreeNode *>;
     child_map_t                         mChildMap;      // for fast name lookups
     child_map_t::iterator               mChildMapIter;
     child_map_t::iterator               mChildMapEndIter;

@@ -57,7 +57,7 @@ LLXmlTree::~LLXmlTree()
 void LLXmlTree::cleanup()
 {
     delete mRoot;
-    mRoot = NULL;
+    mRoot = nullptr;
     mNodeNames.cleanup();
 }
 
@@ -65,7 +65,7 @@ void LLXmlTree::cleanup()
 bool LLXmlTree::parseFile(const std::string &path, bool keep_contents)
 {
     delete mRoot;
-    mRoot = NULL;
+    mRoot = nullptr;
 
     LLXmlTreeParser parser(this);
     bool success = parser.parseFile( path, &mRoot, keep_contents );
@@ -82,7 +82,7 @@ bool LLXmlTree::parseFile(const std::string &path, bool keep_contents)
 bool LLXmlTree::parseString(const std::string &string, bool keep_contents)
 {
     delete mRoot;
-    mRoot = NULL;
+    mRoot = nullptr;
 
     LLXmlTreeParser parser(this);
     bool success = parser.parseString( string, &mRoot, keep_contents );
@@ -117,7 +117,7 @@ LLXmlTreeNode::~LLXmlTreeNode()
 bool LLXmlTreeNode::hasAttribute(const std::string& name)
 {
     LLStdStringHandle canonical_name = LLXmlTree::sAttributeKeys.addString(name);
-    attribute_map_t::iterator iter = mAttributes.find(canonical_name);
+    auto iter = mAttributes.find(canonical_name);
     return iter != mAttributes.end();
 }
 
@@ -135,7 +135,7 @@ LLXmlTreeNode*  LLXmlTreeNode::getFirstChild()
 LLXmlTreeNode*  LLXmlTreeNode::getNextChild()
 {
     if (mChildrenIter == mChildren.end())
-        return 0;
+        return nullptr;
     else
         return *mChildrenIter++;
 }
@@ -151,7 +151,7 @@ LLXmlTreeNode* LLXmlTreeNode::getChildByName(const std::string& name)
 LLXmlTreeNode* LLXmlTreeNode::getNextNamedChild()
 {
     if (mChildMapIter == mChildMapEndIter)
-        return NULL;
+        return nullptr;
     else
         return (mChildMapIter++)->second;
 }
@@ -435,14 +435,14 @@ std::string LLXmlTreeNode::getTextContents()
             // with one level of escapes fewer.
             std::string contents = mContents;
             S32 num_lines = 0;
-            while(1)
+            while(true)
             {
                 // contents[n] == '"'
                 ++n;
                 std::string::size_type t = n;
                 std::string::size_type m = 0;
                 // fix-up escaped characters
-                while(1)
+                while(true)
                 {
                     m = contents.find_first_of("\\\"", t); // find first \ or "
                     if ((m == std::string::npos) || (contents[m] == '\"'))
@@ -500,13 +500,13 @@ bool LLXmlTreeParser::parseFile(const std::string &path, LLXmlTreeNode** root, b
     bool success = LLXmlParser::parseFile(path);
 
     *root = mRoot;
-    mRoot = NULL;
+    mRoot = nullptr;
 
     if( success )
     {
         llassert( !mCurrent );
     }
-    mCurrent = NULL;
+    mCurrent = nullptr;
 
     return success;
 }
@@ -521,13 +521,13 @@ bool LLXmlTreeParser::parseString(const std::string &string, LLXmlTreeNode** roo
     bool success = LLXmlParser::parse(string.c_str(), static_cast<S32>(string.length()), 1);
 
     *root = mRoot;
-    mRoot = NULL;
+    mRoot = nullptr;
 
     if( success )
     {
         llassert( !mCurrent );
     }
-    mCurrent = NULL;
+    mCurrent = nullptr;
 
     return success;
 }
