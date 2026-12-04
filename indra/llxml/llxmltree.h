@@ -163,7 +163,7 @@ protected:
     const std::string* getAttribute( LLStdStringHandle name)
     {
         attribute_map_t::iterator iter = mAttributes.find(name);
-        return (iter == mAttributes.end()) ? 0 : &iter->second;
+        return (iter == mAttributes.end()) ? nullptr : &iter->second;
     }
 
 private:

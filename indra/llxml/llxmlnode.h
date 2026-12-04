@@ -59,8 +59,8 @@ struct CompareAttributes
     // any null made a null compare less than itself, and left the map's lookups undefined.
     bool operator()(const LLStringTableEntry* const lhs, const LLStringTableEntry* const rhs) const
     {
-        if (lhs == NULL || rhs == NULL)
-            return lhs == NULL && rhs != NULL;
+        if (lhs == nullptr || rhs == nullptr)
+            return lhs == nullptr && rhs != nullptr;
 
         return strcmp(lhs->mString, rhs->mString) < 0;
     }

@@ -449,7 +449,7 @@ LLControlGroup::LLControlGroup(const std::string& name)
 :   LLInstanceTracker<LLControlGroup, std::string>(name)
 {
 
-    if (NULL != getenv("LL_SETTINGS_PROFILE"))
+    if (nullptr != getenv("LL_SETTINGS_PROFILE"))
     {
         mSettingsProfile = true;
     }
