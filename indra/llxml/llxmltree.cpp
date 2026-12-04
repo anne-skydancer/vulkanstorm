@@ -435,14 +435,14 @@ std::string LLXmlTreeNode::getTextContents()
             // with one level of escapes fewer.
             std::string contents = mContents;
             S32 num_lines = 0;
-            while(1)
+            while(true)
             {
                 // contents[n] == '"'
                 ++n;
                 std::string::size_type t = n;
                 std::string::size_type m = 0;
                 // fix-up escaped characters
-                while(1)
+                while(true)
                 {
                     m = contents.find_first_of("\\\"", t); // find first \ or "
                     if ((m == std::string::npos) || (contents[m] == '\"'))
