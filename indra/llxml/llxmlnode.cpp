@@ -367,11 +367,8 @@ void LLXMLNode::updateDefault()
 
     if (mChildren.notNull())
     {
-        LLXMLChildList::const_iterator children_itr;
-        LLXMLChildList::const_iterator children_end = mChildren->map.end();
-        for (children_itr = mChildren->map.begin(); children_itr != children_end; ++children_itr)
+        for (auto& [child_name, child] : mChildren->map)
         {
-            LLXMLNodePtr child = (*children_itr).second;
             child->updateDefault();
         }
     }
@@ -788,11 +785,8 @@ bool LLXMLNode::isFullyDefault()
     {
         if (mChildren.notNull())
         {
-            LLXMLChildList::const_iterator children_itr;
-            LLXMLChildList::const_iterator children_end = mChildren->map.end();
-            for (children_itr = mChildren->map.begin(); children_itr != children_end; ++children_itr)
+            for (auto& [child_name, child] : mChildren->map)
             {
-                LLXMLNodePtr child = (*children_itr).second;
                 if (!child->isFullyDefault())
                 {
                     return false;
@@ -976,11 +970,8 @@ void LLXMLNode::writeToOstream(std::ostream& output_stream, const std::string& i
 
     {
         // Write out attributes
-        LLXMLAttribList::const_iterator attr_itr;
-        LLXMLAttribList::const_iterator attr_end = mAttributes.end();
-        for (attr_itr = mAttributes.begin(); attr_itr != attr_end; ++attr_itr)
+        for (auto& [attr_name, child] : mAttributes)
         {
-            LLXMLNodePtr child = (*attr_itr).second;
             if (child->mDefault.isNull() || child->mDefault->mValue != child->mValue)
             {
                 std::string attr = child->mName->mString;
@@ -1042,11 +1033,8 @@ void LLXMLNode::findName(const std::string& name, LLXMLNodeList &results)
     }
     if (mChildren.notNull())
     {
-        LLXMLChildList::const_iterator children_itr;
-        LLXMLChildList::const_iterator children_end = mChildren->map.end();
-        for (children_itr = mChildren->map.begin(); children_itr != children_end; ++children_itr)
+        for (auto& [child_name, child] : mChildren->map)
         {
-            LLXMLNodePtr child = (*children_itr).second;
             child->findName(name_entry, results);
         }
     }
@@ -1061,11 +1049,8 @@ void LLXMLNode::findName(LLStringTableEntry* name, LLXMLNodeList &results)
     }
     if (mChildren.notNull())
     {
-        LLXMLChildList::const_iterator children_itr;
-        LLXMLChildList::const_iterator children_end = mChildren->map.end();
-        for (children_itr = mChildren->map.begin(); children_itr != children_end; ++children_itr)
+        for (auto& [child_name, child] : mChildren->map)
         {
-            LLXMLNodePtr child = (*children_itr).second;
             child->findName(name, results);
         }
     }
@@ -2447,11 +2432,8 @@ void LLXMLNode::findDefault(LLXMLNode *defaults_list)
         LLXMLNodeList children;
         defaults_list->getChildren(mName->mString, children);
 
-        LLXMLNodeList::const_iterator children_itr;
-        LLXMLNodeList::const_iterator children_end = children.end();
-        for (children_itr = children.begin(); children_itr != children_end; ++children_itr)
+        for (const auto& [child_name, child] : children)
         {
-            LLXMLNode* child = (*children_itr).second;
             if (child->mVersionMajor == mVersionMajor &&
                 child->mVersionMinor == mVersionMinor)
             {
