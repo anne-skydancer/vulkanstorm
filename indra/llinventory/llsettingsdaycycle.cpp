@@ -848,13 +848,26 @@ LLSettingsDay::CycleTrack_t::value_type LLSettingsDay::getSettingsNearKeyframe(c
     return CycleTrack_t::value_type(TrackPosition(INVALID_TRACKPOS), LLSettingsBase::ptr_t());
 }
 
+// The next keyframe after keyframe, wrapping around the day. With no keyframe to go to (a track out of range or
+// empty), keyframe itself is returned.
 LLSettingsBase::TrackPosition LLSettingsDay::getUpperBoundFrame(S32 track, const LLSettingsBase::TrackPosition& keyframe)
 {
+    if ((track < 0) || (track >= TRACK_MAX) || mDayTracks[track].empty())
+    {
+        LL_WARNS("DAYCYCLE") << "No keyframe after " << keyframe << " in track #" << track << LL_ENDL;
+        return keyframe;
+    }
     return get_wrapping_atafter(mDayTracks[track], keyframe)->first;
 }
 
+// The keyframe at or before keyframe, wrapping around the day; keyframe itself when there is none.
 LLSettingsBase::TrackPosition LLSettingsDay::getLowerBoundFrame(S32 track, const LLSettingsBase::TrackPosition& keyframe)
 {
+    if ((track < 0) || (track >= TRACK_MAX) || mDayTracks[track].empty())
+    {
+        LL_WARNS("DAYCYCLE") << "No keyframe before " << keyframe << " in track #" << track << LL_ENDL;
+        return keyframe;
+    }
     return get_wrapping_atbefore(mDayTracks[track], keyframe)->first;
 }
 
