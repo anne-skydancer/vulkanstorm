@@ -183,20 +183,6 @@ public:
         C_COUNT,
         C_ANY = -1      // only useful in queries
     };
-    enum EAction
-    {
-        A_CREATE = 0,
-        A_RELEASE = 1,
-        A_ABSORB = 2,
-        A_ABSORBED = 3,
-        A_DIVIDE = 4,
-        A_DIVISION = 5,
-        A_ACQUIRE = 6,
-        A_RELINQUISH = 7,
-        A_CONFIRM = 8,
-        A_COUNT = 9,
-        A_UNKNOWN = -1
-    };
 
     enum ELandingType : S32
     {
@@ -234,14 +220,6 @@ public:
         F32 parcel_object_bonus,
         bool is_group_owned = false);
 
-    // TODO: make an actual copy constructor for this
-    void overrideParcelFlags(U32 flags);
-    // if you specify an agent id here, the group id will be zeroed
-    void overrideOwner(
-        const LLUUID& owner_id,
-        bool is_group_owned = false);
-    void overrideSaleTimerExpires(F32 secs_left) { mSaleTimerExpires.setTimerExpirySec(secs_left); }
-
     // MANIPULATORS
     void generateNewID() { mID.generate(); }
     void setName(const std::string& name);
@@ -260,13 +238,9 @@ public:
     void setMediaURLTimeout(F32 timeout) { mMediaURLTimeout = timeout; }
     void setMediaPreventCameraZoom(U8 enable) { mMediaPreventCameraZoom = enable; }
 
-    void setMediaURLResetTimer(F32 time);
     virtual void    setLocalID(S32 local_id);
     void setRegionID(const LLUUID& id) { mRegionID = id; }
     const LLUUID& getRegionID() const { return mRegionID; }
-
-    // blow away all the extra stuff lurking in parcels, including urls, access lists, etc
-    void clearParcel();
 
     // This value is not persisted out to the parcel file, it is only
     // a per-process blocker for attempts to purchase.
@@ -286,9 +260,6 @@ public:
 
     void    setAllParcelFlags(U32 flags);
     void    setParcelFlag(U32 flag, bool b);
-
-    virtual void setArea(S32 area, S32 sim_object_limit);
-    void    setDiscountRate(F32 rate);
 
     void    setAllowModify(bool b)  { setParcelFlag(PF_CREATE_OBJECTS, b); }
     void    setAllowGroupModify(bool b) { setParcelFlag(PF_CREATE_GROUP_OBJECTS, b); }
@@ -317,16 +288,10 @@ public:
     void    setPassPrice(S32 price)             { mPassPrice = price; }
     void    setPassHours(F32 hours)             { mPassHours = hours; }
 
-//  bool    importStream(std::istream& input_stream);
-    bool    importAccessEntry(std::istream& input_stream, LLAccessEntry* entry);
-    // bool exportStream(std::ostream& output_stream);
-
     void    packMessage(LLMessageSystem* msg);
     void    packMessage(LLSD& msg);
     void    unpackMessage(LLMessageSystem* msg);
 
-    void    packAccessEntries(LLMessageSystem* msg,
-                                const std::map<LLUUID,LLAccessEntry>& list);
     void    unpackAccessEntries(LLMessageSystem* msg,
                                 std::map<LLUUID,LLAccessEntry>* list);
 
@@ -336,14 +301,7 @@ public:
     void    setAABBMin(const LLVector3& min)    { mAABBMin = min; }
     void    setAABBMax(const LLVector3& max)    { mAABBMax = max; }
 
-    // Extend AABB to include rectangle from min to max.
-    void extendAABB(const LLVector3& box_min, const LLVector3& box_max);
-
     void dump();
-
-    // Scans the pass list and removes any items with an expiration
-    // time earlier than "now".
-    void expirePasses(S32 now);
 
     // Add to list, suppressing duplicates.  Returns true if added.
     bool addToAccessList(const LLUUID& agent_id, S32 time);
@@ -396,9 +354,6 @@ public:
     // particular agent could buy the plot).
     const LLUUID& getAuthorizedBuyerID() const { return mAuthBuyerID; }
 
-    // helper function
-    bool isBuyerAuthorized(const LLUUID& buyer_id) const;
-
     // The buyer of a plot is set when someone indicates they want to
     // buy the plot, and the system is simply waiting for tier-up
     // approval
@@ -406,7 +361,6 @@ public:
 
     // functions to deal with ownership status.
     EOwnershipStatus getOwnershipStatus() const { return mStatus; }
-    static const std::string& getOwnershipStatusString(EOwnershipStatus status);
     void setOwnershipStatus(EOwnershipStatus status) { mStatus = status; }
 
     // dealing with parcel category information
@@ -415,35 +369,6 @@ public:
     static const std::string& getCategoryUIString(ECategory category);
     static ECategory getCategoryFromString(const std::string& string);
     static ECategory getCategoryFromUIString(const std::string& string);
-
-    // functions for parcel action (used for logging)
-    static const std::string& getActionString(EAction action);
-
-    // dealing with sales and parcel conversion.
-    //
-    // the isSaleTimerExpired will trivially return false if there is
-    // no sale going on. Pass in the current time in usec which will
-    // be used for comparison.
-    bool isSaleTimerExpired(const U64& time);
-
-    F32 getSaleTimerExpires() { return mSaleTimerExpires.getRemainingTimeF32(); }
-
-    // should the parcel join on complete?
-    //U32 getJoinNeighbors() const { return mJoinNeighbors; }
-
-    // need to record a few things with the parcel when a sale
-    // starts.
-    void startSale(const LLUUID& buyer_id, bool is_buyer_group);
-
-    // do the expiration logic, which needs to return values usable in
-    // a L$ transaction.
-    void expireSale(U32& type, U8& flags, LLUUID& from_id, LLUUID& to_id);
-    void completeSale(U32& type, U8& flags, LLUUID& to_id);
-    void clearSale();
-
-
-    bool isMediaResetTimerExpired(const U64& time);
-
 
     // more accessors
     U32     getParcelFlags() const { return mParcelFlags; }
@@ -497,8 +422,7 @@ public:
     S32     getClaimPricePerMeter() const   { return mClaimPricePerMeter; }
     S32     getRentPricePerMeter() const    { return mRentPricePerMeter; }
 
-    // Area is NOT automatically calculated.  You must calculate it
-    // and store it with setArea.
+    // Area is NOT automatically calculated: init() stores it.
     S32     getArea() const                 { return mArea; }
 
     // deprecated 12/11/2003
@@ -509,14 +433,10 @@ public:
     // Can this agent create objects here?
     bool    allowModifyBy(const LLUUID &agent_id, const LLUUID &group_id) const;
 
-    // Can this agent change the shape of the land?
-    bool    allowTerraformBy(const LLUUID &agent_id) const;
-
     bool    operator==(const LLParcel &rhs) const;
 
     // Calculate rent - area * rent * discount rate
     S32     getTotalRent() const;
-    F32     getAdjustedRentPerMeter() const;
 
     const LLVector3&    getAABBMin() const      { return mAABBMin; }
     const LLVector3&    getAABBMax() const      { return mAABBMax; }
@@ -586,11 +506,6 @@ protected:
     ELandingType mLandingType;
     bool mSeeAVs;                           // Avatars on this parcel are visible from outside it
     bool mHaveNewParcelLimitData;           // Remove once hidden AV feature is grid-wide
-    LLTimer mSaleTimerExpires;
-    LLTimer mMediaResetTimer;
-
-    S32 mGraceExtension;
-
     // This value is non-zero if there is an auction associated with
     // the parcel.
     U32 mAuctionID;
@@ -646,8 +561,6 @@ protected:
     bool                mObscureMOAP;
     S32                 mCurrentEnvironmentVersion;
 
-    bool                mIsDefaultDayCycle;
-
 public:
     // HACK, make private
     S32                 mLocalID;
@@ -671,8 +584,6 @@ private:
 };
 
 
-const std::string& ownership_status_to_string(LLParcel::EOwnershipStatus status);
-LLParcel::EOwnershipStatus ownership_string_to_status(const std::string& s);
 LLParcel::ECategory category_string_to_category(const std::string& s);
 const std::string& category_to_string(LLParcel::ECategory category);
 

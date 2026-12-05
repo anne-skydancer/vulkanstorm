@@ -26,40 +26,19 @@
 #ifndef LL_LLTRANSACTIONFLAGS_H
 #define LL_LLTRANSACTIONFLAGS_H
 
-class LLUUID;
+#include "stdtypes.h"
 
 typedef U8 TransactionFlags;
 
-// defined in common/llinventory/lltransactionflags.cpp
-extern const TransactionFlags TRANSACTION_FLAGS_NONE;
-extern const TransactionFlags TRANSACTION_FLAG_SOURCE_GROUP;
-extern const TransactionFlags TRANSACTION_FLAG_DEST_GROUP;
-extern const TransactionFlags TRANSACTION_FLAG_OWNER_GROUP;
-extern const TransactionFlags TRANSACTION_FLAG_SIMULTANEOUS_CONTRIBUTION;
-extern const TransactionFlags TRANSACTION_FLAG_SIMULTANEOUS_CONTRIBUTION_REMOVAL;
+constexpr TransactionFlags TRANSACTION_FLAG_SOURCE_GROUP = 1;
+constexpr TransactionFlags TRANSACTION_FLAG_DEST_GROUP = 2;
 
-// very simple helper functions
-TransactionFlags pack_transaction_flags(bool is_source_group, bool is_dest_group);
-bool is_tf_source_group(TransactionFlags flags);
-bool is_tf_dest_group(TransactionFlags flags);
-bool is_tf_owner_group(TransactionFlags flags);
-
-// stupid helper functions which should be replaced with some kind of
-// internationalizeable message.
-std::string build_transfer_message_to_source(
-    S32 amount,
-    const LLUUID& source_id,
-    const LLUUID& dest_id,
-    const std::string& dest_name,
-    S32 transaction_type,
-    const std::string& description);
-
-std::string build_transfer_message_to_destination(
-    S32 amount,
-    const LLUUID& dest_id,
-    const LLUUID& source_id,
-    const std::string& source_name,
-    S32 transaction_type,
-    const std::string& description);
+constexpr TransactionFlags pack_transaction_flags(bool is_source_group, bool is_dest_group)
+{
+    TransactionFlags rv = 0;
+    if (is_source_group) rv |= TRANSACTION_FLAG_SOURCE_GROUP;
+    if (is_dest_group) rv |= TRANSACTION_FLAG_DEST_GROUP;
+    return rv;
+}
 
 #endif // LL_LLTRANSACTIONFLAGS_H
