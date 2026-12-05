@@ -65,10 +65,9 @@ public:
     // register callbacks that this class handles
     static void registerCallbacks(LLMessageSystem* msg);
 
-    // request information about region_id to region_handle.Pass in a
-    // callback pointer which will be erase but NOT deleted after the
-    // callback is made. This function may call into the message
-    // system to get the information.
+    // Request the region handle of region_id. The callback, if any, is
+    // called once with the answer: at once when the handle is cached,
+    // otherwise when the reply arrives through the message system.
     static void requestRegionHandle(
         LLMessageSystem* msg,
         const LLHost& upstream_host,
