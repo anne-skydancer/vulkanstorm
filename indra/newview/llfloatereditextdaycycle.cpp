@@ -927,7 +927,7 @@ void LLFloaterEditExtDayCycle::onFrameSliderCallback(const LLSD &data)
                     // same value
                     mFramesSlider->setCurSliderValue((*it).second.mFrame);
                 }
-                else if (mEditDay->moveTrackKeyframe(mCurrentTrack, (*it).second.mFrame, sliderpos) && mCanMod)
+                else if (mCanMod && mEditDay->moveTrackKeyframe(mCurrentTrack, (*it).second.mFrame, sliderpos))
                 {
                     (*it).second.mFrame = sliderpos;
                     setDirtyFlag();
@@ -1759,6 +1759,14 @@ void LLFloaterEditExtDayCycle::onAssetLoadedForInsertion(LLUUID item_id, LLUUID 
                 return;
             }
 
+            // The day keeps its own copy (the loaded settings may be reused); the slider and the day must share it.
+            LLSettingsBase::ptr_t frame_settings = settings->buildDerivedClone();
+            if (!frame_settings)
+            {
+                LL_WARNS("ENVDAYEDIT") << "Could not clone the loaded settings for the frame." << LL_ENDL;
+                return;
+            }
+
             // load or replace single frame
             LLSettingsDay::CycleTrack_t::value_type nearest = mEditDay->getSettingsNearKeyframe(frame, dest_track, LLSettingsDay::DEFAULT_FRAME_SLOP_FACTOR);
             if (nearest.first != LLSettingsDay::INVALID_TRACKPOS)
@@ -1767,14 +1775,13 @@ void LLFloaterEditExtDayCycle::onAssetLoadedForInsertion(LLUUID item_id, LLUUID 
                 removeSliderFrame(nearest.first);
             }
 
-            // Don't forget to clone (we might reuse/load it couple times)
             if (settings->getSettingsType() == "sky")
             {
                 // Load sky to frame
                 if (dest_track != LLSettingsDay::TRACK_WATER)
                 {
-                    mEditDay->setSettingsAtKeyframe(settings->buildDerivedClone(), frame, dest_track);
-                    addSliderFrame(frame, settings, false);
+                    mEditDay->setSettingsAtKeyframe(frame_settings, frame, dest_track);
+                    addSliderFrame(frame, frame_settings, false);
                 }
                 else
                 {
@@ -1786,8 +1793,8 @@ void LLFloaterEditExtDayCycle::onAssetLoadedForInsertion(LLUUID item_id, LLUUID 
                 // Load water to frame
                 if (dest_track == LLSettingsDay::TRACK_WATER)
                 {
-                    mEditDay->setSettingsAtKeyframe(settings->buildDerivedClone(), frame, dest_track);
-                    addSliderFrame(frame, settings, false);
+                    mEditDay->setSettingsAtKeyframe(frame_settings, frame, dest_track);
+                    addSliderFrame(frame, frame_settings, false);
                 }
                 else
                 {

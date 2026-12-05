@@ -625,6 +625,11 @@ bool LLSettingsDay::replaceCycleTrack(S32 track, const CycleTrack_t &source)
 
     {
         LLSettingsBase::ptr_t   first((*source.begin()).second);
+        if (!first)
+        {
+            LL_WARNS("DAYCYCLE") << "Attempt to copy a track with a null frame." << LL_ENDL;
+            return false;
+        }
         std::string setting_type = first->getSettingsType();
 
         if (((setting_type == "water") && (track != 0)) ||
@@ -745,8 +750,7 @@ void LLSettingsDay::setWaterAtKeyframe(const LLSettingsWaterPtr_t &water, const 
 
 LLSettingsWater::ptr_t LLSettingsDay::getWaterAtKeyframe(const LLSettingsBase::TrackPosition& keyframe) const
 {
-    LLSettingsBase* p = getSettingsAtKeyframe(keyframe, TRACK_WATER).get();
-    return LLSettingsWater::ptr_t((LLSettingsWater*)p);
+    return std::dynamic_pointer_cast<LLSettingsWater>(getSettingsAtKeyframe(keyframe, TRACK_WATER));
 }
 
 void LLSettingsDay::setSkyAtKeyframe(const LLSettingsSky::ptr_t &sky, const LLSettingsBase::TrackPosition& keyframe, S32 track)
@@ -776,6 +780,12 @@ void LLSettingsDay::setSettingsAtKeyframe(const LLSettingsBase::ptr_t &settings,
     if ((track < 0) || (track >= TRACK_MAX))
     {
         LL_WARNS("DAYCYCLE") << "Attempt to set track (#" << track << ") out of range!" << LL_ENDL;
+        return;
+    }
+
+    if (!settings)
+    {
+        LL_WARNS("DAYCYCLE") << "Attempt to set a null frame in track #" << track << LL_ENDL;
         return;
     }
 
@@ -840,7 +850,8 @@ LLSettingsDay::CycleTrack_t::value_type LLSettingsDay::getSettingsNearKeyframe(c
     F32 dist = get_wrapping_distance(startframe, (*it).first);
 
     CycleTrack_t::iterator next_it = std::next(it);
-    if ((dist <= DEFAULT_MULTISLIDER_INCREMENT) && next_it != collection.end())
+    if ((dist <= DEFAULT_MULTISLIDER_INCREMENT) && next_it != collection.end() &&
+        (get_wrapping_distance(startframe, next_it->first) <= (fudge * 2.0f)))
         return (*next_it);
     else if (dist <= (fudge * 2.0f))
         return (*it);

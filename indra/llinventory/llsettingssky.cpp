@@ -261,8 +261,12 @@ bool validateLayers(LLSD &value, U32 flags, const LLSettingsBase::validation_lis
             }
             else
             {
+                // Kept exactly as it has always behaved, so no stored sky
+                // changes: the whole profile is validated as one layer (which
+                // turns it into a map holding the defaults) and accepted.
                 LL_WARNS("SETTINGS") << profile << " Config layer is neither a map nor an array" << LL_ENDL;
-                return false;
+                LLSettingsBase::settingValidation(value, validations, (flags & LLSettingsBase::Validator::VALIDATION_PARTIAL) != 0);
+                return true;
             }
         }
         return allGood;
@@ -1312,7 +1316,12 @@ void LLSettingsSky::setSunArcRadians(F32 radians)
 
 void LLSettingsSky::setMieAnisotropy(F32 aniso_factor)
 {
-    getMieConfig()[SETTING_MIE_ANISOTROPY_FACTOR] = aniso_factor;
+    if (!mMieConfigs.isArray() || mMieConfigs.size() == 0)
+    {
+        return;
+    }
+    mMieConfigs[0][SETTING_MIE_ANISOTROPY_FACTOR] = aniso_factor;
+    setLLSDDirty();
     setDirtyFlag(true);
 }
 
@@ -1338,6 +1347,7 @@ void LLSettingsSky::setReflectionProbeAmbiance(F32 ambiance)
 {
     mReflectionProbeAmbiance = ambiance;
     mCanAutoAdjust = false;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1711,6 +1721,7 @@ LLColor3 LLSettingsSky::getCloudColor() const
 void LLSettingsSky::setCloudColor(const LLColor3 &val)
 {
     mCloudColor = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1734,6 +1745,7 @@ LLColor3 LLSettingsSky::getCloudPosDensity1() const
 void LLSettingsSky::setCloudPosDensity1(const LLColor3 &val)
 {
     mCloudPosDensity1 = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1745,6 +1757,7 @@ LLColor3 LLSettingsSky::getCloudPosDensity2() const
 void LLSettingsSky::setCloudPosDensity2(const LLColor3 &val)
 {
     mCloudPosDensity2 = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1756,6 +1769,7 @@ F32 LLSettingsSky::getCloudScale() const
 void LLSettingsSky::setCloudScale(F32 val)
 {
     mCloudScale = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1805,6 +1819,7 @@ F32 LLSettingsSky::getCloudVariance() const
 void LLSettingsSky::setCloudVariance(F32 val)
 {
     mCloudVariance = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1879,6 +1894,7 @@ LLColor3 LLSettingsSky::getGlow() const
 void LLSettingsSky::setGlow(const LLColor3 &val)
 {
     mGlow = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1950,6 +1966,7 @@ F32 LLSettingsSky::getStarBrightness() const
 void LLSettingsSky::setStarBrightness(F32 val)
 {
     mStarBrightness = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 

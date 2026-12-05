@@ -63,6 +63,7 @@ protected:
     typedef std::function<void()> on_confirm_fn;
 
     virtual void            setEditSettingsAndUpdate(const LLSettingsBase::ptr_t &settings) = 0;
+    virtual LLSettingsType::type_e getEditSettingsTypeValue() const = 0;
     virtual void            updateEditEnvironment() = 0;
 
     virtual LLFloaterSettingsPicker *getSettingsPicker() = 0;

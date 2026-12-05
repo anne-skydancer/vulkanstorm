@@ -207,63 +207,12 @@ public:
         mLLSDDirty = true;
     }
 
-    //---------------------------------------------------------------------
-    //
-    inline void setLLSD(const std::string &name, const LLSD &value)
-    {
-        saveValuesIfNeeded();
-        mSettings[name] = value;
-        mDirty = true;
-        if (name != SETTING_ASSETID)
-            clearAssetId();
-    }
-
-    inline void setValue(const std::string &name, const LLSD &value)
-    {
-        setLLSD(name, value);
-    }
-
     inline LLSD getValue(const std::string &name, const LLSD &deflt = LLSD())
     {
         saveValuesIfNeeded();
         if (!mSettings.has(name))
             return deflt;
         return mSettings[name];
-    }
-
-    inline void setValue(const std::string &name, F32 v)
-    {
-        setLLSD(name, LLSD::Real(v));
-    }
-
-    inline void setValue(const std::string &name, const LLVector2 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLVector3 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLVector4 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLQuaternion &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLColor3 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLColor4 &value)
-    {
-        setValue(name, value.getValue());
     }
 
     inline BlendFactor getBlendFactor() const

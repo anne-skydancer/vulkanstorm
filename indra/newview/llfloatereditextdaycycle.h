@@ -103,6 +103,7 @@ public:
 
 protected:
     virtual void                setEditSettingsAndUpdate(const LLSettingsBase::ptr_t &settings) override;
+    virtual LLSettingsType::type_e getEditSettingsTypeValue() const override { return LLSettingsType::ST_DAYCYCLE; }
 
 private:
     typedef std::function<void()> on_confirm_fn;

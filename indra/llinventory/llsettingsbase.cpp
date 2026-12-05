@@ -28,6 +28,7 @@
 #include "llsettingsbase.h"
 
 #include "llmath.h"
+#include "llstring.h"
 #include <algorithm>
 
 #include "llsdserialize.h"
@@ -524,14 +525,6 @@ LLSD LLSettingsBase::settingValidation(LLSD &settings, const validation_list_t &
     // Fields for specific settings.
     for (const Validator& validation : validations)
     {
-#ifdef VALIDATION_DEBUG
-        LLSD oldvalue;
-        if (settings.has((*itv).getName()))
-        {
-            oldvalue = llsd_clone(mSettings[(*itv).getName()]);
-        }
-#endif
-
         if (!validation.verify(settings, flags))
         {
             std::stringstream errtext;
@@ -541,16 +534,6 @@ LLSD LLSettingsBase::settingValidation(LLSD &settings, const validation_list_t &
             isValid = false;
         }
         validated.insert(validation.getName());
-
-#ifdef VALIDATION_DEBUG
-        if (!oldvalue.isUndefined())
-        {
-            if (!compare_llsd(settings[(*itv).getName()], oldvalue))
-            {
-                LL_WARNS("SETTINGS") << "Setting '" << (*itv).getName() << "' was changed: " << oldvalue << " -> " << settings[(*itv).getName()] << LL_ENDL;
-            }
-        }
-#endif
     }
 
     // strip extra entries
@@ -671,7 +654,7 @@ bool LLSettingsBase::Validator::verifyStringLength(LLSD &value, U32, S32 length)
 
     if (!sval.empty())
     {
-        sval = sval.substr(0, length);
+        sval = utf8str_truncate(sval, length);
         value = LLSD::String(sval);
     }
     return true;
@@ -730,8 +713,11 @@ F64 LLSettingsBlender::setBlendFactor(const LLSettingsBase::BlendFactor& blendf_
 
     if (mTarget)
     {
-        mTarget->replaceSettings(mInitial);
-        mTarget->blend(mFinal, blendf);
+        if (mInitial && mFinal)
+        {
+            mTarget->replaceSettings(mInitial);
+            mTarget->blend(mFinal, blendf);
+        }
     }
     else
     {

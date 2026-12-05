@@ -987,7 +987,7 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildFromLegacyPreset(const std::strin
     LLSD results = LLSettingsWater::settingValidation(newsettings, validations);
     if (!results["success"].asBoolean())
     {
-        messages["REASONS"] = LLTrans::getString("SettingValidationError", name);
+        messages["REASONS"] = LLTrans::getString("SettingValidationError", LLSDMap("NAME", name));
         LL_WARNS("SETTINGS") << "Water setting validation failed!: " << results << LL_ENDL;
         return LLSettingsWater::ptr_t();
     }
@@ -1414,6 +1414,13 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromEnvironmentMessage(LLSD settings)
 
 void LLSettingsVODay::buildFromOtherSetting(LLSettingsBase::ptr_t settings, LLSettingsVODay::asset_built_fn cb)
 {
+    if (!settings)
+    {
+        if (cb)
+            cb(LLSettingsDay::ptr_t());
+        return;
+    }
+
     if (settings->getSettingsType() == "daycycle")
     {
         if (cb)
@@ -1428,6 +1435,13 @@ void LLSettingsVODay::buildFromOtherSetting(LLSettingsBase::ptr_t settings, LLSe
 
 void LLSettingsVODay::combineIntoDayCycle(LLSettingsDay::ptr_t pday, LLSettingsBase::ptr_t settings, asset_built_fn cb)
 {
+    if (!pday || !settings)
+    {
+        if (cb)
+            cb(LLSettingsDay::ptr_t());
+        return;
+    }
+
     if (settings->getSettingsType() == "sky")
     {
         pday->setName("sky: " + settings->getName());
