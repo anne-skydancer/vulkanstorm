@@ -228,8 +228,8 @@ protected:
     LLUUID mAssetUUID;
     std::string mDescription;
     LLSaleInfo mSaleInfo;
-    LLInventoryType::EType mInventoryType;
-    U32 mFlags;
+    LLInventoryType::EType mInventoryType = LLInventoryType::IT_NONE;
+    U32 mFlags{};
 };
 
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -287,7 +287,7 @@ public:
     // Member Variables
     //--------------------------------------------------------------------
 protected:
-    LLFolderType::EType mPreferredType; // Type that this category was "meant" to hold (although it may hold any type).
+    LLFolderType::EType mPreferredType = LLFolderType::FT_NONE; // Type that this category was "meant" to hold (although it may hold any type).
 };
 
 

@@ -430,7 +430,7 @@ LLInventoryItem::LLInventoryItem() :
 LLInventoryItem::LLInventoryItem(const LLInventoryItem* other) :
     LLInventoryObject()
 {
-    copyItem(other);
+    LLInventoryItem::copyItem(other);
 }
 
 LLInventoryItem::~LLInventoryItem()

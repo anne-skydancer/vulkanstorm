@@ -337,7 +337,7 @@ LLSettingsSky::LLSettingsSky(const LLSD &data) :
     mNextRainbowTextureId(),
     mNextHaloTextureId()
 {
-    loadValuesFromLLSD();
+    LLSettingsSky::loadValuesFromLLSD();
 }
 
 LLSettingsSky::LLSettingsSky():
@@ -349,7 +349,7 @@ LLSettingsSky::LLSettingsSky():
     mNextRainbowTextureId(),
     mNextHaloTextureId()
 {
-    replaceSettings(defaults());
+    LLSettingsSky::replaceSettings(defaults());
 }
 
 void LLSettingsSky::replaceSettings(LLSD settings)

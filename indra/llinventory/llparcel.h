@@ -493,77 +493,77 @@ protected:
     LLUUID mID;
     LLUUID              mOwnerID;
     LLUUID              mGroupID;
-    bool                mGroupOwned; // true if mOwnerID is a group_id
+    bool                mGroupOwned{}; // true if mOwnerID is a group_id
     LLUUID              mPreviousOwnerID;
-    bool                mPreviouslyGroupOwned;
+    bool                mPreviouslyGroupOwned{};
 
-    EOwnershipStatus mStatus;
-    ECategory mCategory;
+    EOwnershipStatus mStatus = OS_NONE;
+    ECategory mCategory = C_NONE;
     LLUUID mAuthBuyerID;
     LLUUID mSnapshotID;
     LLVector3 mUserLocation;
     LLVector3 mUserLookAt;
-    ELandingType mLandingType;
-    bool mSeeAVs;                           // Avatars on this parcel are visible from outside it
-    bool mHaveNewParcelLimitData;           // Remove once hidden AV feature is grid-wide
+    ELandingType mLandingType = L_LANDING_POINT;
+    bool mSeeAVs{};                           // Avatars on this parcel are visible from outside it
+    bool mHaveNewParcelLimitData{};           // Remove once hidden AV feature is grid-wide
     // This value is non-zero if there is an auction associated with
     // the parcel.
-    U32 mAuctionID;
+    U32 mAuctionID{};
 
     // value used to temporarily lock attempts to purchase the parcel.
-    bool mInEscrow;
+    bool mInEscrow{};
 
-    time_t              mClaimDate;             // UTC Unix-format time
-    S32                 mClaimPricePerMeter;    // meter squared
-    S32                 mRentPricePerMeter;     // meter squared
-    S32                 mArea;                  // meter squared
-    F32                 mDiscountRate;          // 0.0-1.0
-    F32                 mDrawDistance;
-    U32                 mParcelFlags;
-    S32                 mSalePrice;             // linden dollars
+    time_t              mClaimDate{};             // UTC Unix-format time
+    S32                 mClaimPricePerMeter{};    // meter squared
+    S32                 mRentPricePerMeter{};     // meter squared
+    S32                 mArea{};                  // meter squared
+    F32                 mDiscountRate{};          // 0.0-1.0
+    F32                 mDrawDistance{};
+    U32                 mParcelFlags{};
+    S32                 mSalePrice{};             // linden dollars
     std::string         mName;
     std::string         mDesc;
     std::string         mMusicURL;
     std::string         mMediaURL;
     std::string         mMediaDesc;
     std::string         mMediaType;
-    S32                 mMediaWidth;
-    S32                 mMediaHeight;
-    U8                  mMediaAutoScale;
-    U8                  mMediaLoop;
+    S32                 mMediaWidth{};
+    S32                 mMediaHeight{};
+    U8                  mMediaAutoScale{};
+    U8                  mMediaLoop{};
     std::string         mMediaCurrentURL;
     LLUUID              mMediaID;
-    U8                  mMediaAllowNavigate;
-    U8                  mMediaPreventCameraZoom;
-    F32                 mMediaURLTimeout;
-    S32                 mPassPrice;
-    F32                 mPassHours;
+    U8                  mMediaAllowNavigate{};
+    U8                  mMediaPreventCameraZoom{};
+    F32                 mMediaURLTimeout{};
+    S32                 mPassPrice{};
+    F32                 mPassHours{};
     LLVector3           mAABBMin;
     LLVector3           mAABBMax;
-    S32                 mMaxPrimCapacity;       // Prims allowed on parcel, does not include prim bonus
-    S32                 mSimWidePrimCount;
-    S32                 mSimWideMaxPrimCapacity;
+    S32                 mMaxPrimCapacity{};       // Prims allowed on parcel, does not include prim bonus
+    S32                 mSimWidePrimCount{};
+    S32                 mSimWideMaxPrimCapacity{};
     //S32                   mSimWidePrimCorrection;
-    S32                 mOwnerPrimCount;
-    S32                 mGroupPrimCount;
-    S32                 mOtherPrimCount;
-    S32                 mSelectedPrimCount;
-    S32                 mTempPrimCount;
-    F32                 mParcelPrimBonus;
-    S32                 mCleanOtherTime;
-    bool                mRegionPushOverride;
-    bool                mRegionDenyAnonymousOverride;
-    bool                mRegionDenyAgeUnverifiedOverride;
-    bool                mRegionAllowAccessoverride;
-    bool                mRegionAllowEnvironmentOverride;
-    bool                mAllowGroupAVSounds;
-    bool                mAllowAnyAVSounds;
-    bool                mObscureMOAP;
-    S32                 mCurrentEnvironmentVersion;
+    S32                 mOwnerPrimCount{};
+    S32                 mGroupPrimCount{};
+    S32                 mOtherPrimCount{};
+    S32                 mSelectedPrimCount{};
+    S32                 mTempPrimCount{};
+    F32                 mParcelPrimBonus{};
+    S32                 mCleanOtherTime{};
+    bool                mRegionPushOverride{};
+    bool                mRegionDenyAnonymousOverride{};
+    bool                mRegionDenyAgeUnverifiedOverride{};
+    bool                mRegionAllowAccessoverride{};
+    bool                mRegionAllowEnvironmentOverride{};
+    bool                mAllowGroupAVSounds{};
+    bool                mAllowAnyAVSounds{};
+    bool                mObscureMOAP{};
+    S32                 mCurrentEnvironmentVersion{};
 
 public:
     // HACK, make private
-    S32                 mLocalID;
+    S32                 mLocalID{};
     LLUUID              mBanListTransactionID;
     LLUUID              mAccessListTransactionID;
     LLUUID              mRegionID;

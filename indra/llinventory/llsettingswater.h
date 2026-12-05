@@ -275,15 +275,15 @@ protected:
     LLUUID    mNextTransparentTextureID;
     LLUUID    mNextNormalMapID;
 
-    F32 mBlurMultiplier;
+    F32 mBlurMultiplier{};
     LLColor3 mWaterFogColor;
-    F32 mWaterFogDensity;
-    F32 mFogMod;
-    F32 mFresnelOffset;
-    F32 mFresnelScale;
+    F32 mWaterFogDensity{};
+    F32 mFogMod{};
+    F32 mFresnelOffset{};
+    F32 mFresnelScale{};
     LLVector3 mNormalScale;
-    F32 mScaleAbove;
-    F32 mScaleBelow;
+    F32 mScaleAbove{};
+    F32 mScaleBelow{};
     LLVector2 mWave1Dir;
     LLVector2 mWave2Dir;
 };

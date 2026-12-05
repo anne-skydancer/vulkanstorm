@@ -71,7 +71,7 @@ LLSettingsWater::LLSettingsWater(const LLSD &data) :
     mNextNormalMapID(),
     mNextTransparentTextureID()
 {
-    loadValuesFromLLSD();
+    LLSettingsWater::loadValuesFromLLSD();
 }
 
 LLSettingsWater::LLSettingsWater() :
@@ -79,7 +79,7 @@ LLSettingsWater::LLSettingsWater() :
     mNextNormalMapID(),
     mNextTransparentTextureID()
 {
-    replaceSettings(defaults());
+    LLSettingsWater::replaceSettings(defaults());
 }
 
 //=========================================================================

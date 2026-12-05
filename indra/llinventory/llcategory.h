@@ -91,7 +91,7 @@ protected:
         CATEGORY_DEPTH = 4,
     };
 
-    U8 mData[CATEGORY_DEPTH];
+    U8 mData[CATEGORY_DEPTH]{};
 };
 
 

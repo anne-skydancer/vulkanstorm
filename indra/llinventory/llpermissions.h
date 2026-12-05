@@ -90,18 +90,18 @@ private:
     LLUUID          mLastOwner;             // object's last owner
     LLUUID          mGroup;                 // The group association
 
-    PermissionMask  mMaskBase;              // initially permissive, progressively AND restricted by each owner
+    PermissionMask  mMaskBase{};              // initially permissive, progressively AND restricted by each owner
 
-    PermissionMask  mMaskOwner;             // set by owner, applies to owner only, restricts lower permissions
-    PermissionMask  mMaskEveryone;          // set by owner, applies to everyone else
+    PermissionMask  mMaskOwner{};             // set by owner, applies to owner only, restricts lower permissions
+    PermissionMask  mMaskEveryone{};          // set by owner, applies to everyone else
 
-    PermissionMask  mMaskGroup;             // set by owner, applies to group that is associated with permissions
+    PermissionMask  mMaskGroup{};             // set by owner, applies to group that is associated with permissions
 
-    PermissionMask mMaskNextOwner;          // set by owner, applied to base on transfer.
+    PermissionMask mMaskNextOwner{};          // set by owner, applied to base on transfer.
 
     // Usually set in the fixOwnership() method based on current uuid
     // values.
-    bool mIsGroupOwned;
+    bool mIsGroupOwned{};
 
     static bool sIsInOpenSim; // <FS:TJ/> [FIRE-36028] Fix OpenSim object permissions
 
@@ -448,7 +448,7 @@ protected:
     static EPermIndex perm2PermIndex(PermissionBit bit);
 
     // structure used to store the aggregate so far.
-    U8 mBits[PI_COUNT];
+    U8 mBits[PI_COUNT]{};
 };
 
 // These functions convert between structured data and permissions as
