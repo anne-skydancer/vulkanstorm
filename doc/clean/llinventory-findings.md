@@ -158,10 +158,13 @@ Image changes, fixed:
 - **Altitude switch before a track's first keyframe** wraps the position as the day-cycle code does; it blended with
   a negative factor and showed an extrapolated sky.
 - **Keyframes at 0 % and 100 %** are the same instant: a keyframe at 100 % now loads as 0 %, so no span has zero length.
+  A track that also has its own frame at 0 % keeps that frame and drops the 100 % one with a warning (before, the sky
+  jumped from the 100 % frame to the 0 % frame at midnight). A keyframe stored as a whole number is read as a real.
 - **Experience overrides.** The shortest transition ending no longer drops the others; clearing a value still
   blending in keeps its key (it faded an empty key and snapped back); cloud coverage fades in the map being built
   (it was overwritten in the same frame and jumped at the end); the end of a fade-out keeps the source value (it erased
-  the key, read as zero for one frame).
+  the key, read as zero for one frame). A value cleared before anything of it was shown, or a texture key (neither
+  keeps a last value), returns to the source at once: it faded from 0 or towards a null texture.
 - **Cloud coverage** in `LLSettingsSky::blend` is blended once, towards the end sky's coverage when the start sky has
   no cloud texture.
 - **The sun or moon at azimuth 180 degrees on the horizon** had no rotation axis (`x × −x = 0`) and became a zero
@@ -187,10 +190,14 @@ Image changes, fixed:
 
 Design calls, done:
 
-- **Experience pushes** are validated in the partial mode; a push with a wrong-typed value is refused.
-- **A failed environment save** calls the editor back with `success` false; the editor stays unsaved. The user is told
-  by the existing notifications (the upload error, or "Settings are not supported", now also when not connected).
-  `LLFloaterFixedEnvironment`'s unused copies of the save callbacks are removed.
+- **Experience pushes** are validated in the partial mode, value by value: a value that fails is dropped with a
+  warning and the rest of the push applies; the push is refused only when its common fields fail.
+- **A failed environment save** calls the editor back with `success` false. After a Save, the editor is unsaved again;
+  a failed Save As leaves the flag as it was. The user is told once: by the existing notification (the upload error,
+  or "Settings are not supported") or, when none was shown (`results["reported"]` false), by the editor's own. The
+  callbacks hold the floater's handle, since a failed upload can answer after the floater closed.
+  `LLFloaterFixedEnvironment`'s unused copies of the save callbacks and the day editor's undefined declarations of
+  them are removed.
 - **Unused llsettingsvo code** removed: the object variant of `updateInventoryItem` (it posted to the agent
   capability), `getSettingsInventory`, `exportFile`, `importFile`, the legacy converters and their compiled-out checks,
   `buildFromOtherSetting`, `combineIntoDayCycle` (null-day crash) with `LLPanelEnvironmentInfo::onPickerAssetDownloaded`,
@@ -198,12 +205,17 @@ Design calls, done:
 - **OpenSim code** is scoped, not removed: `LLPermissions::sIsInOpenSim` and its setter exist only with `OPENSIM`
   (a Second Life build answers `false` at compile time); the suitcase folder type is registered and skipped only with
   `OPENSIM` (the enum value stays so the type numbers do not move); the economy's upload price is read only with
-  `OPENSIM`.
+  `OPENSIM`. One visible difference in a Second Life build: LEAP's list of folder type names no longer has "suitcase".
 - **UUID dashes** stay unchecked; the reason is written in `LLUUID::validate`.
 - **Wrong-typed settings values.** A whole number or text where a real is expected failed the type check and skipped
   the range clamp, yet the loaders read it with `asReal` (text that is not a number reads as 0): an integer fog density
   of -5 reached the renderer. `Validator::verify` now converts such a value with `asReal` and the range check clamps it.
   Values in range are unchanged; only broken content changes. Experience pushes take the same path.
+- **Review (auditor, 2026-12-05):** the fixes above for double notifications, the dirty flag after Save As, the
+  0 %/100 % collision, the fade-out with nothing to fade from and per-value push checks came from it, with: a saved
+  local day that fails to build is not applied as the default day, a refused legacy preset day gives its reason, and
+  `convert_time_to_blend_factor` guards a span of zero length. Tests 12 and 13 of `llsettings` and the `max_y = 0`
+  case of `llcloudshadow_test` cover the blend timing, the collision and the cloud-fade floor.
 
 Left: the allowed/banned list edits during download need an in-world capture first; experience list moves need one
 in-world check; the landmark region retry stays as it is.
