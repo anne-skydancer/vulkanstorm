@@ -233,7 +233,7 @@ LLSD LLSettingsWater::translateLegacySettings(LLSD legacy)
 void LLSettingsWater::blend(LLSettingsBase::ptr_t &end, F64 blendf)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    LLSettingsWater::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsWater>(end);
+    LLSettingsWater::ptr_t other = std::dynamic_pointer_cast<LLSettingsWater>(end);
     if (other)
     {
         mSettingFlags |= other->mSettingFlags;
@@ -277,7 +277,7 @@ void LLSettingsWater::replaceSettings(const LLSettingsBase::ptr_t& other_water)
 
     llassert(getSettingsType() == other_water->getSettingsType());
 
-    LLSettingsWater::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsWater>(other_water);
+    LLSettingsWater::ptr_t other = std::dynamic_pointer_cast<LLSettingsWater>(other_water);
 
     mBlurMultiplier = other->mBlurMultiplier;
     mWaterFogColor = other->mWaterFogColor;

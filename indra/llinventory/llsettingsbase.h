@@ -45,11 +45,8 @@
 
 #include "llinventorysettings.h"
 
-#define PTR_NAMESPACE     std
-#define SETTINGS_OVERRIDE override
-
 class LLSettingsBase :
-    public PTR_NAMESPACE::enable_shared_from_this<LLSettingsBase>
+    public std::enable_shared_from_this<LLSettingsBase>
 {
     friend class LLEnvironment;
     friend class LLSettingsDay;
@@ -93,7 +90,7 @@ public:
     // value for revert in case we need to reset shader (no need to search each time)
     typedef std::map<std::string, DefaultParam>  parammapping_t;
 
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsBase> ptr_t;
+    typedef std::shared_ptr<LLSettingsBase> ptr_t;
 
     virtual ~LLSettingsBase() = default;
 
@@ -400,11 +397,11 @@ private:
 };
 
 
-class LLSettingsBlender : public PTR_NAMESPACE::enable_shared_from_this<LLSettingsBlender>
+class LLSettingsBlender : public std::enable_shared_from_this<LLSettingsBlender>
 {
     LOG_CLASS(LLSettingsBlender);
 public:
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsBlender>      ptr_t;
+    typedef std::shared_ptr<LLSettingsBlender>      ptr_t;
     typedef boost::signals2::signal<void(const ptr_t )> finish_signal_t;
     typedef boost::signals2::connection     connection_t;
 
@@ -502,11 +499,11 @@ public:
         mLastUpdate = mTimeStart;
     }
 
-    virtual ~LLSettingsBlenderTimeDelta()
+    ~LLSettingsBlenderTimeDelta() override
     {
     }
 
-    virtual void reset(LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition& blend_span) SETTINGS_OVERRIDE
+    void reset(LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition& blend_span) override
     {
         LLSettingsBlender::reset(initsetting, endsetting, blend_span);
 
@@ -517,7 +514,7 @@ public:
         mLastBlendF = LLSettingsBase::BlendFactor(-1.0f);
     }
 
-    virtual bool applyTimeDelta(const LLSettingsBase::Seconds& timedelta) SETTINGS_OVERRIDE;
+    bool applyTimeDelta(const LLSettingsBase::Seconds& timedelta) override;
 
     inline void setTimeSpent(LLSettingsBase::Seconds time) { mTimeSpent = time; }
 protected:

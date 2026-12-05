@@ -94,7 +94,7 @@ public:
 
     static ptr_t buildFromLegacyPreset(const std::string &name, const LLSD &oldsettings, LLSD &messages);
     static ptr_t    buildDefaultSky();
-    virtual ptr_t   buildClone() SETTINGS_OVERRIDE;
+    virtual ptr_t   buildClone() override;
 
     static ptr_t buildFromLegacyPresetFile(const std::string &name, const std::string &path, LLSD &messages);
 
@@ -129,7 +129,7 @@ public:
 
     static ptr_t buildFromLegacyPreset(const std::string &name, const LLSD &oldsettings, LLSD &messages);
     static ptr_t    buildDefaultWater();
-    virtual ptr_t   buildClone() SETTINGS_OVERRIDE;
+    virtual ptr_t   buildClone() override;
 
     static ptr_t buildFromLegacyPresetFile(const std::string &name, const std::string &path, LLSD &messages);
 
@@ -167,8 +167,8 @@ public:
     static ptr_t    buildFromLegacyMessage(const LLUUID &regionId, LLSD daycycle, LLSD skys, LLSD water);
     static ptr_t    buildFromEnvironmentMessage(LLSD settings);
     static void     buildFromOtherSetting(LLSettingsBase::ptr_t settings, asset_built_fn cb);
-    virtual ptr_t   buildClone() SETTINGS_OVERRIDE;
-    virtual ptr_t   buildDeepCloneAndUncompress() SETTINGS_OVERRIDE;
+    virtual ptr_t   buildClone() override;
+    virtual ptr_t   buildDeepCloneAndUncompress() override;
 
     static LLSD     convertToLegacy(const ptr_t &);
 

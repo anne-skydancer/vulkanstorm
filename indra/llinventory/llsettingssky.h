@@ -106,23 +106,23 @@ public:
     static const F32 DEFAULT_AUTO_ADJUST_PROBE_AMBIANCE;
     static F32 sAutoAdjustProbeAmbiance;
 
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsSky> ptr_t;
+    typedef std::shared_ptr<LLSettingsSky> ptr_t;
 
     //---------------------------------------------------------------------
     LLSettingsSky(const LLSD &data);
-    virtual ~LLSettingsSky() { };
+    ~LLSettingsSky() override { };
 
     virtual ptr_t   buildClone() = 0;
 
     //---------------------------------------------------------------------
-    virtual std::string getSettingsType() const SETTINGS_OVERRIDE { return std::string("sky"); }
-    virtual LLSettingsType::type_e getSettingsTypeValue() const SETTINGS_OVERRIDE { return LLSettingsType::ST_SKY; }
+    std::string getSettingsType() const override { return std::string("sky"); }
+    LLSettingsType::type_e getSettingsTypeValue() const override { return LLSettingsType::ST_SKY; }
 
     // Settings status
-    virtual void blend(LLSettingsBase::ptr_t &end, F64 blendf) SETTINGS_OVERRIDE;
+    void blend(LLSettingsBase::ptr_t &end, F64 blendf) override;
 
-    virtual void replaceSettings(LLSD settings) SETTINGS_OVERRIDE;
-    virtual void replaceSettings(const LLSettingsBase::ptr_t& other_sky) override;
+    void replaceSettings(LLSD settings) override;
+    void replaceSettings(const LLSettingsBase::ptr_t& other_sky) override;
 
     static LLSD defaults();
 
@@ -262,7 +262,7 @@ public:
     virtual void loadTextures() { };
 
     //=====================================================================
-    virtual validation_list_t getValidationList() const SETTINGS_OVERRIDE;
+    validation_list_t getValidationList() const override;
     static validation_list_t validationList();
 
     static LLSD translateLegacySettings(const LLSD& legacy);
@@ -314,7 +314,7 @@ public:
 
     LLColor3 getSunlightColorClamped() const;
 
-    virtual LLSettingsBase::ptr_t buildDerivedClone() SETTINGS_OVERRIDE { return buildClone(); }
+    LLSettingsBase::ptr_t buildDerivedClone() override { return buildClone(); }
 
     static LLUUID GetDefaultAssetId();
     static LLUUID GetDefaultSunTextureId();
@@ -341,7 +341,7 @@ public:
                     F32 constant_term,
                     F32 aniso_factor = 0.0f);
 
-    virtual void        updateSettings() SETTINGS_OVERRIDE;
+    void        updateSettings() override;
 
     // if true, this sky is a candidate for auto-adjustment
     bool canAutoAdjust() const;
@@ -353,8 +353,8 @@ protected:
 
     LLSettingsSky();
 
-    virtual const stringset_t& getSlerpKeys() const SETTINGS_OVERRIDE;
-    virtual const stringset_t& getSkipInterpolateKeys() const SETTINGS_OVERRIDE;
+    const stringset_t& getSlerpKeys() const override;
+    const stringset_t& getSkipInterpolateKeys() const override;
 
     LLUUID      mSunTextureId;
     LLUUID      mMoonTextureId;

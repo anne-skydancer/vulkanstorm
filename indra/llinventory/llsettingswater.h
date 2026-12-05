@@ -49,23 +49,23 @@ public:
 
     static const LLUUID DEFAULT_ASSET_ID;
 
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsWater> ptr_t;
+    typedef std::shared_ptr<LLSettingsWater> ptr_t;
 
     //---------------------------------------------------------------------
     LLSettingsWater(const LLSD &data);
-    virtual ~LLSettingsWater() { };
+    ~LLSettingsWater() override { };
 
     virtual ptr_t   buildClone() = 0;
 
     //---------------------------------------------------------------------
-    virtual std::string     getSettingsType() const SETTINGS_OVERRIDE { return std::string("water"); }
-    virtual LLSettingsType::type_e  getSettingsTypeValue() const SETTINGS_OVERRIDE { return LLSettingsType::ST_WATER; }
+    std::string     getSettingsType() const override { return std::string("water"); }
+    LLSettingsType::type_e  getSettingsTypeValue() const override { return LLSettingsType::ST_WATER; }
 
     // Settings status
-    virtual void blend(LLSettingsBase::ptr_t &end, F64 blendf) SETTINGS_OVERRIDE;
+    void blend(LLSettingsBase::ptr_t &end, F64 blendf) override;
 
-    virtual void replaceSettings(LLSD settings) SETTINGS_OVERRIDE;
-    virtual void replaceSettings(const LLSettingsBase::ptr_t& other_water) override;
+    void replaceSettings(LLSD settings) override;
+    void replaceSettings(const LLSettingsBase::ptr_t& other_water) override;
 
     static LLSD defaults();
 
@@ -242,12 +242,12 @@ public:
         return mNextTransparentTextureID;
     }
 
-    virtual validation_list_t getValidationList() const SETTINGS_OVERRIDE;
+    validation_list_t getValidationList() const override;
     static validation_list_t validationList();
 
     static LLSD         translateLegacySettings(LLSD legacy);
 
-    virtual LLSettingsBase::ptr_t buildDerivedClone() SETTINGS_OVERRIDE { return buildClone(); }
+    LLSettingsBase::ptr_t buildDerivedClone() override { return buildClone(); }
 
     static LLUUID GetDefaultAssetId();
     static LLUUID GetDefaultWaterNormalAssetId();

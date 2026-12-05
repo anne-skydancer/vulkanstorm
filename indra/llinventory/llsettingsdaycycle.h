@@ -35,8 +35,8 @@ class LLSettingsSky;
 
 // These are alias for LLSettingsWater::ptr_t and LLSettingsSky::ptr_t respectively.
 // Here for definitions only.
-typedef PTR_NAMESPACE::shared_ptr<LLSettingsWater> LLSettingsWaterPtr_t;
-typedef PTR_NAMESPACE::shared_ptr<LLSettingsSky> LLSettingsSkyPtr_t;
+typedef std::shared_ptr<LLSettingsWater> LLSettingsWaterPtr_t;
+typedef std::shared_ptr<LLSettingsSky> LLSettingsSkyPtr_t;
 
 class LLSettingsDay : public LLSettingsBase
 {
@@ -71,29 +71,29 @@ public:
 
     typedef std::map<LLSettingsBase::TrackPosition, LLSettingsBase::ptr_t>  CycleTrack_t;
     typedef std::vector<CycleTrack_t>                                       CycleList_t;
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsDay>                        ptr_t;
-    typedef PTR_NAMESPACE::weak_ptr<LLSettingsDay>                          wptr_t;
+    typedef std::shared_ptr<LLSettingsDay>                        ptr_t;
+    typedef std::weak_ptr<LLSettingsDay>                          wptr_t;
     typedef std::vector<LLSettingsBase::TrackPosition>                      KeyframeList_t;
     typedef std::pair<CycleTrack_t::iterator, CycleTrack_t::iterator>       TrackBound_t;
 
     //---------------------------------------------------------------------
     LLSettingsDay(const LLSD &data);
-    virtual ~LLSettingsDay() { };
+    ~LLSettingsDay() override { };
 
     bool                        initialize(bool validate_frames = false);
 
     virtual ptr_t               buildClone() = 0;
     virtual ptr_t               buildDeepCloneAndUncompress() = 0;
-    virtual LLSD&               getSettings() SETTINGS_OVERRIDE;
-    virtual void                setLLSDDirty() override;
-    virtual LLSettingsType::type_e  getSettingsTypeValue() const SETTINGS_OVERRIDE { return LLSettingsType::ST_DAYCYCLE; }
+    LLSD&               getSettings() override;
+    void                setLLSDDirty() override;
+    LLSettingsType::type_e  getSettingsTypeValue() const override { return LLSettingsType::ST_DAYCYCLE; }
 
 
     //---------------------------------------------------------------------
-    virtual std::string         getSettingsType() const SETTINGS_OVERRIDE { return std::string("daycycle"); }
+    std::string         getSettingsType() const override { return std::string("daycycle"); }
 
     // Settings status
-    virtual void                blend(LLSettingsBase::ptr_t &other, F64 mix) SETTINGS_OVERRIDE;
+    void                blend(LLSettingsBase::ptr_t &other, F64 mix) override;
 
     // A default day: one water and one sky frame at the start of the day.
     static LLSD                 defaults();
@@ -127,10 +127,10 @@ public:
     bool                        replaceCycleTrack(S32 track, const CycleTrack_t &source);
     bool                        isTrackEmpty(S32 track) const;
 
-    virtual validation_list_t   getValidationList() const SETTINGS_OVERRIDE;
+    validation_list_t   getValidationList() const override;
     static validation_list_t    validationList();
 
-    virtual LLSettingsBase::ptr_t buildDerivedClone() SETTINGS_OVERRIDE { return buildClone(); }
+    LLSettingsBase::ptr_t buildDerivedClone() override { return buildClone(); }
 
     LLSettingsBase::TrackPosition getUpperBoundFrame(S32 track, const LLSettingsBase::TrackPosition& keyframe);
     LLSettingsBase::TrackPosition getLowerBoundFrame(S32 track, const LLSettingsBase::TrackPosition& keyframe);
@@ -138,7 +138,7 @@ public:
     static LLUUID GetDefaultAssetId();
 
 protected:
-    virtual void                updateSettings() SETTINGS_OVERRIDE;
+    void                updateSettings() override;
 
     bool                        mInitialized;
 

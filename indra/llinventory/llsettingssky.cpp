@@ -369,7 +369,7 @@ void LLSettingsSky::replaceSettings(const LLSettingsBase::ptr_t& other_sky)
 
     llassert(getSettingsType() == other_sky->getSettingsType());
 
-    LLSettingsSky::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsSky>(other_sky);
+    LLSettingsSky::ptr_t other = std::dynamic_pointer_cast<LLSettingsSky>(other_sky);
 
     mCanAutoAdjust = other->mCanAutoAdjust;
     mReflectionProbeAmbiance = other->mReflectionProbeAmbiance;
@@ -492,7 +492,7 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
     llassert(getSettingsType() == end->getSettingsType());
 
-    LLSettingsSky::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsSky>(end);
+    LLSettingsSky::ptr_t other = std::dynamic_pointer_cast<LLSettingsSky>(end);
     if (other)
     {
         LLUUID cloud_noise_id = getCloudNoiseTextureId();
