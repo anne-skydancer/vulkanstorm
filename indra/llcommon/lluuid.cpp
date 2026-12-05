@@ -372,11 +372,9 @@ bool LLUUID::validate(const std::string& in_string)
 
 const LLUUID& LLUUID::operator^=(const LLUUID& rhs)
 {
-    U32* me = (U32*)&(mData[0]);
-    const U32* other = (U32*)&(rhs.mData[0]);
-    for (S32 i = 0; i < 4; ++i)
+    for (S32 i = 0; i < UUID_BYTES; ++i)
     {
-        me[i] = me[i] ^ other[i];
+        mData[i] ^= rhs.mData[i];
     }
     return *this;
 }
@@ -1062,17 +1060,14 @@ bool LLUUID::operator>(const LLUUID& rhs) const
 
 U16 LLUUID::getCRC16() const
 {
-    // A UUID is 16 bytes, or 8 shorts.
-    U16* short_data = (U16*)mData;
+    // A UUID is 16 bytes, or 8 shorts (machine byte order).
+    U16 short_data[UUID_BYTES / sizeof(U16)];
+    std::memcpy(short_data, mData, UUID_BYTES);
     U16 out = 0;
-    out += short_data[0];
-    out += short_data[1];
-    out += short_data[2];
-    out += short_data[3];
-    out += short_data[4];
-    out += short_data[5];
-    out += short_data[6];
-    out += short_data[7];
+    for (U16 s : short_data)
+    {
+        out += s;
+    }
     return out;
 }
 

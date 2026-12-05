@@ -261,7 +261,8 @@ private:
     // (which cannot either be trivially forward-declared, due to complex API
     // related pre-processor macros in xxhash.h).
     void*   mState{};
-    LLUUID  mDigest;
+    // Cache updated by the const digest() while hashing is still open.
+    mutable LLUUID  mDigest;
 };
 
 inline bool operator==(const HBXXH128& a, const HBXXH128& b)

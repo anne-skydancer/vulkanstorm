@@ -38,6 +38,20 @@
 
 #include "hbxxh.h"
 
+#include <cstring>
+
+namespace
+{
+    // Stores a 128 bits hash into a UUID, low word first, in the machine's
+    // byte order. LLUUID is a byte array that may sit at any address, so the
+    // words are copied rather than stored through a U64 pointer.
+    inline void store_hash(LLUUID& id, const XXH128_hash_t& hash)
+    {
+        std::memcpy(id.mData, &hash.low64, sizeof(U64));
+        std::memcpy(id.mData + sizeof(U64), &hash.high64, sizeof(U64));
+    }
+}
+
 // How many bytes to grab at a time when hashing files or streams
 constexpr size_t BLOCK_LEN = 4096;
 
@@ -174,11 +188,7 @@ LLUUID HBXXH128::digest(const void* buffer, size_t len)
 {
     XXH128_hash_t hash = XXH3_128bits(buffer, len);
     LLUUID id;
-    U64* data = (U64*)id.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(id, hash);
     return id;
 }
 
@@ -187,11 +197,7 @@ LLUUID HBXXH128::digest(const char* str)
 {
     XXH128_hash_t hash = XXH3_128bits((const void*)str, strlen(str));
     LLUUID id;
-    U64* data = (U64*)id.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(id, hash);
     return id;
 }
 
@@ -200,11 +206,7 @@ LLUUID HBXXH128::digest(const std::string& str)
 {
     XXH128_hash_t hash = XXH3_128bits((const void*)str.c_str(), str.size());
     LLUUID id;
-    U64* data = (U64*)id.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(id, hash);
     return id;
 }
 
@@ -212,33 +214,21 @@ LLUUID HBXXH128::digest(const std::string& str)
 void HBXXH128::digest(LLUUID& result, const void* buffer, size_t len)
 {
     XXH128_hash_t hash = XXH3_128bits(buffer, len);
-    U64* data = (U64*)result.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(result, hash);
 }
 
 //static
 void HBXXH128::digest(LLUUID& result, const char* str)
 {
     XXH128_hash_t hash = XXH3_128bits((const void*)str, strlen(str));
-    U64* data = (U64*)result.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(result, hash);
 }
 
 //static
 void HBXXH128::digest(LLUUID& result, const std::string& str)
 {
     XXH128_hash_t hash = XXH3_128bits((const void*)str.c_str(), str.size());
-    U64* data = (U64*)result.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(result, hash);
 }
 
 // Must be called by all constructors.
@@ -327,11 +317,7 @@ void HBXXH128::finalize()
         return;
     }
     XXH128_hash_t hash = XXH3_128bits_digest((XXH3_state_t*)mState);
-    U64* data = (U64*)mDigest.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(mDigest, hash);
     XXH3_freeState((XXH3_state_t*)mState);
     mState = nullptr;
 }
@@ -341,16 +327,10 @@ const LLUUID& HBXXH128::digest() const
     if (mState)
     {
         XXH128_hash_t hash = XXH3_128bits_digest((XXH3_state_t*)mState);
-        // We cheat the const-ness of the method here, but this is OK, since
-        // mDigest is private and cannot be accessed indirectly by other
-        // methods than digest() ones, that do check for mState to decide
-        // wether mDigest's current value may be provided as is or not. This
-        // cheat saves us a temporary LLLUID copy.
-        U64* data = (U64*)mDigest.mData;
-        // Note: we do not check endianness here and we just store in the same
-        // order as XXH128_hash_t, that is low word "first".
-        data[0] = hash.low64;
-        data[1] = hash.high64;
+        // mDigest is a mutable cache: it is private and only the digest()
+        // methods read it, after checking mState. Updating it here saves a
+        // temporary LLUUID copy.
+        store_hash(mDigest, hash);
     }
     return mDigest;
 }
@@ -363,11 +343,7 @@ void HBXXH128::digest(LLUUID& result) const
         return;
     }
     XXH128_hash_t hash = XXH3_128bits_digest((XXH3_state_t*)mState);
-    U64* data = (U64*)result.mData;
-    // Note: we do not check endianness here and we just store in the same
-    // order as XXH128_hash_t, that is low word "first".
-    data[0] = hash.low64;
-    data[1] = hash.high64;
+    store_hash(result, hash);
 }
 
 std::ostream& operator<<(std::ostream& stream, HBXXH128 context)
