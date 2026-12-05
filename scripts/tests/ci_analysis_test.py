@@ -113,8 +113,14 @@ class PlanTest(unittest.TestCase):
         plan = ca.resolve("clean/newview-render-pipeline", "pull_request", root=self.root)
         self.assertEqual((plan["run"], plan["lib"], plan["scope"]), (True, "newview-render-pipeline", "newview"))
 
+    def test_follow_up_branch_analyses_its_library(self):
+        plan = ca.resolve("clean/llcommon-decisions", "pull_request", root=self.root)
+        self.assertEqual((plan["run"], plan["lib"], plan["scope"]), (True, "llcommon", "lib"))
+        self.assertEqual(plan["tests"], ["lltrace", "llcond", "llsingleton"])
+
     def test_clean_branch_naming_nothing_fails(self):
-        for head in ("clean/nosuchlib", "clean/newview", "clean/cmake", "clean/llphysicsextensionsos", "clean/"):
+        for head in ("clean/nosuchlib", "clean/newview", "clean/cmake", "clean/llphysicsextensionsos", "clean/",
+                     "clean/llcommonx", "clean/nosuchlib-llcommon", "clean/cmake-topic"):
             plan = ca.resolve(head, "push", root=self.root)
             self.assertFalse(plan["run"], head)
             self.assertIn("names no analysable target", plan["error"], head)

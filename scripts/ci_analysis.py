@@ -122,6 +122,11 @@ def resolve(head_ref, event, lib_input="", root=ROOT, changed=None, has_pull_req
     name = head_ref[len("clean/"):]
     name = BRANCH_LIBRARY.get(name, name)
     known = libraries(root)
+    if name not in known and not name.startswith("newview-"):
+        # A follow-up branch, clean/<lib>-<topic>, analyses <lib> (the longest library name that prefixes it).
+        prefixed = [lib for lib in known if name.startswith(lib + "-")]
+        if prefixed:
+            name = max(prefixed, key=len)
     if re.fullmatch(r"newview-[a-z0-9][a-z0-9-]*", name):
         plan.update(scope="newview", lib=name)
         plan["reason"] = plan["reason"] or f"{head_ref}: clang-tidy over the newview sources the branch changed"
