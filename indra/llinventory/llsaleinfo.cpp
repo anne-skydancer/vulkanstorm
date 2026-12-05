@@ -32,6 +32,7 @@
 #include "llerror.h"
 #include "message.h"
 #include "llsdutil.h"
+#include "lllegacyparse.h"
 
 // use this to avoid temporary object creation
 const LLSaleInfo LLSaleInfo::DEFAULT;
@@ -73,8 +74,10 @@ bool LLSaleInfo::isForSale() const
 
 U32 LLSaleInfo::getCRC32() const
 {
+    // Unsigned arithmetic: a sale type from the network may be out of range,
+    // and its product must wrap, not overflow.
     U32 rv = (U32)mSalePrice;
-    rv += (mSaleType * 0x07073096);
+    rv += ((U32)mSaleType * 0x07073096u);
     return rv;
 }
 
@@ -182,7 +185,7 @@ bool LLSaleInfo::importLegacyStream(std::istream& input_stream, bool& has_perm_m
         }
         else if(0 == strcmp("sale_price", keyword))
         {
-            if (1 == sscanf(valuestr, "%d", &mSalePrice))
+            if (LLLegacyParse::read_s32(valuestr, mSalePrice))
             {
                 mSalePrice = llclamp(mSalePrice, 0, S32_MAX);
             }
@@ -190,7 +193,7 @@ bool LLSaleInfo::importLegacyStream(std::istream& input_stream, bool& has_perm_m
         else if (!strcmp("perm_mask", keyword))
         {
             //LL_INFOS() << "found deprecated keyword perm_mask" << LL_ENDL;
-            if (1 == sscanf(valuestr, "%x", &perm_mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, perm_mask))
             {
                 has_perm_mask = true;
             }
@@ -294,7 +297,8 @@ void LLSaleInfo::accumulate(const LLSaleInfo& sale_info)
     {
         mSaleType = FS_NOT;
     }
-    mSalePrice += sale_info.mSalePrice;
+    // Saturate: the summed price of a large selection must not overflow.
+    mSalePrice = (S32)llclamp((S64)mSalePrice + (S64)sale_info.mSalePrice, (S64)S32_MIN, (S64)S32_MAX);
     //mNextOwnerPermMask &= sale_info.mNextOwnerPermMask;
 }
 

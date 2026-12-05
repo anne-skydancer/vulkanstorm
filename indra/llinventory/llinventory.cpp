@@ -30,6 +30,7 @@
 #include "lldbstrings.h"
 #include "llfasttimer.h"
 #include "llinventorydefines.h"
+#include "lllegacyparse.h"
 #include "llxorcipher.h"
 #include "llsd.h"
 #include "llsdserialize.h"
@@ -565,7 +566,7 @@ void LLInventoryItem::accumulatePermissionSlamBits(const LLInventoryItem& old_it
     // exist in-world (instead of only in-inventory or in-object-contents).
     if (LLAssetType::AT_OBJECT == getType())
     {
-        LLPermissions old_permissions = old_item.getPermissions();
+        const LLPermissions& old_permissions = old_item.getPermissions();
         U32 flags_to_be_set = 0;
         if(old_permissions.getMaskNextOwner() != getPermissions().getMaskNextOwner())
         {
@@ -579,8 +580,7 @@ void LLInventoryItem::accumulatePermissionSlamBits(const LLInventoryItem& old_it
         {
             flags_to_be_set |= LLInventoryItemFlags::II_FLAGS_OBJECT_PERM_OVERWRITE_GROUP;
         }
-        LLSaleInfo old_sale_info = old_item.getSaleInfo();
-        if(old_sale_info != getSaleInfo())
+        if(old_item.getSaleInfo() != getSaleInfo())
         {
             flags_to_be_set |= LLInventoryItemFlags::II_FLAGS_OBJECT_SLAM_SALE;
         }
@@ -642,7 +642,7 @@ bool LLInventoryItem::unpackMessage(LLMessageSystem* msg, const char* block, S32
     mPermissions.unpackMessage(msg, block, block_num);
     msg->getUUIDFast(block, _PREHASH_AssetID, mAssetUUID, block_num);
 
-    S8 type;
+    S8 type = 0;
     msg->getS8Fast(block, _PREHASH_Type, type, block_num);
     mType = static_cast<LLAssetType::EType>(type);
     msg->getS8(block, "InvType", type, block_num);
@@ -659,7 +659,7 @@ bool LLInventoryItem::unpackMessage(LLMessageSystem* msg, const char* block, S32
     msg->getStringFast(block, _PREHASH_Description, mDescription, block_num);
     LLStringUtil::replaceNonstandardASCII(mDescription, ' ');
 
-    S32 date;
+    S32 date = 0;
     msg->getS32(block, "CreationDate", date, block_num);
     mCreationDate = date;
 
@@ -834,7 +834,7 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("flags", keyword))
         {
-            sscanf(valuestr, "%x", &mFlags);
+            LLLegacyParse::read_hex_u32(valuestr, mFlags);
         }
         else if(0 == strcmp("name", keyword))
         {
@@ -882,7 +882,7 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         else if(0 == strcmp("creation_date", keyword))
         {
             S32 date = 0;
-            if (1 == sscanf(valuestr, "%d", &date))
+            if (LLLegacyParse::read_s32(valuestr, date))
             {
                 mCreationDate = date;
             }
@@ -1429,7 +1429,7 @@ void LLInventoryCategory::unpackMessage(LLMessageSystem* msg,
 {
     msg->getUUIDFast(block, _PREHASH_FolderID, mUUID, block_num);
     msg->getUUIDFast(block, _PREHASH_ParentID, mParentUUID, block_num);
-    S8 type;
+    S8 type = 0;
     msg->getS8Fast(block, _PREHASH_Type, type, block_num);
     mPreferredType = static_cast<LLFolderType::EType>(type);
     msg->getStringFast(block, _PREHASH_Name, mName, block_num);
@@ -1648,7 +1648,7 @@ bool LLInventoryCategory::importLLSD(const std::string& label, const LLSD& value
         setThumbnailUUID(thumbnail_uuid);
         return true;
     }
-    if (label == INV_FAVORITE_LABEL)
+    else if (label == INV_FAVORITE_LABEL)
     {
         bool favorite = false;
         if (value.has(INV_TOGGLED_LABEL))
@@ -1656,6 +1656,7 @@ bool LLInventoryCategory::importLLSD(const std::string& label, const LLSD& value
             favorite = value[INV_TOGGLED_LABEL].asBoolean();
         }
         setFavorite(favorite);
+        return true;
     }
     else if (label == INV_NAME_LABEL)
     {
