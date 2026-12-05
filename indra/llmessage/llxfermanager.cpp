@@ -28,6 +28,8 @@
 
 #include "llxfermanager.h"
 
+#include <cstring>
+
 #include "llxfer.h"
 #include "llxfer_file.h"
 #include "llxfer_mem.h"
@@ -362,7 +364,9 @@ U64 LLXferManager::getNextID ()
     a_guid.generate();
 
 
-    return(*((U64*)(a_guid.mData)));
+    U64 id;
+    std::memcpy(&id, a_guid.mData, sizeof(id));
+    return id;
 }
 
 ///////////////////////////////////////////////////////////

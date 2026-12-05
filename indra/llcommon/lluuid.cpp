@@ -36,6 +36,7 @@
 #include "llerror.h"
 
 #include <cstring>
+#include <mutex>
 
 #include "lluuid.h"
 #include "llerror.h"
@@ -52,7 +53,17 @@ const LLUUID LLUUID::null;
 const LLTransactionID LLTransactionID::tnull;
 
 // static
-LLMutex* LLUUID::mMutex = nullptr;
+namespace
+{
+    // Guards the clock and node state shared by every thread that generates
+    // ids. Recursive because generate() calls getCurrentTime(). A function
+    // local, so ids generated during static initialisation find it built.
+    std::recursive_mutex& uuid_generate_mutex()
+    {
+        static std::recursive_mutex sMutex;
+        return sMutex;
+    }
+}
 
 // <FS> Fix for misaligned unsigned ints in LLUUID; by Sovereign Engineer / Shyotl Kuhr
 static const U8 nullUUID[UUID_BYTES] = {};
@@ -415,13 +426,14 @@ std::ostream& operator<<(std::ostream& s, const LLUUID& uuid)
 
 std::istream& operator>>(std::istream& s, LLUUID& uuid)
 {
-    U32 i;
-    char uuid_str[UUID_STR_LENGTH];     /* Flawfinder: ignore */
-    for (i = 0; i < UUID_STR_LENGTH - 1; i++)
+    char uuid_str[UUID_STR_LENGTH]{};   /* Flawfinder: ignore */
+    for (U32 i = 0; i < UUID_STR_LENGTH - 1; i++)
     {
-        s >> uuid_str[i];
+        if (!(s >> uuid_str[i]))
+        {
+            return s;
+        }
     }
-    uuid_str[i] = '\0';
     uuid.set(std::string(uuid_str));
     return s;
 }
@@ -459,15 +471,20 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
     ASTAT Adapter;
     NCB Ncb;
     UCHAR uRetCode;
-    LANA_ENUM   lenum;
+    LANA_ENUM   lenum{};
     int      i;
     int retval = 0;
+
+    memset(node_id, 0, 6);
 
     memset(&Ncb, 0, sizeof(Ncb));
     Ncb.ncb_command = NCBENUM;
     Ncb.ncb_buffer = (UCHAR*)&lenum;
     Ncb.ncb_length = sizeof(lenum);
-    Netbios(&Ncb);
+    if (Netbios(&Ncb) != NRC_GOODRET)
+    {
+        return 0;
+    }
 
     for (i = 0; i < lenum.length; i++)
     {
@@ -514,11 +531,15 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
  // static
 S32 LLUUID::getNodeID(unsigned char* node_id)
 {
-    int i;
     unsigned char* a = NULL;
     struct ifaddrs* ifap, * ifa;
     int rv;
     S32 result = 0;
+
+    if (node_id)
+    {
+        memset(node_id, 0, 6);
+    }
 
     if ((rv = getifaddrs(&ifap)) == -1)
     {
@@ -531,12 +552,10 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
 
     for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next)
     {
-        //      printf("Interface %s, address family %d, ", ifa->ifa_name, ifa->ifa_addr->sa_family);
-        for (i = 0; i < ifa->ifa_addr->sa_len; i++)
+        if (ifa->ifa_addr == NULL)
         {
-            //          printf("%02X ", (unsigned char)ifa->ifa_addr->sa_data[i]);
+            continue;
         }
-        //      printf("\n");
 
         if (ifa->ifa_addr->sa_family == AF_LINK)
         {
@@ -606,6 +625,11 @@ S32 LLUUID::getNodeID(unsigned char* node_id)
     char buf[1024];
     int     n, i;
     unsigned char* a;
+
+    if (node_id)
+    {
+        memset(node_id, 0, 6);
+    }
 
     /*
      * BSD 4.4 defines the size of an ifreq to be
@@ -724,11 +748,12 @@ void LLUUID::getCurrentTime(uuid_time_t* timestamp)
     static U32    uuids_this_tick;
     static bool     init = false;
 
+    std::lock_guard<std::recursive_mutex> lock(uuid_generate_mutex());
+
     if (!init) {
         getSystemTime(&time_last);
         uuids_this_tick = uuids_per_tick;
         init = true;
-        mMutex = new LLMutex();
     }
 
     uuid_time_t time_now = { .high=0,.low=0 };
@@ -779,6 +804,8 @@ void LLUUID::generate()
 #if LL_USE_JANKY_RANDOM_NUMBER_GENERATOR
     static U32 seed = 0L; // dummy seed.  reset it below
 #endif
+
+    std::lock_guard<std::recursive_mutex> lock(uuid_generate_mutex());
     if (!has_init)
     {
         has_init = 1;
@@ -812,7 +839,6 @@ void LLUUID::generate()
     // if clock hasn't changed or went backward, change clockseq
     if (cmpTime(&timestamp, &time_last) != 1)
     {
-        LLMutexLock lock(mMutex);
         clock_seq = (clock_seq + 1) & 0x3FFF;
         if (clock_seq == 0)
             clock_seq++;

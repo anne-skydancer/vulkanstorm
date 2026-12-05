@@ -12,10 +12,13 @@
 #include "linden_common.h"
 
 #include <cstring>
+#include <sstream>
 #include <string>
 
 #include "../hbxxh.h"
 #include "../lluuid.h"
+// Compiled in place, as hbxxh.cpp does: the xxhash package is header-only.
+#define XXH_INLINE_ALL
 #include "xxhash/xxhash.h"
 
 #include "../test/lltut.h"
@@ -24,7 +27,7 @@ namespace
 {
     // One padding byte puts the UUID at offset 1: misaligned for U16, U32
     // and U64 access.
-    struct OddUUID
+    struct alignas(8) OddUUID
     {
         U8 pad = 0;
         LLUUID id;
@@ -136,5 +139,27 @@ namespace tut
             ensure_equals("operator^= byte", (S32)mixed.id.mData[i], i ^ 0xF0);
         }
         ensure_equals("operator^", odd.id ^ mask, mixed.id);
+    }
+
+    template<> template<>
+    void lluuid_object::test<4>()
+    {
+        set_test_name("operator>> fails on a short stream, reads malformed text as null");
+        std::istringstream good("3c115e51-04f4-523c-9fa6-98aff1034730");
+        LLUUID id;
+        good >> id;
+        ensure("good stream stays good", !good.fail());
+        ensure_equals("parsed", id, LLUUID("3c115e51-04f4-523c-9fa6-98aff1034730"));
+
+        std::istringstream shortStream("3c115e51-04f4");
+        LLUUID shortId;
+        shortStream >> shortId;
+        ensure("short stream fails", shortStream.fail());
+
+        std::istringstream bad("zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz");
+        LLUUID badId("3c115e51-04f4-523c-9fa6-98aff1034730");
+        bad >> badId;
+        ensure("malformed text keeps the stream good", !bad.fail());
+        ensure("malformed text reads as null", badId.isNull());
     }
 }

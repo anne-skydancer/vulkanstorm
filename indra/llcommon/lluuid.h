@@ -35,8 +35,6 @@
 #include "llpreprocessor.h"
 #include <boost/functional/hash.hpp>
 
-class LLMutex;
-
 const S32 UUID_BYTES = 16;
 const S32 UUID_WORDS = 4;
 const S32 UUID_STR_LENGTH = 37; // number of bytes needed to store a UUID as a string
@@ -181,7 +179,6 @@ public:
     static bool validate(const std::string& in_string); // Validate that the UUID string is legal.
 
     static const LLUUID null;
-    static LLMutex * mMutex;
 
     static U32 getRandomSeed();
     static S32 getNodeID(unsigned char * node_id);
