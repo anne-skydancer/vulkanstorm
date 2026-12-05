@@ -262,7 +262,7 @@ bool LLNotecard::exportStream( std::ostream& out_stream )
         return false;
     }
 
-    out_stream << llformat("Text length %d\n", mText.length() );
+    out_stream << "Text length " << mText.length() << "\n";
     out_stream << mText;
     out_stream << "}\n";
 
