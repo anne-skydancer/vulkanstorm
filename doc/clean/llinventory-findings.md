@@ -101,7 +101,13 @@ viewer-build action now builds and runs `INTEGRATION_TEST_lluuid` and `INTEGRATI
 The base run (47458607817): clang-tidy 393, MSVC `/analyze` 11 (nine C6031 ignored `sscanf` results, C6262 and C6340),
 ASan + UBSan 2 (the `LLUUID` stores above), TSan none; 172 tests pass under both sanitizers.
 
-The run on this pull request and the baseline it proposes are added when the review round is done.
+The run on this pull request (47490167656, at `b2df7a2`): ASan + UBSan none, TSan none, clang-tidy 100, MSVC
+`/analyze` 2. The two MSVC findings are fixed here: C6246 (a range-for binding in `LLSettingsDay::getSettings`
+hid the outer `settings`; it is `frame_settings` now) and C6054 (`region_id_str` in
+`LLLandmark::constructFromString` is read only after a successful `%254s`, so it is always terminated; it starts
+zeroed now so the analyser can see that). The clang-tidy findings are all style (`modernize-use-auto` 37,
+`modernize-use-using` 35, `modernize-return-braced-init-list` 16 and 12 others), left for part 2.
+`.github/analysis/baseline/llinventory.json` holds those 100 and nothing else.
 
 ## Deep inspection, 2026-12-05
 

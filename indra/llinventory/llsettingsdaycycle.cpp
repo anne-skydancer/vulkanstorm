@@ -173,9 +173,9 @@ LLSD& LLSettingsDay::getSettings()
     mDaySettings[SETTING_TRACKS] = tracks;
 
     LLSD frames(LLSD::emptyMap());
-    for (const auto& [name, settings] : in_use)
+    for (const auto& [name, frame_settings] : in_use)
     {
-        LLSD framesettings = llsd_clone(settings->getSettings(),
+        LLSD framesettings = llsd_clone(frame_settings->getSettings(),
             LLSDMap("*", true)(SETTING_NAME, false)(SETTING_ID, false)(SETTING_HASH, false));
 
         frames[name] = framesettings;

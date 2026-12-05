@@ -187,7 +187,7 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
             {
                 // *NOTE: Changing the buffer size will require changing the
                 // scanf call below.
-                char region_id_str[MAX_STRING];
+                char region_id_str[MAX_STRING] = {};
                 LLVector3 pos;
                 LLUUID region_id;
                 count = sscanf( buffer + chars_read_total,
