@@ -27,10 +27,38 @@
 #include "linden_common.h"
 #include "lllandmark.h"
 
-#include <errno.h>
+#include <algorithm>
+#include <iterator>
+#include <string_view>
 
+#include "lllegacyparse.h"
 #include "message.h"
 #include "llregionhandle.h"
+
+namespace
+{
+    // sscanf("<key> %f %f %f"): the key at the start of text, then three finite numbers. out is left unchanged on
+    // failure.
+    template <typename T>
+    bool read_position(std::string_view text, std::string_view key, T (&out)[3])
+    {
+        if (!text.starts_with(key))
+        {
+            return false;
+        }
+        text.remove_prefix(key.size());
+        T values[3];
+        for (T& value : values)
+        {
+            if (!LLLegacyParse::read_finite(text, value))
+            {
+                return false;
+            }
+        }
+        std::copy(std::begin(values), std::end(values), std::begin(out));
+        return true;
+    }
+}
 
 LLLandmark::region_map_t LLLandmark::mRegions;
 LLLandmark::region_callback_map_t LLLandmark::sRegionCallbackMap;
@@ -123,8 +151,7 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
             {
                 LLVector3d pos;
                 // read position
-                count = sscanf(buffer + chars_read_total, "position %lf %lf %lf\n%n", pos.mdV + VX, pos.mdV + VY, pos.mdV + VZ, &chars_read);
-                if (count != 3)
+                if (!read_position(buffer + chars_read_total, "position", pos.mdV))
                 {
                     bad_block = true;
                 }
@@ -166,8 +193,7 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
 
                 if (!bad_block)
                 {
-                    count = sscanf(buffer + chars_read_total, "local_pos %f %f %f\n%n", pos.mV + VX, pos.mV + VY, pos.mV + VZ, &chars_read);
-                    if (count != 3)
+                    if (!read_position(buffer + chars_read_total, "local_pos", pos.mV))
                     {
                         bad_block = true;
                     }
