@@ -409,7 +409,7 @@ runs:
 
     # Release builds (vkstorm-release pushes, publishing dispatches) never build or run tests: LL_TESTS stays
     # off for Release. PR and qualification builds (RelWithDebInfo) run them.
-    - name: Run statistics, script metadata, transport, TLS, primitive and night sky regression tests
+    - name: Run statistics, inventory, UUID, script metadata, transport, TLS, primitive and night sky regression tests
       if: env.VIEWER_BUILD_TYPE != 'Release'
       shell: bash
       run: |

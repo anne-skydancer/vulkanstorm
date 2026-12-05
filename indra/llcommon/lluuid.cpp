@@ -52,7 +52,6 @@
 const LLUUID LLUUID::null;
 const LLTransactionID LLTransactionID::tnull;
 
-// static
 namespace
 {
     // Guards the clock and node state shared by every thread that generates
@@ -431,6 +430,7 @@ std::istream& operator>>(std::istream& s, LLUUID& uuid)
     {
         if (!(s >> uuid_str[i]))
         {
+            uuid.setNull();
             return s;
         }
     }

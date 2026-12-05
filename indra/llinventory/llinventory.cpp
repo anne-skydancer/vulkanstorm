@@ -794,9 +794,10 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         {
             LLSD metadata;
             // The value is the rest of the line, which may hold spaces.
-            const char* metadata_text = buffer + strspn(buffer, " \t");
+            // White space as sscanf's " %s" skips it.
+            const char* metadata_text = buffer + strspn(buffer, " \t\n\v\f\r");
             metadata_text += strlen("metadata");
-            metadata_text += strspn(metadata_text, " \t");
+            metadata_text += strspn(metadata_text, " \t\n\v\f\r");
             if (strncmp("<llsd>", metadata_text, 6) == 0)
             {
                 std::istringstream stream(metadata_text);

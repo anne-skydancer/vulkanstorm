@@ -1926,7 +1926,17 @@ LL::Task<LLSD> LLScriptEditorWSServer::saveNotecard(LLViewerObject* prim, LLInve
     if (item->getAssetUUID().notNull())
     {
         LLAssetType::EType stored_type = LLAssetType::AT_NONE;
-        const std::string stored = co_await read_task_item_asset(prim, item, LLAssetType::AT_NOTECARD, stored_type);
+        std::string stored;
+        try
+        {
+            stored = co_await read_task_item_asset(prim, item, LLAssetType::AT_NOTECARD, stored_type);
+        }
+        catch (const LLJSONRPCConnection::ForbiddenError&)
+        {
+            // A no-copy notecard cannot be read back to check it.
+            throw LLJSONRPCConnection::ForbiddenError(
+                "Cannot check this notecard for embedded items (no copy permission); edit it in the viewer");
+        }
         LLNotecard stored_notecard;
         std::istringstream stored_stream(stored);
         if (!stored_notecard.importStream(stored_stream))

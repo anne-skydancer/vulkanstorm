@@ -1163,7 +1163,8 @@ namespace tut
             data = LLSettingsSky::defaults();
             data[key] = first_layer;
             result = LLSettingsBase::settingValidation(data, LLSettingsSky::validationList());
-            ensure("a profile of one map layer validates: " + key, result["success"].asBoolean());
+            // The profile itself must be an array, as before the cleanup: a bare map layer fails the type check.
+            ensure("a profile that is one bare map layer is refused: " + key, !result["success"].asBoolean());
 
             data = LLSettingsSky::defaults();
             data[key] = llsd::array(first_layer, first_layer);
@@ -1233,6 +1234,11 @@ namespace tut
         source[0.0f] = LLSettingsBase::ptr_t();
         ensure("a track whose first frame is null is not copied", !day.replaceCycleTrack(track, source));
         ensure("and the track stays empty", day.isTrackEmpty(track));
+
+        source[0.0f] = make_sky();
+        source[0.5f] = LLSettingsBase::ptr_t();
+        ensure("a track with a null frame after the first is not copied", !day.replaceCycleTrack(track, source));
+        ensure("and the track still stays empty", day.isTrackEmpty(track));
     }
 
     template<> template<>
@@ -1253,7 +1259,9 @@ namespace tut
         auto check = [&](const char* what, const std::function<void(TestSky&)>& set)
         {
             TestSky s(LLSettingsSky::defaults());
+            s.setDirtyFlag(false);  // a new sky starts dirty
             s.setAssetId(id);
+            ensure(std::string("clean before ") + what, !s.isDirty());
             ensure_equals(std::string("asset id kept before ") + what, s.getAssetId(), id);
             set(s);
             ensure(std::string("asset id cleared by ") + what, s.getAssetId().isNull());
@@ -1415,21 +1423,27 @@ namespace tut
         LLPointer<LLInventoryItem> src = create_random_inventory_item();
         LLUUID thumbnail;
         thumbnail.generate();
-        src->setThumbnailUUID(thumbnail);
-        src->setFavorite(true);
-        src->setRuntime("mono");
+        // A runtime with a space and long enough that the line exceeds the old
+        // 254-character field: both cut the metadata before.
+        const std::string runtime = "mono " + std::string(240, 'm');
+        const std::string metadata_line = "\t\tmetadata\t<llsd><map>"
+            "<key>favorite</key><map><key>toggled</key><boolean>1</boolean></map>"
+            "<key>script</key><map><key>runtime</key><string>" + runtime + "</string></map>"
+            "<key>thumbnail</key><map><key>asset_id</key><uuid>" + thumbnail.asString() + "</uuid></map>"
+            "</map></llsd>\n";
+        ensure("fixture: the metadata line holds 255 characters or more", metadata_line.size() >= 255);
         std::string text = legacy_text(src);
-        ensure("fixture: the metadata line is long", text.find("\t\tmetadata\t") != std::string::npos);
-        size_t start = text.find("\t\tmetadata\t");
-        size_t end = text.find('\n', start);
-        ensure("fixture: the metadata line holds 255 characters or more", end - start >= 255);
+        ensure("fixture: no exported metadata", text.find("\t\tmetadata\t") == std::string::npos);
+        const size_t name_pos = text.find("\t\tname\t");
+        ensure("fixture: the name line", name_pos != std::string::npos);
+        text.insert(name_pos, metadata_line);
 
         std::istringstream in(text + "NEXT\tline\n");
         LLPointer<LLInventoryItem> dst = new LLInventoryItem();
         dst->importLegacyStream(in);
         ensure_equals("thumbnail", dst->getThumbnailUUID(), thumbnail);
         ensure("favorite", dst->getIsFavorite());
-        ensure_equals("runtime", dst->getRuntime(), std::string("mono"));
+        ensure_equals("runtime", dst->getRuntime(), runtime);
         ensure_equals("item id", dst->getUUID(), src->getUUID());
         ensure_equals("type", dst->getType(), src->getType());
         ensure_equals("name", dst->getName(), src->getName());

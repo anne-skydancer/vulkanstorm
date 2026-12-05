@@ -152,9 +152,10 @@ namespace tut
         ensure_equals("parsed", id, LLUUID("3c115e51-04f4-523c-9fa6-98aff1034730"));
 
         std::istringstream shortStream("3c115e51-04f4");
-        LLUUID shortId;
+        LLUUID shortId("3c115e51-04f4-523c-9fa6-98aff1034730");
         shortStream >> shortId;
         ensure("short stream fails", shortStream.fail());
+        ensure("and reads as null", shortId.isNull());
 
         std::istringstream bad("zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz");
         LLUUID badId("3c115e51-04f4-523c-9fa6-98aff1034730");

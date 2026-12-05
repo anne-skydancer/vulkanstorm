@@ -624,12 +624,15 @@ bool LLSettingsDay::replaceCycleTrack(S32 track, const CycleTrack_t &source)
     }
 
     {
-        LLSettingsBase::ptr_t   first((*source.begin()).second);
-        if (!first)
+        for (const auto& [position, frame] : source)
         {
-            LL_WARNS("DAYCYCLE") << "Attempt to copy a track with a null frame." << LL_ENDL;
-            return false;
+            if (!frame)
+            {
+                LL_WARNS("DAYCYCLE") << "Attempt to copy a track with a null frame at " << position << LL_ENDL;
+                return false;
+            }
         }
+        LLSettingsBase::ptr_t   first((*source.begin()).second);
         std::string setting_type = first->getSettingsType();
 
         if (((setting_type == "water") && (track != 0)) ||
