@@ -32,7 +32,6 @@
 #include "message.h"
 #include "llregionhandle.h"
 
-std::pair<LLUUID, U64> LLLandmark::mLocalRegion;
 LLLandmark::region_map_t LLLandmark::mRegions;
 LLLandmark::region_callback_map_t LLLandmark::sRegionCallbackMap;
 
@@ -57,17 +56,10 @@ bool LLLandmark::getGlobalPos(LLVector3d& pos)
     {
         F32 g_x = -1.0f;
         F32 g_y = -1.0f;
-        if(mRegionID == mLocalRegion.first)
+        region_map_t::iterator it = mRegions.find(mRegionID);
+        if(it != mRegions.end())
         {
-            from_region_handle(mLocalRegion.second, &g_x, &g_y);
-        }
-        else
-        {
-            region_map_t::iterator it = mRegions.find(mRegionID);
-            if(it != mRegions.end())
-            {
-                from_region_handle((*it).second.mRegionHandle, &g_x, &g_y);
-            }
+            from_region_handle((*it).second.mRegionHandle, &g_x, &g_y);
         }
         if((g_x > 0.f) && (g_y > 0.f))
         {
@@ -215,7 +207,7 @@ void LLLandmark::requestRegionHandle(
     LLMessageSystem* msg,
     const LLHost& upstream_host,
     const LLUUID& region_id,
-    region_handle_callback_t callback)
+    const region_handle_callback_t& callback)
 {
     if(region_id.isNull())
     {
@@ -229,52 +221,32 @@ void LLLandmark::requestRegionHandle(
     }
     else
     {
-        if(region_id == mLocalRegion.first)
+        region_map_t::iterator it = mRegions.find(region_id);
+        if(it == mRegions.end())
         {
-            LL_DEBUGS("Landmark") << "requestRegionHandle: local" << LL_ENDL;
+            LL_DEBUGS("Landmark") << "requestRegionHandle: upstream" << LL_ENDL;
             if(callback)
             {
-                callback(region_id, mLocalRegion.second);
+                sRegionCallbackMap.emplace(region_id, callback);
             }
+            LL_DEBUGS("Landmark") << "Landmark requesting information about: "
+                     << region_id << LL_ENDL;
+            msg->newMessage("RegionHandleRequest");
+            msg->nextBlock("RequestBlock");
+            msg->addUUID("RegionID", region_id);
+            msg->sendReliable(upstream_host);
         }
-        else
+        else if(callback)
         {
-            region_map_t::iterator it = mRegions.find(region_id);
-            if(it == mRegions.end())
-            {
-                LL_DEBUGS("Landmark") << "requestRegionHandle: upstream" << LL_ENDL;
-                if(callback)
-                {
-                    region_callback_map_t::value_type vt(region_id, callback);
-                    sRegionCallbackMap.insert(vt);
-                }
-                LL_DEBUGS("Landmark") << "Landmark requesting information about: "
-                         << region_id << LL_ENDL;
-                msg->newMessage("RegionHandleRequest");
-                msg->nextBlock("RequestBlock");
-                msg->addUUID("RegionID", region_id);
-                msg->sendReliable(upstream_host);
-            }
-            else if(callback)
-            {
-                // we have the answer locally - just call the callack.
-                LL_DEBUGS("Landmark") << "requestRegionHandle: ready" << LL_ENDL;
-                callback(region_id, (*it).second.mRegionHandle);
-            }
+            // we have the answer locally - just call the callack.
+            LL_DEBUGS("Landmark") << "requestRegionHandle: ready" << LL_ENDL;
+            callback(region_id, (*it).second.mRegionHandle);
         }
     }
 
     // As good a place as any to expire old entries.
     expireOldEntries();
 }
-
-// static
-void LLLandmark::setRegionHandle(const LLUUID& region_id, U64 region_handle)
-{
-    mLocalRegion.first = region_id;
-    mLocalRegion.second = region_handle;
-}
-
 
 // static
 void LLLandmark::processRegionIDAndHandle(LLMessageSystem* msg, void**)
@@ -296,12 +268,14 @@ void LLLandmark::processRegionIDAndHandle(LLMessageSystem* msg, void**)
              << grid_x << "," << grid_y << LL_ENDL;
 #endif
 
-    // make all the callbacks here.
+    // make all the callbacks here. Each is taken out of the map before it
+    // runs, so a callback that requests another handle cannot disturb it.
     region_callback_map_t::iterator it;
     while((it = sRegionCallbackMap.find(region_id)) != sRegionCallbackMap.end())
     {
-        (*it).second(region_id, info.mRegionHandle);
+        region_handle_callback_t callback = std::move((*it).second);
         sRegionCallbackMap.erase(it);
+        callback(region_id, info.mRegionHandle);
     }
 }
 

@@ -128,7 +128,7 @@ LLFolderDictionary::LLFolderDictionary()
     addEntry(LLFolderType::FT_MY_SUITCASE,          new FolderEntry("suitcase", true, false, true)); // <FS:Ansariel> OpenSim HG-support
 
     addEntry(LLFolderType::FT_NONE,                 new FolderEntry("-1",       false, false, false));
-};
+}
 
 // static
 LLFolderType::EType LLFolderType::lookup(const std::string& name)
