@@ -221,4 +221,32 @@ namespace tut
         result = LLSettingsBase::settingValidation(water, LLSettingsWater::validationList());
         ensure("a wrong type is refused", !result["success"].asBoolean());
     }
+
+    template<> template<>
+    void settings_object::test<11>()
+    {
+        set_test_name("a whole number or text where a real is expected is read as a real and clamped");
+        LLSettingsBase::Validator validator("value", true, LLSD::TypeReal, LLSettingsBase::Validator::floatRange(0.25f, 4.0f));
+        LLSD data;
+        data["value"] = LLSD::Integer(2);
+        ensure("whole number in range accepted", validator.verify(data, 0));
+        ensure("now a real", data["value"].isReal());
+        ensure_equals("value unchanged", data["value"].asReal(), 2.0);
+
+        data["value"] = LLSD::Integer(-5);
+        ensure("whole number out of range accepted", validator.verify(data, 0));
+        ensure_equals("clamped to the minimum", data["value"].asReal(), 0.25);
+
+        data["value"] = "9.5";
+        ensure("numeric text accepted", validator.verify(data, 0));
+        ensure_equals("clamped to the maximum", data["value"].asReal(), 4.0);
+
+        data["value"] = "fog";
+        ensure("other text reads as 0", validator.verify(data, 0));
+        ensure_equals("0 clamped to the minimum", data["value"].asReal(), 0.25);
+
+        LLSettingsBase::Validator texture("tex", true, LLSD::TypeUUID);
+        data["tex"] = LLSD::Integer(3);
+        ensure("other types are still refused", !texture.verify(data, 0));
+    }
 }

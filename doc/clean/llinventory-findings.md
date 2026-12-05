@@ -200,6 +200,10 @@ Design calls, done:
   `OPENSIM` (the enum value stays so the type numbers do not move); the economy's upload price is read only with
   `OPENSIM`.
 - **UUID dashes** stay unchecked; the reason is written in `LLUUID::validate`.
+- **Wrong-typed settings values.** A whole number or text where a real is expected failed the type check and skipped
+  the range clamp, yet the loaders read it with `asReal` (text that is not a number reads as 0): an integer fog density
+  of -5 reached the renderer. `Validator::verify` now converts such a value with `asReal` and the range check clamps it.
+  Values in range are unchanged; only broken content changes. Experience pushes take the same path.
 
 Left: the allowed/banned list edits during download need an in-world capture first; experience list moves need one
 in-world check; the landmark region retry stays as it is.
@@ -214,9 +218,6 @@ in-world check; the landmark region retry stays as it is.
   the version 1 SLURL that pointed at the region's corner). `FT_MY_SUITCASE`, the economy's upload price and
   `LLPermissions::sIsInOpenSim` are scoped to OpenSim in part 2.
 - **newview, for its pass:** `lloutfitslist.cpp` and `llpanelgroupgeneral.cpp` include `lleconomy.h` without using it.
-- **Wrong-typed settings values** (an integer where a real is expected) fail validation but keep their value, so they
-  skip the range clamp. Part 2 keeps building such settings (owner decision); clamping them would change only broken
-  content and is a question for the owner.
 - **`LLParcel` layout.** clang-analyzer counts 34 padding bytes where 2 would do. Reordering the members is left
   alone: the class is not stored in bulk.
 - **`lltimer.h` in `llparcel.h`** may now be unused; other files may rely on it, so it stays until the include pass.

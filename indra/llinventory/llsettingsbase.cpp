@@ -581,8 +581,19 @@ bool LLSettingsBase::Validator::verify(LLSD &data, U32 flags) const
 
     if (data[mName].type() != mType)
     {
-        LL_WARNS("SETTINGS") << "Setting '" << mName << "' is incorrect type." << LL_ENDL;
-        return false;
+        // A whole number or text where a real is expected is read as a real
+        // anyway (asReal: text that is not a number reads as 0). Convert it
+        // here so that the range check below clamps the value the renderer
+        // uses (owner decision 2026-12-05).
+        if (mType == LLSD::TypeReal && (data[mName].isInteger() || data[mName].isString()))
+        {
+            data[mName] = LLSD::Real(data[mName].asReal());
+        }
+        else
+        {
+            LL_WARNS("SETTINGS") << "Setting '" << mName << "' is incorrect type." << LL_ENDL;
+            return false;
+        }
     }
 
     if (mVerify != nullptr && !mVerify(data[mName], flags))
