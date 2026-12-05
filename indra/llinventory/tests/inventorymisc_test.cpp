@@ -1492,13 +1492,15 @@ namespace tut
         LLSD full;
         full["name"] = "full";
 
+#ifdef OPENSIM
         LLPermissions::setupIsInOpenSim(true);
-        LLPointer<LLInventoryItem> dst = new LLInventoryItem(src.get());
-        dst->fromLLSD(full);
+        LLPointer<LLInventoryItem> os_dst = new LLInventoryItem(src.get());
+        os_dst->fromLLSD(full);
         LLPermissions::setupIsInOpenSim(false);
-        ensure_equals("OpenSim: permissions kept", dst->getPermissions(), src->getPermissions());
+        ensure_equals("OpenSim: permissions kept", os_dst->getPermissions(), src->getPermissions());
+#endif
 
-        dst = new LLInventoryItem(src.get());
+        LLPointer<LLInventoryItem> dst = new LLInventoryItem(src.get());
         dst->fromLLSD(full);
         ensure("Second Life: creator reset", dst->getPermissions().getCreator().isNull());
         ensure("Second Life: owner reset", dst->getPermissions().getOwner().isNull());

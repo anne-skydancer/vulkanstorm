@@ -5433,10 +5433,12 @@ LLPointer<LLInventoryValidationInfo> LLInventoryModel::validate() const
             continue;
         }
         // <FS:Ansariel> Ignore suitcase as it is optional and has no way to verify if it is expected or not on the current grid.
+#ifdef OPENSIM
         if (folder_type == LLFolderType::FT_MY_SUITCASE)
         {
             continue;
         }
+#endif
         // </FS:Ansariel>
         bool is_automatic = LLFolderType::lookupIsAutomaticType(folder_type);
         bool is_singleton = LLFolderType::lookupIsSingletonType(folder_type);

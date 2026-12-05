@@ -73,10 +73,6 @@ protected:
 
     LLFlyoutComboBtnCtrl *      mFlyoutControl;
 
-    void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id);
-    void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
-    void                    onInventoryUpdated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
-
     virtual void            clearDirtyFlag() override;
     void                    updatePermissionFlags();
 

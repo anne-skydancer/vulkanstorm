@@ -114,7 +114,7 @@ inline double altitude_blend(const Vec3& L, double max_y, double R = DOME_RADIUS
     const Vec2 o = dome_offset(L, R, dome_offset_fraction);
     const double height = std::sqrt(R * R - o.x * o.x - o.y * o.y); // the dome point's height above the centre
     const double rel_y = height - h + CLOUD_VERTEX_LIFT;
-    const double f = (rel_y + ALTITUDE_FADE_START) / max_y;
+    const double f = (rel_y + ALTITUDE_FADE_START) / (max_y > 1e-6 ? max_y : 1e-6); // as cloudsV.glsl floors it
     return f < 0.0 ? 0.0 : (f > 1.0 ? 1.0 : f);
 }
 

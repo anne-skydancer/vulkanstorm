@@ -237,7 +237,14 @@ namespace
             LLSettingsDay::TrackBound_t bounds = getBoundingEntries(now);
 
             LLSettingsBase::ptr_t pendsetting = (*bounds.first).second->buildDerivedClone();
-            LLSettingsBase::TrackPosition targetpos = convert_time_to_position(now, mCycleLength) - (*bounds.first).first;
+            LLSettingsBase::TrackPosition position = convert_time_to_position(now, mCycleLength);
+            if (position < (*bounds.first).first)
+            {
+                // Before the track's first keyframe the span starts at its last
+                // keyframe, the day before: wrap, as convert_time_to_blend_factor does.
+                position += 1.0f;
+            }
+            LLSettingsBase::TrackPosition targetpos = position - (*bounds.first).first;
             LLSettingsBase::TrackPosition targetspan = get_wrapping_distance((*bounds.first).first, (*bounds.second).first);
 
             LLSettingsBase::BlendFactor blendf = calculateBlend(targetpos, targetspan);
@@ -415,7 +422,8 @@ namespace
                 {
                     if (transition != LLEnvironment::TRANSITION_INSTANT)
                     {
-                        typename Injection::ptr_t injection = std::make_shared<Injection>(transition, keyname, (*it)->mLastValue, false, LLUUID::null);
+                        // keyname is empty when every key of the experience is cleared.
+                        typename Injection::ptr_t injection = std::make_shared<Injection>(transition, (*it)->mKeyName, (*it)->mLastValue, false, LLUUID::null);
                         injections_buf.push_front(injection);
                     }
                 }
@@ -495,14 +503,12 @@ namespace
                         mOverrideExps[key_name] = (*it)->mExperience;
                         settings[key_name] = target;
                     }
-                    else
-                    {
-                        settings.erase(key_name);
-                    }
+                    // A finished fade-out leaves settings[key_name] at the source's
+                    // value. Erasing it made the loader read the key as zero for one frame.
                 }
                 else if (specials.find(key_name) != specials.end())
                 {
-                    updateSpecial(*it, mix);
+                    updateSpecial(*it, mix, settings);
                 }
                 else if (skips.find(key_name) == skips.end())
                 {
@@ -521,13 +527,10 @@ namespace
                 mLastHash = hash;
             }
 
-            it = mInjections.begin();
-            it = std::find_if(mInjections.begin(), mInjections.end(), [](const typename Injection::ptr_t &a) { return a->mTimeRemaining > 0.0f; });
-
-            if (it != mInjections.begin())
-            {
-                mInjections.erase(mInjections.begin(), mInjections.end());
-            }
+            // Drop the finished transitions only; the others keep running.
+            mInjections.erase(std::remove_if(mInjections.begin(), mInjections.end(),
+                                             [](const typename Injection::ptr_t &a) { return a->mTimeRemaining <= 0.0f; }),
+                              mInjections.end());
             this->setSettings(settings);
         }
 
@@ -593,7 +596,7 @@ namespace
 
         LLSettingsBase::stringset_t getSpecialKeys() const;
         void                        resetSpecial();
-        void                        updateSpecial(const typename Injection::ptr_t &injection, typename LLSettingsBase::BlendFactor mix);
+        void                        updateSpecial(const typename Injection::ptr_t &injection, typename LLSettingsBase::BlendFactor mix, LLSD &settings);
 
     private:
         typedef std::map<std::string, LLUUID>   key_to_expid_t;
@@ -659,7 +662,7 @@ namespace
     }
 
     template<>
-    void LLSettingsInjected<LLSettingsVOSky>::updateSpecial(const typename LLSettingsInjected<LLSettingsVOSky>::Injection::ptr_t &injection, typename LLSettingsBase::BlendFactor mix)
+    void LLSettingsInjected<LLSettingsVOSky>::updateSpecial(const typename LLSettingsInjected<LLSettingsVOSky>::Injection::ptr_t &injection, typename LLSettingsBase::BlendFactor mix, LLSD &settings)
     {
         bool is_texture = true;
         if (injection->mKeyName == SETTING_SUN_TEXTUREID)
@@ -692,8 +695,9 @@ namespace
             is_texture = false;
             if (!injection->mBlendIn)
                 mix = 1.0 - mix;
-            stringset_t dummy;
-            LLSD settings = this->cloneSettings();
+            // settings is the map applyInjections is building: the source's
+            // value plus the finished overrides. Setting the object here was
+            // overwritten by applyInjections in the same frame.
             F64 value = settings[injection->mKeyName].asReal();
             if (this->getCloudNoiseTextureId().isNull())
             {
@@ -705,7 +709,6 @@ namespace
             F64 result = lerp((F32)value, (F32)injection->mValue.asReal(), (F32)mix);
             injection->mLastValue = LLSD::Real(result);
             settings[injection->mKeyName] = injection->mLastValue;
-            this->setSettings(settings);
         }
 
         // Unfortunately I don't have a per texture blend factor.  We'll just pick the one that is furthest along.
@@ -716,7 +719,7 @@ namespace
     }
 
     template<>
-    void LLSettingsInjected<LLSettingsVOWater>::updateSpecial(const typename LLSettingsInjected<LLSettingsVOWater>::Injection::ptr_t &injection, typename LLSettingsBase::BlendFactor mix)
+    void LLSettingsInjected<LLSettingsVOWater>::updateSpecial(const typename LLSettingsInjected<LLSettingsVOWater>::Injection::ptr_t &injection, typename LLSettingsBase::BlendFactor mix, LLSD &)
     {
         if (injection->mKeyName == SETTING_NORMAL_MAP)
         {
@@ -801,7 +804,7 @@ namespace
     class InjectedTransition : public LLEnvironment::DayTransition
     {
     public:
-                                    InjectedTransition(const DayInjection::ptr_t &injection, const LLSettingsSky::ptr_t &skystart, const LLSettingsWater::ptr_t &waterstart, DayInstance::ptr_t &end, LLSettingsDay::Seconds time):
+                                    InjectedTransition(const DayInjection::ptr_t &injection, const LLSettingsSky::ptr_t &skystart, const LLSettingsWater::ptr_t &waterstart, DayInstance::ptr_t &end, LLSettingsBase::Seconds time):
                                         LLEnvironment::DayTransition(skystart, waterstart, end, time),
                                         mInjection(injection)
                                     { }
@@ -3170,7 +3173,7 @@ void LLEnvironment::DayInstance::animate()
 
 //-------------------------------------------------------------------------
 LLEnvironment::DayTransition::DayTransition(const LLSettingsSky::ptr_t &skystart,
-    const LLSettingsWater::ptr_t &waterstart, LLEnvironment::DayInstance::ptr_t &end, LLSettingsDay::Seconds time) :
+    const LLSettingsWater::ptr_t &waterstart, LLEnvironment::DayInstance::ptr_t &end, LLSettingsBase::Seconds time) :
     DayInstance(ENV_NONE),
     mStartSky(skystart),
     mStartWater(waterstart),
@@ -3660,14 +3663,36 @@ namespace
         animateWaterChange(pwater, transition);
     }
 
+    // An experience push carries some of the values only: the partial mode
+    // checks the types and clamps the ranges without requiring the others.
+    // A push with a value of the wrong type is refused, as an asset would be.
+    bool validate_experience_push(LLSD &settings, const LLSettingsBase::validation_list_t &validations, const char *kind, const LLUUID &experience_id)
+    {
+        LLSD result = LLSettingsBase::settingValidation(settings, validations, true);
+        if (!result["success"].asBoolean())
+        {
+            LL_WARNS("ENVIRONMENT") << "Experience " << experience_id << " " << kind << " push refused: " << result["errors"] << LL_ENDL;
+            return false;
+        }
+        return true;
+    }
+
     void DayInjection::injectSkySettings(LLSD settings, LLUUID experience_id, LLSettingsBase::Seconds transition)
     {
+        if (!validate_experience_push(settings, LLSettingsSky::validationList(), "sky", experience_id))
+        {
+            return;
+        }
         mInjectedSky->injectExperienceValues(settings, experience_id, transition);
         mActiveExperiences.insert(experience_id);
     }
 
     void DayInjection::injectWaterSettings(LLSD settings, LLUUID experience_id, LLSettingsBase::Seconds transition)
     {
+        if (!validate_experience_push(settings, LLSettingsWater::validationList(), "water", experience_id))
+        {
+            return;
+        }
         mInjectedWater->injectExperienceValues(settings, experience_id, transition);
         mActiveExperiences.insert(experience_id);
     }

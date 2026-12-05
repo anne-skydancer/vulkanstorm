@@ -185,7 +185,9 @@ LLViewerFolderDictionary::LLViewerFolderDictionary()
     // </FS:Ansariel> Special Firestorm folder
 
     // <FS:Ansariel> OpenSim HG-support
+#ifdef OPENSIM
     addEntry(LLFolderType::FT_MY_SUITCASE,          new ViewerFolderEntry("My Suitcase",            "Inv_SuitcaseOpen",     "Inv_SuitcaseClosed",   false,     true));
+#endif
 
     for (U32 type = (U32)LLFolderType::FT_ENSEMBLE_START; type <= (U32)LLFolderType::FT_ENSEMBLE_END; ++type)
     {

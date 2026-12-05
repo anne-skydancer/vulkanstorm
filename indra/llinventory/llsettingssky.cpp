@@ -56,7 +56,13 @@ namespace
         dir.mV[2] = sinPhi;
 
         LLVector3 axis = LLVector3::x_axis % dir;
-        axis.normalize();
+        if (axis.normalize() == 0.f)
+        {
+            // dir is +X or -X: the cross product gives no axis. For -X (azimuth
+            // 180 degrees on the horizon) a half turn about +Z is the limit of the
+            // neighbouring azimuths; for +X the angle is 0 and any axis works.
+            axis = LLVector3::z_axis;
+        }
 
         F32 angle = acos(LLVector3::x_axis * dir);
 
@@ -257,7 +263,11 @@ bool validateLayers(LLSD &value, U32 flags, const LLSettingsBase::validation_lis
             }
             else if (layerConfig.type() == LLSD::TypeArray)
             {
-                return validateLayers(layerConfig, flags, validations, profile);
+                // Check the nested list, then go on with the layers after it.
+                if (!validateLayers(layerConfig, flags, validations, profile))
+                {
+                    allGood = false;
+                }
             }
             else
             {
@@ -493,7 +503,7 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
         {
             // Source has no cloud texture, reduce initial coverage to imitate appearance
             // use same texture as destination
-            mCloudShadow = lerp(0.f, mCloudShadow, (F32)blendf);
+            mCloudShadow = lerp(0.f, (F32)other->mCloudShadow, (F32)blendf);
             setCloudNoiseTextureId(cloud_noise_id_next);
         }
         else
@@ -503,7 +513,9 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
 
         mSettingFlags |= other->mSettingFlags;
 
-        mCanAutoAdjust = other->mCanAutoAdjust;
+        // Classic (legacy) mode only while both skies are legacy: the switch
+        // happens at the legacy keyframe, not on the first frame of the blend.
+        mCanAutoAdjust = mCanAutoAdjust && other->mCanAutoAdjust;
 
         mSunRotation = slerp((F32)blendf, mSunRotation, other->mSunRotation);
         mMoonRotation = slerp((F32)blendf, mMoonRotation, other->mMoonRotation);
@@ -517,7 +529,7 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
         mMaxY = lerp(mMaxY, other->mMaxY, (F32)blendf);
         mGamma = lerp(mGamma, other->mGamma, (F32)blendf);
         mCloudVariance = lerp(mCloudVariance, other->mCloudVariance, (F32)blendf);
-        mCloudShadow = lerp(mCloudShadow, other->mCloudShadow, (F32)blendf);
+        // mCloudShadow is blended once, above, with the cloud texture.
         mCloudScale = lerp(mCloudScale, other->mCloudScale, (F32)blendf);
         lerpVector2(mScrollRate, other->mScrollRate, (F32)blendf);
         lerpColor(mCloudPosDensity1, other->mCloudPosDensity1, (F32)blendf);
@@ -860,6 +872,11 @@ LLSD LLSettingsSky::translateLegacyHazeSettings(const LLSD& legacy)
 LLSD LLSettingsSky::translateLegacySettings(const LLSD& legacy)
 {
     bool converted_something(false);
+    // The defaults carry reflection_probe_ambiance 0, so a converted Windlight
+    // preset is not a legacy sky (loadValuesFromLLSD: no probe ambiance means
+    // legacy) and renders tone-mapped, while an old asset with the same values
+    // renders in classic mode. Kept on purpose (owner decision 2026-12-05):
+    // changing it would alter how every converted Windlight preset looks.
     LLSD newsettings(defaults());
 
     // Move legacy haze parameters to an inner map
@@ -1453,7 +1470,7 @@ LLColor3 LLSettingsSky::gammaCorrect(const LLColor3& in,const F32 &gamma) const
 
     LLColor3 color = in * 2.0f;
     color = smear(1.f) - componentSaturate(color); // clamping after mul seems wrong, but prevents negative colors...
-    componentPow(color, gamma);
+    color = componentPow(color, gamma);
     color = smear(1.f) - color;
     return color;
 }
@@ -1526,12 +1543,10 @@ void LLSettingsSky::calculateLightSettings() const
     // and vary_sunlight will work properly with moon light
     const F32 LIMIT = FLT_EPSILON * 8.0f;
 
-    F32 lighty = fabs(lightnorm[2]);
-    if(lighty >= LIMIT)
-    {
-        lighty = 1.f / lighty;
-    }
-    lighty = llmax(LIMIT, lighty);
+    // The path length through the air grows as the light sinks: 1 / height,
+    // with the height floored so that light exactly on the horizon is the
+    // most attenuated, as just above it, not the least.
+    F32 lighty = 1.f / llmax(LIMIT, fabs(lightnorm[2]));
     componentMultBy(sunlight, componentExp((light_atten * -1.f) * lighty));
     componentMultBy(sunlight, light_transmittance);
 

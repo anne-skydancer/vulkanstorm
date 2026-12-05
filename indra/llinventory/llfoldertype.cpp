@@ -125,7 +125,9 @@ LLFolderDictionary::LLFolderDictionary()
     addEntry(LLFolderType::FT_SETTINGS,             new FolderEntry("settings", true, false, true));
     addEntry(LLFolderType::FT_MATERIAL,             new FolderEntry("material", true, false, true));
 
+#ifdef OPENSIM
     addEntry(LLFolderType::FT_MY_SUITCASE,          new FolderEntry("suitcase", true, false, true)); // <FS:Ansariel> OpenSim HG-support
+#endif
 
     addEntry(LLFolderType::FT_NONE,                 new FolderEntry("-1",       false, false, false));
 }

@@ -97,7 +97,7 @@ void main()
     // Adj position vector to clamp altitude
     if (rel_pos.y > 0.)
     {
-        rel_pos *= (max_y / rel_pos.y);
+        rel_pos *= (max(max_y, 1e-6) / rel_pos.y); // a sky with max_y 0 would give a zero-length ray
     }
     if (rel_pos.y < 0.)
     {

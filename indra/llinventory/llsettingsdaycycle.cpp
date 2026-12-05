@@ -28,6 +28,7 @@
 #include "llsettingsdaycycle.h"
 #include "llerror.h"
 #include <algorithm>
+#include <cmath>
 #include "lltrace.h"
 #include "llfasttimer.h"
 #include "v3colorutil.h"
@@ -53,6 +54,19 @@ namespace
         }
 
         return 0;
+    }
+
+    // A keyframe position in [0, 1). NaN goes to 0, the range minimum, and a
+    // keyframe at 100 % goes to 0 %: they are the same instant of the day,
+    // and keeping both would leave a span of zero length between them.
+    inline LLSettingsBase::TrackPosition normalize_keyframe(F64 position)
+    {
+        if (std::isnan(position))
+        {
+            return 0.0f;
+        }
+        LLSettingsBase::TrackPosition keyframe = llclamp((F32)position, 0.0f, 1.0f);
+        return (keyframe >= 1.0f) ? 0.0f : keyframe;
     }
 
     LLSettingsDay::CycleTrack_t::iterator get_wrapping_atafter(LLSettingsDay::CycleTrack_t &collection, const LLSettingsBase::TrackPosition& key)
@@ -241,8 +255,7 @@ bool LLSettingsDay::initialize(bool validate_frames)
         LLSD curtrack = tracks[i];
         for (LLSD::array_const_iterator it = curtrack.beginArray(); it != curtrack.endArray(); ++it)
         {
-            LLSettingsBase::TrackPosition keyframe = LLSettingsBase::TrackPosition((*it)[SETTING_KEYKFRAME].asReal());
-            keyframe = llclamp(keyframe, 0.0f, 1.0f);
+            LLSettingsBase::TrackPosition keyframe = normalize_keyframe((*it)[SETTING_KEYKFRAME].asReal());
             LLSettingsBase::ptr_t setting;
 
             
@@ -446,8 +459,6 @@ namespace
             value.erase(static_cast<LLSD::Integer>(value.size()) - 1);
         }
 
-        S32 framecount(0);
-
         for (LLSD::array_iterator track = value.beginArray(); track != value.endArray(); ++track)
         {
             S32 index = 0;
@@ -455,7 +466,6 @@ namespace
             {
                 LLSD& elem = (*track)[index];
 
-                ++framecount;
                 if (index >= LLSettingsDay::FRAME_MAX)
                 {
                     (*track).erase(index);
@@ -481,10 +491,10 @@ namespace
                     continue;
                 }
 
-                LLSettingsBase::TrackPosition frame = (F32)elem[LLSettingsDay::SETTING_KEYKFRAME].asReal();
-                if ((frame < 0.0) || (frame > 1.0))
+                const F64 position = elem[LLSettingsDay::SETTING_KEYKFRAME].asReal();
+                const LLSettingsBase::TrackPosition frame = normalize_keyframe(position);
+                if (std::isnan(position) || position < 0.0 || position >= 1.0)
                 {
-                    frame = llclamp(frame, 0.0f, 1.0f);
                     elem[LLSettingsDay::SETTING_KEYKFRAME] = frame;
                 }
                 ++index;
@@ -492,8 +502,13 @@ namespace
 
         }
 
+        // Count the frames that are left, not those just removed above.
         int waterTracks = static_cast<int>(value[0].size());
-        int skyTracks   = framecount - waterTracks;
+        int skyTracks   = 0;
+        for (S32 track = 1; track < value.size(); ++track)
+        {
+            skyTracks += static_cast<int>(value[track].size());
+        }
 
         if (waterTracks < 1)
         {

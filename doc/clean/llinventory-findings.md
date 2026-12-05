@@ -141,27 +141,68 @@ Fixed in this pull request (commits 0c6a45303e2 to a963e831902):
 - **llcommon.** UUID generation shared unprotected state between threads; `operator>>` read uninitialised bytes on a
   short stream; `getNodeID` and `LLXferManager::getNextID` read uninitialised or misaligned bytes.
 
-Left for the owner, on the decision page: the environment fixes that change the image (the two below, a one-frame
-flash at keyframe hand-overs, NaN in settings assets, settings that fail validation still being built, the altitude
-switch, keyframes at 0 and 1, four experience-override bugs, the sun at exactly 180 degrees, the classic/tone-mapped
-switch, divisions by zero in the sky, converted Windlight presets, transition times cut to whole seconds, the unused
-Density tab, nested density lists, rotation overflow, the horizon attenuation, the water's transparent texture, the
-day frame count) and the design calls (validating experience pushes, reporting failed saves, list edits during
-download, landmark handle retry, experience list moves, the OpenSim code, unused llsettingsvo code, UUID dashes).
+The environment fixes that change the image, and the design calls, went to the owner on a decision page; part 2
+applies the answers.
 
-## For the owner: two sky bugs that change the image
+## Part 2: the owner's decisions (2026-12-05)
 
-Both are left as they are, because fixing either changes what the sky looks like. They are also on the decision page.
+Image changes, fixed:
 
-- **The cloud shadow is blended twice.** `LLSettingsSky::blend` first blends `mCloudShadow` in a branch that fades it
-  out or in when one side has no cloud texture, and then blends it again, unconditionally, with the other blended
-  values. The second blend undoes the fade for the null-texture cases and, for the normal case, moves the value about
-  twice as far each step, so a sky transition shows the cloud shadow arriving early. Fixing it means removing the second
-  line.
-- **The legacy atmospherics never apply gamma.** `LLSettingsSky::gammaCorrect` calls `componentPow(color, gamma)` and
-  drops the result (it returns a new colour), so the function returns `saturate(4 × haze)` instead of the
-  gamma-corrected colour.
-  `lllegacyatmospherics.cpp` uses it for the sky colour outside the low-end path. Fixing it changes that colour.
+- **One-frame flash at a keyframe.** The end-of-span test used the time in F64 and the blend the same time rounded to
+  F32; the rounding could reach the span length, wrap to 0 and show the previous keyframe for a frame. Both now use
+  the F64 value, and a zero-length span blends to 0 (`LLSettingsBlenderTimeDelta`).
+- **NaN in settings.** A NaN passed every range check. Range-checked reals and vector components now take the range
+  minimum (the maximum when only that is bounded, 0 when neither is); a NaN keyframe position goes to 0.
+- **Settings that fail validation** are still built and shown (some content that renders today fails validation);
+  the eight builders lose their no-op statements and say so in the log.
+- **Altitude switch before a track's first keyframe** wraps the position as the day-cycle code does; it blended with
+  a negative factor and showed an extrapolated sky.
+- **Keyframes at 0 % and 100 %** are the same instant: a keyframe at 100 % now loads as 0 %, so no span has zero length.
+- **Experience overrides.** The shortest transition ending no longer drops the others; clearing a value still
+  blending in keeps its key (it faded an empty key and snapped back); cloud coverage fades in the map being built
+  (it was overwritten in the same frame and jumped at the end); the end of a fade-out keeps the source value (it erased
+  the key, read as zero for one frame).
+- **Cloud coverage** in `LLSettingsSky::blend` is blended once, towards the end sky's coverage when the start sky has
+  no cloud texture.
+- **The sun or moon at azimuth 180 degrees on the horizon** had no rotation axis (`x × −x = 0`) and became a zero
+  rotation; a half turn about +Z, the limit of the neighbouring azimuths, is used there.
+- **Gamma.** `gammaCorrect` now keeps the result of `componentPow`; the CPU sky colour and the fog follow the sky's
+  gamma. In-world check after the change.
+- **Classic/tone-mapped switch** during a blend: classic only while both skies are legacy, so the switch happens at the
+  legacy keyframe. In-world check after the change.
+- **Divisions by zero.** `max_y` and the haze total are floored at 1e-6 in `lllegacyatmospherics.cpp`, `cloudsV.glsl`,
+  `skyV.glsl` (which already floored the haze total) and `atmosphericsFuncs.glsl` (the same 0/0 as the other two), and
+  in `llcloudshadow.h`; only skies that gave NaN change.
+- **Converted Windlight presets** keep today's look (tone-mapped); the reason is written at
+  `LLSettingsSky::translateLegacySettings`.
+- **Transition time** stays a real number (`DayTransition` took whole seconds: 0.5 s was instant).
+- **The Density tab** reads the absorption constant term from its own key and writes one layer beside the ozone layer.
+- **Nested density lists**: every layer is checked, also those after a nested list.
+- **Rotation overflow**: a non-finite rotation falls back to the identity; a finite one whose length overflows F32 is
+  scaled in F64 first.
+- **Light exactly on the horizon** is the most attenuated, as just above it.
+- **Water's transparent texture** has a validation entry; validation stripped it from every water.
+- **A day with no usable sky frame** is refused: the track check counts the frames left after validation, and the day
+  builders return nothing when `initialize()` fails, so the caller falls back to the default day.
+
+Design calls, done:
+
+- **Experience pushes** are validated in the partial mode; a push with a wrong-typed value is refused.
+- **A failed environment save** calls the editor back with `success` false; the editor stays unsaved. The user is told
+  by the existing notifications (the upload error, or "Settings are not supported", now also when not connected).
+  `LLFloaterFixedEnvironment`'s unused copies of the save callbacks are removed.
+- **Unused llsettingsvo code** removed: the object variant of `updateInventoryItem` (it posted to the agent
+  capability), `getSettingsInventory`, `exportFile`, `importFile`, the legacy converters and their compiled-out checks,
+  `buildFromOtherSetting`, `combineIntoDayCycle` (null-day crash) with `LLPanelEnvironmentInfo::onPickerAssetDownloaded`,
+  `SettingsSaveData` and `isAdvanced`.
+- **OpenSim code** is scoped, not removed: `LLPermissions::sIsInOpenSim` and its setter exist only with `OPENSIM`
+  (a Second Life build answers `false` at compile time); the suitcase folder type is registered and skipped only with
+  `OPENSIM` (the enum value stays so the type numbers do not move); the economy's upload price is read only with
+  `OPENSIM`.
+- **UUID dashes** stay unchecked; the reason is written in `LLUUID::validate`.
+
+Left: the allowed/banned list edits during download need an in-world capture first; experience list moves need one
+in-world check; the landmark region retry stays as it is.
 
 ## Notes, not fixed
 
@@ -171,10 +212,11 @@ Both are left as they are, because fixing either changes what the sky looks like
   `#ifdef OPENSIM`, used for Copy SLURL only on an OpenSim grid and only for a version 2 landmark, which has a
   local position; Second Life and version 1 landmarks look the region up from the global position, which fixes
   the version 1 SLURL that pointed at the region's corner). `FT_MY_SUITCASE`, the economy's upload price and
-  `LLPermissions::sIsInOpenSim` stay; their scoping is checked in the follow-up.
-- **newview, for its pass:** `LLSettingsVODay::buildDay` has a statement that does nothing on a validation failure
-  (`LLSettingsDay::ptr_t();`), and `lloutfitslist.cpp` and `llpanelgroupgeneral.cpp` include `lleconomy.h` without using
-  it.
+  `LLPermissions::sIsInOpenSim` are scoped to OpenSim in part 2.
+- **newview, for its pass:** `lloutfitslist.cpp` and `llpanelgroupgeneral.cpp` include `lleconomy.h` without using it.
+- **Wrong-typed settings values** (an integer where a real is expected) fail validation but keep their value, so they
+  skip the range clamp. Part 2 keeps building such settings (owner decision); clamping them would change only broken
+  content and is a question for the owner.
 - **`LLParcel` layout.** clang-analyzer counts 34 padding bytes where 2 would do. Reordering the members is left
   alone: the class is not stored in bulk.
 - **`lltimer.h` in `llparcel.h`** may now be unused; other files may rely on it, so it stays until the include pass.

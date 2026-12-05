@@ -428,6 +428,7 @@ void LLFloaterEditEnvironmentBase::onInventoryCreated(LLUUID asset_id, LLUUID in
     if (inventory_id.isNull() || !results["success"].asBoolean())
     {
         LLNotificationsUtil::add("CantCreateInventory");
+        setDirtyFlag(); // the changes are not saved
         return;
     }
     onInventoryCreated(asset_id, inventory_id);
@@ -459,6 +460,11 @@ void LLFloaterEditEnvironmentBase::onInventoryUpdated(LLUUID asset_id, LLUUID in
 {
     LL_WARNS("ENVIRONMENT") << "Inventory item " << inventory_id << " has been updated with asset " << asset_id << " results are:" << results << LL_ENDL;
 
+    if (!results["success"].asBoolean())
+    {
+        setDirtyFlag(); // the save failed (already reported): the changes stay unsaved
+        return;
+    }
     clearDirtyFlag();
     if (inventory_id != mInventoryId)
     {

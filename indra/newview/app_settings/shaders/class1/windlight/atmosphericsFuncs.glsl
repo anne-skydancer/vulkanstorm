@@ -107,7 +107,9 @@ void calcAtmosphericVars(vec3 inPositionEye, vec3 light_dir, float ambFactor, ou
     vec3 rel_pos = inPositionEye;
 
     //(TERRAIN) limit altitude
-    if (abs(rel_pos.y) > max_y) rel_pos *= (max_y / rel_pos.y);
+    // max_y floored: a sky with max_y 0 would give a zero-length ray and NaN below.
+    float dome_y = max(max_y, 1e-6);
+    if (abs(rel_pos.y) > dome_y) rel_pos *= (dome_y / rel_pos.y);
 
     vec3  rel_pos_norm = normalize(rel_pos);
     float rel_pos_len  = length(rel_pos);

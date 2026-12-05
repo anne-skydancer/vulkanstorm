@@ -334,6 +334,8 @@ const LLSettingsWater::validation_list_t& LLSettingsWater::validationList()
             Validator::floatRange(0.0f, 3.0f)),
         Validator(SETTING_SCALE_BELOW, true, LLSD::TypeReal,
             Validator::floatRange(0.0f, 3.0f)),
+        // Without an entry, validation stripped the transparent texture from every water.
+        Validator(SETTING_TRANSPARENT_TEXTURE, false, LLSD::TypeUUID),
         Validator(SETTING_WAVE1_DIR, true, LLSD::TypeArray,
             Validator::vectorMinMax(
                 llsd::array(-20.0f, -20.0f),

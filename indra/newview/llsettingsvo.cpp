@@ -67,8 +67,6 @@
 
 #include "lltrans.h"
 
-#undef  VERIFY_LEGACY_CONVERSION
-
 extern bool gCubeSnapshot;
 
 //=========================================================================
@@ -92,6 +90,18 @@ namespace
     private:
         callback_t  mCbfn;
     };
+
+    // A save or a creation that fails calls the callback once with
+    // results["success"] false, so the caller can keep its changes unsaved.
+    // The user has already been told: the paths below show a notification,
+    // and LLViewerAssetUpload::HandleUploadError shows one for the upload.
+    void report_save_failure(const LLSettingsVOBase::inventory_result_fn &callback, const LLUUID &inventory_id)
+    {
+        if (callback)
+        {
+            callback(LLUUID::null, inventory_id, LLUUID::null, LLSD().with("success", LLSD::Boolean(false)));
+        }
+    }
 
     //-------------------------------------------------------------------------
 }
@@ -152,6 +162,7 @@ void LLSettingsVOBase::createInventoryItem(const LLSettingsBase::ptr_t &settings
     {
         LL_WARNS("SETTINGS") << "Region does not support settings inventory objects." << LL_ENDL;
         LLNotificationsUtil::add("SettingsUnsuported");
+        report_save_failure(callback, LLUUID::null);
         return;
     }
 
@@ -206,6 +217,8 @@ void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings
     if (!region)
     {
         LL_WARNS("SETTINGS") << "Not connected to a region, cannot save setting." << LL_ENDL;
+        LLNotificationsUtil::add("SettingsUnsuported");
+        report_save_failure(callback, inv_item_id);
         return;
     }
 
@@ -215,6 +228,7 @@ void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings
     {
         LL_WARNS("SETTINGS") << "Region does not support settings inventory objects." << LL_ENDL;
         LLNotificationsUtil::add("SettingsUnsuported");
+        report_save_failure(callback, inv_item_id);
         return;
     }
 
@@ -255,40 +269,11 @@ void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings
         {
             LLSettingsVOBase::onAgentAssetUploadComplete(itemId, newAssetId, newItemId, response, settings, callback);
         },
-        nullptr);
-
-    LLViewerAssetUpload::EnqueueInventoryUpload(agent_url, uploadInfo);
-}
-
-void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings, LLUUID object_id, LLUUID inv_item_id, inventory_result_fn callback)
-{
-    const LLViewerRegion* region = gAgent.getRegion();
-    if (!region)
-    {
-        LL_WARNS("SETTINGS") << "Not connected to a region, cannot save setting." << LL_ENDL;
-        return;
-    }
-
-    std::string agent_url(region->getCapability("UpdateSettingsAgentInventory"));
-
-    if (!LLEnvironment::instance().isInventoryEnabled())
-    {
-        LL_WARNS("SETTINGS") << "Region does not support settings inventory objects." << LL_ENDL;
-        LLNotificationsUtil::add("SettingsUnsuported");
-        return;
-    }
-
-    std::stringstream buffer;
-    LLSD settingdata(settings->getSettings());
-
-    LLSDSerialize::serialize(settingdata, buffer, LLSDSerialize::LLSD_NOTATION);
-
-    LLResourceUploadInfo::ptr_t uploadInfo = std::make_shared<LLBufferedAssetUploadInfo>(object_id, inv_item_id, LLAssetType::AT_SETTINGS, buffer.str(),
-        [settings, callback](LLUUID itemId, LLUUID taskId, LLUUID newAssetId, LLSD response)
+        [callback](LLUUID itemId, LLUUID, LLSD, std::string)
         {
-            LLSettingsVOBase::onTaskAssetUploadComplete(itemId, taskId, newAssetId, response, settings, callback);
-        },
-        nullptr);
+            report_save_failure(callback, itemId);
+            return false; // HandleUploadError's own handling goes on
+        });
 
     LLViewerAssetUpload::EnqueueInventoryUpload(agent_url, uploadInfo);
 }
@@ -300,15 +285,6 @@ void LLSettingsVOBase::onAgentAssetUploadComplete(LLUUID itemId, LLUUID newAsset
     if (callback)
         callback( newAssetId, itemId, LLUUID::null, response );
 }
-
-void LLSettingsVOBase::onTaskAssetUploadComplete(LLUUID itemId, LLUUID taskId, LLUUID newAssetId, LLSD response, LLSettingsBase::ptr_t psettings, inventory_result_fn callback)
-{
-    LL_INFOS("SETTINGS") << "Upload to task complete!" << LL_ENDL;
-    psettings->setAssetId(newAssetId);
-    if (callback)
-        callback(newAssetId, itemId, taskId, response);
-}
-
 
 void LLSettingsVOBase::getSettingsAsset(const LLUUID &assetId, LLSettingsVOBase::asset_download_fn callback)
 {
@@ -356,65 +332,6 @@ void LLSettingsVOBase::onAssetDownloadComplete(const LLUUID &asset_id, S32 statu
         callback(asset_id, settings, status, ext_status);
 }
 
-void LLSettingsVOBase::getSettingsInventory(const LLUUID &inventoryId, inventory_download_fn callback)
-{
-
-}
-
-bool LLSettingsVOBase::exportFile(const LLSettingsBase::ptr_t &settings, const std::string &filename, LLSDSerialize::ELLSD_Serialize format)
-{
-    try
-    {
-        std::ofstream file(filename, std::ios::out | std::ios::trunc);
-        file.exceptions(std::ios_base::failbit | std::ios_base::badbit);
-
-        if (!file)
-        {
-            LL_WARNS("SETTINGS") << "Unable to open '" << filename << "' for writing." << LL_ENDL;
-            return false;
-        }
-
-        LLSDSerialize::serialize(settings->getSettings(), file, format);
-    }
-    catch (const std::ios_base::failure &e)
-    {
-        LL_WARNS("SETTINGS") << "Unable to save settings to file '" << filename << "': " << e.what() << LL_ENDL;
-        return false;
-    }
-
-    return true;
-}
-
-LLSettingsBase::ptr_t LLSettingsVOBase::importFile(const std::string &filename)
-{
-    LLSD settings;
-
-    try
-    {
-        std::ifstream file(filename, std::ios::in);
-        file.exceptions(std::ios_base::failbit | std::ios_base::badbit);
-
-        if (!file)
-        {
-            LL_WARNS("SETTINGS") << "Unable to open '" << filename << "' for reading." << LL_ENDL;
-            return LLSettingsBase::ptr_t();
-        }
-
-        if (!LLSDSerialize::deserialize(settings, file, LLSDSerialize::SIZE_UNLIMITED))
-        {
-            LL_WARNS("SETTINGS") << "Unable to deserialize settings from '" << filename << "'" << LL_ENDL;
-            return LLSettingsBase::ptr_t();
-        }
-    }
-    catch (const std::ios_base::failure &e)
-    {
-        LL_WARNS("SETTINGS") << "Unable to save settings to file '" << filename << "': " << e.what() << LL_ENDL;
-        return LLSettingsBase::ptr_t();
-    }
-
-    return createFromLLSD(settings);
-}
-
 LLSettingsBase::ptr_t LLSettingsVOBase::createFromLLSD(const LLSD &settings)
 {
     if (!settings.has(SETTING_TYPE))
@@ -446,19 +363,21 @@ LLSettingsBase::ptr_t LLSettingsVOBase::createFromLLSD(const LLSD &settings)
 }
 
 //=========================================================================
-LLSettingsVOSky::LLSettingsVOSky(const LLSD &data, bool isAdvanced)
+LLSettingsVOSky::LLSettingsVOSky(const LLSD &data)
 : LLSettingsSky(data)
-, m_isAdvanced(isAdvanced)
 {
 }
 
 LLSettingsVOSky::LLSettingsVOSky()
 : LLSettingsSky()
-, m_isAdvanced(false)
 {
 }
 
 //-------------------------------------------------------------------------
+// Settings that fail validation are still built from what they hold (owner
+// decision 2026-12-05): some content that renders today fails validation, an
+// integer where a real is expected or an unknown key in a legacy haze block.
+// Validation has already clamped the ranges and replaced NaN values.
 LLSettingsSky::ptr_t LLSettingsVOSky::buildSky(LLSD settings)
 {
     const LLSettingsSky::validation_list_t& validations = LLSettingsSky::validationList();
@@ -467,11 +386,10 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildSky(LLSD settings)
 
     if (!results["success"].asBoolean())
     {
-        LL_WARNS("SETTINGS") << "Sky setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsSky::ptr_t();
+        LL_WARNS("SETTINGS") << "Sky settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
-    return std::make_shared<LLSettingsVOSky>(settings, true);
+    return std::make_shared<LLSettingsVOSky>(settings);
 }
 
 
@@ -492,23 +410,10 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildFromLegacyPreset(const std::string &n
     if (!results["success"].asBoolean())
     {
         messages["REASONS"] = LLTrans::getString("SettingValidationError", LLSDMap("NAME", name));
-        LL_WARNS("SETTINGS") << "Sky setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsSky::ptr_t();
+        LL_WARNS("SETTINGS") << "Sky settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
     LLSettingsSky::ptr_t skyp = std::make_shared<LLSettingsVOSky>(newsettings);
-
-#ifdef VERIFY_LEGACY_CONVERSION
-    LLSD oldsettings = LLSettingsVOSky::convertToLegacy(skyp, isAdvanced());
-
-    if (!llsd_equals(oldsettings, oldsettings))
-    {
-        LL_WARNS("SKY") << "Conversion to/from legacy does not match!\n"
-            << "Old: " << oldsettings
-            << "new: " << oldsettings << LL_ENDL;
-    }
-
-#endif
 
     return skyp;
 }
@@ -541,8 +446,7 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildDefaultSky()
         LLSD results = LLSettingsBase::settingValidation(default_settings, validations);
         if (!results["success"].asBoolean())
         {
-            LL_WARNS("SETTINGS") << "Sky setting validation failed!\n" << results << LL_ENDL;
-            LLSettingsSky::ptr_t();
+            LL_WARNS("SETTINGS") << "Sky settings fail validation; built as given:\n" << results << LL_ENDL;
         }
     }
 
@@ -559,100 +463,12 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildClone()
     LLSD results = LLSettingsBase::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
-        LL_WARNS("SETTINGS") << "Sky setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsSky::ptr_t();
+        LL_WARNS("SETTINGS") << "Sky settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
     LLSettingsSky::ptr_t skyp = std::make_shared<LLSettingsVOSky>(settings);
     skyp->setFlags(flags);
     return skyp;
-}
-
-void LLSettingsVOSky::convertAtmosphericsToLegacy(LLSD& legacy, LLSD& settings)
-{
-    // These may need to be inferred from new settings' density profiles
-    // if the legacy settings values are not available.
-    if (settings.has(SETTING_LEGACY_HAZE))
-    {
-        LLSD legacyhaze = settings[SETTING_LEGACY_HAZE];
-
-        // work-around for setter formerly putting ambient values in wrong loc...
-        if (legacyhaze.has(SETTING_AMBIENT))
-        {
-            legacy[SETTING_AMBIENT] = ensure_array_4(legacyhaze[SETTING_AMBIENT], 1.0f);
-        }
-        else if (settings.has(SETTING_AMBIENT))
-        {
-            legacy[SETTING_AMBIENT] = ensure_array_4(settings[SETTING_AMBIENT], 1.0f);
-        }
-
-        legacy[SETTING_BLUE_DENSITY] = ensure_array_4(legacyhaze[SETTING_BLUE_DENSITY], 1.0);
-        legacy[SETTING_BLUE_HORIZON] = ensure_array_4(legacyhaze[SETTING_BLUE_HORIZON], 1.0);
-
-        legacy[SETTING_DENSITY_MULTIPLIER]  = llsd::array(legacyhaze[SETTING_DENSITY_MULTIPLIER].asReal(), 0.0f, 0.0f, 1.0f);
-        legacy[SETTING_DISTANCE_MULTIPLIER] = llsd::array(legacyhaze[SETTING_DISTANCE_MULTIPLIER].asReal(), 0.0f, 0.0f, 1.0f);
-
-        legacy[SETTING_HAZE_DENSITY]        = llsd::array(legacyhaze[SETTING_HAZE_DENSITY], 0.0f, 0.0f, 1.0f);
-        legacy[SETTING_HAZE_HORIZON]        = llsd::array(legacyhaze[SETTING_HAZE_HORIZON], 0.0f, 0.0f, 1.0f);
-    }
-}
-
-LLSD LLSettingsVOSky::convertToLegacy(const LLSettingsSky::ptr_t &psky, bool isAdvanced)
-{
-    LLSD legacy(LLSD::emptyMap());
-    LLSD settings = psky->getSettings();
-
-    convertAtmosphericsToLegacy(legacy, settings);
-
-    legacy[SETTING_CLOUD_COLOR] = ensure_array_4(settings[SETTING_CLOUD_COLOR], 1.0);
-    legacy[SETTING_CLOUD_POS_DENSITY1] = ensure_array_4(settings[SETTING_CLOUD_POS_DENSITY1], 1.0);
-    legacy[SETTING_CLOUD_POS_DENSITY2] = ensure_array_4(settings[SETTING_CLOUD_POS_DENSITY2], 1.0);
-    legacy[SETTING_CLOUD_SCALE] = llsd::array(settings[SETTING_CLOUD_SCALE], LLSD::Real(0.0), LLSD::Real(0.0), LLSD::Real(1.0));
-    legacy[SETTING_CLOUD_SCROLL_RATE] = settings[SETTING_CLOUD_SCROLL_RATE];
-    legacy[SETTING_LEGACY_ENABLE_CLOUD_SCROLL] = llsd::array(LLSD::Boolean(!is_approx_zero((F32)settings[SETTING_CLOUD_SCROLL_RATE][0].asReal())),
-        LLSD::Boolean(!is_approx_zero((F32)settings[SETTING_CLOUD_SCROLL_RATE][1].asReal())));
-    legacy[SETTING_CLOUD_SHADOW] = llsd::array(settings[SETTING_CLOUD_SHADOW].asReal(), 0.0f, 0.0f, 1.0f);
-    legacy[SETTING_GAMMA] = llsd::array(settings[SETTING_GAMMA], 0.0f, 0.0f, 1.0f);
-    legacy[SETTING_GLOW] = ensure_array_4(settings[SETTING_GLOW], 1.0);
-    legacy[SETTING_LIGHT_NORMAL] = ensure_array_4(psky->getLightDirection().getValue(), 0.0f);
-    legacy[SETTING_MAX_Y] = llsd::array(settings[SETTING_MAX_Y], 0.0f, 0.0f, 1.0f);
-    legacy[SETTING_STAR_BRIGHTNESS] = settings[SETTING_STAR_BRIGHTNESS].asReal() / 250.0f; // convert from 0-500 -> 0-2 ala pre-FS-compat changes
-    legacy[SETTING_SUNLIGHT_COLOR] = ensure_array_4(settings[SETTING_SUNLIGHT_COLOR], 1.0f);
-
-    LLVector3 dir = psky->getLightDirection();
-
-    F32 phi     = asin(dir.mV[2]);
-    F32 cos_phi = cosf(phi);
-    F32 theta   = (cos_phi != 0) ? asin(dir.mV[1] / cos_phi) : 0.0f;
-
-    theta = -theta;
-
-    // get angles back into valid ranges for legacy viewer...
-    //
-    while (theta < 0)
-    {
-        theta += F_PI * 2;
-    }
-
-    if (theta > 4 * F_PI)
-    {
-        theta = fmod(theta, 2 * F_PI);
-    }
-
-    while (phi < -F_PI)
-    {
-        phi += 2 * F_PI;
-    }
-
-    if (phi > 3 * F_PI)
-    {
-        phi = F_PI + fmod(phi - F_PI, 2 * F_PI);
-    }
-
-    legacy[SETTING_LEGACY_EAST_ANGLE] = theta;
-    legacy[SETTING_LEGACY_SUN_ANGLE]  = phi;
-
-   return legacy;
 }
 
 //-------------------------------------------------------------------------
@@ -965,8 +781,7 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildWater(LLSD settings)
     LLSD results = LLSettingsWater::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
-        LL_WARNS("SETTINGS") << "Water setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsWater::ptr_t();
+        LL_WARNS("SETTINGS") << "Water settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
     return std::make_shared<LLSettingsVOWater>(settings);
@@ -994,17 +809,6 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildFromLegacyPreset(const std::strin
 
     LLSettingsWater::ptr_t waterp = std::make_shared<LLSettingsVOWater>(newsettings);
 
-#ifdef VERIFY_LEGACY_CONVERSION
-    LLSD oldsettings = LLSettingsVOWater::convertToLegacy(waterp);
-
-    if (!llsd_equals(oldsettings, oldsettings))
-    {
-        LL_WARNS("WATER") << "Conversion to/from legacy does not match!\n"
-            << "Old: " << oldsettings
-            << "new: " << oldsettings << LL_ENDL;
-    }
-
-#endif
     return waterp;
 }
 
@@ -1063,26 +867,6 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildClone()
     return waterp;
 }
 
-LLSD LLSettingsVOWater::convertToLegacy(const LLSettingsWater::ptr_t &pwater)
-{
-    LLSD legacy(LLSD::emptyMap());
-    LLSD settings = pwater->getSettings();
-
-    legacy[SETTING_LEGACY_BLUR_MULTIPLIER] = settings[SETTING_BLUR_MULTIPLIER];
-    legacy[SETTING_LEGACY_FOG_COLOR] = ensure_array_4(settings[SETTING_FOG_COLOR], 1.0f);
-    legacy[SETTING_LEGACY_FOG_DENSITY] = settings[SETTING_FOG_DENSITY];
-    legacy[SETTING_LEGACY_FOG_MOD] = settings[SETTING_FOG_MOD];
-    legacy[SETTING_LEGACY_FRESNEL_OFFSET] = settings[SETTING_FRESNEL_OFFSET];
-    legacy[SETTING_LEGACY_FRESNEL_SCALE] = settings[SETTING_FRESNEL_SCALE];
-    legacy[SETTING_LEGACY_NORMAL_MAP] = settings[SETTING_NORMAL_MAP];
-    legacy[SETTING_LEGACY_NORMAL_SCALE] = settings[SETTING_NORMAL_SCALE];
-    legacy[SETTING_LEGACY_SCALE_ABOVE] = settings[SETTING_SCALE_ABOVE];
-    legacy[SETTING_LEGACY_SCALE_BELOW] = settings[SETTING_SCALE_BELOW];
-    legacy[SETTING_LEGACY_WAVE1_DIR] = settings[SETTING_WAVE1_DIR];
-    legacy[SETTING_LEGACY_WAVE2_DIR] = settings[SETTING_WAVE2_DIR];
-
-    return legacy;
-}
 //-------------------------------------------------------------------------
 //-------------------------------------------------------------------------
 
@@ -1200,13 +984,17 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildDay(LLSD settings)
     LLSD results = LLSettingsDay::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
-        LL_WARNS("SETTINGS") << "Day setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsDay::ptr_t();
+        LL_WARNS("SETTINGS") << "Day settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
+    // A day with no usable sky or water frame cannot be shown: refused, so the
+    // caller falls back to the default day.
     LLSettingsDay::ptr_t pday = std::make_shared<LLSettingsVODay>(settings);
-    if (pday)
-        pday->initialize();
+    if (!pday->initialize())
+    {
+        LL_WARNS("SETTINGS") << "Day has no usable sky or water frame; refused." << LL_ENDL;
+        return LLSettingsDay::ptr_t();
+    }
 
     return pday;
 }
@@ -1305,19 +1093,11 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyPreset(const std::string &n
 
     LLSettingsDay::ptr_t dayp = std::make_shared<LLSettingsVODay>(newsettings);
 
-#ifdef VERIFY_LEGACY_CONVERSION
-    LLSD testsettings = LLSettingsVODay::convertToLegacy(dayp);
-
-    if (!llsd_equals(oldsettings, testsettings))
+    if (!dayp->initialize())
     {
-        LL_WARNS("DAYCYCLE") << "Conversion to/from legacy does not match!\n"
-            << "Old: " << oldsettings
-            << "new: " << testsettings << LL_ENDL;
+        LL_WARNS("SETTINGS") << "Day has no usable sky or water frame; refused." << LL_ENDL;
+        return LLSettingsDay::ptr_t();
     }
-
-#endif
-
-    dayp->initialize();
 
     return dayp;
 }
@@ -1385,10 +1165,11 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyMessage(const LLUUID &regio
 
     LLSettingsDay::ptr_t dayp = std::make_shared<LLSettingsVODay>(newsettings);
 
-    if (dayp)
+    // true for validation - either validate here, or when cloning for floater.
+    if (!dayp->initialize(true))
     {
-        // true for validation - either validate here, or when cloning for floater.
-        dayp->initialize(true);
+        LL_WARNS("SETTINGS") << "Day has no usable sky or water frame; refused." << LL_ENDL;
+        return LLSettingsDay::ptr_t();
     }
     return dayp;
 }
@@ -1401,66 +1182,17 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromEnvironmentMessage(LLSD settings)
     LLSD results = LLSettingsDay::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
-        LL_WARNS("SETTINGS") << "Day setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsDay::ptr_t();
+        LL_WARNS("SETTINGS") << "Day settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
     LLSettingsDay::ptr_t dayp = std::make_shared<LLSettingsVODay>(settings);
 
-    dayp->initialize();
+    if (!dayp->initialize())
+    {
+        LL_WARNS("SETTINGS") << "Day has no usable sky or water frame; refused." << LL_ENDL;
+        return LLSettingsDay::ptr_t();
+    }
     return dayp;
-}
-
-
-void LLSettingsVODay::buildFromOtherSetting(LLSettingsBase::ptr_t settings, LLSettingsVODay::asset_built_fn cb)
-{
-    if (!settings)
-    {
-        if (cb)
-            cb(LLSettingsDay::ptr_t());
-        return;
-    }
-
-    if (settings->getSettingsType() == "daycycle")
-    {
-        if (cb)
-            cb(std::static_pointer_cast<LLSettingsDay>(settings));
-    }
-    else
-    {
-        LLSettingsVOBase::getSettingsAsset(LLSettingsDay::GetDefaultAssetId(),
-            [settings, cb](LLUUID, LLSettingsBase::ptr_t pday, S32, LLExtStat){ combineIntoDayCycle(std::static_pointer_cast<LLSettingsDay>(pday), settings, cb); });
-    }
-}
-
-void LLSettingsVODay::combineIntoDayCycle(LLSettingsDay::ptr_t pday, LLSettingsBase::ptr_t settings, asset_built_fn cb)
-{
-    if (!pday || !settings)
-    {
-        if (cb)
-            cb(LLSettingsDay::ptr_t());
-        return;
-    }
-
-    if (settings->getSettingsType() == "sky")
-    {
-        pday->setName("sky: " + settings->getName());
-        pday->clearCycleTrack(1);
-        pday->setSettingsAtKeyframe(settings, 0.0, 1);
-    }
-    else if (settings->getSettingsType() == "water")
-    {
-        pday->setName("water: " + settings->getName());
-        pday->clearCycleTrack(0);
-        pday->setSettingsAtKeyframe(settings, 0.0, 0);
-    }
-    else
-    {
-        pday.reset();
-    }
-
-    if (cb)
-        cb(pday);
 }
 
 
@@ -1472,8 +1204,7 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildClone()
     LLSD results = LLSettingsDay::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
-        LL_WARNS("SETTINGS") << "Day setting validation failed!\n" << results << LL_ENDL;
-        LLSettingsDay::ptr_t();
+        LL_WARNS("SETTINGS") << "Day settings fail validation; built as given:\n" << results << LL_ENDL;
     }
 
     LLSettingsDay::ptr_t dayp = std::make_shared<LLSettingsVODay>(settings);
@@ -1513,52 +1244,6 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildDeepCloneAndUncompress()
     }
     day_clone->setFlags(flags);
     return day_clone;
-}
-
-LLSD LLSettingsVODay::convertToLegacy(const LLSettingsVODay::ptr_t &pday)
-{
-    CycleTrack_t &trackwater = pday->getCycleTrack(TRACK_WATER);
-
-    LLSettingsWater::ptr_t pwater;
-    if (!trackwater.empty())
-    {
-        pwater = std::static_pointer_cast<LLSettingsWater>((*trackwater.begin()).second);
-    }
-
-    if (!pwater)
-        pwater = LLSettingsVOWater::buildDefaultWater();
-
-    LLSD llsdwater = LLSettingsVOWater::convertToLegacy(pwater);
-
-    CycleTrack_t &tracksky = pday->getCycleTrack(1);   // first sky track
-    std::map<std::string, LLSettingsSky::ptr_t> skys;
-
-    LLSD llsdcycle(LLSD::emptyArray());
-
-    for(CycleTrack_t::iterator it = tracksky.begin(); it != tracksky.end(); ++it)
-    {
-        size_t hash = (*it).second->getHash();
-        std::stringstream name;
-
-        name << hash;
-
-        skys[name.str()] = std::static_pointer_cast<LLSettingsSky>((*it).second);
-
-        F32 frame = ((tracksky.size() == 1) && (it == tracksky.begin())) ? -1.0f : (*it).first;
-        llsdcycle.append( llsd::array(LLSD::Real(frame), name.str()) );
-    }
-
-    LLSD llsdskylist(LLSD::emptyMap());
-
-    for (std::map<std::string, LLSettingsSky::ptr_t>::iterator its = skys.begin(); its != skys.end(); ++its)
-    {
-        LLSD llsdsky = LLSettingsVOSky::convertToLegacy((*its).second, false);
-        llsdsky[SETTING_NAME] = (*its).first;
-
-        llsdskylist[(*its).first] = llsdsky;
-    }
-
-    return llsd::array(LLSD::emptyMap(), llsdcycle, llsdskylist, llsdwater);
 }
 
 LLSettingsSkyPtr_t  LLSettingsVODay::getDefaultSky() const

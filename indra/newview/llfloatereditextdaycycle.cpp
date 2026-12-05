@@ -663,8 +663,9 @@ void LLFloaterEditExtDayCycle::onButtonApply(LLUICtrl *ctrl)
 
     if (ctrl_action == ACTION_SAVE)
     {
-        doApplyUpdateInventory(dayclone);
+        // Cleared first: a save that fails marks the floater dirty again.
         clearDirtyFlag();
+        doApplyUpdateInventory(dayclone);
     }
     else if (ctrl_action == ACTION_SAVEAS)
     {

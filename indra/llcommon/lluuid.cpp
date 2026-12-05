@@ -249,6 +249,7 @@ bool LLUUID::set(const std::string& in_string, bool emit)
         }
     }
 
+    // The four dash positions are skipped, not checked (see validate()).
     U8 cur_pos = 0;
     S32 i;
     for (i = 0; i < UUID_BYTES; i++)
@@ -333,6 +334,11 @@ bool LLUUID::validate(const std::string& in_string)
         }
     }
 
+    // The characters at the four dash positions are skipped, not checked to be
+    // dashes, here and in set(). Left so on purpose (owner decision 2026-12-05):
+    // the 32 hex digits alone make the UUID, and checking the dashes would refuse
+    // text that is accepted today (scripts, notecards, URLs, saved settings) for
+    // no gain.
     U8 cur_pos = 0;
     for (U32 i = 0; i < 16; i++)
     {

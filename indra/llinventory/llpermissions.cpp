@@ -40,7 +40,9 @@
 /// Class LLPermissions
 ///----------------------------------------------------------------------------
 
+#ifdef OPENSIM
 bool LLPermissions::sIsInOpenSim = false; // <FS:TJ/> [FIRE-36028] Fix OpenSim object permissions
+#endif
 
 // No creator = created by system
 LLPermissions::LLPermissions()
