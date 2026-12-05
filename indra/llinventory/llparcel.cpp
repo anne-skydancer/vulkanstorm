@@ -182,7 +182,9 @@ void LLParcel::init(const LLUUID &owner_id,
     mLocalID = INVALID_PARCEL_ID;
 
     //mSimWidePrimCorrection = 0;
-    setMaxPrimCapacity((S32)(sim_object_limit * area / (F32)(REGION_WIDTH_METERS * REGION_WIDTH_METERS)));
+    // Both inputs can come from the network: widen the product and clamp before narrowing.
+    const F32 max_prims = (F32)((S64)sim_object_limit * (S64)area) / (F32)(REGION_WIDTH_METERS * REGION_WIDTH_METERS);
+    setMaxPrimCapacity((S32)llclamp(max_prims, -2147483648.f, 2147483520.f));
     setSimWideMaxPrimCapacity(0);
     setSimWidePrimCount(0);
     setOwnerPrimCount(0);
@@ -445,14 +447,14 @@ void LLParcel::unpackMessage(LLMessageSystem* msg)
     msg->getUUIDFast( _PREHASH_ParcelData,_PREHASH_GroupID, mGroupID );
     msg->getS32Fast( _PREHASH_ParcelData,_PREHASH_PassPrice, mPassPrice );
     msg->getF32Fast( _PREHASH_ParcelData,_PREHASH_PassHours, mPassHours );
-    U8 category;
+    U8 category = C_NONE;
     msg->getU8Fast(  _PREHASH_ParcelData,_PREHASH_Category, category);
     mCategory = (ECategory)category;
     msg->getUUIDFast( _PREHASH_ParcelData,_PREHASH_AuthBuyerID, mAuthBuyerID);
     msg->getUUIDFast( _PREHASH_ParcelData,_PREHASH_SnapshotID, mSnapshotID);
     msg->getVector3Fast(_PREHASH_ParcelData,_PREHASH_UserLocation, mUserLocation);
     msg->getVector3Fast(_PREHASH_ParcelData,_PREHASH_UserLookAt, mUserLookAt);
-    U8 landing_type;
+    U8 landing_type = L_NONE;
     msg->getU8Fast(  _PREHASH_ParcelData,_PREHASH_LandingType, landing_type);
     mLandingType = (ELandingType)landing_type;
 
@@ -495,8 +497,8 @@ void LLParcel::unpackAccessEntries(LLMessageSystem* msg,
                                    std::map<LLUUID,LLAccessEntry>* list)
 {
     LLUUID id;
-    S32 time;
-    U32 flags;
+    S32 time = 0;
+    U32 flags = 0;
 
     S32 i;
     S32 count = msg->getNumberOfBlocksFast(_PREHASH_List);

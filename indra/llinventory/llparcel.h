@@ -152,7 +152,7 @@ public:
 class LLParcel
 {
 public:
-    enum EOwnershipStatus
+    enum EOwnershipStatus : S32
     {
         OS_LEASED = 0,
         OS_LEASE_PENDING = 1,

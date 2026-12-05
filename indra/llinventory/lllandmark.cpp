@@ -82,17 +82,20 @@ bool LLLandmark::getGlobalPos(LLVector3d& pos)
     }
     else if(mRegionID.notNull())
     {
-        F32 g_x = -1.0f;
-        F32 g_y = -1.0f;
+        U32 g_x = 0;
+        U32 g_y = 0;
         region_map_t::iterator it = mRegions.find(mRegionID);
         if(it != mRegions.end())
         {
             from_region_handle((*it).second.mRegionHandle, &g_x, &g_y);
         }
-        if((g_x > 0.f) && (g_y > 0.f))
+        if((g_x > 0) && (g_y > 0))
         {
-            pos.mdV[0] = g_x + mRegionPos.mV[0];
-            pos.mdV[1] = g_y + mRegionPos.mV[1];
+            // Summed in double: a float sum rounds the position, and a caller that
+            // subtracts the local position to get the region origin then lands in
+            // the neighbouring region.
+            pos.mdV[0] = (F64)g_x + (F64)mRegionPos.mV[0];
+            pos.mdV[1] = (F64)g_y + (F64)mRegionPos.mV[1];
             pos.mdV[2] = mRegionPos.mV[2];
             setGlobalPos(pos);
         }
@@ -133,14 +136,32 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
     bool bad_block = false;
     LLLandmark* result = NULL;
 
-    // read version
-    count = sscanf( buffer, "Landmark version %u\n%n", &version, &chars_read );
-    chars_read_total += chars_read;
-
-    if (count != 1
-        || chars_read_total >= buffer_size)
+    // read version: each space of "Landmark version %u\n" matched any run of white space,
+    // including none; a version that does not fit is a bad block.
     {
-        bad_block = true;
+        const std::string_view whole(buffer);
+        std::string_view text = whole;
+        bool header_ok = text.starts_with("Landmark");
+        if (header_ok)
+        {
+            text = LLLegacyParse::skip_space(text.substr(8));
+            header_ok = text.starts_with("version");
+        }
+        if (header_ok)
+        {
+            text.remove_prefix(7);
+            header_ok = LLLegacyParse::read_u32(text, version);
+        }
+        if (header_ok)
+        {
+            text = LLLegacyParse::skip_space(text);
+            chars_read_total = (S32)(whole.size() - text.size());
+        }
+        if (!header_ok
+            || chars_read_total >= buffer_size)
+        {
+            bad_block = true;
+        }
     }
 
     if (!bad_block)
@@ -266,7 +287,9 @@ void LLLandmark::requestRegionHandle(
         {
             // we have the answer locally - just call the callack.
             LL_DEBUGS("Landmark") << "requestRegionHandle: ready" << LL_ENDL;
-            callback(region_id, (*it).second.mRegionHandle);
+            // A copy: the callback may request another handle, which expires entries.
+            const U64 region_handle = (*it).second.mRegionHandle;
+            callback(region_id, region_handle);
         }
     }
 

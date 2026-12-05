@@ -53,8 +53,6 @@ public:
     LLRelationship();
     LLRelationship(S32 grant_to, S32 grant_from, bool is_online);
 
-    static const LLRelationship DEFAULT_RELATIONSHIP;
-
     /**
      * @name Status functionality
      *
@@ -101,11 +99,6 @@ public:
         GRANT_MAP_LOCATION = 0x2,
         GRANT_MODIFY_OBJECTS = 0x4,
     };
-
-    /**
-     * ???
-     */
-    static const U8 GRANTED_VISIBLE_MASK;
 
     /**
      * @brief Check for a set of rights granted to agent.

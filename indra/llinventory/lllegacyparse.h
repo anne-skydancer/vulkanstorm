@@ -20,6 +20,14 @@
 #include <charconv>
 #include <cmath>
 #include <string_view>
+#include <version>
+
+#if !defined(__cpp_lib_to_chars) || __cpp_lib_to_chars < 201611L
+// libc++ before LLVM 20 has no floating-point std::from_chars.
+#include <locale>
+#include <sstream>
+#include <string>
+#endif
 
 namespace LLLegacyParse
 {
@@ -48,6 +56,26 @@ inline bool read_s32(std::string_view text, S32& value)
     {
         return false;
     }
+    value = parsed;
+    return true;
+}
+
+// sscanf("%u") into a U32, moving text past the number on success. A minus sign is refused, where sscanf wrapped it.
+inline bool read_u32(std::string_view& text, U32& value)
+{
+    std::string_view rest = skip_space(text);
+    if (rest.starts_with('+'))
+    {
+        rest.remove_prefix(1);
+    }
+    U32 parsed = 0;
+    const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), parsed);
+    if (error != std::errc())
+    {
+        return false;
+    }
+    rest.remove_prefix(end - rest.data());
+    text = rest;
     value = parsed;
     return true;
 }
@@ -89,12 +117,68 @@ inline bool read_finite(std::string_view& text, T& value)
         }
     }
     T parsed{};
+    size_t length = 0;
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
     const auto [end, error] = std::from_chars(rest.data(), rest.data() + rest.size(), parsed);
-    if (error != std::errc() || !std::isfinite(parsed))
+    if (error != std::errc())
     {
         return false;
     }
-    rest.remove_prefix(end - rest.data());
+    length = end - rest.data();
+#else
+    // Find the same extent from_chars would take: [-]digits[.digits][e[+-]digits]. Anything else, including
+    // inf and nan, is not a finite number.
+    const auto is_digit = [](char c) { return c >= '0' && c <= '9'; };
+    size_t i = rest.starts_with('-') ? 1 : 0;
+    const size_t int_start = i;
+    while (i < rest.size() && is_digit(rest[i]))
+    {
+        ++i;
+    }
+    size_t mantissa_digits = i - int_start;
+    if (i < rest.size() && rest[i] == '.')
+    {
+        const size_t fraction_start = ++i;
+        while (i < rest.size() && is_digit(rest[i]))
+        {
+            ++i;
+        }
+        mantissa_digits += i - fraction_start;
+    }
+    if (mantissa_digits == 0)
+    {
+        return false;
+    }
+    if (i < rest.size() && (rest[i] == 'e' || rest[i] == 'E'))
+    {
+        size_t j = i + 1;
+        if (j < rest.size() && (rest[j] == '+' || rest[j] == '-'))
+        {
+            ++j;
+        }
+        if (j < rest.size() && is_digit(rest[j]))
+        {
+            while (j < rest.size() && is_digit(rest[j]))
+            {
+                ++j;
+            }
+            i = j;
+        }
+    }
+    std::istringstream token{std::string(rest.substr(0, i))};
+    token.imbue(std::locale::classic());
+    token >> parsed;
+    if (token.fail())
+    {
+        return false;
+    }
+    length = i;
+#endif
+    if (!std::isfinite(parsed))
+    {
+        return false;
+    }
+    rest.remove_prefix(length);
     text = rest;
     value = parsed;
     return true;

@@ -114,8 +114,6 @@ private:
     void fixOwnership();
 
 public:
-    static const LLPermissions DEFAULT;
-
     LLPermissions();                        // defaults to created by system
     //~LLPermissions();
 
@@ -222,15 +220,6 @@ public:
     // item.
     bool setOwnerAndGroup(const LLUUID& agent, const LLUUID& owner, const LLUUID& group, bool is_atomic);
 
-    // only call this if you know what you're doing
-    // there are usually perm-bit consequences when the
-    // ownerhsip changes
-    void yesReallySetOwner(const LLUUID& owner, bool group_owned);
-
-    // Last owner doesn't have much in the way of permissions so it's
-    //not too dangerous to do this.
-    void setLastOwner(const LLUUID& last_owner);
-
     // saves last owner, sets owner to uuid null, sets group
     // owned. group_id must be the group of the object (that's who it
     // is being deeded to) and the object must be group
@@ -298,9 +287,6 @@ public:
     //
     // MISC METHODS and OPERATORS
     //
-
-    LLSD    packMessage() const;
-    void    unpackMessage(LLSD perms);
 
     // For messaging system support
     void    packMessage(LLMessageSystem* msg) const;
@@ -429,8 +415,6 @@ public:
     // message handling
     void packMessage(LLMessageSystem* msg, const char* field) const;
     void unpackMessage(LLMessageSystem* msg, const char* block, const char *field, S32 block_num = 0);
-
-    static const LLAggregatePermissions empty;
 
     friend std::ostream& operator<<(std::ostream &s, const LLAggregatePermissions &perm);
 

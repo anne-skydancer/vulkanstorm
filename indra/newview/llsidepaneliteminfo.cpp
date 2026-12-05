@@ -1040,7 +1040,7 @@ void LLSidepanelItemInfo::updatePermissions()
     LLViewerInventoryItem* item = findItem();
     if(!item) return;
 
-    bool is_group_owned;
+    bool is_group_owned = false;
     LLUUID owner_id;
     LLUUID group_id;
     LLPermissions perm(item->getPermissions());

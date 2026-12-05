@@ -115,6 +115,18 @@ void LLSaleInfo::asLLSD(LLSD& sd) const
     sd["sale_price"] = mSalePrice;
 }
 
+// A sale type that arrives from the network or a file is range-checked as the full
+// integer before any narrowing: isForSale() treats every value but FS_NOT as for sale.
+static LLSaleInfo::EForSale sale_type_from_wire(S32 raw)
+{
+    if (raw >= LLSaleInfo::FS_NOT && raw < LLSaleInfo::FS_COUNT)
+    {
+        return static_cast<LLSaleInfo::EForSale>(raw);
+    }
+    LL_WARNS_ONCE() << "Unknown sale type: " << raw << LL_ENDL;
+    return LLSaleInfo::FS_NOT;
+}
+
 bool LLSaleInfo::fromLLSD(const LLSD& sd, bool& has_perm_mask, U32& perm_mask)
 {
     const char *w;
@@ -125,8 +137,7 @@ bool LLSaleInfo::fromLLSD(const LLSD& sd, bool& has_perm_mask, U32& perm_mask)
     }
     else if(sd["sale_type"].isInteger())
     {
-        S8 type = (U8)sd["sale_type"].asInteger();
-        mSaleType = static_cast<LLSaleInfo::EForSale>(type);
+        mSaleType = sale_type_from_wire(sd["sale_type"].asInteger());
     }
 
     mSalePrice = llclamp(sd["sale_price"].asInteger(), 0, S32_MAX);
@@ -148,11 +159,11 @@ bool LLSaleInfo::importLegacyStream(std::istream& input_stream, bool& has_perm_m
     char buffer[MAX_STRING];    /* Flawfinder: ignore */
     char keyword[MAX_STRING];   /* Flawfinder: ignore */
     char valuestr[MAX_STRING];  /* Flawfinder: ignore */
-    bool success = true;
+    bool closed = false;
 
     keyword[0] = '\0';
     valuestr[0] = '\0';
-    while(success && input_stream.good())
+    while(input_stream.good())
     {
         input_stream.getline(buffer, MAX_STRING);
         // Each line is parsed on its own; a line that does not parse is absent.
@@ -172,6 +183,7 @@ bool LLSaleInfo::importLegacyStream(std::istream& input_stream, bool& has_perm_m
         }
         if(0 == strcmp("}", keyword))
         {
+            closed = true;
             break;
         }
         else if (fields < 2)
@@ -204,24 +216,19 @@ bool LLSaleInfo::importLegacyStream(std::istream& input_stream, bool& has_perm_m
                     << "' in sale info import" << LL_ENDL;
         }
     }
-    return success;
+    // A block cut short is not a sale block: it reads as not for sale.
+    if (!closed)
+    {
+        mSaleType = FS_NOT;
+        mSalePrice = 0;
+    }
+    return closed;
 }
 
 void LLSaleInfo::setSalePrice(S32 price)
 {
     mSalePrice = price;
     mSalePrice = llclamp(mSalePrice, 0, S32_MAX);
-}
-
-LLSD LLSaleInfo::packMessage() const
-{
-    LLSD result;
-
-    U8 sale_type = static_cast<U8>(mSaleType);
-    result["sale-type"]     = (U8)sale_type;
-    result["sale-price"]    = (S32)mSalePrice;
-    //result[_PREHASH_NextOwnerMask] = mNextOwnerPermMask;
-    return result;
 }
 
 void LLSaleInfo::packMessage(LLMessageSystem* msg) const
@@ -232,21 +239,11 @@ void LLSaleInfo::packMessage(LLMessageSystem* msg) const
     //msg->addU32Fast(_PREHASH_NextOwnerMask, mNextOwnerPermMask);
 }
 
-void LLSaleInfo::unpackMessage(LLSD sales)
-{
-    U8 sale_type = (U8)sales["sale-type"].asInteger();
-    mSaleType = static_cast<EForSale>(sale_type);
-
-    mSalePrice = (S32)sales["sale-price"].asInteger();
-    mSalePrice = llclamp(mSalePrice, 0, S32_MAX);
-    //msg->getU32Fast(block, _PREHASH_NextOwnerMask, mNextOwnerPermMask);
-}
-
 void LLSaleInfo::unpackMessage(LLMessageSystem* msg, const char* block)
 {
-    U8 sale_type;
+    U8 sale_type = FS_NOT;
     msg->getU8Fast(block, _PREHASH_SaleType, sale_type);
-    mSaleType = static_cast<EForSale>(sale_type);
+    mSaleType = sale_type_from_wire(sale_type);
     msg->getS32Fast(block, _PREHASH_SalePrice, mSalePrice);
     mSalePrice = llclamp(mSalePrice, 0, S32_MAX);
     //msg->getU32Fast(block, _PREHASH_NextOwnerMask, mNextOwnerPermMask);
@@ -255,9 +252,9 @@ void LLSaleInfo::unpackMessage(LLMessageSystem* msg, const char* block)
 void LLSaleInfo::unpackMultiMessage(LLMessageSystem* msg, const char* block,
                                     S32 block_num)
 {
-    U8 sale_type;
+    U8 sale_type = FS_NOT;
     msg->getU8Fast(block, _PREHASH_SaleType, sale_type, block_num);
-    mSaleType = static_cast<EForSale>(sale_type);
+    mSaleType = sale_type_from_wire(sale_type);
     msg->getS32Fast(block, _PREHASH_SalePrice, mSalePrice, block_num);
     mSalePrice = llclamp(mSalePrice, 0, S32_MAX);
     //msg->getU32Fast(block, _PREHASH_NextOwnerMask, mNextOwnerPermMask, block_num);

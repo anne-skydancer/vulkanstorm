@@ -104,7 +104,7 @@ private:
     void                    applyRightsToFriends();
     void                    addFriend(const LLUUID& agent_id);
     void                    updateFriendItem(const LLUUID& agent_id, const LLRelationship* relationship);
-    void                    updateFriendItem(const LLUUID& agent_id, const LLRelationship* relationship, const LLUUID& request_id);
+    void                    onFriendNameLoaded(const LLUUID& agent_id, const LLUUID& request_id);
     void                    updateFriendItemColor(LLScrollListItem* item, const LLUUID& agent_id) const;
 
     enum EGrantRevoke

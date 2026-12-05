@@ -564,8 +564,17 @@ void FSFloaterPlaceDetails::setItem(LLInventoryItem* item)
 
     mPanelLandmarkInfo->displayItemInfo(mItem);
 
+    // The list keeps the callback until the region handle arrives, which can be after this floater is closed.
+    LLHandle<FSFloaterPlaceDetails> handle = getDerivedHandle<FSFloaterPlaceDetails>();
     LLLandmark* lm = gLandmarkList.getAsset(mItem->getAssetUUID(),
-                                            boost::bind(&FSFloaterPlaceDetails::onLandmarkLoaded, this, _1));
+                                            [handle](LLLandmark* landmark)
+                                            {
+                                                FSFloaterPlaceDetails* self = handle.get();
+                                                if (self && !self->isDead())
+                                                {
+                                                    self->onLandmarkLoaded(landmark);
+                                                }
+                                            });
     if (lm)
     {
         onLandmarkLoaded(lm);

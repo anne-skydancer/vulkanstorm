@@ -6904,7 +6904,7 @@ bool is_selection_buy_not_take()
 
 S32 selection_price()
 {
-    S32 total_price = 0;
+    S64 total_price = 0;
     for (LLObjectSelection::root_iterator iter = LLSelectMgr::getInstance()->getSelection()->root_begin();
          iter != LLSelectMgr::getInstance()->getSelection()->root_end(); iter++)
     {
@@ -6918,7 +6918,8 @@ S32 selection_price()
         }
     }
 
-    return total_price;
+    // Saturates, as LLSaleInfo::accumulate does.
+    return (S32)llmin(total_price, (S64)S32_MAX);
 }
 /*
 bool callback_show_buy_currency(const LLSD& notification, const LLSD& response)

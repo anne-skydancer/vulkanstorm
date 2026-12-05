@@ -29,10 +29,6 @@
 #include "linden_common.h"
 #include "lluserrelations.h"
 
-// static
-const U8 LLRelationship::GRANTED_VISIBLE_MASK = LLRelationship::GRANT_MODIFY_OBJECTS | LLRelationship::GRANT_MAP_LOCATION;
-const LLRelationship LLRelationship::DEFAULT_RELATIONSHIP = LLRelationship(GRANT_ONLINE_STATUS, GRANT_ONLINE_STATUS, false);
-
 LLRelationship::LLRelationship() :
     mGrantToAgent(0),
     mGrantFromAgent(0),

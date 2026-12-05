@@ -95,12 +95,19 @@ bool LLNotecard::importEmbeddedItemsStream(std::istream& str)
             return false;
         }
 
+        // The number is informational: an item's position in the file is the index the
+        // text refers to, as in every other viewer.
         U32 index = 0;
         str >> std::ws >> "ext char index " >> index >> "\n";
         if(str.fail())
         {
             LL_WARNS() << "Invalid LLEmbeddedItems file format: missing ext char index" << LL_ENDL;
             return false;
+        }
+        if (index != static_cast<U32>(i))
+        {
+            LL_WARNS() << "LLEmbeddedItems item " << i << " is numbered " << index
+                       << ": the position in the file is used" << LL_ENDL;
         }
 
         str >> std::ws >> "inv_item\t0\n";
@@ -188,10 +195,17 @@ bool LLNotecard::importStream(std::istream& str)
     }
     line_buf[STD_STRING_STR_LEN] = '\0';
 
-    static constexpr std::string_view TEXT_LENGTH("Text length ");
-    const std::string_view length_line(line_buf);
+    // As sscanf("Text length %d") read it: each space matched any run of white space, including none.
+    std::string_view length_line(line_buf);
     S32 text_len = 0;
-    if (!length_line.starts_with(TEXT_LENGTH) || !LLLegacyParse::read_s32(length_line.substr(TEXT_LENGTH.size()), text_len))
+    bool length_ok = length_line.starts_with("Text");
+    if (length_ok)
+    {
+        length_line = LLLegacyParse::skip_space(length_line.substr(4));
+        length_ok = length_line.starts_with("length")
+            && LLLegacyParse::read_s32(length_line.substr(6), text_len);
+    }
+    if (!length_ok)
     {
         LL_WARNS() << "Invalid Linden text length field" << LL_ENDL;
         return false;
@@ -230,6 +244,8 @@ bool LLNotecard::exportEmbeddedItemsStream( std::ostream& out_stream )
                                        [](const LLPointer<LLInventoryItem>& item) { return item.notNull(); });
     out_stream << "count " << written << "\n";
 
+    // The reader takes an item's position in the file as its index, so the written
+    // numbers count the blocks written.
     S32 idx = 0;
     for (const LLPointer<LLInventoryItem>& item_ptr : mItems)
     {
@@ -243,8 +259,12 @@ bool LLNotecard::exportEmbeddedItemsStream( std::ostream& out_stream )
                 return false;
             }
             out_stream << "}\n";
+            ++idx;
         }
-        ++idx;
+        else
+        {
+            LL_WARNS() << "Notecard embedded item is missing: the items after it move up" << LL_ENDL;
+        }
     }
 
     out_stream << "}\n";

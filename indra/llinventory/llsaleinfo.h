@@ -91,9 +91,6 @@ public:
     bool fromLLSD(const LLSD& sd, bool& has_perm_mask, U32& perm_mask);
     bool importLegacyStream(std::istream& input_stream, bool& has_perm_mask, U32& perm_mask);
 
-    LLSD packMessage() const;
-    void unpackMessage(LLSD sales);
-
     // message serialization
     void packMessage(LLMessageSystem* msg) const;
     void unpackMessage(LLMessageSystem* msg, const char* block);

@@ -189,7 +189,10 @@ void LLFloaterBuyContents::inventoryChanged(LLViewerObject* obj,
         if (asset_type == LLAssetType::AT_CATEGORY)
             continue;
 
-        LLInventoryItem* inv_item = (LLInventoryItem*)((LLInventoryObject*)(*it));
+        // A task inventory entry that was not read as an item is a plain object.
+        LLInventoryItem* inv_item = dynamic_cast<LLInventoryItem*>(it->get());
+        if (!inv_item)
+            continue;
         inv_type = inv_item->getInventoryType();
 
         // Count clothing items for later
