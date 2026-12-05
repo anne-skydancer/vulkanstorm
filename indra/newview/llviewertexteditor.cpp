@@ -668,7 +668,9 @@ void LLEmbeddedItems::addItems(const std::vector<LLPointer<LLInventoryItem> >& i
     for (std::vector<LLPointer<LLInventoryItem> >::const_iterator iter = items.begin();
          iter != items.end(); ++iter)
     {
-        LLInventoryItem* item = *iter;
+        // The notecard importer makes plain LLInventoryItems; the drag and drop
+        // code treats every embedded item as a viewer item.
+        LLPointer<LLInventoryItem> item = *iter ? new LLViewerInventoryItem(iter->get()) : nullptr;
         if (item)
         {
             llwchar wc;

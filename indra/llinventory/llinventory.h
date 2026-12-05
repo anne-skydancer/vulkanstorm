@@ -264,7 +264,7 @@ public:
     void setPreferredType(LLFolderType::EType type);
     LLSD asLLSD() const;
     LLSD asAISCreateCatLLSD() const;
-    bool fromLLSD(const LLSD& sd);
+    bool fromLLSD(const LLSD& sd, bool is_new = true);
 
     //--------------------------------------------------------------------
     // Messaging

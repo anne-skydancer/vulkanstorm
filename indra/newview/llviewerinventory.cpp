@@ -1683,7 +1683,7 @@ void update_inventory_category(
         else
         {
             LLPointer<LLViewerInventoryCategory> new_cat = new LLViewerInventoryCategory(obj);
-            new_cat->fromLLSD(updates);
+            new_cat->LLInventoryCategory::fromLLSD(updates, false);
             LLMessageSystem* msg = gMessageSystem;
             msg->newMessageFast(_PREHASH_UpdateInventoryFolder);
             msg->nextBlockFast(_PREHASH_AgentData);
