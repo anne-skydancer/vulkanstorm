@@ -49,6 +49,7 @@
 #include "llviewerwindow.h"
 #include "llwindow.h"
 #include "llworldmap.h"
+#include "llviewernetwork.h"
 
 void copy_slurl_to_clipboard_callback(const std::string& slurl);
 
@@ -342,6 +343,47 @@ void LLLandmarkActions::createLandmarkHere()
 
     createLandmarkHere(landmark_name, landmark_desc, folder_id);
 }
+#ifdef OPENSIM
+// <FS:Beq> FIRE-30534 - changes related to var regions in opensim
+void LLLandmarkActions::getSLURLfromPosGlobalAndLocal(const LLVector3d& global_pos, const LLVector3& region_pos, slurl_callback_t cb, bool escaped /* = true */)
+{
+    std::string sim_name;
+    LLVector3d tmp_global_pos{global_pos};
+    tmp_global_pos.mdV[VX] -= region_pos.mV[VX];
+    tmp_global_pos.mdV[VY] -= region_pos.mV[VY];
+    tmp_global_pos.mdV[VZ] -= region_pos.mV[VZ];
+
+    bool gotSimName = LLWorldMap::getInstance()->simNameFromPosGlobal(tmp_global_pos, sim_name);
+    if (gotSimName)
+    {
+      std::string slurl = LLSLURL(sim_name, region_pos).getSLURLString();
+        cb(slurl);
+        return;
+    }
+    else
+    {
+        auto regionp = gAgent.getRegion();
+        U64 new_region_handle{};
+        if(regionp)
+        {
+            new_region_handle = to_region_handle( tmp_global_pos, regionp->getOriginGlobal(), regionp->getWidth() );
+        }
+        else
+        {
+            new_region_handle = to_region_handle( tmp_global_pos );
+        }
+
+        LLWorldMapMessage::url_callback_t url_cb = boost::bind(&LLLandmarkActions::onRegionResponseSLURL,
+                                                        cb,
+                                                        global_pos,
+                                                        escaped,
+                                                        _2);
+
+        LLWorldMapMessage::getInstance()->sendHandleRegionRequest(new_region_handle, url_cb, std::string("unused"), false);
+    }
+}
+// </FS:Beq>
+#endif // OPENSIM
 void LLLandmarkActions::getSLURLfromPosGlobal(const LLVector3d& global_pos, slurl_callback_t cb, bool escaped /* = true */)
 {
     // <FS:Beq pp Oren> FIRE-30768: SLURL's don't work in VarRegions
@@ -503,9 +545,22 @@ void LLLandmarkActions::copySLURLtoClipboard(const LLUUID& landmarkInventoryItem
         landmark->getGlobalPos(global_pos);
         if (!global_pos.isExactlyZero())
         {
-            // The region is looked up from the global position: a version 1 landmark has no
-            // local position, and the origin cannot be rebuilt from a rounded sum.
-            LLLandmarkActions::getSLURLfromPosGlobal(global_pos, &copy_slurl_to_clipboard_callback, true);
+#ifdef OPENSIM
+            // <FS:Beq> FIRE-30534 - changes related to var regions in opensim
+            // OpenSim: the region origin (global minus local position) finds a var region.
+            // Only a version 2 landmark has a local position; a version 1 one has none.
+            LLUUID region_id;
+            if (LLGridManager::instance().isInOpenSim() && landmark->getRegionID(region_id))
+            {
+                LLLandmarkActions::getSLURLfromPosGlobalAndLocal(global_pos, landmark->getRegionPos(), &copy_slurl_to_clipboard_callback, true);
+            }
+            else
+            // </FS:Beq>
+#endif // OPENSIM
+            {
+                // Second Life, and a version 1 landmark: the region is looked up from the global position.
+                LLLandmarkActions::getSLURLfromPosGlobal(global_pos, &copy_slurl_to_clipboard_callback, true);
+            }
         }
         else
         {

@@ -1063,7 +1063,13 @@ bool LLInventoryItem::fromLLSD(const LLSD& sd, bool is_new)
         mAssetUUID.setNull();
         mThumbnailUUID.setNull();
         mFavorite = false;
-        mPermissions.init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
+        // <FS:TJ> [FIRE-36028] Fix OpenSim object permissions
+        // A full update resets the permissions on Second Life; OpenSim grids keep them.
+        if (!LLPermissions::getIsInOpenSim())
+        {
+            mPermissions.init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
+        }
+        // </FS:TJ>
     }
 
     if (is_new || sd.has("script") || (sd.has("metadata") && sd["metadata"].has("script")))

@@ -80,8 +80,7 @@ No caller by name anywhere in indra, tests included:
 - After the deep inspection: `LLPermissions` `packMessage()`/`unpackMessage(LLSD)`, `setLastOwner`,
   `yesReallySetOwner`, `DEFAULT`; `LLAggregatePermissions::empty`; `LLSaleInfo` `packMessage()`/`unpackMessage(LLSD)`;
   `LLRelationship::DEFAULT_RELATIONSHIP` and `GRANTED_VISIBLE_MASK`; `LLSettingsBase::setLLSD` and the `setValue`
-  overloads; the `VALIDATION_DEBUG` blocks; newview's unbuilt `llenvadapters` and the OpenSim-only
-  `LLLandmarkActions::getSLURLfromPosGlobalAndLocal`.
+  overloads; the `VALIDATION_DEBUG` blocks; newview's unbuilt `llenvadapters`.
 
 ## Fix-it families in part 1
 
@@ -166,8 +165,13 @@ Both are left as they are, because fixing either changes what the sky looks like
 
 ## Notes, not fixed
 
-- **OpenSim code.** Vulkanstorm is for Second Life only, but llinventory still has OpenSim parts: `FT_MY_SUITCASE`,
-  the economy's upload price and `LLPermissions::sIsInOpenSim`. Removing them is the owner's call.
+- **OpenSim code (owner, 2026-12-05).** OpenSim code is kept, scoped to OpenSim, never removed. The two upstream
+  guards this pass had dropped are back: FS:TJ FIRE-36028 (a full item update keeps the permissions on OpenSim
+  grids, now inside the `is_new` branch) and FS:Beq FIRE-30534 (`getSLURLfromPosGlobalAndLocal`, under
+  `#ifdef OPENSIM`, used for Copy SLURL only on an OpenSim grid and only for a version 2 landmark, which has a
+  local position; Second Life and version 1 landmarks look the region up from the global position, which fixes
+  the version 1 SLURL that pointed at the region's corner). `FT_MY_SUITCASE`, the economy's upload price and
+  `LLPermissions::sIsInOpenSim` stay; their scoping is checked in the follow-up.
 - **newview, for its pass:** `LLSettingsVODay::buildDay` has a statement that does nothing on a validation failure
   (`LLSettingsDay::ptr_t();`), and `lloutfitslist.cpp` and `llpanelgroupgeneral.cpp` include `lleconomy.h` without using
   it.

@@ -1485,6 +1485,26 @@ namespace tut
     }
 
     template<> template<>
+    void inventory_object::test<46>()
+    {
+        set_test_name("a full item update keeps the permissions on OpenSim and resets them on Second Life");
+        LLPointer<LLInventoryItem> src = create_random_inventory_item();
+        LLSD full;
+        full["name"] = "full";
+
+        LLPermissions::setupIsInOpenSim(true);
+        LLPointer<LLInventoryItem> dst = new LLInventoryItem(src.get());
+        dst->fromLLSD(full);
+        LLPermissions::setupIsInOpenSim(false);
+        ensure_equals("OpenSim: permissions kept", dst->getPermissions(), src->getPermissions());
+
+        dst = new LLInventoryItem(src.get());
+        dst->fromLLSD(full);
+        ensure("Second Life: creator reset", dst->getPermissions().getCreator().isNull());
+        ensure("Second Life: owner reset", dst->getPermissions().getOwner().isNull());
+    }
+
+    template<> template<>
     void inventory_object::test<60>()
     {
         set_test_name("a permissions block that ends without its closing brace reads as no permissions");
