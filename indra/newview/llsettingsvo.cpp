@@ -72,7 +72,6 @@ extern bool gCubeSnapshot;
 //=========================================================================
 namespace
 {
-    LLSD ensure_array_4(LLSD in, F32 fill);
     LLSD read_legacy_preset_data(const std::string &name, const std::string& path, LLSD  &messages);
 
     //-------------------------------------------------------------------------
@@ -1279,25 +1278,6 @@ LLSettingsWaterPtr_t LLSettingsVODay::buildWater(LLSD settings) const
 //=========================================================================
 namespace
 {
-    LLSD ensure_array_4(LLSD in, F32 fill)
-    {
-        if (in.size() >= 4)
-            return in;
-
-        LLSD out(LLSD::emptyArray());
-
-        for (S32 idx = 0; idx < in.size(); ++idx)
-        {
-            out.append(in[idx]);
-        }
-
-        while (out.size() < 4)
-        {
-            out.append(LLSD::Real(fill));
-        }
-        return out;
-    }
-
     // This is a disturbing hack
     std::string legacy_name_to_filename(const std::string &name, bool convertdash = false)
     {
