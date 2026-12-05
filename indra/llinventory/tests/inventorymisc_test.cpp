@@ -32,8 +32,17 @@
 
 #include "../llcategory.h"
 #include "../llinventory.h"
+#include "../lllandmark.h"
+#include "../lllegacyparse.h"
+#include "../llnotecard.h"
 #include "../llsettingsbase.h"
+#include "../llsettingsdaycycle.h"
+#include "../llsettingssky.h"
 #include "../test/lltut.h"
+
+#include <limits>
+#include <memory>
+#include <string_view>
 
 
 #if LL_WINDOWS
@@ -882,5 +891,217 @@ namespace tut
         v = LLSD(1.5);
         LLSettingsBase::Validator::verifyFloatRange(v, 0, range1);
         ensure_equals("1.5 clamped to 1", v.asReal(), 1.0);
+    }
+}
+
+namespace
+{
+    // The smallest concrete sky and day cycle: llinventory leaves cloning and building to the viewer.
+    class TestSky : public LLSettingsSky
+    {
+    public:
+        explicit TestSky(const LLSD& data) : LLSettingsSky(data) {}
+        ptr_t buildClone() override { return nullptr; }
+    };
+
+    class TestDay : public LLSettingsDay
+    {
+    public:
+        TestDay() : LLSettingsDay(LLSD::emptyMap()) {}
+        ptr_t buildClone() override { return nullptr; }
+        ptr_t buildDeepCloneAndUncompress() override { return nullptr; }
+        LLSettingsSkyPtr_t getDefaultSky() const override { return nullptr; }
+        LLSettingsWaterPtr_t getDefaultWater() const override { return nullptr; }
+        LLSettingsSkyPtr_t buildSky(LLSD) const override { return nullptr; }
+        LLSettingsWaterPtr_t buildWater(LLSD) const override { return nullptr; }
+    };
+}
+
+namespace tut
+{
+    template<> template<>
+    void inventory_object::test<25>()
+    {
+        set_test_name("checked number readers read what sscanf read and refuse what it got wrong");
+        S32 s = 7;
+        ensure("s32: leading space, trailing text", LLLegacyParse::read_s32("  42 rest", s) && s == 42);
+        ensure("s32: plus sign", LLLegacyParse::read_s32("+5", s) && s == 5);
+        ensure("s32: minus sign", LLLegacyParse::read_s32("-5", s) && s == -5);
+        for (const char* bad : { "+-5", "2147483648", "-2147483649", "abc", "" })
+        {
+            s = 7;
+            ensure(std::string("s32 refuses '") + bad + "'", !LLLegacyParse::read_s32(bad, s) && s == 7);
+        }
+
+        U32 u = 9;
+        ensure("hex: plain", LLLegacyParse::read_hex_u32("7fffffff", u) && u == 0x7fffffffu);
+        ensure("hex: 0x prefix", LLLegacyParse::read_hex_u32(" 0x1F", u) && u == 0x1fu);
+        ensure("hex: full range", LLLegacyParse::read_hex_u32("ffffffff", u) && u == 0xffffffffu);
+        for (const char* bad : { "-1", "100000000", "zz", "" })
+        {
+            u = 9;
+            ensure(std::string("hex refuses '") + bad + "'", !LLLegacyParse::read_hex_u32(bad, u) && u == 9);
+        }
+
+        std::string_view text(" -2.5 1e2 rest");
+        F64 d = 0.0;
+        ensure("real: first value", LLLegacyParse::read_finite(text, d) && d == -2.5);
+        ensure("real: second value", LLLegacyParse::read_finite(text, d) && d == 100.0);
+        ensure_equals("real: text moved past the numbers", std::string(text), std::string(" rest"));
+        for (const char* bad : { "nan", "inf", "-inf", "1e400", "x" })
+        {
+            std::string_view bad_text(bad);
+            d = 3.0;
+            ensure(std::string("real refuses '") + bad + "'",
+                   !LLLegacyParse::read_finite(bad_text, d) && d == 3.0 && bad_text == bad);
+        }
+        std::string_view big("1e39");
+        F32 f = 3.0f;
+        ensure("F32 refuses a value out of its range", !LLLegacyParse::read_finite(big, f) && f == 3.0f);
+    }
+
+    template<> template<>
+    void inventory_object::test<26>()
+    {
+        set_test_name("landmarks read their position and refuse one that is not finite");
+        {
+            const std::string text("Landmark version 1\nposition 1.5 -2 3e2\n");
+            std::unique_ptr<LLLandmark> lm(LLLandmark::constructFromString(text.c_str(), (S32)text.size() + 1));
+            ensure("version 1 reads", lm != nullptr);
+            LLVector3d pos;
+            ensure("version 1 has a global position", lm->getGlobalPos(pos));
+            ensure_equals("version 1 position", pos, LLVector3d(1.5, -2.0, 300.0));
+        }
+        LLUUID region;
+        region.generate();
+        {
+            const std::string text("Landmark version 2\nregion_id " + region.asString() + "\nlocal_pos 10 20.25 30\n");
+            std::unique_ptr<LLLandmark> lm(LLLandmark::constructFromString(text.c_str(), (S32)text.size() + 1));
+            ensure("version 2 reads", lm != nullptr);
+            LLUUID read_region;
+            ensure("version 2 has a region", lm->getRegionID(read_region));
+            ensure_equals("version 2 region", read_region, region);
+            ensure_equals("version 2 local position", lm->getRegionPos(), LLVector3(10.f, 20.25f, 30.f));
+        }
+        for (const char* pos : { "nan 0 0", "0 inf 0", "0 0 1e999", "1 2" })
+        {
+            const std::string v1("Landmark version 1\nposition " + std::string(pos) + "\n");
+            std::unique_ptr<LLLandmark> lm1(LLLandmark::constructFromString(v1.c_str(), (S32)v1.size() + 1));
+            ensure(std::string("version 1 refuses '") + pos + "'", lm1 == nullptr);
+            const std::string v2("Landmark version 2\nregion_id " + region.asString() + "\nlocal_pos " + pos + "\n");
+            std::unique_ptr<LLLandmark> lm2(LLLandmark::constructFromString(v2.c_str(), (S32)v2.size() + 1));
+            ensure(std::string("version 2 refuses '") + pos + "'", lm2 == nullptr);
+        }
+    }
+
+    template<> template<>
+    void inventory_object::test<27>()
+    {
+        set_test_name("a notecard with a missing embedded item writes and reads back");
+        // The count used to include the missing item, so the reader expected
+        // one block more than was written and refused the notecard.
+        const std::vector<LLPointer<LLInventoryItem> > items{
+            create_random_inventory_item(), LLPointer<LLInventoryItem>(), create_random_inventory_item() };
+        LLNotecard src;
+        src.setItems(items);
+        src.setText("First line\nsecond line");
+        std::stringstream stream;
+        ensure("export", src.exportStream(stream));
+
+        LLNotecard dst;
+        ensure("import", dst.importStream(stream));
+        ensure_equals("items read back", dst.getItems().size(), (size_t)2);
+        ensure_equals("first item", dst.getItems()[0]->getUUID(), items[0]->getUUID());
+        ensure_equals("second item", dst.getItems()[1]->getUUID(), items[2]->getUUID());
+        ensure_equals("text", dst.getText(), std::string("First line\nsecond line"));
+    }
+
+    template<> template<>
+    void inventory_object::test<28>()
+    {
+        set_test_name("sale info: summed prices saturate, the CRC wraps");
+        LLSaleInfo sum(LLSaleInfo::FS_COPY, std::numeric_limits<S32>::max() - 5);
+        sum.accumulate(LLSaleInfo(LLSaleInfo::FS_COPY, 100));
+        ensure_equals("sum saturates at S32 max", sum.getSalePrice(), std::numeric_limits<S32>::max());
+        ensure_equals("same sale type kept", sum.getSaleType(), LLSaleInfo::FS_COPY);
+        sum.accumulate(LLSaleInfo(LLSaleInfo::FS_ORIGINAL, 1));
+        ensure_equals("mixed sale types read as not for sale", sum.getSaleType(), LLSaleInfo::FS_NOT);
+
+        LLSaleInfo small(LLSaleInfo::FS_COPY, 10);
+        ensure_equals("CRC of a valid type", small.getCRC32(), (U32)10 + (U32)LLSaleInfo::FS_COPY * 0x07073096u);
+        LLSaleInfo odd(static_cast<LLSaleInfo::EForSale>(1000), 3);
+        ensure_equals("CRC of an out-of-range type wraps", odd.getCRC32(), (U32)3 + 1000u * 0x07073096u);
+    }
+
+    template<> template<>
+    void inventory_object::test<29>()
+    {
+        set_test_name("categories: the favorite label is known, an empty name reads as empty");
+        LLPointer<LLInventoryCategory> cat = new LLInventoryCategory();
+        LLSD favorite;
+        favorite["toggled"] = true;
+        ensure("favorite is a known label", cat->importLLSD("favorite", favorite));
+        ensure("favorite read", cat->getIsFavorite());
+
+        LLPointer<LLInventoryCategory> src = create_random_inventory_cat();
+        std::ostringstream out;
+        src->exportLegacyStream(out, true);
+        std::string text = out.str();
+        const std::string name_line = "\t\tname\t" + src->getName() + "|\n";
+        ensure("category text has its name", text.find(name_line) != std::string::npos);
+        text.replace(text.find(name_line), name_line.size(), "\t\tname\t|\n");
+        std::istringstream in(text);
+        LLPointer<LLInventoryCategory> dst = new LLInventoryCategory();
+        dst->importLegacyStream(in);
+        ensure_equals("empty category name", dst->getName(), std::string());
+        ensure_equals("category id", dst->getUUID(), src->getUUID());
+    }
+
+    template<> template<>
+    void inventory_object::test<30>()
+    {
+        set_test_name("day cycle: keyframes stay inside the day, bound lookups on an empty track");
+        TestDay day;
+        const S32 track = (S32)LLSettingsDay::TRACK_GROUND_LEVEL;
+        LLSettingsBase::ptr_t sky = std::make_shared<TestSky>(LLSettingsSky::defaults());
+        day.setSettingsAtKeyframe(sky, 0.25f, track);
+        ensure("move past the end", day.moveTrackKeyframe(track, 0.25f, 1.5f));
+        ensure_equals("one keyframe", day.getTrackKeyframes(track).size(), (size_t)1);
+        ensure_equals("clamped to the end of the day", day.getTrackKeyframes(track)[0], 1.0f);
+        ensure("move before the start", day.moveTrackKeyframe(track, 1.0f, -0.5f));
+        ensure_equals("clamped to the start of the day", day.getTrackKeyframes(track)[0], 0.0f);
+
+        ensure_equals("upper bound in a track with a keyframe", day.getUpperBoundFrame(track, 0.5f), 0.0f);
+        ensure_equals("lower bound in a track with a keyframe", day.getLowerBoundFrame(track, 0.5f), 0.0f);
+        const S32 empty_track = track + 1;
+        ensure("the next track is empty", day.isTrackEmpty(empty_track));
+        ensure_equals("upper bound in an empty track", day.getUpperBoundFrame(empty_track, 0.5f), 0.5f);
+        ensure_equals("lower bound in an empty track", day.getLowerBoundFrame(empty_track, 0.5f), 0.5f);
+        ensure_equals("upper bound in a track out of range", day.getUpperBoundFrame(99, 0.5f), 0.5f);
+        ensure_equals("lower bound in a track out of range", day.getLowerBoundFrame(-1, 0.5f), 0.5f);
+    }
+
+    template<> template<>
+    void inventory_object::test<31>()
+    {
+        set_test_name("sky: an empty density profile has no first layer, validation lists are shared");
+        LLSD data = LLSettingsSky::defaults();
+        data[LLSettingsSky::SETTING_RAYLEIGH_CONFIG] = LLSD::emptyArray();
+        TestSky sky(data);
+        ensure("empty Rayleigh profile has no first layer", sky.getRayleighConfig().isUndefined());
+        ensure_equals("and stays empty", sky.getRayleighConfigs().size(), 0);
+        ensure("Mie profile from the defaults has a first layer", sky.getMieConfig().isMap());
+
+        const LLSettingsBase::validation_list_t& first = LLSettingsSky::validationList();
+        ensure("the sky list is built once", &first == &LLSettingsSky::validationList());
+        ensure("the sky list is the one validate() uses", &first == &sky.getValidationList());
+        ensure("the sky list is not empty", !first.empty());
+
+        // A value out of range is clamped by the bound verifier, as before.
+        LLSD out_of_range = LLSettingsSky::defaults();
+        out_of_range[LLSettingsSky::SETTING_GAMMA] = 50.0;
+        LLSD result = LLSettingsBase::settingValidation(out_of_range, first);
+        ensure("out-of-range gamma still validates", result["success"].asBoolean());
+        ensure_equals("gamma clamped to 20", out_of_range[LLSettingsSky::SETTING_GAMMA].asReal(), 20.0);
     }
 }
