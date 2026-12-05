@@ -32,6 +32,9 @@
 // library includes
 #include "message.h"
 #include "llsd.h"
+#include "lllegacyparse.h"
+
+#include <vector>
 
 ///----------------------------------------------------------------------------
 /// Class LLPermissions
@@ -581,26 +584,21 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
     init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
     const S32 BUFSIZE = 16384;
 
-    // *NOTE: Changing the buffer size will require changing the scanf
-    // calls below.
-    char buffer[BUFSIZE];   /* Flawfinder: ignore */
+    // The line buffer is on the heap: it is too large for the stack. The
+    // scanf widths below follow the keyword and value buffer sizes.
+    std::vector<char> buffer(BUFSIZE);
     char keyword[256];  /* Flawfinder: ignore */
     char valuestr[256]; /* Flawfinder: ignore */
-    char uuid_str[256]; /* Flawfinder: ignore */
     U32 mask = 0;
-
-    keyword[0]  = '\0';
-    valuestr[0] = '\0';
-    uuid_str[0] = '\0';
 
     while (input_stream.good())
     {
-        input_stream.getline(buffer, BUFSIZE);
+        input_stream.getline(buffer.data(), BUFSIZE);
         // Each line is parsed on its own; a line that does not parse is absent.
         keyword[0] = '\0';
         valuestr[0] = '\0';
         S32 fields = sscanf( /* Flawfinder: ignore */
-            buffer,
+            buffer.data(),
             " %255s %255s",
             keyword, valuestr);
         if (fields < 1)
@@ -624,7 +622,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         else if (!strcmp("creator_mask", keyword))
         {
             // legacy support for "creator" masks
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskBase = mask;
                 fixFairUse();
@@ -637,7 +635,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("base_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskBase = mask;
                 //fixFairUse();
@@ -650,7 +648,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("owner_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskOwner = mask;
             }
@@ -662,7 +660,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("group_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskGroup = mask;
             }
@@ -674,7 +672,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("everyone_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskEveryone = mask;
             }
@@ -686,7 +684,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("next_owner_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskNextOwner = mask;
             }
@@ -698,30 +696,26 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("creator_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mCreator.set(uuid_str);
+            mCreator.set(valuestr);
         }
         else if (!strcmp("owner_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mOwner.set(uuid_str);
+            mOwner.set(valuestr);
         }
         else if (!strcmp("last_owner_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mLastOwner.set(uuid_str);
+            mLastOwner.set(valuestr);
         }
         else if (!strcmp("group_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mGroup.set(uuid_str);
+            mGroup.set(valuestr);
         }
         else if (!strcmp("group_owned", keyword))
         {
-            if (1 == sscanf(valuestr, "%d", &mask))
+            S32 group_owned = 0;
+            if (LLLegacyParse::read_s32(valuestr, group_owned))
             {
-                if(mask) mIsGroupOwned = true;
-                else mIsGroupOwned = false;
+                mIsGroupOwned = (group_owned != 0);
             }
         }
         else
