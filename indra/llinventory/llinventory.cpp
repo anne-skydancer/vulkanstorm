@@ -309,12 +309,16 @@ bool LLInventoryObject::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("name", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s %254[^|]",
-                keyword, valuestr);
+            // The name runs to the first '|'. An empty name fails the second
+            // conversion, which must not leave the line's first read ("|") in
+            // valuestr.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s %254[^|]",
+                    keyword, valuestr) < 2)
+            {
+                valuestr[0] = '\0';
+            }
             mName.assign(valuestr);
             correctInventoryName(mName);
         }
@@ -833,17 +837,15 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("name", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s%254[\t]%254[^|]",
-                keyword, junk, valuestr);
-
-            // IW: sscanf chokes and puts | in valuestr if there's no name
-            if (valuestr[0] == '|')
+            // The name follows the tabs and runs to the first '|'. An empty name
+            // fails the last conversion, which must not leave the line's first
+            // read ("|") in valuestr.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s%254[\t]%254[^|]",
+                    keyword, junk, valuestr) < 3)
             {
-                valuestr[0] = '\000';
+                valuestr[0] = '\0';
             }
 
             mName.assign(valuestr);
@@ -852,16 +854,13 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("desc", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s%254[\t]%254[^|]",
-                keyword, junk, valuestr);
-
-            if (valuestr[0] == '|')
+            // As for the name: an empty description reads as empty.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s%254[\t]%254[^|]",
+                    keyword, junk, valuestr) < 3)
             {
-                valuestr[0] = '\000';
+                valuestr[0] = '\0';
             }
 
             mDescription.assign(valuestr);
@@ -1486,12 +1485,16 @@ bool LLInventoryCategory::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("name", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s %254[^|]",
-                keyword, valuestr);
+            // The name runs to the first '|'. An empty name fails the second
+            // conversion, which must not leave the line's first read ("|") in
+            // valuestr.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s %254[^|]",
+                    keyword, valuestr) < 2)
+            {
+                valuestr[0] = '\0';
+            }
             mName.assign(valuestr);
             LLStringUtil::replaceNonstandardASCII(mName, ' ');
             LLStringUtil::replaceChar(mName, '|', ' ');
