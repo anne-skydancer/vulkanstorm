@@ -561,7 +561,7 @@ bool LLParcel::operator==(const LLParcel &rhs) const
 // Calculate rent
 S32 LLParcel::getTotalRent() const
 {
-    return (S32)floor(0.5f + (F32)mArea * (F32)mRentPricePerMeter * (1.0f - mDiscountRate));
+    return (S32)std::floor(0.5f + (F32)mArea * (F32)mRentPricePerMeter * (1.0f - mDiscountRate));
 }
 
 LLVector3 LLParcel::getCenterpoint() const
