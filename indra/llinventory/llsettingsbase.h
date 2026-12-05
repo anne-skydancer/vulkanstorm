@@ -30,6 +30,7 @@
 
 #include <string>
 #include <map>
+#include <utility>
 #include <vector>
 #include <boost/signals2.hpp>
 
@@ -77,7 +78,7 @@ public:
     class DefaultParam
     {
     public:
-        DefaultParam(S32 key, const LLSD& value) : mShaderKey(key), mDefaultValue(value) {}
+        DefaultParam(S32 key, LLSD value) : mShaderKey(key), mDefaultValue(std::move(value)) {}
         DefaultParam() : mShaderKey(-1) {}
         S32 getShaderKey() const { return mShaderKey; }
         const LLSD& getDefaultValue() const { return mDefaultValue; }
@@ -125,7 +126,7 @@ public:
 
     inline void setName(std::string val)
     {
-        mSettingName = val;
+        mSettingName = std::move(val);
         setDirtyFlag(true);
         setLLSDDirty();
     }
@@ -169,7 +170,7 @@ public:
         mBlendedFactor = 0.0;
         setDirtyFlag(true);
         mReplaced = true;
-        mSettings = settings;
+        mSettings = std::move(settings);
         loadValuesFromLLSD();
     }
 
@@ -188,7 +189,7 @@ public:
     void setSettings(LLSD settings)
     {
         setDirtyFlag(true);
-        mSettings = settings;
+        mSettings = std::move(settings);
         loadValuesFromLLSD();
     }
 
@@ -288,11 +289,11 @@ public:
         typedef std::function<bool(LLSD &, U32)> verify_pr;
 
         Validator(std::string name, bool required, LLSD::Type type, verify_pr verify = verify_pr(), LLSD defval = LLSD())  :
-            mName(name),
+            mName(std::move(name)),
             mRequired(required),
             mType(type),
-            mVerify(verify),
-            mDefault(defval)
+            mVerify(std::move(verify)),
+            mDefault(std::move(defval))
         {   }
 
         std::string getName() const { return mName; }
@@ -341,7 +342,7 @@ public:
 protected:
 
     LLSettingsBase();
-    LLSettingsBase(const LLSD setting);
+    LLSettingsBase(const LLSD& setting);
 
     typedef std::set<std::string>   stringset_t;
 
@@ -405,12 +406,12 @@ public:
     typedef boost::signals2::signal<void(const ptr_t )> finish_signal_t;
     typedef boost::signals2::connection     connection_t;
 
-    LLSettingsBlender(const LLSettingsBase::ptr_t &target,
-            const LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting) :
+    LLSettingsBlender(LLSettingsBase::ptr_t target,
+            LLSettingsBase::ptr_t initsetting, LLSettingsBase::ptr_t endsetting) :
         mOnFinished(),
-        mTarget(target),
-        mInitial(initsetting),
-        mFinal(endsetting)
+        mTarget(std::move(target)),
+        mInitial(std::move(initsetting)),
+        mFinal(std::move(endsetting))
     {
         if (mInitial && mTarget)
             mTarget->replaceSettings(mInitial->getSettings());

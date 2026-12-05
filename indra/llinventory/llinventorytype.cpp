@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <iterator>
+#include <utility>
 
 static const std::string empty_string;
 
@@ -43,11 +44,11 @@ static const std::string empty_string;
 struct InventoryEntry : public LLDictionaryEntry
 {
     InventoryEntry(const std::string &name, // unlike asset type names, not limited to 8 characters; need not match asset type names
-                   const std::string &human_name, // for decoding to human readable form; put any and as many printable characters you want in each one.
+                   std::string human_name, // for decoding to human readable form; put any and as many printable characters you want in each one.
                    std::initializer_list<LLAssetType::EType> asset_types = {})
         :
         LLDictionaryEntry(name),
-        mHumanName(human_name),
+        mHumanName(std::move(human_name)),
         mAssetTypes(asset_types)
     {
     }

@@ -76,7 +76,7 @@ LLSettingsBase::LLSettingsBase():
 {
 }
 
-LLSettingsBase::LLSettingsBase(const LLSD setting) :
+LLSettingsBase::LLSettingsBase(const LLSD& setting) :
     mSettings(setting),
     mLLSDDirty(true),
     mDirty(true),
