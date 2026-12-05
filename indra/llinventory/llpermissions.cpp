@@ -895,9 +895,9 @@ const LLAggregatePermissions LLAggregatePermissions::empty;
 
 LLAggregatePermissions::LLAggregatePermissions()
 {
-    for(S32 i = 0; i < PI_COUNT; ++i)
+    for (U8& bit : mBits)
     {
-        mBits[i] = AP_EMPTY;
+        bit = AP_EMPTY;
     }
 }
 
@@ -927,9 +927,9 @@ U8 LLAggregatePermissions::getU8() const
 
 bool LLAggregatePermissions::isEmpty() const
 {
-    for(S32 i = 0; i < PI_END; ++i)
+    for (U8 bit : mBits)
     {
-        if(mBits[i] != AP_EMPTY)
+        if (bit != AP_EMPTY)
         {
             return false;
         }

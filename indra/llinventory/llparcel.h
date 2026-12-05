@@ -141,14 +141,11 @@ public:
 
     typedef std::map<LLUUID,LLAccessEntry> map;
 
-    LLAccessEntry()
-    :   mTime(0),
-        mFlags(0)
-    {}
+    LLAccessEntry() = default;
 
     LLUUID      mID;        // Agent ID
-    S32         mTime;      // Time (unix seconds) when entry expires
-    U32         mFlags;     // Not used - currently should always be zero
+    S32         mTime{0};   // Time (unix seconds) when entry expires
+    U32         mFlags{0};  // Not used - currently should always be zero
 };
 
 

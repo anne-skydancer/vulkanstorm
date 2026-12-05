@@ -140,7 +140,7 @@ public:
 protected:
     void                updateSettings() override;
 
-    bool                        mInitialized;
+    bool                        mInitialized{false};
 
 private:
     CycleList_t                 mDayTracks;

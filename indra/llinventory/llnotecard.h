@@ -62,8 +62,8 @@ private:
     std::vector<LLPointer<LLInventoryItem> > mItems;
     std::string mText;
     S32 mMaxText;
-    S32 mVersion;
-    S32 mEmbeddedVersion;
+    S32 mVersion{0};
+    S32 mEmbeddedVersion{0};
 };
 
 #endif /* LL_NOTECARD_H */

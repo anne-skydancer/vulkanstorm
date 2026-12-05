@@ -33,9 +33,7 @@
 #include <string_view>
 
 LLNotecard::LLNotecard(S32 max_text)
-    : mMaxText(max_text),
-      mVersion(0),
-      mEmbeddedVersion(0)
+    : mMaxText(max_text)
 {
 }
 
@@ -233,10 +231,9 @@ bool LLNotecard::exportEmbeddedItemsStream( std::ostream& out_stream )
     out_stream << "count " << written << "\n";
 
     S32 idx = 0;
-    for (std::vector<LLPointer<LLInventoryItem> >::iterator iter = mItems.begin();
-         iter != mItems.end(); ++iter)
+    for (const LLPointer<LLInventoryItem>& item_ptr : mItems)
     {
-        LLInventoryItem* item = *iter;
+        LLInventoryItem* item = item_ptr;
         if (item)
         {
             out_stream << "{\n";

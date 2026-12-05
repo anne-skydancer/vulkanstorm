@@ -497,9 +497,7 @@ public:
         LLSettingsBlender(target, initsetting, endsetting),
         mBlendSpan((F32)blend_span.value()),
         mLastUpdate(0.0f),
-        mTimeSpent(0.0f),
-        mBlendFMinDelta(MIN_BLEND_DELTA),
-        mLastBlendF(-1.0f)
+        mTimeSpent(0.0f)
     {
         mTimeStart = LLSettingsBase::Seconds(LLDate::now().secondsSinceEpoch());
         mLastUpdate = mTimeStart;
@@ -528,8 +526,8 @@ protected:
     LLSettingsBase::Seconds mLastUpdate;
     LLSettingsBase::Seconds mTimeSpent;
     LLSettingsBase::Seconds mTimeStart;
-    LLSettingsBase::BlendFactor mBlendFMinDelta;
-    LLSettingsBase::BlendFactor mLastBlendF;
+    LLSettingsBase::BlendFactor mBlendFMinDelta{MIN_BLEND_DELTA};
+    LLSettingsBase::BlendFactor mLastBlendF{-1.0f};
 };
 
 

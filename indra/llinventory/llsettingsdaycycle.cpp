@@ -125,7 +125,6 @@ static const F32 DEFAULT_MULTISLIDER_INCREMENT(0.005f);
 //=========================================================================
 LLSettingsDay::LLSettingsDay(const LLSD &data) :
     LLSettingsBase(data),
-    mInitialized(false),
     mDaySettings(LLSD::emptyMap())
 {
     mDayTracks.resize(TRACK_MAX);
@@ -153,11 +152,11 @@ LLSD& LLSettingsDay::getSettings()
 
     LLSD tracks(LLSD::emptyArray());
     
-    for (CycleList_t::const_iterator itTrack = mDayTracks.begin(); itTrack != mDayTracks.end(); ++itTrack)
+    for (const CycleTrack_t& track : mDayTracks)
     {
         LLSD trackout(LLSD::emptyArray());
 
-        for (CycleTrack_t::const_iterator itFrame = (*itTrack).begin(); itFrame != (*itTrack).end(); ++itFrame)
+        for (CycleTrack_t::const_iterator itFrame = track.begin(); itFrame != track.end(); ++itFrame)
         {
             F32 frame = (*itFrame).first;
             LLSettingsBase::ptr_t data = (*itFrame).second;
@@ -174,12 +173,12 @@ LLSD& LLSettingsDay::getSettings()
     mDaySettings[SETTING_TRACKS] = tracks;
 
     LLSD frames(LLSD::emptyMap());
-    for (std::map<std::string, LLSettingsBase::ptr_t>::iterator itFrame = in_use.begin(); itFrame != in_use.end(); ++itFrame)
+    for (const auto& [name, settings] : in_use)
     {
-        LLSD framesettings = llsd_clone((*itFrame).second->getSettings(),
+        LLSD framesettings = llsd_clone(settings->getSettings(),
             LLSDMap("*", true)(SETTING_NAME, false)(SETTING_ID, false)(SETTING_HASH, false));
 
-        frames[(*itFrame).first] = framesettings;
+        frames[name] = framesettings;
     }
     mDaySettings[SETTING_FRAMES] = frames;
 
@@ -684,9 +683,9 @@ LLSettingsDay::KeyframeList_t LLSettingsDay::getTrackKeyframes(S32 trackno)
 
     keyframes.reserve(track.size());
 
-    for (CycleTrack_t::iterator it = track.begin(); it != track.end(); ++it)
+    for (const auto& keyframe : track)
     {
-        keyframes.push_back((*it).first);
+        keyframes.push_back(keyframe.first);
     }
 
     return keyframes;

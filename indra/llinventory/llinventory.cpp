@@ -419,9 +419,7 @@ LLInventoryItem::LLInventoryItem() :
     mPermissions(),
     mAssetUUID(),
     mDescription(),
-    mSaleInfo(),
-    mInventoryType(LLInventoryType::IT_NONE),
-    mFlags(0)
+    mSaleInfo()
 {
     mCreationDate = 0;
 }
@@ -1264,8 +1262,7 @@ LLInventoryCategory::LLInventoryCategory(const LLUUID& uuid,
 {
 }
 
-LLInventoryCategory::LLInventoryCategory() :
-    mPreferredType(LLFolderType::FT_NONE)
+LLInventoryCategory::LLInventoryCategory()
 {
     mType = LLAssetType::AT_CATEGORY;
 }
