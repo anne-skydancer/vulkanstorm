@@ -110,7 +110,7 @@ public:
 
     //---------------------------------------------------------------------
     LLSettingsSky(const LLSD &data);
-    ~LLSettingsSky() override { };
+    ~LLSettingsSky() override = default;
 
     virtual ptr_t   buildClone() = 0;
 

@@ -73,9 +73,7 @@ class LLSettingsDictionary : public LLSingleton<LLSettingsDictionary>,
     void initSingleton() override;
 };
 
-LLSettingsDictionary::LLSettingsDictionary() 
-{
-}
+LLSettingsDictionary::LLSettingsDictionary() = default;
 
 void LLSettingsDictionary::initSingleton()
 {

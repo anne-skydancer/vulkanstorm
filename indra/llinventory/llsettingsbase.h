@@ -499,9 +499,7 @@ public:
         mLastUpdate = mTimeStart;
     }
 
-    ~LLSettingsBlenderTimeDelta() override
-    {
-    }
+    ~LLSettingsBlenderTimeDelta() override = default;
 
     void reset(LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition& blend_span) override
     {

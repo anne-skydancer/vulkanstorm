@@ -148,8 +148,8 @@ public:
 
 private:
     // don't instantiate or derive one of these objects
-    LLInventoryType( void );
-    ~LLInventoryType( void );
+    LLInventoryType( void ) = delete;
+    ~LLInventoryType( void ) = delete;
 };
 
 enum ScriptSubtype_t { SST_LSL = 0, SST_LUA = 1 };

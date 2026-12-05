@@ -78,7 +78,7 @@ public:
 
     //---------------------------------------------------------------------
     LLSettingsDay(const LLSD &data);
-    ~LLSettingsDay() override { };
+    ~LLSettingsDay() override = default;
 
     bool                        initialize(bool validate_frames = false);
 

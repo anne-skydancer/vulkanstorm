@@ -53,7 +53,7 @@ public:
 
     //---------------------------------------------------------------------
     LLSettingsWater(const LLSD &data);
-    ~LLSettingsWater() override { };
+    ~LLSettingsWater() override = default;
 
     virtual ptr_t   buildClone() = 0;
 
