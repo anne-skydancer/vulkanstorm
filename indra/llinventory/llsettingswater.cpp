@@ -83,14 +83,13 @@ LLSettingsWater::LLSettingsWater() :
 }
 
 //=========================================================================
-LLSD LLSettingsWater::defaults(const LLSettingsBase::TrackPosition& position)
+LLSD LLSettingsWater::defaults()
 {
     static LLSD dfltsetting;
 
     if (dfltsetting.size() == 0)
     {
-        // give the normal scale offset some variability over track time...
-        F32 normal_scale_offset = (position * 0.5f) - 0.25f;
+        const F32 normal_scale_offset = -0.25f;
 
         // Magic constants copied form defaults.xml
         dfltsetting[SETTING_BLUR_MULTIPLIER] = LLSD::Real(0.04000f);
@@ -234,7 +233,7 @@ LLSD LLSettingsWater::translateLegacySettings(LLSD legacy)
 void LLSettingsWater::blend(LLSettingsBase::ptr_t &end, F64 blendf)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    LLSettingsWater::ptr_t other = PTR_NAMESPACE::static_pointer_cast<LLSettingsWater>(end);
+    LLSettingsWater::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsWater>(end);
     if (other)
     {
         mSettingFlags |= other->mSettingFlags;
@@ -297,14 +296,6 @@ void LLSettingsWater::replaceSettings(const LLSettingsBase::ptr_t& other_water)
 
     mNextNormalMapID.setNull();
     mNextTransparentTextureID.setNull();
-}
-
-void LLSettingsWater::replaceWithWater(const LLSettingsWater::ptr_t& other)
-{
-    replaceWith(other);
-
-    mNextNormalMapID = other->mNextNormalMapID;
-    mNextTransparentTextureID = other->mNextTransparentTextureID;
 }
 
 LLSettingsWater::validation_list_t LLSettingsWater::getValidationList() const

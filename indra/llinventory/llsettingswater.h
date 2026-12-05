@@ -66,9 +66,8 @@ public:
 
     virtual void replaceSettings(LLSD settings) SETTINGS_OVERRIDE;
     virtual void replaceSettings(const LLSettingsBase::ptr_t& other_water) override;
-    void replaceWithWater(const LLSettingsWater::ptr_t& other);
 
-    static LLSD defaults(const LLSettingsBase::TrackPosition& position = 0.0f);
+    static LLSD defaults();
 
     void loadValuesFromLLSD() override;
     void saveValuesToLLSD() override;

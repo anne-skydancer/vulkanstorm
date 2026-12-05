@@ -899,7 +899,7 @@ void LLSettingsVOSky::applySpecial(void *ptarget, bool force)
     shader->uniform1f(LLShaderMgr::GAMMA, g);
 }
 
-LLSettingsSky::parammapping_t LLSettingsVOSky::getParameterMap() const
+const LLSettingsSky::parammapping_t& LLSettingsVOSky::getParameterMap() const
 {
     static parammapping_t param_map;
 
@@ -1189,20 +1189,9 @@ void LLSettingsVOWater::updateSettings()
     }
 }
 
-LLSettingsWater::parammapping_t LLSettingsVOWater::getParameterMap() const
-{
-    static parammapping_t param_map;
-
-    return param_map;
-}
-
 //=========================================================================
 LLSettingsVODay::LLSettingsVODay(const LLSD &data):
     LLSettingsDay(data)
-{}
-
-LLSettingsVODay::LLSettingsVODay():
-    LLSettingsDay()
 {}
 
 LLSettingsDay::ptr_t LLSettingsVODay::buildDay(LLSD settings)
@@ -1405,30 +1394,6 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyMessage(const LLUUID &regio
 }
 
 
-
-LLSettingsDay::ptr_t LLSettingsVODay::buildDefaultDayCycle()
-{
-    static LLSD default_settings;
-
-    if (!default_settings.size())
-    {
-        default_settings = LLSettingsDay::defaults();
-        default_settings[SETTING_NAME] = DEFAULT_SETTINGS_NAME;
-
-        LLSettingsDay::validation_list_t validations = LLSettingsDay::validationList();
-        LLSD results = LLSettingsDay::settingValidation(default_settings, validations);
-        if (!results["success"].asBoolean())
-        {
-            LL_WARNS("SETTINGS") << "Day setting validation failed!\n" << results << LL_ENDL;
-            LLSettingsDay::ptr_t();
-        }
-    }
-
-    LLSettingsDay::ptr_t dayp = std::make_shared<LLSettingsVODay>(default_settings);
-
-    dayp->initialize();
-    return dayp;
-}
 
 LLSettingsDay::ptr_t LLSettingsVODay::buildFromEnvironmentMessage(LLSD settings)
 {

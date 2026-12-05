@@ -132,15 +132,6 @@ LLSettingsDay::LLSettingsDay(const LLSD &data) :
     loadValuesFromLLSD();
 }
 
-LLSettingsDay::LLSettingsDay() :
-    LLSettingsBase(),
-    mInitialized(false),
-    mDaySettings(LLSD::emptyMap())
-{
-    mDayTracks.resize(TRACK_MAX);
-    replaceSettings(defaults());
-}
-
 //=========================================================================
 LLSD& LLSettingsDay::getSettings()
 {
@@ -411,54 +402,32 @@ bool LLSettingsDay::initialize(bool validate_frames)
 }
 
 
-//=========================================================================
 LLSD LLSettingsDay::defaults()
 {
-    static LLSD dfltsetting;
-
-    if (dfltsetting.size() == 0)
+    static const LLSD dfltsetting = []
     {
-        dfltsetting[SETTING_NAME] = DEFAULT_SETTINGS_NAME;
-        dfltsetting[SETTING_TYPE] = "daycycle";
+        const std::string water_frame_name("water:" + DEFAULT_SETTINGS_NAME);
+        const std::string sky_frame_name("sky:" + DEFAULT_SETTINGS_NAME);
 
         LLSD frames(LLSD::emptyMap());
-        LLSD waterTrack;
-        LLSD skyTrack;
+        frames[water_frame_name] = LLSettingsWater::defaults();
+        frames[sky_frame_name]   = LLSettingsSky::defaults();
 
-    
-        const U32 FRAME_COUNT = 8;
-        const F32 FRAME_STEP  = 1.0f / F32(FRAME_COUNT);
-        F32 time = 0.0f;
-        for (U32 i = 0; i < FRAME_COUNT; i++)
-        {
-            std::string name(DEFAULT_SETTINGS_NAME);
-            name += ('a' + i);
+        LLSD water_track(LLSD::emptyMap());
+        water_track[SETTING_KEYKFRAME] = 0.0f;
+        water_track[SETTING_KEYNAME]   = water_frame_name;
 
-            std::string water_frame_name("water:");
-            std::string sky_frame_name("sky:");
+        LLSD sky_track(LLSD::emptyMap());
+        sky_track[SETTING_KEYKFRAME] = 0.0f;
+        sky_track[SETTING_KEYNAME]   = sky_frame_name;
 
-            water_frame_name += name;
-            sky_frame_name   += name;
-
-            waterTrack[SETTING_KEYKFRAME] = time;
-            waterTrack[SETTING_KEYNAME]   = water_frame_name;
-
-            skyTrack[SETTING_KEYKFRAME] = time;
-            skyTrack[SETTING_KEYNAME]   = sky_frame_name;
-
-            frames[water_frame_name] = LLSettingsWater::defaults(time);
-            frames[sky_frame_name]   = LLSettingsSky::defaults(time);
-
-            time += FRAME_STEP;
-        }
-
-        LLSD tracks;
-        tracks.append(llsd::array(waterTrack));
-        tracks.append(llsd::array(skyTrack));
-
-        dfltsetting[SETTING_TRACKS] = tracks;
-        dfltsetting[SETTING_FRAMES] = frames;
-    }
+        LLSD settings;
+        settings[SETTING_NAME]   = DEFAULT_SETTINGS_NAME;
+        settings[SETTING_TYPE]   = "daycycle";
+        settings[SETTING_TRACKS] = llsd::array(llsd::array(water_track), llsd::array(sky_track));
+        settings[SETTING_FRAMES] = frames;
+        return settings;
+    }();
 
     return dfltsetting;
 }
@@ -747,13 +716,12 @@ bool LLSettingsDay::moveTrackKeyframe(S32 trackno, const LLSettingsBase::TrackPo
     {
         LLSettingsBase::ptr_t base = iter->second;
         track.erase(iter);
+        // Keyframes stay inside the day: an out-of-range position is clamped, never stored as given too.
         track[llclamp(new_frame, 0.0f, 1.0f)] = base;
-        track[new_frame] = base;
         return true;
     }
 
     return false;
-
 }
 
 bool LLSettingsDay::removeTrackKeyframe(S32 trackno, const LLSettingsBase::TrackPosition& frame)
@@ -871,7 +839,8 @@ LLSettingsDay::CycleTrack_t::value_type LLSettingsDay::getSettingsNearKeyframe(c
     if (startframe < 0.0f)
         startframe = 1.0f + startframe;
 
-    LLSettingsDay::CycleTrack_t collection = const_cast<CycleTrack_t &>(mDayTracks[track]);
+    // get_wrapping_atafter takes a mutable track; it only searches it.
+    CycleTrack_t& collection = const_cast<CycleTrack_t &>(mDayTracks[track]);
     CycleTrack_t::iterator it = get_wrapping_atafter(collection, startframe);
 
     F32 dist = get_wrapping_distance(startframe, (*it).first);

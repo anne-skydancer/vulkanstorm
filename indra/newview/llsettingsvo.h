@@ -113,7 +113,7 @@ protected:
     virtual void    applyToUniforms(void*) override;
     virtual void    applySpecial(void *, bool) override;
 
-    virtual parammapping_t getParameterMap() const override;
+    virtual const parammapping_t& getParameterMap() const override;
 
     bool m_isAdvanced = false;
     F32 mSceneLightStrength = 3.0f;
@@ -142,7 +142,6 @@ protected:
     virtual void    applyToUniforms(void*) override;
     virtual void    applySpecial(void *, bool) override;
 
-    virtual parammapping_t getParameterMap() const override;
 
 
 private:
@@ -166,7 +165,6 @@ public:
     static ptr_t buildFromLegacyPreset(const std::string &name, const std::string &path, const LLSD &oldsettings, LLSD &messages);
     static ptr_t buildFromLegacyPresetFile(const std::string &name, const std::string &path, LLSD &messages);
     static ptr_t    buildFromLegacyMessage(const LLUUID &regionId, LLSD daycycle, LLSD skys, LLSD water);
-    static ptr_t    buildDefaultDayCycle();
     static ptr_t    buildFromEnvironmentMessage(LLSD settings);
     static void     buildFromOtherSetting(LLSettingsBase::ptr_t settings, asset_built_fn cb);
     virtual ptr_t   buildClone() SETTINGS_OVERRIDE;
@@ -178,9 +176,6 @@ public:
     virtual LLSettingsWaterPtr_t    getDefaultWater() const override;
     virtual LLSettingsSkyPtr_t      buildSky(LLSD) const override;
     virtual LLSettingsWaterPtr_t    buildWater(LLSD) const override;
-
-protected:
-    LLSettingsVODay();
 
 private:
     static void     combineIntoDayCycle(LLSettingsDay::ptr_t, LLSettingsBase::ptr_t, asset_built_fn);

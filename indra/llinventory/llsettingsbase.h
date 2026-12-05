@@ -83,7 +83,7 @@ public:
         DefaultParam(S32 key, const LLSD& value) : mShaderKey(key), mDefaultValue(value) {}
         DefaultParam() : mShaderKey(-1) {}
         S32 getShaderKey() const { return mShaderKey; }
-        const LLSD getDefaultValue() const { return mDefaultValue; }
+        const LLSD& getDefaultValue() const { return mDefaultValue; }
 
     private:
         S32 mShaderKey;
@@ -302,17 +302,12 @@ public:
         bool        isRequired() const { return mRequired; }
         LLSD::Type  getType() const { return mType; }
 
-        bool        verify(LLSD &data, U32 flags);
+        bool        verify(LLSD &data, U32 flags) const;
 
         // Some basic verifications
-        static bool verifyColor(LLSD &value, U32 flags);
-        static bool verifyVector(LLSD &value, U32 flags, S32 length);
         static bool verifyVectorMinMax(LLSD &value, U32 flags, LLSD minvals, LLSD maxvals);
-        static bool verifyVectorNormalized(LLSD &value, U32 flags, S32 length);
-        static bool verifyQuaternion(LLSD &value, U32 flags);
         static bool verifyQuaternionNormal(LLSD &value, U32 flags);
         static bool verifyFloatRange(LLSD &value, U32 flags, LLSD range);
-        static bool verifyIntegerRange(LLSD &value, U32 flags, LLSD range);
         static bool verifyStringLength(LLSD &value, U32 flags, S32 length);
 
     private:
@@ -324,7 +319,7 @@ public:
     };
     typedef std::vector<Validator> validation_list_t;
 
-    static LLSD settingValidation(LLSD &settings, validation_list_t &validations, bool partial = false);
+    static LLSD settingValidation(LLSD &settings, const validation_list_t &validations, bool partial = false);
 
     inline void setAssetId(LLUUID value)
     {   // note that this skips setLLSD
@@ -365,11 +360,11 @@ protected:
     /// when lerping between settings, some may require special handling.
     /// Get a list of these key to be skipped by the default settings lerp.
     /// (handling should be performed in the override of lerpSettings.
-    virtual stringset_t getSkipInterpolateKeys() const;
+    virtual const stringset_t& getSkipInterpolateKeys() const;
 
     // A list of settings that represent quaternions and should be slerped
     // rather than lerped.
-    virtual stringset_t getSlerpKeys() const { return stringset_t(); }
+    virtual const stringset_t& getSlerpKeys() const;
 
     virtual validation_list_t getValidationList() const = 0;
 
@@ -377,17 +372,11 @@ protected:
     virtual void applyToUniforms(void *) { };
     virtual void applySpecial(void*, bool force = false) { };
 
-    virtual parammapping_t getParameterMap() const { return parammapping_t(); }
+    virtual const parammapping_t& getParameterMap() const;
 
     inline void setBlendFactor(BlendFactor blendfactor)
     {
         mBlendedFactor = blendfactor;
-    }
-
-    virtual void replaceWith(const LLSettingsBase::ptr_t other)
-    {
-        replaceSettings(other);
-        setBlendFactor(other->getBlendFactor());
     }
 
     virtual void loadValuesFromLLSD();
@@ -438,7 +427,7 @@ public:
     virtual void reset( LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition&)
     {
         // note: the 'span' reset parameter is unused by the base class.
-        if (!mInitial)
+        if (!initsetting)
             LL_WARNS("BLENDER") << "Reseting blender with empty initial setting. Expect badness in the future." << LL_ENDL;
 
         mInitial = initsetting;
@@ -447,7 +436,7 @@ public:
         if (!mFinal)
             mFinal = mInitial;
 
-        if (mTarget)
+        if (mTarget && mInitial)
             mTarget->replaceSettings(mInitial->getSettings());
     }
 

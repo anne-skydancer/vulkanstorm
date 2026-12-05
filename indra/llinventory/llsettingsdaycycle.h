@@ -95,6 +95,7 @@ public:
     // Settings status
     virtual void                blend(LLSettingsBase::ptr_t &other, F64 mix) SETTINGS_OVERRIDE;
 
+    // A default day: one water and one sky frame at the start of the day.
     static LLSD                 defaults();
 
     //---------------------------------------------------------------------
@@ -137,8 +138,6 @@ public:
     static LLUUID GetDefaultAssetId();
 
 protected:
-    LLSettingsDay();
-
     virtual void                updateSettings() SETTINGS_OVERRIDE;
 
     bool                        mInitialized;

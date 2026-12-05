@@ -328,10 +328,9 @@ LLSD LLSettingsBase::interpolateSDValue(const std::string& key_name, const LLSD 
 
     if (other_value.type() != setting_type)
     {
-        // The data type mismatched between this and other. Hard switch when we pass the break point
-        // but issue a warning.
+        // The data type mismatched between this and other. The value is still blended by its own
+        // type below (a missing number blends towards zero), but issue a warning.
         LL_WARNS("SETTINGS") << "Setting lerp between mismatched types for '" << key_name << "'." << LL_ENDL;
-        new_value = (mix > BREAK_POINT) ? other_value : value;
     }
 
     switch (setting_type)
@@ -393,17 +392,22 @@ LLSD LLSettingsBase::interpolateSDValue(const std::string& key_name, const LLSD 
     return new_value;
 }
 
-LLSettingsBase::stringset_t LLSettingsBase::getSkipInterpolateKeys() const
+const LLSettingsBase::stringset_t& LLSettingsBase::getSkipInterpolateKeys() const
 {
-    static stringset_t skipSet;
-
-    if (skipSet.empty())
-    {
-        skipSet.insert(SETTING_FLAGS);
-        skipSet.insert(SETTING_HASH);
-    }
-
+    static const stringset_t skipSet{ SETTING_FLAGS, SETTING_HASH };
     return skipSet;
+}
+
+const LLSettingsBase::parammapping_t& LLSettingsBase::getParameterMap() const
+{
+    static const parammapping_t noDefaults;
+    return noDefaults;
+}
+
+const LLSettingsBase::stringset_t& LLSettingsBase::getSlerpKeys() const
+{
+    static const stringset_t noSlerps;
+    return noSlerps;
 }
 
 LLSD& LLSettingsBase::getSettings()
@@ -457,7 +461,7 @@ bool LLSettingsBase::validate()
     return result["success"].asBoolean();
 }
 
-LLSD LLSettingsBase::settingValidation(LLSD &settings, validation_list_t &validations, bool partial)
+LLSD LLSettingsBase::settingValidation(LLSD &settings, const validation_list_t &validations, bool partial)
 {
     static Validator  validateName(SETTING_NAME, false, LLSD::TypeString, boost::bind(&Validator::verifyStringLength, _1, _2, 63));
     static Validator  validateId(SETTING_ID, false, LLSD::TypeUUID);
@@ -519,7 +523,7 @@ LLSD LLSettingsBase::settingValidation(LLSD &settings, validation_list_t &valida
     validated.insert(validateFlags.getName());
 
     // Fields for specific settings.
-    for (validation_list_t::iterator itv = validations.begin(); itv != validations.end(); ++itv)
+    for (validation_list_t::const_iterator itv = validations.begin(); itv != validations.end(); ++itv)
     {
 #ifdef VALIDATION_DEBUG
         LLSD oldvalue;
@@ -575,7 +579,7 @@ LLSD LLSettingsBase::settingValidation(LLSD &settings, validation_list_t &valida
 
 //=========================================================================
 
-bool LLSettingsBase::Validator::verify(LLSD &data, U32 flags)
+bool LLSettingsBase::Validator::verify(LLSD &data, U32 flags) const
 {
     if (!data.has(mName) || (data.has(mName) && data[mName].isUndefined()))
     {
@@ -607,59 +611,6 @@ bool LLSettingsBase::Validator::verify(LLSD &data, U32 flags)
     return true;
 }
 
-bool LLSettingsBase::Validator::verifyColor(LLSD &value, U32)
-{
-    return (value.size() == 3 || value.size() == 4);
-}
-
-bool LLSettingsBase::Validator::verifyVector(LLSD &value, U32, S32 length)
-{
-    return (value.size() == length);
-}
-
-bool LLSettingsBase::Validator::verifyVectorNormalized(LLSD &value, U32, S32 length)
-{
-    if (value.size() != length)
-        return false;
-
-    LLSD newvector;
-
-    switch (length)
-    {
-    case 2:
-    {
-        LLVector2 vect(value);
-
-        if (is_approx_equal(vect.normalize(), 1.0f))
-            return true;
-        newvector = vect.getValue();
-        break;
-    }
-    case 3:
-    {
-        LLVector3 vect(value);
-
-        if (is_approx_equal(vect.normalize(), 1.0f))
-            return true;
-        newvector = vect.getValue();
-        break;
-    }
-    case 4:
-    {
-        LLVector4 vect(value);
-
-        if (is_approx_equal(vect.normalize(), 1.0f))
-            return true;
-        newvector = vect.getValue();
-        break;
-    }
-    default:
-        return false;
-    }
-
-    return true;
-}
-
 bool LLSettingsBase::Validator::verifyVectorMinMax(LLSD &value, U32, LLSD minvals, LLSD maxvals)
 {
     for (S32 index = 0; index < value.size(); ++index)
@@ -681,11 +632,6 @@ bool LLSettingsBase::Validator::verifyVectorMinMax(LLSD &value, U32, LLSD minval
     }
 
     return true;
-}
-
-bool LLSettingsBase::Validator::verifyQuaternion(LLSD &value, U32)
-{
-    return (value.size() == 4);
 }
 
 bool LLSettingsBase::Validator::verifyQuaternionNormal(LLSD &value, U32)
@@ -717,19 +663,6 @@ bool LLSettingsBase::Validator::verifyFloatRange(LLSD &value, U32, LLSD range)
         return true;
 
     value = LLSD::Real(clampedval);
-    return true;
-}
-
-bool LLSettingsBase::Validator::verifyIntegerRange(LLSD &value, U32, LLSD range)
-{
-    S32 ival = value.asInteger();
-
-    S32 clampedval = llclamp(LLSD::Integer(ival), range[0].asInteger(), range[1].asInteger());
-
-    if (clampedval == ival)
-        return true;
-
-    value = LLSD::Integer(clampedval);
     return true;
 }
 
@@ -788,11 +721,13 @@ F64 LLSettingsBlender::setBlendFactor(const LLSettingsBase::BlendFactor& blendf_
 void LLSettingsBlender::triggerComplete()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    if (mTarget)
-        mTarget->replaceSettings(mFinal);
     LLSettingsBlender::ptr_t hold = shared_from_this();   // prevents this from deleting too soon
-    mTarget->update();
-    mOnFinished(shared_from_this());
+    if (mTarget)
+    {
+        mTarget->replaceSettings(mFinal);
+        mTarget->update();
+    }
+    mOnFinished(hold);
 }
 
 //-------------------------------------------------------------------------
