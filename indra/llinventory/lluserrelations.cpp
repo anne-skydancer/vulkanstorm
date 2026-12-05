@@ -29,10 +29,6 @@
 #include "linden_common.h"
 #include "lluserrelations.h"
 
-// static
-const U8 LLRelationship::GRANTED_VISIBLE_MASK = LLRelationship::GRANT_MODIFY_OBJECTS | LLRelationship::GRANT_MAP_LOCATION;
-const LLRelationship LLRelationship::DEFAULT_RELATIONSHIP = LLRelationship(GRANT_ONLINE_STATUS, GRANT_ONLINE_STATUS, false);
-
 LLRelationship::LLRelationship() :
     mGrantToAgent(0),
     mGrantFromAgent(0),
@@ -93,20 +89,3 @@ void LLRelationship::revokeRights(S32 to_agent, S32 from_agent)
     mGrantFromAgent &= ~from_agent;
     mChangeSerialNum++;
 }
-
-
-
-/*
-bool LLGrantedRights::getNextRights(
-    LLUUID& agent_id,
-    S32& to_agent,
-    S32& from_agent) const
-{
-    rights_map_t::const_iterator iter = mRights.upper_bound(agent_id);
-    if(iter == mRights.end()) return false;
-    agent_id = (*iter).first;
-    to_agent = (*iter).second.mToAgent;
-    from_agent = (*iter).second.mFromAgent;
-    return true;
-}
-*/

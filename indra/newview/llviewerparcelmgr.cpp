@@ -1799,7 +1799,8 @@ void LLViewerParcelMgr::processParcelProperties(LLMessageSystem *msg, void **use
         parcel->setAABBMax(aabb_max);
 
         parcel->setAuctionID(auction_id);
-        parcel->setOwnershipStatus((LLParcel::EOwnershipStatus)status);
+        // An unknown byte is no status at all, never an out-of-range enumerator.
+        parcel->setOwnershipStatus(status < LLParcel::OS_COUNT ? (LLParcel::EOwnershipStatus)status : LLParcel::OS_NONE);
 
         parcel->setSimWideMaxPrimCapacity(sw_max_prims);
         parcel->setSimWidePrimCount(sw_total_prims);

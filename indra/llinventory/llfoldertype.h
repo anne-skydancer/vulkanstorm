@@ -36,7 +36,7 @@ class LL_COMMON_API LLFolderType
 {
 public:
     // ! BACKWARDS COMPATIBILITY ! Folder type enums must match asset type enums.
-    enum EType
+    enum EType : S32
     {
         FT_TEXTURE = 0,
 
@@ -126,8 +126,8 @@ public:
     static LLSD getTypeNames();
 
 protected:
-    LLFolderType() {}
-    ~LLFolderType() {}
+    LLFolderType() = default;
+    ~LLFolderType() = default;
 };
 
 #endif // LL_LLFOLDERTYPE_H

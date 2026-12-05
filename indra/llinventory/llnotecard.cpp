@@ -27,17 +27,17 @@
 #include "linden_common.h"
 #include "llnotecard.h"
 #include "llstreamtools.h"
+#include "lllegacyparse.h"
+
+#include <algorithm>
+#include <string_view>
 
 LLNotecard::LLNotecard(S32 max_text)
-    : mMaxText(max_text),
-      mVersion(0),
-      mEmbeddedVersion(0)
+    : mMaxText(max_text)
 {
 }
 
-LLNotecard::~LLNotecard()
-{
-}
+LLNotecard::~LLNotecard() = default;
 
 bool LLNotecard::importEmbeddedItemsStream(std::istream& str)
 {
@@ -51,71 +51,77 @@ bool LLNotecard::importEmbeddedItemsStream(std::istream& str)
     //          }
     //      }
 
-    S32 i;
     S32 count = 0;
 
     str >> std::ws >> "LLEmbeddedItems version" >> mEmbeddedVersion >> "\n";
     if (str.fail())
     {
         LL_WARNS() << "Invalid Linden text file header" << LL_ENDL;
-        goto import_file_failed;
+        return false;
     }
 
     if( 1 != mEmbeddedVersion )
     {
         LL_WARNS() << "Invalid LLEmbeddedItems version: " << mEmbeddedVersion << LL_ENDL;
-        goto import_file_failed;
+        return false;
     }
 
     str >> std::ws >> "{\n";
     if(str.fail())
     {
         LL_WARNS() << "Invalid Linden text file format: missing {" << LL_ENDL;
-        goto import_file_failed;
+        return false;
     }
 
     str >> std::ws >> "count " >> count >> "\n";
     if(str.fail())
     {
         LL_WARNS() << "Invalid LLEmbeddedItems count" << LL_ENDL;
-        goto import_file_failed;
+        return false;
     }
 
     if((count < 0))
     {
         LL_WARNS() << "Invalid LLEmbeddedItems count value: " << count << LL_ENDL;
-        goto import_file_failed;
+        return false;
     }
 
-    for(i = 0; i < count; i++)
+    for (S32 i = 0; i < count; ++i)
     {
         str >> std::ws >> "{\n";
         if(str.fail())
         {
             LL_WARNS() << "Invalid LLEmbeddedItems file format: missing {" << LL_ENDL;
-            goto import_file_failed;
+            return false;
         }
 
+        // The number is informational: an item's position in the file is the index the
+        // text refers to, as in every other viewer.
         U32 index = 0;
         str >> std::ws >> "ext char index " >> index >> "\n";
         if(str.fail())
         {
             LL_WARNS() << "Invalid LLEmbeddedItems file format: missing ext char index" << LL_ENDL;
-            goto import_file_failed;
+            return false;
+        }
+        if (index != static_cast<U32>(i))
+        {
+            LL_WARNS() << "LLEmbeddedItems item " << i << " is numbered " << index
+                       << ": the position in the file is used" << LL_ENDL;
         }
 
         str >> std::ws >> "inv_item\t0\n";
         if(str.fail())
         {
             LL_WARNS() << "Invalid LLEmbeddedItems file format: missing inv_item" << LL_ENDL;
-            goto import_file_failed;
+            return false;
         }
 
         LLPointer<LLInventoryItem> item = new LLInventoryItem;
         if (!item->importLegacyStream(str))
         {
             LL_INFOS() << "notecard import failed" << LL_ENDL;
-            goto import_file_failed;
+            return false;
         }
         mItems.push_back(item);
 
@@ -123,7 +129,7 @@ bool LLNotecard::importEmbeddedItemsStream(std::istream& str)
         if(str.fail())
         {
             LL_WARNS() << "Invalid LLEmbeddedItems file format: missing }" << LL_ENDL;
-            goto import_file_failed;
+            return false;
         }
     }
 
@@ -131,13 +137,10 @@ bool LLNotecard::importEmbeddedItemsStream(std::istream& str)
     if(str.fail())
     {
         LL_WARNS() << "Invalid LLEmbeddedItems file format: missing }" << LL_ENDL;
-        goto import_file_failed;
+        return false;
     }
 
     return true;
-
-    import_file_failed:
-    return false;
 }
 
 bool LLNotecard::importStream(std::istream& str)
@@ -192,8 +195,17 @@ bool LLNotecard::importStream(std::istream& str)
     }
     line_buf[STD_STRING_STR_LEN] = '\0';
 
+    // As sscanf("Text length %d") read it: each space matched any run of white space, including none.
+    std::string_view length_line(line_buf);
     S32 text_len = 0;
-    if( 1 != sscanf(line_buf, "Text length %d", &text_len) )
+    bool length_ok = length_line.starts_with("Text");
+    if (length_ok)
+    {
+        length_line = LLLegacyParse::skip_space(length_line.substr(4));
+        length_ok = length_line.starts_with("length")
+            && LLLegacyParse::read_s32(length_line.substr(6), text_len);
+    }
+    if (!length_ok)
     {
         LL_WARNS() << "Invalid Linden text length field" << LL_ENDL;
         return false;
@@ -205,26 +217,18 @@ bool LLNotecard::importStream(std::istream& str)
         return false;
     }
 
-    bool success = true;
-
-    char* text = new char[text_len + 1];
-    fullread(str, text, text_len);
-    if(str.fail())
+    std::string text(text_len, '\0');
+    fullread(str, text.data(), text_len);
+    if (str.fail())
     {
         LL_WARNS() << "Invalid Linden text: text shorter than text length: " << text_len << LL_ENDL;
-        success = false;
-    }
-    text[text_len] = '\0';
-
-    if(success)
-    {
-        // Actually set the text
-        mText = std::string(text);
+        return false;
     }
 
-    delete[] text;
-
-    return success;
+    // The text ends at its first NUL, as it always has.
+    text.resize(std::min(text.find('\0'), text.size()));
+    mText = std::move(text);
+    return true;
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -234,13 +238,18 @@ bool LLNotecard::exportEmbeddedItemsStream( std::ostream& out_stream )
     out_stream << "LLEmbeddedItems version 1\n";
     out_stream << "{\n";
 
-    out_stream << llformat("count %d\n", mItems.size() );
+    // Only the items that exist are written, so only they are counted: the
+    // reader expects exactly "count" item blocks.
+    const auto written = std::count_if(mItems.begin(), mItems.end(),
+                                       [](const LLPointer<LLInventoryItem>& item) { return item.notNull(); });
+    out_stream << "count " << written << "\n";
 
+    // The reader takes an item's position in the file as its index, so the written
+    // numbers count the blocks written.
     S32 idx = 0;
-    for (std::vector<LLPointer<LLInventoryItem> >::iterator iter = mItems.begin();
-         iter != mItems.end(); ++iter)
+    for (const LLPointer<LLInventoryItem>& item_ptr : mItems)
     {
-        LLInventoryItem* item = *iter;
+        LLInventoryItem* item = item_ptr;
         if (item)
         {
             out_stream << "{\n";
@@ -250,8 +259,12 @@ bool LLNotecard::exportEmbeddedItemsStream( std::ostream& out_stream )
                 return false;
             }
             out_stream << "}\n";
+            ++idx;
         }
-        ++idx;
+        else
+        {
+            LL_WARNS() << "Notecard embedded item is missing: the items after it move up" << LL_ENDL;
+        }
     }
 
     out_stream << "}\n";
@@ -269,7 +282,7 @@ bool LLNotecard::exportStream( std::ostream& out_stream )
         return false;
     }
 
-    out_stream << llformat("Text length %d\n", mText.length() );
+    out_stream << "Text length " << mText.length() << "\n";
     out_stream << mText;
     out_stream << "}\n";
 

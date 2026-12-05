@@ -455,9 +455,13 @@ void copy_inventory_category(LLInventoryModel* model,
                              bool move_no_copy_items)
 {
     // Create the initial folder
-    inventory_func_type func = [model, cat, root_copy_id, move_no_copy_items](const LLUUID& new_id)
+    inventory_func_type func = [model, cat_id = cat->getUUID(), root_copy_id, move_no_copy_items](const LLUUID& new_id)
     {
-        copy_inventory_category_content(new_id, model, cat, root_copy_id, move_no_copy_items);
+        // The source may have been purged before the new folder exists.
+        if (LLViewerInventoryCategory* src = model->getCategory(cat_id))
+        {
+            copy_inventory_category_content(new_id, model, src, root_copy_id, move_no_copy_items);
+        }
     };
     LLFolderType::EType type = LLFolderType::FT_NONE;
     if (cat->getPreferredType() == LLFolderType::FT_OUTFIT)
@@ -476,9 +480,12 @@ void copy_inventory_category(LLInventoryModel* model,
                              inventory_func_type callback)
 {
     // Create the initial folder
-    inventory_func_type func = [model, cat, root_copy_id, move_no_copy_items, callback](const LLUUID &new_id)
+    inventory_func_type func = [model, cat_id = cat->getUUID(), root_copy_id, move_no_copy_items, callback](const LLUUID &new_id)
     {
-        copy_inventory_category_content(new_id, model, cat, root_copy_id, move_no_copy_items);
+        if (LLViewerInventoryCategory* src = model->getCategory(cat_id))
+        {
+            copy_inventory_category_content(new_id, model, src, root_copy_id, move_no_copy_items);
+        }
         if (callback)
         {
             callback(new_id);
@@ -495,9 +502,12 @@ void copy_inventory_category(LLInventoryModel* model,
     LLPointer<LLInventoryCallback> callback)
 {
     // Create the initial folder
-    inventory_func_type func = [model, cat, root_copy_id, move_no_copy_items, callback](const LLUUID& new_id)
+    inventory_func_type func = [model, cat_id = cat->getUUID(), root_copy_id, move_no_copy_items, callback](const LLUUID& new_id)
     {
-        copy_inventory_category_content(new_id, model, cat, root_copy_id, move_no_copy_items);
+        if (LLViewerInventoryCategory* src = model->getCategory(cat_id))
+        {
+            copy_inventory_category_content(new_id, model, src, root_copy_id, move_no_copy_items);
+        }
         if (callback)
         {
             callback.get()->fire(new_id);
@@ -524,6 +534,10 @@ void copy_inventory_category_content(const LLUUID& new_cat_uuid, LLInventoryMode
     LLInventoryModel::cat_array_t* cat_array;
     LLInventoryModel::item_array_t* item_array;
     gInventory.getDirectDescendentsOf(cat->getUUID(), cat_array, item_array);
+    if (!cat_array || !item_array)
+    {
+        return;
+    }
 
     // If root_copy_id is null, tell the marketplace model we'll be waiting for new items to be copied over for this folder
     if (root_copy_id.isNull())
@@ -2608,17 +2622,28 @@ void ungroup_folder_items(const LLUUID& folder_id)
     LLSD args;
     args["FOLDER_NAME"] = inv_cat->getName();
     LLNotificationsUtil::add("UngroupFolder", args, LLSD(),
-        [inv_cat](const LLSD& notification, const LLSD& response)
+        [folder_id](const LLSD& notification, const LLSD& response)
     {
         S32 opt = LLNotificationsUtil::getSelectedOption(notification, response);
         if (opt == 1)
             return;
     // </FS:Ansariel>
 
-    const LLUUID &new_cat_uuid = inv_cat->getParentUUID();
+    // The dialog is answered later: look the folder up again, it may be gone.
+    LLInventoryCategory* inv_cat = gInventory.getCategory(folder_id);
+    if (!inv_cat || LLFolderType::lookupIsProtectedType(inv_cat->getPreferredType()))
+    {
+        return;
+    }
+
+    const LLUUID new_cat_uuid = inv_cat->getParentUUID();
     LLInventoryModel::cat_array_t* cat_array;
     LLInventoryModel::item_array_t* item_array;
-    gInventory.getDirectDescendentsOf(inv_cat->getUUID(), cat_array, item_array);
+    gInventory.getDirectDescendentsOf(folder_id, cat_array, item_array);
+    if (!cat_array || !item_array)
+    {
+        return;
+    }
     LLInventoryModel::cat_array_t cats = *cat_array;
     LLInventoryModel::item_array_t items = *item_array;
 
@@ -2636,7 +2661,7 @@ void ungroup_folder_items(const LLUUID& folder_id)
             gInventory.changeItemParent(item, new_cat_uuid, false);
         }
     }
-    gInventory.removeCategory(inv_cat->getUUID());
+    gInventory.removeCategory(folder_id);
     gInventory.notifyObservers();
 
     }); // <FS:Ansariel> FIRE-32736: Add confirmation before ungrouping folder

@@ -32,12 +32,13 @@
 // library includes
 #include "message.h"
 #include "llsd.h"
+#include "lllegacyparse.h"
+
+#include <memory>
 
 ///----------------------------------------------------------------------------
 /// Class LLPermissions
 ///----------------------------------------------------------------------------
-
-const LLPermissions LLPermissions::DEFAULT;
 
 bool LLPermissions::sIsInOpenSim = false; // <FS:TJ/> [FIRE-36028] Fix OpenSim object permissions
 
@@ -283,26 +284,6 @@ bool LLPermissions::setOwnerAndGroup(
     return allowed;
 }
 
-//Fix for DEV-33917, last owner isn't used much and has little impact on
-//permissions so it's reasonably safe to do this, however, for now,
-//limiting the functionality of this routine to objects which are
-//group owned.
-void LLPermissions::setLastOwner(const LLUUID& last_owner)
-{
-    if (isGroupOwned())
-        mLastOwner = last_owner;
-}
-
-
-// only call this if you know what you're doing
-// there are usually perm-bit consequences when the
-// ownerhsip changes
-void LLPermissions::yesReallySetOwner(const LLUUID& owner, bool group_owned)
-{
-    mOwner = owner;
-    mIsGroupOwned = group_owned;
-}
-
 bool LLPermissions::deedToGroup(const LLUUID& agent, const LLUUID& group)
 {
     if(group.notNull() && (agent.isNull() || ((group == mGroup)
@@ -501,25 +482,6 @@ bool LLPermissions::allowOperationBy(PermissionBit op, const LLUUID& requester, 
 }
 
 //
-// LLSD support for HTTP messages.
-//
-LLSD LLPermissions::packMessage() const
-{
-    LLSD result;
-    result["creator-id"]    = mCreator;
-    result["owner-id"]      = mOwner;
-    result["group-id"]      = mGroup;
-
-    result["base-mask"]     =   (S32)mMaskBase;
-    result["owner-mask"]    =   (S32)mMaskOwner;
-    result["group-mask"]    =   (S32)mMaskGroup;
-    result["everyone-mask"] =   (S32)mMaskEveryone;
-    result["next-owner-mask"]=  (S32)mMaskNextOwner;
-    result["group-owned"]   = (bool)mIsGroupOwned;
-    return result;
-}
-
-//
 // Messaging support
 //
 void LLPermissions::packMessage(LLMessageSystem* msg) const
@@ -534,20 +496,6 @@ void LLPermissions::packMessage(LLMessageSystem* msg) const
     msg->addU32Fast(_PREHASH_EveryoneMask,  mMaskEveryone );
     msg->addU32Fast(_PREHASH_NextOwnerMask, mMaskNextOwner );
     msg->addBOOLFast(_PREHASH_GroupOwned, mIsGroupOwned);
-}
-
-void LLPermissions::unpackMessage(LLSD perms)
-{
-    mCreator    =   perms["creator-id"];
-    mOwner  =   perms["owner-id"];
-    mGroup  =   perms["group-id"];
-
-    mMaskBase   =   (U32)perms["base-mask"].asInteger();
-    mMaskOwner  =   (U32)perms["owner-mask"].asInteger();
-    mMaskGroup  =   (U32)perms["group-mask"].asInteger();
-    mMaskEveryone   =   (U32)perms["everyone-mask"].asInteger();
-    mMaskNextOwner  =   (U32)perms["next-owner-mask"].asInteger();
-    mIsGroupOwned   =   perms["group-owned"].asBoolean();
 }
 
 void LLPermissions::unpackMessage(LLMessageSystem* msg, const char* block, S32 block_num)
@@ -581,26 +529,24 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
     init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
     const S32 BUFSIZE = 16384;
 
-    // *NOTE: Changing the buffer size will require changing the scanf
-    // calls below.
-    char buffer[BUFSIZE];   /* Flawfinder: ignore */
+    // The line buffer is on the heap: it is too large for the stack. The
+    // scanf widths below follow the keyword and value buffer sizes.
+    std::unique_ptr<char[]> buffer = std::make_unique_for_overwrite<char[]>(BUFSIZE);
     char keyword[256];  /* Flawfinder: ignore */
     char valuestr[256]; /* Flawfinder: ignore */
-    char uuid_str[256]; /* Flawfinder: ignore */
     U32 mask = 0;
 
-    keyword[0]  = '\0';
-    valuestr[0] = '\0';
-    uuid_str[0] = '\0';
+    bool closed = false;
 
     while (input_stream.good())
     {
-        input_stream.getline(buffer, BUFSIZE);
+        buffer[0] = '\0';
+        input_stream.getline(buffer.get(), BUFSIZE);
         // Each line is parsed on its own; a line that does not parse is absent.
         keyword[0] = '\0';
         valuestr[0] = '\0';
         S32 fields = sscanf( /* Flawfinder: ignore */
-            buffer,
+            buffer.get(),
             " %255s %255s",
             keyword, valuestr);
         if (fields < 1)
@@ -614,6 +560,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         if (!strcmp("}",keyword))
         {
+            closed = true;
             break;
         }
         else if (fields < 2 && !is_legacy_mask_keyword(keyword))
@@ -624,7 +571,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         else if (!strcmp("creator_mask", keyword))
         {
             // legacy support for "creator" masks
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskBase = mask;
                 fixFairUse();
@@ -637,7 +584,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("base_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskBase = mask;
                 //fixFairUse();
@@ -650,7 +597,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("owner_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskOwner = mask;
             }
@@ -662,7 +609,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("group_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskGroup = mask;
             }
@@ -674,7 +621,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("everyone_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskEveryone = mask;
             }
@@ -686,7 +633,7 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("next_owner_mask", keyword))
         {
-            if (1 == sscanf(valuestr, "%x", &mask))
+            if (LLLegacyParse::read_hex_u32(valuestr, mask))
             {
                 mMaskNextOwner = mask;
             }
@@ -698,36 +645,43 @@ bool LLPermissions::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("creator_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mCreator.set(uuid_str);
+            mCreator.set(valuestr);
         }
         else if (!strcmp("owner_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mOwner.set(uuid_str);
+            mOwner.set(valuestr);
         }
         else if (!strcmp("last_owner_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mLastOwner.set(uuid_str);
+            mLastOwner.set(valuestr);
         }
         else if (!strcmp("group_id", keyword))
         {
-            sscanf(valuestr, "%255s", uuid_str);    /* Flawfinder: ignore */
-            mGroup.set(uuid_str);
+            mGroup.set(valuestr);
         }
         else if (!strcmp("group_owned", keyword))
         {
-            if (1 == sscanf(valuestr, "%d", &mask))
+            S32 group_owned = 0;
+            if (LLLegacyParse::read_s32(valuestr, group_owned))
             {
-                if(mask) mIsGroupOwned = true;
-                else mIsGroupOwned = false;
+                mIsGroupOwned = (group_owned != 0);
             }
         }
         else
         {
             LL_INFOS() << "unknown keyword " << keyword << " in permissions import" << LL_ENDL;
         }
+    }
+    if (!closed)
+    {
+        // A block cut short (end of data, or a line too long to read) must not
+        // keep the wide defaults of init().
+        mMaskBase = PERM_NONE;
+        mMaskOwner = PERM_NONE;
+        mMaskGroup = PERM_NONE;
+        mMaskEveryone = PERM_NONE;
+        mMaskNextOwner = PERM_NONE;
+        return false;
     }
     fix();
     return true;
@@ -896,14 +850,12 @@ std::ostream& operator<<(std::ostream &s, const LLPermissions &perm)
 /// Class LLAggregatePermissions
 ///----------------------------------------------------------------------------
 
-const LLAggregatePermissions LLAggregatePermissions::empty;
-
 
 LLAggregatePermissions::LLAggregatePermissions()
 {
-    for(S32 i = 0; i < PI_COUNT; ++i)
+    for (U8& bit : mBits)
     {
-        mBits[i] = AP_EMPTY;
+        bit = AP_EMPTY;
     }
 }
 
@@ -933,9 +885,9 @@ U8 LLAggregatePermissions::getU8() const
 
 bool LLAggregatePermissions::isEmpty() const
 {
-    for(S32 i = 0; i < PI_END; ++i)
+    for (U8 bit : mBits)
     {
-        if(mBits[i] != AP_EMPTY)
+        if (bit != AP_EMPTY)
         {
             return false;
         }

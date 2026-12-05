@@ -31,7 +31,6 @@
 #include "lltrace.h"
 #include "llfasttimer.h"
 #include "v3colorutil.h"
-#include <boost/bind.hpp>
 
 
 //=========================================================================
@@ -152,252 +151,158 @@ const F32 LLSettingsSky::DOME_RADIUS(15000.f);
 namespace
 {
 
-LLSettingsSky::validation_list_t legacyHazeValidationList()
+const LLSettingsSky::validation_list_t& legacyHazeValidationList()
 {
-    static LLSettingsBase::validation_list_t legacyHazeValidation;
-    if (legacyHazeValidation.empty())
+    static const LLSettingsBase::validation_list_t validation
     {
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_AMBIENT,             false,  LLSD::TypeArray,
-            boost::bind(&LLSettingsBase::Validator::verifyVectorMinMax, _1, _2,
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_AMBIENT,             false,  LLSD::TypeArray,
+            LLSettingsBase::Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(3.0f, 3.0f, 3.0f, "*"))));
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_BLUE_DENSITY,        false,  LLSD::TypeArray,
-            boost::bind(&LLSettingsBase::Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(3.0f, 3.0f, 3.0f, "*"))),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_BLUE_DENSITY,        false,  LLSD::TypeArray,
+            LLSettingsBase::Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(3.0f, 3.0f, 3.0f, "*"))));
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_BLUE_HORIZON,        false,  LLSD::TypeArray,
-            boost::bind(&LLSettingsBase::Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(3.0f, 3.0f, 3.0f, "*"))),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_BLUE_HORIZON,        false,  LLSD::TypeArray,
+            LLSettingsBase::Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(3.0f, 3.0f, 3.0f, "*"))));
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_HAZE_DENSITY,        false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 5.0f))));
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_HAZE_HORIZON,        false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 5.0f))));
-        // <FS:Beq> FIRE-29682 Allow full range density multipliers
-        // legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_MULTIPLIER,  false,  LLSD::TypeReal,
-            // boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0001f, 2.0f))));
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_MULTIPLIER,  false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0000001f, 2.0f))));
+                llsd::array(3.0f, 3.0f, 3.0f, "*"))),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_HAZE_DENSITY,        false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 5.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_HAZE_HORIZON,        false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 5.0f)),
+        // <FS:Beq> FIRE-29682 Allow full range density multipliers (the lower limit was 0.0001)
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_MULTIPLIER,  false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0000001f, 2.0f)),
         // </FS:Beq>
-        legacyHazeValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DISTANCE_MULTIPLIER, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0001f, 1000.0f))));
-    }
-    return legacyHazeValidation;
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DISTANCE_MULTIPLIER, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0001f, 1000.0f))
+    };
+    return validation;
 }
 
-LLSettingsSky::validation_list_t rayleighValidationList()
+const LLSettingsSky::validation_list_t& rayleighValidationList()
 {
-    static LLSettingsBase::validation_list_t rayleighValidation;
-    if (rayleighValidation.empty())
+    static const LLSettingsBase::validation_list_t validation
     {
-        rayleighValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_WIDTH,      false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 32768.0f))));
-
-        rayleighValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_TERM,   false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 2.0f))));
-
-        rayleighValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_SCALE_FACTOR, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(-1.0f, 1.0f))));
-
-        rayleighValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_LINEAR_TERM, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 2.0f))));
-
-        rayleighValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_CONSTANT_TERM, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-    }
-    return rayleighValidation;
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_WIDTH,      false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 32768.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_TERM,   false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 2.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_SCALE_FACTOR, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(-1.0f, 1.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_LINEAR_TERM, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 2.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_CONSTANT_TERM, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 1.0f))
+    };
+    return validation;
 }
 
-LLSettingsSky::validation_list_t absorptionValidationList()
+const LLSettingsSky::validation_list_t& absorptionValidationList()
 {
-    static LLSettingsBase::validation_list_t absorptionValidation;
-    if (absorptionValidation.empty())
+    static const LLSettingsBase::validation_list_t validation
     {
-        absorptionValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_WIDTH,      false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 32768.0f))));
-
-        absorptionValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_TERM,   false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 2.0f))));
-
-        absorptionValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_SCALE_FACTOR, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(-1.0f, 1.0f))));
-
-        absorptionValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_LINEAR_TERM, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 2.0f))));
-
-        absorptionValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_CONSTANT_TERM, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-    }
-    return absorptionValidation;
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_WIDTH,      false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 32768.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_TERM,   false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 2.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_SCALE_FACTOR, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(-1.0f, 1.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_LINEAR_TERM, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 2.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_CONSTANT_TERM, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 1.0f))
+    };
+    return validation;
 }
 
-LLSettingsSky::validation_list_t mieValidationList()
+const LLSettingsSky::validation_list_t& mieValidationList()
 {
-    static LLSettingsBase::validation_list_t mieValidation;
-    if (mieValidation.empty())
+    static const LLSettingsBase::validation_list_t validation
     {
-        mieValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_WIDTH,      false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 32768.0f))));
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_WIDTH,      false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 32768.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_TERM,   false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 2.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_SCALE_FACTOR, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(-1.0f, 1.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_LINEAR_TERM, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 2.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_CONSTANT_TERM, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 1.0f)),
+        LLSettingsBase::Validator(LLSettingsSky::SETTING_MIE_ANISOTROPY_FACTOR, false,  LLSD::TypeReal,
+            LLSettingsBase::Validator::floatRange(0.0f, 1.0f))
+    };
+    return validation;
+}
 
-        mieValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_TERM,   false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 2.0f))));
 
-        mieValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_EXP_SCALE_FACTOR, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(-1.0f, 1.0f))));
-
-        mieValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_LINEAR_TERM, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 2.0f))));
-
-        mieValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_DENSITY_PROFILE_CONSTANT_TERM, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-
-        mieValidation.push_back(LLSettingsBase::Validator(LLSettingsSky::SETTING_MIE_ANISOTROPY_FACTOR, false,  LLSD::TypeReal,
-            boost::bind(&LLSettingsBase::Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
+// A density profile is one layer (a map) or an array of layers; each layer is
+// validated against the profile's list.
+bool validateLayers(LLSD &value, U32 flags, const LLSettingsBase::validation_list_t &validations, const char *profile)
+{
+    if (value.isArray())
+    {
+        bool allGood = true;
+        for (LLSD::array_iterator itf = value.beginArray(); itf != value.endArray(); ++itf)
+        {
+            LLSD& layerConfig = (*itf);
+            if (layerConfig.type() == LLSD::TypeMap)
+            {
+                if (!validateLayers(layerConfig, flags, validations, profile))
+                {
+                    allGood = false;
+                }
+            }
+            else if (layerConfig.type() == LLSD::TypeArray)
+            {
+                return validateLayers(layerConfig, flags, validations, profile);
+            }
+            else
+            {
+                // Kept exactly as it has always behaved, so no stored sky
+                // changes: the whole profile is validated as one layer (which
+                // turns it into a map holding the defaults) and accepted.
+                LL_WARNS("SETTINGS") << profile << " Config layer is neither a map nor an array" << LL_ENDL;
+                LLSettingsBase::settingValidation(value, validations, (flags & LLSettingsBase::Validator::VALIDATION_PARTIAL) != 0);
+                return true;
+            }
+        }
+        return allGood;
     }
-    return mieValidation;
+    LLSD result = LLSettingsBase::settingValidation(value, validations, (flags & LLSettingsBase::Validator::VALIDATION_PARTIAL) != 0);
+    if (result["errors"].size() > 0)
+    {
+        LL_WARNS("SETTINGS") << profile << " Config Validation errors: " << result["errors"] << LL_ENDL;
+        return false;
+    }
+    if (result["warnings"].size() > 0)
+    {
+        LL_WARNS("SETTINGS") << profile << " Config Validation warnings: " << result["warnings"] << LL_ENDL;
+        return false;
+    }
+    return true;
 }
 
 bool validateLegacyHaze(LLSD &value, U32 flags)
 {
-    LLSettingsSky::validation_list_t legacyHazeValidations = legacyHazeValidationList();
-    llassert(value.type() == LLSD::TypeMap);
-    LLSD result = LLSettingsBase::settingValidation(value, legacyHazeValidations, flags);
-    if (result["errors"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Legacy Haze Config Validation errors: " << result["errors"] << LL_ENDL;
-        return false;
-    }
-    if (result["warnings"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Legacy Haze Config Validation warnings: " << result["warnings"] << LL_ENDL;
-        return false;
-    }
-    return true;
+    return validateLayers(value, flags, legacyHazeValidationList(), "Legacy Haze");
 }
 
 bool validateRayleighLayers(LLSD &value, U32 flags)
 {
-    LLSettingsSky::validation_list_t rayleighValidations = rayleighValidationList();
-    if (value.isArray())
-    {
-        bool allGood = true;
-        for (LLSD::array_iterator itf = value.beginArray(); itf != value.endArray(); ++itf)
-        {
-            LLSD& layerConfig = (*itf);
-            if (layerConfig.type() == LLSD::TypeMap)
-            {
-                if (!validateRayleighLayers(layerConfig, flags))
-                {
-                    allGood = false;
-                }
-            }
-            else if (layerConfig.type() == LLSD::TypeArray)
-            {
-                return validateRayleighLayers(layerConfig, flags);
-            }
-            else
-            {
-                return LLSettingsBase::settingValidation(value, rayleighValidations, flags);
-            }
-        }
-        return allGood;
-    }
-    llassert(value.type() == LLSD::TypeMap);
-    LLSD result = LLSettingsBase::settingValidation(value, rayleighValidations, flags);
-    if (result["errors"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Rayleigh Config Validation errors: " << result["errors"] << LL_ENDL;
-        return false;
-    }
-    if (result["warnings"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Rayleigh Config Validation warnings: " << result["errors"] << LL_ENDL;
-        return false;
-    }
-    return true;
+    return validateLayers(value, flags, rayleighValidationList(), "Rayleigh");
 }
 
 bool validateAbsorptionLayers(LLSD &value, U32 flags)
 {
-    LLSettingsBase::validation_list_t absorptionValidations = absorptionValidationList();
-    if (value.isArray())
-    {
-        bool allGood = true;
-        for (LLSD::array_iterator itf = value.beginArray(); itf != value.endArray(); ++itf)
-        {
-            LLSD& layerConfig = (*itf);
-            if (layerConfig.type() == LLSD::TypeMap)
-            {
-                if (!validateAbsorptionLayers(layerConfig, flags))
-                {
-                    allGood = false;
-                }
-            }
-            else if (layerConfig.type() == LLSD::TypeArray)
-            {
-                return validateAbsorptionLayers(layerConfig, flags);
-            }
-            else
-            {
-                return LLSettingsBase::settingValidation(value, absorptionValidations, flags);
-            }
-        }
-        return allGood;
-    }
-    llassert(value.type() == LLSD::TypeMap);
-    LLSD result = LLSettingsBase::settingValidation(value, absorptionValidations, flags);
-    if (result["errors"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Absorption Config Validation errors: " << result["errors"] << LL_ENDL;
-        return false;
-    }
-    if (result["warnings"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Absorption Config Validation warnings: " << result["errors"] << LL_ENDL;
-        return false;
-    }
-    return true;
+    return validateLayers(value, flags, absorptionValidationList(), "Absorption");
 }
 
 bool validateMieLayers(LLSD &value, U32 flags)
 {
-    LLSettingsBase::validation_list_t mieValidations = mieValidationList();
-    if (value.isArray())
-    {
-        bool allGood = true;
-        for (LLSD::array_iterator itf = value.beginArray(); itf != value.endArray(); ++itf)
-        {
-            LLSD& layerConfig = (*itf);
-            if (layerConfig.type() == LLSD::TypeMap)
-            {
-                if (!validateMieLayers(layerConfig, flags))
-                {
-                    allGood = false;
-                }
-            }
-            else if (layerConfig.type() == LLSD::TypeArray)
-            {
-                return validateMieLayers(layerConfig, flags);
-            }
-            else
-            {
-                return LLSettingsBase::settingValidation(value, mieValidations, flags);
-            }
-        }
-        return allGood;
-    }
-    LLSD result = LLSettingsBase::settingValidation(value, mieValidations, flags);
-    if (result["errors"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Mie Config Validation errors: " << result["errors"] << LL_ENDL;
-        return false;
-    }
-    if (result["warnings"].size() > 0)
-    {
-        LL_WARNS("SETTINGS") << "Mie Config Validation warnings: " << result["warnings"] << LL_ENDL;
-        return false;
-    }
-    return true;
+    return validateLayers(value, flags, mieValidationList(), "Mie");
 }
 
 }
@@ -412,7 +317,7 @@ LLSettingsSky::LLSettingsSky(const LLSD &data) :
     mNextRainbowTextureId(),
     mNextHaloTextureId()
 {
-    loadValuesFromLLSD();
+    LLSettingsSky::loadValuesFromLLSD();
 }
 
 LLSettingsSky::LLSettingsSky():
@@ -424,7 +329,7 @@ LLSettingsSky::LLSettingsSky():
     mNextRainbowTextureId(),
     mNextHaloTextureId()
 {
-    replaceSettings(defaults());
+    LLSettingsSky::replaceSettings(defaults());
 }
 
 void LLSettingsSky::replaceSettings(LLSD settings)
@@ -440,11 +345,16 @@ void LLSettingsSky::replaceSettings(LLSD settings)
 
 void LLSettingsSky::replaceSettings(const LLSettingsBase::ptr_t& other_sky)
 {
+    // A blender over an empty day-cycle track has no settings to give.
+    LLSettingsSky::ptr_t other = std::dynamic_pointer_cast<LLSettingsSky>(other_sky);
+    if (!other)
+    {
+        LL_WARNS("SETTINGS") << "Sky replaced by " << (other_sky ? "settings of another type" : "nothing")
+                             << "; it is kept as it is." << LL_ENDL;
+        return;
+    }
+
     LLSettingsBase::replaceSettings(other_sky);
-
-    llassert(getSettingsType() == other_sky->getSettingsType());
-
-    LLSettingsSky::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsSky>(other_sky);
 
     mCanAutoAdjust = other->mCanAutoAdjust;
     mReflectionProbeAmbiance = other->mReflectionProbeAmbiance;
@@ -511,18 +421,6 @@ void LLSettingsSky::replaceSettings(const LLSettingsBase::ptr_t& other_sky)
     mNextHaloTextureId.setNull();
 }
 
-void LLSettingsSky::replaceWithSky(const LLSettingsSky::ptr_t& pother)
-{
-    replaceWith(pother);
-
-    mNextSunTextureId = pother->mNextSunTextureId;
-    mNextMoonTextureId = pother->mNextMoonTextureId;
-    mNextCloudTextureId = pother->mNextCloudTextureId;
-    mNextBloomTextureId = pother->mNextBloomTextureId;
-    mNextRainbowTextureId = pother->mNextRainbowTextureId;
-    mNextHaloTextureId = pother->mNextHaloTextureId;
-}
-
 bool lerp_legacy_color(LLColor3& a, bool& a_has_legacy, const LLColor3& b, bool b_has_legacy, const LLColor3& def, F32 mix)
 {
     if (b_has_legacy)
@@ -577,9 +475,8 @@ bool lerp_legacy_float(F32& a, bool& a_has_legacy, F32 b, bool b_has_legacy, F32
 void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    llassert(getSettingsType() == end->getSettingsType());
-
-    LLSettingsSky::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsSky>(end);
+    // A missing or foreign end is refused with a warning below.
+    LLSettingsSky::ptr_t other = std::dynamic_pointer_cast<LLSettingsSky>(end);
     if (other)
     {
         LLUUID cloud_noise_id = getCloudNoiseTextureId();
@@ -664,9 +561,9 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
         mHasLegacyHaze |= lerp_legacy_color(mAmbientColor, mLegacyAmbientColor, other->mAmbientColor, other->mLegacyAmbientColor, LLColor3(0.25f, 0.25f, 0.25f), (F32)blendf);
         mHasLegacyHaze |= lerp_legacy_color(mBlueHorizon, mLegacyBlueHorizon, other->mBlueHorizon, other->mLegacyBlueHorizon, LLColor3(0.4954f, 0.4954f, 0.6399f), (F32)blendf);
         mHasLegacyHaze |= lerp_legacy_color(mBlueDensity, mLegacyBlueDensity, other->mBlueDensity, other->mLegacyBlueDensity, LLColor3(0.2447f, 0.4487f, 0.7599f), (F32)blendf);
-        parammapping_t defaults = other->getParameterMap();
-        stringset_t skip = getSkipInterpolateKeys();
-        stringset_t slerps = getSlerpKeys();
+        const parammapping_t& defaults = other->getParameterMap();
+        const stringset_t& skip = getSkipInterpolateKeys();
+        const stringset_t& slerps = getSlerpKeys();
         mAbsorptionConfigs = interpolateSDValue("absorption_config", mAbsorptionConfigs, other->mAbsorptionConfigs, defaults, blendf, skip, slerps);
         mMieConfigs = interpolateSDValue("mie_config", mMieConfigs, other->mMieConfigs, defaults, blendf, skip, slerps);
         mRayleighConfigs = interpolateSDValue("rayleigh_config", mRayleighConfigs, other->mRayleighConfigs, defaults, blendf, skip, slerps);
@@ -690,134 +587,107 @@ void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
     setBlendFactor(blendf);
 }
 
-LLSettingsSky::stringset_t LLSettingsSky::getSkipInterpolateKeys() const
+const LLSettingsSky::stringset_t& LLSettingsSky::getSkipInterpolateKeys() const
 {
-    static stringset_t skipSet;
-
-    if (skipSet.empty())
+    static const stringset_t skipSet = [this]
     {
-        skipSet = LLSettingsBase::getSkipInterpolateKeys();
-        skipSet.insert(SETTING_RAYLEIGH_CONFIG);
-        skipSet.insert(SETTING_MIE_CONFIG);
-        skipSet.insert(SETTING_ABSORPTION_CONFIG);
-        skipSet.insert(SETTING_CLOUD_SHADOW);
-    }
-
+        stringset_t keys = LLSettingsBase::getSkipInterpolateKeys();
+        keys.insert({ SETTING_RAYLEIGH_CONFIG, SETTING_MIE_CONFIG, SETTING_ABSORPTION_CONFIG, SETTING_CLOUD_SHADOW });
+        return keys;
+    }();
     return skipSet;
 }
 
-LLSettingsSky::stringset_t LLSettingsSky::getSlerpKeys() const
+const LLSettingsSky::stringset_t& LLSettingsSky::getSlerpKeys() const
 {
-    static stringset_t slepSet;
-
-    if (slepSet.empty())
-    {
-        slepSet.insert(SETTING_SUN_ROTATION);
-        slepSet.insert(SETTING_MOON_ROTATION);
-    }
-
-    return slepSet;
+    static const stringset_t slerpSet{ SETTING_SUN_ROTATION, SETTING_MOON_ROTATION };
+    return slerpSet;
 }
 
-LLSettingsSky::validation_list_t LLSettingsSky::getValidationList() const
+const LLSettingsSky::validation_list_t& LLSettingsSky::getValidationList() const
 {
     return LLSettingsSky::validationList();
 }
 
-LLSettingsSky::validation_list_t LLSettingsSky::validationList()
+const LLSettingsSky::validation_list_t& LLSettingsSky::validationList()
 {
-    static validation_list_t validation;
-
-    if (validation.empty())
+    static const validation_list_t validation
     {
-        validation.push_back(Validator(SETTING_BLOOM_TEXTUREID,     true,  LLSD::TypeUUID));
-        validation.push_back(Validator(SETTING_RAINBOW_TEXTUREID,   false,  LLSD::TypeUUID));
-        validation.push_back(Validator(SETTING_HALO_TEXTUREID,      false,  LLSD::TypeUUID));
-
-        validation.push_back(Validator(SETTING_CLOUD_COLOR,         true,  LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+        Validator(SETTING_BLOOM_TEXTUREID,     true,  LLSD::TypeUUID),
+        Validator(SETTING_RAINBOW_TEXTUREID,   false,  LLSD::TypeUUID),
+        Validator(SETTING_HALO_TEXTUREID,      false,  LLSD::TypeUUID),
+        Validator(SETTING_CLOUD_COLOR,         true,  LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(1.0f, 1.0f, 1.0f, "*"))));
-        validation.push_back(Validator(SETTING_CLOUD_POS_DENSITY1,  true,  LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(1.0f, 1.0f, 1.0f, "*"))),
+        Validator(SETTING_CLOUD_POS_DENSITY1,  true,  LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(1.0f, 1.0f, 3.0f, "*"))));
-        validation.push_back(Validator(SETTING_CLOUD_POS_DENSITY2,  true,  LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(1.0f, 1.0f, 3.0f, "*"))),
+        Validator(SETTING_CLOUD_POS_DENSITY2,  true,  LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(1.0f, 1.0f, 1.0f, "*"))));
-        validation.push_back(Validator(SETTING_CLOUD_SCALE,         true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.001f, 3.0f))));
-        validation.push_back(Validator(SETTING_CLOUD_SCROLL_RATE,   true,  LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(1.0f, 1.0f, 1.0f, "*"))),
+        Validator(SETTING_CLOUD_SCALE,         true,  LLSD::TypeReal,
+            Validator::floatRange(0.001f, 3.0f)),
+        Validator(SETTING_CLOUD_SCROLL_RATE,   true,  LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(-50.0f, -50.0f),
-                llsd::array(50.0f, 50.0f))));
-        validation.push_back(Validator(SETTING_CLOUD_SHADOW,        true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-        validation.push_back(Validator(SETTING_CLOUD_TEXTUREID,     false, LLSD::TypeUUID));
-        validation.push_back(Validator(SETTING_CLOUD_VARIANCE,      false,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-
-        validation.push_back(Validator(SETTING_DOME_OFFSET,         false, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-        validation.push_back(Validator(SETTING_DOME_RADIUS,         false, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(1000.0f, 2000.0f))));
-        validation.push_back(Validator(SETTING_GAMMA,               true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 20.0f))));
-        validation.push_back(Validator(SETTING_GLOW,                true,  LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(50.0f, 50.0f))),
+        Validator(SETTING_CLOUD_SHADOW,        true,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_CLOUD_TEXTUREID,     false, LLSD::TypeUUID),
+        Validator(SETTING_CLOUD_VARIANCE,      false,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_DOME_OFFSET,         false, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_DOME_RADIUS,         false, LLSD::TypeReal,
+            Validator::floatRange(1000.0f, 2000.0f)),
+        Validator(SETTING_GAMMA,               true,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 20.0f)),
+        Validator(SETTING_GLOW,                true,  LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.2f, "*", -10.0f, "*"),
-                llsd::array(40.0f, "*", 10.0f, "*"))));
-
-        validation.push_back(Validator(SETTING_MAX_Y,               true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 10000.0f))));
-        validation.push_back(Validator(SETTING_MOON_ROTATION,       true,  LLSD::TypeArray, &Validator::verifyQuaternionNormal));
-        validation.push_back(Validator(SETTING_MOON_SCALE,          false, LLSD::TypeReal,
-                boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.25f, 20.0f)), LLSD::Real(1.0)));
-        validation.push_back(Validator(SETTING_MOON_TEXTUREID,      false, LLSD::TypeUUID));
-        validation.push_back(Validator(SETTING_MOON_BRIGHTNESS,     false,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-
-        validation.push_back(Validator(SETTING_STAR_BRIGHTNESS,     true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 500.0f))));
-        validation.push_back(Validator(SETTING_SUNLIGHT_COLOR,      true,  LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(40.0f, "*", 10.0f, "*"))),
+        Validator(SETTING_MAX_Y,               true,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 10000.0f)),
+        Validator(SETTING_MOON_ROTATION,       true,  LLSD::TypeArray, &Validator::verifyQuaternionNormal),
+        Validator(SETTING_MOON_SCALE,          false, LLSD::TypeReal,
+                Validator::floatRange(0.25f, 20.0f), LLSD::Real(1.0)),
+        Validator(SETTING_MOON_TEXTUREID,      false, LLSD::TypeUUID),
+        Validator(SETTING_MOON_BRIGHTNESS,     false,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_STAR_BRIGHTNESS,     true,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 500.0f)),
+        Validator(SETTING_SUNLIGHT_COLOR,      true,  LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, "*"),
-                llsd::array(3.0f, 3.0f, 3.0f, "*"))));
-        validation.push_back(Validator(SETTING_SUN_ROTATION,        true,  LLSD::TypeArray, &Validator::verifyQuaternionNormal));
-        validation.push_back(Validator(SETTING_SUN_SCALE,           false, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.25f, 20.0f)), LLSD::Real(1.0)));
-        validation.push_back(Validator(SETTING_SUN_TEXTUREID, false, LLSD::TypeUUID));
-
-        validation.push_back(Validator(SETTING_PLANET_RADIUS,       true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(1000.0f, 32768.0f))));
-
-        validation.push_back(Validator(SETTING_SKY_BOTTOM_RADIUS,   true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(1000.0f, 32768.0f))));
-
-        validation.push_back(Validator(SETTING_SKY_TOP_RADIUS,       true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(1000.0f, 32768.0f))));
-
-        validation.push_back(Validator(SETTING_SUN_ARC_RADIANS,      true,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 0.1f))));
-
-        validation.push_back(Validator(SETTING_SKY_MOISTURE_LEVEL,      false,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-
-        validation.push_back(Validator(SETTING_SKY_DROPLET_RADIUS,      false,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(5.0f, 1000.0f))));
-
-        validation.push_back(Validator(SETTING_SKY_ICE_LEVEL,      false,  LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-
-        validation.push_back(Validator(SETTING_REFLECTION_PROBE_AMBIANCE, false, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, LLSD(llsd::array(0.0f, 10.0f)))));
-
-        validation.push_back(Validator(SETTING_RAYLEIGH_CONFIG, true, LLSD::TypeArray, &validateRayleighLayers));
-        validation.push_back(Validator(SETTING_ABSORPTION_CONFIG, true, LLSD::TypeArray, &validateAbsorptionLayers));
-        validation.push_back(Validator(SETTING_MIE_CONFIG, true, LLSD::TypeArray, &validateMieLayers));
-        validation.push_back(Validator(SETTING_LEGACY_HAZE, false, LLSD::TypeMap, &validateLegacyHaze));
-    }
+                llsd::array(3.0f, 3.0f, 3.0f, "*"))),
+        Validator(SETTING_SUN_ROTATION,        true,  LLSD::TypeArray, &Validator::verifyQuaternionNormal),
+        Validator(SETTING_SUN_SCALE,           false, LLSD::TypeReal,
+            Validator::floatRange(0.25f, 20.0f), LLSD::Real(1.0)),
+        Validator(SETTING_SUN_TEXTUREID, false, LLSD::TypeUUID),
+        Validator(SETTING_PLANET_RADIUS,       true,  LLSD::TypeReal,
+            Validator::floatRange(1000.0f, 32768.0f)),
+        Validator(SETTING_SKY_BOTTOM_RADIUS,   true,  LLSD::TypeReal,
+            Validator::floatRange(1000.0f, 32768.0f)),
+        Validator(SETTING_SKY_TOP_RADIUS,       true,  LLSD::TypeReal,
+            Validator::floatRange(1000.0f, 32768.0f)),
+        Validator(SETTING_SUN_ARC_RADIANS,      true,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 0.1f)),
+        Validator(SETTING_SKY_MOISTURE_LEVEL,      false,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_SKY_DROPLET_RADIUS,      false,  LLSD::TypeReal,
+            Validator::floatRange(5.0f, 1000.0f)),
+        Validator(SETTING_SKY_ICE_LEVEL,      false,  LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_REFLECTION_PROBE_AMBIANCE, false, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 10.0f)),
+        Validator(SETTING_RAYLEIGH_CONFIG, true, LLSD::TypeArray, &validateRayleighLayers),
+        Validator(SETTING_ABSORPTION_CONFIG, true, LLSD::TypeArray, &validateAbsorptionLayers),
+        Validator(SETTING_MIE_CONFIG, true, LLSD::TypeArray, &validateMieLayers),
+        Validator(SETTING_LEGACY_HAZE, false, LLSD::TypeMap, &validateLegacyHaze)
+    };
     return validation;
 }
 
@@ -880,7 +750,7 @@ LLSD LLSettingsSky::mieConfigDefault()
     return dflt_mie;
 }
 
-LLSD LLSettingsSky::defaults(const LLSettingsBase::TrackPosition& position)
+LLSD LLSettingsSky::defaults()
 {
     static LLSD dfltsetting;
 
@@ -889,8 +759,8 @@ LLSD LLSettingsSky::defaults(const LLSettingsBase::TrackPosition& position)
         LLQuaternion sunquat;
         LLQuaternion moonquat;
 
-        F32 azimuth  = (F_PI * position) + (80.0f * DEG_TO_RAD);
-        F32 altitude = (F_PI * position);
+        F32 azimuth  = 80.0f * DEG_TO_RAD;
+        F32 altitude = 0.0f;
 
         // give the sun and moon slightly different tracks through the sky
         // instead of positioning them at opposite poles from each other...
@@ -1133,13 +1003,14 @@ void LLSettingsSky::updateSettings()
 }
 
 
-F32 get_float(bool &use_legacy, LLSD& settings, std::string key, F32 default_value)
+F32 get_float(bool &use_legacy, LLSD& settings, const std::string& key, F32 default_value)
 {
     if (settings.has(LLSettingsSky::SETTING_LEGACY_HAZE) && settings[LLSettingsSky::SETTING_LEGACY_HAZE].has(key))
     {
         use_legacy = true;
         return (F32)settings[LLSettingsSky::SETTING_LEGACY_HAZE][key].asReal();
     }
+    use_legacy = false;
     if (settings.has(key))
     {
         return (F32)settings[key].asReal();
@@ -1384,53 +1255,9 @@ LLColor3 LLSettingsSky::getLightDiffuse() const
     return LLColor3::white;
 }
 
-LLColor3 LLSettingsSky::getColor(const std::string& key, const LLColor3& default_value)
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    LLSD& settings = getSettings();
-    if (settings.has(SETTING_LEGACY_HAZE) && settings[SETTING_LEGACY_HAZE].has(key))
-    {
-        return LLColor3(settings[SETTING_LEGACY_HAZE][key]);
-    }
-    if (settings.has(key))
-    {
-        return LLColor3(settings[key]);
-    }
-    return default_value;
-}
-
-F32 LLSettingsSky::getFloat(const std::string& key, F32 default_value)
-{
-    LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-
-    LLSD& settings = getSettings();
-    if (settings.has(SETTING_LEGACY_HAZE) && settings[SETTING_LEGACY_HAZE].has(key))
-    {
-        return (F32)settings[SETTING_LEGACY_HAZE][key].asReal();
-    }
-    if (settings.has(key))
-    {
-        return (F32)settings[key].asReal();
-    }
-    return default_value;
-}
-
 LLColor3 LLSettingsSky::getAmbientColor() const
 {
     return mAmbientColor;
-}
-
-LLColor3 LLSettingsSky::getAmbientColorClamped() const
-{
-    LLColor3 ambient = getAmbientColor();
-
-    F32 max_color = llmax(ambient.mV[0], ambient.mV[1], ambient.mV[2]);
-    if (max_color > 1.0f)
-    {
-        ambient *= 1.0f/max_color;
-    }
-
-    return ambient;
 }
 
 LLColor3 LLSettingsSky::getBlueDensity() const
@@ -1489,7 +1316,12 @@ void LLSettingsSky::setSunArcRadians(F32 radians)
 
 void LLSettingsSky::setMieAnisotropy(F32 aniso_factor)
 {
-    getMieConfig()[SETTING_MIE_ANISOTROPY_FACTOR] = aniso_factor;
+    if (!mMieConfigs.isArray() || mMieConfigs.size() == 0)
+    {
+        return;
+    }
+    mMieConfigs[0][SETTING_MIE_ANISOTROPY_FACTOR] = aniso_factor;
+    setLLSDDirty();
     setDirtyFlag(true);
 }
 
@@ -1515,6 +1347,7 @@ void LLSettingsSky::setReflectionProbeAmbiance(F32 ambiance)
 {
     mReflectionProbeAmbiance = ambiance;
     mCanAutoAdjust = false;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1618,14 +1451,6 @@ LLColor3 LLSettingsSky::gammaCorrect(const LLColor3& in,const F32 &gamma) const
 {
     //F32 gamma = getGamma(); // SL-16127: Use cached gamma from atmospheric vars
 
-    LLColor3 v(in);
-    // scale down to 0 to 1 range preserving relative ratio (aka homegenize)
-    F32 max_color = llmax(llmax(in.mV[0], in.mV[1]), in.mV[2]);
-    if (max_color > 1.0f)
-    {
-        v *= 1.0f / max_color;
-    }
-
     LLColor3 color = in * 2.0f;
     color = smear(1.f) - componentSaturate(color); // clamping after mul seems wrong, but prevents negative colors...
     componentPow(color, gamma);
@@ -1669,12 +1494,6 @@ LLColor3 LLSettingsSky::getSunDiffuse() const
     return mSunDiffuse;
 }
 
-LLColor4 LLSettingsSky::getHazeColor() const
-{
-    update();
-    return mHazeColor;
-}
-
 LLColor4 LLSettingsSky::getTotalAmbient() const
 {
     update();
@@ -1684,21 +1503,6 @@ LLColor4 LLSettingsSky::getTotalAmbient() const
 LLColor3 LLSettingsSky::getMoonlightColor() const
 {
     return getSunlightColor(); //moon and sun share light color
-}
-
-void LLSettingsSky::clampColor(LLColor3& color, F32 gamma, F32 scale)
-{
-    F32 max_color = llmax(color.mV[0], color.mV[1], color.mV[2]);
-    if (max_color > scale)
-    {
-        color *= scale/max_color;
-    }
-    LLColor3 linear(color);
-    linear *= 1.0f / scale;
-    linear = smear(1.0f) - linear;
-    linear = componentPow(linear, gamma);
-    linear *= scale;
-    color = linear;
 }
 
 // Similar/Shared Algorithms:
@@ -1737,14 +1541,6 @@ void LLSettingsSky::calculateLightSettings() const
     //brightness of surface both sunlight and ambient
     mSunDiffuse = sunlight;
     mSunAmbient = tmpAmbient;
-
-    F32 haze_horizon = getHazeHorizon();
-
-    sunlight *= 1.0f - cloud_shadow;
-    sunlight += tmpAmbient;
-
-    mHazeColor = getBlueHorizon() * getBlueDensity() * sunlight;
-    mHazeColor += LLColor4(haze_horizon, haze_horizon, haze_horizon, haze_horizon) * getHazeDensity() * sunlight;
 
     F32 moon_brightness = getIsMoonUp() ? getMoonBrightness() : 0.001f;
 
@@ -1852,20 +1648,20 @@ F32 LLSettingsSky::getMieAnisotropy() const
 
 LLSD LLSettingsSky::getRayleighConfig() const
 {
-    LLSD copy = *(mRayleighConfigs.beginArray());
-    return copy;
+    // The first layer; validation accepts an empty layer array, which has none.
+    return mRayleighConfigs.size() ? mRayleighConfigs[0] : LLSD();
 }
 
 LLSD LLSettingsSky::getMieConfig() const
 {
-    LLSD copy = *(mMieConfigs.beginArray());
-    return copy;
+    // The first layer; validation accepts an empty layer array, which has none.
+    return mMieConfigs.size() ? mMieConfigs[0] : LLSD();
 }
 
 LLSD LLSettingsSky::getAbsorptionConfig() const
 {
-    LLSD copy = *(mAbsorptionConfigs.beginArray());
-    return copy;
+    // The first layer; validation accepts an empty layer array, which has none.
+    return mAbsorptionConfigs.size() ? mAbsorptionConfigs[0] : LLSD();
 }
 
 LLSD LLSettingsSky::getRayleighConfigs() const
@@ -1925,6 +1721,7 @@ LLColor3 LLSettingsSky::getCloudColor() const
 void LLSettingsSky::setCloudColor(const LLColor3 &val)
 {
     mCloudColor = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1948,6 +1745,7 @@ LLColor3 LLSettingsSky::getCloudPosDensity1() const
 void LLSettingsSky::setCloudPosDensity1(const LLColor3 &val)
 {
     mCloudPosDensity1 = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1959,6 +1757,7 @@ LLColor3 LLSettingsSky::getCloudPosDensity2() const
 void LLSettingsSky::setCloudPosDensity2(const LLColor3 &val)
 {
     mCloudPosDensity2 = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -1970,6 +1769,7 @@ F32 LLSettingsSky::getCloudScale() const
 void LLSettingsSky::setCloudScale(F32 val)
 {
     mCloudScale = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -2019,6 +1819,7 @@ F32 LLSettingsSky::getCloudVariance() const
 void LLSettingsSky::setCloudVariance(F32 val)
 {
     mCloudVariance = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -2093,6 +1894,7 @@ LLColor3 LLSettingsSky::getGlow() const
 void LLSettingsSky::setGlow(const LLColor3 &val)
 {
     mGlow = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -2164,6 +1966,7 @@ F32 LLSettingsSky::getStarBrightness() const
 void LLSettingsSky::setStarBrightness(F32 val)
 {
     mStarBrightness = val;
+    setDirtyFlag(true);
     setLLSDDirty();
 }
 
@@ -2175,7 +1978,6 @@ LLColor3 LLSettingsSky::getSunlightColor() const
 LLColor3 LLSettingsSky::getSunlightColorClamped() const
 {
     LLColor3 sunlight = getSunlightColor();
-    //clampColor(sunlight, getGamma(), 3.0f);
 
     F32 max_color = llmax(sunlight.mV[0], sunlight.mV[1], sunlight.mV[2]);
     if (max_color > 1.0f)

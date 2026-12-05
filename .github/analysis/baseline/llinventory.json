@@ -1,0 +1,42 @@
+{
+ "lib": "llinventory",
+ "jobs": {
+  "asan": {},
+  "clang-tidy": {
+   "clang-tidy|modernize-loop-convert|indra/llinventory/llsettingsdaycycle.cpp": 1,
+   "clang-tidy|modernize-pass-by-value|indra/llinventory/llsettingsbase.cpp": 1,
+   "clang-tidy|modernize-redundant-void-arg|indra/llinventory/llinventorytype.h": 2,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llpermissions.cpp": 1,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llsettingsdaycycle.cpp": 8,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llsettingsdaycycle.h": 1,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llsettingssky.cpp": 3,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llsettingssky.h": 1,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llsettingswater.cpp": 1,
+   "clang-tidy|modernize-return-braced-init-list|indra/llinventory/llsettingswater.h": 1,
+   "clang-tidy|modernize-use-auto|indra/llinventory/lllandmark.cpp": 3,
+   "clang-tidy|modernize-use-auto|indra/llinventory/llparcel.cpp": 5,
+   "clang-tidy|modernize-use-auto|indra/llinventory/llsettingsbase.cpp": 11,
+   "clang-tidy|modernize-use-auto|indra/llinventory/llsettingsdaycycle.cpp": 17,
+   "clang-tidy|modernize-use-auto|indra/llinventory/llsettingssky.cpp": 1,
+   "clang-tidy|modernize-use-bool-literals|indra/llinventory/llparcel.cpp": 1,
+   "clang-tidy|modernize-use-equals-default|indra/llinventory/llparcel.cpp": 1,
+   "clang-tidy|modernize-use-equals-delete|indra/llinventory/llinventorytype.h": 2,
+   "clang-tidy|modernize-use-nullptr|indra/llinventory/llcategory.cpp": 1,
+   "clang-tidy|modernize-use-nullptr|indra/llinventory/lllandmark.cpp": 1,
+   "clang-tidy|modernize-use-nullptr|indra/llinventory/llsaleinfo.cpp": 1,
+   "clang-tidy|modernize-use-ranges|indra/llinventory/llinventory.cpp": 1,
+   "clang-tidy|modernize-use-using|indra/llinventory/llinventory.h": 4,
+   "clang-tidy|modernize-use-using|indra/llinventory/llinventorytype.cpp": 1,
+   "clang-tidy|modernize-use-using|indra/llinventory/llinvtranslationbrdg.h": 1,
+   "clang-tidy|modernize-use-using|indra/llinventory/lllandmark.h": 3,
+   "clang-tidy|modernize-use-using|indra/llinventory/llparcel.h": 2,
+   "clang-tidy|modernize-use-using|indra/llinventory/llpermissionsflags.h": 2,
+   "clang-tidy|modernize-use-using|indra/llinventory/llsettingsbase.h": 11,
+   "clang-tidy|modernize-use-using|indra/llinventory/llsettingsdaycycle.h": 9,
+   "clang-tidy|modernize-use-using|indra/llinventory/llsettingssky.h": 1,
+   "clang-tidy|modernize-use-using|indra/llinventory/llsettingswater.h": 1
+  },
+  "msvc": {},
+  "tsan": {}
+ }
+}

@@ -229,7 +229,7 @@ const Sky kSkies[] = {
 
 // The absorption layers of a real sky: absorptionConfigDefault() is a = (25000, 0, 0, -1/25000, -2/3),
 // b = (0, 0, 0, -1/15000, 8/3), and the validator clamps a layer's linear term to [0,2] and its constant to [0,1]
-// in place (llsettingssky.cpp:211-232 via llsettingsbase.cpp:709-720 verifyFloatRange; every construction path
+// in place (absorptionValidationList() in llsettingssky.cpp via Validator::verifyFloatRange in llsettingsbase.cpp; every construction path
 // validates: llsettingsvo.cpp:461, 477, 529-541, 1564-1568). So the skies in use hold these. llinventory is not
 // linked in this standalone test, hence the literals.
 LLAtmosphericLight::DensityProfile validated_ozone(double rising_linear)

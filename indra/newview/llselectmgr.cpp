@@ -4550,6 +4550,7 @@ void LLSelectMgr::selectGetAggregateSaleInfo(U32 &num_for_sale,
     LLSelectNode *node = *(getSelection()->root_begin());
     const bool first_node_for_sale = node->mSaleInfo.isForSale();
     const S32 first_node_sale_price = node->mSaleInfo.getSalePrice();
+    S64 total_price = 0;
 
     for (LLObjectSelection::root_iterator iter = getSelection()->root_begin();
          iter != getSelection()->root_end(); iter++)
@@ -4566,10 +4567,13 @@ void LLSelectMgr::selectGetAggregateSaleInfo(U32 &num_for_sale,
 
         if (node_for_sale)
         {
-            total_sale_price += node_sale_price;
+            total_price += node_sale_price;
             num_for_sale ++;
         }
     }
+
+    // The sum of a large selection saturates, as LLSaleInfo::accumulate does.
+    total_sale_price = (S32)llmin(total_price, (S64)S32_MAX);
 
     individual_sale_price = first_node_sale_price;
     if (is_for_sale_mixed)

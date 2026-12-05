@@ -101,6 +101,20 @@ LLInventoryFilter::LLInventoryFilter(const Params& p)
     LLStringUtil::toUpper(mUsername);
 }
 
+namespace
+{
+    // Subtypes outside 0..63 (WT_NONE and ST_NONE are -1, the invalid ones 255)
+    // have no bit in the mask. Like IT_UNKNOWN, show them only when every type is shown.
+    bool subtype_passes(S32 type, U64 mask)
+    {
+        if (type < 0 || type >= 64)
+        {
+            return mask == 0xffffffffffffffffULL;
+        }
+        return ((1ULL << type) & mask) != 0;
+    }
+}
+
 bool LLInventoryFilter::check(const LLFolderViewModelItem* item)
 {
     const LLFolderViewModelItemInventory* listener = dynamic_cast<const LLFolderViewModelItemInventory*>(item);
@@ -491,7 +505,7 @@ bool LLInventoryFilter::checkAgainstFilterType(const LLFolderViewModelItemInvent
     {
         LLWearableType::EType type = listener->getWearableType();
         if ((object_type == LLInventoryType::IT_WEARABLE) &&
-                (((0x1LL << type) & mFilterOps.mFilterWearableTypes) == 0))
+                !subtype_passes(type, mFilterOps.mFilterWearableTypes))
         {
             return false;
         }
@@ -504,7 +518,7 @@ bool LLInventoryFilter::checkAgainstFilterType(const LLFolderViewModelItemInvent
     {
         LLSettingsType::type_e type = listener->getSettingsType();
         if ((object_type == LLInventoryType::IT_SETTINGS) &&
-            (((0x1LL << type) & mFilterOps.mFilterSettingsTypes) == 0))
+            !subtype_passes(type, mFilterOps.mFilterSettingsTypes))
         {
             return false;
         }

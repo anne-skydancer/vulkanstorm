@@ -662,9 +662,8 @@ void FSFloaterContacts::addFriend(const LLUUID& agent_id)
     LLAvatarName av_name;
     if (!LLAvatarNameCache::get(agent_id, &av_name))
     {
-        const LLRelationship* info = at.getBuddyInfo(agent_id);
         LLUUID request_id = LLUUID::generateNewID();
-        mAvatarNameCacheConnections.try_emplace(request_id, LLAvatarNameCache::get(agent_id, boost::bind(&FSFloaterContacts::updateFriendItem, this, agent_id, info, request_id)));
+        mAvatarNameCacheConnections.try_emplace(request_id, LLAvatarNameCache::get(agent_id, boost::bind(&FSFloaterContacts::onFriendNameLoaded, this, agent_id, request_id)));
     }
 
     LLSD element;
@@ -756,7 +755,7 @@ void FSFloaterContacts::updateFriendItem(const LLUUID& agent_id, const LLRelatio
     if (!LLAvatarNameCache::get(agent_id, &av_name))
     {
         LLUUID request_id = LLUUID::generateNewID();
-        mAvatarNameCacheConnections.try_emplace(request_id, LLAvatarNameCache::get(agent_id, boost::bind(&FSFloaterContacts::updateFriendItem, this, agent_id, info, request_id)));
+        mAvatarNameCacheConnections.try_emplace(request_id, LLAvatarNameCache::get(agent_id, boost::bind(&FSFloaterContacts::onFriendNameLoaded, this, agent_id, request_id)));
     }
 
     // Name of the status icon to use
@@ -819,10 +818,11 @@ void FSFloaterContacts::updateFriendItemColor(LLScrollListItem* item, const LLUU
     }
 }
 
-void FSFloaterContacts::updateFriendItem(const LLUUID& agent_id, const LLRelationship* relationship, const LLUUID& request_id)
+// The relationship is looked up again here: the friendship may have ended while the name was loading.
+void FSFloaterContacts::onFriendNameLoaded(const LLUUID& agent_id, const LLUUID& request_id)
 {
     disconnectAvatarNameCacheConnection(request_id);
-    updateFriendItem(agent_id, relationship);
+    updateFriendItem(agent_id, LLAvatarTracker::instance().getBuddyInfo(agent_id));
 }
 
 void FSFloaterContacts::refreshRightsChangeList()

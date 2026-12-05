@@ -547,6 +547,15 @@ void LLPreviewNotecard::onLoadComplete(const LLUUID& asset_uuid,
                 if( !previewEditor->importBuffer( &buffer[0], file_length+1 ) )
                 {
                     LL_WARNS() << "Problem importing notecard" << LL_ENDL;
+                    // The editor still shows the loading text: it must not be saved over the
+                    // asset, and the cached copy is dropped so that a retry downloads it again.
+                    LLNotificationsUtil::add("UnableToLoadNotecard");
+                    preview->setEnabled(false);
+                    preview->mEditBtn->setEnabled(false);
+                    preview->mAssetStatus = PREVIEW_ASSET_ERROR;
+                    LLFileSystem::removeFile(asset_uuid, type);
+                    delete floater_key;
+                    return;
                 }
             }
             else
@@ -589,6 +598,9 @@ void LLPreviewNotecard::onLoadComplete(const LLUUID& asset_uuid,
             }
 
             LL_WARNS() << "Problem loading notecard: " << status << LL_ENDL;
+            // The editor still shows the loading text and must not be saved over the asset.
+            preview->setEnabled(false);
+            preview->mEditBtn->setEnabled(false);
             preview->mAssetStatus = PREVIEW_ASSET_ERROR;
         }
     }

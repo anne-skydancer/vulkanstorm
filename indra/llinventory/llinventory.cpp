@@ -30,11 +30,14 @@
 #include "lldbstrings.h"
 #include "llfasttimer.h"
 #include "llinventorydefines.h"
+#include "lllegacyparse.h"
 #include "llxorcipher.h"
 #include "llsd.h"
 #include "llsdserialize.h"
 #include "message.h"
 #include <boost/tokenizer.hpp>
+#include <algorithm>
+#include <utility>
 
 #include "llsdutil.h"
 
@@ -72,6 +75,16 @@ static const std::string INV_FOLDER_ID_LABEL_WS("category_id");
 
 const LLUUID MAGIC_ID("3c115e51-04f4-523c-9fa6-98aff1034730");
 
+// The legacy text format holds a name or description on one line that ends at
+// the first '|'. A copy with those characters replaced keeps the record
+// readable; the stored string is not changed.
+static std::string legacy_one_line(std::string text)
+{
+    std::replace_if(text.begin(), text.end(),
+                    [](char c) { return c == '\n' || c == '\r' || c == '|'; }, ' ');
+    return text;
+}
+
 ///----------------------------------------------------------------------------
 /// Class LLInventoryObject
 ///----------------------------------------------------------------------------
@@ -79,11 +92,11 @@ const LLUUID MAGIC_ID("3c115e51-04f4-523c-9fa6-98aff1034730");
 LLInventoryObject::LLInventoryObject(const LLUUID& uuid,
                                      const LLUUID& parent_uuid,
                                      LLAssetType::EType type,
-                                     const std::string& name)
+                                     std::string name)
 :   mUUID(uuid),
     mParentUUID(parent_uuid),
     mType(type),
-    mName(name),
+    mName(std::move(name)),
     mCreationDate(0),
     mFavorite(false)
 {
@@ -97,9 +110,7 @@ LLInventoryObject::LLInventoryObject()
 {
 }
 
-LLInventoryObject::~LLInventoryObject()
-{
-}
+LLInventoryObject::~LLInventoryObject() = default;
 
 void LLInventoryObject::copyObject(const LLInventoryObject* other)
 {
@@ -309,12 +320,16 @@ bool LLInventoryObject::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("name", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s %254[^|]",
-                keyword, valuestr);
+            // The name runs to the first '|'. An empty name fails the second
+            // conversion, which must not leave the line's first read ("|") in
+            // valuestr.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s %254[^|]",
+                    keyword, valuestr) < 2)
+            {
+                valuestr[0] = '\0';
+            }
             mName.assign(valuestr);
             correctInventoryName(mName);
         }
@@ -336,7 +351,7 @@ bool LLInventoryObject::exportLegacyStream(std::ostream& output_stream, bool) co
     mParentUUID.toString(uuid_str);
     output_stream << "\t\tparent_id\t" << uuid_str << "\n";
     output_stream << "\t\ttype\t" << LLAssetType::lookup(mType) << "\n";
-    output_stream << "\t\tname\t" << mName.c_str() << "|\n";
+    output_stream << "\t\tname\t" << legacy_one_line(mName) << "|\n";
     output_stream << "\t}\n";
     return true;
 }
@@ -394,14 +409,14 @@ LLInventoryItem::LLInventoryItem(const LLUUID& uuid,
                                  LLAssetType::EType type,
                                  LLInventoryType::EType inv_type,
                                  const std::string& name,
-                                 const std::string& desc,
+                                 std::string desc,
                                  const LLSaleInfo& sale_info,
                                  U32 flags,
                                  S32 creation_date_utc) :
     LLInventoryObject(uuid, parent_uuid, type, name),
     mPermissions(permissions),
     mAssetUUID(asset_uuid),
-    mDescription(desc),
+    mDescription(std::move(desc)),
     mSaleInfo(sale_info),
     mInventoryType(inv_type),
     mFlags(flags)
@@ -419,9 +434,7 @@ LLInventoryItem::LLInventoryItem() :
     mPermissions(),
     mAssetUUID(),
     mDescription(),
-    mSaleInfo(),
-    mInventoryType(LLInventoryType::IT_NONE),
-    mFlags(0)
+    mSaleInfo()
 {
     mCreationDate = 0;
 }
@@ -429,12 +442,10 @@ LLInventoryItem::LLInventoryItem() :
 LLInventoryItem::LLInventoryItem(const LLInventoryItem* other) :
     LLInventoryObject()
 {
-    copyItem(other);
+    LLInventoryItem::copyItem(other);
 }
 
-LLInventoryItem::~LLInventoryItem()
-{
-}
+LLInventoryItem::~LLInventoryItem() = default;
 
 // virtual
 void LLInventoryItem::copyItem(const LLInventoryItem* other)
@@ -565,7 +576,7 @@ void LLInventoryItem::accumulatePermissionSlamBits(const LLInventoryItem& old_it
     // exist in-world (instead of only in-inventory or in-object-contents).
     if (LLAssetType::AT_OBJECT == getType())
     {
-        LLPermissions old_permissions = old_item.getPermissions();
+        const LLPermissions& old_permissions = old_item.getPermissions();
         U32 flags_to_be_set = 0;
         if(old_permissions.getMaskNextOwner() != getPermissions().getMaskNextOwner())
         {
@@ -579,8 +590,7 @@ void LLInventoryItem::accumulatePermissionSlamBits(const LLInventoryItem& old_it
         {
             flags_to_be_set |= LLInventoryItemFlags::II_FLAGS_OBJECT_PERM_OVERWRITE_GROUP;
         }
-        LLSaleInfo old_sale_info = old_item.getSaleInfo();
-        if(old_sale_info != getSaleInfo())
+        if(old_item.getSaleInfo() != getSaleInfo())
         {
             flags_to_be_set |= LLInventoryItemFlags::II_FLAGS_OBJECT_SLAM_SALE;
         }
@@ -642,7 +652,7 @@ bool LLInventoryItem::unpackMessage(LLMessageSystem* msg, const char* block, S32
     mPermissions.unpackMessage(msg, block, block_num);
     msg->getUUIDFast(block, _PREHASH_AssetID, mAssetUUID, block_num);
 
-    S8 type;
+    S8 type = 0;
     msg->getS8Fast(block, _PREHASH_Type, type, block_num);
     mType = static_cast<LLAssetType::EType>(type);
     msg->getS8(block, "InvType", type, block_num);
@@ -659,7 +669,7 @@ bool LLInventoryItem::unpackMessage(LLMessageSystem* msg, const char* block, S32
     msg->getStringFast(block, _PREHASH_Description, mDescription, block_num);
     LLStringUtil::replaceNonstandardASCII(mDescription, ' ');
 
-    S32 date;
+    S32 date = 0;
     msg->getS32(block, "CreationDate", date, block_num);
     mCreationDate = date;
 
@@ -688,8 +698,9 @@ bool LLInventoryItem::unpackMessage(LLMessageSystem* msg, const char* block, S32
 bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
 {
     // *NOTE: Changing the buffer size will require changing the scanf
-    // calls below.
-    char buffer[MAX_STRING];    /* Flawfinder: ignore */
+    // calls below. The line itself is not limited: the metadata line can
+    // be longer than a field buffer.
+    std::string line;
     char keyword[MAX_STRING];   /* Flawfinder: ignore */
     char valuestr[MAX_STRING];  /* Flawfinder: ignore */
     char junk[MAX_STRING];  /* Flawfinder: ignore */
@@ -702,7 +713,8 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
     mAssetUUID.setNull();
     while(success && input_stream.good())
     {
-        input_stream.getline(buffer, MAX_STRING);
+        std::getline(input_stream, line);
+        const char* buffer = line.c_str();
         // Each line is parsed on its own; a line that does not parse is absent.
         keyword[0] = '\0';
         valuestr[0] = '\0';
@@ -781,9 +793,14 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         else if (0 == strcmp("metadata", keyword))
         {
             LLSD metadata;
-            if (strncmp("<llsd>", valuestr, 6) == 0)
+            // The value is the rest of the line, which may hold spaces.
+            // White space as sscanf's " %s" skips it.
+            const char* metadata_text = buffer + strspn(buffer, " \t\n\v\f\r");
+            metadata_text += strlen("metadata");
+            metadata_text += strspn(metadata_text, " \t\n\v\f\r");
+            if (strncmp("<llsd>", metadata_text, 6) == 0)
             {
-                std::istringstream stream(valuestr);
+                std::istringstream stream(metadata_text);
                 LLSDSerialize::fromXML(metadata, stream);
             }
             else
@@ -834,21 +851,20 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("flags", keyword))
         {
-            sscanf(valuestr, "%x", &mFlags);
+            LLLegacyParse::read_hex_u32(valuestr, mFlags);
         }
         else if(0 == strcmp("name", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s%254[\t]%254[^|]",
-                keyword, junk, valuestr);
-
-            // IW: sscanf chokes and puts | in valuestr if there's no name
-            if (valuestr[0] == '|')
+            // The name follows the tabs and runs to the first '|'. An empty name
+            // fails the last conversion, which must not leave the line's first
+            // read ("|") in valuestr. A line without a tab keeps its first token.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s%254[\t]%254[^|]",
+                    keyword, junk, valuestr) < 3
+                && valuestr[0] == '|')
             {
-                valuestr[0] = '\000';
+                valuestr[0] = '\0';
             }
 
             mName.assign(valuestr);
@@ -857,16 +873,14 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("desc", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s%254[\t]%254[^|]",
-                keyword, junk, valuestr);
-
-            if (valuestr[0] == '|')
+            // As for the name.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s%254[\t]%254[^|]",
+                    keyword, junk, valuestr) < 3
+                && valuestr[0] == '|')
             {
-                valuestr[0] = '\000';
+                valuestr[0] = '\0';
             }
 
             mDescription.assign(valuestr);
@@ -882,7 +896,7 @@ bool LLInventoryItem::importLegacyStream(std::istream& input_stream)
         else if(0 == strcmp("creation_date", keyword))
         {
             S32 date = 0;
-            if (1 == sscanf(valuestr, "%d", &date))
+            if (LLLegacyParse::read_s32(valuestr, date))
             {
                 mCreationDate = date;
             }
@@ -971,8 +985,8 @@ bool LLInventoryItem::exportLegacyStream(std::ostream& output_stream, bool inclu
     buffer = llformat( "\t\tflags\t%08x\n", mFlags);
     output_stream << buffer;
     mSaleInfo.exportLegacyStream(output_stream);
-    output_stream << "\t\tname\t" << mName.c_str() << "|\n";
-    output_stream << "\t\tdesc\t" << mDescription.c_str() << "|\n";
+    output_stream << "\t\tname\t" << legacy_one_line(mName) << "|\n";
+    output_stream << "\t\tdesc\t" << legacy_one_line(mDescription) << "|\n";
     output_stream << "\t\tcreation_date\t" << mCreationDate << "\n";
     output_stream << "\t}\n";
     return true;
@@ -1047,18 +1061,16 @@ bool LLInventoryItem::fromLLSD(const LLSD& sd, bool is_new)
         // clobbering these fields.
         mInventoryType = LLInventoryType::IT_NONE;
         mAssetUUID.setNull();
+        mThumbnailUUID.setNull();
+        mFavorite = false;
+        // <FS:TJ> [FIRE-36028] Fix OpenSim object permissions
+        // A full update resets the permissions on Second Life; OpenSim grids keep them.
+        if (!LLPermissions::getIsInOpenSim())
+        {
+            mPermissions.init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
+        }
+        // </FS:TJ>
     }
-
-    // TODO - figure out if this should be moved into the noclobber fields above
-    mThumbnailUUID.setNull();
-    mFavorite = false;
-    // <FS:TJ> [FIRE-36028] Fix OpenSim object permissions
-    //mPermissions.init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
-    if (!LLPermissions::getIsInOpenSim())
-    {
-        mPermissions.init(LLUUID::null, LLUUID::null, LLUUID::null, LLUUID::null);
-    }
-    // </FS:TJ>
 
     if (is_new || sd.has("script") || (sd.has("metadata") && sd["metadata"].has("script")))
     {
@@ -1085,11 +1097,11 @@ bool LLInventoryItem::fromLLSD(const LLSD& sd, bool is_new)
 
         if (i->first == INV_THUMBNAIL_LABEL)
         {
+            // A present key is authoritative: a clear arrives as an undefined value.
             const LLSD &thumbnail_map = i->second;
-            if (thumbnail_map.has(INV_ASSET_ID_LABEL))
-            {
-                mThumbnailUUID = thumbnail_map[INV_ASSET_ID_LABEL];
-            }
+            mThumbnailUUID = thumbnail_map.has(INV_ASSET_ID_LABEL)
+                           ? thumbnail_map[INV_ASSET_ID_LABEL].asUUID()
+                           : LLUUID::null;
             /* Example:
                 <key> asset_id </key>
                 <uuid> acc0ec86 - 17f2 - 4b92 - ab41 - 6718b1f755f7 </uuid>
@@ -1112,10 +1124,7 @@ bool LLInventoryItem::fromLLSD(const LLSD& sd, bool is_new)
         if (i->first == INV_FAVORITE_LABEL)
         {
             const LLSD& favorite_map = i->second;
-            if (favorite_map.has(INV_TOGGLED_LABEL))
-            {
-                mFavorite = favorite_map[INV_TOGGLED_LABEL].asBoolean();
-            }
+            mFavorite = favorite_map.has(INV_TOGGLED_LABEL) && favorite_map[INV_TOGGLED_LABEL].asBoolean();
             continue;
         }
 
@@ -1267,8 +1276,7 @@ LLInventoryCategory::LLInventoryCategory(const LLUUID& uuid,
 {
 }
 
-LLInventoryCategory::LLInventoryCategory() :
-    mPreferredType(LLFolderType::FT_NONE)
+LLInventoryCategory::LLInventoryCategory()
 {
     mType = LLAssetType::AT_CATEGORY;
 }
@@ -1279,9 +1287,7 @@ LLInventoryCategory::LLInventoryCategory(const LLInventoryCategory* other) :
     copyCategory(other);
 }
 
-LLInventoryCategory::~LLInventoryCategory()
-{
-}
+LLInventoryCategory::~LLInventoryCategory() = default;
 
 // virtual
 void LLInventoryCategory::copyCategory(const LLInventoryCategory* other)
@@ -1355,7 +1361,7 @@ void LLInventoryCategory::packMessage(LLMessageSystem* msg) const
     msg->addStringFast(_PREHASH_Name, mName);
 }
 
-bool LLInventoryCategory::fromLLSD(const LLSD& sd)
+bool LLInventoryCategory::fromLLSD(const LLSD& sd, bool is_new)
 {
     std::string_view w;
 
@@ -1369,16 +1375,19 @@ bool LLInventoryCategory::fromLLSD(const LLSD& sd)
     {
         mParentUUID = sd[w];
     }
-    mThumbnailUUID.setNull();
+    if (is_new)
+    {
+        // A partial update must not clobber what it does not carry.
+        mThumbnailUUID.setNull();
+        mFavorite = false;
+    }
+    // A present key is authoritative: a clear arrives as an undefined value.
     w = INV_THUMBNAIL_LABEL;
     if (sd.has(w))
     {
         const LLSD &thumbnail_map = sd[w];
         w = INV_ASSET_ID_LABEL;
-        if (thumbnail_map.has(w))
-        {
-            mThumbnailUUID = thumbnail_map[w];
-        }
+        mThumbnailUUID = thumbnail_map.has(w) ? thumbnail_map[w].asUUID() : LLUUID::null;
     }
     else
     {
@@ -1388,16 +1397,12 @@ bool LLInventoryCategory::fromLLSD(const LLSD& sd)
             mThumbnailUUID = sd[w];
         }
     }
-    mFavorite = false;
     w = INV_FAVORITE_LABEL;
     if (sd.has(w))
     {
         const LLSD& favorite_map = sd[w];
         w = INV_TOGGLED_LABEL;
-        if (favorite_map.has(w))
-        {
-            mFavorite = favorite_map[w].asBoolean();
-        }
+        mFavorite = favorite_map.has(w) && favorite_map[w].asBoolean();
     }
     w = INV_ASSET_TYPE_LABEL;
     if (sd.has(w))
@@ -1429,7 +1434,7 @@ void LLInventoryCategory::unpackMessage(LLMessageSystem* msg,
 {
     msg->getUUIDFast(block, _PREHASH_FolderID, mUUID, block_num);
     msg->getUUIDFast(block, _PREHASH_ParentID, mParentUUID, block_num);
-    S8 type;
+    S8 type = 0;
     msg->getS8Fast(block, _PREHASH_Type, type, block_num);
     mPreferredType = static_cast<LLFolderType::EType>(type);
     msg->getStringFast(block, _PREHASH_Name, mName, block_num);
@@ -1494,12 +1499,16 @@ bool LLInventoryCategory::importLegacyStream(std::istream& input_stream)
         }
         else if(0 == strcmp("name", keyword))
         {
-            //strcpy(valuestr, buffer + strlen(keyword) + 3);
-            // *NOTE: Not ANSI C, but widely supported.
-            sscanf( /* Flawfinder: ignore */
-                buffer,
-                " %254s %254[^|]",
-                keyword, valuestr);
+            // The name runs to the first '|'. An empty name fails the second
+            // conversion, which must not leave the line's first read ("|") in
+            // valuestr.
+            if (sscanf( /* Flawfinder: ignore */
+                    buffer,
+                    " %254s %254[^|]",
+                    keyword, valuestr) < 2)
+            {
+                valuestr[0] = '\0';
+            }
             mName.assign(valuestr);
             LLStringUtil::replaceNonstandardASCII(mName, ' ');
             LLStringUtil::replaceChar(mName, '|', ' ');
@@ -1573,7 +1582,7 @@ bool LLInventoryCategory::exportLegacyStream(std::ostream& output_stream, bool) 
     output_stream << "\t\tparent_id\t" << uuid_str << "\n";
     output_stream << "\t\ttype\t" << LLAssetType::lookup(mType) << "\n";
     output_stream << "\t\tpref_type\t" << LLFolderType::lookup(mPreferredType) << "\n";
-    output_stream << "\t\tname\t" << mName.c_str() << "|\n";
+    output_stream << "\t\tname\t" << legacy_one_line(mName) << "|\n";
     if (mThumbnailUUID.notNull())
     {
         // Only up to 255 chars
@@ -1648,7 +1657,7 @@ bool LLInventoryCategory::importLLSD(const std::string& label, const LLSD& value
         setThumbnailUUID(thumbnail_uuid);
         return true;
     }
-    if (label == INV_FAVORITE_LABEL)
+    else if (label == INV_FAVORITE_LABEL)
     {
         bool favorite = false;
         if (value.has(INV_TOGGLED_LABEL))
@@ -1656,6 +1665,7 @@ bool LLInventoryCategory::importLLSD(const std::string& label, const LLSD& value
             favorite = value[INV_TOGGLED_LABEL].asBoolean();
         }
         setFavorite(favorite);
+        return true;
     }
     else if (label == INV_NAME_LABEL)
     {

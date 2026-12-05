@@ -27,12 +27,14 @@
 #ifndef LL_LLASSETTYPE_H
 #define LL_LLASSETTYPE_H
 
+#include "stdtypes.h"
+
 #include <string>
 
 class LL_COMMON_API LLAssetType
 {
 public:
-    enum EType
+    enum EType : S32
     {
         AT_TEXTURE = 0,
             // Used for painting the faces of geometry.

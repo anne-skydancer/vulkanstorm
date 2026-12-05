@@ -46,7 +46,7 @@ public:
     // use this to avoid temporary object creation
     static const LLSaleInfo DEFAULT;
 
-    enum EForSale
+    enum EForSale : S32
     {
         // item is not to be considered for transactions
         FS_NOT = 0,
@@ -90,9 +90,6 @@ public:
     operator LLSD() const { return asLLSD(); }
     bool fromLLSD(const LLSD& sd, bool& has_perm_mask, U32& perm_mask);
     bool importLegacyStream(std::istream& input_stream, bool& has_perm_mask, U32& perm_mask);
-
-    LLSD packMessage() const;
-    void unpackMessage(LLSD sales);
 
     // message serialization
     void packMessage(LLMessageSystem* msg) const;

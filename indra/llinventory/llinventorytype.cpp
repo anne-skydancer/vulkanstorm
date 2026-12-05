@@ -31,6 +31,11 @@
 #include "llmemory.h"
 #include "llsingleton.h"
 
+#include <algorithm>
+#include <initializer_list>
+#include <iterator>
+#include <utility>
+
 static const std::string empty_string;
 
 ///----------------------------------------------------------------------------
@@ -39,21 +44,13 @@ static const std::string empty_string;
 struct InventoryEntry : public LLDictionaryEntry
 {
     InventoryEntry(const std::string &name, // unlike asset type names, not limited to 8 characters; need not match asset type names
-                   const std::string &human_name, // for decoding to human readable form; put any and as many printable characters you want in each one.
-                   int num_asset_types = 0, ...)
+                   std::string human_name, // for decoding to human readable form; put any and as many printable characters you want in each one.
+                   std::initializer_list<LLAssetType::EType> asset_types = {})
         :
         LLDictionaryEntry(name),
-        mHumanName(human_name)
+        mHumanName(std::move(human_name)),
+        mAssetTypes(asset_types)
     {
-        va_list argp;
-        va_start(argp, num_asset_types);
-        // Read in local textures
-        for (U8 i=0; i < num_asset_types; i++)
-        {
-            LLAssetType::EType t = (LLAssetType::EType)va_arg(argp,int);
-            mAssetTypes.push_back(t);
-        }
-        va_end(argp);
     }
 
     const std::string mHumanName;
@@ -69,34 +66,34 @@ class LLInventoryDictionary : public LLSingleton<LLInventoryDictionary>,
 
 LLInventoryDictionary::LLInventoryDictionary()
 {
-    addEntry(LLInventoryType::IT_TEXTURE,             new InventoryEntry("texture",   "texture",       1, LLAssetType::AT_TEXTURE));
-    addEntry(LLInventoryType::IT_SOUND,               new InventoryEntry("sound",     "sound",         1, LLAssetType::AT_SOUND));
-    addEntry(LLInventoryType::IT_CALLINGCARD,         new InventoryEntry("callcard",  "calling card",  1, LLAssetType::AT_CALLINGCARD));
-    addEntry(LLInventoryType::IT_LANDMARK,            new InventoryEntry("landmark",  "landmark",      1, LLAssetType::AT_LANDMARK));
-    addEntry(LLInventoryType::IT_OBJECT,              new InventoryEntry("object",    "object",        1, LLAssetType::AT_OBJECT));
-    addEntry(LLInventoryType::IT_NOTECARD,            new InventoryEntry("notecard",  "note card",     1, LLAssetType::AT_NOTECARD));
+    addEntry(LLInventoryType::IT_TEXTURE,             new InventoryEntry("texture",   "texture",       { LLAssetType::AT_TEXTURE }));
+    addEntry(LLInventoryType::IT_SOUND,               new InventoryEntry("sound",     "sound",         { LLAssetType::AT_SOUND }));
+    addEntry(LLInventoryType::IT_CALLINGCARD,         new InventoryEntry("callcard",  "calling card",  { LLAssetType::AT_CALLINGCARD }));
+    addEntry(LLInventoryType::IT_LANDMARK,            new InventoryEntry("landmark",  "landmark",      { LLAssetType::AT_LANDMARK }));
+    addEntry(LLInventoryType::IT_OBJECT,              new InventoryEntry("object",    "object",        { LLAssetType::AT_OBJECT }));
+    addEntry(LLInventoryType::IT_NOTECARD,            new InventoryEntry("notecard",  "note card",     { LLAssetType::AT_NOTECARD }));
     addEntry(LLInventoryType::IT_CATEGORY,            new InventoryEntry("category",  "folder"         ));
     addEntry(LLInventoryType::IT_ROOT_CATEGORY,       new InventoryEntry("root",      "root"           ));
-    addEntry(LLInventoryType::IT_LSL,                 new InventoryEntry("script",    "script",        2, LLAssetType::AT_LSL_TEXT, LLAssetType::AT_LSL_BYTECODE));
-    addEntry(LLInventoryType::IT_SNAPSHOT,            new InventoryEntry("snapshot",  "snapshot",      1, LLAssetType::AT_TEXTURE));
-    addEntry(LLInventoryType::IT_ATTACHMENT,          new InventoryEntry("attach",    "attachment",    1, LLAssetType::AT_OBJECT));
-    addEntry(LLInventoryType::IT_WEARABLE,            new InventoryEntry("wearable",  "wearable",      2, LLAssetType::AT_CLOTHING, LLAssetType::AT_BODYPART));
-    addEntry(LLInventoryType::IT_ANIMATION,           new InventoryEntry("animation", "animation",     1, LLAssetType::AT_ANIMATION));
-    addEntry(LLInventoryType::IT_GESTURE,             new InventoryEntry("gesture",   "gesture",       1, LLAssetType::AT_GESTURE));
-    addEntry(LLInventoryType::IT_MESH,                new InventoryEntry("mesh",      "mesh",          1, LLAssetType::AT_MESH));
-    addEntry(LLInventoryType::IT_GLTF,                new InventoryEntry("gltf",      "gltf",          1, LLAssetType::AT_GLTF));
-    addEntry(LLInventoryType::IT_GLTF_BIN,            new InventoryEntry("glbin",     "glbin",         1, LLAssetType::AT_GLTF_BIN));
-    addEntry(LLInventoryType::IT_WIDGET,              new InventoryEntry("widget",    "widget",        1, LLAssetType::AT_WIDGET));
-    addEntry(LLInventoryType::IT_PERSON,              new InventoryEntry("person",    "person",        1, LLAssetType::AT_PERSON));
-    addEntry(LLInventoryType::IT_SETTINGS,            new InventoryEntry("settings",  "settings",      1, LLAssetType::AT_SETTINGS));
-    addEntry(LLInventoryType::IT_MATERIAL,            new InventoryEntry("material",  "render material", 1, LLAssetType::AT_MATERIAL));
+    addEntry(LLInventoryType::IT_LSL,                 new InventoryEntry("script",    "script",        { LLAssetType::AT_LSL_TEXT, LLAssetType::AT_LSL_BYTECODE }));
+    addEntry(LLInventoryType::IT_SNAPSHOT,            new InventoryEntry("snapshot",  "snapshot",      { LLAssetType::AT_TEXTURE }));
+    addEntry(LLInventoryType::IT_ATTACHMENT,          new InventoryEntry("attach",    "attachment",    { LLAssetType::AT_OBJECT }));
+    addEntry(LLInventoryType::IT_WEARABLE,            new InventoryEntry("wearable",  "wearable",      { LLAssetType::AT_CLOTHING, LLAssetType::AT_BODYPART }));
+    addEntry(LLInventoryType::IT_ANIMATION,           new InventoryEntry("animation", "animation",     { LLAssetType::AT_ANIMATION }));
+    addEntry(LLInventoryType::IT_GESTURE,             new InventoryEntry("gesture",   "gesture",       { LLAssetType::AT_GESTURE }));
+    addEntry(LLInventoryType::IT_MESH,                new InventoryEntry("mesh",      "mesh",          { LLAssetType::AT_MESH }));
+    addEntry(LLInventoryType::IT_GLTF,                new InventoryEntry("gltf",      "gltf",          { LLAssetType::AT_GLTF }));
+    addEntry(LLInventoryType::IT_GLTF_BIN,            new InventoryEntry("glbin",     "glbin",         { LLAssetType::AT_GLTF_BIN }));
+    addEntry(LLInventoryType::IT_WIDGET,              new InventoryEntry("widget",    "widget",        { LLAssetType::AT_WIDGET }));
+    addEntry(LLInventoryType::IT_PERSON,              new InventoryEntry("person",    "person",        { LLAssetType::AT_PERSON }));
+    addEntry(LLInventoryType::IT_SETTINGS,            new InventoryEntry("settings",  "settings",      { LLAssetType::AT_SETTINGS }));
+    addEntry(LLInventoryType::IT_MATERIAL,            new InventoryEntry("material",  "render material", { LLAssetType::AT_MATERIAL }));
 }
 
 
 // Maps asset types to the default inventory type for that kind of asset.
 // Thus, "Lost and Found" is a "Category"
 static const LLInventoryType::EType
-DEFAULT_ASSET_FOR_INV_TYPE[LLAssetType::AT_COUNT] =
+DEFAULT_ASSET_FOR_INV_TYPE[] =
 {
     LLInventoryType::IT_TEXTURE,        // 0    AT_TEXTURE
     LLInventoryType::IT_SOUND,          // 1    AT_SOUND
@@ -163,6 +160,8 @@ DEFAULT_ASSET_FOR_INV_TYPE[LLAssetType::AT_COUNT] =
     LLInventoryType::IT_GLTF,           // 58   AT_GLTF
     LLInventoryType::IT_GLTF_BIN,       // 59   AT_GLTF_BIN
 };
+// One entry per asset type: a new asset type needs its entry here.
+static_assert(std::size(DEFAULT_ASSET_FOR_INV_TYPE) == LLAssetType::AT_COUNT);
 
 // static
 const std::string &LLInventoryType::lookup(EType type)
@@ -233,15 +232,5 @@ bool inventory_and_asset_types_match(LLInventoryType::EType inventory_type,
     const InventoryEntry *entry = LLInventoryDictionary::getInstance()->lookup(inventory_type);
     if (!entry) return false;
 
-    for (InventoryEntry::asset_vec_t::const_iterator iter = entry->mAssetTypes.begin();
-         iter != entry->mAssetTypes.end();
-         iter++)
-    {
-        const LLAssetType::EType type = (*iter);
-        if(type == asset_type)
-        {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::find(entry->mAssetTypes, asset_type) != entry->mAssetTypes.end();
 }

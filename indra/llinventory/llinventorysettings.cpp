@@ -33,15 +33,17 @@
 #include "llsingleton.h"
 #include "llinvtranslationbrdg.h"
 
+#include <utility>
+
 
 //=========================================================================
 struct SettingsEntry : public LLDictionaryEntry
 {
     SettingsEntry(const std::string &name,
-        const std::string& default_new_name,
+        std::string default_new_name,
         LLInventoryType::EIconName iconName) :
         LLDictionaryEntry(name),
-        mDefaultNewName(default_new_name),
+        mDefaultNewName(std::move(default_new_name)),
         mLabel(name),
         mIconName(iconName)
     {
@@ -73,9 +75,7 @@ class LLSettingsDictionary : public LLSingleton<LLSettingsDictionary>,
     void initSingleton() override;
 };
 
-LLSettingsDictionary::LLSettingsDictionary() 
-{
-}
+LLSettingsDictionary::LLSettingsDictionary() = default;
 
 void LLSettingsDictionary::initSingleton()
 {

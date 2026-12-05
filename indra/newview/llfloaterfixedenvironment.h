@@ -106,6 +106,7 @@ public:
     virtual void            onOpen(const LLSD& key)     override;
 
 protected:
+    virtual LLSettingsType::type_e getEditSettingsTypeValue() const override { return LLSettingsType::ST_WATER; }
     virtual void            updateEditEnvironment()     override;
 
     virtual void            doImportFromDisk()          override;
@@ -127,6 +128,7 @@ public:
     virtual void            onClose(bool app_quitting)  override;
 
 protected:
+    virtual LLSettingsType::type_e getEditSettingsTypeValue() const override { return LLSettingsType::ST_SKY; }
     virtual void            updateEditEnvironment()     override;
 
     virtual void            doImportFromDisk()          override;

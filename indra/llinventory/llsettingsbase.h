@@ -30,6 +30,7 @@
 
 #include <string>
 #include <map>
+#include <utility>
 #include <vector>
 #include <boost/signals2.hpp>
 
@@ -45,11 +46,8 @@
 
 #include "llinventorysettings.h"
 
-#define PTR_NAMESPACE     std
-#define SETTINGS_OVERRIDE override
-
 class LLSettingsBase :
-    public PTR_NAMESPACE::enable_shared_from_this<LLSettingsBase>
+    public std::enable_shared_from_this<LLSettingsBase>
 {
     friend class LLEnvironment;
     friend class LLSettingsDay;
@@ -80,10 +78,10 @@ public:
     class DefaultParam
     {
     public:
-        DefaultParam(S32 key, const LLSD& value) : mShaderKey(key), mDefaultValue(value) {}
+        DefaultParam(S32 key, LLSD value) : mShaderKey(key), mDefaultValue(std::move(value)) {}
         DefaultParam() : mShaderKey(-1) {}
         S32 getShaderKey() const { return mShaderKey; }
-        const LLSD getDefaultValue() const { return mDefaultValue; }
+        const LLSD& getDefaultValue() const { return mDefaultValue; }
 
     private:
         S32 mShaderKey;
@@ -93,7 +91,7 @@ public:
     // value for revert in case we need to reset shader (no need to search each time)
     typedef std::map<std::string, DefaultParam>  parammapping_t;
 
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsBase> ptr_t;
+    typedef std::shared_ptr<LLSettingsBase> ptr_t;
 
     virtual ~LLSettingsBase() = default;
 
@@ -128,7 +126,7 @@ public:
 
     inline void setName(std::string val)
     {
-        mSettingName = val;
+        mSettingName = std::move(val);
         setDirtyFlag(true);
         setLLSDDirty();
     }
@@ -172,12 +170,18 @@ public:
         mBlendedFactor = 0.0;
         setDirtyFlag(true);
         mReplaced = true;
-        mSettings = settings;
+        mSettings = std::move(settings);
         loadValuesFromLLSD();
     }
 
     virtual void replaceSettings(const ptr_t& other)
     {
+        if (!other)
+        {
+            // A blender over an empty day-cycle track has no settings to give.
+            LL_WARNS("SETTINGS") << "Settings replaced by nothing; they are kept as they are." << LL_ENDL;
+            return;
+        }
         mBlendedFactor = 0.0;
         setDirtyFlag(true);
         mReplaced = true;
@@ -191,7 +195,7 @@ public:
     void setSettings(LLSD settings)
     {
         setDirtyFlag(true);
-        mSettings = settings;
+        mSettings = std::move(settings);
         loadValuesFromLLSD();
     }
 
@@ -203,63 +207,12 @@ public:
         mLLSDDirty = true;
     }
 
-    //---------------------------------------------------------------------
-    //
-    inline void setLLSD(const std::string &name, const LLSD &value)
-    {
-        saveValuesIfNeeded();
-        mSettings[name] = value;
-        mDirty = true;
-        if (name != SETTING_ASSETID)
-            clearAssetId();
-    }
-
-    inline void setValue(const std::string &name, const LLSD &value)
-    {
-        setLLSD(name, value);
-    }
-
     inline LLSD getValue(const std::string &name, const LLSD &deflt = LLSD())
     {
         saveValuesIfNeeded();
         if (!mSettings.has(name))
             return deflt;
         return mSettings[name];
-    }
-
-    inline void setValue(const std::string &name, F32 v)
-    {
-        setLLSD(name, LLSD::Real(v));
-    }
-
-    inline void setValue(const std::string &name, const LLVector2 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLVector3 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLVector4 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLQuaternion &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLColor3 &value)
-    {
-        setValue(name, value.getValue());
-    }
-
-    inline void setValue(const std::string &name, const LLColor4 &value)
-    {
-        setValue(name, value.getValue());
     }
 
     inline BlendFactor getBlendFactor() const
@@ -291,29 +244,29 @@ public:
         typedef std::function<bool(LLSD &, U32)> verify_pr;
 
         Validator(std::string name, bool required, LLSD::Type type, verify_pr verify = verify_pr(), LLSD defval = LLSD())  :
-            mName(name),
+            mName(std::move(name)),
             mRequired(required),
             mType(type),
-            mVerify(verify),
-            mDefault(defval)
+            mVerify(std::move(verify)),
+            mDefault(std::move(defval))
         {   }
 
         std::string getName() const { return mName; }
         bool        isRequired() const { return mRequired; }
         LLSD::Type  getType() const { return mType; }
 
-        bool        verify(LLSD &data, U32 flags);
+        bool        verify(LLSD &data, U32 flags) const;
 
         // Some basic verifications
-        static bool verifyColor(LLSD &value, U32 flags);
-        static bool verifyVector(LLSD &value, U32 flags, S32 length);
-        static bool verifyVectorMinMax(LLSD &value, U32 flags, LLSD minvals, LLSD maxvals);
-        static bool verifyVectorNormalized(LLSD &value, U32 flags, S32 length);
-        static bool verifyQuaternion(LLSD &value, U32 flags);
+        static bool verifyVectorMinMax(LLSD &value, U32 flags, const LLSD& minvals, const LLSD& maxvals);
         static bool verifyQuaternionNormal(LLSD &value, U32 flags);
-        static bool verifyFloatRange(LLSD &value, U32 flags, LLSD range);
-        static bool verifyIntegerRange(LLSD &value, U32 flags, LLSD range);
+        static bool verifyFloatRange(LLSD &value, U32 flags, const LLSD& range);
         static bool verifyStringLength(LLSD &value, U32 flags, S32 length);
+
+        // The same verifications with their limits bound, for the validation lists.
+        static verify_pr vectorMinMax(LLSD minvals, LLSD maxvals);
+        static verify_pr floatRange(F32 min, F32 max);
+        static verify_pr stringLength(S32 length);
 
     private:
         std::string mName;
@@ -324,7 +277,7 @@ public:
     };
     typedef std::vector<Validator> validation_list_t;
 
-    static LLSD settingValidation(LLSD &settings, validation_list_t &validations, bool partial = false);
+    static LLSD settingValidation(LLSD &settings, const validation_list_t &validations, bool partial = false);
 
     inline void setAssetId(LLUUID value)
     {   // note that this skips setLLSD
@@ -349,7 +302,7 @@ public:
 protected:
 
     LLSettingsBase();
-    LLSettingsBase(const LLSD setting);
+    LLSettingsBase(const LLSD& setting);
 
     typedef std::set<std::string>   stringset_t;
 
@@ -365,29 +318,23 @@ protected:
     /// when lerping between settings, some may require special handling.
     /// Get a list of these key to be skipped by the default settings lerp.
     /// (handling should be performed in the override of lerpSettings.
-    virtual stringset_t getSkipInterpolateKeys() const;
+    virtual const stringset_t& getSkipInterpolateKeys() const;
 
     // A list of settings that represent quaternions and should be slerped
     // rather than lerped.
-    virtual stringset_t getSlerpKeys() const { return stringset_t(); }
+    virtual const stringset_t& getSlerpKeys() const;
 
-    virtual validation_list_t getValidationList() const = 0;
+    virtual const validation_list_t& getValidationList() const = 0;
 
     // Apply settings.
     virtual void applyToUniforms(void *) { };
     virtual void applySpecial(void*, bool force = false) { };
 
-    virtual parammapping_t getParameterMap() const { return parammapping_t(); }
+    virtual const parammapping_t& getParameterMap() const;
 
     inline void setBlendFactor(BlendFactor blendfactor)
     {
         mBlendedFactor = blendfactor;
-    }
-
-    virtual void replaceWith(const LLSettingsBase::ptr_t other)
-    {
-        replaceSettings(other);
-        setBlendFactor(other->getBlendFactor());
     }
 
     virtual void loadValuesFromLLSD();
@@ -411,20 +358,20 @@ private:
 };
 
 
-class LLSettingsBlender : public PTR_NAMESPACE::enable_shared_from_this<LLSettingsBlender>
+class LLSettingsBlender : public std::enable_shared_from_this<LLSettingsBlender>
 {
     LOG_CLASS(LLSettingsBlender);
 public:
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsBlender>      ptr_t;
+    typedef std::shared_ptr<LLSettingsBlender>      ptr_t;
     typedef boost::signals2::signal<void(const ptr_t )> finish_signal_t;
     typedef boost::signals2::connection     connection_t;
 
-    LLSettingsBlender(const LLSettingsBase::ptr_t &target,
-            const LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting) :
+    LLSettingsBlender(LLSettingsBase::ptr_t target,
+            LLSettingsBase::ptr_t initsetting, LLSettingsBase::ptr_t endsetting) :
         mOnFinished(),
-        mTarget(target),
-        mInitial(initsetting),
-        mFinal(endsetting)
+        mTarget(std::move(target)),
+        mInitial(std::move(initsetting)),
+        mFinal(std::move(endsetting))
     {
         if (mInitial && mTarget)
             mTarget->replaceSettings(mInitial->getSettings());
@@ -438,7 +385,7 @@ public:
     virtual void reset( LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition&)
     {
         // note: the 'span' reset parameter is unused by the base class.
-        if (!mInitial)
+        if (!initsetting)
             LL_WARNS("BLENDER") << "Reseting blender with empty initial setting. Expect badness in the future." << LL_ENDL;
 
         mInitial = initsetting;
@@ -447,7 +394,7 @@ public:
         if (!mFinal)
             mFinal = mInitial;
 
-        if (mTarget)
+        if (mTarget && mInitial)
             mTarget->replaceSettings(mInitial->getSettings());
     }
 
@@ -505,19 +452,15 @@ public:
         LLSettingsBlender(target, initsetting, endsetting),
         mBlendSpan((F32)blend_span.value()),
         mLastUpdate(0.0f),
-        mTimeSpent(0.0f),
-        mBlendFMinDelta(MIN_BLEND_DELTA),
-        mLastBlendF(-1.0f)
+        mTimeSpent(0.0f)
     {
         mTimeStart = LLSettingsBase::Seconds(LLDate::now().secondsSinceEpoch());
         mLastUpdate = mTimeStart;
     }
 
-    virtual ~LLSettingsBlenderTimeDelta()
-    {
-    }
+    ~LLSettingsBlenderTimeDelta() override = default;
 
-    virtual void reset(LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition& blend_span) SETTINGS_OVERRIDE
+    void reset(LLSettingsBase::ptr_t &initsetting, const LLSettingsBase::ptr_t &endsetting, const LLSettingsBase::TrackPosition& blend_span) override
     {
         LLSettingsBlender::reset(initsetting, endsetting, blend_span);
 
@@ -528,7 +471,7 @@ public:
         mLastBlendF = LLSettingsBase::BlendFactor(-1.0f);
     }
 
-    virtual bool applyTimeDelta(const LLSettingsBase::Seconds& timedelta) SETTINGS_OVERRIDE;
+    bool applyTimeDelta(const LLSettingsBase::Seconds& timedelta) override;
 
     inline void setTimeSpent(LLSettingsBase::Seconds time) { mTimeSpent = time; }
 protected:
@@ -538,8 +481,8 @@ protected:
     LLSettingsBase::Seconds mLastUpdate;
     LLSettingsBase::Seconds mTimeSpent;
     LLSettingsBase::Seconds mTimeStart;
-    LLSettingsBase::BlendFactor mBlendFMinDelta;
-    LLSettingsBase::BlendFactor mLastBlendF;
+    LLSettingsBase::BlendFactor mBlendFMinDelta{MIN_BLEND_DELTA};
+    LLSettingsBase::BlendFactor mLastBlendF{-1.0f};
 };
 
 

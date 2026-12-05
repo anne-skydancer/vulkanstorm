@@ -49,6 +49,7 @@
 #include "llviewerwindow.h"
 #include "llwindow.h"
 #include "llworldmap.h"
+#include "llviewernetwork.h"
 
 void copy_slurl_to_clipboard_callback(const std::string& slurl);
 
@@ -342,6 +343,7 @@ void LLLandmarkActions::createLandmarkHere()
 
     createLandmarkHere(landmark_name, landmark_desc, folder_id);
 }
+#ifdef OPENSIM
 // <FS:Beq> FIRE-30534 - changes related to var regions in opensim
 void LLLandmarkActions::getSLURLfromPosGlobalAndLocal(const LLVector3d& global_pos, const LLVector3& region_pos, slurl_callback_t cb, bool escaped /* = true */)
 {
@@ -381,6 +383,7 @@ void LLLandmarkActions::getSLURLfromPosGlobalAndLocal(const LLVector3d& global_p
     }
 }
 // </FS:Beq>
+#endif // OPENSIM
 void LLLandmarkActions::getSLURLfromPosGlobal(const LLVector3d& global_pos, slurl_callback_t cb, bool escaped /* = true */)
 {
     // <FS:Beq pp Oren> FIRE-30768: SLURL's don't work in VarRegions
@@ -542,10 +545,22 @@ void LLLandmarkActions::copySLURLtoClipboard(const LLUUID& landmarkInventoryItem
         landmark->getGlobalPos(global_pos);
         if (!global_pos.isExactlyZero())
         {
+#ifdef OPENSIM
             // <FS:Beq> FIRE-30534 - changes related to var regions in opensim
-            // LLLandmarkActions::getSLURLfromPosGlobal(global_pos, &copy_slurl_to_clipboard_callback, true);
-            LLLandmarkActions::getSLURLfromPosGlobalAndLocal(global_pos, landmark->getRegionPos(), &copy_slurl_to_clipboard_callback, true);
+            // OpenSim: the region origin (global minus local position) finds a var region.
+            // Only a version 2 landmark has a local position; a version 1 one has none.
+            LLUUID region_id;
+            if (LLGridManager::instance().isInOpenSim() && landmark->getRegionID(region_id))
+            {
+                LLLandmarkActions::getSLURLfromPosGlobalAndLocal(global_pos, landmark->getRegionPos(), &copy_slurl_to_clipboard_callback, true);
+            }
+            else
             // </FS:Beq>
+#endif // OPENSIM
+            {
+                // Second Life, and a version 1 landmark: the region is looked up from the global position.
+                LLLandmarkActions::getSLURLfromPosGlobal(global_pos, &copy_slurl_to_clipboard_callback, true);
+            }
         }
         else
         {

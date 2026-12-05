@@ -23,7 +23,6 @@ set(llinventory_SOURCE_FILES
     llsettingsdaycycle.cpp
     llsettingssky.cpp
     llsettingswater.cpp
-    lltransactionflags.cpp
     lluserrelations.cpp
     )
     
@@ -39,6 +38,7 @@ set(llinventory_HEADER_FILES
     llinventorytype.h
     llinvtranslationbrdg.h
     lllandmark.h
+    lllegacyparse.h
     llnotecard.h
     llparcel.h
     llparcelflags.h

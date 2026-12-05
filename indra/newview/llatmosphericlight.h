@@ -33,7 +33,7 @@
  *
  * Ozone: the EEP default absorption layer (llsettingssky.cpp absorptionConfigDefault) has a rising
  * zone of slope -1/25000, which is 0 everywhere, and the sky validator clamps layer slopes and
- * constants in place (llsettingssky.cpp:211-232, llsettingsbase.cpp verifyFloatRange), so the
+ * constants in place (absorptionValidationList() in llsettingssky.cpp, Validator::verifyFloatRange in llsettingsbase.cpp), so the
  * skies in use hold a flat layer. No stored default changes: fromLegacy() recognises these
  * forms (is_stored_ozone_default) and uses Bruneton's ozone_profile() for them. The ozone
  * coefficients are Bruneton & Neyret's (Precomputed Atmospheric Scattering, 2008).
@@ -359,7 +359,7 @@ inline DensityProfile ozone_profile()
 // fromLegacy replaces by ozone_profile(), to 1e-6 relative:
 //   1. as the function builds it:   a = (25000, 0, 0, -1/25000, -2/3), b = (0, 0, 0, -1/15000, 8/3)
 //   2. as a sky holds it after the validator clamped linear to [0,2] and constant to [0,1]
-//      (llsettingssky.cpp:211-232, llsettingsbase.cpp:709-720; every construction path validates):
+//      (absorptionValidationList() in llsettingssky.cpp, Validator::verifyFloatRange in llsettingsbase.cpp; every construction path validates):
 //                                   a = (25000, 0, 0, 0, 0),          b = (0, 0, 0, 0, 1)
 //   3. the same for a rising slope of +1/15000 (a sky saved by a build that changed the default):
 //                                   a = (25000, 0, 0, 1/15000, 0),    b = (0, 0, 0, 0, 1)

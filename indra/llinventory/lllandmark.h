@@ -43,7 +43,7 @@ public:
     // for calling back interested parties when a region handle comes back.
     typedef std::function<void(const LLUUID& region_id, const U64& region_handle)> region_handle_callback_t;
 
-    ~LLLandmark() {}
+    ~LLLandmark() = default;
 
     // returns true if the position is known.
     bool getGlobalPos(LLVector3d& pos);
@@ -65,19 +65,14 @@ public:
     // register callbacks that this class handles
     static void registerCallbacks(LLMessageSystem* msg);
 
-    // request information about region_id to region_handle.Pass in a
-    // callback pointer which will be erase but NOT deleted after the
-    // callback is made. This function may call into the message
-    // system to get the information.
+    // Request the region handle of region_id. The callback, if any, is
+    // called once with the answer: at once when the handle is cached,
+    // otherwise when the reply arrives through the message system.
     static void requestRegionHandle(
         LLMessageSystem* msg,
         const LLHost& upstream_host,
         const LLUUID& region_id,
-        region_handle_callback_t callback);
-
-    // Call this method to create a lookup for this region. This
-    // simplifies a lot of the code.
-    static void setRegionHandle(const LLUUID& region_id, U64 region_handle);
+        const region_handle_callback_t& callback);
 
 private:
     LLLandmark();
@@ -94,11 +89,10 @@ private:
 
     struct CacheInfo
     {
-        U64 mRegionHandle;
+        U64 mRegionHandle = 0;
         LLFrameTimer mTimer;
     };
 
-    static std::pair<LLUUID, U64> mLocalRegion;
     typedef std::map<LLUUID, CacheInfo> region_map_t;
     static region_map_t mRegions;
     typedef std::multimap<LLUUID, region_handle_callback_t> region_callback_map_t;

@@ -2900,9 +2900,26 @@ void LLViewerObject::doUpdateInventory(
     LLUUID new_owner;
     LLUUID new_group;
     bool group_owned = false;
+    // What the item rebuilt by the callers cannot carry (engine, thumbnail,
+    // favorite, running state) is kept from the entry it replaces.
+    bool keep_old_extras = false;
+    std::string old_runtime;
+    LLUUID old_thumbnail;
+    bool old_favorite = false;
+    bool old_running = false;
+    bool old_faulted = false;
     if(old_item)
     {
         item_id = old_item->getUUID();
+        if (item_id == item->getUUID())
+        {
+            keep_old_extras = true;
+            old_runtime = old_item->getRuntime();
+            old_thumbnail = old_item->getThumbnailUUID();
+            old_favorite = old_item->getIsFavorite();
+            old_running = old_item->getIsRunning();
+            old_faulted = old_item->getIsFaulted();
+        }
         new_owner = old_item->getPermissions().getOwner();
         new_group = old_item->getPermissions().getGroup();
         group_owned = old_item->getPermissions().isGroupOwned();
@@ -2956,6 +2973,23 @@ void LLViewerObject::doUpdateInventory(
         LLViewerInventoryItem* oldItem = item;
         LLViewerInventoryItem* new_item = new LLViewerInventoryItem(oldItem);
         new_item->setPermissions(perm);
+        if (keep_old_extras)
+        {
+            if (new_item->getRuntime().empty() && new_item->getType() == LLAssetType::AT_LSL_TEXT)
+            {
+                new_item->setRuntime(old_runtime);
+            }
+            if (new_item->getThumbnailUUID().isNull())
+            {
+                new_item->setThumbnailUUID(old_thumbnail);
+            }
+            if (!new_item->getIsFavorite())
+            {
+                new_item->setFavorite(old_favorite);
+            }
+            new_item->mIsRunning = old_running;
+            new_item->mIsFaulted = old_faulted;
+        }
         mInventory->push_front(new_item);
         doInventoryCallback();
         ++mExpectedInventorySerialNum;
@@ -3688,10 +3722,9 @@ bool LLViewerObject::loadTaskInvFile(const std::string& filename)
             ifs.getline(buffer, MAX_STRING);
             if (sscanf(buffer, " %254s", keyword) == EOF) /* Flawfinder: ignore */
             {
-                // Blank file?
-                LL_WARNS() << "Issue reading from file '"
-                        << filename << "'" << LL_ENDL;
-                break;
+                // A blank line, or the empty read at the end of the file;
+                // the loop condition ends the loop there.
+                continue;
             }
             else if(0 == strcmp("inv_item", keyword))
             {
@@ -3703,6 +3736,9 @@ bool LLViewerObject::loadTaskInvFile(const std::string& filename)
             {
                 LLPointer<LLInventoryObject> inv = new LLInventoryObject;
                 inv->importLegacyStream(ifs);
+                // This entry is only the Contents folder. Consumers treat every
+                // other type as an LLViewerInventoryItem, which this is not.
+                inv->setType(LLAssetType::AT_CATEGORY);
                 inv->rename("Contents");
                 mInventory->push_front(inv);
             }
@@ -3719,6 +3755,10 @@ bool LLViewerObject::loadTaskInvFile(const std::string& filename)
                 LL_WARNS_ONCE() << "Unknown token while reading from inventory file. Token: '"
                         << keyword << "'" << LL_ENDL;
             }
+        }
+        if (mInventory->empty())
+        {
+            LL_WARNS() << "Nothing read from file '" << filename << "'" << LL_ENDL;
         }
         ifs.close();
         LLFile::remove(filename_and_local_path);
@@ -4019,9 +4059,8 @@ LLViewerInventoryItem* LLViewerObject::getInventoryItemByAsset(const LLUUID& ass
             if(obj->getType() != LLAssetType::AT_CATEGORY
                && obj->getType() != LLAssetType::AT_NONE ) // <FS:ND> check for AT_NONE too loadTaskInvFile can create such objects for "Contants"
             {
-                // *FIX: gank-ass down cast!
-                item = (LLViewerInventoryItem*)obj;
-                if(item->getAssetUUID() == asset_id)
+                item = dynamic_cast<LLViewerInventoryItem*>(obj);
+                if(item && item->getAssetUUID() == asset_id)
                 {
                     rv = item;
                     break;
@@ -4057,9 +4096,8 @@ LLViewerInventoryItem* LLViewerObject::getInventoryItemByAsset(const LLUUID& ass
             LLInventoryObject* obj = *it;
             if (obj->getType() == type)
             {
-                // *FIX: gank-ass down cast!
-                item = (LLViewerInventoryItem*)obj;
-                if (item->getAssetUUID() == asset_id)
+                item = dynamic_cast<LLViewerInventoryItem*>(obj);
+                if (item && item->getAssetUUID() == asset_id)
                 {
                     rv = item;
                     break;

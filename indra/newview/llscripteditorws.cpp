@@ -148,6 +148,73 @@ namespace
         co_return result;
     }
 
+    // Fetches a task inventory item's asset and returns its raw bytes.
+    // Throws the JSON-RPC error that matches the failure.
+    LL::Task<std::string> read_task_item_asset(LLViewerObject* prim, LLInventoryItem* item,
+                                               LLAssetType::EType type,
+                                               LLAssetType::EType& asset_type_out)
+    {
+        // The pointers are only valid until the first suspension.
+        const LLHost host = prim->getRegion()->getHost();
+        const LLUUID owner_id = item->getPermissions().getOwner();
+        const LLUUID prim_id = prim->getID();
+        const LLUUID item_id = item->getUUID();
+        const LLUUID asset_id = item->getAssetUUID();
+
+        LLSD cb_result = co_await await_async_result(
+            "objectContentGet", ASSET_FETCH_TIMEOUT, "Asset fetch timed out",
+            [&](const std::string& pump_name)
+            {
+                gAssetStorage->getInvItemAsset(
+                    host,
+                    gAgent.getID(),
+                    gAgent.getSessionID(),
+                    owner_id,
+                    prim_id,
+                    item_id,
+                    asset_id,
+                    type,
+                    [pump_name](const LLUUID& asset_uuid, LLAssetType::EType asset_type, void*, S32 status, LLExtStat)
+                    {
+                        LLSD result;
+                        if (status == LL_ERR_NOERR)
+                        {
+                            result["asset_uuid"] = asset_uuid;
+                            result["asset_type"] = static_cast<S32>(asset_type);
+                        }
+                        else
+                        {
+                            result["error"] = status;
+                        }
+                        LLEventPumps::instance().post(pump_name, result);
+                    },
+                    nullptr,
+                    true);
+            });
+
+        if (cb_result.has("error"))
+        {
+            S32 status = cb_result["error"].asInteger();
+            if (status == LL_ERR_ASSET_REQUEST_NOT_IN_DATABASE || status == LL_ERR_FILE_EMPTY)
+                throw LLJSONRPCConnection::InvalidParams("Asset not found");
+            if (status == LL_ERR_INSUFFICIENT_PERMISSIONS)
+                throw LLJSONRPCConnection::ForbiddenError("Insufficient permissions to read asset");
+            throw LLJSONRPCConnection::InternalError("Asset fetch failed: " + std::to_string(status));
+        }
+
+        LLUUID asset_uuid = cb_result["asset_uuid"].asUUID();
+        asset_type_out = static_cast<LLAssetType::EType>(cb_result["asset_type"].asInteger());
+
+        LLFileSystem file(asset_uuid, asset_type_out);
+        S32 file_length = file.getSize();
+        if (file_length <= 0)
+            throw LLJSONRPCConnection::InternalError("Asset file empty or not found in cache");
+
+        std::string buffer(static_cast<size_t>(file_length), '\0');
+        file.read(reinterpret_cast<U8*>(buffer.data()), file_length);
+        co_return buffer;
+    }
+
     // Builds the (success, failure) callback pair used by LLResourceUploadInfo-
     // derived uploads. Both outcomes post a single LLSD to pump_name:
     //   - success: the server's response LLSD with item_id/task_id added.
@@ -1645,65 +1712,15 @@ LL::Task<LLSD> LLScriptEditorWSServer::handleObjectContentGet(std::string method
     LLUUID prim_id = params["prim_id"].asUUID();
     LLUUID item_id = params["item_id"].asUUID();
 
-    LLSD cb_result = co_await await_async_result(
-        "objectContentGet", ASSET_FETCH_TIMEOUT, "Asset fetch timed out",
-        [&](const std::string& pump_name)
-        {
-            gAssetStorage->getInvItemAsset(
-                v.prim->getRegion()->getHost(),
-                gAgent.getID(),
-                gAgent.getSessionID(),
-                v.item->getPermissions().getOwner(),
-                v.prim->getID(),
-                v.item->getUUID(),
-                v.item->getAssetUUID(),
-                v.type,
-                [pump_name](const LLUUID& asset_uuid, LLAssetType::EType asset_type, void*, S32 status, LLExtStat)
-                {
-                    LLSD result;
-                    if (status == LL_ERR_NOERR)
-                    {
-                        result["asset_uuid"] = asset_uuid;
-                        result["asset_type"] = static_cast<S32>(asset_type);
-                    }
-                    else
-                    {
-                        result["error"] = status;
-                    }
-                    LLEventPumps::instance().post(pump_name, result);
-                },
-                nullptr,
-                true);
-        });
-
-    if (cb_result.has("error"))
-    {
-        S32 status = cb_result["error"].asInteger();
-        if (status == LL_ERR_ASSET_REQUEST_NOT_IN_DATABASE || status == LL_ERR_FILE_EMPTY)
-            throw LLJSONRPCConnection::InvalidParams("Asset not found");
-        if (status == LL_ERR_INSUFFICIENT_PERMISSIONS)
-            throw LLJSONRPCConnection::ForbiddenError("Insufficient permissions to read asset");
-        throw LLJSONRPCConnection::InternalError("Asset fetch failed: " + std::to_string(status));
-    }
-
-    LLUUID             asset_uuid = cb_result["asset_uuid"].asUUID();
-    LLAssetType::EType asset_type = static_cast<LLAssetType::EType>(cb_result["asset_type"].asInteger());
-
-    LLFileSystem file(asset_uuid, asset_type);
-    S32 file_length = file.getSize();
-    if (file_length <= 0)
-        throw LLJSONRPCConnection::InternalError("Asset file empty or not found in cache");
-
-    std::vector<char> buffer(file_length + 1);
-    file.read(reinterpret_cast<U8*>(buffer.data()), file_length);
-    buffer[file_length] = '\0';
+    LLAssetType::EType asset_type = LLAssetType::AT_NONE;
+    const std::string buffer = co_await read_task_item_asset(v.prim, v.item, v.type, asset_type);
 
     std::string text_content;
     if (asset_type == LLAssetType::AT_NOTECARD)
     {
         // Notecards are stored in an envelope format -- use LLNotecard to extract the text
         LLNotecard notecard;
-        std::istringstream istr(std::string(buffer.data(), file_length));
+        std::istringstream istr(buffer);
         if (notecard.importStream(istr))
         {
             text_content = notecard.getText();
@@ -1715,7 +1732,7 @@ LL::Task<LLSD> LLScriptEditorWSServer::handleObjectContentGet(std::string method
     }
     else
     {
-        text_content = std::string(buffer.data());
+        text_content = std::string(buffer.c_str());
     }
 
     LLSD response;
@@ -1897,6 +1914,36 @@ LL::Task<LLSD> LLScriptEditorWSServer::saveNotecard(LLViewerObject* prim, LLInve
     std::string url = prim->getRegion()->getCapability("UpdateNotecardTaskInventory");
     if (url.empty())
         throw LLJSONRPCConnection::InternalError("UpdateNotecardTaskInventory capability not available");
+
+    if (content.size() > static_cast<size_t>(LLNotecard::MAX_SIZE))
+        throw LLJSONRPCConnection::InvalidParams("Notecard text is too long");
+
+    // This save writes the text only, so a notecard that holds embedded items
+    // would lose them. The editor cannot show those items, so refuse the save
+    // instead; the stored notecard is checked here and not at load time because
+    // a client can save without having loaded. A notecard that has no asset yet
+    // has nothing to lose.
+    if (item->getAssetUUID().notNull())
+    {
+        LLAssetType::EType stored_type = LLAssetType::AT_NONE;
+        std::string stored;
+        try
+        {
+            stored = co_await read_task_item_asset(prim, item, LLAssetType::AT_NOTECARD, stored_type);
+        }
+        catch (const LLJSONRPCConnection::ForbiddenError&)
+        {
+            // A no-copy notecard cannot be read back to check it.
+            throw LLJSONRPCConnection::ForbiddenError(
+                "Cannot check this notecard for embedded items (no copy permission); edit it in the viewer");
+        }
+        LLNotecard stored_notecard;
+        std::istringstream stored_stream(stored);
+        if (!stored_notecard.importStream(stored_stream))
+            throw LLJSONRPCConnection::InternalError("Failed to parse notecard format");
+        if (!stored_notecard.getItems().empty())
+            throw LLJSONRPCConnection::ForbiddenError("Notecard has embedded items; edit it in the viewer");
+    }
 
     // Use LLNotecard to produce the proper notecard format
     LLNotecard notecard;

@@ -1019,7 +1019,7 @@ LLSettingsSky::ptr_t LLEnvironment::getCurrentSky() const
     {
         for (int idx = 0; idx < ENV_END; ++idx)
         {
-            if (mEnvironments[idx]->getSky())
+            if (mEnvironments[idx] && mEnvironments[idx]->getSky())
             {
                 psky = mEnvironments[idx]->getSky();
                 break;
@@ -1037,7 +1037,7 @@ LLSettingsWater::ptr_t LLEnvironment::getCurrentWater() const
     {
         for (int idx = 0; idx < ENV_END; ++idx)
         {
-            if (mEnvironments[idx]->getWater())
+            if (mEnvironments[idx] && mEnvironments[idx]->getWater())
             {
                 pwater = mEnvironments[idx]->getWater();
                 break;
@@ -2284,6 +2284,12 @@ void LLEnvironment::onUpdateParcelAssetLoaded(LLUUID asset_id, LLSettingsBase::p
 void LLEnvironment::updateParcel(S32 parcel_id, const LLSettingsSky::ptr_t &psky, S32 day_length, S32 day_offset, LLEnvironment::altitudes_vect_t altitudes, environment_apply_fn cb)
 {
     LLSettingsDay::ptr_t pday = createDayCycleFromEnvironment((parcel_id == INVALID_PARCEL_ID) ? ENV_REGION : ENV_PARCEL, psky);
+    if (!pday)
+    {
+        LL_WARNS("ENVIRONMENT") << "Unable to construct day around the sky!" << LL_ENDL;
+        LLNotificationsUtil::add("FailedToBuildSettingsDay");
+        return;
+    }
     pday->setFlag(psky->getFlags());
     updateParcel(parcel_id, pday, day_length, day_offset, altitudes, cb);
 }
@@ -2291,6 +2297,12 @@ void LLEnvironment::updateParcel(S32 parcel_id, const LLSettingsSky::ptr_t &psky
 void LLEnvironment::updateParcel(S32 parcel_id, const LLSettingsWater::ptr_t &pwater, S32 day_length, S32 day_offset, LLEnvironment::altitudes_vect_t altitudes, environment_apply_fn cb)
 {
     LLSettingsDay::ptr_t pday = createDayCycleFromEnvironment((parcel_id == INVALID_PARCEL_ID) ? ENV_REGION : ENV_PARCEL, pwater);
+    if (!pday)
+    {
+        LL_WARNS("ENVIRONMENT") << "Unable to construct day around the water!" << LL_ENDL;
+        LLNotificationsUtil::add("FailedToBuildSettingsDay");
+        return;
+    }
     pday->setFlag(pwater->getFlags());
     updateParcel(parcel_id, pday, day_length, day_offset, altitudes, cb);
 }

@@ -27,12 +27,39 @@
 #include "linden_common.h"
 #include "lllandmark.h"
 
-#include <errno.h>
+#include <algorithm>
+#include <iterator>
+#include <string_view>
 
+#include "lllegacyparse.h"
 #include "message.h"
 #include "llregionhandle.h"
 
-std::pair<LLUUID, U64> LLLandmark::mLocalRegion;
+namespace
+{
+    // sscanf("<key> %f %f %f"): the key at the start of text, then three finite numbers. out is left unchanged on
+    // failure.
+    template <typename T>
+    bool read_position(std::string_view text, std::string_view key, T (&out)[3])
+    {
+        if (!text.starts_with(key))
+        {
+            return false;
+        }
+        text.remove_prefix(key.size());
+        T values[3];
+        for (T& value : values)
+        {
+            if (!LLLegacyParse::read_finite(text, value))
+            {
+                return false;
+            }
+        }
+        std::copy(std::begin(values), std::end(values), std::begin(out));
+        return true;
+    }
+}
+
 LLLandmark::region_map_t LLLandmark::mRegions;
 LLLandmark::region_callback_map_t LLLandmark::sRegionCallbackMap;
 
@@ -55,24 +82,20 @@ bool LLLandmark::getGlobalPos(LLVector3d& pos)
     }
     else if(mRegionID.notNull())
     {
-        F32 g_x = -1.0f;
-        F32 g_y = -1.0f;
-        if(mRegionID == mLocalRegion.first)
+        U32 g_x = 0;
+        U32 g_y = 0;
+        region_map_t::iterator it = mRegions.find(mRegionID);
+        if(it != mRegions.end())
         {
-            from_region_handle(mLocalRegion.second, &g_x, &g_y);
+            from_region_handle((*it).second.mRegionHandle, &g_x, &g_y);
         }
-        else
+        if((g_x > 0) && (g_y > 0))
         {
-            region_map_t::iterator it = mRegions.find(mRegionID);
-            if(it != mRegions.end())
-            {
-                from_region_handle((*it).second.mRegionHandle, &g_x, &g_y);
-            }
-        }
-        if((g_x > 0.f) && (g_y > 0.f))
-        {
-            pos.mdV[0] = g_x + mRegionPos.mV[0];
-            pos.mdV[1] = g_y + mRegionPos.mV[1];
+            // Summed in double: a float sum rounds the position, and a caller that
+            // subtracts the local position to get the region origin then lands in
+            // the neighbouring region.
+            pos.mdV[0] = (F64)g_x + (F64)mRegionPos.mV[0];
+            pos.mdV[1] = (F64)g_y + (F64)mRegionPos.mV[1];
             pos.mdV[2] = mRegionPos.mV[2];
             setGlobalPos(pos);
         }
@@ -113,14 +136,32 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
     bool bad_block = false;
     LLLandmark* result = NULL;
 
-    // read version
-    count = sscanf( buffer, "Landmark version %u\n%n", &version, &chars_read );
-    chars_read_total += chars_read;
-
-    if (count != 1
-        || chars_read_total >= buffer_size)
+    // read version: each space of "Landmark version %u\n" matched any run of white space,
+    // including none; a version that does not fit is a bad block.
     {
-        bad_block = true;
+        const std::string_view whole(buffer);
+        std::string_view text = whole;
+        bool header_ok = text.starts_with("Landmark");
+        if (header_ok)
+        {
+            text = LLLegacyParse::skip_space(text.substr(8));
+            header_ok = text.starts_with("version");
+        }
+        if (header_ok)
+        {
+            text.remove_prefix(7);
+            header_ok = LLLegacyParse::read_u32(text, version);
+        }
+        if (header_ok)
+        {
+            text = LLLegacyParse::skip_space(text);
+            chars_read_total = (S32)(whole.size() - text.size());
+        }
+        if (!header_ok
+            || chars_read_total >= buffer_size)
+        {
+            bad_block = true;
+        }
     }
 
     if (!bad_block)
@@ -131,8 +172,7 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
             {
                 LLVector3d pos;
                 // read position
-                count = sscanf(buffer + chars_read_total, "position %lf %lf %lf\n%n", pos.mdV + VX, pos.mdV + VY, pos.mdV + VZ, &chars_read);
-                if (count != 3)
+                if (!read_position(buffer + chars_read_total, "position", pos.mdV))
                 {
                     bad_block = true;
                 }
@@ -147,7 +187,7 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
             {
                 // *NOTE: Changing the buffer size will require changing the
                 // scanf call below.
-                char region_id_str[MAX_STRING];
+                char region_id_str[MAX_STRING] = {};
                 LLVector3 pos;
                 LLUUID region_id;
                 count = sscanf( buffer + chars_read_total,
@@ -174,8 +214,7 @@ LLLandmark* LLLandmark::constructFromString(const char *buffer, const S32 buffer
 
                 if (!bad_block)
                 {
-                    count = sscanf(buffer + chars_read_total, "local_pos %f %f %f\n%n", pos.mV + VX, pos.mV + VY, pos.mV + VZ, &chars_read);
-                    if (count != 3)
+                    if (!read_position(buffer + chars_read_total, "local_pos", pos.mV))
                     {
                         bad_block = true;
                     }
@@ -215,7 +254,7 @@ void LLLandmark::requestRegionHandle(
     LLMessageSystem* msg,
     const LLHost& upstream_host,
     const LLUUID& region_id,
-    region_handle_callback_t callback)
+    const region_handle_callback_t& callback)
 {
     if(region_id.isNull())
     {
@@ -229,52 +268,34 @@ void LLLandmark::requestRegionHandle(
     }
     else
     {
-        if(region_id == mLocalRegion.first)
+        region_map_t::iterator it = mRegions.find(region_id);
+        if(it == mRegions.end())
         {
-            LL_DEBUGS("Landmark") << "requestRegionHandle: local" << LL_ENDL;
+            LL_DEBUGS("Landmark") << "requestRegionHandle: upstream" << LL_ENDL;
             if(callback)
             {
-                callback(region_id, mLocalRegion.second);
+                sRegionCallbackMap.emplace(region_id, callback);
             }
+            LL_DEBUGS("Landmark") << "Landmark requesting information about: "
+                     << region_id << LL_ENDL;
+            msg->newMessage("RegionHandleRequest");
+            msg->nextBlock("RequestBlock");
+            msg->addUUID("RegionID", region_id);
+            msg->sendReliable(upstream_host);
         }
-        else
+        else if(callback)
         {
-            region_map_t::iterator it = mRegions.find(region_id);
-            if(it == mRegions.end())
-            {
-                LL_DEBUGS("Landmark") << "requestRegionHandle: upstream" << LL_ENDL;
-                if(callback)
-                {
-                    region_callback_map_t::value_type vt(region_id, callback);
-                    sRegionCallbackMap.insert(vt);
-                }
-                LL_DEBUGS("Landmark") << "Landmark requesting information about: "
-                         << region_id << LL_ENDL;
-                msg->newMessage("RegionHandleRequest");
-                msg->nextBlock("RequestBlock");
-                msg->addUUID("RegionID", region_id);
-                msg->sendReliable(upstream_host);
-            }
-            else if(callback)
-            {
-                // we have the answer locally - just call the callack.
-                LL_DEBUGS("Landmark") << "requestRegionHandle: ready" << LL_ENDL;
-                callback(region_id, (*it).second.mRegionHandle);
-            }
+            // we have the answer locally - just call the callack.
+            LL_DEBUGS("Landmark") << "requestRegionHandle: ready" << LL_ENDL;
+            // A copy: the callback may request another handle, which expires entries.
+            const U64 region_handle = (*it).second.mRegionHandle;
+            callback(region_id, region_handle);
         }
     }
 
     // As good a place as any to expire old entries.
     expireOldEntries();
 }
-
-// static
-void LLLandmark::setRegionHandle(const LLUUID& region_id, U64 region_handle)
-{
-    mLocalRegion.first = region_id;
-    mLocalRegion.second = region_handle;
-}
-
 
 // static
 void LLLandmark::processRegionIDAndHandle(LLMessageSystem* msg, void**)
@@ -296,12 +317,14 @@ void LLLandmark::processRegionIDAndHandle(LLMessageSystem* msg, void**)
              << grid_x << "," << grid_y << LL_ENDL;
 #endif
 
-    // make all the callbacks here.
+    // make all the callbacks here. Each is taken out of the map before it
+    // runs, so a callback that requests another handle cannot disturb it.
     region_callback_map_t::iterator it;
     while((it = sRegionCallbackMap.find(region_id)) != sRegionCallbackMap.end())
     {
-        (*it).second(region_id, info.mRegionHandle);
+        region_handle_callback_t callback = std::move((*it).second);
         sRegionCallbackMap.erase(it);
+        callback(region_id, info.mRegionHandle);
     }
 }
 

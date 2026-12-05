@@ -55,7 +55,8 @@ LLInventoryListener::LLInventoryListener()
 
     add("getBasicFolderID",
         "Return the UUID of the folder by specified folder type name, for example:\n"
-        "\"Textures\", \"My outfits\", \"Sounds\" and other basic folders which have associated type",
+        "\"texture\", \"my_otfts\", \"sound\" and other basic folders which have associated type;\n"
+        "see getFolderTypeNames for the full list",
         &LLInventoryListener::getBasicFolderID,
         llsd::map("ft_name", LLSD(), "reply", LLSD()));
 
@@ -148,7 +149,15 @@ void LLInventoryListener::getAssetTypeNames(LLSD const &data)
 
 void LLInventoryListener::getBasicFolderID(LLSD const &data)
 {
-    Response response(llsd::map("id", gInventory.findCategoryUUIDForType(LLFolderType::lookup(data["ft_name"].asString()))), data);
+    Response response(LLSD(), data);
+    const std::string ft_name = data["ft_name"].asString();
+    const LLFolderType::EType ft = LLFolderType::lookup(ft_name);
+    if (ft == LLFolderType::FT_NONE)
+    {
+        // FT_NONE is the type of every ordinary folder, not a basic folder.
+        return response.error(stringize("Unknown folder type name ", std::quoted(ft_name), "; see getFolderTypeNames"));
+    }
+    response["id"] = gInventory.findCategoryUUIDForType(ft);
 }
 
 

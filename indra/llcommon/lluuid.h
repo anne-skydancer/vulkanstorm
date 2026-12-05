@@ -26,6 +26,7 @@
 #ifndef LL_LLUUID_H
 #define LL_LLUUID_H
 
+#include <cstring>
 #include <functional>
 #include <iostream>
 #include <set>
@@ -33,8 +34,6 @@
 #include "stdtypes.h"
 #include "llpreprocessor.h"
 #include <boost/functional/hash.hpp>
-
-class LLMutex;
 
 const S32 UUID_BYTES = 16;
 const S32 UUID_WORDS = 4;
@@ -172,14 +171,14 @@ public:
     // words. HB
     inline U64 getDigest64() const
     {
-        U64* tmp = (U64*)mData;
+        U64 tmp[2];
+        std::memcpy(tmp, mData, sizeof(tmp));
         return tmp[0] ^ tmp[1];
     }
 
     static bool validate(const std::string& in_string); // Validate that the UUID string is legal.
 
     static const LLUUID null;
-    static LLMutex * mMutex;
 
     static U32 getRandomSeed();
     static S32 getNodeID(unsigned char * node_id);

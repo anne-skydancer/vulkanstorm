@@ -2134,8 +2134,9 @@ EAcceptance LLToolDragAndDrop::willObjectAcceptInventory(LLViewerObject* obj, LL
     if (!item || !obj)
         return ACCEPT_NO;
 
-    // HACK: downcast
-    LLViewerInventoryItem* vitem = (LLViewerInventoryItem*)item;
+    LLViewerInventoryItem* vitem = dynamic_cast<LLViewerInventoryItem*>(item);
+    if (!vitem)
+        return ACCEPT_NO;
     if (!vitem->isFinished() && (type != DAD_CATEGORY))
     {
         // Note: for DAD_CATEGORY we assume that folder version check passed and folder
@@ -2795,7 +2796,7 @@ EAcceptance LLToolDragAndDrop::dad3dApplyToObject(
             {
                 ESource source = mSource;
                 LLUUID source_id = mSourceID;
-                LLNotificationsUtil::add("ApplyInventoryToObject", LLSD(), LLSD(), [obj, face, item, source, source_id, all_faces, remove_pbr](const LLSD& notification, const LLSD& response)
+                LLNotificationsUtil::add("ApplyInventoryToObject", LLSD(), LLSD(), [obj_id = obj->getID(), face, item_ref = LLPointer<LLViewerInventoryItem>(item), source, source_id, all_faces, remove_pbr](const LLSD& notification, const LLSD& response)
                                          {
                                              S32 option = LLNotificationsUtil::getSelectedOption(notification, response);
                                              // if Cancel pressed
@@ -2803,7 +2804,13 @@ EAcceptance LLToolDragAndDrop::dad3dApplyToObject(
                                              {
                                                  return;
                                              }
-                                             dropTexture(obj, face, item, source, source_id, all_faces, remove_pbr);
+                                             // The dialog is answered later: the object may be gone.
+                                             LLViewerObject* hit_obj = gObjectList.findObject(obj_id);
+                                             if (!hit_obj || hit_obj->isDead())
+                                             {
+                                                 return;
+                                             }
+                                             dropTexture(hit_obj, face, item_ref, source, source_id, all_faces, remove_pbr);
                                          });
             }
         }
@@ -2824,7 +2831,7 @@ EAcceptance LLToolDragAndDrop::dad3dApplyToObject(
             {
                 ESource source = mSource;
                 LLUUID source_id = mSourceID;
-                LLNotificationsUtil::add("ApplyInventoryToObject", LLSD(), LLSD(), [obj, face, item, source, source_id, all_faces](const LLSD& notification, const LLSD& response)
+                LLNotificationsUtil::add("ApplyInventoryToObject", LLSD(), LLSD(), [obj_id = obj->getID(), face, item_ref = LLPointer<LLViewerInventoryItem>(item), source, source_id, all_faces](const LLSD& notification, const LLSD& response)
                                          {
                                              S32 option = LLNotificationsUtil::getSelectedOption(notification, response);
                                              // if Cancel pressed
@@ -2832,7 +2839,12 @@ EAcceptance LLToolDragAndDrop::dad3dApplyToObject(
                                              {
                                                  return;
                                              }
-                                             dropMaterial(obj, face, item, source, source_id, all_faces);
+                                             LLViewerObject* hit_obj = gObjectList.findObject(obj_id);
+                                             if (!hit_obj || hit_obj->isDead())
+                                             {
+                                                 return;
+                                             }
+                                             dropMaterial(hit_obj, face, item_ref, source, source_id, all_faces);
                                          });
             }
         }
@@ -3481,7 +3493,7 @@ LLInventoryObject* LLToolDragAndDrop::locateInventory(
         LLPreviewNotecard* preview = LLFloaterReg::findTypedInstance<LLPreviewNotecard>("preview_notecard", mSourceID);
         if(preview)
         {
-            item = (LLViewerInventoryItem*)preview->getDragItem();
+            item = dynamic_cast<LLViewerInventoryItem*>(const_cast<LLInventoryItem*>(preview->getDragItem()));
         }
     }
     else if(mSource == SOURCE_VIEWER)

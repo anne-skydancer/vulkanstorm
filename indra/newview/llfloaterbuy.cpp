@@ -239,7 +239,9 @@ void LLFloaterBuy::inventoryChanged(LLViewerObject* obj,
             continue;
 
 
-        LLInventoryItem* inv_item = (LLInventoryItem*)(obj);
+        LLInventoryItem* inv_item = dynamic_cast<LLInventoryItem*>(obj);
+        if (!inv_item)
+            continue;
 
         // Skip items we can't transfer
         if (!inv_item->getPermissions().allowTransferTo(gAgent.getID()))

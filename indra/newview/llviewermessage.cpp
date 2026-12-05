@@ -5892,6 +5892,10 @@ static std::string reason_from_transaction_type(S32 transaction_type,
     }
 }
 
+// Stands in for the resolved name inside the message text; the message holds the
+// payer's free text or an object name, so it must never be used as a printf format.
+static const std::string MONEY_NAME_PLACEHOLDER("\x01");
+
 static void money_balance_group_notify(const LLUUID& group_id,
                                        const std::string& name,
                                        bool is_group,
@@ -5908,7 +5912,9 @@ static void money_balance_group_notify(const LLUUID& group_id,
         chat.mSourceType = CHAT_SOURCE_SYSTEM;
         LLSD chat_args;
         chat_args["money_tracker"] = true;
-        chat_args["console_message"] = llformat(args["MESSAGE"].asString().c_str(), name.c_str());
+        std::string console_message = args["MESSAGE"].asString();
+        LLStringUtil::replaceString(console_message, MONEY_NAME_PLACEHOLDER, name);
+        chat_args["console_message"] = console_message;
         LLNotificationsUI::LLNotificationManager::instance().onChat(chat, chat_args);
     }
     else
@@ -5935,7 +5941,9 @@ static void money_balance_avatar_notify(const LLUUID& agent_id,
         chat.mSourceType = CHAT_SOURCE_SYSTEM;
         LLSD chat_args;
         chat_args["money_tracker"] = true;
-        chat_args["console_message"] = llformat(args["MESSAGE"].asString().c_str(), av_name.getCompleteName().c_str());
+        std::string console_message = args["MESSAGE"].asString();
+        LLStringUtil::replaceString(console_message, MONEY_NAME_PLACEHOLDER, av_name.getCompleteName());
+        chat_args["console_message"] = console_message;
         LLNotificationsUI::LLNotificationManager::instance().onChat(chat, chat_args);
     }
     else
@@ -6036,7 +6044,7 @@ static void process_money_balance_reply_extended(LLMessageSystem* msg)
         {
             return;
         }
-        args["NAME"] = balance_change_in_chat ? "%s" : dest_slurl;
+        args["NAME"] = balance_change_in_chat ? MONEY_NAME_PLACEHOLDER : dest_slurl;
         is_name_group = is_dest_group;
         name_id = dest_id;
         if (!reason.empty())
@@ -6145,7 +6153,7 @@ static void process_money_balance_reply_extended(LLMessageSystem* msg)
         {
             return;
         }
-        args["NAME"] = balance_change_in_chat ? "%s" : source_slurl;
+        args["NAME"] = balance_change_in_chat ? MONEY_NAME_PLACEHOLDER : source_slurl;
         is_name_group = is_source_group;
         name_id = source_id;
 

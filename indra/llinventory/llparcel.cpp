@@ -35,8 +35,6 @@
 #include "llmath.h"
 #include "llsd.h"
 #include "llsdutil.h"
-#include "lltransactiontypes.h"
-#include "lltransactionflags.h"
 #include "llsdutil_math.h"
 #include "message.h"
 #include "u64.h"
@@ -45,14 +43,6 @@
 
 static const F32 SOME_BIG_NUMBER = 1000.0f;
 static const F32 SOME_BIG_NEG_NUMBER = -1000.0f;
-static const std::string PARCEL_OWNERSHIP_STATUS_STRING[LLParcel::OS_COUNT+1] =
-{
-    "leased",
-    "lease_pending",
-    "abandoned",
-    "none"
-};
-
 // NOTE: Adding parcel categories also requires updating:
 // * floater_about_land.xml category combobox
 // * Web site "create event" tools
@@ -96,24 +86,9 @@ static const std::string PARCEL_CATEGORY_UI_STRING[LLParcel::C_COUNT + 1] =
     "Any",   // valid string for parcel searches
 };
 
-static const std::string PARCEL_ACTION_STRING[LLParcel::A_COUNT + 1] =
-{
-    "create",
-    "release",
-    "absorb",
-    "absorbed",
-    "divide",
-    "division",
-    "acquire",
-    "relinquish",
-    "confirm",
-    "unknown"
-};
 
 
 
-//const char* revert_action_to_string(LLParcel::ESaleTimerExpireAction action);
-//LLParcel::ESaleTimerExpireAction revert_string_to_action(const char* s);
 const std::string& category_to_ui_string(LLParcel::ECategory category);
 LLParcel::ECategory category_ui_string_to_category(const std::string& s);
 
@@ -168,9 +143,6 @@ void LLParcel::init(const LLUUID &owner_id,
     mAuthBuyerID.setNull();
     //mBuyerID.setNull();
     //mJoinNeighbors = 0x0;
-    mSaleTimerExpires.setTimerExpirySec(0);
-    mSaleTimerExpires.stop();
-    mGraceExtension = 0;
     //mExpireAction = STEA_REVERT;
     //mRecordTransaction = false;
 
@@ -210,7 +182,9 @@ void LLParcel::init(const LLUUID &owner_id,
     mLocalID = INVALID_PARCEL_ID;
 
     //mSimWidePrimCorrection = 0;
-    setMaxPrimCapacity((S32)(sim_object_limit * area / (F32)(REGION_WIDTH_METERS * REGION_WIDTH_METERS)));
+    // Both inputs can come from the network: widen the product and clamp before narrowing.
+    const F32 max_prims = (F32)((S64)sim_object_limit * (S64)area) / (F32)(REGION_WIDTH_METERS * REGION_WIDTH_METERS);
+    setMaxPrimCapacity((S32)llclamp(max_prims, -2147483648.f, 2147483520.f));
     setSimWideMaxPrimCapacity(0);
     setSimWidePrimCount(0);
     setOwnerPrimCount(0);
@@ -238,27 +212,6 @@ void LLParcel::init(const LLUUID &owner_id,
     setObscureMOAP(false);
 }
 
-void LLParcel::overrideOwner(const LLUUID& owner_id, bool is_group_owned)
-{
-    // Override with system permission (LLUUID::null)
-    // Overridden parcels have no group
-    mOwnerID = owner_id;
-    mGroupOwned = is_group_owned;
-    if(mGroupOwned)
-    {
-        mGroupID = mOwnerID;
-    }
-    else
-    {
-        mGroupID.setNull();
-    }
-    mInEscrow = false;
-}
-
-void LLParcel::overrideParcelFlags(U32 flags)
-{
-    mParcelFlags = flags;
-}
 void LLParcel::setName(const std::string& name)
 {
     // The escaping here must match the escaping in the database
@@ -335,12 +288,6 @@ void LLParcel::setMediaCurrentURL(const std::string& url)
 
 }
 
-void LLParcel::setMediaURLResetTimer(F32 time)
-{
-    mMediaResetTimer.start();
-    mMediaResetTimer.setTimerExpirySec(time);
-}
-
 // virtual
 void LLParcel::setLocalID(S32 local_id)
 {
@@ -394,95 +341,9 @@ bool LLParcel::allowModifyBy(const LLUUID &agent_id, const LLUUID &group_id) con
     return false;
 }
 
-bool LLParcel::allowTerraformBy(const LLUUID &agent_id) const
-{
-    if (agent_id == LLUUID::null)
-    {
-        // system always can enter
-        return true;
-    }
-    else if(OS_LEASED == mStatus)
-    {
-        if(agent_id == mOwnerID)
-        {
-            // owner can modify leased land
-            return true;
-        }
-        else
-        {
-            // otherwise check other people
-            return mParcelFlags & PF_ALLOW_TERRAFORM;
-        }
-    }
-    else
-    {
-        return false;
-    }
-}
-
-
-
-void LLParcel::setArea(S32 area, S32 sim_object_limit)
-{
-    mArea = area;
-    setMaxPrimCapacity((S32)(sim_object_limit * area / (F32)(REGION_WIDTH_METERS * REGION_WIDTH_METERS)));
-}
-
-void LLParcel::setDiscountRate(F32 rate)
-{
-    // this is to make sure that the rate is at least sane - this is
-    // not intended to enforce economy rules. It only enfoces that the
-    // rate is a scaler between 0 and 1.
-    mDiscountRate = llclampf(rate);
-}
-
-
 //-----------------------------------------------------------
 // File input and output
 //-----------------------------------------------------------
-
-bool LLParcel::importAccessEntry(std::istream& input_stream, LLAccessEntry* entry)
-{
-    skip_to_end_of_next_keyword("{", input_stream);
-    while (input_stream.good())
-    {
-        skip_comments_and_emptyspace(input_stream);
-        std::string line, keyword, value;
-        get_line(line, input_stream, MAX_STRING);
-        get_keyword_and_value(keyword, value, line);
-
-        if ("}" == keyword)
-        {
-            break;
-        }
-        else if ("id" == keyword)
-        {
-            entry->mID.set( value );
-        }
-        else if ("name" == keyword)
-        {
-            // deprecated
-        }
-        else if ("time" == keyword)
-        {
-            S32 when{};
-            LLStringUtil::convertToS32(value, when);
-            entry->mTime = when;
-        }
-        else if ("flags" == keyword)
-        {
-            U32 setting{};
-            LLStringUtil::convertToU32(value, setting);
-            entry->mFlags = setting;
-        }
-        else
-        {
-            LL_WARNS() << "Unknown keyword in parcel access entry section: <"
-            << keyword << ">" << LL_ENDL;
-        }
-    }
-    return input_stream.good();
-}
 
 // Assumes we are in a block "ParcelData"
 void LLParcel::packMessage(LLMessageSystem* msg)
@@ -586,14 +447,14 @@ void LLParcel::unpackMessage(LLMessageSystem* msg)
     msg->getUUIDFast( _PREHASH_ParcelData,_PREHASH_GroupID, mGroupID );
     msg->getS32Fast( _PREHASH_ParcelData,_PREHASH_PassPrice, mPassPrice );
     msg->getF32Fast( _PREHASH_ParcelData,_PREHASH_PassHours, mPassHours );
-    U8 category;
+    U8 category = C_NONE;
     msg->getU8Fast(  _PREHASH_ParcelData,_PREHASH_Category, category);
     mCategory = (ECategory)category;
     msg->getUUIDFast( _PREHASH_ParcelData,_PREHASH_AuthBuyerID, mAuthBuyerID);
     msg->getUUIDFast( _PREHASH_ParcelData,_PREHASH_SnapshotID, mSnapshotID);
     msg->getVector3Fast(_PREHASH_ParcelData,_PREHASH_UserLocation, mUserLocation);
     msg->getVector3Fast(_PREHASH_ParcelData,_PREHASH_UserLookAt, mUserLookAt);
-    U8 landing_type;
+    U8 landing_type = L_NONE;
     msg->getU8Fast(  _PREHASH_ParcelData,_PREHASH_LandingType, landing_type);
     mLandingType = (ELandingType)landing_type;
 
@@ -632,39 +493,12 @@ void LLParcel::unpackMessage(LLMessageSystem* msg)
 
 }
 
-void LLParcel::packAccessEntries(LLMessageSystem* msg,
-                                 const std::map<LLUUID,LLAccessEntry>& list)
-{
-    LLAccessEntry::map::const_iterator cit = list.begin();
-    LLAccessEntry::map::const_iterator end = list.end();
-
-    if (cit == end)
-    {
-        msg->nextBlockFast(_PREHASH_List);
-        msg->addUUIDFast(_PREHASH_ID, LLUUID::null );
-        msg->addS32Fast(_PREHASH_Time, 0 );
-        msg->addU32Fast(_PREHASH_Flags, 0 );
-        return;
-    }
-
-    for ( ; cit != end; ++cit)
-    {
-        const LLAccessEntry& entry = (*cit).second;
-
-        msg->nextBlockFast(_PREHASH_List);
-        msg->addUUIDFast(_PREHASH_ID,    entry.mID );
-        msg->addS32Fast(_PREHASH_Time,   entry.mTime );
-        msg->addU32Fast(_PREHASH_Flags, entry.mFlags );
-    }
-}
-
-
 void LLParcel::unpackAccessEntries(LLMessageSystem* msg,
                                    std::map<LLUUID,LLAccessEntry>* list)
 {
     LLUUID id;
-    S32 time;
-    U32 flags;
+    S32 time = 0;
+    U32 flags = 0;
 
     S32 i;
     S32 count = msg->getNumberOfBlocksFast(_PREHASH_List);
@@ -706,25 +540,6 @@ void LLParcel::unpackExperienceEntries( LLMessageSystem* msg, U32 type )
 
 
 
-void LLParcel::expirePasses(S32 now)
-{
-    LLAccessEntry::map::iterator itor = mAccessList.begin();
-    while (itor != mAccessList.end())
-    {
-        const LLAccessEntry& entry = (*itor).second;
-
-        if (entry.mTime != 0 && entry.mTime < now)
-        {
-            mAccessList.erase(itor++);
-        }
-        else
-        {
-            ++itor;
-        }
-    }
-}
-
-
 bool LLParcel::operator==(const LLParcel &rhs) const
 {
     if (mOwnerID != rhs.mOwnerID)
@@ -748,12 +563,7 @@ bool LLParcel::operator==(const LLParcel &rhs) const
 // Calculate rent
 S32 LLParcel::getTotalRent() const
 {
-    return (S32)floor(0.5f + (F32)mArea * (F32)mRentPricePerMeter * (1.0f - mDiscountRate));
-}
-
-F32 LLParcel::getAdjustedRentPerMeter() const
-{
-    return ((F32)mRentPricePerMeter * (1.0f - mDiscountRate));
+    return (S32)std::floor(0.5f + (F32)mArea * (F32)mRentPricePerMeter * (1.0f - mDiscountRate));
 }
 
 LLVector3 LLParcel::getCenterpoint() const
@@ -763,28 +573,6 @@ LLVector3 LLParcel::getCenterpoint() const
     rv.mV[VY] = (getAABBMin().mV[VY] + getAABBMax().mV[VY]) * 0.5f;
     rv.mV[VZ] = 0.0f;
     return rv;
-}
-
-void LLParcel::extendAABB(const LLVector3& box_min, const LLVector3& box_max)
-{
-    // Patch up min corner of AABB
-    S32 i;
-    for (i=0; i<3; i++)
-    {
-        if (box_min.mV[i] < mAABBMin.mV[i])
-        {
-            mAABBMin.mV[i] = box_min.mV[i];
-        }
-    }
-
-    // Patch up max corner of AABB
-    for (i=0; i<3; i++)
-    {
-        if (box_max.mV[i] > mAABBMax.mV[i])
-        {
-            mAABBMax.mV[i] = box_max.mV[i];
-        }
-    }
 }
 
 bool LLParcel::addToAccessList(const LLUUID& agent_id, S32 time)
@@ -904,12 +692,6 @@ bool LLParcel::removeFromBanList(const LLUUID& agent_id)
 }
 
 // static
-const std::string& LLParcel::getOwnershipStatusString(EOwnershipStatus status)
-{
-    return ownership_status_to_string(status);
-}
-
-// static
 const std::string& LLParcel::getCategoryString(ECategory category)
 {
     return category_to_string(category);
@@ -933,189 +715,9 @@ LLParcel::ECategory LLParcel::getCategoryFromUIString(const std::string& string)
     return category_ui_string_to_category(string);
 }
 
-// static
-const std::string& LLParcel::getActionString(LLParcel::EAction action)
-{
-    S32 index = 0;
-    if((action >= 0) && (action < LLParcel::A_COUNT))
-    {
-        index = action;
-    }
-    else
-    {
-        index = A_COUNT;
-    }
-    return PARCEL_ACTION_STRING[index];
-}
-
-bool LLParcel::isSaleTimerExpired(const U64& time)
-{
-    if (!mSaleTimerExpires.getStarted())
-    {
-        return false;
-    }
-    bool expired = mSaleTimerExpires.checkExpirationAndReset(0.0f);
-    if (expired)
-    {
-        mSaleTimerExpires.stop();
-    }
-    return expired;
-}
-
-bool LLParcel::isMediaResetTimerExpired(const U64& time)
-{
-    if (!mMediaResetTimer.getStarted())
-    {
-        return false;
-    }
-    bool expired = mMediaResetTimer.checkExpirationAndReset(0.0f);
-    if (expired)
-    {
-        mMediaResetTimer.stop();
-    }
-    return expired;
-}
-
-
-void LLParcel::startSale(const LLUUID& buyer_id, bool is_buyer_group)
-{
-    // TODO -- this and all Sale related methods need to move out of the LLParcel
-    // base class and into server-side-only LLSimParcel class
-    setPreviousOwnerID(mOwnerID);
-    setPreviouslyGroupOwned(mGroupOwned);
-
-    mOwnerID = buyer_id;
-    mGroupOwned = is_buyer_group;
-    if(mGroupOwned)
-    {
-        mGroupID = mOwnerID;
-    }
-    else
-    {
-        mGroupID.setNull();
-    }
-    mSaleTimerExpires.start();
-    mSaleTimerExpires.setTimerExpirySec(U64Microseconds(DEFAULT_USEC_SALE_TIMEOUT));
-    mStatus = OS_LEASE_PENDING;
-    mClaimDate = time(NULL);
-    setAuctionID(0);
-    // clear the autoreturn whenever land changes hands
-    setCleanOtherTime(0);
-}
-
-void LLParcel::expireSale(
-    U32& type,
-    U8& flags,
-    LLUUID& from_id,
-    LLUUID& to_id)
-{
-    mSaleTimerExpires.setTimerExpirySec(0.0f);
-    mSaleTimerExpires.stop();
-    setPreviousOwnerID(LLUUID::null);
-    setPreviouslyGroupOwned(false);
-    setSellWithObjects(false);
-    type = TRANS_LAND_RELEASE;
-    mStatus = OS_NONE;
-    flags = pack_transaction_flags(mGroupOwned, false);
-    mAuthBuyerID.setNull();
-    from_id = mOwnerID;
-    mOwnerID.setNull();
-    to_id.setNull();
-}
-
-void LLParcel::completeSale(
-    U32& type,
-    U8& flags,
-    LLUUID& to_id)
-{
-    mSaleTimerExpires.setTimerExpirySec(0.0f);
-    mSaleTimerExpires.stop();
-    mStatus = OS_LEASED;
-    type = TRANS_LAND_SALE;
-    flags = pack_transaction_flags(mGroupOwned, mGroupOwned);
-    to_id = mOwnerID;
-    mAuthBuyerID.setNull();
-
-    // Purchased parcels are assumed to no longer be for sale.
-    // Otherwise someone can snipe the sale.
-    setForSale(false);
-    setAuctionID(0);
-
-    // Turn off show directory, since it's a recurring fee that
-    // the buyer may not want.
-    setParcelFlag(PF_SHOW_DIRECTORY, false);
-
-    //should be cleared on sale.
-    mAccessList.clear();
-    mBanList.clear();
-}
-
-void LLParcel::clearSale()
-{
-    mSaleTimerExpires.setTimerExpirySec(0.0f);
-    mSaleTimerExpires.stop();
-    if(isPublic())
-    {
-        mStatus = OS_NONE;
-    }
-    else
-    {
-        mStatus = OS_LEASED;
-    }
-    mAuthBuyerID.setNull();
-    setForSale(false);
-    setAuctionID(0);
-    setPreviousOwnerID(LLUUID::null);
-    setPreviouslyGroupOwned(false);
-    setSellWithObjects(false);
-}
-
 bool LLParcel::isPublic() const
 {
     return (mOwnerID.isNull());
-}
-
-bool LLParcel::isBuyerAuthorized(const LLUUID& buyer_id) const
-{
-    if(mAuthBuyerID.isNull())
-    {
-        return true;
-    }
-    return (mAuthBuyerID == buyer_id);
-}
-
-void LLParcel::clearParcel()
-{
-    overrideParcelFlags(PF_DEFAULT);
-    setName(LLStringUtil::null);
-    setDesc(LLStringUtil::null);
-    setMediaURL(LLStringUtil::null);
-    setMediaType(LLStringUtil::null);
-    setMediaID(LLUUID::null);
-    setMediaDesc(LLStringUtil::null);
-    setMediaAutoScale(0);
-    setMediaLoop(1);
-    mMediaWidth = 0;
-    mMediaHeight = 0;
-    setMediaCurrentURL(LLStringUtil::null);
-    setMediaAllowNavigate(1);
-    setMediaPreventCameraZoom(0);
-    setMediaURLTimeout(0.0f);
-    setMusicURL(LLStringUtil::null);
-    setInEscrow(false);
-    setAuthorizedBuyerID(LLUUID::null);
-    setCategory(C_NONE);
-    setSnapshotID(LLUUID::null);
-    setUserLocation(LLVector3::zero);
-    setUserLookAt(LLVector3::x_axis);
-    setLandingType(L_LANDING_POINT);
-    setAuctionID(0);
-    setGroupID(LLUUID::null);
-    setPassPrice(0);
-    setPassHours(0.f);
-    mAccessList.clear();
-    mBanList.clear();
-    //mRenterList.reset();
 }
 
 void LLParcel::dump()
@@ -1124,49 +726,6 @@ void LLParcel::dump()
     LL_INFOS() << "  name <" << mName << ">" << LL_ENDL;
     LL_INFOS() << "  desc <" << mDesc << ">" << LL_ENDL;
 }
-
-const std::string& ownership_status_to_string(LLParcel::EOwnershipStatus status)
-{
-    if(status >= 0 && status < LLParcel::OS_COUNT)
-    {
-        return PARCEL_OWNERSHIP_STATUS_STRING[status];
-    }
-    return PARCEL_OWNERSHIP_STATUS_STRING[LLParcel::OS_COUNT];
-}
-
-LLParcel::EOwnershipStatus ownership_string_to_status(const std::string& s)
-{
-    for(S32 i = 0; i < LLParcel::OS_COUNT; ++i)
-    {
-        if(s == PARCEL_OWNERSHIP_STATUS_STRING[i])
-        {
-            return (LLParcel::EOwnershipStatus)i;
-        }
-    }
-    return LLParcel::OS_NONE;
-}
-
-//const char* revert_action_to_string(LLParcel::ESaleTimerExpireAction action)
-//{
-// S32 index = 0;
-// if(action >= 0 && action < LLParcel::STEA_COUNT)
-// {
-//   index = action;
-// }
-// return PARCEL_SALE_TIMER_ACTION[index];
-//}
-
-//LLParcel::ESaleTimerExpireAction revert_string_to_action(const char* s)
-//{
-// for(S32 i = 0; i < LLParcel::STEA_COUNT; ++i)
-// {
-//   if(0 == strcmp(s, PARCEL_SALE_TIMER_ACTION[i]))
-//   {
-//       return (LLParcel::ESaleTimerExpireAction)i;
-//   }
-// }
-// return LLParcel::STEA_REVERT;
-//}
 
 const std::string& category_to_string(LLParcel::ECategory category)
 {

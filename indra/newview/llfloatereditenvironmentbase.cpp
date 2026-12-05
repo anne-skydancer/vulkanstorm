@@ -205,6 +205,16 @@ void LLFloaterEditEnvironmentBase::onAssetLoaded(LLUUID asset_id, LLSettingsBase
         return;
     }
 
+    if (settings->getSettingsTypeValue() != getEditSettingsTypeValue())
+    {
+        LL_WARNS("ENVDAYEDIT") << "Settings {" << asset_id << "} are of type '" << settings->getSettingsType() << "', not what this floater edits." << LL_ENDL;
+        LLSD args;
+        args["NAME"] = (mInventoryItem) ? mInventoryItem->getName() : asset_id.asString();
+        LLNotificationsUtil::add("FailedToFindSettings", args);
+        closeFloater();
+        return;
+    }
+
     if (settings->getFlag(LLSettingsBase::FLAG_NOSAVE))
     {
         mCanSave = false;
@@ -369,7 +379,7 @@ void LLFloaterEditEnvironmentBase::doApplyEnvironment(const std::string &where, 
         {
             LLEnvironment::instance().updateParcel(parcel->getLocalID(), std::static_pointer_cast<LLSettingsWater>(settings), -1, -1);
         }
-        else if (settings->getSettingsType() == "day")
+        else if (settings->getSettingsType() == "daycycle")
         {
             LLEnvironment::instance().updateParcel(parcel->getLocalID(), std::static_pointer_cast<LLSettingsDay>(settings), -1, -1);
         }
@@ -388,7 +398,7 @@ void LLFloaterEditEnvironmentBase::doApplyEnvironment(const std::string &where, 
         {
             LLEnvironment::instance().updateRegion(std::static_pointer_cast<LLSettingsWater>(settings), -1, -1);
         }
-        else if (settings->getSettingsType() == "day")
+        else if (settings->getSettingsType() == "daycycle")
         {
             LLEnvironment::instance().updateRegion(std::static_pointer_cast<LLSettingsDay>(settings), -1, -1);
         }

@@ -31,7 +31,6 @@
 #include "llfasttimer.h"
 #include "v3colorutil.h"
 #include "indra_constants.h"
-#include <boost/bind.hpp>
 
 const std::string LLSettingsWater::SETTING_BLUR_MULTIPLIER("blur_multiplier");
 const std::string LLSettingsWater::SETTING_FOG_COLOR("water_fog_color");
@@ -71,7 +70,7 @@ LLSettingsWater::LLSettingsWater(const LLSD &data) :
     mNextNormalMapID(),
     mNextTransparentTextureID()
 {
-    loadValuesFromLLSD();
+    LLSettingsWater::loadValuesFromLLSD();
 }
 
 LLSettingsWater::LLSettingsWater() :
@@ -79,18 +78,17 @@ LLSettingsWater::LLSettingsWater() :
     mNextNormalMapID(),
     mNextTransparentTextureID()
 {
-    replaceSettings(defaults());
+    LLSettingsWater::replaceSettings(defaults());
 }
 
 //=========================================================================
-LLSD LLSettingsWater::defaults(const LLSettingsBase::TrackPosition& position)
+LLSD LLSettingsWater::defaults()
 {
     static LLSD dfltsetting;
 
     if (dfltsetting.size() == 0)
     {
-        // give the normal scale offset some variability over track time...
-        F32 normal_scale_offset = (position * 0.5f) - 0.25f;
+        const F32 normal_scale_offset = -0.25f;
 
         // Magic constants copied form defaults.xml
         dfltsetting[SETTING_BLUR_MULTIPLIER] = LLSD::Real(0.04000f);
@@ -234,7 +232,7 @@ LLSD LLSettingsWater::translateLegacySettings(LLSD legacy)
 void LLSettingsWater::blend(LLSettingsBase::ptr_t &end, F64 blendf)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    LLSettingsWater::ptr_t other = PTR_NAMESPACE::static_pointer_cast<LLSettingsWater>(end);
+    LLSettingsWater::ptr_t other = std::dynamic_pointer_cast<LLSettingsWater>(end);
     if (other)
     {
         mSettingFlags |= other->mSettingFlags;
@@ -274,11 +272,16 @@ void LLSettingsWater::replaceSettings(LLSD settings)
 
 void LLSettingsWater::replaceSettings(const LLSettingsBase::ptr_t& other_water)
 {
+    // A blender over an empty day-cycle track has no settings to give.
+    LLSettingsWater::ptr_t other = std::dynamic_pointer_cast<LLSettingsWater>(other_water);
+    if (!other)
+    {
+        LL_WARNS("SETTINGS") << "Water replaced by " << (other_water ? "settings of another type" : "nothing")
+                             << "; it is kept as it is." << LL_ENDL;
+        return;
+    }
+
     LLSettingsBase::replaceSettings(other_water);
-
-    llassert(getSettingsType() == other_water->getSettingsType());
-
-    LLSettingsWater::ptr_t other = PTR_NAMESPACE::dynamic_pointer_cast<LLSettingsWater>(other_water);
 
     mBlurMultiplier = other->mBlurMultiplier;
     mWaterFogColor = other->mWaterFogColor;
@@ -299,58 +302,47 @@ void LLSettingsWater::replaceSettings(const LLSettingsBase::ptr_t& other_water)
     mNextTransparentTextureID.setNull();
 }
 
-void LLSettingsWater::replaceWithWater(const LLSettingsWater::ptr_t& other)
-{
-    replaceWith(other);
-
-    mNextNormalMapID = other->mNextNormalMapID;
-    mNextTransparentTextureID = other->mNextTransparentTextureID;
-}
-
-LLSettingsWater::validation_list_t LLSettingsWater::getValidationList() const
+const LLSettingsWater::validation_list_t& LLSettingsWater::getValidationList() const
 {
     return LLSettingsWater::validationList();
 }
 
-LLSettingsWater::validation_list_t LLSettingsWater::validationList()
+const LLSettingsWater::validation_list_t& LLSettingsWater::validationList()
 {
-    static validation_list_t validation;
-
-    if (validation.empty())
+    static const validation_list_t validation
     {
-        validation.push_back(Validator(SETTING_BLUR_MULTIPLIER, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(-0.5f, 0.5f))));
-        validation.push_back(Validator(SETTING_FOG_COLOR, true, LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+        Validator(SETTING_BLUR_MULTIPLIER, true, LLSD::TypeReal,
+            Validator::floatRange(-0.5f, 0.5f)),
+        Validator(SETTING_FOG_COLOR, true, LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f, 1.0f),
-                llsd::array(1.0f, 1.0f, 1.0f, 1.0f))));
-        validation.push_back(Validator(SETTING_FOG_DENSITY, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.001f, 100.0f))));
-        validation.push_back(Validator(SETTING_FOG_MOD, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 20.0f))));
-        validation.push_back(Validator(SETTING_FRESNEL_OFFSET, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-        validation.push_back(Validator(SETTING_FRESNEL_SCALE, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 1.0f))));
-        validation.push_back(Validator(SETTING_NORMAL_MAP, true, LLSD::TypeUUID));
-        validation.push_back(Validator(SETTING_NORMAL_SCALE, true, LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(1.0f, 1.0f, 1.0f, 1.0f))),
+        Validator(SETTING_FOG_DENSITY, true, LLSD::TypeReal,
+            Validator::floatRange(0.001f, 100.0f)),
+        Validator(SETTING_FOG_MOD, true, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 20.0f)),
+        Validator(SETTING_FRESNEL_OFFSET, true, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_FRESNEL_SCALE, true, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 1.0f)),
+        Validator(SETTING_NORMAL_MAP, true, LLSD::TypeUUID),
+        Validator(SETTING_NORMAL_SCALE, true, LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(0.0f, 0.0f, 0.0f),
-                llsd::array(10.0f, 10.0f, 10.0f))));
-        validation.push_back(Validator(SETTING_SCALE_ABOVE, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 3.0f))));
-        validation.push_back(Validator(SETTING_SCALE_BELOW, true, LLSD::TypeReal,
-            boost::bind(&Validator::verifyFloatRange, _1, _2, llsd::array(0.0f, 3.0f))));
-        validation.push_back(Validator(SETTING_WAVE1_DIR, true, LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(10.0f, 10.0f, 10.0f))),
+        Validator(SETTING_SCALE_ABOVE, true, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 3.0f)),
+        Validator(SETTING_SCALE_BELOW, true, LLSD::TypeReal,
+            Validator::floatRange(0.0f, 3.0f)),
+        Validator(SETTING_WAVE1_DIR, true, LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(-20.0f, -20.0f),
-                llsd::array(20.0f, 20.0f))));
-        validation.push_back(Validator(SETTING_WAVE2_DIR, true, LLSD::TypeArray,
-            boost::bind(&Validator::verifyVectorMinMax, _1, _2,
+                llsd::array(20.0f, 20.0f))),
+        Validator(SETTING_WAVE2_DIR, true, LLSD::TypeArray,
+            Validator::vectorMinMax(
                 llsd::array(-20.0f, -20.0f),
-                llsd::array(20.0f, 20.0f))));
-    }
-
+                llsd::array(20.0f, 20.0f)))
+    };
     return validation;
 }
 

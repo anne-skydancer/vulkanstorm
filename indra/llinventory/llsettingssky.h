@@ -106,26 +106,25 @@ public:
     static const F32 DEFAULT_AUTO_ADJUST_PROBE_AMBIANCE;
     static F32 sAutoAdjustProbeAmbiance;
 
-    typedef PTR_NAMESPACE::shared_ptr<LLSettingsSky> ptr_t;
+    typedef std::shared_ptr<LLSettingsSky> ptr_t;
 
     //---------------------------------------------------------------------
     LLSettingsSky(const LLSD &data);
-    virtual ~LLSettingsSky() { };
+    ~LLSettingsSky() override = default;
 
     virtual ptr_t   buildClone() = 0;
 
     //---------------------------------------------------------------------
-    virtual std::string getSettingsType() const SETTINGS_OVERRIDE { return std::string("sky"); }
-    virtual LLSettingsType::type_e getSettingsTypeValue() const SETTINGS_OVERRIDE { return LLSettingsType::ST_SKY; }
+    std::string getSettingsType() const override { return std::string("sky"); }
+    LLSettingsType::type_e getSettingsTypeValue() const override { return LLSettingsType::ST_SKY; }
 
     // Settings status
-    virtual void blend(LLSettingsBase::ptr_t &end, F64 blendf) SETTINGS_OVERRIDE;
+    void blend(LLSettingsBase::ptr_t &end, F64 blendf) override;
 
-    virtual void replaceSettings(LLSD settings) SETTINGS_OVERRIDE;
-    virtual void replaceSettings(const LLSettingsBase::ptr_t& other_sky) override;
+    void replaceSettings(LLSD settings) override;
+    void replaceSettings(const LLSettingsBase::ptr_t& other_sky) override;
 
-    void replaceWithSky(const LLSettingsSky::ptr_t& pother);
-    static LLSD defaults(const LLSettingsBase::TrackPosition& position = 0.0f);
+    static LLSD defaults();
 
     void loadValuesFromLLSD() override;
     void saveValuesToLLSD() override;
@@ -263,8 +262,8 @@ public:
     virtual void loadTextures() { };
 
     //=====================================================================
-    virtual validation_list_t getValidationList() const SETTINGS_OVERRIDE;
-    static validation_list_t validationList();
+    const validation_list_t& getValidationList() const override;
+    static const validation_list_t& validationList();
 
     static LLSD translateLegacySettings(const LLSD& legacy);
 
@@ -312,12 +311,10 @@ public:
     LLColor4  getSunAmbient() const;
     LLColor3  getSunDiffuse() const;
     LLColor4  getTotalAmbient() const;
-    LLColor4  getHazeColor() const;
 
     LLColor3 getSunlightColorClamped() const;
-    LLColor3 getAmbientColorClamped() const;
 
-    virtual LLSettingsBase::ptr_t buildDerivedClone() SETTINGS_OVERRIDE { return buildClone(); }
+    LLSettingsBase::ptr_t buildDerivedClone() override { return buildClone(); }
 
     static LLUUID GetDefaultAssetId();
     static LLUUID GetDefaultSunTextureId();
@@ -344,7 +341,7 @@ public:
                     F32 constant_term,
                     F32 aniso_factor = 0.0f);
 
-    virtual void        updateSettings() SETTINGS_OVERRIDE;
+    void        updateSettings() override;
 
     // if true, this sky is a candidate for auto-adjustment
     bool canAutoAdjust() const;
@@ -356,8 +353,8 @@ protected:
 
     LLSettingsSky();
 
-    virtual stringset_t getSlerpKeys() const SETTINGS_OVERRIDE;
-    virtual stringset_t getSkipInterpolateKeys() const SETTINGS_OVERRIDE;
+    const stringset_t& getSlerpKeys() const override;
+    const stringset_t& getSkipInterpolateKeys() const override;
 
     LLUUID      mSunTextureId;
     LLUUID      mMoonTextureId;
@@ -372,25 +369,25 @@ protected:
     LLUUID      mNextRainbowTextureId;
     LLUUID      mNextHaloTextureId;
 
-    bool mCanAutoAdjust;
+    bool mCanAutoAdjust{false};
     LLQuaternion mSunRotation;
     LLQuaternion mMoonRotation;
     LLColor3 mSunlightColor;
     LLColor3 mGlow;
-    F32 mReflectionProbeAmbiance;
-    F32 mSunScale;
-    F32 mStarBrightness;
-    F32 mMoonBrightness;
-    F32 mMoonScale;
-    F32 mMaxY;
-    F32 mGamma;
-    F32 mCloudVariance;
-    F32 mCloudShadow;
-    F32 mCloudScale;
-    F32 mTonemapMix;
-    F32 mHDROffset;
-    F32 mHDRMax;
-    F32 mHDRMin;
+    F32 mReflectionProbeAmbiance{0.f};
+    F32 mSunScale{0.f};
+    F32 mStarBrightness{0.f};
+    F32 mMoonBrightness{0.f};
+    F32 mMoonScale{0.f};
+    F32 mMaxY{0.f};
+    F32 mGamma{0.f};
+    F32 mCloudVariance{0.f};
+    F32 mCloudShadow{0.f};
+    F32 mCloudScale{0.f};
+    F32 mTonemapMix{0.f};
+    F32 mHDROffset{0.f};
+    F32 mHDRMax{0.f};
+    F32 mHDRMin{0.f};
     LLVector2 mScrollRate;
     LLColor3 mCloudPosDensity1;
     LLColor3 mCloudPosDensity2;
@@ -398,46 +395,41 @@ protected:
     LLSD mAbsorptionConfigs;
     LLSD mMieConfigs;
     LLSD mRayleighConfigs;
-    F32 mSunArcRadians;
-    F32 mSkyTopRadius;
-    F32 mSkyBottomRadius;
-    F32 mSkyMoistureLevel;
-    F32 mSkyDropletRadius;
-    F32 mSkyIceLevel;
-    F32 mPlanetRadius;
+    F32 mSunArcRadians{0.f};
+    F32 mSkyTopRadius{0.f};
+    F32 mSkyBottomRadius{0.f};
+    F32 mSkyMoistureLevel{0.f};
+    F32 mSkyDropletRadius{0.f};
+    F32 mSkyIceLevel{0.f};
+    F32 mPlanetRadius{0.f};
 
-    F32 mHazeHorizon;
-    F32 mHazeDensity;
-    F32 mDistanceMultiplier;
-    F32 mDensityMultiplier;
+    F32 mHazeHorizon{0.f};
+    F32 mHazeDensity{0.f};
+    F32 mDistanceMultiplier{0.f};
+    F32 mDensityMultiplier{0.f};
     LLColor3 mBlueHorizon;
     LLColor3 mBlueDensity;
     LLColor3 mAmbientColor;
 
-    bool mHasLegacyHaze;
-    bool mLegacyHazeHorizon;
-    bool mLegacyHazeDensity;
-    bool mLegacyDistanceMultiplier;
-    bool mLegacyDensityMultiplier;
-    bool mLegacyBlueHorizon;
-    bool mLegacyBlueDensity;
-    bool mLegacyAmbientColor;
+    bool mHasLegacyHaze{false};
+    bool mLegacyHazeHorizon{false};
+    bool mLegacyHazeDensity{false};
+    bool mLegacyDistanceMultiplier{false};
+    bool mLegacyDensityMultiplier{false};
+    bool mLegacyBlueHorizon{false};
+    bool mLegacyBlueDensity{false};
+    bool mLegacyAmbientColor{false};
 
 private:
     static LLSD rayleighConfigDefault();
     static LLSD absorptionConfigDefault();
     static LLSD mieConfigDefault();
 
-    LLColor3 getColor(const std::string& key, const LLColor3& default_value);
-    F32      getFloat(const std::string& key, F32 default_value);
-
     void        calculateHeavenlyBodyPositions() const;
     void        calculateLightSettings() const;
-    static void clampColor(LLColor3& color, F32 gamma, const F32 scale = 1.0f);
 
     mutable LLVector3   mSunDirection;
     mutable LLVector3   mMoonDirection;
-    mutable LLVector3   mLightDirection;
 
     static const F32 DOME_RADIUS;
     static const F32 DOME_OFFSET;
@@ -447,11 +439,6 @@ private:
     mutable LLColor4    mSunAmbient;
     mutable LLColor3    mSunDiffuse;
     mutable LLColor4    mTotalAmbient;
-    mutable LLColor4    mHazeColor;
-
-    typedef std::map<std::string, S32> mapNameToUniformId_t;
-
-    static mapNameToUniformId_t sNameToUniformMapping;
 };
 
 #endif

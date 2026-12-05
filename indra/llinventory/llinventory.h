@@ -60,10 +60,10 @@ public:
     LLInventoryObject(const LLUUID& uuid,
                       const LLUUID& parent_uuid,
                       LLAssetType::EType type,
-                      const std::string& name);
+                      std::string name);
     void copyObject(const LLInventoryObject* other); // LLRefCount requires custom copy
 protected:
-    virtual ~LLInventoryObject();
+    ~LLInventoryObject() override;
 
     //--------------------------------------------------------------------
     // Accessors
@@ -145,7 +145,7 @@ public:
                     LLAssetType::EType type,
                     LLInventoryType::EType inv_type,
                     const std::string& name,
-                    const std::string& desc,
+                    std::string desc,
                     const LLSaleInfo& sale_info,
                     U32 flags,
                     S32 creation_date_utc);
@@ -157,13 +157,13 @@ public:
     virtual void copyItem(const LLInventoryItem* other); // LLRefCount requires custom copy
     void generateUUID() { mUUID.generate(); }
 protected:
-    ~LLInventoryItem(); // ref counted
+    ~LLInventoryItem() override; // ref counted
 
     //--------------------------------------------------------------------
     // Accessors
     //--------------------------------------------------------------------
 public:
-    virtual const LLUUID& getLinkedUUID() const;
+    const LLUUID& getLinkedUUID() const override;
     virtual const LLPermissions& getPermissions() const;
     virtual const LLUUID& getCreatorUUID() const;
     virtual const LLUUID& getAssetUUID() const;
@@ -173,7 +173,7 @@ public:
     virtual LLInventoryType::EType getInventoryType() const;
     virtual U8 getInventorySubType() const { return getFlags() & LLInventoryItemFlags::II_FLAGS_SUBTYPE_MASK; }
     virtual U32 getFlags() const;
-    virtual time_t getCreationDate() const;
+    time_t getCreationDate() const override;
     virtual U32 getCRC32() const; // really more of a checksum.
 
     //--------------------------------------------------------------------
@@ -209,8 +209,8 @@ public:
     // File Support
     //--------------------------------------------------------------------
 public:
-    virtual bool importLegacyStream(std::istream& input_stream);
-    virtual bool exportLegacyStream(std::ostream& output_stream, bool include_asset_key = true) const;
+    bool importLegacyStream(std::istream& input_stream) override;
+    bool exportLegacyStream(std::ostream& output_stream, bool include_asset_key = true) const override;
 
     //--------------------------------------------------------------------
     // Helper Functions
@@ -228,8 +228,8 @@ protected:
     LLUUID mAssetUUID;
     std::string mDescription;
     LLSaleInfo mSaleInfo;
-    LLInventoryType::EType mInventoryType;
-    U32 mFlags;
+    LLInventoryType::EType mInventoryType = LLInventoryType::IT_NONE;
+    U32 mFlags{};
 };
 
 //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -254,7 +254,7 @@ public:
     LLInventoryCategory(const LLInventoryCategory* other);
     void copyCategory(const LLInventoryCategory* other); // LLRefCount requires custom copy
 protected:
-    virtual ~LLInventoryCategory();
+    ~LLInventoryCategory() override;
 
     //--------------------------------------------------------------------
     // Accessors And Mutators
@@ -264,7 +264,7 @@ public:
     void setPreferredType(LLFolderType::EType type);
     LLSD asLLSD() const;
     LLSD asAISCreateCatLLSD() const;
-    bool fromLLSD(const LLSD& sd);
+    bool fromLLSD(const LLSD& sd, bool is_new = true);
 
     //--------------------------------------------------------------------
     // Messaging
@@ -277,8 +277,8 @@ public:
     // File Support
     //--------------------------------------------------------------------
 public:
-    virtual bool importLegacyStream(std::istream& input_stream);
-    virtual bool exportLegacyStream(std::ostream& output_stream, bool include_asset_key = true) const;
+    bool importLegacyStream(std::istream& input_stream) override;
+    bool exportLegacyStream(std::ostream& output_stream, bool include_asset_key = true) const override;
 
     virtual void exportLLSD(LLSD& sd) const;
     bool importLLSDMap(const LLSD& cat_data);
@@ -287,7 +287,7 @@ public:
     // Member Variables
     //--------------------------------------------------------------------
 protected:
-    LLFolderType::EType mPreferredType; // Type that this category was "meant" to hold (although it may hold any type).
+    LLFolderType::EType mPreferredType = LLFolderType::FT_NONE; // Type that this category was "meant" to hold (although it may hold any type).
 };
 
 

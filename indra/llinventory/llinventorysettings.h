@@ -35,7 +35,7 @@
 class LLSettingsType : public LLParamSingleton<LLSettingsType>
 {
     LLSINGLETON(LLSettingsType, LLTranslationBridge::ptr_t &trans);
-    ~LLSettingsType();
+    ~LLSettingsType() override;
 
     friend struct SettingsEntry;
 

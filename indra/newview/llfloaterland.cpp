@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 
+#include <algorithm>
 #include <sstream>
 #include <time.h>
 
@@ -2528,7 +2529,12 @@ void LLPanelLandOptions::onCommitAny(LLUICtrl *ctrl, void *userdata)
     bool see_avs            = self->mSeeAvatarsCtrl->get();
     bool show_directory     = self->mCheckShowDirectory->get();
     // we have to get the index from a lookup, not from the position in the dropdown!
-    S32  category_index     = LLParcel::getCategoryFromString(self->mCategoryCombo->getSelectedValue());
+    // The parcel's own category is kept unless the user picked one: the list has no entry for
+    // every category a parcel can have, and then shows none selected.
+    const LLSD selected_category = self->mCategoryCombo->getSelectedValue();
+    S32  category_index     = (ctrl == self->mCategoryCombo && selected_category.isDefined())
+        ? LLParcel::getCategoryFromString(selected_category)
+        : (S32)parcel->getCategory();
     S32  landing_type_index = self->mLandingTypeCombo->getCurrentIndex();
     LLUUID snapshot_id      = self->mSnapshotCtrl->getImageAssetID();
     LLViewerRegion* region;
@@ -2769,7 +2775,7 @@ void LLPanelLandAccess::refresh()
                 if (entry.mTime != 0)
                 {
                     LLStringUtil::format_map_t args;
-                    S32 now = (S32)time(NULL);
+                    S32 now = (S32)time_corrected();
                     S32 seconds = entry.mTime - now;
                     if (seconds < 0) seconds = 0;
                     prefix.assign(" (");
@@ -2818,7 +2824,7 @@ void LLPanelLandAccess::refresh()
                 if (entry.mTime != 0)
                 {
                     LLStringUtil::format_map_t args;
-                    S32 now = (S32)time(NULL);
+                    S32 now = (S32)time_corrected();
                     seconds = entry.mTime - now;
                     if (seconds < 0) seconds = 0;
 
@@ -3410,6 +3416,10 @@ void LLPanelLandAccess::importListCallback(LLNameListCtrl* list, const std::vect
         }
     }
 
+    // A repeated id would be counted, and take a slot, once for each line.
+    std::sort(uuids.begin(), uuids.end());
+    uuids.erase(std::unique(uuids.begin(), uuids.end()), uuids.end());
+
     if (uuids.empty())
     {
         LLSD args;
@@ -3433,24 +3443,32 @@ void LLPanelLandAccess::importListCallback(LLNameListCtrl* list, const std::vect
         return;
     }
 
+    // The parcel refuses some entries (its owner, a full list), and a resident is on one
+    // list only, as when adding by hand: count and send what was accepted.
+    const bool is_ban_list = (listname == "BannedList");
+    U32 lists_to_update = 0;
+    size_t accepted = 0;
     for (const LLUUID& uuid : uuids)
     {
-        if (listname == "BannedList")
+        if (is_ban_list ? parcel->addToBanList(uuid, 0) : parcel->addToAccessList(uuid, 0))
         {
-            parcel->addToBanList(uuid, 0);
-        }
-        else
-        {
-            parcel->addToAccessList(uuid, 0);
+            ++accepted;
+            lists_to_update |= is_ban_list ? AL_BAN : AL_ACCESS;
+            if (is_ban_list ? parcel->removeFromAccessList(uuid) : parcel->removeFromBanList(uuid))
+            {
+                lists_to_update |= is_ban_list ? AL_ACCESS : AL_BAN;
+            }
         }
     }
 
-    U32 flags = (listname == "BannedList") ? AL_BAN : AL_ACCESS;
-    LLViewerParcelMgr::getInstance()->sendParcelAccessListUpdate(flags);
-    refresh();
+    if (lists_to_update != 0)
+    {
+        LLViewerParcelMgr::getInstance()->sendParcelAccessListUpdate(lists_to_update);
+        refresh();
+    }
 
     LLSD args;
-    args["COUNT"] = llformat("%d", uuids.size());
+    args["COUNT"] = llformat("%d", (S32)accepted);
     args["MESSAGE"] = LLTrans::getString("ImportSuccessful", args).c_str();
     LLNotificationsUtil::add("GenericAlert", args);
 }
