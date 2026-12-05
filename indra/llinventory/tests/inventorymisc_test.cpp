@@ -1421,6 +1421,11 @@ namespace tut
     {
         set_test_name("an item with a long metadata line reads completely");
         LLPointer<LLInventoryItem> src = create_random_inventory_item();
+        // The random item may carry a thumbnail or a favorite mark; the
+        // exported text must hold only the metadata line inserted below.
+        src->setThumbnailUUID(LLUUID::null);
+        src->setFavorite(false);
+        src->setRuntime("");
         LLUUID thumbnail;
         thumbnail.generate();
         // A runtime with a space and long enough that the line exceeds the old
