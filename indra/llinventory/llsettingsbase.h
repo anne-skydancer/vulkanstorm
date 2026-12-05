@@ -176,6 +176,12 @@ public:
 
     virtual void replaceSettings(const ptr_t& other)
     {
+        if (!other)
+        {
+            // A blender over an empty day-cycle track has no settings to give.
+            LL_WARNS("SETTINGS") << "Settings replaced by nothing; they are kept as they are." << LL_ENDL;
+            return;
+        }
         mBlendedFactor = 0.0;
         setDirtyFlag(true);
         mReplaced = true;

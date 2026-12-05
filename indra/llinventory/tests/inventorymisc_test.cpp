@@ -1104,4 +1104,26 @@ namespace tut
         ensure("out-of-range gamma still validates", result["success"].asBoolean());
         ensure_equals("gamma clamped to 20", out_of_range[LLSettingsSky::SETTING_GAMMA].asReal(), 20.0);
     }
+
+    template<> template<>
+    void inventory_object::test<32>()
+    {
+        set_test_name("settings replaced by nothing are kept; a blender with no frames updates safely");
+        // The day-cycle blenders keep null initial and final settings when
+        // their track has no frames; an update then replaced the target with
+        // a null pointer.
+        LLSD data = LLSettingsSky::defaults();
+        data[LLSettingsSky::SETTING_GAMMA] = 2.5;
+        auto sky = std::make_shared<TestSky>(data);
+        sky->replaceSettings(LLSettingsBase::ptr_t());
+        ensure_equals("sky kept after a null replace", sky->getGamma(), 2.5f);
+
+        LLSettingsBase::ptr_t end;
+        sky->blend(end, 0.5);
+        ensure_equals("sky kept after a null blend", sky->getGamma(), 2.5f);
+
+        auto blender = std::make_shared<LLSettingsBlender>(sky, LLSettingsBase::ptr_t(), LLSettingsBase::ptr_t());
+        blender->update(0.5);
+        ensure_equals("sky kept after a blender with no frames", sky->getGamma(), 2.5f);
+    }
 }

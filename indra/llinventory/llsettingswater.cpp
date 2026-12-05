@@ -272,11 +272,16 @@ void LLSettingsWater::replaceSettings(LLSD settings)
 
 void LLSettingsWater::replaceSettings(const LLSettingsBase::ptr_t& other_water)
 {
-    LLSettingsBase::replaceSettings(other_water);
-
-    llassert(getSettingsType() == other_water->getSettingsType());
-
+    // A blender over an empty day-cycle track has no settings to give.
     LLSettingsWater::ptr_t other = std::dynamic_pointer_cast<LLSettingsWater>(other_water);
+    if (!other)
+    {
+        LL_WARNS("SETTINGS") << "Water replaced by " << (other_water ? "settings of another type" : "nothing")
+                             << "; it is kept as it is." << LL_ENDL;
+        return;
+    }
+
+    LLSettingsBase::replaceSettings(other_water);
 
     mBlurMultiplier = other->mBlurMultiplier;
     mWaterFogColor = other->mWaterFogColor;

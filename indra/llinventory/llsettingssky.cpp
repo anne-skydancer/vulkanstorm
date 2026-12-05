@@ -341,11 +341,16 @@ void LLSettingsSky::replaceSettings(LLSD settings)
 
 void LLSettingsSky::replaceSettings(const LLSettingsBase::ptr_t& other_sky)
 {
-    LLSettingsBase::replaceSettings(other_sky);
-
-    llassert(getSettingsType() == other_sky->getSettingsType());
-
+    // A blender over an empty day-cycle track has no settings to give.
     LLSettingsSky::ptr_t other = std::dynamic_pointer_cast<LLSettingsSky>(other_sky);
+    if (!other)
+    {
+        LL_WARNS("SETTINGS") << "Sky replaced by " << (other_sky ? "settings of another type" : "nothing")
+                             << "; it is kept as it is." << LL_ENDL;
+        return;
+    }
+
+    LLSettingsBase::replaceSettings(other_sky);
 
     mCanAutoAdjust = other->mCanAutoAdjust;
     mReflectionProbeAmbiance = other->mReflectionProbeAmbiance;
@@ -466,8 +471,7 @@ bool lerp_legacy_float(F32& a, bool& a_has_legacy, F32 b, bool b_has_legacy, F32
 void LLSettingsSky::blend(LLSettingsBase::ptr_t &end, F64 blendf)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
-    llassert(getSettingsType() == end->getSettingsType());
-
+    // A missing or foreign end is refused with a warning below.
     LLSettingsSky::ptr_t other = std::dynamic_pointer_cast<LLSettingsSky>(end);
     if (other)
     {
