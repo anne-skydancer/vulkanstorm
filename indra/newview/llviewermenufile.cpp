@@ -1564,7 +1564,7 @@ static bool bulk_windlight_import_active = false;
 
 void on_windlight_imported(LLUUID inventory_id, LLSD results, const std::string& name)
 {
-    if (inventory_id.isNull() || !results["success"].asBoolean())
+    if ((inventory_id.isNull() || !results["success"].asBoolean()) && !results["reported"].asBoolean())
     {
         LLSD args;
         args["NAME"] = name;

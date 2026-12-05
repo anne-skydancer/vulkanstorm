@@ -41,12 +41,41 @@ namespace
         ptr_t buildClone() override { return std::make_shared<TestSky>(cloneSettings()); }
     };
 
+    class TestWater : public LLSettingsWater
+    {
+    public:
+        TestWater(const LLSD &data) : LLSettingsWater(data) {}
+        ptr_t buildClone() override { return std::make_shared<TestWater>(cloneSettings()); }
+    };
+
+    // A day whose frames are TestSky and TestWater.
+    class TestDay : public LLSettingsDay
+    {
+    public:
+        TestDay(const LLSD &data) : LLSettingsDay(data) {}
+        ptr_t buildClone() override { return std::make_shared<TestDay>(cloneSettings()); }
+        ptr_t buildDeepCloneAndUncompress() override { return buildClone(); }
+        LLSettingsSkyPtr_t getDefaultSky() const override { return std::make_shared<TestSky>(LLSettingsSky::defaults()); }
+        LLSettingsWaterPtr_t getDefaultWater() const override { return std::make_shared<TestWater>(LLSettingsWater::defaults()); }
+        LLSettingsSkyPtr_t buildSky(LLSD settings) const override { return std::make_shared<TestSky>(settings); }
+        LLSettingsWaterPtr_t buildWater(LLSD settings) const override { return std::make_shared<TestWater>(settings); }
+    };
+
     LLSD sky_with_clouds(const LLUUID &cloud_texture, F32 coverage)
     {
         LLSD sky = LLSettingsSky::defaults();
         sky[LLSettingsSky::SETTING_CLOUD_TEXTUREID] = cloud_texture;
         sky[LLSettingsSky::SETTING_CLOUD_SHADOW] = LLSD::Real(coverage);
         return sky;
+    }
+
+    const LLUUID CLOUDS("2f7a3e5b-8c1d-4e9f-a6b2-1d3c5e7f9a0b");
+
+    // The cloud coverage of the sky frame at the given position of the sky track.
+    F32 coverage_at(TestDay &day, F32 position)
+    {
+        LLSettingsSky::ptr_t sky = std::static_pointer_cast<LLSettingsSky>(day.getSettingsAtKeyframe(position, LLSettingsDay::TRACK_GROUND_LEVEL));
+        return sky ? sky->getCloudShadow() : -1.f;
     }
 
     LLSD frame(F64 position, const std::string &name)
@@ -133,9 +162,12 @@ namespace tut
         ensure("y", fabsf(dir.mV[VY]) < 1e-5f);
         ensure("z", fabsf(dir.mV[VZ]) < 1e-5f);
 
-        // The neighbours give the same rotation: a half turn about Z.
-        LLVector3 near_dir = LLVector3::x_axis * convert_azimuth_and_altitude_to_quat(F_PI - 0.001f, 0.f);
-        ensure_approximately_equals("continuous with its neighbour", near_dir.mV[VX], -1.0f, 8);
+        // The neighbours give the same rotation: a half turn about Z (a half
+        // turn about Y would also send +X to -X).
+        LLQuaternion near_quat = convert_azimuth_and_altitude_to_quat(F_PI - 0.001f, 0.f);
+        F32 dot = fabsf(quat.mQ[VX] * near_quat.mQ[VX] + quat.mQ[VY] * near_quat.mQ[VY] +
+                        quat.mQ[VZ] * near_quat.mQ[VZ] + quat.mQ[VW] * near_quat.mQ[VW]);
+        ensure("the same rotation as its neighbour", dot > 0.9999f);
     }
 
     template<> template<>
@@ -248,5 +280,78 @@ namespace tut
         LLSettingsBase::Validator texture("tex", true, LLSD::TypeUUID);
         data["tex"] = LLSD::Integer(3);
         ensure("other types are still refused", !texture.verify(data, 0));
+    }
+
+    template<> template<>
+    void settings_object::test<12>()
+    {
+        set_test_name("a timed blend never wraps back to its start, and a zero span completes at once");
+        LLSettingsSky::ptr_t target = std::make_shared<TestSky>(sky_with_clouds(CLOUDS, 0.2f));
+        LLSettingsBase::ptr_t from = std::make_shared<TestSky>(sky_with_clouds(CLOUDS, 0.2f));
+        LLSettingsBase::ptr_t to = std::make_shared<TestSky>(sky_with_clouds(CLOUDS, 0.8f));
+        bool finished = false;
+        auto blender = std::make_shared<LLSettingsBlenderTimeDelta>(target, from, to, LLSettingsBase::Seconds(1.0));
+        blender->setOnFinished([&finished](const LLSettingsBlender::ptr_t &) { finished = true; });
+
+        blender->applyTimeDelta(LLSettingsBase::Seconds(0.5));
+        ensure("not finished halfway", !finished);
+        ensure_approximately_equals("halfway", target->getCloudShadow(), 0.5f, 16);
+
+        // Just short of the span: in F32 this is the span itself, which the
+        // old blend wrapped to 0 (the start sky, for one frame).
+        blender->applyTimeDelta(LLSettingsBase::Seconds(0.5 - 1e-9));
+        ensure("near the end sky, not back at the start", target->getCloudShadow() > 0.79f);
+
+        finished = false;
+        blender->applyTimeDelta(LLSettingsBase::Seconds(0.1));
+        ensure("finished past the span", finished);
+        ensure_approximately_equals("the end sky", target->getCloudShadow(), 0.8f, 16);
+
+        LLSettingsSky::ptr_t target0 = std::make_shared<TestSky>(sky_with_clouds(CLOUDS, 0.2f));
+        bool finished0 = false;
+        auto blender0 = std::make_shared<LLSettingsBlenderTimeDelta>(target0, from, to, LLSettingsBase::Seconds(0.0));
+        blender0->setOnFinished([&finished0](const LLSettingsBlender::ptr_t &) { finished0 = true; });
+        blender0->applyTimeDelta(LLSettingsBase::Seconds(0.0));
+        ensure("a zero span finishes at once", finished0);
+        ensure_approximately_equals("at the end sky", target0->getCloudShadow(), 0.8f, 16);
+    }
+
+    template<> template<>
+    void settings_object::test<13>()
+    {
+        set_test_name("a frame at 100 % loads at 0 %, and an own frame at 0 % is kept, in either order");
+        LLSD day = LLSettingsDay::defaults();
+        LLSD frame_start = sky_with_clouds(CLOUDS, 0.1f);
+        LLSD frame_mid = sky_with_clouds(CLOUDS, 0.5f);
+        LLSD frame_end = sky_with_clouds(CLOUDS, 0.9f);
+        frame_start[LLSettingsBase::SETTING_TYPE] = "sky";
+        frame_mid[LLSettingsBase::SETTING_TYPE] = "sky";
+        frame_end[LLSettingsBase::SETTING_TYPE] = "sky";
+        day[LLSettingsDay::SETTING_FRAMES]["sky:start"] = frame_start;
+        day[LLSettingsDay::SETTING_FRAMES]["sky:mid"] = frame_mid;
+        day[LLSettingsDay::SETTING_FRAMES]["sky:end"] = frame_end;
+        const LLSD water = day[LLSettingsDay::SETTING_TRACKS][0];
+
+        // Only a frame at 100 %: it moves to 0 %.
+        day[LLSettingsDay::SETTING_TRACKS] = llsd::array(water, llsd::array(frame(0.5, "sky:mid"), frame(1.0, "sky:end")));
+        TestDay end_only(day);
+        ensure("initialised", end_only.initialize());
+        ensure_approximately_equals("the 100 % frame at 0 %", coverage_at(end_only, 0.f), 0.9f, 16);
+        ensure_equals("two frames", (S32)end_only.getCycleTrack(LLSettingsDay::TRACK_GROUND_LEVEL).size(), 2);
+
+        // Both, the 0 % frame first, then last: the 0 % frame is kept.
+        day[LLSettingsDay::SETTING_TRACKS] = llsd::array(water,
+            llsd::array(frame(0.0, "sky:start"), frame(0.5, "sky:mid"), frame(1.0, "sky:end")));
+        TestDay start_first(day);
+        ensure("initialised, 0 % first", start_first.initialize());
+        ensure_approximately_equals("0 % frame kept (first)", coverage_at(start_first, 0.f), 0.1f, 16);
+        ensure_equals("two frames (first)", (S32)start_first.getCycleTrack(LLSettingsDay::TRACK_GROUND_LEVEL).size(), 2);
+
+        day[LLSettingsDay::SETTING_TRACKS] = llsd::array(water,
+            llsd::array(frame(1.0, "sky:end"), frame(0.5, "sky:mid"), frame(0.0, "sky:start")));
+        TestDay start_last(day);
+        ensure("initialised, 0 % last", start_last.initialize());
+        ensure_approximately_equals("0 % frame kept (last)", coverage_at(start_last, 0.f), 0.1f, 16);
+        ensure_equals("two frames (last)", (S32)start_last.getCycleTrack(LLSettingsDay::TRACK_GROUND_LEVEL).size(), 2);
     }
 }

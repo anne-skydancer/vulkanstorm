@@ -192,6 +192,10 @@ namespace
 
         LLSettingsBase::TrackPosition start = position - (*bounds.first).first;
 
+        if (spanlength <= 0)
+        {
+            return 0; // a span of zero length, as LLSettingsBlender::calculateBlend
+        }
         return static_cast<LLSettingsBase::BlendFactor>(start / spanlength);
     }
 
@@ -420,7 +424,10 @@ namespace
                 if ((keyname.empty() || ((*it)->mKeyName == keyname)) &&
                     (experience.isNull() || (experience == (*it)->mExperience)))
                 {
-                    if (transition != LLEnvironment::TRANSITION_INSTANT)
+                    // A value with nothing shown yet (no interpolation has run, or
+                    // a texture or skipped key, which keep no last value) returns
+                    // to the source at once: there is nothing to fade from.
+                    if (transition != LLEnvironment::TRANSITION_INSTANT && !(*it)->mLastValue.isUndefined())
                     {
                         // keyname is empty when every key of the experience is cleared.
                         typename Injection::ptr_t injection = std::make_shared<Injection>(transition, (*it)->mKeyName, (*it)->mLastValue, false, LLUUID::null);
@@ -3441,8 +3448,11 @@ bool LLEnvironment::loadFromSettings()
         S32 length = env_data["day_length"].asInteger();
         S32 offset = env_data["day_offset"].asInteger();
         LLSettingsDay::ptr_t pday = LLSettingsVODay::buildDay(env_data["day_llsd"]);
-        setEnvironment(ENV_LOCAL, pday, LLSettingsDay::Seconds(length), LLSettingsDay::Seconds(offset));
-        valid = true;
+        if (pday)
+        {
+            setEnvironment(ENV_LOCAL, pday, LLSettingsDay::Seconds(length), LLSettingsDay::Seconds(offset));
+            valid = true;
+        }
     }
 
     loadSkyWaterFromSettings(env_data, valid, has_assets);
@@ -3666,10 +3676,22 @@ namespace
     // An experience push carries some of the values only: the partial mode
     // checks the types and clamps the ranges without requiring the others.
     // A push with a value of the wrong type is refused, as an asset would be.
+    // Each value of a push is checked on its own: a value that fails is
+    // dropped and the rest of the push applies. The push is refused only when
+    // its common fields fail or nothing is left.
     bool validate_experience_push(LLSD &settings, const LLSettingsBase::validation_list_t &validations, const char *kind, const LLUUID &experience_id)
     {
+        for (const LLSettingsBase::Validator &validator : validations)
+        {
+            const std::string name = validator.getName();
+            if (settings.has(name) && !validator.verify(settings, LLSettingsBase::Validator::VALIDATION_PARTIAL))
+            {
+                LL_WARNS("ENVIRONMENT") << "Experience " << experience_id << " " << kind << " push: '" << name << "' dropped" << LL_ENDL;
+                settings.erase(name);
+            }
+        }
         LLSD result = LLSettingsBase::settingValidation(settings, validations, true);
-        if (!result["success"].asBoolean())
+        if (!result["success"].asBoolean() || settings.size() == 0)
         {
             LL_WARNS("ENVIRONMENT") << "Experience " << experience_id << " " << kind << " push refused: " << result["errors"] << LL_ENDL;
             return false;

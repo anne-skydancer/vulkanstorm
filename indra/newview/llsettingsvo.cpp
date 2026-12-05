@@ -92,13 +92,15 @@ namespace
 
     // A save or a creation that fails calls the callback once with
     // results["success"] false, so the caller can keep its changes unsaved.
-    // The user has already been told: the paths below show a notification,
-    // and LLViewerAssetUpload::HandleUploadError shows one for the upload.
-    void report_save_failure(const LLSettingsVOBase::inventory_result_fn &callback, const LLUUID &inventory_id)
+    // results["reported"] is true when the user has already been told (a
+    // notification below, or LLViewerAssetUpload::HandleUploadError for the
+    // upload), so the caller does not add a second one.
+    void report_save_failure(const LLSettingsVOBase::inventory_result_fn &callback, const LLUUID &inventory_id, bool reported)
     {
         if (callback)
         {
-            callback(LLUUID::null, inventory_id, LLUUID::null, LLSD().with("success", LLSD::Boolean(false)));
+            callback(LLUUID::null, inventory_id, LLUUID::null,
+                     LLSD().with("success", LLSD::Boolean(false)).with("reported", LLSD::Boolean(reported)));
         }
     }
 
@@ -161,7 +163,7 @@ void LLSettingsVOBase::createInventoryItem(const LLSettingsBase::ptr_t &settings
     {
         LL_WARNS("SETTINGS") << "Region does not support settings inventory objects." << LL_ENDL;
         LLNotificationsUtil::add("SettingsUnsuported");
-        report_save_failure(callback, LLUUID::null);
+        report_save_failure(callback, LLUUID::null, true);
         return;
     }
 
@@ -216,8 +218,7 @@ void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings
     if (!region)
     {
         LL_WARNS("SETTINGS") << "Not connected to a region, cannot save setting." << LL_ENDL;
-        LLNotificationsUtil::add("SettingsUnsuported");
-        report_save_failure(callback, inv_item_id);
+        report_save_failure(callback, inv_item_id, false);
         return;
     }
 
@@ -227,7 +228,7 @@ void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings
     {
         LL_WARNS("SETTINGS") << "Region does not support settings inventory objects." << LL_ENDL;
         LLNotificationsUtil::add("SettingsUnsuported");
-        report_save_failure(callback, inv_item_id);
+        report_save_failure(callback, inv_item_id, true);
         return;
     }
 
@@ -270,7 +271,7 @@ void LLSettingsVOBase::updateInventoryItem(const LLSettingsBase::ptr_t &settings
         },
         [callback](LLUUID itemId, LLUUID, LLSD, std::string)
         {
-            report_save_failure(callback, itemId);
+            report_save_failure(callback, itemId, true);
             return false; // HandleUploadError's own handling goes on
         });
 
@@ -1094,6 +1095,7 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyPreset(const std::string &n
 
     if (!dayp->initialize())
     {
+        messages["REASONS"] = LLTrans::getString("SettingValidationError", LLSDMap("NAME", name));
         LL_WARNS("SETTINGS") << "Day has no usable sky or water frame; refused." << LL_ENDL;
         return LLSettingsDay::ptr_t();
     }

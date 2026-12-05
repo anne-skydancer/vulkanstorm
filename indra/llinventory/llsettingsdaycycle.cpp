@@ -252,10 +252,13 @@ bool LLSettingsDay::initialize(bool validate_frames)
     for (S32 i = 0; (i < tracks.size()) && (i < TRACK_MAX); ++i)
     {
         mDayTracks[i].clear();
+        bool zero_from_end(false); // the frame at 0 % came from 100 %
         LLSD curtrack = tracks[i];
         for (LLSD::array_const_iterator it = curtrack.beginArray(); it != curtrack.endArray(); ++it)
         {
-            LLSettingsBase::TrackPosition keyframe = normalize_keyframe((*it)[SETTING_KEYKFRAME].asReal());
+            const F64 position = (*it)[SETTING_KEYKFRAME].asReal();
+            const bool from_end = position >= 1.0;
+            LLSettingsBase::TrackPosition keyframe = normalize_keyframe(position);
             LLSettingsBase::ptr_t setting;
 
             
@@ -288,6 +291,21 @@ bool LLSettingsDay::initialize(bool validate_frames)
                     haswater |= true;
                 else
                     hassky |= true;
+
+                // A frame at 100 % loads at 0 % (the same instant). When the
+                // track has its own frame at 0 %, that one is kept.
+                if (keyframe == 0.0f && mDayTracks[i].find(0.0f) != mDayTracks[i].end() && (from_end || zero_from_end))
+                {
+                    LL_WARNS("DAYCYCLE") << "Track #" << i << ": the frame at 100 % is dropped, the frame at 0 % is kept." << LL_ENDL;
+                    if (from_end)
+                    {
+                        continue;
+                    }
+                }
+                if (keyframe == 0.0f)
+                {
+                    zero_from_end = from_end;
+                }
 
                 if (validate_frames && mDayTracks[i].size() > 0)
                 {
@@ -478,7 +496,7 @@ namespace
                     continue;
                 }
 
-                if (!elem[LLSettingsDay::SETTING_KEYKFRAME].isReal())
+                if (!elem[LLSettingsDay::SETTING_KEYKFRAME].isReal() && !elem[LLSettingsDay::SETTING_KEYKFRAME].isInteger())
                 {
                     (*track).erase(index);
                     continue;
@@ -493,7 +511,7 @@ namespace
 
                 const F64 position = elem[LLSettingsDay::SETTING_KEYKFRAME].asReal();
                 const LLSettingsBase::TrackPosition frame = normalize_keyframe(position);
-                if (std::isnan(position) || position < 0.0 || position >= 1.0)
+                if (!elem[LLSettingsDay::SETTING_KEYKFRAME].isReal() || std::isnan(position) || position < 0.0 || position >= 1.0)
                 {
                     elem[LLSettingsDay::SETTING_KEYKFRAME] = frame;
                 }

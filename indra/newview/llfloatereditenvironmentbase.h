@@ -93,7 +93,9 @@ protected:
     bool                    mIsDirty;
 
     void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id);
-    void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
+    // restore_dirty: the caller cleared the dirty flag before saving, so a
+    // failure sets it again (a Save As leaves the flag as it was).
+    void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results, bool restore_dirty);
     void                    onInventoryUpdated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
 
     bool                    getIsDirty() const  { return mIsDirty; }

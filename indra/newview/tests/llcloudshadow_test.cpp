@@ -224,6 +224,11 @@ int main()
         // overhead the fade is the dome's 600 m cap over the camera plus the lifts
         check(near(altitude_blend({ 0.0, 0.0, 1.0 }, 1605.0), (600.0 + 50.0 + 512.0) / 1605.0, 1e-9), "altitude fade overhead");
     }
+    {
+        // a sky with max_y = 0 divides by the 1e-6 floor (cloudsV.glsl): the full fade, not NaN
+        const double f0 = altitude_blend({ 0.0, 0.0, 1.0 }, 0.0);
+        check(f0 == 1.0, "altitude fade with max_y 0", f0, 1.0);
+    }
 
     std::printf(failures ? "llcloudshadow_test: %d FAILED\n" : "llcloudshadow_test: OK\n", failures);
     return failures ? 1 : 0;
