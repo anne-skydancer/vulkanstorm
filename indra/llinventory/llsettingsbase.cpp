@@ -31,7 +31,6 @@
 #include <algorithm>
 
 #include "llsdserialize.h"
-#include <boost/bind.hpp>
 
 //=========================================================================
 namespace
@@ -438,7 +437,7 @@ size_t LLSettingsBase::getHash()
 
 bool LLSettingsBase::validate()
 {
-    validation_list_t validations = getValidationList();
+    const validation_list_t& validations = getValidationList();
 
     if (!mSettings.has(SETTING_TYPE))
     {
@@ -463,7 +462,7 @@ bool LLSettingsBase::validate()
 
 LLSD LLSettingsBase::settingValidation(LLSD &settings, const validation_list_t &validations, bool partial)
 {
-    static Validator  validateName(SETTING_NAME, false, LLSD::TypeString, boost::bind(&Validator::verifyStringLength, _1, _2, 63));
+    static Validator  validateName(SETTING_NAME, false, LLSD::TypeString, Validator::stringLength(63));
     static Validator  validateId(SETTING_ID, false, LLSD::TypeUUID);
     static Validator  validateHash(SETTING_HASH, false, LLSD::TypeInteger);
     static Validator  validateType(SETTING_TYPE, false, LLSD::TypeString);
@@ -611,7 +610,7 @@ bool LLSettingsBase::Validator::verify(LLSD &data, U32 flags) const
     return true;
 }
 
-bool LLSettingsBase::Validator::verifyVectorMinMax(LLSD &value, U32, LLSD minvals, LLSD maxvals)
+bool LLSettingsBase::Validator::verifyVectorMinMax(LLSD &value, U32, const LLSD& minvals, const LLSD& maxvals)
 {
     for (S32 index = 0; index < value.size(); ++index)
     {
@@ -652,7 +651,7 @@ bool LLSettingsBase::Validator::verifyQuaternionNormal(LLSD &value, U32)
     return true;
 }
 
-bool LLSettingsBase::Validator::verifyFloatRange(LLSD &value, U32, LLSD range)
+bool LLSettingsBase::Validator::verifyFloatRange(LLSD &value, U32, const LLSD& range)
 {
     F64 real = value.asReal();
 
@@ -676,6 +675,30 @@ bool LLSettingsBase::Validator::verifyStringLength(LLSD &value, U32, S32 length)
         value = LLSD::String(sval);
     }
     return true;
+}
+
+LLSettingsBase::Validator::verify_pr LLSettingsBase::Validator::vectorMinMax(LLSD minvals, LLSD maxvals)
+{
+    return [minvals = std::move(minvals), maxvals = std::move(maxvals)](LLSD& value, U32 flags)
+    {
+        return verifyVectorMinMax(value, flags, minvals, maxvals);
+    };
+}
+
+LLSettingsBase::Validator::verify_pr LLSettingsBase::Validator::floatRange(F32 min, F32 max)
+{
+    return [range = llsd::array(min, max)](LLSD& value, U32 flags)
+    {
+        return verifyFloatRange(value, flags, range);
+    };
+}
+
+LLSettingsBase::Validator::verify_pr LLSettingsBase::Validator::stringLength(S32 length)
+{
+    return [length](LLSD& value, U32 flags)
+    {
+        return verifyStringLength(value, flags, length);
+    };
 }
 
 //=========================================================================

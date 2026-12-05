@@ -262,8 +262,8 @@ public:
     virtual void loadTextures() { };
 
     //=====================================================================
-    validation_list_t getValidationList() const override;
-    static validation_list_t validationList();
+    const validation_list_t& getValidationList() const override;
+    static const validation_list_t& validationList();
 
     static LLSD translateLegacySettings(const LLSD& legacy);
 

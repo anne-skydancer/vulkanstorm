@@ -242,8 +242,8 @@ public:
         return mNextTransparentTextureID;
     }
 
-    validation_list_t getValidationList() const override;
-    static validation_list_t validationList();
+    const validation_list_t& getValidationList() const override;
+    static const validation_list_t& validationList();
 
     static LLSD         translateLegacySettings(LLSD legacy);
 

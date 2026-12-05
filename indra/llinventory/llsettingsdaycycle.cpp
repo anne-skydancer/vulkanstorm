@@ -522,8 +522,7 @@ namespace
             std::string ftype = frame[LLSettingsBase::SETTING_TYPE];
             if (ftype == "sky")
             {
-                LLSettingsSky::validation_list_t valid_sky = LLSettingsSky::validationList();
-                LLSD res_sky = LLSettingsBase::settingValidation(frame, valid_sky, flags);
+                LLSD res_sky = LLSettingsBase::settingValidation(frame, LLSettingsSky::validationList(), flags);
                 
                 if (res_sky["success"].asInteger() == 0)
                 {
@@ -535,8 +534,7 @@ namespace
             }
             else if (ftype == "water")
             {
-                LLSettingsWater::validation_list_t valid_h2o = LLSettingsWater::validationList();
-                LLSD res_h2o = LLSettingsBase::settingValidation(frame, valid_h2o, flags);
+                LLSD res_h2o = LLSettingsBase::settingValidation(frame, LLSettingsWater::validationList(), flags);
                 if (res_h2o["success"].asInteger() == 0)
                 {
                     LL_WARNS("SETTINGS") << "Water setting named '" << (*itf).first << "' validation failed!: " << res_h2o << LL_ENDL;
@@ -570,23 +568,20 @@ namespace
     }
 }
 
-LLSettingsDay::validation_list_t LLSettingsDay::getValidationList() const
+const LLSettingsDay::validation_list_t& LLSettingsDay::getValidationList() const
 {
     return LLSettingsDay::validationList();
 }
 
-LLSettingsDay::validation_list_t LLSettingsDay::validationList()
+const LLSettingsDay::validation_list_t& LLSettingsDay::validationList()
 {
-    static validation_list_t validation;
-
-    if (validation.empty())
+    static const validation_list_t validation
     {
-        validation.push_back(Validator(SETTING_TRACKS, true, LLSD::TypeArray, 
-            &validateDayCycleTrack));
-        validation.push_back(Validator(SETTING_FRAMES, true, LLSD::TypeMap, 
-            &validateDayCycleFrames));
-    }
-
+        Validator(SETTING_TRACKS, true, LLSD::TypeArray, 
+            &validateDayCycleTrack),
+        Validator(SETTING_FRAMES, true, LLSD::TypeMap, 
+            &validateDayCycleFrames)
+    };
     return validation;
 }
 

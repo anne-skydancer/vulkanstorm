@@ -303,10 +303,15 @@ public:
         bool        verify(LLSD &data, U32 flags) const;
 
         // Some basic verifications
-        static bool verifyVectorMinMax(LLSD &value, U32 flags, LLSD minvals, LLSD maxvals);
+        static bool verifyVectorMinMax(LLSD &value, U32 flags, const LLSD& minvals, const LLSD& maxvals);
         static bool verifyQuaternionNormal(LLSD &value, U32 flags);
-        static bool verifyFloatRange(LLSD &value, U32 flags, LLSD range);
+        static bool verifyFloatRange(LLSD &value, U32 flags, const LLSD& range);
         static bool verifyStringLength(LLSD &value, U32 flags, S32 length);
+
+        // The same verifications with their limits bound, for the validation lists.
+        static verify_pr vectorMinMax(LLSD minvals, LLSD maxvals);
+        static verify_pr floatRange(F32 min, F32 max);
+        static verify_pr stringLength(S32 length);
 
     private:
         std::string mName;
@@ -364,7 +369,7 @@ protected:
     // rather than lerped.
     virtual const stringset_t& getSlerpKeys() const;
 
-    virtual validation_list_t getValidationList() const = 0;
+    virtual const validation_list_t& getValidationList() const = 0;
 
     // Apply settings.
     virtual void applyToUniforms(void *) { };

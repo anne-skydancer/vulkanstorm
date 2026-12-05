@@ -461,7 +461,7 @@ LLSettingsVOSky::LLSettingsVOSky()
 //-------------------------------------------------------------------------
 LLSettingsSky::ptr_t LLSettingsVOSky::buildSky(LLSD settings)
 {
-    LLSettingsSky::validation_list_t validations = LLSettingsSky::validationList();
+    const LLSettingsSky::validation_list_t& validations = LLSettingsSky::validationList();
 
     LLSD results = LLSettingsBase::settingValidation(settings, validations);
 
@@ -487,7 +487,7 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildFromLegacyPreset(const std::string &n
 
     newsettings[SETTING_NAME] = name;
 
-    LLSettingsSky::validation_list_t validations = LLSettingsSky::validationList();
+    const LLSettingsSky::validation_list_t& validations = LLSettingsSky::validationList();
     LLSD results = LLSettingsBase::settingValidation(newsettings, validations);
     if (!results["success"].asBoolean())
     {
@@ -537,7 +537,7 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildDefaultSky()
 
         default_settings[SETTING_NAME] = DEFAULT_SETTINGS_NAME;
 
-        LLSettingsSky::validation_list_t validations = LLSettingsSky::validationList();
+        const LLSettingsSky::validation_list_t& validations = LLSettingsSky::validationList();
         LLSD results = LLSettingsBase::settingValidation(default_settings, validations);
         if (!results["success"].asBoolean())
         {
@@ -555,7 +555,7 @@ LLSettingsSky::ptr_t LLSettingsVOSky::buildClone()
     LLSD settings = cloneSettings();
     U32 flags = getFlags();
 
-    LLSettingsSky::validation_list_t validations = LLSettingsSky::validationList();
+    const LLSettingsSky::validation_list_t& validations = LLSettingsSky::validationList();
     LLSD results = LLSettingsBase::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
@@ -961,7 +961,7 @@ LLSettingsVOWater::LLSettingsVOWater() :
 
 LLSettingsWater::ptr_t LLSettingsVOWater::buildWater(LLSD settings)
 {
-    LLSettingsWater::validation_list_t validations = LLSettingsWater::validationList();
+    const LLSettingsWater::validation_list_t& validations = LLSettingsWater::validationList();
     LLSD results = LLSettingsWater::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
@@ -983,7 +983,7 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildFromLegacyPreset(const std::strin
     }
 
     newsettings[SETTING_NAME] = name;
-    LLSettingsWater::validation_list_t validations = LLSettingsWater::validationList();
+    const LLSettingsWater::validation_list_t& validations = LLSettingsWater::validationList();
     LLSD results = LLSettingsWater::settingValidation(newsettings, validations);
     if (!results["success"].asBoolean())
     {
@@ -1032,7 +1032,7 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildDefaultWater()
 
         default_settings[SETTING_NAME] = DEFAULT_SETTINGS_NAME;
 
-        LLSettingsWater::validation_list_t validations = LLSettingsWater::validationList();
+        const LLSettingsWater::validation_list_t& validations = LLSettingsWater::validationList();
         LLSD results = LLSettingsWater::settingValidation(default_settings, validations);
         if (!results["success"].asBoolean())
         {
@@ -1050,7 +1050,7 @@ LLSettingsWater::ptr_t LLSettingsVOWater::buildClone()
 {
     LLSD settings = cloneSettings();
     U32 flags = getFlags();
-    LLSettingsWater::validation_list_t validations = LLSettingsWater::validationList();
+    const LLSettingsWater::validation_list_t& validations = LLSettingsWater::validationList();
     LLSD results = LLSettingsWater::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
@@ -1196,7 +1196,7 @@ LLSettingsVODay::LLSettingsVODay(const LLSD &data):
 
 LLSettingsDay::ptr_t LLSettingsVODay::buildDay(LLSD settings)
 {
-    LLSettingsDay::validation_list_t validations = LLSettingsDay::validationList();
+    const LLSettingsDay::validation_list_t& validations = LLSettingsDay::validationList();
     LLSD results = LLSettingsDay::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
@@ -1294,7 +1294,7 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyPreset(const std::string &n
 
     newsettings[SETTING_FRAMES] = frames;
 
-    LLSettingsDay::validation_list_t validations = LLSettingsDay::validationList();
+    const LLSettingsDay::validation_list_t& validations = LLSettingsDay::validationList();
     LLSD results = LLSettingsDay::settingValidation(newsettings, validations);
     if (!results["success"].asBoolean())
     {
@@ -1375,7 +1375,7 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyMessage(const LLUUID &regio
         ( SETTING_FRAMES, frames )
         ( SETTING_TYPE, "daycycle" );
 
-    LLSettingsSky::validation_list_t validations = LLSettingsDay::validationList();
+    const LLSettingsSky::validation_list_t& validations = LLSettingsDay::validationList();
     LLSD results = LLSettingsDay::settingValidation(newsettings, validations);
     if (!results["success"].asBoolean())
     {
@@ -1397,7 +1397,7 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildFromLegacyMessage(const LLUUID &regio
 
 LLSettingsDay::ptr_t LLSettingsVODay::buildFromEnvironmentMessage(LLSD settings)
 {
-    LLSettingsDay::validation_list_t validations = LLSettingsDay::validationList();
+    const LLSettingsDay::validation_list_t& validations = LLSettingsDay::validationList();
     LLSD results = LLSettingsDay::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
@@ -1454,7 +1454,7 @@ LLSettingsDay::ptr_t LLSettingsVODay::buildClone()
 {
     LLSD settings = cloneSettings();
 
-    LLSettingsDay::validation_list_t validations = LLSettingsDay::validationList();
+    const LLSettingsDay::validation_list_t& validations = LLSettingsDay::validationList();
     LLSD results = LLSettingsDay::settingValidation(settings, validations);
     if (!results["success"].asBoolean())
     {
