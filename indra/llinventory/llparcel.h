@@ -163,7 +163,7 @@ public:
         OS_COUNT = 3,
         OS_NONE = -1
     };
-    enum ECategory
+    enum ECategory : S32
     {
         C_NONE = 0,
         C_LINDEN,
@@ -198,7 +198,7 @@ public:
         A_UNKNOWN = -1
     };
 
-    enum ELandingType
+    enum ELandingType : S32
     {
         L_NONE = 0,
         L_LANDING_POINT = 1,

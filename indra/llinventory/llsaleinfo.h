@@ -46,7 +46,7 @@ public:
     // use this to avoid temporary object creation
     static const LLSaleInfo DEFAULT;
 
-    enum EForSale
+    enum EForSale : S32
     {
         // item is not to be considered for transactions
         FS_NOT = 0,

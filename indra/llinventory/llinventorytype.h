@@ -38,7 +38,7 @@
 class LLInventoryType
 {
 public:
-    enum EType
+    enum EType : S32
     {
         IT_TEXTURE = 0,
         IT_SOUND = 1,
