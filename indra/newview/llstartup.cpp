@@ -5089,7 +5089,9 @@ bool process_login_success_response(U32 &first_sim_size_x, U32 &first_sim_size_y
         LLStringOps::setupUsingPacificTime(!LLGridManager::getInstance()->isInSecondLife());
         // </FS:TJ>
         // <FS:TJ> [FIRE-36028] Fix OpenSim object permissions
+#ifdef OPENSIM
         LLPermissions::setupIsInOpenSim(!LLGridManager::getInstance()->isInSecondLife());
+#endif
         // </FS:TJ>
 
     }

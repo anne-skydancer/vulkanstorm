@@ -46,7 +46,6 @@ class LLSettingsVOBase : public LLSettingsBase
 {
 public:
     typedef std::function<void(LLUUID asset_id, LLSettingsBase::ptr_t settins, S32 status, LLExtStat extstat)>  asset_download_fn;
-    typedef std::function<void(LLInventoryItem *inv_item, LLSettingsBase::ptr_t settings, S32 status, LLExtStat extstat)> inventory_download_fn;
     typedef std::function<void(LLUUID asset_id, LLUUID inventory_id, LLUUID object_id, LLSD results)>           inventory_result_fn;
 
     static void     createNewInventoryItem(LLSettingsType::type_e stype, const LLUUID& parent_id, std::function<void(const LLUUID&)> created_cb);
@@ -55,31 +54,17 @@ public:
     static void     createInventoryItem(const LLSettingsBase::ptr_t &settings, U32 next_owner_perm, const LLUUID &parent_id, std::string settings_name, inventory_result_fn callback = inventory_result_fn());
 
     static void     updateInventoryItem(const LLSettingsBase::ptr_t &settings, LLUUID inv_item_id, inventory_result_fn callback = inventory_result_fn(), bool update_name = true);
-    static void     updateInventoryItem(const LLSettingsBase::ptr_t &settings, LLUUID object_id, LLUUID inv_item_id, inventory_result_fn callback = inventory_result_fn());
 
     static void     getSettingsAsset(const LLUUID &assetId, asset_download_fn callback);
-    static void     getSettingsInventory(const LLUUID &inventoryId, inventory_download_fn callback = inventory_download_fn());
 
-    static bool     exportFile(const LLSettingsBase::ptr_t &settings, const std::string &filename, LLSDSerialize::ELLSD_Serialize format = LLSDSerialize::LLSD_NOTATION);
-    static LLSettingsBase::ptr_t importFile(const std::string &filename);
     static LLSettingsBase::ptr_t createFromLLSD(const LLSD &settings);
 
 private:
-    struct SettingsSaveData
-    {
-        typedef std::shared_ptr<SettingsSaveData> ptr_t;
-        std::string             mType;
-        std::string             mTempFile;
-        LLSettingsBase::ptr_t   mSettings;
-        LLTransactionID         mTransId;
-    };
-
     LLSettingsVOBase() {}
 
     static void     onInventoryItemCreated(const LLUUID &inventoryId, LLSettingsBase::ptr_t settings, inventory_result_fn callback);
 
     static void     onAgentAssetUploadComplete(LLUUID itemId, LLUUID newAssetId, LLUUID newItemId, LLSD response, LLSettingsBase::ptr_t psettings, inventory_result_fn callback);
-    static void     onTaskAssetUploadComplete(LLUUID itemId, LLUUID taskId, LLUUID newAssetId, LLSD response, LLSettingsBase::ptr_t psettings, inventory_result_fn callback);
 
     static void     onAssetDownloadComplete(const LLUUID &asset_id, S32 status, LLExtStat ext_status, asset_download_fn callback);
 };
@@ -88,7 +73,7 @@ private:
 class LLSettingsVOSky : public LLSettingsSky
 {
 public:
-    LLSettingsVOSky(const LLSD &data, bool advanced = false);
+    LLSettingsVOSky(const LLSD &data);
 
     static ptr_t    buildSky(LLSD settings);
 
@@ -98,15 +83,8 @@ public:
 
     static ptr_t buildFromLegacyPresetFile(const std::string &name, const std::string &path, LLSD &messages);
 
-    static LLSD     convertToLegacy(const ptr_t &, bool isAdvanced);
-
-    bool isAdvanced() const { return  m_isAdvanced; }
-
 protected:
     LLSettingsVOSky();
-
-    // Interpret new settings in terms of old atmospherics params
-    static void convertAtmosphericsToLegacy(LLSD& legacy, LLSD& settings);
 
     virtual void    updateSettings() override;
 
@@ -115,7 +93,6 @@ protected:
 
     virtual const parammapping_t& getParameterMap() const override;
 
-    bool m_isAdvanced = false;
     F32 mSceneLightStrength = 3.0f;
 };
 
@@ -132,8 +109,6 @@ public:
     virtual ptr_t   buildClone() override;
 
     static ptr_t buildFromLegacyPresetFile(const std::string &name, const std::string &path, LLSD &messages);
-
-    static LLSD     convertToLegacy(const ptr_t &);
 
 protected:
     LLSettingsVOWater();
@@ -153,8 +128,6 @@ private:
 class LLSettingsVODay : public LLSettingsDay
 {
 public:
-    typedef std::function<void(LLSettingsDay::ptr_t day)>  asset_built_fn;
-
     // Todo: find a way to make this cnstructor private
     // It shouldn't be used outside shared_prt and LLSettingsVODay
     // outside of settings only use buildDay(settings)
@@ -166,19 +139,13 @@ public:
     static ptr_t buildFromLegacyPresetFile(const std::string &name, const std::string &path, LLSD &messages);
     static ptr_t    buildFromLegacyMessage(const LLUUID &regionId, LLSD daycycle, LLSD skys, LLSD water);
     static ptr_t    buildFromEnvironmentMessage(LLSD settings);
-    static void     buildFromOtherSetting(LLSettingsBase::ptr_t settings, asset_built_fn cb);
     virtual ptr_t   buildClone() override;
     virtual ptr_t   buildDeepCloneAndUncompress() override;
-
-    static LLSD     convertToLegacy(const ptr_t &);
 
     virtual LLSettingsSkyPtr_t      getDefaultSky() const override;
     virtual LLSettingsWaterPtr_t    getDefaultWater() const override;
     virtual LLSettingsSkyPtr_t      buildSky(LLSD) const override;
     virtual LLSettingsWaterPtr_t    buildWater(LLSD) const override;
-
-private:
-    static void     combineIntoDayCycle(LLSettingsDay::ptr_t, LLSettingsBase::ptr_t, asset_built_fn);
 };
 
 

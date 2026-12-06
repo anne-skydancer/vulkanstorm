@@ -103,7 +103,9 @@ private:
     // values.
     bool mIsGroupOwned{};
 
+#ifdef OPENSIM
     static bool sIsInOpenSim; // <FS:TJ/> [FIRE-36028] Fix OpenSim object permissions
+#endif
 
     // Correct for fair use - you can never take away the right to
     // move stuff you own, and you can never take away the right to
@@ -280,8 +282,13 @@ public:
 #endif
 
     // <FS:TJ> [FIRE-36028] Fix OpenSim object permissions
+#ifdef OPENSIM
     static bool getIsInOpenSim() { return sIsInOpenSim; }
     static void setupIsInOpenSim(bool is_in_open_sim) { sIsInOpenSim = is_in_open_sim; }
+#else
+    // A Second Life build never runs on an OpenSim grid.
+    static constexpr bool getIsInOpenSim() { return false; }
+#endif
     // </FS:TJ>
 
     //

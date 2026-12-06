@@ -38,7 +38,6 @@ class LLTabContainer;
 class LLButton;
 class LLLineEditor;
 class LLFloaterSettingsPicker;
-class LLFixedSettingCopiedCallback;
 
 /**
  * Floater container for creating and editing fixed environment settings.
@@ -72,10 +71,6 @@ protected:
     LLSettingsBase::ptr_t   mSettings;
 
     LLFlyoutComboBtnCtrl *      mFlyoutControl;
-
-    void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id);
-    void                    onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
-    void                    onInventoryUpdated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
 
     virtual void            clearDirtyFlag() override;
     void                    updatePermissionFlags();

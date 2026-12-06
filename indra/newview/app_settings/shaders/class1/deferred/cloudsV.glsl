@@ -110,12 +110,14 @@ void main()
     // Get relative position
     vec3 rel_pos = position.xyz - camPosLocal.xyz + vec3(0, 50, 0);
 
-    altitude_blend_factor = clamp((rel_pos.y + 512.0) / max_y, 0.0, 1.0);
+    // A sky with max_y 0 would give 0/0 below: floor it.
+    float dome_y = max(max_y, 1e-6);
+    altitude_blend_factor = clamp((rel_pos.y + 512.0) / dome_y, 0.0, 1.0);
 
     // Set altitude
     if (rel_pos.y > 0)
     {
-        rel_pos *= (max_y / rel_pos.y);
+        rel_pos *= (dome_y / rel_pos.y);
     }
     if (rel_pos.y < 0)
     {
@@ -138,7 +140,7 @@ void main()
     light_atten = (blue_density + vec3(haze_density * 0.25)) * (density_multiplier * max_y);
 
     // Calculate relative weights
-    vec3 combined_haze = abs(blue_density) + vec3(abs(haze_density));
+    vec3 combined_haze = max(abs(blue_density) + vec3(abs(haze_density)), vec3(1e-6));
     vec3 blue_weight   = blue_density / combined_haze;
     vec3 haze_weight   = haze_density / combined_haze;
 

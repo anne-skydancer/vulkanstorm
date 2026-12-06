@@ -1564,7 +1564,7 @@ static bool bulk_windlight_import_active = false;
 
 void on_windlight_imported(LLUUID inventory_id, LLSD results, const std::string& name)
 {
-    if (inventory_id.isNull() || !results["success"].asBoolean())
+    if ((inventory_id.isNull() || !results["success"].asBoolean()) && !results["reported"].asBoolean())
     {
         LLSD args;
         args["NAME"] = name;
@@ -1625,8 +1625,9 @@ const void import_windlight_bulk(const std::vector<std::string>& filenames, LLFi
         }
     }
 
-    // For error cases
-    if (windlight_filenames.empty())
+    // For error cases. A creation that fails at once has already finished the
+    // import through on_windlight_imported.
+    if (bulk_windlight_import_active && windlight_filenames.empty())
     {
         bulk_windlight_import_active = false;
         LLUploadDialog::modalUploadFinished();

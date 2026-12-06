@@ -30,6 +30,7 @@
 #include "llmath.h"
 #include "llstring.h"
 #include <algorithm>
+#include <cmath>
 
 #include "llsdserialize.h"
 
@@ -580,8 +581,19 @@ bool LLSettingsBase::Validator::verify(LLSD &data, U32 flags) const
 
     if (data[mName].type() != mType)
     {
-        LL_WARNS("SETTINGS") << "Setting '" << mName << "' is incorrect type." << LL_ENDL;
-        return false;
+        // A whole number or text where a real is expected is read as a real
+        // anyway (asReal: text that is not a number reads as 0). Convert it
+        // here so that the range check below clamps the value the renderer
+        // uses (owner decision 2026-12-05).
+        if (mType == LLSD::TypeReal && (data[mName].isInteger() || data[mName].isString()))
+        {
+            data[mName] = LLSD::Real(data[mName].asReal());
+        }
+        else
+        {
+            LL_WARNS("SETTINGS") << "Setting '" << mName << "' is incorrect type." << LL_ENDL;
+            return false;
+        }
     }
 
     if (mVerify != nullptr && !mVerify(data[mName], flags))
@@ -597,6 +609,17 @@ bool LLSettingsBase::Validator::verifyVectorMinMax(LLSD &value, U32, const LLSD&
 {
     for (S32 index = 0; index < value.size(); ++index)
     {
+        // A NaN passes every comparison below: replace it with the range
+        // minimum (the maximum when only that is bounded, 0 when neither is).
+        if (std::isnan(value[index].asReal()))
+        {
+            if (minvals[index].asString() != "*")
+                value[index] = minvals[index].asReal();
+            else if (maxvals[index].asString() != "*")
+                value[index] = maxvals[index].asReal();
+            else
+                value[index] = LLSD::Real(0.0);
+        }
         if (minvals[index].asString() != "*")
         {
             if (minvals[index].asReal() > value[index].asReal())
@@ -621,6 +644,35 @@ bool LLSettingsBase::Validator::verifyQuaternionNormal(LLSD &value, U32)
     if (value.size() != 4)
         return false;
 
+    // The components are F64 in LLSD. A non-finite one cannot be normalised:
+    // fall back to the default (identity) rotation. Finite components whose
+    // length overflows F32 are scaled down in F64 first, so that the F32
+    // normalisation below cannot produce a zero or NaN rotation.
+    F64 length2 = 0.0;
+    for (S32 index = 0; index < 4; ++index)
+    {
+        const F64 component = value[index].asReal();
+        if (!std::isfinite(component))
+        {
+            value = LLQuaternion::DEFAULT.getValue();
+            return true;
+        }
+        length2 += component * component;
+    }
+    if (!std::isfinite(length2) || length2 > (F64)F32_MAX)
+    {
+        // length2 itself may overflow F64: scale by the largest component.
+        F64 largest = 0.0;
+        for (S32 index = 0; index < 4; ++index)
+        {
+            largest = llmax(largest, std::fabs(value[index].asReal()));
+        }
+        for (S32 index = 0; index < 4; ++index)
+        {
+            value[index] = value[index].asReal() / largest;
+        }
+    }
+
     LLQuaternion quat(value);
 
     if (is_approx_equal(quat.normalize(), 1.0f))
@@ -637,6 +689,13 @@ bool LLSettingsBase::Validator::verifyQuaternionNormal(LLSD &value, U32)
 bool LLSettingsBase::Validator::verifyFloatRange(LLSD &value, U32, const LLSD& range)
 {
     F64 real = value.asReal();
+
+    // A NaN passes llclamp unchanged: replace it with the range minimum.
+    if (std::isnan(real))
+    {
+        value = range[0];
+        return true;
+    }
 
     F64 clampedval = llclamp(LLSD::Real(real), range[0].asReal(), range[1].asReal());
 
@@ -745,6 +804,11 @@ const LLSettingsBase::BlendFactor LLSettingsBlenderTimeDelta::MIN_BLEND_DELTA(FL
 LLSettingsBase::BlendFactor LLSettingsBlenderTimeDelta::calculateBlend(const LLSettingsBase::TrackPosition& spanpos, const LLSettingsBase::TrackPosition& spanlen) const
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
+    // A zero-length span (two keyframes at the same instant) blends to 0, not NaN.
+    if (spanlen <= 0.0f)
+    {
+        return LLSettingsBase::BlendFactor(0.0);
+    }
     return LLSettingsBase::BlendFactor(fmod((F64)spanpos, (F64)spanlen) / (F64)spanlen);
 }
 
@@ -753,13 +817,18 @@ bool LLSettingsBlenderTimeDelta::applyTimeDelta(const LLSettingsBase::Seconds& t
     LL_PROFILE_ZONE_SCOPED_CATEGORY_ENVIRONMENT;
     mTimeSpent += timedelta;
 
-    if (mTimeSpent > mBlendSpan)
+    // The end test and the blend use the same F64 value. Rounding the time to
+    // F32 for the blend could reach the span length while the test still saw
+    // it as shorter; the wrap in calculateBlend then gave 0 and showed the
+    // previous keyframe for one frame.
+    const F64 time_spent = mTimeSpent.value();
+    if (time_spent >= (F64)mBlendSpan)
     {
         triggerComplete();
         return false;
     }
 
-    LLSettingsBase::BlendFactor blendf = calculateBlend((F32)mTimeSpent.value(), mBlendSpan);
+    LLSettingsBase::BlendFactor blendf = time_spent / (F64)mBlendSpan;
 
     if (fabs(mLastBlendF - blendf) < mBlendFMinDelta)
     {

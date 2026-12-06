@@ -101,7 +101,9 @@ public:
         FT_RLV = 60,
         // </FS:Ansariel> Folder types for our own virtual system folders
 
-        FT_MY_SUITCASE = 100, // <FS:Ansariel> OpenSim HG-support
+        // <FS:Ansariel> OpenSim HG-support. The value stays in every build so that
+        // FT_COUNT and the type numbers do not move; only OpenSim builds register it.
+        FT_MY_SUITCASE = 100,
 
         FT_COUNT,
 

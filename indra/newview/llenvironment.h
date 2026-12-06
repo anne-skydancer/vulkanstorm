@@ -362,7 +362,7 @@ public:
     class DayTransition : public DayInstance
     {
     public:
-                                    DayTransition(const LLSettingsSky::ptr_t &skystart, const LLSettingsWater::ptr_t &waterstart, DayInstance::ptr_t &end, LLSettingsDay::Seconds time);
+                                    DayTransition(const LLSettingsSky::ptr_t &skystart, const LLSettingsWater::ptr_t &waterstart, DayInstance::ptr_t &end, LLSettingsBase::Seconds time);
         virtual                     ~DayTransition() { };
 
         virtual bool                applyTimeDelta(const LLSettingsBase::Seconds& delta) override;
@@ -375,7 +375,7 @@ public:
         LLSettingsSky::ptr_t        mStartSky;
         LLSettingsWater::ptr_t      mStartWater;
         DayInstance::ptr_t          mNextInstance;
-        LLSettingsDay::Seconds      mTransitionTime;
+        LLSettingsBase::Seconds     mTransitionTime; // F64: a 0.5 s transition must not become instant
     };
 
     DayInstance::ptr_t          getSelectedEnvironmentInstance();

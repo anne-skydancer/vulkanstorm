@@ -264,6 +264,9 @@ public:
     //=====================================================================
     const validation_list_t& getValidationList() const override;
     static const validation_list_t& validationList();
+    // validationList() plus the legacy haze values at the top level: an
+    // experience push may carry them there (see get_float and get_color).
+    static const validation_list_t& pushValidationList();
 
     static LLSD translateLegacySettings(const LLSD& legacy);
 

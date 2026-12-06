@@ -269,7 +269,8 @@ void LLAtmospherics::calcSkyColorWLVert(const LLSettingsSky::ptr_t &psky, LLVect
     const F32         haze_density = vars.haze_density;
     const F32         density_multiplier = vars.density_multiplier;
 
-    F32         max_y = vars.max_y;
+    // A sky with max_y 0 would scale the ray to zero length (0/0 below): floor it, as the sky shaders do.
+    F32         max_y = llmax(vars.max_y, 1e-6f);
     LLVector4   sun_norm = vars.sun_norm;
 
     // project the direction ray onto the sky dome.
@@ -312,7 +313,12 @@ void LLAtmospherics::calcSkyColorWLVert(const LLSettingsSky::ptr_t &psky, LLVect
 
     // Calculate relative weights
     LLColor3 temp2(0.f, 0.f, 0.f);
+    // Floored as in skyV.glsl: a zero channel in the haze total would give 0/0.
     LLColor3 temp1 = vars.total_density;
+    for (S32 i = 0; i < 3; ++i)
+    {
+        temp1.mV[i] = llmax(temp1.mV[i], 1e-6f);
+    }
 
     LLColor3 blue_weight = componentDiv(blue_density, temp1);
     LLColor3 blue_factor = blue_horizon * blue_weight;

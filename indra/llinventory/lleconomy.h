@@ -30,8 +30,10 @@
 
 class LLMessageSystem;
 
-// The grid's economy data. Only the upload price is used (the OpenSim
-// upload cost in LLAgentBenefits); the other fields of the message are not.
+// The grid's economy data, OpenSim only: Second Life sends none, and its upload
+// costs come from the benefits (LLAgentBenefits). Only OpenSim builds feed and
+// read it (process_economy_data and the upload costs, under OPENSIM). Only the
+// upload price is used; the other fields of the message are not.
 class LLGlobalEconomy : public LLSingleton<LLGlobalEconomy>
 {
     LLSINGLETON_EMPTY_CTOR(LLGlobalEconomy);

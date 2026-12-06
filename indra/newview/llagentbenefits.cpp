@@ -30,7 +30,9 @@
 // <FS:Ansariel> OpenSim legacy economy
 #include "llagent.h"
 #include "llagentpicksinfo.h"
+#ifdef OPENSIM
 #include "lleconomy.h"
+#endif
 #include "llstartup.h"
 #include "llviewercontrol.h"
 #include "llviewernetwork.h"
@@ -161,9 +163,14 @@ S32 LLAgentBenefits::getAnimatedObjectLimit() const
 S32 LLAgentBenefits::getAnimationUploadCost() const
 {
     // <FS:Ansariel> OpenSim legacy economy
-    //return m_animation_upload_cost;
-    return LLGridManager::instance().isInSecondLife() ? m_animation_upload_cost : LLGlobalEconomy::instance().getPriceUpload();
+#ifdef OPENSIM
+    if (!LLGridManager::instance().isInSecondLife())
+    {
+        return LLGlobalEconomy::instance().getPriceUpload();
+    }
+#endif
     // </FS:Ansariel>
+    return m_animation_upload_cost;
 }
 
 S32 LLAgentBenefits::getAttachmentLimit() const
@@ -241,17 +248,27 @@ S32 LLAgentBenefits::getPicksLimit() const
 S32 LLAgentBenefits::getSoundUploadCost() const
 {
     // <FS:Ansariel> OpenSim legacy economy
-    //return m_sound_upload_cost;
-    return LLGridManager::instance().isInSecondLife() ? m_sound_upload_cost : LLGlobalEconomy::instance().getPriceUpload();
+#ifdef OPENSIM
+    if (!LLGridManager::instance().isInSecondLife())
+    {
+        return LLGlobalEconomy::instance().getPriceUpload();
+    }
+#endif
     // </FS:Ansariel>
+    return m_sound_upload_cost;
 }
 
 S32 LLAgentBenefits::getTextureUploadCost() const
 {
     // <FS:Ansariel> OpenSim legacy economy
-    //return m_texture_upload_cost;
-    return LLGridManager::instance().isInSecondLife() ? m_texture_upload_cost : LLGlobalEconomy::instance().getPriceUpload();
+#ifdef OPENSIM
+    if (!LLGridManager::instance().isInSecondLife())
+    {
+        return LLGlobalEconomy::instance().getPriceUpload();
+    }
+#endif
     // </FS:Ansariel>
+    return m_texture_upload_cost;
 }
 
 S32 LLAgentBenefits::getTextureUploadCost(const LLViewerTexture* tex) const

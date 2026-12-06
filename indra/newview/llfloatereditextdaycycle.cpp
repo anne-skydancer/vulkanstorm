@@ -136,31 +136,6 @@ const std::string LLFloaterEditExtDayCycle::KEY_DAY_LENGTH("day_length");
 const std::string LLFloaterEditExtDayCycle::VALUE_CONTEXT_INVENTORY("inventory");
 const std::string LLFloaterEditExtDayCycle::VALUE_CONTEXT_PARCEL("parcel");
 const std::string LLFloaterEditExtDayCycle::VALUE_CONTEXT_REGION("region");
-/*
-//=========================================================================
-
-class LLDaySettingCopiedCallback : public LLInventoryCallback
-{
-public:
-    LLDaySettingCopiedCallback(LLHandle<LLFloater> handle) : mHandle(handle) {}
-
-    virtual void fire(const LLUUID& inv_item_id)
-    {
-        if (!mHandle.isDead())
-        {
-            LLViewerInventoryItem* item = gInventory.getItem(inv_item_id);
-            if (item)
-            {
-                LLFloaterEditExtDayCycle* floater = (LLFloaterEditExtDayCycle*)mHandle.get();
-                floater->onInventoryCreated(item->getAssetUUID(), inv_item_id);
-            }
-        }
-    }
-
-private:
-    LLHandle<LLFloater> mHandle;
-};*/
-
 //=========================================================================
 
 LLFloaterEditExtDayCycle::LLFloaterEditExtDayCycle(const LLSD &key) :
@@ -663,8 +638,9 @@ void LLFloaterEditExtDayCycle::onButtonApply(LLUICtrl *ctrl)
 
     if (ctrl_action == ACTION_SAVE)
     {
-        doApplyUpdateInventory(dayclone);
+        // Cleared first: a save that fails marks the floater dirty again.
         clearDirtyFlag();
+        doApplyUpdateInventory(dayclone);
     }
     else if (ctrl_action == ACTION_SAVEAS)
     {

@@ -44,7 +44,6 @@ class LLTimeCtrl;
 class LLTabContainer;
 
 class LLInventoryItem;
-class LLDaySettingCopiedCallback;
 
 typedef std::shared_ptr<LLSettingsBase> LLSettingsBasePtr_t;
 
@@ -54,8 +53,6 @@ typedef std::shared_ptr<LLSettingsBase> LLSettingsBasePtr_t;
 class LLFloaterEditExtDayCycle : public LLFloaterEditEnvironmentBase
 {
     LOG_CLASS(LLFloaterEditExtDayCycle);
-
-    friend class LLDaySettingCopiedCallback;
 
 public:
     static const std::string    KEY_EDIT_CONTEXT;
@@ -149,9 +146,6 @@ private:
     virtual void                doImportFromDisk() override;
     void                        loadSettingFromFile(const std::vector<std::string>& filenames);
     void                        doApplyCommit(LLSettingsDay::ptr_t day);
-    void                        onInventoryCreated(LLUUID asset_id, LLUUID inventory_id);
-    void                        onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
-    void                        onInventoryUpdated(LLUUID asset_id, LLUUID inventory_id, LLSD results);
 
 
     void                        doOpenTrackFloater(const LLSD &args);

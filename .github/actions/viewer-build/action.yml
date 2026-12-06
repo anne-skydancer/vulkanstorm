@@ -409,14 +409,14 @@ runs:
 
     # Release builds (vkstorm-release pushes, publishing dispatches) never build or run tests: LL_TESTS stays
     # off for Release. PR and qualification builds (RelWithDebInfo) run them.
-    - name: Run statistics, inventory, UUID, script metadata, transport, TLS, primitive and night sky regression tests
+    - name: Run statistics, inventory, environment settings, UUID, script metadata, transport, TLS, primitive and night sky regression tests
       if: env.VIEWER_BUILD_TYPE != 'Release'
       shell: bash
       run: |
         set -euo pipefail
         cmake -S indra -B "${{ inputs.directory }}" -DLL_TESTS:BOOL=ON
         cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 4 \
-          --target INTEGRATION_TEST_lltrace INTEGRATION_TEST_llinventory_runtime INTEGRATION_TEST_lluuid INTEGRATION_TEST_inventorymisc INTEGRATION_TEST_jsonrpcws INTEGRATION_TEST_wsserver \
+          --target INTEGRATION_TEST_lltrace INTEGRATION_TEST_llinventory_runtime INTEGRATION_TEST_lluuid INTEGRATION_TEST_inventorymisc INTEGRATION_TEST_llsettings INTEGRATION_TEST_jsonrpcws INTEGRATION_TEST_wsserver \
           llprimitive_tests INTEGRATION_TEST_llnightsky INTEGRATION_TEST_llmodel_decomposition \
           INTEGRATION_TEST_llcorehttp \
           INTEGRATION_TEST_lltask_bench PROJECT_lllogin_TEST_lllogin PROJECT_llmessage_TEST_llcoproceduremanager \

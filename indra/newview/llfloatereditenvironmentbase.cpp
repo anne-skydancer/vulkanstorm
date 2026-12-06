@@ -305,34 +305,55 @@ void LLFloaterEditEnvironmentBase::onClickCloseBtn(bool app_quitting)
 
 void LLFloaterEditEnvironmentBase::doApplyCreateNewInventory(std::string settings_name, const LLSettingsBase::ptr_t &settings)
 {
+    // The callback may come after the floater is gone (a failed upload is retried).
+    LLHandle<LLFloater> handle = getHandle();
+    auto on_created = [handle](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results)
+    {
+        if (LLFloaterEditEnvironmentBase *floater = static_cast<LLFloaterEditEnvironmentBase *>(handle.get()))
+        {
+            floater->onInventoryCreated(asset_id, inventory_id, results, false);
+        }
+    };
     if (mInventoryItem)
     {
         LLUUID parent_id = mInventoryItem->getParentUUID();
         U32 next_owner_perm = mInventoryItem->getPermissions().getMaskNextOwner();
-        LLSettingsVOBase::createInventoryItem(settings, next_owner_perm, parent_id, settings_name,
-            [this](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results) { onInventoryCreated(asset_id, inventory_id, results); });
+        LLSettingsVOBase::createInventoryItem(settings, next_owner_perm, parent_id, settings_name, on_created);
     }
     else
     {
         LLUUID parent_id = gInventory.findCategoryUUIDForType(LLFolderType::FT_SETTINGS);
         // This method knows what sort of settings object to create.
-        LLSettingsVOBase::createInventoryItem(settings, parent_id, settings_name,
-            [this](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results) { onInventoryCreated(asset_id, inventory_id, results); });
+        LLSettingsVOBase::createInventoryItem(settings, parent_id, settings_name, on_created);
     }
 }
 
 void LLFloaterEditEnvironmentBase::doApplyUpdateInventory(const LLSettingsBase::ptr_t &settings)
 {
     LL_DEBUGS("ENVEDIT") << "Update inventory for " << mInventoryId << LL_ENDL;
+    // The callback may come after the floater is gone (a failed upload is retried).
+    LLHandle<LLFloater> handle = getHandle();
     if (mInventoryId.isNull())
     {
         LLSettingsVOBase::createInventoryItem(settings, gInventory.findCategoryUUIDForType(LLFolderType::FT_SETTINGS), std::string(),
-            [this](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results) { onInventoryCreated(asset_id, inventory_id, results); });
+            [handle](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results)
+            {
+                if (LLFloaterEditEnvironmentBase *floater = static_cast<LLFloaterEditEnvironmentBase *>(handle.get()))
+                {
+                    floater->onInventoryCreated(asset_id, inventory_id, results, true);
+                }
+            });
     }
     else
     {
         LLSettingsVOBase::updateInventoryItem(settings, mInventoryId,
-            [this](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results) { onInventoryUpdated(asset_id, inventory_id, results); });
+            [handle](LLUUID asset_id, LLUUID inventory_id, LLUUID, LLSD results)
+            {
+                if (LLFloaterEditEnvironmentBase *floater = static_cast<LLFloaterEditEnvironmentBase *>(handle.get()))
+                {
+                    floater->onInventoryUpdated(asset_id, inventory_id, results);
+                }
+            });
     }
 }
 
@@ -421,13 +442,20 @@ void LLFloaterEditEnvironmentBase::doCloseInventoryFloater(bool quitting)
     }
 }
 
-void LLFloaterEditEnvironmentBase::onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results)
+void LLFloaterEditEnvironmentBase::onInventoryCreated(LLUUID asset_id, LLUUID inventory_id, LLSD results, bool restore_dirty)
 {
     LL_WARNS("ENVIRONMENT") << "Inventory item " << inventory_id << " has been created with asset " << asset_id << " results are:" << results << LL_ENDL;
 
     if (inventory_id.isNull() || !results["success"].asBoolean())
     {
-        LLNotificationsUtil::add("CantCreateInventory");
+        if (!results["reported"].asBoolean())
+        {
+            LLNotificationsUtil::add("CantCreateInventory");
+        }
+        if (restore_dirty)
+        {
+            setDirtyFlag(); // the changes are not saved
+        }
         return;
     }
     onInventoryCreated(asset_id, inventory_id);
@@ -459,6 +487,11 @@ void LLFloaterEditEnvironmentBase::onInventoryUpdated(LLUUID asset_id, LLUUID in
 {
     LL_WARNS("ENVIRONMENT") << "Inventory item " << inventory_id << " has been updated with asset " << asset_id << " results are:" << results << LL_ENDL;
 
+    if (!results["success"].asBoolean())
+    {
+        setDirtyFlag(); // the save failed (already reported): the changes stay unsaved
+        return;
+    }
     clearDirtyFlag();
     if (inventory_id != mInventoryId)
     {

@@ -1122,19 +1122,6 @@ void LLPanelEnvironmentInfo::onEnvironmentChanged(LLEnvironment::EnvSelection_t 
 }
 
 
-void LLPanelEnvironmentInfo::onPickerAssetDownloaded(LLSettingsBase::ptr_t settings)
-{
-    LLSettingsVODay::buildFromOtherSetting(settings, [this](LLSettingsDay::ptr_t pday)
-        {
-            if (pday)
-            {
-                mCurrentEnvironment->mDayCycle = pday;
-                setDirtyFlag(DIRTY_FLAG_DAYCYCLE);
-            }
-            refresh();
-        });
-}
-
 void LLPanelEnvironmentInfo::onEnvironmentReceived(S32 parcel_id, LLEnvironment::EnvironmentInfo::ptr_t envifo)
 {
     if (parcel_id != getParcelId())
