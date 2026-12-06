@@ -703,6 +703,22 @@ const LLSettingsSky::validation_list_t& LLSettingsSky::validationList()
     return validation;
 }
 
+const LLSettingsSky::validation_list_t& LLSettingsSky::pushValidationList()
+{
+    // The loader reads a haze value from legacy_haze first, then from the top
+    // level (get_float, get_color). Assets keep them in legacy_haze, but an
+    // experience push may send them at the top level: check them there with
+    // the same ranges instead of stripping them.
+    static const validation_list_t validation = []
+    {
+        validation_list_t list = validationList();
+        const validation_list_t &haze = legacyHazeValidationList();
+        list.insert(list.end(), haze.begin(), haze.end());
+        return list;
+    }();
+    return validation;
+}
+
 LLSD LLSettingsSky::createDensityProfileLayer(
     F32 width,
     F32 exponential_term,

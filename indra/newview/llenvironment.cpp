@@ -3701,7 +3701,7 @@ namespace
 
     void DayInjection::injectSkySettings(LLSD settings, LLUUID experience_id, LLSettingsBase::Seconds transition)
     {
-        if (!validate_experience_push(settings, LLSettingsSky::validationList(), "sky", experience_id))
+        if (!validate_experience_push(settings, LLSettingsSky::pushValidationList(), "sky", experience_id))
         {
             return;
         }

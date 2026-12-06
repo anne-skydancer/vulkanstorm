@@ -192,6 +192,8 @@ Design calls, done:
 
 - **Experience pushes** are validated in the partial mode, value by value: a value that fails is dropped with a
   warning and the rest of the push applies; the push is refused only when its common fields fail.
+  Haze values a push sends at the top level (the loader reads them there when `legacy_haze` lacks them) are
+  checked with the legacy haze ranges, not stripped (`LLSettingsSky::pushValidationList`; Codex review).
 - **A failed environment save** calls the editor back with `success` false. After a Save, the editor is unsaved again;
   a failed Save As leaves the flag as it was. The user is told once: by the existing notification (the upload error,
   or "Settings are not supported") or, when none was shown (`results["reported"]` false), by the editor's own. The

@@ -354,4 +354,24 @@ namespace tut
         ensure_approximately_equals("0 % frame kept (last)", coverage_at(start_last, 0.f), 0.1f, 16);
         ensure_equals("two frames (last)", (S32)start_last.getCycleTrack(LLSettingsDay::TRACK_GROUND_LEVEL).size(), 2);
     }
+
+    template<> template<>
+    void settings_object::test<14>()
+    {
+        set_test_name("a sky push keeps haze values sent at the top level, checked with the haze ranges");
+        LLSD push;
+        push[LLSettingsSky::SETTING_HAZE_DENSITY] = LLSD::Real(9.0);
+        push[LLSettingsSky::SETTING_BLUE_DENSITY] = llsd::array(0.5, 0.5, 0.5, 1.0);
+        push["not_a_sky_setting"] = LLSD::Real(1.0);
+        LLSD result = LLSettingsBase::settingValidation(push, LLSettingsSky::pushValidationList(), true);
+        ensure("valid", result["success"].asBoolean());
+        ensure_equals("haze density kept and clamped", push[LLSettingsSky::SETTING_HAZE_DENSITY].asReal(), 5.0);
+        ensure("blue density kept", push.has(LLSettingsSky::SETTING_BLUE_DENSITY));
+        ensure("unknown keys still stripped", !push.has("not_a_sky_setting"));
+
+        LLSD asset = LLSettingsSky::defaults();
+        asset[LLSettingsSky::SETTING_HAZE_DENSITY] = LLSD::Real(1.0);
+        LLSettingsBase::settingValidation(asset, LLSettingsSky::validationList());
+        ensure("assets keep haze in legacy_haze only", !asset.has(LLSettingsSky::SETTING_HAZE_DENSITY));
+    }
 }
