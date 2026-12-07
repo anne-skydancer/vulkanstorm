@@ -787,7 +787,7 @@
              top="42"
              name="spatial_sound_label"
              width="110">
-               Spatial sound:
+               Speaker layout:
             </text>
             <combo_box
              control_name="FSMusicSpatialSound"
@@ -798,9 +798,11 @@
              left_pad="0"
              top_delta="-4"
              width="180"
-             tool_tip="Stereo music speaker layout; applies on the next stream start. Unsupported devices and headphones bypass speaker fill. LFE remains silent; bass management is provided by your sound card. Choose Stereo when using sound-card surround.">
+             tool_tip="Speaker layout of sound effects and ambient sound, applied at once. Automatic uses the layout of your sound device. A layout the device does not have plays as the largest smaller layout it has (for example 5.1 on headphones plays stereo). Positioned sounds never use the subwoofer. Parcel music (played by VLC on Windows) takes the layout at the next stream start; Automatic and Quad leave it unchanged. Builds without SoLoud use it for that music only."">
+               <combo_box.item label="Automatic (as the device)" name="automatic" value="-1" />
                <combo_box.item label="Stereo" name="stereo" value="0" />
                <combo_box.item label="2.1" name="surround_21" value="21" />
+               <combo_box.item label="Quad" name="surround_40" value="40" />
                <combo_box.item label="4.1" name="surround_41" value="41" />
                <combo_box.item label="5.1" name="surround_51" value="51" />
                <combo_box.item label="7.1" name="surround_71" value="71" />

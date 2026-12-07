@@ -1153,6 +1153,8 @@ bool idle_startup()
 #else
                 void* window_handle = NULL;
 #endif
+                // The first device open uses the chosen speaker layout
+                gAudiop->setSpeakerLayout(gSavedSettings.getS32("FSMusicSpatialSound"));
                 if (gAudiop->init(window_handle, LLAppViewer::instance()->getSecondLifeTitle()))
                 {
                     if (false == gSavedSettings.getBOOL("UseMediaPluginsForStreamingAudio"))

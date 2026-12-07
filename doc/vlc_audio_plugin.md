@@ -7,12 +7,15 @@ accepted VLC-native music and effects: stereo with sound-card surround off,
 all speakers with it on. Production `media_plugin_libvlc` has
 `LL_VLC_PCM_AUDIO=0`; the custom PCM device/bridge is not linked into it.
 
-`FSMusicSpatialSound` is a persisted Windows-only integer option exposed as
-**Spatial sound** in the **Sounds** tab of Sound & Media preferences, beneath
-Output device. Choices are Stereo (0, default), 2.1 (21), 4.1 (41), 5.1 (51)
-and 7.1 (71). It applies at the next parcel-music stream start, not to effects
-or voice. Stereo sends no speaker-fill layout options and uses the original
-VLC output backend, with the music-gain filter described below. Object media and video are not
+`FSMusicSpatialSound` is a persisted integer option exposed as **Speaker layout**
+in the **Sounds** tab of Sound & Media preferences, beneath Output device. Choices
+are Automatic (-1, default), Stereo (0), 2.1 (21), Quad (40), 4.1 (41), 5.1 (51)
+and 7.1 (71). In SoLoud builds (Windows and Linux) it is the speaker layout of all
+SoLoud sound (effects and ambient) and applies at once (see `doc/soloud_audio.md`).
+For parcel music through VLC (Windows) it applies at the next parcel-music stream
+start, not to voice. The VLC speaker fill covers 2.1, 4.1, 5.1 and 7.1; Automatic,
+Quad and Stereo send no speaker-fill layout options and use the original VLC output
+backend, with the music-gain filter described below. Object media and video are not
 opted in. Avoid enabling both software fill and sound-card surround processing.
 
 Enabled music selects VLC's `mmdevice` output with the explicit
@@ -125,7 +128,7 @@ The operator accepted software surround but reported stepped stream fades.
 Native playback had restored the legacy frame-timed volume updates, truncated
 to integer VLC percentages and also applied through waveOut volume.
 
-Windows parcel music now identifies its role even with Spatial sound set to
+Windows parcel music now identifies its role even with Speaker layout set to
 Stereo. The VLC filter receives a floating-point gain target from the player,
 retaining VLC's cubic volume curve without integer-percent quantization. Each
 new target is joined from the current gain by a 50 ms linear per-sample ramp,

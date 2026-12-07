@@ -36,6 +36,7 @@
 
 #include "soloud.h"
 #include "soloud_wav.h"
+#include "soloud_speaker_layout.h"
 
 class LLSoLoudWindSource;
 
@@ -68,18 +69,40 @@ public:
     virtual void setDevice(const LLUUID& device_uuid);
     // </FS:Ansariel>
 
+    // Stored FSMusicSpatialSound value -> SoLoud requested channel count (0 = as the device)
+    static unsigned int channelsForLayout(S32 layout);
+    void setSpeakerLayout(S32 layout) override;
+    // The log line for what the package opened (pure; tested)
+    static std::string describeSpeakerLayout(const SoLoud::SoloudSpeakerLayout& layout);
+
+    // The master gain is applied per voice (SoLoud's global volume stays 1), so a voice can be
+    // exempt from the progress-screen mute. This voice follows getVoiceMasterGain(true): it is
+    // silenced by the user mute only. The handle is dropped when the backend restarts.
+    void setProgressMuteExemptVoice(SoLoud::handle voice);
+
     static SoLoud::Soloud* getSoloud() { return sBackendReady ? sSoloud : nullptr; }
 
 private:
     friend struct LLSoLoudTestAccess;
-    bool startBackend(unsigned int backend = SoLoud::Soloud::MINIAUDIO, unsigned int channels = 2);
-    bool reinitBackend(unsigned int backend = SoLoud::Soloud::MINIAUDIO, unsigned int channels = 2);
+    bool startBackend();
+    bool reinitBackend();
+    void applyRequestedChannels(unsigned int channels);
+    void logSpeakerLayout() const;
+    void onVoiceGainStateChanged() override;
 
     static SoLoud::Soloud* sSoloud;
     static bool sBackendReady;
 
     LLSoLoudWindSource* mWindSource;
     SoLoud::handle mWindHandle;
+    unsigned int mBackendId = SoLoud::Soloud::MINIAUDIO;   // the null backend in the headless test
+    unsigned int mRequestedChannels = 0;   // 0 = as the device
+    unsigned int mWantedChannels = 0;
+    bool mLayoutChangePending = false;
+    LLFrameTimer mLayoutRetryTimer;
+    SoLoud::handle mExemptVoice = 0;
+    F32 mAppliedWindGain = -1.f;
+    F32 mAppliedExemptGain = -1.f;
     LLUUID mSelectedDeviceUUID;
     LLUUID mRequestedDeviceUUID;
     bool mDeviceChangePending = false;
@@ -97,6 +120,9 @@ public:
     // Voice handles do not survive a backend reinit (device switch); the
     // engine calls this on every channel to drop them safely
     void resetVoiceHandle() { cleanup(); }
+
+    // Re-applies the gain after a master gain or mute change
+    void refreshGain() { applyVoiceParams(); }
 protected:
     /*virtual*/ void play();
     /*virtual*/ void playSynced(LLAudioChannel *channelp);

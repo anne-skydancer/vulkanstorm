@@ -86,6 +86,8 @@ void LLAudioEngine::setDefaults()
     mListenerp = NULL;
 
     mMuted = false;
+    mUserMuted = false;
+    mProgressMuted = false;
     mUserData = NULL;
 
     mLastStatus = 0;
@@ -686,23 +688,56 @@ bool LLAudioEngine::isWindEnabled()
 
 void LLAudioEngine::setMuted(bool muted)
 {
+    setMuted(muted, false);
+}
+
+void LLAudioEngine::setMuted(bool user_muted, bool progress_muted)
+{
+    const bool changed = user_muted != mUserMuted || progress_muted != mProgressMuted;
+    mUserMuted = user_muted;
+    mProgressMuted = progress_muted;
+    const bool muted = user_muted || progress_muted;
     if (muted != mMuted)
     {
         mMuted = muted;
         setMasterGain(mMasterGain);
+    }
+    else if (changed)
+    {
+        onVoiceGainStateChanged();
     }
     enableWind(!mMuted);
 }
 
 void LLAudioEngine::setMasterGain(const F32 gain)
 {
+    const bool gain_changed = gain != mMasterGain;
     mMasterGain = gain;
     F32 internal_gain = getMuted() ? 0.f : gain;
     if (internal_gain != mInternalGain)
     {
         mInternalGain = internal_gain;
         setInternalGain(mInternalGain);
+        onVoiceGainStateChanged();
     }
+    else if (gain_changed)
+    {
+        // The master gain moved while muted: a voice exempt from a mute reason still follows it
+        onVoiceGainStateChanged();
+    }
+}
+
+F32 LLAudioEngine::getVoiceMasterGain(bool exempt_from_progress_mute) const
+{
+    if (mInternalGain < 0.f)
+    {
+        return 0.f; // no gain was set yet: startup is silent
+    }
+    if (exempt_from_progress_mute)
+    {
+        return mUserMuted ? 0.f : mMasterGain;
+    }
+    return mInternalGain;
 }
 
 F32 LLAudioEngine::getMasterGain()

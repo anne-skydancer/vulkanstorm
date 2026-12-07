@@ -34,10 +34,10 @@
       }
     },
     "soloud": {
-      "version": "202002.e82fd32c1f.vulkanstorm5",
+      "version": "202002.e82fd32c1f.vulkanstorm7",
       "linux64": {
-        "url": "https://github.com/anne-skydancer/3p-soloud/releases/download/v202002-e82fd32c1f-5/soloud-202002.e82fd32c1f.vulkanstorm5-linux64-lts-42293956310.tar.zst",
-        "hash": "895b4cea5646da0fefaeba9eb11323877efac76ca0ce66653dadc12f61707a48",
+        "url": "https://github.com/anne-skydancer/3p-soloud/releases/download/v202002-e82fd32c1f-7/soloud-202002.e82fd32c1f.vulkanstorm7-linux64-lts-47826985273.tar.zst",
+        "hash": "90d75e07c0de175d2cbc092f30777c67e31272c99e2a32ca143eb40b1fb644c8",
         "hash_algorithm": "sha256"
       }
     }

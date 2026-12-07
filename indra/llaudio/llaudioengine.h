@@ -120,7 +120,15 @@ public:
     // Does not change buffers, initialization, etc. but
     // stops playing new sounds.
     void setMuted(bool muted);
+    // Two mute reasons: the user's (or the engine's own startup hold) and the progress
+    // (teleport/login) screen. getMuted() is true if either holds. A voice that is exempt from
+    // the progress-screen mute (the parcel music stream) follows only the user mute.
+    void setMuted(bool user_muted, bool progress_muted);
     bool getMuted() const { return mMuted; }
+    bool getUserMuted() const { return mUserMuted; }
+    // The master gain a voice must apply itself when the backend has no global volume
+    // (SoLoud keeps its global volume at 1). 0 until the first setMasterGain().
+    F32 getVoiceMasterGain(bool exempt_from_progress_mute = false) const;
 #ifdef USE_PLUGIN_MEDIA
     LLPluginClassMedia* initializeMedia(const std::string& media_type);
 #endif
@@ -198,6 +206,8 @@ public:
     typedef std::map<LLUUID, std::string> output_device_map_t;
     virtual output_device_map_t getDevices();
     virtual void setDevice(const LLUUID& device_uuid) { };
+    // Requested speaker layout as a stored FSMusicSpatialSound value; engines without layout support ignore it
+    virtual void setSpeakerLayout(S32 layout) { };
 
     typedef boost::signals2::signal<void(output_device_map_t output_device_map)> output_device_list_changed_callback_t;
     boost::signals2::connection setOutputDeviceListChangedCallback(const output_device_list_changed_callback_t::slot_type& cb)
@@ -219,6 +229,8 @@ protected:
     virtual bool initWind() = 0;
     virtual void cleanupWind() = 0;
     virtual void setInternalGain(F32 gain) = 0;
+    // Called when the master gain or either mute reason changed (backends that apply gain per voice)
+    virtual void onVoiceGainStateChanged() { }
 
     void commitDeferredChanges();
 
@@ -239,7 +251,9 @@ protected:
 protected:
     LLListener *mListenerp;
 
-    bool mMuted;
+    bool mMuted;                // mUserMuted || mProgressMuted
+    bool mUserMuted = false;
+    bool mProgressMuted = false;
     void* mUserData;
 
     S32 mLastStatus;

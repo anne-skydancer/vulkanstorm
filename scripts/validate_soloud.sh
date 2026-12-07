@@ -10,8 +10,7 @@ export AUTOBUILD="$(cygpath -d "$(command -v autobuild)")"
 runner="$(cygpath -u "$AUTOBUILD")"
 mkdir -p build-vc180-64/logs
 cmake "-DTEST_BINARY_DIR=$(cygpath -m "$PWD/build-vc180-64/audio-selection-tests")" -P indra/llaudio/tests/audio_backend_selection.cmake
-"$runner" configure -A 64 -c ReleaseFS_open -- --no-opensim --zink --avx2 --no-package -DUSE_DISCORD:BOOL=OFF -DOPENSIM:BOOL=FALSE -DLL_TESTS:BOOL=FALSE
-cmake --build build-vc180-64 --config RelWithDebInfo --target llsoloud_adapter_test -- /m:2 /p:CL_MPCount=2 /verbosity:minimal /nologo
-./build-vc180-64/llaudio/RelWithDebInfo/llsoloud_adapter_test.exe
+"$runner" configure -A 64 -c ReleaseFS_open -- --no-opensim --zink --avx2 --no-package -DUSE_DISCORD:BOOL=OFF -DOPENSIM:BOOL=FALSE -DLL_TESTS:BOOL=TRUE
+cmake --build build-vc180-64 --config RelWithDebInfo --target INTEGRATION_TEST_llsoloud_adapter -- /m:2 /p:CL_MPCount=2 /verbosity:minimal /nologo
 cmake --build build-vc180-64 --config RelWithDebInfo --target vulkanstorm-bin -- /m:2 /p:CL_MPCount=2 /verbosity:minimal /nologo
 echo 'PASS: SoLoud RelWithDebInfo viewer and headless adapter validation'
