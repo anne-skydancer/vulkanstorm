@@ -48,7 +48,8 @@ public:
 
     virtual bool init(void *user_data, const std::string &app_title);
     virtual std::string getDriverName(bool verbose);
-    virtual LLStreamingAudioInterface* createDefaultStreamingAudioImpl() const { return nullptr; }
+    // The parcel music player (llstreamingaudio_soloud.h); the caller owns it
+    virtual LLStreamingAudioInterface* createDefaultStreamingAudioImpl() const;
     virtual void allocateListener();
 
     virtual void shutdown();
@@ -76,8 +77,9 @@ public:
     static std::string describeSpeakerLayout(const SoLoud::SoloudSpeakerLayout& layout);
 
     // The master gain is applied per voice (SoLoud's global volume stays 1), so a voice can be
-    // exempt from the progress-screen mute. This voice follows getVoiceMasterGain(true): it is
-    // silenced by the user mute only. The handle is dropped when the backend restarts.
+    // exempt from the progress-screen mute. This voice follows getVoiceMasterGain(true): a factor of 1
+    // that the user mute turns to 0, and nothing else (its own gain carries master x music, applied once).
+    // The handle is dropped when the backend restarts.
     void setProgressMuteExemptVoice(SoLoud::handle voice);
 
     static SoLoud::Soloud* getSoloud() { return sBackendReady ? sSoloud : nullptr; }

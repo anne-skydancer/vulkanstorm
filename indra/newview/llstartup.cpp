@@ -1157,7 +1157,13 @@ bool idle_startup()
                 gAudiop->setSpeakerLayout(gSavedSettings.getS32("FSMusicSpatialSound"));
                 if (gAudiop->init(window_handle, LLAppViewer::instance()->getSecondLifeTitle()))
                 {
-                    if (false == gSavedSettings.getBOOL("UseMediaPluginsForStreamingAudio"))
+#ifdef LL_SOLOUD
+                    // SoLoud plays the parcel music itself; VLC stays for parcel media (video)
+                    const bool use_default_streaming_audio = true;
+#else
+                    const bool use_default_streaming_audio = false == gSavedSettings.getBOOL("UseMediaPluginsForStreamingAudio");
+#endif
+                    if (use_default_streaming_audio)
                     {
                         LL_INFOS("AppInit") << "Using default impl to render streaming audio" << LL_ENDL;
                         gAudiop->setStreamingAudioImpl(gAudiop->createDefaultStreamingAudioImpl());

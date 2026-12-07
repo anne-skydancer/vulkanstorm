@@ -735,7 +735,8 @@ F32 LLAudioEngine::getVoiceMasterGain(bool exempt_from_progress_mute) const
     }
     if (exempt_from_progress_mute)
     {
-        return mUserMuted ? 0.f : mMasterGain;
+        // The master gain is not applied: the stream's own gain already carries it (master x music), once
+        return mUserMuted ? 0.f : 1.f;
     }
     return mInternalGain;
 }

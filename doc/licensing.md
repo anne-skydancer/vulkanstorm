@@ -88,7 +88,7 @@ code.
 | OpenJPEG 2.5.4 | BSD-2-Clause | OK | [3p-openjpeg](https://github.com/anne-skydancer/3p-openjpeg) |
 | neo-j2k 0.1.3 (JPEG 2000 codec, the default `USE_NEOJ2K=ON`; linked statically by default, as `neoj2k.dll` / `libneoj2k.so` with `NEOJ2K_STATIC=OFF`) | BSD-2-Clause, with code ported from OpenJPEG (BSD-2-Clause) | OK | [3p-neoj2k](https://github.com/anne-skydancer/3p-neoj2k), built from [neo-j2k](https://github.com/anne-skydancer/neo-j2k); its licence and OpenJPEG's notices (the code it ports) ship in `licenses/neoj2k.txt` and `licenses/openjpeg.txt` of such a build, from the package's `LICENSES/`, or written from the release source in a static build; `licenses.txt` keeps OpenJPEG's |
 | OpenXR loader | Apache-2.0 | OK | GPL-3 only |
-| SoLoud 202002 (miniaudio backend), miniaudio | Zlib; public domain or MIT-0 | OK | [3p-soloud](https://github.com/anne-skydancer/3p-soloud); built with `WITH_MINIAUDIO=1 WITH_NOSOUND=1 WITH_NULL=1` only |
+| SoLoud 202002 (miniaudio backend), miniaudio, dr_mp3 (installed by the SoLoud package; the music player decodes MP3 with it; it embeds minimp3, CC0) | Zlib; public domain, MIT-0 or CC0 | OK | [3p-soloud](https://github.com/anne-skydancer/3p-soloud); built with `WITH_MINIAUDIO=1 WITH_NOSOUND=1 WITH_NULL=1` only |
 | WebRTC (voice) m144 | BSD-3-Clause, with bundled abseil, BoringSSL, perfetto, libc++ (Apache-2.0, Apache-2.0 WITH LLVM-exception), opus, libvpx, libaom, dav1d, libyuv, protobuf (BSD) | OK | the package licence file lists no FFmpeg, OpenH264 or GPL component |
 | xxHash | BSD-2-Clause | OK | |
 | V-HACD | BSD-3-Clause | OK | |
