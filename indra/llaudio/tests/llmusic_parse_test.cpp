@@ -1,5 +1,6 @@
 // The pure helpers of the music player: URL label, playlists, ICY, text encoding, split, status.
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "linden_common.h"
 #include "../test/lltut.h"
 
 #include <string>

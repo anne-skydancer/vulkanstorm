@@ -1,5 +1,6 @@
 // The music ring: wrap-around, bounds, and a producer and a consumer on two threads (TSan runs this one).
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "linden_common.h"
 #include "../test/lltut.h"
 
 #include <atomic>

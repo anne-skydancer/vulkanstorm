@@ -2,6 +2,7 @@
 // format detection, the MP3 decoder on a committed fixture, Ogg Vorbis chained with two links of different
 // rates and tags (made here with libvorbisenc), unsupported formats, and the end and abort of a source.
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "linden_common.h"
 #include "../test/lltut.h"
 
 #include <algorithm>

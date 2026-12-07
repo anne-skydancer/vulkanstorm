@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -609,7 +610,12 @@ namespace tut
             }
             return samples[2 * 2047];
         };
-        require(near_to(level(), 0.4f), "master 0.5 x music 0.8 reaches the output as 0.4, not 0.2");
+        {
+            const float first = level();
+            const std::string text = "master 0.5 x music 0.8 reaches the output as 0.4, not 0.2; got " + std::to_string(first) +
+                                     ", voice volume " + std::to_string(soloud->getVolume(voice));
+            require(near_to(first, 0.4f), text.c_str());
+        }
         engine.setMuted(false, true);
         require(near_to(level(), 0.4f), "the progress screen does not touch the music");
         engine.setMuted(true, false);

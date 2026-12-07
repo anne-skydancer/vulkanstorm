@@ -2,6 +2,7 @@
 // ramps, and the sample-timed fade envelope with its results. The rate is 1000 Hz so that a second is 1000
 // frames and the 10 ms smoothing is 10 frames.
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "linden_common.h"
 #include "../test/lltut.h"
 
 #include <cmath>
