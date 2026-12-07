@@ -586,21 +586,15 @@ namespace tut
         std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
         auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
         {
-            std::vector<float> loud(static_cast<size_t>(rate) * 2 * 29 / 10, 1.f); // 2.9 seconds of full scale
+            std::vector<float> loud(static_cast<size_t>(rate) * 2 * 29 / 10, 0.1f); // 2.9 seconds, low so that SoLoud's soft clip stays linear
             require(stream->ring.write(loud.data(), loud.size() / 2) == loud.size() / 2, "ring filled");
         }
         stream->producerDone.store(false);
 
         const float master = 0.5f;
         const float music = 0.8f;
-        engine.setMasterGain(master);
         engine.setMuted(false, false);
         player->setAudioHardMute(false);
-        player->setGain(master * music); // what audio_update_volume passes
-        LLSoLoudTestAccess::injectStream(*player, stream, rate);
-        const SoLoud::handle voice = LLSoLoudTestAccess::playerVoice(*player);
-        require(voice != 0 && soloud->isValidVoiceHandle(voice), "the music voice exists");
-        require(LLSoLoudTestAccess::exemptVoice(engine) == voice, "registered as exempt from the progress mute");
 
         auto level = [&]() {
             std::vector<float> samples(2048 * 2);
@@ -610,18 +604,30 @@ namespace tut
             }
             return samples[2 * 2047];
         };
-        {
-            const float first = level();
-            const std::string text = "master 0.5 x music 0.8 reaches the output as 0.4, not 0.2; got " + std::to_string(first) +
-                                     ", voice volume " + std::to_string(soloud->getVolume(voice));
-            require(near_to(first, 0.4f), text.c_str());
-        }
+        auto close = [](float a, float b) { return std::fabs(a - b) <= 0.03f * std::fabs(b) + 1e-6f; };
+
+        // The reference: master 1 and music 1 (SoLoud's own centre pan and clip scale the output)
+        engine.setMasterGain(1.f);
+        player->setGain(1.f);
+        LLSoLoudTestAccess::injectStream(*player, stream, rate);
+        const SoLoud::handle voice = LLSoLoudTestAccess::playerVoice(*player);
+        require(voice != 0 && soloud->isValidVoiceHandle(voice), "the music voice exists");
+        require(LLSoLoudTestAccess::exemptVoice(engine) == voice, "registered as exempt from the progress mute");
+        const float reference = level();
+        require(reference > 0.01f, "the voice is audible");
+
+        // What audio_update_volume passes: master x music. Applied once: 0.4 of the reference, not 0.2
+        engine.setMasterGain(master);
+        player->setGain(master * music);
+        const float want = 0.4f * reference;
+        require(close(level(), want), "master 0.5 x music 0.8 reaches the output as 0.4 of the reference, not 0.2");
+        require(near_to(soloud->getVolume(voice), 1.f), "the engine adds no master factor to the music voice");
         engine.setMuted(false, true);
-        require(near_to(level(), 0.4f), "the progress screen does not touch the music");
+        require(close(level(), want), "the progress screen does not touch the music");
         engine.setMuted(true, false);
         require(near_to(level(), 0.f), "the user mute silences it");
         engine.setMuted(false, false);
-        require(near_to(level(), 0.4f), "unmuted");
+        require(close(level(), want), "unmuted");
 
         // A mixer restart: the same ring continues on a new voice, exempt again
         LLSoLoudTestAccess::restart(engine);
@@ -629,7 +635,7 @@ namespace tut
         const SoLoud::handle next = LLSoLoudTestAccess::playerVoice(*player);
         require(next != 0 && soloud->isValidVoiceHandle(next), "a new voice after the restart");
         require(LLSoLoudTestAccess::exemptVoice(engine) == next, "exempt again");
-        require(near_to(level(), 0.4f), "same level after the restart");
+        require(close(level(), want), "same level after the restart");
     }
 
     // A voice that dies while the mixer runs on another thread: the stream outlives the voice (ASan and TSan
