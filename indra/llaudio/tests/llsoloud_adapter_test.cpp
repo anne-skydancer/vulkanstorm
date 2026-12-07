@@ -370,6 +370,7 @@ namespace tut
         engine.setMasterGain(0.5f);
         require(near_to(soloud->getVolume(channel.handle()), 0.4f), "...and audible once the gain is set");
         channel.cleanup();
+        channel.bind(source, buffer); // cleanup() unbinds
 
         // Started while user-muted: silent, then audible
         engine.setMuted(true, false);
@@ -378,6 +379,7 @@ namespace tut
         engine.setMuted(false, false);
         require(near_to(soloud->getVolume(channel.handle()), 0.4f), "...and audible after the unmute");
         channel.cleanup();
+        channel.bind(source, buffer); // cleanup() unbinds
 
         engine.enableWind(true);
         require(LLSoLoudTestAccess::windHandle(engine) != 0, "wind");
@@ -526,26 +528,26 @@ namespace tut
                     == "Speaker layout: requested automatic, device FL FR FC LFE BL BR SL SR, using 7.1",
                 "standard 7.1 has no swap note");
         // 5.1 on side speakers (device FL FR FC LFE SL SR)
-        require(line(make(41, {FL, FR, FC, LFE, SL, SR}, 5, {0, 1, 3, 4, 5}))
+        require(line(make(5, {FL, FR, FC, LFE, SL, SR}, 5, {0, 1, 3, 4, 5}))
                     == "Speaker layout: requested 4.1, device FL FR FC LFE SL SR, using 4.1 (rears on the side speakers)",
                 "4.1 on side speakers");
-        require(line(make(51, {FL, FR, FC, LFE, SL, SR}, 6, {0, 1, 2, 3, 4, 5}))
+        require(line(make(6, {FL, FR, FC, LFE, SL, SR}, 6, {0, 1, 2, 3, 4, 5}))
                     == "Speaker layout: requested 5.1, device FL FR FC LFE SL SR, using 5.1 (rears on the side speakers)",
                 "5.1 on side speakers");
         // 5.1 on rear speakers
-        require(line(make(51, {FL, FR, FC, LFE, BL, BR}, 6, {0, 1, 2, 3, 4, 5}))
+        require(line(make(6, {FL, FR, FC, LFE, BL, BR}, 6, {0, 1, 2, 3, 4, 5}))
                     == "Speaker layout: requested 5.1, device FL FR FC LFE BL BR, using 5.1",
                 "5.1 on rear speakers");
         // 7.1 on a device whose pairs are swapped: the sides land on the rears
-        require(line(make(71, {FL, FR, FC, LFE, SL, SR, BL, BR}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
+        require(line(make(8, {FL, FR, FC, LFE, SL, SR, BL, BR}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
                     .find("(rears on the side speakers)") != std::string::npos,
                 "7.1 with the pairs swapped");
         // Quad, 2.1, stereo
-        require(line(make(40, {FL, FR, BL, BR}, 4, {0, 1, 2, 3}))
+        require(line(make(4, {FL, FR, BL, BR}, 4, {0, 1, 2, 3}))
                     == "Speaker layout: requested quad, device FL FR BL BR, using quad", "quad");
-        require(line(make(21, {FL, FR, LFE}, 3, {0, 1, 2}))
+        require(line(make(3, {FL, FR, LFE}, 3, {0, 1, 2}))
                     == "Speaker layout: requested 2.1, device FL FR LFE, using 2.1", "2.1");
-        require(line(make(51, {FL, FR}, 2, {0, 1}))
+        require(line(make(6, {FL, FR}, 2, {0, 1}))
                     == "Speaker layout: requested 5.1, device FL FR, using stereo", "5.1 on headphones");
         // A device with AUX channels, 7.1.4-like: the extra channels are named, SoLoud drives the first eight
         require(line(make(0, {FL, FR, FC, LFE, BL, BR, SL, SR, 20, 21}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
