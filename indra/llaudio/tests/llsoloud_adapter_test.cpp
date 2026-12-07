@@ -8,8 +8,11 @@
 
 #include "../test/lltut.h"
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <memory>
+#include <thread>
 #include <vector>
 
 static void require(bool condition, const char* message)
@@ -74,6 +77,7 @@ struct LLSoLoudTestAccess
         player.createVoice();
     }
     static SoLoud::handle playerVoice(const LLStreamingAudio_SoLoud& player) { return player.mVoice; }
+    static size_t dyingVoices(const LLStreamingAudio_SoLoud& player) { return player.mDying.size(); }
 
     static void commit(LLAudioEngine_SoLoud& engine)
     {
@@ -620,5 +624,47 @@ namespace tut
         require(next != 0 && soloud->isValidVoiceHandle(next), "a new voice after the restart");
         require(LLSoLoudTestAccess::exemptVoice(engine) == next, "exempt again");
         require(near_to(level(), 0.4f), "same level after the restart");
+    }
+
+    // A voice that dies while the mixer runs on another thread: the stream outlives the voice (ASan and TSan
+    // would catch the device thread reading a freed ring)
+    template<> template<>
+    void soloud_adapter_object_t::test<9>()
+    {
+        LLAudioEngine_SoLoud engine;
+        EngineGuard guard(engine);
+        LLSoLoudTestAccess::initChannels(engine, 2);
+        auto* soloud = engine.getSoloud();
+        const unsigned rate = static_cast<unsigned>(soloud->getBackendSamplerate());
+        std::atomic<bool> running{true};
+        std::thread mixer([&]() {
+            std::vector<float> samples(256 * 2);
+            while (running.load())
+            {
+                soloud->mix(samples.data(), 256); // what the device thread does
+            }
+        });
+        for (int round = 0; round < 20; ++round)
+        {
+            std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
+            auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
+            std::vector<float> data(static_cast<size_t>(rate) * 2, 0.5f);
+            stream->ring.write(data.data(), data.size() / 2);
+            std::weak_ptr<LLMusicStream> watch = stream;
+            LLSoLoudTestAccess::injectStream(*player, stream, rate);
+            stream.reset();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            player->stop(); // the voice declicks for a moment and the player lets go of the stream
+            require(LLSoLoudTestAccess::dyingVoices(*player) == 1, "the voice is dying");
+            for (int wait = 0; wait < 400 && LLSoLoudTestAccess::dyingVoices(*player) != 0; ++wait)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                player->update();
+            }
+            require(LLSoLoudTestAccess::dyingVoices(*player) == 0, "the dying voice is gone");
+            require(watch.expired(), "the stream is released after the voice");
+        }
+        running = false;
+        mixer.join();
     }
 }

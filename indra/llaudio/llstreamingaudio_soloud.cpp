@@ -90,7 +90,7 @@ void LLStreamingAudio_SoLoud::retireVoice(bool declick)
     if (declick && mStream)
     {
         mStream->fadeOut.store(true, std::memory_order_release);
-        mDying.push_back({std::move(mSource), mStream, std::chrono::steady_clock::now() + DYING_VOICE_LIFE});
+        mDying.push_back({mStream, std::move(mSource), std::chrono::steady_clock::now() + DYING_VOICE_LIFE});
     }
     else
     {

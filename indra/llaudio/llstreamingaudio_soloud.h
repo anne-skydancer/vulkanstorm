@@ -60,8 +60,10 @@ private:
     friend struct LLSoLoudTestAccess;
     struct DyingVoice
     {
-        std::unique_ptr<LLMusicVoiceSource> source;
+        // The stream is declared first so that it is destroyed last: destroying the source stops its voice,
+        // and the device thread reads the stream until that has happened
         std::shared_ptr<LLMusicStream> stream;
+        std::unique_ptr<LLMusicVoiceSource> source;
         std::chrono::steady_clock::time_point deadline;
     };
     struct Alive;
