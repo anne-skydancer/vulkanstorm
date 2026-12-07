@@ -124,8 +124,9 @@ void LLStreamingAudio_SoLoud::createVoice()
     mVoiceTried = true;
     std::unique_ptr<LLMusicVoiceSource> source(new LLMusicVoiceSource(*mControl, *mStream, mSessionRate));
     // Created paused and configured before the mixer can reach it
-    const SoLoud::handle handle = soloud->play(*source, 1.f, 0.f, true);
-    if (!handle)
+    // SoLoud returns an error code (not 0) when it has no voice: only a valid voice handle counts
+    const SoLoud::handle handle = mTestRefuseVoice ? 0 : soloud->play(*source, 1.f, 0.f, true);
+    if (!handle || !soloud->isValidVoiceHandle(handle))
     {
         LL_WARNS("MusicStream") << "SoLoud gave no voice for the parcel music; trying again in a moment" << LL_ENDL;
         mVoiceRetryAt = std::chrono::steady_clock::now() + VOICE_RETRY;

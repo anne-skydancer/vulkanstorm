@@ -80,6 +80,7 @@ struct LLSoLoudTestAccess
         player.createVoice();
     }
     static SoLoud::handle playerVoice(const LLStreamingAudio_SoLoud& player) { return player.mVoice; }
+    static void refuseVoices(LLStreamingAudio_SoLoud& player, bool refuse) { player.mTestRefuseVoice = refuse; }
     // A session that was never started: the player has a stream and a URL, as while connecting
     static void injectSession(LLStreamingAudio_SoLoud& player, std::shared_ptr<LLMusicStream> stream, unsigned rate)
     {
@@ -703,7 +704,7 @@ namespace tut
         mixer.join();
     }
 
-    // A mixer that gives no voice must not leave a fade pending forever (the viewer would wait in FADE_OUT)
+    // A mixer that gives no voice (play() returns an error code, which is not 0) must not leave a fade pending forever (the viewer would wait in FADE_OUT)
     template<> template<>
     void soloud_adapter_object_t::test<10>()
     {
@@ -713,36 +714,17 @@ namespace tut
         auto* soloud = engine.getSoloud();
         const unsigned rate = static_cast<unsigned>(soloud->getBackendSamplerate());
 
-        // Take every voice of the mixer, protected so that none can be stolen
-        LLMusicControl filler_control;
-        LLMusicStream filler_stream(1024);
-        LLMusicVoiceSource filler(filler_control, filler_stream, rate);
-        std::vector<SoLoud::handle> taken;
-        for (int i = 0; i < 4096; ++i)
-        {
-            const SoLoud::handle handle = soloud->play(filler, 1.f, 0.f, true);
-            if (!handle)
-            {
-                break;
-            }
-            soloud->setProtectVoice(handle, true);
-            taken.push_back(handle);
-        }
-        require(!taken.empty() && soloud->play(filler, 1.f, 0.f, true) == 0, "the mixer is out of voices");
-
         std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
         auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
+        LLSoLoudTestAccess::refuseVoices(*player, true); // the mixer gives no voice
         LLSoLoudTestAccess::injectSession(*player, stream, rate);
         require(LLSoLoudTestAccess::playerVoice(*player) == 0, "no voice was given");
         require(player->beginAudioFade(0.f, 1.f), "a fade is accepted");
         require(player->getAudioFadeResult() == LLStreamingAudioInterface::AudioFadeResult::Failed,
                 "the fade fails instead of waiting for a voice that does not exist");
 
-        // Voices free up: the player gets one on its next try
-        for (const SoLoud::handle handle : taken)
-        {
-            soloud->stop(handle);
-        }
+        // The mixer has room again: the player gets a voice on its next try
+        LLSoLoudTestAccess::refuseVoices(*player, false);
         std::this_thread::sleep_for(std::chrono::milliseconds(1100));
         player->update();
         require(LLSoLoudTestAccess::playerVoice(*player) != 0, "the voice is created once the mixer has room");

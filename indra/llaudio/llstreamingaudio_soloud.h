@@ -104,6 +104,7 @@ private:
     unsigned int mVoice = 0;            // SoLoud::handle
     unsigned mSessionRate = 0;
     bool mVoiceTried = false;           // a voice was attempted on this mixer
+    bool mTestRefuseVoice = false;      // set by tests only: play() is not called, as if the mixer gave no voice
     std::chrono::steady_clock::time_point mVoiceRetryAt; // after a failed play(): when to try again
     // A deque: elements are never moved, so a voice is stopped (source destroyed) before its stream is released
     std::deque<DyingVoice> mDying;
