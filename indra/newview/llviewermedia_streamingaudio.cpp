@@ -87,13 +87,7 @@ void LLStreamingAudio_MediaPlugins::start(const std::string& url)
             snt_url = snt_url.substr(0, pos);
         }
     #if LL_WINDOWS
-        // The speaker fill knows Stereo, 2.1, 4.1, 5.1 and 7.1: Automatic (-1) and Quad (40) bypass it as before
-        S32 fill_layout = gSavedSettings.getS32("FSMusicSpatialSound");
-        if (fill_layout == -1 || fill_layout == 40)
-        {
-            fill_layout = 0;
-        }
-        mMediaPlugin->setMusicSpeakerFill(fill_layout);
+        mMediaPlugin->setMusicSpeakerFill(gSavedSettings.getS32("FSMusicSpatialSound"));
     #endif
         if (mPendingFade)
         {

@@ -183,15 +183,10 @@ unsigned int LLAudioEngine_SoLoud::channelsForLayout(S32 layout)
     }
 }
 
-// What the package opened for the requested count, for the log (one line per device open)
-void LLAudioEngine_SoLoud::logSpeakerLayout() const
+// What the package opened for the requested count, as one log line
+//static
+std::string LLAudioEngine_SoLoud::describeSpeakerLayout(const SoLoud::SoloudSpeakerLayout& layout)
 {
-    SoLoud::SoloudSpeakerLayout layout;
-    if (!SoLoud::soloud_get_speaker_layout(&layout))
-    {
-        return; // no MiniAudio device (null backend)
-    }
-
     auto layout_name = [](unsigned int channels) -> const char*
     {
         switch (channels)
@@ -242,7 +237,8 @@ void LLAudioEngine_SoLoud::logSpeakerLayout() const
         device << (i ? " " : "") << channel_name(layout.deviceMap[i]);
     }
 
-    // SoLoud's channel order per count; rears or sides driven by the other pair are reported
+    // SoLoud's channel order per count, as the package routes it (3p-soloud miniaudio-position-routing.patch);
+    // rears or sides driven by the other pair are reported
     static const unsigned char kFL = 2, kFR = 3, kFC = 4, kLFE = 5, kBL = 6, kBR = 7, kSL = 11, kSR = 12;
     std::vector<unsigned char> wanted;
     switch (layout.channels)
@@ -250,12 +246,12 @@ void LLAudioEngine_SoLoud::logSpeakerLayout() const
     case 4: wanted = {kFL, kFR, kBL, kBR}; break;
     case 5: wanted = {kFL, kFR, kLFE, kBL, kBR}; break;
     case 6: wanted = {kFL, kFR, kFC, kLFE, kBL, kBR}; break;
-    case 8: wanted = {kFL, kFR, kFC, kLFE, kBL, kBR, kSL, kSR}; break;
+    case 8: wanted = {kFL, kFR, kFC, kLFE, kSL, kSR, kBL, kBR}; break;
     default: break;
     }
     bool rears_on_sides = false;
     bool sides_on_rears = false;
-    for (size_t i = 0; i < wanted.size() && i < 8; ++i)
+    for (size_t i = 0; i < wanted.size(); ++i)
     {
         const unsigned int device_channel = layout.route[i];
         const unsigned int got = device_channel < 32 ? layout.deviceMap[device_channel] : 0;
@@ -263,13 +259,25 @@ void LLAudioEngine_SoLoud::logSpeakerLayout() const
         sides_on_rears |= (wanted[i] == kSL || wanted[i] == kSR) && (got == kBL || got == kBR);
     }
 
-    LL_INFOS("Audio") << "Speaker layout: requested "
-                      << (layout.requested ? layout_name(layout.requested) : "automatic")
-                      << ", device " << device.str()
-                      << ", using " << layout_name(layout.channels)
-                      << (rears_on_sides ? " (rears on the side speakers)" : "")
-                      << (sides_on_rears ? " (sides on the rear speakers)" : "")
-                      << LL_ENDL;
+    std::ostringstream line;
+    line << "Speaker layout: requested "
+         << (layout.requested ? layout_name(layout.requested) : "automatic")
+         << ", device " << device.str()
+         << ", using " << layout_name(layout.channels)
+         << (rears_on_sides ? " (rears on the side speakers)" : "")
+         << (sides_on_rears ? " (sides on the rear speakers)" : "");
+    return line.str();
+}
+
+// One line per device open
+void LLAudioEngine_SoLoud::logSpeakerLayout() const
+{
+    SoLoud::SoloudSpeakerLayout layout;
+    if (!SoLoud::soloud_get_speaker_layout(&layout))
+    {
+        return; // no MiniAudio device (null backend)
+    }
+    LL_INFOS("Audio") << describeSpeakerLayout(layout) << LL_ENDL;
 }
 
 bool LLAudioEngine_SoLoud::startBackend()
@@ -479,6 +487,7 @@ void LLAudioEngine_SoLoud::applyRequestedChannels(unsigned int channels)
         return;
     }
 
+    const unsigned int previous = mRequestedChannels;
     try
     {
         // Same device mutex as setDevice and WebRTC voice
@@ -491,7 +500,6 @@ void LLAudioEngine_SoLoud::applyRequestedChannels(unsigned int channels)
             return;
         }
         mLayoutChangePending = false;
-        const unsigned int previous = mRequestedChannels;
         mRequestedChannels = channels;
         if (!reinitBackend())
         {
@@ -507,6 +515,7 @@ void LLAudioEngine_SoLoud::applyRequestedChannels(unsigned int channels)
     catch (const std::exception& e)
     {
         LL_WARNS() << "Exception during speaker layout change: " << e.what() << LL_ENDL;
+        mRequestedChannels = previous;
     }
 }
 
@@ -582,6 +591,8 @@ void LLAudioEngine_SoLoud::shutdown()
     std::lock_guard<std::timed_mutex> lock(gAudioDeviceMutex);
     sBackendReady = false;
     mDeviceChangePending = false;
+    mLayoutChangePending = false;
+    mExemptVoice = 0;
     if (sSoloud)
     {
         sSoloud->deinit();
@@ -636,7 +647,9 @@ void LLAudioEngine_SoLoud::idle()
     {
         state_log_timer.reset();
         LL_DEBUGS("AudioDebug") << "SoLoud state: muted=" << mMuted
-                               << " globalVol=" << sSoloud->getGlobalVolume()
+                               << " voiceGain=" << getVoiceMasterGain()
+                               << " userMuted=" << mUserMuted
+                               << " progressMuted=" << mProgressMuted
                                << " activeVoices=" << sSoloud->getActiveVoiceCount()
                                << " voiceCount=" << sSoloud->getVoiceCount()
                                << " sfxGain=" << mSecondaryGain[AUDIO_TYPE_SFX]

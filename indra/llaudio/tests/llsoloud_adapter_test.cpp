@@ -49,6 +49,7 @@ struct LLSoLoudTestAccess
         delete engine.sSoloud;
         engine.sSoloud = nullptr;
         engine.sBackendReady = false;
+        engine.shutdown(); // frees the listener
         return started;
     }
 
@@ -131,11 +132,57 @@ public:
     bool looped() const { return mLoopedThisFrame; }
 };
 
+// Owns what a test hangs on the engine and the global, so a failed require leaves nothing dangling or leaked:
+// gAudiop, a stack channel in slot 0 and a stack buffer in buffer slot 0 are detached, then the engine shuts down.
+class EngineGuard
+{
+public:
+    explicit EngineGuard(LLAudioEngine_SoLoud& engine) : mEngine(engine) { gAudiop = &engine; }
+    ~EngineGuard() { shutdown(); }
+    EngineGuard(const EngineGuard&) = delete;
+    EngineGuard& operator=(const EngineGuard&) = delete;
+
+    void borrowChannel(LLAudioChannel* channel)
+    {
+        LLSoLoudTestAccess::setChannel(mEngine, 0, channel);
+        mChannelBorrowed = true;
+    }
+    void borrowBuffer(LLAudioBuffer* buffer)
+    {
+        LLSoLoudTestAccess::retainBuffer(mEngine, buffer);
+        mBufferBorrowed = true;
+    }
+    void shutdown()
+    {
+        if (mDown)
+        {
+            return;
+        }
+        mDown = true;
+        if (mChannelBorrowed)
+        {
+            LLSoLoudTestAccess::setChannel(mEngine, 0, nullptr);
+        }
+        if (mBufferBorrowed)
+        {
+            LLSoLoudTestAccess::retainBuffer(mEngine, nullptr);
+        }
+        mEngine.shutdown();
+        gAudiop = nullptr;
+    }
+
+private:
+    LLAudioEngine_SoLoud& mEngine;
+    bool mChannelBorrowed = false;
+    bool mBufferBorrowed = false;
+    bool mDown = false;
+};
+
 // The whole adapter on the null backend at one channel count
 static void run_channel_case(unsigned int channels)
 {
     LLAudioEngine_SoLoud engine;
-    gAudiop = &engine;
+    EngineGuard guard(engine);
     LLSoLoudTestAccess::initChannels(engine, channels);
     auto* soloud = engine.getSoloud();
     require(soloud && soloud->getBackendId() == SoLoud::Soloud::NULLDRIVER, "no physical device");
@@ -223,9 +270,8 @@ static void run_channel_case(unsigned int channels)
     LLSoLoudTestAccess::unavailable(engine);
     engine.idle();
     require(stream->updates == 1, "media updates survive unavailable effects device");
-    engine.shutdown();
+    guard.shutdown();
     require(engine.getSoloud() == nullptr, "engine retirement");
-    gAudiop = nullptr;
 }
 
 namespace tut
@@ -273,7 +319,7 @@ namespace tut
         require(LLAudioEngine_SoLoud::channelsForLayout(99) == 0, "an unknown value is Automatic");
 
         LLAudioEngine_SoLoud engine;
-        gAudiop = &engine;
+        EngineGuard guard(engine);
         engine.setSpeakerLayout(41); // before init(), as llstartup does
         require(LLSoLoudTestAccess::requestedChannels(engine) == 5, "layout stored before init");
         LLSoLoudTestAccess::init(engine);
@@ -293,8 +339,7 @@ namespace tut
         require(LLSoLoudTestAccess::requestedChannels(engine) == 6, "failed layout restores the previous one");
         require(engine.getSoloud() && engine.getSoloud()->getBackendChannels() == 6, "previous layout reopened");
 
-        engine.shutdown();
-        gAudiop = nullptr;
+        guard.shutdown();
 
         // Automatic requests 0 (the null backend itself cannot open 0 channels, so only the request is checked)
         LLAudioEngine_SoLoud automatic;
@@ -307,20 +352,33 @@ namespace tut
     void soloud_adapter_object_t::test<4>()
     {
         LLAudioEngine_SoLoud engine;
-        gAudiop = &engine;
+        EngineGuard guard(engine);
         LLSoLoudTestAccess::initChannels(engine, 2);
         auto* soloud = engine.getSoloud();
         TestBuffer buffer;
+        guard.borrowBuffer(&buffer); // a restart detaches its sources
         LLAudioSource source(LLUUID::null, LLUUID::null, 0.8f);
         source.setLoop(true);
         TestChannel channel;
         channel.bind(source, buffer);
-        LLSoLoudTestAccess::setChannel(engine, 0, &channel);
+        guard.borrowChannel(&channel);
 
-        // Silent until a gain was set; the channel and the exempt voice both start at 0
+        // Started before the first gain: silent, then audible
         require(engine.getVoiceMasterGain() == 0.f && engine.getVoiceMasterGain(true) == 0.f, "silent before the first gain");
+        channel.play();
+        require(channel.isPlaying() && soloud->getVolume(channel.handle()) == 0.f, "a voice started before the first gain is silent");
         engine.setMasterGain(0.5f);
-        LLSoLoudTestAccess::retainBuffer(engine, &buffer); // a restart detaches its sources
+        require(near_to(soloud->getVolume(channel.handle()), 0.4f), "...and audible once the gain is set");
+        channel.cleanup();
+
+        // Started while user-muted: silent, then audible
+        engine.setMuted(true, false);
+        channel.play();
+        require(channel.isPlaying() && soloud->getVolume(channel.handle()) == 0.f, "a voice started while muted is silent");
+        engine.setMuted(false, false);
+        require(near_to(soloud->getVolume(channel.handle()), 0.4f), "...and audible after the unmute");
+        channel.cleanup();
+
         engine.enableWind(true);
         require(LLSoLoudTestAccess::windHandle(engine) != 0, "wind");
         const SoLoud::handle exempt = soloud->play(buffer.wav());
@@ -375,10 +433,123 @@ namespace tut
         engine.enableWind(false);
         engine.enableWind(true);
         require(near_to(soloud->getVolume(LLSoLoudTestAccess::windHandle(engine)), 0.75f), "wind gain after restart");
+    }
 
-        LLSoLoudTestAccess::setChannel(engine, 0, nullptr);
-        LLSoLoudTestAccess::retainBuffer(engine, nullptr);
-        engine.shutdown();
-        gAudiop = nullptr;
+    // A 2D (forced priority: UI and preview) voice takes the master gain and both mute reasons too
+    template<> template<>
+    void soloud_adapter_object_t::test<5>()
+    {
+        LLAudioEngine_SoLoud engine;
+        EngineGuard guard(engine);
+        LLSoLoudTestAccess::initChannels(engine, 2);
+        auto* soloud = engine.getSoloud();
+        TestBuffer buffer;
+        guard.borrowBuffer(&buffer);
+        LLAudioSource source(LLUUID::null, LLUUID::null, 0.8f);
+        source.setForcedPriority(true);
+        source.setLoop(true);
+        TestChannel channel;
+        channel.bind(source, buffer);
+        guard.borrowChannel(&channel);
+
+        engine.setMasterGain(0.5f);
+        channel.play();
+        require(channel.isPlaying(), "2D voice playing");
+        require(near_to(soloud->getVolume(channel.handle()), 0.4f), "2D voice master gain");
+        engine.setMasterGain(0.25f);
+        require(near_to(soloud->getVolume(channel.handle()), 0.2f), "2D voice follows a master gain change");
+        engine.setMuted(true, false);
+        require(soloud->getVolume(channel.handle()) == 0.f, "2D voice user mute");
+        engine.setMuted(false, true);
+        require(soloud->getVolume(channel.handle()) == 0.f, "2D voice progress mute");
+        engine.setMuted(false, false);
+        require(near_to(soloud->getVolume(channel.handle()), 0.2f), "2D voice unmuted");
+    }
+
+    // A one-shot 3D sound that ends while muted still retires: an inaudible voice keeps ticking
+    template<> template<>
+    void soloud_adapter_object_t::test<6>()
+    {
+        LLAudioEngine_SoLoud engine;
+        EngineGuard guard(engine);
+        LLSoLoudTestAccess::initChannels(engine, 2);
+        auto* soloud = engine.getSoloud();
+        TestBuffer buffer;
+        guard.borrowBuffer(&buffer);
+        LLAudioSource source(LLUUID::null, LLUUID::null, 0.8f);
+        source.setLoop(false);
+        source.setPositionGlobal(LLVector3d(5.0, 0.0, 0.0));
+        TestChannel channel;
+        channel.bind(source, buffer);
+        guard.borrowChannel(&channel);
+
+        engine.setMasterGain(0.5f);
+        engine.setMuted(true, false);
+        channel.play();
+        require(channel.isPlaying(), "one-shot started while muted");
+        std::vector<float> samples(1024 * 2);
+        for (unsigned int round = 0; round < 4 && channel.isPlaying(); ++round)
+        {
+            soloud->mix(samples.data(), 1024);
+            LLSoLoudTestAccess::commit(engine);
+        }
+        require(!channel.isPlaying(), "a muted one-shot retires");
+    }
+
+    // The log line for what the package opened
+    template<> template<>
+    void soloud_adapter_object_t::test<7>()
+    {
+        using SoLoud::SoloudSpeakerLayout;
+        auto make = [](unsigned int requested, std::vector<unsigned char> map, unsigned int channels,
+                       std::vector<unsigned int> route)
+        {
+            SoloudSpeakerLayout layout = {};
+            layout.requested = requested;
+            layout.deviceChannels = static_cast<unsigned int>(map.size());
+            for (size_t i = 0; i < map.size(); ++i)
+            {
+                layout.deviceMap[i] = map[i];
+            }
+            layout.channels = channels;
+            for (size_t i = 0; i < route.size(); ++i)
+            {
+                layout.route[i] = route[i];
+            }
+            return layout;
+        };
+        const unsigned char FL = 2, FR = 3, FC = 4, LFE = 5, BL = 6, BR = 7, SL = 11, SR = 12;
+        auto line = [](const SoloudSpeakerLayout& layout) { return LLAudioEngine_SoLoud::describeSpeakerLayout(layout); };
+
+        // Standard 7.1 (FL FR FC LFE BL BR SL SR on the device): SoLoud's 8 is FL FR FC LFE SL SR BL BR, no swap
+        require(line(make(0, {FL, FR, FC, LFE, BL, BR, SL, SR}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
+                    == "Speaker layout: requested automatic, device FL FR FC LFE BL BR SL SR, using 7.1",
+                "standard 7.1 has no swap note");
+        // 5.1 on side speakers (device FL FR FC LFE SL SR)
+        require(line(make(41, {FL, FR, FC, LFE, SL, SR}, 5, {0, 1, 3, 4, 5}))
+                    == "Speaker layout: requested 4.1, device FL FR FC LFE SL SR, using 4.1 (rears on the side speakers)",
+                "4.1 on side speakers");
+        require(line(make(51, {FL, FR, FC, LFE, SL, SR}, 6, {0, 1, 2, 3, 4, 5}))
+                    == "Speaker layout: requested 5.1, device FL FR FC LFE SL SR, using 5.1 (rears on the side speakers)",
+                "5.1 on side speakers");
+        // 5.1 on rear speakers
+        require(line(make(51, {FL, FR, FC, LFE, BL, BR}, 6, {0, 1, 2, 3, 4, 5}))
+                    == "Speaker layout: requested 5.1, device FL FR FC LFE BL BR, using 5.1",
+                "5.1 on rear speakers");
+        // 7.1 on a device whose pairs are swapped: the sides land on the rears
+        require(line(make(71, {FL, FR, FC, LFE, SL, SR, BL, BR}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
+                    .find("(rears on the side speakers)") != std::string::npos,
+                "7.1 with the pairs swapped");
+        // Quad, 2.1, stereo
+        require(line(make(40, {FL, FR, BL, BR}, 4, {0, 1, 2, 3}))
+                    == "Speaker layout: requested quad, device FL FR BL BR, using quad", "quad");
+        require(line(make(21, {FL, FR, LFE}, 3, {0, 1, 2}))
+                    == "Speaker layout: requested 2.1, device FL FR LFE, using 2.1", "2.1");
+        require(line(make(51, {FL, FR}, 2, {0, 1}))
+                    == "Speaker layout: requested 5.1, device FL FR, using stereo", "5.1 on headphones");
+        // A device with AUX channels, 7.1.4-like: the extra channels are named, SoLoud drives the first eight
+        require(line(make(0, {FL, FR, FC, LFE, BL, BR, SL, SR, 20, 21}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
+                    == "Speaker layout: requested automatic, device FL FR FC LFE BL BR SL SR AUX0 AUX1, using 7.1",
+                "AUX channels are named");
     }
 }

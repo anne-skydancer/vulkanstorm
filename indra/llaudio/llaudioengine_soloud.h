@@ -36,6 +36,7 @@
 
 #include "soloud.h"
 #include "soloud_wav.h"
+#include "soloud_speaker_layout.h"
 
 class LLSoLoudWindSource;
 
@@ -70,7 +71,9 @@ public:
 
     // Stored FSMusicSpatialSound value -> SoLoud requested channel count (0 = as the device)
     static unsigned int channelsForLayout(S32 layout);
-    virtual void setSpeakerLayout(S32 layout);
+    void setSpeakerLayout(S32 layout) override;
+    // The log line for what the package opened (pure; tested)
+    static std::string describeSpeakerLayout(const SoLoud::SoloudSpeakerLayout& layout);
 
     // The master gain is applied per voice (SoLoud's global volume stays 1), so a voice can be
     // exempt from the progress-screen mute. This voice follows getVoiceMasterGain(true): it is
@@ -117,6 +120,9 @@ public:
     // Voice handles do not survive a backend reinit (device switch); the
     // engine calls this on every channel to drop them safely
     void resetVoiceHandle() { cleanup(); }
+
+    // Re-applies the gain after a master gain or mute change
+    void refreshGain() { applyVoiceParams(); }
 protected:
     /*virtual*/ void play();
     /*virtual*/ void playSynced(LLAudioChannel *channelp);
@@ -128,10 +134,6 @@ protected:
     /*virtual*/ void updateLoop();
 
     void applyVoiceParams();
-public:
-    // Re-applies the gain after a master gain or mute change
-    void refreshGain() { applyVoiceParams(); }
-protected:
     void startVoicePaused();
 
     SoLoud::handle mHandle;

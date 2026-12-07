@@ -86,6 +86,8 @@ void LLAudioEngine::setDefaults()
     mListenerp = NULL;
 
     mMuted = false;
+    mUserMuted = false;
+    mProgressMuted = false;
     mUserData = NULL;
 
     mLastStatus = 0;
@@ -709,14 +711,20 @@ void LLAudioEngine::setMuted(bool user_muted, bool progress_muted)
 
 void LLAudioEngine::setMasterGain(const F32 gain)
 {
+    const bool gain_changed = gain != mMasterGain;
     mMasterGain = gain;
     F32 internal_gain = getMuted() ? 0.f : gain;
     if (internal_gain != mInternalGain)
     {
         mInternalGain = internal_gain;
         setInternalGain(mInternalGain);
+        onVoiceGainStateChanged();
     }
-    onVoiceGainStateChanged();
+    else if (gain_changed)
+    {
+        // The master gain moved while muted: a voice exempt from a mute reason still follows it
+        onVoiceGainStateChanged();
+    }
 }
 
 F32 LLAudioEngine::getVoiceMasterGain(bool exempt_from_progress_mute) const
