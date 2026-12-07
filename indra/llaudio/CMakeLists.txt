@@ -54,8 +54,27 @@ if (TARGET ll::openal)
 endif ()
 
 if (TARGET ll::soloud)
-    list(APPEND llaudio_SOURCE_FILES llaudioengine_soloud.cpp lllistener_soloud.cpp)
-    list(APPEND llaudio_HEADER_FILES llaudioengine_soloud.h lllistener_soloud.h)
+    list(APPEND llaudio_SOURCE_FILES
+         llaudioengine_soloud.cpp
+         lllistener_soloud.cpp
+         llmusicdecoder.cpp
+         llmusicparse.cpp
+         llmusicpipeline.cpp
+         llmusicsession.cpp
+         llmusicvoice.cpp
+         llstreamingaudio_soloud.cpp
+         )
+    list(APPEND llaudio_HEADER_FILES
+         llaudioengine_soloud.h
+         lllistener_soloud.h
+         llmusicdecoder.h
+         llmusicparse.h
+         llmusicpipeline.h
+         llmusicring.h
+         llmusicsession.h
+         llmusicvoice.h
+         llstreamingaudio_soloud.h
+         )
 endif ()
 
 list(APPEND llaudio_SOURCE_FILES ${llaudio_HEADER_FILES})
@@ -85,4 +104,10 @@ if (LL_TESTS AND TARGET ll::soloud)
     include(LLAddBuildTest)
     # Headless: SoLoud's null backend, no sound device
     LL_ADD_INTEGRATION_TEST(llsoloud_adapter "" "llaudio;llcommon")
+    # The parcel music player (doc/soloud_audio.md): the ring (two threads), the parsers, the decoders and the
+    # pipeline from memory (no network), the voice's envelope and fades
+    LL_ADD_INTEGRATION_TEST(llmusic_ring "" "llaudio;llcommon")
+    LL_ADD_INTEGRATION_TEST(llmusic_parse "" "llaudio;llcommon")
+    LL_ADD_INTEGRATION_TEST(llmusic_pipeline "" "llaudio;llcommon")
+    LL_ADD_INTEGRATION_TEST(llmusic_voice "" "llaudio;llcommon")
 endif ()

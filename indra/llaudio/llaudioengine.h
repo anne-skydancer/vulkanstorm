@@ -127,7 +127,9 @@ public:
     bool getMuted() const { return mMuted; }
     bool getUserMuted() const { return mUserMuted; }
     // The master gain a voice must apply itself when the backend has no global volume
-    // (SoLoud keeps its global volume at 1). 0 until the first setMasterGain().
+    // (SoLoud keeps its global volume at 1). 0 until the first setMasterGain(). For a voice exempt from
+    // the progress-screen mute it is only the user-mute factor (1 or 0): that voice (the music stream) is
+    // given master x music by the viewer, so the master gain must not be applied to it a second time.
     F32 getVoiceMasterGain(bool exempt_from_progress_mute = false) const;
 #ifdef USE_PLUGIN_MEDIA
     LLPluginClassMedia* initializeMedia(const std::string& media_type);

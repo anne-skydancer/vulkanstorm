@@ -3,10 +3,13 @@
 #include "linden_common.h"
 #include "llaudioengine_soloud.h"
 #include "llstreamingaudio.h"
+#include "llstreamingaudio_soloud.h"
+#include "llmusicvoice.h"
 
 #include "../test/lltut.h"
 
 #include <cmath>
+#include <memory>
 #include <vector>
 
 static void require(bool condition, const char* message)
@@ -61,6 +64,16 @@ struct LLSoLoudTestAccess
     {
         engine.mChannels[index] = channel;
     }
+
+    // The music player with a stream of its own making instead of a network session
+    static void injectStream(LLStreamingAudio_SoLoud& player, std::shared_ptr<LLMusicStream> stream, unsigned rate)
+    {
+        player.mStream = stream;
+        player.mSessionRate = rate;
+        player.mPlayUrl = "test";
+        player.createVoice();
+    }
+    static SoLoud::handle playerVoice(const LLStreamingAudio_SoLoud& player) { return player.mVoice; }
 
     static void commit(LLAudioEngine_SoLoud& engine)
     {
@@ -189,7 +202,8 @@ static void run_channel_case(unsigned int channels)
     require(soloud->getBackendChannels() == channels, "channel count reaches the mixer");
     require(soloud->getGlobalVolume() == 1.f, "global volume stays 1");
     require(engine.getVoiceMasterGain() == 0.f, "startup must be silent");
-    require(engine.createDefaultStreamingAudioImpl() == nullptr, "retain media plugin streaming");
+    std::unique_ptr<LLStreamingAudioInterface> player(engine.createDefaultStreamingAudioImpl());
+    require(player && player->hasAudioFade() && player->isPlaying() == 0, "the SoLoud music player");
     engine.setMasterGain(0.5f);
     require(soloud->getGlobalVolume() == 1.f, "master gain is per voice");
     require(engine.getVoiceMasterGain() == 0.5f, "master gain");
@@ -397,36 +411,36 @@ namespace tut
             require(regular == 0.f ? wind == 0 : (wind != 0 && near_to(soloud->getVolume(wind), regular)), what);
             require(near_to(soloud->getVolume(exempt), exempt_gain), what);
         };
-        check(0.5f, 0.5f, "master gain reaches every voice");
+        check(0.5f, 1.f, "master gain reaches every voice, the exempt voice has only the mute factor");
 
         engine.setMasterGain(0.25f);
-        check(0.25f, 0.25f, "master gain change reaches live voices");
+        check(0.25f, 1.f, "master gain change reaches live voices");
 
         // The user mute silences everything, the exempt voice included
         engine.setMuted(true, false);
         require(engine.getMuted() && engine.getUserMuted(), "user mute");
         check(0.f, 0.f, "user mute");
         engine.setMuted(false, false);
-        check(0.25f, 0.25f, "unmute");
+        check(0.25f, 1.f, "unmute");
 
         // The progress screen silences every voice except the exempt one
         engine.setMuted(false, true);
         require(engine.getMuted() && !engine.getUserMuted(), "progress mute");
-        check(0.f, 0.25f, "progress-view mute spares the exempt voice");
-        engine.setMasterGain(0.75f); // the exempt voice still follows the master gain while muted
-        check(0.f, 0.75f, "master gain change during the progress screen");
+        check(0.f, 1.f, "progress-view mute spares the exempt voice");
+        engine.setMasterGain(0.75f); // the exempt voice does not take the master gain at all
+        check(0.f, 1.f, "master gain change during the progress screen");
         engine.setMuted(true, true);
         check(0.f, 0.f, "both reasons");
         engine.setMuted(false, true);
-        check(0.f, 0.75f, "user mute lifted during the progress screen");
+        check(0.f, 1.f, "user mute lifted during the progress screen");
         engine.setMuted(false, false);
-        check(0.75f, 0.75f, "progress screen gone");
+        check(0.75f, 1.f, "progress screen gone");
 
         // The one-argument form is the user mute
         engine.setMuted(true);
         check(0.f, 0.f, "one-argument mute");
         engine.setMuted(false);
-        check(0.75f, 0.75f, "one-argument unmute");
+        check(0.75f, 1.f, "one-argument unmute");
 
         // A restart drops the exempt handle; new voices read the current gain
         LLSoLoudTestAccess::restart(engine);
@@ -553,5 +567,58 @@ namespace tut
         require(line(make(0, {FL, FR, FC, LFE, BL, BR, SL, SR, 20, 21}, 8, {0, 1, 2, 3, 6, 7, 4, 5}))
                     == "Speaker layout: requested automatic, device FL FR FC LFE BL BR SL SR AUX0 AUX1, using 7.1",
                 "AUX channels are named");
+    }
+    // The music voice: exempt from the progress mute, user mute applies, and the master volume is applied once
+    // (the viewer gives the stream master x music; the engine adds only the mute factor)
+    template<> template<>
+    void soloud_adapter_object_t::test<8>()
+    {
+        LLAudioEngine_SoLoud engine;
+        EngineGuard guard(engine);
+        LLSoLoudTestAccess::initChannels(engine, 2);
+        auto* soloud = engine.getSoloud();
+        const unsigned rate = static_cast<unsigned>(soloud->getBackendSamplerate());
+        std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
+        auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
+        {
+            std::vector<float> loud(static_cast<size_t>(rate) * 2 * 29 / 10, 1.f); // 2.9 seconds of full scale
+            require(stream->ring.write(loud.data(), loud.size() / 2) == loud.size() / 2, "ring filled");
+        }
+        stream->producerDone.store(false);
+
+        const float master = 0.5f;
+        const float music = 0.8f;
+        engine.setMasterGain(master);
+        engine.setMuted(false, false);
+        player->setAudioHardMute(false);
+        player->setGain(master * music); // what audio_update_volume passes
+        LLSoLoudTestAccess::injectStream(*player, stream, rate);
+        const SoLoud::handle voice = LLSoLoudTestAccess::playerVoice(*player);
+        require(voice != 0 && soloud->isValidVoiceHandle(voice), "the music voice exists");
+        require(LLSoLoudTestAccess::exemptVoice(engine) == voice, "registered as exempt from the progress mute");
+
+        auto level = [&]() {
+            std::vector<float> samples(2048 * 2);
+            for (int i = 0; i < 4; ++i)
+            {
+                soloud->mix(samples.data(), 2048); // the voice ramps in over 10 ms; the last buffer is steady
+            }
+            return samples[2 * 2047];
+        };
+        require(near_to(level(), 0.4f), "master 0.5 x music 0.8 reaches the output as 0.4, not 0.2");
+        engine.setMuted(false, true);
+        require(near_to(level(), 0.4f), "the progress screen does not touch the music");
+        engine.setMuted(true, false);
+        require(near_to(level(), 0.f), "the user mute silences it");
+        engine.setMuted(false, false);
+        require(near_to(level(), 0.4f), "unmuted");
+
+        // A mixer restart: the same ring continues on a new voice, exempt again
+        LLSoLoudTestAccess::restart(engine);
+        soloud = engine.getSoloud();
+        const SoLoud::handle next = LLSoLoudTestAccess::playerVoice(*player);
+        require(next != 0 && soloud->isValidVoiceHandle(next), "a new voice after the restart");
+        require(LLSoLoudTestAccess::exemptVoice(engine) == next, "exempt again");
+        require(near_to(level(), 0.4f), "same level after the restart");
     }
 }

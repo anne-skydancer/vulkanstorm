@@ -9033,7 +9033,7 @@
     <key>UseMediaPluginsForStreamingAudio</key>
     <map>
       <key>Comment</key>
-      <string>Use media plugins (VLC) for streaming audio.</string>
+      <string>Use media plugins (VLC) for streaming audio. Builds with SoLoud ignore it: SoLoud plays the parcel music. Removed with the VLC music path.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>

@@ -28,6 +28,7 @@
 
 #include "llaudioengine_soloud.h"
 #include "lllistener_soloud.h"
+#include "llstreamingaudio_soloud.h"
 #include "llwindgen.h"
 #include "soloud_speaker_layout.h"
 
@@ -165,6 +166,12 @@ LLAudioEngine_SoLoud::LLAudioEngine_SoLoud()
 
 LLAudioEngine_SoLoud::~LLAudioEngine_SoLoud()
 {
+}
+
+//virtual
+LLStreamingAudioInterface* LLAudioEngine_SoLoud::createDefaultStreamingAudioImpl() const
+{
+    return new LLStreamingAudio_SoLoud(const_cast<LLAudioEngine_SoLoud*>(this));
 }
 
 // Stored FSMusicSpatialSound values: -1 Automatic, 0 Stereo, 21 2.1, 40 Quad, 41 4.1, 51 5.1, 71 7.1
@@ -522,6 +529,8 @@ void LLAudioEngine_SoLoud::applyRequestedChannels(unsigned int channels)
 bool LLAudioEngine_SoLoud::reinitBackend()
 {
     cleanupWind();
+    // The music voice goes before its mixer does (main thread; the stream itself keeps running)
+    LLStreamingAudio_SoLoud::backendStopping();
 
     sBackendReady = false;
     for (U32 i = 0; i < LL_MAX_AUDIO_CHANNELS; ++i)
@@ -555,6 +564,8 @@ bool LLAudioEngine_SoLoud::reinitBackend()
     {
         initWind();
     }
+    // The music continues on the new mixer
+    LLStreamingAudio_SoLoud::backendStarted();
     return true;
 }
 
