@@ -5,9 +5,11 @@
 #include "llstreamingaudio.h"
 #include "llstreamingaudio_soloud.h"
 #include "llmusicvoice.h"
+#include "llmusicsession.h"
 
 #include "../test/lltut.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -78,6 +80,15 @@ struct LLSoLoudTestAccess
         player.createVoice();
     }
     static SoLoud::handle playerVoice(const LLStreamingAudio_SoLoud& player) { return player.mVoice; }
+    // A session that was never started: the player has a stream and a URL, as while connecting
+    static void injectSession(LLStreamingAudio_SoLoud& player, std::shared_ptr<LLMusicStream> stream, unsigned rate)
+    {
+        LLMusicSession::Config config;
+        config.url = "http://127.0.0.1:1/unused";
+        player.mURL = config.url;
+        player.mSession.reset(new LLMusicSession(config, stream));
+        injectStream(player, stream, rate);
+    }
     static size_t dyingVoices(const LLStreamingAudio_SoLoud& player) { return player.mDying.size(); }
 
     static void commit(LLAudioEngine_SoLoud& engine)
@@ -586,8 +597,10 @@ namespace tut
         std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
         auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
         {
-            std::vector<float> loud(static_cast<size_t>(rate) * 2 * 29 / 10, 0.1f); // 2.9 seconds, low so that SoLoud's soft clip stays linear
-            require(stream->ring.write(loud.data(), loud.size() / 2) == loud.size() / 2, "ring filled");
+            // Up to 2.9 seconds, as much as the ring holds (its size is a power of two, whatever the device rate)
+            const size_t frames = (std::min)(static_cast<size_t>(rate) * 29 / 10, stream->ring.writableFrames());
+            std::vector<float> loud(frames * 2, 0.1f); // low, so that SoLoud's soft clip stays linear
+            require(stream->ring.write(loud.data(), frames) == frames, "ring filled");
         }
         stream->producerDone.store(false);
 
@@ -659,24 +672,81 @@ namespace tut
         for (int round = 0; round < 20; ++round)
         {
             std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
-            auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
-            std::vector<float> data(static_cast<size_t>(rate) * 2, 0.5f);
-            stream->ring.write(data.data(), data.size() / 2);
-            std::weak_ptr<LLMusicStream> watch = stream;
-            LLSoLoudTestAccess::injectStream(*player, stream, rate);
-            stream.reset();
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            player->stop(); // the voice declicks for a moment and the player lets go of the stream
-            require(LLSoLoudTestAccess::dyingVoices(*player) == 1, "the voice is dying");
+            std::weak_ptr<LLMusicStream> watch[2];
+            // Two voices die about 60 ms apart (they live 100 ms): the first expires while the second is still
+            // dying, and each stream is owned by its dying voice alone
+            for (int voice = 0; voice < 2; ++voice)
+            {
+                auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
+                std::vector<float> data(static_cast<size_t>(rate), 0.5f);
+                stream->ring.write(data.data(), data.size() / 2);
+                watch[voice] = stream;
+                LLSoLoudTestAccess::injectStream(*player, stream, rate);
+                stream.reset();
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                player->stop(); // the voice declicks for a moment and the player lets go of the stream
+                require(LLSoLoudTestAccess::dyingVoices(*player) == static_cast<size_t>(voice + 1), "the voice is dying");
+                if (voice == 0)
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+                }
+            }
             for (int wait = 0; wait < 400 && LLSoLoudTestAccess::dyingVoices(*player) != 0; ++wait)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 player->update();
             }
-            require(LLSoLoudTestAccess::dyingVoices(*player) == 0, "the dying voice is gone");
-            require(watch.expired(), "the stream is released after the voice");
+            require(LLSoLoudTestAccess::dyingVoices(*player) == 0, "the dying voices are gone");
+            require(watch[0].expired() && watch[1].expired(), "each stream is released after its voice");
         }
         running = false;
         mixer.join();
+    }
+
+    // A mixer that gives no voice must not leave a fade pending forever (the viewer would wait in FADE_OUT)
+    template<> template<>
+    void soloud_adapter_object_t::test<10>()
+    {
+        LLAudioEngine_SoLoud engine;
+        EngineGuard guard(engine);
+        LLSoLoudTestAccess::initChannels(engine, 2);
+        auto* soloud = engine.getSoloud();
+        const unsigned rate = static_cast<unsigned>(soloud->getBackendSamplerate());
+
+        // Take every voice of the mixer, protected so that none can be stolen
+        LLMusicControl filler_control;
+        LLMusicStream filler_stream(1024);
+        LLMusicVoiceSource filler(filler_control, filler_stream, rate);
+        std::vector<SoLoud::handle> taken;
+        for (int i = 0; i < 4096; ++i)
+        {
+            const SoLoud::handle handle = soloud->play(filler, 1.f, 0.f, true);
+            if (!handle)
+            {
+                break;
+            }
+            soloud->setProtectVoice(handle, true);
+            taken.push_back(handle);
+        }
+        require(!taken.empty() && soloud->play(filler, 1.f, 0.f, true) == 0, "the mixer is out of voices");
+
+        std::unique_ptr<LLStreamingAudio_SoLoud> player(new LLStreamingAudio_SoLoud(&engine));
+        auto stream = std::make_shared<LLMusicStream>(static_cast<size_t>(rate) * 2);
+        LLSoLoudTestAccess::injectSession(*player, stream, rate);
+        require(LLSoLoudTestAccess::playerVoice(*player) == 0, "no voice was given");
+        require(player->beginAudioFade(0.f, 1.f), "a fade is accepted");
+        require(player->getAudioFadeResult() == LLStreamingAudioInterface::AudioFadeResult::Failed,
+                "the fade fails instead of waiting for a voice that does not exist");
+
+        // Voices free up: the player gets one on its next try
+        for (const SoLoud::handle handle : taken)
+        {
+            soloud->stop(handle);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        player->update();
+        require(LLSoLoudTestAccess::playerVoice(*player) != 0, "the voice is created once the mixer has room");
+        require(player->getAudioFadeResult() != LLStreamingAudioInterface::AudioFadeResult::Failed, "the fade is no longer failed");
+        player.reset();
     }
 }

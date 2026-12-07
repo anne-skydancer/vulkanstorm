@@ -23,6 +23,7 @@ namespace
 const unsigned RING_SECONDS = 2;
 // A stopped voice fades to silence in 10 ms; it is removed after this
 const std::chrono::milliseconds DYING_VOICE_LIFE(100);
+const std::chrono::seconds VOICE_RETRY(1);
 
 }
 
@@ -86,7 +87,10 @@ void LLStreamingAudio_SoLoud::retireVoice(bool declick)
         mVoice = 0;
         return;
     }
-    mEngine->setProgressMuteExemptVoice(0);
+    if (mEngine)
+    {
+        mEngine->setProgressMuteExemptVoice(0);
+    }
     if (declick && mStream)
     {
         mStream->fadeOut.store(true, std::memory_order_release);
@@ -123,7 +127,8 @@ void LLStreamingAudio_SoLoud::createVoice()
     const SoLoud::handle handle = soloud->play(*source, 1.f, 0.f, true);
     if (!handle)
     {
-        LL_WARNS("MusicStream") << "SoLoud gave no voice for the parcel music" << LL_ENDL;
+        LL_WARNS("MusicStream") << "SoLoud gave no voice for the parcel music; trying again in a moment" << LL_ENDL;
+        mVoiceRetryAt = std::chrono::steady_clock::now() + VOICE_RETRY;
         return;
     }
     soloud->setProtectVoice(handle, true);
@@ -132,7 +137,10 @@ void LLStreamingAudio_SoLoud::createVoice()
     mSource = std::move(source);
     mVoice = handle;
     // Music plays through progress screens (teleport); the user mute and the master gain still apply
-    mEngine->setProgressMuteExemptVoice(handle);
+    if (mEngine)
+    {
+        mEngine->setProgressMuteExemptVoice(handle);
+    }
     soloud->setPause(handle, false);
 }
 
@@ -248,7 +256,7 @@ void LLStreamingAudio_SoLoud::start(const std::string& url)
         return;
     }
 
-    LL_INFOS("MusicStream") << "Starting internet stream: " << url << LL_ENDL;
+    LL_INFOS("MusicStream") << "Starting internet stream: " << llmusic::loggableUrl(url) << LL_ENDL;
     retireSession(true);
     mURL = url; // the original, with its label, for comparison
     mPlayUrl = llmusic::stripUrlLabel(url);
@@ -307,9 +315,12 @@ void LLStreamingAudio_SoLoud::update()
     if (!mDying.empty())
     {
         const auto now = std::chrono::steady_clock::now();
-        mDying.erase(std::remove_if(mDying.begin(), mDying.end(),
-                                    [now](const DyingVoice& voice) { return now >= voice.deadline; }),
-                     mDying.end());
+        // Deadlines grow in insertion order. Elements are popped, never moved over each other: a move assignment
+        // would release the stream before the source (the voice) is stopped.
+        while (!mDying.empty() && now >= mDying.front().deadline)
+        {
+            mDying.pop_front();
+        }
     }
 
     if (!mSession && mWantPlay && !mPaused && LLAudioEngine_SoLoud::getSoloud())
@@ -337,7 +348,8 @@ void LLStreamingAudio_SoLoud::update()
         {
             mFailed = true;
         }
-        if (!mSource && !mVoiceTried && !mPaused && LLAudioEngine_SoLoud::getSoloud())
+        if (!mSource && !mPaused && LLAudioEngine_SoLoud::getSoloud() &&
+            (!mVoiceTried || std::chrono::steady_clock::now() >= mVoiceRetryAt))
         {
             createVoice();
         }
@@ -419,6 +431,12 @@ LLStreamingAudioInterface::AudioFadeResult LLStreamingAudio_SoLoud::getAudioFade
     if (mFadeSerial == 0)
     {
         return AudioFadeResult::Complete;
+    }
+    if (!mSource && mVoiceTried && !mPaused && LLAudioEngine_SoLoud::getSoloud())
+    {
+        // The mixer gave no voice: only a live voice advances the envelope, so the fade cannot finish. Failed
+        // makes the caller stop this stream and go on; update() keeps trying to get a voice meanwhile.
+        return AudioFadeResult::Failed;
     }
     return mStream->fadeDone.load(std::memory_order_acquire) == mFadeSerial ? AudioFadeResult::Complete
                                                                              : AudioFadeResult::Pending;
@@ -577,7 +595,7 @@ void LLStreamingAudio_SoLoud::onStreamStatus(const std::string& artist, const st
 {
     if (mStatusUrl != status_url)
     {
-        LL_INFOS("StreamMetadata") << "Using stream status endpoint " << status_url << LL_ENDL;
+        LL_INFOS("StreamMetadata") << "Using stream status endpoint " << llmusic::loggableUrl(status_url) << LL_ENDL;
         mStatusUrl = status_url;
     }
     mStatusProbeFails = 0;
