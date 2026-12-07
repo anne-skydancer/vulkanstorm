@@ -852,8 +852,8 @@ bool LLFloaterPreference::postBuild()
     // </FS:Ansariel>
 
     // <FS:Ansariel> Disable options only available on Windows and not on other platforms
-#ifndef LL_SOLOUD
-    // The speaker layout drives SoLoud's output (Windows and Linux)
+#if !defined(LL_SOLOUD) && !LL_WINDOWS
+    // The speaker layout drives SoLoud's output (Windows and Linux) and, on Windows, the VLC speaker fill
     childSetVisible("FSMusicSpatialSound", false);
     childSetVisible("spatial_sound_label", false);
 #endif
