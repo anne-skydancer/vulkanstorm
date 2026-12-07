@@ -33,8 +33,8 @@ as `licenses/soloud.txt` and `licenses/soloud-miniaudio.txt`.
 ## Behavior
 
 Parcel music is played by SoLoud (`LLStreamingAudio_SoLoud`, `llmusic*.{h,cpp}`); the VLC media plugin
-is for media-on-a-prim and parcel video only. `UseMediaPluginsForStreamingAudio` no longer selects VLC for music
-in a SoLoud build. Voice has separate device-routing behavior from the sound-effects output selector.
+is for media-on-a-prim (object media and video) only. The setting `UseMediaPluginsForStreamingAudio`, the
+VLC PCM music bridge and the VLC speaker-fill module were removed. Voice has separate device-routing behavior from the sound-effects output selector.
 
 Music pipeline: a curl worker (https with normal certificate checks, `ICY 200 OK` accepted, LLProxy) feeds an ICY
 metadata demultiplexer, a decoder (libvorbisfile with chained Ogg, or dr_mp3) and a resampler to the device rate

@@ -798,7 +798,7 @@
              left_pad="0"
              top_delta="-4"
              width="180"
-             tool_tip="Speaker layout of sound effects and ambient sound, applied at once. Automatic uses the layout of your sound device. A layout the device does not have plays as the largest smaller layout it has (for example 5.1 on headphones plays stereo). Positioned sounds never use the subwoofer. Parcel music (played by VLC on Windows) takes the layout at the next stream start; Automatic and Quad leave it unchanged. Builds without SoLoud use it for that music only."">
+             tool_tip="Speaker layout of sound effects, ambient sound and parcel music, applied at once. Automatic uses the layout of your sound device. A layout the device does not have plays as the largest smaller layout it has (for example 5.1 on headphones plays stereo). Positioned sounds never use the subwoofer."">
                <combo_box.item label="Automatic (as the device)" name="automatic" value="-1" />
                <combo_box.item label="Stereo" name="stereo" value="0" />
                <combo_box.item label="2.1" name="surround_21" value="21" />

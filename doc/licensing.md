@@ -14,9 +14,8 @@ licence files in `packages/LICENSES/` of a local build.
 ## This line: `vkstorm-release`
 
 Audited on `vkstorm-devel` and re-checked against this line's own `autobuild.xml`
-and CI configure line (2026-11-08). The configure options are devel's. The one
-package difference: the `vlc-speakerfill` package is not in this line's
-`autobuild.xml`.
+and CI configure line (2026-11-08). The configure options are devel's. There is
+no package difference from that audit now that the VLC speaker-fill module is removed.
 The CI builds configure `USE_NEOJ2K=ON`: neo-j2k is the J2C codec on this line (`doc/neoj2k.md`), as OpenJPEG
 remains the `USE_NEOJ2K=OFF` build.
 
@@ -129,7 +128,7 @@ installer-contents check of CI requires them.
 | Component | Licence | Status | Notes |
 |---|---|---|---|
 | SLPlugin + `media_plugin_cef` (Dullahan, CEF, Chromium) | Dullahan MIT (upstream `secondlife/dullahan` LICENSE.txt, "Copyright (c) 2016, Linden Research, Inc."), CEF BSD-3-Clause, Chromium BSD-3-Clause with many permissive and LGPL parts | separate, OK | own process; SLPlugin itself is Linden Lab code. The FFmpeg inside Chromium is LGPL, compatible |
-| SLPlugin + `media_plugin_libvlc`, VLC 3.0.21 (devel only: the Vulkanstorm speaker-fill VLC module) | libVLC LGPL-2.1-or-later; VLC modules LGPL-2.1+ and GPL-2.0-or-later; speaker-fill module LGPL-2.1-or-later ([3p-vlc-speakerfill](https://github.com/anne-skydancer/3p-vlc-speakerfill)) | separate, OK | GPL-2.0-or-later modules are GPL-3-compatible; the plugin process that loads them is under GPL terms. See finding 2 |
+| SLPlugin + `media_plugin_libvlc`, VLC 3.0.21 (object and video media only) | libVLC LGPL-2.1-or-later; VLC modules LGPL-2.1+ and GPL-2.0-or-later | separate, OK | GPL-2.0-or-later modules are GPL-3-compatible; the plugin process that loads them is under GPL terms. See finding 2 |
 | Inno Setup installer (Windows) | Inno Setup License | separate | the installer program, not the viewer |
 
 ### Off in our builds (would need review before enabling)
@@ -176,8 +175,7 @@ time, so it links OpenSSL 3.5 as part of the viewer.
 [3p-openjpeg](https://github.com/anne-skydancer/3p-openjpeg),
 [3p-neoj2k](https://github.com/anne-skydancer/3p-neoj2k),
 [3p-soloud](https://github.com/anne-skydancer/3p-soloud),
-[3p-mesazink](https://github.com/anne-skydancer/3p-mesazink) and
-[3p-vlc-speakerfill](https://github.com/anne-skydancer/3p-vlc-speakerfill)
+[3p-mesazink](https://github.com/anne-skydancer/3p-mesazink)
 carry their upstream licences (curl, Apache-2.0, BSD-2-Clause, Zlib, MIT,
 LGPL-2.1-or-later); they are not relicensed and stay listed in the tables
 above.
@@ -280,15 +278,8 @@ take them under the GPL, version 3 or later.
   `llsoloud_adapter_test.cpp`; `indra/llcommon/tests/lltrace_compile_test.cpp`;
   `indra/llinventory/tests/llinventory_runtime_test.cpp`;
   `indra/llwindow/lllinuxzink.h`, `tests/linux_zink_loader_test.cpp`;
-  `indra/media_plugins/libvlc/llvlcaudio.*`, `llvlcaudiobridge.*`,
-  `llvlcendpoint.h`, `llvlcspeakerfillconfig.*`, `llvlcwasapi.h`,
-  `prepare_miniaudio.cmake`, `tests/*`;
   `indra/newview/llgraphicsidentity.h`,
-  `indra/newview/tests/llviewermedia_audio_test.cpp`;
   `scripts/tests/fixtures/*.cpp`.
-- `indra/media_plugins/libvlc/vlc_speakerfill.cpp`: a VLC module, shipped
-  with its source under LGPL-2.1 (`COPYING.LIB`); keep it compatible with
-  VLC's LGPL-2.1-or-later.
 - Added by Vulkanstorm but with a Firestorm or Linden Lab header:
   `indra/llaudio/llaudioengine_soloud.*`, `lllistener_soloud.*`
   ("Firestorm Viewer Project"), `indra/llui/llmarkdown.*` and its test

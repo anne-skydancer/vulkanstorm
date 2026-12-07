@@ -19,7 +19,7 @@
 
 // Without plugins.dat, libvlc_new() opens every plugin DLL of the plugins
 // directory (about 370) to read its descriptor, and Windows scans each one
-// the first time it is loaded: the parcel music then takes half a minute or
+// the first time it is loaded: the media then takes half a minute or
 // more to start after a fresh install or build. With the cache, libvlc reads
 // the descriptors from the file and loads a module only when it is used.
 //
