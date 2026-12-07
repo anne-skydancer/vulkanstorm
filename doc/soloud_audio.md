@@ -51,8 +51,17 @@ pinned library's repeated-init mixer-table leak without changing the package.
 Independent media-stream updates continue even when effects output is unavailable.
 
 Wind target values cross to the callback atomically; scratch storage is bounded
-and preallocated. Native output rates and 1/2/4/6/8-channel layouts are negotiated
-by the package. The adapter maps 7.1 spatial back/side positions to Windows order.
+and preallocated. Native output rates are negotiated by the package.
+
+Speaker layout: `FSMusicSpatialSound` (-1 Automatic, the default; 0 Stereo, 21 2.1, 40 Quad,
+41 4.1, 51 5.1, 71 7.1) is the channel count SoLoud is asked for (0, 2, 3, 4, 5, 6, 8). The
+package (revision 7) picks the largest layout not larger than the request that the device has,
+routes SoLoud's channels to the device's speakers by position and keeps positioned sounds off the
+subwoofer; the viewer only passes the count and logs what the package opened (`Speaker layout:`).
+A change restarts the backend under the device mutex exactly like a device change, with restore
+on failure. SoLoud's global volume stays 1: the master gain and the mutes are applied per voice
+(`getVoiceMasterGain`), so a voice can be exempt from the progress-screen mute while still obeying
+the user mute (`setProgressMuteExemptVoice`; the parcel music stream will use it).
 Listener/source velocities, Doppler settings and changing rolloff are forwarded.
 The archived short PCM endpoint ramps and stop fades are retained; audible
 quality, especially moving-source Doppler, still requires physical acceptance.
@@ -63,7 +72,7 @@ On Windows/Cygwin, run `bash scripts/validate_soloud.sh` from this worktree.
 The runner sources the canonical RelWithDebInfo build variables below
 `LOCALAPPDATA/VulkanStorm/fs-build-variables` (override with
 `FS_BUILD_VARIABLES_DIR`), configures the default without `--openal`, builds/runs
-`llsoloud_adapter_test`, builds `llvk_ui_shaders`, then `vulkanstorm-bin`.
+`INTEGRATION_TEST_llsoloud_adapter` (the build runs it), builds `llvk_ui_shaders`, then `vulkanstorm-bin`.
 It never launches the viewer or builds an installer.
 
 The configure-only matrix exercises the real backend CMake modules with package
@@ -73,7 +82,7 @@ This is selection evidence, not an FMOD/OpenAL link or runtime test.
 Autobuild presets no longer inject FMOD/OpenAL selections; direct-CMake presets
 reset to SoLoud. Override both `USE_SOLOUD=OFF` and the optional backend flag when
 using a direct-CMake preset to select another engine.
-The headless adapter test opens only SoLoud's null backend at 2/6/8 channels.
+The headless adapter test (`INTEGRATION_TEST_llsoloud_adapter`, built with `LL_TESTS`) opens only SoLoud's null backend, at 1-6 and 8 channels.
 Prior dependency callback bounds tests, including 32769 frames, remain applicable:
 the published package and callback were not modified by this migration.
 

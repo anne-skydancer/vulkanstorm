@@ -581,7 +581,7 @@ void audio_update_volume(bool force_update)
         }
 
         bool progress_view_visible = gViewerWindow->getShowProgress();
-        gAudiop->setMuted(mute_audio || progress_view_visible);
+        gAudiop->setMuted(mute_audio, progress_view_visible);
 
         //Play any deferred sounds when unmuted
         if(!gAudiop->getMuted())

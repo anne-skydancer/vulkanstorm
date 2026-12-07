@@ -1737,11 +1737,11 @@
             <key>archive</key>
             <map>
               <key>hash</key>
-              <string>73236d8dd12ab0aa8c3a93c81765fe4ad5da837d32609c05c45f5f3e7a584cad</string>
+              <string>a9d3ef7078250530d897521ed97c84d726879cda9063e23e21542b7651e996ec</string>
               <key>hash_algorithm</key>
               <string>sha256</string>
               <key>url</key>
-              <string>https://github.com/anne-skydancer/3p-soloud/releases/download/v202002-e82fd32c1f-5/soloud-202002.e82fd32c1f.vulkanstorm5-linux64-42293956310.tar.zst</string>
+              <string>https://github.com/anne-skydancer/3p-soloud/releases/download/v202002-e82fd32c1f-7/soloud-202002.e82fd32c1f.vulkanstorm7-linux64-47826985273.tar.zst</string>
             </map>
             <key>name</key>
             <string>linux64</string>
@@ -1751,11 +1751,11 @@
             <key>archive</key>
             <map>
               <key>hash</key>
-              <string>bc1578c01cba6ac2585d3984eac890ad5c2d43a5e967acdb020450551dc49735</string>
+              <string>163cb99c243122f19139b95200541a3f70fd837ca9f1e9b4dac13968b110d998</string>
               <key>hash_algorithm</key>
               <string>sha256</string>
               <key>url</key>
-              <string>https://github.com/anne-skydancer/3p-soloud/releases/download/v202002-e82fd32c1f-5/soloud-202002.e82fd32c1f.vulkanstorm5-windows64-42293956310.tar.zst</string>
+              <string>https://github.com/anne-skydancer/3p-soloud/releases/download/v202002-e82fd32c1f-7/soloud-202002.e82fd32c1f.vulkanstorm7-windows64-47826985273.tar.zst</string>
             </map>
             <key>name</key>
             <string>windows64</string>
@@ -1768,7 +1768,7 @@
         <key>copyright</key>
         <string>Copyright (c) 2013-2020 Jari Komppa</string>
         <key>version</key>
-        <string>202002.e82fd32c1f.vulkanstorm5</string>
+        <string>202002.e82fd32c1f.vulkanstorm7</string>
         <key>name</key>
         <string>soloud</string>
         <key>canonical_repo</key>

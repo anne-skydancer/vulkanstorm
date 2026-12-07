@@ -78,6 +78,11 @@ if( TARGET ll::fmodstudio )
 endif()
 if( TARGET ll::soloud )
     target_link_libraries( llaudio ll::soloud )
-    add_executable(llsoloud_adapter_test EXCLUDE_FROM_ALL tests/llsoloud_adapter_test.cpp)
-    target_link_libraries(llsoloud_adapter_test PRIVATE llaudio)
 endif()
+
+# tests
+if (LL_TESTS AND TARGET ll::soloud)
+    include(LLAddBuildTest)
+    # Headless: SoLoud's null backend, no sound device
+    LL_ADD_INTEGRATION_TEST(llsoloud_adapter "" "llaudio;llcommon")
+endif ()

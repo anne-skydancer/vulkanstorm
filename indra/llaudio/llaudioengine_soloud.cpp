@@ -29,9 +29,13 @@
 #include "llaudioengine_soloud.h"
 #include "lllistener_soloud.h"
 #include "llwindgen.h"
+#include "soloud_speaker_layout.h"
 
 #include <array>
 #include <atomic>
+#include <sstream>
+#include <string>
+#include <vector>
 
 // Declarations only; the implementation lives in SoLoud's miniaudio backend
 #include "miniaudio.h"
@@ -163,14 +167,119 @@ LLAudioEngine_SoLoud::~LLAudioEngine_SoLoud()
 {
 }
 
-bool LLAudioEngine_SoLoud::startBackend(unsigned int backend, unsigned int channels)
+// Stored FSMusicSpatialSound values: -1 Automatic, 0 Stereo, 21 2.1, 40 Quad, 41 4.1, 51 5.1, 71 7.1
+//static
+unsigned int LLAudioEngine_SoLoud::channelsForLayout(S32 layout)
+{
+    switch (layout)
+    {
+    case 0:  return 2;
+    case 21: return 3;
+    case 40: return 4;
+    case 41: return 5;
+    case 51: return 6;
+    case 71: return 8;
+    default: return 0; // -1 and anything unknown: as the device
+    }
+}
+
+// What the package opened for the requested count, for the log (one line per device open)
+void LLAudioEngine_SoLoud::logSpeakerLayout() const
+{
+    SoLoud::SoloudSpeakerLayout layout;
+    if (!SoLoud::soloud_get_speaker_layout(&layout))
+    {
+        return; // no MiniAudio device (null backend)
+    }
+
+    auto layout_name = [](unsigned int channels) -> const char*
+    {
+        switch (channels)
+        {
+        case 1: return "mono";
+        case 2: return "stereo";
+        case 3: return "2.1";
+        case 4: return "quad";
+        case 5: return "4.1";
+        case 6: return "5.1";
+        case 8: return "7.1";
+        default: return "?";
+        }
+    };
+    // miniaudio's MA_CHANNEL_* values
+    auto channel_name = [](unsigned int value) -> std::string
+    {
+        switch (value)
+        {
+        case 0: return "NONE";
+        case 1: return "MONO";
+        case 2: return "FL";
+        case 3: return "FR";
+        case 4: return "FC";
+        case 5: return "LFE";
+        case 6: return "BL";
+        case 7: return "BR";
+        case 8: return "FLC";
+        case 9: return "FRC";
+        case 10: return "BC";
+        case 11: return "SL";
+        case 12: return "SR";
+        case 13: return "TC";
+        case 14: return "TFL";
+        case 15: return "TFC";
+        case 16: return "TFR";
+        case 17: return "TBL";
+        case 18: return "TBC";
+        case 19: return "TBR";
+        default: return "AUX" + std::to_string(value >= 20 ? value - 20 : value);
+        }
+    };
+
+    std::ostringstream device;
+    const unsigned int device_channels = llmin(layout.deviceChannels, 32u);
+    for (unsigned int i = 0; i < device_channels; ++i)
+    {
+        device << (i ? " " : "") << channel_name(layout.deviceMap[i]);
+    }
+
+    // SoLoud's channel order per count; rears or sides driven by the other pair are reported
+    static const unsigned char kFL = 2, kFR = 3, kFC = 4, kLFE = 5, kBL = 6, kBR = 7, kSL = 11, kSR = 12;
+    std::vector<unsigned char> wanted;
+    switch (layout.channels)
+    {
+    case 4: wanted = {kFL, kFR, kBL, kBR}; break;
+    case 5: wanted = {kFL, kFR, kLFE, kBL, kBR}; break;
+    case 6: wanted = {kFL, kFR, kFC, kLFE, kBL, kBR}; break;
+    case 8: wanted = {kFL, kFR, kFC, kLFE, kBL, kBR, kSL, kSR}; break;
+    default: break;
+    }
+    bool rears_on_sides = false;
+    bool sides_on_rears = false;
+    for (size_t i = 0; i < wanted.size() && i < 8; ++i)
+    {
+        const unsigned int device_channel = layout.route[i];
+        const unsigned int got = device_channel < 32 ? layout.deviceMap[device_channel] : 0;
+        rears_on_sides |= (wanted[i] == kBL || wanted[i] == kBR) && (got == kSL || got == kSR);
+        sides_on_rears |= (wanted[i] == kSL || wanted[i] == kSR) && (got == kBL || got == kBR);
+    }
+
+    LL_INFOS("Audio") << "Speaker layout: requested "
+                      << (layout.requested ? layout_name(layout.requested) : "automatic")
+                      << ", device " << device.str()
+                      << ", using " << layout_name(layout.channels)
+                      << (rears_on_sides ? " (rears on the side speakers)" : "")
+                      << (sides_on_rears ? " (sides on the rear speakers)" : "")
+                      << LL_ENDL;
+}
+
+bool LLAudioEngine_SoLoud::startBackend()
 {
     sBackendReady = false;
     SoLoud::result res = sSoloud->init(SoLoud::Soloud::CLIP_ROUNDOFF,
-                                       backend,
+                                       mBackendId,
                                        SoLoud::Soloud::AUTO,
                                        SoLoud::Soloud::AUTO,
-                                       channels);
+                                       mRequestedChannels);
     if (res != SoLoud::SO_NO_ERROR)
     {
         LL_WARNS() << "LLAudioEngine_SoLoud backend init failed: " << res << LL_ENDL;
@@ -180,15 +289,14 @@ bool LLAudioEngine_SoLoud::startBackend(unsigned int backend, unsigned int chann
     // Enough active voices for all engine channels plus wind and headroom
     sSoloud->setMaxActiveVoiceCount(64);
 
-    if (sSoloud->getBackendChannels() == 8)
-    {
-        sSoloud->setSpeakerPosition(4, 2.f, 0.f, -1.f);
-        sSoloud->setSpeakerPosition(5, -2.f, 0.f, -1.f);
-        sSoloud->setSpeakerPosition(6, 2.f, 0.f, 0.f);
-        sSoloud->setSpeakerPosition(7, -2.f, 0.f, 0.f);
-    }
-    sSoloud->setGlobalVolume(llmax(mInternalGain, 0.f));
+    // The package sets the speaker positions from the device's own map. The master gain is
+    // applied per voice (onVoiceGainStateChanged), so the global volume stays 1.
+    sSoloud->setGlobalVolume(1.f);
+    mExemptVoice = 0;
+    mAppliedWindGain = -1.f;
+    mAppliedExemptGain = -1.f;
     sBackendReady = true;
+    logSpeakerLayout();
     mListenerp->commitDeferredChanges();
 
     return true;
@@ -349,7 +457,60 @@ void LLAudioEngine_SoLoud::setDevice(const LLUUID& device_uuid)
 }
 // </FS:Ansariel>
 
-bool LLAudioEngine_SoLoud::reinitBackend(unsigned int backend, unsigned int channels)
+// The stored FSMusicSpatialSound value; applied at once through the same restart as a device change
+//virtual
+void LLAudioEngine_SoLoud::setSpeakerLayout(S32 layout)
+{
+    const unsigned int channels = channelsForLayout(layout);
+    if (!sSoloud)
+    {
+        mRequestedChannels = channels; // before init(): the first open uses it
+        return;
+    }
+    applyRequestedChannels(channels);
+}
+
+void LLAudioEngine_SoLoud::applyRequestedChannels(unsigned int channels)
+{
+    mWantedChannels = channels;
+    if (sBackendReady && channels == mRequestedChannels)
+    {
+        mLayoutChangePending = false;
+        return;
+    }
+
+    try
+    {
+        // Same device mutex as setDevice and WebRTC voice
+        std::unique_lock<std::timed_mutex> lock(gAudioDeviceMutex, std::chrono::seconds(1));
+        if (!lock.owns_lock())
+        {
+            LL_WARNS() << "Could not access the audio device mutex; speaker layout change deferred" << LL_ENDL;
+            mLayoutChangePending = true;
+            mLayoutRetryTimer.reset();
+            return;
+        }
+        mLayoutChangePending = false;
+        const unsigned int previous = mRequestedChannels;
+        mRequestedChannels = channels;
+        if (!reinitBackend())
+        {
+            LL_WARNS() << "Requested speaker layout failed; restoring the previous layout" << LL_ENDL;
+            mRequestedChannels = previous;
+            if (!reinitBackend())
+            {
+                LL_WARNS() << "Previous speaker layout could not be restored; audio unavailable" << LL_ENDL;
+            }
+            return;
+        }
+    }
+    catch (const std::exception& e)
+    {
+        LL_WARNS() << "Exception during speaker layout change: " << e.what() << LL_ENDL;
+    }
+}
+
+bool LLAudioEngine_SoLoud::reinitBackend()
 {
     cleanupWind();
 
@@ -376,7 +537,7 @@ bool LLAudioEngine_SoLoud::reinitBackend(unsigned int backend, unsigned int chan
     sSoloud = nullptr;
     sSoloud = new SoLoud::Soloud();
 
-    if (!startBackend(backend, channels))
+    if (!startBackend())
     {
         return false;
     }
@@ -447,6 +608,10 @@ void LLAudioEngine_SoLoud::idle()
     {
         setDevice(mRequestedDeviceUUID);
     }
+    if (mLayoutChangePending && mLayoutRetryTimer.getElapsedTimeF32() > 1.f)
+    {
+        applyRequestedChannels(mWantedChannels);
+    }
     if (mDeviceListTimer.getElapsedTimeF32() > 5.f)
     {
         mDeviceListTimer.reset();
@@ -494,12 +659,50 @@ LLAudioChannel *LLAudioEngine_SoLoud::createChannel()
 
 void LLAudioEngine_SoLoud::setInternalGain(F32 gain)
 {
+    // The master gain is applied per voice (onVoiceGainStateChanged); the global volume stays 1
     if (sBackendReady)
     {
-        LL_DEBUGS("AudioDebug") << "SoLoud global volume -> " << gain
+        LL_DEBUGS("AudioDebug") << "SoLoud master gain -> " << gain
                                 << " (muted=" << mMuted << "), active voices: "
                                 << sSoloud->getActiveVoiceCount() << LL_ENDL;
-        sSoloud->setGlobalVolume(gain);
+    }
+}
+
+void LLAudioEngine_SoLoud::setProgressMuteExemptVoice(SoLoud::handle voice)
+{
+    mExemptVoice = voice;
+    mAppliedExemptGain = -1.f;
+    onVoiceGainStateChanged();
+}
+
+// Called from setMasterGain/setMuted (main thread, possibly every frame): pushes only real changes
+void LLAudioEngine_SoLoud::onVoiceGainStateChanged()
+{
+    if (!sBackendReady || !sSoloud)
+    {
+        return;
+    }
+
+    for (U32 i = 0; i < LL_MAX_AUDIO_CHANNELS; ++i)
+    {
+        if (mChannels[i])
+        {
+            ((LLAudioChannelSoLoud*)mChannels[i])->refreshGain();
+        }
+    }
+
+    const F32 gain = getVoiceMasterGain(false);
+    if (mWindHandle && gain != mAppliedWindGain)
+    {
+        sSoloud->setVolume(mWindHandle, gain);
+        mAppliedWindGain = gain;
+    }
+
+    const F32 exempt_gain = getVoiceMasterGain(true);
+    if (mExemptVoice && exempt_gain != mAppliedExemptGain)
+    {
+        sSoloud->setVolume(mExemptVoice, exempt_gain);
+        mAppliedExemptGain = exempt_gain;
     }
 }
 
@@ -513,7 +716,8 @@ bool LLAudioEngine_SoLoud::initWind()
     if (!mWindSource)
     {
         mWindSource = new LLSoLoudWindSource();
-        mWindHandle = sSoloud->play(*mWindSource, 1.0f);
+        mAppliedWindGain = getVoiceMasterGain(false);
+        mWindHandle = sSoloud->play(*mWindSource, mAppliedWindGain);
         sSoloud->setProtectVoice(mWindHandle, true);
     }
 
@@ -527,6 +731,7 @@ void LLAudioEngine_SoLoud::cleanupWind()
         sSoloud->stop(mWindHandle);
     }
     mWindHandle = 0;
+    mAppliedWindGain = -1.f;
 
     delete mWindSource;
     mWindSource = nullptr;
@@ -602,7 +807,7 @@ void LLAudioChannelSoLoud::applyVoiceParams()
         return;
     }
 
-    F32 gain = mCurrentSourcep->getGain() * getSecondaryGain();
+    F32 gain = mCurrentSourcep->getGain() * getSecondaryGain() * gAudiop->getVoiceMasterGain();
     if (gain != mLastGain)
     {
         soloud->setVolume(mHandle, gain);
@@ -630,7 +835,7 @@ void LLAudioChannelSoLoud::startVoicePaused()
         return;
     }
 
-    F32 gain = mCurrentSourcep->getGain() * getSecondaryGain();
+    F32 gain = mCurrentSourcep->getGain() * getSecondaryGain() * gAudiop->getVoiceMasterGain();
 
     if (mCurrentSourcep->isForcedPriority())
     {
