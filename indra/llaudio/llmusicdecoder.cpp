@@ -8,6 +8,8 @@
 
 #include "vorbis/vorbisfile.h"
 
+#include "llmusicparse.h"
+
 // The same two options the SoLoud package compiled dr_mp3 with (drmp3d_sample_t must agree)
 #ifndef DR_MP3_FLOAT_OUTPUT
 #define DR_MP3_FLOAT_OUTPUT
@@ -16,6 +18,10 @@
 #define DR_MP3_NO_STDIO
 #endif
 #include "dr_mp3.h"
+
+// drmp3dec_decode_frame takes a void* and writes float samples only because the SoLoud package built dr_mp3 with
+// DR_MP3_FLOAT_OUTPUT (the defines above must match its build). llmusic_pipeline_test decodes the MP3 fixture
+// and checks the level of the tone, which would be wrong with 16-bit output.
 
 namespace llmusic
 {
@@ -167,8 +173,8 @@ public:
             {
                 const char* artist = vorbis_comment_query(comments, "ARTIST", 0);
                 const char* title = vorbis_comment_query(comments, "TITLE", 0);
-                mPending.artist = artist ? artist : "";
-                mPending.title = title ? title : "";
+                mPending.artist = artist ? tagText(artist) : std::string();
+                mPending.title = title ? tagText(title) : std::string();
             }
             mHasPending = true;
         }
@@ -229,8 +235,8 @@ public:
         }
         for (int attempt = 0; attempt < 64; ++attempt)
         {
-            // minimp3 takes a frame only when it sees the frame and the next header: it does not say "more
-            // bytes please", it skips what it cannot place. Keep a few frames buffered unless the data ended.
+            // minimp3 places a frame only when it sees it and the next header, and a call that cannot place one
+            // resets its decoder state (the bit reservoir): never call it with a short buffer unless the data ended.
             while (mEnd - mPos < LOW_WATER && !mSourceDone)
             {
                 refill();

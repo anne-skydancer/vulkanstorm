@@ -356,6 +356,36 @@ std::string toUtf8(const std::string& text)
     return isValidUtf8(text) ? text : windows1252ToUtf8(text);
 }
 
+std::string loggableUrl(const std::string& url)
+{
+    std::string result = url.substr(0, url.find_first_of("?#"));
+    const size_t scheme = result.find("://");
+    const size_t authority = scheme == std::string::npos ? 0 : scheme + 3;
+    const size_t end = result.find('/', authority);
+    const size_t at = result.rfind('@', end == std::string::npos ? std::string::npos : end);
+    if (at != std::string::npos && at >= authority)
+    {
+        result.erase(authority, at + 1 - authority);
+    }
+    return result;
+}
+
+std::string tagText(const std::string& text)
+{
+    const size_t LIMIT = 1024;
+    std::string result = toUtf8(text);
+    if (result.size() > LIMIT)
+    {
+        size_t cut = LIMIT;
+        while (cut > 0 && (static_cast<unsigned char>(result[cut]) & 0xC0) == 0x80)
+        {
+            --cut; // not in the middle of a character
+        }
+        result.resize(cut);
+    }
+    return result;
+}
+
 void splitArtistTitle(const std::string& text, std::string& artist, std::string& title)
 {
     const size_t separator = text.find(" - ");

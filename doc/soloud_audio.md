@@ -66,7 +66,7 @@ package (revision 7) picks the largest layout not larger than the request that t
 routes SoLoud's channels to the device's speakers by position and keeps positioned sounds off the
 subwoofer; the viewer only passes the count and logs what the package opened (`Speaker layout:`).
 A change restarts the backend under the device mutex exactly like a device change, with restore
-on failure. SoLoud's global volume stays 1: the master gain and the mutes are applied per voice
+on failure; the music voice is dropped first and recreated on the same stream afterwards. SoLoud's global volume stays 1: the master gain and the mutes are applied per voice
 (`getVoiceMasterGain`), so a voice can be exempt from the progress-screen mute while still obeying
 the user mute (`setProgressMuteExemptVoice`; the parcel music stream uses it). The exempt voice gets only
 the user-mute factor (0 or 1) from the engine: the viewer already passes master x music x fade to the
@@ -97,5 +97,5 @@ the published package and callback were not modified by this migration.
 
 Physical acceptance remains required for output selection, duplicate device names,
 unplug/replug and voice contention, stereo/surround directionality, motion/Doppler,
-mute/category gains, wind, queued/synchronized looping, and VLC stream metadata.
+mute/category gains, wind, queued/synchronized looping, and the parcel music (starts, fades, titles, a device change while it plays).
 No physical audio device or viewer is launched by these checks.

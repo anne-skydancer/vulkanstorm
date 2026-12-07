@@ -126,6 +126,14 @@ namespace tut
                 "euro, quotes, dash, trade mark");
         require(toUtf8("caf\xC3\xA9") == "caf\xC3\xA9", "utf-8 stays");
         require(toUtf8("Beyonc\xE9 - Halo") == "Beyonc\xC3\xA9 - Halo", "Windows-1252 becomes utf-8");
+        require(tagText("caf\xE9") == "caf\xC3\xA9" && tagText("plain") == "plain", "a tag is utf-8");
+        // A long tag is cut at 1024 bytes, never inside a character (the e-acute starts at byte 1023)
+        const std::string long_tag = std::string(1023, 'a') + "\xC3\xA9" + std::string(100, 'b');
+        require(tagText(long_tag) == std::string(1023, 'a'), "cut before a character that would not fit");
+        require(tagText(std::string(5000, 'x')).size() == 1024, "capped");
+        require(loggableUrl("http://u:p@host:8000/a/b.mp3?token=1#f") == "http://host:8000/a/b.mp3", "no secrets in the log");
+        require(loggableUrl("https://host/x") == "https://host/x" && loggableUrl("host/a@b") == "host/a@b" &&
+                    loggableUrl("http://h/p@q?x") == "http://h/p@q", "an @ in the path stays");
     }
 
     template<> template<>

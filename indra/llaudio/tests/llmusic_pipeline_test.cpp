@@ -272,9 +272,6 @@ namespace tut
         require(sniffFormat(junk, 6, "audio/mpeg") == Format::Mp3 && sniffFormat(junk, 6, "audio/aac") == Format::Aac,
                 "the type decides when the bytes do not");
         require(sniffFormat(nullptr, 0, "") == Format::Unknown, "nothing");
-        require(isSupported(Format::Mp3) && isSupported(Format::OggVorbis) && !isSupported(Format::Aac) &&
-                    !isSupported(Format::OggOpus) && !isSupported(Format::Flac),
-                "what plays");
     }
 
     // The ICY demultiplexer gives the same audio and blocks however the bytes are cut

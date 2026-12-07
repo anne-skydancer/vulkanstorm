@@ -27,6 +27,8 @@ enum class PlaylistKind { None, Pls, M3u, Hls };
 // By the response's media type or the URL's extension; the body decides HLS (#EXT-X-)
 PlaylistKind classifyPlaylist(const std::string& content_type, const std::string& url);
 bool looksLikeHls(const std::string& body);
+// A URL for the log: without user name and password, query and fragment
+std::string loggableUrl(const std::string& url);
 // The http and https entries in playlist order (.pls sorted by the FileN number)
 std::vector<std::string> parsePlaylist(const std::string& body);
 
@@ -39,6 +41,8 @@ bool isValidUtf8(const std::string& text);
 std::string windows1252ToUtf8(const std::string& text);
 // UTF-8 as it is, otherwise decoded as Windows-1252
 std::string toUtf8(const std::string& text);
+// Text of a tag as UTF-8 and at most 1024 bytes, cut at a character boundary
+std::string tagText(const std::string& text);
 // Split at the first " - "; without one the whole text is the title
 void splitArtistTitle(const std::string& text, std::string& artist, std::string& title);
 

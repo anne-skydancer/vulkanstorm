@@ -187,7 +187,7 @@ bool Pipeline::pump()
             if (parseStreamTitle(block, text))
             {
                 Title title;
-                splitArtistTitle(toUtf8(text), title.artist, title.title);
+                splitArtistTitle(tagText(text), title.artist, title.title);
                 mTitles.push_back(title);
             }
         }

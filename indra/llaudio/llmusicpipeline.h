@@ -23,7 +23,6 @@ enum class Format { Unknown, Mp3, OggVorbis, OggOpus, OggOther, Aac, Flac };
 const char* formatName(Format format);
 // The first bytes decide (at least 64 are wanted); the content type breaks a tie where the bytes are not enough
 Format sniffFormat(const uint8_t* data, size_t size, const std::string& content_type);
-inline bool isSupported(Format format) { return format == Format::Mp3 || format == Format::OggVorbis; }
 
 // Splits an ICY stream into audio bytes and metadata blocks. metaint 0: nothing to split.
 class IcyDemux

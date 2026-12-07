@@ -78,7 +78,8 @@ public:
 
     // The master gain is applied per voice (SoLoud's global volume stays 1), so a voice can be
     // exempt from the progress-screen mute. This voice follows getVoiceMasterGain(true): a factor of 1
-    // that the user mute turns to 0, and nothing else (its own gain carries master x music, applied once). The handle is dropped when the backend restarts.
+    // that the user mute turns to 0, and nothing else (its own gain carries master x music, applied once).
+    // The handle is dropped when the backend restarts.
     void setProgressMuteExemptVoice(SoLoud::handle voice);
 
     static SoLoud::Soloud* getSoloud() { return sBackendReady ? sSoloud : nullptr; }

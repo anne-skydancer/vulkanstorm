@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <system_error>
 
 #include <curl/curl.h>
 
@@ -21,6 +22,19 @@ const char* const LOG_TAG = "MusicStream";
 const size_t PLAYLIST_LIMIT = 64 * 1024;
 const int MAX_HOPS = 3;
 const int MAX_ATTEMPTS = 5;
+
+bool startsWithHttps(const std::string& url)
+{
+    static const char prefix[] = "https://";
+    for (size_t i = 0; i < sizeof(prefix) - 1; ++i)
+    {
+        if (i >= url.size() || std::tolower(static_cast<unsigned char>(url[i])) != prefix[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 // The viewer's curl is initialised before audio starts (LLAppCoreHttp::init). One easy handle in its own multi
 // handle, polled in slices of 20 ms so that a stop request is seen quickly.
@@ -68,7 +82,8 @@ public:
         curl_easy_setopt(mEasy, CURLOPT_FOLLOWLOCATION, 1L);
         curl_easy_setopt(mEasy, CURLOPT_MAXREDIRS, 5L);
         curl_easy_setopt(mEasy, CURLOPT_PROTOCOLS_STR, "http,https");
-        curl_easy_setopt(mEasy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+        // A redirect never leaves https for http: the first URL's scheme is the floor
+        curl_easy_setopt(mEasy, CURLOPT_REDIR_PROTOCOLS_STR, startsWithHttps(url) ? "https" : "http,https");
         curl_easy_setopt(mEasy, CURLOPT_FAILONERROR, 1L);
         curl_easy_setopt(mEasy, CURLOPT_NOSIGNAL, 1L);
         curl_easy_setopt(mEasy, CURLOPT_CONNECTTIMEOUT, 10L);
@@ -270,7 +285,17 @@ LLMusicSession::~LLMusicSession()
 
 void LLMusicSession::start()
 {
-    mThread = std::thread([this]() { run(); });
+    try
+    {
+        mThread = std::thread([this]() { run(); });
+    }
+    catch (const std::system_error& e)
+    {
+        LL_WARNS(LOG_TAG) << "Could not start the music thread: " << e.what() << LL_ENDL;
+        setState(State::Failed);
+        mStream->producerDone.store(true, std::memory_order_release);
+        mFinished.store(true, std::memory_order_release);
+    }
 }
 
 void LLMusicSession::takeTitles(std::vector<llmusic::Title>& titles)
@@ -342,14 +367,14 @@ void LLMusicSession::run()
             }
             if (attempts >= MAX_ATTEMPTS)
             {
-                LL_WARNS(LOG_TAG) << "Giving up on " << mConfig.url << " after " << attempts << " attempts" << LL_ENDL;
+                LL_WARNS(LOG_TAG) << "Giving up on " << llmusic::loggableUrl(mConfig.url) << " after " << attempts << " attempts" << LL_ENDL;
                 setState(State::Failed);
                 break;
             }
             setState(State::Reconnecting);
             const unsigned wait_ms = 1000u << attempts;
             ++attempts;
-            LL_INFOS(LOG_TAG) << "Reconnecting to " << mConfig.url << " in " << wait_ms / 1000 << " s" << LL_ENDL;
+            LL_INFOS(LOG_TAG) << "Reconnecting to " << llmusic::loggableUrl(mConfig.url) << " in " << wait_ms / 1000 << " s" << LL_ENDL;
             if (!sleepInterruptibly(wait_ms))
             {
                 break;
@@ -375,13 +400,13 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
     {
         if (hop > MAX_HOPS)
         {
-            LL_WARNS(LOG_TAG) << "Too many playlists in a row at " << mConfig.url << LL_ENDL;
+            LL_WARNS(LOG_TAG) << "Too many playlists in a row at " << llmusic::loggableUrl(mConfig.url) << LL_ENDL;
             return Outcome::Failed;
         }
         source.reset(new CurlSource(mStop, mConfig.caFile));
         if (!source->open(url))
         {
-            LL_WARNS(LOG_TAG) << "Could not start the transfer for " << url << LL_ENDL;
+            LL_WARNS(LOG_TAG) << "Could not start the transfer for " << llmusic::loggableUrl(url) << LL_ENDL;
             return Outcome::Failed;
         }
         const llmusic::ChunkSource::Status status = source->waitHeaders();
@@ -391,7 +416,7 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
         }
         if (status != llmusic::ChunkSource::Status::Data)
         {
-            LL_WARNS(LOG_TAG) << "Could not connect to " << url << ": " << curl_easy_strerror(source->result())
+            LL_WARNS(LOG_TAG) << "Could not connect to " << llmusic::loggableUrl(url) << ": " << curl_easy_strerror(source->result())
                               << " (HTTP " << source->httpStatus() << ")" << LL_ENDL;
             return permanentFailure(*source) ? Outcome::Failed : Outcome::Dropped;
         }
@@ -403,7 +428,7 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
         }
         if (kind == llmusic::PlaylistKind::Hls)
         {
-            LL_INFOS(LOG_TAG) << "The stream " << url << " is an HLS playlist; HLS does not play, so it stays silent" << LL_ENDL;
+            LL_INFOS(LOG_TAG) << "The stream " << llmusic::loggableUrl(url) << " is an HLS playlist; HLS does not play, so it stays silent" << LL_ENDL;
             return Outcome::Unsupported;
         }
 
@@ -416,6 +441,11 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
             {
                 return Outcome::Stopped;
             }
+            if (next == llmusic::ChunkSource::Status::Error)
+            {
+                LL_WARNS(LOG_TAG) << "The playlist " << llmusic::loggableUrl(url) << " was cut off; not using what arrived" << LL_ENDL;
+                return Outcome::Dropped;
+            }
             if (next != llmusic::ChunkSource::Status::Data)
             {
                 break;
@@ -423,22 +453,22 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
             body.append(reinterpret_cast<const char*>(chunk.data()), chunk.size());
             if (body.size() > PLAYLIST_LIMIT)
             {
-                LL_WARNS(LOG_TAG) << "The playlist " << url << " is larger than " << PLAYLIST_LIMIT << " bytes" << LL_ENDL;
+                LL_WARNS(LOG_TAG) << "The playlist " << llmusic::loggableUrl(url) << " is larger than " << PLAYLIST_LIMIT << " bytes" << LL_ENDL;
                 return Outcome::Failed;
             }
         }
         if (llmusic::looksLikeHls(body))
         {
-            LL_INFOS(LOG_TAG) << "The stream " << url << " is an HLS playlist; HLS does not play, so it stays silent" << LL_ENDL;
+            LL_INFOS(LOG_TAG) << "The stream " << llmusic::loggableUrl(url) << " is an HLS playlist; HLS does not play, so it stays silent" << LL_ENDL;
             return Outcome::Unsupported;
         }
         const std::vector<std::string> entries = llmusic::parsePlaylist(body);
         if (entries.empty())
         {
-            LL_WARNS(LOG_TAG) << "The playlist " << url << " has no http or https entry" << LL_ENDL;
+            LL_WARNS(LOG_TAG) << "The playlist " << llmusic::loggableUrl(url) << " has no http or https entry" << LL_ENDL;
             return Outcome::Failed;
         }
-        LL_INFOS(LOG_TAG) << "Playlist " << url << " -> " << entries[0] << LL_ENDL;
+        LL_INFOS(LOG_TAG) << "Playlist " << llmusic::loggableUrl(url) << " -> " << entries[0] << LL_ENDL;
         url = entries[0];
     }
 
@@ -454,13 +484,13 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
     case llmusic::Pipeline::OpenResult::Aborted:
         return Outcome::Stopped;
     case llmusic::Pipeline::OpenResult::Unsupported:
-        LL_INFOS(LOG_TAG) << "The stream " << url << " is " << llmusic::formatName(pipeline.format()) << " (content type '"
+        LL_INFOS(LOG_TAG) << "The stream " << llmusic::loggableUrl(url) << " is " << llmusic::formatName(pipeline.format()) << " (content type '"
                           << content_type << "'); only MP3 and Ogg Vorbis play, so it stays silent" << LL_ENDL;
         return Outcome::Unsupported;
     default:
         return Outcome::Dropped;
     }
-    LL_INFOS(LOG_TAG) << "Playing " << url << " as " << llmusic::formatName(pipeline.format())
+    LL_INFOS(LOG_TAG) << "Playing " << llmusic::loggableUrl(url) << " as " << llmusic::formatName(pipeline.format())
                       << (config.icyMetaInt ? ", with ICY metadata" : "") << LL_ENDL;
     const bool finite = source->finite();
 
@@ -486,7 +516,7 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
             }
             if (step == llmusic::Pipeline::Step::Error)
             {
-                LL_WARNS(LOG_TAG) << "Decoding " << url << " failed" << LL_ENDL;
+                LL_WARNS(LOG_TAG) << "Decoding " << llmusic::loggableUrl(url) << " failed" << LL_ENDL;
                 return Outcome::Dropped;
             }
             if (frames.empty())
@@ -494,7 +524,6 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
                 continue;
             }
             mAudioSinceConnect.store(true, std::memory_order_relaxed);
-            mHeardAudio.store(true, std::memory_order_release);
             setState(State::Streaming);
         }
         const size_t written = mStream->ring.write(frames.data() + offset * 2, frames.size() / 2 - offset);

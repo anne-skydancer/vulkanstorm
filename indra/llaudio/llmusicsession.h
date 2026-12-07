@@ -70,8 +70,6 @@ public:
     bool finished() const { return mFinished.load(std::memory_order_acquire); }
 
     State state() const { return static_cast<State>(mState.load(std::memory_order_acquire)); }
-    // Frames were decoded at least once in this session
-    bool heardAudio() const { return mHeardAudio.load(std::memory_order_acquire); }
     // Titles that arrived since the last call, oldest first (any thread; the mailbox lock is tiny)
     void takeTitles(std::vector<llmusic::Title>& titles);
     bool hasTitles() const { return mHasTitles.load(std::memory_order_acquire); }
@@ -91,7 +89,6 @@ private:
     std::atomic<bool> mStop{false};
     std::atomic<bool> mFinished{false};
     std::atomic<int> mState{static_cast<int>(State::Connecting)};
-    std::atomic<bool> mHeardAudio{false};
     std::atomic<bool> mAudioSinceConnect{false};
     std::atomic<bool> mHasTitles{false};
     std::mutex mMailboxMutex;
