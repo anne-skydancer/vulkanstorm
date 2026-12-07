@@ -293,10 +293,13 @@ namespace tut
         require(LLSoLoudTestAccess::requestedChannels(engine) == 6, "failed layout restores the previous one");
         require(engine.getSoloud() && engine.getSoloud()->getBackendChannels() == 6, "previous layout reopened");
 
-        engine.setSpeakerLayout(-1);
-        require(LLSoLoudTestAccess::requestedChannels(engine) == 0, "Automatic requests 0");
         engine.shutdown();
         gAudiop = nullptr;
+
+        // Automatic requests 0 (the null backend itself cannot open 0 channels, so only the request is checked)
+        LLAudioEngine_SoLoud automatic;
+        automatic.setSpeakerLayout(-1);
+        require(LLSoLoudTestAccess::requestedChannels(automatic) == 0, "Automatic requests 0");
     }
 
     // Master gain and both mute reasons are applied per voice; the global volume stays 1
