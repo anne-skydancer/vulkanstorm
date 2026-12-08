@@ -97,12 +97,27 @@ TSan 1, all three of the build kind, so the run was red before any change:
 - LeakSanitizer then found a leak in the existing unit test (`llprimitive_test.cpp` test 4 never deleted what
   `LLPrimitive::createPrimitive` returned); the test deletes it now.
 
-With those, both planned test binaries run in the ASan and TSan jobs. `.github/analysis/baseline/llprimitive.json`
-holds the style findings left for part 2 (clang-tidy and MSVC) and nothing else.
+With those, both planned test binaries run in the ASan and TSan jobs, and ASan and TSan report nothing.
+`.github/analysis/baseline/llprimitive.json` (clang-tidy 451, MSVC 14) holds what is left for part 2. Most of it is style
+(modernize, readability, performance, cppcoreguidelines), but it also holds eight bug-class clang-tidy findings, each
+triaged and left as it is:
+
+| Finding | Verdict |
+|---|---|
+| `bugprone-inc-dec-in-conditions`, `llmodel.cpp` (two, `++iter_up`, `--iter_down` after `&&`) | False positive: `&&` orders the evaluation and the iterator is checked first. Part 2 may split the condition. |
+| `bugprone-switch-missing-default-case` (`llmodel.cpp`, `llmodelloader.cpp`, `llprimitive.cpp`) | Style: the switches cover their enum; a `default` adds nothing. |
+| `bugprone-unintended-char-ostream-output`, `llprimitive.cpp` (three) | Log text only: a `U8` printed as a character next to its numeric value (`legacy [...]`). Part 2. |
+| `bugprone-unused-local-non-trivial-variable`, `llgltfmaterial_templates.h` (`uri`) | A dead variable; no behaviour. Part 2. |
+| `clang-analyzer-core.NullDereference`, `llmodel.cpp` `LLMeshSkinInfo::updateHash` | False positive: `src` is null only when the list is empty, and then the loop count is 0. The guard is an earlier hotfix and a script in CI (`test_render_path_fixes.py`) pins its text, so it is left as it is. |
+| `clang-analyzer-optin.cplusplus.VirtualCall`, `llgltfmaterial.cpp:149` (`operator=` calls `updateTextureTracking`, reached from the copy constructor) | **Real, narrow, not changed in this PR.** `LLGLTFMaterial(const LLGLTFMaterial&)` runs `*this = rhs`, which calls the virtual `updateTextureTracking()` while the object is only a base: the call resolves to the base version, an empty function. `LLFetchedGLTFMaterial` overrides it to register the material with `LLLocalBitmapMgr::associateGLTFMaterial` for every local-texture tracking id. The one copy construction of a fetched material is `llviewerobject.cpp:6094` (`new LLFetchedGLTFMaterial(*base_material)`, the render material of a face). The copy gets the tracking ids but is not registered with the local bitmap (`mGLTFMaterialWithLocalTextures`). Effect: a render material that is built without an override that carries local textures (the baked-texture case, or an override without local textures) is not updated when the user changes the local texture file, until it is rebuilt; when the face has an override, `LLLocalBitmap::updateGLTFMaterials` rebuilds it with `*render_mat = *mat`, which runs on a finished object and does register it, so that case is repaired on the first update. It only touches the local-texture preview feature (textures loaded from the user's disk), nothing on the network path. Fix, for the follow-up PR after #639 (the same tracking code as `applyOverride`): call `updateTextureTracking()` once the fetched copy is built (a copy constructor on `LLFetchedGLTFMaterial`, or at `llviewerobject.cpp:6094`). Read only; not run in world. |
+
+Fixed in this pass and gone from the baseline: `bugprone-too-small-loop-variable` (the `S8 face_index`),
+`bugprone-unhandled-self-assignment` (`LLMaterialID::operator=`), and the virtual call in the `LLTextureAnim`
+constructor.
 
 ## Notes not fixed
 
-- **Decision for the owner (open, not changed here).** `LLGLTFMaterial::applyOverride` calls `mTrackingIdToLocalTexture.insert(it, it)`, which
+- **Decided 2026-12-08: fixed in the follow-up PR after #639, not here.** `LLGLTFMaterial::applyOverride` calls `mTrackingIdToLocalTexture.insert(it, it)`, which
   inserts an empty range: it does nothing. The intent is clearly `insert(begin, end)` of the override's tracking
   entries. Fixing it makes local textures follow an override, which is visible; it is not changed here.
 - **Decision for the owner (in-world check).** The mesh loader callback now runs through the main thread's work queue
