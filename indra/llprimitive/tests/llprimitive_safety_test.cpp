@@ -428,6 +428,7 @@ namespace tut
     void primitive_safety_object::test<19>()
     {
         LLModel model(LLVolumeParams(), 0.f);
+        model.ClearFacesAndMaterials();
         model.addFace(LLVolumeFace());
         ensure_equals("empty face refused", model.getNumVolumeFaces(), S32(0));
     }

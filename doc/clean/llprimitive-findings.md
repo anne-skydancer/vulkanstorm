@@ -83,14 +83,25 @@ viewer-build action (built and run on every non-Release build).
 ## Analysis
 
 The base run (48101849602): clang-tidy 491, MSVC `/analyze` 14 (all C6246, shadowed variables), ASan + UBSan 2 and
-TSan 1, all three of the build kind: the unit test `PROJECT_llprimitive_TEST_llprimitive` does not link under the
-ASan build (`llmessagesystem_stub.cpp` defines symbols `libllmessage.a` also provides, and `LLTextureEntry`'s type
-information is undefined), and the integration tests cannot start under TSan (`libSDL2-2.0.so.0` is not found when
-the test runs). Neither is a source bug of the library; see the notes below.
+TSan 1, all three of the build kind, so the run was red before any change:
+
+- The unit test `PROJECT_llprimitive_TEST_llprimitive` did not link under the ASan + UBSan build. It replaces
+  `LLTextureEntry`, `LLPrimTextureList` and the message system with stubs, so their type information is not linked;
+  the UBSan vptr check refers to it, and satisfying it pulls in the real `message.cpp`, which the stubs duplicate.
+  Fixed in `indra/llprimitive/CMakeLists.txt`: this one test is built with `-fno-sanitize=vptr` on Linux. The real
+  classes are checked with every sanitizer check on by `INTEGRATION_TEST_llprimitive_safety`; no test is excluded from
+  any job.
+- The integration tests link llrender and load `libSDL2-2.0.so.0` when they start; the analysis setup had no SDL2
+  runtime (TSan job). Fixed in `.github/actions/analysis-setup/action.yml`: `libsdl2-2.0-0` is installed.
+- LeakSanitizer then found a leak in the existing unit test (`llprimitive_test.cpp` test 4 never deleted what
+  `LLPrimitive::createPrimitive` returned); the test deletes it now.
+
+With those, both planned test binaries run in the ASan and TSan jobs. `.github/analysis/baseline/llprimitive.json`
+holds the style findings left for part 2 (clang-tidy and MSVC) and nothing else.
 
 ## Notes not fixed
 
-- **Decision for the owner.** `LLGLTFMaterial::applyOverride` calls `mTrackingIdToLocalTexture.insert(it, it)`, which
+- **Decision for the owner (open, not changed here).** `LLGLTFMaterial::applyOverride` calls `mTrackingIdToLocalTexture.insert(it, it)`, which
   inserts an empty range: it does nothing. The intent is clearly `insert(begin, end)` of the override's tracking
   entries. Fixing it makes local textures follow an override, which is visible; it is not changed here.
 - **Decision for the owner (in-world check).** The mesh loader callback now runs through the main thread's work queue
@@ -104,5 +115,5 @@ the test runs). Neither is a source bug of the library; see the notes below.
 - `Decomposition::asLLSD` stores a hull's point count in a byte, so a hull of more than 255 points is written
   truncated (the reader refuses it); a hull is limited to 256 points by the physics cooker.
 - `LLModelLoader::isAlive` is protected, so it has no test.
-- The two analysis build findings above (unit test link under ASan, SDL2 at runtime under TSan) belong to the analysis
-  setup, not to this library.
+- In-world check, once for the whole pass: model upload preview (the loader's completion callback runs on the main
+  thread's work queue now).
