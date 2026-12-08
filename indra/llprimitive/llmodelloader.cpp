@@ -30,6 +30,7 @@
 #include "llsdserialize.h"
 #include "lljoint.h"
 #include "llcallbacklist.h"
+#include "workqueue.h"
 #include "llexception.h"
 
 #include "llmatrix4a.h"
@@ -193,9 +194,18 @@ void LLModelLoader::run()
         setLoadState(ERROR_PARSING);
     }
 
-    // todo: we are inside of a thread, push this into main thread worker,
-    // not into doOnIdleOneTime that laks tread safety
-    doOnIdleOneTime(boost::bind(&LLModelLoader::loadModelCallback,this));
+    // We are inside of a thread: the idle callback list is not thread safe, so
+    // hand the callback to the main thread's work queue instead.
+    LL::WorkQueue::ptr_t main_queue = LL::WorkQueue::getInstance("mainloop");
+    if (main_queue)
+    {
+        main_queue->post([this]() { loadModelCallback(); });
+    }
+    else
+    {
+        // no main loop (tests or shutdown): keep the old way
+        doOnIdleOneTime(boost::bind(&LLModelLoader::loadModelCallback,this));
+    }
 }
 
 // static
@@ -367,7 +377,15 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
         }
 
         if (!instance_list[i].mModel)
+        {
+            // idx comes from the file: a model that does not exist makes the file bad
+            if (idx < 0 || static_cast<size_t>(idx) >= model[LLModel::LOD_HIGH].size())
+            {
+                LL_WARNS() << "SLM instance " << i << " refers to the missing model " << idx << LL_ENDL;
+                return false;
+            }
             instance_list[i].mModel = model[LLModel::LOD_HIGH][idx];
+        }
     }
 
     // Set name for UI to use
@@ -403,7 +421,8 @@ bool LLModelLoader::isAlive(LLModelLoader* loader)
     std::list<LLModelLoader*>::iterator iter = sActiveLoaderList.begin() ;
     for(; iter != sActiveLoaderList.end() && (*iter) != loader; ++iter) ;
 
-    return *iter == loader ;
+    // *iter on end() is undefined
+    return iter != sActiveLoaderList.end() ;
 }
 
 void LLModelLoader::loadModelCallback()

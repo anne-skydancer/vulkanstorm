@@ -236,11 +236,14 @@ bool LLMediaEntry::fromLLSDInternal(const LLSD& sd, bool overwrite)
     }
     if ( overwrite || sd.has(WIDTH_PIXELS_KEY) )
     {
-        status |= setWidthPixels( (LLSD::Integer)sd[WIDTH_PIXELS_KEY] );
+        // check the S32 value: narrowing to U16 first would let 65636 pass as 100
+        const LLSD::Integer width = sd[WIDTH_PIXELS_KEY];
+        status |= (width < 0 || width > MAX_WIDTH_PIXELS) ? LSL_STATUS_BOUNDS_ERROR : setWidthPixels( (U16)width );
     }
     if ( overwrite || sd.has(HEIGHT_PIXELS_KEY) )
     {
-        status |= setHeightPixels( (LLSD::Integer)sd[HEIGHT_PIXELS_KEY] );
+        const LLSD::Integer height = sd[HEIGHT_PIXELS_KEY];
+        status |= (height < 0 || height > MAX_HEIGHT_PIXELS) ? LSL_STATUS_BOUNDS_ERROR : setHeightPixels( (U16)height );
     }
 
     // "security" fields
@@ -427,35 +430,53 @@ U32 LLMediaEntry::setWhiteList( const LLSD &whitelist )
 }
 
 
-static void prefix_with(std::string &str, const char *chars, const char *prefix)
+static char fold_ascii(char c)
 {
-    // Given string 'str', prefix all instances of any character in 'chars'
-    // with 'prefix'
-    size_t found = str.find_first_of(chars);
-    size_t prefix_len = strlen(prefix);
-    while (found != std::string::npos)
-    {
-        str.insert(found, prefix, prefix_len);
-        found = str.find_first_of(chars, found+prefix_len+1);
-    }
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
+// 'pattern' is a glob pattern: only '*' is special, every other character stands for itself.
+// Matching is case-insensitive and the whole string must match. The pattern comes from the region, so the
+// matcher is plain code (no regular expression, which a pattern like *a*a*a*a*b could make take exponential time):
+// when a '*' is followed by a mismatch it resumes at the latest '*' only, so the work is at most the product of
+// the two lengths.
 static bool pattern_match(const std::string &candidate_str, const std::string &pattern)
 {
     // If the pattern is empty, it matches
     if (pattern.empty()) return true;
 
-    // 'pattern' is a glob pattern, we only accept '*' chars
-    // copy it
-    std::string expression = pattern;
-
-    // Escape perl's regexp chars with a backslash, except all "*" chars
-    prefix_with(expression, ".[{()\\+?|^$", "\\");
-    prefix_with(expression, "*", ".");
-
-    // case-insensitive matching:
-    boost::regex regexp(expression, boost::regex::perl|boost::regex::icase);
-    return ll_regex_match(candidate_str, regexp);
+    size_t c = 0;                       // position in the candidate
+    size_t p = 0;                       // position in the pattern
+    size_t star = std::string::npos;    // position of the latest '*' in the pattern
+    size_t star_c = 0;                  // candidate position that '*' has consumed up to
+    while (c < candidate_str.size())
+    {
+        if (p < pattern.size() && pattern[p] == '*')
+        {
+            star = p++;
+            star_c = c;
+        }
+        else if (p < pattern.size() && fold_ascii(pattern[p]) == fold_ascii(candidate_str[c]))
+        {
+            ++p;
+            ++c;
+        }
+        else if (star != std::string::npos)
+        {
+            // let the latest '*' take one more character and try again after it
+            p = star + 1;
+            c = ++star_c;
+        }
+        else
+        {
+            return false;
+        }
+    }
+    while (p < pattern.size() && pattern[p] == '*')
+    {
+        ++p;
+    }
+    return p == pattern.size();
 }
 
 bool LLMediaEntry::checkCandidateUrl(const std::string& url) const

@@ -175,6 +175,7 @@ namespace tut
         LLPrimitive * primitive = LLPrimitive::createPrimitive(code);
         ensure(primitive != NULL);
         ensure_equals(primitive->getPCode(), code);
+        delete primitive;   // createPrimitive() hands over ownership (LeakSanitizer found it leaked)
     }
 
     template<> template<>

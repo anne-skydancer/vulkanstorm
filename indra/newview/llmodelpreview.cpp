@@ -404,8 +404,11 @@ bool LLModelPreview::matchMaterialOrder(LLModel* lod, LLModel* ref, int& refFace
                 face.mNormals->clear();
                 face.mTexCoords->setZero();
                 memset(face.mIndices, 0, sizeof(U16)*3);
-                lod->addFace(face);
-                lod->mMaterialList.push_back( ref->mMaterialList[i] );
+                // keep faces and materials in step: no material for a face that was refused
+                if (lod->addFace(face))
+                {
+                    lod->mMaterialList.push_back( ref->mMaterialList[i] );
+                }
             }
         }
         //if any material name does not match reference, we need to reorder

@@ -669,6 +669,10 @@ LLUUID LLMaterialTable::getCollisionSoundUUID(U8 mcode, U8 mcode2)
 
 bool LLMaterialTable::isCollisionSound(const LLUUID &uuid)
 {
+    if (!mCollisionSoundMatrix)
+    {
+        return false;
+    }
     for (U8 i = 0; i < LL_MCODE_END; i++)
     {
         for (U8 j = 0; j < LL_MCODE_END; j++)

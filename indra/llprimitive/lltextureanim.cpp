@@ -34,7 +34,7 @@ const S32 TA_BLOCK_SIZE = 16;
 
 LLTextureAnim::LLTextureAnim()
 {
-    reset();
+    LLTextureAnim::reset();     // the base's, whatever a derived class does: the object is a base while constructed
 }
 
 
@@ -153,9 +153,12 @@ void LLTextureAnim::unpackTAMessage(LLMessageSystem *mesgsys, const S32 block_nu
 
 void LLTextureAnim::unpackTAMessage(LLDataPacker &dp)
 {
-    S32 size;
+    S32 size = 0;
     U8 data[TA_BLOCK_SIZE];
-    dp.unpackBinaryData(data, TA_BLOCK_SIZE, size, "TextureAnimation");
+    if (!dp.unpackBinaryData(data, TA_BLOCK_SIZE, size, "TextureAnimation"))
+    {
+        size = 0;
+    }
     if (size != TA_BLOCK_SIZE)
     {
         if (size)

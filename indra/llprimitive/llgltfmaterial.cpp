@@ -765,7 +765,8 @@ void LLGLTFMaterial::applyOverrideLLSD(const LLSD& data)
 
     if (tex.isArray())
     {
-        for (int i = 0; i < tex.size(); ++i)
+        // the array comes from the region: never write past the texture slots
+        for (int i = 0; i < tex.size() && i < GLTF_TEXTURE_INFO_COUNT; ++i)
         {
             mTextureId[i] = tex[i].asUUID();
         }
@@ -794,7 +795,7 @@ void LLGLTFMaterial::applyOverrideLLSD(const LLSD& data)
     }
 
     const LLSD& mf = data["mf"];
-    if (mf.isReal())
+    if (mf.isReal() && llfinite(mf.asReal()))
     {
         mMetallicFactor = (F32)mf.asReal();
         if (mMetallicFactor == getDefaultMetallicFactor())
@@ -805,7 +806,7 @@ void LLGLTFMaterial::applyOverrideLLSD(const LLSD& data)
     }
 
     const LLSD& rf = data["rf"];
-    if (rf.isReal())
+    if (rf.isReal() && llfinite(rf.asReal()))
     {
         mRoughnessFactor = (F32)rf.asReal();
         if (mRoughnessFactor == getDefaultRoughnessFactor())
@@ -816,14 +817,15 @@ void LLGLTFMaterial::applyOverrideLLSD(const LLSD& data)
     }
 
     const LLSD& am = data["am"];
-    if (am.isInteger())
+    if (am.isInteger() && am.asInteger() >= (S32) ALPHA_MODE_OPAQUE && am.asInteger() <= (S32) ALPHA_MODE_MASK)
     {
+        // an out of range value is ignored, the previous mode is kept
         mAlphaMode = (AlphaMode) am.asInteger();
         mOverrideAlphaMode = true;
     }
 
     const LLSD& ac = data["ac"];
-    if (ac.isReal())
+    if (ac.isReal() && llfinite(ac.asReal()))
     {
         mAlphaCutoff = (F32)ac.asReal();
         if (mAlphaCutoff == getDefaultAlphaCutoff())

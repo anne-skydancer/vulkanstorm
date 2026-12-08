@@ -90,9 +90,9 @@ public:
     typedef std::list<LLMaterialInfo*> info_list_t;
     info_list_t mMaterialInfoList;
 
-    LLUUID *mCollisionSoundMatrix;
-    LLUUID *mSlidingSoundMatrix;
-    LLUUID *mRollingSoundMatrix;
+    LLUUID *mCollisionSoundMatrix = nullptr;
+    LLUUID *mSlidingSoundMatrix = nullptr;
+    LLUUID *mRollingSoundMatrix = nullptr;
 
     static const F32 DEFAULT_FRICTION;
     static const F32 DEFAULT_RESTITUTION;
@@ -101,6 +101,9 @@ public:
     LLMaterialTable();
     LLMaterialTable(U8);  // cheat with an overloaded constructor to build our basic table
     ~LLMaterialTable();
+    // owns raw arrays and the info list: copying would delete them twice
+    LLMaterialTable(const LLMaterialTable&) = delete;
+    LLMaterialTable& operator=(const LLMaterialTable&) = delete;
 
     void initBasicTable();
 

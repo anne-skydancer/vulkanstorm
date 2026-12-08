@@ -95,6 +95,12 @@ if (LL_TESTS)
       )
 
     set_property(SOURCE llprimitive.cpp PROPERTY LL_TEST_ADDITIONAL_LIBRARIES llmessage)
+    if (LINUX)
+        # This test replaces LLTextureEntry, LLPrimTextureList and the message system with stubs, so their type
+        # information is not linked. The UBSan vptr check of the analysis build refers to it (and would pull in the real
+        # message.cpp, which the stubs duplicate). The real classes are checked by INTEGRATION_TEST_llprimitive_safety.
+        set_property(SOURCE llprimitive.cpp PROPERTY LL_TEST_ADDITIONAL_CFLAGS "-fno-sanitize=vptr")
+    endif (LINUX)
     LL_ADD_PROJECT_UNIT_TESTS(llprimitive "${llprimitive_TEST_SOURCE_FILES}")
 endif (LL_TESTS)
 
@@ -103,3 +109,8 @@ if (LL_TESTS OR LL_MODEL_DECOMPOSITION_TEST)
     include(LLAddBuildTest)
     LL_ADD_INTEGRATION_TEST(llmodel_decomposition "" "llprimitive;llcommon")
 endif ()
+
+if (LL_TESTS)
+    include(LLAddBuildTest)
+    LL_ADD_INTEGRATION_TEST(llprimitive_safety "" "llprimitive;llcommon")
+endif (LL_TESTS)

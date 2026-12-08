@@ -6943,7 +6943,11 @@ bool LLViewerObject::unpackParameterEntry(U16 param_type, LLDataPacker *dp)
     ExtraParameter* param = getExtraParameterEntryCreate(param_type);
     if (param)
     {
-        param->data->unpack(*dp);
+        if (!param->data->unpack(*dp))
+        {
+            // a truncated packet: keep the earlier state and data
+            return false;
+        }
         *param->in_use = true;
         parameterChanged(param_type, param->data, true, false);
         return true;

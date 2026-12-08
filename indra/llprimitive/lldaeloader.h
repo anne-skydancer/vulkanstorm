@@ -67,9 +67,9 @@ public:
         bool                                             preprocess,
         const LODSuffixArray&                            lod_suffix);
         // </FS:Beq>
-    virtual ~LLDAELoader() ;
+    ~LLDAELoader() override;
 
-    virtual bool OpenFile(const std::string& filename);
+    bool OpenFile(const std::string& filename) override;
 
 protected:
 
@@ -112,5 +112,6 @@ public: // <FS:Beq/> open up for local mesh to use
 
 private:
     bool mPreprocessDAE;
+    U32 mElementDepth = 0;  // nesting of processElement(), to stop a node that instances itself
 };
 #endif  // LL_LLDAELLOADER_H

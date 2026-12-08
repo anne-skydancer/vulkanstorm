@@ -493,5 +493,28 @@ namespace tut
         whitelist_test(++n, "/foo/*/baz", "http://www.example.com/foo/bar/", false);
     }
 
+    template<> template<>
+    void object::test<15>()
+    {
+        // The whitelist matcher: case, runs of '*', the characters a regular expression would treat as special,
+        // and patterns that took exponential time when they were regular expressions
+        int n=1000;
+        whitelist_test(++n, "WWW.Example.COM", "http://www.example.com", true);
+        whitelist_test(++n, "www.example.com", "http://WWW.EXAMPLE.COM", true);
+        // LLURI only splits the authority of a lower-case scheme, so an upper-case scheme has no host and does not match;
+        // the regular expression matcher this one replaced gave the same answer (the scheme is not compared)
+        whitelist_test(++n, "www.example.com", "HTTP://WWW.EXAMPLE.COM", false);
+        whitelist_test(++n, "*****.example.com", "http://www.example.com", true);
+        whitelist_test(++n, "*****.example.com", "http://www.example.org", false);
+        whitelist_test(++n, "http://www.e$+^.com", "http://www.e$+^.com", true);
+        whitelist_test(++n, "http://www.e$+^.com", "http://www.eee.com", false);
+        whitelist_test(++n, "*a*a*a*a*a*a*a*a*a*b.example.com", "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com", false);
+        whitelist_test(++n, "*a*a*a*a*a*a*a*a*a*b.example.com", "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab.example.com", true);
+        whitelist_test(++n, "http://www.example.com/*a*a*a*a*a*b",
+                       ("http://www.example.com/" + std::string(5000, 'a')).c_str(), false);
+        whitelist_test(++n, "http://www.example.com/*a*a*a*a*a*b",
+                       ("http://www.example.com/" + std::string(5000, 'a') + "b").c_str(), true);
+    }
+
 }
 
