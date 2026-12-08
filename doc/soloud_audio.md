@@ -34,7 +34,8 @@ as `licenses/soloud.txt` and `licenses/soloud-miniaudio.txt`.
 
 Parcel music is played by SoLoud (`LLStreamingAudio_SoLoud`, `llmusic*.{h,cpp}`); the VLC media plugin
 is for media-on-a-prim (object media and video) only. The setting `UseMediaPluginsForStreamingAudio`, the
-VLC PCM music bridge and the VLC speaker-fill module were removed. Voice has separate device-routing behavior from the sound-effects output selector.
+VLC PCM music bridge and the VLC speaker-fill module were removed. Voice chat keeps its own device routing,
+separate from the sound-effects output selector.
 
 Music pipeline: a curl worker (https with normal certificate checks, `ICY 200 OK` accepted, LLProxy) feeds an ICY
 metadata demultiplexer, a decoder (libvorbisfile with chained Ogg, or dr_mp3) and a resampler to the device rate
@@ -66,7 +67,8 @@ package (revision 7) picks the largest layout not larger than the request that t
 routes SoLoud's channels to the device's speakers by position and keeps positioned sounds off the
 subwoofer; the viewer only passes the count and logs what the package opened (`Speaker layout:`).
 A change restarts the backend under the device mutex exactly like a device change, with restore
-on failure; the music voice is dropped first and recreated on the same stream afterwards. SoLoud's global volume stays 1: the master gain and the mutes are applied per voice
+on failure; the music voice is dropped first and recreated on the same stream afterwards.
+SoLoud's global volume stays 1: the master gain and the mutes are applied per voice
 (`getVoiceMasterGain`), so a voice can be exempt from the progress-screen mute while still obeying
 the user mute (`setProgressMuteExemptVoice`; the parcel music stream uses it). The exempt voice gets only
 the user-mute factor (0 or 1) from the engine: the viewer already passes master x music x fade to the
@@ -91,11 +93,13 @@ This is selection evidence, not an FMOD/OpenAL link or runtime test.
 Autobuild presets no longer inject FMOD/OpenAL selections; direct-CMake presets
 reset to SoLoud. Override both `USE_SOLOUD=OFF` and the optional backend flag when
 using a direct-CMake preset to select another engine.
-The headless adapter test (`INTEGRATION_TEST_llsoloud_adapter`, built with `LL_TESTS`) opens only SoLoud's null backend, at 1-6 and 8 channels.
+The headless adapter test (`INTEGRATION_TEST_llsoloud_adapter`, built with `LL_TESTS`) opens only SoLoud's
+null backend, at 1-6 and 8 channels.
 Prior dependency callback bounds tests, including 32769 frames, remain applicable:
 the published package and callback were not modified by this migration.
 
 Physical acceptance remains required for output selection, duplicate device names,
 unplug/replug and voice contention, stereo/surround directionality, motion/Doppler,
-mute/category gains, wind, queued/synchronized looping, and the parcel music (starts, fades, titles, a device change while it plays).
+mute/category gains, wind, queued/synchronized looping, and the parcel music (starts, fades, titles,
+a device change while it plays).
 No physical audio device or viewer is launched by these checks.
