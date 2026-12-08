@@ -287,9 +287,21 @@ void  LLPrimitive::setAllTETextures(const LLUUID &tex_id)
 //===============================================================
 void LLPrimitive::setTE(const U8 index, const LLTextureEntry& te)
 {
-    if(mTextureList.copyTexture(index, te) != TEM_CHANGE_NONE && te.getBumpmap() > 0)
+    // 'te' may be the entry being replaced, so read both values before the copy
+    const LLTextureEntry* old_te = mTextureList.getTexture(index);
+    const bool had_bump = old_te && old_te->getBumpmap() > 0;
+    const bool has_bump = te.getBumpmap() > 0;
+    if (mTextureList.copyTexture(index, te) != TEM_CHANGE_NONE)
     {
-        mNumBumpmapTEs++;
+        // keep the count exact: it used to only grow and could wrap
+        if (had_bump && mNumBumpmapTEs > 0)
+        {
+            mNumBumpmapTEs--;
+        }
+        if (has_bump)
+        {
+            mNumBumpmapTEs++;
+        }
     }
 }
 
@@ -1318,7 +1330,7 @@ bool LLPrimitive::packTEMessage(LLDataPacker &dp) const
     U8 packed_buffer[MAX_TE_BUFFER];
     U8 *cur_ptr = packed_buffer;
 
-    S32 last_face_index = getNumTEs() - 1;
+    S32 last_face_index = llmin((U32) getNumTEs(), MAX_TES) - 1;
 
     if (last_face_index > -1)
     {
@@ -1404,7 +1416,8 @@ S32 LLPrimitive::parseTEMessage(LLMessageSystem* mesgsys, char const* block_name
         tec.size = mesgsys->getSizeFast(block_name, block_num, _PREHASH_TextureEntry);
     }
 
-    if (tec.size == 0)
+    // getSizeFast() returns a negative code for a missing block or variable
+    if (tec.size <= 0)
     {
         tec.face_count = 0;
         return retval;
@@ -1504,9 +1517,6 @@ S32 LLPrimitive::unpackTEMessage(LLDataPacker &dp)
     S32 retval = 0;
     constexpr U32 MAX_TES = 45;
 
-    // Avoid construction of 32 UUIDs per call
-    static LLMaterialID material_ids[MAX_TES];
-
     constexpr U32 MAX_TE_BUFFER = 4096;
     U8 packed_buffer[MAX_TE_BUFFER];
     memset((void*)packed_buffer, 0, MAX_TE_BUFFER);
@@ -1583,14 +1593,11 @@ S32 LLPrimitive::unpackTEMessage(LLDataPacker &dp)
         memset((void*)material_data, 0, sizeof(material_data));
     }
 
-    for (i = 0; i < face_count; i++)
-    {
-        material_ids[i].set(&(material_data[i]));
-    }
-
     LLColor4 color;
+    LLMaterialID material_id;
     for (i = 0; i < face_count; i++)
     {
+        material_id.set(&(material_data[i]));
         retval |= setTETexture(i, ((LLUUID*)image_data)[i]);
         retval |= setTEScale(i, scale_s[i], scale_t[i]);
         retval |= setTEOffset(i, (F32)offset_s[i] / (F32)0x7FFF, (F32) offset_t[i] / (F32) 0x7FFF);
@@ -1598,7 +1605,7 @@ S32 LLPrimitive::unpackTEMessage(LLDataPacker &dp)
         retval |= setTEBumpShinyFullbright(i, bump[i]);
         retval |= setTEMediaTexGen(i, media_flags[i]);
         retval |= setTEGlow(i, (F32)glow[i] / (F32)0xFF);
-        retval |= setTEMaterialID(i, material_ids[i]);
+        retval |= setTEMaterialID(i, material_id);
 
         // Note:  This is an optimization to send common colors (1.f, 1.f, 1.f, 1.f)
         // as all zeros.  However, the subtraction and addition must be done in unsigned
@@ -1753,19 +1760,20 @@ bool LLLightParams::pack(LLDataPacker &dp) const
 bool LLLightParams::unpack(LLDataPacker &dp)
 {
     LLColor4U color;
-    dp.unpackColor4U(color, "color");
+    F32 radius = 0.f;
+    F32 cutoff = 0.f;
+    F32 falloff = 0.f;
+    // a truncated packet is refused and leaves the parameters as they were
+    if (!dp.unpackColor4U(color, "color") ||
+        !dp.unpackF32(radius, "radius") ||
+        !dp.unpackF32(cutoff, "cutoff") ||
+        !dp.unpackF32(falloff, "falloff"))
+    {
+        return false;
+    }
     setLinearColor(LLColor4(color));
-
-    F32 radius;
-    dp.unpackF32(radius, "radius");
     setRadius(radius);
-
-    F32 cutoff;
-    dp.unpackF32(cutoff, "cutoff");
     setCutoff(cutoff);
-
-    F32 falloff;
-    dp.unpackF32(falloff, "falloff");
     setFalloff(falloff);
 
     return true;
@@ -1858,16 +1866,19 @@ bool LLReflectionProbeParams::pack(LLDataPacker &dp) const
 
 bool LLReflectionProbeParams::unpack(LLDataPacker &dp)
 {
-    F32 ambiance;
-    F32 clip_distance;
+    F32 ambiance = 0.f;
+    F32 clip_distance = 0.f;
+    U8 flags = 0;
 
-    dp.unpackF32(ambiance, "ambiance");
+    if (!dp.unpackF32(ambiance, "ambiance") ||
+        !dp.unpackF32(clip_distance, "clip_distance") ||
+        !dp.unpackU8(flags, "flags"))
+    {
+        return false;
+    }
     setAmbiance(ambiance);
-
-    dp.unpackF32(clip_distance, "clip_distance");
     setClipDistance(clip_distance);
-
-    dp.unpackU8(mFlags, "flags");
+    mFlags = flags;
 
     return true;
 }
@@ -1995,23 +2006,30 @@ bool LLFlexibleObjectData::pack(LLDataPacker &dp) const
 
 bool LLFlexibleObjectData::unpack(LLDataPacker &dp)
 {
-    U8 tension, friction, gravity, wind;
-    U8 bit1, bit2;
-    dp.unpackU8(tension, "tension");    bit1 = (tension >> 6) & 2;
-                                        mTension = ((F32)(tension&0x7f))/10.f;
-    dp.unpackU8(friction, "drag");      bit2 = (friction >> 7) & 1;
-                                        mAirFriction = ((F32)(friction&0x7f))/10.f;
-                                        mSimulateLOD = bit1 | bit2;
-    dp.unpackU8(gravity, "gravity");    mGravity = ((F32)gravity)/10.f - 10.f;
-    dp.unpackU8(wind, "wind");          mWindSensitivity = ((F32)wind)/10.f;
+    U8 tension = 0, friction = 0, gravity = 0, wind = 0;
+    if (!dp.unpackU8(tension, "tension") ||
+        !dp.unpackU8(friction, "drag") ||
+        !dp.unpackU8(gravity, "gravity") ||
+        !dp.unpackU8(wind, "wind"))
+    {
+        return false;
+    }
+    U8 bit1 = (tension >> 6) & 2;
+    U8 bit2 = (friction >> 7) & 1;
+    LLVector3 user_force;
     if (dp.hasNext())
     {
-        dp.unpackVector3(mUserForce, "userforce");
+        if (!dp.unpackVector3(user_force, "userforce"))
+        {
+            return false;
+        }
     }
-    else
-    {
-        mUserForce.setVec(0.f, 0.f, 0.f);
-    }
+    mTension = ((F32)(tension&0x7f))/10.f;
+    mAirFriction = ((F32)(friction&0x7f))/10.f;
+    mSimulateLOD = bit1 | bit2;
+    mGravity = ((F32)gravity)/10.f - 10.f;
+    mWindSensitivity = ((F32)wind)/10.f;
+    mUserForce = user_force;
     return true;
 }
 
@@ -2118,10 +2136,12 @@ bool LLSculptParams::pack(LLDataPacker &dp) const
 
 bool LLSculptParams::unpack(LLDataPacker &dp)
 {
-    U8 type;
+    U8 type = 0;
     LLUUID id;
-    dp.unpackUUID(id, "texture");
-    dp.unpackU8(type, "type");
+    if (!dp.unpackUUID(id, "texture") || !dp.unpackU8(type, "type"))
+    {
+        return false;
+    }
 
     setSculptTexture(id, type);
     return true;
@@ -2170,7 +2190,13 @@ bool LLSculptParams::fromLLSD(LLSD& sd)
     w = "type";
     if (sd.has(w))
     {
-        type = sd[w].asInteger();
+        // a value outside 0..255 would wrap into a valid sculpt type
+        const S32 raw_type = sd[w].asInteger();
+        if (raw_type < 0 || raw_type > 255)
+        {
+            return false;
+        }
+        type = static_cast<U8>(raw_type);
     }
     else return false;
 
@@ -2218,8 +2244,14 @@ bool LLLightImageParams::pack(LLDataPacker &dp) const
 
 bool LLLightImageParams::unpack(LLDataPacker &dp)
 {
-    dp.unpackUUID(mLightTexture, "texture");
-    dp.unpackVector3(mParams, "params");
+    LLUUID texture;
+    LLVector3 params;
+    if (!dp.unpackUUID(texture, "texture") || !dp.unpackVector3(params, "params"))
+    {
+        return false;
+    }
+    mLightTexture = texture;
+    mParams = params;
 
     return true;
 }
@@ -2293,7 +2325,12 @@ bool LLExtendedMeshParams::pack(LLDataPacker &dp) const
 
 bool LLExtendedMeshParams::unpack(LLDataPacker &dp)
 {
-    dp.unpackU32(mFlags, "flags");
+    U32 flags = 0;
+    if (!dp.unpackU32(flags, "flags"))
+    {
+        return false;
+    }
+    mFlags = flags;
 
     return true;
 }
@@ -2363,14 +2400,22 @@ bool LLRenderMaterialParams::pack(LLDataPacker& dp) const
 
 bool LLRenderMaterialParams::unpack(LLDataPacker& dp)
 {
-    U8 count;
-    dp.unpackU8(count, "count");
-    mEntries.resize(count);
-    for (auto& entry : mEntries)
+    U8 count = 0;
+    if (!dp.unpackU8(count, "count"))
     {
-        dp.unpackU8(entry.te_idx, "te_idx");
-        dp.unpackUUID(entry.id, "te_id");
+        return false;
     }
+    std::vector<Entry> entries(count);
+    for (auto& entry : entries)
+    {
+        entry.te_idx = 0;
+        if (!dp.unpackU8(entry.te_idx, "te_idx") ||
+            !dp.unpackUUID(entry.id, "te_id"))
+        {
+            return false;
+        }
+    }
+    mEntries = std::move(entries);
 
     return true;
 }

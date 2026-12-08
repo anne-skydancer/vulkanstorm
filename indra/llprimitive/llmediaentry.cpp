@@ -236,11 +236,14 @@ bool LLMediaEntry::fromLLSDInternal(const LLSD& sd, bool overwrite)
     }
     if ( overwrite || sd.has(WIDTH_PIXELS_KEY) )
     {
-        status |= setWidthPixels( (LLSD::Integer)sd[WIDTH_PIXELS_KEY] );
+        // check the S32 value: narrowing to U16 first would let 65636 pass as 100
+        const LLSD::Integer width = sd[WIDTH_PIXELS_KEY];
+        status |= (width < 0 || width > MAX_WIDTH_PIXELS) ? LSL_STATUS_BOUNDS_ERROR : setWidthPixels( (U16)width );
     }
     if ( overwrite || sd.has(HEIGHT_PIXELS_KEY) )
     {
-        status |= setHeightPixels( (LLSD::Integer)sd[HEIGHT_PIXELS_KEY] );
+        const LLSD::Integer height = sd[HEIGHT_PIXELS_KEY];
+        status |= (height < 0 || height > MAX_HEIGHT_PIXELS) ? LSL_STATUS_BOUNDS_ERROR : setHeightPixels( (U16)height );
     }
 
     // "security" fields
@@ -447,15 +450,34 @@ static bool pattern_match(const std::string &candidate_str, const std::string &p
 
     // 'pattern' is a glob pattern, we only accept '*' chars
     // copy it
-    std::string expression = pattern;
+    std::string expression;
+    expression.reserve(pattern.size());
+    for (char c : pattern)
+    {
+        // a run of '*' means the same as one, and nested ".*.*.*" patterns
+        // make the matcher take exponential time
+        if (c != '*' || expression.empty() || expression.back() != '*')
+        {
+            expression.push_back(c);
+        }
+    }
 
     // Escape perl's regexp chars with a backslash, except all "*" chars
     prefix_with(expression, ".[{()\\+?|^$", "\\");
     prefix_with(expression, "*", ".");
 
     // case-insensitive matching:
-    boost::regex regexp(expression, boost::regex::perl|boost::regex::icase);
-    return ll_regex_match(candidate_str, regexp);
+    // (the pattern comes from the region, so a malformed one must not throw)
+    try
+    {
+        boost::regex regexp(expression, boost::regex::perl|boost::regex::icase);
+        return ll_regex_match(candidate_str, regexp);
+    }
+    catch (const std::exception& e)
+    {
+        LL_WARNS() << "Bad media whitelist pattern '" << pattern << "': " << e.what() << LL_ENDL;
+        return false;
+    }
 }
 
 bool LLMediaEntry::checkCandidateUrl(const std::string& url) const

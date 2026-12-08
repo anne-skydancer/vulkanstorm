@@ -70,7 +70,8 @@ template<typename T> T getMaterialField(const LLSD& data, const std::string& fie
     {
         return (T)data[field];
     }
-    LL_ERRS() << "Missing or mistyped field '" << field << "' in material definition" << LL_ENDL;
+    // fromLLSD() checks every field first, so this is only a last guard
+    LL_WARNS() << "Missing or mistyped field '" << field << "' in material definition" << LL_ENDL;
     return (T)LLSD();
 }
 
@@ -81,7 +82,8 @@ template<> LLUUID getMaterialField(const LLSD& data, const std::string& field, c
     {
         return data[field].asUUID();
     }
-    LL_ERRS() << "Missing or mistyped field '" << field << "' in material definition" << LL_ENDL;
+    // fromLLSD() checks every field first, so this is only a last guard
+    LL_WARNS() << "Missing or mistyped field '" << field << "' in material definition" << LL_ENDL;
     return LLUUID::null;
 }
 
@@ -368,8 +370,51 @@ LLSD LLMaterial::asLLSD() const
     return material_data;
 }
 
+namespace
+{
+    bool isMaterialFieldOk(const LLSD& data, const std::string& field, const LLSD::Type field_type)
+    {
+        return data.has(field) && field_type == data[field].type();
+    }
+
+    bool isMaterialByteOk(const LLSD& data, const std::string& field, S32 max_value = 255)
+    {
+        return isMaterialFieldOk(data, field, LLSD::TypeInteger)
+            && data[field].asInteger() >= 0
+            && data[field].asInteger() <= max_value;
+    }
+}
+
 void LLMaterial::fromLLSD(const LLSD& material_data)
 {
+    // The definition comes from the region (materials capability). Check all of
+    // it before using any: a bad one used to stop the viewer with LL_ERRS, and
+    // a byte or alpha mode out of range wrapped (the alpha mode is a shader index).
+    const bool ok =
+        isMaterialFieldOk(material_data, MATERIALS_CAP_NORMAL_MAP_FIELD, LLSD::TypeUUID) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_NORMAL_MAP_OFFSET_X_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_NORMAL_MAP_OFFSET_Y_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_NORMAL_MAP_ROTATION_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_NORMAL_MAP_REPEAT_X_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_NORMAL_MAP_REPEAT_Y_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_MAP_FIELD, LLSD::TypeUUID) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_MAP_OFFSET_X_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_MAP_OFFSET_Y_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_MAP_ROTATION_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_MAP_REPEAT_X_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_MAP_REPEAT_Y_FIELD, LLSD::TypeInteger) &&
+        isMaterialFieldOk(material_data, MATERIALS_CAP_SPECULAR_COLOR_FIELD, LLSD::TypeArray) &&
+        isMaterialByteOk(material_data, MATERIALS_CAP_SPECULAR_EXP_FIELD) &&
+        isMaterialByteOk(material_data, MATERIALS_CAP_ENV_INTENSITY_FIELD) &&
+        isMaterialByteOk(material_data, MATERIALS_CAP_DIFFUSE_ALPHA_MODE_FIELD, DIFFUSE_ALPHA_MODE_EMISSIVE) &&
+        isMaterialByteOk(material_data, MATERIALS_CAP_ALPHA_MASK_CUTOFF_FIELD);
+    if (!ok)
+    {
+        LL_WARNS() << "Malformed material definition, using the default material" << LL_ENDL;
+        *this = LLMaterial::null;
+        return;
+    }
+
     mNormalID = getMaterialField<LLSD::UUID>(material_data, MATERIALS_CAP_NORMAL_MAP_FIELD, LLSD::TypeUUID);
 
     S32 normalOffsetXInt = getMaterialField<LLSD::Integer>(material_data, MATERIALS_CAP_NORMAL_MAP_OFFSET_X_FIELD, LLSD::TypeInteger);
@@ -468,9 +513,23 @@ U32 LLMaterial::getShaderMask(U32 alpha_mode, bool is_alpha)
 LLUUID LLMaterial::getHash() const
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    // HACK - hash the bytes of this LLMaterial, but trim off the S32 in LLRefCount
+    // Hash the fields, packed one after the other. Hashing the raw bytes of the
+    // object read padding and could skip the start of mNormalID.
+    constexpr size_t FLOATS = 10;
+    U8 buf[UUID_BYTES * 2 + sizeof(F32) * FLOATS + 4 + 4];
+    U8* p = buf;
+    auto put = [&p](const void* src, size_t len) { memcpy(p, src, len); p += len; };
+    const F32 floats[FLOATS] = {
+        mNormalOffsetX, mNormalOffsetY, mNormalRepeatX, mNormalRepeatY, mNormalRotation,
+        mSpecularOffsetX, mSpecularOffsetY, mSpecularRepeatX, mSpecularRepeatY, mSpecularRotation };
+    put(mNormalID.mData, UUID_BYTES);
+    put(mSpecularID.mData, UUID_BYTES);
+    put(floats, sizeof(floats));
+    put(mSpecularLightColor.mV, 4);
+    const U8 bytes[4] = { mSpecularLightExponent, mEnvironmentIntensity, mDiffuseAlphaMode, mAlphaMaskCutoff };
+    put(bytes, 4);
     LLUUID id;
-    HBXXH128::digest(id, (unsigned char*)this + sizeof(LLRefCount), sizeof(*this) - sizeof(LLRefCount));
+    HBXXH128::digest(id, buf, sizeof(buf));
     return id;
 }
 

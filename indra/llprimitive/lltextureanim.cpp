@@ -153,9 +153,12 @@ void LLTextureAnim::unpackTAMessage(LLMessageSystem *mesgsys, const S32 block_nu
 
 void LLTextureAnim::unpackTAMessage(LLDataPacker &dp)
 {
-    S32 size;
+    S32 size = 0;
     U8 data[TA_BLOCK_SIZE];
-    dp.unpackBinaryData(data, TA_BLOCK_SIZE, size, "TextureAnimation");
+    if (!dp.unpackBinaryData(data, TA_BLOCK_SIZE, size, "TextureAnimation"))
+    {
+        size = 0;
+    }
     if (size != TA_BLOCK_SIZE)
     {
         if (size)
@@ -168,8 +171,17 @@ void LLTextureAnim::unpackTAMessage(LLDataPacker &dp)
 
     mMode = data[0];
     mFace = data[1];
-    mSizeX = data[2];
-    mSizeY = data[3];
+    // same limits as the message version: a zero size divides by zero in the animation
+    if (mMode & LLTextureAnim::SMOOTH)
+    {
+        mSizeX = data[2];
+        mSizeY = data[3];
+    }
+    else
+    {
+        mSizeX = llmax((U8)1, data[2]);
+        mSizeY = llmax((U8)1, data[3]);
+    }
     htolememcpy(&mStart, data + 4, MVT_F32, sizeof(F32));
     htolememcpy(&mLength, data + 8, MVT_F32, sizeof(F32));
     htolememcpy(&mRate, data + 12, MVT_F32, sizeof(F32));

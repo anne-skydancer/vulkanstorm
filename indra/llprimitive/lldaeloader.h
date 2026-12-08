@@ -112,5 +112,6 @@ public: // <FS:Beq/> open up for local mesh to use
 
 private:
     bool mPreprocessDAE;
+    U32 mElementDepth = 0;  // nesting of processElement(), to stop a node that instances itself
 };
 #endif  // LL_LLDAELLOADER_H

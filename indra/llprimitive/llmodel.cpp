@@ -608,17 +608,20 @@ void LLModel::setVolumeFaceData(
 
 void LLModel::addFace(const LLVolumeFace& face)
 {
+    // the face comes from a user's model file: refuse a bad one instead of stopping the viewer
     if (face.mNumVertices == 0)
     {
-        LL_ERRS() << "Cannot add empty face." << LL_ENDL;
+        LL_WARNS() << "Cannot add empty face." << LL_ENDL;
+        return;
+    }
+
+    if (mVolumeFaces.size() >= MAX_MODEL_FACES)
+    {
+        LL_WARNS() << "Model prims cannot have more than " << MAX_MODEL_FACES << " faces!" << LL_ENDL;
+        return;
     }
 
     mVolumeFaces.push_back(face);
-
-    if (mVolumeFaces.size() > MAX_MODEL_FACES)
-    {
-        LL_ERRS() << "Model prims cannot have more than " << MAX_MODEL_FACES << " faces!" << LL_ENDL;
-    }
 }
 
 
@@ -887,7 +890,7 @@ LLSD LLModel::writeModel(
         model[LLModel::LOD_PHYSICS] = NULL;
     }
 
-    if (as_slm)
+    if (as_slm && high)
     { //save material list names
         for (U32 i = 0; i < high->mMaterialList.size(); ++i)
         {
@@ -1345,7 +1348,10 @@ void LLModel::updateHullCenters()
             cur_center += mPhysics.mHull[i][j];
         }
         mCenterOfHullCenters += cur_center;
-        cur_center *= 1.f/mPhysics.mHull[i].size();
+        if (!mPhysics.mHull[i].empty())     // an empty hull would divide by zero (NaN)
+        {
+            cur_center *= 1.f/mPhysics.mHull[i].size();
+        }
         mHullCenter[i] = cur_center;
         mHullPoints += static_cast<U32>(mPhysics.mHull[i].size());
     }
@@ -2052,14 +2058,25 @@ LLSD LLModel::Decomposition::asLLSD() const
     //get minimum and maximum
     LLVector3 min;
 
-    if (mHull.empty())
+    // the first hull may be empty: start from the first point there is
+    const LLVector3* first_point = nullptr;
+    for (const auto& hull : mHull)
     {
-        min = mBaseHull[0];
+        if (!hull.empty())
+        {
+            first_point = &hull[0];
+            break;
+        }
     }
-    else
+    if (!first_point && !mBaseHull.empty())
     {
-        min = mHull[0][0];
+        first_point = &mBaseHull[0];
     }
+    if (!first_point)
+    { //no point at all
+        return ret;
+    }
+    min = *first_point;
 
     LLVector3 max = min;
 

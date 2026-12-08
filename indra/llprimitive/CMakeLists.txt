@@ -102,4 +102,5 @@ option(LL_MODEL_DECOMPOSITION_TEST "Build the focused physics decomposition test
 if (LL_TESTS OR LL_MODEL_DECOMPOSITION_TEST)
     include(LLAddBuildTest)
     LL_ADD_INTEGRATION_TEST(llmodel_decomposition "" "llprimitive;llcommon")
+    LL_ADD_INTEGRATION_TEST(llprimitive_safety "" "llprimitive;llcommon")
 endif ()

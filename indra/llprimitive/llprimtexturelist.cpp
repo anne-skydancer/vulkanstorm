@@ -82,6 +82,11 @@ void LLPrimTextureList::clear()
 // this is somewhat expensive, so it must be called explicitly
 void LLPrimTextureList::copy(const LLPrimTextureList& other_list)
 {
+    if (this == &other_list)
+    {
+        return;
+    }
+
     // compare the sizes
     auto this_size = mEntryList.size();
     auto other_size = other_list.mEntryList.size();
@@ -117,6 +122,11 @@ void LLPrimTextureList::copy(const LLPrimTextureList& other_list)
 // clears other_list
 void LLPrimTextureList::take(LLPrimTextureList& other_list)
 {
+    if (this == &other_list)
+    {
+        return;
+    }
+
     clear();
     mEntryList = other_list.mEntryList;
     other_list.mEntryList.clear();
@@ -136,8 +146,10 @@ S32 LLPrimTextureList::copyTexture(const U8 index, const LLTextureEntry& te)
 
         // we're changing an existing entry
     llassert(mEntryList[index]);
+    // copy first: 'te' may be the entry being replaced
+    LLTextureEntry* new_entry = te.newCopy();
     delete (mEntryList[index]);
-    mEntryList[index] = te.newCopy();
+    mEntryList[index] = new_entry;
 
     return TEM_CHANGE_TEXTURE;
 }
@@ -428,9 +440,9 @@ void LLPrimTextureList::setSize(S32 new_size)
     }
     else if (new_size < current_size)
     {
-        for (size_t index = current_size-1; index >= new_size; --index)
+        for (size_t index = current_size; index > static_cast<size_t>(new_size); --index)
         {
-            delete mEntryList[index];
+            delete mEntryList[index - 1];
         }
         mEntryList.resize(new_size);
     }

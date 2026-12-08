@@ -179,6 +179,26 @@ bool get_dom_sources(const domInputLocalOffset_Array& inputs, S32& pos_offset, S
     return true;
 }
 
+// The DAE file is user input: indices and array sizes in it are checked before use.
+
+// true when entry 'index' of an array that holds 'stride' floats per entry exists
+static bool has_dom_entry(const domListOfFloats& a, U64 index, U32 stride)
+{
+    return index < a.getCount() && (index + 1) * stride <= a.getCount();
+}
+
+// true when every source has an array and its offset fits in the index stride
+static bool dom_offsets_ok(S32 idx_stride,
+    const domSource* pos_source, S32 pos_offset,
+    const domSource* tc_source, S32 tc_offset,
+    const domSource* norm_source, S32 norm_offset)
+{
+    return idx_stride > 0
+        && (!pos_source || (pos_source->getFloat_array() && pos_offset >= 0 && pos_offset < idx_stride))
+        && (!tc_source || (tc_source->getFloat_array() && tc_offset >= 0 && tc_offset < idx_stride))
+        && (!norm_source || (norm_source->getFloat_array() && norm_offset >= 0 && norm_offset < idx_stride));
+}
+
 LLModel::EModelStatus load_face_from_dom_triangles(
     std::vector<LLVolumeFace>& face_list,
     std::vector<std::string>& materials,
@@ -219,6 +239,14 @@ LLModel::EModelStatus load_face_from_dom_triangles(
     }
 
     domPRef p = tri->getP();
+    if (!p || !dom_offsets_ok(idx_stride, pos_source, pos_offset, tc_source, tc_offset, norm_source, norm_offset))
+    {
+        LL_WARNS() << "Bad triangles element: no index list, a source without data or an offset outside the stride." << LL_ENDL;
+        LLSD args;
+        args["Message"] = "ParsingErrorBadElement";
+        log_msg.append(args);
+        return LLModel::BAD_ELEMENT;
+    }
     domListOfUInts& idx = p->getValue();
 
     domListOfFloats  dummy ;
@@ -228,7 +256,7 @@ LLModel::EModelStatus load_face_from_dom_triangles(
 
     if (pos_source)
     {
-        if(v.getCount() == 0)
+        if(v.getCount() < 3)
         {
             return LLModel::BAD_ELEMENT;
         }
@@ -253,8 +281,19 @@ LLModel::EModelStatus load_face_from_dom_triangles(
         return LLModel::BAD_ELEMENT;
     }
 
-    for (U32 i = 0; i < idx.getCount(); i += idx_stride)
+    for (U32 i = 0; i + idx_stride <= idx.getCount(); i += idx_stride)
     {
+        if ((pos_source && !has_dom_entry(v, idx[i+pos_offset], 3))
+            || (tc_source && !has_dom_entry(tc, idx[i+tc_offset], 2))
+            || (norm_source && !has_dom_entry(n, idx[i+norm_offset], 3)))
+        {
+            LL_WARNS() << "Index outside of the source data in a triangles element, invalid model." << LL_ENDL;
+            LLSD args;
+            args["Message"] = "ParsingErrorBadElement";
+            log_msg.append(args);
+            return LLModel::BAD_ELEMENT;
+        }
+
         LLVolumeFace::VertexData cv;
         if (pos_source)
         {
@@ -407,6 +446,14 @@ LLModel::EModelStatus load_face_from_dom_polylist(
     LLSD& log_msg)
 {
     domPRef p = poly->getP();
+    if (!p || !poly->getVcount())
+    {
+        LL_WARNS() << "Bad polylist element: no index or vertex count list." << LL_ENDL;
+        LLSD args;
+        args["Message"] = "ParsingErrorBadElement";
+        log_msg.append(args);
+        return LLModel::BAD_ELEMENT;
+    }
     domListOfUInts& idx = p->getValue();
 
     if (idx.getCount() == 0)
@@ -443,26 +490,30 @@ LLModel::EModelStatus load_face_from_dom_polylist(
     std::vector<U16> indices;
     std::vector<LLVolumeFace::VertexData> verts;
 
-    domListOfFloats v;
-    domListOfFloats tc;
-    domListOfFloats n;
+    if (!dom_offsets_ok(idx_stride, pos_source, pos_offset, tc_source, tc_offset, norm_source, norm_offset))
+    {
+        LL_WARNS() << "Bad polylist element: a source without data or an offset outside the stride." << LL_ENDL;
+        LLSD args;
+        args["Message"] = "ParsingErrorBadElement";
+        log_msg.append(args);
+        return LLModel::BAD_ELEMENT;
+    }
+
+    // references, not copies: the arrays can be large
+    domListOfFloats dummy;
+    domListOfFloats& v = pos_source ? pos_source->getFloat_array()->getValue() : dummy;
+    domListOfFloats& tc = tc_source ? tc_source->getFloat_array()->getValue() : dummy;
+    domListOfFloats& n = norm_source ? norm_source->getFloat_array()->getValue() : dummy;
 
     if (pos_source)
     {
-        v = pos_source->getFloat_array()->getValue();
+        if (v.getCount() < 3)
+        {
+            return LLModel::BAD_ELEMENT;
+        }
         // VFExtents change
         face.mExtents[0].set((F32)v[0], (F32)v[1], (F32)v[2]);
         face.mExtents[1].set((F32)v[0], (F32)v[1], (F32)v[2]);
-    }
-
-    if (tc_source)
-    {
-        tc = tc_source->getFloat_array()->getValue();
-    }
-
-    if (norm_source)
-    {
-        n = norm_source->getFloat_array()->getValue();
     }
 
     LLVolumeFace::VertexMapData::PointMap point_map;
@@ -477,6 +528,17 @@ LLModel::EModelStatus load_face_from_dom_polylist(
         { //for each vertex
 
             LLVolumeFace::VertexData cv;
+
+            if (cur_idx + idx_stride > idx.getCount()
+                || (pos_source && !has_dom_entry(v, idx[cur_idx+pos_offset], 3))
+                || (norm_source && !has_dom_entry(n, idx[cur_idx+norm_offset], 3)))
+            {
+                LL_WARNS() << "Index outside of the data in a polylist element, invalid model." << LL_ENDL;
+                LLSD args;
+                args["Message"] = "ParsingErrorBadElement";
+                log_msg.append(args);
+                return LLModel::BAD_ELEMENT;
+            }
 
             if (pos_source)
             {
@@ -641,9 +703,12 @@ LLModel::EModelStatus load_face_from_dom_polylist(
                 }
 
                 face = LLVolumeFace();
-                // VFExtents change
-                face.mExtents[0].set((F32)v[0], (F32)v[1], (F32)v[2]);
-                face.mExtents[1].set((F32)v[0], (F32)v[1], (F32)v[2]);
+                if (v.getCount() >= 3)
+                {
+                    // VFExtents change
+                    face.mExtents[0].set((F32)v[0], (F32)v[1], (F32)v[2]);
+                    face.mExtents[1].set((F32)v[0], (F32)v[1], (F32)v[2]);
+                }
                 verts.clear();
                 indices.clear();
                 point_map.clear();
@@ -726,6 +791,10 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
                     {
                         return LLModel::BAD_ELEMENT;
                     }
+                    if (!src->getFloat_array())
+                    {
+                        return LLModel::BAD_ELEMENT;
+                    }
                     v = &(src->getFloat_array()->getValue());
                 }
             }
@@ -741,6 +810,10 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             {
                 return LLModel::BAD_ELEMENT;
             }
+            if (!src->getFloat_array())
+            {
+                return LLModel::BAD_ELEMENT;
+            }
             n = &(src->getFloat_array()->getValue());
         }
         else if (strcmp(COMMON_PROFILE_INPUT_TEXCOORD, inputs[i]->getSemantic()) == 0 && inputs[i]->getSet() == 0)
@@ -753,8 +826,18 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             {
                 return LLModel::BAD_ELEMENT;
             }
+            if (!src->getFloat_array())
+            {
+                return LLModel::BAD_ELEMENT;
+            }
             t = &(src->getFloat_array()->getValue());
         }
+    }
+
+    if (stride == 0)
+    {
+        // no inputs: nothing to index with, and the loops below divide by the stride
+        return LLModel::BAD_ELEMENT;
     }
 
     domP_Array& ps = poly->getP_array();
@@ -780,20 +863,24 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
 
             if (v)
             {
-                U32 v_idx = (U32)idx[j*stride+v_offset]*3;
-                v_idx = llclamp(v_idx, (U32) 0, (U32) v->getCount());
-                vert.getPosition().set((F32)v->get(v_idx),
-                                (F32)v->get(v_idx+1),
-                                (F32)v->get(v_idx+2));
+                const U64 v_idx = (U64)idx[j*stride+v_offset];
+                if (!has_dom_entry(*v, v_idx, 3))
+                {
+                    // the old clamp read past the end of the array
+                    LL_WARNS() << "Position index outside of the data in a polygons element, invalid model." << LL_ENDL;
+                    return LLModel::BAD_ELEMENT;
+                }
+                vert.getPosition().set((F32)v->get(v_idx*3),
+                                (F32)v->get(v_idx*3+1),
+                                (F32)v->get(v_idx*3+2));
             }
 
             //bounds check n and t lookups because some FBX to DAE converters
             //use negative indices and empty arrays to indicate data does not exist
             //for a particular channel
-            if (n && n->getCount() > 0)
+            if (n && n->getCount() > 0 && has_dom_entry(*n, (U64)idx[j*stride+n_offset], 3))
             {
-                U32 n_idx = (U32)idx[j*stride+n_offset]*3;
-                n_idx = llclamp(n_idx, (U32) 0, (U32) n->getCount());
+                const U64 n_idx = (U64)idx[j*stride+n_offset]*3;
                 vert.getNormal().set((F32)n->get(n_idx),
                                 (F32)n->get(n_idx+1),
                                 (F32)n->get(n_idx+2));
@@ -804,10 +891,9 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             }
 
 
-            if (t && t->getCount() > 0)
+            if (t && t->getCount() > 0 && has_dom_entry(*t, (U64)idx[j*stride+t_offset], 2))
             {
-                U32 t_idx = (U32)idx[j*stride+t_offset]*2;
-                t_idx = llclamp(t_idx, (U32) 0, (U32) t->getCount());
+                const U64 t_idx = (U64)idx[j*stride+t_offset]*2;
                 vert.mTexCoord.setVec((F32)t->get(t_idx),
                                 (F32)t->get(t_idx+1));
             }
@@ -842,8 +928,11 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
         }
     }
 
-    // Viewer can only fit U16 vertices, shouldn't we do some checks here and return overflow if result has more?
-    llassert(vert_idx.size() < U16_MAX);
+    // Viewer can only fit U16 vertices
+    if (vert_idx.size() >= U16_MAX)
+    {
+        return LLModel::VERTEX_NUMBER_OVERFLOW;
+    }
 
     //build vertex array from map
     std::vector<LLVolumeFace::VertexData> new_verts;
@@ -1124,6 +1213,11 @@ bool LLDAELoader::OpenFile(const std::string& filename)
 
             loadModelsFromDomMesh(mesh, models, submodel_limit);
 
+            // The new models are raw pointers: own them now, so that the early
+            // return below and the models that fail validation do not leak them.
+            // (mModelList and mModelsMap take their own references.)
+            std::vector<LLPointer<LLModel> > owned_models(models.begin(), models.end());
+
             std::vector<LLModel*>::iterator i;
             i = models.begin();
             while (i != models.end())
@@ -1287,7 +1381,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
 
         domSkin::domBind_shape_matrix* bind_mat = skin->getBind_shape_matrix();
 
-        if (bind_mat)
+        if (bind_mat && bind_mat->getValue().getCount() >= 16)
         { //get bind shape matrix
             domFloat4x4& dom_value = bind_mat->getValue();
 
@@ -1448,6 +1542,15 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
 
 
         domSkin::domJoints* joints = skin->getJoints();
+        if (!joints)
+        {
+            LL_WARNS("DAELOader") << "Invalid rigged mesh: the skin has no joints element." << LL_ENDL;
+            LLSD args;
+            args["Message"] = "ParsingErrorBadElement";
+            mWarningsArray.append(args);
+            setLoadState( ERROR_PARSING );
+            return;
+        }
 
         domInputLocal_Array& joint_input = joints->getInput_array();
 
@@ -1657,7 +1760,9 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                             {
                                 if (pos.getCount() <= j+2)
                                 {
-                                    LL_ERRS() << "Invalid position array size." << LL_ENDL;
+                                    // not a multiple of 3: drop the incomplete last position
+                                    LL_WARNS() << "Invalid position array size." << LL_ENDL;
+                                    break;
                                 }
 
                                 LLVector3 v((F32)pos[j], (F32)pos[j+1], (F32)pos[j+2]);
@@ -1691,7 +1796,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 }
             }
 
-            if (vertex_weights)
+            if (vertex_weights && weights->getVcount() && weights->getV())
             {
                 domListOfFloats& w = vertex_weights->getValue();
                 domListOfUInts& vcount = weights->getVcount()->getValue();
@@ -1701,6 +1806,14 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 for (size_t vc_idx = 0; vc_idx < vcount.getCount(); ++vc_idx)
                 { //for each vertex
                     daeUInt count = (daeUInt)vcount[vc_idx];
+
+                    // the file's counts and indices are not trusted
+                    if (vc_idx >= model->mPosition.size()
+                        || (U64)c_idx + (U64)count * 2 > v.getCount())
+                    {
+                        LL_WARNS("DAELOader") << "Skin weights do not match the vertices, ignoring the rest." << LL_ENDL;
+                        break;
+                    }
 
                     //create list of weights that influence this vertex
                     LLModel::weight_list weight_list;
@@ -1713,6 +1826,11 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                         if (joint_idx == -1)
                         {
                             //ignore bindings to bind_shape_matrix
+                            continue;
+                        }
+
+                        if (weight_idx < 0 || (size_t)weight_idx >= w.getCount())
+                        {
                             continue;
                         }
 
@@ -1887,6 +2005,11 @@ bool LLDAELoader::verifyController( domController* pController )
         {
             //Skin is reference directly by geometry and get the vertex count from skin
             domSkin::domVertex_weights* pVertexWeights = pSkin->getVertex_weights();
+            if ( !pVertexWeights || !pVertexWeights->getVcount() || !pVertexWeights->getV() )
+            {
+                LL_INFOS()<<"No vertex weights!"<<LL_ENDL;
+                return false;
+            }
             U32 vertexWeightsCount = (U32)pVertexWeights->getCount();
             domGeometry* pGeometry = (domGeometry*) (domElement*) uri.getElement();
             domMesh* pMesh = pGeometry->getMesh();
@@ -1903,8 +2026,18 @@ bool LLDAELoader::verifyController( domController* pController )
 
                 if ( pVertices )
                 {
+                    if ( pVertices->getInput_array().getCount() == 0 )
+                    {
+                        LL_INFOS()<<"No vertex inputs!"<<LL_ENDL;
+                        return false;
+                    }
                     xsAnyURI src = pVertices->getInput_array()[0]->getSource();
-                    domSource* pSource = (domSource*) (domElement*) src.getElement();
+                    domSource* pSource = daeSafeCast<domSource>( src.getElement() );
+                    if ( !pSource || !pSource->getTechnique_common() || !pSource->getTechnique_common()->getAccessor() )
+                    {
+                        LL_INFOS()<<"Can't resolve the vertex source"<<LL_ENDL;
+                        return false;
+                    }
                     U32 verticesCount = (U32)pSource->getTechnique_common()->getAccessor()->getCount();
                     result = verifyCount( verticesCount, vertexWeightsCount );
                     if ( !result )
@@ -1940,6 +2073,10 @@ bool LLDAELoader::verifyController( domController* pController )
 void LLDAELoader::extractTranslation( domTranslate* pTranslate, LLMatrix4& transform )
 {
     domFloat3 jointTrans = pTranslate->getValue();
+    if (jointTrans.getCount() < 3)
+    {
+        return;
+    }
     LLVector3 singleJointTranslation((F32)jointTrans[0], (F32)jointTrans[1], (F32)jointTrans[2]);
     transform.setTranslation( singleJointTranslation );
 }
@@ -1952,6 +2089,10 @@ void LLDAELoader::extractTranslationViaElement( daeElement* pTranslateElement, L
     {
         domTranslate* pTranslateChild = static_cast<domTranslate*>( pTranslateElement );
         domFloat3 translateChild = pTranslateChild->getValue();
+        if (translateChild.getCount() < 3)
+        {
+            return;
+        }
         LLVector3 singleJointTranslation((F32)translateChild[0], (F32)translateChild[1], (F32)translateChild[2]);
         transform.setTranslation( singleJointTranslation );
     }
@@ -1967,7 +2108,7 @@ void LLDAELoader::extractTranslationViaSID( daeElement* pElement, LLMatrix4& tra
         domMatrix* pMatrix = daeSafeCast<domMatrix>( resolver.getElement() );
         //We are only extracting out the translational component atm
         LLMatrix4 workingTransform;
-        if ( pMatrix )
+        if ( pMatrix && pMatrix->getValue().getCount() >= 16 )
         {
             domFloat4x4 domArray = pMatrix->getValue();
             for ( int i = 0; i < 4; i++ )
@@ -2029,7 +2170,7 @@ void LLDAELoader::processJointNode( domNode* pNode, JointTransformMap& jointTran
                     //LL_WARNS()<< "The found element is not a translate node" <<LL_ENDL;
                     daeSIDResolver jointResolver(pNode, "./matrix");
                     domMatrix* pMatrix = daeSafeCast<domMatrix>(jointResolver.getElement());
-                    if (pMatrix)
+                    if (pMatrix && pMatrix->getValue().getCount() >= 16)
                     {
                         //LL_INFOS()<<"A matrix SID was however found!"<<LL_ENDL;
                         domFloat4x4 domArray = pMatrix->getValue();
@@ -2087,6 +2228,19 @@ daeElement* LLDAELoader::getChildFromElement( daeElement* pElement, std::string 
 
 void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* dae)
 {
+    // a node that instances itself, directly or not, would recurse until the stack is gone
+    constexpr U32 MAX_ELEMENT_DEPTH = 256;
+    if (mElementDepth >= MAX_ELEMENT_DEPTH)
+    {
+        LL_WARNS() << "Scene nesting is too deep or loops, stopping at this element." << LL_ENDL;
+        LLSD args;
+        args["Message"] = "ParsingErrorBadElement";
+        mWarningsArray.append(args);
+        badElement = true;
+        return;
+    }
+    ++mElementDepth;
+
     LLMatrix4 saved_transform;
     bool pushed_mat = false;
 
@@ -2098,7 +2252,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
     }
 
     domTranslate* translate = daeSafeCast<domTranslate>(element);
-    if (translate)
+    if (translate && translate->getValue().getCount() >= 3)
     {
         domFloat3 dom_value = translate->getValue();
 
@@ -2111,7 +2265,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
     }
 
     domRotate* rotate = daeSafeCast<domRotate>(element);
-    if (rotate)
+    if (rotate && rotate->getValue().getCount() >= 4)
     {
         domFloat4 dom_value = rotate->getValue();
 
@@ -2124,7 +2278,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
     }
 
     domScale* scale = daeSafeCast<domScale>(element);
-    if (scale)
+    if (scale && scale->getValue().getCount() >= 3)
     {
         domFloat3 dom_value = scale->getValue();
 
@@ -2140,7 +2294,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
     }
 
     domMatrix* matrix = daeSafeCast<domMatrix>(element);
-    if (matrix)
+    if (matrix && matrix->getValue().getCount() >= 16)
     {
         domFloat4x4 dom_value = matrix->getValue();
 
@@ -2288,6 +2442,8 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
     { //this element was a node, restore transform before processiing siblings
         mTransform = saved_transform;
     }
+
+    --mElementDepth;
 }
 
 std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model, domInstance_geometry* instance_geo, DAE* dae)
@@ -2307,7 +2463,8 @@ std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model
             daeTArray< daeSmartRef<domInstance_material> > inst_materials = technique->getChildrenByType<domInstance_material>();
             for (int j = 0; j < inst_materials.getCount(); j++)
             {
-                std::string symbol(inst_materials[j]->getSymbol());
+                // the symbol is optional in a damaged file
+                std::string symbol(inst_materials[j]->getSymbol() ? inst_materials[j]->getSymbol() : "");
 
                 if (symbol == model->mMaterialList[i]) // found the binding
                 {
@@ -2407,7 +2564,7 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
                         // Work-around DOM tendency to resort to UNC names which are only confusing for downstream...
                         //
                         std::string::iterator i = image_path_value.begin();
-                        while (*i == '\\')
+                        while (i != image_path_value.end() && *i == '\\')
                             i++;
                         mat.mDiffuseMapFilename.assign(i, image_path_value.end());
 #else
@@ -2421,7 +2578,7 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
 
         domCommon_color_or_texture_type_complexType::domColor* color =
         daeSafeCast<domCommon_color_or_texture_type_complexType::domColor>(diffuse->getDescendant("color"));
-        if (color)
+        if (color && color->getValue().getCount() >= 4)
         {
             domFx_color_common domfx_color = color->getValue();
             LLColor4 value = LLColor4((F32)domfx_color[0], (F32)domfx_color[1], (F32)domfx_color[2], (F32)domfx_color[3]);
@@ -2476,7 +2633,7 @@ std::string LLDAELoader::getElementLabel(daeElement *element)
         std::string name = parent->getAttribute("name");
         if (!name.length())
         {
-            name = std::string(parent->getID());
+            name = parent->getID() ? std::string(parent->getID()) : std::string();
         }
 
         if (name.length())
@@ -2542,7 +2699,7 @@ LLColor4 LLDAELoader::getDaeColor(daeElement* element)
     LLColor4 value;
     domCommon_color_or_texture_type_complexType::domColor* color =
     daeSafeCast<domCommon_color_or_texture_type_complexType::domColor>(element->getDescendant("color"));
-    if (color)
+    if (color && color->getValue().getCount() >= 4)
     {
         domFx_color_common domfx_color = color->getValue();
         value = LLColor4((F32)domfx_color[0], (F32)domfx_color[1], (F32)domfx_color[2], (F32)domfx_color[3]);

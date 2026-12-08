@@ -765,8 +765,12 @@ U32 LLTextureEntry::getVersionFromMediaVersionString(const std::string &version_
         size_t found = version_string.find(MEDIA_VERSION_STRING_PREFIX);
         if (found != std::string::npos)
         {
-            found = version_string.find_first_of("/", found);
-            std::string v = version_string.substr(MEDIA_VERSION_STRING_PREFIX.length(), found);
+            const size_t start = found + MEDIA_VERSION_STRING_PREFIX.length();
+            const size_t slash = version_string.find_first_of("/", found);
+            // the digits run from the end of the prefix to the slash
+            std::string v = (slash == std::string::npos || slash < start)
+                ? version_string.substr(start)
+                : version_string.substr(start, slash - start);
             version = strtoul(v.c_str(),NULL,10);
         }
     }
