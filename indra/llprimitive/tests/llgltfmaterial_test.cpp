@@ -489,6 +489,23 @@ namespace tut
                tracked_render.mTrackingIdToLocalTexture.at(tracking_id) == tex_id);
         ensure("tracking: digest is nonzero", tracked_render.mLocalTexDataDigest != 0);
         ensure("tracking: hash differs from the untracked one", tracked_render.getHash() != hash_before);
+
+        // The override adds to entries the base already has (merged)...
+        const LLUUID base_key = LLUUID::generateNewID();
+        const LLUUID base_tex = LLUUID::generateNewID();
+        LLGLTFMaterial merged_render = base_mat;
+        merged_render.mTrackingIdToLocalTexture[base_key] = base_tex;
+        merged_render.applyOverride(tracked_override);
+        ensure_equals("merged: both entries", merged_render.mTrackingIdToLocalTexture.size(), (size_t)2);
+        ensure("merged: base entry kept", merged_render.mTrackingIdToLocalTexture.at(base_key) == base_tex);
+        ensure("merged: override entry added", merged_render.mTrackingIdToLocalTexture.at(tracking_id) == tex_id);
+
+        // ...and wins for a key that is in both maps.
+        LLGLTFMaterial clash_render = base_mat;
+        clash_render.mTrackingIdToLocalTexture[tracking_id] = LLUUID::generateNewID();
+        clash_render.applyOverride(tracked_override);
+        ensure_equals("clash: one entry", clash_render.mTrackingIdToLocalTexture.size(), (size_t)1);
+        ensure("clash: the override wins", clash_render.mTrackingIdToLocalTexture.at(tracking_id) == tex_id);
     }
     // </Vulkanstorm>
 }

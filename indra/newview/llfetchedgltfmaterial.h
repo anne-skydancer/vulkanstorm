@@ -73,6 +73,10 @@ public:
     LLPointer<LLViewerFetchedTexture> mEmissiveTexture;
     void clearFetchedTextures();
 
+    // Invariant: for a material in use as a render material (or as a base material), exactly the set of live
+    // texture entries whose render (or base) material is this one. LLTextureEntry maintains it through
+    // addTextureEntry()/removeTextureEntry() (setGLTFMaterial, setGLTFRenderMaterial, destructor), so it never holds
+    // a freed entry. A copy or assignment of a material does not copy it.
     std::set<LLTextureEntry*> mTextureEntires;
 
     // default material for when assets don't have one
