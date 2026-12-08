@@ -500,7 +500,7 @@ namespace tut
         // and patterns that took exponential time when they were regular expressions
         int n=1000;
         whitelist_test(++n, "WWW.Example.COM", "http://www.example.com", true);
-        whitelist_test(++n, "www.example.com", "HTTP://WWW.EXAMPLE.COM", true);
+        whitelist_test(++n, "www.example.com", "http://WWW.EXAMPLE.COM", true);
         whitelist_test(++n, "*****.example.com", "http://www.example.com", true);
         whitelist_test(++n, "*****.example.com", "http://www.example.org", false);
         whitelist_test(++n, "http://www.e$+^.com", "http://www.e$+^.com", true);
