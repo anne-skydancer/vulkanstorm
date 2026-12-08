@@ -462,7 +462,7 @@ namespace tut
     }
     // </Vulkanstorm>
 
-    // <Vulkanstorm> An override that carries local-texture tracking gives the render material the tracking entry
+    // An override that carries local-texture tracking gives the render material the tracking entry
     // (applyOverride used to insert an empty range), a nonzero digest and another hash. An override without tracking
     // leaves the digest and the hash as they were: materials with no local textures hash and render the same.
     template<> template<>
@@ -507,5 +507,4 @@ namespace tut
         ensure_equals("clash: one entry", clash_render.mTrackingIdToLocalTexture.size(), (size_t)1);
         ensure("clash: the override wins", clash_render.mTrackingIdToLocalTexture.at(tracking_id) == tex_id);
     }
-    // </Vulkanstorm>
 }

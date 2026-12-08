@@ -130,7 +130,7 @@ LLTextureEntry &LLTextureEntry::operator=(const LLTextureEntry &rhs)
         {
             mGLTFMaterialOverrides = nullptr;
         }
-        // <Vulkanstorm> mGLTFRenderMaterial is deliberately not copied or touched here, so this entry stays in the
+        // mGLTFRenderMaterial is deliberately not copied or touched here, so this entry stays in the
         // set of the render material it already has.
     }
 
@@ -172,14 +172,13 @@ LLTextureEntry::~LLTextureEntry()
         mGLTFMaterial = NULL;
     }
 
-    // <Vulkanstorm> The render material keeps the set of the entries that use it (see
+    // The render material keeps the set of the entries that use it (see
     // LLFetchedGLTFMaterial::mTextureEntires), so it must not keep this one once it is gone.
     if (mGLTFRenderMaterial.notNull())
     {
         mGLTFRenderMaterial->removeTextureEntry(this);
         mGLTFRenderMaterial = nullptr;
     }
-    // </Vulkanstorm>
 }
 
 bool LLTextureEntry::operator!=(const LLTextureEntry &rhs) const
@@ -619,7 +618,7 @@ S32 LLTextureEntry::setGLTFRenderMaterial(LLGLTFMaterial* mat)
 {
     if (mGLTFRenderMaterial != mat)
     {
-        // <Vulkanstorm> Keep the render material's set of entries current, as setGLTFMaterial does for the base
+        // Keep the render material's set of entries current, as setGLTFMaterial does for the base
         // material (a no-op for materials that do not track entries).
         if (mGLTFRenderMaterial.notNull())
         {
@@ -630,7 +629,6 @@ S32 LLTextureEntry::setGLTFRenderMaterial(LLGLTFMaterial* mat)
         {
             mGLTFRenderMaterial->addTextureEntry(this);
         }
-        // </Vulkanstorm>
         return TEM_CHANGE_TEXTURE;
     }
     return TEM_CHANGE_NONE;
