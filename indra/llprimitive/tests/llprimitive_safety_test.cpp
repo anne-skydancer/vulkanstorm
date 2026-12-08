@@ -21,6 +21,15 @@
 #include "linden_common.h"
 #include "lltut.h"
 
+// LLGLTFMaterial uses tinygltf, whose implementation the library leaves to its users
+// (the same definitions as llgltfmaterial_test.cpp).
+#define TINYGLTF_IMPLEMENTATION
+#define TINYGLTF_USE_CPP14
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define TINYGLTF_NO_EXTERNAL_IMAGE 1
+#include "tinygltf/tiny_gltf.h"
+
 #include "llprimitive.h"
 #include "llprimtexturelist.h"
 #include "lltextureentry.h"
