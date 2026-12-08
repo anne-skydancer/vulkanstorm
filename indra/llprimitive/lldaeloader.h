@@ -67,9 +67,9 @@ public:
         bool                                             preprocess,
         const LODSuffixArray&                            lod_suffix);
         // </FS:Beq>
-    virtual ~LLDAELoader() ;
+    ~LLDAELoader() override;
 
-    virtual bool OpenFile(const std::string& filename);
+    bool OpenFile(const std::string& filename) override;
 
 protected:
 

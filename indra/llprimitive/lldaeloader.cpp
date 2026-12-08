@@ -66,11 +66,11 @@
 class FSdaeErrorHandler: public daeErrorHandler
 {
 public:
-    virtual void handleError( daeString msg )
+    void handleError( daeString msg ) override
     {
         LL_WARNS( "ColladaDom" ) << msg << LL_ENDL;
     }
-    virtual void handleWarning( daeString msg )
+    void handleWarning( daeString msg ) override
     {
         LL_WARNS( "ColladaDom" ) << msg << LL_ENDL;
     }

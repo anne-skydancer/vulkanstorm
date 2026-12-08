@@ -156,7 +156,7 @@ public:
     };
 
     LLModel(const LLVolumeParams& params, F32 detail);
-    ~LLModel();
+    ~LLModel() override;
 
     bool loadModel(std::istream& is);
     bool loadSkinInfo(LLSD& header, std::istream& is);
@@ -313,7 +313,7 @@ public:
 
     LLVector3 mCenterOfHullCenters;
     std::vector<LLVector3> mHullCenter;
-    U32 mHullPoints;
+    U32 mHullPoints = 0;
 
     //ID for storing this model in a .slm file
     S32 mLocalID;
