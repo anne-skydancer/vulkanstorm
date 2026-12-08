@@ -680,8 +680,10 @@ void LLGLTFMaterial::applyOverride(const LLGLTFMaterial& override_mat)
 
     if (!override_mat.mTrackingIdToLocalTexture.empty())
     {
-        auto it = override_mat.mTrackingIdToLocalTexture.begin();
-        mTrackingIdToLocalTexture.insert(it, it);
+        // <Vulkanstorm> The override's whole map; the range was empty (insert(it, it)), which copied nothing.
+        mTrackingIdToLocalTexture.insert(override_mat.mTrackingIdToLocalTexture.begin(),
+                                         override_mat.mTrackingIdToLocalTexture.end());
+        // </Vulkanstorm>
         updateLocalTexDataDigest();
         updateTextureTracking();
     }

@@ -42,6 +42,10 @@ class LLFetchedGLTFMaterial: public LLGLTFMaterial
 public:
     LLFetchedGLTFMaterial();
     virtual ~LLFetchedGLTFMaterial();
+    // <Vulkanstorm> Registers the copy with LLLocalBitmapMgr once it is built: LLGLTFMaterial's copy constructor
+    // reaches updateTextureTracking() while the object is only a base, where the override cannot run.
+    LLFetchedGLTFMaterial(const LLFetchedGLTFMaterial& rhs);
+    // </Vulkanstorm>
 
     LLFetchedGLTFMaterial& operator=(const LLFetchedGLTFMaterial& rhs);
     // LLGLTFMaterial::operator== is defined, but LLFetchedGLTFMaterial::operator== is not.
