@@ -501,6 +501,9 @@ namespace tut
         int n=1000;
         whitelist_test(++n, "WWW.Example.COM", "http://www.example.com", true);
         whitelist_test(++n, "www.example.com", "http://WWW.EXAMPLE.COM", true);
+        // LLURI only splits the authority of a lower-case scheme, so an upper-case scheme has no host and does not match;
+        // the regular expression matcher this one replaced gave the same answer (the scheme is not compared)
+        whitelist_test(++n, "www.example.com", "HTTP://WWW.EXAMPLE.COM", false);
         whitelist_test(++n, "*****.example.com", "http://www.example.com", true);
         whitelist_test(++n, "*****.example.com", "http://www.example.org", false);
         whitelist_test(++n, "http://www.e$+^.com", "http://www.e$+^.com", true);
