@@ -970,26 +970,14 @@ class Windows_x86_64_Manifest(ViewerManifest):
                 self.path("libvlccore.dll")
                 self.path("plugins/")
 
-            with self.prefix(dst="plugins/audio_filter"):
-                self.path2basename("../media_plugins/libvlc/" + self.args['configuration'],
-                                   "libspeakerfill_plugin.dll")
-            with self.prefix(dst="plugins/audio_output"):
-                self.path2basename("../media_plugins/libvlc/" + self.args['configuration'],
-                                   "libspeakerfill_output_plugin.dll")
             # <Vulkanstorm> libvlc's plugin cache, written here where the plugins
             # finally live: it records each plugin's size and modification time,
             # which the copies above and the installer keep. Without it libvlc
             # opens all 370 plugin DLLs at every start, each scanned by Windows
-            # the first time, and the parcel music takes half a minute to start
+            # the first time, and the media takes half a minute to start
             # after a fresh install or build (media_plugins/libvlc/vlc_cache_gen.cpp).
             self.write_vlc_plugin_cache()
             # </Vulkanstorm>
-            with self.prefix(dst="speakerfill-source"):
-                self.path(src="../media_plugins/libvlc/speakerfill-source/", dst="upstream")
-                self.path(src="../media_plugins/libvlc/prepare_speakerfill.cmake", dst="prepare_speakerfill.cmake")
-                self.path(src="../media_plugins/libvlc/vlc_speakerfill.cpp", dst="vlc_speakerfill.cpp")
-                self.path(src="../../doc/vlc_audio_plugin.md", dst="README.md")
-                self.path(src="../../LICENSE-LGPL-2.1", dst="COPYING.LIB")
 
         if not self.is_packaging_viewer():
             self.package_file = "copied_deps"
