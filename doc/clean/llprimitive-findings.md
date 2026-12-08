@@ -36,7 +36,8 @@ read-checked and compiled by every CI build.
 | `lltextureentry.cpp` `getVersionFromMediaVersionString` | `substr(prefix.length(), found)` used the position of the slash as a length, which is only right when the prefix starts the string. | The digits run from the end of the prefix to the slash. Test 6. |
 | `llgltfmaterial.cpp` `applyOverrideLLSD` | The `tex` array comes from the region and was copied into the five texture slots with no limit: any longer array wrote past the `std::array`. The alpha mode was cast to the enum unchecked. | At most `GLTF_TEXTURE_INFO_COUNT` entries are used; an alpha mode outside opaque..mask is ignored and the previous mode kept; a metallic, roughness or cutoff value that is not finite is ignored. Tests 13, 14. |
 | `llmodel.cpp` `addFace` | An empty face, or a ninth face, stopped the viewer with `LL_ERRS` while importing a user's model file. | Refused with a warning and reported by the return value (`bool`); `llmodelpreview.cpp`, the only caller, adds the material only when the face was added, so faces and materials stay paired. Test 19. |
-| `llmodel.cpp` `Decomposition::asLLSD` | Started from `mHull[0][0]` when the hull list was not empty, even if its first hull was; and from `mBaseHull[0]` when it might be empty. | The first point of the first hull that has one, else of the base hull; with none, an empty LLSD is returned. Test 18. |
+| `llmodel.cpp` `Decomposition::asLLSD` | Started from `mHull[0][0]` when the hull list was not empty, even if its first hull was; and from `mBaseHull[0]` when it might be empty. | The first point of the first hull that has one, else of the base hull; with none, an empty LLSD is returned. |
+| `llmodel.cpp` `Decomposition::asLLSD` (found in review of this PR) | With the first-point fix alone, an empty hull among the others was written as a hull size of 0, which `fromLLSD` reads as 256 points: the load failed or shifted the vertices of the later hulls. | Empty hulls are left out of both the hull list and the positions, so the file reads back with the same non-empty hulls; a decomposition without empty hulls is written byte for byte as before. Test 18 is a write and read round trip (hull count, vertex counts, positions). |
 | `llmodel.cpp` `writeModel` | `high` was dereferenced for the SLM material list although it may be null (clang-analyzer). | `&& high`. |
 | `llmodel.cpp` `updateHullCenters` | Divided by the size of an empty hull (NaN centres). | An empty hull has a zero centre. |
 | `llmodelloader.cpp` `isAlive` | Returned `*iter == loader` after the search, dereferencing `end()` when the loader was not in the list. | `iter != end()`. |
@@ -56,11 +57,6 @@ read-checked and compiled by every CI build.
 |---|---|---|
 | `llprimitive.cpp` `setTE` | `mNumBumpmapTEs` is a `U8` that was only ever increased here (it is decreased in `updateNumBumpmap`, which `setTE` did not call), so after 256 changes `hasBumpmap()` could be false for a prim with bump maps, or true for one without. | Counts the entry that is replaced and the one that arrives, read before the copy. Test 4. The count is kept as a `U8`; it is exact for the changes `setTE` sees, but `hasBumpmap` and `mNumBumpmapTEs` have no caller outside `llprimitive` (see Removed code). |
 | `lltextureentry.cpp` | See `getVersionFromMediaVersionString` above: a version string with text before the prefix read as version 0. | Test 6. |
-
-## Cost
-
-- `lldaeloader.cpp` polylist copied three whole float arrays (positions, texture coordinates, normals) by value before
-  reading them; they are references now.
 
 ## Removed code
 
@@ -117,9 +113,10 @@ constructor.
 
 ## Notes not fixed
 
-- **Decided 2026-12-08: fixed in the follow-up PR after #639, not here.** `LLGLTFMaterial::applyOverride` calls `mTrackingIdToLocalTexture.insert(it, it)`, which
-  inserts an empty range: it does nothing. The intent is clearly `insert(begin, end)` of the override's tracking
-  entries. Fixing it makes local textures follow an override, which is visible; it is not changed here.
+- **Decided 2026-12-08: fixed in the follow-up PR after #639, not here.** `LLGLTFMaterial::applyOverride` calls
+  `mTrackingIdToLocalTexture.insert(it, it)`, which inserts an empty range: it does nothing. The intent is clearly
+  `insert(begin, end)` of the override's tracking entries. Fixing it makes local textures follow an override, which is
+  visible; it is not changed here.
 - **Decision for the owner (in-world check).** The mesh loader callback now runs through the main thread's work queue
   instead of the idle-callback list. Same thread, same order of effects; the callback may run a frame later or earlier
   than before. To be seen once in the in-world check (a model upload preview).
@@ -131,5 +128,3 @@ constructor.
 - `Decomposition::asLLSD` stores a hull's point count in a byte, so a hull of more than 255 points is written
   truncated (the reader refuses it); a hull is limited to 256 points by the physics cooker.
 - `LLModelLoader::isAlive` is protected, so it has no test.
-- In-world check, once for the whole pass: model upload preview (the loader's completion callback runs on the main
-  thread's work queue now).

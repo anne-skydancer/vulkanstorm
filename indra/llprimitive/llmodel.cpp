@@ -2081,15 +2081,22 @@ LLSD LLModel::Decomposition::asLLSD() const
 
     LLVector3 max = min;
 
-    LLSD::Binary hulls(mHull.size());
+    // An empty hull is left out of the hull list and of the positions: a hull size of 0 is read back as 256 points
+    LLSD::Binary hulls;
+    hulls.reserve(mHull.size());
 
     U32 total = 0;
 
     for (U32 i = 0; i < mHull.size(); ++i)
     {
+        if (mHull[i].empty())
+        {
+            continue;
+        }
+
         U32 size = static_cast<U32>(mHull[i].size());
         total += size;
-        hulls[i] = (U8) (size);
+        hulls.push_back((U8) (size));
 
         for (U32 j = 0; j < mHull[i].size(); ++j)
         {
@@ -2120,9 +2127,12 @@ LLSD LLModel::Decomposition::asLLSD() const
 
         for (U32 i = 0; i < mHull.size(); ++i)
         {
-            std::set<U64> valid;
+            if (mHull[i].empty())
+            {
+                continue;
+            }
 
-            llassert(!mHull[i].empty());
+            std::set<U64> valid;
 
             for (U32 j = 0; j < mHull[i].size(); ++j)
             {

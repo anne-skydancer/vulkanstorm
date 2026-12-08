@@ -47,7 +47,7 @@
 #include <stdexcept>
 #include <type_traits>
 
-// llmodel.cpp needs these two; the tests below never use them.
+// llmodel.cpp needs this global; the tests below never use it.
 LLControlGroup gSavedSettings("primitive_safety_test");
 
 std::string stripSuffix(std::string)
@@ -424,17 +424,38 @@ namespace tut
         ensure("good type taken", sculpt.fromLLSD(sd));
     }
 
-    // 18: physics decomposition whose first hull has no points, and one with no points at all
+    // 18: physics decomposition whose first hull has no points, and one with no points at all;
+    // the empty hull is left out of what is written, so reading it back gives the same hulls
     template<> template<>
     void primitive_safety_object::test<18>()
     {
         LLModel::Decomposition decomp;
-        decomp.mHull.resize(2);
+        decomp.mHull.resize(3);
         decomp.mHull[1].push_back(LLVector3(0.f, 0.f, 0.f));
         decomp.mHull[1].push_back(LLVector3(1.f, 0.f, 0.f));
         decomp.mHull[1].push_back(LLVector3(0.f, 1.f, 0.f));
+        decomp.mHull[1].push_back(LLVector3(0.f, 0.f, 1.f));
+        decomp.mHull[2].push_back(LLVector3(1.f, 1.f, 1.f));
+        decomp.mHull[2].push_back(LLVector3(0.f, 1.f, 1.f));
+        decomp.mHull[2].push_back(LLVector3(1.f, 0.f, 1.f));
         LLSD with_points = decomp.asLLSD();
         ensure("written despite the empty first hull", with_points.has("Min"));
+        ensure_equals("empty hull not in the list", with_points["HullList"].asBinary().size(), size_t(2));
+        ensure_equals("positions of the two hulls", with_points["Positions"].asBinary().size(), size_t(7 * 3 * 2));
+
+        LLModel::Decomposition back;
+        back.fromLLSD(with_points);
+        ensure_equals("two hulls read back", back.mHull.size(), size_t(2));
+        ensure_equals("first hull size", back.mHull[0].size(), size_t(4));
+        ensure_equals("second hull size", back.mHull[1].size(), size_t(3));
+        for (size_t h = 0; h < 2; ++h)
+        {
+            const std::vector<LLVector3>& src = decomp.mHull[h + 1];
+            for (size_t v = 0; v < src.size(); ++v)
+            {
+                ensure("position kept", (back.mHull[h][v] - src[v]).length() < 0.001f);
+            }
+        }
 
         LLModel::Decomposition none;
         none.mHull.resize(1);

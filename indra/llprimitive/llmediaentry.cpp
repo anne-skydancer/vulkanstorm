@@ -435,7 +435,7 @@ static char fold_ascii(char c)
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
-// 'pattern' is a glob pattern, we only accept '*' chars: every other character stands for itself.
+// 'pattern' is a glob pattern: only '*' is special, every other character stands for itself.
 // Matching is case-insensitive and the whole string must match. The pattern comes from the region, so the
 // matcher is plain code (no regular expression, which a pattern like *a*a*a*a*b could make take exponential time):
 // when a '*' is followed by a mismatch it resumes at the latest '*' only, so the work is at most the product of
