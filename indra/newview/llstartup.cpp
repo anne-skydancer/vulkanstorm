@@ -1158,7 +1158,12 @@ bool idle_startup()
                 {
                     // The engine plays the parcel music itself (SoLoud); VLC stays for media on a prim.
                     // An engine without a player (OpenAL) has no parcel music.
-                    gAudiop->setStreamingAudioImpl(gAudiop->createDefaultStreamingAudioImpl());
+                    LLStreamingAudioInterface* stream = gAudiop->createDefaultStreamingAudioImpl();
+                    if (!stream)
+                    {
+                        LL_INFOS("AppInit") << "This audio engine has no parcel music player" << LL_ENDL;
+                    }
+                    gAudiop->setStreamingAudioImpl(stream);
 
                     // <FS:Ansariel> Output device selection
                     gAudiop->setDevice(LLUUID(gSavedSettings.getString("FSOutputDeviceUUID")));

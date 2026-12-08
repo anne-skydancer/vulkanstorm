@@ -240,6 +240,12 @@
       <string>NoAudio</string>
     </map>
 
+    <key>nofmod</key>
+    <map>
+      <key>desc</key>
+      <string>Accepted and ignored; kept so that old shortcuts and scripts that pass it still start the viewer.</string>
+    </map>
+
     <key>noninteractive</key>
     <map>
       <key>desc</key>

@@ -44,6 +44,7 @@ typedef SSIZE_T ssize_t;
 
 #include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <sstream>
 #if LL_WINDOWS
 // needed for waveOut call - see below for description
@@ -245,7 +246,7 @@ void MediaPluginLibVLC::initVLC()
     int vlc_argc = sizeof(vlc_argv) / sizeof(*vlc_argv) - 1;
     // <Vulkanstorm> The build writes libvlc's plugin cache (plugins.dat) next to the
     // plugins (vlc_cache_gen.cpp). Without it libvlc opens every plugin DLL at each
-    // start, and Windows scans each one the first time: the parcel music then takes
+    // start, and Windows scans each one the first time: the media then takes
     // half a minute to start. When the cache is missing and the directory is
     // writable (a per-user install, a build tree), ask libvlc to write it on this
     // start; a plain start only reads one. A stale cache libvlc rewrites by itself.
