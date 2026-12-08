@@ -493,5 +493,25 @@ namespace tut
         whitelist_test(++n, "/foo/*/baz", "http://www.example.com/foo/bar/", false);
     }
 
+    template<> template<>
+    void object::test<15>()
+    {
+        // The whitelist matcher: case, runs of '*', the characters a regular expression would treat as special,
+        // and patterns that took exponential time when they were regular expressions
+        int n=1000;
+        whitelist_test(++n, "WWW.Example.COM", "http://www.example.com", true);
+        whitelist_test(++n, "www.example.com", "HTTP://WWW.EXAMPLE.COM", true);
+        whitelist_test(++n, "*****.example.com", "http://www.example.com", true);
+        whitelist_test(++n, "*****.example.com", "http://www.example.org", false);
+        whitelist_test(++n, "http://www.e$+^.com", "http://www.e$+^.com", true);
+        whitelist_test(++n, "http://www.e$+^.com", "http://www.eee.com", false);
+        whitelist_test(++n, "*a*a*a*a*a*a*a*a*a*b.example.com", "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com", false);
+        whitelist_test(++n, "*a*a*a*a*a*a*a*a*a*b.example.com", "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab.example.com", true);
+        whitelist_test(++n, "http://www.example.com/*a*a*a*a*a*b",
+                       ("http://www.example.com/" + std::string(5000, 'a')).c_str(), false);
+        whitelist_test(++n, "http://www.example.com/*a*a*a*a*a*b",
+                       ("http://www.example.com/" + std::string(5000, 'a') + "b").c_str(), true);
+    }
+
 }
 

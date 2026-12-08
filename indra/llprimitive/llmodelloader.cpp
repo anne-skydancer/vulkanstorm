@@ -376,12 +376,15 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
             }
         }
 
-        if (!instance_list[i].mModel && !model[LLModel::LOD_HIGH].empty())
+        if (!instance_list[i].mModel)
         {
-            // idx comes from the file: fall back to the first model when out of range
-            instance_list[i].mModel = (idx >= 0 && static_cast<size_t>(idx) < model[LLModel::LOD_HIGH].size())
-                ? model[LLModel::LOD_HIGH][idx]
-                : model[LLModel::LOD_HIGH].front();
+            // idx comes from the file: a model that does not exist makes the file bad
+            if (idx < 0 || static_cast<size_t>(idx) >= model[LLModel::LOD_HIGH].size())
+            {
+                LL_WARNS() << "SLM instance " << i << " refers to the missing model " << idx << LL_ENDL;
+                return false;
+            }
+            instance_list[i].mModel = model[LLModel::LOD_HIGH][idx];
         }
     }
 

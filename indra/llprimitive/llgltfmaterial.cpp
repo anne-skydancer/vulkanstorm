@@ -817,10 +817,10 @@ void LLGLTFMaterial::applyOverrideLLSD(const LLSD& data)
     }
 
     const LLSD& am = data["am"];
-    if (am.isInteger())
+    if (am.isInteger() && am.asInteger() >= (S32) ALPHA_MODE_OPAQUE && am.asInteger() <= (S32) ALPHA_MODE_MASK)
     {
-        // an out of range value would be an invalid enum
-        mAlphaMode = (AlphaMode) llclamp(am.asInteger(), (S32) ALPHA_MODE_OPAQUE, (S32) ALPHA_MODE_MASK);
+        // an out of range value is ignored, the previous mode is kept
+        mAlphaMode = (AlphaMode) am.asInteger();
         mOverrideAlphaMode = true;
     }
 

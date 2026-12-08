@@ -151,14 +151,18 @@ namespace tut
     {
         LLPrimitive prim;
         prim.setNumTEs(100);
+        prim.setTEColor(44, LLColor4(1.f, 0.f, 0.f, 1.f));    // the last entry that is sent
+        prim.setTEColor(45, LLColor4(0.f, 1.f, 0.f, 1.f));    // the first that is not
         U8 buffer[8192];
         LLDataPackerBinaryBuffer dp(buffer, sizeof(buffer));
         ensure("packed", prim.packTEMessage(dp));
         LLDataPackerBinaryBuffer in(buffer, sizeof(buffer));
         LLPrimitive other;
         other.setNumTEs(100);
-        // reads back without trouble (45 entries are sent)
-        other.unpackTEMessage(in);
+        // reads back (45 entries are sent)
+        ensure("entries read", other.unpackTEMessage(in) > 0);
+        ensure_equals("last sent entry arrived", other.getTE(44)->getColor(), LLColor4(1.f, 0.f, 0.f, 1.f));
+        ensure_equals("first entry beyond the limit not sent", other.getTE(45)->getColor(), LLColor4::white);
     }
 
     // 6: the media version string parser used the wrong offset when the prefix was not first
@@ -311,7 +315,11 @@ namespace tut
         data["rf"] = std::numeric_limits<double>::infinity();
         data["ac"] = std::numeric_limits<double>::quiet_NaN();
         mat.applyOverrideLLSD(data);
-        ensure_equals("alpha mode clamped", (S32)mat.mAlphaMode, (S32)LLGLTFMaterial::ALPHA_MODE_MASK);
+        ensure_equals("alpha mode kept", (S32)mat.mAlphaMode, (S32)LLGLTFMaterial::ALPHA_MODE_OPAQUE);
+        ensure("alpha mode override not set", !mat.mOverrideAlphaMode);
+        data["am"] = (S32)LLGLTFMaterial::ALPHA_MODE_BLEND;
+        mat.applyOverrideLLSD(data);
+        ensure_equals("valid alpha mode taken", (S32)mat.mAlphaMode, (S32)LLGLTFMaterial::ALPHA_MODE_BLEND);
         ensure_equals("metallic kept", mat.mMetallicFactor, LLGLTFMaterial::getDefaultMetallicFactor());
         ensure_equals("roughness kept", mat.mRoughnessFactor, LLGLTFMaterial::getDefaultRoughnessFactor());
         ensure_equals("cutoff kept", mat.mAlphaCutoff, LLGLTFMaterial::getDefaultAlphaCutoff());
@@ -333,8 +341,9 @@ namespace tut
         LLTextureAnim anim;
         LLDataPackerBinaryBuffer in(buffer, sizeof(buffer));
         anim.unpackTAMessage(in);
-        ensure_equals("size X at least 1", anim.mSizeX, U8(1));
-        ensure_equals("size Y at least 1", anim.mSizeY, U8(1));
+        // the viewer treats size 0 as "no animation" (llviewertextureanim.cpp), so it must arrive unchanged
+        ensure_equals("size X 0 kept", anim.mSizeX, U8(0));
+        ensure_equals("size Y 0 kept", anim.mSizeY, U8(0));
 
         LLDataPackerBinaryBuffer out2(buffer, sizeof(buffer));
         out2.packBinaryData(block, 8, "TextureAnimation");
@@ -364,14 +373,19 @@ namespace tut
             const F32 radius = light.getRadius();
             ensure("light refused", !light.unpack(in));
             ensure_equals("light unchanged", light.getRadius(), radius);
+            ensure_equals("light colour unchanged", light.getLinearColor(), LLLightParams().getLinearColor());
         }
         {
             LLDataPackerBinaryBuffer in(buffer, 2);
             LLFlexibleObjectData flex;
+            const S32 flex_softness = flex.getSimulateLOD();
             ensure("flexible refused", !flex.unpack(in));
+            ensure_equals("flexible unchanged", flex.getSimulateLOD(), flex_softness);
             LLSculptParams sculpt;
             LLDataPackerBinaryBuffer in2(buffer, 5);
+            const U8 sculpt_type = sculpt.getSculptType();
             ensure("sculpt refused", !sculpt.unpack(in2));
+            ensure_equals("sculpt unchanged", sculpt.getSculptType(), sculpt_type);
             LLLightImageParams image;
             LLDataPackerBinaryBuffer in3(buffer, 7);
             ensure("light image refused", !image.unpack(in3));
@@ -388,6 +402,10 @@ namespace tut
             LLRenderMaterialParams params;
             ensure("render material refused", !params.unpack(in));
             ensure("render material still empty", params.isEmpty());
+            LLRenderMaterialParams filled;
+            filled.setMaterial(3, LLUUID::null);
+            filled.setMaterial(5, LLUUID("11111111-1111-1111-1111-111111111111"));
+            ensure("render material kept on refusal", !filled.unpack(in) && !filled.isEmpty());
         }
     }
 
@@ -423,13 +441,23 @@ namespace tut
         ensure("nothing to write", none.asLLSD().isUndefined());
     }
 
-    // 19: an empty face or a ninth face is refused instead of stopping the viewer
+    // 19: an empty face or a ninth face is refused instead of stopping the viewer; addFace reports it
     template<> template<>
     void primitive_safety_object::test<19>()
     {
         LLModel model(LLVolumeParams(), 0.f);
         model.ClearFacesAndMaterials();
-        model.addFace(LLVolumeFace());
-        ensure_equals("empty face refused", model.getNumVolumeFaces(), S32(0));
+        ensure("empty face refused", !model.addFace(LLVolumeFace()));
+        ensure_equals("no face added", model.getNumVolumeFaces(), S32(0));
+
+        LLVolumeFace face;
+        face.resizeVertices(3);
+        face.resizeIndices(3);
+        for (S32 i = 0; i < MAX_MODEL_FACES; ++i)
+        {
+            ensure("valid face taken", model.addFace(face));
+        }
+        ensure("ninth face refused", !model.addFace(face));
+        ensure_equals("faces kept", model.getNumVolumeFaces(), S32(MAX_MODEL_FACES));
     }
 }

@@ -430,54 +430,53 @@ U32 LLMediaEntry::setWhiteList( const LLSD &whitelist )
 }
 
 
-static void prefix_with(std::string &str, const char *chars, const char *prefix)
+static char fold_ascii(char c)
 {
-    // Given string 'str', prefix all instances of any character in 'chars'
-    // with 'prefix'
-    size_t found = str.find_first_of(chars);
-    size_t prefix_len = strlen(prefix);
-    while (found != std::string::npos)
-    {
-        str.insert(found, prefix, prefix_len);
-        found = str.find_first_of(chars, found+prefix_len+1);
-    }
+    return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
+// 'pattern' is a glob pattern, we only accept '*' chars: every other character stands for itself.
+// Matching is case-insensitive and the whole string must match. The pattern comes from the region, so the
+// matcher is plain code (no regular expression, which a pattern like *a*a*a*a*b could make take exponential time):
+// when a '*' is followed by a mismatch it resumes at the latest '*' only, so the work is at most the product of
+// the two lengths.
 static bool pattern_match(const std::string &candidate_str, const std::string &pattern)
 {
     // If the pattern is empty, it matches
     if (pattern.empty()) return true;
 
-    // 'pattern' is a glob pattern, we only accept '*' chars
-    // copy it
-    std::string expression;
-    expression.reserve(pattern.size());
-    for (char c : pattern)
+    size_t c = 0;                       // position in the candidate
+    size_t p = 0;                       // position in the pattern
+    size_t star = std::string::npos;    // position of the latest '*' in the pattern
+    size_t star_c = 0;                  // candidate position that '*' has consumed up to
+    while (c < candidate_str.size())
     {
-        // a run of '*' means the same as one, and nested ".*.*.*" patterns
-        // make the matcher take exponential time
-        if (c != '*' || expression.empty() || expression.back() != '*')
+        if (p < pattern.size() && pattern[p] == '*')
         {
-            expression.push_back(c);
+            star = p++;
+            star_c = c;
+        }
+        else if (p < pattern.size() && fold_ascii(pattern[p]) == fold_ascii(candidate_str[c]))
+        {
+            ++p;
+            ++c;
+        }
+        else if (star != std::string::npos)
+        {
+            // let the latest '*' take one more character and try again after it
+            p = star + 1;
+            c = ++star_c;
+        }
+        else
+        {
+            return false;
         }
     }
-
-    // Escape perl's regexp chars with a backslash, except all "*" chars
-    prefix_with(expression, ".[{()\\+?|^$", "\\");
-    prefix_with(expression, "*", ".");
-
-    // case-insensitive matching:
-    // (the pattern comes from the region, so a malformed one must not throw)
-    try
+    while (p < pattern.size() && pattern[p] == '*')
     {
-        boost::regex regexp(expression, boost::regex::perl|boost::regex::icase);
-        return ll_regex_match(candidate_str, regexp);
+        ++p;
     }
-    catch (const std::exception& e)
-    {
-        LL_WARNS() << "Bad media whitelist pattern '" << pattern << "': " << e.what() << LL_ENDL;
-        return false;
-    }
+    return p == pattern.size();
 }
 
 bool LLMediaEntry::checkCandidateUrl(const std::string& url) const

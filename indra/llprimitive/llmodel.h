@@ -206,7 +206,8 @@ public:
 
     void generateNormals(F32 angle_cutoff);
 
-    void addFace(const LLVolumeFace& face);
+    // false (nothing added) for an empty face or when the model already has MAX_MODEL_FACES faces
+    bool addFace(const LLVolumeFace& face);
 
     void sortVolumeFacesByMaterialName();
     void normalizeVolumeFaces();

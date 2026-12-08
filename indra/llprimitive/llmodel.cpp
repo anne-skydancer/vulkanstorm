@@ -606,22 +606,23 @@ void LLModel::setVolumeFaceData(
     LLVector4a::memcpyNonAliased16((F32*) face.mIndices, (F32*) ind.get(), size);
 }
 
-void LLModel::addFace(const LLVolumeFace& face)
+bool LLModel::addFace(const LLVolumeFace& face)
 {
     // the face comes from a user's model file: refuse a bad one instead of stopping the viewer
     if (face.mNumVertices == 0)
     {
         LL_WARNS() << "Cannot add empty face." << LL_ENDL;
-        return;
+        return false;
     }
 
     if (mVolumeFaces.size() >= MAX_MODEL_FACES)
     {
         LL_WARNS() << "Model prims cannot have more than " << MAX_MODEL_FACES << " faces!" << LL_ENDL;
-        return;
+        return false;
     }
 
     mVolumeFaces.push_back(face);
+    return true;
 }
 
 
@@ -1857,13 +1858,16 @@ void LLMeshSkinInfo::updateHash()
     hash.update((const void*)mJointNums.data(), sizeof(S32) * mJointNums.size());
 
     //mInvBindMatrix
-    F32* src = mInvBindMatrix.empty() ? nullptr : mInvBindMatrix[0].getF32ptr();
-
-    for (size_t i = 0, count = mInvBindMatrix.size() * 16; i < count; ++i)
+    if (!mInvBindMatrix.empty())
     {
-        F64 scaled = src[i] * 10000.f + 0.5f;
-        S32 t = (scaled >= S32_MIN && scaled <= S32_MAX) ? (S32)floor(scaled) : S32_MIN;
-        hash.update((const void*)&t, sizeof(S32));
+        const F32* src = mInvBindMatrix[0].getF32ptr();
+
+        for (size_t i = 0, count = mInvBindMatrix.size() * 16; i < count; ++i)
+        {
+            F64 scaled = src[i] * 10000.f + 0.5f;
+            S32 t = (scaled >= S32_MIN && scaled <= S32_MAX) ? (S32)floor(scaled) : S32_MIN;
+            hash.update((const void*)&t, sizeof(S32));
+        }
     }
     //hash.update((const void*)mInvBindMatrix.data(), sizeof(LLMatrix4a) * mInvBindMatrix.size());
 

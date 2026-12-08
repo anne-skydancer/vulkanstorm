@@ -1249,7 +1249,7 @@ bool LLPrimitive::packTEMessage(LLMessageSystem *mesgsys) const
     if (last_face_index > -1)
     {
         // ...if we hit the front, send one image id
-        S8 face_index;
+        S32 face_index;
         LLColor4U coloru;
         for (face_index = 0; face_index <= last_face_index; face_index++)
         {
@@ -1335,7 +1335,7 @@ bool LLPrimitive::packTEMessage(LLDataPacker &dp) const
     if (last_face_index > -1)
     {
         // ...if we hit the front, send one image id
-        S8 face_index;
+        S32 face_index;
         LLColor4U coloru;
         for (face_index = 0; face_index <= last_face_index; face_index++)
         {
@@ -2408,7 +2408,6 @@ bool LLRenderMaterialParams::unpack(LLDataPacker& dp)
     std::vector<Entry> entries(count);
     for (auto& entry : entries)
     {
-        entry.te_idx = 0;
         if (!dp.unpackU8(entry.te_idx, "te_idx") ||
             !dp.unpackUUID(entry.id, "te_id"))
         {

@@ -34,7 +34,7 @@ const S32 TA_BLOCK_SIZE = 16;
 
 LLTextureAnim::LLTextureAnim()
 {
-    reset();
+    LLTextureAnim::reset();     // the base's, whatever a derived class does: the object is a base while constructed
 }
 
 
@@ -171,17 +171,8 @@ void LLTextureAnim::unpackTAMessage(LLDataPacker &dp)
 
     mMode = data[0];
     mFace = data[1];
-    // same limits as the message version: a zero size divides by zero in the animation
-    if (mMode & LLTextureAnim::SMOOTH)
-    {
-        mSizeX = data[2];
-        mSizeY = data[3];
-    }
-    else
-    {
-        mSizeX = llmax((U8)1, data[2]);
-        mSizeY = llmax((U8)1, data[3]);
-    }
+    mSizeX = data[2];
+    mSizeY = data[3];
     htolememcpy(&mStart, data + 4, MVT_F32, sizeof(F32));
     htolememcpy(&mLength, data + 8, MVT_F32, sizeof(F32));
     htolememcpy(&mRate, data + 12, MVT_F32, sizeof(F32));

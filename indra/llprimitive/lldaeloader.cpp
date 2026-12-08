@@ -205,6 +205,12 @@ LLModel::EModelStatus load_face_from_dom_triangles(
     domTrianglesRef& tri,
     LLSD& log_msg)
 {
+    if (tri->getCount() == 0 && !tri->getP())
+    {
+        // An empty triangles element has no index list; it contributes nothing and does not make the model invalid
+        return LLModel::NO_ERRORS;
+    }
+
     LLVolumeFace face;
     std::vector<LLVolumeFace::VertexData> verts;
     std::vector<U16> indices;
@@ -929,7 +935,7 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     }
 
     // Viewer can only fit U16 vertices
-    if (vert_idx.size() >= U16_MAX)
+    if (vert_idx.size() > U16_MAX)
     {
         return LLModel::VERTEX_NUMBER_OVERFLOW;
     }

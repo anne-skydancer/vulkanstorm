@@ -102,7 +102,10 @@ bool LLMaterialID::operator >= (const LLMaterialID& pOtherMaterialID) const
 
 LLMaterialID& LLMaterialID::operator = (const LLMaterialID& pOtherMaterialID)
 {
-    copyFromOtherMaterialID(pOtherMaterialID);
+    if (this != &pOtherMaterialID)  // memcpy onto itself is undefined
+    {
+        copyFromOtherMaterialID(pOtherMaterialID);
+    }
     return (*this);
 }
 
