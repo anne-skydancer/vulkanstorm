@@ -287,8 +287,8 @@ namespace tut
         }
         mat.applyOverrideLLSD(data);
         ensure_equals("first slot taken", mat.mTextureId[0], data["tex"][0].asUUID());
-        ensure_equals("last slot taken", mat.mTextureId[GLTF_TEXTURE_INFO_COUNT - 1],
-                      data["tex"][GLTF_TEXTURE_INFO_COUNT - 1].asUUID());
+        ensure_equals("last slot taken", mat.mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_COUNT - 1],
+                      data["tex"][LLGLTFMaterial::GLTF_TEXTURE_INFO_COUNT - 1].asUUID());
     }
 
     // 14: alpha mode out of range, and non finite factors, are not taken from an override

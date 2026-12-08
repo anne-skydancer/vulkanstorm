@@ -1,0 +1,108 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# llprimitive: what the cleanup found
+
+Cleanup pass, part 1 (bugs and safety), branch `clean/llprimitive` on release-clean eab8ffd0ca7, 2026-12-08. Sources: a
+read of every file of `indra/llprimitive` (41 files), and the analysis run on the base (48101849602). Every case is
+Linden Lab or Firestorm code unless it says otherwise.
+
+As the owner decided on 2026-12-03, these fixes stay on release-clean: they are not hotfixed onto the shipping lines,
+and the clean code is tested in world once, when the whole pass is done.
+
+"Test n" is a test of `INTEGRATION_TEST_llprimitive_safety` (`tests/llprimitive_safety_test.cpp`). The Collada loader
+(`lldaeloader.cpp`) cannot be linked into a test without the Collada package, so its fixes have no test; they are
+read-checked and compiled by every CI build.
+
+## Crashes and undefined behaviour
+
+| Where | What went wrong | Fix |
+|---|---|---|
+| `llprimitive.cpp` `packTEMessage(LLDataPacker&)` | Unlike the message version it did not stop at 45 texture entries, so an object with more faces wrote past the end of ten stack arrays (and `face_index` is an `S8`). | The same `llmin(num_tes, MAX_TES)` as the message version. Test 5. |
+| `llprimitive.cpp` `parseTEMessage` | The size from `getSizeFast` can be one of the negative "block or variable not in message" codes; the code then wrote `packed_buffer[size]` before the start of the buffer. | A size of zero or less is "no texture entries". |
+| `llprimitive.cpp` `unpackTEMessage(LLDataPacker&)` | Kept the material ids in a `static` array shared by every caller and thread, so two objects unpacked at once overwrote each other's ids. | One local `LLMaterialID`, set per face. |
+| `llprimitive.cpp` `LLLightParams`, `LLReflectionProbeParams`, `LLFlexibleObjectData`, `LLSculptParams`, `LLLightImageParams`, `LLExtendedMeshParams`, `LLRenderMaterialParams` `unpack` | Ignored every return value of the data packer, so a short packet used uninitialised locals (and `LLRenderMaterialParams` resized to the announced count of up to 255 entries with uninitialised `te_idx`). Always reported success. | Locals start at 0, every read is checked, nothing is stored and `false` is returned on a short packet. Test 16. |
+| `llprimitive.cpp` `LLSculptParams::fromLLSD` | The sculpt type was narrowed to a byte, so 257 became the valid type 1. | A value outside 0..255 is refused. Test 17. |
+| `lltextureanim.cpp` `unpackTAMessage(LLDataPacker&)` | `size` was uninitialised when the read failed, the return value was ignored, and (unlike the message version) a size of 0 was kept, which the animation later divides by. | The failure is a "no animation" block; the same limits as the message version. Test 15. |
+| `llprimtexturelist.cpp` `setSize` | Shrinking to 0 ran `for (index = current-1; index >= 0; --index)` on an unsigned index: it never ends and reads before the array. | Counted down to `> new_size`. Test 1. |
+| `llprimtexturelist.cpp` `copyTexture` | When the new entry was the entry being replaced (`setTE(i, *getTE(i))`), it was deleted before it was copied. | Copy first, then delete. Test 2. |
+| `llprimtexturelist.cpp` `copy`, `take` | A list copied or taken from itself deleted what it was about to copy. | Both return when `this` is the other list. Test 3. |
+| `llmaterialid.cpp` `parseFromBinary`, `LLMaterialID(const LLSD&)` | Only an `llassert` checked the size of the network binary; in a release build a short or empty binary was read 16 bytes. | A binary that is not 16 bytes is refused with a warning and the id stays null. Test 9. |
+| `llmaterialid.cpp` `asString`, `compareToOtherMaterialID` | Read the byte array through `const U32*` (misaligned, strict-aliasing violation). | `memcpy`, the same values. Test 9. |
+| `llmaterial.cpp` `fromLLSD` | The materials capability comes from the region. A missing or mistyped field stopped the viewer (`LL_ERRS`). The alpha mode was cast to a byte without a range check and is used as a shader index in newview (`getShaderMask`), as were the exponent, environment intensity and cutoff. | Every field is checked first; a bad definition is refused with a warning and the material stays the default one. The alpha mode must be 0..3, the other bytes 0..255. Test 10. |
+| `llmaterial.cpp` `getHash` | Hashed the raw bytes of the object after `sizeof(LLRefCount)`: padding, and (where the base's tail padding is reused by the first member) possibly the start of `mNormalID` were not what they seemed. | Hashes the fields, packed. The hash is only a batching key in newview (`llvovolume.cpp`), so changing its value is harmless. Test 11. |
+| `llmaterialtable.cpp`, `.h` | The `LLMaterialTable(U8)` constructor left the three sound matrices uninitialised while the destructor deletes them; the class owns raw arrays and `new`ed infos and could be copied; `isCollisionSound` dereferenced a null matrix. | Member initialisers `nullptr`; copy and assignment are `= delete`; a null matrix gives `false`. Test 12. |
+| `llmediaentry.cpp` `fromLLSDInternal` | The width and height were narrowed to `U16` before the bounds check, so 65636 passed as 100 and -1 as 65535 (which the check happened to catch). | The `S32` value is checked, then narrowed. Test 7. |
+| `llmediaentry.cpp` `pattern_match` | The whitelist comes from the region. The regular expression was built with no handler (a bad pattern threw out of the media code) and a pattern such as `*****` became `.*.*.*.*.*`, which takes exponential time on a long URL. | Runs of `*` count as one; a pattern that does not compile is a mismatch, with a warning. Test 8. |
+| `lltextureentry.cpp` `getVersionFromMediaVersionString` | `substr(prefix.length(), found)` used the position of the slash as a length, which is only right when the prefix starts the string. | The digits run from the end of the prefix to the slash. Test 6. |
+| `llgltfmaterial.cpp` `applyOverrideLLSD` | The `tex` array comes from the region and was copied into the five texture slots with no limit: any longer array wrote past the `std::array`. The alpha mode was cast to the enum unchecked. | At most `GLTF_TEXTURE_INFO_COUNT` entries are used; the alpha mode is clamped to opaque..mask; a metallic, roughness or cutoff value that is not finite is ignored. Tests 13, 14. |
+| `llmodel.cpp` `addFace` | An empty face, or a ninth face, stopped the viewer with `LL_ERRS` while importing a user's model file. | Refused with a warning (only `llmodelpreview.cpp` calls it). Test 19. |
+| `llmodel.cpp` `Decomposition::asLLSD` | Started from `mHull[0][0]` when the hull list was not empty, even if its first hull was; and from `mBaseHull[0]` when it might be empty. | The first point there is, else nothing is written. Test 18. |
+| `llmodel.cpp` `writeModel` | `high` was dereferenced for the SLM material list although it may be null (clang-analyzer). | `&& high`. |
+| `llmodel.cpp` `updateHullCenters` | Divided by the size of an empty hull (NaN centres). | An empty hull has a zero centre. |
+| `llmodelloader.cpp` `isAlive` | Returned `*iter == loader` after the search, dereferencing `end()` when the loader was not in the list. | `iter != end()`. |
+| `llmodelloader.cpp` `loadFromSLM` | `model[LOD_HIGH][idx]` with `idx` from the file, no range check and no check for an empty list. | The first model when out of range, nothing when the list is empty. |
+| `llmodelloader.cpp` `run` | The loader thread called `doOnIdleOneTime`, which appends to `gIdleCallbacks`, a list with no lock that the main thread walks every frame (a data race; the code had a todo for it). | The callback is posted to the main thread's work queue (`mainloop`); with no queue (tests) the old call is kept. |
+| `lldaeloader.cpp` triangles, polylist, polygons | Indices, strides and array sizes come from a user's file and were trusted: out-of-range position, normal and texture indices read past the arrays; arrays with fewer than 3 floats; a partial last vertex; `getP()`, `getVcount()` and a source's float array null; polygons with no inputs divided by a zero stride; the polygon clamp `llclamp(i*3, 0, count)` still read `count+2`; more than 65535 unique vertices only had an `llassert`. | Offsets, array pointers and counts are checked up front (`dom_offsets_ok`), every index through `has_dom_entry`; a bad element is `BAD_ELEMENT` (the polygon normal and texture coordinates stay tolerant, as the code says FBX converters need). Overflow returns `VERTEX_NUMBER_OVERFLOW`. The polylist copied three whole float arrays by value; they are references now. |
+| `lldaeloader.cpp` `processDomModel` | `bind_shape_matrix` read 16 values unchecked; `skin->getJoints()`, `getVcount()`, `getV()` could be null; the weights loop trusted the counts, the weight index and the vertex index; an odd position array stopped the viewer (`LL_ERRS`). | Checked; a skin without joints is a parsing error, bad counts end the weights, an odd position array drops the incomplete position. |
+| `lldaeloader.cpp` `verifyController` | Dereferenced a chain of possibly null pointers (`getVertex_weights`, the first input's source, its technique and accessor, `getVcount`, `getV`). | Each is checked; the controller is refused. |
+| `lldaeloader.cpp` translate, rotate, scale, matrix, colour | `domFloat3`, `domFloat4`, `domFloat4x4` and colour lists were indexed without checking their length (`extractTranslation*`, `processJointNode`, `processElement`, `profileToMaterial`, `getDaeColor`). | The element is skipped when it has fewer values than it needs. |
+| `lldaeloader.cpp` `processElement` | A node that instances itself (directly or through others) recursed until the stack was gone. | A depth limit of 256 sets `badElement` and adds a warning. |
+| `lldaeloader.cpp` `getElementLabel`, `getMaterials`, `profileToMaterial` | `std::string(getID())` and `std::string(getSymbol())` of a null C string; on Windows the leading-backslash loop ran past the end of an all-backslash path. | Null checks; `i != end`. |
+| `lldaeloader.cpp` `OpenFile` | The models `loadModelsFromDomMesh` returned were raw pointers: the early `return false` for a model with an error, and every model that failed validation, leaked them. | Owned by `LLPointer`s right after the call. |
+
+## Wrong results
+
+| Where | What went wrong | Fix |
+|---|---|---|
+| `llprimitive.cpp` `setTE` | `mNumBumpmapTEs` is a `U8` that was only ever increased here (it is decreased in `updateNumBumpmap`, which `setTE` did not call), so after 256 changes `hasBumpmap()` could be false for a prim with bump maps, or true for one without. | Counts the entry that is replaced and the one that arrives, read before the copy. Test 4. |
+| `lltextureentry.cpp` | See `getVersionFromMediaVersionString` above: a version string with text before the prefix read as version 0. | Test 6. |
+
+## Cost
+
+- `lldaeloader.cpp` polylist copied three whole float arrays (positions, texture coordinates, normals) by value before
+  reading them; they are references now.
+
+## Removed code
+
+None in part 1. Left for part 2 with the style findings: the large commented-out `matchMaterialOrder` block in
+`llmodel.cpp`, `validTE` and `mNumTEs` in `llprimitive` (`mNumTEs` is never set, `validTE` has no caller), `hasBumpmap`
+(no caller outside `llprimitive`).
+
+## Fix-it families in part 1
+
+`override` on the network parameter classes (`pack`, `unpack`, `operator==`, `copy`), on `LLPrimitive`, `LLModel`,
+`LLModelLoader` and `LLDAELoader`, on the Collada error handler; `= delete` on `LLMaterialTable`; default member
+initialisers (`nullptr` in the material table, `mHullPoints`, the render material entry); `const&` instead of
+by-value copies of the polylist arrays; the loader callback posted as a lambda rather than a `boost::bind`.
+
+## Tests added
+
+`INTEGRATION_TEST_llprimitive_safety`, tests 1 to 19, registered in `indra/llprimitive/CMakeLists.txt` and in CI's
+viewer-build action (built and run on every non-Release build).
+
+## Analysis
+
+The base run (48101849602): clang-tidy 491, MSVC `/analyze` 14 (all C6246, shadowed variables), ASan + UBSan 2 and
+TSan 1, all three of the build kind: the unit test `PROJECT_llprimitive_TEST_llprimitive` does not link under the
+ASan build (`llmessagesystem_stub.cpp` defines symbols `libllmessage.a` also provides, and `LLTextureEntry`'s type
+information is undefined), and the integration tests cannot start under TSan (`libSDL2-2.0.so.0` is not found when
+the test runs). Neither is a source bug of the library; see the notes below.
+
+## Notes not fixed
+
+- **Decision for the owner.** `LLGLTFMaterial::applyOverride` calls `mTrackingIdToLocalTexture.insert(it, it)`, which
+  inserts an empty range: it does nothing. The intent is clearly `insert(begin, end)` of the override's tracking
+  entries. Fixing it makes local textures follow an override, which is visible; it is not changed here.
+- **Decision for the owner (in-world check).** The mesh loader callback now runs through the main thread's work queue
+  instead of the idle-callback list. Same thread, same order of effects; the callback may run a frame later or earlier
+  than before. To be seen once in the in-world check (a model upload preview).
+- `LLMeshSkinInfo::fromLLSD` appends to its vectors if called twice on the same object; not proven to happen.
+- `addVolumeFacesFromDomMesh`'s result is ignored by `loadModelsFromDomMesh`, and a polylist or polygons failure does
+  not set the model's status (a triangles failure does).
+- `LLModel::setVolumeFaceData` reads rounded-up sizes from its source buffers; callers pass buffers that are large
+  enough today.
+- `Decomposition::asLLSD` stores a hull's point count in a byte, so a hull of more than 255 points is written
+  truncated (the reader refuses it); a hull is limited to 256 points by the physics cooker.
+- `LLModelLoader::isAlive` is protected, so it has no test.
+- The two analysis build findings above (unit test link under ASan, SDL2 at runtime under TSan) belong to the analysis
+  setup, not to this library.
