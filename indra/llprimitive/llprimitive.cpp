@@ -1690,6 +1690,8 @@ bool LLNetworkData::isValid(U16 param_type, U32 size)
         return (size > 1);
     case PARAMS_REFLECTION_PROBE:
         return (size == 9);
+    default:
+        break;
     }
 
     return false;

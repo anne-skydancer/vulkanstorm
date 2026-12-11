@@ -361,6 +361,7 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
                     case LLModel::LOD_MEDIUM:   name += "_LOD2"; break;
                     case LLModel::LOD_PHYSICS:  name += "_PHYS"; break;
                     case LLModel::LOD_HIGH:                      break;
+                    default:                                     break;
                     }
                     model[lod][idx]->mLabel = name;
                 }

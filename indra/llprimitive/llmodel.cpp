@@ -2068,6 +2068,7 @@ LLSD LLModel::Decomposition::asLLSD() const
                             case 0: test = test | (U64) val; break;
                             case 1: test = test | ((U64) val << 16); break;
                             case 2: test = test | ((U64) val << 32); break;
+                            default: break;
                         };
 
                         valid.insert(test);
