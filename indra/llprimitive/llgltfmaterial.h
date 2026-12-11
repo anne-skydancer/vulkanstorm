@@ -264,7 +264,7 @@ public:
     //       volumes.
     // See also LLPanelRegionTerrainInfo::validateMaterials
     // These fields are local to viewer and are a part of local bitmap support
-    typedef std::map<LLUUID, LLUUID> local_tex_map_t;
+    using local_tex_map_t = std::map<LLUUID, LLUUID>;
     local_tex_map_t mTrackingIdToLocalTexture;
 
     // Used to store a digest of mTrackingIdToLocalTexture when the latter is

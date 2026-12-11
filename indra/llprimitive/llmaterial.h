@@ -156,7 +156,7 @@ protected:
     U8          mAlphaMaskCutoff;
 };
 
-typedef LLPointer<LLMaterial> LLMaterialPtr;
+using LLMaterialPtr = LLPointer<LLMaterial>;
 
 #endif // LL_LLMATERIAL_H
 
