@@ -59,6 +59,7 @@
 #include "llmatrix4a.h"
 
 #include <boost/regex.hpp>
+#include <utility>
 #include <boost/algorithm/string/replace.hpp>
 
 // <FS:ND> Logging for error and warning messages from colladadom
@@ -1026,12 +1027,12 @@ LLDAELoader::LLDAELoader(
     const LODSuffixArray& lod_suffix)
     // </FS:Beq>
 : LLModelLoader(
-        filename,
+        std::move(filename),
         lod,
-        load_cb,
-        joint_lookup_func,
-        texture_load_func,
-        state_cb,
+        std::move(load_cb),
+        std::move(joint_lookup_func),
+        std::move(texture_load_func),
+        std::move(state_cb),
         opaque_userdata,
         jointTransformMap,
         jointsFromNodes,
@@ -1327,7 +1328,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
     return true;
 }
 
-std::string LLDAELoader::preprocessDAE(std::string filename)
+std::string LLDAELoader::preprocessDAE(const std::string& filename)
 {
     // Open a DAE file for some preprocessing (like removing space characters in IDs), see MAINT-5678
     llifstream inFile;
@@ -2075,7 +2076,7 @@ bool LLDAELoader::verifyController( domController* pController )
 //-----------------------------------------------------------------------------
 void LLDAELoader::extractTranslation( domTranslate* pTranslate, LLMatrix4& transform )
 {
-    domFloat3 jointTrans = pTranslate->getValue();
+    const domFloat3& jointTrans = pTranslate->getValue();
     if (jointTrans.getCount() < 3)
     {
         return;

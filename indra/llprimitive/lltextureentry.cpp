@@ -698,7 +698,7 @@ S32 LLTextureEntry::setMaterialID(const LLMaterialID& pMaterialID)
     return TEM_CHANGE_NONE;
 }
 
-S32 LLTextureEntry::setMaterialParams(const LLMaterialPtr pMaterialParams)
+S32 LLTextureEntry::setMaterialParams(const LLMaterialPtr& pMaterialParams)
 {
     if (mSelected)
     {

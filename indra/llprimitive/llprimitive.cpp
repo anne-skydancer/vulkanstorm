@@ -364,6 +364,7 @@ S32 LLPrimitive::setTEMaterialID(const U8 index, const LLMaterialID& pMaterialID
     return mTextureList.setMaterialID(index, pMaterialID);
 }
 
+// NOLINTNEXTLINE(performance-unnecessary-value-param): virtual, and LLViewerObject overrides it with this signature
 S32 LLPrimitive::setTEMaterialParams(const U8 index, const LLMaterialPtr pMaterialParams)
 {
     return mTextureList.setMaterialParams(index, pMaterialParams);

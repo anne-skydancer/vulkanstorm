@@ -108,7 +108,7 @@ protected:
     static std::string getLodlessLabel(daeElement *element);
     static LODSuffixArray sLODSuffix; // <FS:Beq/> mesh loader suffix configuration
 public: // <FS:Beq/> open up for local mesh to use
-    static std::string preprocessDAE(std::string filename);
+    static std::string preprocessDAE(const std::string& filename);
 
 private:
     bool mPreprocessDAE;

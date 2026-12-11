@@ -133,7 +133,7 @@ public:
     S32  setMediaTexGen(U8 media);
     S32  setGlow(F32 glow);
     S32  setMaterialID(const LLMaterialID& pMaterialID);
-    S32  setMaterialParams(const LLMaterialPtr pMaterialParams);
+    S32  setMaterialParams(const LLMaterialPtr& pMaterialParams);
 
     virtual const LLUUID &getID() const { return mID; }
     const LLColor4 &getColor() const { return mColor; }
