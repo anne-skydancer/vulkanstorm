@@ -59,20 +59,20 @@ static void stretch_extents(const LLModel* model, const LLMatrix4a& mat, LLVecto
     {
         const LLVolumeFace& face = model->getVolumeFace(j);
 
-        LLVector4a center;
+        LLVector4a center{};
         center.setAdd(face.mExtents[0], face.mExtents[1]);
         center.mul(0.5f);
-        LLVector4a size;
+        LLVector4a size{};
         size.setSub(face.mExtents[1],face.mExtents[0]);
         size.mul(0.5f);
 
         for (U32 i = 0; i < 8; i++)
         {
-            LLVector4a t;
+            LLVector4a t{};
             t.setMul(size, box[i]);
             t.add(center);
 
-            LLVector4a v;
+            LLVector4a v{};
 
             mat.affineTransform(t, v);
 
@@ -91,8 +91,8 @@ static void stretch_extents(const LLModel* model, const LLMatrix4a& mat, LLVecto
 
 void LLModelLoader::stretch_extents(const LLModel* model, const LLMatrix4& mat)
 {
-    LLVector4a mina, maxa;
-    LLMatrix4a mata;
+    LLVector4a mina{}, maxa{};
+    LLMatrix4a mata{};
 
     mata.loadu(mat);
     mina.load3(mExtents[0].mV);

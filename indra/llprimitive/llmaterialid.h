@@ -76,7 +76,7 @@ private:
     void copyFromOtherMaterialID(const LLMaterialID& pOtherMaterialID);
     int  compareToOtherMaterialID(const LLMaterialID& pOtherMaterialID) const;
 
-    U8 mID[MATERIAL_ID_SIZE];
+    U8 mID[MATERIAL_ID_SIZE]{};
 } ;
 
 // std::hash implementation for LLMaterialID

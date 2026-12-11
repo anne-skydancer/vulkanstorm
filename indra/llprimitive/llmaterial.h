@@ -136,24 +136,24 @@ public:
 
 protected:
     LLUUID      mNormalID;
-    F32         mNormalOffsetX;
-    F32         mNormalOffsetY;
-    F32         mNormalRepeatX;
-    F32         mNormalRepeatY;
-    F32         mNormalRotation;
+    F32         mNormalOffsetX{};
+    F32         mNormalOffsetY{};
+    F32         mNormalRepeatX{};
+    F32         mNormalRepeatY{};
+    F32         mNormalRotation{};
 
     LLUUID      mSpecularID;
-    F32         mSpecularOffsetX;
-    F32         mSpecularOffsetY;
-    F32         mSpecularRepeatX;
-    F32         mSpecularRepeatY;
-    F32         mSpecularRotation;
+    F32         mSpecularOffsetX{};
+    F32         mSpecularOffsetY{};
+    F32         mSpecularRepeatX{};
+    F32         mSpecularRepeatY{};
+    F32         mSpecularRotation{};
 
     LLColor4U   mSpecularLightColor;
-    U8          mSpecularLightExponent;
-    U8          mEnvironmentIntensity;
-    U8          mDiffuseAlphaMode;
-    U8          mAlphaMaskCutoff;
+    U8          mSpecularLightExponent{};
+    U8          mEnvironmentIntensity{};
+    U8          mDiffuseAlphaMode{};
+    U8          mAlphaMaskCutoff{};
 };
 
 using LLMaterialPtr = LLPointer<LLMaterial>;

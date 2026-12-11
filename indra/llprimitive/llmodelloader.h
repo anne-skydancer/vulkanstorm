@@ -100,7 +100,7 @@ public:
         ERROR_MODEL // this error should always be last in this list, error code is passed as ERROR_MODEL+error_code
     } eLoadState;
 
-    U32 mState;
+    U32 mState{};
     std::string mFilename;
 
     S32 mLod;

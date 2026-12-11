@@ -157,18 +157,18 @@ public:
 class LLMaterialInfo
 {
 public:
-    U8          mMCode;
+    U8          mMCode{};
     std::string mName;
     LLUUID      mDefaultTextureID;
     LLUUID      mShatterSoundID;
-    F32         mDensity;           // kg/m^3
-    F32         mFriction;
-    F32         mRestitution;
+    F32         mDensity{};           // kg/m^3
+    F32         mFriction{};
+    F32         mRestitution{};
 
     // damage and energy constants
-    F32         mHPModifier;        // modifier on mass based HP total
-    F32         mDamageModifier;    // modifier on KE based damage
-    F32         mEPModifier;        // modifier on mass based EP total
+    F32         mHPModifier{};        // modifier on mass based HP total
+    F32         mDamageModifier{};    // modifier on KE based damage
+    F32         mEPModifier{};        // modifier on mass based EP total
 
     LLMaterialInfo(U8 mcode, const std::string& name, const LLUUID &uuid)
     {

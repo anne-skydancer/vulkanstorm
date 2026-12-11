@@ -2780,7 +2780,7 @@ bool LLDAELoader::addVolumeFacesFromDomMesh(LLModel* pModel,domMesh* mesh, LLSD&
             LLVector4a v1( face.mPositions[ face.mIndices[ i+1 ] ] );
             LLVector4a v2( face.mPositions[ face.mIndices[ i+2 ] ] );
 
-            LLVector4a vNormal;
+            LLVector4a vNormal{};
             v2.sub( v1 );
             v1.sub( v0 );
             vNormal.setCross3( v1, v2 );

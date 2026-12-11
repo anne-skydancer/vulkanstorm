@@ -269,7 +269,7 @@ public:
 
     // Used to store a digest of mTrackingIdToLocalTexture when the latter is
     // not empty, or zero otherwise. HB
-    U64 mLocalTexDataDigest;
+    U64 mLocalTexDataDigest{};
 
     std::array<LLUUID, GLTF_TEXTURE_INFO_COUNT> mTextureId;
     std::array<TextureTransform, GLTF_TEXTURE_INFO_COUNT> mTextureTransform;
@@ -283,7 +283,7 @@ public:
     F32 mRoughnessFactor;
     F32 mAlphaCutoff;
 
-    AlphaMode mAlphaMode;
+    AlphaMode mAlphaMode{ALPHA_MODE_OPAQUE};
 
     bool mDoubleSided = false;
 

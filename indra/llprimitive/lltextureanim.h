@@ -61,12 +61,12 @@ public:
     };
 
 public:
-    U8 mMode;
-    S8 mFace;
-    U8 mSizeX;
-    U8 mSizeY;
-    F32 mStart;
-    F32 mLength;
-    F32 mRate; // Rate in frames per second.
+    U8 mMode{};
+    S8 mFace{};
+    U8 mSizeX{};
+    U8 mSizeY{};
+    F32 mStart{};
+    F32 mLength{};
+    F32 mRate{}; // Rate in frames per second.
 };
 #endif

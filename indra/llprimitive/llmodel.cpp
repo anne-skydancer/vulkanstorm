@@ -136,7 +136,7 @@ void LLModel::optimizeVolumeFaces()
 
 struct MaterialBinding
 {
-    int             index;
+    int             index{};
     std::string     matName;
 };
 
@@ -210,7 +210,7 @@ void LLModel::normalizeVolumeFaces()
 {
     if (!mVolumeFaces.empty())
     {
-        LLVector4a min, max;
+        LLVector4a min{}, max{};
 
         // For all of the volume faces
         // in the model, loop over
@@ -253,13 +253,13 @@ void LLModel::normalizeVolumeFaces()
         // Compute center of the model
         // and make it negative to get translation
         // needed to center at origin.
-        LLVector4a trans;
+        LLVector4a trans{};
         trans.setAdd(min, max);
         trans.mul(-0.5f);
 
         // Compute the total size along all
         // axes of the model.
-        LLVector4a size;
+        LLVector4a size{};
         size.setSub(max, min);
 
         // Prevent division by zero.
@@ -282,7 +282,7 @@ void LLModel::normalizeVolumeFaces()
         size.set(x,y,z,w);
 
         // Compute scale as reciprocal of size
-        LLVector4a scale;
+        LLVector4a scale{};
         scale.splat(1.f);
         scale.div(size);
 
@@ -342,7 +342,7 @@ void LLModel::normalizeVolumeFaces()
         // we would need to multiply the model
         // by to get the original size of the
         // model instead of the normalized size.
-        LLVector4a normalized_scale;
+        LLVector4a normalized_scale{};
         normalized_scale.splat(1.f);
         normalized_scale.div(scale);
         mNormalizedScale.set(normalized_scale.getF32ptr());
@@ -361,7 +361,7 @@ void LLModel::normalizeVolumeFacesAndWeights()
 {
     if (!mVolumeFaces.empty())
     {
-        LLVector4a min, max;
+        LLVector4a min{}, max{};
 
         // For all of the volume faces
         // in the model, loop over
@@ -404,13 +404,13 @@ void LLModel::normalizeVolumeFacesAndWeights()
         // Compute center of the model
         // and make it negative to get translation
         // needed to center at origin.
-        LLVector4a trans;
+        LLVector4a trans{};
         trans.setAdd(min, max);
         trans.mul(-0.5f);
 
         // Compute the total size along all
         // axes of the model.
-        LLVector4a size;
+        LLVector4a size{};
         size.setSub(max, min);
 
         // Prevent division by zero.
@@ -433,7 +433,7 @@ void LLModel::normalizeVolumeFacesAndWeights()
         size.set(x, y, z, w);
 
         // Compute scale as reciprocal of size
-        LLVector4a scale;
+        LLVector4a scale{};
         scale.splat(1.f);
         scale.div(size);
 
@@ -498,7 +498,7 @@ void LLModel::normalizeVolumeFacesAndWeights()
         // we would need to multiply the model
         // by to get the original size of the
         // model instead of the normalized size.
-        LLVector4a normalized_scale;
+        LLVector4a normalized_scale{};
         normalized_scale.splat(1.f);
         normalized_scale.div(scale);
         mNormalizedScale.set(normalized_scale.getF32ptr());
@@ -525,12 +525,12 @@ LLVector3 LLModel::getTransformedCenter(const LLMatrix4& mat)
 
     if (!mVolumeFaces.empty())
     {
-        LLMatrix4a m;
+        LLMatrix4a m{};
         m.loadu(mat);
 
-        LLVector4a minv,maxv;
+        LLVector4a minv{}, maxv{};
 
-        LLVector4a t;
+        LLVector4a t{};
         m.affineTransform(mVolumeFaces[0].mPositions[0], t);
         minv = maxv = t;
 
@@ -678,7 +678,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
             LLVector4a& n1 = faceted.mNormals[i1];
             LLVector4a& n2 = faceted.mNormals[i2];
 
-            LLVector4a lhs, rhs;
+            LLVector4a lhs{}, rhs{};
             lhs.setSub(p1, p0);
             rhs.setSub(p2, p0);
 
@@ -712,11 +712,11 @@ void LLModel::generateNormals(F32 angle_cutoff)
             LLVector4a& n1 = faceted.mNormals[i1];
             LLVector4a& n2 = faceted.mNormals[i2];
 
-            LLVector4a lhs, rhs;
+            LLVector4a lhs{}, rhs{};
             lhs.setSub(p1, p0);
             rhs.setSub(p2, p0);
 
-            LLVector4a n;
+            LLVector4a n{};
             n.setCross3(lhs, rhs);
 
             n0.add(n);
@@ -783,7 +783,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
             LLVector4a& n1 = new_face.mNormals[i1];
             LLVector4a& n2 = new_face.mNormals[i2];
 
-            LLVector4a lhs, rhs;
+            LLVector4a lhs{}, rhs{};
             lhs.setSub(p1, p0);
             rhs.setSub(p2, p0);
 
@@ -2159,8 +2159,8 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
 {
     // small area check
     {
-        LLVector4a edge1; edge1.setSub( a, b );
-        LLVector4a edge2; edge2.setSub( a, c );
+        LLVector4a edge1{}; edge1.setSub( a, b );
+        LLVector4a edge2{}; edge2.setSub( a, c );
         //////////////////////////////////////////////////////////////////////////
         /// Linden Modified
         //////////////////////////////////////////////////////////////////////////
@@ -2168,7 +2168,7 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
         // If no one edge is more than 10x longer than any other edge, we weaken
         // the tolerance by a factor of 1e-4f.
 
-        LLVector4a edge3; edge3.setSub( c, b );
+        LLVector4a edge3{}; edge3.setSub( c, b );
         const F32 len1sq = edge1.dot3(edge1).getF32();
         const F32 len2sq = edge2.dot3(edge2).getF32();
         const F32 len3sq = edge3.dot3(edge3).getF32();
@@ -2184,11 +2184,11 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
         /// End Modified
         //////////////////////////////////////////////////////////////////////////
 
-        LLVector4a cross; cross.setCross3( edge1, edge2 );
+        LLVector4a cross{}; cross.setCross3( edge1, edge2 );
 
-        LLVector4a edge1b; edge1b.setSub( b, a );
-        LLVector4a edge2b; edge2b.setSub( b, c );
-        LLVector4a crossb; crossb.setCross3( edge1b, edge2b );
+        LLVector4a edge1b{}; edge1b.setSub( b, a );
+        LLVector4a edge2b{}; edge2b.setSub( b, c );
+        LLVector4a crossb{}; crossb.setCross3( edge1b, edge2b );
 
         if ( ( cross.dot3(cross).getF32() < tolerance ) || ( crossb.dot3(crossb).getF32() < tolerance ))
         {
@@ -2198,8 +2198,8 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
 
     // point triangle distance check
     {
-        LLVector4a Q; Q.setSub(a, b);
-        LLVector4a R; R.setSub(c, b);
+        LLVector4a Q{}; Q.setSub(a, b);
+        LLVector4a R{}; R.setSub(c, b);
 
         const F32 QQ = dot3fpu(Q, Q);
         const F32 RR = dot3fpu(R, R);

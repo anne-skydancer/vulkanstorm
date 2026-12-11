@@ -212,11 +212,11 @@ public:
     S32 setGLTFRenderMaterial(LLGLTFMaterial* mat);
 
 public:
-    F32                 mScaleS;                // S, T offset
-    F32                 mScaleT;                // S, T offset
-    F32                 mOffsetS;               // S, T offset
-    F32                 mOffsetT;               // S, T offset
-    F32                 mRotation;              // anti-clockwise rotation in rad about the bottom left corner
+    F32                 mScaleS{};                // S, T offset
+    F32                 mScaleT{};                // S, T offset
+    F32                 mOffsetS{};               // S, T offset
+    F32                 mOffsetT{};               // S, T offset
+    F32                 mRotation{};              // anti-clockwise rotation in rad about the bottom left corner
 
     static const LLTextureEntry null;
 
@@ -231,9 +231,9 @@ protected:
     bool                mSelected;
     LLUUID              mID;                    // Texture GUID
     LLColor4            mColor;
-    U8                  mBump;                  // Bump map, shiny, and fullbright
-    U8                  mMediaFlags;            // replace with web page, movie, etc.
-    F32                 mGlow;
+    U8                  mBump{};                  // Bump map, shiny, and fullbright
+    U8                  mMediaFlags{};            // replace with web page, movie, etc.
+    F32                 mGlow{};
     bool                mMaterialUpdatePending;
     LLMaterialID        mMaterialID;
     LLMaterialPtr       mMaterial;
