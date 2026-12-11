@@ -28,6 +28,7 @@
 #define LL_LLMODEL_H
 
 #include "llpointer.h"
+#include "llstring.h"
 #include "llvolume.h"
 #include "v4math.h"
 #include "m4math.h"

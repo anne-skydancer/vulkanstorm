@@ -172,7 +172,7 @@ Found by the audit of part 2 (#641); the bug is older than the cleanup. `ModelSo
 models of an import with `lhs.submodel < rhs.submodel || label(lhs) < label(rhs)`, which is not a strict weak ordering:
 (submodel 0, "Chair") and (submodel 1, "Benchb") were each "less" than the other. `std::ranges::sort` with such a
 comparator is undefined behaviour (an unpredictable order; libstdc++'s unguarded insertion can read out of bounds). It
-happens for a .dae with several objects where at least one was split into submodels (more than 8 materials; the pieces
+happens for a .dae with several objects where a split object's name sorts before another object's name (for example a split "Alpha" next to "Zed"; an object is split when it has more than 8 materials; the pieces
 are named base + 'b', 'c', and so on). The comparator is now `LLModelSort` in `llmodel.h`: submodel ID first, and only
 when equal, the label without regard to case. Pairs with equal submodel IDs, and every pair the old rule ordered
 consistently, come out as before. Test 21 checks it.
