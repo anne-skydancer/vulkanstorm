@@ -54,9 +54,7 @@ LLTextureEntry* LLPrimTextureList::newTextureEntry()
     return (*sNewTextureEntryCallback)();
 }
 
-LLPrimTextureList::LLPrimTextureList()
-{
-}
+LLPrimTextureList::LLPrimTextureList() = default;
 
 // virtual
 LLPrimTextureList::~LLPrimTextureList()

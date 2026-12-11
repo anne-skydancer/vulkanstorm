@@ -1048,9 +1048,7 @@ LLDAELoader::LLDAELoader(
     // </FS:Beq>
 }
 
-LLDAELoader::~LLDAELoader()
-{
-}
+LLDAELoader::~LLDAELoader() = default;
 
 //static
 LODSuffixArray LLDAELoader::sLODSuffix{};// <FS:Beq/> configurable lod suffixes

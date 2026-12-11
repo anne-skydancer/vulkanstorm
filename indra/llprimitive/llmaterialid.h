@@ -41,7 +41,7 @@ public:
     LLMaterialID(const void* pMemory);
     LLMaterialID(const LLMaterialID& pOtherMaterialID);
     LLMaterialID(const LLUUID& lluid);
-    ~LLMaterialID();
+    ~LLMaterialID() = default;
 
     bool          operator == (const LLMaterialID& pOtherMaterialID) const;
     bool          operator != (const LLMaterialID& pOtherMaterialID) const;

@@ -111,7 +111,7 @@ public:
         std::vector<LLVector3> mPositions;
         std::vector<LLVector3> mNormals;
 
-        ~PhysicsMesh() {}
+        ~PhysicsMesh() = default;
 
         void clear()
         {
@@ -136,9 +136,9 @@ public:
     class Decomposition
     {
     public:
-        Decomposition() { }
+        Decomposition() = default;
         Decomposition(LLSD& data);
-        ~Decomposition() { }
+        ~Decomposition() = default;
         void fromLLSD(LLSD& data);
         LLSD asLLSD() const;
         bool hasHullList() const;
@@ -426,7 +426,7 @@ public:
 
     LLModelInstance(LLSD& data);
 
-    ~LLModelInstance() {}
+    ~LLModelInstance() = default;
 
     LLSD asLLSD();
 };

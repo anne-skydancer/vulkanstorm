@@ -73,7 +73,6 @@ private:
 
 LLMaterialID::LLMaterialID() {}
 LLMaterialID::LLMaterialID(LLMaterialID const &m) = default;
-LLMaterialID::~LLMaterialID() {}
 void LLMaterialID::set(void const*) { }
 U8 const * LLMaterialID::get() const { return mID; }
 
