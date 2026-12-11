@@ -80,7 +80,7 @@ HttpOperation::~HttpOperation()
 void HttpOperation::setReplyPath(HttpReplyQueue::ptr_t reply_queue,
                                  HttpHandler::ptr_t user_handler)
 {
-    mReplyQueue.swap(reply_queue);
+    mReplyQueue = reply_queue;
     mUserHandler.swap(user_handler);
 }
 
@@ -207,10 +207,12 @@ void HttpOperation::addAsReply()
                            << LL_ENDL;
     }
 
-    if (mReplyQueue)
+    // No queue any more: the HttpRequest is gone and nobody is left to read
+    // the reply.
+    if (const HttpReplyQueuePtr_t reply_queue = mReplyQueue.lock())
     {
         HttpOperation::ptr_t op = shared_from_this();
-        mReplyQueue->addOp(op);
+        reply_queue->addOp(op);
     }
 }
 

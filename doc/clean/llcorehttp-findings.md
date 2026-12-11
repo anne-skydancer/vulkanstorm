@@ -26,6 +26,13 @@ compiled by every CI build.
 | `bufferstream.cpp` `pbackfail` | Compared a `char` with an `int_type`: a byte above 0x7F is negative as a `char` and never equal to its `int_type`, so a put-back of such a byte always failed. | Compared as `int_type`. `test_bufferstream` test 8. |
 | `llwebsocketmgr.cpp` `WSServer::~WSServer`, `start` | The I/O thread of a server ends by itself when `Server_impl::start()` returns on an exception. `stop()` returns early for a server that is no longer running, so the `std::thread` stayed joinable; destroying it, or assigning a new thread to it on a restart, is `std::terminate`. | Joined in the destructor and in `start()` when the thread has ended. No test: it needs an exception inside websocketpp's accept loop. |
 
+## Leaks
+
+| Where | What went wrong | Fix |
+|---|---|---|
+| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is dropped (nobody could read it). `llcorehttp_test` test 30. The handler of such an operation is released on the worker thread. |
+| `tests/test_refcounted.hpp` test 5 | The test never freed its object (LeakSanitizer). | Deleted through a type with a public destructor. |
+
 ## Data races
 
 | Where | What went wrong | Fix |
@@ -78,4 +85,16 @@ initialisers (`mReplyRetryAfter`, `HTTPStats::mRequests`).
 
 ## Analysis
 
-See the baseline `.github/analysis/baseline/llcorehttp.json`.
+Base run 48884037378: clang-tidy 596 (512 after this part), MSVC 3, ASan 1, TSan 16. The baseline
+`.github/analysis/baseline/llcorehttp.json` is the one from the green run of this pull request. What it holds:
+
+- clang-tidy: the style families for part 2 (`use-nullptr`, `use-using`, `use-auto`, `return-braced-init-list`,
+  `use-designated-initializers`, `macro-to-enum`, `use-default-member-init`, the rest of `unnecessary-value-param`, ...)
+  and the triaged bug-class cases: `assignment-in-if-condition` (the `if (! (status = ...))` idiom, intentional),
+  `inc-dec-in-conditions` (`*--rstr` in the trim helpers, evaluated in order), `exception-escape` on two destructors
+  that only log, `unhandled-self-assignment` on `HttpStatus` (now `= default`), and a dead store.
+- TSan: the remaining reports are all in llcommon, reached from llcorehttp's tests: the `LLSD` object counter
+  (`sLLSDNetObjects`, a plain `int` incremented by every `LLSD` constructor and destructor, in `HttpStatus::Details`),
+  `totalTime()`'s static timer info, and `LLMutex::lock()`. They are left for the llcommon follow-up; the one in
+  llcorehttp (`HttpService::isStopped()`) is fixed. The same reports are in the llcorehttp baseline until then.
+

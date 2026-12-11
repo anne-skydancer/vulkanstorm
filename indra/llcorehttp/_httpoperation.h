@@ -177,7 +177,11 @@ protected:
     void addAsReply();
 
 protected:
-    HttpReplyQueuePtr_t         mReplyQueue;
+    // Weak: the reply queue belongs to the HttpRequest that reads it. A strong
+    // reference made a cycle (the queue holds the finished operation, the
+    // operation held the queue), so a reply nobody had read when the
+    // HttpRequest was destroyed leaked both.
+    std::weak_ptr<HttpReplyQueue>   mReplyQueue;
     HttpHandler::ptr_t          mUserHandler;
 
 public:

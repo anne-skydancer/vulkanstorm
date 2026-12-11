@@ -3659,6 +3659,48 @@ void HttpRequestTestObjectType::test<29>()
         throw;
     }
 }
+
+// A reply nobody read when the HttpRequest was destroyed leaked: the reply queue
+// held the finished operation and the operation held the reply queue.
+// LeakSanitizer (the Analysis asan job) reports it where it comes back.
+template <> template <>
+void HttpRequestTestObjectType::test<30>()
+{
+    ScopedCurlInit ready;
+
+    set_test_name("HttpRequest destroyed with an unread reply leaves nothing behind");
+
+    TestHandler2 handler(this, "handler");
+    LLCore::HttpHandler::ptr_t handlerp(&handler, NoOpDeletor);
+    mHandlerCalls = 0;
+
+    HttpRequest * req = NULL;
+
+    try
+    {
+        HttpRequest::createService();
+        HttpRequest::startThread();
+        req = new HttpRequest();
+
+        mStatus = HttpStatus();
+        HttpHandle handle = req->requestNoOp(handlerp);
+        ensure("Valid handle returned", handle != LLCORE_HTTP_HANDLE_INVALID);
+
+        // Let the worker answer, and never call update()
+        usleep(200000);
+
+        delete req;
+        req = NULL;
+        HttpRequest::destroyService();
+        ensure("The handler was not called", mHandlerCalls == 0);
+    }
+    catch (...)
+    {
+        delete req;
+        HttpRequest::destroyService();
+        throw;
+    }
+}
 // </Vulkanstorm>
 
 }  // end namespace tut
