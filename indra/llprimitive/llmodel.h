@@ -28,8 +28,8 @@
 #define LL_LLMODEL_H
 
 #include "llpointer.h"
-#include "llstring.h"
 #include "llvolume.h"
+#include "llstring.h" // after llvolume.h: llstring.h pulls in llformat.h, which needs the earlier includes
 #include "v4math.h"
 #include "m4math.h"
 #include <queue>
