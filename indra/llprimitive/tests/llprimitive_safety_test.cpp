@@ -122,7 +122,7 @@ namespace tut
         ensure_equals("take from itself keeps the entries", list.size(), 3);
     }
 
-    // 4: the bump map count used to only grow (it is a U8 and wrapped after 256 changes)
+    // 4: setTE copies the entry, also when the entry is the one being replaced (the bump map count it once kept is gone)
     template<> template<>
     void primitive_safety_object::test<4>()
     {
@@ -136,14 +136,13 @@ namespace tut
             prim.setTE(0, bumpy);
             prim.setTE(0, plain);
         }
-        ensure("no bump map after the last plain entry", !prim.hasBumpmap());
+        ensure_equals("plain entry after the last change", (S32)prim.getTE(0)->getBumpmap(), 0);
         prim.setTE(1, bumpy);
-        prim.setTE(1, bumpy);
-        ensure("bump map present", prim.hasBumpmap());
+        ensure_equals("bump map set", (S32)prim.getTE(1)->getBumpmap(), 1);
         prim.setTE(1, *prim.getTE(1));
-        ensure("bump map kept when an entry is set from itself", prim.hasBumpmap());
+        ensure_equals("bump map kept when an entry is set from itself", (S32)prim.getTE(1)->getBumpmap(), 1);
         prim.setTE(1, plain);
-        ensure("bump map gone", !prim.hasBumpmap());
+        ensure_equals("bump map gone", (S32)prim.getTE(1)->getBumpmap(), 0);
     }
 
     // 5: packing more than 45 texture entries used to overflow the stack arrays

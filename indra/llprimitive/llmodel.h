@@ -219,9 +219,6 @@ public:
     void getNormalizedScaleTranslation(LLVector3& scale_out, LLVector3& translation_out) const;
     LLVector3 getTransformedCenter(const LLMatrix4& mat);
 
-    //reorder face list based on mMaterialList in this and reference so
-    //order matches that of reference (material ordering touchup)
-    // bool matchMaterialOrder(LLModel* ref, int& refFaceCnt, int& modelFaceCnt ); // <FS:Beq/> FIRE-30965 error handling improvements (function relocated)
     bool isMaterialListSubset( LLModel* ref );
     bool needToAddFaces( LLModel* ref, int& refFaceCnt, int& modelFaceCnt );
 
