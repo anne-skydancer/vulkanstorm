@@ -27,7 +27,7 @@
 #ifndef LL_LLMATERIALID_H
 #define LL_LLMATERIALID_H
 
-#define MATERIAL_ID_SIZE 16
+enum { MATERIAL_ID_SIZE = 16 };
 
 #include <string>
 #include "llsd.h"

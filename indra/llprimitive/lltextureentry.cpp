@@ -786,7 +786,7 @@ U32 LLTextureEntry::getVersionFromMediaVersionString(const std::string &version_
         if (found != std::string::npos)
         {
             const size_t start = found + MEDIA_VERSION_STRING_PREFIX.length();
-            const size_t slash = version_string.find_first_of("/", found);
+            const size_t slash = version_string.find_first_of('/', found);
             // the digits run from the end of the prefix to the slash
             std::string v = (slash == std::string::npos || slash < start)
                 ? version_string.substr(start)
@@ -806,7 +806,7 @@ LLUUID LLTextureEntry::getAgentIDFromMediaVersionString(const std::string &versi
         size_t found = version_string.find(MEDIA_VERSION_STRING_PREFIX);
         if (found != std::string::npos)
         {
-            found = version_string.find_first_of("/", found);
+            found = version_string.find_first_of('/', found);
             if (found != std::string::npos)
             {
                 std::string v = version_string.substr(found + 1);

@@ -146,7 +146,7 @@ std::string LLMaterialID::asString() const
     {
         if (i != 0U)
         {
-            materialIDString += "-";
+            materialIDString += '-';
         }
         U32 value;
         memcpy(&value, &get()[i * sizeof(U32)], sizeof(U32));   // mID is a byte array, not U32 aligned

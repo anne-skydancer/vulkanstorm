@@ -41,7 +41,7 @@
 class daeElement;
 class domMesh;
 
-#define MAX_MODEL_FACES 8
+enum { MAX_MODEL_FACES = 8 };
 
 LL_ALIGN_PREFIX(16)
 class LLMeshSkinInfo : public LLRefCount
