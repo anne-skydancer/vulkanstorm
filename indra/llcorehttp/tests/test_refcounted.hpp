@@ -38,6 +38,14 @@ namespace tut
         // can be referenced directly inside of the test functions.
     };
 
+    // RefCounted's destructor is protected: an object that stopped counting
+    // (noRef()) is deleted through a type that makes it public.
+    struct DeletableRefCounted : public RefCounted
+    {
+        explicit DeletableRefCounted(bool implicit) : RefCounted(implicit) {}
+        ~DeletableRefCounted() override = default;
+    };
+
     typedef test_group<RefCountedTestData> RefCountedTestGroupType;
     typedef RefCountedTestGroupType::object RefCountedTestObjectType;
     RefCountedTestGroupType RefCountedTestGroup("RefCounted Tests");
@@ -111,13 +119,17 @@ namespace tut
     {
         set_test_name("RefCounted noRef check");
 
-        RefCounted * rc = new RefCounted(false);
+        DeletableRefCounted * rc = new DeletableRefCounted(false);
 
         // set the noRef
         rc->noRef();
 
         // with only one reference, isLastRef should be true
         ensure(rc->getRefCount() == RefCounted::NOT_REF_COUNTED);
+
+        // not counted any more: it is not released, it is deleted (this test
+        // leaked it, which LeakSanitizer reported)
+        delete rc;
     }
 }
 #endif  // TEST_LLCOREINT_REF_COUNTED_H_
