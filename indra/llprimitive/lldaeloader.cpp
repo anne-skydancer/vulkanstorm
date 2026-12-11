@@ -1341,7 +1341,7 @@ std::string LLDAELoader::preprocessDAE(std::string filename)
 
     try
     {
-        boost::regex re("\"[\\w\\.@#$-]*(\\s[\\w\\.@#$-]*)+\"");
+        boost::regex re(R"("[\w\.@#$-]*(\s[\w\.@#$-]*)+")");
         boost::sregex_iterator next(buffer.begin(), buffer.end(), re);
         boost::sregex_iterator end;
         while (next != end)
