@@ -122,10 +122,6 @@
    "clang-tidy|performance-unnecessary-value-param|indra/llcorehttp/llwebsocketmgr.cpp": 12
   },
   "msvc": {},
-  "tsan": {
-   "tsan|data-race|indra/llcommon/llmutex.cpp": 2,
-   "tsan|data-race|indra/llcommon/llsd.cpp": 8,
-   "tsan|data-race|indra/llcommon/lltimer.cpp": 3
-  }
+  "tsan": {}
  }
 }
