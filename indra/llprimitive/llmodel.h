@@ -331,9 +331,9 @@ using model_list = std::vector<LLPointer<LLModel> >;
 using model_queue = std::queue<LLPointer<LLModel> >;
 
 // Order of the models of an import: by submodel ID, then by label without regard to case.
-// The DAE loader sorts with it. The old rule was "lhs.submodel < rhs.submodel || lhs.label < rhs.label",
-// which is not a strict weak ordering (submodel 0 "Chair" and submodel 1 "Benchb" were each less than the
-// other), so the sort was undefined. For two models with the same submodel ID, and for any pair the old
+// The DAE loader sorts with it. The old rule was
+// "lhs.submodel < rhs.submodel || compareInsensitive(lhs.label, rhs.label) < 0", which is not a strict weak
+// ordering (submodel 0 "Chair" and submodel 1 "Benchb" were each less than the other), so the sort was undefined. For two models with the same submodel ID, and for any pair the old
 // rule ordered consistently, this gives the same answer.
 struct LLModelSort
 {
