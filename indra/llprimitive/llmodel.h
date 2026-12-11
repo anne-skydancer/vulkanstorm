@@ -426,7 +426,7 @@ public:
 
     LLModelInstance(LLSD& data);
 
-    ~LLModelInstance() = default;
+    ~LLModelInstance() override = default;
 
     LLSD asLLSD();
 };
