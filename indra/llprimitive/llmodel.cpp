@@ -817,7 +817,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
         //remove redundant vertices from new face (step 6)
         new_face.optimize();
 
-        face_slot = new_face;
+        vol_face = new_face;
     }
 }
 
