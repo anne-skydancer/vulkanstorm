@@ -328,13 +328,13 @@ LLModel::EModelStatus load_face_from_dom_triangles(
 
         if (point_iter != point_map.end())
         {
-            for (U32 j = 0; j < point_iter->second.size(); ++j)
+            for (const auto& vertex : point_iter->second)
             {
                 // We have a matching loc
                 //
-                if ((point_iter->second)[j] == cv)
+                if (vertex == cv)
                 {
-                    U16 shared_index    = (point_iter->second)[j].mIndex;
+                    U16 shared_index    = vertex.mIndex;
 
                     // Don't share verts within the same tri, degenerate
                     //
@@ -607,12 +607,12 @@ LLModel::EModelStatus load_face_from_dom_polylist(
 
             if (point_iter != point_map.end())
             {
-                for (U32 k = 0; k < point_iter->second.size(); ++k)
+                for (const auto& vertex : point_iter->second)
                 {
-                    if ((point_iter->second)[k] == cv)
+                    if (vertex == cv)
                     {
                         found = true;
-                        U32 index = (point_iter->second)[k].mIndex;
+                        U32 index = vertex.mIndex;
                         if (j == 0)
                         {
                             first_index = index;
@@ -925,12 +925,12 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     std::map<LLVolumeFace::VertexData, U32> vert_idx;
 
     U32 cur_idx = 0;
-    for (U32 i = 0; i < verts.size(); ++i)
+    for (const auto & vert : verts)
     {
-        auto iter = vert_idx.find(verts[i]);
+        auto iter = vert_idx.find(vert);
         if (iter == vert_idx.end())
         {
-            vert_idx[verts[i]] = cur_idx++;
+            vert_idx[vert] = cur_idx++;
         }
     }
 
@@ -944,11 +944,11 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     std::vector<LLVolumeFace::VertexData> new_verts;
     new_verts.resize(vert_idx.size());
 
-    for (auto iter = vert_idx.begin(); iter != vert_idx.end(); ++iter)
+    for (const auto& entry : vert_idx)
     {
-        new_verts[iter->second] = iter->first;
+        new_verts[entry.second] = entry.first;
         // VFExtents change
-        update_min_max(face.mExtents[0], face.mExtents[1], iter->first.getPosition());
+        update_min_max(face.mExtents[0], face.mExtents[1], entry.first.getPosition());
     }
 
     //build index array from map
@@ -1459,10 +1459,8 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         else
         {
             //Has one or more skeletons
-            for (auto skel_it = skeletons.begin();
-                 skel_it != skeletons.end(); ++skel_it)
+            for (auto* pSkeleton : skeletons)
             {
-                domInstance_controller::domSkeleton* pSkeleton = *skel_it;
                 //Get the root node of the skeleton
                 daeElement* pSkeletonRootNode = pSkeleton->getValue().getElement();
                 if ( pSkeletonRootNode )
@@ -1862,9 +1860,9 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                     F32 scale = 1.f/total;
                     if (scale != 1.f)
                     { //normalize weights
-                        for (U32 i = 0; i < wght.size(); ++i)
+                        for (auto& weight : wght)
                         {
-                            wght[i].mWeight *= scale;
+                            weight.mWeight *= scale;
                         }
                     }
 
@@ -1882,9 +1880,9 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         transformation *= mTransform;
 
         std::map<std::string, LLImportMaterial> materials;
-        for (U32 i = 0; i < model->mMaterialList.size(); ++i)
+        for (const auto& material_name : model->mMaterialList)
         {
-            materials[model->mMaterialList[i]] = LLImportMaterial();
+            materials[material_name] = LLImportMaterial();
         }
         // todo: likely a bug here, shouldn't be using suffixed label, see how it gets used in other places.
         mScene[transformation].push_back(LLModelInstance(model, model->mLabel, transformation, materials));
@@ -2453,7 +2451,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
 std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model, domInstance_geometry* instance_geo, DAE* dae)
 {
     std::map<std::string, LLImportMaterial> materials;
-    for (int i = 0; i < model->mMaterialList.size(); i++)
+    for (const auto& material_name : model->mMaterialList)
     {
         LLImportMaterial import_material;
 
@@ -2470,7 +2468,7 @@ std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model
                 // the symbol is optional in a damaged file
                 std::string symbol(inst_materials[j]->getSymbol() ? inst_materials[j]->getSymbol() : "");
 
-                if (symbol == model->mMaterialList[i]) // found the binding
+                if (symbol == material_name) // found the binding
                 {
                     instance_mat = inst_materials[j];
                     break;
@@ -2501,8 +2499,8 @@ std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model
             }
         }
 
-        import_material.mBinding = model->mMaterialList[i];
-        materials[model->mMaterialList[i]] = import_material;
+        import_material.mBinding = material_name;
+        materials[material_name] = import_material;
     }
 
     return materials;
@@ -2764,9 +2762,8 @@ bool LLDAELoader::addVolumeFacesFromDomMesh(LLModel* pModel,domMesh* mesh, LLSD&
     // This is maybe not as good as LLModel::generateNormals, but generateNormals will optimize and change
     // the model, which can be okay if the user triggers it knowingly.
     LLVolume::face_list_t& vol_faces = pModel->getVolumeFaces();
-    for(auto itr = vol_faces.begin(); itr != vol_faces.end(); ++itr )
+    for (auto& face : vol_faces)
     {
-        LLVolumeFace &face = *itr;
         if( face.mNormals || !face.mIndices || face.mNumIndices%3 )
             continue;
 

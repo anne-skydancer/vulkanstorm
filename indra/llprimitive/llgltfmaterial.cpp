@@ -157,13 +157,10 @@ void LLGLTFMaterial::updateLocalTexDataDigest()
     mLocalTexDataDigest = 0;
     if (!mTrackingIdToLocalTexture.empty())
     {
-        for (auto
-                it = mTrackingIdToLocalTexture.begin(),
-                end = mTrackingIdToLocalTexture.end();
-             it != end; ++it)
+        for (const auto& entry : mTrackingIdToLocalTexture)
         {
-            mLocalTexDataDigest ^= it->first.getDigest64() ^
-                                   it->second.getDigest64();
+            mLocalTexDataDigest ^= entry.first.getDigest64() ^
+                                   entry.second.getDigest64();
         }
     }
 }

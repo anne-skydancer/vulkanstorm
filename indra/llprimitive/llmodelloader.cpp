@@ -66,10 +66,10 @@ static void stretch_extents(const LLModel* model, const LLMatrix4a& mat, LLVecto
         size.setSub(face.mExtents[1],face.mExtents[0]);
         size.mul(0.5f);
 
-        for (U32 i = 0; i < 8; i++)
+        for (const auto& corner : box)
         {
             LLVector4a t{};
-            t.setMul(size, box[i]);
+            t.setMul(size, corner);
             t.add(center);
 
             LLVector4a v{};
@@ -390,9 +390,8 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
 
     //convert instance_list to mScene
     mFirstTransform = true;
-    for (U32 i = 0; i < instance_list.size(); ++i)
+    for (auto & cur_instance : instance_list)
     {
-        LLModelInstance& cur_instance = instance_list[i];
         mScene[cur_instance.mTransform].push_back(cur_instance);
         stretch_extents(cur_instance.mModel, cur_instance.mTransform);
     }
@@ -494,15 +493,14 @@ U32 LLModelLoader::determineRigLegacyFlags( const std::vector<std::string> &join
 
     // Unknown joints in asset
     S32 unknown_joint_count = 0;
-    for (auto it = jointListFromAsset.begin();
-         it != jointListFromAsset.end(); ++it)
+    for (const auto& joint_name : jointListFromAsset)
     {
-        if (mJointMap.find(*it)==mJointMap.end())
+        if (mJointMap.find(joint_name)==mJointMap.end())
         {
-            LL_WARNS() << "Rigged to unrecognized joint name " << *it << LL_ENDL;
+            LL_WARNS() << "Rigged to unrecognized joint name " << joint_name << LL_ENDL;
             LLSD args;
             args["Message"] = "UnrecognizedJoint";
-            args["[NAME]"] = *it;
+            args["[NAME]"] = joint_name;
             mWarningsArray.append(args);
             unknown_joint_count++;
         }
@@ -676,14 +674,13 @@ void LLModelLoader::loadTextures()
     bool is_paused = isPaused() ;
     pause() ; //pause the loader
 
-    for(auto iter = mScene.begin(); iter != mScene.end(); ++iter)
+    for (auto& scene_entry : mScene)
     {
-        for(U32 i = 0 ; i < iter->second.size(); i++)
+        for (auto& instance : scene_entry.second)
         {
-            for(auto j = iter->second[i].mMaterial.begin();
-                j != iter->second[i].mMaterial.end(); ++j)
+            for (auto& material_entry : instance.mMaterial)
             {
-                LLImportMaterial& material = j->second;
+                LLImportMaterial& material = material_entry.second;
 
                 if(!material.mDiffuseMapFilename.empty())
                 {

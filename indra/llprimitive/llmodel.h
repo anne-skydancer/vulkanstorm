@@ -398,9 +398,9 @@ public:
     virtual ~LLModelInstanceBase()
     {
         mModel = nullptr;
-        for (int j = 0; j < LLModel::NUM_LODS; ++j)
+        for (auto& lod : mLOD)
         {
-            mLOD[j] = nullptr;
+            lod = nullptr;
         }
     };
 };

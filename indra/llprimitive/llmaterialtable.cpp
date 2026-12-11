@@ -118,10 +118,8 @@ LLMaterialTable::~LLMaterialTable()
 
 void LLMaterialTable::initTableTransNames(std::map<std::string, std::string> namemap)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         std::string name = infop->mName;
         infop->mName = namemap[name];
     }
@@ -499,10 +497,8 @@ bool LLMaterialTable::addRollingSound(U8 mcode, U8 mcode2, const LLUUID &uuid)
 
 bool LLMaterialTable::addShatterSound(U8 mcode, const LLUUID &uuid)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             infop->mShatterSoundID = uuid;
@@ -515,10 +511,8 @@ bool LLMaterialTable::addShatterSound(U8 mcode, const LLUUID &uuid)
 
 bool LLMaterialTable::addDensity(U8 mcode, const F32 &density)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             infop->mDensity = density;
@@ -531,10 +525,8 @@ bool LLMaterialTable::addDensity(U8 mcode, const F32 &density)
 
 bool LLMaterialTable::addRestitution(U8 mcode, const F32 &restitution)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             infop->mRestitution = restitution;
@@ -547,10 +539,8 @@ bool LLMaterialTable::addRestitution(U8 mcode, const F32 &restitution)
 
 bool LLMaterialTable::addFriction(U8 mcode, const F32 &friction)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             infop->mFriction = friction;
@@ -563,10 +553,8 @@ bool LLMaterialTable::addFriction(U8 mcode, const F32 &friction)
 
 bool LLMaterialTable::addDamageAndEnergy(U8 mcode, const F32 &hp_mod, const F32 &damage_mod, const F32 &ep_mod)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             infop->mHPModifier = hp_mod;
@@ -581,10 +569,8 @@ bool LLMaterialTable::addDamageAndEnergy(U8 mcode, const F32 &hp_mod, const F32 
 
 LLUUID LLMaterialTable::getDefaultTextureID(const std::string& name)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (name == infop->mName)
         {
             return infop->mDefaultTextureID;
@@ -598,10 +584,8 @@ LLUUID LLMaterialTable::getDefaultTextureID(const std::string& name)
 LLUUID LLMaterialTable::getDefaultTextureID(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mDefaultTextureID;
@@ -614,10 +598,8 @@ LLUUID LLMaterialTable::getDefaultTextureID(U8 mcode)
 
 U8 LLMaterialTable::getMCode(const std::string& name)
 {
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (name == infop->mName)
         {
             return infop->mMCode;
@@ -631,10 +613,8 @@ U8 LLMaterialTable::getMCode(const std::string& name)
 std::string LLMaterialTable::getName(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mName;
@@ -752,10 +732,8 @@ LLUUID LLMaterialTable::getGroundCollisionParticleUUID(U8 mcode)
 F32 LLMaterialTable::getDensity(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mDensity;
@@ -768,10 +746,8 @@ F32 LLMaterialTable::getDensity(U8 mcode)
 F32 LLMaterialTable::getRestitution(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mRestitution;
@@ -784,10 +760,8 @@ F32 LLMaterialTable::getRestitution(U8 mcode)
 F32 LLMaterialTable::getFriction(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mFriction;
@@ -800,10 +774,8 @@ F32 LLMaterialTable::getFriction(U8 mcode)
 F32 LLMaterialTable::getHPMod(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mHPModifier;
@@ -816,10 +788,8 @@ F32 LLMaterialTable::getHPMod(U8 mcode)
 F32 LLMaterialTable::getDamageMod(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mDamageModifier;
@@ -832,10 +802,8 @@ F32 LLMaterialTable::getDamageMod(U8 mcode)
 F32 LLMaterialTable::getEPMod(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mEPModifier;
@@ -848,10 +816,8 @@ F32 LLMaterialTable::getEPMod(U8 mcode)
 LLUUID LLMaterialTable::getShatterSoundUUID(U8 mcode)
 {
     mcode &= LL_MCODE_MASK;
-    for (auto iter = mMaterialInfoList.begin();
-         iter != mMaterialInfoList.end(); ++iter)
+    for (auto* infop : mMaterialInfoList)
     {
-        LLMaterialInfo *infop = *iter;
         if (mcode == infop->mMCode)
         {
             return infop->mShatterSoundID;
