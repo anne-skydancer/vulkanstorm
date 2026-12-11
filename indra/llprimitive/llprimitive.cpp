@@ -531,7 +531,7 @@ LLPCode LLPrimitive::legacyToPCode(const U8 legacy)
         pcode = LL_PCODE_TREE_NEW;
         break;
     default:
-        LL_WARNS() << "Unknown legacy code " << legacy << " [" << (S32)legacy << "]!" << LL_ENDL;
+        LL_WARNS() << "Unknown legacy code " << static_cast<char>(legacy) << " [" << (S32)legacy << "]!" << LL_ENDL;
     }
 
     return pcode;
@@ -626,7 +626,7 @@ U8 LLPrimitive::pCodeToLegacy(const LLPCode pcode)
         legacy = TREE_NEW;
         break;
     default:
-        LL_WARNS() << "Unknown pcode " << (S32)pcode << ":" << pcode << "!" << LL_ENDL;
+        LL_WARNS() << "Unknown pcode " << (S32)pcode << ":" << static_cast<char>(pcode) << "!" << LL_ENDL;
         return 0;
     }
     return legacy;
@@ -713,7 +713,7 @@ std::string LLPrimitive::pCodeToString(const LLPCode pcode)
         }
         else
         {
-            LL_WARNS() << "Unknown base mask for pcode: " << base_code << LL_ENDL;
+            LL_WARNS() << "Unknown base mask for pcode: " << static_cast<char>(base_code) << LL_ENDL;
         }
 
         U8 mask_code = pcode & (~LL_PCODE_BASE_MASK);
