@@ -34,6 +34,7 @@
 #include "lluuid.h"
 #include "hbxxh.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <map>
@@ -60,7 +61,7 @@ public:
     // as a minified JSON string
     static constexpr size_t MAX_ASSET_LENGTH = 2048;
     static const std::array<std::string, 2> ACCEPTED_ASSET_VERSIONS;
-    static bool isAcceptedVersion(const std::string& version) { return std::find(ACCEPTED_ASSET_VERSIONS.cbegin(), ACCEPTED_ASSET_VERSIONS.cend(), version) != ACCEPTED_ASSET_VERSIONS.cend(); }
+    static bool isAcceptedVersion(const std::string& version) { return std::ranges::find(ACCEPTED_ASSET_VERSIONS, version) != ACCEPTED_ASSET_VERSIONS.cend(); }
 
     struct TextureTransform
     {

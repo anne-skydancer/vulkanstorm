@@ -33,6 +33,7 @@
 #include "llvector4a.h"
 #include "hbxxh.h"
 #include "llcontrol.h"
+#include <algorithm>
 #include <cmath>
 
 #ifdef LL_USESYSTEMLIBS
@@ -161,7 +162,7 @@ void LLModel::sortVolumeFacesByMaterialName()
             bindings[i].matName = mMaterialList[i];
         }
     }
-    std::sort(bindings.begin(), bindings.end(), MaterialSort());
+    std::ranges::sort(bindings, MaterialSort());
     std::vector< LLVolumeFace > new_faces;
 
     // remap the faces to be in the same order the mats now are...

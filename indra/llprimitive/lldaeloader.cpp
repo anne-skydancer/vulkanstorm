@@ -47,6 +47,7 @@
 #include "dom/domTranslate.h"
 #include "dom/domVisual_scene.h"
 
+#include <algorithm>
 #include <boost/algorithm/string/replace.hpp>
 
 #include "lldaeloader.h"
@@ -1249,7 +1250,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
         }
     }
 
-    std::sort(mModelList.begin(), mModelList.end(), ModelSort());
+    std::ranges::sort(mModelList, ModelSort());
 
     auto model_iter = mModelList.begin();
     while (model_iter != mModelList.end())
@@ -1842,7 +1843,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                     }
 
                     //sort by joint weight
-                    std::sort(weight_list.begin(), weight_list.end(), LLModel::CompareWeightGreater());
+                    std::ranges::sort(weight_list, LLModel::CompareWeightGreater());
 
                     std::vector<LLModel::JointWeight> wght;
 

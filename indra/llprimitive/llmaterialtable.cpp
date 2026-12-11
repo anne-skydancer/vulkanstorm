@@ -27,6 +27,8 @@
 #include "linden_common.h"
 
 #include "llmaterialtable.h"
+
+#include <algorithm>
 #include "indra_constants.h"
 #include "llstl.h"
 #include "material_codes.h"
@@ -112,7 +114,7 @@ LLMaterialTable::~LLMaterialTable()
         mRollingSoundMatrix = nullptr;
     }
 
-    for_each(mMaterialInfoList.begin(), mMaterialInfoList.end(), DeletePointer());
+    std::ranges::for_each(mMaterialInfoList, DeletePointer());
     mMaterialInfoList.clear();
 }
 
