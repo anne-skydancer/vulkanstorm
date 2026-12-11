@@ -314,8 +314,7 @@ BufferArrayStream::BufferArrayStream(BufferArray * ba)
 {}
 
 
-BufferArrayStream::~BufferArrayStream()
-{}
+BufferArrayStream::~BufferArrayStream() = default;
 
 
 }  // end namespace LLCore

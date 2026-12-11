@@ -52,8 +52,7 @@ HttpOptions::HttpOptions() :
 {}
 
 
-HttpOptions::~HttpOptions()
-{}
+HttpOptions::~HttpOptions() = default;
 
 
 void HttpOptions::setWantHeaders(bool wanted)

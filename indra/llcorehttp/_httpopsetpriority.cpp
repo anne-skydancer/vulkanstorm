@@ -43,8 +43,7 @@ HttpOpSetPriority::HttpOpSetPriority(HttpHandle handle, HttpRequest::priority_t 
 {}
 
 
-HttpOpSetPriority::~HttpOpSetPriority()
-{}
+HttpOpSetPriority::~HttpOpSetPriority() = default;
 
 
 void HttpOpSetPriority::stageFromRequest(HttpService * service)

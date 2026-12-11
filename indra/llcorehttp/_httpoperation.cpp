@@ -225,8 +225,7 @@ HttpOpStop::HttpOpStop()
 {}
 
 
-HttpOpStop::~HttpOpStop()
-{}
+HttpOpStop::~HttpOpStop() = default;
 
 
 void HttpOpStop::stageFromRequest(HttpService * service)
@@ -249,8 +248,7 @@ HttpOpNull::HttpOpNull()
 {}
 
 
-HttpOpNull::~HttpOpNull()
-{}
+HttpOpNull::~HttpOpNull() = default;
 
 
 void HttpOpNull::stageFromRequest(HttpService * service)
@@ -276,8 +274,7 @@ HttpOpSpin::HttpOpSpin(int mode)
 {}
 
 
-HttpOpSpin::~HttpOpSpin()
-{}
+HttpOpSpin::~HttpOpSpin() = default;
 
 
 void HttpOpSpin::stageFromRequest(HttpService * service)

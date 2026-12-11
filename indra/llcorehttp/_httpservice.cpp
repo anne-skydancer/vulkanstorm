@@ -200,7 +200,7 @@ void HttpService::startThread()
     mPolicy->start();
     mTransport->start(mLastPolicy + 1);
 
-    mThread = new LLCoreInt::HttpThread(boost::bind(&HttpService::threadRun, this, _1));
+    mThread = new LLCoreInt::HttpThread([this](LLCoreInt::HttpThread * thread) { threadRun(thread); });
     sState = RUNNING;
 }
 
@@ -249,10 +249,9 @@ void HttpService::shutdown()
     HttpRequestQueue::OpContainer ops;
     mRequestQueue->fetchAll(false, ops);
 
-    for (HttpRequestQueue::OpContainer::iterator it = ops.begin();
-        it != ops.end(); ++it)
+    for (const HttpOperation::ptr_t & op : ops)
     {
-        (*it)->cancel();
+        op->cancel();
     }
     ops.clear();
 
@@ -565,7 +564,7 @@ HttpStatus HttpService::setPolicyOption(HttpRequest::EPolicyOption opt, HttpRequ
     {
         HttpPolicyGlobal & opts(mPolicy->getGlobalOptions());
 
-        status = opts.set(opt, value);
+        status = opts.set(opt, std::move(value));
         if (status && ret_value)
         {
             status = opts.get(opt, ret_value);

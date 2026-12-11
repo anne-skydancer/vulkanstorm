@@ -103,12 +103,10 @@ BufferArray::BufferArray()
 
 BufferArray::~BufferArray()
 {
-    for (container_t::iterator it(mBlocks.begin());
-         it != mBlocks.end();
-         ++it)
+    for (Block *& block : mBlocks)
     {
-        delete *it;
-        *it = NULL;
+        delete block;
+        block = NULL;
     }
     mBlocks.clear();
 }

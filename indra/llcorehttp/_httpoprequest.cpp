@@ -215,7 +215,7 @@ std::string host_port(const std::string & url, const char * default_scheme, long
 {
     const size_t sep(url.find("://"));
     scheme = sep == std::string::npos ? std::string(default_scheme) : url.substr(0, sep);
-    std::transform(scheme.begin(), scheme.end(), scheme.begin(),
+    std::ranges::transform(scheme, scheme.begin(),
                    [](unsigned char c) { return char(tolower(c)); });
     const size_t start(sep == std::string::npos ? 0 : sep + 3);
     const size_t end_auth(std::min(url.find_first_of("/?#", start), url.size()));
@@ -236,7 +236,7 @@ std::string host_port(const std::string & url, const char * default_scheme, long
         host_end = std::min(auth.find(':'), auth.size());
     }
     std::string host(auth.substr(0, host_end));
-    std::transform(host.begin(), host.end(), host.begin(),
+    std::ranges::transform(host, host.begin(),
                    [](unsigned char c) { return char(tolower(c)); });
     long port(0);
     if (host_end < auth.size() && auth[host_end] == ':' && host_end + 1 < auth.size())
@@ -266,10 +266,10 @@ std::string HttpOpRequest::admissionKey(const std::string & url, const std::stri
         if (sep != std::string::npos)
         {
             proxy_scheme = http_proxy.substr(0, sep);
-            std::transform(proxy_scheme.begin(), proxy_scheme.end(), proxy_scheme.begin(),
+            std::ranges::transform(proxy_scheme, proxy_scheme.begin(),
                            [](unsigned char c) { return char(tolower(c)); });
         }
-        if (proxy_scheme.compare(0, 5, "socks") != 0)
+        if (! proxy_scheme.starts_with("socks"))
         {
             return "proxy " + host_port(http_proxy, "http", proxy_scheme == "https" ? 443L : 1080L, proxy_scheme);
         }

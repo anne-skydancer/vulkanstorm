@@ -221,13 +221,13 @@ class HttpOpStop : public HttpOperation
 {
 public:
     HttpOpStop();
-    virtual ~HttpOpStop();
+    ~HttpOpStop() override;
 
     HttpOpStop(const HttpOpStop &) = delete;
     HttpOpStop& operator=(const HttpOpStop&) = delete;
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 };  // end class HttpOpStop
 
@@ -241,13 +241,13 @@ class HttpOpNull : public HttpOperation
 {
 public:
     HttpOpNull();
-    virtual ~HttpOpNull();
+    ~HttpOpNull() override;
 
     HttpOpNull(const HttpOpNull&) = delete;
     HttpOpNull& operator=(const HttpOpNull&) = delete;
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 };  // end class HttpOpNull
 
@@ -261,13 +261,13 @@ public:
     // 0 does a hard spin in the operation until the service is asked to stop
     // 1 does a soft spin continuously requeuing itself
     HttpOpSpin(int mode);
-    virtual ~HttpOpSpin();
+    ~HttpOpSpin() override;
 
     HttpOpSpin(const HttpOpSpin&) = delete;
     HttpOpSpin& operator=(const HttpOpSpin&) = delete;
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 protected:
     int         mMode;

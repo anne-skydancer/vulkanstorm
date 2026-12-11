@@ -54,7 +54,7 @@ protected:
     HttpRequestQueue();
 
 protected:
-    virtual ~HttpRequestQueue();                        // Use release()
+    ~HttpRequestQueue() override;                        // Use release()
 
 private:
     HttpRequestQueue(const HttpRequestQueue&) = delete;

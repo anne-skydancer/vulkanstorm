@@ -52,8 +52,7 @@ HttpOpSetGet::HttpOpSetGet()
 {}
 
 
-HttpOpSetGet::~HttpOpSetGet()
-{}
+HttpOpSetGet::~HttpOpSetGet() = default;
 
 
 HttpStatus HttpOpSetGet::setupGet(HttpRequest::EPolicyOption opt, HttpRequest::policy_t pclass)
