@@ -44,6 +44,7 @@
 #include "llcontrol.h"
 
 #include <cstring>
+#include <set>
 #include <stdexcept>
 #include <type_traits>
 
@@ -480,5 +481,47 @@ namespace tut
         }
         ensure("ninth face refused", !model.addFace(face));
         ensure_equals("faces kept", model.getNumVolumeFaces(), S32(MAX_MODEL_FACES));
+    }
+
+    // 20: a render material that tracks its texture entries (as LLFetchedGLTFMaterial does) holds exactly the live
+    // entries whose render material it is: set, replaced, cleared through setGLTFMaterial(nullptr), and destroyed.
+    struct tracking_material : public LLGLTFMaterial
+    {
+        std::set<LLTextureEntry*> entries;
+        void addTextureEntry(LLTextureEntry* te) override { entries.insert(te); }
+        void removeTextureEntry(LLTextureEntry* te) override { entries.erase(te); }
+    };
+
+    template<> template<>
+    void primitive_safety_object::test<20>()
+    {
+        LLPointer<tracking_material> render_a = new tracking_material();
+        LLPointer<tracking_material> render_b = new tracking_material();
+        LLPointer<LLGLTFMaterial> base = new LLGLTFMaterial();
+
+        LLTextureEntry* first = new LLTextureEntry();
+        LLTextureEntry* second = new LLTextureEntry();
+        first->setGLTFMaterial(base);
+        second->setGLTFMaterial(base);
+
+        first->setGLTFRenderMaterial(render_a);
+        second->setGLTFRenderMaterial(render_a);
+        ensure_equals("both entries tracked", render_a->entries.size(), size_t(2));
+
+        first->setGLTFRenderMaterial(render_b);
+        ensure_equals("moved off the old material", render_a->entries.size(), size_t(1));
+        ensure_equals("added to the new one", render_b->entries.size(), size_t(1));
+
+        // copying an entry leaves its render material, and so the sets, alone
+        *first = *second;
+        ensure_equals("assignment keeps the sets (a)", render_a->entries.size(), size_t(1));
+        ensure_equals("assignment keeps the sets (b)", render_b->entries.size(), size_t(1));
+
+        second->setGLTFMaterial(nullptr);
+        ensure("clearing the base material clears the render material", render_a->entries.empty());
+
+        delete first;
+        ensure("a destroyed entry leaves the set", render_b->entries.empty());
+        delete second;
     }
 }

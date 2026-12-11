@@ -44,6 +44,27 @@ LLFetchedGLTFMaterial::LLFetchedGLTFMaterial()
 
 }
 
+// Same member-wise copy as the implicit constructor (but for the set of texture entries), then the tracking
+// registration, which the base class constructor cannot do (the virtual call resolves to the empty base
+// version). Registration is idempotent (LLLocalBitmap::addGLTFMaterial skips a material already in its list)
+// and the list holds a reference, so the copy is never left dangling; LLLocalBitmap prunes entries that
+// nothing else references at its next sweep. The set of texture entries starts empty, as operator= leaves it:
+// LLTextureEntry::setGLTFRenderMaterial fills it.
+LLFetchedGLTFMaterial::LLFetchedGLTFMaterial(const LLFetchedGLTFMaterial& rhs)
+    : LLGLTFMaterial(rhs)
+    , mBaseColorTexture(rhs.mBaseColorTexture)
+    , mNormalTexture(rhs.mNormalTexture)
+    , mMetallicRoughnessTexture(rhs.mMetallicRoughnessTexture)
+    , mEmissiveTexture(rhs.mEmissiveTexture)
+    , mExpectedFlusTime(rhs.mExpectedFlusTime)
+    , mActive(rhs.mActive)
+    , mFetching(rhs.mFetching)
+    , mFetchSuccess(rhs.mFetchSuccess)
+    , materialCompleteCallbacks(rhs.materialCompleteCallbacks)
+{
+    updateTextureTracking();
+}
+
 LLFetchedGLTFMaterial::~LLFetchedGLTFMaterial()
 {
 

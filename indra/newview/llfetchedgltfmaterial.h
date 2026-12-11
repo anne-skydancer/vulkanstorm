@@ -42,6 +42,9 @@ class LLFetchedGLTFMaterial: public LLGLTFMaterial
 public:
     LLFetchedGLTFMaterial();
     virtual ~LLFetchedGLTFMaterial();
+    // Registers the copy with LLLocalBitmapMgr once it is built: LLGLTFMaterial's copy constructor
+    // reaches updateTextureTracking() while the object is only a base, where the override cannot run.
+    LLFetchedGLTFMaterial(const LLFetchedGLTFMaterial& rhs);
 
     LLFetchedGLTFMaterial& operator=(const LLFetchedGLTFMaterial& rhs);
     // LLGLTFMaterial::operator== is defined, but LLFetchedGLTFMaterial::operator== is not.
@@ -69,6 +72,10 @@ public:
     LLPointer<LLViewerFetchedTexture> mEmissiveTexture;
     void clearFetchedTextures();
 
+    // Invariant: for a material in use as a render material (or as a base material), exactly the set of live
+    // texture entries whose render (or base) material is this one. LLTextureEntry maintains it through
+    // addTextureEntry()/removeTextureEntry() (setGLTFMaterial, setGLTFRenderMaterial, destructor), so it never holds
+    // a freed entry. A copy or assignment of a material does not copy it.
     std::set<LLTextureEntry*> mTextureEntires;
 
     // default material for when assets don't have one

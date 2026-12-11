@@ -680,8 +680,12 @@ void LLGLTFMaterial::applyOverride(const LLGLTFMaterial& override_mat)
 
     if (!override_mat.mTrackingIdToLocalTexture.empty())
     {
-        auto it = override_mat.mTrackingIdToLocalTexture.begin();
-        mTrackingIdToLocalTexture.insert(it, it);
+        // The override's whole map (the old insert(it, it) range was empty and copied nothing). The
+        // override wins for a key that is in both maps, so assign: insert() would keep the existing value.
+        for (const local_tex_map_t::value_type& kv : override_mat.mTrackingIdToLocalTexture)
+        {
+            mTrackingIdToLocalTexture[kv.first] = kv.second;
+        }
         updateLocalTexDataDigest();
         updateTextureTracking();
     }
