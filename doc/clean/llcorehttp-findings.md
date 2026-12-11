@@ -85,7 +85,7 @@ initialisers (`mReplyRetryAfter`, `HTTPStats::mRequests`).
 
 ## Analysis
 
-Base run 48884037378: clang-tidy 596 (512 after this part), MSVC 3, ASan 1, TSan 16. The baseline
+Base run 48884037378: clang-tidy 596, MSVC 3, ASan 1, TSan 16. Run 48889760250 of this part: clang-tidy 513, MSVC 0, ASan 0, TSan 13. The baseline
 `.github/analysis/baseline/llcorehttp.json` is the one from the green run of this pull request. What it holds:
 
 - clang-tidy: the style families for part 2 (`use-nullptr`, `use-using`, `use-auto`, `return-braced-init-list`,
