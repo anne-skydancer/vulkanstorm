@@ -1277,7 +1277,11 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
           //match is found within epsilon.  If no match is found within epsilon,
           //return closest match
             done = true;
-            if (iter_up != mSkinWeights.end() && ++iter_up != mSkinWeights.end())
+            if (iter_up != mSkinWeights.end())
+            {
+                ++iter_up;
+            }
+            if (iter_up != mSkinWeights.end())
             {
                 done = false;
                 F32 dist = (iter_up->first - pos).magVec();
@@ -1294,7 +1298,11 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
                 }
             }
 
-            if (iter_down != mSkinWeights.begin() && --iter_down != mSkinWeights.begin())
+            if (iter_down != mSkinWeights.begin())
+            {
+                --iter_down;
+            }
+            if (iter_down != mSkinWeights.begin())
             {
                 done = false;
 
