@@ -333,10 +333,10 @@ void LLModel::normalizeVolumeFaces()
 
                 if (t)
                 {
-                    F32 w = t[j].getF32ptr()[3];
+                    F32 tangent_w = t[j].getF32ptr()[3];
                     t[j].mul(inv_scale);
                     t[j].normalize3();
-                    t[j].getF32ptr()[3] = w;
+                    t[j].getF32ptr()[3] = tangent_w;
                 }
             }
         }
@@ -475,10 +475,10 @@ void LLModel::normalizeVolumeFacesAndWeights()
 
                 if (t)
                 {
-                    F32 w = t[j].getF32ptr()[3];
+                    F32 tangent_w = t[j].getF32ptr()[3];
                     t[j].mul(inv_scale);
                     t[j].normalize3();
-                    t[j].getF32ptr()[3] = w;
+                    t[j].getF32ptr()[3] = tangent_w;
                 }
             }
         }
@@ -1071,7 +1071,7 @@ LLSD LLModel::writeModel(
                         // last 16 bits is bone influence weight
                         // a bone index of 0xFF signifies no more influences for this vertex
 
-                        std::stringstream ostr;
+                        std::stringstream weight_stream;
                         for (S32 j = 0; j < face.mNumVertices; ++j)
                         {
                             LLVector3 pos(face.mPositions[j].getF32ptr());
@@ -1084,11 +1084,11 @@ LLSD LLModel::writeModel(
                                 // Note joint index cannot exceed 255.
                                 if (iter->mJointIdx < 255 && iter->mJointIdx >= 0)
                                 {
-                                    U8 idx = (U8)iter->mJointIdx;
-                                    ostr.write((const char*)&idx, 1);
+                                    U8 joint_idx = (U8)iter->mJointIdx;
+                                    weight_stream.write((const char*)&joint_idx, 1);
 
                                     U16 influence = (U16)(iter->mWeight * 65535);
-                                    ostr.write((const char*)&influence, 2);
+                                    weight_stream.write((const char*)&influence, 2);
 
                                     ++count;
                                 }
@@ -1096,12 +1096,12 @@ LLSD LLModel::writeModel(
                             U8 end_list = 0xFF;
                             if (count < 4)
                             {
-                                ostr.write((const char*)&end_list, 1);
+                                weight_stream.write((const char*)&end_list, 1);
                             }
                         }
 
                         //copy ostr to binary buffer
-                        std::string data = ostr.str();
+                        std::string data = weight_stream.str();
                         const U8* buff = (U8*)data.data();
                         U32 bytes = static_cast<U32>(data.size());
 

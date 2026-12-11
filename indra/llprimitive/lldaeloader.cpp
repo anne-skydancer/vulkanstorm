@@ -141,18 +141,18 @@ bool get_dom_sources(const domInputLocalOffset_Array& inputs, S32& pos_offset, S
                 {
                     pos_offset = (S32)inputs[j]->getOffset();
 
-                    const domURIFragmentType& uri = v_inp[k]->getSource();
-                    daeElementRef elem = uri.getElement();
-                    pos_source = (domSource*) elem.cast();
+                    const domURIFragmentType& pos_uri = v_inp[k]->getSource();
+                    daeElementRef pos_elem = pos_uri.getElement();
+                    pos_source = (domSource*) pos_elem.cast();
                 }
 
                 if (strcmp(COMMON_PROFILE_INPUT_NORMAL, v_inp[k]->getSemantic()) == 0)
                 {
                     norm_offset = (S32)inputs[j]->getOffset();
 
-                    const domURIFragmentType& uri = v_inp[k]->getSource();
-                    daeElementRef elem = uri.getElement();
-                    norm_source = (domSource*) elem.cast();
+                    const domURIFragmentType& norm_uri = v_inp[k]->getSource();
+                    daeElementRef norm_elem = norm_uri.getElement();
+                    norm_source = (domSource*) norm_elem.cast();
                 }
             }
         }
@@ -790,9 +790,9 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             {
                 if (strcmp(COMMON_PROFILE_INPUT_POSITION, v_inp[k]->getSemantic()) == 0)
                 {
-                    const domURIFragmentType& uri = v_inp[k]->getSource();
-                    daeElementRef elem = uri.getElement();
-                    auto* src = (domSource*) elem.cast();
+                    const domURIFragmentType& pos_uri = v_inp[k]->getSource();
+                    daeElementRef pos_elem = pos_uri.getElement();
+                    auto* src = (domSource*) pos_elem.cast();
                     if (!src)
                     {
                         return LLModel::BAD_ELEMENT;
@@ -1593,10 +1593,10 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                     }
                     else
                     {
-                        domIDREF_array* names_source = source->getIDREF_array();
-                        if (names_source)
+                        domIDREF_array* idref_source = source->getIDREF_array();
+                        if (idref_source)
                         {
-                            xsIDREFS& names = names_source->getValue();
+                            xsIDREFS& names = idref_source->getValue();
 
                             for (size_t j = 0; j < names.getCount(); ++j)
                             {
@@ -1637,11 +1637,11 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                         {
                             LLMatrix4 mat;
 
-                            for (int i = 0; i < 4; i++)
+                            for (int row = 0; row < 4; row++)
                             {
                                 for(int j = 0; j < 4; j++)
                                 {
-                                    mat.mMatrix[i][j] = (F32)transform[k*16 + i + j*4];
+                                    mat.mMatrix[row][j] = (F32)transform[k*16 + row + j*4];
                                 }
                             }
                             model->mSkinInfo.mInvBindMatrix.push_back(LLMatrix4a(mat));
@@ -2542,10 +2542,10 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
                                 if (image)
                                 {
                                     // we only support init_from now - embedded data will come later
-                                    domImage::domInit_from* init = image->getInit_from();
-                                    if (init)
+                                    domImage::domInit_from* image_init = image->getInit_from();
+                                    if (image_init)
                                     {
-                                        mat.mDiffuseMapFilename = cdom::uriToNativePath(init->getValue().str());
+                                        mat.mDiffuseMapFilename = cdom::uriToNativePath(image_init->getValue().str());
                                         mat.mDiffuseMapLabel = getElementLabel(material);
                                     }
                                 }
@@ -2636,24 +2636,24 @@ std::string LLDAELoader::getElementLabel(daeElement *element)
         }
 
         // if parent has a name or ID, use it
-        std::string name = parent->getAttribute("name");
-        if (!name.length())
+        std::string parent_name = parent->getAttribute("name");
+        if (!parent_name.length())
         {
-            name = parent->getID() ? std::string(parent->getID()) : std::string();
+            parent_name = parent->getID() ? std::string(parent->getID()) : std::string();
         }
 
-        if (name.length())
+        if (parent_name.length())
         {
             // make sure that index won't mix up with pre-named lod extensions
-            size_t ext_pos = getSuffixPosition(name);
+            size_t ext_pos = getSuffixPosition(parent_name);
 
             if (ext_pos == -1)
             {
-                return name + index_string;
+                return parent_name + index_string;
             }
             else
             {
-                return name.insert(ext_pos, index_string);
+                return parent_name.insert(ext_pos, index_string);
             }
         }
     }
