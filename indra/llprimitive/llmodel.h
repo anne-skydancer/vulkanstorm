@@ -34,6 +34,7 @@
 #include <queue>
 
 #include <boost/align/aligned_allocator.hpp>
+#include <utility>
 
 #include "lljoint.h"
 
@@ -385,8 +386,8 @@ public:
     LLMatrix4 mTransform;
     material_map mMaterial;
 
-    LLModelInstanceBase(LLModel* model, const LLMatrix4& transform, const material_map& materials)
-        : mModel(model), mTransform(transform), mMaterial(materials)
+    LLModelInstanceBase(LLModel* model, const LLMatrix4& transform, material_map materials)
+        : mModel(model), mTransform(transform), mMaterial(std::move(materials))
     {
     }
 
@@ -414,8 +415,8 @@ public:
     LLUUID mMeshID;
     S32 mLocalMeshID;
 
-    LLModelInstance(LLModel* model, const std::string& label, const LLMatrix4& transform, const material_map& materials)
-        : LLModelInstanceBase(model, transform, materials), mLabel(label)
+    LLModelInstance(LLModel* model, std::string label, const LLMatrix4& transform, const material_map& materials)
+        : LLModelInstanceBase(model, transform, materials), mLabel(std::move(label))
     {
         mLocalMeshID = -1;
     }

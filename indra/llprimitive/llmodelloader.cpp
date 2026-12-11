@@ -36,6 +36,7 @@
 #include "llmatrix4a.h"
 #include <boost/bind.hpp>
 #include <boost/exception/diagnostic_information.hpp>
+#include <utility>
 
 #include "../llxml/llcontrol.h"
 
@@ -124,12 +125,12 @@ LLModelLoader::LLModelLoader(
 : mJointList( jointTransformMap )
 , mJointsFromNode( jointsFromNodes )
 , LLThread("Model Loader")
-, mFilename(filename)
+, mFilename(std::move(filename))
 , mLod(lod)
-, mLoadCallback(load_cb)
-, mJointLookupFunc(joint_lookup_func)
-, mTextureLoadFunc(texture_load_func)
-, mStateCallback(state_cb)
+, mLoadCallback(std::move(load_cb))
+, mJointLookupFunc(std::move(joint_lookup_func))
+, mTextureLoadFunc(std::move(texture_load_func))
+, mStateCallback(std::move(state_cb))
 , mOpaqueData(opaque_userdata)
 , mMaxJointsPerMesh(maxJointsPerMesh)
 , mGeneratedModelLimit(modelLimit)
@@ -196,7 +197,7 @@ void LLModelLoader::run()
     else
     {
         // no main loop (tests or shutdown): keep the old way
-        doOnIdleOneTime(boost::bind(&LLModelLoader::loadModelCallback,this));
+        doOnIdleOneTime([this] { loadModelCallback(); });
     }
 }
 
