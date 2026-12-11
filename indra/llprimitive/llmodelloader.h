@@ -77,7 +77,7 @@ public:
     //
     using state_callback_t = std::function<void (U32, void*)>;
 
-    typedef enum
+    enum eLoadState
     {
         STARTING = 0,
         READING_FILE,
@@ -98,7 +98,7 @@ public:
         ERROR_LOD_MODEL_MISMATCH, // <FS:Beq/> clean up and improve error reporting
         ERROR_HIGH_LOD_MODEL_MISSING, // <FS:Beq/> clean up and improve error reporting
         ERROR_MODEL // this error should always be last in this list, error code is passed as ERROR_MODEL+error_code
-    } eLoadState;
+    };
 
     U32 mState{};
     std::string mFilename;
