@@ -418,7 +418,7 @@ bool LLModelLoader::isAlive(LLModelLoader* loader)
         return false ;
     }
 
-    std::list<LLModelLoader*>::iterator iter = sActiveLoaderList.begin() ;
+    auto iter = sActiveLoaderList.begin() ;
     for(; iter != sActiveLoaderList.end() && (*iter) != loader; ++iter) ;
 
     // *iter on end() is undefined
@@ -502,7 +502,7 @@ U32 LLModelLoader::determineRigLegacyFlags( const std::vector<std::string> &join
 
     // Unknown joints in asset
     S32 unknown_joint_count = 0;
-    for (std::vector<std::string>::const_iterator it = jointListFromAsset.begin();
+    for (auto it = jointListFromAsset.begin();
          it != jointListFromAsset.end(); ++it)
     {
         if (mJointMap.find(*it)==mJointMap.end())
@@ -684,11 +684,11 @@ void LLModelLoader::loadTextures()
     bool is_paused = isPaused() ;
     pause() ; //pause the loader
 
-    for(scene::iterator iter = mScene.begin(); iter != mScene.end(); ++iter)
+    for(auto iter = mScene.begin(); iter != mScene.end(); ++iter)
     {
         for(U32 i = 0 ; i < iter->second.size(); i++)
         {
-            for(std::map<std::string, LLImportMaterial>::iterator j = iter->second[i].mMaterial.begin();
+            for(auto j = iter->second[i].mMaterial.begin();
                 j != iter->second[i].mMaterial.end(); ++j)
             {
                 LLImportMaterial& material = j->second;

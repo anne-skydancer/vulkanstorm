@@ -157,7 +157,7 @@ void LLGLTFMaterial::updateLocalTexDataDigest()
     mLocalTexDataDigest = 0;
     if (!mTrackingIdToLocalTexture.empty())
     {
-        for (local_tex_map_t::const_iterator
+        for (auto
                 it = mTrackingIdToLocalTexture.begin(),
                 end = mTrackingIdToLocalTexture.end();
              it != end; ++it)

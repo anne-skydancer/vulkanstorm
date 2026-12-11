@@ -235,7 +235,7 @@ void LLPrimitive::clearTextureList()
 // static
 LLPrimitive *LLPrimitive::createPrimitive(LLPCode p_code)
 {
-    LLPrimitive *retval = new LLPrimitive();
+    auto *retval = new LLPrimitive();
 
     if (retval)
     {
@@ -1785,7 +1785,7 @@ bool LLLightParams::operator==(const LLNetworkData& data) const
     {
         return false;
     }
-    const LLLightParams *param = (const LLLightParams*)&data;
+    const auto *param = (const LLLightParams*)&data;
     if (param->mColor != mColor ||
         param->mRadius != mRadius ||
         param->mCutoff != mCutoff ||
@@ -1889,7 +1889,7 @@ bool LLReflectionProbeParams::operator==(const LLNetworkData& data) const
     {
         return false;
     }
-    const LLReflectionProbeParams *param = (const LLReflectionProbeParams*)&data;
+    const auto *param = (const LLReflectionProbeParams*)&data;
     if (param->mAmbiance != mAmbiance)
     {
         return false;
@@ -2039,7 +2039,7 @@ bool LLFlexibleObjectData::operator==(const LLNetworkData& data) const
     {
         return false;
     }
-    LLFlexibleObjectData *flex_data = (LLFlexibleObjectData*)&data;
+    auto *flex_data = (LLFlexibleObjectData*)&data;
     return (mSimulateLOD == flex_data->mSimulateLOD &&
             mGravity == flex_data->mGravity &&
             mAirFriction == flex_data->mAirFriction &&
@@ -2154,7 +2154,7 @@ bool LLSculptParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLSculptParams *param = (const LLSculptParams*)&data;
+    const auto *param = (const LLSculptParams*)&data;
     if ( (param->mSculptTexture != mSculptTexture) ||
          (param->mSculptType != mSculptType) )
 
@@ -2263,7 +2263,7 @@ bool LLLightImageParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLLightImageParams *param = (const LLLightImageParams*)&data;
+    const auto *param = (const LLLightImageParams*)&data;
     if ( (param->mLightTexture != mLightTexture) )
     {
         return false;
@@ -2342,7 +2342,7 @@ bool LLExtendedMeshParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLExtendedMeshParams *param = (const LLExtendedMeshParams*)&data;
+    const auto *param = (const LLExtendedMeshParams*)&data;
     if ( (param->mFlags != mFlags) )
     {
         return false;
@@ -2426,7 +2426,7 @@ bool LLRenderMaterialParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLRenderMaterialParams& param = static_cast<const LLRenderMaterialParams&>(data);
+    const auto& param = static_cast<const LLRenderMaterialParams&>(data);
 
     if (param.mEntries.size() != mEntries.size())
     {
@@ -2447,7 +2447,7 @@ bool LLRenderMaterialParams::operator==(const LLNetworkData& data) const
 void LLRenderMaterialParams::copy(const LLNetworkData& data)
 {
     llassert_always(data.mType == PARAMS_RENDER_MATERIAL);
-    const LLRenderMaterialParams& param = static_cast<const LLRenderMaterialParams&>(data);
+    const auto& param = static_cast<const LLRenderMaterialParams&>(data);
     mEntries = param.mEntries;
 }
 

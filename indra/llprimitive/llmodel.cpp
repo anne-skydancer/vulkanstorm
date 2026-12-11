@@ -307,9 +307,9 @@ void LLModel::normalizeVolumeFaces()
 
             // For all the positions, we scale
             // the positions to fit within the unit cube.
-            LLVector4a* pos = (LLVector4a*) face.mPositions;
-            LLVector4a* norm = (LLVector4a*) face.mNormals;
-            LLVector4a* t = (LLVector4a*)face.mTangents;
+            auto* pos = (LLVector4a*) face.mPositions;
+            auto* norm = (LLVector4a*) face.mNormals;
+            auto* t = (LLVector4a*)face.mTangents;
 
             for (S32 j = 0; j < face.mNumVertices; ++j)
             {
@@ -459,9 +459,9 @@ void LLModel::normalizeVolumeFacesAndWeights()
 
             // For all the positions, we scale
             // the positions to fit within the unit cube.
-            LLVector4a* pos = (LLVector4a*)face.mPositions;
-            LLVector4a* norm = (LLVector4a*)face.mNormals;
-            LLVector4a* t = (LLVector4a*)face.mTangents;
+            auto* pos = (LLVector4a*)face.mPositions;
+            auto* norm = (LLVector4a*)face.mNormals;
+            auto* t = (LLVector4a*)face.mTangents;
 
             for (S32 j = 0; j < face.mNumVertices; ++j)
             {
@@ -650,7 +650,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
         //create faceted copy of current face with no texture coordinates (step 1)
         LLVolumeFace faceted;
 
-        LLVector4a* src_pos = (LLVector4a*) vol_face.mPositions;
+        auto* src_pos = (LLVector4a*) vol_face.mPositions;
         //LLVector4a* src_norm = (LLVector4a*) vol_face.mNormals;
 
 
@@ -803,7 +803,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
 
             LLVector4a ref_norm = new_face.mNormals[i];
 
-            LLVolumeFace::VertexMapData::PointMap::iterator iter = point_map.find(LLVector3(new_face.mPositions[i].getF32ptr()));
+            auto iter = point_map.find(LLVector3(new_face.mPositions[i].getF32ptr()));
 
             if (iter != point_map.end())
             {
@@ -903,7 +903,7 @@ LLSD LLModel::writeModel(
     {
         if (model[idx] && (model[idx]->getNumVolumeFaces() > 0) && model[idx]->getVolumeFace(0).mPositions != nullptr)
         {
-            LLVector3 min_pos = LLVector3(model[idx]->getVolumeFace(0).mPositions[0].getF32ptr());
+            auto min_pos = LLVector3(model[idx]->getVolumeFace(0).mPositions[0].getF32ptr());
             LLVector3 max_pos = min_pos;
 
             //find position domain
@@ -937,7 +937,7 @@ LLSD LLModel::writeModel(
                 //U32 tan_idx = 0;
                 U32 tc_idx = 0;
 
-                LLVector2* ftc = (LLVector2*) face.mTexCoords;
+                auto* ftc = (LLVector2*) face.mTexCoords;
                 LLVector2 min_tc;
                 LLVector2 max_tc;
 
@@ -1079,7 +1079,7 @@ LLSD LLModel::writeModel(
                             weight_list& weights = model[idx]->getJointInfluences(pos);
 
                             S32 count = 0;
-                            for (weight_list::iterator iter = weights.begin(); iter != weights.end(); ++iter)
+                            for (auto iter = weights.begin(); iter != weights.end(); ++iter)
                             {
                                 // Note joint index cannot exceed 255.
                                 if (iter->mJointIdx < 255 && iter->mJointIdx >= 0)
@@ -1228,8 +1228,8 @@ LLSD LLModel::writeModelToStream(std::ostream& ostr, LLSD& mdl, EWriteModelMode 
 LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
 {
     //1. If a vertex has been weighted then we'll find it via pos and return its weight list
-    weight_map::iterator iterPos = mSkinWeights.begin();
-    weight_map::iterator iterEnd = mSkinWeights.end();
+    auto iterPos = mSkinWeights.begin();
+    auto iterEnd = mSkinWeights.end();
 
     if (mSkinWeights.empty())
     {
@@ -1247,7 +1247,7 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
     }
 
     //2. Otherwise we'll use the older implementation
-    weight_map::iterator iter = mSkinWeights.find(pos);
+    auto iter = mSkinWeights.find(pos);
 
     if (iter != mSkinWeights.end())
     {
@@ -1261,9 +1261,9 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
     else
     {  //no exact match found, get closest point
         const F32 epsilon = 1e-5f;
-        weight_map::iterator iter_up = mSkinWeights.lower_bound(pos);
-        weight_map::iterator iter_down = iter_up;
-        weight_map::iterator best = iter_up;
+        auto iter_up = mSkinWeights.lower_bound(pos);
+        auto iter_down = iter_up;
+        auto best = iter_up;
         if (iter_up != mSkinWeights.end())
         {
             iter_down = ++iter_up;
@@ -2390,7 +2390,7 @@ LLSD LLModelInstance::asLLSD()
     ret["transform"] = mTransform.getValue();
 
     U32 i = 0;
-    for (std::map<std::string, LLImportMaterial>::iterator iter = mMaterial.begin(); iter != mMaterial.end(); ++iter)
+    for (auto iter = mMaterial.begin(); iter != mMaterial.end(); ++iter)
     {
         ret["material"][i++] = iter->second.asLLSD();
     }

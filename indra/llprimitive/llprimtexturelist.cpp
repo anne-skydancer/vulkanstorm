@@ -66,7 +66,7 @@ LLPrimTextureList::~LLPrimTextureList()
 
 void LLPrimTextureList::clear()
 {
-    texture_list_t::iterator itr = mEntryList.begin();
+    auto itr = mEntryList.begin();
     while (itr != mEntryList.end())
     {
         delete (*itr);
@@ -451,7 +451,7 @@ void LLPrimTextureList::setSize(S32 new_size)
 
 void LLPrimTextureList::setAllIDs(const LLUUID& id)
 {
-    texture_list_t::iterator itr = mEntryList.begin();
+    auto itr = mEntryList.begin();
     while (itr != mEntryList.end())
     {
         (*itr)->setID(id);

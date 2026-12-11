@@ -359,8 +359,8 @@ U32 LLMediaEntry::setWhiteList( const std::vector<std::string> &whitelist )
     size_t size = 0;
     U32 count = 0;
     // First count to make sure the size constraint is not violated
-    std::vector<std::string>::const_iterator iter = whitelist.begin();
-    std::vector<std::string>::const_iterator end = whitelist.end();
+    auto iter = whitelist.begin();
+    auto end = whitelist.end();
     for ( ; iter < end; ++iter)
     {
         const std::string &entry = (*iter);
@@ -400,8 +400,8 @@ U32 LLMediaEntry::setWhiteList( const LLSD &whitelist )
         size_t size = 0;
         U32 count = 0;
         // First check to make sure the size and count constraints are not violated
-        LLSD::array_const_iterator iter = whitelist.beginArray();
-        LLSD::array_const_iterator end = whitelist.endArray();
+        auto iter = whitelist.beginArray();
+        auto end = whitelist.endArray();
         for ( ; iter < end; ++iter)
         {
             const std::string &entry = (*iter).asString();
@@ -506,8 +506,8 @@ bool LLMediaEntry::checkUrlAgainstWhitelist(const std::string& url,
         std::string candidate_url = url;
         // Use lluri to see if there is a path part in the candidate URL.  No path?  Assume "/"
         LLURI candidate_uri(candidate_url);
-        std::vector<std::string>::const_iterator iter = whitelist.begin();
-        std::vector<std::string>::const_iterator end = whitelist.end();
+        auto iter = whitelist.begin();
+        auto end = whitelist.end();
         for ( ; iter < end; ++iter )
         {
             std::string filter = *iter;
