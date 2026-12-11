@@ -1418,7 +1418,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             dae->getDatabase()->getElement( &pElement, i, nullptr, "skeleton" );
 
             //Try to get at the skeletal instance controller
-            domInstance_controller::domSkeleton* pSkeleton = daeSafeCast<domInstance_controller::domSkeleton>( pElement );
+            auto* pSkeleton = daeSafeCast<domInstance_controller::domSkeleton>( pElement );
             daeElement* pSkeletonRootNode = nullptr;
             if (pSkeleton)
             {
@@ -1450,7 +1450,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 //Not all children are joints, some could be ambient lights, cameras, geometry etc..
                 for (size_t i = 0; i < childCount; ++i)
                 {
-                    domNode* pNode = daeSafeCast<domNode>(children[i]);
+                    auto* pNode = daeSafeCast<domNode>(children[i]);
                     if (pNode)
                     {
                         processJointNode( pNode, mJointList );
@@ -1461,7 +1461,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         else
         {
             //Has one or more skeletons
-            for (std::vector<domInstance_controller::domSkeleton*>::iterator skel_it = skeletons.begin();
+            for (auto skel_it = skeletons.begin();
                  skel_it != skeletons.end(); ++skel_it)
             {
                 domInstance_controller::domSkeleton* pSkeleton = *skel_it;
@@ -1471,7 +1471,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 {
                     //Once we have the root node - start acccessing it's joint components
                     const int jointCnt = static_cast<int>(mJointMap.size());
-                    JointMap :: const_iterator jointIt = mJointMap.begin();
+                    auto jointIt = mJointMap.cbegin();
 
                     //Loop over all the possible joints within the .dae - using the allowed joint list in the ctor.
                     for ( int i=0; i<jointCnt; ++i, ++jointIt )
@@ -1485,16 +1485,16 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                         daeSIDResolver resolver( pSkeletonRootNode, str );
 
                         //Look for the joint
-                        domNode* pJoint = daeSafeCast<domNode>( resolver.getElement() );
+                        auto* pJoint = daeSafeCast<domNode>( resolver.getElement() );
                         if ( pJoint )
                         {
                             // FIXME this has a lot of overlap with processJointNode(), would be nice to refactor.
 
                             //Pull out the translate id and store it in the jointTranslations map
                             daeSIDResolver jointResolverA( pJoint, "./translate" );
-                            domTranslate* pTranslateA = daeSafeCast<domTranslate>( jointResolverA.getElement() );
+                            auto* pTranslateA = daeSafeCast<domTranslate>( jointResolverA.getElement() );
                             daeSIDResolver jointResolverB( pJoint, "./location" );
-                            domTranslate* pTranslateB = daeSafeCast<domTranslate>( jointResolverB.getElement() );
+                            auto* pTranslateB = daeSafeCast<domTranslate>( jointResolverB.getElement() );
 
                             LLMatrix4 workingTransform;
 
@@ -1569,7 +1569,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             { //found joint source, fill model->mJointMap and model->mSkinInfo.mJointNames
                 daeElement* elem = input->getSource().getElement();
 
-                domSource* source = daeSafeCast<domSource>(elem);
+                auto* source = daeSafeCast<domSource>(elem);
                 if (source)
                 {
 
@@ -1614,7 +1614,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             }
             else if (strcmp(semantic, COMMON_PROFILE_INPUT_INV_BIND_MATRIX) == 0)
             { //found inv_bind_matrix array, fill model->mInvBindMatrix
-                domSource* source = daeSafeCast<domSource>(input->getSource().getElement());
+                auto* source = daeSafeCast<domSource>(input->getSource().getElement());
                 if (source)
                 {
                     domFloat_array* t = source->getFloat_array();
@@ -1679,8 +1679,8 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             fake_mesh_id.generate();
 
             //Set the joint translations on the avatar
-            JointMap :: const_iterator masterJointIt = mJointMap.begin();
-            JointMap :: const_iterator masterJointItEnd = mJointMap.end();
+            auto masterJointIt = mJointMap.cbegin();
+            auto masterJointItEnd = mJointMap.cend();
             for (;masterJointIt!=masterJointItEnd;++masterJointIt )
             {
                 std::string lookingForJoint = (*masterJointIt).first.c_str();
@@ -1717,7 +1717,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         //with the skeleton are not stored in the same order as they are in the exported joint buffer.
         //This remaps the skeletal joints to be in the same order as the joints stored in the model.
 
-        std::vector<std::string> ::const_iterator jointIt = model->mSkinInfo.mJointNames.begin();
+        auto jointIt = model->mSkinInfo.mJointNames.cbegin();
 
         const int jointCnt = static_cast<int>(model->mSkinInfo.mJointNames.size());
         for ( int i=0; i<jointCnt; ++i, ++jointIt )
@@ -1728,7 +1728,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             if (mJointMap.find(lookingForJoint) != mJointMap.end()
                 && model->mSkinInfo.mInvBindMatrix.size() > i)
             {
-                LLMatrix4 newInverse = LLMatrix4(model->mSkinInfo.mInvBindMatrix[i].getF32ptr());
+                auto newInverse = LLMatrix4(model->mSkinInfo.mInvBindMatrix[i].getF32ptr());
                 newInverse.setTranslation( mJointList[lookingForJoint].getTranslation() );
                 model->mSkinInfo.mAlternateBindMatrix.push_back( LLMatrix4a(newInverse) );
             }
@@ -1754,7 +1754,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             {
                 if (strcmp(inputs[i]->getSemantic(), COMMON_PROFILE_INPUT_POSITION) == 0)
                 {
-                    domSource* pos_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
+                    auto* pos_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
                     if (pos_source)
                     {
                         domFloat_array* pos_array = pos_source->getFloat_array();
@@ -1794,7 +1794,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             {
                 if (strcmp(inputs[i]->getSemantic(), COMMON_PROFILE_INPUT_WEIGHT) == 0)
                 {
-                    domSource* weight_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
+                    auto* weight_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
                     if (weight_source)
                     {
                         vertex_weights = weight_source->getFloat_array();
@@ -1811,7 +1811,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 U32 c_idx = 0;
                 for (size_t vc_idx = 0; vc_idx < vcount.getCount(); ++vc_idx)
                 { //for each vertex
-                    daeUInt count = (daeUInt)vcount[vc_idx];
+                    auto count = (daeUInt)vcount[vc_idx];
 
                     // the file's counts and indices are not trusted
                     if (vc_idx >= model->mPosition.size()
@@ -1826,8 +1826,8 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
 
                     for (daeUInt i = 0; i < count; ++i)
                     { //for each weight
-                        daeInt joint_idx = (daeInt)v[c_idx++];
-                        daeInt weight_idx = (daeInt)v[c_idx++];
+                        auto joint_idx = (daeInt)v[c_idx++];
+                        auto weight_idx = (daeInt)v[c_idx++];
 
                         if (joint_idx == -1)
                         {
