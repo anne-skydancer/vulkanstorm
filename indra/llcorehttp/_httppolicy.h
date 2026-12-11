@@ -154,6 +154,13 @@ public:
     /// Threading:  called by worker thread
     int getReadyCount(HttpRequest::policy_t policy_class) const;
 
+    /// Number of policy classes, the default one included. A policy id is
+    /// valid when it is below this.
+    HttpRequest::policy_t getClassCount() const
+    {
+        return static_cast<HttpRequest::policy_t>(mClasses.size());
+    }
+
 
 protected:
     struct ClassState;

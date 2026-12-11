@@ -67,7 +67,7 @@ const HttpService::OptionDescriptor HttpService::sOptionDesc[] =
     {   false,      false,      true,       false,      true    }       // PO_SSL_VERIFY_CALLBACK
 };
 HttpService * HttpService::sInstance(NULL);
-volatile HttpService::EState HttpService::sState(NOT_INITIALIZED);
+std::atomic<HttpService::EState> HttpService::sState(NOT_INITIALIZED);
 
 HttpService::HttpService()
     : mRequestQueue(NULL),

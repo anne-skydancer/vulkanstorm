@@ -26,6 +26,7 @@
 
 #include "_httpoprequest.h"
 
+#include <climits>
 #include <cstdio>
 #include <algorithm>
 
@@ -282,6 +283,17 @@ void HttpOpRequest::stageFromRequest(HttpService * service)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     HttpOpRequest::ptr_t self(std::dynamic_pointer_cast<HttpOpRequest>(shared_from_this()));
+    if (mReqPolicy >= service->getPolicy().getClassCount())
+    {
+        // A policy id that names no class (INVALID_POLICY_ID from a failed
+        // createPolicyClass(), for one) would index past the class list here
+        // and in the transport. Answer the request with an error instead.
+        LL_WARNS(LOG_CORE) << "HTTP request " << getHandle() << " names policy class " << mReqPolicy
+                           << ", which does not exist.  Refused." << LL_ENDL;
+        mStatus = HttpStatus(HttpStatus::LLCORE, HE_INVALID_ARG);
+        addAsReply();
+        return;
+    }
     // <Vulkanstorm> the admission key, with the proxy prepareRequest() will
     // set: on this (the worker) thread, which owns the global options
     {
@@ -1000,7 +1012,10 @@ int HttpOpRequest::seekCallback(void *userdata, curl_off_t offset, int origin)
     else
         return 2;
 
-    if (newPos >= op->mReqBody->size())
+    // The end of the body is a valid position: libcurl rewinds an empty body
+    // with SEEK_SET 0 before it resends it (a redirect, an authentication
+    // round), and 0 is the end of an empty body.
+    if (newPos > op->mReqBody->size())
     {
         LL_WARNS(LOG_CORE) << "Attempt to seek to position outside post body." << LL_ENDL;
         return 2;
@@ -1402,7 +1417,9 @@ int parse_retry_after_header(char * buffer, int * time)
     long lcl_time(strtol(buffer, &endptr, 10));
     if (*endptr == '\0' && endptr != buffer && lcl_time > 0)
     {
-        *time = lcl_time;
+        // Narrowing a huge value to int could give a small or negative one
+        // (4294967297 became 1); the caller ignores anything over 30 seconds.
+        *time = lcl_time > long(INT_MAX) ? INT_MAX : int(lcl_time);
         return 0;
     }
 
@@ -1476,7 +1493,9 @@ void os_strlower(char * str)
 {
     for (char c(0); (c = *str); ++str)
     {
-        *str = tolower(c);
+        // tolower() takes an unsigned char value: a header byte above 0x7F
+        // is a negative char, which is undefined behaviour for it.
+        *str = static_cast<char>(tolower(static_cast<unsigned char>(c)));
     }
 }
 

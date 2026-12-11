@@ -158,6 +158,7 @@ protected:
     /// Invoked to cancel an active request, mainly during shutdown
     /// and destroy.
     void cancelRequest(const opReqPtr_t &op);
+    void failRequest(const opReqPtr_t &op, const HttpStatus &status);
 
 protected:
     typedef std::set<opReqPtr_t> active_set_t;

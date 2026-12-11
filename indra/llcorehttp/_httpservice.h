@@ -28,6 +28,7 @@
 #define _LLCORE_HTTP_SERVICE_H_
 
 
+#include <atomic>
 #include <vector>
 
 #include "linden_common.h"
@@ -224,7 +225,8 @@ protected:
     static HttpService *                sInstance;
 
     // === shared data ===
-    static volatile EState              sState;
+    // Written by the consumer thread and by the worker (STOPPED), read by both.
+    static std::atomic<EState>          sState;
     HttpRequestQueue *                  mRequestQueue;  // Refcounted
     LLAtomicU32                         mExitRequested;
     LLCoreInt::HttpThread *             mThread;

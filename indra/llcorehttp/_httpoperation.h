@@ -194,7 +194,6 @@ public:
 private:
     typedef std::map<HttpHandle, wptr_t>    handleMap_t;
 
-    HttpHandle                  createHandle();
     void                        destroyHandle();
     HttpHandle                  mMyHandle;
 

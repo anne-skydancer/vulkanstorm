@@ -166,8 +166,12 @@ void BufferStreamTestObjectType::test<5>()
     ensure("seekoff() succeeds", bsb->seekoff(0, std::ios_base::beg, std::ios_base::in) == std::streampos(0));
     ensure("seekoff() succeeds 2", bsb->seekoff(4, std::ios_base::cur, std::ios_base::in) == std::streampos(4));
     ensure("showmanyc() picks up seekoff", bsb->showmanyc() == (c_len + 5 - 4));
-    ensure("seekoff() succeeds 3", bsb->seekoff(0, std::ios_base::end, std::ios_base::in) == std::streampos(c_len + 4));
-    ensure("pbackfail('!') succeeds", tst_traits_t::eof() == bsb->pbackfail('!'));
+    // The end of the data is a position of its own (c_len + 5 bytes in all); it
+    // used to be clamped to the last byte.
+    ensure("seekoff() succeeds 3", bsb->seekoff(0, std::ios_base::end, std::ios_base::in) == std::streampos(c_len + 5));
+    ensure("underflow() at the end is eof", tst_traits_t::eof() == bsb->underflow());
+    ensure("pbackfail('x') fails", tst_traits_t::eof() == bsb->pbackfail('x'));
+    ensure("pbackfail('!') succeeds", bsb->pbackfail('!') == '!');
 
     // release the implicit reference, causing the object to be released
     delete bsb;
@@ -245,6 +249,92 @@ void BufferStreamTestObjectType::test<7>()
     ba = NULL;
 }
 
+
+
+template <> template <>
+void BufferStreamTestObjectType::test<8>()
+{
+    set_test_name("BufferArrayStreamBuf putback of a byte above 0x7F");
+
+    BufferArray * ba = new BufferArray;
+    const char content[] = { 'a', char(0xE9), char(0xFF), 'z' };
+    ba->append(content, sizeof(content));
+    BufferArrayStreamBuf * bsb = new BufferArrayStreamBuf(ba);
+    ba->release();
+
+    ensure("uflow() 'a'", bsb->uflow() == 'a');
+    ensure("uflow() 0xE9", bsb->uflow() == 0xE9);
+    // pbackfail() compared the char (negative) with the int_type (not)
+    ensure("pbackfail(0xE9) succeeds", bsb->pbackfail(0xE9) == 0xE9);
+    ensure("uflow() 0xE9 again", bsb->uflow() == 0xE9);
+    ensure("uflow() 0xFF", bsb->uflow() == 0xFF);
+    ensure("pbackfail(0xFE) fails", tst_traits_t::eof() == bsb->pbackfail(0xFE));
+
+    delete bsb;
+}
+
+
+template <> template <>
+void BufferStreamTestObjectType::test<9>()
+{
+    set_test_name("BufferArrayStream tellg() at the end of the data keeps the cursor there");
+
+    BufferArray * ba = new BufferArray;
+    const std::string content("0123456789");
+    ba->append(content.data(), content.size());
+
+    {
+        BufferArrayStream bas(ba);
+        char buf[16];
+        bas.read(buf, 10);
+        ensure("read all", bas.gcount() == 10);
+        bas.clear();
+
+        // tellg() is seekoff(0, cur, in): at the end it moved the cursor back
+        // to the last byte, so the next read returned '9' a second time.
+        ensure("tellg() is the size", bas.tellg() == std::streampos(10));
+        ensure("get() at the end is eof", bas.get() == std::char_traits<char>::eof());
+        bas.clear();
+
+        ensure("seekg(0) works", bas.seekg(0, std::ios_base::beg).good());
+        ensure("get() '0'", bas.get() == '0');
+        ensure("seekg(end) works", bas.seekg(0, std::ios_base::end).good());
+        ensure("get() at the end is eof 2", bas.get() == std::char_traits<char>::eof());
+        bas.clear();
+
+        // A seek out of range fails and leaves the cursor
+        ensure("seekg(0) again", bas.seekg(3, std::ios_base::beg).good());
+        ensure("seekg(11) fails", bas.seekg(11, std::ios_base::beg).fail());
+        bas.clear();
+        ensure("seekg(-1) fails", bas.seekg(-1, std::ios_base::beg).fail());
+        bas.clear();
+        ensure("tellg() unchanged by failed seeks", bas.tellg() == std::streampos(3));
+        ensure("get() '3'", bas.get() == '3');
+    }
+
+    ba->release();
+}
+
+
+template <> template <>
+void BufferStreamTestObjectType::test<10>()
+{
+    set_test_name("BufferArrayStreamBuf overflow() writes the byte and takes eof as a flush");
+
+    BufferArray * ba = new BufferArray;
+    BufferArrayStreamBuf * bsb = new BufferArrayStreamBuf(ba);
+
+    ensure("overflow(eof) is not an error", tst_traits_t::eof() != bsb->overflow(tst_traits_t::eof()));
+    ensure("nothing written for eof", ba->size() == 0);
+    ensure("overflow(0xE9)", bsb->overflow(0xE9) == 0xE9);
+    ensure("one byte written", ba->size() == 1);
+    unsigned char b(0);
+    ensure("read back", ba->read(0, &b, 1) == 1);
+    ensure("the byte itself", b == 0xE9);
+
+    delete bsb;
+    ba->release();
+}
 
 }  // end namespace tut
 

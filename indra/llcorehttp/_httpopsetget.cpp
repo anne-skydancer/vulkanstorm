@@ -60,6 +60,12 @@ HttpStatus HttpOpSetGet::setupGet(HttpRequest::EPolicyOption opt, HttpRequest::p
 {
     HttpStatus status;
 
+    if (opt < HttpRequest::PO_CONNECTION_LIMIT || opt >= HttpRequest::PO_LAST)
+    {
+        // sOptionDesc has no entry for this one.
+        return HttpStatus(HttpStatus::LLCORE, HE_INVALID_ARG);
+    }
+
     mReqOption = opt;
     mReqClass = pclass;
     return status;
@@ -69,6 +75,12 @@ HttpStatus HttpOpSetGet::setupGet(HttpRequest::EPolicyOption opt, HttpRequest::p
 HttpStatus HttpOpSetGet::setupSet(HttpRequest::EPolicyOption opt, HttpRequest::policy_t pclass, long value)
 {
     HttpStatus status;
+
+    if (opt < HttpRequest::PO_CONNECTION_LIMIT || opt >= HttpRequest::PO_LAST)
+    {
+        // sOptionDesc has no entry for this one.
+        return HttpStatus(HttpStatus::LLCORE, HE_INVALID_ARG);
+    }
 
     if (! HttpService::sOptionDesc[opt].mIsLong)
     {
@@ -91,6 +103,12 @@ HttpStatus HttpOpSetGet::setupSet(HttpRequest::EPolicyOption opt, HttpRequest::p
 HttpStatus HttpOpSetGet::setupSet(HttpRequest::EPolicyOption opt, HttpRequest::policy_t pclass, const std::string & value)
 {
     HttpStatus status;
+
+    if (opt < HttpRequest::PO_CONNECTION_LIMIT || opt >= HttpRequest::PO_LAST)
+    {
+        // sOptionDesc has no entry for this one.
+        return HttpStatus(HttpStatus::LLCORE, HE_INVALID_ARG);
+    }
 
     if (HttpService::sOptionDesc[opt].mIsLong)
     {

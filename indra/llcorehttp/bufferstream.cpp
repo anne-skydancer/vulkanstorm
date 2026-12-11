@@ -142,7 +142,9 @@ BufferArrayStreamBuf::int_type BufferArrayStreamBuf::pbackfail(int_type ch)
         mReadEnd = mReadCur = new_end;
     }
 
-    if (traits_type::eof() != ch && mReadCur[-1] != ch)
+    // Compare as int_type: a char above 0x7F is negative, while the
+    // int_type of the same byte is not, so a putback of such a byte failed.
+    if (traits_type::eof() != ch && traits_type::to_int_type(mReadCur[-1]) != ch)
     {
         return traits_type::eof();
     }
@@ -167,7 +169,15 @@ BufferArrayStreamBuf::int_type BufferArrayStreamBuf::overflow(int c)
     {
         return traits_type::eof();
     }
-    const size_t wrote(mBufferArray->write(mWriteCurPos, &c, 1));
+    if (traits_type::eq_int_type(c, traits_type::eof()))
+    {
+        // Nothing to write (a flush): not an error.
+        return traits_type::not_eof(c);
+    }
+    // The byte itself, not the first byte of an int (the wrong one on a
+    // big-endian machine).
+    const char ch(traits_type::to_char_type(c));
+    const size_t wrote(mBufferArray->write(mWriteCurPos, &ch, 1));
     mWriteCurPos += wrote;
     return wrote ? c : traits_type::eof();
 }
@@ -198,7 +208,12 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
 
     if (std::ios_base::in == which)
     {
-        size_t pos(0);
+        // The new position, computed before anything is changed: a seek that
+        // fails leaves the stream where it was. The end of the data is a
+        // valid position (tellg() there must not move the cursor back to the
+        // last byte, as the old clamp did).
+        const std::streamoff size(static_cast<std::streamoff>(mBufferArray->size()));
+        std::streamoff pos(0);
 
         switch (way)
         {
@@ -207,23 +222,47 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
             break;
 
         case std::ios_base::cur:
-            pos = mReadCurPos += off;
+            pos = static_cast<std::streamoff>(mReadCurPos) + off;
             break;
 
         case std::ios_base::end:
-            pos = mBufferArray->mLen - off;
+            pos = size - off;
             break;
 
         default:
             return ret;
         }
 
-        if (pos >= mBufferArray->size())
+        if (pos < 0 || pos > size)
         {
-            pos = (std::max)(size_t(0), mBufferArray->size() - 1);
+            return ret;
+        }
+        if (pos == size)
+        {
+            // At the end: the cursor sits at the end of the last block (none
+            // if the array is empty), so that underflow() finds no more data.
+            const char * start(NULL), * end(NULL);
+            int block(-1);
+            for (int i(0); mBufferArray->getBlockStartEnd(i, &start, &end); ++i)
+            {
+                block = i;
+            }
+            if (block >= 0)
+            {
+                mBufferArray->getBlockStartEnd(block, &start, &end);
+                mReadBegin = start;
+                mReadCur = mReadEnd = end;
+            }
+            else
+            {
+                mReadBegin = mReadCur = mReadEnd = NULL;
+            }
+            mReadCurBlock = block;
+            ret = mReadCurPos = static_cast<size_t>(pos);
+            return ret;
         }
         size_t ba_offset(0);
-        int block(mBufferArray->findBlock(pos, &ba_offset));
+        int block(mBufferArray->findBlock(static_cast<size_t>(pos), &ba_offset));
         if (block < 0)
             return ret;
         const char * start(NULL), * end(NULL);
@@ -233,11 +272,12 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
         mReadBegin = start;
         mReadCur = start + ba_offset;
         mReadEnd = end;
-        ret = mReadCurPos = pos;
+        ret = mReadCurPos = static_cast<size_t>(pos);
     }
     else if (std::ios_base::out == which)
     {
-        size_t pos(0);
+        const std::streamoff size(static_cast<std::streamoff>(mBufferArray->size()));
+        std::streamoff pos(0);
 
         switch (way)
         {
@@ -246,22 +286,22 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
             break;
 
         case std::ios_base::cur:
-            pos = mWriteCurPos += off;
+            pos = static_cast<std::streamoff>(mWriteCurPos) + off;
             break;
 
         case std::ios_base::end:
-            pos = mBufferArray->mLen - off;
+            pos = size - off;
             break;
 
         default:
             return ret;
         }
 
-        if (pos > mBufferArray->size())
+        if (pos < 0 || pos > size)
         {
-            pos = mBufferArray->size();
+            return ret;
         }
-        ret = mWriteCurPos = pos;
+        ret = mWriteCurPos = static_cast<size_t>(pos);
     }
 
     return ret;

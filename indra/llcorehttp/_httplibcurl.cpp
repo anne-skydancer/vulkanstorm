@@ -521,10 +521,12 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
     llassert_always(mMultiHandles[op->mReqPolicy] != NULL);
 
     // Create standard handle
-    if (! op->prepareRequest(mService))
+    const HttpStatus prepared(op->prepareRequest(mService));
+    if (! prepared)
     {
-        // Couldn't issue request, fail with notification
-        // *TODO:  Need failure path
+        // Couldn't issue request: the caller's handler is told, not left
+        // waiting for a reply that would never come.
+        failRequest(op, prepared);
         return;
     }
 
@@ -533,8 +535,10 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
     code = curl_multi_add_handle(mMultiHandles[op->mReqPolicy], op->mCurlHandle);
     if (CURLM_OK != code)
     {
-        // *TODO:  Better cleanup and recovery but not much we can do here.
         check_curl_multi_code(code);
+        mHandleCache.freeHandle(op->mCurlHandle);
+        op->mCurlHandle = NULL;
+        failRequest(op, HttpStatus(HttpStatus::EXT_CURL_MULTI, code));
         return;
     }
     op->mCurlActive = true;
@@ -552,6 +556,21 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
                             << ", Readies:  " << policy.getReadyCount(op->mReqPolicy)
                             << LL_ENDL;
     }
+}
+
+
+// A request that could not be started (no libcurl handle, or libcurl refused
+// to add it) ends here with the given status: not retried, delivered to the
+// reply queue like any finished request. Before this, such a request was
+// dropped with its handler never called, so a caller waiting for the reply
+// (a coroutine, a texture or mesh fetch) waited for ever.
+void HttpLibcurl::failRequest(const HttpOpRequest::ptr_t &op, const HttpStatus &status)
+{
+    op->mCurlActive = false;
+    op->mStatus = status;
+    LL_WARNS(LOG_CORE) << "HTTP request " << op->getHandle() << " could not be started.  Reason:  "
+                       << status.toString() << " (" << status.toTerseString() << ")" << LL_ENDL;
+    op->stageFromActive(mService);
 }
 
 

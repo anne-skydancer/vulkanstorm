@@ -140,18 +140,15 @@ HttpStatus HttpOperation::cancel()
 // Handle methods
 HttpHandle HttpOperation::getHandle()
 {
+    // The handle is made on first use, from the requesting thread right after
+    // the operation is queued, while the worker thread may ask for it too
+    // (tracing, retry and failure logging, cancel): the test and the creation
+    // are one step under the lock.
+    LLCoreInt::HttpScopedLock lock(mOpMutex);
+
     if (mMyHandle == LLCORE_HTTP_HANDLE_INVALID)
-        return createHandle();
-
-    return mMyHandle;
-}
-
-HttpHandle HttpOperation::createHandle()
-{
-    HttpHandle handle = static_cast<HttpHandle>(this);
-
     {
-        LLCoreInt::HttpScopedLock lock(mOpMutex);
+        const HttpHandle handle(static_cast<HttpHandle>(this));
 
         mHandleMap[handle] = shared_from_this();
         mMyHandle = handle;

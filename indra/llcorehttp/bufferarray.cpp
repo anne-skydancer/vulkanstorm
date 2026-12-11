@@ -25,6 +25,10 @@
  */
 
 #include "bufferarray.h"
+
+#include <limits>
+#include <new>
+
 #include "llexception.h"
 #include "llmemory.h"
 
@@ -360,6 +364,13 @@ void BufferArray::Block::operator delete(void * mem, size_t)
 
 BufferArray::Block * BufferArray::Block::alloc(size_t len)
 {
+    // The block and its data are one allocation of len + sizeof(Block) + a
+    // pointer: a huge len wrapped around to a small one, and the memset of
+    // the constructor then wrote len bytes into it.
+    if (len > (std::numeric_limits<size_t>::max)() - sizeof(Block) - sizeof(void *))
+    {
+        throw std::bad_alloc();
+    }
     Block * block = new (len) Block(len);
     return block;
 }
