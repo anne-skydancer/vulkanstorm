@@ -206,8 +206,8 @@ size_t BufferArray::read(size_t pos, void * dst, size_t len)
     do
     {
         Block & block(*mBlocks[block_start]);
-        size_t block_limit(block.mUsed - offset);
-        size_t block_len((std::min)(block_limit, len));
+        size_t avail(block.mUsed - offset);
+        size_t block_len((std::min)(avail, len));
 
         memcpy(c_dst, &block.mData[offset], block_len);
         result += block_len;
@@ -240,8 +240,8 @@ size_t BufferArray::write(size_t pos, const void * src, size_t len)
         do
         {
             Block & block(*mBlocks[block_start]);
-            size_t block_limit(block.mUsed - offset);
-            size_t block_len((std::min)(block_limit, len));
+            size_t avail(block.mUsed - offset);
+            size_t block_len((std::min)(avail, len));
 
             memcpy(&block.mData[offset], c_src, block_len);
             result += block_len;

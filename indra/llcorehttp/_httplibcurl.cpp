@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <memory>
 // </Vulkanstorm>
 
 namespace
@@ -145,6 +146,12 @@ constexpr size_t HTTP_REPLY_MAX_DECODED = 256u * 1024 * 1024;
 LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, bool & not_a_stream)
 {
     not_a_stream = false;
+    // On the heap: two 16 KiB arrays on the stack made this a 33 KB frame
+    // (MSVC C6262), on the worker thread that also runs libcurl's callbacks.
+    constexpr size_t CHUNK(16384);
+    const std::unique_ptr<char[]> chunks(new char[2 * CHUNK]);
+    char * const inbuf(chunks.get());
+    char * const outbuf(inbuf + CHUNK);
     z_stream z;
     memset(&z, 0, sizeof(z));
     if (inflateInit2(&z, window_bits) != Z_OK)
@@ -153,15 +160,13 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
     }
     LLCore::BufferArray * out(new LLCore::BufferArray());
     LLCore::BufferArrayStreamBuf src(in);
-    char inbuf[16384];
-    char outbuf[16384];
     bool ok(true), ended(false), next_member(false), input_done(false), full(false), first_call(true);
     size_t total(0);
     while (ok)
     {
         if (z.avail_in == 0 && !input_done)
         {
-            const std::streamsize n(src.sgetn(inbuf, sizeof(inbuf)));
+            const std::streamsize n(src.sgetn(inbuf, CHUNK));
             if (n <= 0)
             {
                 input_done = true;
@@ -188,9 +193,9 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
             next_member = true;
         }
         z.next_out = reinterpret_cast<Bytef *>(outbuf);
-        z.avail_out = sizeof(outbuf);
+        z.avail_out = static_cast<uInt>(CHUNK);
         const int ret(inflate(&z, Z_NO_FLUSH));
-        const size_t produced(sizeof(outbuf) - z.avail_out);
+        const size_t produced(CHUNK - z.avail_out);
         full = (z.avail_out == 0);
         if (first_call && ret == Z_DATA_ERROR && produced == 0)
         {
