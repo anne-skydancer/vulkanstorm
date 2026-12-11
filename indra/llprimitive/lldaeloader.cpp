@@ -2618,7 +2618,7 @@ std::string LLDAELoader::getElementLabel(daeElement *element)
     // if we have an ID attribute, use it
     if (element->getID())
     {
-        return std::string(element->getID());
+        return {element->getID()};
     }
 
     // if we have a parent, use it
