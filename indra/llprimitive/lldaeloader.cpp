@@ -1055,18 +1055,6 @@ LLDAELoader::~LLDAELoader() = default;
 //static
 LODSuffixArray LLDAELoader::sLODSuffix{};// <FS:Beq/> configurable lod suffixes
 
-struct ModelSort
-{
-    bool operator()(const LLPointer< LLModel >& lhs, const LLPointer< LLModel >& rhs)
-    {
-        if (lhs->mSubmodelID < rhs->mSubmodelID)
-        {
-            return true;
-        }
-        return LLStringUtil::compareInsensitive(lhs->mLabel, rhs->mLabel) < 0;
-    }
-};
-
 bool LLDAELoader::OpenFile(const std::string& filename)
 {
     // <FS:ND> Set up colladadom error handler
@@ -1251,7 +1239,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
         }
     }
 
-    std::ranges::sort(mModelList, ModelSort());
+    std::ranges::sort(mModelList, LLModelSort());
 
     auto model_iter = mModelList.begin();
     while (model_iter != mModelList.end())

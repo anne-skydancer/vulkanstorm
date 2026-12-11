@@ -43,7 +43,10 @@
 #include "lldatapacker.h"
 #include "llcontrol.h"
 
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <type_traits>
@@ -522,5 +525,66 @@ namespace tut
         delete first;
         ensure("a destroyed entry leaves the set", render_b->entries.empty());
         delete second;
+    }
+
+    // The DAE loader's model order: submodel ID first, then the label without regard to case.
+    template<> template<>
+    void primitive_safety_object::test<21>()
+    {
+        auto make = [](const char* label, int submodel)
+        {
+            LLPointer<LLModel> model = new LLModel(LLVolumeParams(), 0.f);
+            model->mLabel = label;
+            model->mSubmodelID = submodel;
+            return model;
+        };
+        LLModelSort less;
+
+        // The pair the old rule ordered both ways is now ordered one way only.
+        LLPointer<LLModel> chair = make("Chair", 0);
+        LLPointer<LLModel> benchb = make("Benchb", 1);
+        ensure("submodel 0 before submodel 1", less(chair, benchb));
+        ensure("asymmetric", !less(benchb, chair));
+        ensure("irreflexive (a)", !less(chair, chair));
+        ensure("irreflexive (b)", !less(benchb, benchb));
+
+        // Several objects, some split into submodels (base, 'b', 'c').
+        const char* const expected[][2] = {
+            {"apple", "0"}, {"Bench", "0"}, {"chair", "0"}, {"Table", "0"},
+            {"Benchb", "1"}, {"chairb", "1"}, {"Tableb", "1"},
+            {"Benchc", "2"}, {"Tablec", "2"},
+        };
+        constexpr size_t count = std::size(expected);
+        model_list models;
+        for (const auto& e : expected)
+        {
+            models.push_back(make(e[0], std::atoi(e[1])));
+        }
+
+        // Every shuffled input order gives the same result.
+        std::mt19937 rng(12345);
+        for (int round = 0; round < 50; ++round)
+        {
+            model_list shuffled = models;
+            std::shuffle(shuffled.begin(), shuffled.end(), rng);
+            std::ranges::sort(shuffled, LLModelSort());
+            for (size_t i = 0; i < count; ++i)
+            {
+                ensure_equals("sorted order", shuffled[i]->mLabel, std::string(expected[i][0]));
+            }
+        }
+
+        // With equal submodel IDs the order is the old label order, case ignored.
+        for (const auto& a : models)
+        {
+            for (const auto& b : models)
+            {
+                if (a->mSubmodelID == b->mSubmodelID)
+                {
+                    ensure("same submodel: label order",
+                           less(a, b) == (LLStringUtil::compareInsensitive(a->mLabel, b->mLabel) < 0));
+                }
+            }
+        }
     }
 }

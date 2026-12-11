@@ -147,7 +147,7 @@ findings triaged above (the `NullDereference` in `LLMeshSkinInfo::updateHash` an
 | `modernize-use-equals-default` | 11 | not style: a defaulted constructor or destructor is not user-provided, and an inline default can change the deduced exception specification. `~LLMaterialID` is defaulted in the header so that the class stays trivially destructible-able (`performance-trivially-destructible`). All classes have only class-type members |
 | dead code | n/a | not style: `hasBumpmap`, `mNumBumpmapTEs` and `updateNumBumpmap` (nothing outside `LLPrimitive` used them: grep over newview, settings, XUI, LEAP and scripts), `validTE`, `mNumTEs`, and the commented-out `matchMaterialOrder` block. `setTE` only copies the entry now; test 4 checks the copy |
 | `modernize-use-default-member-init` | 27 | not style; written by hand where the fix-it left empty initialiser lists |
-| `cppcoreguidelines-pro-type-member-init` | 52 | not style: members and local `LLVector4a` / `LLMatrix4a` start at zero. `LLTEContents` keeps its uninitialised arrays with a NOLINT and a reason (4.8 KB zeroed for every object update). |
+| `cppcoreguidelines-pro-type-member-init` | 52 | not style: members and local `LLVector4a` / `LLMatrix4a` start at zero. `LLTEContents` keeps its uninitialised arrays with a NOLINT and a reason (about 4.8 KB zeroed for every object update). |
 | `modernize-loop-convert` | 49 | not style: range-for loops, names chosen by hand, `const auto&` where the body only reads |
 | `modernize-use-emplace` | 14 | not style |
 | `modernize-use-ranges` | 5 | not style: written by hand |
@@ -165,3 +165,14 @@ test's test 4 now checks `setTE`'s copy through `getBumpmap` instead of the remo
 Left in the baseline, as triaged in part 1: `clang-analyzer-core.NullDereference` (`LLMeshSkinInfo::updateHash`, a
 false positive whose guard `test_render_path_fixes.py` pins) and `clang-analyzer-optin.cplusplus.VirtualCall`
 (`LLGLTFMaterial::operator=`, fixed in #640; the analyzer still reports the base copy constructor).
+
+## Part 2 follow-up: DAE model sort
+
+Found by the audit of part 2 (#641); the bug is older than the cleanup. `ModelSort` in `lldaeloader.cpp` ordered the
+models of an import with `lhs.submodel < rhs.submodel || label(lhs) < label(rhs)`, which is not a strict weak ordering:
+(submodel 0, "Chair") and (submodel 1, "Benchb") were each "less" than the other. `std::ranges::sort` with such a
+comparator is undefined behaviour (an unpredictable order; libstdc++'s unguarded insertion can read out of bounds). It
+happens for a .dae with several objects where at least one was split into submodels (more than 8 materials; the pieces
+are named base + 'b', 'c', and so on). The comparator is now `LLModelSort` in `llmodel.h`: submodel ID first, and only
+when equal, the label without regard to case. Pairs with equal submodel IDs, and every pair the old rule ordered
+consistently, come out as before. Test 21 checks it.
