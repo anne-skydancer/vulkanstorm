@@ -65,10 +65,7 @@ static U16 quantize16(F32 value, F32 min, F32 range)
 LLModel::LLModel(const LLVolumeParams& params, F32 detail)
     : LLVolume(params, detail),
       mNormalizedScale(1,1,1),
-      mNormalizedTranslation(0, 0, 0),
-      mPelvisOffset( 0.0f ),
-      mStatus(NO_ERRORS),
-      mSubmodelID(0)
+      mNormalizedTranslation(0, 0, 0)
 {
     mDecompID = -1;
     mLocalID = -1;

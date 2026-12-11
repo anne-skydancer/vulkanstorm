@@ -106,12 +106,12 @@ public:
     S32 mLod;
 
     LLMatrix4 mTransform;
-    bool mFirstTransform;
+    bool mFirstTransform{true};
     LLVector3 mExtents[2];
 
-    bool mTrySLM;
-    bool mCacheOnlyHitIfRigged; // ignore cached SLM if it does not contain rig info (and we want rig info)
-    bool mTexturesNeedScaling;
+    bool mTrySLM{false};
+    bool mCacheOnlyHitIfRigged{false}; // ignore cached SLM if it does not contain rig info (and we want rig info)
+    bool mTexturesNeedScaling{false};
 
     model_list      mModelList;
     // The scene is pretty much what ends up getting loaded for upload.  Basically assign things to this guy if you want something uploaded.
@@ -210,12 +210,12 @@ protected:
     LLModelLoader::state_callback_t     mStateCallback;
     void*                               mOpaqueData;
 
-    bool        mRigValidJointUpload;
-    U32         mLegacyRigFlags;
+    bool        mRigValidJointUpload{true};
+    U32         mLegacyRigFlags{0};
     U32         mGeneratedModelLimit; // Attempt to limit amount of generated submodels
 
-    bool        mNoNormalize;
-    bool        mNoOptimize;
+    bool        mNoNormalize{false};
+    bool        mNoOptimize{false};
 
     JointTransformMap   mJointTransformMap;
 

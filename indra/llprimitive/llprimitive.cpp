@@ -193,8 +193,7 @@ bool LLPrimitive::cleanupVolumeManager()
 
 //===============================================================
 LLPrimitive::LLPrimitive()
-:   mTextureList(),
-    mMiscFlags(0)
+:   mTextureList()
 {
     mPrimitiveCode = 0;
 

@@ -597,7 +597,7 @@ protected:
     LLPointer<LLVolume> mVolumep;
     LLPrimTextureList   mTextureList;       // list of texture GUIDs, scales, offsets
     U8                  mMaterial;          // Material code
-    U32                 mMiscFlags;         // home for misc bools
+    U32                 mMiscFlags{0};         // home for misc bools
 
 public:
     static LLVolumeMgr* sVolumeManager;

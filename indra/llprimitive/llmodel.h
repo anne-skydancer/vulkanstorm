@@ -300,7 +300,7 @@ public:
     LLVector3 mNormalizedScale;
     LLVector3 mNormalizedTranslation;
 
-    float   mPelvisOffset;
+    float   mPelvisOffset{ 0.0f };
     // convex hull decomposition
     S32 mDecompID;
 
@@ -318,11 +318,11 @@ public:
 
     Decomposition mPhysics;
 
-    EModelStatus mStatus ;
+    EModelStatus mStatus{NO_ERRORS} ;
 
     // A model/object can only have 8 faces, spillover faces will
     // be moved to new model/object and assigned a submodel id.
-    int mSubmodelID;
+    int mSubmodelID{0};
 } LL_ALIGN_POSTFIX(16);
 
 using model_list = std::vector<LLPointer<LLModel> >;
@@ -335,10 +335,9 @@ public:
     std::string mDiffuseMapLabel;
     std::string mBinding;
     LLColor4        mDiffuseColor;
-    bool            mFullbright;
+    bool            mFullbright{false};
 
     LLModelMaterialBase()
-        : mFullbright(false)
     {
         mDiffuseColor.set(1,1,1,1);
     }

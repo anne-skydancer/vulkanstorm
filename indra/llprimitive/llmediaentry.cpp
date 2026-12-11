@@ -78,27 +78,12 @@ const char* LLMediaEntry::PERMS_CONTROL_KEY     = MEDIA_PERMS_CONTROL_KEY_STR;
 
 // Constructor(s)
 LLMediaEntry::LLMediaEntry() :
-    mAltImageEnable(false),
-    mControls(STANDARD),
     mCurrentURL(""),
-    mHomeURL(""),
-    mAutoLoop(false),
-    mAutoPlay(false),
-    mAutoScale(false),
-    mAutoZoom(false),
-    mFirstClickInteract(false),
-    mWidthPixels(0),
-    mHeightPixels(0),
-    mWhiteListEnable(false),
-    // mWhiteList
-    mPermsInteract(PERM_ALL),
-    mPermsControl(PERM_ALL),
-    mMediaIDp(nullptr)
+    mHomeURL("")
 {
 }
 
-LLMediaEntry::LLMediaEntry(const LLMediaEntry &rhs) :
-    mMediaIDp(nullptr)
+LLMediaEntry::LLMediaEntry(const LLMediaEntry &rhs)
 {
     // "general" fields
     mAltImageEnable = rhs.mAltImageEnable;

@@ -85,12 +85,7 @@ F32 const LLMaterialTable::RESTITUTION_MAX      = 0.95f;
 F32 const LLMaterialTable::DEFAULT_FRICTION = 0.5f;
 F32 const LLMaterialTable::DEFAULT_RESTITUTION = 0.4f;
 
-LLMaterialTable::LLMaterialTable()
-    : mCollisionSoundMatrix(nullptr),
-      mSlidingSoundMatrix(nullptr),
-      mRollingSoundMatrix(nullptr)
-{
-}
+LLMaterialTable::LLMaterialTable() = default;
 
 LLMaterialTable::LLMaterialTable(U8 isBasic)
 {
