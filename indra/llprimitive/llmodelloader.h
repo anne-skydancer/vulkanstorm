@@ -184,10 +184,10 @@ public:
     //Determines if a rig is suitable for upload
     bool isRigSuitableForJointPositionUpload( const std::vector<std::string> &jointListFromAsset );
 
-    const bool isRigValidForJointPositionUpload( void ) const { return mRigValidJointUpload; }
+    const bool isRigValidForJointPositionUpload( ) const { return mRigValidJointUpload; }
     void setRigValidForJointPositionUpload( bool rigValid ) { mRigValidJointUpload = rigValid; }
 
-    const bool isLegacyRigValid(void) const { return mLegacyRigFlags == 0; }
+    const bool isLegacyRigValid() const { return mLegacyRigFlags == 0; }
     U32 getLegacyRigFlags() const { return mLegacyRigFlags; }
     void setLegacyRigFlags( U32 rigFlags ) { mLegacyRigFlags = rigFlags; }
 
