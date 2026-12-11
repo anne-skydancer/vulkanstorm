@@ -289,7 +289,7 @@ void LLModel::normalizeVolumeFaces()
 
         LLVector4a inv_scale(1.f);
         inv_scale.div(scale);
-        for (auto & face : mVolumeFaces)
+        for (auto& face : mVolumeFaces)
         {
             // We shrink the extents so
             // that they fall within
@@ -439,7 +439,7 @@ void LLModel::normalizeVolumeFacesAndWeights()
         LLVector4a inv_scale(1.f);
         inv_scale.div(scale);
 
-        for (auto & face : mVolumeFaces)
+        for (auto& face : mVolumeFaces)
         {
             // We shrink the extents so
             // that they fall within
@@ -531,7 +531,7 @@ LLVector3 LLModel::getTransformedCenter(const LLMatrix4& mat)
         m.affineTransform(mVolumeFaces[0].mPositions[0], t);
         minv = maxv = t;
 
-        for (auto & face : mVolumeFaces)
+        for (auto& face : mVolumeFaces)
         {
             for (S32 j = 0; j < face.mNumVertices; ++j)
             {
@@ -629,9 +629,8 @@ void LLModel::generateNormals(F32 angle_cutoff)
     // 6 - Remove redundant vertices from new faceted (now smooth) copy
 
     angle_cutoff = cosf(angle_cutoff);
-    for (auto& face_slot : mVolumeFaces)
+    for (auto& vol_face : mVolumeFaces)
     {
-        LLVolumeFace& vol_face = face_slot;
 
         if (vol_face.mNumIndices > 65535)
         {
@@ -1071,7 +1070,7 @@ LLSD LLModel::writeModel(
                             weight_list& weights = model[idx]->getJointInfluences(pos);
 
                             S32 count = 0;
-                            for (auto & weight : weights)
+                            for (auto& weight : weights)
                             {
                                 // Note joint index cannot exceed 255.
                                 if (weight.mJointIdx < 255 && weight.mJointIdx >= 0)
@@ -1092,7 +1091,7 @@ LLSD LLModel::writeModel(
                             }
                         }
 
-                        //copy ostr to binary buffer
+                        //copy weight_stream to binary buffer
                         std::string data = weight_stream.str();
                         const U8* buff = (U8*)data.data();
                         U32 bytes = static_cast<U32>(data.size());

@@ -34,9 +34,8 @@
 #include "llexception.h"
 
 #include "llmatrix4a.h"
-#include <boost/bind.hpp>
-#include <boost/exception/diagnostic_information.hpp>
 #include <utility>
+#include <boost/exception/diagnostic_information.hpp>
 
 #include "../llxml/llcontrol.h"
 

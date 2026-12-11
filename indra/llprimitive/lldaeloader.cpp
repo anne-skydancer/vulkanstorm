@@ -48,6 +48,7 @@
 #include "dom/domVisual_scene.h"
 
 #include <algorithm>
+#include <utility>
 #include <boost/algorithm/string/replace.hpp>
 
 #include "lldaeloader.h"
@@ -59,7 +60,6 @@
 #include "llmatrix4a.h"
 
 #include <boost/regex.hpp>
-#include <utility>
 #include <boost/algorithm/string/replace.hpp>
 
 // <FS:ND> Logging for error and warning messages from colladadom
@@ -927,7 +927,7 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     std::map<LLVolumeFace::VertexData, U32> vert_idx;
 
     U32 cur_idx = 0;
-    for (const auto & vert : verts)
+    for (const auto& vert : verts)
     {
         auto iter = vert_idx.find(vert);
         if (iter == vert_idx.end())

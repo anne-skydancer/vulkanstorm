@@ -408,7 +408,7 @@ public:
 // more obvious. This should be refactored to remove the duplication, at which
 // point we can fix the names as well.
 // - Vir
-// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the parser fills what it uses, and zeroing about 4.4 KB for every object update would be pure cost
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the parser fills what it uses, and zeroing about 4.8 KB for every object update would be pure cost
 struct LLTEContents
 {
     static const U32 MAX_TES = 45;

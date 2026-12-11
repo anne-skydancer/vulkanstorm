@@ -143,9 +143,9 @@ public:
 
     //! SEG SPLITTING
     U8 mBaseSplits;                     //! num segsplits at first curve cross section of trunk
-    F32 mSegSplits[MAX_NUM_LEVELS]{};     //~ splits per cross section. 1 = 1 split per section
-    F32 mSplitAngle[MAX_NUM_LEVELS]{};    //~ angle that splits go from parent (tempered by height)
-    F32 mSplitAngleV[MAX_NUM_LEVELS]{};   //~ variance of the splits
+    F32 mSegSplits[MAX_NUM_LEVELS]{};   //~ splits per cross section. 1 = 1 split per section
+    F32 mSplitAngle[MAX_NUM_LEVELS]{};  //~ angle that splits go from parent (tempered by height)
+    F32 mSplitAngleV[MAX_NUM_LEVELS]{}; //~ variance of the splits
 
     // CURVE
     F32 mCurve[MAX_NUM_LEVELS]{};     //* general, 1-axis, overall curve of branch

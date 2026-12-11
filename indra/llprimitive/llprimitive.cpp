@@ -155,7 +155,7 @@ struct material_id_type // originally from llrendermaterialtable
         return (memcmp(m_value, s_null_id, sizeof(m_value)) == 0);
     }
 
-    U8 m_value[MATERIAL_ID_SIZE]{}; // server side this is MD5RAW_BYTES
+    U8 m_value[MATERIAL_ID_SIZE]; // server side this is MD5RAW_BYTES
 
     static const U8 s_null_id[MATERIAL_ID_SIZE];
 };

@@ -488,9 +488,8 @@ bool LLMediaEntry::checkUrlAgainstWhitelist(const std::string& url,
 
         // Case insensitive: the reason why we toUpper both this and the
         // filter
-        const std::string& candidate_url = url;
         // Use lluri to see if there is a path part in the candidate URL.  No path?  Assume "/"
-        LLURI candidate_uri(candidate_url);
+        LLURI candidate_uri(url);
         auto iter = whitelist.begin();
         auto end = whitelist.end();
         for ( ; iter < end; ++iter )

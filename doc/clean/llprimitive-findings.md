@@ -55,14 +55,14 @@ read-checked and compiled by every CI build.
 
 | Where | What went wrong | Fix |
 |---|---|---|
-| `llprimitive.cpp` `setTE` | `mNumBumpmapTEs` is a `U8` that was only ever increased here (it is decreased in `updateNumBumpmap`, which `setTE` did not call), so after 256 changes `hasBumpmap()` could be false for a prim with bump maps, or true for one without. | Counts the entry that is replaced and the one that arrives, read before the copy. Test 4. The count is kept as a `U8`; it is exact for the changes `setTE` sees, but `hasBumpmap` and `mNumBumpmapTEs` have no caller outside `llprimitive` (see Removed code). |
+| `llprimitive.cpp` `setTE` | `mNumBumpmapTEs` is a `U8` that was only ever increased here (it is decreased in `updateNumBumpmap`, which `setTE` did not call), so after 256 changes `hasBumpmap()` could be false for a prim with bump maps, or true for one without. | Superseded in part 2: the bump count (`mNumBumpmapTEs`, `hasBumpmap`, `updateNumBumpmap`) was removed because nothing outside `llprimitive` called it, and `setTE` only copies the entry. Test 4 now checks the copy through `getBumpmap`. |
 | `lltextureentry.cpp` | See `getVersionFromMediaVersionString` above: a version string with text before the prefix read as version 0. | Test 6. |
 
 ## Removed code
 
-None in part 1. Left for part 2 with the style findings: the large commented-out `matchMaterialOrder` block in
-`llmodel.cpp`, `validTE` and `mNumTEs` in `llprimitive` (`mNumTEs` is never set, `validTE` has no caller), `hasBumpmap`
-and `mNumBumpmapTEs` (no caller outside `llprimitive`; the whole bump count could go).
+Removed in part 2 (see "Part 2: style"): the commented-out `matchMaterialOrder` block in `llmodel.cpp` and `llmodel.h`
+(it carried Firestorm `<FS:Beq>` FIRE-30965 markers), `validTE` and `mNumTEs` in `llprimitive` (`mNumTEs` was never set,
+`validTE` had no caller), and `hasBumpmap`, `mNumBumpmapTEs` and `updateNumBumpmap` (no caller outside `llprimitive`).
 
 ## Fix-it families in part 1
 
@@ -137,7 +137,7 @@ findings triaged above (the `NullDereference` in `LLMeshSkinInfo::updateHash` an
 | Family | Count | Commit |
 |---|---|---|
 | `modernize-use-nullptr` | 89 | style |
-| `modernize-use-auto` | 120 | style, except the 18 declarations in `LLDAELoader::processDomModel`: the analysis found that one function's compiled code differs after them (the cause was not isolated: some of them replace a `const_iterator` with `auto` through `cbegin()`), so they are their own untagged commit |
+| `modernize-use-auto` | 120 | style, except the 18 declarations in `LLDAELoader::processDomModel`: the analysis found that one function's compiled code differs after them, so they are their own untagged commit. The changes are type-identical (`daeSafeCast` returns `T*`, `cbegin()` on a non-const container gives the same `const_iterator`, casts keep their types); the cause of the codegen difference was not isolated, and the cause guessed in that commit's message is unverified |
 | `modernize-use-using` | 29 | style; the four `typedef enum`s are a separate commit (below) |
 | `modernize-return-braced-init-list` | 4 | style |
 | `modernize-redundant-void-arg` | 2 | style |
@@ -147,13 +147,13 @@ findings triaged above (the `NullDereference` in `LLMeshSkinInfo::updateHash` an
 | `modernize-use-equals-default` | 11 | not style: a defaulted constructor or destructor is not user-provided, and an inline default can change the deduced exception specification. `~LLMaterialID` is defaulted in the header so that the class stays trivially destructible-able (`performance-trivially-destructible`). All classes have only class-type members |
 | dead code | n/a | not style: `hasBumpmap`, `mNumBumpmapTEs` and `updateNumBumpmap` (nothing outside `LLPrimitive` used them: grep over newview, settings, XUI, LEAP and scripts), `validTE`, `mNumTEs`, and the commented-out `matchMaterialOrder` block. `setTE` only copies the entry now; test 4 checks the copy |
 | `modernize-use-default-member-init` | 27 | not style; written by hand where the fix-it left empty initialiser lists |
-| `cppcoreguidelines-pro-type-member-init` | 52 | not style: members and local `LLVector4a` / `LLMatrix4a` start at zero. `LLTEContents` keeps its uninitialised arrays with a NOLINT and a reason (4.4 KB zeroed for every object update). |
+| `cppcoreguidelines-pro-type-member-init` | 52 | not style: members and local `LLVector4a` / `LLMatrix4a` start at zero. `LLTEContents` keeps its uninitialised arrays with a NOLINT and a reason (4.8 KB zeroed for every object update). |
 | `modernize-loop-convert` | 49 | not style: range-for loops, names chosen by hand, `const auto&` where the body only reads |
 | `modernize-use-emplace` | 14 | not style |
 | `modernize-use-ranges` | 5 | not style: written by hand |
 | `modernize-pass-by-value`, `modernize-avoid-bind` | 8 | not style |
 | `performance-unnecessary-value-param`, `performance-unnecessary-copy-initialization` | 17 | not style. `LLPrimitive::setTEMaterialParams` stays by value with a NOLINT: it is virtual and `LLViewerObject` overrides it with that signature |
-| `performance-faster-string-find`, `modernize-macro-to-enum` | 7 | not style |
+| `performance-faster-string-find`, `modernize-macro-to-enum` | 7 | not style (four string finds, including the `'-'` search in `llmaterialid.cpp`, and three macros) |
 | the four `typedef enum`s | 4 | not style: `enum eName { ... };`; `eTexGen` keeps its `e_texgen` tag, which newview uses |
 | `bugprone-switch-missing-default-case` | 3 | not style: the analysis found `LLModelLoader::loadFromSLM` compiled differently with the `default:` |
 | `bugprone-inc-dec-in-conditions` | 2 | not style: the iterator is stepped first and tested after; same evaluation |
