@@ -125,3 +125,43 @@ constructor.
 - `Decomposition::asLLSD` stores a hull's point count in a byte, so a hull of more than 255 points is written
   truncated (the reader refuses it); a hull is limited to 256 points by the physics cooker.
 - `LLModelLoader::isAlive` is protected, so it has no test.
+
+## Part 2: style
+
+The clang-tidy baseline of part 1 (451 findings) and the 14 MSVC `/analyze` findings (C6246), rewritten one family per
+commit, plus the dead code part 1 listed. After this pull request the clang-tidy baseline holds the two analyzer
+findings triaged above (the `NullDereference` in `LLMeshSkinInfo::updateHash` and the `VirtualCall` in
+`LLGLTFMaterial::operator=`), and the MSVC baseline is empty. No behaviour changes. The commits whose subject ends in
+"(style)" are proven by the identical-compiled-code check; the others are read line by line.
+
+| Family | Count | Commit |
+|---|---|---|
+| `modernize-use-nullptr` | 89 | style |
+| `modernize-use-auto` | 120 | style, except the 18 declarations in `LLDAELoader::processDomModel`: the analysis found that one function's compiled code differs after them (the cause was not isolated: some of them replace a `const_iterator` with `auto` through `cbegin()`), so they are their own untagged commit |
+| `modernize-use-using` | 29 | style; the four `typedef enum`s are a separate commit (below) |
+| `modernize-return-braced-init-list` | 4 | style |
+| `modernize-redundant-void-arg` | 2 | style |
+| `modernize-raw-string-literal` | 1 | style |
+| MSVC C6246 (a local hides an outer local) | 14 | style: the inner variable is renamed |
+| `modernize-use-override` | 1 | style |
+| `modernize-use-equals-default` | 11 | not style: a defaulted constructor or destructor is not user-provided, and an inline default can change the deduced exception specification. `~LLMaterialID` is defaulted in the header so that the class stays trivially destructible-able (`performance-trivially-destructible`). All classes have only class-type members |
+| dead code | n/a | not style: `hasBumpmap`, `mNumBumpmapTEs` and `updateNumBumpmap` (nothing outside `LLPrimitive` used them: grep over newview, settings, XUI, LEAP and scripts), `validTE`, `mNumTEs`, and the commented-out `matchMaterialOrder` block. `setTE` only copies the entry now; test 4 checks the copy |
+| `modernize-use-default-member-init` | 27 | not style; written by hand where the fix-it left empty initialiser lists |
+| `cppcoreguidelines-pro-type-member-init` | 52 | not style: members and local `LLVector4a` / `LLMatrix4a` start at zero. `LLTEContents` keeps its uninitialised arrays with a NOLINT and a reason (4.4 KB zeroed for every object update). |
+| `modernize-loop-convert` | 49 | not style: range-for loops, names chosen by hand, `const auto&` where the body only reads |
+| `modernize-use-emplace` | 14 | not style |
+| `modernize-use-ranges` | 5 | not style: written by hand |
+| `modernize-pass-by-value`, `modernize-avoid-bind` | 8 | not style |
+| `performance-unnecessary-value-param`, `performance-unnecessary-copy-initialization` | 17 | not style. `LLPrimitive::setTEMaterialParams` stays by value with a NOLINT: it is virtual and `LLViewerObject` overrides it with that signature |
+| `performance-faster-string-find`, `modernize-macro-to-enum` | 7 | not style |
+| the four `typedef enum`s | 4 | not style: `enum eName { ... };`; `eTexGen` keeps its `e_texgen` tag, which newview uses |
+| `bugprone-switch-missing-default-case` | 3 | not style: the analysis found `LLModelLoader::loadFromSLM` compiled differently with the `default:` |
+| `bugprone-inc-dec-in-conditions` | 2 | not style: the iterator is stepped first and tested after; same evaluation |
+| `bugprone-unintended-char-ostream-output`, `bugprone-unused-local-non-trivial-variable` | 4 | not style: the log text is unchanged (`static_cast<char>`), and an unused string in `LLGLTFMaterial::setFromTexture` is removed |
+
+Not changed: the unit test's stub of `LLPrimTextureList::setMaterialParams` follows the new signature, and the safety
+test's test 4 now checks `setTE`'s copy through `getBumpmap` instead of the removed bump count.
+
+Left in the baseline, as triaged in part 1: `clang-analyzer-core.NullDereference` (`LLMeshSkinInfo::updateHash`, a
+false positive whose guard `test_render_path_fixes.py` pins) and `clang-analyzer-optin.cplusplus.VirtualCall`
+(`LLGLTFMaterial::operator=`, fixed in #640; the analyzer still reports the base copy constructor).
