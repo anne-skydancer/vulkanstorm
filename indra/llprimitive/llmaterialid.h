@@ -27,7 +27,7 @@
 #ifndef LL_LLMATERIALID_H
 #define LL_LLMATERIALID_H
 
-#define MATERIAL_ID_SIZE 16
+enum { MATERIAL_ID_SIZE = 16 };
 
 #include <string>
 #include "llsd.h"
@@ -41,7 +41,7 @@ public:
     LLMaterialID(const void* pMemory);
     LLMaterialID(const LLMaterialID& pOtherMaterialID);
     LLMaterialID(const LLUUID& lluid);
-    ~LLMaterialID();
+    ~LLMaterialID() = default;
 
     bool          operator == (const LLMaterialID& pOtherMaterialID) const;
     bool          operator != (const LLMaterialID& pOtherMaterialID) const;
@@ -76,7 +76,7 @@ private:
     void copyFromOtherMaterialID(const LLMaterialID& pOtherMaterialID);
     int  compareToOtherMaterialID(const LLMaterialID& pOtherMaterialID) const;
 
-    U8 mID[MATERIAL_ID_SIZE];
+    U8 mID[MATERIAL_ID_SIZE]{};
 } ;
 
 // std::hash implementation for LLMaterialID

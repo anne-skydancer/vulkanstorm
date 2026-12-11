@@ -33,6 +33,7 @@
 #include "llvector4a.h"
 #include "hbxxh.h"
 #include "llcontrol.h"
+#include <algorithm>
 #include <cmath>
 
 #ifdef LL_USESYSTEMLIBS
@@ -65,10 +66,7 @@ static U16 quantize16(F32 value, F32 min, F32 range)
 LLModel::LLModel(const LLVolumeParams& params, F32 detail)
     : LLVolume(params, detail),
       mNormalizedScale(1,1,1),
-      mNormalizedTranslation(0, 0, 0),
-      mPelvisOffset( 0.0f ),
-      mStatus(NO_ERRORS),
-      mSubmodelID(0)
+      mNormalizedTranslation(0, 0, 0)
 {
     mDecompID = -1;
     mLocalID = -1;
@@ -104,7 +102,7 @@ std::string LLModel::getStatusString(U32 status)
 
     //LL_ERRS() << "Invalid model status: " << (U32)status << LL_ENDL();
 
-    return std::string() ;
+    return {} ;
 }
 
 
@@ -139,7 +137,7 @@ void LLModel::optimizeVolumeFaces()
 
 struct MaterialBinding
 {
-    int             index;
+    int             index{};
     std::string     matName;
 };
 
@@ -164,7 +162,7 @@ void LLModel::sortVolumeFacesByMaterialName()
             bindings[i].matName = mMaterialList[i];
         }
     }
-    std::sort(bindings.begin(), bindings.end(), MaterialSort());
+    std::ranges::sort(bindings, MaterialSort());
     std::vector< LLVolumeFace > new_faces;
 
     // remap the faces to be in the same order the mats now are...
@@ -213,7 +211,7 @@ void LLModel::normalizeVolumeFaces()
 {
     if (!mVolumeFaces.empty())
     {
-        LLVector4a min, max;
+        LLVector4a min{}, max{};
 
         // For all of the volume faces
         // in the model, loop over
@@ -256,13 +254,13 @@ void LLModel::normalizeVolumeFaces()
         // Compute center of the model
         // and make it negative to get translation
         // needed to center at origin.
-        LLVector4a trans;
+        LLVector4a trans{};
         trans.setAdd(min, max);
         trans.mul(-0.5f);
 
         // Compute the total size along all
         // axes of the model.
-        LLVector4a size;
+        LLVector4a size{};
         size.setSub(max, min);
 
         // Prevent division by zero.
@@ -285,16 +283,14 @@ void LLModel::normalizeVolumeFaces()
         size.set(x,y,z,w);
 
         // Compute scale as reciprocal of size
-        LLVector4a scale;
+        LLVector4a scale{};
         scale.splat(1.f);
         scale.div(size);
 
         LLVector4a inv_scale(1.f);
         inv_scale.div(scale);
-        for (U32 i = 0; i < mVolumeFaces.size(); ++i)
+        for (auto& face : mVolumeFaces)
         {
-            LLVolumeFace& face = mVolumeFaces[i];
-
             // We shrink the extents so
             // that they fall within
             // the unit cube.
@@ -307,9 +303,9 @@ void LLModel::normalizeVolumeFaces()
 
             // For all the positions, we scale
             // the positions to fit within the unit cube.
-            LLVector4a* pos = (LLVector4a*) face.mPositions;
-            LLVector4a* norm = (LLVector4a*) face.mNormals;
-            LLVector4a* t = (LLVector4a*)face.mTangents;
+            auto* pos = (LLVector4a*) face.mPositions;
+            auto* norm = (LLVector4a*) face.mNormals;
+            auto* t = (LLVector4a*)face.mTangents;
 
             for (S32 j = 0; j < face.mNumVertices; ++j)
             {
@@ -333,10 +329,10 @@ void LLModel::normalizeVolumeFaces()
 
                 if (t)
                 {
-                    F32 w = t[j].getF32ptr()[3];
+                    F32 tangent_w = t[j].getF32ptr()[3];
                     t[j].mul(inv_scale);
                     t[j].normalize3();
-                    t[j].getF32ptr()[3] = w;
+                    t[j].getF32ptr()[3] = tangent_w;
                 }
             }
         }
@@ -345,7 +341,7 @@ void LLModel::normalizeVolumeFaces()
         // we would need to multiply the model
         // by to get the original size of the
         // model instead of the normalized size.
-        LLVector4a normalized_scale;
+        LLVector4a normalized_scale{};
         normalized_scale.splat(1.f);
         normalized_scale.div(scale);
         mNormalizedScale.set(normalized_scale.getF32ptr());
@@ -364,7 +360,7 @@ void LLModel::normalizeVolumeFacesAndWeights()
 {
     if (!mVolumeFaces.empty())
     {
-        LLVector4a min, max;
+        LLVector4a min{}, max{};
 
         // For all of the volume faces
         // in the model, loop over
@@ -407,13 +403,13 @@ void LLModel::normalizeVolumeFacesAndWeights()
         // Compute center of the model
         // and make it negative to get translation
         // needed to center at origin.
-        LLVector4a trans;
+        LLVector4a trans{};
         trans.setAdd(min, max);
         trans.mul(-0.5f);
 
         // Compute the total size along all
         // axes of the model.
-        LLVector4a size;
+        LLVector4a size{};
         size.setSub(max, min);
 
         // Prevent division by zero.
@@ -436,17 +432,15 @@ void LLModel::normalizeVolumeFacesAndWeights()
         size.set(x, y, z, w);
 
         // Compute scale as reciprocal of size
-        LLVector4a scale;
+        LLVector4a scale{};
         scale.splat(1.f);
         scale.div(size);
 
         LLVector4a inv_scale(1.f);
         inv_scale.div(scale);
 
-        for (U32 i = 0; i < mVolumeFaces.size(); ++i)
+        for (auto& face : mVolumeFaces)
         {
-            LLVolumeFace& face = mVolumeFaces[i];
-
             // We shrink the extents so
             // that they fall within
             // the unit cube.
@@ -459,9 +453,9 @@ void LLModel::normalizeVolumeFacesAndWeights()
 
             // For all the positions, we scale
             // the positions to fit within the unit cube.
-            LLVector4a* pos = (LLVector4a*)face.mPositions;
-            LLVector4a* norm = (LLVector4a*)face.mNormals;
-            LLVector4a* t = (LLVector4a*)face.mTangents;
+            auto* pos = (LLVector4a*)face.mPositions;
+            auto* norm = (LLVector4a*)face.mNormals;
+            auto* t = (LLVector4a*)face.mTangents;
 
             for (S32 j = 0; j < face.mNumVertices; ++j)
             {
@@ -475,10 +469,10 @@ void LLModel::normalizeVolumeFacesAndWeights()
 
                 if (t)
                 {
-                    F32 w = t[j].getF32ptr()[3];
+                    F32 tangent_w = t[j].getF32ptr()[3];
                     t[j].mul(inv_scale);
                     t[j].normalize3();
-                    t[j].getF32ptr()[3] = w;
+                    t[j].getF32ptr()[3] = tangent_w;
                 }
             }
         }
@@ -501,7 +495,7 @@ void LLModel::normalizeVolumeFacesAndWeights()
         // we would need to multiply the model
         // by to get the original size of the
         // model instead of the normalized size.
-        LLVector4a normalized_scale;
+        LLVector4a normalized_scale{};
         normalized_scale.splat(1.f);
         normalized_scale.div(scale);
         mNormalizedScale.set(normalized_scale.getF32ptr());
@@ -528,19 +522,17 @@ LLVector3 LLModel::getTransformedCenter(const LLMatrix4& mat)
 
     if (!mVolumeFaces.empty())
     {
-        LLMatrix4a m;
+        LLMatrix4a m{};
         m.loadu(mat);
 
-        LLVector4a minv,maxv;
+        LLVector4a minv{}, maxv{};
 
-        LLVector4a t;
+        LLVector4a t{};
         m.affineTransform(mVolumeFaces[0].mPositions[0], t);
         minv = maxv = t;
 
-        for (S32 i = 0; i < mVolumeFaces.size(); ++i)
+        for (auto& face : mVolumeFaces)
         {
-            LLVolumeFace& face = mVolumeFaces[i];
-
             for (S32 j = 0; j < face.mNumVertices; ++j)
             {
                 m.affineTransform(face.mPositions[j],t);
@@ -588,7 +580,7 @@ void LLModel::setVolumeFaceData(
     else
     {
         //ll_aligned_free_16(face.mNormals);
-        face.mNormals = NULL;
+        face.mNormals = nullptr;
     }
 
     if (tc.get())
@@ -599,7 +591,7 @@ void LLModel::setVolumeFaceData(
     else
     {
         //ll_aligned_free_16(face.mTexCoords);
-        face.mTexCoords = NULL;
+        face.mTexCoords = nullptr;
     }
 
     U32 size = (num_indices*2+0xF)&~0xF;
@@ -637,9 +629,8 @@ void LLModel::generateNormals(F32 angle_cutoff)
     // 6 - Remove redundant vertices from new faceted (now smooth) copy
 
     angle_cutoff = cosf(angle_cutoff);
-    for (U32 j = 0; j < mVolumeFaces.size(); ++j)
+    for (auto& vol_face : mVolumeFaces)
     {
-        LLVolumeFace& vol_face = mVolumeFaces[j];
 
         if (vol_face.mNumIndices > 65535)
         {
@@ -650,7 +641,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
         //create faceted copy of current face with no texture coordinates (step 1)
         LLVolumeFace faceted;
 
-        LLVector4a* src_pos = (LLVector4a*) vol_face.mPositions;
+        auto* src_pos = (LLVector4a*) vol_face.mPositions;
         //LLVector4a* src_norm = (LLVector4a*) vol_face.mNormals;
 
 
@@ -681,7 +672,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
             LLVector4a& n1 = faceted.mNormals[i1];
             LLVector4a& n2 = faceted.mNormals[i2];
 
-            LLVector4a lhs, rhs;
+            LLVector4a lhs{}, rhs{};
             lhs.setSub(p1, p0);
             rhs.setSub(p2, p0);
 
@@ -715,11 +706,11 @@ void LLModel::generateNormals(F32 angle_cutoff)
             LLVector4a& n1 = faceted.mNormals[i1];
             LLVector4a& n2 = faceted.mNormals[i2];
 
-            LLVector4a lhs, rhs;
+            LLVector4a lhs{}, rhs{};
             lhs.setSub(p1, p0);
             rhs.setSub(p2, p0);
 
-            LLVector4a n;
+            LLVector4a n{};
             n.setCross3(lhs, rhs);
 
             n0.add(n);
@@ -768,7 +759,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
         else
         {
             //ll_aligned_free_16(new_face.mTexCoords);
-            new_face.mTexCoords = NULL;
+            new_face.mTexCoords = nullptr;
         }
 
         //generate normals for new face
@@ -786,7 +777,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
             LLVector4a& n1 = new_face.mNormals[i1];
             LLVector4a& n2 = new_face.mNormals[i2];
 
-            LLVector4a lhs, rhs;
+            LLVector4a lhs{}, rhs{};
             lhs.setSub(p1, p0);
             rhs.setSub(p2, p0);
 
@@ -803,14 +794,14 @@ void LLModel::generateNormals(F32 angle_cutoff)
 
             LLVector4a ref_norm = new_face.mNormals[i];
 
-            LLVolumeFace::VertexMapData::PointMap::iterator iter = point_map.find(LLVector3(new_face.mPositions[i].getF32ptr()));
+            auto iter = point_map.find(LLVector3(new_face.mPositions[i].getF32ptr()));
 
             if (iter != point_map.end())
             {
                 F32 best = -2.f;
-                for (U32 k = 0; k < iter->second.size(); ++k)
+                for (auto& vertex : iter->second)
                 {
-                    LLVector4a& n = iter->second[k].getNormal();
+                    LLVector4a& n = vertex.getNormal();
 
                     F32 cur = n.dot3(ref_norm).getF32();
 
@@ -826,7 +817,7 @@ void LLModel::generateNormals(F32 angle_cutoff)
         //remove redundant vertices from new face (step 6)
         new_face.optimize();
 
-        mVolumeFaces[j] = new_face;
+        vol_face = new_face;
     }
 }
 
@@ -879,7 +870,7 @@ LLSD LLModel::writeModel(
         mdl["physics_convex"] = decomp.asLLSD();
         if (!decomp.mHull.empty() && !as_slm)
         { //convex decomposition exists, physics mesh will not be used (unless this is an slm file)
-            model[LLModel::LOD_PHYSICS] = NULL;
+            model[LLModel::LOD_PHYSICS] = nullptr;
         }
     }
     else if (submodel_id)
@@ -888,7 +879,7 @@ LLSD LLModel::writeModel(
         mdl["secondary"] = true;
         mdl["submodel_id"] = submodel_id;
         mdl["physics_convex"] = fake_decomp.asLLSD();
-        model[LLModel::LOD_PHYSICS] = NULL;
+        model[LLModel::LOD_PHYSICS] = nullptr;
     }
 
     if (as_slm && high)
@@ -901,9 +892,9 @@ LLSD LLModel::writeModel(
 
     for (U32 idx = 0; idx < MODEL_NAMES_LENGTH; ++idx)
     {
-        if (model[idx] && (model[idx]->getNumVolumeFaces() > 0) && model[idx]->getVolumeFace(0).mPositions != NULL)
+        if (model[idx] && (model[idx]->getNumVolumeFaces() > 0) && model[idx]->getVolumeFace(0).mPositions != nullptr)
         {
-            LLVector3 min_pos = LLVector3(model[idx]->getVolumeFace(0).mPositions[0].getF32ptr());
+            auto min_pos = LLVector3(model[idx]->getVolumeFace(0).mPositions[0].getF32ptr());
             LLVector3 max_pos = min_pos;
 
             //find position domain
@@ -937,7 +928,7 @@ LLSD LLModel::writeModel(
                 //U32 tan_idx = 0;
                 U32 tc_idx = 0;
 
-                LLVector2* ftc = (LLVector2*) face.mTexCoords;
+                auto* ftc = (LLVector2*) face.mTexCoords;
                 LLVector2 min_tc;
                 LLVector2 max_tc;
 
@@ -1071,7 +1062,7 @@ LLSD LLModel::writeModel(
                         // last 16 bits is bone influence weight
                         // a bone index of 0xFF signifies no more influences for this vertex
 
-                        std::stringstream ostr;
+                        std::stringstream weight_stream;
                         for (S32 j = 0; j < face.mNumVertices; ++j)
                         {
                             LLVector3 pos(face.mPositions[j].getF32ptr());
@@ -1079,16 +1070,16 @@ LLSD LLModel::writeModel(
                             weight_list& weights = model[idx]->getJointInfluences(pos);
 
                             S32 count = 0;
-                            for (weight_list::iterator iter = weights.begin(); iter != weights.end(); ++iter)
+                            for (auto& weight : weights)
                             {
                                 // Note joint index cannot exceed 255.
-                                if (iter->mJointIdx < 255 && iter->mJointIdx >= 0)
+                                if (weight.mJointIdx < 255 && weight.mJointIdx >= 0)
                                 {
-                                    U8 idx = (U8)iter->mJointIdx;
-                                    ostr.write((const char*)&idx, 1);
+                                    U8 joint_idx = (U8)weight.mJointIdx;
+                                    weight_stream.write((const char*)&joint_idx, 1);
 
-                                    U16 influence = (U16)(iter->mWeight * 65535);
-                                    ostr.write((const char*)&influence, 2);
+                                    U16 influence = (U16)(weight.mWeight * 65535);
+                                    weight_stream.write((const char*)&influence, 2);
 
                                     ++count;
                                 }
@@ -1096,12 +1087,12 @@ LLSD LLModel::writeModel(
                             U8 end_list = 0xFF;
                             if (count < 4)
                             {
-                                ostr.write((const char*)&end_list, 1);
+                                weight_stream.write((const char*)&end_list, 1);
                             }
                         }
 
-                        //copy ostr to binary buffer
-                        std::string data = ostr.str();
+                        //copy weight_stream to binary buffer
+                        std::string data = weight_stream.str();
                         const U8* buff = (U8*)data.data();
                         U32 bytes = static_cast<U32>(data.size());
 
@@ -1228,8 +1219,8 @@ LLSD LLModel::writeModelToStream(std::ostream& ostr, LLSD& mdl, EWriteModelMode 
 LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
 {
     //1. If a vertex has been weighted then we'll find it via pos and return its weight list
-    weight_map::iterator iterPos = mSkinWeights.begin();
-    weight_map::iterator iterEnd = mSkinWeights.end();
+    auto iterPos = mSkinWeights.begin();
+    auto iterEnd = mSkinWeights.end();
 
     if (mSkinWeights.empty())
     {
@@ -1247,7 +1238,7 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
     }
 
     //2. Otherwise we'll use the older implementation
-    weight_map::iterator iter = mSkinWeights.find(pos);
+    auto iter = mSkinWeights.find(pos);
 
     if (iter != mSkinWeights.end())
     {
@@ -1261,9 +1252,9 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
     else
     {  //no exact match found, get closest point
         const F32 epsilon = 1e-5f;
-        weight_map::iterator iter_up = mSkinWeights.lower_bound(pos);
-        weight_map::iterator iter_down = iter_up;
-        weight_map::iterator best = iter_up;
+        auto iter_up = mSkinWeights.lower_bound(pos);
+        auto iter_down = iter_up;
+        auto best = iter_up;
         if (iter_up != mSkinWeights.end())
         {
             iter_down = ++iter_up;
@@ -1285,7 +1276,11 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
           //match is found within epsilon.  If no match is found within epsilon,
           //return closest match
             done = true;
-            if (iter_up != mSkinWeights.end() && ++iter_up != mSkinWeights.end())
+            if (iter_up != mSkinWeights.end())
+            {
+                ++iter_up;
+            }
+            if (iter_up != mSkinWeights.end())
             {
                 done = false;
                 F32 dist = (iter_up->first - pos).magVec();
@@ -1302,7 +1297,11 @@ LLModel::weight_list& LLModel::getJointInfluences(const LLVector3& pos)
                 }
             }
 
-            if (iter_down != mSkinWeights.begin() && --iter_down != mSkinWeights.begin())
+            if (iter_down != mSkinWeights.begin())
+            {
+                --iter_down;
+            }
+            if (iter_down != mSkinWeights.begin())
             {
                 done = false;
 
@@ -1344,9 +1343,9 @@ void LLModel::updateHullCenters()
     {
         LLVector3 cur_center;
 
-        for (U32 j = 0; j < mPhysics.mHull[i].size(); ++j)
+        for (const auto& point : mPhysics.mHull[i])
         {
-            cur_center += mPhysics.mHull[i][j];
+            cur_center += point;
         }
         mCenterOfHullCenters += cur_center;
         if (!mPhysics.mHull[i].empty())     // an empty hull would divide by zero (NaN)
@@ -1450,7 +1449,7 @@ bool LLModel::loadModel(std::istream& is)
                             F32 f = w[k] - idx;
                             if (f > 0.f)
                             {
-                                wght.push_back(JointWeight(idx, f));
+                                wght.emplace_back(idx, f);
                             }
                         }
 
@@ -1526,81 +1525,6 @@ bool LLModel::needToAddFaces( LLModel* ref, int& refFaceCnt, int& modelFaceCnt )
 
     return changed;
 }
-
-// <FS:Beq> FIRE-30965 Improve mesh upload error handling
-// function moved to llmodelpreview
-// bool LLModel::matchMaterialOrder(LLModel* ref, int& refFaceCnt, int& modelFaceCnt )
-// {
-//  //Is this a subset?
-//  //LODs cannot currently add new materials, e.g.
-//  //1. ref = a,b,c lod1 = d,e => This is not permitted
-//  //2. ref = a,b,c lod1 = c => This would be permitted
-
-//  bool isASubset = isMaterialListSubset( ref );
-//  if ( !isASubset )
-//  {
-//      LL_INFOS("MESHSKININFO")<<"Material of model is not a subset of reference."<<LL_ENDL;
-//      return false;
-//  }
-
-//     if (mMaterialList.size() > ref->mMaterialList.size())
-//     {
-//         LL_INFOS("MESHSKININFO") << "Material of model has more materials than a reference." << LL_ENDL;
-//         // We passed isMaterialListSubset, so materials are a subset, but subset isn't supposed to be
-//         // larger than original and if we keep going, reordering will cause a crash
-//         return false;
-//     }
-
-//  std::map<std::string, U32> index_map;
-
-//  //build a map of material slot names to face indexes
-//  bool reorder = false;
-
-//  std::set<std::string> base_mat;
-//  std::set<std::string> cur_mat;
-
-//  for (U32 i = 0; i < mMaterialList.size(); i++)
-//  {
-//      index_map[ref->mMaterialList[i]] = i;
-//      //if any material name does not match reference, we need to reorder
-//      reorder |= ref->mMaterialList[i] != mMaterialList[i];
-//      base_mat.insert(ref->mMaterialList[i]);
-//      cur_mat.insert(mMaterialList[i]);
-//  }
-
-
-//  if (reorder &&  (base_mat == cur_mat)) //don't reorder if material name sets don't match
-//  {
-//      std::vector<LLVolumeFace> new_face_list;
-//      new_face_list.resize(mMaterialList.size());
-
-//      std::vector<std::string> new_material_list;
-//      new_material_list.resize(mMaterialList.size());
-
-//      //rebuild face list so materials have the same order
-//      //as the reference model
-//      for (U32 i = 0; i < mMaterialList.size(); ++i)
-//      {
-//          U32 ref_idx = index_map[mMaterialList[i]];
-
-//          if (i < mVolumeFaces.size())
-//          {
-//              new_face_list[ref_idx] = mVolumeFaces[i];
-//          }
-//          new_material_list[ref_idx] = mMaterialList[i];
-//      }
-
-//      llassert(new_material_list == ref->mMaterialList);
-
-//      mVolumeFaces = new_face_list;
-
-//      //override material list with reference model ordering
-//      mMaterialList = ref->mMaterialList;
-//  }
-
-//  return true;
-// }
-// </FS:Beq>
 
 bool LLModel::loadSkinInfo(LLSD& header, std::istream &is)
 {
@@ -1708,7 +1632,7 @@ void LLMeshSkinInfo::fromLLSD(LLSD& skin)
                 }
             }
 
-            mInvBindMatrix.push_back(LLMatrix4a(mat));
+            mInvBindMatrix.emplace_back(mat);
         }
 
         if (mJointNames.size() != mInvBindMatrix.size())
@@ -1746,7 +1670,7 @@ void LLMeshSkinInfo::fromLLSD(LLSD& skin)
                 }
             }
 
-            mAlternateBindMatrix.push_back(LLMatrix4a(mat));
+            mAlternateBindMatrix.emplace_back(mat);
         }
     }
 
@@ -1876,9 +1800,9 @@ U32 LLMeshSkinInfo::sizeBytes() const
     U32 res = sizeof(LLUUID); // mMeshID
 
     res += sizeof(std::vector<std::string>) + sizeof(std::string) * static_cast<U32>(mJointNames.size());
-    for (U32 i = 0; i < mJointNames.size(); ++i)
+    for (const auto& joint_name : mJointNames)
     {
-        res += static_cast<U32>(mJointNames[i].size()); // actual size, not capacity
+        res += static_cast<U32>(joint_name.size()); // actual size, not capacity
     }
 
     res += sizeof(std::vector<S32>) + sizeof(S32) * static_cast<U32>(mJointNums.size());
@@ -1950,10 +1874,10 @@ void LLModel::Decomposition::fromLLSD(LLSD& decomp)
                 //llassert(valid.find(test) == valid.end());
                 valid.insert(test);
 
-                mHull[i].push_back(LLVector3(
+                mHull[i].emplace_back(
                     (F32) p[0]/65535.f*range.mV[0]+min.mV[0],
                     (F32) p[1]/65535.f*range.mV[1]+min.mV[1],
-                    (F32) p[2]/65535.f*range.mV[2]+min.mV[2]));
+                    (F32) p[2]/65535.f*range.mV[2]+min.mV[2]);
                 p += 3;
                 used_coordinates += 3;
             }
@@ -1998,10 +1922,10 @@ void LLModel::Decomposition::fromLLSD(LLSD& decomp)
 
         for (U32 j = 0; j < count; ++j)
         {
-            mBaseHull.push_back(LLVector3(
+            mBaseHull.emplace_back(
                 (F32) p[0]/65535.f*range.mV[0]+min.mV[0],
                 (F32) p[1]/65535.f*range.mV[1]+min.mV[1],
-                (F32) p[2]/65535.f*range.mV[2]+min.mV[2]));
+                (F32) p[2]/65535.f*range.mV[2]+min.mV[2]);
             p += 3;
         }
     }
@@ -2018,17 +1942,17 @@ U32 LLModel::Decomposition::sizeBytes() const
     U32 res = sizeof(LLUUID); // mMeshID
 
     res += sizeof(LLModel::convex_hull_decomposition) + sizeof(std::vector<LLVector3>) * static_cast<U32>(mHull.size());
-    for (U32 i = 0; i < mHull.size(); ++i)
+    for (const auto& hull_points : mHull)
     {
-        res += static_cast<U32>(mHull[i].size()) * sizeof(LLVector3);
+        res += static_cast<U32>(hull_points.size()) * sizeof(LLVector3);
     }
 
     res += sizeof(LLModel::hull) + sizeof(LLVector3) * static_cast<U32>(mBaseHull.size());
 
     res += sizeof(std::vector<LLModel::PhysicsMesh>) + sizeof(std::vector<LLModel::PhysicsMesh>) * static_cast<U32>(mMesh.size());
-    for (U32 i = 0; i < mMesh.size(); ++i)
+    for (const auto& mesh : mMesh)
     {
-        res += mMesh[i].sizeBytes();
+        res += mesh.sizeBytes();
     }
 
     res += sizeof(std::vector<LLModel::PhysicsMesh>) * 2;
@@ -2087,26 +2011,26 @@ LLSD LLModel::Decomposition::asLLSD() const
 
     U32 total = 0;
 
-    for (U32 i = 0; i < mHull.size(); ++i)
+    for (const auto& hull_points : mHull)
     {
-        if (mHull[i].empty())
+        if (hull_points.empty())
         {
             continue;
         }
 
-        U32 size = static_cast<U32>(mHull[i].size());
+        U32 size = static_cast<U32>(hull_points.size());
         total += size;
         hulls.push_back((U8) (size));
 
-        for (U32 j = 0; j < mHull[i].size(); ++j)
+        for (const auto& point : hull_points)
         {
-            update_min_max(min, max, mHull[i][j]);
+            update_min_max(min, max, point);
         }
     }
 
-    for (U32 i = 0; i < mBaseHull.size(); ++i)
+    for (const auto& point : mBaseHull)
     {
-        update_min_max(min, max, mBaseHull[i]);
+        update_min_max(min, max, point);
     }
 
     ret["Min"] = min.getValue();
@@ -2125,19 +2049,19 @@ LLSD LLModel::Decomposition::asLLSD() const
 
         U32 vert_idx = 0;
 
-        for (U32 i = 0; i < mHull.size(); ++i)
+        for (const auto& hull_points : mHull)
         {
-            if (mHull[i].empty())
+            if (hull_points.empty())
             {
                 continue;
             }
 
             std::set<U64> valid;
 
-            for (U32 j = 0; j < mHull[i].size(); ++j)
+            for (const auto& point : hull_points)
             {
                 U64 test = 0;
-                const F32* src = mHull[i][j].mV;
+                const F32* src = point.mV;
 
                 for (U32 k = 0; k < 3; k++)
                 {
@@ -2151,6 +2075,7 @@ LLSD LLModel::Decomposition::asLLSD() const
                             case 0: test = test | (U64) val; break;
                             case 1: test = test | ((U64) val << 16); break;
                             case 2: test = test | ((U64) val << 32); break;
+                            default: break;
                         };
 
                         valid.insert(test);
@@ -2180,9 +2105,9 @@ LLSD LLModel::Decomposition::asLLSD() const
         LLSD::Binary p(mBaseHull.size()*3*2);
 
         U32 vert_idx = 0;
-        for (U32 j = 0; j < mBaseHull.size(); ++j)
+        for (const auto& point : mBaseHull)
         {
-            const F32* v = mBaseHull[j].mV;
+            const F32* v = point.mV;
 
             for (U32 k = 0; k < 3; k++)
             {
@@ -2237,8 +2162,8 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
 {
     // small area check
     {
-        LLVector4a edge1; edge1.setSub( a, b );
-        LLVector4a edge2; edge2.setSub( a, c );
+        LLVector4a edge1{}; edge1.setSub( a, b );
+        LLVector4a edge2{}; edge2.setSub( a, c );
         //////////////////////////////////////////////////////////////////////////
         /// Linden Modified
         //////////////////////////////////////////////////////////////////////////
@@ -2246,7 +2171,7 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
         // If no one edge is more than 10x longer than any other edge, we weaken
         // the tolerance by a factor of 1e-4f.
 
-        LLVector4a edge3; edge3.setSub( c, b );
+        LLVector4a edge3{}; edge3.setSub( c, b );
         const F32 len1sq = edge1.dot3(edge1).getF32();
         const F32 len2sq = edge2.dot3(edge2).getF32();
         const F32 len3sq = edge3.dot3(edge3).getF32();
@@ -2262,11 +2187,11 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
         /// End Modified
         //////////////////////////////////////////////////////////////////////////
 
-        LLVector4a cross; cross.setCross3( edge1, edge2 );
+        LLVector4a cross{}; cross.setCross3( edge1, edge2 );
 
-        LLVector4a edge1b; edge1b.setSub( b, a );
-        LLVector4a edge2b; edge2b.setSub( b, c );
-        LLVector4a crossb; crossb.setCross3( edge1b, edge2b );
+        LLVector4a edge1b{}; edge1b.setSub( b, a );
+        LLVector4a edge2b{}; edge2b.setSub( b, c );
+        LLVector4a crossb{}; crossb.setCross3( edge1b, edge2b );
 
         if ( ( cross.dot3(cross).getF32() < tolerance ) || ( crossb.dot3(crossb).getF32() < tolerance ))
         {
@@ -2276,8 +2201,8 @@ bool ll_is_degenerate(const LLVector4a& a, const LLVector4a& b, const LLVector4a
 
     // point triangle distance check
     {
-        LLVector4a Q; Q.setSub(a, b);
-        LLVector4a R; R.setSub(c, b);
+        LLVector4a Q{}; Q.setSub(a, b);
+        LLVector4a R{}; R.setSub(c, b);
 
         const F32 QQ = dot3fpu(Q, Q);
         const F32 RR = dot3fpu(R, R);
@@ -2390,18 +2315,16 @@ LLSD LLModelInstance::asLLSD()
     ret["transform"] = mTransform.getValue();
 
     U32 i = 0;
-    for (std::map<std::string, LLImportMaterial>::iterator iter = mMaterial.begin(); iter != mMaterial.end(); ++iter)
+    for (auto& entry : mMaterial)
     {
-        ret["material"][i++] = iter->second.asLLSD();
+        ret["material"][i++] = entry.second.asLLSD();
     }
 
     return ret;
 }
 
 
-LLImportMaterial::~LLImportMaterial()
-{
-}
+LLImportMaterial::~LLImportMaterial() = default;
 
 LLImportMaterial::LLImportMaterial(LLSD& data)
 {

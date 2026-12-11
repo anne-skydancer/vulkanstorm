@@ -135,6 +135,7 @@ const F32   TEXTURE_ROTATION_PACK_FACTOR = ((F32) 0x08000);
 
 struct material_id_type // originally from llrendermaterialtable
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the body zeroes m_value with memset
     material_id_type()
     {
         memset((void*)m_value, 0, sizeof(m_value));
@@ -165,7 +166,7 @@ const U8 material_id_type::s_null_id[] = { 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
 //static
 // LEGACY: by default we use the LLVolumeMgr::gVolumeMgr global
 // TODO -- eliminate this global from the codebase!
-LLVolumeMgr* LLPrimitive::sVolumeManager = NULL;
+LLVolumeMgr* LLPrimitive::sVolumeManager = nullptr;
 
 // static
 void LLPrimitive::setVolumeManager( LLVolumeMgr* volume_manager )
@@ -185,7 +186,7 @@ bool LLPrimitive::cleanupVolumeManager()
     {
         res = sVolumeManager->cleanup();
         delete sVolumeManager;
-        sVolumeManager = NULL;
+        sVolumeManager = nullptr;
     }
     return res;
 }
@@ -193,15 +194,12 @@ bool LLPrimitive::cleanupVolumeManager()
 
 //===============================================================
 LLPrimitive::LLPrimitive()
-:   mTextureList(),
-    mNumTEs(0),
-    mMiscFlags(0),
-    mNumBumpmapTEs(0)
+:   mTextureList()
 {
     mPrimitiveCode = 0;
 
     mMaterial = LL_MCODE_STONE;
-    mVolumep  = NULL;
+    mVolumep  = nullptr;
 
     mChanged  = UNCHANGED;
 
@@ -224,7 +222,7 @@ LLPrimitive::~LLPrimitive()
     {
         sVolumeManager->unrefVolume(mVolumep);
     }
-    mVolumep = NULL;
+    mVolumep = nullptr;
 }
 
 void LLPrimitive::clearTextureList()
@@ -235,7 +233,7 @@ void LLPrimitive::clearTextureList()
 // static
 LLPrimitive *LLPrimitive::createPrimitive(LLPCode p_code)
 {
-    LLPrimitive *retval = new LLPrimitive();
+    auto *retval = new LLPrimitive();
 
     if (retval)
     {
@@ -287,22 +285,7 @@ void  LLPrimitive::setAllTETextures(const LLUUID &tex_id)
 //===============================================================
 void LLPrimitive::setTE(const U8 index, const LLTextureEntry& te)
 {
-    // 'te' may be the entry being replaced, so read both values before the copy
-    const LLTextureEntry* old_te = mTextureList.getTexture(index);
-    const bool had_bump = old_te && old_te->getBumpmap() > 0;
-    const bool has_bump = te.getBumpmap() > 0;
-    if (mTextureList.copyTexture(index, te) != TEM_CHANGE_NONE)
-    {
-        // keep the count exact: it used to only grow and could wrap
-        if (had_bump && mNumBumpmapTEs > 0)
-        {
-            mNumBumpmapTEs--;
-        }
-        if (has_bump)
-        {
-            mNumBumpmapTEs++;
-        }
-    }
+    mTextureList.copyTexture(index, te);
 }
 
 S32  LLPrimitive::setTETexture(const U8 index, const LLUUID &id)
@@ -382,6 +365,7 @@ S32 LLPrimitive::setTEMaterialID(const U8 index, const LLMaterialID& pMaterialID
     return mTextureList.setMaterialID(index, pMaterialID);
 }
 
+// NOLINTNEXTLINE(performance-unnecessary-value-param): virtual, and LLViewerObject overrides it with this signature
 S32 LLPrimitive::setTEMaterialParams(const U8 index, const LLMaterialPtr pMaterialParams)
 {
     return mTextureList.setMaterialParams(index, pMaterialParams);
@@ -395,7 +379,6 @@ LLMaterialPtr LLPrimitive::getTEMaterialParams(const U8 index)
 //===============================================================
 S32  LLPrimitive::setTEBumpShinyFullbright(const U8 index, const U8 bump)
 {
-    updateNumBumpmap(index, bump);
     return mTextureList.setBumpShinyFullbright(index, bump);
 }
 
@@ -406,13 +389,11 @@ S32  LLPrimitive::setTEMediaTexGen(const U8 index, const U8 media)
 
 S32  LLPrimitive::setTEBumpmap(const U8 index, const U8 bump)
 {
-    updateNumBumpmap(index, bump);
     return mTextureList.setBumpMap(index, bump);
 }
 
 S32  LLPrimitive::setTEBumpShiny(const U8 index, const U8 bump_shiny)
 {
-    updateNumBumpmap(index, bump_shiny);
     return mTextureList.setBumpShiny(index, bump_shiny);
 }
 
@@ -551,7 +532,7 @@ LLPCode LLPrimitive::legacyToPCode(const U8 legacy)
         pcode = LL_PCODE_TREE_NEW;
         break;
     default:
-        LL_WARNS() << "Unknown legacy code " << legacy << " [" << (S32)legacy << "]!" << LL_ENDL;
+        LL_WARNS() << "Unknown legacy code " << static_cast<char>(legacy) << " [" << (S32)legacy << "]!" << LL_ENDL;
     }
 
     return pcode;
@@ -646,7 +627,7 @@ U8 LLPrimitive::pCodeToLegacy(const LLPCode pcode)
         legacy = TREE_NEW;
         break;
     default:
-        LL_WARNS() << "Unknown pcode " << (S32)pcode << ":" << pcode << "!" << LL_ENDL;
+        LL_WARNS() << "Unknown pcode " << (S32)pcode << ":" << static_cast<char>(pcode) << "!" << LL_ENDL;
         return 0;
     }
     return legacy;
@@ -733,7 +714,7 @@ std::string LLPrimitive::pCodeToString(const LLPCode pcode)
         }
         else
         {
-            LL_WARNS() << "Unknown base mask for pcode: " << base_code << LL_ENDL;
+            LL_WARNS() << "Unknown base mask for pcode: " << static_cast<char>(base_code) << LL_ENDL;
         }
 
         U8 mask_code = pcode & (~LL_PCODE_BASE_MASK);
@@ -1641,26 +1622,6 @@ void LLPrimitive::takeTextureList(LLPrimTextureList& other_list)
     mTextureList.take(other_list);
 }
 
-void LLPrimitive::updateNumBumpmap(const U8 index, const U8 bump)
-{
-    LLTextureEntry* te = getTE(index);
-    if(!te)
-    {
-        return;
-    }
-
-    U8 old_bump = te->getBumpmap();
-    if(old_bump > 0)
-    {
-        mNumBumpmapTEs--;
-    }
-    if((bump & TEM_BUMP_MASK) > 0)
-    {
-        mNumBumpmapTEs++;
-    }
-
-    return;
-}
 //============================================================================
 
 // Moved from llselectmgr.cpp
@@ -1730,6 +1691,8 @@ bool LLNetworkData::isValid(U16 param_type, U32 size)
         return (size > 1);
     case PARAMS_REFLECTION_PROBE:
         return (size == 9);
+    default:
+        break;
     }
 
     return false;
@@ -1785,7 +1748,7 @@ bool LLLightParams::operator==(const LLNetworkData& data) const
     {
         return false;
     }
-    const LLLightParams *param = (const LLLightParams*)&data;
+    const auto *param = (const LLLightParams*)&data;
     if (param->mColor != mColor ||
         param->mRadius != mRadius ||
         param->mCutoff != mCutoff ||
@@ -1889,7 +1852,7 @@ bool LLReflectionProbeParams::operator==(const LLNetworkData& data) const
     {
         return false;
     }
-    const LLReflectionProbeParams *param = (const LLReflectionProbeParams*)&data;
+    const auto *param = (const LLReflectionProbeParams*)&data;
     if (param->mAmbiance != mAmbiance)
     {
         return false;
@@ -2039,7 +2002,7 @@ bool LLFlexibleObjectData::operator==(const LLNetworkData& data) const
     {
         return false;
     }
-    LLFlexibleObjectData *flex_data = (LLFlexibleObjectData*)&data;
+    auto *flex_data = (LLFlexibleObjectData*)&data;
     return (mSimulateLOD == flex_data->mSimulateLOD &&
             mGravity == flex_data->mGravity &&
             mAirFriction == flex_data->mAirFriction &&
@@ -2154,7 +2117,7 @@ bool LLSculptParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLSculptParams *param = (const LLSculptParams*)&data;
+    const auto *param = (const LLSculptParams*)&data;
     if ( (param->mSculptTexture != mSculptTexture) ||
          (param->mSculptType != mSculptType) )
 
@@ -2263,7 +2226,7 @@ bool LLLightImageParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLLightImageParams *param = (const LLLightImageParams*)&data;
+    const auto *param = (const LLLightImageParams*)&data;
     if ( (param->mLightTexture != mLightTexture) )
     {
         return false;
@@ -2342,7 +2305,7 @@ bool LLExtendedMeshParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLExtendedMeshParams *param = (const LLExtendedMeshParams*)&data;
+    const auto *param = (const LLExtendedMeshParams*)&data;
     if ( (param->mFlags != mFlags) )
     {
         return false;
@@ -2426,7 +2389,7 @@ bool LLRenderMaterialParams::operator==(const LLNetworkData& data) const
         return false;
     }
 
-    const LLRenderMaterialParams& param = static_cast<const LLRenderMaterialParams&>(data);
+    const auto& param = static_cast<const LLRenderMaterialParams&>(data);
 
     if (param.mEntries.size() != mEntries.size())
     {
@@ -2447,7 +2410,7 @@ bool LLRenderMaterialParams::operator==(const LLNetworkData& data) const
 void LLRenderMaterialParams::copy(const LLNetworkData& data)
 {
     llassert_always(data.mType == PARAMS_RENDER_MATERIAL);
-    const LLRenderMaterialParams& param = static_cast<const LLRenderMaterialParams&>(data);
+    const auto& param = static_cast<const LLRenderMaterialParams&>(data);
     mEntries = param.mEntries;
 }
 
@@ -2475,11 +2438,11 @@ void LLRenderMaterialParams::setMaterial(U8 te, const LLUUID& id)
 
 const LLUUID& LLRenderMaterialParams::getMaterial(U8 te) const
 {
-    for (int i = 0; i < mEntries.size(); ++i)
+    for (const auto& entry : mEntries)
     {
-        if (mEntries[i].te_idx == te)
+        if (entry.te_idx == te)
         {
-            return mEntries[i].id;
+            return entry.id;
         }
     }
 

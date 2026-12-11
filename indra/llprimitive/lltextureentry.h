@@ -73,13 +73,14 @@ class LLTextureEntry
 public:
     static LLTextureEntry* newTextureEntry();
 
-    typedef enum e_texgen
+    enum e_texgen
     {
         TEX_GEN_DEFAULT         = 0x00,
         TEX_GEN_PLANAR          = 0x02,
         TEX_GEN_SPHERICAL       = 0x04,
         TEX_GEN_CYLINDRICAL     = 0x06
-    } eTexGen;
+    };
+    using eTexGen = e_texgen; // newview names the type e_texgen
 
     LLTextureEntry();
     LLTextureEntry(const LLUUID& tex_id);
@@ -133,7 +134,7 @@ public:
     S32  setMediaTexGen(U8 media);
     S32  setGlow(F32 glow);
     S32  setMaterialID(const LLMaterialID& pMaterialID);
-    S32  setMaterialParams(const LLMaterialPtr pMaterialParams);
+    S32  setMaterialParams(const LLMaterialPtr& pMaterialParams);
 
     virtual const LLUUID &getID() const { return mID; }
     const LLColor4 &getColor() const { return mColor; }
@@ -212,11 +213,11 @@ public:
     S32 setGLTFRenderMaterial(LLGLTFMaterial* mat);
 
 public:
-    F32                 mScaleS;                // S, T offset
-    F32                 mScaleT;                // S, T offset
-    F32                 mOffsetS;               // S, T offset
-    F32                 mOffsetT;               // S, T offset
-    F32                 mRotation;              // anti-clockwise rotation in rad about the bottom left corner
+    F32                 mScaleS{};              // S, T offset
+    F32                 mScaleT{};              // S, T offset
+    F32                 mOffsetS{};             // S, T offset
+    F32                 mOffsetT{};             // S, T offset
+    F32                 mRotation{};            // anti-clockwise rotation in rad about the bottom left corner
 
     static const LLTextureEntry null;
 
@@ -231,9 +232,9 @@ protected:
     bool                mSelected;
     LLUUID              mID;                    // Texture GUID
     LLColor4            mColor;
-    U8                  mBump;                  // Bump map, shiny, and fullbright
-    U8                  mMediaFlags;            // replace with web page, movie, etc.
-    F32                 mGlow;
+    U8                  mBump{};                // Bump map, shiny, and fullbright
+    U8                  mMediaFlags{};          // replace with web page, movie, etc.
+    F32                 mGlow{};
     bool                mMaterialUpdatePending;
     LLMaterialID        mMaterialID;
     LLMaterialPtr       mMaterial;

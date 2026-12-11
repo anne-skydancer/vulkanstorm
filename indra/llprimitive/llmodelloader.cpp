@@ -34,7 +34,7 @@
 #include "llexception.h"
 
 #include "llmatrix4a.h"
-#include <boost/bind.hpp>
+#include <utility>
 #include <boost/exception/diagnostic_information.hpp>
 
 #include "../llxml/llcontrol.h"
@@ -59,20 +59,20 @@ static void stretch_extents(const LLModel* model, const LLMatrix4a& mat, LLVecto
     {
         const LLVolumeFace& face = model->getVolumeFace(j);
 
-        LLVector4a center;
+        LLVector4a center{};
         center.setAdd(face.mExtents[0], face.mExtents[1]);
         center.mul(0.5f);
-        LLVector4a size;
+        LLVector4a size{};
         size.setSub(face.mExtents[1],face.mExtents[0]);
         size.mul(0.5f);
 
-        for (U32 i = 0; i < 8; i++)
+        for (const auto& corner : box)
         {
-            LLVector4a t;
-            t.setMul(size, box[i]);
+            LLVector4a t{};
+            t.setMul(size, corner);
             t.add(center);
 
-            LLVector4a v;
+            LLVector4a v{};
 
             mat.affineTransform(t, v);
 
@@ -91,8 +91,8 @@ static void stretch_extents(const LLModel* model, const LLMatrix4a& mat, LLVecto
 
 void LLModelLoader::stretch_extents(const LLModel* model, const LLMatrix4& mat)
 {
-    LLVector4a mina, maxa;
-    LLMatrix4a mata;
+    LLVector4a mina{}, maxa{};
+    LLMatrix4a mata{};
 
     mata.loadu(mat);
     mina.load3(mExtents[0].mV);
@@ -124,21 +124,13 @@ LLModelLoader::LLModelLoader(
 : mJointList( jointTransformMap )
 , mJointsFromNode( jointsFromNodes )
 , LLThread("Model Loader")
-, mFilename(filename)
+, mFilename(std::move(filename))
 , mLod(lod)
-, mTrySLM(false)
-, mFirstTransform(true)
-, mLoadCallback(load_cb)
-, mJointLookupFunc(joint_lookup_func)
-, mTextureLoadFunc(texture_load_func)
-, mStateCallback(state_cb)
+, mLoadCallback(std::move(load_cb))
+, mJointLookupFunc(std::move(joint_lookup_func))
+, mTextureLoadFunc(std::move(texture_load_func))
+, mStateCallback(std::move(state_cb))
 , mOpaqueData(opaque_userdata)
-, mRigValidJointUpload(true)
-, mLegacyRigFlags(0)
-, mNoNormalize(false)
-, mNoOptimize(false)
-, mCacheOnlyHitIfRigged(false)
-, mTexturesNeedScaling(false)
 , mMaxJointsPerMesh(maxJointsPerMesh)
 , mGeneratedModelLimit(modelLimit)
 , mDebugMode(debugMode)
@@ -204,7 +196,7 @@ void LLModelLoader::run()
     else
     {
         // no main loop (tests or shutdown): keep the old way
-        doOnIdleOneTime(boost::bind(&LLModelLoader::loadModelCallback,this));
+        doOnIdleOneTime([this] { loadModelCallback(); });
     }
 }
 
@@ -213,7 +205,7 @@ bool LLModelLoader::getSLMFilename(const std::string& model_filename, std::strin
 {
     slm_filename = model_filename;
 
-    std::string::size_type i = model_filename.rfind(".");
+    std::string::size_type i = model_filename.rfind('.');
     if (i != std::string::npos)
     {
         slm_filename.resize(i, '\0');
@@ -336,7 +328,7 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
     for (U32 i = 0; i < instance.size(); ++i)
     {
         //deserialize instance list
-        instance_list.push_back(LLModelInstance(instance[i]));
+        instance_list.emplace_back(instance[i]);
 
         //match up model instance pointers
         S32 idx = instance_list[i].mLocalMeshID;
@@ -368,6 +360,7 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
                     case LLModel::LOD_MEDIUM:   name += "_LOD2"; break;
                     case LLModel::LOD_PHYSICS:  name += "_PHYS"; break;
                     case LLModel::LOD_HIGH:                      break;
+                    default:                                     break;
                     }
                     model[lod][idx]->mLabel = name;
                 }
@@ -398,9 +391,8 @@ bool LLModelLoader::loadFromSLM(const std::string& filename)
 
     //convert instance_list to mScene
     mFirstTransform = true;
-    for (U32 i = 0; i < instance_list.size(); ++i)
+    for (auto & cur_instance : instance_list)
     {
-        LLModelInstance& cur_instance = instance_list[i];
         mScene[cur_instance.mTransform].push_back(cur_instance);
         stretch_extents(cur_instance.mModel, cur_instance.mTransform);
     }
@@ -418,7 +410,7 @@ bool LLModelLoader::isAlive(LLModelLoader* loader)
         return false ;
     }
 
-    std::list<LLModelLoader*>::iterator iter = sActiveLoaderList.begin() ;
+    auto iter = sActiveLoaderList.begin() ;
     for(; iter != sActiveLoaderList.end() && (*iter) != loader; ++iter) ;
 
     // *iter on end() is undefined
@@ -502,15 +494,14 @@ U32 LLModelLoader::determineRigLegacyFlags( const std::vector<std::string> &join
 
     // Unknown joints in asset
     S32 unknown_joint_count = 0;
-    for (std::vector<std::string>::const_iterator it = jointListFromAsset.begin();
-         it != jointListFromAsset.end(); ++it)
+    for (const auto& joint_name : jointListFromAsset)
     {
-        if (mJointMap.find(*it)==mJointMap.end())
+        if (mJointMap.find(joint_name)==mJointMap.end())
         {
-            LL_WARNS() << "Rigged to unrecognized joint name " << *it << LL_ENDL;
+            LL_WARNS() << "Rigged to unrecognized joint name " << joint_name << LL_ENDL;
             LLSD args;
             args["Message"] = "UnrecognizedJoint";
-            args["[NAME]"] = *it;
+            args["[NAME]"] = joint_name;
             mWarningsArray.append(args);
             unknown_joint_count++;
         }
@@ -684,14 +675,13 @@ void LLModelLoader::loadTextures()
     bool is_paused = isPaused() ;
     pause() ; //pause the loader
 
-    for(scene::iterator iter = mScene.begin(); iter != mScene.end(); ++iter)
+    for (auto& scene_entry : mScene)
     {
-        for(U32 i = 0 ; i < iter->second.size(); i++)
+        for (auto& instance : scene_entry.second)
         {
-            for(std::map<std::string, LLImportMaterial>::iterator j = iter->second[i].mMaterial.begin();
-                j != iter->second[i].mMaterial.end(); ++j)
+            for (auto& material_entry : instance.mMaterial)
             {
-                LLImportMaterial& material = j->second;
+                LLImportMaterial& material = material_entry.second;
 
                 if(!material.mDiffuseMapFilename.empty())
                 {

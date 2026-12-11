@@ -47,6 +47,8 @@
 #include "dom/domTranslate.h"
 #include "dom/domVisual_scene.h"
 
+#include <algorithm>
+#include <utility>
 #include <boost/algorithm/string/replace.hpp>
 
 #include "lldaeloader.h"
@@ -86,7 +88,7 @@ public:
     }
     ~FSDaeSetErrorHandler()
     {
-        daeErrorHandler::setErrorHandler( NULL );
+        daeErrorHandler::setErrorHandler( nullptr );
     }
 };
 // </FS:ND>
@@ -126,7 +128,7 @@ bool get_dom_sources(const domInputLocalOffset_Array& inputs, S32& pos_offset, S
         { //found vertex array
             const domURIFragmentType& uri = inputs[j]->getSource();
             daeElementRef elem = uri.getElement();
-            domVertices* vertices = (domVertices*) elem.cast();
+            auto* vertices = (domVertices*) elem.cast();
             if ( !vertices )
             {
                 return false;
@@ -141,18 +143,18 @@ bool get_dom_sources(const domInputLocalOffset_Array& inputs, S32& pos_offset, S
                 {
                     pos_offset = (S32)inputs[j]->getOffset();
 
-                    const domURIFragmentType& uri = v_inp[k]->getSource();
-                    daeElementRef elem = uri.getElement();
-                    pos_source = (domSource*) elem.cast();
+                    const domURIFragmentType& pos_uri = v_inp[k]->getSource();
+                    daeElementRef pos_elem = pos_uri.getElement();
+                    pos_source = (domSource*) pos_elem.cast();
                 }
 
                 if (strcmp(COMMON_PROFILE_INPUT_NORMAL, v_inp[k]->getSemantic()) == 0)
                 {
                     norm_offset = (S32)inputs[j]->getOffset();
 
-                    const domURIFragmentType& uri = v_inp[k]->getSource();
-                    daeElementRef elem = uri.getElement();
-                    norm_source = (domSource*) elem.cast();
+                    const domURIFragmentType& norm_uri = v_inp[k]->getSource();
+                    daeElementRef norm_elem = norm_uri.getElement();
+                    norm_source = (domSource*) norm_elem.cast();
                 }
             }
         }
@@ -221,9 +223,9 @@ LLModel::EModelStatus load_face_from_dom_triangles(
     S32 tc_offset = -1;
     S32 norm_offset = -1;
 
-    domSource* pos_source = NULL;
-    domSource* tc_source = NULL;
-    domSource* norm_source = NULL;
+    domSource* pos_source = nullptr;
+    domSource* tc_source = nullptr;
+    domSource* norm_source = nullptr;
 
     S32 idx_stride = 0;
 
@@ -328,13 +330,13 @@ LLModel::EModelStatus load_face_from_dom_triangles(
 
         if (point_iter != point_map.end())
         {
-            for (U32 j = 0; j < point_iter->second.size(); ++j)
+            for (const auto& vertex : point_iter->second)
             {
                 // We have a matching loc
                 //
-                if ((point_iter->second)[j] == cv)
+                if (vertex == cv)
                 {
-                    U16 shared_index    = (point_iter->second)[j].mIndex;
+                    U16 shared_index    = vertex.mIndex;
 
                     // Don't share verts within the same tri, degenerate
                     //
@@ -395,13 +397,13 @@ LLModel::EModelStatus load_face_from_dom_triangles(
             if (!norm_source)
             {
                 //ll_aligned_free_16(new_face.mNormals);
-                new_face.mNormals = NULL;
+                new_face.mNormals = nullptr;
             }
 
             if (!tc_source)
             {
                 //ll_aligned_free_16(new_face.mTexCoords);
-                new_face.mTexCoords = NULL;
+                new_face.mTexCoords = nullptr;
             }
 
             face = LLVolumeFace();
@@ -432,13 +434,13 @@ LLModel::EModelStatus load_face_from_dom_triangles(
         if (!norm_source)
         {
             //ll_aligned_free_16(new_face.mNormals);
-            new_face.mNormals = NULL;
+            new_face.mNormals = nullptr;
         }
 
         if (!tc_source)
         {
             //ll_aligned_free_16(new_face.mTexCoords);
-            new_face.mTexCoords = NULL;
+            new_face.mTexCoords = nullptr;
         }
     }
 
@@ -476,9 +478,9 @@ LLModel::EModelStatus load_face_from_dom_polylist(
     S32 tc_offset = -1;
     S32 norm_offset = -1;
 
-    domSource* pos_source = NULL;
-    domSource* tc_source = NULL;
-    domSource* norm_source = NULL;
+    domSource* pos_source = nullptr;
+    domSource* tc_source = nullptr;
+    domSource* norm_source = nullptr;
 
     S32 idx_stride = 0;
 
@@ -607,12 +609,12 @@ LLModel::EModelStatus load_face_from_dom_polylist(
 
             if (point_iter != point_map.end())
             {
-                for (U32 k = 0; k < point_iter->second.size(); ++k)
+                for (const auto& vertex : point_iter->second)
                 {
-                    if ((point_iter->second)[k] == cv)
+                    if (vertex == cv)
                     {
                         found = true;
-                        U32 index = (point_iter->second)[k].mIndex;
+                        U32 index = vertex.mIndex;
                         if (j == 0)
                         {
                             first_index = index;
@@ -699,13 +701,13 @@ LLModel::EModelStatus load_face_from_dom_polylist(
                 if (!norm_source)
                 {
                     //ll_aligned_free_16(new_face.mNormals);
-                    new_face.mNormals = NULL;
+                    new_face.mNormals = nullptr;
                 }
 
                 if (!tc_source)
                 {
                     //ll_aligned_free_16(new_face.mTexCoords);
-                    new_face.mTexCoords = NULL;
+                    new_face.mTexCoords = nullptr;
                 }
 
                 face = LLVolumeFace();
@@ -739,13 +741,13 @@ LLModel::EModelStatus load_face_from_dom_polylist(
         if (!norm_source)
         {
             //ll_aligned_free_16(new_face.mNormals);
-            new_face.mNormals = NULL;
+            new_face.mNormals = nullptr;
         }
 
         if (!tc_source)
         {
             //ll_aligned_free_16(new_face.mTexCoords);
-            new_face.mTexCoords = NULL;
+            new_face.mTexCoords = nullptr;
         }
     }
 
@@ -764,9 +766,9 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     S32 n_offset = -1;
     S32 t_offset = -1;
 
-    domListOfFloats* v = NULL;
-    domListOfFloats* n = NULL;
-    domListOfFloats* t = NULL;
+    domListOfFloats* v = nullptr;
+    domListOfFloats* n = nullptr;
+    domListOfFloats* t = nullptr;
 
     U32 stride = 0;
     for (U32 i = 0; i < inputs.getCount(); ++i)
@@ -779,7 +781,7 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
 
             const domURIFragmentType& uri = inputs[i]->getSource();
             daeElementRef elem = uri.getElement();
-            domVertices* vertices = (domVertices*) elem.cast();
+            auto* vertices = (domVertices*) elem.cast();
             if (!vertices)
             {
                 return LLModel::BAD_ELEMENT;
@@ -790,9 +792,9 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             {
                 if (strcmp(COMMON_PROFILE_INPUT_POSITION, v_inp[k]->getSemantic()) == 0)
                 {
-                    const domURIFragmentType& uri = v_inp[k]->getSource();
-                    daeElementRef elem = uri.getElement();
-                    domSource* src = (domSource*) elem.cast();
+                    const domURIFragmentType& pos_uri = v_inp[k]->getSource();
+                    daeElementRef pos_elem = pos_uri.getElement();
+                    auto* src = (domSource*) pos_elem.cast();
                     if (!src)
                     {
                         return LLModel::BAD_ELEMENT;
@@ -811,7 +813,7 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             //found normal array for this triangle list
             const domURIFragmentType& uri = inputs[i]->getSource();
             daeElementRef elem = uri.getElement();
-            domSource* src = (domSource*) elem.cast();
+            auto* src = (domSource*) elem.cast();
             if (!src)
             {
                 return LLModel::BAD_ELEMENT;
@@ -827,7 +829,7 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
             t_offset = (S32)inputs[i]->getOffset();
             const domURIFragmentType& uri = inputs[i]->getSource();
             daeElementRef elem = uri.getElement();
-            domSource* src = (domSource*) elem.cast();
+            auto* src = (domSource*) elem.cast();
             if (!src)
             {
                 return LLModel::BAD_ELEMENT;
@@ -925,12 +927,12 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     std::map<LLVolumeFace::VertexData, U32> vert_idx;
 
     U32 cur_idx = 0;
-    for (U32 i = 0; i < verts.size(); ++i)
+    for (const auto& vert : verts)
     {
-        std::map<LLVolumeFace::VertexData, U32>::iterator iter = vert_idx.find(verts[i]);
+        auto iter = vert_idx.find(vert);
         if (iter == vert_idx.end())
         {
-            vert_idx[verts[i]] = cur_idx++;
+            vert_idx[vert] = cur_idx++;
         }
     }
 
@@ -944,11 +946,11 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
     std::vector<LLVolumeFace::VertexData> new_verts;
     new_verts.resize(vert_idx.size());
 
-    for (std::map<LLVolumeFace::VertexData, U32>::iterator iter = vert_idx.begin(); iter != vert_idx.end(); ++iter)
+    for (const auto& entry : vert_idx)
     {
-        new_verts[iter->second] = iter->first;
+        new_verts[entry.second] = entry.first;
         // VFExtents change
-        update_min_max(face.mExtents[0], face.mExtents[1], iter->first.getPosition());
+        update_min_max(face.mExtents[0], face.mExtents[1], entry.first.getPosition());
     }
 
     //build index array from map
@@ -989,13 +991,13 @@ LLModel::EModelStatus load_face_from_dom_polygons(std::vector<LLVolumeFace>& fac
         if (!n)
         {
             //ll_aligned_free_16(new_face.mNormals);
-            new_face.mNormals = NULL;
+            new_face.mNormals = nullptr;
         }
 
         if (!t)
         {
             //ll_aligned_free_16(new_face.mTexCoords);
-            new_face.mTexCoords = NULL;
+            new_face.mTexCoords = nullptr;
         }
     }
 
@@ -1025,12 +1027,12 @@ LLDAELoader::LLDAELoader(
     const LODSuffixArray& lod_suffix)
     // </FS:Beq>
 : LLModelLoader(
-        filename,
+        std::move(filename),
         lod,
-        load_cb,
-        joint_lookup_func,
-        texture_load_func,
-        state_cb,
+        std::move(load_cb),
+        std::move(joint_lookup_func),
+        std::move(texture_load_func),
+        std::move(state_cb),
         opaque_userdata,
         jointTransformMap,
         jointsFromNodes,
@@ -1048,9 +1050,7 @@ LLDAELoader::LLDAELoader(
     // </FS:Beq>
 }
 
-LLDAELoader::~LLDAELoader()
-{
-}
+LLDAELoader::~LLDAELoader() = default;
 
 //static
 LODSuffixArray LLDAELoader::sLODSuffix{};// <FS:Beq/> configurable lod suffixes
@@ -1124,7 +1124,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
 
     daeDatabase* db = dae.getDatabase();
 
-    daeInt count = db->getElementCount(NULL, COLLADA_TYPE_MESH);
+    daeInt count = db->getElementCount(nullptr, COLLADA_TYPE_MESH);
 
     daeDocument* doc = dae.getDoc(uri_filename);
     if (!doc)
@@ -1148,12 +1148,12 @@ bool LLDAELoader::OpenFile(const std::string& filename)
 
     //Verify some basic properties of the dae
     //1. Basic validity check on controller
-    U32 controllerCount = db->getElementCount(NULL, "controller");
+    U32 controllerCount = db->getElementCount(nullptr, "controller");
     bool result = false;
     for (U32 i = 0; i < controllerCount; ++i)
     {
-        domController* pController = NULL;
-        db->getElement( (daeElement**) &pController, i , NULL, "controller" );
+        domController* pController = nullptr;
+        db->getElement( (daeElement**) &pController, i , nullptr, "controller" );
         result = verifyController( pController );
         if (!result)
         {
@@ -1170,7 +1170,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
     //get unit scale
     mTransform.setIdentity();
 
-    domAsset::domUnit* unit = daeSafeCast<domAsset::domUnit>(root->getDescendant(daeElement::matchType(domAsset::domUnit::ID())));
+    auto* unit = daeSafeCast<domAsset::domUnit>(root->getDescendant(daeElement::matchType(domAsset::domUnit::ID())));
 
     if (unit)
     {
@@ -1184,7 +1184,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
     LLMatrix4 rotation;
 
     domUpAxisType up = UPAXISTYPE_Y_UP;  // default is Y_UP
-    domAsset::domUp_axis* up_axis =
+    auto* up_axis =
     daeSafeCast<domAsset::domUp_axis>(root->getDescendant(daeElement::matchType(domAsset::domUp_axis::ID())));
 
     if (up_axis)
@@ -1209,8 +1209,8 @@ bool LLDAELoader::OpenFile(const std::string& filename)
     U32 submodel_limit = count > 0 ? mGeneratedModelLimit/count : 0;
     for (daeInt idx = 0; idx < count; ++idx)
     { //build map of domEntities to LLModel
-        domMesh* mesh = NULL;
-        db->getElement((daeElement**) &mesh, idx, NULL, COLLADA_TYPE_MESH);
+        domMesh* mesh = nullptr;
+        db->getElement((daeElement**) &mesh, idx, nullptr, COLLADA_TYPE_MESH);
 
         if (mesh)
         {
@@ -1243,24 +1243,24 @@ bool LLDAELoader::OpenFile(const std::string& filename)
 
                 if (mdl && validate_model(mdl))
                 {
-                    mModelList.push_back(mdl);
-                    mModelsMap[mesh].push_back(mdl);
+                    mModelList.emplace_back(mdl);
+                    mModelsMap[mesh].emplace_back(mdl);
                 }
                 i++;
             }
         }
     }
 
-    std::sort(mModelList.begin(), mModelList.end(), ModelSort());
+    std::ranges::sort(mModelList, ModelSort());
 
-    model_list::iterator model_iter = mModelList.begin();
+    auto model_iter = mModelList.begin();
     while (model_iter != mModelList.end())
     {
         LLModel* mdl = *model_iter;
         U32 material_count = static_cast<U32>(mdl->mMaterialList.size());
         LL_INFOS() << "Importing " << mdl->mLabel << " model with " << material_count << " material references" << LL_ENDL;
-        std::vector<std::string>::iterator mat_iter = mdl->mMaterialList.begin();
-        std::vector<std::string>::iterator end_iter = material_count > LIMIT_MATERIALS_OUTPUT
+        auto mat_iter = mdl->mMaterialList.begin();
+        auto end_iter = material_count > LIMIT_MATERIALS_OUTPUT
                                                         ? mat_iter + LIMIT_MATERIALS_OUTPUT
                                                         : mdl->mMaterialList.end();
         while (mat_iter != end_iter)
@@ -1271,19 +1271,19 @@ bool LLDAELoader::OpenFile(const std::string& filename)
         model_iter++;
     }
 
-    count = db->getElementCount(NULL, COLLADA_TYPE_SKIN);
+    count = db->getElementCount(nullptr, COLLADA_TYPE_SKIN);
     for (daeInt idx = 0; idx < count; ++idx)
     { //add skinned meshes as instances
-        domSkin* skin = NULL;
-        db->getElement((daeElement**) &skin, idx, NULL, COLLADA_TYPE_SKIN);
+        domSkin* skin = nullptr;
+        db->getElement((daeElement**) &skin, idx, nullptr, COLLADA_TYPE_SKIN);
 
         if (skin)
         {
-            if (domGeometry* geom = daeSafeCast<domGeometry>(skin->getSource().getElement()))
+            if (auto* geom = daeSafeCast<domGeometry>(skin->getSource().getElement()))
             {
                 if (domMesh* mesh = geom->getMesh())
                 {
-                    dae_model_map::const_iterator it = mModelsMap.find(mesh);
+                    auto it = mModelsMap.find(mesh);
                     if (it != mModelsMap.end())
                     {
                         for (const LLPointer<LLModel>& model : it->second)
@@ -1328,7 +1328,7 @@ bool LLDAELoader::OpenFile(const std::string& filename)
     return true;
 }
 
-std::string LLDAELoader::preprocessDAE(std::string filename)
+std::string LLDAELoader::preprocessDAE(const std::string& filename)
 {
     // Open a DAE file for some preprocessing (like removing space characters in IDs), see MAINT-5678
     llifstream inFile;
@@ -1341,7 +1341,7 @@ std::string LLDAELoader::preprocessDAE(std::string filename)
 
     try
     {
-        boost::regex re("\"[\\w\\.@#$-]*(\\s[\\w\\.@#$-]*)+\"");
+        boost::regex re(R"("[\w\.@#$-]*(\s[\w\.@#$-]*)+")");
         boost::sregex_iterator next(buffer.begin(), buffer.end(), re);
         boost::sregex_iterator end;
         while (next != end)
@@ -1410,16 +1410,16 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
 
 
         //Some collada setup for accessing the skeleton
-        U32 skeleton_count = dae->getDatabase()->getElementCount( NULL, "skeleton" );
+        U32 skeleton_count = dae->getDatabase()->getElementCount( nullptr, "skeleton" );
         std::vector<domInstance_controller::domSkeleton*> skeletons;
         for (U32 i = 0; i < skeleton_count; i++)
         {
-            daeElement* pElement = 0;
-            dae->getDatabase()->getElement( &pElement, i, 0, "skeleton" );
+            daeElement* pElement = nullptr;
+            dae->getDatabase()->getElement( &pElement, i, nullptr, "skeleton" );
 
             //Try to get at the skeletal instance controller
-            domInstance_controller::domSkeleton* pSkeleton = daeSafeCast<domInstance_controller::domSkeleton>( pElement );
-            daeElement* pSkeletonRootNode = NULL;
+            auto* pSkeleton = daeSafeCast<domInstance_controller::domSkeleton>( pElement );
+            daeElement* pSkeletonRootNode = nullptr;
             if (pSkeleton)
             {
                 pSkeletonRootNode = pSkeleton->getValue().getElement();
@@ -1450,7 +1450,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 //Not all children are joints, some could be ambient lights, cameras, geometry etc..
                 for (size_t i = 0; i < childCount; ++i)
                 {
-                    domNode* pNode = daeSafeCast<domNode>(children[i]);
+                    auto* pNode = daeSafeCast<domNode>(children[i]);
                     if (pNode)
                     {
                         processJointNode( pNode, mJointList );
@@ -1461,17 +1461,15 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         else
         {
             //Has one or more skeletons
-            for (std::vector<domInstance_controller::domSkeleton*>::iterator skel_it = skeletons.begin();
-                 skel_it != skeletons.end(); ++skel_it)
+            for (auto* pSkeleton : skeletons)
             {
-                domInstance_controller::domSkeleton* pSkeleton = *skel_it;
                 //Get the root node of the skeleton
                 daeElement* pSkeletonRootNode = pSkeleton->getValue().getElement();
                 if ( pSkeletonRootNode )
                 {
                     //Once we have the root node - start acccessing it's joint components
                     const int jointCnt = static_cast<int>(mJointMap.size());
-                    JointMap :: const_iterator jointIt = mJointMap.begin();
+                    auto jointIt = mJointMap.cbegin();
 
                     //Loop over all the possible joints within the .dae - using the allowed joint list in the ctor.
                     for ( int i=0; i<jointCnt; ++i, ++jointIt )
@@ -1485,16 +1483,16 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                         daeSIDResolver resolver( pSkeletonRootNode, str );
 
                         //Look for the joint
-                        domNode* pJoint = daeSafeCast<domNode>( resolver.getElement() );
+                        auto* pJoint = daeSafeCast<domNode>( resolver.getElement() );
                         if ( pJoint )
                         {
                             // FIXME this has a lot of overlap with processJointNode(), would be nice to refactor.
 
                             //Pull out the translate id and store it in the jointTranslations map
                             daeSIDResolver jointResolverA( pJoint, "./translate" );
-                            domTranslate* pTranslateA = daeSafeCast<domTranslate>( jointResolverA.getElement() );
+                            auto* pTranslateA = daeSafeCast<domTranslate>( jointResolverA.getElement() );
                             daeSIDResolver jointResolverB( pJoint, "./location" );
-                            domTranslate* pTranslateB = daeSafeCast<domTranslate>( jointResolverB.getElement() );
+                            auto* pTranslateB = daeSafeCast<domTranslate>( jointResolverB.getElement() );
 
                             LLMatrix4 workingTransform;
 
@@ -1569,7 +1567,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             { //found joint source, fill model->mJointMap and model->mSkinInfo.mJointNames
                 daeElement* elem = input->getSource().getElement();
 
-                domSource* source = daeSafeCast<domSource>(elem);
+                auto* source = daeSafeCast<domSource>(elem);
                 if (source)
                 {
 
@@ -1593,10 +1591,10 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                     }
                     else
                     {
-                        domIDREF_array* names_source = source->getIDREF_array();
-                        if (names_source)
+                        domIDREF_array* idref_source = source->getIDREF_array();
+                        if (idref_source)
                         {
-                            xsIDREFS& names = names_source->getValue();
+                            xsIDREFS& names = idref_source->getValue();
 
                             for (size_t j = 0; j < names.getCount(); ++j)
                             {
@@ -1614,7 +1612,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             }
             else if (strcmp(semantic, COMMON_PROFILE_INPUT_INV_BIND_MATRIX) == 0)
             { //found inv_bind_matrix array, fill model->mInvBindMatrix
-                domSource* source = daeSafeCast<domSource>(input->getSource().getElement());
+                auto* source = daeSafeCast<domSource>(input->getSource().getElement());
                 if (source)
                 {
                     domFloat_array* t = source->getFloat_array();
@@ -1637,14 +1635,14 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                         {
                             LLMatrix4 mat;
 
-                            for (int i = 0; i < 4; i++)
+                            for (int row = 0; row < 4; row++)
                             {
                                 for(int j = 0; j < 4; j++)
                                 {
-                                    mat.mMatrix[i][j] = (F32)transform[k*16 + i + j*4];
+                                    mat.mMatrix[row][j] = (F32)transform[k*16 + row + j*4];
                                 }
                             }
-                            model->mSkinInfo.mInvBindMatrix.push_back(LLMatrix4a(mat));
+                            model->mSkinInfo.mInvBindMatrix.emplace_back(mat);
                         }
                     }
                 }
@@ -1679,8 +1677,8 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             fake_mesh_id.generate();
 
             //Set the joint translations on the avatar
-            JointMap :: const_iterator masterJointIt = mJointMap.begin();
-            JointMap :: const_iterator masterJointItEnd = mJointMap.end();
+            auto masterJointIt = mJointMap.cbegin();
+            auto masterJointItEnd = mJointMap.cend();
             for (;masterJointIt!=masterJointItEnd;++masterJointIt )
             {
                 std::string lookingForJoint = (*masterJointIt).first.c_str();
@@ -1717,7 +1715,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         //with the skeleton are not stored in the same order as they are in the exported joint buffer.
         //This remaps the skeletal joints to be in the same order as the joints stored in the model.
 
-        std::vector<std::string> ::const_iterator jointIt = model->mSkinInfo.mJointNames.begin();
+        auto jointIt = model->mSkinInfo.mJointNames.cbegin();
 
         const int jointCnt = static_cast<int>(model->mSkinInfo.mJointNames.size());
         for ( int i=0; i<jointCnt; ++i, ++jointIt )
@@ -1728,9 +1726,9 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             if (mJointMap.find(lookingForJoint) != mJointMap.end()
                 && model->mSkinInfo.mInvBindMatrix.size() > i)
             {
-                LLMatrix4 newInverse = LLMatrix4(model->mSkinInfo.mInvBindMatrix[i].getF32ptr());
+                auto newInverse = LLMatrix4(model->mSkinInfo.mInvBindMatrix[i].getF32ptr());
                 newInverse.setTranslation( mJointList[lookingForJoint].getTranslation() );
-                model->mSkinInfo.mAlternateBindMatrix.push_back( LLMatrix4a(newInverse) );
+                model->mSkinInfo.mAlternateBindMatrix.emplace_back(newInverse);
             }
             else
             {
@@ -1754,7 +1752,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
             {
                 if (strcmp(inputs[i]->getSemantic(), COMMON_PROFILE_INPUT_POSITION) == 0)
                 {
-                    domSource* pos_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
+                    auto* pos_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
                     if (pos_source)
                     {
                         domFloat_array* pos_array = pos_source->getFloat_array();
@@ -1789,12 +1787,12 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         if (weights)
         {
             domInputLocalOffset_Array& inputs = weights->getInput_array();
-            domFloat_array* vertex_weights = NULL;
+            domFloat_array* vertex_weights = nullptr;
             for (size_t i = 0; i < inputs.getCount(); ++i)
             {
                 if (strcmp(inputs[i]->getSemantic(), COMMON_PROFILE_INPUT_WEIGHT) == 0)
                 {
-                    domSource* weight_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
+                    auto* weight_source = daeSafeCast<domSource>(inputs[i]->getSource().getElement());
                     if (weight_source)
                     {
                         vertex_weights = weight_source->getFloat_array();
@@ -1811,7 +1809,7 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                 U32 c_idx = 0;
                 for (size_t vc_idx = 0; vc_idx < vcount.getCount(); ++vc_idx)
                 { //for each vertex
-                    daeUInt count = (daeUInt)vcount[vc_idx];
+                    auto count = (daeUInt)vcount[vc_idx];
 
                     // the file's counts and indices are not trusted
                     if (vc_idx >= model->mPosition.size()
@@ -1826,8 +1824,8 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
 
                     for (daeUInt i = 0; i < count; ++i)
                     { //for each weight
-                        daeInt joint_idx = (daeInt)v[c_idx++];
-                        daeInt weight_idx = (daeInt)v[c_idx++];
+                        auto joint_idx = (daeInt)v[c_idx++];
+                        auto weight_idx = (daeInt)v[c_idx++];
 
                         if (joint_idx == -1)
                         {
@@ -1842,11 +1840,11 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
 
                         F32 weight_value = (F32)w[weight_idx];
 
-                        weight_list.push_back(LLModel::JointWeight(joint_idx, weight_value));
+                        weight_list.emplace_back(joint_idx, weight_value);
                     }
 
                     //sort by joint weight
-                    std::sort(weight_list.begin(), weight_list.end(), LLModel::CompareWeightGreater());
+                    std::ranges::sort(weight_list, LLModel::CompareWeightGreater());
 
                     std::vector<LLModel::JointWeight> wght;
 
@@ -1864,9 +1862,9 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
                     F32 scale = 1.f/total;
                     if (scale != 1.f)
                     { //normalize weights
-                        for (U32 i = 0; i < wght.size(); ++i)
+                        for (auto& weight : wght)
                         {
-                            wght[i].mWeight *= scale;
+                            weight.mWeight *= scale;
                         }
                     }
 
@@ -1884,12 +1882,12 @@ void LLDAELoader::processDomModel(LLModel* model, DAE* dae, daeElement* root, do
         transformation *= mTransform;
 
         std::map<std::string, LLImportMaterial> materials;
-        for (U32 i = 0; i < model->mMaterialList.size(); ++i)
+        for (const auto& material_name : model->mMaterialList)
         {
-            materials[model->mMaterialList[i]] = LLImportMaterial();
+            materials[material_name] = LLImportMaterial();
         }
         // todo: likely a bug here, shouldn't be using suffixed label, see how it gets used in other places.
-        mScene[transformation].push_back(LLModelInstance(model, model->mLabel, transformation, materials));
+        mScene[transformation].emplace_back(model, model->mLabel, transformation, materials);
         stretch_extents(model, transformation);
     }
 }
@@ -1906,7 +1904,7 @@ void LLDAELoader::buildJointToNodeMappingFromScene( daeElement* pRoot )
         auto childCount = children.getCount();
         for (size_t i = 0; i < childCount; ++i)
         {
-            domNode* pNode = daeSafeCast<domNode>(children[i]);
+            auto* pNode = daeSafeCast<domNode>(children[i]);
             processJointToNodeMapping( pNode );
         }
     }
@@ -1922,7 +1920,7 @@ void LLDAELoader::processJointToNodeMapping( domNode* pNode )
         std::string nodeName = pNode->getName();
         if ( !nodeName.empty() )
         {
-            mJointsFromNode.push_front( pNode->getName() );
+            mJointsFromNode.emplace_front(pNode->getName());
         }
         //2. Handle the kiddo's
         processChildJoints( pNode );
@@ -1952,7 +1950,7 @@ void LLDAELoader::processChildJoints( domNode* pParentNode )
     auto childOfChildCount = childOfChild.getCount();
     for (size_t i = 0; i < childOfChildCount; ++i)
     {
-        domNode* pChildNode = daeSafeCast<domNode>( childOfChild[i] );
+        auto* pChildNode = daeSafeCast<domNode>( childOfChild[i] );
         if ( pChildNode )
         {
             processJointToNodeMapping( pChildNode );
@@ -2038,7 +2036,7 @@ bool LLDAELoader::verifyController( domController* pController )
                         return false;
                     }
                     xsAnyURI src = pVertices->getInput_array()[0]->getSource();
-                    domSource* pSource = daeSafeCast<domSource>( src.getElement() );
+                    auto* pSource = daeSafeCast<domSource>( src.getElement() );
                     if ( !pSource || !pSource->getTechnique_common() || !pSource->getTechnique_common()->getAccessor() )
                     {
                         LL_INFOS()<<"Can't resolve the vertex source"<<LL_ENDL;
@@ -2078,7 +2076,7 @@ bool LLDAELoader::verifyController( domController* pController )
 //-----------------------------------------------------------------------------
 void LLDAELoader::extractTranslation( domTranslate* pTranslate, LLMatrix4& transform )
 {
-    domFloat3 jointTrans = pTranslate->getValue();
+    const domFloat3& jointTrans = pTranslate->getValue();
     if (jointTrans.getCount() < 3)
     {
         return;
@@ -2093,7 +2091,7 @@ void LLDAELoader::extractTranslationViaElement( daeElement* pTranslateElement, L
 {
     if ( pTranslateElement )
     {
-        domTranslate* pTranslateChild = static_cast<domTranslate*>( pTranslateElement );
+        auto* pTranslateChild = static_cast<domTranslate*>( pTranslateElement );
         domFloat3 translateChild = pTranslateChild->getValue();
         if (translateChild.getCount() < 3)
         {
@@ -2111,7 +2109,7 @@ void LLDAELoader::extractTranslationViaSID( daeElement* pElement, LLMatrix4& tra
     if ( pElement )
     {
         daeSIDResolver resolver( pElement, "./transform" );
-        domMatrix* pMatrix = daeSafeCast<domMatrix>( resolver.getElement() );
+        auto* pMatrix = daeSafeCast<domMatrix>( resolver.getElement() );
         //We are only extracting out the translational component atm
         LLMatrix4 workingTransform;
         if ( pMatrix && pMatrix->getValue().getCount() >= 16 )
@@ -2138,7 +2136,7 @@ void LLDAELoader::extractTranslationViaSID( daeElement* pElement, LLMatrix4& tra
 //-----------------------------------------------------------------------------
 void LLDAELoader::processJointNode( domNode* pNode, JointTransformMap& jointTransforms )
 {
-    if (pNode->getName() == NULL)
+    if (pNode->getName() == nullptr)
     {
         LL_WARNS() << "nameless node, can't process" << LL_ENDL;
         return;
@@ -2153,9 +2151,9 @@ void LLDAELoader::processJointNode( domNode* pNode, JointTransformMap& jointTran
 
         //Pull out the translate id and store it in the jointTranslations map
         daeSIDResolver jointResolverA(pNode, "./translate");
-        domTranslate* pTranslateA = daeSafeCast<domTranslate>(jointResolverA.getElement());
+        auto* pTranslateA = daeSafeCast<domTranslate>(jointResolverA.getElement());
         daeSIDResolver jointResolverB(pNode, "./location");
-        domTranslate* pTranslateB = daeSafeCast<domTranslate>(jointResolverB.getElement());
+        auto* pTranslateB = daeSafeCast<domTranslate>(jointResolverB.getElement());
 
         //Translation via SID was successful
         if (pTranslateA)
@@ -2175,7 +2173,7 @@ void LLDAELoader::processJointNode( domNode* pNode, JointTransformMap& jointTran
                 {
                     //LL_WARNS()<< "The found element is not a translate node" <<LL_ENDL;
                     daeSIDResolver jointResolver(pNode, "./matrix");
-                    domMatrix* pMatrix = daeSafeCast<domMatrix>(jointResolver.getElement());
+                    auto* pMatrix = daeSafeCast<domMatrix>(jointResolver.getElement());
                     if (pMatrix && pMatrix->getValue().getCount() >= 16)
                     {
                         //LL_INFOS()<<"A matrix SID was however found!"<<LL_ENDL;
@@ -2211,7 +2209,7 @@ void LLDAELoader::processJointNode( domNode* pNode, JointTransformMap& jointTran
 
     for (size_t i = 0; i < childOfChildCount; ++i)
     {
-        domNode* pChildNode = daeSafeCast<domNode>( childOfChild[i] );
+        auto* pChildNode = daeSafeCast<domNode>( childOfChild[i] );
         if ( pChildNode )
         {
             processJointNode( pChildNode, jointTransforms );
@@ -2229,7 +2227,7 @@ daeElement* LLDAELoader::getChildFromElement( daeElement* pElement, std::string 
         return pChildOfElement;
     }
     LL_DEBUGS("Mesh")<< "Could not find a child [" << name << "] for the element: \"" << pElement->getAttribute("id") << "\"" << LL_ENDL;
-    return NULL;
+    return nullptr;
 }
 
 void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* dae)
@@ -2250,14 +2248,14 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
     LLMatrix4 saved_transform;
     bool pushed_mat = false;
 
-    domNode* node = daeSafeCast<domNode>(element);
+    auto* node = daeSafeCast<domNode>(element);
     if (node)
     {
         pushed_mat = true;
         saved_transform = mTransform;
     }
 
-    domTranslate* translate = daeSafeCast<domTranslate>(element);
+    auto* translate = daeSafeCast<domTranslate>(element);
     if (translate && translate->getValue().getCount() >= 3)
     {
         domFloat3 dom_value = translate->getValue();
@@ -2270,7 +2268,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
         mTransform.condition();
     }
 
-    domRotate* rotate = daeSafeCast<domRotate>(element);
+    auto* rotate = daeSafeCast<domRotate>(element);
     if (rotate && rotate->getValue().getCount() >= 4)
     {
         domFloat4 dom_value = rotate->getValue();
@@ -2283,7 +2281,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
         mTransform.condition();
     }
 
-    domScale* scale = daeSafeCast<domScale>(element);
+    auto* scale = daeSafeCast<domScale>(element);
     if (scale && scale->getValue().getCount() >= 3)
     {
         domFloat3 dom_value = scale->getValue();
@@ -2299,7 +2297,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
         mTransform.condition();
     }
 
-    domMatrix* matrix = daeSafeCast<domMatrix>(element);
+    auto* matrix = daeSafeCast<domMatrix>(element);
     if (matrix && matrix->getValue().getCount() >= 16)
     {
         domFloat4x4 dom_value = matrix->getValue();
@@ -2319,13 +2317,13 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
         mTransform.condition();
     }
 
-    if (domInstance_geometry* instance_geo = daeSafeCast<domInstance_geometry>(element))
+    if (auto* instance_geo = daeSafeCast<domInstance_geometry>(element))
     {
-        if (domGeometry* geo = daeSafeCast<domGeometry>(instance_geo->getUrl().getElement()))
+        if (auto* geo = daeSafeCast<domGeometry>(instance_geo->getUrl().getElement()))
         {
-            if (domMesh* mesh = daeSafeCast<domMesh>(geo->getDescendant(daeElement::matchType(domMesh::ID()))))
+            if (auto* mesh = daeSafeCast<domMesh>(geo->getDescendant(daeElement::matchType(domMesh::ID()))))
             {
-                dae_model_map::iterator it = mModelsMap.find(mesh);
+                auto it = mModelsMap.find(mesh);
                 if (it != mModelsMap.end())
                 {
                     for (LLModel* model : it->second)
@@ -2409,7 +2407,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
                             }
                         }
 
-                        mScene[transformation].push_back(LLModelInstance(model, label, transformation, materials));
+                        mScene[transformation].emplace_back(model, label, transformation, materials);
                         stretch_extents(model, transformation);
                     }
                 }
@@ -2426,7 +2424,7 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
 
     }
 
-    domInstance_node* instance_node = daeSafeCast<domInstance_node>(element);
+    auto* instance_node = daeSafeCast<domInstance_node>(element);
     if (instance_node)
     {
         daeElement* instance = instance_node->getUrl().getElement();
@@ -2455,13 +2453,13 @@ void LLDAELoader::processElement( daeElement* element, bool& badElement, DAE* da
 std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model, domInstance_geometry* instance_geo, DAE* dae)
 {
     std::map<std::string, LLImportMaterial> materials;
-    for (int i = 0; i < model->mMaterialList.size(); i++)
+    for (const auto& material_name : model->mMaterialList)
     {
         LLImportMaterial import_material;
 
-        domInstance_material* instance_mat = NULL;
+        domInstance_material* instance_mat = nullptr;
 
-        domBind_material::domTechnique_common* technique =
+        auto* technique =
         daeSafeCast<domBind_material::domTechnique_common>(instance_geo->getDescendant(daeElement::matchType(domBind_material::domTechnique_common::ID())));
 
         if (technique)
@@ -2472,7 +2470,7 @@ std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model
                 // the symbol is optional in a damaged file
                 std::string symbol(inst_materials[j]->getSymbol() ? inst_materials[j]->getSymbol() : "");
 
-                if (symbol == model->mMaterialList[i]) // found the binding
+                if (symbol == material_name) // found the binding
                 {
                     instance_mat = inst_materials[j];
                     break;
@@ -2482,17 +2480,17 @@ std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model
 
         if (instance_mat)
         {
-            domMaterial* material = daeSafeCast<domMaterial>(instance_mat->getTarget().getElement());
+            auto* material = daeSafeCast<domMaterial>(instance_mat->getTarget().getElement());
             if (material)
             {
-                domInstance_effect* instance_effect =
+                auto* instance_effect =
                 daeSafeCast<domInstance_effect>(material->getDescendant(daeElement::matchType(domInstance_effect::ID())));
                 if (instance_effect)
                 {
-                    domEffect* effect = daeSafeCast<domEffect>(instance_effect->getUrl().getElement());
+                    auto* effect = daeSafeCast<domEffect>(instance_effect->getUrl().getElement());
                     if (effect)
                     {
-                        domProfile_COMMON* profile =
+                        auto* profile =
                         daeSafeCast<domProfile_COMMON>(effect->getDescendant(daeElement::matchType(domProfile_COMMON::ID())));
                         if (profile)
                         {
@@ -2503,8 +2501,8 @@ std::map<std::string, LLImportMaterial> LLDAELoader::getMaterials(LLModel* model
             }
         }
 
-        import_material.mBinding = model->mMaterialList[i];
-        materials[model->mMaterialList[i]] = import_material;
+        import_material.mBinding = material_name;
+        materials[material_name] = import_material;
     }
 
     return materials;
@@ -2518,7 +2516,7 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
     daeElement* diffuse = material->getDescendant("diffuse");
     if (diffuse)
     {
-        domCommon_color_or_texture_type_complexType::domTexture* texture =
+        auto* texture =
         daeSafeCast<domCommon_color_or_texture_type_complexType::domTexture>(diffuse->getDescendant("texture"));
         if (texture)
         {
@@ -2538,14 +2536,14 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
 
                             if (init_from.getCount() > i)
                             {
-                                domImage* image = daeSafeCast<domImage>(init_from[i]->getValue().getElement());
+                                auto* image = daeSafeCast<domImage>(init_from[i]->getValue().getElement());
                                 if (image)
                                 {
                                     // we only support init_from now - embedded data will come later
-                                    domImage::domInit_from* init = image->getInit_from();
-                                    if (init)
+                                    domImage::domInit_from* image_init = image->getInit_from();
+                                    if (image_init)
                                     {
-                                        mat.mDiffuseMapFilename = cdom::uriToNativePath(init->getValue().str());
+                                        mat.mDiffuseMapFilename = cdom::uriToNativePath(image_init->getValue().str());
                                         mat.mDiffuseMapLabel = getElementLabel(material);
                                     }
                                 }
@@ -2556,7 +2554,7 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
             }
             else if (texture->getTexture())
             {
-                domImage* image = NULL;
+                domImage* image = nullptr;
                 dae->getDatabase()->getElement((daeElement**) &image, 0, texture->getTexture(), COLLADA_TYPE_IMAGE);
                 if (image)
                 {
@@ -2582,7 +2580,7 @@ LLImportMaterial LLDAELoader::profileToMaterial(domProfile_COMMON* material, DAE
             }
         }
 
-        domCommon_color_or_texture_type_complexType::domColor* color =
+        auto* color =
         daeSafeCast<domCommon_color_or_texture_type_complexType::domColor>(diffuse->getDescendant("color"));
         if (color && color->getValue().getCount() >= 4)
         {
@@ -2618,7 +2616,7 @@ std::string LLDAELoader::getElementLabel(daeElement *element)
     // if we have an ID attribute, use it
     if (element->getID())
     {
-        return std::string(element->getID());
+        return {element->getID()};
     }
 
     // if we have a parent, use it
@@ -2636,24 +2634,24 @@ std::string LLDAELoader::getElementLabel(daeElement *element)
         }
 
         // if parent has a name or ID, use it
-        std::string name = parent->getAttribute("name");
-        if (!name.length())
+        std::string parent_name = parent->getAttribute("name");
+        if (!parent_name.length())
         {
-            name = parent->getID() ? std::string(parent->getID()) : std::string();
+            parent_name = parent->getID() ? std::string(parent->getID()) : std::string();
         }
 
-        if (name.length())
+        if (parent_name.length())
         {
             // make sure that index won't mix up with pre-named lod extensions
-            size_t ext_pos = getSuffixPosition(name);
+            size_t ext_pos = getSuffixPosition(parent_name);
 
             if (ext_pos == -1)
             {
-                return name + index_string;
+                return parent_name + index_string;
             }
             else
             {
-                return name.insert(ext_pos, index_string);
+                return parent_name.insert(ext_pos, index_string);
             }
         }
     }
@@ -2703,7 +2701,7 @@ std::string LLDAELoader::getLodlessLabel(daeElement *element)
 LLColor4 LLDAELoader::getDaeColor(daeElement* element)
 {
     LLColor4 value;
-    domCommon_color_or_texture_type_complexType::domColor* color =
+    auto* color =
     daeSafeCast<domCommon_color_or_texture_type_complexType::domColor>(element->getDescendant("color"));
     if (color && color->getValue().getCount() >= 4)
     {
@@ -2766,9 +2764,8 @@ bool LLDAELoader::addVolumeFacesFromDomMesh(LLModel* pModel,domMesh* mesh, LLSD&
     // This is maybe not as good as LLModel::generateNormals, but generateNormals will optimize and change
     // the model, which can be okay if the user triggers it knowingly.
     LLVolume::face_list_t& vol_faces = pModel->getVolumeFaces();
-    for(LLVolume::face_list_t::iterator itr = vol_faces.begin(); itr != vol_faces.end(); ++itr )
+    for (auto& face : vol_faces)
     {
-        LLVolumeFace &face = *itr;
         if( face.mNormals || !face.mIndices || face.mNumIndices%3 )
             continue;
 
@@ -2782,7 +2779,7 @@ bool LLDAELoader::addVolumeFacesFromDomMesh(LLModel* pModel,domMesh* mesh, LLSD&
             LLVector4a v1( face.mPositions[ face.mIndices[ i+1 ] ] );
             LLVector4a v2( face.mPositions[ face.mIndices[ i+2 ] ] );
 
-            LLVector4a vNormal;
+            LLVector4a vNormal{};
             v2.sub( v1 );
             v1.sub( v0 );
             vNormal.setCross3( v1, v2 );
@@ -2812,7 +2809,7 @@ bool LLDAELoader::loadModelsFromDomMesh(domMesh* mesh, std::vector<LLModel*>& mo
 
     models_out.clear();
 
-    LLModel* ret = new LLModel(volume_params, 0.f);
+    auto* ret = new LLModel(volume_params, 0.f);
 
     std::string model_name = getLodlessLabel(mesh);
     // <FS:Beq> Support altenate LOD naming conventions
@@ -2882,7 +2879,7 @@ bool LLDAELoader::loadModelsFromDomMesh(domMesh* mesh, std::vector<LLModel*>& mo
         //
         if (volume_faces)
         {
-            LLModel* next = new LLModel(volume_params, 0.f);
+            auto* next = new LLModel(volume_params, 0.f);
             next->mSubmodelID = ++submodelID;
             // <FS:Beq> configurable lod suffixes
             // next->mLabel = model_name + (char)((int)'a' + next->mSubmodelID) + lod_suffix[mLod];

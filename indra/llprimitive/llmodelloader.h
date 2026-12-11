@@ -34,10 +34,10 @@
 
 class LLJoint;
 
-typedef std::map<std::string, LLMatrix4> JointTransformMap;
-typedef std::map<std::string, LLMatrix4>::iterator JointTransformMapIt;
-typedef std::map<std::string, std::string, std::less<>> JointMap;
-typedef std::deque<std::string> JointNameSet;
+using JointTransformMap = std::map<std::string, LLMatrix4>;
+using JointTransformMapIt = std::map<std::string, LLMatrix4>::iterator;
+using JointMap = std::map<std::string, std::string, std::less<>>;
+using JointNameSet = std::deque<std::string>;
 
 const S32 SLM_SUPPORTED_VERSION = 3;
 const S32 NUM_LOD = 4;
@@ -50,34 +50,34 @@ class LLModelLoader : public LLThread
 {
 public:
 
-    typedef std::map<std::string, LLImportMaterial> material_map;
-    typedef std::vector<LLPointer<LLModel>> model_list;
-    typedef std::vector<LLModelInstance> model_instance_list;
-    typedef std::map<LLMatrix4, model_instance_list> scene;
+    using material_map = std::map<std::string, LLImportMaterial>;
+    using model_list = std::vector<LLPointer<LLModel>>;
+    using model_instance_list = std::vector<LLModelInstance>;
+    using scene = std::map<LLMatrix4, model_instance_list>;
 
     // Callback with loaded model data and loaded LoD
     //
-    typedef std::function<void (scene&, model_list&, S32, void*)> load_callback_t;
+    using load_callback_t = std::function<void (scene&, model_list&, S32, void*)>;
 
     // Function to provide joint lookup by name
     // (within preview avi skeleton, for example)
     //
-    typedef std::function<LLJoint* (const std::string&, void*)> joint_lookup_func_t;
+    using joint_lookup_func_t = std::function<LLJoint* (const std::string&, void*)>;
 
     // Func to load and associate material with all it's textures,
     // returned value is the number of textures loaded
     // intentionally non-const so func can modify material to
     // store platform-specific data
     //
-    typedef std::function<U32 (LLImportMaterial&, void*)> texture_load_func_t;
+    using texture_load_func_t = std::function<U32 (LLImportMaterial&, void*)>;
 
     // Callback to inform client of state changes
     // during loading process (errors will be reported
     // as state changes here as well)
     //
-    typedef std::function<void (U32, void*)> state_callback_t;
+    using state_callback_t = std::function<void (U32, void*)>;
 
-    typedef enum
+    enum eLoadState
     {
         STARTING = 0,
         READING_FILE,
@@ -98,26 +98,26 @@ public:
         ERROR_LOD_MODEL_MISMATCH, // <FS:Beq/> clean up and improve error reporting
         ERROR_HIGH_LOD_MODEL_MISSING, // <FS:Beq/> clean up and improve error reporting
         ERROR_MODEL // this error should always be last in this list, error code is passed as ERROR_MODEL+error_code
-    } eLoadState;
+    };
 
-    U32 mState;
+    U32 mState{};
     std::string mFilename;
 
     S32 mLod;
 
     LLMatrix4 mTransform;
-    bool mFirstTransform;
+    bool mFirstTransform{true};
     LLVector3 mExtents[2];
 
-    bool mTrySLM;
-    bool mCacheOnlyHitIfRigged; // ignore cached SLM if it does not contain rig info (and we want rig info)
-    bool mTexturesNeedScaling;
+    bool mTrySLM{false};
+    bool mCacheOnlyHitIfRigged{false}; // ignore cached SLM if it does not contain rig info (and we want rig info)
+    bool mTexturesNeedScaling{false};
 
     model_list      mModelList;
     // The scene is pretty much what ends up getting loaded for upload.  Basically assign things to this guy if you want something uploaded.
     scene               mScene;
 
-    typedef std::queue<LLPointer<LLModel> > model_queue;
+    using model_queue = std::queue<LLPointer<LLModel> >;
 
     //queue of models that need a physics rep
     model_queue mPhysicsQ;
@@ -184,10 +184,10 @@ public:
     //Determines if a rig is suitable for upload
     bool isRigSuitableForJointPositionUpload( const std::vector<std::string> &jointListFromAsset );
 
-    const bool isRigValidForJointPositionUpload( void ) const { return mRigValidJointUpload; }
+    const bool isRigValidForJointPositionUpload( ) const { return mRigValidJointUpload; }
     void setRigValidForJointPositionUpload( bool rigValid ) { mRigValidJointUpload = rigValid; }
 
-    const bool isLegacyRigValid(void) const { return mLegacyRigFlags == 0; }
+    const bool isLegacyRigValid() const { return mLegacyRigFlags == 0; }
     U32 getLegacyRigFlags() const { return mLegacyRigFlags; }
     void setLegacyRigFlags( U32 rigFlags ) { mLegacyRigFlags = rigFlags; }
 
@@ -196,7 +196,7 @@ public:
     //-----------------------------------------------------------------------------
     bool isNodeAJoint(const char* name)
     {
-        return name != NULL && mJointMap.find(name) != mJointMap.end();
+        return name != nullptr && mJointMap.find(name) != mJointMap.end();
     }
 
     const LLSD logOut() const { return mWarningsArray; }
@@ -210,12 +210,12 @@ protected:
     LLModelLoader::state_callback_t     mStateCallback;
     void*                               mOpaqueData;
 
-    bool        mRigValidJointUpload;
-    U32         mLegacyRigFlags;
+    bool        mRigValidJointUpload{true};
+    U32         mLegacyRigFlags{0};
     U32         mGeneratedModelLimit; // Attempt to limit amount of generated submodels
 
-    bool        mNoNormalize;
-    bool        mNoOptimize;
+    bool        mNoNormalize{false};
+    bool        mNoOptimize{false};
 
     JointTransformMap   mJointTransformMap;
 

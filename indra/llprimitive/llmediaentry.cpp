@@ -78,27 +78,12 @@ const char* LLMediaEntry::PERMS_CONTROL_KEY     = MEDIA_PERMS_CONTROL_KEY_STR;
 
 // Constructor(s)
 LLMediaEntry::LLMediaEntry() :
-    mAltImageEnable(false),
-    mControls(STANDARD),
     mCurrentURL(""),
-    mHomeURL(""),
-    mAutoLoop(false),
-    mAutoPlay(false),
-    mAutoScale(false),
-    mAutoZoom(false),
-    mFirstClickInteract(false),
-    mWidthPixels(0),
-    mHeightPixels(0),
-    mWhiteListEnable(false),
-    // mWhiteList
-    mPermsInteract(PERM_ALL),
-    mPermsControl(PERM_ALL),
-    mMediaIDp(NULL)
+    mHomeURL("")
 {
 }
 
-LLMediaEntry::LLMediaEntry(const LLMediaEntry &rhs) :
-    mMediaIDp(NULL)
+LLMediaEntry::LLMediaEntry(const LLMediaEntry &rhs)
 {
     // "general" fields
     mAltImageEnable = rhs.mAltImageEnable;
@@ -124,7 +109,7 @@ LLMediaEntry::LLMediaEntry(const LLMediaEntry &rhs) :
 
 LLMediaEntry::~LLMediaEntry()
 {
-    if (NULL != mMediaIDp)
+    if (nullptr != mMediaIDp)
     {
         delete mMediaIDp;
     }
@@ -158,9 +143,9 @@ void LLMediaEntry::asLLSD(LLSD& sd) const
     // "security" fields
     sd[WHITELIST_ENABLE_KEY] = mWhiteListEnable;
     sd.erase(WHITELIST_KEY);
-    for (U32 i=0; i<mWhiteList.size(); i++)
+    for (const auto& pattern : mWhiteList)
     {
-        sd[WHITELIST_KEY].append(mWhiteList[i]);
+        sd[WHITELIST_KEY].append(pattern);
     }
 
     // "permissions" fields
@@ -359,8 +344,8 @@ U32 LLMediaEntry::setWhiteList( const std::vector<std::string> &whitelist )
     size_t size = 0;
     U32 count = 0;
     // First count to make sure the size constraint is not violated
-    std::vector<std::string>::const_iterator iter = whitelist.begin();
-    std::vector<std::string>::const_iterator end = whitelist.end();
+    auto iter = whitelist.begin();
+    auto end = whitelist.end();
     for ( ; iter < end; ++iter)
     {
         const std::string &entry = (*iter);
@@ -400,8 +385,8 @@ U32 LLMediaEntry::setWhiteList( const LLSD &whitelist )
         size_t size = 0;
         U32 count = 0;
         // First check to make sure the size and count constraints are not violated
-        LLSD::array_const_iterator iter = whitelist.beginArray();
-        LLSD::array_const_iterator end = whitelist.endArray();
+        auto iter = whitelist.beginArray();
+        auto end = whitelist.endArray();
         for ( ; iter < end; ++iter)
         {
             const std::string &entry = (*iter).asString();
@@ -503,14 +488,13 @@ bool LLMediaEntry::checkUrlAgainstWhitelist(const std::string& url,
 
         // Case insensitive: the reason why we toUpper both this and the
         // filter
-        std::string candidate_url = url;
         // Use lluri to see if there is a path part in the candidate URL.  No path?  Assume "/"
-        LLURI candidate_uri(candidate_url);
-        std::vector<std::string>::const_iterator iter = whitelist.begin();
-        std::vector<std::string>::const_iterator end = whitelist.end();
+        LLURI candidate_uri(url);
+        auto iter = whitelist.begin();
+        auto end = whitelist.end();
         for ( ; iter < end; ++iter )
         {
-            std::string filter = *iter;
+            const std::string& filter = *iter;
 
             LLURI filter_uri(filter);
             bool scheme_passes = pattern_match( candidate_uri.scheme(), filter_uri.scheme() );
@@ -606,7 +590,7 @@ U32 LLMediaEntry::setHeightPixels(U16 height)
 const LLUUID &LLMediaEntry::getMediaID() const
 {
     // Lazily generate media ID
-    if (NULL == mMediaIDp)
+    if (nullptr == mMediaIDp)
     {
         mMediaIDp = new LLUUID();
         mMediaIDp->generate();

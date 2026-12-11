@@ -34,6 +34,7 @@
 #include "lluuid.h"
 #include "hbxxh.h"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <map>
@@ -60,7 +61,7 @@ public:
     // as a minified JSON string
     static constexpr size_t MAX_ASSET_LENGTH = 2048;
     static const std::array<std::string, 2> ACCEPTED_ASSET_VERSIONS;
-    static bool isAcceptedVersion(const std::string& version) { return std::find(ACCEPTED_ASSET_VERSIONS.cbegin(), ACCEPTED_ASSET_VERSIONS.cend(), version) != ACCEPTED_ASSET_VERSIONS.cend(); }
+    static bool isAcceptedVersion(const std::string& version) { return std::ranges::find(ACCEPTED_ASSET_VERSIONS, version) != ACCEPTED_ASSET_VERSIONS.cend(); }
 
     struct TextureTransform
     {
@@ -264,12 +265,12 @@ public:
     //       volumes.
     // See also LLPanelRegionTerrainInfo::validateMaterials
     // These fields are local to viewer and are a part of local bitmap support
-    typedef std::map<LLUUID, LLUUID> local_tex_map_t;
+    using local_tex_map_t = std::map<LLUUID, LLUUID>;
     local_tex_map_t mTrackingIdToLocalTexture;
 
     // Used to store a digest of mTrackingIdToLocalTexture when the latter is
     // not empty, or zero otherwise. HB
-    U64 mLocalTexDataDigest;
+    U64 mLocalTexDataDigest{};
 
     std::array<LLUUID, GLTF_TEXTURE_INFO_COUNT> mTextureId;
     std::array<TextureTransform, GLTF_TEXTURE_INFO_COUNT> mTextureTransform;
@@ -283,7 +284,7 @@ public:
     F32 mRoughnessFactor;
     F32 mAlphaCutoff;
 
-    AlphaMode mAlphaMode;
+    AlphaMode mAlphaMode{ALPHA_MODE_OPAQUE};
 
     bool mDoubleSided = false;
 

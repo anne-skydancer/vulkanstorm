@@ -121,7 +121,7 @@ public:
     };
 
 public:
-    U16 mType;
+    U16 mType{};
     virtual ~LLNetworkData() = default;
     virtual bool pack(LLDataPacker &dp) const = 0;
     virtual bool unpack(LLDataPacker &dp) = 0;
@@ -408,6 +408,7 @@ public:
 // more obvious. This should be refactored to remove the duplication, at which
 // point we can fix the names as well.
 // - Vir
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the parser fills what it uses, and zeroing about 4.8 KB for every object update would be pure cost
 struct LLTEContents
 {
     static const U32 MAX_TES = 45;
@@ -469,7 +470,6 @@ public:
     virtual bool setVolume(const LLVolumeParams &volume_params, const S32 detail, bool unique_volume = false);
 
     // Modify texture entry properties
-    inline bool validTE(const U8 te_num) const;
     LLTextureEntry* getTE( const U8 te_num ) const;
     LLTextureEntry& getTEref( const U8 te_num ) const;
 
@@ -573,7 +573,6 @@ public:
     inline bool isAvatar() const;
     inline bool isSittingAvatar() const;
     inline bool isSittingAvatarOnGround() const;
-    inline bool hasBumpmap() const  { return mNumBumpmapTEs > 0;}
 
     void setFlags(U32 flags) { mMiscFlags = flags; }
     void addFlags(U32 flags) { mMiscFlags |= flags; }
@@ -591,9 +590,6 @@ public:
     inline static bool isPrimitive(const LLPCode pcode);
     inline static bool isApp(const LLPCode pcode);
 
-private:
-    void updateNumBumpmap(const U8 index, const U8 bump);
-
 protected:
     LLPCode             mPrimitiveCode;     // Primitive code
     LLVector3           mVelocity;          // how fast are we moving?
@@ -602,9 +598,7 @@ protected:
     LLPointer<LLVolume> mVolumep;
     LLPrimTextureList   mTextureList;       // list of texture GUIDs, scales, offsets
     U8                  mMaterial;          // Material code
-    U8                  mNumTEs;            // # of faces on the primitve
-    U8                  mNumBumpmapTEs;     // number of bumpmap TEs.
-    U32                 mMiscFlags;         // home for misc bools
+    U32                 mMiscFlags{0};         // home for misc bools
 
 public:
     static LLVolumeMgr* sVolumeManager;
@@ -800,11 +794,6 @@ void LLPrimitive::setAcceleration(const F32 x, const F32 y, const F32 z)
     }
 }
 #endif // CHECK_FOR_FINITE
-
-inline bool LLPrimitive::validTE(const U8 te_num) const
-{
-    return (mNumTEs && te_num < mNumTEs);
-}
 
 #endif
 

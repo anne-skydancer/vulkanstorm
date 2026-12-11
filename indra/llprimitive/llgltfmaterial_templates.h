@@ -57,7 +57,6 @@ template<typename T>
 void LLGLTFMaterial::setFromTexture(const tinygltf::Model& model, const T& texture_info, TextureInfo texture_info_id)
 {
     setFromTexture(model, texture_info, mTextureId[texture_info_id], mTextureTransform[texture_info_id]);
-    const std::string uri = gltf_get_texture_image(model, texture_info);
 }
 
 // static

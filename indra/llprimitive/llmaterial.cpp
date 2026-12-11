@@ -94,21 +94,14 @@ template<> LLUUID getMaterialField(const LLSD& data, const std::string& field, c
 const LLMaterial LLMaterial::null;
 
 LLMaterial::LLMaterial()
-    : mNormalOffsetX(0.0f)
-    , mNormalOffsetY(0.0f)
-    , mNormalRepeatX(1.0f)
+    : mNormalRepeatX(1.0f)
     , mNormalRepeatY(1.0f)
-    , mNormalRotation(0.0f)
-    , mSpecularOffsetX(0.0f)
-    , mSpecularOffsetY(0.0f)
     , mSpecularRepeatX(1.0f)
     , mSpecularRepeatY(1.0f)
-    , mSpecularRotation(0.0f)
     , mSpecularLightColor(LLMaterial::DEFAULT_SPECULAR_LIGHT_COLOR)
     , mSpecularLightExponent(LLMaterial::DEFAULT_SPECULAR_LIGHT_EXPONENT)
     , mEnvironmentIntensity(LLMaterial::DEFAULT_ENV_INTENSITY)
     , mDiffuseAlphaMode(LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
-    , mAlphaMaskCutoff(0)
 {
 }
 

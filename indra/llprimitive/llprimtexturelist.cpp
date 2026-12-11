@@ -54,9 +54,7 @@ LLTextureEntry* LLPrimTextureList::newTextureEntry()
     return (*sNewTextureEntryCallback)();
 }
 
-LLPrimTextureList::LLPrimTextureList()
-{
-}
+LLPrimTextureList::LLPrimTextureList() = default;
 
 // virtual
 LLPrimTextureList::~LLPrimTextureList()
@@ -66,11 +64,11 @@ LLPrimTextureList::~LLPrimTextureList()
 
 void LLPrimTextureList::clear()
 {
-    texture_list_t::iterator itr = mEntryList.begin();
+    auto itr = mEntryList.begin();
     while (itr != mEntryList.end())
     {
         delete (*itr);
-        (*itr) = NULL;
+        (*itr) = nullptr;
         ++itr;
     }
     mEntryList.clear();
@@ -179,7 +177,7 @@ LLTextureEntry* LLPrimTextureList::getTexture(const U8 index) const
     {
         return mEntryList[index];
     }
-    return NULL;
+    return nullptr;
 }
 
 LLTextureEntry& LLPrimTextureList::getTextureRef( const U8 index ) const
@@ -385,7 +383,7 @@ S32 LLPrimTextureList::setMaterialID(const U8 index, const LLMaterialID& pMateri
     return TEM_CHANGE_NONE;
 }
 
-S32 LLPrimTextureList::setMaterialParams(const U8 index, const LLMaterialPtr pMaterialParams)
+S32 LLPrimTextureList::setMaterialParams(const U8 index, const LLMaterialPtr& pMaterialParams)
 {
     if (index < mEntryList.size())
     {
@@ -401,7 +399,7 @@ LLMaterialPtr LLPrimTextureList::getMaterialParams(const U8 index)
         return mEntryList[index]->getMaterialParams();
     }
 
-    return LLMaterialPtr();
+    return {};
 }
 
 S32 LLPrimTextureList::size() const
@@ -451,7 +449,7 @@ void LLPrimTextureList::setSize(S32 new_size)
 
 void LLPrimTextureList::setAllIDs(const LLUUID& id)
 {
-    texture_list_t::iterator itr = mEntryList.begin();
+    auto itr = mEntryList.begin();
     while (itr != mEntryList.end())
     {
         (*itr)->setID(id);

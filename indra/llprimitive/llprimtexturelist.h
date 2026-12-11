@@ -39,7 +39,7 @@ class LLMaterialID;
 
 // this is a list of LLTextureEntry*'s because in practice the list's elements
 // are of some derived class: LLFooTextureEntry
-typedef std::vector<LLTextureEntry*> texture_list_t;
+using texture_list_t = std::vector<LLTextureEntry*>;
 
 class LLPrimTextureList
 {
@@ -106,7 +106,7 @@ public:
     S32 setMediaFlags(const U8 index, const U8 media_flags);
     S32 setGlow(const U8 index, const F32 glow);
     S32 setMaterialID(const U8 index, const LLMaterialID& pMaterialID);
-    S32 setMaterialParams(const U8 index, const LLMaterialPtr pMaterialParams);
+    S32 setMaterialParams(const U8 index, const LLMaterialPtr& pMaterialParams);
 
     LLMaterialPtr getMaterialParams(const U8 index);
 

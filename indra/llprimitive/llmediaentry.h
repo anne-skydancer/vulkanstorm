@@ -195,27 +195,27 @@ private:
 
 private:
      // "general" fields
-    bool mAltImageEnable;
-    MediaControls mControls;
+    bool mAltImageEnable{false};
+    MediaControls mControls{STANDARD};
     std::string mCurrentURL;
     std::string mHomeURL;
-    bool mAutoLoop;
-    bool mAutoPlay;
-    bool mAutoScale;
-    bool mAutoZoom;
-    bool mFirstClickInteract;
-    U16 mWidthPixels;
-    U16 mHeightPixels;
+    bool mAutoLoop{false};
+    bool mAutoPlay{false};
+    bool mAutoScale{false};
+    bool mAutoZoom{false};
+    bool mFirstClickInteract{false};
+    U16 mWidthPixels{0};
+    U16 mHeightPixels{0};
 
     // "security" fields
-    bool mWhiteListEnable;
+    bool mWhiteListEnable{false};
     std::vector<std::string> mWhiteList;
 
     // "permissions" fields
-    U8 mPermsInteract;
-    U8 mPermsControl;
+    U8 mPermsInteract{PERM_ALL};
+    U8 mPermsControl{PERM_ALL};
 
-    mutable LLUUID *mMediaIDp;            // temporary id assigned to media on the viewer
+    mutable LLUUID *mMediaIDp{nullptr};            // temporary id assigned to media on the viewer
 };
 
 #endif

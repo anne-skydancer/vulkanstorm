@@ -32,6 +32,7 @@
 #include "v4math.h"
 #include "m4math.h"
 #include <queue>
+#include <utility>
 
 #include <boost/align/aligned_allocator.hpp>
 
@@ -40,7 +41,7 @@
 class daeElement;
 class domMesh;
 
-#define MAX_MODEL_FACES 8
+enum { MAX_MODEL_FACES = 8 };
 
 LL_ALIGN_PREFIX(16)
 class LLMeshSkinInfo : public LLRefCount
@@ -58,7 +59,7 @@ public:
     LLUUID mMeshID;
     std::vector<std::string> mJointNames;
     mutable std::vector<S32> mJointNums;
-    typedef std::vector<LLMatrix4a> matrix_list_t;
+    using matrix_list_t = std::vector<LLMatrix4a>;
     matrix_list_t mInvBindMatrix;
 
     // bones/joints position overrides
@@ -102,8 +103,8 @@ public:
 
     //convex_hull_decomposition is a vector of convex hulls
     //each convex hull is a set of points
-    typedef std::vector<std::vector<LLVector3> > convex_hull_decomposition;
-    typedef std::vector<LLVector3> hull;
+    using convex_hull_decomposition = std::vector<std::vector<LLVector3> >;
+    using hull = std::vector<LLVector3>;
 
     class PhysicsMesh
     {
@@ -111,7 +112,7 @@ public:
         std::vector<LLVector3> mPositions;
         std::vector<LLVector3> mNormals;
 
-        ~PhysicsMesh() {}
+        ~PhysicsMesh() = default;
 
         void clear()
         {
@@ -136,9 +137,9 @@ public:
     class Decomposition
     {
     public:
-        Decomposition() { }
+        Decomposition() = default;
         Decomposition(LLSD& data);
-        ~Decomposition() { }
+        ~Decomposition() = default;
         void fromLLSD(LLSD& data);
         LLSD asLLSD() const;
         bool hasHullList() const;
@@ -212,20 +213,17 @@ public:
     void sortVolumeFacesByMaterialName();
     void normalizeVolumeFaces();
     void normalizeVolumeFacesAndWeights();
-    void trimVolumeFacesToSize(U32 new_count = LL_SCULPT_MESH_MAX_FACES, LLVolume::face_list_t* remainder = NULL);
+    void trimVolumeFacesToSize(U32 new_count = LL_SCULPT_MESH_MAX_FACES, LLVolume::face_list_t* remainder = nullptr);
     void remapVolumeFaces();
     void optimizeVolumeFaces();
     void offsetMesh( const LLVector3& pivotPoint );
     void getNormalizedScaleTranslation(LLVector3& scale_out, LLVector3& translation_out) const;
     LLVector3 getTransformedCenter(const LLMatrix4& mat);
 
-    //reorder face list based on mMaterialList in this and reference so
-    //order matches that of reference (material ordering touchup)
-    // bool matchMaterialOrder(LLModel* ref, int& refFaceCnt, int& modelFaceCnt ); // <FS:Beq/> FIRE-30965 error handling improvements (function relocated)
     bool isMaterialListSubset( LLModel* ref );
     bool needToAddFaces( LLModel* ref, int& refFaceCnt, int& modelFaceCnt );
 
-    typedef std::vector<std::string> material_list;
+    using material_list = std::vector<std::string>;
 
     material_list mMaterialList;
 
@@ -288,8 +286,8 @@ public:
 
     //map of positions to skin weights --- mSkinWeights[pos].mV[0..4] == <joint_index>.<weight>
     //joint_index corresponds to mJointList
-    typedef std::vector<JointWeight> weight_list;
-    typedef std::map<LLVector3, weight_list > weight_map;
+    using weight_list = std::vector<JointWeight>;
+    using weight_map = std::map<LLVector3, weight_list >;
     weight_map mSkinWeights;
 
     //get list of weight influences closest to given position
@@ -303,7 +301,7 @@ public:
     LLVector3 mNormalizedScale;
     LLVector3 mNormalizedTranslation;
 
-    float   mPelvisOffset;
+    float   mPelvisOffset{ 0.0f };
     // convex hull decomposition
     S32 mDecompID;
 
@@ -321,15 +319,15 @@ public:
 
     Decomposition mPhysics;
 
-    EModelStatus mStatus ;
+    EModelStatus mStatus{NO_ERRORS} ;
 
     // A model/object can only have 8 faces, spillover faces will
     // be moved to new model/object and assigned a submodel id.
-    int mSubmodelID;
+    int mSubmodelID{0};
 } LL_ALIGN_POSTFIX(16);
 
-typedef std::vector<LLPointer<LLModel> >    model_list;
-typedef std::queue<LLPointer<LLModel> > model_queue;
+using model_list = std::vector<LLPointer<LLModel> >;
+using model_queue = std::queue<LLPointer<LLModel> >;
 
 class LLModelMaterialBase
 {
@@ -338,10 +336,9 @@ public:
     std::string mDiffuseMapLabel;
     std::string mBinding;
     LLColor4        mDiffuseColor;
-    bool            mFullbright;
+    bool            mFullbright{false};
 
     LLModelMaterialBase()
-        : mFullbright(false)
     {
         mDiffuseColor.set(1,1,1,1);
     }
@@ -377,7 +374,7 @@ protected:
     // ref counting.
 };
 
-typedef std::map<std::string, LLImportMaterial> material_map;
+using material_map = std::map<std::string, LLImportMaterial>;
 
 class LLModelInstanceBase
 {
@@ -389,27 +386,27 @@ public:
     LLMatrix4 mTransform;
     material_map mMaterial;
 
-    LLModelInstanceBase(LLModel* model, const LLMatrix4& transform, const material_map& materials)
-        : mModel(model), mTransform(transform), mMaterial(materials)
+    LLModelInstanceBase(LLModel* model, const LLMatrix4& transform, material_map materials)
+        : mModel(model), mTransform(transform), mMaterial(std::move(materials))
     {
     }
 
     LLModelInstanceBase()
-        : mModel(NULL)
+        : mModel(nullptr)
     {
     }
 
     virtual ~LLModelInstanceBase()
     {
-        mModel = NULL;
-        for (int j = 0; j < LLModel::NUM_LODS; ++j)
+        mModel = nullptr;
+        for (auto& lod : mLOD)
         {
-            mLOD[j] = NULL;
+            lod = nullptr;
         }
     };
 };
 
-typedef std::vector<LLModelInstanceBase> model_instance_list;
+using model_instance_list = std::vector<LLModelInstanceBase>;
 
 class LLModelInstance : public LLModelInstanceBase
 {
@@ -418,15 +415,15 @@ public:
     LLUUID mMeshID;
     S32 mLocalMeshID;
 
-    LLModelInstance(LLModel* model, const std::string& label, const LLMatrix4& transform, const material_map& materials)
-        : LLModelInstanceBase(model, transform, materials), mLabel(label)
+    LLModelInstance(LLModel* model, std::string label, const LLMatrix4& transform, const material_map& materials)
+        : LLModelInstanceBase(model, transform, materials), mLabel(std::move(label))
     {
         mLocalMeshID = -1;
     }
 
     LLModelInstance(LLSD& data);
 
-    ~LLModelInstance() {}
+    ~LLModelInstance() override = default;
 
     LLSD asLLSD();
 };
