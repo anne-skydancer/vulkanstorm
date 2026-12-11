@@ -95,6 +95,7 @@ Base run 48884037378: clang-tidy 596, MSVC 3, ASan 1, TSan 16. Run 48889760250 o
   that only log, `unhandled-self-assignment` on `HttpStatus` (now `= default`), and a dead store.
 - TSan: the remaining reports are all in llcommon, reached from llcorehttp's tests: the `LLSD` object counter
   (`sLLSDNetObjects`, a plain `int` incremented by every `LLSD` constructor and destructor, in `HttpStatus::Details`),
-  `totalTime()`'s static timer info, and `LLMutex::lock()`. They are left for the llcommon follow-up; the one in
-  llcorehttp (`HttpService::isStopped()`) is fixed. The same reports are in the llcorehttp baseline until then.
-
+  `totalTime()`'s static timer info, and `LLMutex::lock()`. They are real; they are left for the llcommon follow-up.
+  The set varied between runs on the same code (13 and 15 reports), so a count baseline could not hold them:
+  `.github/analysis/suppressions/llcorehttp-tsan.txt` suppresses those llcommon functions, with the reason beside each
+  entry, and is to be removed when llcommon is fixed. The one race in llcorehttp (`HttpService::isStopped()`) is fixed.
