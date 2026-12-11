@@ -43,7 +43,9 @@
 #include "lldatapacker.h"
 #include "llcontrol.h"
 
+#include <algorithm>
 #include <cstring>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <type_traits>
@@ -522,5 +524,111 @@ namespace tut
         delete first;
         ensure("a destroyed entry leaves the set", render_b->entries.empty());
         delete second;
+    }
+
+    // The DAE loader's model order: submodel ID first, then the label without regard to case.
+    template<> template<>
+    void primitive_safety_object::test<21>()
+    {
+        auto make = [](const char* label, int submodel)
+        {
+            LLPointer<LLModel> model = new LLModel(LLVolumeParams(), 0.f);
+            model->mLabel = label;
+            model->mSubmodelID = submodel;
+            return model;
+        };
+        LLModelSort less;
+
+        // The pair the old rule ordered both ways is now ordered one way only.
+        LLPointer<LLModel> chair = make("Chair", 0);
+        LLPointer<LLModel> benchb = make("Benchb", 1);
+        ensure("submodel 0 before submodel 1", less(chair, benchb));
+        ensure("asymmetric", !less(benchb, chair));
+        ensure("irreflexive (a)", !less(chair, chair));
+        ensure("irreflexive (b)", !less(benchb, benchb));
+
+        // The old rule, as an oracle: it orders this pair both ways, which is the bug.
+        auto old_rule = [](const LLPointer<LLModel>& a, const LLPointer<LLModel>& b)
+        {
+            return a->mSubmodelID < b->mSubmodelID || LLStringUtil::compareInsensitive(a->mLabel, b->mLabel) < 0;
+        };
+        ensure("old rule: Chair < Benchb", old_rule(chair, benchb));
+        ensure("old rule: Benchb < Chair", old_rule(benchb, chair));
+
+        // Labels that differ only in case, with the same submodel, are equivalent.
+        LLPointer<LLModel> chair_lower = make("chair", 0);
+        ensure("case-equal pair: not less", !less(chair, chair_lower));
+        ensure("case-equal pair: not greater", !less(chair_lower, chair));
+
+        // Several objects, some split into submodels (base, 'b', 'c'). The labels are all distinct
+        // without regard to case, so the sorted order is unique.
+        struct entry { const char* label; int submodel; };
+        constexpr entry expected[] = {
+            {"apple", 0}, {"Bench", 0}, {"chair", 0}, {"Table", 0},
+            {"Benchb", 1}, {"chairb", 1}, {"Tableb", 1},
+            {"Benchc", 2}, {"Tablec", 2},
+        };
+        constexpr size_t count = std::size(expected);
+        model_list models;
+        for (const auto& e : expected)
+        {
+            models.push_back(make(e.label, e.submodel));
+        }
+
+        // Every shuffled input order gives the same result.
+        std::mt19937 rng(12345);
+        for (int round = 0; round < 50; ++round)
+        {
+            model_list shuffled = models;
+            std::shuffle(shuffled.begin(), shuffled.end(), rng);
+            std::ranges::sort(shuffled, LLModelSort());
+            for (size_t i = 0; i < count; ++i)
+            {
+                ensure_equals("sorted order", shuffled[i]->mLabel, std::string(expected[i].label));
+            }
+        }
+
+        // The test set: the list above plus the pairs from the cases before it.
+        model_list all = models;
+        all.push_back(chair);
+        all.push_back(chair_lower);
+        all.push_back(benchb);
+
+        // Every pair the old rule ordered consistently (not both ways) is ordered as before.
+        for (const auto& a : all)
+        {
+            for (const auto& b : all)
+            {
+                if (!(old_rule(a, b) && old_rule(b, a)))
+                {
+                    ensure("consistent pair keeps the old order", less(a, b) == old_rule(a, b));
+                }
+            }
+        }
+
+        // Strict weak ordering: irreflexive, asymmetric, transitive, equivalence transitive.
+        auto equivalent = [&less](const LLPointer<LLModel>& a, const LLPointer<LLModel>& b)
+        {
+            return !less(a, b) && !less(b, a);
+        };
+        for (const auto& a : all)
+        {
+            ensure("irreflexive", !less(a, a));
+            for (const auto& b : all)
+            {
+                ensure("asymmetric", !(less(a, b) && less(b, a)));
+                for (const auto& c : all)
+                {
+                    if (less(a, b) && less(b, c))
+                    {
+                        ensure("transitive", less(a, c));
+                    }
+                    if (equivalent(a, b) && equivalent(b, c))
+                    {
+                        ensure("equivalence transitive", equivalent(a, c));
+                    }
+                }
+            }
+        }
     }
 }

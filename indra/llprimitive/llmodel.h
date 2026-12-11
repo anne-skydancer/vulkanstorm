@@ -29,6 +29,7 @@
 
 #include "llpointer.h"
 #include "llvolume.h"
+#include "llstring.h" // after llvolume.h: llstring.h pulls in llformat.h, which needs the earlier includes
 #include "v4math.h"
 #include "m4math.h"
 #include <queue>
@@ -328,6 +329,24 @@ public:
 
 using model_list = std::vector<LLPointer<LLModel> >;
 using model_queue = std::queue<LLPointer<LLModel> >;
+
+// Order of the models of an import: by submodel ID, then by label without regard to case.
+// The DAE loader sorts with it. The old rule was
+// "lhs.submodel < rhs.submodel || compareInsensitive(lhs.label, rhs.label) < 0", which is not a strict weak
+// ordering (submodel 0 "Chair" and submodel 1 "Benchb" were each less than the other), so the sort was undefined.
+// For two models with the same submodel ID, and for any pair the old rule ordered consistently, this gives the
+// same answer.
+struct LLModelSort
+{
+    bool operator()(const LLPointer<LLModel>& lhs, const LLPointer<LLModel>& rhs) const
+    {
+        if (lhs->mSubmodelID != rhs->mSubmodelID)
+        {
+            return lhs->mSubmodelID < rhs->mSubmodelID;
+        }
+        return LLStringUtil::compareInsensitive(lhs->mLabel, rhs->mLabel) < 0;
+    }
+};
 
 class LLModelMaterialBase
 {
