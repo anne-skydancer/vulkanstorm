@@ -135,6 +135,7 @@ const F32   TEXTURE_ROTATION_PACK_FACTOR = ((F32) 0x08000);
 
 struct material_id_type // originally from llrendermaterialtable
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): the body zeroes m_value with memset
     material_id_type()
     {
         memset((void*)m_value, 0, sizeof(m_value));
