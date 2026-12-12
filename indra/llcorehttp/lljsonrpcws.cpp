@@ -598,7 +598,7 @@ LLSD LLJSONRPCConnection::call(const std::string& method, const LLSD& params, Re
             mPendingRequests.erase(id_str);
         }
         LL_WARNS("JSONRPC") << "Failed to send request" << LL_ENDL;
-        return LLSD();
+        return {};
     }
 
     LL_DEBUGS("JSONRPC") << "Sent request: " << method << " with id: " << id.asString() << LL_ENDL;
@@ -815,7 +815,7 @@ LLSD LLJSONRPCServer::handlePing(
     const LLJSONRPCConnection::ptr_t& connection,
     const LLSD& params) const
 {
-    return LLSD("pong");
+    return {"pong"};
 }
 
 LLSD LLJSONRPCServer::handleStatus(
