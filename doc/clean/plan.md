@@ -56,7 +56,8 @@ executor. `HttpCoroutineAdapter` stays with `co_await` calls.
 2. Data and I/O: `llfilesystem`, `llimage` with the J2C back ends (`llimagej2coj`, `llimagej2cneo`), `llxml`,
    `llinventory`, `llprimitive`.
 3. Network: `llcorehttp`, then `llmessage`.
-4. Platform and rendering: `llwindow`, then `llrender`.
+4. Platform: `llwindow`. `llrender` is not in this pass: it is cleaned on its own, as the first proof of concept
+   for the OpenGL code (decided 2026-12-12, see below).
 5. Characters and audio: `llcharacter`, `llappearance`, `llaudio`.
 6. The UI toolkit: `llui`.
 7. `newview` in slices, one branch per area (`clean/newview-<area>`): the render pipeline and draw pools; objects, prims,
@@ -65,6 +66,12 @@ executor. `HttpCoroutineAdapter` stays with `co_await` calls.
    floaters and panels; audio, media and web; RLV/RLVa; the Firestorm and contributor features.
 8. The rest: `llplugin` and `media_plugins`, the crash loggers, `viewer_components`, `llwebrtc`, `llmeshoptimizer`,
    `llphysicsextensionsos`, the test framework (Kakadu's `llkdu` was removed on 2026-12-02, #628).
+
+## llrender on its own (decided 2026-12-12)
+
+The next stretch covers steps 3 to 6 and 8 of the order above: `llmessage`, `llwindow`, `llcharacter`,
+`llappearance`, `llaudio`, `llui` and the rest. `llrender` is taken out of it and done separately, as the first proof
+of concept for cleaning the OpenGL code; its scope and method are decided when it starts.
 
 ## API notes, then an API phase (decided 2026-12-12)
 
