@@ -293,9 +293,10 @@ struct Server_impl
     /**
      * @brief Ask the I/O thread to shut down; callable from any thread
      *
-     * Posting a handler to the io_context is the one thing asio allows from
-     * another thread. Every other asio and websocketpp object is used on the
-     * I/O thread only. Must not be relied on once that thread has exited.
+     * Posting a handler and io_context::stop() are the thread-safe asio calls,
+     * so they are the only asio calls made from another thread. Every other
+     * asio and websocketpp object is used on the I/O thread only. Must not be
+     * relied on once that thread has exited.
      */
     void stop()
     {
@@ -316,8 +317,8 @@ struct Server_impl
      * @brief Close the connections and the acceptor; runs on the I/O thread
      *
      * Sends the close frames and stops listening. With connections open, the
-     * server stops after 100 ms (a peer may never answer the close), in which
-     * time the close handshakes finish; with none it stops at once.
+     * server stops after 100 ms (a peer may never answer the close), while
+     * the close handshakes finish; with none it stops at once.
      */
     void shutdownOnIoThread()
     {
@@ -504,8 +505,7 @@ bool LLWebsocketMgr::WSServer::start()
         LL_PROFILER_SET_THREAD_NAME(mServerName.c_str());
         LL_INFOS("WebSocket") << "WebSocket server thread starting for: " << mServerName << LL_ENDL;
 
-        // Run the controlled server loop that checks the stop flag
-        // Server_impl accesses mShouldStop through the mOwner pointer
+        // Run the I/O loop; shutdownOnIoThread() ends it
         bool success = mImpl->start();
 
         if (!success)
@@ -546,8 +546,9 @@ void LLWebsocketMgr::WSServer::stop()
 
     if (mServerThread.joinable())
     {
-        // The I/O thread should exit promptly once mImpl->stop() returns. If
-        // it doesn't, something on that thread is blocked -- most likely a
+        // The I/O thread should exit promptly once the posted shutdown has run
+        // (up to about 100 ms after the close frames). If it doesn't, something
+        // on that thread is blocked -- most likely a
         // regression reintroducing a cross-thread wait. Warn instead of
         // hanging silently; still join (detaching would use-after-free mImpl).
         LLTimer wait_timer;

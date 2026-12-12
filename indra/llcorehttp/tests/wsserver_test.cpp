@@ -463,7 +463,7 @@ namespace tut
                 TestWSClient client;
                 ensure("client connects", client.connect(port, std::string()));
                 ensure("server sees the connection", waitUntil([&]() { return server->getConnectionCount() == 1; }));
-                // the server stops while the client is still connected
+                // The server stops while the client is still connected
                 manager.removeServer(mName);
                 ensure("server is stopped", !server->isRunning());
                 ensure("client saw the close", waitUntil([&]() { return !client.isOpen(); }));
