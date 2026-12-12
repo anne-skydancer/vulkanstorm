@@ -449,13 +449,19 @@ namespace tut
         LLWebsocketMgr& manager = LLWebsocketMgr::instance();
         for (int round = 0; round < 5; ++round)
         {
-            auto server = std::make_shared<TestWSServer>(mName, mPort, true);
+            // A port of its own for each round: the sockets of the round before may sit in TIME_WAIT.
+            const U16 port = round == 0 ? mPort : unusedPort();
+            if (!port)
+            {
+                skip("no port free to listen on");
+            }
+            auto server = std::make_shared<TestWSServer>(mName, port, true);
             ensure("added", manager.addServer(server));
             ensure("started", manager.startServer(mName));
             if (round % 2 == 0)
             {
                 TestWSClient client;
-                ensure("client connects", client.connect(mPort, std::string()));
+                ensure("client connects", client.connect(port, std::string()));
                 ensure("server sees the connection", waitUntil([&]() { return server->getConnectionCount() == 1; }));
                 // the server stops while the client is still connected
                 manager.removeServer(mName);
