@@ -33,7 +33,8 @@ split by what they can do to behaviour, so that review effort goes where behavio
    ends with the tag `(style)`, for example `llmath: modernize-use-auto (style)`; an untagged commit is not checked. A style commit whose code differs moves to the first pull request and gets a
    full read; the auditor only samples the style pull request for readability.
 
-Both pull requests come from `clean/<subsystem>`; the second is cut after the first has landed. `llcommon` (#612, #613)
+Both pull requests come from `clean/<subsystem>`; the second is cut after the first has landed. The first pull request
+also adds the subsystem's API notes (see "API notes, then an API phase"). `llcommon` (#612, #613)
 predates this rule and mixed the two.
 
 ## Coroutines (decided 2026-11-26)
@@ -64,6 +65,21 @@ executor. `HttpCoroutineAdapter` stays with `co_await` calls.
    floaters and panels; audio, media and web; RLV/RLVa; the Firestorm and contributor features.
 8. The rest: `llplugin` and `media_plugins`, the crash loggers, `viewer_components`, `llwebrtc`, `llmeshoptimizer`,
    `llphysicsextensionsos`, the test framework (Kakadu's `llkdu` was removed on 2026-12-02, #628).
+
+## API notes, then an API phase (decided 2026-12-12)
+
+The cleanup keeps every interface as it is: signatures, ownership and the contracts between libraries do not change
+(the coroutines work is the one exception). An interface whose shape causes bugs is recorded, not changed, in an
+**API notes** section of the subsystem's findings document (`doc/clean/<subsystem>-findings.md`): what the interface
+is, the bug or risk its shape causes, and the callers it reaches. Examples from `llcorehttp`: nothing states which
+thread may destroy a user `HttpHandler`; `LLHttpSDHandler` deletes itself after its reply; `setHeadersOnly(true)` also
+turns off TLS peer verification; `HttpResponse::getTransferStats()` is always empty.
+
+After the bottom-up pass (all of the order below, `newview` included), the API notes become the list for an **API
+phase**, ordered by the bugs each interface causes. It changes only interfaces whose shape causes bugs (ownership,
+thread rules, error reporting, hidden side effects) and converts every caller in the same pull request. It does not
+restyle interfaces for their own sake: the Rust rewrite designs its own APIs, so the C++ phase is worth doing where it
+removes a bug class or makes a contract explicit for the port to match.
 
 ## Inventory (`vkstorm-devel` tip, 2026-11-25)
 
