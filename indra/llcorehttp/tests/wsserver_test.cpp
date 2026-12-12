@@ -435,4 +435,37 @@ namespace tut
         client_c.close();
         manager.removeServer(mName);
     }
+
+    template<> template<>
+    void wsserver_object::test<10>()
+    {
+        set_test_name("a running server, with and without a client, stops and starts again cleanly");
+
+        if (!mPort)
+        {
+            skip("no port free to listen on");
+        }
+
+        LLWebsocketMgr& manager = LLWebsocketMgr::instance();
+        for (int round = 0; round < 5; ++round)
+        {
+            auto server = std::make_shared<TestWSServer>(mName, mPort, true);
+            ensure("added", manager.addServer(server));
+            ensure("started", manager.startServer(mName));
+            if (round % 2 == 0)
+            {
+                TestWSClient client;
+                ensure("client connects", client.connect(mPort, std::string()));
+                ensure("server sees the connection", waitUntil([&]() { return server->getConnectionCount() == 1; }));
+                // the server stops while the client is still connected
+                manager.removeServer(mName);
+                ensure("server is stopped", !server->isRunning());
+            }
+            else
+            {
+                manager.removeServer(mName);
+                ensure("server is stopped", !server->isRunning());
+            }
+        }
+    }
 }

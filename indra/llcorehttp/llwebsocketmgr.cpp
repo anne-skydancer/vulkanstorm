@@ -278,6 +278,13 @@ struct Server_impl
                 }
             }
 
+            // The stop was asked for: every asio and websocketpp object is
+            // used from this thread only, so the shutdown runs here.
+            if (mOwner->mShouldStop)
+            {
+                shutdownOnIoThread();
+            }
+
             LL_INFOS("WebSocket") << "WebSocket server event loop exited cleanly" << LL_ENDL;
             return true;
         }
@@ -298,15 +305,36 @@ struct Server_impl
         }
     }
 
+    /**
+     * @brief Ask the I/O thread to stop; callable from any thread
+     *
+     * Only io_context::stop() is used here, it is the one call that is safe
+     * from another thread. It wakes run_for() at once; the I/O thread then sees
+     * mShouldStop and closes the connections and the acceptor itself.
+     */
     void stop()
     {
-        if (mServer.stopped())
-        {
-            return;
-        }
+        mServer.get_io_service().stop();
+    }
+
+    /**
+     * @brief Close the connections and the acceptor; runs on the I/O thread
+     *
+     * Sends the close frames, stops listening, runs the queued writes for a
+     * moment so the frames go out, then stops the server.
+     */
+    void shutdownOnIoThread()
+    {
         try
         {
-            mServer.stop_listening();
+            mOwner->closeAllConnections(1001, "Server shutting down");
+            websocketpp::lib::error_code ec;
+            mServer.stop_listening(ec);
+
+            // io_context::stop() left the context stopped: restart it to let the
+            // close frames out. Bounded, as a peer may never answer.
+            mServer.get_io_service().restart();
+            mServer.get_io_service().run_for(std::chrono::milliseconds(100));
             mServer.stop();
         }
         catch (const std::exception&)
@@ -502,10 +530,8 @@ void LLWebsocketMgr::WSServer::stop()
 
         mShouldStop = true;
 
-        // Send close frames to all connected clients before stopping the ASIO loop
-        closeAllConnections(1001, "Server shutting down");
-
-        // Stop the websocket server (this will cause the controlled run loop to exit)
+        // Wake the I/O thread: it sends the close frames, closes the acceptor
+        // and leaves its loop (asio objects are used from that thread only).
         mImpl->stop();
     } // Release the lock here
 
