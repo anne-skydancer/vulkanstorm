@@ -232,7 +232,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
         // fails leaves the stream where it was. The end of the data is a
         // valid position (tellg() there must not move the cursor back to the
         // last byte, as the old clamp did).
-        const std::streamoff size(static_cast<std::streamoff>(mBufferArray->size()));
+        const auto size(static_cast<std::streamoff>(mBufferArray->size()));
         std::streamoff pos(0);
 
         switch (way)
@@ -298,7 +298,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
     }
     else if (std::ios_base::out == which)
     {
-        const std::streamoff size(static_cast<std::streamoff>(mBufferArray->size()));
+        const auto size(static_cast<std::streamoff>(mBufferArray->size()));
         std::streamoff pos(0);
 
         switch (way)

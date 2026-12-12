@@ -355,7 +355,7 @@ void HttpOpRequest::visitNotifier(HttpRequest * request)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     if (mUserHandler)
     {
-        HttpResponse * response = new HttpResponse();
+        auto * response = new HttpResponse();
         response->setStatus(mStatus);
         response->setBody(mReplyBody);
         response->setHeaders(mReplyHeaders);
@@ -1189,7 +1189,7 @@ CURLcode HttpOpRequest::curlSslCtxCallback(CURL *curl, void *sslctx, void *userd
 
     if (op->mCallbackSSLVerify)
     {
-        SSL_CTX * ctx = (SSL_CTX *)sslctx;
+        auto * ctx = (SSL_CTX *)sslctx;
         if (op->mReqOptions && op->mReqOptions->getSSLVerifyPeer())
         {
             // verification for ssl certs
@@ -1439,7 +1439,7 @@ void escape_libcurl_debug_data(char * buffer, size_t len, bool scrub, std::strin
     out.reserve(3 * len);
     for (int i(0); i < len; ++i)
     {
-        unsigned char uc(static_cast<unsigned char>(buffer[i]));
+        auto uc(static_cast<unsigned char>(buffer[i]));
 
         if (uc < 32 || uc > 126)
         {
