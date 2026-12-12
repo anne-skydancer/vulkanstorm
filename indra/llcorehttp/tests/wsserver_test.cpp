@@ -439,7 +439,7 @@ namespace tut
     template<> template<>
     void wsserver_object::test<10>()
     {
-        set_test_name("a running server, with and without a client, stops and starts again cleanly");
+        set_test_name("each new server stops cleanly, with and without a client connected");
 
         if (!mPort)
         {
@@ -466,12 +466,14 @@ namespace tut
                 // the server stops while the client is still connected
                 manager.removeServer(mName);
                 ensure("server is stopped", !server->isRunning());
+                ensure("client saw the close", waitUntil([&]() { return !client.isOpen(); }));
             }
             else
             {
                 manager.removeServer(mName);
                 ensure("server is stopped", !server->isRunning());
             }
+            ensure("acceptor closed", !canConnect("127.0.0.1", port));
         }
     }
 }
