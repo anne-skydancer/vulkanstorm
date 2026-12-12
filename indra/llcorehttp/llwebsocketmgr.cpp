@@ -299,7 +299,17 @@ struct Server_impl
      */
     void stop()
     {
-        boost::asio::post(mServer.get_io_service(), [this]() { shutdownOnIoThread(); });
+        try
+        {
+            boost::asio::post(mServer.get_io_service(), [this]() { shutdownOnIoThread(); });
+        }
+        catch (const std::exception&)
+        {
+            // Out of memory for the handler: io_context::stop() is thread-safe too and
+            // still ends the I/O loop, without the close frames.
+            LL_WARNS("WebSocket") << "Could not post the WebSocket server shutdown" << LL_ENDL;
+            mServer.get_io_service().stop();
+        }
     }
 
     /**
