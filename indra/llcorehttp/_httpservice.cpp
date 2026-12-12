@@ -82,7 +82,7 @@ void HttpService::parkForMainThread(std::shared_ptr<void> object)
 {
     if (object && sOnWorkerThread && sInstance)
     {
-        std::lock_guard<std::mutex> lock(sInstance->mParkedMutex);
+        std::scoped_lock lock(sInstance->mParkedMutex);
         sInstance->mParked.push_back(std::move(object));
         sInstance->mHasParked.store(true, std::memory_order_release);
     }
@@ -96,7 +96,7 @@ void HttpService::releaseParked()
     }
     std::vector< std::shared_ptr<void> > parked;
     {
-        std::lock_guard<std::mutex> lock(mParkedMutex);
+        std::scoped_lock lock(mParkedMutex);
         parked.swap(mParked);
         mHasParked.store(false, std::memory_order_release);
     }
@@ -106,7 +106,7 @@ void HttpService::releaseParked()
 
 size_t HttpService::parkedCount()
 {
-    std::lock_guard<std::mutex> lock(mParkedMutex);
+    std::scoped_lock lock(mParkedMutex);
     return mParked.size();
 }
 
