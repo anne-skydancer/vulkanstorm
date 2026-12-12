@@ -134,19 +134,19 @@ HttpOpRequest::HttpOpRequest()
     : HttpOperation(),
       mProcFlags(0U),
       mReqMethod(HOR_GET),
-      mReqBody(NULL),
+      mReqBody(nullptr),
       mReqOffset(0),
       mReqLength(0),
       mReqHeaders(),
       mReqOptions(),
       mCurlActive(false),
-      mCurlHandle(NULL),
-      mCurlService(NULL),
-      mCurlHeaders(NULL),
+      mCurlHandle(nullptr),
+      mCurlService(nullptr),
+      mCurlHeaders(nullptr),
       mCurlBodyPos(0),
-      mCurlTemp(NULL),
+      mCurlTemp(nullptr),
       mCurlTempLen(0),
-      mReplyBody(NULL),
+      mReplyBody(nullptr),
       mDecodeReply(false),
       mReplyOffset(0),
       mReplyLength(0),
@@ -171,7 +171,7 @@ HttpOpRequest::~HttpOpRequest()
     if (mReqBody)
     {
         mReqBody->release();
-        mReqBody = NULL;
+        mReqBody = nullptr;
     }
 
     if (mCurlHandle)
@@ -179,25 +179,25 @@ HttpOpRequest::~HttpOpRequest()
         // Uncertain of thread context so free using
         // safest method.
         curl_easy_cleanup(mCurlHandle);
-        mCurlHandle = NULL;
+        mCurlHandle = nullptr;
     }
 
-    mCurlService = NULL;
+    mCurlService = nullptr;
 
     if (mCurlHeaders)
     {
         curl_slist_free_all(mCurlHeaders);
-        mCurlHeaders = NULL;
+        mCurlHeaders = nullptr;
     }
 
     delete [] mCurlTemp;
-    mCurlTemp = NULL;
+    mCurlTemp = nullptr;
     mCurlTempLen = 0;
 
     if (mReplyBody)
     {
         mReplyBody->release();
-        mReplyBody = NULL;
+        mReplyBody = nullptr;
     }
 
 }
@@ -241,7 +241,7 @@ std::string host_port(const std::string & url, const char * default_scheme, long
     long port(0);
     if (host_end < auth.size() && auth[host_end] == ':' && host_end + 1 < auth.size())
     {
-        port = strtol(auth.c_str() + host_end + 1, NULL, 10);
+        port = strtol(auth.c_str() + host_end + 1, nullptr, 10);
     }
     if (port <= 0)
     {
@@ -338,12 +338,12 @@ void HttpOpRequest::stageFromActive(HttpService * service)
         // threads.
 
         curl_slist_free_all(mCurlHeaders);
-        mCurlHeaders = NULL;
+        mCurlHeaders = nullptr;
     }
 
     // Also not needed on the other side
     delete [] mCurlTemp;
-    mCurlTemp = NULL;
+    mCurlTemp = nullptr;
     mCurlTempLen = 0;
 
     addAsReply();
@@ -422,7 +422,7 @@ HttpStatus HttpOpRequest::setupGet(HttpRequest::policy_t policy_id,
                                    const HttpHeaders::ptr_t & headers)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    setupCommon(policy_id, url, NULL, options, headers);
+    setupCommon(policy_id, url, nullptr, options, headers);
     mReqMethod = HOR_GET;
 
     return HttpStatus();
@@ -437,7 +437,7 @@ HttpStatus HttpOpRequest::setupGetByteRange(HttpRequest::policy_t policy_id,
                                             const HttpHeaders::ptr_t & headers)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    setupCommon(policy_id, url, NULL, options, headers);
+    setupCommon(policy_id, url, nullptr, options, headers);
     mReqMethod = HOR_GET;
     mReqOffset = static_cast<off_t>(offset);
     mReqLength = len;
@@ -484,7 +484,7 @@ HttpStatus HttpOpRequest::setupDelete(HttpRequest::policy_t policy_id,
     const HttpHeaders::ptr_t & headers)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    setupCommon(policy_id, url, NULL, options, headers);
+    setupCommon(policy_id, url, nullptr, options, headers);
     mReqMethod = HOR_DELETE;
 
     return HttpStatus();
@@ -511,7 +511,7 @@ HttpStatus HttpOpRequest::setupCopy(HttpRequest::policy_t policy_id,
     const HttpHeaders::ptr_t &headers)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    setupCommon(policy_id, url, NULL, options, headers);
+    setupCommon(policy_id, url, nullptr, options, headers);
     mReqMethod = HOR_COPY;
 
     return HttpStatus();
@@ -524,7 +524,7 @@ HttpStatus HttpOpRequest::setupMove(HttpRequest::policy_t policy_id,
     const HttpHeaders::ptr_t &headers)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    setupCommon(policy_id, url, NULL, options, headers);
+    setupCommon(policy_id, url, nullptr, options, headers);
     mReqMethod = HOR_MOVE;
 
     return HttpStatus();
@@ -583,19 +583,19 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     // Scrub transport and result data for retried op case
     mCurlActive = false;
-    mCurlHandle = NULL;
-    mCurlService = NULL;
+    mCurlHandle = nullptr;
+    mCurlService = nullptr;
     if (mCurlHeaders)
     {
         curl_slist_free_all(mCurlHeaders);
-        mCurlHeaders = NULL;
+        mCurlHeaders = nullptr;
     }
     mCurlBodyPos = 0;
 
     if (mReplyBody)
     {
         mReplyBody->release();
-        mReplyBody = NULL;
+        mReplyBody = nullptr;
     }
     mReplyOffset = 0;
     mReplyLength = 0;
@@ -763,7 +763,7 @@ HttpStatus HttpOpRequest::prepareRequest(HttpService * service)
             {
                 data_size = static_cast<long>(mReqBody->size());
             }
-            check_curl_easy_setopt(mCurlHandle, CURLOPT_POSTFIELDS, static_cast<void *>(NULL));
+            check_curl_easy_setopt(mCurlHandle, CURLOPT_POSTFIELDS, static_cast<void *>(nullptr));
             check_curl_easy_setopt(mCurlHandle, CURLOPT_POSTFIELDSIZE, data_size);
             mCurlHeaders = curl_slist_append(mCurlHeaders, "Expect:");
         }
@@ -1193,13 +1193,13 @@ CURLcode HttpOpRequest::curlSslCtxCallback(CURL *curl, void *sslctx, void *userd
         if (op->mReqOptions && op->mReqOptions->getSSLVerifyPeer())
         {
             // verification for ssl certs
-            SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+            SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, nullptr);
         }
         else
         {
             // disable any default verification for server certs
             // Ex: setting urls (assume non-SL) for parcel media in LLFloaterURLEntry
-            SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, NULL);
+            SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, nullptr);
         }
         // set the verification callback.
         SSL_CTX_set_cert_verify_callback(ctx, sslCertVerifyCallback, userdata);
@@ -1365,14 +1365,14 @@ int parse_content_range_header(char * buffer,
 {
     static const char * const hdr_whitespace(" \t");
 
-    char * tok_state(NULL), * tok(NULL);
+    char * tok_state(nullptr), * tok(nullptr);
     bool match(true);
 
     if (! (tok = os_strtok_r(buffer, hdr_whitespace, &tok_state)))
         match = false;
     else
         match = (0 == os_strcasecmp("bytes", tok));
-    if (match && ! (tok = os_strtok_r(NULL, hdr_whitespace, &tok_state)))
+    if (match && ! (tok = os_strtok_r(nullptr, hdr_whitespace, &tok_state)))
         match = false;
     if (match)
     {

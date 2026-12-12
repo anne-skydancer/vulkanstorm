@@ -106,7 +106,7 @@ BufferArray::~BufferArray()
     for (Block *& block : mBlocks)
     {
         delete block;
-        block = NULL;
+        block = nullptr;
     }
     mBlocks.clear();
 }
