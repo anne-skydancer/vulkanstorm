@@ -118,17 +118,54 @@ initialisers (`mReplyRetryAfter`, `HTTPStats::mRequests`).
 
 ## Noted, not acted on (for the owner)
 
-- `HttpOptions::setHeadersOnly(true)` also switches TLS peer verification off for that request
-  (`setSSLVerifyPeer(false)`). Four viewer call sites use it (`llfloatertos`, `llfloaterurlentry`, `llstartup`,
-  `llviewermedia`). Changing it is visible and part of the certificate question the owner scoped out.
-- `HttpOpRequest::visitNotifier` reads the transfer statistics from the libcurl handle, which `completeRequest` has
-  already recycled (`mCurlHandle` is NULL there), so `HttpResponse::getTransferStats()` is always zero. Nothing in the
-  viewer reads it; left alone.
+- `setHeadersOnly(true)` and `getTransferStats()`: see the API notes below.
 - `HttpPolicyClass`: `PO_PER_HOST_CONNECTION_LIMIT` is clamped to the connection limit when it is set; lowering the
   connection limit afterwards leaves a larger per-host limit.
 - The "deleted member function should be public" findings of `modernize-use-equals-delete` (about 30): the copy
   operations are already deleted, privately; moving them to the public section changes no behaviour.
 - `bugprone-assignment-in-if-condition` (the `if (! (status = ...))` idiom of `HttpRequest`): intentional, left.
+
+## API notes
+
+The cleanup keeps every interface as it is (`doc/clean/plan.md`, "API notes, then an API phase"). These are interfaces
+whose shape causes a bug or a risk: what the interface is, the risk, the callers. They are the list for the API phase.
+
+1. **No thread rule for destroying a user `HttpHandler`.**
+   - Interface: every request call takes an `HttpHandler::ptr_t` (a `shared_ptr`); the operation holds it, and the
+     handler lives until the last reference to the operation falls, on whichever thread that is. The header says
+     nothing about which thread may destroy a handler.
+   - Risk: the HTTP worker can hold the last reference (a reply taken by `update()` first, a dropped reply queue,
+     shutdown), so a handler holding viewer objects (`LLMediaDataClient::Handler` holds an `LLPointer<LLVOVolume>`)
+     was destroyed on the worker. Now handled by parking (`HttpOperation::~HttpOperation`,
+     `HttpRequest::releaseParkedHandlers()`), but the contract is implicit: a handler is released on the thread that
+     owns the request, or by the main-thread drain, never on the worker.
+   - Callers (all of them, by reading): `LLMediaDataClient::Handler` and its subclasses; `BGItemHttpHandler`,
+     `BGFolderHttpHandler` and `LLInventoryModel::FetchItemHttpHandler`; the mesh handlers
+     (`LLMeshHandlerBase` family); `HttpCoroHandler` (coroutine adapters); the XML-RPC and material handlers;
+     `LLCrashLoggerHandler`; and handlers passed with a no-op deleter (`LLTextureFetchWorker`, `LLAppCoreHttp`),
+     which are never destroyed by the operation.
+2. **`LLHttpSDHandler`: a stale "self deletes" contract.**
+   - Interface: `llmessage/llhttpsdhandler.h` says "This class self deletes at the end of onCompleted method". It does
+     not today (`onCompleted` does not delete, and `HttpHandler::ptr_t` is a `shared_ptr`).
+   - Risk: a caller that believes the comment passes a raw `new` handler. `LLMaterialMgr` (`llmaterialmgr.cpp` about
+     line 782) does: the raw pointer is converted to a temporary `shared_ptr` for the call, and when the request fails
+     (invalid handle) the code deletes the pointer again (about line 795), after the temporary already did: a double
+     delete (followed by `LL_ERRS`, so the process ends anyway). Read, not run.
+   - Callers: subclasses `LLMaterialHttpHandler` (one raw `new`), `LLMediaDataClient::Handler` (and its two subclasses,
+     made with `std::make_shared`), `LLCrashLoggerHandler` (`std::make_shared`).
+3. **`HttpOptions::setHeadersOnly(true)` also turns TLS peer verification off.**
+   - Interface: a flag that reads as "send HEAD, no body" and also calls `setSSLVerifyPeer(false)` for the request.
+   - Risk: a header-only request is made without certificate verification, which no caller of the name would expect.
+     Fixing it is visible and is part of the certificate question the owner scoped out.
+   - Callers (four): `llfloatertos.cpp` (318), `llfloaterurlentry.cpp` (210), `llstartup.cpp` (3576), `llviewermedia.cpp`
+     (2784).
+4. **`HttpResponse::getTransferStats()` is always empty.**
+   - Interface: `HttpOpRequest::visitNotifier` fills `TransferStats` from the libcurl handle, which `completeRequest`
+     has already recycled (`mCurlHandle` is NULL there): `curl_easy_getinfo` fails and every field stays 0.
+   - Risk: the numbers look real but are 0. (An earlier version of this document said nothing in the viewer reads
+     them; that was wrong.)
+   - Callers: `LLXMLRPCTransaction` (`llxmlrpctransaction.cpp` 153, read at 531-535): the login transfer rate logged as
+     `Transfer rate: 0 Kb/s`; nothing else.
 
 ## Analysis
 
