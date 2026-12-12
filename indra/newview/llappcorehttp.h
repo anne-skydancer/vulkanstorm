@@ -220,7 +220,15 @@ public:
     // release resource references and stop.  Request is asynchronous
     // and @see cleanup() will perform a limited wait loop for this
     // request to stop the thread.
+    // Does nothing when a stop was already requested.
     void requestStop();
+
+    // Stops the servicing thread and waits, bounded, for it to report the
+    // stop and to reach its stopped state.  After it returns no operation
+    // is answered by that thread any more, so no handler can be parked any
+    // more (HttpRequest::releaseParkedHandlers() then releases them all).
+    // May be called more than once; @see cleanup() destroys the service.
+    void stopWorker();
 
     // Terminate LLCore::HTTP library services.  Caller is expected
     // to have made a best-effort to shutdown the servicing thread

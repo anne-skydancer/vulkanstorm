@@ -30,6 +30,7 @@
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "linden_common.h"
@@ -130,6 +131,13 @@ public:
     /// safe there.  The parked list has the one writer, the worker, until the
     /// destructor has joined it.
     static void parkForMainThread(std::shared_ptr<void> object);
+
+    /// Releases what the worker parked, on the calling thread (the main
+    /// thread, once per frame).  The handlers are released outside the lock.
+    void releaseParked();
+
+    /// The number of handlers parked now (takes the lock; for tests).
+    size_t parkedCount();
 
     /// Return the state of the worker thread.  Note that the
     /// transition from RUNNING to STOPPED is performed by the
@@ -248,8 +256,13 @@ protected:
     HttpPolicy *                        mPolicy;        // Simple pointer, has ownership
     HttpLibcurl *                       mTransport;     // Simple pointer, has ownership
 
-    // Only the worker pushes (parkForMainThread); emptied by the destructor
-    // once the worker has been joined, so it needs no lock.
+    // The worker pushes (parkForMainThread) and the main thread empties it
+    // (releaseParked, and the destructor once the worker has been joined).
+    // mHasParked lets the per frame call skip the lock when nothing is
+    // parked: it is set under the lock after a push and cleared under the
+    // lock by the swap, so a push missed by a check is found by the next.
+    std::mutex                           mParkedMutex;
+    std::atomic<bool>                    mHasParked;
     std::vector< std::shared_ptr<void> > mParked;
 
     // === main-thread-only data ===

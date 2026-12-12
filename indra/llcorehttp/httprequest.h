@@ -590,6 +590,19 @@ public:
     /// the curl 8.23.0 sources.
     static HttpStatus destroyService();
 
+    /// Call on the main thread, once per frame: releases the handlers the
+    /// worker thread could not release itself (a handler is a viewer object
+    /// and is never destroyed on the worker; the worker parks it when it
+    /// holds the last reference to its operation).  Does nothing without a
+    /// service.  What is still parked when the service is destroyed is
+    /// released there.
+    static void releaseParkedHandlers();
+
+    /// True once the worker thread has answered everything and committed to
+    /// exiting (also without a service).  Lets the owner of the service
+    /// wait for the worker before it releases what it parked.
+    static bool isWorkerStopped();
+
     /// Called once after @see createService() to start the worker thread.
     /// Stopping the thread is achieved by requesting it via @see requestStopThread().
     /// May be called before or after requests are issued.

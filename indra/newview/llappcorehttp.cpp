@@ -344,10 +344,41 @@ void LLAppCoreHttp::requestStop()
 {
     llassert_always(mRequest);
 
+    if (LLCORE_HTTP_HANDLE_INVALID != mStopHandle)
+    {
+        return;     // already requested
+    }
+
     mStopHandle = mRequest->requestStopThread(LLCore::HttpHandler::ptr_t(this, NoOpDeletor));
     if (LLCORE_HTTP_HANDLE_INVALID != mStopHandle)
     {
         mStopRequested = LLTimer::getTotalSeconds();
+    }
+}
+
+
+void LLAppCoreHttp::stopWorker()
+{
+    requestStop();
+    if (LLCORE_HTTP_HANDLE_INVALID == mStopHandle)
+    {
+        return;     // cleanup() reports it
+    }
+
+    // The same bound as cleanup()'s: the stop is reported by the reply, the
+    // worker is then still cancelling what is in flight, and is STOPPED
+    // when it has answered all of it.
+    while ((! mStopped || ! LLCore::HttpRequest::isWorkerStopped())
+           && LLTimer::getTotalSeconds() < (mStopRequested + MAX_THREAD_WAIT_TIME))
+    {
+        mRequest->update(200000);
+        ms_sleep(10);
+    }
+    mRequest->update(0);
+    if (! mStopped || ! LLCore::HttpRequest::isWorkerStopped())
+    {
+        LL_WARNS("Cleanup") << "HTTP thread has not stopped within the wait; destroyService() stops and joins it"
+                            << LL_ENDL;
     }
 }
 
