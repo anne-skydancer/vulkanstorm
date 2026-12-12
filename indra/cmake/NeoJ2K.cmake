@@ -27,12 +27,13 @@ option(NEOJ2K_STATIC "With USE_NEOJ2K, link neo-j2k statically (built from the r
 add_library(ll::neoj2k INTERFACE IMPORTED GLOBAL)
 
 if (USE_NEOJ2K AND NEOJ2K_STATIC)
-  # The neo-j2k release (v0.1.3: the 3p-neoj2k package's source too), built here as its static library (no link-time
+  # The neo-j2k commit 672ef09d4 (main, ISO/IEC 15444-4:2024 qualification; version header still 0.1.3; the 3p-neoj2k package v0.1.3-49019928330 carries the same source), built here as its static library (no link-time
   # code generation in it, nothing exported, the library of the package without the DLL boundary): the same options
   # as 3p-neoj2k's build-cmd.sh, with the library alone. Bumping the release means the URL and its hash.
   include(FetchContent)
   set(NJ2K_BUILD_STATIC ON CACHE BOOL "" FORCE)
   set(NJ2K_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+  set(NJ2K_MODULE_OPENJP2 OFF CACHE BOOL "" FORCE)
   set(NJ2K_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(NJ2K_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
   set(NJ2K_BUILD_BENCH OFF CACHE BOOL "" FORCE)
@@ -42,8 +43,8 @@ if (USE_NEOJ2K AND NEOJ2K_STATIC)
   set(NJ2K_WERROR OFF CACHE BOOL "" FORCE)
   set(NJ2K_SIMD AVX2 CACHE STRING "" FORCE)
   FetchContent_Declare(neoj2k_source
-      URL https://github.com/anne-skydancer/neo-j2k/archive/refs/tags/v0.1.3.tar.gz
-      URL_HASH SHA256=1a68eb98421714793298efaa2c335f3220c9afa608c22acd8192e9749a188d72
+      URL https://github.com/anne-skydancer/neo-j2k/archive/672ef09d428fb92b1a3d4cf8a466edbf9d15622c.tar.gz
+      URL_HASH SHA256=f8ed8e65960b8dd8d1a99f4b08b3632bf2b048ae90788198a7d50d2e9059c479
       DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
   FetchContent_MakeAvailable(neoj2k_source)
 
