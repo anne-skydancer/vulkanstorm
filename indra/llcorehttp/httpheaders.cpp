@@ -104,8 +104,8 @@ void HttpHeaders::appendNormal(const char * header, size_t size)
 // std::map for this in the past.
 const std::string * HttpHeaders::find(const std::string &name) const
 {
-    const_reverse_iterator iend(rend());
-    for (const_reverse_iterator iter(rbegin()); iend != iter; ++iter)
+    auto iend(rend());
+    for (auto iter(rbegin()); iend != iter; ++iter)
     {
         if ((*iter).first == name)
         {
@@ -122,8 +122,8 @@ void HttpHeaders::remove(const char *name)
 
 void HttpHeaders::remove(const std::string &name)
 {
-    iterator iend(end());
-    for (iterator iter(begin()); iend != iter; ++iter)
+    auto iend(end());
+    for (auto iter(begin()); iend != iter; ++iter)
     {
         if ((*iter).first == name)
         {

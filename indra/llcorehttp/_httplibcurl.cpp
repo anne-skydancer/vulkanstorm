@@ -158,7 +158,7 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
     {
         return nullptr;
     }
-    LLCore::BufferArray * out(new LLCore::BufferArray());
+    auto * out(new LLCore::BufferArray());
     LLCore::BufferArrayStreamBuf src(in);
     bool ok(true), ended(false), next_member(false), input_done(false), full(false), first_call(true);
     size_t total(0);
@@ -587,7 +587,7 @@ bool HttpLibcurl::cancel(HttpHandle handle)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     HttpOpRequest::ptr_t op = HttpOpRequest::fromHandle<HttpOpRequest>(handle);
-    active_set_t::iterator it(mActiveOps.find(op));
+    auto it(mActiveOps.find(op));
     if (mActiveOps.end() == it)
     {
         return false;
@@ -666,7 +666,7 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
         return false;
     }
 
-    active_set_t::iterator it(mActiveOps.find(op));
+    auto it(mActiveOps.find(op));
     if (mActiveOps.end() == it)
     {
         LL_WARNS(LOG_CORE) << "libcurl completion for request not on active list.  Continuing."
@@ -821,7 +821,7 @@ int HttpLibcurl::getActiveCountForHost(unsigned int policy_class, const std::str
         return 0;
     }
     const std::map<std::string, int> & hosts(mActiveHosts[policy_class]);
-    const std::map<std::string, int>::const_iterator it(hosts.find(host));
+    const auto it(hosts.find(host));
     return it == hosts.end() ? 0 : it->second;
 }
 
@@ -832,7 +832,7 @@ void HttpLibcurl::releaseHost(unsigned int policy_class, const std::string & hos
         return;
     }
     std::map<std::string, int> & hosts(mActiveHosts[policy_class]);
-    std::map<std::string, int>::iterator it(hosts.find(host));
+    auto it(hosts.find(host));
     if (it != hosts.end() && --it->second <= 0)
     {
         hosts.erase(it);

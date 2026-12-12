@@ -369,7 +369,7 @@ BufferArray::Block * BufferArray::Block::alloc(size_t len)
     {
         throw std::bad_alloc();
     }
-    Block * block = new (len) Block(len);
+    auto * block = new (len) Block(len);
     return block;
 }
 
