@@ -27,6 +27,7 @@
 #include "_httpservice.h"
 
 #include <chrono>
+#include <utility>
 
 #include <boost/bind.hpp>
 
@@ -68,6 +69,22 @@ const HttpService::OptionDescriptor HttpService::sOptionDesc[] =
 };
 HttpService * HttpService::sInstance(NULL);
 std::atomic<HttpService::EState> HttpService::sState(NOT_INITIALIZED);
+
+namespace
+{
+// Set by the worker thread at the start of threadRun(), read on the thread
+// itself only.
+thread_local bool sOnWorkerThread(false);
+}
+
+// static
+void HttpService::parkForMainThread(std::shared_ptr<void> object)
+{
+    if (object && sOnWorkerThread && sInstance)
+    {
+        sInstance->mParked.push_back(std::move(object));
+    }
+}
 
 HttpService::HttpService()
     : mRequestQueue(NULL),
@@ -119,6 +136,10 @@ HttpService::~HttpService()
         mRequestQueue->release();
         mRequestQueue = NULL;
     }
+
+    // The worker is gone: the handlers it parked are released here, on the
+    // consumer thread.
+    mParked.clear();
 
     delete mTransport;
     mTransport = NULL;
@@ -271,6 +292,8 @@ void HttpService::shutdown()
 void HttpService::threadRun(LLCoreInt::HttpThread * thread)
 {
     LL_PROFILER_SET_THREAD_NAME("HttpService");
+
+    sOnWorkerThread = true;
 
     boost::this_thread::disable_interruption di;
 

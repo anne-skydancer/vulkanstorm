@@ -29,6 +29,7 @@
 
 
 #include <atomic>
+#include <memory>
 #include <vector>
 
 #include "linden_common.h"
@@ -117,6 +118,18 @@ public:
         {
             return sInstance;
         }
+
+    /// Keeps an object alive until the service is destroyed, then releases
+    /// it on the thread that destroys the service (the consumer thread,
+    /// after the worker has been joined).  For what the worker would
+    /// otherwise release last and whose destructor must not run there: a
+    /// user handler, with whatever it holds.
+    ///
+    /// Threading:  on the worker thread it parks the object.  On any other
+    /// thread (or with no service) the object is released in place, which is
+    /// safe there.  The parked list has the one writer, the worker, until the
+    /// destructor has joined it.
+    static void parkForMainThread(std::shared_ptr<void> object);
 
     /// Return the state of the worker thread.  Note that the
     /// transition from RUNNING to STOPPED is performed by the
@@ -234,6 +247,10 @@ protected:
     // === working-thread-only data ===
     HttpPolicy *                        mPolicy;        // Simple pointer, has ownership
     HttpLibcurl *                       mTransport;     // Simple pointer, has ownership
+
+    // Only the worker pushes (parkForMainThread); emptied by the destructor
+    // once the worker has been joined, so it needs no lock.
+    std::vector< std::shared_ptr<void> > mParked;
 
     // === main-thread-only data ===
     HttpRequest::policy_t               mLastPolicy;

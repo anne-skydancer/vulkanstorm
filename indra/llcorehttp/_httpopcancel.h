@@ -56,7 +56,7 @@ public:
     ///                 be canceled.
     HttpOpCancel(HttpHandle handle);
 
-    ~HttpOpCancel() override;                            // Use release()
+    ~HttpOpCancel() override;                          // Use release()
 
 public:
     void stageFromRequest(HttpService *) override;

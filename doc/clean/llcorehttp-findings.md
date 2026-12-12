@@ -19,8 +19,8 @@ compiled by every CI build.
 
 | Where | What went wrong | Fix |
 |---|---|---|
-| `_httpoprequest.cpp` `stageFromRequest`, `_httppolicy.cpp` `addOp`, `_httplibcurl.cpp` `addOp` | A request's policy class is a caller's number (`createPolicyClass()` returns `INVALID_POLICY_ID` when the limit is reached). Nothing checked it: the worker thread indexed the class list and the multi handle array with it (`const int policy_class(op->mReqPolicy)` made it -1). | A class that does not exist is answered at once with `HE_INVALID_ARG` on the reply queue. `HttpPolicy::getClassCount()` is new. `llcorehttp_test` test 28. |
-| `_httpopsetget.cpp` `setupGet`, `setupSet` | `HttpService::sOptionDesc[opt]` was indexed with a caller's option, which can be `PO_LAST` or any other number. | Refused with `HE_INVALID_ARG` (an invalid handle for the caller). Test 29. |
+| `_httpoprequest.cpp` `stageFromRequest` | A request's policy class is a caller's number (`createPolicyClass()` returns `INVALID_POLICY_ID` when the limit is reached). Nothing checked it: the worker thread indexed the class list and the multi handle array with it (`const int policy_class(op->mReqPolicy)` made it -1). | A class that does not exist is answered at once with `HE_INVALID_ARG` on the reply queue. `HttpPolicy::getClassCount()` is new. `stageFromRequest` is the only place that changed. `llcorehttp_test` test 28. |
+| `_httpopsetget.cpp` `setupGet`, `setupSet` | `HttpService::sOptionDesc[opt]` was indexed with a caller's option, which can be `PO_LAST` or any other number. | Refused with `HE_INVALID_ARG` (an invalid handle for the caller). Test 29 (through `setupSet`; `setupGet` has no caller outside the tests, so the same check there is read-checked only). |
 | `bufferarray.cpp` `Block::alloc` | The block and its data are one allocation of `len + sizeof(Block) + a pointer`: for a huge `len` (`appendBufferAlloc(SIZE_MAX)`) the sum wrapped to a small size and the constructor then cleared `len` bytes into it. | `std::bad_alloc` when the sum would wrap. `test_bufferarray` test 9. |
 | `_httpoprequest.cpp` `os_strlower` | `tolower(char)` with a negative `char` (a header byte above 0x7F) is undefined behaviour (MSVC's debug runtime asserts on it). | Passed as `unsigned char`. |
 | `bufferstream.cpp` `pbackfail` | Compared a `char` with an `int_type`: a byte above 0x7F is negative as a `char` and never equal to its `int_type`, so a put-back of such a byte always failed. | Compared as `int_type`. `test_bufferstream` test 8. |
@@ -30,15 +30,15 @@ compiled by every CI build.
 
 | Where | What went wrong | Fix |
 |---|---|---|
-| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is dropped (nobody could read it). `llcorehttp_test` test 30. The handler of such an operation is released on the worker thread. |
+| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is released (nobody could read it), and its handler is parked and released on the main thread, never on the worker (see "Handlers and the worker thread"). `llcorehttp_test` test 30. |
 | `tests/test_refcounted.hpp` test 5 | The test never freed its object (LeakSanitizer). | Deleted through a type with a public destructor. |
 
 ## Data races
 
 | Where | What went wrong | Fix |
 |---|---|---|
-| `_httpoperation.cpp` `getHandle` | `mMyHandle` was tested and set with no lock; the requesting thread calls `getHandle()` right after queueing the operation (to return the handle) while the worker may call it too (tracing, the retry and failure log lines, cancel). | The test and the creation are one step under the existing handle-map mutex. `createHandle()` is gone (its only caller). |
-| `_httpservice.cpp`, `.h` `sState` | A plain `volatile` read and written from the consumer thread and by the worker (`STOPPED`). | `std::atomic<EState>`. |
+| `_httpoperation.cpp` `getHandle` (found by reading, not reported by TSan) | `mMyHandle` was tested and set with no lock; the requesting thread calls `getHandle()` right after queueing the operation (to return the handle) while the worker may call it too (tracing, the retry and failure log lines, cancel). | The test and the creation are one step under the existing handle-map mutex. `createHandle()` is gone (its only caller). |
+| `_httpservice.cpp`, `.h` `sState` (the one race TSan reported in llcorehttp: `isStopped()`) | A plain `volatile` read and written from the consumer thread and by the worker (`STOPPED`). | `std::atomic<EState>`. |
 
 ## Wrong results
 
@@ -48,13 +48,52 @@ compiled by every CI build.
 | `_httpoprequest.cpp` `seekCallback` | The end of the body was refused as "outside": libcurl rewinds an empty body with `SEEK_SET 0` before resending it (a redirect, an authentication round), and 0 is the end of an empty body, so the resend failed with `CURL_SEEKFUNC_CANTSEEK`. | `newPos > size` is the refusal. No test (a protected callback). |
 | `_httpoprequest.cpp` `parse_retry_after_header` | `long` narrowed to `int`: 4294967297 became 1. | Clamped to `INT_MAX`; the caller ignores anything over 30 s. |
 | `bufferstream.cpp` `seekoff` | The end of the data was clamped to the last byte, and `tellg()` is `seekoff(0, cur)`: after reading everything it moved the cursor back, so the next read returned the last byte a second time. The `cur` cases changed the position before the seek was validated (a failed seek left a wrong cursor), and a negative result wrapped to a huge one. | The end is a position of its own; a seek out of range fails and changes nothing. `test_bufferstream` tests 5 (the expected value of the end was the clamped one) and 9. |
+| `bufferstream.cpp` `seekoff` (the `end` case, read and write) | The offset was subtracted from the size (`size - off`) where the standard adds it (`seekg(-1, ios::end)` is the last byte, and a positive offset is past the end). A caller using the standard form got a position past the end, refused. The sums for `cur` and `end` could also overflow `streamoff` for extreme offsets. | `size + off` for `end`; both sums are checked against the `streamoff` limits first and a seek that does not fit fails. `test_bufferstream` test 11 (read and write side). Nothing in the viewer seeks from the end today, so no visible change. |
 | `bufferstream.cpp` `overflow` | Wrote the first byte of the `int` argument (the wrong byte on a big-endian machine) and returned `eof` for `eof` (a flush) as if it had failed. | The byte is converted with `to_char_type`; `eof` returns `not_eof`. `test_bufferstream` test 10. |
+| `llinventorymodelbackgroundfetch.cpp` `incrFetchFolderCount` | After adding to both counters it tested `mFetchCount < 0` (already clamped by `incrFetchCount`, so never true) and then reset `mFetchFolderCount`: the folder count was never clamped. | Tests `mFetchFolderCount`. Found while reading the handler destructors; newview, not llcorehttp. |
 | `_httppolicyglobal.cpp` `operator=` | Did not copy `mSslCtxCallback`. | Copied (the operator has no caller today; the omission was latent). |
 
 ## Analyser findings fixed
 
 MSVC `/analyze`: C6246 in `BufferArray::read` and `write` (a local `block_limit` hid the block count: renamed), C6262
 in `inflate_reply` (two 16 KiB arrays on the stack, a 33 KB frame on the worker thread: one heap block).
+
+## Handlers and the worker thread
+
+An answer handler must never be destroyed on the HTTP worker thread: the viewer's handlers hold reference-counted
+viewer objects (`LLMediaDataClient::Handler` holds a request, which holds an `LLPointer<LLVOVolume>`), whose
+non-atomic decrements and destructors (drawables, GL state) belong to the main thread. Two things put the last
+reference to an operation, and so to its handler, on the worker:
+
+- The weak reply queue (see Leaks): an operation whose `HttpRequest` is gone is dropped by the worker. This is not
+  hypothetical at exit: `LLVOVolume::cleanupClass` (from `cleanupVOClasses`, `llappviewer.cpp` 2258) drops the media
+  data clients while the HTTP thread still runs (`requestStop` is at 2443), so an in-flight
+  `LLMediaDataClient::Handler` completes into a request that is gone. Operations the worker drops unanswered at
+  shutdown (a no-op, for one: the base `cancel()` does nothing) end the same way.
+- The normal path, which was always there: after the worker has put an answered operation on the reply queue it still
+  holds its own references (`completeRequest`, `stageAfterCompletion`, `processRequestQueue`). If the main thread
+  takes the reply with `update()` and drops its reference first, the worker's is the last.
+
+The fix is in llcorehttp, so no handler needs a guard (the first version's `isExiting()` guard in the inventory
+handlers was reverted; newview keeps only the `incrFetchFolderCount` fix): `HttpOperation::~HttpOperation()` hands its
+user handler to `HttpService::parkForMainThread()`. On the worker thread that appends it to a list kept by the
+service (only the worker writes; no lock); on any other thread it releases the handler in place. So wherever the last
+reference falls, the handler is released on the main thread, and only handlers are kept, not operations or reply
+bodies.
+
+Draining: the viewer has no per-frame or idle call into `LLAppCoreHttp` or llcorehttp on the main thread to piggy-back
+on (`LLAppCoreHttp` calls `update()` only in `cleanup()`; `HttpRequest::update()` runs on whichever thread owns the
+request, the texture fetch worker's for one, so it is not a main-thread call), and no new hook was added. The list is
+emptied in `~HttpService`, after the worker has been joined, on the consumer thread. Growth until then is limited to
+handlers whose operation the worker released last: a rare window on the normal path, plus requests dropped in flight
+(an abandoned `HttpCoroutineAdapter`, shutdown). Not measured.
+
+The limit: handlers still parked at exit are released by `~HttpService`, that is at `mAppCoreHttp.cleanup()`
+(`llappviewer.cpp` 2490), after the GL context and the viewer window are gone. A handler that needs them in its
+destructor can still fail there. Before this change such a handler was released on the worker thread (or leaked, when
+its reply queue was kept alive by the old cycle), so this is no worse. `llcorehttp_test` test 30 checks that a handler
+stays alive while its operation is in flight after the request is deleted, and, in a loop of 200 no-ops whose
+`HttpRequest` goes at varying moments, that every handler is destroyed and none on another thread than the main one.
 
 ## Removed code
 
@@ -93,9 +132,10 @@ Base run 48884037378: clang-tidy 596, MSVC 3, ASan 1, TSan 16. Run 48889760250 o
   and the triaged bug-class cases: `assignment-in-if-condition` (the `if (! (status = ...))` idiom, intentional),
   `inc-dec-in-conditions` (`*--rstr` in the trim helpers, evaluated in order), `exception-escape` on two destructors
   that only log, `unhandled-self-assignment` on `HttpStatus` (now `= default`), and a dead store.
-- TSan: the remaining reports are all in llcommon, reached from llcorehttp's tests: the `LLSD` object counter
-  (`sLLSDNetObjects`, a plain `int` incremented by every `LLSD` constructor and destructor, in `HttpStatus::Details`),
-  `totalTime()`'s static timer info, and `LLMutex::lock()`. They are real; they are left for the llcommon follow-up.
+- TSan: the remaining reports are all in llcommon, reached from llcorehttp's tests: the `LLSD` object counters
+  (`sLLSDNetObjects` and `sLLSDAllocationCount`, plain ints incremented by every `LLSD` constructor and destructor, in
+  `HttpStatus::Details`), `totalTime()`'s static timer info, and `LLMutex::isSelfLocked()`. They are real; they are left for the llcommon follow-up.
   The set varied between runs on the same code (13 and 15 reports), so a count baseline could not hold them:
-  `.github/analysis/suppressions/llcorehttp-tsan.txt` suppresses those llcommon functions, with the reason beside each
-  entry, and is to be removed when llcommon is fixed. The one race in llcorehttp (`HttpService::isStopped()`) is fixed.
+  `.github/analysis/suppressions/llcorehttp-tsan.txt` suppresses those four llcommon variables and functions, with the
+  reason beside each entry, and is to be removed when llcommon is fixed. The entries are narrow on purpose: races on
+  LLSD's reference counts (`Impl::mUseCount`) are not suppressed and stay visible. The one race in llcorehttp (`HttpService::isStopped()`) is fixed.

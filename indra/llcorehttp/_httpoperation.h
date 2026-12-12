@@ -112,7 +112,7 @@ public:
     ///
     /// Threading:  called by consumer thread.
     ///
-    void setReplyPath(HttpReplyQueuePtr_t reply_queue,
+    void setReplyPath(const HttpReplyQueuePtr_t & reply_queue,
                       HttpHandler::ptr_t handler);
 
     /// The three possible staging steps in an operation's lifecycle.

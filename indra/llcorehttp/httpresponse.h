@@ -63,7 +63,7 @@ public:
     HttpResponse();
 
 protected:
-    ~HttpResponse() override;                            // Use release()
+    ~HttpResponse() override;                          // Use release()
 
     HttpResponse(const HttpResponse&) = delete;
     void operator=(const HttpResponse&) = delete;

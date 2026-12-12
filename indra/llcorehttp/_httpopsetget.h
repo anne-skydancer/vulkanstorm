@@ -57,7 +57,7 @@ public:
 
     HttpOpSetGet();
 
-    ~HttpOpSetGet() override;                            // Use release()
+    ~HttpOpSetGet() override;                          // Use release()
 
 private:
     HttpOpSetGet(const HttpOpSetGet&)   = delete;

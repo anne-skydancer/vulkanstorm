@@ -37,6 +37,8 @@
 
 #include "lltimer.h"
 
+#include <utility>
+
 
 namespace
 {
@@ -72,16 +74,23 @@ HttpOperation::HttpOperation():
 HttpOperation::~HttpOperation()
 {
     destroyHandle();
-    mReplyQueue.reset();
-    mUserHandler.reset();
+
+    // The last reference to an operation can fall on the HTTP worker thread
+    // (the worker still holds its own while the consumer thread may already
+    // have taken the reply, and operations the worker drops unanswered, or
+    // whose HttpRequest is gone, die there).  The handler must not be
+    // destroyed there: it is a viewer object with reference-counted
+    // members.  Park it for the consumer thread; anywhere else this
+    // releases it in place.
+    HttpService::parkForMainThread(std::move(mUserHandler));
 }
 
 
-void HttpOperation::setReplyPath(HttpReplyQueue::ptr_t reply_queue,
+void HttpOperation::setReplyPath(const HttpReplyQueue::ptr_t & reply_queue,
                                  HttpHandler::ptr_t user_handler)
 {
     mReplyQueue = reply_queue;
-    mUserHandler.swap(user_handler);
+    mUserHandler = std::move(user_handler);
 }
 
 
@@ -208,7 +217,8 @@ void HttpOperation::addAsReply()
     }
 
     // No queue any more: the HttpRequest is gone and nobody is left to read
-    // the reply.
+    // the reply; the operation is released by the caller (the worker), and
+    // its handler is parked by ~HttpOperation.
     if (const HttpReplyQueuePtr_t reply_queue = mReplyQueue.lock())
     {
         HttpOperation::ptr_t op = shared_from_this();

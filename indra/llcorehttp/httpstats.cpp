@@ -98,7 +98,6 @@ void HTTPStats::dumpStats()
     {
         out << code << " " << count << '\n';
     }
-    out << std::flush;
 
     LL_WARNS("HTTPCore") << out.str() << LL_ENDL;
 }
