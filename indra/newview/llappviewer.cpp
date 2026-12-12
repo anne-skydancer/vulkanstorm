@@ -2256,7 +2256,7 @@ bool LLAppViewer::cleanup()
     LL_INFOS() << "Cleaning up Objects" << LL_ENDL;
 
     // Stop the HTTP worker before the world goes: what it still holds when it stops is parked, and
-    // the handlers parked (a media data client's holds an LLVOVolume) are released here, on the main
+    // the handlers parked (a media data client's handler holds an LLVOVolume) are released here, on the main
     // thread, while the world and GL still exist. Nothing parks after the stop.
     mAppCoreHttp.stopWorker();
     LLCore::HttpRequest::releaseParkedHandlers();

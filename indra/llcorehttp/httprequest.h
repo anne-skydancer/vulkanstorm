@@ -591,7 +591,7 @@ public:
     static HttpStatus destroyService();
 
     /// Call on the main thread, once per frame: releases the handlers the
-    /// worker thread could not release itself (a handler is a viewer object
+    /// worker thread could not release itself (a handler may hold viewer objects
     /// and is never destroyed on the worker; the worker parks it when it
     /// holds the last reference to its operation).  Does nothing without a
     /// service.  What is still parked when the service is destroyed is
