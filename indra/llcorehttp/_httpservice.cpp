@@ -104,6 +104,12 @@ void HttpService::releaseParked()
     // take other locks.
 }
 
+size_t HttpService::parkedCount()
+{
+    std::lock_guard<std::mutex> lock(mParkedMutex);
+    return mParked.size();
+}
+
 HttpService::HttpService()
     : mRequestQueue(NULL),
       mExitRequested(0U),

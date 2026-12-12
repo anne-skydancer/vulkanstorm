@@ -40,6 +40,7 @@
 #include <boost/regex.hpp>
 #include <sstream>
 #include <chrono>
+#include <deque>
 #include <memory>
 #include <thread>
 #include <vector>
@@ -3733,28 +3734,39 @@ void HttpRequestTestObjectType::test<30>()
         ensure("The handler was destroyed on the main thread", where == main_id);
     }
 
-    // 2. Stress: no-ops whose HttpRequest goes at all stages of their
-    // life (not yet staged, answered, taken by update()), with the worker
-    // running.  Whoever drops the last reference to an operation, the
-    // worker or this thread, its handler must come out on this thread.
+    // 2. Stress, with the worker running: no-ops whose HttpRequest goes at all
+    // stages of their life (not yet staged, answered, taken by update()).
+    // Whoever drops the last reference to an operation, the worker or this
+    // thread, its handler must come out on this thread.  Rounds of a batch
+    // of no-ops whose request is deleted at once make the worker answer into
+    // a request that is gone, which parks the handler; they go on, bounded,
+    // until something is parked, so that the drain below is really tested.
     {
-        const size_t count(200);
+        std::deque<std::thread::id> where;
+        std::vector< std::weak_ptr<LLCore::HttpHandler> > weak;
         mStatus = HttpStatus();
-        std::vector<std::thread::id> where(count);
-        std::vector< std::weak_ptr<LLCore::HttpHandler> > weak(count);
+
+        // One no-op with a recording handler on 'req'
+        auto issue = [&](HttpRequest * req)
+        {
+            where.emplace_back();
+            std::shared_ptr<LLCore::HttpHandler> handlerp(new RecordingHandler(this, &where.back()));
+            weak.push_back(handlerp);
+            ensure("Valid handle returned", req->requestNoOp(handlerp) != LLCORE_HTTP_HANDLE_INVALID);
+        };
+
         try
         {
             HttpRequest::createService();
             HttpRequest::startThread();
+            HttpService * service(HttpService::instanceOf());
 
-            for (size_t i(0); i < count; ++i)
+            for (size_t i(0); i < 200; ++i)
             {
                 HttpRequest * req = new HttpRequest();
                 try
                 {
-                    std::shared_ptr<LLCore::HttpHandler> handlerp(new RecordingHandler(this, &where[i]));
-                    weak[i] = handlerp;
-                    ensure("Valid handle returned", req->requestNoOp(handlerp) != LLCORE_HTTP_HANDLE_INVALID);
+                    issue(req);
                 }
                 catch (...)
                 {
@@ -3770,29 +3782,53 @@ void HttpRequestTestObjectType::test<30>()
                 delete req;
             }
 
-            // The per frame drain: what the worker parked is released here,
-            // on this thread, before the service goes.  The worker may still
-            // be answering the last no-ops, so poll, bounded.
-            size_t released(0);
-            const auto deadline(std::chrono::steady_clock::now() + std::chrono::seconds(10));
-            while (true)
+            for (size_t round(0); round < 500 && 0 == service->parkedCount(); ++round)
             {
-                HttpRequest::releaseParkedHandlers();
-                released = 0;
-                for (size_t i(0); i < count; ++i)
+                HttpRequest * req = new HttpRequest();
+                try
                 {
-                    if (weak[i].expired())
+                    for (size_t n(0); n < 50; ++n)
                     {
-                        ++released;
+                        issue(req);
                     }
                 }
-                if (released == count || std::chrono::steady_clock::now() > deadline)
+                catch (...)
                 {
-                    break;
+                    delete req;
+                    throw;
                 }
+                delete req;
+            }
+            ensure("The worker parked a handler (answered into a request that was gone)",
+                   service->parkedCount() > 0);
+
+            // Everything in flight is answered, and what is still alive is
+            // exactly what is parked: nothing but the drain frees it.
+            auto alive = [&]()
+            {
+                size_t count(0);
+                for (const auto & w : weak)
+                {
+                    if (! w.expired())
+                    {
+                        ++count;
+                    }
+                }
+                return count;
+            };
+            const auto deadline(std::chrono::steady_clock::now() + std::chrono::seconds(10));
+            while (alive() != service->parkedCount() && std::chrono::steady_clock::now() < deadline)
+            {
                 usleep(1000);
             }
-            ensure("The drain released the handlers", released == count);
+            ensure("What is parked is what is alive", alive() == service->parkedCount());
+            ensure("The parked handlers are still alive before the drain", alive() > 0);
+
+            // The per frame drain: what the worker parked is released here,
+            // on this thread.
+            HttpRequest::releaseParkedHandlers();
+            ensure("Nothing is parked after the drain", service->parkedCount() == 0);
+            ensure("The drain released the handlers", alive() == 0);
 
             HttpRequest::destroyService();
         }
@@ -3803,16 +3839,15 @@ void HttpRequestTestObjectType::test<30>()
         }
 
         size_t on_main(0);
-        for (size_t i(0); i < count; ++i)
+        for (const std::thread::id & id : where)
         {
-            ensure("The handler was released", weak[i].expired());
-            ensure("The handler was destroyed", where[i] != std::thread::id());
-            if (where[i] == main_id)
+            ensure("The handler was destroyed", id != std::thread::id());
+            if (id == main_id)
             {
                 ++on_main;
             }
         }
-        ensure("No handler was destroyed on the worker thread", on_main == count);
+        ensure("No handler was destroyed on the worker thread", on_main == where.size());
     }
 }
 // </Vulkanstorm>

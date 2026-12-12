@@ -66,8 +66,8 @@ non-atomic decrements and destructors (drawables, GL state) belong to the main t
 reference to an operation, and so to its handler, on the worker:
 
 - The weak reply queue (see Leaks): an operation whose `HttpRequest` is gone is dropped by the worker. This is not
-  hypothetical at exit: `LLVOVolume::cleanupClass` (from `cleanupVOClasses`, `llappviewer.cpp` 2258) drops the media
-  data clients while the HTTP thread still runs (`requestStop` is at 2443), so an in-flight
+  hypothetical at exit: `LLVOVolume::cleanupClass` (from `LLViewerObject::cleanupVOClasses()` in `LLAppViewer::cleanup()`)
+  drops the media data clients while the HTTP thread still runs (it used to be stopped much later), so an in-flight
   `LLMediaDataClient::Handler` completes into a request that is gone. Operations the worker drops unanswered at
   shutdown (a no-op, for one: the base `cancel()` does nothing) end the same way.
 - The normal path, which was always there: after the worker has put an answered operation on the reply queue it still
@@ -77,19 +77,37 @@ reference to an operation, and so to its handler, on the worker:
 The fix is in llcorehttp, so no handler needs a guard (the first version's `isExiting()` guard in the inventory
 handlers was reverted; newview keeps only the `incrFetchFolderCount` fix): `HttpOperation::~HttpOperation()` hands its
 user handler to `HttpService::parkForMainThread()`. On the worker thread that appends it to a list kept by the
-service (only the worker writes; no lock); on any other thread it releases the handler in place. So wherever the last
+service (the worker pushes under a mutex); on any other thread it releases the handler in place. So wherever the last
 reference falls, the handler is released on the main thread, and only handlers are kept, not operations or reply
 bodies.
 
 Draining: parked handlers are released on the main thread by `HttpRequest::releaseParkedHandlers()` (a no-op without
 a service; `HttpService::releaseParked()` swaps the list out under a mutex, with an atomic flag so that a frame with
 nothing parked takes no lock, and releases the handlers outside the lock). The viewer calls it once per frame in
-`LLAppViewer::idle()`, after `LLWebsocketMgr::update()`, and once in `LLAppViewer::cleanup()` just before
-`LLViewerObject::cleanupVOClasses()`, so what is parked by then is released while the world and GL still exist. Parked
-handlers therefore live about one frame. What is left at exit is only what the worker parks after that last drain;
-`~HttpService` releases it after the worker has been joined, at `mAppCoreHttp.cleanup()` (`llappviewer.cpp`), after GL
-and the viewer window are gone. Before this change such a handler was released on the worker thread (or leaked), so
-that is no worse, and it is now a short window and not every handler.
+`LLAppViewer::idle()`, after `LLWebsocketMgr::update()`, so parked handlers live about one frame.
+
+Shutdown order: `LLAppViewer::cleanup()` now stops the HTTP worker before the world teardown, just before
+`LLViewerObject::cleanupVOClasses()`: `LLAppCoreHttp::stopWorker()` asks the worker to stop (`requestStop()` is now a
+no-op when a stop was already requested), waits, bounded (the 10 s of `cleanup()`), for the stop to be reported and for
+the worker to reach its stopped state (`HttpRequest::isWorkerStopped()`), and then `releaseParkedHandlers()` releases
+what the worker parked. After the stop nothing can park, so this drain is complete and the handlers (a media data
+client's holds an `LLPointer<LLVOVolume>`) are released while the world and GL still exist. `LLAppCoreHttp::cleanup()`
+(service destruction, joining the thread) stays where it was; its stop request later in `cleanup()` is gone.
+`~HttpService` still releases anything left, which is nothing after the stop. This moves the HTTP stop earlier in
+shutdown, and it needs the owner's in-world quit check.
+
+What runs between the new stop point and the old one (read): the volume manager cleanup, `LLEnvironment` and settings
+saves, the mute list and conversation log caches, the cache purge, `LLLocationHistory` and `LLAvatarIconIDCache`
+saves: no HTTP. The texture, decode and fetch flush loop is the one user: with the service stopped, the worker cancels
+what is queued or active and answers each with `HE_OP_CANCELED` on the reply queue; the texture fetch thread keeps
+running (`threadedUpdate()` calls `HttpRequest::update()` for as long as it has requests) and delivers them to
+`LLTextureFetchWorker::onCompleted()`, which ends the fetch as failed (the retry policy applies to server bakes
+only); a request issued after the stop gets an invalid handle (the queue is stopped), which `doWork()` already
+handles ("HTTP GET request failed", the fetch ends). So the loop should finish at least as fast as before, when it had
+to wait for downloads in flight. Visible side effects: downloads in flight at quit are cancelled and not written to the
+cache, and the inventory fetch counters (`BGItemHttpHandler` and `BGFolderHttpHandler` decrement in their
+destructors) are now decremented on the main thread, so the fetch count no longer stays high for the rest of the
+session after a parked handler. This was read, not run: it is the owner's in-world quit check.
 
 The main thread is the right thread for the handlers that exist (read, not run): the media data client, inventory
 fetch, coroutine adapter (`HttpCoroHandler`) and XML-RPC handlers are created and used on the main thread; the texture
@@ -144,15 +162,14 @@ whose shape causes a bug or a risk: what the interface is, the risk, the callers
      (`LLMeshHandlerBase` family); `HttpCoroHandler` (coroutine adapters); the XML-RPC and material handlers;
      `LLCrashLoggerHandler`; and handlers passed with a no-op deleter (`LLTextureFetchWorker`, `LLAppCoreHttp`),
      which are never destroyed by the operation.
-2. **`LLHttpSDHandler`: a stale "self deletes" contract.**
-   - Interface: `llmessage/llhttpsdhandler.h` says "This class self deletes at the end of onCompleted method". It does
-     not today (`onCompleted` does not delete, and `HttpHandler::ptr_t` is a `shared_ptr`).
-   - Risk: a caller that believes the comment passes a raw `new` handler. `LLMaterialMgr` (`llmaterialmgr.cpp` about
-     line 782) does: the raw pointer is converted to a temporary `shared_ptr` for the call, and when the request fails
-     (invalid handle) the code deletes the pointer again (about line 795), after the temporary already did: a double
-     delete (followed by `LL_ERRS`, so the process ends anyway). Read, not run.
-   - Callers: subclasses `LLMaterialHttpHandler` (one raw `new`), `LLMediaDataClient::Handler` (and its two subclasses,
-     made with `std::make_shared`), `LLCrashLoggerHandler` (`std::make_shared`).
+2. **`LLHttpSDHandler`: a stale "self deletes" comment.**
+   - Interface: `llmessage/llhttpsdhandler.h` says "This class self deletes at the end of onCompleted method". It
+     does not: `onCompleted` deletes nothing, and the handler is held by a `shared_ptr`.
+   - Risk: a reader (or a new caller) believes a raw `new` handler is owned by the library. The live callers all use
+     `std::make_shared` (`LLMaterialMgr` in `llmaterialmgr.cpp`, the media data clients, the crash logger); the only
+     raw `new` is in an `#if 0` block of `llmaterialmgr.cpp`, which is not compiled.
+   - Callers: subclasses `LLMaterialHttpHandler`, `LLMediaDataClient::Handler` (and its two subclasses),
+     `LLCrashLoggerHandler`.
 3. **`HttpOptions::setHeadersOnly(true)` also turns TLS peer verification off.**
    - Interface: a flag that reads as "send HEAD, no body" and also calls `setSSLVerifyPeer(false)` for the request.
    - Risk: a header-only request is made without certificate verification, which no caller of the name would expect.

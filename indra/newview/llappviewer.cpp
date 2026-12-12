@@ -2255,8 +2255,10 @@ bool LLAppViewer::cleanup()
 
     LL_INFOS() << "Cleaning up Objects" << LL_ENDL;
 
-    // Handlers parked by the HTTP worker (a media data client's holds an LLVOVolume) are released
-    // while the world and GL still exist
+    // Stop the HTTP worker before the world goes: what it still holds when it stops is parked, and
+    // the handlers parked (a media data client's holds an LLVOVolume) are released here, on the main
+    // thread, while the world and GL still exist. Nothing parks after the stop.
+    mAppCoreHttp.stopWorker();
     LLCore::HttpRequest::releaseParkedHandlers();
 
     LLViewerObject::cleanupVOClasses();
@@ -2444,7 +2446,7 @@ bool LLAppViewer::cleanup()
 
     // Delete workers first
     // shotdown all worker threads before deleting them in case of co-dependencies
-    mAppCoreHttp.requestStop();
+    // (the HTTP worker was stopped before the world teardown, see mAppCoreHttp.stopWorker() above)
     sTextureFetch->shutdown();
     sTextureCache->shutdown();
     sImageDecodeThread->shutdown();

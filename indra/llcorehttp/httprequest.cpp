@@ -524,6 +524,12 @@ void HttpRequest::releaseParkedHandlers()
 }
 
 
+bool HttpRequest::isWorkerStopped()
+{
+    return HttpService::instanceOf() ? HttpService::isStopped() : true;
+}
+
+
 HttpStatus HttpRequest::startThread()
 {
     HttpStatus status;

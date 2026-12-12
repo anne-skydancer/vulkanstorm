@@ -136,6 +136,9 @@ public:
     /// thread, once per frame).  The handlers are released outside the lock.
     void releaseParked();
 
+    /// The number of handlers parked now (takes the lock; for tests).
+    size_t parkedCount();
+
     /// Return the state of the worker thread.  Note that the
     /// transition from RUNNING to STOPPED is performed by the
     /// worker thread itself.  This has two weaknesses:
