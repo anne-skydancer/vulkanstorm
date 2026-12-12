@@ -156,9 +156,9 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
     memset(&z, 0, sizeof(z));
     if (inflateInit2(&z, window_bits) != Z_OK)
     {
-        return NULL;
+        return nullptr;
     }
-    LLCore::BufferArray * out(new LLCore::BufferArray());
+    auto * out(new LLCore::BufferArray());
     LLCore::BufferArrayStreamBuf src(in);
     bool ok(true), ended(false), next_member(false), input_done(false), full(false), first_call(true);
     size_t total(0);
@@ -242,7 +242,7 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
     if (!ok)
     {
         out->release();
-        return NULL;
+        return nullptr;
     }
     return out;
 }
@@ -286,8 +286,8 @@ HttpLibcurl::HttpLibcurl(HttpService * service)
     : mService(service),
       mHandleCache(),
       mPolicyCount(0),
-      mMultiHandles(NULL),
-      mActiveHandles(NULL)
+      mMultiHandles(nullptr),
+      mActiveHandles(nullptr)
 {}
 
 
@@ -295,7 +295,7 @@ HttpLibcurl::~HttpLibcurl()
 {
     shutdown();
 
-    mService = NULL;
+    mService = nullptr;
 }
 
 
@@ -403,15 +403,15 @@ void HttpLibcurl::shutdown()
             if (mMultiHandles[policy_class])
             {
                 curl_multi_cleanup(mMultiHandles[policy_class]);
-                mMultiHandles[policy_class] = 0;
+                mMultiHandles[policy_class] = nullptr;
             }
         }
 
         delete [] mMultiHandles;
-        mMultiHandles = NULL;
+        mMultiHandles = nullptr;
 
         delete [] mActiveHandles;
-        mActiveHandles = NULL;
+        mActiveHandles = nullptr;
         mActiveHosts.clear(); // <Vulkanstorm/>
     }
 
@@ -432,7 +432,7 @@ void HttpLibcurl::start(int policy_count)
 
     for (unsigned int policy_class(0); policy_class < mPolicyCount; ++policy_class)
     {
-        if (NULL == (mMultiHandles[policy_class] = curl_multi_init()))
+        if (nullptr == (mMultiHandles[policy_class] = curl_multi_init()))
         {
             LL_ERRS(LOG_CORE) << "Failed to allocate multi handle in libcurl."
                               << LL_ENDL;
@@ -478,7 +478,7 @@ HttpService::ELoopSpeed HttpLibcurl::processTransport()
         while (0 != running && CURLM_CALL_MULTI_PERFORM == status);
 
         // Run completion on anything done
-        CURLMsg * msg(NULL);
+        CURLMsg * msg(nullptr);
         int msgs_in_queue(0);
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_NETWORK("httppt - curl_multi_info_read");
@@ -490,7 +490,7 @@ HttpService::ELoopSpeed HttpLibcurl::processTransport()
                     CURLcode result(msg->data.result);
 
                     completeRequest(mMultiHandles[policy_class], handle, result);
-                    handle = NULL;                  // No longer valid on return
+                    handle = nullptr;                  // No longer valid on return
                     ret = HttpService::NORMAL;      // If anything completes, we may have a free slot.
                                                     // Turning around quickly reduces connection gap by 7-10mS.
                 }
@@ -523,7 +523,7 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     llassert_always(op->mReqPolicy < mPolicyCount);
-    llassert_always(mMultiHandles[op->mReqPolicy] != NULL);
+    llassert_always(mMultiHandles[op->mReqPolicy] != nullptr);
 
     // Create standard handle
     const HttpStatus prepared(op->prepareRequest(mService));
@@ -542,7 +542,7 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
     {
         check_curl_multi_code(code);
         mHandleCache.freeHandle(op->mCurlHandle);
-        op->mCurlHandle = NULL;
+        op->mCurlHandle = nullptr;
         failRequest(op, HttpStatus(HttpStatus::EXT_CURL_MULTI, code));
         return;
     }
@@ -587,7 +587,7 @@ bool HttpLibcurl::cancel(HttpHandle handle)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     HttpOpRequest::ptr_t op = HttpOpRequest::fromHandle<HttpOpRequest>(handle);
-    active_set_t::iterator it(mActiveOps.find(op));
+    auto it(mActiveOps.find(op));
     if (mActiveOps.end() == it)
     {
         return false;
@@ -619,7 +619,7 @@ void HttpLibcurl::cancelRequest(const HttpOpRequest::ptr_t &op)
     // Detach from multi and recycle handle
     curl_multi_remove_handle(mMultiHandles[op->mReqPolicy], op->mCurlHandle);
     mHandleCache.freeHandle(op->mCurlHandle);
-    op->mCurlHandle = NULL;
+    op->mCurlHandle = nullptr;
 
     // Tracing
     if (op->mTracing > HTTP_TRACE_OFF)
@@ -640,7 +640,7 @@ void HttpLibcurl::cancelRequest(const HttpOpRequest::ptr_t &op)
 bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode status)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
-    HttpHandle ophandle(NULL);
+    HttpHandle ophandle(nullptr);
 
     CURLcode ccode(CURLE_OK);
 
@@ -666,7 +666,7 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
         return false;
     }
 
-    active_set_t::iterator it(mActiveOps.find(op));
+    auto it(mActiveOps.find(op));
     if (mActiveOps.end() == it)
     {
         LL_WARNS(LOG_CORE) << "libcurl completion for request not on active list.  Continuing."
@@ -698,7 +698,7 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
             {
                 if (http_status >= 100 && http_status <= 999)
                 {
-                    char * cont_type(NULL);
+                    char * cont_type(nullptr);
                     ccode = curl_easy_getinfo(handle, CURLINFO_CONTENT_TYPE, &cont_type);
                     if (ccode == CURLE_OK)
                     {
@@ -738,7 +738,7 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
     {
         // the last Content-Encoding line of the final response, as 7.54.1
         // read every line and kept the last
-        struct curl_header * encoding(NULL);
+        struct curl_header * encoding(nullptr);
         if (curl_easy_header(handle, "Content-Encoding", 0, CURLH_HEADER, -1, &encoding) == CURLHE_OK
             && encoding && encoding->amount > 1)
         {
@@ -788,7 +788,7 @@ bool HttpLibcurl::completeRequest(CURLM * multi_handle, CURL * handle, CURLcode 
             << std::hex << multi_handle << " h:" << std::hex << handle << std::dec << LL_ENDL;
     }
 
-    op->mCurlHandle = NULL;
+    op->mCurlHandle = nullptr;
 
     // Tracing
     if (op->mTracing > HTTP_TRACE_OFF)
@@ -821,7 +821,7 @@ int HttpLibcurl::getActiveCountForHost(unsigned int policy_class, const std::str
         return 0;
     }
     const std::map<std::string, int> & hosts(mActiveHosts[policy_class]);
-    const std::map<std::string, int>::const_iterator it(hosts.find(host));
+    const auto it(hosts.find(host));
     return it == hosts.end() ? 0 : it->second;
 }
 
@@ -832,7 +832,7 @@ void HttpLibcurl::releaseHost(unsigned int policy_class, const std::string & hos
         return;
     }
     std::map<std::string, int> & hosts(mActiveHosts[policy_class]);
-    std::map<std::string, int>::iterator it(hosts.find(host));
+    auto it(hosts.find(host));
     if (it != hosts.end() && --it->second <= 0)
     {
         hosts.erase(it);
@@ -920,7 +920,7 @@ void HttpLibcurl::policyUpdated(unsigned int policy_class)
 // ---------------------------------------
 
 HttpLibcurl::HandleCache::HandleCache()
-    : mHandleTemplate(NULL)
+    : mHandleTemplate(nullptr)
 {
     mCache.reserve(50);
 }
@@ -931,7 +931,7 @@ HttpLibcurl::HandleCache::~HandleCache()
     if (mHandleTemplate)
     {
         curl_easy_cleanup(mHandleTemplate);
-        mHandleTemplate = NULL;
+        mHandleTemplate = nullptr;
     }
 
     for (CURL * handle : mCache)
@@ -944,7 +944,7 @@ HttpLibcurl::HandleCache::~HandleCache()
 
 CURL * HttpLibcurl::HandleCache::getHandle()
 {
-    CURL * ret(NULL);
+    CURL * ret(nullptr);
 
     if (! mCache.empty())
     {

@@ -92,13 +92,13 @@ HttpPolicy::~HttpPolicy()
     }
     mClasses.clear();
 
-    mService = NULL;
+    mService = nullptr;
 }
 
 
 HttpRequest::policy_t HttpPolicy::createPolicyClass()
 {
-    const HttpRequest::policy_t policy_class(static_cast<HttpRequest::policy_t>(mClasses.size()));
+    const auto policy_class(static_cast<HttpRequest::policy_t>(mClasses.size()));
     if (policy_class >= HTTP_POLICY_CLASS_LIMIT)
     {
         return HttpRequest::INVALID_POLICY_ID;
@@ -313,7 +313,7 @@ HttpService::ELoopSpeed HttpPolicy::processReadyQueue()
                 // <Vulkanstorm> the oldest request whose host has a free
                 // connection; none: the class waits for a completion
                 HttpReadyQueue::container_type & ready(readyq.get_container());
-                HttpReadyQueue::container_type::iterator pick(ready.begin());
+                auto pick(ready.begin());
                 while (pick != ready.end() && ! host_free(*pick))
                 {
                     ++pick;
@@ -370,9 +370,9 @@ bool HttpPolicy::cancel(HttpHandle handle)
 
         // Scan retry queue
         HttpRetryQueue::container_type & c1(state.mRetryQueue.get_container());
-        for (HttpRetryQueue::container_type::iterator iter(c1.begin()); c1.end() != iter;)
+        for (auto iter(c1.begin()); c1.end() != iter;)
         {
-            HttpRetryQueue::container_type::iterator cur(iter++);
+            auto cur(iter++);
 
             if ((*cur)->getHandle() == handle)
             {
@@ -385,9 +385,9 @@ bool HttpPolicy::cancel(HttpHandle handle)
 
         // Scan ready queue
         HttpReadyQueue::container_type & c2(state.mReadyQueue.get_container());
-        for (HttpReadyQueue::container_type::iterator iter(c2.begin()); c2.end() != iter;)
+        for (auto iter(c2.begin()); c2.end() != iter;)
         {
-            HttpReadyQueue::container_type::iterator cur(iter++);
+            auto cur(iter++);
 
             if ((*cur)->getHandle() == handle)
             {

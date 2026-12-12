@@ -94,10 +94,10 @@ private:
     void operator=(const HttpRequest &);        // Disallowed
 
 public:
-    typedef unsigned int policy_t;
+    using policy_t = unsigned int;
 
-    typedef std::shared_ptr<HttpRequest> ptr_t;
-    typedef std::weak_ptr<HttpRequest>   wptr_t;
+    using ptr_t = std::shared_ptr<HttpRequest>;
+    using wptr_t = std::weak_ptr<HttpRequest>;
 public:
     /// @name PolicyMethods
     /// @{
@@ -222,7 +222,7 @@ public:
 
     /// Prototype for policy based callbacks.  The callback methods will be executed
     /// on the worker thread so no modifications should be made to the HttpHandler object.
-    typedef std::function<HttpStatus(const std::string &, const HttpHandler::ptr_t &, void *)> policyCallback_t;
+    using policyCallback_t = std::function<HttpStatus(const std::string &, const HttpHandler::ptr_t &, void *)>;
 
     /// Set a policy option for a global or class parameter at
     /// startup time (prior to thread start).
@@ -591,7 +591,7 @@ public:
     static HttpStatus destroyService();
 
     /// Call on the main thread, once per frame: releases the handlers the
-    /// worker thread could not release itself (a handler is a viewer object
+    /// worker thread could not release itself (a handler may hold viewer objects
     /// and is never destroyed on the worker; the worker parks it when it
     /// holds the last reference to its operation).  Does nothing without a
     /// service.  What is still parked when the service is destroyed is
@@ -641,7 +641,7 @@ public:
 protected:
 
 private:
-    typedef std::shared_ptr<HttpReplyQueue> HttpReplyQueuePtr_t;
+    using HttpReplyQueuePtr_t = std::shared_ptr<HttpReplyQueue>;
 
     /// @name InstanceData
     ///

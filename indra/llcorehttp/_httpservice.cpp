@@ -67,7 +67,7 @@ const HttpService::OptionDescriptor HttpService::sOptionDesc[] =
     {   true,       true,       false,      true,       false   },      // PO_THROTTLE_RATE
     {   false,      false,      true,       false,      true    }       // PO_SSL_VERIFY_CALLBACK
 };
-HttpService * HttpService::sInstance(NULL);
+HttpService * HttpService::sInstance(nullptr);
 std::atomic<HttpService::EState> HttpService::sState(NOT_INITIALIZED);
 
 namespace
@@ -111,11 +111,11 @@ size_t HttpService::parkedCount()
 }
 
 HttpService::HttpService()
-    : mRequestQueue(NULL),
+    : mRequestQueue(nullptr),
       mExitRequested(0U),
-      mThread(NULL),
-      mPolicy(NULL),
-      mTransport(NULL),
+      mThread(nullptr),
+      mPolicy(nullptr),
+      mTransport(nullptr),
       mHasParked(false),
       mLastPolicy(0)
 {}
@@ -159,7 +159,7 @@ HttpService::~HttpService()
     if (mRequestQueue)
     {
         mRequestQueue->release();
-        mRequestQueue = NULL;
+        mRequestQueue = nullptr;
     }
 
     // The worker is gone: the handlers it parked are released here, on the
@@ -167,15 +167,15 @@ HttpService::~HttpService()
     mParked.clear();
 
     delete mTransport;
-    mTransport = NULL;
+    mTransport = nullptr;
 
     delete mPolicy;
-    mPolicy = NULL;
+    mPolicy = nullptr;
 
     if (mThread)
     {
         mThread->release();
-        mThread = NULL;
+        mThread = nullptr;
     }
 }
 
@@ -202,7 +202,7 @@ void HttpService::term()
     {
         // The destructor asks the worker to stop and joins it.
         delete sInstance;
-        sInstance = NULL;
+        sInstance = nullptr;
     }
     sState = NOT_INITIALIZED;
 }
@@ -433,7 +433,7 @@ HttpStatus HttpService::getPolicyOption(HttpRequest::EPolicyOption opt, HttpRequ
         || (pclass != HttpRequest::GLOBAL_POLICY_ID && ! sOptionDesc[opt].mIsClass))    // class setting permitted
                                                                                         // can always get, no dynamic check
     {
-        return HttpStatus(HttpStatus::LLCORE, LLCore::HE_INVALID_ARG);
+        return {HttpStatus::LLCORE, LLCore::HE_INVALID_ARG};
     }
 
     HttpStatus status;
