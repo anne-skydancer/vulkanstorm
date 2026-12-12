@@ -143,8 +143,6 @@ public:
     void operator=(const BufferArrayStream &) = delete;
 
 protected:
-
-protected:
     BufferArrayStreamBuf        mStreamBuf;
 }; // end class BufferArrayStream
 

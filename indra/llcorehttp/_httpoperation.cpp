@@ -37,6 +37,8 @@
 
 #include "lltimer.h"
 
+#include <utility>
+
 
 namespace
 {
@@ -72,16 +74,15 @@ HttpOperation::HttpOperation():
 HttpOperation::~HttpOperation()
 {
     destroyHandle();
-    mReplyQueue.reset();
     mUserHandler.reset();
 }
 
 
-void HttpOperation::setReplyPath(HttpReplyQueue::ptr_t reply_queue,
+void HttpOperation::setReplyPath(const HttpReplyQueue::ptr_t & reply_queue,
                                  HttpHandler::ptr_t user_handler)
 {
     mReplyQueue = reply_queue;
-    mUserHandler.swap(user_handler);
+    mUserHandler = std::move(user_handler);
 }
 
 
@@ -208,7 +209,9 @@ void HttpOperation::addAsReply()
     }
 
     // No queue any more: the HttpRequest is gone and nobody is left to read
-    // the reply.
+    // the reply.  The operation, and with it the user handler, is then
+    // released by the caller, which is the HTTP worker thread: a handler
+    // destructor must not touch main-thread state.
     if (const HttpReplyQueuePtr_t reply_queue = mReplyQueue.lock())
     {
         HttpOperation::ptr_t op = shared_from_this();

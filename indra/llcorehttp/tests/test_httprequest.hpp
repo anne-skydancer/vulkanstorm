@@ -40,6 +40,8 @@
 #include <boost/regex.hpp>
 #include <sstream>
 #include <chrono>
+#include <memory>
+#include <vector>
 #include <iostream>
 
 #include "llcorehttp_test.h"
@@ -3668,37 +3670,55 @@ void HttpRequestTestObjectType::test<30>()
 {
     ScopedCurlInit ready;
 
-    set_test_name("HttpRequest destroyed with an unread reply leaves nothing behind");
+    set_test_name("HttpRequest destroyed with an unread reply releases its handler");
 
-    TestHandler2 handler(this, "handler");
-    LLCore::HttpHandler::ptr_t handlerp(&handler, NoOpDeletor);
-    mHandlerCalls = 0;
-
-    HttpRequest * req = NULL;
+    // The handler is owned by the operation only.  Whether the worker has
+    // answered before the HttpRequest goes (reply dropped by the weak queue)
+    // or not (operation released with the request queue), the handler must be
+    // gone after destroyService().  The delays vary that ordering.
+    const unsigned long delays[] = { 0, 1000, 20000 };
+    std::vector< std::weak_ptr<LLCore::HttpHandler> > weak_handlers;
 
     try
     {
         HttpRequest::createService();
         HttpRequest::startThread();
-        req = new HttpRequest();
 
-        mStatus = HttpStatus();
-        HttpHandle handle = req->requestNoOp(handlerp);
-        ensure("Valid handle returned", handle != LLCORE_HTTP_HANDLE_INVALID);
+        for (const unsigned long delay : delays)
+        {
+            HttpRequest * req = new HttpRequest();
+            try
+            {
+                std::shared_ptr<LLCore::HttpHandler> handlerp(new TestHandler2(this, "handler"));
+                weak_handlers.push_back(handlerp);
+                mHandlerCalls = 0;
 
-        // Let the worker answer, and never call update()
-        usleep(200000);
+                HttpHandle handle = req->requestNoOp(handlerp);
+                ensure("Valid handle returned", handle != LLCORE_HTTP_HANDLE_INVALID);
+            }
+            catch (...)
+            {
+                delete req;
+                throw;
+            }
 
-        delete req;
-        req = NULL;
+            // Never call update(): the reply stays unread.
+            usleep(delay);
+            delete req;
+            ensure("The handler was not called", mHandlerCalls == 0);
+        }
+
         HttpRequest::destroyService();
-        ensure("The handler was not called", mHandlerCalls == 0);
     }
     catch (...)
     {
-        delete req;
         HttpRequest::destroyService();
         throw;
+    }
+
+    for (const auto & weak : weak_handlers)
+    {
+        ensure("The handler was released", weak.expired());
     }
 }
 // </Vulkanstorm>

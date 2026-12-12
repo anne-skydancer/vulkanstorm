@@ -70,7 +70,7 @@ public:
 
     HttpOpRequest();
 
-    ~HttpOpRequest() override;                           // Use release()
+    ~HttpOpRequest() override;                         // Use release()
 
 private:
     HttpOpRequest(const HttpOpRequest&)  = delete;

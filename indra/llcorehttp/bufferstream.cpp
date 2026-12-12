@@ -28,6 +28,8 @@
 
 #include "bufferarray.h"
 
+#include <limits>
+
 
 namespace LLCore
 {
@@ -195,6 +197,24 @@ std::streamsize BufferArrayStreamBuf::xsputn(const char * src, std::streamsize c
 }
 
 
+namespace
+{
+
+// base + off without overflow; false if it does not fit a streamoff.
+bool seek_add(std::streamoff base, std::streamoff off, std::streamoff & result)
+{
+    if ((off > 0 && base > std::numeric_limits<std::streamoff>::max() - off) ||
+        (off < 0 && base < std::numeric_limits<std::streamoff>::min() - off))
+    {
+        return false;
+    }
+    result = base + off;
+    return true;
+}
+
+}  // end anonymous namespace
+
+
 std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
                                              std::ios_base::seekdir way,
                                              std::ios_base::openmode which)
@@ -222,11 +242,13 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
             break;
 
         case std::ios_base::cur:
-            pos = static_cast<std::streamoff>(mReadCurPos) + off;
+            if (! seek_add(static_cast<std::streamoff>(mReadCurPos), off, pos))
+                return ret;
             break;
 
         case std::ios_base::end:
-            pos = size - off;
+            if (! seek_add(size, off, pos))
+                return ret;
             break;
 
         default:
@@ -286,11 +308,13 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
             break;
 
         case std::ios_base::cur:
-            pos = static_cast<std::streamoff>(mWriteCurPos) + off;
+            if (! seek_add(static_cast<std::streamoff>(mWriteCurPos), off, pos))
+                return ret;
             break;
 
         case std::ios_base::end:
-            pos = size - off;
+            if (! seek_add(size, off, pos))
+                return ret;
             break;
 
         default:

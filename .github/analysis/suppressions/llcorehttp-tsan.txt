@@ -5,12 +5,18 @@
 # varied from run to run (13 and 15 reports on the same code), so a baseline of counts could not hold it. They are
 # real and are left for the llcommon follow-up; this file is to be removed when they are fixed there.
 #
-# LLSD's debug object counter (llsd.cpp: ALLOC_LLSD_OBJECT / FREE_LLSD_OBJECT, a plain int bumped by every LLSD
-# constructor and destructor; every llcorehttp HttpStatus holds an LLSD).
-race:LLSD::LLSD
-race:LLSD::~LLSD
-# totalTime()'s static timer info (lltimer.cpp), first used on the worker and the main thread at once.
+# The entries are as narrow as TSan lets them be: they match the racing variable (the "Location is global" line of
+# a report) or the one racing function, not LLSD's constructor and destructor, so that races on LLSD's reference
+# counts (Impl::mUseCount, for example in a HttpStatus's shared Details::mErrorData) stay visible.
+#
+# LLSD's debug object counters (llsd.cpp: plain ints bumped by every LLSD constructor and destructor; every
+# llcorehttp HttpStatus holds an LLSD).
+race:sLLSDNetObjects
+race:sLLSDAllocationCount
+# totalTime()'s static timer info (lltimer.cpp), first used on the worker and the main thread at once. (The
+# "As if synchronized via sleep: _sleep_loop" section in those reports is TSan's note, not a race, so there is no
+# entry for it.)
 race:totalTime
-race:_sleep_loop
-# LLMutex::isSelfLocked() reads the owner thread id without the lock held (llmutex.cpp).
-race:LLMutex::lock
+# LLMutex::isSelfLocked() reads the owner thread id without the lock held (llmutex.cpp:112), reached from
+# LLMutex::lock().
+race:LLMutex::isSelfLocked

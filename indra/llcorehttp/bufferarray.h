@@ -76,7 +76,7 @@ public:
     typedef LLCoreInt::IntrusivePtr<BufferArray> ptr_t;
 
 protected:
-    ~BufferArray() override;                     // Use release()
+    ~BufferArray() override;                   // Use release()
 
 private:
     BufferArray(const BufferArray&) = delete;

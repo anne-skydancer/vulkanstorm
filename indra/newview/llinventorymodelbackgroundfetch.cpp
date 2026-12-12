@@ -124,7 +124,13 @@ public:
 
     virtual ~BGItemHttpHandler()
         {
-            LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
+            // When the HttpRequest is gone first (shutdown), the operation and this
+            // handler are released on the HTTP worker thread, where the fetch
+            // count (a plain S32 on the main thread) must not be touched.
+            if (!LLApp::isExiting())
+            {
+                LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
+            }
         }
 
     BGItemHttpHandler(const BGItemHttpHandler&) = delete;
@@ -156,7 +162,13 @@ public:
 
     virtual ~BGFolderHttpHandler()
         {
-            LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
+            // When the HttpRequest is gone first (shutdown), the operation and this
+            // handler are released on the HTTP worker thread, where the fetch
+            // count (a plain S32 on the main thread) must not be touched.
+            if (!LLApp::isExiting())
+            {
+                LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
+            }
         }
 
 protected:
@@ -744,7 +756,7 @@ void LLInventoryModelBackgroundFetch::incrFetchFolderCount(S32 fetching)
 {
     incrFetchCount(fetching);
     mFetchFolderCount += fetching;
-    if (mFetchCount < 0)
+    if (mFetchFolderCount < 0)
     {
         LL_WARNS_ONCE(LOG_INV) << "Inventory fetch count fell below zero (0)." << LL_ENDL;
         mFetchFolderCount = 0;

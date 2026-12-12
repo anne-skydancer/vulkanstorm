@@ -27,6 +27,7 @@
 #define TEST_LLCORE_BUFFER_STREAM_H_
 
 #include "bufferstream.h"
+#include <limits>
 
 #include <iostream>
 
@@ -333,6 +334,56 @@ void BufferStreamTestObjectType::test<10>()
     ensure("the byte itself", b == 0xE9);
 
     delete bsb;
+    ba->release();
+}
+
+template <> template <>
+void BufferStreamTestObjectType::test<11>()
+{
+    set_test_name("BufferArrayStream seeks relative to the end go backwards from it");
+
+    BufferArray * ba = new BufferArray;
+    const std::string content("0123456789");
+    ba->append(content.data(), content.size());
+
+    {
+        BufferArrayStream bas(ba);
+
+        ensure("seekg(-1, end) works", bas.seekg(-1, std::ios_base::end).good());
+        ensure("get() is the last byte", bas.get() == '9');
+        bas.clear();
+
+        ensure("seekg(-10, end) works", bas.seekg(-10, std::ios_base::end).good());
+        ensure("get() is the first byte", bas.get() == '0');
+        bas.clear();
+
+        // Past the end fails and leaves the cursor
+        ensure("seekg(4) works", bas.seekg(4, std::ios_base::beg).good());
+        ensure("seekg(1, end) fails", bas.seekg(1, std::ios_base::end).fail());
+        bas.clear();
+        ensure("seekg(-11, end) fails", bas.seekg(-11, std::ios_base::end).fail());
+        bas.clear();
+        ensure("tellg() unchanged by failed seeks", bas.tellg() == std::streampos(4));
+
+        // Extreme offsets must not overflow
+        const std::streamoff big(std::numeric_limits<std::streamoff>::max());
+        ensure("seekg(max, cur) fails", bas.seekg(big, std::ios_base::cur).fail());
+        bas.clear();
+        ensure("seekg(max, end) fails", bas.seekg(big, std::ios_base::end).fail());
+        bas.clear();
+        ensure("seekg(min, cur) fails", bas.seekg(std::numeric_limits<std::streamoff>::min(),
+                                                  std::ios_base::cur).fail());
+        bas.clear();
+        ensure("tellg() still unchanged", bas.tellg() == std::streampos(4));
+    }
+
+    // The write side counts from the end the same way
+    BufferArrayStreamBuf * bsb = new BufferArrayStreamBuf(ba);
+    ensure("write seek -2 from end", bsb->seekoff(-2, std::ios_base::end, std::ios_base::out) == std::streampos(8));
+    ensure("write seek +1 from end fails", bsb->seekoff(1, std::ios_base::end, std::ios_base::out) == std::streampos(-1));
+    ensure("write position unchanged", bsb->seekoff(0, std::ios_base::cur, std::ios_base::out) == std::streampos(8));
+    delete bsb;
+
     ba->release();
 }
 
