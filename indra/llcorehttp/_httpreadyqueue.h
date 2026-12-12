@@ -56,7 +56,7 @@ namespace LLCore
 
 #if LLCORE_HTTP_READY_QUEUE_IGNORES_PRIORITY
 
-typedef std::deque<HttpOpRequest::ptr_t> HttpReadyQueueBase;
+using HttpReadyQueueBase = std::deque<HttpOpRequest::ptr_t>;
 
 #else
 
@@ -85,7 +85,7 @@ public:
     // Types and methods needed to make a std::deque look
     // more like a std::priority_queue, at least for our
     // purposes.
-    typedef HttpReadyQueueBase container_type;
+    using container_type = HttpReadyQueueBase;
 
     const_reference top() const
         {
