@@ -3770,6 +3770,30 @@ void HttpRequestTestObjectType::test<30>()
                 delete req;
             }
 
+            // The per frame drain: what the worker parked is released here,
+            // on this thread, before the service goes.  The worker may still
+            // be answering the last no-ops, so poll, bounded.
+            size_t released(0);
+            const auto deadline(std::chrono::steady_clock::now() + std::chrono::seconds(10));
+            while (true)
+            {
+                HttpRequest::releaseParkedHandlers();
+                released = 0;
+                for (size_t i(0); i < count; ++i)
+                {
+                    if (weak[i].expired())
+                    {
+                        ++released;
+                    }
+                }
+                if (released == count || std::chrono::steady_clock::now() > deadline)
+                {
+                    break;
+                }
+                usleep(1000);
+            }
+            ensure("The drain released the handlers", released == count);
+
             HttpRequest::destroyService();
         }
         catch (...)

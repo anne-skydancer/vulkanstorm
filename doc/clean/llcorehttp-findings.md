@@ -81,19 +81,27 @@ service (only the worker writes; no lock); on any other thread it releases the h
 reference falls, the handler is released on the main thread, and only handlers are kept, not operations or reply
 bodies.
 
-Draining: the viewer has no per-frame or idle call into `LLAppCoreHttp` or llcorehttp on the main thread to piggy-back
-on (`LLAppCoreHttp` calls `update()` only in `cleanup()`; `HttpRequest::update()` runs on whichever thread owns the
-request, the texture fetch worker's for one, so it is not a main-thread call), and no new hook was added. The list is
-emptied in `~HttpService`, after the worker has been joined, on the consumer thread. Growth until then is limited to
-handlers whose operation the worker released last: a rare window on the normal path, plus requests dropped in flight
-(an abandoned `HttpCoroutineAdapter`, shutdown). Not measured.
+Draining: parked handlers are released on the main thread by `HttpRequest::releaseParkedHandlers()` (a no-op without
+a service; `HttpService::releaseParked()` swaps the list out under a mutex, with an atomic flag so that a frame with
+nothing parked takes no lock, and releases the handlers outside the lock). The viewer calls it once per frame in
+`LLAppViewer::idle()`, after `LLWebsocketMgr::update()`, and once in `LLAppViewer::cleanup()` just before
+`LLViewerObject::cleanupVOClasses()`, so what is parked by then is released while the world and GL still exist. Parked
+handlers therefore live about one frame. What is left at exit is only what the worker parks after that last drain;
+`~HttpService` releases it after the worker has been joined, at `mAppCoreHttp.cleanup()` (`llappviewer.cpp`), after GL
+and the viewer window are gone. Before this change such a handler was released on the worker thread (or leaked), so
+that is no worse, and it is now a short window and not every handler.
 
-The limit: handlers still parked at exit are released by `~HttpService`, that is at `mAppCoreHttp.cleanup()`
-(`llappviewer.cpp` 2490), after the GL context and the viewer window are gone. A handler that needs them in its
-destructor can still fail there. Before this change such a handler was released on the worker thread (or leaked, when
-its reply queue was kept alive by the old cycle), so this is no worse. `llcorehttp_test` test 30 checks that a handler
-stays alive while its operation is in flight after the request is deleted, and, in a loop of 200 no-ops whose
-`HttpRequest` goes at varying moments, that every handler is destroyed and none on another thread than the main one.
+The main thread is the right thread for the handlers that exist (read, not run): the media data client, inventory
+fetch, coroutine adapter (`HttpCoroHandler`) and XML-RPC handlers are created and used on the main thread; the texture
+fetch worker is its own handler and is passed with a no-op deleter, so it is never released this way; the mesh
+handlers (`LLMeshHandlerBase` and its five subclasses) are normally released on the mesh repo thread, and their
+destructors only bump atomic counters (`sActive*Requests`), push a retry under `mThread->mMutex` (documented "could be
+called from any thread"; `lockAndLoadMeshLOD` and `wantedOwn` lock their own mutex) or log, and skip the repo thread
+when `LLApp::isExiting()`. None holds a lock across the call, so releasing them from `idle()` is safe.
+
+`llcorehttp_test` test 30 checks that a handler stays alive while its operation is in flight after the request is
+deleted, and, in a loop of 200 no-ops whose `HttpRequest` goes at varying moments, that `releaseParkedHandlers()`
+releases every handler before the service is destroyed and that none was destroyed on another thread than the main one.
 
 ## Removed code
 

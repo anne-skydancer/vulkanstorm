@@ -515,6 +515,15 @@ HttpStatus HttpRequest::destroyService()
 }
 
 
+void HttpRequest::releaseParkedHandlers()
+{
+    if (HttpService * service = HttpService::instanceOf())
+    {
+        service->releaseParked();
+    }
+}
+
+
 HttpStatus HttpRequest::startThread()
 {
     HttpStatus status;

@@ -82,8 +82,26 @@ void HttpService::parkForMainThread(std::shared_ptr<void> object)
 {
     if (object && sOnWorkerThread && sInstance)
     {
+        std::lock_guard<std::mutex> lock(sInstance->mParkedMutex);
         sInstance->mParked.push_back(std::move(object));
+        sInstance->mHasParked.store(true, std::memory_order_release);
     }
+}
+
+void HttpService::releaseParked()
+{
+    if (! mHasParked.load(std::memory_order_acquire))
+    {
+        return;
+    }
+    std::vector< std::shared_ptr<void> > parked;
+    {
+        std::lock_guard<std::mutex> lock(mParkedMutex);
+        parked.swap(mParked);
+        mHasParked.store(false, std::memory_order_release);
+    }
+    // The handlers are released here, outside the lock: a destructor may
+    // take other locks.
 }
 
 HttpService::HttpService()
@@ -92,6 +110,7 @@ HttpService::HttpService()
       mThread(NULL),
       mPolicy(NULL),
       mTransport(NULL),
+      mHasParked(false),
       mLastPolicy(0)
 {}
 

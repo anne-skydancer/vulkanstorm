@@ -2255,6 +2255,10 @@ bool LLAppViewer::cleanup()
 
     LL_INFOS() << "Cleaning up Objects" << LL_ENDL;
 
+    // Handlers parked by the HTTP worker (a media data client's holds an LLVOVolume) are released
+    // while the world and GL still exist
+    LLCore::HttpRequest::releaseParkedHandlers();
+
     LLViewerObject::cleanupVOClasses();
 
     SUBSYSTEM_CLEANUP(LLAvatarAppearance);
@@ -5998,6 +6002,8 @@ void LLAppViewer::idle()
     LLSmoothInterpolation::updateInterpolants();
     LLMortician::updateClass();
     if (LLWebsocketMgr::instanceExists()) LLWebsocketMgr::instance().update();
+    // Handlers the HTTP worker could not release itself are released here, on the main thread
+    LLCore::HttpRequest::releaseParkedHandlers();
     LLFilePickerThread::clearDead();  //calls LLFilePickerThread::notify()
     LLDirPickerThread::clearDead();
     F32 dt_raw = idle_timer.getElapsedTimeAndResetF32();
