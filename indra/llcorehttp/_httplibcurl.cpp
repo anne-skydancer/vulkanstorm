@@ -523,7 +523,7 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     llassert_always(op->mReqPolicy < mPolicyCount);
-    llassert_always(mMultiHandles[op->mReqPolicy] != NULL);
+    llassert_always(mMultiHandles[op->mReqPolicy] != nullptr);
 
     // Create standard handle
     const HttpStatus prepared(op->prepareRequest(mService));
