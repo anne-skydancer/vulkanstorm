@@ -62,7 +62,21 @@ HttpRequest::HttpRequest()
     mRequestQueue = HttpRequestQueue::instanceOf();
     mRequestQueue->addRef();
 
-    mReplyQueue = std::make_shared<HttpReplyQueue>();
+    // The worker holds the queue for a moment while it adds a reply (it
+    // locks the operations' weak pointer).  When this HttpRequest goes
+    // between that lock and the worker dropping its copy, the worker would
+    // be the last owner and destroy the queue, and with it the replies in
+    // it, their handlers included.  Whichever thread drops the last
+    // reference, the deleter has the queue released on this thread instead,
+    // when it is the worker.  (A use_count() test on the worker cannot tell:
+    // the count can still fall after it was read.)
+    mReplyQueue = std::shared_ptr<HttpReplyQueue>(
+        new HttpReplyQueue(),
+        [](HttpReplyQueue * queue)
+        {
+            std::shared_ptr<HttpReplyQueue> last(queue);
+            HttpService::parkForMainThread(std::move(last));
+        });
 
     HTTPStats::instance().recordHTTPRequest();
 }

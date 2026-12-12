@@ -30,7 +30,7 @@ compiled by every CI build.
 
 | Where | What went wrong | Fix |
 |---|---|---|
-| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is dropped (nobody could read it). `llcorehttp_test` test 30. The handler of such an operation is released on the worker thread (see below). |
+| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is dropped (nobody could read it). `llcorehttp_test` test 30. An operation the worker answers after that is parked for the main thread (see "Handlers and the worker thread"). |
 | `tests/test_refcounted.hpp` test 5 | The test never freed its object (LeakSanitizer). | Deleted through a type with a public destructor. |
 
 ## Data races
@@ -50,7 +50,7 @@ compiled by every CI build.
 | `bufferstream.cpp` `seekoff` | The end of the data was clamped to the last byte, and `tellg()` is `seekoff(0, cur)`: after reading everything it moved the cursor back, so the next read returned the last byte a second time. The `cur` cases changed the position before the seek was validated (a failed seek left a wrong cursor), and a negative result wrapped to a huge one. | The end is a position of its own; a seek out of range fails and changes nothing. `test_bufferstream` tests 5 (the expected value of the end was the clamped one) and 9. |
 | `bufferstream.cpp` `seekoff` (the `end` case, read and write) | The offset was subtracted from the size (`size - off`) where the standard adds it (`seekg(-1, ios::end)` is the last byte, and a positive offset is past the end). A caller using the standard form got a position past the end, refused. The sums for `cur` and `end` could also overflow `streamoff` for extreme offsets. | `size + off` for `end`; both sums are checked against the `streamoff` limits first and a seek that does not fit fails. `test_bufferstream` test 11 (read and write side). Nothing in the viewer seeks from the end today, so no visible change. |
 | `bufferstream.cpp` `overflow` | Wrote the first byte of the `int` argument (the wrong byte on a big-endian machine) and returned `eof` for `eof` (a flush) as if it had failed. | The byte is converted with `to_char_type`; `eof` returns `not_eof`. `test_bufferstream` test 10. |
-| `llinventorymodelbackgroundfetch.cpp` `incrFetchFolderCount` | After adding to both counters it tested `mFetchCount < 0` (already clamped by `incrFetchCount`, so never true) and then reset `mFetchFolderCount`: the folder count was never clamped. | Tests `mFetchFolderCount`. Found next to the handler change below; newview, not llcorehttp. |
+| `llinventorymodelbackgroundfetch.cpp` `incrFetchFolderCount` | After adding to both counters it tested `mFetchCount < 0` (already clamped by `incrFetchCount`, so never true) and then reset `mFetchFolderCount`: the folder count was never clamped. | Tests `mFetchFolderCount`. Found while reading the handler destructors; newview, not llcorehttp. |
 | `_httppolicyglobal.cpp` `operator=` | Did not copy `mSslCtxCallback`. | Copied (the operator has no caller today; the omission was latent). |
 
 ## Analyser findings fixed
@@ -58,16 +58,45 @@ compiled by every CI build.
 MSVC `/analyze`: C6246 in `BufferArray::read` and `write` (a local `block_limit` hid the block count: renamed), C6262
 in `inflate_reply` (two 16 KiB arrays on the stack, a 33 KB frame on the worker thread: one heap block).
 
-## Handlers released on the worker thread
+## Handlers and the worker thread
 
-With the weak reply queue (see Leaks) a handler whose `HttpRequest` is gone is released with its operation by the
-worker thread, where before it stayed in the leaked reply queue. This is at shutdown. Handlers that touch main-thread
-state in their destructors must not run it then. The two inventory fetch handlers did (`incrFetchCount(-1)` on a plain
-`S32`, a data race): `BGItemHttpHandler` and `BGFolderHttpHandler` in `llinventorymodelbackgroundfetch.cpp` now skip
-the decrement when `LLApp::isExiting()`, as the mesh handlers do. `isExiting()` is already true when
-`LLAppViewer::cleanup()` runs `cleanupInventory()`: `frame()` returns `! LLApp::isRunning()`, and only then does the
-main loop leave and call `cleanup()`. `HttpOperation::addAsReply` says so in a comment. Other handlers of newview and
-llmessage were not audited for this beyond the mesh and inventory ones.
+An answer handler must never be destroyed on the HTTP worker thread: the viewer's handlers hold reference-counted
+viewer objects (`LLMediaDataClient::Handler` holds a request, which holds an `LLPointer<LLVOVolume>`), whose
+non-atomic decrements and destructors (drawables, GL state) belong to the main thread. With the weak reply queue (see
+Leaks) a reply whose `HttpRequest` is gone is dropped by the worker, which would have released the operation, and its
+handler, there. This is not hypothetical at exit: `LLVOVolume::cleanupClass` (from `cleanupVOClasses`, `llappviewer.cpp`
+2258) drops the media data clients while the HTTP thread still runs (`requestStop` is at 2443), so an in-flight
+`LLMediaDataClient::Handler` completes into a request that is gone.
+
+The fix is in llcorehttp, so no handler needs a guard (the inventory handlers' `isExiting()` guard of the first
+version was reverted):
+
+- `HttpOperation::addAsReply`: when the reply queue is gone, the operation is handed to `HttpService::parkForMainThread`
+  instead of being released by the worker. The service keeps a list, pushed to by the worker thread only (every
+  operation answers from the worker: `stageFromRequest`, the policy, the transport, `shutdown()`), and empties it in its
+  destructor after the worker has been joined, that is on the consumer thread. On any other thread the call just
+  releases the object, so nothing else can touch the list.
+- The reply queue itself: the worker holds a strong reference to it for a moment while it adds a reply. If the
+  `HttpRequest` goes between the worker's `lock()` and the end of that scope, the worker would be the last owner and
+  destroy the queue, with the replies, and handlers, in it. A `use_count() == 1` test after `addOp` cannot catch this
+  (the count can fall from 2 to 1 after it was read), so the queue is created with a deleter that parks the queue when
+  the thread dropping the last reference is the worker.
+- At shutdown the worker also released operations it never answered (a no-op, for one; `cancel()` of the base class does
+  nothing) when it drained the request queue; those are parked too.
+
+Orphans are kept until the service is destroyed. What accumulates is what the old reference cycle leaked for ever; at
+runtime it only arises when an `HttpRequest` is destroyed with operations in flight. By reading the viewer: the per
+call `HttpRequest` objects of the coroutine adapters live as long as the coroutine and are destroyed after the reply,
+except when a coroutine is abandoned in flight (shutdown mostly); the long-lived ones (`LLAppCoreHttp`, the media data
+clients, the inventory and mesh fetchers) are destroyed at exit. So it happens at shutdown, and rarely otherwise; it was
+not measured. `llcorehttp_test` test 30 checks that a handler stays alive while its operation is in flight after the
+request is deleted, and that every handler is released, on the main thread, by `destroyService()`.
+
+Not handled here: the worker can still release the last reference to an operation that was answered normally, if the
+main thread consumed the reply and dropped its reference before the worker dropped its own (the window is the end of
+the worker's call chain). That handler would then be destroyed on the worker, as it was before this pass. A complete
+fix would park the handler in the operation's destructor and have the main thread empty the list from `update()`; it
+is a design change and is left for the owner.
 
 ## Removed code
 

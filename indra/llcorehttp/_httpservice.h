@@ -29,6 +29,7 @@
 
 
 #include <atomic>
+#include <memory>
 #include <vector>
 
 #include "linden_common.h"
@@ -113,6 +114,15 @@ public:
     static void term();
 
     /// Threading:  callable by any thread once inited.
+    /// Keeps an object alive until the service is destroyed, then releases
+    /// it on the thread that destroys the service (the consumer thread,
+    /// after the worker has been joined).  For what the worker would
+    /// otherwise release last and whose destructor must not run there: a
+    /// user handler, with whatever it holds.  Called on the worker thread
+    /// only; on any other thread (or without a service) the object is simply
+    /// released here, which is safe there.
+    static void parkForMainThread(std::shared_ptr<void> object);
+
     inline static HttpService * instanceOf()
         {
             return sInstance;
@@ -234,6 +244,10 @@ protected:
     // === working-thread-only data ===
     HttpPolicy *                        mPolicy;        // Simple pointer, has ownership
     HttpLibcurl *                       mTransport;     // Simple pointer, has ownership
+
+    // Only the worker pushes (parkForMainThread); emptied by the destructor
+    // once the worker has been joined.
+    std::vector< std::shared_ptr<void> > mParked;
 
     // === main-thread-only data ===
     HttpRequest::policy_t               mLastPolicy;

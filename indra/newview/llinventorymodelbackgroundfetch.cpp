@@ -124,13 +124,7 @@ public:
 
     virtual ~BGItemHttpHandler()
         {
-            // When the HttpRequest is gone first (shutdown), the operation and this
-            // handler are released on the HTTP worker thread, where the fetch
-            // count (a plain S32 on the main thread) must not be touched.
-            if (!LLApp::isExiting())
-            {
-                LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
-            }
+            LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
         }
 
     BGItemHttpHandler(const BGItemHttpHandler&) = delete;
@@ -162,13 +156,7 @@ public:
 
     virtual ~BGFolderHttpHandler()
         {
-            // When the HttpRequest is gone first (shutdown), the operation and this
-            // handler are released on the HTTP worker thread, where the fetch
-            // count (a plain S32 on the main thread) must not be touched.
-            if (!LLApp::isExiting())
-            {
-                LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
-            }
+            LLInventoryModelBackgroundFetch::instance().incrFetchCount(-1);
         }
 
 protected:

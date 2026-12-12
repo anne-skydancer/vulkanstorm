@@ -208,14 +208,25 @@ void HttpOperation::addAsReply()
                            << LL_ENDL;
     }
 
-    // No queue any more: the HttpRequest is gone and nobody is left to read
-    // the reply.  The operation, and with it the user handler, is then
-    // released by the caller, which is the HTTP worker thread: a handler
-    // destructor must not touch main-thread state.
+    // Called on the HTTP worker thread only (every operation answers from
+    // stageFromRequest, the policy, the transport or shutdown()).
     if (const HttpReplyQueuePtr_t reply_queue = mReplyQueue.lock())
     {
         HttpOperation::ptr_t op = shared_from_this();
         reply_queue->addOp(op);
+    }
+    else
+    {
+        // No queue any more: the HttpRequest was destroyed with this
+        // operation in flight and nobody is left to read the reply.  The
+        // worker must not be the last to release the operation: its user
+        // handler (a viewer object with reference-counted members, say)
+        // would be destroyed on this thread.  The service keeps the
+        // operation and releases it on the consumer thread when it is
+        // destroyed.  What accumulates is what the reply queue's reference
+        // cycle used to leak for ever, and only arises when an HttpRequest
+        // is destroyed with operations in flight.
+        HttpService::parkForMainThread(shared_from_this());
     }
 }
 

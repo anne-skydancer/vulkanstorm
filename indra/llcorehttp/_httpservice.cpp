@@ -27,6 +27,7 @@
 #include "_httpservice.h"
 
 #include <chrono>
+#include <utility>
 
 #include <boost/bind.hpp>
 
@@ -67,6 +68,22 @@ const HttpService::OptionDescriptor HttpService::sOptionDesc[] =
     {   false,      false,      true,       false,      true    }       // PO_SSL_VERIFY_CALLBACK
 };
 HttpService * HttpService::sInstance(NULL);
+
+namespace
+{
+// Set by the worker thread at the start of threadRun(), read on the thread
+// itself only.
+thread_local bool sOnWorkerThread(false);
+}
+
+// static
+void HttpService::parkForMainThread(std::shared_ptr<void> object)
+{
+    if (sOnWorkerThread && sInstance)
+    {
+        sInstance->mParked.push_back(std::move(object));
+    }
+}
 std::atomic<HttpService::EState> HttpService::sState(NOT_INITIALIZED);
 
 HttpService::HttpService()
@@ -119,6 +136,10 @@ HttpService::~HttpService()
         mRequestQueue->release();
         mRequestQueue = NULL;
     }
+
+    // The worker is gone: what it parked is released here, on the consumer
+    // thread.
+    mParked.clear();
 
     delete mTransport;
     mTransport = NULL;
@@ -249,9 +270,13 @@ void HttpService::shutdown()
     HttpRequestQueue::OpContainer ops;
     mRequestQueue->fetchAll(false, ops);
 
-    for (const HttpOperation::ptr_t & op : ops)
+    for (HttpOperation::ptr_t & op : ops)
     {
         op->cancel();
+
+        // An operation that is not answered (a no-op, say) would be released
+        // here, on the worker, with its handler: park it instead.
+        mParked.push_back(std::move(op));
     }
     ops.clear();
 
@@ -271,6 +296,8 @@ void HttpService::shutdown()
 void HttpService::threadRun(LLCoreInt::HttpThread * thread)
 {
     LL_PROFILER_SET_THREAD_NAME("HttpService");
+
+    sOnWorkerThread = true;
 
     boost::this_thread::disable_interruption di;
 
@@ -362,6 +389,10 @@ HttpService::ELoopSpeed HttpService::processRequestQueue(ELoopSpeed loop)
             // owner's HttpRequest::update() delivers to its handler (the reply
             // queue outlives this thread); other operation types do nothing.
             op->cancel();
+
+            // Not answered, or answered and still held here: released on
+            // the consumer thread with the service, not here.
+            mParked.push_back(std::move(op));
         }
 
         // Done with operation
