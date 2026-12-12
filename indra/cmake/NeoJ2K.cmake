@@ -27,9 +27,10 @@ option(NEOJ2K_STATIC "With USE_NEOJ2K, link neo-j2k statically (built from the r
 add_library(ll::neoj2k INTERFACE IMPORTED GLOBAL)
 
 if (USE_NEOJ2K AND NEOJ2K_STATIC)
-  # The neo-j2k commit 672ef09d4 (main, ISO/IEC 15444-4:2024 qualification; version header still 0.1.3; the 3p-neoj2k package v0.1.3-49019928330 carries the same source), built here as its static library (no link-time
-  # code generation in it, nothing exported, the library of the package without the DLL boundary): the same options
-  # as 3p-neoj2k's build-cmd.sh, with the library alone. Bumping the release means the URL and its hash.
+  # The neo-j2k commit 672ef09d4 (main, ISO/IEC 15444-4:2024 qualification; version header still says 0.1.3; the
+  # 3p-neoj2k package v0.1.3-49019928330 carries the same source), built here as its static library (no link-time code
+  # generation in it, nothing exported, the library of the package without the DLL boundary): the same options as
+  # 3p-neoj2k's build-cmd.sh, with the library alone. Bumping the pin means the URL and its hash.
   include(FetchContent)
   set(NJ2K_BUILD_STATIC ON CACHE BOOL "" FORCE)
   set(NJ2K_BUILD_SHARED OFF CACHE BOOL "" FORCE)
