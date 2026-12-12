@@ -26,6 +26,8 @@
 
 #include "httprequest.h"
 
+#include <utility>
+
 #include "_httprequestqueue.h"
 #include "_httpreplyqueue.h"
 #include "_httpservice.h"
@@ -135,7 +137,7 @@ HttpHandle HttpRequest::setPolicyOption(EPolicyOption opt, policy_t pclass,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, handler);
+    op->setReplyPath(mReplyQueue, std::move(handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -158,7 +160,7 @@ HttpHandle HttpRequest::setPolicyOption(EPolicyOption opt, policy_t pclass,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, handler);
+    op->setReplyPath(mReplyQueue, std::move(handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -196,7 +198,7 @@ HttpHandle HttpRequest::requestGet(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -225,7 +227,7 @@ HttpHandle HttpRequest::requestGetByteRange(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -252,7 +254,7 @@ HttpHandle HttpRequest::requestPost(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -279,7 +281,7 @@ HttpHandle HttpRequest::requestPut(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -304,7 +306,7 @@ HttpHandle HttpRequest::requestDelete(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (!(status = mRequestQueue->addOp(op)))           // transfers refcount
     {
         mLastReqStatus = status;
@@ -330,7 +332,7 @@ HttpHandle HttpRequest::requestPatch(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (!(status = mRequestQueue->addOp(op)))           // transfers refcount
     {
         mLastReqStatus = status;
@@ -355,7 +357,7 @@ HttpHandle HttpRequest::requestCopy(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (!(status = mRequestQueue->addOp(op)))           // transfers refcount
     {
         mLastReqStatus = status;
@@ -381,7 +383,7 @@ HttpHandle HttpRequest::requestMove(policy_t policy_id,
         mLastReqStatus = status;
         return LLCORE_HTTP_HANDLE_INVALID;
     }
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (!(status = mRequestQueue->addOp(op)))           // transfers refcount
     {
         mLastReqStatus = status;
@@ -398,7 +400,7 @@ HttpHandle HttpRequest::requestNoOp(HttpHandler::ptr_t user_handler)
     HttpStatus status;
 
     HttpOperation::ptr_t op = std::make_shared<HttpOpNull>();
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -433,13 +435,11 @@ HttpStatus HttpRequest::update(long usecs)
         mReplyQueue->fetchAll(replies);
         if (! replies.empty())
         {
-            for (HttpReplyQueue::OpContainer::iterator iter(replies.begin());
-                 replies.end() != iter;
-                 ++iter)
+            for (HttpOperation::ptr_t & reply : replies)
             {
                 // Swap op pointer for NULL;
                 op.reset();
-                op.swap(*iter);
+                op.swap(reply);
 
                 // Process operation
                 op->visitNotifier(this);
@@ -464,7 +464,7 @@ HttpHandle HttpRequest::requestCancel(HttpHandle request, HttpHandler::ptr_t use
     HttpStatus status;
 
     HttpOperation::ptr_t op = std::make_shared<HttpOpCancel>(request);
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;
@@ -531,7 +531,7 @@ HttpHandle HttpRequest::requestStopThread(HttpHandler::ptr_t user_handler)
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
     HttpOperation::ptr_t op = std::make_shared<HttpOpStop>();
-    op->setReplyPath(mReplyQueue, user_handler);
+    op->setReplyPath(mReplyQueue, std::move(user_handler));
     if (! (status = mRequestQueue->addOp(op)))          // transfers refcount
     {
         mLastReqStatus = status;

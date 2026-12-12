@@ -25,6 +25,10 @@
  */
 
 #include "bufferarray.h"
+
+#include <limits>
+#include <new>
+
 #include "llexception.h"
 #include "llmemory.h"
 
@@ -99,12 +103,10 @@ BufferArray::BufferArray()
 
 BufferArray::~BufferArray()
 {
-    for (container_t::iterator it(mBlocks.begin());
-         it != mBlocks.end();
-         ++it)
+    for (Block *& block : mBlocks)
     {
-        delete *it;
-        *it = NULL;
+        delete block;
+        block = NULL;
     }
     mBlocks.clear();
 }
@@ -204,8 +206,8 @@ size_t BufferArray::read(size_t pos, void * dst, size_t len)
     do
     {
         Block & block(*mBlocks[block_start]);
-        size_t block_limit(block.mUsed - offset);
-        size_t block_len((std::min)(block_limit, len));
+        size_t avail(block.mUsed - offset);
+        size_t block_len((std::min)(avail, len));
 
         memcpy(c_dst, &block.mData[offset], block_len);
         result += block_len;
@@ -238,8 +240,8 @@ size_t BufferArray::write(size_t pos, const void * src, size_t len)
         do
         {
             Block & block(*mBlocks[block_start]);
-            size_t block_limit(block.mUsed - offset);
-            size_t block_len((std::min)(block_limit, len));
+            size_t avail(block.mUsed - offset);
+            size_t block_len((std::min)(avail, len));
 
             memcpy(&block.mData[offset], c_src, block_len);
             result += block_len;
@@ -360,6 +362,13 @@ void BufferArray::Block::operator delete(void * mem, size_t)
 
 BufferArray::Block * BufferArray::Block::alloc(size_t len)
 {
+    // The block and its data are one allocation of len + sizeof(Block) + a
+    // pointer: a huge len wrapped around to a small one, and the memset of
+    // the constructor then wrote len bytes into it.
+    if (len > (std::numeric_limits<size_t>::max)() - sizeof(Block) - sizeof(void *))
+    {
+        throw std::bad_alloc();
+    }
     Block * block = new (len) Block(len);
     return block;
 }

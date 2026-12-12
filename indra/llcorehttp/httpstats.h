@@ -64,7 +64,7 @@ namespace LLCore
         StatsAccumulator mDataDown;
         StatsAccumulator mDataUp;
 
-        S32              mRequests;
+        S32              mRequests = 0;
 
         std::map<S32, S32> mResutCodes;
     };

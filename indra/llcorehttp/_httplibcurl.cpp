@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <memory>
 // </Vulkanstorm>
 
 namespace
@@ -145,6 +146,12 @@ constexpr size_t HTTP_REPLY_MAX_DECODED = 256u * 1024 * 1024;
 LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, bool & not_a_stream)
 {
     not_a_stream = false;
+    // On the heap: two 16 KiB arrays on the stack made this a 33 KB frame
+    // (MSVC C6262), on the worker thread that also runs libcurl's callbacks.
+    constexpr size_t CHUNK(16384);
+    const std::unique_ptr<char[]> chunks(new char[2 * CHUNK]);
+    char * const inbuf(chunks.get());
+    char * const outbuf(inbuf + CHUNK);
     z_stream z;
     memset(&z, 0, sizeof(z));
     if (inflateInit2(&z, window_bits) != Z_OK)
@@ -153,15 +160,13 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
     }
     LLCore::BufferArray * out(new LLCore::BufferArray());
     LLCore::BufferArrayStreamBuf src(in);
-    char inbuf[16384];
-    char outbuf[16384];
     bool ok(true), ended(false), next_member(false), input_done(false), full(false), first_call(true);
     size_t total(0);
     while (ok)
     {
         if (z.avail_in == 0 && !input_done)
         {
-            const std::streamsize n(src.sgetn(inbuf, sizeof(inbuf)));
+            const std::streamsize n(src.sgetn(inbuf, CHUNK));
             if (n <= 0)
             {
                 input_done = true;
@@ -188,9 +193,9 @@ LLCore::BufferArray * inflate_reply(LLCore::BufferArray * in, int window_bits, b
             next_member = true;
         }
         z.next_out = reinterpret_cast<Bytef *>(outbuf);
-        z.avail_out = sizeof(outbuf);
+        z.avail_out = static_cast<uInt>(CHUNK);
         const int ret(inflate(&z, Z_NO_FLUSH));
-        const size_t produced(sizeof(outbuf) - z.avail_out);
+        const size_t produced(CHUNK - z.avail_out);
         full = (z.avail_out == 0);
         if (first_call && ret == Z_DATA_ERROR && produced == 0)
         {
@@ -521,10 +526,12 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
     llassert_always(mMultiHandles[op->mReqPolicy] != NULL);
 
     // Create standard handle
-    if (! op->prepareRequest(mService))
+    const HttpStatus prepared(op->prepareRequest(mService));
+    if (! prepared)
     {
-        // Couldn't issue request, fail with notification
-        // *TODO:  Need failure path
+        // Couldn't issue request: the caller's handler is told, not left
+        // waiting for a reply that would never come.
+        failRequest(op, prepared);
         return;
     }
 
@@ -533,8 +540,10 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
     code = curl_multi_add_handle(mMultiHandles[op->mReqPolicy], op->mCurlHandle);
     if (CURLM_OK != code)
     {
-        // *TODO:  Better cleanup and recovery but not much we can do here.
         check_curl_multi_code(code);
+        mHandleCache.freeHandle(op->mCurlHandle);
+        op->mCurlHandle = NULL;
+        failRequest(op, HttpStatus(HttpStatus::EXT_CURL_MULTI, code));
         return;
     }
     op->mCurlActive = true;
@@ -552,6 +561,21 @@ void HttpLibcurl::addOp(const HttpOpRequest::ptr_t &op)
                             << ", Readies:  " << policy.getReadyCount(op->mReqPolicy)
                             << LL_ENDL;
     }
+}
+
+
+// A request that could not be started (no libcurl handle, or libcurl refused
+// to add it) ends here with the given status: not retried, delivered to the
+// reply queue like any finished request. Before this, such a request was
+// dropped with its handler never called, so a caller waiting for the reply
+// (a coroutine, a texture or mesh fetch) waited for ever.
+void HttpLibcurl::failRequest(const HttpOpRequest::ptr_t &op, const HttpStatus &status)
+{
+    op->mCurlActive = false;
+    op->mStatus = status;
+    LL_WARNS(LOG_CORE) << "HTTP request " << op->getHandle() << " could not be started.  Reason:  "
+                       << status.toString() << " (" << status.toTerseString() << ")" << LL_ENDL;
+    op->stageFromActive(mService);
 }
 
 
@@ -910,9 +934,9 @@ HttpLibcurl::HandleCache::~HandleCache()
         mHandleTemplate = NULL;
     }
 
-    for (handle_cache_t::iterator it(mCache.begin()); mCache.end() != it; ++it)
+    for (CURL * handle : mCache)
     {
-        curl_easy_cleanup(*it);
+        curl_easy_cleanup(handle);
     }
     mCache.clear();
 }

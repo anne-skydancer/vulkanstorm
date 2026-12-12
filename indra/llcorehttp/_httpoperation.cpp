@@ -80,7 +80,7 @@ HttpOperation::~HttpOperation()
 void HttpOperation::setReplyPath(HttpReplyQueue::ptr_t reply_queue,
                                  HttpHandler::ptr_t user_handler)
 {
-    mReplyQueue.swap(reply_queue);
+    mReplyQueue = reply_queue;
     mUserHandler.swap(user_handler);
 }
 
@@ -140,18 +140,15 @@ HttpStatus HttpOperation::cancel()
 // Handle methods
 HttpHandle HttpOperation::getHandle()
 {
+    // The handle is made on first use, from the requesting thread right after
+    // the operation is queued, while the worker thread may ask for it too
+    // (tracing, retry and failure logging, cancel): the test and the creation
+    // are one step under the lock.
+    LLCoreInt::HttpScopedLock lock(mOpMutex);
+
     if (mMyHandle == LLCORE_HTTP_HANDLE_INVALID)
-        return createHandle();
-
-    return mMyHandle;
-}
-
-HttpHandle HttpOperation::createHandle()
-{
-    HttpHandle handle = static_cast<HttpHandle>(this);
-
     {
-        LLCoreInt::HttpScopedLock lock(mOpMutex);
+        const HttpHandle handle(static_cast<HttpHandle>(this));
 
         mHandleMap[handle] = shared_from_this();
         mMyHandle = handle;
@@ -210,10 +207,12 @@ void HttpOperation::addAsReply()
                            << LL_ENDL;
     }
 
-    if (mReplyQueue)
+    // No queue any more: the HttpRequest is gone and nobody is left to read
+    // the reply.
+    if (const HttpReplyQueuePtr_t reply_queue = mReplyQueue.lock())
     {
         HttpOperation::ptr_t op = shared_from_this();
-        mReplyQueue->addOp(op);
+        reply_queue->addOp(op);
     }
 }
 
@@ -228,8 +227,7 @@ HttpOpStop::HttpOpStop()
 {}
 
 
-HttpOpStop::~HttpOpStop()
-{}
+HttpOpStop::~HttpOpStop() = default;
 
 
 void HttpOpStop::stageFromRequest(HttpService * service)
@@ -252,8 +250,7 @@ HttpOpNull::HttpOpNull()
 {}
 
 
-HttpOpNull::~HttpOpNull()
-{}
+HttpOpNull::~HttpOpNull() = default;
 
 
 void HttpOpNull::stageFromRequest(HttpService * service)
@@ -279,8 +276,7 @@ HttpOpSpin::HttpOpSpin(int mode)
 {}
 
 
-HttpOpSpin::~HttpOpSpin()
-{}
+HttpOpSpin::~HttpOpSpin() = default;
 
 
 void HttpOpSpin::stageFromRequest(HttpService * service)

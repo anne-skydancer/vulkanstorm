@@ -421,6 +421,15 @@ LLWebsocketMgr::WSServer::~WSServer()
 {
     // Ensure the server is stopped before destruction
     stop();
+
+    // An I/O thread that ended by itself (Server_impl::start() returns on an
+    // exception) leaves the thread object joinable, and stop() above returns
+    // early for a server that is no longer running: destroying a joinable
+    // std::thread calls std::terminate.
+    if (mServerThread.joinable())
+    {
+        mServerThread.join();
+    }
 }
 
 LLWebsocketMgr::WSConnection::ptr_t LLWebsocketMgr::WSServer::connectionFactory(LLWebsocketMgr::WSServer::ptr_t server,
@@ -440,6 +449,13 @@ bool LLWebsocketMgr::WSServer::start()
     {
         LL_WARNS("WebSocket") << "Server " << mServerName << " is already running" << LL_ENDL;
         return false;
+    }
+
+    // A previous I/O thread that ended by itself is still to be joined:
+    // assigning a new thread to a joinable one calls std::terminate.
+    if (mServerThread.joinable() && ! mRunning)
+    {
+        mServerThread.join();
     }
 
     // Reset the stop flag

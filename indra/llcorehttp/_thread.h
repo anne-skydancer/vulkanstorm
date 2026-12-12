@@ -30,6 +30,7 @@
 #include "linden_common.h"
 
 #include <atomic>
+#include <utility>
 #include <boost/thread.hpp>
 #include <boost/function.hpp>
 #include <boost/date_time/posix_time/posix_time_types.hpp>
@@ -65,7 +66,7 @@ private:
 
             // Take out additional reference for the at_exit handler
             addRef();
-            boost::this_thread::at_thread_exit(boost::bind(&HttpThread::at_exit, this));
+            boost::this_thread::at_thread_exit([this]() { at_exit(); });
 
             // run the thread function
             mThreadFunc(this);
@@ -76,7 +77,7 @@ private:
     } // THREAD CONTEXT
 
 protected:
-    virtual ~HttpThread()
+    ~HttpThread() override
         {
             --sLiveCount;
             delete mThread;
@@ -89,11 +90,11 @@ public:
     /// out for the exit handler.
     explicit HttpThread(boost::function<void (HttpThread *)> threadFunc)
         : RefCounted(true), // implicit reference
-          mThreadFunc(threadFunc)
+          mThreadFunc(std::move(threadFunc))
         {
             // this creates a boost thread that will call HttpThread::run on this instance
             // and pass it the threadfunc callable...
-            boost::function<void()> f = boost::bind(&HttpThread::run, this);
+            boost::function<void()> f = [this]() { run(); };
 
             mThread = new boost::thread(f);
             // Counted only once the thread exists: a constructor that throws

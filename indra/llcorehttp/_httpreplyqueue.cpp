@@ -38,9 +38,7 @@ namespace LLCore
 {
 
 
-HttpReplyQueue::HttpReplyQueue()
-{
-}
+HttpReplyQueue::HttpReplyQueue() = default;
 
 
 HttpReplyQueue::~HttpReplyQueue()

@@ -28,6 +28,9 @@
 
 #include "bufferarray.h"
 
+#include <limits>
+#include <new>
+
 #include <iostream>
 
 
@@ -371,6 +374,35 @@ void BufferArrayTestObjectType::test<8>()
     ensure("Read didn't overwrite", 'X' == buffer[str1_len + str1_len + str2_len]);
 
     // release the implicit reference, causing the object to be released
+    ba->release();
+}
+
+template <> template <>
+void BufferArrayTestObjectType::test<9>()
+{
+    set_test_name("BufferArray appendBufferAlloc() of a size that cannot be allocated");
+
+    BufferArray * ba = new BufferArray;
+
+    // The request is block header + len + a pointer; for a huge len the sum
+    // wrapped to a small size and the block constructor then cleared len bytes.
+    bool thrown(false);
+    try
+    {
+        ba->appendBufferAlloc((std::numeric_limits<size_t>::max)());
+    }
+    catch (const std::bad_alloc &)
+    {
+        thrown = true;
+    }
+    ensure("std::bad_alloc for SIZE_MAX", thrown);
+    ensure("BufferArray unchanged", ba->size() == 0);
+
+    // and it still works
+    const char * str("abc");
+    ensure("append after the failure", ba->append(str, 3) == 3);
+    ensure("size 3", ba->size() == 3);
+
     ba->release();
 }
 

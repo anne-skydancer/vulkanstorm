@@ -36,8 +36,7 @@ const S32 RefCounted::NOT_REF_COUNTED;
 
 #endif  // ! LL_WINDOWS
 
-RefCounted::~RefCounted()
-{}
+RefCounted::~RefCounted() = default;
 
 
 } // end namespace LLCoreInt

@@ -1,0 +1,16 @@
+# ThreadSanitizer suppressions for llcorehttp (the analysis workflow passes this file when it exists:
+# .github/analysis/suppressions/<lib>-tsan.txt; see doc/clean/analysis.md). One reason per entry.
+#
+# Every entry below is a race in llcommon, reached from llcorehttp's tests, not in llcorehttp. The set of reports
+# varied from run to run (13 and 15 reports on the same code), so a baseline of counts could not hold it. They are
+# real and are left for the llcommon follow-up; this file is to be removed when they are fixed there.
+#
+# LLSD's debug object counter (llsd.cpp: ALLOC_LLSD_OBJECT / FREE_LLSD_OBJECT, a plain int bumped by every LLSD
+# constructor and destructor; every llcorehttp HttpStatus holds an LLSD).
+race:LLSD::LLSD
+race:LLSD::~LLSD
+# totalTime()'s static timer info (lltimer.cpp), first used on the worker and the main thread at once.
+race:totalTime
+race:_sleep_loop
+# LLMutex::isSelfLocked() reads the owner thread id without the lock held (llmutex.cpp).
+race:LLMutex::lock

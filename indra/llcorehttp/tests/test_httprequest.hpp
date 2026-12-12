@@ -3552,6 +3552,155 @@ void HttpRequestTestObjectType::test<27>()
     note_time("destroyService during a name lookup", elapsed);
     ensure("destroyService() returned within the resolver bound (60 s)", elapsed < std::chrono::seconds(60));
 }
+
+// A policy id that names no class (INVALID_POLICY_ID, what createPolicyClass()
+// returns when the limit is reached) used to index past the policy class list
+// on the worker thread. The request is answered with an invalid-argument
+// status instead.
+template <> template <>
+void HttpRequestTestObjectType::test<28>()
+{
+    ScopedCurlInit ready;
+
+    set_test_name("HttpRequest with a policy class that does not exist is refused");
+
+    TestHandler2 handler(this, "handler");
+    LLCore::HttpHandler::ptr_t handlerp(&handler, NoOpDeletor);
+    mHandlerCalls = 0;
+
+    HttpRequest * req = NULL;
+
+    try
+    {
+        HttpRequest::createService();
+        HttpRequest::startThread();
+        req = new HttpRequest();
+
+        mStatus = HttpStatus(HttpStatus::LLCORE, HE_INVALID_ARG);
+        HttpHandle handle = req->requestGet(HttpRequest::INVALID_POLICY_ID,
+                                            get_base_url() + "reflect/",
+                                            HttpOptions::ptr_t(),
+                                            HttpHeaders::ptr_t(),
+                                            handlerp);
+        ensure("Valid handle returned", handle != LLCORE_HTTP_HANDLE_INVALID);
+
+        // A class past the end of the list, not only the invalid id
+        handle = req->requestGet(HttpRequest::policy_t(1000),
+                                 get_base_url() + "reflect/",
+                                 HttpOptions::ptr_t(),
+                                 HttpHeaders::ptr_t(),
+                                 handlerp);
+        ensure("Valid handle returned for the second", handle != LLCORE_HTTP_HANDLE_INVALID);
+
+        int count(0);
+        const int limit(LOOP_COUNT_LONG);
+        while (count++ < limit && mHandlerCalls < 2)
+        {
+            req->update(1000000);
+            usleep(LOOP_SLEEP_INTERVAL);
+        }
+        ensure("Both requests answered in reasonable time", count < limit);
+        ensure("One handler invocation per request", mHandlerCalls == 2);
+
+        stop_thread(req);
+        delete req;
+        req = NULL;
+        HttpRequest::destroyService();
+    }
+    catch (...)
+    {
+        stop_thread(req);
+        delete req;
+        HttpRequest::destroyService();
+        throw;
+    }
+}
+
+
+// setPolicyOption() indexed a table by the option without a range check.
+template <> template <>
+void HttpRequestTestObjectType::test<29>()
+{
+    ScopedCurlInit ready;
+
+    set_test_name("HttpRequest policy option out of range is refused");
+
+    TestHandler2 handler(this, "handler");
+    LLCore::HttpHandler::ptr_t handlerp(&handler, NoOpDeletor);
+    mHandlerCalls = 0;
+
+    HttpRequest * req = NULL;
+
+    try
+    {
+        HttpRequest::createService();
+        HttpRequest::startThread();
+        req = new HttpRequest();
+
+        HttpHandle handle = req->setPolicyOption(HttpRequest::PO_LAST, HttpRequest::DEFAULT_POLICY_ID,
+                                                 1L, handlerp);
+        ensure("No handle for an option past the last", handle == LLCORE_HTTP_HANDLE_INVALID);
+        ensure("Invalid argument status",
+               req->getStatus() == HttpStatus(HttpStatus::LLCORE, HE_INVALID_ARG));
+        handle = req->setPolicyOption(HttpRequest::PO_LAST, HttpRequest::DEFAULT_POLICY_ID,
+                                      std::string("x"), handlerp);
+        ensure("No handle for a string option past the last", handle == LLCORE_HTTP_HANDLE_INVALID);
+
+        stop_thread(req);
+        delete req;
+        req = NULL;
+        HttpRequest::destroyService();
+    }
+    catch (...)
+    {
+        stop_thread(req);
+        delete req;
+        HttpRequest::destroyService();
+        throw;
+    }
+}
+
+// A reply nobody read when the HttpRequest was destroyed leaked: the reply queue
+// held the finished operation and the operation held the reply queue.
+// LeakSanitizer (the Analysis asan job) reports it where it comes back.
+template <> template <>
+void HttpRequestTestObjectType::test<30>()
+{
+    ScopedCurlInit ready;
+
+    set_test_name("HttpRequest destroyed with an unread reply leaves nothing behind");
+
+    TestHandler2 handler(this, "handler");
+    LLCore::HttpHandler::ptr_t handlerp(&handler, NoOpDeletor);
+    mHandlerCalls = 0;
+
+    HttpRequest * req = NULL;
+
+    try
+    {
+        HttpRequest::createService();
+        HttpRequest::startThread();
+        req = new HttpRequest();
+
+        mStatus = HttpStatus();
+        HttpHandle handle = req->requestNoOp(handlerp);
+        ensure("Valid handle returned", handle != LLCORE_HTTP_HANDLE_INVALID);
+
+        // Let the worker answer, and never call update()
+        usleep(200000);
+
+        delete req;
+        req = NULL;
+        HttpRequest::destroyService();
+        ensure("The handler was not called", mHandlerCalls == 0);
+    }
+    catch (...)
+    {
+        delete req;
+        HttpRequest::destroyService();
+        throw;
+    }
+}
 // </Vulkanstorm>
 
 }  // end namespace tut

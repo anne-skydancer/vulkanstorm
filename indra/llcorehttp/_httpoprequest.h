@@ -70,7 +70,7 @@ public:
 
     HttpOpRequest();
 
-    virtual ~HttpOpRequest();                           // Use release()
+    ~HttpOpRequest() override;                           // Use release()
 
 private:
     HttpOpRequest(const HttpOpRequest&)  = delete;
@@ -98,11 +98,11 @@ public:
     /// connection instead. </Vulkanstorm>
     static std::string admissionKey(const std::string & url, const std::string & http_proxy);
 
-    virtual void stageFromRequest(HttpService *);
-    virtual void stageFromReady(HttpService *);
-    virtual void stageFromActive(HttpService *);
+    void stageFromRequest(HttpService *) override;
+    void stageFromReady(HttpService *) override;
+    void stageFromActive(HttpService *) override;
 
-    virtual void visitNotifier(HttpRequest * request);
+    void visitNotifier(HttpRequest * request) override;
 
 public:
     /// Setup Methods
@@ -165,7 +165,7 @@ public:
     //
     HttpStatus prepareRequest(HttpService * service);
 
-    virtual HttpStatus cancel();
+    HttpStatus cancel() override;
 
 protected:
     // Common setup for all the request methods.
@@ -229,7 +229,7 @@ public:
     HttpHeaders::ptr_t  mReplyHeaders;
     std::string         mReplyConType;
     bool                mDecodeReply;   // <Vulkanstorm/> llcorehttp, not libcurl, undoes gzip/deflate (_httplibcurl.cpp)
-    int                 mReplyRetryAfter;
+    int                 mReplyRetryAfter = 0;
     // Policy data
     int                 mPolicyRetries;
     int                 mPolicy503Retries;

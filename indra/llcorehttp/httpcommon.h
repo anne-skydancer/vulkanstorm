@@ -319,20 +319,11 @@ struct HttpStatus
         mDetails->mMessage = message;
     }
 
-    HttpStatus(const HttpStatus & rhs)
-    {
-        mDetails = rhs.mDetails;
-    }
+    HttpStatus(const HttpStatus & rhs) = default;
 
-    ~HttpStatus()
-    {
-    }
+    ~HttpStatus() = default;
 
-    HttpStatus & operator=(const HttpStatus & rhs)
-    {
-        mDetails = rhs.mDetails;
-        return *this;
-    }
+    HttpStatus & operator=(const HttpStatus & rhs) = default;
 
     HttpStatus & clone(const HttpStatus &rhs)
     {
@@ -467,12 +458,7 @@ private:
             mErrorData()
         {}
 
-        Details(const Details &rhs) :
-            mType(rhs.mType),
-            mStatus(rhs.mStatus),
-            mMessage(rhs.mMessage),
-            mErrorData(rhs.mErrorData)
-        {}
+        Details(const Details &rhs) = default;
 
         bool operator == (const Details &rhs) const
         {

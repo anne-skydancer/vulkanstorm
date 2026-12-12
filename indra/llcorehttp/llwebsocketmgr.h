@@ -57,7 +57,7 @@ struct Server_impl;
 class LLWebsocketMgr: public LLSingleton<LLWebsocketMgr>
 {
     LLSINGLETON(LLWebsocketMgr) = default;
-    virtual ~LLWebsocketMgr() = default;
+    ~LLWebsocketMgr() override = default;
     LOG_CLASS(LLWebsocketMgr);
 
 public:

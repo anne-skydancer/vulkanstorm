@@ -177,7 +177,11 @@ protected:
     void addAsReply();
 
 protected:
-    HttpReplyQueuePtr_t         mReplyQueue;
+    // Weak: the reply queue belongs to the HttpRequest that reads it. A strong
+    // reference made a cycle (the queue holds the finished operation, the
+    // operation held the queue), so a reply nobody had read when the
+    // HttpRequest was destroyed leaked both.
+    std::weak_ptr<HttpReplyQueue>   mReplyQueue;
     HttpHandler::ptr_t          mUserHandler;
 
 public:
@@ -194,7 +198,6 @@ public:
 private:
     typedef std::map<HttpHandle, wptr_t>    handleMap_t;
 
-    HttpHandle                  createHandle();
     void                        destroyHandle();
     HttpHandle                  mMyHandle;
 
@@ -222,13 +225,13 @@ class HttpOpStop : public HttpOperation
 {
 public:
     HttpOpStop();
-    virtual ~HttpOpStop();
+    ~HttpOpStop() override;
 
     HttpOpStop(const HttpOpStop &) = delete;
     HttpOpStop& operator=(const HttpOpStop&) = delete;
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 };  // end class HttpOpStop
 
@@ -242,13 +245,13 @@ class HttpOpNull : public HttpOperation
 {
 public:
     HttpOpNull();
-    virtual ~HttpOpNull();
+    ~HttpOpNull() override;
 
     HttpOpNull(const HttpOpNull&) = delete;
     HttpOpNull& operator=(const HttpOpNull&) = delete;
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 };  // end class HttpOpNull
 
@@ -262,13 +265,13 @@ public:
     // 0 does a hard spin in the operation until the service is asked to stop
     // 1 does a soft spin continuously requeuing itself
     HttpOpSpin(int mode);
-    virtual ~HttpOpSpin();
+    ~HttpOpSpin() override;
 
     HttpOpSpin(const HttpOpSpin&) = delete;
     HttpOpSpin& operator=(const HttpOpSpin&) = delete;
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 protected:
     int         mMode;

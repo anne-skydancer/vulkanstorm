@@ -26,6 +26,8 @@
 
 #include "_httppolicyglobal.h"
 
+#include <utility>
+
 #include "_httpinternal.h"
 
 
@@ -40,8 +42,7 @@ HttpPolicyGlobal::HttpPolicyGlobal()
 {}
 
 
-HttpPolicyGlobal::~HttpPolicyGlobal()
-{}
+HttpPolicyGlobal::~HttpPolicyGlobal() = default;
 
 
 HttpPolicyGlobal & HttpPolicyGlobal::operator=(const HttpPolicyGlobal & other)
@@ -54,6 +55,7 @@ HttpPolicyGlobal & HttpPolicyGlobal::operator=(const HttpPolicyGlobal & other)
         mHttpProxy = other.mHttpProxy;
         mTrace = other.mTrace;
         mUseLLProxy = other.mUseLLProxy;
+        mSslCtxCallback = other.mSslCtxCallback;
     }
     return *this;
 }
@@ -114,7 +116,7 @@ HttpStatus HttpPolicyGlobal::set(HttpRequest::EPolicyOption opt, HttpRequest::po
     switch (opt)
     {
     case HttpRequest::PO_SSL_VERIFY_CALLBACK:
-        mSslCtxCallback = value;
+        mSslCtxCallback = std::move(value);
         break;
 
     default:

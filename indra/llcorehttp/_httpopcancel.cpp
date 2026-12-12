@@ -48,8 +48,7 @@ HttpOpCancel::HttpOpCancel(HttpHandle handle)
 {}
 
 
-HttpOpCancel::~HttpOpCancel()
-{}
+HttpOpCancel::~HttpOpCancel() = default;
 
 
 // Immediately search for the request on various queues

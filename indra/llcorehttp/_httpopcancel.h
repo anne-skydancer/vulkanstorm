@@ -56,10 +56,10 @@ public:
     ///                 be canceled.
     HttpOpCancel(HttpHandle handle);
 
-    virtual ~HttpOpCancel();                            // Use release()
+    ~HttpOpCancel() override;                            // Use release()
 
 public:
-    virtual void stageFromRequest(HttpService *);
+    void stageFromRequest(HttpService *) override;
 
 public:
     // Request data

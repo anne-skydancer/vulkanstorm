@@ -86,9 +86,9 @@ HttpPolicy::~HttpPolicy()
 {
     shutdown();
 
-    for (class_list_t::iterator it(mClasses.begin()); it != mClasses.end(); ++it)
+    for (ClassState * state : mClasses)
     {
-        delete (*it);
+        delete state;
     }
     mClasses.clear();
 

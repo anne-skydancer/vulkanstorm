@@ -41,8 +41,7 @@ HttpPolicyClass::HttpPolicyClass()
 {}
 
 
-HttpPolicyClass::~HttpPolicyClass()
-{}
+HttpPolicyClass::~HttpPolicyClass() = default;
 
 
 HttpPolicyClass & HttpPolicyClass::operator=(const HttpPolicyClass & other)
