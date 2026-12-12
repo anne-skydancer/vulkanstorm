@@ -74,7 +74,15 @@ HttpOperation::HttpOperation():
 HttpOperation::~HttpOperation()
 {
     destroyHandle();
-    mUserHandler.reset();
+
+    // The last reference to an operation can fall on the HTTP worker thread
+    // (the worker still holds its own while the consumer thread may already
+    // have taken the reply, and operations the worker drops unanswered, or
+    // whose HttpRequest is gone, die there).  The handler must not be
+    // destroyed there: it is a viewer object with reference-counted
+    // members.  Park it for the consumer thread; anywhere else this
+    // releases it in place.
+    HttpService::parkForMainThread(std::move(mUserHandler));
 }
 
 
@@ -208,25 +216,13 @@ void HttpOperation::addAsReply()
                            << LL_ENDL;
     }
 
-    // Called on the HTTP worker thread only (every operation answers from
-    // stageFromRequest, the policy, the transport or shutdown()).
+    // No queue any more: the HttpRequest is gone and nobody is left to read
+    // the reply; the operation is released by the caller (the worker), and
+    // its handler is parked by ~HttpOperation.
     if (const HttpReplyQueuePtr_t reply_queue = mReplyQueue.lock())
     {
         HttpOperation::ptr_t op = shared_from_this();
         reply_queue->addOp(op);
-    }
-    else
-    {
-        // No queue any more: the HttpRequest was destroyed with this
-        // operation in flight and nobody is left to read the reply.  The
-        // worker must not be the last to release the operation: its user
-        // handler (a viewer object with reference-counted members, say)
-        // would be destroyed on this thread.  The service keeps the
-        // operation and releases it on the consumer thread when it is
-        // destroyed.  What accumulates is what the reply queue's reference
-        // cycle used to leak for ever, and only arises when an HttpRequest
-        // is destroyed with operations in flight.
-        HttpService::parkForMainThread(shared_from_this());
     }
 }
 

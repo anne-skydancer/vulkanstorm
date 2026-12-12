@@ -3691,9 +3691,10 @@ void HttpRequestTestObjectType::test<30>()
     const std::thread::id main_id(std::this_thread::get_id());
 
     // 1. The worker is held in a hard spin, so the no-op behind it is in
-    // flight, unanswered, when its HttpRequest goes: it is still alive then.
-    // Stopping the service has the worker drop the operation; its handler
-    // must come out on this thread, not on the worker.
+    // flight, unanswered, when its HttpRequest goes: the handler is still
+    // alive then.  Stopping the service has the worker drop the operation;
+    // its handler is parked and must come out on this thread, not on the
+    // worker.
     {
         std::thread::id where;
         std::weak_ptr<LLCore::HttpHandler> weak;
@@ -3732,26 +3733,27 @@ void HttpRequestTestObjectType::test<30>()
         ensure("The handler was destroyed on the main thread", where == main_id);
     }
 
-    // 2. A no-op answered, or not yet, when its HttpRequest goes (the delays
-    // vary which): the reply is dropped or parked, whichever, the handler is
-    // gone after destroyService() and was destroyed on this thread.
+    // 2. Stress: no-ops whose HttpRequest goes at all stages of their
+    // life (not yet staged, answered, taken by update()), with the worker
+    // running.  Whoever drops the last reference to an operation, the
+    // worker or this thread, its handler must come out on this thread.
     {
-        const unsigned long delays[] = { 0, 1000, 20000 };
-        std::thread::id where[3];
-        std::weak_ptr<LLCore::HttpHandler> weak[3];
+        const size_t count(200);
+        mStatus = HttpStatus();
+        std::vector<std::thread::id> where(count);
+        std::vector< std::weak_ptr<LLCore::HttpHandler> > weak(count);
         try
         {
             HttpRequest::createService();
             HttpRequest::startThread();
 
-            for (size_t i(0); i < 3; ++i)
+            for (size_t i(0); i < count; ++i)
             {
                 HttpRequest * req = new HttpRequest();
                 try
                 {
                     std::shared_ptr<LLCore::HttpHandler> handlerp(new RecordingHandler(this, &where[i]));
                     weak[i] = handlerp;
-                    mHandlerCalls = 0;
                     ensure("Valid handle returned", req->requestNoOp(handlerp) != LLCORE_HTTP_HANDLE_INVALID);
                 }
                 catch (...)
@@ -3760,10 +3762,12 @@ void HttpRequestTestObjectType::test<30>()
                     throw;
                 }
 
-                // Never call update(): the reply stays unread.
-                usleep(delays[i]);
+                usleep((i % 4) * 1000);         // varies where the worker is
+                if (0 == i % 3)
+                {
+                    req->update(0);             // the reply, when there, is taken here
+                }
                 delete req;
-                ensure("The handler was not called", mHandlerCalls == 0);
             }
 
             HttpRequest::destroyService();
@@ -3774,11 +3778,17 @@ void HttpRequestTestObjectType::test<30>()
             throw;
         }
 
-        for (size_t i(0); i < 3; ++i)
+        size_t on_main(0);
+        for (size_t i(0); i < count; ++i)
         {
             ensure("The handler was released", weak[i].expired());
-            ensure("The handler was destroyed on the main thread", where[i] == main_id);
+            ensure("The handler was destroyed", where[i] != std::thread::id());
+            if (where[i] == main_id)
+            {
+                ++on_main;
+            }
         }
+        ensure("No handler was destroyed on the worker thread", on_main == count);
     }
 }
 // </Vulkanstorm>

@@ -114,19 +114,22 @@ public:
     static void term();
 
     /// Threading:  callable by any thread once inited.
-    /// Keeps an object alive until the service is destroyed, then releases
-    /// it on the thread that destroys the service (the consumer thread,
-    /// after the worker has been joined).  For what the worker would
-    /// otherwise release last and whose destructor must not run there: a
-    /// user handler, with whatever it holds.  Called on the worker thread
-    /// only; on any other thread (or without a service) the object is simply
-    /// released here, which is safe there.
-    static void parkForMainThread(std::shared_ptr<void> object);
-
     inline static HttpService * instanceOf()
         {
             return sInstance;
         }
+
+    /// Keeps an object alive until the service is destroyed, then releases
+    /// it on the thread that destroys the service (the consumer thread,
+    /// after the worker has been joined).  For what the worker would
+    /// otherwise release last and whose destructor must not run there: a
+    /// user handler, with whatever it holds.
+    ///
+    /// Threading:  on the worker thread it parks the object.  On any other
+    /// thread (or with no service) the object is released in place, which is
+    /// safe there.  The parked list has the one writer, the worker, until the
+    /// destructor has joined it.
+    static void parkForMainThread(std::shared_ptr<void> object);
 
     /// Return the state of the worker thread.  Note that the
     /// transition from RUNNING to STOPPED is performed by the
@@ -246,7 +249,7 @@ protected:
     HttpLibcurl *                       mTransport;     // Simple pointer, has ownership
 
     // Only the worker pushes (parkForMainThread); emptied by the destructor
-    // once the worker has been joined.
+    // once the worker has been joined, so it needs no lock.
     std::vector< std::shared_ptr<void> > mParked;
 
     // === main-thread-only data ===

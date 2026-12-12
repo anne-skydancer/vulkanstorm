@@ -30,7 +30,7 @@ compiled by every CI build.
 
 | Where | What went wrong | Fix |
 |---|---|---|
-| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is dropped (nobody could read it). `llcorehttp_test` test 30. An operation the worker answers after that is parked for the main thread (see "Handlers and the worker thread"). |
+| `_httpoperation.h`, `.cpp` `mReplyQueue` | A reply nobody had read when its `HttpRequest` was destroyed leaked: the reply queue holds the finished operation and the operation held the reply queue (a `shared_ptr` cycle). LeakSanitizer reported it from the new tests 28 and 29 (the stop request's reply landed after the last `update()`), through `HttpRequest::HttpRequest`, `HttpReplyQueue::addOp`, `HttpStatus` and `requestStopThread`. | The operation holds the queue weakly; with the `HttpRequest` gone the reply is released (nobody could read it), and its handler is parked and released on the main thread, never on the worker (see "Handlers and the worker thread"). `llcorehttp_test` test 30. |
 | `tests/test_refcounted.hpp` test 5 | The test never freed its object (LeakSanitizer). | Deleted through a type with a public destructor. |
 
 ## Data races
@@ -62,41 +62,38 @@ in `inflate_reply` (two 16 KiB arrays on the stack, a 33 KB frame on the worker 
 
 An answer handler must never be destroyed on the HTTP worker thread: the viewer's handlers hold reference-counted
 viewer objects (`LLMediaDataClient::Handler` holds a request, which holds an `LLPointer<LLVOVolume>`), whose
-non-atomic decrements and destructors (drawables, GL state) belong to the main thread. With the weak reply queue (see
-Leaks) a reply whose `HttpRequest` is gone is dropped by the worker, which would have released the operation, and its
-handler, there. This is not hypothetical at exit: `LLVOVolume::cleanupClass` (from `cleanupVOClasses`, `llappviewer.cpp`
-2258) drops the media data clients while the HTTP thread still runs (`requestStop` is at 2443), so an in-flight
-`LLMediaDataClient::Handler` completes into a request that is gone.
+non-atomic decrements and destructors (drawables, GL state) belong to the main thread. Two things put the last
+reference to an operation, and so to its handler, on the worker:
 
-The fix is in llcorehttp, so no handler needs a guard (the inventory handlers' `isExiting()` guard of the first
-version was reverted):
+- The weak reply queue (see Leaks): an operation whose `HttpRequest` is gone is dropped by the worker. This is not
+  hypothetical at exit: `LLVOVolume::cleanupClass` (from `cleanupVOClasses`, `llappviewer.cpp` 2258) drops the media
+  data clients while the HTTP thread still runs (`requestStop` is at 2443), so an in-flight
+  `LLMediaDataClient::Handler` completes into a request that is gone. Operations the worker drops unanswered at
+  shutdown (a no-op, for one: the base `cancel()` does nothing) end the same way.
+- The normal path, which was always there: after the worker has put an answered operation on the reply queue it still
+  holds its own references (`completeRequest`, `stageAfterCompletion`, `processRequestQueue`). If the main thread
+  takes the reply with `update()` and drops its reference first, the worker's is the last.
 
-- `HttpOperation::addAsReply`: when the reply queue is gone, the operation is handed to `HttpService::parkForMainThread`
-  instead of being released by the worker. The service keeps a list, pushed to by the worker thread only (every
-  operation answers from the worker: `stageFromRequest`, the policy, the transport, `shutdown()`), and empties it in its
-  destructor after the worker has been joined, that is on the consumer thread. On any other thread the call just
-  releases the object, so nothing else can touch the list.
-- The reply queue itself: the worker holds a strong reference to it for a moment while it adds a reply. If the
-  `HttpRequest` goes between the worker's `lock()` and the end of that scope, the worker would be the last owner and
-  destroy the queue, with the replies, and handlers, in it. A `use_count() == 1` test after `addOp` cannot catch this
-  (the count can fall from 2 to 1 after it was read), so the queue is created with a deleter that parks the queue when
-  the thread dropping the last reference is the worker.
-- At shutdown the worker also released operations it never answered (a no-op, for one; `cancel()` of the base class does
-  nothing) when it drained the request queue; those are parked too.
+The fix is in llcorehttp, so no handler needs a guard (the first version's `isExiting()` guard in the inventory
+handlers was reverted; newview keeps only the `incrFetchFolderCount` fix): `HttpOperation::~HttpOperation()` hands its
+user handler to `HttpService::parkForMainThread()`. On the worker thread that appends it to a list kept by the
+service (only the worker writes; no lock); on any other thread it releases the handler in place. So wherever the last
+reference falls, the handler is released on the main thread, and only handlers are kept, not operations or reply
+bodies.
 
-Orphans are kept until the service is destroyed. What accumulates is what the old reference cycle leaked for ever; at
-runtime it only arises when an `HttpRequest` is destroyed with operations in flight. By reading the viewer: the per
-call `HttpRequest` objects of the coroutine adapters live as long as the coroutine and are destroyed after the reply,
-except when a coroutine is abandoned in flight (shutdown mostly); the long-lived ones (`LLAppCoreHttp`, the media data
-clients, the inventory and mesh fetchers) are destroyed at exit. So it happens at shutdown, and rarely otherwise; it was
-not measured. `llcorehttp_test` test 30 checks that a handler stays alive while its operation is in flight after the
-request is deleted, and that every handler is released, on the main thread, by `destroyService()`.
+Draining: the viewer has no per-frame or idle call into `LLAppCoreHttp` or llcorehttp on the main thread to piggy-back
+on (`LLAppCoreHttp` calls `update()` only in `cleanup()`; `HttpRequest::update()` runs on whichever thread owns the
+request, the texture fetch worker's for one, so it is not a main-thread call), and no new hook was added. The list is
+emptied in `~HttpService`, after the worker has been joined, on the consumer thread. Growth until then is limited to
+handlers whose operation the worker released last: a rare window on the normal path, plus requests dropped in flight
+(an abandoned `HttpCoroutineAdapter`, shutdown). Not measured.
 
-Not handled here: the worker can still release the last reference to an operation that was answered normally, if the
-main thread consumed the reply and dropped its reference before the worker dropped its own (the window is the end of
-the worker's call chain). That handler would then be destroyed on the worker, as it was before this pass. A complete
-fix would park the handler in the operation's destructor and have the main thread empty the list from `update()`; it
-is a design change and is left for the owner.
+The limit: handlers still parked at exit are released by `~HttpService`, that is at `mAppCoreHttp.cleanup()`
+(`llappviewer.cpp` 2490), after the GL context and the viewer window are gone. A handler that needs them in its
+destructor can still fail there. Before this change such a handler was released on the worker thread (or leaked, when
+its reply queue was kept alive by the old cycle), so this is no worse. `llcorehttp_test` test 30 checks that a handler
+stays alive while its operation is in flight after the request is deleted, and, in a loop of 200 no-ops whose
+`HttpRequest` goes at varying moments, that every handler is destroyed and none on another thread than the main one.
 
 ## Removed code
 
