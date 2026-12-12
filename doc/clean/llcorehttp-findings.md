@@ -91,7 +91,7 @@ Shutdown order: `LLAppViewer::cleanup()` now stops the HTTP worker before the wo
 no-op when a stop was already requested), waits, bounded (the 10 s of `cleanup()`), for the stop to be reported and for
 the worker to reach its stopped state (`HttpRequest::isWorkerStopped()`), and then `releaseParkedHandlers()` releases
 what the worker parked. After the stop nothing can park, so this drain is complete and the handlers (a media data
-client's holds an `LLPointer<LLVOVolume>`) are released while the world and GL still exist. `LLAppCoreHttp::cleanup()`
+client's handler holds an `LLPointer<LLVOVolume>`) are released while the world and GL still exist. `LLAppCoreHttp::cleanup()`
 (service destruction, joining the thread) stays where it was; its stop request later in `cleanup()` is gone.
 `~HttpService` still releases anything left, which is nothing after the stop. This moves the HTTP stop earlier in
 shutdown, and it needs the owner's in-world quit check.
