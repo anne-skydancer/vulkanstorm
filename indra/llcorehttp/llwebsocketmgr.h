@@ -226,6 +226,9 @@ public:
         using ptr_t = std::shared_ptr<WSServer>;
 
         WSServer(std::string_view name, U16 port, bool local_only = true);
+        /// A running server must be stop()ped before its last reference goes (removeServer() and
+        /// stopAllServers() do): stop() drains the connections on the I/O thread, which calls the
+        /// derived class's onConnectionClosed(), and the derived class is gone by the time this runs.
         virtual ~WSServer();
 
         virtual void    onStarted() {}

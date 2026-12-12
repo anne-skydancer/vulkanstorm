@@ -154,7 +154,11 @@ public:
         return message;
     }
 
-    bool isOpen() const { return mOpened && !mClosed; }
+    bool isOpen()
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        return mOpened && !mClosed;
+    }
 
 private:
     client_t                    mClient;

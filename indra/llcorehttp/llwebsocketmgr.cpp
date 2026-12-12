@@ -262,20 +262,12 @@ struct Server_impl
                                   << (mLocalOnly ? " (localhost only)" : " (all interfaces)") << LL_ENDL;
             mServer.start_accept();
 
-            // Run controlled event loop with periodic stop flag checking
-            while (!mOwner->mShouldStop && !mServer.stopped())
+            // Run the event loop until mServer.stop() ends it. stop() is asked for by
+            // posting shutdownOnIoThread() to this thread, so the loop only has to run.
+            while (!mServer.stopped())
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_WEBSOCKET("ws server run_for");
-                // Process events for up to 100ms, then check the stop flag
-                std::chrono::milliseconds timeout(100);
-                std::size_t handlers_run = mServer.get_io_service().run_for(timeout);
-
-                // If no handlers were run and the server isn't stopped,
-                // reset the io_service for the next iteration
-                if (handlers_run == 0 && !mServer.stopped() && !mOwner->mShouldStop)
-                {
-                    mServer.get_io_service().restart();
-                }
+                mServer.get_io_service().run_for(std::chrono::milliseconds(100));
             }
 
             LL_INFOS("WebSocket") << "WebSocket server event loop exited cleanly" << LL_ENDL;
@@ -298,20 +290,61 @@ struct Server_impl
         }
     }
 
+    /**
+     * @brief Ask the I/O thread to shut down; callable from any thread
+     *
+     * Posting a handler and io_context::stop() are the thread-safe asio calls,
+     * so they are the only asio calls made from another thread. Every other
+     * asio and websocketpp object is used on the I/O thread only. Must not be
+     * relied on once that thread has exited.
+     */
     void stop()
     {
-        if (mServer.stopped())
-        {
-            return;
-        }
         try
         {
-            mServer.stop_listening();
-            mServer.stop();
+            boost::asio::post(mServer.get_io_service(), [this]() { shutdownOnIoThread(); });
+        }
+        catch (const std::exception&)
+        {
+            // Out of memory for the handler: io_context::stop() is thread-safe too and
+            // still ends the I/O loop, without the close frames.
+            LL_WARNS("WebSocket") << "Could not post the WebSocket server shutdown" << LL_ENDL;
+            mServer.get_io_service().stop();
+        }
+    }
+
+    /**
+     * @brief Close the connections and the acceptor; runs on the I/O thread
+     *
+     * Sends the close frames and stops listening. With connections open, the
+     * server stops after 100 ms (a peer may never answer the close), while
+     * the close handshakes finish; with none it stops at once.
+     */
+    void shutdownOnIoThread()
+    {
+        bool armed = false;
+        try
+        {
+            mOwner->closeAllConnections(1001, "Server shutting down");
+            websocketpp::lib::error_code ec;
+            mServer.stop_listening(ec);
+
+            if (mOwner->getConnectionCount() > 0)
+            {
+                auto timer = std::make_shared<boost::asio::steady_timer>(mServer.get_io_service());
+                timer->expires_after(std::chrono::milliseconds(100));
+                timer->async_wait([this, timer](const boost::system::error_code&) { mServer.stop(); });
+                armed = true;
+            }
         }
         catch (const std::exception&)
         {
             LL_WARNS("WebSocket") << "Error stopping WebSocket server" << LL_ENDL;
+        }
+        // Whatever went wrong above, the context must not be left running.
+        if (!armed)
+        {
+            mServer.stop();
         }
     }
 
@@ -419,7 +452,12 @@ LLWebsocketMgr::WSServer::WSServer(std::string_view name, U16 port, bool local_o
 
 LLWebsocketMgr::WSServer::~WSServer()
 {
-    // Ensure the server is stopped before destruction
+    // The owner stops a server before it lets go of the last reference (stop() drains
+    // connections and calls the derived class's virtuals, which are gone here).
+    if (isRunning())
+    {
+        LL_WARNS("WebSocket") << mServerName << " destroyed while running; stop() it first" << LL_ENDL;
+    }
     stop();
 
     // An I/O thread that ended by itself (Server_impl::start() returns on an
@@ -467,8 +505,7 @@ bool LLWebsocketMgr::WSServer::start()
         LL_PROFILER_SET_THREAD_NAME(mServerName.c_str());
         LL_INFOS("WebSocket") << "WebSocket server thread starting for: " << mServerName << LL_ENDL;
 
-        // Run the controlled server loop that checks the stop flag
-        // Server_impl accesses mShouldStop through the mOwner pointer
+        // Run the I/O loop; shutdownOnIoThread() ends it
         bool success = mImpl->start();
 
         if (!success)
@@ -502,17 +539,16 @@ void LLWebsocketMgr::WSServer::stop()
 
         mShouldStop = true;
 
-        // Send close frames to all connected clients before stopping the ASIO loop
-        closeAllConnections(1001, "Server shutting down");
-
-        // Stop the websocket server (this will cause the controlled run loop to exit)
+        // Wake the I/O thread: it sends the close frames, closes the acceptor
+        // and leaves its loop (asio objects are used from that thread only).
         mImpl->stop();
     } // Release the lock here
 
     if (mServerThread.joinable())
     {
-        // The I/O thread should exit promptly once mImpl->stop() returns. If
-        // it doesn't, something on that thread is blocked -- most likely a
+        // The I/O thread should exit promptly once the posted shutdown has run
+        // (up to about 100 ms after the close frames). If it doesn't, something
+        // on that thread is blocked -- most likely a
         // regression reintroducing a cross-thread wait. Warn instead of
         // hanging silently; still join (detaching would use-after-free mImpl).
         LLTimer wait_timer;
@@ -768,7 +804,9 @@ bool LLWebsocketMgr::WSConnection::isConnected() const
     {
         return false;
     }
-    return server->getConnectionState(mConnectionHandle) == connection_open;
+    // Our own registry, not websocketpp's connection state, which it reads without a lock:
+    // the handle is in it from the open handler until the close handler.
+    return server->getConnection(mConnectionHandle) != nullptr;
 }
 
 LLWebsocketMgr::WSConnection::ptr_t LLWebsocketMgr::WSConnection::getSelfPtr()
