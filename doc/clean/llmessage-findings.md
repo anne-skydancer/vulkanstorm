@@ -132,7 +132,9 @@ whose shape causes a bug or a risk: what the interface is, the risk, the callers
    - Risk: a buffer that is not terminated inside its size is read past the end by `sscanf` (the bounds check now stops
      the cursor, not the scan); binary data longer than about 165 bytes per line cannot be read back.
    - Callers: `llgesturemgr.cpp` 1206, `llpreviewgesture.cpp` 889 and 1093, `fsfloaterimport.cpp`, `fsfloaterexport.cpp`
-     (all pass a buffer of `size + 1`).
+     (`llgesturemgr.cpp` 1206, `llpreviewgesture.cpp` 889 and `fsfloaterexport.cpp` pass `size + 1` or `file_length + 1`;
+     `llpreviewgesture.cpp` 1093 and the three `fsfloaterimport.cpp` calls pass their buffer's own size. Whether each text
+     ends inside its buffer is for the newview pass.)
 5. **`LLDataPackerBinaryBuffer::mWriteEnabled` means "has a buffer".**
    - Interface: `verifyLength` checks the buffer only when `mWriteEnabled`, which `reset()` sets to `mCurBufferp != NULL`.
    - Risk: a packer built with no buffer (a counting pass) does no bounds check and the unpackers dereference the null
