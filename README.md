@@ -6,7 +6,9 @@ This repository contains Vulkanstorm, a viewer derived from Firestorm and the Se
 
 ## Open Source
 
-Vulkanstorm is a third party viewer derived from the official [Second Life](https://github.com/secondlife/viewer) client. The client codebase has been open source since 2007 and is available under the LGPL license. Its final objective is to be a clean, idiomatic port of Firestorm code into Rust and rendering through the Vulkan graphics API.
+Vulkanstorm is a third party viewer derived from the official [Second Life](https://github.com/secondlife/viewer) client. The client codebase has been open source since 2007 and is available under the LGPL license. 
+
+Vulkanstorm's final objective is to be a clean, idiomatic port of Firestorm code into Rust and rendering through the Vulkan graphics API.
 
 ## Licence
 
