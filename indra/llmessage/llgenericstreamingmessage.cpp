@@ -62,8 +62,16 @@ void LLGenericStreamingMessage::unpack(LLMessageSystem* msg)
     char buffer[MAX_SIZE];
 
     // NOTE: don't use getStringFast to avoid 1200 byte truncation
-    U32 size = msg->getSizeFast(_PREHASH_DataBlock, _PREHASH_Data);
-    msg->getBinaryDataFast(_PREHASH_DataBlock, _PREHASH_Data, buffer, size, 0, MAX_SIZE);
+    // getSize() is negative when the block is missing; a longer payload is cut to the buffer
+    // (size 0 asks getBinaryData for no size check, max_size cuts the copy)
+    S32 size = msg->getSizeFast(_PREHASH_DataBlock, _PREHASH_Data);
+    if (size <= 0)
+    {
+        mData.clear();
+        return;
+    }
+    size = llmin(size, (S32)MAX_SIZE);
+    msg->getBinaryDataFast(_PREHASH_DataBlock, _PREHASH_Data, buffer, 0, 0, MAX_SIZE);
 
     mData.assign(buffer, size);
 }

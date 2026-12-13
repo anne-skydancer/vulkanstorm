@@ -403,4 +403,39 @@ namespace tut
 
         // cant test for U64 as no set64 exists nor any operators support U64 type
     }
+
+    // The text of a name value pair is the sender's.
+    template<> template<>
+    void namevalue_object_t::test<16>()
+    {
+        // data longer than the parser's buffer is cut to it (it used to run past the end)
+        {
+            std::string longdata(5000, 'x');
+            std::string line = "Long STRING RW SIM " + longdata;
+            LLNameValue nv(line.c_str());
+            ensure("long data kept to the buffer", strlen(nv.getString()) == 2047);
+        }
+
+        // a line with no word in it must not use the length of the word of the line before it
+        // (the buffers were static, so a blank line moved its cursor past the end of the text)
+        {
+            std::string line = std::string(1000, 'n') + " STRING RW SIM v";
+            LLNameValue first(line.c_str());
+            // the name table keeps at most MAX_STRINGS_LENGTH characters of it
+            ensure("long name parsed", strlen(first.mName) > 0 && strlen(first.mName) <= MAX_STRINGS_LENGTH);
+
+            char* blank = new char[4];
+            memcpy(blank, "   ", 4);
+            LLNameValue second(blank);
+            ensure("blank line has no name", strlen(second.mName) == 0);
+            ensure("blank line has no type", second.getTypeEnum() == NVT_NULL);
+            delete[] blank;
+        }
+
+        // a vector that cannot be read is zero, not whatever the stack held
+        {
+            LLNameValue nv("Pos VEC3 RW SIM nonsense");
+            ensure("unreadable vector is zero", *nv.getVec3() == LLVector3::zero);
+        }
+    }
 }

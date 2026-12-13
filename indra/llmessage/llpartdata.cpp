@@ -335,7 +335,7 @@ std::ostream& operator<<(std::ostream& s, const LLPartSysData &data)
 bool LLPartSysData::isNullPS(const S32 block_num)
 {
     U8 ps_data_block[PS_MAX_DATA_BLOCK_SIZE];
-    U32 crc;
+    U32 crc = 0; // stays 0 (a null system) when the block is too short to hold one
 
     S32 size;
     // Check size of block

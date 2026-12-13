@@ -160,7 +160,7 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
     else if (!strcmp(mStringType, "VEC3"))
     {
         mType = NVT_VEC3;
-        F32 t1, t2, t3;
+        F32 t1 = 0.f, t2 = 0.f, t3 = 0.f; // sscanf leaves what it could not read untouched
 
         // two options here. . .  data can either look like 0, 1, 2 or <0, 1, 2>
 
@@ -367,11 +367,14 @@ LLNameValue::LLNameValue(const char *name, const char *type, const char *nvclass
 LLNameValue::LLNameValue(const char *data)
 {
     baseInit();
-    static char name[NV_BUFFER_LEN];    /*Flawfinder: ignore*/
-    static char type[NV_BUFFER_LEN];    /*Flawfinder: ignore*/
-    static char nvclass[NV_BUFFER_LEN]; /*Flawfinder: ignore*/
-    static char nvsendto[NV_BUFFER_LEN];    /*Flawfinder: ignore*/
-    static char nvdata[NV_BUFFER_LEN];  /*Flawfinder: ignore*/
+    // Not static: with a line that has no word left, sscanf() leaves the buffer as it is, so the
+    // length of the previous call's word moved the cursor past the end of this line; and two
+    // threads parsing at once shared the buffers.
+    char name[NV_BUFFER_LEN] = "";  /*Flawfinder: ignore*/
+    char type[NV_BUFFER_LEN] = "";  /*Flawfinder: ignore*/
+    char nvclass[NV_BUFFER_LEN] = "";   /*Flawfinder: ignore*/
+    char nvsendto[NV_BUFFER_LEN] = "";  /*Flawfinder: ignore*/
+    char nvdata[NV_BUFFER_LEN] = "";    /*Flawfinder: ignore*/
 
     S32 i;
 
@@ -531,8 +534,12 @@ LLNameValue::LLNameValue(const char *data)
     // copy the rest character by character into data
     length = 0;
 
-    while ( (*(nvdata + length++) = *(data + character_count++)) )
-        ;
+    // (bounded: the text is the sender's and longer than the buffer is possible)
+    while (length < NV_BUFFER_LEN - 1 && (nvdata[length] = data[character_count++]))
+    {
+        length++;
+    }
+    nvdata[length] = '\0';
 
     init(name, nvdata, type, nvclass, nvsendto);
 }

@@ -118,20 +118,21 @@ void LLTemplateMessageReader::getData(const char *blockname, const char *varname
     const S32 vardata_size = vardata.getSize();
     if( max_size >= vardata_size )
     {
+        // memcpy, not typed loads and stores: datap is the caller's buffer (a char
+        // array for getString) and has no alignment guarantee.
         switch( vardata_size )
         {
         case 1:
-            *((U8*)datap) = *((U8*)vardata.getData());
+            memcpy(datap, vardata.getData(), 1);
             break;
         case 2:
-            *((U16*)datap) = *((U16*)vardata.getData());
+            memcpy(datap, vardata.getData(), 2);
             break;
         case 4:
-            *((U32*)datap) = *((U32*)vardata.getData());
+            memcpy(datap, vardata.getData(), 4);
             break;
         case 8:
-            ((U32*)datap)[0] = ((U32*)vardata.getData())[0];
-            ((U32*)datap)[1] = ((U32*)vardata.getData())[1];
+            memcpy(datap, vardata.getData(), 8);
             break;
         default:
             memcpy(datap, vardata.getData(), vardata_size);
@@ -449,14 +450,23 @@ bool LLTemplateMessageReader::decodeTemplate(
         const U8* buffer, S32 buffer_size,  // inputs
         LLMessageTemplate** msg_template ) // outputs
 {
-    const U8* header = buffer + LL_PACKET_ID_SIZE;
-
     // is there a message ready to go?
     if (buffer_size <= 0)
     {
         LL_WARNS() << "No message waiting for decode!" << LL_ENDL;
         return(false);
     }
+
+    // The message number starts after the packet header: header[0] is read below, so a
+    // packet that ends inside the header has none.
+    if (buffer_size < (S32) LL_MINIMUM_VALID_PACKET_SIZE)
+    {
+        LL_WARNS() << "Packet with unusable length received (too short): "
+                << buffer_size << LL_ENDL;
+        return(false);
+    }
+
+    const U8* header = buffer + LL_PACKET_ID_SIZE;
 
     U32 num = 0;
 
@@ -521,6 +531,11 @@ void LLTemplateMessageReader::logRanOffEndOfPacket( const LLHost& host, const S3
             << " bytes at position " << where
             << " going past packet end at " << mReceiveSize
             << LL_ENDL;
+    // gMessageSystem is not set in a reader used on its own (the unit tests)
+    if (!gMessageSystem)
+    {
+        return;
+    }
     if(gMessageSystem->mVerboseLog)
     {
         LL_INFOS() << "MSG: -> " << host << "\tREAD PAST END:\t"
@@ -680,6 +695,15 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
                     }
                     decode_pos += data_size;
 
+                    // The length is the sender's: a field that claims more bytes than the
+                    // packet holds is cut to nothing, like a length that does not fit, instead
+                    // of being copied from past the end of the receive buffer.
+                    if ((S64) tsize > (S64) mReceiveSize - (S64) decode_pos)
+                    {
+                        logRanOffEndOfPacket(sender, decode_pos, (S32) llmin(tsize, (U32) S32_MAX));
+                        tsize = 0;
+                    }
+
                     cur_data_block->addData(mvci.getName(), &buffer[decode_pos], tsize, mvci.getType());
                     decode_pos += tsize;
                 }
@@ -726,7 +750,10 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
         // </FS:Beq>
         static LLTimer decode_timer;
 
-        if(LLMessageReader::getTimeDecodes() || gMessageSystem->getTimingCallback())
+        // gMessageSystem is not set in a reader used on its own (the unit tests)
+        LLMessageSystem::msg_timing_callback timing_callback = gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
+
+        if(LLMessageReader::getTimeDecodes() || timing_callback)
         {
             decode_timer.reset();
         }
@@ -736,13 +763,16 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
             LL_WARNS() << "Message from " << sender << " with no handler function received: " << mCurrentRMessageTemplate->mName << LL_ENDL;
         }
 
-        if(LLMessageReader::getTimeDecodes() || gMessageSystem->getTimingCallback())
+        // the handler may have changed the callback
+        timing_callback = gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
+
+        if(LLMessageReader::getTimeDecodes() || timing_callback)
         {
             F32 decode_time = decode_timer.getElapsedTimeF32();
 
-            if (gMessageSystem->getTimingCallback())
+            if (timing_callback)
             {
-                (gMessageSystem->getTimingCallback())(mCurrentRMessageTemplate->mName,
+                timing_callback(mCurrentRMessageTemplate->mName,
                                 decode_time,
                                 gMessageSystem->getTimingCallbackData());
             }

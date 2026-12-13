@@ -849,13 +849,14 @@ LL::Task<LLSD> HttpCoroutineAdapter::postFileAndSuspend(LLCore::HttpRequest::ptr
         LLCore::BufferArrayStream outs(fileData.get());
         LLFileSystem vfile(assetId, assetType, LLFileSystem::READ);
 
-        S32 fileSize = vfile.getSize();
-        U8* fileBuffer;
-        fileBuffer = new U8[fileSize];
-        vfile.read(fileBuffer, fileSize);
-
-        outs.write((char*)fileBuffer, fileSize);
-        delete[] fileBuffer;
+        // a vector: the buffer is released if write() throws
+        const S32 fileSize = llmax(vfile.getSize(), 0);
+        std::vector<U8> fileBuffer(fileSize);
+        if (fileSize > 0)
+        {
+            vfile.read(fileBuffer.data(), fileSize);
+            outs.write((char*)fileBuffer.data(), fileSize);
+        }
     }
 
     co_return co_await postAndSuspend(request, url, fileData, options, headers);

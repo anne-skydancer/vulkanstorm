@@ -586,7 +586,29 @@ void LLXferManager::processReceiveData (LLMessageSystem *mesgsys, void ** /*user
 
     if (xferp->mPacketNum == 0) // first packet has size encoded as additional S32 at beginning of data
     {
+        if (fdata_size < (S32)sizeof(S32))
+        {
+            // No room for the size: the payload would come out negative. Nothing was
+            // received for this xfer yet, so end it.
+            LL_WARNS("Xfer") << "Received a first xfer packet of " << fdata_size
+                << " bytes from " << mesgsys->getSender() << ", too short for the xfer size" << LL_ENDL;
+            xferp->abort(LL_ERR_EOF);
+            removeXfer(xferp,mReceiveList);
+            startPendingDownloads();
+            return;
+        }
+
         ntohmemcpy(&xfer_size,fdata_buf,MVT_S32,sizeof(S32));
+
+        if (xfer_size < 0)
+        {
+            LL_WARNS("Xfer") << "Received a negative xfer size " << xfer_size
+                << " from " << mesgsys->getSender() << LL_ENDL;
+            xferp->abort(LL_ERR_EOF);
+            removeXfer(xferp,mReceiveList);
+            startPendingDownloads();
+            return;
+        }
 
 // do any necessary things on first packet ie. allocate memory
         xferp->setXferSize(xfer_size);
@@ -740,7 +762,8 @@ static bool verify_cache_filename(const std::string& filename)
     }
     for(size_t i=0; i<(len-4); ++i)
     {
-        char c = filename[i];
+        // isalnum() of a negative char is undefined; the name is the sender's
+        unsigned char c = static_cast<unsigned char>(filename[i]);
         bool ok = isalnum(c) || '_'==c || '-'==c;
         if (!ok)
         {

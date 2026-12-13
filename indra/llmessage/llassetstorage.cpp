@@ -1410,10 +1410,11 @@ void LLAssetStorage::legacyGetDataCallback(const LLUUID &uuid,
         if (fp)
         {
             const S32 buf_size = 65536;
-            U8 copy_buf[buf_size];
-            while (file.read(copy_buf, buf_size))   /* Flawfinder: ignore */
+            // on the heap: 64 KiB is too much for this callback's stack frame
+            std::vector<U8> copy_buf(buf_size);
+            while (file.read(copy_buf.data(), buf_size))    /* Flawfinder: ignore */
             {
-                if (fwrite(copy_buf, file.getLastBytesRead(), 1, fp) < 1)
+                if (fwrite(copy_buf.data(), file.getLastBytesRead(), 1, fp) < 1)
                 {
                     // return a bad file error if we can't write the whole thing
                     status = LL_ERR_CANNOT_OPEN_FILE;
