@@ -100,6 +100,7 @@ private:
         void nullPipe();
 
     private:
+        // Not = default: new Response() would then value-initialise (zero-fill) the object first.
         Response() {} // Must be accessed through LLPointer.
         LLHTTPPipe* mPipe{nullptr};
     };
