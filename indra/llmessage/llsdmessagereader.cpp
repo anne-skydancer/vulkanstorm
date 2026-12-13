@@ -40,8 +40,7 @@
 #include "llquaternion.h"
 #include "v4color.h"
 
-LLSDMessageReader::LLSDMessageReader() :
-    mMessageName(nullptr)
+LLSDMessageReader::LLSDMessageReader()
 {
 }
 

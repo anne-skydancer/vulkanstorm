@@ -41,8 +41,6 @@ void LLTransferTargetVFile::updateQueue(bool shutdown)
 LLTransferTargetParamsVFile::LLTransferTargetParamsVFile() :
     LLTransferTargetParams(LLTTT_VFILE),
     mAssetType(LLAssetType::AT_NONE),
-    mCompleteCallback(nullptr),
-    mRequestDatap(nullptr),
     mErrCode(0)
 {
 }

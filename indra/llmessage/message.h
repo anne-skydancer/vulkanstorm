@@ -275,7 +275,7 @@ public:
 class LLMessageReaderPointer
 {
 public:
-    LLMessageReaderPointer(): mPtr(nullptr) {}
+    LLMessageReaderPointer() {}
     // It is essential that comparison and dereferencing must be fast, which
     // is why we don't check for nullptr when dereferencing.
     LLMessageReader* operator->() const { return mPtr; }
@@ -284,7 +284,7 @@ public:
 private:
     // Only LockMessageReader can set mPtr.
     friend class LockMessageReader;
-    LLMessageReader* mPtr;
+    LLMessageReader* mPtr{nullptr};
     std::mutex mMutex;
 #ifdef SHOW_ASSERT
     // Debug only: the thread that holds mMutex, to catch a same-thread re-entry (see LockMessageReader).

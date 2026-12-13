@@ -43,8 +43,6 @@
 LLTemplateMessageReader::LLTemplateMessageReader(message_template_number_map_t&
                                                  number_template_map) :
     mReceiveSize(0),
-    mCurrentRMessageTemplate(nullptr),
-    mCurrentRMessageData(nullptr),
     mMessageNumbers(number_template_map)
 {
 }

@@ -34,8 +34,7 @@
 #include "lldir.h"
 
 LLTransferSourceFile::LLTransferSourceFile(const LLUUID &request_id, const F32 priority) :
-    LLTransferSource(LLTST_FILE, request_id, priority),
-    mFP(nullptr)
+    LLTransferSource(LLTST_FILE, request_id, priority)
 {
 }
 

@@ -35,8 +35,7 @@
 LLTransferTargetFile::LLTransferTargetFile(
     const LLUUID& uuid,
     LLTransferSourceType src_type) :
-    LLTransferTarget(LLTTT_FILE, uuid, src_type),
-    mFP(nullptr)
+    LLTransferTarget(LLTTT_FILE, uuid, src_type)
 {
 }
 

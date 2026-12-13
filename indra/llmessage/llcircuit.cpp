@@ -73,8 +73,6 @@ LLCircuitData::LLCircuitData(const LLHost &host, TPACKETID in_id,
     mPacketsOutID(0),
     mPacketsInID(in_id),
     mHighestPacketID(in_id),
-    mTimeoutCallback(nullptr),
-    mTimeoutUserData(nullptr),
     mTrusted(false),
     mbAllowTimeout(true),
     mbAlive(true),
@@ -433,8 +431,7 @@ S32 LLCircuitData::resendUnackedPackets(const F64Seconds now)
 
 
 LLCircuit::LLCircuit(const F32Seconds circuit_heartbeat_interval, const F32Seconds circuit_timeout)
-:   mLastCircuit(nullptr),
-    mHeartbeatInterval(circuit_heartbeat_interval),
+:   mHeartbeatInterval(circuit_heartbeat_interval),
     mHeartbeatTimeout(circuit_timeout)
 {}
 

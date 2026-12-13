@@ -101,7 +101,7 @@ public:
     void setMessage(const char* name, const LLSD& msg);
 
 private:
-    const char* mMessageName; // Canonical (prehashed) string.
+    const char* mMessageName{nullptr}; // Canonical (prehashed) string.
     LLSD mMessage;
 };
 

@@ -209,8 +209,8 @@ protected:
 
     // Callback and data to run in the case of a circuit timeout.
     // Used primarily to try and reconnect to servers if they crash/die.
-    void    (*mTimeoutCallback)(const LLHost &host, void *user_data);
-    void    *mTimeoutUserData;
+    void    (*mTimeoutCallback)(const LLHost &host, void *user_data){nullptr};
+    void    *mTimeoutUserData{nullptr};
 
     bool    mTrusted;                   // Is this circuit trusted?
     bool    mbAllowTimeout;             // Machines can "pause" circuits, forcing them not to be dropped
@@ -346,7 +346,7 @@ protected:
     // This variable points to the last circuit data we found to
     // optimize the many, many times we call findCircuit. This may be
     // set in otherwise const methods, so it is declared mutable.
-    mutable LLCircuitData* mLastCircuit;
+    mutable LLCircuitData* mLastCircuit{nullptr};
 
 private:
     const F32Seconds mHeartbeatInterval;

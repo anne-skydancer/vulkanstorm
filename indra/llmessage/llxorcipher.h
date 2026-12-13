@@ -59,8 +59,8 @@ public:
 
 protected:
     void init(const U8* pad, U32 pad_len);
-    U8* mPad;
-    U8* mHead;
+    U8* mPad{nullptr};
+    U8* mHead{nullptr};
     U32 mPadLen;
 };
 

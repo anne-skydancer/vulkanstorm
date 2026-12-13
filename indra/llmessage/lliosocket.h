@@ -280,7 +280,7 @@ protected:
 
 protected:
     LLSocket::ptr_t mDestination;
-    U8* mLastWritten;
+    U8* mLastWritten{nullptr};
     bool mInitialized;
 };
 

@@ -59,8 +59,8 @@ protected:
     LLUUID              mAssetID;
     LLAssetType::EType  mAssetType;
 
-    LLTTVFCompleteCallback  mCompleteCallback;
-    LLBaseDownloadRequest*  mRequestDatap;
+    LLTTVFCompleteCallback  mCompleteCallback{nullptr};
+    LLBaseDownloadRequest*  mRequestDatap{nullptr};
     S32                     mErrCode;
 };
 

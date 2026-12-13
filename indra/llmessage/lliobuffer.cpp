@@ -33,10 +33,7 @@
 // LLIOBuffer
 //
 LLIOBuffer::LLIOBuffer() :
-    mBuffer(nullptr),
-    mBufferSize(0L),
-    mReadHead(nullptr),
-    mWriteHead(nullptr)
+    mBufferSize(0L)
 {
 }
 

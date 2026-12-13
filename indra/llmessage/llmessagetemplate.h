@@ -272,7 +272,6 @@ public:
     LLMessageTemplate(const char *name, U32 message_number, EMsgFrequency freq)
         :
         //mMemberBlocks(),
-        mName(nullptr),
         mFrequency(freq),
         mTrust(MT_NOTRUST),
         mEncoding(ME_ZEROCODED),
@@ -287,9 +286,7 @@ public:
         mTotalDecodeTime(0.f),
         mMaxDecodeTimePerMsg(0.f),
         mBanFromTrusted(false),
-        mBanFromUntrusted(false),
-        mHandlerFunc(nullptr),
-        mUserData(nullptr)
+        mBanFromUntrusted(false)
     {
         mName = LLMessageStringTable::getInstance()->getString(name);
     }
@@ -412,7 +409,7 @@ public:
 public:
     using message_block_map_t = LLIndexedVector<LLMessageBlock*, char*, 8>;
     message_block_map_t                     mMemberBlocks;
-    char                                    *mName;
+    char                                    *mName{nullptr};
     EMsgFrequency                           mFrequency;
     EMsgTrust                               mTrust;
     EMsgEncoding                            mEncoding;
@@ -432,8 +429,8 @@ public:
 
 private:
     // message handler function (this is set by each application)
-    void                                    (*mHandlerFunc)(LLMessageSystem *msgsystem, void **user_data);
-    void                                    **mUserData;
+    void                                    (*mHandlerFunc)(LLMessageSystem *msgsystem, void **user_data){nullptr};
+    void                                    **mUserData{nullptr};
 };
 
 #endif // LL_LLMESSAGETEMPLATE_H

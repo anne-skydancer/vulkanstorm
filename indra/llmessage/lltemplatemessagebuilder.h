@@ -101,11 +101,11 @@ private:
     void addData(const char* varname, const void* data,
                         EMsgVariableType type);
 
-    LLMsgData* mCurrentSMessageData;
-    const LLMessageTemplate* mCurrentSMessageTemplate;
-    LLMsgBlkData* mCurrentSDataBlock;
-    char* mCurrentSMessageName;
-    char* mCurrentSBlockName;
+    LLMsgData* mCurrentSMessageData{nullptr};
+    const LLMessageTemplate* mCurrentSMessageTemplate{nullptr};
+    LLMsgBlkData* mCurrentSDataBlock{nullptr};
+    char* mCurrentSMessageName{nullptr};
+    char* mCurrentSBlockName{nullptr};
     bool mbSBuilt;
     bool mbSClear;
     S32  mCurrentSendTotal;

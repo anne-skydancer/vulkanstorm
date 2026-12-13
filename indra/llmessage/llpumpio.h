@@ -335,7 +335,7 @@ protected:
     // instance data
     EState mState;
     bool mRebuildPollset;
-    apr_pollset_t* mPollset;
+    apr_pollset_t* mPollset{nullptr};
     S32 mPollsetClientID;
     S32 mNextLock;
     std::set<S32> mClearLocks;
@@ -386,8 +386,8 @@ protected:
     callbacks_t mCallbacks;
 
     // memory allocator for pollsets & mutexes.
-    apr_pool_t* mPool;
-    apr_pool_t* mCurrentPool;
+    apr_pool_t* mPool{nullptr};
+    apr_pool_t* mCurrentPool{nullptr};
     S32 mCurrentPoolReallocCount;
 
 protected:
