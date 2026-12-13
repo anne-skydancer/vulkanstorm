@@ -473,7 +473,7 @@ std::string LLProxy::getHTTPProxyForCurl()
             return sProxyInstance->mHTTPProxy.getIPString() + ":" + std::to_string(sProxyInstance->mHTTPProxy.getPort());
         }
     }
-    return std::string();
+    return {};
 }
 // </Vulkanstorm>
 
