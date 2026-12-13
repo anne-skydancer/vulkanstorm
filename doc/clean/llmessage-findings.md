@@ -163,10 +163,10 @@ The server-side handlers of the Noted list are candidates for the dead-code pass
 
 Part 2 follows `doc/clean/plan.md`: one `(style)` commit per clang-tidy family, each made by the clang-tidy fix-it and
 applied only where the Linux analysis run reports the finding (the fix-its were generated with an MSVC-flag compile of
-the library and filtered to the Linux findings, so no Windows-only line is edited). The codegen job proved all seven
-commits identical in the compiled configuration (Linux, GCC, `LL_RELEASE_FOR_DOWNLOAD`, 73 objects).
+the library and filtered to the Linux findings, so no Windows-only line is edited). The codegen job proved all nine
+`(style)` commits identical in the compiled configuration (Linux, GCC, `LL_RELEASE_FOR_DOWNLOAD`, 73 objects).
 
-Applied, with the clang-tidy count before and after (baseline 1749, then 1084):
+Applied, with the clang-tidy count before and after (1749 after part 1, 687 after part 2):
 
 | family | before | after | commit |
 |---|---|---|---|
@@ -174,31 +174,40 @@ Applied, with the clang-tidy count before and after (baseline 1749, then 1084):
 | `modernize-use-using` | 142 | 0 | 2618728d855 |
 | `modernize-use-auto` | 258 | 23 | 3341be2dc63 |
 | `modernize-return-braced-init-list` | 18 | 2 | e1e2bf8bce9 |
-| `modernize-redundant-void-arg` | 14 | 0 | 172e9d7c5aa |
+| `modernize-redundant-void-arg` | 14 | 0 | 172e9d7c5aa, b707b30bfb9 (six `( )` that the fix-it left with a space) |
 | `modernize-use-bool-literals` | 6 | 0 | a7a21147748 |
 | `modernize-raw-string-literal` | 4 | 0 | 0140ee3c8c4 |
+| `modernize-use-override` | 397 | 0 | f1671cb4a83 |
 
-The findings left in those families (3, 23 and 2) are in code the fix-it run did not fix: a second fix-it pass over the
-tree produced edits only inside Windows macro expansions (a broken `nullptrptr`), which were discarded. They stay for a
-hand pass.
+The findings left in the nullptr, auto and braced-init-list families (3, 23 and 2) are in code the fix-it run did not
+fix: a second fix-it pass over the tree produced edits only inside Windows macro expansions (a broken `nullptrptr`),
+which were discarded. They stay for a hand pass.
 
 Two families rise, and neither is a regression:
 
 - `modernize-use-default-member-init` 120 -> 156: members whose constructor initialiser went from `NULL` to `nullptr`,
-  which the check now recognises as a default member initialiser (the same effect as in llcorehttp). The family stays
-  in part 1's list (it can change code).
+  which the check now recognises as a default member initialiser (the same effect as in llcorehttp). The family goes to
+  part 1b.
 - `modernize-macro-to-enum` 4 -> 46: all 42 new findings are in `llproxy.h`, which this pull request does not touch.
-  The cause is not isolated.
+  The check drops a candidate macro when a top-level declaration's source range covers it. `llproxy.cpp` had
+  `LLProxy* LLProxy::sProxyInstance = NULL;`, a declaration that ends in a macro expansion, and the range of such a
+  declaration swallows every header macro of the translation unit. The use-nullptr commit removed the expansion, so 42
+  real findings that were hidden appeared (a five-line repro: a header with `#define A 1` and a `.cpp` with
+  `int *p = NULL;` gives 0 findings, with `= nullptr;` gives 3). `doc/clean/analysis.md` notes that the counts can move
+  like this with no real change.
 
-Untagged commit: the proxy exchange timeout in `llproxy.cpp` (the 100000 microseconds of `setBlocking()` and of the reply
-deadline) is one named constant, and the second copy of the "gMessageSystem is not set in a reader used on its own"
-comment in `lltemplatemessagereader.cpp` points at the first.
+Untagged commits: the proxy exchange timeout in `llproxy.cpp` (the 100000 microseconds of `setBlocking()` and of the
+reply deadline) is one named constant `PROXY_EXCHANGE_TIMEOUT_US`, the second copy of the "gMessageSystem is not set in
+a reader used on its own" comment in `lltemplatemessagereader.cpp` points at the first, and two comments in
+`llproxy.cpp` name the constant instead of "100 ms".
 
 Skipped, and why:
 
-- `modernize-use-override` (397): plan.md puts it in the bugs-and-safety pull request.
-- `modernize-use-default-member-init`, `use-equals-default`, `pass-by-value`, `loop-convert`, `use-ranges`, `avoid-bind`,
-  `use-emplace`, `performance-*`: they can change code or need a read.
+- Part 1 (#649) landed without the fix-it families. `modernize-use-override` is in this pull request. The families that
+  can change code or need a read go to a separate "part 1b" pull request, planned after this one:
+  `performance-unnecessary-value-param` (97), `modernize-use-equals-default` (66), `modernize-loop-convert` (36),
+  `modernize-avoid-bind` (35), `modernize-use-ranges` (24), `modernize-pass-by-value` (10) and
+  `modernize-use-default-member-init`.
 - `modernize-use-starts-ends-with`, `performance-faster-string-find`, `modernize-macro-to-enum`: they change the compiled
   code or the types of constants.
 - `modernize-use-designated-initializers`: no fix-it.
@@ -211,4 +220,4 @@ the message buffer, and the server-side handlers of the Noted list. They change 
 
 ## Analysis
 
-The Analysis CI ran on this branch (run on the pull request, commit 4de150b): AddressSanitizer, UBSan and LeakSanitizer found nothing (0) and ThreadSanitizer found nothing (0), with all test binaries of the library running (the new `llmessage_safety` group and the LLNameValue test 16 included). clang-tidy reports 1749 findings and MSVC /analyze 60; these are style and modernisation findings for part 2 and are not bugs found here. The baseline `.github/analysis/baseline/llmessage.json` holds those counts (nothing for the two sanitizers), so later changes can only lower them. No TSan suppressions are needed.
+The Analysis CI ran on this branch (run on the pull request, commit 4de150b): AddressSanitizer, UBSan and LeakSanitizer found nothing (0) and ThreadSanitizer found nothing (0), with all test binaries of the library running (the new `llmessage_safety` group and the LLNameValue test 16 included). clang-tidy reports 1749 findings after part 1 and MSVC /analyze 60; these are style and modernisation findings for part 2 and are not bugs found here. After part 2 clang-tidy reports 687 (MSVC 60, ASan 0, TSan 0). The baseline `.github/analysis/baseline/llmessage.json` holds the part 2 counts (nothing for the two sanitizers), so later changes can only lower them. No TSan suppressions are needed.
