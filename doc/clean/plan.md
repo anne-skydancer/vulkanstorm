@@ -71,7 +71,8 @@ executor. `HttpCoroutineAdapter` stays with `co_await` calls.
 
 The next stretch covers steps 3 to 6 and 8 of the order above: `llmessage`, `llwindow`, `llcharacter`,
 `llappearance`, `llaudio`, `llui` and the rest. `llrender` is taken out of it and done separately, as the first proof
-of concept for cleaning the OpenGL code; its scope and method are decided when it starts.
+of concept for cleaning the OpenGL code; its scope and method are decided when it starts. `newview` (step 7) is
+its own process, on the same principles.
 
 ## API notes, then an API phase (decided 2026-12-12)
 
