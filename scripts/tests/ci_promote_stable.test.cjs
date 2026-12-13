@@ -32,10 +32,11 @@ function fixture(options = {}) {
         rest: {
             repos: {
                 getReleaseByTag: async ({ tag }) => {
-                    if (!releases[tag]) throw Object.assign(new Error('Not found'), { status: 404 });
+                    if (!releases[tag] || releases[tag].draft) throw Object.assign(new Error('Not found'), { status: 404 });
                     return { data: { id: releases[tag].id, body: releases[tag].body } };
                 },
                 listReleaseAssets: 'list',
+                listReleases: 'releases',
                 uploadReleaseAsset: async args => {
                     calls.push({ name: 'uploadReleaseAsset', args });
                     return { data: { id: nextId++ } };
@@ -50,7 +51,9 @@ function fixture(options = {}) {
                 updateRef: record('updateRef'),
             },
         },
-        paginate: async (route, { release_id }) => byId[release_id].assets,
+        paginate: async (route, { release_id }) => route === 'releases'
+            ? Object.entries(releases).map(([tag, release]) => ({ id: release.id, body: release.body, draft: !!release.draft, tag_name: tag }))
+            : byId[release_id].assets,
         request: async (route, { asset_id }) => { calls.push({ name: 'download', args: { asset_id } }); return { data: Buffer.from('abc') }; },
     };
     return {
@@ -124,4 +127,16 @@ test('promoting the version stable already has changes nothing', async () => {
     ] } } });
     await promote(args);
     assert.ok(!calls.some(call => call.name !== 'download'));
+});
+
+test('stable, oldstable and the archive are found while they are drafts (hidden downloads)', async () => {
+    const { args, calls } = fixture({ releases: {
+        stable: { id: 4, draft: true, body: 'Stable notes.', assets: [{ id: 41, name: 'Vulkanstorm-Release_AVX2-1-0-1-81917_Setup.exe', size: 3 }] },
+        oldstable: { id: 5, draft: true, body: 'Old notes.', assets: [{ id: 51, name: 'Vulkanstorm-Release_AVX2-1-0-0-80844_Setup.exe', size: 3 }] },
+        'archive/stable-installers': { id: 6, draft: true, body: '| Version | Source commit | Was | Base |\n|---|---|---|---|\n', assets: [] },
+    } });
+    await promote(args);
+    const tags = Object.fromEntries(calls.filter(call => call.name === 'updateRef').map(call => [call.args.ref, call.args.sha]));
+    assert.deepEqual(tags, { 'tags/oldstable': 'sha-of-stable', 'tags/stable': 'sha-of-windows-latest' });
+    assert.ok(!calls.some(call => call.name === 'updateRelease' && 'draft' in call.args), 'a draft stays a draft');
 });

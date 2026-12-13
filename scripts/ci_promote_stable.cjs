@@ -27,13 +27,17 @@ module.exports = async function promoteStable({ github, context, core, sources }
     const repo = context.repo;
     const runId = String(context.runId);
 
+    // getReleaseByTag never returns a draft, and stable, oldstable and the archive may be drafts (hidden downloads,
+    // doc/release_channels.md): those are looked for in the release list.
+    let allReleases;
     async function release(tag) {
         try {
             return (await github.rest.repos.getReleaseByTag({ ...repo, tag })).data;
         } catch (error) {
-            if (error.status === 404) return undefined;
-            throw error;
+            if (error.status !== 404) throw error;
         }
+        allReleases ??= await github.paginate(github.rest.repos.listReleases, { ...repo, per_page: 100 });
+        return allReleases.find(candidate => candidate.draft && candidate.tag_name === tag);
     }
     async function commitOf(tag) {
         const { data: ref } = await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` });
