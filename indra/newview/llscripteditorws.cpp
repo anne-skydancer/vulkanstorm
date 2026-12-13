@@ -148,11 +148,16 @@ namespace
         co_return result;
     }
 
-    // Fetches a task inventory item's asset and returns its raw bytes.
+    struct TaskItemAsset
+    {
+        std::string bytes;
+        LLAssetType::EType type{LLAssetType::AT_NONE};
+    };
+
+    // Fetches a task inventory item's asset and returns its raw bytes and the asset type the server reported.
     // Throws the JSON-RPC error that matches the failure.
-    LL::Task<std::string> read_task_item_asset(LLViewerObject* prim, LLInventoryItem* item,
-                                               LLAssetType::EType type,
-                                               LLAssetType::EType& asset_type_out)
+    LL::Task<TaskItemAsset> read_task_item_asset(LLViewerObject* prim, LLInventoryItem* item,
+                                                 LLAssetType::EType type)
     {
         // The pointers are only valid until the first suspension.
         const LLHost host = prim->getRegion()->getHost();
@@ -203,16 +208,16 @@ namespace
         }
 
         LLUUID asset_uuid = cb_result["asset_uuid"].asUUID();
-        asset_type_out = static_cast<LLAssetType::EType>(cb_result["asset_type"].asInteger());
+        const auto asset_type = static_cast<LLAssetType::EType>(cb_result["asset_type"].asInteger());
 
-        LLFileSystem file(asset_uuid, asset_type_out);
+        LLFileSystem file(asset_uuid, asset_type);
         S32 file_length = file.getSize();
         if (file_length <= 0)
             throw LLJSONRPCConnection::InternalError("Asset file empty or not found in cache");
 
         std::string buffer(static_cast<size_t>(file_length), '\0');
         file.read(reinterpret_cast<U8*>(buffer.data()), file_length);
-        co_return buffer;
+        co_return TaskItemAsset{ std::move(buffer), asset_type };
     }
 
     // Builds the (success, failure) callback pair used by LLResourceUploadInfo-
@@ -1712,8 +1717,9 @@ LL::Task<LLSD> LLScriptEditorWSServer::handleObjectContentGet(std::string method
     LLUUID prim_id = params["prim_id"].asUUID();
     LLUUID item_id = params["item_id"].asUUID();
 
-    LLAssetType::EType asset_type = LLAssetType::AT_NONE;
-    const std::string buffer = co_await read_task_item_asset(v.prim, v.item, v.type, asset_type);
+    const TaskItemAsset asset = co_await read_task_item_asset(v.prim, v.item, v.type);
+    const std::string& buffer = asset.bytes;
+    const LLAssetType::EType asset_type = asset.type;
 
     std::string text_content;
     if (asset_type == LLAssetType::AT_NOTECARD)
@@ -1925,11 +1931,10 @@ LL::Task<LLSD> LLScriptEditorWSServer::saveNotecard(LLViewerObject* prim, LLInve
     // has nothing to lose.
     if (item->getAssetUUID().notNull())
     {
-        LLAssetType::EType stored_type = LLAssetType::AT_NONE;
         std::string stored;
         try
         {
-            stored = co_await read_task_item_asset(prim, item, LLAssetType::AT_NOTECARD, stored_type);
+            stored = (co_await read_task_item_asset(prim, item, LLAssetType::AT_NOTECARD)).bytes;
         }
         catch (const LLJSONRPCConnection::ForbiddenError&)
         {

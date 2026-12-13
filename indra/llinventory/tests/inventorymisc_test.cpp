@@ -29,6 +29,7 @@
 #include "linden_common.h"
 #include "llsd.h"
 #include "llsdserialize.h"
+#include "llsdutil.h"
 
 #include "../llcategory.h"
 #include "../llinventory.h"
@@ -910,13 +911,21 @@ namespace
     class TestDay : public LLSettingsDay
     {
     public:
-        TestDay() : LLSettingsDay(LLSD::emptyMap()) {}
+        explicit TestDay(const LLSD& data = LLSD::emptyMap()) : LLSettingsDay(data) {}
         ptr_t buildClone() override { return nullptr; }
         ptr_t buildDeepCloneAndUncompress() override { return nullptr; }
         LLSettingsSkyPtr_t getDefaultSky() const override { return nullptr; }
         LLSettingsWaterPtr_t getDefaultWater() const override { return nullptr; }
         LLSettingsSkyPtr_t buildSky(LLSD) const override { return nullptr; }
         LLSettingsWaterPtr_t buildWater(LLSD) const override { return nullptr; }
+    };
+
+    // A day cycle read from LLSD whose sky frames build: initialize() needs them.
+    class LoadedDay : public TestDay
+    {
+    public:
+        explicit LoadedDay(const LLSD& data) : TestDay(data) {}
+        LLSettingsSkyPtr_t buildSky(LLSD data) const override { return std::make_shared<TestSky>(data); }
     };
 }
 
@@ -1680,5 +1689,40 @@ namespace tut
         static_assert(sizeof(LLParcel::EOwnershipStatus) == sizeof(S32), "the status has a fixed type");
         parcel.setOwnershipStatus(static_cast<LLParcel::EOwnershipStatus>(255));
         ensure_equals("a stored byte reads back", (S32)parcel.getOwnershipStatus(), 255);
+    }
+
+    template<> template<>
+    void inventory_object::test<86>()
+    {
+        set_test_name("day cycle: a frame at 100 % read before the frame at 0 % is dropped, with and without validation");
+        for (const bool validate : { false, true })
+        {
+            LLSD endSky = LLSettingsSky::defaults();
+            endSky[LLSettingsDay::SETTING_TYPE] = "sky";
+            endSky[LLSettingsDay::SETTING_NAME] = "end";
+            LLSD startSky = endSky;
+            startSky[LLSettingsDay::SETTING_NAME] = "start";
+            LLSD frames = LLSD::emptyMap();
+            frames["end"] = endSky;
+            frames["start"] = startSky;
+            LLSD track = LLSD::emptyArray();
+            track.append(LLSDMap(LLSettingsDay::SETTING_KEYKFRAME, 1.0)(LLSettingsDay::SETTING_KEYNAME, "end"));
+            track.append(LLSDMap(LLSettingsDay::SETTING_KEYKFRAME, 0.0)(LLSettingsDay::SETTING_KEYNAME, "start"));
+            LLSD tracks = LLSD::emptyArray();
+            tracks.append(LLSD::emptyArray());
+            tracks.append(track);
+            LLSD data = LLSD::emptyMap();
+            data[LLSettingsDay::SETTING_TRACKS] = tracks;
+            data[LLSettingsDay::SETTING_FRAMES] = frames;
+
+            LoadedDay day(data);
+            const std::string what = validate ? "validated: " : "not validated: ";
+            // no water frame is built here, so initialize() reports false after it has filled the sky track
+            ensure(what + "no water frame", ! day.initialize(validate));
+            const auto& kept = day.getCycleTrackConst(1);
+            ensure_equals(what + "one frame", kept.size(), (size_t)1);
+            ensure_equals(what + "at 0 %", kept.begin()->first, 0.0f);
+            ensure_equals(what + "the 0 % frame is kept", kept.begin()->second->getName(), std::string("start"));
+        }
     }
 }

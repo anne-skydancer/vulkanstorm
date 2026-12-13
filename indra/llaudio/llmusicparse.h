@@ -23,7 +23,8 @@ bool isHttpUrl(const std::string& url);
 // Lower case, without parameters ("Audio/MPEG; charset=x" -> "audio/mpeg")
 std::string mediaType(const std::string& content_type);
 
-enum class PlaylistKind { None, Pls, M3u, Hls };
+// Audio: not a playlist (not None: X11 defines it as a macro, and newview includes this header)
+enum class PlaylistKind { Audio, Pls, M3u, Hls };
 // By the response's media type or the URL's extension; the body decides HLS (#EXT-X-)
 PlaylistKind classifyPlaylist(const std::string& content_type, const std::string& url);
 bool looksLikeHls(const std::string& body);

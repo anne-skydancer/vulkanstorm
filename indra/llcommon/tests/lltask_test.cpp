@@ -20,6 +20,7 @@
 #include "../test/lltut.h"
 #include "../test/lltestapp.h"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <coroutine>
@@ -784,5 +785,42 @@ void object::test<25>()
     LLCoros::instance().executor().pump();
     ensure_equals(sTrace, "first " + name + " second");
     ensure_equals("tasks left", LLCoros::instance().executor().taskCount(), 0u);
+}
+
+// 26. Waiting tasks are destroyed on the owner thread while another thread pushes and closes: a producer that claimed a
+//     waiter has queued its wake before the destroyed task forgets it, so no pump resumes a dead frame (ASan, TSan).
+template<> template<>
+void object::test<26>()
+{
+    set_test_name("channel: destroying waiting tasks while another thread pushes and closes");
+    settle();
+    for (int round = 0; round < 300; ++round)
+    {
+        LL::Channel<int> ch(8);
+        std::atomic<bool> go{false};
+        for (int i = 0; i < 4; ++i)
+        {
+            exec.launch("order_D26_" + std::to_string(i), [&ch]() -> LL::Task<void>
+                {
+                    auto popped = co_await ch.pop_wait_for(30s);
+                    (void) popped;
+                });
+        }
+        std::thread producer([&ch, &go, round]
+            {
+                while (! go.load(std::memory_order_acquire))
+                    std::this_thread::yield();
+                for (int i = 0; i < round % 3; ++i)
+                    ch.try_push(i);
+                ch.close();
+            });
+        go.store(true, std::memory_order_release);
+        exec.shutdown(0);
+        producer.join();
+        // anything the producer queued for a destroyed task must have been cancelled
+        frame();
+        frame();
+    }
+    ensure_equals("no task left", exec.taskCount(), 0u);
 }
 } // namespace tut

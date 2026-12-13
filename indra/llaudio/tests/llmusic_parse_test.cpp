@@ -59,10 +59,10 @@ namespace tut
         require(classifyPlaylist("text/plain", "http://h/listen.pls?x=1") == PlaylistKind::Pls, "pls extension");
         require(classifyPlaylist("application/octet-stream", "http://h/Listen.M3U") == PlaylistKind::M3u, "m3u extension");
         require(classifyPlaylist("", "http://h/live.m3u8") == PlaylistKind::Hls, "m3u8 is hls");
-        require(classifyPlaylist("audio/mpeg", "http://h/x.pls") == PlaylistKind::None, "an audio type is audio");
-        require(classifyPlaylist("application/ogg", "http://h/x.m3u") == PlaylistKind::None, "ogg is audio");
-        require(classifyPlaylist("audio/mpeg", "http://h/stream") == PlaylistKind::None, "stream");
-        require(classifyPlaylist("", "http://h:8000") == PlaylistKind::None, "no path");
+        require(classifyPlaylist("audio/mpeg", "http://h/x.pls") == PlaylistKind::Audio, "an audio type is audio");
+        require(classifyPlaylist("application/ogg", "http://h/x.m3u") == PlaylistKind::Audio, "ogg is audio");
+        require(classifyPlaylist("audio/mpeg", "http://h/stream") == PlaylistKind::Audio, "stream");
+        require(classifyPlaylist("", "http://h:8000") == PlaylistKind::Audio, "no path");
         require(looksLikeHls("#EXTM3U\n#EXT-X-VERSION:3\nseg.ts") && !looksLikeHls("#EXTM3U\nhttp://h/a"), "hls tags");
     }
 
