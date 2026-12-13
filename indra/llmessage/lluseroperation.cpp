@@ -120,7 +120,7 @@ void LLUserOperationMgr::addOperation(LLUserOperation* op)
 
 LLUserOperation* LLUserOperationMgr::findOperation(const LLUUID& tid)
 {
-    user_operation_list_t::iterator iter = mUserOperationList.find(tid);
+    auto iter = mUserOperationList.find(tid);
     if (iter != mUserOperationList.end())
         return iter->second;
     else

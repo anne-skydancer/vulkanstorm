@@ -143,7 +143,7 @@ HttpHandle requestPostWithLLSD(HttpRequest * request,
 {
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
-    BufferArray * ba = new BufferArray();
+    auto * ba = new BufferArray();
     BufferArrayStream bas(ba);
     LLSDSerialize::toXML(body, bas);
 
@@ -168,7 +168,7 @@ HttpHandle requestPutWithLLSD(HttpRequest * request,
 {
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
-    BufferArray * ba = new BufferArray();
+    auto * ba = new BufferArray();
     BufferArrayStream bas(ba);
     LLSDSerialize::toXML(body, bas);
 
@@ -192,7 +192,7 @@ HttpHandle requestPatchWithLLSD(HttpRequest * request,
 {
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
-    BufferArray * ba = new BufferArray();
+    auto * ba = new BufferArray();
     BufferArrayStream bas(ba);
     LLSDSerialize::toXML(body, bas);
 
@@ -377,7 +377,7 @@ void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, LLCore::H
 
     if (hdrs)
     {
-        for (LLCore::HttpHeaders::iterator it = hdrs->begin(); it != hdrs->end(); ++it)
+        for (auto it = hdrs->begin(); it != hdrs->end(); ++it)
         {
             if (!(*it).second.empty())
             {
@@ -1290,8 +1290,8 @@ LLSD HttpCoroutineAdapter::buildImmediateErrorResult(const LLCore::HttpRequest::
 /*static*/
 LLCore::HttpStatus HttpCoroutineAdapter::getStatusFromLLSD(const LLSD &httpResults)
 {
-    LLCore::HttpStatus::type_enum_t type = static_cast<LLCore::HttpStatus::type_enum_t>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_TYPE].asInteger());
-    short code = static_cast<short>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_STATUS].asInteger());
+    auto type = static_cast<LLCore::HttpStatus::type_enum_t>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_TYPE].asInteger());
+    auto code = static_cast<short>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_STATUS].asInteger());
 
     return LLCore::HttpStatus(type, code);
 }

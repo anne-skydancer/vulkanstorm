@@ -84,7 +84,7 @@ public:
 
     ~LLMsgBlkData()
     {
-        for (msg_var_data_map_t::iterator iter = mMemberVarData.begin();
+        for (auto iter = mMemberVarData.begin();
              iter != mMemberVarData.end(); iter++)
         {
             iter->deleteData();
@@ -222,7 +222,7 @@ public:
 
     const LLMessageVariable* getVariable(char* name) const
     {
-        message_variable_map_t::const_iterator iter = mMemberVariables.find(name);
+        auto iter = mMemberVariables.find(name);
         return iter != mMemberVariables.end()? *iter : nullptr;
     }
 
@@ -405,7 +405,7 @@ public:
 
     const LLMessageBlock* getBlock(char* name) const
     {
-        message_block_map_t::const_iterator iter = mMemberBlocks.find(name);
+        auto iter = mMemberBlocks.find(name);
         return iter != mMemberBlocks.end()? *iter : nullptr;
     }
 

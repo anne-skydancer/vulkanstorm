@@ -228,7 +228,7 @@ void LLAvatarNameCache::handleAvNameCacheSuccess(const LLSD &data, const LLSD &h
     F64 now = LLFrameTimer::getTotalSeconds();
 
     const LLSD& agents = data["agents"];
-    LLSD::array_const_iterator it = agents.beginArray();
+    auto it = agents.beginArray();
     for (; it != agents.endArray(); ++it)
     {
         const LLSD& row = *it;
@@ -291,7 +291,7 @@ void LLAvatarNameCache::handleAvNameCacheSuccess(const LLSD &data, const LLSD &h
 // Provide some fallback for agents that return errors
 void LLAvatarNameCache::handleAgentError(const LLUUID& agent_id)
 {
-    cache_t::iterator existing = mCache.find(agent_id);
+    auto existing = mCache.find(agent_id);
     if (existing == mCache.end())
     {
         // <FS:Ansariel> Don't re-request names for agents with null uuid.
@@ -335,7 +335,7 @@ void LLAvatarNameCache::processName(const LLUUID& agent_id, const LLAvatarName& 
 
     bool updated_account = true; // assume obsolete value for new arrivals by default
 
-    cache_t::iterator it = mCache.find(agent_id);
+    auto it = mCache.find(agent_id);
     if (it != mCache.end()
         && (*it).second.getAccountName() == av_name.getAccountName())
     {
@@ -355,7 +355,7 @@ void LLAvatarNameCache::processName(const LLUUID& agent_id, const LLAvatarName& 
     }
 
     // Signal everyone waiting on this name
-    signal_map_t::iterator sig_it = mSignalMap.find(agent_id);
+    auto sig_it = mSignalMap.find(agent_id);
     if (sig_it != mSignalMap.end())
     {
         callback_signal_t* signal = sig_it->second;
@@ -442,7 +442,7 @@ void LLAvatarNameCache::legacyNameCallback(const LLUUID& agent_id,
     // Retrieve the name and set it to never (or almost never...) expire: when we are using the legacy
     // protocol, we do not get an expiration date for each name and there's no reason to ask the
     // data again and again so we set the expiration time to the largest value admissible.
-    cache_t::iterator av_record = LLAvatarNameCache::getInstance()->mCache.find(agent_id);
+    auto av_record = LLAvatarNameCache::getInstance()->mCache.find(agent_id);
     LLAvatarName& av_name = av_record->second;
     av_name.setExpires(MAX_UNREFRESHED_TIME);
 }
@@ -628,7 +628,7 @@ void LLAvatarNameCache::eraseUnrefreshed()
     {
         mLastExpireCheck = now;
         S32 expired = 0;
-        for (cache_t::iterator it = mCache.begin(); it != mCache.end();)
+        for (auto it = mCache.begin(); it != mCache.end();)
         {
             const LLAvatarName& av_name = it->second;
             if (av_name.mExpires < max_unrefreshed)
@@ -669,7 +669,7 @@ bool LLAvatarNameCache::getName(const LLUUID& agent_id, LLAvatarName *av_name)
     if (mRunning)
     {
         // ...only do immediate lookups when cache is running
-        cache_t::iterator it = mCache.find(agent_id);
+        auto it = mCache.find(agent_id);
         if (it != mCache.end())
         {
             *av_name = it->second;
@@ -733,7 +733,7 @@ LLAvatarNameCache::callback_connection_t LLAvatarNameCache::getNameCallback(cons
     if (mRunning)
     {
         // ...only do immediate lookups when cache is running
-        cache_t::iterator it = mCache.find(agent_id);
+        auto it = mCache.find(agent_id);
         if (it != mCache.end())
         {
             LLAvatarName& av_name = it->second;
@@ -769,11 +769,11 @@ LLAvatarNameCache::callback_connection_t LLAvatarNameCache::getNameCallback(cons
     }
 
     // always store additional callback, even if request is pending
-    signal_map_t::iterator sig_it = mSignalMap.find(agent_id);
+    auto sig_it = mSignalMap.find(agent_id);
     if (sig_it == mSignalMap.end())
     {
         // ...new callback for this id
-        callback_signal_t* signal = new callback_signal_t();
+        auto* signal = new callback_signal_t();
         connection = signal->connect(slot);
         mSignalMap[agent_id] = signal;
     }

@@ -635,7 +635,7 @@ void LLTransferManager::processTransferAbort(LLMessageSystem *msgp, void **)
 //static
 void LLTransferManager::reliablePacketCallback(void **user_data, S32 result)
 {
-    LLUUID *transfer_idp = (LLUUID *)user_data;
+    auto *transfer_idp = (LLUUID *)user_data;
     if (result &&
         transfer_idp != nullptr)
     {
@@ -714,7 +714,7 @@ LLTransferSourceChannel *LLTransferConnection::getSourceChannel(const LLTransfer
         }
     }
 
-    LLTransferSourceChannel *tscp = new LLTransferSourceChannel(channel_type, mHost);
+    auto *tscp = new LLTransferSourceChannel(channel_type, mHost);
     mTransferSourceChannels.push_back(tscp);
     return tscp;
 }
@@ -731,7 +731,7 @@ LLTransferTargetChannel *LLTransferConnection::getTargetChannel(const LLTransfer
         }
     }
 
-    LLTransferTargetChannel *ttcp = new LLTransferTargetChannel(channel_type, mHost);
+    auto *ttcp = new LLTransferTargetChannel(channel_type, mHost);
     mTransferTargetChannels.push_back(ttcp);
     return ttcp;
 }
@@ -755,9 +755,9 @@ LLTransferSourceChannel::LLTransferSourceChannel(const LLTransferChannelType cha
 
 LLTransferSourceChannel::~LLTransferSourceChannel()
 {
-    LLPriQueueMap<LLTransferSource*>::pqm_iter iter =
+    auto iter =
         mTransferSources.mMap.begin();
-    LLPriQueueMap<LLTransferSource*>::pqm_iter end =
+    auto end =
         mTransferSources.mMap.end();
     for (; iter != end; ++iter)
     {
@@ -837,7 +837,7 @@ void LLTransferSourceChannel::updateTransfers()
             continue;
         }
 
-        LLUUID *cb_uuid = new LLUUID(tsp->getID());
+        auto *cb_uuid = new LLUUID(tsp->getID());
         LLUUID transaction_id = tsp->getID();
 
         // Send the data now, even if it's an error.
@@ -1285,14 +1285,14 @@ bool LLTransferTarget::addDelayedPacket(
     }
 
     // A packet that arrives twice replaces the first one; the first must not leak.
-    transfer_packet_map::iterator existing = mDelayedPacketMap.find(packet_id);
+    auto existing = mDelayedPacketMap.find(packet_id);
     if (existing != mDelayedPacketMap.end())
     {
         delete existing->second;
         mDelayedPacketMap.erase(existing);
     }
 
-    LLTransferPacket* tpp = new LLTransferPacket(
+    auto* tpp = new LLTransferPacket(
         packet_id,
         status,
         datap,

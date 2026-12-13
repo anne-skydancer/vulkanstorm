@@ -141,7 +141,7 @@ LLCircuitData::~LLCircuitData()
     // remove all pending reliable messages on this circuit
     std::vector<TPACKETID> doomed;
     reliable_iter iter;
-    reliable_iter end = mUnackedPackets.end();
+    auto end = mUnackedPackets.end();
     for(iter = mUnackedPackets.begin(); iter != end; ++iter)
     {
         packetp = iter->second;
@@ -451,7 +451,7 @@ LLCircuitData *LLCircuit::addCircuitData(const LLHost &host, TPACKETID in_id)
 {
     // This should really validate if one already exists
     LL_INFOS() << "LLCircuit::addCircuitData for " << host << LL_ENDL;
-    LLCircuitData *tempp = new LLCircuitData(host, in_id, mHeartbeatInterval, mHeartbeatTimeout);
+    auto *tempp = new LLCircuitData(host, in_id, mHeartbeatInterval, mHeartbeatTimeout);
     mCircuitData.insert(circuit_data_map::value_type(host, tempp));
     mPingSet.insert(tempp);
 
@@ -463,13 +463,13 @@ void LLCircuit::removeCircuitData(const LLHost &host)
 {
     LL_INFOS() << "LLCircuit::removeCircuitData for " << host << LL_ENDL;
     mLastCircuit = nullptr;
-    circuit_data_map::iterator it = mCircuitData.find(host);
+    auto it = mCircuitData.find(host);
     if(it != mCircuitData.end())
     {
         LLCircuitData *cdp = it->second;
         mCircuitData.erase(it);
 
-        LLCircuit::ping_set_t::iterator psit = mPingSet.find(cdp);
+        auto psit = mPingSet.find(cdp);
         if (psit != mPingSet.end())
         {
             mPingSet.erase(psit);
@@ -594,8 +594,8 @@ void LLCircuit::resendUnackedPackets(S32& unacked_list_length, S32& unacked_list
     unacked_list_size = 0;
 
     LLCircuitData* circ;
-    circuit_data_map::iterator end = mUnackedCircuitMap.end();
-    for(circuit_data_map::iterator it = mUnackedCircuitMap.begin(); it != end; ++it)
+    auto end = mUnackedCircuitMap.end();
+    for(auto it = mUnackedCircuitMap.begin(); it != end; ++it)
     {
         circ = (*it).second;
         unacked_list_length += circ->resendUnackedPackets(now);
@@ -612,8 +612,8 @@ bool LLCircuitData::isDuplicateResend(TPACKETID packetnum)
 
 void LLCircuit::dumpResends()
 {
-    circuit_data_map::iterator end = mCircuitData.end();
-    for(circuit_data_map::iterator it = mCircuitData.begin(); it != end; ++it)
+    auto end = mCircuitData.end();
+    for(auto it = mCircuitData.begin(); it != end; ++it)
     {
         (*it).second->dumpResendCountAndReset();
     }
@@ -627,7 +627,7 @@ LLCircuitData* LLCircuit::findCircuit(const LLHost& host) const
         return mLastCircuit;
     }
 
-    circuit_data_map::const_iterator it = mCircuitData.find(host);
+    auto it = mCircuitData.find(host);
     if(it == mCircuitData.end())
     {
         return nullptr;
@@ -808,7 +808,7 @@ void LLCircuit::updateWatchDogTimers(LLMessageSystem *msgsys)
     {
         cur++;
 
-        LLCircuit::ping_set_t::iterator psit = mPingSet.begin();
+        auto psit = mPingSet.begin();
         LLCircuitData *cdp = *psit;
 
         if (!cdp->mbAlive)
@@ -1110,10 +1110,10 @@ void LLCircuit::sendAcks(F32 collect_time)
 {
     collect_time = llclamp(collect_time, 0.f, LL_COLLECT_ACK_TIME_MAX);
     LLCircuitData* cd;
-    circuit_data_map::iterator it = mSendAckMap.begin();
+    auto it = mSendAckMap.begin();
     while (it != mSendAckMap.end())
     {
-        circuit_data_map::iterator cur_it = it++;
+        auto cur_it = it++;
         cd = (*cur_it).second;
         S32 count = (S32)cd->mAcks.size();
         F32 age = cd->getAgeInSeconds() - cd->mAckCreationTime;
@@ -1225,7 +1225,7 @@ void LLCircuitData::dumpResendCountAndReset()
 std::ostream& operator<<(std::ostream& s, LLCircuit &circuit)
 {
     s << "Circuit Info:" << std::endl;
-    LLCircuit::circuit_data_map::iterator end = circuit.mCircuitData.end();
+    auto end = circuit.mCircuitData.end();
     LLCircuit::circuit_data_map::iterator it;
     for(it = circuit.mCircuitData.begin(); it != end; ++it)
     {
@@ -1236,7 +1236,7 @@ std::ostream& operator<<(std::ostream& s, LLCircuit &circuit)
 
 void LLCircuit::getInfo(LLSD& info) const
 {
-    LLCircuit::circuit_data_map::const_iterator end = mCircuitData.end();
+    auto end = mCircuitData.end();
     LLCircuit::circuit_data_map::const_iterator it;
     LLSD circuit_info;
     for(it = mCircuitData.begin(); it != end; ++it)

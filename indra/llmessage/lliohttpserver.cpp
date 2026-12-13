@@ -481,8 +481,8 @@ LLIOPipe::EStatus LLHTTPResponseHeader::process_impl(
         LLSD headers = context[CONTEXT_RESPONSE][CONTEXT_HEADERS];
         if(headers.isDefined())
         {
-            LLSD::map_iterator iter = headers.beginMap();
-            LLSD::map_iterator end = headers.endMap();
+            auto iter = headers.beginMap();
+            auto end = headers.endMap();
             for(; iter != end; ++iter)
             {
                 ostr << (*iter).first << ": " << (*iter).second.asString()
@@ -884,8 +884,8 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
             // that the response goes out correctly.
             LLPumpIO::links_t current_links;
             pump->copyCurrentLinkInfo(current_links);
-            LLPumpIO::links_t::iterator link_iter = current_links.begin();
-            LLPumpIO::links_t::iterator links_end = current_links.end();
+            auto link_iter = current_links.begin();
+            auto links_end = current_links.end();
             bool after_this = false;
             for(; link_iter < links_end; ++link_iter)
             {
@@ -904,8 +904,8 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
             LLChannelDescriptors chnl = channels;
             LLPumpIO::LLLinkInfo link;
             LLPumpIO::links_t links;
-            LLPumpIO::chain_t::iterator it = chain.begin();
-            LLPumpIO::chain_t::iterator end = chain.end();
+            auto it = chain.begin();
+            auto end = chain.end();
             while(it != end)
             {
                 link.mPipe = *it;
@@ -981,10 +981,10 @@ LLHTTPNode& LLIOHTTPServer::create(
         LL_ERRS() << "Unable to initialize socket" << LL_ENDL;
     }
 
-    LLHTTPResponseFactory* factory = new LLHTTPResponseFactory;
+    auto* factory = new LLHTTPResponseFactory;
     std::shared_ptr<LLChainIOFactory> factory_ptr(factory);
 
-    LLIOServerSocket* server = new LLIOServerSocket(pool, socket, factory_ptr);
+    auto* server = new LLIOServerSocket(pool, socket, factory_ptr);
 
     LLPumpIO::chain_t chain;
     chain.push_back(LLIOPipe::ptr_t(server));

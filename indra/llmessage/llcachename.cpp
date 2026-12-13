@@ -293,7 +293,7 @@ LLCacheName::Impl::~Impl()
 boost::signals2::connection LLCacheName::Impl::addPending(const LLUUID& id, bool is_group, const LLCacheNameCallback& callback)
 // </FS:Ansariel>
 {
-    PendingReply* reply = new PendingReply(id, LLHost());
+    auto* reply = new PendingReply(id, LLHost());
     // <FS:Ansariel> Fix stale legacy requests
     reply->mIsGroup = is_group;
     reply->mRequestStart = LLTimer::getElapsedSeconds();
@@ -308,7 +308,7 @@ boost::signals2::connection LLCacheName::Impl::addPending(const LLUUID& id, bool
 void LLCacheName::Impl::addPending(const LLUUID& id, bool is_group, const LLHost& host)
 // </FS:Ansariel>
 {
-    PendingReply* reply = new PendingReply(id, host);
+    auto* reply = new PendingReply(id, host);
     // <FS:Ansariel> Fix stale legacy requests
     reply->mIsGroup = is_group;
     reply->mRequestStart = LLTimer::getElapsedSeconds();
@@ -342,8 +342,8 @@ bool LLCacheName::importFile(std::istream& istr)
     // iterate over the agents
     S32 count = 0;
     LLSD agents = data[AGENTS];
-    LLSD::map_iterator iter = agents.beginMap();
-    LLSD::map_iterator end = agents.endMap();
+    auto iter = agents.beginMap();
+    auto end = agents.endMap();
     for( ; iter != end; ++iter)
     {
         LLUUID id((*iter).first);
@@ -351,7 +351,7 @@ bool LLCacheName::importFile(std::istream& istr)
         U32 ctime = (U32)agent[CTIME].asInteger();
         if(ctime < delete_before_time) continue;
 
-        LLCacheNameEntry* entry = new LLCacheNameEntry();
+        auto* entry = new LLCacheNameEntry();
         entry->mIsGroup = false;
         entry->mCreateTime = ctime;
         entry->mFirstName = agent[FIRST].asString();
@@ -375,7 +375,7 @@ bool LLCacheName::importFile(std::istream& istr)
         U32 ctime = (U32)group[CTIME].asInteger();
         if(ctime < delete_before_time) continue;
 
-        LLCacheNameEntry* entry = new LLCacheNameEntry();
+        auto* entry = new LLCacheNameEntry();
         entry->mIsGroup = true;
         entry->mCreateTime = ctime;
         entry->mGroupName = group[NAME].asString();
@@ -390,8 +390,8 @@ bool LLCacheName::importFile(std::istream& istr)
 void LLCacheName::exportFile(std::ostream& ostr)
 {
     LLSD data;
-    Cache::iterator iter = impl.mCache.begin();
-    Cache::iterator end = impl.mCache.end();
+    auto iter = impl.mCache.begin();
+    auto end = impl.mCache.end();
     for( ; iter != end; ++iter)
     {
         // Only write entries for which we have valid data.
@@ -519,7 +519,7 @@ bool LLCacheName::getUUID(const std::string& first, const std::string& last, LLU
 
 bool LLCacheName::getUUID(const std::string& full_name, LLUUID& id)
 {
-    ReverseCache::iterator iter = impl.mReverseCache.find(full_name);
+    auto iter = impl.mReverseCache.find(full_name);
     if (iter != impl.mReverseCache.end())
     {
         id = iter->second;
@@ -780,9 +780,9 @@ void LLCacheName::deleteEntriesOlderThan(S32 secs)
 {
     U32 now = (U32)time(nullptr);
     U32 expire_time = now - secs;
-    for(Cache::iterator iter = impl.mCache.begin(); iter != impl.mCache.end(); )
+    for(auto iter = impl.mCache.begin(); iter != impl.mCache.end(); )
     {
-        Cache::iterator curiter = iter++;
+        auto curiter = iter++;
         LLCacheNameEntry* entry = curiter->second;
         if (entry->mCreateTime < expire_time)
         {
@@ -793,10 +793,10 @@ void LLCacheName::deleteEntriesOlderThan(S32 secs)
 
     // These are pending requests that we never heard back from.
     U32 pending_expire_time = now - PENDING_TIMEOUT_SECS;
-    for(PendingQueue::iterator p_iter = impl.mPendingQueue.begin();
+    for(auto p_iter = impl.mPendingQueue.begin();
         p_iter != impl.mPendingQueue.end(); )
     {
-        PendingQueue::iterator p_curitor = p_iter++;
+        auto p_curitor = p_iter++;
 
         if (p_curitor->second < pending_expire_time)
         {
@@ -808,7 +808,7 @@ void LLCacheName::deleteEntriesOlderThan(S32 secs)
 
 void LLCacheName::dump()
 {
-    for (Cache::iterator iter = impl.mCache.begin(),
+    for (auto iter = impl.mCache.begin(),
              end = impl.mCache.end();
          iter != end; iter++)
     {
@@ -876,7 +876,7 @@ void LLCacheName::Impl::processPendingReplies()
     // <FS:Ansariel> Fix stale legacy requests
     //// Todo: needs cleanup logic, otherwise invalid ids might stay here indefinitely
     //for(ReplyQueue::iterator it = mReplyQueue.begin(); it != mReplyQueue.end(); ++it)
-    for (ReplyQueue::iterator it = mReplyQueue.begin(); it != mReplyQueue.end(); )
+    for (auto it = mReplyQueue.begin(); it != mReplyQueue.end(); )
     // </FS:Ansariel>
     {
         PendingReply* reply = *it;
@@ -930,7 +930,7 @@ void LLCacheName::Impl::processPendingReplies()
 
     // Forward on all replies, if needed.
     ReplySender sender(mMsg);
-    for(ReplyQueue::iterator it = mReplyQueue.begin(); it != mReplyQueue.end(); ++it)
+    for(auto it = mReplyQueue.begin(); it != mReplyQueue.end(); ++it)
     {
         PendingReply* reply = *it;
         LLCacheNameEntry* entry = get_ptr_in_map(mCache, reply->mID);
@@ -944,9 +944,9 @@ void LLCacheName::Impl::processPendingReplies()
         reply->done();
     }
 
-    for(ReplyQueue::iterator it = mReplyQueue.begin(); it != mReplyQueue.end(); )
+    for(auto it = mReplyQueue.begin(); it != mReplyQueue.end(); )
     {
-        ReplyQueue::iterator curit = it++;
+        auto curit = it++;
         PendingReply* reply = *curit;
         if (reply->isDone())
         {
@@ -967,8 +967,8 @@ void LLCacheName::Impl::sendRequest(
     }
 
     bool start_new_message = true;
-    AskQueue::const_iterator it = queue.begin();
-    AskQueue::const_iterator end = queue.end();
+    auto it = queue.begin();
+    auto end = queue.end();
     for(; it != end; ++it)
     {
         if(start_new_message)
@@ -996,7 +996,7 @@ bool LLCacheName::Impl::isRequestPending(const LLUUID& id)
     U32 now = (U32)time(nullptr);
     U32 expire_time = now - PENDING_TIMEOUT_SECS;
 
-    PendingQueue::iterator iter = mPendingQueue.find(id);
+    auto iter = mPendingQueue.find(id);
 
     if (iter == mPendingQueue.end()
         || (iter->second < expire_time) )

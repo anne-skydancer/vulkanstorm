@@ -134,8 +134,8 @@ private:
     {
         const LLHTTPNode* node = rootNode();
 
-        LLSD::array_const_iterator i = remainder.beginArray();
-        LLSD::array_const_iterator end = remainder.endArray();
+        auto i = remainder.beginArray();
+        auto end = remainder.endArray();
         for (; node  &&  i != end; ++i)
         {
             node = node->findNode(*i);

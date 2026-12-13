@@ -179,7 +179,7 @@ void LLTransferSourceAsset::responderCallback(const LLUUID& uuid, LLAssetType::E
     delete tidp;
     tidp = nullptr;
 
-    LLTransferSourceAsset *tsap = (LLTransferSourceAsset *) gTransferManager.findTransferSource(transfer_id);
+    auto *tsap = (LLTransferSourceAsset *) gTransferManager.findTransferSource(transfer_id);
 
     if (!tsap)
     {
