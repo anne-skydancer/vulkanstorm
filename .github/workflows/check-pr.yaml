@@ -60,3 +60,5 @@ jobs:
       - run: python3 scripts/tests/test_glod_retired.py
         env:
           GLOD_DIFF_BASE: HEAD^1
+      # No compiler reads the XUI, settings or character XML: a broken file builds green and fails at run time.
+      - run: python3 scripts/tests/ci_xui_wellformed.py
