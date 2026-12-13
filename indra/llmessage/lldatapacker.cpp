@@ -255,6 +255,15 @@ bool LLDataPackerBinaryBuffer::packString(const std::string& value, const char *
 
 bool LLDataPackerBinaryBuffer::unpackString(std::string& value, const char *name)
 {
+    // The terminator must be inside the buffer: strlen() on a string that is not terminated
+    // reads past the end of the data (a packet, a file).
+    const S32 remaining = mBufferSize - getCurrentSize();
+    if (mWriteEnabled && (remaining <= 0 || !memchr(mCurBufferp, 0, remaining)))
+    {
+        LL_WARNS() << "Unterminated string in BinaryBuffer, field name " << name << "!" << LL_ENDL;
+        return false;
+    }
+
     S32 length = (S32)strlen((char *)mCurBufferp) + 1; /*Flawfinder: ignore*/
 
     if (!verifyLength(length, name))
@@ -262,7 +271,7 @@ bool LLDataPackerBinaryBuffer::unpackString(std::string& value, const char *name
         return false;
     }
 
-    value = std::string((char*)mCurBufferp); // We already assume NULL termination calling strlen()
+    value = std::string((char*)mCurBufferp); // NUL termination was checked above
 
     mCurBufferp += length;
     return true;
@@ -785,6 +794,29 @@ bool LLDataPackerAsciiBuffer::unpackString(std::string& value, const char *name)
 }
 
 
+// Reads count bytes written as "%02x " from the NUL-terminated line, starting at pos.
+// Fails, writing nothing past the bytes it could read, when the line is shorter.
+static bool unpackHexBytes(const char* line, const char* pos, U8* value, S32 count)
+{
+    const size_t available = strlen(line) - (pos - line);
+    if (pos > line + strlen(line) || (size_t)count > (available + 1) / 3)
+    {
+        return false;
+    }
+    for (S32 i = 0; i < count; i++)
+    {
+        unsigned int val = 0;
+        if (sscanf(pos, "%02x", &val) != 1)
+        {
+            return false;
+        }
+        value[i] = (U8)val;
+        pos += 3;
+    }
+    return true;
+}
+
+
 bool LLDataPackerAsciiBuffer::packBinaryData(const U8 *value, S32 size, const char *name)
 {
     bool success = true;
@@ -868,6 +900,7 @@ bool LLDataPackerAsciiBuffer::unpackBinaryData(U8 *value, S32 value_size, S32 &o
     }
 
     char *cur_pos = &valuestr[0];
+    out_size = 0;
     sscanf(valuestr,"%010d", &out_size);
     cur_pos += 11;
 
@@ -876,13 +909,12 @@ bool LLDataPackerAsciiBuffer::unpackBinaryData(U8 *value, S32 value_size, S32 &o
     {
         LL_WARNS() << "LLDataPackerAsciiBuffer::unpackBinaryData: buffer too small for data, truncating!" << LL_ENDL;
     }
-    S32 i;
-    for (i = 0; i < max_bytes; i++)
+    // The count comes from the text: it cannot ask for more bytes than the line holds.
+    if (max_bytes > 0 && !unpackHexBytes(valuestr, cur_pos, value, max_bytes))
     {
-        S32 val;
-        sscanf(cur_pos,"%02x", &val);
-        value[i] = val;
-        cur_pos += 3;
+        LL_WARNS() << "LLDataPackerAsciiBuffer::unpackBinaryData: data shorter than its size, aborting!" << LL_ENDL;
+        out_size = 0;
+        return false;
     }
     return success;
 }
@@ -944,15 +976,10 @@ bool LLDataPackerAsciiBuffer::unpackBinaryDataFixed(U8 *value, S32 size, const c
         return false;
     }
 
-    char *cur_pos = &valuestr[0];
-
-    S32 i;
-    for (i = 0; i < size; i++)
+    if (size > 0 && !unpackHexBytes(valuestr, valuestr, value, size))
     {
-        S32 val;
-        sscanf(cur_pos,"%02x", &val);
-        value[i] = val;
-        cur_pos += 3;
+        LL_WARNS() << "LLDataPackerAsciiBuffer::unpackBinaryDataFixed: data shorter than its size, aborting!" << LL_ENDL;
+        return false;
     }
     return success;
 }
@@ -1001,7 +1028,7 @@ bool LLDataPackerAsciiBuffer::unpackU8(U8 &value, const char *name)
         return false;
     }
 
-    S32 in_val;
+    S32 in_val = 0;
     sscanf(valuestr,"%d", &in_val);
     value = in_val;
     return success;
@@ -1048,7 +1075,7 @@ bool LLDataPackerAsciiBuffer::unpackU16(U16 &value, const char *name)
         return false;
     }
 
-    S32 in_val;
+    S32 in_val = 0;
     sscanf(valuestr,"%d", &in_val);
     value = in_val;
     return success;
@@ -1095,7 +1122,7 @@ bool LLDataPackerAsciiBuffer::unpackS16(S16 &value, const char *name)
         return false;
     }
 
-    S32 in_val;
+    S32 in_val = 0;
     sscanf(valuestr, "%d", &in_val);
     value = in_val;
     return success;
@@ -1315,7 +1342,7 @@ bool LLDataPackerAsciiBuffer::unpackColor4U(LLColor4U &value, const char *name)
         return false;
     }
 
-    S32 r, g, b, a;
+    S32 r = 0, g = 0, b = 0, a = 0;
 
     sscanf(valuestr,"%d %d %d %d", &r, &g, &b, &a);
     value.mV[0] = r;
@@ -1552,6 +1579,14 @@ bool LLDataPackerAsciiBuffer::getValueStr(const char *name, char *out_value, S32
     keyword[0] = '\0';
     value[0] = '\0';
 
+    // Nothing left: the cursor would be past the end of the text (the terminating NUL), and the
+    // reads below would go on into whatever follows the buffer.
+    if (mWriteEnabled && getCurrentSize() >= mBufferSize)
+    {
+        LL_WARNS() << "Data packer ran out of data looking for " << name << LL_ENDL;
+        return false;
+    }
+
     if (mIncludeNames)
     {
         // Read both the name and the value, and validate the name.
@@ -1778,7 +1813,7 @@ bool LLDataPackerAsciiFile::unpackU8(U8 &value, const char *name)
         return false;
     }
 
-    S32 in_val;
+    S32 in_val = 0;
     sscanf(valuestr,"%d", &in_val);
     value = in_val;
     return success;
@@ -1809,7 +1844,7 @@ bool LLDataPackerAsciiFile::unpackU16(U16 &value, const char *name)
         return false;
     }
 
-    S32 in_val;
+    S32 in_val = 0;
     sscanf(valuestr,"%d", &in_val);
     value = in_val;
     return success;
@@ -1840,7 +1875,7 @@ bool LLDataPackerAsciiFile::unpackS16(S16 &value, const char *name)
         return false;
     }
 
-    S32 in_val;
+    S32 in_val = 0;
     sscanf(valuestr, "%d", &in_val);
     value = in_val;
     return success;
@@ -1990,7 +2025,7 @@ bool LLDataPackerAsciiFile::unpackColor4U(LLColor4U &value, const char *name)
         return false;
     }
 
-    S32 r, g, b, a;
+    S32 r = 0, g = 0, b = 0, a = 0;
 
     sscanf(valuestr,"%d %d %d %d", &r, &g, &b, &a);
     value.mV[0] = r;

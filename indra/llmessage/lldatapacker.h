@@ -211,7 +211,8 @@ protected:
 
 inline bool LLDataPackerBinaryBuffer::verifyLength(const S32 data_size, const char *name)
 {
-    if (mWriteEnabled && (mCurBufferp - mBufferp) > mBufferSize - data_size)
+    // a negative size (an unchecked count from the data) would pass the comparison below
+    if (mWriteEnabled && (data_size < 0 || (mCurBufferp - mBufferp) > mBufferSize - data_size))
     {
         LL_WARNS() << "Buffer overflow in BinaryBuffer length verify, field name " << name << "!" << LL_ENDL;
         LL_WARNS() << "Current pos: " << (int)(mCurBufferp - mBufferp) << " Buffer size: " << mBufferSize << " Data size: " << data_size << LL_ENDL;
@@ -335,7 +336,8 @@ inline void LLDataPackerAsciiBuffer::assignBuffer(char* bufferp, S32 size)
 
 inline bool LLDataPackerAsciiBuffer::verifyLength(const S32 data_size, const char *name)
 {
-    if (mWriteEnabled && (mCurBufferp - mBufferp) > mBufferSize - data_size)
+    // a negative size (an unchecked count from the data) would pass the comparison below
+    if (mWriteEnabled && (data_size < 0 || (mCurBufferp - mBufferp) > mBufferSize - data_size))
     {
         LL_WARNS() << "Buffer overflow in AsciiBuffer length verify, field name " << name << "!" << LL_ENDL;
         LL_WARNS() << "Current pos: " << (int)(mCurBufferp - mBufferp) << " Buffer size: " << mBufferSize << " Data size: " << data_size << LL_ENDL;
