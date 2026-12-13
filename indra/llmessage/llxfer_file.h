@@ -45,10 +45,10 @@ class LLXfer_File : public LLXfer
  public:
     LLXfer_File (S32 chunk_size);
     LLXfer_File (const std::string& local_filename, bool delete_local_on_completion, S32 chunk_size);
-    virtual ~LLXfer_File();
+    ~LLXfer_File() override;
 
     virtual void init(const std::string& local_filename, bool delete_local_on_completion, S32 chunk_size);
-    virtual void cleanup();
+    void cleanup() override;
 
     virtual S32 initializeRequest(U64 xfer_id,
                                   const std::string& local_filename,
@@ -58,25 +58,25 @@ class LLXfer_File : public LLXfer
                                   bool delete_remote_on_completion,
                                   void (*callback)(void**,S32,LLExtStat),
                                   void** user_data);
-    virtual S32 startDownload();
+    S32 startDownload() override;
 
-    virtual S32 processEOF();
+    S32 processEOF() override;
 
-    virtual S32 startSend(U64 xfer_id, const LLHost &remote_host);
-    virtual void closeFileHandle();
-    virtual S32 reopenFileHandle();
+    S32 startSend(U64 xfer_id, const LLHost &remote_host) override;
+    void closeFileHandle() override;
+    S32 reopenFileHandle() override;
 
-    virtual S32 suck(S32 start_position);
-    virtual S32 flush();
+    S32 suck(S32 start_position) override;
+    S32 flush() override;
 
     virtual bool matchesLocalFilename(const std::string& filename);
     virtual bool matchesRemoteFilename(const std::string& filename, ELLPath remote_path);
 
-    virtual S32  getMaxBufferSize();
+    S32  getMaxBufferSize() override;
 
-    virtual U32 getXferTypeTag();
+    U32 getXferTypeTag() override;
 
-    virtual std::string getFileName();
+    std::string getFileName() override;
 };
 
 #endif

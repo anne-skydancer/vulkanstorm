@@ -39,7 +39,7 @@ class LLCoprocedurePool;
 class LLCoprocedureManager : public LLSingleton < LLCoprocedureManager >
 {
     LLSINGLETON(LLCoprocedureManager);
-    virtual ~LLCoprocedureManager();
+    ~LLCoprocedureManager() override;
 
 public:
     using SettingQuery_t = std::function<U32(const std::string &)>;

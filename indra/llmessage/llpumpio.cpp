@@ -127,7 +127,7 @@ public:
         return LLRunner::run_ptr_t(new LLChainSleeper(pump, key));
     }
 
-    virtual void run(LLRunner* runner, S64 handle)
+    void run(LLRunner* runner, S64 handle) override
     {
         mPump->clearLock(mKey);
     }

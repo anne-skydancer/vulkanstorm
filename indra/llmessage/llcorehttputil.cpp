@@ -451,8 +451,8 @@ public:
     HttpCoroLLSDHandler(LLEventStream &reply, S32 max_depth = -1); // <Vulkanstorm/> max_depth
 
 protected:
-    virtual LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const;
-    virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const;
+    LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const override;
+    LLSD parseBody(LLCore::HttpResponse *response, bool &success) const override;
 
 private:
     S32 mMaxDepth; // <Vulkanstorm/> the adapter's LLSD depth limit
@@ -565,8 +565,8 @@ class HttpCoroRawHandler : public HttpCoroHandler
 public:
     HttpCoroRawHandler(LLEventStream &reply);
 
-    virtual LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const;
-    virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const;
+    LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const override;
+    LLSD parseBody(LLCore::HttpResponse *response, bool &success) const override;
 };
 
 //-------------------------------------------------------------------------
@@ -640,8 +640,8 @@ class HttpCoroJSONHandler : public HttpCoroHandler
 public:
     HttpCoroJSONHandler(LLEventStream &reply);
 
-    virtual LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const;
-    virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const;
+    LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const override;
+    LLSD parseBody(LLCore::HttpResponse *response, bool &success) const override;
 };
 
 //-------------------------------------------------------------------------

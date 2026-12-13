@@ -55,17 +55,17 @@ class LLTransferTargetFile : public LLTransferTarget
 {
 public:
     LLTransferTargetFile(const LLUUID& uuid, LLTransferSourceType src_type);
-    virtual ~LLTransferTargetFile();
+    ~LLTransferTargetFile() override;
 
     static void requestTransfer(LLTransferTargetChannel *channelp,
                                 const char *local_filename,
                                 const LLTransferSourceParams &source_params,
                                 LLTTFCompleteCallback callback);
 protected:
-    virtual bool unpackParams(LLDataPacker& dp);
-    /*virtual*/ void applyParams(const LLTransferTargetParams &params);
-    /*virtual*/ LLTSCode dataCallback(const S32 packet_id, U8 *in_datap, const S32 in_size);
-    /*virtual*/ void completionCallback(const LLTSCode status);
+    bool unpackParams(LLDataPacker& dp) override;
+    /*virtual*/ void applyParams(const LLTransferTargetParams &params) override;
+    /*virtual*/ LLTSCode dataCallback(const S32 packet_id, U8 *in_datap, const S32 in_size) override;
+    /*virtual*/ void completionCallback(const LLTSCode status) override;
 
     LLTransferTargetParamsFile mParams;
 

@@ -49,10 +49,10 @@ class LLXfer_VFile : public LLXfer
  public:
     LLXfer_VFile ();
     LLXfer_VFile (const LLUUID &local_id, LLAssetType::EType type);
-    virtual ~LLXfer_VFile();
+    ~LLXfer_VFile() override;
 
     virtual void init(const LLUUID &local_id, LLAssetType::EType type);
-    virtual void cleanup();
+    void cleanup() override;
 
     virtual S32 initializeRequest(U64 xfer_id,
             const LLUUID &local_id,
@@ -61,26 +61,26 @@ class LLXfer_VFile : public LLXfer
             const LLHost &remote_host,
             void (*callback)(void **,S32,LLExtStat),
             void **user_data);
-    virtual S32 startDownload();
+    S32 startDownload() override;
 
-    virtual S32 processEOF();
+    S32 processEOF() override;
 
-    virtual S32 startSend(U64 xfer_id, const LLHost &remote_host);
-    virtual void closeFileHandle();
-    virtual S32 reopenFileHandle();
+    S32 startSend(U64 xfer_id, const LLHost &remote_host) override;
+    void closeFileHandle() override;
+    S32 reopenFileHandle() override;
 
-    virtual S32 suck(S32 start_position);
-    virtual S32 flush();
+    S32 suck(S32 start_position) override;
+    S32 flush() override;
 
     virtual bool matchesLocalFile(const LLUUID &id, LLAssetType::EType type);
     virtual bool matchesRemoteFile(const LLUUID &id, LLAssetType::EType type);
 
-    virtual void setXferSize(S32 xfer_size);
-    virtual S32  getMaxBufferSize();
+    void setXferSize(S32 xfer_size) override;
+    S32  getMaxBufferSize() override;
 
-    virtual U32 getXferTypeTag();
+    U32 getXferTypeTag() override;
 
-    virtual std::string getFileName();
+    std::string getFileName() override;
 };
 
 #endif

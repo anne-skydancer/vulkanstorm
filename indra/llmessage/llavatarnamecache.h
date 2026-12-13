@@ -42,7 +42,7 @@ class LLUUID;
 class LLAvatarNameCache : public LLSingleton<LLAvatarNameCache>
 {
     LLSINGLETON(LLAvatarNameCache);
-    ~LLAvatarNameCache();
+    ~LLAvatarNameCache() override;
 public:
     using use_display_name_signal_t = boost::signals2::signal<void (void)>;
     using account_name_changed_callback_t = std::function<void (const LLUUID id, const LLAvatarName& av_name)>;

@@ -244,7 +244,7 @@ public:
     ###########################################################################################*/
 private:
     // Destructor, closes open connections. Do not call directly, use cleanupClass().
-    ~LLProxy();
+    ~LLProxy() override;
 
 public:
     // Delete LLProxy singleton. Allows the apr_socket used in the SOCKS 5 control channel to be

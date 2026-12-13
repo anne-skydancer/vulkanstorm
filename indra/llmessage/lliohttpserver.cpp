@@ -66,7 +66,7 @@ public:
           mLockedPump(nullptr),
           mStatusCode(0)
         { }
-    virtual ~LLHTTPPipe()
+    ~LLHTTPPipe() override
     {
         if (mResponse.notNull())
         {
@@ -76,12 +76,12 @@ public:
 
 private:
     // LLIOPipe API implementation.
-    virtual EStatus process_impl(
+    EStatus process_impl(
         const LLChannelDescriptors& channels,
         LLIOPipe::buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
 
     const LLHTTPNode& mNode;
 
@@ -90,13 +90,13 @@ private:
     public:
 
         static LLPointer<Response> create(LLHTTPPipe* pipe);
-        virtual ~Response();
+        ~Response() override;
 
         // from LLHTTPNode::Response
-        virtual void result(const LLSD&);
-        virtual void extendedResult(S32 code, const std::string& body, const LLSD& headers);
-        virtual void extendedResult(S32 code, const LLSD& body, const LLSD& headers);
-        virtual void status(S32 code, const std::string& message);
+        void result(const LLSD&) override;
+        void extendedResult(S32 code, const std::string& body, const LLSD& headers) override;
+        void extendedResult(S32 code, const LLSD& body, const LLSD& headers) override;
+        void status(S32 code, const std::string& message) override;
 
         void nullPipe();
 
@@ -419,7 +419,7 @@ class LLHTTPResponseHeader : public LLIOPipe
 {
 public:
     LLHTTPResponseHeader() : mCode(0) {}
-    virtual ~LLHTTPResponseHeader() {}
+    ~LLHTTPResponseHeader() override {}
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -433,7 +433,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
@@ -516,7 +516,7 @@ class LLHTTPResponder : public LLIOPipe
 {
 public:
     LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx);
-    ~LLHTTPResponder();
+    ~LLHTTPResponder() override;
 
 protected:
     /**
@@ -563,7 +563,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
@@ -955,7 +955,7 @@ void LLIOHTTPServer::createPipe(LLPumpIO::chain_t& chain,
 class LLHTTPResponseFactory : public LLChainIOFactory
 {
 public:
-    bool build(LLPumpIO::chain_t& chain, LLSD ctx) const
+    bool build(LLPumpIO::chain_t& chain, LLSD ctx) const override
     {
         LLIOHTTPServer::createPipe(chain, mTree, ctx);
         return true;
