@@ -223,7 +223,8 @@ void main()
             pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
 
 #if defined(PROJECTOR_SHADOW_POOL)
-            final_color += amb_rgb * shadow * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10)); // <Vulkanstorm> the ambiance is shadowed
+            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * smoothstep(vec2(1.0), vec2(0.85), proj_tc.xy);
+            final_color += amb_rgb * (shadow * amb_edge.x * amb_edge.y) * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10)); // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette
 #else
             final_color += amb_rgb * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
 #endif
@@ -259,8 +260,9 @@ void main()
 
             amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy );
 #if defined(PROJECTOR_SHADOW_POOL)
-            // <Vulkanstorm> the ambiance is shadowed here (the "unshadowed for consistency" comment above is the non-pool path's)
-            final_color += diffuse.rgb * amb_rgb * shadow * max(dot(-normalize(lv), n), 0.0);
+            // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette so hooded lamps do not leave a hard floor seam
+            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * smoothstep(vec2(1.0), vec2(0.85), proj_tc.xy);
+            final_color += diffuse.rgb * amb_rgb * (shadow * amb_edge.x * amb_edge.y) * max(dot(-normalize(lv), n), 0.0);
 #else
             final_color += diffuse.rgb * amb_rgb * max(dot(-normalize(lv), n), 0.0);
 #endif

@@ -65,6 +65,7 @@ LLLocalShadowGL::Scope::Scope() : mActive(on_main_thread() && !LLApp::isExiting(
     sSaved.lastView = get_last_modelview();
     sSaved.lastProj = get_last_projection();
     sSaved.cameraId = LLViewerCamera::sCurCameraID;
+    setLocalAlphaCutoff(kLocalAlphaCutoff);
 }
 
 LLLocalShadowGL::Scope::~Scope()
@@ -74,6 +75,7 @@ LLLocalShadowGL::Scope::~Scope()
         return;
     }
     // put back what the tile renders changed
+    setLocalAlphaCutoff(0.f);
     setTileOrigin(0.f, 0.f);
     gDeferredShadowCubeProgram.bind(); // the program renderShadow leaves bound
     glBindFramebuffer(GL_FRAMEBUFFER, sSaved.fbo);
@@ -110,6 +112,26 @@ void LLLocalShadowGL::setTileOrigin(F32 x, F32 y)
             {
                 variant->bind();
                 variant->uniform2f(LLShaderMgr::SHADOW_TILE_ORIGIN, x, y);
+            }
+        }
+    }
+}
+
+// static
+void LLLocalShadowGL::setLocalAlphaCutoff(F32 cutoff)
+{
+    LLGLSLShader* programs[] = {
+        &gDeferredShadowAlphaMaskProgram, &gDeferredShadowFullbrightAlphaMaskProgram, &gDeferredShadowGLTFAlphaBlendProgram,
+        &gDeferredAvatarAlphaShadowProgram, &gDeferredAvatarAlphaMaskShadowProgram
+    };
+    for (LLGLSLShader* program : programs)
+    {
+        for (LLGLSLShader* variant : { program, program->mRiggedVariant })
+        {
+            if (variant && variant->mProgramObject)
+            {
+                variant->bind();
+                variant->uniform1f(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF, cutoff);
             }
         }
     }

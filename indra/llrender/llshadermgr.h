@@ -424,6 +424,7 @@ public:
         PROJ_SHADOW_GRID,                   //  "proj_shadow_grid"
         PROJ_SHADOW_CELLS,                  //  "proj_shadow_cells"
         SHADOW_TILE_ORIGIN,                 //  "shadow_tile_origin"
+        SHADOW_LOCAL_ALPHA_CUTOFF,          //  "shadow_local_alpha_cutoff"
         // </Vulkanstorm>
         END_RESERVED_UNIFORMS
     } eGLSLReservedUniforms;

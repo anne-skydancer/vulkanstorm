@@ -28,21 +28,12 @@
 #define ST_GOLDEN 2.39996323
 #define ST_STEPS_MAX 8
 // the projectors' filtered lookup (sampleProjectorShadow)
-#define ST_SPOT_RADIUS_MAX_M 0.04  // metres at the receiver: the largest radius of the search and of the filter (about 10 texels of a 2048 tile at 4 m, 90 degrees)
-#define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed 8 + 32 gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
-#define ST_SPOT_SEARCH 8           // gathers of the blocker search
-#define ST_SPOT_TAPS 32            // bilinear gathers of the filter (penumbra pixels only)
-#define ST_SPOT_KERNEL_MIN 1.0     // map texels: the floor of the filter's radius
+#define ST_SPOT_RADIUS_MAX_M 0.045 // metres at the receiver: the largest radius of the search and of the filter
+#define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
+#define ST_SPOT_SEARCH 12          // rotated gathers of the blocker search
+#define ST_SPOT_TAPS 32            // rotated bilinear gathers of the filter (penumbra pixels only)
+#define ST_SPOT_KERNEL_MIN 2.25    // map texels: floor wide enough to smooth shadow-map texel staircases into clean edges
 #define ST_SPOT_PLANE_SLOPE 8.0    // texels of depth per texel of offset the receiver plane may lower a tap's reference by
-// edge reconstruction (revectorization, stRv*): where the physical penumbra is narrower than ST_RV_HI (2.5 texels; it blends in from ST_RV_LO) the
-// shadow map's silhouette is a staircase of the tile's texels; the lookup then fits a straight edge to it
-#define ST_RV_S 24                 // texels: the run traversal's reach on each side of the receiver's texel
-#define ST_RV_K 4                  // risers a side the line is fitted to
-#define ST_RV_D 8                  // columns a side within which risers count
-#define ST_RV_MIN 0.25             // texels: the narrowest radius of the reconstructed edge (sharp, not a step)
-#define ST_RV_LO 1.5               // texels: from this physical radius the result blends towards the percentage-closer filter ...
-#define ST_RV_HI 2.5               // ... which it is from here on (the staircase is under the penumbra's blur)
-#define ST_RV_PI 3.14159265
 
 uniform sampler2D shadowMap0; // plain depth: the method sets the maps' compare mode off
 uniform sampler2D shadowMap1;
@@ -106,32 +97,23 @@ vec2 stSpotGradient(mat4 m, vec3 pos, vec3 norm, vec3 c)
     return clamp(vec2(d1.z * d2.y - d1.y * d2.z, d1.x * d2.z - d1.z * d2.x) / det, vec2(-1.0e4), vec2(1.0e4));
 }
 
-// One read of the map near uv (offset by up to half a texel per ray): the stored depth zs, and the receiver's
-// reference depth at the centre of the texel read: the receiver's depth with the constant bias taken off, and
-// the signed plane (S2's form, d depth / d uv = g) lowering it where the plane is nearer the light over the
-// offset from the receiver, never raising it (past a crease the extrapolated plane is not the surface).
-float stReference(sampler2D m, vec2 uv, vec2 res, vec2 jit, vec3 c, vec2 g, float z_bias, float rp_max, out float zs)
+// C1-smooth 2x2 quad read of a sun cascade depth map (textureGather + Hermite weights) so close-up sun shadows
+// interpolate smoothly across texel edges instead of showing raw nearest-neighbour squares, and distant cascades avoid blockiness.
+vec4 stSunQuad(sampler2D m, vec2 uv, vec2 res, vec3 c, vec2 g, float z_bias, float rp_max, out vec4 ref, out vec4 bw)
 {
-    ivec2 p = clamp(ivec2(floor(uv * res + jit)), ivec2(0), ivec2(res) - 1);
-    zs = texelFetch(m, p, 0).r;
-    vec2 d = (vec2(p) + 0.5) / res - c.xy;
-    return c.z - z_bias + clamp(dot(g, d), -rp_max, 0.0);
+    vec2 t = uv * res - 0.5;
+    vec2 b = clamp(floor(t), vec2(0.0), res - 2.0);
+    vec2 f = clamp(t - b, vec2(0.0), vec2(1.0));
+    vec2 sf = f * f * (3.0 - 2.0 * f);
+    bw = vec4((1.0 - sf.x) * sf.y, sf.x * sf.y, sf.x * (1.0 - sf.y), (1.0 - sf.x) * (1.0 - sf.y));
+    vec2 o = (b + 0.5) / res - c.xy;
+    vec2 e = 1.0 / res;
+    vec4 dx = o.x + vec4(0.0, e.x, e.x, 0.0);
+    vec4 dy = o.y + vec4(e.y, e.y, 0.0, 0.0);
+    ref = c.z - z_bias + clamp(g.x * dx + g.y * dy, -rp_max, 0.0);
+    return textureGather(m, (b + 1.0) / res);
 }
 
-// The march. s(t) = s0 + t ds[k] is linear in t for orthographic and perspective maps. The nodes
-// are t_0 = 0 (the receiver), jittered nodes denser near it, and t_max. A ray is blocked when the
-// stored surface at its position at t_i lies between its depths at t_i and t_{i+1} (a surface
-// crossed on the way), or when it is still behind the stored surface at t_max; in both the surface
-// must be nearer the light than the receiver's plane at that texel (stReference). The map holds one
-// layer: a higher caster (a canopy, a bird) hides a lower one (a roof) under it, so a ray that passed
-// the roof's height beneath the higher caster reads no crossing there, and drifts out of its outline
-// to find the roof "below" it. Such a ray is behind the stored surface at some step (the surface is
-// nearer the light than the step's far end); once it is, a texel holding a surface nearer the light
-// than the receiver that the ray has already passed (deeper than the ray) counts as blocking too.
-// Each read is one
-// texel, offset by up to half a texel per ray, so the frames' average is the texel-box filtered
-// visibility. g: the signed plane gradient; z_bias: the constant bias that moves the receiver's
-// reference depth towards the light; rp_max: the cap of the plane's offset.
 float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max, vec4 ds[ST_RAYS], float t_max, int steps, float jitter)
 {
     vec3 c = s0.xyz / s0.w;
@@ -140,37 +122,43 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
     for (int k = 0; k < ST_RAYS; ++k)
     {
         float j = fract(jitter + 0.618034 * float(k));
-        vec2 jit = vec2(fract(j * 7.31 + 0.137 * float(k)), fract(j * 3.17 + 0.711 * float(k))) - 0.5;
+        vec2 jit = (vec2(fract(j * 7.31 + 0.137 * float(k)), fract(j * 3.17 + 0.711 * float(k))) - 0.5) * (0.5 / res);
         float blocked = 0.0;
-        bool behind = false; // the ray was behind the stored surface at an earlier step (a surface hid the ones below it)
-        vec3 q = c; // the first interval starts at the receiver
-        for (int i = 0; i < steps && blocked == 0.0; ++i)
+        bool behind = false;
+        vec3 q = c;
+        for (int i = 0; i < steps && blocked < 0.999; ++i)
         {
             float un = i + 1 < steps ? (float(i + 1) + j) * inv_n1 : 1.0;
             vec4 sn = s0 + (t_max * un * un) * ds[k];
             vec3 qn = sn.xyz / sn.w;
-            float zs;
-            float ref = stReference(m, q.xy, res, jit, c, g, z_bias, rp_max, zs);
+            vec4 ref, bw;
+            vec4 zs = stSunQuad(m, q.xy + jit, res, c, g, z_bias, rp_max, ref, bw);
             float slack = 0.25 * (q.z - qn.z) + 1.0e-4;
-            if (zs < ref && zs < q.z && zs > qn.z - slack)
-            {
-                blocked = 1.0;
-            }
-            else if (behind && zs < ref && zs > q.z)
-            {
-                blocked = 1.0; // the ray passed this surface's depth beneath the surface that hid it
-            }
-            behind = behind || zs < qn.z - slack;
+            bvec4 cross_hit = bvec4(
+                zs.x < ref.x && zs.x < q.z && zs.x > qn.z - slack,
+                zs.y < ref.y && zs.y < q.z && zs.y > qn.z - slack,
+                zs.z < ref.z && zs.z < q.z && zs.z > qn.z - slack,
+                zs.w < ref.w && zs.w < q.z && zs.w > qn.z - slack);
+            bvec4 under_hit = behind ? bvec4(
+                zs.x < ref.x && zs.x > q.z,
+                zs.y < ref.y && zs.y > q.z,
+                zs.z < ref.z && zs.z > q.z,
+                zs.w < ref.w && zs.w > q.z) : bvec4(false);
+            vec4 hit = max(vec4(cross_hit), vec4(under_hit));
+            blocked = max(blocked, dot(hit, bw));
+            behind = behind || dot(vec4(lessThan(zs, vec4(qn.z - slack))), bw) > 0.5;
             q = qn;
         }
-        if (blocked == 0.0)
+        if (blocked < 0.999)
         {
-            float zs;
-            float ref = stReference(m, q.xy, res, jit, c, g, z_bias, rp_max, zs);
-            if ((zs < q.z || (behind && zs > q.z)) && zs < ref)
-            {
-                blocked = 1.0;
-            }
+            vec4 ref, bw;
+            vec4 zs = stSunQuad(m, q.xy + jit, res, c, g, z_bias, rp_max, ref, bw);
+            bvec4 end_hit = bvec4(
+                (zs.x < q.z || (behind && zs.x > q.z)) && zs.x < ref.x,
+                (zs.y < q.z || (behind && zs.y > q.z)) && zs.y < ref.y,
+                (zs.z < q.z || (behind && zs.z > q.z)) && zs.z < ref.z,
+                (zs.w < q.z || (behind && zs.w > q.z)) && zs.w < ref.w);
+            blocked = max(blocked, dot(vec4(end_hit), bw));
         }
         vis += 1.0 - blocked;
     }
@@ -228,22 +216,23 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
         return 1.0; // the dark gate or an invisible shadow: the final mix gives 1.0, so nothing to march
     }
     vec3 light_dir = normalize(primary_light_dir);
-    if (pos.z <= -shadow_clip.w)
+    float neg_d = -length(pos); // radial distance from eye: 100% invariant to camera orientation
+    if (neg_d <= -shadow_clip.w)
     {
         return 1.0; // lit beyond the far split
     }
     float sin_theta;
     vec3 ng = shadowReceiverGeometry(pos_screen, pos, norm, light_dir, sin_theta);
 
-    // the weights of the cascade blend (the same bands as the other methods); the pixel draws one cascade by them
+    // the weights of the cascade blend (radial concentric shells); the pixel draws one cascade by them
     vec4 near_split = shadow_clip * -0.75;
     vec4 far_split = shadow_clip * -1.25;
     vec4 dom = near_split - far_split;
     float w[4];
-    w[3] = pos.z < near_split.z ? 1.0 - max(pos.z - far_split.z, 0.0) / dom.z : 0.0;
-    w[2] = (pos.z < near_split.y && pos.z > far_split.z) ? 1.0 - max(pos.z - far_split.y, 0.0) / dom.y - max(near_split.z - pos.z, 0.0) / dom.z : 0.0;
-    w[1] = (pos.z < near_split.x && pos.z > far_split.y) ? 1.0 - max(pos.z - far_split.x, 0.0) / dom.x - max(near_split.y - pos.z, 0.0) / dom.y : 0.0;
-    w[0] = pos.z > far_split.x ? 1.0 - max(near_split.x - pos.z, 0.0) / dom.x : 0.0;
+    w[3] = neg_d < near_split.z ? 1.0 - max(neg_d - far_split.z, 0.0) / dom.z : 0.0;
+    w[2] = (neg_d < near_split.y && neg_d > far_split.z) ? 1.0 - max(neg_d - far_split.y, 0.0) / dom.y - max(near_split.z - neg_d, 0.0) / dom.z : 0.0;
+    w[1] = (neg_d < near_split.x && neg_d > far_split.y) ? 1.0 - max(neg_d - far_split.x, 0.0) / dom.x - max(near_split.y - neg_d, 0.0) / dom.y : 0.0;
+    w[0] = neg_d > far_split.x ? 1.0 - max(near_split.x - neg_d, 0.0) / dom.x : 0.0;
     float total = max(w[0], 0.0) + max(w[1], 0.0) + max(w[2], 0.0) + max(w[3], 0.0);
     if (total <= 0.0)
     {
@@ -266,7 +255,7 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     if (j == 3)
     {
         // the far fade of the last cascade: a term of the blend's sum, so its share of one draw is divided by the cascade's weight
-        shadow += max((pos.z + shadow_clip.z) / (shadow_clip.z - shadow_clip.w) * 2.0 - 1.0, 0.0) / max(w[3], 1.0e-2);
+        shadow += max((neg_d + shadow_clip.z) / (shadow_clip.z - shadow_clip.w) * 2.0 - 1.0, 0.0) / max(w[3], 1.0e-2);
     }
     return mix(1.0, clamp(shadow, 0.0, 1.0), primary_shadow_strength);
 }
@@ -365,313 +354,80 @@ vec4 stSpotQuadTile(vec4 tile, vec2 uv, vec3 c, vec2 g, float z_bias, float rp_m
     return z;
 }
 
-// the blocking test of one texel of the tile for receiver c: the depth at the texel clamped into the tile (CLAMP_TO_EDGE, as
-// stSpotQuadTile), the reference at the texel's own (unclamped) centre, lowered by the receiver plane (stSpotQuadTile's rule)
-bool stRvBlk(vec4 tile, ivec2 q, vec3 c, vec2 g, float z_bias, float rp_max)
+// Per-pixel rotation angle for the local-light Vogel discs (static per screen pixel: no temporal crawl, breaks up disc banding)
+mat2 stSpotRot()
 {
-    int n = int(tile.z);
-    ivec2 qc = clamp(q, ivec2(0), ivec2(n - 1));
-    float zs = texelFetch(proj_shadow_atlas, ivec2(tile.xy) + qc, 0).r;
-    vec2 d = (vec2(q) + 0.5) / float(n) - c.xy;
-    return zs < c.z - z_bias + clamp(dot(g, d), -rp_max, 0.0);
+    float ang = fract(52.9829189 * fract(0.06711056 * gl_FragCoord.x + 0.00583715 * gl_FragCoord.y)) * 6.2831853;
+    float ca = cos(ang);
+    float sa = sin(ang);
+    return mat2(ca, sa, -sa, ca);
 }
 
-// the share of a uniform disc (the emitter's own shape: for a straight edge this is the exact penumbra of a disc light) on the
-// side x > t of the line x = t, t in units of the disc's radius
-float stRvSegment(float t)
-{
-    t = clamp(t, -1.0, 1.0);
-    return (acos(t) - t * sqrt(max(1.0 - t * t, 0.0))) / ST_RV_PI;
-}
-
-// one texel of the edge frame (a along the edge, b across) around texel p
-bool stRvB(vec4 tile, ivec2 p, bool sw, int a, int b, vec3 c, vec2 g, float z_bias, float rp_max)
-{
-    return stRvBlk(tile, p + (sw ? ivec2(b, a) : ivec2(a, b)), c, g, z_bias, rp_max);
-}
-
-// The edge line of the silhouette near texel p in one frame (sw: a along v, b along u; else a along u, b along v), in that
-// frame's texel coordinates relative to p. The boundary of column 0 nearest the receiver (fb), between rows j0 and j0 + 1; then
-// both ways along the edge while the boundary stays a monotone staircase of one- or two-row steps (the necessary condition of a digital
-// straight segment), up to ST_RV_S columns a side, keeping the risers within ST_RV_D columns (at most ST_RV_K a side). A riser is where the
-// boundary moves by one row between two columns; its midpoint (the column boundary; the old and new boundary's mean height) is
-// where a straight edge crosses a row-centre height, to +- half a texel along the edge.
-//   risers on both sides: the least-squares line through the same number from each side (the receiver's column lies inside the
-//     span they cover: an interpolation, never an extrapolation; a curve is cut by a short chord);
-//   else MLAA's line over the receiver's own run (the RBSM papers' discontinuity shapes): between the run's ends at half a step
-//     (Z and L; an end that is no step stays at the boundary), or two half-lines meeting at its middle (U).
-// Returns 0: no single boundary in column 0 (no line here); 1: a line; 2: a line, but a side ended in a jump of three or more rows
-// (or a non-monotone column) within two columns (the edge is steeper than 45 degrees in this frame there: the caller tries the other frame first).
-int stRvLine(vec4 tile, ivec2 p, bool sw, float fb, float fa, vec3 c, vec2 g, float z_bias, float rp_max, out bool bh, out vec2 e0, out vec2 e1)
-{
-    bh = false;
-    e0 = vec2(0.0);
-    e1 = vec2(1.0, 0.0);
-    int j0 = 99;
-    int nb = 0;
-    float best = 1.0e9;
-    for (int j = -2; j <= 1; ++j)
-    {
-        bool lo = stRvB(tile, p, sw, 0, j, c, g, z_bias, rp_max);
-        bool hi = stRvB(tile, p, sw, 0, j + 1, c, g, z_bias, rp_max);
-        if (lo != hi)
-        {
-            ++nb;
-            float dd = abs(fb - float(j + 1));
-            if (dd < best) { best = dd; j0 = j; }
-        }
-    }
-    if (nb != 1) return 0;
-    bool bl = stRvB(tile, p, sw, 0, j0, c, g, z_bias, rp_max);
-    bh = !bl;
-    float b0 = float(j0 + 1);
-    int dirc = 0;
-    float ra_r[ST_RV_K], rh_r[ST_RV_K], ra_l[ST_RV_K], rh_l[ST_RV_K];
-    int n_r = 0, n_l = 0;
-    float kr = float(ST_RV_S + 1), kl = -float(ST_RV_S + 1), sr = 0.0, sl = 0.0;
-    bool steep = false;
-    for (int side = 0; side < 2; ++side)
-    {
-        int stp = side == 0 ? 1 : -1;
-        int cur = j0;               // the boundary lies between rows cur and cur + 1 in the column last visited
-        int nr = 0;
-        bool first = true;
-        for (int i = 1; i <= ST_RV_S; ++i)
-        {
-            int k = stp * i;
-            bool a0 = stRvB(tile, p, sw, k, cur, c, g, z_bias, rp_max);
-            bool a1 = stRvB(tile, p, sw, k, cur + 1, c, g, z_bias, rp_max);
-            if (a0 == bl && a1 == bh) continue;
-            // the boundary's move in this column: +-1 or +-2 rows (a slope up to 2 in this frame: near 45 degrees a curve turns
-            // steeper than 1 on one side, and a move of two rows is two risers at the same column boundary)
-            int mv = 0;
-            bool up2 = stRvB(tile, p, sw, k, cur + 2, c, g, z_bias, rp_max);
-            bool dn1 = stRvB(tile, p, sw, k, cur - 1, c, g, z_bias, rp_max);
-            if (a0 == bl && a1 == bl)
-            {
-                if (up2 == bh) mv = 1;
-                else if (stRvB(tile, p, sw, k, cur + 3, c, g, z_bias, rp_max) == bh) mv = 2;
-            }
-            else if (a0 == bh && a1 == bh)
-            {
-                if (dn1 == bl) mv = -1;
-                else if (stRvB(tile, p, sw, k, cur - 2, c, g, z_bias, rp_max) == bl) mv = -2;
-            }
-            if (mv == 0 && i <= 2 && ((a0 == bl && a1 == bl) || (a0 == bh && a1 == bh))) steep = true;
-            int sg = mv > 0 ? 1 : (mv < 0 ? -1 : 0);
-            if (first)
-            {
-                first = false;
-                if (side == 0) { kr = float(k); sr = float(sg); } else { kl = float(k); sl = float(sg); }
-            }
-            int d = sg * stp;       // left to right
-            if (mv == 0 || (dirc != 0 && d != dirc)) break;
-            dirc = d;
-            if (i > ST_RV_D || nr >= ST_RV_K) break;
-            float ra = side == 0 ? float(k) : float(k + 1);
-            for (int m = 0; m < 2; ++m)
-            {
-                if (m >= abs(mv) || nr >= ST_RV_K) break;
-                float rh = float(cur + 1 + sg * m) + 0.5 * float(sg);
-                if (side == 0) { ra_r[nr] = ra; rh_r[nr] = rh; } else { ra_l[nr] = ra; rh_l[nr] = rh; }
-                ++nr;
-            }
-            cur += mv;
-        }
-        if (side == 0) n_r = nr; else n_l = nr;
-    }
-    int nu = min(n_r, n_l);
-    if (nu >= 1)
-    {
-        float sa = 0.0, sh = 0.0, saa = 0.0, sah = 0.0;
-        for (int i = 0; i < ST_RV_K; ++i)
-        {
-            if (i >= nu) break;
-            sa += ra_r[i] + ra_l[i];
-            sh += rh_r[i] + rh_l[i];
-            saa += ra_r[i] * ra_r[i] + ra_l[i] * ra_l[i];
-            sah += ra_r[i] * rh_r[i] + ra_l[i] * rh_l[i];
-        }
-        float fn = float(2 * nu);
-        float den = fn * saa - sa * sa;
-        float beta = den > 1.0e-6 ? (fn * sah - sa * sh) / den : 0.0;
-        float alpha = (sh - beta * sa) / fn;
-        e0 = vec2(-1.0, alpha - beta);
-        e1 = vec2(1.0, alpha + beta);
-        return 1;
-    }
-    float al = kl + 1.0, ar = kr;
-    e0 = vec2(al, b0 + 0.5 * sl);
-    e1 = vec2(ar, b0 + 0.5 * sr);
-    if (sl == sr && sl != 0.0)
-    {
-        float mid = 0.5 * (al + ar);
-        if (fa < mid) e1 = vec2(mid, b0); else e0 = vec2(mid, b0);
-    }
-    return steep ? 2 : 1;
-}
-
-// The revectorized visibility of receiver c: the share of a disc of radius rw (texels per axis) on the lit side of the edge line
-// (stRvLine) through the receiver's neighbourhood. The frame tried first is the one whose rows the 4 x 4 texels around p flip
-// between more often (an edge nearer u than v runs along u). ok = false where no single edge line holds (a feature thinner than
-// the window, an end or a corner next to p): the caller uses P2's PCF there.
-float stRvVisibility(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rw, out bool ok)
-{
-    ok = true;
-    float n = tile.z;
-    vec2 t = c.xy * n;
-    ivec2 p = ivec2(floor(t));
-    vec2 f = t - vec2(p);
-    // the 4 x 4 texels p + [-1, 2]^2: four gathers (texel reads where the window leaves the tile, CLAMP_TO_EDGE as stRvBlk)
-    uint bits = 0u;
-    int ni = int(n);
-    if (all(greaterThanEqual(p, ivec2(1))) && all(lessThanEqual(p, ivec2(ni - 3))))
-    {
-        for (int q = 0; q < 4; ++q)
-        {
-            ivec2 o = ivec2((q & 1) * 2 - 1, (q >> 1) * 2 - 1);      // the quad's lower left texel, relative to p
-            vec4 z = textureGather(proj_shadow_atlas, (tile.xy + vec2(p + o) + 1.0) * tile.w);
-            vec2 d0 = (vec2(p + o) + 0.5) / n - c.xy;
-            vec4 dx = d0.x + vec4(0.0, 1.0, 1.0, 0.0) / n;
-            vec4 dy = d0.y + vec4(1.0, 1.0, 0.0, 0.0) / n;
-            vec4 ref = c.z - z_bias + clamp(g.x * dx + g.y * dy, -rp_max, 0.0);
-            bvec4 b = lessThan(z, ref);                              // gather order (0,1) (1,1) (1,0) (0,0)
-            int bx = o.x + 1, by = o.y + 1;                          // window coordinates of the quad's lower left texel
-            if (b.w) bits |= 1u << uint(by * 4 + bx);
-            if (b.z) bits |= 1u << uint(by * 4 + bx + 1);
-            if (b.x) bits |= 1u << uint((by + 1) * 4 + bx);
-            if (b.y) bits |= 1u << uint((by + 1) * 4 + bx + 1);
-        }
-    }
-    else
-    {
-        for (int j = -1; j <= 2; ++j)
-            for (int i = -1; i <= 2; ++i)
-                if (stRvBlk(tile, p + ivec2(i, j), c, g, z_bias, rp_max)) bits |= 1u << uint((j + 1) * 4 + (i + 1));
-    }
-    if (bits == 0u || bits == 0xFFFFu)
-    {
-        // a clean window: the disc stays inside it (at least one texel to its edge) or P2's filter, which sees past it, decides
-        if (max(rw.x, rw.y) > 1.0) ok = false;
-        return bits == 0u ? 1.0 : 0.0;
-    }
-    int hx = 0, vy = 0;
-    for (int j = 0; j < 4; ++j)
-        for (int i = 0; i < 3; ++i)
-        {
-            hx += int(((bits >> uint(j * 4 + i)) ^ (bits >> uint(j * 4 + i + 1))) & 1u);
-            vy += int(((bits >> uint(i * 4 + j)) ^ (bits >> uint(i * 4 + j + 4))) & 1u);
-        }
-    bool sw = hx > vy;
-    bool bh = false, bh2 = false;
-    vec2 e0, e1, e0b, e1b;
-    int r = stRvLine(tile, p, sw, sw ? f.x : f.y, sw ? f.y : f.x, c, g, z_bias, rp_max, bh, e0, e1);
-    if (r != 1)
-    {
-        int r2 = stRvLine(tile, p, !sw, sw ? f.y : f.x, sw ? f.x : f.y, c, g, z_bias, rp_max, bh2, e0b, e1b);
-        if (r2 == 1 || (r2 == 2 && r == 0))
-        {
-            sw = !sw;
-            bh = bh2;
-            e0 = e0b;
-            e1 = e1b;
-            r = 1;
-        }
-    }
-    if (r == 0)
-    {
-        ok = false;
-        return 1.0;
-    }
-    // to tile texels, then to units of the filter radius per axis (the disc is an ellipse in texels when k.x != k.y)
-    vec2 q0 = (sw ? e0.yx : e0) / rw;
-    vec2 q1 = (sw ? e1.yx : e1) / rw;
-    vec2 fq = f / rw;
-    vec2 dir = normalize(q1 - q0);
-    vec2 nrm = vec2(-dir.y, dir.x);
-    vec2 up = sw ? vec2(1.0 / rw.x, 0.0) : vec2(0.0, 1.0 / rw.y);   // +b, the high row's side
-    float side = dot(nrm, up) >= 0.0 ? 1.0 : -1.0;
-    float dist = dot(fq - q0, nrm) * side;                           // > 0: on the high row's side
-    float lit = bh ? -dist : dist;                                   // > 0: on the lit side
-    return stRvSegment(-lit);
-}
-
-
-// The percentage-closer filter at radius rf (texels per axis): ST_SPOT_TAPS bilinear gathers on the Vogel disc, weighted
-// 1 - 0.9 r^2 (the second loop of stSpotFilterTile; rp_max and edge as the search's).
-float stSpotPCF(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rf, bool edge)
+// The percentage-closer filter at radius rf (texels per axis): ST_SPOT_TAPS rotated bilinear gathers on the Vogel disc,
+// Gaussian-weighted over the disc so coarse texel staircases smooth out cleanly without wavy scallops.
+float stSpotPCF(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rf, bool edge, mat2 rot)
 {
     vec2 res = vec2(tile.z);
     float lit = 0.0;
+    float w_sum = 0.0;
     for (int k = 0; k < ST_SPOT_TAPS; ++k)
     {
         vec4 ref;
         vec2 f;
-        vec4 z = stSpotQuadTile(tile, c.xy + stSpotDisc(k, ST_SPOT_TAPS) * rf / res, c, g, z_bias, rp_max, edge, ref, f);
-        vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
-        lit += (1.0 - 0.9 * (float(k) + 0.5) / float(ST_SPOT_TAPS)) * dot(vec4(greaterThanEqual(z, ref)), bw);
+        vec2 ofs = rot * stSpotDisc(k, ST_SPOT_TAPS);
+        vec4 z = stSpotQuadTile(tile, c.xy + ofs * rf / res, c, g, z_bias, rp_max, edge, ref, f);
+        vec2 sf = f * f * (3.0 - 2.0 * f);
+        vec4 bw = vec4((1.0 - sf.x) * sf.y, sf.x * sf.y, sf.x * (1.0 - sf.y), (1.0 - sf.x) * (1.0 - sf.y));
+        float r2 = (float(k) + 0.5) / float(ST_SPOT_TAPS);
+        float w = exp(-2.0 * r2);
+        lit += w * dot(vec4(greaterThanEqual(z, ref)), bw);
+        w_sum += w;
     }
-    return lit / (0.55 * float(ST_SPOT_TAPS)); // the weights' sum
+    return lit / w_sum;
 }
 
 // The visibility of receiver c (tile uv and depth) through the light's tile. pen: the filter's radius in texels per
-// unit of map depth between the receiver and its nearest blocker (x and y: the map's axes may differ in metres). kmax: the
-// largest radius in texels, per axis, at least ST_SPOT_KERNEL_MIN (sampleProjectorShadow derives it in metres).
+// unit of map depth between the receiver and its average blocker (x and y: the map's axes may differ in metres). kmax:
+// the largest radius in texels, per axis, at least ST_SPOT_KERNEL_MIN (sampleProjectorShadow derives it in metres).
 float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec2 pen, vec2 kmax)
 {
     vec2 res = vec2(tile.z);
-    // the search: any blocker between the near plane (z = 0) and the receiver, in the disc its farthest one needs
-    vec2 rs = clamp(pen * c.z, vec2(ST_SPOT_KERNEL_MIN), kmax);
+    // the search: any blocker between the near plane (z = 0) and the receiver, widened slightly over the filter floor
+    vec2 rs = clamp(max(pen * c.z, vec2(ST_SPOT_KERNEL_MIN + 1.5)), vec2(ST_SPOT_KERNEL_MIN), kmax);
     float rp_max = z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(rs.x, rs.y) + 1.0));
-    // the filter's radius never exceeds the search's (the nearest blocker's depth is >= 0), so the search radius bounds every tap;
+    // the filter's radius never exceeds the search's (the average blocker's depth is >= 0), so the search radius bounds every tap;
     // one texel of margin covers the rounding of uv * res per tap
     vec2 tc = c.xy * res - 0.5;
     float r = max(rs.x, rs.y);
     bool edge = any(lessThan(tc - r, vec2(1.0))) || any(greaterThan(tc + r, res - 2.0));
-    float z_near = 0.0; // the blocker nearest the receiver: the largest map depth among the blocking texels
-    float n_blk = 0.0;
+    mat2 rot = stSpotRot();
+    float z_sum = 0.0; // bilinearly weighted average blocker depth: avoids hard jumps at texel boundaries
+    float w_blk = 0.0;
+    float w_tot = 0.0;
     for (int k = 0; k < ST_SPOT_SEARCH; ++k)
     {
         vec4 ref;
         vec2 f;
-        vec4 z = stSpotQuadTile(tile, c.xy + stSpotDisc(k, ST_SPOT_SEARCH) * rs / res, c, g, z_bias, rp_max, edge, ref, f);
+        vec2 ofs = rot * stSpotDisc(k, ST_SPOT_SEARCH);
+        vec4 z = stSpotQuadTile(tile, c.xy + ofs * rs / res, c, g, z_bias, rp_max, edge, ref, f);
+        vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
         vec4 blk = vec4(lessThan(z, ref));
-        n_blk += blk.x + blk.y + blk.z + blk.w;
-        vec4 bz = blk * z;
-        z_near = max(z_near, max(max(bz.x, bz.y), max(bz.z, bz.w)));
+        float wb = dot(blk, bw);
+        w_blk += wb;
+        w_tot += 1.0;
+        z_sum += dot(blk * bw, z);
     }
-    if (n_blk == 0.0)
+    if (w_blk <= 1.0e-4)
     {
         return 1.0; // nothing between the receiver and the light
     }
-    if (n_blk == float(4 * ST_SPOT_SEARCH))
+    if (w_blk >= w_tot - 1.0e-4)
     {
         return 0.0; // the umbra: the filter's disc lies inside the search's
     }
-    // the filter: its radius from the nearest blocker's depth (contact hardening: an edge is as sharp as its closest
-    // contact allows, where the blockers' mean would blur the contact with the farther ones; map depth is linear in
-    // 1 / distance, which is what the penumbra's width follows), weighted 1 - 0.9 r^2 over the disc
-    vec2 rphys = pen * (c.z - z_near); // the physical radius in texels, not yet floored at one texel
-    float rmax = max(rphys.x, rphys.y);
-    vec2 rf = clamp(rphys, vec2(ST_SPOT_KERNEL_MIN), kmax);
-    if (rmax >= ST_RV_HI)
-    {
-        return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge); // the penumbra's blur already hides the staircase
-    }
-    // a narrower penumbra: the straight edge of the silhouette, with its own cap on the receiver plane's lowering (max(SHADOW_PLANE_BIAS_MAX_TEXELS,
-    // ST_SPOT_PLANE_SLOPE * (max(rs, ST_RV_HI) + 1)) texels, at least 8 * 3.5), and where it finds no single edge the filter
-    float rp_rv = z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(max(rs.x, rs.y), ST_RV_HI) + 1.0));
-    bool ok;
-    float v = stRvVisibility(tile, c, g, z_bias, rp_rv, max(min(rphys, kmax), vec2(ST_RV_MIN)), ok); // the 4 cm cap holds for the edge too
-    if (!ok)
-    {
-        return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge);
-    }
-    if (rmax > ST_RV_LO)
-    {
-        v = mix(v, stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge), smoothstep(ST_RV_LO, ST_RV_HI, rmax)); // no seam where the penumbra grows
-    }
-    return v;
+    float z_avg = z_sum / w_blk;
+    vec2 rf = clamp(pen * max(c.z - z_avg, 0.0), vec2(ST_SPOT_KERNEL_MIN), kmax);
+    return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
 }
 // <G1-END>
 
@@ -710,11 +466,21 @@ float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     float texel_m = sr.w / kn;
     // the receiver plane: the geometric normal from the depth buffer (S2), not the normal-mapped one, from the pixel's
     // own position; and the sine of its angle to the projector's centre (the normal offset's scale)
+    vec3 light_dir = normalize(proj_shadow_origin - pos_px);
     float sin_theta;
-    vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, normalize(proj_shadow_origin - pos_px), sin_theta);
-    // the normal offset: one texel of the tile at the receiver along the geometric normal, scaled by sin(theta) so that a
-    // surface facing the lamp is not moved (the sun's rule, shadowNormalOffsetPos; it replaces the fixed 4 cm)
-    pos = shadowNormalOffsetPos(pos, ng, sin_theta, texel_m);
+    vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
+    // Back-facing surfaces lit by proj_ambiance (e.g., outer surface of a thin shade) would otherwise offset outward
+    // along the camera-dependent geometric normal and self-shadow unevenly with camera distance. Offset slightly inward
+    // toward the light so thin shells clear themselves while thick walls across a room still block ambiance leaks.
+    if (dot(ng, light_dir) <= 0.0)
+    {
+        pos = pos_px + light_dir * max(1.5 * texel_m, 0.015);
+        ng = light_dir;
+    }
+    else
+    {
+        pos = shadowNormalOffsetPos(pos, ng, sin_theta, texel_m);
+    }
     vec4 s0 = m * vec4(pos, 1.0);
     // outside the projector's frustum it lights nothing: no lookup
     if (s0.w <= 0.0 || any(greaterThan(abs(s0.xyz / s0.w - 0.5), vec3(0.5))))
