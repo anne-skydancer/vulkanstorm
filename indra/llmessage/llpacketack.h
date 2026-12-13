@@ -104,7 +104,7 @@ protected:
     void** mCallbackData;
     char* mMessageName;
 
-    U8* mBuffer;
+    U8* mBuffer{nullptr};
     S32 mBufferLength;
 
     TPACKETID mPacketID;

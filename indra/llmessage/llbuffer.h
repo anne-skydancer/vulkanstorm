@@ -619,7 +619,7 @@ protected:
     S32 mNextBaseChannel;
     buffer_list_t mBuffers;
     segment_list_t mSegments;
-    LLMutex* mMutexp;
+    LLMutex* mMutexp{nullptr};
 };
 
 #endif // LL_LLBUFFER_H

@@ -35,8 +35,6 @@
 ///----------------------------------------------------------------------------
 
 LLXORCipher::LLXORCipher(const U8* pad, U32 pad_len) :
-    mPad(nullptr),
-    mHead(nullptr),
     mPadLen(0)
 {
     init(pad, pad_len);

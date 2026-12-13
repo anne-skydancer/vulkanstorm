@@ -69,7 +69,7 @@ protected:
 
 protected:
     LLTransferSourceParamsFile mParams;
-    LLFILE *mFP;
+    LLFILE *mFP{nullptr};
 };
 
 #endif // LL_LLTRANSFERSOURCEFILE_H

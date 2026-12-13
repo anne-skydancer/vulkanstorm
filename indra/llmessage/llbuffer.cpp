@@ -219,8 +219,7 @@ void LLHeapBuffer::allocate(S32 size)
  * LLBufferArray
  */
 LLBufferArray::LLBufferArray() :
-    mNextBaseChannel(0),
-    mMutexp(nullptr)
+    mNextBaseChannel(0)
 {
 }
 

@@ -63,7 +63,6 @@ public:
           mResponse(nullptr),
           mState(STATE_INVOKE),
           mChainLock(0),
-          mLockedPump(nullptr),
           mStatusCode(0)
         { }
     ~LLHTTPPipe() override
@@ -101,8 +100,8 @@ private:
         void nullPipe();
 
     private:
-        Response() : mPipe(nullptr) {} // Must be accessed through LLPointer.
-        LLHTTPPipe* mPipe;
+        Response() {} // Must be accessed through LLPointer.
+        LLHTTPPipe* mPipe{nullptr};
     };
     friend class Response;
 
@@ -121,7 +120,7 @@ private:
     State mState;
 
     S32 mChainLock;
-    LLPumpIO* mLockedPump;
+    LLPumpIO* mLockedPump{nullptr};
 
     void lockChain(LLPumpIO*);
     void unlockChain();
@@ -578,7 +577,7 @@ protected:
 
     LLSD mBuildContext;
     EState mState;
-    U8* mLastRead;
+    U8* mLastRead{nullptr};
     std::string mVerb;
     std::string mAbsPathAndQuery;
     std::string mPath;
@@ -594,7 +593,6 @@ protected:
 LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx) :
     mBuildContext(ctx),
     mState(STATE_NOTHING),
-    mLastRead(nullptr),
     mContentLength(0),
     mRootNode(tree)
 {

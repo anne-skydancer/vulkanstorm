@@ -51,12 +51,12 @@ public:
     using ChildMap = std::map<std::string, LLHTTPNode*>;
 
     ChildMap mNamedChildren;
-    LLHTTPNode* mWildcardChild;
+    LLHTTPNode* mWildcardChild{nullptr};
     std::string mWildcardName;
     std::string mWildcardKey;
-    LLHTTPNode* mParentNode;
+    LLHTTPNode* mParentNode{nullptr};
 
-    Impl() : mWildcardChild(nullptr), mParentNode(nullptr) { }
+    Impl() { }
 
     LLHTTPNode* findNamedChild(const std::string& name) const;
 };

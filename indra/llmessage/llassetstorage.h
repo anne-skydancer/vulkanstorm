@@ -121,7 +121,7 @@ protected:
 public:
     LLGetAssetCallback mDownCallback;
 
-    void    *mUserData;
+    void    *mUserData{nullptr};
     LLHost  mHost;
     bool    mIsTemp;
     F64Seconds      mTime;              // Message system time
@@ -142,7 +142,7 @@ public:
 
     LLStoreAssetCallback mUpCallback;
 //  void    (*mUpCallback)(const LLUUID&, void *, S32, LLExtStat);
-    void    (*mInfoCallback)(LLAssetInfo *, void *, S32);
+    void    (*mInfoCallback)(LLAssetInfo *, void *, S32){ nullptr };
 
     bool    mIsLocal;
     bool    mIsUserWaiting;     // We don't want to try forever if a user is waiting for a result.

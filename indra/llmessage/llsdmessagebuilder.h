@@ -116,7 +116,7 @@ private:
                             ...
                             'block_namem' } */
     LLSD mCurrentMessage;
-    LLSD* mCurrentBlock;
+    LLSD* mCurrentBlock{nullptr};
     std::string mCurrentMessageName;
     std::string mCurrentBlockName;
     bool mbSBuilt;

@@ -331,7 +331,7 @@ protected:
 
     LLTransferSourceType mType;
     LLUUID mID;
-    LLTransferSourceChannel *mChannelp;
+    LLTransferSourceChannel *mChannelp{nullptr};
     F32     mPriority;
     S32     mSize;
     S32     mLastPacketID;
@@ -363,7 +363,7 @@ protected:
 protected:
     S32         mPacketID;
     LLTSCode    mStatus;
-    U8          *mDatap;
+    U8          *mDatap{nullptr};
     S32         mSize;
 };
 
@@ -424,7 +424,7 @@ protected:
     LLTransferTargetType    mType;
     LLTransferSourceType mSourceType;
     LLUUID                  mID;
-    LLTransferTargetChannel *mChannelp;
+    LLTransferTargetChannel *mChannelp{nullptr};
     bool                    mGotInfo;
     S32                     mSize;
     S32                     mLastPacketID;

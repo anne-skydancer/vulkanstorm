@@ -394,7 +394,6 @@ LLIOPipe::EStatus LLIOSocketReader::process_impl(
 
 LLIOSocketWriter::LLIOSocketWriter(LLSocket::ptr_t socket) :
     mDestination(socket),
-    mLastWritten(nullptr),
     mInitialized(false)
 {
 }

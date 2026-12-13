@@ -196,7 +196,6 @@ LLBaseDownloadRequest::LLBaseDownloadRequest(const LLUUID &uuid, const LLAssetTy
     : mUUID(uuid),
       mType(type),
       mDownCallback(),
-      mUserData(nullptr),
       mHost(),
       mIsTemp(false),
       mIsPriority(false),
@@ -227,7 +226,6 @@ LLBaseDownloadRequest* LLBaseDownloadRequest::getCopy()
 LLAssetRequest::LLAssetRequest(const LLUUID &uuid, const LLAssetType::EType type)
     :   LLBaseDownloadRequest(uuid, type),
         mUpCallback(),
-        mInfoCallback( nullptr ),
         mIsLocal(false),
         mIsUserWaiting(false),
         mTimeout(LL_ASSET_STORAGE_TIMEOUT),

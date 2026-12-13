@@ -35,10 +35,7 @@ class LLTransferTargetParamsFile : public LLTransferTargetParams
 {
 public:
     LLTransferTargetParamsFile()
-        : LLTransferTargetParams(LLTTT_FILE),
-
-        mCompleteCallback(nullptr),
-        mUserData(nullptr)
+        : LLTransferTargetParams(LLTTT_FILE)
     {}
     void setFilename(const std::string& filename)   { mFilename = filename; }
     void setCallback(LLTTFCompleteCallback cb, void *user_data)     { mCompleteCallback = cb; mUserData = user_data; }
@@ -46,8 +43,8 @@ public:
     friend class LLTransferTargetFile;
 protected:
     std::string             mFilename;
-    LLTTFCompleteCallback   mCompleteCallback;
-    void *                  mUserData;
+    LLTTFCompleteCallback   mCompleteCallback{nullptr};
+    void *                  mUserData{nullptr};
 };
 
 
@@ -69,7 +66,7 @@ protected:
 
     LLTransferTargetParamsFile mParams;
 
-    LLFILE *mFP;
+    LLFILE *mFP{nullptr};
 };
 
 #endif // LL_LLTRANSFERTARGETFILE_H

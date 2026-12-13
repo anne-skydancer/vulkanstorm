@@ -42,7 +42,6 @@ LLReliablePacket::LLReliablePacket(
     U8* buf_ptr,
     S32 buf_len,
     LLReliablePacketParams* params) :
-    mBuffer(nullptr),
     mBufferLength(0)
 {
     if (params)

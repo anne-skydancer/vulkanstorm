@@ -37,11 +37,6 @@
 #include "v4math.h"
 
 LLTemplateMessageBuilder::LLTemplateMessageBuilder(const message_template_name_map_t& name_template_map) :
-    mCurrentSMessageData(nullptr),
-    mCurrentSMessageTemplate(nullptr),
-    mCurrentSDataBlock(nullptr),
-    mCurrentSMessageName(nullptr),
-    mCurrentSBlockName(nullptr),
     mbSBuilt(false),
     mbSClear(true),
     mCurrentSendTotal(0),

@@ -159,11 +159,8 @@ struct ll_delete_apr_pollset_fd_client_data
 LLPumpIO::LLPumpIO(apr_pool_t* pool) :
     mState(LLPumpIO::NORMAL),
     mRebuildPollset(false),
-    mPollset(nullptr),
     mPollsetClientID(0),
     mNextLock(0),
-    mPool(nullptr),
-    mCurrentPool(nullptr),
     mCurrentPoolReallocCount(0),
     mCurrentChain(mRunningChains.end())
 {

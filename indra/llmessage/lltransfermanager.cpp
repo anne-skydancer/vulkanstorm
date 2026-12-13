@@ -1079,7 +1079,6 @@ LLTransferSource::LLTransferSource(const LLTransferSourceType type,
                                    const F32 priority) :
     mType(type),
     mID(transfer_id),
-    mChannelp(nullptr),
     mPriority(priority),
     mSize(0),
     mLastPacketID(-1)
@@ -1203,7 +1202,6 @@ F32 LLTransferSource::sGetPriority(LLTransferSource *&tsp)
 LLTransferPacket::LLTransferPacket(const S32 packet_id, const LLTSCode status, const U8 *datap, const S32 size) :
     mPacketID(packet_id),
     mStatus(status),
-    mDatap(nullptr),
     mSize(size)
 {
     if (size == 0)
@@ -1234,7 +1232,6 @@ LLTransferTarget::LLTransferTarget(
     mType(type),
     mSourceType(source_type),
     mID(transfer_id),
-    mChannelp(nullptr),
     mGotInfo(false),
     mSize(0),
     mLastPacketID(-1)
