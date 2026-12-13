@@ -206,7 +206,7 @@ void LLThrottleGroup::unpackThrottle(LLDataPacker &dp)
     S32 i;
     for (i = 0; i < TC_EOF; i++)
     {
-        F32 temp_throttle;
+        F32 temp_throttle = 0.f;
         dp.unpackF32(temp_throttle, "Throttle");
         temp_throttle = llclamp(temp_throttle, 0.f, 2250000.f);
         mThrottleTotal[i] = temp_throttle;

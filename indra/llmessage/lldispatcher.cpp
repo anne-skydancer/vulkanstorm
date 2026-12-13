@@ -121,6 +121,9 @@ bool LLDispatcher::unpackMessage(
             msg->getBinaryDataFast(
                 _PREHASH_ParamList, _PREHASH_Parameter,
                 buf, size, i, MAX_STRING - 1);
+            // buf holds MAX_STRING - 1 bytes: a longer parameter was cut to that by the call
+            // above, and the code below must not read past the copy
+            size = llmin(size, (S32)(MAX_STRING - 1));
 
             // If the last byte of the data is 0x0, this is either a normally
             // packed string, or a binary packed UUID (which for these messages
