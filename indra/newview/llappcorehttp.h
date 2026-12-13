@@ -224,9 +224,13 @@ public:
     void requestStop();
 
     // Stops the servicing thread and waits, bounded, for it to report the
-    // stop and to reach its stopped state.  After it returns no operation
-    // is answered by that thread any more, so no handler can be parked any
-    // more (HttpRequest::releaseParkedHandlers() then releases them all).
+    // stop and to reach its stopped state.  Once the worker has stopped no
+    // operation is answered by that thread any more, so no handler can be
+    // parked any more (HttpRequest::releaseParkedHandlers() then releases
+    // them all).  That is not promised when it returns early: on a timeout it
+    // logs and returns, and when requestStop() gave no handle it returns
+    // without waiting (cleanup() reports that); the worker may then still
+    // park handlers until destroyService() stops and joins it.
     // May be called more than once; @see cleanup() destroys the service.
     void stopWorker();
 

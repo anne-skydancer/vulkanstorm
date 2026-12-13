@@ -38,9 +38,9 @@ BufferArrayStreamBuf::BufferArrayStreamBuf(BufferArray * array)
     : mBufferArray(array),
       mReadCurPos(0),
       mReadCurBlock(-1),
-      mReadBegin(NULL),
-      mReadCur(NULL),
-      mReadEnd(NULL),
+      mReadBegin(nullptr),
+      mReadCur(nullptr),
+      mReadEnd(nullptr),
       mWriteCurPos(0)
 {
     if (array)
@@ -56,7 +56,7 @@ BufferArrayStreamBuf::~BufferArrayStreamBuf()
     if (mBufferArray)
     {
         mBufferArray->release();
-        mBufferArray = NULL;
+        mBufferArray = nullptr;
     }
 }
 
@@ -73,7 +73,7 @@ BufferArrayStreamBuf::int_type BufferArrayStreamBuf::underflow()
         // Find the next block with actual data or leave
         // mCurBlock/mCur/mEnd unchanged if we're at the end
         // of any block chain.
-        const char * new_begin(NULL), * new_end(NULL);
+        const char * new_begin(nullptr), * new_end(nullptr);
         int new_cur_block(mReadCurBlock + 1);
 
         while (mBufferArray->getBlockStartEnd(new_cur_block, &new_begin, &new_end))
@@ -123,7 +123,7 @@ BufferArrayStreamBuf::int_type BufferArrayStreamBuf::pbackfail(int_type ch)
         // Find the previous block with actual data or leave
         // mCurBlock/mBegin/mCur/mEnd unchanged if we're at the
         // beginning of any block chain.
-        const char * new_begin(NULL), * new_end(NULL);
+        const char * new_begin(nullptr), * new_end(nullptr);
         int new_cur_block(mReadCurBlock - 1);
 
         while (mBufferArray->getBlockStartEnd(new_cur_block, &new_begin, &new_end))
@@ -232,7 +232,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
         // fails leaves the stream where it was. The end of the data is a
         // valid position (tellg() there must not move the cursor back to the
         // last byte, as the old clamp did).
-        const std::streamoff size(static_cast<std::streamoff>(mBufferArray->size()));
+        const auto size(static_cast<std::streamoff>(mBufferArray->size()));
         std::streamoff pos(0);
 
         switch (way)
@@ -263,7 +263,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
         {
             // At the end: the cursor sits at the end of the last block (none
             // if the array is empty), so that underflow() finds no more data.
-            const char * start(NULL), * end(NULL);
+            const char * start(nullptr), * end(nullptr);
             int block(-1);
             for (int i(0); mBufferArray->getBlockStartEnd(i, &start, &end); ++i)
             {
@@ -277,7 +277,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
             }
             else
             {
-                mReadBegin = mReadCur = mReadEnd = NULL;
+                mReadBegin = mReadCur = mReadEnd = nullptr;
             }
             mReadCurBlock = block;
             ret = mReadCurPos = static_cast<size_t>(pos);
@@ -287,7 +287,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
         int block(mBufferArray->findBlock(static_cast<size_t>(pos), &ba_offset));
         if (block < 0)
             return ret;
-        const char * start(NULL), * end(NULL);
+        const char * start(nullptr), * end(nullptr);
         if (! mBufferArray->getBlockStartEnd(block, &start, &end))
             return ret;
         mReadCurBlock = block;
@@ -298,7 +298,7 @@ std::streampos BufferArrayStreamBuf::seekoff(std::streamoff off,
     }
     else if (std::ios_base::out == which)
     {
-        const std::streamoff size(static_cast<std::streamoff>(mBufferArray->size()));
+        const auto size(static_cast<std::streamoff>(mBufferArray->size()));
         std::streamoff pos(0);
 
         switch (way)

@@ -129,7 +129,7 @@ void HttpOperation::visitNotifier(HttpRequest *)
 {
     if (mUserHandler)
     {
-        HttpResponse * response = new HttpResponse();
+        auto * response = new HttpResponse();
 
         response->setStatus(mStatus);
         mUserHandler->onCompleted(getHandle(), response);
@@ -157,7 +157,7 @@ HttpHandle HttpOperation::getHandle()
 
     if (mMyHandle == LLCORE_HTTP_HANDLE_INVALID)
     {
-        const HttpHandle handle(static_cast<HttpHandle>(this));
+        const auto handle(static_cast<HttpHandle>(this));
 
         mHandleMap[handle] = shared_from_this();
         mMyHandle = handle;
@@ -173,7 +173,7 @@ void HttpOperation::destroyHandle()
     {
         LLCoreInt::HttpScopedLock lock(mOpMutex);
 
-        handleMap_t::iterator it = mHandleMap.find(mMyHandle);
+        auto it = mHandleMap.find(mMyHandle);
         if (it != mHandleMap.end())
             mHandleMap.erase(it);
     }
@@ -185,16 +185,16 @@ HttpOperation::ptr_t HttpOperation::findByHandle(HttpHandle handle)
     wptr_t weak;
 
     if (!handle)
-        return ptr_t();
+        return {};
 
     {
         LLCoreInt::HttpScopedLock lock(mOpMutex);
 
-        handleMap_t::iterator it = mHandleMap.find(handle);
+        auto it = mHandleMap.find(handle);
         if (it == mHandleMap.end())
         {
             LL_WARNS("LLCore::HTTP") << "Could not find operation for handle " << handle << LL_ENDL;
-            return ptr_t();
+            return {};
         }
 
         weak = (*it).second;
@@ -203,7 +203,7 @@ HttpOperation::ptr_t HttpOperation::findByHandle(HttpHandle handle)
     if (!weak.expired())
         return weak.lock();
 
-    return ptr_t();
+    return {};
 }
 
 

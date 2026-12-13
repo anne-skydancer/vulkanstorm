@@ -73,7 +73,7 @@ public:
 
     BufferArray();
 
-    typedef LLCoreInt::IntrusivePtr<BufferArray> ptr_t;
+    using ptr_t = LLCoreInt::IntrusivePtr<BufferArray>;
 
 protected:
     ~BufferArray() override;                   // Use release()
@@ -127,7 +127,7 @@ protected:
 
 protected:
     class Block;
-    typedef std::vector<Block *> container_t;
+    using container_t = std::vector<Block *>;
 
     container_t         mBlocks;
     size_t              mLen;
