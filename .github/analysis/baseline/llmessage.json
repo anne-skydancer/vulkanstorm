@@ -398,7 +398,7 @@
   },
   "msvc": {
    "msvc|C28182|indra/llmessage/llnamevalue.cpp": 2,
-   "msvc|C6031|indra/llmessage/lldatapacker.cpp": 33,
+   "msvc|C6031|indra/llmessage/lldatapacker.cpp": 31,
    "msvc|C6031|indra/llmessage/llnamevalue.cpp": 6,
    "msvc|C6246|indra/llmessage/llcoproceduremanager.cpp": 1,
    "msvc|C6246|indra/llmessage/lliosocket.cpp": 1,
