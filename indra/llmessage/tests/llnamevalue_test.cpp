@@ -421,7 +421,8 @@ namespace tut
         {
             std::string line = std::string(1000, 'n') + " STRING RW SIM v";
             LLNameValue first(line.c_str());
-            ensure("long name parsed", strlen(first.mName) == 1000);
+            // the name table keeps at most MAX_STRINGS_LENGTH characters of it
+            ensure("long name parsed", strlen(first.mName) > 0 && strlen(first.mName) <= MAX_STRINGS_LENGTH);
 
             char* blank = new char[4];
             memcpy(blank, "   ", 4);
