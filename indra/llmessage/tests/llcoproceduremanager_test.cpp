@@ -76,30 +76,30 @@ LL::Task<void> finished()
 
 // A coprocedure that waits before it finishes: the pool must await it, so what comes after the wait still runs, and
 // still counts as the coprocedure.
-LL::Task<void> waitsThenFinishes(int& state)
+LL::Task<void> waitsThenFinishes(int* state)
 {
-    state = 1;
+    *state = 1;
     co_await llcoro::suspend(); // one tick: the task runs again at the next pump
-    state = 2;
+    *state = 2;
 }
 
 // Counts the destructions of the locals a suspended coprocedure holds.
 struct DrainProbe
 {
-    int& mDestroyed;
-    explicit DrainProbe(int& destroyed): mDestroyed(destroyed) {}
+    int* mDestroyed;
+    explicit DrainProbe(int* destroyed): mDestroyed(destroyed) {}
     DrainProbe(const DrainProbe&) = delete;
     DrainProbe& operator=(const DrainProbe&) = delete;
-    ~DrainProbe() { ++mDestroyed; }
+    ~DrainProbe() { ++*mDestroyed; }
 };
 
 // A coprocedure that waits for an event nobody posts: it is still suspended when LLCoros::drain() runs.
-LL::Task<void> waitsForever(int& started, int& resumed, int& destroyed)
+LL::Task<void> waitsForever(int* started, int* resumed, int* destroyed)
 {
     DrainProbe probe(destroyed);
-    ++started;
+    ++*started;
     co_await llcoro::suspendUntilEventOn(std::string("DrainTestNobodyPosts"));
-    ++resumed;
+    ++*resumed;
 }
 
 // The main loop's part: pump the coroutines, a bounded number of frames, until @a done holds.
@@ -159,7 +159,7 @@ namespace tut
         LLCoprocedureManager::instance().initializePool("PoolWait");
         LLCoprocedureManager::instance().enqueueCoprocedure("PoolWait", "WaitProc",
             [&state] (LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t, LLUUID) {
-                return waitsThenFinishes(state);
+                return waitsThenFinishes(&state);
             });
 
         ensure("the coprocedure did not run to its end after waiting", pumpUntil([&state] { return state == 2; }));
@@ -181,7 +181,7 @@ namespace tut
         {
             manager.enqueueCoprocedure("PoolDrain", "DrainProc",
                 [&started, &resumed, &destroyed] (LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t, LLUUID) {
-                    return waitsForever(started, resumed, destroyed);
+                    return waitsForever(&started, &resumed, &destroyed);
                 });
         }
 

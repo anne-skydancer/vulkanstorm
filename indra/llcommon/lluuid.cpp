@@ -754,7 +754,7 @@ void LLUUID::getCurrentTime(uuid_time_t* timestamp)
     static U32    uuids_this_tick;
     static bool     init = false;
 
-    std::lock_guard<std::recursive_mutex> lock(uuid_generate_mutex());
+    std::scoped_lock lock(uuid_generate_mutex());
 
     if (!init) {
         getSystemTime(&time_last);
@@ -811,7 +811,7 @@ void LLUUID::generate()
     static U32 seed = 0L; // dummy seed.  reset it below
 #endif
 
-    std::lock_guard<std::recursive_mutex> lock(uuid_generate_mutex());
+    std::scoped_lock lock(uuid_generate_mutex());
     if (!has_init)
     {
         has_init = 1;

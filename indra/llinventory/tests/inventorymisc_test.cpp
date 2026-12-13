@@ -1716,9 +1716,9 @@ namespace tut
             data[LLSettingsDay::SETTING_FRAMES] = frames;
 
             LoadedDay day(data);
-            // no water frame is built here, so initialize() reports false after it has filled the sky track
-            day.initialize(validate);
             const std::string what = validate ? "validated: " : "not validated: ";
+            // no water frame is built here, so initialize() reports false after it has filled the sky track
+            ensure(what + "no water frame", ! day.initialize(validate));
             const auto& kept = day.getCycleTrackConst(1);
             ensure_equals(what + "one frame", kept.size(), (size_t)1);
             ensure_equals(what + "at 0 %", kept.begin()->first, 0.0f);

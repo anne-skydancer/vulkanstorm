@@ -69,6 +69,7 @@
 #include "roles_constants.h"
 #include "llweb.h"
 #include "llvieweraudio.h"
+#include "llmusicparse.h"
 #include "llcorehttputil.h"
 
 #include "llenvironment.h"
@@ -2097,7 +2098,7 @@ void LLViewerParcelMgr::onStartMusicResponse(const LLUUID &region_id, const S32 
 {
     if (play)
     {
-        LL_INFOS("ParcelMgr") << "Starting parcel music " << url << LL_ENDL;
+        LL_INFOS("ParcelMgr") << "Starting parcel music " << llmusic::loggableUrl(url) << LL_ENDL;
         LLViewerAudio::getInstance()->startInternetStreamWithAutoFade(url);
     }
     else
@@ -2166,7 +2167,7 @@ void LLViewerParcelMgr::optionallyStartMusic(const std::string &music_url, const
             }
             else
             {
-                LL_INFOS("ParcelMgr") << "Starting parcel music " << music_url << LL_ENDL;
+                LL_INFOS("ParcelMgr") << "Starting parcel music " << llmusic::loggableUrl(music_url) << LL_ENDL;
                 viewer_audio->startInternetStreamWithAutoFade(music_url);
             }
         }

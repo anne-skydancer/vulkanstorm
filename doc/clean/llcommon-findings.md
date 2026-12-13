@@ -4,9 +4,9 @@
 
 Analysis run 45682009355 on `clean/llcommon` (release-clean 6853ccaa45, neo-j2k static), triage artifact
 `analysis-triage-llcommon` (148 cases). Read and checked against the code on 2026-11-25. Every case below is Linden Lab
-code that is also in upstream Firestorm (master, 7.2.5) and Linden Lab's viewer, unless it says otherwise.
+code that is also in upstream Firestorm (master, 7.2.5) and Linden Lab's viewer, unless it says otherwise. The one row marked "owner's audit" is not from that run: it is in the coroutine code added later (b933988222e) and was found by the owner's independent audit.
 
-## Sanitizers and failing tests (24 cases)
+## Sanitizers and failing tests (24 cases from the analysis run, and one finding from the owner's later audit)
 
 | Cases | What | Root cause | Verdict and fix |
 |---|---|---|---|
@@ -18,8 +18,7 @@ code that is also in upstream Firestorm (master, 7.2.5) and Linden Lab's viewer,
 | lsan 014 | per-coroutine "initializing" list, `llsingleton.cpp:153` | `get_initializing_()` allocates one list per coroutine and stores it in an `LLCoros::local_ptr`; the main thread's default coroutine never resets its own before the leak check. One small list per thread. | **Plausible, bounded.** Prove with a test (count after a singleton build on the main coroutine); if so, reset it in `cleanup_initializing_()` on the main coroutine too or suppress with the reason. |
 | lsan 015 | `lazyeventapi` test's listener (`lleventdispatcher.h:528`) | A test object registered lazily that lives to process exit by design. | **Test-only.** Suppress for that test, with the reason. |
 | tsan 024 | lock-order inversion, `lockstatic.h:31` (`LLSingleton<A>` / `<B>` locks), test `singleton` 5 | Two singletons that build each other nest their locks A->B in one test and B->A in another. LLSingleton nests locks **only on the main thread**: another thread takes a singleton's lock briefly, releases it and hands the construction to the main thread (`llsingleton.h:550-580`). A deadlock needs two threads in opposite orders; only one ever nests. | **False positive.** TSan suppression for this lock pair with this reason, limited to `LLSingleton<A>` and `LLSingleton<B>` (the two test classes of `llsingleton_test.cpp`): a lock-order inversion of any other singleton's lock is still reported. |
-
-| owner's audit: `llchannel.h` `Waiter` | A task destroyed while waiting on a channel (a discarded `Task`, or `Executor::shutdown()`) called `forget()` before leaving the channel's waiter list, and `try_push()` and `close()` woke the task after releasing the channel's lock. A producer on another thread that had claimed the waiter could queue its handle after `forget()` had looked, so a later pump resumed a destroyed frame. | **Real bug (use after free, cross-thread).** The destructor unlinks first, under the channel's lock, then calls `forget()`; `try_push()` and `close()` wake while holding the lock. Lock order is channel, then the executor's remote lock, which nothing takes the other way round. `lltask` test 26 destroys waiting tasks while another thread pushes and closes. |
+| owner's audit | `llchannel.h` `Waiter`: a task destroyed while waiting on a channel is woken by a producer on another thread after it is gone | A task destroyed while waiting on a channel (a discarded `Task`, or `Executor::shutdown()`) called `forget()` before leaving the channel's waiter list, and `try_push()` and `close()` woke the task after releasing the channel's lock. A producer on another thread that had claimed the waiter could queue its handle after `forget()` had looked, so a later pump resumed a destroyed frame. | **Real bug (use after free, cross-thread).** The destructor unlinks first, under the channel's lock, then calls `forget()`; `try_push()` and `close()` wake while holding the lock. Lock order is channel, then the executor's remote lock, which nothing takes the other way round. `lltask` test 26 destroys waiting tasks while another thread pushes and closes. |
 
 ## Static analysis: the findings that can be real defects
 

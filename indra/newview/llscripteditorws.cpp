@@ -151,7 +151,7 @@ namespace
     struct TaskItemAsset
     {
         std::string bytes;
-        LLAssetType::EType type;
+        LLAssetType::EType type{LLAssetType::AT_NONE};
     };
 
     // Fetches a task inventory item's asset and returns its raw bytes and the asset type the server reported.
