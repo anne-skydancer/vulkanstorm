@@ -316,7 +316,13 @@ S32 LLXfer_VFile::flush()
     {
         LLFileSystem file(mTempID, mType, LLFileSystem::APPEND);
 
-        file.write((U8*)mBuffer, mBufferLength);
+        // a failed write (the cache volume is full) ended the transfer as a success, with a
+        // truncated asset: report it, and processReceiveData() aborts the xfer
+        if (!file.write((U8*)mBuffer, mBufferLength))
+        {
+            LL_WARNS("Xfer") << "LLXfer_VFile::flush() unable to write " << mBufferLength << " bytes of " << mTempID << LL_ENDL;
+            retval = LL_ERR_CANNOT_OPEN_FILE;
+        }
 
         mBufferLength = 0;
     }
@@ -330,7 +336,12 @@ S32 LLXfer_VFile::processEOF()
     S32 retval = 0;
     mStatus = e_LL_XFER_COMPLETE;
 
-    flush();
+    if (flush() && !mCallbackResult)
+    {
+        // the last part could not be written: the asset is not complete, so it is not renamed
+        // into place and the callback gets the error
+        mCallbackResult = LL_ERR_CANNOT_OPEN_FILE;
+    }
 
     if (!mCallbackResult)
     {
