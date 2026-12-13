@@ -581,9 +581,9 @@ std::string LLCacheName::cleanFullName(const std::string& full_name)
 std::string LLCacheName::buildUsername(const std::string& full_name)
 {
     // rare, but handle hard-coded error names returned from server
-    if (full_name == "(\?\?\?) (\?\?\?)")
+    if (full_name == R"((???) (???))")
     {
-        return "(\?\?\?)";
+        return R"((???))";
     }
 
     std::string::size_type index = full_name.find(' ');
@@ -891,11 +891,11 @@ void LLCacheName::Impl::processPendingReplies()
             {
                 if (reply->mIsGroup)
                 {
-                    (reply->mSignal)(reply->mID, "(\?\?\?)", true);
+                    (reply->mSignal)(reply->mID, R"((???))", true);
                 }
                 else
                 {
-                    (reply->mSignal)(reply->mID, "(\?\?\?).(\?\?\?)", false);
+                    (reply->mSignal)(reply->mID, R"((???).(???))", false);
                 }
 
                 // Assuming we don't need to send a reply to the simulator
