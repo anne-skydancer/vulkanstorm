@@ -1615,6 +1615,7 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("proj_shadow_grid");
     mReservedUniforms.push_back("proj_shadow_cells");
     mReservedUniforms.push_back("shadow_tile_origin");
+    mReservedUniforms.push_back("shadow_local_alpha_cutoff");
     // </Vulkanstorm>
 
     llassert(mReservedUniforms.size() == END_RESERVED_UNIFORMS);

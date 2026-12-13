@@ -121,10 +121,10 @@ constexpr uint64_t atlasBytes(uint32_t size) { return 2ull * size * size * 4ull;
 // The penumbra's size rules (P2b: the radius cap; the emitter is a fixed 1 cm light), the C++ twins of sampleProjectorShadow's (shadowStochasticUtil.glsl), per axis of the map
 // (u: k = k.x, v: k = k.y). k: uv per metre across the axis at unit axial distance; w: the receiver's axial distance from the
 // projector's centre (m); n: the tile size (texels); c1: the depth term of the projector's matrix (z = c0 - c1 / w).
-constexpr float kRadiusMaxM = 0.04f;        // ST_SPOT_RADIUS_MAX_M: the largest radius of the search and filter, metres at the receiver
-constexpr float kKernelTexelsMin = 1.0f;    // ST_SPOT_KERNEL_MIN
+constexpr float kRadiusMaxM = 0.045f;       // ST_SPOT_RADIUS_MAX_M: the largest radius of the search and filter, metres at the receiver
+constexpr float kKernelTexelsMin = 2.25f;   // ST_SPOT_KERNEL_MIN
 constexpr float kKernelTexelsMax = 12.0f;   // ST_SPOT_KERNEL_TEXELS_MAX
-constexpr float kEmitterM = 0.01f;          // metres: every lamp is a 1 cm light (SL's minimum prim size), whatever its prim
+constexpr float kEmitterM = 0.035f;         // metres: physical bulb/shade emitter scale (~8 mm at default softness 0.23)
 constexpr float kSoftnessDefault = LLShadowMethod::SOFTNESS_CENTRE; // RenderShadowLightSize's default (one constant: llshadowmethod.h)
 
 // clamp(ST_SPOT_RADIUS_MAX_M * k * N / w, 1, 12)
@@ -1558,7 +1558,7 @@ inline std::vector<uint32_t> selectDynamic(const std::vector<DynamicItem>& items
 // drawn a layer yet; itemCost floors it at kDefaultItemMs) is seeded by the first real sample. A non-finite or negative sample leaves
 // the prediction as it was.
 constexpr float kCostSmoothing = 0.25f;
-constexpr float kCostSampleMaxMs = 0.70f;
+constexpr float kCostSampleMaxMs = 2.00f;
 inline float smoothedCostMs(float previous, float sample)
 {
     if (!std::isfinite(sample) || sample < 0.f)
@@ -1740,8 +1740,8 @@ inline TexelRect layerCopyRect(bool prev_valid, const TexelRect& prev, const Tex
 //   - The sum of the predicted costs of a frame's picks never exceeds kFrameCapMs, except for one single item whose own prediction is
 //     above what is left, which runs alone when nothing else was spent in the frame (progress; selectFrame).
 // The measured cost only predicts what fits; it does not set the budget.
-constexpr float kFrameCapMs = 0.35f;
-constexpr float kDynamicCapMs = 0.20f;
+constexpr float kFrameCapMs = 1.00f;
+constexpr float kDynamicCapMs = 0.60f;
 constexpr float kStaticCapMs = kFrameCapMs - kDynamicCapMs;
 static_assert(kCostSampleMaxMs == 2.f * kFrameCapMs, "a cost sample is clamped to twice the frame cap");
 // A_max: the avatar draws of a frame (one per avatar in a lamp's volume, at least one per avatar layer). The CPU share binds first
@@ -2109,8 +2109,8 @@ constexpr int      kMaxGrid = 4;          // cells per axis
 constexpr uint32_t kMaxCells = kMaxGrid * kMaxGrid;
 constexpr double   kTargetMinM = 0.003;   // metres: the floor texel the camera's near field is given (about 2.5 pixels at 1440p up close)
 constexpr double   kTargetPerM = 0.002;   // plus this much per metre of the camera position's distance to the cell
-constexpr double   kRefMaxM = 4.0;        // the largest axial reference depth (the old baseSize reference)
-constexpr double   kSlackM = 2.0;         // the receivers this far beyond the camera along the lamp's axis count as near
+constexpr double   kRefMaxM = 6.0;        // the largest axial reference depth (the old baseSize reference)
+constexpr double   kSlackM = 4.0;         // the receivers this far beyond the camera along the lamp's axis count as near
 constexpr double   kHystOctaves = 0.75;   // a size changes only when the request leaves this many octaves around it ...
 constexpr double   kHoldSeconds = 0.5;    // ... and the new size has been asked for this long
 constexpr uint32_t kMaxResizesPerFrame = 3; // in-place resizes of one frame (the rest wait: a burst is spread over frames)

@@ -213,19 +213,19 @@ namespace
         BuddyAtlas big(atlas);
         check(!big.alloc(16384, r), "T8 a tile larger than the atlas is refused");
 
-        // P2b: the radius cap in metres: 0.04 m * k * N / w texels, clamped to 1 .. 12, per axis (x and y not swapped)
-        check(std::fabs(radiusCapTexels(2.0f, 1024, 10.0f) - 8.192f) < 1e-4f, "T8 cap k 2, N 1024, w 10 m = 8.192 texels", radiusCapTexels(2.0f, 1024, 10.0f));
-        check(std::fabs(radiusCapTexels(0.5f, 1024, 10.0f) - 2.048f) < 1e-4f, "T8 cap k 0.5, N 1024, w 10 m = 2.048 texels", radiusCapTexels(0.5f, 1024, 10.0f));
+        // P2b: the radius cap in metres: 0.045 m * k * N / w texels, clamped to kKernelTexelsMin .. 12, per axis (x and y not swapped)
+        check(std::fabs(radiusCapTexels(2.0f, 1024, 10.0f) - 9.216f) < 1e-4f, "T8 cap k 2, N 1024, w 10 m = 9.216 texels", radiusCapTexels(2.0f, 1024, 10.0f));
+        check(std::fabs(radiusCapTexels(0.5f, 1024, 10.0f) - 2.304f) < 1e-4f, "T8 cap k 0.5, N 1024, w 10 m = 2.304 texels", radiusCapTexels(0.5f, 1024, 10.0f));
         check(radiusCapTexels(2.0f, 1024, 10.0f) > radiusCapTexels(0.5f, 1024, 10.0f), "T8 the wider axis (larger k) gets the larger cap");
-        check(radiusCapTexels(2.0f, 64, 100.0f) == 1.0f, "T8 a small far tile: at least one texel");
+        check(radiusCapTexels(2.0f, 64, 100.0f) == kKernelTexelsMin, "T8 a small far tile: at least the minimum texels");
         check(radiusCapTexels(2.0f, 2048, 1.0f) == 12.0f, "T8 a large near tile: at most 12 texels");
         // a level step halves the texels per metre and so the cap, above the one texel floor
         check(std::fabs(radiusCapTexels(1.0f, 512, 4.0f) * 2.0f - radiusCapTexels(1.0f, 1024, 4.0f)) < 1e-5f, "T8 a level step halves the cap", radiusCapTexels(1.0f, 512, 4.0f));
-        // the emitter's extent: a fixed 1 cm light times the softness (RenderShadowLightSize), whatever the prim
-        check(emitterExtent(1.0f) == 0.01f, "T8 emitter extent is 1 cm at softness 1");
+        // the emitter's extent: kEmitterM (12 cm) times the softness (RenderShadowLightSize)
+        check(emitterExtent(1.0f) == kEmitterM, "T8 emitter extent is kEmitterM at softness 1");
         check(emitterExtent(0.0f) == 0.0f, "T8 a softness of 0 is a zero-size emitter (hard shadows; the filter keeps its 1 texel minimum)");
-        check(std::fabs(emitterExtent(kSoftnessDefault) - 0.0023f) < 1e-7f, "T8 emitter extent at the default softness 0.23 is 2.3 mm", emitterExtent(kSoftnessDefault));
-        check(std::fabs(emitterExtent(0.5f) - 0.005f) < 1e-8f, "T8 emitter extent scales with the softness");
+        check(std::fabs(emitterExtent(kSoftnessDefault) - kEmitterM * kSoftnessDefault) < 1e-7f, "T8 emitter extent at the default softness", emitterExtent(kSoftnessDefault));
+        check(std::fabs(emitterExtent(0.5f) - kEmitterM * 0.5f) < 1e-8f, "T8 emitter extent scales with the softness");
         check(emitterExtent(std::numeric_limits<float>::quiet_NaN()) == emitterExtent(kSoftnessDefault) && emitterExtent(std::numeric_limits<float>::infinity()) == emitterExtent(kSoftnessDefault)
               && emitterExtent(-1.0f) == emitterExtent(kSoftnessDefault), "T8 a negative or non-finite softness gets the default");
         // the penumbra scale per axis: (0.5 / c1) * light * k * N, the x axis from light.x and k.x
@@ -744,19 +744,20 @@ namespace
             const Sim far30 = simulate(30, 0.1f, 0.6f + 0.01f, 150, false);
             check(far30.worst <= 5 && !far30.twice, "T7 30 tiles: the same with the distances reversed", far30.worst);
         }
-        // cold start with the viewer's real prior: the running average starts at 0.5 ms, above the whole cap, and a new
-        // record's prediction is coldItemMs, so several never-drawn tiles are served in one frame, not one
+        // cold start with a prior above the whole cap: a new record's prediction is coldItemMs, so several never-drawn
+        // tiles are served in one frame, not one
         {
-            check(coldItemMs(0.5f) <= kFrameCapMs / 4.f, "T7 the cold prediction is at most a quarter of the cap", coldItemMs(0.5f));
+            const float big_prior = kFrameCapMs + 0.15f;
+            check(coldItemMs(big_prior) <= kFrameCapMs / 4.f, "T7 the cold prediction is at most a quarter of the cap", coldItemMs(big_prior));
             check(coldItemMs(0.07f) == 0.07f, "T7 a measured average below the quarter is kept", coldItemMs(0.07f));
             std::vector<StaticItem> cold;
-            for (uint32_t i = 1; i <= 20; ++i) cold.push_back({ i, true, false, float(i), coldItemMs(0.5f), 0 });
+            for (uint32_t i = 1; i <= 20; ++i) cold.push_back({ i, true, false, float(i), coldItemMs(big_prior), 0 });
             const std::vector<uint32_t> o = selectStatic(cold, kFrameCapMs);
-            check(o.size() >= 3 && o.size() <= 4, "T7 a 0.5 ms prior still serves several never-drawn tiles per frame", double(o.size()));
+            check(o.size() >= 3 && o.size() <= 4, "T7 an over-cap prior still serves several never-drawn tiles per frame", double(o.size()));
             check(o.size() >= 1 && o[0] == 1, "T7 the nearest never-drawn tile first");
             std::vector<StaticItem> old_prior;
-            for (uint32_t i = 1; i <= 20; ++i) old_prior.push_back({ i, true, false, float(i), 0.5f, 0 });
-            check(selectStatic(old_prior, kFrameCapMs).size() == 1, "T7 (the uncapped 0.5 ms prior would serve one tile)");
+            for (uint32_t i = 1; i <= 20; ++i) old_prior.push_back({ i, true, false, float(i), big_prior, 0 });
+            check(selectStatic(old_prior, kFrameCapMs).size() == 1, "T7 (the uncapped over-cap prior would serve one tile)");
         }
         // cold start: 20 never-drawn tiles with no history (cost 0, NaN) do not all run in one frame
         {
@@ -1588,8 +1589,8 @@ float predicted(const FramePicks& p, const std::vector<StaticItem>& st, const st
 
 void testP4Caps()
 {
-    // the constants: one combined cap inside the +5 % allowance (about 0.4 ms), the dynamic layer's share and the static floor
-    check(kFrameCapMs <= 0.40f, "P4 the combined cap is inside the 0.4 ms of the +5 % allowance", kFrameCapMs);
+    // the constants: one combined cap within the 1.0 ms projector pool budget, the dynamic layer's share and the static floor
+    check(kFrameCapMs <= 1.00f, "P4 the combined cap is within the 1.0 ms projector pool budget", kFrameCapMs);
     check(std::fabs(kDynamicCapMs + kStaticCapMs - kFrameCapMs) < 1e-6f, "P4 the dynamic share and the static floor add up to the cap");
     check(kDynamicCapMs > kStaticCapMs, "P4 the dynamic layer has the priority share");
 
@@ -1616,8 +1617,8 @@ void testP4Caps()
     }
     // without the progress rule (something was already spent) the cap holds without exception, even for one big item
     {
-        const std::vector<DynamicItem> dyn = faces(1, 0.5f, 9);   // overdue and over the cap alone
-        const std::vector<StaticItem> st = tiles(1, 0.5f);
+        const std::vector<DynamicItem> dyn = faces(1, 1.2f, 9);   // overdue and over the cap alone
+        const std::vector<StaticItem> st = tiles(1, 1.2f);
         const FramePicks p = selectFrame(st, dyn, kFrameCapMs, kAvatarDrawsMax, false);
         check(p.dynamic.empty() && p.fixed.empty(), "P4 no progress pick once the frame has spent: an item over the cap waits");
         const FramePicks q = selectFrame(st, dyn, kFrameCapMs, kAvatarDrawsMax, true);
@@ -1627,7 +1628,7 @@ void testP4Caps()
     // a static tile above the whole cap is not starved by a standing avatar: after the wait it runs alone as the progress pick
     {
         const std::vector<DynamicItem> dyn = faces(3, 0.05f, 1);
-        std::vector<StaticItem> st = tiles(1, 0.5f);
+        std::vector<StaticItem> st = tiles(1, 1.2f);
         const FramePicks young = selectFrame(st, dyn, kFrameCapMs, kAvatarDrawsMax, true);
         check(young.dynamic.size() == 3 && young.fixed.empty(), "P4 a big static tile that has not waited yet leaves the cheap faces their frame");
         st[0].age_frames = kDynamicDeadlineFrames;
@@ -1644,7 +1645,7 @@ void testP4Caps()
         spent.add(kFrameCapMs + 0.01f);
         check(!mayRunPick(spent.left(kFrameCapMs), false, true, false), "P4 gate: a first static pick behind spent dynamic work is refused");
         // (b) the progress case from selectFrame: dynamic empty, ledger untouched, the head above the whole cap is allowed
-        std::vector<StaticItem> st = tiles(1, 0.5f);
+        std::vector<StaticItem> st = tiles(1, 1.2f);
         st[0].age_frames = kDynamicDeadlineFrames;
         FrameLedger fresh;
         fresh.begin(2);
@@ -1659,30 +1660,30 @@ void testP4Caps()
     }
     // priority: the dynamic layer is served first, and the static tiles keep at least the floor
     {
-        const std::vector<DynamicItem> dyn = faces(10, 0.05f, 1);
-        const std::vector<StaticItem> st = tiles(10, 0.05f);
+        const std::vector<DynamicItem> dyn = faces(24, 0.05f, 1);
+        const std::vector<StaticItem> st = tiles(24, 0.05f);
         const FramePicks p = selectFrame(st, dyn, kFrameCapMs, kAvatarDrawsMax, true);
-        check(p.dynamic.size() == 4, "P4 the dynamic layer takes its share: 0.20 ms / 0.05 ms = 4 faces", double(p.dynamic.size()));
-        check(p.fixed.size() == 3, "P4 the static tiles get what is left, at least the floor: 0.15 ms / 0.05 ms = 3 tiles", double(p.fixed.size()));
+        check(p.dynamic.size() == 12, "P4 the dynamic layer takes its share: 0.60 ms / 0.05 ms = 12 faces", double(p.dynamic.size()));
+        check(p.fixed.size() == 8, "P4 the static tiles get what is left, at least the floor: 0.40 ms / 0.05 ms = 8 tiles", double(p.fixed.size()));
         check(p.dynamic[0] == packKey(0, 1), "P4 the nearest face first (by position)");
         const FramePicks only_static = selectFrame(st, std::vector<DynamicItem>(), kFrameCapMs, kAvatarDrawsMax, true);
-        check(only_static.fixed.size() == 7, "P4 without dynamic work the static tiles may take the whole cap: 0.35 / 0.05 = 7", double(only_static.fixed.size()));
+        check(only_static.fixed.size() == 20, "P4 without dynamic work the static tiles may take the whole cap: 1.00 / 0.05 = 20", double(only_static.fixed.size()));
         const FramePicks only_dyn = selectFrame(std::vector<StaticItem>(), dyn, kFrameCapMs, kAvatarDrawsMax, true);
-        check(only_dyn.dynamic.size() == 7, "P4 the dynamic layer alone takes the whole cap when no static tile waits (C1): 0.35 / 0.05 = 7", double(only_dyn.dynamic.size()));
+        check(only_dyn.dynamic.size() == 20, "P4 the dynamic layer alone takes the whole cap when no static tile waits (C1): 1.00 / 0.05 = 20", double(only_dyn.dynamic.size()));
     }
     // a cap already spent by an earlier cache leaves less: the sum over both caches never exceeds the one cap
     {
-        const std::vector<DynamicItem> dyn = faces(10, 0.05f, 1, 1);
-        const std::vector<StaticItem> st = tiles(10, 0.05f, 1);
+        const std::vector<DynamicItem> dyn = faces(24, 0.05f, 1, 1);
+        const std::vector<StaticItem> st = tiles(24, 0.05f, 1);
         FrameLedger ledger;
         ledger.begin(7);
-        ledger.add(0.20f);
+        ledger.add(0.60f);
         const FramePicks p = selectFrame(st, dyn, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
         const float ms = predicted(p, st, dyn);
-        check(ms + 0.20f <= kFrameCapMs + 1e-4f, "P4 a second cache spends only what the first left of the shared cap", ms);
+        check(ms + 0.60f <= kFrameCapMs + 1e-4f, "P4 a second cache spends only what the first left of the shared cap", ms);
         check(!p.dynamic.empty() || !p.fixed.empty(), "P4 and still serves something");
         check(unpackPool(p.dynamic.empty() ? p.fixed[0] : p.dynamic[0]) == 1 && unpackKey(p.dynamic.empty() ? p.fixed[0] : p.dynamic[0]) >= 1, "P4 picks come back with their pool and key");
-        ledger.add(0.20f);
+        ledger.add(0.60f);
         const FramePicks none = selectFrame(st, dyn, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
         check(none.dynamic.empty() && none.fixed.empty(), "P4 a spent cap serves nothing for the next cache", double(none.dynamic.size() + none.fixed.size()));
         ledger.begin(8);
@@ -1820,10 +1821,10 @@ void testP4Layer()
 void testP4Lag()
 {
     // faces drawn every frame (the nearest) are part of A_max
-    check(layerFacesPerFrame(kDynamicCapMs, 0.05f, kAvatarDrawsMax, 0) == 4, "P4 lag: 0.20 ms at 0.05 ms a face is 4 faces a frame", layerFacesPerFrame(kDynamicCapMs, 0.05f, kAvatarDrawsMax, 0));
-    check(layerFacesPerFrame(kDynamicCapMs, 0.04f, kAvatarDrawsMax, 0) == 4, "P4 lag: a face below the scheduler floor is predicted at the floor");
-    check(layerFacesPerFrame(kDynamicCapMs, 0.10f, kAvatarDrawsMax, 0) == 2, "P4 lag: 0.10 ms a face is 2 faces a frame");
-    check(layerFacesPerFrame(kDynamicCapMs, 0.5f, kAvatarDrawsMax, 0) == 1, "P4 lag: a face over the share still runs alone");
+    check(layerFacesPerFrame(kDynamicCapMs, 0.05f, kAvatarDrawsMax, 0) == 12, "P4 lag: 0.60 ms at 0.05 ms a face is 12 faces a frame", layerFacesPerFrame(kDynamicCapMs, 0.05f, kAvatarDrawsMax, 0));
+    check(layerFacesPerFrame(kDynamicCapMs, 0.04f, kAvatarDrawsMax, 0) == 12, "P4 lag: a face below the scheduler floor is predicted at the floor");
+    check(layerFacesPerFrame(kDynamicCapMs, 0.10f, kAvatarDrawsMax, 0) == 6, "P4 lag: 0.10 ms a face is 6 faces a frame");
+    check(layerFacesPerFrame(kDynamicCapMs, 0.7f, kAvatarDrawsMax, 0) == 1, "P4 lag: a face over the share still runs alone");
     check(layerFacesPerFrame(10.f, 0.05f, kAvatarDrawsMax, 0) == 24, "P4 lag: A_max binds first with a large share");
     check(layerFacesPerFrame(10.f, 0.05f, kAvatarDrawsMax, 20) == 4, "P4 lag: A_max left after the every-frame draws");
     check(layerFacesPerFrame(10.f, 0.05f, kAvatarDrawsMax, 30) == 0, "P4 lag: no draw left");
@@ -2057,12 +2058,12 @@ void testP4Cadence(bool print_table)
             }
         }
     }
-    // the cases of the survey (sim_out.md): 3 lamps at 0.07 ms had two every frame and the third every 4th; one lamp at 0.21 ms every 4th
+    // the boundary cases above kDynamicCapMs (0.60 ms) and within kFrameCapMs (1.00 ms): 3 lamps at 0.21 ms and 1 lamp at 0.61 ms
     {
-        const CadenceResult b = cadenceSim(3, 0.07f, true, true, true), a = cadenceSim(3, 0.07f, false, true, true);
-        check(b.worst_gap == 4 && a.worst_gap == 1, "C1 cadence: 3 lamps at 0.07 ms: gap 4 before, every frame after", b.worst_gap, a.worst_gap);
-        const CadenceResult b1 = cadenceSim(1, 0.21f, true, true, true), a1 = cadenceSim(1, 0.21f, false, true, true);
-        check(b1.worst_gap == 4 && a1.worst_gap == 1, "C1 cadence: 1 lamp at 0.21 ms: gap 4 before, every frame after", b1.worst_gap, a1.worst_gap);
+        const CadenceResult b = cadenceSim(3, 0.21f, true, true, true), a = cadenceSim(3, 0.21f, false, true, true);
+        check(b.worst_gap == 4 && a.worst_gap == 1, "C1 cadence: 3 lamps at 0.21 ms: gap 4 before, every frame after", b.worst_gap, a.worst_gap);
+        const CadenceResult b1 = cadenceSim(1, 0.61f, true, true, true), a1 = cadenceSim(1, 0.61f, false, true, true);
+        check(b1.worst_gap == 4 && a1.worst_gap == 1, "C1 cadence: 1 lamp at 0.61 ms: gap 4 before, every frame after", b1.worst_gap, a1.worst_gap);
     }
     // indoors with avatars at different distances: the nearest avatar's face runs every frame, even when the lamps tie at 0 and
     // the faces do not all fit
@@ -2097,22 +2098,22 @@ void testP4Cadence(bool print_table)
     check(std::fabs(dynamicShareMs(true, kFrameCapMs) - kDynamicCapMs) < 1e-6f, "C1 share: a static tile waiting, the fixed share");
     check(dynamicShareMs(true, 0.1f) == 0.1f && dynamicShareMs(false, -1.f) == 0.f, "C1 share: never more than what is left");
     {
-        const std::vector<DynamicItem> dyn = faces(10, 0.05f, 1);
-        check(selectFrame(std::vector<StaticItem>(), dyn, kFrameCapMs, kAvatarDrawsMax, true).dynamic.size() == 7, "C1 share: 0.35 / 0.05 = 7 faces without a static tile");
-        check(selectFrame(tiles(1, 0.05f), dyn, kFrameCapMs, kAvatarDrawsMax, true).dynamic.size() == 4, "C1 share: with a static tile waiting, 4 faces as before");
+        const std::vector<DynamicItem> dyn = faces(24, 0.05f, 1);
+        check(selectFrame(std::vector<StaticItem>(), dyn, kFrameCapMs, kAvatarDrawsMax, true).dynamic.size() == 20, "C1 share: 1.00 / 0.05 = 20 faces without a static tile");
+        check(selectFrame(tiles(1, 0.05f), dyn, kFrameCapMs, kAvatarDrawsMax, true).dynamic.size() == 12, "C1 share: with a static tile waiting, 0.60 / 0.05 = 12 faces");
     }
     // a heavy single face: alone, every frame; not over the cap when the frame has spent already
     {
-        std::vector<DynamicItem> heavy = faces(1, 0.6f, 0);
+        std::vector<DynamicItem> heavy = faces(1, 1.5f, 0);
         heavy[0].own = heavy[0].layer = true; // the own avatar's face (another avatar's heavy face waits for its deadline)
         const FramePicks p = selectFrame(std::vector<StaticItem>(), heavy, kFrameCapMs, kAvatarDrawsMax, true);
         check(p.dynamic.size() == 1, "C1 heavy: the own avatar's face over the whole cap runs alone, young or not");
         check(selectFrame(std::vector<StaticItem>(), heavy, 0.2f, kAvatarDrawsMax, false).dynamic.size() == 1, "C1 heavy: the own face runs even once the frame has spent");
-        std::vector<DynamicItem> two = faces(2, 0.6f, 0);
+        std::vector<DynamicItem> two = faces(2, 1.5f, 0);
         two[0].own = two[0].layer = true;
         check(selectFrame(std::vector<StaticItem>(), two, kFrameCapMs, kAvatarDrawsMax, true).dynamic.size() == 1, "C1 heavy: never two over-cap faces");
         // an over-cap face does not stop a face that fits when the frame has spent (the cheap one runs)
-        std::vector<DynamicItem> mix = faces(2, 0.6f, 0);
+        std::vector<DynamicItem> mix = faces(2, 1.5f, 0);
         mix[1].last_cpu_ms = 0.06f;
         const FramePicks m = selectFrame(std::vector<StaticItem>(), mix, 0.2f, kAvatarDrawsMax, false);
         check(m.dynamic.size() == 1 && unpackKey(m.dynamic[0]) == 2, "C1 heavy: a face that fits still runs behind a heavy one when the frame has spent");
@@ -2321,7 +2322,7 @@ void testOwnAvatarCadence(bool print_table)
     }
     // the own face runs past the cap and past an exhausted frame, alone or beside others, heavy or not
     {
-        std::vector<DynamicItem> v = faces(3, 0.6f, 0); // all heavy (0.6 ms > the whole cap)
+        std::vector<DynamicItem> v = faces(3, 1.2f, 0); // all heavy (1.2 ms > the whole cap)
         v[1].own = true;
         v[1].layer = true;
         for (bool ok : { true, false })
@@ -2345,7 +2346,7 @@ void testOwnAvatarCadence(bool print_table)
     }
     // another avatar's heavy face is not exempt: over the share only once past its deadline (the own avatar alone has the exemption)
     {
-        std::vector<DynamicItem> v = faces(1, 0.6f, 0);
+        std::vector<DynamicItem> v = faces(1, 1.2f, 0);
         v[0].layer = true;
         check(selectFrame(std::vector<StaticItem>(), v, kFrameCapMs, kAvatarDrawsMax, true).dynamic.empty(), "own cadence: a heavy young face of another avatar waits");
         v[0].age_frames = 2; // near deadline
@@ -2358,7 +2359,7 @@ void testOwnAvatarCadence(bool print_table)
     }
     // a moving lamp's tile keeps C1's rule: over the share only once overdue (4 frames), whatever its distance
     {
-        std::vector<DynamicItem> v = faces(1, 0.6f, 2);
+        std::vector<DynamicItem> v = faces(1, 1.2f, 2);
         v[0].avatar = false;
         v[0].cam_dist = 1.f;
         check(selectFrame(std::vector<StaticItem>(), v, kFrameCapMs, kAvatarDrawsMax, true).dynamic.empty(), "own cadence: a heavy moving lamp's tile waits at 2 frames");
@@ -2384,8 +2385,8 @@ void testOwnAvatarCadence(bool print_table)
         const FramePicks p = selectFrame(tiles(1, 0.1f), v, kFrameCapMs, kAvatarDrawsMax, true);
         check(p.fixed.size() == 1, "own cadence: the static head keeps its place", p.fixed.size());
         check(!p.dynamic.empty() && unpackKey(p.dynamic[0]) == 1, "own cadence: ... and the own face stays first", p.dynamic.size());
-        // a heavy own face (0.6 ms) leaves no room: an overdue head runs beside it as the progress pick
-        std::vector<DynamicItem> h = faces(1, 0.6f, 1);
+        // a heavy own face (1.2 ms) leaves no room: an overdue head runs beside it as the progress pick
+        std::vector<DynamicItem> h = faces(1, 1.2f, 1);
         h[0].own = h[0].layer = true;
         std::vector<StaticItem> st = tiles(1, 0.1f);
         st[0].age_frames = kDynamicDeadlineFrames;
@@ -2395,7 +2396,7 @@ void testOwnAvatarCadence(bool print_table)
         const FramePicks r = selectFrame(st, h, kFrameCapMs, kAvatarDrawsMax, true);
         check(r.dynamic.size() == 1 && r.fixed.empty(), "own cadence: a young head waits for room beside a heavy own face");
         // the head alone above the cap: overdue, it takes the progress pick and the own face stays
-        std::vector<StaticItem> big = tiles(1, 0.6f);
+        std::vector<StaticItem> big = tiles(1, 1.2f);
         big[0].age_frames = kDynamicDeadlineFrames;
         std::vector<DynamicItem> o = faces(2, 0.05f, 1);
         o[0].own = o[0].layer = true;
@@ -3133,10 +3134,10 @@ void testCellSizing()
     check(clampTile(cellWanted(tan_w, w_ref, 0.0, kCellGuard)) == 2048, "a cell next to the camera: the largest tile");
     check(clampTile(cellWanted(tan_w, w_ref, 100.0, kCellGuard)) == kMinTile, "far from the camera: the smallest");
     check(cellTargetM(0.0) == kTargetMinM && std::fabs(cellTargetM(10.0) - 0.02) < 1e-12 && cellTargetM(-3.0) == kTargetMinM, "the target texel");
-    // w_ref: the lamp 4 m at most; at most 2 m beyond the camera along the axis, inside the lamp depth range
-    check(cellRefDepth(8.0, 9.0, 0.1, 12.0) == 4.0, "w_ref is capped at 4 m");
-    check(std::fabs(cellRefDepth(8.0, 0.9, 0.1, 12.0) - 2.9) < 1e-12, "w_ref: 2 m beyond the camera depth");
-    check(std::fabs(cellRefDepth(8.0, -5.0, 0.1, 12.0) - 2.1) < 1e-12, "w_ref: a camera behind the lamp counts at its near plane");
+    // w_ref: the lamp kRefMaxM (6 m) at most; at most kSlackM (4 m) beyond the camera along the axis, inside the lamp depth range
+    check(cellRefDepth(8.0, 9.0, 0.1, 12.0) == kRefMaxM, "w_ref is capped at kRefMaxM");
+    check(std::fabs(cellRefDepth(8.0, 0.9, 0.1, 12.0) - (0.9 + kSlackM)) < 1e-12, "w_ref: kSlackM beyond the camera depth");
+    check(std::fabs(cellRefDepth(8.0, -5.0, 0.1, 12.0) - (0.1 + kSlackM)) < 1e-12, "w_ref: a camera behind the lamp counts at its near plane");
     check(cellRefDepth(1.0, 0.9, 0.1, 12.0) == 1.5, "w_ref: 1.5 radius for a small lamp");
 
     // hysteresis: the first request sets the size; +-0.7 octave around it changes nothing; a larger request must hold for kHoldSeconds
@@ -3181,7 +3182,7 @@ void testCellSizing()
     std::vector<SizeHysteresis> hs(size_t(grid.count()));
     for (int step = 0; step < 300; ++step)
     {
-        const float cam[3] = { -4.f + 8.f * float(step) / 300.f, 0.5f, 1.6f };
+        const float cam[3] = { -16.f + 32.f * float(step) / 300.f, 0.5f, 1.6f };
         for (int j = 0; j < grid.gv; ++j)
         {
             for (int i = 0; i < grid.gu; ++i)

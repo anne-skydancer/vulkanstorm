@@ -1165,7 +1165,8 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
     // </ShadowLegacy>
     if (LLShadowMethod::usesStableCascades(RenderShadowMethod))
     {
-        sun_shadow_map_width = BlurHappySize((U32)sqrtf((F32)resX * (F32)resY), scale);
+        const U32 base_dim = llmax((U32)sqrtf((F32)resX * (F32)resY), 2560u);
+        sun_shadow_map_width = BlurHappySize(base_dim, scale);
         sun_shadow_map_height = sun_shadow_map_width;
     }
     // </Vulkanstorm>
@@ -12461,18 +12462,14 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
 
         LLVector3 pn = shadow_cam.getAtAxis();
 
-        // <Vulkanstorm> the slice's corner rays (widened 5 % as before); k = tan of the
-        // angle between a corner ray and the view axis, the same for all four corners
-        F32 corner_k = 0.f;
-        //construct 8 corners of split frustum section
+        // <Vulkanstorm> construct 8 corners of split frustum section (widened 5 % as before)
         for (U32 i = 0; i < 4; i++)
         {
             LLVector3 delta = frust[i+4]-eye;
             delta += (frust[i+4]-frust[(i+2)%4+4])*0.05f;
             delta.normVec();
             F32 dp = delta*pn;
-            corner_k = llmax(corner_k, (delta - pn * dp).length() / llmax(dp, 0.001f));
-            frust[i] = eye + (delta*dist[j]*0.75f)/dp;
+            frust[i] = eye + delta * (dist[j] * 0.75f);
             frust[i+4] = eye + (delta*dist[j+1]*1.25f)/dp;
         }
 
@@ -12507,10 +12504,9 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
             continue;
         }
 
-        // the slice's bounding sphere and the snapped orthographic box around it
-        const LLShadowCascadeFit::Sphere sphere = LLShadowCascadeFit::sliceSphere(corner_k, dist[j] * 0.75f, dist[j+1] * 1.25f);
-        const F32 radius = LLShadowCascadeFit::quantizeRadius(sphere.radius);
-        const LLVector3 sphere_centre = eye + pn * sphere.distance;
+        // Concentric world-snapped sphere around eye: 100% invariant to camera orientation and FOV
+        const F32 radius = LLShadowCascadeFit::quantizeRadius(dist[j + 1] * 1.25f);
+        const LLVector3 sphere_centre = eye;
 
         if (!gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
         {
@@ -12608,6 +12604,10 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         {
             const LLShadowCascadeFit::DitherOrigin origin = LLShadowCascadeFit::alphaDitherOrigin(box);
             LLLocalShadowGL::setTileOrigin(origin.x, origin.y);
+            if (!origin_set)
+            {
+                LLLocalShadowGL::setLocalAlphaCutoff(LLLocalShadowGL::kLocalAlphaCutoff);
+            }
             origin_set = true;
         }
         {
@@ -12627,6 +12627,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
     {
         // <Vulkanstorm/> every pass but the sun cascades and the projector tiles expects origin 0; renderShadow leaves
         // its own program bound, so rebind the one the callers expect (as LLLocalShadowGL::Scope does)
+        LLLocalShadowGL::setLocalAlphaCutoff(0.f);
         LLLocalShadowGL::setTileOrigin(0.f, 0.f);
         gDeferredShadowCubeProgram.bind();
     }

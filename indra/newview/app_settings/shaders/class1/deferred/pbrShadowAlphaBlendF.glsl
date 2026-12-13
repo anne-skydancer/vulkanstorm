@@ -38,6 +38,7 @@ uniform float minimum_alpha;
 // depend on where the tile sits; in a sun cascade pass (Stochastic) -(k mod 2^16), k the map corner's index on the world
 // grid, so the dither follows the world texel while the camera walks; 0 for every other pass
 uniform vec2 shadow_tile_origin;
+uniform float shadow_local_alpha_cutoff;
 #endif
 
 void main()
@@ -60,11 +61,21 @@ void main()
 #endif
     {
 #if defined(STOCHASTIC_SHADOW_ALPHA)
-        // <Vulkanstorm/> Stochastic shadows: hashed per-texel dither instead of the column stipple (see shadowAlphaMaskF.glsl)
-        float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + 0.00583715 * (gl_FragCoord.y - shadow_tile_origin.y)));
-        if (ign >= alpha)
+        if (shadow_local_alpha_cutoff > 0.0)
         {
-            discard;
+            if (alpha < shadow_local_alpha_cutoff)
+            {
+                discard;
+            }
+        }
+        else
+        {
+            // <Vulkanstorm/> Stochastic shadows: hashed per-texel dither instead of the column stipple (see shadowAlphaMaskF.glsl)
+            float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + 0.00583715 * (gl_FragCoord.y - shadow_tile_origin.y)));
+            if (ign >= alpha)
+            {
+                discard;
+            }
         }
 #else
         if (fract(0.5*floor(target_pos_x / post_pos.w )) < 0.25)
