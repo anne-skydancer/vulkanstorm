@@ -800,7 +800,7 @@ void object::test<26>()
         std::atomic<bool> go{false};
         for (int i = 0; i < 4; ++i)
         {
-            exec.launch("order_D26", [&ch]() -> LL::Task<void>
+            exec.launch("order_D26_" + std::to_string(i), [&ch]() -> LL::Task<void>
                 {
                     auto popped = co_await ch.pop_wait_for(30s);
                     (void) popped;
