@@ -47,8 +47,6 @@ LLXORCipher::~LLXORCipher()
 }
 
 LLXORCipher::LLXORCipher(const LLXORCipher& cipher) :
-    mPad(nullptr),
-    mHead(nullptr),
     mPadLen(0)
 {
     init(cipher.mPad, cipher.mPadLen);
