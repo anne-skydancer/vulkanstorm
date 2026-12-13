@@ -477,6 +477,10 @@ std::string LLProxy::getHTTPProxyForCurl()
 }
 // </Vulkanstorm>
 
+// How long the proxy control channel has for one exchange: the blocking timeout of the socket and
+// the deadline for the whole reply. Should be sufficient for localhost and a nearby network.
+static constexpr S32 PROXY_EXCHANGE_TIMEOUT_US = 100000; // 100 ms
+
 /**
  * @brief Send one TCP packet and receive one in return.
  *
@@ -497,7 +501,7 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
 
     apr_size_t expected_len = outlen;
 
-    handle->setBlocking(100000); // 100ms, 100000us. Should be sufficient for localhost, nearby network
+    handle->setBlocking(PROXY_EXCHANGE_TIMEOUT_US);
 
     rv = apr_socket_send(apr_socket, dataout, &outlen);
     if (APR_SUCCESS != rv)
@@ -524,7 +528,7 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
         // be stack bytes.
         expected_len = maxinlen;
         apr_size_t received = 0;
-        const apr_time_t deadline = apr_time_now() + 100000;
+        const apr_time_t deadline = apr_time_now() + PROXY_EXCHANGE_TIMEOUT_US;
         while (received < expected_len)
         {
             const apr_interval_time_t remaining = deadline - apr_time_now();

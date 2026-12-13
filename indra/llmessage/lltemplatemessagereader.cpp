@@ -750,7 +750,7 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
         // </FS:Beq>
         static LLTimer decode_timer;
 
-        // gMessageSystem is not set in a reader used on its own (the unit tests)
+        // no timing callback without a gMessageSystem, as in the packet-end check above
         LLMessageSystem::msg_timing_callback timing_callback = gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
 
         if(LLMessageReader::getTimeDecodes() || timing_callback)
