@@ -468,7 +468,7 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
             LL_WARNS(LOG_TAG) << "The playlist " << llmusic::loggableUrl(url) << " has no http or https entry" << LL_ENDL;
             return Outcome::Failed;
         }
-        LL_INFOS(LOG_TAG) << "Playlist " << llmusic::loggableUrl(url) << " -> " << entries[0] << LL_ENDL;
+        LL_INFOS(LOG_TAG) << "Playlist " << llmusic::loggableUrl(url) << " -> " << llmusic::loggableUrl(entries[0]) << LL_ENDL;
         url = entries[0];
     }
 
