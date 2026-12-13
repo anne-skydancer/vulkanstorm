@@ -166,17 +166,17 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
 }
 
 // the 8 directions of a cascade, in the cascade's texture space: toward points of the light's disc
-// (a Vogel spiral, rotated per pixel and frame)
-void stSunRays(mat4 m, vec3 L, float theta, out vec4 ds[ST_RAYS])
+// (a Vogel spiral, rotated per pixel and frame; half_l is floored to at least ~1.25 texels over the march reach
+// so tiny moonlight/sun discs filter smoothly across texel boundaries instead of exposing raw binary squares)
+void stSunRays(mat4 m, vec3 L, float half_l, float theta, out vec4 ds[ST_RAYS])
 {
     vec3 t1 = normalize(cross(L, abs(L.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0)));
     vec3 t2 = cross(L, t1);
-    float h = 0.5 * shadow_light_size;
     for (int k = 0; k < ST_RAYS; ++k)
     {
         float r = sqrt((float(k) + 0.5) / float(ST_RAYS));
         float phi = float(k) * ST_GOLDEN + theta;
-        ds[k] = m * vec4(L + (h * r * cos(phi)) * t1 + (h * r * sin(phi)) * t2, 0.0);
+        ds[k] = m * vec4(L + (half_l * r * cos(phi)) * t1 + (half_l * r * sin(phi)) * t2, 0.0);
     }
 }
 
@@ -190,13 +190,13 @@ float stCascade(sampler2D map, int j, vec3 spos, vec3 ng, float sin_theta, vec3 
     float rp_max = shadowWorldBias(texel_m, s_z, SHADOW_PLANE_BIAS_MAX_TEXELS);
     vec4 s0 = m * vec4(shadowNormalOffsetPos(spos, ng, sin_theta, texel_m), 1.0);
     vec2 grad = shadowPlaneGradient(m, ng);
-    vec4 ds[ST_RAYS];
-    stSunRays(m, L, 6.28318531 * nz.x, ds);
     // the reach of the march: 4, 8, 16 and 32 m, and no farther than a ray can wander from the
     // casters the cull guard keeps (the footprint) at the disc's angular radius
     float reach = j == 0 ? 4.0 : j == 1 ? 8.0 : j == 2 ? 16.0 : 32.0;
-    float half_l = max(0.5 * shadow_light_size, 1.0e-6);
+    float half_l = max(0.5 * shadow_light_size, 1.25 * texel_m / reach);
     float t_max = min(reach, SHADOW_FOOTPRINT_M / half_l);
+    vec4 ds[ST_RAYS];
+    stSunRays(m, L, half_l, 6.28318531 * nz.x, ds);
     int steps = clamp(int(ceil(t_max * half_l / texel_m)), 2, ST_STEPS_MAX);
     return stMarch(map, shadow_res, s0, grad, z_bias, rp_max, ds, t_max, steps, nz.y);
 }
