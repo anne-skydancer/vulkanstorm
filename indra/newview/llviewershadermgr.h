@@ -280,6 +280,14 @@ extern LLGLSLShader         gExposureProgram;
 extern LLGLSLShader         gExposureProgramNoFade;
 extern LLGLSLShader         gLuminanceProgram;
 extern LLGLSLShader         gCloudShadowMapProgram; // <Vulkanstorm/> stage L2
+// <Vulkanstorm> stage L7: the volumetric clouds (llvolumetricclouds.cpp)
+extern LLGLSLShader         gCloudsVolWeatherProgram;
+extern LLGLSLShader         gCloudsVolTraceProgram;
+extern LLGLSLShader         gCloudsVolStillProgram;
+extern LLGLSLShader         gCloudsVolReconProgram;
+extern LLGLSLShader         gCloudsVolCompositeProgram;
+extern LLGLSLShader         gCloudShadowVolProgram;
+// </Vulkanstorm>
 extern LLGLSLShader         gDeferredAvatarShadowProgram;
 extern LLGLSLShader         gDeferredAvatarAlphaShadowProgram;
 extern LLGLSLShader         gDeferredAvatarAlphaMaskShadowProgram;
