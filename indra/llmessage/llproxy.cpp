@@ -484,7 +484,7 @@ static constexpr S32 PROXY_EXCHANGE_TIMEOUT_US = 100000; // 100 ms
 /**
  * @brief Send one TCP packet and receive one in return.
  *
- * This operation is done synchronously with a 100ms timeout. Therefore, it should not be used when a blocking
+ * This operation is done synchronously with a timeout of PROXY_EXCHANGE_TIMEOUT_US (100 ms). Therefore, it should not be used when a blocking
  * operation would impact the operation of the viewer.
  *
  * @param handle_ptr    Pointer to a connected LLSocket of type STREAM_TCP.
@@ -522,8 +522,8 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
     if (APR_SUCCESS == rv)
     {
         // A TCP read can return part of the reply; the caller reads every byte of its reply
-        // structure, so keep reading until the whole reply is in. The whole reply has the 100 ms
-        // of the timeout set above, not each read, so a proxy that sends a byte at a time cannot
+        // structure, so keep reading until the whole reply is in. The whole reply has the
+        // PROXY_EXCHANGE_TIMEOUT_US of the timeout set above, not each read, so a proxy that sends a byte at a time cannot
         // hold the thread longer. A reply that stops short is an error: its missing part would
         // be stack bytes.
         expected_len = maxinlen;
