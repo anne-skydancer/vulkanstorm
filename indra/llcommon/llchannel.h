@@ -79,10 +79,10 @@ public:
             {
                 waiter->mValue.emplace(std::move(value));
                 waiter->mStatus = ChannelStatus::success;
-                // Wake under the lock: the waiter's destructor unlinks under it, so a task destroyed meanwhile cannot
-                // forget() before this wake has queued its handle, and the queued entry is always found and cancelled.
-                // Lock order is Channel::mMutex then Executor's mRemoteMutex, which never takes a channel lock.
-                waiter->wakeup().wake();
+                const Wakeup wakeup = waiter->wakeup();
+                lock.unlock();
+                // the task resumes only through this wake: the waiter is not touched after the unlock
+                wakeup.wake();
                 return ChannelStatus::success;
             }
         }
@@ -97,21 +97,28 @@ public:
     /// No more pushes; every waiting consumer wakes with closed. Queued values stay poppable. Any thread.
     void close()
     {
-        // Claim and wake under the lock, as try_push does, in the order they waited: a waiter still in the list
-        // cannot be destroyed (its destructor and await_resume take this lock to unlink), and a destroyed task's
-        // forget() runs after the wake has queued its handle.
-        std::scoped_lock lock(mMutex);
-        mClosed = true;
-        for (Waiter* waiter : mWaiters)
+        std::vector<Wakeup> wakeups;
         {
-            waiter->mLinked = false;
-            if (waiter->mClaim.claim())
+            // Claim under the lock, as try_push does: a waiter still in the list cannot be destroyed (its destructor
+            // and await_resume take this lock to unlink), even when its timer wins the claim and its task resumes.
+            std::scoped_lock lock(mMutex);
+            mClosed = true;
+            for (Waiter* waiter : mWaiters)
             {
-                waiter->mStatus = ChannelStatus::closed;
-                waiter->wakeup().wake();
+                waiter->mLinked = false;
+                if (waiter->mClaim.claim())
+                {
+                    waiter->mStatus = ChannelStatus::closed;
+                    wakeups.push_back(waiter->wakeup());
+                }
             }
+            mWaiters.clear();
         }
-        mWaiters.clear();
+        // wake outside the lock, in the order they waited; a winner resumes only through its wake
+        for (const Wakeup& wakeup : wakeups)
+        {
+            wakeup.wake();
+        }
     }
 
     /// What co_await channel.pop_wait_for(...) gives: the status, and the value when it is success.
@@ -139,17 +146,18 @@ public:
         ~Waiter()
         {
             // destroyed while waiting (shutdown, or a discarded Task): leave the channel and the executor
-            if (mExecutor && mTimer)
+            if (mExecutor)
             {
-                mExecutor->cancelTimer(*mTimer);
+                if (mTimer)
+                {
+                    mExecutor->cancelTimer(*mTimer);
+                }
+                if (mHandle && ! mResumed)
+                {
+                    mExecutor->forget(mHandle);
+                }
             }
-            // Unlink first, under the channel's lock: a producer that claimed this waiter has finished its wake by
-            // then, and none can claim it afterwards. Only then is forget() certain to find the queued handle.
             unlink();
-            if (mExecutor && mHandle && ! mResumed)
-            {
-                mExecutor->forget(mHandle);
-            }
         }
 
         bool await_ready() const noexcept { return false; }
