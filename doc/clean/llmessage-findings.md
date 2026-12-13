@@ -159,6 +159,73 @@ For part 2 (style): the library still has `NULL`, `typedef`, `strcpy`/`sprintf`/
 (`LLMsgBlkData::~LLMsgBlkData` deletes each variable's data explicitly because the copy constructor copies the pointer).
 The server-side handlers of the Noted list are candidates for the dead-code pass, to be proven unreachable by name first.
 
+## Part 2: style
+
+Part 2 follows `doc/clean/plan.md`: one `(style)` commit per clang-tidy family, each made by the clang-tidy fix-it and
+applied only where the Linux analysis run reports the finding (the fix-its were generated with an MSVC-flag compile of
+the library and filtered to the Linux findings, so no Windows-only line is edited). The codegen job proved all twelve
+`(style)` commits identical in the compiled configuration (Linux, GCC, `LL_RELEASE_FOR_DOWNLOAD`, 73 objects).
+
+Applied, with the clang-tidy count before and after (1749 after part 1, 645 after part 2):
+
+| family | before | after | commit |
+|---|---|---|---|
+| `modernize-use-nullptr` | 329 | 3 | e0392268010 |
+| `modernize-use-using` | 142 | 0 | 61b21db5aa4 |
+| `modernize-use-auto` | 258 | 23 | 3b290de558b |
+| `modernize-return-braced-init-list` | 18 | 2 | 3d43a340361 |
+| `modernize-redundant-void-arg` | 14 | 0 | 27e1995ba4a, 835a3f31787 (six `( )` that the fix-it left with a space) |
+| `modernize-use-bool-literals` | 6 | 0 | a9bd435aa2f |
+| `modernize-raw-string-literal` | 4 | 0 | 7809558a190 |
+| `modernize-use-override` | 397 | 0 | 3428a5727f9 |
+| `modernize-use-default-member-init` | 120 | 113 | 16da1bceda8, 70f350159bf |
+| `modernize-use-equals-default` | 66 | 67 | 84787ab1f59 (see below) |
+
+The findings left in the nullptr, auto and braced-init-list families (3, 23 and 2) are in code the fix-it run did not
+fix: a second fix-it pass over the tree produced edits only inside Windows macro expansions (a broken `nullptrptr`),
+which were discarded. They stay for a hand pass.
+
+How the numbers moved where they did not simply fall:
+
+- `modernize-use-default-member-init`: the use-nullptr commit turned `m(NULL)` into `m(nullptr)` in constructor
+  initialiser lists, and the check now saw 36 more members it could give a default member initialiser (120 -> 156). Those
+  36 are fixed in 16da1bceda8 (the replacement is `{nullptr}`; the whitespace the fix-it leaves is cleaned by hand), and
+  70f350159bf drops the two copy-constructor initialisers of `LLXORCipher` that this made redundant. What remains (113) is
+  the original findings, for part 1b.
+- `modernize-use-equals-default` 66 -> 67: three constructors that the default member initialisers left empty are
+  `= default` now (84787ab1f59), and the fourth, `LLHTTPPipe::Response` in `lliohttpserver.cpp`, is flagged but left as it
+  is. `= default` makes `new Response()` value-initialise, which zero-fills the object first; the codegen check showed
+  `LLHTTPPipe::Response::create()` compiling differently, so a comment records why (8698005be8f). The finding goes to
+  part 1b with the rest of the family.
+- `modernize-macro-to-enum` 4 -> 46: all 42 new findings are in `llproxy.h`, which this pull request does not touch.
+  The check drops a candidate macro when a top-level declaration's source range covers it. `llproxy.cpp` had
+  `LLProxy* LLProxy::sProxyInstance = NULL;`, a declaration that ends in a macro expansion, and the range of such a
+  declaration swallows every header macro of the translation unit. The use-nullptr commit removed the expansion, so 42
+  real findings that were hidden appeared (a five-line repro: a header with `#define A 1` and a `.cpp` with
+  `int *p = NULL;` gives 0 findings, with `= nullptr;` gives 3). They go to part 1b with the rest of the family, and
+  `doc/clean/analysis.md` notes that the counts can move like this with no real change.
+
+Untagged commits: the proxy exchange timeout in `llproxy.cpp` (the 100000 microseconds of `setBlocking()` and of the
+reply deadline) is one named constant `PROXY_EXCHANGE_TIMEOUT_US` (e3485517417), the second copy of the "gMessageSystem
+is not set in a reader used on its own" comment in `lltemplatemessagereader.cpp` points at the first, two comments in
+`llproxy.cpp` name the constant instead of "100 ms" (e10d03a77e6), and the `Response` comment above.
+
+Skipped, and why:
+
+- Part 1 (#649) landed without the fix-it families. `modernize-use-override` is in this pull request. The families that
+  can change code or need a read go to a separate "part 1b" pull request, planned after this one:
+  `performance-unnecessary-value-param` (97), `modernize-use-equals-default` (67), `modernize-loop-convert` (36),
+  `modernize-avoid-bind` (35), `modernize-use-ranges` (24), `modernize-pass-by-value` (10), the rest of
+  `modernize-use-default-member-init` (113) and `modernize-macro-to-enum` (46).
+- `modernize-use-starts-ends-with`, `performance-faster-string-find`: they change the compiled code.
+- `modernize-use-designated-initializers`: no fix-it.
+- `modernize-deprecated-headers` (2, `errno.h`): the check offers no fix-it here.
+- Findings that sit only in other libraries' headers: not edited.
+
+Left for the API and dead-code pass, as part 1 recorded: the `LLMsgVarData` copy-and-delete ownership scheme, the
+`strcpy`/`sprintf`/`sscanf` calls of the legacy packers (the `/*Flawfinder: ignore*/` comments) and the C-style casts of
+the message buffer, and the server-side handlers of the Noted list. They change behaviour or ownership.
+
 ## Analysis
 
-The Analysis CI ran on this branch (run on the pull request, commit 4de150b): AddressSanitizer, UBSan and LeakSanitizer found nothing (0) and ThreadSanitizer found nothing (0), with all test binaries of the library running (the new `llmessage_safety` group and the LLNameValue test 16 included). clang-tidy reports 1749 findings and MSVC /analyze 60; these are style and modernisation findings for part 2 and are not bugs found here. The baseline `.github/analysis/baseline/llmessage.json` holds those counts (nothing for the two sanitizers), so later changes can only lower them. No TSan suppressions are needed.
+The Analysis CI ran on this branch (run on the pull request, commit 4de150b): AddressSanitizer, UBSan and LeakSanitizer found nothing (0) and ThreadSanitizer found nothing (0), with all test binaries of the library running (the new `llmessage_safety` group and the LLNameValue test 16 included). clang-tidy reports 1749 findings after part 1 and MSVC /analyze 60; these are style and modernisation findings for part 2 and are not bugs found here. After part 2 clang-tidy reports 645 (MSVC 60, ASan 0, TSan 0). The baseline `.github/analysis/baseline/llmessage.json` holds the part 2 counts (nothing for the two sanitizers), so later changes can only lower them. No TSan suppressions are needed.
