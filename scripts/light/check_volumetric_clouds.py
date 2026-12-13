@@ -18,7 +18,8 @@ viewer launch. Windows, an OpenGL 4.6 driver.
 5. Checks the shader's light inputs (cv_light_inputs) against their C++ twin (LLCloudscape::cloud_light), 24 skies,
    classic mode's scale included.
 6. Checks that a low sun keeps the shadow of a closed deck on the ground (the shadow map follows a sun under about 2.9
-   degrees as if at that elevation, so its samples stay inside the band).
+   degrees as if at that elevation), also with the deck lifted to 7-8.2 km, where the shadow march must follow the
+   planet's curve to stay inside the band.
 
 Environment: CLOUD_CHECK_NOISE (path), CLOUD_CHECK_SIZES (default "1920x1080,2560x1440"), CLOUD_CHECK_FRAMES (20).
 """
@@ -565,6 +566,17 @@ for name, cov, scale, var, dens, det, _ac in PRESETS:
             lp = read(smap, 512, 512); mean_beam = sum(lp[i] for i in range(0, 512 * 512 * 4, 4)) / (512 * 512)
             check(mean_beam < 0.5, f'overcast, the sun {elevation} degrees up: the deck still shadows the ground (mean beam {mean_beam:.3f})')
             print(f'shadow map, overcast, sun {elevation:4.1f} degrees up: mean beam {mean_beam:.3f}', flush=True)
+        # the same deck lifted to 7-8.2 km (a cirrostratus height): under a low light its crossing is 140-160 km away,
+        # where the planet's curve puts flat-ground samples 1.5-2 km above the band; the march must follow the curve
+        high = dict(sc, bands=[dict(sc['bands'][0], base=7.0, top=8.2)] + sc['bands'][1:])
+        for elevation in (5.0, 2.0, 0.5):
+            el = math.radians(elevation); low = (math.cos(el), math.sin(el), 0.0)
+            p = progs['shadow']; use(p); bindfbo(FB, sfbo); viewport(0, 0, 512, 512); band_uniforms(p, high); bind_noise(wtex)
+            u4f(L(p, 'cvs_map'), -2.048, -2.048, 4.096, 0); u4f(L(p, 'cvs_light'), *low, 0); u4f(L(p, 'ctm_optics'), 7.6, 1 - 0.85 ** 2, 0.75 * 0.15, 1 / 255.0)
+            draw(4, 0, 3); finish()
+            lp = read(smap, 512, 512); mean_beam = sum(lp[i] for i in range(0, 512 * 512 * 4, 4)) / (512 * 512)
+            check(mean_beam < 0.5, f'overcast at 7-8.2 km, the sun {elevation} degrees up: the deck still shadows the ground (mean beam {mean_beam:.3f})')
+            print(f'shadow map, overcast at 7-8.2 km, sun {elevation:4.1f} degrees up: mean beam {mean_beam:.3f}', flush=True)
     sp = read(smap, 512, 512); r = [sp[i] for i in range(0, 512 * 512 * 4, 4)]; g = [sp[i + 1] for i in range(0, 512 * 512 * 4, 4)]
     check(all(0.0 <= v <= 1.0 for v in r) and all(v >= 0.0 for v in g) and all(a + b <= 1.0 + 2.0 / 255 for a, b in zip(r, g)),
           f'{name}: the shadow map adds no light')
