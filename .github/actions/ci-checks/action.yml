@@ -228,3 +228,7 @@ runs:
       shell: bash
       if: github.ref == 'refs/heads/vkstorm-release' || github.base_ref == 'vkstorm-release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/vkstorm-canary' && inputs.publish == 'true')
       run: python3 scripts/tests/check_release_hooks.py
+    # also here, not only in Check PR: a fix committed straight to a line has no pull request
+    - name: Viewer XML is well-formed
+      shell: bash
+      run: python3 scripts/tests/ci_xui_wellformed.py

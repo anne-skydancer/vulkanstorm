@@ -63,6 +63,8 @@ jobs:
           fi
       - name: PR readiness verdict
         run: python3 scripts/tests/ci_pr_readiness_test.py
+      - name: XML well-formedness checker
+        run: python3 scripts/tests/ci_xui_wellformed.py --selftest
       - name: Analysis workflow helper
         run: |
           python3 scripts/tests/ci_analysis_test.py
