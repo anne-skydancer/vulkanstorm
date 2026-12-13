@@ -41,6 +41,7 @@ and the clean code is tested in world once, when the whole pass is done.
 | `llinventory.cpp` `LLInventoryCategory::importLLSD` | The "favorite" branch was a separate `if` without a return, so it fell through and reported the label as unknown. | Part of the `else if` chain, returning true. Test 29. |
 | `llsettingsdaycycle.cpp` `moveTrackKeyframe` | Stored the keyframe at the clamped and at the given position, so a move outside 0..1 left a keyframe outside the day. | Only the clamped one. Test 30. |
 | `llsettingsdaycycle.cpp` `defaults` | Built eight frames per track but kept only the last keyframe. Its one caller (the legacy preset import) replaces name, tracks and frames, so nothing showed. | Builds what it describes: one water and one sky frame at 0, once. |
+| `llsettingsdaycycle.cpp` `setSettingsFrames` (owner's audit) | A track's 100 % keyframe read before its 0 % keyframe was kept at 0.0 (to be moved to the end later). When the real 0 % keyframe then arrived, the code logged that the 100 % frame was dropped but left it in the track, so with `validate_frames` (`LLSettingsVODay::buildFromLegacyMessage`) it collided with the 0 % keyframe and moved it forward. | The stored 100 % frame is erased when the 0 % frame arrives. Test 86. |
 
 ## Cost
 

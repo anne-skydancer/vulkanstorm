@@ -301,6 +301,9 @@ bool LLSettingsDay::initialize(bool validate_frames)
                     {
                         continue;
                     }
+                    // the stored frame came from 100 %: remove it, or validation below finds it at 0 % and shifts
+                    // the real 0 % frame forward
+                    mDayTracks[i].erase(0.0f);
                 }
                 if (keyframe == 0.0f)
                 {
