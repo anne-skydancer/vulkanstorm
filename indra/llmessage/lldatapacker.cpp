@@ -1585,22 +1585,37 @@ bool LLDataPackerAsciiBuffer::getValueStr(const char *name, char *out_value, S32
     keyword[0] = '\0';
     value[0] = '\0';
 
-    // Nothing left: the cursor would be past the end of the text (the terminating NUL), and the
-    // reads below would go on into whatever follows the buffer.
-    if (mWriteEnabled && getCurrentSize() >= mBufferSize)
+    // The text ends at the end of the buffer or at the first NUL. A packer without a buffer
+    // (the size-counting one) has nothing to read.
+    const S32 remaining = mCurBufferp ? mBufferSize - (S32)(mCurBufferp - mBufferp) : 0;
+    if (remaining <= 0 || *mCurBufferp == '\0')
     {
         LL_WARNS() << "Data packer ran out of data looking for " << name << LL_ENDL;
         return false;
     }
 
+    // One line: up to the '\n', the NUL or the end of the buffer, whichever comes first.
+    S32 line_len = (S32)strnlen(mCurBufferp, remaining);
+    if (const char* eol = (const char*)memchr(mCurBufferp, '\n', line_len))
+    {
+        line_len = (S32)(eol - mCurBufferp);
+    }
+
+    // The line is read in full, so the next field starts after it, but only the first
+    // DP_BUFSIZE - 1 characters of it are kept.
+    const S32 copy_len = llmin(line_len, (S32)DP_BUFSIZE - 1);
+    memcpy(buffer, mCurBufferp, copy_len);  /* Flawfinder: ignore */
+    buffer[copy_len] = '\0';
+    mCurBufferp += line_len;
+    if (line_len < remaining && *mCurBufferp == '\n')
+    {
+        ++mCurBufferp;  // skip the \n
+    }
+
     if (mIncludeNames)
     {
         // Read both the name and the value, and validate the name.
-        sscanf(mCurBufferp, "%511[^\n]", buffer);
-        // Skip the \n
-        mCurBufferp += (S32)strlen(buffer) + 1; /* Flawfinder: ignore */
-
-        sscanf(buffer, "%511s %511[^\n]", keyword, value);  /* Flawfinder: ignore */
+        sscanf(buffer, "%511s %511[^\n]", keyword, value); /* Flawfinder: ignore */
 
         if (strcmp(keyword, name))
         {
@@ -1611,9 +1626,7 @@ bool LLDataPackerAsciiBuffer::getValueStr(const char *name, char *out_value, S32
     else
     {
         // Just the value exists
-        sscanf(mCurBufferp, "%511[^\n]", value);
-        // Skip the \n
-        mCurBufferp += (S32)strlen(value) + 1;  /* Flawfinder: ignore */
+        memcpy(value, buffer, copy_len + 1);    /* Flawfinder: ignore */
     }
 
     S32 in_value_len = (S32)strlen(value)+1;    /* Flawfinder: ignore */
