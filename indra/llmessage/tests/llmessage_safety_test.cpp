@@ -449,7 +449,9 @@ namespace tut
                 std::string str;
                 S32 number = 0;
                 ensure("the long line is read", dp.unpackString(str, "s"));
-                ensure_equals("cut to 511 characters", str.size(), (size_t)(names ? 509 : 511));
+                const size_t expected_len = names ? 509 : 511;
+                ensure_equals("cut to 511 characters", str.size(), expected_len);
+                ensure("and the content is kept", str == std::string(expected_len, 'x'));
                 ensure("the field after it is read", dp.unpackS32(number, "n"));
                 ensure_equals("and has the right value", number, 42);
             }
@@ -516,6 +518,56 @@ namespace tut
                 ensure("the next field is read", wrong.unpackU32(u, "u"));
                 ensure_equals("with its value", u, 4000000000u);
             }
+        }
+    }
+
+    // An empty string as the last field before the NUL, a CRLF line that keeps its '\r', and a
+    // NUL in the middle of the text that ends it.
+    template<> template<>
+    void llmessage_safety_object_t::test<15>()
+    {
+        for (int names = 0; names < 2; ++names)
+        {
+            // empty last field
+            const char text[] = "x\t1\ne\t\n";
+            const char textNoNames[] = "1\n\n";
+            const char* src = names ? text : textNoNames;
+            std::vector<char> buf(src, src + strlen(src) + 1);
+            LLDataPackerAsciiBuffer dp(buf.data(), (S32)buf.size());
+            dp.setIncludeNames(names != 0);
+            S32 n = 0;
+            std::string e = "unset";
+            ensure("the first field", dp.unpackS32(n, "x"));
+            ensure("an empty last field is read", dp.unpackString(e, "e"));
+            ensure("and it is empty", e.empty());
+            ensure("then the text ends", !dp.unpackString(e, "f"));
+
+            // CRLF: the value keeps the '\r'
+            const char crlf[] = "s\thello\r\nt\tworld\r\n";
+            const char crlfNoNames[] = "hello\r\nworld\r\n";
+            src = names ? crlf : crlfNoNames;
+            std::vector<char> buf2(src, src + strlen(src) + 1);
+            LLDataPackerAsciiBuffer dp2(buf2.data(), (S32)buf2.size());
+            dp2.setIncludeNames(names != 0);
+            std::string a, b;
+            ensure("crlf first", dp2.unpackString(a, "s"));
+            ensure("crlf second", dp2.unpackString(b, "t"));
+            ensure_equals("the \\r is kept", a, std::string("hello\r"));
+            ensure_equals("the \\r is kept (second)", b, std::string("world\r"));
+
+            // an embedded NUL ends the text
+            const char nul[] = "s\t1\nt\t2\0u\t3\n";
+            const char nulNoNames[] = "1\n2\0" "3\n";
+            std::vector<char> buf3;
+            if (names) buf3.assign(nul, nul + sizeof(nul)); else buf3.assign(nulNoNames, nulNoNames + sizeof(nulNoNames));
+            LLDataPackerAsciiBuffer dp3(buf3.data(), (S32)buf3.size());
+            dp3.setIncludeNames(names != 0);
+            S32 x = 0, y = 0, z = -1;
+            ensure("before the NUL", dp3.unpackS32(x, "s"));
+            ensure("up to the NUL", dp3.unpackS32(y, "t"));
+            ensure_equals("value", y, 2);
+            ensure("not past the NUL", !dp3.unpackS32(z, "u"));
+            ensure_equals("untouched", z, -1);
         }
     }
 }

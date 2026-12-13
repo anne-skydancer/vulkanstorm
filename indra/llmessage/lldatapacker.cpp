@@ -1595,11 +1595,10 @@ bool LLDataPackerAsciiBuffer::getValueStr(const char *name, char *out_value, S32
     }
 
     // One line: up to the '\n', the NUL or the end of the buffer, whichever comes first.
-    S32 line_len = (S32)strnlen(mCurBufferp, remaining);
-    if (const char* eol = (const char*)memchr(mCurBufferp, '\n', line_len))
-    {
-        line_len = (S32)(eol - mCurBufferp);
-    }
+    // The newline is looked for first, so that the scan for a NUL stays inside the line.
+    const char* eol = (const char*)memchr(mCurBufferp, '\n', remaining);
+    S32 line_len = eol ? (S32)(eol - mCurBufferp) : remaining;
+    line_len = (S32)strnlen(mCurBufferp, line_len);
 
     // The line is read in full, so the next field starts after it, but only the first
     // DP_BUFSIZE - 1 characters of it are kept.
