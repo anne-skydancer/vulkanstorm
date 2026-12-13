@@ -61,8 +61,8 @@ void LLMessageThrottle::pruneEntries()
         message_list_t* message_list = &(mMessageList[cat]);
 
         // Use a reverse iterator, since entries on the back will be the oldest.
-        message_list_reverse_iterator_t r_iterator  = message_list->rbegin();
-        message_list_reverse_iterator_t r_last      = message_list->rend();
+        auto r_iterator  = message_list->rbegin();
+        auto r_last      = message_list->rend();
 
         // Look for the first entry younger than the maximum age.
         F32 max_age = (F32)MAX_MESSAGE_AGE[cat];
@@ -108,7 +108,7 @@ bool LLMessageThrottle::addViewerAlert(const LLUUID& to, const std::string& mesg
     LLMessageThrottleEntry entry(hash, LLFrameTimer::getTotalTime());
 
     // Check if this message is already in the list.
-    message_list_iterator_t found = std::search_n(message_list->begin(), message_list->end(),
+    auto found = std::search_n(message_list->begin(), message_list->end(),
                                                   1, entry, eq_message_throttle_entry);
     if (found == message_list->end())
     {
@@ -136,7 +136,7 @@ bool LLMessageThrottle::addAgentAlert(const LLUUID& agent, const LLUUID& task, c
     LLMessageThrottleEntry entry(hash, LLFrameTimer::getTotalTime());
 
     // Check if this message is already in the list.
-    message_list_iterator_t found = std::search_n(message_list->begin(), message_list->end(),
+    auto found = std::search_n(message_list->begin(), message_list->end(),
                                                   1, entry, eq_message_throttle_entry);
     if (found == message_list->end())
     {

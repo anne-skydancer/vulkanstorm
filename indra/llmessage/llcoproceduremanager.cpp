@@ -168,7 +168,7 @@ LLCoprocedureManager::~LLCoprocedureManager()
 
 void LLCoprocedureManager::initializePool(const std::string &poolName, size_t queue_size)
 {
-    poolMap_t::iterator it = mPoolMap.find(poolName);
+    auto it = mPoolMap.find(poolName);
 
     if (it != mPoolMap.end())
     {
@@ -217,7 +217,7 @@ LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const s
 {
     // Attempt to find the pool and enqueue the procedure.  If the pool does
     // not exist, create it.
-    poolMap_t::iterator it = mPoolMap.find(pool);
+    auto it = mPoolMap.find(pool);
 
     if (it == mPoolMap.end())
     {
@@ -257,7 +257,7 @@ size_t LLCoprocedureManager::countPending() const
 
 size_t LLCoprocedureManager::countPending(const std::string &pool) const
 {
-    poolMap_t::const_iterator it = mPoolMap.find(pool);
+    auto it = mPoolMap.find(pool);
 
     if (it == mPoolMap.end())
         return 0;
@@ -267,7 +267,7 @@ size_t LLCoprocedureManager::countPending(const std::string &pool) const
 size_t LLCoprocedureManager::countActive() const
 {
     size_t count = 0;
-    for (poolMap_t::const_iterator it = mPoolMap.begin(); it != mPoolMap.end(); ++it)
+    for (auto it = mPoolMap.begin(); it != mPoolMap.end(); ++it)
     {
         count += it->second->countActive();
     }
@@ -276,7 +276,7 @@ size_t LLCoprocedureManager::countActive() const
 
 size_t LLCoprocedureManager::countActive(const std::string &pool) const
 {
-    poolMap_t::const_iterator it = mPoolMap.find(pool);
+    auto it = mPoolMap.find(pool);
 
     if (it == mPoolMap.end())
     {
@@ -297,7 +297,7 @@ size_t LLCoprocedureManager::count() const
 
 size_t LLCoprocedureManager::count(const std::string &pool) const
 {
-    poolMap_t::const_iterator it = mPoolMap.find(pool);
+    auto it = mPoolMap.find(pool);
 
     if (it == mPoolMap.end())
         return 0;
@@ -314,7 +314,7 @@ void LLCoprocedureManager::close()
 
 void LLCoprocedureManager::close(const std::string &pool)
 {
-    poolMap_t::iterator it = mPoolMap.find(pool);
+    auto it = mPoolMap.find(pool);
     if (it != mPoolMap.end())
     {
         it->second->close();

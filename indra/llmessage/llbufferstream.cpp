@@ -62,7 +62,7 @@ int LLBufferStreamBuf::underflow()
 
     LLMutexLock lock(mBuffer->getMutex());
     LLBufferArray::segment_iterator_t iter;
-    LLBufferArray::segment_iterator_t end = mBuffer->endSegment();
+    auto end = mBuffer->endSegment();
     U8* last_pos = (U8*)gptr();
     LLSegment segment;
     if(last_pos)
@@ -214,7 +214,7 @@ int LLBufferStreamBuf::sync()
     {
         LLBufferArray::segment_iterator_t it;
         it = mBuffer->splitAfter(address);
-        LLBufferArray::segment_iterator_t end = mBuffer->endSegment();
+        auto end = mBuffer->endSegment();
         if(it != end)
         {
             ++it;

@@ -237,9 +237,9 @@ void LLSDMessageBuilder::copyFromMessageData(const LLMsgData& data)
 
     // loop through msg blocks to loop through variables, totalling up size
     // data and filling the new (send) message
-    LLMsgData::msg_blk_data_map_t::const_iterator iter =
+    auto iter =
         data.mMemberBlocks.begin();
-    LLMsgData::msg_blk_data_map_t::const_iterator end =
+    auto end =
         data.mMemberBlocks.end();
     for(; iter != end; ++iter)
     {
@@ -259,8 +259,8 @@ void LLSDMessageBuilder::copyFromMessageData(const LLMsgData& data)
         nextBlock(block_name);
 
         // now loop through the variables
-        LLMsgBlkData::msg_var_data_map_t::const_iterator dit = mbci->mMemberVarData.begin();
-        LLMsgBlkData::msg_var_data_map_t::const_iterator dend = mbci->mMemberVarData.end();
+        auto dit = mbci->mMemberVarData.begin();
+        auto dend = mbci->mMemberVarData.end();
 
         for(; dit != dend; ++dit)
         {

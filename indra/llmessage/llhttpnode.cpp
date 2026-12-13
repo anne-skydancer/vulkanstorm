@@ -459,8 +459,8 @@ void LLHTTPRegistrar::buildAllServices(LLHTTPNode& root)
 {
     const FactoryMap& map = factoryMap();
 
-    FactoryMap::const_iterator i = map.begin();
-    FactoryMap::const_iterator end = map.end();
+    auto i = map.begin();
+    auto end = map.end();
     for (; i != end; ++i)
     {
         LL_DEBUGS("AppInit") << "LLHTTPRegistrar::buildAllServices adding node for path "

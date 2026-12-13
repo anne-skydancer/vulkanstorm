@@ -444,7 +444,7 @@ LLIOPipe::EStatus LLIOSocketWriter::process_impl(
     // address.
     buffer->lock();
     LLBufferArray::segment_iterator_t it;
-    LLBufferArray::segment_iterator_t end = buffer->endSegment();
+    auto end = buffer->endSegment();
     LLSegment segment;
     it = buffer->constructSegmentAfter(mLastWritten, segment);
     /*

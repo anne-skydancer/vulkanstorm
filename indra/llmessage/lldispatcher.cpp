@@ -70,7 +70,7 @@ bool LLDispatcher::dispatch(
     const LLUUID& invoice,
     const sparam_t& strings) const
 {
-    dispatch_map_t::const_iterator it = mHandlers.find(name);
+    auto it = mHandlers.find(name);
     if(it != mHandlers.end())
     {
         LLDispatchHandler* func = (*it).second;
@@ -83,7 +83,7 @@ bool LLDispatcher::dispatch(
 LLDispatchHandler* LLDispatcher::addHandler(
     const key_t& name, LLDispatchHandler* func)
 {
-    dispatch_map_t::iterator it = mHandlers.find(name);
+    auto it = mHandlers.find(name);
     LLDispatchHandler* old_handler = nullptr;
     if(it != mHandlers.end())
     {

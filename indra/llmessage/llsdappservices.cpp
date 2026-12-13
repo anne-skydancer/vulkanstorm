@@ -89,8 +89,8 @@ public:
     {
         LLSD result = LLApp::instance()->getOptionData(
             LLApp::PRIORITY_RUNTIME_OVERRIDE);
-        LLSD::map_const_iterator iter = input.beginMap();
-        LLSD::map_const_iterator end = input.endMap();
+        auto iter = input.beginMap();
+        auto end = input.endMap();
         for(; iter != end; ++iter)
         {
             result[(*iter).first] = (*iter).second;

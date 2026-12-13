@@ -201,8 +201,8 @@ bool LLPumpIO::addChain(const chain_t& chain, F32 timeout, bool has_curl_request
 #else
     LL_DEBUGS() << "LLPumpIO::addChain() " << chain[0] <<LL_ENDL;
 #endif
-    chain_t::const_iterator it = chain.begin();
-    chain_t::const_iterator end = chain.end();
+    auto it = chain.begin();
+    auto end = chain.end();
     for(; it != end; ++it)
     {
         link.mPipe = (*it);
@@ -472,9 +472,9 @@ void LLPumpIO::pump(const S32& poll_timeout)
         if(!mClearLocks.empty())
         {
             PUMP_DEBUG;
-            running_chains_t::iterator it = mRunningChains.begin();
-            running_chains_t::iterator end = mRunningChains.end();
-            std::set<S32>::iterator not_cleared = mClearLocks.end();
+            auto it = mRunningChains.begin();
+            auto end = mRunningChains.end();
+            auto not_cleared = mClearLocks.end();
             for(; it != end; ++it)
             {
                 if((*it).mLock && mClearLocks.find((*it).mLock) != not_cleared)
@@ -525,11 +525,11 @@ void LLPumpIO::pump(const S32& poll_timeout)
 
     PUMP_DEBUG;
     // set up for a check to see if each one was signalled
-    signal_client_t::iterator not_signalled = signalled_client.end();
+    auto not_signalled = signalled_client.end();
 
     // Process everything as appropriate
     //LL_DEBUGS() << "Running chain count: " << mRunningChains.size() << LL_ENDL;
-    running_chains_t::iterator run_chain = mRunningChains.begin();
+    auto run_chain = mRunningChains.begin();
     bool process_this_chain = false;
     while( run_chain != mRunningChains.end() )
     {
@@ -752,8 +752,8 @@ void LLPumpIO::callback()
     }
     if(!mCallbacks.empty())
     {
-        callbacks_t::iterator it = mCallbacks.begin();
-        callbacks_t::iterator end = mCallbacks.end();
+        auto it = mCallbacks.begin();
+        auto end = mCallbacks.end();
         for(; it != end; ++it)
         {
             // it's always the first and last time for respone chains
@@ -814,8 +814,8 @@ void LLPumpIO::rebuildPollset()
         mPollset = nullptr;
     }
     U32 size = 0;
-    running_chains_t::iterator run_it = mRunningChains.begin();
-    running_chains_t::iterator run_end = mRunningChains.end();
+    auto run_it = mRunningChains.begin();
+    auto run_end = mRunningChains.end();
     for(; run_it != run_end; ++run_it)
     {
         size += static_cast<U32>((*run_it).mDescriptors.size());
@@ -859,8 +859,8 @@ void LLPumpIO::processChain(LLChainInfo& chain)
 {
     PUMP_DEBUG;
     LLIOPipe::EStatus status = LLIOPipe::STATUS_OK;
-    links_t::iterator it = chain.mHead;
-    links_t::iterator end = chain.mChainLinks.end();
+    auto it = chain.mHead;
+    auto end = chain.mChainLinks.end();
     bool need_process_signaled = false;
     bool keep_going = true;
     do
@@ -1044,7 +1044,7 @@ bool LLPumpIO::isChainExpired(LLChainInfo& chain)
         return false ;
     }
 
-    for(links_t::iterator iter = chain.mChainLinks.begin(); iter != chain.mChainLinks.end(); ++iter)
+    for(auto iter = chain.mChainLinks.begin(); iter != chain.mChainLinks.end(); ++iter)
     {
         if(!(*iter).mPipe->isValid())
         {
@@ -1069,7 +1069,7 @@ bool LLPumpIO::handleChainError(
         rit = links_t::reverse_iterator(chain.mHead + 1);
     }
 
-    links_t::reverse_iterator rend = chain.mChainLinks.rend();
+    auto rend = chain.mChainLinks.rend();
     bool handled = false;
     bool keep_going = true;
     do

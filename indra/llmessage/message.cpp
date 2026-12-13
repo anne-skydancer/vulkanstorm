@@ -322,7 +322,7 @@ void LLMessageSystem::loadTemplateFile(const std::string& filename, bool failure
     LLTemplateParser parsed(tokens);
     mMessageFileVersionNumber = parsed.getVersion();
     S32 count                 = 0;
-    for(LLTemplateParser::message_iterator iter = parsed.getMessagesBegin();
+    for(auto iter = parsed.getMessagesBegin();
         iter != parsed.getMessagesEnd();
         iter++)
     {
@@ -427,7 +427,7 @@ findTemplate(const LLMessageSystem::message_template_name_map_t& templates,
 
 bool LLMessageSystem::isTrustedMessage(const std::string& name) const
 {
-    message_template_name_map_t::const_iterator iter =
+    auto iter =
         findTemplate(mMessageTemplates, name);
     if(iter == mMessageTemplates.end()) {return false;}
     return iter->second->getTrust() == MT_TRUST;
@@ -435,7 +435,7 @@ bool LLMessageSystem::isTrustedMessage(const std::string& name) const
 
 bool LLMessageSystem::isUntrustedMessage(const std::string& name) const
 {
-    message_template_name_map_t::const_iterator iter =
+    auto iter =
         findTemplate(mMessageTemplates, name);
     if(iter == mMessageTemplates.end()) {return false;}
     return iter->second->getTrust() == MT_NOTRUST;
@@ -807,7 +807,7 @@ void LLMessageSystem::processAcks(LockMessageChecker&, F32 collect_time)
         if (!mDenyTrustedCircuitSet.empty())
         {
             LL_INFOS("Messaging") << "Sending queued DenyTrustedCircuit messages." << LL_ENDL;
-            for (host_set_t::iterator hostit = mDenyTrustedCircuitSet.begin(); hostit != mDenyTrustedCircuitSet.end(); ++hostit)
+            for (auto hostit = mDenyTrustedCircuitSet.begin(); hostit != mDenyTrustedCircuitSet.end(); ++hostit)
             {
                 reallySendDenyTrustedCircuit(*hostit);
             }
@@ -978,7 +978,7 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
                 // *FIX We are assuming ATYP is 0x01 (IPv4), not 0x03 (hostname) or 0x04 (IPv6)
                 packet_size -= SOCKS_HEADER_SIZE;
                 memcpy(datap, buffer + SOCKS_HEADER_SIZE, packet_size);
-                proxywrap_t* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
+                auto* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
                 mLastSender.setAddress(header->addr);
                 mLastSender.setPort(ntohs(header->port));
                 mLastReceivingIF = ::get_receiving_interface();
@@ -1025,7 +1025,7 @@ S32 LLMessageSystem::bufferInboundPacket()
             if (packet_size > SOCKS_HEADER_SIZE)
             {
                 // *FIX We are assuming ATYP is 0x01 (IPv4), not 0x03 (hostname) or 0x04 (IPv6)
-                proxywrap_t* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
+                auto* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
                 LLHost sender;
                 sender.setAddress(header->addr);
                 sender.setPort(ntohs(header->port));
@@ -1124,7 +1124,7 @@ bool LLMessageSystem::sendPacketToSocket(const char* datap, S32 data_size, LLHos
 
     char headered_send_buffer[NET_BUFFER_SIZE + SOCKS_HEADER_SIZE];
 
-    proxywrap_t* socks_header = static_cast<proxywrap_t*>(static_cast<void*>(&headered_send_buffer));
+    auto* socks_header = static_cast<proxywrap_t*>(static_cast<void*>(&headered_send_buffer));
     socks_header->rsv   = 0;
     socks_header->addr  = host.getAddress();
     socks_header->port  = htons(host.getPort());
@@ -1560,8 +1560,8 @@ S32 LLMessageSystem::sendMessage(const LLHost &host)
         S32 append_ack_count = llmin(space_left, ack_count);
         const S32 MAX_ACKS = 250;
         append_ack_count = llmin(append_ack_count, MAX_ACKS);
-        std::vector<TPACKETID>::iterator iter = cdp->mAcks.begin();
-        std::vector<TPACKETID>::iterator last = cdp->mAcks.begin();
+        auto iter = cdp->mAcks.begin();
+        auto last = cdp->mAcks.begin();
         last += append_ack_count;
         TPACKETID packet_id;
         for( ; iter != last ; ++iter)
@@ -1885,7 +1885,7 @@ void LLMessageSystem::disableCircuit(const LLHost &host)
     if (code)
     {
         //if (mCircuitCodes.checkKey(code))
-        code_session_map_t::iterator it = mCircuitCodes.find(code);
+        auto it = mCircuitCodes.find(code);
         if(it != mCircuitCodes.end())
         {
             LL_INFOS("Messaging") << "Circuit " << code << " removed from list" << LL_ENDL;
@@ -1894,7 +1894,7 @@ void LLMessageSystem::disableCircuit(const LLHost &host)
         }
 
         U64 ip_port = 0;
-        std::map<U32, U64>::iterator iter = gMessageSystem->mCircuitCodeToIPPort.find(code);
+        auto iter = gMessageSystem->mCircuitCodeToIPPort.find(code);
         if (iter != gMessageSystem->mCircuitCodeToIPPort.end())
         {
             ip_port = iter->second;
@@ -2184,7 +2184,7 @@ bool LLMessageSystem::addCircuitCode(U32 code, const LLUUID& session_id)
         LL_WARNS("Messaging") << "addCircuitCode: zero circuit code" << LL_ENDL;
         return false;
     }
-    code_session_map_t::iterator it = mCircuitCodes.find(code);
+    auto it = mCircuitCodes.find(code);
     if(it == mCircuitCodes.end())
     {
         LL_INFOS("Messaging") << "New circuit code " << code << " added" << LL_ENDL;
@@ -2327,7 +2327,7 @@ void LLMessageSystem::processUseCircuitCode(LLMessageSystem* msg,
                 << msg->getSender() << " for agent " << id << " in session "
                 << session_id << LL_ENDL;
 
-        const LLUseCircuitCodeResponder* responder =
+        const auto* responder =
             (const LLUseCircuitCodeResponder*) user;
         if(responder)
         {
@@ -2432,7 +2432,7 @@ static void check_for_unrecognized_messages(
         const LLSD& map,
         LLMessageSystem::message_template_name_map_t& templates)
 {
-    for (LLSD::map_const_iterator iter = map.beginMap(),
+    for (auto iter = map.beginMap(),
             end = map.endMap();
          iter != end; ++iter)
     {
@@ -2453,7 +2453,7 @@ void LLMessageSystem::setMessageBans(
     LL_DEBUGS("AppInit") << "LLMessageSystem::setMessageBans:" << LL_ENDL;
     bool any_set = false;
 
-    for (message_template_name_map_t::iterator iter = mMessageTemplates.begin(),
+    for (auto iter = mMessageTemplates.begin(),
              end = mMessageTemplates.end();
          iter != end; ++iter)
     {
@@ -3003,7 +3003,7 @@ void LLMessageSystem::resetReceiveCounts()
 {
     mNumMessageCounts = 0;
 
-    for (message_template_name_map_t::iterator iter = mMessageTemplates.begin(),
+    for (auto iter = mMessageTemplates.begin(),
              end = mMessageTemplates.end();
          iter != end; iter++)
     {
@@ -3017,7 +3017,7 @@ void LLMessageSystem::dumpReceiveCounts()
 {
     LLMessageTemplate       *mt;
 
-    for (message_template_name_map_t::iterator iter = mMessageTemplates.begin(),
+    for (auto iter = mMessageTemplates.begin(),
              end = mMessageTemplates.end();
          iter != end; iter++)
     {
@@ -3316,7 +3316,7 @@ void LLMessageSystem::setExceptionFunc(EMessageException e,
                                        msg_exception_callback func,
                                        void* data)
 {
-    callbacks_t::iterator it = mExceptionCallbacks.find(e);
+    auto it = mExceptionCallbacks.find(e);
     if(it != mExceptionCallbacks.end())
     {
         mExceptionCallbacks.erase(it);
@@ -3329,7 +3329,7 @@ void LLMessageSystem::setExceptionFunc(EMessageException e,
 
 bool LLMessageSystem::callExceptionFunc(EMessageException exception)
 {
-    callbacks_t::iterator it = mExceptionCallbacks.find(exception);
+    auto it = mExceptionCallbacks.find(exception);
     if(it == mExceptionCallbacks.end())
     {
         return false;
@@ -3410,9 +3410,9 @@ bool LLMessageSystem::generateDigestForNumberAndUUIDs(
     std::string id1string = id1.asString();
     std::string id2string = id2.asString();
     std::string shared_secret = get_shared_secret();
-    unsigned char * secret = (unsigned char*)shared_secret.c_str();
-    unsigned char * id1str = (unsigned char*)id1string.c_str();
-    unsigned char * id2str = (unsigned char*)id2string.c_str();
+    auto * secret = (unsigned char*)shared_secret.c_str();
+    auto * id1str = (unsigned char*)id1string.c_str();
+    auto * id2str = (unsigned char*)id2string.c_str();
 
     memset(digest, 0, MD5HEX_STR_SIZE);
 
@@ -4349,7 +4349,7 @@ bool LLMessageSystem::checkAllMessages(LockMessageChecker& lmc, S64 frame_count,
 
 void LLMessageSystem::banUdpMessage(const std::string& name)
 {
-    message_template_name_map_t::iterator itt = mMessageTemplates.find(
+    auto itt = mMessageTemplates.find(
         LLMessageStringTable::getInstance()->getString(name.c_str())
         );
     if(itt != mMessageTemplates.end())
