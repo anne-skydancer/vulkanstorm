@@ -100,7 +100,7 @@ private:
         void nullPipe();
 
     private:
-        Response() {} // Must be accessed through LLPointer.
+        Response() = default; // Must be accessed through LLPointer.
         LLHTTPPipe* mPipe{nullptr};
     };
     friend class Response;

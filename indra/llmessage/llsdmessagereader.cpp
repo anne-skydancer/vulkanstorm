@@ -40,9 +40,7 @@
 #include "llquaternion.h"
 #include "v4color.h"
 
-LLSDMessageReader::LLSDMessageReader()
-{
-}
+LLSDMessageReader::LLSDMessageReader() = default;
 
 //virtual
 LLSDMessageReader::~LLSDMessageReader()

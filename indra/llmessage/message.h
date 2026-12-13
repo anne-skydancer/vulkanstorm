@@ -275,7 +275,7 @@ public:
 class LLMessageReaderPointer
 {
 public:
-    LLMessageReaderPointer() {}
+    LLMessageReaderPointer() = default;
     // It is essential that comparison and dereferencing must be fast, which
     // is why we don't check for nullptr when dereferencing.
     LLMessageReader* operator->() const { return mPtr; }

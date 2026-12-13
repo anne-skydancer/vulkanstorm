@@ -56,7 +56,7 @@ public:
     std::string mWildcardKey;
     LLHTTPNode* mParentNode{nullptr};
 
-    Impl() { }
+    Impl() = default;
 
     LLHTTPNode* findNamedChild(const std::string& name) const;
 };
