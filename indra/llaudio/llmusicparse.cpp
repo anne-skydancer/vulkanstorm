@@ -110,7 +110,7 @@ PlaylistKind classifyPlaylist(const std::string& content_type, const std::string
     // An audio type is audio, whatever the URL ends with
     if (type.compare(0, 6, "audio/") == 0 || type == "application/ogg")
     {
-        return PlaylistKind::None;
+        return PlaylistKind::Audio;
     }
     const std::string path = lowerPath(url);
     if (endsWith(path, ".pls"))
@@ -125,7 +125,7 @@ PlaylistKind classifyPlaylist(const std::string& content_type, const std::string
     {
         return PlaylistKind::Hls;
     }
-    return PlaylistKind::None;
+    return PlaylistKind::Audio;
 }
 
 bool looksLikeHls(const std::string& body)

@@ -422,7 +422,7 @@ LLMusicSession::Outcome LLMusicSession::playOnce()
         }
         content_type = source->contentType();
         const llmusic::PlaylistKind kind = llmusic::classifyPlaylist(content_type, url);
-        if (kind == llmusic::PlaylistKind::None)
+        if (kind == llmusic::PlaylistKind::Audio)
         {
             break;
         }
