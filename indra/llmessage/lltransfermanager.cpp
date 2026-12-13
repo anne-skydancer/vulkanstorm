@@ -375,8 +375,17 @@ void LLTransferManager::processTransferInfo(LLMessageSystem *msgp, void **)
                 }
                 else
                 {
-                    // never hand the callback stack bytes that were not received
-                    size = 0;
+                    // Not reachable: a delayed packet is stored only with a size checked against
+                    // MAX_PACKET_DATA_SIZE and with its data. Never hand the callback stack bytes
+                    // that were not received: end the transfer.
+                    llassert(false);
+                    LL_WARNS() << "Delayed packet " << packet_id << " has no usable data in transfer "
+                        << transfer_id << LL_ENDL;
+                    ttp->mDelayedPacketMap.erase(packet_id);
+                    delete packetp;
+                    ttp->abortTransfer();
+                    ttcp->deleteTransfer(ttp);
+                    return;
                 }
             }
             status = packetp->mStatus;
@@ -556,8 +565,17 @@ void LLTransferManager::processTransferPacket(LLMessageSystem *msgp, void **)
                 }
                 else
                 {
-                    // never hand the callback stack bytes that were not received
-                    size = 0;
+                    // Not reachable: a delayed packet is stored only with a size checked against
+                    // MAX_PACKET_DATA_SIZE and with its data. Never hand the callback stack bytes
+                    // that were not received: end the transfer.
+                    llassert(false);
+                    LL_WARNS() << "Delayed packet " << packet_id << " has no usable data in transfer "
+                        << transfer_id << LL_ENDL;
+                    ttp->mDelayedPacketMap.erase(packet_id);
+                    delete packetp;
+                    ttp->abortTransfer();
+                    ttcp->deleteTransfer(ttp);
+                    return;
                 }
             }
             status = packetp->mStatus;
@@ -1279,17 +1297,6 @@ bool LLTransferTarget::addDelayedPacket(
         status,
         datap,
         size);
-
-#ifdef _DEBUG
-    transfer_packet_map::iterator iter = mDelayedPacketMap.find(packet_id);
-    if (iter != mDelayedPacketMap.end())
-    {
-        if (!(iter->second->mSize == size) && !(iter->second->mDatap == datap))
-        {
-            LL_ERRS() << "Packet ALREADY in delayed packet map!" << LL_ENDL;
-        }
-    }
-#endif
 
     mDelayedPacketMap[packet_id] = tpp;
     return true;

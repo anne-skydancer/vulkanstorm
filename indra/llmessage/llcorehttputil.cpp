@@ -852,9 +852,11 @@ LL::Task<LLSD> HttpCoroutineAdapter::postFileAndSuspend(LLCore::HttpRequest::ptr
         // a vector: the buffer is released if write() throws
         const S32 fileSize = llmax(vfile.getSize(), 0);
         std::vector<U8> fileBuffer(fileSize);
-        vfile.read(fileBuffer.data(), fileSize);
-
-        outs.write((char*)fileBuffer.data(), fileSize);
+        if (fileSize > 0)
+        {
+            vfile.read(fileBuffer.data(), fileSize);
+            outs.write((char*)fileBuffer.data(), fileSize);
+        }
     }
 
     co_return co_await postAndSuspend(request, url, fileData, options, headers);

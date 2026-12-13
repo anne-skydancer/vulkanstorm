@@ -323,10 +323,16 @@ S32 LLXfer_File::flush()
                 LL_WARNS("Xfer") << "Non-matching write size, requested " << mBufferLength
                     << " but wrote " << write_size
                     << LL_ENDL;
+                // processEOF() must not rename a temp file that is missing data
+                retval = LL_ERR_CANNOT_OPEN_FILE;
             }
 
 //          LL_INFOS("Xfer") << "******* wrote " << mBufferLength << " bytes of file xfer" << LL_ENDL;
-            fclose(mFp);
+            if (fclose(mFp) != 0)
+            {
+                LL_WARNS("Xfer") << "Could not close " << mTempFilename << LL_ENDL;
+                retval = LL_ERR_CANNOT_OPEN_FILE;
+            }
             mFp = NULL;
 
             mBufferLength = 0;

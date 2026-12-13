@@ -698,9 +698,7 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
                     // The length is the sender's: a field that claims more bytes than the
                     // packet holds is cut to nothing, like a length that does not fit, instead
                     // of being copied from past the end of the receive buffer.
-                    if (tsize != 0
-                        && ((S64) decode_pos > (S64) mReceiveSize
-                            || (S64) tsize > (S64) mReceiveSize - (S64) decode_pos))
+                    if ((S64) tsize > (S64) mReceiveSize - (S64) decode_pos)
                     {
                         logRanOffEndOfPacket(sender, decode_pos, (S32) llmin(tsize, (U32) S32_MAX));
                         tsize = 0;
@@ -752,14 +750,10 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
         // </FS:Beq>
         static LLTimer decode_timer;
 
-        // gMessageSystem is not set in a reader used on its own (the unit tests), and is read
-        // again after the handler, which may change it
-        auto timing_callback = []() -> LLMessageSystem::msg_timing_callback
-        {
-            return gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
-        };
+        // gMessageSystem is not set in a reader used on its own (the unit tests)
+        LLMessageSystem::msg_timing_callback timing_callback = gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
 
-        if(LLMessageReader::getTimeDecodes() || timing_callback())
+        if(LLMessageReader::getTimeDecodes() || timing_callback)
         {
             decode_timer.reset();
         }
@@ -769,13 +763,16 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
             LL_WARNS() << "Message from " << sender << " with no handler function received: " << mCurrentRMessageTemplate->mName << LL_ENDL;
         }
 
-        if(LLMessageReader::getTimeDecodes() || timing_callback())
+        // the handler may have changed the callback
+        timing_callback = gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
+
+        if(LLMessageReader::getTimeDecodes() || timing_callback)
         {
             F32 decode_time = decode_timer.getElapsedTimeF32();
 
-            if (timing_callback())
+            if (timing_callback)
             {
-                (timing_callback())(mCurrentRMessageTemplate->mName,
+                timing_callback(mCurrentRMessageTemplate->mName,
                                 decode_time,
                                 gMessageSystem->getTimingCallbackData());
             }
