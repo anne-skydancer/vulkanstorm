@@ -903,6 +903,12 @@ bool LLDataPackerAsciiBuffer::unpackBinaryData(U8 *value, S32 value_size, S32 &o
     out_size = 0;
     sscanf(valuestr,"%010d", &out_size);
     cur_pos += 11;
+    if (out_size < 0)
+    {
+        LL_WARNS() << "LLDataPackerAsciiBuffer::unpackBinaryData: negative size, aborting!" << LL_ENDL;
+        out_size = 0;
+        return false;
+    }
 
     S32 max_bytes = llmin(out_size, value_size);
     if (max_bytes != out_size)
@@ -1526,7 +1532,7 @@ bool LLDataPackerAsciiBuffer::unpackUUID(LLUUID &value, const char *name)
         return false;
     }
 
-    char tmp_str[64];   /* Flawfinder: ignore */
+    char tmp_str[64] = "";  /* Flawfinder: ignore */
     sscanf(valuestr, "%63s", tmp_str);  /* Flawfinder: ignore */
     value.set(tmp_str);
 
@@ -1713,21 +1719,27 @@ bool LLDataPackerAsciiFile::unpackBinaryData(U8 *value, S32 value_size, S32 &out
     }
 
     char *cur_pos = &valuestr[0];
+    out_size = 0;
     sscanf(valuestr,"%010d", &out_size);
     cur_pos += 11;
+    if (out_size < 0)
+    {
+        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryData: negative size, aborting!" << LL_ENDL;
+        out_size = 0;
+        return false;
+    }
 
     S32 max_bytes = llmin(out_size, value_size);
     if (max_bytes != out_size)
     {
-        LL_WARNS() << "LLDataPackerAsciiBuffer::unpackBinaryData: buffer too small for data, truncating!" << LL_ENDL;
+        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryData: buffer too small for data, truncating!" << LL_ENDL;
     }
-    S32 i;
-    for (i = 0; i < max_bytes; i++)
+    // The count comes from the text: it cannot ask for more bytes than the line holds.
+    if (max_bytes > 0 && !unpackHexBytes(valuestr, cur_pos, value, max_bytes))
     {
-        S32 val;
-        sscanf(cur_pos,"%02x", &val);
-        value[i] = val;
-        cur_pos += 3;
+        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryData: data shorter than its size, aborting!" << LL_ENDL;
+        out_size = 0;
+        return false;
     }
     return true;
 }
@@ -1771,15 +1783,10 @@ bool LLDataPackerAsciiFile::unpackBinaryDataFixed(U8 *value, S32 size, const cha
         return false;
     }
 
-    char *cur_pos = &valuestr[0];
-
-    S32 i;
-    for (i = 0; i < size; i++)
+    if (size > 0 && !unpackHexBytes(valuestr, valuestr, value, size))
     {
-        S32 val;
-        sscanf(cur_pos,"%02x", &val);
-        value[i] = val;
-        cur_pos += 3;
+        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryDataFixed: data shorter than its size, aborting!" << LL_ENDL;
+        return false;
     }
     return success;
 }
@@ -2152,7 +2159,7 @@ bool LLDataPackerAsciiFile::unpackUUID(LLUUID &value, const char *name)
         return false;
     }
 
-    char tmp_str[64]; /*Flawfinder: ignore */
+    char tmp_str[64] = ""; /*Flawfinder: ignore */
     sscanf(valuestr,"%63s",tmp_str);    /* Flawfinder: ignore */
     value.set(tmp_str);
 

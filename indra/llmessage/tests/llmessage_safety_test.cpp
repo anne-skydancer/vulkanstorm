@@ -28,6 +28,8 @@
 #include "llmessagetemplate.h"
 #include "lltemplatemessagereader.h"
 #include "lltransfermanager.h"
+#include "llxfer_vfile.h"
+#include "lldir.h"
 #include "v4coloru.h"
 #include "message.h"
 
@@ -201,6 +203,22 @@ namespace tut
         return buffer;
     }
 
+    // Fills the stack below the caller with a pattern, so that a local that is read before it is
+    // set holds the pattern (and not the zeros a fresh stack page happens to hold).
+#if defined(_MSC_VER)
+    __declspec(noinline)
+#else
+    __attribute__((noinline))
+#endif
+    static void poison_stack()
+    {
+        volatile unsigned char pattern[8192];
+        for (size_t i = 0; i < sizeof(pattern); ++i)
+        {
+            pattern[i] = 0x5a;
+        }
+    }
+
     // Binary data in the text: a count that is more than the line holds fails; a good line reads.
     template<> template<>
     void llmessage_safety_object_t::test<6>()
@@ -226,6 +244,12 @@ namespace tut
         LLDataPackerAsciiBuffer dp4(shortfixed.data(), (S32)shortfixed.size());
         ensure("fixed data that is there", dp4.unpackBinaryDataFixed(out, 2, "d"));
         ensure("fixed bytes", out[0] == 0x01 && out[1] == 0x02);
+
+        std::vector<char> negative = ascii_text("-000000001 01 \n");
+        LLDataPackerAsciiBuffer dp5(negative.data(), (S32)negative.size());
+        out_size = 99;
+        ensure("a negative size is refused", !dp5.unpackBinaryData(out, (S32)sizeof(out), out_size, "d"));
+        ensure_equals("no size is reported for it", out_size, 0);
     }
 
     // The cursor stops at the end of the text.
@@ -237,8 +261,9 @@ namespace tut
         S32 value = 0;
         ensure("first line", dp.unpackS32(value, "v"));
         ensure_equals("first value", value, 5);
-        // the terminator is one more (empty) line
-        dp.unpackS32(value, "v");
+        // the terminator is one more (empty) line: it reads as zero
+        ensure("empty last line", dp.unpackS32(value, "v"));
+        ensure_equals("empty last line is zero", value, 0);
         ensure("no more text", !dp.unpackS32(value, "v"));
         ensure("and again", !dp.unpackS32(value, "v"));
     }
@@ -247,15 +272,24 @@ namespace tut
     template<> template<>
     void llmessage_safety_object_t::test<8>()
     {
-        std::vector<char> text = ascii_text("nonsense\nnonsense\nnonsense\n");
+        std::vector<char> text = ascii_text("nonsense\nnonsense\nnonsense\n   \n");
         LLDataPackerAsciiBuffer dp(text.data(), (S32)text.size());
         U8 u8 = 99;
+        poison_stack();
         ensure("u8 line", dp.unpackU8(u8, "v"));
         ensure_equals("u8 not a number", (S32)u8, 0);
 
         LLColor4U color(1, 2, 3, 4);
+        poison_stack();
         ensure("color line", dp.unpackColor4U(color, "v"));
         ensure("color not numbers", color.mV[0] == 0 && color.mV[1] == 0 && color.mV[2] == 0 && color.mV[3] == 0);
+
+        // a blank line is the null UUID (the text it was read from was not set)
+        LLUUID id;
+        id.generate();
+        poison_stack();
+        ensure("uuid line", dp.unpackUUID(id, "v"));
+        ensure("a blank uuid line is the null id", id.isNull());
     }
 
     // --- LLTransferTarget ------------------------------------------------------------------------
@@ -281,5 +315,55 @@ namespace tut
         ensure("no room for a new one", !target.addDelayedPacket(500, LLTS_OK, data, 4));
         ensure("a packet that is there is replaced", target.addDelayedPacket(7, LLTS_OK, data, 4));
         ensure_equals("still 101 packets", target.delayedCount(), (size_t)101);
+    }
+
+    // --- LLXfer_VFile ----------------------------------------------------------------------------
+
+    // The last part of a download that cannot be written (here the cache directory is not there)
+    // ends the xfer with an error: the temp asset is not renamed into place and the callback does
+    // not get a success.
+    struct TestVFile : public LLXfer_VFile
+    {
+        TestVFile() : LLXfer_VFile(LLUUID::null, LLAssetType::AT_TEXTURE)
+        {
+            mBuffer = new char[4];
+            memset(mBuffer, 1, 4);
+            mBufferLength = 4;
+        }
+        S32 result() const { return mCallbackResult; }
+        U32 getBufferLength() const { return mBufferLength; }
+        void setBufferForTest(U32 length) { mBufferLength = length; }
+    };
+
+    // An LLDir with the delimiter set and no files: the cache path of a file is then "/<hex>/..."
+    // from the root, which is not there.
+    struct TestDir : public LLDir
+    {
+        TestDir() { mDirDelimiter = "/"; }
+        void initAppDirs(const std::string&, const std::string&) override {}
+        U32 countFilesInDir(const std::string&, const std::string&) override { return 0; }
+        bool getNextFileInDir(const std::string&, const std::string&, std::string&) override { return false; }
+        std::string getCurPath() override { return ""; }
+        bool fileExists(const std::string&) const override { return false; }
+        std::string getLLPluginLauncher() override { return ""; }
+        std::string getLLPluginFilename(std::string) override { return ""; }
+    };
+
+    template<> template<>
+    void llmessage_safety_object_t::test<10>()
+    {
+        TestDir dir;
+        LLDir* saved = gDirUtilp;
+        gDirUtilp = &dir;
+        {
+            TestVFile xfer;
+            ensure("flush reports the failed write", xfer.flush() != 0);
+            ensure_equals("the buffer is dropped", xfer.getBufferLength(), 0u);
+
+            xfer.setBufferForTest(4);
+            xfer.processEOF();
+            ensure("the transfer does not end as a success", xfer.result() != 0);
+        }
+        gDirUtilp = saved;
     }
 }
