@@ -83,10 +83,10 @@ const int   RECEIVE_BUFFER_SIZE = 800000;
 
 LLHost get_sender()
 {
-    return LLHost(stSrcAddr.sin_addr.s_addr, ntohs(stSrcAddr.sin_port));
+    return {stSrcAddr.sin_addr.s_addr, ntohs(stSrcAddr.sin_port)};
 }
 
-U32 get_sender_ip(void)
+U32 get_sender_ip()
 {
     return stSrcAddr.sin_addr.s_addr;
 }
@@ -98,10 +98,10 @@ U32 get_sender_port()
 
 LLHost get_receiving_interface()
 {
-    return LLHost(gsnReceivingIFAddr, INVALID_PORT);
+    return {gsnReceivingIFAddr, INVALID_PORT};
 }
 
-U32 get_receiving_interface_ip(void)
+U32 get_receiving_interface_ip()
 {
     return gsnReceivingIFAddr;
 }
@@ -116,7 +116,7 @@ const char* u32_to_ip_string(U32 ip)
     char* result = inet_ntoa(in);
 
     // NULL indicates error in conversion
-    if (result != NULL)
+    if (result != nullptr)
     {
         strncpy( buffer, result, MAXADDRSTR );   /* Flawfinder: ignore */
         buffer[MAXADDRSTR-1] = '\0';
@@ -140,7 +140,7 @@ char *u32_to_ip_string(U32 ip, char *ip_string)
     result = inet_ntoa(in);
 
     // NULL indicates error in conversion
-    if (result != NULL)
+    if (result != nullptr)
     {
         //the function signature needs to change to pass in the lengfth of first and last.
         strcpy(ip_string, result);  /*Flawfinder: ignore*/
@@ -148,7 +148,7 @@ char *u32_to_ip_string(U32 ip, char *ip_string)
     }
     else
     {
-        return NULL;
+        return nullptr;
     }
 }
 

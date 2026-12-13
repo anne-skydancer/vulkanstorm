@@ -209,8 +209,8 @@ protected:
 
     // Callback and data to run in the case of a circuit timeout.
     // Used primarily to try and reconnect to servers if they crash/die.
-    void    (*mTimeoutCallback)(const LLHost &host, void *user_data);
-    void    *mTimeoutUserData;
+    void    (*mTimeoutCallback)(const LLHost &host, void *user_data){nullptr};
+    void    *mTimeoutUserData{nullptr};
 
     bool    mTrusted;                   // Is this circuit trusted?
     bool    mbAllowTimeout;             // Machines can "pause" circuits, forcing them not to be dropped
@@ -233,15 +233,15 @@ protected:
     U32Milliseconds     mPingDelay;             // raw ping delay
     F32Milliseconds     mPingDelayAveraged;     // averaged ping delay (fast attack/slow decay)
 
-    typedef std::map<TPACKETID, U64Microseconds> packet_time_map;
+    using packet_time_map = std::map<TPACKETID, U64Microseconds>;
 
     packet_time_map                         mPotentialLostPackets;
     packet_time_map                         mRecentlyReceivedReliablePackets;
     std::vector<TPACKETID> mAcks;
     F32 mAckCreationTime; // first ack creation time
 
-    typedef std::map<TPACKETID, LLReliablePacket *> reliable_map;
-    typedef reliable_map::iterator                  reliable_iter;
+    using reliable_map = std::map<TPACKETID, LLReliablePacket *>;
+    using reliable_iter = reliable_map::iterator;
 
     reliable_map                            mUnackedPackets;
     reliable_map                            mFinalRetryPackets;
@@ -316,7 +316,7 @@ public:
 
     void            dumpResends();
 
-    typedef std::map<LLHost, LLCircuitData*> circuit_data_map;
+    using circuit_data_map = std::map<LLHost, LLCircuitData*>;
 
     /**
      * @brief This method gets an iterator range starting after key in
@@ -339,14 +339,14 @@ public:
 protected:
     circuit_data_map mCircuitData;
 
-    typedef std::set<LLCircuitData *, LLCircuitData::less> ping_set_t; // Circuits sorted by next ping time
+    using ping_set_t = std::set<LLCircuitData *, LLCircuitData::less>; // Circuits sorted by next ping time
 
     ping_set_t mPingSet;
 
     // This variable points to the last circuit data we found to
     // optimize the many, many times we call findCircuit. This may be
     // set in otherwise const methods, so it is declared mutable.
-    mutable LLCircuitData* mLastCircuit;
+    mutable LLCircuitData* mLastCircuit{nullptr};
 
 private:
     const F32Seconds mHeartbeatInterval;

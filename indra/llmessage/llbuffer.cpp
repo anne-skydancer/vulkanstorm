@@ -42,7 +42,7 @@
  */
 LLSegment::LLSegment() :
     mChannel(0),
-    mData(NULL),
+    mData(nullptr),
     mSize(0)
 {
 }
@@ -97,9 +97,9 @@ bool LLSegment::operator==(const LLSegment& rhs) const
  * LLHeapBuffer
  */
 LLHeapBuffer::LLHeapBuffer() :
-    mBuffer(NULL),
+    mBuffer(nullptr),
     mSize(0),
-    mNextFree(NULL),
+    mNextFree(nullptr),
     mReclaimedBytes(0)
 {
     const S32 DEFAULT_HEAP_BUFFER_SIZE = 16384;
@@ -107,18 +107,18 @@ LLHeapBuffer::LLHeapBuffer() :
 }
 
 LLHeapBuffer::LLHeapBuffer(S32 size) :
-    mBuffer(NULL),
+    mBuffer(nullptr),
     mSize(0),
-    mNextFree(NULL),
+    mNextFree(nullptr),
     mReclaimedBytes(0)
 {
     allocate(size);
 }
 
 LLHeapBuffer::LLHeapBuffer(const U8* src, S32 len) :
-    mBuffer(NULL),
+    mBuffer(nullptr),
     mSize(0),
-    mNextFree(NULL),
+    mNextFree(nullptr),
     mReclaimedBytes(0)
 {
     if((len > 0) && src)
@@ -135,9 +135,9 @@ LLHeapBuffer::LLHeapBuffer(const U8* src, S32 len) :
 LLHeapBuffer::~LLHeapBuffer()
 {
     delete[] mBuffer;
-    mBuffer = NULL;
+    mBuffer = nullptr;
     mSize = 0;
-    mNextFree = NULL;
+    mNextFree = nullptr;
 }
 
 S32 LLHeapBuffer::bytesLeft() const
@@ -219,8 +219,7 @@ void LLHeapBuffer::allocate(S32 size)
  * LLBufferArray
  */
 LLBufferArray::LLBufferArray() :
-    mNextBaseChannel(0),
-    mMutexp(NULL)
+    mNextBaseChannel(0)
 {
 }
 
@@ -274,7 +273,7 @@ void LLBufferArray::setThreaded(bool threaded)
         if(mMutexp)
         {
             delete mMutexp ;
-            mMutexp = NULL ;
+            mMutexp = nullptr ;
         }
     }
 }
@@ -291,8 +290,8 @@ S32 LLBufferArray::capacity() const
     ASSERT_LLBUFFERARRAY_MUTEX_LOCKED();
 
     S32 total = 0;
-    const_buffer_iterator_t iter = mBuffers.begin();
-    const_buffer_iterator_t end = mBuffers.end();
+    auto iter = mBuffers.begin();
+    auto end = mBuffers.end();
     for(; iter != end; ++iter)
     {
         total += (*iter)->capacity();
@@ -353,8 +352,8 @@ LLBufferArray::segment_iterator_t LLBufferArray::splitAfter(U8* address)
 {
     ASSERT_LLBUFFERARRAY_MUTEX_LOCKED();
 
-    segment_iterator_t end = mSegments.end();
-    segment_iterator_t it = getSegment(address);
+    auto end = mSegments.end();
+    auto it = getSegment(address);
     if(it == end)
     {
         return end;
@@ -373,7 +372,7 @@ LLBufferArray::segment_iterator_t LLBufferArray::splitAfter(U8* address)
     S32 channel = (*it).getChannel();
     LLSegment segment1(channel, base, (S32)((address - base) + 1));
     *it = segment1;
-    segment_iterator_t rv = it;
+    auto rv = it;
     ++it;
     LLSegment segment2(channel, address + 1, (S32)(size - (address - base) - 1));
     mSegments.insert(it, segment2);
@@ -400,8 +399,8 @@ LLBufferArray::segment_iterator_t LLBufferArray::constructSegmentAfter(
     LLSegment& segment)
 {
     ASSERT_LLBUFFERARRAY_MUTEX_LOCKED();
-    segment_iterator_t rv = mSegments.begin();
-    segment_iterator_t end = mSegments.end();
+    auto rv = mSegments.begin();
+    auto end = mSegments.end();
     if(!address)
     {
         if(rv != end)
@@ -449,12 +448,12 @@ LLBufferArray::segment_iterator_t LLBufferArray::constructSegmentAfter(
 LLBufferArray::segment_iterator_t LLBufferArray::getSegment(U8* address)
 {
     ASSERT_LLBUFFERARRAY_MUTEX_LOCKED();
-    segment_iterator_t end = mSegments.end();
+    auto end = mSegments.end();
     if(!address)
     {
         return end;
     }
-    segment_iterator_t it = mSegments.begin();
+    auto it = mSegments.begin();
     for( ; it != end; ++it)
     {
         if((address >= (*it).data())&&(address < (*it).data() + (*it).size()))
@@ -471,12 +470,12 @@ LLBufferArray::const_segment_iterator_t LLBufferArray::getSegment(
     U8* address) const
 {
     ASSERT_LLBUFFERARRAY_MUTEX_LOCKED();
-    const_segment_iterator_t end = mSegments.end();
+    auto end = mSegments.end();
     if(!address)
     {
         return end;
     }
-    const_segment_iterator_t it = mSegments.begin();
+    auto it = mSegments.begin();
     for( ; it != end; ++it)
     {
         if((address >= (*it).data())
@@ -522,7 +521,7 @@ S32 LLBufferArray::countAfter(S32 channel, U8* start) const
     const_segment_iterator_t it;
 
     LLMutexLock lock(mMutexp) ;
-    const_segment_iterator_t end = mSegments.end();
+    auto end = mSegments.end();
     if(start)
     {
         it = getSegment(start);
@@ -574,7 +573,7 @@ U8* LLBufferArray::readAfter(
     const_segment_iterator_t it;
 
     LLMutexLock lock(mMutexp) ;
-    const_segment_iterator_t end = mSegments.end();
+    auto end = mSegments.end();
     if(start)
     {
         it = getSegment(start);
@@ -627,15 +626,15 @@ U8* LLBufferArray::seek(
 {
     ASSERT_LLBUFFERARRAY_MUTEX_LOCKED();
     const_segment_iterator_t it;
-    const_segment_iterator_t end = mSegments.end();
+    auto end = mSegments.end();
     U8* rv = start;
     if(0 == delta)
     {
         if((U8*)npos == start)
         {
             // someone is looking for end of data.
-            segment_list_t::const_reverse_iterator rit = mSegments.rbegin();
-            segment_list_t::const_reverse_iterator rend = mSegments.rend();
+            auto rit = mSegments.rbegin();
+            auto rend = mSegments.rend();
             while(rit != rend)
             {
                 if(!((*rit).isOnChannel(channel)))
@@ -655,7 +654,7 @@ U8* LLBufferArray::seek(
             it = getSegment(start);
             if((it == end) || !(*it).isOnChannel(channel))
             {
-                rv = NULL;
+                rv = nullptr;
             }
         }
         else
@@ -700,7 +699,7 @@ U8* LLBufferArray::seek(
     {
         // start is NULL, and delta indicates seeking backwards -
         // return NULL.
-        return NULL;
+        return nullptr;
     }
     else
     {
@@ -729,7 +728,7 @@ U8* LLBufferArray::seek(
         if(delta && (it == end))
         {
             // Whoops - sought past end.
-            rv = NULL;
+            rv = nullptr;
         }
     }
     else //if(delta < 0)
@@ -737,7 +736,7 @@ U8* LLBufferArray::seek(
         // We are at the beginning of a segment, and need to search
         // backwards.
         segment_list_t::const_reverse_iterator rit(it);
-        segment_list_t::const_reverse_iterator rend = mSegments.rend();
+        auto rend = mSegments.rend();
         while(delta && (rit != rend))
         {
             if(!((*rit).isOnChannel(channel)))
@@ -760,7 +759,7 @@ U8* LLBufferArray::seek(
         if(delta && (rit == rend))
         {
             // sought past the beginning.
-            rv = NULL;
+            rv = nullptr;
         }
     }
     return rv;
@@ -797,8 +796,8 @@ LLBufferArray::segment_iterator_t LLBufferArray::makeSegment(
     // start at the end of the buffers, because it is the most likely
     // to have free space.
     LLSegment segment;
-    buffer_list_t::reverse_iterator it = mBuffers.rbegin();
-    buffer_list_t::reverse_iterator end = mBuffers.rend();
+    auto it = mBuffers.rbegin();
+    auto end = mBuffers.rend();
     bool made_segment = false;
     for(; it != end; ++it)
     {
@@ -808,7 +807,7 @@ LLBufferArray::segment_iterator_t LLBufferArray::makeSegment(
             break;
         }
     }
-    segment_iterator_t send = mSegments.end();
+    auto send = mSegments.end();
     if(!made_segment)
     {
         LLBuffer* buf = new LLHeapBuffer;
@@ -822,7 +821,7 @@ LLBufferArray::segment_iterator_t LLBufferArray::makeSegment(
 
     // store and return the newly made segment
     mSegments.insert(send, segment);
-    std::list<LLSegment>::reverse_iterator rv = mSegments.rbegin();
+    auto rv = mSegments.rbegin();
     ++rv;
     send = rv.base();
     return send;
@@ -837,8 +836,8 @@ bool LLBufferArray::eraseSegment(const segment_iterator_t& erase_iter)
     // ask it to reclaim the memory.
     bool rv = false;
     LLSegment segment(*erase_iter);
-    buffer_iterator_t iter = mBuffers.begin();
-    buffer_iterator_t end = mBuffers.end();
+    auto iter = mBuffers.begin();
+    auto end = mBuffers.end();
     for(; iter != end; ++iter)
     {
         // We can safely call reclaimSegment on every buffer, and once
@@ -867,8 +866,8 @@ bool LLBufferArray::copyIntoBuffers(
     if(!src || !len) return false;
     S32 copied = 0;
     LLSegment segment;
-    buffer_iterator_t it = mBuffers.begin();
-    buffer_iterator_t end = mBuffers.end();
+    auto it = mBuffers.begin();
+    auto end = mBuffers.end();
     for(; it != end;)
     {
         if(!(*it)->createSegment(channel, len, segment))

@@ -37,11 +37,6 @@
 #include "v4math.h"
 
 LLTemplateMessageBuilder::LLTemplateMessageBuilder(const message_template_name_map_t& name_template_map) :
-    mCurrentSMessageData(NULL),
-    mCurrentSMessageTemplate(NULL),
-    mCurrentSDataBlock(NULL),
-    mCurrentSMessageName(NULL),
-    mCurrentSBlockName(NULL),
     mbSBuilt(false),
     mbSClear(true),
     mCurrentSendTotal(0),
@@ -53,7 +48,7 @@ LLTemplateMessageBuilder::LLTemplateMessageBuilder(const message_template_name_m
 LLTemplateMessageBuilder::~LLTemplateMessageBuilder()
 {
     delete mCurrentSMessageData;
-    mCurrentSMessageData = NULL;
+    mCurrentSMessageData = nullptr;
 }
 
 // virtual
@@ -65,7 +60,7 @@ void LLTemplateMessageBuilder::newMessage(const char *name)
     mCurrentSendTotal = 0;
 
     delete mCurrentSMessageData;
-    mCurrentSMessageData = NULL;
+    mCurrentSMessageData = nullptr;
 
     char* namep = (char*)name;
     if (mMessageTemplates.count(namep) > 0)
@@ -73,8 +68,8 @@ void LLTemplateMessageBuilder::newMessage(const char *name)
         mCurrentSMessageTemplate = mMessageTemplates.find(name)->second;
         mCurrentSMessageData = new LLMsgData(namep);
         mCurrentSMessageName = namep;
-        mCurrentSDataBlock = NULL;
-        mCurrentSBlockName = NULL;
+        mCurrentSDataBlock = nullptr;
+        mCurrentSBlockName = nullptr;
 
         // add at one of each block
         const LLMessageTemplate* msg_template = mMessageTemplates.find(name)->second;
@@ -90,7 +85,7 @@ void LLTemplateMessageBuilder::newMessage(const char *name)
             ++iter)
         {
             LLMessageBlock* ci = *iter;
-            LLMsgBlkData* tblockp = new LLMsgBlkData(ci->mName, 0);
+            auto* tblockp = new LLMsgBlkData(ci->mName, 0);
             mCurrentSMessageData->addBlock(tblockp);
         }
     }
@@ -108,14 +103,14 @@ void LLTemplateMessageBuilder::clearMessage()
 
     mCurrentSendTotal = 0;
 
-    mCurrentSMessageTemplate = NULL;
+    mCurrentSMessageTemplate = nullptr;
 
     delete mCurrentSMessageData;
-    mCurrentSMessageData = NULL;
+    mCurrentSMessageData = nullptr;
 
-    mCurrentSMessageName = NULL;
-    mCurrentSDataBlock = NULL;
-    mCurrentSBlockName = NULL;
+    mCurrentSMessageName = nullptr;
+    mCurrentSDataBlock = nullptr;
+    mCurrentSBlockName = nullptr;
 }
 
 // virtual
@@ -148,7 +143,7 @@ void LLTemplateMessageBuilder::nextBlock(const char* blockname)
         mCurrentSBlockName = bnamep;
 
         // add placeholders for each of the variables
-        for (LLMessageBlock::message_variable_map_t::const_iterator iter = template_data->mMemberVariables.begin();
+        for (auto iter = template_data->mMemberVariables.begin();
              iter != template_data->mMemberVariables.end(); iter++)
         {
             LLMessageVariable& ci = **iter;
@@ -207,7 +202,7 @@ void LLTemplateMessageBuilder::nextBlock(const char* blockname)
         mCurrentSMessageData->mMemberBlocks[nbnamep] = mCurrentSDataBlock;
 
         // add placeholders for each of the variables
-        for (LLMessageBlock::message_variable_map_t::const_iterator
+        for (auto
                  iter = template_data->mMemberVariables.begin(),
                  end = template_data->mMemberVariables.end();
              iter != end; iter++)
@@ -239,7 +234,7 @@ bool LLTemplateMessageBuilder::removeLastBlock()
 
                 const LLMessageBlock* template_data = mCurrentSMessageTemplate->getBlock(mCurrentSBlockName);
 
-                for (LLMessageBlock::message_variable_map_t::const_iterator iter = template_data->mMemberVariables.begin();
+                for (auto iter = template_data->mMemberVariables.begin();
                      iter != template_data->mMemberVariables.end(); iter++)
                 {
                     LLMessageVariable& ci = **iter;
@@ -456,7 +451,7 @@ void LLTemplateMessageBuilder::addString(const char* varname, const char* s)
     if (s)
         addData( varname, (void *)s, MVT_VARIABLE, (S32)strlen(s) + 1);  /* Flawfinder: ignore */
     else
-        addData( varname, NULL, MVT_VARIABLE, 0);
+        addData( varname, nullptr, MVT_VARIABLE, 0);
 }
 
 void LLTemplateMessageBuilder::addString(const char* varname, const std::string& s)
@@ -464,7 +459,7 @@ void LLTemplateMessageBuilder::addString(const char* varname, const std::string&
     if (s.size())
         addData( varname, (void *)s.c_str(), MVT_VARIABLE, (S32)(s.size()) + 1);
     else
-        addData( varname, NULL, MVT_VARIABLE, 0);
+        addData( varname, nullptr, MVT_VARIABLE, 0);
 }
 
 void LLTemplateMessageBuilder::addVector3(const char *varname, const LLVector3& vec)
@@ -660,7 +655,7 @@ static S32 buildBlock(U8* buffer, S32 buffer_size, const LLMessageBlock* templat
     while(block_count > 0)
     {
         // now loop through the variables
-        for (LLMsgBlkData::msg_var_data_map_t::const_iterator iter = mbci->mMemberVarData.begin();
+        for (auto iter = mbci->mMemberVarData.begin();
              iter != mbci->mMemberVarData.end(); iter++)
         {
             const LLMsgVarData& mvci = *iter;
@@ -704,7 +699,7 @@ static S32 buildBlock(U8* buffer, S32 buffer_size, const LLMessageBlock* templat
                 }
 
                 // if there is any data to pack, pack it
-                if((mvci.getData() != NULL) && mvci.getSize())
+                if((mvci.getData() != nullptr) && mvci.getSize())
                 {
                     if(result + mvci.getSize() < buffer_size)
                     {
@@ -813,7 +808,7 @@ U32 LLTemplateMessageBuilder::buildMessage(
 
     // fast forward through the offset and build the message
     result += offset_to_data;
-    for(LLMessageTemplate::message_block_map_t::const_iterator
+    for(auto
             iter = mCurrentSMessageTemplate->mMemberBlocks.begin(),
             end = mCurrentSMessageTemplate->mMemberBlocks.end();
          iter != end;
@@ -831,13 +826,13 @@ void LLTemplateMessageBuilder::copyFromMessageData(const LLMsgData& data)
     // copy the blocks
     // counting variables used to encode multiple block info
     S32 block_count = 0;
-    char *block_name = NULL;
+    char *block_name = nullptr;
 
     // loop through msg blocks to loop through variables, totalling up size
     // data and filling the new (send) message
-    LLMsgData::msg_blk_data_map_t::const_iterator iter =
+    auto iter =
         data.mMemberBlocks.begin();
-    LLMsgData::msg_blk_data_map_t::const_iterator end =
+    auto end =
         data.mMemberBlocks.end();
     for(; iter != end; ++iter)
     {
@@ -857,8 +852,8 @@ void LLTemplateMessageBuilder::copyFromMessageData(const LLMsgData& data)
         nextBlock(block_name);
 
         // now loop through the variables
-        LLMsgBlkData::msg_var_data_map_t::const_iterator dit = mbci->mMemberVarData.begin();
-        LLMsgBlkData::msg_var_data_map_t::const_iterator dend = mbci->mMemberVarData.end();
+        auto dit = mbci->mMemberVarData.begin();
+        auto dend = mbci->mMemberVarData.end();
 
         for(; dit != dend; ++dit)
         {

@@ -40,7 +40,7 @@
 // incoming packet just to do a simple bool test. The getter for this
 // member is also static
 bool LLProxy::sUDPProxyEnabled = false;
-LLProxy* LLProxy::sProxyInstance = NULL;
+LLProxy* LLProxy::sProxyInstance = nullptr;
 
 // Some helpful TCP static functions.
 static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataout, apr_size_t outlen, char * datain, apr_size_t maxinlen); // Do a TCP data handshake
@@ -70,7 +70,7 @@ LLProxy::~LLProxy()
     // The primary safety of sProxyInstance is the fact that by the
     // point SUBSYSTEM_CLEANUP(LLProxy) gets called, nothing should
     // be capable of using proxy
-    sProxyInstance = NULL;
+    sProxyInstance = nullptr;
 }
 
 void LLProxy::initSingleton()
@@ -473,14 +473,18 @@ std::string LLProxy::getHTTPProxyForCurl()
             return sProxyInstance->mHTTPProxy.getIPString() + ":" + std::to_string(sProxyInstance->mHTTPProxy.getPort());
         }
     }
-    return std::string();
+    return {};
 }
 // </Vulkanstorm>
+
+// How long the proxy control channel has for one exchange: the blocking timeout of the socket and
+// the deadline for the whole reply. Should be sufficient for localhost and a nearby network.
+static constexpr S32 PROXY_EXCHANGE_TIMEOUT_US = 100000; // 100 ms
 
 /**
  * @brief Send one TCP packet and receive one in return.
  *
- * This operation is done synchronously with a 100ms timeout. Therefore, it should not be used when a blocking
+ * This operation is done synchronously with a timeout of PROXY_EXCHANGE_TIMEOUT_US (100 ms). Therefore, it should not be used when a blocking
  * operation would impact the operation of the viewer.
  *
  * @param handle_ptr    Pointer to a connected LLSocket of type STREAM_TCP.
@@ -497,7 +501,7 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
 
     apr_size_t expected_len = outlen;
 
-    handle->setBlocking(100000); // 100ms, 100000us. Should be sufficient for localhost, nearby network
+    handle->setBlocking(PROXY_EXCHANGE_TIMEOUT_US);
 
     rv = apr_socket_send(apr_socket, dataout, &outlen);
     if (APR_SUCCESS != rv)
@@ -518,13 +522,13 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
     if (APR_SUCCESS == rv)
     {
         // A TCP read can return part of the reply; the caller reads every byte of its reply
-        // structure, so keep reading until the whole reply is in. The whole reply has the 100 ms
-        // of the timeout set above, not each read, so a proxy that sends a byte at a time cannot
+        // structure, so keep reading until the whole reply is in. The whole reply has the
+        // PROXY_EXCHANGE_TIMEOUT_US of the timeout set above, not each read, so a proxy that sends a byte at a time cannot
         // hold the thread longer. A reply that stops short is an error: its missing part would
         // be stack bytes.
         expected_len = maxinlen;
         apr_size_t received = 0;
-        const apr_time_t deadline = apr_time_now() + 100000;
+        const apr_time_t deadline = apr_time_now() + PROXY_EXCHANGE_TIMEOUT_US;
         while (received < expected_len)
         {
             const apr_interval_time_t remaining = deadline - apr_time_now();
@@ -573,7 +577,7 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
  */
 static LLSocket::ptr_t tcp_open_channel(LLHost host)
 {
-    LLSocket::ptr_t socket = LLSocket::create(NULL, LLSocket::STREAM_TCP);
+    LLSocket::ptr_t socket = LLSocket::create(nullptr, LLSocket::STREAM_TCP);
     bool connected = socket->blockingConnect(host);
     if (!connected)
     {

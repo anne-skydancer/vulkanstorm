@@ -62,7 +62,7 @@ int LLBufferStreamBuf::underflow()
 
     LLMutexLock lock(mBuffer->getMutex());
     LLBufferArray::segment_iterator_t iter;
-    LLBufferArray::segment_iterator_t end = mBuffer->endSegment();
+    auto end = mBuffer->endSegment();
     U8* last_pos = (U8*)gptr();
     LLSegment segment;
     if(last_pos)
@@ -204,7 +204,7 @@ int LLBufferStreamBuf::sync()
     // set the put pointer so that we force an overflow on the next
     // write.
     U8* address = (U8*)pptr();
-    setp(NULL, NULL);
+    setp(nullptr, nullptr);
 
     // *NOTE: I bet we could just --address if address is not NULL.
     // Need to think about that.
@@ -214,7 +214,7 @@ int LLBufferStreamBuf::sync()
     {
         LLBufferArray::segment_iterator_t it;
         it = mBuffer->splitAfter(address);
-        LLBufferArray::segment_iterator_t end = mBuffer->endSegment();
+        auto end = mBuffer->endSegment();
         if(it != end)
         {
             ++it;
@@ -252,10 +252,10 @@ streampos LLBufferStreamBuf::seekoff(
     {
         return -1;
     }
-    U8* address = NULL;
+    U8* address = nullptr;
     if(which & std::ios::in)
     {
-        U8* base_addr = NULL;
+        U8* base_addr = nullptr;
         switch(way)
         {
         case std::ios::end:
@@ -288,7 +288,7 @@ streampos LLBufferStreamBuf::seekoff(
     }
     if(which & std::ios::out)
     {
-        U8* base_addr = NULL;
+        U8* base_addr = nullptr;
         switch(way)
         {
         case std::ios::end:

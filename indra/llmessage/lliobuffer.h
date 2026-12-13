@@ -47,7 +47,7 @@ class LLIOBuffer : public LLIOPipe
 {
 public:
     LLIOBuffer();
-    virtual ~LLIOBuffer();
+    ~LLIOBuffer() override;
 
     /**
      * @brief Return a raw pointer to the current data set.
@@ -117,19 +117,19 @@ protected:
     /**
      * @brief Process the data in buffer
      */
-    virtual EStatus process_impl(
+    EStatus process_impl(
         const LLChannelDescriptors& channels,
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
-    U8* mBuffer;
+    U8* mBuffer{nullptr};
     S64 mBufferSize;
-    U8* mReadHead;
-    U8* mWriteHead;
+    U8* mReadHead{nullptr};
+    U8* mWriteHead{nullptr};
 };
 
 #endif // LL_LLIOBUFFER_H

@@ -36,11 +36,11 @@
 class LLMsgVarData
 {
 public:
-    LLMsgVarData() : mName(NULL), mSize(-1), mDataSize(-1), mData(NULL), mType(MVT_U8)
+    LLMsgVarData() : mName(nullptr), mSize(-1), mDataSize(-1), mData(nullptr), mType(MVT_U8)
     {
     }
 
-    LLMsgVarData(const char *name, EMsgVariableType type) : mSize(-1), mDataSize(-1), mData(NULL), mType(type)
+    LLMsgVarData(const char *name, EMsgVariableType type) : mSize(-1), mDataSize(-1), mData(nullptr), mType(type)
     {
         mName = (char *)name;
     }
@@ -53,7 +53,7 @@ public:
     void deleteData()
     {
         delete[] mData;
-        mData = NULL;
+        mData = nullptr;
     }
 
     void addData(const void *indata, S32 size, EMsgVariableType type, S32 data_size = -1);
@@ -84,7 +84,7 @@ public:
 
     ~LLMsgBlkData()
     {
-        for (msg_var_data_map_t::iterator iter = mMemberVarData.begin();
+        for (auto iter = mMemberVarData.begin();
              iter != mMemberVarData.end(); iter++)
         {
             iter->deleteData();
@@ -104,7 +104,7 @@ public:
     }
 
     S32                                 mBlockNumber;
-    typedef LLIndexedVector<LLMsgVarData, const char *, 8> msg_var_data_map_t;
+    using msg_var_data_map_t = LLIndexedVector<LLMsgVarData, const char *, 8>;
     msg_var_data_map_t                  mMemberVarData;
     char                                *mName;
     S32                                 mTotalSize;
@@ -131,7 +131,7 @@ public:
     void addDataFast(char *blockname, char *varname, const void *data, S32 size, EMsgVariableType type, S32 data_size = -1);
 
 public:
-    typedef std::map<char*, LLMsgBlkData*> msg_blk_data_map_t;
+    using msg_blk_data_map_t = std::map<char*, LLMsgBlkData*>;
     msg_blk_data_map_t                  mMemberBlocks;
     char                                *mName;
     S32                                 mTotalSize;
@@ -141,7 +141,7 @@ public:
 class LLMessageVariable
 {
 public:
-    LLMessageVariable() : mName(NULL), mType(MVT_NULL), mSize(-1)
+    LLMessageVariable() : mName(nullptr), mType(MVT_NULL), mSize(-1)
     {
     }
 
@@ -169,14 +169,14 @@ protected:
 };
 
 
-typedef enum e_message_block_type
+using EMsgBlockType = enum e_message_block_type
 {
     MBT_NULL,
     MBT_SINGLE,
     MBT_MULTIPLE,
     MBT_VARIABLE,
     MBT_EOF
-} EMsgBlockType;
+};
 
 class LLMessageBlock
 {
@@ -194,7 +194,7 @@ public:
     void addVariable(char *name, const EMsgVariableType type, const S32 size)
     {
         LLMessageVariable** varp = &mMemberVariables[name];
-        if (*varp != NULL)
+        if (*varp != nullptr)
         {
             LL_ERRS() << name << " has already been used as a variable name!" << LL_ENDL;
         }
@@ -222,13 +222,13 @@ public:
 
     const LLMessageVariable* getVariable(char* name) const
     {
-        message_variable_map_t::const_iterator iter = mMemberVariables.find(name);
-        return iter != mMemberVariables.end()? *iter : NULL;
+        auto iter = mMemberVariables.find(name);
+        return iter != mMemberVariables.end()? *iter : nullptr;
     }
 
     friend std::ostream&     operator<<(std::ostream& s, LLMessageBlock &msg);
 
-    typedef LLIndexedVector<LLMessageVariable*, const char *, 8> message_variable_map_t;
+    using message_variable_map_t = LLIndexedVector<LLMessageVariable*, const char *, 8>;
     message_variable_map_t                  mMemberVariables;
     char                                    *mName;
     EMsgBlockType                           mType;
@@ -245,11 +245,11 @@ enum EMsgFrequency
     MFT_LOW     = 4
 };
 
-typedef enum e_message_trust
+using EMsgTrust = enum e_message_trust
 {
     MT_TRUST,
     MT_NOTRUST
-} EMsgTrust;
+};
 
 enum EMsgEncoding
 {
@@ -272,7 +272,6 @@ public:
     LLMessageTemplate(const char *name, U32 message_number, EMsgFrequency freq)
         :
         //mMemberBlocks(),
-        mName(NULL),
         mFrequency(freq),
         mTrust(MT_NOTRUST),
         mEncoding(ME_ZEROCODED),
@@ -287,9 +286,7 @@ public:
         mTotalDecodeTime(0.f),
         mMaxDecodeTimePerMsg(0.f),
         mBanFromTrusted(false),
-        mBanFromUntrusted(false),
-        mHandlerFunc(NULL),
-        mUserData(NULL)
+        mBanFromUntrusted(false)
     {
         mName = LLMessageStringTable::getInstance()->getString(name);
     }
@@ -302,7 +299,7 @@ public:
     void addBlock(LLMessageBlock *blockp)
     {
         LLMessageBlock** member_blockp = &mMemberBlocks[blockp->mName];
-        if (*member_blockp != NULL)
+        if (*member_blockp != nullptr)
         {
             LL_ERRS() << "Block " << blockp->mName
                 << "has already been used as a block name!" << LL_ENDL;
@@ -332,7 +329,7 @@ public:
         mTrust = t;
     }
 
-    EMsgTrust getTrust(void) const
+    EMsgTrust getTrust() const
     {
         return mTrust;
     }
@@ -405,14 +402,14 @@ public:
 
     const LLMessageBlock* getBlock(char* name) const
     {
-        message_block_map_t::const_iterator iter = mMemberBlocks.find(name);
-        return iter != mMemberBlocks.end()? *iter : NULL;
+        auto iter = mMemberBlocks.find(name);
+        return iter != mMemberBlocks.end()? *iter : nullptr;
     }
 
 public:
-    typedef LLIndexedVector<LLMessageBlock*, char*, 8> message_block_map_t;
+    using message_block_map_t = LLIndexedVector<LLMessageBlock*, char*, 8>;
     message_block_map_t                     mMemberBlocks;
-    char                                    *mName;
+    char                                    *mName{nullptr};
     EMsgFrequency                           mFrequency;
     EMsgTrust                               mTrust;
     EMsgEncoding                            mEncoding;
@@ -432,8 +429,8 @@ public:
 
 private:
     // message handler function (this is set by each application)
-    void                                    (*mHandlerFunc)(LLMessageSystem *msgsystem, void **user_data);
-    void                                    **mUserData;
+    void                                    (*mHandlerFunc)(LLMessageSystem *msgsystem, void **user_data){nullptr};
+    void                                    **mUserData{nullptr};
 };
 
 #endif // LL_LLMESSAGETEMPLATE_H

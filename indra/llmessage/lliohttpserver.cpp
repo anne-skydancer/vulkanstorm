@@ -52,21 +52,20 @@
 
 static const char HTTP_VERSION_STR[] = "HTTP/1.0";
 
-static LLIOHTTPServer::timing_callback_t sTimingCallback = NULL;
-static void* sTimingCallbackData = NULL;
+static LLIOHTTPServer::timing_callback_t sTimingCallback = nullptr;
+static void* sTimingCallbackData = nullptr;
 
 class LLHTTPPipe : public LLIOPipe
 {
 public:
     LLHTTPPipe(const LLHTTPNode& node)
         : mNode(node),
-          mResponse(NULL),
+          mResponse(nullptr),
           mState(STATE_INVOKE),
           mChainLock(0),
-          mLockedPump(NULL),
           mStatusCode(0)
         { }
-    virtual ~LLHTTPPipe()
+    ~LLHTTPPipe() override
     {
         if (mResponse.notNull())
         {
@@ -76,12 +75,12 @@ public:
 
 private:
     // LLIOPipe API implementation.
-    virtual EStatus process_impl(
+    EStatus process_impl(
         const LLChannelDescriptors& channels,
         LLIOPipe::buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
 
     const LLHTTPNode& mNode;
 
@@ -90,19 +89,20 @@ private:
     public:
 
         static LLPointer<Response> create(LLHTTPPipe* pipe);
-        virtual ~Response();
+        ~Response() override;
 
         // from LLHTTPNode::Response
-        virtual void result(const LLSD&);
-        virtual void extendedResult(S32 code, const std::string& body, const LLSD& headers);
-        virtual void extendedResult(S32 code, const LLSD& body, const LLSD& headers);
-        virtual void status(S32 code, const std::string& message);
+        void result(const LLSD&) override;
+        void extendedResult(S32 code, const std::string& body, const LLSD& headers) override;
+        void extendedResult(S32 code, const LLSD& body, const LLSD& headers) override;
+        void status(S32 code, const std::string& message) override;
 
         void nullPipe();
 
     private:
-        Response() : mPipe(NULL) {} // Must be accessed through LLPointer.
-        LLHTTPPipe* mPipe;
+        // Not = default: new Response() would then value-initialise (zero-fill) the object first.
+        Response() {} // Must be accessed through LLPointer.
+        LLHTTPPipe* mPipe{nullptr};
     };
     friend class Response;
 
@@ -121,7 +121,7 @@ private:
     State mState;
 
     S32 mChainLock;
-    LLPumpIO* mLockedPump;
+    LLPumpIO* mLockedPump{nullptr};
 
     void lockChain(LLPumpIO*);
     void unlockChain();
@@ -318,7 +318,7 @@ LLHTTPPipe::Response::~Response()
 
 void LLHTTPPipe::Response::nullPipe()
 {
-    mPipe = NULL;
+    mPipe = nullptr;
 }
 
 // virtual
@@ -398,7 +398,7 @@ void LLHTTPPipe::unlockChain()
     if (mChainLock == 0) { return; }
 
     mLockedPump->clearLock(mChainLock);
-    mLockedPump = NULL;
+    mLockedPump = nullptr;
     mChainLock = 0;
 }
 
@@ -419,7 +419,7 @@ class LLHTTPResponseHeader : public LLIOPipe
 {
 public:
     LLHTTPResponseHeader() : mCode(0) {}
-    virtual ~LLHTTPResponseHeader() {}
+    ~LLHTTPResponseHeader() override {}
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -433,7 +433,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
@@ -471,7 +471,7 @@ LLIOPipe::EStatus LLHTTPResponseHeader::process_impl(
 
         ostr << HTTP_VERSION_STR << " " << code << " " << message << "\r\n";
 
-        S32 content_length = buffer->countAfter(channels.in(), NULL);
+        S32 content_length = buffer->countAfter(channels.in(), nullptr);
         if(0 < content_length)
         {
             ostr << HTTP_OUT_HEADER_CONTENT_LENGTH << ": " << content_length << "\r\n";
@@ -481,8 +481,8 @@ LLIOPipe::EStatus LLHTTPResponseHeader::process_impl(
         LLSD headers = context[CONTEXT_RESPONSE][CONTEXT_HEADERS];
         if(headers.isDefined())
         {
-            LLSD::map_iterator iter = headers.beginMap();
-            LLSD::map_iterator end = headers.endMap();
+            auto iter = headers.beginMap();
+            auto end = headers.endMap();
             for(; iter != end; ++iter)
             {
                 ostr << (*iter).first << ": " << (*iter).second.asString()
@@ -516,7 +516,7 @@ class LLHTTPResponder : public LLIOPipe
 {
 public:
     LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx);
-    ~LLHTTPResponder();
+    ~LLHTTPResponder() override;
 
 protected:
     /**
@@ -563,7 +563,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
@@ -578,7 +578,7 @@ protected:
 
     LLSD mBuildContext;
     EState mState;
-    U8* mLastRead;
+    U8* mLastRead{nullptr};
     std::string mVerb;
     std::string mAbsPathAndQuery;
     std::string mPath;
@@ -594,7 +594,6 @@ protected:
 LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx) :
     mBuildContext(ctx),
     mState(STATE_NOTHING),
-    mLastRead(NULL),
     mContentLength(0),
     mRootNode(tree)
 {
@@ -766,7 +765,7 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
                         break;
                     }
                     char* pos_colon = strchr(buf, ':');
-                    if(NULL == pos_colon)
+                    if(nullptr == pos_colon)
                     {
                         keep_parsing = false;
                         LL_DEBUGS() << "bad header: " << buf << LL_ENDL;
@@ -884,8 +883,8 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
             // that the response goes out correctly.
             LLPumpIO::links_t current_links;
             pump->copyCurrentLinkInfo(current_links);
-            LLPumpIO::links_t::iterator link_iter = current_links.begin();
-            LLPumpIO::links_t::iterator links_end = current_links.end();
+            auto link_iter = current_links.begin();
+            auto links_end = current_links.end();
             bool after_this = false;
             for(; link_iter < links_end; ++link_iter)
             {
@@ -904,8 +903,8 @@ LLIOPipe::EStatus LLHTTPResponder::process_impl(
             LLChannelDescriptors chnl = channels;
             LLPumpIO::LLLinkInfo link;
             LLPumpIO::links_t links;
-            LLPumpIO::chain_t::iterator it = chain.begin();
-            LLPumpIO::chain_t::iterator end = chain.end();
+            auto it = chain.begin();
+            auto end = chain.end();
             while(it != end)
             {
                 link.mPipe = *it;
@@ -955,7 +954,7 @@ void LLIOHTTPServer::createPipe(LLPumpIO::chain_t& chain,
 class LLHTTPResponseFactory : public LLChainIOFactory
 {
 public:
-    bool build(LLPumpIO::chain_t& chain, LLSD ctx) const
+    bool build(LLPumpIO::chain_t& chain, LLSD ctx) const override
     {
         LLIOHTTPServer::createPipe(chain, mTree, ctx);
         return true;
@@ -981,10 +980,10 @@ LLHTTPNode& LLIOHTTPServer::create(
         LL_ERRS() << "Unable to initialize socket" << LL_ENDL;
     }
 
-    LLHTTPResponseFactory* factory = new LLHTTPResponseFactory;
+    auto* factory = new LLHTTPResponseFactory;
     std::shared_ptr<LLChainIOFactory> factory_ptr(factory);
 
-    LLIOServerSocket* server = new LLIOServerSocket(pool, socket, factory_ptr);
+    auto* server = new LLIOServerSocket(pool, socket, factory_ptr);
 
     LLPumpIO::chain_t chain;
     chain.push_back(LLIOPipe::ptr_t(server));

@@ -143,7 +143,7 @@ HttpHandle requestPostWithLLSD(HttpRequest * request,
 {
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
-    BufferArray * ba = new BufferArray();
+    auto * ba = new BufferArray();
     BufferArrayStream bas(ba);
     LLSDSerialize::toXML(body, bas);
 
@@ -168,7 +168,7 @@ HttpHandle requestPutWithLLSD(HttpRequest * request,
 {
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
-    BufferArray * ba = new BufferArray();
+    auto * ba = new BufferArray();
     BufferArrayStream bas(ba);
     LLSDSerialize::toXML(body, bas);
 
@@ -192,7 +192,7 @@ HttpHandle requestPatchWithLLSD(HttpRequest * request,
 {
     HttpHandle handle(LLCORE_HTTP_HANDLE_INVALID);
 
-    BufferArray * ba = new BufferArray();
+    auto * ba = new BufferArray();
     BufferArrayStream bas(ba);
     LLSDSerialize::toXML(body, bas);
 
@@ -377,7 +377,7 @@ void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, LLCore::H
 
     if (hdrs)
     {
-        for (LLCore::HttpHeaders::iterator it = hdrs->begin(); it != hdrs->end(); ++it)
+        for (auto it = hdrs->begin(); it != hdrs->end(); ++it)
         {
             if (!(*it).second.empty())
             {
@@ -451,8 +451,8 @@ public:
     HttpCoroLLSDHandler(LLEventStream &reply, S32 max_depth = -1); // <Vulkanstorm/> max_depth
 
 protected:
-    virtual LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const;
-    virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const;
+    LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const override;
+    LLSD parseBody(LLCore::HttpResponse *response, bool &success) const override;
 
 private:
     S32 mMaxDepth; // <Vulkanstorm/> the adapter's LLSD depth limit
@@ -502,7 +502,7 @@ LLSD HttpCoroLLSDHandler::handleSuccess(LLCore::HttpResponse * response, LLCore:
 #if 1
         // Only emit a warning if we failed to parse when 'content-type' == 'application/llsd+xml'
         LLCore::HttpHeaders::ptr_t headers(response->getHeaders());
-        const std::string *contentType = (headers) ? headers->find(HTTP_IN_HEADER_CONTENT_TYPE) : NULL;
+        const std::string *contentType = (headers) ? headers->find(HTTP_IN_HEADER_CONTENT_TYPE) : nullptr;
 
         if (contentType && (HTTP_CONTENT_LLSD_XML == *contentType))
         {
@@ -538,14 +538,14 @@ LLSD HttpCoroLLSDHandler::parseBody(LLCore::HttpResponse *response, bool &succes
 {
     success = true;
     if (response->getBodySize() == 0)
-        return LLSD();
+        return {};
 
     LLSD result;
 
     if (!LLCoreHttpUtil::responseToLLSD(response, true, result, mMaxDepth)) // <Vulkanstorm/> mMaxDepth
     {
         success = false;
-        return LLSD();
+        return {};
     }
 
     return result;
@@ -565,8 +565,8 @@ class HttpCoroRawHandler : public HttpCoroHandler
 public:
     HttpCoroRawHandler(LLEventStream &reply);
 
-    virtual LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const;
-    virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const;
+    LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const override;
+    LLSD parseBody(LLCore::HttpResponse *response, bool &success) const override;
 };
 
 //-------------------------------------------------------------------------
@@ -624,7 +624,7 @@ LLSD HttpCoroRawHandler::handleSuccess(LLCore::HttpResponse * response, LLCore::
 LLSD HttpCoroRawHandler::parseBody(LLCore::HttpResponse *response, bool &success) const
 {
     success = true;
-    return LLSD();
+    return {};
 }
 
 //========================================================================
@@ -640,8 +640,8 @@ class HttpCoroJSONHandler : public HttpCoroHandler
 public:
     HttpCoroJSONHandler(LLEventStream &reply);
 
-    virtual LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const;
-    virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const;
+    LLSD handleSuccess(LLCore::HttpResponse * response, LLCore::HttpStatus &status) const override;
+    LLSD parseBody(LLCore::HttpResponse *response, bool &success) const override;
 };
 
 //-------------------------------------------------------------------------
@@ -682,7 +682,7 @@ LLSD HttpCoroJSONHandler::parseBody(LLCore::HttpResponse *response, bool &succes
     BufferArray * body(response->getBody());
     if (!body || !body->size())
     {
-        return LLSD();
+        return {};
     }
 
     LLCore::BufferArrayStream bas(body);
@@ -692,7 +692,7 @@ LLSD HttpCoroJSONHandler::parseBody(LLCore::HttpResponse *response, bool &succes
     if (ec.failed())
     {
         success = false;
-        return LLSD();
+        return {};
     }
 
     // Convert the JSON structure to LLSD
@@ -1290,10 +1290,10 @@ LLSD HttpCoroutineAdapter::buildImmediateErrorResult(const LLCore::HttpRequest::
 /*static*/
 LLCore::HttpStatus HttpCoroutineAdapter::getStatusFromLLSD(const LLSD &httpResults)
 {
-    LLCore::HttpStatus::type_enum_t type = static_cast<LLCore::HttpStatus::type_enum_t>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_TYPE].asInteger());
-    short code = static_cast<short>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_STATUS].asInteger());
+    auto type = static_cast<LLCore::HttpStatus::type_enum_t>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_TYPE].asInteger());
+    auto code = static_cast<short>(httpResults[HttpCoroutineAdapter::HTTP_RESULTS_STATUS].asInteger());
 
-    return LLCore::HttpStatus(type, code);
+    return {type, code};
 }
 
 /*static*/

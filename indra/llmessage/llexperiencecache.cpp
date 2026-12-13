@@ -51,7 +51,7 @@ namespace LLExperienceCacheImpl
     static const boost::char_separator<char> COMMA_SEPARATOR(",");
 
     // *TODO$: this seems to be tied to mapKeys which is used by bootstrap.... but I don't think that bootstrap is used.
-    typedef std::map<LLUUID, LLUUID> KeyMap;
+    using KeyMap = std::map<LLUUID, LLUUID>;
     KeyMap privateToPublicKeyMap;
 }
 
@@ -157,7 +157,7 @@ void LLExperienceCache::exportFile(std::ostream& ostr) const
 {
     LLSD experiences;
 
-    cache_t::const_iterator it = mCache.begin();
+    auto it = mCache.begin();
     for (; it != mCache.end(); ++it)
     {
         if (!it->second.has(EXPERIENCE_ID) || it->second[EXPERIENCE_ID].asUUID().isNull() ||
@@ -177,7 +177,7 @@ void LLExperienceCache::exportFile(std::ostream& ostr) const
 void LLExperienceCache::bootstrap(const LLSD& legacyKeys, int initialExpiration)
 {
     LLExperienceCacheImpl::mapKeys(legacyKeys);
-    LLSD::array_const_iterator it = legacyKeys.beginArray();
+    auto it = legacyKeys.beginArray();
     for (/**/; it != legacyKeys.endArray(); ++it)
     {
         LLSD experience = *it;
@@ -235,7 +235,7 @@ void LLExperienceCache::processExperience(const LLUUID& public_key, const LLSD& 
     }
 
     //signal
-    signal_map_t::iterator sig_it = mSignalMap.find(public_key);
+    auto sig_it = mSignalMap.find(public_key);
     if (sig_it != mSignalMap.end())
     {
         signal_ptr signal = sig_it->second;
@@ -275,7 +275,7 @@ LL::Task<void> LLExperienceCache::requestExperiencesCoro(LLCoreHttpUtil::HttpCor
 
         LLSD headers = httpResults[LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS_HEADERS];
         // build dummy entries for the failed requests
-        for (RequestQueue_t::const_iterator it = requests.begin(); it != requests.end(); ++it)
+        for (auto it = requests.begin(); it != requests.end(); ++it)
         {
             LLSD exp = self->get(*it);
             //leave the properties alone if we already have a cache entry for this xp
@@ -374,7 +374,7 @@ void LLExperienceCache::requestExperiences()
 
     while (!mRequestQueue.empty() && !sShutdown)
     {
-        RequestQueue_t::iterator it = mRequestQueue.begin();
+        auto it = mRequestQueue.begin();
         LLUUID key = (*it);
         mRequestQueue.erase(it);
         requests.insert(key);
@@ -447,7 +447,7 @@ LL::Task<void> LLExperienceCache::idleCoro()
 
 void LLExperienceCache::erase(const LLUUID& key)
 {
-    cache_t::iterator it = mCache.find(key);
+    auto it = mCache.find(key);
 
     if(it != mCache.end())
     {
@@ -458,10 +458,10 @@ void LLExperienceCache::erase(const LLUUID& key)
 void LLExperienceCache::eraseExpired()
 {
     F64 now = LLFrameTimer::getTotalSeconds();
-    cache_t::iterator it = mCache.begin();
+    auto it = mCache.begin();
     while (it != mCache.end())
     {
-        cache_t::iterator cur = it;
+        auto cur = it;
         LLSD& exp = cur->second;
         ++it;
 
@@ -670,7 +670,7 @@ LL::Task<void> LLExperienceCache::findExperienceByNameCoro(LLCoreHttpUtil::HttpC
     result.erase(LLCoreHttpUtil::HttpCoroutineAdapter::HTTP_RESULTS);
 
     const LLSD& experiences = result["experience_keys"];
-    for (LLSD::array_const_iterator it = experiences.beginArray(); it != experiences.endArray(); ++it)
+    for (auto it = experiences.beginArray(); it != experiences.endArray(); ++it)
     {
         insert(*it);
     }
@@ -940,7 +940,7 @@ void LLExperienceCache::setCurrentGrid(std::string_view gridId, bool isInOpenSim
 //=========================================================================
 void LLExperienceCacheImpl::mapKeys(const LLSD& legacyKeys)
 {
-    LLSD::array_const_iterator exp = legacyKeys.beginArray();
+    auto exp = legacyKeys.beginArray();
     for (/**/; exp != legacyKeys.endArray(); ++exp)
     {
         if (exp->has(LLExperienceCacheImpl::EXPERIENCE_ID) && exp->has(LLExperienceCacheImpl::PRIVATE_KEY))
@@ -1010,7 +1010,7 @@ F64 LLExperienceCacheImpl::getErrorRetryDeltaTime(S32 status, LLSD headers)
 bool LLExperienceCacheImpl::maxAgeFromCacheControl(const std::string& cache_control, S32 *max_age)
 {
     // Split the string on "," to get a list of directives
-    typedef boost::tokenizer<boost::char_separator<char> > tokenizer;
+    using tokenizer = boost::tokenizer<boost::char_separator<char> >;
     tokenizer directives(cache_control, COMMA_SEPARATOR);
 
     tokenizer::iterator token_it = directives.begin();

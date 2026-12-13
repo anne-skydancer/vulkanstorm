@@ -39,13 +39,13 @@ class LLCoprocedurePool;
 class LLCoprocedureManager : public LLSingleton < LLCoprocedureManager >
 {
     LLSINGLETON(LLCoprocedureManager);
-    virtual ~LLCoprocedureManager();
+    ~LLCoprocedureManager() override;
 
 public:
-    typedef std::function<U32(const std::string &)> SettingQuery_t;
-    typedef std::function<void(const std::string &, U32, const std::string &)> SettingUpdate_t;
+    using SettingQuery_t = std::function<U32(const std::string &)>;
+    using SettingUpdate_t = std::function<void(const std::string &, U32, const std::string &)>;
 
-    typedef std::function<LL::Task<void>(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t, LLUUID)> CoProcedure_t;
+    using CoProcedure_t = std::function<LL::Task<void>(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t, LLUUID)>;
 
     /// Places the coprocedure on the queue for processing.
     ///
@@ -86,8 +86,8 @@ public:
 
 private:
 
-    typedef std::shared_ptr<LLCoprocedurePool> poolPtr_t;
-    typedef std::map<std::string, poolPtr_t> poolMap_t;
+    using poolPtr_t = std::shared_ptr<LLCoprocedurePool>;
+    using poolMap_t = std::map<std::string, poolPtr_t>;
 
     poolMap_t mPoolMap;
 

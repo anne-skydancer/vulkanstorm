@@ -70,7 +70,7 @@ const S32 MESSAGE_MAX_PER_FRAME = 400;
 class LLMessageStringTable : public LLSingleton<LLMessageStringTable>
 {
     LLSINGLETON(LLMessageStringTable);
-    ~LLMessageStringTable();
+    ~LLMessageStringTable() override;
 
 public:
     char *getString(const char *str);
@@ -221,7 +221,7 @@ enum EMessageException
     MX_RAN_OFF_END_OF_PACKET, // ran off the end of the packet during decode
     MX_WROTE_PAST_BUFFER_SIZE // wrote past buffer size in zero code expand
 };
-typedef void (*msg_exception_callback)(LLMessageSystem*,void*,EMessageException);
+using msg_exception_callback = void (*)(LLMessageSystem*,void*,EMessageException);
 
 
 // message data pieces are used to collect the data called for by the message template
@@ -275,7 +275,7 @@ public:
 class LLMessageReaderPointer
 {
 public:
-    LLMessageReaderPointer(): mPtr(nullptr) {}
+    LLMessageReaderPointer() = default;
     // It is essential that comparison and dereferencing must be fast, which
     // is why we don't check for nullptr when dereferencing.
     LLMessageReader* operator->() const { return mPtr; }
@@ -284,7 +284,7 @@ public:
 private:
     // Only LockMessageReader can set mPtr.
     friend class LockMessageReader;
-    LLMessageReader* mPtr;
+    LLMessageReader* mPtr{nullptr};
     std::mutex mMutex;
 #ifdef SHOW_ASSERT
     // Debug only: the thread that holds mMutex, to catch a same-thread re-entry (see LockMessageReader).
@@ -384,8 +384,8 @@ class LLMessageSystem : public LLMessageSenderInterface
 
     F32                         mMessageFileVersionNumber;
 
-    typedef std::map<const char *, LLMessageTemplate*> message_template_name_map_t;
-    typedef std::map<U32, LLMessageTemplate*> message_template_number_map_t;
+    using message_template_name_map_t = std::map<const char *, LLMessageTemplate*>;
+    using message_template_number_map_t = std::map<U32, LLMessageTemplate*>;
 
 private:
     message_template_name_map_t     mMessageTemplates;
@@ -452,7 +452,7 @@ public:
                     bool failure_is_fatal,
                     const F32 circuit_heartbeat_interval, const F32 circuit_timeout);
 
-    ~LLMessageSystem();
+    ~LLMessageSystem() override;
 
     bool isOK() const { return !mbError; }
     S32 getErrorCode() const { return mErrorCode; }
@@ -464,14 +464,14 @@ public:
 
 
     // methods for building, sending, receiving, and handling messages
-    void    setHandlerFuncFast(const char *name, void (*handler_func)(LLMessageSystem *msgsystem, void **user_data), void **user_data = NULL);
-    void    setHandlerFunc(const char *name, void (*handler_func)(LLMessageSystem *msgsystem, void **user_data), void **user_data = NULL)
+    void    setHandlerFuncFast(const char *name, void (*handler_func)(LLMessageSystem *msgsystem, void **user_data), void **user_data = nullptr);
+    void    setHandlerFunc(const char *name, void (*handler_func)(LLMessageSystem *msgsystem, void **user_data), void **user_data = nullptr)
     {
         setHandlerFuncFast(LLMessageStringTable::getInstance()->getString(name), handler_func, user_data);
     }
 
     // Set a callback function for a message system exception.
-    void setExceptionFunc(EMessageException exception, msg_exception_callback func, void* data = NULL);
+    void setExceptionFunc(EMessageException exception, msg_exception_callback func, void* data = nullptr);
     // Call the specified exception func, and return true if a
     // function was found and called. Otherwise return false.
     bool callExceptionFunc(EMessageException exception);
@@ -479,8 +479,8 @@ public:
     // Set a function that will be called once per packet processed with the
     // hashed message name and the time spent in the processing handler function
     // measured in seconds.  JC
-    typedef void (*msg_timing_callback)(const char* hashed_name, F32 time, void* data);
-    void setTimingFunc(msg_timing_callback func, void* data = NULL);
+    using msg_timing_callback = void (*)(const char* hashed_name, F32 time, void* data);
+    void setTimingFunc(msg_timing_callback func, void* data = nullptr);
     msg_timing_callback getTimingCallback()
     {
         return mTimingCallback;
@@ -559,7 +559,7 @@ public:
 public:
     LLStoredMessagePtr getReceivedMessage() const;
     LLStoredMessagePtr getBuiltMessage() const;
-    S32 sendMessage(const LLHost &host, LLStoredMessagePtr message);
+    S32 sendMessage(const LLHost &host, LLStoredMessagePtr message) override;
 
 private:
     LLSD getReceivedMessageLLSD() const;
@@ -634,8 +634,8 @@ public:
     // you need to go to the next block type or need to start a new
     // message. Specify the current blockname to check block counts,
     // otherwise the method only checks against MTU.
-    bool isSendFull(const char* blockname = NULL);
-    bool isSendFullFast(const char* blockname = NULL);
+    bool isSendFull(const char* blockname = nullptr);
+    bool isSendFullFast(const char* blockname = nullptr);
 
     bool removeLastBlock();
 
@@ -802,7 +802,7 @@ public:
 
 private:
     // A list of the circuits that need to be sent DenyTrustedCircuit messages.
-    typedef std::set<LLHost> host_set_t;
+    using host_set_t = std::set<LLHost>;
     host_set_t mDenyTrustedCircuitSet;
 
     // Really sends the DenyTrustedCircuit message to a given host
@@ -846,7 +846,7 @@ public:
     bool    isClear() const;                    // returns mbSClear;
     S32     flush(const LLHost &host);
 
-    U32     getListenPort( void ) const;
+    U32     getListenPort() const;
 
     void startLogging();                    // start verbose  logging
     void stopLogging();                     // flush and close file
@@ -932,7 +932,7 @@ public:
     void setIsInSecondLife(bool in_second_life) { mIsInSecondLife = in_second_life; }
 
 private:
-    typedef std::function<void(S32)>  UntrustedCallback_t;
+    using UntrustedCallback_t = std::function<void(S32)>;
     LL::Task<void> sendUntrustedSimulatorMessageCoro(std::string url, std::string message, LLSD body, UntrustedCallback_t callback);
 
 
@@ -940,7 +940,7 @@ private:
 
     // The mCircuitCodes is a map from circuit codes to session
     // ids. This allows us to verify sessions on connect.
-    typedef std::map<U32, LLUUID> code_session_map_t;
+    using code_session_map_t = std::map<U32, LLUUID>;
     code_session_map_t mCircuitCodes;
 
     // Viewers need to track a process session in order to make sure
@@ -984,8 +984,8 @@ private:
     F64Seconds mCurrentMessageTime; // The current "message system time" (updated the first call to checkMessages after a resetReceiveCount
 
     // message system exceptions
-    typedef std::pair<msg_exception_callback, void*> exception_t;
-    typedef std::map<EMessageException, exception_t> callbacks_t;
+    using exception_t = std::pair<msg_exception_callback, void*>;
+    using callbacks_t = std::map<EMessageException, exception_t>;
     callbacks_t mExceptionCallbacks;
 
     // stuff for logging

@@ -154,11 +154,11 @@ void LLXferManager::updateHostStatus()
     mOutgoingHosts.clear();
 
     // Loop through all outgoing xfers and re-build mOutgoingHosts
-    for (xfer_list_t::iterator send_iter = mSendList.begin();
+    for (auto send_iter = mSendList.begin();
             send_iter != mSendList.end(); ++send_iter)
     {
-        LLHostStatus *host_statusp = NULL;
-        for (status_list_t::iterator iter = mOutgoingHosts.begin();
+        LLHostStatus *host_statusp = nullptr;
+        for (auto iter = mOutgoingHosts.begin();
              iter != mOutgoingHosts.end(); ++iter)
         {
             if ((*iter)->mHost == (*send_iter)->mRemoteHost)
@@ -220,12 +220,12 @@ void LLXferManager::updateHostStatus()
 
 void LLXferManager::printHostStatus()
 {
-    LLHostStatus *host_statusp = NULL;
+    LLHostStatus *host_statusp = nullptr;
     if (!mOutgoingHosts.empty())
     {
         LL_INFOS("Xfer") << "Outgoing Xfers:" << LL_ENDL;
 
-        for (status_list_t::iterator iter = mOutgoingHosts.begin();
+        for (auto iter = mOutgoingHosts.begin();
              iter != mOutgoingHosts.end(); ++iter)
         {
             host_statusp = *iter;
@@ -238,7 +238,7 @@ void LLXferManager::printHostStatus()
 
 LLXfer * LLXferManager::findXferByID(U64 id, xfer_list_t & xfer_list)
 {
-    for (xfer_list_t::iterator iter = xfer_list.begin();
+    for (auto iter = xfer_list.begin();
          iter != xfer_list.end();
          ++iter)
     {
@@ -247,7 +247,7 @@ LLXfer * LLXferManager::findXferByID(U64 id, xfer_list_t & xfer_list)
             return(*iter);
         }
     }
-    return(NULL);
+    return(nullptr);
 }
 
 
@@ -266,7 +266,7 @@ void LLXferManager::removeXfer(LLXfer *delp, xfer_list_t & xfer_list)
 
         // This assumes that delp will occur in the list once at most
         // Find the pointer in the list
-        for (xfer_list_t::iterator iter = xfer_list.begin();
+        for (auto iter = xfer_list.begin();
              iter != xfer_list.end();
              ++iter)
         {
@@ -290,9 +290,9 @@ void LLXferManager::removeXfer(LLXfer *delp, xfer_list_t & xfer_list)
 
 LLHostStatus * LLXferManager::findHostStatus(const LLHost &host)
 {
-    LLHostStatus *host_statusp = NULL;
+    LLHostStatus *host_statusp = nullptr;
 
-    for (status_list_t::iterator iter = mOutgoingHosts.begin();
+    for (auto iter = mOutgoingHosts.begin();
          iter != mOutgoingHosts.end(); ++iter)
     {
         host_statusp = *iter;
@@ -301,7 +301,7 @@ LLHostStatus * LLXferManager::findHostStatus(const LLHost &host)
             return (host_statusp);
         }
     }
-    return 0;
+    return nullptr;
 }
 
 ///////////////////////////////////////////////////////////
@@ -332,9 +332,9 @@ S32 LLXferManager::numActiveXfers(const LLHost &host)
 
 void LLXferManager::changeNumActiveXfers(const LLHost &host, S32 delta)
 {
-    LLHostStatus *host_statusp = NULL;
+    LLHostStatus *host_statusp = nullptr;
 
-    for (status_list_t::iterator iter = mOutgoingHosts.begin();
+    for (auto iter = mOutgoingHosts.begin();
          iter != mOutgoingHosts.end(); ++iter)
     {
         host_statusp = *iter;
@@ -349,10 +349,10 @@ void LLXferManager::changeNumActiveXfers(const LLHost &host, S32 delta)
 
 void LLXferManager::registerCallbacks(LLMessageSystem *msgsystem)
 {
-    msgsystem->setHandlerFuncFast(_PREHASH_ConfirmXferPacket,  process_confirm_packet, NULL);
-    msgsystem->setHandlerFuncFast(_PREHASH_RequestXfer,        process_request_xfer,        NULL);
-    msgsystem->setHandlerFuncFast(_PREHASH_SendXferPacket,      continue_file_receive,       NULL);
-    msgsystem->setHandlerFuncFast(_PREHASH_AbortXfer,       process_abort_xfer,          NULL);
+    msgsystem->setHandlerFuncFast(_PREHASH_ConfirmXferPacket,  process_confirm_packet, nullptr);
+    msgsystem->setHandlerFuncFast(_PREHASH_RequestXfer,        process_request_xfer,        nullptr);
+    msgsystem->setHandlerFuncFast(_PREHASH_SendXferPacket,      continue_file_receive,       nullptr);
+    msgsystem->setHandlerFuncFast(_PREHASH_AbortXfer,       process_abort_xfer,          nullptr);
 }
 
 ///////////////////////////////////////////////////////////
@@ -406,10 +406,10 @@ U64 LLXferManager::requestFile(const std::string& local_filename,
                                 bool is_priority,
                                 bool use_big_packets)
 {
-    LLXfer_File* file_xfer_p = NULL;
+    LLXfer_File* file_xfer_p = nullptr;
 
     // First check to see if it's already requested
-    for (xfer_list_t::iterator iter = mReceiveList.begin();
+    for (auto iter = mReceiveList.begin();
             iter != mReceiveList.end(); ++iter)
     {
         if ((*iter)->getXferTypeTag() == LLXfer::XFER_FILE)
@@ -472,9 +472,9 @@ void LLXferManager::requestVFile(const LLUUID& local_id,
                                  void** user_data,
                                  bool is_priority)
 {
-    LLXfer_VFile * xfer_p = NULL;
+    LLXfer_VFile * xfer_p = nullptr;
 
-    for (xfer_list_t::iterator iter = mReceiveList.begin();
+    for (auto iter = mReceiveList.begin();
             iter != mReceiveList.end(); ++iter)
     {   // Find any matching existing requests
         if ((*iter)->getXferTypeTag() == LLXfer::XFER_VFILE)
@@ -763,7 +763,7 @@ static bool verify_cache_filename(const std::string& filename)
     for(size_t i=0; i<(len-4); ++i)
     {
         // isalnum() of a negative char is undefined; the name is the sender's
-        unsigned char c = static_cast<unsigned char>(filename[i]);
+        auto c = static_cast<unsigned char>(filename[i]);
         bool ok = isalnum(c) || '_'==c || '-'==c;
         if (!ok)
         {
@@ -811,7 +811,7 @@ void LLXferManager::processFileRequest (LLMessageSystem *mesgsys, void ** /*user
 
     if (uuid != LLUUID::null)
     {   // Request for an asset - use a cache file
-        if(NULL == LLAssetType::lookup(type))
+        if(nullptr == LLAssetType::lookup(type))
         {
             LL_WARNS("Xfer") << "Invalid type for xfer request: " << uuid << ":"
                     << type_s16 << " to " << mesgsys->getSender() << LL_ENDL;
@@ -1053,7 +1053,7 @@ void LLXferManager::retransmitUnackedPackets()
 {
     LLXfer *xferp;
 
-    xfer_list_t::iterator iter = mReceiveList.begin();
+    auto iter = mReceiveList.begin();
     while (iter != mReceiveList.end())
     {
         xferp = (*iter);
@@ -1221,7 +1221,7 @@ void LLXferManager::startPendingDownloads()
     std::list<LLXfer*> pending_downloads;
     S32 download_count = 0;
     S32 pending_count = 0;
-    for (xfer_list_t::iterator iter = mReceiveList.begin();
+    for (auto iter = mReceiveList.begin();
          iter != mReceiveList.end();
          ++iter)
     {
@@ -1246,7 +1246,7 @@ void LLXferManager::startPendingDownloads()
     if((start_count > 0) && (pending_count > 0))
     {
         S32 result;
-        for (std::list<LLXfer*>::iterator iter = pending_downloads.begin();
+        for (auto iter = pending_downloads.begin();
              iter != pending_downloads.end(); ++iter)
         {
             xferp = *iter;
@@ -1280,7 +1280,7 @@ void LLXferManager::addToList(LLXfer* xferp, xfer_list_t & xfer_list, bool is_pr
 //  Globals and C routines
 ///////////////////////////////////////////////////////////
 
-LLXferManager *gXferManager = NULL;
+LLXferManager *gXferManager = nullptr;
 
 
 void start_xfer_manager()
@@ -1293,7 +1293,7 @@ void cleanup_xfer_manager()
     if (gXferManager)
     {
         delete(gXferManager);
-        gXferManager = NULL;
+        gXferManager = nullptr;
     }
 }
 

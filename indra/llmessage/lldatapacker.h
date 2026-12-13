@@ -127,64 +127,64 @@ public:
 
     LLDataPackerBinaryBuffer()
     :   LLDataPacker(),
-        mBufferp(NULL),
-        mCurBufferp(NULL),
+        mBufferp(nullptr),
+        mCurBufferp(nullptr),
         mBufferSize(0)
     {
     }
 
-    /*virtual*/ bool        packString(const std::string& value, const char *name);
-    /*virtual*/ bool        unpackString(std::string& value, const char *name);
+    /*virtual*/ bool        packString(const std::string& value, const char *name) override;
+    /*virtual*/ bool        unpackString(std::string& value, const char *name) override;
 
-    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name);
-    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name);
+    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name) override;
+    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name) override;
 
     // Constant size binary data packing
-    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name);
-    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name);
+    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name) override;
+    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name) override;
 
-    /*virtual*/ bool        packU8(const U8 value, const char *name);
-    /*virtual*/ bool        unpackU8(U8 &value, const char *name);
+    /*virtual*/ bool        packU8(const U8 value, const char *name) override;
+    /*virtual*/ bool        unpackU8(U8 &value, const char *name) override;
 
-    /*virtual*/ bool        packU16(const U16 value, const char *name);
-    /*virtual*/ bool        unpackU16(U16 &value, const char *name);
+    /*virtual*/ bool        packU16(const U16 value, const char *name) override;
+    /*virtual*/ bool        unpackU16(U16 &value, const char *name) override;
 
-    /*virtual*/ bool        packS16(const S16 value, const char *name);
-    /*virtual*/ bool        unpackS16(S16 &value, const char *name);
+    /*virtual*/ bool        packS16(const S16 value, const char *name) override;
+    /*virtual*/ bool        unpackS16(S16 &value, const char *name) override;
 
-    /*virtual*/ bool        packU32(const U32 value, const char *name);
-    /*virtual*/ bool        unpackU32(U32 &value, const char *name);
+    /*virtual*/ bool        packU32(const U32 value, const char *name) override;
+    /*virtual*/ bool        unpackU32(U32 &value, const char *name) override;
 
-    /*virtual*/ bool        packS32(const S32 value, const char *name);
-    /*virtual*/ bool        unpackS32(S32 &value, const char *name);
+    /*virtual*/ bool        packS32(const S32 value, const char *name) override;
+    /*virtual*/ bool        unpackS32(S32 &value, const char *name) override;
 
-    /*virtual*/ bool        packF32(const F32 value, const char *name);
-    /*virtual*/ bool        unpackF32(F32 &value, const char *name);
+    /*virtual*/ bool        packF32(const F32 value, const char *name) override;
+    /*virtual*/ bool        unpackF32(F32 &value, const char *name) override;
 
-    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name);
-    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name);
+    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name) override;
+    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name) override;
 
-    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name);
-    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name);
+    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name) override;
+    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name) override;
 
-    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name);
-    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name);
+    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name) override;
 
-    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name);
-    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name);
+    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name) override;
 
-    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name);
-    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name);
+    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name) override;
 
-    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name);
-    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name);
+    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name) override;
+    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name) override;
 
                 S32         getCurrentSize() const  { return (S32)(mCurBufferp - mBufferp); }
                 S32         getBufferSize() const   { return mBufferSize; }
                 const U8*   getBuffer() const   { return mBufferp; }
-                void        reset()             { mCurBufferp = mBufferp; mWriteEnabled = (mCurBufferp != NULL); }
+                void        reset() override             { mCurBufferp = mBufferp; mWriteEnabled = (mCurBufferp != nullptr); }
                 void        shift(S32 offset)   { reset(); mCurBufferp += offset;}
-                void        freeBuffer()        { delete [] mBufferp; mBufferp = mCurBufferp = NULL; mBufferSize = 0; mWriteEnabled = false; }
+                void        freeBuffer()        { delete [] mBufferp; mBufferp = mCurBufferp = nullptr; mBufferSize = 0; mWriteEnabled = false; }
                 void        assignBuffer(U8 *bufferp, S32 size)
                 {
                     if(mBufferp && mBufferp != bufferp)
@@ -198,9 +198,9 @@ public:
                 }
                 const LLDataPackerBinaryBuffer& operator=(const LLDataPackerBinaryBuffer &a);
 
-    /*virtual*/ bool        hasNext() const         { return getCurrentSize() < getBufferSize(); }
+    /*virtual*/ bool        hasNext() const override         { return getCurrentSize() < getBufferSize(); }
 
-    /*virtual*/ void dumpBufferToLog();
+    /*virtual*/ void dumpBufferToLog() override;
 protected:
     inline bool verifyLength(const S32 data_size, const char *name);
 
@@ -237,59 +237,59 @@ public:
 
     LLDataPackerAsciiBuffer()
     {
-        mBufferp = NULL;
-        mCurBufferp = NULL;
+        mBufferp = nullptr;
+        mCurBufferp = nullptr;
         mBufferSize = 0;
         mPassFlags = 0;
         mIncludeNames = false;
         mWriteEnabled = false;
     }
 
-    /*virtual*/ bool        packString(const std::string& value, const char *name);
-    /*virtual*/ bool        unpackString(std::string& value, const char *name);
+    /*virtual*/ bool        packString(const std::string& value, const char *name) override;
+    /*virtual*/ bool        unpackString(std::string& value, const char *name) override;
 
-    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name);
-    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name);
+    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name) override;
+    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name) override;
 
     // Constant size binary data packing
-    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name);
-    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name);
+    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name) override;
+    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name) override;
 
-    /*virtual*/ bool        packU8(const U8 value, const char *name);
-    /*virtual*/ bool        unpackU8(U8 &value, const char *name);
+    /*virtual*/ bool        packU8(const U8 value, const char *name) override;
+    /*virtual*/ bool        unpackU8(U8 &value, const char *name) override;
 
-    /*virtual*/ bool        packU16(const U16 value, const char *name);
-    /*virtual*/ bool        unpackU16(U16 &value, const char *name);
+    /*virtual*/ bool        packU16(const U16 value, const char *name) override;
+    /*virtual*/ bool        unpackU16(U16 &value, const char *name) override;
 
-    /*virtual*/ bool        packS16(const S16 value, const char *name);
-    /*virtual*/ bool        unpackS16(S16 &value, const char *name);
+    /*virtual*/ bool        packS16(const S16 value, const char *name) override;
+    /*virtual*/ bool        unpackS16(S16 &value, const char *name) override;
 
-    /*virtual*/ bool        packU32(const U32 value, const char *name);
-    /*virtual*/ bool        unpackU32(U32 &value, const char *name);
+    /*virtual*/ bool        packU32(const U32 value, const char *name) override;
+    /*virtual*/ bool        unpackU32(U32 &value, const char *name) override;
 
-    /*virtual*/ bool        packS32(const S32 value, const char *name);
-    /*virtual*/ bool        unpackS32(S32 &value, const char *name);
+    /*virtual*/ bool        packS32(const S32 value, const char *name) override;
+    /*virtual*/ bool        unpackS32(S32 &value, const char *name) override;
 
-    /*virtual*/ bool        packF32(const F32 value, const char *name);
-    /*virtual*/ bool        unpackF32(F32 &value, const char *name);
+    /*virtual*/ bool        packF32(const F32 value, const char *name) override;
+    /*virtual*/ bool        unpackF32(F32 &value, const char *name) override;
 
-    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name);
-    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name);
+    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name) override;
+    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name) override;
 
-    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name);
-    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name);
+    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name) override;
+    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name) override;
 
-    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name);
-    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name);
+    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name) override;
 
-    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name);
-    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name);
+    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name) override;
 
-    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name);
-    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name);
+    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name) override;
 
-    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name);
-    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name);
+    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name) override;
+    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name) override;
 
     void        setIncludeNames(bool b) { mIncludeNames = b; }
 
@@ -297,9 +297,9 @@ public:
     S32         getCurrentSize() const  { return (S32)(mCurBufferp - mBufferp) + 1; }
 
     S32         getBufferSize() const   { return mBufferSize; }
-    /*virtual*/ void        reset()                 { mCurBufferp = mBufferp; mWriteEnabled = (mCurBufferp != NULL); }
+    /*virtual*/ void        reset() override                 { mCurBufferp = mBufferp; mWriteEnabled = (mCurBufferp != nullptr); }
 
-    /*virtual*/ bool        hasNext() const         { return getCurrentSize() < getBufferSize(); }
+    /*virtual*/ bool        hasNext() const override         { return getCurrentSize() < getBufferSize(); }
 
     inline void freeBuffer();
     inline void assignBuffer(char* bufferp, S32 size);
@@ -321,7 +321,7 @@ protected:
 inline void LLDataPackerAsciiBuffer::freeBuffer()
 {
     delete [] mBufferp;
-    mBufferp = mCurBufferp = NULL;
+    mBufferp = mCurBufferp = nullptr;
     mBufferSize = 0;
     mWriteEnabled = false;
 }
@@ -354,17 +354,17 @@ public:
     :   LLDataPacker(),
         mIndent(indent),
         mFP(fp),
-        mOutputStream(NULL),
-        mInputStream(NULL)
+        mOutputStream(nullptr),
+        mInputStream(nullptr)
     {
     }
 
     LLDataPackerAsciiFile(std::ostream& output_stream, const S32 indent = 2)
     :   LLDataPacker(),
         mIndent(indent),
-        mFP(NULL),
+        mFP(nullptr),
         mOutputStream(&output_stream),
-        mInputStream(NULL)
+        mInputStream(nullptr)
     {
         mWriteEnabled = true;
     }
@@ -372,61 +372,61 @@ public:
     LLDataPackerAsciiFile(std::istream& input_stream, const S32 indent = 2)
     :   LLDataPacker(),
         mIndent(indent),
-        mFP(NULL),
-        mOutputStream(NULL),
+        mFP(nullptr),
+        mOutputStream(nullptr),
         mInputStream(&input_stream)
     {
     }
 
-    /*virtual*/ bool        packString(const std::string& value, const char *name);
-    /*virtual*/ bool        unpackString(std::string& value, const char *name);
+    /*virtual*/ bool        packString(const std::string& value, const char *name) override;
+    /*virtual*/ bool        unpackString(std::string& value, const char *name) override;
 
-    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name);
-    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name);
+    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name) override;
+    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name) override;
 
-    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name);
-    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name);
+    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name) override;
+    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name) override;
 
-    /*virtual*/ bool        packU8(const U8 value, const char *name);
-    /*virtual*/ bool        unpackU8(U8 &value, const char *name);
+    /*virtual*/ bool        packU8(const U8 value, const char *name) override;
+    /*virtual*/ bool        unpackU8(U8 &value, const char *name) override;
 
-    /*virtual*/ bool        packU16(const U16 value, const char *name);
-    /*virtual*/ bool        unpackU16(U16 &value, const char *name);
+    /*virtual*/ bool        packU16(const U16 value, const char *name) override;
+    /*virtual*/ bool        unpackU16(U16 &value, const char *name) override;
 
-    /*virtual*/ bool        packS16(const S16 value, const char *name);
-    /*virtual*/ bool        unpackS16(S16 &value, const char *name);
+    /*virtual*/ bool        packS16(const S16 value, const char *name) override;
+    /*virtual*/ bool        unpackS16(S16 &value, const char *name) override;
 
-    /*virtual*/ bool        packU32(const U32 value, const char *name);
-    /*virtual*/ bool        unpackU32(U32 &value, const char *name);
+    /*virtual*/ bool        packU32(const U32 value, const char *name) override;
+    /*virtual*/ bool        unpackU32(U32 &value, const char *name) override;
 
-    /*virtual*/ bool        packS32(const S32 value, const char *name);
-    /*virtual*/ bool        unpackS32(S32 &value, const char *name);
+    /*virtual*/ bool        packS32(const S32 value, const char *name) override;
+    /*virtual*/ bool        unpackS32(S32 &value, const char *name) override;
 
-    /*virtual*/ bool        packF32(const F32 value, const char *name);
-    /*virtual*/ bool        unpackF32(F32 &value, const char *name);
+    /*virtual*/ bool        packF32(const F32 value, const char *name) override;
+    /*virtual*/ bool        unpackF32(F32 &value, const char *name) override;
 
-    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name);
-    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name);
+    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name) override;
+    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name) override;
 
-    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name);
-    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name);
+    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name) override;
+    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name) override;
 
-    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name);
-    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name);
+    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name) override;
 
-    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name);
-    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name);
+    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name) override;
 
-    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name);
-    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name);
+    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name) override;
+    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name) override;
 
-    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name);
-    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name);
+    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name) override;
+    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name) override;
 protected:
     void writeIndentedName(const char *name);
     bool getValueStr(const char *name, char *out_value, const S32 value_len);
 
-    /*virtual*/ bool        hasNext() const         { return true; }
+    /*virtual*/ bool        hasNext() const override         { return true; }
 
 protected:
     S32 mIndent;

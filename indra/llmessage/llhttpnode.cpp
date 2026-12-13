@@ -48,15 +48,15 @@ const std::string CONTEXT_WILDCARD("wildcard");
 class LLHTTPNode::Impl
 {
 public:
-    typedef std::map<std::string, LLHTTPNode*> ChildMap;
+    using ChildMap = std::map<std::string, LLHTTPNode*>;
 
     ChildMap mNamedChildren;
-    LLHTTPNode* mWildcardChild;
+    LLHTTPNode* mWildcardChild{nullptr};
     std::string mWildcardName;
     std::string mWildcardKey;
-    LLHTTPNode* mParentNode;
+    LLHTTPNode* mParentNode{nullptr};
 
-    Impl() : mWildcardChild(NULL), mParentNode(NULL) { }
+    Impl() = default;
 
     LLHTTPNode* findNamedChild(const std::string& name) const;
 };
@@ -221,7 +221,7 @@ LLHTTPNode* LLHTTPNode::getChild(const std::string& name, LLSD& context) const
         return impl.mWildcardChild;
     }
 
-    return NULL;
+    return nullptr;
 }
 
 
@@ -240,7 +240,7 @@ bool LLHTTPNode::validate(const std::string& name, LLSD& context) const
 const LLHTTPNode* LLHTTPNode::traverse(
     const std::string& path, LLSD& context) const
 {
-    typedef boost::tokenizer< boost::char_separator<char> > tokenizer;
+    using tokenizer = boost::tokenizer< boost::char_separator<char> >;
     boost::char_separator<char> sep("/", "", boost::drop_empty_tokens);
     tokenizer tokens(path, sep);
     tokenizer::iterator iter = tokens.begin();
@@ -266,14 +266,14 @@ const LLHTTPNode* LLHTTPNode::traverse(
         remainder.append(*iter);
     }
 
-    return node->handles(remainder, context) ? node : NULL;
+    return node->handles(remainder, context) ? node : nullptr;
 }
 
 
 
 void LLHTTPNode::addNode(const std::string& path, LLHTTPNode* nodeToAdd)
 {
-    typedef boost::tokenizer< boost::char_separator<char> > tokenizer;
+    using tokenizer = boost::tokenizer< boost::char_separator<char> >;
     boost::char_separator<char> sep("/", "", boost::drop_empty_tokens);
     tokenizer tokens(path, sep);
     tokenizer::iterator iter = tokens.begin();
@@ -431,14 +431,14 @@ void LLHTTPNode::describe(Description& desc) const
 
 const LLChainIOFactory* LLHTTPNode::getProtocolHandler() const
 {
-    return NULL;
+    return nullptr;
 }
 
 
 
 namespace
 {
-    typedef std::map<std::string, LLHTTPRegistrar::NodeFactory*>  FactoryMap;
+    using FactoryMap = std::map<std::string, LLHTTPRegistrar::NodeFactory*>;
 
     FactoryMap& factoryMap()
     {
@@ -459,8 +459,8 @@ void LLHTTPRegistrar::buildAllServices(LLHTTPNode& root)
 {
     const FactoryMap& map = factoryMap();
 
-    FactoryMap::const_iterator i = map.begin();
-    FactoryMap::const_iterator end = map.end();
+    auto i = map.begin();
+    auto end = map.end();
     for (; i != end; ++i)
     {
         LL_DEBUGS("AppInit") << "LLHTTPRegistrar::buildAllServices adding node for path "

@@ -36,7 +36,7 @@ class LLPumpIO;
 class LLIOHTTPServer
 {
 public:
-    typedef void (*timing_callback_t)(const char* hashed_name, F32 time, void* data);
+    using timing_callback_t = void (*)(const char* hashed_name, F32 time, void* data);
 
     static LLHTTPNode& create(apr_pool_t* pool, LLPumpIO& pump, U16 port);
     /**< Creates an HTTP wire server on the pump for the given TCP port.
@@ -95,7 +95,7 @@ template<class Pipe>
 class LLChainIOFactoryForPipe : public LLChainIOFactory
 {
 public:
-    virtual bool build(LLPumpIO::chain_t& chain, LLSD context) const
+    bool build(LLPumpIO::chain_t& chain, LLSD context) const override
     {
         chain.push_back(LLIOPipe::ptr_t(new Pipe));
         return true;
@@ -106,7 +106,7 @@ template<class Factory>
 class LLHTTPNodeForFactory : public LLHTTPNode
 {
 public:
-    const LLChainIOFactory* getProtocolHandler() const
+    const LLChainIOFactory* getProtocolHandler() const override
         { return &mProtocolHandler; }
 
 private:

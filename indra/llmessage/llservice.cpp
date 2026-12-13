@@ -65,10 +65,10 @@ LLIOPipe* LLService::activate(
     if(name.empty())
     {
         LL_INFOS() << "LLService::activate - no service specified." << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
-    creators_t::iterator it = sCreatorFunctors.find(name);
-    LLIOPipe* rv = NULL;
+    auto it = sCreatorFunctors.find(name);
+    LLIOPipe* rv = nullptr;
     if(it != sCreatorFunctors.end())
     {
         if((*it).second->build(chain, context))
@@ -99,7 +99,7 @@ bool LLService::discard(const std::string& name)
     {
         return false;
     }
-    creators_t::iterator it = sCreatorFunctors.find(name);
+    auto it = sCreatorFunctors.find(name);
     if(it != sCreatorFunctors.end())
     {
         //(*it).second->discard();

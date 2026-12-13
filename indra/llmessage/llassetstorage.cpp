@@ -51,8 +51,8 @@
 #include "llmetrics.h"
 #include "lltrace.h"
 
-LLAssetStorage *gAssetStorage = NULL;
-LLMetrics *LLAssetStorage::metric_recipient = NULL;
+LLAssetStorage *gAssetStorage = nullptr;
+LLMetrics *LLAssetStorage::metric_recipient = nullptr;
 
 static LLTrace::CountStatHandle<> sFailedDownloadCount("faileddownloads", "Number of times LLAssetStorage::getAssetData() has failed");
 
@@ -101,7 +101,7 @@ namespace
 /// LLAssetInfo
 ///----------------------------------------------------------------------------
 
-LLAssetInfo::LLAssetInfo( void )
+LLAssetInfo::LLAssetInfo()
     :   mDescription(),
         mName(),
         mUuid(),
@@ -196,7 +196,6 @@ LLBaseDownloadRequest::LLBaseDownloadRequest(const LLUUID &uuid, const LLAssetTy
     : mUUID(uuid),
       mType(type),
       mDownCallback(),
-      mUserData(NULL),
       mHost(),
       mIsTemp(false),
       mIsPriority(false),
@@ -227,7 +226,6 @@ LLBaseDownloadRequest* LLBaseDownloadRequest::getCopy()
 LLAssetRequest::LLAssetRequest(const LLUUID &uuid, const LLAssetType::EType type)
     :   LLBaseDownloadRequest(uuid, type),
         mUpCallback(),
-        mInfoCallback( NULL ),
         mIsLocal(false),
         mIsUserWaiting(false),
         mTimeout(LL_ASSET_STORAGE_TIMEOUT),
@@ -248,7 +246,7 @@ LLSD LLAssetRequest::getTerseDetails() const
     sd["type_long"] = LLAssetType::lookupHumanReadable(getType());
     sd["type"] = LLAssetType::lookup(getType());
     sd["time"] = mTime.value();
-    time_t timestamp = (time_t) mTime.value();
+    auto timestamp = (time_t) mTime.value();
     std::ostringstream time_string;
     time_string << ctime(&timestamp);
     sd["time_string"] = time_string.str();
@@ -362,7 +360,7 @@ LLAssetStorage::~LLAssetStorage()
     {
         // Warning!  This won't work if there's more than one asset storage.
         // unregister our callbacks with the message system
-        gMessageSystem->setHandlerFuncFast(_PREHASH_AssetUploadComplete, NULL, NULL);
+        gMessageSystem->setHandlerFuncFast(_PREHASH_AssetUploadComplete, nullptr, nullptr);
     }
 
     // Clear the toxic asset map
@@ -390,10 +388,10 @@ void LLAssetStorage::_cleanupRequests(bool all, S32 error)
     for (rt = 0; rt < RT_COUNT; rt++)
     {
         request_list_t* requests = getRequestList((ERequestType)rt);
-        for (request_list_t::iterator iter = requests->begin();
+        for (auto iter = requests->begin();
              iter != requests->end(); )
         {
-            request_list_t::iterator curiter = iter++;
+            auto curiter = iter++;
             LLAssetRequest* tmp = *curiter;
             // if all is true, we want to clean up everything
             // otherwise just check for timed out requests
@@ -414,10 +412,10 @@ void LLAssetStorage::_cleanupRequests(bool all, S32 error)
     }
 
     LLAssetInfo     info;
-    for (request_list_t::iterator iter = timed_out.begin();
+    for (auto iter = timed_out.begin();
          iter != timed_out.end();  )
     {
-        request_list_t::iterator curiter = iter++;
+        auto curiter = iter++;
         LLAssetRequest* tmp = *curiter;
         if (tmp->mUpCallback)
         {
@@ -554,7 +552,7 @@ void LLAssetStorage::getAssetData(const LLUUID uuid,
         bool duplicate = false;
         LL_PROFILE_ZONE_NAMED("gad - check pending downloads");
         // check to see if there's a pending download of this uuid already
-        for (request_list_t::iterator iter = mPendingDownloads.begin();
+        for (auto iter = mPendingDownloads.begin();
              iter != mPendingDownloads.end(); ++iter )
         {
             LLAssetRequest  *tmp = *iter;
@@ -593,10 +591,10 @@ void LLAssetStorage::removeAndCallbackPendingDownloads(const LLUUID& file_id, LL
     // SJB: We process the callbacks in reverse order, I do not know if this is important,
     //      but I didn't want to mess with it.
     request_list_t requests;
-    for (request_list_t::iterator iter = gAssetStorage->mPendingDownloads.begin();
+    for (auto iter = gAssetStorage->mPendingDownloads.begin();
          iter != gAssetStorage->mPendingDownloads.end();  )
     {
-        request_list_t::iterator curiter = iter++;
+        auto curiter = iter++;
         LLAssetRequest* tmp = *curiter;
         if ((tmp->getUUID() == file_id) && (tmp->getType()== file_type))
         {
@@ -608,10 +606,10 @@ void LLAssetStorage::removeAndCallbackPendingDownloads(const LLUUID& file_id, LL
             iter = gAssetStorage->mPendingDownloads.erase(curiter);
         }
     }
-    for (request_list_t::iterator iter = requests.begin();
+    for (auto iter = requests.begin();
          iter != requests.end();  )
     {
-        request_list_t::iterator curiter = iter++;
+        auto curiter = iter++;
         LLAssetRequest* tmp = *curiter;
         if (tmp->mDownCallback)
         {
@@ -636,7 +634,7 @@ void LLAssetStorage::downloadCompleteCallback(
 
     LL_DEBUGS("AssetStorage") << "LLAssetStorage::downloadCompleteCallback() for " << file_id
                               << "," << LLAssetType::lookup(file_type) << LL_ENDL;
-    LLAssetRequest* req = (LLAssetRequest*)user_data;
+    auto* req = (LLAssetRequest*)user_data;
     if(!req)
     {
         LL_WARNS("AssetStorage") << "LLAssetStorage::downloadCompleteCallback called without"
@@ -654,7 +652,7 @@ void LLAssetStorage::downloadCompleteCallback(
 
     // Inefficient since we're doing a find through a list that may have thousands of elements.
     // This is due for refactoring; we will probably change mPendingDownloads into a set.
-    request_list_t::iterator download_iter = std::find(gAssetStorage->mPendingDownloads.begin(),
+    auto download_iter = std::find(gAssetStorage->mPendingDownloads.begin(),
                                                        gAssetStorage->mPendingDownloads.end(),
                                                        req);
 
@@ -799,7 +797,7 @@ void LLAssetStorage::downloadEstateAssetCompleteCallback(
     LLBaseDownloadRequest* user_data,
     LLExtStat ext_status)
 {
-    LLEstateAssetRequest *req = (LLEstateAssetRequest*)user_data;
+    auto *req = (LLEstateAssetRequest*)user_data;
     if(!req)
     {
         LL_WARNS("AssetStorage") << "LLAssetStorage::downloadEstateAssetCompleteCallback called"
@@ -943,7 +941,7 @@ void LLAssetStorage::downloadInvItemCompleteCallback(
     LLBaseDownloadRequest* user_data,
     LLExtStat ext_status)
 {
-    LLInvItemRequest *req = (LLInvItemRequest*)user_data;
+    auto *req = (LLInvItemRequest*)user_data;
     if(!req)
     {
         LL_WARNS("AssetStorage") << "LLAssetStorage::downloadEstateAssetCompleteCallback called"
@@ -994,7 +992,7 @@ void LLAssetStorage::uploadCompleteCallback(
         LL_WARNS("AssetStorage") << "LLAssetStorage::uploadCompleteCallback has no gAssetStorage!" << LL_ENDL;
         return;
     }
-    LLAssetRequest  *req     = (LLAssetRequest *)user_data;
+    auto  *req     = (LLAssetRequest *)user_data;
     bool            success  = true;
 
     if (result)
@@ -1016,7 +1014,7 @@ void LLAssetStorage::uploadCompleteCallback(
 
 void LLAssetStorage::processUploadComplete(LLMessageSystem *msg, void **user_data)
 {
-    LLAssetStorage  *this_ptr = (LLAssetStorage *)user_data;
+    auto  *this_ptr = (LLAssetStorage *)user_data;
     LLUUID          uuid;
     S8              asset_type_s8;
     LLAssetType::EType asset_type;
@@ -1035,10 +1033,10 @@ void LLAssetStorage::_callUploadCallbacks(const LLUUID &uuid, LLAssetType::EType
     // SJB: We process the callbacks in reverse order, I do not know if this is important,
     //      but I didn't want to mess with it.
     request_list_t requests;
-    for (request_list_t::iterator iter = mPendingUploads.begin();
+    for (auto iter = mPendingUploads.begin();
          iter != mPendingUploads.end();  )
     {
-        request_list_t::iterator curiter = iter++;
+        auto curiter = iter++;
         LLAssetRequest* req = *curiter;
         if ((req->getUUID() == uuid) && (req->getType() == asset_type))
         {
@@ -1046,10 +1044,10 @@ void LLAssetStorage::_callUploadCallbacks(const LLUUID &uuid, LLAssetType::EType
             iter = mPendingUploads.erase(curiter);
         }
     }
-    for (request_list_t::iterator iter = mPendingLocalUploads.begin();
+    for (auto iter = mPendingLocalUploads.begin();
          iter != mPendingLocalUploads.end();  )
     {
-        request_list_t::iterator curiter = iter++;
+        auto curiter = iter++;
         LLAssetRequest* req = *curiter;
         if ((req->getUUID() == uuid) && (req->getType() == asset_type))
         {
@@ -1057,10 +1055,10 @@ void LLAssetStorage::_callUploadCallbacks(const LLUUID &uuid, LLAssetType::EType
             iter = mPendingLocalUploads.erase(curiter);
         }
     }
-    for (request_list_t::iterator iter = requests.begin();
+    for (auto iter = requests.begin();
          iter != requests.end();  )
     {
-        request_list_t::iterator curiter = iter++;
+        auto curiter = iter++;
         LLAssetRequest* req = *curiter;
         if (req->mUpCallback)
         {
@@ -1082,7 +1080,7 @@ LLAssetStorage::request_list_t* LLAssetStorage::getRequestList(LLAssetStorage::E
             return &mPendingLocalUploads;
         default:
             LL_WARNS("AssetStorage") << "Unable to find request list for request type '" << rt << "'" << LL_ENDL;
-            return NULL;
+            return nullptr;
     }
 }
 
@@ -1098,7 +1096,7 @@ const LLAssetStorage::request_list_t* LLAssetStorage::getRequestList(LLAssetStor
             return &mPendingLocalUploads;
         default:
             LL_WARNS("AssetStorage") << "Unable to find request list for request type '" << rt << "'" << LL_ENDL;
-            return NULL;
+            return nullptr;
     }
 }
 
@@ -1162,8 +1160,8 @@ LLSD LLAssetStorage::getPendingDetailsImpl(const LLAssetStorage::request_list_t*
     LLSD details;
     if (requests)
     {
-        request_list_t::const_iterator it = requests->begin();
-        request_list_t::const_iterator end = requests->end();
+        auto it = requests->begin();
+        auto end = requests->end();
         for ( ; it != end; ++it)
         {
             LLAssetRequest* req = *it;
@@ -1193,8 +1191,8 @@ const LLAssetRequest* LLAssetStorage::findRequest(const LLAssetStorage::request_
     if (requests)
     {
         // Search the requests list for the asset.
-        request_list_t::const_iterator iter = requests->begin();
-        request_list_t::const_iterator end  = requests->end();
+        auto iter = requests->begin();
+        auto end  = requests->end();
         for (; iter != end; ++iter)
         {
             const LLAssetRequest* req = *iter;
@@ -1205,7 +1203,7 @@ const LLAssetRequest* LLAssetStorage::findRequest(const LLAssetStorage::request_
             }
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 // static
@@ -1216,8 +1214,8 @@ LLAssetRequest* LLAssetStorage::findRequest(LLAssetStorage::request_list_t* requ
     if (requests)
     {
         // Search the requests list for the asset.
-        request_list_t::iterator iter = requests->begin();
-        request_list_t::iterator end  = requests->end();
+        auto iter = requests->begin();
+        auto end  = requests->end();
         for (; iter != end; ++iter)
         {
             LLAssetRequest* req = *iter;
@@ -1228,7 +1226,7 @@ LLAssetRequest* LLAssetStorage::findRequest(LLAssetStorage::request_list_t* requ
             }
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 
@@ -1354,7 +1352,7 @@ void LLAssetStorage::getAssetData(const LLUUID uuid,
                                   bool is_priority)
 {
     // check for duplicates here, since we're about to fool the normal duplicate checker
-    for (request_list_t::iterator iter = mPendingDownloads.begin();
+    for (auto iter = mPendingDownloads.begin();
          iter != mPendingDownloads.end();  )
     {
         LLAssetRequest* tmp = *iter++;
@@ -1374,7 +1372,7 @@ void LLAssetStorage::getAssetData(const LLUUID uuid,
     }
 
 
-    LLLegacyAssetRequest *legacy = new LLLegacyAssetRequest;
+    auto *legacy = new LLLegacyAssetRequest;
 
     legacy->mDownCallback = callback;
     legacy->mUserData = user_data;
@@ -1390,7 +1388,7 @@ void LLAssetStorage::legacyGetDataCallback(const LLUUID &uuid,
                                            S32 status,
                                            LLExtStat ext_status)
 {
-    LLLegacyAssetRequest *legacy = (LLLegacyAssetRequest *)user_data;
+    auto *legacy = (LLLegacyAssetRequest *)user_data;
     std::string filename;
 
     // Check if the asset is marked toxic, and don't load bad stuff
@@ -1440,7 +1438,7 @@ void LLAssetStorage::legacyGetDataCallback(const LLUUID &uuid,
 // static
 void LLAssetStorage::legacyStoreDataCallback(const LLUUID &uuid, void *user_data, S32 status, LLExtStat ext_status)
 {
-    LLLegacyAssetRequest *legacy = (LLLegacyAssetRequest *)user_data;
+    auto *legacy = (LLLegacyAssetRequest *)user_data;
     if (legacy && legacy->mUpCallback)
     {
         legacy->mUpCallback(uuid, legacy->mUserData, status, ext_status);
@@ -1499,7 +1497,7 @@ bool LLAssetStorage::isAssetToxic( const LLUUID& uuid )
 
     if ( !uuid.isNull() )
     {
-        toxic_asset_map_t::iterator iter = mToxicAssetMap.find( uuid );
+        auto iter = mToxicAssetMap.find( uuid );
         if ( iter != mToxicAssetMap.end() )
         {   // Found toxic asset
             (*iter).second = LLFrameTimer::getTotalTime() + TOXIC_ASSET_LIFETIME;
@@ -1517,7 +1515,7 @@ void LLAssetStorage::flushOldToxicAssets( bool force_it )
 {
     // Scan and look for old entries
     U64 now = LLFrameTimer::getTotalTime();
-    toxic_asset_map_t::iterator iter = mToxicAssetMap.begin();
+    auto iter = mToxicAssetMap.begin();
     while ( iter != mToxicAssetMap.end() )
     {
         if ( force_it

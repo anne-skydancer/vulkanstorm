@@ -111,6 +111,9 @@ fingerprints or line numbers: a rename inside a file, a reworded message or an e
 old one until the baseline is updated. The detailed findings (message, line, the sanitizer stack key) stay in the
 `findings-<job>.json` report. `modernize-*` stays in the gate: the cleanup ratchets modernisation too; the summary shows
 the counts per checker family.
+`modernize-macro-to-enum` counts per header can jump up or down when any translation unit that includes the header gains or
+loses a top-level declaration that ends in a macro expansion (`int *p = NULL;`), with no real change: the check drops the
+header's macros whose range such a declaration swallows.
 
 Sanitizer and MSVC findings use a stable key so that one issue counts once: the sorted set of the top project frame of
 each stack (ASan and LSan: the first, access stack only; TSan: the access stacks, not thread-creation stacks), with the

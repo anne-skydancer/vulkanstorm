@@ -105,11 +105,11 @@ public:
 
 class LLMessageHandlerBridge : public LLHTTPNode
 {
-    virtual bool validate(const std::string& name, LLSD& context) const
+    bool validate(const std::string& name, LLSD& context) const override
         { return true; }
 
-    virtual void post(LLHTTPNode::ResponsePtr response, const LLSD& context,
-                      const LLSD& input) const;
+    void post(LLHTTPNode::ResponsePtr response, const LLSD& context,
+                      const LLSD& input) const override;
 };
 
 //virtual
@@ -199,11 +199,11 @@ void LLMessageSystem::init()
 
     mMessageFileVersionNumber = 0.f;
 
-    mTimingCallback = NULL;
-    mTimingCallbackData = NULL;
+    mTimingCallback = nullptr;
+    mTimingCallbackData = nullptr;
 
-    mMessageBuilder = NULL;
-    LockMessageReader(mMessageReader, NULL);
+    mMessageBuilder = nullptr;
+    LockMessageReader(mMessageReader, nullptr);
 }
 
 // Read file and build message templates
@@ -241,7 +241,7 @@ LLMessageSystem::LLMessageSystem(const std::string& filename, U32 port,
 
     mTemplateMessageBuilder = new LLTemplateMessageBuilder(mMessageTemplates);
     mLLSDMessageBuilder = new LLSDMessageBuilder();
-    mMessageBuilder = NULL;
+    mMessageBuilder = nullptr;
 
     mTemplateMessageReader = new LLTemplateMessageReader(mMessageNumbers);
     mLLSDMessageReader = new LLSDMessageReader();
@@ -266,7 +266,7 @@ LLMessageSystem::LLMessageSystem(const std::string& filename, U32 port,
         LL_ERRS("Messaging") << "No APR pool before message system initialization!" << LL_ENDL;
         ll_init_apr();
     }
-    apr_socket_t *aprSocketp = NULL;
+    apr_socket_t *aprSocketp = nullptr;
     apr_os_sock_put(&aprSocketp, (apr_os_sock_t*)&mSocket, gAPRPoolp);
 
     mPollInfop = new LLMessagePollInfo;
@@ -276,7 +276,7 @@ LLMessageSystem::LLMessageSystem(const std::string& filename, U32 port,
     mPollInfop->mPollFD.reqevents = APR_POLLIN;
     mPollInfop->mPollFD.rtnevents = 0;
     mPollInfop->mPollFD.desc.s = aprSocketp;
-    mPollInfop->mPollFD.client_data = NULL;
+    mPollInfop->mPollFD.client_data = nullptr;
 
     F64Seconds mt_sec = getMessageTimeSeconds();
     mResendDumpTime = mt_sec;
@@ -322,7 +322,7 @@ void LLMessageSystem::loadTemplateFile(const std::string& filename, bool failure
     LLTemplateParser parsed(tokens);
     mMessageFileVersionNumber = parsed.getVersion();
     S32 count                 = 0;
-    for(LLTemplateParser::message_iterator iter = parsed.getMessagesBegin();
+    for(auto iter = parsed.getMessagesBegin();
         iter != parsed.getMessagesEnd();
         iter++)
     {
@@ -346,20 +346,20 @@ LLMessageSystem::~LLMessageSystem()
     mSocket = 0;
 
     delete mTemplateMessageReader;
-    mTemplateMessageReader = NULL;
+    mTemplateMessageReader = nullptr;
 
     delete mTemplateMessageBuilder;
-    mTemplateMessageBuilder = NULL;
-    mMessageBuilder = NULL;
+    mTemplateMessageBuilder = nullptr;
+    mMessageBuilder = nullptr;
 
     delete mLLSDMessageReader;
-    mLLSDMessageReader = NULL;
+    mLLSDMessageReader = nullptr;
 
     delete mLLSDMessageBuilder;
-    mLLSDMessageBuilder = NULL;
+    mLLSDMessageBuilder = nullptr;
 
     delete mPollInfop;
-    mPollInfop = NULL;
+    mPollInfop = nullptr;
 
     mIncomingCompressedSize = 0;
     mCurrentRecvPacketID = 0;
@@ -398,7 +398,7 @@ bool LLMessageSystem::poll(F32 seconds)
 bool LLMessageSystem::isTrustedSender(const LLHost& host) const
 {
     LLCircuitData* cdp = mCircuitInfo.findCircuit(host);
-    if(NULL == cdp)
+    if(nullptr == cdp)
     {
         return false;
     }
@@ -421,13 +421,13 @@ findTemplate(const LLMessageSystem::message_template_name_map_t& templates,
              std::string name)
 {
     const char* namePrehash = LLMessageStringTable::getInstance()->getString(name.c_str());
-    if(NULL == namePrehash) {return templates.end();}
+    if(nullptr == namePrehash) {return templates.end();}
     return templates.find(namePrehash);
 }
 
 bool LLMessageSystem::isTrustedMessage(const std::string& name) const
 {
-    message_template_name_map_t::const_iterator iter =
+    auto iter =
         findTemplate(mMessageTemplates, name);
     if(iter == mMessageTemplates.end()) {return false;}
     return iter->second->getTrust() == MT_TRUST;
@@ -435,7 +435,7 @@ bool LLMessageSystem::isTrustedMessage(const std::string& name) const
 
 bool LLMessageSystem::isUntrustedMessage(const std::string& name) const
 {
-    message_template_name_map_t::const_iterator iter =
+    auto iter =
         findTemplate(mMessageTemplates, name);
     if(iter == mMessageTemplates.end()) {return false;}
     return iter->second->getTrust() == MT_NOTRUST;
@@ -477,7 +477,7 @@ LLCircuitData* LLMessageSystem::findCircuit(const LLHost& host,
             if (mbProtected)
             {
                 // don't accept packets from unexpected sources
-                cdp = NULL;
+                cdp = nullptr;
             }
             else
             {
@@ -807,7 +807,7 @@ void LLMessageSystem::processAcks(LockMessageChecker&, F32 collect_time)
         if (!mDenyTrustedCircuitSet.empty())
         {
             LL_INFOS("Messaging") << "Sending queued DenyTrustedCircuit messages." << LL_ENDL;
-            for (host_set_t::iterator hostit = mDenyTrustedCircuitSet.begin(); hostit != mDenyTrustedCircuitSet.end(); ++hostit)
+            for (auto hostit = mDenyTrustedCircuitSet.begin(); hostit != mDenyTrustedCircuitSet.end(); ++hostit)
             {
                 reallySendDenyTrustedCircuit(*hostit);
             }
@@ -978,7 +978,7 @@ S32 LLMessageSystem::receivePacketOrDrop(char* datap, bool& packet_id_already_ch
                 // *FIX We are assuming ATYP is 0x01 (IPv4), not 0x03 (hostname) or 0x04 (IPv6)
                 packet_size -= SOCKS_HEADER_SIZE;
                 memcpy(datap, buffer + SOCKS_HEADER_SIZE, packet_size);
-                proxywrap_t* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
+                auto* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
                 mLastSender.setAddress(header->addr);
                 mLastSender.setPort(ntohs(header->port));
                 mLastReceivingIF = ::get_receiving_interface();
@@ -1025,7 +1025,7 @@ S32 LLMessageSystem::bufferInboundPacket()
             if (packet_size > SOCKS_HEADER_SIZE)
             {
                 // *FIX We are assuming ATYP is 0x01 (IPv4), not 0x03 (hostname) or 0x04 (IPv6)
-                proxywrap_t* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
+                auto* header = static_cast<proxywrap_t*>(static_cast<void*>(buffer));
                 LLHost sender;
                 sender.setAddress(header->addr);
                 sender.setPort(ntohs(header->port));
@@ -1124,7 +1124,7 @@ bool LLMessageSystem::sendPacketToSocket(const char* datap, S32 data_size, LLHos
 
     char headered_send_buffer[NET_BUFFER_SIZE + SOCKS_HEADER_SIZE];
 
-    proxywrap_t* socks_header = static_cast<proxywrap_t*>(static_cast<void*>(&headered_send_buffer));
+    auto* socks_header = static_cast<proxywrap_t*>(static_cast<void*>(&headered_send_buffer));
     socks_header->rsv   = 0;
     socks_header->addr  = host.getAddress();
     socks_header->port  = htons(host.getPort());
@@ -1277,8 +1277,8 @@ void LLMessageSystem::nextBlock(const char *blockname)
 
 bool LLMessageSystem::isSendFull(const char* blockname)
 {
-    char* stringTableName = NULL;
-    if(NULL != blockname)
+    char* stringTableName = nullptr;
+    if(nullptr != blockname)
     {
         stringTableName = LLMessageStringTable::getInstance()->getString(blockname);
     }
@@ -1300,7 +1300,7 @@ bool LLMessageSystem::removeLastBlock()
 
 S32 LLMessageSystem::sendReliable(const LLHost &host)
 {
-    return sendReliable(host, LL_DEFAULT_RELIABLE_RETRIES, true, LL_PING_BASED_TIMEOUT_DUMMY, NULL, NULL);
+    return sendReliable(host, LL_DEFAULT_RELIABLE_RETRIES, true, LL_PING_BASED_TIMEOUT_DUMMY, nullptr, nullptr);
 }
 
 
@@ -1560,8 +1560,8 @@ S32 LLMessageSystem::sendMessage(const LLHost &host)
         S32 append_ack_count = llmin(space_left, ack_count);
         const S32 MAX_ACKS = 250;
         append_ack_count = llmin(append_ack_count, MAX_ACKS);
-        std::vector<TPACKETID>::iterator iter = cdp->mAcks.begin();
-        std::vector<TPACKETID>::iterator last = cdp->mAcks.begin();
+        auto iter = cdp->mAcks.begin();
+        auto last = cdp->mAcks.begin();
         last += append_ack_count;
         TPACKETID packet_id;
         for( ; iter != last ; ++iter)
@@ -1885,7 +1885,7 @@ void LLMessageSystem::disableCircuit(const LLHost &host)
     if (code)
     {
         //if (mCircuitCodes.checkKey(code))
-        code_session_map_t::iterator it = mCircuitCodes.find(code);
+        auto it = mCircuitCodes.find(code);
         if(it != mCircuitCodes.end())
         {
             LL_INFOS("Messaging") << "Circuit " << code << " removed from list" << LL_ENDL;
@@ -1894,7 +1894,7 @@ void LLMessageSystem::disableCircuit(const LLHost &host)
         }
 
         U64 ip_port = 0;
-        std::map<U32, U64>::iterator iter = gMessageSystem->mCircuitCodeToIPPort.find(code);
+        auto iter = gMessageSystem->mCircuitCodeToIPPort.find(code);
         if (iter != gMessageSystem->mCircuitCodeToIPPort.end())
         {
             ip_port = iter->second;
@@ -2021,7 +2021,7 @@ LLHost LLMessageSystem::findHost(const U32 circuit_code)
     }
     else
     {
-        return LLHost();
+        return {};
     }
 }
 
@@ -2184,7 +2184,7 @@ bool LLMessageSystem::addCircuitCode(U32 code, const LLUUID& session_id)
         LL_WARNS("Messaging") << "addCircuitCode: zero circuit code" << LL_ENDL;
         return false;
     }
-    code_session_map_t::iterator it = mCircuitCodes.find(code);
+    auto it = mCircuitCodes.find(code);
     if(it == mCircuitCodes.end())
     {
         LL_INFOS("Messaging") << "New circuit code " << code << " added" << LL_ENDL;
@@ -2327,7 +2327,7 @@ void LLMessageSystem::processUseCircuitCode(LLMessageSystem* msg,
                 << msg->getSender() << " for agent " << id << " in session "
                 << session_id << LL_ENDL;
 
-        const LLUseCircuitCodeResponder* responder =
+        const auto* responder =
             (const LLUseCircuitCodeResponder*) user;
         if(responder)
         {
@@ -2432,7 +2432,7 @@ static void check_for_unrecognized_messages(
         const LLSD& map,
         LLMessageSystem::message_template_name_map_t& templates)
 {
-    for (LLSD::map_const_iterator iter = map.beginMap(),
+    for (auto iter = map.beginMap(),
             end = map.endMap();
          iter != end; ++iter)
     {
@@ -2453,7 +2453,7 @@ void LLMessageSystem::setMessageBans(
     LL_DEBUGS("AppInit") << "LLMessageSystem::setMessageBans:" << LL_ENDL;
     bool any_set = false;
 
-    for (message_template_name_map_t::iterator iter = mMessageTemplates.begin(),
+    for (auto iter = mMessageTemplates.begin(),
              end = mMessageTemplates.end();
          iter != end; ++iter)
     {
@@ -2532,7 +2532,7 @@ S32 LLMessageSystem::sendError(
     {
         LL_WARNS("Messaging") << "Data and message were too large -- data removed."
             << LL_ENDL;
-        addBinaryData("Data", NULL, 0);
+        addBinaryData("Data", nullptr, 0);
     }
     return sendReliable(host);
 }
@@ -2833,23 +2833,23 @@ bool start_messaging_system(
         }
     }
 
-    gMessageSystem->setHandlerFuncFast(_PREHASH_StartPingCheck,         process_start_ping_check,       NULL);
-    gMessageSystem->setHandlerFuncFast(_PREHASH_CompletePingCheck,      process_complete_ping_check,    NULL);
-    gMessageSystem->setHandlerFuncFast(_PREHASH_OpenCircuit,            open_circuit,           NULL);
-    gMessageSystem->setHandlerFuncFast(_PREHASH_CloseCircuit,           close_circuit,          NULL);
+    gMessageSystem->setHandlerFuncFast(_PREHASH_StartPingCheck,         process_start_ping_check,       nullptr);
+    gMessageSystem->setHandlerFuncFast(_PREHASH_CompletePingCheck,      process_complete_ping_check,    nullptr);
+    gMessageSystem->setHandlerFuncFast(_PREHASH_OpenCircuit,            open_circuit,           nullptr);
+    gMessageSystem->setHandlerFuncFast(_PREHASH_CloseCircuit,           close_circuit,          nullptr);
 
     //gMessageSystem->setHandlerFuncFast(_PREHASH_AssignCircuitCode, LLMessageSystem::processAssignCircuitCode);
     gMessageSystem->setHandlerFuncFast(_PREHASH_AddCircuitCode, LLMessageSystem::processAddCircuitCode);
     //gMessageSystem->setHandlerFuncFast(_PREHASH_AckAddCircuitCode,        ack_add_circuit_code,       NULL);
     gMessageSystem->setHandlerFuncFast(_PREHASH_UseCircuitCode, LLMessageSystem::processUseCircuitCode, (void**)responder);
-    gMessageSystem->setHandlerFuncFast(_PREHASH_PacketAck,             process_packet_ack,      NULL);
+    gMessageSystem->setHandlerFuncFast(_PREHASH_PacketAck,             process_packet_ack,      nullptr);
     //gMessageSystem->setHandlerFuncFast(_PREHASH_LogMessages,          process_log_messages,   NULL);
     gMessageSystem->setHandlerFuncFast(_PREHASH_CreateTrustedCircuit,
                        process_create_trusted_circuit,
-                       NULL);
+                       nullptr);
     gMessageSystem->setHandlerFuncFast(_PREHASH_DenyTrustedCircuit,
                        process_deny_trusted_circuit,
-                       NULL);
+                       nullptr);
     gMessageSystem->setHandlerFunc("Error", LLMessageSystem::processError);
 
     // We can hand this to the null_message_callback since it is a
@@ -2858,7 +2858,7 @@ bool start_messaging_system(
     gMessageSystem->setHandlerFunc(
         "RequestTrustedCircuit",
         null_message_callback,
-        NULL);
+        nullptr);
 
     // Initialize the transfer manager
     gTransferManager.init();
@@ -3003,7 +3003,7 @@ void LLMessageSystem::resetReceiveCounts()
 {
     mNumMessageCounts = 0;
 
-    for (message_template_name_map_t::iterator iter = mMessageTemplates.begin(),
+    for (auto iter = mMessageTemplates.begin(),
              end = mMessageTemplates.end();
          iter != end; iter++)
     {
@@ -3017,7 +3017,7 @@ void LLMessageSystem::dumpReceiveCounts()
 {
     LLMessageTemplate       *mt;
 
-    for (message_template_name_map_t::iterator iter = mMessageTemplates.begin(),
+    for (auto iter = mMessageTemplates.begin(),
              end = mMessageTemplates.end();
          iter != end; iter++)
     {
@@ -3081,7 +3081,7 @@ S32 LLMessageSystem::flush(const LLHost &host)
     }
 }
 
-U32 LLMessageSystem::getListenPort( void ) const
+U32 LLMessageSystem::getListenPort() const
 {
     return mPort;
 }
@@ -3316,7 +3316,7 @@ void LLMessageSystem::setExceptionFunc(EMessageException e,
                                        msg_exception_callback func,
                                        void* data)
 {
-    callbacks_t::iterator it = mExceptionCallbacks.find(e);
+    auto it = mExceptionCallbacks.find(e);
     if(it != mExceptionCallbacks.end())
     {
         mExceptionCallbacks.erase(it);
@@ -3329,7 +3329,7 @@ void LLMessageSystem::setExceptionFunc(EMessageException e,
 
 bool LLMessageSystem::callExceptionFunc(EMessageException exception)
 {
-    callbacks_t::iterator it = mExceptionCallbacks.find(exception);
+    auto it = mExceptionCallbacks.find(exception);
     if(it == mExceptionCallbacks.end())
     {
         return false;
@@ -3410,13 +3410,13 @@ bool LLMessageSystem::generateDigestForNumberAndUUIDs(
     std::string id1string = id1.asString();
     std::string id2string = id2.asString();
     std::string shared_secret = get_shared_secret();
-    unsigned char * secret = (unsigned char*)shared_secret.c_str();
-    unsigned char * id1str = (unsigned char*)id1string.c_str();
-    unsigned char * id2str = (unsigned char*)id2string.c_str();
+    auto * secret = (unsigned char*)shared_secret.c_str();
+    auto * id1str = (unsigned char*)id1string.c_str();
+    auto * id2str = (unsigned char*)id2string.c_str();
 
     memset(digest, 0, MD5HEX_STR_SIZE);
 
-    if( secret != NULL)
+    if( secret != nullptr)
     {
         d.update(secret, (U32)strlen((char *) secret)); /* Flawfinder: ignore */
     }
@@ -3427,13 +3427,13 @@ bool LLMessageSystem::generateDigestForNumberAndUUIDs(
     d.update((unsigned char *) tbuf, (U32)strlen(tbuf));    /* Flawfinder: ignore */
 
     d.update((const unsigned char *) colon, (U32)strlen(colon));    /* Flawfinder: ignore */
-    if( (char*) id1str != NULL)
+    if( (char*) id1str != nullptr)
     {
         d.update(id1str, (U32)strlen((char *) id1str)); /* Flawfinder: ignore */
     }
     d.update((const unsigned char *) colon, (U32)strlen(colon));    /* Flawfinder: ignore */
 
-    if( (char*) id2str != NULL)
+    if( (char*) id2str != nullptr)
     {
         d.update(id2str, (U32)strlen((char *) id2str)); /* Flawfinder: ignore */
     }
@@ -3454,7 +3454,7 @@ bool LLMessageSystem::generateDigestForWindowAndUUIDs(char* digest, const S32 wi
         LL_ERRS("Messaging") << "Trying to generate complex digest on a machine without a shared secret!" << LL_ENDL;
     }
 
-    U32 now = (U32)time(NULL);
+    U32 now = (U32)time(nullptr);
 
     now /= window;
 
@@ -3474,7 +3474,7 @@ bool LLMessageSystem::isMatchingDigestForWindowAndUUIDs(const char* digest, cons
     }
 
     char our_digest[MD5HEX_STR_SIZE];   /* Flawfinder: ignore */
-    U32 now = (U32)time(NULL);
+    U32 now = (U32)time(nullptr);
 
     now /= window;
 
@@ -3520,7 +3520,7 @@ bool LLMessageSystem::generateDigestForWindow(char* digest, const S32 window) co
         LL_ERRS("Messaging") << "Trying to generate simple digest on a machine without a shared secret!" << LL_ENDL;
     }
 
-    U32 now = (U32)time(NULL);
+    U32 now = (U32)time(nullptr);
 
     now /= window;
 
@@ -3540,7 +3540,7 @@ bool LLMessageSystem::isMatchingDigestForWindow(const char* digest, S32 const wi
     }
 
     char our_digest[MD5HEX_STR_SIZE];   /* Flawfinder: ignore */
-    U32 now = (S32)time(NULL);
+    U32 now = (S32)time(nullptr);
 
     now /= window;
 
@@ -3628,9 +3628,9 @@ void LLMessageSystem::establishBidirectionalTrust(const LLHost &host, S64 frame_
     LLTimer timeout;
 
     timeout.setTimerExpirySec(20.0);
-    setHandlerFuncFast(_PREHASH_StartPingCheck, null_message_callback, NULL);
+    setHandlerFuncFast(_PREHASH_StartPingCheck, null_message_callback, nullptr);
     setHandlerFuncFast(_PREHASH_CompletePingCheck, null_message_callback,
-               NULL);
+               nullptr);
 
     while (! timeout.hasExpired())
     {
@@ -3656,11 +3656,11 @@ void LLMessageSystem::establishBidirectionalTrust(const LLHost &host, S64 frame_
     newMessage("RequestTrustedCircuit");
     sendMessage(host);
     reallySendDenyTrustedCircuit(host);
-    setHandlerFuncFast(_PREHASH_StartPingCheck, process_start_ping_check, NULL);
-    setHandlerFuncFast(_PREHASH_CompletePingCheck, process_complete_ping_check, NULL);
+    setHandlerFuncFast(_PREHASH_StartPingCheck, process_start_ping_check, nullptr);
+    setHandlerFuncFast(_PREHASH_CompletePingCheck, process_complete_ping_check, nullptr);
 
     timeout.setTimerExpirySec(2.0);
-    LLCircuitData* cdp = NULL;
+    LLCircuitData* cdp = nullptr;
     while(!timeout.hasExpired())
     {
         cdp = mCircuitInfo.findCircuit(host);
@@ -3732,7 +3732,7 @@ F64Seconds LLMessageSystem::getMessageTimeSeconds(const bool update)
     }
     else
     {
-        return F64Seconds(totalTime());
+        return {totalTime()};
     }
 }
 
@@ -3747,7 +3747,7 @@ std::string get_shared_secret()
     return g_shared_secret;
 }
 
-typedef std::map<const char*, LLMessageBuilder*> BuilderMap;
+using BuilderMap = std::map<const char*, LLMessageBuilder*>;
 
 void LLMessageSystem::newMessageFast(const char *name)
 {
@@ -4349,7 +4349,7 @@ bool LLMessageSystem::checkAllMessages(LockMessageChecker& lmc, S64 frame_count,
 
 void LLMessageSystem::banUdpMessage(const std::string& name)
 {
-    message_template_name_map_t::iterator itt = mMessageTemplates.find(
+    auto itt = mMessageTemplates.find(
         LLMessageStringTable::getInstance()->getString(name.c_str())
         );
     if(itt != mMessageTemplates.end())

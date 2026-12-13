@@ -35,7 +35,7 @@ class LLFileSystem;
 
 // Lame, an S32 for now until I figure out the deal with how we want to do
 // error codes.
-typedef void (*LLTTVFCompleteCallback)(
+using LLTTVFCompleteCallback = void (*)(
     S32 status,
     const LLUUID& file_id,
     LLAssetType::EType file_type,
@@ -59,8 +59,8 @@ protected:
     LLUUID              mAssetID;
     LLAssetType::EType  mAssetType;
 
-    LLTTVFCompleteCallback  mCompleteCallback;
-    LLBaseDownloadRequest*  mRequestDatap;
+    LLTTVFCompleteCallback  mCompleteCallback{nullptr};
+    LLBaseDownloadRequest*  mRequestDatap{nullptr};
     S32                     mErrCode;
 };
 
@@ -69,7 +69,7 @@ class LLTransferTargetVFile : public LLTransferTarget
 {
 public:
     LLTransferTargetVFile(const LLUUID& uuid, LLTransferSourceType src_type);
-    virtual ~LLTransferTargetVFile();
+    ~LLTransferTargetVFile() override;
 
     //static void requestTransfer(LLTransferTargetChannel* channelp,
     //                          const char* local_filename,
@@ -79,10 +79,10 @@ public:
     static void updateQueue(bool shutdown = false);
 
 protected:
-    virtual bool unpackParams(LLDataPacker& dp);
-    /*virtual*/ void applyParams(const LLTransferTargetParams& params);
-    /*virtual*/ LLTSCode dataCallback(const S32 packet_id, U8* in_datap, const S32 in_size);
-    /*virtual*/ void completionCallback(const LLTSCode status);
+    bool unpackParams(LLDataPacker& dp) override;
+    /*virtual*/ void applyParams(const LLTransferTargetParams& params) override;
+    /*virtual*/ LLTSCode dataCallback(const S32 packet_id, U8* in_datap, const S32 in_size) override;
+    /*virtual*/ void completionCallback(const LLTSCode status) override;
 
     LLTransferTargetParamsVFile mParams;
 

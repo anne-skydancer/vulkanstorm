@@ -221,7 +221,7 @@ public:
     /**
      * @brief Simple destruction.
      */
-    virtual ~LLHeapBuffer();
+    ~LLHeapBuffer() override;
 
     /**
      * @brief Get the number of bytes left in the buffer.
@@ -245,7 +245,7 @@ public:
      * @param segment[out] The out-value from the operation
      * @return Returns true if a segment was found.
      */
-    virtual bool createSegment(S32 channel, S32 size, LLSegment& segment);
+    bool createSegment(S32 channel, S32 size, LLSegment& segment) override;
 
     /**
      * @brief reclaim a segment from this buffer.
@@ -261,7 +261,7 @@ public:
      * @param segment The contiguous buffer segment to reclaim.
      * @return Returns true if the call was successful.
      */
-    virtual bool reclaimSegment(const LLSegment& segment);
+    bool reclaimSegment(const LLSegment& segment) override;
 
     /**
      * @brief Test if a segment is inside this buffer.
@@ -269,12 +269,12 @@ public:
      * @param segment The contiguous buffer segment to test.
      * @return Returns true if the segment is in the bufffer.
      */
-    virtual bool containsSegment(const LLSegment& segment) const;
+    bool containsSegment(const LLSegment& segment) const override;
 
     /**
      * @brief Return the current number of bytes allocated.
      */
-    virtual S32 capacity() const { return mSize; }
+    S32 capacity() const override { return mSize; }
 
 protected:
     U8* mBuffer;
@@ -300,12 +300,12 @@ private:
 class LLBufferArray
 {
 public:
-    typedef std::vector<LLBuffer*> buffer_list_t;
-    typedef buffer_list_t::iterator buffer_iterator_t;
-    typedef buffer_list_t::const_iterator const_buffer_iterator_t;
-    typedef std::list<LLSegment> segment_list_t;
-    typedef segment_list_t::const_iterator const_segment_iterator_t;
-    typedef segment_list_t::iterator segment_iterator_t;
+    using buffer_list_t = std::vector<LLBuffer*>;
+    using buffer_iterator_t = buffer_list_t::iterator;
+    using const_buffer_iterator_t = buffer_list_t::const_iterator;
+    using segment_list_t = std::list<LLSegment>;
+    using const_segment_iterator_t = segment_list_t::const_iterator;
+    using segment_iterator_t = segment_list_t::iterator;
     enum { npos = 0xffffffff };
 
     LLBufferArray();
@@ -415,7 +415,7 @@ public:
      */
     S32 count(S32 channel) const
     {
-        return countAfter(channel, NULL);
+        return countAfter(channel, nullptr);
     }
 
     /**
@@ -619,7 +619,7 @@ protected:
     S32 mNextBaseChannel;
     buffer_list_t mBuffers;
     segment_list_t mSegments;
-    LLMutex* mMutexp;
+    LLMutex* mMutexp{nullptr};
 };
 
 #endif // LL_LLBUFFER_H

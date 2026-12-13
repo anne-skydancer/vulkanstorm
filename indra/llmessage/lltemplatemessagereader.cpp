@@ -43,8 +43,6 @@
 LLTemplateMessageReader::LLTemplateMessageReader(message_template_number_map_t&
                                                  number_template_map) :
     mReceiveSize(0),
-    mCurrentRMessageTemplate(NULL),
-    mCurrentRMessageData(NULL),
     mMessageNumbers(number_template_map)
 {
 }
@@ -53,16 +51,16 @@ LLTemplateMessageReader::LLTemplateMessageReader(message_template_number_map_t&
 LLTemplateMessageReader::~LLTemplateMessageReader()
 {
     delete mCurrentRMessageData;
-    mCurrentRMessageData = NULL;
+    mCurrentRMessageData = nullptr;
 }
 
 //virtual
 void LLTemplateMessageReader::clearMessage()
 {
     mReceiveSize = -1;
-    mCurrentRMessageTemplate = NULL;
+    mCurrentRMessageTemplate = nullptr;
     delete mCurrentRMessageData;
-    mCurrentRMessageData = NULL;
+    mCurrentRMessageData = nullptr;
 }
 
 void LLTemplateMessageReader::getData(const char *blockname, const char *varname, void *datap, S32 size, S32 blocknum, S32 max_size)
@@ -618,7 +616,7 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
             return false;
         }
 
-        LLMsgBlkData* cur_data_block = NULL;
+        LLMsgBlkData* cur_data_block = nullptr;
         // <FS:Beq> Tracy Message processing
 		LL_DEBUGS("LLMessage") << "Processing " << mbci->mName << " with " << repeat_number << " repetitions" << LL_ENDL;
 		#ifdef TRACY_ENABLE
@@ -750,7 +748,7 @@ bool LLTemplateMessageReader::decodeData(const U8* buffer, const LLHost& sender 
         // </FS:Beq>
         static LLTimer decode_timer;
 
-        // gMessageSystem is not set in a reader used on its own (the unit tests)
+        // no timing callback without a gMessageSystem, as in the packet-end check above
         LLMessageSystem::msg_timing_callback timing_callback = gMessageSystem ? gMessageSystem->getTimingCallback() : nullptr;
 
         if(LLMessageReader::getTimeDecodes() || timing_callback)
@@ -874,7 +872,7 @@ bool LLTemplateMessageReader::isUdpBanned() const
 //virtual
 void LLTemplateMessageReader::copyToBuilder(LLMessageBuilder& builder) const
 {
-    if(NULL == mCurrentRMessageTemplate)
+    if(nullptr == mCurrentRMessageTemplate)
     {
         return;
     }

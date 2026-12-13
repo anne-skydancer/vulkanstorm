@@ -42,7 +42,7 @@ void LLServiceBuilder::loadServiceDefinitionsFromFile(
         service_file.close();
         // Load service
         LLSD service_map = service_data["services"];
-        for(LLSD::array_iterator array_itr = service_map.beginArray();
+        for(auto array_itr = service_map.beginArray();
             array_itr != service_map.endArray();
             ++array_itr)
         {
@@ -68,7 +68,7 @@ void LLServiceBuilder::createServiceDefinition(
     }
     else if(service_llsd.isMap())
     {
-        for(LLSD::map_iterator map_itr = service_llsd.beginMap();
+        for(auto map_itr = service_llsd.beginMap();
             map_itr != service_llsd.endMap();
             ++map_itr)
         {
@@ -92,7 +92,7 @@ std::string LLServiceBuilder::buildServiceURI(const std::string& service_name) c
 {
     std::ostringstream service_url;
     // Find the service builder
-    std::map<std::string, std::string>::const_iterator it =
+    auto it =
         mServiceMap.find(service_name);
     if(it != mServiceMap.end())
     {

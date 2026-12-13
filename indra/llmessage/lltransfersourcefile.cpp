@@ -34,8 +34,7 @@
 #include "lldir.h"
 
 LLTransferSourceFile::LLTransferSourceFile(const LLUUID &request_id, const F32 priority) :
-    LLTransferSource(LLTST_FILE, request_id, priority),
-    mFP(NULL)
+    LLTransferSource(LLTST_FILE, request_id, priority)
 {
 }
 
@@ -109,7 +108,7 @@ LLTSCode LLTransferSourceFile::dataCallback(const S32 packet_id,
     if (!returned_bytes)
     {
         delete[] tmpp;
-        *data_handle = NULL;
+        *data_handle = nullptr;
         returned_bytes = 0;
         delete_returned = false;
         return LLTS_DONE;
@@ -125,7 +124,7 @@ void LLTransferSourceFile::completionCallback(const LLTSCode status)
     if (mFP)
     {
         fclose(mFP);
-        mFP = NULL;
+        mFP = nullptr;
 
     }
     // Delete the file iff the filename begins with "TEMP"

@@ -45,7 +45,7 @@ class LLIOFlush : public LLIOPipe
 {
 public:
     LLIOFlush() {}
-    virtual ~LLIOFlush() {}
+    ~LLIOFlush() override {}
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -59,7 +59,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 protected:
 };
@@ -74,7 +74,7 @@ class LLIOSleep : public LLIOPipe
 {
 public:
     LLIOSleep(F64 sleep_seconds) : mSeconds(sleep_seconds) {}
-    virtual ~LLIOSleep() {}
+    ~LLIOSleep() override {}
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -88,7 +88,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 protected:
     F64 mSeconds;
@@ -106,7 +106,7 @@ public:
         mChain(chain),
         mTimeout(timeout)
     {}
-    virtual ~LLIOAddChain() {}
+    ~LLIOAddChain() override {}
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -120,7 +120,7 @@ protected:
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:

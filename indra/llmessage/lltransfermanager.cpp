@@ -81,10 +81,10 @@ void LLTransferManager::init()
     mValid = true;
 
     // Register message system handlers
-    gMessageSystem->setHandlerFunc("TransferRequest", processTransferRequest, NULL);
-    gMessageSystem->setHandlerFunc("TransferInfo", processTransferInfo, NULL);
-    gMessageSystem->setHandlerFunc("TransferPacket", processTransferPacket, NULL);
-    gMessageSystem->setHandlerFunc("TransferAbort", processTransferAbort, NULL);
+    gMessageSystem->setHandlerFunc("TransferRequest", processTransferRequest, nullptr);
+    gMessageSystem->setHandlerFunc("TransferInfo", processTransferInfo, nullptr);
+    gMessageSystem->setHandlerFunc("TransferPacket", processTransferPacket, nullptr);
+    gMessageSystem->setHandlerFunc("TransferAbort", processTransferAbort, nullptr);
 }
 
 
@@ -152,7 +152,7 @@ LLTransferSourceChannel *LLTransferManager::getSourceChannel(const LLHost &host,
     LLTransferConnection *tcp = getTransferConnection(host);
     if (!tcp)
     {
-        return NULL;
+        return nullptr;
     }
     return tcp->getSourceChannel(type);
 }
@@ -164,7 +164,7 @@ LLTransferTargetChannel *LLTransferManager::getTargetChannel(const LLHost &host,
     LLTransferConnection *tcp = getTransferConnection(host);
     if (!tcp)
     {
-        return NULL;
+        return nullptr;
     }
     return tcp->getTargetChannel(type);
 }
@@ -195,7 +195,7 @@ LLTransferSource *LLTransferManager::findTransferSource(const LLUUID &transfer_i
         }
     }
 
-    return NULL;
+    return nullptr;
 }
 
 //
@@ -350,7 +350,7 @@ void LLTransferManager::processTransferInfo(LLMessageSystem *msgp, void **)
     // This is a lame cut and paste of code down below.  If we change the logic down there,
     // we HAVE to change the logic up here.
 
-    while (1)
+    while (true)
     {
         S32 packet_id = 0;
         U8 tmp_data[MAX_PACKET_DATA_SIZE];
@@ -369,7 +369,7 @@ void LLTransferManager::processTransferInfo(LLMessageSystem *msgp, void **)
             size = packetp->mSize;
             if (size)
             {
-                if ((packetp->mDatap != NULL) && (size > 0) && (size<=(S32)sizeof(tmp_data)))
+                if ((packetp->mDatap != nullptr) && (size > 0) && (size<=(S32)sizeof(tmp_data)))
                 {
                     memcpy(tmp_data, packetp->mDatap, size);    /*Flawfinder: ignore*/
                 }
@@ -559,7 +559,7 @@ void LLTransferManager::processTransferPacket(LLMessageSystem *msgp, void **)
             size = packetp->mSize;
             if (size)
             {
-                if ((packetp->mDatap != NULL) && (size > 0) && (size<=(S32)sizeof(tmp_data)))
+                if ((packetp->mDatap != nullptr) && (size > 0) && (size<=(S32)sizeof(tmp_data)))
                 {
                     memcpy(tmp_data, packetp->mDatap, size);    /*Flawfinder: ignore*/
                 }
@@ -635,9 +635,9 @@ void LLTransferManager::processTransferAbort(LLMessageSystem *msgp, void **)
 //static
 void LLTransferManager::reliablePacketCallback(void **user_data, S32 result)
 {
-    LLUUID *transfer_idp = (LLUUID *)user_data;
+    auto *transfer_idp = (LLUUID *)user_data;
     if (result &&
-        transfer_idp != NULL)
+        transfer_idp != nullptr)
     {
         LLTransferSource *tsp = gTransferManager.findTransferSource(*transfer_idp);
         if (tsp)
@@ -714,7 +714,7 @@ LLTransferSourceChannel *LLTransferConnection::getSourceChannel(const LLTransfer
         }
     }
 
-    LLTransferSourceChannel *tscp = new LLTransferSourceChannel(channel_type, mHost);
+    auto *tscp = new LLTransferSourceChannel(channel_type, mHost);
     mTransferSourceChannels.push_back(tscp);
     return tscp;
 }
@@ -731,7 +731,7 @@ LLTransferTargetChannel *LLTransferConnection::getTargetChannel(const LLTransfer
         }
     }
 
-    LLTransferTargetChannel *ttcp = new LLTransferTargetChannel(channel_type, mHost);
+    auto *ttcp = new LLTransferTargetChannel(channel_type, mHost);
     mTransferTargetChannels.push_back(ttcp);
     return ttcp;
 }
@@ -755,9 +755,9 @@ LLTransferSourceChannel::LLTransferSourceChannel(const LLTransferChannelType cha
 
 LLTransferSourceChannel::~LLTransferSourceChannel()
 {
-    LLPriQueueMap<LLTransferSource*>::pqm_iter iter =
+    auto iter =
         mTransferSources.mMap.begin();
-    LLPriQueueMap<LLTransferSource*>::pqm_iter end =
+    auto end =
         mTransferSources.mMap.end();
     for (; iter != end; ++iter)
     {
@@ -817,7 +817,7 @@ void LLTransferSourceChannel::updateTransfers()
         next++;
 
         LLTransferSource *tsp = iter->second;
-        U8 *datap = NULL;
+        U8 *datap = nullptr;
         S32 data_size = 0;
         bool delete_data = false;
         S32 packet_id = 0;
@@ -837,7 +837,7 @@ void LLTransferSourceChannel::updateTransfers()
             continue;
         }
 
-        LLUUID *cb_uuid = new LLUUID(tsp->getID());
+        auto *cb_uuid = new LLUUID(tsp->getID());
         LLUUID transaction_id = tsp->getID();
 
         // Send the data now, even if it's an error.
@@ -861,10 +861,10 @@ void LLTransferSourceChannel::updateTransfers()
         if (delete_data)
         {
             delete[] datap;
-            datap = NULL;
+            datap = nullptr;
         }
 
-        if (findTransferSource(transaction_id) == NULL)
+        if (findTransferSource(transaction_id) == nullptr)
         {
             //Warning!  In the case of an aborted transfer, the sendReliable call above calls
             //AbortTransfer which in turn calls deleteTransfer which means that somewhere way
@@ -923,7 +923,7 @@ LLTransferSource *LLTransferSourceChannel::findTransferSource(const LLUUID &tran
             return tsp;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 
@@ -1043,7 +1043,7 @@ LLTransferTarget *LLTransferTargetChannel::findTransferTarget(const LLUUID &tran
             return ttp;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 
@@ -1079,7 +1079,6 @@ LLTransferSource::LLTransferSource(const LLTransferSourceType type,
                                    const F32 priority) :
     mType(type),
     mID(transfer_id),
-    mChannelp(NULL),
     mPriority(priority),
     mSize(0),
     mLastPacketID(-1)
@@ -1174,7 +1173,7 @@ LLTransferSource *LLTransferSource::createSource(const LLTransferSourceType styp
             {
                 // Use the callback to create the source type if it's not there.
                 LL_WARNS() << "Unknown transfer source type: " << stype << LL_ENDL;
-                return NULL;
+                return nullptr;
             }
             return (sSourceCreateMap[stype])(id, priority);
         }
@@ -1203,7 +1202,6 @@ F32 LLTransferSource::sGetPriority(LLTransferSource *&tsp)
 LLTransferPacket::LLTransferPacket(const S32 packet_id, const LLTSCode status, const U8 *datap, const S32 size) :
     mPacketID(packet_id),
     mStatus(status),
-    mDatap(NULL),
     mSize(size)
 {
     if (size == 0)
@@ -1212,7 +1210,7 @@ LLTransferPacket::LLTransferPacket(const S32 packet_id, const LLTSCode status, c
     }
 
     mDatap = new U8[size];
-    if (mDatap != NULL)
+    if (mDatap != nullptr)
     {
         memcpy(mDatap, datap, size);    /*Flawfinder: ignore*/
     }
@@ -1234,7 +1232,6 @@ LLTransferTarget::LLTransferTarget(
     mType(type),
     mSourceType(source_type),
     mID(transfer_id),
-    mChannelp(NULL),
     mGotInfo(false),
     mSize(0),
     mLastPacketID(-1)
@@ -1285,14 +1282,14 @@ bool LLTransferTarget::addDelayedPacket(
     }
 
     // A packet that arrives twice replaces the first one; the first must not leak.
-    transfer_packet_map::iterator existing = mDelayedPacketMap.find(packet_id);
+    auto existing = mDelayedPacketMap.find(packet_id);
     if (existing != mDelayedPacketMap.end())
     {
         delete existing->second;
         mDelayedPacketMap.erase(existing);
     }
 
-    LLTransferPacket* tpp = new LLTransferPacket(
+    auto* tpp = new LLTransferPacket(
         packet_id,
         status,
         datap,
@@ -1316,7 +1313,7 @@ LLTransferTarget* LLTransferTarget::createTarget(
         return new LLTransferTargetVFile(id, source_type);
     default:
         LL_WARNS() << "Unknown transfer target type: " << type << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
 }
 

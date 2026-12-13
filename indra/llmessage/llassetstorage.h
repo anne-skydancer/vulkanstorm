@@ -64,8 +64,8 @@ const int LL_ERR_PRICE_MISMATCH = -23018;
 // future project would be to convert these to C++ callables (std::function<>) so that
 // we can use bind and remove the userData parameter.
 //
-typedef std::function<void(const LLUUID &asset_id, LLAssetType::EType asset_type, void *user_data, S32 status, LLExtStat ext_status)> LLGetAssetCallback;
-typedef std::function<void(const LLUUID &asset_id, void *user_data, S32 status, LLExtStat ext_status)> LLStoreAssetCallback;
+using LLGetAssetCallback = std::function<void(const LLUUID &asset_id, LLAssetType::EType asset_type, void *user_data, S32 status, LLExtStat ext_status)>;
+using LLStoreAssetCallback = std::function<void(const LLUUID &asset_id, void *user_data, S32 status, LLExtStat ext_status)>;
 
 
 class LLAssetInfo
@@ -80,13 +80,13 @@ public:
     LLUUID          mCreatorID;
     LLAssetType::EType  mType;
 
-    LLAssetInfo( void );
+    LLAssetInfo();
     LLAssetInfo( const LLUUID& object_id, const LLUUID& creator_id,
                  LLAssetType::EType type, const char* name, const char* desc );
     LLAssetInfo( const LLNameValue& nv );
 
-    const std::string& getName( void ) const { return mName; }
-    const std::string& getDescription( void ) const { return mDescription; }
+    const std::string& getName() const { return mName; }
+    const std::string& getDescription() const { return mDescription; }
     void setName( const std::string& name );
     void setDescription( const std::string& desc );
 
@@ -121,7 +121,7 @@ protected:
 public:
     LLGetAssetCallback mDownCallback;
 
-    void    *mUserData;
+    void    *mUserData{nullptr};
     LLHost  mHost;
     bool    mIsTemp;
     F64Seconds      mTime;              // Message system time
@@ -134,15 +134,15 @@ class LLAssetRequest : public LLBaseDownloadRequest
 {
 public:
     LLAssetRequest(const LLUUID &uuid, const LLAssetType::EType at);
-    virtual ~LLAssetRequest();
+    ~LLAssetRequest() override;
 
     void setTimeout(F64Seconds timeout) { mTimeout = timeout; }
 
-    virtual LLBaseDownloadRequest* getCopy();
+    LLBaseDownloadRequest* getCopy() override;
 
     LLStoreAssetCallback mUpCallback;
 //  void    (*mUpCallback)(const LLUUID&, void *, S32, LLExtStat);
-    void    (*mInfoCallback)(LLAssetInfo *, void *, S32);
+    void    (*mInfoCallback)(LLAssetInfo *, void *, S32){ nullptr };
 
     bool    mIsLocal;
     bool    mIsUserWaiting;     // We don't want to try forever if a user is waiting for a result.
@@ -169,20 +169,20 @@ class LLInvItemRequest : public LLBaseDownloadRequest
 {
 public:
     LLInvItemRequest(const LLUUID &uuid, const LLAssetType::EType at);
-    virtual ~LLInvItemRequest();
+    ~LLInvItemRequest() override;
 
-    virtual LLBaseDownloadRequest* getCopy();
+    LLBaseDownloadRequest* getCopy() override;
 };
 
 class LLEstateAssetRequest : public LLBaseDownloadRequest
 {
 public:
     LLEstateAssetRequest(const LLUUID &uuid, const LLAssetType::EType at, EstateAssetType et);
-    virtual ~LLEstateAssetRequest();
+    ~LLEstateAssetRequest() override;
 
     LLAssetType::EType getAType() const     { return mType; }
 
-    virtual LLBaseDownloadRequest* getCopy();
+    LLBaseDownloadRequest* getCopy() override;
 
 protected:
     EstateAssetType mEstateAssetType;
@@ -190,15 +190,15 @@ protected:
 
 
 // Map of known bad assets
-typedef std::map<LLUUID,U64,lluuid_less> toxic_asset_map_t;
+using toxic_asset_map_t = std::map<LLUUID,U64,lluuid_less>;
 
 
 
 class LLAssetStorage
 {
 public:
-    typedef ::LLStoreAssetCallback LLStoreAssetCallback;
-    typedef ::LLGetAssetCallback LLGetAssetCallback;
+    using LLStoreAssetCallback = ::LLStoreAssetCallback;
+    using LLGetAssetCallback = ::LLGetAssetCallback;
 
     enum ERequestType
     {
@@ -217,7 +217,7 @@ protected:
     LLXferManager   *mXferManager;
 
 
-    typedef std::list<LLAssetRequest*> request_list_t;
+    using request_list_t = std::list<LLAssetRequest*>;
     request_list_t mPendingDownloads;
     request_list_t mPendingUploads;
     request_list_t mPendingLocalUploads;
