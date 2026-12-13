@@ -123,14 +123,6 @@ S32 LLProxy::proxyHandshake(LLHost proxy)
         // The server has requested a username/password combination
         std::string socks_username(getSocksUser());
         std::string socks_password(getSocksPwd());
-        // Each is sent with a one-byte length (RFC 1929): longer ones would be cut to that byte
-        // and the server would read the request wrongly.
-        if (socks_username.size() > 255 || socks_password.size() > 255)
-        {
-            LL_WARNS("Proxy") << "SOCKS user name or password is longer than 255 bytes" << LL_ENDL;
-            stopSOCKSProxy();
-            return SOCKS_AUTH_FAIL;
-        }
         U32 request_size = static_cast<S32>(socks_username.size() + socks_password.size() + 3);
         char * password_auth = new char[request_size];
         password_auth[0] = 0x01;
@@ -526,12 +518,24 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
     if (APR_SUCCESS == rv)
     {
         // A TCP read can return part of the reply; the caller reads every byte of its reply
-        // structure, so keep reading until the whole reply is in (each read has the timeout set
-        // above). A reply that stops short is an error: its missing part would be stack bytes.
+        // structure, so keep reading until the whole reply is in. The whole reply has the 100 ms
+        // of the timeout set above, not each read, so a proxy that sends a byte at a time cannot
+        // hold the thread longer. A reply that stops short is an error: its missing part would
+        // be stack bytes.
         expected_len = maxinlen;
         apr_size_t received = 0;
+        const apr_time_t deadline = apr_time_now() + 100000;
         while (received < expected_len)
         {
+            const apr_interval_time_t remaining = deadline - apr_time_now();
+            if (remaining <= 0)
+            {
+                LL_WARNS("Proxy") << "Timed out receiving data from proxy control channel. Expected: " << expected_len <<
+                        " Received: " << received << LL_ENDL;
+                rv = APR_TIMEUP;
+                break;
+            }
+            apr_socket_timeout_set(apr_socket, remaining);
             apr_size_t chunk = expected_len - received;
             rv = apr_socket_recv(apr_socket, datain + received, &chunk);
             if (rv != APR_SUCCESS)
