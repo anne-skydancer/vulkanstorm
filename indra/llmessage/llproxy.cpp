@@ -123,6 +123,14 @@ S32 LLProxy::proxyHandshake(LLHost proxy)
         // The server has requested a username/password combination
         std::string socks_username(getSocksUser());
         std::string socks_password(getSocksPwd());
+        // Each is sent with a one-byte length (RFC 1929): longer ones would be cut to that byte
+        // and the server would read the request wrongly.
+        if (socks_username.size() > 255 || socks_password.size() > 255)
+        {
+            LL_WARNS("Proxy") << "SOCKS user name or password is longer than 255 bytes" << LL_ENDL;
+            stopSOCKSProxy();
+            return SOCKS_AUTH_FAIL;
+        }
         U32 request_size = static_cast<S32>(socks_username.size() + socks_password.size() + 3);
         char * password_auth = new char[request_size];
         password_auth[0] = 0x01;
@@ -487,7 +495,7 @@ std::string LLProxy::getHTTPProxyForCurl()
  * @param dataout       Data to send.
  * @param outlen        Length of dataout.
  * @param datain        Buffer for received data. Undefined if return value is not APR_SUCCESS.
- * @param maxinlen      Maximum possible length of received data.  Short reads are allowed.
+ * @param maxinlen      Length of the reply: all of it must arrive.
  * @return              Indicates APR status code of exchange. APR_SUCCESS if exchange was successful, -1 if invalid data length was received.
  */
 static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataout, apr_size_t outlen, char * datain, apr_size_t maxinlen)
@@ -517,20 +525,32 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
 
     if (APR_SUCCESS == rv)
     {
+        // A TCP read can return part of the reply; the caller reads every byte of its reply
+        // structure, so keep reading until the whole reply is in (each read has the timeout set
+        // above). A reply that stops short is an error: its missing part would be stack bytes.
         expected_len = maxinlen;
-        rv = apr_socket_recv(apr_socket, datain, &maxinlen);
-        if (rv != APR_SUCCESS)
+        apr_size_t received = 0;
+        while (received < expected_len)
         {
-            // if rv == 70060 it's WSAETIMEDOUT
-            char buf[MAX_STRING];
-            LL_WARNS("Proxy") << "Error receiving data from proxy control channel, status: " << rv << " " << apr_strerror(rv, buf, MAX_STRING) << LL_ENDL;
-            ll_apr_warn_status(rv);
-        }
-        else if (expected_len < maxinlen)
-        {
-            LL_WARNS("Proxy") << "Incorrect data length received. Expected: " << expected_len <<
-                    " Received: " << maxinlen << LL_ENDL;
-            rv = -1;
+            apr_size_t chunk = expected_len - received;
+            rv = apr_socket_recv(apr_socket, datain + received, &chunk);
+            if (rv != APR_SUCCESS)
+            {
+                // if rv == 70060 it's WSAETIMEDOUT
+                char buf[MAX_STRING];
+                LL_WARNS("Proxy") << "Error receiving data from proxy control channel, status: " << rv << " " << apr_strerror(rv, buf, MAX_STRING) << LL_ENDL;
+                ll_apr_warn_status(rv);
+                break;
+            }
+            if (chunk == 0)
+            {
+                // the proxy closed the connection
+                LL_WARNS("Proxy") << "Incorrect data length received. Expected: " << expected_len <<
+                        " Received: " << received << LL_ENDL;
+                rv = -1;
+                break;
+            }
+            received += chunk;
         }
     }
 
