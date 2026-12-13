@@ -80,13 +80,13 @@ public:
     LLUUID          mCreatorID;
     LLAssetType::EType  mType;
 
-    LLAssetInfo( );
+    LLAssetInfo();
     LLAssetInfo( const LLUUID& object_id, const LLUUID& creator_id,
                  LLAssetType::EType type, const char* name, const char* desc );
     LLAssetInfo( const LLNameValue& nv );
 
-    const std::string& getName( ) const { return mName; }
-    const std::string& getDescription( ) const { return mDescription; }
+    const std::string& getName() const { return mName; }
+    const std::string& getDescription() const { return mDescription; }
     void setName( const std::string& name );
     void setDescription( const std::string& desc );
 

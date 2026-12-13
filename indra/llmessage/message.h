@@ -846,7 +846,7 @@ public:
     bool    isClear() const;                    // returns mbSClear;
     S32     flush(const LLHost &host);
 
-    U32     getListenPort( ) const;
+    U32     getListenPort() const;
 
     void startLogging();                    // start verbose  logging
     void stopLogging();                     // flush and close file
