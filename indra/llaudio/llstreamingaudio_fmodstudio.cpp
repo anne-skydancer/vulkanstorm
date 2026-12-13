@@ -32,7 +32,6 @@
 #include "fmodstudio/fmod_errors.h"
 
 #include "llstreamingaudio_fmodstudio.h"
-#include "llmusicparse.h"
 
 inline bool Check_FMOD_Error(FMOD_RESULT result, const char *string)
 {
@@ -111,13 +110,13 @@ void LLStreamingAudio_FMODSTUDIO::start(const std::string& url)
     {
         if (mDeadStreams.empty())
         {
-            LL_INFOS() << "Starting internet stream: " << llmusic::loggableUrl(url) << LL_ENDL;
+            LL_INFOS() << "Starting internet stream: " << url << LL_ENDL;
             mCurrentInternetStreamp = new LLAudioStreamManagerFMODSTUDIO(mSystem, mStreamGroup, url);
             mURL = url;
         }
         else
         {
-            LL_INFOS() << "Deferring stream load until buffer release: " << llmusic::loggableUrl(url) << LL_ENDL;
+            LL_INFOS() << "Deferring stream load until buffer release: " << url << LL_ENDL;
             mPendingURL = url;
         }
     }
