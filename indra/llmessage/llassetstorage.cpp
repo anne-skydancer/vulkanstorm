@@ -101,7 +101,7 @@ namespace
 /// LLAssetInfo
 ///----------------------------------------------------------------------------
 
-LLAssetInfo::LLAssetInfo( void )
+LLAssetInfo::LLAssetInfo( )
     :   mDescription(),
         mName(),
         mUuid(),

@@ -3081,7 +3081,7 @@ S32 LLMessageSystem::flush(const LLHost &host)
     }
 }
 
-U32 LLMessageSystem::getListenPort( void ) const
+U32 LLMessageSystem::getListenPort( ) const
 {
     return mPort;
 }
