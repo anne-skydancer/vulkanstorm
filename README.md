@@ -6,7 +6,7 @@ This repository contains Vulkanstorm, a viewer derived from Firestorm and the Se
 
 ## Open Source
 
-Firestorm is a third party viewer derived from the official [Second Life](https://github.com/secondlife/viewer) client. The client codebase has been open source since 2007 and is available under the LGPL license.
+Vulkanstorm is a third party viewer derived from the official [Second Life](https://github.com/secondlife/viewer) client. The client codebase has been open source since 2007 and is available under the LGPL license.
 
 ## Licence
 
@@ -26,27 +26,18 @@ Vulkanstorm builds are published on this repository's [releases](https://github.
 - `windows-latest` and `linux-latest`: the latest successful builds of `vkstorm-release`.
 - `linux-lts`: the Linux build for older systems, built in Ubuntu 24.04 (glibc 2.39); it runs on Ubuntu 24.04 and newer.
 
+In its current state, Vulkanstorm requires at least OpenGL 4.6 and AVX2. There are no plans to support non-AVX2 processors. Additionally, and due to technological limitations inherent to Apple, which froze its OpenGL support at Core 4.1 to favor its own Metal graphics AP, Vulkanstorm will not be available for macOS clients. MacOS users and people with older CPUs and GPUs are cordially invited to use Firestorm instead.
+
 Firestorm's own builds for Windows, Mac and Linux are on the [Firestorm website](https://www.firestormviewer.org/choose-your-platform/).
-
-## Build Instructions
-
-Build instructions for each operating system can be found using the links below and in the official [wiki](https://wiki.firestormviewer.org).
-
-- [Windows](doc/building_windows.md)
-- [Mac](doc/building_macos.md)
-- [Linux](doc/building_linux.md)
-
-> [!NOTE]
-> We do not provide support for compiling the viewer or issues resulting from using a self-compiled viewer. However, there is a self-compilers group within Second Life that can be joined to ask questions related to compiling the viewer: [Firestorm Self Compilers](https://tinyurl.com/firestorm-self-compilers)
 
 ## Contribute
 
-Help make Firestorm better! You can get involved with improvements by filing bugs and suggesting enhancements via [JIRA](https://jira.firestormviewer.org) or [creating pull requests](CONTRIBUTING.md).
+Help make Vulkanstorm better! You can get involved with improvements by filing bugs and suggesting enhancements by filing an issue or by forking and creating a pull request.
 
 ## Community Respect
 
 This section is guided by the [TPV Policy](https://secondlife.com/corporate/third-party-viewers) and the [Second Life Code of Conduct](https://github.com/secondlife/viewer?tab=coc-ov-file).
 
-Firestorm code is made available during ongoing development, with the **master** branch representing the current nightly build. Developers and self-compilers are encouraged to work on their own forks and contribute back via pull requests, as detailed in the [contributing guide](CONTRIBUTING.md).
+Vulkanstorm code is made available during ongoing development, with the **master** branch representing the current nightly build. Developers and self-compilers are encouraged to work on their own forks and contribute back via pull requests, as detailed in the [contributing guide](CONTRIBUTING.md).
 
 If you intend to use our code for your own viewer beyond personal use, please only use code from official release branches (for example, `Firestorm_7.1.13`), rather than from pre-release/preview or nightly builds.
