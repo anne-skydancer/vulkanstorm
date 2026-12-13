@@ -134,11 +134,11 @@ class LLAssetRequest : public LLBaseDownloadRequest
 {
 public:
     LLAssetRequest(const LLUUID &uuid, const LLAssetType::EType at);
-    virtual ~LLAssetRequest();
+    ~LLAssetRequest() override;
 
     void setTimeout(F64Seconds timeout) { mTimeout = timeout; }
 
-    virtual LLBaseDownloadRequest* getCopy();
+    LLBaseDownloadRequest* getCopy() override;
 
     LLStoreAssetCallback mUpCallback;
 //  void    (*mUpCallback)(const LLUUID&, void *, S32, LLExtStat);
@@ -169,20 +169,20 @@ class LLInvItemRequest : public LLBaseDownloadRequest
 {
 public:
     LLInvItemRequest(const LLUUID &uuid, const LLAssetType::EType at);
-    virtual ~LLInvItemRequest();
+    ~LLInvItemRequest() override;
 
-    virtual LLBaseDownloadRequest* getCopy();
+    LLBaseDownloadRequest* getCopy() override;
 };
 
 class LLEstateAssetRequest : public LLBaseDownloadRequest
 {
 public:
     LLEstateAssetRequest(const LLUUID &uuid, const LLAssetType::EType at, EstateAssetType et);
-    virtual ~LLEstateAssetRequest();
+    ~LLEstateAssetRequest() override;
 
     LLAssetType::EType getAType() const     { return mType; }
 
-    virtual LLBaseDownloadRequest* getCopy();
+    LLBaseDownloadRequest* getCopy() override;
 
 protected:
     EstateAssetType mEstateAssetType;

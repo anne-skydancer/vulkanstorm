@@ -105,11 +105,11 @@ public:
 
 class LLMessageHandlerBridge : public LLHTTPNode
 {
-    virtual bool validate(const std::string& name, LLSD& context) const
+    bool validate(const std::string& name, LLSD& context) const override
         { return true; }
 
-    virtual void post(LLHTTPNode::ResponsePtr response, const LLSD& context,
-                      const LLSD& input) const;
+    void post(LLHTTPNode::ResponsePtr response, const LLSD& context,
+                      const LLSD& input) const override;
 };
 
 //virtual

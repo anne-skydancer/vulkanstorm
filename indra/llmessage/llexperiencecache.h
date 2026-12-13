@@ -106,9 +106,9 @@ public:
     static const int PROPERTY_SUSPENDED;    // 1 << 7
 
 private:
-    virtual ~LLExperienceCache();
+    ~LLExperienceCache() override;
 
-    virtual void initSingleton() override;
+    void initSingleton() override;
 
     using permissionInvoker_fn = std::function<LL::Task<LLSD>(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t, LLCore::HttpRequest::ptr_t, std::string)>;
 

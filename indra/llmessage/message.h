@@ -70,7 +70,7 @@ const S32 MESSAGE_MAX_PER_FRAME = 400;
 class LLMessageStringTable : public LLSingleton<LLMessageStringTable>
 {
     LLSINGLETON(LLMessageStringTable);
-    ~LLMessageStringTable();
+    ~LLMessageStringTable() override;
 
 public:
     char *getString(const char *str);
@@ -452,7 +452,7 @@ public:
                     bool failure_is_fatal,
                     const F32 circuit_heartbeat_interval, const F32 circuit_timeout);
 
-    ~LLMessageSystem();
+    ~LLMessageSystem() override;
 
     bool isOK() const { return !mbError; }
     S32 getErrorCode() const { return mErrorCode; }
@@ -559,7 +559,7 @@ public:
 public:
     LLStoredMessagePtr getReceivedMessage() const;
     LLStoredMessagePtr getBuiltMessage() const;
-    S32 sendMessage(const LLHost &host, LLStoredMessagePtr message);
+    S32 sendMessage(const LLHost &host, LLStoredMessagePtr message) override;
 
 private:
     LLSD getReceivedMessageLLSD() const;

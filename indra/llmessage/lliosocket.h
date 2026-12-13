@@ -202,7 +202,7 @@ class LLIOSocketReader : public LLIOPipe
 {
 public:
     LLIOSocketReader(LLSocket::ptr_t socket);
-    ~LLIOSocketReader();
+    ~LLIOSocketReader() override;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -224,12 +224,12 @@ protected:
      * @param context A data structure to pass structured data
      * @return STATUS_OK unless the preconditions are not met.
      */
-    virtual EStatus process_impl(
+    EStatus process_impl(
         const LLChannelDescriptors& channels,
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
@@ -250,7 +250,7 @@ class LLIOSocketWriter : public LLIOPipe
 {
 public:
     LLIOSocketWriter(LLSocket::ptr_t socket);
-    ~LLIOSocketWriter();
+    ~LLIOSocketWriter() override;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -270,12 +270,12 @@ protected:
      * @param context A data structure to pass structured data
      * @return A return code for the write.
      */
-    virtual EStatus process_impl(
+    EStatus process_impl(
         const LLChannelDescriptors& channels,
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:
@@ -307,7 +307,7 @@ public:
     using socket_t = LLSocket::ptr_t;
     using factory_t = std::shared_ptr<LLChainIOFactory>;
     LLIOServerSocket(apr_pool_t* pool, socket_t listener, factory_t reactor);
-    virtual ~LLIOServerSocket();
+    ~LLIOServerSocket() override;
 
     /**
      * @brief Set the timeout for the generated chains.
@@ -329,12 +329,12 @@ protected:
     /**
      * @brief Process the data in buffer
      */
-    virtual EStatus process_impl(
+    EStatus process_impl(
         const LLChannelDescriptors& channels,
         buffer_ptr_t& buffer,
         bool& eos,
         LLSD& context,
-        LLPumpIO* pump);
+        LLPumpIO* pump) override;
     //@}
 
 protected:

@@ -276,7 +276,7 @@ public:
 
     static void writeStatusCodes(LLCore::HttpStatus status, const std::string &url, LLSD &result);
 
-    virtual void onCompleted(LLCore::HttpHandle handle, LLCore::HttpResponse * response);
+    void onCompleted(LLCore::HttpHandle handle, LLCore::HttpResponse * response) override;
 
     inline LLEventStream &getReplyPump()
     {

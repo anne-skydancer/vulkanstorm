@@ -438,9 +438,9 @@ class LLTransferSourceParamsInvItem: public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsInvItem();
-    virtual ~LLTransferSourceParamsInvItem() {}
-    /*virtual*/ void packParams(LLDataPacker &dp) const;
-    /*virtual*/ bool unpackParams(LLDataPacker &dp);
+    ~LLTransferSourceParamsInvItem() override {}
+    /*virtual*/ void packParams(LLDataPacker &dp) const override;
+    /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
     void setAgentSession(const LLUUID &agent_id, const LLUUID &session_id);
     void setInvItem(const LLUUID &owner_id, const LLUUID &task_id, const LLUUID &item_id);
@@ -470,9 +470,9 @@ class LLTransferSourceParamsEstate: public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsEstate();
-    virtual ~LLTransferSourceParamsEstate() {}
-    /*virtual*/ void packParams(LLDataPacker &dp) const;
-    /*virtual*/ bool unpackParams(LLDataPacker &dp);
+    ~LLTransferSourceParamsEstate() override {}
+    /*virtual*/ void packParams(LLDataPacker &dp) const override;
+    /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
     void setAgentSession(const LLUUID &agent_id, const LLUUID &session_id);
     void setEstateAssetType(const EstateAssetType etype);

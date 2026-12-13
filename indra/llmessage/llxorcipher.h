@@ -39,7 +39,7 @@ class LLXORCipher : public LLCipher
 public:
     LLXORCipher(const U8* pad, U32 pad_len);
     LLXORCipher(const LLXORCipher& cipher);
-    virtual ~LLXORCipher();
+    ~LLXORCipher() override;
     LLXORCipher& operator=(const LLXORCipher& cipher);
 
     // Cipher functions

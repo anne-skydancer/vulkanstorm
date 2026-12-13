@@ -97,7 +97,7 @@ protected:
     // construction takes place will be handled by the service
     // creators.
     LLService();
-    virtual ~LLService();
+    ~LLService() override;
 
 protected:
     // This frame timer records how long this service has
