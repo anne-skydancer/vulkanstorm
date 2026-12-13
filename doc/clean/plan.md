@@ -74,6 +74,17 @@ The next stretch covers steps 3 to 6 and 8 of the order above: `llmessage`, `llw
 of concept for cleaning the OpenGL code; its scope and method are decided when it starts. `newview` (step 7) is
 its own process, on the same principles.
 
+## After the cleanup (decided 2026-12-13)
+
+Two projects of their own, started only once the cleanup and its debugging are done:
+
+- **Library swaps.** `boost::regex` becomes PCRE2 (Perl syntax, the closest to today's patterns; match limits for
+  chat text), `boost::json` becomes yyjson, and `boost::url` becomes libcurl's URL API (`curl_url`, already shipped).
+  Each new library goes into the audit in `doc/licensing.md`.
+- **Boost elimination**, the whole tree: about 300 files and 40 Boost libraries, including `boost::bind` (to lambdas),
+  `boost::signals2` (the event pumps and UI callbacks; a design study first), Boost.Wave (the LSL preprocessor) and
+  Boost.Asio under websocketpp. It starts with a feasibility check and a survey, as any project does.
+
 ## API notes, then an API phase (decided 2026-12-12)
 
 The cleanup keeps every interface as it is: signatures, ownership and the contracts between libraries do not change
