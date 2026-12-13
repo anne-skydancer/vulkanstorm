@@ -261,9 +261,8 @@ namespace tut
         S32 value = 0;
         ensure("first line", dp.unpackS32(value, "v"));
         ensure_equals("first value", value, 5);
-        // the terminator is one more (empty) line: it reads as zero
-        ensure("empty last line", dp.unpackS32(value, "v"));
-        ensure_equals("empty last line is zero", value, 0);
+        // the text is used up: the terminator is not a line
+        ensure("terminator is not a line", !dp.unpackS32(value, "v"));
         ensure("no more text", !dp.unpackS32(value, "v"));
         ensure("and again", !dp.unpackS32(value, "v"));
     }
