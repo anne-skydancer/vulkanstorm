@@ -140,7 +140,7 @@ void test_types()
               "Sliders{} are LLSettingsSky::defaults()");
         for (const Scape& sc : { make(defaults, TUNING), scape(0.27, 0.42, 0.0, 1.0, 0.12) })
         {
-            check(sc.count == 1, "default: one band", sc.count);
+            check(sc.count == 3, "default: three bands (cumulus + altocumulus + cirrus)", sc.count);
             const Band& b = sc.bands[0];
             check(b.genus == CUMULUS && b.channel == 0, "default: cumulus from the creator's pattern", b.genus);
             check(near(b.base_km, 1.2, 1e-12) && near(b.top_km, 2.0, 1e-12), "default: 1.2-2 km", b.base_km, b.top_km);
@@ -211,14 +211,16 @@ void test_types()
     // altocumulus cells over a low layer come from their debug setting alone, never from Detail D (its EEP default is
     // its maximum); not over a layer that is already aloft
     {
+        Tuning ac_off = TUNING;
+        ac_off.altocumulus_cover = 0.0;
         for (double detail : { 0.0, 0.12, 0.5, 1.0 })
         {
-            check(find(scape(0.27, 0.42, 0.0, 1.0, detail), 1) == nullptr, "no altocumulus band by default, whatever Detail D", detail);
+            check(find(scape(0.27, 0.42, 0.0, 1.0, detail, ac_off), 1) == nullptr, "no altocumulus band when setting is 0, whatever Detail D", detail);
         }
         const Tuning ac_on = with_altocumulus(0.6);
         const Scape sc = scape(0.27, 0.42, 0.0, 1.0, 1.0, ac_on);
         const Band* ac = find(sc, 1);
-        check(sc.count == 2 && ac && ac->genus == ALTOCUMULUS, "the setting: an altocumulus band", sc.count);
+        check(sc.count == 3 && ac && ac->genus == ALTOCUMULUS, "the setting: an altocumulus band", sc.count);
         check(ac && near(ac->cover, 0.6, 1e-12), "the setting: its cover", ac ? ac->cover : -1.0);
         check(ac && near(ac->base_km, 3.0, 1e-12) && near(ac->top_km, 3.6, 1e-12), "the setting: at 3-3.6 km over the cumulus", ac ? ac->base_km : -1.0);
         check(ac && ac->drift > 1.0, "the middle band drifts faster", ac ? ac->drift : 0.0);
@@ -236,7 +238,7 @@ void test_types()
         check(cb.bands[0].genus == CUMULONIMBUS && find(cb, 1) == nullptr, "no altocumulus band above a cumulonimbus (past the middle etage)");
         const Scape cb_ci = scape(0.27, 0.42, 1.0, 2.6, 1.0);
         const Band* ci = find(cb_ci, 2);
-        check(ci && near(ci->base_km, 11.0 + BAND_GAP_KM, 1e-12) && ci->top_km <= 13.0 && near(ci->cover, 0.8, 1e-12),
+        check(ci && near(ci->base_km, 11.0 + BAND_GAP_KM, 1e-12) && ci->top_km <= 13.0 && near(ci->cover, 1.0, 1e-12),
               "cirrus above a cumulonimbus: on the anvil's top, its cover kept", ci ? ci->base_km : -1.0, ci ? ci->cover : -1.0);
         const Scape ns = scape(0.62, 0.42, 0.0, 2.0, 1.0, ac_on);
         const Band* ac_ns = find(ns, 1);
@@ -244,11 +246,11 @@ void test_types()
     }
     // cloud_variance adds cirrus, a veil as it thickens
     {
-        const Scape sc = scape(0.27, 0.42, 0.5, 1.0, 0.12);
+        const Scape sc = scape(0.27, 0.42, 0.2, 1.0, 0.12);
         const Band* ci = find(sc, 2);
-        check(ci && ci->genus == CIRRUS && near(ci->cover, 0.4, 1e-12), "variance 0.5: cirrus", ci ? ci->genus : -1);
+        check(ci && ci->genus == CIRRUS && near(ci->cover, 0.22 + 0.8 * 0.2, 1e-12), "variance 0.2: cirrus", ci ? ci->genus : -1);
         check(ci && ci->stretch > 1.0 && ci->steps <= 16, "cirrus: fibres, at most 16 steps");
-        check(ci && ci->drift > 1.5, "cirrus drifts faster still", ci ? ci->drift : 0.0);
+        check(ci && ci->drift > 1.2, "cirrus drifts faster in km/s while appearing slower across the sky", ci ? ci->drift : 0.0);
         check(sc.tiles_per_map == 16 && sc.map_size == 2048, "variance: 16 tiles, the flat layer's disturbance period");
         const Band* ci2 = find(scape(0.27, 0.42, 1.0, 1.0, 0.12), 2);
         check(ci2 && ci2->genus == CIRROSTRATUS, "variance 1: cirrostratus", ci2 ? ci2->genus : -1);

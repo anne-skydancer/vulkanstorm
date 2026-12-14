@@ -100,15 +100,14 @@ struct Tuning
     double high_scale = 0.05;          // below this, in the high etage (Cc, Cs); 0 never; at most middle_scale
     double congestus_density = 1.0;    // Density D from which heaps grow into congestus (sheets thicken)
     double cumulonimbus_density = 2.0; // Density D from which heaps become cumulonimbus
-    double altocumulus_cover = 0.0;    // the mean cover of a band of altocumulus cells over a low creator's layer; 0 none
-                                       // (no EEP lever drives it: which one, or new EEP keys, is the owner's decision D2)
-    double cirrus_base = 0.0;          // the cirrus band's cover at cloud_variance 0
+    double altocumulus_cover = 0.15;   // the mean cover of a band of altocumulus cells over a low creator's layer; 0 none
+    double cirrus_base = 0.22;         // the cirrus band's cover at cloud_variance 0
     double cirrus_variance = 0.8;      // and per unit of cloud_variance
-    double patch_base = 0.3;           // the patch field's amplitude at cloud_variance 0
+    double patch_base = 0.35;          // the patch field's amplitude at cloud_variance 0
     double patch_variance = 0.4;       // and per unit of cloud_variance
-    double growth = 0.3;               // the growth and decay field's amplitude
-    double lifetime_s = 1200.0;        // a cell's life (fair-weather cumulus live 10-30 min)
-    double shear_height_km = 4.0;      // the wind's height scale: wind(h) ~ 1 + h / shear_height_km
+    double growth = 0.45;              // the growth and decay field's amplitude
+    double lifetime_s = 240.0;         // a cell's life in seconds (visible evolution and dissolution)
+    double shear_height_km = 20.0;     // the wind's height scale: wind(h) ~ 1 + h / shear_height_km (gentle shear so high cirrus glides slowly across the sky)
 };
 
 struct Band

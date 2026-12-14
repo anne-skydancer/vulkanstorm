@@ -89,8 +89,8 @@ float cv_height(vec3 p)
 // (anvil 1) a column to its top.
 float cv_height_grad(float hf, float t, float top, float anvil)
 {
-    float top_end = mix(mix(1.0, mix(0.45, 1.0, top), t), 1.0, anvil);
-    float base_ramp = smoothstep(0.0, mix(0.35, 0.08, t), hf);
+    float top_end = mix(mix(1.0, mix(0.30, 1.0, top), t), 1.0, anvil);
+    float base_ramp = smoothstep(0.0, mix(0.22, 0.05, t), hf);
     float top_fall = 1.0 - smoothstep(mix(mix(0.55, 0.15, t), 0.85, anvil) * top_end, top_end, hf);
     return base_ramp * top_fall;
 }
@@ -171,13 +171,16 @@ float cv_density_g(vec3 p, int b, bool full, out float ng)
     {
         return base;
     }
-    // wispy at the base, billowy towards the top: the erosion eats the thin edges and leaves the core
-    vec2 c = textureLod(cloud_vol_curl, q.xz / CV_CURL_KM, 0.0).xy * 2.0 - 1.0;
-    vec3 qd = q + vec3(c.x, 0.0, c.y) * 0.12 * (1.0 - hf);
+    // wispy at the base, billowy towards the top: the erosion eats the thin edges and leaves the core;
+    // cv_gain.z advects curl & erosion upward like thermal convection (scaled by L.z so heaps boil while cirrus/sheets glide serenely)
+    float billow = cv_gain.z * L.z;
+    vec2 c = textureLod(cloud_vol_curl, (q.xz + vec2(billow * 0.5, -billow * 0.3)) / CV_CURL_KM, 0.0).xy * 2.0 - 1.0;
+    vec3 qd = q + vec3(c.x, 0.0, c.y) * 0.16 * (1.0 - hf) - vec3(0.0, billow * 0.6, 0.0);
     vec4 d = textureLod(cloud_vol_erosion, qd / CV_EROSION_KM, 0.0);
-    float df = d.r * 0.625 + d.g * 0.25 + d.b * 0.125;
+    float df = d.r * 0.50 + d.g * 0.30 + d.b * 0.20;
     float m = mix(df, 1.0 - df, clamp(hf * 4.0, 0.0, 1.0));
-    return clamp(cv_remap(base, m * cv_shape[b].y, 1.0, 0.0, 1.0), 0.0, 1.0);
+    float er = min(cv_shape[b].y * 1.25, 0.85);
+    return clamp(cv_remap(base, m * er, 1.0, 0.0, 1.0), 0.0, 1.0);
 }
 
 float cv_density(vec3 p, int b, bool full)
@@ -374,15 +377,15 @@ void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float c
                 ob *= 0.5;
                 oc *= 0.5;
             }
-            float powder = 1.0 - 0.6 * exp(-sigma * 0.15);
+            float powder = 1.0 - 0.75 * exp(-od * 1.2);
             float h = cv_height(p);
             float hf = clamp((h - L.x) / (L.y - L.x), 0.0, 1.0);
             // the sky light reaches a point through the cloud above it, the bands above included
             vec3 up = normalize(p + vec3(0.0, CV_R_PLANET, 0.0));
             float sky_od = (cv_density(p + up * 0.3, b, false) * 0.3 + cv_density(p + up * 0.6, b, false) * 0.4
                             + cv_density(p + up * 1.0, b, false) * 0.4) * sigma0 + cv_od_above(p, up, b);
-            float sky_vis = mix(0.25, 1.0, exp(-sky_od * 0.012));
-            vec3 ls_rad = sun_col * cv_gain.x * s * 4.0 * CV_PI * powder * sheet_sun + amb_col * cv_gain.y * mix(0.5, 1.0, hf) * sky_vis;
+            float sky_vis = mix(0.18, 1.0, exp(-sky_od * 0.06));
+            vec3 ls_rad = sun_col * cv_gain.x * s * 4.0 * CV_PI * powder * sheet_sun + amb_col * cv_gain.y * mix(0.28, 1.0, hf) * sky_vis;
             // a sheet is lit unevenly where it is thick or thin (the base noise the density read, ng)
             float sheet_shade = mix(mix(0.30, 0.90, clamp(ng * 1.8, 0.0, 1.0)), 1.0, L.z);
             float ext = exp(-sigma * ds);
