@@ -43,6 +43,11 @@
 // to find them if you change this number.
 const S32 DP_BUFSIZE = 512;
 
+// The text readers below are lenient on purpose: sscanf leaves the targets of the fields it could
+// not read as they were (the callers start them at zero), so a short or malformed line gives
+// the values the reader began with and the unpack succeeds. The count of fields read is
+// therefore kept in a local and not acted on.
+
 static char DUMMY_BUFFER[128]; /*Flawfinder: ignore*/
 
 LLDataPacker::LLDataPacker() = default;
@@ -899,7 +904,7 @@ bool LLDataPackerAsciiBuffer::unpackBinaryData(U8 *value, S32 value_size, S32 &o
 
     char *cur_pos = &valuestr[0];
     out_size = 0;
-    sscanf(valuestr,"%010d", &out_size);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%010d", &out_size);
     cur_pos += 11;
     if (out_size < 0)
     {
@@ -1033,7 +1038,7 @@ bool LLDataPackerAsciiBuffer::unpackU8(U8 &value, const char *name)
     }
 
     S32 in_val = 0;
-    sscanf(valuestr,"%d", &in_val);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%d", &in_val);
     value = in_val;
     return success;
 }
@@ -1080,7 +1085,7 @@ bool LLDataPackerAsciiBuffer::unpackU16(U16 &value, const char *name)
     }
 
     S32 in_val = 0;
-    sscanf(valuestr,"%d", &in_val);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%d", &in_val);
     value = in_val;
     return success;
 }
@@ -1127,7 +1132,7 @@ bool LLDataPackerAsciiBuffer::unpackS16(S16 &value, const char *name)
     }
 
     S32 in_val = 0;
-    sscanf(valuestr, "%d", &in_val);
+    [[maybe_unused]] const int fields = sscanf(valuestr, "%d", &in_val);
     value = in_val;
     return success;
 }
@@ -1171,7 +1176,7 @@ bool LLDataPackerAsciiBuffer::unpackU32(U32 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%u", &value);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%u", &value);
     return success;
 }
 
@@ -1215,7 +1220,7 @@ bool LLDataPackerAsciiBuffer::unpackS32(S32 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%d", &value);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%d", &value);
     return success;
 }
 
@@ -1259,7 +1264,7 @@ bool LLDataPackerAsciiBuffer::unpackF32(F32 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%f", &value);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%f", &value);
     return success;
 }
 
@@ -1303,7 +1308,7 @@ bool LLDataPackerAsciiBuffer::unpackColor4(LLColor4 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%f %f %f %f", &value.mV[0], &value.mV[1], &value.mV[2], &value.mV[3]);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%f %f %f %f", &value.mV[0], &value.mV[1], &value.mV[2], &value.mV[3]);
     return success;
 }
 
@@ -1348,7 +1353,7 @@ bool LLDataPackerAsciiBuffer::unpackColor4U(LLColor4U &value, const char *name)
 
     S32 r = 0, g = 0, b = 0, a = 0;
 
-    sscanf(valuestr,"%d %d %d %d", &r, &g, &b, &a);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%d %d %d %d", &r, &g, &b, &a);
     value.mV[0] = r;
     value.mV[1] = g;
     value.mV[2] = b;
@@ -1396,7 +1401,7 @@ bool LLDataPackerAsciiBuffer::unpackVector2(LLVector2 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%f %f", &value.mV[0], &value.mV[1]);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%f %f", &value.mV[0], &value.mV[1]);
     return success;
 }
 
@@ -1440,7 +1445,7 @@ bool LLDataPackerAsciiBuffer::unpackVector3(LLVector3 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%f %f %f", &value.mV[0], &value.mV[1], &value.mV[2]);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%f %f %f", &value.mV[0], &value.mV[1], &value.mV[2]);
     return success;
 }
 
@@ -1483,7 +1488,7 @@ bool LLDataPackerAsciiBuffer::unpackVector4(LLVector4 &value, const char *name)
         return false;
     }
 
-    sscanf(valuestr,"%f %f %f %f", &value.mV[0], &value.mV[1], &value.mV[2], &value.mV[3]);
+    [[maybe_unused]] const int fields = sscanf(valuestr,"%f %f %f %f", &value.mV[0], &value.mV[1], &value.mV[2], &value.mV[3]);
     return success;
 }
 
@@ -1531,7 +1536,7 @@ bool LLDataPackerAsciiBuffer::unpackUUID(LLUUID &value, const char *name)
     }
 
     char tmp_str[64] = "";  /* Flawfinder: ignore */
-    sscanf(valuestr, "%63s", tmp_str);  /* Flawfinder: ignore */
+    [[maybe_unused]] const int fields = sscanf(valuestr, "%63s", tmp_str);  /* Flawfinder: ignore */
     value.set(tmp_str);
 
     return success;
@@ -1612,9 +1617,9 @@ bool LLDataPackerAsciiBuffer::getValueStr(const char *name, char *out_value, S32
     if (mIncludeNames)
     {
         // Read both the name and the value, and validate the name.
-        sscanf(buffer, "%511s %511[^\n]", keyword, value); /* Flawfinder: ignore */
+        [[maybe_unused]] const int fields = sscanf(buffer, "%511s %511[^\n]", keyword, value); /* Flawfinder: ignore */
 
-        if (strcmp(keyword, name))
+        if (strcmp(keyword, name) != 0)
         {
             LL_WARNS() << "Data packer expecting keyword of type " << name << ", got " << keyword << " instead!" << LL_ENDL;
             return false;
@@ -1630,642 +1635,6 @@ bool LLDataPackerAsciiBuffer::getValueStr(const char *name, char *out_value, S32
     S32 min_len = llmin(in_value_len, value_len);
     memcpy(out_value, value, min_len);  /* Flawfinder: ignore */
     out_value[min_len-1] = 0;
-
-    return success;
-}
-
-// helper function used by LLDataPackerAsciiFile
-// to convert F32 into a string. This is to avoid
-// << operator writing F32 value into a stream
-// since it does not seem to preserve the float value
-std::string convertF32ToString(F32 val)
-{
-    std::string str;
-    char  buf[20];
-    snprintf(buf, 20, "%f", val);
-    str = buf;
-    return str;
-}
-
-//---------------------------------------------------------------------------
-// LLDataPackerAsciiFile implementation
-//---------------------------------------------------------------------------
-bool LLDataPackerAsciiFile::packString(const std::string& value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%s\n", value.c_str());
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << value << "\n";
-    }
-    return success;
-}
-
-bool LLDataPackerAsciiFile::unpackString(std::string& value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE];  /* Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-    value = valuestr;
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packBinaryData(const U8 *value, S32 size, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-
-    if (mFP)
-    {
-        fprintf(mFP, "%010d ", size);
-
-        S32 i;
-        for (i = 0; i < size; i++)
-        {
-            fprintf(mFP, "%02x ", value[i]);
-        }
-        fprintf(mFP, "\n");
-    }
-    else if (mOutputStream)
-    {
-        char buffer[32];    /* Flawfinder: ignore */
-        snprintf(buffer,sizeof(buffer), "%010d ", size);    /* Flawfinder: ignore */
-        *mOutputStream << buffer;
-
-        S32 i;
-        for (i = 0; i < size; i++)
-        {
-            snprintf(buffer, sizeof(buffer), "%02x ", value[i]);    /* Flawfinder: ignore */
-            *mOutputStream << buffer;
-        }
-        *mOutputStream << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name)
-{
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore*/
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        out_size = 0;
-        return false;
-    }
-
-    if (value_size < 0)
-    {
-        LL_WARNS() << "LLDataPackerBinaryBuffer::unpackBinaryData passed negative buffer size, aborting!" << LL_ENDL;
-        out_size = 0;
-        return false;
-    }
-
-    char *cur_pos = &valuestr[0];
-    out_size = 0;
-    sscanf(valuestr,"%010d", &out_size);
-    cur_pos += 11;
-    if (out_size < 0)
-    {
-        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryData: negative size, aborting!" << LL_ENDL;
-        out_size = 0;
-        return false;
-    }
-
-    S32 max_bytes = llmin(out_size, value_size);
-    if (max_bytes != out_size)
-    {
-        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryData: buffer too small for data, truncating!" << LL_ENDL;
-    }
-    // The count comes from the text: it cannot ask for more bytes than the line holds.
-    if (max_bytes > 0 && !unpackHexBytes(valuestr, cur_pos, value, max_bytes))
-    {
-        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryData: data shorter than its size, aborting!" << LL_ENDL;
-        out_size = 0;
-        return false;
-    }
-    return true;
-}
-
-
-bool LLDataPackerAsciiFile::packBinaryDataFixed(const U8 *value, S32 size, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-
-    if (mFP)
-    {
-        S32 i;
-        for (i = 0; i < size; i++)
-        {
-            fprintf(mFP, "%02x ", value[i]);
-        }
-        fprintf(mFP, "\n");
-    }
-    else if (mOutputStream)
-    {
-        char buffer[32]; /*Flawfinder: ignore*/
-        S32 i;
-        for (i = 0; i < size; i++)
-        {
-            snprintf(buffer, sizeof(buffer), "%02x ", value[i]);    /* Flawfinder: ignore */
-            *mOutputStream << buffer;
-        }
-        *mOutputStream << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackBinaryDataFixed(U8 *value, S32 size, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore*/
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    if (size > 0 && !unpackHexBytes(valuestr, valuestr, value, size))
-    {
-        LL_WARNS() << "LLDataPackerAsciiFile::unpackBinaryDataFixed: data shorter than its size, aborting!" << LL_ENDL;
-        return false;
-    }
-    return success;
-}
-
-
-
-bool LLDataPackerAsciiFile::packU8(const U8 value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%d\n", value);
-    }
-    else if (mOutputStream)
-    {
-        // We have to cast this to an integer because streams serialize
-        // bytes as bytes - not as text.
-        *mOutputStream << (S32)value << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackU8(U8 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    S32 in_val = 0;
-    sscanf(valuestr,"%d", &in_val);
-    value = in_val;
-    return success;
-}
-
-bool LLDataPackerAsciiFile::packU16(const U16 value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%d\n", value);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream <<"" << value << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackU16(U16 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    S32 in_val = 0;
-    sscanf(valuestr,"%d", &in_val);
-    value = in_val;
-    return success;
-}
-
-bool LLDataPackerAsciiFile::packS16(const S16 value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP, "%d\n", value);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << "" << value << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackS16(S16 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    S32 in_val = 0;
-    sscanf(valuestr, "%d", &in_val);
-    value = in_val;
-    return success;
-}
-
-bool LLDataPackerAsciiFile::packU32(const U32 value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%u\n", value);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream <<"" << value << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackU32(U32 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%u", &value);
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packS32(const S32 value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%d\n", value);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream <<"" << value << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackS32(S32 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%d", &value);
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packF32(const F32 value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%f\n", value);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream <<"" << convertF32ToString(value) << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackF32(F32 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%f", &value);
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packColor4(const LLColor4 &value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%f %f %f %f\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << convertF32ToString(value.mV[0]) << " " << convertF32ToString(value.mV[1]) << " " << convertF32ToString(value.mV[2]) << " " << convertF32ToString(value.mV[3]) << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackColor4(LLColor4 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%f %f %f %f", &value.mV[0], &value.mV[1], &value.mV[2], &value.mV[3]);
-    return success;
-}
-
-bool LLDataPackerAsciiFile::packColor4U(const LLColor4U &value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%d %d %d %d\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << (S32)(value.mV[0]) << " " << (S32)(value.mV[1]) << " " << (S32)(value.mV[2]) << " " << (S32)(value.mV[3]) << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackColor4U(LLColor4U &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    S32 r = 0, g = 0, b = 0, a = 0;
-
-    sscanf(valuestr,"%d %d %d %d", &r, &g, &b, &a);
-    value.mV[0] = r;
-    value.mV[1] = g;
-    value.mV[2] = b;
-    value.mV[3] = a;
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packVector2(const LLVector2 &value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%f %f\n", value.mV[0], value.mV[1]);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << convertF32ToString(value.mV[0]) << " " << convertF32ToString(value.mV[1]) << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackVector2(LLVector2 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%f %f", &value.mV[0], &value.mV[1]);
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packVector3(const LLVector3 &value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%f %f %f\n", value.mV[0], value.mV[1], value.mV[2]);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << convertF32ToString(value.mV[0]) << " " << convertF32ToString(value.mV[1]) << " " << convertF32ToString(value.mV[2]) << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackVector3(LLVector3 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%f %f %f", &value.mV[0], &value.mV[1], &value.mV[2]);
-    return success;
-}
-
-bool LLDataPackerAsciiFile::packVector4(const LLVector4 &value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    if (mFP)
-    {
-        fprintf(mFP,"%f %f %f %f\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << convertF32ToString(value.mV[0]) << " " << convertF32ToString(value.mV[1]) << " " << convertF32ToString(value.mV[2]) << " " << convertF32ToString(value.mV[3]) << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackVector4(LLVector4 &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    sscanf(valuestr,"%f %f %f %f", &value.mV[0], &value.mV[1], &value.mV[2], &value.mV[3]);
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::packUUID(const LLUUID &value, const char *name)
-{
-    bool success = true;
-    writeIndentedName(name);
-    std::string tmp_str;
-    value.toString(tmp_str);
-    if (mFP)
-    {
-        fprintf(mFP,"%s\n", tmp_str.c_str());
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream <<"" << tmp_str << "\n";
-    }
-    return success;
-}
-
-
-bool LLDataPackerAsciiFile::unpackUUID(LLUUID &value, const char *name)
-{
-    bool success = true;
-    char valuestr[DP_BUFSIZE]; /*Flawfinder: ignore */
-    if (!getValueStr(name, valuestr, DP_BUFSIZE))
-    {
-        return false;
-    }
-
-    char tmp_str[64] = ""; /*Flawfinder: ignore */
-    sscanf(valuestr,"%63s",tmp_str);    /* Flawfinder: ignore */
-    value.set(tmp_str);
-
-    return success;
-}
-
-
-void LLDataPackerAsciiFile::writeIndentedName(const char *name)
-{
-    std::string indent_buf;
-    indent_buf.reserve(mIndent+1);
-
-    S32 i;
-    for(i = 0; i < mIndent; i++)
-    {
-        indent_buf[i] = '\t';
-    }
-    indent_buf[i] = 0;
-    if (mFP)
-    {
-        fprintf(mFP,"%s%s\t",indent_buf.c_str(), name);
-    }
-    else if (mOutputStream)
-    {
-        *mOutputStream << indent_buf << name << "\t";
-    }
-}
-
-bool LLDataPackerAsciiFile::getValueStr(const char *name, char *out_value, S32 value_len)
-{
-    bool success = false;
-    char buffer[DP_BUFSIZE]; /*Flawfinder: ignore*/
-    char keyword[DP_BUFSIZE]; /*Flawfinder: ignore*/
-    char value[DP_BUFSIZE]; /*Flawfinder: ignore*/
-
-    buffer[0] = '\0';
-    keyword[0] = '\0';
-    value[0] = '\0';
-
-    if (mFP)
-    {
-        fpos_t last_pos;
-        if (0 != fgetpos(mFP, &last_pos)) // 0==success for fgetpos
-        {
-            LL_WARNS() << "Data packer failed to fgetpos" << LL_ENDL;
-            return false;
-        }
-
-        if (fgets(buffer, DP_BUFSIZE, mFP) == nullptr)
-        {
-            buffer[0] = '\0';
-        }
-
-        sscanf(buffer, "%511s %511[^\n]", keyword, value);  /* Flawfinder: ignore */
-
-        if (!keyword[0])
-        {
-            LL_WARNS() << "Data packer could not get the keyword!" << LL_ENDL;
-            fsetpos(mFP, &last_pos);
-            return false;
-        }
-        if (strcmp(keyword, name))
-        {
-            LL_WARNS() << "Data packer expecting keyword of type " << name << ", got " << keyword << " instead!" << LL_ENDL;
-            fsetpos(mFP, &last_pos);
-            return false;
-        }
-
-        S32 in_value_len = (S32)strlen(value)+1; /*Flawfinder: ignore*/
-        S32 min_len = llmin(in_value_len, value_len);
-        memcpy(out_value, value, min_len); /*Flawfinder: ignore*/
-        out_value[min_len-1] = 0;
-        success = true;
-    }
-    else if (mInputStream)
-    {
-        mInputStream->getline(buffer, DP_BUFSIZE);
-
-        sscanf(buffer, "%511s %511[^\n]", keyword, value);  /* Flawfinder: ignore */
-        if (!keyword[0])
-        {
-            LL_WARNS() << "Data packer could not get the keyword!" << LL_ENDL;
-            return false;
-        }
-        if (strcmp(keyword, name))
-        {
-            LL_WARNS() << "Data packer expecting keyword of type " << name << ", got " << keyword << " instead!" << LL_ENDL;
-            return false;
-        }
-
-        S32 in_value_len = (S32)strlen(value)+1; /*Flawfinder: ignore*/
-        S32 min_len = llmin(in_value_len, value_len);
-        memcpy(out_value, value, min_len); /*Flawfinder: ignore*/
-        out_value[min_len-1] = 0;
-        success = true;
-    }
 
     return success;
 }

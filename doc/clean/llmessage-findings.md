@@ -260,6 +260,76 @@ How the numbers moved: 645 - 97 - 67 - 36 - 35 - 24 - 10 - 113 - 46 = 217 (the f
 constructors and 2 destructors the changes exposed were fixed in the same pull request, so no finding is new.
 The `use-auto` count falls by 3 (23 to 20) because three loops it named became range-for loops.
 
+## PR A: ownership of the message data, and the legacy packers' C string calls
+
+PR A (`clean/llmessage-ownership-packers`, on release-clean e913549aa35) changes no behaviour: the wire bytes and the
+text the packers write and read are the same. Two commits: the tests and golden files first, shown to pass on the
+unchanged code (built on a clean checkout of that commit, 3 wire tests and 6 golden tests), then the code.
+
+### Item 1: `LLMsgVarData` owns its bytes
+
+Fence. `mData` was a bare `U8*`, copied shallowly and freed by `LLMsgBlkData::~LLMsgBlkData` through `deleteData()`
+(the comment: "copy constructor just copies the mData pointer, so only delete mData explicitly"). The scheme is in the
+2007 Linden import (svn merge 59163:61099, release-candidate); the likely reason: the variables live in a vector-like container
+(`LLIndexedVector`, a `std::vector` wrapper) that copies its elements when it grows, so a deleting destructor
+would have freed the bytes twice. Nothing in the viewer or in this repository relies on two copies sharing bytes. The
+simulator's use of the same header is not in this repository and cannot be checked from here; it only links to
+`getData()`, whose signature is unchanged.
+
+Every copy and assignment site was read:
+
+- `LLMsgBlkData::addVariable`: `mMemberVarData[name] = tmp` copies an empty variable (no data yet).
+- `LLIndexedVector::operator[]`: `push_back(Type())` and the vector's growth move or copy the elements; with a vector
+  member the move keeps the buffer, a copy owns a new one.
+- Readers (`LLTemplateMessageReader`, `LLSDMessageReader`) and builders (`buildBlock`, `copyFromMessageData`,
+  the LLSD builder) take `const LLMsgVarData&` or references into the container and only `memcpy` out of `getData()`;
+  `copyFromMessageData` goes through `addData`, which copies the bytes.
+- The test helper `addValue` in `llsdmessagebuilder_tut.cpp` assigns a variable that holds data into the container: with
+  the old scheme both shared the bytes (freed once, by the block); now the container's copy owns its own.
+
+Changed: `mData` is a `std::vector<U8>`; `deleteData()`, the destructors and the delete loop are gone; `addData` resizes
+and fills the vector. `getData()` returns `nullptr` while the vector is empty (as the bare pointer did; `buildBlock`
+tests for it), and `addData` with size 0 still leaves what was there. Differences in a case that is not a valid call: a
+negative size throws `std::length_error` where `new U8[-n]` threw `std::bad_array_new_length`; the old code leaked the
+bytes of a variable that `addVariable` overwrote (now freed).
+
+Tests (`tests/llmessage_wire_test.cpp`, integration test `llmessage_wire`): the bytes of a built message (fixed
+fields of every width, variable fields of 1 and 2 length bytes, an empty field, a 300 byte string, a multiple block),
+written by the unchanged code and compared byte for byte; the same message with every field set twice (a longer value
+replaced by a shorter one); a message copied with `copyFromMessageData` and built after the original is gone. Test 4
+(a copy owns its bytes) crashes on the old code, as the shared pointer predicts, and is added with the code change.
+
+### Item 2: the legacy packers' C string calls
+
+Fence. The brief counted about 33 `sprintf` in `lldatapacker.cpp`: they are all `snprintf` already (earlier cleanup
+work), with the same formats; floats are `%f` and stay so. What is left:
+
+- `sscanf` (14 in `LLDataPackerAsciiBuffer`, 6 in `LLNameValue`). Strings already have widths (`%63s`, `%511s %511[^\n]`,
+  `%2047s`, which match `DP_BUFSIZE` and `NV_BUFFER_LEN`, see the `*NOTE` above `DP_BUFSIZE`). The numeric readers are
+  lenient on purpose: they leave the target as it was when a field cannot be read (the callers start at 0), and the
+  unpack succeeds. `std::from_chars` does not accept the same input (no leading white space, no `+`, no `inf`/`nan` or hex
+  floats, no partly read line such as `1.5 2.5` for four floats), so none was replaced. The return value is now kept in
+  a `[[maybe_unused]]` local, which is what MSVC C6031 asks for, with a comment saying why it is not acted on.
+- `strcpy`/`strncpy` in `llnamevalue.cpp` copy into buffers sized from the same `strlen`, or into zero-filled local
+  buffers: they became `memcpy` of the known length (one helper, `duplicateString`) and `snprintf` of the two defaults.
+- `if (strcmp(keyword, name))` is `!= 0`.
+
+`LLDataPackerAsciiFile` was deleted with its helper `convertF32ToString` (a global that only it used). Proof, by name,
+over the whole repository (all file types, newview, settings, XUI, LEAP, tests): the only mentions are the class, its
+implementation, and `indra/test/lldatapacker_tut.cpp`, which is not in `indra/test/CMakeLists.txt` and is not built;
+its four tests of the class (11 to 14) went with it. The class is from the 2007 import (a writer of text assets to a
+`FILE*` or stream for Linden's tools); this repository has no user, and it had its own copy of every bug the buffer
+packer was fixed for.
+
+Tests (`tests/llpacker_golden_test.cpp`, integration test `llpacker_golden`, files in `tests/golden/`, written by the
+unchanged code): the text of every field type with and without names, the counting packer and buffers of 8 to 400
+bytes (where the writing stops), the values read back, about 60 odd or hostile lines read as each of 15 types (the lines the
+C runtimes read differently, such as numbers that do not fit or hex numbers, are left out so that the files are the same
+on every platform), and the name-value parser and printer for about 30 lines plus the setters and the assignment.
+
+Noted, not changed: `LLNameValue(name, type, class)` leaves the value pointer null, and printing such an object
+dereferences it. Nothing outside the tests calls it (`llviewerobject.cpp` uses the one-argument form).
+
 ## Analysis
 
 The baseline `.github/analysis/baseline/llmessage.json` comes from Analysis CI run 49213846007 on commit 18c1b071efc. Its counts are clang-tidy 212, MSVC 57, ASan 0 and TSan 0 (nothing for the two sanitizers), so later changes can only lower them. Earlier counts in this pass (clang-tidy 1749 after part 1, 645 after part 2) are style and modernisation findings, not bugs. No TSan suppressions are needed.

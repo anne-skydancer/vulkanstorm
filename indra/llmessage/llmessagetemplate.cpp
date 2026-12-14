@@ -45,9 +45,8 @@ void LLMsgVarData::addData(const void *data, S32 size, EMsgVariableType type, S3
     }
     if(size)
     {
-        delete[] mData; // Delete it if it already exists
-        mData = new U8[size];
-        htolememcpy(mData, data, mType, size);
+        mData.resize(size); // replaces what was there
+        htolememcpy(mData.data(), data, mType, size);
     }
 }
 

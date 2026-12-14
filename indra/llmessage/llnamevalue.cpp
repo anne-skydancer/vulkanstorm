@@ -83,6 +83,15 @@ char NameValueSendtoStrings[NVS_EOF][NAME_VALUE_SENDTO_STRING_LENGTH] = /*Flawfi
 };      /*Flawfinder: Ignore*/
 
 
+// A new array holding a copy of the text, terminator included.
+static char* duplicateString(const char* text)
+{
+    const size_t size = strlen(text) + 1;       /* Flawfinder: ignore */
+    char* copy = new char[size];
+    memcpy(copy, text, size);
+    return copy;
+}
+
 //
 // Class
 //
@@ -138,7 +147,7 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
         //else
         //{
         mNameValueReference.string = new char[string_length + 1];;
-        strncpy(mNameValueReference.string, data, string_length);       /*Flawfinder: Ignore*/
+        memcpy(mNameValueReference.string, data, string_length);        /*Flawfinder: Ignore*/
         //}
         mNameValueReference.string[string_length] = 0;
     }
@@ -166,11 +175,11 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
 
         if (strchr(data, '<'))
         {
-            sscanf(data, "<%f, %f, %f>", &t1, &t2, &t3);
+            [[maybe_unused]] const int read_vec = sscanf(data, "<%f, %f, %f>", &t1, &t2, &t3);
         }
         else
         {
-            sscanf(data, "%f, %f, %f", &t1, &t2, &t3);
+            [[maybe_unused]] const int read_vec = sscanf(data, "%f, %f, %f", &t1, &t2, &t3);
         }
 
         // finite checks
@@ -209,7 +218,7 @@ void LLNameValue::init(const char *name, const char *data, const char *type, con
         //else
         //{
         mNameValueReference.string = new char[string_length + 1];;
-        strncpy(mNameValueReference.string, data, string_length);       /*Flawfinder: Ignore*/
+        memcpy(mNameValueReference.string, data, string_length);        /*Flawfinder: Ignore*/
         //}
         mNameValueReference.string[string_length] = 0;
     }
@@ -398,7 +407,7 @@ LLNameValue::LLNameValue(const char *data)
     }
 
     // read in the name
-    sscanf((data + character_count), "%2047s", name);   /*Flawfinder: ignore*/
+    [[maybe_unused]] const int read_name = sscanf((data + character_count), "%2047s", name);   /*Flawfinder: ignore*/
 
     // bump past it and add null terminator
     length = (S32)strlen(name);         /* Flawfinder: ignore */
@@ -422,7 +431,7 @@ LLNameValue::LLNameValue(const char *data)
     }
 
     // read in the type
-    sscanf((data + character_count), "%2047s", type);   /*Flawfinder: ignore*/
+    [[maybe_unused]] const int read_type = sscanf((data + character_count), "%2047s", type);   /*Flawfinder: ignore*/
 
     // bump past it and add null terminator
     length = (S32)strlen(type);     /* Flawfinder: ignore */
@@ -458,7 +467,7 @@ LLNameValue::LLNameValue(const char *data)
     {
         // yes we do!
         // read in the class
-        sscanf((data + character_count), "%2047s", nvclass);    /*Flawfinder: ignore*/
+        [[maybe_unused]] const int read_class = sscanf((data + character_count), "%2047s", nvclass);    /*Flawfinder: ignore*/
 
         // bump past it and add null terminator
         length = (S32)strlen(nvclass);      /* Flawfinder: ignore */
@@ -484,8 +493,7 @@ LLNameValue::LLNameValue(const char *data)
     else
     {
         // no type argument given, default to read-write
-        strncpy(nvclass, "READ_WRITE", sizeof(nvclass) -1);     /* Flawfinder: ignore */
-        nvclass[sizeof(nvclass) -1] = '\0';
+        snprintf(nvclass, sizeof(nvclass), "READ_WRITE");
     }
 
     // Do we have a sendto argument?
@@ -500,7 +508,7 @@ LLNameValue::LLNameValue(const char *data)
     if (i != NVS_EOF)
     {
         // found a sendto argument
-        sscanf((data + character_count), "%2047s", nvsendto);   /*Flawfinder: ignore*/
+        [[maybe_unused]] const int read_sendto = sscanf((data + character_count), "%2047s", nvsendto);   /*Flawfinder: ignore*/
 
         // add null terminator
         length = (S32)strlen(nvsendto);     /* Flawfinder: ignore */
@@ -526,8 +534,7 @@ LLNameValue::LLNameValue(const char *data)
     else
     {
         // no sendto argument given, default to sim only
-        strncpy(nvsendto, "SIM", sizeof(nvsendto) -1);      /* Flawfinder: ignore */
-        nvsendto[sizeof(nvsendto) -1] ='\0';
+        snprintf(nvsendto, sizeof(nvsendto), "SIM");
     }
 
 
@@ -717,11 +724,7 @@ LLNameValue &LLNameValue::operator=(const LLNameValue &a)
         if (mNameValueReference.string)
             delete [] mNameValueReference.string;
 
-        mNameValueReference.string = new char [strlen(a.mNameValueReference.string) + 1];       /* Flawfinder: ignore */
-        if(mNameValueReference.string != nullptr)
-        {
-            strcpy(mNameValueReference.string, a.mNameValueReference.string);       /* Flawfinder: ignore */
-        }
+        mNameValueReference.string = duplicateString(a.mNameValueReference.string);
         break;
     case NVT_F32:
         *mNameValueReference.f32 = *a.mNameValueReference.f32;
@@ -761,11 +764,7 @@ void LLNameValue::setString(const char *a)
                 delete [] mNameValueReference.string;
             }
 
-            mNameValueReference.string = new char [strlen(a) + 1];      /* Flawfinder: ignore */
-            if(mNameValueReference.string != nullptr)
-            {
-                strcpy(mNameValueReference.string,  a);     /* Flawfinder: ignore */
-            }
+            mNameValueReference.string = duplicateString(a);
         }
         else
         {
@@ -798,11 +797,7 @@ void LLNameValue::setAsset(const char *a)
             {
                 delete [] mNameValueReference.string;
             }
-            mNameValueReference.string = new char [strlen(a) + 1];          /* Flawfinder: ignore */
-            if(mNameValueReference.string != nullptr)
-            {
-                strcpy(mNameValueReference.string,  a);     /* Flawfinder: ignore */
-            }
+            mNameValueReference.string = duplicateString(a);
         }
         else
         {

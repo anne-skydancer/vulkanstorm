@@ -270,4 +270,33 @@ namespace tut
         const std::vector<U8> bytes = WireMessage::build(copy);
         ensure_equals("packet", WireMessage::hex(bytes), kExpectedHex);
     }
+
+    // A variable that was never given data has no data and a size of -1; a copy of the variable
+    // holds its own bytes.
+    template<> template<>
+    void llmessage_wire_object_t::test<4>()
+    {
+        LLMsgVarData empty;
+        ensure("no data", empty.getData() == nullptr);
+        ensure_equals("size", empty.getSize(), -1);
+
+        const U8 src[3] = { 1, 2, 3 };
+        LLMsgVarData a("x", MVT_FIXED);
+        a.addData(src, 3, MVT_FIXED);
+        ensure("has data", a.getData() != nullptr);
+
+        LLMsgVarData b = a;
+        ensure("a copy has its own bytes", b.getData() != a.getData());
+        ensure("the same content", memcmp(a.getData(), b.getData(), 3) == 0);
+
+        const U8 other[3] = { 9, 8, 7 };
+        b.addData(other, 3, MVT_FIXED);
+        ensure_equals("a is unchanged", ((const U8*)a.getData())[0], (U8)1);
+        ensure_equals("b is replaced", ((const U8*)b.getData())[0], (U8)9);
+
+        // a size of 0 leaves what is there
+        a.addData(src, 0, MVT_FIXED);
+        ensure_equals("size 0", a.getSize(), 0);
+        ensure_equals("the old bytes stay", ((const U8*)a.getData())[2], (U8)3);
+    }
 }
