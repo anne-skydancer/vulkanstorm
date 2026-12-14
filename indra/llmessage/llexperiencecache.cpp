@@ -777,7 +777,7 @@ void LLExperienceCache::getExperiencePermission(const LLUUID &experienceId, Expe
     std::string url = mCapability("ExperiencePreferences") + "?" + experienceId.asString();
 
     permissionInvoker_fn invoker(
-        [](LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLCore::HttpRequest::ptr_t httpRequest, std::string url)
+        [](const LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t& httpAdapter, LLCore::HttpRequest::ptr_t httpRequest, std::string url)
         {
             return httpAdapter->getAndSuspend(std::move(httpRequest), std::move(url), LLCore::HttpOptions::ptr_t(), LLCore::HttpHeaders::ptr_t());
         });
@@ -804,7 +804,7 @@ void LLExperienceCache::setExperiencePermission(const LLUUID &experienceId, cons
     data[experienceId.asString()] = permData;
 
     permissionInvoker_fn invoker(
-        [data](LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLCore::HttpRequest::ptr_t httpRequest, std::string url)
+        [data](const LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t& httpAdapter, LLCore::HttpRequest::ptr_t httpRequest, std::string url)
         {
             return httpAdapter->putAndSuspend(std::move(httpRequest), std::move(url), data, LLCore::HttpOptions::ptr_t(), LLCore::HttpHeaders::ptr_t());
         });
@@ -826,7 +826,7 @@ void LLExperienceCache::forgetExperiencePermission(const LLUUID &experienceId, E
 
 
     permissionInvoker_fn invoker(
-        [](LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLCore::HttpRequest::ptr_t httpRequest, std::string url)
+        [](const LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t& httpAdapter, LLCore::HttpRequest::ptr_t httpRequest, std::string url)
         {
             return httpAdapter->deleteAndSuspend(std::move(httpRequest), std::move(url), LLCore::HttpOptions::ptr_t(), LLCore::HttpHeaders::ptr_t());
         });
