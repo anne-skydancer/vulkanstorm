@@ -106,9 +106,9 @@ private:
     LLMsgBlkData* mCurrentSDataBlock{nullptr};
     char* mCurrentSMessageName{nullptr};
     char* mCurrentSBlockName{nullptr};
-    bool mbSBuilt;
-    bool mbSClear;
-    S32  mCurrentSendTotal;
+    bool mbSBuilt{false};
+    bool mbSClear{true};
+    S32  mCurrentSendTotal{0};
     const message_template_name_map_t& mMessageTemplates;
 };
 

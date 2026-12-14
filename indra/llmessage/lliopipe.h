@@ -249,7 +249,7 @@ protected:
 private:
     friend void intrusive_ptr_add_ref(LLIOPipe* p);
     friend void intrusive_ptr_release(LLIOPipe* p);
-    U32 mReferenceCount;
+    U32 mReferenceCount{0};
 };
 
 inline void intrusive_ptr_add_ref(LLIOPipe* p)

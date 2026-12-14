@@ -102,12 +102,12 @@ public:
     // Names can change, so need to keep track of when name was
     // last checked.
     // Unix time-from-epoch seconds for efficiency
-    F64 mExpires;
+    F64 mExpires{F64_MAX};
 
     // You can only change your name every N hours, so record
     // when the next update is allowed
     // Unix time-from-epoch seconds
-    F64 mNextUpdate;
+    F64 mNextUpdate{0.0};
 
 private:
     // "bobsmith123" or "james.linden", US-ASCII only
@@ -132,12 +132,12 @@ private:
 
     // If true, both display name and SLID were generated from
     // a legacy first and last name, like "James Linden (james.linden)"
-    bool mIsDisplayNameDefault;
+    bool mIsDisplayNameDefault{false};
 
     // Under error conditions, we may insert "dummy" records with
     // names like "???" into caches as placeholders.  These can be
     // shown in UI, but are not serialized.
-    bool mIsTemporaryName;
+    bool mIsTemporaryName{false};
 
     // Global flag indicating if display name should be used or not
     // This will affect the output of the high level "get" methods

@@ -123,11 +123,11 @@ public:
 
     void    *mUserData{nullptr};
     LLHost  mHost;
-    bool    mIsTemp;
+    bool    mIsTemp{false};
     F64Seconds      mTime;              // Message system time
-    bool    mIsPriority;
-    bool    mDataSentInFirstPacket;
-    bool    mDataIsInCache;
+    bool    mIsPriority{false};
+    bool    mDataSentInFirstPacket{false};
+    bool    mDataIsInCache{false};
 };
 
 class LLAssetRequest : public LLBaseDownloadRequest
@@ -144,11 +144,11 @@ public:
 //  void    (*mUpCallback)(const LLUUID&, void *, S32, LLExtStat);
     void    (*mInfoCallback)(LLAssetInfo *, void *, S32){ nullptr };
 
-    bool    mIsLocal;
-    bool    mIsUserWaiting;     // We don't want to try forever if a user is waiting for a result.
+    bool    mIsLocal{false};
+    bool    mIsUserWaiting{false};     // We don't want to try forever if a user is waiting for a result.
     F64Seconds      mTimeout;           // Amount of time before timing out.
     LLUUID  mRequestingAgentID; // Only valid for uploads from an agent
-    F64 mBytesFetched;
+    F64 mBytesFetched{0};
 
     virtual LLSD getTerseDetails() const;
     virtual LLSD getFullDetails() const;
@@ -237,7 +237,7 @@ public:
 
     // public interface methods
     // note that your callback may get called BEFORE the function returns
-    void getAssetData(const LLUUID uuid, LLAssetType::EType atype, LLGetAssetCallback cb, void *user_data, bool is_priority = false);
+    void getAssetData(const LLUUID uuid, LLAssetType::EType atype, const LLGetAssetCallback& cb, void *user_data, bool is_priority = false);
 
     /*
      * TransactionID version
@@ -260,13 +260,13 @@ public:
 
     void getEstateAsset(const LLHost &object_sim, const LLUUID &agent_id, const LLUUID &session_id,
                                     const LLUUID &asset_id, LLAssetType::EType atype, EstateAssetType etype,
-                                     LLGetAssetCallback callback, void *user_data, bool is_priority);
+                                     const LLGetAssetCallback& callback, void *user_data, bool is_priority);
 
     void getInvItemAsset(const LLHost &object_sim,
                          const LLUUID &agent_id, const LLUUID &session_id,
                          const LLUUID &owner_id, const LLUUID &task_id, const LLUUID &item_id,
                          const LLUUID &asset_id, LLAssetType::EType atype,
-                         LLGetAssetCallback cb, void *user_data, bool is_priority = false); // Get a particular inventory item.
+                         const LLGetAssetCallback& cb, void *user_data, bool is_priority = false); // Get a particular inventory item.
 
     // Check if an asset is in the toxic map.  If it is, the entry is updated
     bool        isAssetToxic( const LLUUID& uuid );
@@ -279,7 +279,7 @@ public:
 
 protected:
     bool findInCacheAndInvokeCallback(const LLUUID& uuid, LLAssetType::EType type,
-                                          LLGetAssetCallback callback, void *user_data);
+                                          const LLGetAssetCallback& callback, void *user_data);
 
     LLSD getPendingDetailsImpl(const request_list_t* requests,
                                LLAssetType::EType asset_type,

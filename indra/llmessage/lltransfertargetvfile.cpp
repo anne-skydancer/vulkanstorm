@@ -39,9 +39,7 @@ void LLTransferTargetVFile::updateQueue(bool shutdown)
 
 
 LLTransferTargetParamsVFile::LLTransferTargetParamsVFile() :
-    LLTransferTargetParams(LLTTT_VFILE),
-    mAssetType(LLAssetType::AT_NONE),
-    mErrCode(0)
+    LLTransferTargetParams(LLTTT_VFILE)
 {
 }
 
@@ -91,8 +89,7 @@ bool LLTransferTargetParamsVFile::unpackParams(LLDataPacker& dp)
 LLTransferTargetVFile::LLTransferTargetVFile(
     const LLUUID& uuid,
     LLTransferSourceType src_type) :
-    LLTransferTarget(LLTTT_VFILE, uuid, src_type),
-    mNeedsCreate(true)
+    LLTransferTarget(LLTTT_VFILE, uuid, src_type)
 {
     mTempID.generate();
 }

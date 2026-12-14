@@ -190,30 +190,30 @@ How the numbers moved where they did not simply fall:
 - `modernize-use-default-member-init`: the use-nullptr commit turned `m(NULL)` into `m(nullptr)` in constructor
   initialiser lists, and the check now saw 36 more members it could give a default member initialiser (120 -> 156). Those
   36 are fixed in 16da1bceda8 (the replacement is `{nullptr}`; the whitespace the fix-it leaves is cleaned by hand), and
-  70f350159bf drops the two copy-constructor initialisers of `LLXORCipher` that this made redundant. What remains (113) is
-  the original findings, for part 1b.
+  70f350159bf drops the two copy-constructor initialisers of `LLXORCipher` that this made redundant. What remained (113) was
+  the original findings, done in part 1b.
 - `modernize-use-equals-default` 66 -> 67: three constructors that the default member initialisers left empty are
   `= default` now (84787ab1f59), and the fourth, `LLHTTPPipe::Response` in `lliohttpserver.cpp`, is flagged but left as it
   is. `= default` makes `new Response()` value-initialise, which zero-fills the object first; the codegen check showed
-  `LLHTTPPipe::Response::create()` compiling differently, so a comment records why (8698005be8f). The finding goes to
-  part 1b with the rest of the family.
+  `LLHTTPPipe::Response::create()` compiling differently, so a comment records why (8698005be8f). Done in part 1b:
+  `Response` is `= default` and `create()` writes `new Response`, so construction is as before, with no zero-fill.
 - `modernize-macro-to-enum` 4 -> 46: all 42 new findings are in `llproxy.h`, which this pull request does not touch.
   The check drops a candidate macro when a top-level declaration's source range covers it. `llproxy.cpp` had
   `LLProxy* LLProxy::sProxyInstance = NULL;`, a declaration that ends in a macro expansion, and the range of such a
   declaration swallows every header macro of the translation unit. The use-nullptr commit removed the expansion, so 42
   real findings that were hidden appeared (a five-line repro: a header with `#define A 1` and a `.cpp` with
-  `int *p = NULL;` gives 0 findings, with `= nullptr;` gives 3). They go to part 1b with the rest of the family, and
+  `int *p = NULL;` gives 0 findings, with `= nullptr;` gives 3). They were fixed in part 1b with the rest of the family, and
   `doc/clean/analysis.md` notes that the counts can move like this with no real change.
 
 Untagged commits: the proxy exchange timeout in `llproxy.cpp` (the 100000 microseconds of `setBlocking()` and of the
 reply deadline) is one named constant `PROXY_EXCHANGE_TIMEOUT_US` (e3485517417), the second copy of the "gMessageSystem
 is not set in a reader used on its own" comment in `lltemplatemessagereader.cpp` points at the first, two comments in
-`llproxy.cpp` name the constant instead of "100 ms" (e10d03a77e6), and the `Response` comment above.
+`llproxy.cpp` name the constant instead of "100 ms" (e10d03a77e6), and the `Response` comment above (that comment is gone in part 1b).
 
 Skipped, and why:
 
 - Part 1 (#649) landed without the fix-it families. `modernize-use-override` is in this pull request. The families that
-  can change code or need a read go to a separate "part 1b" pull request, planned after this one:
+  can change code or need a read went to a separate "part 1b" pull request (#658, done: see "Part 1b" below):
   `performance-unnecessary-value-param` (97), `modernize-use-equals-default` (67), `modernize-loop-convert` (36),
   `modernize-avoid-bind` (35), `modernize-use-ranges` (24), `modernize-pass-by-value` (10), the rest of
   `modernize-use-default-member-init` (113) and `modernize-macro-to-enum` (46).
@@ -226,6 +226,40 @@ Left for the API and dead-code pass, as part 1 recorded: the `LLMsgVarData` copy
 `strcpy`/`sprintf`/`sscanf` calls of the legacy packers (the `/*Flawfinder: ignore*/` comments) and the C-style casts of
 the message buffer, and the server-side handlers of the Noted list. They change behaviour or ownership.
 
+## Part 1b: the fix-it families that can change code
+
+Part 1b (`clean/llmessage-fixits`, on release-clean 67014350cc4, 2026-12-14) applies the eight families the first
+bullet of "Skipped, and why" left for it, one untagged commit per family, each read line by line. Every site was fixed;
+none was skipped. The fix-its were generated with an MSVC-flag compile of the library (clang-cl), filtered to the
+Linux findings, and the result was checked by a compile of every translation unit and by the Analysis CI. clang-tidy
+counts go from 645 to 212 (MSVC `/analyze` 60 to 57; ASan, UBSan, LSan and TSan stay at 0).
+
+| family | findings | fixed | notes |
+|---|---|---|---|
+| `performance-unnecessary-value-param` | 97 | 97 | Read-only parameters are `const&`; the last use of a by-value parameter that is passed on is a `std::move`. A move into a function that had just become `const&` would copy anyway, so those parameters became `const&` in turn (`LLAvatarNameCache::get`, `LLMessageSystem::dispatchTemplate`). `LLCoprocedureManager::enqueueCoprocedure` (and the pool's) is a sink: it takes the procedure by value and moves it at every hop into the queued entry, so the function and its captures are moved, never copied. Test stubs (`lltrustedmessageservice_test.cpp`, `llurlentry_stub.cpp`) follow. No virtual function or function-pointer signature was touched. |
+| `modernize-use-equals-default` | 67 | 67 | `LLHTTPPipe::Response` is `= default` on purpose, and `create()` and `LLSimpleResponse::create()` write `new Response` / `new LLSimpleResponse` (no parentheses), so construction stays default-initialisation with no zero-fill; the comment that kept `Response` out is gone. Out-of-line destructors whose body held only explanatory comments keep those comments in the defaulted declaration; commented-out debug lines are dropped. Eight more constructors, emptied by the default-member-init commit, and two destructors that the trivially-destructible check names (`LLSegment`, `LLPartSysCompressedPacket`) are defaulted in their classes. |
+| `modernize-loop-convert` | 36 | 36 | No body inserts into or erases from the container it walks (a range-for caches `end()`), none uses the position. |
+| `modernize-avoid-bind` | 35 | 35 | `boost::bind` drops arguments the callee does not take: the `CoProcedure_t` (adapter, `LLUUID`) and `completionCallback_t` (`LLSD`) lambdas accept and ignore them (the fix-it produced lambdas that did not compile). `bind` copies its arguments when it is made: the coprocedure pool's lambda captures a copy of `mPendingCoprocs`, which the destructor resets, instead of reading the member when it runs. The permission invokers and reliable-packet callbacks were written by hand. |
+| `modernize-use-ranges` | 24 | 24 | By hand (the fix-it left broken argument lists). `std::ranges::remove` returns a subrange, so the erase idiom takes its `begin()`. |
+| `modernize-pass-by-value` | 10 | 10 | 4 fell out of the value-param commit, 6 are new. |
+| `modernize-use-default-member-init` | 113 | 113 | The init lists were rebuilt by script (the fix-it leaves their punctuation behind) and read. `LLMessageTemplate`'s was edited by hand. The check also showed a redundant `mPadLen` initialiser in `LLXORCipher`'s copy constructor, now gone. `LLPartData`'s glow and blend members, which no constructor set (and which the member-init check named), start at the packet defaults: glow 0, and blend source `LL_PART_BF_SOURCE_ALPHA` and dest `LL_PART_BF_ONE_MINUS_SOURCE_ALPHA`, the pair `unpack` and `LLPartSysData` use and `hasBlendFunc()` treats as no blend (test 3 in `llpartdata_test.cpp` checks it). |
+| `modernize-macro-to-enum` | 46 | 46 | 34 macros (32 in `llproxy.h`, 2 in `net.h`; 46 findings: one per macro and one per group) are `constexpr S32`, not enums: they keep the macros' type (`int`), and `NET_BUFFER_SIZE + SOCKS_HEADER_SIZE` between two enum types is deprecated in C++20. `MAXHOSTNAMELEN` stays a macro (it is the platform's if it has one). |
+
+Not tested: the reliable-packet callback lambda in `message.cpp` runs only inside `sendUntrustedSimulatorMessageCoro`
+(an HTTP request on a coroutine with a simulator capability), and the `completionCallback_t` log lambdas in
+`llcorehttputil.cpp` run only from an `HttpCoroutineAdapter` request's completion. Neither runs without the HTTP stack
+and a coroutine scheduler, which the library's test harnesses do not have, so a test would not fit in about 60 lines.
+
+Also: the proxy reply deadline comment in `llproxy.cpp` says what it means, and the 142-character doc line is rewrapped.
+
+Not done, as before: `modernize-use-starts-ends-with` and `performance-faster-string-find` (they change the compiled
+code), `modernize-use-designated-initializers` (no fix-it), `modernize-deprecated-headers` (no fix-it), the 3
+`use-nullptr`, 20 `use-auto` and 2 `return-braced-init-list` findings in code the fix-it does not reach.
+
+How the numbers moved: 645 - 97 - 67 - 36 - 35 - 24 - 10 - 113 - 46 = 217 (the families' own findings, 428), and the Analysis run counts 212 because five other findings in the same lines went away with the rewrites. The 8
+constructors and 2 destructors the changes exposed were fixed in the same pull request, so no finding is new.
+The `use-auto` count falls by 3 (23 to 20) because three loops it named became range-for loops.
+
 ## Analysis
 
-The Analysis CI ran on this branch (run on the pull request, commit 4de150b): AddressSanitizer, UBSan and LeakSanitizer found nothing (0) and ThreadSanitizer found nothing (0), with all test binaries of the library running (the new `llmessage_safety` group and the LLNameValue test 16 included). clang-tidy reports 1749 findings after part 1 and MSVC /analyze 60; these are style and modernisation findings for part 2 and are not bugs found here. After part 2 clang-tidy reports 645 (MSVC 60, ASan 0, TSan 0). The baseline `.github/analysis/baseline/llmessage.json` holds the part 2 counts (nothing for the two sanitizers), so later changes can only lower them. No TSan suppressions are needed.
+The baseline `.github/analysis/baseline/llmessage.json` comes from Analysis CI run 49213846007 on commit 18c1b071efc. Its counts are clang-tidy 212, MSVC 57, ASan 0 and TSan 0 (nothing for the two sanitizers), so later changes can only lower them. Earlier counts in this pass (clang-tidy 1749 after part 1, 645 after part 2) are style and modernisation findings, not bugs. No TSan suppressions are needed.

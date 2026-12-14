@@ -63,9 +63,7 @@ LLUserOperation::LLUserOperation() :
 {
 }
 
-LLUserOperation::~LLUserOperation()
-{
-}
+LLUserOperation::~LLUserOperation() = default;
 
 void LLUserOperation::SetNoExpireFlag(const bool flag)
 {
@@ -91,9 +89,7 @@ void LLUserOperation::expire()
 /// Class LLUserOperationMgr
 ///----------------------------------------------------------------------------
 
-LLUserOperationMgr::LLUserOperationMgr()
-{
-}
+LLUserOperationMgr::LLUserOperationMgr() = default;
 
 
 LLUserOperationMgr::~LLUserOperationMgr()

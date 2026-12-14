@@ -33,7 +33,7 @@ class LLTransferSourceParamsFile : public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsFile();
-    ~LLTransferSourceParamsFile() override {}
+    ~LLTransferSourceParamsFile() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
@@ -45,7 +45,7 @@ public:
 protected:
     std::string mFilename;
     // ONLY DELETE THINGS OFF THE SIM IF THE FILENAME BEGINS IN 'TEMP'
-    bool mDeleteOnCompletion;
+    bool mDeleteOnCompletion{false};
 };
 
 class LLTransferSourceFile : public LLTransferSource

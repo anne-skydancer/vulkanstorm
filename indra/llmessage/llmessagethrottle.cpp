@@ -44,13 +44,9 @@ const U64 MAX_MESSAGE_AGE[MTC_EOF] =
     10 * SEC_TO_USEC    // MTC_AGENT_ALERT
 };
 
-LLMessageThrottle::LLMessageThrottle()
-{
-}
+LLMessageThrottle::LLMessageThrottle() = default;
 
-LLMessageThrottle::~LLMessageThrottle()
-{
-}
+LLMessageThrottle::~LLMessageThrottle() = default;
 
 void LLMessageThrottle::pruneEntries()
 {

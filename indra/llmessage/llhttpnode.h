@@ -27,6 +27,8 @@
 #ifndef LL_LLHTTPNODE_H
 #define LL_LLHTTPNODE_H
 
+#include <utility>
+
 #include "llpointer.h"
 #include "llrefcount.h"
 #include "llsd.h"
@@ -310,14 +312,14 @@ public:
 
     void print(std::ostream& out) const;
 
-    S32 mCode;
+    S32 mCode{0};
     std::string mMessage;
 
 protected:
     ~LLSimpleResponse() override;
 
 private:
-        LLSimpleResponse() : mCode(0) {} // Must be accessed through LLPointer.
+        LLSimpleResponse() = default; // Must be accessed through LLPointer.
 };
 
 std::ostream& operator<<(std::ostream& out, const LLSimpleResponse& resp);
@@ -393,7 +395,7 @@ private:
     class ThisNodeFactory : public LLHTTPRegistrar::NodeFactory
     {
     public:
-        ThisNodeFactory(LLSD params) : mParams(params) {}
+        ThisNodeFactory(LLSD params) : mParams(std::move(params)) {}
         LLHTTPNode* build() const override { return new NodeType(mParams); }
     private:
         LLSD mParams;

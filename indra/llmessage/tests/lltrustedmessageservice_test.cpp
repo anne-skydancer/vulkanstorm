@@ -78,7 +78,7 @@ void LLMessageSystem::dispatch(const std::string& msg_name,
 
 void LLMessageSystem::dispatchTemplate(const std::string& msg_name,
                          const LLSD& message,
-                         LLHTTPNode::ResponsePtr responsep)
+                         const LLHTTPNode::ResponsePtr& responsep)
 {
     lastLLSD = message;
     lastMessageName = msg_name;

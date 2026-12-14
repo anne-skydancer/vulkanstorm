@@ -29,6 +29,8 @@
 #ifndef LL_LLIOUTIL_H
 #define LL_LLIOUTIL_H
 
+#include <utility>
+
 #include "llbuffer.h"
 #include "lliopipe.h"
 #include "llpumpio.h"
@@ -44,8 +46,8 @@
 class LLIOFlush : public LLIOPipe
 {
 public:
-    LLIOFlush() {}
-    ~LLIOFlush() override {}
+    LLIOFlush() = default;
+    ~LLIOFlush() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -74,7 +76,7 @@ class LLIOSleep : public LLIOPipe
 {
 public:
     LLIOSleep(F64 sleep_seconds) : mSeconds(sleep_seconds) {}
-    ~LLIOSleep() override {}
+    ~LLIOSleep() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -102,11 +104,11 @@ protected:
 class LLIOAddChain : public LLIOPipe
 {
 public:
-    LLIOAddChain(const LLPumpIO::chain_t& chain, F32 timeout) :
-        mChain(chain),
+    LLIOAddChain(LLPumpIO::chain_t chain, F32 timeout) :
+        mChain(std::move(chain)),
         mTimeout(timeout)
     {}
-    ~LLIOAddChain() override {}
+    ~LLIOAddChain() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations

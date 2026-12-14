@@ -34,8 +34,7 @@
 /// Class LLXORCipher
 ///----------------------------------------------------------------------------
 
-LLXORCipher::LLXORCipher(const U8* pad, U32 pad_len) :
-    mPadLen(0)
+LLXORCipher::LLXORCipher(const U8* pad, U32 pad_len)
 {
     init(pad, pad_len);
 }
@@ -46,8 +45,7 @@ LLXORCipher::~LLXORCipher()
     init(nullptr, 0);
 }
 
-LLXORCipher::LLXORCipher(const LLXORCipher& cipher) :
-    mPadLen(0)
+LLXORCipher::LLXORCipher(const LLXORCipher& cipher)
 {
     init(cipher.mPad, cipher.mPadLen);
 }

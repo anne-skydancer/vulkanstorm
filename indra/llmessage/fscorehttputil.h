@@ -34,7 +34,7 @@ namespace FSCoreHttpUtil
 {
     using completionCallback_t = std::function<void(const LLSD&)>;
 
-    void callbackHttpPostRaw(const std::string& url, std::string postData, completionCallback_t success = {}, completionCallback_t failure = {},
+    void callbackHttpPostRaw(const std::string& url, const std::string& postData, completionCallback_t success = {}, completionCallback_t failure = {},
                              LLCore::HttpHeaders::ptr_t aHeader = LLCore::HttpHeaders::ptr_t(), LLCore::HttpOptions::ptr_t options = LLCore::HttpOptions::ptr_t());
     void callbackHttpGetRaw(const std::string& url, completionCallback_t success = {}, completionCallback_t failure = {},
                             LLCore::HttpHeaders::ptr_t aHeader = LLCore::HttpHeaders::ptr_t(), LLCore::HttpOptions::ptr_t options = LLCore::HttpOptions::ptr_t());

@@ -148,8 +148,7 @@ bool LLTransferSourceFile::unpackParams(LLDataPacker &dp)
 
 
 LLTransferSourceParamsFile::LLTransferSourceParamsFile() :
-    LLTransferSourceParams(LLTST_FILE),
-    mDeleteOnCompletion(false)
+    LLTransferSourceParams(LLTST_FILE)
 {
 }
 

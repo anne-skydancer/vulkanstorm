@@ -127,7 +127,7 @@ protected:
 
 protected:
     U8* mBuffer{nullptr};
-    S64 mBufferSize;
+    S64 mBufferSize{0L};
     U8* mReadHead{nullptr};
     U8* mWriteHead{nullptr};
 };

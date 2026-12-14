@@ -48,8 +48,7 @@ LLTransferSource::stype_scfunc_map LLTransferSource::sSourceCreateMap;
 // LLTransferManager implementation
 //
 
-LLTransferManager::LLTransferManager() :
-    mValid(false)
+LLTransferManager::LLTransferManager()
 {
     S32 i;
     for (i = 0; i < LLTTT_NUM_TYPES; i++)
@@ -170,8 +169,7 @@ LLTransferTargetChannel *LLTransferManager::getTargetChannel(const LLHost &host,
 }
 
 // virtual
-LLTransferSourceParams::~LLTransferSourceParams()
-{ }
+LLTransferSourceParams::~LLTransferSourceParams() = default;
 
 
 LLTransferSource *LLTransferManager::findTransferSource(const LLUUID &transfer_id)
@@ -747,8 +745,7 @@ const S32 DEFAULT_PACKET_SIZE = 1000;
 LLTransferSourceChannel::LLTransferSourceChannel(const LLTransferChannelType channel_type, const LLHost &host) :
     mChannelType(channel_type),
     mHost(host),
-    mTransferSources(LLTransferSource::sSetPriority, LLTransferSource::sGetPriority),
-    mThrottleID(TC_ASSET)
+    mTransferSources(LLTransferSource::sSetPriority, LLTransferSource::sGetPriority)
 {
 }
 
@@ -1079,20 +1076,16 @@ LLTransferSource::LLTransferSource(const LLTransferSourceType type,
                                    const F32 priority) :
     mType(type),
     mID(transfer_id),
-    mPriority(priority),
-    mSize(0),
-    mLastPacketID(-1)
+    mPriority(priority)
 {
     setPriority(priority);
 }
 
 
-LLTransferSource::~LLTransferSource()
-{
-    // No actual cleanup of the transfer is done here, this is purely for
-    // memory cleanup.  The completionCallback is guaranteed to get called
-    // before this happens.
-}
+// No actual cleanup of the transfer is done here, this is purely for
+// memory cleanup.  The completionCallback is guaranteed to get called
+// before this happens.
+LLTransferSource::~LLTransferSource() = default;
 
 
 void LLTransferSource::sendTransferStatus(LLTSCode status)
@@ -1231,10 +1224,7 @@ LLTransferTarget::LLTransferTarget(
     LLTransferSourceType source_type) :
     mType(type),
     mSourceType(source_type),
-    mID(transfer_id),
-    mGotInfo(false),
-    mSize(0),
-    mLastPacketID(-1)
+    mID(transfer_id)
 {
 }
 
@@ -1318,7 +1308,7 @@ LLTransferTarget* LLTransferTarget::createTarget(
 }
 
 
-LLTransferSourceParamsInvItem::LLTransferSourceParamsInvItem() : LLTransferSourceParams(LLTST_SIM_INV_ITEM), mAssetType(LLAssetType::AT_NONE)
+LLTransferSourceParamsInvItem::LLTransferSourceParamsInvItem() : LLTransferSourceParams(LLTST_SIM_INV_ITEM)
 {
 }
 
@@ -1376,9 +1366,7 @@ bool LLTransferSourceParamsInvItem::unpackParams(LLDataPacker &dp)
 }
 
 LLTransferSourceParamsEstate::LLTransferSourceParamsEstate() :
-    LLTransferSourceParams(LLTST_SIM_ESTATE),
-    mEstateAssetType(ET_NONE),
-    mAssetType(LLAssetType::AT_NONE)
+    LLTransferSourceParams(LLTST_SIM_ESTATE)
 {
 }
 

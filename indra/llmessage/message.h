@@ -75,7 +75,7 @@ class LLMessageStringTable : public LLSingleton<LLMessageStringTable>
 public:
     char *getString(const char *str);
 
-    U32  mUsed;
+    U32  mUsed{0};
     bool mEmpty[MESSAGE_NUMBER_OF_HASH_BUCKETS];
     char mString[MESSAGE_NUMBER_OF_HASH_BUCKETS][MESSAGE_MAX_STRINGS_LENGTH];   /* Flawfinder: ignore */
 };
@@ -521,7 +521,7 @@ public:
     void dumpPacketRingStats();
 
     // Send datap to host via mSocket (with SOCKS proxy support if enabled).
-    bool sendPacketToSocket(const char* datap, S32 data_size, LLHost host);
+    bool sendPacketToSocket(const char* datap, S32 data_size, const LLHost& host);
 
     bool    isMessageFast(const char *msg);
     bool    isMessage(const char *msg)
@@ -791,7 +791,7 @@ public:
     bool isUntrustedMessage(const std::string& name) const;
 
     // Mark an interface ineligible for trust
-    void setUntrustedInterface( const LLHost host ) { mUntrustedInterface = host; }
+    void setUntrustedInterface( const LLHost& host ) { mUntrustedInterface = host; }
     LLHost getUntrustedInterface() const { return mUntrustedInterface; }
     void setBlockUntrustedInterface( bool block ) { mBlockUntrustedInterface = block; } // Throw a switch to allow, sending warnings only
     bool getBlockUntrustedInterface() const { return mBlockUntrustedInterface; }
@@ -891,7 +891,7 @@ public:
     // ***not intended for general use*** Si, Gabriel, 2009
     static void dispatchTemplate(const std::string& msg_name,
                          const LLSD& message,
-                         LLHTTPNode::ResponsePtr responsep);
+                         const LLHTTPNode::ResponsePtr& responsep);
 
     void setMessageBans(const LLSD& trusted, const LLSD& untrusted);
 
@@ -936,7 +936,7 @@ private:
     LL::Task<void> sendUntrustedSimulatorMessageCoro(std::string url, std::string message, LLSD body, UntrustedCallback_t callback);
 
 
-    bool mLastMessageFromTrustedMessageService;
+    bool mLastMessageFromTrustedMessageService{false};
 
     // The mCircuitCodes is a map from circuit codes to session
     // ids. This allows us to verify sessions on connect.
@@ -1050,7 +1050,7 @@ private:
     LLCircuitData* findCircuit(const LLHost& host, bool resetPacketId);
 
     // <FS:Ansariel> Restore original LLMessageSystem HTTP options for OpenSim
-    bool mIsInSecondLife;
+    bool mIsInSecondLife{true};
 };
 
 

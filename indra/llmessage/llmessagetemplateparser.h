@@ -45,7 +45,7 @@ private:
     void inc();
     void dec();
     std::string get() const;
-    void error(std::string message = "generic") const;
+    void error(const std::string& message = "generic") const;
 
     struct positioned_token
     {
@@ -53,7 +53,7 @@ private:
         U32 line;
     };
 
-    bool mStarted;
+    bool mStarted{false};
     std::list<positioned_token> mTokens;
     std::list<positioned_token>::const_iterator mCurrent;
 };
@@ -73,7 +73,7 @@ public:
     F32 getVersion() const;
 
 private:
-    F32 mVersion;
+    F32 mVersion{0.f};
     std::list<LLMessageTemplate *> mMessages;
 };
 

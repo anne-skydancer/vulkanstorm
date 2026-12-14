@@ -37,6 +37,7 @@
 #include "lluuid.h"
 #include "message.h"
 
+#include <algorithm>
 #include <boost/regex.hpp>
 
 #include "llavatarname.h"   // <FS:CR> FIRE-6659
@@ -66,8 +67,8 @@ public:
     LLCacheNameEntry();
 
 public:
-    bool mIsGroup;
-    U32 mCreateTime;    // unix time_t
+    bool mIsGroup{false};
+    U32 mCreateTime{0};    // unix time_t
     // IDEVO TODO collapse names to one field, which will eliminate
     // many string compares on "Resident"
     std::string mFirstName;
@@ -75,11 +76,7 @@ public:
     std::string mGroupName;
 };
 
-LLCacheNameEntry::LLCacheNameEntry()
-    : mIsGroup(false),
-      mCreateTime(0)
-{
-}
+LLCacheNameEntry::LLCacheNameEntry() = default;
 
 
 class PendingReply
@@ -120,13 +117,13 @@ private:
     void flush();
 
     LLMessageSystem*    mMsg;
-    bool                mPending;
-    bool                mCurrIsGroup;
+    bool                mPending{false};
+    bool                mCurrIsGroup{false};
     LLHost              mCurrHost;
 };
 
 ReplySender::ReplySender(LLMessageSystem* msg)
-    : mMsg(msg), mPending(false), mCurrIsGroup(false)
+    : mMsg(msg)
 { }
 
 ReplySender::~ReplySender()
@@ -282,9 +279,9 @@ LLCacheName::Impl::Impl(LLMessageSystem* msg)
 
 LLCacheName::Impl::~Impl()
 {
-    std::for_each(mCache.begin(), mCache.end(), DeletePairedPointer());
+    std::ranges::for_each(mCache, DeletePairedPointer());
     mCache.clear();
-    for_each(mReplyQueue.begin(), mReplyQueue.end(), DeletePointer());
+    std::ranges::for_each(mReplyQueue, DeletePointer());
     mReplyQueue.clear();
 }
 
@@ -454,7 +451,7 @@ bool LLCacheName::Impl::getName(const LLUUID& id, std::string& first, std::strin
 }
 
 // static
-void LLCacheName::localizeCacheName(std::string key, std::string value)
+void LLCacheName::localizeCacheName(const std::string& key, const std::string& value)
 {
     if (!key.empty() && !value.empty())
         mCacheName[key]=value;
@@ -754,7 +751,8 @@ boost::signals2::connection LLCacheName::getGroup(const LLUUID& group_id,
 
 boost::signals2::connection LLCacheName::get(const LLUUID& id, bool is_group, old_callback_t callback, void* user_data)
 {
-    return get(id, is_group, boost::bind(callback, _1, _2, _3, user_data));
+    return get(id, is_group,
+        [callback, user_data](const LLUUID& agent_id, const std::string& name, bool group) { callback(agent_id, name, group, user_data); });
 }
 
 void LLCacheName::processPending()
@@ -808,15 +806,13 @@ void LLCacheName::deleteEntriesOlderThan(S32 secs)
 
 void LLCacheName::dump()
 {
-    for (auto iter = impl.mCache.begin(),
-             end = impl.mCache.end();
-         iter != end; iter++)
+    for (const auto& cache_item : impl.mCache)
     {
-        LLCacheNameEntry* entry = iter->second;
+        LLCacheNameEntry* entry = cache_item.second;
         if (entry->mIsGroup)
         {
             LL_INFOS()
-                << iter->first << " = (group) "
+                << cache_item.first << " = (group) "
                 << entry->mGroupName
                 << " @ " << entry->mCreateTime
                 << LL_ENDL;
@@ -824,7 +820,7 @@ void LLCacheName::dump()
         else
         {
             LL_INFOS()
-                << iter->first << " = "
+                << cache_item.first << " = "
                 << buildFullName(entry->mFirstName, entry->mLastName)
                 << " @ " << entry->mCreateTime
                 << LL_ENDL;
@@ -846,7 +842,7 @@ void LLCacheName::dumpStats()
 
 void LLCacheName::clear()
 {
-    std::for_each(impl.mCache.begin(), impl.mCache.end(), DeletePairedPointer());
+    std::ranges::for_each(impl.mCache, DeletePairedPointer());
     impl.mCache.clear();
 }
 
@@ -930,9 +926,8 @@ void LLCacheName::Impl::processPendingReplies()
 
     // Forward on all replies, if needed.
     ReplySender sender(mMsg);
-    for(auto it = mReplyQueue.begin(); it != mReplyQueue.end(); ++it)
+    for (PendingReply* reply : mReplyQueue)
     {
-        PendingReply* reply = *it;
         LLCacheNameEntry* entry = get_ptr_in_map(mCache, reply->mID);
         if(!entry) continue;
 

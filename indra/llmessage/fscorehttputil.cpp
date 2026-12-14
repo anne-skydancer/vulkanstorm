@@ -26,6 +26,8 @@
  */
 
 #include "fscorehttputil.h"
+
+#include <utility>
 #include "llcoros.h"
 
 namespace FSCoreHttpUtil
@@ -74,7 +76,7 @@ LL::Task<void> trivialPostCoroRaw(std::string                   url,
 }
 
 void callbackHttpPostRaw(const std::string&         url,
-                         std::string                postData,
+                         const std::string&         postData,
                          completionCallback_t       success,
                          completionCallback_t       failure,
                          LLCore::HttpHeaders::ptr_t aHeader,
@@ -85,7 +87,7 @@ void callbackHttpPostRaw(const std::string&         url,
 
     LLCoros::instance().launch(
         "HttpCoroutineAdapter::genericPostCoroRaw",
-        boost::bind(trivialPostCoroRaw, url, LLCore::HttpRequest::DEFAULT_POLICY_ID, postDataBuffer, aHeader, options, success, failure));
+        [url, postDataBuffer, aHeader = std::move(aHeader), options = std::move(options), success = std::move(success), failure = std::move(failure)] { return trivialPostCoroRaw(url, LLCore::HttpRequest::DEFAULT_POLICY_ID, postDataBuffer, aHeader, options, success, failure); });
 }
 
 LL::Task<void> trivialGetCoroRaw(std::string                   url,
@@ -136,7 +138,7 @@ void callbackHttpGetRaw(const std::string&         url,
 {
     LLCoros::instance().launch(
         "HttpCoroutineAdapter::genericGetCoroRaw",
-        boost::bind(trivialGetCoroRaw, url, LLCore::HttpRequest::DEFAULT_POLICY_ID, aHeader, options, success, failure));
+        [url, aHeader = std::move(aHeader), options = std::move(options), success = std::move(success), failure = std::move(failure)] { return trivialGetCoroRaw(url, LLCore::HttpRequest::DEFAULT_POLICY_ID, aHeader, options, success, failure); });
 }
 
 LL::Task<void> trivialGetCoro(std::string url, time_t last_modified, completionCallback_t success, completionCallback_t failure,
@@ -177,6 +179,6 @@ LL::Task<void> trivialGetCoro(std::string url, time_t last_modified, completionC
 void callbackHttpGet(const std::string& url, const time_t& last_modified, completionCallback_t success, completionCallback_t failure,
                      LLCore::HttpOptions::ptr_t options)
 {
-    LLCoros::instance().launch("HttpCoroutineAdapter::genericGetCoro", boost::bind(&trivialGetCoro, url, last_modified, success, failure, options));
+    LLCoros::instance().launch("HttpCoroutineAdapter::genericGetCoro", [url, last_modified, success = std::move(success), failure = std::move(failure), options = std::move(options)] { return trivialGetCoro(url, last_modified, success, failure, options); });
 }
 } // namespace FSCoreHttpUtil

@@ -118,7 +118,7 @@ private:
 
     bool decodeData(const U8* buffer, const LLHost& sender );
 
-    S32 mReceiveSize;
+    S32 mReceiveSize{0};
     LLMessageTemplate* mCurrentRMessageTemplate{nullptr};
     LLMsgData* mCurrentRMessageData{nullptr};
     message_template_number_map_t& mMessageNumbers;

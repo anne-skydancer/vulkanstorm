@@ -133,19 +133,14 @@ void gSetInitDataDefaults(LLPartInitData *setMe)
 LLPartSysCompressedPacket::LLPartSysCompressedPacket()
 {
     // default constructor for mDefaults called implicitly/automatically here
-    for(int i = 0; i < MAX_PART_SYS_PACKET_SIZE; i++)
+    for (U8& byte : mData)
     {
-        mData[i] = '\0';
+        byte = '\0';
     }
 
     mNumBytes = 0;
 
     gSetInitDataDefaults(&mDefaults);
-}
-
-LLPartSysCompressedPacket::~LLPartSysCompressedPacket()
-{
-    // no dynamic data is stored by this class, do nothing.
 }
 
 void LLPartSysCompressedPacket::writeFlagByte(LLPartInitData *in)
@@ -1150,13 +1145,13 @@ bool LLPartSysCompressedPacket::fromLLPartInitData(LLPartInitData *in, U32 &byte
 
     U32 flagFlag = 1; // flag indicating which flag bytes are non-zero
     //                   yeah, I know, the name sounds funny
-    for(U32 i = 0; i < 8; i++)
+    for (U8 flag : in->mFlags)
     {
 
-//      llprintline("Flag \"%x\" gets byte \"%x\"\n", flagFlag, in->mFlags[i]);
+//      llprintline("Flag \"%x\" gets byte \"%x\"\n", flagFlag, flag);
         if(mData[1] & flagFlag)
         {
-            mData[currByte++] = in->mFlags[i];
+            mData[currByte++] = flag;
 //          llprintline("and is valid...\n");
         }
         flagFlag <<= 1;

@@ -30,6 +30,7 @@
 #include <sstream>
 #include <algorithm>
 #include <iterator>
+#include <utility>
 #include "llcorehttputil.h"
 #include "llhttpconstants.h"
 #include "llsd.h"
@@ -67,8 +68,8 @@ namespace
 
 void setPropertyMethods(BoolSettingQuery_t queryfn, BoolSettingUpdate_t updatefn)
 {
-    mBoolSettingGet = queryfn;
-    mBoolSettingPut = updatefn;
+    mBoolSettingGet = std::move(queryfn);
+    mBoolSettingPut = std::move(updatefn);
 
     if (mBoolSettingPut != nullptr)
     {
@@ -77,12 +78,12 @@ void setPropertyMethods(BoolSettingQuery_t queryfn, BoolSettingUpdate_t updatefn
 }
 
 
-void logMessageSuccess(std::string logAuth, std::string url, std::string message)
+void logMessageSuccess(const std::string& logAuth, const std::string& url, const std::string& message)
 {
     LL_INFOS() << logAuth << " Success '" << message << "' for " << url << LL_ENDL;
 }
 
-void logMessageFail(std::string logAuth, std::string url, std::string message)
+void logMessageFail(const std::string& logAuth, const std::string& url, const std::string& message)
 {
     LL_WARNS("CoreHTTP") << logAuth << " Possible failure '" << message << "' for " << url << LL_ENDL;
 }
@@ -94,7 +95,7 @@ void logMessageFail(std::string logAuth, std::string url, std::string message)
 class HttpRequestPumper
 {
 public:
-    HttpRequestPumper(const LLCore::HttpRequest::ptr_t &request);
+    HttpRequestPumper(LLCore::HttpRequest::ptr_t request);
     ~HttpRequestPumper();
 
 private:
@@ -366,7 +367,7 @@ void HttpCoroHandler::onCompleted(LLCore::HttpHandle handle, LLCore::HttpRespons
     replyPost(response, status, result);
 }
 
-void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, LLCore::HttpStatus status, LLSD &result) const
+void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, const LLCore::HttpStatus& status, LLSD &result) const
 {
     LLSD httpresults = LLSD::emptyMap();
 
@@ -377,15 +378,15 @@ void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, LLCore::H
 
     if (hdrs)
     {
-        for (auto it = hdrs->begin(); it != hdrs->end(); ++it)
+        for (const auto& header : *hdrs)
         {
-            if (!(*it).second.empty())
+            if (!header.second.empty())
             {
-                httpHeaders[(*it).first] = (*it).second;
+                httpHeaders[header.first] = header.second;
             }
             else
             {
-                httpHeaders[(*it).first] = static_cast<LLSD::Boolean>(true);
+                httpHeaders[header.first] = static_cast<LLSD::Boolean>(true);
             }
         }
     }
@@ -419,7 +420,7 @@ void HttpCoroHandler::replyPost(LLCore::HttpResponse* response, LLCore::HttpStat
     mReplyPump.post(result);
 }
 
-void HttpCoroHandler::writeStatusCodes(LLCore::HttpStatus status, const std::string &url, LLSD &result)
+void HttpCoroHandler::writeStatusCodes(const LLCore::HttpStatus& status, const std::string &url, LLSD &result)
 {
     result[HttpCoroutineAdapter::HTTP_RESULTS_SUCCESS] = static_cast<LLSD::Boolean>(status);
     result[HttpCoroutineAdapter::HTTP_RESULTS_TYPE] = static_cast<LLSD::Integer>(status.getType());
@@ -700,11 +701,11 @@ LLSD HttpCoroJSONHandler::parseBody(LLCore::HttpResponse *response, bool &succes
 }
 
 //========================================================================
-HttpRequestPumper::HttpRequestPumper(const LLCore::HttpRequest::ptr_t &request) :
-    mHttpRequest(request)
+HttpRequestPumper::HttpRequestPumper(LLCore::HttpRequest::ptr_t request) :
+    mHttpRequest(std::move(request))
 {
     mBoundListener = LLEventPumps::instance().obtain("mainloop").
-        listen(LLEventPump::ANONYMOUS, boost::bind(&HttpRequestPumper::pollRequest, this, _1));
+        listen(LLEventPump::ANONYMOUS, [this](const LLSD& event) { return pollRequest(event); });
 }
 
 HttpRequestPumper::~HttpRequestPumper()
@@ -739,7 +740,6 @@ HttpCoroutineAdapter::HttpCoroutineAdapter(std::string name,
     LLCore::HttpRequest::policy_t policyId) :
     mAdapterName(std::move(name)),
     mPolicyId(policyId),
-    mYieldingHandle(LLCORE_HTTP_HANDLE_INVALID),
     mWeakRequest(),
     mWeakHandler()
 {
@@ -1300,16 +1300,16 @@ LLCore::HttpStatus HttpCoroutineAdapter::getStatusFromLLSD(const LLSD &httpResul
 void HttpCoroutineAdapter::callbackHttpGet(const std::string &url, LLCore::HttpRequest::policy_t policyId, completionCallback_t success, completionCallback_t failure)
 {
     LLCoros::instance().launch("HttpCoroutineAdapter::genericGetCoro",
-        boost::bind(&HttpCoroutineAdapter::trivialGetCoro, url, policyId, success, failure));
+        [url, policyId, success = std::move(success), failure = std::move(failure)] { return HttpCoroutineAdapter::trivialGetCoro(url, policyId, success, failure); });
 }
 
 /*static*/
 void HttpCoroutineAdapter::messageHttpGet(const std::string &url, const std::string &success, const std::string &failure)
 {
     completionCallback_t cbSuccess = (success.empty()) ? nullptr :
-        static_cast<completionCallback_t>(boost::bind(&logMessageSuccess, "HttpCoroutineAdapter", url, success));
+        static_cast<completionCallback_t>([url, success](const LLSD&) { logMessageSuccess("HttpCoroutineAdapter", url, success); });
     completionCallback_t cbFailure = (failure.empty()) ? nullptr :
-        static_cast<completionCallback_t>(boost::bind(&logMessageFail, "HttpCoroutineAdapter", url, failure));
+        static_cast<completionCallback_t>([url, failure](const LLSD&) { logMessageFail("HttpCoroutineAdapter", url, failure); });
     callbackHttpGet(url, cbSuccess, cbFailure);
 }
 
@@ -1350,16 +1350,16 @@ LL::Task<void> HttpCoroutineAdapter::trivialGetCoro(std::string url, LLCore::Htt
 void HttpCoroutineAdapter::callbackHttpPost(const std::string &url, LLCore::HttpRequest::policy_t policyId, const LLSD &postData, completionCallback_t success, completionCallback_t failure)
 {
     LLCoros::instance().launch("HttpCoroutineAdapter::genericPostCoro",
-        boost::bind(&HttpCoroutineAdapter::trivialPostCoro, url, policyId, postData, success, failure));
+        [url, policyId, postData, success = std::move(success), failure = std::move(failure)] { return HttpCoroutineAdapter::trivialPostCoro(url, policyId, postData, success, failure); });
 }
 
 /*static*/
 void HttpCoroutineAdapter::messageHttpPost(const std::string &url, const LLSD &postData, const std::string &success, const std::string &failure)
 {
     completionCallback_t cbSuccess = (success.empty()) ? nullptr :
-        static_cast<completionCallback_t>(boost::bind(&logMessageSuccess, "HttpCoroutineAdapter", url, success));
+        static_cast<completionCallback_t>([url, success](const LLSD&) { logMessageSuccess("HttpCoroutineAdapter", url, success); });
     completionCallback_t cbFailure = (failure.empty()) ? nullptr :
-        static_cast<completionCallback_t>(boost::bind(&logMessageFail, "HttpCoroutineAdapter", url, failure));
+        static_cast<completionCallback_t>([url, failure](const LLSD&) { logMessageFail("HttpCoroutineAdapter", url, failure); });
 
     callbackHttpPost(url, postData, cbSuccess, cbFailure);
 }
@@ -1405,7 +1405,7 @@ void HttpCoroutineAdapter::callbackHttpDel(const std::string &url, LLCore::HttpR
                                            completionCallback_t failure)
 {
     LLCoros::instance().launch("HttpCoroutineAdapter::genericDelCoro",
-                               boost::bind(&HttpCoroutineAdapter::trivialDelCoro, url, policyId, success, failure));
+                               [url, policyId, success = std::move(success), failure = std::move(failure)] { return HttpCoroutineAdapter::trivialDelCoro(url, policyId, success, failure); });
 }
 
 /*static*/

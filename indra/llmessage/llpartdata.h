@@ -82,15 +82,9 @@ enum LLPSScriptFlags
 class LLPartData
 {
 public:
-    LLPartData() :
-        mFlags(0),
-        mMaxAge(0.f),
-        mParameter(0.f)
-    {
-    }
+    LLPartData() = default;
     // <FS:ND> Need virtual dtor so derived classed are properly destroyed.
-    virtual ~LLPartData()
-    { }
+    virtual ~LLPartData() = default;
     // </FS:ND>
 
     bool unpackLegacy(LLDataPacker &dp);
@@ -165,21 +159,21 @@ private:
 
     // These are public because I'm really lazy...
 public:
-    U32                 mFlags;                     // Particle state/interpolators in effect
-    F32                 mMaxAge;                    // Maximum age of the particle
+    U32                 mFlags{0};                     // Particle state/interpolators in effect
+    F32                 mMaxAge{0.f};                    // Maximum age of the particle
     LLColor4            mStartColor;                // Start color
     LLColor4            mEndColor;                  // End color
     LLVector2           mStartScale;                // Start scale
     LLVector2           mEndScale;                  // End scale
 
     LLVector3           mPosOffset;                 // Offset from source if using FOLLOW_SOURCE
-    F32                 mParameter;                 // A single floating point parameter
+    F32                 mParameter{0.f};                 // A single floating point parameter
 
-    F32                 mStartGlow;
-    F32                 mEndGlow;
+    F32                 mStartGlow{0.f};
+    F32                 mEndGlow{0.f};
 
-    U8                  mBlendFuncSource;
-    U8                  mBlendFuncDest;
+    U8                  mBlendFuncSource{LL_PART_BF_SOURCE_ALPHA};
+    U8                  mBlendFuncDest{LL_PART_BF_ONE_MINUS_SOURCE_ALPHA};
 };
 
 

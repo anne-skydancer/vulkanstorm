@@ -77,7 +77,7 @@ class LLSegment
 public:
     LLSegment();
     LLSegment(S32 channel, U8* data, S32 data_len);
-    ~LLSegment();
+    ~LLSegment() = default;
 
     /**
      * @brief Check if this segment is on the given channel.
@@ -140,7 +140,7 @@ public:
      * @brief The buffer base class should have no responsibilities
      * other than an interface.
      */
-    virtual ~LLBuffer() {}
+    virtual ~LLBuffer() = default;
 
     /**
      * @brief Generate a segment for this buffer.
@@ -616,7 +616,7 @@ protected:
         std::vector<LLSegment>& segments);
 
 protected:
-    S32 mNextBaseChannel;
+    S32 mNextBaseChannel{0};
     buffer_list_t mBuffers;
     segment_list_t mSegments;
     LLMutex* mMutexp{nullptr};

@@ -27,6 +27,7 @@
 #include "linden_common.h"
 #include "llhttpnode.h"
 
+#include <algorithm>
 #include <boost/tokenizer.hpp>
 
 #include "llstl.h"
@@ -83,7 +84,7 @@ LLHTTPNode::LLHTTPNode()
 // virtual
 LLHTTPNode::~LLHTTPNode()
 {
-    std::for_each(impl.mNamedChildren.begin(), impl.mNamedChildren.end(), DeletePairedPointer());
+    std::ranges::for_each(impl.mNamedChildren, DeletePairedPointer());
     impl.mNamedChildren.clear();
 
     delete impl.mWildcardChild;
@@ -392,9 +393,7 @@ const LLHTTPNode* LLHTTPNode::findNode(const std::string& name) const
     return impl.findNamedChild(name);
 }
 
-LLHTTPNode::Response::~Response()
-{
-}
+LLHTTPNode::Response::~Response() = default;
 
 void LLHTTPNode::Response::statusUnknownError(S32 code)
 {
@@ -447,7 +446,7 @@ namespace
     }
 }
 
-LLHTTPRegistrar::NodeFactory::~NodeFactory() { }
+LLHTTPRegistrar::NodeFactory::~NodeFactory() = default;
 
 void LLHTTPRegistrar::registerFactory(
     const std::string& path, NodeFactory& factory)
@@ -472,12 +471,10 @@ void LLHTTPRegistrar::buildAllServices(LLHTTPNode& root)
 
 LLPointer<LLSimpleResponse> LLSimpleResponse::create()
 {
-    return new LLSimpleResponse();
+    return new LLSimpleResponse;
 }
 
-LLSimpleResponse::~LLSimpleResponse()
-{
-}
+LLSimpleResponse::~LLSimpleResponse() = default;
 
 void LLSimpleResponse::result(const LLSD& result)
 {

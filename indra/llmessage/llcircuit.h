@@ -198,11 +198,11 @@ protected:
 
     LLThrottleGroup mThrottles;
 
-    TPACKETID       mWrapID;
+    TPACKETID       mWrapID{0};
 
     // Current packet IDs of incoming/outgoing packets
     // Used for packet sequencing/packet loss detection.
-    TPACKETID       mPacketsOutID;
+    TPACKETID       mPacketsOutID{0};
     TPACKETID       mPacketsInID;
     TPACKETID       mHighestPacketID;
 
@@ -212,12 +212,12 @@ protected:
     void    (*mTimeoutCallback)(const LLHost &host, void *user_data){nullptr};
     void    *mTimeoutUserData{nullptr};
 
-    bool    mTrusted;                   // Is this circuit trusted?
-    bool    mbAllowTimeout;             // Machines can "pause" circuits, forcing them not to be dropped
+    bool    mTrusted{false};                   // Is this circuit trusted?
+    bool    mbAllowTimeout{true};             // Machines can "pause" circuits, forcing them not to be dropped
 
-    bool    mbAlive;                    // Indicates whether a circuit is "alive", i.e. responded to pings
+    bool    mbAlive{true};                    // Indicates whether a circuit is "alive", i.e. responded to pings
 
-    bool    mBlocked;                   // Blocked is true if the circuit is hosed, i.e. far behind on pings
+    bool    mBlocked{false};                   // Blocked is true if the circuit is hosed, i.e. far behind on pings
 
     // Not sure what the difference between this and mLastPingSendTime is
     F64Seconds  mPingTime;                  // Time at which a ping was sent.
@@ -225,8 +225,8 @@ protected:
     F64Seconds  mLastPingSendTime;          // Time we last sent a ping
     F64Seconds  mLastPingReceivedTime;      // Time we last received a ping
     F64Seconds  mNextPingSendTime;          // Time to try and send the next ping
-    S32         mPingsInTransit;            // Number of pings in transit
-    U8          mLastPingID;                // ID of the last ping that we sent out
+    S32         mPingsInTransit{0};            // Number of pings in transit
+    U8          mLastPingID{0};                // ID of the last ping that we sent out
 
 
     // Used for determining the resend time for reliable resends.
@@ -238,7 +238,7 @@ protected:
     packet_time_map                         mPotentialLostPackets;
     packet_time_map                         mRecentlyReceivedReliablePackets;
     std::vector<TPACKETID> mAcks;
-    F32 mAckCreationTime; // first ack creation time
+    F32 mAckCreationTime{0.f}; // first ack creation time
 
     using reliable_map = std::map<TPACKETID, LLReliablePacket *>;
     using reliable_iter = reliable_map::iterator;
@@ -246,8 +246,8 @@ protected:
     reliable_map                            mUnackedPackets;
     reliable_map                            mFinalRetryPackets;
 
-    S32                                     mUnackedPacketCount;
-    S32                                     mUnackedPacketBytes;
+    S32                                     mUnackedPacketCount{0};
+    S32                                     mUnackedPacketBytes{0};
 
     F64Seconds                              mLastPacketInTime;      // Time of last packet arrival
 
@@ -258,9 +258,9 @@ protected:
     // as far as I can tell.
     //
 
-    U32     mPacketsOut;
-    U32     mPacketsIn;
-    S32     mPacketsLost;
+    U32     mPacketsOut{0};
+    U32     mPacketsIn{0};
+    S32     mPacketsLost{0};
     S32Bytes    mBytesIn,
                 mBytesOut;
 
@@ -269,13 +269,13 @@ protected:
     S32Bytes    mBytesOutLastPeriod;
     S32Bytes    mBytesInThisPeriod;
     S32Bytes    mBytesOutThisPeriod;
-    F32     mPeakBPSIn;             // bits per second, max of all period bps
-    F32     mPeakBPSOut;            // bits per second, max of all period bps
+    F32     mPeakBPSIn{0.f};             // bits per second, max of all period bps
+    F32     mPeakBPSOut{0.f};            // bits per second, max of all period bps
     F64Seconds  mPeriodTime;
     LLTimer mExistenceTimer;        // initialized when circuit created, used to track bandwidth numbers
 
-    S32     mCurrentResendCount;    // Number of resent packets since last spam
-    U32     mLastPacketGap;         // Gap in sequence number of last packet.
+    S32     mCurrentResendCount{0};    // Number of resent packets since last spam
+    U32     mLastPacketGap{0};         // Gap in sequence number of last packet.
 
     const F32Seconds mHeartbeatInterval;
     const F32Seconds mHeartbeatTimeout;

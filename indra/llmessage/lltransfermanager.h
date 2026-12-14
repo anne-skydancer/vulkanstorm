@@ -144,7 +144,7 @@ protected:
     // Convenient typedefs
     using host_tc_map = std::map<LLHost, LLTransferConnection *>;
 
-    bool    mValid;
+    bool    mValid{false};
     LLHost  mHost;
 
     S32     mTransferBitsIn[LLTTT_NUM_TYPES];
@@ -214,7 +214,7 @@ protected:
     LLPriQueueMap<LLTransferSource*>    mTransferSources;
 
     // The throttle that this source channel should use
-    S32                                 mThrottleID;
+    S32                                 mThrottleID{TC_ASSET};
 };
 
 
@@ -333,8 +333,8 @@ protected:
     LLUUID mID;
     LLTransferSourceChannel *mChannelp{nullptr};
     F32     mPriority;
-    S32     mSize;
-    S32     mLastPacketID;
+    S32     mSize{0};
+    S32     mLastPacketID{-1};
 };
 
 
@@ -425,9 +425,9 @@ protected:
     LLTransferSourceType mSourceType;
     LLUUID                  mID;
     LLTransferTargetChannel *mChannelp{nullptr};
-    bool                    mGotInfo;
-    S32                     mSize;
-    S32                     mLastPacketID;
+    bool                    mGotInfo{false};
+    S32                     mSize{0};
+    S32                     mLastPacketID{-1};
 
     transfer_packet_map     mDelayedPacketMap; // Packets that are waiting because of missing/out of order issues
 };
@@ -438,7 +438,7 @@ class LLTransferSourceParamsInvItem: public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsInvItem();
-    ~LLTransferSourceParamsInvItem() override {}
+    ~LLTransferSourceParamsInvItem() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
@@ -461,7 +461,7 @@ protected:
     LLUUID              mTaskID;
     LLUUID              mItemID;
     LLUUID              mAssetID;
-    LLAssetType::EType  mAssetType;
+    LLAssetType::EType  mAssetType{LLAssetType::AT_NONE};
 };
 
 
@@ -470,7 +470,7 @@ class LLTransferSourceParamsEstate: public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsEstate();
-    ~LLTransferSourceParamsEstate() override {}
+    ~LLTransferSourceParamsEstate() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
@@ -487,10 +487,10 @@ public:
 protected:
     LLUUID              mAgentID;
     LLUUID              mSessionID;
-    EstateAssetType     mEstateAssetType;
+    EstateAssetType     mEstateAssetType{ET_NONE};
     // these are set on the sim based on estateinfotype
     LLUUID              mAssetID;
-    LLAssetType::EType  mAssetType;
+    LLAssetType::EType  mAssetType{LLAssetType::AT_NONE};
 };
 
 

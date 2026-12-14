@@ -45,9 +45,7 @@ const S32 DP_BUFSIZE = 512;
 
 static char DUMMY_BUFFER[128]; /*Flawfinder: ignore*/
 
-LLDataPacker::LLDataPacker() : mPassFlags(0), mWriteEnabled(false)
-{
-}
+LLDataPacker::LLDataPacker() = default;
 
 //virtual
 void LLDataPacker::reset()

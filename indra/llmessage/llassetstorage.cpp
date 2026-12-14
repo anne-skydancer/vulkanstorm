@@ -29,6 +29,7 @@
 // system library includes
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <algorithm>
 
 #include "llassetstorage.h"
 
@@ -132,7 +133,7 @@ void LLAssetInfo::setName( const std::string& name )
     if( !name.empty() )
     {
         mName.assign( name, 0, llmin((U32)name.size(), (U32)DB_INV_ITEM_NAME_STR_LEN) );
-        mName.erase( std::remove(mName.begin(), mName.end(), '|'),
+        mName.erase( std::ranges::remove(mName, '|').begin(),
                      mName.end() );
     }
 }
@@ -145,8 +146,7 @@ void LLAssetInfo::setDescription( const std::string& desc )
     {
         mDescription.assign( desc, 0, llmin((U32)desc.size(),
                                             (U32)DB_INV_ITEM_DESC_STR_LEN) );
-        mDescription.erase( std::remove(mDescription.begin(),
-                                        mDescription.end(), '|'),
+        mDescription.erase( std::ranges::remove(mDescription, '|').begin(),
                             mDescription.end() );
     }
 }
@@ -196,11 +196,7 @@ LLBaseDownloadRequest::LLBaseDownloadRequest(const LLUUID &uuid, const LLAssetTy
     : mUUID(uuid),
       mType(type),
       mDownCallback(),
-      mHost(),
-      mIsTemp(false),
-      mIsPriority(false),
-      mDataSentInFirstPacket(false),
-      mDataIsInCache(false)
+      mHost()
 {
     // Need to guarantee that this time is up to date, we may be creating a circuit even though we haven't been
     //  running a message system loop.
@@ -208,9 +204,7 @@ LLBaseDownloadRequest::LLBaseDownloadRequest(const LLUUID &uuid, const LLAssetTy
 }
 
 // virtual
-LLBaseDownloadRequest::~LLBaseDownloadRequest()
-{
-}
+LLBaseDownloadRequest::~LLBaseDownloadRequest() = default;
 
 // virtual
 LLBaseDownloadRequest* LLBaseDownloadRequest::getCopy()
@@ -226,17 +220,12 @@ LLBaseDownloadRequest* LLBaseDownloadRequest::getCopy()
 LLAssetRequest::LLAssetRequest(const LLUUID &uuid, const LLAssetType::EType type)
     :   LLBaseDownloadRequest(uuid, type),
         mUpCallback(),
-        mIsLocal(false),
-        mIsUserWaiting(false),
-        mTimeout(LL_ASSET_STORAGE_TIMEOUT),
-        mBytesFetched(0)
+        mTimeout(LL_ASSET_STORAGE_TIMEOUT)
 {
 }
 
 // virtual
-LLAssetRequest::~LLAssetRequest()
-{
-}
+LLAssetRequest::~LLAssetRequest() = default;
 
 // virtual
 LLSD LLAssetRequest::getTerseDetails() const
@@ -284,9 +273,7 @@ LLInvItemRequest::LLInvItemRequest(const LLUUID &uuid, const LLAssetType::EType 
 }
 
 // virtual
-LLInvItemRequest::~LLInvItemRequest()
-{
-}
+LLInvItemRequest::~LLInvItemRequest() = default;
 
 LLBaseDownloadRequest* LLInvItemRequest::getCopy()
 {
@@ -305,9 +292,7 @@ LLEstateAssetRequest::LLEstateAssetRequest(const LLUUID &uuid, const LLAssetType
 }
 
 // Virtual
-LLEstateAssetRequest::~LLEstateAssetRequest()
-{
-}
+LLEstateAssetRequest::~LLEstateAssetRequest() = default;
 
 LLBaseDownloadRequest* LLEstateAssetRequest::getCopy()
 {
@@ -440,7 +425,7 @@ bool LLAssetStorage::hasLocalAsset(const LLUUID &uuid, const LLAssetType::EType 
 }
 
 bool LLAssetStorage::findInCacheAndInvokeCallback(const LLUUID& uuid, LLAssetType::EType type,
-                                                      LLGetAssetCallback callback, void *user_data)
+                                                      const LLGetAssetCallback& callback, void *user_data)
 {
     if (user_data)
     {
@@ -479,7 +464,7 @@ bool LLAssetStorage::findInCacheAndInvokeCallback(const LLUUID& uuid, LLAssetTyp
 // IW - uuid is passed by value to avoid side effects, please don't re-add &
 void LLAssetStorage::getAssetData(const LLUUID uuid,
                                   LLAssetType::EType type,
-                                  LLAssetStorage::LLGetAssetCallback callback,
+                                  const LLAssetStorage::LLGetAssetCallback& callback,
                                   void *user_data,
                                   bool is_priority)
 {
@@ -552,10 +537,8 @@ void LLAssetStorage::getAssetData(const LLUUID uuid,
         bool duplicate = false;
         LL_PROFILE_ZONE_NAMED("gad - check pending downloads");
         // check to see if there's a pending download of this uuid already
-        for (auto iter = mPendingDownloads.begin();
-             iter != mPendingDownloads.end(); ++iter )
+        for (LLAssetRequest* tmp : mPendingDownloads)
         {
-            LLAssetRequest  *tmp = *iter;
             if ((type == tmp->getType()) && (uuid == tmp->getUUID()))
             {
                 if (callback == tmp->mDownCallback && user_data == tmp->mUserData)
@@ -652,9 +635,7 @@ void LLAssetStorage::downloadCompleteCallback(
 
     // Inefficient since we're doing a find through a list that may have thousands of elements.
     // This is due for refactoring; we will probably change mPendingDownloads into a set.
-    auto download_iter = std::find(gAssetStorage->mPendingDownloads.begin(),
-                                                       gAssetStorage->mPendingDownloads.end(),
-                                                       req);
+    auto download_iter = std::ranges::find(gAssetStorage->mPendingDownloads, req);
 
     if (download_iter != gAssetStorage->mPendingDownloads.end())
     {
@@ -696,7 +677,7 @@ void LLAssetStorage::getEstateAsset(
     const LLUUID &asset_id,
     LLAssetType::EType atype,
     EstateAssetType etype,
-    LLGetAssetCallback callback,
+    const LLGetAssetCallback& callback,
     void *user_data,
     bool is_priority)
 {
@@ -842,7 +823,7 @@ void LLAssetStorage::getInvItemAsset(
     const LLUUID &item_id,
     const LLUUID &asset_id,
     LLAssetType::EType atype,
-    LLGetAssetCallback callback,
+    const LLGetAssetCallback& callback,
     void *user_data,
     bool is_priority)
 {

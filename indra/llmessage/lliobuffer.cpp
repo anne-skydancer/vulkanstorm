@@ -32,10 +32,7 @@
 //
 // LLIOBuffer
 //
-LLIOBuffer::LLIOBuffer() :
-    mBufferSize(0L)
-{
-}
+LLIOBuffer::LLIOBuffer() = default;
 
 LLIOBuffer::~LLIOBuffer()
 {

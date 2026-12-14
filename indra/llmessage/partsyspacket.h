@@ -201,7 +201,7 @@ class LLPartSysCompressedPacket
 {
 public:
     LLPartSysCompressedPacket();
-    ~LLPartSysCompressedPacket();
+    ~LLPartSysCompressedPacket() = default; // no dynamic data is stored by this class, do nothing.
     bool    fromLLPartInitData(LLPartInitData *in, U32 &bytesUsed);
     bool    toLLPartInitData(LLPartInitData *out, U32 *bytesUsed);
     bool    fromUnsignedBytes(U8 *in, U32 bytesUsed);

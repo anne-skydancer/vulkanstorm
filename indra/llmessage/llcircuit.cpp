@@ -69,29 +69,16 @@ const F32Seconds LL_DUPLICATE_SUPPRESSION_TIMEOUT(60.f); //this can be long, as 
 LLCircuitData::LLCircuitData(const LLHost &host, TPACKETID in_id,
                              const F32Seconds circuit_heartbeat_interval, const F32Seconds circuit_timeout)
 :   mHost (host),
-    mWrapID(0),
-    mPacketsOutID(0),
     mPacketsInID(in_id),
     mHighestPacketID(in_id),
-    mTrusted(false),
-    mbAllowTimeout(true),
-    mbAlive(true),
-    mBlocked(false),
     mPingTime(0.0),
     mLastPingSendTime(0.0),
     mLastPingReceivedTime(0.0),
     mNextPingSendTime(0.0),
-    mPingsInTransit(0),
-    mLastPingID(0),
     mPingDelay(INITIAL_PING_VALUE_MSEC),
     mPingDelayAveraged(INITIAL_PING_VALUE_MSEC),
-    mUnackedPacketCount(0),
-    mUnackedPacketBytes(0),
     mLastPacketInTime(0.0),
     mLocalEndPointID(),
-    mPacketsOut(0),
-    mPacketsIn(0),
-    mPacketsLost(0),
     mBytesIn(0),
     mBytesOut(0),
     mLastPeriodLength(-1.f),
@@ -99,13 +86,8 @@ LLCircuitData::LLCircuitData(const LLHost &host, TPACKETID in_id,
     mBytesOutLastPeriod(0),
     mBytesInThisPeriod(0),
     mBytesOutThisPeriod(0),
-    mPeakBPSIn(0.f),
-    mPeakBPSOut(0.f),
     mPeriodTime(0.0),
     mExistenceTimer(),
-    mAckCreationTime(0.f),
-    mCurrentResendCount(0),
-    mLastPacketGap(0),
     mHeartbeatInterval(circuit_heartbeat_interval),
     mHeartbeatTimeout(circuit_timeout)
 {
@@ -188,7 +170,7 @@ LLCircuitData::~LLCircuitData()
         std::ostringstream str;
         std::ostream_iterator<TPACKETID> append(str, " ");
         str << "MSG: -> " << mHost << "\tABORTING RELIABLE:\t";
-        std::copy(doomed.begin(), doomed.end(), append);
+        std::ranges::copy(doomed, append);
         LL_INFOS() << str.str() << LL_ENDL;
     }
 }
@@ -1145,7 +1127,7 @@ void LLCircuit::sendAcks(F32 collect_time)
                     std::ostringstream str;
                     str << "MSG: -> " << cd->mHost << "\tPACKET ACKS:\t";
                     std::ostream_iterator<TPACKETID> append(str, " ");
-                    std::copy(cd->mAcks.begin(), cd->mAcks.end(), append);
+                    std::ranges::copy(cd->mAcks, append);
                     LL_INFOS() << str.str() << LL_ENDL;
                 }
 

@@ -65,15 +65,9 @@ void pump_debug(const char *file, S32 line)
 /**
  * LLIOPipe
  */
-LLIOPipe::LLIOPipe() :
-    mReferenceCount(0)
-{
-}
+LLIOPipe::LLIOPipe() = default;
 
-LLIOPipe::~LLIOPipe()
-{
-    //LL_DEBUGS() << "destroying LLIOPipe" << LL_ENDL;
-}
+LLIOPipe::~LLIOPipe() = default;
 
 //virtual
 bool LLIOPipe::isValid()

@@ -34,6 +34,7 @@
 #include <chrono>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 #include "llchannel.h"
 #include "llexception.h"
@@ -102,10 +103,10 @@ private:
     {
         using ptr_t = std::shared_ptr<QueuedCoproc>;
 
-        QueuedCoproc(const std::string &name, const LLUUID &id, CoProcedure_t proc) :
-            mName(name),
+        QueuedCoproc(std::string name, const LLUUID &id, CoProcedure_t proc) :
+            mName(std::move(name)),
             mId(id),
-            mProc(proc)
+            mProc(std::move(proc))
         {}
 
         std::string mName;
@@ -132,12 +133,15 @@ private:
     }
 
     std::string     mPoolName;
-    size_t          mPoolSize, mQueueSize, mActiveCoprocsCount, mPending;
+    size_t          mPoolSize;
+    size_t          mQueueSize;
+    size_t          mActiveCoprocsCount{0};
+    size_t          mPending{0};
     CoprocQueuePtr  mPendingCoprocs;
     LLTempBoundListener mStatusListener;
 
     using CoroAdapterMap_t = std::map<std::string, LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t>;
-    LLCore::HttpRequest::policy_t mHTTPPolicy;
+    LLCore::HttpRequest::policy_t mHTTPPolicy{LLCore::HttpRequest::DEFAULT_POLICY_ID};
 
     CoroAdapterMap_t mCoroMapping;
 
@@ -146,9 +150,7 @@ private:
 };
 
 //=========================================================================
-LLCoprocedureManager::LLCoprocedureManager()
-{
-}
+LLCoprocedureManager::LLCoprocedureManager() = default;
 
 LLCoprocedureManager::~LLCoprocedureManager()
 {
@@ -227,15 +229,15 @@ LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const s
     }
 
     poolPtr_t targetPool = it->second;
-    return targetPool->enqueueCoprocedure(name, proc);
+    return targetPool->enqueueCoprocedure(name, std::move(proc));
 }
 
 void LLCoprocedureManager::setPropertyMethods(SettingQuery_t queryfn, SettingUpdate_t updatefn)
 {
     // functions to discover and store the pool sizes
     // Might be a better idea to make an initializePool(name, size) to init everything externally
-    mPropertyQueryFn = queryfn;
-    mPropertyDefineFn = updatefn;
+    mPropertyQueryFn = std::move(queryfn);
+    mPropertyDefineFn = std::move(updatefn);
 
     constexpr size_t UPLOAD_QUEUE_SIZE = 2048;
     initializePool("Upload", UPLOAD_QUEUE_SIZE);
@@ -267,9 +269,9 @@ size_t LLCoprocedureManager::countPending(const std::string &pool) const
 size_t LLCoprocedureManager::countActive() const
 {
     size_t count = 0;
-    for (auto it = mPoolMap.begin(); it != mPoolMap.end(); ++it)
+    for (const auto& pool_item : mPoolMap)
     {
-        count += it->second->countActive();
+        count += pool_item.second->countActive();
     }
     return count;
 }
@@ -326,9 +328,6 @@ LLCoprocedurePool::LLCoprocedurePool(const std::string& poolName, size_t size, s
     mPoolName(poolName),
     mPoolSize(size),
     mQueueSize(checkedQueueSize(queue_size, size)),
-    mActiveCoprocsCount(0),
-    mPending(0),
-    mHTTPPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID),
     mCoroMapping()
 {
     llassert_always(mQueueSize > mPoolSize); // queue should be able to fit pool
@@ -379,8 +378,7 @@ LLCoprocedurePool::LLCoprocedurePool(const std::string& poolName, size_t size, s
 
         std::string pooledCoro = LLCoros::instance().launch(
             "LLCoprocedurePool("+mPoolName+")::coprocedureInvokerCoro",
-            boost::bind(&LLCoprocedurePool::coprocedureInvokerCoro, this,
-                        mPendingCoprocs, httpAdapter));
+            [this, pendingCoprocs = mPendingCoprocs, httpAdapter] { return coprocedureInvokerCoro(pendingCoprocs, httpAdapter); });
 
         mCoroMapping.insert(CoroAdapterMap_t::value_type(pooledCoro, httpAdapter));
     }
@@ -429,7 +427,7 @@ LLUUID LLCoprocedurePool::enqueueCoprocedure(const std::string &name, LLCoproced
         LL_DEBUGS("CoProcMgr") << "Coprocedure(" << name << ") enqueuing with id=" << id.asString() << " in pool \"" << mPoolName << "\" at "
                               << mPending << LL_ENDL;
     }
-    auto pushed = mPendingCoprocs->try_push(std::make_shared<QueuedCoproc>(name, id, proc));
+    auto pushed = mPendingCoprocs->try_push(std::make_shared<QueuedCoproc>(name, id, std::move(proc)));
     if (pushed == LL::ChannelStatus::success)
     {
         ++mPending;

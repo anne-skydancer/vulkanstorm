@@ -56,9 +56,7 @@ LLPacketBuffer::LLPacketBuffer (S32 hSocket)
     init(hSocket);
 }
 
-LLPacketBuffer::~LLPacketBuffer ()
-{
-}
+LLPacketBuffer::~LLPacketBuffer () = default;
 
 void LLPacketBuffer::init(S32 hSocket)
 {

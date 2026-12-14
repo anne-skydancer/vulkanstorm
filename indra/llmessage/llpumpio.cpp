@@ -29,8 +29,10 @@
 #include "linden_common.h"
 #include "llpumpio.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
+#include <utility>
 #include "apr_poll.h"
 
 #include "llapr.h"
@@ -157,11 +159,6 @@ struct ll_delete_apr_pollset_fd_client_data
  * LLPumpIO
  */
 LLPumpIO::LLPumpIO(apr_pool_t* pool) :
-    mState(LLPumpIO::NORMAL),
-    mRebuildPollset(false),
-    mPollsetClientID(0),
-    mNextLock(0),
-    mCurrentPoolReallocCount(0),
     mCurrentChain(mRunningChains.end())
 {
     mCurrentChain = mRunningChains.end();
@@ -212,7 +209,7 @@ bool LLPumpIO::addChain(const chain_t& chain, F32 timeout, bool has_curl_request
 
 bool LLPumpIO::addChain(
     const LLPumpIO::links_t& links,
-    LLIOPipe::buffer_ptr_t data,
+    const LLIOPipe::buffer_ptr_t& data,
     LLSD context,
     F32 timeout)
 {
@@ -234,7 +231,7 @@ bool LLPumpIO::addChain(
     info.setTimeoutSeconds(timeout);
     info.mChainLinks = links;
     info.mData = data;
-    info.mContext = context;
+    info.mContext = std::move(context);
     mPendingChains.push_back(info);
     return true;
 }
@@ -456,10 +453,7 @@ void LLPumpIO::pump(const S32& poll_timeout)
         {
             PUMP_DEBUG;
             //LL_DEBUGS() << "Pushing " << mPendingChains.size() << "." << LL_ENDL;
-            std::copy(
-                mPendingChains.begin(),
-                mPendingChains.end(),
-                std::back_insert_iterator<running_chains_t>(mRunningChains));
+            std::ranges::copy(mPendingChains, std::back_insert_iterator<running_chains_t>(mRunningChains));
             mPendingChains.clear();
             PUMP_DEBUG;
         }
@@ -718,7 +712,7 @@ bool LLPumpIO::respond(LLIOPipe* pipe)
 
 bool LLPumpIO::respond(
     const links_t& links,
-    LLIOPipe::buffer_ptr_t data,
+    const LLIOPipe::buffer_ptr_t& data,
     LLSD context)
 {
     // if the caller is providing a full link description, we need to
@@ -730,7 +724,7 @@ bool LLPumpIO::respond(
     LLChainInfo info;
     info.mChainLinks = links;
     info.mData = data;
-    info.mContext = context;
+    info.mContext = std::move(context);
     mPendingCallbacks.push_back(info);
     return true;
 }
@@ -741,10 +735,7 @@ void LLPumpIO::callback()
     //LL_INFOS() << "LLPumpIO::callback()" << LL_ENDL;
     if(true)
     {
-        std::copy(
-            mPendingCallbacks.begin(),
-            mPendingCallbacks.end(),
-            std::back_insert_iterator<callbacks_t>(mCallbacks));
+        std::ranges::copy(mPendingCallbacks, std::back_insert_iterator<callbacks_t>(mCallbacks));
         mPendingCallbacks.clear();
     }
     if(!mCallbacks.empty())
@@ -1041,9 +1032,9 @@ bool LLPumpIO::isChainExpired(LLChainInfo& chain)
         return false ;
     }
 
-    for(auto iter = chain.mChainLinks.begin(); iter != chain.mChainLinks.end(); ++iter)
+    for (const auto& link : chain.mChainLinks)
     {
-        if(!(*iter).mPipe->isValid())
+        if(!link.mPipe->isValid())
         {
             return true ;
         }
@@ -1113,11 +1104,7 @@ bool LLPumpIO::handleChainError(
  * LLPumpIO::LLChainInfo
  */
 
-LLPumpIO::LLChainInfo::LLChainInfo() :
-    mInit(false),
-    mLock(0),
-    mEOS(false),
-    mHasCurlRequest(false)
+LLPumpIO::LLChainInfo::LLChainInfo()
 {
     mTimer.setTimerExpirySec(DEFAULT_CHAIN_EXPIRY_SECS);
 }

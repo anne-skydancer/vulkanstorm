@@ -39,7 +39,7 @@ public:
     LLTemplateMessageDispatcher(LLTemplateMessageReader& template_message_reader);
     void dispatch(const std::string& msg_name,
                   const LLSD& message,
-                  LLHTTPNode::ResponsePtr responsep);
+                  const LLHTTPNode::ResponsePtr& responsep);
 
 private:
     LLTemplateMessageReader &mTemplateMessageReader;

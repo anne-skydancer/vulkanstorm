@@ -29,6 +29,8 @@
 #include "linden_common.h"
 #include "lliosocket.h"
 
+#include <utility>
+
 #include "llapr.h"
 
 #include "llbuffer.h"
@@ -245,8 +247,7 @@ bool LLSocket::blockingConnect(const LLHost& host)
 
 LLSocket::LLSocket(apr_socket_t* socket, apr_pool_t* pool) :
     mSocket(socket),
-    mPool(pool),
-    mPort(PORT_INVALID)
+    mPool(pool)
 {
     ll_debug_socket("Constructing wholely formed socket", mSocket);
 }
@@ -296,15 +297,11 @@ void LLSocket::setNonBlocking()
 ///
 
 LLIOSocketReader::LLIOSocketReader(LLSocket::ptr_t socket) :
-    mSource(socket),
-    mInitialized(false)
+    mSource(std::move(socket))
 {
 }
 
-LLIOSocketReader::~LLIOSocketReader()
-{
-    //LL_DEBUGS() << "Destroying LLIOSocketReader" << LL_ENDL;
-}
+LLIOSocketReader::~LLIOSocketReader() = default;
 
 // virtual
 LLIOPipe::EStatus LLIOSocketReader::process_impl(
@@ -393,15 +390,11 @@ LLIOPipe::EStatus LLIOSocketReader::process_impl(
 ///
 
 LLIOSocketWriter::LLIOSocketWriter(LLSocket::ptr_t socket) :
-    mDestination(socket),
-    mInitialized(false)
+    mDestination(std::move(socket))
 {
 }
 
-LLIOSocketWriter::~LLIOSocketWriter()
-{
-    //LL_DEBUGS() << "Destroying LLIOSocketWriter" << LL_ENDL;
-}
+LLIOSocketWriter::~LLIOSocketWriter() = default;
 
 // virtual
 LLIOPipe::EStatus LLIOSocketWriter::process_impl(
@@ -541,17 +534,13 @@ LLIOServerSocket::LLIOServerSocket(
     LLIOServerSocket::socket_t listener,
     factory_t factory) :
     mPool(pool),
-    mListenSocket(listener),
-    mReactor(factory),
-    mInitialized(false),
+    mListenSocket(std::move(listener)),
+    mReactor(std::move(factory)),
     mResponseTimeout(DEFAULT_CHAIN_EXPIRY_SECS)
 {
 }
 
-LLIOServerSocket::~LLIOServerSocket()
-{
-    //LL_DEBUGS() << "Destroying LLIOServerSocket" << LL_ENDL;
-}
+LLIOServerSocket::~LLIOServerSocket() = default;
 
 void LLIOServerSocket::setResponseTimeout(F32 timeout_secs)
 {

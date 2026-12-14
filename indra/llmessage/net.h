@@ -30,10 +30,10 @@
 class LLTimer;
 class LLHost;
 
-#define NET_BUFFER_SIZE (0x2000)
+constexpr S32 NET_BUFFER_SIZE = 0x2000;
 
 // Request a free local port from the operating system
-#define NET_USE_OS_ASSIGNED_PORT 0
+constexpr S32 NET_USE_OS_ASSIGNED_PORT = 0;
 
 // Returns 0 on success, non-zero on error.
 // Sets socket handler/descriptor, changes nPort if port requested is unavailable.

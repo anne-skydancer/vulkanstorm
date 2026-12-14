@@ -39,7 +39,7 @@ class LLUUID;
 class LLDataPacker
 {
 public:
-    virtual ~LLDataPacker() {}
+    virtual ~LLDataPacker() = default;
 
     // Not required to override, but error to call?
     virtual void        reset();
@@ -109,8 +109,8 @@ public:
 protected:
     LLDataPacker();
 protected:
-    U32 mPassFlags;
-    bool mWriteEnabled; // disable this to do things like determine filesize without actually copying data
+    U32 mPassFlags{0};
+    bool mWriteEnabled{false}; // disable this to do things like determine filesize without actually copying data
 };
 
 class LLDataPackerBinaryBuffer : public LLDataPacker

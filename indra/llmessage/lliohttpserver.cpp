@@ -49,6 +49,7 @@
 #include <sstream>
 
 #include <boost/tokenizer.hpp>
+#include <utility>
 
 static const char HTTP_VERSION_STR[] = "HTTP/1.0";
 
@@ -60,10 +61,7 @@ class LLHTTPPipe : public LLIOPipe
 public:
     LLHTTPPipe(const LLHTTPNode& node)
         : mNode(node),
-          mResponse(nullptr),
-          mState(STATE_INVOKE),
-          mChainLock(0),
-          mStatusCode(0)
+          mResponse(nullptr)
         { }
     ~LLHTTPPipe() override
     {
@@ -100,8 +98,7 @@ private:
         void nullPipe();
 
     private:
-        // Not = default: new Response() would then value-initialise (zero-fill) the object first.
-        Response() {} // Must be accessed through LLPointer.
+        Response() = default; // Must be accessed through LLPointer.
         LLHTTPPipe* mPipe{nullptr};
     };
     friend class Response;
@@ -118,16 +115,16 @@ private:
         STATE_EXTENDED_RESULT,
         STATE_EXTENDED_LLSD_RESULT
     };
-    State mState;
+    State mState{STATE_INVOKE};
 
-    S32 mChainLock;
+    S32 mChainLock{0};
     LLPumpIO* mLockedPump{nullptr};
 
     void lockChain(LLPumpIO*);
     void unlockChain();
 
     LLSD mResult;
-    S32 mStatusCode;
+    S32 mStatusCode{0};
     std::string mStatusMessage;
     LLSD mHeaders;
 };
@@ -306,15 +303,13 @@ LLIOPipe::EStatus LLHTTPPipe::process_impl(
 
 LLPointer<LLHTTPPipe::Response> LLHTTPPipe::Response::create(LLHTTPPipe* pipe)
 {
-    LLPointer<Response> result = new Response();
+    LLPointer<Response> result = new Response;
     result->mPipe = pipe;
     return result;
 }
 
 // virtual
-LLHTTPPipe::Response::~Response()
-{
-}
+LLHTTPPipe::Response::~Response() = default;
 
 void LLHTTPPipe::Response::nullPipe()
 {
@@ -418,8 +413,8 @@ void LLHTTPPipe::unlockChain()
 class LLHTTPResponseHeader : public LLIOPipe
 {
 public:
-    LLHTTPResponseHeader() : mCode(0) {}
-    ~LLHTTPResponseHeader() override {}
+    LLHTTPResponseHeader() = default;
+    ~LLHTTPResponseHeader() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -437,7 +432,7 @@ protected:
     //@}
 
 protected:
-    S32 mCode;
+    S32 mCode{0};
 };
 
 
@@ -515,7 +510,7 @@ LLIOPipe::EStatus LLHTTPResponseHeader::process_impl(
 class LLHTTPResponder : public LLIOPipe
 {
 public:
-    LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx);
+    LLHTTPResponder(const LLHTTPNode& tree, LLSD ctx);
     ~LLHTTPResponder() override;
 
 protected:
@@ -539,7 +534,7 @@ protected:
      */
     bool readHeaderLine(
         const LLChannelDescriptors& channels,
-        buffer_ptr_t buffer,
+        const buffer_ptr_t& buffer,
         U8* dest,
         S32& len);
 
@@ -549,7 +544,7 @@ protected:
      * @param channels The channels to use in the buffer.
      * @param buffer The heap array of processed data.
      */
-    void markBad(const LLChannelDescriptors& channels, buffer_ptr_t buffer);
+    void markBad(const LLChannelDescriptors& channels, const buffer_ptr_t& buffer);
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -577,37 +572,32 @@ protected:
     };
 
     LLSD mBuildContext;
-    EState mState;
+    EState mState{STATE_NOTHING};
     U8* mLastRead{nullptr};
     std::string mVerb;
     std::string mAbsPathAndQuery;
     std::string mPath;
     std::string mQuery;
     std::string mVersion;
-    S32 mContentLength;
+    S32 mContentLength{0};
     LLSD mHeaders;
 
     // handle the urls
     const LLHTTPNode& mRootNode;
 };
 
-LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx) :
-    mBuildContext(ctx),
-    mState(STATE_NOTHING),
-    mContentLength(0),
+LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, LLSD ctx) :
+    mBuildContext(std::move(ctx)),
     mRootNode(tree)
 {
 }
 
 // virtual
-LLHTTPResponder::~LLHTTPResponder()
-{
-    //LL_DEBUGS() << "destroying LLHTTPResponder" << LL_ENDL;
-}
+LLHTTPResponder::~LLHTTPResponder() = default;
 
 bool LLHTTPResponder::readHeaderLine(
     const LLChannelDescriptors& channels,
-    buffer_ptr_t buffer,
+    const buffer_ptr_t& buffer,
     U8* dest,
     S32& len)
 {
@@ -633,7 +623,7 @@ bool LLHTTPResponder::readHeaderLine(
 
 void LLHTTPResponder::markBad(
     const LLChannelDescriptors& channels,
-    buffer_ptr_t buffer)
+    const buffer_ptr_t& buffer)
 {
     mState = STATE_SHORT_CIRCUIT;
     LLBufferStream out(channels, buffer.get());

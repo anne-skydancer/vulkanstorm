@@ -47,7 +47,7 @@ public:
         clear();
     };
 
-    ~LLReliablePacketParams() { };
+    ~LLReliablePacketParams() = default;
 
     void clear()
     {
@@ -105,7 +105,7 @@ protected:
     char* mMessageName;
 
     U8* mBuffer{nullptr};
-    S32 mBufferLength;
+    S32 mBufferLength{0};
 
     TPACKETID mPacketID;
 

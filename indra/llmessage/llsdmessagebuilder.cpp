@@ -42,16 +42,12 @@
 LLSDMessageBuilder::LLSDMessageBuilder() :
     mCurrentMessage(LLSD::emptyMap()),
     mCurrentMessageName(""),
-    mCurrentBlockName(""),
-    mbSBuilt(false),
-    mbSClear(true)
+    mCurrentBlockName("")
 {
 }
 
 //virtual
-LLSDMessageBuilder::~LLSDMessageBuilder()
-{
-}
+LLSDMessageBuilder::~LLSDMessageBuilder() = default;
 
 
 // virtual
