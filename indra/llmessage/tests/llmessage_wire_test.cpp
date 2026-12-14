@@ -30,6 +30,8 @@
 #include "llmath.h"
 #include "llmessagetemplate.h"
 #include "lltemplatemessagebuilder.h"
+#include "lltemplatemessagereader.h"
+#include "llhost.h"
 #include "llquaternion.h"
 #include "v3math.h"
 #include "v4math.h"
@@ -55,6 +57,7 @@ namespace
         LLTemplateMessageBuilder::message_template_name_map_t mTemplates;
 
         char* mName;
+        LLTemplateMessageReader::message_template_number_map_t mNumbers;
         char* mWireFixed;
         char* mWireVar;
         char* mWireMulti;
@@ -124,6 +127,7 @@ namespace
             mTemplate->addBlock(multi);
 
             mTemplates[mTemplate->mName] = mTemplate;
+            mNumbers[7] = mTemplate;
         }
 
         ~WireMessage() { delete mTemplate; }
@@ -298,5 +302,106 @@ namespace tut
         a.addData(src, 0, MVT_FIXED);
         ensure_equals("size 0", a.getSize(), 0);
         ensure_equals("the old bytes stay", ((const U8*)a.getData())[2], (U8)3);
+    }
+
+    // The built packet decoded by the template reader gives every value back.
+    template<> template<>
+    void llmessage_wire_object_t::test<5>()
+    {
+        WireMessage msg;
+        LLTemplateMessageBuilder builder(msg.mTemplates);
+        msg.fill(builder, false);
+        const std::vector<U8> pkt = WireMessage::build(builder);
+        LLHost host;
+
+        LLTemplateMessageReader reader(msg.mNumbers);
+        ensure("validated", reader.validateMessage(pkt.data(), (S32)pkt.size(), host, false));
+        ensure("read", reader.readMessage(pkt.data(), host));
+
+        ensure_equals("fixed blocks", reader.getNumberOfBlocks(msg.mWireFixed), 1);
+        ensure_equals("variable blocks", reader.getNumberOfBlocks(msg.mWireVar), 3);
+        ensure_equals("multiple blocks", reader.getNumberOfBlocks(msg.mWireMulti), 2);
+
+        U8 u8 = 0;
+        reader.getU8(msg.mWireFixed, msg.mU8, u8);
+        ensure_equals("u8", u8, (U8)0xA5);
+        U16 u16 = 0;
+        reader.getU16(msg.mWireFixed, msg.mU16, u16);
+        ensure_equals("u16", u16, (U16)0xBEEF);
+        U32 u32 = 0;
+        reader.getU32(msg.mWireFixed, msg.mU32, u32);
+        ensure_equals("u32", u32, 0xDEADBEEFu);
+        S32 s32 = 0;
+        reader.getS32(msg.mWireFixed, msg.mS32, s32);
+        ensure_equals("s32", s32, -123456789);
+        F32 f32 = 0.f;
+        reader.getF32(msg.mWireFixed, msg.mF32, f32);
+        ensure_equals("f32", f32, 1.5f);
+        U64 u64 = 0;
+        reader.getU64(msg.mWireFixed, msg.mU64, u64);
+        ensure("u64", u64 == 0x0123456789ABCDEFull);
+        LLVector3 v3;
+        reader.getVector3(msg.mWireFixed, msg.mVec3, v3);
+        ensure("vector3", v3.mV[0] == 1.f && v3.mV[1] == -2.f && v3.mV[2] == 0.25f);
+        LLUUID id, expected;
+        expected.set("01234567-89ab-cdef-0123-456789abcdef");
+        reader.getUUID(msg.mWireFixed, msg.mUUID, id);
+        ensure_equals("uuid", id, expected);
+        bool b = false;
+        reader.getBOOL(msg.mWireFixed, msg.mBool, b);
+        ensure("bool", b);
+        U32 ip = 0;
+        reader.getIPAddr(msg.mWireFixed, msg.mIPAddr, ip);
+        ensure_equals("ip", ip, 0x0100007Fu);
+        U16 port = 0;
+        reader.getIPPort(msg.mWireFixed, msg.mIPPort, port);
+        ensure_equals("port", port, (U16)13000);
+        U8 bin[5] = { 0 };
+        reader.getBinaryData(msg.mWireFixed, msg.mBin, bin, 5);
+        ensure("binary", memcmp(bin, "\x01\x02\x03\x04\x05", 5) == 0);
+
+        // the variable fields, block by block
+        ensure_equals("var1 size, block 0", reader.getSize(msg.mWireVar, 0, msg.mVar1), 3);
+        ensure_equals("var1 size, block 1", reader.getSize(msg.mWireVar, 1, msg.mVar1), 0);
+        ensure_equals("var1 size, block 2", reader.getSize(msg.mWireVar, 2, msg.mVar1), 1);
+        ensure_equals("var2 size, block 1", reader.getSize(msg.mWireVar, 1, msg.mVar2), 3);
+        ensure_equals("var2 size, block 2", reader.getSize(msg.mWireVar, 2, msg.mVar2), 301);
+        char abc[3] = { 0 };
+        reader.getBinaryData(msg.mWireVar, msg.mVar1, abc, 3, 0);
+        ensure("var1, block 0", memcmp(abc, "abc", 3) == 0);
+        std::string hello;
+        reader.getString(msg.mWireVar, msg.mVar2, hello, 0);
+        ensure_equals("var2, block 0", hello, std::string("hello, wire"));
+        U8 odd[3] = { 0 };
+        reader.getBinaryData(msg.mWireVar, msg.mVar2, odd, 3, 1);
+        ensure("var2, block 1", odd[0] == 0xFF && odd[1] == 0x00 && odd[2] == 0x7F);
+        std::string empty = "x";
+        reader.getString(msg.mWireVar, msg.mVar1, empty, 2);
+        ensure_equals("var1, block 2", empty, std::string());
+        std::string longs;
+        reader.getString(msg.mWireVar, msg.mVar2, longs, 2);
+        ensure_equals("var2, block 2", longs, std::string(300, 'x'));
+
+        U16 m0 = 0, m1 = 0;
+        reader.getU16(msg.mWireMulti, msg.mCount, m0, 0);
+        reader.getU16(msg.mWireMulti, msg.mCount, m1, 1);
+        ensure_equals("multi 0", m0, (U16)11);
+        ensure_equals("multi 1", m1, (U16)22);
+    }
+
+    // A variable that is added again loses its data: the bytes are freed (the leak checker
+    // sees the old scheme drop them).
+    template<> template<>
+    void llmessage_wire_object_t::test<6>()
+    {
+        static char x[] = "x";
+        LLMsgBlkData block("b", 0);
+        const U8 src[4] = { 1, 2, 3, 4 };
+        block.addVariable(x, MVT_FIXED);
+        block.addData(x, src, 4, MVT_FIXED);
+        ensure("data", block.mMemberVarData[x].getData() != nullptr);
+        block.addVariable(x, MVT_FIXED);
+        ensure("no data after the second addVariable", block.mMemberVarData[x].getData() == nullptr);
+        ensure_equals("size", block.mMemberVarData[x].getSize(), -1);
     }
 }

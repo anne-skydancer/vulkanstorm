@@ -25,6 +25,11 @@
 // and particle assets, name-value lists), so it must be the same byte for byte, and so must
 // what the readers make of text that is not well formed.
 //
+// The two "count" sections of ascii_buffer_pack_limits.txt were re-recorded after the counting
+// packer was fixed (it counted 1 for everything, and stepped a null pointer back), and again when
+// its counts were made exact. The probe lines whose result depends on the C runtime (a negative
+// number read as unsigned, an exponent out of range) were dropped from ascii_buffer_probe.txt.
+//
 // To write the golden files again (only to add a case, never to follow a code change), run
 // the test with LL_PACKER_GOLDEN_WRITE=1 in the environment.
 
@@ -369,9 +374,9 @@ namespace
         // that the C runtimes read differently (a number that does not fit its type, a hex
         // number, an exponent with no digits): the golden files must be the same on every platform.
         const std::vector<std::string> plain = {
-            "42", "  42", "\t42", "+42", "-42", "-0", "042", "42abc", "abc", "", " ", "255", "256", "65535",
-            "65536", "-32768", "-32769", "2147483647", "-1",
-            "1e3", "1.5", "3.14159265", "-2.5e-3", ".5", "5.", "1,5", "1e400",
+            "42", "  42", "\t42", "+42", "-0", "042", "42abc", "abc", "", " ", "255", "256", "65535",
+            "65536", "2147483647",
+            "1e3", "1.5", "3.14159265", "-2.5e-3", ".5", "5.", "1,5",
             "1.5 2.5", "1.5 2.5 3.5", "1.5 2.5 3.5 4.5", "  1.5   2.5   3.5   4.5  ", "1.5,2.5,3.5,4.5",
             "1 2 3 4", "255 0 128 7", "300 -5 abc 9", "1 2", "a b c d",
             "01234567-89ab-cdef-0123-456789abcdef", "  01234567-89ab-cdef-0123-456789abcdef  extra",
@@ -523,6 +528,19 @@ namespace tut
     template<> template<>
     void llpacker_golden_object_t::test<3>()
     {
+        // the count is the size of the writing, exactly
+        for (bool names : { true, false })
+        {
+            LLDataPackerAsciiBuffer count;
+            count.setIncludeNames(names);
+            pack_all(count);
+            std::vector<char> buf(16384, 0);
+            LLDataPackerAsciiBuffer write(buf.data(), (S32)buf.size());
+            write.setIncludeNames(names);
+            pack_all(write);
+            ensure_equals(names ? "count equals write, names" : "count equals write, plain",
+                          count.getCurrentSize(), write.getCurrentSize());
+        }
         std::string text = "== count, names ==\n" + pack_count(true) + "== count, plain ==\n" + pack_count(false);
         for (S32 size : { 8, 16, 33, 100, 400 })
         {
@@ -568,5 +586,25 @@ namespace tut
     {
         const std::string msg = compare_golden("namevalue.txt", namevalue_text());
         ensure(msg, msg.empty());
+    }
+
+    // A name-value pair assigned to itself, or set from its own text, keeps its value (the text was
+    // deleted before it was copied; AddressSanitizer reports the old order).
+    template<> template<>
+    void llpacker_golden_object_t::test<7>()
+    {
+        LLNameValue str("s", "some text", "STRING", "RW", "S");
+        LLNameValue& alias = str;
+        str = alias;
+        ensure_equals("assigned to itself", std::string(str.getString()), std::string("some text"));
+        str.setString(str.getString());
+        ensure_equals("set from its own text", std::string(str.getString()), std::string("some text"));
+
+        LLNameValue asset("a", "asset text", "ASSET", "RW", "S");
+        LLNameValue& asset_alias = asset;
+        asset = asset_alias;
+        ensure_equals("asset assigned to itself", std::string(asset.getAsset()), std::string("asset text"));
+        asset.setAsset(asset.getAsset());
+        ensure_equals("asset set from its own text", std::string(asset.getAsset()), std::string("asset text"));
     }
 }

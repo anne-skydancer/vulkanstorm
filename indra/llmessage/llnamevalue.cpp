@@ -721,10 +721,12 @@ LLNameValue &LLNameValue::operator=(const LLNameValue &a)
     {
     case NVT_STRING:
     case NVT_ASSET:
-        if (mNameValueReference.string)
+        {
+            // copy before deleting: a is this object, or the text it holds is
+            char* copy = duplicateString(a.mNameValueReference.string);
             delete [] mNameValueReference.string;
-
-        mNameValueReference.string = duplicateString(a.mNameValueReference.string);
+            mNameValueReference.string = copy;
+        }
         break;
     case NVT_F32:
         *mNameValueReference.f32 = *a.mNameValueReference.f32;
@@ -759,12 +761,10 @@ void LLNameValue::setString(const char *a)
     case NVT_STRING:
         if (a)
         {
-            if (mNameValueReference.string)
-            {
-                delete [] mNameValueReference.string;
-            }
-
-            mNameValueReference.string = duplicateString(a);
+            // copy before deleting: a can be the text this object holds (setString(getString()))
+            char* copy = duplicateString(a);
+            delete [] mNameValueReference.string;
+            mNameValueReference.string = copy;
         }
         else
         {
@@ -793,11 +793,10 @@ void LLNameValue::setAsset(const char *a)
     case NVT_ASSET:
         if (a)
         {
-            if (mNameValueReference.string)
-            {
-                delete [] mNameValueReference.string;
-            }
-            mNameValueReference.string = duplicateString(a);
+            // copy before deleting: a can be the text this object holds
+            char* copy = duplicateString(a);
+            delete [] mNameValueReference.string;
+            mNameValueReference.string = copy;
         }
         else
         {

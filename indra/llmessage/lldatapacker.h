@@ -347,6 +347,7 @@ inline void LLDataPackerAsciiBuffer::assignBuffer(char* bufferp, S32 size)
     mBufferp = bufferp;
     mCurBufferp = bufferp;
     mBufferSize = size;
+    mCountedSize = 0;
     mWriteEnabled = true;
 }
 

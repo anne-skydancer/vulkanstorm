@@ -29,7 +29,7 @@ vec3=1
 vec4=1
 uuid=1
 uuid-null=1
-size=1016
+size=1048
 == count, plain ==
 string=1
 string-empty=1
@@ -61,7 +61,7 @@ vec3=1
 vec4=1
 uuid=1
 uuid-null=1
-size=852
+size=884
 == buffer 8, names ==
 string=1
 string-empty=1

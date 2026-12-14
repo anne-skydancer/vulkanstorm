@@ -62,22 +62,6 @@
   string  ok=1 len=3 [+42]
   binary  ok=0 size=0 cccccccccccccccc
   fixed   ok=0 cccccccccccccccc
-<<-42>> names=0
-  u8      ok=1 214
-  u16     ok=1 65494
-  s16     ok=1 -42
-  u32     ok=1 4294967254
-  s32     ok=1 -42
-  f32     ok=1 c2280000
-  vec2    ok=1 c2280000 429c0000
-  vec3    ok=1 c2280000 429c0000 429e0000
-  vec4    ok=1 c2280000 429c0000 429e0000 42a00000
-  color4  ok=1 c2280000 429c0000 429e0000 42a00000
-  color4u ok=1 214 0 0 0
-  uuid    ok=1 00000000-0000-0000-0000-000000000000
-  string  ok=1 len=3 [-42]
-  binary  ok=0 size=0 cccccccccccccccc
-  fixed   ok=0 cccccccccccccccc
 <<-0>> names=0
   u8      ok=1 0
   u16     ok=1 0
@@ -238,38 +222,6 @@
   string  ok=1 len=5 [65536]
   binary  ok=0 size=0 cccccccccccccccc
   fixed   ok=0 cccccccccccccccc
-<<-32768>> names=0
-  u8      ok=1 0
-  u16     ok=1 32768
-  s16     ok=1 -32768
-  u32     ok=1 4294934528
-  s32     ok=1 -32768
-  f32     ok=1 c7000000
-  vec2    ok=1 c7000000 429c0000
-  vec3    ok=1 c7000000 429c0000 429e0000
-  vec4    ok=1 c7000000 429c0000 429e0000 42a00000
-  color4  ok=1 c7000000 429c0000 429e0000 42a00000
-  color4u ok=1 0 0 0 0
-  uuid    ok=1 00000000-0000-0000-0000-000000000000
-  string  ok=1 len=6 [-32768]
-  binary  ok=0 size=0 cccccccccccccccc
-  fixed   ok=0 cccccccccccccccc
-<<-32769>> names=0
-  u8      ok=1 255
-  u16     ok=1 32767
-  s16     ok=1 32767
-  u32     ok=1 4294934527
-  s32     ok=1 -32769
-  f32     ok=1 c7000100
-  vec2    ok=1 c7000100 429c0000
-  vec3    ok=1 c7000100 429c0000 429e0000
-  vec4    ok=1 c7000100 429c0000 429e0000 42a00000
-  color4  ok=1 c7000100 429c0000 429e0000 42a00000
-  color4u ok=1 255 0 0 0
-  uuid    ok=1 00000000-0000-0000-0000-000000000000
-  string  ok=1 len=6 [-32769]
-  binary  ok=0 size=0 cccccccccccccccc
-  fixed   ok=0 cccccccccccccccc
 <<2147483647>> names=0
   u8      ok=1 255
   u16     ok=1 65535
@@ -284,22 +236,6 @@
   color4u ok=1 255 0 0 0
   uuid    ok=1 00000000-0000-0000-0000-000000000000
   string  ok=1 len=10 [2147483647]
-  binary  ok=0 size=0 cccccccccccccccc
-  fixed   ok=0 cccccccccccccccc
-<<-1>> names=0
-  u8      ok=1 255
-  u16     ok=1 65535
-  s16     ok=1 -1
-  u32     ok=1 4294967295
-  s32     ok=1 -1
-  f32     ok=1 bf800000
-  vec2    ok=1 bf800000 429c0000
-  vec3    ok=1 bf800000 429c0000 429e0000
-  vec4    ok=1 bf800000 429c0000 429e0000 42a00000
-  color4  ok=1 bf800000 429c0000 429e0000 42a00000
-  color4u ok=1 255 0 0 0
-  uuid    ok=1 00000000-0000-0000-0000-000000000000
-  string  ok=1 len=2 [-1]
   binary  ok=0 size=0 cccccccccccccccc
   fixed   ok=0 cccccccccccccccc
 <<1e3>> names=0
@@ -412,22 +348,6 @@
   color4u ok=1 1 0 0 0
   uuid    ok=1 00000000-0000-0000-0000-000000000000
   string  ok=1 len=3 [1,5]
-  binary  ok=0 size=0 cccccccccccccccc
-  fixed   ok=0 cccccccccccccccc
-<<1e400>> names=0
-  u8      ok=1 1
-  u16     ok=1 1
-  s16     ok=1 1
-  u32     ok=1 1
-  s32     ok=1 1
-  f32     ok=1 7f800000
-  vec2    ok=1 7f800000 429c0000
-  vec3    ok=1 7f800000 429c0000 429e0000
-  vec4    ok=1 7f800000 429c0000 429e0000 42a00000
-  color4  ok=1 7f800000 429c0000 429e0000 42a00000
-  color4u ok=1 1 0 0 0
-  uuid    ok=1 00000000-0000-0000-0000-000000000000
-  string  ok=1 len=5 [1e400]
   binary  ok=0 size=0 cccccccccccccccc
   fixed   ok=0 cccccccccccccccc
 <<1.5 2.5>> names=0

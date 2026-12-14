@@ -48,8 +48,6 @@ const S32 DP_BUFSIZE = 512;
 // the values the reader began with and the unpack succeeds. The count of fields read is
 // therefore kept in a local and not acted on.
 
-static char DUMMY_BUFFER[128]; /*Flawfinder: ignore*/
-
 LLDataPacker::LLDataPacker() = default;
 
 //virtual
@@ -871,9 +869,8 @@ bool LLDataPackerAsciiBuffer::packBinaryData(const U8 *value, S32 size, const ch
     }
     else
     {
-        // why +10 ?? XXXCHECK
-        numCopied = 10 + 1; // size plus newline
-        numCopied += size;
+        // what the writing branch writes: "%010d " (11 characters), "%02x " for each byte, and the newline
+        numCopied = 11 + 3 * llmax(size, 0) + 1;
         advance(numCopied);
     }
 
@@ -961,7 +958,8 @@ bool LLDataPackerAsciiBuffer::packBinaryDataFixed(const U8 *value, S32 size, con
     }
     else
     {
-        int numCopied = 2 * size + 1; //hex bytes plus newline
+        // what the writing branch writes: "%02x " for each byte, and the newline
+        const int numCopied = 3 * llmax(size, 0) + 1;
         advance(numCopied);
     }
     return success;
@@ -999,7 +997,7 @@ bool LLDataPackerAsciiBuffer::packU8(const U8 value, const char *name)
     else
     {
         // just do the write to a temp buffer to get the length
-        numCopied = snprintf(DUMMY_BUFFER, sizeof(DUMMY_BUFFER), "%d\n", value);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%d\n", value);    /* Flawfinder: ignore */
     }
 
     // snprintf returns number of bytes that would have been written
@@ -1046,7 +1044,7 @@ bool LLDataPackerAsciiBuffer::packU16(const U16 value, const char *name)
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER, sizeof(DUMMY_BUFFER), "%d\n", value);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%d\n", value);    /* Flawfinder: ignore */
     }
 
     // snprintf returns number of bytes that would have been written
@@ -1093,7 +1091,7 @@ bool LLDataPackerAsciiBuffer::packS16(const S16 value, const char *name)
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER, sizeof(DUMMY_BUFFER), "%d\n", value); /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%d\n", value); /* Flawfinder: ignore */
     }
 
     // snprintf returns number of bytes that would have been written
@@ -1140,7 +1138,7 @@ bool LLDataPackerAsciiBuffer::packU32(const U32 value, const char *name)
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER, sizeof(DUMMY_BUFFER), "%u\n", value);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%u\n", value);    /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1184,7 +1182,7 @@ bool LLDataPackerAsciiBuffer::packS32(const S32 value, const char *name)
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER, sizeof(DUMMY_BUFFER), "%d\n", value);        /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%d\n", value);        /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1228,7 +1226,7 @@ bool LLDataPackerAsciiBuffer::packF32(const F32 value, const char *name)
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER, sizeof(DUMMY_BUFFER), "%f\n", value);        /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%f\n", value);        /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1272,7 +1270,7 @@ bool LLDataPackerAsciiBuffer::packColor4(const LLColor4 &value, const char *name
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER,sizeof(DUMMY_BUFFER),"%f %f %f %f\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%f %f %f %f\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);    /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1315,7 +1313,7 @@ bool LLDataPackerAsciiBuffer::packColor4U(const LLColor4U &value, const char *na
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER,sizeof(DUMMY_BUFFER),"%d %d %d %d\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%d %d %d %d\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);    /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1365,7 +1363,7 @@ bool LLDataPackerAsciiBuffer::packVector2(const LLVector2 &value, const char *na
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER,sizeof(DUMMY_BUFFER),"%f %f\n", value.mV[0], value.mV[1]);        /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%f %f\n", value.mV[0], value.mV[1]);        /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1409,7 +1407,7 @@ bool LLDataPackerAsciiBuffer::packVector3(const LLVector3 &value, const char *na
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER,sizeof(DUMMY_BUFFER),"%f %f %f\n", value.mV[0], value.mV[1], value.mV[2]);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%f %f %f\n", value.mV[0], value.mV[1], value.mV[2]);    /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1452,7 +1450,7 @@ bool LLDataPackerAsciiBuffer::packVector4(const LLVector4 &value, const char *na
     }
     else
     {
-        numCopied = snprintf(DUMMY_BUFFER,sizeof(DUMMY_BUFFER),"%f %f %f %f\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);    /* Flawfinder: ignore */
+        numCopied = snprintf(nullptr, 0, "%f %f %f %f\n", value.mV[0], value.mV[1], value.mV[2], value.mV[3]);    /* Flawfinder: ignore */
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
@@ -1491,15 +1489,15 @@ bool LLDataPackerAsciiBuffer::packUUID(const LLUUID &value, const char *name)
     writeIndentedName(name);
 
     int numCopied = 0;
+    std::string tmp_str;
+    value.toString(tmp_str);
     if (mWriteEnabled)
     {
-        std::string tmp_str;
-        value.toString(tmp_str);
         numCopied = snprintf(mCurBufferp,getBufferSize()-getCurrentSize(),"%s\n", tmp_str.c_str()); /* Flawfinder: ignore */
     }
     else
     {
-        numCopied = 64 + 1; // UUID + newline
+        numCopied = (S32)tmp_str.length() + 1; // UUID + newline
     }
     // snprintf returns number of bytes that would have been written
     // had the output not being truncated. In that case, it will
