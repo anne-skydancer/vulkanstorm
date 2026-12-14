@@ -202,6 +202,14 @@ void LLTexUnit::bindFast(LLTexture* texture)
         mHasMipMaps = gl_tex->mHasMipMaps;
         return;
     }
+    if (glBindTextureUnit && texname != 0 && !gl_tex->mTexOptionsDirty)
+    {
+        glBindTextureUnit(mIndex, texname);
+        mCurrTexture = texname;
+        mCurrTexType = target;
+        mHasMipMaps = gl_tex->mHasMipMaps;
+        return;
+    }
     if (gGL.mCurrTextureUnitIndex != mIndex)
     {
         glActiveTexture(GL_TEXTURE0 + mIndex);
@@ -319,22 +327,34 @@ bool LLTexUnit::bind(LLImageGL* texture, bool for_rendering, bool forceBind, S32
     {
         gGL.flush();
         stop_glerror();
-        activate();
-        stop_glerror();
-        enable(texture->getTarget());
-        stop_glerror();
-        mCurrTexture = texname;
-        glBindTexture(sGLTextureType[texture->getTarget()], mCurrTexture);
-        stop_glerror();
-        texture->updateBindStats();
-        mHasMipMaps = texture->mHasMipMaps;
-        if (texture->mTexOptionsDirty)
+        if (glBindTextureUnit && !texture->mTexOptionsDirty)
         {
+            mCurrTexType = texture->getTarget();
+            mCurrTexture = texname;
+            glBindTextureUnit(mIndex, texname);
             stop_glerror();
-            texture->mTexOptionsDirty = false;
-            setTextureAddressMode(texture->mAddressMode);
-            setTextureFilteringOption(texture->mFilterOption);
+            texture->updateBindStats();
+            mHasMipMaps = texture->mHasMipMaps;
+        }
+        else
+        {
+            activate();
             stop_glerror();
+            enable(texture->getTarget());
+            stop_glerror();
+            mCurrTexture = texname;
+            glBindTexture(sGLTextureType[texture->getTarget()], mCurrTexture);
+            stop_glerror();
+            texture->updateBindStats();
+            mHasMipMaps = texture->mHasMipMaps;
+            if (texture->mTexOptionsDirty)
+            {
+                stop_glerror();
+                texture->mTexOptionsDirty = false;
+                setTextureAddressMode(texture->mAddressMode);
+                setTextureFilteringOption(texture->mFilterOption);
+                stop_glerror();
+            }
         }
     }
 
