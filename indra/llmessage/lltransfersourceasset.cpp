@@ -35,9 +35,7 @@
 #include "llfilesystem.h"
 
 LLTransferSourceAsset::LLTransferSourceAsset(const LLUUID &request_id, const F32 priority) :
-    LLTransferSource(LLTST_ASSET, request_id, priority),
-    mGotResponse(false),
-    mCurPos(0)
+    LLTransferSource(LLTST_ASSET, request_id, priority)
 {
 }
 
@@ -219,9 +217,7 @@ void LLTransferSourceAsset::responderCallback(const LLUUID& uuid, LLAssetType::E
 
 
 LLTransferSourceParamsAsset::LLTransferSourceParamsAsset()
-    : LLTransferSourceParams(LLTST_ASSET),
-
-      mAssetType(LLAssetType::AT_NONE)
+    : LLTransferSourceParams(LLTST_ASSET)
 {
 }
 

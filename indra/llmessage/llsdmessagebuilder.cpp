@@ -42,9 +42,7 @@
 LLSDMessageBuilder::LLSDMessageBuilder() :
     mCurrentMessage(LLSD::emptyMap()),
     mCurrentMessageName(""),
-    mCurrentBlockName(""),
-    mbSBuilt(false),
-    mbSClear(true)
+    mCurrentBlockName("")
 {
 }
 

@@ -333,11 +333,11 @@ protected:
     };
 
     // instance data
-    EState mState;
-    bool mRebuildPollset;
+    EState mState{LLPumpIO::NORMAL};
+    bool mRebuildPollset{false};
     apr_pollset_t* mPollset{nullptr};
-    S32 mPollsetClientID;
-    S32 mNextLock;
+    S32 mPollsetClientID{0};
+    S32 mNextLock{0};
     std::set<S32> mClearLocks;
 
     // This is the pump's runnable scheduler used for handling
@@ -353,10 +353,10 @@ protected:
         void adjustTimeoutSeconds(F32 delta);
 
         // basic member data
-        bool mInit;
-        bool mEOS;
-        bool mHasCurlRequest;
-        S32 mLock;
+        bool mInit{false};
+        bool mEOS{false};
+        bool mHasCurlRequest{false};
+        S32 mLock{0};
         LLFrameTimer mTimer;
         links_t::iterator mHead;
         links_t mChainLinks;
@@ -388,7 +388,7 @@ protected:
     // memory allocator for pollsets & mutexes.
     apr_pool_t* mPool{nullptr};
     apr_pool_t* mCurrentPool{nullptr};
-    S32 mCurrentPoolReallocCount;
+    S32 mCurrentPoolReallocCount{0};
 
 protected:
     void initialize(apr_pool_t* pool);

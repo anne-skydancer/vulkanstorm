@@ -58,11 +58,7 @@ LLAvatarName::LLAvatarName()
 :   mUsername(),
     mDisplayName(),
     mLegacyFirstName(),
-    mLegacyLastName(),
-    mIsDisplayNameDefault(false),
-    mIsTemporaryName(false),
-    mExpires(F64_MAX),
-    mNextUpdate(0.0)
+    mLegacyLastName()
 { }
 
 bool LLAvatarName::operator<(const LLAvatarName& rhs) const

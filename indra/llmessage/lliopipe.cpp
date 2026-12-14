@@ -65,10 +65,7 @@ void pump_debug(const char *file, S32 line)
 /**
  * LLIOPipe
  */
-LLIOPipe::LLIOPipe() :
-    mReferenceCount(0)
-{
-}
+LLIOPipe::LLIOPipe() = default;
 
 LLIOPipe::~LLIOPipe() = default;
 

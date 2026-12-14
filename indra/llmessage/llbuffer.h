@@ -616,7 +616,7 @@ protected:
         std::vector<LLSegment>& segments);
 
 protected:
-    S32 mNextBaseChannel;
+    S32 mNextBaseChannel{0};
     buffer_list_t mBuffers;
     segment_list_t mSegments;
     LLMutex* mMutexp{nullptr};

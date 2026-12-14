@@ -690,7 +690,7 @@ private:
     LLCore::HttpRequest::policy_t   mPolicyId;
     S32                             mLLSDMaxDepth = -1; // <Vulkanstorm/>
 
-    LLCore::HttpHandle              mYieldingHandle;
+    LLCore::HttpHandle              mYieldingHandle{LLCORE_HTTP_HANDLE_INVALID};
     LLCore::HttpRequest::wptr_t     mWeakRequest;
     HttpCoroHandler::wptr_t         mWeakHandler;
 };

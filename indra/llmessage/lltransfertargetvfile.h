@@ -57,11 +57,11 @@ protected:
     bool unpackParams(LLDataPacker& dp);
 
     LLUUID              mAssetID;
-    LLAssetType::EType  mAssetType;
+    LLAssetType::EType  mAssetType{LLAssetType::AT_NONE};
 
     LLTTVFCompleteCallback  mCompleteCallback{nullptr};
     LLBaseDownloadRequest*  mRequestDatap{nullptr};
-    S32                     mErrCode;
+    S32                     mErrCode{0};
 };
 
 
@@ -86,7 +86,7 @@ protected:
 
     LLTransferTargetParamsVFile mParams;
 
-    bool mNeedsCreate;
+    bool mNeedsCreate{true};
     LLUUID mTempID;
 };
 

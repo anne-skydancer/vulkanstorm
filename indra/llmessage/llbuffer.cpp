@@ -217,10 +217,7 @@ void LLHeapBuffer::allocate(S32 size)
 /**
  * LLBufferArray
  */
-LLBufferArray::LLBufferArray() :
-    mNextBaseChannel(0)
-{
-}
+LLBufferArray::LLBufferArray() = default;
 
 LLBufferArray::~LLBufferArray()
 {

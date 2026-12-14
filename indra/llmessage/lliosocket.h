@@ -184,7 +184,7 @@ protected:
     apr_pool_t* mPool;
 
     // The port if we know it.
-    U16 mPort;
+    U16 mPort{PORT_INVALID};
 
     //EType mType;
 };
@@ -235,7 +235,7 @@ protected:
 protected:
     LLSocket::ptr_t mSource;
     std::vector<U8> mBuffer;
-    bool mInitialized;
+    bool mInitialized{false};
 };
 
 /**
@@ -281,7 +281,7 @@ protected:
 protected:
     LLSocket::ptr_t mDestination;
     U8* mLastWritten{nullptr};
-    bool mInitialized;
+    bool mInitialized{false};
 };
 
 /**
@@ -341,7 +341,7 @@ protected:
     apr_pool_t* mPool;
     socket_t mListenSocket;
     factory_t mReactor;
-    bool mInitialized;
+    bool mInitialized{false};
     F32 mResponseTimeout;
 };
 

@@ -337,10 +337,10 @@ private:
     LLHost mHTTPProxy;
 
     // Currently selected HTTP proxy type. Can be web or socks.
-    LLHttpProxyType mProxyType;
+    LLHttpProxyType mProxyType{LLPROXY_SOCKS};
 
     // SOCKS 5 selected authentication method.
-    LLSocks5AuthType mAuthMethodSelected;
+    LLSocks5AuthType mAuthMethodSelected{METHOD_NOAUTH};
 
     // SOCKS 5 username
     std::string mSocksUsername;

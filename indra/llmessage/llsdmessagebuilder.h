@@ -119,8 +119,8 @@ private:
     LLSD* mCurrentBlock{nullptr};
     std::string mCurrentMessageName;
     std::string mCurrentBlockName;
-    bool mbSBuilt;
-    bool mbSClear;
+    bool mbSBuilt{false};
+    bool mbSClear{true};
 };
 
 #endif // LL_LLSDMESSAGEBUILDER_H

@@ -53,8 +53,6 @@ LLProxy::LLProxy():
         mUDPProxy(),
         mTCPProxy(),
         mHTTPProxy(),
-        mProxyType(LLPROXY_SOCKS),
-        mAuthMethodSelected(METHOD_NOAUTH),
         mSocksUsername(),
         mSocksPassword()
 {}

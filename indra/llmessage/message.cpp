@@ -211,9 +211,7 @@ LLMessageSystem::LLMessageSystem(const std::string& filename, U32 port,
                                  S32 version_patch,
                                  bool failure_is_fatal,
                                  const F32 circuit_heartbeat_interval, const F32 circuit_timeout) :
-    mCircuitInfo(F32Seconds(circuit_heartbeat_interval), F32Seconds(circuit_timeout)),
-    mLastMessageFromTrustedMessageService(false)
-    ,mIsInSecondLife(true) // <FS:Ansariel> Restore original LLMessageSystem HTTP options for OpenSim
+    mCircuitInfo(F32Seconds(circuit_heartbeat_interval), F32Seconds(circuit_timeout))
 {
     init();
 

@@ -159,11 +159,6 @@ struct ll_delete_apr_pollset_fd_client_data
  * LLPumpIO
  */
 LLPumpIO::LLPumpIO(apr_pool_t* pool) :
-    mState(LLPumpIO::NORMAL),
-    mRebuildPollset(false),
-    mPollsetClientID(0),
-    mNextLock(0),
-    mCurrentPoolReallocCount(0),
     mCurrentChain(mRunningChains.end())
 {
     mCurrentChain = mRunningChains.end();
@@ -1109,11 +1104,7 @@ bool LLPumpIO::handleChainError(
  * LLPumpIO::LLChainInfo
  */
 
-LLPumpIO::LLChainInfo::LLChainInfo() :
-    mInit(false),
-    mLock(0),
-    mEOS(false),
-    mHasCurlRequest(false)
+LLPumpIO::LLChainInfo::LLChainInfo()
 {
     mTimer.setTimerExpirySec(DEFAULT_CHAIN_EXPIRY_SECS);
 }

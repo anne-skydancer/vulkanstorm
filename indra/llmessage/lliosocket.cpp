@@ -247,8 +247,7 @@ bool LLSocket::blockingConnect(const LLHost& host)
 
 LLSocket::LLSocket(apr_socket_t* socket, apr_pool_t* pool) :
     mSocket(socket),
-    mPool(pool),
-    mPort(PORT_INVALID)
+    mPool(pool)
 {
     ll_debug_socket("Constructing wholely formed socket", mSocket);
 }
@@ -298,8 +297,7 @@ void LLSocket::setNonBlocking()
 ///
 
 LLIOSocketReader::LLIOSocketReader(LLSocket::ptr_t socket) :
-    mSource(std::move(socket)),
-    mInitialized(false)
+    mSource(std::move(socket))
 {
 }
 
@@ -392,8 +390,7 @@ LLIOPipe::EStatus LLIOSocketReader::process_impl(
 ///
 
 LLIOSocketWriter::LLIOSocketWriter(LLSocket::ptr_t socket) :
-    mDestination(std::move(socket)),
-    mInitialized(false)
+    mDestination(std::move(socket))
 {
 }
 
@@ -539,7 +536,6 @@ LLIOServerSocket::LLIOServerSocket(
     mPool(pool),
     mListenSocket(std::move(listener)),
     mReactor(std::move(factory)),
-    mInitialized(false),
     mResponseTimeout(DEFAULT_CHAIN_EXPIRY_SECS)
 {
 }

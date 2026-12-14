@@ -45,7 +45,7 @@ public:
 protected:
     std::string mFilename;
     // ONLY DELETE THINGS OFF THE SIM IF THE FILENAME BEGINS IN 'TEMP'
-    bool mDeleteOnCompletion;
+    bool mDeleteOnCompletion{false};
 };
 
 class LLTransferSourceFile : public LLTransferSource

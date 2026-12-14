@@ -61,10 +61,7 @@ class LLHTTPPipe : public LLIOPipe
 public:
     LLHTTPPipe(const LLHTTPNode& node)
         : mNode(node),
-          mResponse(nullptr),
-          mState(STATE_INVOKE),
-          mChainLock(0),
-          mStatusCode(0)
+          mResponse(nullptr)
         { }
     ~LLHTTPPipe() override
     {
@@ -118,16 +115,16 @@ private:
         STATE_EXTENDED_RESULT,
         STATE_EXTENDED_LLSD_RESULT
     };
-    State mState;
+    State mState{STATE_INVOKE};
 
-    S32 mChainLock;
+    S32 mChainLock{0};
     LLPumpIO* mLockedPump{nullptr};
 
     void lockChain(LLPumpIO*);
     void unlockChain();
 
     LLSD mResult;
-    S32 mStatusCode;
+    S32 mStatusCode{0};
     std::string mStatusMessage;
     LLSD mHeaders;
 };
@@ -416,7 +413,7 @@ void LLHTTPPipe::unlockChain()
 class LLHTTPResponseHeader : public LLIOPipe
 {
 public:
-    LLHTTPResponseHeader() : mCode(0) {}
+    LLHTTPResponseHeader() = default;
     ~LLHTTPResponseHeader() override = default;
 
 protected:
@@ -435,7 +432,7 @@ protected:
     //@}
 
 protected:
-    S32 mCode;
+    S32 mCode{0};
 };
 
 
@@ -575,14 +572,14 @@ protected:
     };
 
     LLSD mBuildContext;
-    EState mState;
+    EState mState{STATE_NOTHING};
     U8* mLastRead{nullptr};
     std::string mVerb;
     std::string mAbsPathAndQuery;
     std::string mPath;
     std::string mQuery;
     std::string mVersion;
-    S32 mContentLength;
+    S32 mContentLength{0};
     LLSD mHeaders;
 
     // handle the urls
@@ -591,8 +588,6 @@ protected:
 
 LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, LLSD ctx) :
     mBuildContext(std::move(ctx)),
-    mState(STATE_NOTHING),
-    mContentLength(0),
     mRootNode(tree)
 {
 }

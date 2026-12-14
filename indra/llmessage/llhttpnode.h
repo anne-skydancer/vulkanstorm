@@ -312,14 +312,14 @@ public:
 
     void print(std::ostream& out) const;
 
-    S32 mCode;
+    S32 mCode{0};
     std::string mMessage;
 
 protected:
     ~LLSimpleResponse() override;
 
 private:
-        LLSimpleResponse() : mCode(0) {} // Must be accessed through LLPointer.
+        LLSimpleResponse() = default; // Must be accessed through LLPointer.
 };
 
 std::ostream& operator<<(std::ostream& out, const LLSimpleResponse& resp);

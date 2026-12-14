@@ -77,7 +77,7 @@ protected:
 class LLMsgBlkData
 {
 public:
-        LLMsgBlkData(const char *name, S32 blocknum) : mBlockNumber(blocknum), mTotalSize(-1)
+        LLMsgBlkData(const char *name, S32 blocknum) : mBlockNumber(blocknum)
     {
         mName = (char *)name;
     }
@@ -106,13 +106,13 @@ public:
     using msg_var_data_map_t = LLIndexedVector<LLMsgVarData, const char *, 8>;
     msg_var_data_map_t                  mMemberVarData;
     char                                *mName;
-    S32                                 mTotalSize;
+    S32                                 mTotalSize{-1};
 };
 
 class LLMsgData
 {
 public:
-    LLMsgData(const char *name) : mTotalSize(-1)
+    LLMsgData(const char *name)
     {
         mName = (char *)name;
     }
@@ -133,7 +133,7 @@ public:
     using msg_blk_data_map_t = std::map<char*, LLMsgBlkData*>;
     msg_blk_data_map_t                  mMemberBlocks;
     char                                *mName;
-    S32                                 mTotalSize;
+    S32                                 mTotalSize{-1};
 };
 
 // LLMessage* classes store the template of messages
@@ -180,7 +180,7 @@ using EMsgBlockType = enum e_message_block_type
 class LLMessageBlock
 {
 public:
-    LLMessageBlock(const char *name, EMsgBlockType type, S32 number = 1) : mType(type), mNumber(number), mTotalSize(0)
+    LLMessageBlock(const char *name, EMsgBlockType type, S32 number = 1) : mType(type), mNumber(number)
     {
         mName = LLMessageStringTable::getInstance()->getString(name);
     }
@@ -232,7 +232,7 @@ public:
     char                                    *mName;
     EMsgBlockType                           mType;
     S32                                     mNumber;
-    S32                                     mTotalSize;
+    S32                                     mTotalSize{0};
 };
 
 
@@ -272,20 +272,7 @@ public:
         :
         //mMemberBlocks(),
         mFrequency(freq),
-        mTrust(MT_NOTRUST),
-        mEncoding(ME_ZEROCODED),
-        mDeprecation(MD_NOTDEPRECATED),
-        mMessageNumber(message_number),
-        mTotalSize(0),
-        mReceiveCount(0),
-        mReceiveBytes(0),
-        mReceiveInvalid(0),
-        mDecodeTimeThisFrame(0.f),
-        mTotalDecoded(0),
-        mTotalDecodeTime(0.f),
-        mMaxDecodeTimePerMsg(0.f),
-        mBanFromTrusted(false),
-        mBanFromUntrusted(false)
+        mMessageNumber(message_number)
     {
         mName = LLMessageStringTable::getInstance()->getString(name);
     }
@@ -410,21 +397,21 @@ public:
     message_block_map_t                     mMemberBlocks;
     char                                    *mName{nullptr};
     EMsgFrequency                           mFrequency;
-    EMsgTrust                               mTrust;
-    EMsgEncoding                            mEncoding;
-    EMsgDeprecation                         mDeprecation;
+    EMsgTrust                               mTrust{MT_NOTRUST};
+    EMsgEncoding                            mEncoding{ME_ZEROCODED};
+    EMsgDeprecation                         mDeprecation{MD_NOTDEPRECATED};
     U32                                     mMessageNumber;
-    S32                                     mTotalSize;
-    U32                                     mReceiveCount;      // how many of this template have been received since last reset
-    U32                                     mReceiveBytes;      // How many bytes received
-    U32                                     mReceiveInvalid;    // How many "invalid" packets
-    F32                                     mDecodeTimeThisFrame;   // Total seconds spent decoding this frame
-    U32                                     mTotalDecoded;      // Total messages successfully decoded
-    F32                                     mTotalDecodeTime;   // Total time successfully decoding messages
-    F32                                     mMaxDecodeTimePerMsg;
+    S32                                     mTotalSize{0};
+    U32                                     mReceiveCount{0};      // how many of this template have been received since last reset
+    U32                                     mReceiveBytes{0};      // How many bytes received
+    U32                                     mReceiveInvalid{0};    // How many "invalid" packets
+    F32                                     mDecodeTimeThisFrame{0.f};   // Total seconds spent decoding this frame
+    U32                                     mTotalDecoded{0};      // Total messages successfully decoded
+    F32                                     mTotalDecodeTime{0.f};   // Total time successfully decoding messages
+    F32                                     mMaxDecodeTimePerMsg{0.f};
 
-    bool                                    mBanFromTrusted;
-    bool                                    mBanFromUntrusted;
+    bool                                    mBanFromTrusted{false};
+    bool                                    mBanFromUntrusted{false};
 
 private:
     // message handler function (this is set by each application)

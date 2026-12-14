@@ -47,7 +47,7 @@ public:
 
 protected:
     LLUUID              mAssetID;
-    LLAssetType::EType  mAssetType;
+    LLAssetType::EType  mAssetType{LLAssetType::AT_NONE};
 };
 
 class LLTransferSourceAsset : public LLTransferSource
@@ -73,9 +73,9 @@ protected:
 
 protected:
     LLTransferSourceParamsAsset mParams;
-    bool mGotResponse;
+    bool mGotResponse{false};
 
-    S32 mCurPos;
+    S32 mCurPos{0};
 };
 
 #endif // LL_LLTRANSFERSOURCEASSET_H

@@ -43,7 +43,6 @@ inline U32  message_hash_my_string(const char *str)
 
 
 LLMessageStringTable::LLMessageStringTable()
-:   mUsed(0)
 {
     for (U32 i = 0; i < MESSAGE_NUMBER_OF_HASH_BUCKETS; i++)
     {

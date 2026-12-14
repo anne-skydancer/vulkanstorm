@@ -75,7 +75,7 @@ class LLMessageStringTable : public LLSingleton<LLMessageStringTable>
 public:
     char *getString(const char *str);
 
-    U32  mUsed;
+    U32  mUsed{0};
     bool mEmpty[MESSAGE_NUMBER_OF_HASH_BUCKETS];
     char mString[MESSAGE_NUMBER_OF_HASH_BUCKETS][MESSAGE_MAX_STRINGS_LENGTH];   /* Flawfinder: ignore */
 };
@@ -936,7 +936,7 @@ private:
     LL::Task<void> sendUntrustedSimulatorMessageCoro(std::string url, std::string message, LLSD body, UntrustedCallback_t callback);
 
 
-    bool mLastMessageFromTrustedMessageService;
+    bool mLastMessageFromTrustedMessageService{false};
 
     // The mCircuitCodes is a map from circuit codes to session
     // ids. This allows us to verify sessions on connect.
@@ -1050,7 +1050,7 @@ private:
     LLCircuitData* findCircuit(const LLHost& host, bool resetPacketId);
 
     // <FS:Ansariel> Restore original LLMessageSystem HTTP options for OpenSim
-    bool mIsInSecondLife;
+    bool mIsInSecondLife{true};
 };
 
 

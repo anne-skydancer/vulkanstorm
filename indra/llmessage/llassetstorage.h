@@ -123,11 +123,11 @@ public:
 
     void    *mUserData{nullptr};
     LLHost  mHost;
-    bool    mIsTemp;
+    bool    mIsTemp{false};
     F64Seconds      mTime;              // Message system time
-    bool    mIsPriority;
-    bool    mDataSentInFirstPacket;
-    bool    mDataIsInCache;
+    bool    mIsPriority{false};
+    bool    mDataSentInFirstPacket{false};
+    bool    mDataIsInCache{false};
 };
 
 class LLAssetRequest : public LLBaseDownloadRequest
@@ -144,11 +144,11 @@ public:
 //  void    (*mUpCallback)(const LLUUID&, void *, S32, LLExtStat);
     void    (*mInfoCallback)(LLAssetInfo *, void *, S32){ nullptr };
 
-    bool    mIsLocal;
-    bool    mIsUserWaiting;     // We don't want to try forever if a user is waiting for a result.
+    bool    mIsLocal{false};
+    bool    mIsUserWaiting{false};     // We don't want to try forever if a user is waiting for a result.
     F64Seconds      mTimeout;           // Amount of time before timing out.
     LLUUID  mRequestingAgentID; // Only valid for uploads from an agent
-    F64 mBytesFetched;
+    F64 mBytesFetched{0};
 
     virtual LLSD getTerseDetails() const;
     virtual LLSD getFullDetails() const;
