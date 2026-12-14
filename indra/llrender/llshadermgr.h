@@ -247,6 +247,7 @@ public:
 
         AVATAR_MATRIX,                      //  "matrixPalette"
         AVATAR_TRANSLATION,                 //  "translationPalette"
+        SKIN_PALETTE_OFFSET,                //  "skin_palette_offset" <Vulkanstorm/> Stage 2a SSBO offset in vec4s
 
         // <FS:CR> Import Vignette from Exodus
         RENDER_VIGNETTE,                    //  "vignette"

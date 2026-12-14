@@ -296,6 +296,7 @@ set(viewer_SOURCE_FILES
     lldrawpoolalpha.cpp
     lldrawpoolavatar.cpp
     lldrawpoolbump.cpp
+    llskinpalettessbo.cpp
     lldrawpoolmaterials.cpp
     lldrawpoolpbropaque.cpp
     lldrawpoolsimple.cpp
@@ -1180,6 +1181,7 @@ set(viewer_HEADER_FILES
     lldrawpoolalpha.h
     lldrawpoolavatar.h
     lldrawpoolbump.h
+    llskinpalettessbo.h
     lldrawpoolmaterials.h
     lldrawpoolpbropaque.h
     lldrawpoolsimple.h

@@ -53,6 +53,7 @@
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "llviewershadermgr.h"
+#include "llskinpalettessbo.h"
 
 S32 LLDrawPool::sNumDrawPools = 0;
 
@@ -662,6 +663,27 @@ bool LLRenderPass::uploadMatrixPalette(LLDrawInfo& params)
     return uploadMatrixPalette(params.mAvatar, params.mSkinInfo);
 }
 
+namespace
+{
+inline void bind_skin_palette_to_shader(const LLVOAvatar::MatrixPaletteCache& mpc, U32 count)
+{
+    LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
+    const S32 offset = LLSkinPaletteSSBO::upload(mpc, count);
+    if (offset >= 0)
+    {
+        shader->uniform1i(LLShaderMgr::SKIN_PALETTE_OFFSET, offset);
+    }
+    else
+    {
+        shader->uniform1i(LLShaderMgr::SKIN_PALETTE_OFFSET, -1);
+        shader->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
+            count,
+            false,
+            (GLfloat*)&(mpc.mGLMp[0]));
+    }
+}
+}
+
 //static
 bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo* skinInfo) // <FS:Beq/> be defensive about UAF with skinInfo during LocalMesh
 {
@@ -680,10 +702,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
         return false;
     }
 
-    LLGLSLShader::sCurBoundShaderPtr->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
-        count,
-        false,
-        (GLfloat*)&(mpc.mGLMp[0]));
+    bind_skin_palette_to_shader(mpc, count);
 
     return true;
 }
@@ -716,10 +735,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
 
     if (!skipLastSkin)
     {
-        LLGLSLShader::sCurBoundShaderPtr->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
-            count,
-            false,
-            (GLfloat*)&(mpc.mGLMp[0]));
+        bind_skin_palette_to_shader(mpc, count);
     }
 
     return !skipLastSkin;
@@ -754,10 +770,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
 
     if (!skipLastSkin)
     {
-        LLGLSLShader::sCurBoundShaderPtr->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
-            count,
-            false,
-            (GLfloat*)&(mpc.mGLMp[0]));
+        bind_skin_palette_to_shader(mpc, count);
     }
 
     return !skipLastSkin;

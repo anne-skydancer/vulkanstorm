@@ -61,6 +61,7 @@
 #include "llscenemonitor.h"
 #include "llsdjson.h"
 #include "llselectmgr.h"
+#include "llskinpalettessbo.h"
 #include "llsky.h"
 #include "llspatialpartition.h"
 #include "llstartup.h"
@@ -1747,6 +1748,7 @@ void swap()
     LL_PROFILE_GPU_ZONE("swap");
     if (gDisplaySwapBuffers)
     {
+        LLSkinPaletteSSBO::endFrame(); // <Vulkanstorm/> Stage 2a: fence skin SSBO slice & advance ring
         gViewerWindow->getWindow()->swapBuffers();
         LLVertexBuffer::topUpNamePool(); // <Vulkanstorm/> refill buffer names between frames, not inside one
     }

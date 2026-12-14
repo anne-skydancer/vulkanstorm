@@ -11405,6 +11405,8 @@ const LLVOAvatar::MatrixPaletteCache& LLVOAvatar::updateSkinInfoMatrixPalette(co
         LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
         entry.mFrame = gFrameCount;
+        entry.mSSBOEpoch = 0;
+        entry.mSSBOOffset = -1;
 
         //build matrix palette
         U32 count = LLSkinningUtil::getMeshJointCount(skin);

@@ -22,14 +22,26 @@
  * $/LicenseInfo$
  */
 
+#if __VERSION__ < 430
+#extension GL_ARB_shader_storage_buffer_object : enable
+#endif
+
 in vec4 weight4;
 
 uniform mat3x4 matrixPalette[MAX_JOINTS_PER_MESH_OBJECT];
 
+// <Vulkanstorm> Stage 2a: per-frame persistent-mapped SSBO (3 vec4s per joint,
+// matching matrixPalette[i][0..2] column-for-column). When skin_palette_offset >= 0,
+// read directly from the SSBO; negative offset falls back to matrixPalette[].
+layout(std430, binding = 0) readonly buffer SkinPaletteBuffer
+{
+    vec4 skin_matrices[];
+};
+uniform int skin_palette_offset = -1;
+// </Vulkanstorm>
+
 mat4 getObjectSkinnedTransform()
 {
-    int i;
-
     vec4 w = fract(weight4);
     vec4 index = floor(weight4);
 
@@ -42,6 +54,34 @@ mat4 getObjectSkinnedTransform()
     int i2 = int(index.y);
     int i3 = int(index.z);
     int i4 = int(index.w);
+
+    if (skin_palette_offset >= 0)
+    {
+        int b1 = skin_palette_offset + i1 * 3;
+        int b2 = skin_palette_offset + i2 * 3;
+        int b3 = skin_palette_offset + i3 * 3;
+        int b4 = skin_palette_offset + i4 * 3;
+
+        vec4 c0 = skin_matrices[b1    ] * w.x
+                + skin_matrices[b2    ] * w.y
+                + skin_matrices[b3    ] * w.z
+                + skin_matrices[b4    ] * w.w;
+        vec4 c1 = skin_matrices[b1 + 1] * w.x
+                + skin_matrices[b2 + 1] * w.y
+                + skin_matrices[b3 + 1] * w.z
+                + skin_matrices[b4 + 1] * w.w;
+        vec4 c2 = skin_matrices[b1 + 2] * w.x
+                + skin_matrices[b2 + 2] * w.y
+                + skin_matrices[b3 + 2] * w.z
+                + skin_matrices[b4 + 2] * w.w;
+
+        mat4 ret;
+        ret[0] = vec4(c0.xyz, 0.0);
+        ret[1] = vec4(c1.xyz, 0.0);
+        ret[2] = vec4(c2.xyz, 0.0);
+        ret[3] = vec4(c0.w, c1.w, c2.w, 1.0);
+        return ret;
+    }
 
     mat3 mat = mat3(matrixPalette[i1])*w.x;
          mat += mat3(matrixPalette[i2])*w.y;

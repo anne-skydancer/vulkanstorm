@@ -960,6 +960,11 @@ public:
         // Float array ready to be sent to GL
         std::vector<F32> mGLMp;
 
+        // <Vulkanstorm> Stage 2a: per-frame SSBO upload cache (epoch + vec4 offset)
+        mutable U64 mSSBOEpoch = 0;
+        mutable S32 mSSBOOffset = -1;
+        // </Vulkanstorm>
+
         MatrixPaletteCache() :
             mFrame(gFrameCount - 1)
         {
