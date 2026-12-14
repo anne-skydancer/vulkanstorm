@@ -28,6 +28,7 @@
 #define LL_LLMESSAGETEMPLATE_H
 
 #include <algorithm>
+#include <vector>
 
 #include "message.h" // TODO: babbage: Remove...
 #include "llstl.h"
@@ -38,30 +39,23 @@
 class LLMsgVarData
 {
 public:
-    LLMsgVarData() : mName(nullptr), mSize(-1), mDataSize(-1), mData(nullptr), mType(MVT_U8)
+    LLMsgVarData() : mName(nullptr), mSize(-1), mDataSize(-1), mType(MVT_U8)
     {
     }
 
-    LLMsgVarData(const char *name, EMsgVariableType type) : mSize(-1), mDataSize(-1), mData(nullptr), mType(type)
+    LLMsgVarData(const char *name, EMsgVariableType type) : mSize(-1), mDataSize(-1), mType(type)
     {
         mName = (char *)name;
     }
 
-    // copy constructor just copies the mData pointer, so only delete mData explicitly
-    ~LLMsgVarData() = default;
-
-    void deleteData()
-    {
-        delete[] mData;
-        mData = nullptr;
-    }
-
+    // The data is owned by the variable: a copy has its own bytes.
     void addData(const void *indata, S32 size, EMsgVariableType type, S32 data_size = -1);
 
     char *getName() const   { return mName; }
     S32 getSize() const     { return mSize; }
-    void *getData()         { return (void*)mData; }
-    const void *getData() const { return (const void*)mData; }
+    // nullptr until data was added, like the bare pointer it replaces (an empty vector may not return nullptr)
+    void *getData()         { return mData.empty() ? nullptr : mData.data(); }
+    const void *getData() const { return mData.empty() ? nullptr : mData.data(); }
     S32 getDataSize() const { return mDataSize; }
     EMsgVariableType getType() const    { return mType; }
 
@@ -70,7 +64,7 @@ protected:
     S32                 mSize;
     S32                 mDataSize;
 
-    U8                  *mData;
+    std::vector<U8>     mData;
     EMsgVariableType    mType;
 };
 
@@ -82,13 +76,7 @@ public:
         mName = (char *)name;
     }
 
-    ~LLMsgBlkData()
-    {
-        for (LLMsgVarData& var_data : mMemberVarData)
-        {
-            var_data.deleteData();
-        }
-    }
+    ~LLMsgBlkData() = default;
 
     void addVariable(const char *name, EMsgVariableType type)
     {

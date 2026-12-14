@@ -294,10 +294,10 @@ public:
     void        setIncludeNames(bool b) { mIncludeNames = b; }
 
     // Include the trailing NULL so it's always a valid string
-    S32         getCurrentSize() const  { return (S32)(mCurBufferp - mBufferp) + 1; }
+    S32         getCurrentSize() const  { return (mBufferp ? (S32)(mCurBufferp - mBufferp) : mCountedSize) + 1; }
 
     S32         getBufferSize() const   { return mBufferSize; }
-    /*virtual*/ void        reset() override                 { mCurBufferp = mBufferp; mWriteEnabled = (mCurBufferp != nullptr); }
+    /*virtual*/ void        reset() override                 { mCurBufferp = mBufferp; mCountedSize = 0; mWriteEnabled = (mCurBufferp != nullptr); }
 
     /*virtual*/ bool        hasNext() const override         { return getCurrentSize() < getBufferSize(); }
 
@@ -312,9 +312,24 @@ protected:
 protected:
     inline bool verifyLength(const S32 data_size, const char *name);
 
+    // Moves past what was written; with no buffer (the counting packer) only the count moves, as a
+    // null pointer must not be offset.
+    void advance(const S32 count)
+    {
+        if (mBufferp)
+        {
+            mCurBufferp += count;
+        }
+        else
+        {
+            mCountedSize += count;
+        }
+    }
+
     char *mBufferp;
     char *mCurBufferp;
     S32 mBufferSize;
+    S32 mCountedSize = 0;   // the packer without a buffer counts the bytes it would write here
     bool mIncludeNames; // useful for debugging, print the name of each field
 };
 
@@ -323,6 +338,7 @@ inline void LLDataPackerAsciiBuffer::freeBuffer()
     delete [] mBufferp;
     mBufferp = mCurBufferp = nullptr;
     mBufferSize = 0;
+    mCountedSize = 0;
     mWriteEnabled = false;
 }
 
@@ -331,6 +347,7 @@ inline void LLDataPackerAsciiBuffer::assignBuffer(char* bufferp, S32 size)
     mBufferp = bufferp;
     mCurBufferp = bufferp;
     mBufferSize = size;
+    mCountedSize = 0;
     mWriteEnabled = true;
 }
 
@@ -346,94 +363,6 @@ inline bool LLDataPackerAsciiBuffer::verifyLength(const S32 data_size, const cha
 
     return true;
 }
-
-class LLDataPackerAsciiFile : public LLDataPacker
-{
-public:
-    LLDataPackerAsciiFile(LLFILE *fp, const S32 indent = 2)
-    :   LLDataPacker(),
-        mIndent(indent),
-        mFP(fp),
-        mOutputStream(nullptr),
-        mInputStream(nullptr)
-    {
-    }
-
-    LLDataPackerAsciiFile(std::ostream& output_stream, const S32 indent = 2)
-    :   LLDataPacker(),
-        mIndent(indent),
-        mFP(nullptr),
-        mOutputStream(&output_stream),
-        mInputStream(nullptr)
-    {
-        mWriteEnabled = true;
-    }
-
-    LLDataPackerAsciiFile(std::istream& input_stream, const S32 indent = 2)
-    :   LLDataPacker(),
-        mIndent(indent),
-        mFP(nullptr),
-        mOutputStream(nullptr),
-        mInputStream(&input_stream)
-    {
-    }
-
-    /*virtual*/ bool        packString(const std::string& value, const char *name) override;
-    /*virtual*/ bool        unpackString(std::string& value, const char *name) override;
-
-    /*virtual*/ bool        packBinaryData(const U8 *value, S32 size, const char *name) override;
-    /*virtual*/ bool        unpackBinaryData(U8 *value, S32 value_size, S32 &out_size, const char *name) override;
-
-    /*virtual*/ bool        packBinaryDataFixed(const U8 *value, S32 size, const char *name) override;
-    /*virtual*/ bool        unpackBinaryDataFixed(U8 *value, S32 size, const char *name) override;
-
-    /*virtual*/ bool        packU8(const U8 value, const char *name) override;
-    /*virtual*/ bool        unpackU8(U8 &value, const char *name) override;
-
-    /*virtual*/ bool        packU16(const U16 value, const char *name) override;
-    /*virtual*/ bool        unpackU16(U16 &value, const char *name) override;
-
-    /*virtual*/ bool        packS16(const S16 value, const char *name) override;
-    /*virtual*/ bool        unpackS16(S16 &value, const char *name) override;
-
-    /*virtual*/ bool        packU32(const U32 value, const char *name) override;
-    /*virtual*/ bool        unpackU32(U32 &value, const char *name) override;
-
-    /*virtual*/ bool        packS32(const S32 value, const char *name) override;
-    /*virtual*/ bool        unpackS32(S32 &value, const char *name) override;
-
-    /*virtual*/ bool        packF32(const F32 value, const char *name) override;
-    /*virtual*/ bool        unpackF32(F32 &value, const char *name) override;
-
-    /*virtual*/ bool        packColor4(const LLColor4 &value, const char *name) override;
-    /*virtual*/ bool        unpackColor4(LLColor4 &value, const char *name) override;
-
-    /*virtual*/ bool        packColor4U(const LLColor4U &value, const char *name) override;
-    /*virtual*/ bool        unpackColor4U(LLColor4U &value, const char *name) override;
-
-    /*virtual*/ bool        packVector2(const LLVector2 &value, const char *name) override;
-    /*virtual*/ bool        unpackVector2(LLVector2 &value, const char *name) override;
-
-    /*virtual*/ bool        packVector3(const LLVector3 &value, const char *name) override;
-    /*virtual*/ bool        unpackVector3(LLVector3 &value, const char *name) override;
-
-    /*virtual*/ bool        packVector4(const LLVector4 &value, const char *name) override;
-    /*virtual*/ bool        unpackVector4(LLVector4 &value, const char *name) override;
-
-    /*virtual*/ bool        packUUID(const LLUUID &value, const char *name) override;
-    /*virtual*/ bool        unpackUUID(LLUUID &value, const char *name) override;
-protected:
-    void writeIndentedName(const char *name);
-    bool getValueStr(const char *name, char *out_value, const S32 value_len);
-
-    /*virtual*/ bool        hasNext() const override         { return true; }
-
-protected:
-    S32 mIndent;
-    LLFILE *mFP;
-    std::ostream* mOutputStream;
-    std::istream* mInputStream;
-};
 
 #endif // LL_LLDATAPACKER
 
