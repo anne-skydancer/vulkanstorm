@@ -140,7 +140,14 @@ vec3 at_eval_sky(vec3 dome_dir, out vec3 sky_vis)
     // Analytic near-sun glow (exact match to skyV.glsl / sf_haze_glow)
     float g = max(1.0 - dot(dome_dir, at_sun_glow_norm), 0.001) * at_glow.x;
     float haze_glow = (1.0 - at_sun_moon_blend) * (pow(g, at_glow.z) + 0.25);
-    vec3 c = clamp((A + B * haze_glow) * 2.0, vec3(0.0), vec3(5.0));
+#if defined(HAS_EMISSIVE)
+    // With RenderHDREnabled off, deferredScreen's emissive attachment is 8-bit GL_RGB, clamping to [0, 1] before srgb_to_linear.
+    float c_max = at_hdr_off > 0 ? 1.0 : 5.0;
+    vec3 c = clamp((A + B * haze_glow) * 2.0, vec3(0.0), vec3(c_max));
+#else
+    // Without HAS_EMISSIVE, skyF wrote into 8-bit GL_RGBA (frag_data[0]), clamping to [0, 1] before srgb_to_linear.
+    vec3 c = clamp((A + B * haze_glow) * 2.0, vec3(0.0), vec3(1.0));
+#endif
     sky_vis = srgb_to_linear(c) * at_sky_hdr_scale;
     if (at_sky_mode == 0)
     {

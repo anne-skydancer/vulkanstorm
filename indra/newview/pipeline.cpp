@@ -10679,8 +10679,13 @@ void LLPipeline::renderDeferredLighting()
                     soften_shader.uniform1i(sAtDesaturateIrr, desaturate_irr ? 1 : 0);
                     soften_shader.uniform1i(sAtHdrOff, (!hdr_on && !gCubeSnapshot) ? 1 : 0);
 
-                    const glm::mat3 view_to_world = glm::mat3(glm::inverse(get_current_modelview()));
-                    soften_shader.uniformMatrix3fv(LLShaderMgr::AT_VIEW_TO_WORLD, 1, GL_FALSE, glm::value_ptr(view_to_world));
+                    const glm::mat4 inv_mv = glm::inverse(get_current_modelview());
+                    const F32 view_to_world[9] = {
+                        inv_mv[0][0], inv_mv[0][1], inv_mv[0][2],
+                        inv_mv[1][0], inv_mv[1][1], inv_mv[1][2],
+                        inv_mv[2][0], inv_mv[2][1], inv_mv[2][2]
+                    };
+                    soften_shader.uniformMatrix3fv(LLShaderMgr::AT_VIEW_TO_WORLD, 1, GL_FALSE, view_to_world);
 
                     F32 sun_glow_norm[3] = { 0.f, 1.f, 0.f };
                     F32 glow_v[3] = { 0.f, 0.f, 0.f };
