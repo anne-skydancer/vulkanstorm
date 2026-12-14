@@ -251,7 +251,7 @@ Not done, as before: `modernize-use-starts-ends-with` and `performance-faster-st
 code), `modernize-use-designated-initializers` (no fix-it), `modernize-deprecated-headers` (no fix-it), the 3
 `use-nullptr`, 20 `use-auto` and 2 `return-braced-init-list` findings in code the fix-it does not reach.
 
-How the numbers moved: 645 - 97 - 67 - 36 - 35 - 24 - 10 - 113 - 46 = 217 (the families' own findings, 428), and the Analysis run counts 212 because five more findings went with them (for example the `use-auto` and trivially-destructible ones), and
+How the numbers moved: 645 - 97 - 67 - 36 - 35 - 24 - 10 - 113 - 46 = 217 (the families' own findings, 428), and the Analysis run counts 212 because five other findings in the same lines went away with the rewrites, and
 the 8 and 2 destructors and constructors the changes exposed were fixed in the same pull request, so no finding is new.
 The `use-auto` count falls by 3 (23 to 20) because three loops it named became range-for loops.
 
