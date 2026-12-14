@@ -1,0 +1,70 @@
+<<Name STRING RW SV hello world>>
+  name=[Name] type=[STRING] class=[RW] sendto=[SV] te=1 ce=2 se=3 data=0 viewer=1 print=[Name STRING RW SV hello world] data=[hello world] stream=[hello world]
+<<  Name   STRING   RW   SV   spaced   out  >>
+  name=[Name] type=[STRING] class=[RW] sendto=[SV] te=1 ce=2 se=3 data=0 viewer=1 print=[Name STRING RW SV spaced   out  ] data=[spaced   out  ] stream=[spaced   out  ]
+<<Foo F32 R S 1.5>>
+  name=[Foo] type=[F32] class=[R] sendto=[S] te=2 ce=1 se=1 data=0 viewer=0 print=[Foo F32 R S 1.500000] data=[1.500000] stream=[1.5]
+<<Foo F32 R S -2.25e-2>>
+  name=[Foo] type=[F32] class=[R] sendto=[S] te=2 ce=1 se=1 data=0 viewer=0 print=[Foo F32 R S -0.022500] data=[-0.022500] stream=[-0.0225]
+<<bar S32 RW DSV -42>>
+  name=[bar] type=[S32] class=[RW] sendto=[DSV] te=3 ce=2 se=4 data=1 viewer=1 print=[bar S32 RW DSV -42] data=[-42] stream=[-42]
+<<bar S32 RW DSV 17abc>>
+  name=[bar] type=[S32] class=[RW] sendto=[DSV] te=3 ce=2 se=4 data=1 viewer=1 print=[bar S32 RW DSV 17] data=[17] stream=[17]
+<<v VEC3 RW SIM <1, 2, 3>>>
+  name=[v] type=[VEC3] class=[RW] sendto=[S] te=4 ce=2 se=1 data=0 viewer=0 print=[v VEC3 RW S 1.000000, 2.000000, 3.000000] data=[1.000000, 2.000000, 3.000000] stream=[{ 1, 2, 3 }]
+<<v VEC3 RW S 1.5, 2.5, 3.5>>
+  name=[v] type=[VEC3] class=[RW] sendto=[S] te=4 ce=2 se=1 data=0 viewer=0 print=[v VEC3 RW S 1.500000, 2.500000, 3.500000] data=[1.500000, 2.500000, 3.500000] stream=[{ 1.5, 2.5, 3.5 }]
+<<v VEC3 RW S <1, 2>>>
+  name=[v] type=[VEC3] class=[RW] sendto=[S] te=4 ce=2 se=1 data=0 viewer=0 print=[v VEC3 RW S 1.000000, 2.000000, 0.000000] data=[1.000000, 2.000000, 0.000000] stream=[{ 1, 2, 0 }]
+<<v VEC3 RW S garbage>>
+  name=[v] type=[VEC3] class=[RW] sendto=[S] te=4 ce=2 se=1 data=0 viewer=0 print=[v VEC3 RW S 0.000000, 0.000000, 0.000000] data=[0.000000, 0.000000, 0.000000] stream=[{ 0, 0, 0 }]
+<<v VEC3 RW S <1e30, 2e30, 3e30>>>
+  name=[v] type=[VEC3] class=[RW] sendto=[S] te=4 ce=2 se=1 data=0 viewer=0 print=[v VEC3 RW S 1000000015047466219876688855040.000000, 2000000030094932439753377710080.000000, 2999999894026671207801419726848.000000] data=[1000000015047466219876688855040.000000, 2000000030094932439753377710080.000000, 2999999894026671207801419726848.000000] stream=[{ 1e+30, 2e+30, 3e+30 }]
+<<a ASSET R DS asset-text>>
+  name=[a] type=[ASSET] class=[R] sendto=[DS] te=7 ce=1 se=2 data=1 viewer=0 print=[a ASSET R DS asset-text] data=[asset-text] stream=[asset-text]
+<<u U32 RW S 123>>
+  name=[u] type=[U32] class=[RW] sendto=[S] te=5 ce=2 se=1 data=0 viewer=0 print=[u U32 RW S 123] data=[123] stream=[123]
+<<u64 U64 RW S 12345678901234>>
+  name=[u64] type=[U64] class=[RW] sendto=[S] te=8 ce=2 se=1 data=0 viewer=0 print=[u64 U64 RW S 12345678901234] data=[12345678901234] stream=[12345678901234]
+<<x CAMERA RW S 1>>
+  name=[x] type=[CAMERA] class=[RW] sendto=[S] te=0 ce=2 se=1 data=0 viewer=0
+<<y UNKNOWN RW S 1>>
+  name=[y] type=[UNKNOWN] class=[RW] sendto=[S] te=0 ce=2 se=1 data=0 viewer=0
+<<noclass STRING hello>>
+  name=[noclass] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[noclass STRING RW S hello] data=[hello] stream=[hello]
+<<noclass STRING S hello>>
+  name=[noclass] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[noclass STRING RW S hello] data=[hello] stream=[hello]
+<<noclass STRING DS hello>>
+  name=[noclass] type=[STRING] class=[RW] sendto=[DS] te=1 ce=2 se=2 data=1 viewer=0 print=[noclass STRING RW DS hello] data=[hello] stream=[hello]
+<<onlyname>>
+  name=[onlyname] type=[] class=[RW] sendto=[S] te=0 ce=2 se=1 data=0 viewer=0
+<<name type>>
+  name=[name] type=[type] class=[RW] sendto=[S] te=0 ce=2 se=1 data=0 viewer=0
+<<>>
+  name=[] type=[] class=[RW] sendto=[S] te=0 ce=2 se=1 data=0 viewer=0
+<<   >>
+  name=[] type=[] class=[RW] sendto=[S] te=0 ce=2 se=1 data=0 viewer=0
+<<q STRING R DSV >>
+  name=[q] type=[STRING] class=[R] sendto=[DSV] te=1 ce=1 se=4 data=1 viewer=1 print=[q STRING R DSV ] data=[] stream=[]
+<<q STRING RWX S not-a-class>>
+  name=[q] type=[STRING] class=[RWX] sendto=[S] te=1 ce=0 se=1 data=0 viewer=0 print=[q STRING RWX S not-a-class] data=[not-a-class] stream=[not-a-class]
+<<\x09Tabbed\x09STRING\x09R\x09S\x09tab\x09data>>
+  name=[Tabbed] type=[STRING] class=[R] sendto=[S] te=1 ce=1 se=1 data=0 viewer=0 print=[Tabbed STRING R S tab	data] data=[tab	data] stream=[tab	data]
+<<two\n
+lines STRING RW S one\n
+more>>
+  name=[two] type=[lines] class=[RW] sendto=[S] te=0 ce=2 se=0 data=0 viewer=0
+<<long STRING RW S zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz>>
+  name=[long] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[long STRING RW S zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz] data=[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz] stream=[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]
+<<nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>>
+  name=[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn] type=[nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn] class=[RW] sendto=[S] te=0 ce=2 se=0 data=0 viewer=0
+parts name=[n1] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[n1 STRING RW S text here] data=[text here] stream=[text here]
+parts name=[n2] type=[S32] class=[R] sendto=[DS] te=3 ce=1 se=2 data=1 viewer=0 print=[n2 S32 R DS 9] data=[9] stream=[9]
+three name=[n3] type=[F32] class=[RW] sendto=[SIM]
+set name=[s1] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[s1 STRING RW S second] data=[second] stream=[second]
+set-null name=[s1] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[s1 STRING RW S ] data=[] stream=[]
+assign name=[s2] type=[STRING] class=[RW] sendto=[S] te=1 ce=2 se=1 data=0 viewer=0 print=[s2 STRING RW S third, longer than before] data=[third, longer than before] stream=[third, longer than before]
+set-asset name=[as1] type=[ASSET] class=[RW] sendto=[S] te=7 ce=2 se=1 data=0 viewer=0 print=[as1 ASSET RW S asset two] data=[asset two] stream=[asset two]
+set-asset-null name=[as1] type=[ASSET] class=[RW] sendto=[S] te=7 ce=2 se=1 data=0 viewer=0 print=[as1 ASSET RW S ] data=[] stream=[]
+assign-asset name=[as2] type=[ASSET] class=[RW] sendto=[S] te=7 ce=2 se=1 data=0 viewer=0 print=[as2 ASSET RW S ] data=[] stream=[]
+read-only name=[ro] type=[STRING] class=[R] sendto=[S] te=1 ce=1 se=1 data=0 viewer=0 print=[ro STRING R S keep] data=[keep] stream=[keep]
