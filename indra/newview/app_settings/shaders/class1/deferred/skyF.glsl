@@ -44,6 +44,7 @@ uniform float moon_halo_weight; // <Vulkanstorm/> L3
 uniform float moisture_level;
 uniform float droplet_radius;
 uniform float ice_level;
+uniform int   at_sky_active;    // <Vulkanstorm/> AT2-2: 1 when softenLightF evaluates the sky in float
 
 out vec4 frag_data[4];
 
@@ -404,7 +405,9 @@ void main()
         // the fragment) if the sky wouldn't show up because the clouds
         // are fully opaque.
 
-        color = vary_HazeColor;
+        // <Vulkanstorm> AT2-2: when softenLightF evaluates the sky in float, write only optical halo/rainbow
+        // with coverage alpha 0.0 so sun/moon/clouds accumulate coverage cleanly over it.
+        color = at_sky_active > 0 ? vec3(0.0) : vary_HazeColor;
 
         float  rel_pos_lightnorm = vary_LightNormPosDot;
         float optic_d = rel_pos_lightnorm;
@@ -426,10 +429,9 @@ void main()
         color.rgb *= 2.;
         color.rgb = clamp(color.rgb, vec3(0), vec3(5));
 
-        // <Vulkanstorm> stars and Milky Way, added in linear light: the
-        // lighting pass decodes the sky to linear and scales it by
-        // sky_hdr_scale (softenLightF.glsl); the stars come unscaled
-        if (night_sky_params.x > 0.0)
+        // <Vulkanstorm> stars and Milky Way, added in linear light: when AT2-2 is active, softenLightF
+        // evaluates them in float with physical T extinction; otherwise skyF draws them as before.
+        if (at_sky_active == 0 && night_sky_params.x > 0.0)
         {
             float hdr = max(sky_hdr_scale, 0.01);
             vec3 sky_linear = srgb_to_linear(color.rgb);
@@ -446,11 +448,12 @@ void main()
 
     frag_data[1] = vec4(0);
 
+    float sky_alpha = at_sky_active > 0 ? 0.0 : 1.0;
 #if defined(HAS_EMISSIVE)
-    frag_data[0] = vec4(0);
-    frag_data[3] = vec4(color.rgb, 1.0);
+    frag_data[0] = vec4(0.0, 0.0, 0.0, sky_alpha);
+    frag_data[3] = vec4(color.rgb, sky_alpha);
 #else
-    frag_data[0] = vec4(color.rgb, 1.0);
+    frag_data[0] = vec4(color.rgb, sky_alpha);
 #endif
 }
 

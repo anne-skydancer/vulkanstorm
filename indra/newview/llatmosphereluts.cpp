@@ -83,6 +83,7 @@ const LLStaticHashedString sSkyView("sf_sky_view");
 const LLStaticHashedString sTableA("sf_table_a");
 const LLStaticHashedString sTableB("sf_table_b");
 const LLStaticHashedString sRows("sf_rows");
+const LLStaticHashedString sHazeExtraIrr("sf_haze_extra_irr");
 
 void bind_unit(S32 unit, U32 tex, bool bilinear)
 {
@@ -216,6 +217,8 @@ struct LLAtmosphereLUTs::State
     AL::AtmosphereBlock block = {};
     LLSkyFilter::Inputs inputs;                   // the filter's, as last read where the lists were the main view's
     bool inputs_valid = false;
+    F64 haze_extra_irr = 0.0;                     // Option (a): extra sky irradiance from AT1's haze extinction over base
+    F32 sun_disc_T[3] = { 1.f, 1.f, 1.f };        // physical sun transmittance at the ground (for sunDiscF)
 };
 
 LLAtmosphereLUTs::LLAtmosphereLUTs()
@@ -420,6 +423,7 @@ void LLAtmosphereLUTs::buildCastLight()
     LLGLSLShader& k = gSkyFilterProgram[PASS_K];
     k.bind();
     k.uniform1i(sRows, 3);
+    k.uniform1f(sHazeExtraIrr, (F32)mState->haze_extra_irr);
     bind_unit(3, mRows.getTexture(), false);
     draw_into(mCastLight);
     k.unbind();
@@ -444,11 +448,39 @@ void LLAtmosphereLUTs::build()
     }
 
     updateBlock(false);
+    // Option (a): compute extra horizontal sky irradiance from AT1's extra haze extinction over the clear-day base,
+    // plus physical sun transmittance T(0, mu_sun) for sunDiscF.
+    {
+        static LLCachedControl<bool> hdr(gSavedSettings, "RenderHDREnabled");
+        static LLCachedControl<F32> sunlight_scale(gSavedSettings, "RenderSkySunlightScale", 1.5f);
+        static LLCachedControl<F32> sunlight_hdr_scale(gSavedSettings, "RenderHDRSkySunlightScale", 1.5f);
+        const LLEnvironment& env = LLEnvironment::instance();
+        const LLEnvironment::PrimaryLightState& pl = env.getPrimaryLight();
+        const AL::Vec3 sun_dir = mState->base.lights.dir[0];
+        const F64 mu_sun = sun_dir.z;
+        const AL::Vec3 t_base = mState->base.atm.transmittance(0.0, mu_sun, mState->base.lights.disc_sin[0], 1.0);
+        mState->sun_disc_T[0] = (F32)llclamp(t_base.x, 0.0, 1.0);
+        mState->sun_disc_T[1] = (F32)llclamp(t_base.y, 0.0, 1.0);
+        mState->sun_disc_T[2] = (F32)llclamp(t_base.z, 0.0, 1.0);
+        const AL::Vec3 E_sun = mState->base.lights.E[0];
+        const F64 I_base = LLSkyFilter::lum({ E_sun.x * t_base.x, E_sun.y * t_base.y, E_sun.z * t_base.z });
+        F64 I_at1 = I_base;
+        F64 sun_w = 1.0;
+        if (pl.valid)
+        {
+            const F64 scale = hdr ? (F64)sunlight_hdr_scale : (F64)sunlight_scale;
+            I_at1 = LLSkyFilter::lum({ pl.color.mV[0] * scale, pl.color.mV[1] * scale, pl.color.mV[2] * scale });
+            sun_w = 1.0 - (F64)pl.band_weight;
+        }
+        mState->haze_extra_irr = LLSkyFilter::haze_extra_irradiance(I_base, I_at1, mu_sun, sun_w);
+    }
     static LLCachedControl<S32> steps(gSavedSettings, "RenderAtmosphereSkyViewSteps", 64);
     const uint64_t sky_view_key = combine(mLightKey, (uint64_t)llclamp((S32)steps, 4, 512));
     // A and B follow their inputs exactly (one 1 x SKY_H pass); k, a hemisphere integral, the quantised key (llskyfilter.h)
     const uint64_t filter_key = mState->inputs_valid ? combine(LLSkyFilter::table_key(mState->inputs), 0) : 0;
-    const uint64_t cast_key = mState->inputs_valid ? combine(sky_view_key, LLSkyFilter::inputs_key(mState->inputs)) : 0;
+    LLSkyFilter::KeyHasher haze_hash;
+    haze_hash.scalar(mState->haze_extra_irr);
+    const uint64_t cast_key = mState->inputs_valid ? combine(combine(sky_view_key, LLSkyFilter::inputs_key(mState->inputs)), haze_hash.value()) : 0;
     const bool base = !mBaseBuilt;
     const bool sky_view = base || sky_view_key != mSkyViewKey;
     const bool filter = filter_key != 0 && filter_key != mFilterKey;
@@ -522,4 +554,25 @@ void LLAtmosphereLUTs::ensureTables()
         refreshInputs();
     }
     build();
+}
+
+void LLAtmosphereLUTs::getSkyDrawParams(F32 sun_glow_norm[3], F32 glow[3], F32& sun_moon_blend, F32& sky_hdr_scale, S32& classic_mode) const
+{
+    const LLSkyFilter::Inputs& in = mState->inputs;
+    sun_glow_norm[0] = (F32)in.sun_glow_norm.x;
+    sun_glow_norm[1] = (F32)in.sun_glow_norm.y;
+    sun_glow_norm[2] = (F32)in.sun_glow_norm.z;
+    glow[0] = (F32)in.glow.x;
+    glow[1] = (F32)in.glow.y;
+    glow[2] = (F32)in.glow.z;
+    sun_moon_blend = (F32)in.sun_moon_blend;
+    sky_hdr_scale = (F32)in.sky_hdr_scale;
+    classic_mode = in.classic_mode;
+}
+
+void LLAtmosphereLUTs::getSunDiscTransmittance(F32 out_rgb[3]) const
+{
+    out_rgb[0] = mState->sun_disc_T[0];
+    out_rgb[1] = mState->sun_disc_T[1];
+    out_rgb[2] = mState->sun_disc_T[2];
 }

@@ -2541,6 +2541,9 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         add_common_permutations(&gDeferredSoftenProgram);
         gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("deferred/softenLightV.glsl", GL_VERTEX_SHADER));
         gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("deferred/softenLightF.glsl", GL_FRAGMENT_SHADER));
+        // <Vulkanstorm> stage AT2-2: real night sky evaluated in float in the lighting pass with T extinction
+        gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("windlight/nightSkyF.glsl", GL_FRAGMENT_SHADER));
+        // </Vulkanstorm>
 
         gDeferredSoftenProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
 

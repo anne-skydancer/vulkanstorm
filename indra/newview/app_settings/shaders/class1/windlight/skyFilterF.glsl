@@ -61,6 +61,7 @@ uniform sampler2D sf_sky_view;               // the physical sky (atmosphereTabl
 uniform sampler2D sf_table_a;                // pass 1's columns
 uniform sampler2D sf_table_b;
 uniform sampler2D sf_rows;                   // pass 2's rows
+uniform float sf_haze_extra_irr;             // pass 3: extra horizontal sky irradiance from AT1's haze extinction over the base (Option a)
 
 vec3 srgb_to_linear(vec3 c);
 
@@ -188,8 +189,10 @@ void main()
         irr_p += s.x;
         irr_w += s.y;
     }
-    // both skies cast light (LLSkyFilter::cast_light_defined): the filtered sky some, the physical more than a millionth of it
-    bool defined = !isnan(irr_p) && !isnan(irr_w) && irr_w > SF_IRR_MIN && irr_p > SF_K_MIN * irr_w;
-    frag_data0 = vec4(irr_p, irr_w, defined ? irr_p / irr_w : 0.0, defined ? 1.0 : 0.0);
+    // both skies cast light (LLSkyFilter::cast_light_defined): the filtered sky some, the physical more than a millionth of it.
+    // Option (a): add the scattered part of AT1's extra haze extinction over the base to irr_p; softenLightF applies the smooth night handover.
+    float irr_p_eff = irr_p + max(sf_haze_extra_irr, 0.0);
+    bool defined = !isnan(irr_p_eff) && !isnan(irr_w) && irr_w > SF_IRR_MIN && irr_p_eff > SF_K_MIN * irr_w;
+    frag_data0 = vec4(irr_p_eff, irr_w, defined ? irr_p_eff / irr_w : 0.0, defined ? 1.0 : 0.0);
 #endif
 }

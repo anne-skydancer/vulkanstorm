@@ -564,6 +564,26 @@ int main()
         check(worst < 0.01, "k moves by under 1 % between equal keys through a sunrise", worst);
     }
 
+    // 11. AT2-2: Option (a) extra haze extinction into cast sky light and smooth night handover of k.
+    {
+        // Clear sky (I_at1 == I_base) adds 0; sun below horizon adds 0; foggy sky moves HAZE_SCATTER_FRAC of removed beam into sky.
+        check(haze_extra_irradiance(2.0, 2.0, 0.8, 1.0) == 0.0, "clear sky adds no extra haze sky irradiance");
+        check(haze_extra_irradiance(2.0, 2.5, 0.8, 1.0) == 0.0, "brighter-than-base beam adds no negative haze irradiance");
+        check(haze_extra_irradiance(2.0, 0.1, -0.1, 1.0) == 0.0, "sun below horizon adds no extra haze irradiance");
+        check(haze_extra_irradiance(2.0, 0.1, 0.8, 0.0) == 0.0, "zero sun weight adds no extra haze irradiance");
+        const double fog_extra = haze_extra_irradiance(2.0, 0.2, 0.5, 1.0);
+        check(std::fabs(fog_extra - HAZE_SCATTER_FRAC * 1.8 * 0.5) < 1e-12, "foggy sky moves scattered share of extra extinction to sky", fog_extra);
+        check(0.2 * 0.5 + fog_extra <= 2.0 * 0.5 + 1e-12, "direct + extra sky haze irradiance never exceeds clear-day beam");
+
+        // Smooth night handover: 1.0 when undefined or below K_HANDOVER_LO, exact k above K_HANDOVER_HI, strictly monotonic in between.
+        check(effective_cast_scale(0.0, 1.0) == 1.0, "undefined night cast scale hands over to 1.0");
+        check(effective_cast_scale(1.0, 0.0) == 1.0, "black filtered sky cast scale is 1.0");
+        check(std::fabs(effective_cast_scale(0.5, 1.0) - 0.5) < 1e-12, "daytime cast scale equals physical k = irr_p / irr_w");
+        check(std::fabs(effective_cast_scale(0.5 * K_HANDOVER_LO, 1.0) - 1.0) < 1e-12, "below K_HANDOVER_LO cast scale is 1.0");
+        const double mid = effective_cast_scale(0.5 * (K_HANDOVER_LO + K_HANDOVER_HI), 1.0);
+        check(mid > 0.5 * (K_HANDOVER_LO + K_HANDOVER_HI) && mid < 1.0, "mid-twilight cast scale blends smoothly between k and 1.0", mid);
+    }
+
     if (failures)
     {
         std::printf("llskyfilter_test: %d FAILED\n", failures);
