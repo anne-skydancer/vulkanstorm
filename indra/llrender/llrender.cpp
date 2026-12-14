@@ -327,34 +327,22 @@ bool LLTexUnit::bind(LLImageGL* texture, bool for_rendering, bool forceBind, S32
     {
         gGL.flush();
         stop_glerror();
-        if (glBindTextureUnit && !texture->mTexOptionsDirty)
+        activate();
+        stop_glerror();
+        enable(texture->getTarget());
+        stop_glerror();
+        mCurrTexture = texname;
+        glBindTexture(sGLTextureType[texture->getTarget()], mCurrTexture);
+        stop_glerror();
+        texture->updateBindStats();
+        mHasMipMaps = texture->mHasMipMaps;
+        if (texture->mTexOptionsDirty)
         {
-            mCurrTexType = texture->getTarget();
-            mCurrTexture = texname;
-            glBindTextureUnit(mIndex, texname);
             stop_glerror();
-            texture->updateBindStats();
-            mHasMipMaps = texture->mHasMipMaps;
-        }
-        else
-        {
-            activate();
+            texture->mTexOptionsDirty = false;
+            setTextureAddressMode(texture->mAddressMode);
+            setTextureFilteringOption(texture->mFilterOption);
             stop_glerror();
-            enable(texture->getTarget());
-            stop_glerror();
-            mCurrTexture = texname;
-            glBindTexture(sGLTextureType[texture->getTarget()], mCurrTexture);
-            stop_glerror();
-            texture->updateBindStats();
-            mHasMipMaps = texture->mHasMipMaps;
-            if (texture->mTexOptionsDirty)
-            {
-                stop_glerror();
-                texture->mTexOptionsDirty = false;
-                setTextureAddressMode(texture->mAddressMode);
-                setTextureFilteringOption(texture->mFilterOption);
-                stop_glerror();
-            }
         }
     }
 
