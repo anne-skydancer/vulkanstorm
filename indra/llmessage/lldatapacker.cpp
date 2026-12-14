@@ -716,6 +716,10 @@ bool LLDataPackerBinaryBuffer::unpackUUID(LLUUID &value, const char *name)
 
 const LLDataPackerBinaryBuffer& LLDataPackerBinaryBuffer::operator=(const LLDataPackerBinaryBuffer &a)
 {
+    if (this == &a)
+    {
+        return *this; // memcpy onto itself would be undefined
+    }
     if (a.getBufferSize() > getBufferSize())
     {
         // We've got problems, ack!
