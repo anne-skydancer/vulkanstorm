@@ -9,8 +9,6 @@
    "clang-tidy|bugprone-casting-through-void|indra/llmessage/message.cpp": 3,
    "clang-tidy|bugprone-multi-level-implicit-pointer-conversion|indra/llmessage/llassetstorage.cpp": 1,
    "clang-tidy|bugprone-suspicious-string-compare|indra/llmessage/message.cpp": 1,
-   "clang-tidy|bugprone-unhandled-self-assignment|indra/llmessage/lldatapacker.cpp": 1,
-   "clang-tidy|bugprone-unhandled-self-assignment|indra/llmessage/llnamevalue.cpp": 1,
    "clang-tidy|bugprone-unintended-char-ostream-output|indra/llmessage/lltemplatemessagereader.cpp": 1,
    "clang-tidy|bugprone-unused-local-non-trivial-variable|indra/llmessage/llavatarnamecache.cpp": 1,
    "clang-tidy|clang-analyzer-core.CallAndMessage|indra/llmessage/message.cpp": 1,

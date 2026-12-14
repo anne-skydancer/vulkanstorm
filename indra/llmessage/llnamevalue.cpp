@@ -710,6 +710,10 @@ bool LLNameValue::sendToViewer() const
 
 LLNameValue &LLNameValue::operator=(const LLNameValue &a)
 {
+    if (this == &a)
+    {
+        return *this;
+    }
     if (mType != a.mType)
     {
         return *this;
