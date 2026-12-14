@@ -462,6 +462,15 @@ void LLDrawPoolWLSky::renderStarsDeferred(const LLVector3& camPosLocal) const
     }
     // </Vulkanstorm>
 
+    F32 star_alpha = LLEnvironment::instance().getCurrentSky()->getStarBrightness() / 500.0f;
+
+    // If start_brightness is not set, exit
+    if(star_alpha < 0.001f)
+    {
+        LL_DEBUGS("SKY") << "star_brightness below threshold." << LL_ENDL;
+        return;
+    }
+
     LLGLSPipelineBlendSkyBox gls_sky(true, false);
 
     const bool at2_sky = gPipeline.mAtmosphereLUTs.isBuilt();
@@ -475,16 +484,9 @@ void LLDrawPoolWLSky::renderStarsDeferred(const LLVector3& camPosLocal) const
         gGL.setSceneBlendType(LLRender::BT_ADD_WITH_ALPHA);
     }
 
-    F32 star_alpha = LLEnvironment::instance().getCurrentSky()->getStarBrightness() / 500.0f;
-
-    // If start_brightness is not set, exit
-    if(star_alpha < 0.001f)
-    {
-        LL_DEBUGS("SKY") << "star_brightness below threshold." << LL_ENDL;
-        return;
-    }
-
     gDeferredStarProgram.bind();
+    static const LLStaticHashedString sAtSkyActive("at_sky_active");
+    gDeferredStarProgram.uniform1i(sAtSkyActive, at2_sky ? 1 : 0);
 
     LLViewerTexture* tex_a = gSky.mVOSkyp->getBloomTex();
     LLViewerTexture* tex_b = gSky.mVOSkyp->getBloomTexNext();

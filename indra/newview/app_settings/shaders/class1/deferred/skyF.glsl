@@ -385,6 +385,8 @@ void main()
     vec3 night_dy = dFdy(night_dir);
     float night_pixel = max(max(length(night_dx), length(night_dy)), 1e-6);
     // </Vulkanstorm>
+    vec3 optic_color = vec3(0.0);
+    float sky_alpha = 1.0;
 #ifdef HAS_HDRI
     vec3 frag_coord = vary_position.xyz/vary_position.w;
     if (-frag_coord.x > ((1.0-hdri_split_screen)*2.0-1.0))
@@ -443,12 +445,20 @@ void main()
         }
         // </Vulkanstorm>
 
+        if (at_sky_active > 0)
+        {
+            // Keep zero-coverage halo/rainbow out of the foreground coverage target so overlapping
+            // translucent clouds never divide optical RGB by cloud coverage. Scale by 0.5 into 8-bit spec.rgb.
+            optic_color = color.rgb * 0.5;
+            color = vec3(0.0);
+            sky_alpha = 0.0;
+        }
+
         frag_data[2] = vec4(0.0,0.0,0.0,GBUFFER_FLAG_SKIP_ATMOS);
     }
 
-    frag_data[1] = vec4(0);
+    frag_data[1] = vec4(optic_color, 0.0);
 
-    float sky_alpha = at_sky_active > 0 ? 0.0 : 1.0;
 #if defined(HAS_EMISSIVE)
     frag_data[0] = vec4(0.0, 0.0, 0.0, sky_alpha);
     frag_data[3] = vec4(color.rgb, sky_alpha);

@@ -145,8 +145,10 @@ vec3 at_eval_sky(vec3 dome_dir, out vec3 sky_vis)
     float c_max = at_hdr_off > 0 ? 1.0 : 5.0;
     vec3 c = clamp((A + B * haze_glow) * 2.0, vec3(0.0), vec3(c_max));
 #else
-    // Without HAS_EMISSIVE, skyF wrote into 8-bit GL_RGBA (frag_data[0]), clamping to [0, 1] before srgb_to_linear.
-    vec3 c = clamp((A + B * haze_glow) * 2.0, vec3(0.0), vec3(1.0));
+    // Without HAS_EMISSIVE, skyF wrote into 8-bit GL_RGBA (frag_data[0]) for the main view, clamping to [0, 1] before srgb_to_linear.
+    // Reflection probe captures (at_sky_mode != 0) evaluate in float and must match skyFilterF::sf_look's clamp of 5.0.
+    float c_max = at_sky_mode == 0 ? 1.0 : 5.0;
+    vec3 c = clamp((A + B * haze_glow) * 2.0, vec3(0.0), vec3(c_max));
 #endif
     sky_vis = srgb_to_linear(c) * at_sky_hdr_scale;
     if (at_sky_mode == 0)
@@ -345,11 +347,14 @@ void main()
             vec3 stars_linear = at_sky_mode == 0 ? at_night_sky(sky_world_dir, sky_dx, sky_dy, sky_pixel, sky_vis) : vec3(0.0);
             float cov = clamp(baseColor.a, 0.0, 1.0);
             float fg_scale = at_sky_mode == 0 ? at_sky_hdr_scale : at_sky_hdr_scale * at_cast_scale();
+            // Zero-coverage optical/additive effects (skyF halo/rainbow and legacy starsF) travel in spec.rgb (scaled by 0.5)
+            // so translucent clouds never divide them by cloud coverage.
+            vec3 optic_linear = srgb_to_linear(spec.rgb * 2.0) * fg_scale;
             vec3 fg_linear = cov > 1e-4
                 ? srgb_to_linear(fg_raw / cov) * cov * fg_scale
-                : srgb_to_linear(fg_raw) * fg_scale;
+                : vec3(0.0);
             float cls_inv = classic_mode > 0 ? (1.0 / 1.1) : 1.0;
-            color = (sky_linear + stars_linear * cls_inv) * (1.0 - cov) + fg_linear;
+            color = (sky_linear + optic_linear + stars_linear * cls_inv) * (1.0 - cov) + fg_linear;
         }
         else
         {
