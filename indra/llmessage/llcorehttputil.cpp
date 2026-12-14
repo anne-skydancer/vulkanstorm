@@ -95,7 +95,7 @@ void logMessageFail(const std::string& logAuth, const std::string& url, const st
 class HttpRequestPumper
 {
 public:
-    HttpRequestPumper(const LLCore::HttpRequest::ptr_t &request);
+    HttpRequestPumper(LLCore::HttpRequest::ptr_t request);
     ~HttpRequestPumper();
 
 private:
@@ -701,8 +701,8 @@ LLSD HttpCoroJSONHandler::parseBody(LLCore::HttpResponse *response, bool &succes
 }
 
 //========================================================================
-HttpRequestPumper::HttpRequestPumper(const LLCore::HttpRequest::ptr_t &request) :
-    mHttpRequest(request)
+HttpRequestPumper::HttpRequestPumper(LLCore::HttpRequest::ptr_t request) :
+    mHttpRequest(std::move(request))
 {
     mBoundListener = LLEventPumps::instance().obtain("mainloop").
         listen(LLEventPump::ANONYMOUS, [this](auto && PH1) { return pollRequest(std::forward<decltype(PH1)>(PH1)); });
