@@ -43,20 +43,6 @@ uniform float shadow_local_alpha_cutoff;
 
 void main()
 {
-#if defined(SHADOW_TRANSMITTANCE)
-    // <Vulkanstorm> Tinted translucent shadows (GLTF PBR stained glass & sheer fabrics):
-    // baseColorTexture (sRGB -> linear) * baseColorFactor (linear).
-    vec4 tex = texture(diffuseMap, vary_texcoord0.xy);
-    float alpha = tex.a * vertex_color.a;
-    if (alpha <= 0.02 || alpha >= 0.98)
-    {
-        discard;
-    }
-    vec3 lin = clamp(tex.rgb * vertex_color.rgb, vec3(0.0), vec3(1.0));
-    vec3 absorb = (vec3(1.0) - lin) * 2.4 + vec3(0.35);
-    vec3 trans = exp(-alpha * absorb);
-    frag_color = vec4(trans, gl_FragCoord.z);
-#else
     float alpha = texture(diffuseMap,vary_texcoord0.xy).a;
 
     alpha *= vertex_color.a;
@@ -109,5 +95,4 @@ void main()
     }
 
     frag_color = vec4(1,1,1,1);
-#endif
 }

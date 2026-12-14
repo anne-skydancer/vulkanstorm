@@ -7715,12 +7715,13 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
     const bool use_trans = has_trans
         && gDeferredShadowAlphaTransProgram.isComplete()
         && gDeferredShadowGLTFAlphaTransProgram.isComplete();
-    // classic blend faces: the stock cutoff in Legacy, 0.05 under Stochastic without transmittance map,
-    // or 0.98 (opaque-only depth) when the transmittance pass handles translucent fragments (< 0.98).
-    const F32 blend_minimum_alpha = use_trans
-        ? SHADOW_BLEND_SOLID_ALPHA
-        : (RenderShadowMethod == LLShadowMethod::STOCHASTIC ? SHADOW_BLEND_MIN_ALPHA_STOCHASTIC : ALPHA_BLEND_CUTOFF);
-    const F32 gltf_minimum_alpha = use_trans ? SHADOW_BLEND_SOLID_ALPHA : ALPHA_BLEND_CUTOFF;
+    // classic blend faces: the stock cutoff in Legacy, 0.05 under Stochastic (Legacy behaviour is unchanged)
+    F32 blend_minimum_alpha = RenderShadowMethod == LLShadowMethod::STOCHASTIC ? SHADOW_BLEND_MIN_ALPHA_STOCHASTIC : ALPHA_BLEND_CUTOFF;
+    // When the transmittance pass handles translucent fragments (< 0.98), Pass 1 writes opaque depth only (>= 0.98).
+    if (use_trans)
+    {
+        blend_minimum_alpha = SHADOW_BLEND_SOLID_ALPHA;
+    }
     // for gDeferredShadowAlphaMaskProgram
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
@@ -7751,7 +7752,11 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
                 gDeferredShadowGLTFAlphaBlendProgram.bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
-                LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(gltf_minimum_alpha);
+                LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+                if (use_trans)
+                {
+                    LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(SHADOW_BLEND_SOLID_ALPHA);
+                }
                 LLRenderPass::pushRiggedGLTFBatch(*pparams, lastAvatarGLTF, lastMeshIdGLTF, skipLastSkinGLTF);
             }
             else
@@ -7774,7 +7779,11 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
                 gDeferredShadowGLTFAlphaBlendProgram.bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
-                LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(gltf_minimum_alpha);
+                LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+                if (use_trans)
+                {
+                    LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(SHADOW_BLEND_SOLID_ALPHA);
+                }
                 LLRenderPass::pushGLTFBatch(*pparams);
             }
             else

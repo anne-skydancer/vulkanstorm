@@ -2754,9 +2754,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredShadowAlphaTransProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
         gDeferredShadowAlphaTransProgram.mShaderFiles.clear();
         gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
-        gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaMaskF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaTransF.glsl", GL_FRAGMENT_SHADER));
         gDeferredShadowAlphaTransProgram.clearPermutations();
-        gDeferredShadowAlphaTransProgram.addPermutation("SHADOW_TRANSMITTANCE", "1");
         gDeferredShadowAlphaTransProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         success = make_rigged_variant(gDeferredShadowAlphaTransProgram, gDeferredSkinnedShadowAlphaTransProgram);
         success = success && gDeferredShadowAlphaTransProgram.createShader();
@@ -2768,10 +2767,9 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredShadowGLTFAlphaTransProgram.mName = "Deferred GLTF Shadow Alpha Transmittance Shader";
         gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.clear();
         gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
-        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaBlendF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaTransF.glsl", GL_FRAGMENT_SHADER));
         gDeferredShadowGLTFAlphaTransProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         gDeferredShadowGLTFAlphaTransProgram.clearPermutations();
-        gDeferredShadowGLTFAlphaTransProgram.addPermutation("SHADOW_TRANSMITTANCE", "1");
         add_common_permutations(&gDeferredShadowGLTFAlphaTransProgram);
         success = make_rigged_variant(gDeferredShadowGLTFAlphaTransProgram, gDeferredSkinnedShadowGLTFAlphaTransProgram);
         success = success && gDeferredShadowGLTFAlphaTransProgram.createShader();
