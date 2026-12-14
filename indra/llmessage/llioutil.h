@@ -44,8 +44,8 @@
 class LLIOFlush : public LLIOPipe
 {
 public:
-    LLIOFlush() {}
-    ~LLIOFlush() override {}
+    LLIOFlush() = default;
+    ~LLIOFlush() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -74,7 +74,7 @@ class LLIOSleep : public LLIOPipe
 {
 public:
     LLIOSleep(F64 sleep_seconds) : mSeconds(sleep_seconds) {}
-    ~LLIOSleep() override {}
+    ~LLIOSleep() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -106,7 +106,7 @@ public:
         mChain(chain),
         mTimeout(timeout)
     {}
-    ~LLIOAddChain() override {}
+    ~LLIOAddChain() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations

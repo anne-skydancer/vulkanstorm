@@ -43,9 +43,7 @@
 LLSDMessageReader::LLSDMessageReader() = default;
 
 //virtual
-LLSDMessageReader::~LLSDMessageReader()
-{
-}
+LLSDMessageReader::~LLSDMessageReader() = default;
 
 
 LLSD getLLSD(const LLSD& input, const char* block, const char* var, S32 blocknum)

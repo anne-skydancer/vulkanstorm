@@ -33,7 +33,7 @@ class LLTransferSourceParamsFile : public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsFile();
-    ~LLTransferSourceParamsFile() override {}
+    ~LLTransferSourceParamsFile() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 

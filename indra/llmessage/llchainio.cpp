@@ -57,9 +57,7 @@ bool LLDeferredChain::addToPump(
 /**
  * LLChainIOFactory
  */
-LLChainIOFactory::LLChainIOFactory()
-{
-}
+LLChainIOFactory::LLChainIOFactory() = default;
 
 // virtual
 LLChainIOFactory::~LLChainIOFactory()

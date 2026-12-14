@@ -45,10 +45,8 @@ public:
         mName = (char *)name;
     }
 
-    ~LLMsgVarData()
-    {
-        // copy constructor just copies the mData pointer, so only delete mData explicitly
-    }
+    // copy constructor just copies the mData pointer, so only delete mData explicitly
+    ~LLMsgVarData() = default;
 
     void deleteData()
     {
@@ -155,7 +153,7 @@ public:
         mName = LLMessageStringTable::getInstance()->getString(name);
     }
 
-    ~LLMessageVariable() {}
+    ~LLMessageVariable() = default;
 
     friend std::ostream&     operator<<(std::ostream& s, LLMessageVariable &msg);
 

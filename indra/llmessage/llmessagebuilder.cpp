@@ -29,8 +29,5 @@
 #include "llmessagebuilder.h"
 
 //virtual
-LLMessageBuilder::~LLMessageBuilder()
-{
-    // even abstract base classes need a concrete destructor
-}
+LLMessageBuilder::~LLMessageBuilder() = default; // even abstract base classes need a concrete destructor
 

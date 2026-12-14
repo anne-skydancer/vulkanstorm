@@ -301,10 +301,7 @@ LLIOSocketReader::LLIOSocketReader(LLSocket::ptr_t socket) :
 {
 }
 
-LLIOSocketReader::~LLIOSocketReader()
-{
-    //LL_DEBUGS() << "Destroying LLIOSocketReader" << LL_ENDL;
-}
+LLIOSocketReader::~LLIOSocketReader() = default;
 
 // virtual
 LLIOPipe::EStatus LLIOSocketReader::process_impl(
@@ -398,10 +395,7 @@ LLIOSocketWriter::LLIOSocketWriter(LLSocket::ptr_t socket) :
 {
 }
 
-LLIOSocketWriter::~LLIOSocketWriter()
-{
-    //LL_DEBUGS() << "Destroying LLIOSocketWriter" << LL_ENDL;
-}
+LLIOSocketWriter::~LLIOSocketWriter() = default;
 
 // virtual
 LLIOPipe::EStatus LLIOSocketWriter::process_impl(
@@ -548,10 +542,7 @@ LLIOServerSocket::LLIOServerSocket(
 {
 }
 
-LLIOServerSocket::~LLIOServerSocket()
-{
-    //LL_DEBUGS() << "Destroying LLIOServerSocket" << LL_ENDL;
-}
+LLIOServerSocket::~LLIOServerSocket() = default;
 
 void LLIOServerSocket::setResponseTimeout(F32 timeout_secs)
 {

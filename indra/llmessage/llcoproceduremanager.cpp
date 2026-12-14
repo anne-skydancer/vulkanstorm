@@ -146,9 +146,7 @@ private:
 };
 
 //=========================================================================
-LLCoprocedureManager::LLCoprocedureManager()
-{
-}
+LLCoprocedureManager::LLCoprocedureManager() = default;
 
 LLCoprocedureManager::~LLCoprocedureManager()
 {

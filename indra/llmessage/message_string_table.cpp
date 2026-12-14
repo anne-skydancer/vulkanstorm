@@ -53,8 +53,7 @@ LLMessageStringTable::LLMessageStringTable()
 }
 
 
-LLMessageStringTable::~LLMessageStringTable()
-{ }
+LLMessageStringTable::~LLMessageStringTable() = default;
 
 
 char* LLMessageStringTable::getString(const char *str)

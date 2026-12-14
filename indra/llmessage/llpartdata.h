@@ -89,8 +89,7 @@ public:
     {
     }
     // <FS:ND> Need virtual dtor so derived classed are properly destroyed.
-    virtual ~LLPartData()
-    { }
+    virtual ~LLPartData() = default;
     // </FS:ND>
 
     bool unpackLegacy(LLDataPacker &dp);

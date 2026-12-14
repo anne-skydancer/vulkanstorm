@@ -36,7 +36,7 @@ class LLTransferSourceParamsAsset : public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsAsset();
-    ~LLTransferSourceParamsAsset() override {}
+    ~LLTransferSourceParamsAsset() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 

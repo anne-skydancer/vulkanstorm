@@ -143,10 +143,7 @@ LLPartSysCompressedPacket::LLPartSysCompressedPacket()
     gSetInitDataDefaults(&mDefaults);
 }
 
-LLPartSysCompressedPacket::~LLPartSysCompressedPacket()
-{
-    // no dynamic data is stored by this class, do nothing.
-}
+LLPartSysCompressedPacket::~LLPartSysCompressedPacket() = default; // no dynamic data is stored by this class, do nothing.
 
 void LLPartSysCompressedPacket::writeFlagByte(LLPartInitData *in)
 {

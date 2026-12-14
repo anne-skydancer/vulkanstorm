@@ -170,8 +170,7 @@ LLTransferTargetChannel *LLTransferManager::getTargetChannel(const LLHost &host,
 }
 
 // virtual
-LLTransferSourceParams::~LLTransferSourceParams()
-{ }
+LLTransferSourceParams::~LLTransferSourceParams() = default;
 
 
 LLTransferSource *LLTransferManager::findTransferSource(const LLUUID &transfer_id)
@@ -1087,12 +1086,10 @@ LLTransferSource::LLTransferSource(const LLTransferSourceType type,
 }
 
 
-LLTransferSource::~LLTransferSource()
-{
-    // No actual cleanup of the transfer is done here, this is purely for
-    // memory cleanup.  The completionCallback is guaranteed to get called
-    // before this happens.
-}
+// No actual cleanup of the transfer is done here, this is purely for
+// memory cleanup.  The completionCallback is guaranteed to get called
+// before this happens.
+LLTransferSource::~LLTransferSource() = default;
 
 
 void LLTransferSource::sendTransferStatus(LLTSCode status)

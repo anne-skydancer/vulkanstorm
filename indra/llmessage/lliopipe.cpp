@@ -70,10 +70,7 @@ LLIOPipe::LLIOPipe() :
 {
 }
 
-LLIOPipe::~LLIOPipe()
-{
-    //LL_DEBUGS() << "destroying LLIOPipe" << LL_ENDL;
-}
+LLIOPipe::~LLIOPipe() = default;
 
 //virtual
 bool LLIOPipe::isValid()

@@ -32,10 +32,7 @@ static bool sTimeDecodes = false;
 static F32 sTimeDecodesSpamThreshold = 0.05f;
 
 //virtual
-LLMessageReader::~LLMessageReader()
-{
-    // even abstract base classes need a concrete destructor
-}
+LLMessageReader::~LLMessageReader() = default; // even abstract base classes need a concrete destructor
 
 //static
 void LLMessageReader::setTimeDecodes(bool b)

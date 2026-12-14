@@ -90,9 +90,7 @@ std::string LLExperienceCache::sCurrentGridId = ""; // <FS:Ansariel> Log getting
 bool LLExperienceCache::sIsInOpenSim = false; // <FS:Beq> FIRE-33046 reduce logging of warning in OS grids with no experiences capability
 
 //=========================================================================
-LLExperienceCache::LLExperienceCache()
-{
-}
+LLExperienceCache::LLExperienceCache() = default;
 
 LLExperienceCache::~LLExperienceCache()
 {

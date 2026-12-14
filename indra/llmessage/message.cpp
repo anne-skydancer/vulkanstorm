@@ -140,10 +140,7 @@ LLHTTPRegistration<LLMessageHandlerBridge>
     gHTTPRegistrationMessageWildcard("/message/<message-name>");
 
 //virtual
-LLUseCircuitCodeResponder::~LLUseCircuitCodeResponder()
-{
-    // even abstract base classes need a concrete destructor
-}
+LLUseCircuitCodeResponder::~LLUseCircuitCodeResponder() = default; // even abstract base classes need a concrete destructor
 
 static const char* nullToEmpty(const char* s)
 {

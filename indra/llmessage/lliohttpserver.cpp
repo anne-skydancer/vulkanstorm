@@ -100,8 +100,7 @@ private:
         void nullPipe();
 
     private:
-        // Not = default: new Response() would then value-initialise (zero-fill) the object first.
-        Response() {} // Must be accessed through LLPointer.
+        Response() = default; // Must be accessed through LLPointer.
         LLHTTPPipe* mPipe{nullptr};
     };
     friend class Response;
@@ -312,9 +311,7 @@ LLPointer<LLHTTPPipe::Response> LLHTTPPipe::Response::create(LLHTTPPipe* pipe)
 }
 
 // virtual
-LLHTTPPipe::Response::~Response()
-{
-}
+LLHTTPPipe::Response::~Response() = default;
 
 void LLHTTPPipe::Response::nullPipe()
 {
@@ -419,7 +416,7 @@ class LLHTTPResponseHeader : public LLIOPipe
 {
 public:
     LLHTTPResponseHeader() : mCode(0) {}
-    ~LLHTTPResponseHeader() override {}
+    ~LLHTTPResponseHeader() override = default;
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -600,10 +597,7 @@ LLHTTPResponder::LLHTTPResponder(const LLHTTPNode& tree, const LLSD& ctx) :
 }
 
 // virtual
-LLHTTPResponder::~LLHTTPResponder()
-{
-    //LL_DEBUGS() << "destroying LLHTTPResponder" << LL_ENDL;
-}
+LLHTTPResponder::~LLHTTPResponder() = default;
 
 bool LLHTTPResponder::readHeaderLine(
     const LLChannelDescriptors& channels,

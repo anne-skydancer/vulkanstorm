@@ -438,7 +438,7 @@ class LLTransferSourceParamsInvItem: public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsInvItem();
-    ~LLTransferSourceParamsInvItem() override {}
+    ~LLTransferSourceParamsInvItem() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
@@ -470,7 +470,7 @@ class LLTransferSourceParamsEstate: public LLTransferSourceParams
 {
 public:
     LLTransferSourceParamsEstate();
-    ~LLTransferSourceParamsEstate() override {}
+    ~LLTransferSourceParamsEstate() override = default;
     /*virtual*/ void packParams(LLDataPacker &dp) const override;
     /*virtual*/ bool unpackParams(LLDataPacker &dp) override;
 
