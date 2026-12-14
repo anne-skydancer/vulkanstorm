@@ -259,10 +259,39 @@ struct CastLight
 
 constexpr double IRR_MIN = 1e-6;   // W casts light (the lighting pass's linear units, cosine-weighted luminance)
 constexpr double K_MIN = 1e-6;     // P casts light: more than a millionth of W's
+constexpr double K_HANDOVER_LO = 1e-4; // ratio irr_p / irr_w below which cast light is fully today's (1.0)
+constexpr double K_HANDOVER_HI = 2e-2; // ratio irr_p / irr_w above which cast light is fully physical (k)
+constexpr double HAZE_SCATTER_FRAC = 0.475; // downward-scattered share of extra haze extinction (0.5 x ClearDay::AEROSOL_ALBEDO)
 
 inline bool cast_light_defined(double irr_p, double irr_w)
 {
     return !std::isnan(irr_p) && !std::isnan(irr_w) && irr_w > IRR_MIN && irr_p > K_MIN * irr_w;
+}
+
+// Option (a) (atmosphere-study.md section 8): extra horizontal sky irradiance from the scattered part of AT1's
+// extra haze extinction over the clear-day base (always >= 0, bounded by HAZE_SCATTER_FRAC * I_base, 0 when sun is down).
+inline double haze_extra_irradiance(double sun_irradiance_base, double sun_irradiance_at1, double mu_sun, double sun_weight)
+{
+    if (!(mu_sun > 0.0) || !(sun_weight > 0.0) || !std::isfinite(sun_irradiance_base) || !std::isfinite(sun_irradiance_at1))
+    {
+        return 0.0;
+    }
+    const double delta = std::max(sun_irradiance_base - sun_irradiance_at1, 0.0);
+    return HAZE_SCATTER_FRAC * delta * mu_sun * std::min(std::max(sun_weight, 0.0), 1.0);
+}
+
+// Smooth handover of the cast-light scale from physical (irr_p_eff / irr_w) by day to today's (1.0) at night
+// as irr_p_eff falls relative to irr_w (no pop in twilight, 1.0 when either is undefined or zero).
+inline double effective_cast_scale(double irr_p_eff, double irr_w)
+{
+    if (!cast_light_defined(irr_p_eff, irr_w))
+    {
+        return 1.0;
+    }
+    const double k = irr_p_eff / irr_w;
+    const double t = std::min(std::max((k - K_HANDOVER_LO) / (K_HANDOVER_HI - K_HANDOVER_LO), 0.0), 1.0);
+    const double w = t * t * (3.0 - 2.0 * t);
+    return 1.0 + (k - 1.0) * w;
 }
 
 inline double row_weight(int j)

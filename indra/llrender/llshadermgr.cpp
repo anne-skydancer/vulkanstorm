@@ -1626,6 +1626,12 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("cloud_vol_trace");
     mReservedUniforms.push_back("cloud_vol_tdepth");
     mReservedUniforms.push_back("cloud_vol_history");
+    // AT2-2: atmosphere tables read in the lighting pass (softenLightF.glsl)
+    mReservedUniforms.push_back("at_trans_lut");
+    mReservedUniforms.push_back("at_filter_a");
+    mReservedUniforms.push_back("at_filter_b");
+    mReservedUniforms.push_back("at_cast_light");
+    mReservedUniforms.push_back("at_view_to_world");
     // </Vulkanstorm>
 
     llassert(mReservedUniforms.size() == END_RESERVED_UNIFORMS);

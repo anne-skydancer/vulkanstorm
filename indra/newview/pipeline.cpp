@@ -67,6 +67,7 @@
 #include "lldrawpoolbump.h"
 #include "lldrawpooltree.h"
 #include "lldrawpoolwater.h"
+#include "lldrawpoolwlsky.h" // <Vulkanstorm/> stage AT2-2: bindNightSky
 #include "llface.h"
 #include "llfeaturemanager.h"
 #include "llfloatertelehub.h"
@@ -10649,6 +10650,80 @@ void LLPipeline::renderDeferredLighting()
 
             soften_shader.uniform4fv(LLShaderMgr::WATER_WATERPLANE, 1, LLDrawPoolAlpha::sWaterPlane.mV);
 
+            // <Vulkanstorm> stage AT2-2: bind physical atmosphere LUTs, EEP filter tables, real night sky,
+            // probe cast-light mode, and HDR-off tone-curve parameters to softenLightF.
+            S32 at_units[4] = { -1, -1, -1, -1 };
+            {
+                static const LLStaticHashedString sAtSkyActive("at_sky_active");
+                static const LLStaticHashedString sAtSkyMode("at_sky_mode");
+                static const LLStaticHashedString sAtDesaturateIrr("at_desaturate_irr");
+                static const LLStaticHashedString sAtHdrOff("at_hdr_off");
+                static const LLStaticHashedString sAtSunGlowNorm("at_sun_glow_norm");
+                static const LLStaticHashedString sAtGlow("at_glow");
+                static const LLStaticHashedString sAtSunMoonBlend("at_sun_moon_blend");
+                static const LLStaticHashedString sAtSkyHdrScale("at_sky_hdr_scale");
+                static const LLStaticHashedString sAtTonemapParams("at_tonemap_params");
+                static LLCachedControl<bool> has_hdr(gSavedSettings, "RenderHDREnabled", true);
+                static LLCachedControl<bool> desaturate_irr(gSavedSettings, "RenderDesaturateIrradiance", true);
+                static LLCachedControl<F32> exposure_ctrl(gSavedSettings, "RenderExposure", 1.f);
+                static LLCachedControl<U32> tonemap_type_ctrl(gSavedSettings, "RenderTonemapType", 0U);
+                static LLCachedControl<bool> should_auto_adjust(gSavedSettings, "RenderAutoAdjustLegacySky", true);
+
+                const bool at2_sky = mAtmosphereLUTs.isBuilt();
+                soften_shader.uniform1i(sAtSkyActive, at2_sky ? 1 : 0);
+                if (at2_sky)
+                {
+                    const S32 sky_mode = !gCubeSnapshot ? 0 : (mReflectionMapManager.isRadiancePass() ? 1 : 2);
+                    const bool hdr_on = gGLManager.mGLVersion > 4.05f && has_hdr();
+                    soften_shader.uniform1i(sAtSkyMode, sky_mode);
+                    soften_shader.uniform1i(sAtDesaturateIrr, desaturate_irr ? 1 : 0);
+                    soften_shader.uniform1i(sAtHdrOff, (!hdr_on && !gCubeSnapshot) ? 1 : 0);
+
+                    const glm::mat4 inv_mv = glm::inverse(get_current_modelview());
+                    const F32 view_to_world[9] = {
+                        inv_mv[0][0], inv_mv[0][1], inv_mv[0][2],
+                        inv_mv[1][0], inv_mv[1][1], inv_mv[1][2],
+                        inv_mv[2][0], inv_mv[2][1], inv_mv[2][2]
+                    };
+                    soften_shader.uniformMatrix3fv(LLShaderMgr::AT_VIEW_TO_WORLD, 1, GL_FALSE, view_to_world);
+
+                    F32 sun_glow_norm[3] = { 0.f, 1.f, 0.f };
+                    F32 glow_v[3] = { 0.f, 0.f, 0.f };
+                    F32 sun_moon_blend = 0.f;
+                    F32 sky_hdr_scale_v = 1.f;
+                    S32 classic_mode_v = 0;
+                    mAtmosphereLUTs.getSkyDrawParams(sun_glow_norm, glow_v, sun_moon_blend, sky_hdr_scale_v, classic_mode_v);
+                    soften_shader.uniform3fv(sAtSunGlowNorm, 1, sun_glow_norm);
+                    soften_shader.uniform3fv(sAtGlow, 1, glow_v);
+                    soften_shader.uniform1f(sAtSunMoonBlend, sun_moon_blend);
+                    soften_shader.uniform1f(sAtSkyHdrScale, sky_hdr_scale_v);
+
+                    LLSettingsSky::ptr_t psky = environment.getCurrentSky();
+                    const F32 exp_val = llclamp(exposure_ctrl(), 0.5f, 4.f);
+                    const F32 tm_mix = psky ? psky->getTonemapMix(should_auto_adjust()) : 1.f;
+                    soften_shader.uniform4f(sAtTonemapParams, exp_val, tm_mix, (F32)tonemap_type_ctrl(), 0.f);
+
+                    auto bind_at = [&](S32 slot, S32 uniform, U32 tex, bool bilinear) {
+                        const S32 ch = soften_shader.enableTexture(uniform);
+                        at_units[slot] = ch;
+                        if (ch > -1)
+                        {
+                            LLTexUnit* u = gGL.getTexUnit(ch);
+                            u->bindManual(LLTexUnit::TT_TEXTURE, tex);
+                            u->setTextureFilteringOption(bilinear ? LLTexUnit::TFO_BILINEAR : LLTexUnit::TFO_POINT);
+                            u->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+                        }
+                    };
+                    bind_at(0, LLShaderMgr::AT_TRANS_LUT, mAtmosphereLUTs.transmittance().getTexture(), true);
+                    bind_at(1, LLShaderMgr::AT_FILTER_A, mAtmosphereLUTs.filterTables().getTexture(0), true);
+                    bind_at(2, LLShaderMgr::AT_FILTER_B, mAtmosphereLUTs.filterTables().getTexture(1), true);
+                    bind_at(3, LLShaderMgr::AT_CAST_LIGHT, mAtmosphereLUTs.castLight().getTexture(), false);
+
+                    LLDrawPoolWLSky::bindNightSky(soften_shader);
+                }
+            }
+            // </Vulkanstorm>
+
             {
                 LLGLDepthTest depth(GL_FALSE);
                 LLGLDisable   blend(GL_BLEND);
@@ -10657,6 +10732,16 @@ void LLPipeline::renderDeferredLighting()
                 mScreenTriangleVB->setBuffer();
                 mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
             }
+
+            // <Vulkanstorm> stage AT2-2: unbind atmosphere LUT units before leaving softenLightF
+            for (S32 ch : at_units)
+            {
+                if (ch > -1)
+                {
+                    gGL.getTexUnit(ch)->unbind(LLTexUnit::TT_TEXTURE);
+                }
+            }
+            // </Vulkanstorm>
 
             unbindDeferredShader(gDeferredSoftenProgram);
         }

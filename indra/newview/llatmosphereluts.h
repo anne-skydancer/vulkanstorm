@@ -73,7 +73,12 @@ public:
     LLRenderTarget& skyIrradiance() { return mE; }
     LLRenderTarget& skyView() { return mSkyView; }
     LLRenderTarget& filterTables() { return mFilter; }   // 1 x SKY_H: attachment 0 A, 1 B
-    LLRenderTarget& castLight() { return mCastLight; }   // 1 x 1: base irradiance, filtered irradiance, k, defined
+    LLRenderTarget& castLight() { return mCastLight; }   // 1 x 1: base irradiance, filtered irradiance, k_eff, defined
+
+    // AT2-2: the kept filter glow/decode parameters that softenLightF reads alongside the A/B tables, and the
+    // physical sun transmittance color (for sunDiscF, held within 1% of AT1 above 2 deg).
+    void getSkyDrawParams(F32 sun_glow_norm[3], F32 glow[3], F32& sun_moon_blend, F32& sky_hdr_scale, S32& classic_mode) const;
+    void getSunDiscTransmittance(F32 out_rgb[3]) const;
 
 private:
     bool allocate();

@@ -434,6 +434,12 @@ public:
         CLOUD_VOL_TRACE,                    //  "cloud_vol_trace"
         CLOUD_VOL_TDEPTH,                   //  "cloud_vol_tdepth"
         CLOUD_VOL_HISTORY,                  //  "cloud_vol_history"
+        // AT2-2: atmosphere tables read in the lighting pass (softenLightF.glsl)
+        AT_TRANS_LUT,                       //  "at_trans_lut"
+        AT_FILTER_A,                        //  "at_filter_a"
+        AT_FILTER_B,                        //  "at_filter_b"
+        AT_CAST_LIGHT,                      //  "at_cast_light"
+        AT_VIEW_TO_WORLD,                   //  "at_view_to_world"
         // </Vulkanstorm>
         END_RESERVED_UNIFORMS
     } eGLSLReservedUniforms;
