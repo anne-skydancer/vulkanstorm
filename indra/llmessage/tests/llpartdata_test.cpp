@@ -175,4 +175,16 @@ namespace tut
             ensure_equals(where + "blend dest", in.mBlendFuncDest, expect[i][1]);
         }
     }
+
+    // A default-constructed LLPartData starts at the packet defaults: no glow, and the blend pair that
+    // hasBlendFunc() treats as no blend
+    template<> template<>
+    void partdata_test_object_t::test<3>()
+    {
+        LLPartData data;
+        ensure("default glow", !data.hasGlow());
+        ensure("default blend source", data.mBlendFuncSource == LLPartData::LL_PART_BF_SOURCE_ALPHA);
+        ensure("default blend dest", data.mBlendFuncDest == LLPartData::LL_PART_BF_ONE_MINUS_SOURCE_ALPHA);
+        ensure("default has no blend func", !data.hasBlendFunc());
+    }
 }

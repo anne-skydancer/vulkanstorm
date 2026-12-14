@@ -172,8 +172,8 @@ public:
     F32                 mStartGlow{0.f};
     F32                 mEndGlow{0.f};
 
-    U8                  mBlendFuncSource{0};
-    U8                  mBlendFuncDest{0};
+    U8                  mBlendFuncSource{LL_PART_BF_SOURCE_ALPHA};
+    U8                  mBlendFuncDest{LL_PART_BF_ONE_MINUS_SOURCE_ALPHA};
 };
 
 
