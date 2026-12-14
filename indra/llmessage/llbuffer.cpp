@@ -55,8 +55,6 @@ LLSegment::LLSegment(S32 channel, U8* data, S32 data_len) :
 {
 }
 
-LLSegment::~LLSegment() = default;
-
 bool LLSegment::isOnChannel(S32 channel) const
 {
     return (mChannel == channel);

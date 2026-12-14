@@ -169,11 +169,11 @@ public:
     LLVector3           mPosOffset;                 // Offset from source if using FOLLOW_SOURCE
     F32                 mParameter{0.f};                 // A single floating point parameter
 
-    F32                 mStartGlow;
-    F32                 mEndGlow;
+    F32                 mStartGlow{0.f};
+    F32                 mEndGlow{0.f};
 
-    U8                  mBlendFuncSource;
-    U8                  mBlendFuncDest;
+    U8                  mBlendFuncSource{0};
+    U8                  mBlendFuncDest{0};
 };
 
 
