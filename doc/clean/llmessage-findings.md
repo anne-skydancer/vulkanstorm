@@ -356,3 +356,4 @@ dereferences it. Nothing outside the tests calls it (`llviewerobject.cpp` uses t
 The baseline `.github/analysis/baseline/llmessage.json` comes from Analysis CI run 49213846007 on commit 18c1b071efc. Its counts are clang-tidy 212, MSVC 57, ASan 0 and TSan 0 (nothing for the two sanitizers), so later changes can only lower them. Earlier counts in this pass (clang-tidy 1749 after part 1, 645 after part 2) are style and modernisation findings, not bugs. No TSan suppressions are needed.
 
 PR A lowered the baseline from Analysis run 49288165572: clang-tidy 212 to 206, MSVC 57 to 22 (ASan, TSan 0).
+After the audit fixes: clang-tidy 204 (the `NonNullParamChecker` and `NewDelete` entries of `llnamevalue.cpp` are gone), MSVC 22. `bugprone-unhandled-self-assignment` stays in `llnamevalue.cpp` and `lldatapacker.cpp`: the check wants an explicit `this == &a` test, which the copy-before-delete order makes unnecessary.
