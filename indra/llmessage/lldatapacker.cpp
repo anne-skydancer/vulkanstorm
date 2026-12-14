@@ -775,13 +775,13 @@ bool LLDataPackerAsciiBuffer::packString(const std::string& value, const char *n
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         // *NOTE: I believe we need to mark a failure bit at this point.
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packString: string truncated: " << value << LL_ENDL;
     }
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -836,12 +836,12 @@ bool LLDataPackerAsciiBuffer::packBinaryData(const U8 *value, S32 size, const ch
         // to be added to detect truncation, and if there is any, only
         // account for the actual number of bytes written..and not
         // what could have been written.
-        if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+        if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
         {
             numCopied = getBufferSize()-getCurrentSize();
             LL_WARNS() << "LLDataPackerAsciiBuffer::packBinaryData: number truncated: " << size << LL_ENDL;
         }
-        mCurBufferp += numCopied;
+        advance(numCopied);
 
 
         S32 i;
@@ -849,24 +849,24 @@ bool LLDataPackerAsciiBuffer::packBinaryData(const U8 *value, S32 size, const ch
         for (i = 0; i < size && !bBufferFull; i++)
         {
             numCopied = snprintf(mCurBufferp, getBufferSize()-getCurrentSize(), "%02x ", value[i]); /* Flawfinder: ignore */
-            if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+            if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
             {
                 numCopied = getBufferSize()-getCurrentSize();
                 LL_WARNS() << "LLDataPackerAsciiBuffer::packBinaryData: data truncated: " << LL_ENDL;
                 bBufferFull = true;
             }
-            mCurBufferp += numCopied;
+            advance(numCopied);
         }
 
         if (!bBufferFull)
         {
             numCopied = snprintf(mCurBufferp,getBufferSize()-getCurrentSize(), "\n");   /* Flawfinder: ignore */
-            if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+            if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
                 {
                 numCopied = getBufferSize()-getCurrentSize();
                 LL_WARNS() << "LLDataPackerAsciiBuffer::packBinaryData: newline truncated: " << LL_ENDL;
                 }
-                mCurBufferp += numCopied;
+                advance(numCopied);
         }
     }
     else
@@ -874,11 +874,7 @@ bool LLDataPackerAsciiBuffer::packBinaryData(const U8 *value, S32 size, const ch
         // why +10 ?? XXXCHECK
         numCopied = 10 + 1; // size plus newline
         numCopied += size;
-        if (numCopied > getBufferSize()-getCurrentSize())
-        {
-            numCopied = getBufferSize()-getCurrentSize();
-        }
-        mCurBufferp += numCopied;
+        advance(numCopied);
     }
 
     return success;
@@ -942,35 +938,31 @@ bool LLDataPackerAsciiBuffer::packBinaryDataFixed(const U8 *value, S32 size, con
         for (i = 0; i < size && !bBufferFull; i++)
         {
             numCopied = snprintf(mCurBufferp, getBufferSize()-getCurrentSize(), "%02x ", value[i]); /* Flawfinder: ignore */
-            if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+            if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
             {
                 numCopied = getBufferSize()-getCurrentSize();
                 LL_WARNS() << "LLDataPackerAsciiBuffer::packBinaryDataFixed: data truncated: " << LL_ENDL;
                 bBufferFull = true;
             }
-            mCurBufferp += numCopied;
+            advance(numCopied);
 
         }
         if (!bBufferFull)
         {
             numCopied = snprintf(mCurBufferp,getBufferSize()-getCurrentSize(), "\n");   /* Flawfinder: ignore */
-            if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+            if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
             {
                 numCopied = getBufferSize()-getCurrentSize();
                 LL_WARNS() << "LLDataPackerAsciiBuffer::packBinaryDataFixed: newline truncated: " << LL_ENDL;
             }
 
-            mCurBufferp += numCopied;
+            advance(numCopied);
         }
     }
     else
     {
         int numCopied = 2 * size + 1; //hex bytes plus newline
-        if (numCopied > getBufferSize()-getCurrentSize())
-        {
-            numCopied = getBufferSize()-getCurrentSize();
-        }
-        mCurBufferp += numCopied;
+        advance(numCopied);
     }
     return success;
 }
@@ -1016,13 +1008,13 @@ bool LLDataPackerAsciiBuffer::packU8(const U8 value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packU8: val truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
 
     return success;
 }
@@ -1063,13 +1055,13 @@ bool LLDataPackerAsciiBuffer::packU16(const U16 value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packU16: val truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
 
     return success;
 }
@@ -1110,13 +1102,13 @@ bool LLDataPackerAsciiBuffer::packS16(const S16 value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if(numCopied < 0 || numCopied > getBufferSize() - getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize() - getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packS16: val truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
 
     return success;
 }
@@ -1156,13 +1148,13 @@ bool LLDataPackerAsciiBuffer::packU32(const U32 value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packU32: val truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1200,13 +1192,13 @@ bool LLDataPackerAsciiBuffer::packS32(const S32 value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packS32: val truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1244,13 +1236,13 @@ bool LLDataPackerAsciiBuffer::packF32(const F32 value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packF32: val truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1288,13 +1280,13 @@ bool LLDataPackerAsciiBuffer::packColor4(const LLColor4 &value, const char *name
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packColor4: truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1331,13 +1323,13 @@ bool LLDataPackerAsciiBuffer::packColor4U(const LLColor4U &value, const char *na
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packColor4U: truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1381,13 +1373,13 @@ bool LLDataPackerAsciiBuffer::packVector2(const LLVector2 &value, const char *na
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packVector2: truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1425,13 +1417,13 @@ bool LLDataPackerAsciiBuffer::packVector3(const LLVector3 &value, const char *na
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packVector3: truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1468,13 +1460,13 @@ bool LLDataPackerAsciiBuffer::packVector4(const LLVector4 &value, const char *na
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packVector4: truncated: " << LL_ENDL;
     }
 
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1515,13 +1507,13 @@ bool LLDataPackerAsciiBuffer::packUUID(const LLUUID &value, const char *name)
     // to detect truncation, and if there is any, only account for the
     // actual number of bytes written..and not what could have been
     // written.
-    if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+    if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
     {
         numCopied = getBufferSize()-getCurrentSize();
         LL_WARNS() << "LLDataPackerAsciiBuffer::packUUID: truncated: " << LL_ENDL;
         success = false;
     }
-    mCurBufferp += numCopied;
+    advance(numCopied);
     return success;
 }
 
@@ -1567,13 +1559,13 @@ void LLDataPackerAsciiBuffer::writeIndentedName(const char *name)
         // to detect truncation, and if there is any, only account for the
         // actual number of bytes written..and not what could have been
         // written.
-        if (numCopied < 0 || numCopied > getBufferSize()-getCurrentSize())
+        if (mWriteEnabled && (numCopied < 0 || numCopied > getBufferSize() - getCurrentSize()))
         {
             numCopied = getBufferSize()-getCurrentSize();
             LL_WARNS() << "LLDataPackerAsciiBuffer::writeIndentedName: truncated: " << LL_ENDL;
         }
 
-        mCurBufferp += numCopied;
+        advance(numCopied);
     }
 }
 

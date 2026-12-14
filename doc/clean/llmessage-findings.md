@@ -327,6 +327,17 @@ bytes (where the writing stops), the values read back, about 60 odd or hostile l
 C runtimes read differently, such as numbers that do not fit or hex numbers, are left out so that the files are the same
 on every platform), and the name-value parser and printer for about 30 lines plus the setters and the assignment.
 
+Counting packer fixed; no product caller (the one deliberate behaviour change of PR A). `LLDataPackerAsciiBuffer()` with
+no buffer is meant to count the bytes a pack would take. Its pack functions applied the truncation clamp
+(`getBufferSize() - getCurrentSize()`, which is -1 with no buffer) in every mode, so each field set the advance to -1 and
+stepped a null pointer back (UBSan: "applying non-zero offset ... to null pointer", `packString` and `writeIndentedName`),
+and every count read 1 (the `== count` sections of `ascii_buffer_pack_limits.txt` as first written). The clamp now applies
+only to a packer that writes, in all 19 places of the pack functions, and the packer advances through `advance()`, which
+moves a counter (`mCountedSize`) when there is no buffer; `getCurrentSize()` reads the pointer or the counter. Only the two
+count sections of the golden file changed (1 became 1016 with names and 852 without; the counting of binary data keeps
+its "+10" estimate, which is not exact). Callers: only `llpacker_golden_test.cpp` and `llmessage_safety_test.cpp`; nothing
+in the viewer constructs the counting packer.
+
 Noted, not changed: `LLNameValue(name, type, class)` leaves the value pointer null, and printing such an object
 dereferences it. Nothing outside the tests calls it (`llviewerobject.cpp` uses the one-argument form).
 

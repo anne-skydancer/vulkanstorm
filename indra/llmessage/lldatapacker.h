@@ -294,10 +294,10 @@ public:
     void        setIncludeNames(bool b) { mIncludeNames = b; }
 
     // Include the trailing NULL so it's always a valid string
-    S32         getCurrentSize() const  { return (S32)(mCurBufferp - mBufferp) + 1; }
+    S32         getCurrentSize() const  { return (mBufferp ? (S32)(mCurBufferp - mBufferp) : mCountedSize) + 1; }
 
     S32         getBufferSize() const   { return mBufferSize; }
-    /*virtual*/ void        reset() override                 { mCurBufferp = mBufferp; mWriteEnabled = (mCurBufferp != nullptr); }
+    /*virtual*/ void        reset() override                 { mCurBufferp = mBufferp; mCountedSize = 0; mWriteEnabled = (mCurBufferp != nullptr); }
 
     /*virtual*/ bool        hasNext() const override         { return getCurrentSize() < getBufferSize(); }
 
@@ -312,9 +312,24 @@ protected:
 protected:
     inline bool verifyLength(const S32 data_size, const char *name);
 
+    // Moves past what was written; with no buffer (the counting packer) only the count moves, as a
+    // null pointer must not be offset.
+    void advance(const S32 count)
+    {
+        if (mBufferp)
+        {
+            mCurBufferp += count;
+        }
+        else
+        {
+            mCountedSize += count;
+        }
+    }
+
     char *mBufferp;
     char *mCurBufferp;
     S32 mBufferSize;
+    S32 mCountedSize = 0;   // the packer without a buffer counts the bytes it would write here
     bool mIncludeNames; // useful for debugging, print the name of each field
 };
 
@@ -323,6 +338,7 @@ inline void LLDataPackerAsciiBuffer::freeBuffer()
     delete [] mBufferp;
     mBufferp = mCurBufferp = nullptr;
     mBufferSize = 0;
+    mCountedSize = 0;
     mWriteEnabled = false;
 }
 
