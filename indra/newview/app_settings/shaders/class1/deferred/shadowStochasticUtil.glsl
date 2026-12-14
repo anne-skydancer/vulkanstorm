@@ -27,7 +27,7 @@
 #define ST_RAYS 8
 #define ST_GOLDEN 2.39996323
 #define ST_STEPS_MAX 8
-#define ST_SUN_KERNEL_MIN 2.0      // map texels: receiver-level Vogel-disc floor so close blockers and terminators filter smoothly across texel boundaries
+#define ST_SUN_KERNEL_MIN 1.0      // map texels: receiver-level Vogel-disc floor so close blockers and terminators filter smoothly without leaping past contact corners
 // the projectors' filtered lookup (sampleProjectorShadow)
 #define ST_SPOT_RADIUS_MAX_M 0.045 // metres at the receiver: the largest radius of the search and of the filter
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
@@ -148,7 +148,7 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
                 zs.w < ref.w && zs.w > q.z) : bvec4(false);
             vec4 hit = max(vec4(cross_hit), vec4(under_hit));
             blocked = max(blocked, dot(hit, bw));
-            behind = behind || dot(vec4(lessThan(zs, vec4(qn.z - slack))), bw) > 0.5;
+            behind = behind || any(lessThan(zs, min(vec4(qn.z - slack), ref)));
             q = qn;
             t_q = t_n;
         }
@@ -194,8 +194,9 @@ float stCascade(sampler2D map, int j, vec3 spos, vec3 ng, float sin_theta, vec3 
     float rp_max = shadowWorldBias(texel_m, s_z, SHADOW_PLANE_BIAS_MAX_TEXELS);
     float ndotl_g = dot(ng, L);
     float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
+    float term_g = smoothstep(-0.15, 0.05, ndotl_g) * (1.0 - lit_g);
     vec3 offset_pos = spos + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
-                           + L * (1.5 * texel_m * (1.0 - lit_g));
+                           + L * (0.75 * texel_m * term_g);
     vec4 s0 = m * vec4(offset_pos, 1.0);
     vec2 grad = shadowPlaneGradient(m, ng) * smoothstep(0.05, 0.30, ndotl_g);
     // the reach of the march: 4, 8, 16 and 32 m, and no farther than a ray can wander from the
