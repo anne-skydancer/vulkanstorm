@@ -27,6 +27,7 @@
 #define ST_RAYS 8
 #define ST_GOLDEN 2.39996323
 #define ST_STEPS_MAX 8
+#define ST_SUN_KERNEL_MIN 2.0      // map texels: receiver-level Vogel-disc floor so close blockers and terminators filter smoothly across texel boundaries
 // the projectors' filtered lookup (sampleProjectorShadow)
 #define ST_SPOT_RADIUS_MAX_M 0.045 // metres at the receiver: the largest radius of the search and of the filter
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
@@ -97,15 +98,14 @@ vec2 stSpotGradient(mat4 m, vec3 pos, vec3 norm, vec3 c)
     return clamp(vec2(d1.z * d2.y - d1.y * d2.z, d1.x * d2.z - d1.z * d2.x) / det, vec2(-1.0e4), vec2(1.0e4));
 }
 
-// C1-smooth 2x2 quad read of a sun cascade depth map (textureGather + Hermite weights) so close-up sun shadows
-// interpolate smoothly across texel edges instead of showing raw nearest-neighbour squares, and distant cascades avoid blockiness.
+// Bilinear 2x2 quad read of a sun cascade depth map (textureGather + linear weights) so close-up sun shadows
+// interpolate smoothly across texel edges without Hermite mid-texel sharpening.
 vec4 stSunQuad(sampler2D m, vec2 uv, vec2 res, vec3 c, vec2 g, float z_bias, float rp_max, out vec4 ref, out vec4 bw)
 {
     vec2 t = uv * res - 0.5;
     vec2 b = clamp(floor(t), vec2(0.0), res - 2.0);
     vec2 f = clamp(t - b, vec2(0.0), vec2(1.0));
-    vec2 sf = f * f * (3.0 - 2.0 * f);
-    bw = vec4((1.0 - sf.x) * sf.y, sf.x * sf.y, sf.x * (1.0 - sf.y), (1.0 - sf.x) * (1.0 - sf.y));
+    bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
     vec2 o = (b + 0.5) / res - c.xy;
     vec2 e = 1.0 / res;
     vec4 dx = o.x + vec4(0.0, e.x, e.x, 0.0);
@@ -114,7 +114,7 @@ vec4 stSunQuad(sampler2D m, vec2 uv, vec2 res, vec3 c, vec2 g, float z_bias, flo
     return textureGather(m, (b + 1.0) / res);
 }
 
-float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max, vec4 ds[ST_RAYS], float t_max, int steps, float jitter)
+float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max, vec4 ds[ST_RAYS], float t_max, float floor_t, int steps, float jitter)
 {
     vec3 c = s0.xyz / s0.w;
     float vis = 0.0;
@@ -122,17 +122,19 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
     for (int k = 0; k < ST_RAYS; ++k)
     {
         float j = fract(jitter + 0.618034 * float(k));
-        vec2 jit = (vec2(fract(j * 7.31 + 0.137 * float(k)), fract(j * 3.17 + 0.711 * float(k))) - 0.5) * (0.5 / res);
         float blocked = 0.0;
         bool behind = false;
+        float t_q = 0.0;
         vec3 q = c;
         for (int i = 0; i < steps && blocked < 0.999; ++i)
         {
             float un = i + 1 < steps ? (float(i + 1) + j) * inv_n1 : 1.0;
-            vec4 sn = s0 + (t_max * un * un) * ds[k];
+            float t_n = t_max * un * un;
+            vec4 sn = s0 + t_n * ds[k];
             vec3 qn = sn.xyz / sn.w;
+            vec2 uv = c.xy + max(t_q, floor_t) * ds[k].xy;
             vec4 ref, bw;
-            vec4 zs = stSunQuad(m, q.xy + jit, res, c, g, z_bias, rp_max, ref, bw);
+            vec4 zs = stSunQuad(m, uv, res, c, g, z_bias, rp_max, ref, bw);
             float slack = 0.25 * (q.z - qn.z) + 1.0e-4;
             bvec4 cross_hit = bvec4(
                 zs.x < ref.x && zs.x < q.z && zs.x > qn.z - slack,
@@ -148,11 +150,13 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
             blocked = max(blocked, dot(hit, bw));
             behind = behind || dot(vec4(lessThan(zs, vec4(qn.z - slack))), bw) > 0.5;
             q = qn;
+            t_q = t_n;
         }
         if (blocked < 0.999)
         {
+            vec2 uv = c.xy + max(t_q, floor_t) * ds[k].xy;
             vec4 ref, bw;
-            vec4 zs = stSunQuad(m, q.xy + jit, res, c, g, z_bias, rp_max, ref, bw);
+            vec4 zs = stSunQuad(m, uv, res, c, g, z_bias, rp_max, ref, bw);
             bvec4 end_hit = bvec4(
                 (zs.x < q.z || (behind && zs.x > q.z)) && zs.x < ref.x,
                 (zs.y < q.z || (behind && zs.y > q.z)) && zs.y < ref.y,
@@ -188,17 +192,22 @@ float stCascade(sampler2D map, int j, vec3 spos, vec3 ng, float sin_theta, vec3 
     float s_z = shadowDepthScale(m);
     float z_bias = shadowWorldBias(texel_m, s_z, SHADOW_BIAS_TEXELS);
     float rp_max = shadowWorldBias(texel_m, s_z, SHADOW_PLANE_BIAS_MAX_TEXELS);
-    vec4 s0 = m * vec4(shadowNormalOffsetPos(spos, ng, sin_theta, texel_m), 1.0);
-    vec2 grad = shadowPlaneGradient(m, ng);
+    float ndotl_g = dot(ng, L);
+    float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
+    vec3 offset_pos = spos + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
+                           + L * (1.5 * texel_m * (1.0 - lit_g));
+    vec4 s0 = m * vec4(offset_pos, 1.0);
+    vec2 grad = shadowPlaneGradient(m, ng) * smoothstep(0.05, 0.30, ndotl_g);
     // the reach of the march: 4, 8, 16 and 32 m, and no farther than a ray can wander from the
     // casters the cull guard keeps (the footprint) at the disc's angular radius
     float reach = j == 0 ? 4.0 : j == 1 ? 8.0 : j == 2 ? 16.0 : 32.0;
     float half_l = max(0.5 * shadow_light_size, 1.25 * texel_m / reach);
     float t_max = min(reach, SHADOW_FOOTPRINT_M / half_l);
+    float floor_t = ST_SUN_KERNEL_MIN * texel_m / half_l;
     vec4 ds[ST_RAYS];
     stSunRays(m, L, half_l, 6.28318531 * nz.x, ds);
     int steps = clamp(int(ceil(t_max * half_l / texel_m)), 2, ST_STEPS_MAX);
-    return stMarch(map, shadow_res, s0, grad, z_bias, rp_max, ds, t_max, steps, nz.y);
+    return stMarch(map, shadow_res, s0, grad, z_bias, rp_max, ds, t_max, floor_t, steps, nz.y);
 }
 
 float stCascadeVisibility(int j, vec3 spos, vec3 ng, float sin_theta, vec3 L, vec2 nz)
@@ -469,18 +478,12 @@ float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     vec3 light_dir = normalize(proj_shadow_origin - pos_px);
     float sin_theta;
     vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
-    // Back-facing surfaces lit by proj_ambiance (e.g., outer surface of a thin shade) would otherwise offset outward
-    // along the camera-dependent geometric normal and self-shadow unevenly with camera distance. Offset slightly inward
-    // toward the light so thin shells clear themselves while thick walls across a room still block ambiance leaks.
-    if (dot(ng, light_dir) <= 0.0)
-    {
-        pos = pos_px + light_dir * max(1.5 * texel_m, 0.015);
-        ng = light_dir;
-    }
-    else
-    {
-        pos = shadowNormalOffsetPos(pos, ng, sin_theta, texel_m);
-    }
+    // Smoothly transition from normal offset to a light-ward offset across grazing/back-facing triangles
+    // (curved avatar terminators and back-facing thin shades) so there is no step discontinuity at dot(ng, L) == 0.
+    float ndotl_g = dot(ng, light_dir);
+    float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
+    pos = pos_px + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
+                 + light_dir * (max(1.5 * texel_m, 0.015) * (1.0 - lit_g));
     vec4 s0 = m * vec4(pos, 1.0);
     // outside the projector's frustum it lights nothing: no lookup
     if (s0.w <= 0.0 || any(greaterThan(abs(s0.xyz / s0.w - 0.5), vec3(0.5))))
@@ -511,7 +514,7 @@ float sampleProjectorShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     // there, so the cap in texels is ST_SPOT_RADIUS_MAX_M * k N / w. At least one texel (the filter's floor; the reconstruction draws an edge down to
     // ST_RV_MIN where the penumbra is narrower than ST_RV_HI), at most ST_SPOT_KERNEL_TEXELS_MAX (a wider disc is sampled coarser by the fixed taps)
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * sp.k * res / s0.w, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
-    vec2 grad = stSpotGradient(m, pos, ng, c) / tscale;
+    vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale) * smoothstep(0.05, 0.30, ndotl_g);
     float shadow = stSpotFilterTile(tile, c_tile, grad, SHADOW_BIAS_TEXELS * z_tex, z_tex, pen, kmax);
     return mix(1.0, shadow, fade);
 }
