@@ -1042,9 +1042,9 @@ bool LLPumpIO::isChainExpired(LLChainInfo& chain)
         return false ;
     }
 
-    for(auto iter = chain.mChainLinks.begin(); iter != chain.mChainLinks.end(); ++iter)
+    for (const auto& link : chain.mChainLinks)
     {
-        if(!(*iter).mPipe->isValid())
+        if(!link.mPipe->isValid())
         {
             return true ;
         }

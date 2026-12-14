@@ -266,9 +266,9 @@ size_t LLCoprocedureManager::countPending(const std::string &pool) const
 size_t LLCoprocedureManager::countActive() const
 {
     size_t count = 0;
-    for (auto it = mPoolMap.begin(); it != mPoolMap.end(); ++it)
+    for (const auto& pool_item : mPoolMap)
     {
-        count += it->second->countActive();
+        count += pool_item.second->countActive();
     }
     return count;
 }

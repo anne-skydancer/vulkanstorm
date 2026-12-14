@@ -143,10 +143,9 @@ void LLTemplateMessageBuilder::nextBlock(const char* blockname)
         mCurrentSBlockName = bnamep;
 
         // add placeholders for each of the variables
-        for (auto iter = template_data->mMemberVariables.begin();
-             iter != template_data->mMemberVariables.end(); iter++)
+        for (LLMessageVariable* member : template_data->mMemberVariables)
         {
-            LLMessageVariable& ci = **iter;
+            LLMessageVariable& ci = *member;
             mCurrentSDataBlock->addVariable(ci.getName(), ci.getType());
         }
         return;
@@ -202,12 +201,9 @@ void LLTemplateMessageBuilder::nextBlock(const char* blockname)
         mCurrentSMessageData->mMemberBlocks[nbnamep] = mCurrentSDataBlock;
 
         // add placeholders for each of the variables
-        for (auto
-                 iter = template_data->mMemberVariables.begin(),
-                 end = template_data->mMemberVariables.end();
-             iter != end; iter++)
+        for (LLMessageVariable* member : template_data->mMemberVariables)
         {
-            LLMessageVariable& ci = **iter;
+            LLMessageVariable& ci = *member;
             mCurrentSDataBlock->addVariable(ci.getName(), ci.getType());
         }
         return;
@@ -234,10 +230,9 @@ bool LLTemplateMessageBuilder::removeLastBlock()
 
                 const LLMessageBlock* template_data = mCurrentSMessageTemplate->getBlock(mCurrentSBlockName);
 
-                for (auto iter = template_data->mMemberVariables.begin();
-                     iter != template_data->mMemberVariables.end(); iter++)
+                for (LLMessageVariable* member : template_data->mMemberVariables)
                 {
-                    LLMessageVariable& ci = **iter;
+                    LLMessageVariable& ci = *member;
                     mCurrentSendTotal -= ci.getSize();
                 }
 
@@ -808,13 +803,9 @@ U32 LLTemplateMessageBuilder::buildMessage(
 
     // fast forward through the offset and build the message
     result += offset_to_data;
-    for(auto
-            iter = mCurrentSMessageTemplate->mMemberBlocks.begin(),
-            end = mCurrentSMessageTemplate->mMemberBlocks.end();
-         iter != end;
-        ++iter)
+    for (LLMessageBlock* member_block : mCurrentSMessageTemplate->mMemberBlocks)
     {
-        result += buildBlock(buffer + result, buffer_size - result, *iter, mCurrentSMessageData);
+        result += buildBlock(buffer + result, buffer_size - result, member_block, mCurrentSMessageData);
     }
     mbSBuilt = true;
 

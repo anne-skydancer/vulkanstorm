@@ -117,10 +117,9 @@ std::ostream& operator<<(std::ostream& s, LLMessageBlock &msg)
     }
 
 
-    for (auto iter = msg.mMemberVariables.begin();
-         iter != msg.mMemberVariables.end(); iter++)
+    for (LLMessageVariable* member : msg.mMemberVariables)
     {
-        LLMessageVariable& ci = *(*iter);
+        LLMessageVariable& ci = *member;
         s << ci;
     }
 
@@ -161,10 +160,8 @@ std::ostream& operator<<(std::ostream& s, LLMessageTemplate &msg)
         s << ")\n";
     }
 
-    for (auto iter = msg.mMemberBlocks.begin();
-         iter != msg.mMemberBlocks.end(); iter++)
+    for (LLMessageBlock* ci : msg.mMemberBlocks)
     {
-        LLMessageBlock* ci = *iter;
         s << *ci;
     }
 

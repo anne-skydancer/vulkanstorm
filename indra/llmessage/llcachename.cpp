@@ -808,15 +808,13 @@ void LLCacheName::deleteEntriesOlderThan(S32 secs)
 
 void LLCacheName::dump()
 {
-    for (auto iter = impl.mCache.begin(),
-             end = impl.mCache.end();
-         iter != end; iter++)
+    for (const auto& cache_item : impl.mCache)
     {
-        LLCacheNameEntry* entry = iter->second;
+        LLCacheNameEntry* entry = cache_item.second;
         if (entry->mIsGroup)
         {
             LL_INFOS()
-                << iter->first << " = (group) "
+                << cache_item.first << " = (group) "
                 << entry->mGroupName
                 << " @ " << entry->mCreateTime
                 << LL_ENDL;
@@ -824,7 +822,7 @@ void LLCacheName::dump()
         else
         {
             LL_INFOS()
-                << iter->first << " = "
+                << cache_item.first << " = "
                 << buildFullName(entry->mFirstName, entry->mLastName)
                 << " @ " << entry->mCreateTime
                 << LL_ENDL;
@@ -930,9 +928,8 @@ void LLCacheName::Impl::processPendingReplies()
 
     // Forward on all replies, if needed.
     ReplySender sender(mMsg);
-    for(auto it = mReplyQueue.begin(); it != mReplyQueue.end(); ++it)
+    for (PendingReply* reply : mReplyQueue)
     {
-        PendingReply* reply = *it;
         LLCacheNameEntry* entry = get_ptr_in_map(mCache, reply->mID);
         if(!entry) continue;
 

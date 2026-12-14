@@ -41,9 +41,9 @@ LLPacketRing::LLPacketRing()
     : mRing(DEFAULT_BUFFER_RING_SIZE, nullptr)
 {
     LLHost invalid_host;
-    for (size_t i = 0; i < mRing.size(); ++i)
+    for (auto& slot : mRing)
     {
-        mRing[i] = new LLPacketBuffer(invalid_host, nullptr, 0);
+        slot = new LLPacketBuffer(invalid_host, nullptr, 0);
     }
 }
 

@@ -154,16 +154,14 @@ void LLXferManager::updateHostStatus()
     mOutgoingHosts.clear();
 
     // Loop through all outgoing xfers and re-build mOutgoingHosts
-    for (auto send_iter = mSendList.begin();
-            send_iter != mSendList.end(); ++send_iter)
+    for (LLXfer* send_xfer : mSendList)
     {
         LLHostStatus *host_statusp = nullptr;
-        for (auto iter = mOutgoingHosts.begin();
-             iter != mOutgoingHosts.end(); ++iter)
+        for (LLHostStatus* outgoing_host : mOutgoingHosts)
         {
-            if ((*iter)->mHost == (*send_iter)->mRemoteHost)
+            if (outgoing_host->mHost == send_xfer->mRemoteHost)
             {   // Already have this host
-                host_statusp = *iter;
+                host_statusp = outgoing_host;
                 break;
             }
         }
@@ -172,17 +170,17 @@ void LLXferManager::updateHostStatus()
             host_statusp = new LLHostStatus();
             if (host_statusp)
             {
-                host_statusp->mHost = (*send_iter)->mRemoteHost;
+                host_statusp->mHost = send_xfer->mRemoteHost;
                 mOutgoingHosts.push_front(host_statusp);
             }
         }
         if (host_statusp)
         {   // Do the accounting
-            if ((*send_iter)->mStatus == e_LL_XFER_PENDING)
+            if (send_xfer->mStatus == e_LL_XFER_PENDING)
             {
                 host_statusp->mNumPending++;
             }
-            else if ((*send_iter)->mStatus == e_LL_XFER_IN_PROGRESS)
+            else if (send_xfer->mStatus == e_LL_XFER_IN_PROGRESS)
             {
                 host_statusp->mNumActive++;
             }
@@ -225,10 +223,9 @@ void LLXferManager::printHostStatus()
     {
         LL_INFOS("Xfer") << "Outgoing Xfers:" << LL_ENDL;
 
-        for (auto iter = mOutgoingHosts.begin();
-             iter != mOutgoingHosts.end(); ++iter)
+        for (LLHostStatus* outgoing_host : mOutgoingHosts)
         {
-            host_statusp = *iter;
+            host_statusp = outgoing_host;
             LL_INFOS("Xfer") << "    " << host_statusp->mHost << "  active: " << host_statusp->mNumActive << "  pending: " << host_statusp->mNumPending << LL_ENDL;
         }
     }
@@ -238,13 +235,11 @@ void LLXferManager::printHostStatus()
 
 LLXfer * LLXferManager::findXferByID(U64 id, xfer_list_t & xfer_list)
 {
-    for (auto iter = xfer_list.begin();
-         iter != xfer_list.end();
-         ++iter)
+    for (LLXfer* xfer : xfer_list)
     {
-        if ((*iter)->mID == id)
+        if (xfer->mID == id)
         {
-            return(*iter);
+            return xfer;
         }
     }
     return(nullptr);
@@ -292,10 +287,9 @@ LLHostStatus * LLXferManager::findHostStatus(const LLHost &host)
 {
     LLHostStatus *host_statusp = nullptr;
 
-    for (auto iter = mOutgoingHosts.begin();
-         iter != mOutgoingHosts.end(); ++iter)
+    for (LLHostStatus* outgoing_host : mOutgoingHosts)
     {
-        host_statusp = *iter;
+        host_statusp = outgoing_host;
         if (host_statusp->mHost == host)
         {
             return (host_statusp);
@@ -334,10 +328,9 @@ void LLXferManager::changeNumActiveXfers(const LLHost &host, S32 delta)
 {
     LLHostStatus *host_statusp = nullptr;
 
-    for (auto iter = mOutgoingHosts.begin();
-         iter != mOutgoingHosts.end(); ++iter)
+    for (LLHostStatus* outgoing_host : mOutgoingHosts)
     {
-        host_statusp = *iter;
+        host_statusp = outgoing_host;
         if (host_statusp->mHost == host)
         {
             host_statusp->mNumActive += delta;
@@ -409,12 +402,11 @@ U64 LLXferManager::requestFile(const std::string& local_filename,
     LLXfer_File* file_xfer_p = nullptr;
 
     // First check to see if it's already requested
-    for (auto iter = mReceiveList.begin();
-            iter != mReceiveList.end(); ++iter)
+    for (LLXfer* xfer : mReceiveList)
     {
-        if ((*iter)->getXferTypeTag() == LLXfer::XFER_FILE)
+        if (xfer->getXferTypeTag() == LLXfer::XFER_FILE)
         {
-            file_xfer_p = (LLXfer_File*)(*iter);
+            file_xfer_p = (LLXfer_File*)xfer;
             if (file_xfer_p->matchesLocalFilename(local_filename)
                 && file_xfer_p->matchesRemoteFilename(remote_filename, remote_path)
                 && (remote_host == file_xfer_p->mRemoteHost)
@@ -422,7 +414,7 @@ U64 LLXferManager::requestFile(const std::string& local_filename,
                 && (user_data == file_xfer_p->mCallbackDataHandle))
             {
                 // Already have the request (already in progress)
-                return (*iter)->mID;
+                return xfer->mID;
             }
         }
     }
@@ -474,12 +466,11 @@ void LLXferManager::requestVFile(const LLUUID& local_id,
 {
     LLXfer_VFile * xfer_p = nullptr;
 
-    for (auto iter = mReceiveList.begin();
-            iter != mReceiveList.end(); ++iter)
+    for (LLXfer* xfer : mReceiveList)
     {   // Find any matching existing requests
-        if ((*iter)->getXferTypeTag() == LLXfer::XFER_VFILE)
+        if (xfer->getXferTypeTag() == LLXfer::XFER_VFILE)
         {
-            xfer_p = (LLXfer_VFile*) (*iter);
+            xfer_p = (LLXfer_VFile*) xfer;
             if (xfer_p->matchesLocalFile(local_id, type)
                 && xfer_p->matchesRemoteFile(remote_id, type)
                 && (remote_host == xfer_p->mRemoteHost)
@@ -1221,11 +1212,9 @@ void LLXferManager::startPendingDownloads()
     std::list<LLXfer*> pending_downloads;
     S32 download_count = 0;
     S32 pending_count = 0;
-    for (auto iter = mReceiveList.begin();
-         iter != mReceiveList.end();
-         ++iter)
+    for (LLXfer* xfer : mReceiveList)
     {
-        xferp = (*iter);
+        xferp = xfer;
         if(xferp->mStatus == e_LL_XFER_PENDING)
         {   // Count and accumulate pending downloads
             ++pending_count;
@@ -1246,10 +1235,9 @@ void LLXferManager::startPendingDownloads()
     if((start_count > 0) && (pending_count > 0))
     {
         S32 result;
-        for (auto iter = pending_downloads.begin();
-             iter != pending_downloads.end(); ++iter)
+        for (LLXfer* pending_download : pending_downloads)
         {
-            xferp = *iter;
+            xferp = pending_download;
             if (start_count-- <= 0)
                 break;
             result = xferp->startDownload();

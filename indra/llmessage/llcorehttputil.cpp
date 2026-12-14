@@ -378,15 +378,15 @@ void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, const LLC
 
     if (hdrs)
     {
-        for (auto it = hdrs->begin(); it != hdrs->end(); ++it)
+        for (const auto& header : *hdrs)
         {
-            if (!(*it).second.empty())
+            if (!header.second.empty())
             {
-                httpHeaders[(*it).first] = (*it).second;
+                httpHeaders[header.first] = header.second;
             }
             else
             {
-                httpHeaders[(*it).first] = static_cast<LLSD::Boolean>(true);
+                httpHeaders[header.first] = static_cast<LLSD::Boolean>(true);
             }
         }
     }

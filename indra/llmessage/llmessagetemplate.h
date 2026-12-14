@@ -82,10 +82,9 @@ public:
 
     ~LLMsgBlkData()
     {
-        for (auto iter = mMemberVarData.begin();
-             iter != mMemberVarData.end(); iter++)
+        for (LLMsgVarData& var_data : mMemberVarData)
         {
-            iter->deleteData();
+            var_data.deleteData();
         }
     }
 
