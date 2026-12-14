@@ -432,7 +432,7 @@ bool LLAssetStorage::hasLocalAsset(const LLUUID &uuid, const LLAssetType::EType 
 }
 
 bool LLAssetStorage::findInCacheAndInvokeCallback(const LLUUID& uuid, LLAssetType::EType type,
-                                                      LLGetAssetCallback callback, void *user_data)
+                                                      const LLGetAssetCallback& callback, void *user_data)
 {
     if (user_data)
     {
@@ -471,7 +471,7 @@ bool LLAssetStorage::findInCacheAndInvokeCallback(const LLUUID& uuid, LLAssetTyp
 // IW - uuid is passed by value to avoid side effects, please don't re-add &
 void LLAssetStorage::getAssetData(const LLUUID uuid,
                                   LLAssetType::EType type,
-                                  LLAssetStorage::LLGetAssetCallback callback,
+                                  const LLAssetStorage::LLGetAssetCallback& callback,
                                   void *user_data,
                                   bool is_priority)
 {
@@ -688,7 +688,7 @@ void LLAssetStorage::getEstateAsset(
     const LLUUID &asset_id,
     LLAssetType::EType atype,
     EstateAssetType etype,
-    LLGetAssetCallback callback,
+    const LLGetAssetCallback& callback,
     void *user_data,
     bool is_priority)
 {
@@ -834,7 +834,7 @@ void LLAssetStorage::getInvItemAsset(
     const LLUUID &item_id,
     const LLUUID &asset_id,
     LLAssetType::EType atype,
-    LLGetAssetCallback callback,
+    const LLGetAssetCallback& callback,
     void *user_data,
     bool is_priority)
 {

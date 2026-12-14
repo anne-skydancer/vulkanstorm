@@ -138,7 +138,7 @@ public:
     // that have no last name.
     static std::string getDefaultLastName();
 
-    void localizeCacheName(std::string key, std::string value);
+    void localizeCacheName(const std::string& key, const std::string& value);
 
 private:
     using cache_map_t = std::unordered_map<std::string, std::string>;

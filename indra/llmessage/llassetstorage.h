@@ -237,7 +237,7 @@ public:
 
     // public interface methods
     // note that your callback may get called BEFORE the function returns
-    void getAssetData(const LLUUID uuid, LLAssetType::EType atype, LLGetAssetCallback cb, void *user_data, bool is_priority = false);
+    void getAssetData(const LLUUID uuid, LLAssetType::EType atype, const LLGetAssetCallback& cb, void *user_data, bool is_priority = false);
 
     /*
      * TransactionID version
@@ -260,13 +260,13 @@ public:
 
     void getEstateAsset(const LLHost &object_sim, const LLUUID &agent_id, const LLUUID &session_id,
                                     const LLUUID &asset_id, LLAssetType::EType atype, EstateAssetType etype,
-                                     LLGetAssetCallback callback, void *user_data, bool is_priority);
+                                     const LLGetAssetCallback& callback, void *user_data, bool is_priority);
 
     void getInvItemAsset(const LLHost &object_sim,
                          const LLUUID &agent_id, const LLUUID &session_id,
                          const LLUUID &owner_id, const LLUUID &task_id, const LLUUID &item_id,
                          const LLUUID &asset_id, LLAssetType::EType atype,
-                         LLGetAssetCallback cb, void *user_data, bool is_priority = false); // Get a particular inventory item.
+                         const LLGetAssetCallback& cb, void *user_data, bool is_priority = false); // Get a particular inventory item.
 
     // Check if an asset is in the toxic map.  If it is, the entry is updated
     bool        isAssetToxic( const LLUUID& uuid );
@@ -279,7 +279,7 @@ public:
 
 protected:
     bool findInCacheAndInvokeCallback(const LLUUID& uuid, LLAssetType::EType type,
-                                          LLGetAssetCallback callback, void *user_data);
+                                          const LLGetAssetCallback& callback, void *user_data);
 
     LLSD getPendingDetailsImpl(const request_list_t* requests,
                                LLAssetType::EType asset_type,

@@ -30,6 +30,7 @@
 #include <sstream>
 #include <algorithm>
 #include <iterator>
+#include <utility>
 #include "llcorehttputil.h"
 #include "llhttpconstants.h"
 #include "llsd.h"
@@ -67,8 +68,8 @@ namespace
 
 void setPropertyMethods(BoolSettingQuery_t queryfn, BoolSettingUpdate_t updatefn)
 {
-    mBoolSettingGet = queryfn;
-    mBoolSettingPut = updatefn;
+    mBoolSettingGet = std::move(queryfn);
+    mBoolSettingPut = std::move(updatefn);
 
     if (mBoolSettingPut != nullptr)
     {
@@ -77,12 +78,12 @@ void setPropertyMethods(BoolSettingQuery_t queryfn, BoolSettingUpdate_t updatefn
 }
 
 
-void logMessageSuccess(std::string logAuth, std::string url, std::string message)
+void logMessageSuccess(const std::string& logAuth, const std::string& url, const std::string& message)
 {
     LL_INFOS() << logAuth << " Success '" << message << "' for " << url << LL_ENDL;
 }
 
-void logMessageFail(std::string logAuth, std::string url, std::string message)
+void logMessageFail(const std::string& logAuth, const std::string& url, const std::string& message)
 {
     LL_WARNS("CoreHTTP") << logAuth << " Possible failure '" << message << "' for " << url << LL_ENDL;
 }
@@ -366,7 +367,7 @@ void HttpCoroHandler::onCompleted(LLCore::HttpHandle handle, LLCore::HttpRespons
     replyPost(response, status, result);
 }
 
-void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, LLCore::HttpStatus status, LLSD &result) const
+void HttpCoroHandler::buildStatusEntry(LLCore::HttpResponse *response, const LLCore::HttpStatus& status, LLSD &result) const
 {
     LLSD httpresults = LLSD::emptyMap();
 
@@ -419,7 +420,7 @@ void HttpCoroHandler::replyPost(LLCore::HttpResponse* response, LLCore::HttpStat
     mReplyPump.post(result);
 }
 
-void HttpCoroHandler::writeStatusCodes(LLCore::HttpStatus status, const std::string &url, LLSD &result)
+void HttpCoroHandler::writeStatusCodes(const LLCore::HttpStatus& status, const std::string &url, LLSD &result)
 {
     result[HttpCoroutineAdapter::HTTP_RESULTS_SUCCESS] = static_cast<LLSD::Boolean>(status);
     result[HttpCoroutineAdapter::HTTP_RESULTS_TYPE] = static_cast<LLSD::Integer>(status.getType());
@@ -1300,7 +1301,7 @@ LLCore::HttpStatus HttpCoroutineAdapter::getStatusFromLLSD(const LLSD &httpResul
 void HttpCoroutineAdapter::callbackHttpGet(const std::string &url, LLCore::HttpRequest::policy_t policyId, completionCallback_t success, completionCallback_t failure)
 {
     LLCoros::instance().launch("HttpCoroutineAdapter::genericGetCoro",
-        boost::bind(&HttpCoroutineAdapter::trivialGetCoro, url, policyId, success, failure));
+        boost::bind(&HttpCoroutineAdapter::trivialGetCoro, url, policyId, std::move(success), std::move(failure)));
 }
 
 /*static*/
@@ -1350,7 +1351,7 @@ LL::Task<void> HttpCoroutineAdapter::trivialGetCoro(std::string url, LLCore::Htt
 void HttpCoroutineAdapter::callbackHttpPost(const std::string &url, LLCore::HttpRequest::policy_t policyId, const LLSD &postData, completionCallback_t success, completionCallback_t failure)
 {
     LLCoros::instance().launch("HttpCoroutineAdapter::genericPostCoro",
-        boost::bind(&HttpCoroutineAdapter::trivialPostCoro, url, policyId, postData, success, failure));
+        boost::bind(&HttpCoroutineAdapter::trivialPostCoro, url, policyId, postData, std::move(success), std::move(failure)));
 }
 
 /*static*/
@@ -1405,7 +1406,7 @@ void HttpCoroutineAdapter::callbackHttpDel(const std::string &url, LLCore::HttpR
                                            completionCallback_t failure)
 {
     LLCoros::instance().launch("HttpCoroutineAdapter::genericDelCoro",
-                               boost::bind(&HttpCoroutineAdapter::trivialDelCoro, url, policyId, success, failure));
+                               boost::bind(&HttpCoroutineAdapter::trivialDelCoro, url, policyId, std::move(success), std::move(failure)));
 }
 
 /*static*/

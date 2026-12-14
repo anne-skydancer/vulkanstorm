@@ -454,7 +454,7 @@ bool LLCacheName::Impl::getName(const LLUUID& id, std::string& first, std::strin
 }
 
 // static
-void LLCacheName::localizeCacheName(std::string key, std::string value)
+void LLCacheName::localizeCacheName(const std::string& key, const std::string& value)
 {
     if (!key.empty() && !value.empty())
         mCacheName[key]=value;

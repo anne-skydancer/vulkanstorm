@@ -31,6 +31,7 @@
 
 #include <map>
 #include <set>
+#include <utility>
 #include "apr_poll.h"
 
 #include "llapr.h"
@@ -212,7 +213,7 @@ bool LLPumpIO::addChain(const chain_t& chain, F32 timeout, bool has_curl_request
 
 bool LLPumpIO::addChain(
     const LLPumpIO::links_t& links,
-    LLIOPipe::buffer_ptr_t data,
+    const LLIOPipe::buffer_ptr_t& data,
     LLSD context,
     F32 timeout)
 {
@@ -234,7 +235,7 @@ bool LLPumpIO::addChain(
     info.setTimeoutSeconds(timeout);
     info.mChainLinks = links;
     info.mData = data;
-    info.mContext = context;
+    info.mContext = std::move(context);
     mPendingChains.push_back(info);
     return true;
 }
@@ -718,7 +719,7 @@ bool LLPumpIO::respond(LLIOPipe* pipe)
 
 bool LLPumpIO::respond(
     const links_t& links,
-    LLIOPipe::buffer_ptr_t data,
+    const LLIOPipe::buffer_ptr_t& data,
     LLSD context)
 {
     // if the caller is providing a full link description, we need to
@@ -730,7 +731,7 @@ bool LLPumpIO::respond(
     LLChainInfo info;
     info.mChainLinks = links;
     info.mData = data;
-    info.mContext = context;
+    info.mContext = std::move(context);
     mPendingCallbacks.push_back(info);
     return true;
 }

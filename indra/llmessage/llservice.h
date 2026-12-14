@@ -62,7 +62,7 @@ public:
      * @param aParameter A brief description of aParameter.
      * @return Returns true if a service was successfully registered.
      */
-    static bool registerCreator(const std::string& name, creator_t fn);
+    static bool registerCreator(const std::string& name, const creator_t& fn);
 
     /**
      * @brief This method connects to a service by name.

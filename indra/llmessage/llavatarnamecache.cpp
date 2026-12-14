@@ -721,12 +721,12 @@ void LLAvatarNameCache::fireSignal(const LLUUID& agent_id,
 }
 
 // static, wrapper
-LLAvatarNameCache::callback_connection_t LLAvatarNameCache::get(const LLUUID& agent_id, callback_slot_t slot)
+LLAvatarNameCache::callback_connection_t LLAvatarNameCache::get(const LLUUID& agent_id, const callback_slot_t& slot)
 {
     return LLAvatarNameCache::getInstance()->getNameCallback(agent_id, slot);
 }
 
-LLAvatarNameCache::callback_connection_t LLAvatarNameCache::getNameCallback(const LLUUID& agent_id, callback_slot_t slot)
+LLAvatarNameCache::callback_connection_t LLAvatarNameCache::getNameCallback(const LLUUID& agent_id, const callback_slot_t& slot)
 {
     callback_connection_t connection;
 

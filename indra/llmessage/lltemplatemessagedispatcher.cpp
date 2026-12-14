@@ -42,7 +42,7 @@ LLTemplateMessageDispatcher::LLTemplateMessageDispatcher(LLTemplateMessageReader
 
 void LLTemplateMessageDispatcher::dispatch(const std::string& msg_name,
                                            const LLSD& message,
-                                           LLHTTPNode::ResponsePtr responsep)
+                                           const LLHTTPNode::ResponsePtr& responsep)
 {
     const LLSD::Binary& data = message["body"]["binary-template-data"].asBinary();
     auto size = data.size();

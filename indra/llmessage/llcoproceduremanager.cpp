@@ -34,6 +34,7 @@
 #include <chrono>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 #include "llchannel.h"
 #include "llexception.h"
@@ -72,7 +73,7 @@ public:
     /// @param proc Is a bound function to be executed
     ///
     /// @return This method returns a UUID that can be used later to cancel execution.
-    LLUUID enqueueCoprocedure(const std::string &name, CoProcedure_t proc);
+    LLUUID enqueueCoprocedure(const std::string &name, const CoProcedure_t& proc);
 
     /// Returns the number of coprocedures in the queue awaiting processing.
     ///
@@ -105,7 +106,7 @@ private:
         QueuedCoproc(const std::string &name, const LLUUID &id, CoProcedure_t proc) :
             mName(name),
             mId(id),
-            mProc(proc)
+            mProc(std::move(proc))
         {}
 
         std::string mName;
@@ -211,7 +212,7 @@ void LLCoprocedureManager::initializePool(const std::string &poolName, size_t qu
 }
 
 //-------------------------------------------------------------------------
-LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const std::string &name, CoProcedure_t proc)
+LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const std::string &name, const CoProcedure_t& proc)
 {
     // Attempt to find the pool and enqueue the procedure.  If the pool does
     // not exist, create it.
@@ -232,8 +233,8 @@ void LLCoprocedureManager::setPropertyMethods(SettingQuery_t queryfn, SettingUpd
 {
     // functions to discover and store the pool sizes
     // Might be a better idea to make an initializePool(name, size) to init everything externally
-    mPropertyQueryFn = queryfn;
-    mPropertyDefineFn = updatefn;
+    mPropertyQueryFn = std::move(queryfn);
+    mPropertyDefineFn = std::move(updatefn);
 
     constexpr size_t UPLOAD_QUEUE_SIZE = 2048;
     initializePool("Upload", UPLOAD_QUEUE_SIZE);
@@ -403,7 +404,7 @@ LLCoprocedurePool::~LLCoprocedurePool()
 }
 
 //-------------------------------------------------------------------------
-LLUUID LLCoprocedurePool::enqueueCoprocedure(const std::string &name, LLCoprocedurePool::CoProcedure_t proc)
+LLUUID LLCoprocedurePool::enqueueCoprocedure(const std::string &name, const LLCoprocedurePool::CoProcedure_t& proc)
 {
     LLUUID id(LLUUID::generateNewID());
 

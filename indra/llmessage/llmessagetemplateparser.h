@@ -45,7 +45,7 @@ private:
     void inc();
     void dec();
     std::string get() const;
-    void error(std::string message = "generic") const;
+    void error(const std::string& message = "generic") const;
 
     struct positioned_token
     {

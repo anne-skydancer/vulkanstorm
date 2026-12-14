@@ -145,7 +145,7 @@ public:
      */
     bool addChain(
         const links_t& links,
-        LLIOPipe::buffer_ptr_t data,
+        const LLIOPipe::buffer_ptr_t& data,
         LLSD context,
         F32 timeout);
 
@@ -293,7 +293,7 @@ public:
      */
     bool respond(
         const links_t& links,
-        LLIOPipe::buffer_ptr_t data,
+        const LLIOPipe::buffer_ptr_t& data,
         LLSD context);
 
     /**

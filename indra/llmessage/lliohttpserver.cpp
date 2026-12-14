@@ -536,7 +536,7 @@ protected:
      */
     bool readHeaderLine(
         const LLChannelDescriptors& channels,
-        buffer_ptr_t buffer,
+        const buffer_ptr_t& buffer,
         U8* dest,
         S32& len);
 
@@ -546,7 +546,7 @@ protected:
      * @param channels The channels to use in the buffer.
      * @param buffer The heap array of processed data.
      */
-    void markBad(const LLChannelDescriptors& channels, buffer_ptr_t buffer);
+    void markBad(const LLChannelDescriptors& channels, const buffer_ptr_t& buffer);
 
 protected:
     /* @name LLIOPipe virtual implementations
@@ -601,7 +601,7 @@ LLHTTPResponder::~LLHTTPResponder() = default;
 
 bool LLHTTPResponder::readHeaderLine(
     const LLChannelDescriptors& channels,
-    buffer_ptr_t buffer,
+    const buffer_ptr_t& buffer,
     U8* dest,
     S32& len)
 {
@@ -627,7 +627,7 @@ bool LLHTTPResponder::readHeaderLine(
 
 void LLHTTPResponder::markBad(
     const LLChannelDescriptors& channels,
-    buffer_ptr_t buffer)
+    const buffer_ptr_t& buffer)
 {
     mState = STATE_SHORT_CIRCUIT;
     LLBufferStream out(channels, buffer.get());

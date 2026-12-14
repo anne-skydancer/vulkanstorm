@@ -28,6 +28,8 @@
 #include "linden_common.h"
 #include "llservice.h"
 
+#include <utility>
+
 LLService::creators_t LLService::sCreatorFunctors;
 
 LLService::LLService() = default;
@@ -35,7 +37,7 @@ LLService::LLService() = default;
 LLService::~LLService() = default;
 
 // static
-bool LLService::registerCreator(const std::string& name, creator_t fn)
+bool LLService::registerCreator(const std::string& name, const creator_t& fn)
 {
     LL_INFOS() << "LLService::registerCreator(" << name << ")" << LL_ENDL;
     if(name.empty())
@@ -67,7 +69,7 @@ LLIOPipe* LLService::activate(
     LLIOPipe* rv = nullptr;
     if(it != sCreatorFunctors.end())
     {
-        if((*it).second->build(chain, context))
+        if((*it).second->build(chain, std::move(context)))
         {
             rv = chain[0].get();
         }

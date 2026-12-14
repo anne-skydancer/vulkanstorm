@@ -415,7 +415,7 @@ bool LLMessageSystem::isTrustedSender() const
 
 static LLMessageSystem::message_template_name_map_t::const_iterator
 findTemplate(const LLMessageSystem::message_template_name_map_t& templates,
-             std::string name)
+             const std::string& name)
 {
     const char* namePrehash = LLMessageStringTable::getInstance()->getString(name.c_str());
     if(nullptr == namePrehash) {return templates.end();}
@@ -1111,7 +1111,7 @@ S32 LLMessageSystem::bufferInboundPacket()
     return packet_size;
 }
 
-bool LLMessageSystem::sendPacketToSocket(const char* datap, S32 data_size, LLHost host)
+bool LLMessageSystem::sendPacketToSocket(const char* datap, S32 data_size, const LLHost& host)
 {
     mActualBytesOut += data_size;
     if (!LLProxy::isSOCKSProxyEnabled())
@@ -2418,7 +2418,7 @@ void LLMessageSystem::dispatch(
 //static
 void LLMessageSystem::dispatchTemplate(const std::string& msg_name,
                                         const LLSD& message,
-                                        LLHTTPNode::ResponsePtr responsep)
+                                        const LLHTTPNode::ResponsePtr& responsep)
 {
     LLTemplateMessageDispatcher dispatcher(*(gMessageSystem->mTemplateMessageReader));
     dispatcher.dispatch(msg_name, message, responsep);

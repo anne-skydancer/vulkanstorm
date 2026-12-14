@@ -27,6 +27,8 @@
 #ifndef LL_LLHTTPNODE_H
 #define LL_LLHTTPNODE_H
 
+#include <utility>
+
 #include "llpointer.h"
 #include "llrefcount.h"
 #include "llsd.h"
@@ -393,7 +395,7 @@ private:
     class ThisNodeFactory : public LLHTTPRegistrar::NodeFactory
     {
     public:
-        ThisNodeFactory(LLSD params) : mParams(params) {}
+        ThisNodeFactory(LLSD params) : mParams(std::move(params)) {}
         LLHTTPNode* build() const override { return new NodeType(mParams); }
     private:
         LLSD mParams;

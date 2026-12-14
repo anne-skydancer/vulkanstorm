@@ -55,7 +55,7 @@ public:
     ///        suspension. Let the lambda return the Task of a coroutine function that takes its arguments by value.
     ///
     /// @return This method returns a UUID that can be used later to cancel execution.
-    LLUUID enqueueCoprocedure(const std::string &pool, const std::string &name, CoProcedure_t proc);
+    LLUUID enqueueCoprocedure(const std::string &pool, const std::string &name, const CoProcedure_t& proc);
 
     /// Cancel a coprocedure. If the coprocedure is already being actively executed
     /// this method calls cancelYieldingOperation() on the associated HttpAdapter

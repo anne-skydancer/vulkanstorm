@@ -60,14 +60,14 @@ public:
     bool fetch(const LLUUID& key, bool refresh = false);
     void insert(const LLSD& experience_data);
     const LLSD& get(const LLUUID& key);
-    void get(const LLUUID& key, ExperienceGetFn_t slot); // If name information is in cache, callback will be called immediately.
+    void get(const LLUUID& key, const ExperienceGetFn_t& slot); // If name information is in cache, callback will be called immediately.
 
     bool isRequestPending(const LLUUID& public_key);
 
     //-------------------------------------------
     void fetchAssociatedExperience(const LLUUID& objectId, const LLUUID& itemId, ExperienceGetFn_t fn);
     void fetchAssociatedExperience(const LLUUID& objectId, const LLUUID& itemId, std::string url, ExperienceGetFn_t fn);
-    void findExperienceByName(const std::string text, int page, ExperienceGetFn_t fn);
+    void findExperienceByName(const std::string& text, int page, ExperienceGetFn_t fn);
     void getGroupExperiences(const LLUUID &groupId, ExperienceGetFn_t fn);
 
     // the Get/Set Region Experiences take a CapabilityQuery to get the capability since

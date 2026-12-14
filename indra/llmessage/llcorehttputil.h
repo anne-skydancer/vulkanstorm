@@ -29,6 +29,7 @@
 #define LL_LLCOREHTTPUTIL_H
 
 #include <string>
+#include <utility>
 
 #include "httpcommon.h"
 #include "httprequest.h"
@@ -184,7 +185,7 @@ inline LLCore::HttpHandle requestPutWithLLSD(LLCore::HttpRequest::ptr_t & reques
     const LLSD & body,
     const LLCore::HttpOptions::ptr_t & options,
     const LLCore::HttpHeaders::ptr_t & headers,
-    LLCore::HttpHandler::ptr_t handler)
+    const LLCore::HttpHandler::ptr_t& handler)
 {
     return requestPutWithLLSD(request.get(), policy_id,
         url, body, options, headers, handler);
@@ -194,7 +195,7 @@ inline LLCore::HttpHandle requestPutWithLLSD(LLCore::HttpRequest::ptr_t & reques
     LLCore::HttpRequest::policy_t policy_id,
     const std::string & url,
     const LLSD & body,
-    LLCore::HttpHandler::ptr_t handler)
+    const LLCore::HttpHandler::ptr_t& handler)
 {
     LLCore::HttpOptions::ptr_t options;
     LLCore::HttpHeaders::ptr_t headers;
@@ -274,7 +275,7 @@ public:
 
     HttpCoroHandler(LLEventStream &reply);
 
-    static void writeStatusCodes(LLCore::HttpStatus status, const std::string &url, LLSD &result);
+    static void writeStatusCodes(const LLCore::HttpStatus& status, const std::string &url, LLSD &result);
 
     void onCompleted(LLCore::HttpHandle handle, LLCore::HttpResponse * response) override;
 
@@ -289,7 +290,7 @@ protected:
     virtual LLSD parseBody(LLCore::HttpResponse *response, bool &success) const = 0;
 
 private:
-    void buildStatusEntry(LLCore::HttpResponse *response, LLCore::HttpStatus status, LLSD &result) const;
+    void buildStatusEntry(LLCore::HttpResponse *response, const LLCore::HttpStatus& status, LLSD &result) const;
     void replyPost(LLCore::HttpResponse* response, LLCore::HttpStatus& status, LLSD& result);
 
     LLEventStream &mReplyPump;
@@ -408,7 +409,7 @@ public:
         std::string url, LLUUID assetId, LLAssetType::EType assetType,
         LLCore::HttpHeaders::ptr_t &headers)
     {
-        return postFileAndSuspend(request, std::move(url), assetId, assetType,
+        return postFileAndSuspend(std::move(request), std::move(url), assetId, assetType,
             std::make_shared<LLCore::HttpOptions>(), headers);
     }
 
@@ -440,8 +441,8 @@ public:
         std::string url, LLSD body,
         LLCore::HttpHeaders::ptr_t headers)
     {
-        return putAndSuspend(request, std::move(url), std::move(body),
-            std::make_shared<LLCore::HttpOptions>(), headers);
+        return putAndSuspend(std::move(request), std::move(url), std::move(body),
+            std::make_shared<LLCore::HttpOptions>(), std::move(headers));
     }
 
     LL::Task<LLSD> putJsonAndSuspend(LLCore::HttpRequest::ptr_t request,
@@ -515,9 +516,9 @@ public:
     LL::Task<LLSD> deleteAndSuspend(LLCore::HttpRequest::ptr_t request,
         std::string url, LLCore::HttpHeaders::ptr_t headers)
     {
-        return deleteAndSuspend(request, std::move(url),
+        return deleteAndSuspend(std::move(request), std::move(url),
             std::make_shared<LLCore::HttpOptions>(),
-            headers);
+            std::move(headers));
     }
 
     /// These methods have the same behavior as @deleteAndSuspend() however they are
@@ -531,9 +532,9 @@ public:
     LL::Task<LLSD> deleteJsonAndSuspend(LLCore::HttpRequest::ptr_t request,
         std::string url, LLCore::HttpHeaders::ptr_t headers)
     {
-        return deleteJsonAndSuspend(request, std::move(url),
+        return deleteJsonAndSuspend(std::move(request), std::move(url),
             std::make_shared<LLCore::HttpOptions>(),
-            headers);
+            std::move(headers));
     }
 
 
@@ -609,12 +610,12 @@ public:
     static void callbackHttpGet(const std::string &url, LLCore::HttpRequest::policy_t policyId, completionCallback_t success = nullptr, completionCallback_t failure = nullptr);
     static void callbackHttpGet(const std::string &url, completionCallback_t success = nullptr, completionCallback_t failure = nullptr)
     {
-        callbackHttpGet(url, LLCore::HttpRequest::DEFAULT_POLICY_ID, success, failure);
+        callbackHttpGet(url, LLCore::HttpRequest::DEFAULT_POLICY_ID, std::move(success), std::move(failure));
     }
     static void callbackHttpPost(const std::string &url, LLCore::HttpRequest::policy_t policyId, const LLSD &postData, completionCallback_t success = nullptr, completionCallback_t failure = nullptr);
     static void callbackHttpPost(const std::string &url, const LLSD &postData, completionCallback_t success = nullptr, completionCallback_t failure = nullptr)
     {
-        callbackHttpPost(url, LLCore::HttpRequest::DEFAULT_POLICY_ID, postData, success, failure);
+        callbackHttpPost(url, LLCore::HttpRequest::DEFAULT_POLICY_ID, postData, std::move(success), std::move(failure));
     }
 
     static void callbackHttpDel(const std::string& url, LLCore::HttpRequest::policy_t policyId, completionCallback_t success = nullptr,

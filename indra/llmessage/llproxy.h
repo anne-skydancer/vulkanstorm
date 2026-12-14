@@ -259,7 +259,7 @@ public:
     // llcorehttp's per-host admission. Safe to call from any thread. </Vulkanstorm>
     static std::string getHTTPProxyForCurl();
     // Start a connection to the SOCKS 5 proxy. Call from main thread only.
-    S32 startSOCKSProxy(LLHost host);
+    S32 startSOCKSProxy(const LLHost& host);
 
     // Disconnect and clean up any connection to the SOCKS 5 proxy. Call from main thread only.
     void stopSOCKSProxy();
@@ -272,7 +272,7 @@ public:
 
     // Proxy HTTP packets via httpHost, which can be a SOCKS 5 or a HTTP proxy.
     // as specified in type. Call from main thread only.
-    bool enableHTTPProxy(LLHost httpHost, LLHttpProxyType type);
+    bool enableHTTPProxy(const LLHost& httpHost, LLHttpProxyType type);
     bool enableHTTPProxy();
 
     // Stop proxying HTTP packets. Call from main thread only.
@@ -287,7 +287,7 @@ private:
     ###########################################################################################*/
 
     // Perform a SOCKS 5 authentication and UDP association with the proxy server.
-    S32 proxyHandshake(LLHost proxy);
+    S32 proxyHandshake(const LLHost& proxy);
 
     // Get the currently selected auth method.
     LLSocks5AuthType getSelectedAuthMethod() const;

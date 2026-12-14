@@ -521,7 +521,7 @@ public:
     void dumpPacketRingStats();
 
     // Send datap to host via mSocket (with SOCKS proxy support if enabled).
-    bool sendPacketToSocket(const char* datap, S32 data_size, LLHost host);
+    bool sendPacketToSocket(const char* datap, S32 data_size, const LLHost& host);
 
     bool    isMessageFast(const char *msg);
     bool    isMessage(const char *msg)
@@ -791,7 +791,7 @@ public:
     bool isUntrustedMessage(const std::string& name) const;
 
     // Mark an interface ineligible for trust
-    void setUntrustedInterface( const LLHost host ) { mUntrustedInterface = host; }
+    void setUntrustedInterface( const LLHost& host ) { mUntrustedInterface = host; }
     LLHost getUntrustedInterface() const { return mUntrustedInterface; }
     void setBlockUntrustedInterface( bool block ) { mBlockUntrustedInterface = block; } // Throw a switch to allow, sending warnings only
     bool getBlockUntrustedInterface() const { return mBlockUntrustedInterface; }
@@ -891,7 +891,7 @@ public:
     // ***not intended for general use*** Si, Gabriel, 2009
     static void dispatchTemplate(const std::string& msg_name,
                          const LLSD& message,
-                         LLHTTPNode::ResponsePtr responsep);
+                         const LLHTTPNode::ResponsePtr& responsep);
 
     void setMessageBans(const LLSD& trusted, const LLSD& untrusted);
 

@@ -35,6 +35,7 @@
 #include <set>
 #include <map>
 #include <boost/tokenizer.hpp>
+#include <utility>
 
 //=========================================================================
 namespace LLExperienceCacheImpl
@@ -412,7 +413,7 @@ bool LLExperienceCache::isRequestPending(const LLUUID& public_key)
 
 void LLExperienceCache::setCapabilityQuery(LLExperienceCache::CapabilityQuery_t queryfn)
 {
-    mCapability = queryfn;
+    mCapability = std::move(queryfn);
 }
 
 // static, because coro can outlive the instance
@@ -531,7 +532,7 @@ const LLSD& LLExperienceCache::get(const LLUUID& key)
     return empty;
 }
 
-void LLExperienceCache::get(const LLUUID& key, LLExperienceCache::ExperienceGetFn_t slot)
+void LLExperienceCache::get(const LLUUID& key, const LLExperienceCache::ExperienceGetFn_t& slot)
 {
     if(key.isNull())
         return;
@@ -567,7 +568,7 @@ void LLExperienceCache::fetchAssociatedExperience(const LLUUID& objectId, const 
     }
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Fetch Associated",
-        boost::bind(&LLExperienceCache::fetchAssociatedExperienceCoro, this, _1, objectId, itemId,  std::string(), fn));
+        boost::bind(&LLExperienceCache::fetchAssociatedExperienceCoro, this, _1, objectId, itemId,  std::string(), std::move(fn)));
 }
 
 void LLExperienceCache::fetchAssociatedExperience(const LLUUID& objectId, const LLUUID& itemId, std::string url, ExperienceGetFn_t fn)
@@ -579,7 +580,7 @@ void LLExperienceCache::fetchAssociatedExperience(const LLUUID& objectId, const 
     }
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Fetch Associated",
-        boost::bind(&LLExperienceCache::fetchAssociatedExperienceCoro, this, _1, objectId, itemId, url, fn));
+        boost::bind(&LLExperienceCache::fetchAssociatedExperienceCoro, this, _1, objectId, itemId, std::move(url), std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::fetchAssociatedExperienceCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLUUID objectId, LLUUID itemId, std::string url, ExperienceGetFn_t fn)
@@ -634,7 +635,7 @@ LL::Task<void> LLExperienceCache::fetchAssociatedExperienceCoro(LLCoreHttpUtil::
 }
 
 //-------------------------------------------------------------------------
-void LLExperienceCache::findExperienceByName(const std::string text, int page, ExperienceGetFn_t fn)
+void LLExperienceCache::findExperienceByName(const std::string& text, int page, ExperienceGetFn_t fn)
 {
     if (mCapability == nullptr)
     {
@@ -643,7 +644,7 @@ void LLExperienceCache::findExperienceByName(const std::string text, int page, E
     }
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Search Name",
-        boost::bind(&LLExperienceCache::findExperienceByNameCoro, this, _1, text, page, fn));
+        boost::bind(&LLExperienceCache::findExperienceByNameCoro, this, _1, text, page, std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::findExperienceByNameCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, std::string text, int page, ExperienceGetFn_t fn)
@@ -686,7 +687,7 @@ void LLExperienceCache::getGroupExperiences(const LLUUID &groupId, ExperienceGet
     }
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Group Experiences",
-        boost::bind(&LLExperienceCache::getGroupExperiencesCoro, this, _1, groupId, fn));
+        boost::bind(&LLExperienceCache::getGroupExperiencesCoro, this, _1, groupId, std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::getGroupExperiencesCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLUUID groupId, ExperienceGetFn_t fn)
@@ -722,13 +723,13 @@ LL::Task<void> LLExperienceCache::getGroupExperiencesCoro(LLCoreHttpUtil::HttpCo
 void LLExperienceCache::getRegionExperiences(CapabilityQuery_t regioncaps, ExperienceGetFn_t fn)
 {
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Region Experiences",
-        boost::bind(&LLExperienceCache::regionExperiencesCoro, this, _1, regioncaps, false, LLSD(), fn));
+        boost::bind(&LLExperienceCache::regionExperiencesCoro, this, _1, std::move(regioncaps), false, LLSD(), std::move(fn)));
 }
 
 void LLExperienceCache::setRegionExperiences(CapabilityQuery_t regioncaps, const LLSD &experiences, ExperienceGetFn_t fn)
 {
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Region Experiences",
-        boost::bind(&LLExperienceCache::regionExperiencesCoro, this, _1, regioncaps, true, experiences, fn));
+        boost::bind(&LLExperienceCache::regionExperiencesCoro, this, _1, std::move(regioncaps), true, experiences, std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::regionExperiencesCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter,
@@ -786,7 +787,7 @@ void LLExperienceCache::getExperiencePermission(const LLUUID &experienceId, Expe
 
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Preferences Set",
-        boost::bind(&LLExperienceCache::experiencePermissionCoro, this, _1, invoker, url, fn));
+        boost::bind(&LLExperienceCache::experiencePermissionCoro, this, _1, invoker, url, std::move(fn)));
 }
 
 void LLExperienceCache::setExperiencePermission(const LLUUID &experienceId, const std::string &permission, ExperienceGetFn_t fn)
@@ -816,7 +817,7 @@ void LLExperienceCache::setExperiencePermission(const LLUUID &experienceId, cons
 
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Preferences Set",
-        boost::bind(&LLExperienceCache::experiencePermissionCoro, this, _1, invoker, url, fn));
+        boost::bind(&LLExperienceCache::experiencePermissionCoro, this, _1, invoker, url, std::move(fn)));
 }
 
 void LLExperienceCache::forgetExperiencePermission(const LLUUID &experienceId, ExperienceGetFn_t fn)
@@ -841,7 +842,7 @@ void LLExperienceCache::forgetExperiencePermission(const LLUUID &experienceId, E
 
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "Preferences Set",
-        boost::bind(&LLExperienceCache::experiencePermissionCoro, this, _1, invoker, url, fn));
+        boost::bind(&LLExperienceCache::experiencePermissionCoro, this, _1, invoker, url, std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::experiencePermissionCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, permissionInvoker_fn invokerfn, std::string url, ExperienceGetFn_t fn)
@@ -872,7 +873,7 @@ void LLExperienceCache::getExperienceAdmin(const LLUUID &experienceId, Experienc
     }
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "IsAdmin",
-        boost::bind(&LLExperienceCache::getExperienceAdminCoro, this, _1, experienceId, fn));
+        boost::bind(&LLExperienceCache::getExperienceAdminCoro, this, _1, experienceId, std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::getExperienceAdminCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLUUID experienceId, ExperienceGetFn_t fn)
@@ -904,7 +905,7 @@ void LLExperienceCache::updateExperience(LLSD updateData, ExperienceGetFn_t fn)
     }
 
     LLCoprocedureManager::instance().enqueueCoprocedure("ExpCache", "IsAdmin",
-        boost::bind(&LLExperienceCache::updateExperienceCoro, this, _1, updateData, fn));
+        boost::bind(&LLExperienceCache::updateExperienceCoro, this, _1, std::move(updateData), std::move(fn)));
 }
 
 LL::Task<void> LLExperienceCache::updateExperienceCoro(LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t httpAdapter, LLSD updateData, ExperienceGetFn_t fn)

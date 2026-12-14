@@ -43,8 +43,8 @@ bool LLProxy::sUDPProxyEnabled = false;
 LLProxy* LLProxy::sProxyInstance = nullptr;
 
 // Some helpful TCP static functions.
-static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataout, apr_size_t outlen, char * datain, apr_size_t maxinlen); // Do a TCP data handshake
-static LLSocket::ptr_t tcp_open_channel(LLHost host); // Open a TCP channel to a given host
+static apr_status_t tcp_blocking_handshake(const LLSocket::ptr_t& handle, char * dataout, apr_size_t outlen, char * datain, apr_size_t maxinlen); // Do a TCP data handshake
+static LLSocket::ptr_t tcp_open_channel(const LLHost& host); // Open a TCP channel to a given host
 static void tcp_close_channel(LLSocket::ptr_t* handle_ptr); // Close an open TCP channel
 
 LLProxy::LLProxy():
@@ -86,7 +86,7 @@ void LLProxy::initSingleton()
  * @param proxy The SOCKS 5 server to connect to.
  * @return SOCKS_OK if successful, otherwise a socks error code from llproxy.h.
  */
-S32 LLProxy::proxyHandshake(LLHost proxy)
+S32 LLProxy::proxyHandshake(const LLHost& proxy)
 {
     S32 result;
 
@@ -207,7 +207,7 @@ S32 LLProxy::proxyHandshake(LLHost proxy)
  * @param host Socks server to connect to.
  * @return SOCKS_OK if successful, otherwise a SOCKS error code defined in llproxy.h.
  */
-S32 LLProxy::startSOCKSProxy(LLHost host)
+S32 LLProxy::startSOCKSProxy(const LLHost& host)
 {
     if (host.isOk())
     {
@@ -318,7 +318,7 @@ bool LLProxy::setAuthPassword(const std::string &username, const std::string &pa
  * @param type Is the host a SOCKS or HTTP proxy.
  * @return Return true if applying the setting was successful. No changes are made if false.
  */
-bool LLProxy::enableHTTPProxy(LLHost httpHost, LLHttpProxyType type)
+bool LLProxy::enableHTTPProxy(const LLHost& httpHost, LLHttpProxyType type)
 {
     if (!httpHost.isOk())
     {
@@ -494,7 +494,7 @@ static constexpr S32 PROXY_EXCHANGE_TIMEOUT_US = 100000; // 100 ms
  * @param maxinlen      Length of the reply: all of it must arrive.
  * @return              Indicates APR status code of exchange. APR_SUCCESS if exchange was successful, -1 if invalid data length was received.
  */
-static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataout, apr_size_t outlen, char * datain, apr_size_t maxinlen)
+static apr_status_t tcp_blocking_handshake(const LLSocket::ptr_t& handle, char * dataout, apr_size_t outlen, char * datain, apr_size_t maxinlen)
 {
     apr_socket_t* apr_socket = handle->getSocket();
     apr_status_t rv = APR_SUCCESS;
@@ -575,7 +575,7 @@ static apr_status_t tcp_blocking_handshake(LLSocket::ptr_t handle, char * dataou
  * @param host      The host to open the connection to.
  * @return          The created socket.  Will evaluate as NULL if the connection is unsuccessful.
  */
-static LLSocket::ptr_t tcp_open_channel(LLHost host)
+static LLSocket::ptr_t tcp_open_channel(const LLHost& host)
 {
     LLSocket::ptr_t socket = LLSocket::create(nullptr, LLSocket::STREAM_TCP);
     bool connected = socket->blockingConnect(host);

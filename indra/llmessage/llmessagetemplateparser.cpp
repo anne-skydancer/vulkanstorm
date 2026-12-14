@@ -355,7 +355,7 @@ bool LLTemplateTokenizer::wantEOF()
     return true;
 }
 
-void LLTemplateTokenizer::error(std::string message) const
+void LLTemplateTokenizer::error(const std::string& message) const
 {
     if(atEOF())
     {

@@ -34,6 +34,7 @@
 #include <boost/signals2.hpp>
 #include <set>
 #include <unordered_map>
+#include <utility>
 #include "lltask.h"
 
 class LLSD;
@@ -51,7 +52,7 @@ public:
     using custom_name_check_callback_t = std::function<bool(const LLUUID& id, bool& dn_removed, std::string& custom_name)>;
     void setCustomNameCheckCallback(custom_name_check_callback_t cb)
     {
-        mCustomNameCheckCallback = cb;
+        mCustomNameCheckCallback = std::move(cb);
     }
     // </FS:Ansariel>
 
@@ -86,8 +87,8 @@ public:
 
     // Fetches name information and calls callbacks.
     // If name information is in cache, callbacks will be called immediately.
-    static callback_connection_t get(const LLUUID& agent_id, callback_slot_t slot);
-    callback_connection_t getNameCallback(const LLUUID& agent_id, callback_slot_t slot);
+    static callback_connection_t get(const LLUUID& agent_id, const callback_slot_t& slot);
+    callback_connection_t getNameCallback(const LLUUID& agent_id, const callback_slot_t& slot);
 
     // Set display name: flips the switch and triggers the callbacks.
     void setUseDisplayNames(bool use);
