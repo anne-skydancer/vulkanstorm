@@ -90,7 +90,7 @@ const Band* find(const Scape& sc, int channel)
 void test_aurora_ladder()
 {
     // clouds.rs: the cover ladder at the demo's cloud_shadow values, the type's ends, the layer heights, the tile
-    check(coverage(0.1) == 0.0 && coverage(0.66) == 1.0, "coverage ends");
+    check(coverage(0.1) == 0.0 && coverage(0.85) == 1.0, "coverage ends");
     check(cloud_type(0.38) == 1.0 && cloud_type(0.86) == 0.0, "type ends");
     double base = 0.0, top = 0.0;
     layer_km(0.0, base, top);
@@ -150,11 +150,12 @@ void test_types()
             check(sc.tiles_per_map == 1 && sc.map_size == 512 && near(sc.map_km, 2.0 * 15.0 * 0.42, 0.01), "default: one tile, Aurora's map size");
         }
     }
-    // coverage walks the ladder
-    check(scape(0.45, 0.42, 0.0, 1.0, 0.12).bands[0].genus == STRATOCUMULUS, "0.45: stratocumulus");
-    check(scape(0.62, 0.42, 0.0, 1.0, 0.12).bands[0].genus == STRATUS, "0.62: stratus");
-    check(scape(0.62, 0.42, 0.0, 1.0, 0.12).bands[0].sheet > 0.95, "overcast: a closed sheet", scape(0.62, 0.42, 0.0, 1.0, 0.12).bands[0].sheet);
-    check(scape(0.66, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 1.0 && scape(0.27, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 0.0, "the sheet's ends");
+    // coverage walks the ladder (0.54 = KNOWN_SKY_MIDDAY stays broken stratocumulus)
+    check(scape(0.54, 0.75, 0.0, 1.0, 0.12).bands[0].genus == STRATOCUMULUS, "0.54 (Midday): stratocumulus");
+    check(scape(0.54, 0.75, 0.0, 1.0, 0.12).bands[0].sheet < 0.35, "0.54 (Midday): broken, not closed sheet", scape(0.54, 0.75, 0.0, 1.0, 0.12).bands[0].sheet);
+    check(scape(0.80, 0.42, 0.0, 1.0, 0.12).bands[0].genus == STRATUS, "0.80: stratus");
+    check(scape(0.80, 0.42, 0.0, 1.0, 0.12).bands[0].sheet > 0.95, "overcast: a closed sheet", scape(0.80, 0.42, 0.0, 1.0, 0.12).bands[0].sheet);
+    check(scape(0.85, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 1.0 && scape(0.27, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 0.0, "the sheet's ends");
     // Density D: heaps grow, sheets thicken
     {
         const Band b = scape(0.27, 0.42, 0.0, 1.6, 0.12).bands[0];
@@ -517,13 +518,13 @@ void test_light()
     l = cloud_light(s);
     check(l.sun.r == 0.0 && l.sun.g == 0.0 && l.sun.b == 0.0, "night: no sun on the clouds");
     check(l.ambient.b > 0.0, "night: the ambient stays");
-    // the clamp at 2 before linearising, and the HDR scale
+    // the clamp at 1 before linearising (keeps PBR Midday from blowing out under cv_gain), and the HDR scale
     s.moon_blend = 0.0;
     s.sunlight = { 3.0, 3.0, 3.0 };
     s.cloud_color = { 1.0, 1.0, 1.0 };
     s.hdr_scale = 2.0;
     l = cloud_light(s);
-    check(near(l.sun.r, srgb_to_linear(2.0) * 2.0, 1e-12), "the flat layer's clamp", l.sun.r);
+    check(near(l.sun.r, srgb_to_linear(1.0) * 2.0, 1e-12), "the cloud light clamp", l.sun.r);
     // the transmittance to the cloud layer dims the sun in linear light
     s.sunlight = { 0.5, 0.5, 0.5 };
     s.cloud_T = { 0.25, 0.5, 1.0 };

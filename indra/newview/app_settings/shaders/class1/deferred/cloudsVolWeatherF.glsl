@@ -92,7 +92,7 @@ void main()
     // the Aurora Viewer's cut: soft, so that the 3D shape draws the cloud's edge; heaps keep their gaps until the sheet
     // takes over (HEAP_KNEE 0.4, HEAP_SLOPE 0.2)
     float wc0 = smoothstep(-0.05, 0.45, fine + cloud_density);
-    float gc = smoothstep(0.0, 1.0, clamp((cloud_shadow - 0.1) / 0.56, 0.0, 1.0));
+    float gc = smoothstep(0.0, 1.0, clamp((cloud_shadow - 0.1) / 0.75, 0.0, 1.0));
     float wc1 = 0.55 + 0.45 * smoothstep(-0.25, 0.25, fine);
     float sheet = clamp((gc - 0.5) * 2.0, 0.0, 1.0);
     float heaps = mix(min(wc0, 0.4) + max(wc0 - 0.4, 0.0) * 0.2, wc0, sheet);

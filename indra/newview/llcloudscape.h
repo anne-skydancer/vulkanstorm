@@ -166,10 +166,11 @@ inline double smoothstep(double e0, double e1, double x)
     return t * t * (3.0 - 2.0 * t);
 }
 
-// The cover class of a sky's cloud_shadow (clouds.rs coverage()).
+// The cover class of a sky's cloud_shadow (clouds.rs coverage(), widened to [0.10, 0.85] so SL's default Midday at
+// 0.54 stays broken stratocumulus rather than a closed stratus slab, while 0.70..1.0 still closes to overcast).
 inline double coverage(double cloud_shadow)
 {
-    const double t = std::clamp((cloud_shadow - 0.1) / 0.56, 0.0, 1.0);
+    const double t = std::clamp((cloud_shadow - 0.1) / 0.75, 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
 
@@ -407,7 +408,7 @@ inline Scape make(const Sliders& s, const Tuning& t, bool has_texture = true)
     const double cover_class = coverage(s.coverage);
     const double type = cloud_type(cover_class);
     // the Aurora ladder's sheet: as the cover passes one half a closed sheet takes over (env.wgsl fs_cloud_weather)
-    const double sheet = std::clamp((smoothstep(0.0, 1.0, std::clamp((s.coverage - 0.1) / 0.56, 0.0, 1.0)) - 0.5) * 2.0, 0.0, 1.0);
+    const double sheet = std::clamp((cover_class - 0.5) * 2.0, 0.0, 1.0);
     const double ext = extinction_scale(s.density);
 
     Band bands[MAX_BANDS];
@@ -689,8 +690,8 @@ inline CloudLight cloud_light(const SkyLight& s)
         const double sun_srgb = sun_cloud * (1.0 - s.moon_blend) * cloud;                 // the glow's handover, the cloud's tint
         const double tmp_ambient = amb + (1.0 - amb) * s.cloud_shadow * 0.5;              // more clouds, more ambient
         const double amb_srgb = tmp_ambient * cloud;
-        sun_out = srgb_to_linear(std::clamp(sun_srgb * 2.0, 0.0, 2.0)) * final_scale;
-        amb_out = srgb_to_linear(std::clamp(amb_srgb * 2.0, 0.0, 2.0)) * final_scale;
+        sun_out = srgb_to_linear(std::clamp(sun_srgb * 2.0, 0.0, 1.0)) * final_scale;
+        amb_out = srgb_to_linear(std::clamp(amb_srgb * 2.0, 0.0, 1.0)) * final_scale;
     };
     CloudLight l;
     channel(s.sunlight.r, s.ambient.r, s.cloud_color.r, s.cloud_T.r, l.sun.r, l.ambient.r);

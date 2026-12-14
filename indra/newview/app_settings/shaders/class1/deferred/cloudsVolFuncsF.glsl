@@ -260,8 +260,11 @@ void cv_light_inputs(out vec3 sun_col, out vec3 amb_col)
     vec3 tmp_ambient = ambient_color + (1.0 - ambient_color) * cloud_shadow * 0.5;
     vec3 amb_srgb = tmp_ambient * cloud_color;
     float final_scale = cv_final_scale();
-    sun_col = srgb_to_linear(clamp(sun_srgb * 2.0, vec3(0.0), vec3(2.0))) * final_scale;
-    amb_col = srgb_to_linear(clamp(amb_srgb * 2.0, vec3(0.0), vec3(2.0))) * final_scale;
+    // Clamp to 1.0 before srgb_to_linear: srgb_to_linear(2.0) = 4.59 times cv_gain.x (4.5) and sky_hdr_scale (2.0)
+    // pushes modern PBR EEPs (e.g. KNOWN_SKY_MIDDAY) past 40 linear, washing clouds and bloom out to solid white,
+    // while legacy/sunrise/sunset/midnight skies stay <= 1.0 and unchanged.
+    sun_col = srgb_to_linear(clamp(sun_srgb * 2.0, vec3(0.0), vec3(1.0))) * final_scale;
+    amb_col = srgb_to_linear(clamp(amb_srgb * 2.0, vec3(0.0), vec3(1.0))) * final_scale;
 }
 
 // The haze between the eye and a cloud dist_km away along dir: cloudsV.glsl's haze below the clouds, at the cloud's
@@ -283,7 +286,7 @@ vec3 cv_haze(vec3 dir, float dist_km, vec3 col, float T)
     vec3 tmp_ambient = ambient_color + (1.0 - ambient_color) * cloud_shadow * 0.5;
     sunlight *= (1.0 - cloud_shadow);
     vec3 below = blue_horizon * blue_weight * (sunlight + tmp_ambient) + (haze_horizon * haze_weight) * (sunlight * haze_glow + tmp_ambient);
-    vec3 below_lin = srgb_to_linear(clamp(below * 2.0, vec3(0.0), vec3(2.0))) * cv_final_scale();
+    vec3 below_lin = srgb_to_linear(clamp(below * 2.0, vec3(0.0), vec3(1.0))) * cv_final_scale();
     // the flat layer attenuates in its sRGB-like space: as a linear factor that is the power 2.2
     vec3 tr = pow(clamp(transparency, vec3(0.0), vec3(1.0)), vec3(2.2));
     return col * tr + (1.0 - T) * below_lin * (1.0 - tr);
@@ -357,7 +360,9 @@ void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float c
             }
             od += cv_density(lp + sun * 1.2, b, false);
             od = od * sigma0 + cv_od_above(p, sun, b);
-            // each octave scatters more evenly (multiple scattering)
+            // each octave scatters more evenly (multiple scattering); flat stratus sheets (L.z near 0) attenuate
+            // direct overhead sun slightly more strongly so high-HDR overcast skies stay textured instead of flat white
+            float sheet_sun = mix(0.45, 1.0, L.z);
             float s = 0.0;
             float oa = 1.0;
             float ob = 1.0;
@@ -377,9 +382,9 @@ void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float c
             float sky_od = (cv_density(p + up * 0.3, b, false) * 0.3 + cv_density(p + up * 0.6, b, false) * 0.4
                             + cv_density(p + up * 1.0, b, false) * 0.4) * sigma0 + cv_od_above(p, up, b);
             float sky_vis = mix(0.25, 1.0, exp(-sky_od * 0.012));
-            vec3 ls_rad = sun_col * cv_gain.x * s * 4.0 * CV_PI * powder + amb_col * cv_gain.y * mix(0.5, 1.0, hf) * sky_vis;
+            vec3 ls_rad = sun_col * cv_gain.x * s * 4.0 * CV_PI * powder * sheet_sun + amb_col * cv_gain.y * mix(0.5, 1.0, hf) * sky_vis;
             // a sheet is lit unevenly where it is thick or thin (the base noise the density read, ng)
-            float sheet_shade = mix(mix(0.55, 1.0, clamp(ng * 1.8, 0.0, 1.0)), 1.0, L.z);
+            float sheet_shade = mix(mix(0.30, 0.90, clamp(ng * 1.8, 0.0, 1.0)), 1.0, L.z);
             float ext = exp(-sigma * ds);
             float absorbed = T * (1.0 - ext);
             col += ls_rad * sheet_shade * absorbed;
