@@ -1634,6 +1634,11 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("at_view_to_world");
     // </Vulkanstorm>
 
+    // <Vulkanstorm> tinted translucent shadows (stained glass & sheer fabrics)
+    mReservedUniforms.push_back("shadowTransMap0");
+    mReservedUniforms.push_back("shadowTransMap1");
+    // </Vulkanstorm>
+
     llassert(mReservedUniforms.size() == END_RESERVED_UNIFORMS);
 
     // <Vulkanstorm> the enum and this list are kept in step by hand, and the count alone does not catch a merge that

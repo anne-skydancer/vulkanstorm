@@ -587,6 +587,11 @@ void test_noise_offset()
     }
     check(worst < 1e-6, "a wrap moves the noises by whole periods (km off)", worst);
     check(worst_old > 0.1, "the old stretched offset did not (the cirrus pop)", worst_old);
+    for (double period : { 0.5, 0.25, 3.0 })
+    {
+        const double tiles = WRAP_KM / period;
+        check(near(tiles, std::round(tiles), 1e-9), "WRAP_KM is a whole multiple of erosion/curl periods", period);
+    }
     // the unstretched bands keep the world frame
     double ox, oy, qx, qz;
     noise_offset(-1.0, 1681.0, 1.0, 0.6, 0.8, ox, oy);

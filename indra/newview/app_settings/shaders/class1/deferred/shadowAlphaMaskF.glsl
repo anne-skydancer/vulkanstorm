@@ -46,6 +46,25 @@ uniform float shadow_local_alpha_cutoff;
 
 void main()
 {
+#if defined(SHADOW_TRANSMITTANCE)
+    // <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics):
+    // Beer-Lambert color filtering written into RGBA16 transmittance map with multiplicative RGB + MIN depth.
+    vec4 tex = diffuseLookup(vary_texcoord0.xy);
+    float alpha = tex.a;
+    vec3 albedo = tex.rgb;
+#if !defined(IS_FULLBRIGHT)
+    alpha *= vertex_color.a;
+    albedo *= vertex_color.rgb;
+#endif
+    if (alpha <= 0.02 || alpha >= 0.98)
+    {
+        discard;
+    }
+    vec3 lin = pow(clamp(albedo, vec3(0.0), vec3(1.0)), vec3(2.2));
+    vec3 absorb = (vec3(1.0) - lin) * 2.4 + vec3(0.35);
+    vec3 trans = exp(-alpha * absorb);
+    frag_color = vec4(trans, gl_FragCoord.z);
+#else
     float alpha = diffuseLookup(vary_texcoord0.xy).a;
 
     if (alpha < minimum_alpha)
@@ -55,6 +74,15 @@ void main()
 
 #if !defined(IS_FULLBRIGHT)
     alpha *= vertex_color.a;
+#endif
+
+#if defined(STOCHASTIC_SHADOW_ALPHA)
+    // In transmittance-enabled depth passes (minimum_alpha >= 0.98), enforce the cutoff on the
+    // combined texture * vertex alpha so opaque textures with face opacity < 0.98 do not write dithered depth.
+    if (minimum_alpha >= 0.98 && alpha < minimum_alpha)
+    {
+        discard;
+    }
 #endif
 
     if (alpha < 0.05) // treat as totally transparent
@@ -102,4 +130,5 @@ void main()
     }
 
     frag_color = vec4(1,1,1,1);
+#endif
 }

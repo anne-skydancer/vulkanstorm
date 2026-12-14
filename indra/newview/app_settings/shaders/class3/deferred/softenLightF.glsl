@@ -211,6 +211,65 @@ vec3 at_hdr_off_encode(vec3 linear_col)
 }
 // </Vulkanstorm>
 
+// <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics, Stochastic cascades 0-1)
+uniform sampler2D shadowTransMap0;
+uniform sampler2D shadowTransMap1;
+uniform int       shadow_trans_active;
+uniform mat4      shadow_trans_mat0;
+uniform mat4      shadow_trans_mat1;
+uniform vec2      shadow_trans_clip;
+uniform float     primary_shadow_strength;
+
+vec3 sampleShadowTransCascade(sampler2D map, mat4 mat, vec3 pos)
+{
+    vec4 stc = mat * vec4(pos, 1.0);
+    if (stc.w <= 0.0)
+    {
+        return vec3(1.0);
+    }
+    vec3 c = stc.xyz / stc.w;
+    if (any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0))) || c.z <= 0.0 || c.z >= 1.0)
+    {
+        return vec3(1.0);
+    }
+    vec2 texel = 0.75 / vec2(textureSize(map, 0));
+    vec2 offs[4] = vec2[4](vec2(texel.x, 0.0), vec2(-texel.x, 0.0), vec2(0.0, texel.y), vec2(0.0, -texel.y));
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; ++i)
+    {
+        vec4 t = texture(map, c.xy + offs[i]);
+        float behind = smoothstep(t.a + 0.0002, t.a + 0.0010, c.z);
+        sum += mix(vec3(1.0), t.rgb, behind);
+    }
+    return sum * 0.25;
+}
+
+vec3 sampleShadowTransmittance(vec3 pos)
+{
+    float d = length(pos);
+    float c0_near = shadow_trans_clip.x * 0.75;
+    float c0_far  = shadow_trans_clip.x * 1.15;
+    float c1_near = shadow_trans_clip.y * 0.80;
+    float c1_far  = shadow_trans_clip.y * 1.15;
+    if (d >= c1_far)
+    {
+        return vec3(1.0);
+    }
+    if (d <= c0_near)
+    {
+        return sampleShadowTransCascade(shadowTransMap0, shadow_trans_mat0, pos);
+    }
+    if (d < c0_far)
+    {
+        vec3 t0 = sampleShadowTransCascade(shadowTransMap0, shadow_trans_mat0, pos);
+        vec3 t1 = sampleShadowTransCascade(shadowTransMap1, shadow_trans_mat1, pos);
+        return mix(t0, t1, smoothstep(c0_near, c0_far, d));
+    }
+    vec3 t1 = sampleShadowTransCascade(shadowTransMap1, shadow_trans_mat1, pos);
+    return mix(t1, vec3(1.0), smoothstep(c1_near, c1_far, d));
+}
+// </Vulkanstorm>
+
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 void calcDiffuseSpecular(vec3 baseColor, float metallic, inout vec3 diffuseColor, inout vec3 specularColor);
 
@@ -297,6 +356,13 @@ void main()
 
     vec3 sunlit_linear = sunlit;
     vec3 amblit_linear = amblit;
+
+    // <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics)
+    if (shadow_trans_active > 0 && scol > 0.001 && primary_shadow_strength > 0.001)
+    {
+        sunlit_linear *= mix(vec3(1.0), sampleShadowTransmittance(pos.xyz), clamp(primary_shadow_strength, 0.0, 1.0));
+    }
+    // </Vulkanstorm>
 
     vec3  radiance  = vec3(0);
 

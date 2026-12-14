@@ -51,8 +51,8 @@ vec3 linear_to_srgb_unclamped(vec3 c);
 const float CV_PI = 3.14159265;
 const float CV_R_PLANET = 6371.0;
 const float CV_BASE_Y = 2.1;        // base noise vertical aspect
-const float CV_EROSION_MACRO = 0.55;// medium cauliflower lobe tile (km)
-const float CV_EROSION_FINE  = 0.23;// fine rim & underside wisp tile (km)
+const float CV_EROSION_MACRO = 0.5; // medium cauliflower lobe tile (km; exact divisor of WRAP_KM = 1680)
+const float CV_EROSION_FINE  = 0.25;// fine rim & underside wisp tile (km; exact divisor of WRAP_KM = 1680)
 const float CV_CURL_KM = 3.0;       // curl noise tile (km)
 const float CV_STEP_WARP = 1.6;
 const float CV_STEP_MAX_KM = 0.3;
