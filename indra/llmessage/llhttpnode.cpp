@@ -27,6 +27,7 @@
 #include "linden_common.h"
 #include "llhttpnode.h"
 
+#include <algorithm>
 #include <boost/tokenizer.hpp>
 
 #include "llstl.h"
@@ -83,7 +84,7 @@ LLHTTPNode::LLHTTPNode()
 // virtual
 LLHTTPNode::~LLHTTPNode()
 {
-    std::for_each(impl.mNamedChildren.begin(), impl.mNamedChildren.end(), DeletePairedPointer());
+    std::ranges::for_each(impl.mNamedChildren, DeletePairedPointer());
     impl.mNamedChildren.clear();
 
     delete impl.mWildcardChild;

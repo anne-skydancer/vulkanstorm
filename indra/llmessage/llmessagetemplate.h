@@ -27,6 +27,8 @@
 #ifndef LL_LLMESSAGETEMPLATE_H
 #define LL_LLMESSAGETEMPLATE_H
 
+#include <algorithm>
+
 #include "message.h" // TODO: babbage: Remove...
 #include "llstl.h"
 #include "llindexedvector.h"
@@ -116,7 +118,7 @@ public:
     }
     ~LLMsgData()
     {
-        for_each(mMemberBlocks.begin(), mMemberBlocks.end(), DeletePairedPointer());
+        std::ranges::for_each(mMemberBlocks, DeletePairedPointer());
         mMemberBlocks.clear();
     }
 
@@ -185,7 +187,7 @@ public:
 
     ~LLMessageBlock()
     {
-        for_each(mMemberVariables.begin(), mMemberVariables.end(), DeletePointer());
+        std::ranges::for_each(mMemberVariables, DeletePointer());
     }
 
     void addVariable(char *name, const EMsgVariableType type, const S32 size)
@@ -290,7 +292,7 @@ public:
 
     ~LLMessageTemplate()
     {
-        for_each(mMemberBlocks.begin(), mMemberBlocks.end(), DeletePointer());
+        std::ranges::for_each(mMemberBlocks, DeletePointer());
     }
 
     void addBlock(LLMessageBlock *blockp)

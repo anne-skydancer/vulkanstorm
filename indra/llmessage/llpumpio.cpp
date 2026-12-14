@@ -29,6 +29,7 @@
 #include "linden_common.h"
 #include "llpumpio.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <utility>
@@ -457,10 +458,7 @@ void LLPumpIO::pump(const S32& poll_timeout)
         {
             PUMP_DEBUG;
             //LL_DEBUGS() << "Pushing " << mPendingChains.size() << "." << LL_ENDL;
-            std::copy(
-                mPendingChains.begin(),
-                mPendingChains.end(),
-                std::back_insert_iterator<running_chains_t>(mRunningChains));
+            std::ranges::copy(mPendingChains, std::back_insert_iterator<running_chains_t>(mRunningChains));
             mPendingChains.clear();
             PUMP_DEBUG;
         }
@@ -742,10 +740,7 @@ void LLPumpIO::callback()
     //LL_INFOS() << "LLPumpIO::callback()" << LL_ENDL;
     if(true)
     {
-        std::copy(
-            mPendingCallbacks.begin(),
-            mPendingCallbacks.end(),
-            std::back_insert_iterator<callbacks_t>(mCallbacks));
+        std::ranges::copy(mPendingCallbacks, std::back_insert_iterator<callbacks_t>(mCallbacks));
         mPendingCallbacks.clear();
     }
     if(!mCallbacks.empty())

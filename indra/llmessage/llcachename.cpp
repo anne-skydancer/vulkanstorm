@@ -37,6 +37,7 @@
 #include "lluuid.h"
 #include "message.h"
 
+#include <algorithm>
 #include <boost/regex.hpp>
 
 #include "llavatarname.h"   // <FS:CR> FIRE-6659
@@ -282,9 +283,9 @@ LLCacheName::Impl::Impl(LLMessageSystem* msg)
 
 LLCacheName::Impl::~Impl()
 {
-    std::for_each(mCache.begin(), mCache.end(), DeletePairedPointer());
+    std::ranges::for_each(mCache, DeletePairedPointer());
     mCache.clear();
-    for_each(mReplyQueue.begin(), mReplyQueue.end(), DeletePointer());
+    std::ranges::for_each(mReplyQueue, DeletePointer());
     mReplyQueue.clear();
 }
 
@@ -845,7 +846,7 @@ void LLCacheName::dumpStats()
 
 void LLCacheName::clear()
 {
-    std::for_each(impl.mCache.begin(), impl.mCache.end(), DeletePairedPointer());
+    std::ranges::for_each(impl.mCache, DeletePairedPointer());
     impl.mCache.clear();
 }
 

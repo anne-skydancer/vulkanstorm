@@ -37,6 +37,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #endif
+#include <algorithm>
 #include <iomanip>
 #include <iterator>
 #include <sstream>
@@ -333,7 +334,7 @@ void LLMessageSystem::loadTemplateFile(const std::string& filename, bool failure
 LLMessageSystem::~LLMessageSystem()
 {
     mMessageTemplates.clear(); // don't delete templates.
-    for_each(mMessageNumbers.begin(), mMessageNumbers.end(), DeletePairedPointer());
+    std::ranges::for_each(mMessageNumbers, DeletePairedPointer());
     mMessageNumbers.clear();
 
     if (!mbError)
@@ -1626,7 +1627,7 @@ S32 LLMessageSystem::sendMessage(const LLHost &host)
         {
             str << "\tACKS:\t";
             std::ostream_iterator<TPACKETID> append(str, " ");
-            std::copy(acks.begin(), acks.end(), append);
+            std::ranges::copy(acks, append);
         }
         LL_INFOS("Messaging") << str.str() << LL_ENDL;
     }

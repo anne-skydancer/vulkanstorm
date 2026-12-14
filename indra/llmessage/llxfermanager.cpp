@@ -28,6 +28,7 @@
 
 #include "llxfermanager.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "llxfer.h"
@@ -89,13 +90,13 @@ void LLXferManager::init()
 
 void LLXferManager::cleanup ()
 {
-    for_each(mOutgoingHosts.begin(), mOutgoingHosts.end(), DeletePointer());
+    std::ranges::for_each(mOutgoingHosts, DeletePointer());
     mOutgoingHosts.clear();
 
-    for_each(mSendList.begin(), mSendList.end(), DeletePointer());
+    std::ranges::for_each(mSendList, DeletePointer());
     mSendList.clear();
 
-    for_each(mReceiveList.begin(), mReceiveList.end(), DeletePointer());
+    std::ranges::for_each(mReceiveList, DeletePointer());
     mReceiveList.clear();
 }
 
@@ -150,7 +151,7 @@ void LLXferManager::setAckThrottleBPS(const F32 bps)
 void LLXferManager::updateHostStatus()
 {
     // Clear the outgoing host list
-    for_each(mOutgoingHosts.begin(), mOutgoingHosts.end(), DeletePointer());
+    std::ranges::for_each(mOutgoingHosts, DeletePointer());
     mOutgoingHosts.clear();
 
     // Loop through all outgoing xfers and re-build mOutgoingHosts

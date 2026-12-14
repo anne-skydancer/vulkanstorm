@@ -29,6 +29,7 @@
 // system library includes
 #include <sys/types.h>
 #include <sys/stat.h>
+#include <algorithm>
 
 #include "llassetstorage.h"
 
@@ -132,7 +133,7 @@ void LLAssetInfo::setName( const std::string& name )
     if( !name.empty() )
     {
         mName.assign( name, 0, llmin((U32)name.size(), (U32)DB_INV_ITEM_NAME_STR_LEN) );
-        mName.erase( std::remove(mName.begin(), mName.end(), '|'),
+        mName.erase( std::ranges::remove(mName, '|').begin(),
                      mName.end() );
     }
 }
@@ -145,8 +146,7 @@ void LLAssetInfo::setDescription( const std::string& desc )
     {
         mDescription.assign( desc, 0, llmin((U32)desc.size(),
                                             (U32)DB_INV_ITEM_DESC_STR_LEN) );
-        mDescription.erase( std::remove(mDescription.begin(),
-                                        mDescription.end(), '|'),
+        mDescription.erase( std::ranges::remove(mDescription, '|').begin(),
                             mDescription.end() );
     }
 }
@@ -642,9 +642,7 @@ void LLAssetStorage::downloadCompleteCallback(
 
     // Inefficient since we're doing a find through a list that may have thousands of elements.
     // This is due for refactoring; we will probably change mPendingDownloads into a set.
-    auto download_iter = std::find(gAssetStorage->mPendingDownloads.begin(),
-                                                       gAssetStorage->mPendingDownloads.end(),
-                                                       req);
+    auto download_iter = std::ranges::find(gAssetStorage->mPendingDownloads, req);
 
     if (download_iter != gAssetStorage->mPendingDownloads.end())
     {
