@@ -73,7 +73,7 @@ public:
     /// @param proc Is a bound function to be executed
     ///
     /// @return This method returns a UUID that can be used later to cancel execution.
-    LLUUID enqueueCoprocedure(const std::string &name, const CoProcedure_t& proc);
+    LLUUID enqueueCoprocedure(const std::string &name, CoProcedure_t proc);
 
     /// Returns the number of coprocedures in the queue awaiting processing.
     ///
@@ -133,7 +133,10 @@ private:
     }
 
     std::string     mPoolName;
-    size_t          mPoolSize, mQueueSize, mActiveCoprocsCount{0}, mPending{0};
+    size_t          mPoolSize;
+    size_t          mQueueSize;
+    size_t          mActiveCoprocsCount{0};
+    size_t          mPending{0};
     CoprocQueuePtr  mPendingCoprocs;
     LLTempBoundListener mStatusListener;
 
@@ -212,7 +215,7 @@ void LLCoprocedureManager::initializePool(const std::string &poolName, size_t qu
 }
 
 //-------------------------------------------------------------------------
-LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const std::string &name, const CoProcedure_t& proc)
+LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const std::string &name, CoProcedure_t proc)
 {
     // Attempt to find the pool and enqueue the procedure.  If the pool does
     // not exist, create it.
@@ -226,7 +229,7 @@ LLUUID LLCoprocedureManager::enqueueCoprocedure(const std::string &pool, const s
     }
 
     poolPtr_t targetPool = it->second;
-    return targetPool->enqueueCoprocedure(name, proc);
+    return targetPool->enqueueCoprocedure(name, std::move(proc));
 }
 
 void LLCoprocedureManager::setPropertyMethods(SettingQuery_t queryfn, SettingUpdate_t updatefn)
@@ -400,7 +403,7 @@ LLCoprocedurePool::~LLCoprocedurePool()
 }
 
 //-------------------------------------------------------------------------
-LLUUID LLCoprocedurePool::enqueueCoprocedure(const std::string &name, const LLCoprocedurePool::CoProcedure_t& proc)
+LLUUID LLCoprocedurePool::enqueueCoprocedure(const std::string &name, LLCoprocedurePool::CoProcedure_t proc)
 {
     LLUUID id(LLUUID::generateNewID());
 
@@ -424,7 +427,7 @@ LLUUID LLCoprocedurePool::enqueueCoprocedure(const std::string &name, const LLCo
         LL_DEBUGS("CoProcMgr") << "Coprocedure(" << name << ") enqueuing with id=" << id.asString() << " in pool \"" << mPoolName << "\" at "
                               << mPending << LL_ENDL;
     }
-    auto pushed = mPendingCoprocs->try_push(std::make_shared<QueuedCoproc>(name, id, proc));
+    auto pushed = mPendingCoprocs->try_push(std::make_shared<QueuedCoproc>(name, id, std::move(proc)));
     if (pushed == LL::ChannelStatus::success)
     {
         ++mPending;
