@@ -1554,6 +1554,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     std::set<U32> layer_only;          // the dynamic items that are an avatar layer alone (the others redraw the whole tile)
     std::set<U32> avatar_static_own;   // static-pending tiles holding the own avatar: update L even when static render waits
     std::set<U32> avatar_static_other; // static-pending tiles holding other avatars: update L while budget remains
+    std::vector<std::pair<F32, U32>> never_drawn_tiles; // newly added / never-drawn tiles (sorted nearest-first for immediate initial fill)
     mLightsWithoutTile = 0;
     mPendingTiles = 0;
     mAvatarTiles = 0;
@@ -1678,6 +1679,10 @@ void LLProjectorShadows::update(LLCamera& camera)
                 item.age_frames = rec.dirtyFrame && frame >= rec.dirtyFrame ? frame - rec.dirtyFrame
                                   : (rec.drawnFrame && frame >= rec.drawnFrame ? frame - rec.drawnFrame : 0u);
                 static_items.push_back(item);
+                if (item.never_drawn)
+                {
+                    never_drawn_tiles.emplace_back(rec.camDist, rec.key);
+                }
                 if (rec.drawn.valid && (rec.holdsAvatar || rec.avatarInLayer))
                 {
                     (holds_own ? avatar_static_own : avatar_static_other).insert(rec.key);
@@ -1694,7 +1699,7 @@ void LLProjectorShadows::update(LLCamera& camera)
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector select"); // <Vulkanstorm> hotfix
         picks = selectFrame(static_items, dynamic_items, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
     }
-    if (picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty())
+    if (picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty() && never_drawn_tiles.empty())
     {
         return;
     }
@@ -1757,6 +1762,37 @@ void LLProjectorShadows::update(LLCamera& camera)
     };
     run(picks.dynamic, true);
     run(picks.fixed, false);
+    // Fill newly turned-on / never-drawn projector tiles immediately (bounded per frame so zone entry cannot stall),
+    // preventing a newly lit lamp from flashing unshadowed or half-shadowed across cells while waiting on kFrameCapMs.
+    if (!never_drawn_tiles.empty())
+    {
+        std::sort(never_drawn_tiles.begin(), never_drawn_tiles.end());
+        constexpr F32 kNewTileBurstMs = 4.0f;
+        constexpr U32 kNewTileBurstMax = 8u;
+        F32 burst_ms = 0.f;
+        U32 burst_count = 0u;
+        for (const auto& entry : never_drawn_tiles)
+        {
+            const U32 key = entry.second;
+            if (ran_fixed.count(key))
+            {
+                continue;
+            }
+            if (burst_count >= kNewTileBurstMax || (burst_count > 0u && burst_ms >= kNewTileBurstMs))
+            {
+                break;
+            }
+            auto it = mRecords.find(key);
+            if (it != mRecords.end() && it->second.placed && it->second.drawnFrame == 0)
+            {
+                const F32 before = mLastFrameRenderMs;
+                renderTile(it->second, Cause::New, false);
+                ran_fixed.insert(key);
+                burst_ms += mLastFrameRenderMs - before;
+                ++burst_count;
+            }
+        }
+    }
     // Keep the avatar layer fluid even when static tiles wait behind dirty boxes or a pending resize.
     for (U32 key : avatar_static_own)
     {
