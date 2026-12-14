@@ -1490,13 +1490,11 @@ S32 LLMessageSystem::sendMessage(const LLHost &host)
         UntrustedCallback_t cb = nullptr;
         if ((mSendReliable) && (mReliablePacketParams.mCallback))
         {
-            cb = boost::bind(mReliablePacketParams.mCallback, mReliablePacketParams.mCallbackData, _1);
+            cb = [callback = mReliablePacketParams.mCallback, data = mReliablePacketParams.mCallbackData](S32 result) { callback(data, result); };
         }
 
         LLCoros::instance().launch("LLMessageSystem::sendUntrustedSimulatorMessageCoro",
-            boost::bind(&LLMessageSystem::sendUntrustedSimulatorMessageCoro, this,
-            host.getUntrustedSimulatorCap(),
-            mLLSDMessageBuilder->getMessageName(), message, cb));
+            [this, cap = host.getUntrustedSimulatorCap(), message_name = mLLSDMessageBuilder->getMessageName(), message, cb] { return sendUntrustedSimulatorMessageCoro(cap, message_name, message, cb); });
 
         mSendReliable = false;
         mReliablePacketParams.clear();
@@ -1688,12 +1686,11 @@ S32 LLMessageSystem::sendMessage(
     UntrustedCallback_t cb = nullptr;
     if ((mSendReliable) && (mReliablePacketParams.mCallback))
     {
-        cb = boost::bind(mReliablePacketParams.mCallback, mReliablePacketParams.mCallbackData, _1);
+        cb = [callback = mReliablePacketParams.mCallback, data = mReliablePacketParams.mCallbackData](S32 result) { callback(data, result); };
     }
 
     LLCoros::instance().launch("LLMessageSystem::sendUntrustedSimulatorMessageCoro",
-            boost::bind(&LLMessageSystem::sendUntrustedSimulatorMessageCoro, this,
-            host.getUntrustedSimulatorCap(), name, message, cb));
+            [this, cap = host.getUntrustedSimulatorCap(), name, message, cb] { return sendUntrustedSimulatorMessageCoro(cap, name, message, cb); });
     return 1;
 }
 

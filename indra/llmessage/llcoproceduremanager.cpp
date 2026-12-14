@@ -378,8 +378,7 @@ LLCoprocedurePool::LLCoprocedurePool(const std::string& poolName, size_t size, s
 
         std::string pooledCoro = LLCoros::instance().launch(
             "LLCoprocedurePool("+mPoolName+")::coprocedureInvokerCoro",
-            boost::bind(&LLCoprocedurePool::coprocedureInvokerCoro, this,
-                        mPendingCoprocs, httpAdapter));
+            [this, pendingCoprocs = mPendingCoprocs, httpAdapter] { return coprocedureInvokerCoro(pendingCoprocs, httpAdapter); });
 
         mCoroMapping.insert(CoroAdapterMap_t::value_type(pooledCoro, httpAdapter));
     }

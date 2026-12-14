@@ -49,6 +49,7 @@
 
 #include <map>
 #include <set>
+#include <utility>
 
 #include "llcontrol.h" // <FS:Ansariel> Optional legacy name cache expiration
 
@@ -307,7 +308,7 @@ void LLAvatarNameCache::handleAgentError(const LLUUID& agent_id)
         LL_DEBUGS("AvNameCache") << "LLAvatarNameCache get legacy for agent "
                                 << agent_id << LL_ENDL;
         gCacheName->get(agent_id, false,  // legacy compatibility
-                        boost::bind(&LLAvatarNameCache::legacyNameFetch, _1, _2, _3));
+                        [](auto && PH1, auto && PH2, auto && PH3) { LLAvatarNameCache::legacyNameFetch(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2), std::forward<decltype(PH3)>(PH3)); });
     }
     else
     {
@@ -426,7 +427,7 @@ void LLAvatarNameCache::requestNamesViaCapability()
 
         std::string coroname =
             LLCoros::instance().launch("LLAvatarNameCache::requestAvatarNameCache_",
-            boost::bind(&LLAvatarNameCache::requestAvatarNameCache_, url, agent_ids));
+            [url, agent_ids] { return LLAvatarNameCache::requestAvatarNameCache_(url, agent_ids); });
         LL_DEBUGS("AvNameCache") << coroname << " with  url '" << url << "', agent_ids.size()=" << agent_ids.size() << LL_ENDL;
 
     }
@@ -483,7 +484,7 @@ void LLAvatarNameCache::requestNamesViaLegacy()
         LL_DEBUGS("AvNameCache") << "agent " << agent_id << LL_ENDL;
 
         gCacheName->get(agent_id, false,  // legacy compatibility
-            boost::bind(&LLAvatarNameCache::legacyNameCallback, _1, _2, _3));
+            [](auto && PH1, auto && PH2, auto && PH3) { LLAvatarNameCache::legacyNameCallback(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2), std::forward<decltype(PH3)>(PH3)); });
     }
 }
 

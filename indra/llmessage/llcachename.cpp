@@ -754,7 +754,8 @@ boost::signals2::connection LLCacheName::getGroup(const LLUUID& group_id,
 
 boost::signals2::connection LLCacheName::get(const LLUUID& id, bool is_group, old_callback_t callback, void* user_data)
 {
-    return get(id, is_group, boost::bind(callback, _1, _2, _3, user_data));
+    return get(id, is_group,
+        [callback, user_data](const LLUUID& agent_id, const std::string& name, bool group) { callback(agent_id, name, group, user_data); });
 }
 
 void LLCacheName::processPending()
