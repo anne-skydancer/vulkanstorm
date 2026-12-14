@@ -471,7 +471,7 @@ void LLHTTPRegistrar::buildAllServices(LLHTTPNode& root)
 
 LLPointer<LLSimpleResponse> LLSimpleResponse::create()
 {
-    return new LLSimpleResponse();
+    return new LLSimpleResponse;
 }
 
 LLSimpleResponse::~LLSimpleResponse() = default;

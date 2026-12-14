@@ -49,7 +49,6 @@
 
 #include <map>
 #include <set>
-#include <utility>
 
 #include "llcontrol.h" // <FS:Ansariel> Optional legacy name cache expiration
 
@@ -308,7 +307,7 @@ void LLAvatarNameCache::handleAgentError(const LLUUID& agent_id)
         LL_DEBUGS("AvNameCache") << "LLAvatarNameCache get legacy for agent "
                                 << agent_id << LL_ENDL;
         gCacheName->get(agent_id, false,  // legacy compatibility
-                        [](auto && PH1, auto && PH2, auto && PH3) { LLAvatarNameCache::legacyNameFetch(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2), std::forward<decltype(PH3)>(PH3)); });
+                        &LLAvatarNameCache::legacyNameFetch);
     }
     else
     {
@@ -484,7 +483,7 @@ void LLAvatarNameCache::requestNamesViaLegacy()
         LL_DEBUGS("AvNameCache") << "agent " << agent_id << LL_ENDL;
 
         gCacheName->get(agent_id, false,  // legacy compatibility
-            [](auto && PH1, auto && PH2, auto && PH3) { LLAvatarNameCache::legacyNameCallback(std::forward<decltype(PH1)>(PH1), std::forward<decltype(PH2)>(PH2), std::forward<decltype(PH3)>(PH3)); });
+            &LLAvatarNameCache::legacyNameCallback);
     }
 }
 

@@ -705,7 +705,7 @@ HttpRequestPumper::HttpRequestPumper(LLCore::HttpRequest::ptr_t request) :
     mHttpRequest(std::move(request))
 {
     mBoundListener = LLEventPumps::instance().obtain("mainloop").
-        listen(LLEventPump::ANONYMOUS, [this](auto && PH1) { return pollRequest(std::forward<decltype(PH1)>(PH1)); });
+        listen(LLEventPump::ANONYMOUS, [this](const LLSD& event) { return pollRequest(event); });
 }
 
 HttpRequestPumper::~HttpRequestPumper()

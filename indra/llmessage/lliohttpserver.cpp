@@ -303,7 +303,7 @@ LLIOPipe::EStatus LLHTTPPipe::process_impl(
 
 LLPointer<LLHTTPPipe::Response> LLHTTPPipe::Response::create(LLHTTPPipe* pipe)
 {
-    LLPointer<Response> result = new Response();
+    LLPointer<Response> result = new Response;
     result->mPipe = pipe;
     return result;
 }
