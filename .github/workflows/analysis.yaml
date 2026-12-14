@@ -158,14 +158,15 @@ jobs:
           mkdir -p analysis-out san "$TMPDIR"
           python scripts/ci_analysis.py canary --mode asan --dir build-asan --out analysis-out
       # The tests run as part of this build (POST_BUILD steps), so a plain failed test or a compile error shows up in
-      # the make log; the build keeps going (-k). Each failed test target runs once more, and is reported as failed
-      # only if it fails then too (a pass is listed as flaky).
+      # the make log; the build keeps going (-k). --output-sync=target prints each target's output in one piece, so
+      # the summaries of tests running in parallel never interleave. Each failed test target runs once more, and is
+      # reported as failed only if it fails then too (a pass is listed as flaky).
       - name: Build the library and run its tests
         timeout-minutes: 90
         run: |
           set +e
           # shellcheck disable=SC2086
-          cmake --build build-asan --target "$LIB" $TARGETS --parallel 3 -- -k 2>&1 | tee analysis-out/build.log
+          cmake --build build-asan --target "$LIB" $TARGETS --parallel 3 -- -k --output-sync=target 2>&1 | tee analysis-out/build.log
           echo "build=${PIPESTATUS[0]}" > analysis-out/status.txt
           for target in $(python scripts/ci_analysis.py failed-tests --log analysis-out/build.log); do
             cmake --build build-asan --target "$target" --parallel 1 2>&1 | tee -a analysis-out/retry.log
@@ -237,7 +238,7 @@ jobs:
         run: |
           set +e
           # shellcheck disable=SC2086
-          cmake --build build-tsan --target "$LIB" $TARGETS --parallel 2 -- -k 2>&1 | tee analysis-out/build.log
+          cmake --build build-tsan --target "$LIB" $TARGETS --parallel 2 -- -k --output-sync=target 2>&1 | tee analysis-out/build.log
           echo "build=${PIPESTATUS[0]}" > analysis-out/status.txt
           for target in $(python scripts/ci_analysis.py failed-tests --log analysis-out/build.log); do
             cmake --build build-tsan --target "$target" --parallel 1 2>&1 | tee -a analysis-out/retry.log
