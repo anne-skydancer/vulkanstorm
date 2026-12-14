@@ -32,9 +32,9 @@ they are read-checked and compiled by every CI build. What each test needs to fa
 | `lltransfermanager.cpp` `processTransferInfo`, `processTransferPacket` | When a delayed packet is played back, its data was copied only `if (size < sizeof(tmp_data))`. The packets accepted off the wire may be exactly `MAX_PACKET_DATA_SIZE` = 2048, so a packet of the largest size skipped the copy and the data callback was handed 2048 bytes of uninitialised stack as the asset data. | `<=`. A packet that cannot be copied is not reachable (a delayed packet is stored only with a size checked against `MAX_PACKET_DATA_SIZE` and with its data): the code asserts and ends the transfer instead of passing stack bytes on. The same two places are in both handlers ("a lame cut and paste", the comment says), both fixed. The check for a duplicate packet under `_DEBUG` in `addDelayedPacket` is removed: the replacement above makes it impossible. Read-checked only. |
 | `lldatapacker.cpp` `LLDataPackerBinaryBuffer::unpackString` | `strlen()` on the current position: a string with no terminator inside the buffer was read past the end of the data. This unpacker reads particle system data, extra parameters and animation files. | The terminator must be inside the buffer (`memchr`), otherwise the call fails and reads nothing. Test 4. |
 | `lldatapacker.h` `verifyLength` (binary and text buffers) | `pos > size - n` is true for no `n` below zero: a negative size passed as "room enough". The sizes come from counts in the data (`unpackBinaryDataFixed`). | A negative size fails. Test 5 tests the binary packer, the one the unpack readers use. `LLDataPackerAsciiBuffer::verifyLength` is used only by `packUUID`: the same fix, no test. |
-| `lldatapacker.cpp` `LLDataPackerAsciiBuffer::unpackBinaryData`, `unpackBinaryDataFixed` | The count is text in the data. The hex bytes were read at `line + 11 + 3 * i` for as many bytes as it announced (up to the caller's buffer, which can be much larger than the 512-byte copy of the line on the stack), past the end of the line copy and of the stack frame, and a failed `sscanf` stored an uninitialised value. | A helper reads only the bytes the line holds and fails when it is short (`out_size` is then 0), in `LLDataPackerAsciiBuffer` and in `LLDataPackerAsciiFile` (both `unpackBinaryData` and `unpackBinaryDataFixed`). A negative count (`-000000001`) was accepted and returned as the size; it now fails with `out_size` 0. Test 6 (buffer packer only; the file packer has the same code and is read-checked). |
+| `lldatapacker.cpp` `LLDataPackerAsciiBuffer::unpackBinaryData`, `unpackBinaryDataFixed` | The count is text in the data. The hex bytes were read at `line + 11 + 3 * i` for as many bytes as it announced (up to the caller's buffer, which can be much larger than the 512-byte copy of the line on the stack), past the end of the line copy and of the stack frame, and a failed `sscanf` stored an uninitialised value. | A helper reads only the bytes the line holds and fails when it is short (`out_size` is then 0), in `LLDataPackerAsciiBuffer` and in `LLDataPackerAsciiFile (class since deleted in PR A)` (both `unpackBinaryData` and `unpackBinaryDataFixed`). A negative count (`-000000001`) was accepted and returned as the size; it now fails with `out_size` 0. Test 6 (buffer packer only; the file packer has the same code and is read-checked). |
 | `lldatapacker.cpp` `LLDataPackerAsciiBuffer::getValueStr` | After the last line the cursor moved one past the terminating NUL, and the next read started there: past the end of the text. | No data left is a failed read. Test 7. |
-| `lldatapacker.cpp` text buffer number readers | `sscanf` into a local that stays unset when the text is not a number: `in_val`, `r`, `g`, `b`, `a` were stored uninitialised (6 and 2 places in `LLDataPackerAsciiBuffer` and `LLDataPackerAsciiFile`), and `unpackUUID` (both classes) passed an unset `tmp_str` to `LLUUID::set` when the line held no word. | The locals start at 0 and `tmp_str` is empty (a blank line is the null id). Test 8 poisons the stack before each read, so it fails on the old code when the compiler puts the local where the poison is; it is a best-effort test. |
+| `lldatapacker.cpp` text buffer number readers | `sscanf` into a local that stays unset when the text is not a number: `in_val`, `r`, `g`, `b`, `a` were stored uninitialised (6 and 2 places in `LLDataPackerAsciiBuffer` and `LLDataPackerAsciiFile (class since deleted in PR A)`), and `unpackUUID` (both classes) passed an unset `tmp_str` to `LLUUID::set` when the line held no word. | The locals start at 0 and `tmp_str` is empty (a blank line is the null id). Test 8 poisons the stack before each read, so it fails on the old code when the compiler puts the local where the poison is; it is a best-effort test. |
 | `llnamevalue.cpp` `LLNameValue(const char*)` | Five scratch buffers were `static` and shared by every caller on every thread. A line with no word left (empty or white space) left the previous call's word in them and the cursor moved by its length: past the end of the new text. The rest of the text was copied into a 2048-byte buffer with no bound (the callers pass one line of an object update, at most 2 KiB, so this was not reachable, but the text is the sender's). A VEC3 value that could not be read used uninitialised floats. | Locals, a bounded copy, the floats start at 0. `llnamevalue_test` test 16. |
 | `lltemplatemessagereader.cpp` `getData` | The value is copied into the caller's buffer with a typed store for 2, 4 and 8 bytes. `getString` passes a `char` array that has no alignment: undefined behaviour (UBSan `alignment`). | `memcpy`. Test 2 reads a 4-byte field into a buffer at an odd address. |
 | `lltemplatemessagereader.cpp` `decodeTemplate` | The message number is read from `buffer + 6` for any `buffer_size > 0`: a packet that ends inside the 6-byte header read stale bytes of the receive buffer. (`checkMessages` only passes packets of 7 bytes or more, except after a failed zero-code expansion, see the notes; the event-queue path, `lltemplatemessagedispatcher.cpp` 57, passes any size of 1 or more.) | The size must cover the header. Test 3. |
@@ -263,8 +263,10 @@ The `use-auto` count falls by 3 (23 to 20) because three loops it named became r
 ## PR A: ownership of the message data, and the legacy packers' C string calls
 
 PR A (`clean/llmessage-ownership-packers`, on release-clean e913549aa35) changes no behaviour: the wire bytes and the
-text the packers write and read are the same. Two commits: the tests and golden files first, shown to pass on the
-unchanged code (built on a clean checkout of that commit, 3 wire tests and 6 golden tests), then the code.
+text the packers write and read are the same. The commits, in order: `ac3d4a18d68` the tests and golden files, shown to pass on
+the unchanged code (built on a clean checkout of that commit: 3 wire tests, 6 golden tests); `0a9b3689a93` the code;
+`c61babb1d17` the counting packer (see below); `545190e1e2a` the lowered baseline; then the audit fixes (exact counting
+packer, copy-before-delete in `LLNameValue`, runtime-independent probes, more tests) and their baseline update.
 
 ### Item 1: `LLMsgVarData` owns its bytes
 
@@ -330,13 +332,21 @@ on every platform), and the name-value parser and printer for about 30 lines plu
 Counting packer fixed; no product caller (the one deliberate behaviour change of PR A). `LLDataPackerAsciiBuffer()` with
 no buffer is meant to count the bytes a pack would take. Its pack functions applied the truncation clamp
 (`getBufferSize() - getCurrentSize()`, which is -1 with no buffer) in every mode, so each field set the advance to -1 and
-stepped a null pointer back (UBSan: "applying non-zero offset ... to null pointer", `packString` and `writeIndentedName`),
-and every count read 1 (the `== count` sections of `ascii_buffer_pack_limits.txt` as first written). The clamp now applies
-only to a packer that writes, in all 19 places of the pack functions, and the packer advances through `advance()`, which
-moves a counter (`mCountedSize`) when there is no buffer; `getCurrentSize()` reads the pointer or the counter. Only the two
-count sections of the golden file changed (1 became 1016 with names and 852 without; the counting of binary data keeps
-its "+10" estimate, which is not exact). Callers: only `llpacker_golden_test.cpp` and `llmessage_safety_test.cpp`; nothing
-in the viewer constructs the counting packer.
+stepped a null pointer back (UBSan: "applying non-zero offset ... to null pointer", `packString` and `writeIndentedName`).
+Before the fix every count read `size=0` (not 1: the null pointer went back and `getCurrentSize()` read 0) and `packUUID`
+returned false in counting mode (`uuid=0`, now 1). The clamp now applies only to a packer that writes, and the packer
+advances through `advance()`, which moves a counter (`mCountedSize`, reset by `reset()`, `freeBuffer()` and
+`assignBuffer()`) when there is no buffer; `getCurrentSize()` reads the pointer or the counter. The counts are exact now:
+the counting branches of `packBinaryData` (was 10 + 1 + size, the writer emits 11 + 3 * size + 1), `packBinaryDataFixed`
+(2 * size + 1, the writer 3 * size + 1) and `packUUID` (64 + 1, the writer 36 + 1) were wrong, and the other fields are
+measured with `snprintf(nullptr, 0, ...)`, so the shared static `DUMMY_BUFFER` is gone. The count is 1048 with names and 884
+without, equal to the writer's size (test 3 checks it). Only the two count sections of the golden file changed. Callers:
+only `llpacker_golden_test.cpp` and `llmessage_safety_test.cpp`; nothing in the viewer constructs the counting packer.
+
+`LLNameValue::operator=`, `setString` and `setAsset` deleted the string before copying from it, so assigning a pair to
+itself or `setString(getString())` read freed memory (`bugprone-unhandled-self-assignment`). They copy first now (test 7).
+The probe lines that two C runtimes could read differently (negative numbers read as unsigned, `1e400`) were dropped from
+`ascii_buffer_probe.txt`, so that the golden files stay the same on every platform.
 
 Noted, not changed: `LLNameValue(name, type, class)` leaves the value pointer null, and printing such an object
 dereferences it. Nothing outside the tests calls it (`llviewerobject.cpp` uses the one-argument form).
