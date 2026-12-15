@@ -774,9 +774,111 @@ const U32 LLVertexBuffer::sGLMode[LLRender::NUM_MODES] =
     GL_LINE_LOOP,
 };
 
+// <Vulkanstorm> Stage 1: per-context GL 4.6 VAO cache (VAOs are not shared across GL contexts)
+namespace
+{
+    thread_local std::unordered_map<U32, GLuint> sVaoByMask;
+    thread_local GLuint sBoundVao = 0;
+    thread_local GLuint sBoundVaoBuffer = 0;
+    thread_local U32    sBoundVaoMask = 0;
+
+    inline bool has_gl46_vao()
+    {
+        if (gGLManager.mGLVersion < 4.5f)
+        {
+            return false;
+        }
+#if LL_WINDOWS
+        return glCreateVertexArrays != nullptr
+            && glEnableVertexArrayAttrib != nullptr
+            && glVertexArrayAttribFormat != nullptr
+            && glVertexArrayAttribIFormat != nullptr
+            && glVertexArrayAttribBinding != nullptr
+            && glBindVertexBuffers != nullptr;
+#else
+        return true;
+#endif
+    }
+
+    GLuint get_or_create_vao(U32 data_mask)
+    {
+        auto it = sVaoByMask.find(data_mask);
+        if (it != sVaoByMask.end())
+        {
+            return it->second;
+        }
+        GLuint vao = 0;
+        glCreateVertexArrays(1, &vao);
+        auto set_f = [&](U32 loc, GLint size, GLenum type, GLboolean norm, U32 binding) {
+            glEnableVertexArrayAttrib(vao, loc);
+            glVertexArrayAttribFormat(vao, loc, size, type, norm, 0);
+            glVertexArrayAttribBinding(vao, loc, binding);
+        };
+        auto set_i = [&](U32 loc, GLint size, GLenum type, U32 binding) {
+            glEnableVertexArrayAttrib(vao, loc);
+            glVertexArrayAttribIFormat(vao, loc, size, type, 0);
+            glVertexArrayAttribBinding(vao, loc, binding);
+        };
+        if (data_mask & LLVertexBuffer::MAP_VERTEX)        set_f(LLVertexBuffer::TYPE_VERTEX, 3, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_VERTEX);
+        if (data_mask & LLVertexBuffer::MAP_NORMAL)        set_f(LLVertexBuffer::TYPE_NORMAL, 3, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_NORMAL);
+        if (data_mask & LLVertexBuffer::MAP_TEXCOORD0)     set_f(LLVertexBuffer::TYPE_TEXCOORD0, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_TEXCOORD0);
+        if (data_mask & LLVertexBuffer::MAP_TEXCOORD1)     set_f(LLVertexBuffer::TYPE_TEXCOORD1, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_TEXCOORD1);
+        if (data_mask & LLVertexBuffer::MAP_TEXCOORD2)     set_f(LLVertexBuffer::TYPE_TEXCOORD2, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_TEXCOORD2);
+        if (data_mask & LLVertexBuffer::MAP_TEXCOORD3)     set_f(LLVertexBuffer::TYPE_TEXCOORD3, 2, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_TEXCOORD3);
+        if (data_mask & LLVertexBuffer::MAP_COLOR)         set_f(LLVertexBuffer::TYPE_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE, (data_mask & LLVertexBuffer::MAP_EMISSIVE) ? LLVertexBuffer::TYPE_EMISSIVE : LLVertexBuffer::TYPE_COLOR);
+        if (data_mask & LLVertexBuffer::MAP_EMISSIVE)
+        {
+            set_f(LLVertexBuffer::TYPE_EMISSIVE, 4, GL_UNSIGNED_BYTE, GL_TRUE, LLVertexBuffer::TYPE_EMISSIVE);
+            if (!(data_mask & LLVertexBuffer::MAP_COLOR))
+            {
+                set_f(LLVertexBuffer::TYPE_COLOR, 4, GL_UNSIGNED_BYTE, GL_TRUE, LLVertexBuffer::TYPE_EMISSIVE);
+            }
+        }
+        if (data_mask & LLVertexBuffer::MAP_TANGENT)       set_f(LLVertexBuffer::TYPE_TANGENT, 4, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_TANGENT);
+        if (data_mask & LLVertexBuffer::MAP_WEIGHT)        set_f(LLVertexBuffer::TYPE_WEIGHT, 1, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_WEIGHT);
+        if (data_mask & LLVertexBuffer::MAP_WEIGHT4)       set_f(LLVertexBuffer::TYPE_WEIGHT4, 4, GL_FLOAT, GL_FALSE, LLVertexBuffer::TYPE_WEIGHT4);
+        if (data_mask & LLVertexBuffer::MAP_CLOTHWEIGHT)   set_f(LLVertexBuffer::TYPE_CLOTHWEIGHT, 4, GL_FLOAT, GL_TRUE, LLVertexBuffer::TYPE_CLOTHWEIGHT);
+        if (data_mask & LLVertexBuffer::MAP_JOINT)         set_i(LLVertexBuffer::TYPE_JOINT, 4, GL_UNSIGNED_SHORT, LLVertexBuffer::TYPE_JOINT);
+        if (data_mask & LLVertexBuffer::MAP_TEXTURE_INDEX) set_i(LLVertexBuffer::TYPE_TEXTURE_INDEX, 1, GL_UNSIGNED_INT, LLVertexBuffer::TYPE_TEXTURE_INDEX);
+        sVaoByMask[data_mask] = vao;
+        return vao;
+    }
+
+    void cleanup_vaos()
+    {
+        for (const auto& [mask, vao] : sVaoByMask)
+        {
+            if (vao)
+            {
+                glDeleteVertexArrays(1, &vao);
+            }
+        }
+        sVaoByMask.clear();
+        sBoundVao = 0;
+        sBoundVaoBuffer = 0;
+        sBoundVaoMask = 0;
+    }
+}
+// </Vulkanstorm>
+
 //static
 void LLVertexBuffer::setupClientArrays(U32 data_mask)
 {
+    if (has_gl46_vao())
+    {
+        const GLuint vao = get_or_create_vao(data_mask);
+        if (sBoundVao != vao)
+        {
+            glBindVertexArray(vao);
+            sBoundVao = vao;
+            sBoundVaoBuffer = 0;
+            sBoundVaoMask = 0;
+            sGLRenderIndices = 0;
+        }
+        sLastMask = data_mask;
+        return;
+    }
+
     if (sLastMask != data_mask)
     {
         for (U32 i = 0; i < TYPE_MAX; ++i)
@@ -1022,17 +1124,23 @@ void LLVertexBuffer::initClass(LLWindow* window)
 void LLVertexBuffer::unbind()
 {
     STOP_GLERROR;
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    if (!has_gl46_vao())
+    {
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
     STOP_GLERROR;
     sGLRenderBuffer = 0;
     sGLRenderIndices = 0;
+    sBoundVaoBuffer = 0;
+    sBoundVaoMask = 0;
 }
 
 //static
 void LLVertexBuffer::cleanupClass()
 {
     unbind();
+    cleanup_vaos();
 
     delete sVBOPool;
     sVBOPool = nullptr;
@@ -1229,6 +1337,11 @@ void LLVertexBuffer::destroyGLBuffer()
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
         //llassert(sVBOPool);
+        if (mGLBuffer)
+        {
+            if (sBoundVaoBuffer == mGLBuffer) sBoundVaoBuffer = 0;
+            if (sGLRenderBuffer == mGLBuffer) sGLRenderBuffer = 0;
+        }
         if (sVBOPool)
         {
             sVBOPool->free(GL_ARRAY_BUFFER, mSize, mGLBuffer, mMappedData);
@@ -1246,6 +1359,10 @@ void LLVertexBuffer::destroyGLIndices()
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
         //llassert(sVBOPool);
+        if (mGLIndices && sGLRenderIndices == mGLIndices)
+        {
+            sGLRenderIndices = 0;
+        }
         if (sVBOPool)
         {
             sVBOPool->free(GL_ELEMENT_ARRAY_BUFFER, mIndicesSize, mGLIndices, mMappedIndexData);
@@ -1458,7 +1575,7 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
     {
         llassert(target == GL_ARRAY_BUFFER ? sGLRenderBuffer == mGLBuffer : sGLRenderIndices == mGLIndices);
 
-        // skip mapped data and stream to GPU via glBufferSubData
+        // skip mapped data and stream to GPU via glNamedBufferSubData (GL 4.5+ DSA) or glBufferSubData
         if (end != 0)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("glBufferSubData");
@@ -1467,14 +1584,26 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
             LL_PROFILE_ZONE_NUM(end-start);
 
             constexpr U32 block_size = 65536;
+            const GLuint buf_name = (target == GL_ARRAY_BUFFER) ? mGLBuffer : mGLIndices;
+
+            const bool use_dsa_subdata = (gGLManager.mGLVersion >= 4.5f) && (buf_name != 0)
+#if LL_WINDOWS
+                && (glNamedBufferSubData != nullptr)
+#endif
+                ;
 
             for (U32 i = start; i <= end; i += block_size)
             {
-                //LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("glBufferSubData block");
-                //LL_PROFILE_GPU_ZONE("glBufferSubData");
                 U32 tend = llmin(i + block_size - 1, end);
                 U32 size = tend - i + 1;
-                glBufferSubData(target, i, size, (U8*) data + (i-start));
+                if (use_dsa_subdata)
+                {
+                    glNamedBufferSubData(buf_name, i, size, (U8*) data + (i-start));
+                }
+                else
+                {
+                    glBufferSubData(target, i, size, (U8*) data + (i-start));
+                }
             }
         }
     }
@@ -1773,7 +1902,51 @@ void LLVertexBuffer::setBuffer()
         "Attribute mask mismatch! mTypeMask should be a superset of data_mask.  data_mask: 0x"
                 << std::hex << data_mask << " mTypeMask: 0x" << mTypeMask << " Missing: 0x" << (data_mask & ~mTypeMask) <<  std::dec);
 
-    if (sGLRenderBuffer != mGLBuffer)
+    if (has_gl46_vao())
+    {
+        if (sLastMask != data_mask || sBoundVao == 0)
+        {
+            setupClientArrays(data_mask);
+        }
+        if (sBoundVaoBuffer != mGLBuffer || sBoundVaoMask != data_mask)
+        {
+            GLuint   buffers[TYPE_MAX];
+            GLintptr offsets[TYPE_MAX];
+            GLsizei  strides[TYPE_MAX];
+            for (U32 t = 0; t < TYPE_MAX; ++t)
+            {
+                if (data_mask & (1u << t))
+                {
+                    buffers[t] = mGLBuffer;
+                    if (t == TYPE_TEXTURE_INDEX)
+                    {
+                        offsets[t] = static_cast<GLintptr>(mOffsets[TYPE_VERTEX] + 12);
+                        strides[t] = static_cast<GLsizei>(sTypeSize[TYPE_VERTEX]);
+                    }
+                    else
+                    {
+                        offsets[t] = static_cast<GLintptr>(mOffsets[t]);
+                        strides[t] = static_cast<GLsizei>(sTypeSize[t]);
+                    }
+                }
+                else
+                {
+                    buffers[t] = 0;
+                    offsets[t] = 0;
+                    strides[t] = 0;
+                }
+            }
+            glBindVertexBuffers(0, TYPE_MAX, buffers, offsets, strides);
+            sBoundVaoBuffer = mGLBuffer;
+            sBoundVaoMask = data_mask;
+            sGLRenderBuffer = mGLBuffer;
+        }
+        else if (sGLRenderBuffer != mGLBuffer)
+        {
+            sGLRenderBuffer = mGLBuffer;
+        }
+    }
+    else if (sGLRenderBuffer != mGLBuffer)
     {
         glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
         sGLRenderBuffer = mGLBuffer;
