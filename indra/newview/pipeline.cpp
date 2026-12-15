@@ -12767,6 +12767,48 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         mShadowFOV.mV[j] = -1.f;
         proj[j] = glm::ortho(box.min_x, box.max_x, box.min_y, box.max_y, -depth.z_max, -depth.z_min);
 
+        // <Vulkanstorm> Time-slice distant Stochastic cascades 2 & 3 (16-128 m) on alternating frames
+        // when the main camera and sun are steady, reusing the world-snapped depth map from 1 frame ago.
+        struct CascadeSliceCache
+        {
+            bool valid = false;
+            U32 fbo = 0;
+            U32 width = 0;
+            U32 height = 0;
+            U32 frame = 0;
+            LLVector3 eye;
+            LLVector3 cam_at;
+            LLVector3 light_dir;
+            glm::mat4 view{ 1.f };
+            glm::mat4 proj{ 1.f };
+        };
+        static CascadeSliceCache sCascadeCache[4];
+        const bool can_cache_cascade = (j >= 2) && !gCubeSnapshot && !gSnapshot && (mRT == &mMainRT);
+        if (can_cache_cascade)
+        {
+            const CascadeSliceCache& cc = sCascadeCache[j];
+            if (cc.valid &&
+                cc.fbo == mRT->shadow[j].getFBO() &&
+                cc.width == mRT->shadow[j].getWidth() &&
+                cc.height == mRT->shadow[j].getHeight() &&
+                (gFrameCount - cc.frame) == 1 &&
+                ((gFrameCount & 1) != (j & 1)) &&
+                (eye - cc.eye).magVecSquared() < 1.0f &&
+                (camera.getAtAxis() * cc.cam_at) > 0.999f &&
+                (lightDir * cc.light_dir) > 0.9999f)
+            {
+                glm::mat4 trans(0.5f, 0.0f, 0.0f, 0.0f,
+                                0.0f, 0.5f, 0.0f, 0.0f,
+                                0.0f, 0.0f, 0.5f, 0.0f,
+                                0.5f, 0.5f, 0.5f, 1.0f);
+                mShadowModelview[j] = cc.view;
+                mShadowProjection[j] = cc.proj;
+                mSunShadowMatrix[j] = trans * cc.proj * cc.view * inv_view;
+                continue;
+            }
+        }
+        // </Vulkanstorm>
+
         // Caster culling depends only on the camera's frustum slice and the light, never on a
         // set of visible objects: a caster can shadow a pixel of this cascade only if its
         // light-space footprint overlaps the slice's (the shader picks the cascade by the
@@ -12870,6 +12912,21 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         // </Vulkanstorm>
 
         mRT->shadow[j].flush();
+
+        if (can_cache_cascade)
+        {
+            CascadeSliceCache& cc = sCascadeCache[j];
+            cc.valid = true;
+            cc.fbo = mRT->shadow[j].getFBO();
+            cc.width = mRT->shadow[j].getWidth();
+            cc.height = mRT->shadow[j].getHeight();
+            cc.frame = gFrameCount;
+            cc.eye = eye;
+            cc.cam_at = camera.getAtAxis();
+            cc.light_dir = lightDir;
+            cc.view = view[j];
+            cc.proj = proj[j];
+        }
 
         if (!gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
         {

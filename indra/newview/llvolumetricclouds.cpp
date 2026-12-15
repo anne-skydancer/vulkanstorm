@@ -137,23 +137,18 @@ struct CompositeState
     LLGLDepthTest depth{ GL_TRUE, GL_FALSE, GL_LEQUAL };
     LLGLEnable blend{ GL_BLEND };
     LLGLDisable cull{ GL_CULL_FACE };
-    GLint factors[4] = {};
 
     CompositeState()
     {
         gGL.flush();
-        glGetIntegerv(GL_BLEND_SRC_RGB, &factors[0]);
-        glGetIntegerv(GL_BLEND_DST_RGB, &factors[1]);
-        glGetIntegerv(GL_BLEND_SRC_ALPHA, &factors[2]);
-        glGetIntegerv(GL_BLEND_DST_ALPHA, &factors[3]);
-        glBlendFunc(GL_ONE, GL_SRC_ALPHA);
+        gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_SOURCE_ALPHA);
         gGL.setColorMask(true, false);
     }
 
     ~CompositeState()
     {
         gGL.flush();
-        glBlendFuncSeparate((GLenum) factors[0], (GLenum) factors[1], (GLenum) factors[2], (GLenum) factors[3]);
+        gGL.blendFunc(LLRender::BF_SOURCE_ALPHA, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
         gGL.setColorMask(true, true);
     }
 };
