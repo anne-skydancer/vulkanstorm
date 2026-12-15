@@ -66,7 +66,7 @@ bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
 // shaded pass, so that the coverage it gives agrees with the accumulated alpha
 static bool alphaOnlyCanGlare(const LLDrawInfo& draw)
 {
-    return draw.mEnvIntensity > 0.f || draw.mSpecColor.mV[VALPHA] > 0.f;
+    return !draw.mFullbright && (draw.mEnvIntensity > 0.f || draw.mSpecColor.mV[VALPHA] > 0.f);
 }
 // </Vulkanstorm>
 
@@ -462,10 +462,11 @@ void LLDrawPoolAlpha::renderOITResidual()
     {
         LLGLDepthTest rigged_depth(GL_TRUE, GL_TRUE);
         gGL.setColorMask(false, false);
+        setStochasticUniforms(3, MINIMUM_ALPHA);
         renderAlpha(getVertexDataMask() | LLVertexBuffer::MAP_TEXTURE_INDEX |
                         LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1 |
                         LLVertexBuffer::MAP_TEXCOORD2,
-                    true, true, ALPHA_OIT_NONE);
+                    true, true, ALPHA_ST_DEPTH_ONLY);
         // <Vulkanstorm> and the GLTF scene's rigged blended assets, as the stock path draws them with
         // the rigged faces (same minimum alpha as the faces' shaders)
         drawGLTFSceneDepth(true, MINIMUM_ALPHA);
@@ -478,9 +479,10 @@ void LLDrawPoolAlpha::renderOITResidual()
 }
 
 // The per-pass uniforms of every alpha-only variant this pool binds (alphaStochasticF.glsl).
-void LLDrawPoolAlpha::setStochasticUniforms(S32 mode)
+void LLDrawPoolAlpha::setStochasticUniforms(S32 mode, F32 min_alpha)
 {
     static const LLStaticHashedString sMode("st_mode");
+    static const LLStaticHashedString sMinAlpha("st_min_alpha");
     static const LLStaticHashedString sSamplesHW("st_samples_hw");
     static const LLStaticHashedString sSamples("st_samples");
     static const LLStaticHashedString sFrame("st_frame");
@@ -501,6 +503,10 @@ void LLDrawPoolAlpha::setStochasticUniforms(S32 mode)
             {
                 program->bind();
                 program->uniform1i(sMode, mode);
+                if (mode == 3)
+                {
+                    program->uniform1f(sMinAlpha, min_alpha);
+                }
                 program->uniform1i(sSamplesHW, samples_hw);
                 program->uniform1i(sSamples, samples);
                 program->uniform1i(sFrame, frame);
@@ -1069,7 +1075,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                 const bool stochastic_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
                                              oit_phase == ALPHA_ST_ACCUM; // <Vulkanstorm/>
-                const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH; // <Vulkanstorm/>
+                const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
+                                             oit_phase == ALPHA_ST_DEPTH_ONLY; // <Vulkanstorm/>
                 if (stochastic_pass && residual_draw)
                 {
                     continue;
@@ -1100,7 +1107,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         target_shader = target_shader->mRiggedVariant;
                     }
                     // <Vulkanstorm> stochastic transparency's alpha-only passes
-                    if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
+                    if (alpha_only_pass && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
                     }
@@ -1182,7 +1189,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         target_shader = target_shader->mRiggedVariant;
                     }
                     // <Vulkanstorm> stochastic transparency's alpha-only passes
-                    if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
+                    if (alpha_only_pass && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
                     }

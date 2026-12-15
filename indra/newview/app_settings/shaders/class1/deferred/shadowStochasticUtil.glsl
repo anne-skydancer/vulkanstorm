@@ -126,13 +126,13 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
         bool behind = false;
         float t_q = 0.0;
         vec3 q = c;
+        vec3 dk = ds[k].xyz / s0.w; // orthographic sun cascade (ds[k].w == 0): avoid per-step divide
         for (int i = 0; i < steps && blocked < 0.999; ++i)
         {
             float un = i + 1 < steps ? (float(i + 1) + j) * inv_n1 : 1.0;
             float t_n = t_max * un * un;
-            vec4 sn = s0 + t_n * ds[k];
-            vec3 qn = sn.xyz / sn.w;
-            vec2 uv = c.xy + max(t_q, floor_t) * ds[k].xy;
+            vec3 qn = c + t_n * dk;
+            vec2 uv = c.xy + max(t_q, floor_t) * dk.xy;
             vec4 ref, bw;
             vec4 zs = stSunQuad(m, uv, res, c, g, z_bias, rp_max, ref, bw);
             float slack = 0.25 * (q.z - qn.z) + 1.0e-4;
@@ -324,6 +324,31 @@ StSpot stSpotSetup(mat4 m)
     return sp;
 }
 
+// Precomputed Vogel discs & Gaussian weights matching sqrt((k+0.5)/n) * (cos(k*ST_GOLDEN), sin(k*ST_GOLDEN))
+// and exp(-2.0*(k+0.5)/32.0): eliminates 44 sqrt/cos/sin + 32 exp() per pixel per projector.
+const vec2 ST_SPOT_SEARCH_DISC[12] = vec2[12](
+    vec2(+0.2041241, +0.0000000), vec2(-0.2606993, +0.2388219), vec2(+0.0399042, -0.4546878), vec2(+0.3285945, +0.4285934),
+    vec2(-0.6030114, -0.1066642), vec2(+0.5712250, -0.3633666), vec2(-0.1910636, +0.7107470), vec2(-0.3643790, -0.7015896),
+    vec2(+0.7905567, +0.2887100), vec2(-0.8224425, +0.3394923), vec2(+0.3964716, -0.8472368), vec2(+0.2929824, +0.9340742)
+);
+const vec2 ST_SPOT_PCF_DISC[32] = vec2[32](
+    vec2(+0.1250000, +0.0000000), vec2(-0.1596450, +0.1462479), vec2(+0.0244362, -0.2784383), vec2(+0.2012222, +0.2624588),
+    vec2(-0.3692676, -0.0653182), vec2(+0.3498025, -0.2225157), vec2(-0.1170021, +0.4352419), vec2(-0.2231357, -0.4296341),
+    vec2(+0.4841151, +0.1767981), vec2(-0.5036411, +0.2078957), vec2(+0.2427883, -0.5188245), vec2(+0.1794144, +0.5720013),
+    vec2(-0.5407570, -0.3133797), vec2(+0.6343695, -0.1394644), vec2(-0.3871458, +0.5506751), vec2(-0.0894397, -0.6901996),
+    vec2(+0.5490718, +0.4627583), vec2(-0.7388785, +0.0305549), vec2(+0.5389551, -0.5363323), vec2(-0.0360582, +0.7797915),
+    vec2(-0.5128175, -0.6145268), vec2(+0.8123596, +0.1093018), vec2(-0.6883106, +0.4789086), vec2(+0.1880861, -0.8360614),
+    vec2(+0.4350333, +0.7591911), vec2(-0.8504484, -0.2713162), vec2(+0.8261024, -0.3816803), vec2(-0.3578882, +0.8551556),
+    vec2(-0.3194073, -0.8880338), vec2(+0.8499086, +0.4466882), vec2(-0.9440346, +0.2488445), vec2(+0.5365958, -0.8345298)
+);
+const float ST_SPOT_PCF_WEIGHT[32] = float[32](
+    0.9692332, 0.9105104, 0.8553453, 0.8035226, 0.7548396, 0.7091062, 0.6661436, 0.6257840,
+    0.5878697, 0.5522525, 0.5187932, 0.4873611, 0.4578334, 0.4300946, 0.4040365, 0.3795572,
+    0.3565610, 0.3349580, 0.3146640, 0.2955994, 0.2776900, 0.2608656, 0.2450605, 0.2302131,
+    0.2162652, 0.2031623, 0.1908533, 0.1792901, 0.1684275, 0.1582230, 0.1486367, 0.1396313
+);
+const float ST_SPOT_PCF_INV_WSUM = 0.07229412;
+
 // a fixed Vogel disc of n points (unit radius, equal area each), the same orientation everywhere in the map
 vec2 stSpotDisc(int k, int n)
 {
@@ -377,23 +402,19 @@ mat2 stSpotRot()
 // Gaussian-weighted over the disc so coarse texel staircases smooth out cleanly without wavy scallops.
 float stSpotPCF(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rf, bool edge, mat2 rot)
 {
-    vec2 res = vec2(tile.z);
+    vec2 inv_res = rf / vec2(tile.z);
     float lit = 0.0;
-    float w_sum = 0.0;
     for (int k = 0; k < ST_SPOT_TAPS; ++k)
     {
         vec4 ref;
         vec2 f;
-        vec2 ofs = rot * stSpotDisc(k, ST_SPOT_TAPS);
-        vec4 z = stSpotQuadTile(tile, c.xy + ofs * rf / res, c, g, z_bias, rp_max, edge, ref, f);
+        vec2 ofs = rot * ST_SPOT_PCF_DISC[k];
+        vec4 z = stSpotQuadTile(tile, c.xy + ofs * inv_res, c, g, z_bias, rp_max, edge, ref, f);
         vec2 sf = f * f * (3.0 - 2.0 * f);
         vec4 bw = vec4((1.0 - sf.x) * sf.y, sf.x * sf.y, sf.x * (1.0 - sf.y), (1.0 - sf.x) * (1.0 - sf.y));
-        float r2 = (float(k) + 0.5) / float(ST_SPOT_TAPS);
-        float w = exp(-2.0 * r2);
-        lit += w * dot(vec4(greaterThanEqual(z, ref)), bw);
-        w_sum += w;
+        lit += ST_SPOT_PCF_WEIGHT[k] * dot(vec4(greaterThanEqual(z, ref)), bw);
     }
-    return lit / w_sum;
+    return lit * ST_SPOT_PCF_INV_WSUM;
 }
 
 // The visibility of receiver c (tile uv and depth) through the light's tile. pen: the filter's radius in texels per
@@ -414,12 +435,13 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     float z_sum = 0.0; // bilinearly weighted average blocker depth: avoids hard jumps at texel boundaries
     float w_blk = 0.0;
     float w_tot = 0.0;
+    vec2 inv_rs = rs / res;
     for (int k = 0; k < ST_SPOT_SEARCH; ++k)
     {
         vec4 ref;
         vec2 f;
-        vec2 ofs = rot * stSpotDisc(k, ST_SPOT_SEARCH);
-        vec4 z = stSpotQuadTile(tile, c.xy + ofs * rs / res, c, g, z_bias, rp_max, edge, ref, f);
+        vec2 ofs = rot * ST_SPOT_SEARCH_DISC[k];
+        vec4 z = stSpotQuadTile(tile, c.xy + ofs * inv_rs, c, g, z_bias, rp_max, edge, ref, f);
         vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
         vec4 blk = vec4(lessThan(z, ref));
         float wb = dot(blk, bw);

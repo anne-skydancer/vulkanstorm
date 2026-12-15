@@ -84,11 +84,16 @@ float alphaStochasticStep(ivec2 px, ivec2 axis, ivec2 last, float d, float off)
 void main()
 {
     ivec2 px = ivec2(gl_FragCoord.xy);
-    ivec2 last = textureSize(depthMap, 0) - ivec2(1);
     float d = texelFetch(depthMap, px, 0).r;
+    // the far plane (no opaque surface) stays where it is; skip the 8 neighbour fetches per sample
+    if (d >= 1.0)
+    {
+        gl_FragDepth = 1.0;
+        return;
+    }
+    ivec2 last = textureSize(depthMap, 0) - ivec2(1);
     vec2 off = gl_SamplePosition - vec2(0.5);
     vec2 grad = vec2(alphaStochasticStep(px, ivec2(1, 0), last, d, off.x),
                      alphaStochasticStep(px, ivec2(0, 1), last, d, off.y));
-    // the far plane (no opaque surface) stays where it is
-    gl_FragDepth = d >= 1.0 ? 1.0 : clamp(d + dot(off, grad), 0.0, 1.0);
+    gl_FragDepth = clamp(d + dot(off, grad), 0.0, 1.0);
 }
