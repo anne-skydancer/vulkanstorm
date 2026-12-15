@@ -46,6 +46,13 @@ uniform mat4 inv_proj;
 uniform vec4 viewport;
 uniform int classic_mode;
 
+#if defined(PROJECTOR_SHADOW_POOL)
+// <Vulkanstorm> 6-face omnidirectional point-light shadows + Beer-Lambert transmittance + contact shadows
+uniform int proj_shadow_idx;
+vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen);
+// </Vulkanstorm>
+#endif
+
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 float calcLegacyDistanceAttenuation(float distance, float falloff);
 vec4 getNorm(vec2 screenpos);
@@ -85,12 +92,21 @@ void main()
     float nh, nl, nv, vh, lightDist;
     calcHalfVectors(lv, n, v, h, l, nh, nl, nv, vh, lightDist);
 
-    if (lightDist >= size)
+    float light_size = abs(size);
+    if (lightDist >= light_size)
     {
         discard;
     }
-    float dist = lightDist / size;
+    float dist = lightDist / light_size;
     float dist_atten = calcLegacyDistanceAttenuation(dist, falloff);
+
+    vec3 shadow = vec3(1.0);
+#if defined(PROJECTOR_SHADOW_POOL)
+    if (proj_shadow_idx >= 0 && nl > 0.0)
+    {
+        shadow = sampleProjectorShadowRGB(pos, n, tc);
+    }
+#endif
 
     if (GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_HAS_PBR))
     {
@@ -106,7 +122,7 @@ void main()
 
         vec3 specularColor = mix(f0, baseColor.rgb, metallic);
 
-        vec3 intensity = dist_atten * color * 3.25; // Legacy attenuation, magic number to balance with legacy materials
+        vec3 intensity = dist_atten * color * 3.25 * shadow; // Legacy attenuation, magic number to balance with legacy materials
 
         float nl = 0;
         vec3 diffPunc = vec3(0);
@@ -127,7 +143,7 @@ void main()
 
         float lit = nl * dist_atten;
 
-        final_color = color.rgb*lit*diffuse;
+        final_color = color.rgb*lit*diffuse*shadow;
 
         if (spec.a > 0.0)
         {
@@ -141,7 +157,7 @@ void main()
             if (nh > 0.0)
             {
                 float scol = fres*texture(lightFunc, vec2(nh, spec.a)).r*gt/(nh*nl);
-                final_color += lit*scol*color.rgb*spec.rgb;
+                final_color += lit*scol*color.rgb*spec.rgb*shadow;
             }
         }
 

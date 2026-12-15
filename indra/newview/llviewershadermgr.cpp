@@ -2016,6 +2016,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredLightProgram.clearPermutations();
 
         add_common_permutations(&gDeferredLightProgram);
+        if (use_projector_shadow_pool()) // <Vulkanstorm/> 6-face point-light shadows + transmittance
+        {
+            gDeferredLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
+        }
 
         success = gDeferredLightProgram.createShader();
         llassert(success);

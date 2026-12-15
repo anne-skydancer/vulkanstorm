@@ -462,6 +462,62 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
 // <G1-END>
 
 uniform sampler2D proj_shadow_trans_atlas; // paired RGBA16 Beer-Lambert transmittance atlas (RGB trans, A min blocker depth)
+uniform mat4 projection_matrix;            // eye space -> clip space (for screen-space contact shadows)
+vec4 getPosition(vec2 pos_screen);
+
+// 8-step screen-space depth-buffer contact shadow march over the first 5-14 cm toward the light:
+// closes shadow-map bias gaps at heels, furniture legs, door frames, and folds (~0.2 ms GPU).
+float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
+{
+    float view_z = -pos.z;
+    if (view_z <= 0.1 || view_z >= 18.0)
+    {
+        return 1.0;
+    }
+    float ndotl = dot(norm, light_dir);
+    if (ndotl <= 0.05)
+    {
+        return 1.0;
+    }
+    float dist_fade = 1.0 - smoothstep(12.0, 18.0, view_z);
+    float reach = min(min(0.14, 0.015 * view_z), light_dist * 0.5);
+    if (reach <= 0.01)
+    {
+        return 1.0;
+    }
+    vec3 start = pos + norm * max(0.004, 0.0015 * view_z);
+    float jitter = stIGN(gl_FragCoord.xy);
+    float occ = 0.0;
+    const float inv_steps = 1.0 / 8.0;
+    for (int i = 0; i < 8; ++i)
+    {
+        float t = (float(i) + 0.25 + 0.5 * jitter) * inv_steps;
+        vec3 p = start + light_dir * (reach * t);
+        vec4 clip = projection_matrix * vec4(p, 1.0);
+        if (clip.w <= 0.0)
+        {
+            break;
+        }
+        vec2 uv = (clip.xy / clip.w) * 0.5 + 0.5;
+        if (any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))))
+        {
+            break;
+        }
+        float scene_z = getPosition(uv).z;
+        // View space looks down -Z: closer surface has larger (less negative) z
+        float depth_diff = scene_z - p.z;
+        if (depth_diff > 0.004 && depth_diff < 0.065)
+        {
+            float hit = smoothstep(0.004, 0.014, depth_diff) * (1.0 - smoothstep(0.038, 0.065, depth_diff));
+            occ = max(occ, hit);
+            if (occ > 0.99)
+            {
+                break;
+            }
+        }
+    }
+    return 1.0 - occ * dist_fade * smoothstep(0.05, 0.20, ndotl) * 0.85;
+}
 
 // Depth-aware bilinear Beer-Lambert transmittance lookup inside a projector tile:
 // tests each of the 2x2 texels' exact un-interpolated depth (t.a) individually BEFORE bilinear blending
@@ -491,14 +547,19 @@ vec3 stSampleTransTile(vec4 tile, vec2 uv_tile, float z_recv, vec2 grad, float z
     return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
 
-// Pick dominant cube face (0=-Z, 1=+X, 2=-X, 3=+Y, 4=-Y) and project local position lp into that face's (rx, ry, rz)
+// Pick dominant cube face (0=-Z, 1=+X, 2=-X, 3=+Y, 4=-Y, 5=+Z) and project local position lp into that face's (rx, ry, rz)
 int stCubeFacePick(vec3 lp, out vec3 fp)
 {
     vec3 a = abs(lp);
-    if (-lp.z >= a.x && -lp.z >= a.y)
+    if (a.z >= a.x && a.z >= a.y)
     {
-        fp = vec3(lp.x, lp.y, -lp.z);
-        return 0;
+        if (lp.z <= 0.0)
+        {
+            fp = vec3(lp.x, lp.y, -lp.z);
+            return 0;
+        }
+        fp = vec3(-lp.x, lp.y, lp.z);
+        return 5;
     }
     if (a.x >= a.y)
     {
@@ -526,7 +587,8 @@ vec3 stCubeFaceNormal(vec3 nl, int face)
     if (face == 1) return vec3(nl.z, nl.y, nl.x);
     if (face == 2) return vec3(-nl.z, nl.y, -nl.x);
     if (face == 3) return vec3(nl.x, nl.z, nl.y);
-    return vec3(nl.x, -nl.z, -nl.y);
+    if (face == 4) return vec3(nl.x, -nl.z, -nl.y);
+    return vec3(-nl.x, nl.y, nl.z);
 }
 
 // Cube-face wide-projector shadow + transmittance lookup (proj_shadow_grid.x < 0)
@@ -592,6 +654,10 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * vec2(kn) / fp.z, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
     float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), grad, z_bias, z_tex, pen, kmax);
+    if (sh > 0.05)
+    {
+        sh *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
+    }
     vec3 trans = has_trans ? stSampleTransTile(tile, uv_tile, z_face, grad, z_bias) : vec3(1.0);
     return mix(vec3(1.0), trans * sh, fade);
 }
@@ -662,6 +728,10 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale) * smoothstep(0.05, 0.30, ndotl_g);
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
     float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
+    if (shadow > 0.05)
+    {
+        shadow *= stContactShadow(pos_px, ng, light_dir, length(proj_shadow_origin - pos_px));
+    }
     vec3 trans = has_trans ? stSampleTransTile(tile, c_tile.xy, c_tile.z, grad, z_bias) : vec3(1.0);
     return mix(vec3(1.0), trans * shadow, fade);
 }
