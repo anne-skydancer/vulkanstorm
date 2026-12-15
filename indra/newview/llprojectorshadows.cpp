@@ -607,7 +607,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         const F32 dist = camera_distance(drawable, cam_pos, volume->getLightRadius());
         auto known = mKeyOf.find(drawable);
         const bool was_in = known != mKeyOf.end();
-        const F32 eff_reach = is_pt ? llmin(reach, 24.f) : reach;
+        const F32 eff_reach = reach;
         if (!inRange(was_in, dist, eff_reach))
         {
             return;
@@ -677,9 +677,10 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         }
     };
 
-    // Collect nearby projectors (all eligible) and the top N nearest bright room-sized point lights
-    // (capped at 6, with 512/256 per-face caps so 6-face point cubemaps never crowd out indoor projector resolution).
-    constexpr size_t kMaxShadowPointLights = 6;
+    // Collect nearby projectors (all eligible) and up to 16 nearest bright room-sized point lights
+    // across full reach. Distant point lights render at 128x128 per face and sharpen smoothly
+    // (128 -> 256 -> 512) as the camera approaches, eliminating hard shadow pop-in without crowding the atlas.
+    constexpr size_t kMaxShadowPointLights = 16;
     std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
     {
@@ -690,10 +691,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         else if (eligible_point(light.drawable))
         {
             const F32 d = (light.drawable->getPositionAgent() - cam_pos).magVec();
-            if (d <= 26.f)
-            {
-                point_candidates.emplace_back(d, light.drawable);
-            }
+            point_candidates.emplace_back(d, light.drawable);
         }
     }
     std::sort(point_candidates.begin(), point_candidates.end(),
@@ -719,7 +717,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     }
     for (LLDrawable* drawable : held)
     {
-        consider(drawable, false);
+        consider(drawable, point_kept < kMaxShadowPointLights);
     }
     // everything not seen is out: free its tiles (the buddy blocks merge back)
     std::vector<std::pair<U32, const LLDrawable*>> gone;
@@ -1692,8 +1690,8 @@ void LLProjectorShadows::update(LLCamera& camera)
             }
             // Frustum-weighted sizing: on-screen cube faces keep full lamp_dist resolution (1024-2048 for projectors),
             // while off-frustum cube faces step down (128-256) so they never starve visible indoor shadows.
-            // Point-light cubemaps are capped at 512 on-frustum / 256 off-frustum so they never push
-            // LevelController down and degrade indoor projector resolution.
+            // Point-light cubemaps scale smoothly with distance (128 far/off-frustum -> 256 mid -> 512 near)
+            // so shadows exist from afar without hard pop-in and sharpen naturally as you approach.
             rec.cellDist = pyramidDistance(rec.core, cam_point);
             F32 face_dist = lamp_dist;
             bool in_frustum = true;
@@ -1716,7 +1714,9 @@ void LLProjectorShadows::update(LLCamera& camera)
             double wanted_sz = cellWanted(lamp_tan_w, lamp_w_ref, double(face_dist), rec.grid.guard());
             if (g.isPoint)
             {
-                wanted_sz = std::min(wanted_sz, in_frustum ? 512.0 : 256.0);
+                const double pt_cap = !in_frustum ? 128.0
+                                    : (lamp_dist <= 12.f ? 512.0 : (lamp_dist <= 28.f ? 256.0 : 128.0));
+                wanted_sz = std::min(wanted_sz, pt_cap);
             }
             rec.hyst.update(wanted_sz, now_s);
             rec.base = rec.hyst.size();
