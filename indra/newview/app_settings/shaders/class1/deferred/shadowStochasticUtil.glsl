@@ -33,7 +33,7 @@
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
 #define ST_SPOT_SEARCH 12          // rotated gathers of the blocker search
 #define ST_SPOT_TAPS 32            // rotated bilinear gathers of the filter (penumbra pixels only)
-#define ST_SPOT_KERNEL_MIN 1.0     // map texels: tight PCF floor for crisp contact shadows without texel-grid artefacts
+#define ST_SPOT_KERNEL_MIN 1.5     // map texels: Nyquist-matched PCF floor (matches ST_SUN_KERNEL_MIN) to smooth texel teeth without blurring contact
 #define ST_SPOT_PLANE_SLOPE 8.0    // texels of depth per texel of offset the receiver plane may lower a tap's reference by
 
 uniform sampler2D shadowMap0; // plain depth: the method sets the maps' compare mode off

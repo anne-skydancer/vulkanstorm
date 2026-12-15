@@ -1854,9 +1854,10 @@ void LLProjectorShadows::update(LLCamera& camera)
     const bool alone = ledger.untouched() && only_own;
     const F32 dynamic_share = dynamicShareMs(!static_items.empty(), kFrameCapMs); // the whole cap when no static tile waits
     // <Vulkanstorm> Cap own-avatar projector updates in dense multi-lamp venues so overlapping wide lamps
-    // cannot trigger 100+ renderShadow() calls/frame; always allow at least 1 own tile and round-robin by age.
-    constexpr U32 kOwnAvatarMaxTiles = 4u;
-    constexpr F32 kOwnAvatarCapMs = 2.0f;
+    // cannot trigger 100+ renderShadow() calls/frame; allow up to 12 tiles / 3.0 ms so indoor multi-lamp rooms
+    // track own-avatar movement every frame while dense 60-avatar venues stay bounded by the ms cap.
+    constexpr U32 kOwnAvatarMaxTiles = 12u;
+    constexpr F32 kOwnAvatarCapMs = 3.0f;
     U32 own_count = 0u;
     F32 own_budget_ms = 0.f;
     // </Vulkanstorm>
