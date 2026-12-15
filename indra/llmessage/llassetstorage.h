@@ -303,7 +303,7 @@ public:
 
     // True while storeAssetData() holds an upload of this asset that is not finished (the
     // simulator answers it with a RequestXfer for the asset). It is the queue itself, so it
-    // ends with the upload: on AssetUploadComplete, when the request is deleted, and at shutdown.
+    // ends with the upload: on AssetUploadComplete, when the request is deleted, when the circuit is lost and at shutdown.
     bool isUploadPending(LLAssetType::EType asset_type, const LLUUID& asset_id) const;
 
     request_list_t* getRequestList(ERequestType rt);

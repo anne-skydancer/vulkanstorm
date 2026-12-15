@@ -3213,11 +3213,11 @@ S32 LLMessageSystem::zeroCodeExpand(U8** data, S32* data_size)
     // fit is dropped as a whole (the caller skips the packet), never cut and read as a message.
     // No exception callback is called: the expansion runs before the circuit lookup, so any UDP source
     // could otherwise end the viewer's session (its callback is badNetworkHandler). An oversize
-    // datagram is dropped with a warning, like other invalid packets.
+    // datagram is dropped with a warning (LL_WARNS_ONCE: the first time, then the 10th, 50th and
+    // every 100th), like other invalid packets.
     auto overflow = [this]()
     {
-        LL_WARNS_ONCE("Messaging") << "zero-coded packet does not fit the receive buffer after expansion, dropped"
-            " (logged for the first time, then again at the 10th, 50th and every 100th)" << LL_ENDL;
+        LL_WARNS_ONCE("Messaging") << "zero-coded packet does not fit the receive buffer after expansion, dropped" << LL_ENDL;
         return ZERO_CODE_OVERFLOW;
     };
 
