@@ -71,6 +71,7 @@ namespace
         F32 fov = 0.f;
         F32 radius = 0.f;
         F32 dist = 0.f;     // origin to the near plane
+        bool isPoint = false;
     };
 
     bool read_spot(LLDrawable* drawable, SpotGeom& g)
@@ -80,12 +81,28 @@ namespace
         {
             return false;
         }
-        g.fov = volume->getSpotLightParams().mV[0];
         g.radius = volume->getLightRadius();
-        g.rot = volume->getRenderRotation();
         g.scale = volume->getScale();
-        if (!(g.fov > 0.f && g.fov < 3.1f) || !(g.scale.mV[VY] > 0.f) || !(g.scale.mV[VX] > 0.f) || !(g.radius > 0.f) || !std::isfinite(g.radius) ||
+        if (!(g.radius > 0.f) || !std::isfinite(g.radius) ||
+            !(g.scale.mV[VX] > 0.f) || !(g.scale.mV[VY] > 0.f) || !(g.scale.mV[VZ] > 0.f) ||
             !std::isfinite(g.scale.mV[VX]) || !std::isfinite(g.scale.mV[VY]) || !std::isfinite(g.scale.mV[VZ]))
+        {
+            return false;
+        }
+        if (!volume->isLightSpotlight())
+        {
+            // Omnidirectional point light (6-face world-aligned cubemap centered on the bulb)
+            g.isPoint = true;
+            g.origin = drawable->getPositionAgent();
+            g.rot = LLQuaternion::DEFAULT;
+            g.fov = F_PI;
+            g.dist = 0.f;
+            return true;
+        }
+        g.isPoint = false;
+        g.fov = volume->getSpotLightParams().mV[0];
+        g.rot = volume->getRenderRotation();
+        if (!(g.fov > 0.f && g.fov < 3.1f))
         {
             return false;
         }
@@ -110,7 +127,7 @@ namespace
     }
 
     // Cube-face basis vectors in lamp-local space (right-handed OpenGL camera: right x up = -look)
-    // Face 0 (-Z front), Face 1 (+X right), Face 2 (-X left), Face 3 (+Y up), Face 4 (-Y down)
+    // Face 0 (-Z front), Face 1 (+X right), Face 2 (-X left), Face 3 (+Y up), Face 4 (-Y down), Face 5 (+Z back)
     void cube_face_basis(int face, LLVector3& right, LLVector3& up, LLVector3& look)
     {
         switch (face)
@@ -119,12 +136,19 @@ namespace
         case 2: right.set(0.f, 0.f, -1.f); up.set(0.f, 1.f, 0.f);  look.set(-1.f, 0.f, 0.f); break;
         case 3: right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, 1.f);  look.set(0.f, 1.f, 0.f);  break;
         case 4: right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, -1.f); look.set(0.f, -1.f, 0.f); break;
+        case 5: right.set(-1.f, 0.f, 0.f); up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, 1.f);  break;
         default: right.set(1.f, 0.f, 0.f); up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, -1.f); break;
         }
     }
 
     F32 cube_near_clip(const SpotGeom& g)
     {
+        if (g.isPoint)
+        {
+            // LLPipeline::stateSort() already excludes RenderSpotLight itself, so keep a small fixed
+            // near plane independent of prim scale to avoid clipping nearby ceilings or walls.
+            return 0.05f;
+        }
         return llmax(0.05f, g.dist + 0.01f);
     }
 
@@ -159,17 +183,22 @@ namespace
     // for wide projectors so FOVs up to 177 deg never blow up tan(fov/2) or consume 16 atlas tiles.
     CellGrid spot_grid(const SpotGeom& g)
     {
+        CellGrid cg;
+        if (g.isPoint)
+        {
+            // Omnidirectional point light: all 6 cube faces (-Z, +X, -X, +Y, -Y, +Z)
+            cg.gu = 6;
+            cg.gv = 1;
+            return cg;
+        }
         const double ty = std::tan(0.5 * double(g.fov));
         const double tx = ty * double(g.scale.mV[VX] / g.scale.mV[VY]);
-        CellGrid cg;
         if (tx <= 1.05 && ty <= 1.05)
         {
             cg.gu = 1;
             cg.gv = 1;
             return cg;
         }
-        // Encode active cube faces in a 5-bit mask? Keep gu = active face count (3 or 5), gv = 1;
-        // faces are indexed 0 (-Z), 1 (+X), 2 (-X), 3 (+Y), 4 (-Y).
         cg.gu = 5;
         cg.gv = 1;
         return cg;
@@ -177,12 +206,38 @@ namespace
 
     bool cube_face_needed(const SpotGeom& g, int face)
     {
+        if (g.isPoint) return face >= 0 && face < 6;
         if (face == 0) return true;
+        if (face >= 5) return false;
         const double ty = std::tan(0.5 * double(g.fov));
         const double tx = ty * double(g.scale.mV[VX] / g.scale.mV[VY]);
         // stCubeFacePick() selects side faces whenever |x| > -z or |y| > -z (tan > 1.0)
         if (face == 1 || face == 2) return tx > 1.0;
         return ty > 1.0;
+    }
+
+    // Eligibility for a shadow-casting point light (bright room-sized bulbs only; skips tiny fairy lights/attachments)
+    bool eligible_point(LLDrawable* drawable)
+    {
+        if (!drawable || drawable->isDead())
+        {
+            return false;
+        }
+        LLVOVolume* volume = drawable->getVOVolume();
+        if (!volume || volume->isDead() || volume->isLightSpotlight())
+        {
+            return false;
+        }
+        if (volume->getLightRadius() < 2.0f || volume->getLightLinearColor().magVecSquared() < 0.02f)
+        {
+            return false;
+        }
+        if (volume->isAttachment() || volume->isHUDAttachment() || volume->getAvatar() != nullptr)
+        {
+            return false;
+        }
+        SpotGeom g;
+        return read_spot(drawable, g);
     }
 
     // a projector the pool shadows: a spotlight with a radius and a colour, on a prim that is not worn (D11)
@@ -541,8 +596,10 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         entry.second.seen = false;
     }
 
-    auto consider = [&](LLDrawable* drawable) {
-        if (!eligible(drawable))
+    auto consider = [&](LLDrawable* drawable, bool allow_point) {
+        const bool is_spot = eligible(drawable);
+        const bool is_pt = !is_spot && allow_point && eligible_point(drawable);
+        if (!is_spot && !is_pt)
         {
             return;
         }
@@ -550,7 +607,8 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         const F32 dist = camera_distance(drawable, cam_pos, volume->getLightRadius());
         auto known = mKeyOf.find(drawable);
         const bool was_in = known != mKeyOf.end();
-        if (!inRange(was_in, dist, reach))
+        const F32 eff_reach = is_pt ? llmin(reach, 32.f) : reach;
+        if (!inRange(was_in, dist, eff_reach))
         {
             return;
         }
@@ -619,9 +677,35 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         }
     };
 
+    // Collect nearby projectors (all eligible) and the top N nearest bright room-sized point lights
+    constexpr size_t kMaxShadowPointLights = 8;
+    std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
     {
-        consider(light.drawable);
+        if (eligible(light.drawable))
+        {
+            consider(light.drawable, false);
+        }
+        else if (eligible_point(light.drawable))
+        {
+            const F32 d = (light.drawable->getPositionAgent() - cam_pos).magVec();
+            if (d <= 35.f)
+            {
+                point_candidates.emplace_back(d, light.drawable);
+            }
+        }
+    }
+    std::sort(point_candidates.begin(), point_candidates.end(),
+              [](const auto& a, const auto& b) { return a.first < b.first; });
+    size_t point_kept = 0;
+    for (const auto& pc : point_candidates)
+    {
+        if (point_kept >= kMaxShadowPointLights)
+        {
+            break;
+        }
+        consider(pc.second, true);
+        ++point_kept;
     }
     // lights that left mNearbyLights keep their record until their own drop distance (P14)
     std::set<LLDrawable*> held;
@@ -634,7 +718,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     }
     for (LLDrawable* drawable : held)
     {
-        consider(drawable);
+        consider(drawable, false);
     }
     // everything not seen is out: free its tiles (the buddy blocks merge back)
     std::vector<std::pair<U32, const LLDrawable*>> gone;
@@ -1033,6 +1117,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     r.drawn.fov = g.fov;
     r.drawn.radius = g.radius;
     r.drawn.dist = g.dist;
+    r.drawn.isPoint = g.isPoint;
     r.drawn.valid = true;
     r.drawnPose = r.curPose;
     r.drawnFrame = LLFrameTimer::getFrameCount();
@@ -1225,6 +1310,7 @@ void LLProjectorShadows::renderLayer(Record& rec)
     g.fov = rec.drawn.fov;
     g.radius = rec.drawn.radius;
     g.dist = rec.drawn.dist;
+    g.isPoint = rec.drawn.isPoint;
     glm::mat4 view, proj;
     F32 far_clip = 0.f;
     if (rec.grid.cells())
@@ -1565,10 +1651,17 @@ void LLProjectorShadows::update(LLCamera& camera)
                     fwd *= lamp_g.rot;
                     lamp_origin[0] = lamp_g.origin.mV[VX]; lamp_origin[1] = lamp_g.origin.mV[VY]; lamp_origin[2] = lamp_g.origin.mV[VZ];
                     lamp_fwd[0] = fwd.mV[VX]; lamp_fwd[1] = fwd.mV[VY]; lamp_fwd[2] = fwd.mV[VZ];
-                    const double ty = std::tan(0.5 * double(lamp_g.fov));
-                    const double tx = ty * double(lamp_g.scale.mV[VX] / lamp_g.scale.mV[VY]);
-                    // Cube-face wide projectors have exact 90-degree faces (tan_w = 2.0), never blowing up with tan(fov/2)
-                    lamp_tan_w = rec.grid.cells() ? 2.0 : std::max(2.0 * tx, 2.0 * ty);
+                    if (rec.grid.cells())
+                    {
+                        // Cube-face wide projectors & point lights have exact 90-degree faces (tan_w = 2.0)
+                        lamp_tan_w = 2.0;
+                    }
+                    else
+                    {
+                        const double ty = std::tan(0.5 * double(lamp_g.fov));
+                        const double tx = ty * double(lamp_g.scale.mV[VX] / lamp_g.scale.mV[VY]);
+                        lamp_tan_w = std::max(2.0 * tx, 2.0 * ty);
+                    }
                 }
             }
             const SpotGeom& g = lamp_g;
@@ -1591,12 +1684,25 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.volumePose = rec.curPose;
                 rec.volumeValid = true;
             }
-            // Size every cell of a lamp uniformly using the lamp's distance to the camera (never per-cell distance),
-            // so sibling cells always share the exact same resolution while distant lamps across the sim scale down
-            // instead of forcing the atlas to downgrade nearby indoor lamps.
+            // Frustum-weighted sizing: on-screen cube faces keep full lamp_dist resolution (1024-2048),
+            // while off-frustum cube faces step down (128-256) so they never starve visible indoor shadows.
             rec.cellDist = pyramidDistance(rec.core, cam_point);
+            F32 face_dist = lamp_dist;
+            if (rec.grid.cells())
+            {
+                LLVector4a fcenter(0.5f * (rec.core.bounds.lo[0] + rec.core.bounds.hi[0]),
+                                   0.5f * (rec.core.bounds.lo[1] + rec.core.bounds.hi[1]),
+                                   0.5f * (rec.core.bounds.lo[2] + rec.core.bounds.hi[2]));
+                LLVector4a fext(0.5f * (rec.core.bounds.hi[0] - rec.core.bounds.lo[0]),
+                                0.5f * (rec.core.bounds.hi[1] - rec.core.bounds.lo[1]),
+                                0.5f * (rec.core.bounds.hi[2] - rec.core.bounds.lo[2]));
+                if (camera.AABBInFrustumNoFarClip(fcenter, fext) == 0)
+                {
+                    face_dist = lamp_dist + 18.f;
+                }
+            }
             const double lamp_w_ref = std::min(1.5 * double(g.radius), kRefMaxM);
-            rec.hyst.update(cellWanted(lamp_tan_w, lamp_w_ref, double(lamp_dist), rec.grid.guard()), now_s);
+            rec.hyst.update(cellWanted(lamp_tan_w, lamp_w_ref, double(face_dist), rec.grid.guard()), now_s);
             rec.base = rec.hyst.size();
             if (rec.grid.cells())
             {
@@ -2040,9 +2146,19 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     g.fov = ref->drawn.fov;
     g.radius = ref->drawn.radius;
     g.dist = ref->drawn.dist;
+    g.isPoint = ref->drawn.isPoint;
     glm::mat4 view, proj;
     F32 far_clip = 0.f;
-    spot_matrices(g, view, proj, far_clip);
+    if (g.isPoint)
+    {
+        LLMatrix4 mat(g.rot, LLVector4(g.origin, 1.f));
+        view = glm::inverse(glm::make_mat4((F32*)mat.mMatrix));
+        far_clip = g.radius * 1.5f;
+    }
+    else
+    {
+        spot_matrices(g, view, proj, far_clip);
+    }
     const CellGrid& grid = ref->grid;
     const bool has_trans = (mTransAtlasL != 0);
     if (!grid.cells())
@@ -2058,12 +2174,14 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     }
     else
     {
-        // Cube-face mode for wide projectors: proj_shadow_matrix transforms eye space -> lamp local space (-Z forward),
-        // proj_shadow_grid = (has_trans ? -2 : -1, near_clip, far_clip, guard), proj_shadow_cells[0..4] = faces (-Z,+X,-X,+Y,-Y).
+        // Cube-face mode for wide projectors (<=5 faces) and omnidirectional point lights (6 faces):
+        // proj_shadow_matrix transforms eye space -> lamp local space (-Z forward),
+        // proj_shadow_grid = (has_trans ? -2 : -1, near_clip, far_clip, guard), proj_shadow_cells[0..5] = faces (-Z,+X,-X,+Y,-Y,+Z).
         const glm::mat4 m_local = view * glm::inverse(get_current_modelview());
         shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(m_local));
         F32 cells[kMaxCells * 4] = {};
-        for (U32 face = 0; face < 5u; ++face)
+        const U32 face_limit = g.isPoint ? 6u : 5u;
+        for (U32 face = 0; face < face_limit; ++face)
         {
             const Record* r = cell_rec[face];
             if (r && !poseChanged(ref->drawnPose, r->drawnPose))
@@ -2084,6 +2202,27 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     // the emitter's place: the projection centre of the same drawn pose as the matrix (not the lamp's live pose), in eye space
     const glm::vec4 origin_eye = get_current_modelview() * glm::vec4(g.origin.mV[VX], g.origin.mV[VY], g.origin.mV[VZ], 1.0f);
     shader.uniform3f(LLShaderMgr::PROJ_SHADOW_ORIGIN, origin_eye.x, origin_eye.y, origin_eye.z);
+}
+
+bool LLProjectorShadows::hasPointShadow(const LLDrawable* light) const
+{
+    if (!active() || !light)
+    {
+        return false;
+    }
+    auto key = mKeyOf.find(light);
+    if (key == mKeyOf.end())
+    {
+        return false;
+    }
+    for (auto it = mRecords.lower_bound(key->second << 4); it != mRecords.end() && (it->first >> 4) == key->second; ++it)
+    {
+        if (it->second.placed && it->second.drawnFrame != 0 && it->second.drawn.valid && it->second.drawn.isPoint)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 void LLProjectorShadows::bindAtlas(LLGLSLShader& shader)

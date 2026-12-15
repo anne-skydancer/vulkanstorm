@@ -10930,6 +10930,7 @@ void LLPipeline::renderDeferredLighting()
                 // mNearbyLights already includes distance calculation and excludes muted avatars.
                 // It is calculated from mLights
                 // mNearbyLights also provides fade value to gracefully fade-out out of range lights
+                LLDrawable::drawable_list_t shadow_fullscreen_point_lights;
                 S32 count = 0;
                 for (light_set_t::iterator iter = mNearbyLights.begin(); iter != mNearbyLights.end(); ++iter)
                 {
@@ -10998,6 +10999,11 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
+                        if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
+                        {
+                            mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
+                        }
+
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
                         gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, s);
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
@@ -11017,11 +11023,42 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
+                        if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
+                            && mProjectorShadows.hasPointShadow(drawablep))
+                        {
+                            shadow_fullscreen_point_lights.push_back(drawablep);
+                            continue;
+                        }
+
                         glm::vec3 tc(center);
                         tc = mul_mat4_vec3(mat, tc);
 
                         fullscreen_lights.push_back(LLVector4(tc.x, tc.y, tc.z, s));
                         light_colors.push_back(LLVector4(col.mV[0], col.mV[1], col.mV[2], volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF)));
+                    }
+                }
+
+                if (!shadow_fullscreen_point_lights.empty())
+                {
+                    LLGLDepthTest fs_depth(GL_FALSE);
+                    mScreenTriangleVB->setBuffer();
+                    for (LLDrawable* drawablep : shadow_fullscreen_point_lights)
+                    {
+                        LLVOVolume* volume = drawablep->getVOVolume();
+                        LLVector4a center;
+                        center.load3(drawablep->getPositionAgent().mV);
+                        const F32* c = center.getF32ptr();
+                        F32 s = volume->getLightRadius() * 1.5f;
+                        LLColor3 col = volume->getLightLinearColor() * light_scale;
+
+                        mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
+                        gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
+                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, -s); // negative sentinel = fullscreen triangle in pointLightV.glsl
+                        gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
+                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
+                        gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
+                        gGL.syncMatrices();
+                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
                     }
                 }
 

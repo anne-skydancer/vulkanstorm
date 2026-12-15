@@ -94,9 +94,12 @@ public:
     // framebuffer, viewport, matrices, camera id) is put back.
     void update(LLCamera& camera);
 
-    // From LLPipeline::setupSpotLight for each drawn projector: this light's lookup uniforms. A light without a drawn tile
+    // From LLPipeline::setupSpotLight / point-light draw: this light's lookup uniforms. A light without a drawn tile
     // gets proj_shadow_idx -1 (no lookup).
     void setupLight(LLGLSLShader& shader, LLDrawable* light);
+
+    // True when `light` (a point light) has at least one drawn shadow tile in the pool.
+    bool hasPointShadow(const LLDrawable* light) const;
 
     // From LLPipeline::bindShadowMaps: the live atlas on the program's sampler (if it has one).
     void bindAtlas(LLGLSLShader& shader);
@@ -176,6 +179,7 @@ private:
         F32 fov = 0.f;
         F32 radius = 0.f;
         F32 dist = 0.f; // origin to the near plane
+        bool isPoint = false;
         bool valid = false;
     };
 
