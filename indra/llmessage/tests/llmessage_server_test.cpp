@@ -156,7 +156,14 @@ namespace
         void queueUpload(const LLUUID& id, LLAssetType::EType type)
         {
             auto* request = new LLAssetRequest(id, type);
-            request->mUpCallback = [this](const LLUUID&, void*, S32 status, LLExtStat) { mCallbackStatus = status; ++mCallbacks; };
+            // not [this]: the callback of an upload still queued runs from ~LLAssetStorage(), when this
+            // class is already gone; the counts live apart from the object
+            std::shared_ptr<Counts> counts = mCounts;
+            request->mUpCallback = [counts](const LLUUID&, void*, S32 status, LLExtStat)
+            {
+                counts->mStatus = status;
+                ++counts->mCalls;
+            };
             mPendingUploads.push_back(request);
         }
         void finishUpload(const LLUUID& id, LLAssetType::EType type, bool success)
@@ -166,8 +173,12 @@ namespace
         void abortAll() { _cleanupRequests(true, LL_ERR_CIRCUIT_GONE); }
         size_t numUploads() const { return mPendingUploads.size(); }
 
-        S32 mCallbackStatus{0};
-        S32 mCallbacks{0};
+        struct Counts
+        {
+            S32 mStatus{0};
+            S32 mCalls{0};
+        };
+        std::shared_ptr<Counts> mCounts{ std::make_shared<Counts>() };
 
         void storeAssetData(const LLTransactionID&, LLAssetType::EType, LLStoreAssetCallback, void*, bool, bool, bool, bool,
                             F64Seconds) override {}
@@ -466,8 +477,8 @@ namespace tut
         ensure("the null id: refused", !xfer_manager.validateVFileForUpload(LLUUID::null, LLAssetType::AT_NOTECARD));
 
         storage.finishUpload(asset_id, LLAssetType::AT_NOTECARD, true);
-        ensure_equals("the callback ran", storage.mCallbacks, 1);
-        ensure_equals("with success", storage.mCallbackStatus, 0);
+        ensure_equals("the callback ran", storage.mCounts->mCalls, 1);
+        ensure_equals("with success", storage.mCounts->mStatus, 0);
         ensure("done: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
         ensure_equals("nothing is kept", storage.numUploads(), size_t(0));
 
