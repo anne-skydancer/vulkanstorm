@@ -784,12 +784,20 @@ namespace
 
     inline bool has_gl46_vao()
     {
+        if (gGLManager.mGLVersion < 4.5f)
+        {
+            return false;
+        }
+#if LL_WINDOWS
         return glCreateVertexArrays != nullptr
             && glEnableVertexArrayAttrib != nullptr
             && glVertexArrayAttribFormat != nullptr
             && glVertexArrayAttribIFormat != nullptr
             && glVertexArrayAttribBinding != nullptr
             && glBindVertexBuffers != nullptr;
+#else
+        return true;
+#endif
     }
 
     GLuint get_or_create_vao(U32 data_mask)
@@ -1578,11 +1586,17 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
             constexpr U32 block_size = 65536;
             const GLuint buf_name = (target == GL_ARRAY_BUFFER) ? mGLBuffer : mGLIndices;
 
+            const bool use_dsa_subdata = (gGLManager.mGLVersion >= 4.5f) && (buf_name != 0)
+#if LL_WINDOWS
+                && (glNamedBufferSubData != nullptr)
+#endif
+                ;
+
             for (U32 i = start; i <= end; i += block_size)
             {
                 U32 tend = llmin(i + block_size - 1, end);
                 U32 size = tend - i + 1;
-                if (glNamedBufferSubData && buf_name)
+                if (use_dsa_subdata)
                 {
                     glNamedBufferSubData(buf_name, i, size, (U8*) data + (i-start));
                 }

@@ -202,7 +202,12 @@ void LLTexUnit::bindFast(LLTexture* texture)
         mHasMipMaps = gl_tex->mHasMipMaps;
         return;
     }
-    if (glBindTextureUnit && texname != 0 && !gl_tex->mTexOptionsDirty)
+    const bool has_dsa_bind = (gGLManager.mGLVersion >= 4.5f)
+#if LL_WINDOWS
+        && (glBindTextureUnit != nullptr)
+#endif
+        ;
+    if (has_dsa_bind && texname != 0 && !gl_tex->mTexOptionsDirty)
     {
         glBindTextureUnit(mIndex, texname);
         mCurrTexture = texname;
