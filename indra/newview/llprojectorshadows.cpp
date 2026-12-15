@@ -109,29 +109,79 @@ namespace
         proj = glm::perspective(g.fov, g.scale.mV[VX] / g.scale.mV[VY], near_clip, far_clip);
     }
 
-    // The projection of one tile of a lamp: the lamp's own for a lamp of one tile (so the tile is drawn as it always was), a cell's off-axis
-    // sub-frustum for a wide lamp: the cell's rectangle of the lamp's image plane widened by the guard (the same near and far planes
-    // and the same depth function, so a cell's depth is the lamp's). nc: the tile's size in texels.
-    glm::mat4 tile_proj(const SpotGeom& g, const CellGrid& grid, int ci, int cj, U32 nc)
+    // Cube-face basis vectors in lamp-local space (right-handed OpenGL camera: right x up = -look)
+    // Face 0 (-Z front), Face 1 (+X right), Face 2 (-X left), Face 3 (+Y up), Face 4 (-Y down)
+    void cube_face_basis(int face, LLVector3& right, LLVector3& up, LLVector3& look)
     {
-        const F32 near_clip = g.dist + 0.01f;
-        const F32 far_clip = g.dist + g.radius * 1.5f;
-        const F32 aspect = g.scale.mV[VX] / g.scale.mV[VY];
-        if (!grid.cells())
+        switch (face)
         {
-            return glm::perspective(g.fov, aspect, near_clip, far_clip);
+        case 1: right.set(0.f, 0.f, 1.f);  up.set(0.f, 1.f, 0.f);  look.set(1.f, 0.f, 0.f);  break;
+        case 2: right.set(0.f, 0.f, -1.f); up.set(0.f, 1.f, 0.f);  look.set(-1.f, 0.f, 0.f); break;
+        case 3: right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, 1.f);  look.set(0.f, 1.f, 0.f);  break;
+        case 4: right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, -1.f); look.set(0.f, -1.f, 0.f); break;
+        default: right.set(1.f, 0.f, 0.f); up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, -1.f); break;
         }
-        const double ty = std::tan(0.5 * double(g.fov));
-        const double tx = ty * double(aspect);
-        const CellTan t = cellTanRect(grid, tx, ty, ci, cj, cellInterior(nc, grid.guard()), grid.guard());
-        return glm::frustum(F32(t.x0 * near_clip), F32(t.x1 * near_clip), F32(t.y0 * near_clip), F32(t.y1 * near_clip), near_clip, far_clip);
     }
 
-    // the cells of a lamp (one for a lamp of one tile): its grid from the tangents of its half angles
+    F32 cube_near_clip(const SpotGeom& g)
+    {
+        return llmax(0.05f, g.dist + 0.01f);
+    }
+
+    // View and projection matrices for one 90-degree cube face of a wide projector (FOV > ~93 deg),
+    // widened symmetrically by `guard` texels so PCF taps across face seams read seamlessly into the guard band.
+    void cube_face_matrices(const SpotGeom& g, int face, U32 nc, U32 guard, glm::mat4& view, glm::mat4& proj, F32& far_clip)
+    {
+        LLVector3 right, up, look;
+        cube_face_basis(face, right, up, look);
+        right *= g.rot;
+        up *= g.rot;
+        look *= g.rot;
+
+        const glm::vec3 eye(g.origin.mV[VX], g.origin.mV[VY], g.origin.mV[VZ]);
+        const glm::vec3 r(right.mV[VX], right.mV[VY], right.mV[VZ]);
+        const glm::vec3 u(up.mV[VX], up.mV[VY], up.mV[VZ]);
+        const glm::vec3 z(-look.mV[VX], -look.mV[VY], -look.mV[VZ]); // OpenGL camera +Z = -look
+
+        view = glm::mat4(1.0f);
+        view[0][0] = r.x; view[1][0] = r.y; view[2][0] = r.z; view[3][0] = -glm::dot(r, eye);
+        view[0][1] = u.x; view[1][1] = u.y; view[2][1] = u.z; view[3][1] = -glm::dot(u, eye);
+        view[0][2] = z.x; view[1][2] = z.y; view[2][2] = z.z; view[3][2] = -glm::dot(z, eye);
+
+        const F32 near_clip = cube_near_clip(g);
+        far_clip = g.dist + g.radius * 1.5f;
+        const U32 ni = cellInterior(nc, guard);
+        const F32 t_guard = (F32)nc / (F32)llmax(ni, 1u);
+        proj = glm::frustum(-near_clip * t_guard, near_clip * t_guard, -near_clip * t_guard, near_clip * t_guard, near_clip, far_clip);
+    }
+
+    // the cells of a lamp: 1x1 for narrow projectors (tan <= 1.05, ~93 deg), or cube-face mode (gu = face_count <= 5, gv = 1)
+    // for wide projectors so FOVs up to 177 deg never blow up tan(fov/2) or consume 16 atlas tiles.
     CellGrid spot_grid(const SpotGeom& g)
     {
         const double ty = std::tan(0.5 * double(g.fov));
-        return gridOf(ty * double(g.scale.mV[VX] / g.scale.mV[VY]), ty);
+        const double tx = ty * double(g.scale.mV[VX] / g.scale.mV[VY]);
+        CellGrid cg;
+        if (tx <= 1.05 && ty <= 1.05)
+        {
+            cg.gu = 1;
+            cg.gv = 1;
+            return cg;
+        }
+        // Encode active cube faces in a 5-bit mask? Keep gu = active face count (3 or 5), gv = 1;
+        // faces are indexed 0 (-Z), 1 (+X), 2 (-X), 3 (+Y), 4 (-Y).
+        cg.gu = 5;
+        cg.gv = 1;
+        return cg;
+    }
+
+    bool cube_face_needed(const SpotGeom& g, int face)
+    {
+        if (face == 0) return true;
+        const double ty = std::tan(0.5 * double(g.fov));
+        const double tx = ty * double(g.scale.mV[VX] / g.scale.mV[VY]);
+        if (face == 1 || face == 2) return tx > 1.05;
+        return ty > 1.05;
     }
 
     // a projector the pool shadows: a spotlight with a radius and a colour, on a prim that is not worn (D11)
@@ -200,20 +250,50 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
     }
+
+    // Paired RGBA16 Beer-Lambert transmittance atlases (RGB transmittance, A min blocker depth), matching sun cascades 0-1.
+    // Gracefully falls back to depth-only if allocation fails on low-VRAM GPUs.
+    mTransAtlasS = LLStochasticEngine::newTexture2D(GL_RGBA16, size, size, GL_RGBA16, nullptr, GL_RGBA, GL_UNSIGNED_SHORT);
+    mTransAtlasL = mTransAtlasS ? LLStochasticEngine::newTexture2D(GL_RGBA16, size, size, GL_RGBA16, nullptr, GL_RGBA, GL_UNSIGNED_SHORT) : 0;
+    if (mTransAtlasS && !mTransAtlasL)
+    {
+        LLStochasticEngine::deleteTexture(mTransAtlasS);
+    }
+    if (mTransAtlasS && mTransAtlasL)
+    {
+        for (U32 tex : { mTransAtlasS, mTransAtlasL })
+        {
+            gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE, tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+    }
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
 
-    // two depth-only framebuffers: S is drawn into (and read by blits), L is written by copies and blits
+    // framebuffers: S is drawn into (and read by blits), L is written by copies and blits
     const U32 saved_fbo = LLRenderTarget::sCurFBO;
     U32* fbos[2] = { &mFboS, &mFboL };
     const U32 texs[2] = { mAtlasS, mAtlasL };
+    const U32 trans_texs[2] = { mTransAtlasS, mTransAtlasL };
     bool ok = true;
     for (int i = 0; i < 2; ++i)
     {
         glGenFramebuffers(1, fbos[i]);
         glBindFramebuffer(GL_FRAMEBUFFER, *fbos[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texs[i], 0);
-        glDrawBuffer(GL_NONE);
-        glReadBuffer(GL_NONE);
+        if (trans_texs[i])
+        {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, trans_texs[i], 0);
+            glDrawBuffer(GL_COLOR_ATTACHMENT0);
+            glReadBuffer(GL_COLOR_ATTACHMENT0);
+        }
+        else
+        {
+            glDrawBuffer(GL_NONE);
+            glReadBuffer(GL_NONE);
+        }
         ok = ok && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, saved_fbo);
@@ -251,6 +331,8 @@ void LLProjectorShadows::freeAtlases()
     // deleteTexture unbinds the name from every texture unit first
     LLStochasticEngine::deleteTexture(mAtlasS);
     LLStochasticEngine::deleteTexture(mAtlasL);
+    LLStochasticEngine::deleteTexture(mTransAtlasS);
+    LLStochasticEngine::deleteTexture(mTransAtlasL);
     mAtlasSize = 0;
 }
 
@@ -421,7 +503,7 @@ bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
         for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
         {
             LLTexUnit* tex_unit = gGL.getTexUnit(unit);
-            if (tex_unit && tex_unit->getCurrTexture() == mAtlasL)
+            if (tex_unit && (tex_unit->getCurrTexture() == mAtlasL || (mTransAtlasL && tex_unit->getCurrTexture() == mTransAtlasL)))
             {
                 tex_unit->unbind(tex_unit->getCurrType());
             }
@@ -506,7 +588,11 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         {
             for (int ci = 0; ci < grid.gu; ++ci)
             {
-                const U32 cell = cellIndex(ci, cj);
+                if (grid.cells() && !cube_face_needed(geom, ci))
+                {
+                    continue;
+                }
+                const U32 cell = grid.cells() ? (U32)ci : cellIndex(ci, cj);
                 auto found = mRecords.find((lamp << 4) | cell);
                 Record* rec = nullptr;
                 if (found != mRecords.end())
@@ -577,7 +663,8 @@ void LLProjectorShadows::copyTile(U32 from_tex, const Rect& src, U32 to_tex, con
     else
     {
         // below GL 4.3: a blit between same-size rectangles with NEAREST gives the same bits
-        blitTile(from_tex == mAtlasS ? mFboS : mFboL, src, to_tex == mAtlasS ? mFboS : mFboL, dst);
+        blitTile((from_tex == mAtlasS || from_tex == mTransAtlasS) ? mFboS : mFboL, src,
+                 (to_tex == mAtlasS || to_tex == mTransAtlasS) ? mFboS : mFboL, dst);
     }
 }
 
@@ -636,6 +723,11 @@ void LLProjectorShadows::blitRect(U32 from_fbo, const Rect& src, U32 to_fbo, con
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to_fbo);
     glBlitFramebuffer((GLint)src.x, (GLint)src.y, (GLint)(src.x + src.size), (GLint)(src.y + src.size), (GLint)dst.x, (GLint)dst.y,
                       (GLint)(dst.x + dst.size), (GLint)(dst.y + dst.size), GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+    if (mTransAtlasS && mTransAtlasL)
+    {
+        glBlitFramebuffer((GLint)src.x, (GLint)src.y, (GLint)(src.x + src.size), (GLint)(src.y + src.size), (GLint)dst.x, (GLint)dst.y,
+                          (GLint)(dst.x + dst.size), (GLint)(dst.y + dst.size), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
 }
 
 // Applies a repack (spec 4.3), in one frame and with no name swap: every drawn tile S[old] -> L[new] (a copy at the same
@@ -648,7 +740,7 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
     for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
     {
         LLTexUnit* tex_unit = gGL.getTexUnit(unit);
-        if (tex_unit && tex_unit->getCurrTexture() == mAtlasL)
+        if (tex_unit && (tex_unit->getCurrTexture() == mAtlasL || (mTransAtlasL && tex_unit->getCurrTexture() == mTransAtlasL)))
         {
             tex_unit->unbind(tex_unit->getCurrType());
         }
@@ -677,6 +769,10 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
         if (move.copy)
         {
             copyTile(mAtlasS, move.src, mAtlasL, move.dst);
+            if (mTransAtlasS && mTransAtlasL)
+            {
+                copyTile(mTransAtlasS, move.src, mTransAtlasL, move.dst);
+            }
         }
         else
         {
@@ -687,6 +783,10 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
     if (!plan.moves.empty())
     {
         copyAtlas(mAtlasL, mAtlasS);
+        if (mTransAtlasS && mTransAtlasL)
+        {
+            copyAtlas(mTransAtlasL, mTransAtlasS);
+        }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, saved_fbo);
 
@@ -823,10 +923,13 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     }
     glm::mat4 view, proj;
     F32 far_clip = 0.f;
-    spot_matrices(g, view, proj, far_clip);
     if (rec.grid.cells())
     {
-        proj = tile_proj(g, rec.grid, rec.ci, rec.cj, rec.rect.size); // this cell's sub-frustum, guard included
+        cube_face_matrices(g, rec.ci, rec.rect.size, rec.grid.guard(), view, proj, far_clip);
+    }
+    else
+    {
+        spot_matrices(g, view, proj, far_clip);
     }
 
     const F64 cpu_start = LLTimer::getTotalSeconds();
@@ -854,7 +957,17 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         glScissor(gGLViewport[0], gGLViewport[1], n, n);
         {
             LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LESS);
-            glClear(GL_DEPTH_BUFFER_BIT); // only the tile: the scissor
+            if (mTransAtlasS)
+            {
+                gGL.setColorMask(true, true);
+                glClearColor(1.f, 1.f, 1.f, 1.f);
+                glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
+                gGL.setColorMask(false, false);
+            }
+            else
+            {
+                glClear(GL_DEPTH_BUFFER_BIT); // only the tile: the scissor
+            }
         }
 
         set_current_modelview(view);
@@ -870,7 +983,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
         LLPipeline::RenderSpotLight = rec.drawable;
-        gPipeline.renderShadow(view, proj, shadow_cam, result, false);
+        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/true, /*has_trans=*/mTransAtlasS != 0);
         LLPipeline::RenderSpotLight = nullptr;
         gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
     }
@@ -886,6 +999,10 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
 
     // S changed everywhere: the whole tile is copied, then the avatars are drawn over the copy, in L only (S stays the fixed layer)
     copyTile(mAtlasS, rec.rect, mAtlasL, rec.rect);
+    if (mTransAtlasS && mTransAtlasL)
+    {
+        copyTile(mTransAtlasS, rec.rect, mTransAtlasL, rec.rect);
+    }
     F32 avatar_ms = 0.f;
     bool avatar_drawn = false;
     if (rec.holdsAvatar)
@@ -1080,7 +1197,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
         LLPipeline::RenderSpotLight = rec.drawable;
-        gPipeline.renderShadow(view, proj, shadow_cam, result, false);
+        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/true, /*has_trans=*/false);
         LLPipeline::RenderSpotLight = nullptr;
         gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
     }
@@ -1109,10 +1226,13 @@ void LLProjectorShadows::renderLayer(Record& rec)
     g.dist = rec.drawn.dist;
     glm::mat4 view, proj;
     F32 far_clip = 0.f;
-    spot_matrices(g, view, proj, far_clip);
     if (rec.grid.cells())
     {
-        proj = tile_proj(g, rec.grid, rec.ci, rec.cj, rec.rect.size);
+        cube_face_matrices(g, rec.ci, rec.rect.size, rec.grid.guard(), view, proj, far_clip);
+    }
+    else
+    {
+        spot_matrices(g, view, proj, far_clip);
     }
 
     // C3: restore what the last pass drew over (its rectangle) and what this one will draw over (the new rectangle), not the whole tile;
@@ -1172,15 +1292,15 @@ namespace
         {
             return light_volume(g, far_clip);
         }
-        LLVector3 fwd(0.f, 0.f, -1.f), right(1.f, 0.f, 0.f), up(0.f, 1.f, 0.f);
-        fwd *= g.rot;
+        LLVector3 right, up, look;
+        cube_face_basis(ci, right, up, look);
         right *= g.rot;
         up *= g.rot;
-        const double ty = std::tan(0.5 * double(g.fov));
-        const double tx = ty * double(g.scale.mV[VX] / g.scale.mV[VY]);
-        const uint32_t gd = guard ? grid.guard() : 0u;
-        const CellTan t = cellTanRect(grid, tx, ty, ci, cj, cellInterior(nc, grid.guard()), gd);
-        return makeFrustumPyramid(g.origin.mV, fwd.mV, right.mV, up.mV, float(t.x0), float(t.x1), float(t.y0), float(t.y1), llmax(g.dist, 0.001f), far_clip);
+        look *= g.rot;
+        const F32 near_clip = cube_near_clip(g);
+        const U32 ni = cellInterior(nc, grid.guard());
+        const F32 t_guard = (guard && nc > 2 * grid.guard()) ? (F32)nc / (F32)llmax(ni, 1u) : 1.0f;
+        return makePyramid(g.origin.mV, look.mV, right.mV, up.mV, t_guard, t_guard, near_clip, far_clip);
     }
 
     Pose light_pose(const SpotGeom& g, LLDrawable* drawable)
@@ -1446,7 +1566,8 @@ void LLProjectorShadows::update(LLCamera& camera)
                     lamp_fwd[0] = fwd.mV[VX]; lamp_fwd[1] = fwd.mV[VY]; lamp_fwd[2] = fwd.mV[VZ];
                     const double ty = std::tan(0.5 * double(lamp_g.fov));
                     const double tx = ty * double(lamp_g.scale.mV[VX] / lamp_g.scale.mV[VY]);
-                    lamp_tan_w = std::max(2.0 * tx / rec.grid.gu, 2.0 * ty / rec.grid.gv); // the tile is square
+                    // Cube-face wide projectors have exact 90-degree faces (tan_w = 2.0), never blowing up with tan(fov/2)
+                    lamp_tan_w = rec.grid.cells() ? 2.0 : std::max(2.0 * tx, 2.0 * ty);
                 }
             }
             const SpotGeom& g = lamp_g;
@@ -1716,7 +1837,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
     {
         LLTexUnit* tex_unit = gGL.getTexUnit(unit);
-        if (tex_unit && tex_unit->getCurrTexture() == mAtlasL)
+        if (tex_unit && (tex_unit->getCurrTexture() == mAtlasL || (mTransAtlasL && tex_unit->getCurrTexture() == mTransAtlasL)))
         {
             tex_unit->unbind(tex_unit->getCurrType());
         }
@@ -1920,39 +2041,42 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     glm::mat4 view, proj;
     F32 far_clip = 0.f;
     spot_matrices(g, view, proj, far_clip);
-    const glm::mat4 trans(0.5f, 0.0f, 0.0f, 0.0f,
-                          0.0f, 0.5f, 0.0f, 0.0f,
-                          0.0f, 0.0f, 0.5f, 0.0f,
-                          0.5f, 0.5f, 0.5f, 1.0f);
-    const glm::mat4 m = trans * proj * view * glm::inverse(get_current_modelview());
-    shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(m));
     const CellGrid& grid = ref->grid;
+    const bool has_trans = (mTransAtlasL != 0);
     if (!grid.cells())
     {
+        const glm::mat4 trans(0.5f, 0.0f, 0.0f, 0.0f,
+                              0.0f, 0.5f, 0.0f, 0.0f,
+                              0.0f, 0.0f, 0.5f, 0.0f,
+                              0.5f, 0.5f, 0.5f, 1.0f);
+        const glm::mat4 m = trans * proj * view * glm::inverse(get_current_modelview());
+        shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(m));
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, (F32)ref->rect.x, (F32)ref->rect.y, (F32)ref->rect.size, 1.f / (F32)mAtlasSize);
-        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, 0.f);
+        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, has_trans ? 1.f : 0.f);
     }
     else
     {
-        // the cells: x, y, Nc, Ni of each (Nc 0: not drawn, or drawn from another pose than the matrix's), indexed row * 4 + column
+        // Cube-face mode for wide projectors: proj_shadow_matrix transforms eye space -> lamp local space (-Z forward),
+        // proj_shadow_grid = (has_trans ? -2 : -1, near_clip, far_clip, guard), proj_shadow_cells[0..4] = faces (-Z,+X,-X,+Y,-Y).
+        const glm::mat4 m_local = view * glm::inverse(get_current_modelview());
+        shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(m_local));
         F32 cells[kMaxCells * 4] = {};
-        for (U32 cell = 0; cell < kMaxCells; ++cell)
+        for (U32 face = 0; face < 5u; ++face)
         {
-            const Record* r = cell_rec[cell];
+            const Record* r = cell_rec[face];
             if (r && !poseChanged(ref->drawnPose, r->drawnPose))
             {
-                cells[cell * 4 + 0] = (F32)r->rect.x;
-                cells[cell * 4 + 1] = (F32)r->rect.y;
-                cells[cell * 4 + 2] = (F32)r->rect.size;
-                cells[cell * 4 + 3] = (F32)cellInterior(r->rect.size, grid.guard());
+                cells[face * 4 + 0] = (F32)r->rect.x;
+                cells[face * 4 + 1] = (F32)r->rect.y;
+                cells[face * 4 + 2] = (F32)r->rect.size;
+                cells[face * 4 + 3] = (F32)cellInterior(r->rect.size, grid.guard());
             }
         }
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, 0.f, 0.f, 0.f, 1.f / (F32)mAtlasSize);
-        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, (F32)grid.gu, (F32)grid.gv, (F32)grid.guard(), 0.f);
+        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, has_trans ? -2.f : -1.f, cube_near_clip(g), far_clip, (F32)grid.guard());
         shader.uniform4fv(LLShaderMgr::PROJ_SHADOW_CELLS, kMaxCells, cells);
     }
-    // the emitter's size for the penumbra: every lamp is a 1 cm light times RenderShadowLightSize (the sun's softness factor),
-    // whatever its prim; the filter's largest radius is a length in the shader, so the level of the tile does not enter
+    // the emitter's size for the penumbra
     const F32 emitter = emitterExtent(LLPipeline::RenderShadowLightSize);
     shader.uniform2f(LLShaderMgr::PROJ_SHADOW_LIGHT_SIZE, emitter, emitter);
     // the emitter's place: the projection centre of the same drawn pose as the matrix (not the lamp's live pose), in eye space
@@ -1970,6 +2094,14 @@ void LLProjectorShadows::bindAtlas(LLGLSLShader& shader)
     if (channel > -1)
     {
         gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, mAtlasL);
+    }
+    if (mTransAtlasL)
+    {
+        const S32 tchan = shader.enableTexture(LLShaderMgr::PROJ_SHADOW_TRANS_ATLAS, LLTexUnit::TT_TEXTURE);
+        if (tchan > -1)
+        {
+            gGL.getTexUnit(tchan)->bindManual(LLTexUnit::TT_TEXTURE, mTransAtlasL);
+        }
     }
 }
 
