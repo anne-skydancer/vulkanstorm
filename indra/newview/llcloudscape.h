@@ -424,6 +424,16 @@ inline Scape make(const Sliders& s, const Tuning& t, bool has_texture = true)
         b.channel = 0;
         b.base_km = e.base;
         b.top_km = e.top;
+        // Scale low-etage heap thickness gently with horizontal tile size when Cloud Scale is small (< 0.42),
+        // keeping small cumulus puffs plump instead of stretched into vertical spires, while fading out smoothly
+        // as the layer lifts into the already-thin middle etage.
+        const double ref_tile = tile_km(0.41);
+        if (sc.tile_km < ref_tile - 1e-9 && e.anvil < 0.01 && sc.altitude < 1.0)
+        {
+            const double scale_h = std::clamp(std::sqrt(sc.tile_km / ref_tile), 0.72, 1.0);
+            const double heap_w = smoothstep(0.25, 0.75, e.shape) * (1.0 - sc.altitude);
+            b.top_km = b.base_km + (b.top_km - b.base_km) * detail::lerp(1.0, scale_h, heap_w);
+        }
         b.shape = e.shape;
         b.sigma = e.sigma * ext;
         b.erosion = e.erosion;
@@ -536,7 +546,10 @@ inline Scape make(const Sliders& s, const Tuning& t, bool has_texture = true)
     {
         if (sc.bands[i].channel != 0)
         {
-            sc.bands[i].drift = wind_ratio(0.5 * (sc.bands[i].base_km + sc.bands[i].top_km), h0, t.shear_height_km);
+            // Damp upper-band drift relative to SL's brisk foreground CloudScrollRate so altocumulus drifts calmly
+            // and high cirrus glides serenely (~4x slower angularly than raw wind_ratio).
+            const double damp = sc.bands[i].channel == 2 ? 0.25 : 0.70;
+            sc.bands[i].drift = damp * wind_ratio(0.5 * (sc.bands[i].base_km + sc.bands[i].top_km), h0, t.shear_height_km);
         }
     }
 

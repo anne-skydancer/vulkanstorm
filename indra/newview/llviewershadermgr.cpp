@@ -193,10 +193,14 @@ LLGLSLShader            gDeferredSkinnedShadowProgram;
 LLGLSLShader            gDeferredShadowCubeProgram;
 LLGLSLShader            gDeferredShadowAlphaMaskProgram;
 LLGLSLShader            gDeferredSkinnedShadowAlphaMaskProgram;
+LLGLSLShader            gDeferredShadowAlphaTransProgram;
+LLGLSLShader            gDeferredSkinnedShadowAlphaTransProgram;
 LLGLSLShader            gDeferredShadowGLTFAlphaMaskProgram;
 LLGLSLShader            gDeferredSkinnedShadowGLTFAlphaMaskProgram;
 LLGLSLShader            gDeferredShadowGLTFAlphaBlendProgram;
 LLGLSLShader            gDeferredSkinnedShadowGLTFAlphaBlendProgram;
+LLGLSLShader            gDeferredShadowGLTFAlphaTransProgram;
+LLGLSLShader            gDeferredSkinnedShadowGLTFAlphaTransProgram;
 LLGLSLShader            gDeferredShadowFullbrightAlphaMaskProgram;
 LLGLSLShader            gDeferredSkinnedShadowFullbrightAlphaMaskProgram;
 LLGLSLShader            gDeferredAvatarShadowProgram;
@@ -1442,8 +1446,14 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredShadowCubeProgram.unload();
         gDeferredShadowAlphaMaskProgram.unload();
         gDeferredSkinnedShadowAlphaMaskProgram.unload();
+        gDeferredShadowAlphaTransProgram.unload();
+        gDeferredSkinnedShadowAlphaTransProgram.unload();
         gDeferredShadowGLTFAlphaMaskProgram.unload();
         gDeferredSkinnedShadowGLTFAlphaMaskProgram.unload();
+        gDeferredShadowGLTFAlphaBlendProgram.unload();
+        gDeferredSkinnedShadowGLTFAlphaBlendProgram.unload();
+        gDeferredShadowGLTFAlphaTransProgram.unload();
+        gDeferredSkinnedShadowGLTFAlphaTransProgram.unload();
         gDeferredShadowFullbrightAlphaMaskProgram.unload();
         gDeferredSkinnedShadowFullbrightAlphaMaskProgram.unload();
         gDeferredAvatarShadowProgram.unload();
@@ -2736,6 +2746,36 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         success = success && gDeferredShadowGLTFAlphaBlendProgram.createShader();
         llassert(success);
     }
+
+    // <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics, Stochastic cascades 0-1)
+    if (success && use_stochastic_shadows())
+    {
+        gDeferredShadowAlphaTransProgram.mName = "Deferred Shadow Alpha Transmittance Shader";
+        gDeferredShadowAlphaTransProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
+        gDeferredShadowAlphaTransProgram.mShaderFiles.clear();
+        gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
+        gDeferredShadowAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaTransF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredShadowAlphaTransProgram.clearPermutations();
+        gDeferredShadowAlphaTransProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        success = make_rigged_variant(gDeferredShadowAlphaTransProgram, gDeferredSkinnedShadowAlphaTransProgram);
+        success = success && gDeferredShadowAlphaTransProgram.createShader();
+        llassert(success);
+    }
+
+    if (success && use_stochastic_shadows())
+    {
+        gDeferredShadowGLTFAlphaTransProgram.mName = "Deferred GLTF Shadow Alpha Transmittance Shader";
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.clear();
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
+        gDeferredShadowGLTFAlphaTransProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaTransF.glsl", GL_FRAGMENT_SHADER));
+        gDeferredShadowGLTFAlphaTransProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        gDeferredShadowGLTFAlphaTransProgram.clearPermutations();
+        add_common_permutations(&gDeferredShadowGLTFAlphaTransProgram);
+        success = make_rigged_variant(gDeferredShadowGLTFAlphaTransProgram, gDeferredSkinnedShadowGLTFAlphaTransProgram);
+        success = success && gDeferredShadowGLTFAlphaTransProgram.createShader();
+        llassert(success);
+    }
+    // </Vulkanstorm>
 
     if (success)
     {

@@ -441,6 +441,10 @@ public:
         AT_CAST_LIGHT,                      //  "at_cast_light"
         AT_VIEW_TO_WORLD,                   //  "at_view_to_world"
         // </Vulkanstorm>
+        // <Vulkanstorm> tinted translucent shadows (stained glass & sheer fabrics)
+        SHADOW_TRANS_MAP0,                  //  "shadowTransMap0"
+        SHADOW_TRANS_MAP1,                  //  "shadowTransMap1"
+        // </Vulkanstorm>
         END_RESERVED_UNIFORMS
     } eGLSLReservedUniforms;
     // clang-format on

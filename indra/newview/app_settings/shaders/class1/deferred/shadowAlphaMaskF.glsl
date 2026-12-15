@@ -57,6 +57,15 @@ void main()
     alpha *= vertex_color.a;
 #endif
 
+#if defined(STOCHASTIC_SHADOW_ALPHA)
+    // In transmittance-enabled depth passes (minimum_alpha >= 0.98), enforce the cutoff on the
+    // combined texture * vertex alpha so opaque textures with face opacity < 0.98 do not write dithered depth.
+    if (minimum_alpha >= 0.98 && alpha < minimum_alpha)
+    {
+        discard;
+    }
+#endif
+
     if (alpha < 0.05) // treat as totally transparent
     {
         discard;

@@ -1172,11 +1172,13 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
     }
     // </Vulkanstorm>
 
+    const bool trans_shadows = RenderShadowMethod == LLShadowMethod::STOCHASTIC && !gCubeSnapshot;
     if (shadow_detail > 0)
     { //allocate 4 sun shadow maps
         for (U32 i = 0; i < 4; i++)
         {
-            if (!mRT->shadow[i].allocate(sun_shadow_map_width, sun_shadow_map_height, 0, true))
+            const U32 color_fmt = (trans_shadows && i < 2) ? GL_RGBA16 : 0;
+            if (!mRT->shadow[i].allocate(sun_shadow_map_width, sun_shadow_map_height, color_fmt, true))
             {
                 return false;
             }
@@ -1249,6 +1251,12 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
                 {
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
                 }
+                if (shadow_target->getNumTextures() > 0)
+                {
+                    gGL.getTexUnit(0)->bind(shadow_target);
+                    gGL.getTexUnit(0)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+                    gGL.getTexUnit(0)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+                }
                 // </Vulkanstorm>
             }
         }
@@ -1273,6 +1281,12 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
                 if (RenderShadowMethod == LLShadowMethod::STOCHASTIC)
                 {
                     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+                }
+                if (shadow_target->getNumTextures() > 0)
+                {
+                    gGL.getTexUnit(0)->bind(shadow_target);
+                    gGL.getTexUnit(0)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+                    gGL.getTexUnit(0)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
                 }
                 // </Vulkanstorm>
             }
@@ -7689,7 +7703,7 @@ void LLPipeline::renderGLTFObjects(U32 type, bool texture, bool rigged)
 }
 
 // Currently only used for shadows -Cosmic,2023-04-19
-void LLPipeline::renderAlphaObjects(bool rigged)
+void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
     assertInitialized();
@@ -7698,8 +7712,16 @@ void LLPipeline::renderAlphaObjects(bool rigged)
     S32 sun_up = LLEnvironment::instance().getIsSunUp() ? 1 : 0;
     U32 target_width = LLRenderTarget::sCurResX;
     U32 type = LLRenderPass::PASS_ALPHA;
+    const bool use_trans = has_trans
+        && gDeferredShadowAlphaTransProgram.isComplete()
+        && gDeferredShadowGLTFAlphaTransProgram.isComplete();
     // classic blend faces: the stock cutoff in Legacy, 0.05 under Stochastic (Legacy behaviour is unchanged)
-    const F32 blend_minimum_alpha = RenderShadowMethod == LLShadowMethod::STOCHASTIC ? SHADOW_BLEND_MIN_ALPHA_STOCHASTIC : ALPHA_BLEND_CUTOFF;
+    F32 blend_minimum_alpha = RenderShadowMethod == LLShadowMethod::STOCHASTIC ? SHADOW_BLEND_MIN_ALPHA_STOCHASTIC : ALPHA_BLEND_CUTOFF;
+    // When the transmittance pass handles translucent fragments (< 0.98), Pass 1 writes opaque depth only (>= 0.98).
+    if (use_trans)
+    {
+        blend_minimum_alpha = SHADOW_BLEND_SOLID_ALPHA;
+    }
     // for gDeferredShadowAlphaMaskProgram
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
@@ -7731,6 +7753,10 @@ void LLPipeline::renderAlphaObjects(bool rigged)
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+                if (use_trans)
+                {
+                    LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(SHADOW_BLEND_SOLID_ALPHA);
+                }
                 LLRenderPass::pushRiggedGLTFBatch(*pparams, lastAvatarGLTF, lastMeshIdGLTF, skipLastSkinGLTF);
             }
             else
@@ -7754,6 +7780,10 @@ void LLPipeline::renderAlphaObjects(bool rigged)
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+                if (use_trans)
+                {
+                    LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(SHADOW_BLEND_SOLID_ALPHA);
+                }
                 LLRenderPass::pushGLTFBatch(*pparams);
             }
             else
@@ -7767,6 +7797,76 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             }
         }
     }
+
+    // <Vulkanstorm> Pass 2: colored Beer-Lambert transmittance into RGBA16 (RGB multiplicative, A min depth)
+    if (use_trans)
+    {
+        gGL.flush();
+        gGL.setColorMask(true, true);
+        glDepthMask(GL_FALSE);
+        LLGLEnable blend(GL_BLEND);
+        glBlendEquationSeparate(GL_FUNC_ADD, GL_MIN);
+        glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ONE, GL_ONE);
+
+        lastAvatar = nullptr;
+        lastMeshId = 0;
+        lastAvatarGLTF = nullptr;
+        lastMeshIdGLTF = 0;
+        gGL.loadMatrix(gGLModelView);
+        gGLLastMatrix = NULL;
+
+        for (LLCullResult::drawinfo_iterator i = begin; i != end; )
+        {
+            LLDrawInfo* pparams = *i;
+            LLCullResult::increment_iterator(i, end);
+
+            if (rigged != (pparams->mAvatar != nullptr))
+            {
+                continue;
+            }
+
+            if (rigged)
+            {
+                if (pparams->mGLTFMaterial)
+                {
+                    gDeferredShadowGLTFAlphaTransProgram.bind(rigged);
+                    LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
+                    LLRenderPass::pushRiggedGLTFBatch(*pparams, lastAvatarGLTF, lastMeshIdGLTF, skipLastSkinGLTF);
+                }
+                else
+                {
+                    gDeferredShadowAlphaTransProgram.bind(rigged);
+                    LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
+                    if (mSimplePool->uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
+                    {
+                        mSimplePool->pushBatch(*pparams, true, true);
+                    }
+                }
+            }
+            else
+            {
+                if (pparams->mGLTFMaterial)
+                {
+                    gDeferredShadowGLTFAlphaTransProgram.bind(rigged);
+                    LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
+                    LLRenderPass::pushGLTFBatch(*pparams);
+                }
+                else
+                {
+                    gDeferredShadowAlphaTransProgram.bind(rigged);
+                    LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
+                    mSimplePool->pushBatch(*pparams, true, true);
+                }
+            }
+        }
+
+        gGL.flush();
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_TRUE);
+        gGL.setColorMask(false, false);
+    }
+    // </Vulkanstorm>
 
     gGL.loadMatrix(gGLModelView);
     gGLLastMatrix = NULL;
@@ -10724,6 +10824,41 @@ void LLPipeline::renderDeferredLighting()
             }
             // </Vulkanstorm>
 
+            // <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics, Stochastic cascades 0-1)
+            S32 shadow_trans_units[2] = { -1, -1 };
+            {
+                static const LLStaticHashedString sShadowTransActive("shadow_trans_active");
+                static const LLStaticHashedString sShadowTransMat0("shadow_trans_mat0");
+                static const LLStaticHashedString sShadowTransMat1("shadow_trans_mat1");
+                static const LLStaticHashedString sShadowTransClip("shadow_trans_clip");
+                const bool trans_active = RenderShadowMethod == LLShadowMethod::STOCHASTIC
+                    && RenderShadowDetail > 0
+                    && !gCubeSnapshot
+                    && mRT->shadow[0].getNumTextures() > 0
+                    && mRT->shadow[1].getNumTextures() > 0;
+                soften_shader.uniform1i(sShadowTransActive, trans_active ? 1 : 0);
+                if (trans_active)
+                {
+                    soften_shader.uniformMatrix4fv(sShadowTransMat0, 1, GL_FALSE, glm::value_ptr(mSunShadowMatrix[0]));
+                    soften_shader.uniformMatrix4fv(sShadowTransMat1, 1, GL_FALSE, glm::value_ptr(mSunShadowMatrix[1]));
+                    soften_shader.uniform2f(sShadowTransClip, mSunClipPlanes.mV[0], mSunClipPlanes.mV[1]);
+                    const S32 uniforms[2] = { LLShaderMgr::SHADOW_TRANS_MAP0, LLShaderMgr::SHADOW_TRANS_MAP1 };
+                    for (S32 k = 0; k < 2; ++k)
+                    {
+                        const S32 ch = soften_shader.enableTexture(uniforms[k]);
+                        shadow_trans_units[k] = ch;
+                        if (ch > -1)
+                        {
+                            LLTexUnit* u = gGL.getTexUnit(ch);
+                            u->bind(&mRT->shadow[k]);
+                            u->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
+                            u->setTextureAddressMode(LLTexUnit::TAM_CLAMP);
+                        }
+                    }
+                }
+            }
+            // </Vulkanstorm>
+
             {
                 LLGLDepthTest depth(GL_FALSE);
                 LLGLDisable   blend(GL_BLEND);
@@ -10735,6 +10870,13 @@ void LLPipeline::renderDeferredLighting()
 
             // <Vulkanstorm> stage AT2-2: unbind atmosphere LUT units before leaving softenLightF
             for (S32 ch : at_units)
+            {
+                if (ch > -1)
+                {
+                    gGL.getTexUnit(ch)->unbind(LLTexUnit::TT_TEXTURE);
+                }
+            }
+            for (S32 ch : shadow_trans_units)
             {
                 if (ch > -1)
                 {
@@ -11596,7 +11738,7 @@ static LLTrace::BlockTimerStatHandle FTM_SHADOW_ALPHA_TREE("Alpha Tree");
 static LLTrace::BlockTimerStatHandle FTM_SHADOW_ALPHA_GRASS("Alpha Grass");
 static LLTrace::BlockTimerStatHandle FTM_SHADOW_FULLBRIGHT_ALPHA_MASKED("Fullbright Alpha Masked");
 
-void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& shadow_cam, LLCullResult& result, bool depth_clamp)
+void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& shadow_cam, LLCullResult& result, bool depth_clamp, bool has_trans)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE; //LL_RECORD_BLOCK_TIME(FTM_SHADOW_RENDER);
     LL_PROFILE_GPU_ZONE("renderShadow");
@@ -11731,7 +11873,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow alpha blend");
                 LL_PROFILE_GPU_ZONE("shadow alpha blend");
-                renderAlphaObjects(rigged);
+                renderAlphaObjects(rigged, has_trans);
             }
 
             {
@@ -12692,9 +12834,20 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
 
         stop_glerror();
 
+        const bool has_trans = mRT->shadow[j].getNumTextures() > 0;
         mRT->shadow[j].bindTarget();
         mRT->shadow[j].getViewport(gGLViewport);
-        mRT->shadow[j].clear();
+        if (has_trans)
+        {
+            gGL.setColorMask(true, true);
+            glClearColor(1.f, 1.f, 1.f, 1.f);
+            mRT->shadow[j].clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            glClearColor(0.f, 0.f, 0.f, 0.f);
+        }
+        else
+        {
+            mRT->shadow[j].clear();
+        }
 
         // <Vulkanstorm> the hashed alpha dither of the Stochastic method belongs to the world texel, not to the map's:
         // the box moves in whole world texels, so the map column plus the box corner's world index k is constant, and the
@@ -12712,7 +12865,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         }
         {
             static LLCullResult result[4];
-            renderShadow(view[j], proj[j], shadow_cam, result[j], true);
+            renderShadow(view[j], proj[j], shadow_cam, result[j], true, has_trans);
         }
         // </Vulkanstorm>
 
