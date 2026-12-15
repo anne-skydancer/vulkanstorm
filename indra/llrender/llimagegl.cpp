@@ -1999,7 +1999,20 @@ bool LLImageGL::readBackRaw(S32 discard_level, LLImageRaw* imageraw, bool compre
             return false ;
         }
 
-        glGetTexImage(GL_TEXTURE_2D, gl_discard, mFormatPrimary, mFormatType, (GLvoid*)(imageraw->getData()));
+        U32 read_pixformat = mFormatPrimary;
+        if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= CONVERSION_SCRATCH_BUFFER_GL_VERSION)
+        {
+            if (read_pixformat == GL_ALPHA || read_pixformat == GL_LUMINANCE)
+            {
+                read_pixformat = GL_RED;
+            }
+            else if (read_pixformat == GL_LUMINANCE_ALPHA)
+            {
+                read_pixformat = GL_RG;
+            }
+        }
+
+        glGetTexImage(GL_TEXTURE_2D, gl_discard, read_pixformat, mFormatType, (GLvoid*)(imageraw->getData()));
         //stop_glerror();
     }
 
@@ -2594,6 +2607,22 @@ bool LLImageGL::scaleDown(S32 desired_discard)
     S32 desired_width = getWidth(desired_discard);
     S32 desired_height = getHeight(desired_discard);
 
+    S32 gl_intformat = mFormatInternal;
+    U32 gl_pixformat = mFormatPrimary;
+    if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= CONVERSION_SCRATCH_BUFFER_GL_VERSION)
+    {
+        if (gl_pixformat == GL_ALPHA || gl_pixformat == GL_LUMINANCE)
+        {
+            gl_pixformat = GL_RED;
+            gl_intformat = GL_R8;
+        }
+        else if (gl_pixformat == GL_LUMINANCE_ALPHA)
+        {
+            gl_pixformat = GL_RG;
+            gl_intformat = GL_RG8;
+        }
+    }
+
     if (gGLManager.mDownScaleMethod == 0)
     { // use an FBO to downscale the texture
         glViewport(0, 0, desired_width, desired_height);
@@ -2610,9 +2639,9 @@ bool LLImageGL::scaleDown(S32 desired_discard)
 #endif
 
             free_tex_image(mTexName);
-            glTexImage2D(mTarget, 0, mFormatInternal, desired_width, desired_height, 0, mFormatPrimary, mFormatType, nullptr);
+            glTexImage2D(mTarget, 0, gl_intformat, desired_width, desired_height, 0, gl_pixformat, mFormatType, nullptr);
             glCopyTexSubImage2D(mTarget, 0, 0, 0, 0, 0, desired_width, desired_height);
-            alloc_tex_image(desired_width, desired_height, mFormatInternal, 1);
+            alloc_tex_image(desired_width, desired_height, gl_intformat, 1);
 
             mTexOptionsDirty = true;
 
@@ -2650,17 +2679,17 @@ bool LLImageGL::scaleDown(S32 desired_discard)
             sScratchPBOSize = (U32)size;
         }
 
-        glGetTexImage(mTarget, mip, mFormatPrimary, mFormatType, nullptr);
+        glGetTexImage(mTarget, mip, gl_pixformat, mFormatType, nullptr);
 
         free_tex_image(mTexName);
 
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 
         glBindBuffer(GL_PIXEL_UNPACK_BUFFER, sScratchPBO);
-        glTexImage2D(mTarget, 0, mFormatInternal, desired_width, desired_height, 0, mFormatPrimary, mFormatType, nullptr);
+        glTexImage2D(mTarget, 0, gl_intformat, desired_width, desired_height, 0, gl_pixformat, mFormatType, nullptr);
         glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
-        alloc_tex_image(desired_width, desired_height, mFormatInternal, 1);
+        alloc_tex_image(desired_width, desired_height, gl_intformat, 1);
 
         if (mHasMipMaps)
         {
