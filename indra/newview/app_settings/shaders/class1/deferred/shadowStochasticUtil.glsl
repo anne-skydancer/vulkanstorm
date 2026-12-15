@@ -27,7 +27,7 @@
 #define ST_RAYS 8
 #define ST_GOLDEN 2.39996323
 #define ST_STEPS_MAX 8
-#define ST_SUN_KERNEL_MIN 1.0      // map texels: receiver-level Vogel-disc floor so close blockers and terminators filter smoothly without leaping past contact corners
+#define ST_SUN_KERNEL_MIN 1.5      // map texels: receiver-level Vogel-disc floor so close blockers and diagonal edges filter smoothly without texel stair-stepping
 // the projectors' filtered lookup (sampleProjectorShadow)
 #define ST_SPOT_RADIUS_MAX_M 0.045 // metres at the receiver: the largest radius of the search and of the filter
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
@@ -154,7 +154,7 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
         }
         if (blocked < 0.999)
         {
-            vec2 uv = c.xy + max(t_q, floor_t) * ds[k].xy;
+            vec2 uv = c.xy + max(t_q, floor_t) * dk.xy;
             vec4 ref, bw;
             vec4 zs = stSunQuad(m, uv, res, c, g, z_bias, rp_max, ref, bw);
             bvec4 end_hit = bvec4(
@@ -410,8 +410,7 @@ float stSpotPCF(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rf, 
         vec2 f;
         vec2 ofs = rot * ST_SPOT_PCF_DISC[k];
         vec4 z = stSpotQuadTile(tile, c.xy + ofs * inv_res, c, g, z_bias, rp_max, edge, ref, f);
-        vec2 sf = f * f * (3.0 - 2.0 * f);
-        vec4 bw = vec4((1.0 - sf.x) * sf.y, sf.x * sf.y, sf.x * (1.0 - sf.y), (1.0 - sf.x) * (1.0 - sf.y));
+        vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
         lit += ST_SPOT_PCF_WEIGHT[k] * dot(vec4(greaterThanEqual(z, ref)), bw);
     }
     return lit * ST_SPOT_PCF_INV_WSUM;
