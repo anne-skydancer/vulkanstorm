@@ -262,6 +262,8 @@ private:
 
     U32 mAtlasS = 0;   // the tiles as drawn: the fixed layer only (the avatars are not drawn into it since P4)
     U32 mAtlasL = 0;   // the live atlas: S plus the avatars drawn over it (P4); the only texture the lookups read
+    U32 mTransAtlasS = 0; // paired RGBA16 Beer-Lambert transmittance atlas (static layer, RGB trans + A min blocker depth)
+    U32 mTransAtlasL = 0; // live transmittance atlas (copied from S on tile render / repack)
     U32 mFboS = 0;
     U32 mFboL = 0;
     U32 mAtlasSize = 0;

@@ -1610,6 +1610,7 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("shadow_st_resolved");
     // the projector shadow pool
     mReservedUniforms.push_back("proj_shadow_atlas");
+    mReservedUniforms.push_back("proj_shadow_trans_atlas");
     mReservedUniforms.push_back("proj_shadow_matrix");
     mReservedUniforms.push_back("proj_shadow_tile");
     mReservedUniforms.push_back("proj_shadow_light_size");

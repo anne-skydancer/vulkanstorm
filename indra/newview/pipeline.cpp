@@ -7806,6 +7806,7 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
         gGL.flush();
         gGL.setColorMask(true, true);
         glDepthMask(GL_FALSE);
+        LLGLDisable cull(GL_CULL_FACE); // single-sided sheer curtains and frosted lamp shades attenuate from both sides
         LLGLEnable blend(GL_BLEND);
         glBlendEquationSeparate(GL_FUNC_ADD, GL_MIN);
         glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ONE, GL_ONE);
