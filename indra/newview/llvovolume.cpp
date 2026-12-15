@@ -6570,7 +6570,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
     //PROCESS NON-ALPHA FACES
     U32 simple_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
-    U32 alpha_mask = simple_mask | 0x80000000; //hack to give alpha verts their own VBO
+    U32 alpha_base_mask = simple_mask | 0x80000000; //hack to give alpha verts their own VBO
     U32 bump_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
     U32 fullbright_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
 
@@ -6587,7 +6587,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     {
         bump_mask = bump_mask | LLVertexBuffer::MAP_TANGENT;
         simple_mask = simple_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
-        alpha_mask = alpha_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
+        alpha_base_mask = alpha_base_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
         fullbright_mask = fullbright_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
     }
 
@@ -6602,11 +6602,11 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     for (int i = 0; i < 2; ++i) //two sets, static and rigged)
     {
         auto em = [&](int bucket) -> U32 { return bucket_emissive[bucket][i] ? LLVertexBuffer::MAP_EMISSIVE : 0; };
-        const U32 alpha_bucket_mask = alpha_mask | (batch_textures ? alpha_extra_mask[i] : 0) | em(2) | extra_mask;
+        const U32 alpha_mask = alpha_base_mask | (batch_textures ? alpha_extra_mask[i] : 0) | em(2);
 
         geometryBytes += genDrawInfo(group, simple_mask     | em(0) | extra_mask, sSimpleFaces[i],     simple_count[i],     false,      batch_textures, rigged);
         geometryBytes += genDrawInfo(group, fullbright_mask | em(1) | extra_mask, sFullbrightFaces[i], fullbright_count[i], false,      batch_textures, rigged);
-        geometryBytes += genDrawInfo(group, alpha_bucket_mask,                    sAlphaFaces[i],      alpha_count[i],      alpha_sort, batch_textures, rigged);
+        geometryBytes += genDrawInfo(group, alpha_mask | extra_mask, sAlphaFaces[i], alpha_count[i], alpha_sort, batch_textures, rigged);
         geometryBytes += genDrawInfo(group, bump_mask       | em(3) | extra_mask, sBumpFaces[i],       bump_count[i],       false,      false,          rigged);
         geometryBytes += genDrawInfo(group, norm_mask       | em(4) | extra_mask, sNormFaces[i],       norm_count[i],       false,      false,          rigged);
         geometryBytes += genDrawInfo(group, spec_mask       | em(5) | extra_mask, sSpecFaces[i],       spec_count[i],       false,      false,          rigged);
