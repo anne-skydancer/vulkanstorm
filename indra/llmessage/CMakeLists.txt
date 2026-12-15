@@ -228,6 +228,7 @@ if (LL_TESTS)
   LL_ADD_INTEGRATION_TEST(llpartdata "" "${test_libs}")
   LL_ADD_INTEGRATION_TEST(llmessage_safety "" "${test_libs}")
   LL_ADD_INTEGRATION_TEST(llmessage_wire "" "${test_libs}")
+  LL_ADD_INTEGRATION_TEST(llmessage_server "" "${test_libs}")
   LL_ADD_INTEGRATION_TEST(llpacker_golden "" "${test_libs}")
   # the golden files of the packers' text (tests/golden)
   set_property(TARGET INTEGRATION_TEST_llpacker_golden APPEND PROPERTY
