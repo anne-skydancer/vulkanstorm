@@ -80,6 +80,7 @@
 #include "llpipelinelistener.h"
 #include "llresmgr.h"
 #include "llselectmgr.h"
+#include "llskinpalettessbo.h"
 #include "llsky.h"
 #include "lltracker.h"
 #include "lltool.h"
@@ -1475,6 +1476,7 @@ void LLPipeline::releaseGLBuffers()
 
     releaseLUTBuffers();
     mVolumetricClouds.release(); // <Vulkanstorm/> stage L7: made again on the next use (the noise is read again)
+    LLSkinPaletteSSBO::releaseGL(); // <Vulkanstorm/> Stage 2a: unmap & delete skin palette SSBO
 
     mWaterDis.release();
 

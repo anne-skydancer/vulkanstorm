@@ -158,6 +158,12 @@ public:
         NUM_UNIFORM_BLOCKS
     };
 
+    enum StorageBufferBlock : GLuint
+    {
+        SSBO_SKIN_PALETTE = 0,  // "SkinPaletteBuffer" <Vulkanstorm/> Stage 2a: rigged mesh skinning matrices
+        NUM_STORAGE_BLOCKS
+    };
+
 
     static std::set<LLGLSLShader*> sInstances;
     static bool sProfileEnabled;

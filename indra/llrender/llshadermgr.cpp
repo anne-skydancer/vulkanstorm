@@ -639,8 +639,8 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     {
         if (major_version >= 4)
         {
-            //set version to 400 or 420 (430 for a compute shader, checked above)
-            if (type == GL_COMPUTE_SHADER)
+            // <Vulkanstorm> GL 4.3+ supports #version 430 (core SSBOs) across all shader stages
+            if (type == GL_COMPUTE_SHADER || minor_version >= 30)
             {
                 version = "#version 430\n";
             }
@@ -652,6 +652,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
             {
                 version = "#version 400\n";
             }
+            // </Vulkanstorm>
         }
         else if (major_version == 3)
         {
@@ -1440,6 +1441,7 @@ void LLShaderMgr::initAttribsAndUniforms()
 
     mReservedUniforms.push_back("matrixPalette");
     mReservedUniforms.push_back("translationPalette");
+    mReservedUniforms.push_back("skin_palette_offset");
 
 // <FS:CR> Import Vignette from Exodus
     mReservedUniforms.push_back("vignette");
