@@ -228,7 +228,7 @@ namespace
         {
             return false;
         }
-        if (volume->getLightRadius() < 2.0f || volume->getLightLinearColor().magVecSquared() < 0.02f)
+        if (volume->getLightRadius() < 2.5f || volume->getLightLinearColor().magVecSquared() < 0.02f)
         {
             return false;
         }
@@ -607,7 +607,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         const F32 dist = camera_distance(drawable, cam_pos, volume->getLightRadius());
         auto known = mKeyOf.find(drawable);
         const bool was_in = known != mKeyOf.end();
-        const F32 eff_reach = is_pt ? llmin(reach, 32.f) : reach;
+        const F32 eff_reach = is_pt ? llmin(reach, 24.f) : reach;
         if (!inRange(was_in, dist, eff_reach))
         {
             return;
@@ -678,7 +678,8 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     };
 
     // Collect nearby projectors (all eligible) and the top N nearest bright room-sized point lights
-    constexpr size_t kMaxShadowPointLights = 8;
+    // (capped at 4 so 6-face point cubemaps never crowd out indoor projector resolution or own-avatar budgets).
+    constexpr size_t kMaxShadowPointLights = 4;
     std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
     {
@@ -689,7 +690,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         else if (eligible_point(light.drawable))
         {
             const F32 d = (light.drawable->getPositionAgent() - cam_pos).magVec();
-            if (d <= 35.f)
+            if (d <= 26.f)
             {
                 point_candidates.emplace_back(d, light.drawable);
             }
@@ -1684,10 +1685,13 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.volumePose = rec.curPose;
                 rec.volumeValid = true;
             }
-            // Frustum-weighted sizing: on-screen cube faces keep full lamp_dist resolution (1024-2048),
+            // Frustum-weighted sizing: on-screen cube faces keep full lamp_dist resolution (1024-2048 for projectors),
             // while off-frustum cube faces step down (128-256) so they never starve visible indoor shadows.
+            // Point-light cubemaps are capped at 512 on-frustum / 256 off-frustum so they never push
+            // LevelController down and degrade indoor projector resolution.
             rec.cellDist = pyramidDistance(rec.core, cam_point);
             F32 face_dist = lamp_dist;
+            bool in_frustum = true;
             if (rec.grid.cells())
             {
                 LLVector4a fcenter(0.5f * (rec.core.bounds.lo[0] + rec.core.bounds.hi[0]),
@@ -1696,13 +1700,20 @@ void LLProjectorShadows::update(LLCamera& camera)
                 LLVector4a fext(0.5f * (rec.core.bounds.hi[0] - rec.core.bounds.lo[0]),
                                 0.5f * (rec.core.bounds.hi[1] - rec.core.bounds.lo[1]),
                                 0.5f * (rec.core.bounds.hi[2] - rec.core.bounds.lo[2]));
-                if (camera.AABBInFrustumNoFarClip(fcenter, fext) == 0)
+                in_frustum = (camera.AABBInFrustumNoFarClip(fcenter, fext) != 0);
+                if (!in_frustum)
                 {
                     face_dist = lamp_dist + 18.f;
                 }
             }
+            rec.inFrustum = in_frustum;
             const double lamp_w_ref = std::min(1.5 * double(g.radius), kRefMaxM);
-            rec.hyst.update(cellWanted(lamp_tan_w, lamp_w_ref, double(face_dist), rec.grid.guard()), now_s);
+            double wanted_sz = cellWanted(lamp_tan_w, lamp_w_ref, double(face_dist), rec.grid.guard());
+            if (g.isPoint)
+            {
+                wanted_sz = std::min(wanted_sz, in_frustum ? 512.0 : 256.0);
+            }
+            rec.hyst.update(wanted_sz, now_s);
             rec.base = rec.hyst.size();
             if (rec.grid.cells())
             {
@@ -1878,8 +1889,9 @@ void LLProjectorShadows::update(LLCamera& camera)
                 item.last_cpu_ms = rec.holdsAvatar ? rec.lastAvatarMs : 0.f; // a face that only restores L from S costs the floor
                 item.avatar_draws = rec.avatarCount;
                 item.layer = true;
-                item.own = holds_own;
-                if (holds_own)
+                const bool visible_own = holds_own && rec.inFrustum;
+                item.own = visible_own;
+                if (visible_own)
                 {
                     own_faces.insert(rec.key);
                 }
@@ -1961,10 +1973,10 @@ void LLProjectorShadows::update(LLCamera& camera)
     const bool alone = ledger.untouched() && only_own;
     const F32 dynamic_share = dynamicShareMs(!static_items.empty(), kFrameCapMs); // the whole cap when no static tile waits
     // <Vulkanstorm> Cap own-avatar projector updates in dense multi-lamp venues so overlapping wide lamps
-    // cannot trigger 100+ renderShadow() calls/frame; allow up to 12 tiles / 3.0 ms so indoor multi-lamp rooms
-    // track own-avatar movement every frame while dense 60-avatar venues stay bounded by the ms cap.
-    constexpr U32 kOwnAvatarMaxTiles = 12u;
-    constexpr F32 kOwnAvatarCapMs = 3.0f;
+    // cannot trigger 100+ renderShadow() calls/frame; allow up to 24 visible tiles / 4.5 ms so indoor multi-lamp
+    // rooms (projectors + point lights) track own-avatar movement every frame while dense 60-avatar venues stay bounded.
+    constexpr U32 kOwnAvatarMaxTiles = 24u;
+    constexpr F32 kOwnAvatarCapMs = 4.5f;
     U32 own_count = 0u;
     F32 own_budget_ms = 0.f;
     // </Vulkanstorm>

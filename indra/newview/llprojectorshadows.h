@@ -220,6 +220,7 @@ private:
         U32 dirtyFrame = 0;                // the frame the first such box was applied
         F64 dirtyTime = 0.0;               // ... and its time (seconds)
         bool lowres = false;               // down-sized by a layout change: drawn again at the new size
+        bool inFrustum = true;             // tile volume intersects camera frustum this frame
         bool holdsAvatar = false;          // an avatar is in its light this frame
         U32 avatarCount = 0;
         bool avatarInLayer = false;        // L holds an avatar of this tile over S (the dynamic layer, P4): redrawn while served, restored from S after

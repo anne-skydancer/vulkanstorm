@@ -473,6 +473,19 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
         return 0.0; // the umbra: the filter's disc lies inside the search's
     }
     float z_avg = z_sum / w_blk;
+    // Prevent a farther-from-receiver blocker (e.g. a leaf closer to the light) in the outer search
+    // disc from dragging z_avg down and exploding the PCF radius when the pixel is already occluded
+    // by a closer-to-receiver blocker (pillar/wall), which otherwise leaks a 1-2 px bright outline.
+    vec4 ref_c;
+    vec2 f_c;
+    vec4 z_c = stSpotQuadTile(tile, c.xy, c, g, z_bias, rp_max, edge, ref_c, f_c);
+    vec4 bw_c = vec4((1.0 - f_c.x) * f_c.y, f_c.x * f_c.y, f_c.x * (1.0 - f_c.y), (1.0 - f_c.x) * (1.0 - f_c.y));
+    vec4 blk_c = vec4(lessThan(z_c, ref_c));
+    float w_c = dot(blk_c, bw_c);
+    if (w_c > 0.25)
+    {
+        z_avg = max(z_avg, dot(blk_c * bw_c, z_c) / w_c);
+    }
     vec2 rf = clamp(pen * max(c.z - z_avg, 0.0), vec2(ST_SPOT_KERNEL_MIN), kmax);
     return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
 }
