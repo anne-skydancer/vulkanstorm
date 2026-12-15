@@ -232,6 +232,9 @@ namespace
         bool mLastResult{false};
     };
 
+    S32 gExceptionCalls = 0;
+    void countException(LLMessageSystem*, void*, EMessageException) { ++gExceptionCalls; }
+
     constexpr U8 ZERO_CODED = 0x80;
 
     // The body of "ZcPing": 7 zero bytes and a 9, zero-coded as 0 7 9 (a zero byte starts a token
@@ -463,6 +466,8 @@ namespace tut
     template<> template<>
     void llmessage_server_object_t::test<8>()
     {
+        gExceptionCalls = 0;
+        mSystem.setExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE, &countException);
         mSystem.queue(mHost, overflowPacket(8100, { 0x00, 0xFF }, 1));
         mSystem.queue(mHost, highPacket(ZERO_CODED, 1, zeroCodedPingBody(), 2));
         mSystem.queue(mHost, overflowPacket(8100, { 0x00, 0x00, 0x05 }, 3));
@@ -476,6 +481,7 @@ namespace tut
         ensure_equals("message", messageName(), std::string("ZcPing"));
         ensure("second body", dataIs({ 1, 2, 3, 4, 5, 6, 7, 8 }));
         ensure("no packet is left", !mSystem.checkMessages(checker));
+        ensure_equals("an oversize packet calls no exception callback (no disconnect)", gExceptionCalls, 0);
     }
 
     // --- RequestXfer: the VFileID branch ---------------------------------------------------------

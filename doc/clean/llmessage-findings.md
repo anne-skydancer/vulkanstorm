@@ -407,14 +407,16 @@ partial size. Findings:
 - The first two checks end the loop for the frame with packets still queued.
 - A one-byte write past the end: the check before a write allowed `outptr` to be the end of the buffer for the first
   write after a zero byte, and the second zero of a run was written before its own check. Every write is now checked first.
-- **The viewer disconnects on the callback.** `llstartup.cpp` sets `invalid_message_callback` for
+- **The viewer used to disconnect on the callback.** `llstartup.cpp` sets `invalid_message_callback` for
   `MX_WROTE_PAST_BUFFER_SIZE` (and for `MX_PACKET_TOO_SHORT`, `MX_UNREGISTERED_MESSAGE`): it calls
   `LLAppViewer::badNetworkHandler()`, which dumps the packet to the log, sets purge-cache-on-exit, shows "mangled network
-  data", disconnects and writes a minidump. So in the viewer an oversize zero-coded packet already ends the session, and
-  the earlier note here ("a sender can cost a frame, not more") was wrong. This is the design of the 2007 code for any
-  broken packet and PR B leaves it as it is: the callback is called once per overflow, as before. **Open, owner decision (F1): this is remotely triggerable.** `zeroCodeExpand` runs before `findCircuit`, so any UDP source that can reach the viewer's port can send an oversize zero-coded packet and end the session (disconnect, minidump, cache purge on exit). To make an oversize
-  packet only a dropped packet, the one line to change is the `callExceptionFunc` call in the overflow lambda of
-  `zeroCodeExpand`; that is a decision for the owner, not made here.
+  data", disconnects and writes a minidump. So an oversize zero-coded packet ended the session, and the earlier note here
+  ("a sender can cost a frame, not more") was wrong. **Owner decision: an oversize packet is dropped with a warning and
+  nothing else.** Reason: the expansion runs before the circuit check (`findCircuit`), so any UDP source that can reach
+  the viewer's port could end the session with one datagram; it does not depend on the message template; one bad UDP
+  datagram is dropped like other invalid packets. PR B therefore removes the `callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE)`
+  call from the overflow path of `zeroCodeExpand`. The enum value, the registration in `llstartup.cpp` and
+  `badNetworkHandler` are left for the dead-code pass. Test 8 registers a callback and checks it is never called.
 
 Change. `zeroCodeExpand` returns -1 for an expansion that does not fit (nothing of it is used), and `checkMessages`
 drops that packet and goes on with the next queued one: no partial or garbage size, no message of zeros. The warning is
