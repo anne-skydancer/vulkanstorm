@@ -145,9 +145,9 @@ namespace
     {
         if (g.isPoint)
         {
-            // Clear small bulb prims while keeping near-field contact shadows crisp
-            const F32 half_min = 0.5f * llmin(g.scale.mV[VX], llmin(g.scale.mV[VY], g.scale.mV[VZ]));
-            return llclamp(half_min + 0.02f, 0.06f, 0.35f);
+            // LLPipeline::stateSort() already excludes RenderSpotLight itself, so keep a small fixed
+            // near plane independent of prim scale to avoid clipping nearby ceilings or walls.
+            return 0.05f;
         }
         return llmax(0.05f, g.dist + 0.01f);
     }
