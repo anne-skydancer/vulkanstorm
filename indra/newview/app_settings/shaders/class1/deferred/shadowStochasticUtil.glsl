@@ -463,22 +463,32 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
 
 uniform sampler2D proj_shadow_trans_atlas; // paired RGBA16 Beer-Lambert transmittance atlas (RGB trans, A min blocker depth)
 
-// 4-tap Beer-Lambert transmittance lookup inside a projector tile (matching sun cascades 0-1 in softenLightF.glsl)
-vec3 stSampleTransTile(vec4 tile, vec2 uv_tile, float z_recv, float z_bias)
+// Depth-aware bilinear Beer-Lambert transmittance lookup inside a projector tile:
+// tests each of the 2x2 texels' exact un-interpolated depth (t.a) individually BEFORE bilinear blending
+// so GL_LINEAR never averages blocker depth with 1.0 (eliminating white silhouette halos), and uses
+// slope-scaled bias so curved sheer garments never self-shadow in stripes.
+vec3 stSampleTransTile(vec4 tile, vec2 uv_tile, float z_recv, vec2 grad, float z_bias)
 {
-    vec2 lo = (tile.xy + 0.5) * tile.w;
-    vec2 hi = (tile.xy + tile.z - 0.5) * tile.w;
-    vec2 base = (tile.xy + uv_tile * tile.z) * tile.w;
-    float e = 0.75 * tile.w;
-    vec2 offs[4] = vec2[4](vec2(e, 0.0), vec2(-e, 0.0), vec2(0.0, e), vec2(0.0, -e));
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < 4; ++i)
-    {
-        vec4 t = texture(proj_shadow_trans_atlas, clamp(base + offs[i], lo, hi));
-        float behind = smoothstep(t.a + z_bias * 0.5, t.a + z_bias * 2.5, z_recv);
-        sum += mix(vec3(1.0), t.rgb, behind);
-    }
-    return sum * 0.25;
+    int n = int(tile.z);
+    vec2 t = uv_tile * tile.z - 0.5;
+    ivec2 b = ivec2(floor(t));
+    vec2 f = clamp(t - vec2(b), vec2(0.0), vec2(1.0));
+    ivec2 orig = ivec2(tile.xy);
+    ivec2 hi = ivec2(n - 1);
+    float slope_bias = (abs(grad.x) + abs(grad.y)) / max(tile.z, 1.0);
+    float tb = max(z_bias * 3.0, slope_bias * 1.5 + z_bias * 2.0);
+
+    vec4 t00 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b,               ivec2(0), hi), 0);
+    vec4 t10 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b + ivec2(1, 0), ivec2(0), hi), 0);
+    vec4 t01 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b + ivec2(0, 1), ivec2(0), hi), 0);
+    vec4 t11 = texelFetch(proj_shadow_trans_atlas, orig + clamp(b + ivec2(1, 1), ivec2(0), hi), 0);
+
+    vec3 c00 = mix(vec3(1.0), t00.rgb, smoothstep(t00.a + tb * 0.5, t00.a + tb * 1.5, z_recv));
+    vec3 c10 = mix(vec3(1.0), t10.rgb, smoothstep(t10.a + tb * 0.5, t10.a + tb * 1.5, z_recv));
+    vec3 c01 = mix(vec3(1.0), t01.rgb, smoothstep(t01.a + tb * 0.5, t01.a + tb * 1.5, z_recv));
+    vec3 c11 = mix(vec3(1.0), t11.rgb, smoothstep(t11.a + tb * 0.5, t11.a + tb * 1.5, z_recv));
+
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
 
 // Pick dominant cube face (0=-Z, 1=+X, 2=-X, 3=+Y, 4=-Y) and project local position lp into that face's (rx, ry, rz)
@@ -542,7 +552,7 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
     float ndotl_g = dot(ng, light_dir);
     float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
-    vec3 pos = pos_px + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
+    vec3 pos = pos_px + ng * (max(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008) * sin_theta * lit_g)
                       + light_dir * (min(max(1.5 * texel_m, 0.015), 0.03) * (1.0 - lit_g));
 
     vec3 lp = (proj_shadow_matrix * vec4(pos, 1.0)).xyz;
@@ -582,7 +592,7 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * vec2(kn) / fp.z, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
     float sh = stSpotFilterTile(tile, vec3(uv_tile, z_face), grad, z_bias, z_tex, pen, kmax);
-    vec3 trans = has_trans ? stSampleTransTile(tile, uv_tile, z_face, z_bias) : vec3(1.0);
+    vec3 trans = has_trans ? stSampleTransTile(tile, uv_tile, z_face, grad, z_bias) : vec3(1.0);
     return mix(vec3(1.0), trans * sh, fade);
 }
 
@@ -627,7 +637,7 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
     float ndotl_g = dot(ng, light_dir);
     float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
-    pos = pos_px + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
+    pos = pos_px + ng * (max(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008) * sin_theta * lit_g)
                  + light_dir * (min(max(1.5 * texel_m, 0.015), 0.03) * (1.0 - lit_g));
     vec4 s0 = m * vec4(pos, 1.0);
     if (s0.w <= 0.0 || any(greaterThan(abs(s0.xyz / s0.w - 0.5), vec3(0.5))))
@@ -652,7 +662,7 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale) * smoothstep(0.05, 0.30, ndotl_g);
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
     float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
-    vec3 trans = has_trans ? stSampleTransTile(tile, c_tile.xy, c_tile.z, z_bias) : vec3(1.0);
+    vec3 trans = has_trans ? stSampleTransTile(tile, c_tile.xy, c_tile.z, grad, z_bias) : vec3(1.0);
     return mix(vec3(1.0), trans * shadow, fade);
 }
 
