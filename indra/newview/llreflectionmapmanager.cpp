@@ -332,11 +332,30 @@ void LLReflectionMapManager::update()
     LLReflectionMap* oldestProbe = nullptr;
     LLReflectionMap* oldestOccluded = nullptr;
 
+    // <Vulkanstorm> Pace background refreshes of already-complete probes (1 face every 4 frames,
+    // and at most once per 1.0 s per complete probe) so we do not run a full extra shadow + deferred
+    // lighting pass on every frame when all visible probes are already baked. Incomplete probes
+    // (!mComplete) and realtime probes still update at full speed.
+    constexpr U32 COMPLETE_PROBE_FACE_INTERVAL = 4;
+    constexpr F32 COMPLETE_PROBE_MIN_REFRESH_SECONDS = 1.0f;
+    if (mCompleteProbeFrameCooldown > 0)
+    {
+        --mCompleteProbeFrameCooldown;
+    }
+
     if (mUpdatingProbe != nullptr)
     {
         did_update = true;
-        doProbeUpdate();
+        if (!mUpdatingProbe->mComplete || mCompleteProbeFrameCooldown == 0)
+        {
+            if (mUpdatingProbe->mComplete)
+            {
+                mCompleteProbeFrameCooldown = COMPLETE_PROBE_FACE_INTERVAL;
+            }
+            doProbeUpdate();
+        }
     }
+    // </Vulkanstorm>
 
     // update distance to camera for all probes
     std::sort(mProbes.begin()+1, mProbes.end(), CompareProbeDistance());
@@ -501,14 +520,26 @@ void LLReflectionMapManager::update()
     // switch to updating the next oldest probe
     if (!did_update && oldestProbe != nullptr)
     {
-        LLReflectionMap* probe = oldestProbe;
-        llassert(probe->mCubeIndex != -1);
+        // <Vulkanstorm> Pace refreshes of already-complete probes
+        const bool complete_ready = !oldestProbe->mComplete
+            || (mCompleteProbeFrameCooldown == 0
+                && (gFrameTimeSeconds - oldestProbe->mLastUpdateTime) >= COMPLETE_PROBE_MIN_REFRESH_SECONDS);
+        if (complete_ready)
+        {
+            LLReflectionMap* probe = oldestProbe;
+            llassert(probe->mCubeIndex != -1);
 
-        probe->autoAdjustOrigin();
+            probe->autoAdjustOrigin();
 
-        sUpdateCount++;
-        mUpdatingProbe = probe;
-        doProbeUpdate();
+            sUpdateCount++;
+            mUpdatingProbe = probe;
+            if (probe->mComplete)
+            {
+                mCompleteProbeFrameCooldown = COMPLETE_PROBE_FACE_INTERVAL;
+            }
+            doProbeUpdate();
+        }
+        // </Vulkanstorm>
     }
 
     if (oldestOccluded)

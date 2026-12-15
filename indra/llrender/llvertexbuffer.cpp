@@ -858,6 +858,45 @@ namespace
         sBoundVaoBuffer = 0;
         sBoundVaoMask = 0;
     }
+
+    // Streaming GL_DRAW_INDIRECT_BUFFER ring (main GL context) for MDI batching
+    constexpr size_t INDIRECT_RING_INITIAL_BYTES = 2 * 1024 * 1024; // 2 MiB (~104,857 commands)
+    thread_local GLuint sIndirectBuffer = 0;
+    thread_local GLuint sBoundIndirectBuffer = 0;
+    thread_local size_t sIndirectCapacity = 0;
+    thread_local size_t sIndirectOffset = 0;
+
+    inline bool has_gl46_mdi()
+    {
+        if (gGLManager.mGLVersion < 4.5f)
+        {
+            return false;
+        }
+#if LL_WINDOWS
+        return glMultiDrawElementsIndirect != nullptr
+            && glCreateBuffers != nullptr
+            && glNamedBufferStorage != nullptr
+            && glNamedBufferSubData != nullptr;
+#else
+        return true;
+#endif
+    }
+
+    void cleanup_indirect_buffer()
+    {
+        if (sBoundIndirectBuffer != 0)
+        {
+            glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+            sBoundIndirectBuffer = 0;
+        }
+        if (sIndirectBuffer != 0)
+        {
+            glDeleteBuffers(1, &sIndirectBuffer);
+            sIndirectBuffer = 0;
+        }
+        sIndirectCapacity = 0;
+        sIndirectOffset = 0;
+    }
 }
 // </Vulkanstorm>
 
@@ -1074,6 +1113,76 @@ void LLVertexBuffer::drawRangeFast(U32 mode, U32 start, U32 end, U32 count, U32 
         (GLvoid*)(indices_offset * (size_t)mIndicesStride));
 }
 
+// <Vulkanstorm> OpenGL 4.6 Multi-Draw Indirect (MDI) batching
+// static
+bool LLVertexBuffer::supportsMultiDrawIndirect()
+{
+    return has_gl46_mdi();
+}
+
+void LLVertexBuffer::multiDrawElementsIndirect(U32 mode, const DrawElementsIndirectCommand* cmds, U32 draw_count) const
+{
+    if (!cmds || draw_count == 0)
+    {
+        return;
+    }
+
+    llassert(mGLBuffer == sGLRenderBuffer);
+    llassert(mGLIndices == sGLRenderIndices);
+
+    const size_t bytes = (size_t)draw_count * sizeof(DrawElementsIndirectCommand);
+
+    if (sIndirectBuffer == 0 || bytes > sIndirectCapacity)
+    {
+        if (sIndirectBuffer != 0)
+        {
+            if (sBoundIndirectBuffer == sIndirectBuffer)
+            {
+                glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+                sBoundIndirectBuffer = 0;
+            }
+            glDeleteBuffers(1, &sIndirectBuffer);
+            sIndirectBuffer = 0;
+        }
+
+        size_t new_cap = INDIRECT_RING_INITIAL_BYTES;
+        while (new_cap < bytes)
+        {
+            new_cap *= 2;
+        }
+
+        glCreateBuffers(1, &sIndirectBuffer);
+        glNamedBufferStorage(sIndirectBuffer, (GLsizeiptr)new_cap, nullptr, GL_DYNAMIC_STORAGE_BIT);
+        sIndirectCapacity = new_cap;
+        sIndirectOffset = 0;
+    }
+    else if (sIndirectOffset + bytes > sIndirectCapacity)
+    {
+        sIndirectOffset = 0;
+    }
+
+    glNamedBufferSubData(sIndirectBuffer, (GLintptr)sIndirectOffset, (GLsizeiptr)bytes, cmds);
+
+    if (sBoundIndirectBuffer != sIndirectBuffer)
+    {
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, sIndirectBuffer);
+        sBoundIndirectBuffer = sIndirectBuffer;
+    }
+
+    gGL.syncMatrices();
+    STOP_GLERROR;
+    glMultiDrawElementsIndirect(
+        sGLMode[mode],
+        mIndicesType,
+        (const void*)(uintptr_t)sIndirectOffset,
+        (GLsizei)draw_count,
+        0);
+    STOP_GLERROR;
+
+    sIndirectOffset += bytes;
+}
+// </Vulkanstorm>
+
 
 void LLVertexBuffer::draw(U32 mode, U32 count, U32 indices_offset) const
 {
@@ -1140,6 +1249,7 @@ void LLVertexBuffer::unbind()
 void LLVertexBuffer::cleanupClass()
 {
     unbind();
+    cleanup_indirect_buffer();
     cleanup_vaos();
 
     delete sVBOPool;
