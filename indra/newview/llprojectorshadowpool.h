@@ -122,7 +122,7 @@ constexpr uint64_t atlasBytes(uint32_t size) { return 2ull * size * size * 4ull;
 // (u: k = k.x, v: k = k.y). k: uv per metre across the axis at unit axial distance; w: the receiver's axial distance from the
 // projector's centre (m); n: the tile size (texels); c1: the depth term of the projector's matrix (z = c0 - c1 / w).
 constexpr float kRadiusMaxM = 0.045f;       // ST_SPOT_RADIUS_MAX_M: the largest radius of the search and filter, metres at the receiver
-constexpr float kKernelTexelsMin = 1.0f;    // ST_SPOT_KERNEL_MIN
+constexpr float kKernelTexelsMin = 1.4f;    // ST_SPOT_KERNEL_MIN
 constexpr float kKernelTexelsMax = 12.0f;   // ST_SPOT_KERNEL_TEXELS_MAX
 constexpr float kEmitterM = 0.035f;         // metres: physical bulb/shade emitter scale (~8 mm at default softness 0.23)
 constexpr float kSoftnessDefault = LLShadowMethod::SOFTNESS_CENTRE; // RenderShadowLightSize's default (one constant: llshadowmethod.h)

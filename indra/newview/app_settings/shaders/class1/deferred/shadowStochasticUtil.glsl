@@ -33,7 +33,7 @@
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
 #define ST_SPOT_SEARCH 12          // rotated gathers of the blocker search
 #define ST_SPOT_TAPS 32            // rotated bilinear gathers of the filter (penumbra pixels only)
-#define ST_SPOT_KERNEL_MIN 1.0     // map texels: tight PCF floor for crisp contact shadows without leaking past thin walls or leaf edges
+#define ST_SPOT_KERNEL_MIN 1.4     // map texels: diagonal Nyquist floor (~sqrt(2)) to eliminate sawtooth teeth on doorway edges without blurring contact
 #define ST_SPOT_PLANE_SLOPE 8.0    // texels of depth per texel of offset the receiver plane may lower a tap's reference by
 
 uniform sampler2D shadowMap0; // plain depth: the method sets the maps' compare mode off
@@ -146,8 +146,25 @@ float stMarch(sampler2D m, vec2 res, vec4 s0, vec2 g, float z_bias, float rp_max
                 zs.y < ref.y && zs.y > q.z,
                 zs.z < ref.z && zs.z > q.z,
                 zs.w < ref.w && zs.w > q.z) : bvec4(false);
-            vec4 hit = max(vec4(cross_hit), vec4(under_hit));
-            blocked = max(blocked, dot(hit, bw));
+            bvec4 hit_b = bvec4(
+                cross_hit.x || under_hit.x,
+                cross_hit.y || under_hit.y,
+                cross_hit.z || under_hit.z,
+                cross_hit.w || under_hit.w);
+            if (any(hit_b))
+            {
+                // When a farther blocker (wall/pillar) hits this step inside a 2x2 quad, neighbouring
+                // texels in the same quad that are even closer to the light (e.g. a leaf occluding
+                // that wall in the depth map) must also count as blocked so the overlap silhouette
+                // never drops to partial visibility and leaves a 1-pixel bright outline.
+                bvec4 closer_blk = lessThan(zs, min(vec4(q.z), ref));
+                hit_b = bvec4(
+                    hit_b.x || closer_blk.x,
+                    hit_b.y || closer_blk.y,
+                    hit_b.z || closer_blk.z,
+                    hit_b.w || closer_blk.w);
+            }
+            blocked = max(blocked, dot(vec4(hit_b), bw));
             behind = behind || any(lessThan(zs, min(vec4(qn.z - slack), ref)));
             q = qn;
             t_q = t_n;
@@ -475,7 +492,7 @@ float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
         return 1.0;
     }
     float ndotl = dot(norm, light_dir);
-    if (ndotl <= 0.05)
+    if (ndotl <= 0.20)
     {
         return 1.0;
     }
@@ -485,7 +502,11 @@ float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
     {
         return 1.0;
     }
-    vec3 start = pos + norm * max(0.004, 0.0015 * view_z);
+    // Scale start offset and thickness window with view distance so grazing floors never
+    // self-intersect quantized screen-space depth and produce diagonal IGN moire.
+    vec3 start = pos + norm * max(0.012, 0.0035 * view_z);
+    float min_thick = max(0.014, 0.0045 * view_z);
+    float max_thick = max(0.070, 0.022 * view_z);
     float jitter = stIGN(gl_FragCoord.xy);
     float occ = 0.0;
     const float inv_steps = 1.0 / 8.0;
@@ -506,9 +527,9 @@ float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
         float scene_z = getPosition(uv).z;
         // View space looks down -Z: closer surface has larger (less negative) z
         float depth_diff = scene_z - p.z;
-        if (depth_diff > 0.004 && depth_diff < 0.065)
+        if (depth_diff > min_thick && depth_diff < max_thick)
         {
-            float hit = smoothstep(0.004, 0.014, depth_diff) * (1.0 - smoothstep(0.038, 0.065, depth_diff));
+            float hit = smoothstep(min_thick, min_thick * 2.0, depth_diff) * (1.0 - smoothstep(max_thick * 0.6, max_thick, depth_diff));
             occ = max(occ, hit);
             if (occ > 0.99)
             {
@@ -516,7 +537,7 @@ float stContactShadow(vec3 pos, vec3 norm, vec3 light_dir, float light_dist)
             }
         }
     }
-    return 1.0 - occ * dist_fade * smoothstep(0.05, 0.20, ndotl) * 0.85;
+    return 1.0 - occ * dist_fade * smoothstep(0.20, 0.45, ndotl) * 0.85;
 }
 
 // Depth-aware bilinear Beer-Lambert transmittance lookup inside a projector tile:
