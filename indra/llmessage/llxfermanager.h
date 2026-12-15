@@ -176,6 +176,13 @@ class LLXferManager
     virtual void expectFileForTransfer(const std::string& filename);
     virtual bool validateFileForTransfer(const std::string& filename);
     /**
+        A RequestXfer with a VFileID asks the viewer for an asset of its cache. That is only the
+        simulator taking an upload: LLAssetStorage::storeAssetData() sent an AssetUploadRequest
+        and the asset is in LLAssetStorage's list of pending uploads until it completes or fails.
+        Any other VFileID is refused.
+    */
+    virtual bool validateVFileForUpload(const LLUUID& asset_id, LLAssetType::EType type);
+    /**
         Same idea, but for the viewer about to call InitiateDownload to track what it requested.
     */
     virtual void expectFileForRequest(const std::string& filename);

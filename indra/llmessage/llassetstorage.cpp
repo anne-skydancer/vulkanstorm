@@ -1049,6 +1049,11 @@ void LLAssetStorage::_callUploadCallbacks(const LLUUID &uuid, LLAssetType::EType
     }
 }
 
+bool LLAssetStorage::isUploadPending(LLAssetType::EType asset_type, const LLUUID& asset_id) const
+{
+    return findRequest(&mPendingUploads, asset_type, asset_id) != nullptr;
+}
+
 LLAssetStorage::request_list_t* LLAssetStorage::getRequestList(LLAssetStorage::ERequestType rt)
 {
     switch (rt)

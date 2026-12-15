@@ -700,6 +700,11 @@ bool LLXferManager::validateFileForTransfer(const std::string& filename)
     return find_and_remove(mExpectedTransfers, filename);
 }
 
+bool LLXferManager::validateVFileForUpload(const LLUUID& asset_id, LLAssetType::EType type)
+{
+    return gAssetStorage && gAssetStorage->isUploadPending(type, asset_id);
+}
+
 /* Present in fireengine, not used by viewer
 void LLXferManager::expectVFileForRequest(const std::string& filename)
 {
@@ -799,7 +804,7 @@ void LLXferManager::processFileRequest (LLMessageSystem *mesgsys, void ** /*user
     mesgsys->getS16Fast(_PREHASH_XferID, _PREHASH_VFileType, type_s16);
     type = (LLAssetType::EType)type_s16;
 
-    LLXfer *xferp;
+    LLXfer *xferp = nullptr;
 
     if (uuid != LLUUID::null)
     {   // Request for an asset - use a cache file
@@ -810,17 +815,28 @@ void LLXferManager::processFileRequest (LLMessageSystem *mesgsys, void ** /*user
             return;
         }
 
-        LL_INFOS("Xfer") << "starting vfile transfer: " << uuid << "," << LLAssetType::lookup(type) << " to " << mesgsys->getSender() << LL_ENDL;
-
-        xferp = (LLXfer *)new LLXfer_VFile(uuid, type);
-        if (xferp)
+        if (!validateVFileForUpload(uuid, type))
         {
-            mSendList.push_front(xferp);
-            result = xferp->startSend(id,mesgsys->getSender());
+            LL_WARNS("Xfer") << "SECURITY: Unapproved vfile " << uuid << ":" << LLAssetType::lookup(type)
+                    << " requested by " << mesgsys->getSender() << ", not an upload in progress" << LL_ENDL;
+            // Answer with an abort, so that a wrongly refused upload ends with an error
+            // (uploads have no timeout) instead of waiting for ever.
+            result = LL_ERR_FILE_NOT_FOUND;
         }
         else
         {
-            LL_ERRS("Xfer") << "Xfer allcoation error" << LL_ENDL;
+            LL_INFOS("Xfer") << "starting vfile transfer: " << uuid << "," << LLAssetType::lookup(type) << " to " << mesgsys->getSender() << LL_ENDL;
+
+            xferp = (LLXfer *)new LLXfer_VFile(uuid, type);
+            if (xferp)
+            {
+                mSendList.push_front(xferp);
+                result = xferp->startSend(id,mesgsys->getSender());
+            }
+            else
+            {
+                LL_ERRS("Xfer") << "Xfer allcoation error" << LL_ENDL;
+            }
         }
     }
     else if (!local_filename.empty())

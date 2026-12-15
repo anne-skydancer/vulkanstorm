@@ -132,7 +132,11 @@ void LLTemplateMessageReader::getData(const char *blockname, const char *varname
             memcpy(datap, vardata.getData(), 8);
             break;
         default:
-            memcpy(datap, vardata.getData(), vardata_size);
+            // an empty variable has no data (getData() is nullptr): nothing to copy
+            if (vardata_size > 0)
+            {
+                memcpy(datap, vardata.getData(), vardata_size);
+            }
             break;
         }
     }

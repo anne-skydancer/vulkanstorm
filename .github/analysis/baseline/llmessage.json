@@ -11,7 +11,6 @@
    "clang-tidy|bugprone-suspicious-string-compare|indra/llmessage/message.cpp": 1,
    "clang-tidy|bugprone-unintended-char-ostream-output|indra/llmessage/lltemplatemessagereader.cpp": 1,
    "clang-tidy|bugprone-unused-local-non-trivial-variable|indra/llmessage/llavatarnamecache.cpp": 1,
-   "clang-tidy|clang-analyzer-core.CallAndMessage|indra/llmessage/message.cpp": 1,
    "clang-tidy|clang-analyzer-core.NullDereference|indra/llmessage/llpumpio.cpp": 1,
    "clang-tidy|clang-analyzer-core.StackAddressEscape|indra/llmessage/lltemplatemessagereader.cpp": 1,
    "clang-tidy|clang-analyzer-core.UndefinedBinaryOperatorResult|indra/llmessage/patch_idct.cpp": 2,

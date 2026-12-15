@@ -37,7 +37,7 @@ they are read-checked and compiled by every CI build. What each test needs to fa
 | `lldatapacker.cpp` text buffer number readers | `sscanf` into a local that stays unset when the text is not a number: `in_val`, `r`, `g`, `b`, `a` were stored uninitialised (6 and 2 places in `LLDataPackerAsciiBuffer` and `LLDataPackerAsciiFile (class since deleted in PR A)`), and `unpackUUID` (both classes) passed an unset `tmp_str` to `LLUUID::set` when the line held no word. | The locals start at 0 and `tmp_str` is empty (a blank line is the null id). Test 8 poisons the stack before each read, so it fails on the old code when the compiler puts the local where the poison is; it is a best-effort test. |
 | `llnamevalue.cpp` `LLNameValue(const char*)` | Five scratch buffers were `static` and shared by every caller on every thread. A line with no word left (empty or white space) left the previous call's word in them and the cursor moved by its length: past the end of the new text. The rest of the text was copied into a 2048-byte buffer with no bound (the callers pass one line of an object update, at most 2 KiB, so this was not reachable, but the text is the sender's). A VEC3 value that could not be read used uninitialised floats. | Locals, a bounded copy, the floats start at 0. `llnamevalue_test` test 16. |
 | `lltemplatemessagereader.cpp` `getData` | The value is copied into the caller's buffer with a typed store for 2, 4 and 8 bytes. `getString` passes a `char` array that has no alignment: undefined behaviour (UBSan `alignment`). | `memcpy`. Test 2 reads a 4-byte field into a buffer at an odd address. |
-| `lltemplatemessagereader.cpp` `decodeTemplate` | The message number is read from `buffer + 6` for any `buffer_size > 0`: a packet that ends inside the 6-byte header read stale bytes of the receive buffer. (`checkMessages` only passes packets of 7 bytes or more, except after a failed zero-code expansion, see the notes; the event-queue path, `lltemplatemessagedispatcher.cpp` 57, passes any size of 1 or more.) | The size must cover the header. Test 3. |
+| `lltemplatemessagereader.cpp` `decodeTemplate` | The message number is read from `buffer + 6` for any `buffer_size > 0`: a packet that ends inside the 6-byte header read stale bytes of the receive buffer. (`checkMessages` only passes packets of 7 bytes or more, except after a failed zero-code expansion, which PR B drops; the event-queue path, `lltemplatemessagedispatcher.cpp` 57, passes any size of 1 or more.) | The size must cover the header. Test 3. |
 | `llxfermanager.cpp` `verify_cache_filename` | `isalnum(char)` with a byte above 0x7F is undefined (and asserts in MSVC's debug runtime). The filter decides which cache files a simulator may ask the viewer to send. | Called with an `unsigned char`. Read-checked only. |
 | `llproxy.cpp` `tcp_blocking_handshake` | One `apr_socket_recv` per reply. TCP can deliver a reply in parts, and the check for a short reply compared the wrong way round (`expected < received`, never true), so a short reply was accepted and the rest of the reply structure was stack bytes: `socks_auth_response.method`, `connect_reply.reply` (granted = 0) and the UDP port were then random. | Reads until the whole reply is in, within one deadline of 100 ms for the whole reply (the old bound of one read), so a proxy that sends a byte at a time cannot hold the thread longer; a close or a timeout is an error. A short error reply now ends as `SOCKS_CONNECT_ERROR` after the deadline, where the old code took the stack bytes of the rest as the answer (it could end as `SOCKS_UDP_FWD_NOT_GRANTED`). Read-checked only (needs a proxy that splits its replies). |
 
@@ -72,24 +72,8 @@ None.
 
 ## Noted, not acted on (for the owner)
 
-- **Zero-code expansion overflow ends the receive loop.** `zeroCodeExpand` writes `mEncodedRecvBuffer` and, on an overflow,
-  resets the output pointer and reports the size as the (small) number of bytes written so far. `checkMessages` loops
-  `while (!valid_packet && receive_size > 0)` and `receive_size` is that size: a zero-coded packet whose expansion does not
-  fit ends the loop for this frame with packets still queued (they are read the next frame), and the third overflow check
-  continues with the output pointer reset to the start and produces a message of garbage. A sender can cost a frame, not
-  more. The interface (a size where 0 means "no more packets") is in the API notes.
-- **Server-side handlers are registered in the viewer.** The library registers them for every process:
-  `UseCircuitCode` and `AddCircuitCode` (`message.cpp` 2842-2844), `TransferRequest` (`lltransfermanager.cpp` 84) and
-  `RequestXfer` (`llxfermanager.cpp` 353). So a simulator can send the viewer a `TransferRequest` for an asset (the
-  `LLTransferSourceAsset` source reads it from the viewer's cache by id) or a `RequestXfer` for a cache file of the
-  pattern `verify_cache_filename` allows, and the viewer answers. This is the protocol of the old servers, not a defect
-  of the code read here, but it is more than a viewer needs; whether the viewer needs any of them is for the owner and
-  for the dead-code pass (settings, LEAP and handlers by name). The audit of this pull request rated it real but low:
-  `AddCircuitCode` is a trusted message, `TransferRequest` is limited to the asset types a fetch is allowed for, and
-  `RequestXfer` with a `VFileID` is not limited by that allow-list: a simulator can have the viewer send any cached
-  asset by UUID, whatever its type. The VFileID branch is needed by `storeAssetData` uploads. The fix, for the dead-code
-  and API pass and not made here, is to restrict the VFileID branch to the UUIDs of uploads in flight, as
-  `expectFileForTransfer` does for files.
+- The zero-code expansion overflow and the server-side handlers registered in the viewer were noted here; they are
+  PR B (below).
 - **`LLCircuitData::ackReliablePacket`** calls the packet's callback before it removes the packet; a callback that
   disables the circuit (`LLTransferManager::reliablePacketCallback` aborts a transfer, which does not) would free the
   circuit data under the loop in `process_packet_ack`. No such callback exists today.
@@ -140,10 +124,9 @@ whose shape causes a bug or a risk: what the interface is, the risk, the callers
    - Risk: a packer built with no buffer (a counting pass) does no bounds check and the unpackers dereference the null
      pointer; the name says the opposite of what it gates.
    - Callers: `LLPartSysData`, `LLTransferManager`, `LLKeyframeMotion` and the other users of the binary packer.
-6. **`zeroCodeExpand(U8** data, S32* data_size)` reports an error as a size.**
-   - Interface: returns the compressed size, writes the expanded size through `data_size`; an overflow resets the output pointer.
-   - Risk: `checkMessages` reads that size as the loop condition ("0 = no more packets", see Noted); it cannot tell the
-     difference between a bad packet and an empty queue.
+6. **`zeroCodeExpand(U8** data, S32* data_size)` reported an error as a size.** Done in PR B: it returns -1 for an
+   expansion that does not fit, and `checkMessages` drops the packet and goes on with the next one.
+   - Interface now: 0 = not zero-coded, the received size = expanded, -1 = does not fit (`*data`, `*data_size` unused).
    - Callers: `LLMessageSystem::checkMessages` only.
 
 ## Notes for newview and for part 2
@@ -351,9 +334,139 @@ The probe lines that two C runtimes could read differently (negative numbers rea
 Noted, not changed: `LLNameValue(name, type, class)` leaves the value pointer null, and printing such an object
 dereferences it. Nothing outside the tests calls it (`llviewerobject.cpp` uses the one-argument form).
 
+## PR B: simulator requests the viewer answered, and the zero-code overflow
+
+PR B (`clean/llmessage-server-msgs`, on release-clean dddf02338fe) changes behaviour on purpose, in three places. The
+owner's condition for each: find out why the code is there before changing it, and write down whether it is still needed.
+Tests are in `tests/llmessage_server_test.cpp` (integration test `llmessage_server`). They were committed first, and
+passed on the unchanged code (Analysis run for that commit, see "Analysis" below); the tests of the new behaviour came
+with the code.
+
+### Item 1: a simulator can have the viewer send any cached asset by UUID
+
+Fence. `RequestXfer` with a `VFileID` is handled by `LLXferManager::processFileRequest`. The branch, the filename branch
+and `expectFileForTransfer` (the one-use list of files a simulator may take, `DEV-21775` in the comment) all come in the
+2007 Linden server merge (`095aca3eaea`, "Branch_1-24-Server"). They were written for the simulator and the viewer
+alike, and the filename branch was restricted for security at once; the `VFileID` branch never was.
+
+What uses it today. The viewer uploads an asset through `LLViewerAssetStorage::storeAssetData(tid, ...)`: it writes the
+asset into the cache under `asset_id = tid.makeAssetID(secure session id)`, queues an `LLAssetRequest(asset_id, type)` in
+`mPendingUploads`, and sends `AssetUploadRequest` (the data inside it if it is under 1,100 bytes, else empty). For a bigger
+asset the simulator answers with `RequestXfer` whose `VFileID` is that id and `VFileType` the type; `LLXfer_VFile` then
+reads the cache file `LLFileSystem(VFileID, type)`. That file name has no other form, so the simulator can only name the
+asset by `asset_id`. The branch is needed, for exactly the uploads in `mPendingUploads`. Nothing else in the viewer
+asks for or expects a `VFileID` request: `LLXferManager::processFileRequest` is the only place that makes an
+`LLXfer_VFile` to send, and it is reached only from this message. What the simulator sends is not in this repository; the
+fence rests on the viewer's own cache naming, and the in-world check below tests it.
+
+Change. `processFileRequest` asks `validateVFileForUpload(asset_id, type)`, which is true while
+`LLAssetStorage::isUploadPending(type, asset_id)` is: the upload is in `mPendingUploads`. There is no second set to keep
+in step: the queue is the registry. An entry leaves it where the upload ends: `processUploadComplete` ->
+`_callUploadCallbacks` (completion and failure), `deletePendingRequest` (a dropped request), and `_cleanupRequests(true)`
+(the circuit is gone, shutdown). Uploads are exempt from the timeout of `_cleanupRequests(false)` ("EXCEPT for upload
+timeouts"), so an upload that never completes stays in the queue as it did before; this change adds no entry and no state.
+A request for an asset that is not in flight, for another type of an asset that is, or with no asset storage is
+refused like an unexpected file name: a `SECURITY: Unapproved vfile` warning, and an `AbortXfer` (`LL_ERR_FILE_NOT_FOUND`) to the simulator, so that a wrongly refused upload ends with an error instead of waiting for ever (uploads have no timeout). Threads: `storeAssetData` and
+the message handlers both run on the main thread (every caller listed below is UI or the message loop).
+
+Tests: `validateVFileForUpload` for a queued, another id, another type, null id, completed, failed, deleted and aborted
+upload (test 9); `processFileRequest` with a `VFileID` request that is no upload is refused and queues nothing, for three
+asset types and for the right id with another type, and allowed for the upload itself (test 10; a subclass of `LLXferManager` counts the validator calls and the xfers made). The accepted request makes an `LLXfer_VFile` whose send fails here (no cache file), so the test sees it as one xfer made and removed. Which tests fail on the old code: none of tests 6-10 was run on it. The old code has no `validateVFileForUpload`, so tests 9 and 10 do not compile on it; tests 6-8 (oversize packets) were written for the new behaviour and not run on the old code. Only tests 1-5 were run on the unchanged code (5/5).
+
+Which viewer actions still use the UDP xfer upload (those call `storeAssetData`; the upload by capability does not):
+
+| Caller | When | Takes the xfer path when |
+|---|---|---|
+| `LLViewerWearable::saveNewAsset` (`llwearablelist.cpp` `createNewWearable`, `createCopy`; from `llagentwearables.cpp`, `llappearancemgr.cpp`) | creating a new clothing item or body part, saving an edited wearable, copying one | the wearable text is over 1,100 bytes, which is usual (about 80 parameters). The capability code in this function is commented out: this is the only path. |
+| `LLViewerTexLayerSetBuffer` (`llviewertexlayer.cpp` 712) | a baked texture upload | `UploadBakedTexOld` is TRUE (debug setting, default FALSE), or the capability failed twice. A baked texture is always over 1,100 bytes. |
+| `LLFloaterAuction::onClickStartAuction` | land auction snapshot (two uploads, TGA and J2C) | always; not offered to a normal account |
+| `LLPreviewNotecard`, `LLPreviewGesture` | save | only without the agent-inventory capability |
+| `upload_new_resource`, `FSFloaterImport`, `LLFloaterReporter::uploadImage` | upload from a file; import; an abuse report | only without `NewFileAgentInventory`, a capability URL, `SendUserReport` |
+
+I cannot tell from this repository whether Second Life simulators still take `AssetUploadRequest` for these: the
+wearable and baked-texture paths are the ones the viewer has no other way to do, so they are the likeliest to be live.
+The owner's in-world check (from a CI build) also covers login, teleport and region crossing. For the xfer path: **edit and save a wearable** (Avatar > Appearance > Edit outfit, change a shirt colour, Save, or create a
+new item). The log then has `starting vfile transfer: <id>,<type> to <simulator>` (from `processFileRequest`, "Xfer"
+tag) and no `SECURITY: Unapproved vfile`. If the line is absent and the wearable saved, the simulator took the data in the
+first packet and the xfer branch was not exercised; then set `UploadBakedTexOld` to TRUE and change outfit (a baked
+texture is always big enough for an xfer). If neither makes the line appear, no upload today uses this path, and the
+branch is dead on current simulators: say so, and the dead-code pass can remove it.
+
+### Item 2: the zero-code expansion overflow
+
+Fence. `zeroCodeExpand` is Linden code from the 2007 import (`420b91db294`). It expands into `mEncodedRecvBuffer`
+(8,192 bytes, `NET_BUFFER_SIZE`) and checked the room "past reasonable size" at three places: on overflow it reset the
+output pointer (so as not to write past the buffer), warned, called the exception callback
+`MX_WROTE_PAST_BUFFER_SIZE`, and went on (the first two checks stop the expansion with the size so far, the third did
+not). Its caller, `checkMessages`, loops while `!valid_packet && receive_size > 0`, where `receive_size` is now that
+partial size. Findings:
+
+- The "garbage message" is real: after the third check the output was the zeros of a reset buffer, the remaining packet
+  expanded on top of them, and the size was not zero. A template that starts with message number 0 (high frequency) would
+  have read it as a message (the test queues exactly that, `ZcTrap`).
+- The first two checks end the loop for the frame with packets still queued.
+- A one-byte write past the end: the check before a write allowed `outptr` to be the end of the buffer for the first
+  write after a zero byte, and the second zero of a run was written before its own check. Every write is now checked first.
+- **The viewer used to disconnect on the callback.** `llstartup.cpp` sets `invalid_message_callback` for
+  `MX_WROTE_PAST_BUFFER_SIZE` (and for `MX_PACKET_TOO_SHORT`, `MX_UNREGISTERED_MESSAGE`): it calls
+  `LLAppViewer::badNetworkHandler()`, which dumps the packet to the log, sets purge-cache-on-exit, shows "mangled network
+  data", disconnects and writes a minidump. So an oversize zero-coded packet ended the session, and the earlier note here
+  ("a sender can cost a frame, not more") was wrong. **Owner decision: an oversize packet is dropped with a warning and
+  nothing else.** Reason: the expansion runs before the circuit check (`findCircuit`), so any UDP source that can reach
+  the viewer's port could end the session with one datagram; it does not depend on the message template; one bad UDP
+  datagram is dropped like other invalid packets. PR B therefore removes the `callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE)`
+  call from the overflow path of `zeroCodeExpand`. The enum value, the registration in `llstartup.cpp` and
+  `badNetworkHandler` are left for the dead-code pass. Test 8 registers a callback and checks it is never called.
+
+Change. `zeroCodeExpand` returns -1 for an expansion that does not fit (nothing of it is used), and `checkMessages`
+drops that packet and goes on with the next queued one: no partial or garbage size, no message of zeros. The warning is
+logged with `LL_WARNS_ONCE`: the first time, then the 10th, 50th and every 100th, so a sender cannot flood the log (the text is constant, so the table of texts does not grow). The room is exact: the old checks left 255
+bytes of the buffer unused after a token of zeros, an expansion that fills the buffer is now read. The documentation
+comment of the zero-code format in `message.h` said `0 N` stands for N+1 zeros; the code reads and writes N zeros (the
+encoder in `lltemplatemessagebuilder.cpp` writes `0 N` for N from 1 to 255), and the comment is corrected.
+
+Tests: a zero-coded packet is read (test 1), a run over 255 zeros (2), the order of zero-coded and plain packets (3);
+after the code change an oversize packet is not a message (6), is skipped by the call that reads the valid packet queued
+behind it (7), and the other two places the expansion can run out (a token near the end of the buffer, and the wrap token
+`0 0 N`) skip too (8).
+
+### Item 3: server messages registered in the viewer
+
+Nothing is removed. A warning (`LL_WARNS_ONCE`, constant text per message type: the first time, then the 10th, 50th and every 100th; the sender is in a debug-level line, because `LL_WARNS_ONCE` keeps every distinct text and a spoofed source address would grow its table) is logged when one of them fires, for the dead-code pass.
+
+| Message | Registered at | Viewer role | Evidence |
+|---|---|---|---|
+| `AddCircuitCode` (`processAddCircuitCode`) | `start_messaging_system`, `message.cpp` | none: template says "sim->sim", Trusted | no sender or receiver in `newview`; the only reader of `mCircuitCodes` is `processUseCircuitCode`. The viewer enables its simulator circuits as trusted (`llstartup.cpp`, `llviewermessage.cpp`, `llworld.cpp`), so a simulator can add a code. |
+| `UseCircuitCode` (`processUseCircuitCode`) | same | the viewer sends it (`llstartup.cpp` 2497, `llviewermessage.cpp` 3788, `llworld.cpp` 1647); it never receives it | template "viewer->sim"; without an earlier `AddCircuitCode` the handler logs "received without AddCircuitCode" and stops. `checkMessages` lets it in from an unknown host (`message.cpp`, "UseCircuitCode can be a valid, off-circuit packet"). |
+| `TransferRequest` (`LLTransferManager::processTransferRequest`) | `LLTransferManager::init`, `lltransfermanager.cpp` | the viewer sends it (`LLTransferTargetChannel::requestTransfer`, `lltransfermanager.cpp` 1013, for UDP asset fetches) as a client; the handler is the source side | no code in the viewer waits for one; a received one reads an asset from the viewer's cache for the asset types a fetch is allowed for |
+
+Verdict for the three: dead in the viewer by what is in this repository (no code relies on receiving them), reason
+for the registration known (they are the server half of the 2007 protocol in a library shared with the simulator); whether
+a simulator ever sends one to a viewer is not shown by any code here, so the warning decides.
+
+### Other things found, not changed
+
+- `remove_prefix` in `llxfermanager.cpp` compares the 5 characters of "data/" with `std::equal` against a file name that can
+  be shorter (a simulator's name of 1 to 4 characters with `FilePath` 0): a read past the end of the string (inside the
+  string's own storage for a short name, so it does not fault). Not part of this PR.
+- `llviewerassetstorage.cpp`: a "Probable corruption" path was seen while reading the upload code; not touched.
+- `mPendingUploads` can hold duplicate entries for the same id and type; `isUploadPending` only asks whether one exists.
+- The sender of a dropped or refused message is not checked against the circuit (the xfer request itself, `NotTrusted`, is accepted from the circuit's host only through `checkMessages`).
+- No counters of dropped packets: only the rate-limited warning.
+- The test fixture's UDP socket is bound to an OS-assigned port on all interfaces: the `LLMessageSystem` constructor takes only a port, so loopback binding is not possible.
+
 ## Analysis
 
 The baseline `.github/analysis/baseline/llmessage.json` comes from Analysis CI run 49213846007 on commit 18c1b071efc. Its counts are clang-tidy 212, MSVC 57, ASan 0 and TSan 0 (nothing for the two sanitizers), so later changes can only lower them. Earlier counts in this pass (clang-tidy 1749 after part 1, 645 after part 2) are style and modernisation findings, not bugs. No TSan suppressions are needed.
 
 PR A lowered the baseline from Analysis run 49288165572: clang-tidy 212 to 206, MSVC 57 to 22 (ASan, TSan 0).
 After the audit fixes: clang-tidy 204 (the `NonNullParamChecker` and `NewDelete` entries of `llnamevalue.cpp` are gone), MSVC 22. Follow-up after the merge: `LLNameValue::operator=` and `LLDataPackerBinaryBuffer::operator=` return early on `this == &a` (the binary buffer's self-assignment was a `memcpy` onto itself, undefined), so the two `bugprone-unhandled-self-assignment` entries are gone.
+
+PR B (Analysis run 49603723537 on `9f649835209`): clang-tidy 202 to 201 (86 to 85 baseline entries: the
+`clang-analyzer-core.CallAndMessage` entry of `message.cpp` is gone with the old overflow path), MSVC 22, ASan 0, TSan 0;
+the baseline file is lowered to the report's `baseline-llmessage.json`. The first run of the new test found one new
+finding in the library: `LLTemplateMessageReader::getData` passed the null data pointer of an empty variable field
+(the file name of a `VFileID` request is empty) to `memcpy` with size 0 (UBSan, "null pointer passed as argument 2");
+fixed with a size test, in the same PR. Test counts from the log: `llmessage_server` 10 of 10 (ASan, UBSan, LSan job and
+TSan job). The first five were run on the code as it was before the change (Analysis run 49596860015, commit
+`af18145e2c8`): 5 of 5. The test count on the other `llmessage` groups did not change.

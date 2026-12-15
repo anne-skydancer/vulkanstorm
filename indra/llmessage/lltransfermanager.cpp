@@ -203,6 +203,12 @@ LLTransferSource *LLTransferManager::findTransferSource(const LLUUID &transfer_i
 //static
 void LLTransferManager::processTransferRequest(LLMessageSystem *msgp, void **)
 {
+    // A source-side message: the viewer sends TransferRequest and does not expect to receive one.
+    // The warning (LL_WARNS_ONCE: the first time, then the 10th, 50th and every 100th) is the evidence for the dead-code pass if one ever arrives.
+    // constant text, so that LL_WARNS_ONCE keeps one entry (see processAddCircuitCode)
+    LL_WARNS_ONCE("Messaging") << "TransferRequest received: a message for a transfer source, not expected by a viewer" << LL_ENDL;
+    LL_DEBUGS("Messaging") << "TransferRequest from " << msgp->getSender() << LL_ENDL;
+
     //LL_INFOS() << "LLTransferManager::processTransferRequest" << LL_ENDL;
 
     LLUUID transfer_id;
