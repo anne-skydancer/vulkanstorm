@@ -33,8 +33,17 @@
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
 #define ST_SPOT_SEARCH 12          // rotated gathers of the blocker search
 #define ST_SPOT_TAPS 32            // rotated bilinear gathers of the filter (penumbra pixels only)
-#define ST_SPOT_KERNEL_MIN 2.25    // map texels: floor wide enough to smooth shadow-map texel staircases into clean edges
+#define ST_SPOT_KERNEL_MIN 1.0     // map texels: floor of the PCF filter radius (narrower edges use stRvVisibility)
 #define ST_SPOT_PLANE_SLOPE 8.0    // texels of depth per texel of offset the receiver plane may lower a tap's reference by
+// edge reconstruction (revectorization, stRv*): where the physical penumbra is narrower than ST_RV_HI (2.5 texels; it blends in from ST_RV_LO) the
+// shadow map's silhouette is a staircase of the tile's texels; the lookup then fits a straight edge to it
+#define ST_RV_S 24                 // texels: the run traversal's reach on each side of the receiver's texel
+#define ST_RV_K 4                  // risers a side the line is fitted to
+#define ST_RV_D 8                  // columns a side within which risers count
+#define ST_RV_MIN 0.25             // texels: the narrowest radius of the reconstructed edge (sharp, not a step)
+#define ST_RV_LO 1.5               // texels: from this physical radius the result blends towards the percentage-closer filter ...
+#define ST_RV_HI 2.5               // ... which it is from here on (the staircase is under the penumbra's blur)
+#define ST_RV_PI 3.14159265
 
 uniform sampler2D shadowMap0; // plain depth: the method sets the maps' compare mode off
 uniform sampler2D shadowMap1;
@@ -389,6 +398,216 @@ vec4 stSpotQuadTile(vec4 tile, vec2 uv, vec3 c, vec2 g, float z_bias, float rp_m
     return z;
 }
 
+// the blocking test of one texel of the tile for receiver c: the depth at the texel clamped into the tile (CLAMP_TO_EDGE, as
+// stSpotQuadTile), the reference at the texel's own (unclamped) centre, lowered by the receiver plane (stSpotQuadTile's rule)
+bool stRvBlk(vec4 tile, ivec2 q, vec3 c, vec2 g, float z_bias, float rp_max)
+{
+    int n = int(tile.z);
+    ivec2 qc = clamp(q, ivec2(0), ivec2(n - 1));
+    float zs = texelFetch(proj_shadow_atlas, ivec2(tile.xy) + qc, 0).r;
+    vec2 d = (vec2(q) + 0.5) / float(n) - c.xy;
+    return zs < c.z - z_bias + clamp(dot(g, d), -rp_max, 0.0);
+}
+
+// the share of a uniform disc (the emitter's own shape: for a straight edge this is the exact penumbra of a disc light) on the
+// side x > t of the line x = t, t in units of the disc's radius
+float stRvSegment(float t)
+{
+    t = clamp(t, -1.0, 1.0);
+    return (acos(t) - t * sqrt(max(1.0 - t * t, 0.0))) / ST_RV_PI;
+}
+
+// one texel of the edge frame (a along the edge, b across) around texel p
+bool stRvB(vec4 tile, ivec2 p, bool sw, int a, int b, vec3 c, vec2 g, float z_bias, float rp_max)
+{
+    return stRvBlk(tile, p + (sw ? ivec2(b, a) : ivec2(a, b)), c, g, z_bias, rp_max);
+}
+
+int stRvLine(vec4 tile, ivec2 p, bool sw, float fb, float fa, vec3 c, vec2 g, float z_bias, float rp_max, out bool bh, out vec2 e0, out vec2 e1)
+{
+    bh = false;
+    e0 = vec2(0.0);
+    e1 = vec2(1.0, 0.0);
+    int j0 = 99;
+    int nb = 0;
+    float best = 1.0e9;
+    for (int j = -2; j <= 1; ++j)
+    {
+        bool lo = stRvB(tile, p, sw, 0, j, c, g, z_bias, rp_max);
+        bool hi = stRvB(tile, p, sw, 0, j + 1, c, g, z_bias, rp_max);
+        if (lo != hi)
+        {
+            ++nb;
+            float dd = abs(fb - float(j + 1));
+            if (dd < best) { best = dd; j0 = j; }
+        }
+    }
+    if (nb != 1) return 0;
+    bool bl = stRvB(tile, p, sw, 0, j0, c, g, z_bias, rp_max);
+    bh = !bl;
+    float b0 = float(j0 + 1);
+    int dirc = 0;
+    float ra_r[ST_RV_K], rh_r[ST_RV_K], ra_l[ST_RV_K], rh_l[ST_RV_K];
+    int n_r = 0, n_l = 0;
+    float kr = float(ST_RV_S + 1), kl = -float(ST_RV_S + 1), sr = 0.0, sl = 0.0;
+    bool steep = false;
+    for (int side = 0; side < 2; ++side)
+    {
+        int stp = side == 0 ? 1 : -1;
+        int cur = j0;
+        int nr = 0;
+        bool first = true;
+        for (int i = 1; i <= ST_RV_S; ++i)
+        {
+            int k = stp * i;
+            bool a0 = stRvB(tile, p, sw, k, cur, c, g, z_bias, rp_max);
+            bool a1 = stRvB(tile, p, sw, k, cur + 1, c, g, z_bias, rp_max);
+            if (a0 == bl && a1 == bh) continue;
+            int mv = 0;
+            bool up2 = stRvB(tile, p, sw, k, cur + 2, c, g, z_bias, rp_max);
+            bool dn1 = stRvB(tile, p, sw, k, cur - 1, c, g, z_bias, rp_max);
+            if (a0 == bl && a1 == bl)
+            {
+                if (up2 == bh) mv = 1;
+                else if (stRvB(tile, p, sw, k, cur + 3, c, g, z_bias, rp_max) == bh) mv = 2;
+            }
+            else if (a0 == bh && a1 == bh)
+            {
+                if (dn1 == bl) mv = -1;
+                else if (stRvB(tile, p, sw, k, cur - 2, c, g, z_bias, rp_max) == bl) mv = -2;
+            }
+            if (mv == 0 && i <= 2 && ((a0 == bl && a1 == bl) || (a0 == bh && a1 == bh))) steep = true;
+            int sg = mv > 0 ? 1 : (mv < 0 ? -1 : 0);
+            if (first)
+            {
+                first = false;
+                if (side == 0) { kr = float(k); sr = float(sg); } else { kl = float(k); sl = float(sg); }
+            }
+            int d = sg * stp;
+            if (mv == 0 || (dirc != 0 && d != dirc)) break;
+            dirc = d;
+            if (i > ST_RV_D || nr >= ST_RV_K) break;
+            float ra = side == 0 ? float(k) : float(k + 1);
+            for (int m = 0; m < 2; ++m)
+            {
+                if (m >= abs(mv) || nr >= ST_RV_K) break;
+                float rh = float(cur + 1 + sg * m) + 0.5 * float(sg);
+                if (side == 0) { ra_r[nr] = ra; rh_r[nr] = rh; } else { ra_l[nr] = ra; rh_l[nr] = rh; }
+                ++nr;
+            }
+            cur += mv;
+        }
+        if (side == 0) n_r = nr; else n_l = nr;
+    }
+    int nu = min(n_r, n_l);
+    if (nu >= 1)
+    {
+        float sa = 0.0, sh = 0.0, saa = 0.0, sah = 0.0;
+        for (int i = 0; i < ST_RV_K; ++i)
+        {
+            if (i >= nu) break;
+            sa += ra_r[i] + ra_l[i];
+            sh += rh_r[i] + rh_l[i];
+            saa += ra_r[i] * ra_r[i] + ra_l[i] * ra_l[i];
+            sah += ra_r[i] * rh_r[i] + ra_l[i] * rh_l[i];
+        }
+        float fn = float(2 * nu);
+        float den = fn * saa - sa * sa;
+        float beta = den > 1.0e-6 ? (fn * sah - sa * sh) / den : 0.0;
+        float alpha = (sh - beta * sa) / fn;
+        e0 = vec2(-1.0, alpha - beta);
+        e1 = vec2(1.0, alpha + beta);
+        return 1;
+    }
+    float al = kl + 1.0, ar = kr;
+    e0 = vec2(al, b0 + 0.5 * sl);
+    e1 = vec2(ar, b0 + 0.5 * sr);
+    if (sl == sr && sl != 0.0)
+    {
+        float mid = 0.5 * (al + ar);
+        if (fa < mid) e1 = vec2(mid, b0); else e0 = vec2(mid, b0);
+    }
+    return steep ? 2 : 1;
+}
+
+float stRvVisibility(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rw, out bool ok)
+{
+    ok = true;
+    float n = tile.z;
+    vec2 t = c.xy * n;
+    ivec2 p = ivec2(floor(t));
+    vec2 f = t - vec2(p);
+    uint bits = 0u;
+    int ni = int(n);
+    if (all(greaterThanEqual(p, ivec2(1))) && all(lessThanEqual(p, ivec2(ni - 3))))
+    {
+        for (int q = 0; q < 4; ++q)
+        {
+            ivec2 o = ivec2((q & 1) * 2 - 1, (q >> 1) * 2 - 1);
+            vec4 z = textureGather(proj_shadow_atlas, (tile.xy + vec2(p + o) + 1.0) * tile.w);
+            vec2 d0 = (vec2(p + o) + 0.5) / n - c.xy;
+            vec4 dx = d0.x + vec4(0.0, 1.0, 1.0, 0.0) / n;
+            vec4 dy = d0.y + vec4(1.0, 1.0, 0.0, 0.0) / n;
+            vec4 ref = c.z - z_bias + clamp(g.x * dx + g.y * dy, -rp_max, 0.0);
+            bvec4 b = lessThan(z, ref);
+            int bx = o.x + 1, by = o.y + 1;
+            if (b.w) bits |= 1u << uint(by * 4 + bx);
+            if (b.z) bits |= 1u << uint(by * 4 + bx + 1);
+            if (b.x) bits |= 1u << uint((by + 1) * 4 + bx);
+            if (b.y) bits |= 1u << uint((by + 1) * 4 + bx + 1);
+        }
+    }
+    else
+    {
+        for (int j = -1; j <= 2; ++j)
+            for (int i = -1; i <= 2; ++i)
+                if (stRvBlk(tile, p + ivec2(i, j), c, g, z_bias, rp_max)) bits |= 1u << uint((j + 1) * 4 + (i + 1));
+    }
+    if (bits == 0u || bits == 0xFFFFu)
+    {
+        if (max(rw.x, rw.y) > 1.0) ok = false;
+        return bits == 0u ? 1.0 : 0.0;
+    }
+    int hx = 0, vy = 0;
+    for (int j = 0; j < 4; ++j)
+        for (int i = 0; i < 3; ++i)
+        {
+            hx += int(((bits >> uint(j * 4 + i)) ^ (bits >> uint(j * 4 + i + 1))) & 1u);
+            vy += int(((bits >> uint(i * 4 + j)) ^ (bits >> uint(i * 4 + j + 4))) & 1u);
+        }
+    bool sw = hx > vy;
+    bool bh = false, bh2 = false;
+    vec2 e0, e1, e0b, e1b;
+    int r = stRvLine(tile, p, sw, sw ? f.x : f.y, sw ? f.y : f.x, c, g, z_bias, rp_max, bh, e0, e1);
+    if (r != 1)
+    {
+        int r2 = stRvLine(tile, p, !sw, sw ? f.y : f.x, sw ? f.x : f.y, c, g, z_bias, rp_max, bh2, e0b, e1b);
+        if (r2 == 1 || (r2 == 2 && r == 0))
+        {
+            sw = !sw;
+            bh = bh2;
+            e0 = e0b;
+            e1 = e1b;
+            r = 1;
+        }
+    }
+    if (r == 0)
+    {
+        ok = false;
+        return 1.0;
+    }
+    vec2 q0 = (sw ? e0.yx : e0) / rw;
+    vec2 q1 = (sw ? e1.yx : e1) / rw;
+    vec2 fq = f / rw;
+    vec2 dir = normalize(q1 - q0);
+    vec2 nrm = vec2(-dir.y, dir.x);
+    vec2 up = sw ? vec2(1.0 / rw.x, 0.0) : vec2(0.0, 1.0 / rw.y);
+    float side = dot(nrm, up) >= 0.0 ? 1.0 : -1.0;
+    float dist = dot(fq - q0, nrm) * side;
+    float lit = bh ? -dist : dist;
+    return stRvSegment(-lit);
+}
+
 // Per-pixel rotation angle for the local-light Vogel discs (static per screen pixel: no temporal crawl, breaks up disc banding)
 mat2 stSpotRot()
 {
@@ -422,18 +641,17 @@ float stSpotPCF(vec4 tile, vec3 c, vec2 g, float z_bias, float rp_max, vec2 rf, 
 float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec2 pen, vec2 kmax)
 {
     vec2 res = vec2(tile.z);
-    // the search: any blocker between the near plane (z = 0) and the receiver, widened slightly over the filter floor
-    vec2 rs = clamp(max(pen * c.z, vec2(ST_SPOT_KERNEL_MIN + 1.5)), vec2(ST_SPOT_KERNEL_MIN), kmax);
+    // the search: any blocker between the near plane (z = 0) and the receiver, in the disc its farthest one needs
+    vec2 rs = clamp(pen * c.z, vec2(ST_SPOT_KERNEL_MIN), kmax);
     float rp_max = z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(rs.x, rs.y) + 1.0));
-    // the filter's radius never exceeds the search's (the average blocker's depth is >= 0), so the search radius bounds every tap;
+    // the filter's radius never exceeds the search's (the nearest blocker's depth is >= 0), so the search radius bounds every tap;
     // one texel of margin covers the rounding of uv * res per tap
     vec2 tc = c.xy * res - 0.5;
     float r = max(rs.x, rs.y);
     bool edge = any(lessThan(tc - r, vec2(1.0))) || any(greaterThan(tc + r, res - 2.0));
     mat2 rot = stSpotRot();
-    float z_sum = 0.0; // bilinearly weighted average blocker depth: avoids hard jumps at texel boundaries
-    float w_blk = 0.0;
-    float w_tot = 0.0;
+    float z_near = 0.0; // nearest blocker depth: contact hardening
+    float n_blk = 0.0;
     vec2 inv_rs = rs / res;
     for (int k = 0; k < ST_SPOT_SEARCH; ++k)
     {
@@ -441,24 +659,38 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
         vec2 f;
         vec2 ofs = rot * ST_SPOT_SEARCH_DISC[k];
         vec4 z = stSpotQuadTile(tile, c.xy + ofs * inv_rs, c, g, z_bias, rp_max, edge, ref, f);
-        vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
         vec4 blk = vec4(lessThan(z, ref));
-        float wb = dot(blk, bw);
-        w_blk += wb;
-        w_tot += 1.0;
-        z_sum += dot(blk * bw, z);
+        n_blk += blk.x + blk.y + blk.z + blk.w;
+        vec4 bz = blk * z;
+        z_near = max(z_near, max(max(bz.x, bz.y), max(bz.z, bz.w)));
     }
-    if (w_blk <= 1.0e-4)
+    if (n_blk == 0.0)
     {
         return 1.0; // nothing between the receiver and the light
     }
-    if (w_blk >= w_tot - 1.0e-4)
+    if (n_blk == float(4 * ST_SPOT_SEARCH))
     {
         return 0.0; // the umbra: the filter's disc lies inside the search's
     }
-    float z_avg = z_sum / w_blk;
-    vec2 rf = clamp(pen * max(c.z - z_avg, 0.0), vec2(ST_SPOT_KERNEL_MIN), kmax);
-    return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
+    vec2 rphys = pen * max(c.z - z_near, 0.0);
+    float rmax = max(rphys.x, rphys.y);
+    vec2 rf = clamp(rphys, vec2(ST_SPOT_KERNEL_MIN), kmax);
+    if (rmax >= ST_RV_HI)
+    {
+        return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
+    }
+    float rp_rv = z_tex * max(SHADOW_PLANE_BIAS_MAX_TEXELS, ST_SPOT_PLANE_SLOPE * (max(max(rs.x, rs.y), ST_RV_HI) + 1.0));
+    bool ok;
+    float v = stRvVisibility(tile, c, g, z_bias, rp_rv, max(min(rphys, kmax), vec2(ST_RV_MIN)), ok);
+    if (!ok)
+    {
+        return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
+    }
+    if (rmax > ST_RV_LO)
+    {
+        v = mix(v, stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot), smoothstep(ST_RV_LO, ST_RV_HI, rmax));
+    }
+    return v;
 }
 // <G1-END>
 
