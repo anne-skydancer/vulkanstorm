@@ -1541,7 +1541,7 @@ inline std::vector<uint32_t> selectDynamic(const std::vector<DynamicItem>& items
         const float cost = itemCost(it->last_cpu_ms);
         const uint32_t draws = it->avatar ? std::min(std::max(it->avatar_draws, 1u), a_max) : 0u;
         const bool may_over = allow_over && out.empty() && late(it) > 0;
-        if ((spent + cost > t_d_ms && !may_over && !it->own) || avatars + draws > a_max)
+        if (!it->own && ((spent + cost > t_d_ms && !may_over) || avatars + draws > a_max))
         {
             continue; // skip this one; a cheaper one further down may still fit
         }

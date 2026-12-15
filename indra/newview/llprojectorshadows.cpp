@@ -678,8 +678,8 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     };
 
     // Collect nearby projectors (all eligible) and the top N nearest bright room-sized point lights
-    // (capped at 4 so 6-face point cubemaps never crowd out indoor projector resolution or own-avatar budgets).
-    constexpr size_t kMaxShadowPointLights = 4;
+    // (capped at 6, with 512/256 per-face caps so 6-face point cubemaps never crowd out indoor projector resolution).
+    constexpr size_t kMaxShadowPointLights = 6;
     std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
     {
@@ -811,8 +811,9 @@ void LLProjectorShadows::blitRect(U32 from_fbo, const Rect& src, U32 to_fbo, con
                       (GLint)(dst.x + dst.size), (GLint)(dst.y + dst.size), GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     if (mTransAtlasS && mTransAtlasL)
     {
+        // Transmittance atlas stores blocker depth in .a; GL_NEAREST prevents averaging depth with 1.0 across silhouettes.
         glBlitFramebuffer((GLint)src.x, (GLint)src.y, (GLint)(src.x + src.size), (GLint)(src.y + src.size), (GLint)dst.x, (GLint)dst.y,
-                          (GLint)(dst.x + dst.size), (GLint)(dst.y + dst.size), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                          (GLint)(dst.x + dst.size), (GLint)(dst.y + dst.size), GL_COLOR_BUFFER_BIT, GL_NEAREST);
     }
 }
 
@@ -842,6 +843,10 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
             if (r.placed && r.drawnFrame != 0 && r.avatarInLayer)
             {
                 copyTile(mAtlasS, r.rect, mAtlasL, r.rect);
+                if (mTransAtlasS && mTransAtlasL)
+                {
+                    copyTile(mTransAtlasS, r.rect, mTransAtlasL, r.rect);
+                }
             }
         }
     }

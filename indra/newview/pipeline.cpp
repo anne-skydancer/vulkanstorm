@@ -11878,12 +11878,13 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         gGL.getTexUnit(0)->enable(LLTexUnit::TT_TEXTURE);
     }
 
-    if (LLPipeline::sUseOcclusion > 1)
+    if (LLPipeline::sUseOcclusion > 1 && sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
     { // do occlusion culling against non-masked only to take advantage of hierarchical Z
         doOcclusion(shadow_cam);
     }
 
 
+    if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow geom");
         renderGeomShadow(shadow_cam);
@@ -11931,7 +11932,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
                 gDeferredTreeShadowProgram.bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
 
-                if (i == 0)
+                if (i == 0 && sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
                 {
                     renderObjects(LLRenderPass::PASS_GRASS, true);
                 }
