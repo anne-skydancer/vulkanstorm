@@ -577,7 +577,6 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
                 // The expansion does not fit the receive buffer: nothing of this packet is
                 // read. Go on with the next queued packet (receive_size is still the size
                 // of this one, so the loop does not stop).
-                mIncomingCompressedSize = 0;
                 valid_packet = false;
                 continue;
             }
@@ -2170,9 +2169,11 @@ void LLMessageSystem::processAssignCircuitCode(LLMessageSystem* msg, void**)
 void LLMessageSystem::processAddCircuitCode(LLMessageSystem* msg, void**)
 {
     // A server message: the viewer sends UseCircuitCode and never receives these two. The warning
-    // (once per session) is the evidence for the dead-code pass if one ever arrives.
-    LL_WARNS_ONCE("Messaging") << "AddCircuitCode received from " << msg->getSender()
-        << ": a server message, not expected by a viewer" << LL_ENDL;
+    // (LL_WARNS_ONCE: the first time, then the 10th, 50th and every 100th) is the evidence for the dead-code pass if one ever arrives.
+    // The text is constant: LL_WARNS_ONCE remembers every distinct text, so a sender in it would
+    // let a spoofed source address grow that table.
+    LL_WARNS_ONCE("Messaging") << "AddCircuitCode received: a server message, not expected by a viewer" << LL_ENDL;
+    LL_DEBUGS("Messaging") << "AddCircuitCode from " << msg->getSender() << LL_ENDL;
     U32 code;
     msg->getU32Fast(_PREHASH_CircuitCode, _PREHASH_Code, code);
     LLUUID session_id;
@@ -2217,8 +2218,8 @@ bool LLMessageSystem::addCircuitCode(U32 code, const LLUUID& session_id)
 void LLMessageSystem::processUseCircuitCode(LLMessageSystem* msg,
                                             void** user)
 {
-    LL_WARNS_ONCE("Messaging") << "UseCircuitCode received from " << msg->getSender()
-        << ": a server message, not expected by a viewer" << LL_ENDL;
+    LL_WARNS_ONCE("Messaging") << "UseCircuitCode received: a server message, not expected by a viewer" << LL_ENDL;
+    LL_DEBUGS("Messaging") << "UseCircuitCode from " << msg->getSender() << LL_ENDL;
 
     U32 circuit_code_in;
     msg->getU32Fast(_PREHASH_CircuitCode, _PREHASH_Code, circuit_code_in);
@@ -3216,7 +3217,7 @@ S32 LLMessageSystem::zeroCodeExpand(U8** data, S32* data_size)
     auto overflow = [this]()
     {
         LL_WARNS_ONCE("Messaging") << "zero-coded packet does not fit the receive buffer after expansion, dropped"
-            " (this warning is logged once per session)" << LL_ENDL;
+            " (logged for the first time, then again at the 10th, 50th and every 100th)" << LL_ENDL;
         callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE);
         return ZERO_CODE_OVERFLOW;
     };

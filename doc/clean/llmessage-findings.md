@@ -366,14 +366,12 @@ in step: the queue is the registry. An entry leaves it where the upload ends: `p
 (the circuit is gone, shutdown). Uploads are exempt from the timeout of `_cleanupRequests(false)` ("EXCEPT for upload
 timeouts"), so an upload that never completes stays in the queue as it did before; this change adds no entry and no state.
 A request for an asset that is not in flight, for another type of an asset that is, or with no asset storage is
-refused like an unexpected file name: a `SECURITY: Unapproved vfile` warning and no answer. Threads: `storeAssetData` and
+refused like an unexpected file name: a `SECURITY: Unapproved vfile` warning, and an `AbortXfer` (`LL_ERR_FILE_NOT_FOUND`) to the simulator, so that a wrongly refused upload ends with an error instead of waiting for ever (uploads have no timeout). Threads: `storeAssetData` and
 the message handlers both run on the main thread (every caller listed below is UI or the message loop).
 
 Tests: `validateVFileForUpload` for a queued, another id, another type, null id, completed, failed, deleted and aborted
 upload (test 9); `processFileRequest` with a `VFileID` request that is no upload is refused and queues nothing, for three
-asset types and for the right id with another type (test 10). The accept path of `processFileRequest` is not run by a
-test: it ends in `LLXfer_VFile::startSend`, which needs a cache file and, on any failure, sends `AbortXfer` through the
-global message system.
+asset types and for the right id with another type, and allowed for the upload itself (test 10; a subclass of `LLXferManager` counts the validator calls and the xfers made). The accepted request makes an `LLXfer_VFile` whose send fails here (no cache file), so the test sees it as one xfer made and removed. Which tests fail on the old code: none of tests 6-10 was run on it. The old code has no `validateVFileForUpload`, so tests 9 and 10 do not compile on it; tests 6-8 (oversize packets) were written for the new behaviour and not run on the old code. Only tests 1-5 were run on the unchanged code (5/5).
 
 Which viewer actions still use the UDP xfer upload (those call `storeAssetData`; the upload by capability does not):
 
@@ -414,13 +412,13 @@ partial size. Findings:
   `LLAppViewer::badNetworkHandler()`, which dumps the packet to the log, sets purge-cache-on-exit, shows "mangled network
   data", disconnects and writes a minidump. So in the viewer an oversize zero-coded packet already ends the session, and
   the earlier note here ("a sender can cost a frame, not more") was wrong. This is the design of the 2007 code for any
-  broken packet and PR B leaves it as it is: the callback is called once per overflow, as before. To make an oversize
+  broken packet and PR B leaves it as it is: the callback is called once per overflow, as before. **Open, owner decision (F1): this is remotely triggerable.** `zeroCodeExpand` runs before `findCircuit`, so any UDP source that can reach the viewer's port can send an oversize zero-coded packet and end the session (disconnect, minidump, cache purge on exit). To make an oversize
   packet only a dropped packet, the one line to change is the `callExceptionFunc` call in the overflow lambda of
   `zeroCodeExpand`; that is a decision for the owner, not made here.
 
 Change. `zeroCodeExpand` returns -1 for an expansion that does not fit (nothing of it is used), and `checkMessages`
 drops that packet and goes on with the next queued one: no partial or garbage size, no message of zeros. The warning is
-logged once per session (`LL_WARNS_ONCE`), so a sender cannot flood the log. The room is exact: the old checks left 255
+logged with `LL_WARNS_ONCE`: once per distinct text, then again at the 10th, 50th and every 100th, so a sender cannot flood the log (the text is constant, so the table of texts does not grow). The room is exact: the old checks left 255
 bytes of the buffer unused after a token of zeros, an expansion that fills the buffer is now read. The documentation
 comment of the zero-code format in `message.h` said `0 N` stands for N+1 zeros; the code reads and writes N zeros (the
 encoder in `lltemplatemessagebuilder.cpp` writes `0 N` for N from 1 to 255), and the comment is corrected.
@@ -432,7 +430,7 @@ behind it (7), and the other two places the expansion can run out (a token near 
 
 ### Item 3: server messages registered in the viewer
 
-Nothing is removed. A warning (once per message type per session) is logged when one of them fires, for the dead-code pass.
+Nothing is removed. A warning (`LL_WARNS_ONCE`, constant text per message type: the first time, then the 10th, 50th and every 100th; the sender is in a debug-level line, because `LL_WARNS_ONCE` keeps every distinct text and a spoofed source address would grow its table) is logged when one of them fires, for the dead-code pass.
 
 | Message | Registered at | Viewer role | Evidence |
 |---|---|---|---|
@@ -449,6 +447,11 @@ a simulator ever sends one to a viewer is not shown by any code here, so the war
 - `remove_prefix` in `llxfermanager.cpp` compares the 5 characters of "data/" with `std::equal` against a file name that can
   be shorter (a simulator's name of 1 to 4 characters with `FilePath` 0): a read past the end of the string (inside the
   string's own storage for a short name, so it does not fault). Not part of this PR.
+- `llviewerassetstorage.cpp`: a "Probable corruption" path was seen while reading the upload code; not touched.
+- `mPendingUploads` can hold duplicate entries for the same id and type; `isUploadPending` only asks whether one exists.
+- The sender of a dropped or refused message is not checked against the circuit (the xfer request itself, `NotTrusted`, is accepted from the circuit's host only through `checkMessages`).
+- No counters of dropped packets: only the rate-limited warning.
+- The test fixture's UDP socket is bound to an OS-assigned port on all interfaces: the `LLMessageSystem` constructor takes only a port, so loopback binding is not possible.
 
 ## Analysis
 

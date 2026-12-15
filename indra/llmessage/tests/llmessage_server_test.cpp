@@ -87,6 +87,14 @@ namespace
     }
 }
 {
+    AbortXfer Low 157 NotTrusted Unencoded
+    {
+        XferID Single
+        {   ID      U64 }
+        {   Result  S32 }
+    }
+}
+{
     AssetUploadComplete Low 334 NotTrusted Unencoded
     {
         AssetBlock Single
@@ -201,6 +209,27 @@ namespace
 
     private:
         LLAssetStorage* mSaved;
+    };
+
+    // An xfer manager that counts the xfers a request made and then removed again: a refused request
+    // makes none, an accepted one makes one (its send fails here: there is no cache file).
+    class CountingXferManager : public LLXferManager
+    {
+    public:
+        void removeXfer(LLXfer* xfer, xfer_list_t& list) override
+        {
+            ++mRemoved;
+            LLXferManager::removeXfer(xfer, list);
+        }
+        bool validateVFileForUpload(const LLUUID& id, LLAssetType::EType type) override
+        {
+            ++mValidated;
+            mLastResult = LLXferManager::validateVFileForUpload(id, type);
+            return mLastResult;
+        }
+        S32 mRemoved{0};
+        S32 mValidated{0};
+        bool mLastResult{false};
     };
 
     constexpr U8 ZERO_CODED = 0x80;
@@ -502,33 +531,46 @@ namespace tut
         ensure_equals("nothing is kept after the abort", storage.numUploads(), size_t(0));
     }
 
-    // A request for a cached asset that is not an upload in progress is refused: nothing is
-    // queued to send, whatever the asset type.
+    // A request for a cached asset is refused unless it is an upload in progress (same id and type), and
+    // answered with an abort. Refused: no xfer is made. Allowed: one is made (and removed, its send fails here).
     template<> template<>
     void llmessage_server_object_t::test<10>()
     {
-        LLXferManager xfer_manager;
+        CountingXferManager xfer_manager;
         TestAssetStorage storage(&mSystem);
         AssetStorageScope scope(&storage);
         LockMessageChecker checker(&mSystem);
 
         LLUUID asset_id;
         asset_id.generate();
-        const LLAssetType::EType types[] = { LLAssetType::AT_TEXTURE, LLAssetType::AT_NOTECARD, LLAssetType::AT_CLOTHING };
         U8 packet_id = 1;
-        for (LLAssetType::EType type : types)
+        auto request = [&](LLAssetType::EType type)
         {
             mSystem.queue(mHost, requestXferPacket(packet_id++, "", LL_PATH_NONE, asset_id, static_cast<S16>(type)));
             ensure("request is valid", mSystem.checkMessages(checker));
+            xfer_manager.mRemoved = 0;
             xfer_manager.processFileRequest(&mSystem, nullptr);
-            ensure("a vfile that is no upload is refused", xfer_manager.mSendList.empty());
+        };
+
+        const LLAssetType::EType types[] = { LLAssetType::AT_TEXTURE, LLAssetType::AT_NOTECARD, LLAssetType::AT_CLOTHING };
+        for (LLAssetType::EType type : types)
+        {
+            request(type);
+            ensure("validated, and refused", xfer_manager.mValidated > 0 && !xfer_manager.mLastResult);
+            ensure_equals("no xfer for a vfile that is no upload", xfer_manager.mRemoved, 0);
+            ensure("nothing queued", xfer_manager.mSendList.empty());
         }
 
         // an upload of the same id and another type does not open the other types
         storage.queueUpload(asset_id, LLAssetType::AT_NOTECARD);
-        mSystem.queue(mHost, requestXferPacket(packet_id++, "", LL_PATH_NONE, asset_id, static_cast<S16>(LLAssetType::AT_TEXTURE)));
-        ensure("request is valid", mSystem.checkMessages(checker));
-        xfer_manager.processFileRequest(&mSystem, nullptr);
-        ensure("another type is refused", xfer_manager.mSendList.empty());
+        request(LLAssetType::AT_TEXTURE);
+        ensure("another type: refused", !xfer_manager.mLastResult);
+        ensure_equals("another type: no xfer", xfer_manager.mRemoved, 0);
+
+        // the upload itself is allowed: an xfer is made (its send fails: no cache file)
+        request(LLAssetType::AT_NOTECARD);
+        ensure("the upload: allowed", xfer_manager.mLastResult);
+        ensure_equals("the upload: an xfer was made and removed", xfer_manager.mRemoved, 1);
+        ensure("nothing is left queued", xfer_manager.mSendList.empty());
     }
 }
