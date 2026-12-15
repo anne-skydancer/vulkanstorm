@@ -180,8 +180,9 @@ namespace
         if (face == 0) return true;
         const double ty = std::tan(0.5 * double(g.fov));
         const double tx = ty * double(g.scale.mV[VX] / g.scale.mV[VY]);
-        if (face == 1 || face == 2) return tx > 1.05;
-        return ty > 1.05;
+        // stCubeFacePick() selects side faces whenever |x| > -z or |y| > -z (tan > 1.0)
+        if (face == 1 || face == 2) return tx > 1.0;
+        return ty > 1.0;
     }
 
     // a projector the pool shadows: a spotlight with a radius and a colour, on a prim that is not worn (D11)
