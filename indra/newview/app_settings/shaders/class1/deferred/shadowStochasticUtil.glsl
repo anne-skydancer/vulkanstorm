@@ -40,7 +40,7 @@
 #define ST_RV_S 24                 // texels: the run traversal's reach on each side of the receiver's texel
 #define ST_RV_K 4                  // risers a side the line is fitted to
 #define ST_RV_D 8                  // columns a side within which risers count
-#define ST_RV_MIN 0.25             // texels: the narrowest radius of the reconstructed edge (sharp, not a step)
+#define ST_RV_MIN 0.75             // texels: narrowest radius of the reconstructed edge (crisp straight edge, seamless transition to 1.0-texel PCF on curves)
 #define ST_RV_LO 1.5               // texels: from this physical radius the result blends towards the percentage-closer filter ...
 #define ST_RV_HI 2.5               // ... which it is from here on (the staircase is under the penumbra's blur)
 #define ST_RV_PI 3.14159265
@@ -515,18 +515,34 @@ int stRvLine(vec4 tile, ivec2 p, bool sw, float fb, float fa, vec3 c, vec2 g, fl
         float den = fn * saa - sa * sa;
         float beta = den > 1.0e-6 ? (fn * sah - sa * sh) / den : 0.0;
         float alpha = (sh - beta * sa) / fn;
+        // Only revectorize genuine straight edges; curved silhouettes (avatars, limbs, heels) fall back to smooth PCF
+        float max_err = 0.0;
+        for (int i = 0; i < ST_RV_K; ++i)
+        {
+            if (i >= nu) break;
+            max_err = max(max_err, abs(rh_r[i] - (alpha + beta * ra_r[i])));
+            max_err = max(max_err, abs(rh_l[i] - (alpha + beta * ra_l[i])));
+        }
+        if (max_err > 0.65)
+        {
+            return 0;
+        }
         e0 = vec2(-1.0, alpha - beta);
         e1 = vec2(1.0, alpha + beta);
         return 1;
     }
-    float al = kl + 1.0, ar = kr;
-    e0 = vec2(al, b0 + 0.5 * sl);
-    e1 = vec2(ar, b0 + 0.5 * sr);
+    // U-shapes (sl == sr != 0) and short runs (< 3 texels) are curved extrema or thin tips, not straight edges
     if (sl == sr && sl != 0.0)
     {
-        float mid = 0.5 * (al + ar);
-        if (fa < mid) e1 = vec2(mid, b0); else e0 = vec2(mid, b0);
+        return 0;
     }
+    float al = kl + 1.0, ar = kr;
+    if (ar - al < 3.0)
+    {
+        return 0;
+    }
+    e0 = vec2(al, b0 + 0.5 * sl);
+    e1 = vec2(ar, b0 + 0.5 * sr);
     return steep ? 2 : 1;
 }
 
