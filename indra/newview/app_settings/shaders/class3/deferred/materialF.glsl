@@ -371,7 +371,7 @@ void main()
     frag_color = vec4(0.0, 0.0, 0.0, max(al, 0.0));
     gl_SampleMask[0] = alpha_stochastic_mask(al);
     return;
-#endif
+#else
     //forward rendering, output lit linear color
     diffcol.rgb = srgb_to_linear(diffcol.rgb);
     spec.rgb = srgb_to_linear(spec.rgb);
@@ -483,16 +483,11 @@ void main()
     glare *= 1.0-emissive;
     glare = min(glare, 1.0);
     float al = max(diffcol.a, glare) * vertex_color.a;
-#ifdef ALPHA_STOCHASTIC
-    // <Vulkanstorm> stochastic transparency: the glaring material's alpha, as the shaded pass's
-    frag_color = vec4(0.0, 0.0, 0.0, max(al, 0.0));
-    gl_SampleMask[0] = alpha_stochastic_mask(al);
-    return;
-#endif
     float final_scale = 1;
     if (classic_mode > 0)
         final_scale = 1.1;
     frag_color = max(vec4(color * final_scale, al), vec4(0));
+#endif // ALPHA_STOCHASTIC
 
 #else // mode is not DIFFUSE_ALPHA_MODE_BLEND, encode to gbuffer
     // deferred path               // See: C++: addDeferredAttachment(), shader: softenLightF.glsl

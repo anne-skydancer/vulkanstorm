@@ -7861,7 +7861,7 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
         }
 
         gGL.flush();
-        glBlendEquation(GL_FUNC_ADD);
+        glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthMask(GL_TRUE);
         gGL.setColorMask(false, false);
