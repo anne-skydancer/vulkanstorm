@@ -1758,12 +1758,12 @@ bool LLVOVolume::calcLOD()
         else
         {
             // Volume in a rigged mesh attached to a regular avatar.
-            // Note this isn't really a radius, so distance calcs are off by factor of 2
-            //radius = avatar->getBinRadius();
-            // SL-937: add dynamic box handling for rigged mesh on regular avatars.
+            // <Vulkanstorm> Stage 2b: use true half-diagonal radius (matching isControlAvatar() above),
+            // removing the legacy 2x BinRadius inflation that held distant crowd avatars at LOD3
+            // across G-buffer, shadow cascades, and stochastic OIT passes.
             const LLVector3* box = avatar->getLastAnimExtents();
             LLVector3 diag = box[1] - box[0];
-            radius = diag.magVec(); // preserve old BinRadius behavior - 2x off
+            radius = diag.magVec() * 0.5f;
             LL_DEBUGS("DynamicBox") << avatar->getDebugName() << " diag " << diag << " radius " << radius << LL_ENDL;
         }
         if (distance <= 0.f || radius <= 0.f)
@@ -6109,7 +6109,13 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
     U32 cur_total = 0;
 
-    bool emissive = false;
+    // <Vulkanstorm> Stage 2b: track MAP_EMISSIVE per VBO bucket (0=simple, 1=fullbright,
+    // 2=alpha, 3=bump, 4=norm, 5=spec, 6=normspec, 7=pbr) x {static, rigged} instead of
+    // spilling MAP_EMISSIVE onto every VBO in the spatial group, and track tangent/tc1/tc2
+    // requirements for alpha VBOs so plain alpha meshes (hair/clothes) don't pay +32 B/vert.
+    bool bucket_emissive[8][2] = {};
+    U32 alpha_extra_mask[2] = { 0, 0 };
+    // </Vulkanstorm>
 
     //Determine if we've received skininfo that contains an
     //alternate bind matrix - if it does then apply the translational component
@@ -6325,10 +6331,8 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
                     LLViewerTexture* tex = facep->getTexture();
 
-                    if (te && te->getGlow() > 0.f)
-                    {
-                        emissive = true;
-                    }
+                    const bool face_emissive = (te && te->getGlow() > 0.f);
+                    const int rig_idx = facep->isState(LLFace::RIGGED) ? 1 : 0;
 
                     if (facep->isState(LLFace::TEXTURE_ANIM))
                     {
@@ -6385,6 +6389,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                         if (facep->canRenderAsMask())
                         { //can be treated as alpha mask
                             add_face(sSimpleFaces, simple_count, facep);
+                            if (face_emissive) bucket_emissive[0][rig_idx] = true;
                         }
                         else
                         {
@@ -6402,10 +6407,12 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                             }
                             // <FS:ND> Even more crash avoidance ...
                             //if (alpha > 0.f || te->getGlow() > 0.f)
+                            bool added_alpha = false;
                             if (alpha > 0.f || (te && te->getGlow() > 0.f))
                             { //only treat as alpha in the pipeline if < 100% transparent
                                 drawablep->setState(LLDrawable::HAS_ALPHA);
                                 add_face(sAlphaFaces, alpha_count, facep);
+                                added_alpha = true;
                             }
                             else if ((LLDrawPoolAlpha::sShowDebugAlpha && (render_reflection_object || !vobj->isReflectionProbe())) ||
                                 (gPipeline.sRenderHighlight && !drawablep->getParent() &&
@@ -6415,6 +6422,31 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                                 (LLPipeline::getRenderScriptedTouchBeacons() && drawablep->getVObj()->flagHandleTouch()))))
                             { //draw the transparent face for debugging purposes using a custom texture
                                 add_face(sAlphaFaces, alpha_count, facep);
+                                added_alpha = true;
+                            }
+                            if (added_alpha)
+                            {
+                                if (face_emissive) bucket_emissive[2][rig_idx] = true;
+                                if (is_pbr)
+                                {
+                                    alpha_extra_mask[rig_idx] |= LLVertexBuffer::MAP_TANGENT;
+                                }
+                                else if (te && te->getMaterialParams().notNull())
+                                {
+                                    const LLMaterial* mat = te->getMaterialParams().get();
+                                    if (mat->getNormalID().notNull() || (te->getBumpmap() && (te->getBumpmap() < 18)))
+                                    {
+                                        alpha_extra_mask[rig_idx] |= LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1;
+                                    }
+                                    if (mat->getSpecularID().notNull())
+                                    {
+                                        alpha_extra_mask[rig_idx] |= LLVertexBuffer::MAP_TEXCOORD2;
+                                    }
+                                }
+                                else if (te && te->getBumpmap())
+                                {
+                                    alpha_extra_mask[rig_idx] |= LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1;
+                                }
                             }
                         }
                     }
@@ -6449,6 +6481,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                                     if (should_render)
                                     {
                                         add_face(sPbrFaces, pbr_count, facep);
+                                        if (face_emissive) bucket_emissive[7][rig_idx] = true;
                                     }
                                 }
                                 else
@@ -6460,40 +6493,48 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                                         if (mat->getSpecularID().notNull())
                                         { //has normal and specular maps (needs texcoord1, texcoord2, and tangent)
                                             add_face(sNormSpecFaces, normspec_count, facep);
+                                            if (face_emissive) bucket_emissive[6][rig_idx] = true;
                                         }
                                         else
                                         { //has normal map (needs texcoord1 and tangent)
                                             add_face(sNormFaces, norm_count, facep);
+                                            if (face_emissive) bucket_emissive[4][rig_idx] = true;
                                         }
                                     }
                                     else if (mat->getSpecularID().notNull())
                                     { //has specular map but no normal map, needs texcoord2
                                         add_face(sSpecFaces, spec_count, facep);
+                                        if (face_emissive) bucket_emissive[5][rig_idx] = true;
                                     }
                                     else
                                     { //has neither specular map nor normal map, only needs texcoord0
                                         add_face(sSimpleFaces, simple_count, facep);
+                                        if (face_emissive) bucket_emissive[0][rig_idx] = true;
                                     }
                                 }
                             }
                             else if (te->getBumpmap())
                             { //needs normal + tangent
                                 add_face(sBumpFaces, bump_count, facep);
+                                if (face_emissive) bucket_emissive[3][rig_idx] = true;
                             }
                             else if (te->getShiny() || !te->getFullbright())
                             { //needs normal
                                 add_face(sSimpleFaces, simple_count, facep);
+                                if (face_emissive) bucket_emissive[0][rig_idx] = true;
                             }
                             else
                             { //doesn't need normal
                                 facep->setState(LLFace::FULLBRIGHT);
                                 add_face(sFullbrightFaces, fullbright_count, facep);
+                                if (face_emissive) bucket_emissive[1][rig_idx] = true;
                             }
                         }
                         else // no texture entry
                         {
                             facep->setState(LLFace::FULLBRIGHT);
                             add_face(sFullbrightFaces, fullbright_count, facep);
+                            if (face_emissive) bucket_emissive[1][rig_idx] = true;
                         }
                     }
                 }
@@ -6529,7 +6570,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
     //PROCESS NON-ALPHA FACES
     U32 simple_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
-    U32 alpha_mask = simple_mask | 0x80000000; //hack to give alpha verts their own VBO
+    U32 alpha_base_mask = simple_mask | 0x80000000; //hack to give alpha verts their own VBO
     U32 bump_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
     U32 fullbright_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR;
 
@@ -6539,18 +6580,6 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
     U32 pbr_mask = LLVertexBuffer::MAP_TEXCOORD0 | LLVertexBuffer::MAP_NORMAL | LLVertexBuffer::MAP_VERTEX | LLVertexBuffer::MAP_COLOR | LLVertexBuffer::MAP_TANGENT;
 
-    if (emissive)
-    { //emissive faces are present, include emissive byte to preserve batching
-        simple_mask = simple_mask | LLVertexBuffer::MAP_EMISSIVE;
-        alpha_mask = alpha_mask | LLVertexBuffer::MAP_EMISSIVE;
-        bump_mask = bump_mask | LLVertexBuffer::MAP_EMISSIVE;
-        fullbright_mask = fullbright_mask | LLVertexBuffer::MAP_EMISSIVE;
-        norm_mask = norm_mask | LLVertexBuffer::MAP_EMISSIVE;
-        normspec_mask = normspec_mask | LLVertexBuffer::MAP_EMISSIVE;
-        spec_mask = spec_mask | LLVertexBuffer::MAP_EMISSIVE;
-        pbr_mask = pbr_mask | LLVertexBuffer::MAP_EMISSIVE;
-    }
-
     bool batch_textures = LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_OBJECT) > 1;
 
     // add extra vertex data for deferred rendering (not necessarily for batching textures)
@@ -6558,7 +6587,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     {
         bump_mask = bump_mask | LLVertexBuffer::MAP_TANGENT;
         simple_mask = simple_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
-        alpha_mask = alpha_mask | LLVertexBuffer::MAP_TEXTURE_INDEX | LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1 | LLVertexBuffer::MAP_TEXCOORD2;
+        alpha_base_mask = alpha_base_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
         fullbright_mask = fullbright_mask | LLVertexBuffer::MAP_TEXTURE_INDEX;
     }
 
@@ -6572,14 +6601,17 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     bool rigged = false;
     for (int i = 0; i < 2; ++i) //two sets, static and rigged)
     {
-        geometryBytes += genDrawInfo(group, simple_mask | extra_mask, sSimpleFaces[i], simple_count[i], false, batch_textures, rigged);
-        geometryBytes += genDrawInfo(group, fullbright_mask | extra_mask, sFullbrightFaces[i], fullbright_count[i], false, batch_textures, rigged);
+        auto em = [&](int bucket) -> U32 { return bucket_emissive[bucket][i] ? LLVertexBuffer::MAP_EMISSIVE : 0; };
+        const U32 alpha_mask = alpha_base_mask | (batch_textures ? alpha_extra_mask[i] : 0) | em(2);
+
+        geometryBytes += genDrawInfo(group, simple_mask     | em(0) | extra_mask, sSimpleFaces[i],     simple_count[i],     false,      batch_textures, rigged);
+        geometryBytes += genDrawInfo(group, fullbright_mask | em(1) | extra_mask, sFullbrightFaces[i], fullbright_count[i], false,      batch_textures, rigged);
         geometryBytes += genDrawInfo(group, alpha_mask | extra_mask, sAlphaFaces[i], alpha_count[i], alpha_sort, batch_textures, rigged);
-        geometryBytes += genDrawInfo(group, bump_mask | extra_mask, sBumpFaces[i], bump_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, norm_mask | extra_mask, sNormFaces[i], norm_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, spec_mask | extra_mask, sSpecFaces[i], spec_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, normspec_mask | extra_mask, sNormSpecFaces[i], normspec_count[i], false, false, rigged);
-        geometryBytes += genDrawInfo(group, pbr_mask | extra_mask, sPbrFaces[i], pbr_count[i], false, false, rigged);
+        geometryBytes += genDrawInfo(group, bump_mask       | em(3) | extra_mask, sBumpFaces[i],       bump_count[i],       false,      false,          rigged);
+        geometryBytes += genDrawInfo(group, norm_mask       | em(4) | extra_mask, sNormFaces[i],       norm_count[i],       false,      false,          rigged);
+        geometryBytes += genDrawInfo(group, spec_mask       | em(5) | extra_mask, sSpecFaces[i],       spec_count[i],       false,      false,          rigged);
+        geometryBytes += genDrawInfo(group, normspec_mask   | em(6) | extra_mask, sNormSpecFaces[i],   normspec_count[i],   false,      false,          rigged);
+        geometryBytes += genDrawInfo(group, pbr_mask        | em(7) | extra_mask, sPbrFaces[i],        pbr_count[i],        false,      false,          rigged);
 
         // for rigged set, add weights and disable alpha sorting (rigged items use depth buffer)
         extra_mask |= LLVertexBuffer::MAP_WEIGHT4;
