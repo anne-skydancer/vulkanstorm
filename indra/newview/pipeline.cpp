@@ -12772,7 +12772,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         struct CascadeSliceCache
         {
             bool valid = false;
-            U32 fbo = 0;
+            U32 depth_tex = 0;
             U32 width = 0;
             U32 height = 0;
             U32 frame = 0;
@@ -12788,7 +12788,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         {
             const CascadeSliceCache& cc = sCascadeCache[j];
             if (cc.valid &&
-                cc.fbo == mRT->shadow[j].getFBO() &&
+                cc.depth_tex == mRT->shadow[j].getDepth() &&
                 cc.width == mRT->shadow[j].getWidth() &&
                 cc.height == mRT->shadow[j].getHeight() &&
                 (gFrameCount - cc.frame) == 1 &&
@@ -12917,7 +12917,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         {
             CascadeSliceCache& cc = sCascadeCache[j];
             cc.valid = true;
-            cc.fbo = mRT->shadow[j].getFBO();
+            cc.depth_tex = mRT->shadow[j].getDepth();
             cc.width = mRT->shadow[j].getWidth();
             cc.height = mRT->shadow[j].getHeight();
             cc.frame = gFrameCount;
