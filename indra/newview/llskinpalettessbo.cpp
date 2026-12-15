@@ -31,11 +31,15 @@ bool LLSkinPaletteSSBO::initGL()
         return false;
     }
 
-    if (!glCreateBuffers || !glNamedBufferStorage || !glMapNamedBufferRange ||
-        !glUnmapNamedBuffer || !glBindBufferBase || !glFenceSync ||
-        !glClientWaitSync || !glDeleteSync)
+    if (gGLManager.mGLVersion < 4.5f
+#if LL_WINDOWS
+        || !glCreateBuffers || !glNamedBufferStorage || !glMapNamedBufferRange
+        || !glUnmapNamedBuffer || !glBindBufferBase || !glFenceSync
+        || !glClientWaitSync || !glDeleteSync
+#endif
+        )
     {
-        LL_WARNS_ONCE("Shader") << "SkinPalette SSBO unavailable: missing GL 4.5/4.6 buffer or sync entry points; using uniform fallback" << LL_ENDL;
+        LL_WARNS_ONCE("Shader") << "SkinPalette SSBO unavailable: GL 4.5+ buffer/sync entry points missing; using uniform fallback" << LL_ENDL;
         sInitFailed = true;
         return false;
     }
@@ -150,21 +154,15 @@ void LLSkinPaletteSSBO::releaseGL()
     {
         if (sFences[i] != nullptr)
         {
-            if (glDeleteSync)
-            {
-                glDeleteSync(sFences[i]);
-            }
+            glDeleteSync(sFences[i]);
             sFences[i] = nullptr;
         }
     }
 
     if (sBuffer != 0)
     {
-        if (glBindBufferBase)
-        {
-            glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LLGLSLShader::SSBO_SKIN_PALETTE, 0);
-        }
-        if (sMapped != nullptr && glUnmapNamedBuffer)
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LLGLSLShader::SSBO_SKIN_PALETTE, 0);
+        if (sMapped != nullptr)
         {
             glUnmapNamedBuffer(sBuffer);
         }
