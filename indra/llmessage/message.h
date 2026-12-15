@@ -157,10 +157,11 @@ public:
 //
 // Zero-coding (applied when LL_ZERO_CODE_FLAG is set):
 //
-//   Runs of zero bytes in the body are replaced by a two-byte token:
-//     0x00 N        – represents (N + 1) zero bytes, for N in 1..254
-//     0x00 0x00 N   – represents (256 + N) zero bytes  (wrap/overflow case)
-//   A literal 0x00 byte that starts no run is encoded as 0x00 0x00 0x00.
+//   Runs of zero bytes in the body are replaced by a two-byte token (as zeroCodeExpand() reads it
+//   and as the encoder in lltemplatemessagebuilder.cpp writes it):
+//     0x00 N        – represents N zero bytes, for N in 1..255 (a longer run is several tokens)
+//     0x00 0x00 N   – represents (256 + N) zero bytes  (wrap case, read but not written by the encoder)
+//   A single 0x00 byte is encoded as 0x00 0x01.
 //   The six-byte packet header is excluded from zero-coding and is always
 //   transmitted as-is.
 
@@ -641,6 +642,10 @@ public:
 
     //void  buildMessage();
 
+    // Expands a zero-coded packet into mEncodedRecvBuffer and points *data and *data_size at it.
+    // Returns 0 for a packet that is not zero-coded, its received size for one that was expanded,
+    // and -1 when the expansion does not fit the buffer: the packet is then to be dropped (*data
+    // and *data_size are not to be used).
     S32     zeroCodeExpand(U8 **data, S32 *data_size);
     S32     zeroCodeAdjustCurrentSendTotal();
 

@@ -27,6 +27,8 @@
 #include "linden_common.h"
 
 #include "llapr.h"
+#include "llassetstorage.h"
+#include "llcircuit.h"
 #include "llhost.h"
 #include "llpacketbuffer.h"
 #include "llxfermanager.h"
@@ -145,6 +147,51 @@ namespace
         return packet;
     }
 
+    // An asset storage that only keeps the queue of uploads (what storeAssetData() fills).
+    class TestAssetStorage : public LLAssetStorage
+    {
+    public:
+        explicit TestAssetStorage(LLMessageSystem* msg) : LLAssetStorage(msg, nullptr) {}
+
+        void queueUpload(const LLUUID& id, LLAssetType::EType type)
+        {
+            auto* request = new LLAssetRequest(id, type);
+            request->mUpCallback = [this](const LLUUID&, void*, S32 status, LLExtStat) { mCallbackStatus = status; ++mCallbacks; };
+            mPendingUploads.push_back(request);
+        }
+        void finishUpload(const LLUUID& id, LLAssetType::EType type, bool success)
+        {
+            _callUploadCallbacks(id, type, success, LLExtStat::NONE);
+        }
+        void abortAll() { _cleanupRequests(true, LL_ERR_CIRCUIT_GONE); }
+        size_t numUploads() const { return mPendingUploads.size(); }
+
+        S32 mCallbackStatus{0};
+        S32 mCallbacks{0};
+
+        void storeAssetData(const LLTransactionID&, LLAssetType::EType, LLStoreAssetCallback, void*, bool, bool, bool, bool,
+                            F64Seconds) override {}
+        void storeAssetData(const std::string&, const LLTransactionID&, LLAssetType::EType, LLStoreAssetCallback, void*, bool,
+                            bool, bool, F64Seconds) override {}
+        void logAssetStorageInfo() override {}
+
+    protected:
+        void _queueDataRequest(const LLUUID&, LLAssetType::EType, LLGetAssetCallback, void*, bool, bool) override {}
+    };
+
+    // Makes a storage the global one for a test and puts the old one back, also when the test fails.
+    class AssetStorageScope
+    {
+    public:
+        explicit AssetStorageScope(LLAssetStorage* storage) : mSaved(gAssetStorage) { gAssetStorage = storage; }
+        ~AssetStorageScope() { gAssetStorage = mSaved; }
+        AssetStorageScope(const AssetStorageScope&) = delete;
+        AssetStorageScope& operator=(const AssetStorageScope&) = delete;
+
+    private:
+        LLAssetStorage* mSaved;
+    };
+
     constexpr U8 ZERO_CODED = 0x80;
 
     // The body of "ZcPing": 7 zero bytes and a 9, zero-coded as 0 7 9 (a zero byte starts a token
@@ -212,6 +259,16 @@ namespace tut
         }
 
         std::string messageName() { return mSystem.getMessageName(); }
+
+        // The packets of the overflow tests: all stand for more than the receive buffer holds.
+        // After the six header bytes and the message number the body is "filler" bytes that
+        // stand for themselves, then the tail.
+        static std::vector<U8> overflowPacket(size_t filler, const std::vector<U8>& tail, U8 id)
+        {
+            std::vector<U8> body(filler, 0x01);
+            body.insert(body.end(), tail.begin(), tail.end());
+            return highPacket(ZERO_CODED, 1, body, id);
+        }
 
         bool dataIs(const std::vector<U8>& expected)
         {
@@ -312,5 +369,155 @@ namespace tut
         xfer_manager.expectFileForTransfer("announced.txt");
         ensure("announced", xfer_manager.validateFileForTransfer("announced.txt"));
         ensure("used up", !xfer_manager.validateFileForTransfer("announced.txt"));
+    }
+    // --- a zero-coded packet whose expansion does not fit ----------------------------------------
+
+    // 40 tokens of 255 zeros are 10200 bytes: more than the 8192 of the receive buffer. The
+    // packet is dropped as a whole; what the buffer held at the point of the overflow is never
+    // delivered as a message (it would be the all-zero "ZcTrap").
+    template<> template<>
+    void llmessage_server_object_t::test<6>()
+    {
+        std::vector<U8> tokens;
+        for (int i = 0; i < 40; ++i)
+        {
+            tokens.push_back(0x00);
+            tokens.push_back(0xFF);
+        }
+        mSystem.queue(mHost, highPacket(ZERO_CODED, 1, tokens, 1));
+
+        LockMessageChecker checker(&mSystem);
+        ensure("an oversize packet is not a message", !mSystem.checkMessages(checker));
+
+        // the system goes on with what comes next
+        mSystem.queue(mHost, highPacket(ZERO_CODED, 1, zeroCodedPingBody(), 2));
+        ensure("the next packet is read", mSystem.checkMessages(checker));
+        ensure_equals("message", messageName(), std::string("ZcPing"));
+        ensure("body", dataIs(plainPingBody()));
+    }
+
+    // The valid packet queued behind an oversize one is read by the same call: the loop goes
+    // on with the next packet (it used to end for the frame, or to deliver the garbage).
+    template<> template<>
+    void llmessage_server_object_t::test<7>()
+    {
+        std::vector<U8> tokens;
+        for (int i = 0; i < 40; ++i)
+        {
+            tokens.push_back(0x00);
+            tokens.push_back(0xFF);
+        }
+        mSystem.queue(mHost, highPacket(ZERO_CODED, 1, tokens, 1));
+        mSystem.queue(mHost, highPacket(ZERO_CODED, 1, zeroCodedPingBody(), 2));
+
+        LockMessageChecker checker(&mSystem);
+        ensure("the valid packet is read", mSystem.checkMessages(checker));
+        ensure_equals("message", messageName(), std::string("ZcPing"));
+        ensure("body", dataIs(plainPingBody()));
+        ensure("no packet is left", !mSystem.checkMessages(checker));
+    }
+
+    // The same for the other two places where the expansion can run out of room: a token of
+    // zeros that starts near the end of the buffer (0 N), and the wrap token (0 0 N). Each is
+    // followed by two valid packets, and both are read.
+    template<> template<>
+    void llmessage_server_object_t::test<8>()
+    {
+        mSystem.queue(mHost, overflowPacket(8100, { 0x00, 0xFF }, 1));
+        mSystem.queue(mHost, highPacket(ZERO_CODED, 1, zeroCodedPingBody(), 2));
+        mSystem.queue(mHost, overflowPacket(8100, { 0x00, 0x00, 0x05 }, 3));
+        mSystem.queue(mHost, highPacket(0x00, 1, { 1, 2, 3, 4, 5, 6, 7, 8 }, 4));
+
+        LockMessageChecker checker(&mSystem);
+        ensure("first valid packet", mSystem.checkMessages(checker));
+        ensure_equals("message", messageName(), std::string("ZcPing"));
+        ensure("first body", dataIs(plainPingBody()));
+        ensure("second valid packet", mSystem.checkMessages(checker));
+        ensure_equals("message", messageName(), std::string("ZcPing"));
+        ensure("second body", dataIs({ 1, 2, 3, 4, 5, 6, 7, 8 }));
+        ensure("no packet is left", !mSystem.checkMessages(checker));
+    }
+
+    // --- RequestXfer: the VFileID branch ---------------------------------------------------------
+
+    // A VFileID is allowed while storeAssetData() holds an upload of that asset and type, and
+    // not before, not for another id or type, and not after the upload is over.
+    template<> template<>
+    void llmessage_server_object_t::test<9>()
+    {
+        LLXferManager xfer_manager;
+        LLUUID asset_id;
+        asset_id.generate();
+        LLUUID other_id;
+        other_id.generate();
+
+        ensure("no asset storage: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+
+        TestAssetStorage storage(&mSystem);
+        AssetStorageScope scope(&storage);
+
+        ensure("not queued: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+
+        storage.queueUpload(asset_id, LLAssetType::AT_NOTECARD);
+        ensure("queued: allowed", xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+        ensure("allowed for the whole upload", xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+        ensure("another id: refused", !xfer_manager.validateVFileForUpload(other_id, LLAssetType::AT_NOTECARD));
+        ensure("another type: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_GESTURE));
+        ensure("the null id: refused", !xfer_manager.validateVFileForUpload(LLUUID::null, LLAssetType::AT_NOTECARD));
+
+        storage.finishUpload(asset_id, LLAssetType::AT_NOTECARD, true);
+        ensure_equals("the callback ran", storage.mCallbacks, 1);
+        ensure_equals("with success", storage.mCallbackStatus, 0);
+        ensure("done: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+        ensure_equals("nothing is kept", storage.numUploads(), size_t(0));
+
+        // a failed upload ends it too
+        storage.queueUpload(asset_id, LLAssetType::AT_NOTECARD);
+        storage.finishUpload(asset_id, LLAssetType::AT_NOTECARD, false);
+        ensure("failed: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+
+        // deleted (the pending request is dropped)
+        storage.queueUpload(asset_id, LLAssetType::AT_NOTECARD);
+        ensure("queued again: allowed", xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+        ensure("deleted", storage.deletePendingRequest(LLAssetStorage::RT_UPLOAD, LLAssetType::AT_NOTECARD, asset_id));
+        ensure("deleted: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+
+        // the circuit is gone or the viewer shuts down
+        storage.queueUpload(asset_id, LLAssetType::AT_NOTECARD);
+        storage.queueUpload(other_id, LLAssetType::AT_GESTURE);
+        storage.abortAll();
+        ensure("aborted: refused", !xfer_manager.validateVFileForUpload(asset_id, LLAssetType::AT_NOTECARD));
+        ensure("aborted: refused too", !xfer_manager.validateVFileForUpload(other_id, LLAssetType::AT_GESTURE));
+        ensure_equals("nothing is kept after the abort", storage.numUploads(), size_t(0));
+    }
+
+    // A request for a cached asset that is not an upload in progress is refused: nothing is
+    // queued to send, whatever the asset type.
+    template<> template<>
+    void llmessage_server_object_t::test<10>()
+    {
+        LLXferManager xfer_manager;
+        TestAssetStorage storage(&mSystem);
+        AssetStorageScope scope(&storage);
+        LockMessageChecker checker(&mSystem);
+
+        LLUUID asset_id;
+        asset_id.generate();
+        const LLAssetType::EType types[] = { LLAssetType::AT_TEXTURE, LLAssetType::AT_NOTECARD, LLAssetType::AT_CLOTHING };
+        U8 packet_id = 1;
+        for (LLAssetType::EType type : types)
+        {
+            mSystem.queue(mHost, requestXferPacket(packet_id++, "", LL_PATH_NONE, asset_id, static_cast<S16>(type)));
+            ensure("request is valid", mSystem.checkMessages(checker));
+            xfer_manager.processFileRequest(&mSystem, nullptr);
+            ensure("a vfile that is no upload is refused", xfer_manager.mSendList.empty());
+        }
+
+        // an upload of the same id and another type does not open the other types
+        storage.queueUpload(asset_id, LLAssetType::AT_NOTECARD);
+        mSystem.queue(mHost, requestXferPacket(packet_id++, "", LL_PATH_NONE, asset_id, static_cast<S16>(LLAssetType::AT_TEXTURE)));
+        ensure("request is valid", mSystem.checkMessages(checker));
+        xfer_manager.processFileRequest(&mSystem, nullptr);
+        ensure("another type is refused", xfer_manager.mSendList.empty());
     }
 }

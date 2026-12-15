@@ -700,6 +700,11 @@ bool LLXferManager::validateFileForTransfer(const std::string& filename)
     return find_and_remove(mExpectedTransfers, filename);
 }
 
+bool LLXferManager::validateVFileForUpload(const LLUUID& asset_id, LLAssetType::EType type)
+{
+    return gAssetStorage && gAssetStorage->isUploadPending(type, asset_id);
+}
+
 /* Present in fireengine, not used by viewer
 void LLXferManager::expectVFileForRequest(const std::string& filename)
 {
@@ -807,6 +812,13 @@ void LLXferManager::processFileRequest (LLMessageSystem *mesgsys, void ** /*user
         {
             LL_WARNS("Xfer") << "Invalid type for xfer request: " << uuid << ":"
                     << type_s16 << " to " << mesgsys->getSender() << LL_ENDL;
+            return;
+        }
+
+        if (!validateVFileForUpload(uuid, type))
+        {
+            LL_WARNS("Xfer") << "SECURITY: Unapproved vfile " << uuid << ":" << LLAssetType::lookup(type)
+                    << " requested by " << mesgsys->getSender() << ", not an upload in progress" << LL_ENDL;
             return;
         }
 

@@ -90,6 +90,9 @@
 static const F32Seconds CIRCUIT_DUMP_TIMEOUT(30.f);
 static const S32 TRUST_TIME_WINDOW = 3;
 
+// zeroCodeExpand() returns this when the expansion does not fit mEncodedRecvBuffer.
+static constexpr S32 ZERO_CODE_OVERFLOW = -1;
+
 // *NOTE: This needs to be moved into a seperate file so that it never gets
 // included in the viewer.  30 Sep 2002 mark
 // *NOTE: I don't think it's important that the messgage system tracks
@@ -569,6 +572,15 @@ bool LLMessageSystem::checkMessages(LockMessageChecker&, S64 frame_count )
 
             // process the message as normal
             mIncomingCompressedSize = zeroCodeExpand(&buffer, &receive_size);
+            if (mIncomingCompressedSize == ZERO_CODE_OVERFLOW)
+            {
+                // The expansion does not fit the receive buffer: nothing of this packet is
+                // read. Go on with the next queued packet (receive_size is still the size
+                // of this one, so the loop does not stop).
+                mIncomingCompressedSize = 0;
+                valid_packet = false;
+                continue;
+            }
             U32 packet_id;
             memcpy(&packet_id, &buffer[1], sizeof(packet_id));
             mCurrentRecvPacketID = ntohl(packet_id);
@@ -2157,6 +2169,10 @@ void LLMessageSystem::processAssignCircuitCode(LLMessageSystem* msg, void**)
 // static
 void LLMessageSystem::processAddCircuitCode(LLMessageSystem* msg, void**)
 {
+    // A server message: the viewer sends UseCircuitCode and never receives these two. The warning
+    // (once per session) is the evidence for the dead-code pass if one ever arrives.
+    LL_WARNS_ONCE("Messaging") << "AddCircuitCode received from " << msg->getSender()
+        << ": a server message, not expected by a viewer" << LL_ENDL;
     U32 code;
     msg->getU32Fast(_PREHASH_CircuitCode, _PREHASH_Code, code);
     LLUUID session_id;
@@ -2201,6 +2217,9 @@ bool LLMessageSystem::addCircuitCode(U32 code, const LLUUID& session_id)
 void LLMessageSystem::processUseCircuitCode(LLMessageSystem* msg,
                                             void** user)
 {
+    LL_WARNS_ONCE("Messaging") << "UseCircuitCode received from " << msg->getSender()
+        << ": a server message, not expected by a viewer" << LL_ENDL;
+
     U32 circuit_code_in;
     msg->getU32Fast(_PREHASH_CircuitCode, _PREHASH_Code, circuit_code_in);
 
@@ -3174,6 +3193,7 @@ S32 LLMessageSystem::zeroCodeExpand(U8** data, S32* data_size)
 
     U8 *inptr = (U8 *)*data;
     U8 *outptr = (U8 *)mEncodedRecvBuffer;
+    U8 *const outend = mEncodedRecvBuffer + MAX_BUFFER_SIZE;
 
 // skip the packet id field
 
@@ -3188,28 +3208,35 @@ S32 LLMessageSystem::zeroCodeExpand(U8** data, S32* data_size)
 // sequential zero bytes are encoded as 0 [U8 count]
 // with 0 0 [count] representing wrap (>256 zeroes)
 
+    // Every write is checked against the end of the buffer first. An expansion that does not
+    // fit is dropped as a whole (the caller skips the packet), never cut and read as a message.
+    // The exception callback is as before (the viewer's, set in llstartup.cpp, treats the packet as
+    // mangled network data, as it does for a packet that is too short): only what the receive loop
+    // does with the packet changes.
+    auto overflow = [this]()
+    {
+        LL_WARNS_ONCE("Messaging") << "zero-coded packet does not fit the receive buffer after expansion, dropped"
+            " (this warning is logged once per session)" << LL_ENDL;
+        callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE);
+        return ZERO_CODE_OVERFLOW;
+    };
+
     while (count--)
     {
-        if (outptr > (&mEncodedRecvBuffer[MAX_BUFFER_SIZE-1]))
+        if (outptr >= outend)
         {
-            LL_WARNS("Messaging") << "attempt to write past reasonable encoded buffer size 1" << LL_ENDL;
-            callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE);
-            outptr = mEncodedRecvBuffer;
-            break;
+            return overflow();
         }
         if (!((*outptr++ = *inptr++)))
         {
             while (((count--)) && (!(*inptr)))
             {
-                *outptr++ = *inptr++;
-                if (outptr > (&mEncodedRecvBuffer[MAX_BUFFER_SIZE-256]))
+                // a further zero byte stands for 256 zeros: itself and 255 more
+                if (outend - outptr < 256)
                 {
-                    LL_WARNS("Messaging") << "attempt to write past reasonable encoded buffer size 2" << LL_ENDL;
-                    callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE);
-                    outptr = mEncodedRecvBuffer;
-                    count = -1;
-                    break;
+                    return overflow();
                 }
+                *outptr++ = *inptr++;
                 memset(outptr,0,255);
                 outptr += 255;
             }
@@ -3221,11 +3248,9 @@ S32 LLMessageSystem::zeroCodeExpand(U8** data, S32* data_size)
 
             else
             {
-                if (outptr > (&mEncodedRecvBuffer[MAX_BUFFER_SIZE-(*inptr)]))
+                if (outend - outptr < (*inptr) - 1)
                 {
-                    LL_WARNS("Messaging") << "attempt to write past reasonable encoded buffer size 3" << LL_ENDL;
-                    callExceptionFunc(MX_WROTE_PAST_BUFFER_SIZE);
-                    outptr = mEncodedRecvBuffer;
+                    return overflow();
                 }
                 memset(outptr,0,(*inptr) - 1);
                 outptr += ((*inptr) - 1);
