@@ -1413,6 +1413,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     Pose lamp_pose;
     // the lamp's sizing inputs, read once per lamp with its geometry (every cell of a lamp shares them: the grid is the lamp's)
     F32 lamp_far_clip = 0.f;
+    F32 lamp_dist = 0.f;
     float lamp_origin[3] = {};
     float lamp_fwd[3] = {};
     double lamp_tan_w = 0.0;
@@ -1435,6 +1436,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 {
                     lamp_pose = light_pose(lamp_g, rec.drawable);
                     lamp_far_clip = lamp_g.dist + lamp_g.radius * 1.5f; // spot_matrices' far plane
+                    lamp_dist = camera_distance(rec.drawable, cam_origin, lamp_g.radius);
                     // the lamp's axial direction and the cell's wider axis: the camera's sizing input below
                     LLVector3 fwd(0.f, 0.f, -1.f);
                     fwd *= lamp_g.rot;
@@ -1465,11 +1467,12 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.volumePose = rec.curPose;
                 rec.volumeValid = true;
             }
-            // Size every cell of a lamp from the lamp's own reach and cone alone (never from camera distance),
-            // so sibling cells always share the exact same resolution and shadow definition never shifts with the camera.
+            // Size every cell of a lamp uniformly using the lamp's distance to the camera (never per-cell distance),
+            // so sibling cells always share the exact same resolution while distant lamps across the sim scale down
+            // instead of forcing the atlas to downgrade nearby indoor lamps.
             rec.cellDist = pyramidDistance(rec.core, cam_point);
             const double lamp_w_ref = std::min(1.5 * double(g.radius), kRefMaxM);
-            rec.hyst.update(cellWanted(lamp_tan_w, lamp_w_ref, 0.0, rec.grid.guard()), now_s);
+            rec.hyst.update(cellWanted(lamp_tan_w, lamp_w_ref, double(lamp_dist), rec.grid.guard()), now_s);
             rec.base = rec.hyst.size();
             if (rec.grid.cells())
             {
