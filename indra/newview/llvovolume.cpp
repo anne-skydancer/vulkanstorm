@@ -6701,6 +6701,10 @@ struct CompareBatchBreaker
         {
             return lte->getFullbright() < rte->getFullbright();
         }
+        else if (lte->getGLTFRenderMaterial() != rte->getGLTFRenderMaterial())
+        {
+            return lte->getGLTFRenderMaterial() < rte->getGLTFRenderMaterial();
+        }
         else if (lte->getMaterialID() != rte->getMaterialID())
         {
             return lte->getMaterialID() < rte->getMaterialID();

@@ -757,7 +757,7 @@ static const std::string vb_type_name[] =
     "TYPE_WEIGHT",
     "TYPE_WEIGHT4",
     "TYPE_CLOTHWEIGHT",
-    "TYPE_JOINT"
+    "TYPE_JOINT",
     "TYPE_TEXTURE_INDEX",
     "TYPE_MAX",
     "TYPE_INDEX",
@@ -1472,7 +1472,7 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
             {
                 //LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("glBufferSubData block");
                 //LL_PROFILE_GPU_ZONE("glBufferSubData");
-                U32 tend = llmin(i + block_size, end);
+                U32 tend = llmin(i + block_size - 1, end);
                 U32 size = tend - i + 1;
                 glBufferSubData(target, i, size, (U8*) data + (i-start));
             }
@@ -1779,6 +1779,7 @@ void LLVertexBuffer::setBuffer()
         sGLRenderBuffer = mGLBuffer;
 
         setupVertexBuffer();
+        sLastMask = data_mask;
     }
     else if (sLastMask != data_mask)
     {

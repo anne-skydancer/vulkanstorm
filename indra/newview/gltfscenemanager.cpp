@@ -859,8 +859,6 @@ void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, Textu
 
     if (channel > -1)
     {
-        glActiveTexture(GL_TEXTURE0 + channel);
-
         if (info.mIndex != INVALID_INDEX)
         {
             Texture& texture = asset.mTextures[info.mIndex];
@@ -869,7 +867,7 @@ void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, Textu
             if (tex)
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_GLTF("gl bind texture");
-                glBindTexture(GL_TEXTURE_2D, tex->getTexName());
+                gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, tex->getTexName());
 
                 if (channel != -1 && texture.mSampler != -1)
                 { // set sampler state
@@ -890,12 +888,12 @@ void GLTFSceneManager::bindTexture(Asset& asset, TextureType texture_type, Textu
             }
             else
             {
-                glBindTexture(GL_TEXTURE_2D, fallback->getTexName());
+                gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, fallback->getTexName());
             }
         }
         else
         {
-            glBindTexture(GL_TEXTURE_2D, fallback->getTexName());
+            gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE, fallback->getTexName());
         }
     }
 }
