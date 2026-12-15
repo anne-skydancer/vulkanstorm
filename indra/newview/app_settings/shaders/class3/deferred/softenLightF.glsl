@@ -232,16 +232,26 @@ vec3 sampleShadowTransCascade(sampler2D map, mat4 mat, vec3 pos)
     {
         return vec3(1.0);
     }
-    vec2 texel = 0.75 / vec2(textureSize(map, 0));
-    vec2 offs[4] = vec2[4](vec2(texel.x, 0.0), vec2(-texel.x, 0.0), vec2(0.0, texel.y), vec2(0.0, -texel.y));
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < 4; ++i)
-    {
-        vec4 t = texture(map, c.xy + offs[i]);
-        float behind = smoothstep(t.a + 0.0002, t.a + 0.0010, c.z);
-        sum += mix(vec3(1.0), t.rgb, behind);
-    }
-    return sum * 0.25;
+    // Depth-aware bilinear Beer-Lambert transmittance lookup: test each of the 2x2 texels'
+    // exact un-interpolated depth (t.a) individually BEFORE bilinear blending so GL_LINEAR
+    // never averages blocker depth with 1.0 (eliminating bright silhouette halos on leaves).
+    ivec2 sz = textureSize(map, 0);
+    vec2 t = c.xy * vec2(sz) - 0.5;
+    ivec2 b = ivec2(floor(t));
+    vec2 f = clamp(t - vec2(b), vec2(0.0), vec2(1.0));
+    ivec2 hi = sz - ivec2(1);
+
+    vec4 t00 = texelFetch(map, clamp(b,               ivec2(0), hi), 0);
+    vec4 t10 = texelFetch(map, clamp(b + ivec2(1, 0), ivec2(0), hi), 0);
+    vec4 t01 = texelFetch(map, clamp(b + ivec2(0, 1), ivec2(0), hi), 0);
+    vec4 t11 = texelFetch(map, clamp(b + ivec2(1, 1), ivec2(0), hi), 0);
+
+    vec3 c00 = mix(vec3(1.0), t00.rgb, smoothstep(t00.a + 0.0003, t00.a + 0.0012, c.z));
+    vec3 c10 = mix(vec3(1.0), t10.rgb, smoothstep(t10.a + 0.0003, t10.a + 0.0012, c.z));
+    vec3 c01 = mix(vec3(1.0), t01.rgb, smoothstep(t01.a + 0.0003, t01.a + 0.0012, c.z));
+    vec3 c11 = mix(vec3(1.0), t11.rgb, smoothstep(t11.a + 0.0003, t11.a + 0.0012, c.z));
+
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
 
 vec3 sampleShadowTransmittance(vec3 pos)

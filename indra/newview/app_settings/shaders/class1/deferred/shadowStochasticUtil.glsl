@@ -27,13 +27,13 @@
 #define ST_RAYS 8
 #define ST_GOLDEN 2.39996323
 #define ST_STEPS_MAX 8
-#define ST_SUN_KERNEL_MIN 1.5      // map texels: receiver-level Vogel-disc floor so close blockers and diagonal edges filter smoothly without texel stair-stepping
+#define ST_SUN_KERNEL_MIN 1.0      // map texels: receiver-level Vogel-disc floor so close blockers and terminators filter smoothly without leaping past contact corners or thin walls
 // the projectors' filtered lookup (sampleProjectorShadow)
 #define ST_SPOT_RADIUS_MAX_M 0.045 // metres at the receiver: the largest radius of the search and of the filter
 #define ST_SPOT_KERNEL_TEXELS_MAX 12.0 // texels: the same radius never exceeds this, so the fixed gathers keep covering the disc (kCellGuard in llprojectorshadowpool.h must stay >= this + 2: static_assert there)
 #define ST_SPOT_SEARCH 12          // rotated gathers of the blocker search
 #define ST_SPOT_TAPS 32            // rotated bilinear gathers of the filter (penumbra pixels only)
-#define ST_SPOT_KERNEL_MIN 1.5     // map texels: Nyquist-matched PCF floor (matches ST_SUN_KERNEL_MIN) to smooth texel teeth without blurring contact
+#define ST_SPOT_KERNEL_MIN 1.0     // map texels: tight PCF floor for crisp contact shadows without leaking past thin walls or leaf edges
 #define ST_SPOT_PLANE_SLOPE 8.0    // texels of depth per texel of offset the receiver plane may lower a tap's reference by
 
 uniform sampler2D shadowMap0; // plain depth: the method sets the maps' compare mode off
@@ -614,8 +614,9 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
     float ndotl_g = dot(ng, light_dir);
     float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
-    vec3 pos = pos_px + ng * (max(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008) * sin_theta * lit_g)
-                      + light_dir * (min(max(1.5 * texel_m, 0.015), 0.03) * (1.0 - lit_g));
+    float term_g = smoothstep(-0.15, 0.05, ndotl_g) * (1.0 - lit_g);
+    vec3 pos = pos_px + ng * (clamp(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008, 0.025) * sin_theta * lit_g)
+                      + light_dir * (clamp(0.75 * texel_m, 0.008, 0.02) * term_g);
 
     vec3 lp = (proj_shadow_matrix * vec4(pos, 1.0)).xyz;
     vec3 fp;
@@ -703,8 +704,9 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec3 ng = shadowReceiverGeometry(pos_screen, pos_px, norm, light_dir, sin_theta);
     float ndotl_g = dot(ng, light_dir);
     float lit_g = smoothstep(-0.05, 0.25, ndotl_g);
-    pos = pos_px + ng * (max(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008) * sin_theta * lit_g)
-                 + light_dir * (min(max(1.5 * texel_m, 0.015), 0.03) * (1.0 - lit_g));
+    float term_g = smoothstep(-0.15, 0.05, ndotl_g) * (1.0 - lit_g);
+    pos = pos_px + ng * (clamp(SHADOW_NORMAL_OFFSET_TEXELS * texel_m, 0.008, 0.025) * sin_theta * lit_g)
+                 + light_dir * (clamp(0.75 * texel_m, 0.008, 0.02) * term_g);
     vec4 s0 = m * vec4(pos, 1.0);
     if (s0.w <= 0.0 || any(greaterThan(abs(s0.xyz / s0.w - 0.5), vec3(0.5))))
     {

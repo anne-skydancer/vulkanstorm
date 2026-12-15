@@ -7805,7 +7805,7 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
     {
         gGL.flush();
         gGL.setColorMask(true, true);
-        glDepthMask(GL_FALSE);
+        LLGLDepthTest trans_depth(GL_TRUE, GL_FALSE, GL_LEQUAL); // allow alpha>=0.98 cores written in Pass 1 to write (0,0,0,z) without a bright seam
         LLGLDisable cull(GL_CULL_FACE); // single-sided sheer curtains and frosted lamp shades attenuate from both sides
         LLGLEnable blend(GL_BLEND);
         glBlendEquationSeparate(GL_FUNC_ADD, GL_MIN);
@@ -7866,7 +7866,6 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
         gGL.flush();
         glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_TRUE);
         gGL.setColorMask(false, false);
     }
     // </Vulkanstorm>

@@ -22,14 +22,15 @@ void main()
     alpha *= vertex_color.a;
     albedo *= vertex_color.rgb;
 #endif
-    // Only translucent fragments (0.02 < alpha < 0.98) contribute to the RGBA16 transmittance map;
-    // opaque fragments (>= 0.98) write to the opaque shadow depth buffer in Pass 1.
-    if (alpha <= 0.02 || alpha >= 0.98)
+    // Discard fully transparent fragments; keep opaque cores (>= 0.98) writing (0, 0, 0, z)
+    // and smoothly fade transmittance to 0 over [0.80, 0.98] so alpha-blended leaf edges
+    // never leave a bright seam or halo at the opaque/translucent boundary.
+    if (alpha <= 0.02)
     {
         discard;
     }
     vec3 lin = pow(clamp(albedo, vec3(0.0), vec3(1.0)), vec3(2.2));
     vec3 absorb = (vec3(1.0) - lin) * 2.4 + vec3(0.35);
-    vec3 trans = exp(-alpha * absorb);
+    vec3 trans = exp(-alpha * absorb) * (1.0 - smoothstep(0.80, 0.98, alpha));
     frag_color = vec4(trans, gl_FragCoord.z);
 }
