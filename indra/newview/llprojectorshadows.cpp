@@ -1436,7 +1436,9 @@ void LLProjectorShadows::update(LLCamera& camera)
                 {
                     lamp_pose = light_pose(lamp_g, rec.drawable);
                     lamp_far_clip = lamp_g.dist + lamp_g.radius * 1.5f; // spot_matrices' far plane
-                    lamp_dist = camera_distance(rec.drawable, cam_origin, lamp_g.radius);
+                    // Distance from the camera to the lamp origin (with a 3 m full-detail halo) rather than subtracting
+                    // the full light radius, so wide-radius lamps in other rooms scale down and leave atlas budget for the room you are in.
+                    lamp_dist = llmax(0.f, (lamp_g.origin - cam_origin).magVec() - 3.0f);
                     // the lamp's axial direction and the cell's wider axis: the camera's sizing input below
                     LLVector3 fwd(0.f, 0.f, -1.f);
                     fwd *= lamp_g.rot;

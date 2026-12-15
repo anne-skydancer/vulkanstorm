@@ -431,7 +431,7 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     float r = max(rs.x, rs.y);
     bool edge = any(lessThan(tc - r, vec2(1.0))) || any(greaterThan(tc + r, res - 2.0));
     mat2 rot = stSpotRot();
-    float z_near = 0.0; // nearest blocker depth: contact hardening
+    float z_sum = 0.0; // bilinearly weighted average blocker depth: smooth penumbra without 12-tap max scalloping
     float w_blk = 0.0;
     float w_tot = 0.0;
     vec2 inv_rs = rs / res;
@@ -445,8 +445,7 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
         vec4 blk = vec4(lessThan(z, ref));
         w_blk += dot(blk, bw);
         w_tot += 1.0;
-        vec4 bz = blk * z;
-        z_near = max(z_near, max(max(bz.x, bz.y), max(bz.z, bz.w)));
+        z_sum += dot(blk * bw, z);
     }
     if (w_blk <= 1.0e-4)
     {
@@ -456,7 +455,8 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     {
         return 0.0; // the umbra: the filter's disc lies inside the search's
     }
-    vec2 rf = clamp(pen * max(c.z - z_near, 0.0), vec2(ST_SPOT_KERNEL_MIN), kmax);
+    float z_avg = z_sum / w_blk;
+    vec2 rf = clamp(pen * max(c.z - z_avg, 0.0), vec2(ST_SPOT_KERNEL_MIN), kmax);
     return stSpotPCF(tile, c, g, z_bias, rp_max, rf, edge, rot);
 }
 // <G1-END>
