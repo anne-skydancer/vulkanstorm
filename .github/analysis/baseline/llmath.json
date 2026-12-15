@@ -19,7 +19,7 @@
    "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvector4a.cpp": 8,
    "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvector4a.h": 4,
    "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvector4a.inl": 12,
-   "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvolume.cpp": 77,
+   "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvolume.cpp": 74,
    "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvolume.h": 2,
    "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvolumemgr.cpp": 1,
    "clang-tidy|cppcoreguidelines-pro-type-member-init|indra/llmath/llvolumeoctree.cpp": 12,
