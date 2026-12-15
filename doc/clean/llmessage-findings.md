@@ -385,7 +385,7 @@ Which viewer actions still use the UDP xfer upload (those call `storeAssetData`;
 
 I cannot tell from this repository whether Second Life simulators still take `AssetUploadRequest` for these: the
 wearable and baked-texture paths are the ones the viewer has no other way to do, so they are the likeliest to be live.
-The owner's check: **edit and save a wearable** (Avatar > Appearance > Edit outfit, change a shirt colour, Save, or create a
+The owner's in-world check (from a CI build) also covers login, teleport and region crossing. For the xfer path: **edit and save a wearable** (Avatar > Appearance > Edit outfit, change a shirt colour, Save, or create a
 new item). The log then has `starting vfile transfer: <id>,<type> to <simulator>` (from `processFileRequest`, "Xfer"
 tag) and no `SECURITY: Unapproved vfile`. If the line is absent and the wearable saved, the simulator took the data in the
 first packet and the xfer branch was not exercised; then set `UploadBakedTexOld` to TRUE and change outfit (a baked
@@ -420,7 +420,7 @@ partial size. Findings:
 
 Change. `zeroCodeExpand` returns -1 for an expansion that does not fit (nothing of it is used), and `checkMessages`
 drops that packet and goes on with the next queued one: no partial or garbage size, no message of zeros. The warning is
-logged with `LL_WARNS_ONCE`: once per distinct text, then again at the 10th, 50th and every 100th, so a sender cannot flood the log (the text is constant, so the table of texts does not grow). The room is exact: the old checks left 255
+logged with `LL_WARNS_ONCE`: the first time, then the 10th, 50th and every 100th, so a sender cannot flood the log (the text is constant, so the table of texts does not grow). The room is exact: the old checks left 255
 bytes of the buffer unused after a token of zeros, an expansion that fills the buffer is now read. The documentation
 comment of the zero-code format in `message.h` said `0 N` stands for N+1 zeros; the code reads and writes N zeros (the
 encoder in `lltemplatemessagebuilder.cpp` writes `0 N` for N from 1 to 255), and the comment is corrected.
