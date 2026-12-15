@@ -1727,6 +1727,13 @@ void LLProjectorShadows::update(LLCamera& camera)
     }
     const bool alone = ledger.untouched() && only_own;
     const F32 dynamic_share = dynamicShareMs(!static_items.empty(), kFrameCapMs); // the whole cap when no static tile waits
+    // <Vulkanstorm> Cap own-avatar projector updates in dense multi-lamp venues so overlapping wide lamps
+    // cannot trigger 100+ renderShadow() calls/frame; always allow at least 1 own tile and round-robin by age.
+    constexpr U32 kOwnAvatarMaxTiles = 4u;
+    constexpr F32 kOwnAvatarCapMs = 2.0f;
+    U32 own_count = 0u;
+    F32 own_budget_ms = 0.f;
+    // </Vulkanstorm>
     std::set<U32> ran_fixed;
     auto run = [&](const std::vector<U32>& packed, bool dynamic) {
         F32 own_ms = 0.f;
@@ -1734,7 +1741,11 @@ void LLProjectorShadows::update(LLCamera& camera)
         for (U32 pk : packed)
         {
             const U32 key = unpackKey(pk);
-            const bool own = dynamic && own_faces.count(key) > 0; // the own avatar's face: exempt from the caps, drawn every frame
+            const bool own = dynamic && own_faces.count(key) > 0; // the own avatar's face: prioritized up to kOwnAvatarCapMs / kOwnAvatarMaxTiles
+            if (own && own_count > 0u && (own_count >= kOwnAvatarMaxTiles || own_budget_ms >= kOwnAvatarCapMs))
+            {
+                continue;
+            }
             if (!mayRunPick(ledger.left(kFrameCapMs), dynamic, first_pick, alone, own) || (!first_pick && dynamic && !own && own_ms >= dynamic_share))
             {
                 break;
@@ -1755,7 +1766,13 @@ void LLProjectorShadows::update(LLCamera& camera)
                         ran_fixed.insert(key);
                     }
                 }
-                own_ms += mLastFrameRenderMs - before;
+                const F32 elapsed = mLastFrameRenderMs - before;
+                own_ms += elapsed;
+                if (own)
+                {
+                    ++own_count;
+                    own_budget_ms += elapsed;
+                }
                 first_pick = false;
             }
         }
@@ -1793,17 +1810,44 @@ void LLProjectorShadows::update(LLCamera& camera)
             }
         }
     }
-    // Keep the avatar layer fluid even when static tiles wait behind dirty boxes or a pending resize.
-    for (U32 key : avatar_static_own)
+    // Keep the avatar layer fluid even when static tiles wait behind dirty boxes or a pending resize,
+    // round-robining oldest-drawn / nearest tiles within the shared own-avatar frame cap.
+    if (!avatar_static_own.empty() && (own_count == 0u || (own_count < kOwnAvatarMaxTiles && own_budget_ms < kOwnAvatarCapMs)))
     {
-        if (ran_fixed.count(key))
+        struct OwnStaticEntry { U32 layer_frame; F32 cam_dist; U32 key; };
+        std::vector<OwnStaticEntry> own_static_order;
+        own_static_order.reserve(avatar_static_own.size());
+        for (U32 key : avatar_static_own)
         {
-            continue;
+            if (ran_fixed.count(key))
+            {
+                continue;
+            }
+            auto it = mRecords.find(key);
+            if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
+            {
+                own_static_order.push_back({ it->second.layerFrame, it->second.camDist, key });
+            }
         }
-        auto it = mRecords.find(key);
-        if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
+        std::sort(own_static_order.begin(), own_static_order.end(),
+                  [](const OwnStaticEntry& a, const OwnStaticEntry& b) {
+                      if (a.layer_frame != b.layer_frame) return a.layer_frame < b.layer_frame;
+                      return a.cam_dist < b.cam_dist;
+                  });
+        for (const OwnStaticEntry& e : own_static_order)
         {
-            renderLayer(it->second);
+            if (own_count > 0u && (own_count >= kOwnAvatarMaxTiles || own_budget_ms >= kOwnAvatarCapMs))
+            {
+                break;
+            }
+            auto it = mRecords.find(e.key);
+            if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
+            {
+                const F32 before = mLastFrameRenderMs;
+                renderLayer(it->second);
+                ++own_count;
+                own_budget_ms += mLastFrameRenderMs - before;
+            }
         }
     }
     for (U32 key : avatar_static_other)

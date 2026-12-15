@@ -144,9 +144,9 @@ float cv_density_g(vec3 p, int b, bool full, out float ng)
     vec4 n = cv_base_noise(q, b);
     ng = n.g;
 
-    // Macro Perlin-Worley cloud lobes
+    // Macro Perlin-Worley cloud lobes (full [0, 1] dynamic range so clear sky gaps stay open)
     float low_fbm = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
-    float macro = clamp(cv_remap(n.r, low_fbm - 1.0, 1.0, 0.0, 1.0), 0.0, 1.0);
+    float macro = clamp(cv_remap(n.r, (1.0 - low_fbm) * 0.45, 1.0, 0.0, 1.0), 0.0, 1.0);
 
     // Undulating base and top so grazing rays never hit flat horizontal planes
     float thick = mix(mix(0.30, 1.0, clamp(n.g * 1.5, 0.0, 1.0)), 1.0, t);
@@ -156,7 +156,9 @@ float cv_density_g(vec3 p, int b, bool full, out float ng)
     // 3D dimensional profile: parabolic dome spread + aspect-coupled rounded height profile
     float h_grad = cv_height_grad(hv / thick, t, ch == 0 ? w.a : 0.5, anvil, cover);
     float spread = mix(1.0, mix(1.0, 0.72, hf * hf), t) + anvil * smoothstep(0.72, 0.92, hf) * 0.95;
-    float cov = clamp(mix(cover * 0.88 * spread, 1.0, sheet), 0.0, 1.0);
+    // Respect the creator's weather map & Cloud Coverage slider; only close gaps into a sheet on truly overcast skies
+    float sheet_fill = smoothstep(0.45, 1.0, sheet);
+    float cov = clamp(mix(cover * 0.85 * spread, max(cover, 0.85), sheet_fill), 0.0, 1.0);
 
     float shaped = macro * h_grad * mix(mix(0.48, 1.0, clamp(n.g * 1.8, 0.0, 1.0)), 1.0, t);
     float dp = clamp(cv_remap(shaped, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
@@ -347,8 +349,10 @@ vec3 cv_shade_sample(int b, vec3 p, float dens, float ng, int lsteps, float ct, 
     float belly_mod = mix(0.70, 1.15, clamp(ng * 1.5, 0.0, 1.0));
     vec3 ground_bounce = amb_col * (0.20 * (1.0 - hf) * belly_mod * L.z);
 
-    vec3 direct_rad = sun_col * (cv_gain.x * scatter * 4.0 * CV_PI * powder_eff * sheet_sun);
-    vec3 ambient_rad = amb_col * (cv_gain.y * mix(0.28, 1.0, hf) * sky_vis) + ground_bounce;
+    // Normalize 4-octave Wrenninge sum (1 + 0.52 + 0.2704 + 0.1406 = 1.931) so sunlit clouds match
+    // the creator's Cloud Color / Sun Color exposure instead of clipping to flat white at midday.
+    vec3 direct_rad = sun_col * (cv_gain.x * (scatter * 0.52) * 4.0 * CV_PI * powder_eff * sheet_sun);
+    vec3 ambient_rad = amb_col * (cv_gain.y * mix(0.24, 0.88, hf) * sky_vis) + ground_bounce;
 
     // Sheet thickness shading for overcast stratus
     float sheet_shade = mix(mix(0.32, 0.92, clamp(ng * 1.8, 0.0, 1.0)), 1.0, L.z);
