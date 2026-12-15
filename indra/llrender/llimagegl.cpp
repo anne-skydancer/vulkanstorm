@@ -1248,6 +1248,21 @@ bool LLImageGL::setSubImage(const U8* datap, S32 data_width, S32 data_height, S3
         if (!res) LL_ERRS() << "LLImageGL::setSubImage(): bindTexture failed" << LL_ENDL;
         stop_glerror();
 
+        // In OpenGL Core profile, GL_ALPHA / GL_LUMINANCE / GL_LUMINANCE_ALPHA are removed;
+        // setManualImage() allocated the texture as GL_R8 / GL_RG8 with swizzle, so match pixformat here.
+        U32 sub_pixformat = mFormatPrimary;
+        if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= CONVERSION_SCRATCH_BUFFER_GL_VERSION)
+        {
+            if (sub_pixformat == GL_ALPHA || sub_pixformat == GL_LUMINANCE)
+            {
+                sub_pixformat = GL_RED;
+            }
+            else if (sub_pixformat == GL_LUMINANCE_ALPHA)
+            {
+                sub_pixformat = GL_RG;
+            }
+        }
+
         const bool use_sub_image = should_stagger_image_set(isCompressed());
         if (!use_sub_image)
         {
@@ -1255,11 +1270,11 @@ bool LLImageGL::setSubImage(const U8* datap, S32 data_width, S32 data_height, S3
             // setManualImage? Maybe because it only gets called with the
             // dimensions of the full image?  Or because the image is never
             // compressed?
-            glTexSubImage2D(mTarget, 0, x_pos, y_pos, width, height, mFormatPrimary, mFormatType, sub_datap);
+            glTexSubImage2D(mTarget, 0, x_pos, y_pos, width, height, sub_pixformat, mFormatType, sub_datap);
         }
         else
         {
-            sub_image_lines(mTarget, 0, x_pos, y_pos, width, height, mFormatPrimary, mFormatType, sub_datap, data_width);
+            sub_image_lines(mTarget, 0, x_pos, y_pos, width, height, sub_pixformat, mFormatType, sub_datap, data_width);
         }
         gGL.getTexUnit(0)->disable();
         stop_glerror();
@@ -1371,26 +1386,28 @@ void LLImageGL::setManualImage(U32 target, S32 miplevel, S32 intformat, S32 widt
         LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
         if (gGLManager.mGLVersion >= CONVERSION_SCRATCH_BUFFER_GL_VERSION)
         {
+            const GLenum swizzle_target = (target >= GL_TEXTURE_CUBE_MAP_POSITIVE_X && target <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z)
+                                          ? GL_TEXTURE_CUBE_MAP : target;
             if (pixformat == GL_ALPHA)
-            { //GL_ALPHA is deprecated, convert to RGBA
+            { //GL_ALPHA is deprecated, convert to R8 + swizzle
                 const GLint mask[] = { GL_ZERO, GL_ZERO, GL_ZERO, GL_RED };
-                glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
+                glTexParameteriv(swizzle_target, GL_TEXTURE_SWIZZLE_RGBA, mask);
                 pixformat = GL_RED;
                 intformat = GL_R8;
             }
 
             if (pixformat == GL_LUMINANCE)
-            { //GL_LUMINANCE is deprecated, convert to GL_RGBA
+            { //GL_LUMINANCE is deprecated, convert to R8 + swizzle
                 const GLint mask[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
-                glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
+                glTexParameteriv(swizzle_target, GL_TEXTURE_SWIZZLE_RGBA, mask);
                 pixformat = GL_RED;
                 intformat = GL_R8;
             }
 
             if (pixformat == GL_LUMINANCE_ALPHA)
-            { //GL_LUMINANCE_ALPHA is deprecated, convert to RGBA
+            { //GL_LUMINANCE_ALPHA is deprecated, convert to RG8 + swizzle
                 const GLint mask[] = { GL_RED, GL_RED, GL_RED, GL_GREEN };
-                glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
+                glTexParameteriv(swizzle_target, GL_TEXTURE_SWIZZLE_RGBA, mask);
                 pixformat = GL_RG;
                 intformat = GL_RG8;
             }
