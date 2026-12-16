@@ -140,12 +140,14 @@ bool LLClusteredLighting::init()
         if (vs) glDeleteShader(vs);
         if (fs) glDeleteShader(fs);
         release();
+        mAttempted = true; // release() clears the latch; a failed set-up is tried once, not every frame
         return false;
     }
     mLightingProg = link_program(vs, fs, "clusteredPointLight");
     if (!mLightingProg)
     {
         release();
+        mAttempted = true; // release() clears the latch; a failed set-up is tried once, not every frame
         return false;
     }
 
@@ -189,6 +191,7 @@ bool LLClusteredLighting::init()
     {
         LL_WARNS("Shader") << "LLClusteredLighting: persistent buffer mapping failed; falling back to legacy point-light path." << LL_ENDL;
         release();
+        mAttempted = true; // release() clears the latch; a failed set-up is tried once, not every frame
         return false;
     }
 
