@@ -2773,7 +2773,7 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
     }
 
     LL_DEBUGS() << "Using font list: " << LL_ENDL;
-    for (std::vector<std::string>::iterator it = rtns.begin();
+    for (auto it = rtns.begin();
          it != rtns.end();
          ++it)
     {
