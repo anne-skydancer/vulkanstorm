@@ -49,93 +49,93 @@
 class LLWindowSDL : public LLWindow
 {
 public:
-    /*virtual*/ void show();
-    /*virtual*/ void hide();
-    /*virtual*/ void close();
-    /*virtual*/ bool getVisible();
-    /*virtual*/ bool getMinimized();
-    /*virtual*/ bool getMaximized();
-    /*virtual*/ bool maximize();
-    /*virtual*/ void minimize();
-    /*virtual*/ void restore();
+    /*virtual*/ void show() override;
+    /*virtual*/ void hide() override;
+    /*virtual*/ void close() override;
+    /*virtual*/ bool getVisible() override;
+    /*virtual*/ bool getMinimized() override;
+    /*virtual*/ bool getMaximized() override;
+    /*virtual*/ bool maximize() override;
+    /*virtual*/ void minimize() override;
+    /*virtual*/ void restore() override;
     /*virtual*/ bool getFullscreen();
-    /*virtual*/ bool getPosition(LLCoordScreen *position);
-    /*virtual*/ bool getSize(LLCoordScreen *size);
-    /*virtual*/ bool getSize(LLCoordWindow *size);
-    /*virtual*/ bool setPosition(LLCoordScreen position);
-    /*virtual*/ bool setSizeImpl(LLCoordScreen size);
-    /*virtual*/ bool setSizeImpl(LLCoordWindow size);
-    /*virtual*/ bool switchContext(bool fullscreen, const LLCoordScreen &size, bool enable_vsync, const LLCoordScreen * const posp = NULL);
+    /*virtual*/ bool getPosition(LLCoordScreen *position) override;
+    /*virtual*/ bool getSize(LLCoordScreen *size) override;
+    /*virtual*/ bool getSize(LLCoordWindow *size) override;
+    /*virtual*/ bool setPosition(LLCoordScreen position) override;
+    /*virtual*/ bool setSizeImpl(LLCoordScreen size) override;
+    /*virtual*/ bool setSizeImpl(LLCoordWindow size) override;
+    /*virtual*/ bool switchContext(bool fullscreen, const LLCoordScreen &size, bool enable_vsync, const LLCoordScreen * const posp = NULL) override;
     // <FS:Zi> Make shared context work on Linux for multithreaded OpenGL
     void* createSharedContext() override;
     void makeContextCurrent(void* context) override;
     void destroySharedContext(void* context) override;
-    /*virtual*/ void toggleVSync(bool enable_vsync);
+    /*virtual*/ void toggleVSync(bool enable_vsync) override;
     // </FS:Zi>
-    /*virtual*/ bool setCursorPosition(LLCoordWindow position);
-    /*virtual*/ bool getCursorPosition(LLCoordWindow *position);
+    /*virtual*/ bool setCursorPosition(LLCoordWindow position) override;
+    /*virtual*/ bool getCursorPosition(LLCoordWindow *position) override;
     /*virtual*/ bool isWrapMouse() const override { return true; }
-    /*virtual*/ void showCursor();
-    /*virtual*/ void hideCursor();
-    /*virtual*/ void showCursorFromMouseMove();
-    /*virtual*/ void hideCursorUntilMouseMove();
-    /*virtual*/ bool isCursorHidden();
-    /*virtual*/ void updateCursor();
-    /*virtual*/ void captureMouse();
-    /*virtual*/ void releaseMouse();
-    /*virtual*/ void setMouseClipping( bool b );
-    /*virtual*/ void setMinSize(U32 min_width, U32 min_height, bool enforce_immediately = true);
+    /*virtual*/ void showCursor() override;
+    /*virtual*/ void hideCursor() override;
+    /*virtual*/ void showCursorFromMouseMove() override;
+    /*virtual*/ void hideCursorUntilMouseMove() override;
+    /*virtual*/ bool isCursorHidden() override;
+    /*virtual*/ void updateCursor() override;
+    /*virtual*/ void captureMouse() override;
+    /*virtual*/ void releaseMouse() override;
+    /*virtual*/ void setMouseClipping( bool b ) override;
+    /*virtual*/ void setMinSize(U32 min_width, U32 min_height, bool enforce_immediately = true) override;
 
-    /*virtual*/ bool isClipboardTextAvailable();
-    /*virtual*/ bool pasteTextFromClipboard(LLWString &dst);
-    /*virtual*/ bool copyTextToClipboard(const LLWString & src);
+    /*virtual*/ bool isClipboardTextAvailable() override;
+    /*virtual*/ bool pasteTextFromClipboard(LLWString &dst) override;
+    /*virtual*/ bool copyTextToClipboard(const LLWString & src) override;
 
-    /*virtual*/ bool isPrimaryTextAvailable();
-    /*virtual*/ bool pasteTextFromPrimary(LLWString &dst);
-    /*virtual*/ bool copyTextToPrimary(const LLWString & src);
+    /*virtual*/ bool isPrimaryTextAvailable() override;
+    /*virtual*/ bool pasteTextFromPrimary(LLWString &dst) override;
+    /*virtual*/ bool copyTextToPrimary(const LLWString & src) override;
 
-    /*virtual*/ void flashIcon(F32 seconds);
-    /*virtual*/ F32 getGamma();
-    /*virtual*/ bool setGamma(const F32 gamma); // Set the gamma
-    /*virtual*/ U32 getFSAASamples();
-    /*virtual*/ void setFSAASamples(const U32 samples);
-    /*virtual*/ bool restoreGamma();            // Restore original gamma table (before updating gamma)
-    /*virtual*/ ESwapMethod getSwapMethod() { return mSwapMethod; }
-    /*virtual*/ void processMiscNativeEvents();
-    /*virtual*/ void gatherInput();
-    /*virtual*/ void swapBuffers();
+    /*virtual*/ void flashIcon(F32 seconds) override;
+    /*virtual*/ F32 getGamma() override;
+    /*virtual*/ bool setGamma(const F32 gamma) override; // Set the gamma
+    /*virtual*/ U32 getFSAASamples() override;
+    /*virtual*/ void setFSAASamples(const U32 samples) override;
+    /*virtual*/ bool restoreGamma() override;            // Restore original gamma table (before updating gamma)
+    /*virtual*/ ESwapMethod getSwapMethod() override { return mSwapMethod; }
+    /*virtual*/ void processMiscNativeEvents() override;
+    /*virtual*/ void gatherInput() override;
+    /*virtual*/ void swapBuffers() override;
     /*virtual*/ void restoreGLContext() {};
 
-    /*virtual*/ void delayInputProcessing() { };
+    /*virtual*/ void delayInputProcessing() override { };
 
     // handy coordinate space conversion routines
-    /*virtual*/ bool convertCoords(LLCoordScreen from, LLCoordWindow *to);
-    /*virtual*/ bool convertCoords(LLCoordWindow from, LLCoordScreen *to);
-    /*virtual*/ bool convertCoords(LLCoordWindow from, LLCoordGL *to);
-    /*virtual*/ bool convertCoords(LLCoordGL from, LLCoordWindow *to);
-    /*virtual*/ bool convertCoords(LLCoordScreen from, LLCoordGL *to);
-    /*virtual*/ bool convertCoords(LLCoordGL from, LLCoordScreen *to);
+    /*virtual*/ bool convertCoords(LLCoordScreen from, LLCoordWindow *to) override;
+    /*virtual*/ bool convertCoords(LLCoordWindow from, LLCoordScreen *to) override;
+    /*virtual*/ bool convertCoords(LLCoordWindow from, LLCoordGL *to) override;
+    /*virtual*/ bool convertCoords(LLCoordGL from, LLCoordWindow *to) override;
+    /*virtual*/ bool convertCoords(LLCoordScreen from, LLCoordGL *to) override;
+    /*virtual*/ bool convertCoords(LLCoordGL from, LLCoordScreen *to) override;
 
-    /*virtual*/ LLWindowResolution* getSupportedResolutions(S32 &num_resolutions);
-    /*virtual*/ F32 getNativeAspectRatio();
-    /*virtual*/ F32 getPixelAspectRatio();
-    /*virtual*/ void setNativeAspectRatio(F32 ratio) { mOverrideAspectRatio = ratio; }
+    /*virtual*/ LLWindowResolution* getSupportedResolutions(S32 &num_resolutions) override;
+    /*virtual*/ F32 getNativeAspectRatio() override;
+    /*virtual*/ F32 getPixelAspectRatio() override;
+    /*virtual*/ void setNativeAspectRatio(F32 ratio) override { mOverrideAspectRatio = ratio; }
 
-    /*virtual*/ void beforeDialog();
-    /*virtual*/ void afterDialog();
+    /*virtual*/ void beforeDialog() override;
+    /*virtual*/ void afterDialog() override;
 
-    /*virtual*/ bool dialogColorPicker(F32 *r, F32 *g, F32 *b);
+    /*virtual*/ bool dialogColorPicker(F32 *r, F32 *g, F32 *b) override;
 
-    /*virtual*/ void *getPlatformWindow();
-    /*virtual*/ void bringToFront();
+    /*virtual*/ void *getPlatformWindow() override;
+    /*virtual*/ void bringToFront() override;
 
-    /*virtual*/ void allowLanguageTextInput(LLPreeditor* preeditor, bool b);
-    /*virtual*/ void setLanguageTextInput(const LLCoordGL& pos);
+    /*virtual*/ void allowLanguageTextInput(LLPreeditor* preeditor, bool b) override;
+    /*virtual*/ void setLanguageTextInput(const LLCoordGL& pos) override;
 
-    /*virtual*/ void spawnWebBrowser(const std::string& escaped_url, bool async);
-    /*virtual*/ void openFile(const std::string& file_name);
+    /*virtual*/ void spawnWebBrowser(const std::string& escaped_url, bool async) override;
+    /*virtual*/ void openFile(const std::string& file_name) override;
 
-        /*virtual*/ void setTitle(const std::string& title);
+        /*virtual*/ void setTitle(const std::string& title) override;
 
     void enableIME(bool b);
 
@@ -168,8 +168,8 @@ protected:
         bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors); // <FS:LO> Legacy cursor setting from main program
     ~LLWindowSDL();
 
-    /*virtual*/ bool    isValid();
-    /*virtual*/ LLSD    getNativeKeyData();
+    /*virtual*/ bool    isValid() override;
+    /*virtual*/ LLSD    getNativeKeyData() override;
 
     //void  initCursors();
     void    initCursors(bool useLegacyCursors); // <FS:LO> Legacy cursor setting from main program
@@ -266,9 +266,9 @@ public:
     LLSplashScreenSDL();
     virtual ~LLSplashScreenSDL();
 
-    /*virtual*/ void showImpl();
-    /*virtual*/ void updateImpl(const std::string& mesg);
-    /*virtual*/ void hideImpl();
+    /*virtual*/ void showImpl() override;
+    /*virtual*/ void updateImpl(const std::string& mesg) override;
+    /*virtual*/ void hideImpl() override;
 };
 
 S32 OSMessageBoxSDL(const std::string& text, const std::string& caption, U32 type);
