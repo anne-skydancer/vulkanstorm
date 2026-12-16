@@ -290,6 +290,11 @@ namespace tut
         LLKeyboard::setStringTranslatorFunc(nullptr);
         ensure_equals("key", key, std::string("<Enter>"));
         ensure_equals("mouse", mouse, std::string("<RMB>"));
+#ifdef LL_DARWIN
+        // macOS names MASK_CONTROL after the Command key (llkeyboard.cpp, stringFromAccelerator).
+        ensure_equals("accelerator", accel, std::string("<accel-mac-command><S>"));
+#else
         ensure_equals("accelerator", accel, std::string("<accel-win-control><S>"));
+#endif
     }
 }
