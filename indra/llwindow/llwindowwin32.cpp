@@ -619,32 +619,10 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     WNDCLASS        wc;
     RECT            window_rect;
 
-    // Set the window title
-    if (title.empty())
-    {
-        mWindowTitle = new WCHAR[50];
-        wsprintf(mWindowTitle, L"OpenGL Window");
-    }
-    else
-    {
-        mWindowTitle = new WCHAR[256](); // Assume title length < 255 chars. Zeroed: mbstowcs() leaves it as it was on a failure.
-        mbstowcs(mWindowTitle, title.c_str(), 255);
-        mWindowTitle[255] = 0;
-    }
-
-    // Set the window class name
-    if (name.empty())
-    {
-        mWindowClassName = new WCHAR[50];
-        wsprintf(mWindowClassName, L"OpenGL Window");
-    }
-    else
-    {
-        mWindowClassName = new WCHAR[256](); // Assume title length < 255 chars. Zeroed: see the title.
-        mbstowcs(mWindowClassName, name.c_str(), 255);
-        mWindowClassName[255] = 0;
-    }
-
+    // Set the window title and the window class name: std::wstring converted from UTF-8 (no fixed size, no
+    // truncation; mbstowcs() in the C locale garbled anything that was not ASCII)
+    mWindowTitle = title.empty() ? std::wstring(L"OpenGL Window") : ll_convert<std::wstring>(title);
+    mWindowClassName = name.empty() ? std::wstring(L"OpenGL Window") : ll_convert<std::wstring>(name);
 
     // We're not clipping yet
     SetRect( &mOldMouseClip, 0, 0, 0, 0 );
@@ -732,7 +710,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
         // we don't use windows menus
         wc.lpszMenuName = NULL;
 
-        wc.lpszClassName = mWindowClassName;
+        wc.lpszClassName = mWindowClassName.c_str();
 
         if (!RegisterClass(&wc))
         {
@@ -939,14 +917,8 @@ LLWindowWin32::~LLWindowWin32()
     delete mDragDrop;
     mDragDrop = NULL;
 
-    delete [] mWindowTitle;
-    mWindowTitle = NULL;
-
     delete [] mSupportedResolutions;
     mSupportedResolutions = NULL;
-
-    delete [] mWindowClassName;
-    mWindowClassName = NULL;
 
     delete mWindowThread;
     mWindowThread = NULL;
@@ -1901,8 +1873,8 @@ void LLWindowWin32::recreateWindow(RECT window_rect, DWORD dw_ex_style, DWORD dw
             }
 
             auto handle = CreateWindowEx(dw_ex_style,
-                windowClassName,
-                windowTitle,
+                windowClassName.c_str(),
+                windowTitle.c_str(),
                 WS_CLIPSIBLINGS | WS_CLIPCHILDREN | dw_style,
                 window_rect.left,                               // x pos
                 window_rect.top,                                // y pos
@@ -2111,28 +2083,14 @@ void LLWindowWin32::moveWindow( const LLCoordScreen& position, const LLCoordScre
 void LLWindowWin32::setTitle(const std::string& title)
 {
     // <FS:TT>
-    // TODO: Do we need to use the wide string version of this call
-    // to support non-ascii usernames (and region names?)
-    //mWindowThread->post([=]()
-    //    {
-    //        SetWindowText(mWindowHandle, ll_convert<std::wstring>(title).c_str());
-    //    });
-
-
+    // (the TODO here asked whether the wide version is needed for non-ASCII user and region names: the title is
+    // now converted from UTF-8 and set with SetWindowText, which is the wide call in a Unicode build)
     // Set the window title. mWindowTitle is what recreateWindow() gives CreateWindowEx() (main thread, while the
-    // window thread waits); the window thread gets a copy of its own, since the main thread may rewrite the buffer
+    // window thread waits); the window thread gets a copy of its own, since the main thread may rewrite the string
     // before the work runs.
-    if (title.empty())
-    {
-        wsprintf(mWindowTitle, L"OpenGL Window");
-    }
-    else if (mbstowcs(mWindowTitle, title.c_str(), 255) == (size_t)-1)
-    {
-        mWindowTitle[0] = 0; // an unconvertible title: mbstowcs() leaves the buffer as it was
-    }
-    mWindowTitle[255] = 0;
+    mWindowTitle = title.empty() ? std::wstring(L"OpenGL Window") : ll_convert<std::wstring>(title);
 
-    mWindowThread->post([self = mWindowThread, title_copy = std::wstring(mWindowTitle)]()
+    mWindowThread->post([self = mWindowThread, title_copy = mWindowTitle]()
         {
             SetWindowText(self->mWindowHandleThrd, title_copy.c_str());
         });

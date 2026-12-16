@@ -199,8 +199,8 @@ protected:
     //
     // Platform specific variables
     //
-    WCHAR       *mWindowTitle;
-    WCHAR       *mWindowClassName;
+    std::wstring mWindowTitle;
+    std::wstring mWindowClassName;
 
     HWND        mWindowHandle = 0;  // window handle
     HGLRC       mhRC = 0;           // OpenGL rendering context
