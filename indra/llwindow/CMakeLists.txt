@@ -194,3 +194,22 @@ if (DARWIN)
   target_link_libraries(llwindow ${CARBON_LIBRARY})
 endif (DARWIN)
 
+
+# tests
+if (LL_TESTS)
+  include(LLAddBuildTest)
+  include(Tut)
+
+  # The part of llwindow that needs no window system: the keyboard tables and strings, the UTF-16 input path and the
+  # minimum-size rule, against the real library (tests/linux_zink_loader_test.cpp needs a GLX display and is not built here).
+  set(llwindow_test_libs
+      llwindow
+      llrender
+      llimage
+      llfilesystem
+      llxml
+      llmath
+      llcommon
+      )
+  LL_ADD_INTEGRATION_TEST(llwindow_safety "" "${llwindow_test_libs}")
+endif (LL_TESTS)
