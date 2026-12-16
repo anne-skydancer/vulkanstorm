@@ -75,7 +75,7 @@ private:
     {
         S32 ownerVirtualPage = -1; // index into mVirtualPages, or -1 if free
         U32 lastUsedFrame    = 0;
-        bool dirty           = true;
+        U8 avatarMask = 0;         // potential casters when last drawn, including departed ones
     };
 
     struct PointLightSlot
@@ -119,10 +119,9 @@ private:
     std::vector<U32> mPageTableCpu;       // kVsmMaxVirtualPages entries (kVsmPageAllocatedBit | physIdx)
     std::vector<U8> mVirtualPageDirty;    // 1 if virtual page needs redraw
     std::vector<U32> mVirtualPageReqFrame;// last frame GPU requested this virtual page
+    std::vector<U32> mPageWaitFrames; // consecutive eligible frames without service, including misses
     std::vector<PointLightSlot> mSlots;
     std::unordered_map<const LLDrawable*, U32> mDrawableToSlot;
-    LLVector3 mLastSelfPos;
-    bool mHasLastSelfPos = false;
     U32 mLastDirtyShifts = 0;
 
     bool mReady     = false;

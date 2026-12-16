@@ -23,13 +23,21 @@ float vsmIGN(float2 p)
     return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
 }
 
+// The six views of a point light share one bias scale. Select the face and
+// virtual page from the same offset position in both request and shading.
+public float3 vsmReceiver(float3 pos, float3 normal, float3 lightDir, float scale, out float sinTheta)
+{
+    float ndotl = clamp(dot(normal, lightDir), 0.0, 1.0);
+    sinTheta = sqrt(max(0.0, 1.0 - ndotl * ndotl));
+    return pos + normal * (max(scale, 0.004) * (0.35 + 0.65 * sinTheta));
+}
+
 // Sample a single Virtual Shadow Map view using its 128x128 physical page in the VSM atlas.
 // Always evaluates the exact center tap first (so 1-3 texel casters never disappear), followed
 // by an 8-tap rotated Vogel PCF clamped strictly inside the physical page's interior.
 public float sampleVsmView(uint viewIdx,
-                           float3 posView,
-                           float3 normalView,
-                           float3 lightDirView,
+                           float3 posOff,
+                           float sinTheta,
                            float2 fragCoord,
                            StructuredBuffer<VsmLightMeta> vsmMeta,
                            StructuredBuffer<uint> vsmPageTable,
@@ -41,12 +49,6 @@ public float sampleVsmView(uint viewIdx,
         return 1.0;
     }
 
-    // Receiver-normal + slope offset scaled by virtual texel size at the receiver distance.
-    float ndotl = clamp(dot(normalView, lightDirView), 0.0, 1.0);
-    float sinTheta = sqrt(max(0.0, 1.0 - ndotl * ndotl));
-    float biasScale = max(meta.clipParams.w, 0.004);
-    float3 posOff = posView + normalView * (biasScale * (0.35 + 0.65 * sinTheta));
-
     float4 clip = vsmClipPosition(meta, posOff);
     if (clip.w <= 1.0e-5)
     {
@@ -54,13 +56,13 @@ public float sampleVsmView(uint viewIdx,
     }
     float3 ndc = clip.xyz / clip.w;
     float3 uvw = ndc * 0.5 + 0.5;
-    if (any(uvw.xy <= float2(0.0)) || any(uvw.xy >= float2(1.0)) || uvw.z <= 0.0 || uvw.z >= 1.0)
+    if (any(uvw.xy < float2(-1.0e-5)) || any(uvw.xy > float2(1.00001)) || uvw.z <= 0.0 || uvw.z >= 1.0)
     {
         return 1.0;
     }
 
     float pagesF = float(meta.pagesPerAxis);
-    float2 virtPage = uvw.xy * pagesF;
+    float2 virtPage = clamp(uvw.xy, float2(0.0), float2(0.99999994)) * pagesF;
     uint px = min(uint(floor(virtPage.x)), meta.pagesPerAxis - 1u);
     uint py = min(uint(floor(virtPage.y)), meta.pagesPerAxis - 1u);
     uint pageEntry = vsmPageTable[meta.pageTableBase + py * meta.pagesPerAxis + px];
@@ -125,10 +127,13 @@ public float sampleVsmPointShadow(GpuLight gpuLight,
     {
         return 1.0;
     }
-    float3 deltaView = posView - gpuLight.posViewRadius.xyz;
+    float sinTheta;
+    float scale = vsmMeta[uint(gpuLight.shadowViewBase)].clipParams.w;
+    float3 posOff = vsmReceiver(posView, normalView, lightDirView, scale, sinTheta);
+    float3 deltaView = posOff - gpuLight.posViewRadius.xyz;
     float3 deltaWorld = mul(viewToWorld, float4(deltaView, 0.0)).xyz;
     int face = pickCubeFace(deltaWorld);
     return sampleVsmView(uint(gpuLight.shadowViewBase) + uint(face),
-                         posView, normalView, lightDirView, fragCoord,
+                         posOff, sinTheta, fragCoord,
                          vsmMeta, vsmPageTable, vsmAtlas);
 }

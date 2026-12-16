@@ -8,6 +8,7 @@
 
 import core.bindings;
 import core.gbuffer;
+import core.vsm;
 import lights.point_light;
 
 [[vk::binding(0, 0)]] ConstantBuffer<PerViewUBO>         uView;
@@ -18,6 +19,7 @@ import lights.point_light;
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint>           bVsmPageReq;
 
 [[vk::binding(8, 0)]] Sampler2D                          tGBufDepth;
+[[vk::binding(10, 0)]] Sampler2D                         tGBufNormal;
 
 uint computeClusterIndex(float2 uv, float viewZ)
 {
@@ -44,10 +46,11 @@ void markViewPage(uint viewIdx, float3 posView)
         return;
     }
     float3 uvw = (clip.xyz / clip.w) * 0.5 + 0.5;
-    if (any(uvw.xy <= float2(0.0)) || any(uvw.xy >= float2(1.0)) || uvw.z <= 0.0 || uvw.z >= 1.0)
+    if (any(uvw.xy < float2(-1.0e-5)) || any(uvw.xy > float2(1.00001)) || uvw.z <= 0.0 || uvw.z >= 1.0)
     {
         return;
     }
+    uvw.xy = clamp(uvw.xy, float2(0.0), float2(0.99999994));
     float pagesF = float(meta.pagesPerAxis);
     uint px = min(uint(floor(uvw.x * pagesF)), meta.pagesPerAxis - 1u);
     uint py = min(uint(floor(uvw.y * pagesF)), meta.pagesPerAxis - 1u);
@@ -61,7 +64,7 @@ void markViewPage(uint viewIdx, float3 posView)
 void csMain(uint3 tid : SV_DispatchThreadID)
 {
     // Half-resolution dispatch: each thread covers a 2x2 screen pixel block
-    float2 px = float2(tid.xy * 2u) + float2(1.0, 1.0);
+    float2 px = float2(tid.xy * 2u) + float2(0.5, 0.5);
     if (px.x >= uView.viewport.x || px.y >= uView.viewport.y)
     {
         return;
@@ -74,6 +77,7 @@ void csMain(uint3 tid : SV_DispatchThreadID)
         return;
     }
 
+    float3 normal = decodeSlNormal(tGBufNormal.SampleLevel(uv, 0.0));
     float3 posView = reconstructViewPos(uView.invProjMatrix, uv, depth);
     uint clusterIdx = computeClusterIndex(uv, posView.z);
     ClusterCell cell = bClusterGrid[clusterIdx];
@@ -94,9 +98,13 @@ void csMain(uint3 tid : SV_DispatchThreadID)
 
         if (gpuLight.lightType == kLightTypePoint && gpuLight.shadowViewCount >= 6)
         {
-            float3 deltaWorld = mul(uView.viewToWorld, float4(-toLight, 0.0)).xyz;
+            float sinTheta;
+            float scale = bVsmMeta[uint(gpuLight.shadowViewBase)].clipParams.w;
+            float3 dir = toLight * rsqrt(max(dot(toLight, toLight), 1.0e-8));
+            float3 posOff = vsmReceiver(posView, normal, dir, scale, sinTheta);
+            float3 deltaWorld = mul(uView.viewToWorld, float4(posOff - gpuLight.posViewRadius.xyz, 0.0)).xyz;
             int face = pickCubeFace(deltaWorld);
-            markViewPage(uint(gpuLight.shadowViewBase) + uint(face), posView);
+            markViewPage(uint(gpuLight.shadowViewBase) + uint(face), posOff);
         }
         else
         {
