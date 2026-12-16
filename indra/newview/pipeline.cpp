@@ -11110,8 +11110,7 @@ void LLPipeline::renderDeferredLighting()
                         clustered_point_lights,
                         psky->canAutoAdjust(),
                         &mRT->deferredScreen,
-                        mLightFunc,
-                        mScreenTriangleVB);
+                        mLightFunc);
                 }
                 // </Vulkanstorm>
             }

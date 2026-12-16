@@ -10,7 +10,6 @@
 
 class LLCamera;
 class LLRenderTarget;
-class LLVertexBuffer;
 
 // Stage 3.1: Standalone GL 4.6 Core Slang->GLSL clustered deferred point-light pass.
 // Owns triple-buffered persistent-mapped PerViewUBO + LightListSSBO rings and
@@ -39,19 +38,22 @@ public:
                            const std::vector<vkstorm::slang::GpuLight>& lights,
                            bool classic_mode,
                            LLRenderTarget* gbuf,
-                           U32 light_func_tex,
-                           LLVertexBuffer* screen_tri_vb);
+                           U32 light_func_tex);
 
 private:
     static constexpr U32 kRingFrames = 3;
 
     U32 mClusterProg  = 0;
     U32 mLightingProg = 0;
+    U32 mEmptyVAO     = 0;
 
     U32 mPerViewUBO      = 0;
     U32 mLightListSSBO   = 0;
     U32 mClusterGridSSBO = 0;
     U32 mClusterIdxSSBO  = 0;
+
+    GLsizeiptr mPerViewStride   = 0;
+    GLsizeiptr mLightListStride = 0;
 
     U8* mPerViewMapped   = nullptr;
     U8* mLightListMapped = nullptr;

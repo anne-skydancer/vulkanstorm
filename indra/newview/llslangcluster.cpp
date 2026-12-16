@@ -148,21 +148,31 @@ bool LLClusteredLighting::init()
     }
 
     constexpr GLbitfield kPersistFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
-    constexpr GLsizeiptr kPerViewSlice = (GLsizeiptr)sizeof(vkstorm::slang::PerViewUBO);
-    constexpr GLsizeiptr kLightsSlice  = (GLsizeiptr)(sizeof(vkstorm::slang::GpuLight) * vkstorm::slang::kMaxGpuLights);
-    constexpr GLsizeiptr kGridBytes    = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
-    constexpr GLsizeiptr kIdxBytes     = (GLsizeiptr)(sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster);
+    GLint ubo_align = 256;
+    GLint ssbo_align = 256;
+    glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &ubo_align);
+    glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &ssbo_align);
+    const GLsizeiptr ubo_a  = (GLsizeiptr)llmax(ubo_align, 256);
+    const GLsizeiptr ssbo_a = (GLsizeiptr)llmax(ssbo_align, 256);
+    auto align_up = [](GLsizeiptr v, GLsizeiptr a) -> GLsizeiptr { return (v + a - 1) & ~(a - 1); };
+
+    mPerViewStride   = align_up((GLsizeiptr)sizeof(vkstorm::slang::PerViewUBO), ubo_a);
+    mLightListStride = align_up((GLsizeiptr)(sizeof(vkstorm::slang::GpuLight) * vkstorm::slang::kMaxGpuLights), ssbo_a);
+    constexpr GLsizeiptr kGridBytes = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
+    constexpr GLsizeiptr kIdxBytes  = (GLsizeiptr)(sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster);
+
+    glGenVertexArrays(1, &mEmptyVAO);
 
     glGenBuffers(1, &mPerViewUBO);
     glBindBuffer(GL_UNIFORM_BUFFER, mPerViewUBO);
-    glBufferStorage(GL_UNIFORM_BUFFER, kPerViewSlice * kRingFrames, nullptr, kPersistFlags);
-    mPerViewMapped = static_cast<U8*>(glMapBufferRange(GL_UNIFORM_BUFFER, 0, kPerViewSlice * kRingFrames, kPersistFlags));
+    glBufferStorage(GL_UNIFORM_BUFFER, mPerViewStride * kRingFrames, nullptr, kPersistFlags);
+    mPerViewMapped = static_cast<U8*>(glMapBufferRange(GL_UNIFORM_BUFFER, 0, mPerViewStride * kRingFrames, kPersistFlags));
     glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
     glGenBuffers(1, &mLightListSSBO);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, mLightListSSBO);
-    glBufferStorage(GL_SHADER_STORAGE_BUFFER, kLightsSlice * kRingFrames, nullptr, kPersistFlags);
-    mLightListMapped = static_cast<U8*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, kLightsSlice * kRingFrames, kPersistFlags));
+    glBufferStorage(GL_SHADER_STORAGE_BUFFER, mLightListStride * kRingFrames, nullptr, kPersistFlags);
+    mLightListMapped = static_cast<U8*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, mLightListStride * kRingFrames, kPersistFlags));
 
     glGenBuffers(1, &mClusterGridSSBO);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, mClusterGridSSBO);
@@ -228,6 +238,13 @@ void LLClusteredLighting::release()
         glDeleteProgram(mLightingProg);
         mLightingProg = 0;
     }
+    if (mEmptyVAO)
+    {
+        glDeleteVertexArrays(1, &mEmptyVAO);
+        mEmptyVAO = 0;
+    }
+    mPerViewStride = 0;
+    mLightListStride = 0;
     mReady = false;
     mAttempted = false;
     mRingSlot = 0;
@@ -237,10 +254,9 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
                                             const std::vector<vkstorm::slang::GpuLight>& lights,
                                             bool classic_mode,
                                             LLRenderTarget* gbuf,
-                                            U32 light_func_tex,
-                                            LLVertexBuffer* screen_tri_vb)
+                                            U32 light_func_tex)
 {
-    if (!mReady || lights.empty() || !gbuf || !screen_tri_vb)
+    if (!mReady || lights.empty() || !gbuf)
     {
         return;
     }
@@ -293,16 +309,14 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     ubo.frameIndex = mFrameIndex++;
     ubo.flags      = classic_mode ? 1u : 0u;
 
-    constexpr GLsizeiptr kPerViewSlice = (GLsizeiptr)sizeof(vkstorm::slang::PerViewUBO);
-    constexpr GLsizeiptr kLightsSlice  = (GLsizeiptr)(sizeof(vkstorm::slang::GpuLight) * vkstorm::slang::kMaxGpuLights);
-    constexpr GLsizeiptr kGridBytes    = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
-    constexpr GLsizeiptr kIdxBytes     = (GLsizeiptr)(sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster);
+    constexpr GLsizeiptr kGridBytes = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
+    constexpr GLsizeiptr kIdxBytes  = (GLsizeiptr)(sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster);
 
-    std::memcpy(mPerViewMapped + slot * kPerViewSlice, &ubo, sizeof(ubo));
-    std::memcpy(mLightListMapped + slot * kLightsSlice, lights.data(), sizeof(vkstorm::slang::GpuLight) * count);
+    std::memcpy(mPerViewMapped + slot * mPerViewStride, &ubo, sizeof(ubo));
+    std::memcpy(mLightListMapped + slot * mLightListStride, lights.data(), sizeof(vkstorm::slang::GpuLight) * count);
 
-    glBindBufferRange(GL_UNIFORM_BUFFER, vkstorm::slang::kBindingPerViewUBO, mPerViewUBO, slot * kPerViewSlice, kPerViewSlice);
-    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingLightListSSBO, mLightListSSBO, slot * kLightsSlice, kLightsSlice);
+    glBindBufferRange(GL_UNIFORM_BUFFER, vkstorm::slang::kBindingPerViewUBO, mPerViewUBO, slot * mPerViewStride, (GLsizeiptr)sizeof(vkstorm::slang::PerViewUBO));
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingLightListSSBO, mLightListSSBO, slot * mLightListStride, (GLsizeiptr)(sizeof(vkstorm::slang::GpuLight) * vkstorm::slang::kMaxGpuLights));
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterGridSSBO, mClusterGridSSBO, 0, kGridBytes);
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterIndexSSBO, mClusterIdxSSBO, 0, kIdxBytes);
 
@@ -323,9 +337,12 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
 
     {
         LLGLDepthTest no_depth(GL_FALSE);
+        GLint prev_vao = 0;
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prev_vao);
         glUseProgram(mLightingProg);
-        screen_tri_vb->setBuffer();
-        screen_tri_vb->drawArrays(LLRender::TRIANGLES, 0, 3);
+        glBindVertexArray(mEmptyVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray(static_cast<GLuint>(prev_vao));
     }
 
     glUseProgram(0);
