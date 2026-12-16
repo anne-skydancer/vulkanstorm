@@ -15,6 +15,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SLANG_COMMON = REPO_ROOT / "indra/newview/app_settings/shaders_slang/lights/light_common.slang"
 SLANG_POINT = REPO_ROOT / "indra/newview/app_settings/shaders_slang/lights/point_light.slang"
 SLANG_BRDF = REPO_ROOT / "indra/newview/app_settings/shaders_slang/core/brdf.slang"
+SLANG_GBUFFER = REPO_ROOT / "indra/newview/app_settings/shaders_slang/core/gbuffer.slang"
 GLSL_DEFERRED = REPO_ROOT / "indra/newview/app_settings/shaders/class1/deferred/deferredUtil.glsl"
 GLSL_STOCHASTIC = REPO_ROOT / "indra/newview/app_settings/shaders/class1/deferred/shadowStochasticUtil.glsl"
 
@@ -112,6 +113,25 @@ class SlangLightEquivalenceTest(unittest.TestCase):
         matte = ref_pbr_punctual((0.5, 0.5, 0.5), 0.8, 0.0, 1.0, 1.0, 1.0, 1.0)
         self.assertGreater(matte[0], 0.14)
         self.assertLess(matte[0], 0.25)
+
+    def test_gbuffer_roughness_has_no_floor_above_the_brdf_floor(self) -> None:
+        # The old shader floors roughness once, inside pbrPunctual (8/255). The Slang G-buffer decode must not
+        # add a higher floor (it was 0.04), or very smooth surfaces highlight differently in the clustered pass.
+        src = SLANG_GBUFFER.read_text(encoding="utf-8")
+        m = re.search(r"roughness\s*=\s*gb\.isPbr\s*\?\s*clamp\(\s*specRaw\.g\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\)", src)
+        self.assertIsNotNone(m, "roughness decode not found")
+        lo, hi = float(m.group(1)), float(m.group(2))
+        self.assertLessEqual(lo, 8.0 / 255.0, "decode floor must not exceed the BRDF's own 8/255 floor")
+        for rough in (0.0, 0.02, 8.0 / 255.0, 0.04):
+            decoded = min(max(rough, lo), hi)
+            old = ref_pbr_punctual((0.8, 0.8, 0.8), rough, 0.0, 0.7, 0.8, 0.9, 0.85)
+            new = ref_pbr_punctual((0.8, 0.8, 0.8), decoded, 0.0, 0.7, 0.8, 0.9, 0.85)
+            self.assertEqual(old, new, f"roughness {rough}")
+        # the former 0.04 clamp did change the result at 0.0 and 0.02
+        for rough in (0.0, 0.02):
+            clamped = ref_pbr_punctual((0.8, 0.8, 0.8), max(rough, 0.04), 0.0, 0.7, 0.8, 0.9, 0.85)
+            exact = ref_pbr_punctual((0.8, 0.8, 0.8), rough, 0.0, 0.7, 0.8, 0.9, 0.85)
+            self.assertNotEqual(clamped, exact, f"roughness {rough}: the test must be able to see the old clamp")
 
 
 if __name__ == "__main__":

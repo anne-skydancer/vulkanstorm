@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: 5ba9f7f82cce39527fd7ec013a960022e17e5fceddbb2e94dd2151d425bf04d3
+// vkstorm-slang-sha256: bef6bb47ee4b3b479f623e683a6df416317ab75f35afaa482a9fd1a37d846848
 layout(row_major) uniform;
 layout(row_major) buffer;
 layout(binding = 8)
@@ -129,7 +129,7 @@ SlGBuffer_0 decodeSlGBuffer_0(mat4x4 invProj_1, vec2 uv_1, float depth_1, vec4 d
     float _S2;
     if(_S1)
     {
-        _S2 = clamp(specRaw_0.y, 0.03999999910593033, 1.0);
+        _S2 = clamp(specRaw_0.y, 0.0, 1.0);
     }
     else
     {
