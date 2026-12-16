@@ -114,7 +114,9 @@ bool LLClusteredLighting::init()
     }
     mAttempted = true;
 
-    if (gGLManager.mGLVersion < 4.59f || !glBufferStorage || !glDispatchCompute || !glBindBufferRange || !glMemoryBarrier)
+    // Test the GL version, not function pointers: on Linux GL 4.6 symbols are linked directly
+    // and testing their address against null fails -Werror=address.
+    if (gGLManager.mGLVersion < 4.59f)
     {
         LL_INFOS("Shader") << "LLClusteredLighting: requires OpenGL 4.6 Core (compute + persistent storage); using legacy point-light path." << LL_ENDL;
         return false;
