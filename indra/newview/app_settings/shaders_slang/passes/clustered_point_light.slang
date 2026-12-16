@@ -77,10 +77,16 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target0
 
         if (gb.isPbr)
         {
-            // Match pointLightF.glsl:125 (3.25 balance factor + clamp(0..10))
-            LightSample scaled = ls;
-            scaled.radiance = ls.radiance * 3.25;
-            finalColor += clamp(shadeDirect(gb.surface, scaled, float3(1.0)), float3(0.0), float3(10.0) * scaled.radiance);
+            // Match pointLightF.glsl:114-133 exactly (3.25 balance factor + pbrPunctual + clamp(0..10))
+            float3 f0 = float3(0.04);
+            float3 diffuseColor = gb.surface.albedo * (float3(1.0) - f0) * (1.0 - gb.surface.metallic);
+            float3 specularColor = lerp(f0, gb.surface.albedo, gb.surface.metallic);
+            float3 intensity = ls.radiance * 3.25;
+            float nlPbr;
+            float3 diffPunc;
+            float3 specPunc;
+            pbrPunctual(diffuseColor, specularColor, gb.surface.roughness, gb.surface.metallic, n, v, ls.dir, nlPbr, diffPunc, specPunc);
+            finalColor += intensity * clamp(nlPbr * (diffPunc + specPunc), float3(0.0), float3(10.0));
         }
         else
         {
