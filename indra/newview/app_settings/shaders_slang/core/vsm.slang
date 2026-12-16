@@ -80,7 +80,14 @@ public float sampleVsmView(uint viewIdx,
     float2 centerTexel = clamp(pageOrigin + localUv * float(kVsmPageSize), pageMin, pageMax);
 
     float invAtlas = 1.0 / float(kVsmPoolResolution);
-    float zBias = 0.00045 + 0.00085 * sinTheta;
+    // Perspective-correct depth bias scaled to ~1.2 virtual texels at the receiver's linear depth,
+    // preventing both shadow acne near the light and peter-panning/detached shadows at 5-15 m.
+    float nearZ = max(meta.clipParams.x, 0.01);
+    float farZ  = max(meta.clipParams.y, nearZ + 0.5);
+    float virtRes = max(meta.clipParams.z, 128.0);
+    float c1 = (nearZ * farZ) / (farZ - nearZ);
+    float zTex = c1 / max(clip.w * virtRes, 1.0e-3);
+    float zBias = clamp((1.2 + 1.5 * sinTheta) * zTex, 1.0e-5, 0.0025);
     float refZ = uvw.z - zBias;
 
     // Center tap first (guarantees fine casters are never skipped)

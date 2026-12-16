@@ -677,10 +677,10 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         }
     };
 
-    // Collect nearby projectors (all eligible) and, when Stage 3.2 VSM is not active, up to 16 nearest
-    // bright room-sized point lights. When VSM is active, point-light shadows run in LLVirtualShadowMaps
-    // (no 16-light cap) so the projector atlas stays 100% dedicated to projectors.
-    const bool allow_legacy_point_pool = !gPipeline.mVirtualShadowMaps.active();
+    // Collect nearby projectors (all eligible) and, when Stage 3.2 VSM is not active (or reflection probes
+    // need legacy point-light shadows), up to 16 nearest bright room-sized point lights.
+    static LLCachedControl<S32> probe_level(gSavedSettings, "RenderReflectionProbeLevel", 0);
+    const bool allow_legacy_point_pool = !gPipeline.mVirtualShadowMaps.active() || probe_level() > 0;
     constexpr size_t kMaxShadowPointLights = 16;
     std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)

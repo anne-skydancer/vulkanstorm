@@ -3238,7 +3238,7 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     {
                         LLVOAvatar* av = vobj->asAvatar();
                         if (av &&
-                            ((!sImpostorRender && sLocalShadowPass != LOCAL_SHADOW_DYNAMIC && av->isImpostor()) //ignore impostor flag during impostor pass (and in the local shadows' avatar layer: an impostored avatar casts in full) <Vulkanstorm/>
+                            ((!sImpostorRender && !isCameraIndependentAvatarShadow() && av->isImpostor()) //ignore impostor flag during impostor pass (and in the local shadows' avatar/VSM pass: an impostored avatar casts in full) <Vulkanstorm/>
                              //|| av->isInMuteList() // <FS:Ansariel> Partially undo MAINT-5700: Draw imposter for muted avatars
                              || (LLVOAvatar::AOA_JELLYDOLL == av->getOverallAppearance() && !av->needsImpostorUpdate()) ))
                         {
@@ -3676,13 +3676,13 @@ void LLPipeline::stateSort(LLDrawable* drawablep, LLCamera& camera)
         // <Vulkanstorm> the local shadows' avatar layer is chosen by the lamp's position (the pool's pairing), never by what the
         // camera sees: the camera's render distance and visibility do not apply
         if ((drawablep->getSpatialGroup() == NULL) ||
-            (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC && drawablep->getSpatialGroup()->mDistance > LLVOAvatar::sRenderDistance))
+            (!isCameraIndependentAvatarShadow() && drawablep->getSpatialGroup()->mDistance > LLVOAvatar::sRenderDistance))
         {
             return;
         }
 
         LLVOAvatar* avatarp = (LLVOAvatar*) drawablep->getVObj().get();
-        if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC && !avatarp->isVisible())
+        if (!isCameraIndependentAvatarShadow() && !avatarp->isVisible())
         {
             return;
         }

@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: 5424748ce20243c59b0ae3880b7315bc1fac3b6df1f2d21896d76a88e3d90823
+// vkstorm-slang-sha256: 2be4bb3a2773beac0aca999758311e25e7997024127767b6f2f3c516c9cb3d63
 layout(row_major) uniform;
 layout(row_major) buffer;
 layout(binding = 8)
@@ -456,7 +456,9 @@ float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
     vec2 pageMin_0 = pageOrigin_0 + vec2(0.5, 0.5);
     vec2 pageMax_0 = pageOrigin_0 + vec2(127.5, 127.5);
     vec2 centerTexel_0 = clamp(pageOrigin_0 + fract(virtPage_0) * 128.0, pageMin_0, pageMax_0);
-    float refZ_0 = uvw_0.z - (0.00044999999227002 + 0.000850000011269 * sinTheta_0);
+    float _S24 = max(meta_0.clipParams_0.x, 0.00999999977648258);
+    float _S25 = max(meta_0.clipParams_0.y, _S24 + 0.5);
+    float refZ_0 = uvw_0.z - clamp((1.20000004768371582 + 1.5 * sinTheta_0) * (_S24 * _S25 / (_S25 - _S24) / max(_S20 * max(meta_0.clipParams_0.z, 128.0), 0.00100000004749745)), 0.00000999999974738, 0.00249999994412065);
     float lit_0;
     if(refZ_0 <= ((textureLod((sVsmAtlas_0), (centerTexel_0 * 0.000244140625), (0.0))).x))
     {
@@ -467,8 +469,8 @@ float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
         lit_0 = 0.0;
     }
     float ang_0 = vsmIGN_0(_S19) * 6.28318548202514648;
-    float _S24 = cos(ang_0);
-    float _S25 = sin(ang_0);
+    float _S26 = cos(ang_0);
+    float _S27 = sin(ang_0);
     int k_0 = 0;
     for(;;)
     {
@@ -479,40 +481,40 @@ float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
         {
             break;
         }
-        float _S26 = kVsmPcfDisc_0[k_0].x;
-        float _S27 = kVsmPcfDisc_0[k_0].y;
-        float _S28;
-        if(refZ_0 <= ((textureLod((sVsmAtlas_0), (clamp(centerTexel_0 + vec2(_S24 * _S26 - _S25 * _S27, _S25 * _S26 + _S24 * _S27) * 1.35000002384185791, pageMin_0, pageMax_0) * 0.000244140625), (0.0))).x))
+        float _S28 = kVsmPcfDisc_0[k_0].x;
+        float _S29 = kVsmPcfDisc_0[k_0].y;
+        float _S30;
+        if(refZ_0 <= ((textureLod((sVsmAtlas_0), (clamp(centerTexel_0 + vec2(_S26 * _S28 - _S27 * _S29, _S27 * _S28 + _S26 * _S29) * 1.35000002384185791, pageMin_0, pageMax_0) * 0.000244140625), (0.0))).x))
         {
-            _S28 = 1.0;
+            _S30 = 1.0;
         }
         else
         {
-            _S28 = 0.0;
+            _S30 = 0.0;
         }
-        float lit_1 = lit_0 + _S28;
+        float lit_1 = lit_0 + _S30;
         k_0 = k_0 + 1;
         lit_0 = lit_1;
     }
     return lit_0 * 0.1111111119389534;
 }
 
-float sampleVsmPointShadow_0(GpuLight_0 _S29, vec3 _S30, vec3 _S31, vec3 _S32, vec2 _S33, mat4x4 _S34)
+float sampleVsmPointShadow_0(GpuLight_0 _S31, vec3 _S32, vec3 _S33, vec3 _S34, vec2 _S35, mat4x4 _S36)
 {
-    bool _S35;
-    if((_S29.shadowViewBase_0) < 0)
+    bool _S37;
+    if((_S31.shadowViewBase_0) < 0)
     {
-        _S35 = true;
+        _S37 = true;
     }
     else
     {
-        _S35 = (_S29.shadowViewCount_0) < 6;
+        _S37 = (_S31.shadowViewCount_0) < 6;
     }
-    if(_S35)
+    if(_S37)
     {
         return 1.0;
     }
-    return sampleVsmView_0(uint(_S29.shadowViewBase_0) + uint(pickCubeFace_0((((vec4(_S30 - _S29.posViewRadius_0.xyz, 0.0)) * (_S34))).xyz)), _S30, _S31, _S32, _S33);
+    return sampleVsmView_0(uint(_S31.shadowViewBase_0) + uint(pickCubeFace_0((((vec4(_S32 - _S31.posViewRadius_0.xyz, 0.0)) * (_S36))).xyz)), _S32, _S33, _S34, _S35);
 }
 
 void main()
@@ -532,29 +534,29 @@ void main()
         return;
     }
     vec3 v_1 = normalize(- gb_1.surface_0.posView_0);
-    float _S36 = max(dot(gb_1.surface_0.normalView_0, v_1), 0.00009999999747379);
-    vec3 _S37;
+    float _S38 = max(dot(gb_1.surface_0.normalView_0, v_1), 0.00009999999747379);
+    vec3 _S39;
     if(gb_1.isPbr_1)
     {
-        _S37 = vec3(0.0);
+        _S39 = vec3(0.0);
     }
     else
     {
-        _S37 = srgbToLinear_0(gb_1.surface_0.albedo_0);
+        _S39 = srgbToLinear_0(gb_1.surface_0.albedo_0);
     }
-    vec3 _S38;
+    vec3 _S40;
     if(gb_1.isPbr_1)
     {
-        _S38 = vec3(0.0);
+        _S40 = vec3(0.0);
     }
     else
     {
-        _S38 = srgbToLinear_0(gb_1.specular_0.xyz);
+        _S40 = srgbToLinear_0(gb_1.specular_0.xyz);
     }
-    float _S39 = gb_1.specular_0.w;
-    const vec3 _S40 = vec3(0.0);
+    float _S41 = gb_1.specular_0.w;
+    const vec3 _S42 = vec3(0.0);
     uint i_0 = 0U;
-    vec3 finalColor_0 = _S40;
+    vec3 finalColor_0 = _S42;
     for(;;)
     {
         if(i_0 < (cell_0.count_0))
@@ -576,15 +578,15 @@ void main()
         }
         if((gpuLight_1.shadowViewBase_0) >= 0)
         {
-            float _S41 = sampleVsmPointShadow_0(gpuLight_1, gb_1.surface_0.posView_0, gb_1.surface_0.normalView_0, ls_0.dir_0, gl_FragCoord.xy, uView_0.viewToWorld_0);
-            if(_S41 <= 0.00100000004749745)
+            float _S43 = sampleVsmPointShadow_0(gpuLight_1, gb_1.surface_0.posView_0, gb_1.surface_0.normalView_0, ls_0.dir_0, gl_FragCoord.xy, uView_0.viewToWorld_0);
+            if(_S43 <= 0.00100000004749745)
             {
                 finalColor_1 = finalColor_0;
                 i_0 = i_0 + 1U;
                 finalColor_0 = finalColor_1;
                 continue;
             }
-            shadow_0 = _S41;
+            shadow_0 = _S43;
         }
         else
         {
@@ -598,7 +600,7 @@ void main()
             vec3 diffPunc_0;
             vec3 specPunc_0;
             pbrPunctual_0(gb_1.surface_0.albedo_0 * (vec3(1.0) - f0_0) * (1.0 - gb_1.surface_0.metallic_0), mix(f0_0, gb_1.surface_0.albedo_0, vec3(gb_1.surface_0.metallic_0)), gb_1.surface_0.roughness_0, gb_1.surface_0.metallic_0, gb_1.surface_0.normalView_0, v_1, ls_0.dir_0, nlPbr_0, diffPunc_0, specPunc_0);
-            finalColor_1 = finalColor_0 + intensity_0 * clamp(nlPbr_0 * (diffPunc_0 + specPunc_0), _S40, vec3(10.0));
+            finalColor_1 = finalColor_0 + intensity_0 * clamp(nlPbr_0 * (diffPunc_0 + specPunc_0), _S42, vec3(10.0));
         }
         else
         {
@@ -610,17 +612,17 @@ void main()
                 finalColor_0 = finalColor_1;
                 continue;
             }
-            vec3 _S42 = ls_0.radiance_0 * shadow_0;
-            vec3 finalColor_2 = finalColor_0 + _S42 * nl_1 * _S37;
-            if(_S39 > 0.0)
+            vec3 _S44 = ls_0.radiance_0 * shadow_0;
+            vec3 finalColor_2 = finalColor_0 + _S44 * nl_1 * _S39;
+            if(_S41 > 0.0)
             {
                 vec3 h_1 = normalize(ls_0.dir_0 + v_1);
                 float nh_0 = dot(gb_1.surface_0.normalView_0, h_1);
                 if(nh_0 > 0.0)
                 {
-                    float _S43 = max(dot(v_1, h_1), 0.00009999999747379);
+                    float _S45 = max(dot(v_1, h_1), 0.00009999999747379);
                     float gtDenom_0 = 2.0 * nh_0;
-                    finalColor_1 = finalColor_2 + _S42 * min(nl_1 * 6.0, 1.0) * ((pow(clamp(1.0 - _S43, 0.0, 1.0), 5.0) * 0.40000000596046448 + 0.5) * (textureLod((sLightFunc_0), (vec2(nh_0, _S39)), (0.0))).x * max(0.0, min(gtDenom_0 * _S36 / _S43, gtDenom_0 * nl_1 / _S43)) / max(nh_0 * nl_1, 0.00009999999747379)) * _S38;
+                    finalColor_1 = finalColor_2 + _S44 * min(nl_1 * 6.0, 1.0) * ((pow(clamp(1.0 - _S45, 0.0, 1.0), 5.0) * 0.40000000596046448 + 0.5) * (textureLod((sLightFunc_0), (vec2(nh_0, _S41)), (0.0))).x * max(0.0, min(gtDenom_0 * _S38 / _S45, gtDenom_0 * nl_1 / _S45)) / max(nh_0 * nl_1, 0.00009999999747379)) * _S40;
                 }
                 else
                 {
@@ -643,6 +645,6 @@ void main()
     {
         shadow_0 = 1.0;
     }
-    entryPointParam_fsMain_0 = vec4(max(finalColor_0 * shadow_0, _S40), 0.0);
+    entryPointParam_fsMain_0 = vec4(max(finalColor_0 * shadow_0, _S42), 0.0);
     return;
 }

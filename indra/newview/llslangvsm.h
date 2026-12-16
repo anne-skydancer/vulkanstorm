@@ -121,6 +121,9 @@ private:
     std::vector<U32> mVirtualPageReqFrame;// last frame GPU requested this virtual page
     std::vector<PointLightSlot> mSlots;
     std::unordered_map<const LLDrawable*, U32> mDrawableToSlot;
+    LLVector3 mLastSelfPos;
+    bool mHasLastSelfPos = false;
+    U32 mLastDirtyShifts = 0;
 
     bool mReady     = false;
     bool mAttempted = false;

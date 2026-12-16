@@ -1545,9 +1545,9 @@ void LLSpatialBridge::setVisible(LLCamera& camera_in, std::vector<LLDrawable*>* 
             if (objparent->isAvatar())
             {
                 LLVOAvatar* avatarp = (LLVOAvatar*) objparent;
-                // <Vulkanstorm> the local shadows' avatar layer is chosen by the lamp's position: the camera's visibility of the
+                // <Vulkanstorm> the local shadows' avatar/VSM pass is chosen by the lamp's position: the camera's visibility of the
                 // avatar, its age and its impostor flag do not apply (an impostored avatar casts in full)
-                const bool layer = LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_DYNAMIC;
+                const bool layer = LLPipeline::isCameraIndependentAvatarShadow();
                 // the non-camera exclusions stay (the pairing and renderShadow apply them to the body): friends-only, and a jelly doll
                 // or invisible avatar (RLV silhouette, derendered, too complex)
                 static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
@@ -1565,7 +1565,7 @@ void LLSpatialBridge::setVisible(LLCamera& camera_in, std::vector<LLDrawable*>* 
             }
 
             if (!group ||
-                (LLPipeline::sLocalShadowPass != LLPipeline::LOCAL_SHADOW_DYNAMIC && LLDrawable::getCurrentFrame() - av->getVisible() > 1) ||
+                (!LLPipeline::isCameraIndependentAvatarShadow() && LLDrawable::getCurrentFrame() - av->getVisible() > 1) ||
                 impostor ||
                 !loaded)
             {
@@ -1643,7 +1643,7 @@ void LLSpatialBridge::updateDistance(LLCamera& camera_in, bool force_update)
     if (mDrawable->getVObj())
     {
         // Don't update if we are part of impostor, unles it's an impostor pass
-        if (!LLPipeline::sImpostorRender && LLPipeline::sLocalShadowPass != LLPipeline::LOCAL_SHADOW_DYNAMIC && mDrawable->getVObj()->isAttachment()) // <Vulkanstorm/> the avatar layer draws an impostored avatar in full
+        if (!LLPipeline::sImpostorRender && !LLPipeline::isCameraIndependentAvatarShadow() && mDrawable->getVObj()->isAttachment()) // <Vulkanstorm/> the avatar/VSM pass draws an impostored avatar in full
         {
             LLDrawable* parent = mDrawable->getParent();
             if (parent && parent->getVObj())

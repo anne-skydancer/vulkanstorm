@@ -15,6 +15,7 @@
 #include "lllocalshadows.h"
 #include "llrender.h"
 #include "llrendertarget.h"
+#include "llshadowdirtyfeed.h"
 #include "lltimer.h"
 #include "llviewercamera.h"
 #include "llvoavatar.h"
@@ -265,6 +266,8 @@ bool LLVirtualShadowMaps::init()
     mDrawableToSlot.clear();
 
     mReady = true;
+    mLastDirtyShifts = LLShadowDirtyFeed::shifts();
+    LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Points, true);
     LL_INFOS("Shader") << "LLVirtualShadowMaps: initialized 4096x4096 D32F VSM pool ("
                        << vkstorm::slang::kVsmMaxPhysicalPages << " x 128x128 pages, up to "
                        << kMaxPointSlots << " simultaneous point lights)." << LL_ENDL;
@@ -273,6 +276,7 @@ bool LLVirtualShadowMaps::init()
 
 void LLVirtualShadowMaps::release()
 {
+    LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Points, false);
     for (U32 i = 0; i < kRingFrames; ++i)
     {
         if (mLightingFences[i])
@@ -308,6 +312,7 @@ void LLVirtualShadowMaps::release()
     mReadbackWrite   = 0;
     mReady           = false;
     mAttempted       = false;
+    mHasLastSelfPos  = false;
 }
 
 void LLVirtualShadowMaps::freeLightSlot(U32 slot_idx)
@@ -421,6 +426,8 @@ void LLVirtualShadowMaps::renderVirtualPage(const PointLightSlot& slot,
 
     glm::mat4 view;
     build_face_view(slot.originAgent, face, view);
+    LLVector3 face_r, face_u, face_look;
+    vsm_cube_basis(face, face_r, face_u, face_look);
 
     // Sub-frustum for exact (px, py) tile of the 90-degree cube face ([-1, 1] split into kPagesPerFaceAxis steps)
     const F32 step = 2.0f / static_cast<F32>(kPagesPerFaceAxis);
@@ -443,6 +450,7 @@ void LLVirtualShadowMaps::renderVirtualPage(const PointLightSlot& slot,
     glViewport(phys_x, phys_y, n, n);
     LLRenderTarget::sCurResX = static_cast<U32>(n);
     LLRenderTarget::sCurResY = static_cast<U32>(n);
+    LLLocalShadowGL::setTileOrigin(static_cast<F32>(phys_x), static_cast<F32>(phys_y));
 
     {
         LLGLEnable scissor(GL_SCISSOR_TEST);
@@ -458,16 +466,20 @@ void LLVirtualShadowMaps::renderVirtualPage(const PointLightSlot& slot,
         set_last_projection(proj);
 
         LLCamera shadow_cam = base_cam;
+        shadow_cam.setNear(near_clip);
         shadow_cam.setFar(far_clip);
         shadow_cam.setOrigin(slot.originAgent);
+        shadow_cam.setAxes(face_look, -face_r, face_u);
         LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
 
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
+        LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_VSM;
         LLPipeline::RenderSpotLight = slot.drawable;
         // depth_clamp=false: never clamp nearby lamp fixture geometry to z=0
         gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/false);
         LLPipeline::RenderSpotLight = nullptr;
+        LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
         gGL.flush();
     }
 }
@@ -604,7 +616,67 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
         }
     }
 
-    // Mark visible pages overlapping moving avatars dirty so avatar shadows stay crisp and lag-free
+    // Invalidate resident pages when scene geometry is added, removed, edited, or finishes loading
+    {
+        std::vector<const LLViewerObject*> lamp_roots;
+        for (const PointLightSlot& s : mSlots)
+        {
+            if (s.valid && s.drawable.notNull())
+            {
+                if (const LLViewerObject* obj = s.drawable->getVObj())
+                {
+                    const LLViewerObject* root = obj->getRootEdit();
+                    lamp_roots.push_back(root ? root : obj);
+                }
+            }
+        }
+        LLShadowDirtyFeed::setLampRoots(LLShadowDirtyFeed::Owner::Points, lamp_roots);
+
+        const auto& dirty_boxes = LLShadowDirtyFeed::beginFrame(gFrameCount);
+        const U32 cur_shifts = LLShadowDirtyFeed::shifts();
+        const bool all_dirty = LLShadowDirtyFeed::everything() || (cur_shifts != mLastDirtyShifts);
+        mLastDirtyShifts = cur_shifts;
+
+        if (all_dirty || !dirty_boxes.empty())
+        {
+            for (const PointLightSlot& s : mSlots)
+            {
+                if (!s.valid)
+                {
+                    continue;
+                }
+                bool slot_dirty = all_dirty;
+                if (!slot_dirty)
+                {
+                    const F32 r = s.radius * 1.5f;
+                    const F32 lx0 = s.originAgent.mV[VX] - r, lx1 = s.originAgent.mV[VX] + r;
+                    const F32 ly0 = s.originAgent.mV[VY] - r, ly1 = s.originAgent.mV[VY] + r;
+                    const F32 lz0 = s.originAgent.mV[VZ] - r, lz1 = s.originAgent.mV[VZ] + r;
+                    for (const auto& db : dirty_boxes)
+                    {
+                        if (db.box.hi[0] >= lx0 && db.box.lo[0] <= lx1 &&
+                            db.box.hi[1] >= ly0 && db.box.lo[1] <= ly1 &&
+                            db.box.hi[2] >= lz0 && db.box.lo[2] <= lz1)
+                        {
+                            slot_dirty = true;
+                            break;
+                        }
+                    }
+                }
+                if (slot_dirty)
+                {
+                    const U32 base_vp = s.slotIndex * kPagesPerPoint;
+                    for (U32 p = 0; p < kPagesPerPoint; ++p)
+                    {
+                        mVirtualPageDirty[base_vp + p] = 1u;
+                    }
+                }
+            }
+        }
+    }
+
+    // Mark visible pages overlapping moving/animating avatars dirty so avatar shadows stay crisp and lag-free
+    constexpr U32 kReqVisibleWindowFrames = 16u;
     std::vector<LLVector3> avatar_positions;
     for (LLCharacter* ch : LLCharacter::sInstances)
     {
@@ -613,9 +685,22 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
         {
             continue;
         }
-        if (av->isSelf() || av->getVelocity().magVecSquared() > 0.0025f)
+        const LLVector3 av_pos = av->getPositionAgent();
+        if (av->isSelf())
         {
-            avatar_positions.push_back(av->getPositionAgent());
+            const bool moved = !mHasLastSelfPos || (av_pos - mLastSelfPos).magVecSquared() > 0.0004f
+                            || av->getVelocity().magVecSquared() > 0.0004f;
+            mLastSelfPos = av_pos;
+            mHasLastSelfPos = true;
+            // Always update on movement, and refresh every 4th frame while idling for breathing/AO animations
+            if (moved || (mFrameCounter % 4u) == 0u)
+            {
+                avatar_positions.push_back(av_pos);
+            }
+        }
+        else if (av->getVelocity().magVecSquared() > 0.0025f)
+        {
+            avatar_positions.push_back(av_pos);
         }
     }
     if (!avatar_positions.empty())
@@ -643,7 +728,7 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
                 for (U32 p = 0; p < kPagesPerPoint; ++p)
                 {
                     // Only dirty pages that are actively visible on screen
-                    if (mVirtualPageReqFrame[base_vp + p] + 2u >= mFrameCounter)
+                    if (mVirtualPageReqFrame[base_vp + p] + kReqVisibleWindowFrames >= mFrameCounter)
                     {
                         mVirtualPageDirty[base_vp + p] = 1u;
                     }
@@ -679,7 +764,7 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
                 for (U32 px = 0; px < kPagesPerFaceAxis; ++px)
                 {
                     const U32 vp = base_vp + f * kPagesPerFace + py * kPagesPerFaceAxis + px;
-                    if (mVirtualPageReqFrame[vp] + 2u < mFrameCounter)
+                    if (mVirtualPageReqFrame[vp] + kReqVisibleWindowFrames < mFrameCounter)
                     {
                         continue; // Not visible on screen
                     }

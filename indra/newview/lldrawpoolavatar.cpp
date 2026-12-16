@@ -386,12 +386,12 @@ void LLDrawPoolAvatar::renderShadow(S32 pass)
     }
 
     LLVOAvatar::AvatarOverallAppearance oa = avatarp->getOverallAppearance();
-    // <Vulkanstorm> the local shadows' avatar layer draws an impostored avatar in full (a jelly doll or an invisible one is not drawn)
-    bool impostor = !LLPipeline::sImpostorRender && LLPipeline::sLocalShadowPass != LLPipeline::LOCAL_SHADOW_DYNAMIC && avatarp->isImpostor();
+    // <Vulkanstorm> the local shadows' avatar/VSM pass draws an impostored avatar in full (a jelly doll or an invisible one is not drawn)
+    bool impostor = !LLPipeline::sImpostorRender && !LLPipeline::isCameraIndependentAvatarShadow() && avatarp->isImpostor();
     // </Vulkanstorm>
     // no shadows if the shadows are causing this avatar to breach the limit.
-    // <Vulkanstorm> the avatar layer draws normal avatars only (not a jelly doll, an RLV silhouette, a derendered or too complex one)
-    const bool layer_skip = LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_DYNAMIC && (oa != LLVOAvatar::AOA_NORMAL || !LLPipeline::localShadowAvatarAllowed(avatarp));
+    // <Vulkanstorm> the avatar/VSM pass draws normal avatars only (not a jelly doll, an RLV silhouette, a derendered or too complex one)
+    const bool layer_skip = LLPipeline::isCameraIndependentAvatarShadow() && (oa != LLVOAvatar::AOA_NORMAL || !LLPipeline::localShadowAvatarAllowed(avatarp));
     // </Vulkanstorm>
     if (avatarp->isTooSlow() || impostor || layer_skip || (oa == LLVOAvatar::AOA_INVISIBLE))
     {
