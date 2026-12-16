@@ -112,3 +112,36 @@ Nothing here was changed.
 - Style: the clang-tidy and MSVC baseline entries in `.github/analysis/baseline/llwindow.json` are the style families (naming, `NULL`, C casts, braces, magic numbers); they belong to part 2 together with the `gDebugWindowProc` switches and the stale `<FS:...>` comments.
 - `llwindowmacosx.cpp` `spawnWebBrowser` (about line 1923) has the same substring test of the URL whitelist (`find(...) != npos`) that was fixed in `llwindowsdl2.cpp`. Not edited: the macOS build is not built or compiled by any CI job here.
 - The one-off leak of an old drop target when a window is re-created is closed by `LLDragDropWin32::init` (it releases the previous target after the new `OleInitialize`); the drop target is not reset before the old window is destroyed, which is harmless: `RevokeDragDrop` on a destroyed window just fails.
+
+## Part 2: dead code and style
+
+No behaviour change. Every removal below was searched by name over the whole tree (`git grep -I` over `indra/`, `scripts/`, `.github/`, `autobuild.xml`, `indra/cmake`, `viewer_manifest.py`, the settings, XUI and command-line `.xml` files and LEAP code), as well as by build.
+
+### Removed
+
+| What | Lines | Proof it was unused |
+|---|---|---|
+| `llwindowsdl.cpp`, `llkeyboardsdl.cpp` (the SDL 1 window and keyboard) | 3049 + 323 | Compiled only `if (USE_SDL1)`. `USE_SDL1` appears only in `indra/cmake/LLWindow.cmake` and `indra/llwindow/CMakeLists.txt`; no workflow, preset, script, `autobuild.xml` entry or cache sets it. `LLWindow.cmake` defines `LL_SDL2=1` in the other branch, which every build takes, so `#ifdef LL_SDL2` in the two forwarder headers was always true. The SDL 1 classes share their names with the SDL 2 ones (`LLWindowSDL`, `LLKeyboardSDL`), so the names were checked in the remaining sources: every hit is the SDL 2 code. |
+| `llwindowsdl.h`, `llkeyboardsdl.h` | 267 + 60 | Both only did `#ifdef LL_SDL2 #include "llwindowsdl2.h"` / `"llkeyboardsdl2.h"` and carried the SDL 1 declarations in the `#else`. The five includers (`llwindow.cpp`, `llwindowsdl2.cpp` twice, `newview/llappviewerlinux.cpp`, `newview/llfilepicker.cpp`) now include the `...sdl2.h` header directly (two one-line edits outside llwindow). |
+| `USE_SDL1` branch of `indra/cmake/LLWindow.cmake` and of `indra/llwindow/CMakeLists.txt` | 21 | As above. Also drops the link libraries `SDL directfb fusion direct`, which no build had. |
+| `llwindowmesaheadless.cpp`, `.h` and the `LL_MESA_HEADLESS` branches of `llwindow.cpp`, `llwindowwin32.cpp` | 78 + 123 + 15 | Built only by `if (BUILD_HEADLESS)` (a `llwindowheadless` library). `BUILD_HEADLESS` is set nowhere: the only line that sets it (`indra/cmake/Variables.cmake`, under `INSTALL_PROPRIETARY`) is commented out, and no workflow, preset, script or `autobuild.xml` mentions `BUILD_HEADLESS`, `llwindowheadless` as a target, `LL_MESA` or `OSMesa`. `LL_MESA_HEADLESS` is defined only by the two `BUILD_HEADLESS` blocks (`llwindow` and `llrender`). `LLWindowMesaHeadless` is named only in `llwindow.cpp` (removed). Nothing selects it at run time: the factory chooses by `#if`, not by a setting or option. The `llrender` and `llappearance` `BUILD_HEADLESS` blocks and the `LL_MESA_HEADLESS` tests in `llrender/llgl.cpp` are in other libraries and stay for their parts. The runtime "headless" mode (`LLWindowHeadless` and the `HeadlessClient` setting) is a different thing, is used by the tests, and stays. |
+| `if (SOLARIS)` block of `CMakeLists.txt` | 8 | Listed `llwindowsolaris.cpp` and `.h`, which do not exist, and no build defines `SOLARIS`. `LL_SOLARIS` in the guard of `exec_cmd` in `llwindowsdl2.cpp` is dropped (`#if LL_LINUX`); nothing defines `LL_SOLARIS`. |
+| Two `#if 0` blocks in `llwindowwin32.cpp` | 22 | A REALTIME priority class experiment ("keep it in your back pocket") and a `sleep(1)` in the window thread loop. Dead by construction. |
+| Total | 4027 deleted, 27 added over the dead-code commit | |
+
+### Kept, with the reason
+
+- `gDebugWindowProc` and the `DebugWindowProc` setting: read by `llappviewer.cpp`, toggled by a debug menu item in `llviewermenu.cpp`.
+- `LLWindowHeadless`, `LLKeyboardHeadless` and `LLSplashScreenHeadless`: used when `use_gl` is false (`HeadlessClient`) and by the `llwindow_safety` test.
+- The macOS files and the `LL_DARWIN` branches: not built, untouched by decision (the macOS build is becoming a FreeBSD build). The substring URL whitelist in `llwindowmacosx.cpp` `spawnWebBrowser` is still a note.
+- Zink (`lllinuxzink.h` and its test): its own removal PR.
+- `doc/vulkan/gl-source-inventory.csv` still lists `llwindowsdl.cpp` and `llwindowmesaheadless.cpp`; it is an inventory of a past state and was not edited.
+
+### Style
+
+One commit per family, each tagged `(style)` so the `codegen` job checks that the compiled code is identical: `modernize-use-override` (the SDL 2 window and keyboard and the headless keyboard; `getFullscreen` and `restoreGLContext` of `LLWindowSDL` are not virtual in `LLWindow` and stay without it), `modernize-use-nullptr`, `modernize-redundant-void-arg`, `modernize-use-using`, `modernize-use-auto`, `modernize-return-braced-init-list`. Lines that no Linux translation unit compiles were left as they were (the `codegen` job cannot prove them): the `U16` key handlers and `handleModifier` (macOS) in `llkeyboardheadless.h`, `ll_try_gtk_init(void)` (`LL_GTK`) and `typedef U16 NATIVE_KEY_TYPE` (non-SDL 2). Only files that the Linux analysis build compiles were touched, so `codegen` can prove them: the Windows files (`llwindowwin32.cpp`, `llkeyboardwin32.cpp`, `lldragdropwin32.cpp`, `lldxhardware.cpp`) are left as they are, since no Linux build can prove a style edit there. Families that can change code (`use-default-member-init`, `use-equals-default`, `loop-convert`, `use-ranges`, `unnecessary-value-param`, `use-emplace`) are left for a later part, as in `llmessage`.
+
+### Notes (behaviour, not changed)
+
+- `llwindow.cpp` `LLSplashScreen::create` returns `0` on SDL and `OSMessageBox` still has an `#error` for platforms with none of the window systems; both are as before.
+- The two lines of the `llwindow.cpp` font-list `#else` branch (`return std::vector<std::string>();`) are not compiled by any CI configuration and were not restyled.
