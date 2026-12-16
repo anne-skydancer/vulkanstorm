@@ -200,9 +200,9 @@ namespace tut
         window.handleUnicodeUTF16(0xDE00, MASK_NONE); // low surrogate
         window.handleUnicodeUTF16(0x20AC, MASK_NONE);
         ensure_equals("three characters", callbacks.mChars.size(), (size_t)3);
-        ensure_equals("A", callbacks.mChars[0], (llwchar)0x41);
-        ensure_equals("the pair", callbacks.mChars[1], (llwchar)0x1F600);
-        ensure_equals("euro", callbacks.mChars[2], (llwchar)0x20AC);
+        ensure_equals("A", (U32)callbacks.mChars[0], (U32)0x41);
+        ensure_equals("the pair", (U32)callbacks.mChars[1], (U32)0x1F600);
+        ensure_equals("euro", (U32)callbacks.mChars[2], (U32)0x20AC);
     }
 
     // Unpaired surrogates are kept, as the code says it does, and a pending high surrogate does not leak into the next pair.
@@ -219,11 +219,11 @@ namespace tut
         window.handleUnicodeUTF16(0xDE00, MASK_NONE);
         window.handleUnicodeUTF16(0xDE00, MASK_NONE); // a low surrogate on its own
         ensure_equals("five characters", callbacks.mChars.size(), (size_t)5);
-        ensure_equals("lone high", callbacks.mChars[0], (llwchar)0xD83D);
-        ensure_equals("B", callbacks.mChars[1], (llwchar)0x42);
-        ensure_equals("first of two highs", callbacks.mChars[2], (llwchar)0xD83D);
-        ensure_equals("the pair", callbacks.mChars[3], (llwchar)0x1F600);
-        ensure_equals("lone low", callbacks.mChars[4], (llwchar)0xDE00);
+        ensure_equals("lone high", (U32)callbacks.mChars[0], (U32)0xD83D);
+        ensure_equals("B", (U32)callbacks.mChars[1], (U32)0x42);
+        ensure_equals("first of two highs", (U32)callbacks.mChars[2], (U32)0xD83D);
+        ensure_equals("the pair", (U32)callbacks.mChars[3], (U32)0x1F600);
+        ensure_equals("lone low", (U32)callbacks.mChars[4], (U32)0xDE00);
     }
 
     // setMinSize without enforcement only records the limits, and a window that is big enough is left alone.
