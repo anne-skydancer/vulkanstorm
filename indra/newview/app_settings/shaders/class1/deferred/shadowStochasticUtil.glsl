@@ -290,7 +290,8 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
 // <G1-BEGIN> (scripts/shadows/projector_pool_g1.py compiles everything from here to G1-END, with stubs for the rest)
 // ---- projectors: a filtered lookup. A blocker search, then a percentage-closer filter whose radius follows the
 // blockers' distance (PCSS, RTR4 7.6), on bilinear gathers of the light's tile at a fixed disc of offsets in the
-// tile's own uv (no screen, frame or pixel term: the value of a receiver depends on its one tile, or its one cell of a wide lamp, alone).
+// tile's own uv, rotated per screen pixel (stSpotRot: static per pixel, no temporal term). The value of a receiver depends on its one
+// tile, or its one cell of a wide lamp, plus that pixel rotation.
 
 uniform sampler2D proj_shadow_atlas;  // the pool's live atlas (D32F, depth as is: no compare, NEAREST, CLAMP_TO_EDGE)
 uniform mat4 proj_shadow_matrix;      // view space -> this light's tile, [0,1]^3 (of the pose the tile was drawn with)

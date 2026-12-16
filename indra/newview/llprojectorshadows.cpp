@@ -432,8 +432,10 @@ bool LLProjectorShadows::ensureAllocated()
                 rec.avatarInLayer = false;
                 rec.layerRectValid = false;
             }
-            LL_INFOS("ProjectorShadows") << "projector shadow pool: two " << size << "x" << size << " depth atlases ("
-                                         << (atlasBytes(size) >> 20) << " MiB), tier " << chosen << " chosen for " << gGLManager.mVRAM
+            const bool has_tint = mTransAtlasS && mTransAtlasL;
+            LL_INFOS("ProjectorShadows") << "projector shadow pool: two " << size << "x" << size << " depth atlases"
+                                         << (has_tint ? " and two RGBA16 tint atlases (" : " (no tint atlases; ")
+                                         << ((has_tint ? atlasBytes(size) : depthAtlasBytes(size)) >> 20) << " MiB in all), tier " << chosen << " chosen for " << gGLManager.mVRAM
                                          << " MB of video memory (" << (dedicated_vram ? "dedicated" : "not known to be dedicated")
                                          << "), GL_MAX_TEXTURE_SIZE " << gGLManager.mGLMaxTextureSize << LL_ENDL;
             return true;

@@ -51,8 +51,8 @@ class LLVOVolume;
 // hooks, llshadowdirtyfeed.h, tested against the tile's volume by a flat scan of the tile volumes), when its lamp's pose changed, or while an
 // avatar is in its light (P4: only the avatar layer of that tile, over a fresh copy of S). A static scene costs no tile render. The
 // casters a tile draws are held at full detail (the LOD pin), so a camera that moves changes no tile's content (its position can change a tile's size: a redraw). Movers and physical
-// objects are not in the fixed layer. The tile work of a frame runs under one shared CPU cap (llprojectorpool::kFrameCapMs 0.35 ms:
-// the dynamic layer first, up to 0.20 ms, the static tiles in the rest).
+// objects are not in the fixed layer. The tile work of a frame runs under one shared CPU cap (llprojectorpool::kFrameCapMs 1.00 ms:
+// the dynamic layer first, up to 0.60 ms, the static tiles in the rest).
 //
 // Interfaces a second cache (the point lights' faces) reuses, all keyed by a tile or face key and never by "the projector":
 // llshadowdirtyfeed.h (the hooks and the per-frame boxes), llprojectorpool::ChangeIndex (boxes against volumes),

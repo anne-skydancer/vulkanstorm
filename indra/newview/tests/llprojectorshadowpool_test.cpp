@@ -139,7 +139,8 @@ namespace
         check(atlasTier(24576, 4096, true) == 4096, "T8 GL_MAX_TEXTURE_SIZE 4096 limits it");
         check(atlasTier(24576, 2048, true) == 2048 && atlasTier(24576, 1024, true) == 2048, "T8 never below the smallest tier");
         check(atlasTier(24576, 0, true) == 8192, "T8 unknown max texture size does not limit");
-        check(atlasBytes(2048) >> 20 == 32 && atlasBytes(4096) >> 20 == 128 && atlasBytes(8192) >> 20 == 512, "T8 MiB of S + L");
+        check(depthAtlasBytes(2048) >> 20 == 32 && depthAtlasBytes(4096) >> 20 == 128 && depthAtlasBytes(8192) >> 20 == 512, "T8 MiB of the depth atlases S + L");
+        check(atlasBytes(2048) >> 20 == 96 && atlasBytes(4096) >> 20 == 384 && atlasBytes(8192) >> 20 == 1536, "T8 MiB with the tint atlases");
 
         const uint32_t atlas = 8192;
         BuddyAtlas b(atlas);

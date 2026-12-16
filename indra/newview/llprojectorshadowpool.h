@@ -89,7 +89,8 @@ inline uint32_t baseSize(float radius, float fov_radians)
 
 // Atlas edge by video memory (spec 4.2, D20). vram_mb is gGLManager.mVRAM (MB, 0 = unknown), max_texture the driver's
 // GL_MAX_TEXTURE_SIZE (0 = unknown, not limiting), dedicated whether vram_mb is the card's own memory (the driver's memory
-// info) and not a budget of shared system memory. Two D32F atlases: 32 MiB at 2048, 128 MiB at 4096, 512 MiB at 8192.
+// info) and not a budget of shared system memory. Two D32F depth atlases (32 MiB at 2048, 128 MiB at 4096, 512 MiB at 8192) plus
+// two RGBA16 tint atlases (64, 256, 1024 MiB): 96 MiB at 2048, 384 MiB at 4096, 1536 MiB at 8192 in all.
 constexpr uint32_t kAtlasSmall = 2048;   // below 3 GB
 constexpr uint32_t kAtlasDefault = 4096;
 constexpr uint32_t kAtlasLarge = 8192;   // from 11 GB of dedicated memory: the 4096 atlas holds four 2048 tiles, the 8192 one sixteen
@@ -115,10 +116,14 @@ inline uint32_t atlasTier(uint32_t vram_mb, uint32_t max_texture, bool dedicated
     return size;
 }
 
-// the memory of the two atlases of one tier (D32F, 4 bytes a texel), in bytes
-constexpr uint64_t atlasBytes(uint32_t size) { return 2ull * size * size * 4ull; }
+// the memory of the two depth atlases of one tier (D32F, 4 bytes a texel), in bytes
+constexpr uint64_t depthAtlasBytes(uint32_t size) { return 2ull * size * size * 4ull; }
+// the memory of the two tint (transmittance) atlases of one tier (RGBA16, 8 bytes a texel), in bytes
+constexpr uint64_t tintAtlasBytes(uint32_t size) { return 2ull * size * size * 8ull; }
+// the memory of all four atlases of one tier, in bytes
+constexpr uint64_t atlasBytes(uint32_t size) { return depthAtlasBytes(size) + tintAtlasBytes(size); }
 
-// The penumbra's size rules (P2b: the radius cap; the emitter is a fixed 1 cm light), the C++ twins of sampleProjectorShadow's (shadowStochasticUtil.glsl), per axis of the map
+// The penumbra's size rules (P2b: the radius cap; the emitter is a fixed 3.5 cm light, kEmitterM), the C++ twins of sampleProjectorShadow's (shadowStochasticUtil.glsl), per axis of the map
 // (u: k = k.x, v: k = k.y). k: uv per metre across the axis at unit axial distance; w: the receiver's axial distance from the
 // projector's centre (m); n: the tile size (texels); c1: the depth term of the projector's matrix (z = c0 - c1 / w).
 constexpr float kRadiusMaxM = 0.045f;       // ST_SPOT_RADIUS_MAX_M: the largest radius of the search and filter, metres at the receiver
@@ -1729,14 +1734,14 @@ inline TexelRect layerCopyRect(bool prev_valid, const TexelRect& prev, const Tex
 // The per-frame CPU budget of ALL the shadow caches' tile work together (P4), in milliseconds, and its split. One number, shared by
 // every pool through the frame ledger (below): the dynamic layer (a moving lamp's tile, the avatar layers) and the static tiles
 // (a dirty or first-fill tile) are spent from it, never from two caps that add up (before P4: 0.35 + 0.30 ms).
-//   - kFrameCapMs 0.35 ms is 4.4 % of an 8 ms frame (the basis is an assumed 8 ms frame, 125 fps, not a measured one). The +5 %
-//     light and shadow allowance is about 0.4 ms of that frame, so 0.05 ms stays free for the rest of the pool's CPU work.
+//   - kFrameCapMs 1.00 ms is 12.5 % of an 8 ms frame (an assumed 8 ms frame, 125 fps, not a measured one). The cap was 0.35 ms
+//     under the former +5 % allowance (about 0.4 ms of that frame); the budget is now the frame-rate floor (AGENTS.md).
 //   - Priority: the dynamic layer first. An avatar or a moving lamp is seen to lag at once; a dirty static tile only shows a stale
 //     shadow of something that changed, and its wait is bounded by the age order of selectStatic. Two regimes (dynamicShareMs): while a
-//     static tile waits, the dynamic layer gets kDynamicCapMs 0.20 ms; while none waits it gets the whole remaining cap (up to 7 faces
-//     at the 0.05 ms floor), since the other 0.15 ms would go unused.
-//   - The static tiles get what the dynamic layer left: at least kStaticCapMs = kFrameCapMs - kDynamicCapMs = 0.15 ms (two measured
-//     tiles of 0.07 ms) while the dynamic layer takes its 0.20 ms, all 0.35 ms in a frame without dynamic work.
+//     static tile waits, the dynamic layer gets kDynamicCapMs 0.60 ms; while none waits it gets the whole remaining cap (up to 20 faces
+//     at the 0.05 ms floor), since the other 0.40 ms would go unused.
+//   - The static tiles get what the dynamic layer left: at least kStaticCapMs = kFrameCapMs - kDynamicCapMs = 0.40 ms (five measured
+//     tiles of 0.07 ms) while the dynamic layer takes its 0.60 ms, all 1.00 ms in a frame without dynamic work.
 //   - The sum of the predicted costs of a frame's picks never exceeds kFrameCapMs, except for one single item whose own prediction is
 //     above what is left, which runs alone when nothing else was spent in the frame (progress; selectFrame).
 // The measured cost only predicts what fits; it does not set the budget.
@@ -1745,7 +1750,7 @@ constexpr float kDynamicCapMs = 0.60f;
 constexpr float kStaticCapMs = kFrameCapMs - kDynamicCapMs;
 static_assert(kCostSampleMaxMs == 2.f * kFrameCapMs, "a cost sample is clamped to twice the frame cap");
 // A_max: the avatar draws of a frame (one per avatar in a lamp's volume, at least one per avatar layer). The CPU share binds first
-// (0.20 ms / the 0.05 ms scheduler floor = 4 faces a frame while a static tile waits, 0.35 / 0.05 = 7 when none does); 24 is the
+// (0.60 ms / the 0.05 ms scheduler floor = 12 faces a frame while a static tile waits, 1.00 / 0.05 = 20 when none does); 24 is the
 // ceiling a cheaper face could reach.
 constexpr uint32_t kAvatarDrawsMax = 24;
 

@@ -12,7 +12,7 @@ class LLCamera;
 class LLRenderTarget;
 
 // Stage 3.1: Standalone GL 4.6 Core Slang->GLSL clustered deferred point-light pass.
-// Owns triple-buffered persistent-mapped PerViewUBO + LightListSSBO rings and
+// Owns three-slot-ring persistent-mapped PerViewUBO + LightListSSBO rings and
 // GPU-resident ClusterGridSSBO / ClusterIndexSSBO buffers driven by lightClusterC.glsl.
 class LLClusteredLighting
 {
