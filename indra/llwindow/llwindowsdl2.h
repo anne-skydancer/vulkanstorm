@@ -147,8 +147,8 @@ public:
     Window mSDL_XWindowID;
     Display *mSDL_Display;
 #endif
-    void (*Lock_Display)(void);
-    void (*Unlock_Display)(void);
+    void (*Lock_Display)();
+    void (*Unlock_Display)();
 
 #if LL_GTK
     // Lazily initialize and check the runtime GTK version for goodness.
@@ -156,8 +156,8 @@ public:
 #endif // LL_GTK
 
 #if LL_X11
-    static Window get_SDL_XWindowID(void);
-    static Display* get_SDL_Display(void);
+    static Window get_SDL_XWindowID();
+    static Display* get_SDL_Display();
 #endif // LL_X11
 
 protected:
@@ -193,7 +193,7 @@ protected:
     bool createContext(int x, int y, int width, int height, int bits, bool fullscreen, bool enable_vsync);
     void destroyContext();
     void setupFailure(const std::string& text, const std::string& caption, U32 type);
-    void fixWindowSize(void);
+    void fixWindowSize();
     U32 SDLCheckGrabbyKeys(U32 keysym, bool gain);
     bool SDLReallyCaptureInput(bool capture);
 

@@ -90,7 +90,7 @@ static LLWindowSDL *gWindowImplementation = nullptr;
 // {
 //  return 0;
 // }
-void maybe_lock_display(void)
+void maybe_lock_display()
 {
     if (gWindowImplementation && gWindowImplementation->Lock_Display) {
         gWindowImplementation->Lock_Display();
@@ -98,7 +98,7 @@ void maybe_lock_display(void)
 }
 
 
-void maybe_unlock_display(void)
+void maybe_unlock_display()
 {
     if (gWindowImplementation && gWindowImplementation->Unlock_Display) {
         gWindowImplementation->Unlock_Display();
@@ -108,7 +108,7 @@ void maybe_unlock_display(void)
 
 #if LL_X11
 // static
-Window LLWindowSDL::get_SDL_XWindowID(void)
+Window LLWindowSDL::get_SDL_XWindowID()
 {
     if (gWindowImplementation) {
         return gWindowImplementation->mSDL_XWindowID;
@@ -117,7 +117,7 @@ Window LLWindowSDL::get_SDL_XWindowID(void)
 }
 
 //static
-Display* LLWindowSDL::get_SDL_Display(void)
+Display* LLWindowSDL::get_SDL_Display()
 {
     if (gWindowImplementation) {
         return gWindowImplementation->mSDL_Display;
