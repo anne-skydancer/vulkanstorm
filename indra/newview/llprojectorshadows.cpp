@@ -429,6 +429,7 @@ bool LLProjectorShadows::ensureAllocated()
                 rec.drawn.valid = false;
                 rec.pending = false;
                 rec.lowres = false;
+                rec.localInLayer = false;
                 rec.avatarInLayer = false;
                 rec.layerRectValid = false;
             }
@@ -1107,6 +1108,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         copyTile(mTransAtlasS, rec.rect, mTransAtlasL, rec.rect);
     }
     F32 avatar_ms = 0.f;
+    rec.localInLayer = false;
     bool avatar_drawn = false;
     if (rec.holdsAvatar)
     {
@@ -1116,6 +1118,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         if (!face.rect.empty()) // an empty footprint draws nothing
         {
             avatar_ms += drawAvatars(rec, face, view, proj, g.origin, far_clip);
+            rec.localInLayer = face.local;
             avatar_drawn = true;
         }
         rec.layerRect = face.rect;
@@ -1249,6 +1252,7 @@ LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& re
     for (size_t i = 0; i < in_light.size() && i < kAvatarDrawsMax; ++i)
     {
         const AvatarCaster& c = *in_light[i].second;
+        face.local = face.local || c.own;
         face.avatars.push_back(c.avatar);
         whole = whole || c.avatar->isImpostor();
         boxes.push_back(llprojectorpool::inflateBox(c.box, llprojectorpool::footprintMarginM(c.avatar->getVelocity().magVec(), period, c.box)));
@@ -1356,6 +1360,7 @@ void LLProjectorShadows::renderLayer(Record& rec)
         avatar_ms += drawAvatars(rec, face, view, proj, g.origin, far_clip);
         rec.lastAvatarMs = llprojectorpool::smoothedCostMs(rec.lastAvatarMs, avatar_ms);
     }
+    rec.localInLayer = face.local && !face.rect.empty();
     rec.layerRect = face.rect; // empty when no avatar is in the light: L is S again
     rec.layerRectValid = true;
     rec.avatarInLayer = rec.holdsAvatar;
@@ -1804,15 +1809,19 @@ void LLProjectorShadows::update(LLCamera& camera)
     // extents are stale, so it copies the whole tile). A jelly doll, an invisible or a too slow avatar and a UI avatar are not drawn by
     // the avatar pool either.
     const F32 camera_pos[3] = { camera.getOrigin().mV[VX], camera.getOrigin().mV[VY], camera.getOrigin().mV[VZ] };
+    LLVector3 local_pos;
     std::vector<Aabb> avatar_boxes, own_boxes;
     for (const AvatarCaster& c : casting_avatars())
     {
+        if (c.own) local_pos = c.avatar->getPositionAgent();
         (c.own ? own_boxes : avatar_boxes).push_back(c.box);
     }
 
     // the work list: the verdict of every placed tile (llprojectorpool::classifyTile). A static scene has none.
     std::vector<StaticItem> static_items;
     std::vector<DynamicItem> dynamic_items;
+    bool needs_restore = false;
+    std::map<U32, F32> body_priority;
     std::set<U32> own_faces;           // the layer faces that hold the own avatar: they run every frame, past the cap
     std::set<U32> layer_only;          // the dynamic items that are an avatar layer alone (the others redraw the whole tile)
     std::set<U32> avatar_static_own;   // static-pending tiles holding the own avatar: update L even when static render waits
@@ -1853,6 +1862,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             {
                 continue;
             }
+            needs_restore = needs_restore || (rec.localInLayer && rec.drawn.valid && !rec.drawn.isPoint);
             rec.avatarCount = 0;
             rec.avatarDist = std::numeric_limits<F32>::infinity();
             bool holds_own = false;
@@ -1913,6 +1923,21 @@ void LLProjectorShadows::update(LLCamera& camera)
                 if (visible_own)
                 {
                     own_faces.insert(rec.key);
+                    // Broad caster boxes can touch five faces. Prioritize the
+                    // actual receiver before aging peripheral and probe work.
+                    if (rec.drawn.valid && !rec.drawn.isPoint && rec.volumeValid &&
+                        pyramidDistance(rec.core, local_pos.mV) <= 0.35f)
+                    {
+                        const LLVOVolume* v = rec.drawable->getVOVolume();
+                        if (v)
+                        {
+                            const F32 radius = llmax(0.01f, v->getLightRadius() * 1.5f);
+                            const F32 distance = (rec.drawable->getPositionAgent() - local_pos).magVec();
+                            const F32 a = llmax(0.f, 1.f - distance / radius) / (1.f + v->getLightFalloff(0.5f));
+                            const F32 weight = v->getLightLinearColor().magVecSquared() * a * a * a * a;
+                            if (weight > 0.f && std::isfinite(weight)) body_priority.emplace(rec.key, weight);
+                        }
+                    }
                 }
                 dynamic_items.push_back(item);
                 layer_only.insert(rec.key);
@@ -1963,7 +1988,19 @@ void LLProjectorShadows::update(LLCamera& camera)
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector select"); // <Vulkanstorm> hotfix
         picks = selectFrame(static_items, dynamic_items, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
     }
-    if (picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty() && never_drawn_tiles.empty())
+    if (!body_priority.empty())
+    {
+        auto score = [&](U32 pk) {
+            const auto it = body_priority.find(unpackKey(pk));
+            return it == body_priority.end() ? 0.f : it->second;
+        };
+        std::stable_sort(picks.dynamic.begin(), picks.dynamic.end(), [&](U32 a, U32 b) {
+            const F32 x = score(a), y = score(b);
+            if (x != y) return x > y;
+            return x > 0.f && a < b;
+        });
+    }
+    if (!needs_restore && picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty() && never_drawn_tiles.empty())
     {
         return;
     }
@@ -2130,6 +2167,27 @@ void LLProjectorShadows::update(LLCamera& camera)
         {
             renderLayer(it->second);
         }
+    }
+    // A previous local pose can shadow the current receiver. If the
+    // scheduler skipped this face, restore its fixed depth exactly once.
+    // Avatar draws write depth only. Preserve layerFrame for aging.
+    if (needs_restore)
+    {
+        const F64 start = LLTimer::getTotalSeconds();
+        for (auto& entry : mRecords)
+        {
+            Record& rec = entry.second;
+            if (!rec.placed || !rec.drawn.valid || rec.drawn.isPoint ||
+                !rec.localInLayer || rec.layerFrame == frame) continue;
+            copyTileTexels(rec.rect, layerCopyRect(rec.layerRectValid, rec.layerRect, {}, rec.rect.size));
+            rec.localInLayer = false;
+            rec.avatarInLayer = false;
+            rec.layerRect = {};
+            rec.layerRectValid = true;
+        }
+        const F32 elapsed = F32((LLTimer::getTotalSeconds() - start) * 1000.0);
+        mLastFrameRenderMs += elapsed;
+        frameLedger().add(elapsed);
     }
 }
 

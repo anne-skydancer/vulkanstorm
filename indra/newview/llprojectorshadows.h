@@ -223,6 +223,7 @@ private:
         bool inFrustum = true;             // tile volume intersects camera frustum this frame
         bool holdsAvatar = false;          // an avatar is in its light this frame
         U32 avatarCount = 0;
+        bool localInLayer = false; // L may contain the local rig from layerFrame
         bool avatarInLayer = false;        // L holds an avatar of this tile over S (the dynamic layer, P4): redrawn while served, restored from S after
         F32 lastAvatarMs = 0.f;            // the CPU cost of its last avatar layer (the scheduler's prediction, an EMA seeded by the first sample; 0: itemCost floors it)
         F32 avatarDist = 0.f;              // the camera position's distance to the nearest avatar in its light (the face's order of service)
@@ -248,6 +249,7 @@ private:
     // The avatars a face draws, and the tile rectangle they cover (C3: the copy and the draw are limited to it).
     struct FaceAvatars
     {
+        bool local = false;
         std::vector<const LLVOAvatar*> avatars;
         llprojectorpool::TexelRect rect;
     };
