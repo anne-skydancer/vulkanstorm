@@ -65,7 +65,7 @@ public:
     /*virtual*/ bool setPosition(LLCoordScreen position) override;
     /*virtual*/ bool setSizeImpl(LLCoordScreen size) override;
     /*virtual*/ bool setSizeImpl(LLCoordWindow size) override;
-    /*virtual*/ bool switchContext(bool fullscreen, const LLCoordScreen &size, bool enable_vsync, const LLCoordScreen * const posp = NULL) override;
+    /*virtual*/ bool switchContext(bool fullscreen, const LLCoordScreen &size, bool enable_vsync, const LLCoordScreen * const posp = nullptr) override;
     // <FS:Zi> Make shared context work on Linux for multithreaded OpenGL
     void* createSharedContext() override;
     void makeContextCurrent(void* context) override;

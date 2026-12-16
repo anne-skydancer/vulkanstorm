@@ -84,7 +84,7 @@ static bool ATIbug = false;
 // set of reasons): Stash a pointer to the LLWindowSDL object here and
 // maintain in the constructor and destructor.  This assumes that there will
 // be only one object of this class at any time.  Currently this is true.
-static LLWindowSDL *gWindowImplementation = NULL;
+static LLWindowSDL *gWindowImplementation = nullptr;
 
 // extern "C" Bool XineramaIsActive (Display *dpy)
 // {
@@ -122,7 +122,7 @@ Display* LLWindowSDL::get_SDL_Display(void)
     if (gWindowImplementation) {
         return gWindowImplementation->mSDL_Display;
     }
-    return NULL;
+    return nullptr;
 }
 #endif // LL_X11
 
@@ -405,9 +405,9 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
              //bool ignore_pixel_depth, U32 fsaa_samples,)
              bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors)
     : LLWindow(callbacks, fullscreen, flags),
-      Lock_Display(NULL),
+      Lock_Display(nullptr),
       //Unlock_Display(NULL), mGamma(1.0f)
-      Unlock_Display(NULL), mGamma(1.0f),
+      Unlock_Display(nullptr), mGamma(1.0f),
       mUseLegacyCursors(useLegacyCursors) // </FS:LO>
 {
     // Initialize the keyboard
@@ -416,7 +416,7 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
     // Note that we can't set up key-repeat until after SDL has init'd video
 
     // Ignore use_gl for now, only used for drones on PC
-    mWindow = NULL;
+    mWindow = nullptr;
     mSurface = nullptr; // was never initialised: getSize() and convertCoords() read it before the first resize event
     mContext = {};
     mNeedsResize = false;
@@ -434,7 +434,7 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
 
 #if LL_X11
     mSDL_XWindowID = None;
-    mSDL_Display = NULL;
+    mSDL_Display = nullptr;
 #endif // LL_X11
 
     // Assume 4:3 aspect ratio until we know better
@@ -642,7 +642,7 @@ void LLWindowSDL::tryFindFullscreenSize( int &width, int &height )
         S32 resolutionCount = 0;
         LLWindowResolution *resolutionList = getSupportedResolutions(resolutionCount);
 
-        if(resolutionList != NULL)
+        if(resolutionList != nullptr)
         {
             F32 closestAspect = 0;
             U32 closestHeight = 0;
@@ -865,7 +865,7 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
     {
         SDL_SetWindowIcon(mWindow, bmpsurface);
         SDL_FreeSurface(bmpsurface);
-        bmpsurface = NULL;
+        bmpsurface = nullptr;
     }
 
     // Detect video memory size.
@@ -1002,10 +1002,10 @@ void LLWindowSDL::destroyContext()
 
     SDL_StopTextInput();
 #if LL_X11
-    mSDL_Display = NULL;
+    mSDL_Display = nullptr;
     mSDL_XWindowID = None;
-    Lock_Display = NULL;
-    Unlock_Display = NULL;
+    Lock_Display = nullptr;
+    Unlock_Display = nullptr;
 #endif // LL_X11
 
     // Clean up remaining GL state before blowing away window
@@ -1022,7 +1022,7 @@ void LLWindowSDL::destroyContext()
 
     // SDL frees the window surface with the window
     mSurface = nullptr;
-    mWindow = NULL;
+    mWindow = nullptr;
 }
 
 LLWindowSDL::~LLWindowSDL()
@@ -1030,12 +1030,12 @@ LLWindowSDL::~LLWindowSDL()
     quitCursors();
     destroyContext();
 
-    if(mSupportedResolutions != NULL)
+    if(mSupportedResolutions != nullptr)
     {
         delete []mSupportedResolutions;
     }
 
-    gWindowImplementation = NULL;
+    gWindowImplementation = nullptr;
 }
 
 
@@ -1081,7 +1081,7 @@ void LLWindowSDL::close()
 
 bool LLWindowSDL::isValid()
 {
-    return (mWindow != NULL);
+    return (mWindow != nullptr);
 }
 
 bool LLWindowSDL::getVisible()
@@ -1786,7 +1786,7 @@ void check_vm_bloat()
 
         ssize_t res;
         size_t dummy;
-        char *ptr = NULL;
+        char *ptr = nullptr;
         for (int i=0; i<22; ++i) // parse past the values we don't want
         {
             res = getdelim(&ptr, &dummy, ' ', fp);
@@ -1796,7 +1796,7 @@ void check_vm_bloat()
                 goto finally;
             }
             free(ptr);
-            ptr = NULL;
+            ptr = nullptr;
         }
         // 23rd space-delimited entry is vsize
         res = getdelim(&ptr, &dummy, ' ', fp);
@@ -1808,7 +1808,7 @@ void check_vm_bloat()
         }
         this_vm_size = atoll(ptr);
         free(ptr);
-        ptr = NULL;
+        ptr = nullptr;
         // 24th space-delimited entry is RSS
         res = getdelim(&ptr, &dummy, ' ', fp);
         llassert(ptr);
@@ -1819,7 +1819,7 @@ void check_vm_bloat()
         }
         this_rss_size = getpagesize() * atoll(ptr);
         free(ptr);
-        ptr = NULL;
+        ptr = nullptr;
 
         LL_INFOS() << "VM SIZE IS NOW " << (this_vm_size/(1024*1024)) << " MB, RSS SIZE IS NOW " << (this_rss_size/(1024*1024)) << " MB" << LL_ENDL;
 
@@ -1853,10 +1853,10 @@ void check_vm_bloat()
         last_vm_size = this_vm_size;
 
 finally:
-        if (NULL != ptr)
+        if (nullptr != ptr)
         {
             free(ptr);
-            ptr = NULL;
+            ptr = nullptr;
         }
         fclose(fp);
     }
@@ -2189,7 +2189,7 @@ void LLWindowSDL::gatherInput()
 
 static SDL_Cursor *makeSDLCursorFromBMP(const char *filename, int hotx, int hoty)
 {
-    SDL_Cursor *sdlcursor = NULL;
+    SDL_Cursor *sdlcursor = nullptr;
     SDL_Surface *bmpsurface;
 
     // Load cursor pixel data from BMP file
@@ -2213,12 +2213,12 @@ static SDL_Cursor *makeSDLCursorFromBMP(const char *filename, int hotx, int hoty
             SDL_FreeSurface(bmpsurface);
             return nullptr;
         }
-        SDL_FillRect(cursurface, NULL, SDL_SwapLE32(0x00000000U));
+        SDL_FillRect(cursurface, nullptr, SDL_SwapLE32(0x00000000U));
 
         // Blit the cursor pixel data onto a 32-bit RGBA surface so we
         // only have to cope with processing one type of pixel format.
-        if (0 == SDL_BlitSurface(bmpsurface, NULL,
-                                 cursurface, NULL))
+        if (0 == SDL_BlitSurface(bmpsurface, nullptr,
+                                 cursurface, nullptr))
         {
             // n.b. we already checked that width is a multiple of 8.
             const int bitmap_bytes = (cursurface->w * cursurface->h) / 8;
@@ -2303,7 +2303,7 @@ void LLWindowSDL::initCursors(bool useLegacyCursors) // <FS:LO> Legacy cursor se
     // Blank the cursor pointer array for those we may miss.
     for (i=0; i<UI_CURSOR_COUNT; ++i)
     {
-        mSDLCursors[i] = NULL;
+        mSDLCursors[i] = nullptr;
     }
     // Pre-make an SDL cursor for each of the known cursor types.
     // We hardcode the hotspots - to avoid that we'd have to write
@@ -2369,7 +2369,7 @@ void LLWindowSDL::initCursors(bool useLegacyCursors) // <FS:LO> Legacy cursor se
     mSDLCursors[UI_CURSOR_TOOLPATHFINDING_PATH_END_ADD] = makeSDLCursorFromBMP("lltoolpathfindingpathendadd.BMP", 16, 16);
     mSDLCursors[UI_CURSOR_TOOLNO] = makeSDLCursorFromBMP("llno.BMP",8,8);
 
-    if (getenv("LL_ATI_MOUSE_CURSOR_BUG") != NULL) {
+    if (getenv("LL_ATI_MOUSE_CURSOR_BUG") != nullptr) {
         LL_INFOS() << "Disabling cursor updating due to LL_ATI_MOUSE_CURSOR_BUG" << LL_ENDL;
         ATIbug = true;
     }
@@ -2385,7 +2385,7 @@ void LLWindowSDL::quitCursors()
             if (mSDLCursors[i])
             {
                 SDL_FreeCursor(mSDLCursors[i]);
-                mSDLCursors[i] = NULL;
+                mSDLCursors[i] = nullptr;
             }
         }
     } else {
@@ -2393,7 +2393,7 @@ void LLWindowSDL::quitCursors()
         // already been destroyed then the cursors have gone with it.
         LL_INFOS() << "Skipping quitCursors: mWindow already gone." << LL_ENDL;
         for (i=0; i<UI_CURSOR_COUNT; ++i)
-            mSDLCursors[i] = NULL;
+            mSDLCursors[i] = nullptr;
     }
 }
 
@@ -2560,8 +2560,8 @@ LLSD LLWindowSDL::getNativeKeyData()
 //  compiler confusion regarding close(int fd) vs. LLWindow::close()
 void exec_cmd(const std::string& cmd, const std::string& arg)
 {
-    char* const argv[] = {(char*)cmd.c_str(), (char*)arg.c_str(), NULL};
-    fflush(NULL);
+    char* const argv[] = {(char*)cmd.c_str(), (char*)arg.c_str(), nullptr};
+    fflush(nullptr);
     pid_t pid = fork();
     if (pid == 0)
     { // child
@@ -2667,7 +2667,7 @@ void LLWindowSDL::openFile(const std::string& file_name)
 
 void *LLWindowSDL::getPlatformWindow()
 {
-    return NULL;
+    return nullptr;
 }
 
 void LLWindowSDL::bringToFront()
@@ -2706,8 +2706,8 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
     // to use some of the fonts we want it to.
     const bool elide_unicode_coverage = true;
     std::vector<std::string> rtns;
-    FcFontSet *fs = NULL;
-    FcPattern *sortpat = NULL;
+    FcFontSet *fs = nullptr;
+    FcPattern *sortpat = nullptr;
 
     LL_INFOS() << "Getting system font list from FontConfig..." << LL_ENDL;
 
@@ -2716,7 +2716,7 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
     // of languages that can be displayed, but ensures that their
     // preferred language is rendered from a single consistent font where
     // possible.
-    FL_Locale *locale = NULL;
+    FL_Locale *locale = nullptr;
     FL_Success success = FL_FindLocale(&locale, FL_MESSAGES);
     if (success != 0)
     {
@@ -2747,8 +2747,8 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
     {
         // Sort the list of system fonts from most-to-least-desirable.
         FcResult result;
-        fs = FcFontSort(NULL, sortpat, elide_unicode_coverage,
-                NULL, &result);
+        fs = FcFontSort(nullptr, sortpat, elide_unicode_coverage,
+                nullptr, &result);
         FcPatternDestroy(sortpat);
     }
 
