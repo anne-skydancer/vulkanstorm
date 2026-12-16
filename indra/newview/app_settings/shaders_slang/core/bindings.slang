@@ -8,6 +8,12 @@ module bindings;
 // Explicit float4 / float4x4 layouts ensure identical std140/std430 alignment on
 // OpenGL 4.6 Core and Vulkan 1.3.
 
+// Binding of the per-view uniform block. Not 0: GL uniform-buffer index 0 is the reflection probes
+// (LLGLSLShader::UB_REFLECTION_PROBES) and the viewer uses UB indices 0-4. 13 is also free in the
+// single Vulkan descriptor-set namespace (SSBOs 1-7, samplers 8-12). Mirrored by llslangbindings.h;
+// the [[vk::binding(13, 0)]] attributes in passes/*.slang must match (attributes take literals only).
+public static const uint kBindingPerViewUBO   = 13;
+
 public static const uint kClusterTilesX       = 16;
 public static const uint kClusterTilesY       = 9;
 public static const uint kClusterSlicesZ      = 24;

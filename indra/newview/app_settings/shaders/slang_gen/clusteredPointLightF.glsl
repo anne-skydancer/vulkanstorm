@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: ac4b33e53a528ef578a1c062ff2f2906d763a582176316fea29c71893a89cebd
+// vkstorm-slang-sha256: 5ba9f7f82cce39527fd7ec013a960022e17e5fceddbb2e94dd2151d425bf04d3
 layout(row_major) uniform;
 layout(row_major) buffer;
 layout(binding = 8)
@@ -33,7 +33,7 @@ struct PerViewUBO_0
     uint pad0_0;
 };
 
-layout(binding = 0)
+layout(binding = 13)
 layout(std140) uniform block_PerViewUBO_0
 {
     mat4x4 viewMatrix_0;

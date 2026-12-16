@@ -13,7 +13,7 @@ namespace vkstorm::slang
 // All structs use explicit float[4] / float[16] POD fields (never glm::vec3 or glm::mat3)
 // so std140/std430 layout is identical under OpenGL 4.6 Core and Vulkan 1.3.
 
-inline constexpr uint32_t kBindingPerViewUBO        = 0;
+inline constexpr uint32_t kBindingPerViewUBO        = 13; // not 0: GL UBO index 0 is the reflection probes (UB_REFLECTION_PROBES)
 inline constexpr uint32_t kBindingLightListSSBO     = 1;
 inline constexpr uint32_t kBindingClusterGridSSBO   = 2;
 inline constexpr uint32_t kBindingClusterIndexSSBO  = 3;

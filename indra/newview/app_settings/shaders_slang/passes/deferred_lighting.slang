@@ -13,7 +13,7 @@ import lights.projector;
 // Stage 3 General Deferred Lighting Pass:
 // Evaluates Sun, Moon, and Clustered Point Lights & Projectors through one unified BRDF.
 
-[[vk::binding(0, 0)]] ConstantBuffer<PerViewUBO> uView;
+[[vk::binding(13, 0)]] ConstantBuffer<PerViewUBO> uView; // kBindingPerViewUBO (core/bindings.slang)
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLight> bLights;
 [[vk::binding(2, 0)]] StructuredBuffer<ClusterCell> bClusterGrid;
 [[vk::binding(3, 0)]] StructuredBuffer<uint> bClusterIndices;

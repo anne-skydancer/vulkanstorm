@@ -12,7 +12,7 @@ import lights.point_light;
 // Shades ALL unshadowed point lights in the pixel's 3D frustum cluster in a single pass,
 // matching class3/deferred/pointLightF.glsl for both glTF PBR and classic Blinn-Phong materials.
 
-[[vk::binding(0, 0)]] ConstantBuffer<PerViewUBO> uView;
+[[vk::binding(13, 0)]] ConstantBuffer<PerViewUBO> uView; // kBindingPerViewUBO (core/bindings.slang)
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLight> bLights;
 [[vk::binding(2, 0)]] StructuredBuffer<ClusterCell> bClusterGrid;
 [[vk::binding(3, 0)]] StructuredBuffer<uint> bClusterIndices;

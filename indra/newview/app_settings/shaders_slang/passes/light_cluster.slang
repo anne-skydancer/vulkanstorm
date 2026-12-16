@@ -7,7 +7,7 @@ import core.bindings;
 // Stage 3 Clustered Deferred Lighting: bins active Point Lights & Projectors
 // into a 16 x 9 x 24 logarithmic view-frustum cluster grid.
 
-[[vk::binding(0, 0)]] ConstantBuffer<PerViewUBO> uView;
+[[vk::binding(13, 0)]] ConstantBuffer<PerViewUBO> uView; // kBindingPerViewUBO (core/bindings.slang)
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLight> bLights;
 [[vk::binding(2, 0)]] RWStructuredBuffer<ClusterCell> bClusterGrid;
 [[vk::binding(3, 0)]] RWStructuredBuffer<uint> bClusterIndices;

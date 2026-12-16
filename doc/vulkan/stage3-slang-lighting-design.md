@@ -40,7 +40,7 @@ Mirrored 1:1 between `shaders_slang/core/bindings.slang` and `indra/newview/llsl
 
 | Binding | Type | Buffer / Resource | Notes |
 |---|---|---|---|
-| `0` | UBO | `PerViewUBO` | View, proj, invProj, viewToWorld, cameraPos, viewport, clusterGrid, sun/moon params |
+| `13` | UBO | `PerViewUBO` | View, proj, invProj, viewToWorld, cameraPos, viewport, clusterGrid, sun/moon params |
 | `1` | SSBO | `LightListSSBO` | Active Point Lights & Projectors (`GpuLight[]`, up to 1024) |
 | `2` | SSBO | `ClusterGridSSBO` | Per-cluster `{ offset, count }` (`16 x 9 x 24 = 3,456` clusters) |
 | `3` | SSBO | `ClusterIndexSSBO` | Compact light-index list written by `light_cluster.slang` |
