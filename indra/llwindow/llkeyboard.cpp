@@ -320,7 +320,8 @@ bool LLKeyboard::keyFromString(const std::string& str, KEY *key)
     }
     if (length == 1)
     {
-        char ch = toupper(instring[0]);
+        // toupper() takes an unsigned char value (or EOF): a char above 0x7F is negative and is undefined
+        char ch = (char)toupper((unsigned char)instring[0]);
         if (('0' <= ch && ch <= '9') ||
             ('A' <= ch && ch <= 'Z') ||
             ('!' <= ch && ch <= '/') || // !"#$%&'()*+,-./
@@ -359,7 +360,8 @@ std::string LLKeyboard::stringFromKey(KEY key, bool translate)
 
     if (translate)
     {
-        LLKeyStringTranslatorFunc *trans = gKeyboard->mStringTranslator;
+        // mStringTranslator is static: no need for gKeyboard, which is null before the window exists
+        LLKeyStringTranslatorFunc *trans = mStringTranslator;
         if (trans != NULL)
         {
             res = trans(res);
@@ -399,7 +401,7 @@ std::string LLKeyboard::stringFromMouse(EMouseClickType click, bool translate)
 
     if (translate && !res.empty())
     {
-        LLKeyStringTranslatorFunc* trans = gKeyboard->mStringTranslator;
+        LLKeyStringTranslatorFunc* trans = mStringTranslator;
         if (trans != NULL)
         {
             res = trans(res);
@@ -413,7 +415,7 @@ std::string LLKeyboard::stringFromAccelerator(MASK accel_mask)
 {
     std::string res;
 
-    LLKeyStringTranslatorFunc *trans = gKeyboard->mStringTranslator;
+    LLKeyStringTranslatorFunc *trans = mStringTranslator;
 
     if (trans == NULL)
     {

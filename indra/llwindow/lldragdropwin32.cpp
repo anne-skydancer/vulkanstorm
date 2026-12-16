@@ -110,8 +110,12 @@ class LLDragDropWin32Target:
                 STGMEDIUM stgmed;
                 if( S_OK == pDataObject->GetData( &fmtetc, &stgmed ) )
                 {
+                    // the text is from another program: it may not be there, and need not end with a NUL
                     PVOID data = GlobalLock( stgmed.hGlobal );
-                    mDropUrl = std::string( (char*)data );
+                    if ( data )
+                    {
+                        mDropUrl = std::string( (const char*)data, strnlen( (const char*)data, GlobalSize( stgmed.hGlobal ) ) );
+                    }
                     // XXX MAJOR MAJOR HACK!
                     LLWindowWin32 *window_imp = (LLWindowWin32 *)GetWindowLongPtr( mAppWindowHandle, GWLP_USERDATA );
                     if (NULL != window_imp)
@@ -296,7 +300,8 @@ class LLDragDropWin32Target:
 //
 LLDragDropWin32::LLDragDropWin32() :
     mDropTarget( NULL ),
-    mDropWindowHandle( NULL )
+    mDropWindowHandle( NULL ),
+    mOleInitialized( false )
 
 {
 }
@@ -305,39 +310,53 @@ LLDragDropWin32::LLDragDropWin32() :
 //
 LLDragDropWin32::~LLDragDropWin32()
 {
+    teardown();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 //
 bool LLDragDropWin32::init( HWND hWnd )
 {
-    if ( NOERROR != OleInitialize( NULL ) )
+    // The window is re-created for a fullscreen switch or a new size, and init() is called again for the new one:
+    // the target of the old window is released first (it was leaked), and OLE is initialised once per init().
+    //
+    // The new OleInitialize() comes before the old release, so that the thread's OLE count never drops to 0
+    // in between (that would uninitialise OLE, and every drop target with it, only to initialise it again).
+    // S_FALSE means OLE was already initialised on this thread, which is as good as S_OK; both are
+    // paired with an OleUninitialize() in teardown(). The old test (NOERROR != ...) took S_FALSE for a failure
+    // and gave up drag and drop for every window after the first.
+    if ( FAILED( OleInitialize( NULL ) ) )
+    {
+        teardown();
         return false;
+    }
+    releaseTarget();
+    if ( mOleInitialized )
+    {
+        OleUninitialize(); // the count of the previous init(): the one above replaces it
+    }
+    mOleInitialized = true;
 
     mDropTarget = new LLDragDropWin32Target( hWnd );
-    if ( mDropTarget )
+
+    HRESULT result = CoLockObjectExternal( mDropTarget, TRUE, FALSE );
+    if ( S_OK != result )
     {
-        HRESULT result = CoLockObjectExternal( mDropTarget, TRUE, FALSE );
-        if ( S_OK == result )
-        {
-            result = RegisterDragDrop( hWnd, mDropTarget );
-            if ( S_OK != result )
-            {
-                // RegisterDragDrop failed
-                return false;
-            };
+        // Unable to lock OLE object
+        teardown();
+        return false;
+    }
 
-            // all ok
-            mDropWindowHandle = hWnd;
-        }
-        else
-        {
-            // Unable to lock OLE object
-            return false;
-        };
-    };
+    result = RegisterDragDrop( hWnd, mDropTarget );
+    if ( S_OK != result )
+    {
+        // RegisterDragDrop failed
+        teardown();
+        return false;
+    }
 
-    // success
+    // all ok
+    mDropWindowHandle = hWnd;
     return true;
 }
 
@@ -345,14 +364,38 @@ bool LLDragDropWin32::init( HWND hWnd )
 //
 void LLDragDropWin32::reset()
 {
+    teardown();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Main thread only, like init(): OLE belongs to the thread that initialised it.
+void LLDragDropWin32::teardown()
+{
+    releaseTarget();
+
+    // only what init() initialised (reset() used to call this whether init() had or not)
+    if ( mOleInitialized )
+    {
+        OleUninitialize();
+        mOleInitialized = false;
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//
+void LLDragDropWin32::releaseTarget()
+{
     if ( mDropTarget )
     {
-        RevokeDragDrop( mDropWindowHandle );
+        if ( mDropWindowHandle )
+        {
+            RevokeDragDrop( mDropWindowHandle );
+            mDropWindowHandle = NULL;
+        }
         CoLockObjectExternal( mDropTarget, FALSE, TRUE );
         mDropTarget->Release();
-    };
-
-    OleUninitialize();
+        mDropTarget = NULL;
+    }
 }
 
 #endif // LL_OS_DRAGDROP_ENABLED

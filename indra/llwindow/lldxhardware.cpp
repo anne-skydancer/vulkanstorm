@@ -81,9 +81,44 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
         return driver_version; // Return cached version
     }
     // </FS:Beq>
+
+    // Every way out of this function, the early returns too, leaves through these destructors: they pair the
+    // CoInitializeEx() (the old code skipped CoUninitialize() when CoCreateInstance() failed) and release the
+    // locator, the services and the enumerator (the old code left the enumerator and the current object when a
+    // property query failed). The order of declaration is the reverse of the order of release.
+    struct ComApartment
+    {
+        bool mInitialised;
+        ~ComApartment()
+        {
+            if (mInitialised)
+            {
+                CoUninitialize();
+            }
+        }
+    };
+    struct Releaser
+    {
+        IUnknown* mObject;
+        ~Releaser()
+        {
+            if (mObject)
+            {
+                mObject->Release();
+            }
+        }
+    };
+    struct WmiVariant
+    {
+        VARIANT mValue;
+        WmiVariant() { VariantInit(&mValue); }
+        ~WmiVariant() { VariantClear(&mValue); }
+    };
+
     HRESULT hres;
-    CoInitializeEx(0, COINIT_APARTMENTTHREADED);
+    ComApartment apartment{ SUCCEEDED(CoInitializeEx(0, COINIT_APARTMENTTHREADED)) };
     IWbemLocator *pLoc = NULL;
+    Releaser locator_guard{ nullptr };
 
     hres = CoCreateInstance(
         CLSID_WbemLocator,
@@ -96,6 +131,7 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
         LL_DEBUGS("AppInit") << "Failed to initialize COM library. Error code = 0x" << hres << LL_ENDL;
         return std::string();                  // Program has failed.
     }
+    locator_guard.mObject = pLoc;
 
     IWbemServices *pSvc = NULL;
 
@@ -116,10 +152,9 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
     if (FAILED(hres))
     {
         LL_WARNS("AppInit") << "Could not connect. Error code = 0x" << hres << LL_ENDL;
-        pLoc->Release();
-        CoUninitialize();
         return std::string();                // Program has failed.
     }
+    Releaser services_guard{ pSvc };
 
     LL_DEBUGS("AppInit") << "Connected to ROOT\\CIMV2 WMI namespace" << LL_ENDL;
 
@@ -138,9 +173,6 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
     if (FAILED(hres))
     {
         LL_WARNS("AppInit") << "Could not set proxy blanket. Error code = 0x" << hres << LL_ENDL;
-        pSvc->Release();
-        pLoc->Release();
-        CoUninitialize();
         return std::string();               // Program has failed.
     }
     IEnumWbemClassObject* pEnumerator = NULL;
@@ -157,11 +189,9 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
     if (FAILED(hres))
     {
         LL_WARNS("AppInit") << "Query for operating system name failed." << " Error code = 0x" << hres << LL_ENDL;
-        pSvc->Release();
-        pLoc->Release();
-        CoUninitialize();
         return std::string();               // Program has failed.
     }
+    Releaser enumerator_guard{ pEnumerator };
 
     while (pEnumerator)
     {
@@ -169,28 +199,32 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
         HRESULT hr = pEnumerator->Next(WBEM_INFINITE, 1,
             &pclsObj, &uReturn);
 
-        if (0 == uReturn)
+        if (0 == uReturn || !pclsObj)
         {
             break;               // If quantity less then 1.
         }
+        Releaser object_guard{ pclsObj };
 
         if (vendor != GPU_ANY)
         {
-            VARIANT vtCaptionProp;
+            WmiVariant caption_prop;
             // Might be preferable to check "AdapterCompatibility" here instead of caption.
-            hr = pclsObj->Get(L"Caption", 0, &vtCaptionProp, 0, 0);
+            hr = pclsObj->Get(L"Caption", 0, &caption_prop.mValue, 0, 0);
 
             if (FAILED(hr))
             {
                 LL_WARNS("AppInit") << "Query for Caption property failed." << " Error code = 0x" << hr << LL_ENDL;
-                pSvc->Release();
-                pLoc->Release();
-                CoUninitialize();
                 return std::string();               // Program has failed.
             }
 
+            // a controller with no caption has a null value, and the union holds no string then
+            if (caption_prop.mValue.vt != VT_BSTR || !caption_prop.mValue.bstrVal)
+            {
+                continue;
+            }
+
             // use characters in the returned driver version
-            BSTR caption(vtCaptionProp.bstrVal);
+            BSTR caption(caption_prop.mValue.bstrVal);
 
             //convert BSTR to std::string
             std::wstring ws(caption, SysStringLen(caption));
@@ -215,34 +249,31 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
                 break;
             }
 
-            if (found)
+            if (!found)
             {
-                VariantClear(&vtCaptionProp);
-            }
-            else
-            {
-                VariantClear(&vtCaptionProp);
-                pclsObj->Release();
                 continue;
             }
         }
 
-        VARIANT vtVersionProp;
+        WmiVariant version_prop;
 
         // Get the value of the DriverVersion property
-        hr = pclsObj->Get(L"DriverVersion", 0, &vtVersionProp, 0, 0);
+        hr = pclsObj->Get(L"DriverVersion", 0, &version_prop.mValue, 0, 0);
 
         if (FAILED(hr))
         {
             LL_WARNS("AppInit") << "Query for DriverVersion property failed." << " Error code = 0x" << hr << LL_ENDL;
-            pSvc->Release();
-            pLoc->Release();
-            CoUninitialize();
             return std::string();               // Program has failed.
         }
 
+        // a controller with no driver has a null value, and the union holds no string then
+        if (version_prop.mValue.vt != VT_BSTR || !version_prop.mValue.bstrVal)
+        {
+            continue;
+        }
+
         // use characters in the returned driver version
-        BSTR driverVersion(vtVersionProp.bstrVal);
+        BSTR driverVersion(version_prop.mValue.bstrVal);
 
         //convert BSTR to std::string
         std::wstring ws(driverVersion, SysStringLen(driverVersion));
@@ -266,30 +297,9 @@ std::string LLDXHardware::getDriverVersionWMI(EGPUVendor vendor)
                 LL_WARNS("DriverVersion") << "Multiple video drivers detected from same vendor. Version of second driver : " << str << LL_ENDL;
             }
         }
-
-        VariantClear(&vtVersionProp);
-        pclsObj->Release();
     }
 
-    // Cleanup
-    // ========
-    if (pSvc)
-    {
-        pSvc->Release();
-    }
-    if (pLoc)
-    {
-        pLoc->Release();
-    }
-    if (pEnumerator)
-    {
-        pEnumerator->Release();
-    }
-
-    // supposed to always call CoUninitialize even if init returned false
-    CoUninitialize();
-
-    return driver_version; // <FS:Beq/> caching version of driver query 
+    return driver_version; // <FS:Beq/> caching version of driver query
 }
 
 // <FS:Beq> [FIRE-36494] Cache manufacturer, model and pagefile management at startup
@@ -468,6 +478,12 @@ void get_wstring(IDxDiagContainer* containerp, const WCHAR* wszPropName, WCHAR* 
     HRESULT hr;
     VARIANT var;
 
+    // The caller reads the buffer whatever happens below: a failed GetProp or a type that is not handled
+    // used to leave it uninitialised (and get_string() then read it as a C string).
+    if (outputSize > 0)
+    {
+        wszPropValue[0] = 0;
+    }
     VariantInit( &var );
     hr = containerp->GetProp(wszPropName, &var );
     if( SUCCEEDED(hr) )
@@ -476,16 +492,19 @@ void get_wstring(IDxDiagContainer* containerp, const WCHAR* wszPropName, WCHAR* 
         switch( var.vt )
         {
             case VT_UI4:
-                swprintf( wszPropValue, outputSize, L"%d", var.ulVal ); /* Flawfinder: ignore */
+                swprintf( wszPropValue, outputSize, L"%lu", var.ulVal ); /* Flawfinder: ignore */
                 break;
             case VT_I4:
-                swprintf( wszPropValue, outputSize, L"%d", var.lVal );  /* Flawfinder: ignore */
+                swprintf( wszPropValue, outputSize, L"%ld", var.lVal );  /* Flawfinder: ignore */
                 break;
             case VT_BOOL:
                 wcscpy( wszPropValue, (var.boolVal) ? L"true" : L"false" ); /* Flawfinder: ignore */
                 break;
             case VT_BSTR:
-                wcsncpy( wszPropValue, var.bstrVal, outputSize-1 ); /* Flawfinder: ignore */
+                if (var.bstrVal)    // an empty string can be a null BSTR
+                {
+                    wcsncpy( wszPropValue, var.bstrVal, outputSize-1 ); /* Flawfinder: ignore */
+                }
                 wszPropValue[outputSize-1] = 0;
                 break;
         }
@@ -516,7 +535,9 @@ LLSD LLDXHardware::getDisplayInfo()
     LLTimer hw_timer;
     HRESULT       hr;
     LLSD ret;
-    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    // CoUninitialize() only pairs a CoInitializeEx() that succeeded (S_OK or S_FALSE); after RPC_E_CHANGED_MODE
+    // the thread keeps its other apartment and an unpaired CoUninitialize() would tear that one down.
+    const bool com_initialised = SUCCEEDED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED));
 
     IDxDiagProvider *dx_diag_providerp = NULL;
     IDxDiagContainer *dx_diag_rootp = NULL;
@@ -612,7 +633,7 @@ LLSD LLDXHardware::getDisplayInfo()
             // get the key
             HKEY hKey;
             const DWORD RV_SIZE = 100;
-            WCHAR release_version[RV_SIZE];
+            WCHAR release_version[RV_SIZE] = {};
 
             // Hard coded registry entry.  Using this since it's simpler for now.
             // And using EnumDisplayDevices to get a registry key also requires
@@ -648,7 +669,10 @@ LCleanup:
     SAFE_RELEASE(dx_diag_rootp);
     SAFE_RELEASE(dx_diag_providerp);
 
-    CoUninitialize();
+    if (com_initialised)
+    {
+        CoUninitialize();
+    }
     return ret;
 }
 

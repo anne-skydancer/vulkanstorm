@@ -18,7 +18,8 @@ inline bool activate(const std::string& directory, std::string& error)
     void* provider = dlopen(library.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!provider)
     {
-        error = dlerror();
+        const char* dl_error = dlerror(); // NULL when no error is pending, and std::string(NULL) is UB
+        error = dl_error ? dl_error : "dlopen failed";
         return false;
     }
     if (!dlsym(provider, "__glx_Main"))

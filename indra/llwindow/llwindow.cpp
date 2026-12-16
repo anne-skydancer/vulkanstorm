@@ -236,7 +236,9 @@ void LLWindow::setMinSize(U32 min_width, U32 min_height, bool enforce_immediatel
         {
             if (cur_size.mX < mMinWindowWidth || cur_size.mY < mMinWindowHeight)
             {
-                setSizeImpl(LLCoordScreen(llmin(cur_size.mX, mMinWindowWidth), llmin(cur_size.mY, mMinWindowHeight)));
+                // grow to the limits: llmin never grew the window (on the axis that was too small it kept the size,
+                // and it cut the other axis down to the limit); setSize() above uses llmax
+                setSizeImpl(LLCoordScreen(llmax(cur_size.mX, mMinWindowWidth), llmax(cur_size.mY, mMinWindowHeight)));
             }
         }
     }
