@@ -145,3 +145,7 @@ One commit per family, each tagged `(style)` so the `codegen` job checks that th
 
 - `llwindow.cpp` `LLSplashScreen::create` returns `0` on SDL and `OSMessageBox` still has an `#error` for platforms with none of the window systems; both are as before.
 - The two lines of the `llwindow.cpp` font-list `#else` branch (`return std::vector<std::string>();`) are not compiled by any CI configuration and were not restyled.
+
+### Baseline
+
+`.github/analysis/baseline/llwindow.json` shrinks: clang-tidy 217 -> 63 findings (17 baseline entries gone), MSVC 16 unchanged, ASan 0, TSan 0. The nullptr commit exposed four `modernize-use-default-member-init` findings (a `NULL` in a constructor initialiser list hides them: `LLKeyboard::mCallbacks`, `LLWindow::mSupportedResolutions`, `LLWindowSDL::Lock_Display` and `Unlock_Display`); they are fixed in an untagged commit, not baselined.
