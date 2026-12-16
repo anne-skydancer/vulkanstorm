@@ -785,10 +785,10 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
     if( mWindow )
     {
         mContext = SDL_GL_CreateContext( mWindow );
-        if (mContext == 0 && LLRender::sGLCoreProfile)
+        if (mContext == nullptr && LLRender::sGLCoreProfile)
         {
             // Step down minor version (4.5..4.0) if the driver exposes an earlier Core 4.x version
-            for (int minor = 5; minor >= 0 && mContext == 0; --minor)
+            for (int minor = 5; minor >= 0 && mContext == nullptr; --minor)
             {
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
@@ -796,7 +796,7 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
             }
         }
 
-        if( mContext == 0 )
+        if( mContext == nullptr )
         {
             LL_WARNS() << "Cannot create GL context " << SDL_GetError() << LL_ENDL;
             setupFailure("GL Context creation error creation error", "Error", OSMB_OK);
@@ -1550,7 +1550,7 @@ LLWindow::LLWindowResolution* LLWindowSDL::getSupportedResolutions(S32 &num_reso
 
         for( int i =0; i < max; ++i )
         {
-            SDL_DisplayMode mode = { SDL_PIXELFORMAT_UNKNOWN, 0, 0, 0, 0 };
+            SDL_DisplayMode mode = { SDL_PIXELFORMAT_UNKNOWN, 0, 0, 0, nullptr };
             if (SDL_GetDisplayMode( 0 , i, &mode) != 0)
             {
                 continue;

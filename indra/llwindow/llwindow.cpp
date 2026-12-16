@@ -348,7 +348,7 @@ bool LLSplashScreen::isVisible()
 LLSplashScreen *LLSplashScreen::create()
 {
 #if LL_SDL  // !!! *FIX: (?)
-    return 0;
+    return nullptr;
 #elif LL_WINDOWS
     return new LLSplashScreenWin32;
 #elif LL_DARWIN
