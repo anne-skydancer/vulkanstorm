@@ -61,7 +61,7 @@ extern "C" {
 # include <sys/types.h>
 # include <sys/wait.h>
 # include <fcntl.h>
-# include <errno.h>
+# include <cerrno>
 # include <stdio.h>
 #endif // LL_LINUX
 
@@ -2619,7 +2619,7 @@ void LLWindowSDL::spawnWebBrowser(const std::string& escaped_url, bool async)
     for (i = 0; i < gURLProtocolWhitelistCount; i++)
     {
         // a prefix, as on Windows: a substring match let "javascript:x#http:" or "ext+x:foo?u=https:" through
-        if (escaped_url.find(gURLProtocolWhitelist[i]) == 0)
+        if (escaped_url.compare(0, gURLProtocolWhitelist[i].size(), gURLProtocolWhitelist[i]) == 0)
         {
             found = true;
             break;
