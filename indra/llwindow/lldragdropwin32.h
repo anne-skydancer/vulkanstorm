@@ -45,6 +45,7 @@ class LLDragDropWin32
 
     private:
         void teardown();
+        void releaseTarget();
 
         IDropTarget* mDropTarget;
         HWND mDropWindowHandle;

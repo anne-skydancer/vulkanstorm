@@ -423,14 +423,15 @@ struct LLWindowWin32::LLWindowWin32Thread : public LL::ThreadPool
      * Otherwise, if our mWindowHandle was accessed from both threads, we'd
      * have to protect it with a mutex.
      */
+    // Returns false when the message could not be posted (the work was not queued, and is freed).
     template <typename CALLABLE>
-    void Post(HWND windowHandle, CALLABLE&& func)
+    bool Post(HWND windowHandle, CALLABLE&& func)
     {
         // Move func to the heap. If we knew FuncType could fit into LPARAM,
         // we could simply instantiate FuncType and pass it by value. But
         // since we don't, we must put that on the heap as well as the
         // internal heap allocation it likely requires to store func.
-        auto ptr = new FuncType(std::move(func));
+        auto ptr = new FuncType(std::forward<CALLABLE>(func)); // a copy for an lvalue: the caller may need it again
         WPARAM wparam{ 0xF1C };
         LL_DEBUGS("Window") << "PostMessage(" << std::hex << windowHandle
                             << ", " << WM_POST_FUNCTION_
@@ -439,7 +440,9 @@ struct LLWindowWin32::LLWindowWin32Thread : public LL::ThreadPool
         {
             // the window is gone or its queue is full: nobody will run the work, so nobody else will free it
             delete ptr;
+            return false;
         }
+        return true;
     }
 
     // Call from main thread.
@@ -619,7 +622,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     // Set the window title
     if (title.empty())
     {
-        mWindowTitle = new WCHAR[50];
+        mWindowTitle = new WCHAR[256]();
         wsprintf(mWindowTitle, L"OpenGL Window");
     }
     else
@@ -632,7 +635,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     // Set the window class name
     if (name.empty())
     {
-        mWindowClassName = new WCHAR[50];
+        mWindowClassName = new WCHAR[256]();
         wsprintf(mWindowClassName, L"OpenGL Window");
     }
     else
@@ -1144,15 +1147,15 @@ bool LLWindowWin32::maximize()
     bool success = false;
     if (!mWindowHandle) return success;
 
-    mWindowThread->post([=]
+    mWindowThread->post([self = mWindowThread]
         {
             WINDOWPLACEMENT placement;
             placement.length = sizeof(WINDOWPLACEMENT);
 
-            if (GetWindowPlacement(mWindowHandle, &placement))
+            if (GetWindowPlacement(self->mWindowHandleThrd, &placement))
             {
                 placement.showCmd = SW_MAXIMIZE;
-                SetWindowPlacement(mWindowHandle, &placement);
+                SetWindowPlacement(self->mWindowHandleThrd, &placement);
             }
         });
 
@@ -1208,15 +1211,15 @@ bool LLWindowWin32::setSizeImpl(const LLCoordScreen size)
         return false;
     }
 
-    mWindowThread->post([=]()
+    mWindowThread->post([self = mWindowThread]()
         {
             WINDOWPLACEMENT placement;
             placement.length = sizeof(WINDOWPLACEMENT);
 
-            if (GetWindowPlacement(mWindowHandle, &placement))
+            if (GetWindowPlacement(self->mWindowHandleThrd, &placement))
             {
                 placement.showCmd = SW_RESTORE;
-                SetWindowPlacement(mWindowHandle, &placement);
+                SetWindowPlacement(self->mWindowHandleThrd, &placement);
             }
         });
 
@@ -1828,9 +1831,9 @@ const   S32   max_format  = (S32)num_formats - 1;
 
     // *HACK: Attempt to prevent startup crashes by deferring memory accounting
     // until after some graphics setup. See SL-20177. -Cosmic,2023-09-18
-    mWindowThread->post([=]()
+    mWindowThread->post([self = mWindowThread]()
     {
-        mWindowThread->glReady();
+        self->glReady();
     });
 
     if (auto_show)
@@ -1945,7 +1948,13 @@ void LLWindowWin32::recreateWindow(RECT window_rect, DWORD dw_ex_style, DWORD dw
         // PostMessage(oldHandle) because oldHandle won't be destroyed until
         // the window thread has retrieved and executed window_work.
         LL_DEBUGS("Window") << "posting window_work to message queue" << LL_ENDL;
-        mWindowThread->Post(oldWindowHandle, window_work);
+        if (!mWindowThread->Post(oldWindowHandle, window_work))
+        {
+            // The old window is gone or its queue is full. Without this the promise was never set and the
+            // future.get() below hung the main thread for good: use the path for "no window handle" instead.
+            LL_WARNS("Window") << "PostMessage() failed, posting window_work to WorkQueue" << LL_ENDL;
+            mWindowThread->post(window_work);
+        }
     }
 
     auto future = promise.get_future();
@@ -4293,18 +4302,18 @@ void *LLWindowWin32::getPlatformWindow()
 
 void LLWindowWin32::bringToFront()
 {
-    mWindowThread->post([=]()
+    mWindowThread->post([self = mWindowThread]()
         {
-            BringWindowToTop(mWindowHandle);
+            BringWindowToTop(self->mWindowHandleThrd);
         });
 }
 
 // set (OS) window focus back to the client
 void LLWindowWin32::focusClient()
 {
-    mWindowThread->post([=]()
+    mWindowThread->post([self = mWindowThread]()
         {
-            SetFocus(mWindowHandle);
+            SetFocus(self->mWindowHandleThrd);
         });
 }
 
@@ -4848,6 +4857,10 @@ bool LLWindowWin32::handleImeRequests(WPARAM request, LPARAM param, LRESULT *res
                 const LLWString & wtext = mPreeditor->getPreeditString();
                 S32 select, select_length;
                 mPreeditor->getSelectionRange(&select, &select_length);
+                // find_context() clamps its own copies; the values used below (the fill and markAsPreedit) must
+                // be the clamped ones too
+                select = llclamp(select, 0, (S32)wtext.length());
+                select_length = llclamp(select_length, 0, (S32)wtext.length() - select);
 
                 S32 context_offset;
                 const LLWString context = find_context(wtext, select, select_length, &context_offset);
@@ -4895,6 +4908,7 @@ bool LLWindowWin32::handleImeRequests(WPARAM request, LPARAM param, LRESULT *res
 
                 S32 context_offset;
                 LLWString context = find_context(wtext, preedit, preedit_length, &context_offset);
+                preedit = llclamp(preedit, 0, (S32)wtext.length()); // as find_context() did
                 preedit -= context_offset;
                 preedit_length = llmin(preedit_length, (S32)context.length() - preedit);
                 if (preedit_length > 0 && preedit >= 0)

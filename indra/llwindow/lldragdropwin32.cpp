@@ -319,13 +319,22 @@ bool LLDragDropWin32::init( HWND hWnd )
 {
     // The window is re-created for a fullscreen switch or a new size, and init() is called again for the new one:
     // the target of the old window is released first (it was leaked), and OLE is initialised once per init().
-    teardown();
-
+    //
+    // The new OleInitialize() comes before the old release, so that the thread's OLE count never drops to 0
+    // in between (that would uninitialise OLE, and every drop target with it, only to initialise it again).
     // S_FALSE means OLE was already initialised on this thread, which is as good as S_OK; both are
     // paired with an OleUninitialize() in teardown(). The old test (NOERROR != ...) took S_FALSE for a failure
     // and gave up drag and drop for every window after the first.
     if ( FAILED( OleInitialize( NULL ) ) )
+    {
+        teardown();
         return false;
+    }
+    releaseTarget();
+    if ( mOleInitialized )
+    {
+        OleUninitialize(); // the count of the previous init(): the one above replaces it
+    }
     mOleInitialized = true;
 
     mDropTarget = new LLDragDropWin32Target( hWnd );
@@ -362,6 +371,20 @@ void LLDragDropWin32::reset()
 // Main thread only, like init(): OLE belongs to the thread that initialised it.
 void LLDragDropWin32::teardown()
 {
+    releaseTarget();
+
+    // only what init() initialised (reset() used to call this whether init() had or not)
+    if ( mOleInitialized )
+    {
+        OleUninitialize();
+        mOleInitialized = false;
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+//
+void LLDragDropWin32::releaseTarget()
+{
     if ( mDropTarget )
     {
         if ( mDropWindowHandle )
@@ -372,13 +395,6 @@ void LLDragDropWin32::teardown()
         CoLockObjectExternal( mDropTarget, FALSE, TRUE );
         mDropTarget->Release();
         mDropTarget = NULL;
-    }
-
-    // only what init() initialised (reset() used to call this whether init() had or not)
-    if ( mOleInitialized )
-    {
-        OleUninitialize();
-        mOleInitialized = false;
     }
 }
 

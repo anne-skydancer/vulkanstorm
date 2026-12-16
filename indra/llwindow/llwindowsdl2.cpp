@@ -225,7 +225,7 @@ namespace
         maybe_unlock_display();
 
         const auto start{ SDL_GetTicks() };
-        const auto end{ start + 1000 };
+        const Uint32 timeout_ms{ 1000 };
 
         XEvent xevent {};
         bool response = false;
@@ -236,10 +236,11 @@ namespace
 
             // Wait for an event, but not past the deadline: with SDL_WaitEvent() a selection owner that never
             // answers (and a quiet window) hung the UI thread for good.
-            const auto now{ SDL_GetTicks() };
-            if (now >= end)
+            // elapsed time by subtraction: wrap-safe when the tick counter rolls over
+            const Uint32 elapsed{ SDL_GetTicks() - start };
+            if (elapsed >= timeout_ms)
                 break;
-            if (!SDL_WaitEventTimeout(&event, static_cast<int>(end - now)))
+            if (!SDL_WaitEventTimeout(&event, static_cast<int>(timeout_ms - elapsed)))
                 continue;
 
             // If the event is a window manager event
@@ -250,7 +251,7 @@ namespace
                 if (xevent.type == SelectionNotify && xevent.xselection.requestor == window)
                     response = true;
             }
-        } while (!response && SDL_GetTicks() < end );
+        } while (!response && SDL_GetTicks() - start < timeout_ms);
 
         return response && xevent.xselection.property != None;
     }
@@ -2587,8 +2588,9 @@ void exec_cmd(const std::string& cmd, const std::string& arg)
         }
         // end ourself by running the command
         execv(cmd.c_str(), argv);   /* Flawfinder: ignore */
-        // if execv returns at all, there was a problem; the exit status tells the parent.
-        _exit(1); // _exit because we don't want atexit() clean-up!
+        // if execv returns at all, there was a problem; 127 (the shell's "cannot execute") tells the parent, and
+        // cannot be mistaken for the exit status of a launcher that ran and failed.
+        _exit(127); // _exit because we don't want atexit() clean-up!
     } else {
         if (pid > 0)
         {
@@ -2599,7 +2601,7 @@ void exec_cmd(const std::string& cmd, const std::string& arg)
             {
                 waited = waitpid(pid, &childExitStatus, 0);
             } while (waited < 0 && errno == EINTR); // a signal must not leave a zombie
-            if (waited == pid && WIFEXITED(childExitStatus) && WEXITSTATUS(childExitStatus) == 1)
+            if (waited == pid && WIFEXITED(childExitStatus) && WEXITSTATUS(childExitStatus) == 127)
             {
                 LL_WARNS() << "execv failure when trying to start " << cmd << LL_ENDL;
             }

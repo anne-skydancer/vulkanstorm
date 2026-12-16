@@ -60,6 +60,7 @@
    "msvc|C6262|indra/llwindow/llwindowwin32.cpp": 1,
    "msvc|C6320|indra/llwindow/llwindowwin32.cpp": 3,
    "msvc|C6387|indra/llwindow/llwindowwin32.cpp": 2
-  }
+  },
+  "tsan": {}
  }
 }
