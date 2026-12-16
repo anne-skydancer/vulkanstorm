@@ -25,9 +25,13 @@
 #include "llwindowheadless.h"
 
 #include "../test/lltut.h"
+#include "llcontrol.h"
 
 #include <string>
 #include <vector>
+
+// The SDL2 window (linked in with the rest of the library) reads its settings from this global.
+LLControlGroup gSavedSettings("llwindow_safety_test");
 
 namespace
 {
