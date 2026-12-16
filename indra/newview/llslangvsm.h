@@ -46,7 +46,7 @@ public:
     // Main-thread update called from LLPipeline::generateSunShadow():
     // 1) Reads back async GPU page requests from the prior frame (zero-stall).
     // 2) Refreshes active point-light virtual slots and invalidates moved lights / avatar-overlapping pages.
-    // 3) Allocates LRU physical pages and renders up to kMaxPagesPerFrame requested 128x128 pages.
+    // 3) Refreshes the scene cache and composites the current local pose into temporary faces.
     void update(LLCamera& camera);
 
     // Returns the VsmLightMeta base index (0..kVsmMaxViews-6) for a shadowed point light, or -1 if unshadowed.
@@ -71,6 +71,14 @@ private:
     static constexpr U32 kMaxPagesPerFrame  = 24;
     static constexpr F32 kPageBudgetMs      = 2.5f;
 
+    // One row of complete faces, outside the LRU. The lighting table alone
+    // references these pages. No local pose survives in the scene cache.
+    static constexpr U32 kFaceSlots = vkstorm::slang::kVsmPoolPagesPerAxis / kPagesPerFaceAxis;
+    static constexpr U32 kScenePages = vkstorm::slang::kVsmMaxPhysicalPages - kFaceSlots * kPagesPerFace;
+    static_assert(vkstorm::slang::kVsmPoolPagesPerAxis % kPagesPerFaceAxis == 0 && kScenePages > 0);
+    struct Overlay { U32 vp, source, destination; };
+    std::vector<Overlay> mOverlays;
+
     struct PhysicalPage
     {
         S32 ownerVirtualPage = -1; // index into mVirtualPages, or -1 if free
@@ -90,7 +98,7 @@ private:
 
     S32 allocatePhysicalPage(S32 virtual_page_idx);
     void freeLightSlot(U32 slot_idx);
-    void renderVirtualPage(const PointLightSlot& slot, U32 face, U32 px, U32 py, U32 phys_idx, LLCamera& base_cam);
+    void renderVirtualPage(const PointLightSlot& slot, U32 face, U32 px, U32 py, U32 phys_idx, LLCamera& base_cam, bool pose = false);
 
     U32 mMarkProg        = 0;
     U32 mAtlasTex        = 0;
