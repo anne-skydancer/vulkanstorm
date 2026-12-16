@@ -435,7 +435,11 @@ struct LLWindowWin32::LLWindowWin32Thread : public LL::ThreadPool
         LL_DEBUGS("Window") << "PostMessage(" << std::hex << windowHandle
                             << ", " << WM_POST_FUNCTION_
                             << ", " << wparam << std::dec << LL_ENDL;
-        PostMessage(windowHandle, WM_POST_FUNCTION_, wparam, LPARAM(ptr));
+        if (!PostMessage(windowHandle, WM_POST_FUNCTION_, wparam, LPARAM(ptr)))
+        {
+            // the window is gone or its queue is full: nobody will run the work, so nobody else will free it
+            delete ptr;
+        }
     }
 
     // Call from main thread.
@@ -588,14 +592,15 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     memset(mPrevGammaRamp, 0, sizeof(mPrevGammaRamp));
     mCustomGammaSet = false;
     mWindowHandle = NULL;
+    mCurrentGamma = 1.f;
+    mMouseMask = 0;
 
     mRect = {0, 0, 0, 0};
     mClientRect = {0, 0, 0, 0};
 
-    if (!SystemParametersInfo(SPI_GETMOUSEVANISH, 0, &mMouseVanish, 0))
-    {
-        mMouseVanish = true;
-    }
+    // SPI_GETMOUSEVANISH writes a BOOL (4 bytes); mMouseVanish is a bool (1 byte)
+    BOOL mouse_vanish = TRUE;
+    mMouseVanish = SystemParametersInfo(SPI_GETMOUSEVANISH, 0, &mouse_vanish, 0) ? (mouse_vanish != FALSE) : true;
 
     // Initialize the keyboard
     gKeyboard = new LLKeyboardWin32();
@@ -619,7 +624,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     }
     else
     {
-        mWindowTitle = new WCHAR[256]; // Assume title length < 255 chars.
+        mWindowTitle = new WCHAR[256](); // Assume title length < 255 chars. Zeroed: mbstowcs() leaves it as it was on a failure.
         mbstowcs(mWindowTitle, title.c_str(), 255);
         mWindowTitle[255] = 0;
     }
@@ -632,7 +637,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     }
     else
     {
-        mWindowClassName = new WCHAR[256]; // Assume title length < 255 chars.
+        mWindowClassName = new WCHAR[256](); // Assume title length < 255 chars. Zeroed: see the title.
         mbstowcs(mWindowClassName, name.c_str(), 255);
         mWindowClassName[255] = 0;
     }
@@ -1648,6 +1653,13 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
             LL_INFOS("Window") << "Choosing pixel formats: " << num_formats << " pixel formats returned" << LL_ENDL;
         }
 
+        // wglChoosePixelFormatARB() returns in num_formats the number of formats that match, not the number it
+        // stored: pixel_formats holds 256
+        if (num_formats > 256)
+        {
+            num_formats = 256;
+        }
+
         LL_INFOS("Window") << "pixel formats done." << LL_ENDL ;
 
         S32 swap_method = 0;
@@ -1912,7 +1924,7 @@ void LLWindowWin32::recreateWindow(RECT window_rect, DWORD dw_ex_style, DWORD dw
                 self->mhDCThrd = GetDC(handle);
             }
 
-            updateWindowRect();
+            updateWindowRect(self->mWindowHandleThrd);
 
             // It's important to wake up the future either way.
             promise.set_value(std::make_pair(self->mWindowHandleThrd, self->mhDCThrd));
@@ -2078,9 +2090,12 @@ void LLWindowWin32::moveWindow( const LLCoordScreen& position, const LLCoordScre
     // THIS CAUSES DEV-15484 and DEV-15949
     //ShowWindow(mWindowHandle, SW_RESTORE);
     // NOW we can call MoveWindow
-    mWindowThread->post([=]()
+    // Runs on the window thread, possibly after close() has cleared mWindowThread and the window is deleted: it
+    // takes the thread object (alive until the thread has run its queue empty) and the handle that thread owns,
+    // not this and mWindowHandle (the main thread writes it).
+    mWindowThread->post([self = mWindowThread, position, size]()
         {
-            MoveWindow(mWindowHandle, position.mX, position.mY, size.mX, size.mY, TRUE);
+            MoveWindow(self->mWindowHandleThrd, position.mX, position.mY, size.mX, size.mY, TRUE);
         });
 }
 
@@ -2095,20 +2110,22 @@ void LLWindowWin32::setTitle(const std::string& title)
     //    });
 
 
-    // Set the window title
+    // Set the window title. mWindowTitle is what recreateWindow() gives CreateWindowEx() (main thread, while the
+    // window thread waits); the window thread gets a copy of its own, since the main thread may rewrite the buffer
+    // before the work runs.
     if (title.empty())
     {
         wsprintf(mWindowTitle, L"OpenGL Window");
     }
-    else
+    else if (mbstowcs(mWindowTitle, title.c_str(), 255) == (size_t)-1)
     {
-        mbstowcs(mWindowTitle, title.c_str(), 255);
-        mWindowTitle[255] = 0;
+        mWindowTitle[0] = 0; // an unconvertible title: mbstowcs() leaves the buffer as it was
     }
+    mWindowTitle[255] = 0;
 
-    mWindowThread->post([=]()
+    mWindowThread->post([self = mWindowThread, title_copy = std::wstring(mWindowTitle)]()
         {
-            SetWindowText(mWindowHandle, mWindowTitle);
+            SetWindowText(self->mWindowHandleThrd, title_copy.c_str());
         });
     // </FS:TT>
 }
@@ -2537,7 +2554,7 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             {
                 initializeDeviceCLSIDArray();
             }
-            if (w_param == DBT_DEVICEARRIVAL || w_param == DBT_DEVICEREMOVECOMPLETE)
+            if ((w_param == DBT_DEVICEARRIVAL || w_param == DBT_DEVICEREMOVECOMPLETE) && l_param)
             {
                 DEV_BROADCAST_HDR* dtype = (DEV_BROADCAST_HDR*)l_param;
                 if (dtype->dbch_devicetype == DBT_DEVTYP_DEVICEINTERFACE)
@@ -2582,7 +2599,10 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_PAINT");
             window_imp->mWindowThread->pingWindowTimeout("WM_PAINT");
-            GetUpdateRect(window_imp->mWindowHandle, &update_rect, FALSE);
+            if (!GetUpdateRect(h_wnd, &update_rect, FALSE))
+            {
+                update_rect = { 0, 0, 0, 0 };
+            }
             update_width = update_rect.right - update_rect.left + 1;
             update_height = update_rect.bottom - update_rect.top + 1;
 
@@ -2874,9 +2894,13 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_IME_REQUEST");
             if (LLWinImm::isAvailable() && window_imp->mPreeditor)
             {
-                LRESULT result;
-                window_imp->handleImeRequests(w_param, l_param, &result);
-                return result;
+                LRESULT result = 0;
+                if (window_imp->handleImeRequests(w_param, l_param, &result))
+                {
+                    return result;
+                }
+                // not handled (no preeditor, or a request we do not know): the default procedure answers it,
+                // where the old code returned the unset value of result
             }
             break;
         }
@@ -3108,8 +3132,8 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             // NOTE: mouse_coord is in *window* coordinates for scroll events
             POINT mouse_coord = { (S32)(S16)LOWORD(l_param), (S32)(S16)HIWORD(l_param) };
 
-            if (ScreenToClient(window_imp->mWindowHandle, &mouse_coord)
-                && GetClientRect(window_imp->mWindowHandle, &client_rect))
+            if (ScreenToClient(h_wnd, &mouse_coord)
+                && GetClientRect(h_wnd, &client_rect))
             {
                 // we have a valid mouse point and client rect
                 if (mouse_coord.x < client_rect.left || client_rect.right < mouse_coord.x
@@ -3165,8 +3189,8 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             // NOTE: mouse_coord is in *window* coordinates for scroll events
             POINT mouse_coord = { (S32)(S16)LOWORD(l_param), (S32)(S16)HIWORD(l_param) };
 
-            if (ScreenToClient(window_imp->mWindowHandle, &mouse_coord)
-                && GetClientRect(window_imp->mWindowHandle, &client_rect))
+            if (ScreenToClient(h_wnd, &mouse_coord)
+                && GetClientRect(h_wnd, &client_rect))
             {
                 // we have a valid mouse point and client rect
                 if (mouse_coord.x < client_rect.left || client_rect.right < mouse_coord.x
@@ -3217,13 +3241,13 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
 
         case WM_MOVE:
         {
-            window_imp->updateWindowRect();
+            window_imp->updateWindowRect(h_wnd);
             return 0;
         }
         case WM_SIZE:
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_SIZE");
-            window_imp->updateWindowRect();
+            window_imp->updateWindowRect(h_wnd);
 
             // There's an odd behavior with WM_SIZE that I would call a bug. If
             // the window is maximized, and you call MoveWindow() with a size smaller
@@ -3311,11 +3335,11 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_SETFOCUS");
 
             // <FS:Ansariel> Stop flashing when we gain focus
-            if (window_imp->mWindowHandle)
+            if (h_wnd)
             {
                 FLASHWINFO flash_info;
                 flash_info.cbSize = sizeof(FLASHWINFO);
-                flash_info.hwnd = window_imp->mWindowHandle;
+                flash_info.hwnd = h_wnd;
                 flash_info.dwFlags = FLASHW_STOP;
                 flash_info.uCount = 0;
                 flash_info.dwTimeout = 0;
@@ -3339,15 +3363,20 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("mwp - WM_COPYDATA");
             {
                 // received a URL
+                // The sender is any process, and the handlers read the data as a C string: copy it with a
+                // terminator of our own. The copy belongs to the queued work, so it is freed also when
+                // the window goes away and the work never runs.
                 PCOPYDATASTRUCT myCDS = (PCOPYDATASTRUCT)l_param;
-                void* data = new U8[myCDS->cbData];
-                memcpy(data, myCDS->lpData, myCDS->cbData);
+                auto data = std::make_shared<std::vector<U8>>(size_t(myCDS->cbData) + 1, U8(0));
+                if (myCDS->lpData && myCDS->cbData)
+                {
+                    memcpy(data->data(), myCDS->lpData, myCDS->cbData);
+                }
                 auto myType = myCDS->dwData;
 
                 window_imp->post([=]()
                     {
-                       window_imp->mCallbacks->handleDataCopy(window_imp, (S32)myType, data);
-                       delete[] data;
+                       window_imp->mCallbacks->handleDataCopy(window_imp, (S32)myType, data->data());
                     });
             };
             return 0;
@@ -3360,10 +3389,10 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
             window_imp->mWindowThread->pingWindowTimeout("WM_SETTINGCHANGE");
             if (w_param == SPI_SETMOUSEVANISH)
             {
-                if (!SystemParametersInfo(SPI_GETMOUSEVANISH, 0, &window_imp->mMouseVanish, 0))
-                {
-                    WINDOW_IMP_POST(window_imp->mMouseVanish = true);
-                }
+                // a BOOL for the call (4 bytes); the member is a bool, and is only written on the main thread
+                BOOL mouse_vanish = TRUE;
+                const bool vanish = SystemParametersInfo(SPI_GETMOUSEVANISH, 0, &mouse_vanish, 0) ? (mouse_vanish != FALSE) : true;
+                WINDOW_IMP_POST(window_imp->mMouseVanish = vanish);
             }
             // Check if theme-related settings changed
             else if (l_param && (wcscmp((LPCWSTR)l_param, L"ImmersiveColorSet") == 0))
@@ -3383,13 +3412,14 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("MWP - WM_INPUT");
 
+            // The buffer is aligned for RAWINPUT, and the size the system asks for is checked against it: the
+            // llassert that stood here is gone in a release build, and the second call wrote dwSize bytes
+            alignas(RAWINPUT) U8 lpb[1024];
             UINT dwSize = 0;
-            GetRawInputData((HRAWINPUT)l_param, RID_INPUT, NULL, &dwSize, sizeof(RAWINPUTHEADER));
-            llassert(dwSize < 1024);
 
-            U8 lpb[1024];
-
-            if (GetRawInputData((HRAWINPUT)l_param, RID_INPUT, (void*)lpb, &dwSize, sizeof(RAWINPUTHEADER)) == dwSize)
+            if (GetRawInputData((HRAWINPUT)l_param, RID_INPUT, NULL, &dwSize, sizeof(RAWINPUTHEADER)) == 0
+                && dwSize >= sizeof(RAWINPUTHEADER) && dwSize <= sizeof(lpb)
+                && GetRawInputData((HRAWINPUT)l_param, RID_INPUT, (void*)lpb, &dwSize, sizeof(RAWINPUTHEADER)) == dwSize)
             {
                 RAWINPUT* raw = (RAWINPUT*)lpb;
 
@@ -3433,9 +3463,12 @@ LRESULT CALLBACK LLWindowWin32::mainWindowProc(HWND h_wnd, UINT u_msg, WPARAM w_
                     }
                     else
                     {
-                        S32 speed;
+                        S32 speed = 10;
                         const S32 DEFAULT_SPEED(10);
-                        SystemParametersInfo(SPI_GETMOUSESPEED, 0, &speed, 0);
+                        if (!SystemParametersInfo(SPI_GETMOUSESPEED, 0, &speed, 0))
+                        {
+                            speed = DEFAULT_SPEED;
+                        }
                         if (speed == DEFAULT_SPEED)
                         {
                             window_imp->mRawMouseDelta.mX += raw->data.mouse.lLastX;
@@ -3611,7 +3644,10 @@ bool LLWindowWin32::pasteTextFromClipboard(LLWString &dst)
                 WCHAR *utf16str = (WCHAR*) GlobalLock(h_data);
                 if (utf16str)
                 {
-                    dst = ll_convert<LLWString>(std::wstring(utf16str));
+                    // the text comes from any program, which should have ended it with a NUL: do not trust that
+                    // beyond the size of the memory block
+                    const size_t max_chars = GlobalSize(h_data) / sizeof(WCHAR);
+                    dst = ll_convert<LLWString>(std::wstring(utf16str, wcsnlen(utf16str, max_chars)));
                     LLWStringUtil::removeWindowsCR(dst);
                     GlobalUnlock(h_data);
                     success = true;
@@ -3652,7 +3688,13 @@ bool LLWindowWin32::copyTextToClipboard(const LLWString& wstr)
                 if (SetClipboardData(CF_UNICODETEXT, hglobal_copy_utf16))
                 {
                     success = true;
+                    hglobal_copy_utf16 = NULL; // the system owns it now
                 }
+            }
+            if (hglobal_copy_utf16)
+            {
+                // GlobalLock() or SetClipboardData() failed: the memory is still ours
+                GlobalFree(hglobal_copy_utf16);
             }
         }
 
@@ -3746,14 +3788,15 @@ void LLWindowWin32::flashIcon(F32 seconds)
     //        });
     //}
 
-    mWindowThread->post([=]()
+    mWindowThread->post([self = mWindowThread, seconds]()
     {
-        if (mWindowHandle && (GetFocus() != mWindowHandle || GetForegroundWindow() != mWindowHandle))
+        const HWND window = self->mWindowHandleThrd; // the window thread's own handle
+        if (window && (GetFocus() != window || GetForegroundWindow() != window))
         {
             FLASHWINFO flash_info;
 
             flash_info.cbSize = sizeof(FLASHWINFO);
-            flash_info.hwnd = mWindowHandle;
+            flash_info.hwnd = window;
             flash_info.dwFlags = FLASHW_TRAY;
             // <FS:Ansariel> FIRE-23498: Tray icon flash functions randomly
             //flash_info.uCount = UINT(seconds / ICON_FLASH_TIME);
@@ -3896,6 +3939,11 @@ F32 LLWindowWin32::getNativeAspectRatio()
     // of the monitor...this seems to work to a close approximation for most CRTs/LCDs
     S32 num_resolutions;
     LLWindowResolution* resolutions = getSupportedResolutions(num_resolutions);
+    if (!resolutions || num_resolutions <= 0)
+    {
+        // no 32 bit mode of 800x600 or more (a remote session): there is no last resolution to read
+        return 4.f / 3.f;
+    }
 
     return ((F32)resolutions[num_resolutions - 1].mWidth / (F32)resolutions[num_resolutions - 1].mHeight);
 }
@@ -4292,23 +4340,24 @@ void LLWindowWin32::allowLanguageTextInput(LLPreeditor *preeditor, bool b)
 
     if (sLanguageTextInputAllowed)
     {
-        mWindowThread->post([=]()
+        mWindowThread->post([self = mWindowThread]()
         {
             // Allowing: Restore the previous IME status, so that the user has a feeling that the previous
             // text input continues naturally.  Be careful, however, the IME status is meaningful only during the user keeps
             // using same Input Locale (aka Keyboard Layout).
             if (sWinIMEOpened && GetKeyboardLayout(0) == sWinInputLocale)
             {
-                HIMC himc = LLWinImm::getContext(mWindowHandle);
+                const HWND window = self->mWindowHandleThrd;
+                HIMC himc = LLWinImm::getContext(window);
                 LLWinImm::setOpenStatus(himc, true);
                 LLWinImm::setConversionStatus(himc, sWinIMEConversionMode, sWinIMESentenceMode);
-                LLWinImm::releaseContext(mWindowHandle, himc);
+                LLWinImm::releaseContext(window, himc);
             }
         });
     }
     else
     {
-        mWindowThread->post([=]()
+        mWindowThread->post([self = mWindowThread]()
         {
             // Disallowing: Turn off the IME so that succeeding key events bypass IME and come to us directly.
             // However, do it after saving the current IME  status.  We need to restore the status when
@@ -4317,7 +4366,8 @@ void LLWindowWin32::allowLanguageTextInput(LLPreeditor *preeditor, bool b)
             sWinIMEOpened = LLWinImm::isIME(sWinInputLocale);
             if (sWinIMEOpened)
             {
-                HIMC himc = LLWinImm::getContext(mWindowHandle);
+                const HWND window = self->mWindowHandleThrd;
+                HIMC himc = LLWinImm::getContext(window);
                 sWinIMEOpened = LLWinImm::getOpenStatus(himc);
                 if (sWinIMEOpened)
                 {
@@ -4328,7 +4378,7 @@ void LLWindowWin32::allowLanguageTextInput(LLPreeditor *preeditor, bool b)
                     LLWinImm::setConversionStatus(himc, IME_CMODE_NOCONVERSION, sWinIMESentenceMode);
                     LLWinImm::setOpenStatus(himc, false);
                 }
-                LLWinImm::releaseContext(mWindowHandle, himc);
+                LLWinImm::releaseContext(window, himc);
             }
         });
     }
@@ -4591,8 +4641,10 @@ void LLWindowWin32::handleCompositionMessage(const U32 indexes)
         {
             const LPDWORD data = new DWORD[size / sizeof(DWORD)];
             size = LLWinImm::getCompositionString(himc, GCS_COMPCLAUSE, data, size);
-            if (size >= sizeof(DWORD) * 2
-                && data[0] == 0 && data[size / sizeof(DWORD) - 1] == preedit_string_utf16_length)
+            // size is negative when the IME fails: compared with the unsigned sizeof it was a huge number, and
+            // data[] was read at a huge index (and the first call's buffer is not initialised, either)
+            if (size >= (LONG)(sizeof(DWORD) * 2)
+                && data[0] == 0 && data[size / sizeof(DWORD) - 1] == (DWORD)preedit_string_utf16_length)
             {
                 preedit_segment_lengths.resize(size / sizeof(DWORD) - 1);
                 S32 offset = 0;
@@ -4618,7 +4670,7 @@ void LLWindowWin32::handleCompositionMessage(const U32 indexes)
             {
                 preedit_standouts.assign(preedit_segment_lengths.size(), false);
                 S32 offset = 0;
-                for (U32 i = 0; i < preedit_segment_lengths.size(); i++)
+                for (U32 i = 0; i < preedit_segment_lengths.size() && offset < size; i++)
                 {
                     if (ATTR_TARGET_CONVERTED == data[offset] || ATTR_TARGET_NOTCONVERTED == data[offset])
                     {
@@ -4700,6 +4752,11 @@ void LLWindowWin32::handleCompositionMessage(const U32 indexes)
 static LLWString find_context(const LLWString & wtext, S32 focus, S32 focus_length, S32 *offset)
 {
     static const S32 CONTEXT_EXCESS = 30;   // This value is by experiences.
+
+    // the selection comes from the preeditor and the IME asks on its own schedule: keep it inside the text
+    // (substr() throws for a start past the end, and this runs inside a window procedure)
+    focus = llclamp(focus, 0, (S32)wtext.length());
+    focus_length = llclamp(focus_length, 0, (S32)wtext.length() - focus);
 
     const S32 e = llmin((S32) wtext.length(), focus + focus_length + CONTEXT_EXCESS);
     S32 end = focus + focus_length;
@@ -4810,8 +4867,10 @@ bool LLWindowWin32::handleImeRequests(WPARAM request, LPARAM param, LRESULT *res
                         if (adjusted)
                         {
                             const llutf16string & text_utf16 = wstring_to_utf16str(context);
-                            const S32 new_preedit_start = reconvert_string->dwCompStrOffset / sizeof(WCHAR);
-                            const S32 new_preedit_end = new_preedit_start + reconvert_string->dwCompStrLen;
+                            // the IME filled these in: they must stay inside the string
+                            const S32 utf16_length = (S32)text_utf16.length();
+                            const S32 new_preedit_start = llmin((S32)(reconvert_string->dwCompStrOffset / sizeof(WCHAR)), utf16_length);
+                            const S32 new_preedit_end = llmin(new_preedit_start + (S32)reconvert_string->dwCompStrLen, utf16_length);
                             select = utf16str_wstring_length(text_utf16, new_preedit_start);
                             select_length = utf16str_wstring_length(text_utf16, new_preedit_end) - select;
                             select += context_offset;
@@ -4861,7 +4920,7 @@ bool LLWindowWin32::handleImeRequests(WPARAM request, LPARAM param, LRESULT *res
 //static
 void LLWindowWin32::setDPIAwareness()
 {
-    HMODULE hShcore = LoadLibrary(L"shcore.dll");
+    HMODULE hShcore = LoadLibraryEx(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32); // a system DLL: not from the application folder
     if (hShcore != NULL)
     {
         SetProcessDpiAwarenessType pSPDA;
@@ -4886,7 +4945,7 @@ void LLWindowWin32::setDPIAwareness()
 void LLWindowWin32::requestHighPerformanceGPU() const
 {
     // Try to load d3d11.dll and request high performance adapter
-    gD3D11Library = LoadLibraryA("d3d11.dll");
+    gD3D11Library = LoadLibraryExA("d3d11.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32); // not from the application folder
     if (gD3D11Library)
     {
         typedef HRESULT(WINAPI* PFN_D3D11_CREATE_DEVICE)(
@@ -5168,9 +5227,9 @@ F32 LLWindowWin32::getSystemUISize()
     HDC hdc = GetDC(hWnd);
     HMONITOR hMonitor;
     HANDLE hProcess = GetCurrentProcess();
-    PROCESS_DPI_AWARENESS dpi_awareness;
+    PROCESS_DPI_AWARENESS dpi_awareness = PROCESS_DPI_UNAWARE;
 
-    HMODULE hShcore = LoadLibrary(L"shcore.dll");
+    HMODULE hShcore = LoadLibraryEx(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32); // a system DLL: not from the application folder
 
     if (hShcore != NULL)
     {
@@ -5180,13 +5239,16 @@ F32 LLWindowWin32::getSystemUISize()
         pGDFM = (GetDpiForMonitorType)GetProcAddress(hShcore, "GetDpiForMonitor");
         if (pGPDA != NULL && pGDFM != NULL)
         {
-            pGPDA(hProcess, &dpi_awareness);
+            if (FAILED(pGPDA(hProcess, &dpi_awareness)))
+            {
+                dpi_awareness = PROCESS_DPI_UNAWARE; // not set on a failure
+            }
             if (dpi_awareness == PROCESS_PER_MONITOR_DPI_AWARE)
             {
                 POINT    pt;
                 UINT     dpix = 0, dpiy = 0;
                 HRESULT  hr = E_FAIL;
-                RECT     rect;
+                RECT     rect = { 0, 0, 0, 0 };
 
                 GetWindowRect(hWnd, &rect);
                 // Get the DPI for the monitor, on which the center of window is displayed and set the scaling factor
@@ -5353,8 +5415,12 @@ void LLWindowWin32::LLWindowWin32Thread::checkDXMem()
             {
                 if (graphics_adapter_index == 0) // Should it check largest one isntead of first?
                 {
-                    DXGI_QUERY_VIDEO_MEMORY_INFO info;
-                    p_dxgi_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info);
+                    DXGI_QUERY_VIDEO_MEMORY_INFO info = {};
+                    if (FAILED(p_dxgi_adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
+                    {
+                        // keep the budget OpenGL gave: the info is not valid
+                        info.Budget = (UINT64)(gGLManager.mVRAM > 0 ? gGLManager.mVRAM : 0) * 1024 * 1024;
+                    }
 
                     // Alternatively use GetDesc from below to get adapter's memory
                     UINT64 budget_mb = info.Budget / (1024 * 1024);
@@ -5643,15 +5709,15 @@ void LLWindowWin32::kickWindowThread(HWND windowHandle)
     }
 }
 
-void LLWindowWin32::updateWindowRect()
+void LLWindowWin32::updateWindowRect(HWND window)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_WIN32;
     //called from window thread
     RECT rect;
     RECT client_rect;
 
-    if (GetWindowRect(mWindowHandle, &rect) &&
-        GetClientRect(mWindowHandle, &client_rect))
+    if (GetWindowRect(window, &rect) &&
+        GetClientRect(window, &client_rect))
     {
         post([=]
             {
@@ -5716,13 +5782,14 @@ void LLWindowWin32::setCustomIcon()
         {
             HICON hDefaultIcon = LoadIcon(mhInstance, mIconResource);
             HICON hSmallIcon   = LoadIcon(mhInstance, mIconSmallResource);
-            mWindowThread->post([=]()
+            mWindowThread->post([self = mWindowThread, hDefaultIcon, hSmallIcon]()
                 {
-                    SendMessage(mWindowHandle, WM_SETICON, ICON_BIG, (LPARAM)hDefaultIcon);
-                    SendMessage(mWindowHandle, WM_SETICON, ICON_SMALL, (LPARAM)hSmallIcon);
+                    const HWND window = self->mWindowHandleThrd; // the window thread's own handle
+                    SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)hDefaultIcon);
+                    SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)hSmallIcon);
 
-                    SetClassLongPtr(mWindowHandle, GCLP_HICON, (LONG_PTR)hDefaultIcon);
-                    SetClassLongPtr(mWindowHandle, GCLP_HICONSM, (LONG_PTR)hSmallIcon);
+                    SetClassLongPtr(window, GCLP_HICON, (LONG_PTR)hDefaultIcon);
+                    SetClassLongPtr(window, GCLP_HICONSM, (LONG_PTR)hSmallIcon);
                 });
         }
 }

@@ -266,7 +266,7 @@ protected:
     bool            mMouseVanish;
 
     // Cached values of GetWindowRect and GetClientRect to be used by app thread
-    void updateWindowRect();
+    void updateWindowRect(HWND window); // window thread; the window the message is for
     RECT mRect;
     RECT mClientRect;
 

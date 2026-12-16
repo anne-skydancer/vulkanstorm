@@ -75,11 +75,21 @@ namespace
         LLCoordScreen mLastResize;
     };
 
-    // gKeyboard is a global the window constructor replaces; the tests put it back.
+    std::string bracket_translator(std::string_view text)
+    {
+        return "<" + std::string(text) + ">";
+    }
+
+    // gKeyboard is a global the window constructor sets (to a keyboard it never deletes); the tests start with it
+    // null, delete what a window made and put the old one back.
     struct KeyboardScope
     {
         KeyboardScope() : mSaved(gKeyboard) { gKeyboard = nullptr; }
-        ~KeyboardScope() { gKeyboard = mSaved; }
+        ~KeyboardScope()
+        {
+            delete gKeyboard;
+            gKeyboard = mSaved;
+        }
         LLKeyboard* mSaved;
     };
 }
@@ -227,5 +237,55 @@ namespace tut
         ensure_equals("not enforced", window.mResizeCount, 0);
         window.setMinSize(640, 480, true);
         ensure_equals("800x600 is big enough", window.mResizeCount, 0);
+    }
+
+    // --- the fixes -------------------------------------------------------------------------------
+
+    // A window smaller than the limits grows to them (the old code set the size it already had).
+    template<> template<>
+    void llwindow_safety_object_t::test<9>()
+    {
+        KeyboardScope scope;
+        RecordingCallbacks callbacks;
+        TestWindow window(&callbacks);
+        window.setMinSize(1000, 700, true);
+        ensure_equals("one resize", window.mResizeCount, 1);
+        ensure_equals("width", window.mLastResize.mX, 1000);
+        ensure_equals("height", window.mLastResize.mY, 700);
+
+        window.mReportedWidth = 1200; // wide enough, too low: only the height grows
+        window.mReportedHeight = 500;
+        window.setMinSize(1000, 700, true);
+        ensure_equals("two resizes", window.mResizeCount, 2);
+        ensure_equals("width kept", window.mLastResize.mX, 1200);
+        ensure_equals("height", window.mLastResize.mY, 700);
+    }
+
+    // A single character above 0x7F (a negative char) is no key and must not reach toupper() as a negative value.
+    template<> template<>
+    void llwindow_safety_object_t::test<10>()
+    {
+        LLKeyboardHeadless keyboard;
+        KEY key = 77;
+        ensure("e acute", !LLKeyboard::keyFromString("\xE9", &key));
+        ensure("0xFF", !LLKeyboard::keyFromString("\xFF", &key));
+        ensure_equals("output untouched", key, (KEY)77);
+    }
+
+    // The key and accelerator strings go through the translator without a keyboard object (gKeyboard is null
+    // until a window exists; the translator is a static).
+    template<> template<>
+    void llwindow_safety_object_t::test<11>()
+    {
+        KeyboardScope scope; // gKeyboard is null
+        LLKeyboardHeadless keyboard;
+        LLKeyboard::setStringTranslatorFunc(bracket_translator);
+        const std::string key = LLKeyboard::stringFromKey(KEY_RETURN);
+        const std::string mouse = LLKeyboard::stringFromMouse(CLICK_RIGHT);
+        const std::string accel = LLKeyboard::stringFromAccelerator(MASK_CONTROL, (KEY)'S');
+        LLKeyboard::setStringTranslatorFunc(nullptr);
+        ensure_equals("key", key, std::string("<Enter>"));
+        ensure_equals("mouse", mouse, std::string("<RMB>"));
+        ensure_equals("accelerator", accel, std::string("<accel-win-control><S>"));
     }
 }

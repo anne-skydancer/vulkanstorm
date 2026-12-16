@@ -205,6 +205,7 @@ protected:
 
     SDL_Window* mWindow;
     SDL_Surface* mSurface;
+    bool getSurfaceSize(int* width, int* height) const;
     SDL_GLContext mContext;
     SDL_Cursor* mSDLCursors[UI_CURSOR_COUNT];
     LLPreeditor* mPreeditor;

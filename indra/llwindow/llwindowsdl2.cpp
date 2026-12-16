@@ -60,6 +60,8 @@ extern "C" {
 # include <unistd.h>
 # include <sys/types.h>
 # include <sys/wait.h>
+# include <fcntl.h>
+# include <errno.h>
 # include <stdio.h>
 #endif // LL_LINUX
 
@@ -180,7 +182,9 @@ namespace
 
     void filterSelectionClearRequest( XEvent aEvent )
     {
-        auto &request = aEvent.xselectionrequest;
+        // XEvent is a union: a SelectionClear event is read through xselectionclear (the old code read the
+        // xselectionrequest member, whose "selection" field sits at a different offset)
+        auto &request = aEvent.xselectionclear;
         if (request.selection == XA_PRIMARY)
             gWindowImplementation->clearPrimaryText();
         else if (request.selection == XA_CLIPBOARD)
@@ -230,8 +234,13 @@ namespace
         {
             SDL_Event event {};
 
-            // Wait for an event
-            SDL_WaitEvent(&event);
+            // Wait for an event, but not past the deadline: with SDL_WaitEvent() a selection owner that never
+            // answers (and a quiet window) hung the UI thread for good.
+            const auto now{ SDL_GetTicks() };
+            if (now >= end)
+                break;
+            if (!SDL_WaitEventTimeout(&event, static_cast<int>(end - now)))
+                continue;
 
             // If the event is a window manager event
             if (event.type == SDL_SYSWMEVENT)
@@ -293,6 +302,7 @@ bool LLWindowSDL::getSelectionText( Atom aSelection, Atom aType, LLWString &text
                         AnyPropertyType, &type, &format, &len,
                         &size, &data);
     XFree(data);
+    data = nullptr;
 
     // now get the real data, we don't really have a size limit here, but we need
     // to tell the X11 clipboard how much space we have, which happens to be exactly
@@ -302,12 +312,15 @@ bool LLWindowSDL::getSelectionText( Atom aSelection, Atom aType, LLWString &text
                                  PVT_PASTE_BUFFER, 0, size, False,
                                  AnyPropertyType, &type, &format, &len,
                                  &remaining, &data);
-    if (data && len)
+    if (data)
     {
-        text = LLWString(
-                utf8str_to_wstring(reinterpret_cast< char const *>( data ) )
-                );
-        XFree(data);
+        if (len)
+        {
+            text = LLWString(
+                    utf8str_to_wstring(reinterpret_cast< char const *>( data ) )
+                    );
+        }
+        XFree(data); // the old code leaked it when len was 0
     }
 
     maybe_unlock_display();
@@ -349,6 +362,9 @@ bool LLWindowSDL::getSelectionText(Atom selection, LLWString& text)
 
 bool LLWindowSDL::setSelectionText(Atom selection, const LLWString& text)
 {
+    if (!mSDL_Display) // no X11 display (Wayland, or after destroyContext())
+        return false;
+
     maybe_lock_display();
 
     if (selection == XA_PRIMARY)
@@ -400,6 +416,7 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
 
     // Ignore use_gl for now, only used for drones on PC
     mWindow = NULL;
+    mSurface = nullptr; // was never initialised: getSize() and convertCoords() read it before the first resize event
     mContext = {};
     mNeedsResize = false;
     mOverrideAspectRatio = 0.f;
@@ -993,9 +1010,17 @@ void LLWindowSDL::destroyContext()
     // Clean up remaining GL state before blowing away window
     LL_INFOS() << "shutdownGL begins" << LL_ENDL;
     gGLManager.shutdownGL();
+    if (mContext)
+    {
+        // the context was never deleted: every switchContext() and every quit leaked it
+        SDL_GL_DeleteContext(mContext);
+        mContext = {};
+    }
     LL_INFOS() << "SDL_QuitSS/VID begins" << LL_ENDL;
     SDL_QuitSubSystem(SDL_INIT_VIDEO);  // *FIX: this might be risky...
 
+    // SDL frees the window surface with the window
+    mSurface = nullptr;
     mWindow = NULL;
 }
 
@@ -1108,8 +1133,11 @@ bool LLWindowSDL::getFullscreen()
 
 bool LLWindowSDL::getPosition(LLCoordScreen *position)
 {
-    int x;
-    int y;
+    int x = 0;
+    int y = 0;
+
+    if (!mWindow)
+        return false;
 
     SDL_GetWindowPosition(mWindow, &x, &y);
 
@@ -1121,10 +1149,11 @@ bool LLWindowSDL::getPosition(LLCoordScreen *position)
 
 bool LLWindowSDL::getSize(LLCoordScreen *size)
 {
-    if (mSurface)
+    int w = 0, h = 0;
+    if (getSurfaceSize(&w, &h))
     {
-        size->mX = mSurface->w;
-        size->mY = mSurface->h;
+        size->mX = w;
+        size->mY = h;
         return (true);
     }
 
@@ -1133,14 +1162,33 @@ bool LLWindowSDL::getSize(LLCoordScreen *size)
 
 bool LLWindowSDL::getSize(LLCoordWindow *size)
 {
-    if (mSurface)
+    int w = 0, h = 0;
+    if (getSurfaceSize(&w, &h))
     {
-        size->mX = mSurface->w;
-        size->mY = mSurface->h;
+        size->mX = w;
+        size->mY = h;
         return (true);
     }
 
     return (false);
+}
+
+// The window surface is only fetched in fullscreen mode and on a resize event; a window that has not been
+// resized yet has none, and the old code then read an uninitialised pointer. The window itself knows its size.
+bool LLWindowSDL::getSurfaceSize(int* width, int* height) const
+{
+    if (mSurface)
+    {
+        *width = mSurface->w;
+        *height = mSurface->h;
+        return true;
+    }
+    if (mWindow)
+    {
+        SDL_GetWindowSize(mWindow, width, height);
+        return true;
+    }
+    return false;
 }
 
 bool LLWindowSDL::setPosition(const LLCoordScreen position)
@@ -1248,14 +1296,21 @@ void LLWindowSDL::setMinSize(U32 min_width, U32 min_height, bool enforce_immedia
 #if LL_X11
     // Set the minimum size limits for X11 window
     // so the window manager doesn't allow resizing below those limits.
-    XSizeHints* hints = XAllocSizeHints();
-    hints->flags |= PMinSize;
-    hints->min_width = mMinWindowWidth;
-    hints->min_height = mMinWindowHeight;
+    // (no display on Wayland or after destroyContext(), and XAllocSizeHints() can return NULL)
+    if (mSDL_Display)
+    {
+        XSizeHints* hints = XAllocSizeHints();
+        if (hints)
+        {
+            hints->flags |= PMinSize;
+            hints->min_width = mMinWindowWidth;
+            hints->min_height = mMinWindowHeight;
 
-    XSetWMNormalHints(mSDL_Display, mSDL_XWindowID, hints);
+            XSetWMNormalHints(mSDL_Display, mSDL_XWindowID, hints);
 
-    XFree(hints);
+            XFree(hints);
+        }
+    }
 #endif
 }
 
@@ -1415,13 +1470,16 @@ void LLWindowSDL::x11_set_urgent(bool urgent)
         if (!wm_hints)
             wm_hints = XAllocWMHints();
 
-        if (urgent)
-            wm_hints->flags |= XUrgencyHint;
-        else
-            wm_hints->flags &= ~XUrgencyHint;
+        if (wm_hints)
+        {
+            if (urgent)
+                wm_hints->flags |= XUrgencyHint;
+            else
+                wm_hints->flags &= ~XUrgencyHint;
 
-        XSetWMHints(mSDL_Display, mSDL_XWindowID, wm_hints);
-        XFree(wm_hints);
+            XSetWMHints(mSDL_Display, mSDL_XWindowID, wm_hints);
+            XFree(wm_hints);
+        }
         XSync(mSDL_Display, False);
         maybe_unlock_display();
     }
@@ -1525,8 +1583,12 @@ bool LLWindowSDL::convertCoords(LLCoordGL from, LLCoordWindow *to)
     if (!to)
         return false;
 
+    int w = 0, h = 0;
+    if (!getSurfaceSize(&w, &h))
+        return false;
+
     to->mX = from.mX;
-    to->mY = mSurface->h - from.mY - 1;
+    to->mY = h - from.mY - 1;
 
     return true;
 }
@@ -1536,8 +1598,12 @@ bool LLWindowSDL::convertCoords(LLCoordWindow from, LLCoordGL* to)
     if (!to)
         return false;
 
+    int w = 0, h = 0;
+    if (!getSurfaceSize(&w, &h))
+        return false;
+
     to->mX = from.mX;
-    to->mY = mSurface->h - from.mY - 1;
+    to->mY = h - from.mY - 1;
 
     return true;
 }
@@ -1870,7 +1936,7 @@ void LLWindowSDL::gatherInput()
 
             case SDL_MOUSEMOTION:
             {
-                LLCoordWindow winCoord(event.button.x, event.button.y);
+                LLCoordWindow winCoord(event.motion.x, event.motion.y);
                 LLCoordGL openGlCoord;
                 convertCoords(winCoord, &openGlCoord);
                 MASK mask = gKeyboard->currentMask(true);
@@ -2140,6 +2206,12 @@ static SDL_Cursor *makeSDLCursorFromBMP(const char *filename, int hotx, int hoty
                                            SDL_SwapLE32(0xFF00U),
                                            SDL_SwapLE32(0xFF0000U),
                                            SDL_SwapLE32(0xFF000000U));
+        if (!cursurface)
+        {
+            LL_WARNS() << "CURSOR SURFACE FAILURE " << filename << ": " << SDL_GetError() << LL_ENDL;
+            SDL_FreeSurface(bmpsurface);
+            return nullptr;
+        }
         SDL_FillRect(cursurface, NULL, SDL_SwapLE32(0x00000000U));
 
         // Blit the cursor pixel data onto a 32-bit RGBA surface so we
@@ -2170,7 +2242,7 @@ static SDL_Cursor *makeSDLCursorFromBMP(const char *filename, int hotx, int hoty
                         || (srcgreen != 200)
                         || (srcblue != 200);
                     bool data_bit = mask_bit && (srcgreen <= 80);//not 0x80
-                    unsigned char bit_offset = (cursurface->w/8) * i
+                    int bit_offset = (cursurface->w/8) * i
                         + j/8;
                     cursor_data[bit_offset] |= (data_bit) << (7 - (j&7));
                     cursor_mask[bit_offset] |= (mask_bit) << (7 - (j&7));
@@ -2189,6 +2261,9 @@ static SDL_Cursor *makeSDLCursorFromBMP(const char *filename, int hotx, int hoty
         SDL_FreeSurface(bmpsurface);
     } else {
         LL_WARNS() << "CURSOR LOAD FAILURE " << filename << LL_ENDL;
+        // a width that is not a multiple of 8 used to leak the loaded surface
+        if (bmpsurface)
+            SDL_FreeSurface(bmpsurface);
     }
 
     return sdlcursor;
@@ -2498,36 +2573,36 @@ void exec_cmd(const std::string& cmd, const std::string& arg)
         //         It's good practice to always have those file
         //         descriptors open to something, lest the exec'd
         //         program actually try to use them.
-        FILE *result;
-        result = freopen("/dev/null","r",stdin);
-        if (result == NULL)
+        // Only async-signal-safe calls from here to execv(): the parent is multithreaded, so after fork() the
+        // child may not use stdio or the logger (freopen() and LL_WARNS() could deadlock on a lock another
+        // thread held at the time of the fork).
+        const int null_fd = open("/dev/null", O_RDWR);
+        if (null_fd >= 0)
         {
-                LL_WARNS() << "Error reopening stdin for web browser: "
-                        << strerror(errno) << LL_ENDL;
-                }
-        result = freopen("/dev/null","w",stdout);
-        if (result == NULL)
-        {
-                LL_WARNS() << "Error reopening stdout for web browser: "
-                        << strerror(errno) << LL_ENDL;
-                }
-        result = freopen("/dev/null","w",stderr);
-        if (result == NULL)
-        {
-                LL_WARNS() << "Error reopening stderr for web browser: "
-                        << strerror(errno) << LL_ENDL;
-                }
+            dup2(null_fd, 0);
+            dup2(null_fd, 1);
+            dup2(null_fd, 2);
+            if (null_fd > 2)
+                close(null_fd);
+        }
         // end ourself by running the command
         execv(cmd.c_str(), argv);   /* Flawfinder: ignore */
-        // if execv returns at all, there was a problem.
-        LL_WARNS() << "execv failure when trying to start " << cmd << LL_ENDL;
+        // if execv returns at all, there was a problem; the exit status tells the parent.
         _exit(1); // _exit because we don't want atexit() clean-up!
     } else {
         if (pid > 0)
         {
             // parent - wait for child to die
-            int childExitStatus;
-            waitpid(pid, &childExitStatus, 0);
+            int childExitStatus = 0;
+            pid_t waited;
+            do
+            {
+                waited = waitpid(pid, &childExitStatus, 0);
+            } while (waited < 0 && errno == EINTR); // a signal must not leave a zombie
+            if (waited == pid && WIFEXITED(childExitStatus) && WEXITSTATUS(childExitStatus) == 1)
+            {
+                LL_WARNS() << "execv failure when trying to start " << cmd << LL_ENDL;
+            }
         } else {
             LL_WARNS() << "fork failure." << LL_ENDL;
         }
@@ -2543,7 +2618,8 @@ void LLWindowSDL::spawnWebBrowser(const std::string& escaped_url, bool async)
     S32 i;
     for (i = 0; i < gURLProtocolWhitelistCount; i++)
     {
-        if (escaped_url.find(gURLProtocolWhitelist[i]) != std::string::npos)
+        // a prefix, as on Windows: a substring match let "javascript:x#http:" or "ext+x:foo?u=https:" through
+        if (escaped_url.find(gURLProtocolWhitelist[i]) == 0)
         {
             found = true;
             break;
@@ -2645,8 +2721,8 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
         if (success >= 2 && locale->lang) // confident!
         {
             LL_INFOS("AppInit") << "Language " << locale->lang << LL_ENDL;
-            LL_INFOS("AppInit") << "Location " << locale->country << LL_ENDL;
-            LL_INFOS("AppInit") << "Variant " << locale->variant << LL_ENDL;
+            LL_INFOS("AppInit") << "Location " << (locale->country ? locale->country : "") << LL_ENDL;
+            LL_INFOS("AppInit") << "Variant " << (locale->variant ? locale->variant : "") << LL_ENDL;
 
             LL_INFOS() << "Preferring fonts of language: "
                 << locale->lang
@@ -2718,6 +2794,9 @@ class sharedContext
 
 void* LLWindowSDL::createSharedContext()
 {
+    if (!mWindow)
+        return nullptr;
+
     sharedContext* sc = new sharedContext();
     sc->mContext = SDL_GL_CreateContext(mWindow);
     if (sc->mContext)
@@ -2742,18 +2821,23 @@ void* LLWindowSDL::createSharedContext()
 
     LL_WARNS() << "Creating shared OpenGL context failed!" << LL_ENDL;
 
+    delete sc; // leaked on every failure
     return nullptr;
 }
 
 void LLWindowSDL::makeContextCurrent(void* context)
 {
     LL_PROFILER_GPU_CONTEXT;
+    if (!context) // the callers do not check what createSharedContext() returned
+        return;
     SDL_GL_MakeCurrent(mWindow, ((sharedContext*)context)->mContext);
 }
 
 void LLWindowSDL::destroySharedContext(void* context)
 {
     sharedContext* sc = (sharedContext*)context;
+    if (!sc)
+        return;
 
     SDL_GL_DeleteContext(sc->mContext);
 
