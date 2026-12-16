@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import pathlib
 import shutil
@@ -15,13 +16,49 @@ import sys
 import tempfile
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-MANIFEST_PATH = REPO_ROOT / "indra" / "newview" / "app_settings" / "shaders_slang" / "manifest.json"
+SLANG_ROOT = REPO_ROOT / "indra" / "newview" / "app_settings" / "shaders_slang"
+MANIFEST_PATH = SLANG_ROOT / "manifest.json"
+HASH_PREFIX = "// vkstorm-slang-sha256: "
 
 STAGE_TO_GLSLANG = {
     "vertex": "vert",
     "fragment": "frag",
     "compute": "comp",
 }
+
+
+def compute_sources_sha256(src: pathlib.Path, entry: dict) -> str:
+    """Hash the entry shader, manifest entry, and all .slang modules so any source edit invalidates the stamp."""
+    h = hashlib.sha256()
+    h.update(json.dumps(entry, sort_keys=True).encode("utf-8"))
+    for path in sorted(SLANG_ROOT.rglob("*.slang")):
+        rel = path.relative_to(SLANG_ROOT).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b"\0")
+        h.update(path.read_text(encoding="utf-8").replace("\r\n", "\n").encode("utf-8"))
+        h.update(b"\0")
+    h.update(src.relative_to(SLANG_ROOT).as_posix().encode("utf-8"))
+    return h.hexdigest()
+
+
+def normalize_glsl(text: str, source_sha: str) -> str:
+    """Normalize line endings, strip trailing whitespace/blank EOF lines, and stamp source SHA-256."""
+    lines = [line.rstrip() for line in text.replace("\r\n", "\n").splitlines()]
+    while lines and lines[-1] == "":
+        lines.pop()
+    # Keep #version as line 1 (required by GLSL), place the source-hash stamp on line 2.
+    if lines and lines[0].startswith("#version"):
+        lines.insert(1, f"{HASH_PREFIX}{source_sha}")
+    else:
+        lines.insert(0, f"{HASH_PREFIX}{source_sha}")
+    return "\n".join(lines) + "\n"
+
+
+def extract_stamp(text: str) -> str | None:
+    for line in text.replace("\r\n", "\n").splitlines()[:5]:
+        if line.startswith(HASH_PREFIX):
+            return line[len(HASH_PREFIX):].strip()
+    return None
 
 
 def run_cmd(cmd: list[str], label: str) -> None:
@@ -43,14 +80,15 @@ def compile_entry(
     output_dir: pathlib.Path,
     entry: dict,
     check_only: bool,
-    validate_only: bool,
+    strict_diff: bool,
     tmp_dir: pathlib.Path,
 ) -> None:
     name = entry["name"]
-    src = REPO_ROOT / "indra" / "newview" / "app_settings" / "shaders_slang" / entry["source"]
+    src = SLANG_ROOT / entry["source"]
     stage = entry["stage"]
     entry_fn = entry["entry"]
     out_path = output_dir / entry["output"]
+    source_sha = compute_sources_sha256(src, entry)
 
     inc_flags: list[str] = []
     for d in include_dirs:
@@ -72,9 +110,10 @@ def compile_entry(
         "-o", str(glsl_tmp),
     ]
     run_cmd(glsl_cmd, f"{name} -> GLSL 460")
-    emitted = glsl_tmp.read_text(encoding="utf-8").replace("\r\n", "\n")
+    emitted = normalize_glsl(glsl_tmp.read_text(encoding="utf-8"), source_sha)
+    glsl_tmp.write_text(emitted, encoding="utf-8", newline="\n")
 
-    # 2. Optional double-check emitted GLSL 460 with glslangValidator -G
+    # 2. Double-check emitted GLSL 460 with glslangValidator -G
     if glslang and stage in STAGE_TO_GLSLANG:
         run_cmd(
             [glslang, "-G", "-S", STAGE_TO_GLSLANG[stage], str(glsl_tmp)],
@@ -100,24 +139,26 @@ def compile_entry(
     if spirv_val:
         run_cmd([spirv_val, "--target-env", "vulkan1.3", str(spv_tmp)], f"{name} spirv-val")
 
-    # 4. Write or verify committed output
-    if validate_only:
+    # 4. Write or verify zero drift against committed output
+    if check_only:
         if not out_path.exists():
-            sys.stderr.write(f"[MISSING] Generated shader not found: {out_path.relative_to(REPO_ROOT)}\n")
+            sys.stderr.write(f"[DRIFT] Missing generated shader: {out_path.relative_to(REPO_ROOT)}\n")
+            raise SystemExit(1)
+        existing = out_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if extract_stamp(existing) != source_sha:
+            sys.stderr.write(
+                f"[DRIFT] {out_path.relative_to(REPO_ROOT)} source hash mismatch; "
+                f"run 'python3 scripts/shaders/compile_slang.py' to regenerate.\n"
+            )
             raise SystemExit(1)
         if glslang and stage in STAGE_TO_GLSLANG:
             run_cmd(
                 [glslang, "-G", "-S", STAGE_TO_GLSLANG[stage], str(out_path)],
                 f"{name} committed GLSL glslangValidator -G",
             )
-    elif check_only:
-        if not out_path.exists():
-            sys.stderr.write(f"[DRIFT] Missing generated shader: {out_path.relative_to(REPO_ROOT)}\n")
-            raise SystemExit(1)
-        existing = out_path.read_text(encoding="utf-8").replace("\r\n", "\n")
-        if existing != emitted:
+        if strict_diff and existing != emitted:
             sys.stderr.write(
-                f"[DRIFT] {out_path.relative_to(REPO_ROOT)} is out of date; "
+                f"[DRIFT] {out_path.relative_to(REPO_ROOT)} differs from freshly emitted GLSL; "
                 f"run 'python3 scripts/shaders/compile_slang.py' to regenerate.\n"
             )
             raise SystemExit(1)
@@ -130,8 +171,8 @@ def compile_entry(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="Verify exact byte-for-byte match between generated and committed GLSL")
-    parser.add_argument("--validate-only", action="store_true", help="Compile Slang -> GLSL 460 + Vulkan SPIR-V and validate committed GLSL without strict version-coupled diff")
+    parser.add_argument("--check", action="store_true", help="Verify committed GLSL matches Slang source hash and compiles cleanly without writing")
+    parser.add_argument("--strict-diff", action="store_true", help="With --check, also require byte-for-byte identical GLSL output")
     parser.add_argument("--slangc", default=shutil.which("slangc"), help="Path to slangc executable")
     args = parser.parse_args()
 
@@ -149,7 +190,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="vkstorm_slang_") as td:
         tmp_dir = pathlib.Path(td)
         for entry in manifest["shaders"]:
-            compile_entry(args.slangc, glslang, spirv_val, include_dirs, output_dir, entry, args.check, args.validate_only, tmp_dir)
+            compile_entry(args.slangc, glslang, spirv_val, include_dirs, output_dir, entry, args.check, args.strict_diff, tmp_dir)
 
     return 0
 

@@ -1,4 +1,5 @@
 #version 460
+// vkstorm-slang-sha256: 46fdca381e1dad17bfd80eda3f85bc3a1c49a2cf444aab30ccd1246f5ba018c7
 layout(row_major) uniform;
 layout(row_major) buffer;
 struct PerViewUBO_0
@@ -157,4 +158,3 @@ void main()
     bClusterGrid_0._data[uint(clusterIdx_0)] = cell_0;
     return;
 }
-

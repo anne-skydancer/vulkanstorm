@@ -33,11 +33,12 @@ public interface ILight
     LightSample evaluate(SurfaceData surface);
 };
 
-// Second Life legacy distance attenuation curve (matches deferredUtil.glsl calcLegacyDistanceAttenuation).
-public float calcSlDistanceAttenuation(float normalizedDist, float falloff)
+// Second Life legacy distance attenuation curve (exact match to deferredUtil.glsl:109-117 calcLegacyDistanceAttenuation).
+public float calcSlDistanceAttenuation(float distance, float falloff)
 {
-    float d = clamp(normalizedDist, 0.0, 1.0);
-    float denom = 1.0 + falloff * d * d;
-    float fade = 1.0 - d * d;
-    return max(fade / denom, 0.0);
+    float dist_atten = 1.0 - clamp((distance + falloff) / (1.0 + falloff), 0.0, 1.0);
+    dist_atten *= dist_atten;
+    // Tweak falloff slightly to match pre-EEP attenuation (matches deferredUtil.glsl)
+    dist_atten *= 2.0;
+    return dist_atten;
 }

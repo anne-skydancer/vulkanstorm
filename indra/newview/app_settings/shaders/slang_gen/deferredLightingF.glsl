@@ -1,4 +1,5 @@
 #version 460
+// vkstorm-slang-sha256: b932120614249ee40a3e816490adef99f7cf5426e8fa9ade14fc2b4775a1efde
 layout(row_major) uniform;
 layout(row_major) buffer;
 layout(binding = 8)
@@ -101,10 +102,10 @@ struct LightSample_0
     bool valid_0;
 };
 
-float calcSlDistanceAttenuation_0(float normalizedDist_0, float falloff_0)
+float calcSlDistanceAttenuation_0(float distance_0, float falloff_0)
 {
-    float d_0 = clamp(normalizedDist_0, 0.0, 1.0);
-    return max((1.0 - d_0 * d_0) / (1.0 + falloff_0 * d_0 * d_0), 0.0);
+    float dist_atten_0 = 1.0 - clamp((distance_0 + falloff_0) / (1.0 + falloff_0), 0.0, 1.0);
+    return dist_atten_0 * dist_atten_0 * 2.0;
 }
 
 LightSample_0 ProjectorLight_evaluate_0(ProjectorLight_0 this_0, SurfaceData_0 surface_0)
@@ -237,9 +238,9 @@ struct PointLight_0
     GpuLight_0 data_1;
 };
 
-int pickCubeFace_0(vec3 d_1)
+int pickCubeFace_0(vec3 d_0)
 {
-    vec3 a_1 = abs(d_1);
+    vec3 a_1 = abs(d_0);
     float _S7 = a_1.z;
     float _S8 = a_1.x;
     bool _S9;
@@ -254,7 +255,7 @@ int pickCubeFace_0(vec3 d_1)
     int _S10;
     if(_S9)
     {
-        if((d_1.z) <= 0.0)
+        if((d_0.z) <= 0.0)
         {
             _S10 = 0;
         }
@@ -266,7 +267,7 @@ int pickCubeFace_0(vec3 d_1)
     }
     if(_S8 >= (a_1.y))
     {
-        if((d_1.x) >= 0.0)
+        if((d_0.x) >= 0.0)
         {
             _S10 = 1;
         }
@@ -276,7 +277,7 @@ int pickCubeFace_0(vec3 d_1)
         }
         return _S10;
     }
-    if((d_1.y) >= 0.0)
+    if((d_0.y) >= 0.0)
     {
         _S10 = 3;
     }
@@ -530,4 +531,3 @@ void main()
     entryPointParam_fsMain_0 = vec4(total_1, 1.0);
     return;
 }
-

@@ -47,5 +47,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq glslang-tools spirv-tools
           fi
-      - name: Compile and validate Slang shaders (GLSL 460 + Vulkan SPIR-V)
-        run: python3 scripts/shaders/compile_slang.py --validate-only
+      - name: Compile and validate Slang shaders (GLSL 460 + Vulkan SPIR-V + drift check)
+        run: python3 scripts/shaders/compile_slang.py --check
+      - name: Run Slang/GLSL equivalence tests
+        run: python3 scripts/tests/test_slang_light_equiv.py
