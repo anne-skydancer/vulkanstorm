@@ -46,11 +46,16 @@ def normalize_glsl(text: str, source_sha: str) -> str:
     lines = [line.rstrip() for line in text.replace("\r\n", "\n").splitlines()]
     while lines and lines[-1] == "":
         lines.pop()
-    # Keep #version as line 1 (required by GLSL), place the source-hash stamp on line 2.
-    if lines and lines[0].startswith("#version"):
-        lines.insert(1, f"{HASH_PREFIX}{source_sha}")
-    else:
-        lines.insert(0, f"{HASH_PREFIX}{source_sha}")
+    # Keep #version as line 1 (required by GLSL), place the source-hash stamp on line 2,
+    # and alias Vulkan's gl_VertexIndex/gl_InstanceIndex to OpenGL 4.6 Core gl_VertexID/gl_InstanceID.
+    insert_at = 1 if (lines and lines[0].startswith("#version")) else 0
+    header = [f"{HASH_PREFIX}{source_sha}"]
+    joined = "\n".join(lines)
+    if "gl_VertexIndex" in joined:
+        header.append("#define gl_VertexIndex gl_VertexID")
+    if "gl_InstanceIndex" in joined:
+        header.append("#define gl_InstanceIndex gl_InstanceID")
+    lines[insert_at:insert_at] = header
     return "\n".join(lines) + "\n"
 
 
@@ -116,7 +121,7 @@ def compile_entry(
     # 2. Double-check emitted GLSL 460 with glslangValidator -G
     if glslang and stage in STAGE_TO_GLSLANG:
         run_cmd(
-            [glslang, "-G", "-S", STAGE_TO_GLSLANG[stage], str(glsl_tmp)],
+            [glslang, "-G", "-S", STAGE_TO_GLSLANG[stage], "-o", str(tmp_dir / f"{name}.gl.spv"), str(glsl_tmp)],
             f"{name} glslangValidator -G",
         )
 
@@ -153,7 +158,7 @@ def compile_entry(
             raise SystemExit(1)
         if glslang and stage in STAGE_TO_GLSLANG:
             run_cmd(
-                [glslang, "-G", "-S", STAGE_TO_GLSLANG[stage], str(out_path)],
+                [glslang, "-G", "-S", STAGE_TO_GLSLANG[stage], "-o", str(tmp_dir / f"{name}.committed.gl.spv"), str(out_path)],
                 f"{name} committed GLSL glslangValidator -G",
             )
         if strict_diff and existing != emitted:
