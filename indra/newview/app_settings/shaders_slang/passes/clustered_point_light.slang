@@ -5,23 +5,27 @@
 import core.bindings;
 import core.gbuffer;
 import core.brdf;
+import core.vsm;
 import lights.light_common;
 import lights.point_light;
 
-// Stage 3.1 Clustered Deferred Point-Light Pass:
-// Shades ALL unshadowed point lights in the pixel's 3D frustum cluster in a single pass,
-// matching class3/deferred/pointLightF.glsl for both glTF PBR and classic Blinn-Phong materials.
+// Stage 3.1 + 3.2 Clustered Deferred Point-Light Pass with Virtual Shadow Maps:
+// Shades all point lights in the pixel's 3D frustum cluster in a single pass,
+// sampling on-demand 128x128 VSM pages whenever shadowViewBase >= 0.
 
-[[vk::binding(0, 0)]] ConstantBuffer<PerViewUBO> uView;
-[[vk::binding(1, 0)]] StructuredBuffer<GpuLight> bLights;
-[[vk::binding(2, 0)]] StructuredBuffer<ClusterCell> bClusterGrid;
-[[vk::binding(3, 0)]] StructuredBuffer<uint> bClusterIndices;
+[[vk::binding(0, 0)]] ConstantBuffer<PerViewUBO>     uView;
+[[vk::binding(1, 0)]] StructuredBuffer<GpuLight>     bLights;
+[[vk::binding(2, 0)]] StructuredBuffer<ClusterCell>  bClusterGrid;
+[[vk::binding(3, 0)]] StructuredBuffer<uint>         bClusterIndices;
+[[vk::binding(4, 0)]] StructuredBuffer<VsmLightMeta> bVsmMeta;
+[[vk::binding(5, 0)]] StructuredBuffer<uint>         bVsmPageTable;
 
 [[vk::binding(8, 0)]]  Sampler2D sDepth;
 [[vk::binding(9, 0)]]  Sampler2D sDiffuse;
 [[vk::binding(10, 0)]] Sampler2D sNormal;
 [[vk::binding(11, 0)]] Sampler2D sSpecular;
 [[vk::binding(12, 0)]] Sampler2D sLightFunc;
+[[vk::binding(13, 0)]] Sampler2D sVsmAtlas;
 
 uint computeClusterIndex(float2 uv, float viewZ)
 {
@@ -35,7 +39,7 @@ uint computeClusterIndex(float2 uv, float viewZ)
 }
 
 [shader("fragment")]
-float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target0
+float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0, float4 svPos : SV_Position) : SV_Target0
 {
     float depth = sDepth.SampleLevel(uv, 0.0).r;
     if (depth >= 1.0)
@@ -75,13 +79,24 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target0
             continue;
         }
 
+        float shadow = 1.0;
+        if (gpuLight.shadowViewBase >= 0)
+        {
+            shadow = sampleVsmPointShadow(gpuLight, gb.surface.posView, n, ls.dir, svPos.xy,
+                                          uView.viewToWorld, bVsmMeta, bVsmPageTable, sVsmAtlas);
+            if (shadow <= 0.001)
+            {
+                continue;
+            }
+        }
+
         if (gb.isPbr)
         {
             // Match pointLightF.glsl:114-133 exactly (3.25 balance factor + pbrPunctual + clamp(0..10))
             float3 f0 = float3(0.04);
             float3 diffuseColor = gb.surface.albedo * (float3(1.0) - f0) * (1.0 - gb.surface.metallic);
             float3 specularColor = lerp(f0, gb.surface.albedo, gb.surface.metallic);
-            float3 intensity = ls.radiance * 3.25;
+            float3 intensity = ls.radiance * 3.25 * shadow;
             float nlPbr;
             float3 diffPunc;
             float3 specPunc;
@@ -95,7 +110,7 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target0
             {
                 continue;
             }
-            finalColor += ls.radiance * nl * classicDiff;
+            finalColor += ls.radiance * shadow * nl * classicDiff;
 
             if (classicShin > 0.0)
             {
@@ -110,7 +125,7 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target0
                     float gt = max(0.0, min(gtDenom * nv / vh, gtDenom * nl / vh));
                     float lf = sLightFunc.SampleLevel(float2(nh, classicShin), 0.0).r;
                     float scol = fres * lf * gt / max(nh * nl, 1.0e-4);
-                    finalColor += (ls.radiance * litSpec) * scol * classicSpec;
+                    finalColor += (ls.radiance * shadow * litSpec) * scol * classicSpec;
                 }
             }
         }

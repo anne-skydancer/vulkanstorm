@@ -565,6 +565,7 @@ void LLPipeline::init()
     // Enable features
     LLViewerShaderMgr::instance()->setShaders();
     mClusteredLighting.init(); // <Vulkanstorm/> Stage 3.1: pre-warm Slang->GLSL 460 clustered lighting
+    mVirtualShadowMaps.init(); // <Vulkanstorm/> Stage 3.2: pre-warm Slang->GLSL 460 Virtual Shadow Maps
 
     for (U32 i = 0; i < 2; ++i)
     {
@@ -1542,6 +1543,7 @@ void LLPipeline::releaseShadowBuffers()
     // which hold drawables, before mInitialized goes false
     mProjectorShadows.release();
     mClusteredLighting.release();
+    mVirtualShadowMaps.release();
 }
 
 void LLPipeline::releaseScreenBuffers()
@@ -1840,6 +1842,7 @@ void LLPipeline::restoreGL()
 
     LLViewerShaderMgr::instance()->setShaders();
     mClusteredLighting.init(); // <Vulkanstorm/> Stage 3.1: restore Slang->GLSL 460 clustered lighting
+    mVirtualShadowMaps.init(); // <Vulkanstorm/> Stage 3.2: restore Slang->GLSL 460 Virtual Shadow Maps
 
     for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
             iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
@@ -1875,6 +1878,7 @@ void LLPipeline::unloadShaders()
 {
     LLViewerShaderMgr::instance()->unloadShaders();
     mClusteredLighting.release(); // <Vulkanstorm/> Stage 3.1 Slang clustered lighting programs/buffers
+    mVirtualShadowMaps.release(); // <Vulkanstorm/> Stage 3.2 Slang VSM page pool/programs
     mShadersLoaded = false;
 }
 
@@ -2194,6 +2198,7 @@ void LLPipeline::unlinkDrawable(LLDrawable *drawable)
     }
 
     mProjectorShadows.forget(drawablep); // <Vulkanstorm/> its record and tile, if it had one
+    mVirtualShadowMaps.forget(drawablep); // <Vulkanstorm/> Stage 3.2 VSM virtual/physical pages
 
     for (U32 i = 0; i < 2; ++i)
     {
@@ -10996,12 +11001,17 @@ void LLPipeline::renderDeferredLighting()
 
                     sVisibleLightCount++;
 
-                    // <Vulkanstorm> Stage 3.1: batch all unshadowed point lights into the clustered SSBO.
+                    // <Vulkanstorm> Stage 3.1 + 3.2: batch point lights into the clustered SSBO.
+                    // When VSM is active, ALL point lights (shadowed via VSM or unshadowed) go through
+                    // the single clustered pass with zero 16-light cap.
                     if (use_clustered_point_lights && !volume->isLightSpotlight())
                     {
-                        const bool has_point_shadow = (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
-                                                       && mProjectorShadows.hasPointShadow(drawablep));
-                        if (!has_point_shadow)
+                        const bool vsm_active = mVirtualShadowMaps.active();
+                        const bool legacy_point_shadow = (!vsm_active
+                                                          && RenderShadowMethod == LLShadowMethod::STOCHASTIC
+                                                          && RenderShadowDetail > 1
+                                                          && mProjectorShadows.hasPointShadow(drawablep));
+                        if (!legacy_point_shadow)
                         {
                             glm::vec3 tc(center);
                             tc = mul_mat4_vec3(mat, tc);
@@ -11015,7 +11025,9 @@ void LLPipeline::renderDeferredLighting()
                             gpu_light.colorFalloff[2]  = col.mV[2];
                             gpu_light.colorFalloff[3]  = volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF);
                             gpu_light.lightType        = vkstorm::slang::kLightTypePoint;
-                            gpu_light.shadowViewBase   = -1;
+                            const S32 vsm_base         = vsm_active ? mVirtualShadowMaps.shadowViewBaseFor(drawablep) : -1;
+                            gpu_light.shadowViewBase   = vsm_base;
+                            gpu_light.shadowViewCount  = (vsm_base >= 0) ? 6 : 0;
                             clustered_point_lights.push_back(gpu_light);
                             continue;
                         }
@@ -11101,8 +11113,8 @@ void LLPipeline::renderDeferredLighting()
 
                 unbindDeferredShader(gDeferredLightProgram);
 
-                // <Vulkanstorm> Stage 3.1: dispatch lightClusterC.glsl and run one additive fullscreen
-                // triangle pass shading all clustered unshadowed point lights.
+                // <Vulkanstorm> Stage 3.1 + 3.2: dispatch lightClusterC.glsl, mark VSM pages, and run
+                // one additive fullscreen triangle pass shading all clustered point lights.
                 if (!clustered_point_lights.empty())
                 {
                     mClusteredLighting.dispatchAndRender(
@@ -11110,7 +11122,8 @@ void LLPipeline::renderDeferredLighting()
                         clustered_point_lights,
                         psky->canAutoAdjust(),
                         &mRT->deferredScreen,
-                        mLightFunc);
+                        mLightFunc,
+                        &mVirtualShadowMaps);
                 }
                 // </Vulkanstorm>
             }
@@ -13272,6 +13285,7 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
             if (!gCubeSnapshot)
             {
                 mProjectorShadows.update(camera);
+                mVirtualShadowMaps.update(camera);
             }
         }
         else

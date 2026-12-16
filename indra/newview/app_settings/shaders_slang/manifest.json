@@ -32,6 +32,13 @@
       "stage": "fragment",
       "entry": "fsMain",
       "output": "clusteredPointLightF.glsl"
+    },
+    {
+      "name": "vsm_mark_pages_comp",
+      "source": "passes/vsm_mark_pages.slang",
+      "stage": "compute",
+      "entry": "csMain",
+      "output": "vsmMarkPagesC.glsl"
     }
   ]
 }

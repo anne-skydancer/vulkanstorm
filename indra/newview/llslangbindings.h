@@ -32,6 +32,16 @@ inline constexpr uint32_t kMaxGpuLights             = 1024;
 inline constexpr uint32_t kLightTypePoint           = 0;
 inline constexpr uint32_t kLightTypeProjector       = 1;
 
+inline constexpr uint32_t kVsmPageSize              = 128;
+inline constexpr uint32_t kVsmPoolPagesPerAxis      = 32;
+inline constexpr uint32_t kVsmMaxPhysicalPages      = kVsmPoolPagesPerAxis * kVsmPoolPagesPerAxis; // 1024 pages (4096x4096 D32F)
+inline constexpr uint32_t kVsmPoolResolution        = kVsmPageSize * kVsmPoolPagesPerAxis;         // 4096
+inline constexpr uint32_t kVsmMaxViews              = 512;
+inline constexpr uint32_t kVsmPointPagesPerAxis     = 4;                                           // 512x512 virtual per cube face
+inline constexpr uint32_t kVsmMaxVirtualPages       = 16384;
+inline constexpr uint32_t kVsmPageAllocatedBit      = 0x80000000u;
+inline constexpr uint32_t kVsmPageIndexMask         = 0x0000FFFFu;
+
 struct alignas(16) PerViewUBO
 {
     float viewMatrix[16];

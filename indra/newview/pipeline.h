@@ -40,6 +40,7 @@
 #include "llrendertarget.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
 #include "llslangcluster.h" // <Vulkanstorm/> Stage 3.1 Slang clustered local lighting
+#include "llslangvsm.h" // <Vulkanstorm/> Stage 3.2 Slang Virtual Shadow Maps
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
@@ -99,6 +100,7 @@ extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_2D;
 class LLPipeline
 {
     friend class LLProjectorShadows; // <Vulkanstorm/> reads the nearby lights (the pool's light set)
+    friend class LLVirtualShadowMaps; // <Vulkanstorm/> Stage 3.2 VSM reads mNearbyLights
 public:
     LLPipeline();
     ~LLPipeline();
@@ -926,6 +928,7 @@ public:
     // two slots above (which then stay empty). Main render thread only.
     LLProjectorShadows      mProjectorShadows;
     LLClusteredLighting     mClusteredLighting; // Stage 3.1: Slang->GLSL 460 clustered deferred point lights
+    LLVirtualShadowMaps     mVirtualShadowMaps; // Stage 3.2: Slang->GLSL 460 Virtual Shadow Maps page pool
     // </Vulkanstorm>
 
     LLVector4               mSunClipPlanes;

@@ -677,9 +677,10 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         }
     };
 
-    // Collect nearby projectors (all eligible) and up to 16 nearest bright room-sized point lights
-    // across full reach. Distant point lights render at 128x128 per face and sharpen smoothly
-    // (128 -> 256 -> 512) as the camera approaches, eliminating hard shadow pop-in without crowding the atlas.
+    // Collect nearby projectors (all eligible) and, when Stage 3.2 VSM is not active, up to 16 nearest
+    // bright room-sized point lights. When VSM is active, point-light shadows run in LLVirtualShadowMaps
+    // (no 16-light cap) so the projector atlas stays 100% dedicated to projectors.
+    const bool allow_legacy_point_pool = !gPipeline.mVirtualShadowMaps.active();
     constexpr size_t kMaxShadowPointLights = 16;
     std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
@@ -688,7 +689,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         {
             consider(light.drawable, false);
         }
-        else if (eligible_point(light.drawable))
+        else if (allow_legacy_point_pool && eligible_point(light.drawable))
         {
             const F32 d = (light.drawable->getPositionAgent() - cam_pos).magVec();
             point_candidates.emplace_back(d, light.drawable);
@@ -717,7 +718,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     }
     for (LLDrawable* drawable : held)
     {
-        consider(drawable, point_kept < kMaxShadowPointLights);
+        consider(drawable, allow_legacy_point_pool && point_kept < kMaxShadowPointLights);
     }
     // everything not seen is out: free obsolete face tiles individually so editing a wide projector's
     // aspect/FOV drops only the unneeded side faces instead of wiping the entire lamp.

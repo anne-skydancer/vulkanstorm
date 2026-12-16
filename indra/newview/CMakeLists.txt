@@ -742,6 +742,7 @@ set(viewer_SOURCE_FILES
     llprojectorshadows.cpp
     llshadowdirtyfeed.cpp
     llslangcluster.cpp
+    llslangvsm.cpp
     llspeakers.cpp
     llspeakingindicatormanager.cpp
     llsplitbutton.cpp
@@ -1627,6 +1628,7 @@ set(viewer_HEADER_FILES
     llshadowdirtyfeed.h
     llslangbindings.h
     llslangcluster.h
+    llslangvsm.h
     llprojectorshadowpool.h
     llstochasticbluenoise.h
     llstochasticlayerrank.h

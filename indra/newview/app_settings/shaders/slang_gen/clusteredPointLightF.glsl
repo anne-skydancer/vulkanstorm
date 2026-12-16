@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: ac4b33e53a528ef578a1c062ff2f2906d763a582176316fea29c71893a89cebd
+// vkstorm-slang-sha256: 5424748ce20243c59b0ae3880b7315bc1fac3b6df1f2d21896d76a88e3d90823
 layout(row_major) uniform;
 layout(row_major) buffer;
 layout(binding = 8)
@@ -79,9 +79,29 @@ struct GpuLight_0
 layout(std430, binding = 1) readonly buffer StructuredBuffer_GpuLight_t_0 {
     GpuLight_0 _data[];
 } bLights_0;
+struct VsmLightMeta_0
+{
+    mat4x4 viewProj_0;
+    vec4 clipParams_0;
+    uint pageTableBase_0;
+    uint pagesPerAxis_0;
+    uint flags_1;
+    uint pad0_1;
+};
+
+layout(std430, binding = 4) readonly buffer StructuredBuffer_VsmLightMeta_t_0 {
+    VsmLightMeta_0 _data[];
+} bVsmMeta_0;
+layout(std430, binding = 5) readonly buffer StructuredBuffer_uint_t_1 {
+    uint _data[];
+} bVsmPageTable_0;
+layout(binding = 13)
+uniform sampler2D sVsmAtlas_0;
+
 layout(binding = 12)
 uniform sampler2D sLightFunc_0;
 
+const vec2  kVsmPcfDisc_0[8] = vec2[](vec2(0.3535534143447876, 0.0), vec2(-0.45154449343681335, 0.41365170478820801), vec2(0.06911610066890717, -0.78754252195358276), vec2(0.56914228200912476, 0.74234551191329956), vec2(-0.92112541198730469, -0.16293460130691528), vec2(0.87256050109863281, -0.55505162477493286), vec2(-0.2918550968170166, 1.0856860876083374), vec2(-0.55660158395767212, -1.07170212268829346));
 bool hasGbufferFlag_0(float flagVal_0, float flagConst_0)
 {
     return (abs(flagVal_0 - flagConst_0)) < 0.10000000149011612;
@@ -347,6 +367,11 @@ LightSample_0 PointLight_evaluate_0(PointLight_0 this_0, SurfaceData_0 surface_1
     return s_0;
 }
 
+float vsmIGN_0(vec2 p_0)
+{
+    return fract(52.98291778564453125 * fract(0.06711056083440781 * p_0.x + 0.00583714991807938 * p_0.y));
+}
+
 void pbrPunctual_0(vec3 diffuseColor_0, vec3 specularColor_0, float perceptualRoughness_0, float metallic_1, vec3 n_0, vec3 v_0, vec3 l_0, out float nl_0, out vec3 diff_0, out vec3 spec_0)
 {
     float _S13 = max(perceptualRoughness_0, 0.0313725508749485);
@@ -373,8 +398,126 @@ out vec4 entryPointParam_fsMain_0;
 layout(location = 0)
 in vec2 uv_3;
 
+float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
+{
+    VsmLightMeta_0 meta_0 = bVsmMeta_0._data[uint(_S15)];
+    if((meta_0.pagesPerAxis_0) == 0U)
+    {
+        return 1.0;
+    }
+    float ndotl_0 = clamp(dot(_S17, _S18), 0.0, 1.0);
+    float sinTheta_0 = sqrt(max(0.0, 1.0 - ndotl_0 * ndotl_0));
+    vec4 clip_0 = (((vec4(_S16 + _S17 * (max(meta_0.clipParams_0.w, 0.00400000018998981) * (0.34999999403953552 + 0.64999997615814209 * sinTheta_0)), 1.0)) * (meta_0.viewProj_0)));
+    float _S20 = clip_0.w;
+    if(_S20 <= 0.00000999999974738)
+    {
+        return 1.0;
+    }
+    vec3 uvw_0 = clip_0.xyz / _S20 * 0.5 + 0.5;
+    vec2 _S21 = uvw_0.xy;
+    bool _S22;
+    if((any(bvec2((lessThanEqual(_S21,vec2(0.0)))))))
+    {
+        _S22 = true;
+    }
+    else
+    {
+        _S22 = (any(bvec2((greaterThanEqual(_S21,vec2(1.0))))));
+    }
+    if(_S22)
+    {
+        _S22 = true;
+    }
+    else
+    {
+        _S22 = (uvw_0.z) <= 0.0;
+    }
+    if(_S22)
+    {
+        _S22 = true;
+    }
+    else
+    {
+        _S22 = (uvw_0.z) >= 1.0;
+    }
+    if(_S22)
+    {
+        return 1.0;
+    }
+    vec2 virtPage_0 = _S21 * float(meta_0.pagesPerAxis_0);
+    uint _S23 = meta_0.pagesPerAxis_0 - 1U;
+    uint pageEntry_0 = bVsmPageTable_0._data[uint(meta_0.pageTableBase_0 + min(uint(floor(virtPage_0.y)), _S23) * meta_0.pagesPerAxis_0 + min(uint(floor(virtPage_0.x)), _S23))];
+    if((pageEntry_0 & 2147483648U) == 0U)
+    {
+        return 1.0;
+    }
+    uint physIdx_0 = pageEntry_0 & 65535U;
+    vec2 pageOrigin_0 = vec2(float((physIdx_0 & 31U) * 128U), float(physIdx_0 / 32U * 128U));
+    vec2 pageMin_0 = pageOrigin_0 + vec2(0.5, 0.5);
+    vec2 pageMax_0 = pageOrigin_0 + vec2(127.5, 127.5);
+    vec2 centerTexel_0 = clamp(pageOrigin_0 + fract(virtPage_0) * 128.0, pageMin_0, pageMax_0);
+    float refZ_0 = uvw_0.z - (0.00044999999227002 + 0.000850000011269 * sinTheta_0);
+    float lit_0;
+    if(refZ_0 <= ((textureLod((sVsmAtlas_0), (centerTexel_0 * 0.000244140625), (0.0))).x))
+    {
+        lit_0 = 1.0;
+    }
+    else
+    {
+        lit_0 = 0.0;
+    }
+    float ang_0 = vsmIGN_0(_S19) * 6.28318548202514648;
+    float _S24 = cos(ang_0);
+    float _S25 = sin(ang_0);
+    int k_0 = 0;
+    for(;;)
+    {
+        if(k_0 < 8)
+        {
+        }
+        else
+        {
+            break;
+        }
+        float _S26 = kVsmPcfDisc_0[k_0].x;
+        float _S27 = kVsmPcfDisc_0[k_0].y;
+        float _S28;
+        if(refZ_0 <= ((textureLod((sVsmAtlas_0), (clamp(centerTexel_0 + vec2(_S24 * _S26 - _S25 * _S27, _S25 * _S26 + _S24 * _S27) * 1.35000002384185791, pageMin_0, pageMax_0) * 0.000244140625), (0.0))).x))
+        {
+            _S28 = 1.0;
+        }
+        else
+        {
+            _S28 = 0.0;
+        }
+        float lit_1 = lit_0 + _S28;
+        k_0 = k_0 + 1;
+        lit_0 = lit_1;
+    }
+    return lit_0 * 0.1111111119389534;
+}
+
+float sampleVsmPointShadow_0(GpuLight_0 _S29, vec3 _S30, vec3 _S31, vec3 _S32, vec2 _S33, mat4x4 _S34)
+{
+    bool _S35;
+    if((_S29.shadowViewBase_0) < 0)
+    {
+        _S35 = true;
+    }
+    else
+    {
+        _S35 = (_S29.shadowViewCount_0) < 6;
+    }
+    if(_S35)
+    {
+        return 1.0;
+    }
+    return sampleVsmView_0(uint(_S29.shadowViewBase_0) + uint(pickCubeFace_0((((vec4(_S30 - _S29.posViewRadius_0.xyz, 0.0)) * (_S34))).xyz)), _S30, _S31, _S32, _S33);
+}
+
 void main()
 {
+    float shadow_0;
     float depth_2 = (textureLod((sDepth_0), (uv_3), (0.0))).x;
     if(depth_2 >= 1.0)
     {
@@ -389,29 +532,29 @@ void main()
         return;
     }
     vec3 v_1 = normalize(- gb_1.surface_0.posView_0);
-    float _S15 = max(dot(gb_1.surface_0.normalView_0, v_1), 0.00009999999747379);
-    vec3 _S16;
+    float _S36 = max(dot(gb_1.surface_0.normalView_0, v_1), 0.00009999999747379);
+    vec3 _S37;
     if(gb_1.isPbr_1)
     {
-        _S16 = vec3(0.0);
+        _S37 = vec3(0.0);
     }
     else
     {
-        _S16 = srgbToLinear_0(gb_1.surface_0.albedo_0);
+        _S37 = srgbToLinear_0(gb_1.surface_0.albedo_0);
     }
-    vec3 _S17;
+    vec3 _S38;
     if(gb_1.isPbr_1)
     {
-        _S17 = vec3(0.0);
+        _S38 = vec3(0.0);
     }
     else
     {
-        _S17 = srgbToLinear_0(gb_1.specular_0.xyz);
+        _S38 = srgbToLinear_0(gb_1.specular_0.xyz);
     }
-    float _S18 = gb_1.specular_0.w;
-    const vec3 _S19 = vec3(0.0);
+    float _S39 = gb_1.specular_0.w;
+    const vec3 _S40 = vec3(0.0);
     uint i_0 = 0U;
-    vec3 finalColor_0 = _S19;
+    vec3 finalColor_0 = _S40;
     for(;;)
     {
         if(i_0 < (cell_0.count_0))
@@ -421,7 +564,8 @@ void main()
         {
             break;
         }
-        LightSample_0 ls_0 = PointLight_evaluate_0(PointLight_x24init_0(bLights_0._data[uint(bClusterIndices_0._data[uint(cell_0.offset_0 + i_0)])]), gb_1.surface_0);
+        GpuLight_0 gpuLight_1 = bLights_0._data[uint(bClusterIndices_0._data[uint(cell_0.offset_0 + i_0)])];
+        LightSample_0 ls_0 = PointLight_evaluate_0(PointLight_x24init_0(gpuLight_1), gb_1.surface_0);
         vec3 finalColor_1;
         if(!ls_0.valid_0)
         {
@@ -430,15 +574,31 @@ void main()
             finalColor_0 = finalColor_1;
             continue;
         }
+        if((gpuLight_1.shadowViewBase_0) >= 0)
+        {
+            float _S41 = sampleVsmPointShadow_0(gpuLight_1, gb_1.surface_0.posView_0, gb_1.surface_0.normalView_0, ls_0.dir_0, gl_FragCoord.xy, uView_0.viewToWorld_0);
+            if(_S41 <= 0.00100000004749745)
+            {
+                finalColor_1 = finalColor_0;
+                i_0 = i_0 + 1U;
+                finalColor_0 = finalColor_1;
+                continue;
+            }
+            shadow_0 = _S41;
+        }
+        else
+        {
+            shadow_0 = 1.0;
+        }
         if(gb_1.isPbr_1)
         {
             const vec3 f0_0 = vec3(0.03999999910593033);
-            vec3 intensity_0 = ls_0.radiance_0 * 3.25;
+            vec3 intensity_0 = ls_0.radiance_0 * 3.25 * shadow_0;
             float nlPbr_0;
             vec3 diffPunc_0;
             vec3 specPunc_0;
             pbrPunctual_0(gb_1.surface_0.albedo_0 * (vec3(1.0) - f0_0) * (1.0 - gb_1.surface_0.metallic_0), mix(f0_0, gb_1.surface_0.albedo_0, vec3(gb_1.surface_0.metallic_0)), gb_1.surface_0.roughness_0, gb_1.surface_0.metallic_0, gb_1.surface_0.normalView_0, v_1, ls_0.dir_0, nlPbr_0, diffPunc_0, specPunc_0);
-            finalColor_1 = finalColor_0 + intensity_0 * clamp(nlPbr_0 * (diffPunc_0 + specPunc_0), _S19, vec3(10.0));
+            finalColor_1 = finalColor_0 + intensity_0 * clamp(nlPbr_0 * (diffPunc_0 + specPunc_0), _S40, vec3(10.0));
         }
         else
         {
@@ -450,16 +610,17 @@ void main()
                 finalColor_0 = finalColor_1;
                 continue;
             }
-            vec3 finalColor_2 = finalColor_0 + ls_0.radiance_0 * nl_1 * _S16;
-            if(_S18 > 0.0)
+            vec3 _S42 = ls_0.radiance_0 * shadow_0;
+            vec3 finalColor_2 = finalColor_0 + _S42 * nl_1 * _S37;
+            if(_S39 > 0.0)
             {
                 vec3 h_1 = normalize(ls_0.dir_0 + v_1);
                 float nh_0 = dot(gb_1.surface_0.normalView_0, h_1);
                 if(nh_0 > 0.0)
                 {
-                    float _S20 = max(dot(v_1, h_1), 0.00009999999747379);
+                    float _S43 = max(dot(v_1, h_1), 0.00009999999747379);
                     float gtDenom_0 = 2.0 * nh_0;
-                    finalColor_1 = finalColor_2 + ls_0.radiance_0 * min(nl_1 * 6.0, 1.0) * ((pow(clamp(1.0 - _S20, 0.0, 1.0), 5.0) * 0.40000000596046448 + 0.5) * (textureLod((sLightFunc_0), (vec2(nh_0, _S18)), (0.0))).x * max(0.0, min(gtDenom_0 * _S15 / _S20, gtDenom_0 * nl_1 / _S20)) / max(nh_0 * nl_1, 0.00009999999747379)) * _S17;
+                    finalColor_1 = finalColor_2 + _S42 * min(nl_1 * 6.0, 1.0) * ((pow(clamp(1.0 - _S43, 0.0, 1.0), 5.0) * 0.40000000596046448 + 0.5) * (textureLod((sLightFunc_0), (vec2(nh_0, _S39)), (0.0))).x * max(0.0, min(gtDenom_0 * _S36 / _S43, gtDenom_0 * nl_1 / _S43)) / max(nh_0 * nl_1, 0.00009999999747379)) * _S38;
                 }
                 else
                 {
@@ -474,15 +635,14 @@ void main()
         i_0 = i_0 + 1U;
         finalColor_0 = finalColor_1;
     }
-    float finalScale_0;
     if(((uView_0.flags_0) & 1U) != 0U)
     {
-        finalScale_0 = 0.89999997615814209;
+        shadow_0 = 0.89999997615814209;
     }
     else
     {
-        finalScale_0 = 1.0;
+        shadow_0 = 1.0;
     }
-    entryPointParam_fsMain_0 = vec4(max(finalColor_0 * finalScale_0, _S19), 0.0);
+    entryPointParam_fsMain_0 = vec4(max(finalColor_0 * shadow_0, _S40), 0.0);
     return;
 }

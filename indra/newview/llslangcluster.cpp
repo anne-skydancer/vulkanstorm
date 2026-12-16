@@ -4,6 +4,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llslangcluster.h"
+#include "llslangvsm.h"
 
 #include "llcamera.h"
 #include "lldir.h"
@@ -256,7 +257,8 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
                                             const std::vector<vkstorm::slang::GpuLight>& lights,
                                             bool classic_mode,
                                             LLRenderTarget* gbuf,
-                                            U32 light_func_tex)
+                                            U32 light_func_tex,
+                                            LLVirtualShadowMaps* vsm)
 {
     if (!mReady || lights.empty() || !gbuf)
     {
@@ -322,6 +324,12 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterGridSSBO, mClusterGridSSBO, 0, kGridBytes);
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterIndexSSBO, mClusterIdxSSBO, 0, kIdxBytes);
 
+    const bool use_vsm = (vsm != nullptr && vsm->ready());
+    if (use_vsm)
+    {
+        vsm->bindForLighting(view_mat);
+    }
+
     // 1. Compute pass: bin all active lights into 16x9x24 view-frustum clusters (workgroup 8x4x2 -> dispatch 2x3x12)
     LLGLSLShader::unbind();
     glUseProgram(mClusterProg);
@@ -329,6 +337,12 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
                       (vkstorm::slang::kClusterTilesY + 3) / 4,
                       vkstorm::slang::kClusterSlicesZ / 2);
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+
+    // 1b. Stage 3.2: mark visible 128x128 VSM pages at half resolution for async readback
+    if (use_vsm && vsm->active())
+    {
+        vsm->markVisiblePages(gbuf, static_cast<S32>(vp_w), static_cast<S32>(vp_h));
+    }
 
     // 2. Single fullscreen-triangle pass shading all clustered point lights (additive blend already active)
     gGL.getTexUnit(8)->bind(gbuf, true);
@@ -353,6 +367,10 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     for (S32 u = 8; u <= 12; ++u)
     {
         gGL.getTexUnit(u)->unbind(LLTexUnit::TT_TEXTURE);
+    }
+    if (use_vsm)
+    {
+        vsm->finishLighting();
     }
 
     mFences[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);

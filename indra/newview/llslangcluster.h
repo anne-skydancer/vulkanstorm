@@ -10,6 +10,7 @@
 
 class LLCamera;
 class LLRenderTarget;
+class LLVirtualShadowMaps;
 
 // Stage 3.1: Standalone GL 4.6 Core Slang->GLSL clustered deferred point-light pass.
 // Owns triple-buffered persistent-mapped PerViewUBO + LightListSSBO rings and
@@ -32,13 +33,14 @@ public:
 
     bool ready() const { return mReady; }
 
-    // Upload PerViewUBO + lights, dispatch lightClusterC.glsl (16x9x24), and run one additive
-    // fullscreen-triangle pass (fullscreenTriV.glsl + clusteredPointLightF.glsl) shading all lights.
+    // Upload PerViewUBO + lights, dispatch lightClusterC.glsl (16x9x24), optionally run
+    // VSM page marking, and run one additive fullscreen-triangle pass shading all lights.
     void dispatchAndRender(const LLCamera& camera,
                            const std::vector<vkstorm::slang::GpuLight>& lights,
                            bool classic_mode,
                            LLRenderTarget* gbuf,
-                           U32 light_func_tex);
+                           U32 light_func_tex,
+                           LLVirtualShadowMaps* vsm = nullptr);
 
 private:
     static constexpr U32 kRingFrames = 3;

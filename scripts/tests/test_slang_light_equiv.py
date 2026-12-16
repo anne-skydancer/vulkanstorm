@@ -15,6 +15,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 SLANG_COMMON = REPO_ROOT / "indra/newview/app_settings/shaders_slang/lights/light_common.slang"
 SLANG_POINT = REPO_ROOT / "indra/newview/app_settings/shaders_slang/lights/point_light.slang"
 SLANG_BRDF = REPO_ROOT / "indra/newview/app_settings/shaders_slang/core/brdf.slang"
+SLANG_VSM = REPO_ROOT / "indra/newview/app_settings/shaders_slang/core/vsm.slang"
+SLANG_VSM_MARK = REPO_ROOT / "indra/newview/app_settings/shaders_slang/passes/vsm_mark_pages.slang"
 GLSL_DEFERRED = REPO_ROOT / "indra/newview/app_settings/shaders/class1/deferred/deferredUtil.glsl"
 GLSL_STOCHASTIC = REPO_ROOT / "indra/newview/app_settings/shaders/class1/deferred/shadowStochasticUtil.glsl"
 
@@ -112,6 +114,24 @@ class SlangLightEquivalenceTest(unittest.TestCase):
         matte = ref_pbr_punctual((0.5, 0.5, 0.5), 0.8, 0.0, 1.0, 1.0, 1.0, 1.0)
         self.assertGreater(matte[0], 0.14)
         self.assertLess(matte[0], 0.25)
+
+    def test_vsm_page_math_and_center_tap(self) -> None:
+        vsm_src = SLANG_VSM.read_text(encoding="utf-8")
+        mark_src = SLANG_VSM_MARK.read_text(encoding="utf-8")
+        self.assertIn("kVsmPageAllocatedBit", vsm_src)
+        self.assertIn("kVsmPageSize", vsm_src)
+        # Center tap must always be evaluated inside sampleVsmView before PCF ring
+        self.assertIn("centerTexel * invAtlas", vsm_src)
+        self.assertIn("InterlockedOr(bVsmPageReq[pageIdx], 1u", mark_src)
+        # Verify physical page index <-> (physX, physY) bijective mapping across all 1024 pages
+        seen = set()
+        for idx in range(1024):
+            px = (idx & 31) * 128
+            py = (idx // 32) * 128
+            self.assertLess(px, 4096)
+            self.assertLess(py, 4096)
+            seen.add((px, py))
+        self.assertEqual(len(seen), 1024)
 
 
 if __name__ == "__main__":

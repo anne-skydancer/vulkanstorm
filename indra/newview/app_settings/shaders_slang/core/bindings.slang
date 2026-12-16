@@ -17,6 +17,12 @@ public static const uint kMaxLightsPerCluster = 64;
 public static const int kLightTypePoint       = 0;
 public static const int kLightTypeProjector   = 1;
 
+public static const uint kVsmPageSize          = 128;
+public static const uint kVsmPoolPagesPerAxis  = 32;
+public static const uint kVsmPoolResolution    = kVsmPageSize * kVsmPoolPagesPerAxis;
+public static const uint kVsmPageAllocatedBit  = 0x80000000u;
+public static const uint kVsmPageIndexMask     = 0x0000FFFFu;
+
 public struct PerViewUBO
 {
     public float4x4 viewMatrix;

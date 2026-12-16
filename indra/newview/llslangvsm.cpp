@@ -1,0 +1,863 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Vulkanstorm Viewer Source Code
+// Copyright (C) 2026, Anne Skydancer
+
+#include "llviewerprecompiledheaders.h"
+
+#include "llslangvsm.h"
+
+#include "llapp.h"
+#include "llcharacter.h"
+#include "lldir.h"
+#include "lldrawable.h"
+#include "llfile.h"
+#include "llglslshader.h"
+#include "lllocalshadows.h"
+#include "llrender.h"
+#include "llrendertarget.h"
+#include "lltimer.h"
+#include "llviewercamera.h"
+#include "llvoavatar.h"
+#include "llvovolume.h"
+#include "pipeline.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+extern bool gCubeSnapshot; // reflection probe render (pipeline.cpp)
+
+namespace
+{
+
+bool read_vsm_shader_file(const std::string& filename, std::string& out)
+{
+    const std::string path = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "shaders", "slang_gen", filename);
+    std::ifstream in(path, std::ios::in | std::ios::binary);
+    if (!in.is_open())
+    {
+        LL_WARNS("Shader") << "LLVirtualShadowMaps: unable to open " << path << LL_ENDL;
+        return false;
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    out = ss.str();
+    return !out.empty();
+}
+
+GLuint compile_vsm_compute(const std::string& filename)
+{
+    std::string src;
+    if (!read_vsm_shader_file(filename, src))
+    {
+        return 0;
+    }
+    GLuint sh = glCreateShader(GL_COMPUTE_SHADER);
+    const char* ptr = src.c_str();
+    const GLint len = static_cast<GLint>(src.size());
+    glShaderSource(sh, 1, &ptr, &len);
+    glCompileShader(sh);
+    GLint ok = 0;
+    glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok)
+    {
+        GLint log_len = 0;
+        glGetShaderiv(sh, GL_INFO_LOG_LENGTH, &log_len);
+        std::string log(static_cast<size_t>(llmax(log_len, 1)), '\0');
+        glGetShaderInfoLog(sh, log_len, nullptr, log.data());
+        LL_WARNS("Shader") << "LLVirtualShadowMaps: compile failed for " << filename << ":\n" << log << LL_ENDL;
+        glDeleteShader(sh);
+        return 0;
+    }
+
+    GLuint prog = glCreateProgram();
+    glAttachShader(prog, sh);
+    glLinkProgram(prog);
+    glDeleteShader(sh);
+
+    GLint linked = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &linked);
+    if (!linked)
+    {
+        GLint log_len = 0;
+        glGetProgramiv(prog, GL_INFO_LOG_LENGTH, &log_len);
+        std::string log(static_cast<size_t>(llmax(log_len, 1)), '\0');
+        glGetProgramInfoLog(prog, log_len, nullptr, log.data());
+        LL_WARNS("Shader") << "LLVirtualShadowMaps: link failed for " << filename << ":\n" << log << LL_ENDL;
+        glDeleteProgram(prog);
+        return 0;
+    }
+    return prog;
+}
+
+// World-aligned 6-face cubemap basis matching point_light.slang pickCubeFace()
+// Face 0 (-Z), Face 1 (+X), Face 2 (-X), Face 3 (+Y), Face 4 (-Y), Face 5 (+Z)
+void vsm_cube_basis(U32 face, LLVector3& right, LLVector3& up, LLVector3& look)
+{
+    switch (face)
+    {
+    case 1:  right.set(0.f, 0.f, 1.f);  up.set(0.f, 1.f, 0.f);  look.set(1.f, 0.f, 0.f);  break;
+    case 2:  right.set(0.f, 0.f, -1.f); up.set(0.f, 1.f, 0.f);  look.set(-1.f, 0.f, 0.f); break;
+    case 3:  right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, 1.f);  look.set(0.f, 1.f, 0.f);  break;
+    case 4:  right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, -1.f); look.set(0.f, -1.f, 0.f); break;
+    case 5:  right.set(-1.f, 0.f, 0.f); up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, 1.f);  break;
+    default: right.set(1.f, 0.f, 0.f);  up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, -1.f); break;
+    }
+}
+
+void build_face_view(const LLVector3& origin, U32 face, glm::mat4& view)
+{
+    LLVector3 r, u, look;
+    vsm_cube_basis(face, r, u, look);
+    const glm::vec3 eye(origin.mV[VX], origin.mV[VY], origin.mV[VZ]);
+    const glm::vec3 rv(r.mV[VX], r.mV[VY], r.mV[VZ]);
+    const glm::vec3 uv(u.mV[VX], u.mV[VY], u.mV[VZ]);
+    const glm::vec3 zv(-look.mV[VX], -look.mV[VY], -look.mV[VZ]); // OpenGL +Z = -look
+
+    view = glm::mat4(1.0f);
+    view[0][0] = rv.x; view[1][0] = rv.y; view[2][0] = rv.z; view[3][0] = -glm::dot(rv, eye);
+    view[0][1] = uv.x; view[1][1] = uv.y; view[2][1] = uv.z; view[3][1] = -glm::dot(uv, eye);
+    view[0][2] = zv.x; view[1][2] = zv.y; view[2][2] = zv.z; view[3][2] = -glm::dot(zv, eye);
+}
+
+bool eligible_vsm_point_light(LLDrawable* drawable)
+{
+    if (!drawable || drawable->isDead())
+    {
+        return false;
+    }
+    LLVOVolume* volume = drawable->getVOVolume();
+    if (!volume || volume->isDead() || volume->isLightSpotlight())
+    {
+        return false;
+    }
+    if (volume->getLightRadius() < 2.0f || volume->getLightLinearColor().magVecSquared() < 0.015f)
+    {
+        return false;
+    }
+    if (volume->isAttachment() || volume->isHUDAttachment() || volume->getAvatar() != nullptr)
+    {
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+LLVirtualShadowMaps::~LLVirtualShadowMaps()
+{
+    release();
+}
+
+bool LLVirtualShadowMaps::active() const
+{
+    return mReady
+        && LLPipeline::RenderShadowMethod == LLShadowMethod::STOCHASTIC
+        && LLPipeline::RenderShadowDetail > 1;
+}
+
+bool LLVirtualShadowMaps::init()
+{
+    if (mReady)
+    {
+        return true;
+    }
+    if (mAttempted)
+    {
+        return false;
+    }
+    mAttempted = true;
+
+    // Test GL version only (on Linux GL 4.6 symbols are linked directly; null-checking triggers -Werror=address).
+    if (gGLManager.mGLVersion < 4.59f)
+    {
+        LL_INFOS("Shader") << "LLVirtualShadowMaps: requires OpenGL 4.6 Core; disabled." << LL_ENDL;
+        return false;
+    }
+
+    mMarkProg = compile_vsm_compute("vsmMarkPagesC.glsl");
+    if (!mMarkProg)
+    {
+        return false;
+    }
+
+    // Allocate 4096x4096 D32F physical page pool (32x32 = 1024 pages of 128x128)
+    glGenTextures(1, &mAtlasTex);
+    glBindTexture(GL_TEXTURE_2D, mAtlasTex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT32F,
+                   vkstorm::slang::kVsmPoolResolution, vkstorm::slang::kVsmPoolResolution);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    const U32 saved_fbo = LLRenderTarget::sCurFBO;
+    glGenFramebuffers(1, &mFbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, mFbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, mAtlasTex, 0);
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER, saved_fbo);
+    if (status != GL_FRAMEBUFFER_COMPLETE)
+    {
+        LL_WARNS("Shader") << "LLVirtualShadowMaps: physical page pool FBO incomplete (0x"
+                           << std::hex << status << std::dec << ")." << LL_ENDL;
+        release();
+        return false;
+    }
+
+    GLint ssbo_align = 256;
+    glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &ssbo_align);
+    const GLsizeiptr align = static_cast<GLsizeiptr>(llmax(ssbo_align, 256));
+    auto align_up = [](GLsizeiptr v, GLsizeiptr a) -> GLsizeiptr { return (v + a - 1) & ~(a - 1); };
+
+    mLightMetaStride = align_up(static_cast<GLsizeiptr>(sizeof(vkstorm::slang::VsmLightMeta) * vkstorm::slang::kVsmMaxViews), align);
+    mPageTableStride = align_up(static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages), align);
+    mReadbackStride  = align_up(static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages), align);
+
+    constexpr GLbitfield kWritePersist = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+    constexpr GLbitfield kReadPersist  = GL_MAP_READ_BIT  | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+
+    glGenBuffers(1, &mLightMetaSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mLightMetaSSBO);
+    glBufferStorage(GL_SHADER_STORAGE_BUFFER, mLightMetaStride * kRingFrames, nullptr, kWritePersist);
+    mLightMetaMapped = static_cast<U8*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, mLightMetaStride * kRingFrames, kWritePersist));
+
+    glGenBuffers(1, &mPageTableSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mPageTableSSBO);
+    glBufferStorage(GL_SHADER_STORAGE_BUFFER, mPageTableStride * kRingFrames, nullptr, kWritePersist);
+    mPageTableMapped = static_cast<U8*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, mPageTableStride * kRingFrames, kWritePersist));
+
+    glGenBuffers(1, &mPageReqSSBO);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mPageReqSSBO);
+    glBufferStorage(GL_SHADER_STORAGE_BUFFER, static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages), nullptr, 0);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+
+    glGenBuffers(1, &mReadbackBuf);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, mReadbackBuf);
+    glBufferStorage(GL_COPY_WRITE_BUFFER, mReadbackStride * kRingFrames, nullptr, kReadPersist);
+    mReadbackMapped = static_cast<U8*>(glMapBufferRange(GL_COPY_WRITE_BUFFER, 0, mReadbackStride * kRingFrames, kReadPersist));
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+
+    if (!mLightMetaMapped || !mPageTableMapped || !mReadbackMapped)
+    {
+        LL_WARNS("Shader") << "LLVirtualShadowMaps: persistent SSBO mapping failed." << LL_ENDL;
+        release();
+        return false;
+    }
+
+    mPhysPages.assign(vkstorm::slang::kVsmMaxPhysicalPages, PhysicalPage{});
+    mPageTableCpu.assign(vkstorm::slang::kVsmMaxVirtualPages, 0u);
+    mVirtualPageDirty.assign(vkstorm::slang::kVsmMaxVirtualPages, 0u);
+    mVirtualPageReqFrame.assign(vkstorm::slang::kVsmMaxVirtualPages, 0u);
+    mSlots.assign(kMaxPointSlots, PointLightSlot{});
+    for (U32 i = 0; i < kMaxPointSlots; ++i)
+    {
+        mSlots[i].slotIndex = i;
+    }
+    mDrawableToSlot.clear();
+
+    mReady = true;
+    LL_INFOS("Shader") << "LLVirtualShadowMaps: initialized 4096x4096 D32F VSM pool ("
+                       << vkstorm::slang::kVsmMaxPhysicalPages << " x 128x128 pages, up to "
+                       << kMaxPointSlots << " simultaneous point lights)." << LL_ENDL;
+    return true;
+}
+
+void LLVirtualShadowMaps::release()
+{
+    for (U32 i = 0; i < kRingFrames; ++i)
+    {
+        if (mLightingFences[i])
+        {
+            glDeleteSync(mLightingFences[i]);
+            mLightingFences[i] = nullptr;
+        }
+        if (mReadbackFences[i])
+        {
+            glDeleteSync(mReadbackFences[i]);
+            mReadbackFences[i] = nullptr;
+        }
+    }
+    if (mLightMetaSSBO)   { glDeleteBuffers(1, &mLightMetaSSBO);   mLightMetaSSBO = 0;   mLightMetaMapped = nullptr; }
+    if (mPageTableSSBO)   { glDeleteBuffers(1, &mPageTableSSBO);   mPageTableSSBO = 0;   mPageTableMapped = nullptr; }
+    if (mPageReqSSBO)     { glDeleteBuffers(1, &mPageReqSSBO);     mPageReqSSBO = 0; }
+    if (mReadbackBuf)     { glDeleteBuffers(1, &mReadbackBuf);     mReadbackBuf = 0;     mReadbackMapped = nullptr; }
+    if (mFbo)             { glDeleteFramebuffers(1, &mFbo);        mFbo = 0; }
+    if (mAtlasTex)        { glDeleteTextures(1, &mAtlasTex);       mAtlasTex = 0; }
+    if (mMarkProg)        { glDeleteProgram(mMarkProg);            mMarkProg = 0; }
+
+    mDrawableToSlot.clear();
+    mSlots.clear();
+    mPhysPages.clear();
+    mPageTableCpu.clear();
+    mVirtualPageDirty.clear();
+    mVirtualPageReqFrame.clear();
+
+    mLightMetaStride = 0;
+    mPageTableStride = 0;
+    mReadbackStride  = 0;
+    mRingSlot        = 0;
+    mReadbackWrite   = 0;
+    mReady           = false;
+    mAttempted       = false;
+}
+
+void LLVirtualShadowMaps::freeLightSlot(U32 slot_idx)
+{
+    if (slot_idx >= mSlots.size())
+    {
+        return;
+    }
+    PointLightSlot& slot = mSlots[slot_idx];
+    if (!slot.valid)
+    {
+        return;
+    }
+    if (slot.drawable.notNull())
+    {
+        mDrawableToSlot.erase(slot.drawable.get());
+    }
+    const U32 base_vp = slot_idx * kPagesPerPoint;
+    for (U32 i = 0; i < kPagesPerPoint; ++i)
+    {
+        const U32 vp = base_vp + i;
+        const U32 entry = mPageTableCpu[vp];
+        if (entry & vkstorm::slang::kVsmPageAllocatedBit)
+        {
+            const U32 phys = entry & vkstorm::slang::kVsmPageIndexMask;
+            if (phys < mPhysPages.size() && mPhysPages[phys].ownerVirtualPage == static_cast<S32>(vp))
+            {
+                mPhysPages[phys].ownerVirtualPage = -1;
+                mPhysPages[phys].dirty = true;
+            }
+        }
+        mPageTableCpu[vp] = 0u;
+        mVirtualPageDirty[vp] = 0u;
+        mVirtualPageReqFrame[vp] = 0u;
+    }
+    slot.drawable = nullptr;
+    slot.valid = false;
+}
+
+void LLVirtualShadowMaps::forget(const LLDrawable* drawable)
+{
+    if (!drawable || mDrawableToSlot.empty())
+    {
+        return;
+    }
+    auto it = mDrawableToSlot.find(drawable);
+    if (it != mDrawableToSlot.end())
+    {
+        freeLightSlot(it->second);
+    }
+}
+
+S32 LLVirtualShadowMaps::shadowViewBaseFor(const LLDrawable* drawable) const
+{
+    if (!active() || !drawable)
+    {
+        return -1;
+    }
+    auto it = mDrawableToSlot.find(drawable);
+    if (it == mDrawableToSlot.end())
+    {
+        return -1;
+    }
+    return static_cast<S32>(it->second * kFacesPerPoint);
+}
+
+S32 LLVirtualShadowMaps::allocatePhysicalPage(S32 virtual_page_idx)
+{
+    // 1. Prefer a free physical page
+    S32 lru_idx = -1;
+    U32 oldest_frame = 0xFFFFFFFFu;
+    for (U32 i = 0; i < mPhysPages.size(); ++i)
+    {
+        if (mPhysPages[i].ownerVirtualPage < 0)
+        {
+            lru_idx = static_cast<S32>(i);
+            break;
+        }
+        if (mPhysPages[i].lastUsedFrame < oldest_frame)
+        {
+            oldest_frame = mPhysPages[i].lastUsedFrame;
+            lru_idx = static_cast<S32>(i);
+        }
+    }
+    if (lru_idx < 0)
+    {
+        return -1;
+    }
+    PhysicalPage& p = mPhysPages[static_cast<U32>(lru_idx)];
+    if (p.ownerVirtualPage >= 0 && static_cast<U32>(p.ownerVirtualPage) < mPageTableCpu.size())
+    {
+        mPageTableCpu[static_cast<U32>(p.ownerVirtualPage)] = 0u;
+    }
+    p.ownerVirtualPage = virtual_page_idx;
+    p.lastUsedFrame = mFrameCounter;
+    p.dirty = true;
+    mPageTableCpu[static_cast<U32>(virtual_page_idx)] =
+        vkstorm::slang::kVsmPageAllocatedBit | (static_cast<U32>(lru_idx) & vkstorm::slang::kVsmPageIndexMask);
+    return lru_idx;
+}
+
+void LLVirtualShadowMaps::renderVirtualPage(const PointLightSlot& slot,
+                                            U32 face,
+                                            U32 px,
+                                            U32 py,
+                                            U32 phys_idx,
+                                            LLCamera& base_cam)
+{
+    const F32 near_clip = 0.05f;
+    const F32 far_clip  = llmax(slot.radius * 1.5f, near_clip + 0.5f);
+
+    glm::mat4 view;
+    build_face_view(slot.originAgent, face, view);
+
+    // Sub-frustum for exact (px, py) tile of the 90-degree cube face ([-1, 1] split into kPagesPerFaceAxis steps)
+    const F32 step = 2.0f / static_cast<F32>(kPagesPerFaceAxis);
+    const F32 l = (-1.0f + static_cast<F32>(px) * step) * near_clip;
+    const F32 r = (-1.0f + static_cast<F32>(px + 1u) * step) * near_clip;
+    const F32 b = (-1.0f + static_cast<F32>(py) * step) * near_clip;
+    const F32 t = (-1.0f + static_cast<F32>(py + 1u) * step) * near_clip;
+    const glm::mat4 proj = glm::frustum(l, r, b, t, near_clip, far_clip);
+
+    const S32 phys_x = static_cast<S32>((phys_idx & (vkstorm::slang::kVsmPoolPagesPerAxis - 1u)) * vkstorm::slang::kVsmPageSize);
+    const S32 phys_y = static_cast<S32>((phys_idx / vkstorm::slang::kVsmPoolPagesPerAxis) * vkstorm::slang::kVsmPageSize);
+    const S32 n = static_cast<S32>(vkstorm::slang::kVsmPageSize);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, mFbo);
+    LLRenderTarget::sCurFBO = mFbo;
+    gGLViewport[0] = phys_x;
+    gGLViewport[1] = phys_y;
+    gGLViewport[2] = n;
+    gGLViewport[3] = n;
+    glViewport(phys_x, phys_y, n, n);
+    LLRenderTarget::sCurResX = static_cast<U32>(n);
+    LLRenderTarget::sCurResY = static_cast<U32>(n);
+
+    {
+        LLGLEnable scissor(GL_SCISSOR_TEST);
+        glScissor(phys_x, phys_y, n, n);
+        {
+            LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LESS);
+            glClear(GL_DEPTH_BUFFER_BIT);
+        }
+
+        set_current_modelview(view);
+        set_current_projection(proj);
+        set_last_modelview(view);
+        set_last_projection(proj);
+
+        LLCamera shadow_cam = base_cam;
+        shadow_cam.setFar(far_clip);
+        shadow_cam.setOrigin(slot.originAgent);
+        LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
+
+        static LLCullResult result;
+        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
+        LLPipeline::RenderSpotLight = slot.drawable;
+        // depth_clamp=false: never clamp nearby lamp fixture geometry to z=0
+        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/false);
+        LLPipeline::RenderSpotLight = nullptr;
+        gGL.flush();
+    }
+}
+
+void LLVirtualShadowMaps::update(LLCamera& camera)
+{
+    if (!active() || LLApp::isExiting() || gCubeSnapshot)
+    {
+        return;
+    }
+
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
+    ++mFrameCounter;
+
+    // 1. Non-blocking readback of any completed GPU page-request buffer
+    for (U32 i = 0; i < kRingFrames; ++i)
+    {
+        if (!mReadbackFences[i])
+        {
+            continue;
+        }
+        const GLenum wait_res = glClientWaitSync(mReadbackFences[i], 0, 0);
+        if (wait_res == GL_ALREADY_SIGNALED || wait_res == GL_CONDITION_SATISFIED)
+        {
+            glDeleteSync(mReadbackFences[i]);
+            mReadbackFences[i] = nullptr;
+
+            const U32* req = reinterpret_cast<const U32*>(mReadbackMapped + i * mReadbackStride);
+            const U32 total_vp = static_cast<U32>(mVirtualPageReqFrame.size());
+            for (U32 vp = 0; vp < total_vp; ++vp)
+            {
+                if (req[vp] != 0u)
+                {
+                    mVirtualPageReqFrame[vp] = mFrameCounter;
+                    const U32 entry = mPageTableCpu[vp];
+                    if (entry & vkstorm::slang::kVsmPageAllocatedBit)
+                    {
+                        const U32 phys = entry & vkstorm::slang::kVsmPageIndexMask;
+                        if (phys < mPhysPages.size())
+                        {
+                            mPhysPages[phys].lastUsedFrame = mFrameCounter;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Refresh active point-light virtual slots from gPipeline.mNearbyLights (no 16-light cap!)
+    const LLVector3 cam_pos = camera.getOrigin();
+    std::vector<std::pair<F32, LLDrawable*>> candidates;
+    for (auto it = gPipeline.mNearbyLights.begin(); it != gPipeline.mNearbyLights.end(); ++it)
+    {
+        LLDrawable* d = it->drawable;
+        if (!eligible_vsm_point_light(d))
+        {
+            continue;
+        }
+        const F32 dist_sq = (d->getPositionAgent() - cam_pos).magVecSquared();
+        candidates.emplace_back(dist_sq, d);
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    const size_t limit = std::min<size_t>(candidates.size(), kMaxPointSlots);
+    for (size_t i = 0; i < limit; ++i)
+    {
+        LLDrawable* d = candidates[i].second;
+        LLVOVolume* vol = d->getVOVolume();
+        const LLVector3 pos = d->getPositionAgent();
+        const F32 rad = vol->getLightRadius();
+
+        auto found = mDrawableToSlot.find(d);
+        if (found != mDrawableToSlot.end())
+        {
+            PointLightSlot& s = mSlots[found->second];
+            s.lastSeenFrame = mFrameCounter;
+            if ((s.originAgent - pos).magVecSquared() > 1.0e-5f || std::fabs(s.radius - rad) > 0.01f)
+            {
+                s.originAgent = pos;
+                s.radius = rad;
+                const U32 base_vp = s.slotIndex * kPagesPerPoint;
+                for (U32 p = 0; p < kPagesPerPoint; ++p)
+                {
+                    mVirtualPageDirty[base_vp + p] = 1u;
+                }
+            }
+        }
+        else
+        {
+            // Find a free or oldest-unseen slot
+            U32 pick = kMaxPointSlots;
+            U32 oldest = mFrameCounter;
+            for (U32 s_idx = 0; s_idx < kMaxPointSlots; ++s_idx)
+            {
+                if (!mSlots[s_idx].valid)
+                {
+                    pick = s_idx;
+                    break;
+                }
+                if (mSlots[s_idx].lastSeenFrame < oldest)
+                {
+                    oldest = mSlots[s_idx].lastSeenFrame;
+                    pick = s_idx;
+                }
+            }
+            if (pick < kMaxPointSlots)
+            {
+                if (mSlots[pick].valid)
+                {
+                    freeLightSlot(pick);
+                }
+                PointLightSlot& s = mSlots[pick];
+                s.drawable = d;
+                s.originAgent = pos;
+                s.radius = rad;
+                s.lastSeenFrame = mFrameCounter;
+                s.valid = true;
+                mDrawableToSlot[d] = pick;
+                const U32 base_vp = pick * kPagesPerPoint;
+                for (U32 p = 0; p < kPagesPerPoint; ++p)
+                {
+                    mVirtualPageDirty[base_vp + p] = 1u;
+                }
+            }
+        }
+    }
+
+    // Retire lights not seen for > 30 frames
+    for (U32 s_idx = 0; s_idx < kMaxPointSlots; ++s_idx)
+    {
+        if (mSlots[s_idx].valid && (mFrameCounter - mSlots[s_idx].lastSeenFrame) > 30u)
+        {
+            freeLightSlot(s_idx);
+        }
+    }
+
+    // Mark visible pages overlapping moving avatars dirty so avatar shadows stay crisp and lag-free
+    std::vector<LLVector3> avatar_positions;
+    for (LLCharacter* ch : LLCharacter::sInstances)
+    {
+        LLVOAvatar* av = static_cast<LLVOAvatar*>(ch);
+        if (!av || av->isDead() || av->mDrawable.isNull() || av->isUIAvatar())
+        {
+            continue;
+        }
+        if (av->isSelf() || av->getVelocity().magVecSquared() > 0.0025f)
+        {
+            avatar_positions.push_back(av->getPositionAgent());
+        }
+    }
+    if (!avatar_positions.empty())
+    {
+        for (const PointLightSlot& s : mSlots)
+        {
+            if (!s.valid)
+            {
+                continue;
+            }
+            const F32 r_check = s.radius * 1.5f + 1.5f;
+            const F32 r2 = r_check * r_check;
+            bool near_av = false;
+            for (const LLVector3& ap : avatar_positions)
+            {
+                if ((ap - s.originAgent).magVecSquared() <= r2)
+                {
+                    near_av = true;
+                    break;
+                }
+            }
+            if (near_av)
+            {
+                const U32 base_vp = s.slotIndex * kPagesPerPoint;
+                for (U32 p = 0; p < kPagesPerPoint; ++p)
+                {
+                    // Only dirty pages that are actively visible on screen
+                    if (mVirtualPageReqFrame[base_vp + p] + 2u >= mFrameCounter)
+                    {
+                        mVirtualPageDirty[base_vp + p] = 1u;
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Collect visible requested pages that need allocation or redraw (prioritize unallocated first, then nearest)
+    struct PageJob
+    {
+        U32 slotIdx;
+        U32 face;
+        U32 px;
+        U32 py;
+        U32 vp;
+        bool unallocated;
+        F32 camDistSq;
+    };
+    std::vector<PageJob> jobs;
+    for (const PointLightSlot& s : mSlots)
+    {
+        if (!s.valid)
+        {
+            continue;
+        }
+        const F32 dist_sq = (s.originAgent - cam_pos).magVecSquared();
+        const U32 base_vp = s.slotIndex * kPagesPerPoint;
+        for (U32 f = 0; f < kFacesPerPoint; ++f)
+        {
+            for (U32 py = 0; py < kPagesPerFaceAxis; ++py)
+            {
+                for (U32 px = 0; px < kPagesPerFaceAxis; ++px)
+                {
+                    const U32 vp = base_vp + f * kPagesPerFace + py * kPagesPerFaceAxis + px;
+                    if (mVirtualPageReqFrame[vp] + 2u < mFrameCounter)
+                    {
+                        continue; // Not visible on screen
+                    }
+                    const bool allocated = (mPageTableCpu[vp] & vkstorm::slang::kVsmPageAllocatedBit) != 0u;
+                    if (!allocated || mVirtualPageDirty[vp])
+                    {
+                        jobs.push_back({ s.slotIndex, f, px, py, vp, !allocated, dist_sq });
+                    }
+                }
+            }
+        }
+    }
+
+    if (jobs.empty())
+    {
+        return;
+    }
+
+    std::sort(jobs.begin(), jobs.end(), [](const PageJob& a, const PageJob& b) {
+        if (a.unallocated != b.unallocated) return a.unallocated;
+        return a.camDistSq < b.camDistSq;
+    });
+
+    // Unbind VSM atlas from any texture unit before drawing into mFbo
+    for (U32 u = 0; u < LL_NUM_TEXTURE_LAYERS; ++u)
+    {
+        LLTexUnit* tu = gGL.getTexUnit(u);
+        if (tu && tu->getCurrTexture() == mAtlasTex)
+        {
+            tu->unbind(tu->getCurrType());
+        }
+    }
+
+    LLLocalShadowGL::Scope gl_scope;
+    const F64 start_sec = LLTimer::getTotalSeconds();
+    U32 rendered = 0;
+    for (const PageJob& job : jobs)
+    {
+        if (rendered >= kMaxPagesPerFrame)
+        {
+            break;
+        }
+        if (rendered > 0u && (LLTimer::getTotalSeconds() - start_sec) * 1000.0 >= kPageBudgetMs)
+        {
+            break;
+        }
+        S32 phys = -1;
+        if (mPageTableCpu[job.vp] & vkstorm::slang::kVsmPageAllocatedBit)
+        {
+            phys = static_cast<S32>(mPageTableCpu[job.vp] & vkstorm::slang::kVsmPageIndexMask);
+        }
+        else
+        {
+            phys = allocatePhysicalPage(static_cast<S32>(job.vp));
+        }
+        if (phys < 0)
+        {
+            break;
+        }
+        renderVirtualPage(mSlots[job.slotIdx], job.face, job.px, job.py, static_cast<U32>(phys), camera);
+        mPhysPages[static_cast<U32>(phys)].dirty = false;
+        mPhysPages[static_cast<U32>(phys)].lastUsedFrame = mFrameCounter;
+        mVirtualPageDirty[job.vp] = 0u;
+        ++rendered;
+    }
+}
+
+void LLVirtualShadowMaps::bindForLighting(const glm::mat4& view_mat)
+{
+    if (!mReady)
+    {
+        return;
+    }
+    const U32 slot = mRingSlot;
+    if (mLightingFences[slot])
+    {
+        glClientWaitSync(mLightingFences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
+        glDeleteSync(mLightingFences[slot]);
+        mLightingFences[slot] = nullptr;
+    }
+
+    const glm::mat4 inv_view = glm::inverse(view_mat);
+    vkstorm::slang::VsmLightMeta* meta_dst =
+        reinterpret_cast<vkstorm::slang::VsmLightMeta*>(mLightMetaMapped + slot * mLightMetaStride);
+    std::memset(meta_dst, 0, sizeof(vkstorm::slang::VsmLightMeta) * vkstorm::slang::kVsmMaxViews);
+
+    const F32 near_clip = 0.05f;
+    const F32 virt_res  = static_cast<F32>(kPagesPerFaceAxis * vkstorm::slang::kVsmPageSize);
+
+    for (const PointLightSlot& s : mSlots)
+    {
+        if (!s.valid)
+        {
+            continue;
+        }
+        const F32 far_clip = llmax(s.radius * 1.5f, near_clip + 0.5f);
+        const glm::mat4 proj = glm::frustum(-near_clip, near_clip, -near_clip, near_clip, near_clip, far_clip);
+        for (U32 f = 0; f < kFacesPerPoint; ++f)
+        {
+            glm::mat4 face_view;
+            build_face_view(s.originAgent, f, face_view);
+            const glm::mat4 vp_mat = proj * face_view * inv_view; // camera view-space -> shadow clip space
+
+            const U32 view_idx = s.slotIndex * kFacesPerPoint + f;
+            vkstorm::slang::VsmLightMeta& m = meta_dst[view_idx];
+            std::memcpy(m.viewProj, glm::value_ptr(vp_mat), sizeof(m.viewProj));
+            m.clipParams[0] = near_clip;
+            m.clipParams[1] = far_clip;
+            m.clipParams[2] = virt_res;
+            m.clipParams[3] = llclamp(far_clip / (virt_res * 1.25f), 0.006f, 0.025f);
+            m.pageTableBase = s.slotIndex * kPagesPerPoint + f * kPagesPerFace;
+            m.pagesPerAxis  = kPagesPerFaceAxis;
+            m.flags         = 0u;
+            m.pad0          = 0u;
+        }
+    }
+
+    std::memcpy(mPageTableMapped + slot * mPageTableStride,
+                mPageTableCpu.data(),
+                sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages);
+
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingVsmLightMetaSSBO,
+                      mLightMetaSSBO, slot * mLightMetaStride,
+                      static_cast<GLsizeiptr>(sizeof(vkstorm::slang::VsmLightMeta) * vkstorm::slang::kVsmMaxViews));
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingVsmPageTableSSBO,
+                      mPageTableSSBO, slot * mPageTableStride,
+                      static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages));
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingVsmPageReqSSBO,
+                      mPageReqSSBO, 0,
+                      static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages));
+
+    gGL.getTexUnit(13)->bindManual(LLTexUnit::TT_TEXTURE, mAtlasTex);
+}
+
+void LLVirtualShadowMaps::markVisiblePages(LLRenderTarget* gbuf, S32 vp_w, S32 vp_h)
+{
+    if (!active() || !gbuf || vp_w <= 0 || vp_h <= 0)
+    {
+        return;
+    }
+
+    // Clear GPU request mask to 0
+    const U32 zero = 0u;
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mPageReqSSBO);
+    glClearBufferData(GL_SHADER_STORAGE_BUFFER, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+
+    // Bind G-buffer depth on unit 8 and dispatch half-res 8x8 compute
+    gGL.getTexUnit(8)->bind(gbuf, true);
+    glUseProgram(mMarkProg);
+    const U32 half_w = static_cast<U32>((vp_w + 1) / 2);
+    const U32 half_h = static_cast<U32>((vp_h + 1) / 2);
+    glDispatchCompute((half_w + 7u) / 8u, (half_h + 7u) / 8u, 1u);
+    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT | GL_SHADER_STORAGE_BARRIER_BIT);
+
+    // Async copy into next free readback slot (never stalls)
+    const U32 rb = mReadbackWrite;
+    if (!mReadbackFences[rb])
+    {
+        glBindBuffer(GL_COPY_READ_BUFFER, mPageReqSSBO);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, mReadbackBuf);
+        glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER,
+                            0, rb * mReadbackStride,
+                            static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages));
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+        glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        mReadbackFences[rb] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        mReadbackWrite = (rb + 1u) % kRingFrames;
+    }
+}
+
+void LLVirtualShadowMaps::finishLighting()
+{
+    if (!mReady)
+    {
+        return;
+    }
+    gGL.getTexUnit(13)->unbind(LLTexUnit::TT_TEXTURE);
+    mLightingFences[mRingSlot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    mRingSlot = (mRingSlot + 1u) % kRingFrames;
+}
