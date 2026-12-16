@@ -215,7 +215,7 @@ float stCascade(sampler2D map, int j, vec3 spos, vec3 ng, float sin_theta, vec3 
     vec3 offset_pos = spos + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta * lit_g)
                            + L * (0.75 * texel_m * term_g);
     vec4 s0 = m * vec4(offset_pos, 1.0);
-    vec2 grad = shadowPlaneGradient(m, ng) * smoothstep(0.05, 0.30, ndotl_g);
+    vec2 grad = shadowPlaneGradient(m, ng);
     // the reach of the march: 4, 8, 16 and 32 m, and no farther than a ray can wander from the
     // casters the cull guard keeps (the footprint) at the disc's angular radius
     float reach = j == 0 ? 4.0 : j == 1 ? 8.0 : j == 2 ? 16.0 : 32.0;
@@ -681,8 +681,7 @@ vec3 sampleProjectorCubeShadowRGB(vec3 pos_px, vec3 norm, vec2 pos_screen, float
     vec2 grad = vec2(0.0);
     if (abs(denom) > 1.0e-4)
     {
-        grad = clamp(vec2(-nf.x, -nf.y) * (2.0 * c1 * nc / (ni * fp.z * denom)), vec2(-1.0e4), vec2(1.0e4))
-             * smoothstep(0.05, 0.30, ndotl_g);
+        grad = clamp(vec2(-nf.x, -nf.y) * (2.0 * c1 * nc / (ni * fp.z * denom)), vec2(-1.0e4), vec2(1.0e4));
     }
 
     float kn = 0.5 * ni;
@@ -763,7 +762,7 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec2 light = proj_shadow_light_size;
     vec2 pen = (0.5 / sp.c1) * light * sp.k * res;
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * sp.k * res / s0.w, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
-    vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale) * smoothstep(0.05, 0.30, ndotl_g);
+    vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale);
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
     float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
     if (shadow > 0.05)
