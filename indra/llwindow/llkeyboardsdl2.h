@@ -9,7 +9,7 @@ class LLKeyboardSDL : public LLKeyboard
 {
 public:
     LLKeyboardSDL();
-    /*virtual*/ ~LLKeyboardSDL() {};
+    /*virtual*/ ~LLKeyboardSDL() override {};
 
     /*virtual*/ bool    handleKeyUp(const U32 key, MASK mask) override;
     /*virtual*/ bool    handleKeyDown(const U32 key, MASK mask) override;

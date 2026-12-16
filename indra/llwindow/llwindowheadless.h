@@ -111,7 +111,7 @@ public:
         S32 width, S32 height,
         U32 flags,  bool fullscreen, bool clear_background,
         bool enable_vsync, bool use_gl, bool ignore_pixel_depth);
-    virtual ~LLWindowHeadless();
+    ~LLWindowHeadless() override;
 
 private:
 };
@@ -120,7 +120,7 @@ class LLSplashScreenHeadless : public LLSplashScreen
 {
 public:
     LLSplashScreenHeadless() {}
-    virtual ~LLSplashScreenHeadless() {}
+    ~LLSplashScreenHeadless() override {}
 
     /*virtual*/ void showImpl() override {}
     /*virtual*/ void updateImpl(const std::string& mesg) override {}

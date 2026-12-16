@@ -166,7 +166,7 @@ protected:
         bool fullscreen, bool clearBg, bool enable_vsync, bool use_gl,
         //bool ignore_pixel_depth, U32 fsaa_samples);
         bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors); // <FS:LO> Legacy cursor setting from main program
-    ~LLWindowSDL();
+    ~LLWindowSDL() override;
 
     /*virtual*/ bool    isValid() override;
     /*virtual*/ LLSD    getNativeKeyData() override;
@@ -264,7 +264,7 @@ class LLSplashScreenSDL : public LLSplashScreen
 {
 public:
     LLSplashScreenSDL();
-    virtual ~LLSplashScreenSDL();
+    ~LLSplashScreenSDL() override;
 
     /*virtual*/ void showImpl() override;
     /*virtual*/ void updateImpl(const std::string& mesg) override;

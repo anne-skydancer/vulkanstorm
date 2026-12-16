@@ -33,7 +33,7 @@ class LLKeyboardHeadless : public LLKeyboard
 {
 public:
     LLKeyboardHeadless();
-    /*virtual*/ ~LLKeyboardHeadless() {};
+    /*virtual*/ ~LLKeyboardHeadless() override {};
 
 #ifndef LL_SDL2
     /*virtual*/ bool    handleKeyUp(const U16 key, MASK mask) { return false; }
