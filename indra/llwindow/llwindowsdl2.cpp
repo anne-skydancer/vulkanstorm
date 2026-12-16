@@ -2222,8 +2222,8 @@ static SDL_Cursor *makeSDLCursorFromBMP(const char *filename, int hotx, int hoty
         {
             // n.b. we already checked that width is a multiple of 8.
             const int bitmap_bytes = (cursurface->w * cursurface->h) / 8;
-            unsigned char *cursor_data = new unsigned char[bitmap_bytes];
-            unsigned char *cursor_mask = new unsigned char[bitmap_bytes];
+            auto *cursor_data = new unsigned char[bitmap_bytes];
+            auto *cursor_mask = new unsigned char[bitmap_bytes];
             memset(cursor_data, 0, bitmap_bytes);
             memset(cursor_mask, 0, bitmap_bytes);
             int i,j;
@@ -2799,7 +2799,7 @@ void* LLWindowSDL::createSharedContext()
     if (!mWindow)
         return nullptr;
 
-    sharedContext* sc = new sharedContext();
+    auto* sc = new sharedContext();
     sc->mContext = SDL_GL_CreateContext(mWindow);
     if (sc->mContext)
     {
@@ -2837,7 +2837,7 @@ void LLWindowSDL::makeContextCurrent(void* context)
 
 void LLWindowSDL::destroySharedContext(void* context)
 {
-    sharedContext* sc = (sharedContext*)context;
+    auto* sc = (sharedContext*)context;
     if (!sc)
         return;
 
