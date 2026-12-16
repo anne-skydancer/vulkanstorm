@@ -23,6 +23,7 @@
 // plus the size rule and the level controller (the C++ twin of the spec's rules).
 
 #include "llprojectorshadowpool.h"
+#include "llvsmpose.h"
 
 #include <algorithm>
 #include <chrono>
@@ -3242,6 +3243,166 @@ void testCells()
     testCellSizing();
     testCellOwn();
 }
+void testPointPosePacking()
+{
+    namespace pose = vkstorm::vsmpose;
+    check(pose::adjacentPages(1u) == 0x12u && pose::adjacentPages(8u) == 0x84u &&
+          pose::adjacentPages(0x8000u) == 0x4800u && pose::adjacentPages(0xffffu) == 0,
+          "page halo respects rows and face boundaries");
+    // 31 full 4x4 faces across the 64x8 scratch strip leave space for one more.
+    // The next lamp spans two faces. Neither can be published alone, and a failed trial must roll back.
+    constexpr uint32_t full_cap = (pose::kWidth / pose::kAxis) * (pose::kScratchRows / pose::kAxis);
+    std::vector<pose::Light> lights;
+    for (uint32_t slot = 0; slot < full_cap - 1u; ++slot) lights.push_back({slot, 3.f, {0xffffu}});
+    lights.push_back({full_cap - 1u, 2.f, {0xffffu, 0xffffu}});
+    lights.push_back({full_cap, 1.f, {0xffffu}});
+    auto draws = pose::layout(lights);
+    check(draws.size() == full_cap && draws.back().slot == full_cap, "admit full lights and reclaim partial allocations");
+    for (auto& light : lights) light.masks = {0x20u};
+    lights[full_cap - 1u].masks[1] = 0x80u;
+    draws = pose::layout(lights);
+    check(draws.size() == full_cap + 2u && draws[full_cap - 1u].slot == full_cap - 1u &&
+          draws[full_cap].slot == full_cap - 1u, "pack both sides of the straddling light");
+
+    std::mt19937 rng(171306);
+    for (unsigned round = 0; round < 500; ++round)
+    {
+        lights.clear();
+        for (uint32_t slot = 0; slot < 40; ++slot)
+        {
+            pose::Light light{slot, static_cast<float>(rng() % 8)};
+            for (auto& face : light.masks)
+            {
+                if (rng() % 3 == 0) face = static_cast<uint32_t>(rng()) & 0xffffu;
+            }
+            lights.push_back(light);
+        }
+        draws = pose::layout(lights);
+        check(draws.size() <= pose::kMaxDraws, "bound pose submissions");
+        std::set<uint32_t> occupied;
+        std::map<uint32_t, std::array<uint64_t, pose::kFaces>> admitted;
+        for (const auto& draw : draws)
+        {
+            admitted[draw.slot][draw.face] = draw.mask;
+            check(draw.offset % pose::kWidth + draw.width <= pose::kWidth &&
+                  draw.offset / pose::kWidth + draw.height <= pose::kScratchRows, "pose rectangle fits scratch strip");
+            for (uint32_t y = 0; y < draw.height; ++y)
+            for (uint32_t x = 0; x < draw.width; ++x)
+            {
+                check(occupied.insert(draw.offset + y * pose::kWidth + x).second, "pose rectangles never overlap");
+            }
+            for (uint32_t p = 0; p < draw.axis * draw.axis; ++p)
+            {
+                if (!(draw.mask & (uint64_t(1) << p))) continue;
+                check(p % draw.axis >= draw.x && p % draw.axis < draw.x + draw.width &&
+                      p / draw.axis >= draw.y && p / draw.axis < draw.y + draw.height, "all requested cells map to the packed face");
+            }
+        }
+        for (const auto& light : lights)
+            check(!admitted.count(light.slot) || admitted.at(light.slot) == light.masks, "no partial light admission");
+    }
+
+    // Verify 8x8 (1024x1024 near-tier) 64-bit face masks and adjacentPages halo without row wrap
+    check(pose::adjacentPages(uint64_t(1), 8u) == ((uint64_t(1) << 1) | (uint64_t(1) << 8)) &&
+          pose::adjacentPages(uint64_t(1) << 7, 8u) == ((uint64_t(1) << 6) | (uint64_t(1) << 15)) &&
+          pose::adjacentPages(uint64_t(1) << 63, 8u) == ((uint64_t(1) << 62) | (uint64_t(1) << 55)) &&
+          pose::adjacentPages(~uint64_t(0), 8u) == 0,
+          "8x8 page halo respects row edges and 64-bit corner boundaries");
+    std::vector<pose::Light> near_lights;
+    near_lights.push_back({ 0u, 100.f, { (uint64_t(1) << 9) | (uint64_t(1) << 54), ~uint64_t(0) }, 8u, true });
+    near_lights.push_back({ 1u, 10.f, { 0xfu }, 2u, false });
+    const auto near_draws = pose::layout(near_lights);
+    check(near_draws.size() == 3u && near_draws[0].width == 6u && near_draws[0].height == 6u &&
+          near_draws[1].width == 8u && near_draws[1].height == 8u &&
+          near_draws[2].width == 2u && near_draws[2].height == 2u,
+          "mixed 8x8 near and 2x2 far virtual resolutions pack cleanly");
+}
+
+void testOverdueLayers()
+{
+    // Two body lights already cost more than the ordinary frame budget.
+    // The competing layers must rotate without displacing either body light.
+    std::vector<DynamicItem> layers;
+    for (uint32_t key = 1; key <= 10; ++key)
+    {
+        DynamicItem d;
+        d.key = key;
+        d.layer = d.avatar = true;
+        d.own = key <= 2;
+        d.last_cpu_ms = d.own ? .6f : .3f;
+        d.avatar_draws = 2;
+        layers.push_back(d);
+    }
+    std::set<uint32_t> seen;
+    for (unsigned frame = 1; frame <= 120; ++frame)
+    {
+        for (auto& d : layers) ++d.age_frames;
+        auto current = layers;
+        const uint32_t reserved = reserveOverdueLayer(current);
+        check((reserved != 0) == (frame >= kNearDeadlineFrames), "reserve a competitor only at its deadline");
+        const auto picks = selectFrame({}, current, kFrameCapMs, kAvatarDrawsMax, true);
+        check(picks.dynamic.size() == (reserved ? 3u : 2u), "at most one overdue competitor");
+        for (uint32_t pk : picks.dynamic)
+        {
+            const uint32_t key = unpackKey(pk);
+            check(key <= 2 || key == reserved, "preserve both body lights");
+            layers.at(key - 1).age_frames = 0;
+            seen.insert(key);
+        }
+        for (const auto& d : layers) check(d.age_frames <= 8u, "oldest layers keep advancing");
+    }
+    check(seen.size() == layers.size(), "all competing layers refreshed under saturation");
+    for (auto& d : layers) { d.own = false; d.age_frames = 20; }
+    check(!reserveOverdueLayer(layers), "leave scheduling alone without exempt layers");
+    layers.front().own = true;
+    for (auto& d : layers) d.layer = false;
+    check(!reserveOverdueLayer(layers), "moving whole tiles cannot take a pose slot");
+
+    // Two exempt layers exceed the ordinary avatar count while leaving CPU
+    // time. Only the fixed progress pick may exceed the remaining draw count.
+    layers.resize(2);
+    for (auto& d : layers) { d.own = d.layer = true; d.last_cpu_ms = .05f; }
+    StaticItem a;
+    a.key = 11;
+    a.pending = true;
+    a.avatar_draws = 1;
+    a.last_cpu_ms = .05f;
+    StaticItem b = a;
+    b.key = 12;
+    check(selectFrame({a, b}, layers, kFrameCapMs, 3, true).fixed.size() == 1,
+          "exempt avatar draws cannot wrap the static budget");
+}
+
+void testLocalFaceRanks()
+{
+    std::vector<LocalFace> faces;
+    for (uint32_t key = 1; key <= 32; ++key)
+    {
+        faces.push_back({key, key == 32, key == 31 ? 2.f : 1.f, 0.6f, false});
+    }
+    const auto first = localFaceRanks(faces);
+    check(first.at(32) == 0 && first.at(31) == 1, "local pose favours a body receiver then the strongest light");
+    check(first.size() == 6, "leave headroom for retiring shared layers");
+    std::mt19937 order(140907);
+    for (int frame = 0; frame < 120; ++frame)
+    {
+        std::shuffle(faces.begin(), faces.end(), order);
+        for (auto& f : faces)
+        {
+            f.resident = first.count(f.key) != 0;
+            f.cost_ms = frame % 2 ? 0.59f : 0.61f;
+        }
+        check(localFaceRanks(faces) == first, "service age, enumeration and small timing changes preserve the local set");
+    }
+    for (auto& f : faces) f.cost_ms = 0.f;
+    check(localFaceRanks(faces).size() == kOwnAvatarMaxTiles - 1u, "leave a service slot under saturation");
+    faces.resize(kOwnAvatarMaxTiles);
+    check(localFaceRanks(faces).size() == kOwnAvatarMaxTiles, "all fit exactly at the tile cap");
+    for (auto& f : faces) f.cost_ms = 10.f;
+    check(localFaceRanks(faces).size() == 1, "one over-budget primary still progresses");
+    faces.clear();
+    check(localFaceRanks(faces).empty(), "no local caster means no reserved faces");
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -3269,6 +3430,9 @@ int main(int argc, char** argv)
     testBadInput();
     testP3();
     testP4(print_table);
+    testLocalFaceRanks();
+    testOverdueLayers();
+    testPointPosePacking();
     testCells();
     if (failures)
     {

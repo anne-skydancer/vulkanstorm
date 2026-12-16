@@ -386,14 +386,15 @@ void LLDrawPoolAvatar::renderShadow(S32 pass)
     }
 
     LLVOAvatar::AvatarOverallAppearance oa = avatarp->getOverallAppearance();
-    // <Vulkanstorm> the local shadows' avatar/VSM pass draws an impostored avatar in full (a jelly doll or an invisible one is not drawn)
-    bool impostor = !LLPipeline::sImpostorRender && !LLPipeline::isCameraIndependentAvatarShadow() && avatarp->isImpostor();
+    // <Vulkanstorm> Match Sun shadows: impostored avatars render as flat center-plane 2D billboards in the
+    // main G-buffer and must not cast 3D mesh shadows onto their own center-plane billboard quad.
+    bool impostor = !LLPipeline::sImpostorRender && avatarp->isImpostor();
     // </Vulkanstorm>
     // no shadows if the shadows are causing this avatar to breach the limit.
     // <Vulkanstorm> the avatar/VSM pass draws normal avatars only (not a jelly doll, an RLV silhouette, a derendered or too complex one)
     const bool layer_skip = LLPipeline::isCameraIndependentAvatarShadow() && (oa != LLVOAvatar::AOA_NORMAL || !LLPipeline::localShadowAvatarAllowed(avatarp));
     // </Vulkanstorm>
-    if (avatarp->isTooSlow() || impostor || layer_skip || (oa == LLVOAvatar::AOA_INVISIBLE))
+    if ((!avatarp->isSelf() && avatarp->isTooSlow()) || impostor || layer_skip || (oa == LLVOAvatar::AOA_INVISIBLE))
     {
         // No shadows for impostored (including jellydolled) or invisible avs.
         return;

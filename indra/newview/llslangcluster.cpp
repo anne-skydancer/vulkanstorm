@@ -12,6 +12,9 @@
 #include "llrender.h"
 #include "llrendertarget.h"
 #include "llvertexbuffer.h"
+#include "pipeline.h"
+
+extern bool gCubeSnapshot;
 
 #include <cmath>
 #include <cstring>
@@ -269,11 +272,9 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     LL_PROFILE_GPU_ZONE("clustered point lights (Slang)");
 
     const U32 slot = mRingSlot;
-    if (mFences[slot])
     {
-        glClientWaitSync(mFences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
-        glDeleteSync(mFences[slot]);
-        mFences[slot] = nullptr;
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("Cluster upload slot wait");
+        vkstorm::slang::waitForLightingSlot(mFences[slot]);
     }
 
     const U32 count = llmin((U32)lights.size(), vkstorm::slang::kMaxGpuLights);
@@ -310,7 +311,8 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     ubo.clusterParams[3] = (F32)vkstorm::slang::kClusterSlicesZ;
 
     ubo.lightCount = count;
-    ubo.frameIndex = mFrameIndex++;
+    const bool aux_pass = gCubeSnapshot || LLPipeline::sReflectionRender;
+    ubo.frameIndex = aux_pass ? mFrameIndex : mFrameIndex++;
     ubo.flags      = classic_mode ? 1u : 0u;
 
     constexpr GLsizeiptr kGridBytes = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
@@ -327,6 +329,7 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     const bool use_vsm = (vsm != nullptr && vsm->ready());
     if (use_vsm)
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("VSM lighting bindings");
         vsm->bindForLighting(view_mat);
     }
 
@@ -339,8 +342,10 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 
     // 1b. Stage 3.2: mark visible 128x128 VSM pages at half resolution for async readback
-    if (use_vsm && vsm->active())
+    // (main camera only — never let reflection or mirror cube-snapshot passes overwrite main-view page demand)
+    if (!aux_pass && use_vsm && vsm->active())
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("VSM mark and read back");
         vsm->markVisiblePages(gbuf, static_cast<S32>(vp_w), static_cast<S32>(vp_h));
     }
 
@@ -352,6 +357,7 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     gGL.getTexUnit(12)->bindManual(LLTexUnit::TT_TEXTURE, light_func_tex);
 
     {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("Cluster lighting draw");
         LLGLDepthTest no_depth(GL_FALSE);
         GLint prev_vao = 0;
         glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prev_vao);

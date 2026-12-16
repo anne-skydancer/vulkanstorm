@@ -58,6 +58,7 @@
 #include "llagent.h"
 #include "llagentcamera.h"
 #include "llappviewer.h"
+#include "llcontrolavatar.h"
 #include "lltexturecache.h"
 #include "lltexturefetch.h"
 #include "llimageworker.h"
@@ -226,7 +227,18 @@ LLPipeline::ELocalShadowPass LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SH
 const std::vector<const LLVOAvatar*>* LLPipeline::sLocalShadowAvatars = nullptr;
 bool LLPipeline::localShadowAvatarAllowed(const LLVOAvatar* avatar)
 {
-    return !sLocalShadowAvatars || std::find(sLocalShadowAvatars->begin(), sLocalShadowAvatars->end(), avatar) != sLocalShadowAvatars->end();
+    if (!sLocalShadowAvatars)
+    {
+        return true;
+    }
+    if (avatar && avatar->isControlAvatar())
+    {
+        if (const LLVOAvatar* attached = static_cast<const LLControlAvatar*>(avatar)->getAttachedAvatar())
+        {
+            avatar = attached;
+        }
+    }
+    return std::find(sLocalShadowAvatars->begin(), sLocalShadowAvatars->end(), avatar) != sLocalShadowAvatars->end();
 }
 // </Vulkanstorm>
 F32 LLPipeline::RenderEdgeDepthCutoff;
@@ -2841,9 +2853,9 @@ void LLPipeline::updateCull(LLCamera& camera, LLCullResult& result, bool hud_att
             LLSpatialPartition* part = region->getSpatialPartition(i);
             if (part)
             {
-                // <Vulkanstorm> the local shadow tiles split the scene in two layers: the fixed layer (static) has no avatar
-                // partitions, the avatar layer (dynamic) has only them and the bridges (the attachments are filtered in markVisible)
-                if (sLocalShadowPass == LOCAL_SHADOW_STATIC &&
+                // <Vulkanstorm> the local shadow tiles split the scene in two layers: the fixed layer (static / VSM scene) has no avatar
+                // partitions, the avatar layer (dynamic) has only them and the bridges (the attachments/animesh are filtered in markVisible)
+                if ((sLocalShadowPass == LOCAL_SHADOW_STATIC || sLocalShadowPass == LOCAL_SHADOW_VSM) &&
                     (i == LLViewerRegion::PARTITION_AVATAR || i == LLViewerRegion::PARTITION_CONTROL_AV))
                 {
                     continue;
@@ -3238,7 +3250,7 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     {
                         LLVOAvatar* av = vobj->asAvatar();
                         if (av &&
-                            ((!sImpostorRender && !isCameraIndependentAvatarShadow() && av->isImpostor()) //ignore impostor flag during impostor pass (and in the local shadows' avatar/VSM pass: an impostored avatar casts in full) <Vulkanstorm/>
+                            ((!sImpostorRender && av->isImpostor()) //ignore impostor flag only during impostor bake pass <Vulkanstorm/>
                              //|| av->isInMuteList() // <FS:Ansariel> Partially undo MAINT-5700: Draw imposter for muted avatars
                              || (LLVOAvatar::AOA_JELLYDOLL == av->getOverallAppearance() && !av->needsImpostorUpdate()) ))
                         {
@@ -3247,15 +3259,16 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     }
                 }
             }
-            // <Vulkanstorm> a projector tile draws the fixed layer: a linkset the simulator reports moving, or a physical one, is
-            // not in it (unless it is the lamp's own linkset, the fixture); worn objects are the avatar layer's
-            if (sLocalShadowPass == LOCAL_SHADOW_STATIC &&
-                (root->getVObj()->isAttachment() || !LLShadowDirtyFeed::bridgeCasts(root, RenderSpotLight)))
+            // <Vulkanstorm> a projector tile or VSM static page draws the fixed layer: a linkset the simulator reports moving, or a
+            // physical one, is not in it (unless it is the lamp's own linkset, the fixture); worn objects and animesh are the dynamic layer's
+            if ((sLocalShadowPass == LOCAL_SHADOW_STATIC || sLocalShadowPass == LOCAL_SHADOW_VSM) &&
+                (root->getVObj()->isAttachment() || root->getVObj()->isAnimatedObject() || !LLShadowDirtyFeed::bridgeCasts(root, RenderSpotLight)))
             {
                 return;
             }
-            // the avatar layer draws the worn objects only
-            if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC && (!root->getVObj()->isAttachment() || root->getVObj()->isHUDAttachment()))
+            // the avatar layer draws worn objects and standalone animesh only
+            if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC &&
+                ((!root->getVObj()->isAttachment() && !root->getVObj()->isAnimatedObject()) || root->getVObj()->isHUDAttachment()))
             {
                 return;
             }
@@ -4016,6 +4029,14 @@ void LLPipeline::postSort(LLCamera &camera)
             {
                 LLDrawInfo *info = *k;
 
+                // A visible group can supply rigged batches whose palette
+                // owner differs from the avatar that admitted its bridge.
+                // Keep both cached scene depth and pose overlays isolated.
+                if (isCameraIndependentAvatarShadow() && info->mAvatar &&
+                    !localShadowAvatarAllowed(info->mAvatar))
+                {
+                    continue;
+                }
                 sCull->pushDrawInfo(j->first, info);
                 if (!sShadowRender && !sReflectionRender && !gCubeSnapshot)
                 {
@@ -4720,7 +4741,10 @@ void LLPipeline::renderGeomShadow(LLCamera& camera)
         cur_type = poolp->getType();
 
         pool_set_t::iterator iter2 = iter1;
-        if (hasRenderType(poolp->getType()) && poolp->getNumShadowPasses() > 0)
+        const bool dynamic_skip = (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC &&
+                                   cur_type != LLDrawPool::POOL_AVATAR &&
+                                   cur_type != LLDrawPool::POOL_CONTROL_AV);
+        if (!dynamic_skip && hasRenderType(poolp->getType()) && poolp->getNumShadowPasses() > 0)
         {
             poolp->prerender() ;
 
@@ -11945,7 +11969,6 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     }
 
 
-    if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow geom");
         renderGeomShadow(shadow_cam);

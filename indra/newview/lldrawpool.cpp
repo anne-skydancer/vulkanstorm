@@ -840,7 +840,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_AVATAR;
 
-    if (!avatar)
+    if (!avatar || (LLPipeline::isCameraIndependentAvatarShadow() && !LLPipeline::localShadowAvatarAllowed(avatar)))
     {
         return false;
     }
@@ -867,7 +867,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     llassert(skinInfo);
     llassert(LLGLSLShader::sCurBoundShaderPtr);
 
-    if (!avatar)
+    if (!avatar || (LLPipeline::isCameraIndependentAvatarShadow() && !LLPipeline::localShadowAvatarAllowed(avatar)))
     {
         return false;
     }
@@ -875,6 +875,14 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     if (avatar == lastAvatar && skinInfo->mHash == lastMeshId)
     {
         return !skipLastSkin;
+    }
+
+    if (LLPipeline::isCameraIndependentAvatarShadow() && !LLPipeline::localShadowAvatarAllowed(avatar))
+    {
+        skipLastSkin = true;
+        lastAvatar = avatar;
+        lastMeshId = skinInfo->mHash;
+        return false;
     }
 
     const LLVOAvatar::MatrixPaletteCache& mpc = avatar->updateSkinInfoMatrixPalette(skinInfo);
@@ -901,7 +909,7 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     llassert(skinInfo);
     llassert(LLGLSLShader::sCurBoundShaderPtr);
 
-    if (!avatar)
+    if (!avatar || (LLPipeline::isCameraIndependentAvatarShadow() && !LLPipeline::localShadowAvatarAllowed(avatar)))
     {
         return false;
     }
@@ -909,6 +917,15 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
     if (avatar == lastAvatar && skinInfo->mHash == lastMeshId && lastAvatarShader == LLGLSLShader::sCurBoundShaderPtr)
     {
         return !skipLastSkin;
+    }
+
+    if (LLPipeline::isCameraIndependentAvatarShadow() && !LLPipeline::localShadowAvatarAllowed(avatar))
+    {
+        skipLastSkin = true;
+        lastAvatar = avatar;
+        lastMeshId = skinInfo->mHash;
+        lastAvatarShader = LLGLSLShader::sCurBoundShaderPtr;
+        return false;
     }
 
     const LLVOAvatar::MatrixPaletteCache& mpc = avatar->updateSkinInfoMatrixPalette(skinInfo);

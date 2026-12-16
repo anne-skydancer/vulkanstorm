@@ -12,14 +12,21 @@
 #include <unordered_map>
 #include <vector>
 
+namespace vkstorm::slang
+{
+// Shared by the two persistent upload rings. A timeout does not release a slot.
+void waitForLightingSlot(GLsync& fence);
+}
+
 class LLCamera;
 class LLDrawable;
 class LLRenderTarget;
 
 // Stage 3.2: Virtual Shadow Maps (VSM) physical page pool and on-demand page scheduler.
-// Owns a 4096x4096 D32F physical atlas (1024 pages of 128x128), GPU page-request compute pass
-// (vsmMarkPagesC.glsl), triple-buffered persistent SSBOs (bindings 4/5/6), and LRU page allocator.
-// Eliminates the fixed 16-light cap and distance pop-in for shadowed point lights.
+// Owns an 8192x8192 D32F physical atlas (4096 pages of 128x128), GPU page-request compute pass
+// (vsmMarkPagesC.glsl), multi-slot persistent SSBO rings (bindings 4/5/6), distance-adaptive
+// virtual face resolution (256/512/1024 per cube face), and LRU static page allocator with a
+// dedicated 1024-page transient dynamic-avatar overlay strip.
 class LLVirtualShadowMaps
 {
 public:
@@ -29,7 +36,7 @@ public:
     LLVirtualShadowMaps(const LLVirtualShadowMaps&) = delete;
     LLVirtualShadowMaps& operator=(const LLVirtualShadowMaps&) = delete;
 
-    // Load vsmMarkPagesC.glsl and allocate the 4096x4096 D32F page pool + persistent SSBOs.
+    // Load vsmMarkPagesC.glsl and allocate the 8192x8192 D32F page pool + persistent SSBOs.
     bool init();
 
     // Release all GL objects, buffers, fences, and light records.
@@ -44,9 +51,9 @@ public:
     void forget(const LLDrawable* drawable);
 
     // Main-thread update called from LLPipeline::generateSunShadow():
-    // 1) Reads back async GPU page requests from the prior frame (zero-stall).
-    // 2) Refreshes active point-light virtual slots and invalidates moved lights / avatar-overlapping pages.
-    // 3) Refreshes the scene cache and composites the current local pose into temporary faces.
+    // 1) Reads back async GPU page requests from prior main-camera frames (zero-stall).
+    // 2) Refreshes active point-light virtual slots with adaptive virtual resolution (2/4/8 pages/axis).
+    // 3) Refreshes the static scene cache and composites current dynamic avatar poses into scratch rectangles.
     void update(LLCamera& camera);
 
     // Returns the VsmLightMeta base index (0..kVsmMaxViews-6) for a shadowed point light, or -1 if unshadowed.
@@ -58,32 +65,36 @@ public:
     // Dispatch vsmMarkPagesC.glsl at half resolution and queue async readback of requested pages.
     void markVisiblePages(LLRenderTarget* gbuf, S32 vp_w, S32 vp_h);
 
-    // Unbind texture unit 13 and advance the triple-buffer ring slot with a GLsync fence.
+    // Unbind texture unit 13 and advance the persistent SSBO ring slot with a GLsync fence.
     void finishLighting();
 
 private:
-    static constexpr U32 kRingFrames        = 3;
-    static constexpr U32 kFacesPerPoint     = 6;
-    static constexpr U32 kPagesPerFaceAxis  = vkstorm::slang::kVsmPointPagesPerAxis; // 4 (512x512 virtual)
-    static constexpr U32 kPagesPerFace      = kPagesPerFaceAxis * kPagesPerFaceAxis; // 16
-    static constexpr U32 kPagesPerPoint     = kFacesPerPoint * kPagesPerFace;        // 96
-    static constexpr U32 kMaxPointSlots     = vkstorm::slang::kVsmMaxViews / kFacesPerPoint; // 85 simultaneous lights
-    static constexpr U32 kMaxPagesPerFrame  = 24;
-    static constexpr F32 kPageBudgetMs      = 2.5f;
+    static constexpr U32 kRingFrames           = 12;
+    static constexpr U32 kReadbackFrames       = 6;
+    static constexpr U32 kFacesPerPoint        = 6;
+    static constexpr U32 kMaxPagesPerFaceAxis  = vkstorm::slang::kVsmMaxPointPagesPerAxis; // 8 (up to 1024x1024 virtual/face)
+    static constexpr U32 kMaxPagesPerFace      = kMaxPagesPerFaceAxis * kMaxPagesPerFaceAxis; // 64
+    static constexpr U32 kMaxPagesPerPoint     = kFacesPerPoint * kMaxPagesPerFace;        // 384
+    static constexpr U32 kMaxPointSlots        = vkstorm::slang::kVsmMaxViews / kFacesPerPoint; // 128 simultaneous lights
+    static_assert(kMaxPointSlots * kMaxPagesPerPoint <= vkstorm::slang::kVsmMaxVirtualPages);
+    static constexpr U32 kMaxPagesPerFrame     = 64;
+    static constexpr F32 kPageBudgetMs         = 3.0f;
 
-    // One row of complete faces, outside the LRU. The lighting table alone
-    // references these pages. No local pose survives in the scene cache.
-    static constexpr U32 kFaceSlots = vkstorm::slang::kVsmPoolPagesPerAxis / kPagesPerFaceAxis;
-    static constexpr U32 kScenePages = vkstorm::slang::kVsmMaxPhysicalPages - kFaceSlots * kPagesPerFace;
-    static_assert(vkstorm::slang::kVsmPoolPagesPerAxis % kPagesPerFaceAxis == 0 && kScenePages > 0);
-    struct Overlay { U32 vp, source, destination; };
+    // 16x64 strip (1024 pages) of transient dynamic-avatar rectangles outside the static scene LRU (3072 pages).
+    // All avatars (local, remote, and standalone animesh) composite here at current-frame pose over
+    // copied static scene depth so no multi-frame stale avatar silhouette ever survives in kScenePages.
+    static constexpr U32 kScratchRows  = 16;
+    static constexpr U32 kScratchPages = vkstorm::slang::kVsmPoolPagesPerAxis * kScratchRows;
+    static constexpr U32 kScenePages   = vkstorm::slang::kVsmMaxPhysicalPages - kScratchPages;
+    static_assert(vkstorm::slang::kVsmPoolPagesPerAxis % kMaxPagesPerFaceAxis == 0 &&
+                  kScratchRows % kMaxPagesPerFaceAxis == 0 && kScenePages > 0);
+    struct Overlay { U32 vp, source, destination; bool local; };
     std::vector<Overlay> mOverlays;
 
     struct PhysicalPage
     {
-        S32 ownerVirtualPage = -1; // index into mVirtualPages, or -1 if free
+        S32 ownerVirtualPage = -1; // index into mPageTableCpu, or -1 if free
         U32 lastUsedFrame    = 0;
-        U8 avatarMask = 0;         // potential casters when last drawn, including departed ones
     };
 
     struct PointLightSlot
@@ -91,14 +102,22 @@ private:
         LLPointer<LLDrawable> drawable;
         LLVector3 originAgent;
         F32 radius            = 0.f;
+        U32 pagesPerAxis      = vkstorm::slang::kVsmPointPagesPerAxis; // 2 (256), 4 (512), or 8 (1024)
         U32 slotIndex         = 0;   // 0..kMaxPointSlots-1
         U32 lastSeenFrame     = 0;
+        U32 assignedFrame     = 0;   // reject delayed feedback from the previous owner
+        U32 axisChangedFrame  = 0;   // reject in-flight feedback encoded with an older pagesPerAxis
         bool valid            = false;
     };
 
     S32 allocatePhysicalPage(S32 virtual_page_idx, const std::vector<U8>& admitted);
+    void harvestReadbacks();
+    void remapSlotRequests(U32 slot_idx, U32 old_axis, U32 new_axis);
+    void releasePages(U32 slot_idx, bool keep_requests);
+    void markSlotDirty(U32 slot_idx);
     void freeLightSlot(U32 slot_idx);
-    void renderVirtualPage(const PointLightSlot& slot, U32 face, U32 px, U32 py, U32 phys_idx, LLCamera& base_cam, bool pose = false);
+    void renderVirtualPage(const PointLightSlot& slot, U32 face, U32 px, U32 py, U32 phys_idx, LLCamera& base_cam,
+                           bool pose = false, U32 width = 1u, U32 height = 1u);
 
     U32 mMarkProg        = 0;
     U32 mAtlasTex        = 0;
@@ -117,17 +136,18 @@ private:
     GLsizeiptr mPageTableStride = 0;
     GLsizeiptr mReadbackStride  = 0;
 
-    GLsync mLightingFences[kRingFrames] = { nullptr, nullptr, nullptr };
-    GLsync mReadbackFences[kRingFrames] = { nullptr, nullptr, nullptr };
+    GLsync mLightingFences[kRingFrames] = {};
+    GLsync mReadbackFences[kReadbackFrames] = {};
     U32 mRingSlot        = 0;
     U32 mReadbackWrite   = 0;
+    U32 mReadbackFrame[kReadbackFrames] = {};
     U32 mFrameCounter    = 1;
 
     std::vector<PhysicalPage> mPhysPages;
     std::vector<U32> mPageTableCpu;       // kVsmMaxVirtualPages entries (kVsmPageAllocatedBit | physIdx)
     std::vector<U8> mVirtualPageDirty;    // 1 if virtual page needs redraw
     std::vector<U32> mVirtualPageReqFrame;// last frame GPU requested this virtual page
-    std::vector<U32> mPageWaitFrames; // consecutive eligible frames without service, including misses
+    std::vector<U32> mPageWaitFrames;     // consecutive eligible frames without service, including misses
     std::vector<PointLightSlot> mSlots;
     std::unordered_map<const LLDrawable*, U32> mDrawableToSlot;
     U32 mLastDirtyShifts = 0;

@@ -224,6 +224,7 @@ private:
         bool holdsAvatar = false;          // an avatar is in its light this frame
         U32 avatarCount = 0;
         bool localInLayer = false; // L may contain the local rig from layerFrame
+        bool includeLocal = false; // current admission, independent of the remote refresh queue
         bool avatarInLayer = false;        // L holds an avatar of this tile over S (the dynamic layer, P4): redrawn while served, restored from S after
         F32 lastAvatarMs = 0.f;            // the CPU cost of its last avatar layer (the scheduler's prediction, an EMA seeded by the first sample; 0: itemCost floors it)
         F32 avatarDist = 0.f;              // the camera position's distance to the nearest avatar in its light (the face's order of service)
@@ -245,7 +246,15 @@ private:
     void copyAtlas(U32 from_tex, U32 to_tex);
     void blitTile(U32 from_fbo, const llprojectorpool::Rect& src, U32 to_fbo, const llprojectorpool::Rect& dst, U32 guard = 0);
     void blitRect(U32 from_fbo, const llprojectorpool::Rect& src, U32 to_fbo, const llprojectorpool::Rect& dst);
-    void renderTile(Record& rec, llprojectorpool::Cause cause, bool dynamic);
+    struct AvatarCaster
+    {
+        const LLVOAvatar* avatar;
+        llprojectorpool::Aabb box;
+        bool own = false;
+    };
+    using Casters = std::vector<AvatarCaster>;
+    static Casters castingAvatars();
+    void renderTile(Record& rec, llprojectorpool::Cause cause, bool dynamic, const Casters& casters);
     // The avatars a face draws, and the tile rectangle they cover (C3: the copy and the draw are limited to it).
     struct FaceAvatars
     {
@@ -253,11 +262,11 @@ private:
         std::vector<const LLVOAvatar*> avatars;
         llprojectorpool::TexelRect rect;
     };
-    FaceAvatars faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const;
+    FaceAvatars faceAvatars(const Record& rec, const LLVector3& origin, const Casters& casters) const;
     // The dynamic layer (P4): L's tile is S's tile again, and the avatars in the light are drawn over it (LOCAL_SHADOW_DYNAMIC: the avatar
     // partitions and the worn objects only, from the pose the tile holds), scissored to face.rect. Returns the CPU ms of the avatar draws.
     F32 drawAvatars(Record& rec, const FaceAvatars& face, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, F32 far_clip);
-    void renderLayer(Record& rec);
+    void renderLayer(Record& rec, const Casters& casters);
     void unpinTile(U32 key);
     void forgetPinned(const LLDrawable* drawable);
     void unpinObject(const llprojectorpool::Id128& id);

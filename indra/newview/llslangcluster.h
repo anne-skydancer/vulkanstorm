@@ -43,7 +43,7 @@ public:
                            LLVirtualShadowMaps* vsm = nullptr);
 
 private:
-    static constexpr U32 kRingFrames = 3;
+    static constexpr U32 kRingFrames = 12;
 
     U32 mClusterProg  = 0;
     U32 mLightingProg = 0;
@@ -60,7 +60,7 @@ private:
     U8* mPerViewMapped   = nullptr;
     U8* mLightListMapped = nullptr;
 
-    GLsync mFences[kRingFrames] = { nullptr, nullptr, nullptr };
+    GLsync mFences[kRingFrames] = {};
     U32 mRingSlot   = 0;
     U32 mFrameIndex = 0;
     bool mReady     = false;

@@ -33,12 +33,13 @@ inline constexpr uint32_t kLightTypePoint           = 0;
 inline constexpr uint32_t kLightTypeProjector       = 1;
 
 inline constexpr uint32_t kVsmPageSize              = 128;
-inline constexpr uint32_t kVsmPoolPagesPerAxis      = 32;
-inline constexpr uint32_t kVsmMaxPhysicalPages      = kVsmPoolPagesPerAxis * kVsmPoolPagesPerAxis; // 1024 pages (4096x4096 D32F)
-inline constexpr uint32_t kVsmPoolResolution        = kVsmPageSize * kVsmPoolPagesPerAxis;         // 4096
-inline constexpr uint32_t kVsmMaxViews              = 512;
-inline constexpr uint32_t kVsmPointPagesPerAxis     = 4;                                           // 512x512 virtual per cube face
-inline constexpr uint32_t kVsmMaxVirtualPages       = 16384;
+inline constexpr uint32_t kVsmPoolPagesPerAxis      = 64;
+inline constexpr uint32_t kVsmMaxPhysicalPages      = kVsmPoolPagesPerAxis * kVsmPoolPagesPerAxis; // 4096 pages (8192x8192 D32F)
+inline constexpr uint32_t kVsmPoolResolution        = kVsmPageSize * kVsmPoolPagesPerAxis;         // 8192
+inline constexpr uint32_t kVsmMaxViews              = 768;                                         // 128 point lights * 6 cube faces
+inline constexpr uint32_t kVsmPointPagesPerAxis     = 4;                                           // default 512x512 virtual per cube face
+inline constexpr uint32_t kVsmMaxPointPagesPerAxis  = 8;                                           // up to 1024x1024 virtual per cube face (near tier)
+inline constexpr uint32_t kVsmMaxVirtualPages       = 65536;                                       // 128 lights * 6 faces * 64 max pages = 49152 <= 65536
 inline constexpr uint32_t kVsmPageAllocatedBit      = 0x80000000u;
 inline constexpr uint32_t kVsmPageIndexMask         = 0x0000FFFFu;
 

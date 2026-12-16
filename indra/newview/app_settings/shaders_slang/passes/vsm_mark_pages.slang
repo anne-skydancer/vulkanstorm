@@ -21,65 +21,45 @@ import lights.point_light;
 [[vk::binding(8, 0)]] Sampler2D                          tGBufDepth;
 [[vk::binding(10, 0)]] Sampler2D                         tGBufNormal;
 
-uint computeClusterIndex(float2 uv, float viewZ)
+void requestPage(uint pageIdx)
 {
-    uint tx = min(uint(uv.x * float(kClusterTilesX)), kClusterTilesX - 1u);
-    uint ty = min(uint(uv.y * float(kClusterTilesY)), kClusterTilesY - 1u);
-    float nearZ = max(uView.clusterParams.x, 0.05);
-    float invLogRange = 1.0 / max(uView.clusterParams.z, 1.0e-4);
-    float z = max(-viewZ, nearZ);
-    float sliceF = log(z / nearZ) * invLogRange * uView.clusterParams.w;
-    uint tz = min(uint(max(sliceF, 0.0)), kClusterSlicesZ - 1u);
-    return (tz * kClusterTilesY + ty) * kClusterTilesX + tx;
+    uint dummy;
+    InterlockedOr(bVsmPageReq[pageIdx], 1u, dummy);
 }
 
 void markViewPage(uint viewIdx, float3 posView)
 {
     VsmLightMeta meta = bVsmMeta[viewIdx];
-    if (meta.pagesPerAxis == 0u)
-    {
-        return;
-    }
-    float4 clip = vsmClipPosition(meta, posView);
-    if (clip.w <= 1.0e-5)
-    {
-        return;
-    }
-    float3 uvw = (clip.xyz / clip.w) * 0.5 + 0.5;
-    if (any(uvw.xy < float2(-1.0e-5)) || any(uvw.xy > float2(1.00001)) || uvw.z <= 0.0 || uvw.z >= 1.0)
-    {
-        return;
-    }
-    uvw.xy = clamp(uvw.xy, float2(0.0), float2(0.99999994));
-    float pagesF = float(meta.pagesPerAxis);
-    uint px = min(uint(floor(uvw.x * pagesF)), meta.pagesPerAxis - 1u);
-    uint py = min(uint(floor(uvw.y * pagesF)), meta.pagesPerAxis - 1u);
-    uint pageIdx = meta.pageTableBase + py * meta.pagesPerAxis + px;
-    uint dummy;
-    InterlockedOr(bVsmPageReq[pageIdx], 1u, dummy);
+    float2 page;
+    float depth, w;
+    if (!vsmProject(meta, posView, page, depth, w)) return;
+
+    uint2 cell = uint2(page);
+    requestPage(vsmPageIndex(meta, cell));
+    // Request adjacent virtual pages (including diagonal at corners) whenever a receiver
+    // falls within the 6-texel penumbra filter halo of a 128x128 virtual page border.
+    const float kHalo = 6.0;
+    float2 texel = fract(page) * float(kVsmPageSize);
+    int2 step = int2(texel < float2(kHalo)) * -1 + int2(texel >= float2(float(kVsmPageSize) - kHalo));
+    uint2 other = uint2(clamp(int2(cell) + step, int2(0), int2(int(meta.pagesPerAxis) - 1)));
+    if (other.x != cell.x) requestPage(vsmPageIndex(meta, uint2(other.x, cell.y)));
+    if (other.y != cell.y) requestPage(vsmPageIndex(meta, uint2(cell.x, other.y)));
+    if (all(other != cell)) requestPage(vsmPageIndex(meta, other));
 }
 
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void csMain(uint3 tid : SV_DispatchThreadID)
+void markSamplePixel(uint2 pxCoord)
 {
-    // Half-resolution dispatch: each thread covers a 2x2 screen pixel block
-    float2 px = float2(tid.xy * 2u) + float2(0.5, 0.5);
-    if (px.x >= uView.viewport.x || px.y >= uView.viewport.y)
-    {
-        return;
-    }
-
+    float2 px = float2(pxCoord) + 0.5;
     float2 uv = px * uView.viewport.zw;
     float depth = tGBufDepth.SampleLevel(uv, 0.0).r;
-    if (depth >= 0.999999)
+    if (depth >= 1.0)
     {
         return;
     }
 
     float3 normal = decodeSlNormal(tGBufNormal.SampleLevel(uv, 0.0));
     float3 posView = reconstructViewPos(uView.invProjMatrix, uv, depth);
-    uint clusterIdx = computeClusterIndex(uv, posView.z);
+    uint clusterIdx = computeClusterIndex(uv, posView.z, uView.clusterParams);
     ClusterCell cell = bClusterGrid[clusterIdx];
 
     for (uint i = 0u; i < cell.count; ++i)
@@ -91,7 +71,8 @@ void csMain(uint3 tid : SV_DispatchThreadID)
         }
         float3 toLight = gpuLight.posViewRadius.xyz - posView;
         float radius = gpuLight.posViewRadius.w;
-        if (dot(toLight, toLight) >= radius * radius)
+        float dist = length(toLight);
+        if (dist >= radius || dist <= 1.0e-4)
         {
             continue;
         }
@@ -100,7 +81,7 @@ void csMain(uint3 tid : SV_DispatchThreadID)
         {
             float sinTheta;
             float scale = bVsmMeta[uint(gpuLight.shadowViewBase)].clipParams.w;
-            float3 dir = toLight * rsqrt(max(dot(toLight, toLight), 1.0e-8));
+            float3 dir = toLight / dist;
             float3 posOff = vsmReceiver(posView, normal, dir, scale, sinTheta);
             float3 deltaWorld = mul(uView.viewToWorld, float4(posOff - gpuLight.posViewRadius.xyz, 0.0)).xyz;
             int face = pickCubeFace(deltaWorld);
@@ -113,5 +94,24 @@ void csMain(uint3 tid : SV_DispatchThreadID)
                 markViewPage(uint(gpuLight.shadowViewBase + f), posView);
             }
         }
+    }
+}
+
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void csMain(uint3 tid : SV_DispatchThreadID)
+{
+    // Sample both diagonal pixels of each 2x2 block per dispatch so full screen
+    // coverage completes in 2 frames instead of 4 and 1-px grazing receivers stay warm.
+    uint2 base = tid.xy * 2u;
+    uint2 size = uint2(uView.viewport.xy);
+    if (any(base >= size)) return;
+    uint parity = uView.frameIndex & 1u;
+    uint2 p0 = base + uint2(parity, 0u);
+    uint2 p1 = base + uint2(1u - parity, 1u);
+    markSamplePixel(min(p0, size - 1u));
+    if (all(p1 < size))
+    {
+        markSamplePixel(p1);
     }
 }

@@ -54,7 +54,10 @@ void main()
 
     frag_data[0] = vec4(col.rgb, 0.0);
     frag_data[1] = spec;
-    frag_data[2] = vec4(norm.xyz, GBUFFER_FLAG_HAS_ATMOS);
+    // Preserve norm.w (GBUFFER_FLAG_HAS_PBR / GBUFFER_FLAG_SKIP_ATMOS / GBUFFER_FLAG_HAS_ATMOS) so PBR avatars
+    // do not lose GBUFFER_FLAG_HAS_PBR and suffer double-sRGB darkening when toggling impostor state; supply a
+    // camera-facing +Z normal for FOR_IMPOSTOR alpha fringes where normalMap stayed cleared at (0, 0).
+    frag_data[2] = dot(norm.xy, norm.xy) > 1.0e-4 ? norm : encodeNormal(vec3(0.0, 0.0, 1.0), 0.0, GBUFFER_FLAG_HAS_ATMOS);
 
 #if defined(HAS_EMISSIVE)
     frag_data[3] = vec4(0);

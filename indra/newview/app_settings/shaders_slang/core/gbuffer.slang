@@ -49,12 +49,12 @@ public struct SlGBuffer
     public bool        isPbr;
 };
 
-public SlGBuffer decodeSlGBuffer(float4x4 invProj, float2 uv, float depth, float4 diffRaw, float4 normRaw, float4 specRaw)
+public SlGBuffer decodeSlGBuffer(float3 posView, float4 diffRaw, float4 normRaw, float4 specRaw)
 {
     SlGBuffer gb;
     gb.isPbr              = hasGbufferFlag(normRaw.w, kGbufferFlagHasPbr);
     gb.specular           = specRaw;
-    gb.surface.posView    = reconstructViewPos(invProj, uv, depth);
+    gb.surface.posView    = posView;
     gb.surface.normalView = decodeSlNormal(normRaw);
     gb.surface.albedo     = diffRaw.rgb;
     gb.surface.roughness  = gb.isPbr ? clamp(specRaw.g, 0.04, 1.0) : 0.5;

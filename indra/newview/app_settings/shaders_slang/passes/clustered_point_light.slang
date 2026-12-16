@@ -27,21 +27,16 @@ import lights.point_light;
 [[vk::binding(12, 0)]] Sampler2D sLightFunc;
 [[vk::binding(13, 0)]] Sampler2D sVsmAtlas;
 
-uint computeClusterIndex(float2 uv, float viewZ)
-{
-    uint tx = min(uint(uv.x * float(kClusterTilesX)), kClusterTilesX - 1);
-    uint ty = min(uint(uv.y * float(kClusterTilesY)), kClusterTilesY - 1);
-    float nearZ = max(uView.clusterParams.x, 0.05);
-    float logRatio = max(uView.clusterParams.z, 1.0e-4);
-    float sliceF = log(max(-viewZ, nearZ) / nearZ) * (float(kClusterSlicesZ) / logRatio);
-    uint tz = min(uint(max(sliceF, 0.0)), kClusterSlicesZ - 1);
-    return tx + ty * kClusterTilesX + tz * (kClusterTilesX * kClusterTilesY);
-}
-
 [shader("fragment")]
-float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0, float4 svPos : SV_Position) : SV_Target0
+float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0) : SV_Target0
 {
     float depth = sDepth.SampleLevel(uv, 0.0).r;
+    // Take derivatives while the whole quad is active. Deriving these
+    // inside the per-light loop would mix different lights at cluster edges.
+    float3 posView = reconstructViewPos(uView.invProjMatrix, uv, depth);
+    float3 dxPos = ddx(posView);
+    float3 dyPos = ddy(posView);
+    float3 plane = cross(dxPos, dyPos);
     if (depth >= 1.0)
     {
         return float4(0.0, 0.0, 0.0, 0.0);
@@ -51,9 +46,9 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0, float4 svPos : SV_Posit
     float4 normRaw = sNormal.SampleLevel(uv, 0.0);
     float4 specRaw = sSpecular.SampleLevel(uv, 0.0);
 
-    SlGBuffer gb = decodeSlGBuffer(uView.invProjMatrix, uv, depth, diffRaw, normRaw, specRaw);
+    SlGBuffer gb = decodeSlGBuffer(posView, diffRaw, normRaw, specRaw);
 
-    uint clusterIdx = computeClusterIndex(uv, gb.surface.posView.z);
+    uint clusterIdx = computeClusterIndex(uv, gb.surface.posView.z, uView.clusterParams);
     ClusterCell cell = bClusterGrid[clusterIdx];
     if (cell.count == 0)
     {
@@ -61,6 +56,21 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0, float4 svPos : SV_Posit
     }
 
     float3 n = gb.surface.normalView;
+    // Orient geometric plane toward the camera (visible receivers satisfy dot(N_geo, posView) < 0),
+    // reject depth-discontinuity silhouettes, and preserve slope correction across normal-mapped floors.
+    float planeLenSq = dot(plane, plane);
+    float maxStepSq = max(dot(dxPos, dxPos), dot(dyPos, dyPos));
+    float distSq = max(dot(gb.surface.posView, gb.surface.posView), 0.25);
+    if (planeLenSq > 1.0e-20 && maxStepSq < 0.06 * distSq)
+    {
+        plane *= rsqrt(planeLenSq);
+        if (dot(plane, gb.surface.posView) > 0.0) plane = -plane;
+        if (!(dot(plane, n) > 0.15)) plane = float3(0.0);
+    }
+    else
+    {
+        plane = float3(0.0);
+    }
     float3 v = normalize(-gb.surface.posView);
     float nv = max(dot(n, v), 1.0e-4);
 
@@ -82,7 +92,7 @@ float4 fsMain([[vk::location(0)]] float2 uv : TEXCOORD0, float4 svPos : SV_Posit
         float shadow = 1.0;
         if (gpuLight.shadowViewBase >= 0)
         {
-            shadow = sampleVsmPointShadow(gpuLight, gb.surface.posView, n, ls.dir, svPos.xy,
+            shadow = sampleVsmPointShadow(gpuLight, gb.surface.posView, n, ls.dir, plane,
                                           uView.viewToWorld, bVsmMeta, bVsmPageTable, sVsmAtlas);
             if (shadow <= 0.001)
             {

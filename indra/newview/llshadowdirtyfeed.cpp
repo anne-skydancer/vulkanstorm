@@ -25,6 +25,7 @@
 
 #include "lldrawable.h"
 #include "llgltfmaterial.h"
+#include "llframetimer.h"
 #include "llmaterial.h"
 #include "lltextureentry.h"
 #include "llspatialpartition.h"
@@ -205,13 +206,16 @@ void LLShadowDirtyFeed::setTracking(Owner owner, bool on)
 }
 
 // static
-const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame(U32 frame)
+const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame()
 {
     static const std::vector<DirtyBox> none;
     if (!on_main_thread())
     {
         return none;
     }
+    // Both caches must see the same swap. gFrameCount and LLFrameTimer
+    // have different epochs, so callers must never supply their own clock.
+    const U32 frame = LLFrameTimer::getFrameCount();
     if (!sHaveFrame || sAppliedFrame != frame)
     {
         if (sOffThread.exchange(false))

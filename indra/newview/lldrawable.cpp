@@ -1551,11 +1551,12 @@ void LLSpatialBridge::setVisible(LLCamera& camera_in, std::vector<LLDrawable*>* 
                 // the non-camera exclusions stay (the pairing and renderShadow apply them to the body): friends-only, and a jelly doll
                 // or invisible avatar (RLV silhouette, derendered, too complex)
                 static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
-                const bool layer_ok = layer && avatarp->getOverallAppearance() == LLVOAvatar::AOA_NORMAL && LLPipeline::localShadowAvatarAllowed(avatarp) &&
+                const bool layer_ok = layer && !avatarp->isImpostor() && avatarp->getOverallAppearance() == LLVOAvatar::AOA_NORMAL &&
+                    LLPipeline::localShadowAvatarAllowed(avatarp) &&
                     (!friends_only() || avatarp->isControlAvatar() || avatarp->isSelf() || avatarp->isBuddy());
                 if (layer_ok || (!layer && avatarp->isVisible()))
                 {
-                    impostor = !layer && objparent->isAvatar() && !LLPipeline::sImpostorRender && ((LLVOAvatar*) objparent)->isImpostor();
+                    impostor = objparent->isAvatar() && !LLPipeline::sImpostorRender && ((LLVOAvatar*) objparent)->isImpostor();
                     loaded   = objparent->isAvatar() && ((LLVOAvatar*) objparent)->isFullyLoaded();
                 }
                 else
@@ -1572,6 +1573,21 @@ void LLSpatialBridge::setVisible(LLCamera& camera_in, std::vector<LLDrawable*>* 
                 return;
             }
             // </Vulkanstorm>
+        }
+        else if (LLPipeline::isCameraIndependentAvatarShadow())
+        {
+            return;
+        }
+    }
+    else if (vobj && vobj->isAnimatedObject() && LLPipeline::isCameraIndependentAvatarShadow())
+    {
+        static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
+        LLControlAvatar* cav = vobj->getControlAvatar();
+        if (!cav || cav->isDead() || cav->getOverallAppearance() != LLVOAvatar::AOA_NORMAL ||
+            !LLPipeline::localShadowAvatarAllowed(cav) ||
+            (friends_only() && !cav->isControlAvatar() && !cav->isSelf() && !cav->isBuddy()))
+        {
+            return;
         }
     }
 
@@ -1643,7 +1659,7 @@ void LLSpatialBridge::updateDistance(LLCamera& camera_in, bool force_update)
     if (mDrawable->getVObj())
     {
         // Don't update if we are part of impostor, unles it's an impostor pass
-        if (!LLPipeline::sImpostorRender && !LLPipeline::isCameraIndependentAvatarShadow() && mDrawable->getVObj()->isAttachment()) // <Vulkanstorm/> the avatar/VSM pass draws an impostored avatar in full
+        if (!LLPipeline::sImpostorRender && mDrawable->getVObj()->isAttachment())
         {
             LLDrawable* parent = mDrawable->getParent();
             if (parent && parent->getVObj())

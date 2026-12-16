@@ -1629,6 +1629,7 @@ set(viewer_HEADER_FILES
     llslangbindings.h
     llslangcluster.h
     llslangvsm.h
+    llvsmpose.h
     llprojectorshadowpool.h
     llstochasticbluenoise.h
     llstochasticlayerrank.h

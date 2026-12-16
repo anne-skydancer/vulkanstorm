@@ -67,7 +67,7 @@ public:
 
     // Once per frame (idempotent within a frame, so two caches may call it): hands out the boxes pushed since the last frame.
     // The reference stays valid until the next frame's call.
-    static const std::vector<llprojectorpool::DirtyBox>& beginFrame(U32 frame);
+    static const std::vector<llprojectorpool::DirtyBox>& beginFrame();
     static bool everything(); // the list just handed out lost boxes or was told "everything": every tile is stale
     static void reset();      // drops every pending and applied box (a cache was released)
 

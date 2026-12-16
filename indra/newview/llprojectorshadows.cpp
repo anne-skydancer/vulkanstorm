@@ -26,6 +26,7 @@
 
 #include "llagent.h"
 #include "llapp.h"
+#include "llcontrolavatar.h"
 #include "llspatialpartition.h"
 #include "llframetimer.h"
 #include "lldrawable.h"
@@ -678,10 +679,10 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         }
     };
 
-    // Collect nearby projectors (all eligible) and, when Stage 3.2 VSM is not active (or reflection probes
-    // need legacy point-light shadows), up to 16 nearest bright room-sized point lights.
-    static LLCachedControl<S32> probe_level(gSavedSettings, "RenderReflectionProbeLevel", 0);
-    const bool allow_legacy_point_pool = !gPipeline.mVirtualShadowMaps.active() || probe_level() > 0;
+    // Collect nearby projectors (all eligible) and, only when Stage 3.2 VSM is not active, up to 16 nearest
+    // bright room-sized point lights. Never insert legacy point-light tiles while VSM is active: 96 redundant
+    // cube-face tiles otherwise force the projector buddy atlas down by 1-2 resolution levels and starve dynamic layers.
+    const bool allow_legacy_point_pool = !gPipeline.mVirtualShadowMaps.active();
     constexpr size_t kMaxShadowPointLights = 16;
     std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
@@ -1016,7 +1017,7 @@ bool LLProjectorShadows::layoutChanged()
 // view come from the light and the casters are held at full detail by the LOD pin (pinCasters, called from
 // LLPipeline::renderShadow), so what the picture holds does not depend on the camera; only the tile's size follows the camera's
 // position (a size change redraws it); the avatars are chosen by position alone.
-void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
+void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic, const Casters& casters)
 {
     SpotGeom g;
     if (!read_spot(rec.drawable, g))
@@ -1113,7 +1114,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     if (rec.holdsAvatar)
     {
         const F64 face_start = LLTimer::getTotalSeconds();
-        const FaceAvatars face = faceAvatars(rec, view, proj, g.origin);
+        const FaceAvatars face = faceAvatars(rec, g.origin, casters);
         avatar_ms = (F32)((LLTimer::getTotalSeconds() - face_start) * 1000.0);
         if (!face.rect.empty()) // an empty footprint draws nothing
         {
@@ -1183,79 +1184,81 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
 // the light's pose the tile holds (view, proj, origin), the avatar partitions and the worn objects are the only things it draws
 // (LLPipeline::LOCAL_SHADOW_DYNAMIC), and no camera test enters: an avatar behind the camera, or an impostor, casts like any other.
 // Depth is not cleared (S's copy is in L); the depth test composes the two layers. Leaves L's framebuffer bound.
-namespace
+// The avatars that cast into a light (as the avatar pool's renderShadow draws them): not dead, not a UI avatar, not too slow,
+// a normal appearance (no jelly doll, RLV silhouette, derendered or too complex avatar), and with RenderAvatarFriendsOnly only
+// a friend, the agent or a control avatar. Nothing here reads the camera.
+LLProjectorShadows::Casters LLProjectorShadows::castingAvatars()
 {
-    struct AvatarCaster
+    static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
+    std::vector<AvatarCaster> out;
+    for (LLCharacter* character : LLCharacter::sInstances)
     {
-        LLVOAvatar* avatar;
-        Aabb box;
-        bool own = false; // the user's own avatar (gAgentAvatarp): its faces are drawn every frame
-    };
-
-    // The avatars that cast into a light (as the avatar pool's renderShadow draws them): not dead, not a UI avatar, not too slow,
-    // a normal appearance (no jelly doll, RLV silhouette, derendered or too complex avatar), and with RenderAvatarFriendsOnly only
-    // a friend, the agent or a control avatar. Nothing here reads the camera.
-    std::vector<AvatarCaster> casting_avatars()
-    {
-        static LLCachedControl<bool> friends_only(gSavedSettings, "RenderAvatarFriendsOnly", false);
-        std::vector<AvatarCaster> out;
-        for (LLCharacter* character : LLCharacter::sInstances)
+        LLVOAvatar* avatar = static_cast<LLVOAvatar*>(character);
+        if (!avatar || avatar->isDead() || avatar->mDrawable.isNull() || avatar->isUIAvatar() ||
+            (!avatar->isSelf() && avatar->isTooSlow()) || avatar->isImpostor() ||
+            (avatar->isControlAvatar() && static_cast<const LLControlAvatar*>(avatar)->getAttachedAvatar()) ||
+            avatar->getOverallAppearance() != LLVOAvatar::AOA_NORMAL ||
+            (friends_only() && !avatar->isControlAvatar() && !avatar->isSelf() && !avatar->isBuddy()))
         {
-            LLVOAvatar* avatar = static_cast<LLVOAvatar*>(character);
-            if (!avatar || avatar->isDead() || avatar->mDrawable.isNull() || avatar->isUIAvatar() || avatar->isTooSlow() ||
-                avatar->getOverallAppearance() != LLVOAvatar::AOA_NORMAL ||
-                (friends_only() && !avatar->isControlAvatar() && !avatar->isSelf() && !avatar->isBuddy()))
-            {
-                continue;
-            }
-            const LLVector4a* ext = avatar->mDrawable->getSpatialExtents();
-            if (!ext)
-            {
-                continue;
-            }
-            AvatarCaster c;
-            c.avatar = avatar;
-            c.own = avatar->isSelf();
-            for (int i = 0; i < 3; ++i)
-            {
-                // Pad spatial extents slightly so moving avatars and rigged attachments near cell/frustum edges never pop
-                c.box.lo[i] = ext[0].getF32ptr()[i] - 0.5f;
-                c.box.hi[i] = ext[1].getF32ptr()[i] + 0.5f;
-            }
-            out.push_back(c);
+            continue;
         }
-        return out;
+        const LLVector4a* ext = avatar->mDrawable->getSpatialExtents();
+        if (!ext)
+        {
+            continue;
+        }
+        AvatarCaster c;
+        c.avatar = avatar;
+        c.own = avatar->isSelf();
+        for (int i = 0; i < 3; ++i)
+        {
+            // Pad spatial extents slightly so moving avatars and rigged attachments near cell/frustum edges never pop
+            c.box.lo[i] = ext[0].getF32ptr()[i] - 0.5f;
+            c.box.hi[i] = ext[1].getF32ptr()[i] + 0.5f;
+        }
+        if (avatar->isControlAvatar())
+        {
+            const LLControlAvatar* cav = static_cast<const LLControlAvatar*>(avatar);
+            if (cav->mRootVolp && cav->mRootVolp->mDrawable.notNull())
+            {
+                const LLDrawable* src = cav->mRootVolp->mDrawable->getSpatialBridge()
+                    ? static_cast<const LLDrawable*>(cav->mRootVolp->mDrawable->getSpatialBridge())
+                    : cav->mRootVolp->mDrawable.get();
+                if (const LLVector4a* vext = src->getSpatialExtents())
+                {
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        c.box.lo[i] = llmin(c.box.lo[i], vext[0].getF32ptr()[i] - 0.5f);
+                        c.box.hi[i] = llmax(c.box.hi[i], vext[1].getF32ptr()[i] + 0.5f);
+                    }
+                }
+            }
+        }
+        out.push_back(c);
     }
+    return out;
 }
 
-// The avatars a face draws, and the tile rectangle they cover (C3). The face draws at most A_max avatars, the nearest to the lamp (the
-// scheduler counts min(avatars, A_max) draws for it). The rectangle is the avatars' extents, grown by a margin for the lag of the
-// extents and the avatar's speed, projected through the tile's matrices; the whole tile when that is unknown, too large, or an avatar
-// is an impostor (its extents refresh only every 32-64 frames).
-LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const
+// Reserve an admitted local caster first, then fill the remaining slots with
+// the nearest avatars. Animated attachments can extend beyond stale bounds.
+LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const LLVector3& origin, const Casters& casters) const
 {
     FaceAvatars face;
     std::vector<std::pair<F32, const AvatarCaster*>> in_light;
-    const std::vector<AvatarCaster> casters = casting_avatars();
     for (const AvatarCaster& c : casters)
     {
-        if (intersects(rec.volume, c.box))
+        if ((!c.own || rec.includeLocal) && intersects(rec.volume, c.box))
         {
             const LLVector3 centre((c.box.lo[0] + c.box.hi[0]) * 0.5f, (c.box.lo[1] + c.box.hi[1]) * 0.5f, (c.box.lo[2] + c.box.hi[2]) * 0.5f);
-            in_light.emplace_back((centre - origin).magVecSquared(), &c);
+            in_light.emplace_back(c.own ? -1.f : (centre - origin).magVecSquared(), &c);
         }
     }
     std::sort(in_light.begin(), in_light.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    std::vector<llprojectorpool::Aabb> boxes;
-    const S32 period = LLVOAvatar::getExtentUpdatePeriod(); // how stale the extents can be
-    bool whole = false;
     for (size_t i = 0; i < in_light.size() && i < kAvatarDrawsMax; ++i)
     {
         const AvatarCaster& c = *in_light[i].second;
         face.local = face.local || c.own;
         face.avatars.push_back(c.avatar);
-        whole = whole || c.avatar->isImpostor();
-        boxes.push_back(llprojectorpool::inflateBox(c.box, llprojectorpool::footprintMarginM(c.avatar->getVelocity().magVec(), period, c.box)));
     }
     const U32 n = rec.rect.size;
     // Always cover the whole tile: clipping avatars to mDrawable->getSpatialExtents() slices moving
@@ -1284,8 +1287,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     LLLocalShadowGL::setTileOrigin((F32)rec.rect.x, (F32)rec.rect.y);
     LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_DYNAMIC;
 
-    std::vector<const LLVOAvatar*> face_avatars = face.avatars;
-    LLPipeline::sLocalShadowAvatars = &face_avatars;
+    LLPipeline::sLocalShadowAvatars = &face.avatars;
 
     {
         // the draw is limited to the footprint (C3): outside it L stays S's copy, which is what makes the next pass's copy exact
@@ -1318,7 +1320,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
 // The avatar layer alone: the tile's fixed layer is unchanged, so L's tile is S's tile again (the avatars of the last draw, which
 // may have moved or left, are gone) and the avatars in the light now are drawn over it. From the pose the tile holds, the one its
 // lookup matrix is built from.
-void LLProjectorShadows::renderLayer(Record& rec)
+void LLProjectorShadows::renderLayer(Record& rec, const Casters& casters)
 {
     if (!rec.drawn.valid)
     {
@@ -1351,7 +1353,7 @@ void LLProjectorShadows::renderLayer(Record& rec)
     if (rec.holdsAvatar)
     {
         const F64 face_start = LLTimer::getTotalSeconds();
-        face = faceAvatars(rec, view, proj, g.origin);
+        face = faceAvatars(rec, g.origin, casters);
         avatar_ms = (F32)((LLTimer::getTotalSeconds() - face_start) * 1000.0);
     }
     copyTileTexels(rec.rect, llprojectorpool::layerCopyRect(rec.layerRectValid, rec.layerRect, face.rect, rec.rect.size));
@@ -1619,7 +1621,7 @@ void LLProjectorShadows::update(LLCamera& camera)
 
     // the scene's changes since the last frame (swapped before any render of this frame, so a change a render itself causes
     // lands in the next frame: F9)
-    const std::vector<DirtyBox>& boxes = LLShadowDirtyFeed::beginFrame(frame);
+    const std::vector<DirtyBox>& boxes = LLShadowDirtyFeed::beginFrame();
     const bool everything = LLShadowDirtyFeed::everything();
     mDirtyBoxes = (U32)boxes.size();
 
@@ -1711,8 +1713,11 @@ void LLProjectorShadows::update(LLCamera& camera)
             // while off-frustum cube faces step down (128-256) so they never starve visible indoor shadows.
             // Point-light cubemaps scale smoothly with distance (128 far/off-frustum -> 256 mid -> 512 near)
             // so shadows exist from afar without hard pop-in and sharpen naturally as you approach.
+            // Projectors size their tiles by camera distance to the beam pyramid (rec.cellDist, 0 m when standing
+            // in or beside the illuminated floor/stage), not distance to an overhead ceiling/truss emitter (lamp_dist).
+            // Wide-projector off-frustum cube faces step down so they never starve visible faces.
             rec.cellDist = pyramidDistance(rec.core, cam_point);
-            F32 face_dist = lamp_dist;
+            F32 face_dist = g.isPoint ? lamp_dist : rec.cellDist;
             bool in_frustum = true;
             if (rec.grid.cells())
             {
@@ -1725,7 +1730,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 in_frustum = (camera.AABBInFrustumNoFarClip(fcenter, fext) != 0);
                 if (!in_frustum)
                 {
-                    face_dist = lamp_dist + 18.f;
+                    face_dist += 18.f;
                 }
             }
             rec.inFrustum = in_frustum;
@@ -1805,13 +1810,15 @@ void LLProjectorShadows::update(LLCamera& camera)
     // The avatars of the dynamic layer (P4), by position alone: every avatar that casts, wherever the camera looks. An avatar is paired
     // with every lamp whose volume its extents touch; the pairing reads neither the camera's view, nor the avatar's visibility, nor its
     // impostor flag (isVisible and isImpostor are the camera's: an avatar behind the camera, or one drawn as an impostor, still casts).
-    // The camera's POSITION only orders the faces (below), and faceAvatars reads isImpostor() only to size the footprint (an impostor's
-    // extents are stale, so it copies the whole tile). A jelly doll, an invisible or a too slow avatar and a UI avatar are not drawn by
-    // the avatar pool either.
+    // Visible faces get first call on the local pose budget. The camera's position orders remote refreshes.
     const F32 camera_pos[3] = { camera.getOrigin().mV[VX], camera.getOrigin().mV[VY], camera.getOrigin().mV[VZ] };
     LLVector3 local_pos;
     std::vector<Aabb> avatar_boxes, own_boxes;
-    for (const AvatarCaster& c : casting_avatars())
+    // One main-thread snapshot for classification and every draw in this
+    // update. No avatar pointers are kept between frames.
+    const Casters casters = castingAvatars();
+    const bool vsm = gPipeline.mVirtualShadowMaps.active();
+    for (const AvatarCaster& c : casters)
     {
         if (c.own) local_pos = c.avatar->getPositionAgent();
         (c.own ? own_boxes : avatar_boxes).push_back(c.box);
@@ -1821,7 +1828,33 @@ void LLProjectorShadows::update(LLCamera& camera)
     std::vector<StaticItem> static_items;
     std::vector<DynamicItem> dynamic_items;
     bool needs_restore = false;
-    std::map<U32, F32> body_priority;
+    // Select live projector poses independently of the rotating avatar
+    // service queue. Static rebuilds and layer-only refreshes use the same set.
+    std::vector<LocalFace> local_faces;
+    for (auto& entry : mRecords)
+    {
+        Record& rec = entry.second;
+        rec.includeLocal = false;
+        if (own_boxes.empty() || !rec.placed || !rec.volumeValid || rec.drawable.isNull()) continue;
+        const LLVOVolume* v = rec.drawable->getVOVolume();
+        if (!v) continue;
+        if (!v->isLightSpotlight())
+        {
+            rec.includeLocal = true; // legacy point / probe path
+            continue;
+        }
+        if (!intersects(rec.volume, own_boxes.front())) continue;
+        const F32 radius = llmax(0.01f, v->getLightRadius() * 1.5f);
+        const F32 distance = (rec.drawable->getPositionAgent() - local_pos).magVec();
+        const F32 a = llmax(0.f, 1.f - distance / radius) / (1.f + v->getLightFalloff(0.5f));
+        const F32 frustum_scale = rec.inFrustum ? 1.f : 0.25f;
+        const F32 weight = v->getLightLinearColor().magVecSquared() * a * a * a * a * frustum_scale;
+        const bool body = rec.inFrustum && weight > 0.f && pyramidDistance(rec.core, local_pos.mV) <= 0.35f;
+        local_faces.push_back({ rec.key, body, std::isfinite(weight) ? weight : 0.f,
+                                rec.lastAvatarMs, rec.localInLayer });
+    }
+    const auto ranks = localFaceRanks(local_faces);
+    for (const auto& rank : ranks) mRecords.at(rank.first).includeLocal = true;
     std::set<U32> own_faces;           // the layer faces that hold the own avatar: they run every frame, past the cap
     std::set<U32> layer_only;          // the dynamic items that are an avatar layer alone (the others redraw the whole tile)
     std::set<U32> avatar_static_own;   // static-pending tiles holding the own avatar: update L even when static render waits
@@ -1854,24 +1887,25 @@ void LLProjectorShadows::update(LLCamera& camera)
                 filter.select(own_boxes, run_own);
                 filter.select(avatar_boxes, run_avatars);
             }
-            if (rec.drawnFrame == 0)
-            {
-                ++mLightsWithoutTile;
-            }
-            if (!rec.placed)
-            {
-                continue;
-            }
-            needs_restore = needs_restore || (rec.localInLayer && rec.drawn.valid && !rec.drawn.isPoint);
-            rec.avatarCount = 0;
+                if (rec.drawnFrame == 0)
+                {
+                    ++mLightsWithoutTile;
+                }
+                if (!rec.placed)
+                {
+                    continue;
+                }
+                rec.avatarCount = 0;
             rec.avatarDist = std::numeric_limits<F32>::infinity();
             bool holds_own = false;
             for (const Aabb& b : run_own)
             {
                 if (intersects(rec.volume, b))
                 {
-                    ++rec.avatarCount;
-                    holds_own = true; // every tile or cell the own avatar overlaps updates every frame so the shadow never stutters across cell seams
+                    if (rec.includeLocal) ++rec.avatarCount;
+                    // Keep shared faces in the rotating queue even when only
+                    // the other avatars are admitted to their layer.
+                    holds_own = true;
                 }
             }
             for (const Aabb& b : run_avatars)
@@ -1888,6 +1922,13 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.avatarDist = 0.f; // the avatar left: this face only restores L from S, which is cheap and first
             }
             rec.holdsAvatar = rec.avatarCount > 0;
+            // Under VSM the main view never samples the old point tiles.
+            // Keep them available to probes without granting every probe
+            // face a full-rate local-avatar exemption.
+            const bool probe_only = vsm && rec.drawn.isPoint;
+            const bool local_layer = holds_own && rec.includeLocal && !probe_only;
+            const bool local_retired = rec.localInLayer && !local_layer && !rec.drawn.isPoint;
+            needs_restore = needs_restore || ((local_retired || (rec.avatarInLayer && !rec.holdsAvatar)) && rec.drawn.valid);
             mAvatarTiles += rec.holdsAvatar ? 1 : 0;
             mPendingTiles += rec.pending ? 1 : 0;
 
@@ -1918,26 +1959,15 @@ void LLProjectorShadows::update(LLCamera& camera)
                 item.last_cpu_ms = rec.holdsAvatar ? rec.lastAvatarMs : 0.f; // a face that only restores L from S costs the floor
                 item.avatar_draws = rec.avatarCount;
                 item.layer = true;
-                const bool visible_own = holds_own && rec.inFrustum;
+                if (probe_only)
+                {
+                    item.age_frames -= std::min(item.age_frames, kDynamicDeadlineFrames);
+                }
+                const bool visible_own = local_layer;
                 item.own = visible_own;
                 if (visible_own)
                 {
                     own_faces.insert(rec.key);
-                    // Broad caster boxes can touch five faces. Prioritize the
-                    // actual receiver before aging peripheral and probe work.
-                    if (rec.drawn.valid && !rec.drawn.isPoint && rec.volumeValid &&
-                        pyramidDistance(rec.core, local_pos.mV) <= 0.35f)
-                    {
-                        const LLVOVolume* v = rec.drawable->getVOVolume();
-                        if (v)
-                        {
-                            const F32 radius = llmax(0.01f, v->getLightRadius() * 1.5f);
-                            const F32 distance = (rec.drawable->getPositionAgent() - local_pos).magVec();
-                            const F32 a = llmax(0.f, 1.f - distance / radius) / (1.f + v->getLightFalloff(0.5f));
-                            const F32 weight = v->getLightLinearColor().magVecSquared() * a * a * a * a;
-                            if (weight > 0.f && std::isfinite(weight)) body_priority.emplace(rec.key, weight);
-                        }
-                    }
                 }
                 dynamic_items.push_back(item);
                 layer_only.insert(rec.key);
@@ -1974,7 +2004,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 }
                 if (rec.drawn.valid && (rec.holdsAvatar || rec.avatarInLayer))
                 {
-                    (holds_own ? avatar_static_own : avatar_static_other).insert(rec.key);
+                    (local_layer ? avatar_static_own : avatar_static_other).insert(rec.key);
                 }
             }
         }
@@ -1983,21 +2013,48 @@ void LLProjectorShadows::update(LLCamera& camera)
     // selectFrame: the dynamic layer first, up to kDynamicCapMs, the static tiles in what is left). The measured cost of a tile only
     // predicts how many fit; it does not set the budget. What an earlier cache spent in this frame is already off the cap.
     const FrameLedger& ledger = frameLedger();
+    std::set<U32> reserved_set;
+    if (vsm)
+    {
+        for (U32 r = 0; r < 4u; ++r)
+        {
+            const U32 res_key = reserveOverdueLayer(dynamic_items);
+            if (!res_key) break;
+            reserved_set.insert(res_key);
+            own_faces.insert(res_key);
+        }
+    }
     FramePicks picks;
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector select"); // <Vulkanstorm> hotfix
         picks = selectFrame(static_items, dynamic_items, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
     }
-    if (!body_priority.empty())
+    if (!ranks.empty())
     {
-        auto score = [&](U32 pk) {
-            const auto it = body_priority.find(unpackKey(pk));
-            return it == body_priority.end() ? 0.f : it->second;
+        // A dirty fixed layer can wait many frames for a full rebuild. Keep
+        // its selected local pose in the same queue as clean layers, ahead
+        // of peripheral work. An elected rebuild already draws both layers.
+        for (U32 key : avatar_static_own)
+        {
+            const U32 pk = packKey(0, key);
+            if (ranks.count(key) && std::find(picks.fixed.begin(), picks.fixed.end(), pk) == picks.fixed.end())
+            {
+                own_faces.insert(key);
+                layer_only.insert(key);
+                picks.dynamic.push_back(pk);
+            }
+        }
+        auto rank = [&](U32 pk) {
+            const U32 key = unpackKey(pk);
+            const auto it = own_faces.count(key) ? ranks.find(key) : ranks.end();
+            // Keep the strongest body light first. The next slot gives
+            // bounded progress to the oldest competing avatar layers.
+            if (reserved_set.count(key)) return 1u;
+            if (it == ranks.end()) return kOwnAvatarMaxTiles + 2u;
+            return it->second == 0 ? 0u : it->second + 2u;
         };
         std::stable_sort(picks.dynamic.begin(), picks.dynamic.end(), [&](U32 a, U32 b) {
-            const F32 x = score(a), y = score(b);
-            if (x != y) return x > y;
-            return x > 0.f && a < b;
+            return rank(a) < rank(b);
         });
     }
     if (!needs_restore && picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty() && never_drawn_tiles.empty())
@@ -2005,6 +2062,8 @@ void LLProjectorShadows::update(LLCamera& camera)
         return;
     }
 
+    LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector tile renders");
+    LL_PROFILE_GPU_ZONE("projector tile renders");
     // one save and one restore of the GL state for the frame's tile renders (the last scope of the frame restores it)
     LLLocalShadowGL::Scope gl_scope;
 
@@ -2031,8 +2090,6 @@ void LLProjectorShadows::update(LLCamera& camera)
     // <Vulkanstorm> Cap own-avatar projector updates in dense multi-lamp venues so overlapping wide lamps
     // cannot trigger 100+ renderShadow() calls/frame; allow up to 24 visible tiles / 4.5 ms so indoor multi-lamp
     // rooms (projectors + point lights) track own-avatar movement every frame while dense 60-avatar venues stay bounded.
-    constexpr U32 kOwnAvatarMaxTiles = 24u;
-    constexpr F32 kOwnAvatarCapMs = 4.5f;
     U32 own_count = 0u;
     F32 own_budget_ms = 0.f;
     // </Vulkanstorm>
@@ -2058,11 +2115,11 @@ void LLProjectorShadows::update(LLCamera& camera)
                 const F32 before = mLastFrameRenderMs;
                 if (layer_only.count(key))
                 {
-                    renderLayer(it->second);
+                    renderLayer(it->second, casters);
                 }
                 else
                 {
-                    renderTile(it->second, it->second.verdictCause, dynamic);
+                    renderTile(it->second, it->second.verdictCause, dynamic, casters);
                     if (!dynamic)
                     {
                         ran_fixed.insert(key);
@@ -2105,7 +2162,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             if (it != mRecords.end() && it->second.placed && it->second.drawnFrame == 0)
             {
                 const F32 before = mLastFrameRenderMs;
-                renderTile(it->second, Cause::New, false);
+                renderTile(it->second, Cause::New, false, casters);
                 ran_fixed.insert(key);
                 burst_ms += mLastFrameRenderMs - before;
                 ++burst_count;
@@ -2116,7 +2173,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     // round-robining oldest-drawn / nearest tiles within the shared own-avatar frame cap.
     if (!avatar_static_own.empty() && (own_count == 0u || (own_count < kOwnAvatarMaxTiles && own_budget_ms < kOwnAvatarCapMs)))
     {
-        struct OwnStaticEntry { U32 layer_frame; F32 cam_dist; U32 key; };
+        struct OwnStaticEntry { U32 rank; U32 layer_frame; F32 cam_dist; U32 key; };
         std::vector<OwnStaticEntry> own_static_order;
         own_static_order.reserve(avatar_static_own.size());
         for (U32 key : avatar_static_own)
@@ -2126,13 +2183,16 @@ void LLProjectorShadows::update(LLCamera& camera)
                 continue;
             }
             auto it = mRecords.find(key);
-            if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
+            if (it != mRecords.end() && it->second.placed && it->second.drawn.valid && it->second.layerFrame != frame)
             {
-                own_static_order.push_back({ it->second.layerFrame, it->second.camDist, key });
+                const auto rank = ranks.find(key);
+                own_static_order.push_back({ rank == ranks.end() ? kOwnAvatarMaxTiles : rank->second,
+                                             it->second.layerFrame, it->second.camDist, key });
             }
         }
         std::sort(own_static_order.begin(), own_static_order.end(),
                   [](const OwnStaticEntry& a, const OwnStaticEntry& b) {
+                      if (a.rank != b.rank) return a.rank < b.rank;
                       if (a.layer_frame != b.layer_frame) return a.layer_frame < b.layer_frame;
                       return a.cam_dist < b.cam_dist;
                   });
@@ -2146,7 +2206,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
             {
                 const F32 before = mLastFrameRenderMs;
-                renderLayer(it->second);
+                renderLayer(it->second, casters);
                 ++own_count;
                 own_budget_ms += mLastFrameRenderMs - before;
             }
@@ -2165,29 +2225,30 @@ void LLProjectorShadows::update(LLCamera& camera)
         auto it = mRecords.find(key);
         if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
         {
-            renderLayer(it->second);
+            renderLayer(it->second, casters);
         }
     }
-    // A previous local pose can shadow the current receiver. If the
-    // scheduler skipped this face, restore its fixed depth exactly once.
-    // Avatar draws write depth only. Preserve layerFrame for aging.
+    // L contains the union of all avatar depths. Recompose from this frame's
+    // admitted list. A timing overrun is not evidence that the avatar left.
+    // The classification already excluded genuinely departed or demoted
+    // casters. Removing an admitted caster here makes its shadow blink.
     if (needs_restore)
     {
-        const F64 start = LLTimer::getTotalSeconds();
         for (auto& entry : mRecords)
         {
             Record& rec = entry.second;
-            if (!rec.placed || !rec.drawn.valid || rec.drawn.isPoint ||
-                !rec.localInLayer || rec.layerFrame == frame) continue;
-            copyTileTexels(rec.rect, layerCopyRect(rec.layerRectValid, rec.layerRect, {}, rec.rect.size));
-            rec.localInLayer = false;
-            rec.avatarInLayer = false;
-            rec.layerRect = {};
-            rec.layerRectValid = true;
+            if (!rec.placed || !rec.drawn.valid || rec.layerFrame == frame) continue;
+            bool holds_own = false;
+            for (const Aabb& b : own_boxes)
+            {
+                if (intersects(rec.volume, b)) { holds_own = true; break; }
+            }
+            const bool local_layer = holds_own && rec.includeLocal && !(vsm && rec.drawn.isPoint);
+            const bool retire_local = rec.localInLayer && !local_layer && !rec.drawn.isPoint;
+            const bool empty = rec.avatarInLayer && !rec.holdsAvatar;
+            if (!retire_local && !empty) continue;
+            renderLayer(rec, casters);
         }
-        const F32 elapsed = F32((LLTimer::getTotalSeconds() - start) * 1000.0);
-        mLastFrameRenderMs += elapsed;
-        frameLedger().add(elapsed);
     }
 }
 

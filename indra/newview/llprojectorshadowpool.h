@@ -1497,6 +1497,31 @@ inline uint32_t dynamicDeadline(const DynamicItem& it)
     return kDynamicDeadlineFrames;
 }
 
+// The local pose can consume the whole ordinary share every frame. Reserve
+// one overdue layer inside the same capped queue so remote poses still move.
+// Pool zero uses nonzero lamp IDs. Zero means no reservation is needed.
+inline uint32_t reserveOverdueLayer(std::vector<DynamicItem>& items)
+{
+    DynamicItem* best = nullptr;
+    uint32_t longest = 0;
+    bool has_local = false;
+    for (auto& it : items)
+    {
+        has_local |= it.own;
+        if (it.own || !it.layer || it.age_frames < dynamicDeadline(it)) continue;
+        const uint32_t late = it.age_frames - dynamicDeadline(it);
+        if (!best || late > longest ||
+            (late == longest && sortDist(it.cam_dist) < sortDist(best->cam_dist)))
+        {
+            best = &it;
+            longest = late;
+        }
+    }
+    if (!has_local || !best) return 0;
+    best->own = true;
+    return best->key;
+}
+
 // Dynamic picks: the faces of the own avatar first (every frame, whatever they cost: they are exempt from the budget, but their cost is
 // spent from it and they count against A_max), then the items past their own deadline (dynamicDeadline: 2 frames for a near avatar's
 // face, 4 for the rest; the most overdue first), then nearest first (for an avatar face: the camera position's distance to its nearest
@@ -1749,6 +1774,43 @@ static_assert(kCostSampleMaxMs == 2.f * kFrameCapMs, "a cost sample is clamped t
 // ceiling a cheaper face could reach.
 constexpr uint32_t kAvatarDrawsMax = 24;
 
+constexpr uint32_t kOwnAvatarMaxTiles = 24u;
+constexpr float kOwnAvatarCapMs = 4.5f;
+
+// Service age is useful for refreshing other avatars. It must not decide
+// whether a stationary local caster exists on a projector from frame to frame.
+struct LocalFace
+{
+    uint32_t key;
+    bool body;
+    float weight;
+    float cost_ms;
+    bool resident;
+};
+
+inline std::map<uint32_t, uint32_t> localFaceRanks(std::vector<LocalFace>& faces)
+{
+    std::sort(faces.begin(), faces.end(), [](const LocalFace& a, const LocalFace& b) {
+        if (a.body != b.body) return a.body;
+        if (a.weight != b.weight) return a.weight > b.weight;
+        return a.key < b.key;
+    });
+    std::map<uint32_t, uint32_t> ranks;
+    // At saturation leave a service slot for the rotating remote queue.
+    const uint32_t limit_tiles = faces.size() > kOwnAvatarMaxTiles ? kOwnAvatarMaxTiles - 1u : kOwnAvatarMaxTiles;
+    float cost = 0.f;
+    for (const LocalFace& face : faces)
+    {
+        // Leave headroom for timing jitter and retiring shared layers. A new
+        // face needs slightly more headroom than one already in the layer.
+        const float limit = kOwnAvatarCapMs * (face.resident ? 0.9f : 0.8f);
+        cost += itemCost(face.cost_ms);
+        if (ranks.size() >= limit_tiles || (!ranks.empty() && cost > limit)) break;
+        ranks.emplace(face.key, static_cast<uint32_t>(ranks.size()));
+    }
+    return ranks;
+}
+
 // The dynamic layer's share of the cap `left_ms`: kDynamicCapMs while a static tile waits (the static schedule keeps the rest), the
 // whole of what is left when none does (the unused 0.15 ms is no use to anyone else).
 inline float dynamicShareMs(bool statics_pending, float left_ms)
@@ -1932,7 +1994,10 @@ inline FramePicks selectFrame(const std::vector<StaticItem>& statics, const std:
             head_beside_own = h.never_drawn || h.age_frames >= kDynamicDeadlineFrames;
         }
     }
-    std::vector<size_t> fixed_pick = selectStaticIdx(st, std::max(left, 0.f) + kEps, a_max - dyn_avatars); // trimmed below with out.fixed
+    // Exempt layers can exceed the ordinary avatar allowance. Do not wrap
+    // the remaining unsigned count into a nearly unlimited static budget.
+    const uint32_t remaining_draws = a_max - std::min(a_max, dyn_avatars);
+    std::vector<size_t> fixed_pick = selectStaticIdx(st, std::max(left, 0.f) + kEps, remaining_draws);
     float st_ms = 0.f;
     for (size_t i : fixed_pick)
     {
