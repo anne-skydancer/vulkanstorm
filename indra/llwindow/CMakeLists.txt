@@ -68,37 +68,14 @@ endif()
 # Libraries on which this library depends, needed for Linux builds
 # Sort by high-level to low-level
 if (LINUX)
-  if (USE_SDL1)
-    list(APPEND viewer_SOURCE_FILES
-            llkeyboardsdl.cpp
-            llwindowsdl.cpp
-            )
-    list(APPEND viewer_HEADER_FILES
-            llkeyboardsdl.h
-            llwindowsdl.h
-            )
-  else()
-    list(APPEND viewer_SOURCE_FILES
-            llkeyboardsdl2.cpp
-            llwindowsdl2.cpp
-            )
-    list(APPEND viewer_HEADER_FILES
-            llkeyboardsdl2.h
-            llwindowsdl2.h
-            )
-  endif()
-  if (BUILD_HEADLESS)
-    set(llwindowheadless_LINK_LIBRARIES
-        ${LLCOMMON_LIBRARIES}
-        ${LLIMAGE_LIBRARIES}
-        ${LLMATH_LIBRARIES}
-        ${LLRENDER_HEADLESS_LIBRARIES}
-        ${LLFILESYSTEM_LIBRARIES}
-        ${LLWINDOW_HEADLESS_LIBRARIES}
-        ${LLXML_LIBRARIES}
-        fontconfig          # For FCInit and other FC* functions.
-        )
-  endif (BUILD_HEADLESS)
+  list(APPEND viewer_SOURCE_FILES
+          llkeyboardsdl2.cpp
+          llwindowsdl2.cpp
+          )
+  list(APPEND viewer_HEADER_FILES
+          llkeyboardsdl2.h
+          llwindowsdl2.h
+          )
 
 endif (LINUX)
 
@@ -147,34 +124,6 @@ if (WINDOWS)
        d3d9
        )
 endif (WINDOWS)
-
-if (SOLARIS)
-  list(APPEND llwindow_SOURCE_FILES
-       llwindowsolaris.cpp
-       )
-  list(APPEND llwindow_HEADER_FILES
-       llwindowsolaris.h
-       )
-endif (SOLARIS)
-
-if (BUILD_HEADLESS)
-  set(llwindowheadless_SOURCE_FILES
-       llwindowmesaheadless.cpp
-       llmousehandler.cpp
-       )
-  set(llwindowheadless_HEADER_FILES
-       llwindowmesaheadless.h
-       llmousehandler.h
-    )
-  add_library (llwindowheadless
-    ${llwindow_SOURCE_FILES}
-    ${llwindowheadless_SOURCE_FILES}
-    )
-  set_property(TARGET llwindowheadless
-    PROPERTY COMPILE_DEFINITIONS LL_MESA=1 LL_MESA_HEADLESS=1
-    )
-  target_link_libraries (llwindowheadless ${llwindowheadless_LINK_LIBRARIES} dl)
-endif (BUILD_HEADLESS)
 
 if (llwindow_HEADER_FILES)
   list(APPEND llwindow_SOURCE_FILES ${llwindow_HEADER_FILES})

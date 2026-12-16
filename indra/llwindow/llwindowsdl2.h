@@ -1,5 +1,5 @@
 /**
- * @file llwindowsdl.h
+ * @file llwindowsdl2.h
  * @brief SDL implementation of LLWindow class
  *
  * $LicenseInfo:firstyear=2001&license=viewerlgpl$

@@ -1,5 +1,5 @@
 /**
- * @file llwindowsdl.cpp
+ * @file llwindowsdl2.cpp
  * @brief SDL implementation of LLWindow class
  * @author This module has many fathers, and it shows.
  *
@@ -29,10 +29,10 @@
 
 #include "linden_common.h"
 
-#include "llwindowsdl.h"
+#include "llwindowsdl2.h"
 
 #include "llwindowcallbacks.h"
-#include "llkeyboardsdl.h"
+#include "llkeyboardsdl2.h"
 
 #include "llerror.h"
 #include "llgl.h"
@@ -2555,7 +2555,7 @@ LLSD LLWindowSDL::getNativeKeyData()
     return result;
 }
 
-#if LL_LINUX || LL_SOLARIS
+#if LL_LINUX
 // extracted from spawnWebBrowser for clarity and to eliminate
 //  compiler confusion regarding close(int fd) vs. LLWindow::close()
 void exec_cmd(const std::string& cmd, const std::string& arg)
