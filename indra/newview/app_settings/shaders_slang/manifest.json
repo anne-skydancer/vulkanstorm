@@ -18,6 +18,20 @@
       "stage": "fragment",
       "entry": "fsMain",
       "output": "deferredLightingF.glsl"
+    },
+    {
+      "name": "fullscreen_tri_vert",
+      "source": "passes/fullscreen_tri.slang",
+      "stage": "vertex",
+      "entry": "vsMain",
+      "output": "fullscreenTriV.glsl"
+    },
+    {
+      "name": "clustered_point_light_frag",
+      "source": "passes/clustered_point_light.slang",
+      "stage": "fragment",
+      "entry": "fsMain",
+      "output": "clusteredPointLightF.glsl"
     }
   ]
 }

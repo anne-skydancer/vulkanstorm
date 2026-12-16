@@ -564,6 +564,7 @@ void LLPipeline::init()
 
     // Enable features
     LLViewerShaderMgr::instance()->setShaders();
+    mClusteredLighting.init(); // <Vulkanstorm/> Stage 3.1: pre-warm Slang->GLSL 460 clustered lighting
 
     for (U32 i = 0; i < 2; ++i)
     {
@@ -1540,6 +1541,7 @@ void LLPipeline::releaseShadowBuffers()
     // <Vulkanstorm/> the projector shadow pool: its atlases while the context lives (cleanup, main thread) and its records,
     // which hold drawables, before mInitialized goes false
     mProjectorShadows.release();
+    mClusteredLighting.release();
 }
 
 void LLPipeline::releaseScreenBuffers()
@@ -1837,6 +1839,7 @@ void LLPipeline::restoreGL()
     assertInitialized();
 
     LLViewerShaderMgr::instance()->setShaders();
+    mClusteredLighting.init(); // <Vulkanstorm/> Stage 3.1: restore Slang->GLSL 460 clustered lighting
 
     for (LLWorld::region_list_t::const_iterator iter = LLWorld::getInstance()->getRegionList().begin();
             iter != LLWorld::getInstance()->getRegionList().end(); ++iter)
@@ -1871,6 +1874,7 @@ bool LLPipeline::canUseAntiAliasing() const
 void LLPipeline::unloadShaders()
 {
     LLViewerShaderMgr::instance()->unloadShaders();
+    mClusteredLighting.release(); // <Vulkanstorm/> Stage 3.1 Slang clustered lighting programs/buffers
     mShadersLoaded = false;
 }
 
@@ -10926,6 +10930,11 @@ void LLPipeline::renderDeferredLighting()
                 mCubeVB->setBuffer();
 
                 LLGLDepthTest depth(GL_TRUE, GL_FALSE);
+                // <Vulkanstorm> Stage 3.1: route all unshadowed point lights to the Slang->GLSL 460
+                // clustered compute + single fullscreen-triangle pass (main view only; cube snapshots keep legacy).
+                const bool use_clustered_point_lights = !gCubeSnapshot && mClusteredLighting.init();
+                std::vector<vkstorm::slang::GpuLight> clustered_point_lights;
+                // </Vulkanstorm>
                 // mNearbyLights already includes distance calculation and excludes muted avatars.
                 // It is calculated from mLights
                 // mNearbyLights also provides fade value to gracefully fade-out out of range lights
@@ -10986,6 +10995,32 @@ void LLPipeline::renderDeferredLighting()
                     }
 
                     sVisibleLightCount++;
+
+                    // <Vulkanstorm> Stage 3.1: batch all unshadowed point lights into the clustered SSBO.
+                    if (use_clustered_point_lights && !volume->isLightSpotlight())
+                    {
+                        const bool has_point_shadow = (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
+                                                       && mProjectorShadows.hasPointShadow(drawablep));
+                        if (!has_point_shadow)
+                        {
+                            glm::vec3 tc(center);
+                            tc = mul_mat4_vec3(mat, tc);
+                            vkstorm::slang::GpuLight gpu_light{};
+                            gpu_light.posViewRadius[0] = tc.x;
+                            gpu_light.posViewRadius[1] = tc.y;
+                            gpu_light.posViewRadius[2] = tc.z;
+                            gpu_light.posViewRadius[3] = s;
+                            gpu_light.colorFalloff[0]  = col.mV[0];
+                            gpu_light.colorFalloff[1]  = col.mV[1];
+                            gpu_light.colorFalloff[2]  = col.mV[2];
+                            gpu_light.colorFalloff[3]  = volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF);
+                            gpu_light.lightType        = vkstorm::slang::kLightTypePoint;
+                            gpu_light.shadowViewBase   = -1;
+                            clustered_point_lights.push_back(gpu_light);
+                            continue;
+                        }
+                    }
+                    // </Vulkanstorm>
 
                     if (camera->getOrigin().mV[0] > c[0] + s + 0.2f || camera->getOrigin().mV[0] < c[0] - s - 0.2f ||
                         camera->getOrigin().mV[1] > c[1] + s + 0.2f || camera->getOrigin().mV[1] < c[1] - s - 0.2f ||
@@ -11065,6 +11100,20 @@ void LLPipeline::renderDeferredLighting()
                 // prev site of appended deferred character light, removed by SL-13522 09/20
 
                 unbindDeferredShader(gDeferredLightProgram);
+
+                // <Vulkanstorm> Stage 3.1: dispatch lightClusterC.glsl and run one additive fullscreen
+                // triangle pass shading all clustered unshadowed point lights.
+                if (!clustered_point_lights.empty())
+                {
+                    mClusteredLighting.dispatchAndRender(
+                        *camera,
+                        clustered_point_lights,
+                        psky->canAutoAdjust(),
+                        &mRT->deferredScreen,
+                        mLightFunc,
+                        mScreenTriangleVB);
+                }
+                // </Vulkanstorm>
             }
 
             if (!spot_lights.empty())
