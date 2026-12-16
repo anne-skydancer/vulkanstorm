@@ -227,7 +227,7 @@ protected:
     S32         mFullscreenWidth;
     S32         mFullscreenHeight;
     S32         mFullscreenRefresh;
-    LLWindowResolution* mSupportedResolutions;
+    LLWindowResolution* mSupportedResolutions = nullptr;
     S32         mNumSupportedResolutions;
     ECursorType mCurrentCursor;
     ECursorType mNextCursor;

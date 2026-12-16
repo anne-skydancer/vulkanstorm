@@ -132,7 +132,7 @@ protected:
     std::map<KEY, NATIVE_KEY_TYPE>  mInvTranslateKeyMap;    // Map of translations from Linden KEYs to OS keys
     //</FS:ND>
 
-    LLWindowCallbacks *mCallbacks;
+    LLWindowCallbacks *mCallbacks = nullptr;
 
     LLTimer         mKeyLevelTimer[KEY_COUNT];  // Time since level was set
     S32             mKeyLevelFrameCount[KEY_COUNT]; // Frames since level was set

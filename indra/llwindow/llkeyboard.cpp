@@ -48,7 +48,7 @@ LLKeyStringTranslatorFunc*  LLKeyboard::mStringTranslator = nullptr;   // Used f
 // Class Implementation
 //
 
-LLKeyboard::LLKeyboard() : mCallbacks(nullptr)
+LLKeyboard::LLKeyboard()
 {
     S32 i;
 

@@ -109,7 +109,6 @@ LLWindow::LLWindow(LLWindowCallbacks* callbacks, bool fullscreen, U32 flags)
       mFullscreenWidth(0),
       mFullscreenHeight(0),
       mFullscreenRefresh(0),
-      mSupportedResolutions(nullptr),
       mNumSupportedResolutions(0),
       mCurrentCursor(UI_CURSOR_ARROW),
       mNextCursor(UI_CURSOR_ARROW),

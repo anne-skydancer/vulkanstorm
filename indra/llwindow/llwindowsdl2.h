@@ -147,8 +147,8 @@ public:
     Window mSDL_XWindowID;
     Display *mSDL_Display;
 #endif
-    void (*Lock_Display)();
-    void (*Unlock_Display)();
+    void (*Lock_Display)() = nullptr;
+    void (*Unlock_Display)() = nullptr;
 
 #if LL_GTK
     // Lazily initialize and check the runtime GTK version for goodness.

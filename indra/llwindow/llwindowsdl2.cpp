@@ -405,9 +405,7 @@ LLWindowSDL::LLWindowSDL(LLWindowCallbacks* callbacks,
              //bool ignore_pixel_depth, U32 fsaa_samples,)
              bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors)
     : LLWindow(callbacks, fullscreen, flags),
-      Lock_Display(nullptr),
-      //Unlock_Display(NULL), mGamma(1.0f)
-      Unlock_Display(nullptr), mGamma(1.0f),
+      mGamma(1.0f),
       mUseLegacyCursors(useLegacyCursors) // </FS:LO>
 {
     // Initialize the keyboard
