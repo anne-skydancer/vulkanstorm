@@ -284,7 +284,7 @@ std::vector<std::string> LLWindow::getDisplaysResolutionList()
 #elif LL_DARWIN
     return LLWindowMacOSX::getDisplaysResolutionList();
 #else
-    return std::vector<std::string>();
+    return {};
 #endif
 }
 
