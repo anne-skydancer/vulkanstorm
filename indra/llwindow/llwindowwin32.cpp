@@ -622,7 +622,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     // Set the window title
     if (title.empty())
     {
-        mWindowTitle = new WCHAR[256]();
+        mWindowTitle = new WCHAR[50];
         wsprintf(mWindowTitle, L"OpenGL Window");
     }
     else
@@ -635,7 +635,7 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     // Set the window class name
     if (name.empty())
     {
-        mWindowClassName = new WCHAR[256]();
+        mWindowClassName = new WCHAR[50];
         wsprintf(mWindowClassName, L"OpenGL Window");
     }
     else
