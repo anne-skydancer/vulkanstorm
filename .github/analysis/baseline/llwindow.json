@@ -37,7 +37,7 @@
    "clang-tidy|modernize-use-nullptr|indra/llwindow/llwindow.cpp": 5,
    "clang-tidy|modernize-use-nullptr|indra/llwindow/llwindow.h": 2,
    "clang-tidy|modernize-use-nullptr|indra/llwindow/llwindowheadless.h": 3,
-   "clang-tidy|modernize-use-nullptr|indra/llwindow/llwindowsdl2.cpp": 44,
+   "clang-tidy|modernize-use-nullptr|indra/llwindow/llwindowsdl2.cpp": 41,
    "clang-tidy|modernize-use-nullptr|indra/llwindow/llwindowsdl2.h": 1,
    "clang-tidy|modernize-use-override|indra/llwindow/llkeyboardheadless.h": 6,
    "clang-tidy|modernize-use-override|indra/llwindow/llkeyboardsdl2.h": 6,
@@ -53,15 +53,12 @@
   },
   "msvc": {
    "msvc|C6031|indra/llwindow/lldragdropwin32.cpp": 1,
-   "msvc|C6031|indra/llwindow/lldxhardware.cpp": 2,
    "msvc|C6031|indra/llwindow/llwindowwin32.cpp": 1,
    "msvc|C6221|indra/llwindow/lldxhardware.cpp": 2,
    "msvc|C6246|indra/llwindow/lldxhardware.cpp": 1,
    "msvc|C6246|indra/llwindow/llwindowwin32.cpp": 5,
    "msvc|C6262|indra/llwindow/llwindowwin32.cpp": 1,
    "msvc|C6320|indra/llwindow/llwindowwin32.cpp": 3,
-   "msvc|C6340|indra/llwindow/lldxhardware.cpp": 1,
-   "msvc|C6387|indra/llwindow/lldragdropwin32.cpp": 1,
    "msvc|C6387|indra/llwindow/llwindowwin32.cpp": 2
   }
  }
