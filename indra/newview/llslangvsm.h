@@ -96,7 +96,7 @@ private:
         bool valid            = false;
     };
 
-    S32 allocatePhysicalPage(S32 virtual_page_idx);
+    S32 allocatePhysicalPage(S32 virtual_page_idx, const std::vector<U8>& admitted);
     void freeLightSlot(U32 slot_idx);
     void renderVirtualPage(const PointLightSlot& slot, U32 face, U32 px, U32 py, U32 phys_idx, LLCamera& base_cam, bool pose = false);
 

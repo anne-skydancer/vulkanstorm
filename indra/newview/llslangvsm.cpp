@@ -382,7 +382,7 @@ S32 LLVirtualShadowMaps::shadowViewBaseFor(const LLDrawable* drawable) const
     return static_cast<S32>(it->second * kFacesPerPoint);
 }
 
-S32 LLVirtualShadowMaps::allocatePhysicalPage(S32 virtual_page_idx)
+S32 LLVirtualShadowMaps::allocatePhysicalPage(S32 virtual_page_idx, const std::vector<U8>& admitted)
 {
     // 1. Prefer a free physical page
     S32 lru_idx = -1;
@@ -394,6 +394,7 @@ S32 LLVirtualShadowMaps::allocatePhysicalPage(S32 virtual_page_idx)
             lru_idx = static_cast<S32>(i);
             break;
         }
+        if (admitted[static_cast<U32>(mPhysPages[i].ownerVirtualPage)]) continue;
         if (mPhysPages[i].lastUsedFrame < oldest_frame)
         {
             oldest_frame = mPhysPages[i].lastUsedFrame;
@@ -738,7 +739,10 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
         U8 avatarMask;
         U32 priority;
     };
-    struct PoseFace { U32 slot, face, pages; F32 distance; };
+    struct Demand { U32 vp, request; bool local; F32 weight; };
+    std::vector<Demand> demand;
+    demand.reserve(kScenePages);
+    struct PoseFace { U32 slot, face, pages; F32 weight; };
     std::vector<PoseFace> faces;
     std::vector<PageJob> jobs;
     std::vector<const Caster*> nearby;
@@ -751,6 +755,14 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
         const F32 dist_sq = (s.originAgent - cam_pos).magVecSquared();
         const U32 base_vp = s.slotIndex * kPagesPerPoint;
         const F32 far_clip = llmax(0.55f, s.radius * 1.5f);
+        // Estimate direct light at the avatar using the clustered pass radius
+        // and falloff. Use emitted strength for pages with unknown receivers.
+        const LLVOVolume* volume = s.drawable->getVOVolume();
+        const F32 power = volume ? std::sqrt(volume->getLightLinearColor().magVecSquared()) : 0.f;
+        const F32 falloff = volume ? volume->getLightFalloff(0.5f) : 0.f;
+        const F32 range = std::sqrt((s.originAgent - self_pos).magVecSquared()) / far_clip;
+        const F32 factor = std::clamp((1.f - range) / (1.f + falloff), 0.f, 1.f);
+        const F32 contribution = power * factor * factor;
         llprojectorpool::Aabb bounds{};
         for (int i = 0; i < 3; ++i)
         {
@@ -795,6 +807,9 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
                         }
                     }
                     if (mask & kSelf) pose_pages |= 1u << (py * kPagesPerFaceAxis + px);
+                    const bool local = (mask & kSelf) && contribution > 0.f;
+                    const F32 weight = local ? contribution : power;
+                    demand.push_back({ vp, request, local, weight * (allocated ? 1.1f : 1.f) });
                     const U8 affected = (mask & kOther) | (old ? old->avatarMask : 0);
                     if (!allocated || mVirtualPageDirty[vp] || affected)
                     {
@@ -807,7 +822,7 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
             }
             if (pose_pages)
             {
-                faces.push_back({ s.slotIndex, f, pose_pages, (s.originAgent - self_pos).magVecSquared() });
+                faces.push_back({ s.slotIndex, f, pose_pages, contribution });
             }
         }
     }
@@ -816,6 +831,28 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
     {
         return;
     }
+
+    // Separate residency from the draw queue. A requested clean page also
+    // needs protection. Equal readback timestamps otherwise recycle the same
+    // physical slot repeatedly, even within a single frame.
+    std::vector<U8> admitted(mPageTableCpu.size(), 0u);
+    if (demand.size() > kScenePages)
+    {
+        std::nth_element(demand.begin(), demand.begin() + kScenePages, demand.end(),
+            [](const Demand& a, const Demand& b) {
+                if (a.request != b.request) return a.request > b.request;
+                if (a.local != b.local) return a.local;
+                if (a.weight != b.weight) return a.weight > b.weight;
+                return a.vp < b.vp;
+            });
+        demand.resize(kScenePages);
+    }
+    for (const Demand& page : demand) admitted[page.vp] = 1u;
+    jobs.erase(std::remove_if(jobs.begin(), jobs.end(), [&](const PageJob& job) {
+        if (admitted[job.vp]) return false;
+        mPageWaitFrames[job.vp] = 0u;
+        return true;
+    }), jobs.end());
 
     std::sort(jobs.begin(), jobs.end(), [](const PageJob& a, const PageJob& b) {
         if (a.priority != b.priority) return a.priority > b.priority;
@@ -857,7 +894,7 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
         }
         else
         {
-            phys = allocatePhysicalPage(static_cast<S32>(job.vp));
+            phys = allocatePhysicalPage(static_cast<S32>(job.vp), admitted);
         }
         if (phys < 0)
         {
@@ -876,7 +913,7 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
     // Copy after allocations so a page evicted this frame cannot be reused.
     LLPipeline::sLocalShadowAvatars = &self;
     std::sort(faces.begin(), faces.end(), [](const PoseFace& a, const PoseFace& b) {
-        if (a.distance != b.distance) return a.distance < b.distance;
+        if (a.weight != b.weight) return a.weight > b.weight;
         if (a.slot != b.slot) return a.slot < b.slot;
         return a.face < b.face;
     });
