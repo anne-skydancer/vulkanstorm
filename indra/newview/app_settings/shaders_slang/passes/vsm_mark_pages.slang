@@ -38,7 +38,7 @@ void markViewPage(uint viewIdx, float3 posView)
     {
         return;
     }
-    float4 clip = mul(meta.viewProj, float4(posView, 1.0));
+    float4 clip = vsmClipPosition(meta, posView);
     if (clip.w <= 1.0e-5)
     {
         return;

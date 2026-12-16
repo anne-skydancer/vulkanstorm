@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: 2be4bb3a2773beac0aca999758311e25e7997024127767b6f2f3c516c9cb3d63
+// vkstorm-slang-sha256: bfd3837a8eca12084f5dba208a631189ba23f5ca0e10694fb92ff1a25c9403b3
 layout(row_major) uniform;
 layout(row_major) buffer;
 layout(binding = 8)
@@ -81,7 +81,10 @@ layout(std430, binding = 1) readonly buffer StructuredBuffer_GpuLight_t_0 {
 } bLights_0;
 struct VsmLightMeta_0
 {
-    mat4x4 viewProj_0;
+    vec4 viewProjCol0_0;
+    vec4 viewProjCol1_0;
+    vec4 viewProjCol2_0;
+    vec4 viewProjCol3_0;
     vec4 clipParams_0;
     uint pageTableBase_0;
     uint pagesPerAxis_0;
@@ -367,6 +370,11 @@ LightSample_0 PointLight_evaluate_0(PointLight_0 this_0, SurfaceData_0 surface_1
     return s_0;
 }
 
+vec4 vsmClipPosition_0(VsmLightMeta_0 meta_0, vec3 posView_1)
+{
+    return meta_0.viewProjCol0_0 * posView_1.x + meta_0.viewProjCol1_0 * posView_1.y + meta_0.viewProjCol2_0 * posView_1.z + meta_0.viewProjCol3_0;
+}
+
 float vsmIGN_0(vec2 p_0)
 {
     return fract(52.98291778564453125 * fract(0.06711056083440781 * p_0.x + 0.00583714991807938 * p_0.y));
@@ -400,14 +408,14 @@ in vec2 uv_3;
 
 float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
 {
-    VsmLightMeta_0 meta_0 = bVsmMeta_0._data[uint(_S15)];
-    if((meta_0.pagesPerAxis_0) == 0U)
+    VsmLightMeta_0 meta_1 = bVsmMeta_0._data[uint(_S15)];
+    if((meta_1.pagesPerAxis_0) == 0U)
     {
         return 1.0;
     }
     float ndotl_0 = clamp(dot(_S17, _S18), 0.0, 1.0);
     float sinTheta_0 = sqrt(max(0.0, 1.0 - ndotl_0 * ndotl_0));
-    vec4 clip_0 = (((vec4(_S16 + _S17 * (max(meta_0.clipParams_0.w, 0.00400000018998981) * (0.34999999403953552 + 0.64999997615814209 * sinTheta_0)), 1.0)) * (meta_0.viewProj_0)));
+    vec4 clip_0 = vsmClipPosition_0(meta_1, _S16 + _S17 * (max(meta_1.clipParams_0.w, 0.00400000018998981) * (0.34999999403953552 + 0.64999997615814209 * sinTheta_0)));
     float _S20 = clip_0.w;
     if(_S20 <= 0.00000999999974738)
     {
@@ -444,9 +452,9 @@ float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
     {
         return 1.0;
     }
-    vec2 virtPage_0 = _S21 * float(meta_0.pagesPerAxis_0);
-    uint _S23 = meta_0.pagesPerAxis_0 - 1U;
-    uint pageEntry_0 = bVsmPageTable_0._data[uint(meta_0.pageTableBase_0 + min(uint(floor(virtPage_0.y)), _S23) * meta_0.pagesPerAxis_0 + min(uint(floor(virtPage_0.x)), _S23))];
+    vec2 virtPage_0 = _S21 * float(meta_1.pagesPerAxis_0);
+    uint _S23 = meta_1.pagesPerAxis_0 - 1U;
+    uint pageEntry_0 = bVsmPageTable_0._data[uint(meta_1.pageTableBase_0 + min(uint(floor(virtPage_0.y)), _S23) * meta_1.pagesPerAxis_0 + min(uint(floor(virtPage_0.x)), _S23))];
     if((pageEntry_0 & 2147483648U) == 0U)
     {
         return 1.0;
@@ -456,9 +464,9 @@ float sampleVsmView_0(uint _S15, vec3 _S16, vec3 _S17, vec3 _S18, vec2 _S19)
     vec2 pageMin_0 = pageOrigin_0 + vec2(0.5, 0.5);
     vec2 pageMax_0 = pageOrigin_0 + vec2(127.5, 127.5);
     vec2 centerTexel_0 = clamp(pageOrigin_0 + fract(virtPage_0) * 128.0, pageMin_0, pageMax_0);
-    float _S24 = max(meta_0.clipParams_0.x, 0.00999999977648258);
-    float _S25 = max(meta_0.clipParams_0.y, _S24 + 0.5);
-    float refZ_0 = uvw_0.z - clamp((1.20000004768371582 + 1.5 * sinTheta_0) * (_S24 * _S25 / (_S25 - _S24) / max(_S20 * max(meta_0.clipParams_0.z, 128.0), 0.00100000004749745)), 0.00000999999974738, 0.00249999994412065);
+    float _S24 = max(meta_1.clipParams_0.x, 0.00999999977648258);
+    float _S25 = max(meta_1.clipParams_0.y, _S24 + 0.5);
+    float refZ_0 = uvw_0.z - clamp((1.20000004768371582 + 1.5 * sinTheta_0) * (_S24 * _S25 / (_S25 - _S24) / max(_S20 * max(meta_1.clipParams_0.z, 128.0), 0.00100000004749745)), 0.00000999999974738, 0.00249999994412065);
     float lit_0;
     if(refZ_0 <= ((textureLod((sVsmAtlas_0), (centerTexel_0 * 0.000244140625), (0.0))).x))
     {

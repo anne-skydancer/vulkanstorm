@@ -62,10 +62,22 @@ public struct ClusterCell
 
 public struct VsmLightMeta
 {
-    public float4x4 viewProj;        // view-space -> shadow clip space
+    // Four GLM columns at offsets 0, 16, 32, 48. A nested SSBO matrix can
+    // have a different major order from the generated GLSL buffer default.
+    public float4 viewProjCol0;
+    public float4 viewProjCol1;
+    public float4 viewProjCol2;
+    public float4 viewProjCol3;
     public float4   clipParams;      // x = nearClip, y = farClip, z = virtualRes, w = biasScale
     public uint     pageTableBase;   // base index in VsmPageTableSSBO
     public uint     pagesPerAxis;    // virtualRes / 128
     public uint     flags;           // bit 0 = ortho, bit 1 = hasTransmittance
     public uint     pad0;
 };
+
+// Shared by page requests and shading. Preserve the 96-byte VsmLightMeta ABI.
+public float4 vsmClipPosition(VsmLightMeta meta, float3 posView)
+{
+    return meta.viewProjCol0 * posView.x + meta.viewProjCol1 * posView.y
+         + meta.viewProjCol2 * posView.z + meta.viewProjCol3;
+}

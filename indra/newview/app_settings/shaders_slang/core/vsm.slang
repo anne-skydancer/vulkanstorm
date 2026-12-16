@@ -47,7 +47,7 @@ public float sampleVsmView(uint viewIdx,
     float biasScale = max(meta.clipParams.w, 0.004);
     float3 posOff = posView + normalView * (biasScale * (0.35 + 0.65 * sinTheta));
 
-    float4 clip = mul(meta.viewProj, float4(posOff, 1.0));
+    float4 clip = vsmClipPosition(meta, posOff);
     if (clip.w <= 1.0e-5)
     {
         return 1.0;

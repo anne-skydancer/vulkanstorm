@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: a93a2fd67416108913a8001b365b0abc8f6a939724f7d1409004db9d0d6dea2f
+// vkstorm-slang-sha256: 79c5252fb9fc61b685561e383b622206d93c82621c8eb8f4b706e9e5e161e9c1
 layout(row_major) uniform;
 layout(row_major) buffer;
 struct PerViewUBO_0
@@ -72,7 +72,10 @@ layout(std430, binding = 1) readonly buffer StructuredBuffer_GpuLight_t_0 {
 } bLights_0;
 struct VsmLightMeta_0
 {
-    mat4x4 viewProj_0;
+    vec4 viewProjCol0_0;
+    vec4 viewProjCol1_0;
+    vec4 viewProjCol2_0;
+    vec4 viewProjCol3_0;
     vec4 clipParams_0;
     uint pageTableBase_0;
     uint pagesPerAxis_0;
@@ -148,14 +151,19 @@ int pickCubeFace_0(vec3 d_0)
     return _S5;
 }
 
-void markViewPage_0(uint viewIdx_0, vec3 posView_0)
+vec4 vsmClipPosition_0(VsmLightMeta_0 meta_0, vec3 posView_0)
 {
-    VsmLightMeta_0 meta_0 = bVsmMeta_0._data[uint(viewIdx_0)];
-    if((meta_0.pagesPerAxis_0) == 0U)
+    return meta_0.viewProjCol0_0 * posView_0.x + meta_0.viewProjCol1_0 * posView_0.y + meta_0.viewProjCol2_0 * posView_0.z + meta_0.viewProjCol3_0;
+}
+
+void markViewPage_0(uint viewIdx_0, vec3 posView_1)
+{
+    VsmLightMeta_0 meta_1 = bVsmMeta_0._data[uint(viewIdx_0)];
+    if((meta_1.pagesPerAxis_0) == 0U)
     {
         return;
     }
-    vec4 clip_0 = (((vec4(posView_0, 1.0)) * (meta_0.viewProj_0)));
+    vec4 clip_0 = vsmClipPosition_0(meta_1, posView_1);
     float _S6 = clip_0.w;
     if(_S6 <= 0.00000999999974738)
     {
@@ -192,9 +200,9 @@ void markViewPage_0(uint viewIdx_0, vec3 posView_0)
     {
         return;
     }
-    float pagesF_0 = float(meta_0.pagesPerAxis_0);
-    uint _S9 = meta_0.pagesPerAxis_0 - 1U;
-    uint _S10 = atomicOr(bVsmPageReq_0._data[uint(meta_0.pageTableBase_0 + min(uint(floor(uvw_0.y * pagesF_0)), _S9) * meta_0.pagesPerAxis_0 + min(uint(floor(uvw_0.x * pagesF_0)), _S9))], 1U);
+    float pagesF_0 = float(meta_1.pagesPerAxis_0);
+    uint _S9 = meta_1.pagesPerAxis_0 - 1U;
+    uint _S10 = atomicOr(bVsmPageReq_0._data[uint(meta_1.pageTableBase_0 + min(uint(floor(uvw_0.y * pagesF_0)), _S9) * meta_1.pagesPerAxis_0 + min(uint(floor(uvw_0.x * pagesF_0)), _S9))], 1U);
     return;
 }
 
@@ -221,8 +229,8 @@ void main()
     {
         return;
     }
-    vec3 posView_1 = reconstructViewPos_0(uView_0.invProjMatrix_0, uv_2, depth_1);
-    ClusterCell_0 _S12 = bClusterGrid_0._data[uint(computeClusterIndex_0(uv_2, posView_1.z))];
+    vec3 posView_2 = reconstructViewPos_0(uView_0.invProjMatrix_0, uv_2, depth_1);
+    ClusterCell_0 _S12 = bClusterGrid_0._data[uint(computeClusterIndex_0(uv_2, posView_2.z))];
     uint i_0 = 0U;
     for(;;)
     {
@@ -247,7 +255,7 @@ void main()
             i_0 = i_0 + 1U;
             continue;
         }
-        vec3 toLight_0 = gpuLight_0.posViewRadius_0.xyz - posView_1;
+        vec3 toLight_0 = gpuLight_0.posViewRadius_0.xyz - posView_2;
         float radius_0 = gpuLight_0.posViewRadius_0.w;
         if((dot(toLight_0, toLight_0)) >= (radius_0 * radius_0))
         {
@@ -265,7 +273,7 @@ void main()
         }
         if(_S13)
         {
-            markViewPage_0(uint(gpuLight_0.shadowViewBase_0) + uint(pickCubeFace_0((((vec4(- toLight_0, 0.0)) * (uView_0.viewToWorld_0))).xyz)), posView_1);
+            markViewPage_0(uint(gpuLight_0.shadowViewBase_0) + uint(pickCubeFace_0((((vec4(- toLight_0, 0.0)) * (uView_0.viewToWorld_0))).xyz)), posView_2);
         }
         else
         {
@@ -279,7 +287,7 @@ void main()
                 {
                     break;
                 }
-                markViewPage_0(uint(gpuLight_0.shadowViewBase_0 + f_0), posView_1);
+                markViewPage_0(uint(gpuLight_0.shadowViewBase_0 + f_0), posView_2);
                 f_0 = f_0 + 1;
             }
         }

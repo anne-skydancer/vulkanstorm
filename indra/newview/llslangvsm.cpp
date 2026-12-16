@@ -461,9 +461,13 @@ void LLVirtualShadowMaps::renderVirtualPage(const PointLightSlot& slot,
         }
 
         set_current_modelview(view);
-        set_current_projection(proj);
+        // Cull spatial groups & avatars with the full 90-degree cube-face frustum so rigged
+        // meshes whose bounding boxes straddle a 1/4-face page edge are never falsely culled;
+        // GPU rasterization still uses the exact (px, py) sub-frustum `proj`.
+        const glm::mat4 face_proj = glm::frustum(-near_clip, near_clip, -near_clip, near_clip, near_clip, far_clip);
+        set_current_projection(face_proj);
         set_last_modelview(view);
-        set_last_projection(proj);
+        set_last_projection(face_proj);
 
         LLCamera shadow_cam = base_cam;
         shadow_cam.setNear(near_clip);
@@ -471,6 +475,9 @@ void LLVirtualShadowMaps::renderVirtualPage(const PointLightSlot& slot,
         shadow_cam.setOrigin(slot.originAgent);
         shadow_cam.setAxes(face_look, -face_r, face_u);
         LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
+
+        set_current_projection(proj);
+        set_last_projection(proj);
 
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
@@ -803,11 +810,13 @@ void LLVirtualShadowMaps::update(LLCamera& camera)
     U32 rendered = 0;
     for (const PageJob& job : jobs)
     {
-        if (rendered >= kMaxPagesPerFrame)
+        const U32 max_pages = job.unallocated ? 32u : kMaxPagesPerFrame;
+        const F32 budget_ms = job.unallocated ? 6.0f : kPageBudgetMs;
+        if (rendered >= max_pages)
         {
             break;
         }
-        if (rendered > 0u && (LLTimer::getTotalSeconds() - start_sec) * 1000.0 >= kPageBudgetMs)
+        if (rendered > 0u && (LLTimer::getTotalSeconds() - start_sec) * 1000.0 >= budget_ms)
         {
             break;
         }
@@ -906,11 +915,12 @@ void LLVirtualShadowMaps::markVisiblePages(LLRenderTarget* gbuf, S32 vp_w, S32 v
         return;
     }
 
-    // Clear GPU request mask to 0
+    // Clear GPU request mask to 0 and synchronize before compute shader InterlockedOr writes
     const U32 zero = 0u;
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, mPageReqSSBO);
     glClearBufferData(GL_SHADER_STORAGE_BUFFER, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, &zero);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
 
     // Bind G-buffer depth on unit 8 and dispatch half-res 8x8 compute
     gGL.getTexUnit(8)->bind(gbuf, true);
@@ -931,6 +941,7 @@ void LLVirtualShadowMaps::markVisiblePages(LLRenderTarget* gbuf, S32 vp_w, S32 v
                             static_cast<GLsizeiptr>(sizeof(U32) * vkstorm::slang::kVsmMaxVirtualPages));
         glBindBuffer(GL_COPY_READ_BUFFER, 0);
         glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+        glMemoryBarrier(GL_CLIENT_MAPPED_BUFFER_BARRIER_BIT);
         mReadbackFences[rb] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         mReadbackWrite = (rb + 1u) % kRingFrames;
     }
