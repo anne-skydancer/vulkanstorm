@@ -448,9 +448,17 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     float r = max(rs.x, rs.y);
     bool edge = any(lessThan(tc - r, vec2(1.0))) || any(greaterThan(tc + r, res - 2.0));
     mat2 rot = stSpotRot();
-    float z_sum = 0.0; // bilinearly weighted average blocker depth: smooth penumbra without 12-tap max scalloping
-    float w_blk = 0.0;
-    float w_tot = 0.0;
+    // Evaluate the exact receiver center before the early-out shortcuts so small opaque casters
+    // (1-3 shadow-map texels wide) and tiny openings in solid screens are never skipped by the outer ring.
+    vec4 ref_c;
+    vec2 f_c;
+    vec4 z_c = stSpotQuadTile(tile, c.xy, c, g, z_bias, rp_max, edge, ref_c, f_c);
+    vec4 bw_c = vec4((1.0 - f_c.x) * f_c.y, f_c.x * f_c.y, f_c.x * (1.0 - f_c.y), (1.0 - f_c.x) * (1.0 - f_c.y));
+    vec4 blk_c = vec4(lessThan(z_c, ref_c));
+    float w_c = dot(blk_c, bw_c);
+    float z_sum = dot(blk_c * bw_c, z_c); // bilinearly weighted average blocker depth: smooth penumbra without 12-tap max scalloping
+    float w_blk = w_c;
+    float w_tot = 1.0;
     vec2 inv_rs = rs / res;
     for (int k = 0; k < ST_SPOT_SEARCH; ++k)
     {
@@ -476,12 +484,6 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     // Prevent a farther-from-receiver blocker (e.g. a leaf closer to the light) in the outer search
     // disc from dragging z_avg down and exploding the PCF radius when the pixel is already occluded
     // by a closer-to-receiver blocker (pillar/wall), which otherwise leaks a 1-2 px bright outline.
-    vec4 ref_c;
-    vec2 f_c;
-    vec4 z_c = stSpotQuadTile(tile, c.xy, c, g, z_bias, rp_max, edge, ref_c, f_c);
-    vec4 bw_c = vec4((1.0 - f_c.x) * f_c.y, f_c.x * f_c.y, f_c.x * (1.0 - f_c.y), (1.0 - f_c.x) * (1.0 - f_c.y));
-    vec4 blk_c = vec4(lessThan(z_c, ref_c));
-    float w_c = dot(blk_c, bw_c);
     if (w_c > 0.25)
     {
         z_avg = max(z_avg, dot(blk_c * bw_c, z_c) / w_c);

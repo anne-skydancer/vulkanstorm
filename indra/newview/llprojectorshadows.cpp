@@ -719,18 +719,29 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     {
         consider(drawable, point_kept < kMaxShadowPointLights);
     }
-    // everything not seen is out: free its tiles (the buddy blocks merge back)
-    std::vector<std::pair<U32, const LLDrawable*>> gone;
-    for (const auto& entry : mRecords)
+    // everything not seen is out: free obsolete face tiles individually so editing a wide projector's
+    // aspect/FOV drops only the unneeded side faces instead of wiping the entire lamp.
+    std::vector<std::pair<U32, const LLDrawable*>> touched_lamps;
+    for (auto it = mRecords.begin(); it != mRecords.end(); )
     {
-        if (!entry.second.seen)
+        if (!it->second.seen)
         {
-            gone.emplace_back(entry.second.lamp, entry.second.drawable.get());
+            touched_lamps.emplace_back(it->second.lamp, it->second.drawable.get());
+            auto dead = it++;
+            dropRecord(dead);
+        }
+        else
+        {
+            ++it;
         }
     }
-    for (const auto& lamp : gone)
+    for (const auto& lamp : touched_lamps)
     {
-        dropLamp(lamp.first, lamp.second);
+        auto rem = mRecords.lower_bound(lamp.first << 4);
+        if (rem == mRecords.end() || (rem->first >> 4) != lamp.first)
+        {
+            mKeyOf.erase(lamp.second);
+        }
     }
 }
 
@@ -1072,7 +1083,9 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
         LLPipeline::RenderSpotLight = rec.drawable;
-        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/true, /*has_trans=*/mTransAtlasS != 0);
+        // Match Legacy (pipeline.cpp): depth_clamp=false so concentric lamp shades between the projector's
+        // virtual apex and near_clip are clipped instead of clamped to z=0 and sealing shut the fixture's light.
+        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/mTransAtlasS != 0);
         LLPipeline::RenderSpotLight = nullptr;
         gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
     }
@@ -1287,7 +1300,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
         LLPipeline::RenderSpotLight = rec.drawable;
-        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/true, /*has_trans=*/false);
+        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/false);
         LLPipeline::RenderSpotLight = nullptr;
         gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
     }

@@ -221,7 +221,7 @@ void main()
 
                 amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
 #if defined(PROJECTOR_SHADOW_POOL)
-                vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * smoothstep(vec2(1.0), vec2(0.85), proj_tc.xy);
+                vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
                 final_color += amb_rgb * (shadow * amb_edge.x * amb_edge.y) * pbr_brdf; // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette
 #else
                 final_color += amb_rgb * pbr_brdf;
@@ -260,7 +260,7 @@ void main()
             amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy );
 #if defined(PROJECTOR_SHADOW_POOL)
             // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette so hooded lamps do not leave a hard floor seam
-            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * smoothstep(vec2(1.0), vec2(0.85), proj_tc.xy);
+            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
             final_color += diffuse.rgb * amb_rgb * (shadow * amb_edge.x * amb_edge.y) * max(dot(-normalize(lv), n), 0.0);
 #else
             final_color += diffuse.rgb * amb_rgb * max(dot(-normalize(lv), n), 0.0);
