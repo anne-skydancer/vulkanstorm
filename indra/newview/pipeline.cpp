@@ -7813,7 +7813,7 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
         LLGLDisable cull(GL_CULL_FACE); // single-sided sheer curtains and frosted lamp shades attenuate from both sides
         LLGLEnable blend(GL_BLEND);
         glBlendEquationSeparate(GL_FUNC_ADD, GL_MIN);
-        glBlendFuncSeparate(GL_ZERO, GL_SRC_COLOR, GL_ONE, GL_ONE);
+        gGL.blendFunc(LLRender::BF_ZERO, LLRender::BF_SOURCE_COLOR, LLRender::BF_ONE, LLRender::BF_ONE); // through the cache; only the equation is raw
 
         lastAvatar = nullptr;
         lastMeshId = 0;
@@ -7869,7 +7869,7 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
 
         gGL.flush();
         glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gGL.setSceneBlendType(LLRender::BT_ALPHA); // restore through the cache (it holds the tint function set above)
         gGL.setColorMask(false, false);
     }
     // </Vulkanstorm>
