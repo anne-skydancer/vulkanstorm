@@ -2237,6 +2237,13 @@ inline double cellSizeRequest(const float lamp_origin[3], const float lamp_fwd[3
     return cellWanted(tan_w, w_ref, dist, guard);
 }
 
+// The cap on a point lamp's face size (texels) from the camera's distance to the lamp: 512 within 12 m, 256 within 28 m, 128 beyond.
+// The same for all six faces of a lamp: no view direction is an input.
+inline double pointFaceCap(float lamp_dist)
+{
+    return lamp_dist <= 12.f ? 512.0 : (lamp_dist <= 28.f ? 256.0 : 128.0);
+}
+
 // the size a request becomes: a power of two within [kMinTile, kMaxBase]
 inline uint32_t clampTile(double wanted)
 {

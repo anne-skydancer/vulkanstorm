@@ -1701,12 +1701,11 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.volumePose = rec.curPose;
                 rec.volumeValid = true;
             }
-            // Frustum-weighted sizing: on-screen cube faces keep full lamp_dist resolution (1024-2048 for projectors),
-            // while off-frustum cube faces step down (128-256) so they never starve visible indoor shadows.
-            // Point-light cubemaps scale smoothly with distance (128 far/off-frustum -> 256 mid -> 512 near)
-            // so shadows exist from afar without hard pop-in and sharpen naturally as you approach.
+            // Sizing follows the camera's position only, never its direction: all faces of a lamp get the same
+            // distance and the same cap. Point-light cubemaps scale with distance (128 far -> 256 mid -> 512 near).
+            // The frustum test below only tells the scheduler whether the face is in view (own-avatar priority).
             rec.cellDist = pyramidDistance(rec.core, cam_point);
-            F32 face_dist = lamp_dist;
+            const F32 face_dist = lamp_dist;
             bool in_frustum = true;
             if (rec.grid.cells())
             {
@@ -1717,18 +1716,13 @@ void LLProjectorShadows::update(LLCamera& camera)
                                 0.5f * (rec.core.bounds.hi[1] - rec.core.bounds.lo[1]),
                                 0.5f * (rec.core.bounds.hi[2] - rec.core.bounds.lo[2]));
                 in_frustum = (camera.AABBInFrustumNoFarClip(fcenter, fext) != 0);
-                if (!in_frustum)
-                {
-                    face_dist = lamp_dist + 18.f;
-                }
             }
             rec.inFrustum = in_frustum;
             const double lamp_w_ref = std::min(1.5 * double(g.radius), kRefMaxM);
             double wanted_sz = cellWanted(lamp_tan_w, lamp_w_ref, double(face_dist), rec.grid.guard());
             if (g.isPoint)
             {
-                const double pt_cap = !in_frustum ? 128.0
-                                    : (lamp_dist <= 12.f ? 512.0 : (lamp_dist <= 28.f ? 256.0 : 128.0));
+                const double pt_cap = pointFaceCap(lamp_dist);
                 wanted_sz = std::min(wanted_sz, pt_cap);
             }
             rec.hyst.update(wanted_sz, now_s);

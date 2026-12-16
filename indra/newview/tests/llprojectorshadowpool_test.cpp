@@ -3140,6 +3140,10 @@ void testCellSizing()
     check(std::fabs(cellRefDepth(8.0, -5.0, 0.1, 12.0) - (0.1 + kSlackM)) < 1e-12, "w_ref: a camera behind the lamp counts at its near plane");
     check(cellRefDepth(1.0, 0.9, 0.1, 12.0) == 1.5, "w_ref: 1.5 radius for a small lamp");
 
+    // a point lamp's face cap depends on the camera's distance to the lamp alone: the same for every face and every view direction
+    check(pointFaceCap(0.f) == 512.0 && pointFaceCap(12.f) == 512.0 && pointFaceCap(12.5f) == 256.0 && pointFaceCap(28.f) == 256.0 &&
+          pointFaceCap(28.5f) == 128.0 && pointFaceCap(500.f) == 128.0, "point face cap: 512 / 256 / 128 by distance only");
+
     // hysteresis: the first request sets the size; +-0.7 octave around it changes nothing; a larger request must hold for kHoldSeconds
     SizeHysteresis h;
     check(h.size() == 0, "no size yet");
