@@ -294,7 +294,7 @@ public:
     void renderObjects(U32 type, bool texture = true, bool batch_texture = false, bool rigged = false);
     void renderGLTFObjects(U32 type, bool texture = true, bool rigged = false);
 
-    void renderAlphaObjects(bool rigged = false, bool has_trans = false);
+    void renderAlphaObjects(bool rigged = false);
     void renderFocusPoint(); // <FS:Beq/> FIRE-32023 Add focus point rendering
     void renderMaskedObjects(U32 type, bool texture = true, bool batch_texture = false, bool rigged = false);
     void renderFullbrightMaskedObjects(U32 type, bool texture = true, bool batch_texture = false, bool rigged = false);
@@ -360,23 +360,12 @@ public:
     void postDeferredGammaCorrect(LLRenderTarget* screen_target);
 
     void generateSunShadow(LLCamera& camera);
-    // <Vulkanstorm> shadow method: the Legacy (Firestorm 7.2.5) and Stochastic (stable) sun cascades; only
-    // generateSunShadow calls these
-    bool computeSunSplitsLegacy(LLCamera& camera, const LLVector3& lightDir, const glm::mat4& saved_view,
-        bool skip_avatar_update, LLVector3& out_up, F32& out_near_clip);
-    void generateSunCascadesLegacy(LLCamera& camera, const LLVector3& lightDir, const LLVector3& up, const F32 (&dist)[5],
-        const LLPlane& shadow_near_clip, const glm::mat4& saved_view, const glm::mat4& saved_proj, const glm::mat4& inv_view,
-        glm::mat4 (&view)[6], glm::mat4 (&proj)[6]);
-    void generateSunCascadesStable(LLCamera& camera, const LLVector3& lightDir, const LLVector3& up, const F32 (&dist)[5],
-        const LLPlane& shadow_near_clip, const glm::mat4& saved_view, const glm::mat4& saved_proj, const glm::mat4& inv_view,
-        glm::mat4 (&view)[6], glm::mat4 (&proj)[6]);
-    // </Vulkanstorm>
     LLRenderTarget* getSunShadowTarget(U32 i);
     LLRenderTarget* getSpotShadowTarget(U32 i);
 
     void renderHighlight(const LLViewerObject* obj, F32 fade);
 
-    void renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& camera, LLCullResult& result, bool depth_clamp, bool has_trans = false);
+    void renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& camera, LLCullResult& result, bool depth_clamp);
     void renderSelectedFaces(const LLColor4& color);
     void renderHighlights();
     bool renderVignette(LLRenderTarget* src, LLRenderTarget* dst);
@@ -458,16 +447,6 @@ public:
     // the frame in the masks' seeds: 0 (a fixed field) unless the temporal accumulation runs
     U32  getAlphaStochasticFrame() const { return mAlphaSTHistory.seedFrame(); }
     // </Vulkanstorm>
-
-    // <Vulkanstorm> the Stochastic shadow method's temporal accumulation (the stochastic engine's history)
-    F32  getShadowLightSize() const;               // L = 2 tan(half angle) of the sun or moon, times RenderShadowLightSize
-    bool beginShadowStochastic();                  // once a frame in the lighting pass: the history made or freed, the frame begun; true: the sun pass writes raw rays
-    void releaseShadowStochasticHistory();
-    void resolveShadowStochastic(LLRenderTarget& raw, LLRenderTarget& light_map); // raw rays + last frame -> the light map, and the next history
-    void composeShadowStochastic(LLRenderTarget& raw, U32 resolved, F32 scale, LLRenderTarget& light_map); // the light map from a resolved or summed colour
-    // </Vulkanstorm>
-
-    // </FS>
 
     void setRenderTypeMask(U32 type, ...);
     // This is equivalent to 'setRenderTypeMask'
@@ -560,7 +539,6 @@ private:
     void hideDrawable( LLDrawable *pDrawable );
     void unhideDrawable( LLDrawable *pDrawable );
     void skipRenderingShadows();
-    bool mDirectionalShadowsDarkCleared = false; // <Vulkanstorm/> the cascade maps were cleared when the dark gate closed (main thread)
 
     // <FS:Ansariel> Reset VB during TP
     void initDeferredVB();
@@ -848,23 +826,6 @@ public:
     F64 mAlphaSTRetryInterval = 0.0;    // seconds between the retries of a failed allocation (0: none pending)
     F64 mAlphaSTRetryTime = 0.0;
     // </Vulkanstorm>
-
-    // <Vulkanstorm> the Stochastic shadow method's history: r sun, g linear view depth, b and a the projector
-    // slots, two full-size RGBA16F colours, counted in the texture memory; and what the resolve compares
-    // with last frame to tell a light that changed (its channel then takes this frame's rays alone)
-    LLStochasticHistory mShadowSTHistory{ GL_RGBA16F, 1.f / 8.f };
-    mutable F32 mShadowLightSize = 0.f;              // getShadowLightSize(), computed once a frame
-    mutable U32 mShadowLightSizeFrame = 0xffffffffu;
-    U32 mShadowSTFailedWidth = 0;       // the size whose allocation failed (logged once; tried again at another size)
-    U32 mShadowSTFailedHeight = 0;
-    bool mShadowSTLightKnown = false;
-    LLVector3 mShadowSTLightDir;        // the primary light's direction, world frame
-    const LLDrawable* mShadowSTSpot[2] = { nullptr, nullptr };   // identity only, never dereferenced
-    LLVector3 mShadowSTSpotPos[2];
-    LLQuaternion mShadowSTSpotRot[2];
-    // </Vulkanstorm>
-
-    // </FS>
 
     // exposure map for getting average color in scene
     LLRenderTarget          mLuminanceMap;
@@ -1242,8 +1203,6 @@ public:
     static F32 CameraFieldOfView;
     static F32 RenderShadowNoise;
     static F32 RenderShadowBlurSize;
-    static U32 RenderShadowMethod;         // <Vulkanstorm/> shadow method: 0 Legacy, 2 Stochastic
-    static F32 RenderShadowLightSize;      // <Vulkanstorm/> light size multiplier (Stochastic)
     static F32 RenderSSAOScale;
     static U32 RenderSSAOMaxScale;
     static F32 RenderSSAOFactor;

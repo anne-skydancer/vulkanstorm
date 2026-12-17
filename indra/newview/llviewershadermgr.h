@@ -224,10 +224,6 @@ extern LLGLSLShader         gAlphaStochasticResolveProgram; // the temporal accu
 extern LLGLSLShader         gAlphaStochasticCurrentProgram; // the measuring pass: the samples averaged, the grain and the depths
 extern bool                 gAlphaStochasticShadersReady;
 // </Vulkanstorm>
-// <Vulkanstorm> the Stochastic shadow method's temporal resolve and the light map made of it; built with the method
-extern LLGLSLShader         gShadowStochasticResolveProgram;
-extern LLGLSLShader         gShadowStochasticComposeProgram;
-// </Vulkanstorm>
 
 // Deferred rendering shaders
 extern LLGLSLShader         gDeferredImpostorProgram;
@@ -254,10 +250,8 @@ extern LLGLSLShader         gDeferredSoftenProgram;
 extern LLGLSLShader         gDeferredShadowProgram;
 extern LLGLSLShader         gDeferredShadowCubeProgram;
 extern LLGLSLShader         gDeferredShadowAlphaMaskProgram;
-extern LLGLSLShader         gDeferredShadowAlphaTransProgram;
 extern LLGLSLShader         gDeferredShadowGLTFAlphaMaskProgram;
 extern LLGLSLShader         gDeferredShadowGLTFAlphaBlendProgram;
-extern LLGLSLShader         gDeferredShadowGLTFAlphaTransProgram;
 extern LLGLSLShader         gDeferredShadowFullbrightAlphaMaskProgram;
 extern LLGLSLShader         gDeferredPostProgram;
 extern LLGLSLShader         gDeferredCoFProgram;

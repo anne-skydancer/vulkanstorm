@@ -214,7 +214,6 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
     // coverage mask; the fragment resolve program (STOCH_RESOLVE, the default path on every device) takes the
     // engine's resolve. (The compute resolve lists stochasticResolveUtilF.glsl among its own shader files.)
     // STOCH_SAMPLE: any producer's program that uses the engine's sampling (ALPHA_STOCHASTIC implies it).
-    // The shadows' rays have their own noise (shadowStochasticUtil.glsl) and do not.
     const bool alpha_stochastic = shader->mDefines.count("ALPHA_STOCHASTIC") > 0;
     if ((alpha_stochastic || shader->mDefines.count("STOCH_SAMPLE")) &&
         !shader->attachFragmentObject(STOCH_SAMPLE_OBJECT))
@@ -282,24 +281,10 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
 
     if (features->hasShadows)
     {
-        // <Vulkanstorm> with the Stochastic method (its util exists only then) every program takes that util
-        // and the method-neutral block built next to it; Legacy takes the stock shadowUtil.glsl
-        if (mFragmentShaderObjects.count(STOCHASTIC_SHADOW_UTIL))
+        if (!shader->attachFragmentObject("deferred/shadowUtil.glsl"))
         {
-            const char* common = shader->mDefines.count("STOCHASTIC_SHADOW_SUN") ? STOCHASTIC_SHADOW_COMMON_DEPTH_KEY : STOCHASTIC_SHADOW_COMMON_KEY;
-            if (!shader->attachFragmentObject(common) || !shader->attachFragmentObject(STOCHASTIC_SHADOW_UTIL))
-            {
-                return false;
-            }
+            return false;
         }
-        else
-        {
-            if (!shader->attachFragmentObject("deferred/shadowUtil.glsl"))
-            {
-                return false;
-            }
-        }
-        // </Vulkanstorm>
     }
 
     if (features->hasReflectionProbes)
@@ -1381,10 +1366,8 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("depth_cutoff");
     mReservedUniforms.push_back("norm_cutoff");
     mReservedUniforms.push_back("shadow_target_width");
-    mReservedUniforms.push_back("shadow_light_size"); // <Vulkanstorm/> light size (Stochastic)
-    mReservedUniforms.push_back("shadow_solid_alpha"); // <Vulkanstorm/> solid-caster alpha threshold (Stochastic)
 
-    llassert(mReservedUniforms.size() == LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA + 1);
+    llassert(mReservedUniforms.size() == LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH + 1);
 
     mReservedUniforms.push_back("iterationCount");
     mReservedUniforms.push_back("rayStep");
@@ -1603,14 +1586,6 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("moon_halo_weight");
     // </Vulkanstorm>
 
-    // <Vulkanstorm> the Stochastic shadow method's temporal resolve
-    mReservedUniforms.push_back("shadow_st_raw");
-    mReservedUniforms.push_back("shadow_st_history");
-    mReservedUniforms.push_back("shadow_st_resolved");
-    mReservedUniforms.push_back("shadow_tile_origin");
-    mReservedUniforms.push_back("shadow_local_alpha_cutoff");
-    // </Vulkanstorm>
-
     // <Vulkanstorm> the volumetric clouds' textures (stage L7)
     mReservedUniforms.push_back("cloud_vol_base");
     mReservedUniforms.push_back("cloud_vol_erosion");
@@ -1625,11 +1600,6 @@ void LLShaderMgr::initAttribsAndUniforms()
     mReservedUniforms.push_back("at_filter_b");
     mReservedUniforms.push_back("at_cast_light");
     mReservedUniforms.push_back("at_view_to_world");
-    // </Vulkanstorm>
-
-    // <Vulkanstorm> tinted translucent shadows (stained glass & sheer fabrics)
-    mReservedUniforms.push_back("shadowTransMap0");
-    mReservedUniforms.push_back("shadowTransMap1");
     // </Vulkanstorm>
 
     llassert(mReservedUniforms.size() == END_RESERVED_UNIFORMS);
