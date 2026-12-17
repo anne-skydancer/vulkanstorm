@@ -142,7 +142,8 @@ struct Lcg
 
 // The release text leaves the weights of vertices that a short or malformed Weights blob does not reach unwritten
 // (allocateWeights does not clear them); the tree gives them a fixed value (a named fix, asserted in the test on the tree
-// alone). The mesh cases with such blobs compare only the lanes the blob reaches: -1 compares all.
+// alone). The mesh cases with such blobs do not compare the weights (0): unpacking ends with cacheOptimize, which reorders
+// the vertices, so the unwritten lanes do not stay behind the reached ones. -1 compares all.
 inline S32& weight_limit()
 {
     static S32 limit = -1;
@@ -1344,7 +1345,7 @@ inline void corpus_meshes(Recs& out)
                         continue;
                     }
                     LLSD mdl = LLSD::emptyArray();
-                    mdl.append(mesh_face(rng, verts, (nt & 1) != 0, (nt & 2) != 0, weights, index_mode, (verts / 3) * 3 ? (verts / 3) * 3 : 3));
+                    mdl.append(mesh_face(rng, verts, (nt & 1) != 0, (nt & 2) != 0, weights, index_mode, verts >= 3 ? (verts / 3) * 3 : 3));
                     if (verts < 1000)
                     {
                         mdl.append(mesh_face(rng, verts / 2 + 3, true, true, weights == 1 ? 1 : 0, 1, 12));
@@ -1352,7 +1353,7 @@ inline void corpus_meshes(Recs& out)
                     Rec r;
                     r.mName = "mesh/" + std::to_string(n++) + "/v" + std::to_string(verts) + "/nt" + std::to_string(nt) + "/w"
                               + std::to_string(weights) + "/i" + std::to_string(index_mode);
-                    weight_limit() = weights < 2 ? -1 : weights_reached(mdl[0]["Weights"].asBinary(), static_cast<S32>(verts));
+                    weight_limit() = (weights < 2 || weights_reached(mdl[0]["Weights"].asBinary(), static_cast<S32>(verts)) >= static_cast<S32>(verts)) ? -1 : 0;
                     unpack_case(r, mdl, verts <= 1001);
                     weight_limit() = -1;
                     out.push_back(std::move(r));
@@ -1419,7 +1420,7 @@ inline void corpus_meshes(Recs& out)
             mdl.append(f);
             Rec r;
             r.mName = "mesh/weights/" + std::to_string(n++);
-            weight_limit() = weights_reached(blob, 2);
+            weight_limit() = weights_reached(blob, 2) >= 2 ? -1 : 0;
             unpack_case(r, mdl, false);
             weight_limit() = -1;
             out.push_back(std::move(r));
