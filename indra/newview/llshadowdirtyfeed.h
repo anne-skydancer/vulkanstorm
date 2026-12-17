@@ -93,7 +93,7 @@ public:
     // ---- the hooks ----
     // A drawable's extents changed hands: added to or removed from a partition, moved, or rebuilt. Skips what is not a fixed
     // caster (avatars, attachments, animesh, HUD, flexi, client-spun, render types that cast no lamp shadow) and, while it is
-    // moving (a root already in the mover list, or one whose object carries LLXform::MOVED), a linkset that is not a lamp's own: that one goes to the
+    // moving (a root already in the mover list, or one whose hook's object or root carries LLXform::MOVED), a linkset that is not a lamp's own: that one goes to the
     // mover boxes. Anything else is a fixed caster: its changes push. The edge where a linkset becomes a mover pushes its extents once
     // as Cause::Mover (the ghost of its old shadow); the one where it has rested pushes them as an edit.
     static void noteDrawable(LLDrawable* drawable, Cause cause);
