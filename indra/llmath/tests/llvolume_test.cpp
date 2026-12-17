@@ -163,6 +163,9 @@ namespace tut
         const LLVector4a min0 = f0.mExtents[0];
         const LLVector4a max0 = f0.mExtents[1];
         const LLVector3 scale0 = f0.mNormalizedScale;
+        const LLVector2 tc_min0 = f0.mTexCoordExtents[0];
+        const LLVector2 tc_max0 = f0.mTexCoordExtents[1];
+        ensure("the decoded face has texcoord extents", tc_max0.mV[0] > tc_min0.mV[0] && tc_max0.mV[1] > tc_min0.mV[1]);
 
         LLPointer<LLVolume> dst = new LLVolume(params, 1.f);
         dst->moveVolumeFaces(src);
@@ -180,6 +183,9 @@ namespace tut
         ensure("extents min kept", m0.mExtents[0].equals3(min0, 0.f));
         ensure("extents max kept", m0.mExtents[1].equals3(max0, 0.f));
         ensure("normalized scale kept", m0.mNormalizedScale == scale0);
+        // copyVolumeFaces (LLVolumeFace::operator=) leaves these at zero; LLFace::mTexExtents reads them
+        ensure("texcoord extents min kept", m0.mTexCoordExtents[0] == tc_min0);
+        ensure("texcoord extents max kept", m0.mTexCoordExtents[1] == tc_max0);
 
         // the source can go away without touching what was moved
         src = nullptr;
