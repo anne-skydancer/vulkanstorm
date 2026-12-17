@@ -122,6 +122,12 @@ if (LL_TESTS)
   LL_ADD_INTEGRATION_TEST(llbbox llbbox.cpp "${test_libs}")
   LL_ADD_INTEGRATION_TEST(llquaternion llquaternion.cpp "${test_libs}")
   LL_ADD_INTEGRATION_TEST(llvolume "" "${test_libs}")
+  # Differential test: the tree's llvolume against vkstorm-release's, bit for bit. llvolume_ref is the same corpus run
+  # against tests/llvolume_ref (a verbatim copy of release's llvolume.cpp/.h); llvolume_diff starts it and compares.
+  LL_ADD_INTEGRATION_TEST(llvolume_ref "${CMAKE_CURRENT_SOURCE_DIR}/tests/llvolume_ref/llvolume.cpp" "${test_libs}")
+  target_include_directories(INTEGRATION_TEST_llvolume_ref BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests/llvolume_ref)
+  LL_ADD_INTEGRATION_TEST(llvolume_diff "" "${test_libs}")
+  add_dependencies(INTEGRATION_TEST_llvolume_diff INTEGRATION_TEST_llvolume_ref)
   LL_ADD_INTEGRATION_TEST(mathmisc "" "${test_libs}")
   LL_ADD_INTEGRATION_TEST(m3math "" "${test_libs}")
   LL_ADD_INTEGRATION_TEST(v3dmath v3dmath.cpp "${test_libs}")
