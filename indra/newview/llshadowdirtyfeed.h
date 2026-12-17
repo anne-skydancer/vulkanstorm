@@ -37,7 +37,7 @@ class LLVector4a;
 // tile or face keys). Nothing here knows about projectors.
 //
 // The mover rule lives here too (stage S-1): a linkset whose root moved within llprojectorpool::kMoverRestSeconds is a mover (the
-// viewer's isActive() only says "moved once, ever"; it never demotes a drawable). A mover is not a fixed caster: the live layer
+// viewer's isActive() only says "moved once, ever"; it never demotes a drawable, so it is not used). A mover is not a fixed caster: the live layer
 // draws it, and the boxes where it moved this frame are handed out beside the dirty boxes (moverBoxes). When it has rested, its
 // extents push once and the fixed layer draws it again.
 //
@@ -93,7 +93,7 @@ public:
     // ---- the hooks ----
     // A drawable's extents changed hands: added to or removed from a partition, moved, or rebuilt. Skips what is not a fixed
     // caster (avatars, attachments, animesh, HUD, flexi, client-spun, render types that cast no lamp shadow) and, while it is
-    // moving (an active drawable, a bridge, a root already in the mover list), a linkset that is not a lamp's own: that one goes to the
+    // moving (a root already in the mover list, or one whose object carries LLXform::MOVED), a linkset that is not a lamp's own: that one goes to the
     // mover boxes. Anything else is a fixed caster: its changes push. The edge where a linkset becomes a mover pushes its extents once
     // as Cause::Mover (the ghost of its old shadow); the one where it has rested pushes them as an edit.
     static void noteDrawable(LLDrawable* drawable, Cause cause);
@@ -125,6 +125,9 @@ public:
     static void setLampRoots(Owner owner, std::vector<const LLViewerObject*>& roots);
     // How many agent-space shifts the feed has seen (a cache that keeps volumes in agent space rebuilds them when it changes).
     static U32 shifts();
+    // Rested movers released since the viewer started, and how many releases the per-frame cap (kMoverExpiriesPerFrame) put off a frame.
+    static U64 moverExpired();
+    static U64 moverExpiryDeferred();
     // ---- the layer rule ----
     // Is this bridge (a root and its linkset) a mover: in the live layer and out of the fixed one? Not the lamp's own linkset (the
     // fixture, `lights_drawable` is the lamp whose tile is being drawn) and not a worn or animated one (the avatars' layer).

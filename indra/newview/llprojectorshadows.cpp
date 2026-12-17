@@ -2361,6 +2361,8 @@ LLProjectorShadows::Stats LLProjectorShadows::getStats() const
     st.pendingTiles = mPendingTiles;
     st.avatarTiles = mAvatarTiles;
     st.dirtyBoxesLastFrame = mDirtyBoxes;
+    st.moverExpired = LLShadowDirtyFeed::moverExpired();
+    st.moverExpiryDeferred = LLShadowDirtyFeed::moverExpiryDeferred();
     st.causes = mCauses;
     st.frame = LLFrameTimer::getFrameCount();
     st.dirtyAgeMsMax = mDirtyAgeMsMax;

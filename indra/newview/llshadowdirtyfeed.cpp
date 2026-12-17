@@ -63,6 +63,8 @@ namespace
     U32 sAppliedFrame = 0;
     bool sHaveFrame = false;
     U32 sShifts = 0; // agent-space shifts seen (main thread)
+    U64 sMoverExpired = 0;  // rested movers released (main thread)
+    U64 sMoverDeferred = 0; // rested movers held back a frame by the per-frame cap (main thread)
     std::atomic<bool> sOffThread{ false };
     bool sForced = false;
     Cause sForcedCause = Cause::Other;
@@ -246,10 +248,20 @@ const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame(U32 frame)
         }
         // the movers that rested: the fixed layer draws them again, so the tiles that lack them go stale once
         const F64 now = LLTimer::getTotalSeconds();
+        // (at most kMoverExpiriesPerFrame a frame: the rest wait for the next one)
+        U32 expired = 0;
         for (auto it = sMoving.begin(); it != sMoving.end();)
         {
             if (moverRested(now, it->second.last))
             {
+                if (expired >= kMoverExpiriesPerFrame)
+                {
+                    ++sMoverDeferred;
+                    ++it;
+                    continue;
+                }
+                ++expired;
+                ++sMoverExpired;
                 sList.push(it->second.box, Cause::Edit);
                 it = sMoving.erase(it);
             }
@@ -368,9 +380,11 @@ LLShadowDirtyFeed::Rule LLShadowDirtyFeed::ruleFor(LLDrawable* drawable, LLViewe
     {
         return Rule::Fixed; // the lamp's own linkset is the fixture: in the fixed layer whatever it does
     }
-    // A hook on an active drawable or a bridge is a move (the viewer never demotes active drawables: isActive() alone says "moved
-    // once"); a root already in the mover list stays a mover until it has rested.
-    const bool moving = drawable->isActive() || drawable->isSpatialBridge() || sMoving.count(root) != 0;
+    // A root already in the mover list stays a mover until it has rested. Otherwise only real motion promotes it: the hook's object
+    // or the root carries LLXform::MOVED (set by a move, cleared when the drawable's move update ends). isActive() ("moved once,
+    // ever") and being a bridge do not count: a rested linkset's rebuild hooks (the LOD pin's forceLOD, a mesh load, a shape edit,
+    // the partition move) are ordinary edits of a fixed caster, not a new move.
+    const bool moving = sMoving.count(root) != 0 || object->isChanged(LLXform::MOVED) || root->isChanged(LLXform::MOVED);
     return moving ? Rule::Mover : Rule::Fixed;
 }
 
@@ -382,6 +396,18 @@ void LLShadowDirtyFeed::setLampRoots(Owner owner, std::vector<const LLViewerObje
         return;
     }
     sLampRoots.set(owner_index(owner), roots); // sorted and de-duplicated; the union is rebuilt only when this owner's list changed
+}
+
+// static
+U64 LLShadowDirtyFeed::moverExpired()
+{
+    return sMoverExpired;
+}
+
+// static
+U64 LLShadowDirtyFeed::moverExpiryDeferred()
+{
+    return sMoverDeferred;
 }
 
 // static
@@ -411,7 +437,7 @@ void LLShadowDirtyFeed::noteMoved(LLDrawable* drawable, LLViewerObject* object)
     state.box = box;
     if (becomes)
     {
-        push(box, Cause::Mover);
+        sList.push(box, Cause::Mover); // not push(): a CauseScope (the LOD pin's) must not turn the ghost into another cause
     }
     sMovers.push(box, object->isSelected() || root->isSelected() ? Cause::Edit : Cause::Mover);
 }

@@ -1453,7 +1453,19 @@ void testP3MoverRules()
         Id128 rest;
         rest.a = 10;
         book.beginRender(1);
-        check(book.touch(1, rest) && !book.touchLive(1, rest), "S1 a mover that rests is held by the fixed render alone");
+        check(book.touch(1, rest) && book.touchLive(1, rest) && book.refs(rest) == 2, "S1 held, then live: the live book takes its own reference");
+        check(book.endRender(1).empty() && book.refs(rest) == 2, "S1 held then live: both books keep it while both meet it");
+        book.beginRender(1); // the fixed render no longer meets it (it moves again): the live pin survives
+        check(book.endRender(1).size() == 1 && book.refs(rest) == 1, "S1 held then live: the fixed render's release leaves the live pin");
+        book.beginLive(1);
+        check(!book.touchLive(1, rest) && book.endLive(1).empty() && book.refs(rest) == 1, "S1 held then live: the live pin stays, no down-up rebuild");
+        check(book.forget(rest) == 1 && book.refs(rest) == 0, "S1 forget drops each book's reference");
+        Id128 both;
+        both.a = 11;
+        book.beginRender(2);
+        book.touch(2, both);
+        book.touchLive(2, both);
+        check(book.releaseTile(2).size() == 2 && book.refs(both) == 0, "S1 releaseTile drops both references");
     }
     // the real flag values (llshadowdirtyfeed.cpp checks them against lldrawable.h)
     check(rebuildDirties(kRebuildVolume) && rebuildDirties(kRebuildRigged) && rebuildDirties(kRebuildPosition) && rebuildDirties(kRebuildAll),

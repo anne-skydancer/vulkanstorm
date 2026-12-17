@@ -319,19 +319,23 @@ thread runs (`LLRender::shutdown`, `LLImageGL`, `LLVertexBuffer::cleanupClass` a
 ### The mover rule (S-1)
 
 The viewer never demotes an active drawable (`LLDrawable::isActive()` means "moved once, ever"), so it cannot say who moves now. A
-linkset is a mover while its root moved within `kMoverRestSeconds` (2 s); the feed keeps, by root object, the time of its last move
+linkset is a mover while its root moved within `kMoverRestSeconds` (2 s). Only real motion makes one: a hook promotes a root that is not
+yet a mover only when the hook's object or the root carries `LLXform::MOVED` (set by a move, cleared when the drawable's move update
+ends); `isActive()` and being a bridge do not count, so a rested root's rebuild hooks (the LOD pin's `forceLOD`, a mesh load, a shape
+edit, the partition move) are ordinary edits of a fixed caster and do not start a new 2 s cycle. The feed keeps, by root object, the time of its last move
 and its last box. Hooks that fire on the bridge drawable use the same key (the bridge shares the root's viewer object). Movers are not
 in the fixed layer: `markVisible` drops their bridge from a tile's fixed cull and draws it in the live layer with the avatars and the
 worn objects (`LLShadowDirtyFeed::bridgeMoves`). Their live-layer casters draw without the tint pass (`has_trans` is false there).
 The hooks skip a moving drawable and record the box it moved in instead (`moverBoxes`; `Cause::Edit` marks a linkset the agent has
 selected). When a linkset becomes a mover its extents push once as `Cause::Mover`, the ghost: the tiles that hold its old shadow go
 to the front of the fixed queue, at most `kGhostMax` = 3 a frame, charged to the cap (a mover box wins the cause of a tile an edit box
-hit first, `ChangeIndex::apply`). When it has rested its extents push once as an edit, it leaves the list and the fixed layer draws
+hit first, `ChangeIndex::apply`). When it has rested its extents push once as an edit, it leaves the list (at most `kMoverExpiriesPerFrame` = 16 a frame, the rest next frame;
+counters `moverExpired` and `moverExpiryDeferred` in the stats) and the fixed layer draws
 it again. A face is live when an avatar is in it or a mover moved in it (`llprojectorpool::faceLive`); the mover and edit marks
 persist (`rec.moverDirty`, `rec.editDirty`) until the live layer has actually run for the face, so a face the budget skipped is not
 left with a stale picture. A face whose movers stood still keeps its live picture and costs nothing (`rec.moverInLayer`; the picture
 is redrawn when anything else wakes the face). The face holding the linkset being edited is served like the own avatar's, inside the
-own-avatar allowance. The live pass pins the movers' LOD (`PinBook::touchLive`, released by `endLive`). The lamp's own linkset is the
+own-avatar allowance. The live pass pins the movers' LOD (`PinBook::touchLive`, released by `endLive`; the live book takes its own reference even when the fixed book holds the object, so the fixed render's release does not drop the pin). The lamp's own linkset is the
 fixture: it is never dropped by the cull and its changes always push (`setLampRoots`). A moving part inside an otherwise still linkset (a spinning fan blade, a linked
 door, flexi) is batched with its group, so it casts with the pose of the last render and never invalidates a tile: a known limit.
 

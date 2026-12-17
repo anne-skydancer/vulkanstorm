@@ -146,6 +146,8 @@ public:
         U32 pendingTiles = 0;      // drawn tiles a change touched and the scheduler has not drawn again yet
         U32 avatarTiles = 0;       // tiles with an avatar in their light this frame
         U32 dirtyBoxesLastFrame = 0;
+        U64 moverExpired = 0;      // S-1: rested movers released to the fixed layer (the feed's counter, since the viewer started)
+        U64 moverExpiryDeferred = 0; // ... releases the per-frame cap put off a frame
         U32 frame = 0;             // the frame the stats were read in
         F32 dirtyAgeMsMax = 0.f;   // the longest a changed tile waited for its render since resetAgeStats
         U64 dirtyRenders = 0;      // renders a change caused (all but the first fills, lamp moves, avatars and resizes)

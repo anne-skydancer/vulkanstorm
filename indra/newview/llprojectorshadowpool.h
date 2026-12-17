@@ -1071,10 +1071,14 @@ private:
 // active state cannot say who moves now. A linkset is a MOVER while its root moved within the last kMoverRestSeconds; the feed keeps
 // the time each mover last moved (by root object). A mover is in the live layer and out of the fixed one; once it has rested that
 // long it leaves the list, its extents are pushed once, and the fixed layer draws it again. The lamp's own linkset is the fixture:
-// in the fixed layer always, and its changes always push.
+// in the fixed layer always, and its changes always push. Only real motion makes a mover: a rebuild hook on a rested root (a LOD
+// change, a mesh load, a shape edit) is an ordinary edit of a fixed caster.
 // ---------------------------------------------------------------------------------------------
 
 constexpr double kMoverRestSeconds = 2.0;
+// At most this many rested movers leave the list (and push their one edit box) in a frame; the rest leave the next frame, so a
+// crowd that stops together does not dirty everything at once.
+constexpr unsigned kMoverExpiriesPerFrame = 16;
 
 inline bool moverRested(double now_s, double last_moved_s)
 {
@@ -1177,16 +1181,14 @@ public:
     }
 
     // The live layer's pins (the movers it draws), kept apart so a fixed render's endRender does not release them: a live pass
-    // starts a generation, touchLive meets an object (true when the tile held it in neither book: the caller raises its counter), and
+    // starts a generation, touchLive meets an object (true when the live book did not hold it yet, whatever the fixed one holds: the caller raises its counter), and
     // endLive releases what that pass did not meet (the mover left the light or came to rest: the fixed render pins it then).
     void beginLive(uint32_t tile) { ++mTiles[tile].liveGeneration; }
     bool touchLive(uint32_t tile, const Id128& id)
     {
+        // the live book takes its own reference whether or not the fixed book holds the object: the fixed render's endRender drops
+        // its own on the next pass (the mover is not in the fixed layer), and the pin must survive it (no down-up LOD rebuild)
         Tile& t = mTiles[tile];
-        if (t.held.count(id))
-        {
-            return false;
-        }
         auto it = t.liveHeld.find(id);
         if (it != t.liveHeld.end())
         {
