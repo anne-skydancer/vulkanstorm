@@ -20,8 +20,8 @@
 #include <iostream>
 #include <set>
 
-#if LL_WINDOWS
-#include "llwin32headers.h"
+#ifndef LL_VOLUME_REF_EXE
+#error "LL_VOLUME_REF_EXE is set by indra/llmath/CMakeLists.txt"
 #endif
 
 namespace tut
@@ -30,17 +30,6 @@ namespace tut
 
     struct llvolume_diff_test
     {
-        static std::string own_path()
-        {
-#if LL_WINDOWS
-            char buf[MAX_PATH * 4];
-            const DWORD n = GetModuleFileNameA(nullptr, buf, sizeof(buf));
-            return std::string(buf, n);
-#else
-            return std::filesystem::read_symlink("/proc/self/exe").string();
-#endif
-        }
-
         static void set_env(const char* name, const char* value)
         {
 #if LL_WINDOWS
@@ -106,12 +95,7 @@ namespace tut
         ensure("corpus size", mine.size() > 5000);
 
         // the reference, in its own program
-        std::filesystem::path ref = own_path();
-        std::string file = ref.filename().string();
-        const size_t at = file.find("llvolume_diff");
-        ensure("own name", at != std::string::npos);
-        file.replace(at, std::string("llvolume_diff").size(), "llvolume_ref");
-        ref.replace_filename(file);
+        const std::filesystem::path ref = LL_VOLUME_REF_EXE;   // from CMake: the INTEGRATION_TEST_llvolume_ref target
         ensure("reference program exists: " + ref.string(), std::filesystem::exists(ref));
 
         const std::string out_path = temp_dir() + "/llvolume_diff_reference.out";
@@ -170,6 +154,9 @@ namespace tut
         std::cout << "llvolume_diff: " << compared << " cases, " << fields << " fields compared with the reference; "
                   << (blank_pairs.size()) << " blank-line cases (the named fix), " << named_fix_differs
                   << " of them differ from the reference; " << failure_count << " other differences" << std::endl;
+        ensure("the reference ran the release code: the named fix differs there", named_fix_differs > 0);
+        ensure("corpus expectations:" + [] { std::string all; for (const std::string& p : problems()) { all += "\n  " + p; } return all; }(),
+               problems().empty());
         ensure("no difference outside the named bug fixes (" + std::to_string(failure_count) + "):" + failures, failure_count == 0);
 
         // the named fix: a blank line changes nothing in the tree
@@ -226,6 +213,36 @@ namespace tut
             std::istringstream in(text);
             q.importLegacyStream(in);
             ensure("defaults kept", q == LLVolumeParams());
+        }
+    }
+
+    template<> template<>
+    void llvolume_diff_test_object_t::test<3>()
+    {
+        set_test_name("named fix: a short Weights blob leaves no unwritten weights");
+
+        // 3 vertices, the blob has the first one only: the others take the loop's fallback (first joint, 0.999)
+        for (const LLSD::Binary& blob : { LLSD::Binary({ 1, 0x00, 0x80, 0xff }), LLSD::Binary({ 1, 0x00, 0x80 }), LLSD::Binary() })
+        {
+            Lcg rng(1u);
+            LLSD f = mesh_face(rng, 3, true, true, 0, 0, 3);
+            f["Weights"] = blob;
+            LLSD mdl = LLSD::emptyArray();
+            mdl.append(f);
+            std::string z = zip_llsd(mdl);
+            LLVolumeParams params;
+            LLPointer<LLVolume> v = new LLVolume(params, 1.f);
+            ensure("unpacked", v->unpackVolumeFaces(reinterpret_cast<U8*>(z.data()), static_cast<S32>(z.size())));
+            const LLVolumeFace& face = v->getVolumeFace(0);
+            ensure("weights allocated", face.mWeights != nullptr);
+            for (S32 i = weights_reached(blob, 3); i < 3; ++i)
+            {
+                const F32* w = face.mWeights[i].getF32ptr();
+                ensure_equals("fallback weight", w[0], 0.999f);
+                ensure_equals("fallback y", w[1], 0.f);
+                ensure_equals("fallback z", w[2], 0.f);
+                ensure_equals("fallback w", w[3], 0.f);
+            }
         }
     }
 }

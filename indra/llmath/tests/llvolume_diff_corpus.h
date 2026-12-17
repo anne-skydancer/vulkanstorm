@@ -140,12 +140,56 @@ struct Lcg
 
 // ---------------------------------------------------------------- dumps
 
-// The weights of vertices that a short or malformed Weights blob does not reach are never written by the code under test
-// (allocateWeights does not clear them), so the mesh cases with such blobs leave the weight lanes out of the comparison.
-inline bool& dump_weights()
+// The release text leaves the weights of vertices that a short or malformed Weights blob does not reach unwritten
+// (allocateWeights does not clear them); the tree gives them a fixed value (a named fix, asserted in the test on the tree
+// alone). The mesh cases with such blobs compare only the lanes the blob reaches: -1 compares all.
+inline S32& weight_limit()
 {
-    static bool on = true;
-    return on;
+    static S32 limit = -1;
+    return limit;
+}
+
+// the number of vertices the Weights loop of unpackVolumeFacesInternal gets through
+inline S32 weights_reached(const LLSD::Binary& w, S32 num_verts)
+{
+    size_t idx = 0;
+    S32 vertex = 0;
+    while (idx < w.size() && vertex < num_verts)
+    {
+        U8 joint = w[idx++];
+        U32 influences = 0;
+        while (joint != 0xFF && idx < w.size())
+        {
+            if (idx + 1 >= w.size())
+            {
+                idx = w.size();
+                break;
+            }
+            idx += 2;
+            ++influences;
+            if (influences >= 4)
+            {
+                joint = 0xFF;
+            }
+            else if (idx < w.size())
+            {
+                joint = w[idx++];
+            }
+            else
+            {
+                joint = 0xFF;
+            }
+        }
+        ++vertex;
+    }
+    return vertex;
+}
+
+// Case problems found while building the corpus (an expectation the code under test must meet in every program).
+inline std::vector<std::string>& problems()
+{
+    static std::vector<std::string> list;
+    return list;
 }
 
 inline void dump_face(Rec& r, const std::string& tag, const LLVolumeFace& face)
@@ -206,11 +250,15 @@ inline void dump_face(Rec& r, const std::string& tag, const LLVolumeFace& face)
             for (S32 i = 0; i < nv; ++i) { f.v4(face.mTangents[i]); }
             r.add(tag + ".tan", f);
         }
-        if (face.mWeights && dump_weights())
+        if (face.mWeights)
         {
-            Field f;
-            for (S32 i = 0; i < nv; ++i) { f.v4(face.mWeights[i]); }
-            r.add(tag + ".w", f);
+            const S32 n = weight_limit() < 0 ? nv : std::min(nv, weight_limit());
+            if (n > 0)
+            {
+                Field f;
+                for (S32 i = 0; i < n; ++i) { f.v4(face.mWeights[i]); }
+                r.add(tag + ".w", f);
+            }
         }
     }
     if (ni > 0 && face.mIndices)
@@ -357,9 +405,57 @@ inline void dump_volume(Rec& r, LLVolume& v)
     }
 }
 
+inline void dump_face_ops(Rec& r, const std::string& tag, const LLVolumeFace& base)
+{
+    {
+        LLVolumeFace f(base);
+        f.optimize(2.f);
+        dump_face(r, tag + "opt2", f);
+    }
+    {
+        LLVolumeFace f(base);
+        f.optimize(0.5f);
+        dump_face(r, tag + "opt05", f);
+    }
+    {
+        LLVolumeFace f(base);
+        f.remap();
+        dump_face(r, tag + "remap", f);
+    }
+    {
+        LLVolumeFace f(base);
+        const bool ok = f.cacheOptimize(false);
+        Field o;
+        o.flag(ok);
+        r.add(tag + "cache0.ret", o);
+        dump_face(r, tag + "cache0", f);
+    }
+    {
+        LLVolumeFace f(base);
+        const bool ok = f.cacheOptimize(true);
+        Field o;
+        o.flag(ok);
+        r.add(tag + "cache1.ret", o);
+        dump_face(r, tag + "cache1", f);
+    }
+    if (base.mTexCoords)
+    {
+        LLVolumeFace f(base);
+        f.createTangents();
+        dump_face(r, tag + "tan", f);
+    }
+    {
+        LLVolumeFace f(base);
+        f.createOctree();
+        Field o;
+        o.flag(f.getOctree() != nullptr);
+        r.add(tag + "octree", o);
+    }
+}
+
 // What the viewer does with a volume's faces afterwards: picking, silhouettes, the vertex remap and cache passes.
 // generated: the faces were built from the volume's own profile and path (the silhouette code relies on that)
-inline void dump_volume_ops(Rec& r, LLVolume& v, bool generated)
+inline void dump_volume_ops(Rec& r, LLVolume& v, bool generated, bool lod_counts = false)
 {
     const LLVector4a segs[][2] = {
         { LLVector4a(-1.f, 0.f, 0.f), LLVector4a(1.f, 0.f, 0.f) },
@@ -387,20 +483,41 @@ inline void dump_volume_ops(Rec& r, LLVolume& v, bool generated)
     }
     r.add("pick", hit);
 
+    // the faces' silhouettes, one face mask at a time (bit i is face i) and all of them at once
     Field sil;
-    for (S32 i = 0; generated && i < v.getNumVolumeFaces(); ++i)
+    for (S32 i = -1; generated && i < v.getNumVolumeFaces() && i < 31; ++i)
     {
         std::vector<LLVector3> verts, norms;
-        v.generateSilhouetteVertices(verts, norms, LLVector3(0.3f, -0.5f, 0.8f), LLMatrix4(), LLMatrix3(), i);
+        v.generateSilhouetteVertices(verts, norms, LLVector3(0.3f, -0.5f, 0.8f), LLMatrix4(), LLMatrix3(), i < 0 ? -1 : (1 << i));
         sil.s32(static_cast<S32>(verts.size()));
         for (const LLVector3& p : verts) { sil.v3f(p); }
         for (const LLVector3& p : norms) { sil.v3f(p); }
+        if (i < 0)
+        {
+            continue;
+        }
         std::vector<S32> edge;
         v.getVolumeFace(i).generateSilhouetteEdge(&v, edge);
         sil.s32(static_cast<S32>(edge.size()));
         sil.bytes(edge.data(), edge.size() * sizeof(S32));
     }
     r.add("silhouette", sil);
+
+    // the triangle counts of the four LODs, twice: the second call is answered from the volume's cache
+    if (generated && lod_counts)
+    {
+        S32 first[4] = { 0, 0, 0, 0 }, second[4] = { 0, 0, 0, 0 };
+        LLVolume::getLoDTriangleCounts(v.getParams(), first, &v);
+        LLVolume::getLoDTriangleCounts(v.getParams(), second, &v);
+        Field c;
+        c.bytes(first, sizeof(first));
+        c.bytes(second, sizeof(second));
+        r.add("lodCounts", c);
+        if (std::memcmp(first, second, sizeof(first)) != 0)
+        {
+            problems().push_back(r.mName + ": getLoDTriangleCounts differs between the first and the cached call");
+        }
+    }
 
     for (S32 i = 0; i < v.getNumVolumeFaces(); ++i)
     {
@@ -409,51 +526,7 @@ inline void dump_volume_ops(Rec& r, LLVolume& v, bool generated)
         {
             continue;
         }
-        const std::string tag = "g" + std::to_string(i);
-        {
-            LLVolumeFace f(base);
-            f.optimize(2.f);
-            dump_face(r, tag + "opt2", f);
-        }
-        {
-            LLVolumeFace f(base);
-            f.optimize(0.5f);
-            dump_face(r, tag + "opt05", f);
-        }
-        {
-            LLVolumeFace f(base);
-            f.remap();
-            dump_face(r, tag + "remap", f);
-        }
-        {
-            LLVolumeFace f(base);
-            const bool ok = f.cacheOptimize(false);
-            Field o;
-            o.flag(ok);
-            r.add(tag + "cache0.ret", o);
-            dump_face(r, tag + "cache0", f);
-        }
-        {
-            LLVolumeFace f(base);
-            const bool ok = f.cacheOptimize(true);
-            Field o;
-            o.flag(ok);
-            r.add(tag + "cache1.ret", o);
-            dump_face(r, tag + "cache1", f);
-        }
-        if (base.mTexCoords)
-        {
-            LLVolumeFace f(base);
-            f.createTangents();
-            dump_face(r, tag + "tan", f);
-        }
-        {
-            LLVolumeFace f(base);
-            f.createOctree();
-            Field o;
-            o.flag(f.getOctree() != nullptr);
-            r.add(tag + "octree", o);
-        }
+        dump_face_ops(r, "g" + std::to_string(i), base);
     }
 
     // copies in and out, and the volume-level passes
@@ -463,6 +536,14 @@ inline void dump_volume_ops(Rec& r, LLVolume& v, bool generated)
         Field o;
         o.s32(static_cast<S32>(faces.size()));
         r.add("copyFacesTo", o);
+
+        LLVolumeParams params;
+        LLPointer<LLVolume> w = new LLVolume(params, 1.f);
+        w->copyFacesFrom(faces);
+        for (S32 i = 0; i < w->getNumVolumeFaces(); ++i)
+        {
+            dump_face(r, "cff" + std::to_string(i), w->getVolumeFace(i));
+        }
     }
 }
 
@@ -558,7 +639,7 @@ inline void corpus_shapes(Recs& out)
                             // the face passes and picking only on a spread of shapes: they cost the most
                             if (si == 0 || si == 3 || si == 5 || si == 10)
                             {
-                                dump_volume_ops(r, *v, true);
+                                dump_volume_ops(r, *v, true, di == 0 && !single);
                             }
                             out.push_back(std::move(r));
                         }
@@ -661,6 +742,165 @@ inline void corpus_params(Recs& out)
                 dump_params(r, "p", p);
                 out.push_back(std::move(r));
             }
+        }
+    }
+}
+
+// the LLSD forms of the parameters (whole and in parts, well-formed and not), and their ordering
+inline void dump_profile_params(Field& f, const LLProfileParams& p)
+{
+    f.pod(p.getCurveType());
+    f.f32(p.getBegin());
+    f.f32(p.getEnd());
+    f.f32(p.getHollow());
+}
+
+inline void dump_path_params(Field& f, const LLPathParams& p)
+{
+    f.pod(p.getCurveType());
+    f.f32(p.getBegin());
+    f.f32(p.getEnd());
+    f.f32(p.getScaleX());
+    f.f32(p.getScaleY());
+    f.f32(p.getShearX());
+    f.f32(p.getShearY());
+    f.f32(p.getTwist());
+    f.f32(p.getTwistBegin());
+    f.f32(p.getRadiusOffset());
+    f.f32(p.getTaperX());
+    f.f32(p.getTaperY());
+    f.f32(p.getRevolutions());
+    f.f32(p.getSkew());
+}
+
+inline void corpus_llsd(Recs& out)
+{
+    std::vector<LLVolumeParams> list;
+    const auto& sets = shape_sets();
+    for (U8 profile : { LL_PCODE_PROFILE_CIRCLE, LL_PCODE_PROFILE_SQUARE, LL_PCODE_PROFILE_ISOTRI, LL_PCODE_PROFILE_CIRCLE_HALF })
+    {
+        for (U8 path : { LL_PCODE_PATH_LINE, LL_PCODE_PATH_CIRCLE, LL_PCODE_PATH_TEST })
+        {
+            for (size_t si = 0; si < sets.size(); si += 2)
+            {
+                list.push_back(make_params(profile, LL_PCODE_HOLE_SAME, path, sets[si]));
+            }
+        }
+    }
+    int k = 0;
+    for (const LLVolumeParams& p : list)
+    {
+        Rec r;
+        r.mName = "llsd/" + std::to_string(k++);
+        LLSD whole = p.asLLSD();
+        LLVolumeParams q;
+        Field ret;
+        ret.flag(q.fromLLSD(whole));
+        r.add("whole.ret", ret);
+        dump_params(r, "whole", q);
+
+        LLSD psd = p.getProfileParams().asLLSD();
+        LLProfileParams pp;
+        Field pf;
+        pf.flag(pp.fromLLSD(psd));
+        dump_profile_params(pf, pp);
+        r.add("profile", pf);
+
+        LLSD asd = p.getPathParams().asLLSD();
+        LLPathParams pa;
+        Field pt;
+        pt.flag(pa.fromLLSD(asd));
+        dump_path_params(pt, pa);
+        r.add("path", pt);
+
+        // not well-formed: empty, one part missing, a part of the wrong type
+        LLSD empty;
+        LLVolumeParams q2;
+        LLProfileParams pp2;
+        LLPathParams pa2;
+        Field bad;
+        bad.flag(q2.fromLLSD(empty));
+        bad.flag(pp2.fromLLSD(empty));
+        bad.flag(pa2.fromLLSD(empty));
+        dump_params(r, "empty", q2);
+        LLSD partial = p.asLLSD();
+        partial.erase("path");
+        LLVolumeParams q3;
+        bad.flag(q3.fromLLSD(partial));
+        dump_params(r, "nopath", q3);
+        LLSD wrong = p.asLLSD();
+        wrong["profile"] = "not a map";
+        LLVolumeParams q4;
+        bad.flag(q4.fromLLSD(wrong));
+        dump_params(r, "wrongprofile", q4);
+        r.add("bad", bad);
+        out.push_back(std::move(r));
+    }
+    Rec order;
+    order.mName = "llsd/order";
+    Field f;
+    for (const LLVolumeParams& a : list)
+    {
+        for (const LLVolumeParams& b : list)
+        {
+            f.flag(a < b);
+            f.flag(a == b);
+        }
+    }
+    order.add("matrix", f);
+    out.push_back(std::move(order));
+}
+
+// faces built by hand: pushVertex, pushIndex, fillFromLegacyData, swapData, the passes on the result
+inline void corpus_faces(Recs& out)
+{
+    Lcg rng(4242u);
+    for (S32 verts : { 3, 4, 40, 300 })
+    {
+        {
+            Rec r;
+            r.mName = "face/push/" + std::to_string(verts);
+            LLVolumeFace f;
+            f.mCenter->clear();   // the constructor leaves the centre unset
+            auto frac = [&rng]() { return static_cast<F32>(rng.next() % 2000) / 1000.f - 1.f; };
+            for (S32 i = 0; i < verts; ++i)
+            {
+                LLVector4a pos(frac(), frac(), frac()), norm(frac(), frac(), 1.f);
+                norm.normalize3();
+                f.pushVertex(pos, norm, LLVector2(frac(), frac()));
+            }
+            for (S32 i = 0; i < (verts / 3) * 3; ++i)
+            {
+                f.pushIndex(static_cast<U16>(rng.next() % verts));
+            }
+            dump_face(r, "pushed", f);
+            dump_face_ops(r, "pushed", f);
+
+            // the legacy vertex-data route
+            std::vector<LLVolumeFace::VertexData> vd;
+            std::vector<U16> idx;
+            for (S32 i = 0; i < f.mNumVertices; ++i)
+            {
+                LLVolumeFace::VertexData d;
+                d.setPosition(f.mPositions[i]);
+                d.setNormal(f.mNormals[i]);
+                d.mTexCoord = f.mTexCoords[i];
+                vd.push_back(d);
+            }
+            for (S32 i = 0; i < f.mNumIndices; ++i)
+            {
+                idx.push_back(f.mIndices[i]);
+            }
+            LLVolumeFace g;
+            g.mCenter->clear();
+            g.fillFromLegacyData(vd, idx);
+            dump_face(r, "legacy", g);
+            LLVolumeFace h;
+            h.mCenter->clear();
+            h.swapData(g);
+            dump_face(r, "swapped", h);
+            dump_face(r, "swappedFrom", g);
+            out.push_back(std::move(r));
         }
     }
 }
@@ -1021,16 +1261,45 @@ inline LLSD mesh_face(Lcg& rng, size_t verts, bool normals, bool texcoords, int 
     return f;
 }
 
-inline void unpack_case(Rec& r, LLSD& mdl, bool optimise)
+// sculpt_flag >= 0: the volume's parameters are those of a mesh (sculpt type MESH or'ed with the flag), as in the viewer
+inline void unpack_case(Rec& r, LLSD& mdl, bool optimise, int sculpt_flag = -1)
 {
     std::string z = zip_llsd(mdl);
     LLVolumeParams params;
+    if (sculpt_flag >= 0)
+    {
+        params.setSculptID(LLUUID("22222222-3333-4444-5555-666666666666"), static_cast<U8>(LL_SCULPT_TYPE_MESH | sculpt_flag));
+    }
     LLPointer<LLVolume> v = new LLVolume(params, 1.f);
     Field ret;
     const bool ok = v->unpackVolumeFaces(reinterpret_cast<U8*>(z.data()), static_cast<S32>(z.size()));
     ret.flag(ok);
     r.add("unpack.ret", ret);
     dump_volume(r, *v);
+
+    // the stream overload
+    {
+        LLPointer<LLVolume> vs = new LLVolume(params, 1.f);
+        std::istringstream in(z, std::ios::binary);
+        Field o;
+        o.flag(vs->unpackVolumeFaces(in, static_cast<S32>(z.size())));
+        r.add("unpackStream.ret", o);
+        for (S32 i = 0; i < vs->getNumVolumeFaces(); ++i)
+        {
+            dump_face(r, "s" + std::to_string(i), vs->getVolumeFace(i));
+        }
+    }
+
+    // a mesh has no silhouette
+    if (sculpt_flag >= 0)
+    {
+        std::vector<LLVector3> verts, norms;
+        v->generateSilhouetteVertices(verts, norms, LLVector3(0.3f, -0.5f, 0.8f), LLMatrix4(), LLMatrix3(), -1);
+        if (!verts.empty() || !norms.empty())
+        {
+            problems().push_back(r.mName + ": generateSilhouetteVertices of a mesh volume returned vertices");
+        }
+    }
 
     bool all_usable = v->getNumVolumeFaces() > 0;
     for (S32 i = 0; i < v->getNumVolumeFaces(); ++i)
@@ -1083,12 +1352,27 @@ inline void corpus_meshes(Recs& out)
                     Rec r;
                     r.mName = "mesh/" + std::to_string(n++) + "/v" + std::to_string(verts) + "/nt" + std::to_string(nt) + "/w"
                               + std::to_string(weights) + "/i" + std::to_string(index_mode);
-                    dump_weights() = weights < 2;
+                    weight_limit() = weights < 2 ? -1 : weights_reached(mdl[0]["Weights"].asBinary(), static_cast<S32>(verts));
                     unpack_case(r, mdl, verts <= 1001);
-                    dump_weights() = true;
+                    weight_limit() = -1;
                     out.push_back(std::move(r));
                 }
             }
+        }
+    }
+    // meshes with the parameters of a mesh asset, every flag
+    for (int flag : { 0, static_cast<int>(LL_SCULPT_FLAG_INVERT), static_cast<int>(LL_SCULPT_FLAG_MIRROR),
+                      static_cast<int>(LL_SCULPT_FLAG_INVERT | LL_SCULPT_FLAG_MIRROR) })
+    {
+        for (size_t verts : { size_t(17), size_t(100) })
+        {
+            LLSD mdl = LLSD::emptyArray();
+            mdl.append(mesh_face(rng, verts, true, true, 1, 1, (verts / 3) * 3));
+            mdl.append(mesh_face(rng, verts / 2 + 3, true, true, 0, 0, 12));
+            Rec r;
+            r.mName = "mesh/sculpt/" + std::to_string(n++) + "/v" + std::to_string(verts) + "/f" + std::to_string(flag);
+            unpack_case(r, mdl, true, flag);
+            out.push_back(std::move(r));
         }
     }
     // malformed blobs, as in llvolume_test.cpp, and a face without geometry
@@ -1135,9 +1419,9 @@ inline void corpus_meshes(Recs& out)
             mdl.append(f);
             Rec r;
             r.mName = "mesh/weights/" + std::to_string(n++);
-            dump_weights() = false;
+            weight_limit() = weights_reached(blob, 2);
             unpack_case(r, mdl, false);
-            dump_weights() = true;
+            weight_limit() = -1;
             out.push_back(std::move(r));
         }
         {
@@ -1168,6 +1452,8 @@ inline void run_corpus(Recs& out, std::vector<std::pair<std::string, std::string
 {
     corpus_shapes(out);
     corpus_params(out);
+    corpus_llsd(out);
+    corpus_faces(out);
     corpus_import(out, blank_pairs);
     corpus_sculpts(out);
     corpus_meshes(out);
