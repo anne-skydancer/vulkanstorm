@@ -7809,7 +7809,10 @@ void LLPipeline::renderAlphaObjects(bool rigged, bool has_trans)
     {
         gGL.flush();
         gGL.setColorMask(true, true);
-        LLGLDepthTest trans_depth(GL_FALSE, GL_FALSE); // no test against the solid casters of Pass 1: a see-through caster is recorded everywhere it is (a solid caster nearer the light must not punch texel-shaped holes in the tint; the lookup stays smooth as tint x solid visibility), and alpha>=0.98 cores still write (0,0,0,z) without a bright seam
+        // No test against the solid casters of Pass 1: a see-through caster is recorded everywhere it is, so a solid caster nearer the
+        // light cannot punch texel-shaped holes in the tint (the lookup stays smooth as tint x solid visibility). Alpha >= 0.98 cores
+        // still write (0,0,0,z) without a bright seam.
+        LLGLDepthTest trans_depth(GL_FALSE, GL_FALSE);
         LLGLDisable cull(GL_CULL_FACE); // single-sided sheer curtains and frosted lamp shades attenuate from both sides
         LLGLEnable blend(GL_BLEND);
         glBlendEquationSeparate(GL_FUNC_ADD, GL_MIN);

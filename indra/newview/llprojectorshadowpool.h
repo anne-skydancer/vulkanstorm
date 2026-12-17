@@ -138,7 +138,7 @@ inline float radiusCapTexels(float k, uint32_t n, float w)
     return std::min(std::max(kRadiusMaxM * k * (float)n / w, kKernelTexelsMin), kKernelTexelsMax);
 }
 
-// the emitter's extent across the beam, in metres: 1 cm times the softness (RenderShadowLightSize), the same on both axes and
+// the emitter's extent across the beam, in metres: kEmitterM (3.5 cm) times the softness (RenderShadowLightSize), the same on both axes and
 // for every lamp. Zero is accepted and gives a point emitter; a negative or non-finite softness gets the default
 inline float emitterExtent(float softness)
 {
@@ -1755,7 +1755,7 @@ static_assert(kCostSampleMaxMs == 2.f * kFrameCapMs, "a cost sample is clamped t
 constexpr uint32_t kAvatarDrawsMax = 24;
 
 // The dynamic layer's share of the cap `left_ms`: kDynamicCapMs while a static tile waits (the static schedule keeps the rest), the
-// whole of what is left when none does (the unused 0.15 ms is no use to anyone else).
+// whole of what is left when none does (the unused 0.40 ms is no use to anyone else).
 inline float dynamicShareMs(bool statics_pending, float left_ms)
 {
     const float left = std::max(left_ms, 0.f);
@@ -2242,7 +2242,8 @@ inline double cellSizeRequest(const float lamp_origin[3], const float lamp_fwd[3
     return cellWanted(tan_w, w_ref, dist, guard);
 }
 
-// The cap on a point lamp's face size (texels) from the camera's distance to the lamp: 512 within 12 m, 256 within 28 m, 128 beyond.
+// The cap on a point lamp's face size (texels) from lamp_dist, the camera's distance to the lamp less 3 m (llprojectorshadows.cpp):
+// 512 within 12 m, 256 within 28 m, 128 beyond.
 // The same for all six faces of a lamp: no view direction is an input.
 inline double pointFaceCap(float lamp_dist)
 {

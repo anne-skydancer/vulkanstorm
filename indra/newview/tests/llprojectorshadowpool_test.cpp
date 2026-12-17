@@ -222,7 +222,7 @@ namespace
         check(radiusCapTexels(2.0f, 2048, 1.0f) == 12.0f, "T8 a large near tile: at most 12 texels");
         // a level step halves the texels per metre and so the cap, above the one texel floor
         check(std::fabs(radiusCapTexels(1.0f, 512, 4.0f) * 2.0f - radiusCapTexels(1.0f, 1024, 4.0f)) < 1e-5f, "T8 a level step halves the cap", radiusCapTexels(1.0f, 512, 4.0f));
-        // the emitter's extent: kEmitterM (12 cm) times the softness (RenderShadowLightSize)
+        // the emitter's extent: kEmitterM (3.5 cm) times the softness (RenderShadowLightSize)
         check(emitterExtent(1.0f) == kEmitterM, "T8 emitter extent is kEmitterM at softness 1");
         check(emitterExtent(0.0f) == 0.0f, "T8 a softness of 0 is a zero-size emitter (hard shadows; the filter keeps its 1 texel minimum)");
         check(std::fabs(emitterExtent(kSoftnessDefault) - kEmitterM * kSoftnessDefault) < 1e-7f, "T8 emitter extent at the default softness", emitterExtent(kSoftnessDefault));

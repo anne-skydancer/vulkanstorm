@@ -122,6 +122,10 @@ class SlangLightEquivalenceTest(unittest.TestCase):
         self.assertIsNotNone(m, "roughness decode not found")
         lo, hi = float(m.group(1)), float(m.group(2))
         self.assertLessEqual(lo, 8.0 / 255.0, "decode floor must not exceed the BRDF's own 8/255 floor")
+        # the floor this relies on: the Slang BRDF must keep the old shader's 8/255 (roughness 0 would divide by zero)
+        self.assertRegex(SLANG_BRDF.read_text(encoding="utf-8"),
+                         r"perceptualRoughness\s*=\s*max\(\s*perceptualRoughness\s*,\s*8\.0\s*/\s*255\.0\s*\)",
+                         "brdf.slang must floor perceptual roughness at 8/255")
         for rough in (0.0, 0.02, 8.0 / 255.0, 0.04):
             decoded = min(max(rough, lo), hi)
             old = ref_pbr_punctual((0.8, 0.8, 0.8), rough, 0.0, 0.7, 0.8, 0.9, 0.85)

@@ -763,7 +763,7 @@ vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen)
     vec2 light = proj_shadow_light_size;
     vec2 pen = (0.5 / sp.c1) * light * sp.k * res;
     vec2 kmax = clamp(ST_SPOT_RADIUS_MAX_M * sp.k * res / s0.w, vec2(ST_SPOT_KERNEL_MIN), vec2(ST_SPOT_KERNEL_TEXELS_MAX));
-    vec2 grad = (stSpotGradient(m, pos, ng, c) / tscale);
+    vec2 grad = stSpotGradient(m, pos, ng, c) / tscale;
     float z_bias = SHADOW_BIAS_TEXELS * z_tex;
     float shadow = stSpotFilterTile(tile, c_tile, grad, z_bias, z_tex, pen, kmax);
     if (shadow > 0.05)

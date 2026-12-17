@@ -12,7 +12,7 @@ public struct SurfaceData
     public float3 posView;     // View-space position
     public float3 normalView;  // Unit shading normal (view space)
     public float3 albedo;      // Linear base color / diffuse albedo
-    public float  roughness;   // Linear perceptual roughness [0.04, 1.0]
+    public float  roughness;   // Linear perceptual roughness [0, 1] (brdf.slang floors it at 8/255)
     public float  metallic;    // [0.0, 1.0]
     public float  isPbr;       // 1.0 = glTF PBR, 0.0 = classic Blinn-Phong
 };

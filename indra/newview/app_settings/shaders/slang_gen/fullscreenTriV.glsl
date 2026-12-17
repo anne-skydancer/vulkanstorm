@@ -1,5 +1,5 @@
 #version 460
-// vkstorm-slang-sha256: 00c2e3b1b04be9363677801e5b18667c4758f8b78b729b7efb231e1cfbaa225e
+// vkstorm-slang-sha256: 31a83c40e29ebc69b6cbaef20277044612703265bcf491f617fbb76018530eea
 #define gl_VertexIndex gl_VertexID
 #extension GL_ARB_shader_draw_parameters : require
 layout(row_major) uniform;
