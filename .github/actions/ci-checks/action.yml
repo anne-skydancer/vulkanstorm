@@ -42,8 +42,6 @@ runs:
       shell: bash
     - run: python3 scripts/tests/test_cloud_noise_package.py
       shell: bash
-    - run: python3 scripts/tests/test_projector_edge_lookup.py
-      shell: bash
     - run: python3 scripts/tests/test_scene_load_bounds.py
       shell: bash
     - run: python3 scripts/tests/test_render_path_fixes.py
@@ -76,11 +74,6 @@ runs:
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llocclusionqueue_test.cpp -o "$RUNNER_TEMP/occlusion-queue-test"
         "$RUNNER_TEMP/occlusion-queue-test"
-    - name: Check the projector shadow pool core (tile size, level, buddy atlas, repack, dirty boxes, scheduler)
-      shell: bash
-      run: |
-        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llprojectorshadowpool_test.cpp -o "$RUNNER_TEMP/projector-pool-test"
-        "$RUNNER_TEMP/projector-pool-test"
     - name: Check the shadow method migration
       shell: bash
       run: |

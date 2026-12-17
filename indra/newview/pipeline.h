@@ -38,7 +38,6 @@
 #include "llgl.h"
 #include "lldrawable.h"
 #include "llrendertarget.h"
-#include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
@@ -97,7 +96,6 @@ extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_2D;
 
 class LLPipeline
 {
-    friend class LLProjectorShadows; // <Vulkanstorm/> reads the nearby lights (the pool's light set)
 public:
     LLPipeline();
     ~LLPipeline();
@@ -921,10 +919,6 @@ public:
     LLPointer<LLDrawable>   mShadowSpotLight[2];
     F32                     mSpotLightFade[2];
     LLPointer<LLDrawable>   mTargetShadowSpotLight[2];
-    // <Vulkanstorm> the Stochastic method's projector shadows: one tile per projector in a shared atlas, instead of the
-    // two slots above (which then stay empty). Main render thread only.
-    LLProjectorShadows      mProjectorShadows;
-    // </Vulkanstorm>
 
     LLVector4               mSunClipPlanes;
     LLVector4               mSunOrthoClipPlanes;
@@ -1261,15 +1255,6 @@ public:
     static F32 RenderSpotShadowOffset;
     static F32 RenderSpotShadowBias;
     static LLDrawable* RenderSpotLight;
-    // <Vulkanstorm> A projector tile of the Stochastic method's pool is being drawn (LLProjectorShadows::renderTile): the fixed
-    // layer. Movers and physical objects are dropped from the cull (markVisible), and the casters the tile draws are held at full
-    // detail (the LOD pin, pinCasters). LOCAL_SHADOW_DYNAMIC is the avatar layer of stage P4.
-    enum ELocalShadowPass : U8 { LOCAL_SHADOW_NONE = 0, LOCAL_SHADOW_STATIC = 1, LOCAL_SHADOW_DYNAMIC = 2 };
-    static ELocalShadowPass sLocalShadowPass;
-    // the avatars the layer draws in this face (the nearest to the lamp, at most the pool's A_max); null outside the layer
-    static const std::vector<const LLVOAvatar*>* sLocalShadowAvatars;
-    static bool localShadowAvatarAllowed(const LLVOAvatar* avatar);
-    // </Vulkanstorm>
     static F32 RenderEdgeDepthCutoff;
     static F32 RenderEdgeNormCutoff;
     static LLVector3 RenderShadowGaussian;

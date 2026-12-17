@@ -416,15 +416,7 @@ public:
         SHADOW_ST_HISTORY,                  //  "shadow_st_history"
         SHADOW_ST_RESOLVED,                 //  "shadow_st_resolved"
         // </Vulkanstorm>
-        // <Vulkanstorm> the projector shadow pool (llprojectorshadows.cpp, deferred/shadowStochasticUtil.glsl)
-        PROJ_SHADOW_ATLAS,                  //  "proj_shadow_atlas"
-        PROJ_SHADOW_TRANS_ATLAS,            //  "proj_shadow_trans_atlas"
-        PROJ_SHADOW_MATRIX,                 //  "proj_shadow_matrix"
-        PROJ_SHADOW_TILE,                   //  "proj_shadow_tile"
-        PROJ_SHADOW_LIGHT_SIZE,             //  "proj_shadow_light_size"
-        PROJ_SHADOW_ORIGIN,                 //  "proj_shadow_origin"
-        PROJ_SHADOW_GRID,                   //  "proj_shadow_grid"
-        PROJ_SHADOW_CELLS,                  //  "proj_shadow_cells"
+        // <Vulkanstorm>
         SHADOW_TILE_ORIGIN,                 //  "shadow_tile_origin"
         SHADOW_LOCAL_ALPHA_CUTOFF,          //  "shadow_local_alpha_cutoff"
         // </Vulkanstorm>

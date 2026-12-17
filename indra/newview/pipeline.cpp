@@ -27,12 +27,10 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "pipeline.h"
-#include "lllocalshadows.h" // <Vulkanstorm/> setTileOrigin for the sun cascades
 #include "llnotificationsutil.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> stable sun cascades
 #include "llocclusionqueue.h" // <Vulkanstorm/> markOccluder rule
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
-#include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's change hooks
 
 // library includes
 #include "llimagepng.h"
@@ -221,14 +219,6 @@ F32 LLPipeline::RenderShadowBias;
 F32 LLPipeline::RenderSpotShadowOffset;
 F32 LLPipeline::RenderSpotShadowBias;
 LLDrawable* LLPipeline::RenderSpotLight = nullptr;
-LLPipeline::ELocalShadowPass LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE; // <Vulkanstorm/>
-// <Vulkanstorm>
-const std::vector<const LLVOAvatar*>* LLPipeline::sLocalShadowAvatars = nullptr;
-bool LLPipeline::localShadowAvatarAllowed(const LLVOAvatar* avatar)
-{
-    return !sLocalShadowAvatars || std::find(sLocalShadowAvatars->begin(), sLocalShadowAvatars->end(), avatar) != sLocalShadowAvatars->end();
-}
-// </Vulkanstorm>
 F32 LLPipeline::RenderEdgeDepthCutoff;
 F32 LLPipeline::RenderEdgeNormCutoff;
 LLVector3 LLPipeline::RenderShadowGaussian;
@@ -839,7 +829,6 @@ void LLPipeline::destroyGL()
 {
     stop_glerror();
     unloadShaders();
-    mProjectorShadows.release(); // <Vulkanstorm/> the projector shadow atlases, while the context lives (main thread: stopGL)
     mHighlightFaces.clear();
 
     resetDrawOrders();
@@ -1193,21 +1182,8 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
         }
     }
 
-    // <Vulkanstorm> the Stochastic method with projector shadows has a pool of tiles in two atlases (llprojectorshadows.cpp) in
-    // place of the two spot maps: made here (idempotent), where the spot maps are, and freed when the method or the detail leaves it
-    const bool projector_pool = RenderShadowMethod == LLShadowMethod::STOCHASTIC && shadow_detail > 1;
-    // </Vulkanstorm>
     if (!gCubeSnapshot) // hack to not allocate spot shadow maps during ReflectionMapManager init
     {
-        if (projector_pool)
-        {
-            // a failed allocation never fails the buffers and never changes the method: logged, tried again from update()
-            mProjectorShadows.ensureAllocated();
-            releaseSpotShadowTargets();
-        }
-        else
-        {
-            mProjectorShadows.release();
         // <ShadowLegacy id="spot-map-size">
         U32 width = (U32)(resX * scale);
         U32 height = width;
@@ -1229,7 +1205,6 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
             releaseSpotShadowTargets();
         }
         // </ShadowLegacy>
-        }
     }
 
 
@@ -1263,7 +1238,7 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
         }
     }
 
-    if (shadow_detail > 1 && !gCubeSnapshot && !projector_pool)
+    if (shadow_detail > 1 && !gCubeSnapshot)
     {
         for (U32 i = 0; i < 2; i++)
         {
@@ -1537,9 +1512,6 @@ void LLPipeline::releaseShadowBuffers()
         mHeroProbeRT.shadow[i].release();
     }
     releaseSpotShadowTargets();
-    // <Vulkanstorm/> the projector shadow pool: its atlases while the context lives (cleanup, main thread) and its records,
-    // which hold drawables, before mInitialized goes false
-    mProjectorShadows.release();
 }
 
 void LLPipeline::releaseScreenBuffers()
@@ -2189,8 +2161,6 @@ void LLPipeline::unlinkDrawable(LLDrawable *drawable)
         }
     }
 
-    mProjectorShadows.forget(drawablep); // <Vulkanstorm/> its record and tile, if it had one
-
     for (U32 i = 0; i < 2; ++i)
     {
         if (mShadowSpotLight[i] == drawablep)
@@ -2832,19 +2802,6 @@ void LLPipeline::updateCull(LLCamera& camera, LLCullResult& result, bool hud_att
             LLSpatialPartition* part = region->getSpatialPartition(i);
             if (part)
             {
-                // <Vulkanstorm> the local shadow tiles split the scene in two layers: the fixed layer (static) has no avatar
-                // partitions, the avatar layer (dynamic) has only them and the bridges (the attachments are filtered in markVisible)
-                if (sLocalShadowPass == LOCAL_SHADOW_STATIC &&
-                    (i == LLViewerRegion::PARTITION_AVATAR || i == LLViewerRegion::PARTITION_CONTROL_AV))
-                {
-                    continue;
-                }
-                if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC &&
-                    i != LLViewerRegion::PARTITION_AVATAR && i != LLViewerRegion::PARTITION_CONTROL_AV && i != LLViewerRegion::PARTITION_BRIDGE)
-                {
-                    continue;
-                }
-                // </Vulkanstorm>
                 if (!hud_attachments ? LLViewerRegion::PARTITION_BRIDGE == i || hasRenderType(part->mDrawableType) : hasRenderType(part->mDrawableType))
                 {
                     part->cull(camera);
@@ -2853,7 +2810,7 @@ void LLPipeline::updateCull(LLCamera& camera, LLCullResult& result, bool hud_att
         }
 
         //scan the VO Cache tree
-        LLVOCachePartition* vo_part = sLocalShadowPass == LOCAL_SHADOW_DYNAMIC ? nullptr : region->getVOCachePartition(); // <Vulkanstorm/>
+        LLVOCachePartition* vo_part = region->getVOCachePartition();
         if(vo_part)
         {
             // <FS:Beq> Fix area search again
@@ -3183,18 +3140,8 @@ void LLPipeline::updateGeom(F32 max_dtime)
                 drawablep->clearState(LLDrawable::FOR_UNLOAD);
             }
 
-            // <Vulkanstorm> the projector shadow pool: a rebuild that waited (a mesh not yet loaded) changes the picture when it completes
-            const bool pool_rebuild = LLShadowDirtyFeed::tracking() &&
-                                      (drawablep->isState(LLDrawable::REBUILD_VOLUME | LLDrawable::REBUILD_RIGGED) ||
-                                       LLShadowDirtyFeed::meshLoaded(drawablep));
-            // </Vulkanstorm>
             if (updateDrawableGeom(drawablep))
             {
-                if (pool_rebuild)
-                {
-                    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit); // <Vulkanstorm/>
-                    LLShadowDirtyFeed::clearMeshLoaded(drawablep);
-                }
                 drawablep->clearState(LLDrawable::IN_REBUILD_Q);
                 mBuildQ1.erase(curiter);
             }
@@ -3229,7 +3176,7 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     {
                         LLVOAvatar* av = vobj->asAvatar();
                         if (av &&
-                            ((!sImpostorRender && sLocalShadowPass != LOCAL_SHADOW_DYNAMIC && av->isImpostor()) //ignore impostor flag during impostor pass (and in the local shadows' avatar layer: an impostored avatar casts in full) <Vulkanstorm/>
+                            ((!sImpostorRender && av->isImpostor()) //ignore impostor flag during impostor pass
                              //|| av->isInMuteList() // <FS:Ansariel> Partially undo MAINT-5700: Draw imposter for muted avatars
                              || (LLVOAvatar::AOA_JELLYDOLL == av->getOverallAppearance() && !av->needsImpostorUpdate()) ))
                         {
@@ -3238,19 +3185,6 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     }
                 }
             }
-            // <Vulkanstorm> a projector tile draws the fixed layer: a linkset the simulator reports moving, or a physical one, is
-            // not in it (unless it is the lamp's own linkset, the fixture); worn objects are the avatar layer's
-            if (sLocalShadowPass == LOCAL_SHADOW_STATIC &&
-                (root->getVObj()->isAttachment() || !LLShadowDirtyFeed::bridgeCasts(root, RenderSpotLight)))
-            {
-                return;
-            }
-            // the avatar layer draws the worn objects only
-            if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC && (!root->getVObj()->isAttachment() || root->getVObj()->isHUDAttachment()))
-            {
-                return;
-            }
-            // </Vulkanstorm>
             sCull->pushBridge((LLSpatialBridge*) drawablep);
         }
         else
@@ -3284,9 +3218,6 @@ void LLPipeline::markMoved(LLDrawable *drawablep, bool damped_motion)
     }
 
     assertInitialized();
-
-    // <Vulkanstorm> the projector shadow pool: the extents it moves from (the move's end is pushed by the partition's move)
-    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit);
 
     if (!drawablep->isState(LLDrawable::ON_MOVE_LIST))
     {
@@ -3343,7 +3274,6 @@ void LLPipeline::shiftObjects(const LLVector3 &offset)
     // otherwise read as camera motion and reproject unrelated history.
     mAlphaSTHistory.invalidate();
     mShadowSTHistory.invalidate(); // <Vulkanstorm/> the same for the Stochastic shadows' history
-    LLShadowDirtyFeed::noteShift(offset); // <Vulkanstorm/> the projector pool's pending dirty boxes move with agent space
 
     LLVector4a offseta;
     offseta.load3(offset.mV);
@@ -3388,7 +3318,6 @@ void LLPipeline::markTextured(LLDrawable *drawablep)
     if (drawablep && !drawablep->isDead() && assertInitialized())
     {
         mRetexturedList.insert(drawablep);
-        LLShadowDirtyFeed::noteTextured(drawablep); // <Vulkanstorm/> the projector shadow pool: a retextured alpha caster
     }
 }
 
@@ -3469,7 +3398,6 @@ void LLPipeline::markRebuild(LLDrawable *drawablep, LLDrawable::EDrawableFlags f
             drawablep->getVObj()->setChanged(LLXform::SILHOUETTE);
         }
         drawablep->setState(flag);
-        LLShadowDirtyFeed::noteRebuild(drawablep, (U32)flag); // <Vulkanstorm/> the projector shadow pool: a rebuild that can change a picture
     }
 }
 
@@ -3664,20 +3592,17 @@ void LLPipeline::stateSort(LLDrawable* drawablep, LLCamera& camera)
 
     if (drawablep->isAvatar())
     { //don't draw avatars beyond render distance or if we don't have a spatial group.
-        // <Vulkanstorm> the local shadows' avatar layer is chosen by the lamp's position (the pool's pairing), never by what the
-        // camera sees: the camera's render distance and visibility do not apply
         if ((drawablep->getSpatialGroup() == NULL) ||
-            (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC && drawablep->getSpatialGroup()->mDistance > LLVOAvatar::sRenderDistance))
+            (drawablep->getSpatialGroup()->mDistance > LLVOAvatar::sRenderDistance))
         {
             return;
         }
 
         LLVOAvatar* avatarp = (LLVOAvatar*) drawablep->getVObj().get();
-        if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC && !avatarp->isVisible())
+        if (!avatarp->isVisible())
         {
             return;
         }
-        // </Vulkanstorm>
     }
 
     assertInitialized();
@@ -10194,14 +10119,6 @@ void LLPipeline::bindShadowMaps(LLGLSLShader& shader)
         }
     }
 
-    // <Vulkanstorm> the Stochastic method reads the projector shadows from the pool's atlas, in the spot programs only
-    if (LLProjectorShadows::wanted())
-    {
-        mProjectorShadows.bindAtlas(shader);
-        return;
-    }
-    // </Vulkanstorm>
-
     for (U32 i = 4; i < 6; i++)
     {
         S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_SHADOW0 + i);
@@ -10932,7 +10849,6 @@ void LLPipeline::renderDeferredLighting()
                 // mNearbyLights already includes distance calculation and excludes muted avatars.
                 // It is calculated from mLights
                 // mNearbyLights also provides fade value to gracefully fade-out out of range lights
-                LLDrawable::drawable_list_t shadow_fullscreen_point_lights;
                 S32 count = 0;
                 for (light_set_t::iterator iter = mNearbyLights.begin(); iter != mNearbyLights.end(); ++iter)
                 {
@@ -11001,11 +10917,6 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
-                        if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
-                        {
-                            mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
-                        }
-
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
                         gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, s);
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
@@ -11025,42 +10936,11 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
-                        if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
-                            && mProjectorShadows.hasPointShadow(drawablep))
-                        {
-                            shadow_fullscreen_point_lights.push_back(drawablep);
-                            continue;
-                        }
-
                         glm::vec3 tc(center);
                         tc = mul_mat4_vec3(mat, tc);
 
                         fullscreen_lights.push_back(LLVector4(tc.x, tc.y, tc.z, s));
                         light_colors.push_back(LLVector4(col.mV[0], col.mV[1], col.mV[2], volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF)));
-                    }
-                }
-
-                if (!shadow_fullscreen_point_lights.empty())
-                {
-                    LLGLDepthTest fs_depth(GL_FALSE);
-                    mScreenTriangleVB->setBuffer();
-                    for (LLDrawable* drawablep : shadow_fullscreen_point_lights)
-                    {
-                        LLVOVolume* volume = drawablep->getVOVolume();
-                        LLVector4a center;
-                        center.load3(drawablep->getPositionAgent().mV);
-                        const F32* c = center.getF32ptr();
-                        F32 s = volume->getLightRadius() * 1.5f;
-                        LLColor3 col = volume->getLightLinearColor() * light_scale;
-
-                        mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
-                        gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
-                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, -s); // negative sentinel = fullscreen triangle in pointLightV.glsl
-                        gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
-                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
-                        gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
-                        gGL.syncMatrices();
-                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
                     }
                 }
 
@@ -11484,14 +11364,6 @@ void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep)
     shader.uniform3fv(LLShaderMgr::PROJECTOR_ORIGIN, 1, glm::value_ptr(screen_origin));
     shader.uniform1f(LLShaderMgr::PROJECTOR_RANGE, proj_range);
     shader.uniform1f(LLShaderMgr::PROJECTOR_AMBIANCE, params.mV[2]);
-    // <Vulkanstorm> the projector shadow pool: this light's own tile, no ranking of lights by the view
-    if (LLProjectorShadows::wanted())
-    {
-        mProjectorShadows.setupLight(shader, drawablep);
-    }
-    else
-    {
-    // </Vulkanstorm>
     // <ShadowLegacy id="spot-rank">
     S32 s_idx = -1;
 
@@ -11545,7 +11417,6 @@ void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep)
     // make sure we didn't end up targeting the same spot light with both shadow maps
     llassert(mTargetShadowSpotLight[0] != mTargetShadowSpotLight[1] || mTargetShadowSpotLight[0].isNull());
     // </ShadowLegacy>
-    } // <Vulkanstorm/>
 
     LLViewerTexture* img = volume->getLightTexture();
 
@@ -11820,12 +11691,6 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
 
     stateSort(shadow_cam, result);
 
-    // <Vulkanstorm> a projector tile: hold the casters it draws at full detail (the LOD pin, spec 4.4)
-    if (sLocalShadowPass == LOCAL_SHADOW_STATIC)
-    {
-        mProjectorShadows.pinCasters(result);
-    }
-    // </Vulkanstorm>
 
     //generate shadow map
     gGL.matrixMode(LLRender::MM_PROJECTION);
@@ -11881,13 +11746,12 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         gGL.getTexUnit(0)->enable(LLTexUnit::TT_TEXTURE);
     }
 
-    if (LLPipeline::sUseOcclusion > 1 && sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
+    if (LLPipeline::sUseOcclusion > 1)
     { // do occlusion culling against non-masked only to take advantage of hierarchical Z
         doOcclusion(shadow_cam);
     }
 
 
-    if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow geom");
         renderGeomShadow(shadow_cam);
@@ -11935,7 +11799,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
                 gDeferredTreeShadowProgram.bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
 
-                if (i == 0 && sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
+                if (i == 0)
                 {
                     renderObjects(LLRenderPass::PASS_GRASS, true);
                 }
@@ -12717,7 +12581,6 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
     const LLPlane& shadow_near_clip, const glm::mat4& saved_view, const glm::mat4& saved_proj, const glm::mat4& inv_view,
     glm::mat4 (&view)[6], glm::mat4 (&proj)[6])
 {
-    bool origin_set = false; // the dither origin of the alpha passes was set for a cascade (reset after the loop)
     for (S32 j = 0; j < (gCubeSnapshot ? 2 : 4); j++)
     {
         if (!hasRenderDebugMask(RENDER_DEBUG_SHADOW_FRUSTA) && !gCubeSnapshot)
@@ -12934,20 +12797,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
             mRT->shadow[j].clear();
         }
 
-        // <Vulkanstorm> the hashed alpha dither of the Stochastic method belongs to the world texel, not to the map's:
-        // the box moves in whole world texels, so the map column plus the box corner's world index k is constant, and the
-        // shaders hash gl_FragCoord - origin with origin = -(k mod 2^16) (alphaDitherOrigin). The grain re-rolls only
-        // when k crosses a multiple of 2^16 (about 460 m of walking at the finest texel) and once at a region
-        // crossing, which re-anchors the world grid. Reset to 0 once after the loop.
-        {
-            const LLShadowCascadeFit::DitherOrigin origin = LLShadowCascadeFit::alphaDitherOrigin(box);
-            LLLocalShadowGL::setTileOrigin(origin.x, origin.y);
-            if (!origin_set)
-            {
-                LLLocalShadowGL::setLocalAlphaCutoff(LLLocalShadowGL::kLocalAlphaCutoff);
-            }
-            origin_set = true;
-        }
+        // <Vulkanstorm>
         {
             static LLCullResult result[4];
             renderShadow(view[j], proj[j], shadow_cam, result[j], true, has_trans);
@@ -12975,14 +12825,6 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         {
             mShadowCamera[j+4] = shadow_cam;
         }
-    }
-    if (origin_set)
-    {
-        // <Vulkanstorm/> every pass but the sun cascades and the projector tiles expects origin 0; renderShadow leaves
-        // its own program bound, so rebind the one the callers expect (as LLLocalShadowGL::Scope does)
-        LLLocalShadowGL::setLocalAlphaCutoff(0.f);
-        LLLocalShadowGL::setTileOrigin(0.f, 0.f);
-        gDeferredShadowCubeProgram.bind();
     }
 }
 // </Vulkanstorm>
@@ -13217,21 +13059,6 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
 
     if (gen_shadow)
     {
-        // <Vulkanstorm> the Stochastic method draws one tile per projector into the pool's atlas (once a frame, not for probes);
-        // the two slots stay empty, so the sun pass and the temporal resolve see no projector (their b and a channels are 1)
-        const bool projector_pool = RenderShadowMethod == LLShadowMethod::STOCHASTIC;
-        if (projector_pool)
-        {
-            mShadowSpotLight[0] = mShadowSpotLight[1] = nullptr;
-            mTargetShadowSpotLight[0] = mTargetShadowSpotLight[1] = nullptr;
-            if (!gCubeSnapshot)
-            {
-                mProjectorShadows.update(camera);
-            }
-        }
-        else
-        {
-        // </Vulkanstorm>
         if (!gCubeSnapshot) //skip updating spot shadow maps during cubemap updates
         {
             // <ShadowLegacy id="spot-slots">
@@ -13379,7 +13206,6 @@ void LLPipeline::generateSunShadow(LLCamera& camera)
             }
         }
         // </ShadowLegacy>
-        } // <Vulkanstorm/>
     }
     else
     { //no spotlight shadows
