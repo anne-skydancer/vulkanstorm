@@ -33,7 +33,6 @@ Firestorm's own builds for Windows, Mac and Linux are on the [Firestorm website]
 Build instructions for each operating system can be found using the links below and in the official [wiki](https://wiki.firestormviewer.org).
 
 - [Windows](doc/building_windows.md)
-- [Mac](doc/building_macos.md)
 - [Linux](doc/building_linux.md)
 
 > [!NOTE]
