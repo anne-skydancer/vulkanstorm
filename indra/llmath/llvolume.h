@@ -949,26 +949,26 @@ public:
     S32 mNumAllocatedVertices{0};
     S32 mNumIndices{0};
 
-    LLVector4a* mPositions{NULL}; // Contains vertices, nortmals and texcoords
-    LLVector4a* mNormals{NULL}; // pointer into mPositions
-    LLVector4a* mTangents{NULL};
-    LLVector2*  mTexCoords{NULL}; // pointer into mPositions
+    LLVector4a* mPositions{nullptr}; // Contains vertices, nortmals and texcoords
+    LLVector4a* mNormals{nullptr}; // pointer into mPositions
+    LLVector4a* mTangents{nullptr};
+    LLVector2*  mTexCoords{nullptr}; // pointer into mPositions
 
     // mIndices contains mNumIndices amount of elements.
     // It contains triangles, each 3 indices describe one triangle.
     // If mIndices contains {0, 2, 3, 1, 2, 4}, it means there
     // are two triangles {0, 2, 3} and {1, 2, 4} with values being
     // indexes for mPositions/mNormals/mTexCoords
-    U16* mIndices{NULL};
+    U16* mIndices{nullptr};
 
     //list of skin weights for rigged volumes
     // format is mWeights[vertex_index].mV[influence] = <joint_index>.<weight>
     // mWeights.size() should be empty or match mVertices.size()
-    LLVector4a* mWeights{NULL};
+    LLVector4a* mWeights{nullptr};
 
 #if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
-    LLVector4a* mJustWeights{NULL};
-    U8* mJointIndices{NULL};
+    LLVector4a* mJustWeights{nullptr};
+    U8* mJointIndices{nullptr};
 #endif
 
     mutable bool mWeightsScrubbed{false};
@@ -986,8 +986,8 @@ public:
     LLVector3 mNormalizedScale = LLVector3(1,1,1);
 
 private:
-    LLVolumeOctree* mOctree{NULL};
-    LLVolumeTriangle* mOctreeTriangles{NULL};
+    LLVolumeOctree* mOctree{nullptr};
+    LLVolumeTriangle* mOctreeTriangles{nullptr};
 
     bool createUnCutCubeCap(LLVolume* volume, bool partial_build = false);
     bool createCap(LLVolume* volume, bool partial_build = false);
