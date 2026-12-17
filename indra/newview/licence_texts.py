@@ -19,7 +19,7 @@ LICENCE_TEXTS = (
 
 # The package licence files (packages/LICENSES) the viewer does not ship as
 # notices: the package is proprietary (kept out of the build), off in our
-# configuration or not part of this viewer. soloud*.txt and mesazink.txt are
+# configuration or not part of this viewer. soloud*.txt is
 # staged by the manifest's own option checks. Every other *.txt there is
 # copied into licenses/ by package_licence_files(), so a bundled library can
 # never lack its notice (scripts/tests/test_licence_notices.py).
@@ -34,8 +34,7 @@ PACKAGE_LICENCES_NOT_SHIPPED = frozenset({
     "llappearanceutility.txt",   # Linden Lab proprietary
     "llphysicsextensions.txt",
     "ru_ru-dictionary-license.txt",  # non-free Russian dictionary text; the manifest stages the LibreOffice one under this name
-    "mesa.txt",                  # Mesa / Zink, not shipped
-    "mesazink.txt",              # staged by the manifest when USE_MESAZINK is on
+    "mesa.txt",                  # legacy Mesa 7.11 package, unused
     "openal-soft.txt",           # USE_OPENAL, off
     "gstreamer.txt",             # not shipped
     "tracy_license.txt",         # USE_TRACY, off

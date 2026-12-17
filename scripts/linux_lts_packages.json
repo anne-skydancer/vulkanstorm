@@ -41,8 +41,5 @@
         "hash_algorithm": "sha256"
       }
     }
-  },
-  "without_lts": {
-    "mesazink": "No CI build installs it: CI configures with USE_MESAZINK off (Zink withdrawn), and MesaZink.cmake installs the package only with USE_MESAZINK on."
   }
 }

@@ -100,7 +100,7 @@ runs:
         export LL_BUILD
         # The J2C codec as the viewer ships it: neo-j2k, linked statically (cmake/NeoJ2K.cmake), so the analysed build is the
         # shipped configuration and the OpenJPEG package is neither downloaded nor linked.
-        options=(-DUSE_NEOJ2K:BOOL=ON -DNEOJ2K_STATIC:BOOL=ON -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=OFF)
+        options=(-DUSE_NEOJ2K:BOOL=ON -DNEOJ2K_STATIC:BOOL=ON -DUSE_INNOSETUP:BOOL=OFF)
         tests=OFF
         case "$MODE" in
           asan | tsan)
