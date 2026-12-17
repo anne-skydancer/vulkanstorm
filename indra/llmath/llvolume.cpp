@@ -2730,7 +2730,16 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
                     cur_vertex++;
                 }
 
-                if (cur_vertex != num_verts || idx != weights.size())
+                const bool reached_all = cur_vertex == num_verts;
+
+                // a blob that ends early leaves the remaining vertices to the first joint at the fallback weight the
+                // loop above gives a vertex without influences (allocateWeights does not clear them)
+                for (; cur_vertex < num_verts; ++cur_vertex)
+                {
+                    face.mWeights[cur_vertex].set(0.999f, 0.f, 0.f, 0.f);
+                }
+
+                if (!reached_all || idx != weights.size())
                 {
                     LL_WARNS() << "Vertex weight count does not match vertex count!" << LL_ENDL;
                 }
@@ -3915,6 +3924,9 @@ void LLVolumeFace::generateSilhouetteEdge(const LLVolume* volume, std::vector<S3
     llassert(edge.empty()); // edge is supposed to be a scratch array
 
     if (volume->isMeshAssetLoaded()) { return; }
+
+    // a face without a profile/path type (not built by create()) has no edges; the last branch below would abort
+    if (!(mTypeMask & (CAP_MASK | END_MASK | SIDE_MASK))) { return; }
 
     if (mTypeMask & CAP_MASK)
     {
