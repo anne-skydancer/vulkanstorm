@@ -103,30 +103,6 @@ namespace
 }
 
 
-void LLAppViewerLinux::selectGLBackend()
-{
-    if (gSavedSettings.getString("RenderBackend") != "Zink") return;
-    if (!std::getenv("DISPLAY") || !*std::getenv("DISPLAY"))
-    {
-        LL_WARNS("RenderInit") << "Mesa/Zink requires X11 or XWayland; using system OpenGL." << LL_ENDL;
-        return;
-    }
-    const std::string executable_dir = gDirUtilp->getExecutableDir();
-    std::string error;
-    // Installed viewer: bin/ beside lib/. Development build: mesa/ beside executable.
-    for (const auto& directory : {executable_dir + "/../lib/mesa", executable_dir + "/mesa"})
-    {
-        if (LLLinuxZink::activate(directory, error))
-        {
-            mZinkEnvironment.apply();
-            LL_INFOS("RenderInit") << "GL backend: bundled Mesa/Zink from '" << directory << "'." << LL_ENDL;
-            return;
-        }
-    }
-    LL_WARNS("RenderInit") << "Cannot load bundled Mesa/Zink: " << error
-                           << "; using system OpenGL." << LL_ENDL;
-}
-
 // <Vulkanstorm> The Linux window class (X11 WM_CLASS) and Wayland app ID, which
 // desktop entries match through StartupWMClass. SDL2 reads them from these
 // variables when its video subsystem starts, inside initWindow(). A value the
@@ -153,9 +129,6 @@ bool LLAppViewerLinux::initWindow()
         unsetenv(name);
     }
     // </Vulkanstorm>
-    // GLVND retains the provider for the viewer's X display. Do not leak our
-    // selection into subsequently launched browser/media helper processes.
-    mZinkEnvironment.restore();
     return result;
 }
 

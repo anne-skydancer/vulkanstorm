@@ -4,7 +4,7 @@
 
 Cleanup pass, part 1 (bugs and safety), branch `clean/llwindow` on release-clean 0e6be2ffeeb, 2026-12-16. Sources: a
 read of every file in `indra/llwindow` that the Windows and Linux builds compile (`llwindowwin32.cpp`, `lldragdropwin32.cpp`,
-`lldxhardware.cpp`, `llwindowsdl2.cpp`, `llkeyboard.cpp`, `llwindow.cpp`, `llwindowheadless.cpp`, `lllinuxzink.h`), the history of
+`lldxhardware.cpp`, `llwindowsdl2.cpp`, `llkeyboard.cpp`, `llwindow.cpp`, `llwindowheadless.cpp`, `lllinuxzink.h` (file removed 2026-12-17)), the history of
 the lines that look wrong (`git log -L`, to find out why they are as they are), and the first analysis run. Every case is
 Linden Lab or Firestorm code unless it says otherwise. Part 1 changes no interface (signatures, ownership, contracts); one
 private method got a parameter (`updateWindowRect`); other private members were added or changed as well: `getSurfaceSize` (SDL2), `teardown` and `releaseTarget` plus the `mOleInitialized` flag (drag and drop), and the two window title members, now `std::wstring`. What would need an
@@ -45,7 +45,7 @@ only": read line by line, and compiled by every CI build (MSVC on the Windows bu
 | `llwindowsdl2.cpp` `setSelectionText`, `setMinSize`, `x11_set_urgent`, `makeContextCurrent`, `destroySharedContext`, `createSharedContext`, `getPosition` | No null checks: a null `Display` (Wayland, or after `destroyContext`), a null result of `XAllocSizeHints` and `XAllocWMHints`, a null shared context (the render worker in `llvertexbuffer.cpp` does not check what `createSharedContext` returned), a null window, and uninitialised `x`, `y`. | Guards. Read-checked only. |
 | `llwindowsdl2.cpp` `makeSDLCursorFromBMP` | The byte offset into the cursor bitmap was an `unsigned char`: it wrapped for a cursor larger than 16 by 16 (the cursor files are 32 by 32: offsets up to 127, but a 64 by 64 cursor wraps). A null result of `SDL_CreateRGBSurface` was used. | `int`; null checked. Read-checked only. |
 | `llwindowsdl2.cpp` `FL_FindLocale` logging | `locale->country` and `locale->variant` can be NULL and were streamed to the log (UB for a `const char*`). | Guarded. Read-checked only. |
-| `lllinuxzink.h` `activate` | `dlerror()` returns NULL when no error is pending, and `std::string = NULL` is undefined behaviour. | Guard. Read-checked only (`tests/linux_zink_loader_test.cpp` covers the loader; it needs a GLX display and is not built by this PR). |
+| `lllinuxzink.h` (file removed 2026-12-17) `activate` | `dlerror()` returns NULL when no error is pending, and `std::string = NULL` is undefined behaviour. | Guard. Read-checked only (`tests/linux_zink_loader_test.cpp` covers the loader; it needs a GLX display and is not built by this PR). |
 | `llwindowsdl2.cpp` `spawnWebBrowser` | The protocol whitelist was a substring test (`find(...) != npos`): `javascript:x#http:` or any URL that contains `http:` anywhere passed, and the string goes to `launch_url.sh`. The Windows build tests for a prefix (`== 0`). | Prefix, like Windows. Read-checked only. |
 
 ## Leaks
@@ -136,7 +136,7 @@ No behaviour change. Every removal below was searched by name over the whole tre
 - `gDebugWindowProc` and the `DebugWindowProc` setting: read by `llappviewer.cpp`, toggled by a debug menu item in `llviewermenu.cpp`.
 - `LLWindowHeadless`, `LLKeyboardHeadless` and `LLSplashScreenHeadless`: used when `use_gl` is false (`HeadlessClient`) and by the `llwindow_safety` test.
 - The macOS files and the `LL_DARWIN` branches: not built, untouched by decision (the macOS build is becoming a FreeBSD build). The substring URL whitelist in `llwindowmacosx.cpp` `spawnWebBrowser` is still a note.
-- Zink (`lllinuxzink.h` and its test): its own removal PR.
+- Zink (`lllinuxzink.h` and its test): removed in the Zink removal PR (2026-12-17).
 - `doc/vulkan/gl-source-inventory.csv` still lists `llwindowsdl.cpp` and `llwindowmesaheadless.cpp`; it is an inventory of a past state and was not edited.
 
 ### Style

@@ -1224,18 +1224,6 @@ bool LLAppViewer::init()
     // Initialize the window
     //
     gGLActive = true;
-    // <VulkanStorm> Mesa/Zink is withdrawn and its Preferences selector is
-    // commented out (archive/zink/2026-10-29), so a saved Zink selection would
-    // leave no way back. Reset it to OpenGL before the provider is chosen,
-    // in any letter case, because the Windows loader compares it lowercased.
-    std::string saved_backend = gSavedSettings.getString("RenderBackend");
-    LLStringUtil::toLower(saved_backend);
-    if (saved_backend == "zink")
-    {
-        LL_WARNS("RenderInit") << "Mesa/Zink is no longer available; switching the saved renderer to OpenGL." << LL_ENDL;
-        gSavedSettings.setString("RenderBackend", "OpenGL");
-    }
-    // </VulkanStorm>
     selectGLBackend(); // <VulkanStorm> resolve the GL provider before any GL import is touched
     initWindow();
     LL_INFOS("InitInfo") << "Window is initialized." << LL_ENDL ;
@@ -3813,36 +3801,6 @@ bool LLAppViewer::initWindow()
 
     // always start windowed
     bool ignorePixelDepth = gSavedSettings.getBOOL("IgnorePixelDepth");
-
-    // <VulkanStorm> The render backend (OpenGL/Vulkan) is selected in
-    // Preferences > Graphics > Hardware Settings and is fixed for the
-    // lifetime of the process; switching it requires a viewer restart.
-    // Until the Vulkan pipeline is available, any Vulkan selection falls
-    // back to OpenGL for this session.
-    std::string render_backend = gSavedSettings.getString("RenderBackend");
-    if (render_backend == "Vulkan")
-    {
-        LL_WARNS("AppInit") << "RenderBackend=Vulkan requested, but the Vulkan render pipeline is not yet available in this build; falling back to OpenGL for this session." << LL_ENDL;
-        render_backend = "OpenGL";
-    }
-    else if (render_backend == "Zink")
-    {
-        // <VulkanStorm> Mesa Zink = the OpenGL pipeline running over Vulkan
-        // via the bundled Mesa runtime. It boots the normal GL window/context
-        // path; selectGLBackend() already validated the prerequisites (bundled
-        // runtime present, Vulkan device available) and preloaded the Mesa
-        // opengl32, logging a warning and preloading native OpenGL instead if
-        // they are not met. The session therefore stays on the GL path either
-        // way; only the GL provider differs.
-        // </VulkanStorm>
-    }
-    else if (render_backend != "OpenGL")
-    {
-        LL_WARNS("AppInit") << "Unknown RenderBackend value '" << render_backend << "'; using OpenGL." << LL_ENDL;
-        render_backend = "OpenGL";
-    }
-    LL_INFOS("AppInit") << "Render backend: " << render_backend << LL_ENDL;
-    // </VulkanStorm>
 
     LLViewerWindow::Params window_params;
     window_params

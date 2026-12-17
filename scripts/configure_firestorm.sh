@@ -46,9 +46,6 @@ WANTS_AVX=$FALSE
 WANTS_AVX2="" # empty: ON for Linux, OFF elsewhere (set after --platform)
 WANTS_TESTBUILD=$FALSE
 WANTS_TRACY=$FALSE
-# <VulkanStorm> Mesa Zink (GL-over-Vulkan) runtime bundling, opt-in via --zink.
-WANTS_MESAZINK=$FALSE
-# </VulkanStorm>
 WANTS_LTO=$TRUE # on for every build type; --no-lto disables it
 WANTS_BUILD=$FALSE
 WANTS_CRASHREPORTING=$FALSE
@@ -95,7 +92,6 @@ showUsage()
     echo "  --avx2                   : Build with Advanced Vector Extensions 2 (default on Linux)"
     echo "  --no-avx2                : Build without Advanced Vector Extensions 2"
     echo "  --tracy                  : Build with Tracy Profiler support"
-    echo "  --zink                   : Bundle the Mesa Zink OpenGL-over-Vulkan runtime (Windows 64-bit only)"
     echo "  --lto                    : Build with Link Time Optimization (default)"
     echo "  --no-lto                 : Build without Link Time Optimization"
     echo "  --crashreporting         : Build with crash reporting enabled (Windows only)"
@@ -114,7 +110,7 @@ getArgs()
 # $* = the options passed in from main
 {
     if [ $# -gt 0 ]; then
-            while getoptex "clean build config version package velopack no-package fmodstudio openal soloud ninja vscode compiler-cache jobs: platform: neoj2k no-neoj2k opensim no-opensim singlegrid: havok avx avx2 no-avx2 tracy zink lto no-lto crashreporting testbuild: help chan: btype:" "$@" ; do
+            while getoptex "clean build config version package velopack no-package fmodstudio openal soloud ninja vscode compiler-cache jobs: platform: neoj2k no-neoj2k opensim no-opensim singlegrid: havok avx avx2 no-avx2 tracy lto no-lto crashreporting testbuild: help chan: btype:" "$@" ; do
 
           #ensure options are valid
           if [  -z "$OPTOPT"  ] ; then
@@ -154,7 +150,6 @@ getArgs()
           avx2)           WANTS_AVX2=$TRUE;;
           no-avx2)        WANTS_AVX2=$FALSE;;
           tracy)          WANTS_TRACY=$TRUE;;
-          zink)           WANTS_MESAZINK=$TRUE;;
           lto)            WANTS_LTO=$TRUE;;
           no-lto)         WANTS_LTO=$FALSE;;
           crashreporting) WANTS_CRASHREPORTING=$TRUE;;
@@ -367,7 +362,6 @@ echo -e "          HAVOK: `b2a $WANTS_HAVOK`"                                  |
 echo -e "            AVX: `b2a $WANTS_AVX`"                                    | tee -a "$LOG"
 echo -e "           AVX2: `b2a $WANTS_AVX2`"                                   | tee -a "$LOG"
 echo -e "          TRACY: `b2a $WANTS_TRACY`"                                  | tee -a "$LOG"
-echo -e "          ZINK: `b2a $WANTS_MESAZINK`"                                 | tee -a "$LOG"
 echo -e "            LTO: `b2a $WANTS_LTO`"                                    | tee -a "$LOG"
 echo -e " CRASHREPORTING: `b2a $WANTS_CRASHREPORTING`"                         | tee -a "$LOG"
 if [ $WANTS_TESTBUILD -eq $TRUE ] ; then
@@ -547,13 +541,6 @@ if [ $WANTS_CONFIG -eq $TRUE ] ; then
     else
         TRACY_PROFILER="-DUSE_TRACY:BOOL=OFF"
     fi
-    # <VulkanStorm> Mesa Zink GL-over-Vulkan runtime (windows64 only)
-    if [ $WANTS_MESAZINK -eq $TRUE ] ; then
-        MESAZINK="-DUSE_MESAZINK:BOOL=ON"
-    else
-        MESAZINK="-DUSE_MESAZINK:BOOL=OFF"
-    fi
-    # </VulkanStorm>
     if [ $WANTS_LTO -eq $TRUE ] ; then
         LTO="-DUSE_LTO:BOOL=ON"
     else
@@ -663,7 +650,7 @@ if [ $WANTS_CONFIG -eq $TRUE ] ; then
         fi
     fi
 
-    cmake -G "$TARGET" $CMAKE_ARCH ../indra $CHANNEL ${GITHASH} $FMODSTUDIO $OPENAL $SOLOUD $NEOJ2K $OPENSIM $SINGLEGRID $HAVOK $AVX_OPTIMIZATION $AVX2_OPTIMIZATION $TRACY_PROFILER $MESAZINK $LTO $TESTBUILD $PACKAGE $INNO $VELOPACK \
+    cmake -G "$TARGET" $CMAKE_ARCH ../indra $CHANNEL ${GITHASH} $FMODSTUDIO $OPENAL $SOLOUD $NEOJ2K $OPENSIM $SINGLEGRID $HAVOK $AVX_OPTIMIZATION $AVX2_OPTIMIZATION $TRACY_PROFILER $LTO $TESTBUILD $PACKAGE $INNO $VELOPACK \
           $UNATTENDED -DLL_TESTS:BOOL=OFF -DADDRESS_SIZE:STRING=$AUTOBUILD_ADDRSIZE -DCMAKE_BUILD_TYPE:STRING=$BTYPE $CACHE_OPT \
           $CRASH_REPORTING -DVIEWER_SYMBOL_FILE:STRING="${VIEWER_SYMBOL_FILE:-}" $LL_ARGS_PASSTHRU ${VSCODE_FLAGS:-} | tee "$LOG"
     configure_status=${PIPESTATUS[0]}

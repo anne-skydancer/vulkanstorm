@@ -32,7 +32,6 @@ include(LLImage)
 include(LLPhysicsExtensions)
 include(LLPrimitive)
 include(LLWindow)
-include(MesaZink)
 include(NDOF)
 include(NVAPI)
 include(OPENAL)
@@ -2384,7 +2383,7 @@ if (WINDOWS)
         # /ENTRY:vkstormEntry is that CPU check (llcpucheck_win.cpp), which runs
         # before the C runtime starts. A failed delay-load is reported by the
         # hook in llappviewerwin32.cpp.
-        LINK_FLAGS "/debug /NODEFAULTLIB:LIBCMT /SUBSYSTEM:WINDOWS /LARGEADDRESSAWARE /NOEXP /NOIMPLIB /DELAYLOAD:opengl32.dll /DELAYLOAD:glu32.dll /DELAYLOAD:llwebrtc.dll ${J2C_CODEC_DELAYLOAD} /ENTRY:vkstormEntry delayimp.lib" # <VulkanStorm> delay-load GL so selectGLBackend() can redirect opengl32 to Mesa Zink before first import
+        LINK_FLAGS "/debug /NODEFAULTLIB:LIBCMT /SUBSYSTEM:WINDOWS /LARGEADDRESSAWARE /NOEXP /NOIMPLIB /DELAYLOAD:opengl32.dll /DELAYLOAD:glu32.dll /DELAYLOAD:llwebrtc.dll ${J2C_CODEC_DELAYLOAD} /ENTRY:vkstormEntry delayimp.lib" # <VulkanStorm> delay-load GL so selectGLBackend() can preload the native opengl32 from System32 before first import
         LINK_FLAGS_DEBUG "/NODEFAULTLIB:\"LIBCMT;LIBCMTD;MSVCRT\" /INCREMENTAL:NO /LARGEADDRESSAWARE /NOEXP /NOIMPLIB"
         LINK_FLAGS_RELEASE "/FORCE:MULTIPLE /MAP\"secondlife-bin.MAP\" /OPT:REF /LARGEADDRESSAWARE /NOEXP /NOIMPLIB"
         )
@@ -2466,15 +2465,6 @@ if (WINDOWS)
           )
     endif ()
 
-    # <VulkanStorm> Mesa Zink runtime staged by Copy3rdPartyLibs.cmake
-    if (USE_MESAZINK)
-      list(APPEND COPY_INPUT_DEPENDENCIES
-           ${SHARED_LIB_STAGING_DIR}/opengl32.dll
-           ${SHARED_LIB_STAGING_DIR}/libgallium_wgl.dll
-          )
-    endif ()
-    # </VulkanStorm>
-
     add_custom_command(
       OUTPUT  ${CMAKE_CFG_INTDIR}/copy_touched.bat
       COMMAND ${PYTHON_EXECUTABLE}
@@ -2489,7 +2479,6 @@ if (WINDOWS)
         "--openal=${USE_OPENAL}"
         "--soloud=${USE_SOLOUD}"
         "--neoj2k=${NEOJ2K_MANIFEST}"
-        "--mesazink=${USE_MESAZINK}"
         "--tracy=${USE_TRACY}"
         "--avx2=${USE_AVX2_OPTIMIZATION}"
         --build=${CMAKE_CURRENT_BINARY_DIR}
@@ -2606,7 +2595,6 @@ if (WINDOWS)
               "--openal=${USE_OPENAL}"
               "--soloud=${USE_SOLOUD}"
               "--neoj2k=${NEOJ2K_MANIFEST}"
-              "--mesazink=${USE_MESAZINK}"
               "--tracy=${USE_TRACY}"
               "--inno=${USE_INNOSETUP}"
               "--velopack=${USE_VELOPACK}"
@@ -2818,21 +2806,6 @@ if (LINUX)
     linux-crash-logger
     )
 
-  if (USE_MESAZINK)
-    foreach(runtime ${MESAZINK_RUNTIME_FILES})
-      list(APPEND COPY_INPUT_DEPENDENCIES "${MESAZINK_RUNTIME_DIR}/${runtime}")
-    endforeach()
-    add_custom_target(stage_linux_mesazink
-      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/mesa"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${MESAZINK_RUNTIME_DIR}/libGLX_vulkanstorm.so.0"
-        "${MESAZINK_RUNTIME_DIR}/libgallium_vulkanstorm.so"
-        "${CMAKE_CURRENT_BINARY_DIR}/mesa"
-      DEPENDS ${MESAZINK_RUNTIME_DIR}/libGLX_vulkanstorm.so.0
-              ${MESAZINK_RUNTIME_DIR}/libgallium_vulkanstorm.so)
-    add_dependencies(${VIEWER_BINARY_NAME} stage_linux_mesazink)
-  endif()
-
   add_dependencies(${VIEWER_BINARY_NAME} SLPlugin media_plugin_gstreamer10 media_plugin_cef linux-crash-logger)
   
   add_custom_command(
@@ -2848,7 +2821,6 @@ if (LINUX)
         "--openal=${USE_OPENAL}"
         "--soloud=${USE_SOLOUD}"
         "--neoj2k=${NEOJ2K_MANIFEST}"
-        "--mesazink=${USE_MESAZINK}"
         "--tracy=${USE_TRACY}"
         "--avx2=${USE_AVX2_OPTIMIZATION}"        
         --build=${CMAKE_CURRENT_BINARY_DIR}
@@ -2881,7 +2853,6 @@ if (LINUX)
       "--openal=${USE_OPENAL}"
       "--soloud=${USE_SOLOUD}"
       "--neoj2k=${NEOJ2K_MANIFEST}"
-        "--mesazink=${USE_MESAZINK}"
       "--tracy=${USE_TRACY}"
       "--avx2=${USE_AVX2_OPTIMIZATION}"      
       --build=${CMAKE_CURRENT_BINARY_DIR}
