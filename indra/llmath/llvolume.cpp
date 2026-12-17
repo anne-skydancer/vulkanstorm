@@ -5081,28 +5081,6 @@ LLVolumeFace::LLVolumeFace()
 }
 
 LLVolumeFace::LLVolumeFace(const LLVolumeFace& src)
-:   mID(0),
-    mTypeMask(0),
-    mBeginS(0),
-    mBeginT(0),
-    mNumS(0),
-    mNumT(0),
-    mNumVertices(0),
-    mNumAllocatedVertices(0),
-    mNumIndices(0),
-    mPositions(NULL),
-    mNormals(NULL),
-    mTangents(NULL),
-    mTexCoords(NULL),
-    mIndices(NULL),
-    mWeights(NULL),
-#if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
-    mJustWeights(NULL),
-    mJointIndices(NULL),
-#endif
-    mWeightsScrubbed(false),
-    mOctree(NULL),
-    mOctreeTriangles(NULL)
 {
     try
     {
