@@ -19,7 +19,7 @@ the effort, so Zink is withdrawn and OpenGL is the only renderer.
   "Renderer" label and combo, and they are commented out, not deleted. The
   panel's selector code is commented out with them.
 - **Saved Zink settings:** a saved `RenderBackend` of Zink, in any letter
-  case, is reset to OpenGL at startup, before `selectGLBackend()`.
+  case, is reset to OpenGL at startup, before `selectGLBackend()` (on release-clean this reset is gone with the code).
 - **What stays in the tree:** the Zink code, the Mesa package and its
   staging, unused. Removed on `release-clean` on 2026-12-17 (tag
   `archive/zink/2026-12-17`).
