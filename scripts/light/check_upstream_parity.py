@@ -294,7 +294,7 @@ FUNCTIONS.update({
         ('D4 shutdown', 0, 5, 'a69ed25199cc73701e56'),  # '// <Vulkanstorm/> sun and spot shadow targets are '
     ],
     'LLViewerShaderMgr::loadShadersDeferred': [
-        ('GLTF blend shadow unload', 0, 2, '7c73c70f27ac24ec25da'),  # 'gDeferredShadowGLTFAlphaBlendProgram.unload();'
+        ('upstream leak fix: GLTF blend shadow programs unloaded before reload (missing in 7.2.5)', 0, 2, '7c73c70f27ac24ec25da'),  # 'gDeferredShadowGLTFAlphaBlendProgram.unload();'
         ('L2/L7 clouds', 0, 19, 'db07b7f6b6f008adecc3'),  # 'gCloudShadowMapProgram.unload(); // <Vulkanstorm/>'
         ('transparency', 0, 1, 'c4cf9f9ff8591be6d02d'),  # 'unload_stochastic_shaders(); // <Vulkanstorm/>'
         ('transparency', 0, 7, '9a2a07d99aa2e0bcfd85'),  # ''
