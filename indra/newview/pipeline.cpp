@@ -10316,7 +10316,6 @@ void LLPipeline::renderDeferredLighting()
                     gGL.getTexUnit(ch)->unbind(LLTexUnit::TT_TEXTURE);
                 }
             }
-            }
             // </Vulkanstorm>
 
             unbindDeferredShader(gDeferredSoftenProgram);

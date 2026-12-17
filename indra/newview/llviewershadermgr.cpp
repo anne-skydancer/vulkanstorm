@@ -675,7 +675,6 @@ static LLUUID shader_source_digest()
 {
     namespace fs = std::filesystem;
     HBXXH128 hash_obj;
-    }
     const std::string root_utf8 = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "shaders");
 #if LL_WINDOWS
     const fs::path root(ll_convert_string_to_wide(root_utf8));
