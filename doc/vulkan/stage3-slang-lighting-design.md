@@ -40,7 +40,6 @@ Mirrored 1:1 between `shaders_slang/core/bindings.slang` and `indra/newview/llsl
 
 | Binding | Type | Buffer / Resource | Notes |
 |---|---|---|---|
-| `13` | UBO | `PerViewUBO` | View, proj, invProj, viewToWorld, cameraPos, viewport, clusterGrid, sun/moon params |
 | `1` | SSBO | `LightListSSBO` | Active Point Lights & Projectors (`GpuLight[]`, up to 1024) |
 | `2` | SSBO | `ClusterGridSSBO` | Per-cluster `{ offset, count }` (`16 x 9 x 24 = 3,456` clusters) |
 | `3` | SSBO | `ClusterIndexSSBO` | Compact light-index list written by `light_cluster.slang` |
@@ -48,6 +47,7 @@ Mirrored 1:1 between `shaders_slang/core/bindings.slang` and `indra/newview/llsl
 | `5` | SSBO | `VsmPageTableSSBO` | Virtual -> Physical `128x128` page mapping (`valid`, `dirty`, physical page XY) |
 | `6` | SSBO | `VsmPageRequestSSBO` | Atomic request bitmask written by `vsm_mark_pages.slang` |
 | `7` | SSBO | `SkinPaletteSSBO` | Stage 2a triple-buffered persistent-mapped skin palette |
+| `13` | UBO | `PerViewUBO` | View, proj, invProj, viewToWorld, cameraPos, viewport, clusterGrid, sun/moon params (binding 0 belongs to the reflection probes' UBO in GL) |
 | `Tex 0..4` | Sampler2D | G-Buffer | Depth, Albedo/PBR, Normal/Roughness, Emissive/Spec, GBufferFlags |
 | `Tex 5` | Sampler2D | `VsmDepthPool` | Physical `D32F` page pool (`4096x4096` = 1,024 `128x128` pages, `GL_NEAREST`) |
 | `Tex 6` | Sampler2D | `VsmTransPool` | Physical `RGBA16` Beer-Lambert transmittance pool (`GL_NEAREST`, `.a` min depth) |

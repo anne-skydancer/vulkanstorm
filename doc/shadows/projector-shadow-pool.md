@@ -32,8 +32,9 @@ Code: `llprojectorshadows.h/.cpp` (GL), `llprojectorshadowpool.h` (the rules, st
   graphics, so Intel and AMD integrated graphics keep 4096; an AMD APU whose driver reports through neither extension is a known limit),
   never wider than `GL_MAX_TEXTURE_SIZE`. The 8192 tier is there because the owner's in-world report (several lamps, every tile
   shrinking) showed the 4096 atlas (four 2048 tiles, two at the 0.60 shrink threshold) too small; the 8192 one holds sixteen
-  (nine). Its extra 384 MiB counts in the viewer's texture budget: on a 12 GB card that budget is about 4.9 GB
-  (`RenderTextureVRAMDivisor` 2, then the 0.8 factor), so the tier takes 7.8 % of it (5.2 % on a 24 GB card), not 3 %; watch the
+  (nine). With its two tint (transmittance) atlases it takes 1536 MiB, 1152 MiB more than the 4096 tier's 384 MiB, and that counts in
+  the viewer's texture budget: on a 12 GB card that budget is about 4.9 GB
+  (`RenderTextureVRAMDivisor` 2, then the 0.8 factor), so the extra takes about 23 % of it (about 16 % on a 24 GB card); watch the
   texture discard bias on 12 GB cards in-world. The chosen tier, the memory it was chosen for and `GL_MAX_TEXTURE_SIZE` are in the one
   log line of a successful allocation. An allocation that fails tries the
   smaller size; if that fails, the projectors have no tile (lit without a shadow), the failure is logged and the allocation is
@@ -47,7 +48,7 @@ Code: `llprojectorshadows.h/.cpp` (GL), `llprojectorshadowpool.h` (the rules, st
   placement, then the tile renders the budget allows. P2 has no change tracking, so every tile is a full render (the fixed
   objects and, until P4, the avatars into S, then S to L for the tile), ordered by `selectStatic`: never drawn first, nearest first; then
   **oldest first by age in frames, the distance only breaking a tie**, so the order is a round robin by staleness.
-  - **Budget (P2c; re-divided in P4, see "Stage P4").** A fixed cap of **0.35 ms** of **CPU** time per frame for the tile renders (since P4 `kFrameCapMs`, shared with the dynamic layer). The frame-time basis is
+  - **Budget (P2c; re-divided in P4, see "Stage P4").** A fixed cap of **0.35 ms** of **CPU** time per frame for the tile renders (since P4 `kFrameCapMs`, shared with the dynamic layer; **1.00 ms** since the fps-floor budget, see "The combined cap"). The frame-time basis is
     an assumed 8 ms frame (125 fps), not a measured one: on it the cap is 4.4 % and the former light and shadow budget (+5 %, retired 2026-11-16; the budget is now the fps floor, see AGENTS.md) was
     about 0.4 ms. The cap fits four measured tiles (0.07 ms each, owner session 2026-11-14) with a margin, so a room of four
     lamps redraws every tile every frame. It leaves 0.05 ms of the 0.4 ms. (P2c and P3 added a second cap of 0.30 ms for the dynamic tiles, which
@@ -90,10 +91,10 @@ Code: `llprojectorshadows.h/.cpp` (GL), `llprojectorshadowpool.h` (the rules, st
   because the cost is fixed (8 search and 32 filter gathers): over a wider disc the same taps are further apart (a 12-texel disc has
   452 texels, and 32 bilinear 2 x 2 taps read 128 of them, 28 % against 41 % at the old 10 texels) and the penumbra turns grainy
   before it turns wrong. A level step no longer changes the radius in metres; it only changes how many texels the 4 cm is.
-- **Emitter: a fixed 1 cm light (projector shadow sharpness P2).** Every lamp is a 1 cm light (SL's minimum prim size), whatever its
+- **Emitter: a fixed light size (projector shadow sharpness P2; P2 used 1 cm, SL's minimum prim size, now `kEmitterM` 3.5 cm).** Every lamp is the same light, whatever its
   prim, at the apex of the lamp's frustum, the projection centre of the pose the tile was drawn with (the lamp's anchor point; the
   uniform `proj_shadow_origin`, which the normal offset's direction to the lamp also uses). The penumbra's light size is the uniform
-  `proj_shadow_light_size` = 0.01 m times `RenderShadowLightSize`, on both axes of the map (`emitterExtent`, `llprojectorshadowpool.h`);
+  `proj_shadow_light_size` = `kEmitterM` (0.035 m) times `RenderShadowLightSize` (about 8 mm at the default 0.23), on both axes of the map (`emitterExtent`, `llprojectorshadowpool.h`);
   this replaces the prim's own face and its 2 cm .. 15 cm clamp (P2b). `RenderShadowLightSize` is the one softness factor of every
   light: the sun and moon keep their formula (0.53 degrees times the EEP sun or moon scale times the setting), a projector lamp is
   0.01 m times the setting, and point lights will use the same rule. Its default is 0.23 (it was 1.0), so a lamp's emitter is 2.3 mm
@@ -480,9 +481,9 @@ the former +5 % allowance (an assumed 8 ms frame; retired 2026-11-16, the budget
 
 | | ms of CPU a frame | meaning |
 |---|---|---|
-| `kFrameCapMs` | **0.35** | everything the shadow caches' tile work spends in a frame, all caches together (4.4 % of an 8 ms frame; 0.05 ms of the 0.4 ms stays free) |
-| `kDynamicCapMs` | **0.20** | the dynamic layer's share while a static tile waits, spent first (a moving lamp's tile, the avatar layers). When no static tile waits, the share is the whole remaining cap (`dynamicShareMs`; hotfix C1) |
-| `kStaticCapMs` | **0.15** | what the static tiles keep when the dynamic layer takes its 0.20 ms (`kFrameCapMs - kDynamicCapMs`); with no dynamic work they get all 0.35 |
+| `kFrameCapMs` | **1.00** | everything the shadow caches' tile work spends in a frame, all caches together (12.5 % of an assumed 8 ms frame; P4 had 0.35 under the former +5 % allowance) |
+| `kDynamicCapMs` | **0.60** | the dynamic layer's share while a static tile waits, spent first (a moving lamp's tile, the avatar layers). When no static tile waits, the share is the whole remaining cap (`dynamicShareMs`; hotfix C1) |
+| `kStaticCapMs` | **0.40** | what the static tiles keep when the dynamic layer takes its 0.60 ms (`kFrameCapMs - kDynamicCapMs`); with no dynamic work they get all 1.00 |
 
 - **Priority: the dynamic layer first.** An avatar or a moving lamp that lags is seen at once; a dirty static tile shows a stale
   shadow of something that changed, and its wait is bounded by the age order (oldest first). A static tile is never starved: the first
@@ -493,8 +494,8 @@ the former +5 % allowance (an assumed 8 ms frame; retired 2026-11-16, the budget
   yet in the frame, a single item whose own prediction is above the cap runs alone. Two caches share the cap through the frame ledger
   (`frameLedger()`): the second takes what the first left, and a frame in which the cap is spent serves nothing more.
 - **A_max covers the static tiles too.** A static tile that draws avatars (a first fill, a dirty or low-res tile) is charged `min(avatars, A_max)` draws (`StaticItem::avatar_draws`) against what the dynamic picks left of A_max; one that does not fit waits (the order is kept), and the head tile keeps its place (the dynamic layer gives up its last avatar faces for it, only when the head is served; so for a cold fill of avatar-heavy tiles the dynamic avatar faces yield to the head tile), so a cold fill never draws more than A_max avatars in a frame.
-- **In the frame** each render also checks the measured time against the cap (the dynamic list against its share: 0.20 ms while a static tile waits, the whole remaining cap when none does).
-- **Cold start** (`coldItemMs`) is at most a quarter of the cap (0.0875 ms): four first fills a frame with no avatar layer, one a frame
+- **In the frame** each render also checks the measured time against the cap (the dynamic list against its share: 0.60 ms while a static tile waits, the whole remaining cap when none does).
+- **Cold start** (`coldItemMs`) is at most a quarter of the cap (0.25 ms): four first fills a frame with no avatar layer, one a frame
   while the dynamic layer is full.
 - Unit-tested: the combined cap is never exceeded with both kinds pending, over six costs on each side; the dynamic share, the static
   floor and the whole cap without dynamic work; the progress rule; two caches on one ledger.
@@ -509,13 +510,13 @@ owner's walk session; `pool.last_frame_avatar_draws`, `last_frame_layer_renders`
 Faces drawn a frame = **min(A_max left, dynamic CPU share / cost of a face)**, with A_max = 24 avatar draws (one per avatar in a lamp's
 volume), less the faces drawn every frame. The share has two regimes (hotfix C1, `dynamicShareMs`):
 
-- **while a static tile waits** it is 0.20 ms: with a 0.05 ms face that is **4 faces a frame**;
-- **when none waits** it is the whole remaining cap, 0.35 ms: up to **7 faces a frame** at the 0.05 ms floor.
+- **while a static tile waits** it is 0.60 ms: with a 0.05 ms face that is **12 faces a frame**;
+- **when none waits** it is the whole remaining cap, 1.00 ms: up to **20 faces a frame** at the 0.05 ms floor.
 
 A_max does not bind below 24 faces. The wait of the last face of a set is `ceil(faces / per frame)` frames. The order of service is:
 the faces of the user's own avatar first, then the faces past their deadline (the most overdue first, the safety net), then the camera
 POSITION's distance to the face's nearest other avatar (not the lamp's distance, which ties at 0 indoors), then the oldest. The prediction (`lastAvatarMs`) is an EMA
-(0.25) seeded by the first sample, each sample clamped to 0.7 ms (2 x the cap).
+(0.25) seeded by the first sample, each sample clamped to 2.0 ms (2 x the cap).
 
 Faces drawn a frame / worst gap in frames, indoors, one avatar under all lamps, no static tile waiting (a model of `update()`,
 `llprojectorshadowpool_test --table`; "before" is the release scheduler before C1, with its fixed 0.20 ms share):
@@ -529,7 +530,7 @@ Faces drawn a frame / worst gap in frames, indoors, one avatar under all lamps, 
 | 5 | 0.07 | 2.00 / 4 | 5.00 / 1 |
 | 5 | 0.15 | 1.00 / 5 | 2.00 / 3 |
 
-(Estimated from the cap and the 0.05 ms floor; the real cost of a face is unmeasured. In a real overload, more face cost than the cap
+(Estimated from the P4 cap of 0.35 ms and the 0.05 ms floor; with today's 1.00 ms cap every row fits more faces a frame. The real cost of a face is unmeasured. In a real overload, more face cost than the cap
 holds, the deadline turns the service into a round robin: the worst gap is then about the number of lamps, up to 5 in the model.)
 
 ### The own avatar and the distance cadence (own-avatar hotfix)
