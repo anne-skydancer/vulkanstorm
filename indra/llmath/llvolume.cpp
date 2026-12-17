@@ -622,11 +622,11 @@ LLProfile::Face* LLProfile::addHole(const LLProfileParams& params, bool flat, F3
         mProfile[i] = pt[j--];
     }
 
-    for (S32 i=0;i<(S32)mFaces.size();i++)
+    for (Face& face : mFaces)
     {
-        if (mFaces[i].mCap)
+        if (face.mCap)
         {
-            mFaces[i].mCount *= 2;
+            face.mCount *= 2;
         }
     }
 
@@ -2224,10 +2224,9 @@ bool LLVolume::generate()
             }
         }
 
-        for (std::vector<LLProfile::Face>::iterator iter = mProfilep->mFaces.begin();
-             iter != mProfilep->mFaces.end(); ++iter)
+        for (const LLProfile::Face& profile_face : mProfilep->mFaces)
         {
-            LLFaceID id = iter->mFaceID;
+            LLFaceID id = profile_face.mFaceID;
             mFaceMask |= id;
         }
         LL_CHECK_MEMORY
@@ -2908,9 +2907,9 @@ void LLVolume::moveVolumeFaces(LLVolume* volume)
 
 bool LLVolume::cacheOptimize(bool gen_tangents)
 {
-    for (S32 i = 0; i < mVolumeFaces.size(); ++i)
+    for (LLVolumeFace& volume_face : mVolumeFaces)
     {
-        if (!mVolumeFaces[i].cacheOptimize(gen_tangents))
+        if (!volume_face.cacheOptimize(gen_tangents))
         {
             return false;
         }
@@ -3010,10 +3009,9 @@ void LLVolume::createVolumeFaces()
             }
         }
 
-        for (face_list_t::iterator iter = mVolumeFaces.begin();
-             iter != mVolumeFaces.end(); ++iter)
+        for (LLVolumeFace& volume_face : mVolumeFaces)
         {
-            (*iter).create(this, partial_build);
+            volume_face.create(this, partial_build);
         }
     }
 }
@@ -3400,9 +3398,9 @@ void LLVolume::sculpt(U16 sculpt_width, U16 sculpt_height, S8 sculpt_components,
         }
     }
 
-    for (S32 i = 0; i < (S32)mProfilep->mFaces.size(); i++)
+    for (const LLProfile::Face& profile_face : mProfilep->mFaces)
     {
-        mFaceMask |= mProfilep->mFaces[i].mFaceID;
+        mFaceMask |= profile_face.mFaceID;
     }
 
     mSculptLevel = sculpt_level;
@@ -4153,11 +4151,8 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
     // overhead in generateSilhouetteEdge.
     std::vector<S32> edge;
     //for each face
-    for (face_list_t::iterator iter = mVolumeFaces.begin();
-         iter != mVolumeFaces.end(); ++iter)
+    for (LLVolumeFace& face : mVolumeFaces)
     {
-        LLVolumeFace& face = *iter;
-
         if (!(face_mask & (0x1 << cur_index++)) ||
              face.mNumIndices == 0)
         {
@@ -5447,13 +5442,12 @@ void LLVolumeFace::optimize(F32 angle_cutoff)
 
         if (point_iter != point_map.end())
         { //duplicate point might exist
-            for (U32 j = 0; j < point_iter->second.size(); ++j)
+            for (LLVolumeFace::VertexMapData& tv : point_iter->second)
             {
-                LLVolumeFace::VertexData& tv = (point_iter->second)[j];
                 if (tv.compareNormal(cv, angle_cutoff))
                 {
                     found = true;
-                    new_face.pushIndex((point_iter->second)[j].mIndex);
+                    new_face.pushIndex(tv.mIndex);
                     break;
                 }
             }
@@ -5543,12 +5537,12 @@ public:
     void complete()
     {
         mActive = false;
-        for (S32 i = 0; i < 3; ++i)
+        for (LLVCacheVertexData* vertex : mVertex)
         {
-            if (mVertex[i])
+            if (vertex)
             {
-                llassert(mVertex[i]->mActiveTriangles > 0);
-                mVertex[i]->mActiveTriangles--;
+                llassert(vertex->mActiveTriangles > 0);
+                vertex->mActiveTriangles--;
             }
         }
     }
@@ -5607,9 +5601,9 @@ public:
     LLVCacheFIFO()
     {
         mMisses = 0;
-        for (U32 i = 0; i < MaxSizeVertexCache; ++i)
+        for (LLVCacheVertexData*& cached : mCache)
         {
-            mCache[i] = NULL;
+            cached = NULL;
         }
     }
 
@@ -5652,9 +5646,9 @@ public:
 
     LLVCacheLRU()
     {
-        for (U32 i = 0; i < MaxSizeVertexCache+3; ++i)
+        for (LLVCacheVertexData*& cached : mCache)
         {
-            mCache[i] = NULL;
+            cached = NULL;
         }
 
         mBestTriangle = NULL;
@@ -5735,9 +5729,8 @@ public:
             LLVCacheVertexData* data = *data_iter++;
             if (data)
             {
-                for (std::vector<LLVCacheTriangleData*>::iterator iter = data->mTriangles.begin(), end_iter = data->mTriangles.end(); iter != end_iter; ++iter)
+                for (LLVCacheTriangleData* tri : data->mTriangles)
                 {
-                    LLVCacheTriangleData* tri = *iter;
                     if (tri->mActive)
                     {
                         tri->mScore = tri->mVertex[0] ? tri->mVertex[0]->mScore : 0;
@@ -6285,9 +6278,9 @@ bool LLVolumeFace::createUnCutCubeCap(LLVolume* volume, bool partial_build)
                 }
                 else
                 {
-                    for(S32 i=0;i<6;i++)
+                    for (S32 idx : idxs)
                     {
-                        *out++ = ((gy*(grid_size+1))+gx+idxs[i]);
+                        *out++ = ((gy*(grid_size+1))+gx+idx);
                     }
                 }
             }
