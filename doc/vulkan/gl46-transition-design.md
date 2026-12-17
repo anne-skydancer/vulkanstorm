@@ -119,6 +119,7 @@ Each stage ships as a dedicated `codex/` feature branch + PR against `vkstorm-re
 - Fix PBR `CompareBatchBreaker` (`llvovolume.cpp:6689-6722`) and cache `LLGLTFMaterial::getHash()`.
 - Skip empty passes in `LLDrawPoolMaterials` (and stop calling `bindDeferredShader()` for G-buffer geometry writers); lazily prepare alpha shaders in `LLDrawPoolAlpha`.
 - Add `meshopt_optimizeOverdraw` + `meshopt_optimizeVertexFetch` to `LLVolumeFace::cacheOptimize()`, replace `LLVolumeFace::optimize()` with `meshopt_generateVertexRemapMulti`, and remove dead Forsyth code (`llvolume.cpp:5414-5675`).
+  - *Reverted 2026-12-17 (PR #681):* `llvolume.cpp` is back to Firestorm 7.2.5 plus the five mesh security fixes. The overdraw and vertex-fetch passes are dropped for creator mesh fidelity (reordering triangles inside a face is visible in blended faces), and the Forsyth code stays as upstream has it.
 - Replace `LLGLState::sStateMap` with a `U32` bitmask; replace `LLGLSLShader::mValue` hash map with a flat vector; fix `LLTexUnit::bindFast()` redundant-bind check; fix `syncMatrices()` eager `glm::inverse()` and `static` cache.
 - Fix the 4 low-level bugs: `vb_type_name[]` missing comma, stale `sLastMask`, `flush_vbo()` 1-byte overlap, and `LLFace::getGeometryVolume()` SIMD tail overrun.
 - Sort `PASS_ALPHA` shadow casters by GLTF vs. classic before drawing.
