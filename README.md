@@ -40,7 +40,7 @@ Build instructions for each operating system can be found using the links below 
 
 ## Contribute
 
-Help make Vulkanstorm better! You can get involved with improvements by filing bugs and suggesting enhancements via [JIRA](https://jira.firestormviewer.org) or [creating pull requests](CONTRIBUTING.md).
+Help make Vulkanstorm better! You can get involved with improvements by filing bugs through the Issues section of this repository.
 
 ## Community Respect
 
