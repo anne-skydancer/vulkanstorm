@@ -2555,7 +2555,7 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
             LLVector4a* pos_out = face.mPositions;
             LLVector4a* norm_out = face.mNormals;
-            LLVector4a* tc_out = (LLVector4a*) face.mTexCoords;
+            auto* tc_out = (LLVector4a*) face.mTexCoords;
 
             {
                 U16* v = (U16*) &(pos[0]);
@@ -2763,8 +2763,8 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
             if (do_reflect_x)
             {
-                LLVector4a* p = (LLVector4a*) face.mPositions;
-                LLVector4a* n = (LLVector4a*) face.mNormals;
+                auto* p = (LLVector4a*) face.mPositions;
+                auto* n = (LLVector4a*) face.mNormals;
 
                 for (S32 i = 0; i < face.mNumVertices; i++)
                 {
@@ -2775,7 +2775,7 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
             if (do_invert_normals)
             {
-                LLVector4a* n = (LLVector4a*) face.mNormals;
+                auto* n = (LLVector4a*) face.mNormals;
 
                 for (S32 i = 0; i < face.mNumVertices; i++)
                 {
@@ -4169,8 +4169,8 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
 
         if (face.mTypeMask & (LLVolumeFace::CAP_MASK))
         {
-            LLVector4a* v = (LLVector4a*)face.mPositions;
-            LLVector4a* n = (LLVector4a*)face.mNormals;
+            auto* v = (LLVector4a*)face.mPositions;
+            auto* n = (LLVector4a*)face.mNormals;
 
             for (S32 j = 0; j < face.mNumIndices / 3; j++)
             {
@@ -4295,8 +4295,8 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
             std::vector<U8> fFacing;
             vector_append(fFacing, face.mNumIndices/3);
 
-            LLVector4a* v = (LLVector4a*) face.mPositions;
-            LLVector4a* n = (LLVector4a*) face.mNormals;
+            auto* v = (LLVector4a*) face.mPositions;
+            auto* n = (LLVector4a*) face.mNormals;
 
             for (S32 j = 0; j < face.mNumIndices/3; j++)
             {
@@ -4473,7 +4473,7 @@ S32 LLVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a& en
 
                             if (tex_coord != nullptr)
                             {
-                                LLVector2* tc = (LLVector2*) face.mTexCoords;
+                                auto* tc = (LLVector2*) face.mTexCoords;
                                 *tex_coord = ((1.f - a - b)  * tc[idx0] +
                                     a              * tc[idx1] +
                                     b              * tc[idx2]);
@@ -5324,9 +5324,9 @@ void LLVolumeFace::remap()
     U16* remap_indices = (U16*)ll_aligned_malloc_16(size);
 
     S32 tc_bytes_size = ((remap_vertices_count * sizeof(LLVector2)) + 0xF) & ~0xF;
-    LLVector4a* remap_positions = (LLVector4a*)ll_aligned_malloc<64>(sizeof(LLVector4a) * 2 * remap_vertices_count + tc_bytes_size);
+    auto* remap_positions = (LLVector4a*)ll_aligned_malloc<64>(sizeof(LLVector4a) * 2 * remap_vertices_count + tc_bytes_size);
     LLVector4a* remap_normals = remap_positions + remap_vertices_count;
-    LLVector2* remap_tex_coords = (LLVector2*)(remap_normals + remap_vertices_count);
+    auto* remap_tex_coords = (LLVector2*)(remap_normals + remap_vertices_count);
 
     // Fill the buffers
     LLMeshOptimizer::remapIndexBufferU16(remap_indices, mIndices, mNumIndices, remap.data());
@@ -5392,7 +5392,7 @@ void LLVolumeFace::optimize(F32 angle_cutoff)
         pos64 = pos64 | (((U64) (pos[1]*65535)) << 16);
         pos64 = pos64 | (((U64) (pos[2]*65535)) << 32);
 
-        std::map<U64, std::vector<VertexMapData> >::iterator point_iter = point_map.find(pos64);
+        auto point_iter = point_map.find(pos64);
 
         if (point_iter != point_map.end())
         { //duplicate point might exist
@@ -6170,9 +6170,9 @@ bool LLVolumeFace::createUnCutCubeCap(LLVolume* volume, bool partial_build)
         S32 size = (grid_size+1)*(grid_size+1);
         resizeVertices(size);
 
-        LLVector4a* pos = (LLVector4a*) mPositions;
-        LLVector4a* norm = (LLVector4a*) mNormals;
-        LLVector2* tc = (LLVector2*) mTexCoords;
+        auto* pos = (LLVector4a*) mPositions;
+        auto* norm = (LLVector4a*) mNormals;
+        auto* tc = (LLVector2*) mTexCoords;
 
         for(int gx = 0;gx<grid_size+1;gx++)
         {
@@ -6311,9 +6311,9 @@ bool LLVolumeFace::createCap(LLVolume* volume, bool partial_build)
     LLVector4a& min = mExtents[0];
     LLVector4a& max = mExtents[1];
 
-    LLVector2* tc = (LLVector2*) mTexCoords;
-    LLVector4a* pos = (LLVector4a*) mPositions;
-    LLVector4a* norm = (LLVector4a*) mNormals;
+    auto* tc = (LLVector2*) mTexCoords;
+    auto* pos = (LLVector4a*) mPositions;
+    auto* norm = (LLVector4a*) mNormals;
 
     // Copy the vertices into the array
 
@@ -6693,7 +6693,7 @@ void LLVolumeFace::createTangents()
         allocateTangents(mNumVertices);
 
         //generate tangents
-        LLVector4a* ptr = (LLVector4a*)mTangents;
+        auto* ptr = (LLVector4a*)mTangents;
 
         LLVector4a* end = mTangents + mNumVertices;
         while (ptr < end)
@@ -6937,8 +6937,8 @@ bool LLVolumeFace::createSide(LLVolume* volume, bool partial_build)
 
     LL_CHECK_MEMORY
 
-    LLVector4a* pos = (LLVector4a*) mPositions;
-    LLVector2* tc = (LLVector2*) mTexCoords;
+    auto* pos = (LLVector4a*) mPositions;
+    auto* tc = (LLVector2*) mTexCoords;
     F32 begin_stex = floorf(profile[mBeginS][2]);
     S32 num_s = ((mTypeMask & INNER_MASK) && (mTypeMask & FLAT_MASK) && mNumS > 2) ? mNumS/2 : mNumS;
 
@@ -7061,8 +7061,8 @@ bool LLVolumeFace::createSide(LLVolume* volume, bool partial_build)
         mTexCoords[mNumVertices] = mTexCoords[mNumVertices-1];
     }
 
-    LLVector4a* cur_tc = (LLVector4a*) mTexCoords;
-    LLVector4a* end_tc = (LLVector4a*) (mTexCoords+tc_count);
+    auto* cur_tc = (LLVector4a*) mTexCoords;
+    auto* end_tc = (LLVector4a*) (mTexCoords+tc_count);
 
     LLVector4a tc_min;
     LLVector4a tc_max;
@@ -7371,7 +7371,7 @@ void LLCalculateTangentArray(U32 vertexCount, const LLVector4a *vertex, const LL
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
     //LLVector4a *tan1 = new LLVector4a[vertexCount * 2];
-    LLVector4a* tan1 = (LLVector4a*) ll_aligned_malloc_16(vertexCount*2*sizeof(LLVector4a));
+    auto* tan1 = (LLVector4a*) ll_aligned_malloc_16(vertexCount*2*sizeof(LLVector4a));
     // new(tan1) LLVector4a;
 
     LLVector4a* tan2 = tan1 + vertexCount;
