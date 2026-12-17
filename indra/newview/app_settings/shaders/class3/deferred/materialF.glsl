@@ -65,7 +65,6 @@ out vec4 frag_color;
 #ifdef HAS_SUN_SHADOW
 float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen);
 #endif
-float sunShadowedDiffuse(float da, float shadow);
 
 void sampleReflectionProbesLegacy(inout vec3 ambenv, inout vec3 glossenv, inout vec3 legacyenv,
         vec2 tc, vec3 pos, vec3 norm, float glossiness, float envIntensity, bool transparent, vec3 amblit_linear);
@@ -334,7 +333,7 @@ void main()
 #ifdef ALPHA_STOCHASTIC
     // <Vulkanstorm> stochastic transparency: glare depends only on legacyenv (when env > 0)
     // and point/spot specular glare (when glossiness > 0), scaled by (1 - emissive).
-    // Skipping getShadow() (8-ray stochastic march), atmosphere, sun lighting, glossenv, and fog
+    // Skipping getShadow(), atmosphere, sun lighting, glossenv, and fog
     // yields the exact same alpha coverage at a fraction of the GPU cost.
     float glare = 0.0;
     if (emissive < 1.0)
@@ -409,14 +408,14 @@ void main()
     if (classic_mode > 0)
     {
         da = pow(da,1.2);
-        vec3 sun_contrib = vec3(sunShadowedDiffuse(da, shadow));
+        vec3 sun_contrib = vec3(min(da, shadow));
 
         color.rgb = srgb_to_linear(color.rgb * 0.9 + linear_to_srgb(sun_contrib) * sunlit_linear * 0.7);
         sunlit_linear = srgb_to_linear(sunlit_linear);
     }
     else
     {
-        vec3 sun_contrib = sunShadowedDiffuse(da, shadow) * sunlit_linear;
+        vec3 sun_contrib = min(da, shadow) * sunlit_linear;
         color.rgb += sun_contrib;
     }
 

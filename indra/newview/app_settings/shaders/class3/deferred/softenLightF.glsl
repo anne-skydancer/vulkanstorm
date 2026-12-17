@@ -75,7 +75,6 @@ float getDepth(vec2 pos_screen);
 
 vec3 linear_to_srgb(vec3 c);
 vec3 srgb_to_linear(vec3 c);
-float sunShadowedDiffuse(float da, float shadow);
 
 uniform vec4 waterPlane;
 
@@ -211,75 +210,6 @@ vec3 at_hdr_off_encode(vec3 linear_col)
 }
 // </Vulkanstorm>
 
-// <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics, Stochastic cascades 0-1)
-uniform sampler2D shadowTransMap0;
-uniform sampler2D shadowTransMap1;
-uniform int       shadow_trans_active;
-uniform mat4      shadow_trans_mat0;
-uniform mat4      shadow_trans_mat1;
-uniform vec2      shadow_trans_clip;
-uniform float     primary_shadow_strength;
-
-vec3 sampleShadowTransCascade(sampler2D map, mat4 mat, vec3 pos)
-{
-    vec4 stc = mat * vec4(pos, 1.0);
-    if (stc.w <= 0.0)
-    {
-        return vec3(1.0);
-    }
-    vec3 c = stc.xyz / stc.w;
-    if (any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0))) || c.z <= 0.0 || c.z >= 1.0)
-    {
-        return vec3(1.0);
-    }
-    // Depth-aware bilinear Beer-Lambert transmittance lookup: test each of the 2x2 texels'
-    // exact un-interpolated depth (t.a) individually BEFORE bilinear blending so GL_LINEAR
-    // never averages blocker depth with 1.0 (eliminating bright silhouette halos on leaves).
-    ivec2 sz = textureSize(map, 0);
-    vec2 t = c.xy * vec2(sz) - 0.5;
-    ivec2 b = ivec2(floor(t));
-    vec2 f = clamp(t - vec2(b), vec2(0.0), vec2(1.0));
-    ivec2 hi = sz - ivec2(1);
-
-    vec4 t00 = texelFetch(map, clamp(b,               ivec2(0), hi), 0);
-    vec4 t10 = texelFetch(map, clamp(b + ivec2(1, 0), ivec2(0), hi), 0);
-    vec4 t01 = texelFetch(map, clamp(b + ivec2(0, 1), ivec2(0), hi), 0);
-    vec4 t11 = texelFetch(map, clamp(b + ivec2(1, 1), ivec2(0), hi), 0);
-
-    vec3 c00 = mix(vec3(1.0), t00.rgb, smoothstep(t00.a + 0.0003, t00.a + 0.0012, c.z));
-    vec3 c10 = mix(vec3(1.0), t10.rgb, smoothstep(t10.a + 0.0003, t10.a + 0.0012, c.z));
-    vec3 c01 = mix(vec3(1.0), t01.rgb, smoothstep(t01.a + 0.0003, t01.a + 0.0012, c.z));
-    vec3 c11 = mix(vec3(1.0), t11.rgb, smoothstep(t11.a + 0.0003, t11.a + 0.0012, c.z));
-
-    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
-}
-
-vec3 sampleShadowTransmittance(vec3 pos)
-{
-    float d = length(pos);
-    float c0_near = shadow_trans_clip.x * 0.75;
-    float c0_far  = shadow_trans_clip.x * 1.15;
-    float c1_near = shadow_trans_clip.y * 0.80;
-    float c1_far  = shadow_trans_clip.y * 1.15;
-    if (d >= c1_far)
-    {
-        return vec3(1.0);
-    }
-    if (d <= c0_near)
-    {
-        return sampleShadowTransCascade(shadowTransMap0, shadow_trans_mat0, pos);
-    }
-    if (d < c0_far)
-    {
-        vec3 t0 = sampleShadowTransCascade(shadowTransMap0, shadow_trans_mat0, pos);
-        vec3 t1 = sampleShadowTransCascade(shadowTransMap1, shadow_trans_mat1, pos);
-        return mix(t0, t1, smoothstep(c0_near, c0_far, d));
-    }
-    vec3 t1 = sampleShadowTransCascade(shadowTransMap1, shadow_trans_mat1, pos);
-    return mix(t1, vec3(1.0), smoothstep(c1_near, c1_far, d));
-}
-// </Vulkanstorm>
-
 void calcHalfVectors(vec3 lv, vec3 n, vec3 v, out vec3 h, out vec3 l, out float nh, out float nl, out float nv, out float vh, out float lightDist);
 void calcDiffuseSpecular(vec3 baseColor, float metallic, inout vec3 diffuseColor, inout vec3 specularColor);
 
@@ -366,13 +296,6 @@ void main()
 
     vec3 sunlit_linear = sunlit;
     vec3 amblit_linear = amblit;
-
-    // <Vulkanstorm> Tinted translucent shadows (stained glass & sheer fabrics)
-    if (shadow_trans_active > 0 && scol > 0.001 && primary_shadow_strength > 0.001)
-    {
-        sunlit_linear *= mix(vec3(1.0), sampleShadowTransmittance(pos.xyz), clamp(primary_shadow_strength, 0.0, 1.0));
-    }
-    // </Vulkanstorm>
 
     vec3  radiance  = vec3(0);
 
@@ -461,14 +384,14 @@ void main()
         if (classic_mode > 0)
         {
             da = pow(da,1.2);
-            vec3 sun_contrib = vec3(sunShadowedDiffuse(da, scol));
+            vec3 sun_contrib = vec3(min(da, scol));
 
             color.rgb = srgb_to_linear(color.rgb * 0.9 + (linear_to_srgb(sun_contrib) * sunlit_linear * 0.7));
             sunlit_linear = srgb_to_linear(sunlit_linear);
         }
         else
         {
-            vec3 sun_contrib = sunShadowedDiffuse(da, scol) * sunlit_linear;
+            vec3 sun_contrib = min(da, scol) * sunlit_linear;
             color.rgb += sun_contrib;
         }
 

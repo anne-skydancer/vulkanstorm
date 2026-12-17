@@ -76,12 +76,6 @@ vec4 texture2DLodSpecular(vec2 tc, float lod);
 
 vec4 getPosition(vec2 pos_screen);
 
-#if defined(PROJECTOR_SHADOW_POOL)
-// <Vulkanstorm> projector shadow pool (shadowStochasticUtil.glsl)
-vec3 sampleProjectorShadowRGB(vec3 pos, vec3 norm, vec2 pos_screen);
-// </Vulkanstorm>
-#endif
-
 const float M_PI = 3.14159265;
 
 void pbrPunctual(vec3 diffuseColor, vec3 specularColor,
@@ -117,38 +111,6 @@ void main()
         discard;
     }
 
-#if defined(PROJECTOR_SHADOW_POOL)
-    // <Vulkanstorm> projector shadow pool: this projector's own tile, looked up here and only where it lights the pixel:
-    // the attenuation first (it depends on dist only), then the shadow inside the projector's frustum on surfaces that face it
-    float dist_atten = calcLegacyDistanceAttenuation(dist, falloff);
-    if (dist_atten <= 0.0)
-    {
-        discard;
-    }
-
-    GBufferInfo gb = getGBuffer(tc); // the normal is decoded once, here, for the facing test and the rest of the shader
-
-    vec3 n = gb.normal;
-
-    vec3 shadow = vec3(1.0);
-
-    if (proj_shadow_idx >= 0 && all(greaterThan(proj_tc.xy, vec2(0.0))) && all(lessThan(proj_tc.xy, vec2(1.0))))
-    {
-#if !defined(PROJECTOR_SHADOW_NO_FACING_SKIP)
-        // a surface that faces away gets at most 0.1 % of the lamp's front-on term (N.L is clamped), so its shadow is not
-        // looked up, unless it has an environment reflection of the projected image, which is lit from any side and
-        // multiplied by the shadow (envIntensity), or, on a non-PBR pixel, the projector has an ambiance: that ambiance is lit
-        // from any side too (N.L is clamped above zero) and is multiplied by the shadow, so it stops where the beam stops.
-        // A PBR pixel weights the ambiance by N.L clamped to 1e-6 on a back face, so its lookup would be wasted
-        if (dot(n, proj_origin - pos) > 0.0 || gb.envIntensity > 0.0
-            || (proj_ambiance > 0.0 && !GET_GBUFFER_FLAG(gb.gbufferFlag, GBUFFER_FLAG_HAS_PBR)))
-#endif
-        {
-            shadow = sampleProjectorShadowRGB(pos, n, tc);
-        }
-    }
-    // </Vulkanstorm>
-#else
     float shadow = 1.0;
 
     if (proj_shadow_idx >= 0)
@@ -168,7 +130,6 @@ void main()
     {
         discard;
     }
-#endif
 
     lv = proj_origin-pos.xyz;
     vec3  h, l, v = -normalize(pos);
@@ -214,19 +175,15 @@ void main()
 
                 vec3 intensity = dist_atten * dlit * 3.25 * shadow; // Legacy attenuation, magic number to balance with legacy materials
 
-                pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, lv, nl, diffPunc, specPunc);
-                vec3 pbr_brdf = clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
+                pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
 
-                final_color += intensity * pbr_brdf;
-
-                amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
-#if defined(PROJECTOR_SHADOW_POOL)
-                vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
-                final_color += amb_rgb * (shadow * amb_edge.x * amb_edge.y) * pbr_brdf; // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette
-#else
-                final_color += amb_rgb * pbr_brdf;
-#endif
+                final_color += intensity * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
             }
+
+            amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy ) * 3.25; //magic number to balance with legacy ambiance
+            pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
+
+            final_color += amb_rgb * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
         }
     }
     else
@@ -258,13 +215,7 @@ void main()
             }
 
             amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy );
-#if defined(PROJECTOR_SHADOW_POOL)
-            // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette so hooded lamps do not leave a hard floor seam
-            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
-            final_color += diffuse.rgb * amb_rgb * (shadow * amb_edge.x * amb_edge.y) * max(dot(-normalize(lv), n), 0.0);
-#else
             final_color += diffuse.rgb * amb_rgb * max(dot(-normalize(lv), n), 0.0);
-#endif
         }
 
         if (spec.a > 0.0)

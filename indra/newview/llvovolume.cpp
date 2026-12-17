@@ -36,7 +36,6 @@
 #include <sstream>
 
 #include "llviewercontrol.h"
-#include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's LOD pin
 #include "lldir.h"
 #include "llflexibleobject.h"
 #include "llfloatertools.h"
@@ -366,18 +365,6 @@ void LLVOVolume::cleanupClass()
     sObjectMediaNavigateClient = NULL;
 }
 
-// <Vulkanstorm> projector shadow pool: push the extents the shape had before a real shape change (a server shrink would leave
-// the old caster). Called right after a successful setVolume, while the drawable still has its old extents (before any
-// shrinkWrap or rebuild). Not in markForUpdate: that also runs on selection and LOD unload, which must not dirty tiles.
-static void noteOldShapeForProjectorShadows(LLDrawable* drawable)
-{
-    if (drawable)
-    {
-        LLShadowDirtyFeed::noteDrawable(drawable, llprojectorpool::Cause::Edit);
-    }
-}
-// </Vulkanstorm>
-
 U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
                                           void **user_data,
                                           U32 block_num, EObjectUpdateType update_type,
@@ -506,7 +493,6 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
 
             if (setVolume(volume_params, 0))
             {
-                noteOldShapeForProjectorShadows(mDrawable.get()); // <Vulkanstorm/>
                 markForUpdate();
             }
         }
@@ -589,7 +575,6 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
 
             if (setVolume(volume_params, 0))
             {
-                noteOldShapeForProjectorShadows(mDrawable.get()); // <Vulkanstorm/>
                 markForUpdate();
             }
             S32 res2 = unpackTEMessage(*dp);
@@ -1494,7 +1479,6 @@ void LLVOVolume::notifyMeshLoaded()
 {
     mSculptChanged = true;
     gPipeline.markRebuild(mDrawable, LLDrawable::REBUILD_GEOMETRY);
-    LLShadowDirtyFeed::noteMeshLoaded(this); // <Vulkanstorm/> the projector shadow pool: a mesh arrived (REBUILD_GEOMETRY alone is not counted)
 
     if (!mSkinInfo)
     {
@@ -1842,10 +1826,6 @@ bool LLVOVolume::calcLOD()
     else
     {
         cur_detail = computeLODDetail(ll_round(distance, 0.01f), ll_round(radius, 0.01f), lod_factor);
-        if (mLampLODPin)
-        {
-            cur_detail = 3; // <Vulkanstorm/> held by a projector tile: full detail wherever the camera is (spec 4.4, D6)
-        }
     }
 
     if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_TRIANGLE_COUNT) && mDrawable->getFace(0))
@@ -1881,30 +1861,6 @@ bool LLVOVolume::calcLOD()
 
     return false;
 }
-
-// <Vulkanstorm> the projector shadow pool's LOD pin
-void LLVOVolume::pinLampLOD()
-{
-    if (mLampLODPin < std::numeric_limits<U16>::max())
-    {
-        ++mLampLODPin;
-    }
-    // the rebuild this forces is a LOD increase: the tile that pinned it is drawn once more with the full detail, and then holds
-    if (!isNoLOD() && mLOD < 3 && mDrawable.notNull() && !mGLTFAsset && !isHUDAttachment())
-    {
-        LLShadowDirtyFeed::CauseScope cause(llprojectorpool::Cause::LodUp);
-        forceLOD(3);
-    }
-}
-
-void LLVOVolume::unpinLampLOD()
-{
-    if (mLampLODPin > 0)
-    {
-        --mLampLODPin; // the next updateLOD gives the camera's LOD back (and rebuilds if it differs)
-    }
-}
-// </Vulkanstorm>
 
 //<FS:Beq> FIRE-21445
 void LLVOVolume::forceLOD(S32 lod)
@@ -2632,10 +2588,6 @@ S32 LLVOVolume::setTEColor(const U8 te, const LLColor4& color)
             mDrawable->setState(LLDrawable::REBUILD_COLOR);
             shrinkWrap();
             dirtyMesh();
-            if (color.mV[3] != old_alpha)
-            {
-                gPipeline.markTextured(mDrawable); // <Vulkanstorm/> the first call saw the old colour; the projector pool's alpha bit needs the new one
-            }
         }
     }
 
@@ -4029,7 +3981,6 @@ bool LLVOVolume::setIsFlexible(bool is_flexible)
         res = setVolume(volume_params, 1);
         if (res)
         {
-            noteOldShapeForProjectorShadows(mDrawable.get()); // <Vulkanstorm/>
             markForUpdate();
         }
     }

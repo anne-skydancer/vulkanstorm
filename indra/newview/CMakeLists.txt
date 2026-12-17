@@ -738,10 +738,6 @@ set(viewer_SOURCE_FILES
     llspatialpartition.cpp
     llstatslistener.cpp
     llstochastichistory.cpp
-    lllocalshadows.cpp
-    llprojectorshadows.cpp
-    llshadowdirtyfeed.cpp
-    llslangcluster.cpp
     llspeakers.cpp
     llspeakingindicatormanager.cpp
     llsplitbutton.cpp
@@ -1173,7 +1169,6 @@ set(viewer_HEADER_FILES
     lldebugview.h
     lldeferredsounds.h
     lldelayedgestureerror.h
-    lldirectionalshadowgate.h
     lldirpicker.h
     lldonotdisturbnotificationstorage.h
     lldndbutton.h
@@ -1602,8 +1597,6 @@ set(viewer_HEADER_FILES
     llselectmgr.h
     llsetkeybinddialog.h
     llocclusionqueue.h
-    llshadowcascadefit.h
-    llshadowmethod.h
     llsettingspicker.h
     llsettingsvo.h
     llsidepanelappearance.h
@@ -1622,12 +1615,6 @@ set(viewer_HEADER_FILES
     llspatialpartition.h
     llstatslistener.h
     llstochastichistory.h
-    lllocalshadows.h
-    llprojectorshadows.h
-    llshadowdirtyfeed.h
-    llslangbindings.h
-    llslangcluster.h
-    llprojectorshadowpool.h
     llstochasticbluenoise.h
     llstochasticlayerrank.h
     llstochasticstate.h

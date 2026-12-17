@@ -30,14 +30,6 @@
 #include "llgl.h"
 #include "llglslshader.h"
 
-// <Vulkanstorm> the Stochastic shadow method's own shadow util; when it is built (RenderShadowMethod 2)
-// every program that links a shadow util takes it instead of deferred/shadowUtil.glsl, with the
-// method-neutral block of shadowUtil.glsl built alone (SHADOW_COMMON_ONLY) next to it: the
-// programs with the STOCHASTIC_SHADOW_SUN permutation (the deferred sun programs, which have the
-// depth buffer behind them) take the build that reads it, the others the one that does not
-#define STOCHASTIC_SHADOW_UTIL "deferred/shadowStochasticUtil.glsl"
-#define STOCHASTIC_SHADOW_COMMON_KEY "deferred/shadowUtil.glsl#SHADOW_COMMON_NO_DEPTH"
-#define STOCHASTIC_SHADOW_COMMON_DEPTH_KEY "deferred/shadowUtil.glsl#SHADOW_COMMON"
 // <Vulkanstorm> the stochastic engine's shared fragment objects (LLStochasticEngine)
 #define STOCH_SAMPLE_OBJECT "deferred/stochasticSampleF.glsl"
 #define STOCH_RESOLVE_OBJECT "deferred/stochasticResolveUtilF.glsl"   // the fragment resolve path (the default on every device)
@@ -194,8 +186,6 @@ public:
         DEFERRED_DEPTH_CUTOFF,              //  "depth_cutoff"
         DEFERRED_NORM_CUTOFF,               //  "norm_cutoff"
         DEFERRED_SHADOW_TARGET_WIDTH,       //  "shadow_target_width"
-        DEFERRED_SHADOW_LIGHT_SIZE,         //  "shadow_light_size" <Vulkanstorm/> light size (Stochastic)
-        DEFERRED_SHADOW_SOLID_ALPHA,        //  "shadow_solid_alpha" <Vulkanstorm/> alpha from which a caster texel is solid (Stochastic)
 
         DEFERRED_SSR_ITR_COUNT,             //  "iterationCount"
         DEFERRED_SSR_RAY_STEP,              //  "rayStep"
@@ -411,23 +401,6 @@ public:
         MOON_GLOW_FACTOR,                   //  "moon_glow_factor"
         MOON_HALO_WEIGHT,                   //  "moon_halo_weight"
         // </Vulkanstorm>
-        // <Vulkanstorm> the Stochastic shadow method's temporal resolve (deferred/shadowStochasticResolveF.glsl)
-        SHADOW_ST_RAW,                      //  "shadow_st_raw"
-        SHADOW_ST_HISTORY,                  //  "shadow_st_history"
-        SHADOW_ST_RESOLVED,                 //  "shadow_st_resolved"
-        // </Vulkanstorm>
-        // <Vulkanstorm> the projector shadow pool (llprojectorshadows.cpp, deferred/shadowStochasticUtil.glsl)
-        PROJ_SHADOW_ATLAS,                  //  "proj_shadow_atlas"
-        PROJ_SHADOW_TRANS_ATLAS,            //  "proj_shadow_trans_atlas"
-        PROJ_SHADOW_MATRIX,                 //  "proj_shadow_matrix"
-        PROJ_SHADOW_TILE,                   //  "proj_shadow_tile"
-        PROJ_SHADOW_LIGHT_SIZE,             //  "proj_shadow_light_size"
-        PROJ_SHADOW_ORIGIN,                 //  "proj_shadow_origin"
-        PROJ_SHADOW_GRID,                   //  "proj_shadow_grid"
-        PROJ_SHADOW_CELLS,                  //  "proj_shadow_cells"
-        SHADOW_TILE_ORIGIN,                 //  "shadow_tile_origin"
-        SHADOW_LOCAL_ALPHA_CUTOFF,          //  "shadow_local_alpha_cutoff"
-        // </Vulkanstorm>
         // <Vulkanstorm> the volumetric clouds (stage L7: deferred/cloudsVol*.glsl, deferred/cloudShadowVolF.glsl)
         CLOUD_VOL_BASE,                     //  "cloud_vol_base"
         CLOUD_VOL_EROSION,                  //  "cloud_vol_erosion"
@@ -442,10 +415,6 @@ public:
         AT_FILTER_B,                        //  "at_filter_b"
         AT_CAST_LIGHT,                      //  "at_cast_light"
         AT_VIEW_TO_WORLD,                   //  "at_view_to_world"
-        // </Vulkanstorm>
-        // <Vulkanstorm> tinted translucent shadows (stained glass & sheer fabrics)
-        SHADOW_TRANS_MAP0,                  //  "shadowTransMap0"
-        SHADOW_TRANS_MAP1,                  //  "shadowTransMap1"
         // </Vulkanstorm>
         END_RESERVED_UNIFORMS
     } eGLSLReservedUniforms;

@@ -82,7 +82,7 @@ def compile_entry(
     glslang: str | None,
     spirv_val: str | None,
     include_dirs: list[pathlib.Path],
-    output_dir: pathlib.Path,
+    output_dir: pathlib.Path | None,
     entry: dict,
     check_only: bool,
     strict_diff: bool,
@@ -92,7 +92,11 @@ def compile_entry(
     src = SLANG_ROOT / entry["source"]
     stage = entry["stage"]
     entry_fn = entry["entry"]
-    out_path = output_dir / entry["output"]
+    validate_only = entry.get("validateOnly", False)
+    out_name = entry.get("output", f"{name}.glsl")
+    out_path = output_dir / out_name if output_dir is not None else None   # validation-only entries need none
+    if out_path is None and not validate_only:
+        raise SystemExit(f"manifest: '{name}' emits GLSL but the manifest has no outputDir")
     source_sha = compute_sources_sha256(src, entry)
 
     inc_flags: list[str] = []
@@ -100,7 +104,7 @@ def compile_entry(
         inc_flags.extend(["-I", str(d)])
 
     # 1. Compile Slang -> OpenGL 4.6 GLSL (runtime shader)
-    glsl_tmp = tmp_dir / entry["output"]
+    glsl_tmp = tmp_dir / out_name
     glsl_cmd = [
         slangc,
         str(src),
@@ -144,8 +148,10 @@ def compile_entry(
     if spirv_val:
         run_cmd([spirv_val, "--target-env", "vulkan1.3", str(spv_tmp)], f"{name} spirv-val")
 
-    # 4. Write or verify zero drift against committed output
-    if check_only:
+    # 4. Write or verify zero drift against committed output (validation-only entries commit nothing)
+    if validate_only:
+        pass
+    elif check_only:
         if not out_path.exists():
             sys.stderr.write(f"[DRIFT] Missing generated shader: {out_path.relative_to(REPO_ROOT)}\n")
             raise SystemExit(1)
@@ -171,7 +177,7 @@ def compile_entry(
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(emitted, encoding="utf-8", newline="\n")
 
-    print(f"[OK] {name}: GLSL 460 + Vulkan SPIR-V 1.5 verified ({entry['output']})")
+    print(f"[OK] {name}: GLSL 460 + Vulkan SPIR-V 1.5 verified ({out_name})")
 
 
 def main() -> int:
@@ -190,7 +196,7 @@ def main() -> int:
 
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     include_dirs = [REPO_ROOT / p for p in manifest.get("includeDirs", [])]
-    output_dir = REPO_ROOT / manifest["outputDir"]
+    output_dir = REPO_ROOT / manifest["outputDir"] if "outputDir" in manifest else None
 
     with tempfile.TemporaryDirectory(prefix="vkstorm_slang_") as td:
         tmp_dir = pathlib.Path(td)
