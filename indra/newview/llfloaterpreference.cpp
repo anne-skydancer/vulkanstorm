@@ -2238,8 +2238,10 @@ void LLFloaterPreference::refreshEnabledState()
 
     ctrl_shadow->setEnabled(enabled);
 
-    // <Vulkanstorm> shadow method (Legacy / Stochastic): selectable with shadows on
+    // <Vulkanstorm> shadow method (Legacy / Stochastic): selectable with shadows on, and greyed out while
+    // Stochastic shadows are switched off (only Legacy runs, so there is nothing to choose)
     const bool shadow_method_enabled = enabled
+        && LLShadowMethod::STOCHASTIC_SHADOWS_ENABLED
         && gSavedSettings.getS32("RenderShadowDetail") > 0
         && LLFeatureManager::getInstance()->isFeatureAvailable("RenderShadowMethod");
     getChild<LLComboBox>("ShadowMethod")->setEnabled(shadow_method_enabled);
