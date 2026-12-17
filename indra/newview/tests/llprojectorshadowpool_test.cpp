@@ -15,7 +15,7 @@
 //       every cheap tile every frame, staleness bounded by ceil(N / tiles per frame), avatar items never exceed A_max
 //   T8  the 8192 atlas tier: tier choice by VRAM, dedicated memory and GL_MAX_TEXTURE_SIZE, the buddy allocator, repack and level
 //       controller at 8192, and the P2b size rules (the radius cap and the emitter extent in the shader's and C++ side's twin)
-//   P3  the change causes, the dirty list's bound, the change index against brute force, the mover rules, the LOD pin's books,
+//   P3  the change causes, the dirty list's bound, the change index against brute force, the mover rules (S-1: the active state, the ghost), the LOD pin's books,
 //       the tile verdict, and a static scene that draws nothing
 //   T7Differential  the partial-sort selection against the full sort of the former one (about 18,000 comparisons)
 //   P3IndexSubset   the change index over a subset (the pending tiles left out) gives the full set's hits minus those keys
@@ -1316,46 +1316,75 @@ void testP3ChangeIndex()
 
 void testP3MoverRules()
 {
-    ObjectFlags none, phys, mover;
-    phys.physical = true;
-    mover.mover = true;
-    check(castsFixed(none, false), "P3 a plain linkset casts");
-    check(!castsFixed(phys, false) && !castsFixed(mover, false), "P3 a physical object and a mover do not cast");
-    check(castsFixed(phys, true) && castsFixed(mover, true), "P3 the lamp's own linkset is the fixture: it casts whatever its flags");
-    check(hookSkips(mover, none, true) && hookSkips(phys, none, true) && hookSkips(none, mover, true) && hookSkips(none, phys, true),
-          "P3 hooks skip active movers and their roots");
-    check(!hookSkips(mover, none, false) && !hookSkips(phys, none, false) && !hookSkips(none, mover, false) && !hookSkips(none, phys, false),
-          "P3 a mover at rest (static, drawn) is a fixed caster: its changes push");
-    check(!hookSkips(mover, mover, true, true) && !hookSkips(phys, phys, true, true), "P3 the lamp's own linkset always pushes");
-    check(!hookSkips(none, none, true), "P3 hooks keep ordinary objects");
-    ServerUpdate u;
-    check(!becomesMover(u), "P3 an empty update");
-    u.pos_changed = true;
-    check(!becomesMover(u), "P3 the creating update's position is not a move");
-    u.created_seen = true;
-    check(becomesMover(u), "P3 a later position change is a move");
-    u.selected = true;
-    check(!becomesMover(u), "P3 not while the agent edits the object");
-    u = ServerUpdate();
-    u.created_seen = true;
-    u.rot_changed = true;
-    check(becomesMover(u), "P3 a later rotation change is a move");
-    u = ServerUpdate();
-    u.is_root = true;
-    u.velocity = true;
-    check(becomesMover(u), "P3 a velocity on a root makes it a mover even in its first update");
-    u.velocity = false;
-    u.omega = true;
-    check(becomesMover(u), "P3 so does an angular velocity");
-    u.is_root = false;
-    check(!becomesMover(u), "P3 a child's angular velocity is client spin: a known limit, not a mover");
-    ObjectFlags a = none, b = none;
-    b.physical = true;
-    check(layerTransition(a, b) && layerTransition(b, a), "P3 physics on or off is a transition");
-    ObjectFlags c = b;
-    c.mover = true;
-    check(!layerTransition(b, c), "P3 physical to physical-and-mover stays out of the layer: no transition");
-    check(!layerTransition(a, a), "P3 no flag change, no transition");
+    // S-1: who moves is the viewer's own active state; there is no sticky flag
+    check(hookSkips(true, false), "S1 hooks skip an active linkset (it is in the live layer)");
+    check(!hookSkips(false, false), "S1 a static object is a fixed caster: its changes push");
+    check(!hookSkips(true, true) && !hookSkips(false, true), "S1 the lamp's own linkset always pushes");
+    check(activeEdge(false, true) == ActiveEdge::Activated, "S1 turning active is an edge (the ghost)");
+    check(activeEdge(true, false) == ActiveEdge::Deactivated, "S1 returning to static is an edge");
+    check(activeEdge(true, true) == ActiveEdge::None && activeEdge(false, false) == ActiveEdge::None, "S1 no change, no edge");
+    // a face the movers did not move in keeps its live picture and costs nothing; one they moved in (or an avatar is in) is a live item
+    {
+        TileFacts f;
+        f.never_drawn = false;
+        f.avatar_in_layer = false; // the picture holds standing movers only: not an avatar to restore
+        check(!classifyTile(f).needs_layer && !classifyTile(f).needs_render, "S1 a live face with no moved mover costs nothing");
+        f.holds_avatar = true; // a mover moved in it this frame
+        TileVerdict v = classifyTile(f);
+        check(v.needs_layer && v.dynamic && !v.needs_render, "S1 a face a mover moved in is a live layer item, not a fixed redraw");
+        f.holds_avatar = false;
+        f.avatar_in_layer = true; // an avatar drawn last time has left
+        check(classifyTile(f).needs_layer, "S1 an avatar that left is still restored");
+    }
+    // the edited object's faces are served like the own avatar's: every frame, past a spent budget
+    {
+        std::vector<DynamicItem> items;
+        for (uint32_t k = 1; k <= 6; ++k)
+        {
+            DynamicItem it;
+            it.key = k;
+            it.avatar = true;
+            it.layer = true;
+            it.avatar_draws = 1;
+            it.last_cpu_ms = 0.2f;
+            it.age_frames = 1;
+            it.cam_dist = float(k);
+            it.own = k >= 5; // the edited object's faces
+            items.push_back(it);
+        }
+        const std::vector<uint32_t> picks = selectDynamic(items, 0.3f, 8);
+        check(!picks.empty() && picks[0] >= 5 && std::count_if(picks.begin(), picks.end(), [](uint32_t k) { return k >= 5; }) == 2,
+              "S1 the edited object's faces run first and every frame, whatever the budget");
+    }
+    // the ghost: tiles that hold the old shadow of an object that turned active go to the front, up to kGhostMax, charged to the cap
+    {
+        std::vector<StaticItem> items;
+        for (uint32_t k = 1; k <= 8; ++k)
+        {
+            StaticItem it;
+            it.key = k;
+            it.pending = true;
+            it.last_cpu_ms = 0.1f;
+            it.age_frames = 100 - k; // tile 1 has waited longest
+            it.cam_dist = float(k);
+            it.ghost = k >= 4; // 4..8 are ghosts, 8 youngest
+            items.push_back(it);
+        }
+        std::vector<uint32_t> picks = selectStatic(items, 10.f);
+        check(picks.size() == 8, "S1 every pending tile is served in the end");
+        check(picks[0] == 4 && picks[1] == 5 && picks[2] == 6 && picks[3] == 1 && picks[4] == 2 && picks[5] == 3,
+              "S1 at most kGhostMax ghosts go before the rest; the others wait in the age order with the rest");
+        picks = selectStatic(items, 0.25f);
+        check(picks.size() <= 3 && picks[0] == 4, "S1 ghosts are charged to the cap like any pick");
+        items[0].never_drawn = true; // a never-drawn tile is still first
+        picks = selectStatic(items, 10.f);
+        check(picks[0] == 1 && picks[1] == 4, "S1 never-drawn tiles stay ahead of the ghosts");
+        // the frame's merged selection keeps a ghost in the head too
+        std::vector<DynamicItem> none;
+        items[0].never_drawn = false;
+        const FramePicks fp = selectFrame(items, none, 1.f, 8, true);
+        check(!fp.fixed.empty() && fp.fixed[0] == 4, "S1 selectFrame serves a ghost first");
+    }
     // the real flag values (llshadowdirtyfeed.cpp checks them against lldrawable.h)
     check(rebuildDirties(kRebuildVolume) && rebuildDirties(kRebuildRigged) && rebuildDirties(kRebuildPosition) && rebuildDirties(kRebuildAll),
           "P3 the flag filter: volume, rigged, a position-only rebuild and REBUILD_ALL pass");

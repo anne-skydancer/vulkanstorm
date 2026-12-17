@@ -1264,12 +1264,14 @@ public:
     static F32 RenderSpotShadowBias;
     static LLDrawable* RenderSpotLight;
     // <Vulkanstorm> A projector tile of the Stochastic method's pool is being drawn (LLProjectorShadows::renderTile): the fixed
-    // layer. Movers and physical objects are dropped from the cull (markVisible), and the casters the tile draws are held at full
-    // detail (the LOD pin, pinCasters). LOCAL_SHADOW_DYNAMIC is the avatar layer of stage P4.
+    // layer. Active linksets (the movers) are dropped from the cull (markVisible), and the casters the tile draws are held at full
+    // detail (the LOD pin, pinCasters). LOCAL_SHADOW_DYNAMIC is the live layer: the avatars, the worn objects and the active linksets.
     enum ELocalShadowPass : U8 { LOCAL_SHADOW_NONE = 0, LOCAL_SHADOW_STATIC = 1, LOCAL_SHADOW_DYNAMIC = 2 };
     static ELocalShadowPass sLocalShadowPass;
     // the avatars the layer draws in this face (the nearest to the lamp, at most the pool's A_max); null outside the layer
     static const std::vector<const LLVOAvatar*>* sLocalShadowAvatars;
+    // the active linksets the live layer pushed since the pool last zeroed this (a face's live picture holds movers when it is above zero)
+    static U32 sLocalShadowMovers;
     static bool localShadowAvatarAllowed(const LLVOAvatar* avatar);
     // </Vulkanstorm>
     static F32 RenderEdgeDepthCutoff;

@@ -430,6 +430,8 @@ bool LLProjectorShadows::ensureAllocated()
                 rec.pending = false;
                 rec.lowres = false;
                 rec.avatarInLayer = false;
+                rec.avatarsDrawn = false;
+                rec.moverInLayer = false;
                 rec.layerRectValid = false;
             }
             const bool has_tint = mTransAtlasS && mTransAtlasL;
@@ -844,15 +846,16 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
         }
     }
     // L's tiles that hold avatars are S's again before the moves: the whole-atlas copy L -> S below must not carry an avatar into S
-    // (the fixed layer). The avatar layers come back with the dynamic schedule of the frame (the tiles keep avatarInLayer).
+    // (the fixed layer). The live layers come back with the dynamic schedule of the frame (the tiles keep avatarInLayer).
     // (only when the whole-atlas copy runs: a repack with no moves leaves L's avatar layers as they are)
     if (!plan.moves.empty())
     {
         for (auto& entry : mRecords)
         {
-            const Record& r = entry.second;
+            Record& r = entry.second;
             if (r.placed && r.drawnFrame != 0 && r.avatarInLayer)
             {
+                r.avatarsDrawn = r.avatarsDrawn || r.moverInLayer; // standing movers lose their picture here: one layer pass draws them again
                 copyTile(mAtlasS, r.rect, mAtlasL, r.rect);
                 if (mTransAtlasS && mTransAtlasL)
                 {
@@ -1109,16 +1112,15 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     }
     F32 avatar_ms = 0.f;
     bool avatar_drawn = false;
-    if (rec.holdsAvatar)
+    bool avatars_in_layer = false;
+    if (rec.holdsAvatar || rec.moverInLayer) // a face whose live picture holds standing movers draws them again over the new S
     {
         const F64 face_start = LLTimer::getTotalSeconds();
-        const FaceAvatars face = faceAvatars(rec, view, proj, g.origin);
+        const FaceAvatars face = faceAvatars(rec, view, proj, g.origin, true);
         avatar_ms = (F32)((LLTimer::getTotalSeconds() - face_start) * 1000.0);
-        if (!face.rect.empty()) // an empty footprint draws nothing
-        {
-            avatar_ms += drawAvatars(rec, face, view, proj, g.origin, far_clip);
-            avatar_drawn = true;
-        }
+        avatar_ms += drawAvatars(rec, face, view, proj, g.origin, far_clip);
+        avatar_drawn = true;
+        avatars_in_layer = !face.avatars.empty();
         rec.layerRect = face.rect;
     }
     else
@@ -1151,7 +1153,8 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     r.dirtyFrame = 0;
     r.dirtyTime = 0.0;
     r.lowres = false;
-    r.avatarInLayer = r.holdsAvatar;
+    r.avatarsDrawn = avatars_in_layer;
+    r.avatarInLayer = avatars_in_layer || r.moverInLayer;
     r.layerFrame = r.drawnFrame;
     const F32 ms = (F32)((LLTimer::getTotalSeconds() - cpu_start) * 1000.0);
     r.lastCpuMs = llmax(ms - avatar_ms, 0.f); // the fixed layer's cost; the avatar layer's is lastAvatarMs
@@ -1230,7 +1233,7 @@ namespace
 // scheduler counts min(avatars, A_max) draws for it). The rectangle is the avatars' extents, grown by a margin for the lag of the
 // extents and the avatar's speed, projected through the tile's matrices; the whole tile when that is unknown, too large, or an avatar
 // is an impostor (its extents refresh only every 32-64 frames).
-LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const
+LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, bool movers) const
 {
     FaceAvatars face;
     std::vector<std::pair<F32, const AvatarCaster*>> in_light;
@@ -1257,7 +1260,7 @@ LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& re
     const U32 n = rec.rect.size;
     // Always cover the whole tile: clipping avatars to mDrawable->getSpatialExtents() slices moving
     // avatars and rigged attachments (skirts, hair) in half whenever SL's spatial extents lag.
-    if (!face.avatars.empty())
+    if (!face.avatars.empty() || movers)
     {
         face.rect = llprojectorpool::wholeTileRect(n);
     }
@@ -1283,6 +1286,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
 
     std::vector<const LLVOAvatar*> face_avatars = face.avatars;
     LLPipeline::sLocalShadowAvatars = &face_avatars;
+    LLPipeline::sLocalShadowMovers = 0;
 
     {
         // the draw is limited to the footprint (C3): outside it L stays S's copy, which is what makes the next pass's copy exact
@@ -1308,6 +1312,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     }
     LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
     LLPipeline::sLocalShadowAvatars = nullptr;
+    rec.moverInLayer = LLPipeline::sLocalShadowMovers > 0; // the picture now holds active linksets, which keep it while they stand still
     llassert(LLRenderTarget::sCurFBO == mFboL);
     return (F32)((LLTimer::getTotalSeconds() - cpu_start) * 1000.0);
 }
@@ -1345,21 +1350,23 @@ void LLProjectorShadows::renderLayer(Record& rec)
     // an unknown old rectangle (a fresh or repacked atlas) is the whole tile
     F32 avatar_ms = 0.f;
     FaceAvatars face;
-    if (rec.holdsAvatar)
+    const bool live = rec.holdsAvatar || rec.moverInLayer; // the movers standing in the face are drawn again, whatever woke it
+    if (live)
     {
         const F64 face_start = LLTimer::getTotalSeconds();
-        face = faceAvatars(rec, view, proj, g.origin);
+        face = faceAvatars(rec, view, proj, g.origin, true);
         avatar_ms = (F32)((LLTimer::getTotalSeconds() - face_start) * 1000.0);
     }
     copyTileTexels(rec.rect, llprojectorpool::layerCopyRect(rec.layerRectValid, rec.layerRect, face.rect, rec.rect.size));
-    if (rec.holdsAvatar && !face.rect.empty()) // an empty footprint draws nothing, and says nothing about the cost of a draw
+    if (live) // no live content: L is S again, and says nothing about the cost of a draw
     {
         avatar_ms += drawAvatars(rec, face, view, proj, g.origin, far_clip);
         rec.lastAvatarMs = llprojectorpool::smoothedCostMs(rec.lastAvatarMs, avatar_ms);
     }
-    rec.layerRect = face.rect; // empty when no avatar is in the light: L is S again
+    rec.layerRect = face.rect; // empty when nothing live is in the light: L is S again
     rec.layerRectValid = true;
-    rec.avatarInLayer = rec.holdsAvatar;
+    rec.avatarsDrawn = !face.avatars.empty();
+    rec.avatarInLayer = rec.avatarsDrawn || rec.moverInLayer;
     rec.layerFrame = LLFrameTimer::getFrameCount();
     const F32 ms = (F32)((LLTimer::getTotalSeconds() - cpu_start) * 1000.0);
     mLastFrameRenderMs += ms;
@@ -1804,6 +1811,14 @@ void LLProjectorShadows::update(LLCamera& camera)
     {
         (c.own ? own_boxes : avatar_boxes).push_back(c.box);
     }
+    // Where the active linksets moved this frame (S-1): a face they moved in is live like one with an avatar in it, and one that holds
+    // the linkset the agent is editing is served like the own avatar's. A face whose movers stood still keeps its live picture.
+    std::vector<Aabb> mover_boxes, edit_boxes;
+    for (const DirtyBox& db : LLShadowDirtyFeed::moverBoxes())
+    {
+        (db.cause == Cause::Edit ? edit_boxes : mover_boxes).push_back(db.box);
+    }
+    const bool movers_everywhere = LLShadowDirtyFeed::moversEverything(); // boxes were lost: every face is live this frame
 
     // the work list: the verdict of every placed tile (llprojectorpool::classifyTile). A static scene has none.
     std::vector<StaticItem> static_items;
@@ -1816,10 +1831,11 @@ void LLProjectorShadows::update(LLCamera& camera)
     mLightsWithoutTile = 0;
     mPendingTiles = 0;
     mAvatarTiles = 0;
+    mMoverTiles = 0;
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector classify"); // <Vulkanstorm> hotfix: where the per-frame update spends its time
         // the avatar boxes that can touch the current lamp's tiles (its records are consecutive): the pairing below tests only these
-        std::vector<Aabb> run_own, run_avatars;
+        std::vector<Aabb> run_own, run_avatars, run_movers, run_edits;
         U32 run_lamp = 0;
         bool run_open = false;
         for (auto entry = mRecords.begin(); entry != mRecords.end(); ++entry)
@@ -1839,6 +1855,8 @@ void LLProjectorShadows::update(LLCamera& camera)
                 }
                 filter.select(own_boxes, run_own);
                 filter.select(avatar_boxes, run_avatars);
+                filter.select(mover_boxes, run_movers);
+                filter.select(edit_boxes, run_edits);
             }
             if (rec.drawnFrame == 0)
             {
@@ -1868,12 +1886,30 @@ void LLProjectorShadows::update(LLCamera& camera)
                     rec.avatarDist = std::min(rec.avatarDist, pointBoxDistance(camera_pos, b));
                 }
             }
-            if (rec.avatarCount == 0)
+            bool moved_in = movers_everywhere;
+            for (const Aabb& b : run_edits)
+            {
+                if (intersects(rec.volume, b))
+                {
+                    moved_in = true;
+                    holds_own = true; // the linkset being edited is served like the own avatar: its faces every frame, in the own allowance
+                }
+            }
+            for (const Aabb& b : run_movers)
+            {
+                if (intersects(rec.volume, b))
+                {
+                    moved_in = true;
+                    rec.avatarDist = std::min(rec.avatarDist, pointBoxDistance(camera_pos, b));
+                }
+            }
+            if (rec.avatarCount == 0 && !moved_in)
             {
                 rec.avatarDist = 0.f; // the avatar left: this face only restores L from S, which is cheap and first
             }
-            rec.holdsAvatar = rec.avatarCount > 0;
-            mAvatarTiles += rec.holdsAvatar ? 1 : 0;
+            rec.holdsAvatar = rec.avatarCount > 0 || moved_in;
+            mAvatarTiles += rec.avatarCount > 0 ? 1 : 0;
+            mMoverTiles += moved_in ? 1 : 0;
             mPendingTiles += rec.pending ? 1 : 0;
 
             TileFacts facts;
@@ -1884,7 +1920,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             facts.lamp_moving = rec.lampMoving;
             facts.lowres = rec.lowres;
             facts.holds_avatar = rec.holdsAvatar;
-            facts.avatar_in_layer = rec.avatarInLayer;
+            facts.avatar_in_layer = rec.avatarsDrawn; // standing movers alone keep their picture: nothing to redraw or restore
             const TileVerdict verdict = classifyTile(facts);
             if (!verdict.needs_render && !verdict.needs_layer)
             {
@@ -1929,6 +1965,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 item.key = rec.key;
                 item.never_drawn = rec.drawnFrame == 0;
                 item.pending = true;
+                item.ghost = verdict.cause == Cause::Mover; // an object turned active: its old shadow stands in this tile (served first, kGhostMax a frame)
                 item.cam_dist = rec.camDist;
                 item.last_cpu_ms = full_ms;
                 item.avatar_draws = rec.holdsAvatar ? std::min<U32>(rec.avatarCount, kAvatarDrawsMax) : 0u;
@@ -1942,7 +1979,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 {
                     never_drawn_tiles.emplace_back(rec.camDist, rec.key);
                 }
-                if (rec.drawn.valid && (rec.holdsAvatar || rec.avatarInLayer))
+                if (rec.drawn.valid && (rec.holdsAvatar || rec.avatarsDrawn))
                 {
                     (holds_own ? avatar_static_own : avatar_static_other).insert(rec.key);
                 }
@@ -2297,7 +2334,7 @@ LLProjectorShadows::Stats LLProjectorShadows::getStats() const
     st.lastFrameLayer = mLastFrameLayer;
     st.lastFrameAvatarDraws = mLastFrameAvatarDraws;
     st.pinnedObjects = (U32)mPins.pinnedObjects();
-    st.moverObjects = LLShadowDirtyFeed::moverObjects();
+    st.moverTiles = mMoverTiles;
     for (const Id128& id : mPins.pinnedIds())
     {
         LLUUID uuid;

@@ -690,7 +690,7 @@ enum class Cause : uint8_t
     LodUp,      // the LOD pin raised an object in the light to its full detail (once per object, then it holds)
     AddRemove,  // an object was added to or removed from the light's volume
     Edit,       // a fixed object in the light was edited, rebuilt or moved by its owner
-    Mover,      // an object turned into (or out of) a mover or a physical object
+    Mover,      // an object turned active (it moves): its old shadow still stands in the fixed layer, the ghost (drawn first, kGhostMax a frame)
     Lamp,       // the lamp's own reach, angle, size or position changed
     Avatar,     // the tile holds an avatar (drawn into L over S, P4), or the avatar just left
     Lowres,     // the tile was down-sized by a layout change and is drawn again at its new size
@@ -1048,63 +1048,26 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// The mover classifier and the rules built on it (section 4.4, D9). The viewer reads its objects and fills these structs.
+// The mover rule (stage S-1). Who moves is the viewer's own answer: an object whose drawable is active (a bridged linkset: scripted,
+// keyframed, physical, dragged, a vehicle) is in the live layer and out of the fixed one; a static object is in the fixed layer.
 // ---------------------------------------------------------------------------------------------
 
-struct ObjectFlags
+// A change of an object whose drawable is active does not dirty a tile (the tile's cull drops its linkset from the fixed layer; the
+// live layer redraws it where it is), and a moving part inside a still linkset casts with the pose of the last render (its moves
+// never invalidate: the known limit). A static drawable's changes push. The lamp's own linkset is the fixture, in the fixed layer
+// whatever its state: its changes always push.
+inline bool hookSkips(bool active, bool lights_own_root)
 {
-    bool physical = false;  // the simulator's physics flag (a pushable object)
-    bool mover = false;     // sticky for the session: the simulator reported it moving after it was created
-};
-
-// An object (or a bridge's root) casts into the fixed layer unless it is physical or a mover. The light's own linkset is the
-// fixture: it is never dropped, whatever its flags (P4).
-inline bool castsFixed(const ObjectFlags& root, bool is_lights_own_root)
-{
-    return is_lights_own_root || !(root.physical || root.mover);
+    return active && !lights_own_root;
 }
 
-// A change of an object that is a mover (or physical), or whose root is, does not dirty a tile while the object is active (its
-// linkset has a spatial bridge, which the tile's cull drops: it is not in the fixed layer), and a moving part inside a still
-// linkset casts with the pose of the last render (its moves never invalidate: the known limit). While the object is static (a
-// mover at rest, say a door the simulator moved with no velocity) the tile draws it like any fixed caster, so its changes push.
-// The lamp's own linkset is the fixture (castsFixed): its changes always push.
-inline bool hookSkips(const ObjectFlags& obj, const ObjectFlags& root, bool active, bool lights_own_root = false)
+// The edges of an object's active state, pushed once each: when it turns active its old shadow stands in the fixed layer (the
+// tiles holding it go stale as ghosts, Cause::Mover, and the live layer takes it); when it returns to static the tiles go stale once
+// and the fixed layer draws it again.
+enum class ActiveEdge : uint8_t { None, Activated, Deactivated };
+inline ActiveEdge activeEdge(bool was_active, bool active)
 {
-    if (lights_own_root || !active)
-    {
-        return false;
-    }
-    return obj.physical || obj.mover || root.physical || root.mover;
-}
-
-struct ServerUpdate
-{
-    bool created_seen = false;  // an earlier update of this object has been processed (this one is not its creating update)
-    bool selected = false;      // the agent has the object selected: its edits are not movement
-    bool pos_changed = false;   // the update changed the position
-    bool rot_changed = false;   // the update changed the rotation
-    bool velocity = false;      // nonzero velocity or acceleration
-    bool omega = false;         // nonzero angular velocity
-    bool is_root = false;       // the object is the root of its linkset
-};
-
-// True when the update turns the object into a mover: a velocity or an angular velocity on a root (a child's omega is client
-// spin, a known limit), or a server-reported position or rotation change after the creating update unless the agent edits it.
-inline bool becomesMover(const ServerUpdate& u)
-{
-    if (u.is_root && (u.velocity || u.omega))
-    {
-        return true;
-    }
-    return u.created_seen && !u.selected && (u.pos_changed || u.rot_changed);
-}
-
-// A change of the flags that moves an object in or out of the fixed layer (physics on or off, a mover bit): its extents are
-// pushed dirty at the transition, old and new.
-inline bool layerTransition(const ObjectFlags& before, const ObjectFlags& after)
-{
-    return castsFixed(before, false) != castsFixed(after, false);
+    return was_active == active ? ActiveEdge::None : (active ? ActiveEdge::Activated : ActiveEdge::Deactivated);
 }
 
 // The drawable's rebuild flags as the viewer defines them (LLDrawable::EDrawableFlags; llshadowdirtyfeed.cpp static_asserts that
@@ -1369,9 +1332,15 @@ struct StaticItem
     uint32_t age_frames = 0;    // how long it has waited: frames since the first dirty box that touched it, else since it was drawn
     uint32_t pool = 0;          // which cache the item belongs to (keys are per pool); 0 is the projector pool
     uint32_t avatar_draws = 0;  // avatars the render draws over the tile (min(avatars in the light, A_max)); charged against A_max
+    bool ghost = false;         // an object turned active: the tile holds its old shadow (Cause::Mover), served before the other pending tiles
 };
 
-// Ordered picks for this frame: never-drawn nearest first, then the pending items oldest first (age in frames; the
+// How many ghost tiles go to the front of the fixed queue in one frame; the others wait in the age order with the rest. They are
+// charged to the cap like any pick.
+constexpr size_t kGhostMax = 3;
+
+// Ordered picks for this frame: never-drawn nearest first, then up to kGhostMax ghosts (tiles that hold the old shadow of an object that
+// turned active), then the pending items oldest first (age in frames; the
 // distance only breaks a tie), until the CPU cap t_s_ms would be exceeded. The order is round-robin by staleness, so
 // no tile waits longer than ceil(N / tiles per frame) frames, whatever its distance. At least one item runs while
 // any is pending (progress), even when its predicted cost alone exceeds the cap.
@@ -1387,7 +1356,7 @@ struct StaticItem
 inline std::vector<size_t> selectStaticIdx(const std::vector<StaticItem>& items, float t_s_ms,
                                            uint32_t a_left = std::numeric_limits<uint32_t>::max())
 {
-    std::vector<const StaticItem*> never, rest;
+    std::vector<const StaticItem*> never, ghost, rest;
     for (const StaticItem& it : items)
     {
         if (it.never_drawn)
@@ -1396,7 +1365,7 @@ inline std::vector<size_t> selectStaticIdx(const std::vector<StaticItem>& items,
         }
         else if (it.pending)
         {
-            rest.push_back(&it);
+            (it.ghost ? ghost : rest).push_back(&it);
         }
     }
     auto byDist = [](const StaticItem* a, const StaticItem* b) {
@@ -1406,8 +1375,15 @@ inline std::vector<size_t> selectStaticIdx(const std::vector<StaticItem>& items,
     auto byAgeThenDist = [&byDist](const StaticItem* a, const StaticItem* b) {
         return a->age_frames != b->age_frames ? a->age_frames > b->age_frames : byDist(a, b);
     };
+    // the ghosts: the oldest kGhostMax go to the front, the others join the rest
+    std::sort(ghost.begin(), ghost.end(), byAgeThenDist);
+    if (ghost.size() > kGhostMax)
+    {
+        rest.insert(rest.end(), ghost.begin() + std::ptrdiff_t(kGhostMax), ghost.end());
+        ghost.resize(kGhostMax);
+    }
     // how many picks at most: all of them for a cap that is not a finite, non-negative number
-    const size_t n = never.size() + rest.size();
+    const size_t n = never.size() + ghost.size() + rest.size();
     size_t k = n;
     if (std::isfinite(t_s_ms) && t_s_ms >= 0.f)
     {
@@ -1419,7 +1395,8 @@ inline std::vector<size_t> selectStaticIdx(const std::vector<StaticItem>& items,
     }
     const StaticItem* const first = items.empty() ? nullptr : items.data();
     const size_t kn = std::min(never.size(), k);
-    const size_t kr = std::min(rest.size(), k - kn);
+    const size_t kg = std::min(ghost.size(), k - kn);
+    const size_t kr = std::min(rest.size(), k - kn - kg);
     if (kn == never.size())
     {
         std::sort(never.begin(), never.end(), byDist);
@@ -1439,12 +1416,12 @@ inline std::vector<size_t> selectStaticIdx(const std::vector<StaticItem>& items,
     std::vector<size_t> out;
     float spent = 0.f;
     uint32_t avatars = 0;
-    for (int l = 0; l < 2; ++l)
+    for (int l = 0; l < 3; ++l)
     {
-        const std::vector<const StaticItem*>& list = l == 0 ? never : rest;
+        const std::vector<const StaticItem*>& list = l == 0 ? never : (l == 1 ? ghost : rest);
         for (size_t i = 0; i < list.size(); ++i)
         {
-            llassert(i < (l == 0 ? kn : kr)); // the walk never passes the ordered prefix (proof above)
+            llassert(i < (l == 0 ? kn : (l == 1 ? kg : kr))); // the walk never passes the ordered prefix (proof above)
             const StaticItem* it = list[i];
             const float cost = itemCost(it->last_cpu_ms);
             if (!out.empty() && (spent + cost > t_s_ms || avatars + it->avatar_draws > a_left))

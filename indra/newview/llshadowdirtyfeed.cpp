@@ -47,6 +47,8 @@ namespace
 {
     // All of this is main-thread state; the one thing another thread may touch is sOffThread (an atomic flag).
     DirtyList sList;
+    DirtyList sMovers; // where the active linksets moved (Cause::Edit: the one being edited, else Cause::Mover); read by the live layer
+    const std::vector<DirtyBox>* sMoversApplied = nullptr;
     const std::vector<DirtyBox>* sApplied = nullptr;
     U32 sAppliedFrame = 0;
     bool sHaveFrame = false;
@@ -62,7 +64,6 @@ namespace
     {
         return owner == LLShadowDirtyFeed::Owner::Projectors ? 0u : 1u;
     }
-    std::atomic<U32> sMoverObjects{ 0 };           // objects flagged as movers since the feed started (the bit is sticky)
 
     Aabb to_aabb(const LLVector4a* ext)
     {
@@ -73,6 +74,20 @@ namespace
             b.hi[i] = ext[1].getF32ptr()[i];
         }
         return b;
+    }
+
+    // the linksets the live layer owns or leaves alone: worn things and animesh are the avatars' (the dynamic layer's own rules)
+    bool isWornOrAnimated(const LLViewerObject* root)
+    {
+        return root->isAttachment() || root->isHUDAttachment() || root->isAnimatedObject() || root->isAvatar();
+    }
+
+    // the lamp whose tile is being drawn owns this linkset: the fixture, in the fixed layer whatever its state
+    bool isLampsOwn(const LLViewerObject* root, const LLDrawable* lights_drawable)
+    {
+        const LLViewerObject* lamp = lights_drawable ? lights_drawable->getVObj() : nullptr;
+        const LLViewerObject* lamp_root = lamp ? lamp->getRootEdit() : nullptr;
+        return lamp_root && lamp_root == root;
     }
 
     // the drawable types whose changes dirty a lamp's tile: prims and trees (the shadow render-type mask also lists avatars, the
@@ -219,10 +234,24 @@ const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame(U32 frame)
             sList.pushEverything(); // a hook ran off the main thread: whatever it changed is unknown
         }
         sApplied = &sList.swapForApply();
+        sMoversApplied = &sMovers.swapForApply();
         sAppliedFrame = frame;
         sHaveFrame = true;
     }
     return sApplied ? *sApplied : none;
+}
+
+// static
+const std::vector<DirtyBox>& LLShadowDirtyFeed::moverBoxes()
+{
+    static const std::vector<DirtyBox> none;
+    return sHaveFrame && sMoversApplied ? *sMoversApplied : none;
+}
+
+// static
+bool LLShadowDirtyFeed::moversEverything()
+{
+    return sHaveFrame && sMovers.everything();
 }
 
 // static
@@ -235,7 +264,9 @@ bool LLShadowDirtyFeed::everything()
 void LLShadowDirtyFeed::reset()
 {
     sList.clear();
+    sMovers.clear();
     sApplied = nullptr;
+    sMoversApplied = nullptr;
     sHaveFrame = false;
     sOffThread.store(false);
     sLampRoots.clearAll();
@@ -245,18 +276,6 @@ void LLShadowDirtyFeed::reset()
 void LLShadowDirtyFeed::push(const Aabb& box, Cause cause)
 {
     sList.push(box, sForced ? sForcedCause : cause);
-}
-
-// static
-ObjectFlags LLShadowDirtyFeed::flagsOf(const LLViewerObject* object)
-{
-    ObjectFlags f;
-    if (object)
-    {
-        f.physical = object->flagUsePhysics();
-        f.mover = (object->mPoolFlags & LLViewerObject::POOL_MOVER) != 0;
-    }
-    return f;
 }
 
 // static
@@ -297,51 +316,53 @@ bool LLShadowDirtyFeed::extentsOf(LLDrawable* drawable, Aabb& out)
 }
 
 // static
-bool LLShadowDirtyFeed::skipped(LLDrawable* drawable, LLViewerObject* object)
+LLShadowDirtyFeed::Rule LLShadowDirtyFeed::ruleFor(LLDrawable* drawable, LLViewerObject* object, Cause& cause)
 {
     if (!object || !casting_type(drawable))
     {
-        return true;
+        return Rule::NotCaster;
     }
     // the dynamic layer, worn things, HUD, animated objects: not fixed casters
     if (object->isAvatar() || object->isAttachment() || object->isHUDAttachment() || object->isAnimatedObject() || object->getAvatar())
     {
-        return true;
+        return Rule::NotCaster;
     }
     // flexible prims and client-spun parts change every frame without a message: they cast with the pose of the last render
     if (object->isFlexible() || !object->getAngularVelocity().isExactlyZero())
     {
-        return true;
+        return Rule::NotCaster;
     }
     LLViewerObject* root = object->getRootEdit();
     if (!root)
     {
         root = object;
     }
-    const ObjectFlags of = flagsOf(object), rf = flagsOf(root);
-    // The same rule as the tile's cull (bridgeCasts): a mover or physical linkset is out of the fixed layer only while it is
-    // active (bridged); at rest it is drawn like any fixed caster, and its changes push.
+    // The same rule as the tile's cull (bridgeCasts): an active (bridged) linkset is out of the fixed layer and in the live one,
+    // unless it is a lamp's own; at rest it is drawn like any fixed caster, and its changes push.
     const bool active = drawable->isActive();
     const bool lamp = sLampRoots.contains(static_cast<const LLViewerObject*>(root));
-    if (of.physical || of.mover || rf.physical || rf.mover)
+    // The edges: an object that just became active (the tile that holds it at its old pose must drop it: push the extents it
+    // leaves, as a ghost) or static again (it is drawn into the fixed layer from now on: push where it is). One push at each edge,
+    // whatever order the hooks run in.
+    const ActiveEdge edge = activeEdge((object->mPoolFlags & LLViewerObject::POOL_ACTIVE) != 0, active);
+    if (edge != ActiveEdge::None)
     {
-        // The object just became active (the tile that holds it at its old pose must drop it: push the extents it leaves) or
-        // static again (it is drawn from now on: push where it is). One push at each edge, whatever order the hooks run in.
-        const bool was_active = (object->mPoolFlags & LLViewerObject::POOL_ACTIVE) != 0;
-        if (was_active != active)
+        if (edge == ActiveEdge::Activated)
         {
-            if (active)
+            object->mPoolFlags |= LLViewerObject::POOL_ACTIVE;
+            if (!lamp)
             {
-                object->mPoolFlags |= LLViewerObject::POOL_ACTIVE;
+                cause = Cause::Mover;
+                return Rule::Activated;
             }
-            else
-            {
-                object->mPoolFlags &= ~LLViewerObject::POOL_ACTIVE;
-            }
-            return false;
         }
+        else
+        {
+            object->mPoolFlags &= ~LLViewerObject::POOL_ACTIVE;
+        }
+        return Rule::Fixed;
     }
-    return hookSkips(of, rf, active, lamp);
+    return hookSkips(active, lamp) ? Rule::Mover : Rule::Fixed;
 }
 
 // static
@@ -361,9 +382,15 @@ U32 LLShadowDirtyFeed::shifts()
 }
 
 // static
-U32 LLShadowDirtyFeed::moverObjects()
+void LLShadowDirtyFeed::noteMoved(LLDrawable* drawable, LLViewerObject* object)
 {
-    return sMoverObjects.load(std::memory_order_relaxed);
+    Aabb box;
+    if (!extentsOf(drawable, box))
+    {
+        return;
+    }
+    const LLViewerObject* root = object->getRootEdit();
+    sMovers.push(box, object->isSelected() || (root && root->isSelected()) ? Cause::Edit : Cause::Mover);
 }
 
 // static
@@ -380,11 +407,16 @@ void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause)
     }
     LLViewerObject* object = drawable->getVObj();
     LLVOVolume* volume = drawable->getVOVolume();
-    if (skipped(drawable, object))
+    const Rule rule = ruleFor(drawable, object, cause);
+    if (rule == Rule::NotCaster || rule == Rule::Mover)
     {
         if (volume)
         {
             volume->mPoolFlags &= (U8)~LLViewerObject::POOL_ALPHA_KNOWN; // not kept for objects out of the fixed layer
+        }
+        if (rule == Rule::Mover)
+        {
+            noteMoved(drawable, object);
         }
         return;
     }
@@ -394,6 +426,10 @@ void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause)
         swapAlphaBit(volume, anyAlphaFace(volume), known); // keep the "had an alpha face" bit current at every rebuild, put and edit
     }
     pushExtents(drawable, cause);
+    if (rule == Rule::Activated)
+    {
+        noteMoved(drawable, object); // the live layer draws it from this frame on, wherever it stops
+    }
 }
 
 // static
@@ -465,9 +501,17 @@ void LLShadowDirtyFeed::noteTextured(LLDrawable* drawable)
     // Callers differ: some run before the change is applied (LLVOVolume::setTEColor), most after. So the prim's state at this
     // call may be the old one or the new one; the stored bit is what the feed last saw. The tile is stale if either had an
     // alpha face (a face turned opaque closes a hole the cached tile still has).
-    if (skipped(drawable, volume))
+    Cause unused = Cause::Edit;
+    const Rule rule = ruleFor(drawable, volume, unused);
+    if (rule == Rule::NotCaster || rule == Rule::Mover)
     {
         volume->mPoolFlags &= (U8)~LLViewerObject::POOL_ALPHA_KNOWN;
+        return;
+    }
+    if (rule == Rule::Activated) // the edge is taken here whatever hook sees it first: its ghost and its live box are not lost
+    {
+        pushExtents(drawable, unused);
+        noteMoved(drawable, volume);
         return;
     }
     const bool now = anyAlphaFace(volume);
@@ -496,6 +540,7 @@ void LLShadowDirtyFeed::noteShift(const LLVector3& offset)
     // and grass is not a casting type (casting_type), so none follows for the types that count.
     ++sShifts;
     sList.translatePending(offset.mV[VX], offset.mV[VY], offset.mV[VZ]);
+    sMovers.translatePending(offset.mV[VX], offset.mV[VY], offset.mV[VZ]);
 }
 
 // static
@@ -506,78 +551,17 @@ bool LLShadowDirtyFeed::bridgeCasts(const LLDrawable* bridge_root, const LLDrawa
     {
         return true;
     }
-    // only the active linksets of fixed things: an avatar's attachments and animesh are the dynamic layer's
-    if (root->isAttachment() || root->isHUDAttachment() || root->isAnimatedObject() || root->isAvatar())
+    // only the active linksets of fixed things are out: an avatar's attachments and animesh are the dynamic layer's (the caller)
+    if (isWornOrAnimated(root))
     {
         return true;
     }
-    bool lights_own = false;
-    if (lights_drawable)
-    {
-        const LLViewerObject* lamp = lights_drawable->getVObj();
-        const LLViewerObject* lamp_root = lamp ? lamp->getRootEdit() : nullptr;
-        lights_own = lamp_root && lamp_root == root;
-    }
-    return castsFixed(flagsOf(root), lights_own);
+    return isLampsOwn(root, lights_drawable);
 }
 
 // static
-void LLShadowDirtyFeed::noteServerUpdate(LLViewerObject* object, bool pos_changed, bool rot_changed, bool velocity, bool omega)
+bool LLShadowDirtyFeed::bridgeMoves(const LLDrawable* bridge_root, const LLDrawable* lights_drawable)
 {
-    if (!object || object->isAvatar() || !on_main_thread())
-    {
-        return;
-    }
-    const bool created_seen = (object->mPoolFlags & LLViewerObject::POOL_CREATED_SEEN) != 0;
-    object->mPoolFlags |= LLViewerObject::POOL_CREATED_SEEN;
-
-    ObjectFlags before;
-    before.physical = (object->mPoolFlags & LLViewerObject::POOL_PHYSICAL) != 0;
-    before.mover = (object->mPoolFlags & LLViewerObject::POOL_MOVER) != 0;
-
-    ServerUpdate u;
-    u.created_seen = created_seen;
-    u.selected = object->isSelected();
-    u.pos_changed = pos_changed;
-    u.rot_changed = rot_changed;
-    u.velocity = velocity;
-    u.omega = omega;
-    u.is_root = object->isRootEdit();
-
-    ObjectFlags after = before;
-    after.physical = object->flagUsePhysics();
-    after.mover = before.mover || becomesMover(u);
-    if (after.physical)
-    {
-        object->mPoolFlags |= LLViewerObject::POOL_PHYSICAL;
-    }
-    else
-    {
-        object->mPoolFlags &= ~LLViewerObject::POOL_PHYSICAL;
-    }
-    if (after.mover)
-    {
-        if (!before.mover)
-        {
-            sMoverObjects.fetch_add(1, std::memory_order_relaxed);
-        }
-        object->mPoolFlags |= LLViewerObject::POOL_MOVER;
-    }
-
-    // the transition: the object leaves (or enters) the fixed layer, so the tiles that hold it are drawn once more. The extents
-    // pushed are where it was drawn: this runs before the drawable's own move is applied.
-    if (layerTransition(before, after) && tracking())
-    {
-        LLDrawable* drawable = object->mDrawable.get();
-        if (drawable && casting_type(drawable))
-        {
-            // a root with a bridge is drawn from the bridge: its extents are the linkset's
-            LLDrawable* source = drawable->getSpatialBridge() ? static_cast<LLDrawable*>(drawable->getSpatialBridge()) : drawable;
-            Aabb box;
-            if (extentsOf(source, box))
-            {
-                push(box, Cause::Mover);
-            }
-        }
-    }
+    const LLViewerObject* root = bridge_root ? bridge_root->getVObj() : nullptr;
+    return root && !isWornOrAnimated(root) && !isLampsOwn(root, lights_drawable);
 }

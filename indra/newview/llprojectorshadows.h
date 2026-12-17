@@ -143,7 +143,7 @@ public:
         U32 lastFrameAvatarDraws = 0; // avatar draws of the last frame (the A_max share)
         U32 pinnedObjects = 0;     // prims and trees held at full detail by at least one tile (the LOD pin has no ceiling)
         U64 pinnedTriangles = 0;   // their triangles at the held detail (read when the stats are asked for: the cost of the pin)
-        U32 moverObjects = 0;      // objects the classifier flagged as movers since the feed started (they are out of the fixed layer while active)
+        U32 moverTiles = 0;        // tiles an active linkset moved in this frame (live this frame because of it)
         U32 pendingTiles = 0;      // drawn tiles a change touched and the scheduler has not drawn again yet
         U32 avatarTiles = 0;       // tiles with an avatar in their light this frame
         U32 dirtyBoxesLastFrame = 0;
@@ -221,9 +221,11 @@ private:
         F64 dirtyTime = 0.0;               // ... and its time (seconds)
         bool lowres = false;               // down-sized by a layout change: drawn again at the new size
         bool inFrustum = true;             // tile volume intersects camera frustum this frame
-        bool holdsAvatar = false;          // an avatar is in its light this frame
+        bool holdsAvatar = false;          // the face is live this frame: an avatar is in its light, or an active linkset moved in it
         U32 avatarCount = 0;
-        bool avatarInLayer = false;        // L holds an avatar of this tile over S (the dynamic layer, P4): redrawn while served, restored from S after
+        bool avatarInLayer = false;        // L holds live content of this tile over S (avatars or active linksets): L differs from S
+        bool avatarsDrawn = false;         // ... and the last live draw held avatars: redrawn while one is in the light, restored from S after it left
+        bool moverInLayer = false;         // ... and it held active linksets: they keep their picture while they stand still, and every live draw of the face draws them
         F32 lastAvatarMs = 0.f;            // the CPU cost of its last avatar layer (the scheduler's prediction, an EMA seeded by the first sample; 0: itemCost floors it)
         F32 avatarDist = 0.f;              // the camera position's distance to the nearest avatar in its light (the face's order of service)
         // C3: L's tile equals S's tile outside layerRect (tile texels) when layerRectValid; else L's tile is unknown and the next layer pass copies it whole
@@ -251,9 +253,10 @@ private:
         std::vector<const LLVOAvatar*> avatars;
         llprojectorpool::TexelRect rect;
     };
-    FaceAvatars faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const;
-    // The dynamic layer (P4): L's tile is S's tile again, and the avatars in the light are drawn over it (LOCAL_SHADOW_DYNAMIC: the avatar
-    // partitions and the worn objects only, from the pose the tile holds), scissored to face.rect. Returns the CPU ms of the avatar draws.
+    // `movers`: active linksets are drawn too, so the footprint is the whole tile whether or not an avatar is in the light.
+    FaceAvatars faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, bool movers) const;
+    // The live layer: L's tile is S's tile again, and the avatars in the light, the worn objects and the active linksets are drawn over it
+    // (LOCAL_SHADOW_DYNAMIC, from the pose the tile holds), scissored to face.rect. Sets rec.moverInLayer. Returns the CPU ms of the draws.
     F32 drawAvatars(Record& rec, const FaceAvatars& face, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, F32 far_clip);
     void renderLayer(Record& rec);
     void unpinTile(U32 key);
@@ -309,6 +312,7 @@ private:
     U32 mLastFrameAvatarDraws = 0;
     U32 mPendingTiles = 0;
     U32 mAvatarTiles = 0;
+    U32 mMoverTiles = 0;
     U32 mDirtyBoxes = 0;
     F32 mDirtyAgeMsMax = 0.f;
     U64 mDirtyRenders = 0;

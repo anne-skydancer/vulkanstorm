@@ -224,6 +224,7 @@ LLDrawable* LLPipeline::RenderSpotLight = nullptr;
 LLPipeline::ELocalShadowPass LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE; // <Vulkanstorm/>
 // <Vulkanstorm>
 const std::vector<const LLVOAvatar*>* LLPipeline::sLocalShadowAvatars = nullptr;
+U32 LLPipeline::sLocalShadowMovers = 0;
 bool LLPipeline::localShadowAvatarAllowed(const LLVOAvatar* avatar)
 {
     return !sLocalShadowAvatars || std::find(sLocalShadowAvatars->begin(), sLocalShadowAvatars->end(), avatar) != sLocalShadowAvatars->end();
@@ -3242,17 +3243,24 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     }
                 }
             }
-            // <Vulkanstorm> a projector tile draws the fixed layer: a linkset the simulator reports moving, or a physical one, is
-            // not in it (unless it is the lamp's own linkset, the fixture); worn objects are the avatar layer's
+            // <Vulkanstorm> a projector tile draws the fixed layer: an active linkset (it moves) is not in it, unless it is the
+            // lamp's own linkset, the fixture; worn objects are the live layer's
             if (sLocalShadowPass == LOCAL_SHADOW_STATIC &&
                 (root->getVObj()->isAttachment() || !LLShadowDirtyFeed::bridgeCasts(root, RenderSpotLight)))
             {
                 return;
             }
-            // the avatar layer draws the worn objects only
-            if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC && (!root->getVObj()->isAttachment() || root->getVObj()->isHUDAttachment()))
+            // the live layer draws the worn objects and every active linkset (the moving things); it counts the latter, so the tile
+            // knows whether its live picture holds any
+            if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC)
             {
-                return;
+                const LLViewerObject* vobj = root->getVObj();
+                const bool moves = LLShadowDirtyFeed::bridgeMoves(root, RenderSpotLight);
+                if (!moves && (!vobj->isAttachment() || vobj->isHUDAttachment()))
+                {
+                    return;
+                }
+                sLocalShadowMovers += moves ? 1 : 0;
             }
             // </Vulkanstorm>
             sCull->pushBridge((LLSpatialBridge*) drawablep);
