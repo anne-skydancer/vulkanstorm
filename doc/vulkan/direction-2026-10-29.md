@@ -21,7 +21,8 @@ the effort, so Zink is withdrawn and OpenGL is the only renderer.
 - **Saved Zink settings:** a saved `RenderBackend` of Zink, in any letter
   case, is reset to OpenGL at startup, before `selectGLBackend()`.
 - **What stays in the tree:** the Zink code, the Mesa package and its
-  staging, unused.
+  staging, unused. Removed on `release-clean` on 2026-12-17 (tag
+  `archive/zink/2026-12-17`).
 - **Archive:** `vkstorm-release` before the change is tagged
   `archive/zink/2026-10-29`.
 - **Lines:** release (#238, #242), devel (#239), canary (#240), aleph

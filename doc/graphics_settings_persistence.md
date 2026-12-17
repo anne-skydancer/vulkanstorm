@@ -1,9 +1,9 @@
 # Graphics settings persistence
 
-Native OpenGL and Mesa/Zink share the viewer's OpenGL renderer. Switching
-between their driver implementations on the same adapter should preserve the
-user's graphics settings. Startup normalizes known AMD/NVIDIA adapter strings
-for this comparison while retaining the raw GPU description for diagnostics.
+Switching between OpenGL driver implementations (for example ATI/AMD and Mesa
+names for the same adapter) should preserve the user's graphics settings.
+Startup normalizes known AMD/NVIDIA adapter strings for this comparison while
+retaining the raw GPU description for diagnostics.
 
 The saved `LastGraphicsRendererFamily` identifies the active renderer as OpenGL
 or Vulkan. Crossing that boundary still applies recommended settings. Hardware
@@ -16,6 +16,6 @@ production identity helper for AMD/NVIDIA driver switches, renderer-family
 changes, legacy settings, and different or unknown adapters.
 
 Runtime validation: customize graphics settings, relog on the same renderer,
-then switch OpenGL to Zink and back. Values should survive each restart on the
-same adapter. Switching to Vulkan or back to OpenGL should apply recommended
+then restart. Values should survive each restart on the same adapter.
+Switching to Vulkan or back to OpenGL should apply recommended
 settings once; another relog should preserve subsequent customization.

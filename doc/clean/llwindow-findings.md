@@ -136,7 +136,7 @@ No behaviour change. Every removal below was searched by name over the whole tre
 - `gDebugWindowProc` and the `DebugWindowProc` setting: read by `llappviewer.cpp`, toggled by a debug menu item in `llviewermenu.cpp`.
 - `LLWindowHeadless`, `LLKeyboardHeadless` and `LLSplashScreenHeadless`: used when `use_gl` is false (`HeadlessClient`) and by the `llwindow_safety` test.
 - The macOS files and the `LL_DARWIN` branches: not built, untouched by decision (the macOS build is becoming a FreeBSD build). The substring URL whitelist in `llwindowmacosx.cpp` `spawnWebBrowser` is still a note.
-- Zink (`lllinuxzink.h` and its test): its own removal PR.
+- Zink (`lllinuxzink.h` and its test): removed in the Zink removal PR (2026-12-17).
 - `doc/vulkan/gl-source-inventory.csv` still lists `llwindowsdl.cpp` and `llwindowmesaheadless.cpp`; it is an inventory of a past state and was not edited.
 
 ### Style

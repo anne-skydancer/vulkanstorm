@@ -20,8 +20,8 @@ The CI builds configure `USE_NEOJ2K=ON`: neo-j2k is the J2C codec on this line (
 remains the `USE_NEOJ2K=OFF` build.
 
 Confirmed on this line (2026-11-08): **Discord and BugSplat are off,
-Havok is a stub, FMOD is off, and Vivox and Kakadu are gone** (see below). Mesa/Zink is not
-shipped (`USE_MESAZINK` is off in the CI configuration). This line has no
+Havok is a stub, FMOD is off, and Vivox and Kakadu are gone** (see below). Mesa/Zink is removed
+(2026-12-17). This line has no
 GPL-only code that is not compatible with GPL-3.0.
 
 ## Vivox removed (2026-11-08)
@@ -45,8 +45,8 @@ Every build ships the notice of each bundled package in `licenses/`:
 `viewer_manifest.py` copies every `*.txt` of `packages/LICENSES/` plus
 `mikktspace.txt` and `vulkan_gltf.txt` (`licence_texts.package_licence_files`),
 except the packages listed in `PACKAGE_LICENCES_NOT_SHIPPED` (proprietary or
-off in our configuration: Kakadu, Havok, FMOD, BugSplat, Discord, Mesa/Zink,
-OpenAL, Tracy, Velopack). SoLoud and the Zink notices are staged by their
+off in our configuration: Kakadu, Havok, FMOD, BugSplat, Discord,
+OpenAL, Tracy, Velopack). SoLoud's notices are staged by their
 options. `licenses.txt` (`licenses-win32.txt`, `licenses-linux.txt`) carries
 the notices that need a full text beside the binary, among them OpenJPEG
 (BSD-2-Clause, clause 2; it also covers the code neo-j2k ports, and a `USE_NEOJ2K`
@@ -144,7 +144,7 @@ installer-contents check of CI requires them.
 | Kakadu (KDU) | proprietary | removed from the tree on 2026-12-02 (`USE_KDU`, `cmake/LLKDU.cmake`, `indra/llkdu`, the `kdu` package; #628) |
 | discord-rpc (`USE_DISCORD`) | MIT | OK |
 | OpenAL Soft (`USE_OPENAL`) | LGPL-2.1-or-later | OK |
-| Mesa / Zink (`USE_MESAZINK`) | MIT | OK, not shipped |
+| Mesa / Zink (`USE_MESAZINK`, `mesazink` package) | MIT | removed from the tree on 2026-12-17 (`archive/zink/2026-12-17`) |
 | Tracy (`USE_TRACY`), Velopack (`USE_VELOPACK`) | BSD-3-Clause; MIT | OK |
 
 The About box's credits list (`floater_about.xml`) still names some of
@@ -174,8 +174,7 @@ time, so it links OpenSSL 3.5 as part of the viewer.
 [3p-openssl](https://github.com/anne-skydancer/3p-openssl),
 [3p-openjpeg](https://github.com/anne-skydancer/3p-openjpeg),
 [3p-neoj2k](https://github.com/anne-skydancer/3p-neoj2k),
-[3p-soloud](https://github.com/anne-skydancer/3p-soloud),
-[3p-mesazink](https://github.com/anne-skydancer/3p-mesazink)
+[3p-soloud](https://github.com/anne-skydancer/3p-soloud)
 carry their upstream licences (curl, Apache-2.0, BSD-2-Clause, Zlib, MIT,
 LGPL-2.1-or-later); they are not relicensed and stay listed in the tables
 above.
@@ -273,11 +272,10 @@ may adapt Linden Lab or Firestorm code, or stub it for tests). Until reviewed,
 take them under the GPL, version 3 or later.
 
 - No header: `indra/cmake/CompilerCacheHeaders.cmake`, `InnoSetup.cmake`,
-  `LSLDefinitions.cmake`, `MesaZink.cmake`, `SOLOUD.cmake`,
+  `LSLDefinitions.cmake`, `SOLOUD.cmake`,
   `websocketpp.cmake`; `indra/llaudio/tests/audio_backend_selection.cmake`,
   `llsoloud_adapter_test.cpp`; `indra/llcommon/tests/lltrace_compile_test.cpp`;
   `indra/llinventory/tests/llinventory_runtime_test.cpp`;
-  `indra/llwindow/lllinuxzink.h`, `tests/linux_zink_loader_test.cpp`;
   `indra/newview/llgraphicsidentity.h`,
   `scripts/tests/fixtures/*.cpp`.
 - Added by Vulkanstorm but with a Firestorm or Linden Lab header:

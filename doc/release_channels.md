@@ -49,9 +49,8 @@ linux-lts package list yet").
 | `linux-lts` | built and linked inside `ubuntu:24.04` with GCC 14 and the 24.04-built packages of `scripts/linux_lts_packages.json` | `*-ubuntu24.04.tar.xz` | glibc 2.39 / GLIBCXX_3.4.33, enforced by CI: runs on Ubuntu 24.04 and newer |
 
 The Release packages are Release, AVX2 and LTO builds. They no longer bundle
-the Mesa/Zink runtime (`USE_MESAZINK` off): Zink was withdrawn from the
-viewer, a Vulkan build will supersede it, and its code is kept (tag
-`archive/zink/2026-10-29`).
+the Mesa/Zink runtime: Zink was withdrawn from the viewer and removed from
+the tree (tags `archive/zink/2026-10-29` and `archive/zink/2026-12-17`).
 
 **Minimum requirements.** Every package needs a processor with AVX2
 (x86-64-v3): most Intel Core processors from Haswell (2013) on and AMD Zen or
