@@ -9,26 +9,13 @@ namespace LLGraphicsIdentity
 // formats verbatim so that an unrecognized hardware change still triggers a reset.
 inline std::string adapter(std::string gpu)
 {
-    const std::string zink = " zink Vulkan ";
-    const auto wrapper = gpu.find(zink);
-    if (wrapper != std::string::npos)
+    for (const auto* vendor : {"ATI Technologies Inc. ", "NVIDIA Corporation ", "AMD ", "Mesa "})
     {
-        const auto begin = gpu.find('(', wrapper + zink.size());
-        const auto end = gpu.rfind(" (");
-        if (begin == std::string::npos || end == std::string::npos || end <= begin)
-            return gpu;
-        gpu = gpu.substr(begin + 1, end - begin - 1);
-    }
-    else
-    {
-        for (const auto* vendor : {"ATI Technologies Inc. ", "NVIDIA Corporation ", "AMD ", "Mesa "})
+        const std::string prefix(vendor);
+        if (gpu.compare(0, prefix.size(), prefix) == 0)
         {
-            const std::string prefix(vendor);
-            if (gpu.compare(0, prefix.size(), prefix) == 0)
-            {
-                gpu.erase(0, prefix.size());
-                break;
-            }
+            gpu.erase(0, prefix.size());
+            break;
         }
     }
     const std::string pcie = "/PCIe/SSE2";

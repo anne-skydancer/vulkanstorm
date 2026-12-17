@@ -150,7 +150,7 @@ if (LL_TESTS)
   include(Tut)
 
   # The part of llwindow that needs no window system: the keyboard tables and strings, the UTF-16 input path and the
-  # minimum-size rule, against the real library (tests/linux_zink_loader_test.cpp needs a GLX display and is not built here).
+  # minimum-size rule, against the real library.
   set(llwindow_test_libs
       llwindow
       llrender

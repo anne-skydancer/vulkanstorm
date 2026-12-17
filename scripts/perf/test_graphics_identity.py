@@ -24,22 +24,19 @@ class GraphicsIdentityTest(unittest.TestCase):
 int main() {
     using LLGraphicsIdentity::changed;
     const std::string native = "ATI Technologies Inc. AMD Radeon RX 9070 XT";
-    const std::string zink = "Mesa zink Vulkan 1.4(AMD Radeon RX 9070 XT (Driver Unknown))";
-    assert(!changed(native, zink, "OpenGL", false));
-    assert(!changed(zink, native, "OpenGL", false));
-    assert(!changed(native, zink, "", false)); // migrate existing settings
-    assert(!changed(zink, native, "", false));
+    const std::string mesa = "AMD AMD Radeon RX 9070 XT (radeonsi, gfx1201, LLVM 20.1.8)";
+    assert(!changed(native, mesa, "OpenGL", false));
+    assert(!changed(mesa, native, "OpenGL", false));
+    assert(!changed(native, mesa, "", false)); // migrate existing settings
+    assert(!changed(mesa, native, "", false));
     assert(changed(native, native, "OpenGL", true));
     assert(changed(native, native, "Vulkan", false));
     assert(!changed(native, native, "Vulkan", true));
     assert(changed("", native, "", false));
-    assert(changed(zink, "ATI Technologies Inc. AMD Radeon RX 7900 XT", "OpenGL", false));
+    assert(changed(mesa, "ATI Technologies Inc. AMD Radeon RX 7900 XT", "OpenGL", false));
     assert(!changed("NVIDIA Corporation NVIDIA GeForce RTX 4090/PCIe/SSE2",
-        "Mesa zink Vulkan 1.4(NVIDIA GeForce RTX 4090 (NVIDIA_PROPRIETARY))", "OpenGL", false));
-    assert(!changed("AMD AMD Radeon RX 9070 XT (radeonsi, gfx1201, LLVM 20.1.8)",
-        zink, "OpenGL", false));
+        "Mesa NVIDIA GeForce RTX 4090", "OpenGL", false));
     assert(changed("unknown adapter A", "unknown adapter B", "OpenGL", false));
-    assert(changed("Mesa zink Vulkan malformed", native, "OpenGL", false));
 }
 ''')
             binary = root / "probe.exe"
