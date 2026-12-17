@@ -238,7 +238,7 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     // missing or of another size after a failed allocation or a resize, or an alpha-only shader variant
     // that did not build) the method stays selected and nothing is latched: the blended faces are drawn
     // by the plain alpha pass, frame by frame, rather than dropped, until the engine is ready again. Owner
-    // decision Q8, 2026-11-13: no switch of method, and the shadows are not changed by it.
+    // decision Q8, 2026-11-13: no switch of method.
     // The targets are made when the method is selected or the screen buffers are
     // (LLPipeline::allocateAlphaStochastic) and retried by LLPipeline::retryAlphaStochastic, never here;
     // a later success, or a shader reload, brings stochastic transparency back by itself.

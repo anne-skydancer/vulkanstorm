@@ -212,7 +212,7 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
     // <Vulkanstorm> the stochastic engine: the alpha programs' alpha-only variants
     // (llviewershadermgr.cpp make_stochastic_variant) take its sampling and the transparency's
     // coverage mask; the fragment resolve program (STOCH_RESOLVE, the default path on every device) takes the
-    // engine's resolve. (The compute resolve lists stochasticResolveUtilF.glsl among its own shader files.)
+    // engine's resolve.
     // STOCH_SAMPLE: any producer's program that uses the engine's sampling (ALPHA_STOCHASTIC implies it).
     const bool alpha_stochastic = shader->mDefines.count("ALPHA_STOCHASTIC") > 0;
     if ((alpha_stochastic || shader->mDefines.count("STOCH_SAMPLE")) &&

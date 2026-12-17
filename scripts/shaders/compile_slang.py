@@ -82,7 +82,7 @@ def compile_entry(
     glslang: str | None,
     spirv_val: str | None,
     include_dirs: list[pathlib.Path],
-    output_dir: pathlib.Path,
+    output_dir: pathlib.Path | None,
     entry: dict,
     check_only: bool,
     strict_diff: bool,
@@ -94,7 +94,9 @@ def compile_entry(
     entry_fn = entry["entry"]
     validate_only = entry.get("validateOnly", False)
     out_name = entry.get("output", f"{name}.glsl")
-    out_path = output_dir / out_name
+    out_path = output_dir / out_name if output_dir is not None else None   # validation-only entries need none
+    if out_path is None and not validate_only:
+        raise SystemExit(f"manifest: '{name}' emits GLSL but the manifest has no outputDir")
     source_sha = compute_sources_sha256(src, entry)
 
     inc_flags: list[str] = []
@@ -194,7 +196,7 @@ def main() -> int:
 
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     include_dirs = [REPO_ROOT / p for p in manifest.get("includeDirs", [])]
-    output_dir = REPO_ROOT / manifest["outputDir"]
+    output_dir = REPO_ROOT / manifest["outputDir"] if "outputDir" in manifest else None
 
     with tempfile.TemporaryDirectory(prefix="vkstorm_slang_") as td:
         tmp_dir = pathlib.Path(td)

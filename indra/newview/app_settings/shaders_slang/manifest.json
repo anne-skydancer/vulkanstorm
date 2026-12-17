@@ -3,7 +3,6 @@
   "includeDirs": [
     "indra/newview/app_settings/shaders_slang"
   ],
-  "outputDir": "indra/newview/app_settings/shaders/slang_gen",
   "shaders": [
     {
       "name": "brdf_check_comp",
