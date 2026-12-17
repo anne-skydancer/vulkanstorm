@@ -92,7 +92,9 @@ def compile_entry(
     src = SLANG_ROOT / entry["source"]
     stage = entry["stage"]
     entry_fn = entry["entry"]
-    out_path = output_dir / entry["output"]
+    validate_only = entry.get("validateOnly", False)
+    out_name = entry.get("output", f"{name}.glsl")
+    out_path = output_dir / out_name
     source_sha = compute_sources_sha256(src, entry)
 
     inc_flags: list[str] = []
@@ -100,7 +102,7 @@ def compile_entry(
         inc_flags.extend(["-I", str(d)])
 
     # 1. Compile Slang -> OpenGL 4.6 GLSL (runtime shader)
-    glsl_tmp = tmp_dir / entry["output"]
+    glsl_tmp = tmp_dir / out_name
     glsl_cmd = [
         slangc,
         str(src),
@@ -144,8 +146,10 @@ def compile_entry(
     if spirv_val:
         run_cmd([spirv_val, "--target-env", "vulkan1.3", str(spv_tmp)], f"{name} spirv-val")
 
-    # 4. Write or verify zero drift against committed output
-    if check_only:
+    # 4. Write or verify zero drift against committed output (validation-only entries commit nothing)
+    if validate_only:
+        pass
+    elif check_only:
         if not out_path.exists():
             sys.stderr.write(f"[DRIFT] Missing generated shader: {out_path.relative_to(REPO_ROOT)}\n")
             raise SystemExit(1)
@@ -171,7 +175,7 @@ def compile_entry(
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(emitted, encoding="utf-8", newline="\n")
 
-    print(f"[OK] {name}: GLSL 460 + Vulkan SPIR-V 1.5 verified ({entry['output']})")
+    print(f"[OK] {name}: GLSL 460 + Vulkan SPIR-V 1.5 verified ({out_name})")
 
 
 def main() -> int:

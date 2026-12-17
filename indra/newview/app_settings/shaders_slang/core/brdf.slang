@@ -4,8 +4,6 @@
 
 module brdf;
 
-import lights.light_common;
-
 static const float kPi = 3.14159265;
 
 // Exact port of pbrPunctual() from class1/deferred/deferredUtil.glsl:434-533.
@@ -52,39 +50,4 @@ public void pbrPunctual(float3 diffuseColor,
     nl = NdotL;
     diff = (float3(1.0) - F) * (diffuseColor / kPi);
     spec = (F * G * D) / (4.0 * NdotL * NdotV);
-}
-
-// Unified direct-lighting BRDF (exact SL pbrPunctual metallic-roughness PBR & classic Lambertian fallback).
-public float3 shadeDirect(SurfaceData surface, LightSample light, float3 shadowRgb)
-{
-    if (!light.valid)
-    {
-        return float3(0.0);
-    }
-
-    float3 n = surface.normalView;
-    float3 l = light.dir;
-    float3 v = normalize(-surface.posView);
-    float ndotl = max(dot(n, l), 0.0);
-    if (ndotl <= 0.0 && light.ambiance <= 0.0)
-    {
-        return float3(0.0);
-    }
-
-    float3 incident = light.radiance * shadowRgb;
-    if (surface.isPbr < 0.5)
-    {
-        float diff = max(ndotl, light.ambiance);
-        return (surface.albedo * (1.0 / kPi)) * incident * diff;
-    }
-
-    float3 f0 = float3(0.04);
-    float3 diffuseColor = surface.albedo * (float3(1.0) - f0) * (1.0 - surface.metallic);
-    float3 specularColor = lerp(f0, surface.albedo, surface.metallic);
-
-    float nl;
-    float3 diffPunc;
-    float3 specPunc;
-    pbrPunctual(diffuseColor, specularColor, surface.roughness, surface.metallic, n, v, l, nl, diffPunc, specPunc);
-    return incident * clamp(nl * (diffPunc + specPunc), float3(0.0), float3(10.0));
 }

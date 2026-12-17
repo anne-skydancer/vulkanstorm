@@ -39,7 +39,6 @@
 #include "lldrawable.h"
 #include "llrendertarget.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
-#include "llslangcluster.h" // <Vulkanstorm/> Stage 3.1 Slang clustered local lighting
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
@@ -925,7 +924,6 @@ public:
     // <Vulkanstorm> the Stochastic method's projector shadows: one tile per projector in a shared atlas, instead of the
     // two slots above (which then stay empty). Main render thread only.
     LLProjectorShadows      mProjectorShadows;
-    LLClusteredLighting     mClusteredLighting; // Stage 3.1: Slang->GLSL 460 clustered deferred point lights
     // </Vulkanstorm>
 
     LLVector4               mSunClipPlanes;
