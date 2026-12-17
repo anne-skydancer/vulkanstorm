@@ -679,35 +679,35 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
         }
     };
 
-    // Collect nearby projectors (all eligible) and up to 16 nearest bright room-sized point lights
-    // across full reach. Distant point lights render at 128x128 per face and sharpen smoothly
-    // (128 -> 256 -> 512) as the camera approaches, eliminating hard shadow pop-in without crowding the atlas.
-    constexpr size_t kMaxShadowPointLights = 16;
-    std::vector<std::pair<F32, LLDrawable*>> point_candidates;
+    // Collect nearby projectors (all eligible). Point lights cast no shadow (owner decision 2026-12-17): as in every SL
+    // viewer, they light through the unshadowed clustered pass. Their shadows wait for the Vulkan renderer.
+    // The point-light admission below is commented out, not deleted, until that decision is final.
+    // constexpr size_t kMaxShadowPointLights = 16;
+    // std::vector<std::pair<F32, LLDrawable*>> point_candidates;
     for (const LLPipeline::Light& light : gPipeline.mNearbyLights)
     {
         if (eligible(light.drawable))
         {
             consider(light.drawable, false);
         }
-        else if (eligible_point(light.drawable))
-        {
-            const F32 d = (light.drawable->getPositionAgent() - cam_pos).magVec();
-            point_candidates.emplace_back(d, light.drawable);
-        }
+        // else if (eligible_point(light.drawable))
+        // {
+        //     const F32 d = (light.drawable->getPositionAgent() - cam_pos).magVec();
+        //     point_candidates.emplace_back(d, light.drawable);
+        // }
     }
-    std::sort(point_candidates.begin(), point_candidates.end(),
-              [](const auto& a, const auto& b) { return a.first < b.first; });
-    size_t point_kept = 0;
-    for (const auto& pc : point_candidates)
-    {
-        if (point_kept >= kMaxShadowPointLights)
-        {
-            break;
-        }
-        consider(pc.second, true);
-        ++point_kept;
-    }
+    // std::sort(point_candidates.begin(), point_candidates.end(),
+    //           [](const auto& a, const auto& b) { return a.first < b.first; });
+    // size_t point_kept = 0;
+    // for (const auto& pc : point_candidates)
+    // {
+    //     if (point_kept >= kMaxShadowPointLights)
+    //     {
+    //         break;
+    //     }
+    //     consider(pc.second, true);
+    //     ++point_kept;
+    // }
     // lights that left mNearbyLights keep their record until their own drop distance (P14)
     std::set<LLDrawable*> held;
     for (auto& entry : mRecords)
@@ -719,7 +719,7 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
     }
     for (LLDrawable* drawable : held)
     {
-        consider(drawable, point_kept < kMaxShadowPointLights);
+        consider(drawable, false);
     }
     // everything not seen is out: free obsolete face tiles individually so editing a wide projector's
     // aspect/FOV drops only the unneeded side faces instead of wiping the entire lamp.
