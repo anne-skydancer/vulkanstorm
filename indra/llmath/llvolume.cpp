@@ -29,7 +29,7 @@
 
 #include <set>
 #if !LL_WINDOWS
-#include <cstdint>
+#include <stdint.h>
 #endif
 #include <cmath>
 #include <unordered_map>
@@ -444,6 +444,8 @@ S32 LLProfile::getNumNGonPoints(const LLProfileParams& params, S32 sides, F32 of
         t += t_step;
     }
 
+    t_fraction = (end - (t - t_step))*sides;
+
     // Find the fraction that we need to add to the end point.
     t_fraction = (end - (t - t_step))*sides;
     if (t_fraction > 0.0001f)
@@ -538,6 +540,8 @@ void LLProfile::genNGon(const LLProfileParams& params, S32 sides, F32 offset, F3
         ang += ang_step;
     }
 
+    t_fraction = (end - (t - t_step))*sides;
+
     // pt1 is the first point on the fractional face
     // pt2 is the end point on the fractional face
     pt2.set(cos(ang)*scale,sin(ang)*scale,t);
@@ -622,11 +626,11 @@ LLProfile::Face* LLProfile::addHole(const LLProfileParams& params, bool flat, F3
         mProfile[i] = pt[j--];
     }
 
-    for (Face& face : mFaces)
+    for (S32 i=0;i<(S32)mFaces.size();i++)
     {
-        if (face.mCap)
+        if (mFaces[i].mCap)
         {
-            face.mCount *= 2;
+            mFaces[i].mCount *= 2;
         }
     }
 
@@ -994,7 +998,7 @@ bool LLProfile::generate(const LLProfileParams& params, bool path_open,F32 detai
         }
         break;
     default:
-        LL_ERRS() << "Unknown profile: getCurveType()=" << (U32) params.getCurveType() << LL_ENDL;
+        LL_ERRS() << "Unknown profile: getCurveType()=" << params.getCurveType() << LL_ENDL;
         break;
     };
 
@@ -1037,17 +1041,15 @@ bool LLProfileParams::importFile(LLFILE *fp)
 
     while (!feof(fp))
     {
-        if (fgets(buffer, BUFSIZE, fp) == nullptr)
+        if (fgets(buffer, BUFSIZE, fp) == NULL)
         {
             buffer[0] = '\0';
         }
 
-        keyword[0] = 0;
-        valuestr[0] = 0;
-        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
-        {
-            continue;   // a blank line
-        }
+        sscanf( /* Flawfinder: ignore */
+            buffer,
+            " %255s %255s",
+            keyword, valuestr);
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1058,31 +1060,23 @@ bool LLProfileParams::importFile(LLFILE *fp)
         }
         else if (!strcmp("curve", keyword))
         {
-            if (sscanf(valuestr, "%u", &tempU32) == 1)
-            {
-                setCurveType((U8) tempU32);
-            }
+            sscanf(valuestr,"%d",&tempU32);
+            setCurveType((U8) tempU32);
         }
         else if (!strcmp("begin",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setBegin(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setBegin(tempF32);
         }
         else if (!strcmp("end",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setEnd(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setEnd(tempF32);
         }
         else if (!strcmp("hollow",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setHollow(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setHollow(tempF32);
         }
         else
         {
@@ -1123,12 +1117,11 @@ bool LLProfileParams::importLegacyStream(std::istream& input_stream)
     while (input_stream.good())
     {
         input_stream.getline(buffer, BUFSIZE);
-        keyword[0] = 0;
-        valuestr[0] = 0;
-        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
-        {
-            continue;   // a blank line
-        }
+        sscanf( /* Flawfinder: ignore */
+            buffer,
+            " %255s %255s",
+            keyword,
+            valuestr);
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1139,31 +1132,23 @@ bool LLProfileParams::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("curve", keyword))
         {
-            if (sscanf(valuestr, "%u", &tempU32) == 1)
-            {
-                setCurveType((U8) tempU32);
-            }
+            sscanf(valuestr,"%d",&tempU32);
+            setCurveType((U8) tempU32);
         }
         else if (!strcmp("begin",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setBegin(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setBegin(tempF32);
         }
         else if (!strcmp("end",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setEnd(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setEnd(tempF32);
         }
         else if (!strcmp("hollow",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setHollow(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setHollow(tempF32);
         }
         else
         {
@@ -1216,7 +1201,9 @@ void LLProfileParams::copyParams(const LLProfileParams &params)
 }
 
 
-LLPath::~LLPath() = default;
+LLPath::~LLPath()
+{
+}
 
 S32 LLPath::getNumNGonPoints(const LLPathParams& params, S32 sides, F32 startOff, F32 end_scale, F32 twist_scale)
 { //this is basically LLPath::genNGon stripped down to only operations that influence the number of points added
@@ -1656,17 +1643,15 @@ bool LLPathParams::importFile(LLFILE *fp)
 
     while (!feof(fp))
     {
-        if (fgets(buffer, BUFSIZE, fp) == nullptr)
+        if (fgets(buffer, BUFSIZE, fp) == NULL)
         {
             buffer[0] = '\0';
         }
 
-        keyword[0] = 0;
-        valuestr[0] = 0;
-        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
-        {
-            continue;   // a blank line
-        }
+        sscanf( /* Flawfinder: ignore */
+            buffer,
+            " %255s %255s",
+            keyword, valuestr);
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1677,109 +1662,79 @@ bool LLPathParams::importFile(LLFILE *fp)
         }
         else if (!strcmp("curve", keyword))
         {
-            if (sscanf(valuestr, "%u", &tempU32) == 1)
-            {
-                setCurveType((U8) tempU32);
-            }
+            sscanf(valuestr,"%d",&tempU32);
+            setCurveType((U8) tempU32);
         }
         else if (!strcmp("begin",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setBegin(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setBegin(tempF32);
         }
         else if (!strcmp("end",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setEnd(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setEnd(tempF32);
         }
         else if (!strcmp("scale",keyword))
         {
             // Legacy for one dimensional scale per path
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setScale(tempF32, tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setScale(tempF32, tempF32);
         }
         else if (!strcmp("scale_x", keyword))
         {
-            if (sscanf(valuestr, "%g", &x) == 1)
-            {
-                setScaleX(x);
-            }
+            sscanf(valuestr, "%g", &x);
+            setScaleX(x);
         }
         else if (!strcmp("scale_y", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setScaleY(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setScaleY(y);
         }
         else if (!strcmp("shear_x", keyword))
         {
-            if (sscanf(valuestr, "%g", &x) == 1)
-            {
-                setShearX(x);
-            }
+            sscanf(valuestr, "%g", &x);
+            setShearX(x);
         }
         else if (!strcmp("shear_y", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setShearY(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setShearY(y);
         }
         else if (!strcmp("twist",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setTwist(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setTwist(tempF32);
         }
         else if (!strcmp("twist_begin", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setTwistBegin(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setTwistBegin(y);
         }
         else if (!strcmp("radius_offset", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setRadiusOffset(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setRadiusOffset(y);
         }
         else if (!strcmp("taper_x", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setTaperX(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setTaperX(y);
         }
         else if (!strcmp("taper_y", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setTaperY(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setTaperY(y);
         }
         else if (!strcmp("revolutions", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setRevolutions(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setRevolutions(y);
         }
         else if (!strcmp("skew", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setSkew(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setSkew(y);
         }
         else
         {
@@ -1833,12 +1788,10 @@ bool LLPathParams::importLegacyStream(std::istream& input_stream)
     while (input_stream.good())
     {
         input_stream.getline(buffer, BUFSIZE);
-        keyword[0] = 0;
-        valuestr[0] = 0;
-        if (sscanf(buffer, " %255s %255s", keyword, valuestr) < 1) /* Flawfinder: ignore */
-        {
-            continue;   // a blank line
-        }
+        sscanf( /* Flawfinder: ignore */
+            buffer,
+            " %255s %255s",
+            keyword, valuestr);
         if (!strcmp("{", keyword))
         {
             continue;
@@ -1849,109 +1802,79 @@ bool LLPathParams::importLegacyStream(std::istream& input_stream)
         }
         else if (!strcmp("curve", keyword))
         {
-            if (sscanf(valuestr, "%u", &tempU32) == 1)
-            {
-                setCurveType((U8) tempU32);
-            }
+            sscanf(valuestr,"%d",&tempU32);
+            setCurveType((U8) tempU32);
         }
         else if (!strcmp("begin",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setBegin(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setBegin(tempF32);
         }
         else if (!strcmp("end",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setEnd(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setEnd(tempF32);
         }
         else if (!strcmp("scale",keyword))
         {
             // Legacy for one dimensional scale per path
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setScale(tempF32, tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setScale(tempF32, tempF32);
         }
         else if (!strcmp("scale_x", keyword))
         {
-            if (sscanf(valuestr, "%g", &x) == 1)
-            {
-                setScaleX(x);
-            }
+            sscanf(valuestr, "%g", &x);
+            setScaleX(x);
         }
         else if (!strcmp("scale_y", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setScaleY(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setScaleY(y);
         }
         else if (!strcmp("shear_x", keyword))
         {
-            if (sscanf(valuestr, "%g", &x) == 1)
-            {
-                setShearX(x);
-            }
+            sscanf(valuestr, "%g", &x);
+            setShearX(x);
         }
         else if (!strcmp("shear_y", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setShearY(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setShearY(y);
         }
         else if (!strcmp("twist",keyword))
         {
-            if (sscanf(valuestr, "%g", &tempF32) == 1)
-            {
-                setTwist(tempF32);
-            }
+            sscanf(valuestr,"%g",&tempF32);
+            setTwist(tempF32);
         }
         else if (!strcmp("twist_begin", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setTwistBegin(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setTwistBegin(y);
         }
         else if (!strcmp("radius_offset", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setRadiusOffset(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setRadiusOffset(y);
         }
         else if (!strcmp("taper_x", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setTaperX(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setTaperX(y);
         }
         else if (!strcmp("taper_y", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setTaperY(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setTaperY(y);
         }
         else if (!strcmp("revolutions", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setRevolutions(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setRevolutions(y);
         }
         else if (!strcmp("skew", keyword))
         {
-            if (sscanf(valuestr, "%g", &y) == 1)
-            {
-                setSkew(y);
-            }
+            sscanf(valuestr, "%g", &y);
+            setSkew(y);
         }
         else
         {
@@ -2041,13 +1964,16 @@ void LLPathParams::copyParams(const LLPathParams &params)
     setSkew(params.getSkew());
 }
 
-LLProfile::~LLProfile() = default;
+LLProfile::~LLProfile()
+{
+}
 
 
 S32 LLVolume::sNumMeshPoints = 0;
 
 LLVolume::LLVolume(const LLVolumeParams &params, const F32 detail, const bool generate_single_face, const bool is_unique)
     : mParams(params)
+    , mTrianglesCache(0) // <FS:ND> cache for trianges/LOD estimation
 {
     mUnique = is_unique;
     mFaceMask = 0x0;
@@ -2110,14 +2036,14 @@ LLVolume::~LLVolume()
 
     delete mProfilep;
 
-    mPathp = nullptr;
-    mProfilep = nullptr;
+    mPathp = NULL;
+    mProfilep = NULL;
     mVolumeFaces.clear();
 
     ll_aligned_free_16(mHullPoints);
-    mHullPoints = nullptr;
+    mHullPoints = NULL;
     ll_aligned_free_16(mHullIndices);
-    mHullIndices = nullptr;
+    mHullIndices = NULL;
 
     delete mTrianglesCache; // <FS:ND>
 }
@@ -2223,9 +2149,10 @@ bool LLVolume::generate()
             }
         }
 
-        for (const LLProfile::Face& profile_face : mProfilep->mFaces)
+        for (std::vector<LLProfile::Face>::iterator iter = mProfilep->mFaces.begin();
+             iter != mProfilep->mFaces.end(); ++iter)
         {
-            LLFaceID id = profile_face.mFaceID;
+            LLFaceID id = iter->mFaceID;
             mFaceMask |= id;
         }
         LL_CHECK_MEMORY
@@ -2246,13 +2173,13 @@ void LLVolumeFace::VertexData::init()
 
 LLVolumeFace::VertexData::VertexData()
 {
-    mData = nullptr;
+    mData = NULL;
     init();
 }
 
 LLVolumeFace::VertexData::VertexData(const VertexData& rhs)
 {
-    mData = nullptr;
+    mData = NULL;
     *this = rhs;
 }
 
@@ -2270,7 +2197,7 @@ const LLVolumeFace::VertexData& LLVolumeFace::VertexData::operator=(const LLVolu
 LLVolumeFace::VertexData::~VertexData()
 {
     ll_aligned_free_16(mData);
-    mData = nullptr;
+    mData = NULL;
 }
 
 LLVector4a& LLVolumeFace::VertexData::getPosition()
@@ -2555,7 +2482,7 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
             LLVector4a* pos_out = face.mPositions;
             LLVector4a* norm_out = face.mNormals;
-            auto* tc_out = (LLVector4a*) face.mTexCoords;
+            LLVector4a* tc_out = (LLVector4a*) face.mTexCoords;
 
             {
                 U16* v = (U16*) &(pos[0]);
@@ -2763,8 +2690,8 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
             if (do_reflect_x)
             {
-                auto* p = (LLVector4a*) face.mPositions;
-                auto* n = (LLVector4a*) face.mNormals;
+                LLVector4a* p = (LLVector4a*) face.mPositions;
+                LLVector4a* n = (LLVector4a*) face.mNormals;
 
                 for (S32 i = 0; i < face.mNumVertices; i++)
                 {
@@ -2775,7 +2702,7 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
             if (do_invert_normals)
             {
-                auto* n = (LLVector4a*) face.mNormals;
+                LLVector4a* n = (LLVector4a*) face.mNormals;
 
                 for (S32 i = 0; i < face.mNumVertices; i++)
                 {
@@ -2895,20 +2822,11 @@ void LLVolume::copyVolumeFaces(const LLVolume* volume)
     mSculptLevel = 0;
 }
 
-void LLVolume::moveVolumeFaces(LLVolume* volume)
-{
-    // the faces (vertex buffers and rigging boxes) change owner, nothing is copied; the source is left without faces
-    llassert(volume != this);
-    mVolumeFaces = std::move(volume->mVolumeFaces);
-    volume->mVolumeFaces.clear();
-    mSculptLevel = 0;
-}
-
 bool LLVolume::cacheOptimize(bool gen_tangents)
 {
-    for (LLVolumeFace& volume_face : mVolumeFaces)
+    for (S32 i = 0; i < mVolumeFaces.size(); ++i)
     {
-        if (!volume_face.cacheOptimize(gen_tangents))
+        if (!mVolumeFaces[i].cacheOptimize(gen_tangents))
         {
             return false;
         }
@@ -3008,9 +2926,10 @@ void LLVolume::createVolumeFaces()
             }
         }
 
-        for (LLVolumeFace& volume_face : mVolumeFaces)
+        for (face_list_t::iterator iter = mVolumeFaces.begin();
+             iter != mVolumeFaces.end(); ++iter)
         {
-            volume_face.create(this, partial_build);
+            (*iter).create(this, partial_build);
         }
     }
 }
@@ -3335,7 +3254,7 @@ void LLVolume::sculpt(U16 sculpt_width, U16 sculpt_height, S8 sculpt_components,
 
     bool data_is_empty = false;
 
-    if (sculpt_width == 0 || sculpt_height == 0 || sculpt_components < 3 || sculpt_data == nullptr)
+    if (sculpt_width == 0 || sculpt_height == 0 || sculpt_components < 3 || sculpt_data == NULL)
     {
         sculpt_level = -1;
         data_is_empty = true;
@@ -3397,9 +3316,9 @@ void LLVolume::sculpt(U16 sculpt_width, U16 sculpt_height, S8 sculpt_components,
         }
     }
 
-    for (const LLProfile::Face& profile_face : mProfilep->mFaces)
+    for (S32 i = 0; i < (S32)mProfilep->mFaces.size(); i++)
     {
-        mFaceMask |= profile_face.mFaceID;
+        mFaceMask |= mProfilep->mFaces[i].mFaceID;
     }
 
     mSculptLevel = sculpt_level;
@@ -3565,9 +3484,6 @@ bool LLVolumeParams::setHollow(const F32 h)
         case LL_PCODE_PROFILE_CIRCLE_HALF:
         case LL_PCODE_PROFILE_EQUALTRI:
             max_hollow = HOLLOW_MAX_SQUARE;
-            break;
-        default:
-            break;
         }
     }
 
@@ -3760,7 +3676,7 @@ bool LLVolumeParams::setType(U8 profile, U8 path)
         // Bad profile.  Make it square.
         profile = LL_PCODE_PROFILE_SQUARE;
         result = false;
-        LL_WARNS() << "LLVolumeParams::setType changing bad profile type (" << (U32) profile_type
+        LL_WARNS() << "LLVolumeParams::setType changing bad profile type (" << profile_type
                 << ") to be LL_PCODE_PROFILE_SQUARE" << LL_ENDL;
     }
     else if (hole_type > LL_PCODE_HOLE_MAX)
@@ -3768,7 +3684,7 @@ bool LLVolumeParams::setType(U8 profile, U8 path)
         // Bad hole.  Make it the same.
         profile = profile_type;
         result = false;
-        LL_WARNS() << "LLVolumeParams::setType changing bad hole type (" << (U32) hole_type
+        LL_WARNS() << "LLVolumeParams::setType changing bad hole type (" << hole_type
                 << ") to be LL_PCODE_HOLE_SAME" << LL_ENDL;
     }
 
@@ -3777,7 +3693,7 @@ bool LLVolumeParams::setType(U8 profile, U8 path)
     {
         // Bad path.  Make it linear.
         result = false;
-        LL_WARNS() << "LLVolumeParams::setType changing bad path (" << (U32) path
+        LL_WARNS() << "LLVolumeParams::setType changing bad path (" << path
                 << ") to be LL_PCODE_PATH_LINE" << LL_ENDL;
         path = LL_PCODE_PATH_LINE;
     }
@@ -4150,8 +4066,11 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
     // overhead in generateSilhouetteEdge.
     std::vector<S32> edge;
     //for each face
-    for (LLVolumeFace& face : mVolumeFaces)
+    for (face_list_t::iterator iter = mVolumeFaces.begin();
+         iter != mVolumeFaces.end(); ++iter)
     {
+        LLVolumeFace& face = *iter;
+
         if (!(face_mask & (0x1 << cur_index++)) ||
              face.mNumIndices == 0)
         {
@@ -4169,8 +4088,8 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
 
         if (face.mTypeMask & (LLVolumeFace::CAP_MASK))
         {
-            auto* v = (LLVector4a*)face.mPositions;
-            auto* n = (LLVector4a*)face.mNormals;
+            LLVector4a* v = (LLVector4a*)face.mPositions;
+            LLVector4a* n = (LLVector4a*)face.mNormals;
 
             for (S32 j = 0; j < face.mNumIndices / 3; j++)
             {
@@ -4187,19 +4106,19 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
 
                         LLVector4a t;
                         mat.affineTransform(v[v1], t);
-                        vertices.emplace_back(t[0], t[1], t[2]);
+                        vertices.push_back(LLVector3(t[0], t[1], t[2]));
 
                         norm_mat.rotate(n[v1], t);
 
                         t.normalize3fast();
-                        normals.emplace_back(t[0], t[1], t[2]);
+                        normals.push_back(LLVector3(t[0], t[1], t[2]));
 
                         mat.affineTransform(v[v2], t);
-                        vertices.emplace_back(t[0], t[1], t[2]);
+                        vertices.push_back(LLVector3(t[0], t[1], t[2]));
 
                         norm_mat.rotate(n[v2], t);
                         t.normalize3fast();
-                        normals.emplace_back(t[0], t[1], t[2]);
+                        normals.push_back(LLVector3(t[0], t[1], t[2]));
                     }
                 }
             }
@@ -4295,8 +4214,8 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
             std::vector<U8> fFacing;
             vector_append(fFacing, face.mNumIndices/3);
 
-            auto* v = (LLVector4a*) face.mPositions;
-            auto* n = (LLVector4a*) face.mNormals;
+            LLVector4a* v = (LLVector4a*) face.mPositions;
+            LLVector4a* n = (LLVector4a*) face.mNormals;
 
             for (S32 j = 0; j < face.mNumIndices/3; j++)
             {
@@ -4370,19 +4289,19 @@ void LLVolume::generateSilhouetteVertices(std::vector<LLVector3> &vertices,
 
                         LLVector4a t;
                         mat.affineTransform(v[v1], t);
-                        vertices.emplace_back(t[0], t[1], t[2]);
+                        vertices.push_back(LLVector3(t[0], t[1], t[2]));
 
                         norm_mat.rotate(n[v1], t);
 
                         t.normalize3fast();
-                        normals.emplace_back(t[0], t[1], t[2]);
+                        normals.push_back(LLVector3(t[0], t[1], t[2]));
 
                         mat.affineTransform(v[v2], t);
-                        vertices.emplace_back(t[0], t[1], t[2]);
+                        vertices.push_back(LLVector3(t[0], t[1], t[2]));
 
                         norm_mat.rotate(n[v2], t);
                         t.normalize3fast();
-                        normals.emplace_back(t[0], t[1], t[2]);
+                        normals.push_back(LLVector3(t[0], t[1], t[2]));
                     }
                 }
             }
@@ -4431,7 +4350,7 @@ S32 LLVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a& en
 
         if (LLLineSegmentBoxIntersect(start, end, box_center, box_size))
         {
-            if (tangent_out != nullptr) // if the caller wants tangents, we may need to generate them
+            if (tangent_out != NULL) // if the caller wants tangents, we may need to generate them
             {
                 genTangents(i);
             }
@@ -4462,7 +4381,7 @@ S32 LLVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a& en
                             closest_t = t;
                             hit_face = i;
 
-                            if (intersection != nullptr)
+                            if (intersection != NULL)
                             {
                                 LLVector4a intersect = dir;
                                 intersect.mul(closest_t);
@@ -4471,16 +4390,16 @@ S32 LLVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a& en
                             }
 
 
-                            if (tex_coord != nullptr)
+                            if (tex_coord != NULL)
                             {
-                                auto* tc = (LLVector2*) face.mTexCoords;
+                                LLVector2* tc = (LLVector2*) face.mTexCoords;
                                 *tex_coord = ((1.f - a - b)  * tc[idx0] +
                                     a              * tc[idx1] +
                                     b              * tc[idx2]);
 
                             }
 
-                            if (normal!= nullptr)
+                            if (normal!= NULL)
                             {
                                 LLVector4a* norm = face.mNormals;
 
@@ -4500,7 +4419,7 @@ S32 LLVolume::lineSegmentIntersect(const LLVector4a& start, const LLVector4a& en
                                 *normal     = n1;
                             }
 
-                            if (tangent_out != nullptr)
+                            if (tangent_out != NULL)
                             {
                                 LLVector4a* tangents = face.mTangents;
 
@@ -4654,16 +4573,12 @@ bool LLVolumeParams::importFile(LLFILE *fp)
 
     while (!feof(fp))
     {
-        if (fgets(buffer, BUFSIZE, fp) == nullptr)
+        if (fgets(buffer, BUFSIZE, fp) == NULL)
         {
             buffer[0] = '\0';
         }
 
-        keyword[0] = 0;
-        if (sscanf(buffer, " %255s", keyword) < 1) /* Flawfinder: ignore */
-        {
-            continue;   // a blank line
-        }
+        sscanf(buffer, " %255s", keyword);  /* Flawfinder: ignore */
         if (!strcmp("{", keyword))
         {
             continue;
@@ -4713,11 +4628,7 @@ bool LLVolumeParams::importLegacyStream(std::istream& input_stream)
     while (input_stream.good())
     {
         input_stream.getline(buffer, BUFSIZE);
-        keyword[0] = 0;
-        if (sscanf(buffer, " %255s", keyword) < 1) /* Flawfinder: ignore */
-        {
-            continue;   // a blank line
-        }
+        sscanf(buffer, " %255s", keyword);
         if (!strcmp("{", keyword))
         {
             continue;
@@ -5072,7 +4983,30 @@ std::ostream& operator<<(std::ostream &s, const LLVolume *volumep)
     return s;
 }
 
-LLVolumeFace::LLVolumeFace()
+LLVolumeFace::LLVolumeFace() :
+    mID(0),
+    mTypeMask(0),
+    mBeginS(0),
+    mBeginT(0),
+    mNumS(0),
+    mNumT(0),
+    mNumVertices(0),
+    mNumAllocatedVertices(0),
+    mNumIndices(0),
+    mPositions(NULL),
+    mNormals(NULL),
+    mTangents(NULL),
+    mTexCoords(NULL),
+    mIndices(NULL),
+    mWeights(NULL),
+#if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
+    mJustWeights(NULL),
+    mJointIndices(NULL),
+#endif
+    mWeightsScrubbed(false),
+    mOctree(NULL),
+    mOctreeTriangles(NULL),
+    mOptimized(false)
 {
     mExtents = (LLVector4a*) ll_aligned_malloc_16(sizeof(LLVector4a)*3);
     mExtents[0].splat(-0.5f);
@@ -5081,6 +5015,28 @@ LLVolumeFace::LLVolumeFace()
 }
 
 LLVolumeFace::LLVolumeFace(const LLVolumeFace& src)
+:   mID(0),
+    mTypeMask(0),
+    mBeginS(0),
+    mBeginT(0),
+    mNumS(0),
+    mNumT(0),
+    mNumVertices(0),
+    mNumAllocatedVertices(0),
+    mNumIndices(0),
+    mPositions(NULL),
+    mNormals(NULL),
+    mTangents(NULL),
+    mTexCoords(NULL),
+    mIndices(NULL),
+    mWeights(NULL),
+#if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
+    mJustWeights(NULL),
+    mJointIndices(NULL),
+#endif
+    mWeightsScrubbed(false),
+    mOctree(NULL),
+    mOctreeTriangles(NULL)
 {
     try
     {
@@ -5146,7 +5102,7 @@ LLVolumeFace& LLVolumeFace::operator=(const LLVolumeFace& src)
         else
         {
             ll_aligned_free_16(mTangents);
-            mTangents = nullptr;
+            mTangents = NULL;
         }
 
         if (src.mWeights)
@@ -5159,7 +5115,7 @@ LLVolumeFace& LLVolumeFace::operator=(const LLVolumeFace& src)
         else
         {
             ll_aligned_free_16(mWeights);
-            mWeights = nullptr;
+            mWeights = NULL;
             mWeightsScrubbed = false;
         }
 
@@ -5188,7 +5144,7 @@ LLVolumeFace& LLVolumeFace::operator=(const LLVolumeFace& src)
     else
     {
         ll_aligned_free_16(mIndices);
-        mIndices = nullptr;
+        mIndices = NULL;
     }
 
     mOptimized = src.mOptimized;
@@ -5201,8 +5157,8 @@ LLVolumeFace& LLVolumeFace::operator=(const LLVolumeFace& src)
 LLVolumeFace::~LLVolumeFace()
 {
     ll_aligned_free_16(mExtents);
-    mExtents = nullptr;
-    mCenter = nullptr;
+    mExtents = NULL;
+    mCenter = NULL;
 
     freeData();
 }
@@ -5210,18 +5166,18 @@ LLVolumeFace::~LLVolumeFace()
 void LLVolumeFace::freeData()
 {
     ll_aligned_free<64>(mPositions);
-    mPositions = nullptr;
+    mPositions = NULL;
 
     //normals and texture coordinates are part of the same buffer as mPositions, do not free them separately
-    mNormals = nullptr;
-    mTexCoords = nullptr;
+    mNormals = NULL;
+    mTexCoords = NULL;
 
     ll_aligned_free_16(mIndices);
-    mIndices = nullptr;
+    mIndices = NULL;
     ll_aligned_free_16(mTangents);
-    mTangents = nullptr;
+    mTangents = NULL;
     ll_aligned_free_16(mWeights);
-    mWeights = nullptr;
+    mWeights = NULL;
 
 #if USE_SEPARATE_JOINT_INDICES_AND_WEIGHTS
     ll_aligned_free_16(mJointIndices);
@@ -5311,7 +5267,7 @@ void LLVolumeFace::remap()
     // but all examples use indice count. There are out of bounds crashes when using vertice count.
     // To be on the safe side use bigger of the two.
     std::vector<unsigned int> remap(llmax(mNumIndices, mNumVertices), 0);
-    S32 remap_vertices_count = static_cast<S32>(LLMeshOptimizer::generateRemapMultiU16(remap.data(),
+    S32 remap_vertices_count = static_cast<S32>(LLMeshOptimizer::generateRemapMultiU16(&remap[0],
         mIndices,
         mNumIndices,
         mPositions,
@@ -5324,15 +5280,15 @@ void LLVolumeFace::remap()
     U16* remap_indices = (U16*)ll_aligned_malloc_16(size);
 
     S32 tc_bytes_size = ((remap_vertices_count * sizeof(LLVector2)) + 0xF) & ~0xF;
-    auto* remap_positions = (LLVector4a*)ll_aligned_malloc<64>(sizeof(LLVector4a) * 2 * remap_vertices_count + tc_bytes_size);
+    LLVector4a* remap_positions = (LLVector4a*)ll_aligned_malloc<64>(sizeof(LLVector4a) * 2 * remap_vertices_count + tc_bytes_size);
     LLVector4a* remap_normals = remap_positions + remap_vertices_count;
-    auto* remap_tex_coords = (LLVector2*)(remap_normals + remap_vertices_count);
+    LLVector2* remap_tex_coords = (LLVector2*)(remap_normals + remap_vertices_count);
 
     // Fill the buffers
-    LLMeshOptimizer::remapIndexBufferU16(remap_indices, mIndices, mNumIndices, remap.data());
-    LLMeshOptimizer::remapPositionsBuffer(remap_positions, mPositions, mNumVertices, remap.data());
-    LLMeshOptimizer::remapNormalsBuffer(remap_normals, mNormals, mNumVertices, remap.data());
-    LLMeshOptimizer::remapUVBuffer(remap_tex_coords, mTexCoords, mNumVertices, remap.data());
+    LLMeshOptimizer::remapIndexBufferU16(remap_indices, mIndices, mNumIndices, &remap[0]);
+    LLMeshOptimizer::remapPositionsBuffer(remap_positions, mPositions, mNumVertices, &remap[0]);
+    LLMeshOptimizer::remapNormalsBuffer(remap_normals, mNormals, mNumVertices, &remap[0]);
+    LLMeshOptimizer::remapUVBuffer(remap_tex_coords, mTexCoords, mNumVertices, &remap[0]);
 
     // Free unused buffers
     ll_aligned_free_16(mIndices);
@@ -5340,7 +5296,7 @@ void LLVolumeFace::remap()
 
     // Tangets are now invalid
     ll_aligned_free_16(mTangents);
-    mTangents = nullptr;
+    mTangents = NULL;
 
     // Assign new values
     mIndices = remap_indices;
@@ -5392,16 +5348,17 @@ void LLVolumeFace::optimize(F32 angle_cutoff)
         pos64 = pos64 | (((U64) (pos[1]*65535)) << 16);
         pos64 = pos64 | (((U64) (pos[2]*65535)) << 32);
 
-        auto point_iter = point_map.find(pos64);
+        std::map<U64, std::vector<VertexMapData> >::iterator point_iter = point_map.find(pos64);
 
         if (point_iter != point_map.end())
         { //duplicate point might exist
-            for (LLVolumeFace::VertexMapData& tv : point_iter->second)
+            for (U32 j = 0; j < point_iter->second.size(); ++j)
             {
+                LLVolumeFace::VertexData& tv = (point_iter->second)[j];
                 if (tv.compareNormal(cv, angle_cutoff))
                 {
                     found = true;
-                    new_face.pushIndex(tv.mIndex);
+                    new_face.pushIndex((point_iter->second)[j].mIndex);
                     break;
                 }
             }
@@ -5434,14 +5391,14 @@ void LLVolumeFace::optimize(F32 angle_cutoff)
     {
         // Now alloc'd with positions
         //ll_aligned_free_16(new_face.mNormals);
-        new_face.mNormals = nullptr;
+        new_face.mNormals = NULL;
     }
 
     if (!mTexCoords)
     {
         // Now alloc'd with positions
         //ll_aligned_free_16(new_face.mTexCoords);
-        new_face.mTexCoords = nullptr;
+        new_face.mTexCoords = NULL;
     }
 
     // Only swap data if we've actually optimized the mesh
@@ -5453,6 +5410,269 @@ void LLVolumeFace::optimize(F32 angle_cutoff)
     }
 
 }
+
+class LLVCacheTriangleData;
+
+class LLVCacheVertexData
+{
+public:
+    S32 mIdx;
+    S32 mCacheTag;
+    F64 mScore;
+    U32 mActiveTriangles;
+    std::vector<LLVCacheTriangleData*> mTriangles;
+
+    LLVCacheVertexData()
+    {
+        mCacheTag = -1;
+        mScore = 0.0;
+        mActiveTriangles = 0;
+        mIdx = -1;
+    }
+};
+
+class LLVCacheTriangleData
+{
+public:
+    bool mActive;
+    F64 mScore;
+    LLVCacheVertexData* mVertex[3];
+
+    LLVCacheTriangleData()
+    {
+        mActive = true;
+        mScore = 0.0;
+        mVertex[0] = mVertex[1] = mVertex[2] = NULL;
+    }
+
+    void complete()
+    {
+        mActive = false;
+        for (S32 i = 0; i < 3; ++i)
+        {
+            if (mVertex[i])
+            {
+                llassert(mVertex[i]->mActiveTriangles > 0);
+                mVertex[i]->mActiveTriangles--;
+            }
+        }
+    }
+
+    bool operator<(const LLVCacheTriangleData& rhs) const
+    { //highest score first
+        return rhs.mScore < mScore;
+    }
+};
+
+constexpr F64 FindVertexScore_CacheDecayPower = 1.5;
+constexpr F64 FindVertexScore_LastTriScore = 0.75;
+constexpr F64 FindVertexScore_ValenceBoostScale = 2.0;
+constexpr F64 FindVertexScore_ValenceBoostPower = 0.5;
+constexpr U32 MaxSizeVertexCache = 32;
+constexpr F64 FindVertexScore_Scaler = 1.0/(MaxSizeVertexCache-3);
+
+F64 find_vertex_score(LLVCacheVertexData& data)
+{
+    F64 score = -1.0;
+
+    score = 0.0;
+
+    S32 cache_idx = data.mCacheTag;
+
+    if (cache_idx < 0)
+    {
+        //not in cache
+    }
+    else
+    {
+        if (cache_idx < 3)
+        { //vertex was in the last triangle
+            score = FindVertexScore_LastTriScore;
+        }
+        else
+        { //more points for being higher in the cache
+                score = 1.0-((cache_idx-3)*FindVertexScore_Scaler);
+                score = pow(score, FindVertexScore_CacheDecayPower);
+        }
+    }
+
+    //bonus points for having low valence
+    F64 valence_boost = pow((F64)data.mActiveTriangles, -FindVertexScore_ValenceBoostPower);
+    score += FindVertexScore_ValenceBoostScale * valence_boost;
+
+    return score;
+}
+
+class LLVCacheFIFO
+{
+public:
+    LLVCacheVertexData* mCache[MaxSizeVertexCache];
+    U32 mMisses;
+
+    LLVCacheFIFO()
+    {
+        mMisses = 0;
+        for (U32 i = 0; i < MaxSizeVertexCache; ++i)
+        {
+            mCache[i] = NULL;
+        }
+    }
+
+    void addVertex(LLVCacheVertexData* data)
+    {
+        if (data->mCacheTag == -1)
+        {
+            mMisses++;
+
+            S32 end = MaxSizeVertexCache-1;
+
+            if (mCache[end])
+            {
+                mCache[end]->mCacheTag = -1;
+            }
+
+            for (S32 i = end; i > 0; --i)
+            {
+                mCache[i] = mCache[i-1];
+                if (mCache[i])
+                {
+                    mCache[i]->mCacheTag = i;
+                }
+            }
+
+            mCache[0] = data;
+            data->mCacheTag = 0;
+        }
+    }
+};
+
+class LLVCacheLRU
+{
+public:
+    LLVCacheVertexData* mCache[MaxSizeVertexCache+3];
+
+    LLVCacheTriangleData* mBestTriangle;
+
+    U32 mMisses;
+
+    LLVCacheLRU()
+    {
+        for (U32 i = 0; i < MaxSizeVertexCache+3; ++i)
+        {
+            mCache[i] = NULL;
+        }
+
+        mBestTriangle = NULL;
+        mMisses = 0;
+    }
+
+    void addVertex(LLVCacheVertexData* data)
+    {
+        S32 end = MaxSizeVertexCache+2;
+        if (data->mCacheTag != -1)
+        { //just moving a vertex to the front of the cache
+            end = data->mCacheTag;
+        }
+        else
+        {
+            mMisses++;
+            if (mCache[end])
+            { //adding a new vertex, vertex at end of cache falls off
+                mCache[end]->mCacheTag = -1;
+            }
+        }
+
+        for (S32 i = end; i > 0; --i)
+        { //adjust cache pointers and tags
+            mCache[i] = mCache[i-1];
+
+            if (mCache[i])
+            {
+                mCache[i]->mCacheTag = i;
+            }
+        }
+
+        mCache[0] = data;
+        mCache[0]->mCacheTag = 0;
+    }
+
+    void addTriangle(LLVCacheTriangleData* data)
+    {
+        addVertex(data->mVertex[0]);
+        addVertex(data->mVertex[1]);
+        addVertex(data->mVertex[2]);
+    }
+
+    void updateScores()
+    {
+        LLVCacheVertexData** data_iter = mCache+MaxSizeVertexCache;
+        LLVCacheVertexData** end_data = mCache+MaxSizeVertexCache+3;
+
+        while(data_iter != end_data)
+        {
+            LLVCacheVertexData* data = *data_iter++;
+            //trailing 3 vertices aren't actually in the cache for scoring purposes
+            if (data)
+            {
+                data->mCacheTag = -1;
+            }
+        }
+
+        data_iter = mCache;
+        end_data = mCache+MaxSizeVertexCache;
+
+        while (data_iter != end_data)
+        { //update scores of vertices in cache
+            LLVCacheVertexData* data = *data_iter++;
+            if (data)
+            {
+                data->mScore = find_vertex_score(*data);
+            }
+        }
+
+        mBestTriangle = NULL;
+        //update triangle scores
+        data_iter = mCache;
+        end_data = mCache+MaxSizeVertexCache+3;
+
+        while (data_iter != end_data)
+        {
+            LLVCacheVertexData* data = *data_iter++;
+            if (data)
+            {
+                for (std::vector<LLVCacheTriangleData*>::iterator iter = data->mTriangles.begin(), end_iter = data->mTriangles.end(); iter != end_iter; ++iter)
+                {
+                    LLVCacheTriangleData* tri = *iter;
+                    if (tri->mActive)
+                    {
+                        tri->mScore = tri->mVertex[0] ? tri->mVertex[0]->mScore : 0;
+                        tri->mScore += tri->mVertex[1] ? tri->mVertex[1]->mScore : 0;
+                        tri->mScore += tri->mVertex[2] ? tri->mVertex[2]->mScore : 0;
+
+                        if (!mBestTriangle || mBestTriangle->mScore < tri->mScore)
+                        {
+                            mBestTriangle = tri;
+                        }
+                    }
+                }
+            }
+        }
+
+        //knock trailing 3 vertices off the cache
+        data_iter = mCache+MaxSizeVertexCache;
+        end_data = mCache+MaxSizeVertexCache+3;
+        while (data_iter != end_data)
+        {
+            LLVCacheVertexData* data = *data_iter;
+            if (data)
+            {
+                llassert(data->mCacheTag == -1);
+                *data_iter = NULL;
+            }
+            ++data_iter;
+        }
+    }
+};
 
 // data structures for tangent generation
 
@@ -5576,11 +5796,11 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
         //re-weld
         meshopt_Stream mos[] =
         {
-            { .data = data.p.data(), .size = sizeof(LLVector3), .stride = sizeof(LLVector3) },
-            { .data = data.n.data(), .size = sizeof(LLVector3), .stride = sizeof(LLVector3) },
-            { .data = data.t.data(), .size = sizeof(LLVector4), .stride = sizeof(LLVector4) },
-            { .data = data.tc.data(), .size = sizeof(LLVector2), .stride = sizeof(LLVector2) },
-            { .data = data.w.data(), .size = sizeof(LLVector4), .stride = sizeof(LLVector4) }
+            { &data.p[0], sizeof(LLVector3), sizeof(LLVector3) },
+            { &data.n[0], sizeof(LLVector3), sizeof(LLVector3) },
+            { &data.t[0], sizeof(LLVector4), sizeof(LLVector4) },
+            { &data.tc[0], sizeof(LLVector2), sizeof(LLVector2) },
+            { data.w.empty() ? nullptr : &data.w[0], sizeof(LLVector4), sizeof(LLVector4) }
         };
 
         std::vector<U32> remap;
@@ -5706,44 +5926,7 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
 
     meshopt_optimizeVertexCache<U16>(mIndices, src_indices, mNumIndices, mNumVertices);
 
-    // <Vulkanstorm> Stage 0: complete meshoptimizer pipeline (overdraw + vertex-fetch locality)
-    if (mPositions && mNumVertices > 0 && mNumIndices >= 3)
-    {
-        meshopt_optimizeOverdraw<U16>(src_indices, mIndices, mNumIndices,
-            mPositions[0].getF32ptr(), mNumVertices, sizeof(LLVector4a), 1.05f);
-        memcpy(mIndices, src_indices, sizeof(U16) * mNumIndices);
-    }
-
     ll_aligned_free_16(src_indices);
-
-    if (mPositions && mNumVertices > 0 && mNumIndices >= 3)
-    {
-        std::vector<unsigned int> fetch_remap(mNumVertices);
-        const size_t unique_verts = meshopt_optimizeVertexFetchRemap(fetch_remap.data(), mIndices, mNumIndices, mNumVertices);
-        if (unique_verts > 0 && unique_verts <= static_cast<size_t>(mNumVertices))
-        {
-            meshopt_remapIndexBuffer<U16>(mIndices, mIndices, mNumIndices, fetch_remap.data());
-            const U32 orig_verts = mNumVertices;
-            auto remap_vec4 = [&](LLVector4a* arr) {
-                if (!arr) return;
-                std::vector<LLVector4a> tmp(orig_verts);
-                memcpy(tmp.data(), arr, sizeof(LLVector4a) * orig_verts);
-                meshopt_remapVertexBuffer(arr, tmp.data(), orig_verts, sizeof(LLVector4a), fetch_remap.data());
-            };
-            auto remap_vec2 = [&](LLVector2* arr) {
-                if (!arr) return;
-                std::vector<LLVector2> tmp(orig_verts);
-                memcpy(tmp.data(), arr, sizeof(LLVector2) * orig_verts);
-                meshopt_remapVertexBuffer(arr, tmp.data(), orig_verts, sizeof(LLVector2), fetch_remap.data());
-            };
-            remap_vec4(mPositions);
-            remap_vec4(mNormals);
-            remap_vec4(mTangents);
-            remap_vec4(mWeights);
-            remap_vec2(mTexCoords);
-        }
-    }
-    // </Vulkanstorm>
 
     return true;
 }
@@ -5763,7 +5946,7 @@ void LLVolumeFace::createOctree(F32 scaler, const LLVector4a& center, const LLVe
     mOctree = new LLVolumeOctree(center, size);
     const U32 num_triangles = mNumIndices / 3;
     // Initialize all the triangles we need
-    mOctreeTriangles = new LLVolumeTriangle[num_triangles]; // NOLINT(bugprone-pointer-arithmetic-on-polymorphic-object): an array of the exact type, indexed below as that type
+    mOctreeTriangles = new LLVolumeTriangle[num_triangles];
 
     for (U32 triangle_index = 0; triangle_index < num_triangles; ++triangle_index)
     { //for each triangle
@@ -5945,9 +6128,9 @@ bool LLVolumeFace::createUnCutCubeCap(LLVolume* volume, bool partial_build)
         S32 size = (grid_size+1)*(grid_size+1);
         resizeVertices(size);
 
-        auto* pos = (LLVector4a*) mPositions;
-        auto* norm = (LLVector4a*) mNormals;
-        auto* tc = (LLVector2*) mTexCoords;
+        LLVector4a* pos = (LLVector4a*) mPositions;
+        LLVector4a* norm = (LLVector4a*) mNormals;
+        LLVector2* tc = (LLVector2*) mTexCoords;
 
         for(int gx = 0;gx<grid_size+1;gx++)
         {
@@ -6007,9 +6190,9 @@ bool LLVolumeFace::createUnCutCubeCap(LLVolume* volume, bool partial_build)
                 }
                 else
                 {
-                    for (S32 idx : idxs)
+                    for(S32 i=0;i<6;i++)
                     {
-                        *out++ = ((gy*(grid_size+1))+gx+idx);
+                        *out++ = ((gy*(grid_size+1))+gx+idxs[i]);
                     }
                 }
             }
@@ -6086,9 +6269,9 @@ bool LLVolumeFace::createCap(LLVolume* volume, bool partial_build)
     LLVector4a& min = mExtents[0];
     LLVector4a& max = mExtents[1];
 
-    auto* tc = (LLVector2*) mTexCoords;
-    auto* pos = (LLVector4a*) mPositions;
-    auto* norm = (LLVector4a*) mNormals;
+    LLVector2* tc = (LLVector2*) mTexCoords;
+    LLVector4a* pos = (LLVector4a*) mPositions;
+    LLVector4a* norm = (LLVector4a*) mNormals;
 
     // Copy the vertices into the array
 
@@ -6468,7 +6651,7 @@ void LLVolumeFace::createTangents()
         allocateTangents(mNumVertices);
 
         //generate tangents
-        auto* ptr = (LLVector4a*)mTangents;
+        LLVector4a* ptr = (LLVector4a*)mTangents;
 
         LLVector4a* end = mTangents + mNumVertices;
         while (ptr < end)
@@ -6496,7 +6679,7 @@ void LLVolumeFace::resizeVertices(S32 num_verts)
     //DO NOT free mNormals and mTexCoords as they are part of mPositions buffer
     ll_aligned_free_16(mTangents);
 
-    mTangents = nullptr;
+    mTangents = NULL;
 
     if (num_verts)
     {
@@ -6511,9 +6694,9 @@ void LLVolumeFace::resizeVertices(S32 num_verts)
     }
     else
     {
-        mPositions = nullptr;
-        mNormals = nullptr;
-        mTexCoords = nullptr;
+        mPositions = NULL;
+        mNormals = NULL;
+        mTexCoords = NULL;
     }
 
 
@@ -6560,7 +6743,7 @@ void LLVolumeFace::pushVertex(const LLVector4a& pos, const LLVector4a& norm, con
         mNormals = mPositions+new_verts;
         mTexCoords = (LLVector2*) (mNormals+new_verts);
 
-        if (old_buf != nullptr)
+        if (old_buf != NULL)
         {
             // copy old positions into new buffer
             LLVector4a::memcpyNonAliased16((F32*)mPositions, (F32*)old_buf, old_vsize);
@@ -6574,7 +6757,7 @@ void LLVolumeFace::pushVertex(const LLVector4a& pos, const LLVector4a& norm, con
 
         // just clear tangents
         ll_aligned_free_16(mTangents);
-        mTangents = nullptr;
+        mTangents = NULL;
         ll_aligned_free<64>(old_buf);
 
         mNumAllocatedVertices = new_verts;
@@ -6628,7 +6811,7 @@ void LLVolumeFace::resizeIndices(S32 num_indices)
     }
     else
     {
-        mIndices = nullptr;
+        mIndices = NULL;
     }
 
     if (mIndices)
@@ -6712,8 +6895,8 @@ bool LLVolumeFace::createSide(LLVolume* volume, bool partial_build)
 
     LL_CHECK_MEMORY
 
-    auto* pos = (LLVector4a*) mPositions;
-    auto* tc = (LLVector2*) mTexCoords;
+    LLVector4a* pos = (LLVector4a*) mPositions;
+    LLVector2* tc = (LLVector2*) mTexCoords;
     F32 begin_stex = floorf(profile[mBeginS][2]);
     S32 num_s = ((mTypeMask & INNER_MASK) && (mTypeMask & FLAT_MASK) && mNumS > 2) ? mNumS/2 : mNumS;
 
@@ -6836,8 +7019,8 @@ bool LLVolumeFace::createSide(LLVolume* volume, bool partial_build)
         mTexCoords[mNumVertices] = mTexCoords[mNumVertices-1];
     }
 
-    auto* cur_tc = (LLVector4a*) mTexCoords;
-    auto* end_tc = (LLVector4a*) (mTexCoords+tc_count);
+    LLVector4a* cur_tc = (LLVector4a*) mTexCoords;
+    LLVector4a* end_tc = (LLVector4a*) (mTexCoords+tc_count);
 
     LLVector4a tc_min;
     LLVector4a tc_max;
@@ -6993,8 +7176,7 @@ bool LLVolumeFace::createSide(LLVolume* volume, bool partial_build)
             case 0: n0.add(c); break;
             case 1: n1.add(c); break;
             case 2: n2.add(c); break;
-            default: break;
-        }
+        };
 
         n0.store4a((F32*) n0p);
         n1.store4a((F32*) n1p);
@@ -7146,7 +7328,7 @@ void LLCalculateTangentArray(U32 vertexCount, const LLVector4a *vertex, const LL
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
     //LLVector4a *tan1 = new LLVector4a[vertexCount * 2];
-    auto* tan1 = (LLVector4a*) ll_aligned_malloc_16(vertexCount*2*sizeof(LLVector4a));
+    LLVector4a* tan1 = (LLVector4a*) ll_aligned_malloc_16(vertexCount*2*sizeof(LLVector4a));
     // new(tan1) LLVector4a;
 
     LLVector4a* tan2 = tan1 + vertexCount;
