@@ -2315,7 +2315,7 @@ bool LLVolume::unpackVolumeFaces(std::istream& is, S32 size)
     //input stream is now pointing at a zlib compressed block of LLSD
     //decompress block
     LLSD mdl;
-    U32 uzip_result = LLUZipHelper::unzip_llsd(mdl, is, size);
+    U32 uzip_result = LLUZipHelper::unzip_llsd(mdl, is, size, UNZIP_ASSET_MAX_OUT);
     if (uzip_result != LLUZipHelper::ZR_OK)
     {
         LL_DEBUGS("MeshStreaming") << "Failed to unzip LLSD blob for LoD with code " << uzip_result << " , will probably fetch from sim again." << LL_ENDL;
@@ -2329,7 +2329,7 @@ bool LLVolume::unpackVolumeFaces(U8* in_data, S32 size)
     //input data is now pointing at a zlib compressed block of LLSD
     //decompress block
     LLSD mdl;
-    U32 uzip_result = LLUZipHelper::unzip_llsd(mdl, in_data, size);
+    U32 uzip_result = LLUZipHelper::unzip_llsd(mdl, in_data, size, UNZIP_ASSET_MAX_OUT);
     if (uzip_result != LLUZipHelper::ZR_OK)
     {
         LL_DEBUGS("MeshStreaming") << "Failed to unzip LLSD blob for LoD with code " << uzip_result << " , will probably fetch from sim again." << LL_ENDL;
@@ -2402,7 +2402,43 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
             }
 
             //copy out vertices
-            U32 num_verts = static_cast<U32>(pos.size())/(3*2);
+            const size_t num_verts_wide = pos.size() / (3 * 2);
+            // The normal and texcoord blobs are read num_verts entries deep without further
+            // checks below: reject a face whose blobs are shorter than its position blob claims
+            // (heap over-read otherwise). Face indices are U16; the cap is 65535 rather than 65536
+            // to match the vertex limit of mesh uploads and the check upstream applies in this
+            // function, so no valid asset is affected.
+            if (num_verts_wide > 65535
+                || (!norm.empty() && norm.size() < num_verts_wide * 3 * 2)
+                || (!tc.empty() && tc.size() < num_verts_wide * 2 * 2))
+            {
+                LL_WARNS() << "Invalid vertex data (positions " << pos.size() << " normals " << norm.size() << " texcoords " << tc.size()
+                           << " bytes) for face index: " << i << " Total: " << face_count << LL_ENDL;
+                face.resizeIndices(0);
+                continue;
+            }
+            U32 num_verts = static_cast<U32>(num_verts_wide);
+
+            // Indices come from a separate blob; one that points past the vertices is an
+            // out-of-bounds read when the face is drawn or skinned.
+            {
+                bool indices_valid = true;
+                for (S32 j = 0; j < face.mNumIndices; ++j)
+                {
+                    if (face.mIndices[j] >= num_verts)
+                    {
+                        indices_valid = false;
+                        break;
+                    }
+                }
+                if (!indices_valid)
+                {
+                    LL_WARNS() << "Face index: " << i << " has triangle indices beyond its " << num_verts << " vertices. Total: " << face_count << LL_ENDL;
+                    face.resizeIndices(0);
+                    continue;
+                }
+            }
+
             face.resizeVertices(num_verts);
 
             if (num_verts > 0 && !face.mPositions)
@@ -2576,6 +2612,12 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
 
                     while (joint != END_INFLUENCES && idx < weights.size())
                     {
+                        if (idx + 1 >= weights.size())
+                        {
+                            // truncated blob: the influence needs two bytes
+                            idx = (U32)weights.size();
+                            break;
+                        }
                         U16 influence = weights[idx++];
                         influence |= ((U16) weights[idx++] << 8);
 
@@ -2588,9 +2630,13 @@ bool LLVolume::unpackVolumeFacesInternal(const LLSD& mdl)
                         {
                             joint = END_INFLUENCES;
                         }
-                        else
+                        else if (idx < weights.size())
                         {
                             joint = weights[idx++];
+                        }
+                        else
+                        {
+                            joint = END_INFLUENCES; // truncated blob
                         }
                     }
                     F32 wsum = wght.mV[VX] + wght.mV[VY] + wght.mV[VZ] + wght.mV[VW];
