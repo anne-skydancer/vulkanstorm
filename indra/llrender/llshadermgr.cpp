@@ -605,16 +605,6 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     S32 major_version = gGLManager.mGLSLVersionMajor;
     S32 minor_version = gGLManager.mGLSLVersionMinor;
 
-    // <Vulkanstorm> compute shaders are GLSL 4.30 (GL 4.3). The caller gates on the device; an older
-    // GLSL here is an error, never a different shader.
-    if (type == GL_COMPUTE_SHADER && (major_version < 4 || (major_version == 4 && minor_version < 30)))
-    {
-        LL_WARNS("ShaderLoading") << "A compute shader needs GLSL 4.30, this device has " << major_version << "."
-                                  << minor_version << ": " << open_file_name << LL_ENDL;
-        fclose(file);
-        return 0;
-    }
-
     if (major_version == 1 && minor_version < 30)
     {
         llassert(false); // GL 3.1 or later required
@@ -624,7 +614,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         if (major_version >= 4)
         {
             // <Vulkanstorm> GL 4.3+ supports #version 430 (core SSBOs) across all shader stages
-            if (type == GL_COMPUTE_SHADER || minor_version >= 30)
+            if (minor_version >= 30)
             {
                 version = "#version 430\n";
             }
@@ -676,10 +666,6 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     if (type == GL_FRAGMENT_SHADER)
     {
         extra_code_text.emplace_back("#define FRAGMENT_SHADER 1\n");
-    }
-    else if (type == GL_COMPUTE_SHADER)
-    {
-        extra_code_text.emplace_back("#define COMPUTE_SHADER 1\n");
     }
     else
     {
