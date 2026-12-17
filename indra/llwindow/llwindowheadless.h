@@ -53,7 +53,7 @@ public:
     /*virtual*/ bool setPosition(LLCoordScreen position) override {return false;}
     /*virtual*/ bool setSizeImpl(LLCoordScreen size) override {return false;}
     /*virtual*/ bool setSizeImpl(LLCoordWindow size) override {return false;}
-    /*virtual*/ bool switchContext(bool fullscreen, const LLCoordScreen &size, bool enable_vsync, const LLCoordScreen * const posp = NULL) override {return false;}
+    /*virtual*/ bool switchContext(bool fullscreen, const LLCoordScreen &size, bool enable_vsync, const LLCoordScreen * const posp = nullptr) override {return false;}
     void* createSharedContext() override  { return nullptr; }
     void makeContextCurrent(void*) override  {}
     void destroySharedContext(void*) override  {}
@@ -97,12 +97,12 @@ public:
     /*virtual*/ bool convertCoords(LLCoordScreen from, LLCoordGL *to) override { return false; }
     /*virtual*/ bool convertCoords(LLCoordGL from, LLCoordScreen *to) override { return false; }
 
-    /*virtual*/ LLWindowResolution* getSupportedResolutions(S32 &num_resolutions) override { return NULL; }
+    /*virtual*/ LLWindowResolution* getSupportedResolutions(S32 &num_resolutions) override { return nullptr; }
     /*virtual*/ F32 getNativeAspectRatio() override { return 1.0f; }
     /*virtual*/ F32 getPixelAspectRatio() override { return 1.0f; }
     /*virtual*/ void setNativeAspectRatio(F32 ratio) override {}
 
-    /*virtual*/ void *getPlatformWindow() override { return 0; }
+    /*virtual*/ void *getPlatformWindow() override { return nullptr; }
     /*virtual*/ void bringToFront() override {}
 
     LLWindowHeadless(LLWindowCallbacks* callbacks,
@@ -111,7 +111,7 @@ public:
         S32 width, S32 height,
         U32 flags,  bool fullscreen, bool clear_background,
         bool enable_vsync, bool use_gl, bool ignore_pixel_depth);
-    virtual ~LLWindowHeadless();
+    ~LLWindowHeadless() override;
 
 private:
 };
@@ -120,7 +120,7 @@ class LLSplashScreenHeadless : public LLSplashScreen
 {
 public:
     LLSplashScreenHeadless() {}
-    virtual ~LLSplashScreenHeadless() {}
+    ~LLSplashScreenHeadless() override {}
 
     /*virtual*/ void showImpl() override {}
     /*virtual*/ void updateImpl(const std::string& mesg) override {}

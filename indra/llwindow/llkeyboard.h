@@ -40,8 +40,8 @@ enum EKeystate
     KEYSTATE_UP
 };
 
-typedef std::function<bool(EKeystate keystate)> LLKeyFunc;
-typedef std::string (LLKeyStringTranslatorFunc)(std::string_view);
+using LLKeyFunc = std::function<bool(EKeystate keystate)>;
+using LLKeyStringTranslatorFunc = std::string(std::string_view);
 
 enum EKeyboardInsertMode
 {
@@ -58,7 +58,7 @@ public:
 #ifndef LL_SDL2
     typedef U16 NATIVE_KEY_TYPE;
 #else
-    typedef U32 NATIVE_KEY_TYPE;
+    using NATIVE_KEY_TYPE = U32;
 #endif
     // </FS:MD>
 
@@ -132,7 +132,7 @@ protected:
     std::map<KEY, NATIVE_KEY_TYPE>  mInvTranslateKeyMap;    // Map of translations from Linden KEYs to OS keys
     //</FS:ND>
 
-    LLWindowCallbacks *mCallbacks;
+    LLWindowCallbacks *mCallbacks = nullptr;
 
     LLTimer         mKeyLevelTimer[KEY_COUNT];  // Time since level was set
     S32             mKeyLevelFrameCount[KEY_COUNT]; // Frames since level was set

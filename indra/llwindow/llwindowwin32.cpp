@@ -26,7 +26,7 @@
 
 #include "linden_common.h"
 
-#if LL_WINDOWS && !LL_MESA_HEADLESS
+#if LL_WINDOWS
 
 #include "llwindowwin32.h"
 
@@ -556,28 +556,6 @@ LLWindowWin32::LLWindowWin32(LLWindowCallbacks* callbacks,
     }
 
     setThreadPriorityHigh();
-
-#if 0 // this is probably a bad idea, but keep it in your back pocket if you see what looks like
-        // process deprioritization during profiles
-    // force high thread priority
-    HANDLE hProcess = GetCurrentProcess();
-
-    if (hProcess)
-    {
-        int priority = GetPriorityClass(hProcess);
-        if (priority < REALTIME_PRIORITY_CLASS)
-        {
-            if (SetPriorityClass(hProcess, REALTIME_PRIORITY_CLASS))
-            {
-                LL_INFOS() << "Set process priority to REALTIME_PRIORITY_CLASS" << LL_ENDL;
-            }
-            else
-            {
-                LL_INFOS() << "Failed to set process priority: " << std::hex << GetLastError() << LL_ENDL;
-            }
-        }
-    }
-#endif
 
     mFSAASamples = fsaa_samples;
     mIconResource = gIconResource;
@@ -5532,14 +5510,6 @@ void LLWindowWin32::LLWindowWin32Thread::run()
             //process any pending functions
             getQueue().runPending();
         }
-
-#if 0
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_WIN32("w32t - Sleep");
-            logger.always("sleep(1)");
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-#endif
     }
 
     pauseTimeout();

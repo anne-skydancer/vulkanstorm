@@ -80,7 +80,7 @@ ECursorType getCursorFromString(const std::string& cursor_string)
         cursor_string_table["UI_CURSOR_TOOLNO"] = UI_CURSOR_TOOLNO;
     }
 
-    std::map<std::string,U32>::const_iterator iter = cursor_string_table.find(cursor_string);
+    auto iter = cursor_string_table.find(cursor_string);
 
     if (iter != cursor_string_table.end())
     {

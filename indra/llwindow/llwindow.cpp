@@ -27,10 +27,8 @@
 #include "linden_common.h"
 #include "llwindowheadless.h"
 
-#if LL_MESA_HEADLESS
-#include "llwindowmesaheadless.h"
-#elif LL_SDL
-#include "llwindowsdl.h"
+#if LL_SDL
+#include "llwindowsdl2.h"
 #elif LL_WINDOWS
 #include "llwindowwin32.h"
 #elif LL_DARWIN
@@ -45,7 +43,7 @@
 //
 // Globals
 //
-LLSplashScreen *gSplashScreenp = NULL;
+LLSplashScreen *gSplashScreenp = nullptr;
 bool gDebugClicks = false;
 bool gDebugWindowProc = false;
 
@@ -81,9 +79,7 @@ S32 OSMessageBox(const std::string& text, const std::string& caption, U32 type)
 
     S32 result = 0;
     LL_WARNS() << "OSMessageBox: " << text << LL_ENDL;
-#if LL_MESA_HEADLESS // !!! *FIX: (?)
-    return OSBTN_OK;
-#elif LL_WINDOWS
+#if LL_WINDOWS
     result = OSMessageBoxWin32(text, caption, type);
 #elif LL_DARWIN
     result = OSMessageBoxMacOSX(text, caption, type);
@@ -113,7 +109,6 @@ LLWindow::LLWindow(LLWindowCallbacks* callbacks, bool fullscreen, U32 flags)
       mFullscreenWidth(0),
       mFullscreenHeight(0),
       mFullscreenRefresh(0),
-      mSupportedResolutions(NULL),
       mNumSupportedResolutions(0),
       mCurrentCursor(UI_CURSOR_ARROW),
       mNextCursor(UI_CURSOR_ARROW),
@@ -288,7 +283,7 @@ std::vector<std::string> LLWindow::getDisplaysResolutionList()
 #elif LL_DARWIN
     return LLWindowMacOSX::getDisplaysResolutionList();
 #else
-    return std::vector<std::string>();
+    return {};
 #endif
 }
 
@@ -352,8 +347,8 @@ bool LLSplashScreen::isVisible()
 // static
 LLSplashScreen *LLSplashScreen::create()
 {
-#if LL_MESA_HEADLESS || LL_SDL  // !!! *FIX: (?)
-    return 0;
+#if LL_SDL  // !!! *FIX: (?)
+    return nullptr;
 #elif LL_WINDOWS
     return new LLSplashScreenWin32;
 #elif LL_DARWIN
@@ -369,7 +364,7 @@ void LLSplashScreen::show()
 {
     if (!gSplashScreenp)
     {
-#if LL_WINDOWS && !LL_MESA_HEADLESS
+#if LL_WINDOWS
         gSplashScreenp = new LLSplashScreenWin32;
 #elif LL_DARWIN
         gSplashScreenp = new LLSplashScreenMacOSX;
@@ -399,7 +394,7 @@ void LLSplashScreen::hide()
         gSplashScreenp->hideImpl();
     }
     delete gSplashScreenp;
-    gSplashScreenp = NULL;
+    gSplashScreenp = nullptr;
 }
 
 //
@@ -426,11 +421,7 @@ LLWindow* LLWindowManager::createWindow(
 
     if (use_gl)
     {
-#if LL_MESA_HEADLESS
-        new_window = new LLWindowMesaHeadless(callbacks,
-            title, name, x, y, width, height, flags,
-            fullscreen, clearBg, enable_vsync, use_gl, ignore_pixel_depth);
-#elif LL_SDL
+#if LL_SDL
         new_window = new LLWindowSDL(callbacks,
             title, x, y, width, height, flags,
             //fullscreen, clearBg, enable_vsync, use_gl, ignore_pixel_depth, fsaa_samples);
@@ -458,7 +449,7 @@ LLWindow* LLWindowManager::createWindow(
     {
         delete new_window;
         LL_WARNS() << "LLWindowManager::create() : Error creating window." << LL_ENDL;
-        return NULL;
+        return nullptr;
     }
     sWindowList.insert(new_window);
     return new_window;
