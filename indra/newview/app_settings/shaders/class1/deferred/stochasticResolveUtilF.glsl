@@ -21,8 +21,11 @@
 
 /*[EXTRA_CODE_HERE]*/
 
-// Attached as a fragment object (STOCH_RESOLVE, LLShaderMgr::attachShaderFeatures) to the transparency's resolve programs
-// (alphaStochasticResolveF.glsl and the others of its grain-measuring resolve).
+// Attached as a fragment object (STOCH_RESOLVE, LLShaderMgr::attachShaderFeatures) to each producer's resolve program
+// (alphaStochasticResolveF.glsl and the shadows' shadowStochasticResolveF.glsl), or, for
+// the shadows' compute resolve (A/B only), compiled as a compute object. The file is
+// stage-neutral: it uses no stage built-ins (only uniforms, texelFetch and functions), so the same
+// source serves a compute or a fragment producer.
 // The producer defines stoch_current() (its value of this frame at a pixel) and its main(); the engine gives the camera
 // reprojection, the history reads, the 3 x 3 neighbourhood and the blend. The design and the weights are the author's
 // Aurora Viewer's (oit_stochastic.wgsl `reprojected`, cs_resolve); the transparency's grain-measuring resolve takes its
@@ -172,6 +175,31 @@ vec4 stoch_history_catmull_rom(sampler2D history, vec2 puv, ivec2 size)
     return h;
 }
 
+// For the shadow producer (not used by the transparency): bilinear history from the 4 nearest texels, each kept only where its stored linear depth
+// (channel depth_channel) agrees with the expected one (disocclusion); returns the kept weight.
+float stoch_history_bilinear(sampler2D history, vec2 puv, ivec2 size, float w_expected, int depth_channel, out vec4 hist)
+{
+    vec2 f = puv * vec2(size) - 0.5;
+    ivec2 b = ivec2(floor(f));
+    vec2 fr = f - vec2(b);
+    hist = vec4(0.0);
+    float wsum = 0.0;
+    for (int i = 0; i < 4; ++i)
+    {
+        ivec2 o = ivec2(i & 1, i >> 1);
+        vec4 h = texelFetch(history, clamp(b + o, ivec2(0), size - 1), 0);
+        float wb = (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y);
+        float ok = abs(h[depth_channel] - w_expected) <= 0.02 * w_expected + 0.02 ? 1.0 : 0.0;
+        hist += h * (wb * ok);
+        wsum += wb * ok;
+    }
+    if (wsum > 0.0)
+    {
+        hist /= wsum;
+    }
+    return wsum;
+}
+
 // The 3 x 3 min / max of this frame's values around px (the TAA clamp box): the history is clamped
 // to it, so that what moved shows no ghost beyond what the neighbourhood holds.
 void stoch_neighbourhood(ivec2 px, ivec2 size, vec4 cur, out vec4 mn, out vec4 mx)
@@ -192,4 +220,10 @@ void stoch_neighbourhood(ivec2 px, ivec2 size, vec4 cur, out vec4 mn, out vec4 m
 vec4 stoch_accumulate(vec4 hist, vec4 mn, vec4 mx, vec4 cur)
 {
     return mix(clamp(hist, mn, mx), cur, stoch_weight);
+}
+
+// For the shadow producer (not used by the transparency): per channel weights: 1 passes this frame's value through (a channel the producer does not accumulate)
+vec4 stoch_accumulate_w(vec4 hist, vec4 mn, vec4 mx, vec4 cur, vec4 weight)
+{
+    return mix(clamp(hist, mn, mx), cur, weight);
 }

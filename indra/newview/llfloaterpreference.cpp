@@ -46,6 +46,8 @@
 #include "lldirpicker.h"
 #include "lleventtimer.h"
 #include "llfeaturemanager.h"
+#include "llshadowmethod.h"
+#include "llstochastichistory.h" // <Vulkanstorm/> shadow method
 #include "llfocusmgr.h"
 //#include "llfirstuse.h"
 #include "llfloaterreg.h"
@@ -2236,6 +2238,33 @@ void LLFloaterPreference::refreshEnabledState()
 
     ctrl_shadow->setEnabled(enabled);
 
+    // <Vulkanstorm> shadow method (Legacy / Stochastic): selectable with shadows on
+    const bool shadow_method_enabled = enabled
+        && gSavedSettings.getS32("RenderShadowDetail") > 0
+        && LLFeatureManager::getInstance()->isFeatureAvailable("RenderShadowMethod");
+    getChild<LLComboBox>("ShadowMethod")->setEnabled(shadow_method_enabled);
+    // the softness control applies to the Stochastic method
+    const bool softness_enabled = shadow_method_enabled
+        && LLShadowMethod::usesStableCascades(LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"), LLStochasticEngine::deviceSupported()));
+    getChild<LLSliderCtrl>("ShadowSoftness")->setEnabled(softness_enabled);
+    getChild<LLSpinCtrl>("ShadowSoftnessValue")->setEnabled(softness_enabled);
+    if (!LLStochasticEngine::deviceSupported())
+    {
+        // Legacy is the only method below OpenGL 4.0: the Stochastic item is not offered and a stored
+        // 2 reads as Legacy (the setting itself is not written, so the choice survives a GPU upgrade)
+        LLComboBox* method_combo = getChild<LLComboBox>("ShadowMethod");
+        // LLComboBox::remove(const std::string&) matches the label, not the value ("Stochastic" here),
+        // so select the item by value and remove it by index (no item is removed once it is gone)
+        method_combo->setValue(LLSD("2"));
+        if (method_combo->getValue().asString() == "2")
+        {
+            method_combo->remove(method_combo->getCurrentIndex());
+        }
+        // always show the method that runs, so a preset load, Cancel or reset never leaves the combo blank
+        method_combo->setValue(LLSD((LLSD::Integer)LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"), false)));
+    }
+    // </Vulkanstorm>
+
     enabled = false;
     if (!LLFeatureManager::instance().isFeatureAvailable("RenderReflectionsEnabled"))
     {
@@ -2349,6 +2378,14 @@ void LLFloaterPreference::disableUnavailableSettings()
         ctrl_shadows->setEnabled(false);
         ctrl_shadows->setValue(0);
     }
+
+    // <Vulkanstorm> shadow method: disable the combo, keep the saved value
+    if (!LLFeatureManager::getInstance()->isFeatureAvailable("RenderShadowMethod")
+        || !LLFeatureManager::getInstance()->isFeatureAvailable("RenderShadowDetail"))
+    {
+        getChild<LLComboBox>("ShadowMethod")->setEnabled(false);
+    }
+    // </Vulkanstorm>
 
     // Vintage mode
     static LLCachedControl<bool> is_not_vintage(gSavedSettings, "RenderDisableVintageMode");
@@ -4047,8 +4084,46 @@ bool LLPanelPreferenceGraphics::postBuild()
     }
     // </Vulkanstorm>
 
+    // <Vulkanstorm> Shadow softness (Rendering 2)
+    mShadowSoftness = findChild<LLSliderCtrl>("ShadowSoftness");
+    if (mShadowSoftness)
+    {
+        mShadowSoftness->setCommitCallback(boost::bind(&LLPanelPreferenceGraphics::onShadowSoftnessSlider, this));
+        if (LLControlVariable* size = gSavedSettings.getControl("RenderShadowLightSize"))
+        {
+            mShadowSoftnessConnection = size->getSignal()->connect(boost::bind(&LLPanelPreferenceGraphics::onShadowSoftnessChanged, this));
+        }
+        onShadowSoftnessChanged();
+    }
+    // </Vulkanstorm>
+
     return LLPanelPreference::postBuild();
 }
+
+// <Vulkanstorm> Shadow softness
+void LLPanelPreferenceGraphics::onShadowSoftnessSlider()
+{
+    // the slider's position is the setting's logarithmic view; the setting keeps the real value
+    const F32 value = LLShadowMethod::softnessFromPosition(mShadowSoftness->getValueF32());
+    mShadowSoftnessBusy = true;
+    gSavedSettings.setF32("RenderShadowLightSize", value);
+    mShadowSoftnessBusy = false;
+}
+
+void LLPanelPreferenceGraphics::onShadowSoftnessChanged()
+{
+    // typing in the number box, a preset, Cancel or Debug Settings: the slider follows, to its 0.01 step (the slider's own change is skipped)
+    if (mShadowSoftnessBusy || !mShadowSoftness)
+    {
+        return;
+    }
+    const F32 pos = LLShadowMethod::softnessToPosition(gSavedSettings.getF32("RenderShadowLightSize"));
+    if (std::fabs(mShadowSoftness->getValueF32() - pos) > 0.0051f)
+    {
+        mShadowSoftness->setValue(pos);
+    }
+}
+// </Vulkanstorm>
 
 // <Vulkanstorm> Night sky place
 void LLPanelPreferenceGraphics::onNightSkyPlaceChanged()

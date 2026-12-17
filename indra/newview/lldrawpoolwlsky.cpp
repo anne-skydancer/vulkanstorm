@@ -331,18 +331,6 @@ bool LLDrawPoolWLSky::usesHDRISky()
 {
     return use_hdri_sky();
 }
-
-void LLDrawPoolWLSky::bindNightSky(LLGLSLShader& shader)
-{
-    LLSettingsSky::ptr_t psky = LLEnvironment::instance().getCurrentSky();
-    if (!psky)
-    {
-        static LLStaticHashedString sNightSkyParams("night_sky_params");
-        shader.uniform4f(sNightSkyParams, 0.f, 0.f, 0.f, 0.f);
-        return;
-    }
-    set_night_sky(&shader, psky);
-}
 // </Vulkanstorm>
 
 void LLDrawPoolWLSky::renderSkyHazeDeferred(const LLVector3& camPosLocal, F32 camHeightLocal) const
@@ -421,22 +409,10 @@ void LLDrawPoolWLSky::renderSkyHazeDeferred(const LLVector3& camPosLocal, F32 ca
 
         sky_shader->uniform1i(LLShaderMgr::SUN_UP_FACTOR, psky->getIsSunUp() ? 1 : 0);
 
-        // <Vulkanstorm> stage AT2-2: when the atmosphere LUTs are built, softenLightF evaluates the sky
-        // and the real night sky in float; skyF writes only halo/rainbow with coverage alpha 0.
+        // <Vulkanstorm> the real night sky; the HDRI sky has none
         if (sky_shader == &gDeferredWLSkyProgram)
         {
-            static LLStaticHashedString sAtSkyActive("at_sky_active");
-            const bool at2_sky = gPipeline.mAtmosphereLUTs.isBuilt();
-            sky_shader->uniform1i(sAtSkyActive, at2_sky ? 1 : 0);
-            if (!at2_sky)
-            {
-                set_night_sky(sky_shader, psky);
-            }
-            else
-            {
-                static LLStaticHashedString sNightSkyParams("night_sky_params");
-                sky_shader->uniform4f(sNightSkyParams, 0.f, 0.f, 0.f, 0.f);
-            }
+            set_night_sky(sky_shader, psky);
         }
         // </Vulkanstorm>
 
@@ -462,6 +438,10 @@ void LLDrawPoolWLSky::renderStarsDeferred(const LLVector3& camPosLocal) const
     }
     // </Vulkanstorm>
 
+    LLGLSPipelineBlendSkyBox gls_sky(true, false);
+
+    gGL.setSceneBlendType(LLRender::BT_ADD_WITH_ALPHA);
+
     F32 star_alpha = LLEnvironment::instance().getCurrentSky()->getStarBrightness() / 500.0f;
 
     // If start_brightness is not set, exit
@@ -471,22 +451,7 @@ void LLDrawPoolWLSky::renderStarsDeferred(const LLVector3& camPosLocal) const
         return;
     }
 
-    LLGLSPipelineBlendSkyBox gls_sky(true, false);
-
-    const bool at2_sky = gPipeline.mAtmosphereLUTs.isBuilt();
-    if (at2_sky)
-    {
-        // AT2-2: additive RGB while preserving existing coverage alpha
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
-    }
-    else
-    {
-        gGL.setSceneBlendType(LLRender::BT_ADD_WITH_ALPHA);
-    }
-
     gDeferredStarProgram.bind();
-    static const LLStaticHashedString sAtSkyActive("at_sky_active");
-    gDeferredStarProgram.uniform1i(sAtSkyActive, at2_sky ? 1 : 0);
 
     LLViewerTexture* tex_a = gSky.mVOSkyp->getBloomTex();
     LLViewerTexture* tex_b = gSky.mVOSkyp->getBloomTexNext();
@@ -533,11 +498,6 @@ void LLDrawPoolWLSky::renderStarsDeferred(const LLVector3& camPosLocal) const
     gGL.getTexUnit(1)->unbind(LLTexUnit::TT_TEXTURE);
 
     gDeferredStarProgram.unbind();
-
-    if (at2_sky)
-    {
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    }
 
     gGL.popMatrix();
 }
@@ -599,13 +559,6 @@ void LLDrawPoolWLSky::renderSkyCloudsDeferred(const LLVector3& camPosLocal, F32 
 
         LLGLSPipelineBlendSkyBox pipeline(true, true);
 
-        const bool at2_sky = gPipeline.mAtmosphereLUTs.isBuilt();
-        if (at2_sky)
-        {
-            // AT2-2: accumulate coverage alpha separately from RGB so softenLightF composites (1 - coverage) * sky + fg
-            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        }
-
         cloudshader->bind();
 
         // <Vulkanstorm> shared with the cloud shadow map: LLDrawPoolWLSky::bindCloudNoise
@@ -633,11 +586,6 @@ void LLDrawPoolWLSky::renderSkyCloudsDeferred(const LLVector3& camPosLocal, F32 
 
         cloudshader->unbind();
 
-        if (at2_sky)
-        {
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        }
-
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
         gGL.getTexUnit(1)->unbind(LLTexUnit::TT_TEXTURE);
     }
@@ -648,13 +596,6 @@ void LLDrawPoolWLSky::renderHeavenlyBodies()
     if (!gSky.mVOSkyp || use_hdri_sky()) return;
 
     LLGLSPipelineBlendSkyBox gls_skybox(true, true); // SL-14113 we need moon to write to depth to clip stars behind
-
-    const bool at2_sky = gPipeline.mAtmosphereLUTs.isBuilt();
-    if (at2_sky)
-    {
-        // AT2-2: accumulate coverage alpha separately from RGB for sun and moon
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    }
 
     LLVector3 const & origin = LLViewerCamera::getInstance()->getOrigin();
     gGL.pushMatrix();
@@ -704,19 +645,6 @@ void LLDrawPoolWLSky::renderHeavenlyBodies()
 
                 sun_shader->uniform4fv(LLShaderMgr::DIFFUSE_COLOR, 1, color.mV);
                 sun_shader->uniform1f(LLShaderMgr::BLEND_FACTOR, blend_factor);
-                // <Vulkanstorm> stage AT2-2: tint the sun disc by physical transmittance T(0, mu_sun)
-                {
-                    static LLStaticHashedString sAtSkyActive("at_sky_active");
-                    static LLStaticHashedString sAtSunDiscT("at_sun_disc_t");
-                    sun_shader->uniform1i(sAtSkyActive, at2_sky ? 1 : 0);
-                    F32 sun_t[3] = { 1.f, 1.f, 1.f };
-                    if (at2_sky)
-                    {
-                        gPipeline.mAtmosphereLUTs.getSunDiscTransmittance(sun_t);
-                    }
-                    sun_shader->uniform3fv(sAtSunDiscT, 1, sun_t);
-                }
-                // </Vulkanstorm>
 
                 face->renderIndexed();
 
@@ -775,11 +703,6 @@ void LLDrawPoolWLSky::renderHeavenlyBodies()
 
             moon_shader->unbind();
         }
-    }
-
-    if (at2_sky)
-    {
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     gGL.popMatrix();

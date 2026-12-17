@@ -44,19 +44,15 @@ float alphaStochasticDepth(ivec2 px, ivec2 last)
     return texelFetch(depthMap, clamp(px, ivec2(0), last), 0).r;
 }
 
-// the depth step per pixel along axis (one of (1, 0), (0, 1)) at px, centre depth d, for a sample
-// offset `off` in [-0.5, 0.5]: each side is accepted when its two texels continue without a
-// silhouette jump (within half the larger step + rounding, so curved quad creases stay continuous
-// instead of dropping to 0). When both sides are continuous, the sample uses the side it lies on
-// so a quad crease is never extrapolated across into the neighbouring quad; when only one side is
-// continuous (a silhouette edge), that side's step is used; when neither is, 0.
-float alphaStochasticStep(ivec2 px, ivec2 axis, ivec2 last, float d, float off)
+// the depth step per pixel along axis (one of (1, 0), (0, 1)) at px, centre depth d: from the
+// side whose two texels continue in a straight line within a quarter of the step (and the
+// rounding), the straighter of the two; 0 where neither side does or lies inside the map
+float alphaStochasticStep(ivec2 px, ivec2 axis, ivec2 last, float d)
 {
-    float s_side[2] = float[2](0.0, 0.0);
-    bool ok[2] = bool[2](false, false);
-    for (int i = 0; i < 2; ++i)
+    float step = 0.0;
+    float best = 1.0e30;
+    for (int side = -1; side <= 1; side += 2)
     {
-        int side = i == 0 ? -1 : 1;
         ivec2 p1 = px + side * axis;
         ivec2 p2 = px + 2 * side * axis;
         if (any(lessThan(p2, ivec2(0))) || any(greaterThan(p2, last)))
@@ -66,34 +62,22 @@ float alphaStochasticStep(ivec2 px, ivec2 axis, ivec2 last, float d, float off)
         float s1 = (alphaStochasticDepth(p1, last) - d) * float(side);
         float s2 = (alphaStochasticDepth(p2, last) - alphaStochasticDepth(p1, last)) * float(side);
         float bend = abs(s2 - s1);
-        if (bend <= 0.5 * max(abs(s1), abs(s2)) + 16.0 * ALPHA_ST_DEPTH_LSB)
+        if (bend <= 0.25 * abs(s1) + 4.0 * ALPHA_ST_DEPTH_LSB && bend < best)
         {
-            s_side[i] = s1;
-            ok[i] = true;
+            best = bend;
+            step = s1;
         }
     }
-    if (ok[0] && ok[1])
-    {
-        return off < 0.0 ? s_side[0] : s_side[1];
-    }
-    if (ok[0]) return s_side[0];
-    if (ok[1]) return s_side[1];
-    return 0.0;
+    return step;
 }
 
 void main()
 {
     ivec2 px = ivec2(gl_FragCoord.xy);
-    float d = texelFetch(depthMap, px, 0).r;
-    // the far plane (no opaque surface) stays where it is; skip the 8 neighbour fetches per sample
-    if (d >= 1.0)
-    {
-        gl_FragDepth = 1.0;
-        return;
-    }
     ivec2 last = textureSize(depthMap, 0) - ivec2(1);
-    vec2 off = gl_SamplePosition - vec2(0.5);
-    vec2 grad = vec2(alphaStochasticStep(px, ivec2(1, 0), last, d, off.x),
-                     alphaStochasticStep(px, ivec2(0, 1), last, d, off.y));
-    gl_FragDepth = clamp(d + dot(off, grad), 0.0, 1.0);
+    float d = texelFetch(depthMap, px, 0).r;
+    vec2 grad = vec2(alphaStochasticStep(px, ivec2(1, 0), last, d),
+                     alphaStochasticStep(px, ivec2(0, 1), last, d));
+    // the far plane (no opaque surface) stays where it is
+    gl_FragDepth = d >= 1.0 ? 1.0 : clamp(d + dot(gl_SamplePosition - vec2(0.5), grad), 0.0, 1.0);
 }

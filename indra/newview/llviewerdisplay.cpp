@@ -61,7 +61,6 @@
 #include "llscenemonitor.h"
 #include "llsdjson.h"
 #include "llselectmgr.h"
-#include "llskinpalettessbo.h"
 #include "llsky.h"
 #include "llspatialpartition.h"
 #include "llstartup.h"
@@ -887,16 +886,6 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             gPipeline.mVolumetricClouds.update();
             // </Vulkanstorm>
         }
-
-        // <Vulkanstorm> stage AT2-1: the physical atmosphere's block and tables follow this frame's sky (llatmosphereluts.h). The
-        // reflection probes, rendered after display(), reuse them; the hero probes (mirrors) rendered above, before this update, read
-        // the previous frame's
-        if (!gCubeSnapshot)
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Atmosphere Update");
-            gPipeline.updateAtmosphere();
-        }
-        // </Vulkanstorm>
 
         // *TODO: merge these two methods
         {
@@ -1748,7 +1737,6 @@ void swap()
     LL_PROFILE_GPU_ZONE("swap");
     if (gDisplaySwapBuffers)
     {
-        LLSkinPaletteSSBO::endFrame(); // <Vulkanstorm/> Stage 2a: fence skin SSBO slice & advance ring
         gViewerWindow->getWindow()->swapBuffers();
         LLVertexBuffer::topUpNamePool(); // <Vulkanstorm/> refill buffer names between frames, not inside one
     }

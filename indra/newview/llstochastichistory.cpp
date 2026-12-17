@@ -145,9 +145,25 @@ bool deviceSupported()
     {
         LL_INFOS_ONCE("Pipeline") << "The stochastic engine needs OpenGL 4.0; this device reports GL "
                                   << gGLManager.mGLVersion << ", GLSL " << gGLManager.mGLSLVersionMajor << "."
-                                  << gGLManager.mGLSLVersionMinor << ": stochastic transparency is off (sorted alpha is used)" << LL_ENDL;
+                                  << gGLManager.mGLSLVersionMinor << ": stochastic transparency is off (sorted alpha is used),"
+                                  << " and the Stochastic shadows' sun pass has no accumulation" << LL_ENDL;
     }
     return ok;
+}
+
+bool computeResolve()
+{
+    // The OpenGL viewer always runs the fragment resolve: an OpenGL compute dispatch and the
+    // glMemoryBarrier it needs between graphics passes stall the frame while the camera or avatar
+    // moves, and OpenGL has no async compute. The Stochastic shadows' compute resolve stays compiled
+    // for the Vulkan renderer; nothing in this viewer selects it (no setting, no environment variable).
+    static bool logged_default = false;   // main render thread, the pipeline's allocation
+    if (!logged_default && gGLManager.mGLVersion >= 3.99f)
+    {
+        logged_default = true;
+        LL_INFOS("Pipeline") << "Stochastic shadows: fragment resolve (every device; GL compute stalls the frame in motion)" << LL_ENDL;
+    }
+    return false;
 }
 
 bool acquireMasks()
@@ -253,6 +269,19 @@ LLStochasticHistory::~LLStochasticHistory()
     {
         LL_WARNS("Pipeline") << "Stochastic history destroyed while allocated (release() it with the GL context current)" << LL_ENDL;
     }
+}
+
+void LLStochasticHistory::bindWriteImage(U32 unit) const
+{
+    // shadowStochasticResolveC.glsl declares layout(rgba16f)
+    llassert(mFormat == GL_RGBA16F);
+    glBindImageTexture(unit, mTexture[1 - mState.index()], 0, GL_FALSE, 0, GL_WRITE_ONLY, mFormat);
+}
+
+void LLStochasticHistory::endComputeWrite(U32 unit) const
+{
+    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    glBindImageTexture(unit, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, mFormat);
 }
 
 void LLStochasticHistory::setCamera(const glm::mat4& modelview, const glm::mat4& projection)

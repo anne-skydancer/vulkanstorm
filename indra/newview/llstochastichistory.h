@@ -26,17 +26,20 @@
 
 class LLGLSLShader;
 
-// The stochastic engine of stochastic transparency (doc/oit/stochastic-transparency.md). Its GLSL half is
-// deferred/stochasticSampleF.glsl (the hash, the per-frame seed, the mask lookup in the table below) and
-// deferred/stochasticResolveUtilF.glsl (the temporal resolve); the producer adds its own stoch_current() and
-// main(). Its C++ half is this file: the transparency's S = 8 mask table (with the blue-noise tile), textures
-// counted in the viewer's texture memory, and LLStochasticHistory.
+// The stochastic engine is shared by the producers that sample stochastically and accumulate over
+// the frames: stochastic transparency (doc/oit/stochastic-transparency.md) and the Stochastic shadow
+// method (doc/shadows/shadow-method.md). Its GLSL half is deferred/stochasticSampleF.glsl (the hash,
+// the per-frame seed, the mask lookup in the table below: the transparency's) and
+// deferred/stochasticResolveUtilF.glsl (the temporal resolve, shared); a producer adds its own
+// stoch_current() and main(). The shadows' rays have their own noise; they take the history, the
+// reprojection and the clamp from here. Its C++ half is this file: the transparency's S = 8 mask table (with the
+// blue-noise tile), textures counted in the viewer's texture memory, and LLStochasticHistory.
 //
 // Main render thread only: everything here is made, used and freed by LLPipeline (the screen
 // buffer allocation and release, the alpha pool's passes, shiftObjects).
 namespace LLStochasticEngine
 {
-    // TRANSPARENCY_SAMPLES (8), SEEDS (2048), maskTable() and transparencyTable() are in
+    // SAMPLES (8: the shadows' rays), TRANSPARENCY_SAMPLES (8), SEEDS (2048), maskTable() and transparencyTable() are in
     // llstochasticstate.h (GL-free, unit tested)
 
     // The device runs stochastic transparency: GL 4.0 (gl_SampleMask, multisample textures) and GLSL 4.00.
@@ -44,10 +47,27 @@ namespace LLStochasticEngine
     // below it cannot (sorted alpha is used there: a capability gate, not a run-time fallback).
     bool deviceSupported();
 
-    // No run-time fallback (owner decision Q8, 2026-11-13): a stochastic method never switches to another
-    // one on failure. A failed target allocation or shader build is logged, the method stays, and the next
-    // natural point retries (LLPipeline::retryAlphaStochastic, the next shader reload). Only a device below
-    // GL 4.0 (deviceSupported() false) runs sorted alpha, by capability, as always.
+    // No run-time fallback (owner decision Q8, 2026-11-13, replacing the 2026-11-12 exception): a stochastic
+    // method never switches to another one on failure. A failed target allocation or shader build is logged,
+    // the selected method stays, and the next natural point retries (LLPipeline::retryAlphaStochastic, the
+    // next shader reload); meanwhile the pass that cannot run does no harm. Only a device below GL 4.0
+    // (deviceSupported() false) runs Legacy and sorted alpha, by capability, as always.
+    inline bool usable() { return deviceSupported(); }
+
+    // Which resolve the Stochastic shadows run: the fragment resolve on every device, never changed at run
+    // time. OpenGL compute dispatches, with the glMemoryBarrier they need between graphics passes, stall the
+    // frame while the camera or avatar moves, and OpenGL has no async compute; compute belongs in the Vulkan
+    // renderer. The shadows' compute resolve (GL 4.3, GLSL 4.30, entry points loaded) stays compiled but
+    // unused (nothing in this viewer selects it: no setting, no environment variable); it is kept for
+    // the Vulkan renderer. The transparency has no compute resolve (retired
+    // 2026-11-14: its grain-measuring resolve is three fragment passes). A shader set of the selected path that
+    // does not build is an error (logged, retried at the next shader reload); the other path is never taken in
+    // its place.
+    bool computeResolve();
+
+    // The image unit a compute resolve writes the history through: the shader declares binding = 0
+    // (shadowStochasticResolveC.glsl); image units are not texture units, LLTexUnit does not see them.
+    constexpr U32 RESOLVE_IMAGE_UNIT = 0;
 
     // The transparency's table (R32UI, SEEDS x (S + 1 + NOISE_ROWS), S = TRANSPARENCY_SAMPLES: the mask rows and the
     // blue-noise tile), made by the first producer to ask and freed with the last. False: it could not be made
@@ -76,12 +96,16 @@ namespace LLStochasticEngine
 // counter of the producer's seeds, and the rules that make the last frame's colour usable.
 // A producer owns one instance. The frame protocol, in the producer's passes:
 //   beginFrame(); the passes draw with seedFrame(); then, if temporal(), the resolve runs with
-//   readTexture() bound and setResolveUniforms() set, drawing into writeFramebuffer();
+//   readTexture() bound and setResolveUniforms() set: a compute resolve with bindWriteImage() bound, is
+//   dispatched, and endComputeWrite() follows it; a fragment resolve draws into writeFramebuffer();
 //   endFrame() makes the result the latest (latestTexture()).
+// The framebuffers exist only where the producer's resolve is a fragment pass (allocate(w, h, true)).
+// A device runs one kind of writer for the history. A producer that writes by rendering after compute
+// stores would also need GL_FRAMEBUFFER_BARRIER_BIT (framebuffer reads and writes after the stores).
 class LLStochasticHistory
 {
 public:
-    // format: GL_RGBA16F for the transparency. extra_format: GL_NONE, or the format of a second texture pair
+    // format: GL_RGBA16F for the transparency and the shadows. extra_format: GL_NONE, or the format of a second texture pair
     // written by the same fragment resolve into colour attachment 1 (GL_RG16F for the transparency). weight: this producer's
     // blend weight of the current frame.
     explicit LLStochasticHistory(GLenum format, F32 weight = 1.f / 8.f, GLenum extra_format = GL_NONE)
@@ -94,7 +118,7 @@ public:
 
     // Both textures (and the extra pair) and their framebuffers, counted in the texture memory. False: nothing is kept,
     // and the producer drops its accumulation (the transparency keeps its S = 8 samples).
-    // framebuffers: the producer's resolve is a fragment pass (writeFramebuffer()).
+    // framebuffers: the producer's resolve is a fragment pass (writeFramebuffer()); a compute resolve needs none.
     bool allocate(U32 width, U32 height, bool framebuffers = false);
     void release();                                         // freed, uncounted, invalid
     bool isAllocated() const { return mTexture[0] && mTexture[1]; }
@@ -114,8 +138,24 @@ public:
     U32  readTexture() const { return mTexture[mState.index()]; }          // the last frame's colour
     U32  readExtraTexture() const { return mExtraTexture[mState.index()]; }   // the extra format's, of the last frame (0: none)
 
+    // The compute resolve's write: bindWriteImage binds the texture that was not read as a write-only
+    // image at `unit` (the format is the shader's rgba16f; asserted); endComputeWrite follows the
+    // dispatch. Memory model (GL 4.3 section 7.12): imageStore writes are incoherent, no later command
+    // sees them until a barrier names the access that reads them:
+    //  - GL_TEXTURE_FETCH_BARRIER_BIT: texture fetches after the barrier see the stores, namely the
+    //    composite of this frame and the next frame's resolve (it reads this result as its history).
+    //  - GL_SHADER_IMAGE_ACCESS_BARRIER_BIT: image stores after the barrier wait for the accesses before
+    //    it, texture fetches included (write after read). The two textures alternate, so the texture
+    //    stored now is stored again two frames later, after this frame's composite and the next frame's
+    //    resolve fetched it; the next frame's barrier lies between those fetches and that store.
+    // Nothing else reads the history after the dispatch (no framebuffer, buffer or texture-update
+    // access); the dispatch's own reads of the accumulation and depth, written by rendering into a
+    // framebuffer, are ordered by the GL without a barrier (only image stores, atomics and storage
+    // buffers are incoherent).
     U32  writeFramebuffer() const { return mFramebuffer[1 - mState.index()]; }   // the fragment resolve's target
 
+    void bindWriteImage(U32 unit = LLStochasticEngine::RESOLVE_IMAGE_UNIT) const;
+    void endComputeWrite(U32 unit = LLStochasticEngine::RESOLVE_IMAGE_UNIT) const;
     U32  latestTexture() const { return mTexture[mState.index()]; }        // after endFrame: this frame's, the composite's input
     U32  latestExtraTexture() const { return mExtraTexture[mState.index()]; }  // after endFrame: this frame's extra
 

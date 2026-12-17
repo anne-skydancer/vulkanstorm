@@ -129,6 +129,7 @@
 #include "llfloaternotificationstabbed.h"   // <FS:SimonLsAlt/> FIRE-35118 - Add idle() processing to delete notifications
 
 #include "llspellcheck.h"
+#include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llscenemonitor.h"
 #include "llavatarrenderinfoaccountant.h"
 #include "lllocalbitmaps.h"
@@ -618,8 +619,11 @@ static void settings_to_globals()
 {
     LLSurface::setTextureSize(gSavedSettings.getU32("RegionTextureSize"));
 
-    // <Vulkanstorm> Stage 2d: OpenGL 4.6 Core is the hard baseline on Windows and Linux.
+#if LL_DARWIN
     LLRender::sGLCoreProfile = true;
+#else
+    LLRender::sGLCoreProfile = gSavedSettings.getBOOL("RenderGLContextCoreProfile");
+#endif
     LLRender::sNsightDebugSupport = gSavedSettings.getBOOL("RenderNsightDebugSupport");
     LLImageGL::sGlobalUseAnisotropic    = gSavedSettings.getBOOL("RenderAnisotropic");
     LLImageGL::sCompressTextures        = gSavedSettings.getBOOL("RenderCompressTextures");
@@ -3272,6 +3276,44 @@ bool LLAppViewer::initConfiguration()
     // <FS:AO> Re-read user settings again. This is a Firestorm hack to get user settings to override modes
     //Todo, find a cleaner way of doing this via the various set_default arguments.
     loadSettingsFromDirectory("User");
+
+    // <Vulkanstorm> shadow method: once per install, an existing install's soft shadows checkbox
+    // (RenderShadowPCSS) becomes the shadow method, and the retired PCSS method and light size setting move
+    // to Stochastic and RenderShadowLightSize; before the command line and window creation
+    {
+        const LLShadowMethod::Migration migration = LLShadowMethod::migrateOnStartup(
+            gSavedSettings.getBOOL("RenderShadowMethodMigrated"), mIsFirstRun, gSavedSettings.getBOOL("RenderShadowPCSS"));
+        if (migration.setMethod)
+        {
+            gSavedSettings.setU32("RenderShadowMethod", migration.method);
+        }
+        if (migration.markMigrated)
+        {
+            gSavedSettings.setBOOL("RenderShadowMethodMigrated", true);
+        }
+        // PCSS (1) is removed: a stored 1, or any value that is no method, becomes Stochastic
+        const U32 stored_method = gSavedSettings.getU32("RenderShadowMethod");
+        if (LLShadowMethod::sanitize(stored_method) != stored_method)
+        {
+            gSavedSettings.setU32("RenderShadowMethod", LLShadowMethod::sanitize(stored_method));
+        }
+        // RenderShadowPCSSLightSize is now RenderShadowLightSize
+        LLControlVariable* old_size = gSavedSettings.getControl("RenderShadowPCSSLightSize");
+        LLControlVariable* new_size = gSavedSettings.getControl("RenderShadowLightSize");
+        if (old_size && new_size)
+        {
+            const LLShadowMethod::LightSizeMigration size_migration = LLShadowMethod::migrateLightSize(old_size->isDefault(), new_size->isDefault());
+            if (size_migration.copyToNew)
+            {
+                gSavedSettings.setF32("RenderShadowLightSize", gSavedSettings.getF32("RenderShadowPCSSLightSize"));
+            }
+            if (size_migration.resetOld)
+            {
+                old_size->resetToDefault();
+            }
+        }
+    }
+    // </Vulkanstorm>
 
     // <FS:Ansariel> Debug setting to disable log throttle
     nd::logging::setThrottleEnabled(gSavedSettings.getBOOL("FSEnableLogThrottle"));

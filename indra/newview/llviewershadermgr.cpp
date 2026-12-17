@@ -30,7 +30,9 @@
 #include <boost/lexical_cast.hpp>
 
 #include "llfeaturemanager.h"
+#include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
+#include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
 #include <algorithm>
@@ -155,6 +157,8 @@ LLGLSLShader            gAlphaStochasticExpandProgram;
 LLGLSLShader            gAlphaStochasticCompositeProgram;
 LLGLSLShader            gAlphaStochasticResolveProgram;
 LLGLSLShader            gAlphaStochasticCurrentProgram;
+LLGLSLShader            gShadowStochasticResolveProgram;   // <Vulkanstorm/> Stochastic shadows
+LLGLSLShader            gShadowStochasticComposeProgram;   // <Vulkanstorm/> Stochastic shadows
 bool                    gAlphaStochasticShadersReady = false;
 // </Vulkanstorm>
 
@@ -227,8 +231,6 @@ LLGLSLShader            gExposureProgram;
 LLGLSLShader            gExposureProgramNoFade;
 LLGLSLShader            gLuminanceProgram;
 LLGLSLShader            gCloudShadowMapProgram; // <Vulkanstorm/> stage L2
-LLGLSLShader            gAtmosphereTableProgram[ATMOSPHERE_TABLE_PASSES]; // <Vulkanstorm/> stage AT2-1
-LLGLSLShader            gSkyFilterProgram[SKY_FILTER_PASSES]; // <Vulkanstorm/> stage AT2-1
 // <Vulkanstorm> stage L7: the volumetric clouds
 LLGLSLShader            gCloudsVolWeatherProgram;
 LLGLSLShader            gCloudsVolTraceProgram;
@@ -305,6 +307,16 @@ static const std::string ALPHA_STOCHASTIC_HELPER = "deferred/alphaStochasticF.gl
 static const std::string STOCH_SAMPLE_HELPER = STOCH_SAMPLE_OBJECT;     // the engine's sampling, under it
 static const std::string STOCH_RESOLVE_HELPER = STOCH_RESOLVE_OBJECT;   // the engine's resolve, for the fragment path
 
+static bool stochastic_transparency_shaders();
+static bool use_stochastic_shadows();
+
+// The Stochastic shadow method's temporal resolve, a fragment pass: the method is selected and the
+// engine runs on this device (the history is the engine's).
+static bool stochastic_shadow_resolve_shaders()
+{
+    return use_stochastic_shadows() && LLStochasticEngine::deviceSupported();
+}
+
 static bool stochastic_transparency_shaders()
 {
 #if LL_WINDOWS || LL_LINUX
@@ -363,6 +375,8 @@ static void sync_stochastic_variant(LLGLSLShader& shader)
 
 static void unload_stochastic_shaders()
 {
+    gShadowStochasticResolveProgram.unload();
+    gShadowStochasticComposeProgram.unload();
     gAlphaStochasticShadersReady = false;
     for (LLGLSLShader* shader : { &gDeferredAlphaStochasticProgram[0], &gDeferredAlphaStochasticProgram[1],
                                   &gDeferredFullbrightAlphaMaskAlphaStochasticProgram[0],
@@ -386,6 +400,20 @@ static void unload_stochastic_shaders()
     {
         variant.mStochasticVariant = nullptr;
     }
+}
+// </Vulkanstorm>
+
+// <Vulkanstorm> shadow method Stochastic (2): whether the shader set is built for it
+static bool use_stochastic_shadows()
+{
+    return LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"), LLStochasticEngine::usable()) == LLShadowMethod::STOCHASTIC && gSavedSettings.getS32("RenderShadowDetail") > 0;
+}
+
+// the projector shadow pool shades the projectors in their own programs (spotLightF.glsl, PROJECTOR_SHADOW_POOL);
+// the same test as LLProjectorShadows::wanted() (a detail below "sun and projectors" has no projector shadows)
+static bool use_projector_shadow_pool()
+{
+    return use_stochastic_shadows() && gSavedSettings.getS32("RenderShadowDetail") > 1;
 }
 // </Vulkanstorm>
 
@@ -671,10 +699,33 @@ S32 LLViewerShaderMgr::getShaderLevel(S32 type)
 // binary under the same program name. Fold a digest of every file under app_settings/shaders
 // (relative path + bytes, in sorted order) into the cache version: any shader change purges
 // the cache once, release builds are unaffected (their version changes anyway).
+// <Vulkanstorm> S2: the defines of the method-neutral shadow block (SHADOW_COMMON in shadowUtil.glsl): the
+// switch and every constant the block reads, taken from llshadowcascadefit.h, the one source. Any
+// shadow method calls this for the shadowUtil.glsl build it wants the block in (Stochastic now, Legacy
+// later); the shader cache version hashes the same list.
+static void addShadowCommonDefines(std::map<std::string, std::string>& attribs)
+{
+    attribs["SHADOW_COMMON"] = "1";
+    attribs["SHADOW_FOOTPRINT_M"] = llformat("%.4f", LLShadowCascadeFit::SHADOW_FOOTPRINT_M);
+    attribs["SHADOW_BIAS_TEXELS"] = llformat("%.4f", LLShadowCascadeFit::SHADOW_BIAS_TEXELS);
+    attribs["SHADOW_NORMAL_OFFSET_TEXELS"] = llformat("%.4f", LLShadowCascadeFit::SHADOW_NORMAL_OFFSET_TEXELS);
+    attribs["SHADOW_PLANE_BIAS_MAX_TEXELS"] = llformat("%.4f", LLShadowCascadeFit::SHADOW_PLANE_BIAS_MAX_TEXELS);
+    attribs["SHADOW_GRAD_MAX"] = llformat("%.1f", LLShadowCascadeFit::SHADOW_GRAD_MAX);
+}
+// </Vulkanstorm>
+
 static LLUUID shader_source_digest()
 {
     namespace fs = std::filesystem;
     HBXXH128 hash_obj;
+    {   // <Vulkanstorm> S2: constants that reach the shaders as defines are part of their text
+        std::map<std::string, std::string> shadow_defines;
+        addShadowCommonDefines(shadow_defines);
+        for (const auto& define : shadow_defines)
+        {
+            hash_obj.update(define.first + "=" + define.second + ";");
+        }
+    }
     const std::string root_utf8 = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "shaders");
 #if LL_WINDOWS
     const fs::path root(ll_convert_string_to_wide(root_utf8));
@@ -1030,6 +1081,19 @@ std::string LLViewerShaderMgr::loadBasicShaders()
         attribs["HERO_PROBES"] = "1";
     }
 
+    // <Vulkanstorm> every shadow method but Legacy multiplies N.L by the shadow (sunShadowedDiffuse
+    // in deferredUtil.glsl); Legacy leaves it undefined and keeps min()
+    if (LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"), LLStochasticEngine::usable()) != LLShadowMethod::LEGACY)
+    {
+        attribs["SHADOW_NL_MULTIPLY"] = "1";
+    }
+    // </Vulkanstorm>
+
+    // <Vulkanstorm> shadow method Stochastic (RenderShadowMethod 2): every program that links a shadow util takes the
+    // Stochastic one, which the program binary cache cannot tell from the defines; the hash takes it
+    LLGLSLShader::sShadowUtilVariant = use_stochastic_shadows() ? 1 : 0;
+    // </Vulkanstorm>
+
     { // PBR terrain
         const S32 mapping = clamp_terrain_mapping(gSavedSettings.getS32("RenderTerrainPBRPlanarSampleCount"));
         attribs["TERRAIN_PLANAR_TEXTURE_SAMPLE_COUNT"] = llformat("%d", mapping);
@@ -1076,7 +1140,10 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/deferredUtil.glsl",                    1) );
     index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/gbufferUtil.glsl",                    1) );
     index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/globalF.glsl",                          1));
-    index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/shadowUtil.glsl",                      1) );
+    if (!use_stochastic_shadows())   // <Vulkanstorm/> the Stochastic method links its own util (below)
+    {
+        index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/shadowUtil.glsl",                      1) );
+    }
     index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/aoUtil.glsl",                          1) );
     index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/pbrterrainUtilF.glsl",                 1) );
     index_channels.push_back(-1);    shaders.push_back( make_pair( "deferred/tonemapUtilF.glsl",                    1) );
@@ -1101,11 +1168,15 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     // without them the variants are not built, the method is not ready (logged) and the blended
     // faces are not drawn until a shader reload builds them (a broken shader set, never another
     // method); the viewer starts either way. The engine's resolve object is the fragment resolve's: it is
-    // attached to the transparency's temporal resolve and composite programs.
+    // attached to the transparency's temporal resolve and composite programs and to the Stochastic shadows' fragment resolve (whose compute resolve, kept for the Vulkan renderer, compiles its own objects).
     for (const std::string* helper : { &STOCH_SAMPLE_HELPER, &STOCH_RESOLVE_HELPER, &ALPHA_STOCHASTIC_HELPER })
     {
         mFragmentShaderObjects.erase(*helper);
-        if (stochastic_transparency_shaders())
+        // the fragment resolve (GL 4.0 to 4.2) attaches the engine's resolve object; the compute resolve compiles it as a compute object
+        const bool shadow_fragment_resolve = stochastic_shadow_resolve_shaders() && !LLStochasticEngine::computeResolve();
+        const bool needed = helper == &STOCH_RESOLVE_HELPER ? stochastic_transparency_shaders() || shadow_fragment_resolve
+                                                            : stochastic_transparency_shaders();
+        if (needed)
         {
             S32 level = 1;
             if (loadShaderFile(*helper, level, GL_FRAGMENT_SHADER, &attribs, -1) == 0)
@@ -1114,6 +1185,47 @@ std::string LLViewerShaderMgr::loadBasicShaders()
                 LL_WARNS("Shader") << "Stochastic engine object " << *helper << " failed to build"
                                    << "; stochastic transparency does not run until it builds" << LL_ENDL;
             }
+        }
+    }
+    // </Vulkanstorm>
+
+    // <Vulkanstorm> Stochastic: its own shadow util replaces shadowUtil.glsl for every program that
+    // links one (LLShaderMgr::attachShaderFeatures attaches it by name), with the method-neutral block
+    // of shadowUtil.glsl built alone next to it (SHADOW_COMMON_ONLY): once for the programs that read
+    // the depth buffer (the deferred sun programs) and once for the others (SHADOW_COMMON_NO_DEPTH,
+    // which takes the shading normal as the receiver plane and needs no getPosition). A session holds
+    // one method's programs only, since a method change reloads every shader. Not built otherwise.
+    mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_UTIL);
+    mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_KEY);
+    mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_DEPTH_KEY);
+    if (use_stochastic_shadows())
+    {
+        std::map<std::string, std::string> common_attribs = attribs;
+        addShadowCommonDefines(common_attribs);
+        const std::string util = "deferred/shadowUtil.glsl";
+        S32 level = 1;
+        std::map<std::string, std::string> depth_attribs = common_attribs;
+        depth_attribs["SHADOW_COMMON_ONLY"] = "1";
+        const GLuint with_depth = loadShaderFile(util, level, GL_FRAGMENT_SHADER, &depth_attribs, -1);
+        std::map<std::string, std::string> no_depth_attribs = depth_attribs;
+        no_depth_attribs["SHADOW_COMMON_NO_DEPTH"] = "1";
+        const GLuint no_depth = with_depth ? loadShaderFile(util, level, GL_FRAGMENT_SHADER, &no_depth_attribs, -1) : 0;
+        mFragmentShaderObjects.erase(util);   // the stock util is not part of this method's shader set
+        if (with_depth == 0 || no_depth == 0)
+        {
+            if (with_depth)
+            {
+                glDeleteShader(with_depth);
+            }
+            LL_WARNS("Shader") << "Failed to load fragment shader " << util << " with SHADOW_COMMON_ONLY" << LL_ENDL;
+            return util;
+        }
+        mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_DEPTH_KEY] = with_depth;
+        mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_KEY] = no_depth;
+        if (loadShaderFile(STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1) == 0)
+        {
+            LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << LL_ENDL;
+            return STOCHASTIC_SHADOW_UTIL;
         }
     }
     // </Vulkanstorm>
@@ -1330,8 +1442,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredSkinnedShadowAlphaMaskProgram.unload();
         gDeferredShadowGLTFAlphaMaskProgram.unload();
         gDeferredSkinnedShadowGLTFAlphaMaskProgram.unload();
-        gDeferredShadowGLTFAlphaBlendProgram.unload();
-        gDeferredSkinnedShadowGLTFAlphaBlendProgram.unload();
         gDeferredShadowFullbrightAlphaMaskProgram.unload();
         gDeferredSkinnedShadowFullbrightAlphaMaskProgram.unload();
         gDeferredAvatarShadowProgram.unload();
@@ -1358,16 +1468,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gExposureProgramNoFade.unload();
         gLuminanceProgram.unload();
         gCloudShadowMapProgram.unload(); // <Vulkanstorm/>
-        // <Vulkanstorm> AT2-1
-        for (LLGLSLShader& program : gAtmosphereTableProgram)
-        {
-            program.unload();
-        }
-        for (LLGLSLShader& program : gSkyFilterProgram)
-        {
-            program.unload();
-        }
-        // </Vulkanstorm>
         // <Vulkanstorm> stage L7
         gCloudsVolWeatherProgram.unload();
         gCloudsVolTraceProgram.unload();
@@ -1938,6 +2038,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredSpotLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
 
         add_common_permutations(&gDeferredSpotLightProgram);
+        if (use_projector_shadow_pool()) // <Vulkanstorm/>
+        {
+            gDeferredSpotLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
+        }
 
         success = gDeferredSpotLightProgram.createShader();
         llassert(success);
@@ -1959,6 +2063,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredMultiSpotLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
 
         add_common_permutations(&gDeferredMultiSpotLightProgram);
+        if (use_projector_shadow_pool()) // <Vulkanstorm/>
+        {
+            gDeferredMultiSpotLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
+        }
 
         success = gDeferredMultiSpotLightProgram.createShader();
         llassert(success);
@@ -1989,6 +2097,12 @@ bool LLViewerShaderMgr::loadShadersDeferred()
 
         add_common_permutations(&gDeferredSunProgram);
 
+        if (use_stochastic_shadows())
+        {   // <Vulkanstorm> the sun programs read the depth buffer for the receiver plane
+            gDeferredSunProgram.addPermutation("STOCHASTIC_SHADOW_SUN", "1");
+        }
+        // </Vulkanstorm>
+
         success = gDeferredSunProgram.createShader();
         llassert(success);
     }
@@ -2005,6 +2119,13 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredSunProbeProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
 
         add_common_permutations(&gDeferredSunProbeProgram);
+
+        // <Vulkanstorm> Stochastic: the probe pass reads the depth buffer as well
+        if (use_stochastic_shadows())
+        {
+            gDeferredSunProbeProgram.addPermutation("STOCHASTIC_SHADOW_SUN", "1");
+        }
+        // </Vulkanstorm>
 
         success = gDeferredSunProbeProgram.createShader();
         llassert(success);
@@ -2408,9 +2529,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         add_common_permutations(&gDeferredSoftenProgram);
         gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("deferred/softenLightV.glsl", GL_VERTEX_SHADER));
         gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("deferred/softenLightF.glsl", GL_FRAGMENT_SHADER));
-        // <Vulkanstorm> stage AT2-2: real night sky evaluated in float in the lighting pass with T extinction
-        gDeferredSoftenProgram.mShaderFiles.push_back(make_pair("windlight/nightSkyF.glsl", GL_FRAGMENT_SHADER));
-        // </Vulkanstorm>
 
         gDeferredSoftenProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
 
@@ -2536,6 +2654,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredShadowFullbrightAlphaMaskProgram.clearPermutations();
         gDeferredShadowFullbrightAlphaMaskProgram.addPermutation("DEPTH_CLAMP", "1");
         gDeferredShadowFullbrightAlphaMaskProgram.addPermutation("IS_FULLBRIGHT", "1");
+        if (use_stochastic_shadows())
+        {   // <Vulkanstorm/> dither in place of the column stipple
+            gDeferredShadowFullbrightAlphaMaskProgram.addPermutation("STOCHASTIC_SHADOW_ALPHA", "1");
+        }
 
         add_common_permutations(&gDeferredShadowFullbrightAlphaMaskProgram);
 
@@ -2553,6 +2675,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredShadowAlphaMaskProgram.mShaderFiles.clear();
         gDeferredShadowAlphaMaskProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaMaskV.glsl", GL_VERTEX_SHADER));
         gDeferredShadowAlphaMaskProgram.mShaderFiles.push_back(make_pair("deferred/shadowAlphaMaskF.glsl", GL_FRAGMENT_SHADER));
+        if (use_stochastic_shadows())
+        {   // <Vulkanstorm/> dither in place of the column stipple
+            gDeferredShadowAlphaMaskProgram.addPermutation("STOCHASTIC_SHADOW_ALPHA", "1");
+        }
         gDeferredShadowAlphaMaskProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         success = make_rigged_variant(gDeferredShadowAlphaMaskProgram, gDeferredSkinnedShadowAlphaMaskProgram);
         success = success && gDeferredShadowAlphaMaskProgram.createShader();
@@ -2584,6 +2710,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredShadowGLTFAlphaBlendProgram.mShaderFiles.push_back(make_pair("deferred/pbrShadowAlphaBlendF.glsl", GL_FRAGMENT_SHADER));
         gDeferredShadowGLTFAlphaBlendProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         gDeferredShadowGLTFAlphaBlendProgram.clearPermutations();
+        if (use_stochastic_shadows())
+        {   // <Vulkanstorm/> dither in place of the column stipple
+            gDeferredShadowGLTFAlphaBlendProgram.addPermutation("STOCHASTIC_SHADOW_ALPHA", "1");
+        }
 
         add_common_permutations(&gDeferredShadowGLTFAlphaBlendProgram);
 
@@ -2613,6 +2743,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredAvatarAlphaShadowProgram.mShaderFiles.push_back(make_pair("deferred/avatarAlphaShadowV.glsl", GL_VERTEX_SHADER));
         gDeferredAvatarAlphaShadowProgram.mShaderFiles.push_back(make_pair("deferred/avatarAlphaShadowF.glsl", GL_FRAGMENT_SHADER));
         gDeferredAvatarAlphaShadowProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        if (use_stochastic_shadows())
+        {   // <Vulkanstorm/> dither in place of the column stipple
+            gDeferredAvatarAlphaShadowProgram.addPermutation("STOCHASTIC_SHADOW_ALPHA", "1");
+        }
         success = gDeferredAvatarAlphaShadowProgram.createShader();
         llassert(success);
     }
@@ -2624,6 +2758,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredAvatarAlphaMaskShadowProgram.mShaderFiles.push_back(make_pair("deferred/avatarAlphaShadowV.glsl", GL_VERTEX_SHADER));
         gDeferredAvatarAlphaMaskShadowProgram.mShaderFiles.push_back(make_pair("deferred/avatarAlphaMaskShadowF.glsl", GL_FRAGMENT_SHADER));
         gDeferredAvatarAlphaMaskShadowProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+        if (use_stochastic_shadows())
+        {   // <Vulkanstorm/> dither in place of the column stipple
+            gDeferredAvatarAlphaMaskShadowProgram.addPermutation("STOCHASTIC_SHADOW_ALPHA", "1");
+        }
         success = gDeferredAvatarAlphaMaskShadowProgram.createShader();
         llassert(success);
     }
@@ -2752,62 +2890,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         }
         // </Vulkanstorm>
     }
-
-    // <Vulkanstorm> stage AT2-1: the physical atmosphere's table passes and the EEP filter's (llatmosphereluts.cpp). Each is one fragment
-    // pass over a full-screen triangle; the pass is a permutation of one file, and the tables' sizes are defines from LLAtmosphereLUTs (the
-    // targets are allocated with the same constants). The table passes read the `Atmosphere` uniform block (atmosphereCommonF.glsl, linked
-    // as its own unit); the filter's passes get the dome's uniforms from LLAtmosphereLUTs (the values its key is formed from), not from a
-    // shader group. Nothing draws with the tables yet: a pass that fails to load only leaves them unbuilt (logged), and the viewer runs as
-    // before.
-    if (success)
-    {
-        using LUTs = LLAtmosphereLUTs;
-        const std::map<std::string, std::string> table_sizes = {
-            { "AT_T_W", std::to_string(LUTs::TRANS_W) }, { "AT_T_H", std::to_string(LUTs::TRANS_H) },
-            { "AT_MS_W", std::to_string(LUTs::MS_W) }, { "AT_MS_H", std::to_string(LUTs::MS_H) },
-            { "AT_E_W", std::to_string(LUTs::E_W) }, { "AT_E_H", std::to_string(LUTs::E_H) },
-            { "AT_DIRS", std::to_string(LUTs::DIRS) },
-            { "AT_SKY_W", std::to_string(LUTs::SKY_W) }, { "AT_SKY_H", std::to_string(LUTs::SKY_H) } };
-        static const char* table_names[ATMOSPHERE_TABLE_PASSES] = { "Atmosphere Transmittance Table", "Atmosphere Multiple Scattering Split",
-            "Atmosphere Multiple Scattering Table", "Atmosphere Sky Irradiance Split", "Atmosphere Sky Irradiance Table", "Atmosphere Sky View" };
-        for (int i = 0; i < ATMOSPHERE_TABLE_PASSES; ++i)
-        {
-            LLGLSLShader& program = gAtmosphereTableProgram[i];
-            program.mName = table_names[i];
-            program.mShaderFiles.clear();
-            program.clearPermutations();
-            program.addPermutation("AT_PASS", std::to_string(i + 1));
-            program.addPermutations(table_sizes);
-            program.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
-            program.mShaderFiles.push_back(make_pair("windlight/atmosphereCommonF.glsl", GL_FRAGMENT_SHADER));
-            program.mShaderFiles.push_back(make_pair("windlight/atmosphereTablesF.glsl", GL_FRAGMENT_SHADER));
-            program.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-            if (!program.createShader())
-            {
-                LL_WARNS("ShaderLoading") << program.mName << " failed to load: the atmosphere's tables are not built" << LL_ENDL;
-            }
-        }
-        static const char* filter_names[SKY_FILTER_PASSES] = { "Sky Filter Tables", "Sky Cast Light Rows", "Sky Cast Light" };
-        for (int i = 0; i < SKY_FILTER_PASSES; ++i)
-        {
-            LLGLSLShader& program = gSkyFilterProgram[i];
-            program.mName = filter_names[i];
-            program.mShaderFiles.clear();
-            program.clearPermutations();
-            program.addPermutation("SF_PASS", std::to_string(i + 1));
-            program.addPermutation("SF_SKY_W", std::to_string(LUTs::SKY_W));
-            program.addPermutation("SF_SKY_H", std::to_string(LUTs::SKY_H));
-            program.mFeatures.hasSrgb = true;
-            program.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
-            program.mShaderFiles.push_back(make_pair("windlight/skyFilterF.glsl", GL_FRAGMENT_SHADER));
-            program.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-            if (!program.createShader())
-            {
-                LL_WARNS("ShaderLoading") << program.mName << " failed to load: the sky filter's tables are not built" << LL_ENDL;
-            }
-        }
-    }
-    // </Vulkanstorm>
 
     if (success)
     {
@@ -3507,6 +3589,51 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     else
     {
         gAlphaStochasticShadersReady = false;
+    }
+    // </Vulkanstorm>
+
+    // <Vulkanstorm> The Stochastic shadow method's temporal resolve and the light map made of it. A build
+    // failure leaves the sun pass without accumulation (8 rays per frame, logged); the method stays.
+    if (success && stochastic_shadow_resolve_shaders())
+    {
+        gShadowStochasticResolveProgram.mName = "Shadow Stochastic Temporal Resolve";
+        // the engine decides once which resolve runs (LLStochasticEngine::computeResolve: always the fragment one in the OpenGL viewer), as for the transparency;
+        // both run the same resolve source (shadowStochasticResolveUtilF.glsl) with the engine's
+        const bool compute = LLStochasticEngine::computeResolve();
+        gShadowStochasticResolveProgram.mFeatures.attachNothing = compute;   // no fragment helpers in a compute link
+        gShadowStochasticResolveProgram.mShaderFiles.clear();
+        gShadowStochasticResolveProgram.clearPermutations();
+        if (compute)
+        {
+            gShadowStochasticResolveProgram.mShaderFiles.push_back(make_pair("deferred/shadowStochasticResolveC.glsl", GL_COMPUTE_SHADER));
+            gShadowStochasticResolveProgram.mShaderFiles.push_back(make_pair("deferred/shadowStochasticResolveUtilF.glsl", GL_COMPUTE_SHADER));
+            gShadowStochasticResolveProgram.mShaderFiles.push_back(make_pair("deferred/stochasticResolveUtilF.glsl", GL_COMPUTE_SHADER));
+        }
+        else
+        {
+            gShadowStochasticResolveProgram.addPermutation("STOCH_RESOLVE", "1"); // the engine's resolve object
+            gShadowStochasticResolveProgram.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
+            gShadowStochasticResolveProgram.mShaderFiles.push_back(make_pair("deferred/shadowStochasticResolveF.glsl", GL_FRAGMENT_SHADER));
+            gShadowStochasticResolveProgram.mShaderFiles.push_back(make_pair("deferred/shadowStochasticResolveUtilF.glsl", GL_FRAGMENT_SHADER));
+        }
+        gShadowStochasticResolveProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+
+        gShadowStochasticComposeProgram.mName = "Shadow Stochastic Light Map";
+        gShadowStochasticComposeProgram.mShaderFiles.clear();
+        gShadowStochasticComposeProgram.clearPermutations();
+        gShadowStochasticComposeProgram.mShaderFiles.push_back(make_pair("deferred/postDeferredNoTCV.glsl", GL_VERTEX_SHADER));
+        gShadowStochasticComposeProgram.mShaderFiles.push_back(make_pair("deferred/shadowStochasticComposeF.glsl", GL_FRAGMENT_SHADER));
+        gShadowStochasticComposeProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+
+        if ((!compute && !mFragmentShaderObjects.count(STOCH_RESOLVE_HELPER)) || !gShadowStochasticResolveProgram.createShader() ||
+            !gShadowStochasticComposeProgram.createShader())
+        {
+            LL_WARNS("Shader") << "Stochastic shadows: the temporal resolve (" << (compute ? "compute" : "fragment") << ") failed to build; the sun pass keeps its 8 rays per frame "
+                                  "without accumulation (the next shader reload tries again)" << LL_ENDL;
+            gShadowStochasticResolveProgram.unload();
+            gShadowStochasticComposeProgram.unload();
+            // owner decision Q8, 2026-11-13: the method stays Stochastic (no switch to Legacy shadows)
+        }
     }
     // </Vulkanstorm>
 

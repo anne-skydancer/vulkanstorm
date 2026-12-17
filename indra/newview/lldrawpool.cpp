@@ -53,7 +53,6 @@
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "llviewershadermgr.h"
-#include "llskinpalettessbo.h"
 
 S32 LLDrawPool::sNumDrawPools = 0;
 
@@ -455,82 +454,13 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
-
-    if (!LLVertexBuffer::supportsMultiDrawIndirect())
-    {
-        for (LLCullResult::drawinfo_iterator i = begin; i != end; )
-        {
-            LLDrawInfo* pparams = *i;
-            LLCullResult::increment_iterator(i, end);
-
-            pushUntexturedBatch(*pparams);
-        }
-        return;
-    }
-
-    // <Vulkanstorm> Coalesce consecutive untextured draws sharing (mVertexBuffer, mModelMatrix) into MDI
-    thread_local std::vector<LLVertexBuffer::DrawElementsIndirectCommand> cmds;
-    cmds.clear();
-
-    LLVertexBuffer* run_vb = nullptr;
-    const LLMatrix4* run_matrix = nullptr;
-    U32 first_start = 0;
-    U32 first_end = 0;
-
-    auto flush_run = [&]()
-    {
-        if (cmds.empty())
-        {
-            return;
-        }
-        applyModelMatrix(run_matrix);
-        run_vb->setBuffer();
-        if (cmds.size() == 1)
-        {
-            run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
-        }
-        else
-        {
-            run_vb->multiDrawElementsIndirect(LLRender::TRIANGLES, cmds.data(), (U32)cmds.size());
-        }
-        cmds.clear();
-        run_vb = nullptr;
-    };
-
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LLDrawInfo* pparams = *i;
         LLCullResult::increment_iterator(i, end);
 
-        if (!pparams->mCount)
-        {
-            continue;
-        }
-        if (pparams->mVertexBuffer == nullptr)
-        {
-            LL_WARNS_ONCE() << "LLRenderPass::pushUntexturedBatches: params.mVertexBuffer is nullptr. drawRange skipped." << LL_ENDL;
-            continue;
-        }
-
-        LLVertexBuffer* vb = pparams->mVertexBuffer.get();
-        if (run_vb != nullptr && (vb != run_vb || pparams->mModelMatrix != run_matrix))
-        {
-            flush_run();
-        }
-
-        if (cmds.empty())
-        {
-            run_vb = vb;
-            run_matrix = pparams->mModelMatrix;
-            first_start = pparams->mStart;
-            first_end = pparams->mEnd;
-        }
-
-        cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
+        pushUntexturedBatch(*pparams);
     }
-
-    flush_run();
-    // </Vulkanstorm>
 }
 
 void LLRenderPass::pushRiggedBatches(U32 type, bool texture, bool batch_textures)
@@ -569,98 +499,16 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
     bool skipLastSkin = false;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
-
-    if (!LLVertexBuffer::supportsMultiDrawIndirect())
-    {
-        for (LLCullResult::drawinfo_iterator i = begin; i != end; )
-        {
-            LLDrawInfo* pparams = *i;
-            LLCullResult::increment_iterator(i, end);
-
-            if (uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
-            {
-                pushUntexturedBatch(*pparams);
-            }
-        }
-        return;
-    }
-
-    // <Vulkanstorm> Coalesce consecutive untextured rigged draws sharing (mVertexBuffer, mModelMatrix, mAvatar, skinHash) into MDI
-    thread_local std::vector<LLVertexBuffer::DrawElementsIndirectCommand> cmds;
-    cmds.clear();
-
-    LLVertexBuffer* run_vb = nullptr;
-    const LLMatrix4* run_matrix = nullptr;
-    const LLVOAvatar* run_avatar = nullptr;
-    U64 run_mesh_id = 0;
-    U32 first_start = 0;
-    U32 first_end = 0;
-
-    auto flush_run = [&]()
-    {
-        if (cmds.empty())
-        {
-            return;
-        }
-        applyModelMatrix(run_matrix);
-        run_vb->setBuffer();
-        if (cmds.size() == 1)
-        {
-            run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
-        }
-        else
-        {
-            run_vb->multiDrawElementsIndirect(LLRender::TRIANGLES, cmds.data(), (U32)cmds.size());
-        }
-        cmds.clear();
-        run_vb = nullptr;
-    };
-
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LLDrawInfo* pparams = *i;
         LLCullResult::increment_iterator(i, end);
 
-        if (!pparams->mCount)
-        {
-            continue;
-        }
-        if (pparams->mVertexBuffer == nullptr)
-        {
-            LL_WARNS_ONCE() << "LLRenderPass::pushUntexturedRiggedBatches: params.mVertexBuffer is nullptr. drawRange skipped." << LL_ENDL;
-            continue;
-        }
-
-        const U64 mesh_id = pparams->mSkinInfo ? pparams->mSkinInfo->mHash : 0;
-        LLVertexBuffer* vb = pparams->mVertexBuffer.get();
-
-        if (run_vb != nullptr
-            && vb == run_vb
-            && pparams->mModelMatrix == run_matrix
-            && pparams->mAvatar == run_avatar
-            && mesh_id == run_mesh_id)
-        {
-            cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
-            continue;
-        }
-
-        // Flush previous run before uploadMatrixPalette updates SKIN_PALETTE_OFFSET / AVATAR_MATRIX
-        flush_run();
-
         if (uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
         {
-            run_vb = vb;
-            run_matrix = pparams->mModelMatrix;
-            run_avatar = pparams->mAvatar;
-            run_mesh_id = mesh_id;
-            first_start = pparams->mStart;
-            first_end = pparams->mEnd;
-            cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
+            pushUntexturedBatch(*pparams);
         }
     }
-
-    flush_run();
-    // </Vulkanstorm>
 }
 
 void LLRenderPass::pushMaskBatches(U32 type, bool texture, bool batch_textures)
@@ -814,27 +662,6 @@ bool LLRenderPass::uploadMatrixPalette(LLDrawInfo& params)
     return uploadMatrixPalette(params.mAvatar, params.mSkinInfo);
 }
 
-namespace
-{
-inline void bind_skin_palette_to_shader(const LLVOAvatar::MatrixPaletteCache& mpc, U32 count)
-{
-    LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
-    const S32 offset = LLSkinPaletteSSBO::upload(mpc, count);
-    if (offset >= 0)
-    {
-        shader->uniform1i(LLShaderMgr::SKIN_PALETTE_OFFSET, offset);
-    }
-    else
-    {
-        shader->uniform1i(LLShaderMgr::SKIN_PALETTE_OFFSET, -1);
-        shader->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
-            count,
-            false,
-            (GLfloat*)&(mpc.mGLMp[0]));
-    }
-}
-}
-
 //static
 bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo* skinInfo) // <FS:Beq/> be defensive about UAF with skinInfo during LocalMesh
 {
@@ -853,7 +680,10 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
         return false;
     }
 
-    bind_skin_palette_to_shader(mpc, count);
+    LLGLSLShader::sCurBoundShaderPtr->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
+        count,
+        false,
+        (GLfloat*)&(mpc.mGLMp[0]));
 
     return true;
 }
@@ -886,7 +716,10 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
 
     if (!skipLastSkin)
     {
-        bind_skin_palette_to_shader(mpc, count);
+        LLGLSLShader::sCurBoundShaderPtr->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
+            count,
+            false,
+            (GLfloat*)&(mpc.mGLMp[0]));
     }
 
     return !skipLastSkin;
@@ -921,7 +754,10 @@ bool LLRenderPass::uploadMatrixPalette(LLVOAvatar* avatar, const LLMeshSkinInfo*
 
     if (!skipLastSkin)
     {
-        bind_skin_palette_to_shader(mpc, count);
+        LLGLSLShader::sCurBoundShaderPtr->uniformMatrix3x4fv(LLViewerShaderMgr::AVATAR_MATRIX,
+            count,
+            false,
+            (GLfloat*)&(mpc.mGLMp[0]));
     }
 
     return !skipLastSkin;

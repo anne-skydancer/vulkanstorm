@@ -28,13 +28,10 @@
 out vec4 frag_data[4];
 
 vec3 srgb_to_linear(vec3 c);
-vec3 linear_to_srgb(vec3 c);
 
 uniform sampler2D diffuseMap;
 uniform sampler2D altDiffuseMap;
 uniform float blend_factor; // interp factor between sunDisc A/B
-uniform int   at_sky_active; // <Vulkanstorm/> AT2-2
-uniform vec3  at_sun_disc_t; // <Vulkanstorm/> AT2-2: physical transmittance T(0, mu_sun)
 in vec2 vary_texcoord0;
 in float sun_fade;
 
@@ -43,12 +40,7 @@ void main()
     vec4 sunDiscA = texture(diffuseMap, vary_texcoord0.xy);
     vec4 sunDiscB = texture(altDiffuseMap, vary_texcoord0.xy);
     vec4 c     = mix(sunDiscA, sunDiscB, blend_factor);
-    // <Vulkanstorm> stage AT2-2: tint the sun disc through physical transmittance T(0, mu_sun) in linear light
-    if (at_sky_active > 0)
-    {
-        c.rgb = linear_to_srgb(srgb_to_linear(c.rgb) * at_sun_disc_t);
-    }
-    // </Vulkanstorm>
+
 
     // SL-9806 stars poke through
     //c.a *= sun_fade;
@@ -57,7 +49,7 @@ void main()
     frag_data[1] = vec4(0.0f);
     frag_data[2] = vec4(0.0, 1.0, 0.0, GBUFFER_FLAG_SKIP_ATMOS);
 #if defined(HAS_EMISSIVE)
-    frag_data[0] = vec4(0.0, 0.0, 0.0, c.a);
+    frag_data[0] = vec4(0);
     frag_data[3] = c;
 #else
     frag_data[0] = c;

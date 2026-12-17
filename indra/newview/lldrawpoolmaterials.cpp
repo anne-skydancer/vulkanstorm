@@ -44,26 +44,6 @@ void LLDrawPoolMaterials::prerender()
     mShaderLevel = LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_OBJECT);
 }
 
-static const U32 sMaterialTypeList[] =
-{
-    LLRenderPass::PASS_MATERIAL,
-    //LLRenderPass::PASS_MATERIAL_ALPHA,
-    LLRenderPass::PASS_MATERIAL_ALPHA_MASK,
-    LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE,
-    LLRenderPass::PASS_SPECMAP,
-    //LLRenderPass::PASS_SPECMAP_BLEND,
-    LLRenderPass::PASS_SPECMAP_MASK,
-    LLRenderPass::PASS_SPECMAP_EMISSIVE,
-    LLRenderPass::PASS_NORMMAP,
-    //LLRenderPass::PASS_NORMMAP_BLEND,
-    LLRenderPass::PASS_NORMMAP_MASK,
-    LLRenderPass::PASS_NORMMAP_EMISSIVE,
-    LLRenderPass::PASS_NORMSPEC,
-    //LLRenderPass::PASS_NORMSPEC_BLEND,
-    LLRenderPass::PASS_NORMSPEC_MASK,
-    LLRenderPass::PASS_NORMSPEC_EMISSIVE,
-};
-
 S32 LLDrawPoolMaterials::getNumDeferredPasses()
 {
     // 12 render passes times 2 (one for each rigged and non rigged)
@@ -80,14 +60,6 @@ void LLDrawPoolMaterials::beginDeferredPass(S32 pass)
         rigged = true;
         pass -= 12;
     }
-
-    const U32 type = sMaterialTypeList[pass] + (rigged ? 1 : 0);
-    if (gPipeline.beginRenderMap(type) == gPipeline.endRenderMap(type))
-    {
-        mShader = nullptr;
-        return;
-    }
-
     U32 shader_idx[] =
     {
         0, //LLRenderPass::PASS_MATERIAL,
@@ -125,11 +97,6 @@ void LLDrawPoolMaterials::endDeferredPass(S32 pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_MATERIAL;
 
-    if (!mShader)
-    {
-        return;
-    }
-
     mShader->unbind();
 
     LLRenderPass::endRenderPass(pass);
@@ -138,10 +105,25 @@ void LLDrawPoolMaterials::endDeferredPass(S32 pass)
 void LLDrawPoolMaterials::renderDeferred(S32 pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_MATERIAL;
-    if (!mShader)
+    static const U32 type_list[] =
     {
-        return;
-    }
+        LLRenderPass::PASS_MATERIAL,
+        //LLRenderPass::PASS_MATERIAL_ALPHA,
+        LLRenderPass::PASS_MATERIAL_ALPHA_MASK,
+        LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE,
+        LLRenderPass::PASS_SPECMAP,
+        //LLRenderPass::PASS_SPECMAP_BLEND,
+        LLRenderPass::PASS_SPECMAP_MASK,
+        LLRenderPass::PASS_SPECMAP_EMISSIVE,
+        LLRenderPass::PASS_NORMMAP,
+        //LLRenderPass::PASS_NORMMAP_BLEND,
+        LLRenderPass::PASS_NORMMAP_MASK,
+        LLRenderPass::PASS_NORMMAP_EMISSIVE,
+        LLRenderPass::PASS_NORMSPEC,
+        //LLRenderPass::PASS_NORMSPEC_BLEND,
+        LLRenderPass::PASS_NORMSPEC_MASK,
+        LLRenderPass::PASS_NORMSPEC_EMISSIVE,
+    };
 
     bool rigged = false;
     if (pass >= 12)
@@ -150,9 +132,9 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
         pass -= 12;
     }
 
-    llassert(pass < sizeof(sMaterialTypeList)/sizeof(U32));
+    llassert(pass < sizeof(type_list)/sizeof(U32));
 
-    U32 type = sMaterialTypeList[pass];
+    U32 type = type_list[pass];
     if (rigged)
     {
         type += 1;

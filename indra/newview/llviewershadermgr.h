@@ -224,6 +224,10 @@ extern LLGLSLShader         gAlphaStochasticResolveProgram; // the temporal accu
 extern LLGLSLShader         gAlphaStochasticCurrentProgram; // the measuring pass: the samples averaged, the grain and the depths
 extern bool                 gAlphaStochasticShadersReady;
 // </Vulkanstorm>
+// <Vulkanstorm> the Stochastic shadow method's temporal resolve and the light map made of it; built with the method
+extern LLGLSLShader         gShadowStochasticResolveProgram;
+extern LLGLSLShader         gShadowStochasticComposeProgram;
+// </Vulkanstorm>
 
 // Deferred rendering shaders
 extern LLGLSLShader         gDeferredImpostorProgram;
@@ -276,13 +280,6 @@ extern LLGLSLShader         gExposureProgram;
 extern LLGLSLShader         gExposureProgramNoFade;
 extern LLGLSLShader         gLuminanceProgram;
 extern LLGLSLShader         gCloudShadowMapProgram; // <Vulkanstorm/> stage L2
-// <Vulkanstorm> stage AT2-1: the physical atmosphere's tables (atmosphereTablesF.glsl: T, Psi split, Psi, E split, E, sky view) and
-// the EEP filter's (skyFilterF.glsl: A and B, the cast-light rows, the cast-light level); LLAtmosphereLUTs runs them
-constexpr int ATMOSPHERE_TABLE_PASSES = 6;
-constexpr int SKY_FILTER_PASSES = 3;
-extern LLGLSLShader         gAtmosphereTableProgram[ATMOSPHERE_TABLE_PASSES];
-extern LLGLSLShader         gSkyFilterProgram[SKY_FILTER_PASSES];
-// </Vulkanstorm>
 // <Vulkanstorm> stage L7: the volumetric clouds (llvolumetricclouds.cpp)
 extern LLGLSLShader         gCloudsVolWeatherProgram;
 extern LLGLSLShader         gCloudsVolTraceProgram;

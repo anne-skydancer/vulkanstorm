@@ -23,6 +23,11 @@
  * $/LicenseInfo$
  */
 
+#if defined(SHADOW_COMMON_ONLY)
+// <Vulkanstorm> the Stochastic method links the method-neutral block (SHADOW_COMMON below) next to its own
+// shadow util: this build is that block alone, with the screen size it reads. Nothing else of this file is in it.
+uniform vec2 screen_res;
+#else
 uniform sampler2D   normalMap;
 
 #if defined(SUN_SHADOW)
@@ -130,6 +135,190 @@ float pcfSpotShadow(sampler2DShadow shadowMap, vec4 stc, float bias_scale, vec2 
     return 1.0;
 #endif
 }
+#endif // !SHADOW_COMMON_ONLY
+
+#if defined(SHADOW_COMMON) && defined(SUN_SHADOW)
+// <Vulkanstorm> Stage S2: method-neutral groundwork (SHADOW_COMMON). Any shadow method may use it:
+// the Stochastic method links this block (SHADOW_COMMON_ONLY builds), and the Legacy build can define it to
+// call the helpers (nothing in Legacy does yet, and without the define the Legacy text below is untouched).
+// The block needs no textureGather (GLSL 1.50). Written once for
+// the orthographic sun cascades of stage S1 (their matrices rotate and scale only: the rows of the
+// matrix are orthogonal, and the rows' lengths are the map's scales). Licensed GPL-3.0-or-later.
+//   * the receiver plane: the geometric normal of the surface, rebuilt from the depth buffer, instead
+//     of the G-buffer normal, which carries the normal map's bumps;
+//   * the plane's signed depth gradient in the map, and the bias in world units (texels of the map
+//     at the pixel, times the map's depth scale), the same in every cascade;
+//   * the 25 cm footprint SHADOW_FOOTPRINT_M a filter may reach (the caster cull guard of
+//     llshadowcascadefit.h keeps every caster inside that reach);
+// The constants SHADOW_BIAS_TEXELS, SHADOW_NORMAL_OFFSET_TEXELS, SHADOW_PLANE_BIAS_MAX_TEXELS,
+// SHADOW_GRAD_MAX and SHADOW_FOOTPRINT_M come from llshadowcascadefit.h through the shader manager (one source of truth).
+
+#if !defined(SHADOW_COMMON_NO_DEPTH)
+vec4 getPosition(vec2 pos_screen); // deferredUtil.glsl: view space position of a screen position
+
+#define SHADOW_EDGE_REL        0.03   // a depth jump to the neighbour pixel beyond this fraction of the
+#define SHADOW_EDGE_ABS        0.02   //   depth plus this many metres is an edge, not a slope
+#define SHADOW_STEP_TIE        0.002  // metres: two steps whose depths differ less than this (and half) are alike
+#define SHADOW_PARALLEL_MIN    1.0e-4 // squared sine of the angle between two unit steps below which they are parallel
+
+// One screen axis of shadowGeometricNormal: the step (view space, to the neighbour pixel) that lies in the
+// surface. fwd and bwd are the steps to the next and the previous pixel and vf and vb tell whether each is on
+// the screen and on the same surface (no depth edge). Where one step is clearly flatter in depth than the
+// other (a crease or a fold: the other side is another surface) that one is taken. Where they are alike both
+// lie in the surface and the one nearer the tangent plane of the G-buffer normal gn is taken, which only
+// breaks the tie: the plane itself comes from the depth buffer, so a tilted normal map does not bend it.
+// ok is false where no neighbour is usable.
+vec3 shadowAxisStep(vec3 fwd, vec3 bwd, bool vf, bool vb, vec3 gn, out bool ok)
+{
+    ok = vf || vb;
+    if (!vb) return fwd;
+    if (!vf) return bwd;
+    float zf = abs(fwd.z);
+    float zb = abs(bwd.z);
+    float hi = max(zf, zb);
+    if (hi - min(zf, zb) > 0.5 * hi + SHADOW_STEP_TIE)
+    {
+        return zf < zb ? fwd : bwd;
+    }
+    float df = dot(fwd, gn);
+    float db = dot(bwd, gn);
+    return df * df * dot(bwd, bwd) < db * db * dot(fwd, fwd) ? fwd : bwd; // the smaller sine to gn, without roots
+}
+
+// The geometric normal (view space, towards the eye) at the pixel pos_screen (position pos), the plane through
+// the pixel and its neighbours in the depth buffer. Per screen axis shadowAxisStep picks the neighbour that
+// lies in the surface; the G-buffer normal gnorm (the normal-mapped one) is the result only where an axis has
+// no usable neighbour (a thin or isolated surface, the screen's edge) or the two steps are parallel.
+vec3 shadowGeometricNormal(vec2 pos_screen, vec3 pos, vec3 gnorm)
+{
+    vec3 gn = dot(gnorm, gnorm) > 1.0e-8 ? normalize(gnorm) : vec3(0.0, 0.0, 1.0);
+    vec2 px = 1.0 / screen_res;
+    float tol = SHADOW_EDGE_REL * abs(pos.z) + SHADOW_EDGE_ABS;
+
+    vec3 xr = getPosition(pos_screen + vec2(px.x, 0.0)).xyz - pos;
+    vec3 xl = pos - getPosition(pos_screen - vec2(px.x, 0.0)).xyz;
+    vec3 yu = getPosition(pos_screen + vec2(0.0, px.y)).xyz - pos;
+    vec3 yd = pos - getPosition(pos_screen - vec2(0.0, px.y)).xyz;
+
+    bool okx, oky;
+    vec3 ex = shadowAxisStep(xr, xl, pos_screen.x + px.x < 1.0 && abs(xr.z) <= tol, pos_screen.x - px.x > 0.0 && abs(xl.z) <= tol, gn, okx);
+    vec3 ey = shadowAxisStep(yu, yd, pos_screen.y + px.y < 1.0 && abs(yu.z) <= tol, pos_screen.y - px.y > 0.0 && abs(yd.z) <= tol, gn, oky);
+    if (!okx || !oky)
+    {
+        return gn;
+    }
+
+    // unit steps: the parallel test does not depend on the pixel size
+    ex *= inversesqrt(max(dot(ex, ex), 1.0e-12));
+    ey *= inversesqrt(max(dot(ey, ey), 1.0e-12));
+    vec3 n = cross(ex, ey);
+    float len2 = dot(n, n);
+    if (!(len2 > SHADOW_PARALLEL_MIN))
+    {
+        return gn;
+    }
+    n *= inversesqrt(len2);
+    return dot(n, pos) > 0.0 ? -n : n; // facing the eye
+}
+
+#endif // !SHADOW_COMMON_NO_DEPTH
+
+// the rows of a cascade matrix: texture space (u, v, depth) of a view space point is (r0.p, r1.p, r2.p) + m[3].xyz
+vec3 shadowRow(mat4 m, int i)
+{
+    return vec3(m[0][i], m[1][i], m[2][i]);
+}
+
+// uv per metre across the light's rays, per map axis
+vec2 shadowUVScale(mat4 m)
+{
+    vec3 r0 = shadowRow(m, 0);
+    vec3 r1 = shadowRow(m, 1);
+    return sqrt(vec2(dot(r0, r0), dot(r1, r1)));
+}
+
+// depth per metre along the light's rays
+float shadowDepthScale(mat4 m)
+{
+    return length(shadowRow(m, 2));
+}
+
+// metres per texel of the cascade, the larger of the two axes (a cascade's texels are square)
+float shadowTexelMetres(mat4 m, vec2 res)
+{
+    vec2 s = shadowUVScale(m) * res;
+    return 1.0 / max(min(s.x, s.y), 1.0e-6);
+}
+
+// the signed depth gradient (d depth / d uv) of the plane with view space normal n in the map
+vec2 shadowPlaneGradient(mat4 m, vec3 n)
+{
+    vec3 r0 = shadowRow(m, 0);
+    vec3 r1 = shadowRow(m, 1);
+    vec3 r2 = shadowRow(m, 2);
+    vec3 np = vec3(dot(r0, n) / dot(r0, r0), dot(r1, n) / dot(r1, r1), dot(r2, n) / dot(r2, r2));
+    float nz = abs(np.z) < 1.0e-7 ? (np.z < 0.0 ? -1.0e-7 : 1.0e-7) : np.z;
+    return clamp(-np.xy / nz, vec2(-SHADOW_GRAD_MAX), vec2(SHADOW_GRAD_MAX));
+}
+
+// depth-unit bias of the cascade's reference depth, in world units: a length in texels of the map at
+// the pixel, converted by the map's depth scale (positive; the reference moves towards the light)
+float shadowWorldBias(float texel_m, float s_z, float texels)
+{
+    return texels * texel_m * s_z;
+}
+
+// the position the cascade samples at: the surface point moved along its geometric normal by
+// SHADOW_NORMAL_OFFSET_TEXELS texels of the cascade, scaled by sin(angle to the light) so that a surface
+// facing the light is not moved at all
+vec3 shadowNormalOffsetPos(vec3 pos, vec3 ng, float sin_theta, float texel_m)
+{
+    return pos + ng * (SHADOW_NORMAL_OFFSET_TEXELS * texel_m * sin_theta);
+}
+
+// What every method needs of one sun cascade, from its matrix, once per pixel and cascade: the uv and depth
+// scales, and the constant bias and the cap of one tap's plane bias in depth units (positive; the reference
+// moves towards the light by the bias).
+struct ShadowCascade
+{
+    vec2 s_uv;
+    float s_z;
+    float texel_m;
+    float bias;
+    float plane_max;
+};
+
+ShadowCascade shadowCascadeSetup(mat4 m, vec2 res)
+{
+    ShadowCascade cs;
+    cs.s_uv = shadowUVScale(m);
+    cs.s_z = shadowDepthScale(m);
+    cs.texel_m = shadowTexelMetres(m, res);
+    cs.bias = shadowWorldBias(cs.texel_m, cs.s_z, SHADOW_BIAS_TEXELS);
+    cs.plane_max = shadowWorldBias(cs.texel_m, cs.s_z, SHADOW_PLANE_BIAS_MAX_TEXELS);
+    return cs;
+}
+
+// The receiver's geometry, once per pixel: the geometric normal and the sine of its angle to the light
+// (the normal offset's scale). light_dir: view space, towards the light.
+vec3 shadowReceiverGeometry(vec2 pos_screen, vec3 pos, vec3 gnorm, vec3 light_dir, out float sin_theta)
+{
+#if defined(SHADOW_COMMON_NO_DEPTH)
+    // no depth buffer behind this program (a forward surface, or one without deferredUtil.glsl): the shading normal is the plane
+    vec3 ng = dot(gnorm, gnorm) > 1.0e-8 ? normalize(gnorm) : vec3(0.0, 0.0, 1.0);
+#else
+    vec3 ng = shadowGeometricNormal(pos_screen, pos, gnorm);
+#endif
+    float dp = clamp(dot(ng, light_dir), 0.0, 1.0);
+    sin_theta = sqrt(max(1.0 - dp * dp, 0.0));
+    return ng;
+}
+
+#endif // SHADOW_COMMON
+
+// </Vulkanstorm>
+
+#if !defined(SHADOW_COMMON_ONLY)
 
 float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
 {
@@ -137,10 +326,10 @@ float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen)
     float shadow = 0.0f;
     vec3 light_dir = normalize(primary_light_dir); // <Vulkanstorm/> L3: the primary light
 
+    vec3 shadow_pos = pos.xyz;
+
     float dp_directional_light = max(0.0, dot(norm.xyz, light_dir));
           dp_directional_light = clamp(dp_directional_light, 0.0, 1.0);
-
-    vec3 shadow_pos = pos.xyz;
 
     vec3 offset = light_dir.xyz * (1.0 - dp_directional_light);
 
@@ -271,3 +460,4 @@ float sampleSpotShadow(vec3 pos, vec3 norm, int index, vec2 pos_screen)
     return 1.0;
 #endif
 }
+#endif // !SHADOW_COMMON_ONLY

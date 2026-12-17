@@ -11093,7 +11093,7 @@ Change of this parameter will affect the layout of buttons in notification toast
   <key>RenderShadowSplitExponent</key>
   <map>
     <key>Comment</key>
-    <string>Near clip plane split distances for shadow map frusta (x=perspective, y=ortho, z=transition rate).</string>
+    <string>Sun cascade split distribution (Phototools' shadow clarity). With the Stochastic shadow method only y is used, as the exponent of the splits over [camera near, RenderShadowDistance]. With the Legacy method x, y and z are Firestorm's near clip plane split distances for shadow map frusta (x=perspective, y=ortho, z=transition rate).</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -11554,13 +11554,13 @@ Change of this parameter will affect the layout of buttons in notification toast
     <key>RenderCloudscapeAltocumulusCover</key>
     <map>
       <key>Comment</key>
-      <string>Debug: the mean cover of a generated band of altocumulus cells (3 to 3.6 km) over a low cloud layer; 0 draws none.</string>
+      <string>Debug: the mean cover of a generated band of altocumulus cells (3 to 3.6 km) over a low cloud layer; 0, the default, draws none. No EEP lever drives it (Detail D, its first lever, defaults to its maximum in EEP); which lever, or new EEP keys, is the owner&apos;s decision.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.15</real>
+      <real>0.0</real>
     </map>
     <key>RenderCloudscapeCirrusBase</key>
     <map>
@@ -11571,7 +11571,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.22</real>
+      <real>0.0</real>
     </map>
     <key>RenderCloudscapeCirrusVariance</key>
     <map>
@@ -11593,7 +11593,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.35</real>
+      <real>0.3</real>
     </map>
     <key>RenderCloudscapePatchVariance</key>
     <map>
@@ -11615,18 +11615,18 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>0.45</real>
+      <real>0.3</real>
     </map>
     <key>RenderCloudscapeLifetime</key>
     <map>
       <key>Comment</key>
-      <string>Debug: a cloud cell&apos;s life in seconds; the growth stops with the cloud scroll.</string>
+      <string>Debug: a cloud cell&apos;s life in seconds (fair-weather cumulus live 10 to 30 minutes); the growth stops with the cloud scroll.</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>240.0</real>
+      <real>1200.0</real>
     </map>
     <key>RenderCloudscapeShearHeight</key>
     <map>
@@ -11637,7 +11637,7 @@ Change of this parameter will affect the layout of buttons in notification toast
       <key>Type</key>
       <string>F32</string>
       <key>Value</key>
-      <real>20.0</real>
+      <real>4.0</real>
     </map>
     <key>RenderLightHandoverSwing</key>
     <map>
@@ -11704,17 +11704,6 @@ Change of this parameter will affect the layout of buttons in notification toast
       <string>Boolean</string>
       <key>Value</key>
       <integer>1</integer>
-    </map>
-    <key>RenderAtmosphereSkyViewSteps</key>
-    <map>
-      <key>Comment</key>
-      <string>Debug: steps of the march that fills the physical sky-view table (stage AT2-1; 4 to 512). 64 is within 0.5 % of a converged march (llatmosphericscatter_test.cpp, test 10b). A structural setting for a slow GPU, not a quality tier.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>S32</string>
-      <key>Value</key>
-      <integer>64</integer>
     </map>
     <key>RenderDesaturateIrradiance</key>
     <map>
@@ -12126,7 +12115,7 @@ Change of this parameter will affect the layout of buttons in notification toast
   <key>RenderShadowBias</key>
   <map>
     <key>Comment</key>
-    <string>Bias value for shadows (prevent shadow acne).</string>
+    <string>Bias value for shadows (prevent shadow acne). Used by Legacy shadows, and by the forward receivers (alpha, materials, water) under every method; the Stochastic deferred sun pass uses a bias in texels of the cascade instead.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -12139,7 +12128,7 @@ Change of this parameter will affect the layout of buttons in notification toast
   <key>RenderShadowOffset</key>
   <map>
     <key>Comment</key>
-    <string>Offset value for shadows (prevent shadow acne).</string>
+    <string>Offset value for shadows (prevent shadow acne). Used by Legacy shadows, and by the forward receivers (alpha, materials, water) under every method; the Stochastic deferred sun pass offsets along the geometric normal by texels of the cascade instead.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -12580,7 +12569,7 @@ Change of this parameter will affect the layout of buttons in notification toast
   <key>RenderShadowErrorCutoff</key>
   <map>
     <key>Comment</key>
-    <string>Cutoff error value to use ortho instead of perspective projection.</string>
+    <string>Legacy shadow method only (unused with Stochastic, whose cascades are always orthographic): cutoff error value to use ortho instead of perspective projection.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -12593,7 +12582,7 @@ Change of this parameter will affect the layout of buttons in notification toast
   <key>RenderShadowFOVCutoff</key>
   <map>
     <key>Comment</key>
-    <string>Cutoff FOV to use ortho instead of perspective projection.</string>
+    <string>Legacy shadow method only (unused with Stochastic, whose cascades are always orthographic): cutoff FOV to use ortho instead of perspective projection.</string>
     <key>Persist</key>
     <integer>1</integer>
     <key>Type</key>
@@ -12634,6 +12623,78 @@ Change of this parameter will affect the layout of buttons in notification toast
     <real>1.4</real>
     <key>Backup</key>
     <integer>0</integer>
+  </map>
+  <key>RenderShadowMethod</key>
+  <map>
+    <key>Comment</key>
+    <string>Shadow method (needs RenderShadowDetail above 0): 0 = Legacy, the Firestorm 7.2.5 sun and moon cascades fitted to the view and screen-sized sun maps, with Vulkanstorm's PCF (receiver-plane bias); 2 = Stochastic, stable world-anchored cascades, square sun maps and soft shadows from rays toward the light's disc, accumulated over time. 1 was PCSS, which is removed and unused: a stored 1 or any other value is rewritten as 2 at startup; on a device below OpenGL 4.0, 2 runs as Legacy without storing that. Default per graphics level in the feature table.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>U32</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>RenderShadowMethodMigrated</key>
+  <map>
+    <key>Comment</key>
+    <string>Set once the old RenderShadowPCSS checkbox has been carried over to RenderShadowMethod on an existing install.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>HideFromEditor</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>RenderShadowPCSS</key>
+  <map>
+    <key>Comment</key>
+    <string>Retired by RenderShadowMethod; read once by the migration and when loading old graphic presets (on becomes Stochastic).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>HideFromEditor</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
+  <key>RenderShadowDistance</key>
+  <map>
+    <key>Comment</key>
+    <string>Stochastic shadow method only (Legacy fits its cascades to the view): distance (metres) the sun and moon shadow cascades cover, in steps of 32 m from 32 to 256 m (other values are rounded to the nearest step); capped by the draw distance. The cascades no longer follow what the camera sees. Default per graphics level in the feature table. Debug setting only (no Preferences entry).</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>128.0</real>
+  </map>
+  <key>RenderShadowLightSize</key>
+  <map>
+    <key>Comment</key>
+    <string>Stochastic shadow method only: the softness of every shadow, Shadow softness in Preferences (Graphics, Rendering 2; 0.05 to 1.0). The sun's and moon's angular size is the physical 0.53 degrees times the sky's sun or moon scale times this; a projector lamp is a fixed 1 cm light, 0.01 m times this (point lights will follow the same rule). Was RenderShadowPCSSLightSize.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>0.23</real>
+  </map>
+  <key>RenderShadowPCSSLightSize</key>
+  <map>
+    <key>Comment</key>
+    <string>Retired by RenderShadowLightSize; read once by the migration and when loading old graphic presets.</string>
+    <key>Persist</key>
+    <integer>1</integer>
+    <key>HideFromEditor</key>
+    <integer>1</integer>
+    <key>Type</key>
+    <string>F32</string>
+    <key>Value</key>
+    <real>1.0</real>
   </map>
   <key>RenderShadowBlurSamples</key>
   <map>

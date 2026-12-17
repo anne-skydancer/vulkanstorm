@@ -90,7 +90,7 @@ const Band* find(const Scape& sc, int channel)
 void test_aurora_ladder()
 {
     // clouds.rs: the cover ladder at the demo's cloud_shadow values, the type's ends, the layer heights, the tile
-    check(coverage(0.1) == 0.0 && coverage(0.85) == 1.0, "coverage ends");
+    check(coverage(0.1) == 0.0 && coverage(0.66) == 1.0, "coverage ends");
     check(cloud_type(0.38) == 1.0 && cloud_type(0.86) == 0.0, "type ends");
     double base = 0.0, top = 0.0;
     layer_km(0.0, base, top);
@@ -140,7 +140,7 @@ void test_types()
               "Sliders{} are LLSettingsSky::defaults()");
         for (const Scape& sc : { make(defaults, TUNING), scape(0.27, 0.42, 0.0, 1.0, 0.12) })
         {
-            check(sc.count == 3, "default: three bands (cumulus + altocumulus + cirrus)", sc.count);
+            check(sc.count == 1, "default: one band", sc.count);
             const Band& b = sc.bands[0];
             check(b.genus == CUMULUS && b.channel == 0, "default: cumulus from the creator's pattern", b.genus);
             check(near(b.base_km, 1.2, 1e-12) && near(b.top_km, 2.0, 1e-12), "default: 1.2-2 km", b.base_km, b.top_km);
@@ -150,12 +150,11 @@ void test_types()
             check(sc.tiles_per_map == 1 && sc.map_size == 512 && near(sc.map_km, 2.0 * 15.0 * 0.42, 0.01), "default: one tile, Aurora's map size");
         }
     }
-    // coverage walks the ladder (0.54 = KNOWN_SKY_MIDDAY stays broken stratocumulus)
-    check(scape(0.54, 0.75, 0.0, 1.0, 0.12).bands[0].genus == STRATOCUMULUS, "0.54 (Midday): stratocumulus");
-    check(scape(0.54, 0.75, 0.0, 1.0, 0.12).bands[0].sheet < 0.35, "0.54 (Midday): broken, not closed sheet", scape(0.54, 0.75, 0.0, 1.0, 0.12).bands[0].sheet);
-    check(scape(0.80, 0.42, 0.0, 1.0, 0.12).bands[0].genus == STRATUS, "0.80: stratus");
-    check(scape(0.80, 0.42, 0.0, 1.0, 0.12).bands[0].sheet > 0.95, "overcast: a closed sheet", scape(0.80, 0.42, 0.0, 1.0, 0.12).bands[0].sheet);
-    check(scape(0.85, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 1.0 && scape(0.27, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 0.0, "the sheet's ends");
+    // coverage walks the ladder
+    check(scape(0.45, 0.42, 0.0, 1.0, 0.12).bands[0].genus == STRATOCUMULUS, "0.45: stratocumulus");
+    check(scape(0.62, 0.42, 0.0, 1.0, 0.12).bands[0].genus == STRATUS, "0.62: stratus");
+    check(scape(0.62, 0.42, 0.0, 1.0, 0.12).bands[0].sheet > 0.95, "overcast: a closed sheet", scape(0.62, 0.42, 0.0, 1.0, 0.12).bands[0].sheet);
+    check(scape(0.66, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 1.0 && scape(0.27, 0.42, 0.0, 1.0, 0.12).bands[0].sheet == 0.0, "the sheet's ends");
     // Density D: heaps grow, sheets thicken
     {
         const Band b = scape(0.27, 0.42, 0.0, 1.6, 0.12).bands[0];
@@ -211,19 +210,17 @@ void test_types()
     // altocumulus cells over a low layer come from their debug setting alone, never from Detail D (its EEP default is
     // its maximum); not over a layer that is already aloft
     {
-        Tuning ac_off = TUNING;
-        ac_off.altocumulus_cover = 0.0;
         for (double detail : { 0.0, 0.12, 0.5, 1.0 })
         {
-            check(find(scape(0.27, 0.42, 0.0, 1.0, detail, ac_off), 1) == nullptr, "no altocumulus band when setting is 0, whatever Detail D", detail);
+            check(find(scape(0.27, 0.42, 0.0, 1.0, detail), 1) == nullptr, "no altocumulus band by default, whatever Detail D", detail);
         }
         const Tuning ac_on = with_altocumulus(0.6);
         const Scape sc = scape(0.27, 0.42, 0.0, 1.0, 1.0, ac_on);
         const Band* ac = find(sc, 1);
-        check(sc.count == 3 && ac && ac->genus == ALTOCUMULUS, "the setting: an altocumulus band", sc.count);
+        check(sc.count == 2 && ac && ac->genus == ALTOCUMULUS, "the setting: an altocumulus band", sc.count);
         check(ac && near(ac->cover, 0.6, 1e-12), "the setting: its cover", ac ? ac->cover : -1.0);
         check(ac && near(ac->base_km, 3.0, 1e-12) && near(ac->top_km, 3.6, 1e-12), "the setting: at 3-3.6 km over the cumulus", ac ? ac->base_km : -1.0);
-        check(ac && ac->drift > 0.6 && ac->drift < 1.0, "the middle band drifts calmly relative to foreground cumulus", ac ? ac->drift : 0.0);
+        check(ac && ac->drift > 1.0, "the middle band drifts faster", ac ? ac->drift : 0.0);
         check(find(scape(0.27, 0.12, 0.0, 1.0, 1.0, ac_on), 1) == nullptr, "no altocumulus band over an altocumulus layer");
     }
     // bands never overlap: a generated band stands on the towers' top, and fades out at its etage's ceiling
@@ -238,7 +235,7 @@ void test_types()
         check(cb.bands[0].genus == CUMULONIMBUS && find(cb, 1) == nullptr, "no altocumulus band above a cumulonimbus (past the middle etage)");
         const Scape cb_ci = scape(0.27, 0.42, 1.0, 2.6, 1.0);
         const Band* ci = find(cb_ci, 2);
-        check(ci && near(ci->base_km, 11.0 + BAND_GAP_KM, 1e-12) && ci->top_km <= 13.0 && near(ci->cover, 1.0, 1e-12),
+        check(ci && near(ci->base_km, 11.0 + BAND_GAP_KM, 1e-12) && ci->top_km <= 13.0 && near(ci->cover, 0.8, 1e-12),
               "cirrus above a cumulonimbus: on the anvil's top, its cover kept", ci ? ci->base_km : -1.0, ci ? ci->cover : -1.0);
         const Scape ns = scape(0.62, 0.42, 0.0, 2.0, 1.0, ac_on);
         const Band* ac_ns = find(ns, 1);
@@ -246,11 +243,11 @@ void test_types()
     }
     // cloud_variance adds cirrus, a veil as it thickens
     {
-        const Scape sc = scape(0.27, 0.42, 0.2, 1.0, 0.12);
+        const Scape sc = scape(0.27, 0.42, 0.5, 1.0, 0.12);
         const Band* ci = find(sc, 2);
-        check(ci && ci->genus == CIRRUS && near(ci->cover, 0.22 + 0.8 * 0.2, 1e-12), "variance 0.2: cirrus", ci ? ci->genus : -1);
+        check(ci && ci->genus == CIRRUS && near(ci->cover, 0.4, 1e-12), "variance 0.5: cirrus", ci ? ci->genus : -1);
         check(ci && ci->stretch > 1.0 && ci->steps <= 16, "cirrus: fibres, at most 16 steps");
-        check(ci && ci->drift > 0.2 && ci->drift < 0.5, "cirrus glides serenely high aloft", ci ? ci->drift : 0.0);
+        check(ci && ci->drift > 1.5, "cirrus drifts faster still", ci ? ci->drift : 0.0);
         check(sc.tiles_per_map == 16 && sc.map_size == 2048, "variance: 16 tiles, the flat layer's disturbance period");
         const Band* ci2 = find(scape(0.27, 0.42, 1.0, 1.0, 0.12), 2);
         check(ci2 && ci2->genus == CIRROSTRATUS, "variance 1: cirrostratus", ci2 ? ci2->genus : -1);
@@ -343,7 +340,7 @@ void test_slider_ranges()
                             check(b.steps >= 16 && b.steps <= 64 && b.light_steps >= 1 && b.light_steps <= 6, "steps", b.steps);
                             check(b.step_cap >= b.steps && b.step_cap <= 96 && (b.step_cap == b.steps || b.base_km < 3.0), "step cap", b.step_cap);
                             check(b.far_km >= 45.0 && b.far_km <= 160.0, "reach", b.far_km);
-                            check(b.drift > 0.1 && b.drift <= 4.0, "band drift in valid range", b.drift);
+                            check(b.drift >= 1.0 - 1e-12, "higher bands drift no slower", b.drift);
                             if (i > 0)
                             {
                                 check(b.base_km >= sc.bands[i - 1].base_km, "sorted by height", sc.bands[i - 1].base_km, b.base_km);
@@ -520,13 +517,13 @@ void test_light()
     l = cloud_light(s);
     check(l.sun.r == 0.0 && l.sun.g == 0.0 && l.sun.b == 0.0, "night: no sun on the clouds");
     check(l.ambient.b > 0.0, "night: the ambient stays");
-    // the clamp at 1 before linearising (keeps PBR Midday from blowing out under cv_gain), and the HDR scale
+    // the clamp at 2 before linearising, and the HDR scale
     s.moon_blend = 0.0;
     s.sunlight = { 3.0, 3.0, 3.0 };
     s.cloud_color = { 1.0, 1.0, 1.0 };
     s.hdr_scale = 2.0;
     l = cloud_light(s);
-    check(near(l.sun.r, srgb_to_linear(1.0) * 2.0, 1e-12), "the cloud light clamp", l.sun.r);
+    check(near(l.sun.r, srgb_to_linear(2.0) * 2.0, 1e-12), "the flat layer's clamp", l.sun.r);
     // the transmittance to the cloud layer dims the sun in linear light
     s.sunlight = { 0.5, 0.5, 0.5 };
     s.cloud_T = { 0.25, 0.5, 1.0 };
@@ -587,11 +584,6 @@ void test_noise_offset()
     }
     check(worst < 1e-6, "a wrap moves the noises by whole periods (km off)", worst);
     check(worst_old > 0.1, "the old stretched offset did not (the cirrus pop)", worst_old);
-    for (double period : { 0.5, 0.25, 3.0 })
-    {
-        const double tiles = WRAP_KM / period;
-        check(near(tiles, std::round(tiles), 1e-9), "WRAP_KM is a whole multiple of erosion/curl periods", period);
-    }
     // the unstretched bands keep the world frame
     double ox, oy, qx, qz;
     noise_offset(-1.0, 1681.0, 1.0, 0.6, 0.8, ox, oy);

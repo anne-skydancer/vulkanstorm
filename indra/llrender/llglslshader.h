@@ -154,14 +154,7 @@ public:
         UB_GLTF_JOINTS,         // "GLTFJoints"
         UB_GLTF_NODES,          // "GLTFNodes"
         UB_GLTF_MATERIALS,      // "GLTFMaterials"
-        UB_ATMOSPHERE,          // "Atmosphere" <Vulkanstorm/> stage AT2-1: the physical atmosphere (llatmospherebase.h AtmosphereBlock)
         NUM_UNIFORM_BLOCKS
-    };
-
-    enum StorageBufferBlock : GLuint
-    {
-        SSBO_SKIN_PALETTE = 0,  // "SkinPaletteBuffer" <Vulkanstorm/> Stage 2a: rigged mesh skinning matrices
-        NUM_STORAGE_BLOCKS
     };
 
 
@@ -311,49 +304,8 @@ public:
     U32 mAttributeMask;  //mask of which reserved attributes are set (lines up with LLVertexBuffer::getTypeMask())
     std::vector<GLint> mUniform;   //lookup table of uniform enum to uniform location
     LLStaticStringTable<GLint> mUniformMap; //lookup map of uniform name to uniform location
-    // <Vulkanstorm> Stage 1: flat vector uniform value cache indexed by GL uniform location (replaces std::unordered_map)
-    struct UniformValueCache
-    {
-        std::vector<LLVector4> values;
-        std::vector<U8>        valid;
-
-        void clear()
-        {
-            std::fill(valid.begin(), valid.end(), 0);
-        }
-
-        inline void invalidate(GLint loc)
-        {
-            if (loc >= 0 && static_cast<size_t>(loc) < valid.size())
-            {
-                valid[static_cast<size_t>(loc)] = 0;
-            }
-        }
-
-        inline bool checkAndSet(GLint loc, const LLVector4& v)
-        {
-            if (loc < 0) return false;
-            const size_t idx = static_cast<size_t>(loc);
-            if (idx < valid.size() && valid[idx])
-            {
-                const LLVector4& cur = values[idx];
-                if (cur.mV[0] == v.mV[0] && cur.mV[1] == v.mV[1] && cur.mV[2] == v.mV[2] && cur.mV[3] == v.mV[3])
-                {
-                    return false;
-                }
-            }
-            else if (idx >= valid.size())
-            {
-                values.resize(idx + 1);
-                valid.resize(idx + 1, 0);
-            }
-            values[idx] = v;
-            valid[idx] = 1;
-            return true;
-        }
-    };
-    UniformValueCache mValue; // flat cache of uniform location to last known value
-    // </Vulkanstorm>
+    typedef std::unordered_map<GLint, LLVector4> uniform_value_map_t;
+    uniform_value_map_t mValue; //lookup map of uniform location to last known value
     std::vector<GLint> mTexture;
     S32 mTotalUniformSize;
     S32 mActiveTextureChannels;
@@ -366,6 +318,11 @@ public:
     typedef std::map<std::string, std::string> defines_map_t; //NOTE: this must be an ordered map to maintain hash consistency
     defines_map_t mDefines;
     static defines_map_t sGlobalDefines;
+    // <Vulkanstorm> a variant of the shadow util that every shadow program links (0: the stock one). Hashed when
+    // not 0: the cached binary of a program does not tell which util was attached, and Legacy keeps the hash
+    // (and the cached binaries) it had.
+    static U32 sShadowUtilVariant;
+    // </Vulkanstorm>
     LLUUID mShaderHash;
     bool mUsingBinaryProgram = false;
 

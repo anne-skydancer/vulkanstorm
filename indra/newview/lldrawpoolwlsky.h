@@ -77,8 +77,6 @@ public:
     static bool bindCloudNoise(LLGLSLShader* shader, const LLSettingsSky::ptr_t& psky);
     // true when an HDRI replaces the EEP sky (no clouds are drawn then)
     static bool usesHDRISky();
-    // stage AT2-2: bind the real night sky's tables and uniforms to the lighting pass (softenLightF.glsl)
-    static void bindNightSky(LLGLSLShader& shader);
     // </Vulkanstorm>
 
     void renderStarsDeferred(const LLVector3& camPosLocal) const;

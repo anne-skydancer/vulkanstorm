@@ -36,7 +36,6 @@
 
 #include "llerror.h"
 #include "llgl.h"
-#include "llrender.h"
 #include "llstring.h"
 #include "lldir.h"
 #include "llfindlocale.h"
@@ -751,34 +750,11 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
 
     // <FS:Zi> Make shared context work on Linux for multithreaded OpenGL
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-
-    // <Vulkanstorm> Stage 2d: request OpenGL 4.6 Core profile on Linux (matching Windows WGL)
-    if (LLRender::sGLCoreProfile)
-    {
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
-        if (gDebugGL)
-        {
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
-        }
-    }
-
     mWindow = SDL_CreateWindow( mWindowTitle.c_str(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, mSDLFlags );
 
     if( mWindow )
     {
         mContext = SDL_GL_CreateContext( mWindow );
-        if (mContext == 0 && LLRender::sGLCoreProfile)
-        {
-            // Step down minor version (4.5..4.0) if the driver exposes an earlier Core 4.x version
-            for (int minor = 5; minor >= 0 && mContext == 0; --minor)
-            {
-                SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-                SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
-                mContext = SDL_GL_CreateContext( mWindow );
-            }
-        }
 
         if( mContext == 0 )
         {
@@ -786,13 +762,6 @@ bool LLWindowSDL::createContext(int x, int y, int width, int height, int bits, b
             setupFailure("GL Context creation error creation error", "Error", OSMB_OK);
             return false;
         }
-        int gl_major = 0, gl_minor = 0, gl_mask = 0;
-        SDL_GL_GetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, &gl_major);
-        SDL_GL_GetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, &gl_minor);
-        SDL_GL_GetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, &gl_mask);
-        LL_INFOS() << "Created OpenGL " << gl_major << "." << gl_minor
-                   << ((gl_mask & SDL_GL_CONTEXT_PROFILE_CORE) ? " core" : " compatibility")
-                   << " context (SDL2)." << LL_ENDL;
 
         // FIRE-32559: This *should* work, but for some reason aftrer login vsync always acts as if it's disabled, so
         // the flag will get set again later in void LLViewerWindow::setStartupComplete() -Zi

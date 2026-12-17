@@ -65,6 +65,7 @@ out vec4 frag_color;
 #ifdef HAS_SUN_SHADOW
 float sampleDirectionalShadow(vec3 pos, vec3 norm, vec2 pos_screen);
 #endif
+float sunShadowedDiffuse(float da, float shadow);
 
 void sampleReflectionProbesLegacy(inout vec3 ambenv, inout vec3 glossenv, inout vec3 legacyenv,
         vec2 tc, vec3 pos, vec3 norm, float glossiness, float envIntensity, bool transparent, vec3 amblit_linear);
@@ -330,47 +331,6 @@ void main()
     float emissive = getEmissive(diffcol);
 
 #if (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
-#ifdef ALPHA_STOCHASTIC
-    // <Vulkanstorm> stochastic transparency: glare depends only on legacyenv (when env > 0)
-    // and point/spot specular glare (when glossiness > 0), scaled by (1 - emissive).
-    // Skipping getShadow(), atmosphere, sun lighting, glossenv, and fog
-    // yields the exact same alpha coverage at a fraction of the GPU cost.
-    float glare = 0.0;
-    if (emissive < 1.0)
-    {
-        vec3 pos = vary_position;
-        if (env > 0.0)
-        {
-            vec3 ambenv = vec3(0.0);
-            vec3 glossenv;
-            vec3 legacyenv;
-            sampleReflectionProbesLegacy(ambenv, glossenv, legacyenv, pos.xy*0.5+0.5, pos.xyz, norm.xyz, glossiness, env, true, vec3(0.0));
-            float cur_glare = clamp(max(max(legacyenv.r, legacyenv.g), legacyenv.b), 0.0, 1.0) * env;
-            glare += cur_glare;
-        }
-        if (glossiness > 0.0)
-        {
-            spec.rgb = srgb_to_linear(spec.rgb);
-            spec.a = glossiness;
-            vec3 npos = normalize(-pos.xyz);
-            vec3 zero_diff = vec3(0.0);
-#define ST_GLARE_LOOP(i) calcPointLightOrSpotLight(light_diffuse[i].rgb, npos, zero_diff, spec, pos.xyz, norm.xyz, light_position[i], light_direction[i].xyz, light_attenuation[i].x, light_attenuation[i].y, light_attenuation[i].z, glare, light_attenuation[i].w);
-            ST_GLARE_LOOP(1)
-            ST_GLARE_LOOP(2)
-            ST_GLARE_LOOP(3)
-            ST_GLARE_LOOP(4)
-            ST_GLARE_LOOP(5)
-            ST_GLARE_LOOP(6)
-            ST_GLARE_LOOP(7)
-#undef ST_GLARE_LOOP
-        }
-    }
-    glare = min(glare * (1.0 - emissive), 1.0);
-    float al = max(diffcol.a, glare) * vertex_color.a;
-    frag_color = vec4(0.0, 0.0, 0.0, max(al, 0.0));
-    gl_SampleMask[0] = alpha_stochastic_mask(al);
-    return;
-#else
     //forward rendering, output lit linear color
     diffcol.rgb = srgb_to_linear(diffcol.rgb);
     spec.rgb = srgb_to_linear(spec.rgb);
@@ -408,14 +368,14 @@ void main()
     if (classic_mode > 0)
     {
         da = pow(da,1.2);
-        vec3 sun_contrib = vec3(min(da, shadow));
+        vec3 sun_contrib = vec3(sunShadowedDiffuse(da, shadow));
 
         color.rgb = srgb_to_linear(color.rgb * 0.9 + linear_to_srgb(sun_contrib) * sunlit_linear * 0.7);
         sunlit_linear = srgb_to_linear(sunlit_linear);
     }
     else
     {
-        vec3 sun_contrib = min(da, shadow) * sunlit_linear;
+        vec3 sun_contrib = sunShadowedDiffuse(da, shadow) * sunlit_linear;
         color.rgb += sun_contrib;
     }
 
@@ -482,11 +442,16 @@ void main()
     glare *= 1.0-emissive;
     glare = min(glare, 1.0);
     float al = max(diffcol.a, glare) * vertex_color.a;
+#ifdef ALPHA_STOCHASTIC
+    // <Vulkanstorm> stochastic transparency: the glaring material's alpha, as the shaded pass's
+    frag_color = vec4(0.0, 0.0, 0.0, max(al, 0.0));
+    gl_SampleMask[0] = alpha_stochastic_mask(al);
+    return;
+#endif
     float final_scale = 1;
     if (classic_mode > 0)
         final_scale = 1.1;
     frag_color = max(vec4(color * final_scale, al), vec4(0));
-#endif // ALPHA_STOCHASTIC
 
 #else // mode is not DIFFUSE_ALPHA_MODE_BLEND, encode to gbuffer
     // deferred path               // See: C++: addDeferredAttachment(), shader: softenLightF.glsl

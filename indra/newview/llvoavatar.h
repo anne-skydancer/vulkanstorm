@@ -777,6 +777,9 @@ public:
     F32SecondsImplicit mLastImpostorUpdateFrameTime;
     const LLVector3*  getLastAnimExtents() const { return mLastAnimExtents; }
     void        setNeedsExtentUpdate(bool val) { mNeedsExtentUpdate = val; }
+    // The frames between two refreshes of an avatar's spatial extents (idleUpdate's upd_freq; in between the box is only translated
+    // by the pelvis). Main thread; 4 before the first update.
+    static S32  getExtentUpdatePeriod();
 
 private:
     LLVector3   mImpostorOffset;
@@ -956,11 +959,6 @@ public:
 
         // Float array ready to be sent to GL
         std::vector<F32> mGLMp;
-
-        // <Vulkanstorm> Stage 2a: per-frame SSBO upload cache (epoch + vec4 offset)
-        mutable U64 mSSBOEpoch = 0;
-        mutable S32 mSSBOOffset = -1;
-        // </Vulkanstorm>
 
         MatrixPaletteCache() :
             mFrame(gFrameCount - 1)

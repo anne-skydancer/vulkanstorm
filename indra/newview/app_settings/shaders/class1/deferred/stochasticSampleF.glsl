@@ -20,8 +20,8 @@
 /*[EXTRA_CODE_HERE]*/
 
 // One fragment shader object, compiled once (LLViewerShaderMgr::loadBasicShaders) and attached to
-// every program of a stochastic producer: the alpha programs' ALPHA_STOCHASTIC variants
-// (LLShaderMgr::attachShaderFeatures).
+// every program of a stochastic producer: the alpha programs' ALPHA_STOCHASTIC variants today,
+// the shadow programs of the Stochastic shadow method later (LLShaderMgr::attachShaderFeatures).
 // Producers keep their own identities (the face and triangle of a blended face) and their own
 // frame counters; the engine gives the hash, the per-frame seed and the stratified mask from the
 // transparency's table (S = LLStochasticEngine::TRANSPARENCY_SAMPLES = 8), dithered by a blue-noise tile.

@@ -2264,16 +2264,16 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
             src.loadua((F32*) vec);
 
             F32* dst = (F32*) colors.get();
-            const S32 num_vecs = num_vertices / 4;
+            S32 num_vecs = num_vertices/4;
+            if (num_vertices%4 > 0)
+            {
+                ++num_vecs;
+            }
+
             for (S32 i = 0; i < num_vecs; i++)
             {
                 src.store4a(dst);
                 dst += 4;
-            }
-            U32* tail = (U32*) dst;
-            for (S32 i = num_vecs * 4; i < num_vertices; ++i)
-            {
-                *tail++ = vec[0];
             }
         }
 
@@ -2303,16 +2303,16 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
             src.loadua((F32*) vec);
 
             F32* dst = (F32*) emissive.get();
-            const S32 num_vecs = num_vertices / 4;
+            S32 num_vecs = num_vertices/4;
+            if (num_vertices%4 > 0)
+            {
+                ++num_vecs;
+            }
+
             for (S32 i = 0; i < num_vecs; i++)
             {
                 src.store4a(dst);
                 dst += 4;
-            }
-            U32* tail = (U32*) dst;
-            for (S32 i = num_vecs * 4; i < num_vertices; ++i)
-            {
-                *tail++ = glow32;
             }
         }
     }

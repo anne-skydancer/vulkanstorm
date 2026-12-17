@@ -42,6 +42,8 @@ runs:
       shell: bash
     - run: python3 scripts/tests/test_cloud_noise_package.py
       shell: bash
+    - run: python3 scripts/tests/test_projector_edge_lookup.py
+      shell: bash
     - run: python3 scripts/tests/test_scene_load_bounds.py
       shell: bash
     - run: python3 scripts/tests/test_render_path_fixes.py
@@ -64,11 +66,42 @@ runs:
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -I indra/newview indra/newview/tests/llscripteditorposixfile_test.cpp -o "$RUNNER_TEMP/challenge-file-test"
         "$RUNNER_TEMP/challenge-file-test"
+    - name: Check the stable sun shadow cascades
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llshadowcascadefit_test.cpp -o "$RUNNER_TEMP/shadow-cascade-fit-test"
+        "$RUNNER_TEMP/shadow-cascade-fit-test"
     - name: Check the occlusion queue rule (no group stays occluded without a way back)
       shell: bash
       run: |
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llocclusionqueue_test.cpp -o "$RUNNER_TEMP/occlusion-queue-test"
         "$RUNNER_TEMP/occlusion-queue-test"
+    - name: Check the projector shadow pool core (tile size, level, buddy atlas, repack, dirty boxes, scheduler)
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llprojectorshadowpool_test.cpp -o "$RUNNER_TEMP/projector-pool-test"
+        "$RUNNER_TEMP/projector-pool-test"
+    - name: Check the shadow method migration
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/llshadowmethod_test.cpp -o "$RUNNER_TEMP/shadow-method-test"
+        "$RUNNER_TEMP/shadow-method-test"
+    - name: Check the directional shadows' dark gate
+      shell: bash
+      run: |
+        g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/tests/lldirectionalshadowgate_test.cpp -o "$RUNNER_TEMP/dark-gate-test"
+        "$RUNNER_TEMP/dark-gate-test"
+    - name: Check that the Legacy shadow method is still Firestorm 7.2.5's code
+      shell: bash
+      run: |
+        python3 scripts/tests/test_check_legacy_shadows.py
+        python3 scripts/shadows/check_legacy_shadows.py
+    - name: Check the semi-transparent shadow casters (stock stipple in Legacy, one dither under Stochastic)
+      shell: bash
+      run: python3 scripts/tests/test_shadow_alpha_permutation.py
+    - name: Check the shadow methods' plumbing (feature tables, combo, PCSS removed)
+      shell: bash
+      run: python3 scripts/tests/test_shadow_method_tables.py
     - name: Check the sun and sky light terms against the GLSL
       shell: bash
       run: |
@@ -180,14 +213,6 @@ runs:
         g++ -std=c++20 -O2 -Wall -Wextra -Werror -I "$pkg/x/include/openjpeg" indra/llimagej2coj/tests/llj2c_jp2_file_openjpeg_test.cpp -o "$RUNNER_TEMP/j2c-jp2-file-test" "$pkg/x/lib/release/libopenjp2.a" -lm -lpthread
         "$RUNNER_TEMP/j2c-jp2-file-test" "$RUNNER_TEMP" | tee "$RUNNER_TEMP/j2c-jp2-file.log"
         grep -q "all checks passed" "$RUNNER_TEMP/j2c-jp2-file.log"
-    - name: Check the light and shadow code against Firestorm 7.2.5 (only the listed differences are allowed)
-      shell: bash
-      if: github.ref == 'refs/heads/vkstorm-release' || github.base_ref == 'vkstorm-release'
-      run: |
-        python3 scripts/tests/test_upstream_parity.py
-        python3 scripts/light/check_upstream_parity.py
-        python3 scripts/perf/test_shadow_bias_altitude.py
-        python3 scripts/perf/test_spot_shadow_fade.py
     - name: Keep development hooks out of release
       shell: bash
       if: github.ref == 'refs/heads/vkstorm-release' || github.base_ref == 'vkstorm-release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/vkstorm-canary' && inputs.publish == 'true')

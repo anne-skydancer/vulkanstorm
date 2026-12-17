@@ -77,8 +77,8 @@ float cloudShadowTransmittance(vec3 pos_eye)
         return 1.0;
     }
 
-    // the top mip of the map is its mean (.r direct beam, .g cloud-transmitted diffuse light)
-    vec2 td = textureLod(cloud_shadow_map, vec2(0.5), 9.0).rg;
+    // the top mip of the map is its mean
+    float t = textureLod(cloud_shadow_map, vec2(0.5), 9.0).r;
     if (cloud_shadow_params.y < 0.5)
     {
         vec2 uv = (cloud_shadow_mat * vec4(pos_eye, 1.0)).xy;
@@ -88,11 +88,9 @@ float cloudShadowTransmittance(vec3 pos_eye)
         float w = clamp(min(edge.x, edge.y) / cloud_shadow_params.z, 0.0, 1.0) * primary_shadow_strength;
         if (w > 0.0)
         {
-            td = mix(td, textureLod(cloud_shadow_map, uv, cloud_shadow_params.w).rg, w);
+            t = mix(t, textureLod(cloud_shadow_map, uv, cloud_shadow_params.w).r, w);
         }
     }
-    // Keep a share of the cloud-transmitted diffuse light (.g) so thick clouds soften sunshine without plunging to 0
-    float t = clamp(td.r + 0.35 * td.g, 0.0, 1.0);
     return 1.0 - cloud_shadow_params.x * (1.0 - t);
 }
 #endif

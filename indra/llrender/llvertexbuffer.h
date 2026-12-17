@@ -278,21 +278,6 @@ public:
     // since the last call to syncMatrices, this is much faster than drawRange
     void drawRangeFast(U32 mode, U32 start, U32 end, U32 count, U32 indices_offset) const;
 
-    // <Vulkanstorm> OpenGL 4.6 Multi-Draw Indirect (MDI) batching for untextured/shadow passes
-    struct DrawElementsIndirectCommand
-    {
-        U32 count;
-        U32 instanceCount;
-        U32 firstIndex;
-        U32 baseVertex;
-        U32 baseInstance;
-    };
-    static_assert(sizeof(DrawElementsIndirectCommand) == 20, "DrawElementsIndirectCommand must match GL spec (20 bytes)");
-
-    static bool supportsMultiDrawIndirect();
-    void multiDrawElementsIndirect(U32 mode, const DrawElementsIndirectCommand* cmds, U32 draw_count) const;
-    // </Vulkanstorm>
-
     //for debugging, validate data in given range is valid
     bool validateRange(U32 start, U32 end, U32 count, U32 offset) const;
 

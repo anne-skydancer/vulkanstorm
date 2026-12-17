@@ -22,7 +22,8 @@
  *
  * The map is a function of world position, the light and the EEP values and the scroll; never of
  * the camera. Its texel grid is anchored in the world and moves in whole steps of extent / 8, so a
- * static scene reads the same texels while the camera moves. indra/newview/tests/llcloudshadow_test.cpp checks all of it.
+ * static scene reads the same texels while the camera moves (the same idea as the stable cascades,
+ * llshadowcascadefit.h). indra/newview/tests/llcloudshadow_test.cpp checks all of it.
  *
  * World axes: x east, y north, z up (the viewer's region frame).
  */

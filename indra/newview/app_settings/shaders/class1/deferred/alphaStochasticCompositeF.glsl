@@ -122,41 +122,16 @@ vec3 st_smoothed(ivec2 px)
     float reach = st_grain_reach(unsure, weight, left_out);
     ivec2 last = textureSize(alpha_st_history, 0) - ivec2(1);
     vec3 mid = c.rgb;
-    // Cache the 3x3 ring taps during radius 1 so radius 2 reuses them instead of re-fetching 18 textures.
-    vec4 inner[9];
+    for (int radius = 1; radius <= 2; ++radius)
     {
+        // (the mean so far weighs a little, should no neighbour be like it)
         vec4 sum = vec4(mid, 1.0) * 0.01;
-        int idx = 0;
-        for (int dy = -1; dy <= 1; ++dy)
+        for (int dy = -radius; dy <= radius; ++dy)
         {
-            for (int dx = -1; dx <= 1; ++dx)
+            for (int dx = -radius; dx <= radius; ++dx)
             {
                 float qc;
-                vec4 q = (dx == 0 && dy == 0) ? c : st_drawn(clamp(px + ivec2(dx, dy), ivec2(0), last), qc);
-                inner[idx++] = q;
-                vec3 d = abs(q.rgb - mid);
-                float apart = max(d.r, max(d.g, d.b)) / reach;
-                sum += vec4(q.rgb, 1.0) * st_like_total(q.a, c.a) * exp(-apart * apart);
-            }
-        }
-        mid = sum.rgb / sum.a;
-    }
-    {
-        vec4 sum = vec4(mid, 1.0) * 0.01;
-        for (int dy = -2; dy <= 2; ++dy)
-        {
-            for (int dx = -2; dx <= 2; ++dx)
-            {
-                vec4 q;
-                if (abs(dx) <= 1 && abs(dy) <= 1)
-                {
-                    q = inner[(dy + 1) * 3 + (dx + 1)];
-                }
-                else
-                {
-                    float qc;
-                    q = st_drawn(clamp(px + ivec2(dx, dy), ivec2(0), last), qc);
-                }
+                vec4 q = st_drawn(clamp(px + ivec2(dx, dy), ivec2(0), last), qc);
                 vec3 d = abs(q.rgb - mid);
                 float apart = max(d.r, max(d.g, d.b)) / reach;
                 sum += vec4(q.rgb, 1.0) * st_like_total(q.a, c.a) * exp(-apart * apart);
@@ -174,39 +149,32 @@ void main()
     {
         discard;   // nothing drawn here (neither the colour pass nor the glow pass (st_glow) would draw: no total alpha, no glow)
     }
-    float total;
+    float trans = 0.0;
+    float glow = 0.0;
     vec4 accum = vec4(0.0);
-    if (st_temporal != 0 && st_glow == 0)
+    for (int s = 0; s < st_samples_hw; ++s)
     {
-        // total alpha was already resolved into alpha_st_aux.g by alphaStochasticCurrentF.glsl
-        total = texelFetch(alpha_st_aux, px, 0).g;
-    }
-    else
-    {
-        float trans = 0.0;
-        float glow = 0.0;
-        for (int s = 0; s < st_samples_hw; ++s)
+        vec2 tg = texelFetch(alpha_st_trans, px, s).rg;
+        trans += st_through(tg.r);
+        glow += st_amount(tg.g);
+        if (st_temporal == 0 || st_glow != 0)
         {
-            vec2 tg = texelFetch(alpha_st_trans, px, s).rg;
-            trans += st_through(tg.r);
-            glow += st_amount(tg.g);
             accum += st_sample(texelFetch(alpha_st_accum, px, s));
         }
-        total = clamp(1.0 - trans / float(max(st_samples_hw, 1)), 0.0, 1.0);
-        accum /= float(max(st_samples, 1));
-        if (st_glow != 0)
-        {
-            float corr = accum.a > 1e-5 ? total / accum.a : 1.0;
-            glow = min(glow / float(max(st_samples, 1)) * corr, HDR_MAX);
-            if (glow <= 0.0)
-            {
-                discard;
-            }
-            frag_color = vec4(0.0, 0.0, 0.0, glow);
-            return;
-        }
     }
+    float total = clamp(1.0 - trans / float(max(st_samples_hw, 1)), 0.0, 1.0);
+    accum /= float(max(st_samples, 1));
     float corr = accum.a > 1e-5 ? total / accum.a : 1.0;
+    if (st_glow != 0)
+    {
+        glow = min(glow / float(max(st_samples, 1)) * corr, HDR_MAX);
+        if (glow <= 0.0)
+        {
+            discard;
+        }
+        frag_color = vec4(0.0, 0.0, 0.0, glow);
+        return;
+    }
     if (total <= 0.0)
     {
         discard;

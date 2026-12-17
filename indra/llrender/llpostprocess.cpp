@@ -295,12 +295,9 @@ void LLPostProcess::getShaderUniforms(glslUniforms & uniforms, GLuint & prog)
 
 void LLPostProcess::doEffects(void)
 {
-    /// Save GL State (legacy compatibility only; removed in OpenGL Core)
-    if (!LLRender::sGLCoreProfile)
-    {
-        glPushAttrib(GL_ALL_ATTRIB_BITS);
-        glPushClientAttrib(GL_ALL_ATTRIB_BITS);
-    }
+    /// Save GL State
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glPushClientAttrib(GL_ALL_ATTRIB_BITS);
 
     /// Copy the screen buffer to the render texture
     {
@@ -325,11 +322,8 @@ void LLPostProcess::doEffects(void)
     viewPerspective();
 
     /// Reset GL State
-    if (!LLRender::sGLCoreProfile)
-    {
-        glPopClientAttrib();
-        glPopAttrib();
-    }
+    glPopClientAttrib();
+    glPopAttrib();
     checkError();
 }
 
@@ -377,7 +371,7 @@ void LLPostProcess::createTexture(LLPointer<LLImageGL>& texture, unsigned int wi
     if(texture->createGLTexture())
     {
         gGL.getTexUnit(0)->bindManual(LLTexUnit::TT_TEXTURE, texture->getTexName());
-        glTexImage2D(GL_TEXTURE_RECTANGLE, 0, GL_RGBA8, width, height, 0,
+        glTexImage2D(GL_TEXTURE_RECTANGLE, 0, 4, width, height, 0,
             GL_RGBA, GL_UNSIGNED_BYTE, &data[0]);
         gGL.getTexUnit(0)->setTextureFilteringOption(LLTexUnit::TFO_BILINEAR);
         gGL.getTexUnit(0)->setTextureAddressMode(LLTexUnit::TAM_CLAMP);

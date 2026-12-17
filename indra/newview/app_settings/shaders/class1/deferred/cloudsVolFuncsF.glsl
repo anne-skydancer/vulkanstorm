@@ -4,31 +4,41 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
  *
- * Volumetric cloud modeling, lighting, and ray-marching (Nubis 2/3 dimensional profiles + Hillaire 2016
- * energy-conserving integration + Wrenninge 4-octave multi-scattering + Jendersie/d'Eon 2023 Mie phase).
- * Linked into cloudsVolTraceF.glsl (live + still photo) and cloudShadowVolF.glsl (volumetric cloud shadow map).
+ * The volumetric clouds (stage L7 of the light study, doc/light/volumetric-clouds.md): the density of a band, the
+ * light on a cloud, the march along a view and the haze in front of the clouds. Linked into the trace, the still
+ * trace (cloudsVolTraceF.glsl) and the volumetric cloud shadow map (cloudShadowVolF.glsl).
  *
- * Frame: kilometres, y up, x east, z north, the camera at the origin; cv_light in the same frame.
- * Light inputs and haze match the flat layer's terms (cloudsV.glsl, softenLightF.glsl) so every EEP sky
- * preserves its creator look and tone.
+ * The model is the Aurora Viewer's volumetric clouds (crates/aurora-render/src/shaders/clouds.wgsl, the owner's code,
+ * GPL-3.0-or-later), after Schneider and Vos, "The Real-time Volumetric Cloudscapes of Horizon Zero Dawn" (SIGGRAPH
+ * 2015; Nubis 2017): a weather map, a height profile per cloud type and a Perlin-Worley base noise eroded by a Worley
+ * noise; Hillaire's energy-conserving integration (Frostbite, SIGGRAPH 2016) with Wrenninge's multiple-scattering
+ * octaves; the approximate Mie phase of Jendersie and d'Eon (SIGGRAPH 2023). Extended to the bands of the cloud
+ * kind and variability layer (llcloudscape.h): each band has its own genus, height range, extinction, erosion, noise
+ * scale, offset and drift. The bands never overlap in height, so they are marched one after the other, front to back,
+ * and the light reaching a band passes through the bands above it.
+ *
+ * Frame: kilometres, y up, x east, z north, the camera at the origin; the clouds' light cv_light in the same frame.
+ * The light inputs and the haze are the flat layer's own terms (cloudsV.glsl, softenLightF.glsl), read from the sky's
+ * uniforms (the programs are in the sky shader group): the EEP filter on the clouds is the creator's look of today's
+ * clouds.
  */
 
 uniform sampler3D cloud_vol_base;    // 128^3 RGBA8: R Perlin-Worley, G B A Worley FBMs (TileableVolumeNoise, MIT)
 uniform sampler3D cloud_vol_erosion; // 32^3 RGBA8: R G B Worley FBMs
 uniform sampler2D cloud_vol_curl;    // 128^2 RGBA8: RG the curl * 0.5 + 0.5
-uniform sampler2D cloud_vol_weather; // weather map (cloudsVolWeatherF.glsl): R primary, G middle, B high, A detail
+uniform sampler2D cloud_vol_weather; // the weather map (cloudsVolWeatherF.glsl): R the creator's band, G middle, B high, A detail
 
-// Cloud bands (llcloudscape.h), sorted by height; cv_map.w of them are present
+// the bands (llcloudscape.h), sorted by height; cv_map.w of them are present
 uniform vec4 cv_layer[3];  // x base km, y top km, z profile (0 sheet .. 1 heap), w cover gain
-uniform vec4 cv_shape[3];  // x extinction km^-1 at density 1, y erosion, z anvil, w base noise tile (km)
-uniform vec4 cv_place[3];  // xy weather map offset (km), z sheet, w weather channel
-uniform vec4 cv_noise[3];  // xy noise frame offset (km), z fibre stretch along wind, w far (km)
-uniform vec4 cv_march[3];  // x steps, y light steps, z step count cap, w base noise cross-fade to half tile
-uniform vec4 cv_map;       // x weather map period (km), yz wind direction (east, north; unit), w band count
-uniform vec4 cv_light;     // xyz clouds' light (y up, unit)
-uniform vec4 cv_gain;      // x sun gain, y sky light gain, z convective billow offset (km)
+uniform vec4 cv_shape[3];  // x extinction km^-1 at density 1, y erosion, z anvil, w the base noise's tile (km)
+uniform vec4 cv_place[3];  // xy the band's offset in the weather map (km), z sheet, w the weather channel
+uniform vec4 cv_noise[3];  // xy the band's offset in the noises' frame (km), z fibre stretch along the wind, w far (km)
+uniform vec4 cv_march[3];  // x steps, y light steps, z the step count's cap, w the base noise's cross-fade to half its tile
+uniform vec4 cv_map;       // x the weather map's period (km), yz the wind's direction (east, north; unit), w band count
+uniform vec4 cv_light;     // xyz the clouds' light (y up, unit)
+uniform vec4 cv_gain;      // x sun gain, y sky light gain (the Aurora Viewer's, fitted side by side with the flat layer)
 
-// Sky uniforms (cloudsV.glsl)
+// the sky's uniforms the flat clouds read (cloudsV.glsl)
 uniform vec3 sunlight_color;
 uniform vec3 ambient_color;
 uniform vec3 blue_horizon;
@@ -40,26 +50,26 @@ uniform float density_multiplier;
 uniform float max_y;
 uniform vec3 glow;
 uniform vec3 cloud_color;
-uniform vec3 cloud_light_transmittance; // AT1: sun transmittance at cloud layer (linear)
-uniform float cloud_moon_blend;         // L3: 0 sun, 1 moon/night
+uniform vec3 cloud_light_transmittance; // AT1: the sun's transmittance at the cloud layer (linear)
+uniform float cloud_moon_blend;         // L3: the clouds' own handover, 0 the sun, 1 the moon or night
 uniform float sky_hdr_scale;
-uniform int classic_mode;               // legacy pre-7.0 sky (llsettingsvo.cpp)
+uniform int classic_mode;               // a legacy sky drawn the pre-7.0 way (llsettingsvo.cpp)
 
 vec3 srgb_to_linear(vec3 c);
 vec3 linear_to_srgb_unclamped(vec3 c);
 
 const float CV_PI = 3.14159265;
 const float CV_R_PLANET = 6371.0;
-const float CV_BASE_Y = 2.1;        // base noise vertical aspect
-const float CV_EROSION_MACRO = 0.5; // medium cauliflower lobe tile (km; exact divisor of WRAP_KM = 1680)
-const float CV_EROSION_FINE  = 0.25;// fine rim & underside wisp tile (km; exact divisor of WRAP_KM = 1680)
-const float CV_CURL_KM = 3.0;       // curl noise tile (km)
+const float CV_BASE_Y = 2.1;       // the base noise is stretched sideways: its tile is 2.1 times wider than tall
+const float CV_EROSION_KM = 0.5;   // the erosion noise's tile
+const float CV_CURL_KM = 3.0;      // the curl noise's tile
 const float CV_STEP_WARP = 1.6;
 const float CV_STEP_MAX_KM = 0.3;
 const float CV_DENSITY_MIN = 0.002;
-const float CV_CLASSIC_SCALE = 1.1; // softenLightF.glsl classic-mode scale (LLCloudscape::CLASSIC_SCALE)
-const float CV_LIGHT_Y_MIN = 0.05;  // lowest light elevation for inter-band taps (~2.9 deg)
+const float CV_CLASSIC_SCALE = 1.1; // softenLightF.glsl's final scale in classic mode (LLCloudscape::CLASSIC_SCALE)
+const float CV_LIGHT_Y_MIN = 0.05;  // the lowest light the taps through other bands follow (about 2.9 degrees up)
 
+// what softenLightF.glsl makes of a sky pixel, the flat clouds' included: sky_hdr_scale, and 1.1 in classic mode
 float cv_final_scale()
 {
     return sky_hdr_scale * (classic_mode > 0 ? CV_CLASSIC_SCALE : 1.0);
@@ -67,7 +77,7 @@ float cv_final_scale()
 
 float cv_remap(float v, float lo, float hi, float nlo, float nhi)
 {
-    return nlo + (v - lo) * (nhi - nlo) / max(hi - lo, 1e-6);
+    return nlo + (v - lo) * (nhi - nlo) / (hi - lo);
 }
 
 float cv_height(vec3 p)
@@ -75,22 +85,20 @@ float cv_height(vec3 p)
     return length(p + vec3(0.0, CV_R_PLANET, 0.0)) - CV_R_PLANET;
 }
 
-// Nubis 2/3 rounded dome height profile:
-// - Small isolated puffs (low cover) cap their vertical height so they stay plump instead of becoming vertical needles.
-// - Cumulus domes have a softly rounded condensation base and a bulbous upper dome (tapering from 0.45..1.0, never a pointy cone).
-// - Cumulonimbus (anvil -> 1) builds a full-height column into its upper anvil.
-float cv_height_grad(float hf, float t, float top, float anvil, float cover)
+// Rounded bottoms and tops for every type: a sheet a slab, a heap a dome whose top follows `top`, a cumulonimbus
+// (anvil 1) a column to its top.
+float cv_height_grad(float hf, float t, float top, float anvil)
 {
-    float puff_cap = mix(0.34, 1.0, smoothstep(0.04, 0.52, cover));
-    float heap_top = clamp(puff_cap * mix(0.62, 1.0, top), 0.28, 1.0);
-    float top_end = mix(mix(1.0, heap_top, t), 1.0, anvil);
-    float base_ramp = smoothstep(0.0, mix(0.22, 0.14, t), hf);
-    float top_start = mix(mix(0.65, 0.45, t), 0.82, anvil) * top_end;
-    float top_fall = 1.0 - smoothstep(top_start, top_end, hf);
+    float top_end = mix(mix(1.0, mix(0.45, 1.0, top), t), 1.0, anvil);
+    float base_ramp = smoothstep(0.0, mix(0.35, 0.08, t), hf);
+    float top_fall = 1.0 - smoothstep(mix(mix(0.55, 0.15, t), 0.85, anvil) * top_end, top_end, hf);
     return base_ramp * top_fall;
 }
 
-// Noise-frame position of point p in band b (world east/north, or wind-aligned stretched frame for cirrus fibres).
+// The noises' position of a point of band b: the camera-relative point in the noises' frame plus the band's offset in
+// it (cv_noise.xy, computed in double on the CPU: LLCloudscape::noise_offset). The frame is the world's (x east,
+// z north), or for the fibres of cirrus the wind's: along the wind compressed by the stretch, across it unchanged
+// (LLCloudscape::noise_point), so a wrap of the offset moves the noises by whole periods and never shows.
 vec3 cv_noise_pos(vec3 p, float h, int b)
 {
     vec2 q = p.xz;
@@ -104,7 +112,8 @@ vec3 cv_noise_pos(vec3 p, float h, int b)
     return vec3(q.x, h, q.y);
 }
 
-// Base 128^3 Perlin-Worley + Worley FBM noise, cross-faded to half tile during etage transitions.
+// The base noise of band b at its noise position q: at the band's tile, cross-faded towards half of it while the
+// layer rises into the next etage (cv_march.w, LLCloudscape::Band::noise_blend), so the elements shrink smoothly.
 vec4 cv_base_noise(vec3 q, int b)
 {
     vec3 uvw = vec3(q.x, q.y * CV_BASE_Y, q.z) / cv_shape[b].w;
@@ -117,8 +126,8 @@ vec4 cv_base_noise(vec3 q, int b)
     return n;
 }
 
-// Density of band b at p (0..1); `full` evaluates two-octave cauliflower erosion and curl-sheared wisps.
-// `ng` returns the macro Worley FBM value for underside / sheet sculptural shading.
+// The density of band b at p (0..1); `full` adds the erosion (the cheap density is for the light, the sky light,
+// the edge search and the shadow map). `ng` is the base noise's Worley FBM there (the sheets' shading), 0 outside.
 float cv_density_g(vec3 p, int b, bool full, out float ng)
 {
     ng = 0.0;
@@ -136,58 +145,39 @@ float cv_density_g(vec3 p, int b, bool full, out float ng)
     {
         return 0.0;
     }
-
     float t = L.z;
     float sheet = cv_place[b].z;
     float anvil = cv_shape[b].z;
     vec3 q = cv_noise_pos(p, h, b);
     vec4 n = cv_base_noise(q, b);
     ng = n.g;
-
-    // Macro Perlin-Worley cloud lobes (full [0, 1] dynamic range so clear sky gaps stay open)
-    float low_fbm = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
-    float macro = clamp(cv_remap(n.r, (1.0 - low_fbm) * 0.45, 1.0, 0.0, 1.0), 0.0, 1.0);
-
-    // Undulating base and top so grazing rays never hit flat horizontal planes
-    float thick = mix(mix(0.30, 1.0, clamp(n.g * 1.5, 0.0, 1.0)), 1.0, t);
-    float lift = 0.14 * t;
-    float hv = clamp((hf - lift * clamp(n.b * 1.5 - 0.2, 0.0, 1.0)) / (1.0 - lift), 0.0, 1.0);
-
-    // 3D dimensional profile: parabolic dome spread + aspect-coupled rounded height profile
-    float h_grad = cv_height_grad(hv / thick, t, ch == 0 ? w.a : 0.5, anvil, cover);
-    float spread = mix(1.0, mix(1.0, 0.72, hf * hf), t) + anvil * smoothstep(0.72, 0.92, hf) * 0.95;
-    // Respect the creator's weather map & Cloud Coverage slider; only close gaps into a sheet on truly overcast skies
-    float sheet_fill = smoothstep(0.45, 1.0, sheet);
-    float cov = clamp(mix(cover * 0.85 * spread, max(cover, 0.85), sheet_fill), 0.0, 1.0);
-
-    float shaped = macro * h_grad * mix(mix(0.48, 1.0, clamp(n.g * 1.8, 0.0, 1.0)), 1.0, t);
-    float dp = clamp(cv_remap(shaped, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
-    // Suppress stray sub-pixel specks on isolated heaps
-    dp *= mix(smoothstep(0.03, 0.22, dp), 1.0, sheet) * mix(0.55, 1.0, cov);
-
-    if (!full || dp <= 0.0)
+    float low = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
+    float base = clamp(cv_remap(n.r, low - 1.0, 1.0, 0.0, 1.0), 0.0, 1.0);
+    // a sheet is thicker and thinner from place to place; a heap's base and top rise and sink with the noise's cells
+    // (up to 12 % of the layer), so that a grazing ray does not meet the layer's planes as flat ledges
+    float thick = mix(mix(0.25, 1.0, clamp(n.g * 1.5, 0.0, 1.0)), 1.0, t);
+    float lift = 0.12 * t;
+    float hv = (hf - lift * clamp(n.b * 1.6 - 0.2, 0.0, 1.0)) / (1.0 - lift);
+    base *= cv_height_grad(hv / thick, t, ch == 0 ? w.a : 0.5, anvil);
+    base *= mix(mix(0.45, 1.0, clamp(n.g * 1.8, 0.0, 1.0)), 1.0, t);
+    // heaps: the cover shrinks with height (domes, not columns); a cumulonimbus's anvil spreads it again under its
+    // top (Nubis 2017's anvil bias); a sheet (an overcast sky) has no gaps
+    float spread = mix(1.0, mix(1.0, 0.55, hf), t) + anvil * smoothstep(0.75, 0.9, hf) * 0.9;
+    float cov = clamp(mix(cover * 0.85 * spread, 1.0, sheet), 0.0, 1.0);
+    base = clamp(cv_remap(base, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0);
+    // a shape that only just passes the cut is a speck, not a cloud (heaps only)
+    base *= mix(smoothstep(0.04, 0.24, base), 1.0, sheet) * mix(0.55, 1.0, cov);
+    if (!full || base <= 0.0)
     {
-        return dp;
+        return base;
     }
-
-    // Two-octave Worley cauliflower erosion + curl-sheared wispy bases & cirrus filaments
-    bool is_cirrus = cv_noise[b].z > 1.0;
-    float billow = cv_gain.z * L.z;
-    vec2 curl = textureLod(cloud_vol_curl, (q.xz + vec2(billow * 0.4, -billow * 0.25)) / CV_CURL_KM, 0.0).xy * 2.0 - 1.0;
-    float curl_amp = is_cirrus ? 0.45 : 0.20 * (1.0 - 0.65 * hf);
-    vec3 qd = q + vec3(curl.x, 0.0, curl.y) * curl_amp - vec3(0.0, billow * 0.55, 0.0);
-
-    vec4 e1 = textureLod(cloud_vol_erosion, qd / CV_EROSION_MACRO, 0.0);
-    vec4 e2 = textureLod(cloud_vol_erosion, (qd + vec3(0.17, 0.31, 0.43)) / CV_EROSION_FINE, 0.0);
-    float f1 = e1.r * 0.55 + e1.g * 0.30 + e1.b * 0.15;
-    float f2 = e2.r * 0.60 + e2.g * 0.40;
-    float detail_fbm = f1 * 0.72 + f2 * 0.28;
-
-    // Wispy turbulence near cloud base, crisp rounded cauliflower lobes aloft
-    float er_shape = is_cirrus ? detail_fbm : mix(detail_fbm, 1.0 - detail_fbm, smoothstep(0.0, 0.30, hf));
-    // Erode inward from the 3D dimensional profile surface while preserving dense cores
-    float er_weight = min(cv_shape[b].y * 1.15, 0.80) * mix(1.0, 0.65, dp);
-    return clamp(cv_remap(dp, er_shape * er_weight, 1.0, 0.0, 1.0), 0.0, 1.0);
+    // wispy at the base, billowy towards the top: the erosion eats the thin edges and leaves the core
+    vec2 c = textureLod(cloud_vol_curl, q.xz / CV_CURL_KM, 0.0).xy * 2.0 - 1.0;
+    vec3 qd = q + vec3(c.x, 0.0, c.y) * 0.12 * (1.0 - hf);
+    vec4 d = textureLod(cloud_vol_erosion, qd / CV_EROSION_KM, 0.0);
+    float df = d.r * 0.625 + d.g * 0.25 + d.b * 0.125;
+    float m = mix(df, 1.0 - df, clamp(hf * 4.0, 0.0, 1.0));
+    return clamp(cv_remap(base, m * cv_shape[b].y, 1.0, 0.0, 1.0), 0.0, 1.0);
 }
 
 float cv_density(vec3 p, int b, bool full)
@@ -196,7 +186,7 @@ float cv_density(vec3 p, int b, bool full)
     return cv_density_g(p, b, full, ng);
 }
 
-// Distance along unit ray d from p to the planet-concentric sphere at altitude h (km).
+// The distance along the unit d from p, below that height, to the sphere at height h.
 float cv_to_height(vec3 p, vec3 d, float h)
 {
     vec3 c = p + vec3(0.0, CV_R_PLANET, 0.0);
@@ -205,7 +195,10 @@ float cv_to_height(vec3 p, vec3 d, float h)
     return -b + sqrt(max(b * b - dot(c, c) + r * r, 0.0));
 }
 
-// Optical depth cast by higher bands onto a point p in band b along unit direction d.
+// The optical depth the bands above band b put on a ray from p (in band b) along the unit direction d: one cheap
+// tap where the ray crosses each one's middle height, times its path through the band there. The bands never overlap
+// in height (LLCloudscape::make) and are sorted, so those above b are b + 1 .. count - 1. A light lower than
+// CV_LIGHT_Y_MIN is followed as if at it (the cloud shadow map does the same).
 float cv_od_above(vec3 p, vec3 d, int b)
 {
     float od = 0.0;
@@ -241,24 +234,25 @@ float cv_draine(float c, float g, float a)
     return (1.0 - g2) / (4.0 * CV_PI * (1.0 + a * (1.0 + 2.0 * g2) / 3.0)) * (1.0 + a * c * c) / pow(1.0 + g2 - 2.0 * g * c, 1.5);
 }
 
-// Approximate Mie phase (Jendersie & d'Eon 2023, 20 um droplets) blended with a gentle back-scatter lobe
-// so sunlit clouds opposite the sun stay luminous and three-dimensional.
+// The approximate Mie phase of cloud droplets (Jendersie and d'Eon 2023, the fog fit at a droplet diameter of 20 um):
+// a narrow HG lobe, the glory that silvers the thin edges, and a Draine lobe for the wide scatter.
 float cv_mie(float c)
 {
-    float fwd = mix(cv_hg(c, 0.9946), cv_draine(c, 0.5938, 27.11), 0.4982);
-    float bwd = cv_hg(c, -0.25);
-    return mix(min(fwd, 1.35), bwd, 0.12);
+    return mix(cv_hg(c, 0.9946), cv_draine(c, 0.5938, 27.11), 0.4982);
 }
 
-// Exit distance of a ray from the camera (at origin) through the planet-concentric sphere of radius r.
+// Exit distance of a ray from the camera (inside the sphere) through the sphere of radius r.
 float cv_sphere_far(vec3 d, float r)
 {
     float b = CV_R_PLANET * d.y;
     float c = CV_R_PLANET * CV_R_PLANET - r * r;
-    return -b + sqrt(max(b * b - c, 0.0));
+    return -b + sqrt(b * b - c);
 }
 
-// Cloud light inputs matching cloudsV.glsl / softenLightF.glsl (C++ twin: LLCloudscape::cloud_light()).
+// The light on a cloud, the flat layer's terms (cloudsV.glsl): the sun at the cloud layer (AT1's transmittance) tinted
+// by the cloud colour, without the glow's angular shape (the phase function draws it), fading with the clouds' own
+// handover; the ambient, lifted by the cloud cover. Doubled, clamped and made linear as the flat clouds are in
+// softenLightF.glsl, with its classic-mode scale (cv_final_scale). The C++ twin is LLCloudscape::cloud_light().
 void cv_light_inputs(out vec3 sun_col, out vec3 amb_col)
 {
     vec3 sun_cloud = linear_to_srgb_unclamped(srgb_to_linear(max(sunlight_color, vec3(0.0))) * cloud_light_transmittance);
@@ -266,12 +260,12 @@ void cv_light_inputs(out vec3 sun_col, out vec3 amb_col)
     vec3 tmp_ambient = ambient_color + (1.0 - ambient_color) * cloud_shadow * 0.5;
     vec3 amb_srgb = tmp_ambient * cloud_color;
     float final_scale = cv_final_scale();
-    // Clamp to 1.0 before srgb_to_linear so modern PBR EEPs (e.g. KNOWN_SKY_MIDDAY) never blow out to solid white.
-    sun_col = srgb_to_linear(clamp(sun_srgb * 2.0, vec3(0.0), vec3(1.0))) * final_scale;
-    amb_col = srgb_to_linear(clamp(amb_srgb * 2.0, vec3(0.0), vec3(1.0))) * final_scale;
+    sun_col = srgb_to_linear(clamp(sun_srgb * 2.0, vec3(0.0), vec3(2.0))) * final_scale;
+    amb_col = srgb_to_linear(clamp(amb_srgb * 2.0, vec3(0.0), vec3(2.0))) * final_scale;
 }
 
-// Atmospheric haze between camera and cloud at dist_km (matches cloudsV.glsl below-cloud haze).
+// The haze between the eye and a cloud dist_km away along dir: cloudsV.glsl's haze below the clouds, at the cloud's
+// own distance (the haze ends at max_y, the flat layer's height). col is the clouds' radiance, T their transmittance.
 vec3 cv_haze(vec3 dir, float dist_km, vec3 col, float T)
 {
     vec3 sunlight = sunlight_color * (1.0 - cloud_moon_blend);
@@ -289,77 +283,14 @@ vec3 cv_haze(vec3 dir, float dist_km, vec3 col, float T)
     vec3 tmp_ambient = ambient_color + (1.0 - ambient_color) * cloud_shadow * 0.5;
     sunlight *= (1.0 - cloud_shadow);
     vec3 below = blue_horizon * blue_weight * (sunlight + tmp_ambient) + (haze_horizon * haze_weight) * (sunlight * haze_glow + tmp_ambient);
-    vec3 below_lin = srgb_to_linear(clamp(below * 2.0, vec3(0.0), vec3(1.0))) * cv_final_scale();
+    vec3 below_lin = srgb_to_linear(clamp(below * 2.0, vec3(0.0), vec3(2.0))) * cv_final_scale();
+    // the flat layer attenuates in its sRGB-like space: as a linear factor that is the power 2.2
     vec3 tr = pow(clamp(transparency, vec3(0.0), vec3(1.0)), vec3(2.2));
     return col * tr + (1.0 - T) * below_lin * (1.0 - tr);
 }
 
-// Evaluate in-scattered radiance at an occupied cloud point p (4-octave Wrenninge multi-scattering,
-// view-aware Beer-Powder, sky-dome occlusion, and subtle underside ground bounce).
-vec3 cv_shade_sample(int b, vec3 p, float dens, float ng, int lsteps, float ct, vec3 sun_col, vec3 amb_col)
-{
-    vec4 L = cv_layer[b];
-    vec3 sun = cv_light.xyz;
-    float sigma0 = cv_shape[b].x;
-
-    // Sun light march (growing cone of cheap taps + far tap + bands above)
-    float od = 0.0;
-    float ls = 0.05;
-    vec3 lp = p;
-    for (int j = 0; j < lsteps; ++j)
-    {
-        lp += sun * ls;
-        od += cv_density(lp, b, false) * ls;
-        ls *= 1.7;
-    }
-    od += cv_density(lp + sun * 1.2, b, false);
-    od = od * sigma0 + cv_od_above(p, sun, b);
-
-    // 4-octave Wrenninge multiple scattering with dual-lobe Mie phase
-    float sheet_sun = mix(0.45, 1.0, L.z);
-    float phase_p = cv_mie(ct);
-    float scatter = 0.0;
-    float oa = 1.0;
-    float ob = 1.0;
-    float oc = 1.0;
-    for (int o = 0; o < 4; ++o)
-    {
-        scatter += oa * exp(-od * ob) * mix(0.25 / CV_PI, phase_p, oc);
-        oa *= 0.52;
-        ob *= 0.5;
-        oc *= 0.5;
-    }
-
-    // View-aware Beer-Powder for crisp silver linings and deep sunlit crevices
-    float powder = 1.0 - 0.65 * exp(-od * 1.4);
-    float powder_eff = mix(1.0, powder, 0.4 + 0.6 * smoothstep(-0.35, 0.65, ct));
-
-    float h = cv_height(p);
-    float hf = clamp((h - L.x) / (L.y - L.x), 0.0, 1.0);
-
-    // Sky-dome ambient occlusion from cloud above + higher bands
-    vec3 up = normalize(p + vec3(0.0, CV_R_PLANET, 0.0));
-    float sky_od = (cv_density(p + up * 0.25, b, false) * 0.25
-                  + cv_density(p + up * 0.60, b, false) * 0.35
-                  + cv_density(p + up * 1.10, b, false) * 0.45) * sigma0
-                  + cv_od_above(p, up, b);
-    float sky_vis = mix(0.20, 1.0, exp(-sky_od * 0.07));
-
-    // Subtle underside ground bounce modulated by macro Worley puffs so overhead bellies keep 3D sculpture
-    float belly_mod = mix(0.70, 1.15, clamp(ng * 1.5, 0.0, 1.0));
-    vec3 ground_bounce = amb_col * (0.20 * (1.0 - hf) * belly_mod * L.z);
-
-    // Normalize 4-octave Wrenninge sum (1 + 0.52 + 0.2704 + 0.1406 = 1.931) so sunlit clouds match
-    // the creator's Cloud Color / Sun Color exposure instead of clipping to flat white at midday.
-    vec3 direct_rad = sun_col * (cv_gain.x * (scatter * 0.52) * 4.0 * CV_PI * powder_eff * sheet_sun);
-    vec3 ambient_rad = amb_col * (cv_gain.y * mix(0.24, 0.88, hf) * sky_vis) + ground_bounce;
-
-    // Sheet thickness shading for overcast stratus
-    float sheet_shade = mix(mix(0.32, 0.92, clamp(ng * 1.8, 0.0, 1.0)), 1.0, L.z);
-    return (direct_rad + ambient_rad) * sheet_shade;
-}
-
-// March band b along unit ray dir (y up) with 2x empty-space skipping and 4-step entry bisection.
+// March band b along dir (y up, unit). Adds to the radiance `col`, the transmittance `T` and the sum of the distances
+// weighted by what each step absorbs (`wsum`, for the clouds' distance).
 void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float ct, vec3 sun_col, vec3 amb_col,
                    inout vec3 col, inout float T, inout float wsum)
 {
@@ -371,49 +302,24 @@ void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float c
         return;
     }
     float len = t1 - t0;
+    vec3 sun = cv_light.xyz;
     float sigma0 = cv_shape[b].x;
+    // Steps grow with the distance; a grazing ray crosses tens of km of the layer: the warp is eased so that no step
+    // is longer than CV_STEP_MAX_KM, and past that the count grows with the length up to the band's cap
     int n = max(steps, min(int(ceil(len / CV_STEP_MAX_KM)), int(cv_march[b].z)));
     float warp = clamp(CV_STEP_MAX_KM * float(n) / len, 1.0, CV_STEP_WARP);
-
     float prev_t = t0;
-    bool in_cloud = false;
-    int empty_run = 0;
-
-    for (int i = 0; i < n; )
+    bool prev_in = false;
+    for (int i = 0; i < n; ++i)
     {
         float x = (float(i) + max(jitter, 0.02)) / float(n);
         float tt = t0 + len * pow(x, warp);
         float ds = len * warp * pow(x, warp - 1.0) / float(n);
         vec3 p = dir * tt;
-
-        if (!in_cloud)
-        {
-            // Coarse empty-space skip using cheap base density (zero erosion/curl taps in clear sky)
-            float cheap = cv_density(p, b, false);
-            if (cheap <= CV_DENSITY_MIN)
-            {
-                prev_t = tt;
-                i += 2;
-                continue;
-            }
-            // Entered a cloud: step back one slot if we skipped over the boundary, then march finely
-            if (i > 0)
-            {
-                i = max(i - 1, 0);
-                x = (float(i) + max(jitter, 0.02)) / float(n);
-                tt = t0 + len * pow(x, warp);
-                ds = len * warp * pow(x, warp - 1.0) / float(n);
-                p = dir * tt;
-            }
-            in_cloud = true;
-            empty_run = 0;
-        }
-
         float ng;
         float dens = cv_density_g(p, b, true, ng);
-
-        // Bisect the cloud entry boundary so silhouettes never lock to the march step grid
-        if (dens > CV_DENSITY_MIN && empty_run == 0 && prev_t < tt && i > 0)
+        // the step that enters a cloud: the edge is found by bisection, so that it does not sit on the step grid
+        if (dens > CV_DENSITY_MIN && !prev_in && i > 0)
         {
             float lo = prev_t;
             float hi = tt;
@@ -434,17 +340,49 @@ void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float c
             p = dir * tt;
             dens = cv_density_g(p, b, true, ng);
         }
-
         prev_t = t0 + len * pow(x, warp);
-
+        prev_in = dens > CV_DENSITY_MIN;
         if (dens > CV_DENSITY_MIN)
         {
-            empty_run = 1; // >0 marks we are past the entry step inside this cloud
             float sigma = dens * sigma0;
-            vec3 ls_rad = cv_shade_sample(b, p, dens, ng, lsteps, ct, sun_col, amb_col);
+            // the light march: a cone of growing taps on the cheap density, and one far tap; then the bands above
+            float od = 0.0;
+            float ls = 0.05;
+            vec3 lp = p;
+            for (int j = 0; j < lsteps; ++j)
+            {
+                lp += sun * ls;
+                od += cv_density(lp, b, false) * ls;
+                ls *= 1.7;
+            }
+            od += cv_density(lp + sun * 1.2, b, false);
+            od = od * sigma0 + cv_od_above(p, sun, b);
+            // each octave scatters more evenly (multiple scattering)
+            float s = 0.0;
+            float oa = 1.0;
+            float ob = 1.0;
+            float oc = 1.0;
+            for (int o = 0; o < 3; ++o)
+            {
+                s += oa * exp(-od * ob) * mix(0.25 / CV_PI, min(cv_mie(ct), 1.2), oc);
+                oa *= 0.5;
+                ob *= 0.5;
+                oc *= 0.5;
+            }
+            float powder = 1.0 - 0.6 * exp(-sigma * 0.15);
+            float h = cv_height(p);
+            float hf = clamp((h - L.x) / (L.y - L.x), 0.0, 1.0);
+            // the sky light reaches a point through the cloud above it, the bands above included
+            vec3 up = normalize(p + vec3(0.0, CV_R_PLANET, 0.0));
+            float sky_od = (cv_density(p + up * 0.3, b, false) * 0.3 + cv_density(p + up * 0.6, b, false) * 0.4
+                            + cv_density(p + up * 1.0, b, false) * 0.4) * sigma0 + cv_od_above(p, up, b);
+            float sky_vis = mix(0.25, 1.0, exp(-sky_od * 0.012));
+            vec3 ls_rad = sun_col * cv_gain.x * s * 4.0 * CV_PI * powder + amb_col * cv_gain.y * mix(0.5, 1.0, hf) * sky_vis;
+            // a sheet is lit unevenly where it is thick or thin (the base noise the density read, ng)
+            float sheet_shade = mix(mix(0.55, 1.0, clamp(ng * 1.8, 0.0, 1.0)), 1.0, L.z);
             float ext = exp(-sigma * ds);
             float absorbed = T * (1.0 - ext);
-            col += ls_rad * absorbed;
+            col += ls_rad * sheet_shade * absorbed;
             wsum += tt * absorbed;
             T *= ext;
             if (T < 0.01)
@@ -452,25 +390,17 @@ void cv_march_band(int b, vec3 dir, int steps, int lsteps, float jitter, float c
                 break;
             }
         }
-        else
-        {
-            empty_run = empty_run >= 1 ? empty_run + 1 : 2;
-            if (empty_run >= 3)
-            {
-                in_cloud = false;
-                empty_run = 0;
-            }
-        }
-        ++i;
     }
 }
 
-// Trace all cloud bands along unit dir (y up). `still` doubles steps and adds a light tap (for snapshots).
+// The clouds along a view (dir y up, unit): their radiance with the haze in front of them, their transmittance and
+// their distance (km). `still` doubles the steps and adds a light tap (photos).
 void cv_trace(vec3 dir, float jitter, bool still, out vec3 col, out float T, out float depth)
 {
     col = vec3(0.0);
     T = 1.0;
     depth = 45.0;
+    // no clouds below the horizon (as the flat layer, SL-11589)
     if (dir.y <= 0.0)
     {
         return;

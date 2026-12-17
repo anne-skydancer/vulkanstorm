@@ -93,14 +93,14 @@ LLCloudscape::Tuning read_tuning()
     static LLCachedControl<F32> high_scale(gSavedSettings, "RenderCloudscapeHighScale", 0.05f);
     static LLCachedControl<F32> congestus(gSavedSettings, "RenderCloudscapeCongestusDensity", 1.f);
     static LLCachedControl<F32> cumulonimbus(gSavedSettings, "RenderCloudscapeCumulonimbusDensity", 2.f);
-    static LLCachedControl<F32> ac_cover(gSavedSettings, "RenderCloudscapeAltocumulusCover", 0.15f);
-    static LLCachedControl<F32> ci_base(gSavedSettings, "RenderCloudscapeCirrusBase", 0.22f);
+    static LLCachedControl<F32> ac_cover(gSavedSettings, "RenderCloudscapeAltocumulusCover", 0.f);
+    static LLCachedControl<F32> ci_base(gSavedSettings, "RenderCloudscapeCirrusBase", 0.f);
     static LLCachedControl<F32> ci_variance(gSavedSettings, "RenderCloudscapeCirrusVariance", 0.8f);
-    static LLCachedControl<F32> patch_base(gSavedSettings, "RenderCloudscapePatchBase", 0.35f);
+    static LLCachedControl<F32> patch_base(gSavedSettings, "RenderCloudscapePatchBase", 0.3f);
     static LLCachedControl<F32> patch_variance(gSavedSettings, "RenderCloudscapePatchVariance", 0.4f);
-    static LLCachedControl<F32> growth(gSavedSettings, "RenderCloudscapeGrowth", 0.45f);
-    static LLCachedControl<F32> lifetime(gSavedSettings, "RenderCloudscapeLifetime", 240.f);
-    static LLCachedControl<F32> shear(gSavedSettings, "RenderCloudscapeShearHeight", 20.f);
+    static LLCachedControl<F32> growth(gSavedSettings, "RenderCloudscapeGrowth", 0.3f);
+    static LLCachedControl<F32> lifetime(gSavedSettings, "RenderCloudscapeLifetime", 1200.f);
+    static LLCachedControl<F32> shear(gSavedSettings, "RenderCloudscapeShearHeight", 4.f);
 
     // a finite value within a sane range, or the default (debug settings can hold anything); an etage threshold of 0
     // never lifts the layer, and the high one is at most the middle one (LLCloudscape::altitude_of)
@@ -137,18 +137,23 @@ struct CompositeState
     LLGLDepthTest depth{ GL_TRUE, GL_FALSE, GL_LEQUAL };
     LLGLEnable blend{ GL_BLEND };
     LLGLDisable cull{ GL_CULL_FACE };
+    GLint factors[4] = {};
 
     CompositeState()
     {
         gGL.flush();
-        gGL.blendFunc(LLRender::BF_ONE, LLRender::BF_SOURCE_ALPHA);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &factors[0]);
+        glGetIntegerv(GL_BLEND_DST_RGB, &factors[1]);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &factors[2]);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &factors[3]);
+        glBlendFunc(GL_ONE, GL_SRC_ALPHA);
         gGL.setColorMask(true, false);
     }
 
     ~CompositeState()
     {
         gGL.flush();
-        gGL.blendFunc(LLRender::BF_SOURCE_ALPHA, LLRender::BF_ONE_MINUS_SOURCE_ALPHA);
+        glBlendFuncSeparate((GLenum) factors[0], (GLenum) factors[1], (GLenum) factors[2], (GLenum) factors[3]);
         gGL.setColorMask(true, true);
     }
 };
@@ -466,9 +471,7 @@ void LLVolumetricClouds::update()
     static LLCachedControl<F32> sky_gain(gSavedSettings, "RenderVolumetricCloudsSkyGain", 0.9f);
     const F32 sun = sun_gain;
     const F32 sky = sky_gain;
-    // cv_gain.z: convective billowing offset (km), wrapped at 30 km (an exact multiple of both CV_CURL_KM and CV_EROSION_KM)
-    const F64 billow_km = fmod(mGrowthTime * 0.008, 30.0);
-    set4(mGain, std::isfinite(sun) ? llclamp(sun, 0.f, 50.f) : 4.5f, std::isfinite(sky) ? llclamp(sky, 0.f, 50.f) : 0.9f, billow_km, 0.0);
+    set4(mGain, std::isfinite(sun) ? llclamp(sun, 0.f, 50.f) : 4.5f, std::isfinite(sky) ? llclamp(sky, 0.f, 50.f) : 0.9f, 0.0, 0.0);
 
     // the weather pass's inputs
     const LLCloudscape::Band* middle = nullptr;
