@@ -25,6 +25,12 @@ namespace LLShadowMethod
     constexpr std::uint32_t RETIRED_PCSS = 1;
     constexpr std::uint32_t STOCHASTIC = 2; // stable cascades, 8 rays per pixel to the light's disc, temporal accumulation
 
+    // Stochastic shadows are switched off (owner decision 2026-12-17): every device runs Legacy, as a device below
+    // OpenGL 4.0 does, until the method is rebuilt. The stored choice is kept. Every gate passes its device test
+    // through this switch (pipeline, shader manager, Preferences); set it back to true to restore the method.
+    // Stochastic transparency is a separate method and is not affected.
+    constexpr bool STOCHASTIC_SHADOWS_ENABLED = false;
+
     // The method a retired RenderShadowPCSS value stands for: soft shadows on is Stochastic.
     constexpr std::uint32_t fromPCSSFlag(bool pcss) { return pcss ? STOCHASTIC : LEGACY; }
 

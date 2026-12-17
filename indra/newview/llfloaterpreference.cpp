@@ -2245,12 +2245,12 @@ void LLFloaterPreference::refreshEnabledState()
     getChild<LLComboBox>("ShadowMethod")->setEnabled(shadow_method_enabled);
     // the softness control applies to the Stochastic method
     const bool softness_enabled = shadow_method_enabled
-        && LLShadowMethod::usesStableCascades(LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"), LLStochasticEngine::deviceSupported()));
+        && LLShadowMethod::usesStableCascades(LLShadowMethod::effective(gSavedSettings.getU32("RenderShadowMethod"), LLStochasticEngine::deviceSupported() && LLShadowMethod::STOCHASTIC_SHADOWS_ENABLED));
     getChild<LLSliderCtrl>("ShadowSoftness")->setEnabled(softness_enabled);
     getChild<LLSpinCtrl>("ShadowSoftnessValue")->setEnabled(softness_enabled);
-    if (!LLStochasticEngine::deviceSupported())
+    if (!LLStochasticEngine::deviceSupported() || !LLShadowMethod::STOCHASTIC_SHADOWS_ENABLED)
     {
-        // Legacy is the only method below OpenGL 4.0: the Stochastic item is not offered and a stored
+        // Legacy is the only method below OpenGL 4.0, and on every device while Stochastic shadows are switched off: the Stochastic item is not offered and a stored
         // 2 reads as Legacy (the setting itself is not written, so the choice survives a GPU upgrade)
         LLComboBox* method_combo = getChild<LLComboBox>("ShadowMethod");
         // LLComboBox::remove(const std::string&) matches the label, not the value ("Stochastic" here),
