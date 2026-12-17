@@ -5459,34 +5459,23 @@ class LLVCacheTriangleData;
 class LLVCacheVertexData
 {
 public:
-    S32 mIdx;
-    S32 mCacheTag;
-    F64 mScore;
-    U32 mActiveTriangles;
+    S32 mIdx{-1};
+    S32 mCacheTag{-1};
+    F64 mScore{0.0};
+    U32 mActiveTriangles{0};
     std::vector<LLVCacheTriangleData*> mTriangles;
 
-    LLVCacheVertexData()
-    {
-        mCacheTag = -1;
-        mScore = 0.0;
-        mActiveTriangles = 0;
-        mIdx = -1;
-    }
+    LLVCacheVertexData() = default;
 };
 
 class LLVCacheTriangleData
 {
 public:
-    bool mActive;
-    F64 mScore;
-    LLVCacheVertexData* mVertex[3];
+    bool mActive{true};
+    F64 mScore{0.0};
+    LLVCacheVertexData* mVertex[3]{};
 
-    LLVCacheTriangleData()
-    {
-        mActive = true;
-        mScore = 0.0;
-        mVertex[0] = mVertex[1] = mVertex[2] = nullptr;
-    }
+    LLVCacheTriangleData() = default;
 
     void complete()
     {
@@ -5549,17 +5538,10 @@ F64 find_vertex_score(LLVCacheVertexData& data)
 class LLVCacheFIFO
 {
 public:
-    LLVCacheVertexData* mCache[MaxSizeVertexCache];
-    U32 mMisses;
+    LLVCacheVertexData* mCache[MaxSizeVertexCache]{};
+    U32 mMisses{0};
 
-    LLVCacheFIFO()
-    {
-        mMisses = 0;
-        for (LLVCacheVertexData*& cached : mCache)
-        {
-            cached = nullptr;
-        }
-    }
+    LLVCacheFIFO() = default;
 
     void addVertex(LLVCacheVertexData* data)
     {
@@ -5592,22 +5574,13 @@ public:
 class LLVCacheLRU
 {
 public:
-    LLVCacheVertexData* mCache[MaxSizeVertexCache+3];
+    LLVCacheVertexData* mCache[MaxSizeVertexCache+3]{};
 
-    LLVCacheTriangleData* mBestTriangle;
+    LLVCacheTriangleData* mBestTriangle{nullptr};
 
-    U32 mMisses;
+    U32 mMisses{0};
 
-    LLVCacheLRU()
-    {
-        for (LLVCacheVertexData*& cached : mCache)
-        {
-            cached = nullptr;
-        }
-
-        mBestTriangle = nullptr;
-        mMisses = 0;
-    }
+    LLVCacheLRU() = default;
 
     void addVertex(LLVCacheVertexData* data)
     {
