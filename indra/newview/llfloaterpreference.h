@@ -439,12 +439,6 @@ private:
 
     void onPresetsListChange();
 
-    // <VulkanStorm> Renderer backend selector
-    void onRenderBackendCommit();
-    void callbackRenderBackendRestart(const LLSD& notification, const LLSD& response);
-    void refreshRenderBackendSelector();
-    // </VulkanStorm>
-
     // <Vulkanstorm> Night sky place: a preset copies its latitude and
     // longitude into the spinners, a spinner changed by hand makes the
     // place Custom, and the spinners are enabled only where they count.

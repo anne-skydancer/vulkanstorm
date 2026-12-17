@@ -6908,7 +6908,7 @@
     <key>LastGraphicsRendererFamily</key>
     <map>
       <key>Comment</key>
-      <string>[DO NOT MODIFY] Previous active renderer family. Native OpenGL and Mesa/Zink share OpenGL settings.</string>
+      <string>[DO NOT MODIFY] Previous active renderer family (OpenGL or Vulkan).</string>
       <key>Persist</key>
       <integer>1</integer>
       <key>Type</key>
@@ -12701,28 +12701,6 @@ Change of this parameter will affect the layout of buttons in notification toast
     <integer>0</integer>
   </map>
 
-  <key>RenderBackend</key>
-    <map>
-      <key>Comment</key>
-      <string>Render backend to use: OpenGL, Vulkan, or Zink (the OpenGL pipeline over the bundled Mesa Zink runtime on Vulkan). Changing this requires a viewer restart to take effect.</string>
-      <key>Persist</key>
-      <integer>1</integer>
-      <key>Type</key>
-      <string>String</string>
-      <key>Value</key>
-      <string>OpenGL</string>
-    </map>
-    <key>RenderBackendPending</key>
-    <map>
-      <key>Comment</key>
-      <string>Shadow control for the renderer selector in preferences. The selection is only written to RenderBackend after the restart prompt is confirmed.</string>
-      <key>Persist</key>
-      <integer>0</integer>
-      <key>Type</key>
-      <string>String</string>
-      <key>Value</key>
-      <string>OpenGL</string>
-    </map>
   <key>RenderDynamicLOD</key>
     <map>
       <key>Comment</key>
