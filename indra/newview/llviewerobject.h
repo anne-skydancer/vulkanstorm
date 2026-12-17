@@ -883,10 +883,9 @@ public:
     // Band-aid to select object after all creation initialization is done
     bool mCreateSelected;
 
-    // <Vulkanstorm> The projector shadow pool's bits (llshadowdirtyfeed.h): POOL_ACTIVE, the drawable's last seen active state,
-    // POOL_ALPHA_FACE, whether the feed last saw a silhouette-affecting face on this prim, and POOL_ALPHA_KNOWN, whether that bit
+    // <Vulkanstorm> The projector shadow pool's bits (llshadowdirtyfeed.h): POOL_ALPHA_FACE, whether the feed last saw a silhouette-affecting face on this prim, and POOL_ALPHA_KNOWN, whether that bit
     // was written since tracking last started. Main thread only.
-    enum EPoolFlags : U8 { POOL_ACTIVE = 8, POOL_MESH_LOADED = 16, POOL_ALPHA_FACE = 32, POOL_ALPHA_KNOWN = 64 };
+    enum EPoolFlags : U8 { POOL_MESH_LOADED = 16, POOL_ALPHA_FACE = 32, POOL_ALPHA_KNOWN = 64 };
     U8 mPoolFlags = 0;
     // </Vulkanstorm>
 

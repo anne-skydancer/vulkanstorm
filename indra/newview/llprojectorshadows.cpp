@@ -1116,7 +1116,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     if (rec.holdsAvatar || rec.moverInLayer) // a face whose live picture holds standing movers draws them again over the new S
     {
         const F64 face_start = LLTimer::getTotalSeconds();
-        const FaceAvatars face = faceAvatars(rec, view, proj, g.origin, true);
+        const FaceAvatars face = faceAvatars(rec, view, proj, g.origin);
         avatar_ms = (F32)((LLTimer::getTotalSeconds() - face_start) * 1000.0);
         avatar_ms += drawAvatars(rec, face, view, proj, g.origin, far_clip);
         avatar_drawn = true;
@@ -1233,7 +1233,7 @@ namespace
 // scheduler counts min(avatars, A_max) draws for it). The rectangle is the avatars' extents, grown by a margin for the lag of the
 // extents and the avatar's speed, projected through the tile's matrices; the whole tile when that is unknown, too large, or an avatar
 // is an impostor (its extents refresh only every 32-64 frames).
-LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, bool movers) const
+LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const
 {
     FaceAvatars face;
     std::vector<std::pair<F32, const AvatarCaster*>> in_light;
@@ -1260,10 +1260,7 @@ LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& re
     const U32 n = rec.rect.size;
     // Always cover the whole tile: clipping avatars to mDrawable->getSpatialExtents() slices moving
     // avatars and rigged attachments (skirts, hair) in half whenever SL's spatial extents lag.
-    if (!face.avatars.empty() || movers)
-    {
-        face.rect = llprojectorpool::wholeTileRect(n);
-    }
+    face.rect = llprojectorpool::wholeTileRect(n); // movers are drawn as well, whether or not an avatar is in the light
     return face;
 }
 
@@ -1287,6 +1284,10 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     std::vector<const LLVOAvatar*> face_avatars = face.avatars;
     LLPipeline::sLocalShadowAvatars = &face_avatars;
     LLPipeline::sLocalShadowMovers = 0;
+    // the LOD pin of the movers this pass draws (the same books as the fixed layer's, kept apart: endLive below)
+    mPins.beginLive(rec.key);
+    mRenderingRec = &rec;
+    mRenderVolume = rec.volume;
 
     {
         // the draw is limited to the footprint (C3): outside it L stays S's copy, which is what makes the next pass's copy exact
@@ -1312,7 +1313,13 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     }
     LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
     LLPipeline::sLocalShadowAvatars = nullptr;
-    rec.moverInLayer = LLPipeline::sLocalShadowMovers > 0; // the picture now holds active linksets, which keep it while they stand still
+    mRenderingRec = nullptr;
+    for (const Id128& id : mPins.endLive(rec.key))
+    {
+        unpinObject(id);
+    }
+    rec.moverInLayer = LLPipeline::sLocalShadowMovers > 0; // the picture now holds movers, which keep it while they stand still
+    rec.moverDirty = rec.editDirty = false; // the live layer has run for this face
     llassert(LLRenderTarget::sCurFBO == mFboL);
     return (F32)((LLTimer::getTotalSeconds() - cpu_start) * 1000.0);
 }
@@ -1354,7 +1361,7 @@ void LLProjectorShadows::renderLayer(Record& rec)
     if (live)
     {
         const F64 face_start = LLTimer::getTotalSeconds();
-        face = faceAvatars(rec, view, proj, g.origin, true);
+        face = faceAvatars(rec, view, proj, g.origin);
         avatar_ms = (F32)((LLTimer::getTotalSeconds() - face_start) * 1000.0);
     }
     copyTileTexels(rec.rect, llprojectorpool::layerCopyRect(rec.layerRectValid, rec.layerRect, face.rect, rec.rect.size));
@@ -1544,7 +1551,8 @@ void LLProjectorShadows::pinDrawable(LLDrawable* drawable)
     {
         return; // not in this light's volume: the object's detail is the camera's business
     }
-    if (mPins.touch(mRenderingRec->key, id_of(object->getID())))
+    const Id128 id = id_of(object->getID());
+    if (LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_DYNAMIC ? mPins.touchLive(mRenderingRec->key, id) : mPins.touch(mRenderingRec->key, id))
     {
         // raises it to the full detail and rebuilds once; the tile is drawn again with it, then holds
         if (volume)
@@ -1811,7 +1819,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     {
         (c.own ? own_boxes : avatar_boxes).push_back(c.box);
     }
-    // Where the active linksets moved this frame (S-1): a face they moved in is live like one with an avatar in it, and one that holds
+    // Where the movers moved this frame (S-1): a face they moved in is live like one with an avatar in it, and one that holds
     // the linkset the agent is editing is served like the own avatar's. A face whose movers stood still keeps its live picture.
     std::vector<Aabb> mover_boxes, edit_boxes;
     for (const DirtyBox& db : LLShadowDirtyFeed::moverBoxes())
@@ -1819,6 +1827,7 @@ void LLProjectorShadows::update(LLCamera& camera)
         (db.cause == Cause::Edit ? edit_boxes : mover_boxes).push_back(db.box);
     }
     const bool movers_everywhere = LLShadowDirtyFeed::moversEverything(); // boxes were lost: every face is live this frame
+    const bool any_movers = movers_everywhere || !mover_boxes.empty() || !edit_boxes.empty();
 
     // the work list: the verdict of every placed tile (llprojectorpool::classifyTile). A static scene has none.
     std::vector<StaticItem> static_items;
@@ -1831,7 +1840,6 @@ void LLProjectorShadows::update(LLCamera& camera)
     mLightsWithoutTile = 0;
     mPendingTiles = 0;
     mAvatarTiles = 0;
-    mMoverTiles = 0;
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector classify"); // <Vulkanstorm> hotfix: where the per-frame update spends its time
         // the avatar boxes that can touch the current lamp's tiles (its records are consecutive): the pairing below tests only these
@@ -1886,30 +1894,37 @@ void LLProjectorShadows::update(LLCamera& camera)
                     rec.avatarDist = std::min(rec.avatarDist, pointBoxDistance(camera_pos, b));
                 }
             }
-            bool moved_in = movers_everywhere;
-            for (const Aabb& b : run_edits)
+            // the live layer's verdict (llprojectorpool::faceLive): the mover and edit marks persist until the face's live layer has run
+            FaceLiveIn live_in;
+            live_in.avatar = rec.avatarCount > 0;
+            live_in.mover_dirty = rec.moverDirty;
+            live_in.edit_dirty = rec.editDirty;
+            live_in.mover_hit = movers_everywhere;
+            if (any_movers)
             {
-                if (intersects(rec.volume, b))
+                for (const Aabb& b : run_edits)
                 {
-                    moved_in = true;
-                    holds_own = true; // the linkset being edited is served like the own avatar: its faces every frame, in the own allowance
+                    live_in.edit_hit = live_in.edit_hit || intersects(rec.volume, b);
+                }
+                for (const Aabb& b : run_movers)
+                {
+                    if (intersects(rec.volume, b))
+                    {
+                        live_in.mover_hit = true;
+                        rec.avatarDist = std::min(rec.avatarDist, pointBoxDistance(camera_pos, b));
+                    }
                 }
             }
-            for (const Aabb& b : run_movers)
-            {
-                if (intersects(rec.volume, b))
-                {
-                    moved_in = true;
-                    rec.avatarDist = std::min(rec.avatarDist, pointBoxDistance(camera_pos, b));
-                }
-            }
-            if (rec.avatarCount == 0 && !moved_in)
+            const FaceLive live = faceLive(live_in);
+            rec.moverDirty = live.mover_dirty;
+            rec.editDirty = live.edit_dirty;
+            holds_own = holds_own || live.own; // the linkset being edited is served like the own avatar: its faces every frame, in the own allowance
+            if (!live.live)
             {
                 rec.avatarDist = 0.f; // the avatar left: this face only restores L from S, which is cheap and first
             }
-            rec.holdsAvatar = rec.avatarCount > 0 || moved_in;
+            rec.holdsAvatar = live.live;
             mAvatarTiles += rec.avatarCount > 0 ? 1 : 0;
-            mMoverTiles += moved_in ? 1 : 0;
             mPendingTiles += rec.pending ? 1 : 0;
 
             TileFacts facts;
@@ -2334,7 +2349,6 @@ LLProjectorShadows::Stats LLProjectorShadows::getStats() const
     st.lastFrameLayer = mLastFrameLayer;
     st.lastFrameAvatarDraws = mLastFrameAvatarDraws;
     st.pinnedObjects = (U32)mPins.pinnedObjects();
-    st.moverTiles = mMoverTiles;
     for (const Id128& id : mPins.pinnedIds())
     {
         LLUUID uuid;

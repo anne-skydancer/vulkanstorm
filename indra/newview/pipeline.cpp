@@ -3243,14 +3243,14 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
                     }
                 }
             }
-            // <Vulkanstorm> a projector tile draws the fixed layer: an active linkset (it moves) is not in it, unless it is the
-            // lamp's own linkset, the fixture; worn objects are the live layer's
+            // <Vulkanstorm> a projector tile draws the fixed layer: a mover (a linkset whose root moved lately) is not in it, unless it
+            // is the lamp's own linkset, the fixture; worn objects are the live layer's. A linkset that rests is drawn here again.
             if (sLocalShadowPass == LOCAL_SHADOW_STATIC &&
-                (root->getVObj()->isAttachment() || !LLShadowDirtyFeed::bridgeCasts(root, RenderSpotLight)))
+                (root->getVObj()->isAttachment() || LLShadowDirtyFeed::bridgeMoves(root, RenderSpotLight)))
             {
                 return;
             }
-            // the live layer draws the worn objects and every active linkset (the moving things); it counts the latter, so the tile
+            // the live layer draws the worn objects and the movers; it counts the latter, so the tile
             // knows whether its live picture holds any
             if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC)
             {
@@ -11876,8 +11876,8 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
 
     stateSort(shadow_cam, result);
 
-    // <Vulkanstorm> a projector tile: hold the casters it draws at full detail (the LOD pin, spec 4.4)
-    if (sLocalShadowPass == LOCAL_SHADOW_STATIC)
+    // <Vulkanstorm> a projector tile: hold the casters it draws at full detail (the LOD pin, spec 4.4); the live layer pins the movers
+    if (sLocalShadowPass == LOCAL_SHADOW_STATIC || sLocalShadowPass == LOCAL_SHADOW_DYNAMIC)
     {
         mProjectorShadows.pinCasters(result);
     }

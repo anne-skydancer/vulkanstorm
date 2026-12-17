@@ -36,9 +36,10 @@ class LLVector4a;
 // list once with beginFrame() and tests the boxes against its own volumes (llprojectorpool::ChangeIndex, keyed by its own
 // tile or face keys). Nothing here knows about projectors.
 //
-// The mover rule lives here too: an object whose drawable is active (the viewer's own answer: scripted, keyframed, physical,
-// dragged, a vehicle) is not a fixed caster (llprojectorpool::hookSkips); the live layer draws it, and the boxes where it moved
-// this frame are handed out beside the dirty boxes (moverBoxes). The one bit kept on the viewer object is POOL_ACTIVE (mPoolFlags).
+// The mover rule lives here too (stage S-1): a linkset whose root moved within llprojectorpool::kMoverRestSeconds is a mover (the
+// viewer's isActive() only says "moved once, ever"; it never demotes a drawable). A mover is not a fixed caster: the live layer
+// draws it, and the boxes where it moved this frame are handed out beside the dirty boxes (moverBoxes). When it has rested, its
+// extents push once and the fixed layer draws it again.
 //
 // Threads: every hook runs on the main thread (the render thread is the main thread in this viewer). A hook that runs elsewhere
 // changes nothing and flags the next frame "everything is stale", which is safe and costs one redraw of every tile. The
@@ -69,7 +70,7 @@ public:
     // The reference stays valid until the next frame's call.
     static const std::vector<llprojectorpool::DirtyBox>& beginFrame(U32 frame);
     static bool everything(); // the list just handed out lost boxes or was told "everything": every tile is stale
-    // Where the active linksets moved since the last frame (both ends of a move; where an object turned active): the faces that
+    // Where the movers moved since the last frame (both ends of a move; where a linkset became a mover): the faces that
     // hold one are live this frame. Cause::Edit marks a linkset the agent has selected (it is being edited), Cause::Mover the rest.
     // Valid from beginFrame until the next frame's call; moversEverything: boxes were lost, every face is live this frame.
     static const std::vector<llprojectorpool::DirtyBox>& moverBoxes();
@@ -92,9 +93,9 @@ public:
     // ---- the hooks ----
     // A drawable's extents changed hands: added to or removed from a partition, moved, or rebuilt. Skips what is not a fixed
     // caster (avatars, attachments, animesh, HUD, flexi, client-spun, render types that cast no lamp shadow) and, while it is
-    // active (bridged: the tile's cull drops it), an object whose linkset is not a lamp's own: that one goes to the mover boxes.
-    // A static object is a fixed caster: its changes push, and so does the edge where it becomes active (Cause::Mover, the ghost
-    // of its old shadow) or static.
+    // moving (an active drawable, a bridge, a root already in the mover list), a linkset that is not a lamp's own: that one goes to the
+    // mover boxes. Anything else is a fixed caster: its changes push. The edge where a linkset becomes a mover pushes its extents once
+    // as Cause::Mover (the ghost of its old shadow); the one where it has rested pushes them as an edit.
     static void noteDrawable(LLDrawable* drawable, Cause cause);
     static void pushExtents(LLDrawable* drawable, Cause cause); // the drawable's extents, no skip test, no flag refresh
 
@@ -124,12 +125,9 @@ public:
     static void setLampRoots(Owner owner, std::vector<const LLViewerObject*>& roots);
     // How many agent-space shifts the feed has seen (a cache that keeps volumes in agent space rebuilds them when it changes).
     static U32 shifts();
-    // ---- the layer rules (a bridge is an active root and its linkset) ----
-    // The fixed layer: does this bridge cast into a static render? Only the lamp's own linkset (the fixture); the worn and animated
-    // ones are not this rule's (the caller drops attachments; animesh is not in the bridge partition's fixed content). `lights_drawable`
-    // is the lamp whose tile is being drawn; null outside a tile render.
-    static bool bridgeCasts(const LLDrawable* bridge_root, const LLDrawable* lights_drawable);
-    // The live layer: does this bridge cast into the dynamic render (every active linkset but the lamp's own and the worn ones)?
+    // ---- the layer rule ----
+    // Is this bridge (a root and its linkset) a mover: in the live layer and out of the fixed one? Not the lamp's own linkset (the
+    // fixture, `lights_drawable` is the lamp whose tile is being drawn) and not a worn or animated one (the avatars' layer).
     static bool bridgeMoves(const LLDrawable* bridge_root, const LLDrawable* lights_drawable);
 
     // The boxes' space is agent space: the extents of a drawable, or of its bridge when it lives inside one. False for none.
@@ -137,11 +135,10 @@ public:
 
 private:
     static void push(const llprojectorpool::Aabb& box, Cause cause);
-    // What a hook does with a drawable: NotCaster (nothing), Mover (an active linkset: its box goes to the live layer), Fixed (its
-    // extents push), Activated (it just became active: its old extents push with Cause::Mover and its box goes to the live layer).
-    // `cause` is replaced at the activation edge.
-    enum class Rule { NotCaster, Mover, Fixed, Activated };
-    static Rule ruleFor(LLDrawable* drawable, LLViewerObject* object, Cause& cause);
+    // What a hook does with a drawable: NotCaster (nothing), Mover (its linkset moves: its box goes to the live layer, nothing
+    // pushes), Fixed (its extents push).
+    enum class Rule { NotCaster, Mover, Fixed };
+    static Rule ruleFor(LLDrawable* drawable, LLViewerObject* object);
     static void noteMoved(LLDrawable* drawable, LLViewerObject* object);
 
     static std::atomic<U32> sTracking; // the owners tracking, a mask of Owner

@@ -919,6 +919,7 @@ public:
             return;
         }
         std::vector<char> hit(mTiles.size(), 0);
+        std::vector<size_t> pos(mTiles.size(), 0);
         size_t remaining = mTiles.size();
         for (const DirtyBox& b : boxes)
         {
@@ -932,8 +933,24 @@ public:
                 if (!hit[i] && intersects(mTiles[i].pyramid, b.box))
                 {
                     hit[i] = 1;
+                    pos[i] = out.size();
                     --remaining;
                     out.push_back({ mTiles[i].key, b.cause });
+                }
+            }
+        }
+        for (const DirtyBox& b : boxes) // a mover box wins the cause of a tile another box hit first
+        {
+            if (b.cause != Cause::Mover)
+            {
+                continue;
+            }
+            mGrid.candidates(b.box, mCand);
+            for (uint32_t i : mCand)
+            {
+                if (hit[i] && out[pos[i]].cause != Cause::Mover && intersects(mTiles[i].pyramid, b.box))
+                {
+                    out[pos[i]].cause = Cause::Mover;
                 }
             }
         }
@@ -1316,24 +1333,46 @@ void testP3ChangeIndex()
 
 void testP3MoverRules()
 {
-    // S-1: who moves is the viewer's own active state; there is no sticky flag
-    check(hookSkips(true, false), "S1 hooks skip an active linkset (it is in the live layer)");
-    check(!hookSkips(false, false), "S1 a static object is a fixed caster: its changes push");
-    check(!hookSkips(true, true) && !hookSkips(false, true), "S1 the lamp's own linkset always pushes");
-    check(activeEdge(false, true) == ActiveEdge::Activated, "S1 turning active is an edge (the ghost)");
-    check(activeEdge(true, false) == ActiveEdge::Deactivated, "S1 returning to static is an edge");
-    check(activeEdge(true, true) == ActiveEdge::None && activeEdge(false, false) == ActiveEdge::None, "S1 no change, no edge");
-    // a face the movers did not move in keeps its live picture and costs nothing; one they moved in (or an avatar is in) is a live item
+    // S-1: a mover is a linkset whose root moved within kMoverRestSeconds; after that it rests and the fixed layer draws it again
+    check(!moverRested(10.0, 10.0) && !moverRested(10.0 + kMoverRestSeconds - 0.01, 10.0), "S1 a root that moved lately is a mover");
+    check(moverRested(10.0 + kMoverRestSeconds, 10.0) && moverRested(100.0, 10.0), "S1 after kMoverRestSeconds without a move it rests: fixed again");
+    // the face's live verdict (faceLive): avatars, a mover's box or the edited linkset's box make it live; the marks persist until served
+    {
+        FaceLiveIn in;
+        check(!faceLive(in).live && !faceLive(in).own, "S1 a face with nothing live in it costs nothing");
+        in.mover_hit = true;
+        FaceLive out = faceLive(in);
+        check(out.live && out.mover_dirty && !out.own && !out.edit_dirty, "S1 a face a mover moved in is live, and not served as the own avatar's");
+        // the budget skipped the face: the caller keeps the marks, and next frame (no new box) the face is still live
+        FaceLiveIn next;
+        next.mover_dirty = out.mover_dirty;
+        next.edit_dirty = out.edit_dirty;
+        out = faceLive(next);
+        check(out.live && out.mover_dirty, "S1 a mover's mark persists until the live layer has run for the face");
+        next = FaceLiveIn(); // served: the caller cleared the marks
+        check(!faceLive(next).live, "S1 once served, a face whose movers stood still costs nothing");
+        in = FaceLiveIn();
+        in.edit_hit = true;
+        out = faceLive(in);
+        check(out.live && out.own && out.edit_dirty && out.mover_dirty, "S1 the edited linkset's face is live and served like the own avatar's");
+        next = FaceLiveIn();
+        next.edit_dirty = out.edit_dirty;
+        check(faceLive(next).own, "S1 the edit mark persists too, so a skipped frame keeps the own service");
+        in = FaceLiveIn();
+        in.avatar = true;
+        out = faceLive(in);
+        check(out.live && !out.mover_dirty && !out.own, "S1 an avatar alone makes a face live without marks");
+    }
+    // a face a mover moved in is a live layer item, not a fixed redraw; standing movers alone leave nothing to redraw
     {
         TileFacts f;
-        f.never_drawn = false;
-        f.avatar_in_layer = false; // the picture holds standing movers only: not an avatar to restore
+        f.avatar_in_layer = false;
         check(!classifyTile(f).needs_layer && !classifyTile(f).needs_render, "S1 a live face with no moved mover costs nothing");
-        f.holds_avatar = true; // a mover moved in it this frame
-        TileVerdict v = classifyTile(f);
+        f.holds_avatar = true;
+        const TileVerdict v = classifyTile(f);
         check(v.needs_layer && v.dynamic && !v.needs_render, "S1 a face a mover moved in is a live layer item, not a fixed redraw");
         f.holds_avatar = false;
-        f.avatar_in_layer = true; // an avatar drawn last time has left
+        f.avatar_in_layer = true;
         check(classifyTile(f).needs_layer, "S1 an avatar that left is still restored");
     }
     // the edited object's faces are served like the own avatar's: every frame, past a spent budget
@@ -1356,7 +1395,23 @@ void testP3MoverRules()
         check(!picks.empty() && picks[0] >= 5 && std::count_if(picks.begin(), picks.end(), [](uint32_t k) { return k >= 5; }) == 2,
               "S1 the edited object's faces run first and every frame, whatever the budget");
     }
-    // the ghost: tiles that hold the old shadow of an object that turned active go to the front, up to kGhostMax, charged to the cap
+    // a mover box wins the cause of a tile an edit box hit first, so the tile is the ghost's
+    {
+        TileVolume tv;
+        tv.key = 7;
+        tv.pyramid = pyramidAt(0.f, 0.f, 0.f, 1.2f, 20.f);
+        ChangeIndex index;
+        index.rebuild({ tv });
+        Aabb near_box{ { -1.f, -1.f, -12.f }, { 1.f, 1.f, -10.f } };
+        std::vector<Hit> hits;
+        index.apply({ { near_box, Cause::Edit }, { near_box, Cause::Mover } }, false, hits);
+        check(hits.size() == 1 && hits[0].cause == Cause::Mover, "S1 a mover box wins the cause of a tile an edit box hit first");
+        index.apply({ { near_box, Cause::Mover }, { near_box, Cause::Edit } }, false, hits);
+        check(hits.size() == 1 && hits[0].cause == Cause::Mover, "S1 and when it arrives first");
+        index.apply({ { near_box, Cause::Edit } }, false, hits);
+        check(hits.size() == 1 && hits[0].cause == Cause::Edit, "S1 no mover box, no upgrade");
+    }
+    // the ghost: tiles that hold the old shadow of an object that turned into a mover go to the front, up to kGhostMax, charged to the cap
     {
         std::vector<StaticItem> items;
         for (uint32_t k = 1; k <= 8; ++k)
@@ -1374,8 +1429,8 @@ void testP3MoverRules()
         check(picks.size() == 8, "S1 every pending tile is served in the end");
         check(picks[0] == 4 && picks[1] == 5 && picks[2] == 6 && picks[3] == 1 && picks[4] == 2 && picks[5] == 3,
               "S1 at most kGhostMax ghosts go before the rest; the others wait in the age order with the rest");
-        picks = selectStatic(items, 0.25f);
-        check(picks.size() <= 3 && picks[0] == 4, "S1 ghosts are charged to the cap like any pick");
+        picks = selectStatic(items, 0.25f); // two picks of 0.1 ms fit (itemCost floors at 0.05 ms; the third would pass 0.25)
+        check(picks.size() == 2 && picks[0] == 4 && picks[1] == 5, "S1 ghosts are charged to the cap like any pick", double(picks.size()));
         items[0].never_drawn = true; // a never-drawn tile is still first
         picks = selectStatic(items, 10.f);
         check(picks[0] == 1 && picks[1] == 4, "S1 never-drawn tiles stay ahead of the ghosts");
@@ -1384,6 +1439,21 @@ void testP3MoverRules()
         items[0].never_drawn = false;
         const FramePicks fp = selectFrame(items, none, 1.f, 8, true);
         check(!fp.fixed.empty() && fp.fixed[0] == 4, "S1 selectFrame serves a ghost first");
+    }
+    // the LOD pin's live books: kept apart from the fixed render's, released when a live pass no longer meets the mover
+    {
+        PinBook book;
+        Id128 mover;
+        mover.a = 9;
+        check(book.touchLive(1, mover) && !book.touchLive(1, mover), "S1 a live pass pins a mover once");
+        book.beginRender(1);
+        check(book.endRender(1).empty() && book.refs(mover) == 1, "S1 a fixed render does not release the live pins");
+        book.beginLive(1);
+        check(book.endLive(1).size() == 1 && book.refs(mover) == 0, "S1 a live pass that no longer meets the mover releases it");
+        Id128 rest;
+        rest.a = 10;
+        book.beginRender(1);
+        check(book.touch(1, rest) && !book.touchLive(1, rest), "S1 a mover that rests is held by the fixed render alone");
     }
     // the real flag values (llshadowdirtyfeed.cpp checks them against lldrawable.h)
     check(rebuildDirties(kRebuildVolume) && rebuildDirties(kRebuildRigged) && rebuildDirties(kRebuildPosition) && rebuildDirties(kRebuildAll),

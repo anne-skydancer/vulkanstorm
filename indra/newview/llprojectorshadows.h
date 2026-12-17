@@ -143,7 +143,6 @@ public:
         U32 lastFrameAvatarDraws = 0; // avatar draws of the last frame (the A_max share)
         U32 pinnedObjects = 0;     // prims and trees held at full detail by at least one tile (the LOD pin has no ceiling)
         U64 pinnedTriangles = 0;   // their triangles at the held detail (read when the stats are asked for: the cost of the pin)
-        U32 moverTiles = 0;        // tiles an active linkset moved in this frame (live this frame because of it)
         U32 pendingTiles = 0;      // drawn tiles a change touched and the scheduler has not drawn again yet
         U32 avatarTiles = 0;       // tiles with an avatar in their light this frame
         U32 dirtyBoxesLastFrame = 0;
@@ -221,11 +220,13 @@ private:
         F64 dirtyTime = 0.0;               // ... and its time (seconds)
         bool lowres = false;               // down-sized by a layout change: drawn again at the new size
         bool inFrustum = true;             // tile volume intersects camera frustum this frame
-        bool holdsAvatar = false;          // the face is live this frame: an avatar is in its light, or an active linkset moved in it
+        bool holdsAvatar = false;          // the face is live this frame: an avatar is in its light, or a mover moved in it
         U32 avatarCount = 0;
-        bool avatarInLayer = false;        // L holds live content of this tile over S (avatars or active linksets): L differs from S
+        bool avatarInLayer = false;        // L holds live content of this tile over S (avatars or movers): L differs from S
         bool avatarsDrawn = false;         // ... and the last live draw held avatars: redrawn while one is in the light, restored from S after it left
-        bool moverInLayer = false;         // ... and it held active linksets: they keep their picture while they stand still, and every live draw of the face draws them
+        bool moverDirty = false;           // a mover's box touched the face and its live layer has not been drawn since (persists past a skipped frame)
+        bool editDirty = false;            // ... the box of the linkset being edited did (the face is served like the own avatar's)
+        bool moverInLayer = false;         // ... and it held movers: they keep their picture while they stand still, and every live draw of the face draws them
         F32 lastAvatarMs = 0.f;            // the CPU cost of its last avatar layer (the scheduler's prediction, an EMA seeded by the first sample; 0: itemCost floors it)
         F32 avatarDist = 0.f;              // the camera position's distance to the nearest avatar in its light (the face's order of service)
         // C3: L's tile equals S's tile outside layerRect (tile texels) when layerRectValid; else L's tile is unknown and the next layer pass copies it whole
@@ -253,9 +254,8 @@ private:
         std::vector<const LLVOAvatar*> avatars;
         llprojectorpool::TexelRect rect;
     };
-    // `movers`: active linksets are drawn too, so the footprint is the whole tile whether or not an avatar is in the light.
-    FaceAvatars faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, bool movers) const;
-    // The live layer: L's tile is S's tile again, and the avatars in the light, the worn objects and the active linksets are drawn over it
+    FaceAvatars faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const;
+    // The live layer: L's tile is S's tile again, and the avatars in the light, the worn objects and the movers are drawn over it
     // (LOCAL_SHADOW_DYNAMIC, from the pose the tile holds), scissored to face.rect. Sets rec.moverInLayer. Returns the CPU ms of the draws.
     F32 drawAvatars(Record& rec, const FaceAvatars& face, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin, F32 far_clip);
     void renderLayer(Record& rec);
@@ -312,7 +312,6 @@ private:
     U32 mLastFrameAvatarDraws = 0;
     U32 mPendingTiles = 0;
     U32 mAvatarTiles = 0;
-    U32 mMoverTiles = 0;
     U32 mDirtyBoxes = 0;
     F32 mDirtyAgeMsMax = 0.f;
     U64 mDirtyRenders = 0;

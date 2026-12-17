@@ -266,7 +266,7 @@ One cause per render (the first that made it stale); the stats API counts them (
 | `lod_up` | the LOD pin raised an object in the light to full detail (once per object and tile, then it holds) |
 | `add_remove` | an object was put into or taken out of the scene inside the light (`LLSpatialPartition::put`/`remove`) |
 | `edit` | a fixed object in the light was rebuilt (volume, rigged, a position-only rebuild), moved, retextured (a prim with a blended, alpha-masked or alpha-textured face), or its geometry finished a delayed rebuild (a mesh that loaded) |
-| `mover` | an object became active (the ghost of its old shadow); its return to static pushes as an ordinary edit |
+| `mover` | a linkset became a mover (the ghost of its old shadow); when it has rested its extents push as an ordinary edit |
 | `lamp` | the lamp's own pose changed: position more than 1 mm, rotation 1e-4, scale 1 mm, angle 1e-4, reach 1 cm |
 | `avatar` | P4: an avatar is in the light (the avatar layer of the tile is drawn again, S is not), or it left (one layer pass restores L from S) |
 | `lowres` | a layout change down-sized the tile (a blit): drawn again at its new size |
@@ -318,16 +318,20 @@ thread runs (`LLRender::shutdown`, `LLImageGL`, `LLVertexBuffer::cleanupClass` a
 
 ### The mover rule (S-1)
 
-Who moves is the viewer's own answer, no flag: an object whose drawable is active (`drawable->isActive()`: scripted, keyframed,
-physical, dragged, a vehicle; it is bridged) is a mover, a static one is a fixed caster. Active linksets are not in the fixed layer:
-`markVisible` drops their bridge from a tile's fixed cull and draws it in the live layer with the avatars and the worn objects
-(`LLShadowDirtyFeed::bridgeCasts` / `bridgeMoves`). The hooks skip an active drawable and record the box it moved in instead
-(`moverBoxes`, both ends of a move; `Cause::Edit` marks a linkset the agent has selected). One push at the edge where an object
-becomes active (`Cause::Mover`, the ghost: the tiles that hold its old shadow go to the front of the fixed queue, at most
-`kGhostMax` = 3 a frame, charged to the cap) and one where it is static again (the tiles go stale once and the fixed layer draws it).
-A face is live this frame when an avatar is in it or an active linkset moved in it (`rec.holdsAvatar`); a face whose movers stood
-still keeps its live picture and costs nothing (`rec.moverInLayer`; the picture is redrawn when anything else wakes the face). The
-face holding the linkset being edited is served like the own avatar's, inside the own-avatar allowance. The lamp's own linkset is the
+The viewer never demotes an active drawable (`LLDrawable::isActive()` means "moved once, ever"), so it cannot say who moves now. A
+linkset is a mover while its root moved within `kMoverRestSeconds` (2 s); the feed keeps, by root object, the time of its last move
+and its last box. Hooks that fire on the bridge drawable use the same key (the bridge shares the root's viewer object). Movers are not
+in the fixed layer: `markVisible` drops their bridge from a tile's fixed cull and draws it in the live layer with the avatars and the
+worn objects (`LLShadowDirtyFeed::bridgeMoves`). Their live-layer casters draw without the tint pass (`has_trans` is false there).
+The hooks skip a moving drawable and record the box it moved in instead (`moverBoxes`; `Cause::Edit` marks a linkset the agent has
+selected). When a linkset becomes a mover its extents push once as `Cause::Mover`, the ghost: the tiles that hold its old shadow go
+to the front of the fixed queue, at most `kGhostMax` = 3 a frame, charged to the cap (a mover box wins the cause of a tile an edit box
+hit first, `ChangeIndex::apply`). When it has rested its extents push once as an edit, it leaves the list and the fixed layer draws
+it again. A face is live when an avatar is in it or a mover moved in it (`llprojectorpool::faceLive`); the mover and edit marks
+persist (`rec.moverDirty`, `rec.editDirty`) until the live layer has actually run for the face, so a face the budget skipped is not
+left with a stale picture. A face whose movers stood still keeps its live picture and costs nothing (`rec.moverInLayer`; the picture
+is redrawn when anything else wakes the face). The face holding the linkset being edited is served like the own avatar's, inside the
+own-avatar allowance. The live pass pins the movers' LOD (`PinBook::touchLive`, released by `endLive`). The lamp's own linkset is the
 fixture: it is never dropped by the cull and its changes always push (`setLampRoots`). A moving part inside an otherwise still linkset (a spinning fan blade, a linked
 door, flexi) is batched with its group, so it casts with the pose of the last render and never invalidates a tile: a known limit.
 
@@ -384,14 +388,14 @@ measured in-world.
 
 Nothing is measured in-world. P3 had the caps of the design: static 0.35 ms plus dynamic 0.30 ms of CPU per frame against a light and
 shadow budget of about 0.4 ms (an assumed 8 ms frame), which did not fit when a lamp moved or an avatar stood in a
-light; P4 replaced them by one combined cap (below). The LOD pin has no ceiling (above). `pool.pinned_triangles` and `pool.mover_tiles` are there for the
+light; P4 replaced them by one combined cap (below). The LOD pin has no ceiling (above). `pool.pinned_triangles` is there for the
 owner session to measure what the pin and the classifier cost.
 
 ### Stats
 
 `ProjectorShadows.stats` (development builds) gained `pool.rerender_causes` (renders by cause, cumulative), `static_renders` and
 `dynamic_renders` (cumulative; since P4 a moving lamp redrawn whole), `layer_renders` (cumulative avatar layers), `last_frame_static_renders`, `last_frame_dynamic_renders`, `last_frame_layer_renders`, `last_frame_avatar_draws`, `pinned_objects`, `pinned_triangles`,
-`mover_tiles` (tiles an active linkset moved in this frame), `pending_tiles`, `avatar_tiles`, `dirty_boxes_last_frame`, `frame`,
+`pending_tiles`, `avatar_tiles`, `dirty_boxes_last_frame`, `frame`,
 `dirty_age_ms_max` (the longest a changed tile waited for its render, since the last `reset_ages`), `dirty_renders` (renders a change
 caused: all but the first fills, lamp moves, avatars and resizes), `max_stale_frames` (the age of the oldest pending tile) and per tile
 `pending`, `avatar`, `pose_stale` and `lamp_moving`.
@@ -408,7 +412,7 @@ Nothing in these is about projectors; they are keyed by a tile or face key and a
   restore of the GL state for the frame's tile renders, the first scope saves and the last restores).
 - `LLShadowDirtyFeed::setTracking(owner, on)` and `setLampRoots(owner, roots)`: tracking and lamp roots per owner (P4).
 - `llprojectorpool::PinBook` plus `LLVOVolume::pinLampLOD`: the LOD pin's books by key.
-- `llprojectorpool::hookSkips`, `activeEdge`: the mover rules (S-1: the viewer's active state; the old sticky flag is gone).
+- `llprojectorpool::moverRested`, `faceLive`: the mover rules (S-1: a root that moved within 2 s; the old sticky flag is gone).
 
 What stays in `LLProjectorShadows`: the light set, the lamp's pose and volume, the lookup matrix and the atlas.
 
@@ -416,9 +420,9 @@ What stays in `LLProjectorShadows`: the light set, the lamp's pose and volume, t
 
 - A moving part inside a still linkset, client spin and flexi cast with the pose of the last render.
 - (Closed by P4: the avatars are the dynamic layer, by position.)
-- (Closed by S-1: there is no sticky mover flag; every active linkset is in the live layer.) Not covered: an object that spins on the
-  client only (`llTargetOmega`) never counts as moved and casts with a frozen pose; an active linkset standing still in a face the
-  live layer never drew (a tile new since it stopped) shows only when it moves again or returns to static.
+- (Closed by S-1: there is no sticky mover flag; every mover is in the live layer.) Not covered: an object that spins on the
+  client only (`llTargetOmega`) never counts as moved and casts with a frozen pose; a mover standing still in a face the live layer
+  never drew (a tile new since it stopped) shows only when it moves again or has rested for 2 s.
 - Terrain and grass (their geometry follows the camera) and animated textures on alpha faces do not make a tile stale.
 - Texture detail of alpha-masked casters (above) and object loading by camera distance (above).
 - Not measured in-world: the LOD pin's triangle cost, the steady state of `rerender_causes` in the owner's rooms, and the hooks'
@@ -430,7 +434,7 @@ What stays in `LLProjectorShadows`: the light set, the lamp's pose and volume, t
 - The light-linkset exemption compares the roots of the bridge and of `RenderSpotLight` (the emitter drawable): nothing spotlight-only.
 - Every hook goes through `LLShadowDirtyFeed::push`; several caches read the same per-frame list (`beginFrame` is idempotent per frame) and
   `noteShift` translates it once. A cache with its own list is not needed.
-- The active bit is on the object (`mPoolFlags`, `POOL_ACTIVE`); its two edges push through the feed.
+- The movers are kept by the feed (root object, last move time and box); its two edges push through the feed.
 - The pin counter on the volume is shared; each cache has its own `PinBook` keyed by tile, so two caches can pin one object.
 - Left for later (P4 shared the GL save and the caps; the rest remains): `renderTile` still takes the record (not `fbo, rect, view, proj, far, light, pass, two_sided`) and saves the GL state once per
   frame, not once around a tile list across caches; `LevelController` is unchanged (no demand callback); the caster faces stay front-only (D12).

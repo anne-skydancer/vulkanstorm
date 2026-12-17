@@ -963,6 +963,7 @@ public:
         }
         const size_t n = mTiles.size();
         mHit.assign(n, 0);
+        mPos.assign(n, 0);
         size_t remaining = n;
         for (const DirtyBox& b : boxes)
         {
@@ -979,8 +980,25 @@ public:
                 if (!mHit[i] && overlaps(mBounds[i], b.box) && intersects(mTiles[i].pyramid, b.box))
                 {
                     mHit[i] = 1;
+                    mPos[i] = out.size();
                     --remaining;
                     out.push_back({ mTiles[i].key, b.cause });
+                }
+            }
+        }
+        // a mover box wins the cause of a tile another box hit first (an edit and a mover box arrive in the same frame, the edit
+        // first): the tile is the ghost's, served first (S-1)
+        for (const DirtyBox& b : boxes)
+        {
+            if (b.cause != Cause::Mover || (mUseUnion && !overlaps(mUnion, b.box)))
+            {
+                continue;
+            }
+            for (size_t i = 0; i < n; ++i)
+            {
+                if (mHit[i] && out[mPos[i]].cause != Cause::Mover && overlaps(mBounds[i], b.box) && intersects(mTiles[i].pyramid, b.box))
+                {
+                    out[mPos[i]].cause = Cause::Mover;
                 }
             }
         }
@@ -990,6 +1008,7 @@ private:
     std::vector<TileVolume> mTiles;
     std::vector<Aabb> mBounds;
     std::vector<char> mHit;
+    std::vector<size_t> mPos; // the tile's place in the hits
     Aabb mUnion;
     bool mUseUnion = false;
 };
@@ -1048,26 +1067,49 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// The mover rule (stage S-1). Who moves is the viewer's own answer: an object whose drawable is active (a bridged linkset: scripted,
-// keyframed, physical, dragged, a vehicle) is in the live layer and out of the fixed one; a static object is in the fixed layer.
+// The mover rule (stage S-1). The viewer never demotes an active drawable (isActive() means "moved once, ever"), so the viewer's
+// active state cannot say who moves now. A linkset is a MOVER while its root moved within the last kMoverRestSeconds; the feed keeps
+// the time each mover last moved (by root object). A mover is in the live layer and out of the fixed one; once it has rested that
+// long it leaves the list, its extents are pushed once, and the fixed layer draws it again. The lamp's own linkset is the fixture:
+// in the fixed layer always, and its changes always push.
 // ---------------------------------------------------------------------------------------------
 
-// A change of an object whose drawable is active does not dirty a tile (the tile's cull drops its linkset from the fixed layer; the
-// live layer redraws it where it is), and a moving part inside a still linkset casts with the pose of the last render (its moves
-// never invalidate: the known limit). A static drawable's changes push. The lamp's own linkset is the fixture, in the fixed layer
-// whatever its state: its changes always push.
-inline bool hookSkips(bool active, bool lights_own_root)
+constexpr double kMoverRestSeconds = 2.0;
+
+inline bool moverRested(double now_s, double last_moved_s)
 {
-    return active && !lights_own_root;
+    return now_s - last_moved_s >= kMoverRestSeconds;
 }
 
-// The edges of an object's active state, pushed once each: when it turns active its old shadow stands in the fixed layer (the
-// tiles holding it go stale as ghosts, Cause::Mover, and the live layer takes it); when it returns to static the tiles go stale once
-// and the fixed layer draws it again.
-enum class ActiveEdge : uint8_t { None, Activated, Deactivated };
-inline ActiveEdge activeEdge(bool was_active, bool active)
+// What a face does this frame about the live layer (avatars, worn things and movers). The mover and edit marks persist until the
+// live part has actually run for the face (the budget may skip it for several frames, and the face must not be left with a stale
+// picture of a mover that has stopped): the caller sets `mover_dirty` / `edit_dirty` from the result and clears them when the face's
+// live layer was drawn.
+struct FaceLiveIn
 {
-    return was_active == active ? ActiveEdge::None : (active ? ActiveEdge::Activated : ActiveEdge::Deactivated);
+    bool avatar = false;       // an avatar is in the light (by position)
+    bool mover_hit = false;    // a mover's box (either end of a move) touched the face this frame
+    bool edit_hit = false;     // the box of the linkset the agent is editing touched it this frame
+    bool mover_dirty = false;  // a mover touched it earlier and the live layer has not been drawn for it since
+    bool edit_dirty = false;   // ... the edited linkset did
+};
+
+struct FaceLive
+{
+    bool live = false;         // the face needs its live layer drawn
+    bool mover_dirty = false;
+    bool edit_dirty = false;
+    bool own = false;          // served like the user's own avatar: every frame, inside the own-avatar allowance
+};
+
+inline FaceLive faceLive(const FaceLiveIn& f)
+{
+    FaceLive out;
+    out.edit_dirty = f.edit_dirty || f.edit_hit;
+    out.mover_dirty = f.mover_dirty || f.mover_hit || out.edit_dirty;
+    out.live = f.avatar || out.mover_dirty;
+    out.own = out.edit_dirty;
+    return out;
 }
 
 // The drawable's rebuild flags as the viewer defines them (LLDrawable::EDrawableFlags; llshadowdirtyfeed.cpp static_asserts that
@@ -1134,6 +1176,52 @@ public:
         return true;
     }
 
+    // The live layer's pins (the movers it draws), kept apart so a fixed render's endRender does not release them: a live pass
+    // starts a generation, touchLive meets an object (true when the tile held it in neither book: the caller raises its counter), and
+    // endLive releases what that pass did not meet (the mover left the light or came to rest: the fixed render pins it then).
+    void beginLive(uint32_t tile) { ++mTiles[tile].liveGeneration; }
+    bool touchLive(uint32_t tile, const Id128& id)
+    {
+        Tile& t = mTiles[tile];
+        if (t.held.count(id))
+        {
+            return false;
+        }
+        auto it = t.liveHeld.find(id);
+        if (it != t.liveHeld.end())
+        {
+            it->second = t.liveGeneration;
+            return false;
+        }
+        t.liveHeld[id] = t.liveGeneration;
+        ++mRefs[id];
+        return true;
+    }
+    std::vector<Id128> endLive(uint32_t tile)
+    {
+        std::vector<Id128> gone;
+        auto tt = mTiles.find(tile);
+        if (tt == mTiles.end())
+        {
+            return gone;
+        }
+        Tile& t = tt->second;
+        for (auto it = t.liveHeld.begin(); it != t.liveHeld.end();)
+        {
+            if (it->second != t.liveGeneration)
+            {
+                gone.push_back(it->first);
+                unref(it->first);
+                it = t.liveHeld.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+        return gone;
+    }
+
     // The render is over: the objects the tile held and did not meet in it (they left the light, or were removed). The caller
     // lowers their counters.
     std::vector<Id128> endRender(uint32_t tile)
@@ -1173,6 +1261,11 @@ public:
                 all.push_back(e.first);
                 unref(e.first);
             }
+            for (const auto& e : tt->second.liveHeld)
+            {
+                all.push_back(e.first);
+                unref(e.first);
+            }
             mTiles.erase(tt);
         }
         return all;
@@ -1193,6 +1286,7 @@ public:
         for (auto& t : mTiles)
         {
             t.second.held.erase(id);
+            t.second.liveHeld.erase(id);
         }
         return n;
     }
@@ -1200,7 +1294,7 @@ public:
     size_t heldBy(uint32_t tile) const
     {
         auto it = mTiles.find(tile);
-        return it == mTiles.end() ? 0 : it->second.held.size();
+        return it == mTiles.end() ? 0 : it->second.held.size() + it->second.liveHeld.size();
     }
     std::vector<Id128> pinnedIds() const
     {
@@ -1228,6 +1322,8 @@ private:
     {
         uint32_t generation = 0;
         std::map<Id128, uint32_t> held; // object -> the generation that last met it
+        uint32_t liveGeneration = 0;
+        std::map<Id128, uint32_t> liveHeld; // the movers the live layer drew: object -> the live generation that last met it
     };
     std::map<uint32_t, Tile> mTiles;
     std::map<Id128, uint32_t> mRefs;
