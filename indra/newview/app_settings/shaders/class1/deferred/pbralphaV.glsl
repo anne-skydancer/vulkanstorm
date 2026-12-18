@@ -28,9 +28,9 @@
 
 // default alpha implementation
 
+uniform mat4 projection_matrix;
 #ifdef HAS_SKIN
 uniform mat4 modelview_matrix;
-uniform mat4 projection_matrix;
 mat4 getObjectSkinnedTransform();
 #else
 uniform mat3 normal_matrix;
@@ -82,7 +82,7 @@ void main()
     vec4 vert = projection_matrix * vec4(pos,1.0);
 #else
     //transform vertex
-    vec4 vert = modelview_projection_matrix * vec4(position.xyz, 1.0);
+    vec4 vert = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
 #endif
     gl_Position = vert;
 

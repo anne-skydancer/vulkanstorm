@@ -104,7 +104,7 @@ void main()
     norm = normalize(normal_matrix * normal);
     vec4 vert = vec4(position.xyz, 1.0);
     pos = (modelview_matrix * vert);
-    gl_Position = modelview_projection_matrix*vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * pos;
 #endif //IS_AVATAR_SKIN
 
 #endif // HAS_SKIN
@@ -129,7 +129,7 @@ void main()
 #ifdef IS_AVATAR_SKIN
     vary_fragcoord.xyz = pos.xyz + vec3(0,0,near_clip);
 #else
-    pos = modelview_projection_matrix * vert;
+    pos = projection_matrix * (modelview_matrix * vert);
     vary_fragcoord.xyz = pos.xyz + vec3(0,0,near_clip);
 #endif
 

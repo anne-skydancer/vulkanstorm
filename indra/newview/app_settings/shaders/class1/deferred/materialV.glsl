@@ -84,7 +84,7 @@ void main()
 
 #else
     //transform vertex
-    gl_Position = modelview_projection_matrix * vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
 
 #endif
 

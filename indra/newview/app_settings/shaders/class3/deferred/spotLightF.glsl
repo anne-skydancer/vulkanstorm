@@ -309,10 +309,7 @@ void main()
                         stc.x > 0.0 &&
                         stc.y > 0.0)
                     {
-                        // <Vulkanstorm> attenuate projector reflection by distance and feather frustum edges
-                        // so shiny Blinn-Phong surfaces do not show unattenuated hard-clipped flat rectangles
-                        vec2 ref_edge = smoothstep(vec2(0.0), vec2(0.15), stc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), stc.xy));
-                        final_color += color.rgb * texture2DLodSpecular(stc.xy, (1 - spec.a) * (proj_lod * 0.6)).rgb * (shadow * dist_atten * ref_edge.x * ref_edge.y) * envIntensity;
+                        final_color += color.rgb * texture2DLodSpecular(stc.xy, (1 - spec.a) * (proj_lod * 0.6)).rgb * shadow * envIntensity;
                     }
                 }
             }

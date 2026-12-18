@@ -26,6 +26,7 @@
 uniform mat3 normal_matrix;
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
+uniform mat4 projection_matrix;
 uniform mat4 modelview_projection_matrix;
 
 in vec3 position;
@@ -59,7 +60,7 @@ void main()
 {
     //transform vertex
     vec4 pre_pos = vec4(position.xyz, 1.0);
-    vec4 t_pos = modelview_projection_matrix * pre_pos;
+    vec4 t_pos = projection_matrix * (modelview_matrix * pre_pos);
 
     gl_Position = t_pos;
     pos = (modelview_matrix*pre_pos).xyz;

@@ -41,10 +41,10 @@ out vec3 vary_position;
 void passTextureIndex();
 
 uniform mat4 modelview_matrix;
+uniform mat4 projection_matrix;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
-uniform mat4 projection_matrix;
 
 #endif
 
@@ -59,7 +59,7 @@ void main()
     vary_normal = normalize((mat*vec4(normal.xyz+position.xyz,1.0)).xyz-pos.xyz);
 #else
     vary_position = (modelview_matrix * vec4(position.xyz, 1.0)).xyz;
-    gl_Position = modelview_projection_matrix * vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * (modelview_matrix * vec4(position.xyz, 1.0));
     vary_normal = normalize(normal_matrix * normal);
 #endif
 
