@@ -1,0 +1,273 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "sha256": "b485d360f89e231b2a0e3c5d1387423f930895eaa45259305b3a4fec4ed83618",
+  "title_version": "Vulkanstorm-Release 1.0.1.82579",
+  "start_tag_utc": "2026-12-18T09:18:50Z",
+  "width": 2558,
+  "height": 1438,
+  "fps": 30,
+  "frame_count": 13549,
+  "shallow": {
+    "first": 120,
+    "last": 389,
+    "count": 270,
+    "crop_origin": [
+      880,
+      400
+    ],
+    "apparent_height_over_width": [
+      0.3,
+      0.32
+    ],
+    "frames_8px_at_1_2_3_percent": [
+      5,
+      0,
+      0
+    ],
+    "frames_4px_at_2_percent": 4,
+    "peak_8px_percent": 1.25,
+    "first_peak": 346
+  },
+  "steep": {
+    "first": 510,
+    "last": 929,
+    "count": 420,
+    "crop_origin": [
+      880,
+      400
+    ],
+    "apparent_height_over_width": [
+      0.68,
+      0.84
+    ],
+    "frames_8px_at_1_2_3_percent": [
+      164,
+      129,
+      104
+    ],
+    "frames_4px_at_2_percent": 164,
+    "peak_8px_percent": 10.6,
+    "first_peak": 762
+  },
+  "steep_hold": {
+    "first": 930,
+    "last": 1067,
+    "count": 138,
+    "crop_origin": [
+      880,
+      400
+    ],
+    "apparent_height_over_width": [
+      0.83,
+      0.83
+    ],
+    "frames_8px_at_1_2_3_percent": [
+      138,
+      138,
+      0
+    ],
+    "frames_4px_at_2_percent": 138,
+    "peak_8px_percent": 2.37,
+    "first_peak": 930
+  },
+  "partial_return": {
+    "first": 1086,
+    "last": 1139,
+    "count": 54,
+    "crop_origin": [
+      740,
+      120
+    ],
+    "apparent_height_over_width": [
+      0.26,
+      0.26
+    ],
+    "frames_8px_at_1_2_3_percent": [
+      0,
+      0,
+      0
+    ],
+    "frames_4px_at_2_percent": 0,
+    "peak_8px_percent": 0.0,
+    "first_peak": 1086
+  },
+  "doorway": {
+    "first": 1794,
+    "last": 1798,
+    "below": {
+      "box": [
+        1060,
+        1020,
+        96,
+        96
+      ],
+      "mean_y": [
+        79.6,
+        110.37,
+        110.37,
+        110.47,
+        79.8
+      ]
+    },
+    "above": {
+      "box": [
+        1510,
+        980,
+        96,
+        96
+      ],
+      "mean_y": [
+        20.66,
+        20.78,
+        20.78,
+        20.77,
+        20.68
+      ]
+    },
+    "anchors": [
+      {
+        "box": [
+          1020,
+          540,
+          500,
+          130
+        ],
+        "integer_shifts_px": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "mean_abs_error_y": [
+          0.187,
+          0.316,
+          0.536,
+          0.722
+        ]
+      },
+      {
+        "box": [
+          1880,
+          994,
+          244,
+          198
+        ],
+        "integer_shifts_px": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "mean_abs_error_y": [
+          0.059,
+          0.074,
+          0.265,
+          0.353
+        ]
+      }
+    ],
+    "edge": {
+      "x": [
+        1180,
+        1220,
+        1260,
+        1300,
+        1340,
+        1380,
+        1420,
+        1460,
+        1500,
+        1540,
+        1580,
+        1620,
+        1660,
+        1700,
+        1740,
+        1780,
+        1820
+      ],
+      "y": [
+        914,
+        931,
+        951,
+        968,
+        987,
+        1006,
+        1025,
+        1041,
+        1058,
+        1079,
+        1097,
+        1116,
+        1134,
+        1155,
+        1169,
+        1188,
+        1208
+      ],
+      "slope": 0.45919,
+      "vertical_rms_px": 1.16
+    }
+  },
+  "second_table": {
+    "cuts_y": [
+      23,
+      24,
+      25
+    ],
+    "arcs": [
+      {
+        "frame": 5387,
+        "center_x": 1700,
+        "width_at_row_850_px": [
+          241,
+          244,
+          247
+        ],
+        "vertical_rms_px": [
+          1.76,
+          1.75,
+          1.73
+        ]
+      },
+      {
+        "frame": 5388,
+        "center_x": 1765,
+        "width_at_row_850_px": [
+          252,
+          256,
+          257
+        ],
+        "vertical_rms_px": [
+          0.63,
+          0.63,
+          0.58
+        ]
+      }
+    ]
+  }
+}

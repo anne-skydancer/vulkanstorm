@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 import contracts
 import inventory
 import parity
+import receiver
 import vectors
 from vectors import check
 
@@ -24,7 +25,8 @@ BASE = HERE.parent
 REPO = Path.cwd()
 LICENCE = 'GPL-3.0-or-later'
 STAGES = {'prepare':('compute','comp',[0,1]), 'caster':('vertex','vert',[]),
-          'cutout':('fragment','frag',[]), 'resolve':('compute','comp',[2,3,4,5])}
+          'cutout':('fragment','frag',[]), 'resolve':('compute','comp',[2,3,4,5]),
+          'weighted':('compute','comp',[2,3,4,5])}
 SCHEMA = [
     ('vertices', 16, 'float32x4'),
     ('commands', 20, [('count',0,'uint32'), ('instances',4,'uint32'), ('firstIndex',8,'uint32'),
@@ -87,9 +89,10 @@ def shaders():
     for entry, (_, short, slots) in STAGES.items():
         gl = entry+'.glsl'
         vk = entry+'.spv'
+        source = 'weighted.slang' if entry == 'weighted' else 'point.slang'
         for target,profile,file in [('glsl','glsl_460',gl),('spirv','spirv_1_5',vk)]:
             extra = ['-emit-spirv-directly'] if target=='spirv' else []
-            run('slangc', HERE/'point.slang', '-entry',entry,'-target',target,'-profile',profile,
+            run('slangc', HERE/source, '-entry',entry,'-target',target,'-profile',profile,
                 '-line-directive-mode','none',*extra,'-reflection-json',file+'.json','-o',file)
             verify_reflection(entry,json.loads(Path(file+'.json').read_text()))
         src = Path(gl).read_text()
@@ -151,6 +154,36 @@ def repeats(job, report, data):
     save(job/'series.json',dict(spdx=LICENCE,processes=series))
 
 
+def camera_sweep(job, report, shader):
+    # Keep the performance workload and the fully resident control disjoint.
+    record = dict(spdx=LICENCE, device=report['device'], gl=report['gl'],
+                  pitches_deg=receiver.PITCHES, yaw_step_deg=receiver.YAWS.step, faces=6,
+                  point_sha256=report['slang_sha256'], weighted_sha256=digest(HERE/'weighted.slang'),
+                  weighted_shader=shader, depth_sha256=digest(job/'depth.bin'))
+    for mode in ('resolve', 'weighted'):
+        work = job/('receiver-'+mode)
+        work.mkdir()
+        for file in ('vertices.bin', 'layers.bin', 'prepare.glsl', 'caster.glsl', 'cutout.glsl'):
+            shutil.copyfile(job/file, work/file)
+        shutil.copyfile(job/(mode+'.glsl'), work/'resolve.glsl')
+        os.chdir(work)
+        try:
+            inputs = receiver.prepare()
+            for key in ('queries', 'pages'):
+                actual = digest(key+'.bin')
+                check(record.setdefault(key+'_sha256', actual) == actual, 'receiver input drift', key)
+            device, version = run(job/'probe.exe').splitlines()
+            check((device, version) == (report['device'], report['gl']), 'orbit device drift')
+            check(digest('depth.bin') == digest('single-depth.bin') == record['depth_sha256'],
+                  'orbit changed shadow depth')
+            result = receiver.verify(inputs, mode == 'weighted')
+            record[mode] = dict(hits_sha256=digest('hits.bin'), **result)
+            print('Fixed receiver sweep', mode, result, flush=True)
+        finally:
+            os.chdir(job)
+    save(job/'receiver.json', record)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--record',action='store_true',help='replace study evidence with this successful run')
@@ -176,6 +209,7 @@ def main():
     print('Fixture output',job,flush=True)
     os.chdir(job)
     outputs = shaders()
+    weighted = outputs.pop('weighted')
     build()
     native = run(job/'plan_test.exe')
     print(native,flush=True)
@@ -197,10 +231,11 @@ def main():
     shutil.copyfile('times.csv','first.csv')
     repeats(job,report,data)
     shutil.copyfile('first.csv','times.csv')
+    camera_sweep(job, report, weighted)
     if args.record:
         out = BASE/'evidence'
         (out/'glsl').mkdir(exist_ok=True)
-        for f in ('result.json','frame.json','series.json','times.csv',*(f'times-{i}.csv' for i in range(2,6))):
+        for f in ('result.json','frame.json','series.json','receiver.json','times.csv',*(f'times-{i}.csv' for i in range(2,6))):
             shutil.copyfile(job/f,out/f)
         for entry in STAGES:
             shutil.copyfile(job/(entry+'.glsl'),out/'glsl'/(entry+'.glsl'))

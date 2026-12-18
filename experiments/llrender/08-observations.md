@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Acceptance matrix](06-migration.md)
 
-**18 December 2026 · M0 has 13 signed-viewer world images. M1 has replayed 12 populated world samples.** A later recording shows lighting changes while the view settles. The three observations have different clocks and capture conditions. The existing viewer draws every pixel. The opt-in CPU adapter makes no GL calls.
+**18 December 2026 · M0 has 13 signed-viewer world images. M1 has replayed 12 populated world samples.** Two later recordings show lighting changes during camera motion and holds. These observations have different clocks and capture conditions. The existing viewer draws every pixel. The opt-in CPU adapter makes no GL calls.
 
 ## A change to the renderer model
 
@@ -63,6 +63,35 @@ The [measurement](proof/flicker.py) verifies the source SHA-256 before decoding.
 The doorway shows a straight-edged bright wedge. It returns at frame 2796 and stays bright through 2808. A pale arc appears on the table rim. At the wall, the floor darkens again at frame 5743. Frames 5744–5773 then stay between 109.87 and 110.26. Both floor cases have zero whole-pixel displacement at both reference areas throughout their respective 17- and 36-frame windows. This supports a **move, settle, hold, reverse and hold** test. It leaves subpixel motion, changing scene state, presentation timing and compression unresolved. There is no measured pitch threshold or proof of a shared cause.
 
 First separate surface depth, material and normal changes from lighting changes. If those inputs hold, compare local light membership and ordering, projector shadow selection, tile placement and revisions, directional cascade fits and alpha routing. To isolate the responsible pass, compare unshadowed direct light, visibility, projected reflection, subsequent blending and temporal resolve on the same receiver. The [existing projector shader](../../indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl) includes a view-dependent reflected lookup with a hard coordinate test on one material path. The file alone cannot establish the recorded material or the failing pass. A rectangle in final color cannot identify a virtual page or even establish a shadow failure. No image correction has been applied.
+
+## Shallow and steep views of the same table
+
+The [09:26:21 recording](evidence/orbit.json) supports a strong association between viewing angle and the broad, dull gray band on the metal rim. At **00:17.233, 00:17.267 and 00:17.300** the band appears for the middle frame while the viewpoint is already steep. At **00:25.400** it covers much of the rim. It stays on the left through a later hold lasting 4.6 seconds. A steep view can expose the effect without determining which frames have it.
+
+The title reads Vulkanstorm-Release 1.0.1.82579. The file has 13,549 frames at 30 Hz, 2558 × 1438. The creation tag gives 09:18:50 UTC. The session log spans world entry at 09:04:51 through shutdown at 09:26:39. The earlier Tracy sample ended before this recording began. No matching frame trace or signed Firestorm view is available. The [measurement tool](proof/orbit.py) checks the source digest and uses zero-based frames. Reproduce with Python 3.11+, NumPy and FFmpeg using `python -B experiments/llrender/proof/orbit.py "<local recording>"`.
+
+| Elapsed time, end exclusive | View | Apparent table height / width | Frames with broad band signal | Peak share of sampled rim area |
+|---|---|---|---|---|
+| 00:04–00:13 | Shallow orbit | 0.30–0.32 | 0 / 270 | 1.25% |
+| 00:17–00:31 | Steeper orbit | 0.68–0.84 | 129 / 420 | 10.60% |
+| 00:31–00:35.600 | Steep hold | 0.83 | 138 / 138 | 2.37% |
+| 00:36.200–00:38 | Shallow return, partial rim | 0.26 | 0 / 54 | 0% |
+
+The table silhouette was marked by hand and interpolated between observations. For each frame, measure the annulus from 80% to 112% of the marked ellipse radii. Count 8 × 8 blocks where every Y code is in 50–108, its range is at most five and the mean U and V are in 118–126 and 129–136. The table reports frames where at least 2% of those blocks qualify. These settings describe flat, nearly neutral areas in this clip. They cannot identify a material, a light or a shadow. Repeating at 4 × 4 gives 4 shallow, 164 steep and 138 held frames. At 8 × 8, varying the share from 1% to 3% gives 5 to 0 shallow and 164 to 104 steep. The held strip falls below 3%. The difference between the two orbits survives those changes.
+
+The sample windows and detector were selected after viewing the clip. Foreshortening itself can hide narrow bands. Azimuth, distance, highlights and projected coverage also vary. The return view cuts off part of the left rim, so it cannot establish that the same patch cleared. Counts include repeated video frames. Do not infer a pitch in degrees, a universal cutoff or independent probabilities.
+
+### A second observation at the doorway
+
+At **00:59.800–00:59.933**, an abrupt diagonal crosses the herringbone floor. Frame 1794 precedes it, frames 1795–1797 show it and frame 1798 returns to the preceding appearance. In a 96 × 96 patch below the line the mean Y codes are **79.60, 110.37, 110.37, 110.47, 79.80**. A separate 96 × 96 patch above it stays between **20.66 and 20.78**. The brass threshold and rug both register at zero whole-pixel translation across all five frames using the same ±4 search as the first recording.
+
+Subtract frame 1794 from the average of the three bright frames. In each of 17 strips, locate the strongest positive step between successive 12-row averages. Over 640 horizontal pixels the locations fit a straight line with 1.16 pixels vertical RMS error. This gives a precise spatial target for an intermediate-buffer comparison. The sign of the change in this patch is a **brightening**. A moving cast shadow, missing attenuation and an additional reflection can all change final luminance. The movie cannot distinguish them. Keep the rim and floor as separate cases.
+
+### A change in the shadow outline under the second table
+
+The round shadow below the wooden table between the chairs has a stepped outline at **02:45**. At **02:59.567 and 02:59.600** (frames 5387 and 5388) it changes from stepped to smoother in consecutive recorded images. The view moves laterally, with the centre of the measurement window following the shadow by 65 pixels. At row 850, using Y ≤ 24, the dark span grows from 244 to 256 pixels. Across the middle 210 columns, find the last dark pixel between rows 840 and 917 and fit a cubic to each lower arc separately. The RMS vertical residual falls from **1.75 to 0.63 pixels**. Cuts at Y ≤ 23 and Y ≤ 25 give the same direction of change. This measures the recorded contour. It cannot recover shadow-map resolution or the active filter. Keep this transition separate from the gray rim and the diagonal floor flash.
+
+**Design consequence.** Test shallow and steep orbits, then stop, reverse and revisit the same view. Track a fixed surface point, its reconstructed light-space coordinate including fractional texels, the raw visibility, direct light before shadowing and reflected contribution. A held camera must also be tested with scene updates frozen and advancing. For the contour change, compare shadow allocation, level, redraw and filtering across the transition. The [point-shadow experiment](07-proof.md) found a discontinuity in our own synthetic filter with unchanged depth. It does not identify the viewer defect.
 
 ## What M1 captured independently
 

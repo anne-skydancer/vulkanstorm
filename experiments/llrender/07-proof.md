@@ -28,6 +28,27 @@
 
 [The Vulkan test](proof/compute_vk.cpp) consumes the same vertex bytes, binds the two used storage buffers at set zero, dispatches identical work, issues a compute-write to host-read dependency and waits for completion before reading coherent memory. Its output SHA-256 equals the GL command digest `7e9f381ad51c4e796ebf4e87df21f6073ff8a3c219cd279c6bc7c89730cf99af`.
 
+## Fixed receivers during camera motion
+
+The [09:26:21 video analysis](08-observations.md) motivated an independent test of the proposed virtual shadow maps. The existing viewer did not run either shader below. The test asks whether **reconstructing a fixed point from different views can change its shadow visibility while the light and shadow depth stay fixed**.
+
+The [generator](proof/receiver.py) uses 24 azimuths, with synthetic inclinations of 10°, 30°, 50°, 70°, a hold and the reverse sequence for each of the six face-local planes. For each pose it projects four receiver positions, rounds the normalized screen coordinates and reversed depth to binary32, and reconstructs the light-relative position. The host models selected rounding steps. It does not rasterize camera pixels or replay measured poses. Only the point-shadow raster and lookup execute on GL.
+
+Both programs received byte-identical input queries, page tables and D32F depth on the RTX 5070 Ti. Each ran 4,608 reconstructed queries, 14,418 corner queries and a deliberately stale owner. The [record](evidence/receiver.json) includes the hashes. Every repeated pose gave the same output in its own filter. The maximum reconstruction error was 0.00001090 face texels on either axis.
+
+| Result | Discrete 3 × 3 control | Fractionally weighted control |
+|---|---|---|
+| Range of visibility at a fixed opening edge, maximum minus minimum | 0.333333 | 0.00000510 |
+| Depth comparisons per valid query | 9 | 9, 12 or 16 |
+| GPU median / p95, µs for 19,027 queries | 7.136 / 7.680 | 8.896 / 9.312 |
+| Invalid owner | Nine missing taps | All 16 taps rejected before texture load |
+
+The discrete control gave the expected result in 3,456 wall, opening and partially covered samples. On the exact boundary, 828 queries blocked three taps and 324 blocked six. Both answers obey its integer addressing rules. A tiny change in the reconstructed position can move an entire column of taps. The previous integer correctness test therefore missed a stability problem.
+
+The new [Slang kernel](proof/weighted.slang) runs as [GLSL 460](evidence/glsl/weighted.glsl). It integrates the visible fraction over the shifted footprint as described in [chapter 5](05-point-shadows.md). An independent check computes the area of intersection between the 3 × 3 footprint and the rectangular opening. The worst absolute error across 19,026 valid queries was 0.00000110. This includes sweeps at eighth-texel spacing through opening corners, a page boundary and the vicinity of cube corners. The first implementation subtracted a rounded blocked fraction from one, giving values down to −0.0000001134. Direct accumulation of visible weights and a final clamp passed the range check.
+
+These are separate processes with 96 GPU resolve samples each on the multi-draw path. The 1.760 µs difference between medians applies to this fixture only. Each program also reproduced its own results on the single-draw path. Reflection, GLSL and direct SPIR-V validation passed for the new entry. Only GL executed the weighted lookup. Its diagnostic result is face, float visibility bits, texture loads and rejected taps. Reject any result with missing support. This test assumes fully resident fine pages and a constant receiver radius. It leaves fallback transitions, sloped receivers, arbitrary geometry and production cost open. The ray directions near cube corners encounter solid walls on both sides. A silhouette spanning a face seam still needs a separate control.
+
 ## Paired performance experiment
 
 Each trial forces all 30 pages to redraw. The single path issues 360 `glDrawElementsIndirect` calls. The multi path issues 30 `glMultiDrawElementsIndirect` calls with 12 records each. Both include the same preparation, clears, FBO changes and resolve. Each process runs 12 warm-ups per mode, then 96 pairs alternating order. CPU wall time surrounds submission, including instrumentation and possible driver waits. GL timestamps bracket each pass. Readbacks, uploads of initial inputs, compilation and presentation are outside the timed interval.
