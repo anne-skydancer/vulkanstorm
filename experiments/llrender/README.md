@@ -38,6 +38,7 @@ For an offline edition, run `./experiments/llrender/proof/book.ps1` from the che
 5. [Virtual shadows for point lights](05-point-shadows.md) specifies projection, residency, caster invalidation, filtering, fallback and cost control.
 6. [Migration and qualification](06-migration.md) assigns integration work, tests, budgets, failure responses and removal criteria.
 7. [Proof and measurements](07-proof.md) gives the measured results, reproducible commands, negative tests and limitations.
+8. [Firestorm observations and scene extraction](08-observations.md) separates the signed reference, a live scene replay and the later recording of flashing surfaces.
 
 ## What passed
 
@@ -45,7 +46,7 @@ On one RTX 5070 Ti, the GL test prepared 360 indexed draw records, rasterized 30
 
 Across 480 alternating pairs on the native graph path, batching reduced CPU submission time in **456**. The median paired saving in each process ranged from **33.55 to 34.60 µs**. GPU medians were close. This supports batching compatible draws and profiling frame-time tails in the viewer.
 
-**Scope of the result.** The active implementation is standalone. The existing viewer and its build remain unchanged. No paired in-world images were obtained. Image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
+**Scope of the result.** The GPU proofs run independently. The viewer has an opt-in CPU recorder and still renders with its existing path. Twelve in-world scene packets have been replayed. The recording of transient lighting comes from a different session. Matched in-world image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
 
 ## Evidence map
 

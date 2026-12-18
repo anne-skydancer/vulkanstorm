@@ -2,6 +2,7 @@
 #include "../llviewerprecompiledheaders.h"
 #include "recorder.h"
 #include "scene.h"
+#include "tilt.h"
 
 #include "../llagent.h"
 #include "llavatarjoint.h"
@@ -24,8 +25,10 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <glm/gtc/type_ptr.hpp>
 #include <set>
 
 extern bool gCubeSnapshot;
@@ -66,11 +69,26 @@ struct Trace
 {
     Session session;
     Sample sample;
+    std::deque<TiltFrame> angles;
+    TiltFrame frame;
+    // Independent namespace so frame-rate observations cannot change packet IDs.
+    std::map<LLUUID, Word> lamps;
+    bool lighting = false;
     bool snapshot = false;
     bool gathered = false;
+    Word token(const LLDrawable* light)
+    {
+        if (!light || !light->getVObj()) return 0;
+        const auto id = static_cast<Word>(lamps.size()+1);
+        auto it = lamps.try_emplace(light->getVObj()->getID(), id).first;
+        if (lamps.size() > 65536) throw std::length_error("light trace limit");
+        return it->second;
+    }
 };
 
 thread_local Trace* current = nullptr; // non-owning, only between scope enter/leave
+thread_local Trace* watching = nullptr;
+thread_local TiltFrame* activeFrame = nullptr;
 
 Trace* configured()
 {
@@ -169,7 +187,11 @@ void bounds(Object& out, LLDrawable& d)
     auto* bridge = partition ? partition->asBridge() : nullptr;
     // Local child extents cannot be used directly in agent space. Take the whole bridge.
     LLDrawable* source = bridge ? static_cast<LLDrawable*>(bridge) : &d;
-    if (partition && source->getEntry() && !source->isNew() && !source->isDead())
+    // BUILT is set by drawable geometry updates. A bridge publishes its AABB via
+    // partition insertion instead. Require a live, indexed outer entry in that case.
+    auto* outer = source->getSpatialGroup();
+    if (partition && source->getEntry() && !source->isDead() && !d.isNew() &&
+        (!bridge || (outer && !outer->isDead() && !group->isDead())))
     {
         const auto* ext = source->getSpatialExtents();
         bool valid = true;
@@ -179,7 +201,7 @@ void bounds(Object& out, LLDrawable& d)
             out.high[i] = ext[1].getF32ptr()[i];
             valid &= std::isfinite(out.low[i]) && std::isfinite(out.high[i]) && out.low[i] <= out.high[i];
         }
-        if (valid) return;
+        if (valid && (!bridge || out.low != out.high)) return;
     }
     out.low = out.high = out.trs.position;
     out.flags |= BoundsUnknown;
@@ -222,19 +244,24 @@ void emitter(Session& session, Object& out, LLVOVolume& volume, bool registered)
 
 Scope::Scope(bool world, bool snapshot) noexcept
 {
-    if (current) return;
+    if (current || watching) return;
     try
     {
         Trace* t = configured();
         if (!t || t->session.stopped || !gViewerWindow) return;
         auto& s = t->session;
+        if (world && LLStartUp::getStartupState() != STATE_STARTED) return;
+        if (world && !snapshot && t->angles.size() < maxTiltFrames)
+        {
+            watching = t;
+            tracking = true;
+        }
         if (s.writer.valid())
         {
             if (s.writer.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
             s.drain();
         }
         auto now = Clock::now();
-        if (world && LLStartUp::getStartupState() != STATE_STARTED) return;
         if (world ? s.world >= 12 : (s.startup >= 5 || s.world)) return;
         if ((!world || s.world) && now < s.next) return;
         const auto w = gViewerWindow->getWindowWidthRaw(), h = gViewerWindow->getWindowHeightRaw();
@@ -255,9 +282,94 @@ Scope::Scope(bool world, bool snapshot) noexcept
 
 Scope::~Scope()
 {
+    if (tracking)
+    {
+        activeFrame = nullptr;
+        watching = nullptr;
+    }
     if (!owner) return;
     LLView::sDrawObserver = nullptr;
     current = nullptr;
+}
+
+void Scope::camera(const LLCamera& cam) noexcept
+{
+    if (!tracking || watching->session.stopped) return;
+    watching->lighting = false;
+    auto& frame = watching->frame;
+    frame = TiltFrame{};
+    using Millis = std::chrono::duration<double, std::milli>;
+    frame.utcMs = Millis(std::chrono::system_clock::now().time_since_epoch()).count();
+    frame.steadyMs = Millis(Clock::now().time_since_epoch()).count();
+    frame.sample = owner ? watching->sample.tick : 0;
+    const auto origin = gAgent.getPosGlobalFromAgent(LLVector3::zero);
+    frame.origin = {origin.mdV[0], origin.mdV[1], origin.mdV[2]};
+    frame.eye = xyz(cam.getOrigin());
+    frame.at = xyz(cam.getAtAxis());
+    frame.up = xyz(cam.getUpAxis());
+    frame.fov = cam.getView();
+    frame.aspect = cam.getAspect();
+    frame.nearPlane = cam.getNear();
+    frame.farPlane = cam.getFar();
+    frame.shadowMethod = LLPipeline::RenderShadowMethod;
+    frame.shadowDetail = LLPipeline::RenderShadowDetail;
+    activeFrame = &frame;
+}
+
+bool beginLights(const float* viewMatrix, int width, int height, bool pool) noexcept
+{
+    if (!activeFrame || activeFrame->localMode || width <= 0 || height <= 0) return false;
+    auto& frame = *activeFrame;
+    const auto projection = get_current_projection(); // CPU copy of gGLProjection
+    std::copy_n(viewMatrix, 16, frame.modelview.begin());
+    std::copy_n(glm::value_ptr(projection), 16, frame.eyeProjection.begin());
+    frame.width = static_cast<Word>(width);
+    frame.height = static_cast<Word>(height);
+    frame.localMode = pool ? 3u : (frame.shadowDetail > 1 ? 2u : 1u);
+    watching->lighting = true;
+    return true;
+}
+
+void candidate(Path path, const LLDrawable* light, const float* center, float radius, const float* color) noexcept
+{
+    if (!activeFrame || !watching->lighting) return;
+    try { activeFrame->routes.at(static_cast<size_t>(path)).add(watching->token(light), center, radius, color); }
+    catch (...) { fail(watching); watching->lighting = false; }
+}
+
+void shadowSlot(unsigned index, const LLDrawable* light, const LLDrawable* target, float weight) noexcept
+{
+    if (!activeFrame || !watching->lighting || activeFrame->localMode != 2 || index >= 2) return;
+    try
+    {
+        activeFrame->selected[index] = watching->token(light);
+        activeFrame->target[index] = watching->token(target);
+        activeFrame->weight[index] = weight;
+    }
+    catch (...) { fail(watching); watching->lighting = false; }
+}
+
+void tile(bool point, unsigned lamp, unsigned face, unsigned x, unsigned y, unsigned size,
+          unsigned drawn, unsigned layer) noexcept
+{
+    if (!activeFrame || !watching->lighting || activeFrame->localMode != 3) return;
+    (point ? activeFrame->pointTiles : activeFrame->spotTiles).add(lamp, face, x, y, size, drawn, layer);
+}
+
+void endLights() noexcept
+{
+    if (watching) watching->lighting = false;
+}
+
+void cascade(unsigned index, const float* direction, const float* splits,
+             const float* viewMatrix, const float* projection, bool reused) noexcept
+{
+    if (activeFrame) activeFrame->fit(index, direction, splits, viewMatrix, projection, reused);
+}
+
+void mainAlpha(bool requested, bool supported, bool attempted, bool drew) noexcept
+{
+    if (activeFrame) activeFrame->route(requested, supported, attempted, drew);
 }
 
 void view(const LLCamera& camera, bool hud) noexcept
@@ -351,6 +463,13 @@ void Scope::gather() noexcept
 
 void Scope::finish() noexcept
 {
+    if (tracking && activeFrame)
+    {
+        activeFrame->doneMs = std::chrono::duration<double, std::milli>(Clock::now().time_since_epoch()).count();
+        try { if (!watching->session.stopped) watching->angles.push_back(*activeFrame); }
+        catch (...) { fail(watching); }
+        activeFrame = nullptr;
+    }
     if (!owner || !current->gathered || current->session.stopped) return;
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M1 publish sample");
     auto& t = *current;
@@ -388,6 +507,25 @@ void stop() noexcept
         {
             t->session.stopped = true;
             t->session.drain();
+            if (!t->angles.empty())
+            {
+                // This stream is private and bounded. No per-frame filesystem work.
+                const auto temp = t->session.folder / "angles.partial";
+                std::ofstream file;
+                file.exceptions(std::ios::failbit | std::ios::badbit);
+                file.open(temp, std::ios::binary);
+                Encoder e;
+                tiltHeader(e, t->angles.size());
+                for (const auto& frame : t->angles)
+                {
+                    frame.emit(e);
+                    file.write(reinterpret_cast<const char*>(e.bytes.data()), static_cast<std::streamsize>(e.bytes.size()));
+                    e.bytes.clear();
+                }
+                file.close();
+                fs::rename(temp, t->session.folder / "angles.bin");
+                t->angles.clear();
+            }
         }
     }
     catch (...) { fail(nullptr); }

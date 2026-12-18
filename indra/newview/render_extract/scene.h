@@ -109,9 +109,15 @@ class Encoder
 {
     template<class T> void real(T f)
     {
-        if (!std::isfinite(f)) throw std::domain_error("nonfinite scene");
         using Bits = std::conditional_t<sizeof(T)==4, Word, std::uint64_t>;
-        auto b = std::bit_cast<Bits>(f == T(0) ? T(0) : f);
+        static_assert(std::numeric_limits<T>::is_iec559);
+        constexpr Bits sign = Bits{1} << (8 * sizeof(T) - 1);
+        constexpr Bits exponent = std::bit_cast<Bits>(std::numeric_limits<T>::infinity());
+        auto b = std::bit_cast<Bits>(f);
+        // Floating-point optimizations can preserve -0 in a numerical zero test.
+        // The wire contract uses exact bits, including preservation of subnormals.
+        if ((b & exponent) == exponent) throw std::domain_error("nonfinite scene");
+        if (b == sign) b = 0;
         for (size_t i = 0; i < sizeof(T); ++i) bytes.push_back(static_cast<std::uint8_t>(b >> (i*8)));
     }
 public:

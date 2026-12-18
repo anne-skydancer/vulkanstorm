@@ -20,6 +20,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llprojectorshadows.h"
+#include "render_extract/lighting.h"
 
 #include "llshadowdirtyfeed.h"
 #include "lllocalshadows.h"
@@ -2201,6 +2202,8 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
         shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(m));
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, (F32)ref->rect.x, (F32)ref->rect.y, (F32)ref->rect.size, 1.f / (F32)mAtlasSize);
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, has_trans ? 1.f : 0.f);
+        render_extract::tile(false, ref->lamp, 0, ref->rect.x, ref->rect.y, ref->rect.size,
+                             ref->drawnFrame, ref->layerFrame);
     }
     else
     {
@@ -2220,6 +2223,8 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
                 cells[face * 4 + 1] = (F32)r->rect.y;
                 cells[face * 4 + 2] = (F32)r->rect.size;
                 cells[face * 4 + 3] = (F32)cellInterior(r->rect.size, grid.guard());
+                render_extract::tile(g.isPoint, r->lamp, face, r->rect.x, r->rect.y, r->rect.size,
+                                     r->drawnFrame, r->layerFrame);
             }
         }
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, 0.f, 0.f, 0.f, 1.f / (F32)mAtlasSize);

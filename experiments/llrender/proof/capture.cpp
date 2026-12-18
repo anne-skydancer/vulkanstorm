@@ -12,6 +12,9 @@
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 #include <cstdio>
+#include <chrono>
+#include <cstring>
+#include <vector>
 #include <fcntl.h>
 #include <io.h>
 #include <stdexcept>
@@ -22,7 +25,9 @@ using namespace winrt::Windows::Graphics::DirectX;
 
 int main(int argc, char** argv) try
 {
-    if (argc != 3) return 1;
+    if (argc != 3 && argc != 4) return 1;
+    const unsigned count = argc == 4 ? std::stoul(argv[3]) : 1;
+    if (!count || count > 12) return 1;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     init_apartment();
     const auto pid = std::stoul(argv[1]);
@@ -47,12 +52,16 @@ int main(int argc, char** argv) try
     auto session = pool.CreateCaptureSession(item);
     session.IsCursorCaptureEnabled(false);
     session.StartCapture();
-    Direct3D11CaptureFrame frame{nullptr};
-    for (int i = 0; i < 250 && !frame; ++i)
+    auto next = [&]()
     {
-        Sleep(16);
-        frame = pool.TryGetNextFrame();
-    }
+        for (int i = 0; i < 1000; ++i)
+        {
+            if (auto f = pool.TryGetNextFrame()) return f;
+            Sleep(2);
+        }
+        return Direct3D11CaptureFrame{nullptr};
+    };
+    auto frame = next();
     if (!frame || frame.ContentSize() != size) return 3;
     using Access = ::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess;
     auto surface = frame.Surface().as<Access>();
@@ -75,17 +84,44 @@ int main(int argc, char** argv) try
     desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     com_ptr<ID3D11Texture2D> stage;
     check_hresult(device->CreateTexture2D(&desc, nullptr, stage.put()));
-    context->CopyResource(stage.get(), texture.get());
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    check_hresult(context->Map(stage.get(), 0, D3D11_MAP_READ, 0, &mapped));
-    _setmode(_fileno(stdout), _O_BINARY);
-    for (int y = top; y < top + client.bottom; ++y)
-        if (fwrite(static_cast<const char*>(mapped.pData) + y * mapped.RowPitch + left * 4,
-                   4, client.right, stdout) != static_cast<size_t>(client.right)) return 7;
-    context->Unmap(stage.get(), 0);
+    // Queue only client pixels. Keep output and PNG compression off the sampling path.
+    const size_t row = static_cast<size_t>(client.right) * 4;
+    const size_t stride = row * client.bottom + (argc == 4 ? 16 : 0);
+    if (client.right <= 0 || client.bottom <= 0 || stride > (256u << 20) / count) return 6;
+    std::vector<unsigned char> bytes(stride * count);
+    for (unsigned i = 0; i < count; ++i)
+    {
+        if (i)
+        {
+            frame = next();
+            if (!frame || frame.ContentSize() != size) return 3;
+            texture = nullptr;
+            check_hresult(frame.Surface().as<Access>()->GetInterface(__uuidof(ID3D11Texture2D), texture.put_void()));
+        }
+        RECT current{};
+        GetWindowThreadProcessId(h, &actual);
+        if (actual != pid || IsIconic(h) || !GetClientRect(h, &current) || !EqualRect(&client, &current)) return 5;
+        auto* out = bytes.data() + stride * i;
+        if (argc == 4)
+        {
+            using Ticks = std::chrono::duration<long long, std::ratio<1, 10000000>>;
+            const long long stamps[2] = {frame.SystemRelativeTime().count(),
+                std::chrono::duration_cast<Ticks>(std::chrono::steady_clock::now().time_since_epoch()).count()};
+            std::memcpy(out, stamps, sizeof(stamps));
+            out += sizeof(stamps);
+        }
+        context->CopyResource(stage.get(), texture.get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        check_hresult(context->Map(stage.get(), 0, D3D11_MAP_READ, 0, &mapped));
+        for (int y = top; y < top + client.bottom; ++y, out += row)
+            std::memcpy(out, static_cast<const char*>(mapped.pData) + y * mapped.RowPitch + left * 4, row);
+        context->Unmap(stage.get(), 0);
+        frame.Close();
+    }
     session.Close();
-    frame.Close();
     pool.Close();
+    _setmode(_fileno(stdout), _O_BINARY);
+    if (fwrite(bytes.data(), 1, bytes.size(), stdout) != bytes.size()) return 7;
     return 0;
 }
 catch (const winrt::hresult_error& e)

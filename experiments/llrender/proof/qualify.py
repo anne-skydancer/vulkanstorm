@@ -34,10 +34,15 @@ def trace(pid, dest):
     return None
 
 
-def run(expected, seconds, profile, resume=None):
+def run(expected, seconds, profile, resume=None, burst=1, check_only=False):
     binary = file_hash(EXPERIMENT)
     if expected and expected.lower() != binary:
         raise ValueError("Unexpected staged viewer. Recheck the build before login.")
+    if check_only:
+        if not (REPO/".fixture-tmp/m01/capture.exe").is_file():
+            raise RuntimeError("Run proof/windows.cmd to build the window observer")
+        print("Ready", EXPERIMENT, binary, flush=True)
+        return
     dest = OUT / (resume or time.strftime("%Y%m%d-%H%M%S-M1"))
     if dest.resolve().parent != OUT.resolve() or not dest.name.endswith("-M1"):
         raise ValueError("Expected a local M1 session")
@@ -55,7 +60,7 @@ def run(expected, seconds, profile, resume=None):
     print(dest, "PID", pid, flush=True)
     end = time.monotonic() + seconds
     while b"--> STATE_STARTED" not in login_log(scratch):
-        if time.monotonic() > end or not executable(pid).samefile(EXPERIMENT):
+        if (seconds and time.monotonic() > end) or not executable(pid).samefile(EXPERIMENT):
             raise RuntimeError("No world session observed. No world images recorded.")
         time.sleep(1)
     print("World started", flush=True)
@@ -72,7 +77,7 @@ def run(expected, seconds, profile, resume=None):
         if b"STATE_STARTED -->" in log or b"Goodbye!" in log:
             break
         try:
-            path = record(pid, label, 3, 1)
+            path = record(pid, label, 1 if burst > 1 else 3, 1, burst)
             (dest/f"{label}.txt").write_text(path.name)
         except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             print("Observation missed", type(error).__name__, flush=True)
@@ -91,8 +96,10 @@ def run(expected, seconds, profile, resume=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--expected-sha256")
-    p.add_argument("--wait", type=int, default=1800, help="Seconds to wait for manual sign-in")
+    p.add_argument("--check-only", action="store_true", help="Check staging without starting the viewer")
+    p.add_argument("--wait", type=int, default=1800, help="Seconds for manual sign-in. 0 follows the launched process")
+    p.add_argument("--burst", type=int, choices=range(1, 13), default=1)
     p.add_argument("--resume", help="Existing session directory name to observe without relaunching")
     p.add_argument("--trace", action="store_true")
     args = p.parse_args()
-    run(args.expected_sha256, args.wait, args.trace, args.resume)
+    run(args.expected_sha256, args.wait, args.trace, args.resume, args.burst, args.check_only)

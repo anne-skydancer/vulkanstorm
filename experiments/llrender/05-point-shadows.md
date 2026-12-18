@@ -55,10 +55,13 @@ The fixture uses n = 0.05 and f = 16 in scene units. These are test inputs. For 
 
 ## Correct invalidation
 
+**Separate camera demand, light visibility and surface appearance.** In a fixed scene, keep one world-space receiver, light, caster set, projection, filter and sampling level fixed. Rotating the camera or holding the view after movement may change the requested pages and the specular response. The depth test for that light and receiver must remain stable. Compare the raw visibility with a dense control before looking at combined lighting. Record the selected face, page, generation, fallback, unshadowed direct term and visibility separately. Repeat with frozen and advancing temporal history. The [observed flashes](08-observations.md) are evidence for running this test. Their cause is open.
+
 The [M1 page control](proof/residency.py) now tests both pending and ready pages. Give each issued page job a serial. On any intersecting caster change, retire the pending serial as well as cached content. An unchanged light can still have an obsolete page in flight. Eviction and reissue also supersede earlier serials. Only a completion matching the current pending job may make the page ready. Resource fences still govern physical storage reuse.
 
 | Change | Dirty work |
 |---|---|
+| Only the camera or nearby ranking changes | Recompute demand. Keep valid resident pages and in-flight work under the same policy. If the requested mip or coverage changes, count that separately from a caster change. |
 | Light moves, range or projection changes, slot is reused | Advance projection or identity and invalidate affected faces at every mip. A pure color change generally needs no depth rebuild. |
 | Caster moves, teleports, appears, disappears, changes LOD or changes eligibility | Project the union of **old and new** conservative footprints onto all overlapping faces. Expand by filter support. Mark affected fine pages and ancestors. On uncertainty invalidate more. |
 | Skin, morph, cloth, vegetation, attached light or animated UV changes | Track deformation and coverage revisions with conservative swept bounds. Include the owner's own avatar and attached geometry. |

@@ -2,6 +2,7 @@
 """PID-scoped Win32 client observations. Never read the desktop or window titles."""
 import ctypes as c
 from pathlib import Path
+import struct
 import subprocess
 from ctypes import wintypes as w
 from PIL import Image
@@ -67,15 +68,30 @@ def resize(pid, h, width, height):
 
 
 def read(pid, h):
+    return series(pid, h, 1)[0][0]
+
+
+def series(pid, h, count):
+    if not 1 <= count <= 12:
+        raise ValueError("Expected 1 to 12 images")
     width, height = extent(pid, h)
     capture = Path(__file__).resolve().parents[3] / ".fixture-tmp/m01/capture.exe"
-    data = subprocess.check_output([capture, str(pid), str(h)], timeout=15)
-    if len(data) != width*height*4:
+    data = subprocess.check_output([capture, str(pid), str(h), str(count)], timeout=15)
+    stride = 16+width*height*4
+    if len(data) != count*stride or extent(pid, h) != (width, height):
         raise RuntimeError("Client resized during capture")
-    frame = Image.frombytes("RGB", (width, height), data, "raw", "BGRX")
-    if frame.getcolors(128) is not None:
-        raise RuntimeError("No usable viewer surface")
-    return frame
+    frames = []
+    previous = None
+    for pos in range(0, len(data), stride):
+        source, received = struct.unpack_from("<qq", data, pos)
+        if previous is not None and source <= previous:
+            raise RuntimeError("Nonmonotonic compositor clock")
+        previous = source
+        frame = Image.frombytes("RGB", (width, height), data[pos+16:pos+stride], "raw", "BGRX")
+        if frame.getcolors(128) is not None:
+            raise RuntimeError("No usable viewer surface")
+        frames.append((frame, dict(source_100ns=source, received_100ns=received)))
+    return frames
 
 
 def close(pid, h):

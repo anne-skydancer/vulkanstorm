@@ -80,7 +80,11 @@ class Snapshot:
 
 
 def decode(data):
-    r = Reader(data)
+    return parse(Reader(data))
+
+
+def parse(r):
+    data = r.data
     magic, version, tick, world, width, height, *origin = r.get("4s5I3d")
     require((magic, version) == (b"M1SP", 1), "unsupported scene version")
     require(world in (0, 1) and min(width, height, tick) > 0, "bad header")

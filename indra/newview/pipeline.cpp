@@ -10901,6 +10901,10 @@ void LLPipeline::renderDeferredLighting()
 
         if (local_light_count > 0 && (!gCubeSnapshot || probe_level > 0))
         {
+            const bool watch = !gCubeSnapshot && mRT == &mMainRT && !sReflectionRender && !sImpostorRender &&
+                render_extract::beginLights(glm::value_ptr(mat), screen_target->getWidth(),
+                                            screen_target->getHeight(), LLProjectorShadows::wanted());
+            using LightPath = render_extract::Path;
             gGL.setSceneBlendType(LLRender::BT_ADD);
             std::list<LLVector4>        fullscreen_lights;
             LLDrawable::drawable_list_t spot_lights;
@@ -11019,6 +11023,7 @@ void LLPipeline::renderDeferredLighting()
                             gpu_light.lightType        = vkstorm::slang::kLightTypePoint;
                             gpu_light.shadowViewBase   = -1;
                             clustered_point_lights.push_back(gpu_light);
+                            if (watch) render_extract::candidate(LightPath::Cluster, drawablep, c, s, col.mV);
                             continue;
                         }
                     }
@@ -11032,9 +11037,11 @@ void LLPipeline::renderDeferredLighting()
                         {
                             drawablep->getVOVolume()->updateSpotLightPriority();
                             spot_lights.push_back(drawablep);
+                            if (watch) render_extract::candidate(LightPath::SpotBox, drawablep, c, s, col.mV);
                             continue;
                         }
 
+                        if (watch) render_extract::candidate(LightPath::PointBox, drawablep, c, s, col.mV);
                         if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
                         {
                             mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
@@ -11056,9 +11063,11 @@ void LLPipeline::renderDeferredLighting()
                         {
                             drawablep->getVOVolume()->updateSpotLightPriority();
                             fullscreen_spot_lights.push_back(drawablep);
+                            if (watch) render_extract::candidate(LightPath::SpotScreen, drawablep, c, s, col.mV);
                             continue;
                         }
 
+                        if (watch) render_extract::candidate(LightPath::PointScreen, drawablep, c, s, col.mV);
                         if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
                             && mProjectorShadows.hasPointShadow(drawablep))
                         {
@@ -11234,6 +11243,12 @@ void LLPipeline::renderDeferredLighting()
 
                 gDeferredMultiSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
                 unbindDeferredShader(gDeferredMultiSpotLightProgram);
+            }
+            if (watch)
+            {
+                for (U32 i = 0; i < 2; ++i)
+                    render_extract::shadowSlot(i, mShadowSpotLight[i].get(), mTargetShadowSpotLight[i].get(), mSpotLightFade[i]);
+                render_extract::endLights();
             }
         }
 
@@ -12746,6 +12761,8 @@ void LLPipeline::generateSunCascadesLegacy(LLCamera& camera, const LLVector3& li
         {
             static LLCullResult result[4];
             renderShadow(view[j], proj[j], shadow_cam, result[j], true);
+            if (!gCubeSnapshot)
+                render_extract::cascade(j, lightDir.mV, dist, glm::value_ptr(view[j]), glm::value_ptr(proj[j]), false);
         }
 
         mRT->shadow[j].flush();
@@ -12894,6 +12911,8 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
                 mShadowModelview[j] = cc.view;
                 mShadowProjection[j] = cc.proj;
                 mSunShadowMatrix[j] = trans * cc.proj * cc.view * inv_view;
+                if (!gCubeSnapshot)
+                    render_extract::cascade(j, lightDir.mV, dist, glm::value_ptr(cc.view), glm::value_ptr(cc.proj), true);
                 continue;
             }
         }
@@ -12998,6 +13017,8 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         {
             static LLCullResult result[4];
             renderShadow(view[j], proj[j], shadow_cam, result[j], true, has_trans);
+            if (!gCubeSnapshot)
+                render_extract::cascade(j, lightDir.mV, dist, glm::value_ptr(view[j]), glm::value_ptr(proj[j]), false);
         }
         // </Vulkanstorm>
 

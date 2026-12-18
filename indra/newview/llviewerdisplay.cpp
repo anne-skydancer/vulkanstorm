@@ -943,6 +943,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         static LLCullResult result;
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
         LLPipeline::sUnderWaterRender = LLViewerCamera::getInstance()->cameraUnderWater();
+        capture.camera(*LLViewerCamera::getInstance());
         gPipeline.updateCull(*LLViewerCamera::getInstance(), result);
         stop_glerror();
 

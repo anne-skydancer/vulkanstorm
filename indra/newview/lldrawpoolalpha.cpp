@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "lldrawpoolalpha.h"
+#include "render_extract/recorder.h"
 #include "llstochasticlayerrank.h" // <Vulkanstorm/>
 
 #include "llglheaders.h"
@@ -270,6 +271,9 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
         // second pass, regular forward alpha rendering
         forwardRender();
     }
+    if (oit_view_eligible)
+        render_extract::mainAlpha(alpha_method == 1, LLPipeline::sRenderAlphaStochasticSupported,
+                                  use_stochastic, stochastic_drawn);
     // </Vulkanstorm>
 
     // final pass, render to depth for depth of field effects (not when stochastic transparency was

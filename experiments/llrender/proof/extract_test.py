@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cross-language C++/Python packet and VSM dependency tests."""
 import dataclasses
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +9,8 @@ import tempfile
 
 from replay import History, decode, replay, require
 from residency import Page, PageTable, invalidated, overlaps
+from recover import recover
+from tilt import trace
 
 
 def fails(f):
@@ -19,6 +22,28 @@ def fails(f):
 
 
 def check(folder):
+    wire = (folder/"angles.bin").read_bytes()
+    angles = list(trace(wire, (.25, -.5, .125)))
+    require([a["pitch_down_deg"] for a in angles] == [0]+[53.1301]*4, "tilt axis")
+    require([a["alpha_route"] for a in angles] == ["sorted", "fallback"]+["drew"]*3, "route lost")
+    require([a["c1_status"] for a in angles] == ["unobserved", "rendered"]+["reused"]*3, "stale cascade")
+    require([a["c1_ndc_x"] for a in angles] == [None]+[.25]*4 and
+            angles[-1]["eye_step_m"] == 0 and angles[-1]["dt_ms"] == 15, "rebase / clock")
+    require([a["same_camera"] for a in angles] == [None, None, False, True, True], "held view")
+    require(all(a["cpu_interval_ms"] == 4 for a in angles), "display interval")
+    _, slots, pool, reordered, moved = angles
+    require((slots["slot0"], slots["target0"], slots["weight0"]) == (8, 9, .25), "slot handover")
+    require(pool["spot_screen_members"] == reordered["spot_screen_members"] == moved["spot_screen_members"]
+            and pool["spot_screen_order"] != reordered["spot_screen_order"] == moved["spot_screen_order"]
+            and pool["spot_screen_params"] == reordered["spot_screen_params"] != moved["spot_screen_params"],
+            "membership, order and light parameters")
+    require(pool["point_placement"] == reordered["point_placement"] != moved["point_placement"]
+            and pool["point_revisions"] != reordered["point_revisions"] == moved["point_revisions"],
+            "tile relocation and redraw")
+    fails(lambda: list(trace(wire[:12+668]+bytes(8)+wire[12+676:])))  # finish before start
+    fails(lambda: list(trace(wire[:12+943]+b"\x01"+wire[12+944:])))  # tile outside pool
+    fails(lambda: list(trace(wire[:-1])))
+    fails(lambda: list(trace(wire+b"x")))
     rows = list(replay(folder))
     require(len(rows) == 10 and rows == list(replay(folder)), "replay")
     data = [(folder / f"{n}.m1").read_bytes() for n in range(1, 11)]
@@ -26,13 +51,48 @@ def check(folder):
                 data[0][:48]+b"\xff"*4+data[0][52:]):
         fails(lambda: decode(bad))
     frames = list(map(decode, data))
+    # One joint in the first object. Mutating a float must not touch the parent index.
+    original = data[0]
+    marker = b"\1\0\0\0" + b"\xff"*4 + b"\0"*24
+    require(original.count(marker) == 1, "joint marker")
+    offset = original.index(marker)+8
+    def replace(at, value):
+        return original[:at]+value+original[at+4:]
+    old = replace(offset, b"\0\0\0\x80")
+    fails(lambda: decode(old))
+    require(recover(old) == (original, 1) and recover(original) == (original, 0), "v1 recovery")
+    fails(lambda: recover(replace(offset, b"\0\0\x80\x7f")))
+    require(recover(replace(offset+12, b"\0\0\0\x80")) == (original, 1), "quaternion zero")
+    parent = replace(offset-4, b"\0\0\0\x80")
+    require(recover(parent) == (parent, 0), "integer field rewritten")
+    fails(lambda: recover(replace(offset+12, b"\x01\0\xc0\x7f")))
+    fails(lambda: recover(old[:-1]))
     history = History()
     history.publish(frames[0])
     ticket = history.ticket(2)
-    require(history.publish(frames[1]) == (False, []) and history.accepts(ticket), "view-only change")
-    reset, events = history.publish(frames[2])
+    # Change only the main-camera pitch, leaving emitters and caster state fixed.
+    pitch_history = History()
+    pitch_history.publish(frames[0])
+    pitch_ticket = pitch_history.ticket(2)
+    held = PageTable()
     pages = {Page((3, 1), face, dim, x, y) for face in range(6)
              for dim in (1, 2, 4) for x in range(dim) for y in range(dim)}
+    for page in pages:
+        require(held.complete(held.issue(page)), "initial fill")
+    pending = held.issue(Page((3, 1), 0, 1, 0, 0))
+    for tick, degrees in enumerate((12.58, 61.02, 31.52, 52.87, 31.97, 12.58, 12.58, 12.58), 2):
+        angle = math.radians(degrees)
+        c, s = math.cos(angle), math.sin(angle)
+        v, mask = frames[0].views[0]
+        changed = (v[:5]+(c,0,-s, 0,1,0, s,0,c)+v[14:], mask)
+        moved = dataclasses.replace(frames[0], tick=tick, views=[changed, *frames[0].views[1:]])
+        journal = pitch_history.publish(moved)
+        require(journal == (False, []), "pitch invalidated fixed point scene")
+        require(not held.advance(moved, journal), "view-only change retired a shadow page")
+        require(pitch_history.accepts(pitch_ticket), "pitch discarded a valid work ticket")
+    require(held.complete(pending) and held.ready == pages, "lost a cached or in-flight page")
+    require(history.publish(frames[1]) == (False, []) and history.accepts(ticket), "view-only change")
+    reset, events = history.publish(frames[2])
     dirty = invalidated(frames[2], (reset, events), pages)
     require(len(dirty) == 9 and all(p.face == 0 for p in dirty), "mip coverage")
     cache = PageTable()

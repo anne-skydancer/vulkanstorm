@@ -1,0 +1,189 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "observations": [
+    {
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "bursts": [
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "frames": 8,
+          "distinct": 1,
+          "sequence_sha256": "aa9a074f628b004afc36452d0e34473b69776a017bfb057342768367db572c79",
+          "source_gaps_ms": [
+            16.6737,
+            16.6736,
+            16.6741,
+            16.6737,
+            16.6737,
+            16.6736,
+            16.6736
+          ],
+          "received_minus_source_ms": [
+            3.5197,
+            -0.7194,
+            -1.1953,
+            -2.0289,
+            -3.0479,
+            12.0542,
+            10.9157,
+            9.953
+          ]
+        },
+        {
+          "size": [
+            1024,
+            768
+          ],
+          "frames": 8,
+          "distinct": 1,
+          "sequence_sha256": "728f79b53bbc9b0939749ec7217197b1e653ebbfdadbf92516613259658aad82",
+          "source_gaps_ms": [
+            16.6743,
+            50.021,
+            41.6846,
+            16.6738,
+            20.8421,
+            16.6752,
+            16.6739
+          ],
+          "received_minus_source_ms": [
+            56.6015,
+            83.2457,
+            36.9869,
+            7.2696,
+            -1.3188,
+            5.7023,
+            4.0353,
+            14.7403
+          ]
+        },
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "frames": 8,
+          "distinct": 2,
+          "sequence_sha256": "47a1d20e1981992df6d1f0c30b9890408f56d4e1ab1840aa2b37d6ba72b343eb",
+          "source_gaps_ms": [
+            20.8424,
+            16.6742,
+            16.6737,
+            16.6737,
+            16.6737,
+            16.6739,
+            16.6737
+          ],
+          "received_minus_source_ms": [
+            4.0197,
+            12.1477,
+            10.5466,
+            10.1784,
+            9.1324,
+            8.0119,
+            6.9133,
+            5.9655
+          ]
+        }
+      ]
+    },
+    {
+      "product": "Vulkanstorm",
+      "binary_sha256": "62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "bursts": [
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "frames": 8,
+          "distinct": 2,
+          "sequence_sha256": "bcffa3303ec6ffb12163c09f20eb53e1b990a880194528e4e3c90a518bd04669",
+          "source_gaps_ms": [
+            20.8422,
+            16.6736,
+            16.6737,
+            16.6736,
+            16.6739,
+            16.6739,
+            16.6737
+          ],
+          "received_minus_source_ms": [
+            0.5177,
+            8.0763,
+            6.9131,
+            5.6903,
+            4.64,
+            3.535,
+            2.4702,
+            1.3546
+          ]
+        },
+        {
+          "size": [
+            1024,
+            768
+          ],
+          "frames": 8,
+          "distinct": 1,
+          "sequence_sha256": "4e8b103c93f8dadbdf03ab12e8ca58f577fac73010049cc76908cf5d9d1929e4",
+          "source_gaps_ms": [
+            20.8423,
+            16.6738,
+            16.6739,
+            16.6735,
+            16.6736,
+            16.674,
+            16.6737
+          ],
+          "received_minus_source_ms": [
+            7.8805,
+            0.6186,
+            -0.0915,
+            -1.545,
+            -2.6697,
+            11.6066,
+            10.2005,
+            8.9149
+          ]
+        },
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "frames": 8,
+          "distinct": 1,
+          "sequence_sha256": "d4cd1807d72c79aca0c1fedb9f0e9faf2aee6dcae258231f7aefbe6d1267efde",
+          "source_gaps_ms": [
+            16.6739,
+            16.6743,
+            16.674,
+            16.6736,
+            16.6736,
+            16.6736,
+            16.6746
+          ],
+          "received_minus_source_ms": [
+            7.8991,
+            4.127,
+            3.5113,
+            2.3985,
+            0.9683,
+            0.3999,
+            -0.2842,
+            -1.2656
+          ]
+        }
+      ]
+    }
+  ]
+}

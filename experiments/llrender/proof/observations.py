@@ -12,7 +12,7 @@ from distribution import VIEWER
 from inventory import ORACLE, TAG
 
 
-def summarize(path):
+def summarize(path, burst=None):
     meta = json.loads((path / "observation.json").read_text())
     if meta["product"] == "Firestorm":
         if (meta["source"], meta["build"], meta["binary_sha256"]) != (ORACLE, TAG, VIEWER):
@@ -43,6 +43,25 @@ def summarize(path):
         previous = current
     if len(rows) < 2:
         raise ValueError("Need repeat observations")
+    if burst:
+        if len(rows) % burst:
+            raise ValueError("Incomplete burst")
+        series = []
+        for i in range(0, len(rows), burst):
+            batch = meta["frames"][i:i+burst]
+            ticks = [f["source_100ns"] for f in batch]
+            gaps = [(b-a)/10000 for a, b in zip(ticks, ticks[1:])]
+            if min(gaps) <= 0 or any(f["size"] != batch[0]["size"] for f in batch):
+                raise ValueError("Unordered burst or resize")
+            digests = [f["rgb_sha256"] for f in batch]
+            series.append(dict(size=batch[0]["size"], frames=len(batch), distinct=len(set(digests)),
+                               sequence_sha256=hashlib.sha256("".join(digests).encode("ascii")).hexdigest(),
+                               source_gaps_ms=gaps,
+                               received_minus_source_ms=[(f["received_100ns"]-f["source_100ns"])/10000 for f in batch]))
+        if meta["stage"] == "prelogin" and (meta["exit"] != 0 or not meta["goodbye"]):
+            raise ValueError("Unclean exit")
+        return dict(product=meta["product"], binary_sha256=meta["binary_sha256"],
+                    stage=meta["stage"], surface=meta["surface"], bursts=series)
     return dict(observation=path.name, product=meta["product"], binary_sha256=meta["binary_sha256"],
                 stage=meta["stage"], surface=meta["surface"], frames=rows)
 
@@ -51,8 +70,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folders", type=Path, nargs="+")
     p.add_argument("--out", type=Path)
+    p.add_argument("--burst", type=int, choices=range(2, 13), help="Verify and summarize timed bursts")
     a = p.parse_args()
-    reports = [summarize(path) for path in a.folders]
+    reports = [summarize(path, a.burst) for path in a.folders]
     text = json.dumps(dict(spdx="GPL-3.0-or-later", observations=reports), indent=2) + "\n"
     if a.out:
         a.out.write_text(text, encoding="utf-8")

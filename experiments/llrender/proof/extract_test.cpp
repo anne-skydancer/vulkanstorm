@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../../../indra/newview/render_extract/scene.h"
+#include "../../../indra/newview/render_extract/tilt.h"
 #include <fstream>
 #include <string>
 
@@ -70,7 +71,13 @@ int main()
         if (encode(s, 1) == reference) return 4;
         std::reverse(s.ui.begin(), s.ui.end());
         s.origin[1] = -0.;
+        s.objects.back().pose.front().local.position[2] = std::bit_cast<float>(0x80000000u);
         if (encode(s, 1) != reference) return 5;
+        s.objects.back().pose.front().local.position[2] = std::bit_cast<float>(0x80000001u);
+        if (encode(s, 1) == reference) return 6;
+        s.objects.back().pose.front().local.position[2] = std::numeric_limits<float>::infinity();
+        reject([&]{ encode(s, 1); });
+        s.objects.back().pose.front().local.position[2] = 0;
         reject([&]{ encode(s, 0); });
         reject([&]{ encode(s, 9); });
         s.objects.push_back(rig);
@@ -80,4 +87,72 @@ int main()
         reject([&]{ encode(s, 1); });
     }
     reject([&]{ ids.touch(201, 5); });
+
+    Encoder output;
+    tiltHeader(output, 5);
+    TiltFrame frame;
+    frame.at = {1, 0, 0};
+    frame.steadyMs = 10;
+    frame.doneMs = frame.steadyMs + 4;
+    frame.route(false, true, false, false);
+    frame.emit(output);
+    const Real3 light{0, 1, 0};
+    const float splits[] = {.1f, 4.f, 8.f, 16.f, 32.f};
+    const std::array<float, 16> identity{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    frame.at = {.6f, 0, -.8f};
+    frame.steadyMs += 15;
+    frame.doneMs += 15;
+    frame.sample = 6;
+    frame.route(true, true, false, false);
+    frame.fit(1, light.data(), splits, identity.data(), identity.data(), false);
+    frame.width = 800;
+    frame.height = 600;
+    frame.modelview = frame.eyeProjection = identity;
+    frame.shadowDetail = 2;
+    frame.localMode = 2;
+    frame.selected[0] = 8;
+    frame.target[0] = 9;
+    frame.weight[0] = .25f;
+    frame.emit(output);
+    frame.steadyMs += 15;
+    frame.doneMs += 15;
+    frame.origin[0] += 256;
+    frame.eye[0] -= 256;
+    frame.sample = 0;
+    frame.route(true, true, true, true);
+    auto shift = identity;
+    shift[12] = 256;
+    frame.fit(1, light.data(), splits, shift.data(), identity.data(), true);
+    frame.modelview = shift;
+    frame.localMode = 3;
+    frame.shadowMethod = 2;
+    frame.selected = frame.target = {};
+    frame.weight = {};
+    auto& spots = frame.routes[static_cast<size_t>(Path::SpotScreen)];
+    spots.add(9, light.data(), 3.f, light.data());
+    spots.add(8, light.data(), 3.f, light.data());
+    frame.pointTiles.add(4, 5, 0, 0, 128, 1, 0);
+    frame.emit(output);
+    // Same view. First permute submissions and change only a tile's content,
+    // then change lamp radius and relocate the tile without redrawing it.
+    frame.steadyMs += 15;
+    frame.doneMs += 15;
+    spots = {};
+    spots.add(8, light.data(), 3.f, light.data());
+    spots.add(9, light.data(), 3.f, light.data());
+    frame.pointTiles = {};
+    frame.pointTiles.add(4, 5, 0, 0, 128, 1, 3);
+    frame.emit(output);
+    frame.steadyMs += 15;
+    frame.doneMs += 15;
+    spots = {};
+    spots.add(8, light.data(), 5.f, light.data());
+    spots.add(9, light.data(), 3.f, light.data());
+    frame.pointTiles = {};
+    frame.pointTiles.add(4, 5, 128, 0, 128, 1, 3);
+    frame.emit(output);
+    std::ofstream trace("angles.bin", std::ios::binary);
+    trace.write(reinterpret_cast<const char*>(output.bytes.data()), static_cast<std::streamsize>(output.bytes.size()));
+    trace.close();
+    if (!trace) return 7;
 }

@@ -28,7 +28,7 @@ def executable(pid):
         closed(p)
 
 
-def record(pid, label, count, interval):
+def record(pid, label, count, interval, burst=1):
     exe = executable(pid)
     digest = file_hash(exe)
     if exe.samefile(ORIGINAL) and digest == VIEWER:
@@ -50,14 +50,15 @@ def record(pid, label, count, interval):
         if not executable(pid).samefile(exe):
             raise RuntimeError("Process replaced")
         start = datetime.now(timezone.utc).isoformat()
-        frame = client.read(pid, h)
+        frames = client.series(pid, h, burst)
         finish = datetime.now(timezone.utc).isoformat()
-        name = f"client-{i:03}.png"
-        frame.save(dest / name)
-        row = dict(file=name, size=frame.size, start=start, end=finish,
-                   rgb_sha256=hashlib.sha256(frame.tobytes()).hexdigest())
-        rows.append(row)
-        print(name, frame.size, row["rgb_sha256"][:12], flush=True)
+        for frame, stamps in frames:
+            name = f"client-{len(rows):03}.png"
+            frame.save(dest / name)
+            row = dict(file=name, size=frame.size, start=start, end=finish, **stamps,
+                       rgb_sha256=hashlib.sha256(frame.tobytes()).hexdigest())
+            rows.append(row)
+            print(name, frame.size, row["rgb_sha256"][:12], flush=True)
         result = dict(**identity, binary_sha256=digest, stage="world-observation",
                       surface="Windows.Graphics.Capture client RGB8, top left",
                       label=label, frames=rows)
@@ -71,5 +72,6 @@ if __name__ == "__main__":
     p.add_argument("label", choices=["arrival", "still", "moving", "lighting", "ui", "repeat"])
     p.add_argument("--count", type=int, default=3)
     p.add_argument("--interval", type=float, default=1)
+    p.add_argument("--burst", type=int, choices=range(1, 13), default=1)
     a = p.parse_args()
-    record(a.pid, a.label, a.count, a.interval)
+    record(a.pid, a.label, a.count, a.interval, a.burst)

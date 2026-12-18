@@ -83,27 +83,27 @@ def metrics(scratch):
                 failed_binary_loads=log.count(b"Failed to load cached binary for shader:"))
 
 
-def observe(proc, h, dest, scratch):
+def observe(proc, h, dest, scratch, burst):
     rows = []
     for width, height in ((1280, 800), (1024, 768), (1280, 800)):
         if not login_ready(scratch):
             raise RuntimeError("Viewer left login")
         client.resize(proc.pid, h, width, height)
         time.sleep(3)
-        for sample in range(2):
+        for sample in range(1 if burst > 1 else 2):
             if not login_ready(scratch):
                 raise RuntimeError("Viewer left login")
-            frame = client.read(proc.pid, h)
-            key = f"client-{len(rows)}.png"
-            frame.save(dest / key)
-            rows.append(dict(file=key, requested=[width, height], size=frame.size,
-                             rgb_sha256=hashlib.sha256(frame.tobytes()).hexdigest()))
-            print(key, frame.size, rows[-1]["rgb_sha256"][:12], flush=True)
+            for frame, stamps in client.series(proc.pid, h, burst):
+                key = f"client-{len(rows)}.png"
+                frame.save(dest / key)
+                rows.append(dict(file=key, requested=[width, height], size=frame.size, **stamps,
+                                 rgb_sha256=hashlib.sha256(frame.tobytes()).hexdigest()))
+                print(key, frame.size, rows[-1]["rgb_sha256"][:12], flush=True)
             time.sleep(1)
     return rows
 
 
-def run(candidate, count, label, disabled=False):
+def run(candidate, count, label, disabled=False, burst=1):
     exe = EXPERIMENT if candidate else ORIGINAL
     digest = file_hash(exe)
     if not candidate and digest != VIEWER:
@@ -133,7 +133,7 @@ def run(candidate, count, label, disabled=False):
             time.sleep(4)
             h = ready(proc)
             print("window", client.extent(proc.pid, h), flush=True)
-            rows = observe(proc, h, dest, scratch)
+            rows = observe(proc, h, dest, scratch, burst)
         finally:
             if proc.poll() is None and login_ready(scratch):
                 client.close(proc.pid, h or client.window(proc.pid))
@@ -151,6 +151,7 @@ if __name__ == "__main__":
     p.add_argument("--experiment", action="store_true")
     p.add_argument("--disabled", action="store_true")
     p.add_argument("--runs", type=int, default=2)
+    p.add_argument("--burst", type=int, choices=range(1, 13), default=1)
     a = p.parse_args()
     run(a.experiment, a.runs, time.strftime("%Y%m%d-%H%M%S") +
-        ("-vs" if a.experiment else "-fs"), a.disabled)
+        ("-vs" if a.experiment else "-fs"), a.disabled, a.burst)

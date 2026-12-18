@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Acceptance matrix](06-migration.md)
 
-**18 December 2026 · M0 has real reference images. M1 can record a running viewer and replay its scene records without a graphics API.** The existing viewer still draws every pixel. The new path reads values during selected frames, then serializes a bounded number of samples on a worker. It makes no GL calls.
+**18 December 2026 · M0 has 13 signed-viewer world images. M1 has replayed 12 populated world samples.** A later recording shows lighting changes while the view settles. The three observations have different clocks and capture conditions. The existing viewer draws every pixel. The opt-in CPU adapter makes no GL calls.
 
 ## A change to the renderer model
 
@@ -48,6 +48,32 @@ The five adjacent pairs in the middle world set changed **13.63–18.95%** of pi
 | Q15 | Analytic point-shadow control, GL execution and CPU invalidation checks. | Moving dense-versus-virtual comparison under residency pressure. This is an extension with its own correctness control. |
 | Q16 | Uncontrolled room telemetry. | Matched still and moving runs with the intended crowd and quality controls, frame-time distributions and owner assessment. |
 
+## What changes as the camera settles
+
+The [owner's recording measurements](evidence/held-views.json) cover only the clip ending at 08:28:01 UTC. The video starts at 08:24:44 according to its metadata. It has 5,910 frames at 30 Hz, 2558 × 1438. The title identifies Vulkanstorm-Release 1.0.1.82579. The overlapping viewer log identifies the staged experimental directory. This is diagnostic evidence from the existing Vulkanstorm drawing path. Firestorm 7.2.5.81788 remains the sole parity reference. The earlier Firestorm camera saw the wall from farther away. No matched close-up exists.
+
+The [measurement](proof/flicker.py) verifies the source SHA-256 before decoding. It reads the 8-bit Y plane directly with FFmpeg. These are encoded luma values. They cannot measure linear light energy. The patches were chosen visually. For each of two separate reference areas, find the integer translation within ±4 pixels that minimizes mean absolute error against the first frame. Count a returning pixel if the middle frame differs by ≥8 codes from each neighbor and the neighbors differ by ≤4. These thresholds describe the selected cases only.
+
+| Subject and elapsed time | Zero-based frames | Mean Y in the same patch | Returning pixels | Largest reference shift on either axis |
+|---|---|---|---|---|
+| Floor beside the doorway, 01:33.067–01:33.133 | 2792–2794 | 53.98 → 83.19 → 53.89 | 1,902 / 2,304 | 0 px |
+| Metal table edge under the lamp, 01:46.333–01:46.400 | 3190–3192 | 25.26 → 71.81 → 25.63 | 138 / 144 | 1 px |
+| Floor beneath the wall display, 03:11.267–03:11.333 | 5738–5740 | 110.31 → 92.92 → 109.94 | 2,247 / 4,096 | 0 px |
+
+The doorway shows a straight-edged bright wedge. It returns at frame 2796 and stays bright through 2808. A pale arc appears on the table rim. At the wall, the floor darkens again at frame 5743. Frames 5744–5773 then stay between 109.87 and 110.26. Both floor cases have zero whole-pixel displacement at both reference areas throughout their respective 17- and 36-frame windows. This supports a **move, settle, hold, reverse and hold** test. It leaves subpixel motion, changing scene state, presentation timing and compression unresolved. There is no measured pitch threshold or proof of a shared cause.
+
+First separate surface depth, material and normal changes from lighting changes. If those inputs hold, compare local light membership and ordering, projector shadow selection, tile placement and revisions, directional cascade fits and alpha routing. To isolate the responsible pass, compare unshadowed direct light, visibility, projected reflection, subsequent blending and temporal resolve on the same receiver. The [existing projector shader](../../indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl) includes a view-dependent reflected lookup with a hard coordinate test on one material path. The file alone cannot establish the recorded material or the failing pass. A rectangle in final color cannot identify a virtual page or even establish a shadow failure. No image correction has been applied.
+
+## What M1 captured independently
+
+The [world census](evidence/m1-world.json) came from the attended scratch session ending at 08:12:05 UTC. The last packet was written at 08:11:51. The external observer timed out before sign-in. There are no paired client pixels or Tracy timings from that session. The in-process recorder continued and produced five startup and twelve world samples. The original executable SHA-256 was `672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172`.
+
+The strict decoder initially rejected negative zero. The [recovery tool](proof/recover.py) parses the v1 field layout, clears only the sign bit of IEEE negative zero in typed floating fields and writes to a new directory. It changed 5,303 sign bits across the 17 packets. The originals remain untouched. Two replays agree, including the dirty journals, and recovery from the originals reproduced the recorded digests. The producer now canonicalizes the bits directly. Tests preserve subnormal numbers and integer patterns while rejecting infinities, NaNs, truncation and trailing bytes.
+
+At sample 17 the viewer had **24,019 objects, 93,010 faces, 63 avatar records, 46 impostors and 8,379 joints**. Of 520 emitters, 464 met the adapter's eligibility predicate, split into 204 ordinary points and 260 projectors. The nearby list contained 439 matches. Eligibility and a nearby stamp do not establish which lights contributed to a pixel. The sampled camera moved from about 12.58° downward to 61.02°, 31.52°, 52.87° and 31.97° toward the end. Three or four directional cull calls occurred in those later samples. Cull counts cannot identify a sampled cascade.
+
+**The old data requires a conservative reset on every world sample.** At sample 17, 17,440 objects had uncertain bounds, 17,302 of them attachments. Of the uncertain objects 17,146 were potential casters. The recorder had checked the geometry-built flag on the enclosing spatial bridge. Its outer bounds are published through spatial insertion. The revised adapter checks the child drawable's geometry readiness and requires a live indexed bridge with finite, ordered, nondegenerate extents. It preserves unknown coverage on failure. The effect on live counts awaits another run. This finding affects the new replay's reuse decision. The existing display does not consume that journal.
+
 ## M1 integration audit
 
 The integration points below refer to the development-based adapter. Only measured Firestorm behavior is used as the visual reference.
@@ -70,11 +96,23 @@ Use an empty, absolute directory in `VKSTORM_EXTRACT` to opt in at process start
 
 A tick is a **sample number**. It is not a simulation tick. The two successive complete packets supply previous and current bounds. Generations detect disappearance across observations. An object that disappears and returns between samples, changes to texture bytes under the same token, mesh edits with unchanged counts, unsampled deformation and discontinuous motion all need live producer revisions or conservative invalidation before continuous page caching. The packet omits mesh and texture payloads, complete material slots, skin weights, full environment and GPU attachment data. Replay reconstructs scene metadata and dependencies. It cannot yet render an image.
 
+### Frame observations between samples
+
+The [M1VT v1 stream](../../indra/newview/render_extract/tilt.h) covers up to 32,768 completed main displays independently of the twelve slow world packets. Snapshot displays are excluded. Recording starts at the main camera cull and ends after the display's swap call. The viewer keeps the frames in memory, then publishes `angles.bin` at normal display shutdown. A crash can lose this stream. It has a 12-byte header and 944 bytes per record, at most 29.5 MiB of payload. A sample number of zero means no paired census on that display.
+
+The [decoder](proof/tilt.py) reports the camera basis and pitch, position deltas corrected for origin shifts, UTC and steady clocks, surface extent, shadow mode and alpha decision. When the main local-light pass runs it hashes the exact view and projection matrices, origin and size together. A skipped pass leaves the comparison unknown. Directional cascade records distinguish rendered, reused and unobserved fits. With `--point X Y Z`, transform one fixed point in the first frame's agent coordinates through the observed cascade matrices. This gives possible sample locations. The actual choice and visibility still require pixel data.
+
+Five paths distinguish clustered points, box and fullscreen points, and box and fullscreen projectors. For each, record the candidate count, sequence, membership and center/radius/color fingerprints before any backend limit. Record the two legacy slot owners, targets and weights or the actual pool tile placements and frame revisions supplied for shadow lookup. The fingerprints are diagnostic 32-bit summaries that can collide. They omit texture bytes, some lamp parameters and the depth content itself. A GPU capture is still needed for a definitive per-pass attribution.
+
+The [timed window observer](proof/capture.cpp) can collect up to 12 images per burst within 256 MiB. It records source and receipt times in 100 ns units. [Two isolated pre-login runs](evidence/bursts.json) each collected eight images at 1280 × 800, eight at 1024 × 768 and eight after restoring 1280 × 800. Both exited cleanly. Within bursts the signed Firestorm source intervals ranged from 16.67 to 50.02 ms and the revised M1 intervals from 16.67 to 20.84 ms. Some images repeat. Receipt minus source ranged from −3.05 to +83.25 ms across both runs. Compare windows of time around a transition and preserve that uncertainty. Matching row numbers across the CPU and compositor streams would give a false frame identity.
+
 ### Qualification and local use
 
 The [native fixture](proof/extract_test.cpp) and [cross-language tests](proof/extract_test.py) exercise ten samples at 1, 2, 4 and 8 jobs. They cover unstable input ordering, ordered UI, alpha and joint edits, light changes, off-camera motion, hidden and deleted objects, slot reuse, stale tickets, gaps, rebase, missing bounds and malformed packets. Both recorded viewer starts independently reproduced five identical packet hashes, with 16 widget submissions in the first sample and 73 in each later sample. These startup packets contain no world objects.
 
-The verified Windows build is RelWithDebInfo with Tracy CPU/GPU, local on-demand capture, staged runtime, plugins, shaders and assets. Its executable SHA-256 is `672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172`. No installer was generated. From the repository root on the provisioned Windows host, use these commands.
+The five-frame native trace fixture separates a rebase from a held view and distinguishes reordered lamps, changed radius, tile redraw and relocation. In the fixed synthetic scene, the observed pitch sequence followed by two held displays retains all 126 point-shadow pages, including one in-flight update. The latest viewer reproduced the five startup packets. Its in-world frame stream and revised bridge handling remain unqualified.
+
+The Windows build is RelWithDebInfo with Tracy CPU/GPU, local on-demand capture, staged runtime, plugins, shaders and assets. No installer was generated. From the repository root on the provisioned Windows host, use these commands.
 
 ```powershell
 $proof = 'experiments/llrender/proof'
@@ -83,6 +121,8 @@ python -B "$proof/run.py" --check-inventory
 python -B "$proof/observe.py" --runs 3
 python -B "$proof/observe.py" --experiment
 python -B "$proof/observe.py" --experiment --disabled --runs 1
+python -B "$proof/observe.py" --runs 1 --burst 8
+python -B "$proof/observe.py" --experiment --runs 1 --burst 8
 ```
 
 The Windows helper needs MSVC and the Windows SDK. The image observer uses Pillow and the summaries use NumPy. The harness expects a verified local extraction at `.fixture-tmp/m01/fs/Firestorm-Releasex64.exe` and the staged experiment at `build-vc180-m1/newview/RelWithDebInfo/vulkanstorm-bin.exe`. The two products have separate scratch profiles. Do not sign into automatic login-screen runs. The observer never signs in or submits credentials.
@@ -90,9 +130,9 @@ The Windows helper needs MSVC and the Windows SDK. The image observer uses Pillo
 Only the attended session uses [qualify.py](proof/qualify.py). It opens a fresh M1 window and waits for a manual sign-in. Use `--resume <directory-name>` to attach to that same session. With `--trace` it attempts a 14-second trace on the viewer's own loopback listener. It samples three groups of client images after world entry. Leave the client visible. Replay a completed packet directory with `python -B experiments/llrender/proof/replay.py <directory> --require-world`.
 
 ```powershell
-python -B experiments/llrender/proof/qualify.py --trace --expected-sha256 672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172
+python -B experiments/llrender/proof/qualify.py --wait 0 --trace --burst 8 --expected-sha256 62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817
 ```
 
-The hash above identifies the tested local build. A rebuild needs its own verified digest. The attended run remains open until at least two samples contain views, world objects, faces and joints, replay agrees on both passes and the frame evidence has been reviewed. The login screen alone cannot exercise those producers.
+The hash above identifies the tested local build. A rebuild needs its own verified digest. Append `--check-only` for preflight. With `--wait 0` the observer follows the launched process through manual sign-in. The bursts are due about 15, 45 and 80 seconds after world entry. For the latter two, hold the same view just after a tilt, reverse and hold again. Exit the viewer normally to flush the frame trace. Run `python -B experiments/llrender/proof/tilt.py <packets>/angles.bin --out <private.csv>` locally. Keep the two captures separate if their times do not overlap. The signed reference needs its own matched observation before classifying a discrepancy.
 
 Keep raw observations private under ignored `reports/llrender/observations`. Client pixels may include chat and names. Scratch profiles and traces may also contain private data. The committed records contain only numeric summaries, hashes, product and hardware information. Never stage that directory.
