@@ -40,16 +40,6 @@ public:
     private:
         bool mActive;
     };
-
-    // The programs that dither the semi-transparent casters by a texel origin: a projector tile's (not of the atlas), or a sun
-    // cascade's wrapped world-grid index (LLShadowCascadeFit::alphaDitherOrigin). (0, 0) puts it back.
-    static void setTileOrigin(F32 x, F32 y);
-
-    // Local shadow maps (projectors and point lights) have no temporal accumulation, so static per-texel IGN dithering
-    // projects visible dots from sheer/translucent casters. A positive cutoff (0.95) replaces IGN with a hard alpha cutoff
-    // on blend faces during local shadow passes; 0 restores sun/moon IGN dithering.
-    static constexpr F32 kLocalAlphaCutoff = 0.95f;
-    static void setLocalAlphaCutoff(F32 cutoff);
 };
 
 #endif // LL_LLLOCALSHADOWS_H

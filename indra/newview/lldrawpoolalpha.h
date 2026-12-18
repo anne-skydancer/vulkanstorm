@@ -56,10 +56,11 @@ public:
     enum EAlphaOITPhase
     {
         ALPHA_OIT_NONE = 0,
-        ALPHA_OIT_RESIDUAL, // the stock path after the composite: particles, custom blending
-        ALPHA_ST_ALPHA,     // total alpha (alpha-only variants)
-        ALPHA_ST_DEPTH,     // stochastic depth (alpha-only variants, coverage masks)
-        ALPHA_ST_ACCUM,     // accumulation (the ordinary programs) and the faces' glow
+        ALPHA_OIT_RESIDUAL,  // the stock path after the composite: particles, custom blending
+        ALPHA_ST_ALPHA,      // total alpha (alpha-only variants)
+        ALPHA_ST_DEPTH,      // stochastic depth (alpha-only variants, coverage masks)
+        ALPHA_ST_ACCUM,      // accumulation (the ordinary programs) and the faces' glow
+        ALPHA_ST_DEPTH_ONLY, // depth-only restore (alpha-only variants, mode 3, all samples)
     };
     // </FS>
 
@@ -91,7 +92,9 @@ public:
     // blended faces and the composite; false when the targets are missing (the faces are not drawn
     // until the allocation is retried; there is no other method)
     bool renderStochastic();
-    void setStochasticUniforms(S32 mode);
+    bool hasStochasticBlended() const;
+    void setStochasticUniforms(S32 mode, F32 min_alpha = 0.f);
+    void applyStochasticUniforms(LLGLSLShader* program) const;
     void bindStochasticMasks(LLGLSLShader* shader);
     // the rigged depth and the residual draws (particles, custom blending) after the composite
     void renderOITResidual();
@@ -110,6 +113,11 @@ private:
     bool mRankedGlow = false;       // the emissive draws of a stochastic accumulation take their rank's offset
     bool mAlphaOnlyPass = false;   // TexSetup: an alpha-only variant that cannot glare needs no material maps
     bool mAlphaOnlyLightBound = false; // the current alpha-only variant has its light function, shadow maps and probes
+    S32  mStochasticMode = 0;
+    S32  mStochasticSamplesHW = 0;
+    S32  mStochasticSamples = 0;
+    S32  mStochasticFrame = 0;
+    F32  mStochasticMinAlpha = 0.f;
     // </Vulkanstorm>
 
     // setup by beginFooPass, [0] is static variant, [1] is rigged variant

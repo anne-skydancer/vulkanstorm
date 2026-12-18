@@ -1165,7 +1165,10 @@ bool LLPipeline::allocateShadowBuffer(U32 resX, U32 resY)
     // </ShadowLegacy>
     if (LLShadowMethod::usesStableCascades(RenderShadowMethod))
     {
-        const U32 base_dim = llmax((U32)sqrtf((F32)resX * (F32)resY), 2560u);
+        // P2: apply the 2560 floor to the main view only; reflection probes and mirrors keep
+        // texel counts proportional to their own render targets instead of allocating 2576^2 maps.
+        const U32 floor_dim = gCubeSnapshot ? 0u : 2560u;
+        const U32 base_dim = llmax((U32)sqrtf((F32)resX * (F32)resY), floor_dim);
         sun_shadow_map_width = BlurHappySize(base_dim, scale);
         sun_shadow_map_height = sun_shadow_map_width;
     }
@@ -12605,20 +12608,8 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         mRT->shadow[j].getViewport(gGLViewport);
         mRT->shadow[j].clear();
 
-        // <Vulkanstorm> the hashed alpha dither of the Stochastic method belongs to the world texel, not to the map's:
-        // the box moves in whole world texels, so the map column plus the box corner's world index k is constant, and the
-        // shaders hash gl_FragCoord - origin with origin = -(k mod 2^16) (alphaDitherOrigin). The grain re-rolls only
-        // when k crosses a multiple of 2^16 (about 460 m of walking at the finest texel) and once at a region
-        // crossing, which re-anchors the world grid. Reset to 0 once after the loop.
-        {
-            const LLShadowCascadeFit::DitherOrigin origin = LLShadowCascadeFit::alphaDitherOrigin(box);
-            LLLocalShadowGL::setTileOrigin(origin.x, origin.y);
-            if (!origin_set)
-            {
-                LLLocalShadowGL::setLocalAlphaCutoff(LLLocalShadowGL::kLocalAlphaCutoff);
-            }
-            origin_set = true;
-        }
+        // <Vulkanstorm> Stochastic shadow shaders use a hard 0.95 blend cutoff directly (P4),
+        // so no per-cascade tile-origin or cutoff uniform churn is needed.
         {
             static LLCullResult result[4];
             renderShadow(view[j], proj[j], shadow_cam, result[j], true);
@@ -12632,14 +12623,7 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
             mShadowCamera[j+4] = shadow_cam;
         }
     }
-    if (origin_set)
-    {
-        // <Vulkanstorm/> every pass but the sun cascades and the projector tiles expects origin 0; renderShadow leaves
-        // its own program bound, so rebind the one the callers expect (as LLLocalShadowGL::Scope does)
-        LLLocalShadowGL::setLocalAlphaCutoff(0.f);
-        LLLocalShadowGL::setTileOrigin(0.f, 0.f);
-        gDeferredShadowCubeProgram.bind();
-    }
+    (void)origin_set;
 }
 // </Vulkanstorm>
 

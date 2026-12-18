@@ -64,13 +64,16 @@ namespace LL
             ST_DEPTH_ONLY,
         };
 
-        void render(bool opaque, bool rigged = false, bool unlit = false, StochasticPass pass = ST_NONE, U32 masks = 0);
+        void render(bool opaque, bool rigged = false, bool unlit = false, StochasticPass pass = ST_NONE, U32 masks = 0, F32 min_alpha = 0.f);
 
         // render the given variant of all assets
         // variant - bitmask according to LLGLSLShader::GLTFVariant flags
-        void render(U8 variant, StochasticPass pass = ST_NONE, U32 masks = 0);
+        void render(U8 variant, StochasticPass pass = ST_NONE, U32 masks = 0, F32 min_alpha = 0.f);
 
-        void render(LL::GLTF::Asset& asset, U8 variant, StochasticPass pass = ST_NONE, U32 masks = 0, const LLUUID& object_id = LLUUID::null);
+        void render(LL::GLTF::Asset& asset, U8 variant, StochasticPass pass = ST_NONE, U32 masks = 0, const LLUUID& object_id = LLUUID::null, F32 min_alpha = 0.f);
+
+        // True when any live GLTF scene object has at least one blended batch to draw.
+        bool hasBlended() const;
         // </Vulkanstorm>
 
         // bind the given material for rendering

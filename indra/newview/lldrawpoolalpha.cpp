@@ -249,8 +249,17 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     bool stochastic_drawn = false;
     if (use_stochastic)
     {
-        // the GLTF scene's blended assets are drawn inside the passes (forwardRender)
-        stochastic_drawn = renderStochastic();
+        if (hasStochasticBlended())
+        {
+            // the GLTF scene's blended assets are drawn inside the passes (forwardRender)
+            stochastic_drawn = renderStochastic();
+        }
+        else
+        {
+            // Nothing blended in view: skip the full-screen MSAA clears, depth spread, measure,
+            // and composite passes; history invalidates itself on the skipped frame.
+            stochastic_drawn = true;
+        }
         if (stochastic_drawn)
         {
             renderOITResidual();
@@ -427,23 +436,13 @@ void LLDrawPoolAlpha::drawGLTFScene(EAlphaOITPhase oit_phase)
 // where the blended faces contribute depth too (the depth of field pass, the rigged depth restore).
 void LLDrawPoolAlpha::drawGLTFSceneDepth(bool rigged, F32 min_alpha)
 {
-    static const LLStaticHashedString sMode("st_mode");
-    static const LLStaticHashedString sMinAlpha("st_min_alpha");
-    for (LLGLSLShader& base : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
-    {
-        LLGLSLShader* program = base.mStochasticVariant;
-        if (program && program->mProgramObject)
-        {
-            program->bind();
-            program->uniform1i(sMode, 3);
-            program->uniform1f(sMinAlpha, min_alpha);
-        }
-    }
-    LLGLSLShader::unbind();
-
     LL::GLTFSceneManager& scene = LL::GLTFSceneManager::instance();
-    scene.render(false, rigged, false, LL::GLTFSceneManager::ST_DEPTH_ONLY);
-    scene.render(false, rigged, true, LL::GLTFSceneManager::ST_DEPTH_ONLY);
+    if (!scene.hasBlended())
+    {
+        return;
+    }
+    scene.render(false, rigged, false, LL::GLTFSceneManager::ST_DEPTH_ONLY, 0, min_alpha);
+    scene.render(false, rigged, true, LL::GLTFSceneManager::ST_DEPTH_ONLY, 0, min_alpha);
 }
 // </Vulkanstorm>
 
@@ -459,10 +458,13 @@ void LLDrawPoolAlpha::renderOITResidual()
     {
         LLGLDepthTest rigged_depth(GL_TRUE, GL_TRUE);
         gGL.setColorMask(false, false);
+        // Use the alpha-only stochastic variants in mode 3 (all samples, min_alpha 0) so rigged
+        // blended faces are not full-fragment-shaded a second time just to write depth.
+        setStochasticUniforms(3, 0.f);
         renderAlpha(getVertexDataMask() | LLVertexBuffer::MAP_TEXTURE_INDEX |
                         LLVertexBuffer::MAP_TANGENT | LLVertexBuffer::MAP_TEXCOORD1 |
                         LLVertexBuffer::MAP_TEXCOORD2,
-                    true, true, ALPHA_OIT_NONE);
+                    true, true, ALPHA_ST_DEPTH_ONLY);
         // <Vulkanstorm> and the GLTF scene's rigged blended assets, as the stock path draws them with
         // the rigged faces (same minimum alpha as the faces' shaders)
         drawGLTFSceneDepth(true, MINIMUM_ALPHA);
@@ -474,62 +476,97 @@ void LLDrawPoolAlpha::renderOITResidual()
     forwardRender(false, ALPHA_OIT_RESIDUAL);
 }
 
-// The per-pass uniforms of every alpha-only variant this pool binds (alphaStochasticF.glsl).
-void LLDrawPoolAlpha::setStochasticUniforms(S32 mode)
+bool LLDrawPoolAlpha::hasStochasticBlended() const
 {
+    if (LL::GLTFSceneManager::instance().hasBlended())
+    {
+        return true;
+    }
+
+    const F32 water_height = LLEnvironment::instance().getWaterHeight();
+    bool above_water = getType() == LLDrawPool::POOL_ALPHA_POST_WATER;
+    if (LLPipeline::sUnderWaterRender)
+    {
+        above_water = !above_water;
+    }
+
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        const bool rigged = (pass == 1);
+        LLCullResult::sg_iterator begin = rigged ? gPipeline.beginRiggedAlphaGroups() : gPipeline.beginAlphaGroups();
+        LLCullResult::sg_iterator end = rigged ? gPipeline.endRiggedAlphaGroups() : gPipeline.endAlphaGroups();
+        for (LLCullResult::sg_iterator i = begin; i != end; ++i)
+        {
+            LLSpatialGroup* group = *i;
+            if (!group || !group->getSpatialPartition()->mRenderByGroup || group->isDead())
+            {
+                continue;
+            }
+            const U32 ptype = group->getSpatialPartition()->mPartitionType;
+            if (ptype == LLViewerRegion::PARTITION_PARTICLE || ptype == LLViewerRegion::PARTITION_HUD_PARTICLE)
+            {
+                continue;
+            }
+            if (!LLPipeline::sRenderingHUDs)
+            {
+                LLSpatialBridge* bridge = group->getSpatialPartition()->asBridge();
+                const LLVector4a* ext = bridge ? bridge->getSpatialExtents() : group->getExtents();
+                if (above_water ? (ext[1].getF32ptr()[2] < water_height) : (ext[0].getF32ptr()[2] > water_height))
+                {
+                    continue;
+                }
+            }
+            const LLSpatialGroup::drawmap_elem_t& draw_info = rigged ? group->mDrawMap[LLRenderPass::PASS_ALPHA_RIGGED] : group->mDrawMap[LLRenderPass::PASS_ALPHA];
+            for (const auto& entry : draw_info)
+            {
+                const LLDrawInfo& params = *entry;
+                if ((bool)params.mAvatar != rigged)
+                {
+                    continue;
+                }
+                const bool custom_blend =
+                    params.mBlendFuncSrc != LLRender::BF_SOURCE_ALPHA ||
+                    params.mBlendFuncDst != LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
+                if (!custom_blend)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// Cache the per-pass stochastic uniforms once; each alpha-only variant receives them lazily
+// when renderAlpha() actually binds it, avoiding ~60 redundant program binds per pass.
+void LLDrawPoolAlpha::setStochasticUniforms(S32 mode, F32 min_alpha)
+{
+    mStochasticMode = mode;
+    mStochasticSamplesHW = (S32)gPipeline.getAlphaStochasticPassSamples();
+    mStochasticSamples = (S32)gPipeline.getAlphaStochasticSamples();
+    mStochasticFrame = (S32)gPipeline.getAlphaStochasticFrame();
+    mStochasticMinAlpha = min_alpha;
+}
+
+void LLDrawPoolAlpha::applyStochasticUniforms(LLGLSLShader* program) const
+{
+    if (!program || !program->mProgramObject)
+    {
+        return;
+    }
     static const LLStaticHashedString sMode("st_mode");
     static const LLStaticHashedString sSamplesHW("st_samples_hw");
     static const LLStaticHashedString sSamples("st_samples");
     static const LLStaticHashedString sFrame("st_frame");
-    const S32 frame = (S32)gPipeline.getAlphaStochasticFrame();
-    const S32 samples_hw = (S32)gPipeline.getAlphaStochasticPassSamples();
-    const S32 samples = (S32)gPipeline.getAlphaStochasticSamples();
-
-    auto apply = [&](LLGLSLShader* shader)
+    static const LLStaticHashedString sMinAlpha("st_min_alpha");
+    program->uniform1i(sMode, mStochasticMode);
+    program->uniform1i(sSamplesHW, mStochasticSamplesHW);
+    program->uniform1i(sSamples, mStochasticSamples);
+    program->uniform1i(sFrame, mStochasticFrame);
+    if (mStochasticMode == 3)
     {
-        if (!shader)
-        {
-            return;
-        }
-        for (LLGLSLShader* program : { shader->mStochasticVariant,
-                                       shader->mRiggedVariant ? shader->mRiggedVariant->mStochasticVariant : nullptr })
-        {
-            if (program && program->mProgramObject)
-            {
-                program->bind();
-                program->uniform1i(sMode, mode);
-                program->uniform1i(sSamplesHW, samples_hw);
-                program->uniform1i(sSamples, samples);
-                program->uniform1i(sFrame, frame);
-            }
-        }
-    };
-
-    apply(simple_shader);
-    apply(fullbright_shader);
-    apply(pbr_shader);
-    // the GLTF scene's blended variants (their base variants point at their alpha-only ones)
-    for (LLGLSLShader& base : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
-    {
-        LLGLSLShader* program = base.mStochasticVariant;
-        if (program && program->mProgramObject)
-        {
-            program->bind();
-            program->uniform1i(sMode, mode);
-            program->uniform1i(sSamplesHW, samples_hw);
-            program->uniform1i(sSamples, samples);
-            program->uniform1i(sFrame, frame);
-        }
+        program->uniform1f(sMinAlpha, mStochasticMinAlpha);
     }
-    LLGLSLShader* material_shader = gDeferredMaterialProgram;
-    for (S32 i = 0; i < LLMaterial::SHADER_COUNT * 2; ++i)
-    {
-        if ((i & 0x3) == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
-        {
-            apply(&material_shader[i]);
-        }
-    }
-    LLGLSLShader::unbind();
 }
 
 // The mask table on the unit the bound variant gives it; texture units are global state, so on
@@ -1066,7 +1103,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                 const bool stochastic_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
                                              oit_phase == ALPHA_ST_ACCUM; // <Vulkanstorm/>
-                const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH; // <Vulkanstorm/>
+                const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
+                                             oit_phase == ALPHA_ST_DEPTH_ONLY; // <Vulkanstorm/>
                 if (stochastic_pass && residual_draw)
                 {
                     continue;
@@ -1097,7 +1135,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         target_shader = target_shader->mRiggedVariant;
                     }
                     // <Vulkanstorm> stochastic transparency's alpha-only passes
-                    if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
+                    if (alpha_only_pass && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
                     }
@@ -1117,6 +1155,10 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         {
                             gPipeline.bindDeferredShaderFast(*target_shader);
                             mAlphaOnlyLightBound = true;
+                        }
+                        if (alpha_only_pass)
+                        {
+                            applyStochasticUniforms(target_shader);
                         }
                         // </Vulkanstorm>
                         // <Vulkanstorm> texture units are global state; the mask table on
@@ -1179,7 +1221,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         target_shader = target_shader->mRiggedVariant;
                     }
                     // <Vulkanstorm> stochastic transparency's alpha-only passes
-                    if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
+                    if (alpha_only_pass && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
                     }
@@ -1199,6 +1241,10 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         {
                             gPipeline.bindDeferredShaderFast(*target_shader);
                             mAlphaOnlyLightBound = true;
+                        }
+                        if (alpha_only_pass)
+                        {
+                            applyStochasticUniforms(target_shader);
                         }
                         // </Vulkanstorm>
 

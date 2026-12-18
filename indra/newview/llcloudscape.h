@@ -774,6 +774,46 @@ inline void noise_point(double px, double pz, double stretch, double wind_x, dou
         qz = pz + oy;
     }
 }
+
+// W7: incremental noise-drift integration (km, double). With constant tile_km this equals
+// scroll * tile_km identically; when cloud_scale changes after uptime, integrating
+// dscroll * tile_km avoids jumping the noise offset by scroll * delta_tile_km. Resets to
+// scroll * tile_km on the first frame or when a sky switch jumps the scroll by teleport_km+.
+struct NoiseDriftState
+{
+    double drift_x = 0.0;
+    double drift_y = 0.0;
+    double prev_scroll_x = 0.0;
+    double prev_scroll_y = 0.0;
+    bool initialized = false;
+};
+
+inline void advance_noise_drift(NoiseDriftState& state, double scroll_x, double scroll_y, double tile_km, double teleport_km = 1.0)
+{
+    if (!state.initialized)
+    {
+        state.drift_x = scroll_x * tile_km;
+        state.drift_y = scroll_y * tile_km;
+        state.prev_scroll_x = scroll_x;
+        state.prev_scroll_y = scroll_y;
+        state.initialized = true;
+        return;
+    }
+    const double dx = (scroll_x - state.prev_scroll_x) * tile_km;
+    const double dy = (scroll_y - state.prev_scroll_y) * tile_km;
+    if (dx * dx + dy * dy >= teleport_km * teleport_km)
+    {
+        state.drift_x = scroll_x * tile_km;
+        state.drift_y = scroll_y * tile_km;
+    }
+    else
+    {
+        state.drift_x += dx;
+        state.drift_y += dy;
+    }
+    state.prev_scroll_x = scroll_x;
+    state.prev_scroll_y = scroll_y;
+}
 } // namespace LLCloudscape
 
 #endif // LL_LLCLOUDSCAPE_H

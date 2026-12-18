@@ -591,7 +591,31 @@ void GLTFSceneManager::update()
     }
 }
 
-void GLTFSceneManager::render(bool opaque, bool rigged, bool unlit, StochasticPass pass, U32 masks)
+bool GLTFSceneManager::hasBlended() const
+{
+    for (const LLPointer<LLViewerObject>& obj : mObjects)
+    {
+        if (obj.isNull() || obj->isDead() || obj->mGLTFAsset == nullptr)
+        {
+            continue;
+        }
+        const Asset* asset = obj->mGLTFAsset.get();
+        for (U32 ds = 0; ds < 2; ++ds)
+        {
+            const RenderData& rd = asset->mRenderData[ds];
+            for (U32 v = 0; v < std::size(rd.mBatches); ++v)
+            {
+                if ((v & LLGLSLShader::GLTFVariant::ALPHA_BLEND) && !rd.mBatches[v].empty())
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void GLTFSceneManager::render(bool opaque, bool rigged, bool unlit, StochasticPass pass, U32 masks, F32 min_alpha)
 {
     U8 variant = 0;
     if (rigged)
@@ -607,7 +631,7 @@ void GLTFSceneManager::render(bool opaque, bool rigged, bool unlit, StochasticPa
         variant |= LLGLSLShader::GLTFVariant::UNLIT;
     }
 
-    render(variant, pass, masks);
+    render(variant, pass, masks, min_alpha);
 }
 
 // <Vulkanstorm> raw glActiveTexture/glBindTexture (bindTexture) leave gGL's idea of the active unit
@@ -621,7 +645,7 @@ static void resync_gl_active_unit()
 }
 // </Vulkanstorm>
 
-void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
+void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks, F32 min_alpha)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_GLTF;
     // just render the whole scene by traversing the whole scenegraph
@@ -632,7 +656,7 @@ void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
     // HACK -- implicitly render multi-uv variant
     if (!(variant & LLGLSLShader::GLTFVariant::MULTI_UV))
     {
-        render((U8) (variant | LLGLSLShader::GLTFVariant::MULTI_UV), pass, masks);
+        render((U8) (variant | LLGLSLShader::GLTFVariant::MULTI_UV), pass, masks, min_alpha);
     }
 
     bool rigged = variant & LLGLSLShader::GLTFVariant::RIGGED;
@@ -660,13 +684,13 @@ void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
         gGL.loadMatrix(gGLModelView);
         gGL.multMatrix(mat.getF32ptr());
 
-        render(*asset, variant, pass, masks, mObjects[i]->getID());
+        render(*asset, variant, pass, masks, mObjects[i]->getID(), min_alpha);
 
         gGL.popMatrix();
     }
 }
 
-void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32 masks, const LLUUID& object_id)
+void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32 masks, const LLUUID& object_id, F32 min_alpha)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_GLTF;
 
@@ -738,8 +762,22 @@ void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32
                 else if (alpha_only)
                 {
                     // <Vulkanstorm> the alpha-only variant reads no light function, shadow map or reflection
-                    // probe: a plain bind, with the mask table on the unit it gives it
+                    // probe: a plain bind, with its stochastic uniforms and mask table set lazily on bind
                     stochastic_shader->bind();
+                    static const LLStaticHashedString sMode("st_mode");
+                    static const LLStaticHashedString sSamplesHW("st_samples_hw");
+                    static const LLStaticHashedString sSamples("st_samples");
+                    static const LLStaticHashedString sFrame("st_frame");
+                    static const LLStaticHashedString sMinAlpha("st_min_alpha");
+                    const S32 st_mode = (pass == ST_ALPHA) ? 1 : (pass == ST_DEPTH ? 2 : 3);
+                    stochastic_shader->uniform1i(sMode, st_mode);
+                    stochastic_shader->uniform1i(sSamplesHW, (S32)gPipeline.getAlphaStochasticPassSamples());
+                    stochastic_shader->uniform1i(sSamples, (S32)gPipeline.getAlphaStochasticSamples());
+                    stochastic_shader->uniform1i(sFrame, (S32)gPipeline.getAlphaStochasticFrame());
+                    if (st_mode == 3)
+                    {
+                        stochastic_shader->uniform1f(sMinAlpha, min_alpha);
+                    }
                     if (pass == ST_DEPTH && masks)
                     {
                         const S32 channel = stochastic_shader->enableTexture(LLShaderMgr::STOCH_MASKS);

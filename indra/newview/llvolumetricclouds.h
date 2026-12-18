@@ -139,7 +139,8 @@ private:
     F32 mLight[4] = {};
     F32 mGain[4] = {};
     F64 mCamera[2] = { 0.0, 0.0 }; // the agent camera (global, km east and north)
-    F64 mDrift[2] = { 0.0, 0.0 };  // how far the wind has carried the creator's band (km east and north)
+    F64 mDrift[2] = { 0.0, 0.0 };  // weather-map drift: scroll * tile_km (km east and north)
+    LLCloudscape::NoiseDriftState mNoiseDrift; // W7: incremental noise drift so changing cloud_scale does not jump noise
 
     // the weather pass's uniforms
     F32 mWeatherSky[4] = {};

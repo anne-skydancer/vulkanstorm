@@ -841,7 +841,6 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     glViewport(gGLViewport[0], gGLViewport[1], n, n);
     LLRenderTarget::sCurResX = (U32)n;
     LLRenderTarget::sCurResY = (U32)n;
-    LLLocalShadowGL::setTileOrigin((F32)rec.rect.x, (F32)rec.rect.y);
 
     // the LOD pin's books for this render: what the tile meets from here on is what it holds afterwards
     mPins.beginRender(rec.key);
@@ -1057,7 +1056,6 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     glViewport(gGLViewport[0], gGLViewport[1], n, n);
     LLRenderTarget::sCurResX = (U32)n;
     LLRenderTarget::sCurResY = (U32)n;
-    LLLocalShadowGL::setTileOrigin((F32)rec.rect.x, (F32)rec.rect.y);
     LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_DYNAMIC;
 
     std::vector<const LLVOAvatar*> face_avatars = face.avatars;

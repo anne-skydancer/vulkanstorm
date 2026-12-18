@@ -444,6 +444,7 @@ void LLVolumetricClouds::update()
     const F64 tile = mScape.tile_km;
     mDrift[0] = (F64) scroll.mV[VX] * tile;
     mDrift[1] = (F64) scroll.mV[VY] * tile;
+    LLCloudscape::advance_noise_drift(mNoiseDrift, (F64) scroll.mV[VX], (F64) scroll.mV[VY], tile, TELEPORT_KM);
     F64 wind_x = rate.mV[VX];
     F64 wind_y = rate.mV[VY];
     const F64 wind_len = sqrt(wind_x * wind_x + wind_y * wind_y);
@@ -539,13 +540,16 @@ void LLVolumetricClouds::update()
             set4(mMarch + i * 4, 0.0, 0.0, 0.0, 0.0);
             continue;
         }
-        // the band's origin in the world: the camera less the band's drift (km, double); the noises read it in their
-        // own frame, the wind's for cirrus fibres (LLCloudscape::noise_offset)
+        // the band's origin in the world: the camera less the band's drift (km, double); the weather map uses
+        // mDrift (scroll * tile), while the noises use the incrementally integrated mNoiseDrift (W7) so changing
+        // cloud_scale after uptime scales smoothly instead of jumping to a distant part of the noise.
         const F64 east = mCamera[0] - mDrift[0] * b.drift;
         const F64 north = mCamera[1] - mDrift[1] * b.drift;
+        const F64 noise_east = mCamera[0] - mNoiseDrift.drift_x * b.drift;
+        const F64 noise_north = mCamera[1] - mNoiseDrift.drift_y * b.drift;
         F64 noise_x = 0.0;
         F64 noise_y = 0.0;
-        LLCloudscape::noise_offset(east, north, b.stretch, wind_x, wind_y, noise_x, noise_y);
+        LLCloudscape::noise_offset(noise_east, noise_north, b.stretch, wind_x, wind_y, noise_x, noise_y);
         set4(mLayer + i * 4, b.base_km, b.top_km, b.shape, 1.0);
         set4(mShape + i * 4, b.sigma, b.erosion, b.anvil, LLCloudscape::BASE_KM * b.noise_scale);
         set4(mPlace + i * 4, LLCloudscape::wrap_km(east, map_km), LLCloudscape::wrap_km(north, map_km), b.sheet, b.channel);
@@ -798,8 +802,8 @@ void LLVolumetricClouds::render(LLRenderTarget& deferred, U32 width, U32 height)
         const F64 move_x = mCamera[0] - mPrevCamera[0];
         const F64 move_y = mCamera[1] - mPrevCamera[1];
         // the creator's band's drift with the wind since the last frame (km): its clouds moved with it
-        const F64 drift_x = mDrift[0] - mPrevDrift[0];
-        const F64 drift_y = mDrift[1] - mPrevDrift[1];
+        const F64 drift_x = mNoiseDrift.drift_x - mPrevDrift[0];
+        const F64 drift_y = mNoiseDrift.drift_y - mPrevDrift[1];
         // the history holds when the last frame drew the clouds, the camera did not jump and the clouds did not jump
         // (a new sky that resets the scroll)
         const bool continuous = mHistoryValid && mLastLiveFrame + 1 == frame && move_x * move_x + move_y * move_y < TELEPORT_KM * TELEPORT_KM
@@ -849,8 +853,8 @@ void LLVolumetricClouds::render(LLRenderTarget& deferred, U32 width, U32 height)
         mPrevVP = vp;
         mPrevCamera[0] = mCamera[0];
         mPrevCamera[1] = mCamera[1];
-        mPrevDrift[0] = mDrift[0];
-        mPrevDrift[1] = mDrift[1];
+        mPrevDrift[0] = mNoiseDrift.drift_x;
+        mPrevDrift[1] = mNoiseDrift.drift_y;
         ++mFrame;
     }
 

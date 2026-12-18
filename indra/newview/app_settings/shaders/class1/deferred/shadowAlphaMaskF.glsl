@@ -36,14 +36,6 @@ uniform float minimum_alpha;
 uniform float shadow_solid_alpha; // <Vulkanstorm/> 0.98 for blend faces; 0.0 for mask faces, which never dither
 #endif
 
-#if defined(STOCHASTIC_SHADOW_ALPHA)
-// <Vulkanstorm/> dither origin: the origin of the projector tile being rendered in the atlas, so the dither does not
-// depend on where the tile sits; in a sun cascade pass (Stochastic) -(k mod 2^16), k the map corner's index on the world
-// grid, so the dither follows the world texel while the camera walks; 0 for every other pass
-uniform vec2 shadow_tile_origin;
-uniform float shadow_local_alpha_cutoff;
-#endif
-
 void main()
 {
     float alpha = diffuseLookup(vary_texcoord0.xy).a;
@@ -72,26 +64,10 @@ void main()
 #endif
     {
 #if defined(STOCHASTIC_SHADOW_ALPHA)
-        if (shadow_local_alpha_cutoff > 0.0)
+        // <Vulkanstorm/> Hard blend cutoff (0.95) for Stochastic shadows (P4: removes dead dither/uniform churn).
+        if (alpha < 0.95)
         {
-            if (alpha < shadow_local_alpha_cutoff)
-            {
-                discard;
-            }
-        }
-        else
-        {
-            // <Vulkanstorm/> Stochastic shadows read one texel per ray; a stipple that drops every other texel column
-            // reads as columns of light and shade. A hashed per-texel dither (anchored to the world texel through
-            // shadow_tile_origin: the projector tile's origin, or the sun cascade's wrapped world-grid index; so it is stable
-            // wherever the map is) keeps the fraction alpha of the texels, with no column period. It is still grain at
-            // texel scale: static, with no per-layer or per-frame decorrelation, so only the ray jitter averages it. Only
-            // blend faces reach it (shadow_solid_alpha is 0 for mask faces).
-            float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + 0.00583715 * (gl_FragCoord.y - shadow_tile_origin.y)));
-            if (ign >= alpha)
-            {
-                discard;
-            }
+            discard;
         }
 #else
         if (fract(0.5*floor(target_pos_x / post_pos.w )) < 0.25)

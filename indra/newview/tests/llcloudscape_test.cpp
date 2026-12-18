@@ -624,6 +624,28 @@ void test_key()
         check(near(WRAP_KM / p, std::round(WRAP_KM / p), 1e-9), "WRAP_KM holds whole noise periods", p);
     }
 }
+void test_noise_drift()
+{
+    // Constant scale: matches scroll * tile_km identically.
+    NoiseDriftState st;
+    const double tile = 12.6;
+    advance_noise_drift(st, 18.0, -4.0, tile);
+    check(near(st.drift_x, 18.0 * tile, 1e-12) && near(st.drift_y, -4.0 * tile, 1e-12), "W7 initial drift matches scroll * tile");
+    advance_noise_drift(st, 18.01, -4.005, tile);
+    check(near(st.drift_x, 18.01 * tile, 1e-12) && near(st.drift_y, -4.005 * tile, 1e-12), "W7 constant-scale drift matches scroll * tile");
+
+    // Changing cloud_scale after 18 tiles of uptime must NOT jump by scroll * delta_tile (~0.5 km).
+    const double prev_x = st.drift_x;
+    const double prev_y = st.drift_y;
+    const double new_tile = 13.0;
+    advance_noise_drift(st, 18.011, -4.005, new_tile);
+    check(near(st.drift_x - prev_x, 0.001 * new_tile, 1e-12) && near(st.drift_y - prev_y, 0.0, 1e-12),
+          "W7 scale change after uptime integrates incrementally without jumping");
+
+    // Sky switch / scroll reset (>= teleport_km): resets cleanly to scroll * tile.
+    advance_noise_drift(st, 0.0, 0.0, new_tile, 1.0);
+    check(near(st.drift_x, 0.0, 1e-12) && near(st.drift_y, 0.0, 1e-12), "W7 sky switch resets drift");
+}
 } // namespace
 
 int main()
@@ -636,6 +658,7 @@ int main()
     test_light();
     test_noise_offset();
     test_key();
+    test_noise_drift();
     if (failures)
     {
         std::printf("%d failure(s)\n", failures);
