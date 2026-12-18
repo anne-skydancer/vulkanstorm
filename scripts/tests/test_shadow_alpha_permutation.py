@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
-"""The semi-transparent shadow casters keep Firestorm 7.2.5's stipple in their Legacy permutation and use a
-hashed per-texel dither only under the Stochastic shadow method (define STOCHASTIC_SHADOW_ALPHA).
+"""The semi-transparent shadow casters keep Firestorm 7.2.5's stipple in their Legacy permutation and replace it
+under the Stochastic shadow method (define STOCHASTIC_SHADOW_ALPHA) with a hard 0.95 blend cutoff (blend shaders)
+or a direct discard below minimum_alpha (avatarAlphaMaskShadowF).
 
 With the define absent each of the four shaders must equal the stock text stored in
 scripts/shadows/legacy_reference/NAME.glsl.txt (comments and blank lines ignored). With it present, the stipple
-is gone and the dither text is the same in all four. Every program in llviewershadermgr.cpp that links one of
-them adds the define inside `if (use_stochastic_shadows())`, and nowhere else.
+is gone, the three blend shaders share the hard 0.95 cutoff, and avatarAlphaMaskShadowF discards directly below
+minimum_alpha. Every program in llviewershadermgr.cpp that links one of them adds the define inside
+`if (use_stochastic_shadows())`, and nowhere else.
 
     python3 scripts/tests/test_shadow_alpha_permutation.py
     VKSTORM_TEST_ROOT=PATH python3 scripts/tests/test_shadow_alpha_permutation.py   (another source tree, e.g. a
@@ -26,8 +28,7 @@ FILES = ['shadowAlphaMaskF', 'pbrShadowAlphaBlendF', 'avatarAlphaShadowF', 'avat
 BLEND_FILES = ['shadowAlphaMaskF', 'pbrShadowAlphaBlendF', 'avatarAlphaShadowF']
 DEFINE = 'STOCHASTIC_SHADOW_ALPHA'
 OURS = re.compile(r'#\s*if\s+(!?)\s*defined\(' + DEFINE + r'\)$')
-DITHER = ('float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + '
-          '0.00583715 * (gl_FragCoord.y - shadow_tile_origin.y)));')   # anchored to shadow_tile_origin: the projector tile's origin or the sun cascade's world-grid index
+CUTOFF = 'if (alpha < 0.95)'
 
 
 def significant(lines):
@@ -64,11 +65,10 @@ def evaluate(text, defined):
     return '\n'.join(out)
 
 
-def dither_text(text):
-    """The significant lines of the define-present branch from the dither line to the end of its
-    `if (ign >= alpha)` block."""
+def cutoff_text(text):
+    """The significant lines of the define-present branch from the hard 0.95 cutoff to its closing brace."""
     lines = significant(evaluate(text, True).splitlines())
-    start = next(i for i, l in enumerate(lines) if l == DITHER)
+    start = next(i for i, l in enumerate(lines) if l == CUTOFF)
     end = next(i for i in range(start, len(lines)) if lines[i] == '}')
     return lines[start:end + 1]
 
@@ -95,19 +95,21 @@ class ShadowAlphaPermutation(unittest.TestCase):
             self.assertEqual(significant(evaluate(self.read(name), False).splitlines()),
                              significant(stock.splitlines()), name)
 
-    def test_stochastic_branch_has_the_dither_and_no_stipple(self):
+    def test_stochastic_branch_has_hard_cutoff_and_no_stipple(self):
         texts = {}
         for name in FILES:
             on = evaluate(self.read(name), True)
             self.assertNotIn('floor(target_pos_x', on, name)   # the stipple's use
+            self.assertNotIn('shadow_tile_origin', on, name)   # P4: dead dither origin removed
+            self.assertNotIn('shadow_local_alpha_cutoff', on, name)
         for name in BLEND_FILES:
-            body = dither_text(self.read(name))
-            self.assertIn('if (ign >= alpha)', body, name)
+            body = cutoff_text(self.read(name))
+            self.assertIn('discard;', body, name)
             on_lines = significant(evaluate(self.read(name), True).splitlines())
-            at = on_lines.index(DITHER)
-            self.assertTrue(any('minimum_alpha' in l for l in on_lines[:at]), name + ': dither outside the minimum_alpha branch')
+            at = on_lines.index(CUTOFF)
+            self.assertTrue(any('minimum_alpha' in l for l in on_lines[:at]), name + ': cutoff outside the minimum_alpha branch')
             texts[name] = body
-        self.assertEqual(len({tuple(b) for b in texts.values()}), 1, 'the dither differs between the shaders')
+        self.assertEqual(len({tuple(b) for b in texts.values()}), 1, 'the hard cutoff differs between the blend shaders')
         # W6: avatarAlphaMaskShadowF discards directly below minimum_alpha (no dither, no stipple)
         mask_lines = significant(evaluate(self.read('avatarAlphaMaskShadowF'), True).splitlines())
         at = mask_lines.index('if (alpha < minimum_alpha)')
