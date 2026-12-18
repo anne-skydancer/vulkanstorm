@@ -1479,6 +1479,10 @@ void LLProjectorShadows::unpinObject(const Id128& id)
 // drawable was rebuilt), the counters this pool raised on it are lowered.
 void LLProjectorShadows::forgetPinned(const LLDrawable* drawable)
 {
+    if (!drawable || drawable->isSpatialBridge())
+    {
+        return;
+    }
     const LLViewerObject* object = drawable->getVObj();
     if (!object || LLApp::isExiting())
     {
