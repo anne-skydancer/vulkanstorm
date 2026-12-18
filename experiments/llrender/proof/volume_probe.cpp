@@ -170,9 +170,37 @@ void emit(Word tick, LLVolume& box, LLVolume& tube)
     scene.close();
     check(scene.good(),"scene write");
     std::ofstream geometry(name+".m1g",std::ios::binary);
-    writeMeshes(geometry,tick,census,std::move(meshes));
+    writeMeshes(geometry,tick,census,meshes);
     geometry.close();
     check(geometry.good(),"geometry write");
+    MeshBudget budget;
+    MeshStreams streams;
+    for (auto& m:meshes)
+        for (auto& part:m.parts)
+        {
+            const auto* source=&part;
+            auto n=part.vertices.size(), ni=part.indices.size();
+            const bool rigged=part.palette.size()>1;
+            check(!streams.admit(budget,part,source,rigged,n,ni,[]{return true;}),"stream insertion");
+            auto repeat=MeshPart{};
+            repeat.palette=part.palette;
+            check(!streams.admit(budget,repeat,source,rigged,n,ni,[]{return false;}) &&
+                  repeat.shared==part.shared,"source identity cache");
+        }
+    check(meshes[2].parts[0].shared==meshes[3].parts[0].shared &&
+          meshes[2].parts[0].shared==meshes[4].parts[0].shared,"inconsistent cube streams");
+    auto collision=MeshPart{};
+    const auto& original=meshes[2].parts.front();
+    collision.palette=original.palette;
+    collision.vertices=original.stream().vertices;
+    collision.indices=original.stream().indices;
+    collision.vertices[0].uv[0]+=.125f;
+    check(!streams.admit(budget,collision,&collision,false,collision.vertices.size(),collision.indices.size(),
+                         []{return true;}) && collision.shared!=original.shared,"false geometry merge");
+    std::ofstream compact(name+".shared",std::ios::binary);
+    writeMeshes(compact,tick,census,std::move(meshes));
+    compact.close();
+    check(compact.good(),"shared geometry write");
 }
 } // namespace
 

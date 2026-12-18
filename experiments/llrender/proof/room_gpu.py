@@ -206,9 +206,9 @@ class Renderer:
         self.streams[slot] = (bytes_total,blocks)
         return written
 
-    def _geometry(self,parts):
+    def _geometry(self,parts,streams=None):
         self.prepared = None
-        vertices = [p.vertices for p in parts]
+        vertices = [p.vertices for p in (parts if streams is None else streams)]
         palettes = [p.palette for p in parts]
         check(all(a.ndim==1 and a.dtype==VERTEX and len(a) for a in vertices),'bad vertex format')
         check(all(a.ndim==3 and a.shape[1:]==(4,4) and len(a) for a in palettes),'bad palette')
@@ -313,13 +313,34 @@ class Renderer:
         return params,dict(textures=len(images),textured_parts=textured,
                            missing_texture_parts=missing,pbr_textured_parts=pbr_count)
 
-    def prepare(self,parts):
+    def prepare(self,parts,*,share=False):
         """Stage a copied pose, geometry and materials for repeated views."""
         self._active()
         start = time.perf_counter_ns()
         check(len(parts)>0,'no geometry to replay')
-        counts,matrices = self._geometry(parts)
-        indices = [p.indices for p in parts]
+        # Preserve per-draw order, palette and material even when distinct
+        # v1/v2 records have the same bytes. Compare both streams on a hit.
+        if share:
+            streams,lookup = [],{}
+            mapping = np.empty(len(parts),np.int64)
+            for i,p in enumerate(parts):
+                h = hashlib.sha256(p.vertices)
+                h.update(p.indices)
+                key = (len(p.vertices),len(p.indices),h.digest())
+                idx = lookup.setdefault(key,len(streams))
+                if idx==len(streams):
+                    streams.append(p)
+                else:
+                    old = streams[idx]
+                    check((p.vertices is old.vertices and p.indices is old.indices) or
+                          (np.array_equal(p.vertices.view('u1'),old.vertices.view('u1')) and
+                           np.array_equal(p.indices,old.indices)),'inconsistent stream digest')
+                mapping[i] = idx
+        else:
+            streams = parts
+            mapping = np.arange(len(parts))
+        counts,matrices = self._geometry(parts,streams)
+        indices = [p.indices for p in streams]
         check(all(a.ndim==1 and a.dtype==np.uint32 and len(a)%3==0 for a in indices),'bad indices')
         sizes = np.fromiter(map(len,indices),np.int64)
         count = int(sizes.sum())
@@ -327,13 +348,16 @@ class Renderer:
         index_bytes = self._stream(INDICES,indices,4*count)
 
         params,texture_counts = self._materials(parts)
-        cmd = np.column_stack((sizes,np.ones_like(sizes),offsets(sizes),offsets(counts),
+        cmd = np.column_stack((sizes[mapping],np.ones(len(parts),np.int64),
+                               offsets(sizes)[mapping],offsets(counts)[mapping],
                                np.arange(len(parts)))).astype(np.uint32)
         blend = params[:,10]==1
         opaque = np.flatnonzero(~blend)
         alpha = np.flatnonzero(blend)
         centres = np.asarray([parts[i].center for i in alpha],np.float64)
-        counts = dict(texture_counts,vertices=int(counts.sum()),triangles=count//3,opaque=len(opaque),
+        counts = dict(texture_counts,vertices=int(counts[mapping].sum()),triangles=int(sizes[mapping].sum())//3,
+                      unique_streams=len(streams),resident_geometry_bytes=int(counts.sum())*64+4*count,
+                      opaque=len(opaque),
                       vertex_bytes_written=self.vertex_bytes,index_bytes_written=index_bytes,
                       blended=len(alpha),unknown_alpha=int(np.count_nonzero(params[:,10]==3)),
                       draw_calls=int(bool(len(opaque)))+int(bool(len(alpha))))

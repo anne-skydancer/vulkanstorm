@@ -54,6 +54,67 @@
 #include "llvoavatar.h"
 #include "llviewershadermgr.h"
 #include "llskinpalettessbo.h"
+#include "llviewerjointattachment.h"
+#include "llvoavatarself.h"
+#include "render_extract/whole_avatar.h"
+#include <algorithm>
+#include <cstdint>
+
+bool render_extract::wholeOwned(const LLDrawInfo& info)
+{
+    if (!wholeActive() || LLPipeline::sRenderingHUDs || !isAgentAvatarValid()) return false;
+    if (const LLVOAvatar* avatar = info.mAvatar.get())
+    {
+        // A worn animated mesh uses its own control avatar for skinning.
+        return avatar == gAgentAvatarp.get() || avatar->getAttachedAvatar() == gAgentAvatarp.get();
+    }
+
+    // LLVolumeGeometryManager::registerFace coalesces rigid faces only
+    // when the model-matrix pointers agree. setupDrawable makes attached
+    // roots active. Ordinary children use the root's matrix and animated
+    // children use their own. Never identify a wearer by a shared region
+    // matrix, a matching matrix value, an asset or a texture.
+    const LLMatrix4* model = info.mModelMatrix;
+    if (!model) return false;
+    // Only the armed display thread reaches here. Its draw lists and
+    // attachment transforms are stable during submission. Build once per
+    // display, with numeric identities only. No GL or object references
+    // survive a draw. Rebuild before any lookup on the next display.
+    thread_local U64 display = ~U64(0);
+    thread_local std::vector<std::uintptr_t> models;
+    if (display != gFrameCount)
+    {
+        models.clear();
+        for (const auto& entry : gAgentAvatarp->mAttachmentPoints)
+        {
+            const auto* point = entry.second;
+            if (!point || point->getIsHUDAttachment()) continue;
+            for (const auto& root : point->mAttachedObjects)
+            {
+                if (!root || root->isDead() || root->mDrawable.isNull() ||
+                    root->mDrawable->isDead() || !root->mDrawable->isActive()) continue;
+                models.push_back(reinterpret_cast<std::uintptr_t>(&root->mDrawable->getWorldMatrix()));
+                for (const auto& child : root->getChildren())
+                {
+                    if (!child || child->isDead() || child->mDrawable.isNull()) continue;
+                    const auto* drawable = child->mDrawable.get();
+                    if (!drawable->isDead() && drawable->isState(LLDrawable::ANIMATED_CHILD))
+                        models.push_back(reinterpret_cast<std::uintptr_t>(&drawable->getWorldMatrix()));
+                }
+            }
+        }
+        std::sort(models.begin(),models.end());
+        display = gFrameCount;
+    }
+    return std::binary_search(models.begin(),models.end(),reinterpret_cast<std::uintptr_t>(model));
+}
+
+static void drawSurface(LLDrawInfo& params)
+{
+    render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
+        params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    });
+}
 
 S32 LLDrawPool::sNumDrawPools = 0;
 
@@ -474,6 +535,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
 
     LLVertexBuffer* run_vb = nullptr;
     const LLMatrix4* run_matrix = nullptr;
+    const LLDrawInfo* run_first = nullptr;
     U32 first_start = 0;
     U32 first_end = 0;
 
@@ -485,14 +547,13 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
         }
         applyModelMatrix(run_matrix);
         run_vb->setBuffer();
-        if (cmds.size() == 1)
-        {
-            run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
-        }
-        else
-        {
-            run_vb->multiDrawElementsIndirect(LLRender::TRIANGLES, cmds.data(), (U32)cmds.size());
-        }
+        // This unrigged run has a single model matrix.
+        render_extract::wholeDraw(render_extract::wholeOwned(*run_first), [&] {
+            if (cmds.size() == 1)
+                run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
+            else
+                run_vb->multiDrawElementsIndirect(LLRender::TRIANGLES, cmds.data(), (U32)cmds.size());
+        });
         cmds.clear();
         run_vb = nullptr;
     };
@@ -521,6 +582,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
         if (cmds.empty())
         {
             run_vb = vb;
+            run_first = pparams;
             run_matrix = pparams->mModelMatrix;
             first_start = pparams->mStart;
             first_end = pparams->mEnd;
@@ -592,6 +654,7 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
     LLVertexBuffer* run_vb = nullptr;
     const LLMatrix4* run_matrix = nullptr;
     const LLVOAvatar* run_avatar = nullptr;
+    const LLDrawInfo* run_first = nullptr;
     U64 run_mesh_id = 0;
     U32 first_start = 0;
     U32 first_end = 0;
@@ -604,14 +667,13 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
         }
         applyModelMatrix(run_matrix);
         run_vb->setBuffer();
-        if (cmds.size() == 1)
-        {
-            run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
-        }
-        else
-        {
-            run_vb->multiDrawElementsIndirect(LLRender::TRIANGLES, cmds.data(), (U32)cmds.size());
-        }
+        // The rigged run also requires a single avatar and skin.
+        render_extract::wholeDraw(render_extract::wholeOwned(*run_first), [&] {
+            if (cmds.size() == 1)
+                run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
+            else
+                run_vb->multiDrawElementsIndirect(LLRender::TRIANGLES, cmds.data(), (U32)cmds.size());
+        });
         cmds.clear();
         run_vb = nullptr;
     };
@@ -652,6 +714,7 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
             run_vb = vb;
             run_matrix = pparams->mModelMatrix;
             run_avatar = pparams->mAvatar;
+            run_first = pparams;
             run_mesh_id = mesh_id;
             first_start = pparams->mStart;
             first_end = pparams->mEnd;
@@ -775,7 +838,7 @@ void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textur
     }
     // </FS:Beq>
     params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    drawSurface(params);
     if (tex_setup)
     {
         gGL.matrixMode(LLRender::MM_TEXTURE0);
@@ -804,7 +867,7 @@ void LLRenderPass::pushUntexturedBatch(LLDrawInfo& params)
     applyModelMatrix(params);
 
     params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    drawSurface(params);
 }
 
 // static
@@ -1007,7 +1070,7 @@ void LLRenderPass::pushGLTFBatch(LLDrawInfo& params)
     applyModelMatrix(params);
 
     params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    drawSurface(params);
 
     teardown_texture_matrix(params);
 }
@@ -1030,7 +1093,7 @@ void LLRenderPass::pushUntexturedGLTFBatch(LLDrawInfo& params)
     applyModelMatrix(params);
 
     params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    drawSurface(params);
 }
 
 void LLRenderPass::pushRiggedGLTFBatches(U32 type, bool textured)

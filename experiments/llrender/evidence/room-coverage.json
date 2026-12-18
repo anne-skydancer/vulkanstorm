@@ -1,0 +1,619 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "packet_series_sha256": "7b335508216ba301ab728b0fa3be0eaa68c52700fecc70d151f0f2fb98524820",
+  "scope": "Private attended sample series. Only admitted geometry counts toward byte estimates. Unique streams assume unlimited residency, without counting palettes, materials or metadata. Missing geometry and textures remain unknown.",
+  "vertex_index_bytes": 4297577520,
+  "unique_vertex_index_bytes": 572538156,
+  "world": [
+    {
+      "tick": 6,
+      "objects": 779,
+      "meshes": 487,
+      "parts": 566,
+      "vertices": 11209,
+      "triangles": 13796,
+      "points": 3,
+      "controllers": 0,
+      "resolved": 0,
+      "skin_parts": 4,
+      "textured_parts": 169,
+      "missing_texture_parts": 392,
+      "unknown_casters": 514,
+      "uncertain_casters": 385,
+      "absent_point_casters": 276,
+      "issues": {
+        "missing": 238,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 0,
+        "coverage": 0,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 0,
+        "material": 0,
+        "pose": 0,
+        "static": 0,
+        "transfers": 0,
+        "events": 766
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 256,
+        "19": 8,
+        "20": 9,
+        "90": 3
+      },
+      "storage": {
+        "limited_world": 0,
+        "streams": 882928,
+        "palette": 37888,
+        "unique_within_sample": 124728,
+        "first_in_session": 124728,
+        "limited_worn": 0,
+        "limited_body": 0
+      }
+    },
+    {
+      "tick": 7,
+      "objects": 4617,
+      "meshes": 4311,
+      "parts": 7363,
+      "vertices": 4898031,
+      "triangles": 4954357,
+      "points": 64,
+      "controllers": 4,
+      "resolved": 4,
+      "skin_parts": 1259,
+      "textured_parts": 6,
+      "missing_texture_parts": 7113,
+      "unknown_casters": 956,
+      "uncertain_casters": 2098,
+      "absent_point_casters": 290,
+      "issues": {
+        "missing": 666,
+        "invalid": 58,
+        "no_pose": 0,
+        "limit": 0,
+        "coverage": 0,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 322,
+        "material": 357,
+        "pose": 304,
+        "static": 0,
+        "transfers": 0,
+        "events": 5268
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 256,
+        "19": 8,
+        "20": 9,
+        "90": 17
+      },
+      "storage": {
+        "limited_world": 0,
+        "streams": 372926268,
+        "palette": 4421824,
+        "unique_within_sample": 115099048,
+        "first_in_session": 115069272,
+        "limited_worn": 0,
+        "limited_body": 0
+      }
+    },
+    {
+      "tick": 8,
+      "objects": 4695,
+      "meshes": 4390,
+      "parts": 3984,
+      "vertices": 5153680,
+      "triangles": 5580888,
+      "points": 64,
+      "controllers": 5,
+      "resolved": 2,
+      "skin_parts": 1706,
+      "textured_parts": 0,
+      "missing_texture_parts": 3880,
+      "unknown_casters": 3348,
+      "uncertain_casters": 2082,
+      "absent_point_casters": 289,
+      "issues": {
+        "missing": 3051,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 3056,
+        "coverage": 3,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 3178,
+        "material": 3461,
+        "pose": 3420,
+        "static": 0,
+        "transfers": 0,
+        "events": 9054
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 256,
+        "19": 8,
+        "20": 9,
+        "90": 16
+      },
+      "storage": {
+        "limited_world": 3056,
+        "streams": 396806176,
+        "palette": 5783168,
+        "unique_within_sample": 160652296,
+        "limited_worn": 0,
+        "limited_body": 0,
+        "first_in_session": 54564628,
+        "unresolved_with_limit": 3
+      }
+    },
+    {
+      "tick": 9,
+      "objects": 4689,
+      "meshes": 4390,
+      "parts": 3890,
+      "vertices": 5147834,
+      "triangles": 5612691,
+      "points": 64,
+      "controllers": 5,
+      "resolved": 2,
+      "skin_parts": 1706,
+      "textured_parts": 0,
+      "missing_texture_parts": 3786,
+      "unknown_casters": 3373,
+      "uncertain_casters": 2067,
+      "absent_point_casters": 283,
+      "issues": {
+        "missing": 3084,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 3087,
+        "coverage": 3,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 66,
+        "material": 52,
+        "pose": 551,
+        "static": 172,
+        "transfers": 172,
+        "events": 8850
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 256,
+        "19": 8,
+        "20": 9,
+        "90": 10
+      },
+      "storage": {
+        "limited_world": 3087,
+        "streams": 396813668,
+        "palette": 5777152,
+        "unique_within_sample": 161177316,
+        "limited_worn": 0,
+        "limited_body": 0,
+        "first_in_session": 3925056,
+        "unresolved_with_limit": 3
+      }
+    },
+    {
+      "tick": 10,
+      "objects": 4688,
+      "meshes": 4390,
+      "parts": 3937,
+      "vertices": 5148347,
+      "triangles": 5609649,
+      "points": 64,
+      "controllers": 5,
+      "resolved": 2,
+      "skin_parts": 1706,
+      "textured_parts": 0,
+      "missing_texture_parts": 3833,
+      "unknown_casters": 3362,
+      "uncertain_casters": 2073,
+      "absent_point_casters": 282,
+      "issues": {
+        "missing": 3074,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 3077,
+        "coverage": 3,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 24,
+        "material": 37,
+        "pose": 506,
+        "static": 488,
+        "transfers": 316,
+        "events": 9121
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 256,
+        "19": 8,
+        "20": 9,
+        "90": 9
+      },
+      "storage": {
+        "limited_world": 3077,
+        "streams": 396809996,
+        "palette": 5780160,
+        "unique_within_sample": 161134820,
+        "limited_worn": 0,
+        "limited_body": 0,
+        "first_in_session": 689448,
+        "unresolved_with_limit": 3
+      }
+    },
+    {
+      "tick": 11,
+      "objects": 4688,
+      "meshes": 4390,
+      "parts": 3937,
+      "vertices": 5148347,
+      "triangles": 5609649,
+      "points": 64,
+      "controllers": 5,
+      "resolved": 2,
+      "skin_parts": 1706,
+      "textured_parts": 0,
+      "missing_texture_parts": 3833,
+      "unknown_casters": 3362,
+      "uncertain_casters": 2070,
+      "absent_point_casters": 282,
+      "issues": {
+        "missing": 3074,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 3077,
+        "coverage": 3,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 1,
+        "material": 15,
+        "pose": 523,
+        "static": 492,
+        "transfers": 4,
+        "events": 8490
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 256,
+        "19": 8,
+        "20": 9,
+        "90": 9
+      },
+      "storage": {
+        "limited_world": 3077,
+        "streams": 396809996,
+        "palette": 5780160,
+        "unique_within_sample": 161134820,
+        "limited_worn": 0,
+        "limited_body": 0,
+        "first_in_session": 268136,
+        "unresolved_with_limit": 3
+      }
+    },
+    {
+      "tick": 12,
+      "objects": 5285,
+      "meshes": 4729,
+      "parts": 5467,
+      "vertices": 5305397,
+      "triangles": 4886281,
+      "points": 68,
+      "controllers": 5,
+      "resolved": 2,
+      "skin_parts": 16,
+      "textured_parts": 0,
+      "missing_texture_parts": 5382,
+      "unknown_casters": 2290,
+      "uncertain_casters": 2311,
+      "absent_point_casters": 540,
+      "issues": {
+        "missing": 1746,
+        "invalid": 51,
+        "no_pose": 0,
+        "limit": 1548,
+        "coverage": 3,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 3056,
+        "material": 3128,
+        "pose": 4390,
+        "static": 0,
+        "transfers": 492,
+        "events": 10119
+      },
+      "origin_change": true,
+      "absent_types": {
+        "9": 512,
+        "19": 8,
+        "20": 10,
+        "90": 10
+      },
+      "storage": {
+        "limited_world": 1157,
+        "streams": 398180780,
+        "palette": 434880,
+        "unique_within_sample": 94487640,
+        "limited_worn": 390,
+        "limited_body": 1,
+        "first_in_session": 3164968,
+        "unresolved_with_limit": 3
+      }
+    },
+    {
+      "tick": 13,
+      "objects": 7758,
+      "meshes": 7182,
+      "parts": 6551,
+      "vertices": 4997760,
+      "triangles": 5557320,
+      "points": 161,
+      "controllers": 2,
+      "resolved": 1,
+      "skin_parts": 2485,
+      "textured_parts": 4,
+      "missing_texture_parts": 6490,
+      "unknown_casters": 5579,
+      "uncertain_casters": 3465,
+      "absent_point_casters": 560,
+      "issues": {
+        "missing": 5016,
+        "invalid": 72,
+        "no_pose": 0,
+        "limit": 4476,
+        "coverage": 1,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 2946,
+        "material": 2950,
+        "pose": 2917,
+        "static": 0,
+        "transfers": 0,
+        "events": 13016
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 512,
+        "19": 8,
+        "20": 10,
+        "90": 30
+      },
+      "storage": {
+        "limited_worn": 0,
+        "streams": 386544480,
+        "palette": 9107200,
+        "unique_within_sample": 136906204,
+        "limited_body": 0,
+        "first_in_session": 67856524,
+        "limited_world": 4476,
+        "unresolved_with_limit": 1
+      }
+    },
+    {
+      "tick": 14,
+      "objects": 10332,
+      "meshes": 9739,
+      "parts": 7946,
+      "vertices": 4751314,
+      "triangles": 6444214,
+      "points": 206,
+      "controllers": 2,
+      "resolved": 0,
+      "skin_parts": 5753,
+      "textured_parts": 4,
+      "missing_texture_parts": 7899,
+      "unknown_casters": 8154,
+      "uncertain_casters": 4677,
+      "absent_point_casters": 577,
+      "issues": {
+        "missing": 7573,
+        "invalid": 7,
+        "no_pose": 0,
+        "limit": 6305,
+        "coverage": 2,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 1449,
+        "material": 1676,
+        "pose": 2215,
+        "static": 0,
+        "transfers": 0,
+        "events": 18523
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 512,
+        "19": 8,
+        "20": 10,
+        "90": 47
+      },
+      "storage": {
+        "limited_worn": 195,
+        "streams": 381414664,
+        "palette": 21074496,
+        "unique_within_sample": 220149900,
+        "limited_body": 1,
+        "first_in_session": 91452144,
+        "limited_world": 6109,
+        "unresolved_with_limit": 2
+      }
+    },
+    {
+      "tick": 15,
+      "objects": 11995,
+      "meshes": 11412,
+      "parts": 5604,
+      "vertices": 4789717,
+      "triangles": 6546300,
+      "points": 219,
+      "controllers": 2,
+      "resolved": 0,
+      "skin_parts": 4751,
+      "textured_parts": 4,
+      "missing_texture_parts": 5570,
+      "unknown_casters": 10626,
+      "uncertain_casters": 4310,
+      "absent_point_casters": 567,
+      "issues": {
+        "missing": 10054,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 8787,
+        "coverage": 2,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 1275,
+        "material": 1515,
+        "pose": 2587,
+        "static": 12,
+        "transfers": 12,
+        "events": 23177
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 512,
+        "19": 8,
+        "20": 10,
+        "90": 37
+      },
+      "storage": {
+        "limited_worn": 1083,
+        "streams": 385097488,
+        "palette": 17465792,
+        "unique_within_sample": 275842864,
+        "limited_body": 4,
+        "first_in_session": 90218052,
+        "limited_world": 7700,
+        "unresolved_with_limit": 2
+      }
+    },
+    {
+      "tick": 16,
+      "objects": 13338,
+      "meshes": 12765,
+      "parts": 3863,
+      "vertices": 5092326,
+      "triangles": 5623622,
+      "points": 300,
+      "controllers": 2,
+      "resolved": 0,
+      "skin_parts": 2567,
+      "textured_parts": 0,
+      "missing_texture_parts": 3856,
+      "unknown_casters": 12270,
+      "uncertain_casters": 4082,
+      "absent_point_casters": 557,
+      "issues": {
+        "missing": 11705,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 11709,
+        "coverage": 2,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 1089,
+        "material": 1189,
+        "pose": 1930,
+        "static": 14,
+        "transfers": 16,
+        "events": 26351
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 512,
+        "19": 8,
+        "20": 10,
+        "90": 27
+      },
+      "storage": {
+        "limited_worn": 1917,
+        "streams": 393392328,
+        "palette": 9198976,
+        "unique_within_sample": 215568308,
+        "limited_body": 8,
+        "first_in_session": 68258844,
+        "limited_world": 9784,
+        "unresolved_with_limit": 2
+      }
+    },
+    {
+      "tick": 17,
+      "objects": 14620,
+      "meshes": 14041,
+      "parts": 4619,
+      "vertices": 5022615,
+      "triangles": 5870949,
+      "points": 304,
+      "controllers": 2,
+      "resolved": 0,
+      "skin_parts": 2965,
+      "textured_parts": 0,
+      "missing_texture_parts": 4606,
+      "unknown_casters": 13442,
+      "uncertain_casters": 4410,
+      "absent_point_casters": 563,
+      "issues": {
+        "missing": 12873,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 12789,
+        "coverage": 2,
+        "unsupported": 0
+      },
+      "revisions": {
+        "reset": true,
+        "geometry": 739,
+        "material": 870,
+        "pose": 1700,
+        "static": 0,
+        "transfers": 14,
+        "events": 29020
+      },
+      "origin_change": false,
+      "absent_types": {
+        "9": 512,
+        "19": 8,
+        "20": 10,
+        "90": 33
+      },
+      "storage": {
+        "limited_worn": 2147,
+        "streams": 391898748,
+        "palette": 10680448,
+        "unique_within_sample": 263527960,
+        "limited_body": 9,
+        "first_in_session": 76946356,
+        "limited_world": 10633,
+        "unresolved_with_limit": 2
+      }
+    }
+  ]
+}

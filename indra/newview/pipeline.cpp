@@ -111,6 +111,7 @@
 #include "llviewerdisplay.h"
 #include "render_extract/recorder.h"
 #include "render_extract/avatar_probe.h"
+#include "render_extract/whole_avatar.h"
 #include "llspatialpartition.h"
 #include "llmutelist.h"
 #include "lltoolpie.h"
@@ -4417,6 +4418,11 @@ U32 LLPipeline::sCurRenderPoolType = 0 ;
 
 void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
 {
+    unsigned whole_display=0;
+    const bool whole_mask = !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender &&
+        &camera==LLViewerCamera::getInstance() && render_extract::wholeTrace(whole_display) &&
+        render_extract::wholeBegin(mRT->deferredScreen.getWidth(),mRT->deferredScreen.getHeight(),
+                                   mRT->deferredScreen.getDepth());
     LLAppViewer::instance()->pingMainloopTimeout("Pipeline:RenderGeomDeferred");
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL; //LL_RECORD_BLOCK_TIME(FTM_RENDER_GEOMETRY);
     LL_PROFILE_GPU_ZONE("renderGeomDeferred");
@@ -4550,6 +4556,7 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
     {
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     }
+    if (whole_mask) render_extract::wholeEndOpaque();
 }
 
 // Render all of our geometry that's required after our deferred pass.
@@ -11307,7 +11314,16 @@ void LLPipeline::renderDeferredLighting()
                           LLPipeline::RENDER_TYPE_WATEREXCLUSION,
                           END_RENDER_TYPES);
 
+        unsigned whole_display=0;
+        const bool whole_mask = !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender &&
+            render_extract::wholeTrace(whole_display);
+        if (whole_mask) render_extract::wholeBeginAlpha();
         renderGeomPostDeferred(*LLViewerCamera::getInstance());
+        if (whole_mask)
+        {
+            render_extract::wholeEndAlpha();
+            render_extract::finishWholeAvatar(screen_target->getTexture());
+        }
         popRenderTypeMask();
     }
 

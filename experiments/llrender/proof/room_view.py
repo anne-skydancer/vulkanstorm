@@ -127,7 +127,7 @@ class View:
                 self.lamps,self.camera = snap.lights,snap.camera
                 summary = snap.summary()
                 self.status = f"Sample {snap.scene.tick}    {summary['unknown_casters']} unknown bounds"
-                self.gpu.prepare(snap.parts)
+                self.gpu.prepare(snap.parts,share=True)
             else:
                 self.camera = room_bench.camera(0)
                 self.status = 'Local mesh test'

@@ -35,6 +35,7 @@
 #include "llagent.h"
 #include "llnotificationsutil.h"
 #include "llvoavatarself.h"
+#include "render_extract/whole_avatar.h"
 #include "llvolumeoctree.h"
 #include "gltf/asset.h"
 #include "pipeline.h"
@@ -686,6 +687,21 @@ void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32
     // <Vulkanstorm> a stochastic pass draws the blended variants only, with their alpha-only variant
     // in the first two passes (total alpha, stochastic depth)
     const bool alpha_only = pass == ST_ALPHA || pass == ST_DEPTH || pass == ST_DEPTH_ONLY;
+    // Standalone glTF scene assets bypass LLDrawInfo. A shared asset or
+    // a matching skin does not identify a wearer. Resolve its instance.
+    bool measure_self = false;
+    if (!alpha_only && render_extract::wholeActive() && !LLPipeline::sRenderingHUDs &&
+        isAgentAvatarValid() && object_id.notNull())
+    {
+        for (auto& owner : mObjects)
+        {
+            if (!owner || owner->isDead() || owner->getID() != object_id || owner->mGLTFAsset.get() != &asset)
+                continue;
+            measure_self = owner->isAttachment() && !owner->isHUDAttachment() &&
+                           owner->getAvatarAncestor() == gAgentAvatarp.get();
+            break;
+        }
+    }
     LLGLSLShader* stochastic_shader = nullptr;
     if (pass != ST_NONE)
     {
@@ -823,7 +839,9 @@ void GLTFSceneManager::render(Asset& asset, U8 variant, StochasticPass pass, U32
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_GLTF("gltfdc - push vb");
 
-                    primitive.mVertexBuffer->drawRangeFast(primitive.mGLMode, primitive.mVertexOffset, primitive.mVertexOffset + primitive.getVertexCount() - 1, primitive.getIndexCount(), primitive.mIndexOffset);
+                    render_extract::wholeDraw(measure_self, [&] {
+                        primitive.mVertexBuffer->drawRangeFast(primitive.mGLMode, primitive.mVertexOffset, primitive.mVertexOffset + primitive.getVertexCount() - 1, primitive.getIndexCount(), primitive.mIndexOffset);
+                    });
                 }
             }
         }

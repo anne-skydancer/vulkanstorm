@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 from replay import require
-from room import Revisions, load, skin
+from room import Revisions, load, skin, unpack
 from room_gpu import Renderer
 
 HERE = Path(__file__).resolve().parent
@@ -64,6 +64,16 @@ def exercise(record):
             error = float(np.abs(cpu-gpu).max())
             require(error<2.e-6,'skinning mismatch')
             rgba,depth,stats = renderer.render(parts,camera,lights)
+            shared = (out/f'{i}.shared').read_bytes()
+            require(len(shared)<(out/f'{i}.m1g').stat().st_size,'no stream savings')
+            copy = unpack((out/f'{i}.m1').read_bytes(),shared)
+            require(copy.scene.items==scene.scene.items and copy.summary()==summary,'dictionary drift')
+            require(copy.meshes[3].parts[0].vertices is copy.meshes[5].parts[0].vertices,
+                    'decoded geometry not shared')
+            renderer.prepare(copy.parts,share=True)
+            compact,z,info = renderer.replay(camera,lights)
+            require(info['unique_streams']==10 and np.array_equal(compact,rgba) and np.array_equal(z,depth),
+                    'shared draw drift')
             require(stats['blended']==6 and stats['draw_calls']==2 and
                     np.count_nonzero(depth)>5000 and np.isfinite(depth).all(),'draw coverage')
             unlit,z,_ = renderer.replay(camera,[])

@@ -27,6 +27,8 @@
 #include "control_source.h"
 #include "mesh_source.h"
 #include "body_source.h"
+#include "mesh_order.h"
+#include "swatch_source.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -79,6 +81,7 @@ struct Trace
     Swatches textures;
     std::deque<TiltFrame> angles;
     std::ofstream avatar;
+    std::ofstream whole;
     std::ofstream layouts;
     LightLayouts submitted;
     TiltFrame frame;
@@ -120,10 +123,16 @@ Trace* configured()
         wchar_t probe[2]{};
         t->session.geometry = !_wgetenv_s(&length,probe,std::size(probe),L"VKSTORM_GEOMETRY") &&
                               length==2 && probe[0]==L'1';
+        if (t->session.geometry) armSwatches();
         if (!_wgetenv_s(&length, probe, std::size(probe), L"VKSTORM_AVATAR_PROBE") &&
             length == 2 && probe[0] == L'1')
         {
-            t->avatar.open(t->session.folder / "avatar.csv", std::ios::binary);
+            if (!_wgetenv_s(&length,probe,std::size(probe),L"VKSTORM_WHOLE") && length==2 && probe[0]==L'1')
+            {
+                t->whole.open(t->session.folder / "whole.bin", std::ios::binary);
+                t->whole.write("M1WA\1\0\0\0",8);
+            }
+            else t->avatar.open(t->session.folder / "avatar.csv", std::ios::binary);
             t->layouts.open(t->session.folder / "layouts.bin", std::ios::binary);
         }
 #endif
@@ -134,6 +143,7 @@ Trace* configured()
 
 void fail(Trace* t) noexcept
 {
+    if (t && t->session.geometry) stopSwatches();
     if (t) t->session.stopped = true;
     LL_WARNS("RenderExtract") << "Scene recording stopped after a failed sample" << LL_ENDL;
 }
@@ -263,9 +273,8 @@ void emitter(Session& session, Object& out, LLVOVolume& volume, bool registered)
         out.flags |= Eligible;
 }
 
-// Sample only already-retained, CPU-readable base colour. Use the const
-// accessor, which does not refresh the texture's retention timer. No fetch,
-// GL readback, media replacement, UI texture or baked avatar input.
+// Only reference a copied upload for this particular world binding.
+// No fetching, GL readback or change to the live raw image lifetime.
 void baseSamples(Swatches& samples, LLVOVolume& volume, const Object& obj, const MeshObject& m)
 {
     for (const auto& part:m.parts)
@@ -294,22 +303,7 @@ void baseSamples(Swatches& samples, LLVOVolume& volume, const Object& obj, const
             image=dynamic_cast<const LLViewerFetchedTexture*>(volume.getTEImage(teIndex));
             if (!image || image->getID()!=te->getID()) continue;
         }
-        const auto* raw=image->getSavedRawImage();
-        if (!raw) continue;
-        const S32 w=raw->getWidth(), h=raw->getHeight(), n=raw->getComponents();
-        if (w<1 || h<1 || (n!=3 && n!=4) || int64_t(w)*h*n>raw->getDataSize()) continue;
-        const auto* pixels=raw->getData();
-        if (!pixels) continue;
-        auto& dst=samples[token];
-        dst.resize(swatchBytes);
-        for (Word y=0;y<swatchSide;++y)
-        for (Word x=0;x<swatchSide;++x)
-        {
-            const Word v=(2*y+1)*h/(2*swatchSide), u=(2*x+1)*w/(2*swatchSide);
-            const auto* src=pixels+(v*w+u)*n;
-            auto* out=dst.data()+4*(y*swatchSide+x);
-            out[0]=src[0]; out[1]=src[1]; out[2]=src[2]; out[3]=n==4?src[3]:255;
-        }
+        if (const auto* bytes=uploadedSwatch(*image)) samples.emplace(token,*bytes);
     }
 }
 
@@ -317,7 +311,7 @@ void baseSamples(Swatches& samples, LLVOVolume& volume, const Object& obj, const
 // never crosses gather(). Prefer close objects under the per-sample cap.
 void gatherMeshes(Trace& t, const std::map<LLUUID,LLViewerObject*>& census)
 {
-    struct Work { LLViewerObject* p; const Object* o; double distance; };
+    struct Work { LLViewerObject* p; const Object* o; Key control; bool missing; };
     std::vector<Work> work;
     size_t i=0;
     for (auto& entry:census)
@@ -325,18 +319,21 @@ void gatherMeshes(Trace& t, const std::map<LLUUID,LLViewerObject*>& census)
         const auto& o=t.sample.objects.at(i++);
         if (o.flags & (Hidden|Hud) || !(o.flags & Enabled)) continue;
         if (!(o.flags & Avatar) && !entry.second->mDrawable->getVOVolume()) continue;
-        double d=0;
-        for (int k=0;k<3;++k)
+        Work job{entry.second,&o,{},false};
+        if (!(o.flags&Avatar))
         {
-            if (!meshFinite(o.trs.position[k]) || !meshFinite(t.frame.eye[k]))
-                throw std::domain_error("nonfinite mesh distance");
-            double delta=double(o.trs.position[k])-t.frame.eye[k];
-            d+=delta*delta;
+            if (auto* control=entry.second->getControlAvatar())
+            {
+                auto it=census.find(control->getID());
+                if (it==census.end() || it->second!=control) job.missing=true;
+                else job.control=t.session.objects.touch(it->first,t.sample.tick);
+            }
         }
-        work.push_back({entry.second,&o,d});
+        work.push_back(job);
     }
-    std::stable_sort(work.begin(),work.end(),[](auto& a,auto& b){return a.distance<b.distance;});
+    orderMeshes(work,t.frame.eye);
     MeshBudget budget;
+    MeshStreams streams;
     t.meshes.reserve(work.size());
     for (const auto& job:work)
     {
@@ -361,14 +358,10 @@ void gatherMeshes(Trace& t, const std::map<LLUUID,LLViewerObject*>& census)
         {
             // Rigid children can share the animated root without the
             // drawable Rigged flag. Cross-check against the controller.
-            if (auto* control=job.p->getControlAvatar())
-            {
-                auto it=census.find(control->getID());
-                if (it==census.end() || it->second!=control) m.issues |= MeshCoverage;
-                else m.parent=t.session.objects.touch(it->first,t.sample.tick);
-            }
+            if (job.missing) m.issues |= MeshCoverage;
+            if (job.control.slot) m.parent=job.control;
             if (job.o->flags & PoseUnknown) m.issues |= MeshNoPose;
-            captureVolume(*volume,m,budget);
+            captureVolume(*volume,m,budget,streams);
             baseSamples(t.textures,*volume,*job.o,m);
             for (auto& part:m.parts)
                 if (part.face>=job.o->faces.size()) m.issues |= MeshCoverage;
@@ -458,6 +451,13 @@ std::ostream* avatarTrace(unsigned& display) noexcept
     if (!activeFrame || !watching || !watching->avatar.is_open() || !watching->avatar.good()) return nullptr;
     display = static_cast<unsigned>(watching->angles.size()) + 1;
     return &watching->avatar;
+}
+
+std::ostream* wholeTrace(unsigned& display) noexcept
+{
+    if (!activeFrame || !watching || !watching->whole.is_open() || !watching->whole.good()) return nullptr;
+    display=static_cast<unsigned>(watching->angles.size())+1;
+    return &watching->whole;
 }
 
 bool beginLights(const float* viewMatrix, int width, int height, bool pool) noexcept
@@ -643,7 +643,8 @@ void Scope::finish() noexcept
         auto dest = s.folder / (std::to_string(t.sample.tick)+".m1");
         if (t.sample.world) ++s.world;
         else ++s.startup;
-        s.next = Clock::now() + std::chrono::seconds(s.geometry && s.world ? 5 : (s.world > 4 ? 10 : 2));
+        if (s.geometry && s.world==12) stopSwatches();
+        s.next = Clock::now() + std::chrono::seconds((s.geometry && s.world) || s.world>4 ? 10 : 2);
         s.writer = std::async(std::launch::async, [dest, sample = std::move(t.sample),
                               geometry=s.geometry, meshes=std::move(t.meshes),
                               textures=std::move(t.textures)]() mutable {
@@ -685,6 +686,12 @@ void stop() noexcept
         if (auto* t = configured())
         {
             t->session.stopped = true;
+            if (t->session.geometry) stopSwatches();
+            if (t->whole.is_open())
+            {
+                drainAvatarLights();
+                t->whole.close();
+            }
             if (t->avatar.is_open())
             {
                 drainAvatarLights();

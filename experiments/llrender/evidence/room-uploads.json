@@ -1,0 +1,24 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Twelve paired offline views of admitted geometry. RGBA checked against both PNG series. Depth compared by saved readback hashes. Counts submitted vertex and index bytes only. No timing or live frame-rate claim.",
+  "packet_series_sha256": "7b335508216ba301ab728b0fa3be0eaa68c52700fecc70d151f0f2fb98524820",
+  "rgba_series_sha256": "17d6636e2917ce23940030d4b86b24b5bf658fa260b6e8596ac1e4743003de55",
+  "depth_series_sha256": "aed9d02d7857cf0e436ca04ce426258a17c1c6f48080c87893a34312e4c90bb9",
+  "upload_counters_sha256": "290b7e60be75ef77caf0c9422c1889bf9b7f0afc16b33982c90d661fb296056f",
+  "matching_views": 12,
+  "triangles_per_series": 62309716,
+  "before": {
+    "vertex_bytes_written": 3222604864,
+    "index_bytes_written": 680400804,
+    "total_bytes_written": 3903005668,
+    "peak_geometry_bytes": 398180780
+  },
+  "shared": {
+    "vertex_bytes_written": 1457326016,
+    "index_bytes_written": 349573932,
+    "total_bytes_written": 1806899948,
+    "peak_geometry_bytes": 275842864
+  },
+  "bytes_saved": 2096105720,
+  "reduction_percent": 53.7049
+}

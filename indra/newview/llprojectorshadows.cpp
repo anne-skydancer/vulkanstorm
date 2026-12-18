@@ -77,11 +77,32 @@ void endAvatarLights(unsigned texture)
 void drainAvatarLights()
 {
     avatar.drain(true);
+    avatar.full.drain(true);
+}
+
+void finishWholeAvatar(unsigned texture)
+{
+    unsigned display=0;
+    auto* out=wholeTrace(display);
+    if (!out || !avatar.whole || !avatar.complete || display!=avatar.display) return;
+    avatar.complete=false;
+    avatar.header.opaque=wholeOpaqueDraws();
+    avatar.header.alpha=wholeAlphaDraws();
+    avatar.full.submit(*out,avatar.header,texture,wholeSceneDepth(),wholeOpaqueDepth(),wholeAlphaCoverage());
+    avatar.compareLamps.clear();
 }
 
 void compareAvatarLight(const LLDrawable* lamp, LLGLSLShader& shader,
                         void (*draw)(void*), void* context)
 {
+    if (avatar.whole && avatar.collecting && avatar.compareLamps.count(lamp))
+    {
+        const int unit=shader.getTextureChannel(LLShaderMgr::PROJ_SHADOW_ATLAS);
+        if (avatar.full.compare(unit,avatar.live,avatar.gpu.atlas,[&] {draw(context);}))
+            ++avatar.header.measured;
+        else ++avatar.header.skipped;
+        return;
+    }
     if (!avatar.reading) return;
     for (int i = 0; i < avatar.count; ++i)
     {
@@ -1311,7 +1332,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     if (probe.enabled && !probe.replay)
         probe.history[rec.key] = {probe.frame, U32(face.avatars.size()),
                                   std::find(face.avatars.begin(), face.avatars.end(), gAgentAvatarp.get()) != face.avatars.end(),
-                                  probe.joints[1]};
+                                  probe.whole ? LLVector3::zero : probe.joints[1]};
     glBindFramebuffer(GL_FRAMEBUFFER, target);
     LLRenderTarget::sCurFBO = target;
     const S32 n = (S32)rec.rect.size;
@@ -1926,7 +1947,13 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.avatarDist = 0.f; // the avatar left: this face only restores L from S, which is cheap and first
             }
             rec.holdsAvatar = rec.avatarCount > 0;
-            if (probe.enabled && holds_own) overlap.push_back(rec.key);
+            if (probe.enabled)
+            {
+                const auto prior=probe.history.find(rec.key);
+                const bool leaving=probe.whole && prior!=probe.history.end() &&
+                    prior->second.self && prior->second.frame==rec.layerFrame;
+                if (holds_own || leaving) overlap.push_back(rec.key);
+            }
             mAvatarTiles += rec.holdsAvatar ? 1 : 0;
             mPendingTiles += rec.pending ? 1 : 0;
 
@@ -2190,11 +2217,68 @@ void LLProjectorShadows::update(LLCamera& camera)
         probe.elapsed = own_budget_ms;
         probe.skipped = U32(denied.size());
         probe.waiting = U32(avatar_static_own.size());
+        if (probe.whole)
+        {
+            probe.header.ran=own_count;
+            probe.header.elapsed=own_budget_ms;
+            probe.header.waiting=probe.waiting;
+            probe.header.capped=ownBudgetSpent(own_count,own_budget_ms) ? 1u : 0u;
+        }
         if (overlap.empty()) return;
         if (probe.gpu.size != int(mAtlasSize)) probe.drain(true);
         if (!probe.gpu.allocate(mAtlasSize)) return;
         probe.live = mAtlasL;
         probe.fixed = mAtlasS;
+
+        if (probe.whole)
+        {
+            // Copy complete lamp neighbourhoods, including seam taps. Refresh
+            // every eligible stale overlap together. Neither joint positions
+            // nor the historical ten-light comparison limit select these.
+            std::set<U32> lamps;
+            for (const auto key : overlap)
+            {
+                const auto& r=mRecords.at(key);
+                if (r.placed && r.drawn.valid && r.drawnFrame && r.volumeValid &&
+                    !r.poseStale && !r.lampMoving && r.drawable)
+                {
+                    lamps.insert(r.lamp);
+                    probe.compareLamps.insert(r.drawable.get());
+                }
+            }
+            for (const auto& pair:mRecords)
+            {
+                const auto& r=pair.second;
+                if (lamps.count(r.lamp) && r.placed && r.drawn.valid && r.drawnFrame)
+                    copyTile(mAtlasL,r.rect,probe.gpu.atlas,r.rect);
+            }
+            for (const auto key:overlap)
+            {
+                auto& r=mRecords.at(key);
+                if (!lamps.count(r.lamp) || !r.placed || !r.drawn.valid || !r.drawnFrame ||
+                    !r.volumeValid || r.poseStale || r.lampMoving) continue;
+                ++probe.header.candidates;
+                if (r.layerFrame==frame) continue;
+                SpotGeom g;
+                g.origin=gAgent.getPosAgentFromGlobal(r.drawn.originGlobal);
+                g.rot=r.drawn.rot; g.scale=r.drawn.scale; g.fov=r.drawn.fov;
+                g.radius=r.drawn.radius; g.dist=r.drawn.dist; g.isPoint=r.drawn.isPoint;
+                glm::mat4 view,proj;
+                F32 far_clip=0;
+                if (r.grid.cells()) cube_face_matrices(g,r.ci,r.rect.size,r.grid.guard(),view,proj,far_clip);
+                else spot_matrices(g,view,proj,far_clip);
+                const auto face=faceAvatars(r,view,proj,g.origin);
+                copyTile(mAtlasS,r.rect,probe.gpu.atlas,r.rect);
+                if (!face.rect.empty())
+                {
+                    probe.replay=true;
+                    drawAvatars(r,face,view,proj,g.origin,far_clip);
+                    probe.replay=false;
+                }
+                ++probe.header.refreshed;
+            }
+            return;
+        }
 
         // Prefer the face containing the chest, then pelvis and left knee. Test one
         // face per lamp so a difference can be attributed to exactly one layer.

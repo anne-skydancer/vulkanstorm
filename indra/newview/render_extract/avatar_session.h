@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "avatar_gpu.h"
+#include "whole_gpu.h"
+#include "whole_avatar.h"
 #include "avatar_probe.h"
 #include "../llvoavatarself.h"
 #include "../llownshadowbudget.h"
@@ -39,6 +41,10 @@ struct AvatarSession : AvatarDisplay
         LLVector3 pelvis;
     };
     AvatarGpu gpu;
+    WholeGpu full;
+    WholeHeader header;
+    std::set<const LLDrawable*> compareLamps;
+    bool whole=false, collecting=false, complete=false;
     std::map<unsigned, Stamp> history;
     std::array<LLVector3, 3> joints;
     GLuint live = 0, fixed = 0;
@@ -65,6 +71,10 @@ struct AvatarSession : AvatarDisplay
     void release()
     {
         drain(true);
+        full.release();
+        wholeRelease();
+        whole=collecting=complete=false;
+        compareLamps.clear();
         enabled = reading = replay = false;
         gpu.release();
         history.clear();
@@ -76,6 +86,17 @@ struct AvatarSession : AvatarDisplay
         sites = 0;
         frame = now;
         reading = replay = enabled = false;
+        whole=collecting=complete=false;
+        if (wholeTrace(display) && gGLManager.mGLVersion>=4.59f)
+        {
+            whole=enabled=true;
+            header={};
+            header.display=display;
+            header.frame=frame;
+            compareLamps.clear();
+            if (history.size()>32768) history.clear();
+            return;
+        }
         if (!avatarTrace(display) || gGLManager.mGLVersion < 4.59f || !isAgentAvatarValid()) return;
         const char* names[] = {"mChest", "mPelvis", "mKneeLeft"};
         for (int i = 0; i < 3; ++i)
@@ -91,6 +112,52 @@ struct AvatarSession : AvatarDisplay
     void lights(int w, int h, const float* view, GLuint texture)
     {
         unsigned id = 0;
+        if (wholeTrace(id))
+        {
+            if (!whole || id!=display || frame!=LLFrameTimer::getFrameCount())
+            {
+                // Include geometry even with no admitted shadow work.
+                whole=true;
+                display=id;
+                frame=LLFrameTimer::getFrameCount();
+                header={};
+                header.display=id;
+                header.frame=frame;
+                compareLamps.clear();
+            }
+            complete=false;
+            collecting=wholeOpaqueDepth() && full.prepare(w,h,texture);
+            if (!collecting || !isAgentAvatarValid()) return;
+            // These *only* label an extra torso region. They cannot select
+            // pixels or lamps, and absent joints never disable measurement.
+            const auto v=glm::make_mat4(view);
+            const auto vp=get_current_projection()*v;
+            auto project=[&](const char* name, float& x, float& y)
+            {
+                auto* joint=gAgentAvatarp->getJoint(name);
+                if (!joint) return false;
+                auto pos=joint->getWorldPosition();
+                const auto clip=vp*glm::vec4(glm::make_vec3(pos.mV),1.f);
+                if (!(clip.w>0)) return false;
+                x=(.5f+.5f*clip.x/clip.w)*float(w);
+                y=(.5f+.5f*clip.y/clip.w)*float(h);
+                return std::isfinite(x) && std::isfinite(y);
+            };
+            float lx=0,ly=0,rx=0,ry=0;
+            if (project("mPelvis",header.lowX,header.lowY) && project("mNeck",header.highX,header.highY)
+                && project("mShoulderLeft",lx,ly) && project("mShoulderRight",rx,ry))
+                header.span=std::hypot(lx-rx,ly-ry);
+            auto* pelvis=gAgentAvatarp->getJoint("mPelvis");
+            if (pelvis)
+            {
+                auto forward=LLVector3::x_axis*pelvis->getWorldRotation();
+                const auto pos=pelvis->getWorldPosition();
+                const auto diff=glm::make_vec3(pos.mV)-glm::vec3(glm::inverse(v)[3]);
+                if (glm::length(diff)>1.e-4f)
+                    header.facing=glm::dot(glm::normalize(diff),glm::make_vec3(forward.mV));
+            }
+            return;
+        }
         if (!enabled || frame != LLFrameTimer::getFrameCount() || !avatarTrace(id) || id != display ||
             !count || !texture) return;
         AvatarGpu::Points points{};
@@ -127,6 +194,13 @@ struct AvatarSession : AvatarDisplay
     void finish(GLuint texture)
     {
         unsigned id = 0;
+        if (whole && collecting && wholeTrace(id) && display==id)
+        {
+            full.post(texture);
+            collecting=false;
+            complete=true;
+            return;
+        }
         auto* file = avatarTrace(id);
         if (!enabled || !file || id != display || frame != LLFrameTimer::getFrameCount()) return;
         drain(false);

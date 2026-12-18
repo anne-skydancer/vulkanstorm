@@ -18,7 +18,7 @@ TEMP = REPO / ".fixture-tmp" / "m01"
 ORIGINAL = TEMP / "fs" / "Firestorm-Releasex64.exe"
 EXPERIMENT = REPO / "build-vc180-m1" / "newview" / "RelWithDebInfo" / "vulkanstorm-bin.exe"
 AVATAR = EXPERIMENT.with_name("vulkanstorm-avatar-packed.exe")
-ROOM = EXPERIMENT.with_name("vulkanstorm-room.exe")
+ROOM = EXPERIMENT.with_name("vulkanstorm-room-stream.exe")
 WORLD_VERTICES = (
     "alphaV avatarEyesV bumpV diffuseNoColorV diffuseV emissiveV fullbrightShinyV fullbrightV "
     "impostorV materialV pbralphaV pbrglowV pbropaqueV pbrterrainV terrainV treeV"
@@ -46,6 +46,7 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False):
     env["TMP"] = env["TEMP"]
     env.pop("VKSTORM_EXTRACT", None)
     env.pop("VKSTORM_AVATAR_PROBE", None)
+    env.pop("VKSTORM_WHOLE", None)
     env.pop("VKSTORM_GEOMETRY", None)
     if exe == ROOM and recording:
         env["VKSTORM_GEOMETRY"] = "1"
@@ -53,6 +54,8 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False):
         if exe not in (AVATAR,ROOM) or not recording:
             raise ValueError("Avatar replay requires the separate diagnostic executable and packet folder")
         env["VKSTORM_AVATAR_PROBE"] = "1"
+        if exe==ROOM:
+            env["VKSTORM_WHOLE"] = "1"
     if recording:
         recording.mkdir(parents=True)
         env["VKSTORM_EXTRACT"] = str(recording.resolve(strict=True))

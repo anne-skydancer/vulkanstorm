@@ -1,0 +1,778 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "build": {
+    "binary_sha256": "8da419cd71dea0bd2777d209901837deb9f171c76bbc38c4c915741ff43cc0f9",
+    "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+    "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d"
+  },
+  "input_sha256": {
+    "angles.bin": "c094902259893a3e30346c56d2692de53d4746e367a2d95cbdda286dc5cfe723",
+    "avatar.csv": "5bc7e3b6220a1b25ad92cdb031e36be4e5d24da5a15cf6a74571fae0c7faa0a9",
+    "layouts.bin": "9428322bbf09828eaa73edc94e10e29cbf0a1d3d0b155ec7a442b8a17f07bef2"
+  },
+  "scope": "Original attended room. Linear luminance of 5 by 5 patches. Each face counts once at its largest absolute fresh minus live delta across chest, pelvis and left knee. above_0p01 uses 0.01 as a reporting threshold only.",
+  "main_displays": 3911,
+  "diagnostic_displays": 3909,
+  "reads": 3569,
+  "capture_displays": [
+    1,
+    95,
+    283,
+    468,
+    755,
+    1051,
+    1296,
+    1535,
+    1700,
+    1821,
+    1913,
+    1993
+  ],
+  "layouts": {
+    "counts": {
+      "displays": 3911,
+      "mixed_displays": 3842,
+      "point_submissions": 44925,
+      "spot_submissions": 366550,
+      "spot_adjacent": 256894,
+      "point_adjacent": 44896,
+      "spot_mixed": 21922,
+      "point_mixed": 9998
+    },
+    "ratios": {
+      "spot_1": 234972,
+      "point_1": 34898,
+      "spot_2": 15671,
+      "spot_8": 1577,
+      "spot_16": 3,
+      "spot_4": 4671,
+      "point_2": 8393,
+      "point_4": 1605
+    }
+  },
+  "current": {
+    "faces": 16442,
+    "changed_faces": 0,
+    "changed_displays": 0,
+    "above_0p01": 0,
+    "above_0p01_displays": 0,
+    "peak_abs": 0.0,
+    "control_changed": 0,
+    "control_peak_abs": 0.0
+  },
+  "stale": {
+    "faces": 10917,
+    "changed_faces": 3019,
+    "changed_displays": 1279,
+    "above_0p01": 441,
+    "above_0p01_displays": 391,
+    "peak_abs": 0.279204,
+    "control_changed": 15,
+    "control_peak_abs": 0.000712926
+  },
+  "stale_by_site": {
+    "chest": {
+      "changed": 1113,
+      "peak_abs": 0.188215
+    },
+    "pelvis": {
+      "changed": 2705,
+      "peak_abs": 0.2139003
+    },
+    "knee": {
+      "changed": 1185,
+      "peak_abs": 0.279204
+    },
+    "control": {
+      "changed": 15,
+      "peak_abs": 0.000712926
+    }
+  },
+  "stale_by_age": {
+    "1": {
+      "faces": 7954,
+      "changed_faces": 2080,
+      "changed_displays": 1098,
+      "above_0p01": 286,
+      "above_0p01_displays": 273,
+      "peak_abs": 0.279204,
+      "control_changed": 10,
+      "control_peak_abs": 0.000503871343
+    },
+    "2": {
+      "faces": 2611,
+      "changed_faces": 902,
+      "changed_displays": 546,
+      "above_0p01": 153,
+      "above_0p01_displays": 144,
+      "peak_abs": 0.274254,
+      "control_changed": 5,
+      "control_peak_abs": 0.000712926
+    },
+    "3": {
+      "faces": 282,
+      "changed_faces": 35,
+      "changed_displays": 32,
+      "above_0p01": 2,
+      "above_0p01_displays": 2,
+      "peak_abs": 0.14811,
+      "control_changed": 0,
+      "control_peak_abs": 0.0
+    },
+    "4": {
+      "faces": 64,
+      "changed_faces": 1,
+      "changed_displays": 1,
+      "above_0p01": 0,
+      "above_0p01_displays": 0,
+      "peak_abs": 1.02e-06,
+      "control_changed": 0,
+      "control_peak_abs": 0.0
+    },
+    "5": {
+      "faces": 6,
+      "changed_faces": 1,
+      "changed_displays": 1,
+      "above_0p01": 0,
+      "above_0p01_displays": 0,
+      "peak_abs": 1.01e-06,
+      "control_changed": 0,
+      "control_peak_abs": 0.0
+    }
+  },
+  "stale_by_family": {
+    "projector": {
+      "faces": 5364,
+      "changed_faces": 996,
+      "changed_displays": 769,
+      "above_0p01": 290,
+      "above_0p01_displays": 280,
+      "peak_abs": 0.279204,
+      "control_changed": 8,
+      "control_peak_abs": 0.000712926
+    },
+    "point": {
+      "faces": 5553,
+      "changed_faces": 2023,
+      "changed_displays": 1097,
+      "above_0p01": 151,
+      "above_0p01_displays": 150,
+      "peak_abs": 0.2139003,
+      "control_changed": 7,
+      "control_peak_abs": 4.453e-05
+    }
+  },
+  "stale_by_membership": {
+    "solo": {
+      "faces": 4448,
+      "changed_faces": 1237,
+      "changed_displays": 720,
+      "above_0p01": 272,
+      "above_0p01_displays": 250,
+      "peak_abs": 0.279204,
+      "control_changed": 8,
+      "control_peak_abs": 0.000503871343
+    },
+    "mixed_or_unknown": {
+      "faces": 6469,
+      "changed_faces": 1782,
+      "changed_displays": 899,
+      "above_0p01": 169,
+      "above_0p01_displays": 164,
+      "peak_abs": 0.2139003,
+      "control_changed": 7,
+      "control_peak_abs": 0.000712926
+    }
+  },
+  "current_changed_without_dynamic_avatars": 5951,
+  "scheduler": {
+    "tile_cap": 24,
+    "elapsed_cap_ms": 4.5,
+    "tile_cap_displays": 2073,
+    "elapsed_cap_displays": 3,
+    "dynamic_skip_displays": 2,
+    "stale_displays": 2022,
+    "all_stale_static_wait_at_tile_cap": true,
+    "stale_dynamic_skips": 0,
+    "stale_own_elapsed_ms_median_p95": [
+      1.21,
+      1.801
+    ],
+    "stale_own_elapsed_ms_max": 3.1631,
+    "stale_queue_median_p95": [
+      53.0,
+      72.0
+    ]
+  },
+  "historical_patches": {
+    "scope": "Historical patches at projected mChest, mPelvis and mKneeLeft, plus the lateral control. There is no avatar mask, surface identity or full-back coverage. A patch can move across surfaces. Genuine lighting changes contribute to variation.",
+    "method": "One lamp per row per display. The display maximum takes the largest absolute delta. Net uses the signed sum over all tested lamps before taking its absolute value. Estimated post adds that signed sum to the measured post-light target. Total variation sums absolute jumps between consecutive measured display IDs only.",
+    "tested_lamps": 122,
+    "adjacent_displays": 3566,
+    "nonconsecutive_viewer_frames": 1,
+    "sites": {
+      "chest": {
+        "lamp_display": {
+          "count": 27359,
+          "changed": 1113,
+          "above_0p01": 245,
+          "sum_abs": 14.47537094585,
+          "peak_abs": 0.188215
+        },
+        "distinct_lamps_changed": 61,
+        "distinct_lamps_above_0p01": 6,
+        "display_largest_lamp": {
+          "count": 3569,
+          "changed": 814,
+          "above_0p01": 243,
+          "sum_abs": 14.241183495081,
+          "peak_abs": 0.188215
+        },
+        "display_net": {
+          "count": 3569,
+          "changed": 814,
+          "above_0p01": 242,
+          "sum_abs": 14.429265765557,
+          "peak_abs": 0.188215
+        },
+        "measured_post": {
+          "total_variation": 18.63859348,
+          "max_adjacent_jump": 0.18773692
+        },
+        "estimated_post": {
+          "total_variation": 5.4650510153,
+          "max_adjacent_jump": 0.18456914
+        }
+      },
+      "pelvis": {
+        "lamp_display": {
+          "count": 27359,
+          "changed": 2705,
+          "above_0p01": 216,
+          "sum_abs": 9.583472003339,
+          "peak_abs": 0.2139003
+        },
+        "distinct_lamps_changed": 69,
+        "distinct_lamps_above_0p01": 24,
+        "display_largest_lamp": {
+          "count": 3569,
+          "changed": 1214,
+          "above_0p01": 201,
+          "sum_abs": 8.666217194959,
+          "peak_abs": 0.2139003
+        },
+        "display_net": {
+          "count": 3569,
+          "changed": 1214,
+          "above_0p01": 207,
+          "sum_abs": 9.158546136872,
+          "peak_abs": 0.21390034178
+        },
+        "measured_post": {
+          "total_variation": 20.164508462,
+          "max_adjacent_jump": 0.1990189
+        },
+        "estimated_post": {
+          "total_variation": 19.7499447288,
+          "max_adjacent_jump": 0.238584753
+        }
+      },
+      "knee": {
+        "lamp_display": {
+          "count": 27359,
+          "changed": 1185,
+          "above_0p01": 141,
+          "sum_abs": 13.373404883483,
+          "peak_abs": 0.279204
+        },
+        "distinct_lamps_changed": 69,
+        "distinct_lamps_above_0p01": 14,
+        "display_largest_lamp": {
+          "count": 3569,
+          "changed": 814,
+          "above_0p01": 136,
+          "sum_abs": 13.080078535173,
+          "peak_abs": 0.279204
+        },
+        "display_net": {
+          "count": 3569,
+          "changed": 814,
+          "above_0p01": 139,
+          "sum_abs": 13.285954302109,
+          "peak_abs": 0.2977361
+        },
+        "measured_post": {
+          "total_variation": 21.76464007,
+          "max_adjacent_jump": 0.2890041
+        },
+        "estimated_post": {
+          "total_variation": 10.1020889777,
+          "max_adjacent_jump": 0.27934962
+        }
+      },
+      "control": {
+        "lamp_display": {
+          "count": 27359,
+          "changed": 15,
+          "above_0p01": 0,
+          "sum_abs": 0.00177869534,
+          "peak_abs": 0.000712926
+        },
+        "distinct_lamps_changed": 7,
+        "distinct_lamps_above_0p01": 0,
+        "display_largest_lamp": {
+          "count": 3569,
+          "changed": 15,
+          "above_0p01": 0,
+          "sum_abs": 0.00177869534,
+          "peak_abs": 0.000712926
+        },
+        "display_net": {
+          "count": 3569,
+          "changed": 15,
+          "above_0p01": 0,
+          "sum_abs": 0.00177869534,
+          "peak_abs": 0.000712926
+        },
+        "measured_post": {
+          "total_variation": 10.284768077,
+          "max_adjacent_jump": 0.46322764
+        },
+        "estimated_post": {
+          "total_variation": 10.284322258,
+          "max_adjacent_jump": 0.46322764
+        }
+      }
+    }
+  },
+  "selected": {
+    "displays": [
+      2374,
+      2383
+    ],
+    "site": "knee",
+    "age": [
+      2,
+      0,
+      1,
+      2,
+      0,
+      1,
+      2,
+      0,
+      1,
+      2
+    ],
+    "solo": true,
+    "face": 1,
+    "anonymous_projector": 261,
+    "fov_radians": 3.0,
+    "aspect": 1,
+    "all_five_sizes": 512,
+    "control_peak_abs": 0,
+    "pre": [
+      0.0061079,
+      0.00662081,
+      0.00738626,
+      0.00801118,
+      0.00830497,
+      0.00840184,
+      0.00861529,
+      0.0085275,
+      0.00861392,
+      0.00876162
+    ],
+    "post": [
+      0.00847207,
+      0.230862,
+      0.00921395,
+      0.0181497,
+      0.242722,
+      0.0207187,
+      0.0164136,
+      0.223866,
+      0.0228365,
+      0.0151272
+    ],
+    "live": [
+      0.0,
+      0.221886,
+      0.0,
+      0.0,
+      0.228615,
+      0.0,
+      0.0,
+      0.213196,
+      0.0,
+      0.0
+    ],
+    "fresh": [
+      0.222579,
+      0.221886,
+      0.226925,
+      0.230895,
+      0.228615,
+      0.224048,
+      0.223418,
+      0.213196,
+      0.209114,
+      0.207111
+    ],
+    "estimated_post": [
+      0.23105107,
+      0.230862,
+      0.23613895,
+      0.2490447,
+      0.242722,
+      0.2447667,
+      0.2398316,
+      0.223866,
+      0.2319505,
+      0.2222382
+    ],
+    "span": {
+      "pre": 0.00265372,
+      "post": 0.23424993,
+      "live": 0.228615,
+      "fresh": 0.023784,
+      "estimated_post": 0.0268065
+    },
+    "estimated_span_reduction": 0.885565,
+    "variation": {
+      "pre": {
+        "total_variation": 0.0028293,
+        "max_adjacent_jump": 0.00076545
+      },
+      "post": {
+        "total_variation": 1.32004563,
+        "max_adjacent_jump": 0.2245723
+      },
+      "live": {
+        "total_variation": 1.327394,
+        "max_adjacent_jump": 0.228615
+      },
+      "fresh": {
+        "total_variation": 0.033486,
+        "max_adjacent_jump": 0.010222
+      },
+      "estimated_post": {
+        "total_variation": 0.06543667,
+        "max_adjacent_jump": 0.0159656
+      }
+    },
+    "scope": "Historical joint patch selected after inspection. Only the tested face is replaced. Estimated post = post + fresh - live assumes linear addition. The estimate precedes forward alpha and tone mapping and is not a displayed image."
+  },
+  "selected_chest": {
+    "displays": [
+      2891,
+      2896
+    ],
+    "site": "chest",
+    "age": [
+      1,
+      2,
+      0,
+      1,
+      0,
+      1
+    ],
+    "solo": true,
+    "face": 0,
+    "anonymous_projector": 261,
+    "all_other_measured_chest_deltas_zero": true,
+    "fov_radians": 3.0,
+    "aspect": 1,
+    "all_five_sizes": 512,
+    "control_peak_abs": 0,
+    "pre": [
+      0.00582003,
+      0.00610915,
+      0.0065725,
+      0.00649829,
+      0.00589831,
+      0.00521615
+    ],
+    "post": [
+      0.0066498,
+      0.00996504,
+      0.187355,
+      0.00728408,
+      0.195021,
+      0.00777854
+    ],
+    "live": [
+      0.0,
+      0.0,
+      0.176925,
+      0.0,
+      0.186023,
+      0.0
+    ],
+    "fresh": [
+      0.139536,
+      0.15789,
+      0.176925,
+      0.188215,
+      0.186023,
+      0.182353
+    ],
+    "estimated_post": [
+      0.1461858,
+      0.16785504,
+      0.187355,
+      0.19549908,
+      0.195021,
+      0.19013154
+    ],
+    "span": {
+      "pre": 0.00135635,
+      "post": 0.1883712,
+      "live": 0.186023,
+      "fresh": 0.048679,
+      "estimated_post": 0.04931328
+    },
+    "estimated_span_reduction": 0.738212,
+    "variation": {
+      "pre": {
+        "total_variation": 0.00210882,
+        "max_adjacent_jump": 0.00068216
+      },
+      "post": {
+        "total_variation": 0.7357555,
+        "max_adjacent_jump": 0.18773692
+      },
+      "live": {
+        "total_variation": 0.725896,
+        "max_adjacent_jump": 0.186023
+      },
+      "fresh": {
+        "total_variation": 0.054541,
+        "max_adjacent_jump": 0.019035
+      },
+      "estimated_post": {
+        "total_variation": 0.05468082,
+        "max_adjacent_jump": 0.02166924
+      }
+    },
+    "scope": "Historical joint patch selected after inspection. Only the tested face is replaced. Estimated post = post + fresh - live assumes linear addition. The estimate precedes forward alpha and tone mapping and is not a displayed image."
+  },
+  "cadence": {
+    "window_ms": 250,
+    "accepted_ms": [
+      150,
+      350
+    ],
+    "common_projectors_min": 3,
+    "fast_at_least_two_m_s": 0.3,
+    "quiet_all_at_most_m_s": 0.02,
+    "including_capture": {
+      "all": {
+        "intervals": 3908,
+        "median_p95_ms": [
+          43.6684,
+          89.3534
+        ],
+        "aggregate_hz": 22.992,
+        "over_40ms": 2131,
+        "over_30fps_budget": 2358,
+        "screen_reads": 3568,
+        "stale_displays": 2021,
+        "changed_displays": 1279,
+        "above_0p01_displays": 391
+      },
+      "fast": {
+        "intervals": 1306,
+        "median_p95_ms": [
+          51.6234,
+          72.0045
+        ],
+        "aggregate_hz": 18.681,
+        "over_40ms": 1218,
+        "over_30fps_budget": 1306,
+        "screen_reads": 1306,
+        "stale_displays": 1303,
+        "changed_displays": 1168,
+        "above_0p01_displays": 388
+      },
+      "quiet": {
+        "intervals": 1554,
+        "median_p95_ms": [
+          26.4454,
+          92.5248
+        ],
+        "aggregate_hz": 24.688,
+        "over_40ms": 582,
+        "over_30fps_budget": 613,
+        "screen_reads": 1554,
+        "stale_displays": 549,
+        "changed_displays": 51,
+        "above_0p01_displays": 0
+      },
+      "intermediate": {
+        "intervals": 393,
+        "median_p95_ms": [
+          27.4055,
+          86.3822
+        ],
+        "aggregate_hz": 28.804,
+        "over_40ms": 133,
+        "over_30fps_budget": 143,
+        "screen_reads": 393,
+        "stale_displays": 122,
+        "changed_displays": 47,
+        "above_0p01_displays": 0
+      },
+      "unknown": {
+        "intervals": 655,
+        "median_p95_ms": [
+          31.3368,
+          63.8129
+        ],
+        "aggregate_hz": 27.906,
+        "over_40ms": 198,
+        "over_30fps_budget": 296,
+        "screen_reads": 315,
+        "stale_displays": 47,
+        "changed_displays": 13,
+        "above_0p01_displays": 3
+      }
+    },
+    "excluding_capture": {
+      "all": {
+        "intervals": 3897,
+        "median_p95_ms": [
+          43.5366,
+          88.9143
+        ],
+        "aggregate_hz": 23.229,
+        "over_40ms": 2120,
+        "over_30fps_budget": 2347,
+        "screen_reads": 3559,
+        "stale_displays": 2019,
+        "changed_displays": 1279,
+        "above_0p01_displays": 391
+      },
+      "fast": {
+        "intervals": 1305,
+        "median_p95_ms": [
+          51.5785,
+          71.9065
+        ],
+        "aggregate_hz": 18.73,
+        "over_40ms": 1217,
+        "over_30fps_budget": 1305,
+        "screen_reads": 1305,
+        "stale_displays": 1302,
+        "changed_displays": 1168,
+        "above_0p01_displays": 388
+      },
+      "quiet": {
+        "intervals": 1549,
+        "median_p95_ms": [
+          26.2863,
+          92.1345
+        ],
+        "aggregate_hz": 24.935,
+        "over_40ms": 577,
+        "over_30fps_budget": 608,
+        "screen_reads": 1549,
+        "stale_displays": 549,
+        "changed_displays": 51,
+        "above_0p01_displays": 0
+      },
+      "intermediate": {
+        "intervals": 393,
+        "median_p95_ms": [
+          27.4055,
+          86.3822
+        ],
+        "aggregate_hz": 28.804,
+        "over_40ms": 133,
+        "over_30fps_budget": 143,
+        "screen_reads": 393,
+        "stale_displays": 122,
+        "changed_displays": 47,
+        "above_0p01_displays": 0
+      },
+      "unknown": {
+        "intervals": 650,
+        "median_p95_ms": [
+          31.2604,
+          62.5247
+        ],
+        "aggregate_hz": 29.112,
+        "over_40ms": 193,
+        "over_30fps_budget": 291,
+        "screen_reads": 312,
+        "stale_displays": 46,
+        "changed_displays": 13,
+        "above_0p01_displays": 3
+      }
+    },
+    "capture_only": {
+      "intervals": 11,
+      "median_p95_ms": [
+        199.5382,
+        244.1479
+      ],
+      "aggregate_hz": 4.989,
+      "over_40ms": 11,
+      "over_30fps_budget": 11,
+      "screen_reads": 9,
+      "stale_displays": 2,
+      "changed_displays": 0,
+      "above_0p01_displays": 0
+    },
+    "fast_after_last_capture": {
+      "intervals": 1246,
+      "median_p95_ms": [
+        51.3824,
+        69.4866
+      ],
+      "aggregate_hz": 18.899,
+      "over_40ms": 1163,
+      "over_30fps_budget": 1246,
+      "screen_reads": 1246,
+      "stale_displays": 1244,
+      "changed_displays": 1144,
+      "above_0p01_displays": 386
+    },
+    "fast_excluding_capture_sensitivity": {
+      "150": {
+        "intervals": 1307,
+        "median_p95_ms": [
+          51.6953,
+          71.7328
+        ],
+        "aggregate_hz": 18.734,
+        "over_40ms": 1219,
+        "over_30fps_budget": 1307,
+        "screen_reads": 1307,
+        "stale_displays": 1304,
+        "changed_displays": 1171,
+        "above_0p01_displays": 390
+      },
+      "500": {
+        "intervals": 1305,
+        "median_p95_ms": [
+          51.7429,
+          72.0087
+        ],
+        "aggregate_hz": 18.706,
+        "over_40ms": 1217,
+        "over_30fps_budget": 1305,
+        "screen_reads": 1305,
+        "stale_displays": 1302,
+        "changed_displays": 1163,
+        "above_0p01_displays": 384
+      }
+    }
+  },
+  "limits": [
+    "The single-face probe keeps adjacent faces and transmission unchanged. Joint projections can land on clothing or unrelated geometry.",
+    "A mixed layout records submitted sizes. It cannot locate a visible seam.",
+    "The static queue count includes serviced tiles. Only primary denials increment cap_skips.",
+    "Intervals between consecutive cull starts require diagnostics on the first display. Excluding geometry samples leaves packed probe work, streaming and driver waits.",
+    "Chest-to-projector distance changes are a motion proxy. Animation can affect them."
+  ]
+}

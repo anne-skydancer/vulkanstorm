@@ -52,6 +52,7 @@
 #include "llviewerpartsim.h"
 #include "llviewercontrol.h" // for gSavedSettings
 #include "llviewertexturelist.h"
+#include "render_extract/whole_avatar.h"
 
 // <FS:Zi> Add avatar hitbox debug
 #include "llviewercontrol.h"
@@ -898,7 +899,13 @@ void LLDrawPoolAvatar::renderAvatars(LLVOAvatar* single_avatar, S32 pass)
                     avatarp->mImpostor.bindTexture(1, specular_channel);
                 }
             }
-            avatarp->renderImpostor(avatarp->getMutedAVColor(), sDiffuseChannel);
+            // A worn animated mesh can be impostored even when its wearer
+            // is not. Self impostors also exist as an optional viewer mode.
+            const bool self = render_extract::wholeActive() && !LLPipeline::sRenderingHUDs &&
+                              (avatarp->isSelf() || (attached_av && attached_av->isSelf()));
+            render_extract::wholeDraw(self, [&] {
+                avatarp->renderImpostor(avatarp->getMutedAVColor(), sDiffuseChannel);
+            });
         }
         return;
     }

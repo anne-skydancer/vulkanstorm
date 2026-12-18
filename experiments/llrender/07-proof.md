@@ -127,6 +127,13 @@ These tests need the existing M1 build and its local avatar assets, Python with 
 ```powershell
 $proof = 'experiments/llrender/proof'
 & "$proof/room_fixture.cmd"
+& "$proof/mesh_order.cmd"
+& "$proof/swatch_test.cmd"
+python -B "$proof/whole_compile.py"
+& "$proof/whole_mask_test.cmd"
+python -B "$proof/whole_report_test.py"
+python -B "$proof/whole_events_test.py"
+python -B "$proof/whole_report.py" .fixture-tmp/m01/whole-mask/whole.bin .fixture-tmp/m01/whole-mask/fixture-report
 $env:TEMP = (Resolve-Path .fixture-tmp/m01).Path
 $env:TMP = $env:TEMP
 python -B "$proof/room_test.py" --pressure
@@ -150,6 +157,18 @@ python -B "$proof/room_capture.py" --qualify-starts $starts.FullName
 ```
 
 Keep the [attended room session](08-observations.md#room-capture-and-independent-replay) separate from the automatic login-screen tests. After shutdown the launcher calls the same analysis available through `room_capture.py --analyse <private-session-folder>`.
+
+For the first attended series use `python -B "$proof/room_study.py" $session` and `python -B "$proof/room_lighting.py" $session` with the private session folder. The latter requires the old joint trace. For a full-avatar session, `python -B "$proof/whole_report.py" "$session/packets/whole.bin" "$session/whole"` regenerates the private per-display report and maps without replaying geometry.
+
+The [upload comparison](evidence/room-uploads.json) reads the original and shared replays of the first series. The [walk summary](evidence/whole-avatar.json) uses the later full-avatar session. The last command draws a private map of the widest same-pose difference and both time series. It needs Segoe UI or DejaVu Sans. No owner sign-in is required for these checks.
+
+```powershell
+python -B "$proof/room_study.py" --uploads
+$walk = 'reports/llrender/observations/20261218-183044-room'
+python -B "$proof/whole_events.py" $walk
+python -B "$proof/whole_study.py" $walk
+python -B "$proof/whole_plot.py" $walk
+```
 
 ## Future paired capture
 

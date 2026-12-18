@@ -49,6 +49,7 @@
 #include "llviewerregion.h"
 #include "lldrawpoolwater.h"
 #include "llspatialpartition.h"
+#include "render_extract/whole_avatar.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "gltfscenemanager.h"
@@ -1302,7 +1303,12 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
 
                     params.mVertexBuffer->setBuffer();
-                    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+                    // Measure the actual colour pass. Exclude stochastic
+                    // depth, transmittance, DoF and glow-only redraws.
+                    const bool measure = !depth_only && !alpha_only_pass && render_extract::wholeOwned(params);
+                    render_extract::wholeDraw(measure, [&] {
+                        params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+                    });
                     stop_glerror();
 
                     if (reset_minimum_alpha)

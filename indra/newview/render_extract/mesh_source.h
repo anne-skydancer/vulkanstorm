@@ -168,7 +168,7 @@ inline bool copyFace(const LLVolumeFace& source, bool rigged, MeshPart& part)
 
 // Display thread only, after the main scene draw. No live references leave
 // this function. Off-camera geometry need not have a GL vertex buffer.
-inline void captureVolume(LLVOVolume& volume, MeshObject& dest, MeshBudget& budget)
+inline void captureVolume(LLVOVolume& volume, MeshObject& dest, MeshBudget& budget, MeshStreams& streams)
 {
     const auto* drawable = volume.mDrawable.get();
     const auto* source = volume.getVolume();
@@ -240,17 +240,15 @@ inline void captureVolume(LLVOVolume& volume, MeshObject& dest, MeshBudget& budg
             dest.issues |= MeshInvalid;
             continue;
         }
-        if (!budget.take(f.mNumVertices, f.mNumIndices, palette.size()))
-        {
-            dest.issues |= MeshLimit;
-            return;
-        }
         MeshPart part;
         part.face = static_cast<Word>(i);
         part.palette = palette;
-        if (!mesh_source::copyFace(f, rigged, part))
+        const Word issue=streams.admit(budget,part,&f,rigged,f.mNumVertices,f.mNumIndices,
+                                      [&] {return mesh_source::copyFace(f,rigged,part);});
+        if (issue)
         {
-            dest.issues |= MeshInvalid;
+            dest.issues |= issue;
+            if (issue==MeshLimit) return;
             continue;
         }
         dest.parts.push_back(std::move(part));

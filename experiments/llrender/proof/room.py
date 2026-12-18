@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""M1GM v1/v2. A geometry record is useful only with its own immutable M1SP sample."""
+"""M1GM v1–3. A geometry record is useful only with its own immutable M1SP sample."""
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -169,7 +169,7 @@ def floats(a):
     require(np.isfinite(a).all() and not np.any(a.view('<u4')==0x80000000),'noncanonical mesh float')
 
 
-def read_mesh(r,scene,details,textures):
+def read_mesh(r,scene,details,textures,streams,limits):
     slot,gen,parent,pgen,kind,issues = r.read('6I')
     obj = scene.items.get(slot)
     require(obj and obj.key==(slot,gen) and not issues & ~63,'wrong mesh owner or flags')
@@ -203,12 +203,23 @@ def read_mesh(r,scene,details,textures):
         require(face not in seen and 0<n<=1048576 and 0<ni<=6291456 and ni%3==0 and 0<nm<=4096,
                 'invalid mesh dimensions or duplicate face')
         seen.add(face)
-        vertex_data = r.take(n*64)
-        vertices = np.frombuffer(vertex_data,VERTEX)
-        packed = np.frombuffer(vertex_data,'<f4').reshape(n,16)
-        floats(packed[:,:8])
-        floats(packed[:,12:])
-        indices = np.frombuffer(r.take(ni*4),'<u4')
+        limits[0] -= n*64+ni*4
+        require(limits[0]>=0,'excessive expanded geometry')
+        number = r.read('I')[0] if streams is not None else 0
+        if streams is not None:
+            require(1<=number<=len(streams)+1,'invalid geometry reference')
+        if number and number<=len(streams):
+            vertices,indices = streams[number-1]
+            require((n,ni)==(len(vertices),len(indices)),'mismatched geometry reference')
+        else:
+            vertex_data = r.take(n*64)
+            vertices = np.frombuffer(vertex_data,VERTEX)
+            packed = np.frombuffer(vertex_data,'<f4').reshape(n,16)
+            floats(packed[:,:8])
+            floats(packed[:,12:])
+            indices = np.frombuffer(r.take(ni*4),'<u4')
+            if number:
+                streams.append((vertices,indices))
         palette = np.frombuffer(r.take(nm*64),'<f4').reshape(-1,4,4).transpose(0,2,1)
         floats(palette)
         require(np.all(palette[:,3,:]==[0,0,0,1]),'non-affine matrix')
@@ -216,7 +227,7 @@ def read_mesh(r,scene,details,textures):
         weights = vertices['weights']
         require(np.all(weights>=0) and np.all(abs(weights.sum(1,dtype=float)-1)<=1.e-5),'bad weights')
         shape.update(struct.pack('<4I',face,n,ni,nm))
-        shape.update(vertex_data)
+        shape.update(vertices)
         shape.update(indices)
         pose.update(palette.transpose(0,2,1))
         if kind==BODY:
@@ -248,25 +259,27 @@ def unpack(census,payload):
     scene = decode(census,details=details)
     r = Cursor(payload)
     magic,version,tick,length,crc,count = r.read('4s5I')
-    require(magic==b'M1GM' and version in (1,2) and tick==scene.tick and length==len(census)
+    require(magic==b'M1GM' and version in (1,2,3) and tick==scene.tick and length==len(census)
             and zlib.crc32(census)==crc and count<=len(scene.items),'geometry/census mismatch')
     textures = {}
-    if version==2:
+    if version>=2:
         layers, = r.read('I')
-        require(0<layers<=1024,'invalid texture count')
+        require(layers<=1024 and (version==3 or layers),'invalid texture count')
         for _ in range(layers):
             block = r.take(4+64*64*4)
             token, = struct.unpack_from('<I',block)
             require(token and token not in textures and zlib.crc32(block)==r.read('I')[0],
                     'invalid texture record')
             textures[token] = (np.frombuffer(block[4:],'u1').reshape(64,64,4),sha256(block).digest())
+    streams = [] if version==3 else None
+    limits = [2<<30]  # 1.5 GiB expanded volume streams plus inline body data
     meshes = {}
     last = 0
     for _ in range(count):
         size,crc = r.read('2I')
         record = r.take(size)
         require(zlib.crc32(record)==crc,'mesh checksum')
-        slot,mesh = read_mesh(Cursor(record),scene,details,textures)
+        slot,mesh = read_mesh(Cursor(record),scene,details,textures,streams,limits)
         require(slot>last,'duplicate or unordered payload')
         last = slot
         meshes[slot] = mesh

@@ -71,7 +71,7 @@ def replay(folder,output,*,width=1280,height=800,sample=None,views=(0.,),pitch=0
                 rec['stage_ms'] = gpu.repose([p.palette for p in frame.parts],
                                              [p.center for p in frame.parts])
             else:
-                rec['stage_ms'] = gpu.prepare(frame.parts)
+                rec['stage_ms'] = gpu.prepare(frame.parts,share=True)
                 staged = layout
             rec['views'] = []
             for i,yaw in enumerate(views):

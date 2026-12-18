@@ -3,8 +3,11 @@
 
 // Values owned by the display sample. No borrowed geometry or viewer pointers.
 #include "scene.h"
+#include <cstring>
+#include <memory>
 #include <ostream>
 #include <set>
+#include <tuple>
 
 namespace render_extract
 {
@@ -20,12 +23,17 @@ struct Vertex
     std::array<Word,4> joints{};
     Real4 weights{1,0,0,0};
 };
-struct MeshPart
+struct MeshStream
 {
-    Word face = 0;
     std::vector<Vertex> vertices;
     std::vector<Word> indices;
+};
+struct MeshPart : MeshStream
+{
+    Word face = 0;
     std::vector<Matrix> palette;
+    std::shared_ptr<const MeshStream> shared;
+    const MeshStream& stream() const { return shared ? *shared : static_cast<const MeshStream&>(*this); }
 };
 enum MeshIssue : Word
 {
@@ -53,6 +61,65 @@ struct MeshBudget
     }
 };
 
+// One dictionary per admitted sample. A short signature only narrows the
+// search. Require identical bytes before sharing any geometry. Every draw
+// still pays for its own palette, including rigid and controller members.
+class MeshStreams
+{
+    using Signature = std::tuple<size_t,size_t,Word,Word,Word,Word>;
+    using Ref = std::shared_ptr<const MeshStream>;
+    std::multimap<Signature,Ref> known;
+    std::map<std::tuple<const void*,bool,size_t>,Ref> sources;
+    size_t expanded = 0;
+public:
+    template<typename Copy>
+    Word admit(MeshBudget& budget, MeshPart& part, const void* face, bool rigged,
+               size_t n, size_t ni, Copy copy)
+    {
+        static_assert(sizeof(Vertex)==64 && sizeof(Word)==4);
+        const auto nm = part.palette.size();
+        if (!n || !ni || n>1048576 || ni>6291456 || !nm || nm>4096) return MeshInvalid;
+        const size_t bytes=n*64+ni*4;
+        // Bound repeated work independently of the size of the dictionary.
+        if (expanded+bytes>(1536ull<<20) || budget.remaining<20+64*nm) return MeshLimit;
+        auto source=std::make_tuple(face,rigged,nm);
+        auto prior=sources.find(source);
+        if (prior!=sources.end())
+            part.shared=prior->second;
+        else
+        {
+            if (!copy() || part.vertices.size()!=n || part.indices.size()!=ni) return MeshInvalid;
+            const auto& v=part.vertices;
+            Signature sig{n,ni,std::bit_cast<Word>(v[0].position[0]),
+                          std::bit_cast<Word>(v[n/2].position[1]),
+                          std::bit_cast<Word>(v.back().position[2]),part.indices[ni/2]};
+            auto [begin,end]=known.equal_range(sig);
+            for (auto it=begin;it!=end;++it)
+            {
+                const auto& other=*it->second;
+                if (!std::memcmp(v.data(),other.vertices.data(),n*64) &&
+                    !std::memcmp(part.indices.data(),other.indices.data(),ni*4))
+                {
+                    part.shared=it->second;
+                    static_cast<MeshStream&>(part)=MeshStream{};
+                    break;
+                }
+            }
+            if (!part.shared)
+            {
+                if (bytes+20+64*nm>budget.remaining) return MeshLimit;
+                part.shared=std::make_shared<MeshStream>(std::move(static_cast<MeshStream&>(part)));
+                known.emplace(sig,part.shared);
+                budget.remaining-=bytes;
+            }
+            sources.emplace(source,part.shared);
+        }
+        budget.remaining-=20+64*nm;
+        expanded+=bytes;
+        return 0;
+    }
+};
+
 inline bool meshFinite(float x)
 {
     return (std::bit_cast<Word>(x)&0x7f800000u) != 0x7f800000u;
@@ -62,15 +129,16 @@ inline bool meshFinite(float x)
 // Test every referenced stream before trusting a bound for invalidation.
 inline bool validPart(const MeshPart& p, Real3& low, Real3& high)
 {
-    if (p.vertices.empty() || p.indices.empty() || p.indices.size()%3 || p.palette.empty())
+    const auto& data=p.stream();
+    if (data.vertices.empty() || data.indices.empty() || data.indices.size()%3 || p.palette.empty())
         return false;
-    for (auto index:p.indices) if (index>=p.vertices.size()) return false;
+    for (auto index:data.indices) if (index>=data.vertices.size()) return false;
     for (auto& m:p.palette)
     {
         for (auto x:m) if (!meshFinite(x)) return false;
         if (m[3]!=0 || m[7]!=0 || m[11]!=0 || m[15]!=1) return false;
     }
-    for (auto& v:p.vertices)
+    for (auto& v:data.vertices)
     {
         for (auto x:v.position) if (!meshFinite(x)) return false;
         for (auto x:v.normal) if (!meshFinite(x)) return false;
@@ -188,12 +256,19 @@ inline void writeMeshes(std::ostream& out, Word tick, const Bytes& census,
         out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
         if (!out) throw std::runtime_error("mesh output failed");
     };
+    // v3 stream indices follow first use in sorted output order. Address
+    // identity never crosses the wire. Body streams may still be inline.
+    bool dictionary=false;
+    for (const auto& m:objects)
+        for (const auto& p:m.parts)
+            if (p.shared) dictionary=true;
+    std::map<const MeshStream*,Word> ids;
     Encoder head;
-    head.fields(0x4d47314du,textures.empty()?1u:2u,tick);
+    head.fields(0x4d47314du,dictionary?3u:(textures.empty()?1u:2u),tick);
     head.count(census.size());
     head.put(meshCRC(census));
     head.count(objects.size());
-    if (!textures.empty())
+    if (dictionary || !textures.empty())
     {
         if (textures.size()>swatchLimit) throw std::length_error("base texture budget");
         head.count(textures.size());
@@ -218,12 +293,23 @@ inline void writeMeshes(std::ostream& out, Word tick, const Bytes& census,
         payload.count(m.parts.size());
         for (auto& p:m.parts)
         {
+            const auto& data=p.stream();
             payload.put(p.face);
-            payload.count(p.vertices.size());
-            payload.count(p.indices.size());
+            payload.count(data.vertices.size());
+            payload.count(data.indices.size());
             payload.count(p.palette.size());
-            for (auto& v:p.vertices) payload.fields(v.position,v.normal,v.uv,v.joints,v.weights);
-            for (auto index:p.indices) payload.put(index);
+            bool define=true;
+            if (dictionary)
+            {
+                auto [it,first]=ids.try_emplace(&data,static_cast<Word>(ids.size())+1u);
+                payload.put(it->second);
+                define=first;
+            }
+            if (define)
+            {
+                for (auto& v:data.vertices) payload.fields(v.position,v.normal,v.uv,v.joints,v.weights);
+                for (auto index:data.indices) payload.put(index);
+            }
             for (auto& matrix:p.palette) payload.put(matrix);
         }
         head.bytes.clear();

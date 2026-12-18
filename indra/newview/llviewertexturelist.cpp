@@ -51,6 +51,7 @@
 #include "lltexturefetch.h"
 #include "llviewercontrol.h"
 #include "llviewertexture.h"
+#include "render_extract/swatch_source.h"
 #include "llvoavatar.h" // <Vulkanstorm/> the worn rank (updateImageDecodePriority)
 #include "llviewermedia.h"
 #include "llviewernetwork.h"
@@ -1167,7 +1168,8 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
 
         if (!redundant_load)
         {
-           imagep->createTexture();
+            const bool uploaded = imagep->createTexture();
+            render_extract::observeSwatchUpload(*imagep, uploaded);
         }
 
         imagep->postCreateTexture();

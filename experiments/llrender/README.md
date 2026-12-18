@@ -69,7 +69,8 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | Can moving casters reuse pages safely? | [GPU page generation and timing](evidence/page-build.json), [allocation and pressure](evidence/page-updates.json), [motion and the original diagnostic](evidence/motion-cost.json) |
 | What survives real scene changes? | [Three M1 packet series](evidence/page-replay.json), [separate static and moving pages](evidence/page-split.json) |
 | Can we redraw a recorded pose? | [Geometry and skinning](evidence/room.json), [native volumes](evidence/room-native.json), [Slang](proof/room.slang), [offline viewer](proof/room_view.py), [60-body trial](evidence/room-bench.json) |
-| How do we collect a room? | [Capture procedure](08-observations.md#room-capture-and-independent-replay), [launcher](proof/room-capture.cmd), [startup checks](evidence/room-startup.json) |
+| How do we collect a room? | [Capture procedure](08-observations.md#room-capture-and-independent-replay), [launcher](proof/room-capture.cmd), [startup checks](evidence/room-stream-startup.json) |
+| How much of the avatar flashes? | [Walk results](08-observations.md#whole-avatar-walk), [visible area and projected back](08-observations.md#measuring-the-visible-avatar), [anonymous evidence](evidence/whole-avatar.json), [earlier timing evidence](evidence/room-lighting.json) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 
 Use the [migration plan](06-migration.md) to distinguish ongoing experiments from decisions about adopting their results.

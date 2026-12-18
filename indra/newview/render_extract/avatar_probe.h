@@ -9,6 +9,8 @@ namespace render_extract
 // Optional main-view capture only. The caller submits the real light exactly once.
 // A diagnostic replay always targets a private framebuffer.
 std::ostream* avatarTrace(unsigned& display) noexcept;
+std::ostream* wholeTrace(unsigned& display) noexcept;
+void finishWholeAvatar(unsigned texture);
 void beginAvatarLights(int width, int height, const float* view, unsigned texture);
 void endAvatarLights(unsigned texture);
 void drainAvatarLights();
