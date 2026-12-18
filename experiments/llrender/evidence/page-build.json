@@ -1,0 +1,312 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "subpixel_bits": 8,
+  "layered_supported": true,
+  "glsl_sha256": {
+    "pageVertex": "6ff93f001a4011bf0a1d30c6879d7c907378d3bf5421b38d3409df8bc6ec1582",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "layeredVertex": "bd1b0d19f112490bf8edf1009cd65d49340d39c7aee5a5dab51927d37b48d293",
+    "clearLayer": "6a690fa909fe04a926f29803ed5c81321d70d36740341c579c4a0da54bd06a6e",
+    "resetLayers": "8583a1397e2694f1f8177dbed91e19cc7d13e6d6aa12bd4f62765a8d3527b67d",
+    "collect": "4550cdc21e362e9c33701407ed35dfb27d2233cee1d1f04a0099437081963451",
+    "publish": "c53a7463cb6835f63939f496d9aadf3540e01911526ee4e82841163d18541c08",
+    "publishOpaque": "a9de3d474c1b885c9ffecdb8f66c23f77b0da3d40a7e6efb56c84216942b00a3",
+    "visibility": "3161c3ecb84a02541fcc1739d6c62b7d4369e91452e3b739ff461c8849c88b16"
+  },
+  "scope": "Synthetic one-light point-shadow test, 128x128 faces. No viewer or diagnostic readback in timings.",
+  "timing": "Median and p95. Three 24-step walks after warm-up. GL_TIME_ELAPSED excludes uploads. Host includes Python and driver time. Cached resolve holds first pose.",
+  "receiver_count": 262144,
+  "python_plan_ms_per_step": {
+    "exhaustive": 0.719881,
+    "dirty": 0.031671
+  },
+  "controls": {
+    "planes": {
+      "spherical_off_axis": 0.5,
+      "plane_off_axis": 1.0,
+      "tilted_receivers_per_level": 257,
+      "levels": 2,
+      "blocker_gap_mm": 5,
+      "grazing_flag": 16
+    },
+    "two_sheets": [
+      1.0,
+      0.6,
+      0.6,
+      0.12
+    ],
+    "reversed": [
+      1.0,
+      0.6,
+      0.6,
+      0.12
+    ],
+    "coplanar": [
+      1.0,
+      0.12,
+      0.12,
+      0.12
+    ],
+    "wall": [
+      1.0,
+      0.6,
+      0.6,
+      0.0
+    ],
+    "hidden_overflow": [
+      1.0,
+      0.6,
+      0.6,
+      0.0
+    ],
+    "opaque_only": [
+      1.0,
+      1.0,
+      1.0,
+      0.0
+    ],
+    "removed": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "fine_overflow": 1,
+    "both_overflow": 2,
+    "recovered": 0,
+    "leaf_shade_z1": [
+      0.0,
+      0.3,
+      0.6
+    ],
+    "leaf_shade_z3": [
+      0.0,
+      0.3,
+      0.6
+    ],
+    "scheduled": {
+      "physical_slots": 7,
+      "submitted": 53,
+      "recycled": 46,
+      "fine": 24,
+      "coarse": 24,
+      "missing": 2
+    },
+    "scheduled_wall": {
+      "physical_slots": 7,
+      "submitted": 53,
+      "recycled": 46,
+      "fine": 24,
+      "coarse": 24,
+      "missing": 2
+    }
+  },
+  "walk": {
+    "frames": 25,
+    "updated_after_warmup": 111,
+    "full_rebuild_pages": 720,
+    "roots": 33,
+    "min_pages": 3,
+    "max_pages": 6,
+    "faces": [
+      0,
+      4
+    ],
+    "peak_depth_error": 1.2702613825625597e-06,
+    "peak_axial_mm": 0.193236,
+    "snapped_coverage_changes": 11,
+    "max_sheet_codes": 1,
+    "stale_control": [
+      2,
+      2,
+      1,
+      0
+    ]
+  },
+  "core": {
+    "opaque_build": {
+      "pages_per_walk": 720,
+      "gl_ms": [
+        0.245424,
+        0.362997
+      ],
+      "python_prepare_upload_ms": [
+        0.0396,
+        0.074535
+      ],
+      "python_submit_ms": [
+        0.06205,
+        0.08943
+      ]
+    },
+    "full_build": {
+      "pages_per_walk": 720,
+      "gl_ms": [
+        0.277088,
+        0.422285
+      ],
+      "python_prepare_upload_ms": [
+        0.0413,
+        0.078225
+      ],
+      "python_submit_ms": [
+        0.0843,
+        0.124235
+      ]
+    },
+    "dirty_build": {
+      "pages_per_walk": 111,
+      "gl_ms": [
+        0.031408,
+        0.430694
+      ],
+      "python_prepare_upload_ms": [
+        0.063,
+        0.111945
+      ],
+      "python_submit_ms": [
+        0.01715,
+        0.02148
+      ]
+    },
+    "cached_resolve": {
+      "pages_per_walk": 0,
+      "gl_ms": [
+        0.06576,
+        0.06793
+      ],
+      "python_prepare_upload_ms": [
+        0.0003,
+        0.0005
+      ],
+      "python_submit_ms": [
+        0.0009,
+        0.001045
+      ]
+    },
+    "full_with_resolve": {
+      "pages_per_walk": 720,
+      "gl_ms": [
+        0.34448,
+        0.522872
+      ],
+      "python_prepare_upload_ms": [
+        0.06215,
+        0.07829
+      ],
+      "python_submit_ms": [
+        0.09205,
+        0.112555
+      ]
+    },
+    "dirty_with_resolve": {
+      "pages_per_walk": 111,
+      "gl_ms": [
+        0.098064,
+        0.347934
+      ],
+      "python_prepare_upload_ms": [
+        0.0728,
+        0.11986
+      ],
+      "python_submit_ms": [
+        0.01825,
+        0.02849
+      ]
+    }
+  },
+  "layered": {
+    "opaque_build": {
+      "pages_per_walk": 720,
+      "gl_ms": [
+        0.009008,
+        0.38944
+      ],
+      "python_prepare_upload_ms": [
+        0.03535,
+        0.064695
+      ],
+      "python_submit_ms": [
+        0.0042,
+        0.00685
+      ]
+    },
+    "full_build": {
+      "pages_per_walk": 720,
+      "gl_ms": [
+        0.018816,
+        0.318715
+      ],
+      "python_prepare_upload_ms": [
+        0.038,
+        0.04409
+      ],
+      "python_submit_ms": [
+        0.0058,
+        0.00656
+      ]
+    },
+    "dirty_build": {
+      "pages_per_walk": 111,
+      "gl_ms": [
+        0.016544,
+        0.505077
+      ],
+      "python_prepare_upload_ms": [
+        0.06215,
+        0.101195
+      ],
+      "python_submit_ms": [
+        0.0062,
+        0.0081
+      ]
+    },
+    "cached_resolve": {
+      "pages_per_walk": 0,
+      "gl_ms": [
+        0.0656,
+        0.067886
+      ],
+      "python_prepare_upload_ms": [
+        0.0004,
+        0.0006
+      ],
+      "python_submit_ms": [
+        0.0009,
+        0.001
+      ]
+    },
+    "full_with_resolve": {
+      "pages_per_walk": 720,
+      "gl_ms": [
+        0.084288,
+        0.093333
+      ],
+      "python_prepare_upload_ms": [
+        0.0384,
+        0.045215
+      ],
+      "python_submit_ms": [
+        0.0065,
+        0.00799
+      ]
+    },
+    "dirty_with_resolve": {
+      "pages_per_walk": 111,
+      "gl_ms": [
+        0.083488,
+        0.092923
+      ],
+      "python_prepare_upload_ms": [
+        0.0603,
+        0.075245
+      ],
+      "python_submit_ms": [
+        0.007,
+        0.007515
+      ]
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "scope": "One point source. Separate static and moving caster sets. GPU lookup only, median and p95 of 31 samples after five warmups at the same pose.",
+  "glsl_sha256": "6ac204890e829cc9a96bd87a0e3af8d0f4d3d528c59e5b740a7e8e4a3f428776",
+  "core": {
+    "static_pages": 10,
+    "static_rewrites": 0,
+    "overlay_updates": 111,
+    "walk_queries": 4825,
+    "grid_queries": 262144,
+    "exact_match": true,
+    "stale_flags": [
+      1,
+      1,
+      2,
+      2,
+      0
+    ],
+    "combined_ms": [
+      0.06368,
+      0.06501
+    ],
+    "split_ms": [
+      0.07747,
+      0.0789
+    ]
+  },
+  "layered": {
+    "static_pages": 10,
+    "static_rewrites": 0,
+    "overlay_updates": 111,
+    "walk_queries": 4825,
+    "grid_queries": 262144,
+    "exact_match": true,
+    "stale_flags": [
+      1,
+      1,
+      2,
+      2,
+      0
+    ],
+    "combined_ms": [
+      0.06374,
+      0.06501
+    ],
+    "split_ms": [
+      0.07718,
+      0.07931
+    ]
+  }
+}

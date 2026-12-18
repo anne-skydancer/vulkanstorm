@@ -1,0 +1,226 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Three closed M1SP v1 observations in capture order. Only the last transition per session is tested for page reuse. No raster or screen coverage implied.",
+  "split": "Base is fixed at sample 16 from previously stable known candidates. Sample 17 may retain base work only. Every other caster still requires a current overlay. Unknown coverage blocks final reuse.",
+  "sessions": [
+    {
+      "packet_series_sha256": "666e529992b112ab59861d074d9460abf5a15c44bef5d80b0549ef20476aa9f7",
+      "world_samples": 12,
+      "generic_resets": 12,
+      "point_resets": 1,
+      "sky_without_bounds": [
+        2
+      ],
+      "control_avatars_without_bounds": [
+        0
+      ],
+      "linked_to_controllers": 0,
+      "last_transition": {
+        "eligible_points": 216,
+        "changed_or_new": 101,
+        "potential_pages": 6480,
+        "global_reset": false,
+        "unique_changed_boxes": 3714,
+        "retained": 0,
+        "retained_roots": 0,
+        "boxes_enclosing_all_unchanged_lights": 2
+      },
+      "static_trials": [
+        {
+          "held_samples": 3,
+          "original_base": 4185,
+          "remaining_base": 4075,
+          "overlay": 13382,
+          "base_only": {
+            "eligible_points": 216,
+            "changed_or_new": 101,
+            "potential_pages": 6480,
+            "global_reset": false,
+            "unique_changed_boxes": 109,
+            "retained": 3095,
+            "retained_roots": 583,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        },
+        {
+          "held_samples": 5,
+          "original_base": 714,
+          "remaining_base": 706,
+          "overlay": 16751,
+          "base_only": {
+            "eligible_points": 216,
+            "changed_or_new": 101,
+            "potential_pages": 6480,
+            "global_reset": false,
+            "unique_changed_boxes": 8,
+            "retained": 3390,
+            "retained_roots": 672,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        },
+        {
+          "held_samples": 7,
+          "original_base": 282,
+          "remaining_base": 282,
+          "overlay": 17175,
+          "base_only": {
+            "eligible_points": 216,
+            "changed_or_new": 101,
+            "potential_pages": 6480,
+            "global_reset": false,
+            "unique_changed_boxes": 0,
+            "retained": 3450,
+            "retained_roots": 690,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        }
+      ]
+    },
+    {
+      "packet_series_sha256": "e726fa5e3578184385e019de0220253cb7af16b2f46b118cd6692e7a300bfe36",
+      "world_samples": 12,
+      "generic_resets": 12,
+      "point_resets": 1,
+      "sky_without_bounds": [
+        2
+      ],
+      "control_avatars_without_bounds": [
+        0
+      ],
+      "linked_to_controllers": 0,
+      "last_transition": {
+        "eligible_points": 145,
+        "changed_or_new": 79,
+        "potential_pages": 4350,
+        "global_reset": false,
+        "unique_changed_boxes": 3302,
+        "retained": 0,
+        "retained_roots": 0,
+        "boxes_enclosing_all_unchanged_lights": 1
+      },
+      "static_trials": [
+        {
+          "held_samples": 3,
+          "original_base": 3854,
+          "remaining_base": 3626,
+          "overlay": 13481,
+          "base_only": {
+            "eligible_points": 145,
+            "changed_or_new": 79,
+            "potential_pages": 4350,
+            "global_reset": false,
+            "unique_changed_boxes": 228,
+            "retained": 1538,
+            "retained_roots": 269,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        },
+        {
+          "held_samples": 5,
+          "original_base": 1084,
+          "remaining_base": 1079,
+          "overlay": 16028,
+          "base_only": {
+            "eligible_points": 145,
+            "changed_or_new": 79,
+            "potential_pages": 4350,
+            "global_reset": false,
+            "unique_changed_boxes": 5,
+            "retained": 1980,
+            "retained_roots": 396,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        },
+        {
+          "held_samples": 7,
+          "original_base": 191,
+          "remaining_base": 188,
+          "overlay": 16919,
+          "base_only": {
+            "eligible_points": 145,
+            "changed_or_new": 79,
+            "potential_pages": 4350,
+            "global_reset": false,
+            "unique_changed_boxes": 3,
+            "retained": 1980,
+            "retained_roots": 396,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        }
+      ]
+    },
+    {
+      "packet_series_sha256": "e981aff2dd52dba5804ccdcc0e2a4c6490cb62ea002a59783a438f61682eb35c",
+      "world_samples": 12,
+      "generic_resets": 12,
+      "point_resets": 12,
+      "sky_without_bounds": [
+        2
+      ],
+      "control_avatars_without_bounds": [
+        0,
+        4,
+        5
+      ],
+      "linked_to_controllers": 19,
+      "last_transition": {
+        "eligible_points": 66,
+        "changed_or_new": 14,
+        "potential_pages": 1980,
+        "global_reset": true,
+        "retained": 0,
+        "unbounded": 5
+      },
+      "static_trials": [
+        {
+          "held_samples": 3,
+          "original_base": 2910,
+          "remaining_base": 2797,
+          "overlay": 3789,
+          "base_only": {
+            "eligible_points": 66,
+            "changed_or_new": 14,
+            "potential_pages": 1980,
+            "global_reset": false,
+            "unique_changed_boxes": 113,
+            "retained": 1498,
+            "retained_roots": 293,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        },
+        {
+          "held_samples": 5,
+          "original_base": 1353,
+          "remaining_base": 1275,
+          "overlay": 5311,
+          "base_only": {
+            "eligible_points": 66,
+            "changed_or_new": 14,
+            "potential_pages": 1980,
+            "global_reset": false,
+            "unique_changed_boxes": 78,
+            "retained": 1505,
+            "retained_roots": 297,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        },
+        {
+          "held_samples": 7,
+          "original_base": 97,
+          "remaining_base": 96,
+          "overlay": 6490,
+          "base_only": {
+            "eligible_points": 66,
+            "changed_or_new": 14,
+            "potential_pages": 1980,
+            "global_reset": false,
+            "unique_changed_boxes": 1,
+            "retained": 1560,
+            "retained_roots": 312,
+            "boxes_enclosing_all_unchanged_lights": 0
+          }
+        }
+      ]
+    }
+  ]
+}

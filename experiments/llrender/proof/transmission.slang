@@ -8,6 +8,11 @@
 // of three signals overflow. Never consume a truncated stack. Store linear RGB
 // transmission and linear axial distance / f, in RGBA16 UNORM.
 [[vk::binding(6,0)]] Sampler2DArray<float4> sheets;
+#ifdef LOCAL_CASTER_REVISIONS
+// The producer publishes a page's stamp only with its completed data.
+// The receiver's independent requirements change as soon as a caster moves.
+[[vk::binding(7,0)]] StructuredBuffer<uint> requiredCaster;
+#endif
 
 uint sheetCount(uint word) { return (word >> 8) & 3; }
 bool usable(uint4 page, uint3 expected) {
@@ -21,14 +26,40 @@ float3 through(uint layer, uint2 xy, float distanceToReceiver) {
     return sheet.a * f < distanceToReceiver ? sheet.rgb : float3(1);
 }
 
-float3 sampleRay(float3 ray, float radius, uint table, uint3 expected, inout uint quality) {
+float3 sampleRay(float3 ray, float radius, uint table, uint3 expected,
+#ifdef LOCAL_CASTER_REVISIONS
+                 float4 surface,
+#endif
+                 inout uint quality) {
     uint face = faceOf(ray);
     float3 h = project(face, ray);
     float2 uv = saturate(0.5 * (h.xy / h.z + 1));
     uint2 xy = min(uint2(uv*(side*2)), side*2-1);
+#ifdef SPLIT_PAGES
+    // Both sets must supply the same ray at a common valid resolution.
+    uint4 page, stationary;
+    float width = side * 2;
+    if (!pairAt(table+4*face+xy.x/side+2*(xy.y/side),expected,page,stationary)) {
+        if (!pairAt(table+24+face,expected,page,stationary)) {
+            quality |= 2;
+            return float3(1);
+        }
+        width = side;
+        quality |= 1;
+        xy >>= 1;
+    }
+#else
     uint4 page = pages[table + 4*face + xy.x/side + 2*(xy.y/side)];
+#ifdef LOCAL_CASTER_REVISIONS
+    float width = side * 2;
+    expected.z = requiredCaster[table + 4*face + xy.x/side + 2*(xy.y/side)];
+#endif
     if (!usable(page, expected)) {
         page = pages[table + 24+face];
+#ifdef LOCAL_CASTER_REVISIONS
+        width = side;
+        expected.z = requiredCaster[table + 24+face];
+#endif
         if (!usable(page, expected)) {
             quality |= 2;
             return float3(1); // explicit missing sample, never a parity pass
@@ -36,10 +67,25 @@ float3 sampleRay(float3 ray, float radius, uint table, uint3 expected, inout uin
         quality |= 1;
         xy >>= 1;
     }
+#endif
+#ifndef SPLIT_PAGES
     uint physical = page.x & 255;
     uint count = sheetCount(page.x);
+#endif
+#ifdef LOCAL_CASTER_REVISIONS
+    float d = max(n, radius * h.z / length(ray) - 0.001);
+    // Intersect the actual stored texel's ray. Its centre may change
+    // across a cube edge or when falling back to a coarser page.
+    float3 storedRay = unproject(face,(float2(xy)+0.5)*(2.0/width)-1.0);
+    d = receiverDistance(surface,storedRay,d,quality);
+    xy %= side;
+#else
     xy %= side;
     float d = max(n, radius * h.z / length(ray) - 0.001);
+#endif
+#ifdef SPLIT_PAGES
+    return pageFactor(page,xy,d)*pageFactor(stationary,xy,d);
+#else
     float z = depths.Load(int4(xy, physical, 0));
     if (depthNumerator(d) / d < z) return float3(0);
     if (count == 0) return float3(1);
@@ -47,6 +93,7 @@ float3 sampleRay(float3 ray, float radius, uint table, uint3 expected, inout uin
     float3 transmission = through(first, xy, d);
     if (count == 2) transmission *= through(first+1, xy, d);
     return transmission;
+#endif
 }
 
 float3 resolveLight(Query q, uint table, out uint quality) {
@@ -61,6 +108,9 @@ float3 resolveLight(Query q, uint table, out uint quality) {
     float3 h = project(face, v);
     float2 centre = h.xy / h.z * float(side) - 0.5;
     float2 base = floor(centre);
+#ifdef LOCAL_CASTER_REVISIONS
+    float4 surface = surfaceAt(v,float2(q.position.w,asfloat(q.expected.w)));
+#endif
     float3 energy = float3(0);
     // The same 3x3 bilinear kernel as the opaque control. Accumulate
     // complete ray contributions. No product of independently blurred maps.
@@ -71,7 +121,11 @@ float3 resolveLight(Query q, uint table, out uint quality) {
             float weight = w.x * w.y;
             if (weight == 0) continue;
             float3 ray = unproject(face, (tap + 0.5) / float(side));
-            energy += weight * sampleRay(ray, radius, table, q.expected.xyz, quality);
+            energy += weight * sampleRay(ray, radius, table, q.expected.xyz,
+#ifdef LOCAL_CASTER_REVISIONS
+                                         surface,
+#endif
+                                         quality);
         }
     }
     return energy / 9.0;

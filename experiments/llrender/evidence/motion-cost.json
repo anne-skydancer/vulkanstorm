@@ -1,0 +1,313 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Original diagnostic, complete closed session, projector candidates only.",
+  "coverage": {
+    "displays": 31166,
+    "diagnostic_displays": 31164,
+    "timed": 31163,
+    "omitted_terminal": 1
+  },
+  "motion": {
+    "window_ms": 250,
+    "accepted_ms": [
+      150,
+      350
+    ],
+    "minimum_common_projectors": 3,
+    "fast_two_or_more_ranges_m_s": 0.3,
+    "quiet_all_common_ranges_m_s": 0.02,
+    "sensitivity": [
+      {
+        "window_ms": 150,
+        "fast": 524,
+        "fast_without_reads": 0,
+        "unknown": 256
+      },
+      {
+        "window_ms": 250,
+        "fast": 537,
+        "fast_without_reads": 0,
+        "unknown": 83
+      },
+      {
+        "window_ms": 500,
+        "fast": 568,
+        "fast_without_reads": 0,
+        "unknown": 8
+      }
+    ]
+  },
+  "cadence": {
+    "original_reads": {
+      "all": {
+        "displays": 19227,
+        "elapsed_s": 2809.4545,
+        "start_interval_ms_median_p95": [
+          145.5804,
+          173.2281
+        ],
+        "above_40ms": 19227,
+        "exact_held_view": 16810,
+        "eye_above_1m_s": 1688,
+        "stable_projector_selection_over_proxy": 17927,
+        "private_face_replays": 101554,
+        "own_updates_median_p95": [
+          7,
+          14.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.181,
+          0.3281
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      },
+      "fast": {
+        "displays": 537,
+        "elapsed_s": 82.5531,
+        "start_interval_ms_median_p95": [
+          162.5564,
+          201.0563
+        ],
+        "above_40ms": 537,
+        "exact_held_view": 1,
+        "eye_above_1m_s": 485,
+        "stable_projector_selection_over_proxy": 275,
+        "private_face_replays": 4297,
+        "own_updates_median_p95": [
+          14,
+          21.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.3312,
+          0.4806
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      },
+      "quiet": {
+        "displays": 15424,
+        "elapsed_s": 2228.563,
+        "start_interval_ms_median_p95": [
+          145.4891,
+          168.2839
+        ],
+        "above_40ms": 15424,
+        "exact_held_view": 14180,
+        "eye_above_1m_s": 865,
+        "stable_projector_selection_over_proxy": 14746,
+        "private_face_replays": 79153,
+        "own_updates_median_p95": [
+          7.0,
+          13.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.18,
+          0.3014
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      },
+      "intermediate": {
+        "displays": 3184,
+        "elapsed_s": 463.5576,
+        "start_interval_ms_median_p95": [
+          145.712,
+          173.3225
+        ],
+        "above_40ms": 3184,
+        "exact_held_view": 2548,
+        "eye_above_1m_s": 338,
+        "stable_projector_selection_over_proxy": 2906,
+        "private_face_replays": 17670,
+        "own_updates_median_p95": [
+          7.0,
+          14.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.1819,
+          0.3438
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      },
+      "unknown": {
+        "displays": 82,
+        "elapsed_s": 34.7808,
+        "start_interval_ms_median_p95": [
+          494.5707,
+          678.2197
+        ],
+        "above_40ms": 82,
+        "exact_held_view": 81,
+        "eye_above_1m_s": 0,
+        "stable_projector_selection_over_proxy": 0,
+        "private_face_replays": 434,
+        "own_updates_median_p95": [
+          7.0,
+          10.8
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.2005,
+          0.2674
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      }
+    },
+    "without_reads": {
+      "all": {
+        "displays": 11936,
+        "elapsed_s": 169.9369,
+        "start_interval_ms_median_p95": [
+          14.2215,
+          17.7012
+        ],
+        "above_40ms": 5,
+        "exact_held_view": 1748,
+        "eye_above_1m_s": 6709,
+        "stable_projector_selection_over_proxy": 6714,
+        "private_face_replays": 80004,
+        "own_updates_median_p95": [
+          11.0,
+          17.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.2899,
+          0.4738
+        ],
+        "elapsed_at_least_cap": 543,
+        "stale_candidates": 4095
+      },
+      "fast": {
+        "displays": 0
+      },
+      "quiet": {
+        "displays": 9794,
+        "elapsed_s": 140.7916,
+        "start_interval_ms_median_p95": [
+          14.4139,
+          17.7925
+        ],
+        "above_40ms": 4,
+        "exact_held_view": 1514,
+        "eye_above_1m_s": 5372,
+        "stable_projector_selection_over_proxy": 5561,
+        "private_face_replays": 66818,
+        "own_updates_median_p95": [
+          12.0,
+          17.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.2936,
+          9.5109
+        ],
+        "elapsed_at_least_cap": 543,
+        "stale_candidates": 4095
+      },
+      "intermediate": {
+        "displays": 2141,
+        "elapsed_s": 28.7656,
+        "start_interval_ms_median_p95": [
+          13.1747,
+          17.3764
+        ],
+        "above_40ms": 0,
+        "exact_held_view": 233,
+        "eye_above_1m_s": 1337,
+        "stable_projector_selection_over_proxy": 1153,
+        "private_face_replays": 13186,
+        "own_updates_median_p95": [
+          11,
+          18.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.2589,
+          0.4008
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      },
+      "unknown": {
+        "displays": 1,
+        "elapsed_s": 0.3796,
+        "start_interval_ms_median_p95": [
+          379.6342,
+          379.6342
+        ],
+        "above_40ms": 1,
+        "exact_held_view": 1,
+        "eye_above_1m_s": 0,
+        "stable_projector_selection_over_proxy": 0,
+        "private_face_replays": 0,
+        "own_updates_median_p95": [
+          0,
+          0.0
+        ],
+        "own_elapsed_ms_median_p95": [
+          0.0,
+          0.0
+        ],
+        "elapsed_at_least_cap": 0,
+        "stale_candidates": 0
+      }
+    }
+  },
+  "scheduler": {
+    "allowance_ms": 4.5,
+    "tile_cap": 24,
+    "reached_tile_cap": 14,
+    "elapsed_at_least_cap": {
+      "displays": 543,
+      "one_update": 542,
+      "dynamic_cap_skips": 2057,
+      "pending_static_displays": 534,
+      "stale_by_cause": {
+        "frustum": 25,
+        "static_wait": 2524,
+        "time": 1446
+      },
+      "stale_displays": 543,
+      "own_elapsed_ms_median_p95": [
+        12.229,
+        14.9427
+      ]
+    },
+    "with_dynamic_skips": {
+      "displays": 303,
+      "one_update": 302,
+      "dynamic_cap_skips": 2057,
+      "pending_static_displays": 294,
+      "stale_by_cause": {
+        "frustum": 25,
+        "static_wait": 753,
+        "time": 1446
+      },
+      "stale_displays": 303,
+      "own_elapsed_ms_median_p95": [
+        12.9359,
+        15.3817
+      ]
+    },
+    "without_dynamic_skips": {
+      "displays": 240,
+      "one_update": 240,
+      "dynamic_cap_skips": 0,
+      "pending_static_displays": 240,
+      "stale_by_cause": {
+        "static_wait": 1771
+      },
+      "stale_displays": 240,
+      "own_elapsed_ms_median_p95": [
+        11.2225,
+        13.355
+      ]
+    }
+  },
+  "limits": [
+    "Chest-to-projector range changes proxy motion. Lamp motion, animation and geometry can affect them. Quiet does not prove a stationary avatar.",
+    "Eye speed uses consecutive camera positions. Exact held view requires identical matrices, origin and surface size.",
+    "Intervals run from one main cull start to the next. Both groups include private caster replays. Neither is clean viewer timing.",
+    "Own elapsed includes CPU and driver waits. The recorded dynamic skip count excludes static work left pending. Stale candidates are not measured lighting errors."
+  ]
+}

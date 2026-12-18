@@ -1,0 +1,215 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "seed": 81788,
+  "frames_after_warmup": 24,
+  "scope": "Synthetic point lights and slab receivers. One work unit per clear and per caster. No device timings or frame-rate prediction.",
+  "counters": "Two demanded fine pages per light. Cap skips count deferred page jobs. Missing counts unshadowed receivers with no admitted root set. Waits are consecutive displays.",
+  "lifecycle": {
+    "old_and_new_invalidated": true,
+    "unrelated_page_retained": true,
+    "first_job_cost": 3,
+    "submitted_with_budget_2": 0,
+    "coarse_with_budget_3": 1,
+    "rejected": [
+      "old pose",
+      "mixed tint revision",
+      "unfenced allocation",
+      "late owner",
+      "duplicate"
+    ]
+  },
+  "walk": {
+    "held": {
+      "lights": 12,
+      "page_cap": 24,
+      "work_cap": 72,
+      "capacity": 120,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 0,
+        "coarse": 0,
+        "fine": 576,
+        "missing": 0,
+        "retired": 0,
+        "storage_skips": 0,
+        "submitted": 0,
+        "work": 0
+      },
+      "maxima": {
+        "fine_wait": 0,
+        "root_wait": 0,
+        "submitted": 0,
+        "work": 0
+      },
+      "min_served_displays": 24
+    },
+    "moving": {
+      "lights": 12,
+      "page_cap": 24,
+      "work_cap": 72,
+      "capacity": 120,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 288,
+        "coarse": 288,
+        "fine": 288,
+        "missing": 0,
+        "retired": 588,
+        "storage_skips": 0,
+        "submitted": 576,
+        "work": 1728
+      },
+      "maxima": {
+        "fine_wait": 1,
+        "root_wait": 0,
+        "submitted": 24,
+        "work": 72
+      },
+      "min_served_displays": 24
+    },
+    "late_pinning_control": {
+      "lights": 12,
+      "page_cap": 24,
+      "work_cap": 72,
+      "capacity": 120,
+      "prepin_roots": false,
+      "totals": {
+        "cap_skips": 535,
+        "coarse": 472,
+        "fine": 72,
+        "missing": 32,
+        "retired": 366,
+        "storage_skips": 0,
+        "submitted": 576,
+        "work": 1264
+      },
+      "maxima": {
+        "fine_wait": 10,
+        "root_wait": 1,
+        "submitted": 24,
+        "work": 72
+      },
+      "min_served_displays": 21
+    },
+    "work_limited": {
+      "lights": 12,
+      "page_cap": 24,
+      "work_cap": 54,
+      "capacity": 120,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 432,
+        "coarse": 432,
+        "fine": 144,
+        "missing": 0,
+        "retired": 450,
+        "storage_skips": 0,
+        "submitted": 432,
+        "work": 1296
+      },
+      "maxima": {
+        "fine_wait": 3,
+        "root_wait": 0,
+        "submitted": 18,
+        "work": 54
+      },
+      "min_served_displays": 24
+    },
+    "wall": {
+      "lights": 12,
+      "page_cap": 24,
+      "work_cap": 96,
+      "capacity": 120,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 288,
+        "coarse": 288,
+        "fine": 288,
+        "missing": 0,
+        "retired": 588,
+        "storage_skips": 0,
+        "submitted": 576,
+        "work": 2304
+      },
+      "maxima": {
+        "fine_wait": 1,
+        "root_wait": 0,
+        "submitted": 24,
+        "work": 96
+      },
+      "min_served_displays": 24
+    },
+    "root_pressure": {
+      "lights": 36,
+      "page_cap": 24,
+      "work_cap": 72,
+      "capacity": 360,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 1440,
+        "coarse": 1152,
+        "fine": 0,
+        "missing": 576,
+        "retired": 660,
+        "storage_skips": 0,
+        "submitted": 576,
+        "work": 1728
+      },
+      "maxima": {
+        "fine_wait": 24,
+        "root_wait": 1,
+        "submitted": 24,
+        "work": 72
+      },
+      "min_served_displays": 13
+    },
+    "all_dirty": {
+      "lights": 6,
+      "page_cap": 12,
+      "work_cap": 72,
+      "capacity": 60,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 672,
+        "coarse": 96,
+        "fine": 0,
+        "missing": 192,
+        "retired": 324,
+        "storage_skips": 0,
+        "submitted": 288,
+        "work": 384
+      },
+      "maxima": {
+        "fine_wait": 24,
+        "root_wait": 2,
+        "submitted": 12,
+        "work": 16
+      },
+      "min_served_displays": 8
+    },
+    "storage_pressure": {
+      "lights": 3,
+      "page_cap": 24,
+      "work_cap": 72,
+      "capacity": 12,
+      "prepin_roots": true,
+      "totals": {
+        "cap_skips": 0,
+        "coarse": 96,
+        "fine": 0,
+        "missing": 48,
+        "retired": 48,
+        "storage_skips": 240,
+        "submitted": 168,
+        "work": 264
+      },
+      "maxima": {
+        "fine_wait": 24,
+        "root_wait": 1,
+        "submitted": 7,
+        "work": 11
+      },
+      "min_served_displays": 15
+    }
+  }
+}

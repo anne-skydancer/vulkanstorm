@@ -56,11 +56,20 @@ class Item:
     faces: int
     joints: int
     uncertain: bool
+    render_type: int = 0
 
     @property
     def casts(self):
         # A conservative candidate set. A visibility stamp has no authority here.
         return bool(self.flags & ENABLED and not self.flags & (HIDDEN | HUD))
+
+    @property
+    def point_caster(self):
+        # M1SP v1 records the producer's draw-pool enum. SKY and WL_SKY
+        # have no local geometry. Preserve contradictory records and all
+        # unknown types conservatively, including control avatars.
+        sky = self.render_type in (1,3) and not self.flags & (ATTACHED|RIGGED|AVATAR|CONTROL|LIGHT)
+        return self.casts and not sky
 
     @property
     def lights(self):
@@ -102,7 +111,7 @@ def parse(r):
         require(slot > last and generation and visible < 2 and selected < 2, "invalid object key")
         last = slot
         start = r.at
-        flags, _, _, parent, pgen = r.get("2Ii2I")
+        flags, render_type, _, parent, pgen = r.get("2Ii2I")
         require(flags < 1 << 14 and bool(parent) == bool(pgen), "bad policy or parent")
         require(not flags & (PROJECTOR | ELIGIBLE) or flags & LIGHT, "invalid emitter")
         bounds = r.get("6f")
@@ -125,7 +134,7 @@ def parse(r):
             r.get("ii10f")
         key = (slot, generation)
         items[slot] = Item(key, flags, visible, selected, (parent, pgen), bounds, light_box,
-                           sha(data[start:r.at]), len(faces), len(joints), uncertain)
+                           sha(data[start:r.at]), len(faces), len(joints), uncertain, render_type)
     require(world or (not items and not views), "world records in a startup frame")
     for item in items.values():
         parent, gen = item.parent
@@ -140,7 +149,8 @@ def parse(r):
 
 class History:
     """One transaction per *complete* packet. Keep tombstones across empty frames."""
-    def __init__(self):
+    def __init__(self, *, point_shadows=False):
+        self.point_shadows = point_shadows
         self.tick, self.origin = 0, None
         self.items, self.generation, self.version = {}, {}, {}
 
@@ -172,7 +182,7 @@ class History:
                 e = state.get(slot)
                 if not e:
                     continue
-                if e.casts:
+                if (e.point_caster if self.point_shadows else e.casts):
                     invalidate_all |= bool(e.flags & UNKNOWN)
                     events.append((direction, "caster", e.key, origin, e.box))
                 if e.lights:

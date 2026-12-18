@@ -10,6 +10,7 @@ import re
 import runpy
 import subprocess
 import tempfile
+from unittest.mock import patch
 
 import numpy as np
 
@@ -30,7 +31,7 @@ STACKS = {
 }
 
 
-def build(tmp, name, entry, slots, stage='comp'):
+def build(tmp, name, entry, slots, stage='comp', extensions=()):
     def run(*cmd):
         return subprocess.check_output(cmd, cwd=tmp, text=True)
     glsl = 'test.'+stage
@@ -39,7 +40,9 @@ def build(tmp, name, entry, slots, stage='comp'):
         run('slangc', HERE/name, '-entry', entry, '-target', target, '-profile', profile,
             '-line-directive-mode', 'none', *flags, '-o', file)
     src = (tmp/glsl).read_text()
-    check(src.startswith('#version 460\n') and '#extension' not in src, 'GL baseline')
+    required = re.findall(r'^#extension.*$',src,re.MULTILINE)
+    check(src.startswith('#version 460\n') and required == [
+        '#extension '+ext+' : require' for ext in extensions], 'GL requirements',entry,required)
     check(sorted(map(int,re.findall(r'\bbinding\s*=\s*(\d+)',src))) == slots, 'GL bindings')
     run('glslangValidator','-S',stage,glsl)
     run('spirv-val','--target-env','vulkan1.2','test.spv')
@@ -136,11 +139,13 @@ def stream(points):
     return q
 
 class Device:
-    def __init__(self, src, baseline, pair):
-        ctx = runpy.run_path(str(REPO/'scripts/perf/gl_test_context.py'))
+    def __init__(self, *sources):
+        # The standalone WGL helper parses argv at module scope.
+        with patch('sys.argv', ['gl_test_context.py']):
+            ctx = runpy.run_path(str(REPO/'scripts/perf/gl_test_context.py'))
         fn, u, i, p, s = ctx['fn'],C.c_uint,C.c_int,C.c_void_p,C.c_ssize_t
         self.ctx = ctx
-        self.programs = [ctx['program']([(0x91B9,code)]) for code in (src,baseline,pair)]
+        self.programs = [ctx['program']([(0x91B9,code)]) for code in sources]
         bind = fn('glBindBufferBase', None,u,u,u)
         self.use = ctx['use']
         self.dispatch = fn('glDispatchCompute', None,u,u,u)
@@ -158,8 +163,11 @@ class Device:
         for buf,slot in zip(self.buffers,[2,4,5]):
             bind(0x90D2,slot,buf)
 
-    def inputs(self, points, lights=None, ranges=(FAR,FAR)):
+    def inputs(self, points, lights=None, ranges=(FAR,FAR), *, plane_xy=None):
         q = stream(points)
+        if plane_xy is not None:
+            check(lights is None,'conflicting query formats')
+            q.view(np.float32)[:,[3,7]] = plane_xy
         self.count = len(points)
         if lights is not None:
             check(self.count%2 == 0,'light pairs')

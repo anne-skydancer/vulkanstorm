@@ -119,7 +119,7 @@ The strict decoder initially rejected negative zero. The [recovery tool](proof/r
 
 At sample 17 the viewer had **24,019 objects, 93,010 faces, 63 avatar records, 46 impostors and 8,379 joints**. Of 520 emitters, 464 met the adapter's eligibility predicate, split into 204 ordinary points and 260 projectors. The nearby list contained 439 matches. Eligibility and a nearby stamp do not establish which lights contributed to a pixel. The sampled camera moved from about 12.58° downward to 61.02°, 31.52°, 52.87° and 31.97° toward the end. Three or four directional cull calls occurred in those later samples. Cull counts cannot identify a sampled cascade.
 
-**The old data requires a conservative reset on every world sample.** At sample 17, 17,440 objects had uncertain bounds, 17,302 of them attachments. Of the uncertain objects 17,146 were potential casters. The recorder had checked the geometry-built flag on the enclosing spatial bridge. Its outer bounds are published through spatial insertion. The revised adapter checks the child drawable's geometry readiness and requires a live indexed bridge with finite, ordered, nondegenerate extents. It preserves unknown coverage on failure. The effect on live counts awaits another run. This finding affects the new replay's reuse decision. The existing display does not consume that journal.
+**The old data requires a conservative reset on every world sample.** At sample 17, 17,440 objects had uncertain bounds, 17,302 of them attachments. Of the uncertain objects 17,146 were potential casters. The recorder had checked the geometry-built flag on the enclosing spatial bridge. Its outer bounds are published through spatial insertion. The revised adapter checks the child drawable's geometry readiness and requires a live indexed bridge with finite, ordered, nondegenerate extents. It preserves unknown coverage on failure. The [later captures](evidence/page-replay.json) show the remaining sky and controller cases in different sessions. They cannot isolate the effect of this change at matched scene state. The existing display does not consume that journal.
 
 ## Separate live cost sample
 
@@ -229,7 +229,19 @@ The nominal recording interval includes 9,451 main cull starts. The table measur
 
 With the viewer closed the [paired six-lamp replay](evidence/avatar-packed.json) took 104.681 ms with separate reads and 0.374 ms with packed reads. This isolates the observer cost. The moving-avatar target remains 25 fps minimum, preferably 30–35 fps, with in-world frame pacing still unqualified.
 
-The scheduler skipped work on 303 displays at its 4.5 ms allowance. On 302 of those it had drawn just one face. Median elapsed time for the capped group was 12.936 ms, including CPU and driver waits. The new scheduler needs separate asynchronous GPU timings, visibility-aware demand and a pre-submission work estimate. A cap checked only after a face cannot bound that face's cost.
+#### Motion and the update budget
+
+The [closed-session analysis](proof/motion_cost.py) pairs 31,163 diagnostic displays with the next main cull start. The final display has no successor. The [anonymous summary](evidence/motion-cost.json) separates camera motion from rapid changes in chest-to-projector distances. At least three lamps must be common to both endpoints of a 250 ms window, allowing 150–350 ms between samples. The rapid group requires two or more range changes of at least 0.30 m/s. In the quiet group all common ranges change by at most 0.02 m/s. Animation and lamp motion can change the ranges too.
+
+| Complete session | Intervals | Median ms | p95 ms | Over 40 ms |
+|---|---:|---:|---:|---:|
+| Rapid ranges with the original screen reads | 537 | 162.556 | 201.056 | 537 |
+| Rapid ranges without screen reads | 0 | — | — | — |
+| Quiet ranges without screen reads | 9,794 | 14.414 | 17.793 | 4 |
+
+Changing the window to 150 or 500 ms still yielded zero rapid intervals without reads. The eye moved faster than 1 m/s in 5,372 quiet intervals without reads. Camera movement therefore cannot supply the missing walking measurement. The 537 rapid intervals contained no stale candidate and no observed exhaustion of the own-avatar update allowance. The session cannot attribute a lighting defect to a missed update during that motion.
+
+**The dynamic skip counter missed part of the pressure.** The 4.5 ms allowance was reached on 543 displays. On 542 of them just one update had run. The dynamic skip counter identified 303 displays, of which 302 ran one update. The other 240 had static work waiting and accounted for 1,771 stale candidates, all without a usable lighting comparison. Elapsed time across the 543 displays had a median of 12.229 ms and p95 of 14.943 ms, including CPU and driver waits. Checking elapsed time after the first face cannot bound its cost. Reserve work before the draw, measure GPU time asynchronously and report static and dynamic backlogs separately.
 
 #### Projector edges and cube-face transitions
 
@@ -301,6 +313,74 @@ The coarse roots exceeded the initial exploratory limit of 0.16 mm. The recorded
 
 From the checkout root, run `python -B experiments/llrender/proof/projector_overlap.py` for the viewer comparison, `python -B experiments/llrender/proof/opacity_models.py` for the scalar storage models and `python -B experiments/llrender/proof/transmission_test.py` for the independent GPU experiment. The latter compiles Slang to GLSL 460 and executes it under OpenGL. It also validates SPIR-V 1.5 for Vulkan 1.2. The transmission and shade programs have yet to run on Vulkan. None of these commands starts the viewer.
 
+#### Moving casters and page updates
+
+The [GPU test](proof/page_build_test.py) now draws the opaque and transmitting geometry directly into virtual pages. The [measurements](evidence/page-build.json) cover one point light, six 128² faces and six 64² roots. Firestorm has no reference for this extension.
+
+* With a leaf covering half the filter and a 60% red transmission sheet at either 1 or 3 m, the distant receiver saw 0%, 30% and 60% across the edge. The leaf was at 2 m. The occluded half contributed zero in both orders. With separate 60% and 20% panes at 2 and 5 m, a wall at 4 m received 60% and blocked everything behind it. The two sheets together transmitted 12% without the wall. Reversing draw order and coincident sheet depths passed separate controls.
+* A third sheet that overflowed the fine page selected a valid root. Overflow at both levels reported a missing sample. The next valid draw restored full resolution. Sheets hidden by the opaque wall consumed no slots.
+* A bare wall at z = 4 m lit correctly at the centre but received only 50% at x = 0.75 m under the constant-radius calculation. Inward taps placed the receiver behind its own surface. The [plane comparison](proof/page_resolve.slang) restored 100%. All 257 positions on a tilted wall crossing the −X/+Z edge remained visible at each resolution. A blocker 5 mm in front blocked every position at both resolutions. The grazing control explicitly flagged the bounded fallback. This reproduces a fault of the experimental kernel. The source of the recorded avatar flicker remains unresolved.
+* A moving silhouette with an offset transmitting attachment crossed a page boundary and the +Z/+X face boundary, then disappeared. Including the starting pose, 25 poses × 193 queries agreed exactly with a complete GPU redraw on both submission paths. Headers, depths and active sheet data matched after canonicalizing atomic slot order. The independent analytic comparison reproduced device edge snapping for 11 primitive samples. Peak axial error was 0.1933 mm or less and the maximum sheet error was one RGBA16 code. Stale fine and root stamps yielded an explicit miss, a late old completion stayed unavailable, and a fresh root then a fresh fine page restored coverage.
+
+#### What the three room captures invalidate
+
+The [packet replay](proof/page_replay.py) checks 12 world samples in each of two later floor sessions and the original avatar session. Each also includes five startup packets. The generic journal reset on all 36 world samples. Every one contained two sky objects with unknown bounds. Excluding only the two sky types from local point-shadow work reduced resets to one per floor session. The avatar session still reset on all 12 samples.
+
+Removing those resets **did not recover a single combined page** on the last transition of either floor session. Among changed caster bounds, two distinct boxes in the first session and one in the second each enclosed every unchanged point source. Conservative projection therefore touched all six faces of every remaining source. This is a property of the recorded bounds. It does not imply that the geometry fills those faces.
+
+The [static trial](evidence/page-replay.json) considers 30 potential pages per eligible point source at sample 17. Choose a base at sample 16 using only the preceding history. In the table, a caster must be unchanged for three consecutive samples including sample 16, have known coverage and material classification and be independent of avatar poses. Any later change or deletion evicts the old static footprint. The moving set must still supply all other casters. New and changed sources retain no pages.
+
+| Last transition | Eligible points | Potential pages | Combined retained | Static retained | Current overlay candidates |
+|---|---:|---:|---:|---:|---:|
+| First floor session | 216 | 6,480 | 0 | 3,095 | 13,382 |
+| Second floor session | 145 | 4,350 | 0 | 1,538 | 13,481 |
+| Avatar session | 66 | 1,980 | 0 | 1,498 | 3,789 |
+
+Five and seven held samples increased apparent reuse by shrinking the base. For example, the first session retained 3,450 pages with seven samples but held only 282 base objects, leaving 17,175 for the overlay. Choose the policy by total work and coverage. Page hits alone reward nearly empty pages. The snapshots cover initial loading and have no continuous deformation or mesh payload. These are potential page counts, independent of actual receiver demand and GPU timing.
+
+At the last avatar sample five animated mesh controllers still had unknown bounds. Nineteen objects were linked to them. The [viewer](../../indra/newview/llvoavatar.cpp) omits the control avatar's system body and uses its rigged volumes. M1SP v1 cannot certify complete current bounds for every volume in a linkset. The scheduler declines the combined shadow while such coverage is unknown. The static-only figure does not authorize sampling it alone.
+
+#### Static and moving geometry on the GPU
+
+In the [split test](proof/page_split_test.py) the scrim and wall live in ten static slots covering +X and +Z. Ten disjoint slots hold the moving silhouette and its transmitting attachment. Both sets must supply the same ray at a common valid resolution. The shader multiplies their contributions before filtering. The test removes fine or root validity independently in each set, including opposing failures where neither resolution is complete.
+
+On both GL paths, 4,825 moving queries and a separate grid of 262,144 receivers were bit-identical to the combined map. All ten static pages stayed byte-identical across 111 overlay updates. The [lookup timing](evidence/page-split.json) shows the cost. The core median rose from 0.06368 to 0.07747 ms for the grid. The layered submission gave 0.06374 and 0.07718 ms. The two sets add table and texture reads. Recovering that cost requires avoiding sufficient caster work. There is no measured net saving in the recorded rooms yet.
+
+#### Page budgets under motion
+
+The [scheduler and GL writer](proof/page_build_test.py) replayed a second movement with seven physical slots. Six held roots and the two demanded children competed for the last slot. In each scene 53 updates reused slots 46 times. The 50 receiver checks split into 24 fine, 24 coarse and two deliberately missing. A budget of two could not pay for the first job. Both receivers reported the miss on that display and recovered on the next. Every available sample retained the nearer shade with the moving receiver present. Repeating the test with a wall blocked every available sample.
+
+The separate [many-light model](evidence/page-updates.json) runs 24 displays after warm-up with two requested pages per lamp per display. A work unit represents a clear or a caster. These units do not estimate milliseconds.
+
+| Case | Fine | Root | Missing | Longest wait for fine detail, displays |
+|---|---:|---:|---:|---:|
+| 12 stationary lights and held pose | 576 | 0 | 0 | 0 |
+| Moving pose, 24 pages and 72 units, roots pinned late | 72 | 472 | 32 | 10 |
+| Same movement, current roots pinned before allocation | 288 | 288 | 0 | 1 |
+| Same movement, 54 units | 144 | 432 | 0 | 3 |
+| 36 lights, 24 pages and 72 units | 0 | 1,152 | 576 | 24 |
+| Six moving lights, 12 pages and 72 units | 0 | 96 | 192 | 24 |
+| Three lights, 12 physical slots | 0 | 96 | 48 | 24 |
+
+Pinning preserved the necessary roots before eviction could claim them. Severe overload still lost coverage for one or two consecutive displays and exhausted all refinement capacity for the duration. This is a visible failure mode. Root admission, fine quality and missed coverage need independent counters. A low update time cannot compensate for missing shadows.
+
+#### Page timings
+
+The GPU timer enclosed submission on an RTX 5070 Ti with driver 621.47. Entries are median / p95 milliseconds over three 24-step walks after warm-up. Receiver rows include 262,144 queries. The cached row holds the initial pose. Uploads and diagnostic readbacks are outside the GPU queries. Each timer is read only after the series.
+
+| GPU work | Core GL 4.6 | Optional layered draws |
+|---|---:|---:|
+| All pages, opaque only | 0.2454 / 0.3630 | 0.0090 / 0.3894 |
+| All pages with transmission | 0.2771 / 0.4223 | 0.0188 / 0.3187 |
+| Changed pages with transmission | 0.0314 / 0.4307 | 0.0165 / 0.5051 |
+| Cached receiver lookup | 0.0658 / 0.0679 | 0.0656 / 0.0679 |
+| All pages plus lookup | 0.3445 / 0.5229 | 0.0843 / 0.0933 |
+| Changed pages plus lookup | 0.0981 / 0.3479 | 0.0835 / 0.0929 |
+
+The 24 updates rebuilt 111 of 720 pages, including 33 roots. Grouping the old and new pose bounds and testing root faces before children reduced Python planning from 0.720 to 0.032 ms per step, with the same page set on each step. The larger envelope may retain extra pages for longer movements. Median core submission for drawing and lookup fell from 0.0921 to 0.0183 ms. Under layered draws the GPU medians were almost tied and Python preparation with uploads rose from 0.0384 to 0.0603 ms. Full layered draws are competitive for this tiny scene. Keep both paths until representative workloads establish a crossover.
+
+Individual build timers had long tails. The measurements include driver scheduling and possible queue starvation. Separate trials cannot be added or subtracted to predict a frame. The test omits viewer extraction, skinning, material textures, lighting and presentation. It cannot certify 25 fps while walking. The Slang stages executed as GLSL 460 and their SPIR-V validated for Vulkan 1.2. The new page shaders have not run on Vulkan.
+
 #### Attended comparison
 
 Use [avatar-capture.cmd](proof/avatar-capture.cmd) once. Sign in manually, wait for the room to load and keep the avatar fully visible from behind. Walk past the bar twice along the same route, pausing at each end. Close normally. No recording, key press in the console, settings change or second login is needed. The launcher checks both binaries, all sixteen corrected vertex shaders and the stochastic lookup. A fresh private profile disables automatic login and credential saving. The existing M1 capture ceiling is 32,768 main displays.
@@ -327,7 +407,7 @@ experiments\llrender\proof\avatar-capture.cmd --check-only
 
 The [native fixture](proof/extract_test.cpp) and [cross-language tests](proof/extract_test.py) exercise ten samples at 1, 2, 4 and 8 jobs. They cover unstable input ordering, ordered UI, alpha and joint edits, light changes, off-camera motion, hidden and deleted objects, slot reuse, stale tickets, gaps, rebase, missing bounds and malformed packets. Both recorded viewer starts independently reproduced five identical packet hashes, with 16 widget submissions in the first sample and 73 in each later sample. These startup packets contain no world objects.
 
-The five-frame native trace fixture separates a rebase from a held view and distinguishes reordered lamps, changed radius, tile redraw and relocation. In the fixed synthetic scene, the observed pitch sequence followed by two held displays retains all 126 point-shadow pages, including one in-flight update. The latest viewer reproduced the five startup packets. Its in-world frame stream and revised bridge handling remain unqualified.
+The five-frame native trace fixture separates a rebase from a held view and distinguishes reordered lamps, changed radius, tile redraw and relocation. In the fixed synthetic scene, the observed pitch sequence followed by two held displays retains all 126 point-shadow pages, including one in-flight update. The later [room packet analysis](evidence/page-replay.json) covers the revised bounds producer. Coverage for animated mesh linksets and the packed avatar diagnostic still need in-world qualification.
 
 The Windows build is RelWithDebInfo with Tracy CPU/GPU, local on-demand capture, staged runtime, plugins, shaders and assets. No installer was generated. From the repository root on the provisioned Windows host, use these commands.
 

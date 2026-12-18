@@ -17,6 +17,7 @@ import contracts
 import floor
 import inventory
 import opacity_models
+import page_updates
 import parity
 import receiver
 import vectors
@@ -220,6 +221,7 @@ def main():
     passed = unittest.TextTestRunner(verbosity=2).run(suite)
     check(passed.wasSuccessful(),'models')
     opacity_models.verify()
+    page_updates.verify()
     if args.check_inventory:
         for name,value in inventory.inventory().items():
             check((BASE/'evidence'/name).read_text(encoding='utf-8')==value,'inventory drift',name)

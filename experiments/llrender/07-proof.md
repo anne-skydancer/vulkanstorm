@@ -98,7 +98,7 @@ These are isolated fixture costs. A reciprocal fps conversion would misrepresent
 
 ## Reproduce
 
-From the checkout root in PowerShell, the full run takes one command. It builds a native plan test and two standalone GPU fixtures. No saved credentials, profile, installer or admin step is needed.
+From the checkout root in PowerShell, the base run builds a native plan test and two standalone GPU fixtures. It also checks the deterministic many-light scheduling results. No saved credentials, profile, installer or admin step is needed.
 
 ```powershell
 python -B experiments/llrender/proof/run.py
@@ -106,7 +106,19 @@ python -B experiments/llrender/proof/run.py
 
 The runner requires Python 3.10+, MSVC x64 with Windows SDK, Khronos GL extension headers including KHR dependencies, and the Vulkan SDK with `slangc`, `glslangValidator`, `spirv-val` and `spirv-dis` on PATH. The GPU must support GL 4.6 core debug and Vulkan 1.2 compute with a host-coherent test allocation. The tested include root is `build-vc180-64\packages\include`. Override it with `RENDER_GL_INCLUDE` and the Visual Studio environment script with `RENDER_VCVARS` if necessary. Add `--check-inventory` to rescan the reference and development trees when the pinned Git objects and Firestorm tag are available. The [distribution check](01-oracle.md) independently verifies the signed package identity.
 
-The full run creates a fresh `.fixture-tmp\render46-*` directory and prints it. Default runs preserve the delivered evidence. `--record` explicitly replaces measurement and generated shader artifacts after success. Update the narrative if recording new measurements. The historical shader labels are included in the bundle and the runner never opens the user's logs. To run just the nine model and comparator tests on another host, use `python -B proof/run.py --models-only` from the experiment directory.
+The full run creates a fresh `.fixture-tmp\render46-*` directory and prints it. Default runs preserve the delivered evidence. `--record` explicitly replaces measurement and generated shader artifacts after success. Update the narrative if recording new measurements. The historical shader labels are included in the bundle and the runner never opens the user's logs. To run the models and comparator tests alone, use `python -B proof/run.py --models-only` from the experiment directory.
+
+The independent lamp and point-light extensions use NumPy and the repository's Windows WGL helper. All three commands compile Slang to GLSL 460 and SPIR-V, validate bindings and execute on GL. Both page tests run the core paths on every device and also exercise vertex-selected layers when supported.
+
+```powershell
+python -B experiments/llrender/proof/transmission_test.py
+python -B experiments/llrender/proof/page_build_test.py
+python -B experiments/llrender/proof/page_split_test.py
+```
+
+The [motion test](proof/page_build_test.py) separates attachment validation, receiver results and timing. It checks both against an analytic reference and against a complete redraw. `--record` on this script replaces [page-build.json](evidence/page-build.json) only after success. The [session analysis](proof/motion_cost.py) is separate. Its positional argument is the local folder containing the original closed four-site observation. It verifies the executable, shader identifiers and packet hashes before checking the anonymous summary. It requires the private recording and never runs as part of the portable tests.
+
+The [split test](proof/page_split_test.py) compares independent static and moving pages to the combined walk, rerunning the full-redraw checks before timing. The [room replay](proof/page_replay.py) requires three private packet directories in capture order, the two floor sessions followed by the avatar session. It checks all 51 packets including startup. Only aggregate values and digests belong in the repository.
 
 ## Future paired capture
 

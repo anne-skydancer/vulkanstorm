@@ -52,7 +52,7 @@ The [floor wedge](08-observations.md) reproduced with isolated Firestorm vertex 
 
 The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim more often in steeper views. It motivated a [separate GPU experiment](evidence/receiver.json). At a synthetic opening edge, camera reconstruction could change visibility by one third despite unchanged shadow depth. Fractional weighting reduced that variation to 0.0000051 with all fine pages resident.
 
-**Scope of the result.** The GPU proofs run independently. The viewer has an opt-in CPU recorder and still renders with its existing path. Twelve in-world scene packets have been replayed. The recordings come from different sessions. In-world confirmation of the floor correction, the rim and shadow-outline diagnoses, matched image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
+**Scope of the result.** The GPU proofs run independently. The viewer has an opt-in recorder and still renders with its existing path. The original twelve world samples and three later [packet series](evidence/page-replay.json) have been replayed. The recordings come from different sessions. In-world confirmation of the floor correction, the rim and shadow-outline diagnoses, matched image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
 
 ## Evidence map
 
@@ -66,6 +66,8 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | How stable is a fixed receiver? | [Camera reconstruction](proof/receiver.py), [weighted Slang](proof/weighted.slang), [generated GLSL](evidence/glsl/weighted.glsl), [results](evidence/receiver.json) |
 | Which results are reproducible? | [Runner](proof/run.py), [hashes and ABI](evidence/result.json), [five-process distributions](evidence/series.json), [strict capture comparator](proof/parity.py) |
 | How are new shadows judged? | [Depth representation comparison](evidence/opacity-models.json), [plant, curtain and internal bulb](evidence/transmission.json), [virtual page checks](05-point-shadows.md) |
+| Can moving casters reuse pages safely? | [GPU page generation and timing](evidence/page-build.json), [allocation and pressure](evidence/page-updates.json), [motion and the original diagnostic](evidence/motion-cost.json) |
+| What survives real scene changes? | [Three M1 packet series](evidence/page-replay.json), [separate static and moving pages](evidence/page-split.json) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 
 Use the [migration plan](06-migration.md) to distinguish ongoing experiments from decisions about adopting their results.
