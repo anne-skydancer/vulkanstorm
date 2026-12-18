@@ -1,0 +1,260 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "stage": "M1 synthetic visibility, independent of recorded pixels",
+  "gl": "4.6.0 NVIDIA 621.47 NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "slangc": "2026.17-25-gc7954ebd1",
+  "observed_filter": {
+    "sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+    "near_m": 0.05,
+    "far_m": 16,
+    "wall_m": 4,
+    "opaque_m": 2,
+    "sheet_m": 3,
+    "fill_scale": 0.375,
+    "units": "Linear visibility. Overshoot and with_fill are excess over the brighter plateau. Transmission input represents a depth-tested sheet.",
+    "edge": [
+      {
+        "tint": 0.0625,
+        "peak": 0.283224,
+        "overshoot": 0.220723,
+        "with_fill": 0.220723,
+        "max_error": 0.258168
+      },
+      {
+        "tint": 0.125,
+        "peak": 0.293122,
+        "overshoot": 0.16812,
+        "with_fill": 0.16812,
+        "max_error": 0.240956
+      },
+      {
+        "tint": 0.25,
+        "peak": 0.31789,
+        "overshoot": 0.067886,
+        "with_fill": 0.067886,
+        "max_error": 0.206533
+      },
+      {
+        "tint": 0.5,
+        "peak": 0.500008,
+        "overshoot": 0.0,
+        "with_fill": 0.0,
+        "max_error": 0.137687
+      },
+      {
+        "tint": 0.75,
+        "peak": 0.749996,
+        "overshoot": 0.0,
+        "with_fill": 0.0,
+        "max_error": 0.068846
+      }
+    ],
+    "wall_depth_tested": 0.6,
+    "wall_bypassed": 0.119997
+  },
+  "independent": {
+    "glsl_sha256": "a7ae3a3e41721816fd79b5871c72f82120cd441dbd5030bbb3216aa1fa2e1aa3",
+    "pair_glsl_sha256": "cd7c812de93b0cf1300723a634f6ef4601b6882fb2681344125a3e2f3f8fa3b0",
+    "targets": [
+      "glsl_460 executed",
+      "spirv_1_5 validated for Vulkan 1.2"
+    ],
+    "queries_per_case": 1117,
+    "cases": [
+      "clear",
+      "opaque",
+      "sheet",
+      "front",
+      "behind",
+      "folds",
+      "beyond",
+      "wall",
+      "between",
+      "pair"
+    ],
+    "fallback_cases": [
+      "owner",
+      "light",
+      "caster",
+      "overflow",
+      "bad_address",
+      "missing"
+    ],
+    "max_dense_error": 3.815e-06,
+    "peak_rgb": [
+      0.1250019,
+      0.2500038,
+      0.7499962
+    ],
+    "two_projectors": {
+      "receivers": 769,
+      "max_sum_error": 0.0,
+      "missing_shade_status": 32,
+      "wall_different": 0,
+      "wall_status": 128,
+      "synthetic_ranges_m": [
+        12.0,
+        3.875
+      ],
+      "floor_max_error": 1.4901161193847656e-06,
+      "edge_samples": 97,
+      "area_excess": 0.0,
+      "combined_excess": 0.0,
+      "shade_variation": 0.0,
+      "gpu_queries": 262144,
+      "occupied_sheet_pages": 8
+    }
+  },
+  "gpu": {
+    "queries": 262144,
+    "warmups": 5,
+    "trials": 31,
+    "method": "GL_TIME_ELAPSED per dispatch, each row is one fresh process. Times include a shader storage barrier. The wall_only case rejects the second light by range. The two_projectors case deliberately overlaps both.",
+    "occupied_sheet_pages": {
+      "opaque": 0,
+      "behind": 18,
+      "pair": 48,
+      "sheet": 30,
+      "between": 60
+    },
+    "ms_median_p95": [
+      {
+        "weighted_opaque": [
+          0.03658,
+          0.03675
+        ],
+        "opaque": [
+          0.04198,
+          0.04213
+        ],
+        "behind": [
+          0.04749,
+          0.04899
+        ],
+        "pair": [
+          0.04845,
+          0.04968
+        ],
+        "sheet": [
+          0.05034,
+          0.05155
+        ],
+        "between": [
+          0.05197,
+          0.05251
+        ],
+        "wall_only": [
+          0.04646,
+          0.0468
+        ],
+        "two_projectors": [
+          0.09133,
+          0.09238
+        ]
+      },
+      {
+        "weighted_opaque": [
+          0.03677,
+          0.03704
+        ],
+        "opaque": [
+          0.04211,
+          0.04227
+        ],
+        "behind": [
+          0.04771,
+          0.04906
+        ],
+        "pair": [
+          0.0489,
+          0.05011
+        ],
+        "sheet": [
+          0.05088,
+          0.05211
+        ],
+        "between": [
+          0.05258,
+          0.05326
+        ],
+        "wall_only": [
+          0.04742,
+          0.04784
+        ],
+        "two_projectors": [
+          0.09226,
+          0.09339
+        ]
+      },
+      {
+        "weighted_opaque": [
+          0.0367,
+          0.03693
+        ],
+        "opaque": [
+          0.04202,
+          0.04237
+        ],
+        "behind": [
+          0.04774,
+          0.04906
+        ],
+        "pair": [
+          0.0487,
+          0.04995
+        ],
+        "sheet": [
+          0.05075,
+          0.05202
+        ],
+        "between": [
+          0.052,
+          0.05254
+        ],
+        "wall_only": [
+          0.04666,
+          0.04694
+        ],
+        "two_projectors": [
+          0.09152,
+          0.09398
+        ]
+      },
+      {
+        "weighted_opaque": [
+          0.03664,
+          0.03685
+        ],
+        "opaque": [
+          0.04202,
+          0.04222
+        ],
+        "behind": [
+          0.04752,
+          0.0489
+        ],
+        "pair": [
+          0.04848,
+          0.04968
+        ],
+        "sheet": [
+          0.05053,
+          0.05182
+        ],
+        "between": [
+          0.052,
+          0.05264
+        ],
+        "wall_only": [
+          0.04656,
+          0.04693
+        ],
+        "two_projectors": [
+          0.09142,
+          0.09277
+        ]
+      }
+    ]
+  },
+  "limits": "Synthetic prebuilt maps, small working set, no scene extraction, page production, real material or light selection, tone mapping or presentation. No in-world attribution."
+}

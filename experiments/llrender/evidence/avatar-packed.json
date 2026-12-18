@@ -174,12 +174,36 @@
       [6, 191.698, 199.623, 0.3986, 0.4635],
       [10, 299.777, 315.246, 0.7545, 0.8692]
     ],
+    "paired_after_viewer_exit": [
+      [1, 26.8851, 29.0132, 0.1048, 0.1749],
+      [6, 104.681, 107.98, 0.3736, 0.4597],
+      [10, 166.831, 170.313, 0.5873, 0.6288]
+    ],
     "ring_slots": 4,
     "sequence_test_displays": 16,
     "verified_variant_sites": 1920,
     "shadow_control_frames": 192,
     "gl_errors": 0,
-    "limits": "Synthetic planar inputs. Times include completion. Another viewer was open. No world geometry, main renderer cost or presentation intervals."
+    "limits": "Synthetic planar inputs. Times include completion. Another viewer was open for the first series. No world geometry, main renderer cost or presentation intervals."
+  },
+  "closed_original_session": {
+    "main_displays": 31166,
+    "diagnostic_displays": 31164,
+    "displays_with_samples": 19228,
+    "measured_projector_faces": 101559,
+    "measured_point_faces": 0,
+    "nonzero_live_fresh_site_differences": 0,
+    "stale_candidates": 4095,
+    "displays_with_stale_candidates": 640,
+    "measured_stale": 0,
+    "displays_with_cap_skips": 303,
+    "capped_after_one_face": 302,
+    "capped_median_cpu_elapsed_ms": 12.9359,
+    "nominal_clip": {
+      "interval": "Main cull start to next main cull start, assigned to first display. Starts in approximate 8389/30 second window.",
+      "original_probe_read": {"count": 1320, "above_40_ms": 1320, "median_ms": 136.7621, "p95_ms": 180.4805},
+      "no_read": {"count": 8131, "above_40_ms": 3, "median_ms": 13.4526, "p95_ms": 18.0718}
+    }
   },
   "regression": {
     "floor_csv_sha256": "2a3b4b3daf888988fd012712823987256a7c0500b57df020dcf0251f44571cd7",

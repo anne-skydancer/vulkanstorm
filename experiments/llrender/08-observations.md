@@ -216,9 +216,24 @@ An earlier six-lamp isolation trial took 241.473 ms with separate reads, 0.379 m
 
 For a reproducible snapshot of the original walk, use completed display IDs 2 through 20,000 inclusive. Of 19,999 observed displays, 8,063 produced comparisons for four to ten lamps each. All 45,734 measured faces were current projectors. All four sites matched the fresh replay at recorded precision. Excluding dynamic avatars changed the pelvis value in 8,393 comparisons, with a peak absolute change of 0.456 in linear luminance. Every one of the 4,095 stale candidates lacked a usable screen sample. The original probe therefore supplies no measured stale-face comparison and no point-light comparison. Its result leaves the earlier club flicker open.
 
+#### Completed session
+
+The final trace contains 31,166 main displays and 31,164 diagnostic records at display granularity. Of those, 19,228 supplied 101,559 usable projector comparisons. All four sites matched the fresh replay at recorded precision. All 4,095 stale candidates on 640 displays lacked a usable sample. There were no measured point faces. The earlier club flicker remains open.
+
+The nominal recording interval includes 9,451 main cull starts. The table measures elapsed time from each start to the next. The video clock is approximate. Both groups still include experimental work and they cover different camera paths.
+
+| Original diagnostic | Displays | Median ms | p95 ms | Over 40 ms |
+|---|---:|---:|---:|---:|
+| Screen reads | 1,320 | 136.762 | 180.481 | 1,320 |
+| No screen reads | 8,131 | 13.453 | 18.072 | 3 |
+
+With the viewer closed the [paired six-lamp replay](evidence/avatar-packed.json) took 104.681 ms with separate reads and 0.374 ms with packed reads. This isolates the observer cost. The moving-avatar target remains 25 fps minimum, preferably 30–35 fps, with in-world frame pacing still unqualified.
+
+The scheduler skipped work on 303 displays at its 4.5 ms allowance. On 302 of those it had drawn just one face. Median elapsed time for the capped group was 12.936 ms, including CPU and driver waits. The new scheduler needs separate asynchronous GPU timings, visibility-aware demand and a pre-submission work estimate. A cap checked only after a face cannot bound that face's cost.
+
 #### Projector edges and cube-face transitions
 
-At 2:35.9 the curved shadow beneath the sofa shows repeated steps. At 4:24.9 three steps on the wardrobe measure 10–11 native pixels vertically. The rings beneath the ribbed fixture at 3:02.8 and 4:10.1 could involve the caster or the projected texture. The census contains anonymous texture identity only. It cannot identify the lamp responsible for a screen pixel or reconstruct that texture.
+At 2:35.9 the curved shadow beneath the sofa shows repeated steps. At 4:24.9 three steps on the wardrobe measure 10–11 native pixels vertically. At 3:02.8 and 4:10.1 the owner identified two separate effects. The light inside the sheer shade produces the correct pattern on the floor. Keep those rings as a positive control. The bright line follows the leaf shadow on the wall. Only the central area projector reaches that part of the wall according to the owner. The recording locates the problem. It cannot supply per-ray shadow data.
 
 In one census, 20 nearby square projectors shared a projection texture. Four had a field of view of 0.92 radians, eight 1.65 and eight 3.0. At 1.65 radians the half-angle tangent is 1.0825. The current 1.05 threshold gives this family a front and four side faces. On a side face of a square projector, the axial ratio ranges from 1 / tan(FOV / 2) to 1 within the beam. This covers just 3.81% of each side face before filtering, shadow guards or the texture mask. A single projection for that family would reduce the group's potential face count from 84 to 52. This is a geometric count. Actual work also depends on resolution, culling, caching and redraw.
 
@@ -233,7 +248,28 @@ The [GL fixture](proof/projector_test.py) checks three projected-light functions
 | Cube 1024 / 1024 | 1.079 | 0.044 | 0.083 |
 | Single 1024 | 1.112 | 0.037 | 0.082 |
 
-Coarse faces move the edge. A mismatch also introduces a discontinuity. The viewer sizes and resizes each face separately. Of 148 changes in the face selected for the same lamp on consecutive displays in the snapshot, seven changed size by a factor of two. The original probe recorded only the chosen face. Simultaneous adjacent sizes in this scene remain unknown. No filmed step or ring can yet be assigned to that seam. The single projection uses the existing perspective near plane and removes the cube switch for this beam. Before adopting it, check close casters, non-square beams, projected textures, true wide lights and cost at matched quality. Keep the 3.0 radian and point-light controls. The live policy is unchanged.
+Coarse faces move the edge. A mismatch also introduces a discontinuity. The viewer sizes and resizes each face separately. Of 148 changes in the face selected for the same lamp on consecutive displays in the snapshot, seven changed size by a factor of two. The original probe recorded only the chosen face. Simultaneous adjacent sizes in this scene remain unknown. No filmed step can yet be assigned to that seam. The single projection uses the existing perspective near plane and removes the cube switch for this beam. Before adopting it, check close casters, non-square beams, projected textures, true wide lights and cost at matched quality. Keep the 3.0 radian and point-light controls. The live policy is unchanged.
+
+#### The bright edge along the leaves
+
+Use the central projector alone to reproduce the defect. On one side of the test edge its light crosses fabric before reaching the wall. On the other side an opaque leaf intercepts the ray first. Also reverse those blockers as a control. The viewer's [isolated filter](proof/projector_overlap.py) uses a depth-tested transmission atlas and a wider opaque filter. Where the leaf blocked the transmission write, the atlas holds white. Near the edge this white leaks into the separately filtered result.
+
+At 12.5% transmission the [existing filter](evidence/transmission.json) reaches **29.31%** on the boundary, 16.81 percentage points over the brighter side. Reversing the layers removes this overshoot at the tested filter width. Bypassing the depth test also removes it, but a sheet behind a receiving wall then reduces transmission through a front sheet from 60% to 12%. Reject that shortcut. These tests establish a mechanism with synthetic maps. Confirming the exact in-world cause requires the affected projector's depth and transmission samples.
+
+The [independent Slang resolve](proof/transmission.slang) combines visibility and transmission on each ray before filtering. The [GPU test](proof/transmission_test.py) compares 1,117 receivers in each of ten scenes to a double-precision calculation. Maximum absolute error was 0.00000382 in linear visibility. It also checks stale owner, light and caster revisions, layer overflow, invalid addresses and missing roots.
+
+With only the area light in range there is **zero overshoot**. Varying the out-of-range shade lamp from zero to eight times the area light's incident intensity, or invalidating its pages, changed none of 769 wall samples. A nearer receiver retained the folded pattern within 0.0000015. A separate stress case deliberately allows both lights to reach the wall. Their sum matched independent contributions exactly on this device. The distances and intensities are fixture parameters.
+
+The RTX 5070 Ti ran four fresh processes with five warmups and 31 timed dispatches each. The table gives the range of medians and the largest p95 in milliseconds for 262,144 receivers. Timers cover the compute dispatch and storage barrier. The small synthetic pages were already resident. The tests exclude page generation, materials, actual beam textures and presentation.
+
+| Visibility work | Median range, ms | Largest p95, ms |
+|---|---:|---:|
+| Original weighted opaque control | 0.03658–0.03677 | 0.03704 |
+| New kernel, opaque pages | 0.04198–0.04211 | 0.04237 |
+| Area projector eligible, shade lamp out of range | 0.04646–0.04742 | 0.04784 |
+| Both projectors eligible | 0.09133–0.09226 | 0.09398 |
+
+Run `python -B experiments/llrender/proof/projector_overlap.py` for the viewer comparison and `python -B experiments/llrender/proof/transmission_test.py` for the independent experiment. The latter compiles Slang to GLSL 460 and executes it under OpenGL. It also validates SPIR-V 1.5 for Vulkan 1.2. The two visibility kernels have yet to run on Vulkan. Neither command starts the viewer.
 
 #### Attended comparison
 

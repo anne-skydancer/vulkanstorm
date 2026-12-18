@@ -16,10 +16,10 @@ Projection    = (LightIdentity, projectionRevision, face, near, far)
 VirtualKey    = (Projection, mip, tileX, tileY, policyDomain)
 PhysicalRef   = (pool, layerOrTile, allocationGeneration)
 PageEntry     = (VirtualKey, PhysicalRef, contentRevision, state, lastUse)
-Visibility    = (fractionVisible, quality, diagnosticReason)
+Visibility    = (rgbTransmission, quality, diagnosticReason)
 ```
 
-The shading call receives the light identity, receiver position relative to the light, geometric normal, receiver footprint, view policy and immutable page table. It returns a finite number in [0,1] and a quality classification. Both deferred and eligible forward materials call the same visibility function. A disabled shadow or unavailable light has visibility one. The light loop alone applies the result to that light. Never multiply already accumulated scene color by a screen mask.
+The light loop rejects disabled lights and receivers outside the light's range or projector cone before shadow sampling. These lights contribute zero even when their page tables are missing. For an eligible light the shading call receives the light identity, receiver position relative to the light, geometric normal, receiver footprint, view policy and immutable page table. It returns a finite value in [0,1] per linear colour channel and a quality classification. A disabled shadow has visibility one. Missing data falls back to one with a diagnostic. Both deferred and eligible forward materials call the same visibility function. Apply the result to that light's incident radiance before adding it to the other lights.
 
 Keep three distinct controls. **Disabled** must reproduce reference lighting. **Dense** renders six complete faces and provides an independent shadow reference at matched resolution. **Paged** must match the dense result for identical resident samples. Build dense first. Its tests isolate projection and caster errors from virtual addressing errors. The analytic fixture exercises a controlled subset of the dense comparison. It cannot replace this control for arbitrary scenes.
 
@@ -72,6 +72,23 @@ The [M1 page control](proof/residency.py) now tests both pending and ready pages
 | Table eviction, capacity change, device recreation or late job | Version physical ownership. Retire only after the last consumer. Reject stale publishes and handles even if a slot number repeats. |
 
 A local dirty journal can be built from old and new world-space cell membership. For a crowded room, split static and dynamic contributions only after measuring invalidation rates. With reversed depth, the nearest of two aligned valid opaque or masked layers is their maximum. Neither layer may be stale. Translucent coverage requires its own reference-derived treatment. Rendering the complete page again is the correctness control.
+
+## Opaque and transmitting surfaces
+
+A screen of fabric and an opaque leaf can cover different fractions of a light's footprint. A ray blocked by an opaque surface contributes zero. Every other ray contributes the product of the linear RGB transmissions of the layers between the source and the receiver. Filter those complete contributions with the same non-negative weights for all channels.
+
+```text
+V(light, receiver) = sum_i weight_i * clear_i * transmission_i / sum_i weight_i
+direct(receiver)   = sum_eligible_lights incident(light, receiver) * V(light, receiver)
+```
+
+In the simplest case half the rays are blocked and all the open rays cross a sheet passing 12.5% of the light. The correct result is 6.25%. A depth-tested transmission atlas can contain white on the blocked rays because no sheet was written there. Multiplying the two averages gives 28.125%. The placeholder colour has effectively lit a different ray. Changing that placeholder to black also fails, yielding 3.125%. The visibility test and the colour must describe the **same ray**.
+
+The [Slang experiment](proof/transmission.slang) reuses the point-light basis and the weighted comparison kernel. The point and projector paths may share visibility evaluation. The beam, projected texture, falloff and range belong to the light. Preserve the fast depth-only variant for lights without transmitting casters. Skip additional fetches on fully blocked rays and opaque-only pages.
+
+The proof uses separate pools of 30 depth and 60 optional sheet layers. A sheet page costs 32 KiB at 64 × 64 with RGBA16 UNORM. RGB holds linear transmission and alpha holds axial distance divided by the far distance. At 16 m the distance quantisation step is about 0.244 mm. A page may reference zero, one or two consecutive sheet layers, allocated independently of depth. A single immutable entry publishes their addresses and revisions together. A missing sheet at a texel has unit transmission. A hidden layer behind the receiver cannot tint it.
+
+Two layers are a test bound. On overflow, invalid addresses or stale ownership, use a complete current ancestor or explicitly report degraded visibility. Never combine a current depth page with old transmission. The [tests](proof/transmission_test.py) populate synthetic pages directly. Caster extraction, depth peeling or another layer builder, allocation pressure, mixed-resolution transitions and the cost of updating both pools still need measurement. Retain the single-pass opaque path as the cost control.
 
 ## Filtering and visual stability
 
