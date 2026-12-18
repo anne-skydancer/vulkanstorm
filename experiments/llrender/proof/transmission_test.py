@@ -252,6 +252,21 @@ def verify(dev):
                 max_dense_error=round(worst,9), peak_rgb=np.max(results['behind'],axis=0).astype(float).round(7).tolist())
 
 
+def receiver_depth_control(dev):
+    # One projection, a 60% pane at 2 m and a 20% pane at 5 m. Move the
+    # receiver along the same ray. A wall at 4 m can receive and cast.
+    dev.inputs([(0,0,d) for d in (1.,4.,6.)])
+    results = {}
+    for case,expected in [('between',[1.,.6,.12]),('wall',[1.,.6,0.])]:
+        dev.scene(case)
+        rgb,status = dev.resolve()
+        check(not np.any(status),'receiver depth',case)
+        target = np.broadcast_to(np.array(expected)[:,None],rgb.shape)
+        np.testing.assert_allclose(rgb,target,atol=1.6e-5,rtol=0)
+        results[case] = rgb[:,0].astype(float).round(7).tolist()
+    return results
+
+
 def pair_control(dev):
     # One wall and a nearer receiver. All samples fit the +Z face.
     # Each projection has independent page ownership in the same physical pool.
@@ -375,7 +390,8 @@ def main():
         dev = Device(src,baseline,pair)
         print(json.dumps(dict(glsl_sha256=hashlib.sha256(src.encode()).hexdigest(),
                               pair_glsl_sha256=hashlib.sha256(pair.encode()).hexdigest(),
-                              correctness=verify(dev),pair=pair_control(dev),gpu=bench(dev)),indent=2))
+                              correctness=verify(dev),receiver_depth=receiver_depth_control(dev),
+                              pair=pair_control(dev),gpu=bench(dev)),indent=2))
 
 
 if __name__ == '__main__':

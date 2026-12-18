@@ -254,9 +254,23 @@ Coarse faces move the edge. A mismatch also introduces a discontinuity. The view
 
 Use the central projector alone to reproduce the defect. On one side of the test edge its light crosses fabric before reaching the wall. On the other side an opaque leaf intercepts the ray first. Also reverse those blockers as a control. The viewer's [isolated filter](proof/projector_overlap.py) uses a depth-tested transmission atlas and a wider opaque filter. Where the leaf blocked the transmission write, the atlas holds white. Near the edge this white leaks into the separately filtered result.
 
-At 12.5% transmission the [existing filter](evidence/transmission.json) reaches **29.31%** on the boundary, 16.81 percentage points over the brighter side. Reversing the layers removes this overshoot at the tested filter width. Bypassing the depth test also removes it, but a sheet behind a receiving wall then reduces transmission through a front sheet from 60% to 12%. Reject that shortcut. These tests establish a mechanism with synthetic maps. Confirming the exact in-world cause requires the affected projector's depth and transmission samples.
+At 12.5% transmission the [existing filter](evidence/transmission.json) reaches **29.31%** on the boundary, 16.81 percentage points over the brighter side. Reversing the layers removes this overshoot at the tested filter width. The test reproduces this failure for an early opaque depth writer. A solid core in a blended face also writes zero transmission and shows no positive excess in this control. The distinction matters for identifying the in-world mechanism. The recording does not identify a draw pass or supply the affected depth and transmission samples.
+
+**Keep the depth test in the viewer.** The proposed change in [renderAlphaObjects](../../indra/newview/pipeline.cpp) replaces `LLGLDepthTest trans_depth(GL_TRUE, GL_FALSE, GL_LEQUAL)` with `LLGLDepthTest trans_depth(GL_FALSE, GL_FALSE)`. The comparison reproduces both states on the GPU. It draws synthetic planes with the viewer's classic and PBR alpha fragment programs into D32F depth and RGBA16 transmission attachments. The first pass writes depth with colour disabled. The second multiplies RGB and keeps the nearest sheet depth with depth writes disabled. Both material families give the same outcomes below.
+
+| Linear visibility | Depth tested | Test disabled | Expected |
+|---|---:|---:|---:|
+| Peak along an opaque edge in front of a 12.5% sheet | 29.31% | 12.50% | 12.50% |
+| Wall with a 60% sheet in front | 60% | 60% | 60% |
+| Wall with a 20% sheet behind it | 100% | 100% | 100% |
+| Wall between both sheets, either draw order | 60% | 12% | 60% |
+| Wall with the front sheet and a hidden solid alpha core | 60% | 0% | 60% |
+
+With the test disabled, the nearer sheet supplies a depth in front of the wall while the RGB product includes the hidden sheet. The receiver cannot separate that product. The state change would affect static local-light tiles and the sun cascades that use transmission. The dynamic avatar pass runs without transmission.
 
 The [independent Slang resolve](proof/transmission.slang) combines visibility and transmission on each ray before filtering. The [GPU test](proof/transmission_test.py) compares 1,117 receivers in each of ten scenes to a double-precision calculation. Maximum absolute error was 0.00000382 in linear visibility. It also checks stale owner, light and caster revisions, layer overflow, invalid addresses and missing roots.
+
+The independent depth control moves a receiver along the same ray. A 60% pane at 2 m and a 20% pane at 5 m give 100%, 60% and 12% visibility at 1, 4 and 6 m. Inserting a solid wall at 4 m changes only the final sample to zero. The wall receives the front pane's light and blocks it from reaching the last receiver.
 
 With only the area light in range there is **zero overshoot**. Varying the out-of-range shade lamp from zero to eight times the area light's incident intensity, or invalidating its pages, changed none of 769 wall samples. A nearer receiver retained the folded pattern within 0.0000015. A separate stress case deliberately allows both lights to reach the wall. Their sum matched independent contributions exactly on this device. The distances and intensities are fixture parameters.
 

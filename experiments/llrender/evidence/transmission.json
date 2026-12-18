@@ -11,11 +11,32 @@
     "opaque_m": 2,
     "sheet_m": 3,
     "fill_scale": 0.375,
-    "units": "Linear visibility. Overshoot and with_fill are excess over the brighter plateau. Transmission input represents a depth-tested sheet.",
+    "method": "Synthetic planes. GPU D32F depth pass and RGBA16 transmission pass, depth writes off in pass two. RGB product, alpha minimum. Identical rounded results from classic and PBR.",
+    "fragment_sha256": {
+      "shadowAlphaMaskF": "db4574fcbadfb746b03e39f83d77e5c55f117cdbaac851eb61e183ff29a8b615",
+      "shadowAlphaTransF": "ff5af9819a69607b7d87728f4565f63bb8ee78cda2d42da3de66e4ff0c4b2920",
+      "pbrShadowAlphaBlendF": "05970a0bc20d637f2eb222ff857530ff35bfa5a761d5bfb105ee244633abe05c",
+      "pbrShadowAlphaTransF": "18d10b7f672df703aacd21a88609a473a4fd3d22a2817d143b7a1f1e55461d10"
+    },
+    "units": "Linear visibility. Peak uses LEQUAL with an early opaque blocker, bypass_peak disables the transmission depth test. core_peak uses an alpha-blend solid core with LEQUAL. Overshoot and with_fill are excess over the brighter plateau.",
+    "wall_columns": [
+      "GL_LEQUAL",
+      "GL_DEPTH_TEST disabled"
+    ],
+    "wall_pane_distances_m": [
+      2,
+      5
+    ],
+    "wall_pane_transmission": [
+      0.6,
+      0.2
+    ],
     "edge": [
       {
         "tint": 0.0625,
         "peak": 0.283224,
+        "bypass_peak": 0.062501,
+        "core_peak": 0.062501,
         "overshoot": 0.220723,
         "with_fill": 0.220723,
         "max_error": 0.258168
@@ -23,6 +44,8 @@
       {
         "tint": 0.125,
         "peak": 0.293122,
+        "bypass_peak": 0.125002,
+        "core_peak": 0.125002,
         "overshoot": 0.16812,
         "with_fill": 0.16812,
         "max_error": 0.240956
@@ -30,27 +53,53 @@
       {
         "tint": 0.25,
         "peak": 0.31789,
+        "bypass_peak": 0.250004,
+        "core_peak": 0.250004,
         "overshoot": 0.067886,
         "with_fill": 0.067886,
         "max_error": 0.206533
       },
       {
         "tint": 0.5,
-        "peak": 0.500008,
+        "peak": 0.499992,
+        "bypass_peak": 0.499992,
+        "core_peak": 0.499992,
         "overshoot": 0.0,
         "with_fill": 0.0,
-        "max_error": 0.137687
+        "max_error": 0.137692
       },
       {
         "tint": 0.75,
         "peak": 0.749996,
+        "bypass_peak": 0.749996,
+        "core_peak": 0.749996,
         "overshoot": 0.0,
         "with_fill": 0.0,
         "max_error": 0.068846
       }
     ],
-    "wall_depth_tested": 0.6,
-    "wall_bypassed": 0.119997
+    "wall_lequal_vs_disabled": {
+      "front_only": [
+        0.6,
+        0.6
+      ],
+      "rear_only": [
+        1.0,
+        1.0
+      ],
+      "front_then_rear": [
+        0.6,
+        0.119997
+      ],
+      "rear_then_front": [
+        0.6,
+        0.119997
+      ],
+      "hidden_solid_core": [
+        0.6,
+        0.0
+      ]
+    }
   },
   "independent": {
     "glsl_sha256": "a7ae3a3e41721816fd79b5871c72f82120cd441dbd5030bbb3216aa1fa2e1aa3",
@@ -103,6 +152,28 @@
       "shade_variation": 0.0,
       "gpu_queries": 262144,
       "occupied_sheet_pages": 8
+    },
+    "receiver_depth": {
+      "receiver_m": [
+        1,
+        4,
+        6
+      ],
+      "panes_m": [
+        2,
+        5
+      ],
+      "wall_m": 4,
+      "between": [
+        1.0,
+        0.6000001,
+        0.12
+      ],
+      "wall": [
+        1.0,
+        0.6000001,
+        0.0
+      ]
     }
   },
   "gpu": {
