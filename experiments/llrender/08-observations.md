@@ -171,6 +171,50 @@ Five paths distinguish clustered points, box and fullscreen points, and box and 
 
 The [timed window observer](proof/capture.cpp) can collect up to 12 images per burst within 256 MiB. It records source and receipt times in 100 ns units. [Two isolated pre-login runs](evidence/bursts.json) each collected eight images at 1280 × 800, eight at 1024 × 768 and eight after restoring 1280 × 800. Both exited cleanly. Within bursts the signed Firestorm source intervals ranged from 16.67 to 50.02 ms and the revised M1 intervals from 16.67 to 20.84 ms. Some images repeat. Receipt minus source ranged from −3.05 to +83.25 ms across both runs. Compare windows of time around a transition and preserve that uncertainty. Matching row numbers across the CPU and compositor streams would give a false frame identity.
 
+### Moving avatar under overlapping lights
+
+The separate walking defect has a reproducible mechanism in the M1 adapter. The cause of the particular recorded flashes still requires a frame-aligned measurement. At 13.77–14.33 s the legs alternate. At 15.33–16.30 s the back is bright about every third distinct image. At 18.33–19.27 s the dress, arm and leg change together across 19 consecutive alternating images. The mean encoded luma of the back switches between 17.23 and 29.71. The nearby floor stays at 21.33 and 21.44 and the hair at 21.62 and 21.70. Video duplicates were collapsed. The images have no shared display ID with the old trace.
+
+The [scheduler](../../indra/newview/llprojectorshadowpool.h) marks visible faces intersecting the user's avatar as due every frame. Its selection protects them even when the predicted budget is exhausted. The [draw loop](../../indra/newview/llprojectorshadows.cpp) stops own-avatar updates after 24 faces or 4.5 ms of measured work. The [execution gate](../../indra/newview/llownshadowbudget.h) retains both limits. An unserviced face can keep the earlier avatar in its live depth texture. As the avatar moves away from a lamp, that earlier surface can lie between the current skin and the lamp. The shader then treats the earlier pose as a blocker. An old face gets priority next time. Repeated skips can create a regular pulse.
+
+The old scene packets make the geometry plausible. Three wide projectors match in two separate scene censuses. A receiver estimated 2.6 m down the camera axis recedes from one of them by a median 13.0 cm per display in the first interval, 12.4 cm from another in the second and 11.8 cm from a third in the last. The third also covers the return pass. Varying the inferred video alignment by ±100 ms and receiver range from 2.2 to 3.0 m leaves the final interval inside the cone with median recession of 11.1–12.2 cm. These are selected candidates. The trace cannot recover exact skin positions, prior face ages, visibility through other geometry, or the contribution of any one lamp.
+
+#### Controlled reproduction
+
+[The native test](proof/avatar_test.cpp) calls the viewer selector and execution gate. [The harness](proof/avatar_test.py) compiles the actual cube lookup, bias constants and stochastic filter as an external subject on a hidden GL 4.6 context. It supplies planar D32F inputs normal to a fixed lamp, no other screen-space occluder, and a 15 cm step away from the light. The costs below are injected to test the two limits independently. The [measurements](evidence/avatar.json) cover 192 displays, each with a live, fresh and static lookup at four sites.
+
+| Own faces | Input ms per face | Condition | Dark with cached layer, out of 24 | Dark with current pose, out of 24 |
+|---:|---:|---|---:|---:|
+| 24 | 0.125 | Fits | 0 | 0 |
+| 48 | 0.125 | Count limit | 12 | 0 |
+| 72 | 0.125 | Count limit | 16 | 0 |
+| 24 | 0.375 | Time limit | 12 | 0 |
+| 36 | 0.375 | Time limit | 16 | 0 |
+| 36 | 0.375 | Stationary | 0 | 0 |
+| 36 | 0.375 | 5 cm toward lamp | 0 | 0 |
+| 36 | 0.375 | Fixed wall in front | 24 | 24 |
+
+This establishes a failure mode of the adapter independently of the floor correction. The runtime scheduler still uses its existing policy. A larger cap could mask the symptom and exceed the frame budget. The next design should prioritize visible receivers and require current caster coverage before accepting a dynamic shadow page.
+
+#### One attended comparison
+
+Use [avatar-capture.cmd](proof/avatar-capture.cmd) once. Sign in manually, wait for the room to load and keep the avatar fully visible from behind. Walk past the bar twice along the same route, pausing at each end. Close normally. No recording, key press in the console, settings change or second login is needed. The launcher checks both binaries, all sixteen corrected vertex shaders and the stochastic lookup. A fresh private profile disables automatic login and credential saving. The existing M1 capture ceiling is 32,768 main displays.
+
+The opt-in probe uses the same frame and pose for all three draws. For up to ten nearby stationary lamps with the avatar on the caster list, it tests one face per lamp, preferring chest, pelvis then knee. It copies neighbouring faces from the live atlas and rebuilds just the tested face on a private D32F target. Each submitted light draws normally. [The comparison](../../indra/newview/render_extract/avatar_gpu.h) replays its bound program, input buffers and uniforms over a private colour target with three depth bindings. These are the live atlas, the one-face replacement and the lamp's entire static atlas. The static control excludes all dynamic avatars. Transmission stays unchanged. The probe reads linear luminance over 5 × 5 patches at the projected joint centres and a lateral control, plus the main target before and after local lights. The samples precede forward transparency and tone mapping. A joint projection can land on clothing or another object. Missing, moving, unseen or unmeasured lamps cannot be cleared by a negative result.
+
+The local session under `reports/llrender/observations/*-avatar/` holds `packets/angles.bin`, `packets/avatar.csv` and [the automatic report](proof/avatar.py) in `comparison.json`. Display numbers start at one. Use the same display and lamp to inspect the signed effect of replacing one face. Look for large repeatable changes on skipped faces with only the user's avatar in both caster lists, small age-zero differences, coincident changes in total lighting and a stable control. Compare the cadence before and after applying the measured delta. A difference on age-zero controls points to a different defect. If the strobe survives the fresh replay, local shadow age alone cannot explain it. Inspect the pre-light and post-light signals separately.
+
+The probe adds up to ten shadow draws, three scissored light draws per measured lamp, a private depth atlas (256 MiB at 8192²), a screen-sized RGBA16F target and a readback. Its timing cannot qualify performance. It requires the GL 4.6 M1 Windows build. Rebuild with the [diagnostic target override](proof/avatar.targets) on the configured M1 stage, keeping the original executable and PDB. The pinned evidence identifies the tested binaries on this machine. A rebuild requires repeating the startup and shader checks and recording the new digest.
+
+```powershell
+python -B experiments/llrender/proof/avatar_test.py
+python -B experiments/llrender/proof/avatar_rows_test.py
+$props = (Resolve-Path experiments/llrender/proof/avatar.targets).Path
+cmake --build build-vc180-m1 --config RelWithDebInfo --target vulkanstorm-bin --parallel 1 -- /nodeReuse:false /p:BuildProjectReferences=false "/p:ForceImportBeforeCppTargets=$props"
+python -B experiments/llrender/proof/observe.py --avatar --runs 2 --burst 2
+experiments\llrender\proof\avatar-capture.cmd --check-only
+```
+
 ### Qualification and local use
 
 The [native fixture](proof/extract_test.cpp) and [cross-language tests](proof/extract_test.py) exercise ten samples at 1, 2, 4 and 8 jobs. They cover unstable input ordering, ordered UI, alpha and joint edits, light changes, off-camera motion, hidden and deleted objects, slot reuse, stale tickets, gaps, rebase, missing bounds and malformed packets. Both recorded viewer starts independently reproduced five identical packet hashes, with 16 widget submissions in the first sample and 73 in each later sample. These startup packets contain no world objects.

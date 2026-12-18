@@ -1,0 +1,67 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "stage": "M1 diagnostic, pre-login and synthetic only",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "diagnostic_sha256": "b68872938948b31e55ca13fdc3c356eb32d2311895188ef7d2cbb9b8312d8b93",
+  "floor_executable_sha256": "62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "prelogin": {
+    "runs": 2,
+    "cache_read": [
+      false,
+      true
+    ],
+    "cache_files": [
+      250,
+      250
+    ],
+    "failed_binary_loads": [
+      0,
+      0
+    ],
+    "exit_codes": [
+      0,
+      0
+    ],
+    "world_rows": [
+      0,
+      0
+    ],
+    "client_sizes_px": [
+      [1280, 800],
+      [1024, 768],
+      [1280, 800]
+    ]
+  },
+  "fixture": {
+    "face_times": "injected, not timings",
+    "frames_per_case": 24,
+    "patches_per_frame": 4,
+    "inputs": [
+      "live",
+      "fresh",
+      "static"
+    ],
+    "columns": [
+      "own_faces",
+      "cost_ms",
+      "step_m",
+      "wall",
+      "live_dark_frames",
+      "fresh_dark_frames"
+    ],
+    "cases": [
+      [24, 0.125, 0.15, false, 0, 0],
+      [48, 0.125, 0.15, false, 12, 0],
+      [72, 0.125, 0.15, false, 16, 0],
+      [24, 0.375, 0.15, false, 12, 0],
+      [36, 0.375, 0.15, false, 16, 0],
+      [36, 0.375, 0, false, 0, 0],
+      [36, 0.375, -0.05, false, 0, 0],
+      [36, 0.375, 0.15, true, 24, 24]
+    ],
+    "gl_errors": 0
+  }
+}

@@ -17,6 +17,7 @@ OUT = REPO / "reports" / "llrender" / "observations"
 TEMP = REPO / ".fixture-tmp" / "m01"
 ORIGINAL = TEMP / "fs" / "Firestorm-Releasex64.exe"
 EXPERIMENT = REPO / "build-vc180-m1" / "newview" / "RelWithDebInfo" / "vulkanstorm-bin.exe"
+AVATAR = EXPERIMENT.with_name("vulkanstorm-avatar-probe.exe")
 WORLD_VERTICES = (
     "alphaV avatarEyesV bumpV diffuseNoColorV diffuseV emissiveV fullbrightShinyV fullbrightV "
     "impostorV materialV pbralphaV pbrglowV pbropaqueV pbrterrainV terrainV treeV"
@@ -35,7 +36,7 @@ def world_vertex_digest():
     return digest.hexdigest()
 
 
-def launch(exe, scratch, *, world=False, recording=None):
+def launch(exe, scratch, *, world=False, recording=None, avatar=False):
     env = os.environ.copy()
     for key in ("APPDATA", "LOCALAPPDATA", "TEMP"):
         location = scratch / key
@@ -43,6 +44,11 @@ def launch(exe, scratch, *, world=False, recording=None):
         env[key] = str(location.resolve(strict=True))
     env["TMP"] = env["TEMP"]
     env.pop("VKSTORM_EXTRACT", None)
+    env.pop("VKSTORM_AVATAR_PROBE", None)
+    if avatar:
+        if exe != AVATAR or not recording:
+            raise ValueError("Avatar replay requires the separate diagnostic executable and packet folder")
+        env["VKSTORM_AVATAR_PROBE"] = "1"
     if recording:
         recording.mkdir(parents=True)
         env["VKSTORM_EXTRACT"] = str(recording.resolve(strict=True))
@@ -119,8 +125,10 @@ def observe(proc, h, dest, scratch, burst):
     return rows
 
 
-def run(candidate, count, label, disabled=False, burst=1):
-    exe = EXPERIMENT if candidate else ORIGINAL
+def run(candidate, count, label, disabled=False, burst=1, avatar=False):
+    if avatar and (not candidate or disabled):
+        raise ValueError("Avatar startup requires the M1 observer")
+    exe = AVATAR if avatar else EXPERIMENT if candidate else ORIGINAL
     digest = file_hash(exe)
     if not candidate and digest != VIEWER:
         raise ValueError("Unexpected Firestorm executable")
@@ -138,7 +146,7 @@ def run(candidate, count, label, disabled=False, burst=1):
         dest.mkdir()
         record = dest / "packets" if candidate and not disabled else None
         start = time.monotonic()
-        proc, args = launch(exe, scratch, recording=record)
+        proc, args = launch(exe, scratch, recording=record, avatar=avatar)
         print(f"PID {proc.pid}, run {i}", flush=True)
         h = None
         try:
@@ -167,9 +175,10 @@ def run(candidate, count, label, disabled=False, burst=1):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--experiment", action="store_true")
+    p.add_argument("--avatar", action="store_true")
     p.add_argument("--disabled", action="store_true")
     p.add_argument("--runs", type=int, default=2)
     p.add_argument("--burst", type=int, choices=range(1, 13), default=1)
     a = p.parse_args()
-    run(a.experiment, a.runs, time.strftime("%Y%m%d-%H%M%S") +
-        ("-vs" if a.experiment else "-fs"), a.disabled, a.burst)
+    run(a.experiment or a.avatar, a.runs, time.strftime("%Y%m%d-%H%M%S") +
+        ("-avatar-login" if a.avatar else "-vs" if a.experiment else "-fs"), a.disabled, a.burst, a.avatar)

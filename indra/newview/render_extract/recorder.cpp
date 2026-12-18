@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../llviewerprecompiledheaders.h"
 #include "recorder.h"
+#include "avatar_probe.h"
 #include "scene.h"
 #include "tilt.h"
 
@@ -70,6 +71,7 @@ struct Trace
     Session session;
     Sample sample;
     std::deque<TiltFrame> angles;
+    std::ofstream avatar;
     TiltFrame frame;
     // Independent namespace so frame-rate observations cannot change packet IDs.
     std::map<LLUUID, Word> lamps;
@@ -105,6 +107,12 @@ Trace* configured()
         if (!folder.is_absolute() || !fs::is_directory(folder) || !fs::is_empty(folder)) return {};
         auto t = std::make_unique<Trace>();
         t->session.folder = std::move(folder);
+#if LL_WINDOWS
+        wchar_t probe[2]{};
+        if (!_wgetenv_s(&length, probe, std::size(probe), L"VKSTORM_AVATAR_PROBE") &&
+            length == 2 && probe[0] == L'1')
+            t->avatar.open(t->session.folder / "avatar.csv", std::ios::binary);
+#endif
         return t;
     }();
     return trace.get();
@@ -316,6 +324,13 @@ void Scope::camera(const LLCamera& cam) noexcept
     activeFrame = &frame;
 }
 
+std::ostream* avatarTrace(unsigned& display) noexcept
+{
+    if (!activeFrame || !watching || !watching->avatar.is_open() || !watching->avatar.good()) return nullptr;
+    display = static_cast<unsigned>(watching->angles.size()) + 1;
+    return &watching->avatar;
+}
+
 bool beginLights(const float* viewMatrix, int width, int height, bool pool) noexcept
 {
     if (!activeFrame || activeFrame->localMode || width <= 0 || height <= 0) return false;
@@ -506,6 +521,7 @@ void stop() noexcept
         if (auto* t = configured())
         {
             t->session.stopped = true;
+            if (t->avatar.is_open()) t->avatar.close();
             t->session.drain();
             if (!t->angles.empty())
             {

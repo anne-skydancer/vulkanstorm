@@ -110,6 +110,7 @@
 #include "llviewerjoystick.h"
 #include "llviewerdisplay.h"
 #include "render_extract/recorder.h"
+#include "render_extract/avatar_probe.h"
 #include "llspatialpartition.h"
 #include "llmutelist.h"
 #include "lltoolpie.h"
@@ -10905,6 +10906,8 @@ void LLPipeline::renderDeferredLighting()
                 render_extract::beginLights(glm::value_ptr(mat), screen_target->getWidth(),
                                             screen_target->getHeight(), LLProjectorShadows::wanted());
             using LightPath = render_extract::Path;
+            if (watch) render_extract::beginAvatarLights(screen_target->getWidth(), screen_target->getHeight(),
+                                                       glm::value_ptr(mat), screen_target->getTexture());
             gGL.setSceneBlendType(LLRender::BT_ADD);
             std::list<LLVector4>        fullscreen_lights;
             LLDrawable::drawable_list_t spot_lights;
@@ -11054,8 +11057,9 @@ void LLPipeline::renderDeferredLighting()
                         gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
 
                         gGL.syncMatrices();
-
-                        mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
+                        render_extract::avatarLight(watch, drawablep, gDeferredLightProgram, [&] {
+                            mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
+                        });
                     }
                     else
                     {
@@ -11103,7 +11107,9 @@ void LLPipeline::renderDeferredLighting()
                         gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                         gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
                         gGL.syncMatrices();
-                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                        render_extract::avatarLight(watch, drawablep, gDeferredLightProgram, [&] {
+                            mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                        });
                     }
                 }
 
@@ -11162,8 +11168,9 @@ void LLPipeline::renderDeferredLighting()
                     gDeferredSpotLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
 
                     gGL.syncMatrices();
-
-                    mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
+                    render_extract::avatarLight(watch, drawablep, gDeferredSpotLightProgram, [&] {
+                        mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
+                    });
                 }
                 gDeferredSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
                 unbindDeferredShader(gDeferredSpotLightProgram);
@@ -11237,8 +11244,9 @@ void LLPipeline::renderDeferredLighting()
                     gDeferredMultiSpotLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
                     gDeferredMultiSpotLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, light_falloff_final);
                     gDeferredMultiSpotLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
-
-                    mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                    render_extract::avatarLight(watch, drawablep, gDeferredMultiSpotLightProgram, [&] {
+                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+                    });
                 }
 
                 gDeferredMultiSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
@@ -11248,6 +11256,7 @@ void LLPipeline::renderDeferredLighting()
             {
                 for (U32 i = 0; i < 2; ++i)
                     render_extract::shadowSlot(i, mShadowSpotLight[i].get(), mTargetShadowSpotLight[i].get(), mSpotLightFade[i]);
+                render_extract::endAvatarLights(screen_target->getTexture());
                 render_extract::endLights();
             }
         }

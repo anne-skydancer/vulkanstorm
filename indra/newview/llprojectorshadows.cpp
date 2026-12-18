@@ -53,10 +53,43 @@
 #include <limits>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include "render_extract/avatar_session.h"
 
 extern bool gCubeSnapshot; // a reflection probe render (pipeline.cpp)
 
 using namespace llprojectorpool;
+
+namespace render_extract
+{
+// The viewer and the GL fixture use the same context-local readback implementation.
+static thread_local AvatarSession avatar;
+
+void beginAvatarLights(int width, int height, const float* view, unsigned texture)
+{
+    avatar.lights(width, height, view, texture);
+}
+
+void endAvatarLights(unsigned texture)
+{
+    avatar.finish(texture);
+}
+
+void compareAvatarLight(const LLDrawable* lamp, LLGLSLShader& shader,
+                        void (*draw)(void*), void* context)
+{
+    if (!avatar.reading) return;
+    for (int i = 0; i < avatar.count; ++i)
+    {
+        auto& t = avatar.tests[i];
+        if (t.drawable == lamp && t.consumed && !t.measured)
+        {
+            const int unit = shader.getTextureChannel(LLShaderMgr::PROJ_SHADOW_ATLAS);
+            t.measured = avatar.gpu.compare(i, unit, avatar.live, avatar.fixed, [&] { draw(context); });
+            return;
+        }
+    }
+}
+}
 
 namespace
 {
@@ -371,6 +404,7 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
 
 void LLProjectorShadows::freeAtlases()
 {
+    render_extract::avatar.release();
     // a framebuffer that is the current one must not stay so (LLRenderTarget::release does the same)
     for (U32* fbo : { &mFboS, &mFboL })
     {
@@ -1267,8 +1301,14 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
 {
     const F64 cpu_start = LLTimer::getTotalSeconds();
 
-    glBindFramebuffer(GL_FRAMEBUFFER, mFboL);
-    LLRenderTarget::sCurFBO = mFboL;
+    auto& probe = render_extract::avatar;
+    const GLuint target = probe.replay ? probe.gpu.shadow : mFboL;
+    if (probe.enabled && !probe.replay)
+        probe.history[rec.key] = {probe.frame, U32(face.avatars.size()),
+                                  std::find(face.avatars.begin(), face.avatars.end(), gAgentAvatarp.get()) != face.avatars.end(),
+                                  probe.joints[1]};
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    LLRenderTarget::sCurFBO = target;
     const S32 n = (S32)rec.rect.size;
     gGLViewport[0] = (S32)rec.rect.x;
     gGLViewport[1] = (S32)rec.rect.y;
@@ -1307,7 +1347,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
     }
     LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
     LLPipeline::sLocalShadowAvatars = nullptr;
-    llassert(LLRenderTarget::sCurFBO == mFboL);
+    llassert(LLRenderTarget::sCurFBO == target);
     return (F32)((LLTimer::getTotalSeconds() - cpu_start) * 1000.0);
 }
 
@@ -1611,6 +1651,8 @@ void LLProjectorShadows::update(LLCamera& camera)
     mLastFrameLayer = 0;
     mLastFrameAvatarDraws = 0;
     frameLedger().begin(frame);
+    auto& probe = render_extract::avatar;
+    probe.start(frame);
 
     // the scene's changes since the last frame (swapped before any render of this frame, so a change a render itself causes
     // lands in the next frame: F9)
@@ -1813,7 +1855,8 @@ void LLProjectorShadows::update(LLCamera& camera)
     // the work list: the verdict of every placed tile (llprojectorpool::classifyTile). A static scene has none.
     std::vector<StaticItem> static_items;
     std::vector<DynamicItem> dynamic_items;
-    std::set<U32> own_faces;           // the layer faces that hold the own avatar: they run every frame, past the cap
+    std::set<U32> own_faces;           // selection exempts these, execution still applies the own-avatar cap
+    std::vector<U32> overlap, denied;
     std::set<U32> layer_only;          // the dynamic items that are an avatar layer alone (the others redraw the whole tile)
     std::set<U32> avatar_static_own;   // static-pending tiles holding the own avatar: update L even when static render waits
     std::set<U32> avatar_static_other; // static-pending tiles holding other avatars: update L while budget remains
@@ -1878,6 +1921,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.avatarDist = 0.f; // the avatar left: this face only restores L from S, which is cheap and first
             }
             rec.holdsAvatar = rec.avatarCount > 0;
+            if (probe.enabled && holds_own) overlap.push_back(rec.key);
             mAvatarTiles += rec.holdsAvatar ? 1 : 0;
             mPendingTiles += rec.pending ? 1 : 0;
 
@@ -1963,8 +2007,10 @@ void LLProjectorShadows::update(LLCamera& camera)
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("projector select"); // <Vulkanstorm> hotfix
         picks = selectFrame(static_items, dynamic_items, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
     }
-    if (picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty() && never_drawn_tiles.empty())
+    if (picks.fixed.empty() && picks.dynamic.empty() && avatar_static_own.empty() && never_drawn_tiles.empty() && overlap.empty())
     {
+        if (probe.enabled) probe.due = probe.ran = probe.skipped = probe.waiting = 0;
+        probe.elapsed = 0;
         return;
     }
 
@@ -1994,8 +2040,6 @@ void LLProjectorShadows::update(LLCamera& camera)
     // <Vulkanstorm> Cap own-avatar projector updates in dense multi-lamp venues so overlapping wide lamps
     // cannot trigger 100+ renderShadow() calls/frame; allow up to 24 visible tiles / 4.5 ms so indoor multi-lamp
     // rooms (projectors + point lights) track own-avatar movement every frame while dense 60-avatar venues stay bounded.
-    constexpr U32 kOwnAvatarMaxTiles = 24u;
-    constexpr F32 kOwnAvatarCapMs = 4.5f;
     U32 own_count = 0u;
     F32 own_budget_ms = 0.f;
     // </Vulkanstorm>
@@ -2007,8 +2051,9 @@ void LLProjectorShadows::update(LLCamera& camera)
         {
             const U32 key = unpackKey(pk);
             const bool own = dynamic && own_faces.count(key) > 0; // the own avatar's face: prioritized up to kOwnAvatarCapMs / kOwnAvatarMaxTiles
-            if (own && own_count > 0u && (own_count >= kOwnAvatarMaxTiles || own_budget_ms >= kOwnAvatarCapMs))
+            if (own && ownBudgetSpent(own_count, own_budget_ms))
             {
+                if (probe.enabled) denied.push_back(key);
                 continue;
             }
             if (!mayRunPick(ledger.left(kFrameCapMs), dynamic, first_pick, alone, own) || (!first_pick && dynamic && !own && own_ms >= dynamic_share))
@@ -2101,7 +2146,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                   });
         for (const OwnStaticEntry& e : own_static_order)
         {
-            if (own_count > 0u && (own_count >= kOwnAvatarMaxTiles || own_budget_ms >= kOwnAvatarCapMs))
+            if (ownBudgetSpent(own_count, own_budget_ms))
             {
                 break;
             }
@@ -2129,6 +2174,97 @@ void LLProjectorShadows::update(LLCamera& camera)
         if (it != mRecords.end() && it->second.placed && it->second.drawn.valid)
         {
             renderLayer(it->second);
+        }
+    }
+
+    // The real work list, ledger, tile ages and live atlas are now final.
+    if (probe.enabled)
+    {
+        probe.due = U32(own_faces.size());
+        probe.ran = own_count;
+        probe.elapsed = own_budget_ms;
+        probe.skipped = U32(denied.size());
+        probe.waiting = U32(avatar_static_own.size());
+        if (overlap.empty() || !probe.gpu.allocate(mAtlasSize)) return;
+        probe.live = mAtlasL;
+        probe.fixed = mAtlasS;
+
+        // Prefer the face containing the chest, then pelvis and left knee. Test one
+        // face per lamp so a difference can be attributed to exactly one layer.
+        struct Candidate { U32 key; int hits; float distance; };
+        std::vector<Candidate> candidates;
+        for (U32 key : overlap)
+        {
+            const auto& r = mRecords.at(key);
+            if (!r.drawn.valid || !r.drawnFrame || !r.volumeValid || r.poseStale || r.lampMoving) continue;
+            int hits = 0;
+            for (const auto& joint : probe.joints)
+            {
+                Aabb point;
+                std::copy_n(joint.mV, 3, point.lo);
+                std::copy_n(joint.mV, 3, point.hi);
+                hits = 2*hits + int(intersects(r.core, point));
+            }
+            if (!hits) continue;
+            const float distance = (gAgent.getPosAgentFromGlobal(r.drawn.originGlobal) - probe.joints[0]).length();
+            if (std::isfinite(distance)) candidates.push_back({key, hits, distance});
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) {
+            if (a.distance != b.distance) return a.distance < b.distance;
+            if (a.hits != b.hits) return a.hits > b.hits;
+            return a.key < b.key;
+        });
+        std::set<U32> tested;
+        for (const auto& c : candidates)
+        {
+            if (probe.count == probe.gpu.lamps) break;
+            Record& r = mRecords.at(c.key);
+            if (tested.count(r.lamp)) continue;
+            SpotGeom g;
+            g.origin = gAgent.getPosAgentFromGlobal(r.drawn.originGlobal);
+            g.rot = r.drawn.rot;
+            g.scale = r.drawn.scale;
+            g.fov = r.drawn.fov;
+            g.radius = r.drawn.radius;
+            g.dist = r.drawn.dist;
+            g.isPoint = r.drawn.isPoint;
+            glm::mat4 view, proj;
+            float far_clip = 0;
+            if (r.grid.cells()) cube_face_matrices(g, r.ci, r.rect.size, r.grid.guard(), view, proj, far_clip);
+            else spot_matrices(g, view, proj, far_clip);
+            auto face = faceAvatars(r, view, proj, g.origin);
+            if (std::find(face.avatars.begin(), face.avatars.end(), gAgentAvatarp.get()) == face.avatars.end()) continue;
+            tested.insert(r.lamp);
+            // All neighbours are byte copies of L, including seam taps. Rebuild
+            // just this face from S and the current caster list in private storage.
+            for (auto it = mRecords.lower_bound(r.lamp << 4); it != mRecords.end() && it->second.lamp == r.lamp; ++it)
+            {
+                const auto& other = it->second;
+                if (other.placed && other.drawn.valid && other.drawnFrame)
+                    copyTile(other.key == c.key ? mAtlasS : mAtlasL, other.rect, probe.gpu.atlas, other.rect);
+            }
+            probe.replay = true;
+            drawAvatars(r, face, view, proj, g.origin, far_clip);
+            probe.replay = false;
+            auto& t = probe.tests[probe.count++];
+            t = {};
+            t.drawable = r.drawable.get();
+            t.lamp = r.lamp;
+            t.face = r.cell;
+            t.size = r.rect.size;
+            t.age = frame - r.layerFrame;
+            t.distance = c.distance;
+            t.point = g.isPoint;
+            t.current = U32(face.avatars.size());
+            const auto last = probe.history.find(c.key);
+            if (last != probe.history.end() && last->second.frame == r.layerFrame && last->second.self)
+            {
+                t.previous = last->second.count;
+                t.moved = (last->second.pelvis - probe.joints[1]).length();
+            }
+            const bool capped = std::find(denied.begin(), denied.end(), c.key) != denied.end();
+            t.cause = !t.age ? "current" : capped ? (own_count >= kOwnAvatarMaxTiles ? "tiles" : "time") :
+                      avatar_static_own.count(c.key) ? "static_wait" : !r.inFrustum ? "frustum" : "other";
         }
     }
 }
@@ -2191,6 +2327,17 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
         spot_matrices(g, view, proj, far_clip);
     }
     const CellGrid& grid = ref->grid;
+    auto& probe = render_extract::avatar;
+    if (probe.reading)
+    {
+        for (int i = 0; i < probe.count; ++i)
+        {
+            auto& t = probe.tests[i];
+            if (t.drawable != light || t.face >= kMaxCells) continue;
+            const auto* r = grid.cells() ? cell_rec[t.face] : ref;
+            t.consumed = r && r->lamp == t.lamp && !poseChanged(ref->drawnPose, r->drawnPose);
+        }
+    }
     const bool has_trans = (mTransAtlasL != 0);
     if (!grid.cells())
     {

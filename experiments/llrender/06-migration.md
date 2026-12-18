@@ -56,7 +56,7 @@ The controls below define the acceptance targets. [Chapter 8](08-observations.md
 
 These are comparison points and conditions for a future adoption decision. Experimental runs can vary them to understand tradeoffs. Record which baseline, route, workload and options each result uses.
 
-The project target is about **60 fps standing still** in a crowded room of about 60 avatars and **never below 25 fps while moving** at the default tier. The corresponding frame intervals are about **16.67 ms** and **40.00 ms**. Track presentation intervals including stalls. Report worst moving interval and every violation in addition to distribution summaries. A percentile cannot certify a floor.
+At the default tier in a crowded room of about 60 avatars, aim for **60 fps standing still** (16.67 ms) and **30–35 fps moving** (33.33–28.57 ms). The indicative moving minimum is **25 fps** (40 ms). Track presentation intervals including stalls, the worst moving interval and time below the target range and minimum. Report both the distribution and the individual excursions. Use a normal viewer run for performance. The avatar diagnostic does extra draws and a readback.
 
 Treat CPU preparation and GPU execution as overlapping workloads. Measure end-to-end frame intervals, serial dependencies, queue wait and input latency. Avoid adding CPU and GPU samples or summing nested zones. For a measured frame interval t and observed change Δ in milliseconds, report `1000/t`, `1000/(t+Δ)` and their difference, alongside actual paired frame-rate measurements. A pass timer alone cannot supply Δ. Do not assign arbitrary savings to each pass.
 
