@@ -1539,7 +1539,9 @@ inline std::vector<uint32_t> selectDynamic(const std::vector<DynamicItem>& items
     for (const DynamicItem* it : order)
     {
         const float cost = itemCost(it->last_cpu_ms);
-        const uint32_t draws = it->avatar ? std::min(std::max(it->avatar_draws, 1u), a_max) : 0u;
+        // Own-avatar faces are charged 1 against A_max so a crowded room under multiple lamps
+        // does not starve the user's own shadow while still staying bounded by A_max.
+        const uint32_t draws = it->avatar ? (it->own ? 1u : std::min(std::max(it->avatar_draws, 1u), a_max)) : 0u;
         const bool may_over = allow_over && out.empty() && late(it) > 0;
         if ((spent + cost > t_d_ms && !may_over && !it->own) || avatars + draws > a_max)
         {
@@ -1548,6 +1550,34 @@ inline std::vector<uint32_t> selectDynamic(const std::vector<DynamicItem>& items
         out.push_back(it->key);
         spent += cost;
         avatars += draws;
+    }
+    return out;
+}
+
+struct AvatarCandidate
+{
+    uint32_t index = 0;
+    float dist2 = 0.f;
+    bool own = false;
+};
+
+// Orders the avatars in a face's cone so the user's own avatar is always included first, then
+// nearest to the lamp, and trims to at most max_draws.
+inline std::vector<uint32_t> selectFaceAvatars(std::vector<AvatarCandidate> candidates, uint32_t max_draws)
+{
+    std::stable_sort(candidates.begin(), candidates.end(), [](const AvatarCandidate& a, const AvatarCandidate& b) {
+        if (a.own != b.own)
+        {
+            return a.own;
+        }
+        return a.dist2 < b.dist2;
+    });
+    const size_t n = std::min<size_t>(candidates.size(), max_draws);
+    std::vector<uint32_t> out;
+    out.reserve(n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        out.push_back(candidates[i].index);
     }
     return out;
 }

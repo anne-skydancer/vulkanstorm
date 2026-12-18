@@ -327,9 +327,9 @@ static bool stochastic_transparency_shaders()
 }
 
 // The alpha-only variant of an alpha program (ALPHA_STOCHASTIC: the shader returns once its
-// alpha is known). A variant that fails to build leaves the method not ready (the blended faces
-// are not drawn, never another method) and never the viewer without its shaders (the error is
-// logged, and the next shader reload tries again).
+// alpha is known). A variant that fails to build leaves the method not ready (the plain alpha
+// pass runs until the shaders build) and never leaves the viewer without its shaders (the error
+// is logged, and the next shader reload tries again).
 // Returns false only when a variant was due and did not build; true when it was built or is not due
 // (an unsupported device, or the helper objects missing, which loadBasicShaders logged).
 static bool make_stochastic_variant(LLGLSLShader& shader, LLGLSLShader& variant)
@@ -390,6 +390,14 @@ static void unload_stochastic_shaders()
     for (U32 i = 0; i < LLMaterial::SHADER_COUNT*2; ++i)
     {
         gDeferredMaterialStochasticProgram[i].unload();
+        gDeferredMaterialProgram[i].mStochasticVariant = nullptr;
+    }
+    for (LLGLSLShader* base : { &gDeferredAlphaProgram, &gDeferredSkinnedAlphaProgram,
+                                &gDeferredFullbrightAlphaMaskAlphaProgram,
+                                &gDeferredSkinnedFullbrightAlphaMaskAlphaProgram,
+                                &gDeferredPBRAlphaProgram, &gDeferredSkinnedPBRAlphaProgram })
+    {
+        base->mStochasticVariant = nullptr;
     }
     for (LLGLSLShader& shader : gGLTFAlphaStochasticProgram)
     {
@@ -1165,9 +1173,8 @@ std::string LLViewerShaderMgr::loadBasicShaders()
 
     // <Vulkanstorm> the stochastic engine's sampling and the transparency's coverage masks, attached
     // to the alpha programs' alpha-only variants (LLShaderMgr::attachShaderFeatures). Optional:
-    // without them the variants are not built, the method is not ready (logged) and the blended
-    // faces are not drawn until a shader reload builds them (a broken shader set, never another
-    // method); the viewer starts either way. The engine's resolve object is the fragment resolve's: it is
+    // without them the variants are not built, the method is not ready (logged) and the plain
+    // alpha pass runs until a shader reload builds them; the viewer starts either way. The engine's resolve object is the fragment resolve's: it is
     // attached to the transparency's temporal resolve and composite programs and to the Stochastic shadows' fragment resolve (whose compute resolve, kept for the Vulkan renderer, compiles its own objects).
     for (const std::string* helper : { &STOCH_SAMPLE_HELPER, &STOCH_RESOLVE_HELPER, &ALPHA_STOCHASTIC_HELPER })
     {
@@ -3514,8 +3521,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     }
 
     // <Vulkanstorm> stochastic transparency: the opaque depth spread over the passes' samples and
-    // the composite. Like the variants, a failure is an error that is logged (the blended faces
-    // are not drawn until the shaders build; the next shader reload tries again), never another method.
+    // the composite. Like the variants, a failure is an error that is logged (the plain alpha
+    // pass runs until the shaders build; the next shader reload tries again).
     if (success && stochastic_transparency_shaders())
     {
         gAlphaStochasticExpandProgram.mName = "Alpha Stochastic Depth Spread";

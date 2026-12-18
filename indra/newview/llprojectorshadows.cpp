@@ -1011,23 +1011,24 @@ namespace
 LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const
 {
     FaceAvatars face;
-    std::vector<std::pair<F32, const AvatarCaster*>> in_light;
     const std::vector<AvatarCaster> casters = casting_avatars();
-    for (const AvatarCaster& c : casters)
+    std::vector<llprojectorpool::AvatarCandidate> in_light;
+    for (uint32_t i = 0; i < casters.size(); ++i)
     {
+        const AvatarCaster& c = casters[i];
         if (intersects(rec.volume, c.box))
         {
             const LLVector3 centre((c.box.lo[0] + c.box.hi[0]) * 0.5f, (c.box.lo[1] + c.box.hi[1]) * 0.5f, (c.box.lo[2] + c.box.hi[2]) * 0.5f);
-            in_light.emplace_back((centre - origin).magVecSquared(), &c);
+            in_light.push_back({ i, (centre - origin).magVecSquared(), c.own });
         }
     }
-    std::sort(in_light.begin(), in_light.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    const std::vector<uint32_t> picked = llprojectorpool::selectFaceAvatars(std::move(in_light), kAvatarDrawsMax);
     std::vector<llprojectorpool::Aabb> boxes;
     const S32 period = LLVOAvatar::getExtentUpdatePeriod(); // how stale the extents can be
     bool whole = false;
-    for (size_t i = 0; i < in_light.size() && i < kAvatarDrawsMax; ++i)
+    for (uint32_t idx : picked)
     {
-        const AvatarCaster& c = *in_light[i].second;
+        const AvatarCaster& c = casters[idx];
         face.avatars.push_back(c.avatar);
         whole = whole || c.avatar->isImpostor();
         boxes.push_back(llprojectorpool::inflateBox(c.box, llprojectorpool::footprintMarginM(c.avatar->getVelocity().magVec(), period, c.box)));
@@ -1259,6 +1260,10 @@ void LLProjectorShadows::unpinObject(const Id128& id)
 // drawable was rebuilt), the counters this pool raised on it are lowered.
 void LLProjectorShadows::forgetPinned(const LLDrawable* drawable)
 {
+    if (!drawable || drawable->isSpatialBridge())
+    {
+        return;
+    }
     const LLViewerObject* object = drawable->getVObj();
     if (!object || LLApp::isExiting())
     {

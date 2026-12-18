@@ -3235,6 +3235,37 @@ void testCellOwn()
     check(holding == 1, "exactly one cell holds the own avatar's centre", holding);
 }
 
+void testOwnAvatarPriority()
+{
+    // W3: 30 avatars in a cone where the user's own avatar is farthest; own must be in the drawn 24.
+    std::vector<AvatarCandidate> candidates;
+    for (uint32_t i = 0; i < 30; ++i)
+    {
+        candidates.push_back({ i, static_cast<float>(i + 1), i == 29 });
+    }
+    const std::vector<uint32_t> picked = selectFaceAvatars(candidates, kAvatarDrawsMax);
+    check(picked.size() == kAvatarDrawsMax, "W3 selectFaceAvatars trims to kAvatarDrawsMax", picked.size());
+    check(!picked.empty() && picked[0] == 29, "W3 own avatar is picked first even when farthest", picked.empty() ? 999u : picked[0]);
+    check(picked.size() > 1 && picked[1] == 0, "W3 remaining avatars stay ordered by distance", picked.size() > 1 ? picked[1] : 999u);
+
+    // W4: 3 lamps each hold own + 29 others; all 3 own faces must be picked in one frame.
+    std::vector<DynamicItem> three_lamps;
+    for (uint32_t k = 1; k <= 3; ++k)
+    {
+        DynamicItem it;
+        it.key = k;
+        it.avatar = true;
+        it.own = true;
+        it.age_frames = 0;
+        it.cam_dist = static_cast<float>(k);
+        it.last_cpu_ms = 0.2f;
+        it.avatar_draws = 30;
+        three_lamps.push_back(it);
+    }
+    const std::vector<uint32_t> chosen = selectDynamic(three_lamps, 0.3f, kAvatarDrawsMax);
+    check(chosen.size() == 3, "W4 all three own-avatar faces are picked in one frame despite 30 avatars each", chosen.size());
+}
+
 void testCells()
 {
     testCellGrid();
@@ -3270,6 +3301,7 @@ int main(int argc, char** argv)
     testP3();
     testP4(print_table);
     testCells();
+    testOwnAvatarPriority();
     if (failures)
     {
         std::printf("%d check(s) failed\n", failures);
