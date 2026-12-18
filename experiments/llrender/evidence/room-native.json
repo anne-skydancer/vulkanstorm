@@ -1,0 +1,180 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": {
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "glsl_sha256": {
+      "roomVertex": "d04043684c2da6e8b27daaf3f22937b2aeb4bcfb3642b924eab31a03b523d4ee",
+      "roomPixel": "6e773cc35ff8f7336ff1de8c7e8dd5e600bcd2054a6bdc0d180749ae5fed53a3",
+      "cullLights": "88f69b2bb2851cbf9933e8a26cdf02df3aa54e8b8a101659644c494e071909cf",
+      "inspectPose": "94290c19a68322aadc08eed5816dce8ddeb10cd402ca4396d10f4c7e34ec8619"
+    }
+  },
+  "frames": [
+    {
+      "summary": {
+        "tick": 1,
+        "objects": 6,
+        "meshes": 5,
+        "parts": 22,
+        "vertices": 390,
+        "triangles": 432,
+        "points": 1,
+        "controllers": 1,
+        "resolved": 1,
+        "skin_parts": 4,
+        "textured_parts": 0,
+        "missing_texture_parts": 0,
+        "unknown_casters": 0,
+        "uncertain_casters": 0,
+        "absent_point_casters": 0,
+        "issues": {
+          "missing": 0,
+          "invalid": 0,
+          "no_pose": 0,
+          "limit": 0,
+          "coverage": 0,
+          "unsupported": 0
+        }
+      },
+      "revision": {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 0,
+        "static": 0,
+        "transfers": 0,
+        "events": 5
+      },
+      "max_position_error_m": 2.6433167477080133e-07,
+      "lamp_pixels": 103488,
+      "blend_pixels": 12208,
+      "rgba_sha256": "4398326922938b36d2ff6292983005cab53624f85ec27b3961a68c9b083a4488",
+      "depth_sha256": "b1fc11d26f6ba064ef08c3964c7307552bdb822c97fac74759016c135634cee3"
+    },
+    {
+      "summary": {
+        "tick": 2,
+        "objects": 6,
+        "meshes": 5,
+        "parts": 22,
+        "vertices": 390,
+        "triangles": 432,
+        "points": 1,
+        "controllers": 1,
+        "resolved": 1,
+        "skin_parts": 4,
+        "textured_parts": 0,
+        "missing_texture_parts": 0,
+        "unknown_casters": 0,
+        "uncertain_casters": 0,
+        "absent_point_casters": 0,
+        "issues": {
+          "missing": 0,
+          "invalid": 0,
+          "no_pose": 0,
+          "limit": 0,
+          "coverage": 0,
+          "unsupported": 0
+        }
+      },
+      "revision": {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 1,
+        "static": 0,
+        "transfers": 0,
+        "events": 2
+      },
+      "max_position_error_m": 2.6433167477080133e-07,
+      "lamp_pixels": 103875,
+      "blend_pixels": 12208,
+      "rgba_sha256": "bbe716a20caae32c00248f787dbc15cd73984edc24e95b4e1b1cc30659eb335b",
+      "depth_sha256": "d58ea169ed2c27957dd0d73ace3311edc5079e8857a4cdd6e46a94781a135e9b"
+    },
+    {
+      "summary": {
+        "tick": 3,
+        "objects": 6,
+        "meshes": 5,
+        "parts": 22,
+        "vertices": 390,
+        "triangles": 432,
+        "points": 1,
+        "controllers": 1,
+        "resolved": 1,
+        "skin_parts": 4,
+        "textured_parts": 0,
+        "missing_texture_parts": 0,
+        "unknown_casters": 0,
+        "uncertain_casters": 0,
+        "absent_point_casters": 0,
+        "issues": {
+          "missing": 0,
+          "invalid": 0,
+          "no_pose": 0,
+          "limit": 0,
+          "coverage": 0,
+          "unsupported": 0
+        }
+      },
+      "revision": {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 1,
+        "static": 3,
+        "transfers": 3,
+        "events": 8
+      },
+      "max_position_error_m": 2.6433167477080133e-07,
+      "lamp_pixels": 104247,
+      "blend_pixels": 12208,
+      "rgba_sha256": "0f194ca0dd3ec8a0ada9983c1e982083a142550d9e37f25d149392ddf4c0fc96",
+      "depth_sha256": "785b03e4e0ee42ae61b3b32ba1a2189e25db178f208224c3c73becae2fc258b3"
+    },
+    {
+      "summary": {
+        "tick": 4,
+        "objects": 6,
+        "meshes": 5,
+        "parts": 22,
+        "vertices": 390,
+        "triangles": 432,
+        "points": 1,
+        "controllers": 1,
+        "resolved": 1,
+        "skin_parts": 4,
+        "textured_parts": 0,
+        "missing_texture_parts": 0,
+        "unknown_casters": 0,
+        "uncertain_casters": 0,
+        "absent_point_casters": 0,
+        "issues": {
+          "missing": 0,
+          "invalid": 0,
+          "no_pose": 0,
+          "limit": 0,
+          "coverage": 0,
+          "unsupported": 0
+        }
+      },
+      "revision": {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 1,
+        "static": 3,
+        "transfers": 0,
+        "events": 2
+      },
+      "max_position_error_m": 2.6433167477080133e-07,
+      "lamp_pixels": 104496,
+      "blend_pixels": 12208,
+      "rgba_sha256": "813e37c2da43a5bc7c568afbf4b4e6ba740bd1ef23701547460cc4e5be2bc970",
+      "depth_sha256": "f89b057580a18cc57e4bd45d9a906d9bfc4d05130b45929bdc92dec0f9588f39"
+    }
+  ],
+  "scope": "Offline LLVolume primitives and synthetic skin weights. No world data."
+}

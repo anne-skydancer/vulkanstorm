@@ -120,6 +120,37 @@ The [motion test](proof/page_build_test.py) separates attachment validation, rec
 
 The [split test](proof/page_split_test.py) compares independent static and moving pages to the combined walk, rerunning the full-redraw checks before timing. The [room replay](proof/page_replay.py) requires three private packet directories in capture order, the two floor sessions followed by the avatar session. It checks all 51 packets including startup. Only aggregate values and digests belong in the repository.
 
+### Reproduce room extraction and playback
+
+These tests need the existing M1 build and its local avatar assets, Python with NumPy, Pillow and Tk, and the same compiler and GPU tools as the page tests. The native [producer test](proof/volume_probe.py) uses the configured viewer libraries. The subsequent [renderer](proof/room_gpu.py) uses its own GL context. Run from the checkout root in PowerShell.
+
+```powershell
+$proof = 'experiments/llrender/proof'
+& "$proof/room_fixture.cmd"
+$env:TEMP = (Resolve-Path .fixture-tmp/m01).Path
+$env:TMP = $env:TEMP
+python -B "$proof/room_test.py" --pressure
+& "$proof/volume_probe.cmd"
+python -B "$proof/room_bench.py"
+python -B "$proof/room_replay.py" .fixture-tmp/m01/room-proof .fixture-tmp/m01/room-sequence --width 960 --height 540 --yaw 0 -12 12 --pivot 4
+& "$proof/room-view.cmd" --demo
+```
+
+The [nine-sample test](proof/room_test.py) writes private local fixtures under `.fixture-tmp/m01/room-proof`. The optional `--pressure` case needs about 425 MB of additional temporary space. The sequence command makes three views per pose. For a captured room supply its folder and a different private output folder. Use `--sample` to hold one pose, `--no-points` for a lighting control, and `--offset` in metres forward, left and up. Yaw and pitch are degrees. The pivot distance is in metres. Only explicit `--record` runs of the three tests replace the aggregate evidence.
+
+The following build uses [room.targets](proof/room.targets) with an already built and staged M1 dependency tree. Verify the two isolated starts before pinning another binary. The last command checks the launch identities without signing in.
+
+```powershell
+$props = (Resolve-Path "$proof/room.targets").Path
+cmake --build build-vc180-m1 --config RelWithDebInfo --target vulkanstorm-bin --parallel 1 -- /nodeReuse:false /p:BuildProjectReferences=false "/p:ForceImportBeforeCppTargets=$props"
+python -B "$proof/observe.py" --room --avatar --runs 2 --burst 2
+$starts = Get-ChildItem reports/llrender/observations -Directory -Filter '*-room-login' | Sort-Object Name | Select-Object -Last 1
+python -B "$proof/room_capture.py" --qualify-starts $starts.FullName
+& "$proof/room-capture.cmd" --check-only
+```
+
+Keep the [attended room session](08-observations.md#room-capture-and-independent-replay) separate from the automatic login-screen tests. After shutdown the launcher calls the same analysis available through `room_capture.py --analyse <private-session-folder>`.
+
 ## Future paired capture
 
 [parity.py](proof/parity.py) accepts two capture directories. Each contains `manifest.json` and tightly packed, straight-alpha, top-left RGBA8 `image.rgba`. Run `python -B proof/parity.py path/to/reference path/to/candidate` from the experiment directory. Exit 0 means exact agreement, 1 means invalid input and 2 means a valid pair has differing pixels. It reports changed pixel count, maximum per-channel code differences and the first coordinate. This is a strict deterministic smoke check. It cannot authenticate provenance or replace linear HDR, temporal, policy and interaction checks.

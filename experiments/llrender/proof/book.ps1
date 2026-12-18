@@ -17,6 +17,7 @@ for ($i=0; $i -lt $files.Length; $i++) {
     $html = $html.Replace('<table>','<div class="overflow"><table>').Replace('</table>','</table></div>')
     for ($j=0; $j -lt $files.Length; $j++) {
         $html = $html.Replace(('href="' + $files[$j] + '"'),('href="#part-' + $j + '"'))
+        $html = $html.Replace(('href="' + $files[$j] + '#'),('href="#part' + $j + '-'))
     }
     [void]$nav.AppendLine(('<a href="#{0}"><b>{1}</b>{2}</a>' -f $id,$number,$titles[$i]))
     [void]$body.AppendLine(('<section id="{0}"><div class="kicker">{1} &nbsp; / &nbsp; {2}</div>' -f $id,$number,$titles[$i]))

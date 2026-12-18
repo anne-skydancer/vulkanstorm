@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Preserve both qualified diagnostics, including their symbols. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <TargetName>vulkanstorm-room</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Link>
+      <ProgramDataBaseFile>$(OutDir)$(TargetName).pdb</ProgramDataBaseFile>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

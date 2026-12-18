@@ -88,11 +88,11 @@ class Snapshot:
     digest: str
 
 
-def decode(data):
-    return parse(Reader(data))
+def decode(data, *, details=None):
+    return parse(Reader(data),details=details)
 
 
-def parse(r):
+def parse(r, *, details=None):
     data = r.data
     magic, version, tick, world, width, height, *origin = r.get("4s5I3d")
     require((magic, version) == (b"M1SP", 1), "unsupported scene version")
@@ -118,20 +118,27 @@ def parse(r):
         require(all(a <= b for a, b in zip(bounds, bounds[3:])), "bad bounds")
         trs = r.get("10f")
         light_box = ()
+        light = ()
         if flags & LIGHT:
             light = r.get("8fI")
             radius = light[6]
             require(radius > 0 or not flags & ELIGIBLE, "invalid light radius")
             light_box = tuple(x + side * max(0, radius) for side in (-1, 1) for x in trs[:3])
         faces = r.count(96)
+        surfaces = [] if details is not None else None
         uncertain = bool(flags & (INCOMPLETE | NO_POSE))
         for _ in faces:
             face = r.get("4Ii3I16f")
+            if surfaces is not None:
+                surfaces.append(face)
             require(face[5] <= 3 and face[6] <= 3, "invalid material")
             uncertain |= not face[5] or face[6] == 3
         joints = r.count(48)
+        pose_start = r.at
         for _ in joints:
             r.get("ii10f")
+        if details is not None:
+            details[slot] = (trs,light,surfaces,sha(data[pose_start:r.at]))
         key = (slot, generation)
         items[slot] = Item(key, flags, visible, selected, (parent, pgen), bounds, light_box,
                            sha(data[start:r.at]), len(faces), len(joints), uncertain, render_type)

@@ -9,6 +9,7 @@
 #include "llavatarjoint.h"
 #include "../lldrawable.h"
 #include "../llface.h"
+#include "../llfetchedgltfmaterial.h"
 #include "llgltfmaterial.h"
 #include "llmaterial.h"
 #include "../llspatialpartition.h"
@@ -23,6 +24,9 @@
 #include "../llvoavatar.h"
 #include "../llvovolume.h"
 #include "../pipeline.h"
+#include "control_source.h"
+#include "mesh_source.h"
+#include "body_source.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -53,6 +57,7 @@ struct Session
     std::future<void> writer;
     Clock::time_point next{};
     Word startup = 0, world = 0;
+    bool geometry = false;
     bool stopped = false;
 
     Word asset(const LLUUID& id)
@@ -70,6 +75,8 @@ struct Trace
 {
     Session session;
     Sample sample;
+    std::vector<MeshObject> meshes;
+    Swatches textures;
     std::deque<TiltFrame> angles;
     std::ofstream avatar;
     std::ofstream layouts;
@@ -111,6 +118,8 @@ Trace* configured()
         t->session.folder = std::move(folder);
 #if LL_WINDOWS
         wchar_t probe[2]{};
+        t->session.geometry = !_wgetenv_s(&length,probe,std::size(probe),L"VKSTORM_GEOMETRY") &&
+                              length==2 && probe[0]==L'1';
         if (!_wgetenv_s(&length, probe, std::size(probe), L"VKSTORM_AVATAR_PROBE") &&
             length == 2 && probe[0] == L'1')
         {
@@ -253,6 +262,119 @@ void emitter(Session& session, Object& out, LLVOVolume& volume, bool registered)
         (!(out.flags & Attached) || LLPipeline::sRenderAttachedLights) && out.light.radius > 0)
         out.flags |= Eligible;
 }
+
+// Sample only already-retained, CPU-readable base colour. Use the const
+// accessor, which does not refresh the texture's retention timer. No fetch,
+// GL readback, media replacement, UI texture or baked avatar input.
+void baseSamples(Swatches& samples, LLVOVolume& volume, const Object& obj, const MeshObject& m)
+{
+    for (const auto& part:m.parts)
+    {
+        if (samples.size()>=swatchLimit) return;
+        if (part.face>=obj.faces.size()) continue;
+        const auto token=obj.faces[part.face].texture;
+        if (!token || samples.count(token)) continue;
+        const auto* face=volume.mDrawable->getFace(static_cast<S32>(part.face));
+        const S32 index=face ? face->getTEOffset() : -1;
+        if (index<0 || index>=volume.getNumTEs()) continue;
+        const U8 teIndex=static_cast<U8>(index);
+        const auto* te=volume.getTE(teIndex);
+        if (!te) continue;
+        const LLViewerFetchedTexture* image=nullptr;
+        if (auto* material=te->getGLTFRenderMaterial())
+        {
+            auto* pbr=dynamic_cast<const LLFetchedGLTFMaterial*>(material);
+            if (!pbr || pbr->mBaseColorTexture.isNull() ||
+                pbr->mBaseColorTexture->getID()!=pbr->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR])
+                continue;
+            image=pbr->mBaseColorTexture.get();
+        }
+        else
+        {
+            image=dynamic_cast<const LLViewerFetchedTexture*>(volume.getTEImage(teIndex));
+            if (!image || image->getID()!=te->getID()) continue;
+        }
+        const auto* raw=image->getSavedRawImage();
+        if (!raw) continue;
+        const S32 w=raw->getWidth(), h=raw->getHeight(), n=raw->getComponents();
+        if (w<1 || h<1 || (n!=3 && n!=4) || int64_t(w)*h*n>raw->getDataSize()) continue;
+        const auto* pixels=raw->getData();
+        if (!pixels) continue;
+        auto& dst=samples[token];
+        dst.resize(swatchBytes);
+        for (Word y=0;y<swatchSide;++y)
+        for (Word x=0;x<swatchSide;++x)
+        {
+            const Word v=(2*y+1)*h/(2*swatchSide), u=(2*x+1)*w/(2*swatchSide);
+            const auto* src=pixels+(v*w+u)*n;
+            auto* out=dst.data()+4*(y*swatchSide+x);
+            out[0]=src[0]; out[1]=src[1]; out[2]=src[2]; out[3]=n==4?src[3]:255;
+        }
+    }
+}
+
+// Capture only on the owning display thread. The raw pointer work list
+// never crosses gather(). Prefer close objects under the per-sample cap.
+void gatherMeshes(Trace& t, const std::map<LLUUID,LLViewerObject*>& census)
+{
+    struct Work { LLViewerObject* p; const Object* o; double distance; };
+    std::vector<Work> work;
+    size_t i=0;
+    for (auto& entry:census)
+    {
+        const auto& o=t.sample.objects.at(i++);
+        if (o.flags & (Hidden|Hud) || !(o.flags & Enabled)) continue;
+        if (!(o.flags & Avatar) && !entry.second->mDrawable->getVOVolume()) continue;
+        double d=0;
+        for (int k=0;k<3;++k)
+        {
+            if (!meshFinite(o.trs.position[k]) || !meshFinite(t.frame.eye[k]))
+                throw std::domain_error("nonfinite mesh distance");
+            double delta=double(o.trs.position[k])-t.frame.eye[k];
+            d+=delta*delta;
+        }
+        work.push_back({entry.second,&o,d});
+    }
+    std::stable_sort(work.begin(),work.end(),[](auto& a,auto& b){return a.distance<b.distance;});
+    MeshBudget budget;
+    t.meshes.reserve(work.size());
+    for (const auto& job:work)
+    {
+        auto& m=t.meshes.emplace_back();
+        m.key=job.o->key;
+        m.parent=job.o->skeleton;
+        if (auto* avatar=job.p->asAvatar())
+        {
+            if (job.o->flags & PoseUnknown) m.issues |= MeshNoPose;
+            if (job.o->flags & Control)
+            {
+                m.kind=ControlGeometry;
+                captureControl(*avatar,census,t.session.objects,t.sample.tick,m);
+            }
+            else
+            {
+                m.kind=BodyGeometry;
+                captureBody(*avatar,m,budget);
+            }
+        }
+        else if (auto* volume=job.p->mDrawable->getVOVolume())
+        {
+            // Rigid children can share the animated root without the
+            // drawable Rigged flag. Cross-check against the controller.
+            if (auto* control=job.p->getControlAvatar())
+            {
+                auto it=census.find(control->getID());
+                if (it==census.end() || it->second!=control) m.issues |= MeshCoverage;
+                else m.parent=t.session.objects.touch(it->first,t.sample.tick);
+            }
+            if (job.o->flags & PoseUnknown) m.issues |= MeshNoPose;
+            captureVolume(*volume,m,budget);
+            baseSamples(t.textures,*volume,*job.o,m);
+            for (auto& part:m.parts)
+                if (part.face>=job.o->faces.size()) m.issues |= MeshCoverage;
+        }
+    }
+}
 } // namespace
 
 Scope::Scope(bool world, bool snapshot) noexcept
@@ -280,6 +402,8 @@ Scope::Scope(bool world, bool snapshot) noexcept
         const auto w = gViewerWindow->getWindowWidthRaw(), h = gViewerWindow->getWindowHeightRaw();
         if (w <= 0 || h <= 0) return;
         t->sample = Sample{};
+        t->meshes.clear();
+        t->textures.clear();
         t->sample.tick = s.startup + s.world + 1;
         t->sample.world = world;
         t->sample.width = static_cast<Word>(w);
@@ -477,10 +601,16 @@ void Scope::gather() noexcept
             for (int i=0; i<d->getNumFaces(); ++i)
             {
                 if (auto* face = d->getFace(i)) out.faces.push_back(material(s, *p, *face));
-                else out.flags |= Incomplete;
+                else
+                {
+                    out.flags |= Incomplete;
+                    // Mesh parts retain the original drawable face index.
+                    if (s.geometry) out.faces.emplace_back();
+                }
             }
             frame.objects.push_back(std::move(out));
         }
+        if (s.geometry) gatherMeshes(*current,census);
         current->gathered = true;
     }
     catch (...) { fail(current); }
@@ -513,8 +643,11 @@ void Scope::finish() noexcept
         auto dest = s.folder / (std::to_string(t.sample.tick)+".m1");
         if (t.sample.world) ++s.world;
         else ++s.startup;
-        s.next = Clock::now() + std::chrono::seconds(s.world > 4 ? 10 : 2);
-        s.writer = std::async(std::launch::async, [dest, sample = std::move(t.sample)]() mutable {
+        s.next = Clock::now() + std::chrono::seconds(s.geometry && s.world ? 5 : (s.world > 4 ? 10 : 2));
+        s.writer = std::async(std::launch::async, [dest, sample = std::move(t.sample),
+                              geometry=s.geometry, meshes=std::move(t.meshes),
+                              textures=std::move(t.textures)]() mutable {
+            const auto tick=sample.tick;
             auto bytes = encode(std::move(sample), 1);
             auto temp = dest;
             temp += ".partial";
@@ -523,6 +656,19 @@ void Scope::finish() noexcept
             file.open(temp, std::ios::binary);
             file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
             file.close();
+            if (geometry)
+            {
+                auto companion=dest;
+                companion+="g";
+                auto staging=companion;
+                staging+=".partial";
+                file.open(staging,std::ios::binary);
+                writeMeshes(file,tick,bytes,std::move(meshes),textures);
+                file.close();
+                fs::rename(staging,companion);
+            }
+            // The census rename commits the pair. A partial write cannot
+            // appear as a complete sample to a concurrent local reader.
             fs::rename(temp, dest);
         });
         LLView::sDrawObserver = nullptr;

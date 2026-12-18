@@ -1,0 +1,49 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "8da419cd71dea0bd2777d209901837deb9f171c76bbc38c4c915741ff43cc0f9",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "starts": [
+    {
+      "cache_read": false,
+      "shader_cache_files": 250,
+      "clean_exit": true,
+      "failed_binary_loads": 0,
+      "metadata": [
+        "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b",
+        "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9",
+        "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0",
+        "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3",
+        "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+      ],
+      "geometry": [
+        "e674869b8d74d5f72dea57283851bc37bb55cb5f68bbb1ab32a41e537a3f1201",
+        "d178ce194a2efdc91d4ed57721068dd57e5a5963e584dc79d49fad127b6fd76f",
+        "e31c864183a3b3f70db1510ac9e20020f32378d8710091022705c50edeff28ee",
+        "b5fa4177c4b0f0b00d6fa5db01681661a12157467ad4b5de651c68fd4b25e609",
+        "5250b5dbeb22c4decd6d14fcd32b8336ee281d4a7e6fcbb40c14c867d160f278"
+      ]
+    },
+    {
+      "cache_read": true,
+      "shader_cache_files": 250,
+      "clean_exit": true,
+      "failed_binary_loads": 0,
+      "metadata": [
+        "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b",
+        "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9",
+        "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0",
+        "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3",
+        "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+      ],
+      "geometry": [
+        "e674869b8d74d5f72dea57283851bc37bb55cb5f68bbb1ab32a41e537a3f1201",
+        "d178ce194a2efdc91d4ed57721068dd57e5a5963e584dc79d49fad127b6fd76f",
+        "e31c864183a3b3f70db1510ac9e20020f32378d8710091022705c50edeff28ee",
+        "b5fa4177c4b0f0b00d6fa5db01681661a12157467ad4b5de651c68fd4b25e609",
+        "5250b5dbeb22c4decd6d14fcd32b8336ee281d4a7e6fcbb40c14c867d160f278"
+      ]
+    }
+  ],
+  "scope": "Isolated login screen. Empty geometry packets only. Live coverage pending."
+}

@@ -6,7 +6,7 @@
 
 This branch is free to replace the renderer, its consumers, the pass structure, the build of the experiment and the interfaces between them. Release-branch constraints do not govern the exploration. Keep measurements, including failed ideas, and compare observable behavior with **Firestorm 7.2.5.81788**. The design below is the first hypothesis. It can change as we learn.
 
-The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. The standalone proofs link no viewer libraries. The optional floor comparison loads viewer vertex shaders as test subjects. The [M0 and M1 report](08-observations.md) covers the signed Firestorm reference, the opt-in Vulkanstorm adapter and the independent packet reader.
+The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. The replay renderer runs independently of the viewer. A separate [producer test](proof/volume_probe.cpp) links viewer libraries to exercise actual volume geometry. The optional floor comparison loads viewer vertex shaders as test subjects. The [M0 and M1 report](08-observations.md) covers the signed Firestorm reference, the opt-in Vulkanstorm adapter and the independent packet reader.
 
 **Firestorm parity and new shadow features have separate acceptance tests.** Firestorm 7.2.5.81788 defines ordinary point lighting, projector textures and scalar shadows. RGB transmission through materials under local lights and virtual shadow maps for point lights are independent extensions. Disable both for a reference comparison. See the [evidence boundary](01-oracle.md) and [extension controls](05-point-shadows.md).
 
@@ -68,6 +68,8 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | How are new shadows judged? | [Depth representation comparison](evidence/opacity-models.json), [plant, curtain and internal bulb](evidence/transmission.json), [virtual page checks](05-point-shadows.md) |
 | Can moving casters reuse pages safely? | [GPU page generation and timing](evidence/page-build.json), [allocation and pressure](evidence/page-updates.json), [motion and the original diagnostic](evidence/motion-cost.json) |
 | What survives real scene changes? | [Three M1 packet series](evidence/page-replay.json), [separate static and moving pages](evidence/page-split.json) |
+| Can we redraw a recorded pose? | [Geometry and skinning](evidence/room.json), [native volumes](evidence/room-native.json), [Slang](proof/room.slang), [offline viewer](proof/room_view.py), [60-body trial](evidence/room-bench.json) |
+| How do we collect a room? | [Capture procedure](08-observations.md#room-capture-and-independent-replay), [launcher](proof/room-capture.cmd), [startup checks](evidence/room-startup.json) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 
 Use the [migration plan](06-migration.md) to distinguish ongoing experiments from decisions about adopting their results.

@@ -1,0 +1,220 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Offscreen diagnostic, generated geometry and local packaged rest shapes. No in-world images or timing claims.",
+  "device": {
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "glsl_sha256": {
+      "roomVertex": "d04043684c2da6e8b27daaf3f22937b2aeb4bcfb3642b924eab31a03b523d4ee",
+      "roomPixel": "6e773cc35ff8f7336ff1de8c7e8dd5e600bcd2054a6bdc0d180749ae5fed53a3",
+      "cullLights": "88f69b2bb2851cbf9933e8a26cdf02df3aa54e8b8a101659644c494e071909cf",
+      "inspectPose": "94290c19a68322aadc08eed5816dce8ddeb10cd402ca4396d10f4c7e34ec8619"
+    }
+  },
+  "transport": {
+    "native_jobs": [
+      1,
+      2,
+      4,
+      8
+    ],
+    "rejected_corrupt_pairs": 13,
+    "history": [
+      {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 0,
+        "static": 0,
+        "transfers": 0,
+        "events": 20
+      },
+      {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 3,
+        "static": 0,
+        "transfers": 0,
+        "events": 4
+      },
+      {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 3,
+        "static": 16,
+        "transfers": 16,
+        "events": 36
+      },
+      {
+        "reset": false,
+        "geometry": 0,
+        "material": 0,
+        "pose": 3,
+        "static": 16,
+        "transfers": 0,
+        "events": 4
+      },
+      {
+        "reset": false,
+        "geometry": 0,
+        "material": 1,
+        "pose": 3,
+        "static": 15,
+        "transfers": 1,
+        "events": 6
+      },
+      {
+        "reset": false,
+        "geometry": 1,
+        "material": 0,
+        "pose": 3,
+        "static": 14,
+        "transfers": 1,
+        "events": 6
+      },
+      {
+        "reset": true,
+        "geometry": 1,
+        "material": 1,
+        "pose": 3,
+        "static": 15,
+        "transfers": 1,
+        "events": 7
+      },
+      {
+        "reset": true,
+        "geometry": 1,
+        "material": 1,
+        "pose": 2,
+        "static": 16,
+        "transfers": 1,
+        "events": 7
+      },
+      {
+        "reset": true,
+        "geometry": 0,
+        "material": 0,
+        "pose": 2,
+        "static": 16,
+        "transfers": 0,
+        "events": 4
+      }
+    ],
+    "digest": "ba945588309fde5bd2cefc39d66531666f2bc1ea25eed2a74f733bb22f834d47"
+  },
+  "room": {
+    "poses": 9,
+    "peak_position_error_m": 3.7997961044311523e-07,
+    "unchanged_geometry_bytes": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "first": {
+      "tick": 1,
+      "objects": 21,
+      "meshes": 19,
+      "parts": 18,
+      "vertices": 432,
+      "triangles": 216,
+      "points": 2,
+      "controllers": 1,
+      "resolved": 1,
+      "skin_parts": 1,
+      "textured_parts": 1,
+      "missing_texture_parts": 0,
+      "unknown_casters": 0,
+      "uncertain_casters": 0,
+      "absent_point_casters": 0,
+      "issues": {
+        "missing": 0,
+        "invalid": 0,
+        "no_pose": 0,
+        "limit": 0,
+        "coverage": 0,
+        "unsupported": 0
+      }
+    },
+    "orbit_changed": 494851,
+    "point_changed": 470817,
+    "blend_changed": 41043,
+    "rgba_sha256": "24dbff119dd13d0d4d4623f0f0361e9c34f76b1c1110e785c626fc322f22afa7"
+  },
+  "classic": {
+    "files": 29,
+    "entries": 31,
+    "triangles_per_lod": [
+      9090,
+      6326,
+      3671,
+      1991,
+      1422,
+      1422
+    ],
+    "largest_joint_index": 14,
+    "peak_position_error_m": 3.330131219669852e-07,
+    "elbow_changed": 2193,
+    "lod_pixels": [
+      33784,
+      33764,
+      33691,
+      33376,
+      32926,
+      32926
+    ]
+  },
+  "materials": {
+    "samples": {
+      "cutout": [
+        255,
+        0,
+        0,
+        255
+      ],
+      "repeat": [
+        0,
+        255,
+        0,
+        255
+      ],
+      "legacy_rotation": [
+        0,
+        0,
+        255,
+        255
+      ],
+      "pbr_rotation": [
+        0,
+        255,
+        0,
+        255
+      ],
+      "srgb": [
+        64,
+        128,
+        192,
+        255
+      ],
+      "blend": [
+        187,
+        188,
+        0,
+        255
+      ]
+    },
+    "cutout_depth": 0.011727912351489067,
+    "solid_depth": 0.015897836536169052,
+    "resident_layers": 1,
+    "mapped_parts": 2,
+    "missing_parts": 1,
+    "light_words": 3,
+    "last_lamp": 66,
+    "lit_pixels": 31345,
+    "submitted": 10001,
+    "outside_view": 10000,
+    "draw_calls": 1
+  }
+}

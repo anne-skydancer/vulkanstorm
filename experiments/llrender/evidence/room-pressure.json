@@ -1,0 +1,46 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": {
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "glsl_sha256": {
+      "roomVertex": "d04043684c2da6e8b27daaf3f22937b2aeb4bcfb3642b924eab31a03b523d4ee",
+      "roomPixel": "6e773cc35ff8f7336ff1de8c7e8dd5e600bcd2054a6bdc0d180749ae5fed53a3",
+      "cullLights": "88f69b2bb2851cbf9933e8a26cdf02df3aa54e8b8a101659644c494e071909cf",
+      "inspectPose": "94290c19a68322aadc08eed5816dce8ddeb10cd402ca4396d10f4c7e34ec8619"
+    }
+  },
+  "scope": "Over-capacity synthetic room. Extra parts entirely behind the eye.",
+  "census_bytes": 4062424,
+  "geometry_bytes": 420705644,
+  "summary": {
+    "tick": 1,
+    "objects": 19914,
+    "meshes": 19912,
+    "parts": 19910,
+    "vertices": 5729328,
+    "triangles": 2864664,
+    "points": 2,
+    "controllers": 1,
+    "resolved": 1,
+    "skin_parts": 1,
+    "textured_parts": 19893,
+    "missing_texture_parts": 0,
+    "unknown_casters": 1,
+    "uncertain_casters": 0,
+    "absent_point_casters": 0,
+    "issues": {
+      "missing": 1,
+      "invalid": 0,
+      "no_pose": 0,
+      "limit": 1,
+      "coverage": 0,
+      "unsupported": 0
+    }
+  },
+  "layers": 1024,
+  "calls": 2,
+  "identical_colour_and_depth": true,
+  "rgba_sha256": "04677bf2f83d81e4fff1fba7fb4a90222e809a37c0cd259df054b5971e55293a",
+  "depth_sha256": "60d2349d8a19e366f2020a7bd0aec20daf55711d72b07886690886fb9fdb2e92"
+}

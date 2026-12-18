@@ -1,0 +1,46 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": {
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "glsl_sha256": {
+      "roomVertex": "d04043684c2da6e8b27daaf3f22937b2aeb4bcfb3642b924eab31a03b523d4ee",
+      "roomPixel": "6e773cc35ff8f7336ff1de8c7e8dd5e600bcd2054a6bdc0d180749ae5fed53a3",
+      "cullLights": "88f69b2bb2851cbf9933e8a26cdf02df3aa54e8b8a101659644c494e071909cf",
+      "inspectPose": "94290c19a68322aadc08eed5816dce8ddeb10cd402ca4396d10f4c7e34ec8619"
+    }
+  },
+  "draw_calls": 1,
+  "scope": "Synthetic local base meshes with 60 phased elbow poses, 66 point lights at 1280x800. No world, texture streaming, shadow maps, skin solving or presentation.",
+  "timing": "Median and p95 of 48 frames after 8 warmups. GPU includes tiled lighting and raster. Wall includes Python, pose selection, GL, synchronization and full RGBA and depth readback. Startup and first submission excluded.",
+  "initial_wall_ms": 25.6834,
+  "vertices": 328020,
+  "triangles": 545400,
+  "initial_geometry_bytes": 27538080,
+  "changed_pixels": 8672,
+  "rgba_sha256": "aa25d9a95ea30c5d71592d60ab193471f8d4ff18e76410dce7b2836c661fed43",
+  "measurements": {
+    "camera": {
+      "gpu_ms": [
+        0.15288,
+        0.16523
+      ],
+      "wall_ms": [
+        2.75995,
+        2.99692
+      ],
+      "over_40ms": 0
+    },
+    "animated": {
+      "gpu_ms": [
+        0.1529,
+        0.3825
+      ],
+      "wall_ms": [
+        3.09575,
+        3.5317
+      ],
+      "over_40ms": 0
+    }
+  }
+}
