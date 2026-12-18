@@ -74,6 +74,24 @@ At sample 17 the viewer had **24,019 objects, 93,010 faces, 63 avatar records, 4
 
 **The old data requires a conservative reset on every world sample.** At sample 17, 17,440 objects had uncertain bounds, 17,302 of them attachments. Of the uncertain objects 17,146 were potential casters. The recorder had checked the geometry-built flag on the enclosing spatial bridge. Its outer bounds are published through spatial insertion. The revised adapter checks the child drawable's geometry readiness and requires a live indexed bridge with finite, ordered, nondegenerate extents. It preserves unknown coverage on failure. The effect on live counts awaits another run. This finding affects the new replay's reuse decision. The existing display does not consume that journal.
 
+## Separate live cost sample
+
+The revised 1.0.1.82579 viewer was already in-world in an outdoor scene. A [client burst](evidence/m1-outdoor-burst.json) of eight 2560 × 1369 images preceded a process-scoped 14-second Tracy capture. The [measured cost](evidence/m1-outdoor.json) belongs to this run alone. This launch supplied no matching M1VT trace. The setting, scene and time differ from the indoor recording.
+
+| Inclusive scope | CPU elapsed mean / p95, ms | GPU mean / p95, ms |
+|---|---|---|
+| Main shadow generation | 11.79 / 16.70 | 2.86 / 3.71 |
+| Shadow generation across all views in a display | 11.88 / 17.10 | 3.00 / 4.10 |
+| Deferred lighting across all views, including forward work | 1.22 / 2.73 | 12.89 / 15.80 |
+| Clustered point lighting | 0.058 / 0.075 | 0.072 / 0.085 |
+| Stochastic alpha accumulation | — | 4.71 / 6.42 |
+
+The export contains 799 CPU display scopes, 1,018 shadow-generation calls and 11,742 invocations of the shadow renderer. Use CPU scope containment inside `display - 2` to separate the 799 main shadow calls from the 219 others. Despite the function name, `generateSunShadow` includes the local shadow pool. GPU zones are grouped by their CPU submission stamps and timed with their GPU timestamps. There are 797 covered displays for main shadow generation and 796 for deferred lighting. Missing scope timings are excluded. CPU elapsed time includes any waits. Parent and child zones overlap, as do CPU and GPU execution. Do not add these rows or interpret them as independently removable costs.
+
+The mean interval between display starts was 17.58 ms, about 56.9 starts per second. The p95 was 23.07 ms and the slowest interval was 46.54 ms. This was an instrumented session without controlled camera motion, crowd or asset state. It cannot certify the frame-rate floor. For the redesign, measure caster queries, repeated per-view submissions, waits and cacheable work separately. The large shadow CPU interval and the GPU cost of blended surfaces warrant different experiments.
+
+The [offline GPU reader](proof/tracy_gpu.cpp) links against the Tracy 0.11.1 server with statistics enabled. The installed CSV exporter reports CPU zones only. The local analysis build omitted live symbol disassembly and loaded the trace with optional events disabled. No reader library ships with the viewer. [The grouper](proof/shadow_cost.py) accepts a private trace, `--exporter` pointing to `tracy-csvexport.exe`, `--gpu` pointing to the reader and `--out` for aggregate measurements. No profile messages or screen contents enter the summary.
+
 ## M1 integration audit
 
 The integration points below refer to the development-based adapter. Only measured Firestorm behavior is used as the visual reference.

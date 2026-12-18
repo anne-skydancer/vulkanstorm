@@ -1,0 +1,41 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "observations": [
+    {
+      "product": "Vulkanstorm",
+      "binary_sha256": "62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817",
+      "stage": "world-observation",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "bursts": [
+        {
+          "size": [
+            2560,
+            1369
+          ],
+          "frames": 8,
+          "distinct": 8,
+          "sequence_sha256": "67b8de0873e2b9518d7d9a5245bd1b8c504cf89a5c40304479c2779ab2a60a02",
+          "source_gaps_ms": [
+            20.8424,
+            16.6739,
+            16.6739,
+            16.6738,
+            16.674,
+            16.6737,
+            16.6737
+          ],
+          "received_minus_source_ms": [
+            17.2327,
+            -0.9713,
+            4.0363,
+            2.827,
+            1.7231,
+            0.7404,
+            -0.8388,
+            13.6896
+          ]
+        }
+      ]
+    }
+  ]
+}

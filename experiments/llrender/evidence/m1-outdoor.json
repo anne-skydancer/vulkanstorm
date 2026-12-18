@@ -1,0 +1,180 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "6595a1f93669b131c352dca6bbf4c4d712304d59b3264e1a44bc5bc4bfdee9db",
+  "display_ms": {
+    "n": 799,
+    "mean": 15.795,
+    "p50": 15.7181,
+    "p95": 20.9772,
+    "p99": 23.5925,
+    "maximum": 43.9242
+  },
+  "display_start_interval_ms": {
+    "n": 798,
+    "mean": 17.5755,
+    "p50": 17.4341,
+    "p95": 23.0674,
+    "p99": 26.359,
+    "maximum": 46.5447
+  },
+  "cpu": {
+    "LLPipeline::generateSunShadow": {
+      "calls": 1018,
+      "excluded": 0,
+      "per_observed_display_ms": {
+        "n": 799,
+        "mean": 11.8844,
+        "p50": 12.4752,
+        "p95": 17.0994,
+        "p99": 19.33,
+        "maximum": 22.0948
+      }
+    },
+    "main_shadow_generation": {
+      "calls": 799,
+      "excluded": 219,
+      "per_observed_display_ms": {
+        "n": 799,
+        "mean": 11.7908,
+        "p50": 12.4258,
+        "p95": 16.7016,
+        "p99": 18.9196,
+        "maximum": 21.577
+      }
+    },
+    "LLPipeline::renderShadow": {
+      "calls": 11742,
+      "excluded": 0,
+      "per_observed_display_ms": {
+        "n": 799,
+        "mean": 11.6655,
+        "p50": 12.2873,
+        "p95": 16.9084,
+        "p99": 19.129,
+        "maximum": 21.8703
+      }
+    },
+    "LLPipeline::renderDeferredLighting": {
+      "calls": 1018,
+      "excluded": 0,
+      "per_observed_display_ms": {
+        "n": 799,
+        "mean": 1.2184,
+        "p50": 0.9501,
+        "p95": 2.727,
+        "p99": 3.7515,
+        "maximum": 13.0472
+      }
+    },
+    "LLClusteredLighting::dispatchAndRender": {
+      "calls": 799,
+      "excluded": 0,
+      "per_observed_display_ms": {
+        "n": 799,
+        "mean": 0.0577,
+        "p50": 0.0071,
+        "p95": 0.0746,
+        "p99": 0.1922,
+        "maximum": 12.2906
+      }
+    }
+  },
+  "gpu": {
+    "alpha stochastic accumulation": {
+      "calls": 796,
+      "excluded": 5,
+      "per_observed_display_ms": {
+        "n": 796,
+        "mean": 4.7061,
+        "p50": 4.88,
+        "p95": 6.4176,
+        "p99": 6.7962,
+        "maximum": 7.3978
+      }
+    },
+    "clustered point lights (Slang)": {
+      "calls": 796,
+      "excluded": 5,
+      "per_observed_display_ms": {
+        "n": 796,
+        "mean": 0.0723,
+        "p50": 0.062,
+        "p95": 0.0854,
+        "p99": 0.3204,
+        "maximum": 0.5391
+      }
+    },
+    "generateSunShadow": {
+      "calls": 1015,
+      "excluded": 5,
+      "per_observed_display_ms": {
+        "n": 797,
+        "mean": 3.0028,
+        "p50": 2.9656,
+        "p95": 4.097,
+        "p99": 4.795,
+        "maximum": 5.0089
+      }
+    },
+    "main_shadow_generation": {
+      "calls": 797,
+      "excluded": 223,
+      "per_observed_display_ms": {
+        "n": 797,
+        "mean": 2.8581,
+        "p50": 2.8098,
+        "p95": 3.707,
+        "p99": 3.9645,
+        "maximum": 4.1917
+      }
+    },
+    "renderDeferredLighting": {
+      "calls": 1014,
+      "excluded": 6,
+      "per_observed_display_ms": {
+        "n": 796,
+        "mean": 12.893,
+        "p50": 13.1407,
+        "p95": 15.7958,
+        "p99": 17.3148,
+        "maximum": 19.5195
+      }
+    },
+    "shadow alpha": {
+      "calls": 11720,
+      "excluded": 23,
+      "per_observed_display_ms": {
+        "n": 797,
+        "mean": 2.0068,
+        "p50": 1.9838,
+        "p95": 2.8756,
+        "p99": 3.5251,
+        "maximum": 3.8222
+      }
+    },
+    "shadow simple": {
+      "calls": 23440,
+      "excluded": 46,
+      "per_observed_display_ms": {
+        "n": 797,
+        "mean": 0.7065,
+        "p50": 0.6739,
+        "p95": 1.0681,
+        "p99": 1.2803,
+        "maximum": 1.5677
+      }
+    },
+    "shadow stochastic resolve": {
+      "calls": 797,
+      "excluded": 5,
+      "per_observed_display_ms": {
+        "n": 797,
+        "mean": 0.1062,
+        "p50": 0.1033,
+        "p95": 0.1079,
+        "p99": 0.2592,
+        "maximum": 0.4703
+      }
+    }
+  }
+}
