@@ -88,7 +88,26 @@ The [Slang experiment](proof/transmission.slang) reuses the point-light basis an
 
 The proof uses separate pools of 30 depth and 60 optional sheet layers. A sheet page costs 32 KiB at 64 × 64 with RGBA16 UNORM. RGB holds linear transmission and alpha holds axial distance divided by the far distance. At 16 m the distance quantisation step is about 0.244 mm. A page may reference zero, one or two consecutive sheet layers, allocated independently of depth. A single immutable entry publishes their addresses and revisions together. A missing sheet at a texel has unit transmission. A hidden layer behind the receiver cannot tint it.
 
-Two layers are a test bound. On overflow, invalid addresses or stale ownership, use a complete current ancestor or explicitly report degraded visibility. Never combine a current depth page with old transmission. The [tests](proof/transmission_test.py) populate synthetic pages directly. Caster extraction, depth peeling or another layer builder, allocation pressure, mixed-resolution transitions and the cost of updating both pools still need measurement. Retain the single-pass opaque path as the cost control.
+Two layers are a test bound. On overflow, invalid addresses or stale ownership, use a complete current ancestor or explicitly report degraded visibility. Never combine a current depth page with old transmission. The [tests](proof/transmission_test.py) upload synthetic multilayer pages and rasterize a single-exit shade separately. General caster extraction, depth peeling or another layer builder, allocation pressure, mixed-resolution transitions and the cost of updating both pools still need measurement. Retain the single-pass opaque path as the cost control.
+
+### Which depth information is sufficient?
+
+The [scalar comparison](proof/opacity_models.py) puts panes at 2 and 5 m. Give the first pane 60% transmission and the second 20%, then exchange the materials. The nearest depth, farthest depth and product are identical in both scenes. A receiver at 4 m must get 60% in the first scene and 20% in the second. **No decoder of those three fields can be correct in both scenes.** At least one answer must miss by at least 20 percentage points. A depth range can still reject the whole stack before the first pane or accept its product beyond the last. Interior receivers need another representation or a fallback.
+
+| Candidate | [Test result](evidence/opacity-models.json) | Design consequence |
+|---|---|---|
+| One depth and product | In the first scene, applying the entire product at the nearest depth yields 12% at 4 m. Applying it at the farthest yields 100%. | Reject for general surface transmission. |
+| Discrete layer depths and RGB | Two stops give the correct plateaus in both orders. A third distinct depth trips overflow. | Keep per-layer samples as the correctness control. A sorted cumulative curve can answer the same queries. |
+| Stochastic survival | Behind both panes the expected value is 12%. With 64 independent trials RMS error is 4.06 percentage points. Reusing the same threshold for both panes raises the mean to 20%. | Require independent layer sampling and test temporal noise before adoption. |
+| Tapered cosine integral of optical depth | 32 coefficients give 57.98% at 4 m. Over 4,096 positions RMS error is 5.48 percentage points, with about 33 points of peak error near discontinuities. | This finite basis smooths thin surfaces too much in this test. |
+
+These are calculations on one channel and two thin sheets. They establish information loss and numerical error. They supply no GPU cost ranking or verdict on general Fourier or adaptive volumetric shadow maps. Measure occupied layers per page, memory traffic, overflow frequency, disocclusion and total update cost on moving geometry before choosing a production layout.
+
+### A bulb inside the shade
+
+The [Slang caster](proof/shade.slang) draws a two-sided, open cylinder around a point source. The floor is 2 m below the source. A radius of 0.5 m and half-height of 0.625 m put the edge of the opening at a floor radius of 1.6 m. A darker band at absolute heights from 0.30 to 0.375 m projects between 2.67 and 3.33 m. Each ray through the side crosses the fabric once. A ray through either opening carries the original light. A receiver inside the shade has no sheet between it and the source.
+
+The [geometric check](proof/shade.py) intersects the ideal circular cylinder independently at each texel centre. The GPU draws a 512-sided approximation into six complete 128 × 128 faces, 24 independently projected 64 × 64 fine pages and six 64 × 64 roots. Require bitwise agreement between the dense and reassembled fine faces. Compare each resolution to the ideal cylinder within one stored RGBA16 code per channel, including axial depth. In this fixture the light sits at the centre, so each ray has at most one forward exit. Overlapping folds, an offset bulb, animated geometry and layer collisions require further cases.
 
 ## Filtering and visual stability
 

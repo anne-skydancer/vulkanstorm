@@ -12,7 +12,8 @@
 |---|---|---|
 | Scene scheduling and lifetime | Seven CPU tests cover graph order, visibility bits, reuse, rejected graphs, late publication, invalidation of both footprints, blend ordering and cluster overflow. | Simplified Python models with fixed accesses and synthetic inputs. |
 | Native frame plan | The C++ tests passed for requested outputs, typed dependencies, explicit ordering, pruning and invalid graphs. The GPU produced byte-identical depth with and without visibility resolution. | Whole resources and a single submission owner. Only the point-shadow workload executes through this compiler. |
-| Oracle guard | Two additional tests catch construction errors, substituted references, differing settings and a single changed alpha byte. | Synthetic pairs. Actual Firestorm and candidate captures remain outstanding. |
+| Oracle guard | Three tests cover malformed or substituted pairs, one changed alpha byte and rejection of enabled or undeclared shadow extensions. | Synthetic pairs. Actual matched Firestorm and candidate captures remain outstanding. |
+| Independent shadow extensions | [Transmission tests](evidence/transmission.json) exercise the plant edge, hidden pane and a bulb inside a shade. The [representation checks](evidence/opacity-models.json) run with the CPU contracts. | Theory and synthetic GL fixtures. Firestorm has no reference image for either extension. |
 | Shader source | Four Slang entries emitted GLSL 460 and direct SPIR-V 1.5. Both targets' reflection passed. A deliberately broken command offset was rejected. glslang, spirv-val and real GL compile/link passed. | Small supported subset. No general shader translator, production variants or matrix-layout proof. |
 | Compute → raster | 360 indirect records across 30 pages, 168 accepted with nonzero instances, signed base vertex and per-instance page selector. | Conservative quad-plane test. No production spatial index, dynamic allocator or material system. |
 | D32F raster | 122,880/122,880 texels within absolute tolerance 10⁻⁷. Worst error 1.969 × 10⁻⁹. | Analytic planar walls with a procedural asymmetric cutout. |
@@ -114,6 +115,7 @@ The full run creates a fresh `.fixture-tmp\render46-*` directory and prints it. 
 | Manifest fields | Contract |
 |---|---|
 | `product`, `build`, `source`, `binary_sha256` | Reference requires Firestorm, the exact release tag and commit from [chapter 1](01-oracle.md). The reference binary digest must match the [Windows pin](evidence/firestorm-windows.json). Candidate requires Vulkanstorm, a build ID, another 40-hex commit and distinct binary digest. |
+| `coloured_lamp_shadows`, `point_shadows` | Candidate must record the effective runtime values `false` and `"off"`. These are a JSON boolean and a string. The pinned Firestorm manifest may omit them. An enabled, unknown or missing candidate mode invalidates the pair even when the bytes match. Do not infer the modes from filenames or edit old evidence to force a pass. |
 | `scene_sha256`, `settings_sha256`, `camera_sha256`, `time_tick`, `sample`, `seed` | Identical canonical input hashes and matching nonnegative integer tick, sample and seed. |
 | `device`, `driver`, `surface`, `width`, `height`, `stage`, `components` | Identical. Positive integer dimensions. Components must be `sRGB8_RGB_A8_straight_top_left`. |
 | `bytes_sha256` | Lowercase SHA-256 of that capture's raw bytes. All SHA-256 fields use 64 lowercase hex characters. |

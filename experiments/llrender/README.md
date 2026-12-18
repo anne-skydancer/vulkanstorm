@@ -8,6 +8,8 @@ This branch is free to replace the renderer, its consumers, the pass structure, 
 
 The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. The standalone proofs link no viewer libraries. The optional floor comparison loads viewer vertex shaders as test subjects. The [M0 and M1 report](08-observations.md) covers the signed Firestorm reference, the opt-in Vulkanstorm adapter and the independent packet reader.
 
+**Firestorm parity and new shadow features have separate acceptance tests.** Firestorm 7.2.5.81788 defines ordinary point lighting, projector textures and scalar shadows. RGB transmission through materials under local lights and virtual shadow maps for point lights are independent extensions. Disable both for a reference comparison. See the [evidence boundary](01-oracle.md) and [extension controls](05-point-shadows.md).
+
 ## First experiment
 
 Can the desired output determine the work? The [native C++ frame compiler](core/frame_plan.h) resolves dependencies, rejects malformed graphs and removes unrelated passes. The [OpenGL executor](proof/probe.cpp) uses the resulting plan to run real GPU work. A depth-only capture omits visibility evaluation and produces byte-identical depth. [The measured results](07-proof.md) include both direct and batched indirect submission.
@@ -63,6 +65,7 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | Did the floor tint pass the depth test? | [Slang](proof/floor.slang), [raster test](proof/floor.cpp), [analytic cases](evidence/floor.json), [isolated viewer vertices](evidence/floor-vertices.json) |
 | How stable is a fixed receiver? | [Camera reconstruction](proof/receiver.py), [weighted Slang](proof/weighted.slang), [generated GLSL](evidence/glsl/weighted.glsl), [results](evidence/receiver.json) |
 | Which results are reproducible? | [Runner](proof/run.py), [hashes and ABI](evidence/result.json), [five-process distributions](evidence/series.json), [strict capture comparator](proof/parity.py) |
+| How are new shadows judged? | [Depth representation comparison](evidence/opacity-models.json), [plant, curtain and internal bulb](evidence/transmission.json), [virtual page checks](05-point-shadows.md) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 
 Use the [migration plan](06-migration.md) to distinguish ongoing experiments from decisions about adopting their results.

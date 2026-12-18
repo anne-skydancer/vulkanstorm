@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 import contracts
 import floor
 import inventory
+import opacity_models
 import parity
 import receiver
 import vectors
@@ -218,6 +219,7 @@ def main():
     suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(parity))
     passed = unittest.TextTestRunner(verbosity=2).run(suite)
     check(passed.wasSuccessful(),'models')
+    opacity_models.verify()
     if args.check_inventory:
         for name,value in inventory.inventory().items():
             check((BASE/'evidence'/name).read_text(encoding='utf-8')==value,'inventory drift',name)

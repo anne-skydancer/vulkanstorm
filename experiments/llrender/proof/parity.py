@@ -51,6 +51,15 @@ def compare(a, b):
             not re.fullmatch('[a-f0-9]{40}',candidate['source']) or
             candidate['source']==ORACLE or candidate['binary_sha256']==ref['binary_sha256']):
         raise ValueError('wrong candidate')
+    # The pinned release has scalar projector shadows and unshadowed point
+    # lights. Even a pixel-identical frame with an extension enabled cannot
+    # qualify it. Require the candidate to record the effective modes.
+    for meta in (ref,candidate):
+        pinned = meta is ref
+        if meta.get('coloured_lamp_shadows',False if pinned else None) is not False:
+            raise ValueError('Firestorm parity requires coloured_lamp_shadows=false')
+        if meta.get('point_shadows','off' if pinned else None) != 'off':
+            raise ValueError('Firestorm parity requires point_shadows=off')
     for k in MATCH:
         if ref[k]!=candidate[k]:
             raise ValueError('unpaired '+k)
@@ -79,7 +88,21 @@ class PairTests(unittest.TestCase):
                          sample=1,driver='test',device='test',surface='SDR',time_tick=100,
                          scene_sha256='1'*64,camera_sha256='2'*64,settings_sha256='3'*64,
                          binary_sha256=VIEWER,bytes_sha256=hashlib.sha256(self.raw).hexdigest())
-        self.test = dict(self.base,product='Vulkanstorm',build='test',source='a'*40,binary_sha256='5'*64)
+        self.test = dict(self.base,product='Vulkanstorm',build='test',source='a'*40,binary_sha256='5'*64,
+                         coloured_lamp_shadows=False,point_shadows='off')
+
+    def test_extensions_do_not_qualify_for_parity(self):
+        for field,value in [('coloured_lamp_shadows',True),('coloured_lamp_shadows',0),
+                            ('point_shadows','dense'),('point_shadows','virtual'),('point_shadows',False)]:
+            with self.assertRaisesRegex(ValueError,field):
+                compare((self.base,self.raw),(dict(self.test,**{field:value}),self.raw))
+            with self.assertRaisesRegex(ValueError,field):
+                compare((dict(self.base,**{field:value}),self.raw),(self.test,self.raw))
+        for field in ('coloured_lamp_shadows','point_shadows'):
+            incomplete = self.test.copy()
+            del incomplete[field]
+            with self.assertRaisesRegex(ValueError,field):
+                compare((self.base,self.raw),(incomplete,self.raw))
 
     def test_exact_and_changed_pixel(self):
         self.assertTrue(compare((self.base,self.raw),(self.test,self.raw))['exact'])

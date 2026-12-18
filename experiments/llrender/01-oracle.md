@@ -8,7 +8,7 @@
 
 | Role | Identity |
 |---|---|
-| Sole rendering reference | [Firestorm_Release_7.2.5.81788](https://github.com/FirestormViewer/phoenix-firestorm/tree/4ac201fdc56127de27de34567286885f4e75d194) · `4ac201fdc56127de27de34567286885f4e75d194` |
+| Behaviour shared with the reference viewer | [Firestorm_Release_7.2.5.81788](https://github.com/FirestormViewer/phoenix-firestorm/tree/4ac201fdc56127de27de34567286885f4e75d194) · `4ac201fdc56127de27de34567286885f4e75d194` |
 | Reference library tree | `0a0a8b9e26c22a42b6f18084f2c47b027a1a3144` |
 | Reference shader tree | `8c62b8b658d2d2ed5ba7ec03dc0bae6899f329e9` |
 | Observed build | Local Firestorm-OpenJPEG 7.2.5.81788 log, 22 November 2026, RTX 5070 Ti, GL 4.6.0 NVIDIA 621.14 |
@@ -67,6 +67,19 @@ The names below are integration landmarks from the reference. The right-hand col
 | Snapshots, 360 captures, thumbnails, minimap, glTF and model previews, selection, tools, HUD, UI and RLVa | Aux and Overlay request named views and taps. Policy filters visibility before any output. | Pick order, coordinate space, privacy restrictions, world-only versus composited capture, cancellation and row order. |
 | Stubs and integration tests | Fixture builds data-only adapters. | No viewer singleton or real context needed for policy, ordering or allocation tests. |
 
+## What Firestorm can establish for lights
+
+The pinned viewer supports coloured lights and projector images. The [projector shader](https://github.com/FirestormViewer/phoenix-firestorm/blob/4ac201fdc56127de27de34567286885f4e75d194/indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl#L114-L121) uses scalar visibility for a selected projector. [Alpha cutoffs and stippled coverage](https://github.com/FirestormViewer/phoenix-firestorm/blob/4ac201fdc56127de27de34567286885f4e75d194/indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaBlendF.glsl#L38-L55) also belong to the baseline. The [single](https://github.com/FirestormViewer/phoenix-firestorm/blob/4ac201fdc56127de27de34567286885f4e75d194/indra/newview/app_settings/shaders/class3/deferred/pointLightF.glsl#L93-L115) and [batched](https://github.com/FirestormViewer/phoenix-firestorm/blob/4ac201fdc56127de27de34567286885f4e75d194/indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl#L147-L168) point paths illuminate surfaces without tracing point shadows.
+
+| Effective mode | Expected result | Required comparison |
+|---|---|---|
+| Both extensions off | Reference light selection, attenuation, projector image, scalar shadows, alpha coverage and material response | Pinned Firestorm captures with matched settings and inputs |
+| Coloured lamp shadows only | Intervening materials attenuate the eligible projector's direct RGB per ray | Analytic layer depths and transmissions, solid controls, areas outside the cone and other lights unchanged |
+| Point shadows only | An eligible omnidirectional light loses direct illumination behind opaque or masked geometry | Analytic rays, then fully rendered six-face depth versus virtual pages at equal resolution |
+| Both extensions on | Each eligible lamp contributes only the light reaching the receiver through its own blockers | Independently verified per-light results, their linear sum, page boundaries and stale-data rejection |
+
+Use orthogonal switches. Selecting a colour model alone must never silently enable point shadows. A successful enabled-mode test supplies no Firestorm parity evidence. The [strict comparator](proof/parity.py) requires explicit disabled modes on a candidate even if every image byte happens to match. The [extension tests](05-point-shadows.md) use mathematical expectations and independent raster controls. A Vulkanstorm hotfix or a recording can identify a failure case without defining its correct result.
+
 ## Reference acquisition and difference policy
 
 For every scenario in [the acceptance matrix](06-migration.md), freeze a run descriptor before capturing. Record the source tag, executable digest and build features, assets or authorized scene manifest, environment and clock, camera and clip matrices, region origin, animation tick, sample and seed, viewport, DPI, renderer and quality settings, driver, GPU, texture readiness, exposure history, view masks, UI state and capture stage. Align the public behavior that a setting selects, even if the implementations name it differently. Reject unpaired views. Never include credentials, chat, resident identifiers or private world assets in shared evidence.
@@ -74,5 +87,5 @@ For every scenario in [the acceptance matrix](06-migration.md), freeze a run des
 1. Repeat the reference run first. Measure repeatability, including warm-up and streaming. Derive per-scenario tolerances only from that noise and accepted numerical changes. Store them before looking at candidate output. Keep coverage, IDs, draw order where significant, privacy masks and stale-resource checks exact.
 2. Compare the signed and hashed reference provenance record with the requested tag when one is available. If a rebuilt reference is needed, inventory its feature and codec differences. A changed input is a blocked comparison. A current Vulkanstorm screenshot can diagnose a regression but cannot become the expected image.
 3. For deterministic SDR captures, the included [comparator](proof/parity.py) checks strict identity, metadata and byte hashes. For scene-linear buffers add finite-value checks, absolute and relative error distributions, silhouette and per-material masks, worst tiles and spatial diffs. For time series align camera paths and inspect temporal variance, disocclusion, frame-to-frame flicker and transitions. Static averages can hide a one-frame stale shadow.
-4. Classify each failure as mismatched inputs, introduced regression, pre-existing divergence, a shared defect, or an intentional extension. Reproduce and repair drift first. For a shared bug, preserve the failing observation and add an independent invariant, an explicitly named expected image delta and an unaffected-region check. Treat point-light VSM as a feature delta with a required disabled-mode control. A blank comparison or missing reference stays open.
+4. Classify each failure as mismatched inputs, introduced regression, pre-existing divergence, a shared defect, or an intentional extension. Reproduce and repair drift first. For a shared bug, preserve the failing observation and add an independent invariant, an explicitly named expected image delta and an unaffected-region check. Require disabled-mode controls for coloured lamp shadows and point-light VSM separately. A blank comparison or missing reference stays open.
 5. Freeze approved outputs with digests, test IDs, driver and build provenance. Keep the underlying reference history, including rejected differences. No automatic rebaselining from a candidate.

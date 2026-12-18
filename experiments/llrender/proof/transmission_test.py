@@ -13,6 +13,7 @@ import tempfile
 
 import numpy as np
 
+import shade
 from vectors import LAYERS, REV, SIDE, check, plane, world
 
 HERE = Path(__file__).resolve().parent
@@ -29,17 +30,18 @@ STACKS = {
 }
 
 
-def build(tmp, name, entry, slots):
+def build(tmp, name, entry, slots, stage='comp'):
     def run(*cmd):
         return subprocess.check_output(cmd, cwd=tmp, text=True)
-    for target, profile, file in [('glsl','glsl_460','test.comp'), ('spirv','spirv_1_5','test.spv')]:
+    glsl = 'test.'+stage
+    for target, profile, file in [('glsl','glsl_460',glsl), ('spirv','spirv_1_5','test.spv')]:
         flags = ['-emit-spirv-directly'] if target == 'spirv' else []
         run('slangc', HERE/name, '-entry', entry, '-target', target, '-profile', profile,
             '-line-directive-mode', 'none', *flags, '-o', file)
-    src = (tmp/'test.comp').read_text()
+    src = (tmp/glsl).read_text()
     check(src.startswith('#version 460\n') and '#extension' not in src, 'GL baseline')
     check(sorted(map(int,re.findall(r'\bbinding\s*=\s*(\d+)',src))) == slots, 'GL bindings')
-    run('glslangValidator','-S','comp','test.comp')
+    run('glslangValidator','-S',stage,glsl)
     run('spirv-val','--target-env','vulkan1.2','test.spv')
     ir = run('spirv-dis','test.spv')
     check(sorted(map(int,re.findall(r'\bBinding (\d+)',ir))) == slots, 'Vulkan bindings')
@@ -387,10 +389,14 @@ def main():
         src = build(Path(work),'transmission.slang','visibility',[2,3,4,5,6])
         baseline = build(Path(work),'weighted.slang','weighted',[2,3,4,5])
         pair = build(Path(work),'transmission.slang','litPair',[2,3,4,5,6])
+        vs = build(Path(work),'shade.slang','shadeVertex',[],'vert')
+        fs = build(Path(work),'shade.slang','shadeExit',[],'frag')
         dev = Device(src,baseline,pair)
+        bulb = shade.verify(dev,vs,fs)
+        bulb['glsl_sha256'] = [hashlib.sha256(code.encode()).hexdigest() for code in (vs,fs)]
         print(json.dumps(dict(glsl_sha256=hashlib.sha256(src.encode()).hexdigest(),
                               pair_glsl_sha256=hashlib.sha256(pair.encode()).hexdigest(),
-                              correctness=verify(dev),receiver_depth=receiver_depth_control(dev),
+                              internal_bulb=bulb,correctness=verify(dev),receiver_depth=receiver_depth_control(dev),
                               pair=pair_control(dev),gpu=bench(dev)),indent=2))
 
 

@@ -1,0 +1,231 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Single light ray, one linear channel. Operation counts exclude early exits. No GPU timings.",
+  "depth": {
+    "receivers_m": [
+      1.0,
+      4.0,
+      6.0
+    ],
+    "cases": [
+      {
+        "panes": [
+          [
+            2.0,
+            0.6
+          ],
+          [
+            5.0,
+            0.2
+          ]
+        ],
+        "min_max_product": [
+          2.0,
+          5.0,
+          0.12
+        ],
+        "nearest": [
+          1.0,
+          0.12,
+          0.12
+        ],
+        "farthest": [
+          1.0,
+          1.0,
+          0.12
+        ],
+        "ordered": [
+          1,
+          0.6,
+          0.12
+        ],
+        "ordered_with_wall_at_4m": [
+          1,
+          0.6,
+          0.0
+        ]
+      },
+      {
+        "panes": [
+          [
+            2.0,
+            0.2
+          ],
+          [
+            5.0,
+            0.6
+          ]
+        ],
+        "min_max_product": [
+          2.0,
+          5.0,
+          0.12
+        ],
+        "nearest": [
+          1.0,
+          0.12,
+          0.12
+        ],
+        "farthest": [
+          1.0,
+          1.0,
+          0.12
+        ],
+        "ordered": [
+          1,
+          0.2,
+          0.12
+        ],
+        "ordered_with_wall_at_4m": [
+          1,
+          0.2,
+          0.0
+        ]
+      }
+    ],
+    "capacity": 2,
+    "three_distinct_stops": "overflow",
+    "min_max_product_worst_case_error_lower_bound": 0.2
+  },
+  "stochastic": {
+    "target": 0.12,
+    "columns": [
+      "thresholds",
+      "trials",
+      "random_values",
+      "pane_tests",
+      "mean",
+      "bias",
+      "variance",
+      "rmse",
+      "p95_absolute_error"
+    ],
+    "rows": [
+      [
+        "independent",
+        1,
+        2,
+        2,
+        0.12,
+        0.0,
+        0.1056,
+        0.32496154,
+        0.88
+      ],
+      [
+        "independent",
+        16,
+        32,
+        32,
+        0.12,
+        0.0,
+        0.0066,
+        0.08124038,
+        0.13
+      ],
+      [
+        "independent",
+        64,
+        128,
+        128,
+        0.12,
+        0.0,
+        0.00165,
+        0.04062019,
+        0.083125
+      ],
+      [
+        "independent",
+        256,
+        512,
+        512,
+        0.12,
+        0.0,
+        0.0004125,
+        0.0203101,
+        0.04015625
+      ],
+      [
+        "shared",
+        1,
+        1,
+        2,
+        0.2,
+        0.08,
+        0.16,
+        0.40792156,
+        0.88
+      ],
+      [
+        "shared",
+        16,
+        16,
+        32,
+        0.2,
+        0.08,
+        0.01,
+        0.12806248,
+        0.255
+      ],
+      [
+        "shared",
+        64,
+        64,
+        128,
+        0.2,
+        0.08,
+        0.0025,
+        0.09433981,
+        0.16125
+      ],
+      [
+        "shared",
+        256,
+        256,
+        512,
+        0.2,
+        0.08,
+        0.000625,
+        0.08381527,
+        0.1221875
+      ]
+    ]
+  },
+  "cosine": {
+    "scope": "First pane order, positive transmissions, tapered cosine integral, no opaque wall.",
+    "length_m": 8.0,
+    "midpoint_samples": 4096,
+    "columns": [
+      "coefficients_including_dc",
+      "at_4m",
+      "max_absolute_error",
+      "rmse"
+    ],
+    "rows": [
+      [
+        4,
+        0.41528024,
+        0.33222148,
+        0.1359501
+      ],
+      [
+        8,
+        0.5119124,
+        0.33026001,
+        0.10354121
+      ],
+      [
+        16,
+        0.56161474,
+        0.33072507,
+        0.07644476
+      ],
+      [
+        32,
+        0.57983525,
+        0.33056105,
+        0.05477252
+      ]
+    ]
+  }
+}

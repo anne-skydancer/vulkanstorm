@@ -252,6 +252,8 @@ Coarse faces move the edge. A mismatch also introduces a discontinuity. The view
 
 #### The bright edge along the leaves
 
+The historical F22 commit `59c7b3f0393c3aaba72694c7761831f049765ee8` made the one-line change below. Its strip simulation covered one sheet. The release history later removed the pass in `fecfa24e0cd`. The redesign keeps the failure as an independent regression case. Firestorm supplies the baseline for projector behaviour with the extension off.
+
 Use the central projector alone to reproduce the defect. On one side of the test edge its light crosses fabric before reaching the wall. On the other side an opaque leaf intercepts the ray first. Also reverse those blockers as a control. The viewer's [isolated filter](proof/projector_overlap.py) uses a depth-tested transmission atlas and a wider opaque filter. Where the leaf blocked the transmission write, the atlas holds white. Near the edge this white leaks into the separately filtered result.
 
 At 12.5% transmission the [existing filter](evidence/transmission.json) reaches **29.31%** on the boundary, 16.81 percentage points over the brighter side. Reversing the layers removes this overshoot at the tested filter width. The test reproduces this failure for an early opaque depth writer. A solid core in a blended face also writes zero transmission and shows no positive excess in this control. The distinction matters for identifying the in-world mechanism. The recording does not identify a draw pass or supply the affected depth and transmission samples.
@@ -283,7 +285,21 @@ The RTX 5070 Ti ran four fresh processes with five warmups and 31 timed dispatch
 | Area projector eligible, shade lamp out of range | 0.04646–0.04742 | 0.04784 |
 | Both projectors eligible | 0.09133–0.09226 | 0.09398 |
 
-Run `python -B experiments/llrender/proof/projector_overlap.py` for the viewer comparison and `python -B experiments/llrender/proof/transmission_test.py` for the independent experiment. The latter compiles Slang to GLSL 460 and executes it under OpenGL. It also validates SPIR-V 1.5 for Vulkan 1.2. The two visibility kernels have yet to run on Vulkan. Neither command starts the viewer.
+#### Bulb inside a sheer shade
+
+The flat patterned sheet above tests light selection. A separate [inside-out raster test](proof/shade.py) places a point source at the centre of an open shade and checks the [analytic exits](05-point-shadows.md). This combines coloured transmission and virtual point shadows. Neither has a Firestorm reference image.
+
+| Receiver or map | Observed result |
+|---|---|
+| Six independent full faces versus 24 reassembled fine pages | All 98,304 texels identical in all four channels |
+| Full faces and fine pages versus the ideal cylinder | Largest axial error 0.14659 mm |
+| Six coarse roots versus the ideal cylinder | Largest axial error 0.16542 mm across 24,576 texels |
+| 26 directions sampled inside and outside | Six axes, twelve edge midpoints and eight corners passed |
+| 320 floor receivers | Correct opening, fabric and darker ring. Maximum absolute linear RGB error 0.00000470 |
+
+The coarse roots exceeded the initial exploratory limit of 0.16 mm. The recorded test uses one stored code for the total difference between the ideal cylinder and the rasterized mesh. At 16 m in RGBA16 that is 0.24414 mm. Using reciprocal clip W instead of carrying a separate axial varying gave the same maxima. The comparison at matched resolution requires exact bytes. These measurements cover a stationary source and a single exit surface.
+
+From the checkout root, run `python -B experiments/llrender/proof/projector_overlap.py` for the viewer comparison, `python -B experiments/llrender/proof/opacity_models.py` for the scalar storage models and `python -B experiments/llrender/proof/transmission_test.py` for the independent GPU experiment. The latter compiles Slang to GLSL 460 and executes it under OpenGL. It also validates SPIR-V 1.5 for Vulkan 1.2. The transmission and shade programs have yet to run on Vulkan. None of these commands starts the viewer.
 
 #### Attended comparison
 
