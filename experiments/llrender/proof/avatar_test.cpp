@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "device.h"
+#include <chrono>
 #include "../../../indra/newview/llprojectorshadowpool.h"
 #include "../../../indra/newview/llownshadowbudget.h"
 
 // Same typed GL entry points as the viewer, loaded in a hidden WGL context.
 #define APIS(X) \
+ X(COPYIMAGESUBDATA, CopyImageSubData) X(FENCESYNC, FenceSync) \
+ X(CLIENTWAITSYNC, ClientWaitSync) X(DELETESYNC, DeleteSync) \
  X(CREATETEXTURES, CreateTextures) X(TEXTURESTORAGE2D, TextureStorage2D) \
  X(TEXTUREPARAMETERI, TextureParameteri) X(CREATEFRAMEBUFFERS, CreateFramebuffers) \
  X(NAMEDFRAMEBUFFERTEXTURE, NamedFramebufferTexture) X(NAMEDFRAMEBUFFERDRAWBUFFER, NamedFramebufferDrawBuffer) \
@@ -19,6 +22,9 @@
 APIS(DECL)
 #undef DECL
 #include "../../../indra/newview/render_extract/avatar_gpu.h"
+#ifdef PROBE_BASELINE
+#include "avatar_before.h"
+#endif
 
 using namespace llprojectorpool;
 using render_extract::AvatarGpu;
@@ -105,7 +111,8 @@ int main() try
             gpu.queue(live.hdr, AvatarGpu::pre);
             require(gpu.compare(0, 0, live.atlas, fixed.atlas, [] { glDrawArrays(GL_TRIANGLES, 0, 3); }), "comparison skipped");
             gpu.queue(live.hdr, AvatarGpu::post);
-            gpu.collect();
+            gpu.submit(0);
+            require(gpu.collect(0, true), "readback");
             GLint binding = 0, scissor[4]{};
             glGetIntegeri_v(GL_TEXTURE_BINDING_2D, 0, &binding);
             require(GLuint(binding) == live.atlas, "texture leak");
@@ -137,6 +144,97 @@ int main() try
     walk(36, .375f, 0.f, 3, false);
     walk(36, .375f, -.05f, 3, false);
     walk(36, .375f, .15f, 3, true);
+
+    // Alternate independently identifiable frames through every slot. Exercise
+    // distinct patches, alignments, a resize and a non-default caller PBO.
+    glDisable(GL_DEPTH_TEST);
+    glViewport(0,0,2560,1350);
+    const AvatarGpu::Points sites{{{1280,660},{1280,480},{1320,256},{1617,660}}};
+    glNamedFramebufferTexture(live.screen, GL_DEPTH_ATTACHMENT, 0, 0);
+    require(live.prepare(2560,1350,sites) && gpu.prepare(2560,1350,sites), "resize");
+    glPixelStorei(GL_PACK_ALIGNMENT, 8);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, live.pack[0]);
+    d.BindFramebuffer(GL_FRAMEBUFFER, live.screen);
+    const auto verify = [&](int display) {
+        const int slot = display % AvatarGpu::slots;
+        if (!gpu.collect(slot, false)) require(gpu.collect(slot, true), "pending fence");
+        for (int k = 0; k < AvatarGpu::patches; ++k)
+        {
+            for (int variant = 0; variant < AvatarGpu::variants * AvatarGpu::lamps; ++variant)
+                require(std::abs(gpu.mean(variant,k) - float((display+variant+k)%32)/32.f) < .0001f, "slot or site alias");
+        }
+    };
+    for (int i = 0; i < 16; ++i)
+    {
+        if (i >= AvatarGpu::slots) verify(i - AvatarGpu::slots);
+        glEnable(GL_SCISSOR_TEST);
+        for (int v = 0; v < AvatarGpu::variants * AvatarGpu::lamps; ++v)
+        {
+            for (int k = 0; k < AvatarGpu::patches; ++k)
+            {
+                const float val = float((i+v+k)%32)/32.f;
+                const float colour[] = {val,val,val,1};
+                glScissor(sites[k].x-2,sites[k].y-2,5,5);
+                glClearBufferfv(GL_COLOR,0,colour);
+            }
+            gpu.queue(live.hdr, v);
+        }
+        glDisable(GL_SCISSOR_TEST);
+        gpu.submit(i % AvatarGpu::slots);
+    }
+    for (int i = 16-AvatarGpu::slots; i < 16; ++i) verify(i);
+    GLint restored = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &restored);
+    require(GLuint(restored) == live.pack[0], "PBO binding leak");
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glClearBufferfv(GL_COLOR, 0, grey);
+    clear(live.atlas, .25f);
+    clear(gpu.atlas, 1.f);
+    clear(fixed.atlas, 1.f);
+    glProgramUniform1f(prog, range, 3.f);
+    auto measure = [&](int count, const char* method, auto& subject, auto finish)
+    {
+        std::vector<double> elapsed;
+        for (int i = -3; i < 31; ++i)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            subject.queue(live.hdr, AvatarGpu::pre);
+            for (int k = 0; k < count; ++k)
+                require(subject.compare(k, 0, live.atlas, fixed.atlas, [] { glDrawArrays(GL_TRIANGLES, 0, 3); }), "replay");
+            subject.queue(live.hdr, AvatarGpu::post);
+            // Deliberately force completion here so the measurement includes GPU work.
+            finish();
+            if (i >= 0)
+                elapsed.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count());
+            for (int k = 0; k < AvatarGpu::patches; ++k)
+            {
+                for (int v = 0; v < count*AvatarGpu::variants; ++v)
+                    require(std::abs(subject.mean(v,k) - float(v%3!=0)) < .002f, "variant alias");
+                require(std::abs(subject.mean(AvatarGpu::post,k) - .25f) < .002f, "viewer modified");
+            }
+        }
+        std::sort(elapsed.begin(), elapsed.end());
+        std::cout << count << " lamps, replay + " << method << " readback ms median " << elapsed[15]
+                  << " p95 " << elapsed[29] << std::endl;
+    };
+#ifdef PROBE_BASELINE
+    before::AvatarGpu legacy;
+    before::AvatarGpu::Points oldSites{};
+    for (size_t i = 0; i < sites.size(); ++i) oldSites[i] = {sites[i].x, sites[i].y};
+    require(legacy.allocate(512) && legacy.prepare(2560,1350,oldSites), "baseline setup");
+    clear(legacy.atlas, 1.f);
+#endif
+    for (int count : {1,6,10})
+    {
+#ifdef PROBE_BASELINE
+        measure(count, "separate", legacy, [&] { legacy.collect(); });
+#endif
+        measure(count, "packed", gpu, [&] { gpu.submit(0); require(gpu.collect(0, true), "benchmark fetch"); });
+    }
+#ifdef PROBE_BASELINE
+    legacy.release();
+#endif
     d.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gpu.release();
     live.release();

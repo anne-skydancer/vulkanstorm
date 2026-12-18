@@ -1,0 +1,135 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "stage": "M1 controlled GL filter and projection. No in-world pixel attribution.",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "oracle": "Firestorm_Release_7.2.5.81788",
+  "oracle_commit": "4ac201fdc56127de27de34567286885f4e75d194",
+  "oracle_helpers": [
+    "clipProjectedLightVars",
+    "getTexture2DLodDiffuse",
+    "getProjectedLightDiffuseColor"
+  ],
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "inputs": {
+    "square_fov_radians": 1.65,
+    "emitter_m": 0.0023,
+    "receiver_m": 4,
+    "blocker_m": 2,
+    "slope": 0.31,
+    "guard": 16,
+    "compare_separation_m": 0.00002,
+    "trace": "Sizes and FOV families are drawn from observations. Geometry, cookie and simultaneous face pairs are synthetic."
+  },
+  "units": "RMS and maximum measure integrated edge position error. Jump is the largest absolute difference in linear shadow visibility at two fixed receivers across the seam for each position. The 9 mm row uses one offset. Median and worst span all nine offsets.",
+  "coverage": [
+    {
+      "count": 4,
+      "fov": 0.92,
+      "t": 0.495449,
+      "side_fraction": 0,
+      "faces": 4,
+      "trial": 4
+    },
+    {
+      "count": 8,
+      "fov": 1.65,
+      "t": 1.082515,
+      "side_fraction": 0.038112,
+      "faces": 40,
+      "trial": 8
+    },
+    {
+      "count": 8,
+      "fov": 3,
+      "t": 14.10142,
+      "side_fraction": 0.464543,
+      "faces": 40,
+      "trial": 40
+    }
+  ],
+  "offsets_mm": [
+    -15,
+    -11,
+    -7,
+    -3,
+    1,
+    5,
+    9,
+    13,
+    17
+  ],
+  "falloff_max_error": 5.241111225573469e-7,
+  "shadow": [
+    {
+      "mode": "cube",
+      "front": 256,
+      "side": 256,
+      "rms_mm": 4.7556,
+      "max_mm": 10.2729,
+      "seam_at_9mm": 0.004906,
+      "median_jump": 0.005595,
+      "worst_jump": 0.006537
+    },
+    {
+      "mode": "cube",
+      "front": 512,
+      "side": 256,
+      "rms_mm": 3.7969,
+      "max_mm": 10.2729,
+      "seam_at_9mm": 0.237383,
+      "median_jump": 0.237532,
+      "worst_jump": 0.391681
+    },
+    {
+      "mode": "cube",
+      "front": 1024,
+      "side": 256,
+      "rms_mm": 3.5445,
+      "max_mm": 10.2729,
+      "seam_at_9mm": 0.424791,
+      "median_jump": 0.377933,
+      "worst_jump": 0.451598
+    },
+    {
+      "mode": "cube",
+      "front": 1024,
+      "side": 512,
+      "rms_mm": 1.7551,
+      "max_mm": 4.7792,
+      "seam_at_9mm": 0.228939,
+      "median_jump": 0.231244,
+      "worst_jump": 0.248273
+    },
+    {
+      "mode": "cube",
+      "front": 1024,
+      "side": 1024,
+      "rms_mm": 1.0788,
+      "max_mm": 2.426,
+      "seam_at_9mm": 0.00041,
+      "median_jump": 0.000437,
+      "worst_jump": 0.000834
+    },
+    {
+      "mode": "planar",
+      "front": 256,
+      "side": 0,
+      "rms_mm": 4.4543,
+      "max_mm": 9.7547,
+      "seam_at_9mm": 0.005039,
+      "median_jump": 0.005987,
+      "worst_jump": 0.006703
+    },
+    {
+      "mode": "planar",
+      "front": 1024,
+      "side": 0,
+      "rms_mm": 1.1122,
+      "max_mm": 2.4525,
+      "seam_at_9mm": 0.000364,
+      "median_jump": 0.000366,
+      "worst_jump": 0.000822
+    }
+  ]
+}

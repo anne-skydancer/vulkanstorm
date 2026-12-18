@@ -17,7 +17,7 @@ OUT = REPO / "reports" / "llrender" / "observations"
 TEMP = REPO / ".fixture-tmp" / "m01"
 ORIGINAL = TEMP / "fs" / "Firestorm-Releasex64.exe"
 EXPERIMENT = REPO / "build-vc180-m1" / "newview" / "RelWithDebInfo" / "vulkanstorm-bin.exe"
-AVATAR = EXPERIMENT.with_name("vulkanstorm-avatar-probe.exe")
+AVATAR = EXPERIMENT.with_name("vulkanstorm-avatar-packed.exe")
 WORLD_VERTICES = (
     "alphaV avatarEyesV bumpV diffuseNoColorV diffuseV emissiveV fullbrightShinyV fullbrightV "
     "impostorV materialV pbralphaV pbrglowV pbropaqueV pbrterrainV terrainV treeV"

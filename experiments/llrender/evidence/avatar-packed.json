@@ -1,0 +1,189 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "stage": "M1 private diagnostic, startup and offscreen GPU controls only",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "diagnostic_sha256": "982690d95999cba0b382e113b2785a9777c994d067a6d3655cd54866d53e316f",
+  "floor_executable_sha256": "62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "prelogin": {
+    "runs": 2,
+    "cache_read": [
+      false,
+      true
+    ],
+    "cache_files": [
+      250,
+      250
+    ],
+    "failed_binary_loads": [
+      0,
+      0
+    ],
+    "exit_codes": [
+      0,
+      0
+    ],
+    "world_rows": [
+      0,
+      0
+    ],
+    "client_sizes_px": [
+      [
+        1280,
+        800
+      ],
+      [
+        1024,
+        768
+      ],
+      [
+        1280,
+        800
+      ]
+    ],
+    "size_source": "Win32 client dimensions at login. Compositor capture timed out or returned an unusable surface. No final image parity claim."
+  },
+  "earlier_diagnostic": {
+    "video_intervals": {
+      "source": "display_stats nominal 10 s counter, complete intervals in the recording. Cumulative frame counts estimate the join with avatar.csv.",
+      "count": 27,
+      "periods_with_every_display_measured": 10,
+      "every_display_fps_min_median_max": [5.9, 7.1, 11.5],
+      "periods_with_no_measurements": 3,
+      "no_measurements_fps_min_median_max": [63.0, 71.0, 80.0],
+      "periods_below_5_percent_measured": 10,
+      "below_5_percent_fps_median": 64.2,
+      "est_display_range": [7046, 16403],
+      "est_sampled_displays": 1227,
+      "est_compared_faces": 8141,
+      "limits": "Clock alignment is approximate. Session starts with one counted display. Offsetting the estimated join by 30 displays either way retains the large difference for the over-95% vs under-5% groups. The camera and visible scene also vary."
+    },
+    "binary_sha256": "b68872938948b31e55ca13fdc3c356eb32d2311895188ef7d2cbb9b8312d8b93",
+    "display_range_inclusive": [
+      2,
+      20000
+    ],
+    "displays": 19999,
+    "displays_with_samples": 8063,
+    "lamps_per_sampled_display": {
+      "4": 1698,
+      "5": 3902,
+      "6": 595,
+      "7": 196,
+      "8": 811,
+      "9": 608,
+      "10": 253
+    },
+    "measured_projector_faces": 45734,
+    "measured_point_faces": 0,
+    "measured_stale_faces": 0,
+    "live_fresh_differences": 0,
+    "live_static_differences_by_site": {
+      "chest": 320,
+      "pelvis": 8393,
+      "knee": 585,
+      "control": 3
+    },
+    "peak_static_delta": 0.456074,
+    "stale_unmeasured": {
+      "time": 1446,
+      "static_wait": 2524,
+      "frustum": 125
+    },
+    "peak_age_frames": 56,
+    "consecutive_face_switches": 148,
+    "also_changed_size_2x": 7,
+    "measured_sizes_px": {
+      "64": 36,
+      "128": 362,
+      "256": 12131,
+      "512": 17679,
+      "1024": 15431,
+      "2048": 95
+    },
+    "limits": "Stable prefix only, one selected face per lamp per display. No simultaneous neighbour sizes or frame-accurate video timestamps in this subset."
+  },
+  "readback": {
+    "viewport_px": [
+      2560,
+      1350
+    ],
+    "patches": 4,
+    "side": 5,
+    "light_variants": 3,
+    "main_reads": 2,
+    "forced_completion": true,
+    "warmup": 3,
+    "controlled_trials": 15,
+    "controlled_columns": [
+      "lamps",
+      "separate_median_ms",
+      "draw_only_median_ms",
+      "packed_prototype_median_ms"
+    ],
+    "controlled": [
+      [
+        1,
+        55.1333,
+        0.1667,
+        0.3397
+      ],
+      [
+        6,
+        241.473,
+        0.3786,
+        0.5912
+      ],
+      [
+        10,
+        326.593,
+        0.4895,
+        1.1058
+      ]
+    ],
+    "packed_trials": 31,
+    "packed_columns": [
+      "lamps",
+      "median_ms",
+      "p95_ms"
+    ],
+    "packed": [
+      [
+        1,
+        0.1537,
+        0.2912
+      ],
+      [
+        6,
+        0.5554,
+        0.6458
+      ],
+      [
+        10,
+        0.7618,
+        2.8741
+      ]
+    ],
+    "paired_baseline": "e498405f5cd5e9c21fa12dbe83c59cbdaad31f69",
+    "paired_trials_per_method": 31,
+    "paired_columns": ["lamps", "separate_median_ms", "separate_p95_ms", "packed_median_ms", "packed_p95_ms"],
+    "paired": [
+      [1, 47.2797, 55.3083, 0.1534, 0.2338],
+      [6, 191.698, 199.623, 0.3986, 0.4635],
+      [10, 299.777, 315.246, 0.7545, 0.8692]
+    ],
+    "ring_slots": 4,
+    "sequence_test_displays": 16,
+    "verified_variant_sites": 1920,
+    "shadow_control_frames": 192,
+    "gl_errors": 0,
+    "limits": "Synthetic planar inputs. Times include completion. Another viewer was open. No world geometry, main renderer cost or presentation intervals."
+  },
+  "regression": {
+    "floor_csv_sha256": "2a3b4b3daf888988fd012712823987256a7c0500b57df020dcf0251f44571cd7",
+    "floor_vertices_csv_sha256": "389ca001a99690887fcfd456ef3c3a161c8acddb19deaf272395e3c7ce473200",
+    "gl_vulkan_matching_bytes": 7200
+  }
+}

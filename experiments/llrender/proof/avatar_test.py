@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Execute the current viewer's scheduler and unmodified stochastic cube filter under WGL."""
 from pathlib import Path
+import argparse
 import hashlib
 import os
 import re
@@ -47,7 +48,7 @@ void main() {
     return vert, frag
 
 
-def run():
+def run(compare=False):
     temp = REPO / '.fixture-tmp/m01'
     temp.mkdir(parents=True, exist_ok=True)
     vswhere = Path(os.environ['ProgramFiles(x86)']) / 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -61,10 +62,17 @@ def run():
     vert, frag = fixture()
     (root/'avatar.vert').write_text(vert, encoding='utf-8')
     (root/'avatar.frag').write_text(frag, encoding='utf-8')
+    flags = ''
+    if compare:
+        # Pin the complete preceding readback implementation for a paired test.
+        subject = 'e498405f5cd5e9c21fa12dbe83c59cbdaad31f69:indra/newview/render_extract/avatar_gpu.h'
+        before = subprocess.check_output(['git', 'show', subject], cwd=REPO)
+        (root/'avatar_before.h').write_bytes(before.replace(b'namespace render_extract', b'namespace before'))
+        flags = f'/DPROBE_BASELINE /I"{root}"'
     (root/'fixture.cmd').write_text(f"""@echo off
 call "{setup}" >nul
 if errorlevel 1 exit /b 2
-cl.exe /nologo /std:c++20 /EHsc /O2 /W4 /WX /wd4191 /I"{include}" "{HERE / 'avatar_test.cpp'}" user32.lib gdi32.lib opengl32.lib
+cl.exe /nologo /std:c++20 /EHsc /O2 /W4 /WX /wd4191 {flags} /I"{include}" "{HERE / 'avatar_test.cpp'}" user32.lib gdi32.lib opengl32.lib
 if errorlevel 1 exit /b 3
 avatar_test.exe
 exit /b %errorlevel%
@@ -73,4 +81,6 @@ exit /b %errorlevel%
 
 
 if __name__ == '__main__':
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--compare-readback', action='store_true', help='also time the original diagnostic')
+    run(parser.parse_args().compare_readback)

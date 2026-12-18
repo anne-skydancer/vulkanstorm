@@ -2,7 +2,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!-- Keep the qualified M1 image and its matching symbols intact. -->
   <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
-    <TargetName>vulkanstorm-avatar-probe</TargetName>
+    <TargetName>vulkanstorm-avatar-packed</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
     <Link>

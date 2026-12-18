@@ -2,6 +2,7 @@
 #pragma once
 #include "scene.h"
 #include "lighting.h"
+#include <ostream>
 
 namespace render_extract
 {
@@ -102,6 +103,30 @@ struct TiltFrame
 };
 
 inline constexpr Word maxTiltFrames = 32768;
+
+// Optional binary companion to the fixed-size trace. Keep the submitted face
+// set even when the avatar leaves the screen. Never resolve a lamp to a UUID.
+struct LightLayouts
+{
+    Encoder header, faces;
+    void add(bool point, Word lamp, Word face, Word size, float fov, float width, float height)
+    {
+        faces.fields(lamp, face | (point ? 8u : 0u), size, point ? 0.f : fov, point ? 1.f : width/height);
+    }
+
+    void flush(std::ostream& out, Word display, const TiltFrame& frame)
+    {
+        header.bytes.clear();
+        if (display == 1) header.fields(0x544c314du, 1u); // M1LT
+        header.fields(display, frame.utcMs, frame.steadyMs, frame.doneMs, frame.spotTiles.count, frame.pointTiles.count);
+        out.write(reinterpret_cast<const char*>(header.bytes.data()), std::streamsize(header.bytes.size()));
+        if (!faces.bytes.empty())
+            out.write(reinterpret_cast<const char*>(faces.bytes.data()), std::streamsize(faces.bytes.size()));
+        faces.bytes.clear();
+        if (!(display % 32)) out.flush();
+    }
+};
+
 inline void tiltHeader(Encoder& e, size_t count)
 {
     if (count > maxTiltFrames) throw std::length_error("too many tilt frames");

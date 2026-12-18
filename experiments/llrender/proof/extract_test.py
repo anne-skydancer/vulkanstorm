@@ -11,6 +11,7 @@ from replay import History, decode, replay, require
 from residency import Page, PageTable, invalidated, overlaps
 from recover import recover
 from tilt import trace
+from light_layouts import summarise
 
 
 def fails(f):
@@ -24,6 +25,15 @@ def fails(f):
 def check(folder):
     wire = (folder/"angles.bin").read_bytes()
     angles = list(trace(wire, (.25, -.5, .125)))
+    faces = (folder/"layouts.bin").read_bytes()
+    report = summarise(faces, angles)
+    require(report['counts']['mixed_displays']==1 and report['ratios']=={'spot_2':1}
+            and report['examples'][0]['display']==3 and report['counts']['point_submissions']==3,
+            "same-display adjacency and opposing faces")
+    require(summarise(faces[:-3], live=True)['counts']['displays']==4, "live snapshot")
+    fails(lambda: summarise(faces[:-3], angles))
+    fails(lambda: summarise(faces, angles[1:]))
+    fails(lambda: summarise(faces+b'x', angles))
     require([a["pitch_down_deg"] for a in angles] == [0]+[53.1301]*4, "tilt axis")
     require([a["alpha_route"] for a in angles] == ["sorted", "fallback"]+["drew"]*3, "route lost")
     require([a["c1_status"] for a in angles] == ["unobserved", "rendered"]+["reused"]*3, "stale cascade")

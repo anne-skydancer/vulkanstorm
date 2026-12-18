@@ -27,9 +27,20 @@ class Report(unittest.TestCase):
         self.assertEqual(sorted(e['delta'] for e in result['events']), [-.5, .75])
         self.assertEqual(result['max_abs_delta']['mixed_or_unknown_time_control'], .25)
 
+    def test_visible_knee_only(self):
+        row = sample(sites='12', fresh_knee='1')
+        for site in ('chest', 'pelvis'):
+            for field in ('pre', 'post', 'live', 'fresh', 'static'):
+                row[field+'_'+site] = ''
+        result = analyse([row], [dict(local_mode='pool')])
+        self.assertEqual(result['events'][0]['site'], 'knee')
+        self.assertNotIn('measured_chest', result['coverage'])
+        self.assertEqual(result['coverage']['measured_control'], 1)
+
     def test_reject(self):
         for rows in ([sample(display='2')], [sample(age='0')], [sample(consumed='0')], [sample(measured='0')],
-                     [sample(),sample()], [sample(post_chest='nan')], [sample(ready='0')]):
+                     [sample(),sample()], [sample(post_chest='nan')], [sample(ready='0')],
+                     [sample(sites='12')], [sample(sites='8')]):
             with self.assertRaises(ValueError):
                 analyse(rows, [dict(local_mode='pool')])
         with self.assertRaises(ValueError):

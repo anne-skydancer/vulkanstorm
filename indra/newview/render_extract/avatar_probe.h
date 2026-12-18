@@ -11,6 +11,7 @@ namespace render_extract
 std::ostream* avatarTrace(unsigned& display) noexcept;
 void beginAvatarLights(int width, int height, const float* view, unsigned texture);
 void endAvatarLights(unsigned texture);
+void drainAvatarLights();
 void compareAvatarLight(const LLDrawable* lamp, LLGLSLShader& shader,
                         void (*draw)(void*), void* context);
 

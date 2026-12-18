@@ -72,6 +72,8 @@ struct Trace
     Sample sample;
     std::deque<TiltFrame> angles;
     std::ofstream avatar;
+    std::ofstream layouts;
+    LightLayouts submitted;
     TiltFrame frame;
     // Independent namespace so frame-rate observations cannot change packet IDs.
     std::map<LLUUID, Word> lamps;
@@ -111,7 +113,10 @@ Trace* configured()
         wchar_t probe[2]{};
         if (!_wgetenv_s(&length, probe, std::size(probe), L"VKSTORM_AVATAR_PROBE") &&
             length == 2 && probe[0] == L'1')
+        {
             t->avatar.open(t->session.folder / "avatar.csv", std::ios::binary);
+            t->layouts.open(t->session.folder / "layouts.bin", std::ios::binary);
+        }
 #endif
         return t;
     }();
@@ -365,10 +370,15 @@ void shadowSlot(unsigned index, const LLDrawable* light, const LLDrawable* targe
 }
 
 void tile(bool point, unsigned lamp, unsigned face, unsigned x, unsigned y, unsigned size,
-          unsigned drawn, unsigned layer) noexcept
+          unsigned drawn, unsigned layer, float fov, float width, float height) noexcept
 {
     if (!activeFrame || !watching->lighting || activeFrame->localMode != 3) return;
     (point ? activeFrame->pointTiles : activeFrame->spotTiles).add(lamp, face, x, y, size, drawn, layer);
+    if (watching->layouts.is_open())
+    {
+        try { watching->submitted.add(point, lamp, face, size, fov, width, height); }
+        catch (...) { fail(watching); }
+    }
 }
 
 void endLights() noexcept
@@ -481,7 +491,15 @@ void Scope::finish() noexcept
     if (tracking && activeFrame)
     {
         activeFrame->doneMs = std::chrono::duration<double, std::milli>(Clock::now().time_since_epoch()).count();
-        try { if (!watching->session.stopped) watching->angles.push_back(*activeFrame); }
+        try
+        {
+            if (!watching->session.stopped)
+            {
+                watching->angles.push_back(*activeFrame);
+                if (watching->layouts.is_open())
+                    watching->submitted.flush(watching->layouts, Word(watching->angles.size()), *activeFrame);
+            }
+        }
         catch (...) { fail(watching); }
         activeFrame = nullptr;
     }
@@ -521,7 +539,12 @@ void stop() noexcept
         if (auto* t = configured())
         {
             t->session.stopped = true;
-            if (t->avatar.is_open()) t->avatar.close();
+            if (t->avatar.is_open())
+            {
+                drainAvatarLights();
+                t->avatar.close();
+            }
+            if (t->layouts.is_open()) t->layouts.close();
             t->session.drain();
             if (!t->angles.empty())
             {

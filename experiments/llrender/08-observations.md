@@ -196,7 +196,46 @@ The old scene packets make the geometry plausible. Three wide projectors match i
 
 This establishes a failure mode of the adapter independently of the floor correction. The runtime scheduler still uses its existing policy. A larger cap could mask the symptom and exceed the frame budget. The next design should prioritize visible receivers and require current caster coverage before accepting a dynamic shadow page.
 
-#### One attended comparison
+#### The room recording and diagnostic cost
+
+The later recording shows a different room. The viewer counter falls to 8.4 fps around 1:48 and 6.6 around 1:58. It reads 82.0 around 3:34. The original probe skipped its screen reads when any joint left the frame. That can change cost dramatically as the camera moves. The 30 Hz recording cannot measure an 82 Hz presentation rate. These values come from the viewer overlay.
+
+The [viewer log counter](../../indra/newview/llviewerdisplay.cpp) divides the display count by ten each time at least ten seconds have elapsed. Cumulative counts from the first report after world entry give an approximate join to the avatar records. Of 27 complete intervals within the clip, the ten with every display sampled had a median of **7.1 fps**. The three with zero samples had a median of **71.0 fps**. The ten below 5% sampled had a median of **64.2 fps**. Shifting the join by 30 displays in either direction still gives 7.4 and 65.4 fps for the groups above 95% and below 5%. The camera and scene vary. The controlled replay below isolates the diagnostic cost.
+
+The [first diagnostic](evidence/avatar.json) converted four 5 × 5 patches from each screen-sized RGBA16F source to floats. With N lamps it issued `4 × (3N + 2)` readbacks and synchronously fetched the result. The [replacement](../../indra/newview/render_extract/avatar_gpu.h) copies the original half-float texels into a private 5 × 640 strip. One conversion fills a pixel pack buffer. Four fenced slots preserve order and keep the display metadata with the corresponding samples. The main thread can wait on a full ring, during teardown or on a fence failure. No colour, depth or shader changes are required.
+
+The [paired test](proof/avatar_test.cpp) compiles both implementations in one process. It forces completion after each trial and checks the same three shadow inputs and the main target. The following [results](evidence/avatar-packed.json) are milliseconds for the synthetic replay and readback on the RTX 5070 Ti at 2560 × 1350. Each method ran three warmups and 31 timed trials. The in-world viewer was also open.
+
+| Lamps | Original median | Original p95 | Packed median | Packed p95 |
+|---:|---:|---:|---:|---:|
+| 1 | 47.280 | 55.308 | 0.153 | 0.234 |
+| 6 | 191.698 | 199.623 | 0.399 | 0.464 |
+| 10 | 299.777 | 315.246 | 0.755 | 0.869 |
+
+An earlier six-lamp isolation trial took 241.473 ms with separate reads, 0.379 ms for draws alone and 0.591 ms with the packed prototype. The fixture establishes a large observer cost. World shadow draws, real material shading, presentation and frame pacing still need separate measurement. The replacement passed the 192 shadow controls and 1,920 ordered site and variant checks. Cold and warm login-screen runs passed resize, cache, empty world streams and clean exit. Windows Graphics Capture timed out or returned an unusable surface for the final build. Those checks used Win32 dimensions and viewer logs.
+
+For a reproducible snapshot of the original walk, use completed display IDs 2 through 20,000 inclusive. Of 19,999 observed displays, 8,063 produced comparisons for four to ten lamps each. All 45,734 measured faces were current projectors. All four sites matched the fresh replay at recorded precision. Excluding dynamic avatars changed the pelvis value in 8,393 comparisons, with a peak absolute change of 0.456 in linear luminance. Every one of the 4,095 stale candidates lacked a usable screen sample. The original probe therefore supplies no measured stale-face comparison and no point-light comparison. Its result leaves the earlier club flicker open.
+
+#### Projector edges and cube-face transitions
+
+At 2:35.9 the curved shadow beneath the sofa shows repeated steps. At 4:24.9 three steps on the wardrobe measure 10–11 native pixels vertically. The rings beneath the ribbed fixture at 3:02.8 and 4:10.1 could involve the caster or the projected texture. The census contains anonymous texture identity only. It cannot identify the lamp responsible for a screen pixel or reconstruct that texture.
+
+In one census, 20 nearby square projectors shared a projection texture. Four had a field of view of 0.92 radians, eight 1.65 and eight 3.0. At 1.65 radians the half-angle tangent is 1.0825. The current 1.05 threshold gives this family a front and four side faces. On a side face of a square projector, the axial ratio ranges from 1 / tan(FOV / 2) to 1 within the beam. This covers just 3.81% of each side face before filtering, shadow guards or the texture mask. A single projection for that family would reduce the group's potential face count from 84 to 52. This is a geometric count. Actual work also depends on resolution, culling, caching and redraw.
+
+The [GL fixture](proof/projector_test.py) checks three projected-light functions against the Firestorm 7.2.5.81788 tag and runs the unchanged viewer shadow filter. A white texture isolates the horizontal cone falloff. It agrees with the analytic profile within 0.000001. Empty and opaque controls pass. A straight blocker at 2 m casts an edge on a wall at 4 m. Two receivers 0.02 mm apart straddle the front and right face boundary at the same screen coordinate. The shader sees identical rotation for both queries. The [measurements](evidence/projector-edge.json) use nine blocker offsets. Jump is the median across offsets of the maximum absolute difference in linear visibility. Edge error integrates visibility along the wall and compares the resulting edge position with the exact half-plane.
+
+| Layout | Edge RMS error (mm) | Median jump (percentage points) | Worst jump (percentage points) |
+|---|---:|---:|---:|
+| Cube 256 / 256 | 4.756 | 0.560 | 0.654 |
+| Cube 512 / 256 | 3.797 | 23.753 | 39.168 |
+| Cube 1024 / 256 | 3.545 | 37.793 | 45.160 |
+| Cube 1024 / 512 | 1.755 | 23.124 | 24.827 |
+| Cube 1024 / 1024 | 1.079 | 0.044 | 0.083 |
+| Single 1024 | 1.112 | 0.037 | 0.082 |
+
+Coarse faces move the edge. A mismatch also introduces a discontinuity. The viewer sizes and resizes each face separately. Of 148 changes in the face selected for the same lamp on consecutive displays in the snapshot, seven changed size by a factor of two. The original probe recorded only the chosen face. Simultaneous adjacent sizes in this scene remain unknown. No filmed step or ring can yet be assigned to that seam. The single projection uses the existing perspective near plane and removes the cube switch for this beam. Before adopting it, check close casters, non-square beams, projected textures, true wide lights and cost at matched quality. Keep the 3.0 radian and point-light controls. The live policy is unchanged.
+
+#### Attended comparison
 
 Use [avatar-capture.cmd](proof/avatar-capture.cmd) once. Sign in manually, wait for the room to load and keep the avatar fully visible from behind. Walk past the bar twice along the same route, pausing at each end. Close normally. No recording, key press in the console, settings change or second login is needed. The launcher checks both binaries, all sixteen corrected vertex shaders and the stochastic lookup. A fresh private profile disables automatic login and credential saving. The existing M1 capture ceiling is 32,768 main displays.
 
@@ -204,10 +243,13 @@ The opt-in probe uses the same frame and pose for all three draws. For up to ten
 
 The local session under `reports/llrender/observations/*-avatar/` holds `packets/angles.bin`, `packets/avatar.csv` and [the automatic report](proof/avatar.py) in `comparison.json`. Display numbers start at one. Use the same display and lamp to inspect the signed effect of replacing one face. Look for large repeatable changes on skipped faces with only the user's avatar in both caster lists, small age-zero differences, coincident changes in total lighting and a stable control. Compare the cadence before and after applying the measured delta. A difference on age-zero controls points to a different defect. If the strobe survives the fresh replay, local shadow age alone cannot explain it. Inspect the pre-light and post-light signals separately.
 
+The packed build retains any visible joint. The sites bitmask uses 1 for chest, 2 for pelvis, 4 for left knee and 8 for the control beside the first available site. Missing fields are empty. The private [layout trace](proof/light_layouts.py) in `packets/layouts.bin` records submitted sizes on the same display, even when the avatar leaves the screen. It identifies adjacent pairs and excludes opposite faces. It also stores display clocks so completed records can be read with `--live` before shutdown. The launcher checks the counts and clocks against the main trace and writes `layouts.json`. A submitted face can be invisible or have zero lighting contribution. Keep pixel attribution separate.
+
 The probe adds up to ten shadow draws, three scissored light draws per measured lamp, a private depth atlas (256 MiB at 8192²), a screen-sized RGBA16F target and a readback. Its timing cannot qualify performance. It requires the GL 4.6 M1 Windows build. Rebuild with the [diagnostic target override](proof/avatar.targets) on the configured M1 stage, keeping the original executable and PDB. The pinned evidence identifies the tested binaries on this machine. A rebuild requires repeating the startup and shader checks and recording the new digest.
 
 ```powershell
-python -B experiments/llrender/proof/avatar_test.py
+python -B experiments/llrender/proof/avatar_test.py --compare-readback
+python -B experiments/llrender/proof/projector_test.py
 python -B experiments/llrender/proof/avatar_rows_test.py
 $props = (Resolve-Path experiments/llrender/proof/avatar.targets).Path
 cmake --build build-vc180-m1 --config RelWithDebInfo --target vulkanstorm-bin --parallel 1 -- /nodeReuse:false /p:BuildProjectReferences=false "/p:ForceImportBeforeCppTargets=$props"

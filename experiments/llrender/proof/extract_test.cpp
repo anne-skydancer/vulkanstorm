@@ -91,11 +91,14 @@ int main()
     Encoder output;
     tiltHeader(output, 5);
     TiltFrame frame;
+    LightLayouts submitted;
+    std::ofstream layouts("layouts.bin", std::ios::binary);
     frame.at = {1, 0, 0};
     frame.steadyMs = 10;
     frame.doneMs = frame.steadyMs + 4;
     frame.route(false, true, false, false);
     frame.emit(output);
+    submitted.flush(layouts, 1, frame);
     const Real3 light{0, 1, 0};
     const float splits[] = {.1f, 4.f, 8.f, 16.f, 32.f};
     const std::array<float, 16> identity{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
@@ -114,6 +117,7 @@ int main()
     frame.target[0] = 9;
     frame.weight[0] = .25f;
     frame.emit(output);
+    submitted.flush(layouts, 2, frame);
     frame.steadyMs += 15;
     frame.doneMs += 15;
     frame.origin[0] += 256;
@@ -132,7 +136,13 @@ int main()
     spots.add(9, light.data(), 3.f, light.data());
     spots.add(8, light.data(), 3.f, light.data());
     frame.pointTiles.add(4, 5, 0, 0, 128, 1, 0);
+    frame.spotTiles.add(3, 0, 0, 0, 1024, 1, 0);
+    frame.spotTiles.add(3, 1, 1024, 0, 512, 1, 0);
     frame.emit(output);
+    submitted.add(false, 3, 0, 1024, 1.65f, .05f, .05f);
+    submitted.add(false, 3, 1, 512, 1.65f, .05f, .05f);
+    submitted.add(true, 4, 5, 128, 0.f, 0.f, 0.f);
+    submitted.flush(layouts, 3, frame);
     // Same view. First permute submissions and change only a tile's content,
     // then change lamp radius and relocate the tile without redrawing it.
     frame.steadyMs += 15;
@@ -142,7 +152,14 @@ int main()
     spots.add(9, light.data(), 3.f, light.data());
     frame.pointTiles = {};
     frame.pointTiles.add(4, 5, 0, 0, 128, 1, 3);
+    frame.spotTiles = {};
+    frame.spotTiles.add(3, 1, 0, 0, 256, 1, 0);
+    frame.spotTiles.add(3, 2, 1024, 0, 512, 1, 0);
     frame.emit(output);
+    submitted.add(false, 3, 1, 256, 1.65f, .05f, .05f);
+    submitted.add(false, 3, 2, 512, 1.65f, .05f, .05f);
+    submitted.add(true, 4, 5, 128, 0.f, 0.f, 0.f);
+    submitted.flush(layouts, 4, frame);
     frame.steadyMs += 15;
     frame.doneMs += 15;
     spots = {};
@@ -150,7 +167,12 @@ int main()
     spots.add(9, light.data(), 3.f, light.data());
     frame.pointTiles = {};
     frame.pointTiles.add(4, 5, 128, 0, 128, 1, 3);
+    frame.spotTiles = {};
     frame.emit(output);
+    submitted.add(true, 4, 5, 128, 0.f, 0.f, 0.f);
+    submitted.flush(layouts, 5, frame);
+    layouts.close();
+    if (!layouts) return 8;
     std::ofstream trace("angles.bin", std::ios::binary);
     trace.write(reinterpret_cast<const char*>(output.bytes.data()), static_cast<std::streamsize>(output.bytes.size()));
     trace.close();

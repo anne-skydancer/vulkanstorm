@@ -9,17 +9,21 @@
 namespace render_extract
 {
 // Private targets. No writes to the viewer's colour, shadow or depth textures.
-// All samples for a display are queued into one PBO before a single CPU read.
+// Keep copies in RGBA16F until every patch for a display has been captured.
+// A single small conversion feeds a ring of pixel pack buffers.
 struct AvatarGpu
 {
     static constexpr int lamps = 10, patches = 4, side = 5, variants = 3;
     static constexpr int pre = lamps * variants, post = pre + 1;
+    static constexpr int rows = side * patches * (post + 1), slots = 4;
     struct Point { int x, y; };
     using Points = std::array<Point, patches>;
     using Patch = std::array<float, side * side * 4>;
     using Read = std::array<Patch, patches>;
     std::array<Read, post + 1> pixels{};
-    GLuint atlas = 0, shadow = 0, hdr = 0, screen = 0, pack = 0;
+    GLuint atlas = 0, shadow = 0, hdr = 0, screen = 0, strip = 0;
+    std::array<GLuint, slots> pack{};
+    std::array<GLsync, slots> done{};
     int width = 0, height = 0, size = 0;
     Points points{};
     GLint x0 = 0, y0 = 0, dx = 0, dy = 0;
@@ -31,8 +35,15 @@ struct AvatarGpu
         if (screen) glDeleteFramebuffers(1, &screen);
         if (atlas) glDeleteTextures(1, &atlas);
         if (hdr) glDeleteTextures(1, &hdr);
-        if (pack) glDeleteBuffers(1, &pack);
-        shadow = screen = atlas = hdr = pack = 0;
+        if (strip) glDeleteTextures(1, &strip);
+        for (auto& sync : done)
+        {
+            if (sync) glDeleteSync(sync);
+            sync = nullptr;
+        }
+        if (pack[0]) glDeleteBuffers(slots, pack.data());
+        pack.fill(0);
+        shadow = screen = atlas = hdr = strip = 0;
         width = height = size = 0;
     }
 
@@ -56,8 +67,11 @@ struct AvatarGpu
             release();
             return false;
         }
-        glCreateBuffers(1, &pack);
-        glNamedBufferStorage(pack, sizeof(pixels), nullptr, GL_MAP_READ_BIT);
+        glCreateTextures(GL_TEXTURE_2D, 1, &strip);
+        glTextureStorage2D(strip, 1, GL_RGBA16F, side, rows);
+        glCreateBuffers(slots, pack.data());
+        for (auto buffer : pack)
+            glNamedBufferStorage(buffer, sizeof(pixels), nullptr, GL_MAP_READ_BIT);
         size = n;
         return true;
     }
@@ -105,16 +119,13 @@ struct AvatarGpu
 
     void queue(GLuint texture, int index) const
     {
-        GLint saved = 0;
-        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &saved);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
+        // Both the main screen and the replay framebuffer use RGBA16F.
+        // glCopyImageSubData preserves texel bits and the order of the four sites.
         for (int k = 0; k < patches; ++k)
         {
-            const size_t offset = index * sizeof(Read) + k * sizeof(Patch);
-            glGetTextureSubImage(texture, 0, points[k].x - side/2, points[k].y - side/2, 0,
-                                 side, side, 1, GL_RGBA, GL_FLOAT, sizeof(Patch), reinterpret_cast<void*>(offset));
+            glCopyImageSubData(texture, GL_TEXTURE_2D, 0, points[k].x - side/2, points[k].y - side/2, 0,
+                               strip, GL_TEXTURE_2D, 0, 0, (index*patches+k)*side, 0, side, side, 1);
         }
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, saved);
     }
 
     // Replay the *same* draw with the same G-buffer, camera, filter, lamp, cookies,
@@ -166,9 +177,30 @@ struct AvatarGpu
         return true;
     }
 
-    void collect()
+    // The session owns slot order. All copies precede this command and the next
+    // display can immediately reuse the strip. Only measured slots are decoded.
+    void submit(int slot)
     {
-        glGetNamedBufferSubData(pack, 0, sizeof(pixels), pixels.data());
+        GLint saved = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &saved);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack[slot]);
+        glGetTextureSubImage(strip, 0, 0, 0, 0, side, rows, 1, GL_RGBA, GL_FLOAT, sizeof(pixels), nullptr);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, saved);
+        done[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
+
+    bool collect(int slot, bool wait)
+    {
+        auto& fence = done[slot];
+        if (fence)
+        {
+            if (!wait && glClientWaitSync(fence, 0, 0) == GL_TIMEOUT_EXPIRED) return false;
+            glDeleteSync(fence);
+            fence = nullptr;
+        }
+        // This can block only on a full ring, a teardown or a failed fence.
+        glGetNamedBufferSubData(pack[slot], 0, sizeof(pixels), pixels.data());
+        return true;
     }
 
     float mean(int index, int patch) const

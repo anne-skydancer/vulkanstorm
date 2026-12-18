@@ -9,11 +9,12 @@ from pathlib import Path
 import time
 
 from observe import AVATAR, EXPERIMENT, OUT, REPO, file_hash, launch, world_vertex_digest
+from light_layouts import summarise
 from qualify import check_floor_build
 from tilt import trace
 
 SITES = ('chest', 'pelvis', 'knee', 'control')
-EVIDENCE = Path(__file__).resolve().parents[1] / 'evidence/avatar.json'
+EVIDENCE = Path(__file__).resolve().parents[1] / 'evidence/avatar-packed.json'
 
 
 def check():
@@ -57,6 +58,9 @@ def analyse(rows, frames):
             continue
         coverage['tested_faces'] += 1
         coverage['submitted_faces'] += int(r['consumed'])
+        if int(r['age']) > 0:
+            coverage['stale_candidates'] += 1
+            coverage['stale_measured'] += int(r['measured'])
         if r['measured'] != '1':
             continue
         f = frames[display-1]
@@ -69,13 +73,21 @@ def analyse(rows, frames):
         group = ('solo_' if solo else 'mixed_or_unknown_') + cause
         groups[group] += 1
         delta = {}
-        for site in SITES:
+        mask = int(r.get('sites', '15'))  # first-generation captures required all four
+        if not (9 <= mask <= 15):
+            raise ValueError('Missing control or all avatar sites')
+        for index, site in enumerate(SITES):
+            if not (mask & (1 << index)):
+                if any(r[c+'_'+site] for c in ('pre','post','live','fresh','static')):
+                    raise ValueError('Value supplied for absent site')
+                continue
+            coverage['measured_'+site] += 1
             pre, post, live, fresh, static = (float(r[c+'_'+site]) for c in ('pre','post','live','fresh','static'))
             if not all(map(math.isfinite, (pre, post, live, fresh, static))):
                 raise ValueError('Non-finite light sample')
             delta[site] = fresh-live
             peaks[group+'_'+site] = max(peaks[group+'_'+site], abs(delta[site]))
-        site = max(SITES[:3], key=lambda k: abs(delta[k]))
+        site = max((k for k in SITES[:3] if k in delta), key=lambda k: abs(delta[k]))
         # Keep the largest single-face effects for inspection. This is a ranking,
         # not a visibility threshold and not a verdict about the recorded video.
         if delta[site]:
@@ -103,15 +115,24 @@ def review(folder):
     packets = folder / 'packets'
     session = json.loads((folder/'session.json').read_bytes())
     expected = json.loads(EVIDENCE.read_bytes())
+    packed = session['binary_sha256'] == expected['diagnostic_sha256']
+    if not packed:
+        expected = json.loads(EVIDENCE.with_name('avatar.json').read_bytes())
     if (session['binary_sha256'] != expected['diagnostic_sha256'] or
             session['filter_sha256'] != expected['filter_sha256'] or
             session['world_vertex_sha256'] != expected['world_vertex_sha256']):
         raise ValueError('Capture identity differs from avatar evidence')
-    # Decode and validate the full trace but keep only the join key and path.
-    frames = [dict(local_mode=f['local_mode']) for f in trace((packets/'angles.bin').read_bytes())]
+    fields = ('local_mode','utc_ms','start_steady_ms','end_steady_ms','spot_tiles','point_tiles')
+    frames = [{k:f[k] for k in fields} for f in trace((packets/'angles.bin').read_bytes())]
+    if packed:
+        layout = summarise((packets/'layouts.bin').read_bytes(), frames)
+        (folder/'layouts.json').write_text(json.dumps(layout, indent=2)+'\n')
     with (packets/'avatar.csv').open(newline='', encoding='ascii') as stream:
         result = analyse(csv.DictReader(stream), frames)
     result['input_sha256'] = {name:file_hash(packets/name) for name in ('angles.bin', 'avatar.csv')}
+    if packed:
+        result['input_sha256']['layouts.bin'] = file_hash(packets/'layouts.bin')
+        result['layout_counts'] = layout['counts']
     (folder/'comparison.json').write_text(json.dumps(result, indent=2)+'\n')
     print(folder, result['coverage'], result['groups'], flush=True)
 
