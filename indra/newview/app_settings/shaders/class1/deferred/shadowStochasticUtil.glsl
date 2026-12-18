@@ -408,7 +408,7 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     {
         vec4 ref;
         vec2 f;
-        vec2 ofs = rot * stSpotDisc(k, ST_SPOT_SEARCH);
+        vec2 ofs = (k == 0) ? vec2(0.0) : (rot * stSpotDisc(k, ST_SPOT_SEARCH));
         vec4 z = stSpotQuadTile(tile, c.xy + ofs * rs / res, c, g, z_bias, rp_max, edge, ref, f);
         vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));
         vec4 blk = vec4(lessThan(z, ref));

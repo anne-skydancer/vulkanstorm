@@ -223,7 +223,7 @@ void main()
             pbrPunctual(diffuseColor, specularColor, perceptualRoughness, metallic, n.xyz, v, normalize(lv), nl, diffPunc, specPunc);
 
 #if defined(PROJECTOR_SHADOW_POOL)
-            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * smoothstep(vec2(1.0), vec2(0.85), proj_tc.xy);
+            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
             final_color += amb_rgb * (shadow * amb_edge.x * amb_edge.y) * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10)); // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette
 #else
             final_color += amb_rgb * clamp(nl * (diffPunc + specPunc), vec3(0), vec3(10));
@@ -261,7 +261,7 @@ void main()
             amb_rgb = getProjectedLightAmbiance( amb_da, dist_atten, lit, nl, 1.0, proj_tc.xy );
 #if defined(PROJECTOR_SHADOW_POOL)
             // <Vulkanstorm> shadowed ambiance with soft frustum-edge vignette so hooded lamps do not leave a hard floor seam
-            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * smoothstep(vec2(1.0), vec2(0.85), proj_tc.xy);
+            vec2 amb_edge = smoothstep(vec2(0.0), vec2(0.15), proj_tc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), proj_tc.xy));
             final_color += diffuse.rgb * amb_rgb * (shadow * amb_edge.x * amb_edge.y) * max(dot(-normalize(lv), n), 0.0);
 #else
             final_color += diffuse.rgb * amb_rgb * max(dot(-normalize(lv), n), 0.0);
@@ -309,7 +309,10 @@ void main()
                         stc.x > 0.0 &&
                         stc.y > 0.0)
                     {
-                        final_color += color.rgb * texture2DLodSpecular(stc.xy, (1 - spec.a) * (proj_lod * 0.6)).rgb * shadow * envIntensity;
+                        // <Vulkanstorm> attenuate projector reflection by distance and feather frustum edges
+                        // so shiny Blinn-Phong surfaces do not show unattenuated hard-clipped flat rectangles
+                        vec2 ref_edge = smoothstep(vec2(0.0), vec2(0.15), stc.xy) * (vec2(1.0) - smoothstep(vec2(0.85), vec2(1.0), stc.xy));
+                        final_color += color.rgb * texture2DLodSpecular(stc.xy, (1 - spec.a) * (proj_lod * 0.6)).rgb * (shadow * dist_atten * ref_edge.x * ref_edge.y) * envIntensity;
                     }
                 }
             }
