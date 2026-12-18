@@ -1,0 +1,266 @@
+{
+  "absolute_budget": 1.52587890625e-05,
+  "by_pass": {
+    "multi": {
+      "images": 57,
+      "lit": 158298,
+      "max_abs": 3.325939178466797e-05
+    },
+    "multispot": {
+      "images": 47,
+      "lit": 78444,
+      "max_abs": 9.691715240478516e-05
+    },
+    "point": {
+      "images": 23,
+      "lit": 59030,
+      "max_abs": 3.325939178466797e-05
+    },
+    "spot": {
+      "images": 47,
+      "lit": 78444,
+      "max_abs": 9.691715240478516e-05
+    }
+  },
+  "candidate": {
+    "deferred": {
+      "bindings": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "glsl_sha256": "a4270557069eaefed423a0d7e787fa6d9ac90d89606629f11b48ae556f45a482",
+      "spirv_sha256": "766ec94f2a3c21c87f510bb1db78643a8088eb67b81536fd6a9aac497b2b10c6"
+    },
+    "fullscreen": {
+      "bindings": [],
+      "glsl_sha256": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+      "spirv_sha256": "cbbaa228abba9526a07740554563050a506e527880848d1c846fbeab04eb1492"
+    },
+    "glsl": "460 core",
+    "set": 0,
+    "slangc": "2026.17-25-gc7954ebd1",
+    "sources": {
+      "deferred.slang": "1bdb0b9893afd1ced9a934460e0cd1118d46c1a0ade146afe8361991bc6d8581",
+      "local_response.slang": "4ae4ffd641a3db04c7ec5155f3be8f091fd5d55cadb3e71a39c678a5dc67d002"
+    },
+    "spirv": "1.5 / Vulkan 1.2 validation",
+    "uniform_bytes": 736,
+    "vertex_translation": "first=0 procedural triangle uses gl_VertexID"
+  },
+  "colour_mismatches": 0,
+  "composition": {
+    "candidate": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 1168100.0,
+        "median": 321000.0,
+        "p95": 1048444.9999999998
+      },
+      "cross_submission": 3,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 9536.0,
+        "median": 6688.0,
+        "p95": 9108.8
+      },
+      "high_water_bytes": 25608192,
+      "raw": 8,
+      "retired": 10,
+      "sha256": "5ea7d1cebaf712d5c4842c13e6465147b2c9ddd520ed7e6245c23ad1674c5671",
+      "transitions": 16,
+      "uploads": 7,
+      "war": 0,
+      "waw": 3
+    },
+    "draws": 4,
+    "inputs_sha256": "0700d9bb21bf746c298ccc2caf8e24cd551b05a774bbd9e235c4e4d25ebbc875",
+    "max_abs": 8.106231689453125e-06,
+    "peak": 1.6116764545440674,
+    "readbacks": 1,
+    "reference": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 696800.0,
+        "median": 472550.0,
+        "p95": 664429.9999999999
+      },
+      "cross_submission": 3,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 14144.0,
+        "median": 10240.0,
+        "p95": 13620.8
+      },
+      "high_water_bytes": 25608192,
+      "raw": 8,
+      "retired": 28,
+      "sha256": "d5903227f19bd9038664deaf421af5ba499aa35f2c01cacd1acc23b27d8b5966",
+      "transitions": 16,
+      "uploads": 7,
+      "war": 0,
+      "waw": 3
+    }
+  },
+  "coverage_mismatches": 0,
+  "discarded": 52032,
+  "extensions": "off",
+  "fixture_sha256": "614638b2d46d8a6cabb0c07e097ddc008c30feba5ca2d169d9ff20b77937c29e",
+  "height": 48,
+  "holdout_max_abs": 7.152557373046875e-07,
+  "images": 174,
+  "max_abs": 9.691715240478516e-05,
+  "max_budget_fraction": 0.7623085324272116,
+  "negative_control_pixels": {
+    "channel": 2112,
+    "clip": 1766,
+    "falloff": 3072,
+    "light16": 3072,
+    "projection": 2297
+  },
+  "p99_abs": 3.2782554626464844e-07,
+  "pixels": 534528,
+  "reference_commit": "4ac201fdc56127de27de34567286885f4e75d194",
+  "relative_budget": 0.0001220703125,
+  "repeat_difference": 0,
+  "runs": {
+    "candidate_0_coherent": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 682000.0,
+        "median": 173800.0,
+        "p95": 372059.9999999999
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 6560.0,
+        "median": 3136.0,
+        "p95": 5315.199999999999
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 183,
+      "sha256": "c82eeff152694e0e9c68602adfaa3363f5cae087e7b6042b38d73f9c18534655",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "candidate_1_flush": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 834900.0,
+        "median": 180700.0,
+        "p95": 402370.0
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 6400.0,
+        "median": 3264.0,
+        "p95": 5281.599999999999
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 183,
+      "sha256": "c82eeff152694e0e9c68602adfaa3363f5cae087e7b6042b38d73f9c18534655",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "oracle_0_coherent": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 1314300.0,
+        "median": 194250.0,
+        "p95": 414834.99999999994
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 5536.0,
+        "median": 2224.0,
+        "p95": 3936.0
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 201,
+      "sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "oracle_1_coherent": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 942100.0,
+        "median": 219150.0,
+        "p95": 530664.9999999999
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 5536.0,
+        "median": 2336.0,
+        "p95": 4012.7999999999993
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 201,
+      "sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "oracle_2_flush": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 858200.0,
+        "median": 203700.0,
+        "p95": 457964.9999999998
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 5536.0,
+        "median": 2288.0,
+        "p95": 3947.2
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 201,
+      "sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    }
+  },
+  "spdx": "GPL-3.0-or-later",
+  "timing": "Unwarmed synthetic draws. Submission includes uploads, pack and flush. No FPS inference.",
+  "width": 64,
+  "worst": {
+    "candidate": 1.1679797172546387,
+    "case": "spot/legacy/bright",
+    "channel": 0,
+    "oracle": 1.1678828001022339,
+    "x": 46,
+    "y": 31
+  }
+}

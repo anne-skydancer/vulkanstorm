@@ -63,7 +63,30 @@ All projector textures here have one level. Variable mip selection, focus blur, 
 
 The [device tests](proof/device_test.cpp) exercise both mapping modes, program interface rejection with the prior program retained, wrong thread and epoch, duplicate retirement, feedback, uninitialized data, rejected bindings, slot exhaustion, resize during use, pack tickets, teardown and an injected reset. An injected pending fence proves one zero-timeout call returns pending with no progress. The [physical planner](core/resource_plan.h) is exercised by live uploads, sampling, destination writes and pack copies. Each candidate comparison run retired 183 objects and recorded 2,768 cross-submission edges. Requested storage peaked at 25,706,496 bytes, including three 8 MiB upload slots.
 
-The [Vulkan test](proof/vk_sync_test.cpp) used two submissions to update four D32 layers, rewrite two, reuse transfer storage and verify 512 depth values per adapter. Both the RTX 5070 Ti and AMD Radeon Graphics passed with Khronos synchronization validation enabled. The sampled-to-depth transition, shader storage, indirect consumption and colour accumulation masks have metadata tests. The live Vulkan commands use dynamic rendering clears and copies. The Windows GL context ran on the RTX 5070 Ti with driver 621.47. AMD OpenGL, Intel Arc and Mesa still need their own runs.
+The [Vulkan test](proof/vk_sync_test.cpp) used two submissions to update four D32 layers, rewrite two, reuse transfer storage and verify 512 depth values per adapter. Both the RTX 5070 Ti and AMD Radeon Graphics passed with Khronos synchronization validation enabled. The sampled-to-depth transition, shader storage, indirect consumption and colour accumulation masks have metadata tests. That test uses dynamic rendering clears and copies. The separate replay below executes the lighting shaders.
+
+### Headless lighting on the two local GPUs
+
+The [runner](proof/headless_test.py) keeps reference capture separate from replay. On the original machine, `--capture` builds the pinned Firestorm subjects in scratch space with WGL and checks the renderer, driver, assembly, inputs and output digest against [the original measurement](evidence/deferred.json). It stores 8,552,448 bytes of synthetic linear RGBA32F under `.fixture-tmp/m01/headless-lights/firestorm.rgba32f`. An unrecognized reference fails before replacing this file.
+
+```powershell
+python -B experiments/llrender/proof/headless_test.py --capture
+python -B experiments/llrender/proof/headless_test.py
+```
+
+The second command requires no GL context, window, presentation surface, display change or viewer login. The [Vulkan 1.3 runner](proof/headless.cpp) uses the same Slang entry points, the physical planner and synchronization2. It creates a separate process and private output directory per repetition. The selected adapter reports its vendor, device, type, name and driver again after rendering. Requesting `--gpu amd` or `--gpu nvidia` fails if that vendor is absent. The unfiltered run reports the available adapters from these two vendors. Results and raw images remain under `.fixture-tmp/m01/headless-lights`.
+
+The [first comparison](evidence/headless-before.json) found 14 Radeon colour failures across three pixel locations. Four smooth PBR highlights and two bright projector samples changed with the interpolation of screen coordinates. The remaining eight cases shared the ninth light in batches of 9 through 16. Its legacy lookup landed within a few millionths of a texel boundary. The experimental shader now derives the screen coordinates from the fragment centre and computes the legacy lookup projection before dividing by the half-vector length. Both devices use the same code. The reference bytes and comparison thresholds stayed fixed.
+
+| Backend and device | Coverage failures | Colour failures | Largest absolute error |
+|---|---:|---:|---:|
+| Vulkan, RTX 5070 Ti | 0 | 0 | 0.000931 |
+| Vulkan, integrated Radeon Graphics | 0 | 0 | 0.000270 |
+| OpenGL 4.6, RTX 5070 Ti | 0 | 0 | 0.00009692 |
+
+Each route compared 174 images and 534,528 pixels. [Both Vulkan outputs](evidence/headless.json) repeated exactly on their respective devices with Khronos synchronization validation enabled. The [new OpenGL run](evidence/headless-gl.json) also retained the accumulation result and passed all controls. The largest Vulkan differences were in HDR highlights, where the relative component of the original bound matters. The replay waits for each image to verify output and provides no performance estimate.
+
+Only the NVIDIA display was attached. The active WGL implementation exposed no AMD GPU association extension. This qualifies the Radeon Vulkan path for the tested lighting inputs. Native Radeon OpenGL, full scene coverage and in-world behaviour remain unmeasured.
 
 ### Three-slot ring
 

@@ -25,17 +25,9 @@ struct Parameters {
 };
 [[vk::binding(7,0)]] ConstantBuffer<Parameters> pass;
 
-struct Screen {
-    float4 position : SV_Position;
-    float2 ndc : TEXCOORD0;
-};
-
 [shader("vertex")]
-Screen fullscreen(uint i : SV_VertexID) {
-    Screen result;
-    result.ndc=float2(i == 1 ? 3 : -1, i == 2 ? 3 : -1);
-    result.position=float4(result.ndc,0,1);
-    return result;
+float4 fullscreen(uint i : SV_VertexID) : SV_Position {
+    return float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1);
 }
 
 float3 project(float4 rows[4], float4 v) {
@@ -89,7 +81,11 @@ float3 shade(float3 p, float3 n, float3 base, float4 surface, bool pbr,
         return applyLight(model,light);
     }
     if (batch && nl<=0) return 0;
-    float lobe=surface.a>0 ? highlight.SampleLevel(float2(nh,surface.a),0).r : 0;
+    // For a nearest-filtered legacy table, evaluate N.H as a scalar
+    // projection to avoid rounding three normalized components.
+    float3 sumDir=L+V;
+    float tableX=saturate(dot(n,sumDir)/max(length(sumDir),1e-10));
+    float lobe=surface.a>0 ? highlight.SampleLevel(float2(tableX,surface.a),0).r : 0;
     Legacy model={base,surface.rgb,lobe};
     float3 sum=applyLight(model,light);
     if (!batch && !spot && !any(sum>0)) discard;
@@ -97,9 +93,11 @@ float3 shade(float3 p, float3 n, float3 base, float4 surface, bool pbr,
 }
 
 [shader("fragment")]
-float4 deferred(Screen screen) : SV_Target {
-    int3 xy=int3(int2(screen.position.xy),0);
-    float2 uv=screen.ndc*0.5+0.5;
+float4 deferred(float4 position : SV_Position) : SV_Target {
+    int3 xy=int3(int2(position.xy),0);
+    // Use the pixel centre directly. Interpolating a second copy of the
+    // coordinates shifts steep highlights and projector filter weights.
+    float2 uv=position.xy/pass.view.yz;
     float2 ndc=uv*2-1;
     float3 p=project(pass.inverseProjection,float4(ndc,zMap.Load(xy).r*2-1,1));
     float4 encoded=frameMap.Load(xy);

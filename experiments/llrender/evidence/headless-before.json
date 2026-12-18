@@ -1,0 +1,162 @@
+{
+  "absolute_budget": 1.52587890625e-05,
+  "adapters": [
+    {
+      "adapter_type": "discrete",
+      "colour_mismatches": 0,
+      "coverage_mismatches": 0,
+      "device_id": "0x2c05",
+      "driver": "621.47",
+      "failures": {},
+      "max_abs": 0.0009307861328125,
+      "name": "NVIDIA GeForce RTX 5070 Ti",
+      "p99_abs": 3.5762786865234375e-07,
+      "pixels": 534528,
+      "repeat_identical": true,
+      "sha256": "77a5445ef4956457731d2000b20b31d28d96aea4f1817ab8e3544d11d421d0d2",
+      "vendor_id": "0x10de",
+      "worst": {
+        "actual": 19.70458984375,
+        "case": "point/pbr/smooth",
+        "channel": 0,
+        "expected": 19.703659057617188,
+        "x": 31,
+        "y": 24
+      }
+    },
+    {
+      "adapter_type": "integrated",
+      "colour_mismatches": 14,
+      "coverage_mismatches": 0,
+      "device_id": "0x13c0",
+      "driver": "26.12.1 (AMD proprietary shader compiler)",
+      "failures": {
+        "multi/legacy/batch10": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014135241508483887
+        },
+        "multi/legacy/batch11": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014135241508483887
+        },
+        "multi/legacy/batch12": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014135241508483887
+        },
+        "multi/legacy/batch13": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014134496450424194
+        },
+        "multi/legacy/batch14": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014134496450424194
+        },
+        "multi/legacy/batch15": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014135241508483887
+        },
+        "multi/legacy/batch16": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014135241508483887
+        },
+        "multi/legacy/batch9": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00014135241508483887
+        },
+        "multi/pbr/smooth": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.0035552978515625
+        },
+        "multispot/pbr/bright": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00013524293899536133
+        },
+        "multispot/pbr/smooth": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.0035552978515625
+        },
+        "point/pbr/smooth": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.0035552978515625
+        },
+        "spot/pbr/bright": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.00013524293899536133
+        },
+        "spot/pbr/smooth": {
+          "colour": 1,
+          "coverage": 0,
+          "max_abs": 0.0035552978515625
+        }
+      },
+      "max_abs": 0.0035552978515625,
+      "name": "AMD Radeon(TM) Graphics",
+      "p99_abs": 5.960464477539062e-07,
+      "pixels": 534528,
+      "repeat_identical": true,
+      "sha256": "51e18846d036cd6ea837e031c7492ae4797e49605c66a56b1f2190b9eb5af1ab",
+      "vendor_id": "0x1002",
+      "worst": {
+        "actual": 19.700103759765625,
+        "case": "point/pbr/smooth",
+        "channel": 0,
+        "expected": 19.703659057617188,
+        "x": 31,
+        "y": 24
+      }
+    }
+  ],
+  "candidate": {
+    "deferred": {
+      "bindings": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "glsl_sha256": "fe9c143755c329c4359a773e818aa2c9820612baa5aef11374a7d255b9bc8cc8",
+      "spirv_sha256": "5eb3ef3457311520b0912e5440c46dc75e3394dd594d609412026c5853d15734"
+    },
+    "fullscreen": {
+      "bindings": [],
+      "glsl_sha256": "708279a732dba8a7dd2c69f4ed0793cb5080b08a9fad62cd82fde04476cd28e0",
+      "spirv_sha256": "7953f1f7f26567910798d792c5b1a66ca1e2cc8c336a333c8967abb148a51d12"
+    },
+    "glsl": "460 core",
+    "set": 0,
+    "slangc": "2026.17-25-gc7954ebd1",
+    "sources": {
+      "deferred.slang": "0ad6f1c09ecbb7a2303f9b657b1f837491c5d69f6109e64beb93f45dc0293f3e",
+      "local_response.slang": "4ae4ffd641a3db04c7ec5155f3be8f091fd5d55cadb3e71a39c678a5dc67d002"
+    },
+    "spirv": "1.5 / Vulkan 1.2 validation",
+    "uniform_bytes": 736,
+    "vertex_translation": "first=0 procedural triangle uses gl_VertexID"
+  },
+  "fixture_sha256": "614638b2d46d8a6cabb0c07e097ddc008c30feba5ca2d169d9ff20b77937c29e",
+  "images": 174,
+  "reference_commit": "4ac201fdc56127de27de34567286885f4e75d194",
+  "reference_device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "reference_gl": "4.6.0 NVIDIA 621.47",
+  "reference_sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+  "relative_budget": 0.0001220703125,
+  "scope": "Vulkan offscreen draws against saved Firestorm GL fragment output",
+  "spdx": "GPL-3.0-or-later"
+}

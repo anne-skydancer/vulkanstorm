@@ -149,12 +149,14 @@ def write_inputs(work, rows, resident=False):
                 out.write(a.tobytes())
 
 
-def toolchain():
+def toolchain(*, gl=True):
     if 'VCToolsInstallDir' not in os.environ and 'RENDER_VCVARS' not in os.environ:
         where = Path(os.environ['ProgramFiles(x86)'])/'Microsoft Visual Studio/Installer/vswhere.exe'
         vs = subprocess.check_output([where,'-latest','-products','*','-requires',
             'Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath'], text=True).strip()
         os.environ['RENDER_VCVARS'] = str(Path(vs)/'VC/Auxiliary/Build/vcvarsall.bat')
+    if not gl:
+        return
     inc = Path(os.environ.get('RENDER_GL_INCLUDE', REPO/'build-vc180-64/packages/include')).resolve()
     check((inc/'GL/glext.h').is_file(), 'missing Khronos GL headers')
     os.environ['RENDER_GL_INCLUDE'] = str(inc)
@@ -169,6 +171,7 @@ def compile_pass(work):
     for entry, slots, stage in [('fullscreen',[],'vert'), ('deferred',list(range(8)),'frag')]:
         src = build(work, SHADERS/'deferred.slang', entry, slots, stage, fullscreen=stage=='vert')
         (work/('deferred.'+stage)).write_bytes(src.encode())
+        (work/(stage+'.spv')).write_bytes((work/'test.spv').read_bytes())
         manifest[entry] = dict(bindings=slots, glsl_sha256=digest(src.encode()),
                                spirv_sha256=digest((work/'test.spv').read_bytes()))
     return manifest

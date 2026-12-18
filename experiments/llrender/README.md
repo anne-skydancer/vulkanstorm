@@ -14,7 +14,9 @@ The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c
 
 The [new GL 4.6 device](gl46/device.h) executes an independent [Slang light pass](shaders/deferred.slang) and the [pinned Firestorm subjects](proof/light_subjects.py) on identical inputs. The [lighting report](evidence/deferred.json) covers 174 images, both projector slots, point batches of 1 through 16 and four draws accumulated into one HDR target. [Chapter 7](07-proof.md) gives the comparison limits, the persistent upload failure and its control, and the [page timings](evidence/page-fbo.json). Run `python -B experiments/llrender/proof/deferred_test.py` from the repository root.
 
-The [physical resource planner](core/resource_plan.h) carries versions, readers, writers and layout history across submissions. The [Vulkan adapter](vk/synchronization.h) translates the same dependencies to synchronization2. Both local GPUs passed a partial depth rewrite. OpenGL lighting ran on NVIDIA. The viewer remains on its existing path.
+The [physical resource planner](core/resource_plan.h) carries versions, readers, writers and layout history across submissions. The [Vulkan adapter](vk/synchronization.h) translates the same dependencies to synchronization2. Both the RTX 5070 Ti and the Ryzen processor's integrated Radeon passed a partial depth rewrite and [headless lighting replay](evidence/headless.json). The [OpenGL rerun](evidence/headless-gl.json) covers NVIDIA. The viewer remains on its existing path.
+
+The [headless runner](proof/headless_test.py) compares both physical GPUs to a cached, hash-checked Firestorm reference. On the original Windows machine run `python -B experiments/llrender/proof/headless_test.py --capture` once if the reference cache is absent. Subsequent runs use `python -B experiments/llrender/proof/headless_test.py` without a display or login. Add `--gpu amd` or `--gpu nvidia` to require one vendor. See [the procedure and limits](07-proof.md).
 
 ## First experiment
 
