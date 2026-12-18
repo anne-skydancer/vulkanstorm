@@ -6,7 +6,7 @@
 
 This branch is free to replace the renderer, its consumers, the pass structure, the build of the experiment and the interfaces between them. Release-branch constraints do not govern the exploration. Keep measurements, including failed ideas, and compare observable behavior with **Firestorm 7.2.5.81788**. The design below is the first hypothesis. It can change as we learn.
 
-The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. None of the proof binaries link viewer code. The original viewer remains a separate integration target.
+The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. The standalone proofs link no viewer code. The [M0 and M1 report](08-observations.md) covers the signed Firestorm reference, the opt-in Vulkanstorm adapter and the independent packet reader.
 
 ## First experiment
 
@@ -56,5 +56,6 @@ Across 480 alternating pairs on the native graph path, batching reduced CPU subm
 | How does the shader contract cross APIs? | [Slang](proof/point.slang), [generated vertex](evidence/glsl/caster.glsl), [fragment](evidence/glsl/cutout.glsl), [command generation](evidence/glsl/prepare.glsl), [visibility](evidence/glsl/resolve.glsl) |
 | What did the GPU run? | [OpenGL](proof/probe.cpp), [Vulkan compute](proof/compute_vk.cpp), [independent reference](proof/vectors.py) |
 | Which results are reproducible? | [Runner](proof/run.py), [hashes and ABI](evidence/result.json), [five-process distributions](evidence/series.json), [strict capture comparator](proof/parity.py) |
+| How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 
-Next, populate **M0** with repeatable Firestorm capture pairs and exercise immutable input extraction independently. The [migration plan](06-migration.md) separates experiments from decisions about adopting their results.
+Use the [migration plan](06-migration.md) to distinguish ongoing experiments from decisions about adopting their results.

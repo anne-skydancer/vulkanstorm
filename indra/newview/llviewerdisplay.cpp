@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include "render_extract/recorder.h"
 
 #include "llviewerdisplay.h"
 
@@ -200,6 +201,7 @@ void display_startup()
     LLGLState::checkStates();
 
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT); // | GL_STENCIL_BUFFER_BIT);
+    render_extract::Scope capture(false);
     LLGLSUIDefault gls_ui;
     gPipeline.disableLights();
 
@@ -215,6 +217,7 @@ void display_startup()
 
     if (gViewerWindow && gViewerWindow->getWindow())
     gViewerWindow->getWindow()->swapBuffers();
+    capture.finish();
 
     glClear(GL_DEPTH_BUFFER_BIT);
 }
@@ -848,6 +851,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     if (!gDisconnected && !LLApp::isExiting())
     {
+        render_extract::Scope capture(true, for_snapshot);
         // Render mirrors and associated hero probes before we render the rest of the scene.
         // This ensures the scene state in the hero probes are exactly the same as the rest of the scene before we render it.
         if (gPipeline.RenderMirrors && !gSnapshot)
@@ -1208,11 +1212,13 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         }
 
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderUI");
+        capture.gather();
         if (!for_snapshot)
         {
             render_ui();
             swap();
         }
+        capture.finish();
 
 
         LLSpatialGroup::sNoDelete = false;
@@ -2134,5 +2140,6 @@ void render_disconnected_background()
 
 void display_cleanup()
 {
+    render_extract::stop();
     gDisconnectedImagep = nullptr;
 }

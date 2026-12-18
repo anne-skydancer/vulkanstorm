@@ -31,7 +31,7 @@ A default renderer decision and a default point-shadow decision are separate. A 
 
 ## Acceptance matrix
 
-The controls below are proposed reproducible cases. They have not been run inside either viewer during this study.
+The controls below define the acceptance targets. [Chapter 8](08-observations.md) records the subsets exercised and the remaining conditions.
 
 | ID | Controlled input or action | Inspect and fail on |
 |---|---|---|
@@ -68,4 +68,4 @@ Treat CPU preparation and GPU execution as overlapping workloads. Measure end-to
 
 ## Handoff state
 
-The reference distribution is pinned. The standalone GL workload uses a native frame compiler, and Vulkan runs its draw preparation kernel. No live-viewer stage has closed. The next comparison needs paired images and interaction outcomes, plus a ledger that distinguishes pre-existing drift, shared defects and intentional changes.
+The reference distribution is pinned. [Chapter 8](08-observations.md) separates private observations from controlled results. The standalone GL workload uses a native frame compiler, and Vulkan runs its draw preparation kernel. The opt-in extraction adapter observes the existing renderer. No live rendering path has been replaced.

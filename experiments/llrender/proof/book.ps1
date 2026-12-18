@@ -3,7 +3,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $files = @('README.md') + @(Get-ChildItem -LiteralPath $root -Filter '0*.md' -File | Sort-Object Name | ForEach-Object Name)
-$titles = @('Decisions','Firestorm oracle','Architecture','Frame contracts','GL, Slang and Vulkan','Point shadows','Migration','Evidence')
+$titles = @('Decisions','Firestorm oracle','Architecture','Frame contracts','GL, Slang and Vulkan','Point shadows','Migration','Evidence','M0 and M1')
 if ($files.Length -ne $titles.Length) { throw 'Unexpected chapter count' }
 $nav = [Text.StringBuilder]::new()
 $body = [Text.StringBuilder]::new()

@@ -69,4 +69,4 @@ The full run creates a fresh `.fixture-tmp\render46-*` directory and prints it. 
 | `device`, `driver`, `surface`, `width`, `height`, `stage`, `components` | Identical. Positive integer dimensions. Components must be `sRGB8_RGB_A8_straight_top_left`. |
 | `bytes_sha256` | Lowercase SHA-256 of that capture's raw bytes. All SHA-256 fields use 64 lowercase hex characters. |
 
-The full viewer gate starts with real Firestorm pairs. No reference pixels were invented for this study.
+The [first signed viewer observations](08-observations.md) use the compositor's RGB surface. Keep these records separate from pairs with proven scene, camera, tick and framebuffer identity.

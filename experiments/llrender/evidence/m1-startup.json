@@ -1,0 +1,557 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "reference": [
+    {
+      "observation": "0",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "5953ef302caf04e39bd0cfdd84d54555b6f95ebe70b682d066d64750298387f8",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "5953ef302caf04e39bd0cfdd84d54555b6f95ebe70b682d066d64750298387f8",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "65347c1d80c18a543bf674158f9ba7f894615ca4f36e856d2ecc51175a1ad5fc",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "65347c1d80c18a543bf674158f9ba7f894615ca4f36e856d2ecc51175a1ad5fc",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "5953ef302caf04e39bd0cfdd84d54555b6f95ebe70b682d066d64750298387f8",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "5953ef302caf04e39bd0cfdd84d54555b6f95ebe70b682d066d64750298387f8",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "runs_before": 0,
+      "cache_metadata_read": false,
+      "failed_binary_loads": 0,
+      "cache_files": 210,
+      "cache_bytes": 4781271,
+      "elapsed_s": 26.169,
+      "exit": 0,
+      "goodbye": true
+    },
+    {
+      "observation": "1",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "6cb46d8d1f167804169cdae641cd7ac1a6047748005d2520fba0d126bf31e473",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "6cb46d8d1f167804169cdae641cd7ac1a6047748005d2520fba0d126bf31e473",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "bb786e05e00e684d67ef8a4fa6d60e1bc8324cc6d04d96e38cc0172f2c6f973a",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "bb786e05e00e684d67ef8a4fa6d60e1bc8324cc6d04d96e38cc0172f2c6f973a",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "3ec1b31f5749fac2a7c1414246adcd8522d0f060a895e7fa19b82c7b13683e20",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "3ec1b31f5749fac2a7c1414246adcd8522d0f060a895e7fa19b82c7b13683e20",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "runs_before": 1,
+      "cache_metadata_read": true,
+      "failed_binary_loads": 209,
+      "cache_files": 210,
+      "cache_bytes": 4781271,
+      "elapsed_s": 26.109,
+      "exit": 0,
+      "goodbye": true
+    },
+    {
+      "observation": "2",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "c3a7a36675dc9c013015c3dfc7f635b9469ede5912513d9056cb156aa6e76555",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "fcc27240d80d8f59899232ea21203b2d07d58b5a12da9d643cf5a01a6e211cc9",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0724,
+          "previous_changed_pct": 0.1445,
+          "previous_above_8_pct": 0.1244,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "adbf984c911e8221fb774a5e9219263d10941b9f5e1af6740b25c13cfa2ba7d5",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "adbf984c911e8221fb774a5e9219263d10941b9f5e1af6740b25c13cfa2ba7d5",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "fcc27240d80d8f59899232ea21203b2d07d58b5a12da9d643cf5a01a6e211cc9",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "fcc27240d80d8f59899232ea21203b2d07d58b5a12da9d643cf5a01a6e211cc9",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "runs_before": 2,
+      "cache_metadata_read": true,
+      "failed_binary_loads": 0,
+      "cache_files": 210,
+      "cache_bytes": 4781271,
+      "elapsed_s": 25.245,
+      "exit": 0,
+      "goodbye": true
+    }
+  ],
+  "recorded": [
+    {
+      "observation": "0",
+      "product": "Vulkanstorm",
+      "binary_sha256": "672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "d6f2dd06ba4cf189c9767923ca7807accb737e2a905c59e030c333fe4a3b8fdd",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0111,
+          "previous_changed_pct": 0.0049,
+          "previous_above_8_pct": 0.0049,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "57e35d31e7474b08aca8c77e2f662b0fb30bcf8d64e5dc00cbd584bd303f2619",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "08db4d283a6ac8ae4cf9c44c8e63e55ecc4e1b24aa8ffc4dcf678d3c3f88959d",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0144,
+          "previous_changed_pct": 0.0064,
+          "previous_above_8_pct": 0.0064,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "d6f2dd06ba4cf189c9767923ca7807accb737e2a905c59e030c333fe4a3b8fdd",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0111,
+          "previous_changed_pct": 0.0049,
+          "previous_above_8_pct": 0.0049,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "runs_before": 0,
+      "cache_metadata_read": false,
+      "failed_binary_loads": 0,
+      "cache_files": 250,
+      "cache_bytes": 7515493,
+      "elapsed_s": 26.697,
+      "exit": 0,
+      "goodbye": true,
+      "packets": [
+        {
+          "tick": 1,
+          "size": [
+            2560,
+            1369
+          ],
+          "widgets": 16,
+          "sha256": "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b"
+        },
+        {
+          "tick": 2,
+          "size": [
+            2560,
+            1369
+          ],
+          "widgets": 73,
+          "sha256": "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9"
+        },
+        {
+          "tick": 3,
+          "size": [
+            2560,
+            1369
+          ],
+          "widgets": 73,
+          "sha256": "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0"
+        },
+        {
+          "tick": 4,
+          "size": [
+            1280,
+            800
+          ],
+          "widgets": 73,
+          "sha256": "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3"
+        },
+        {
+          "tick": 5,
+          "size": [
+            1280,
+            800
+          ],
+          "widgets": 73,
+          "sha256": "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+        }
+      ]
+    },
+    {
+      "observation": "1",
+      "product": "Vulkanstorm",
+      "binary_sha256": "672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "47bfbfb6bdef55746689a2ec5e060abe96f0a9ee3e87aea74d957517abc695ab",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "5d2a8c086f7e2b8c51a230094b55a5b05ba2c0461ca10d7dc05d5b7284555c70",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0111,
+          "previous_changed_pct": 0.0049,
+          "previous_above_8_pct": 0.0049,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "d8b9891963072453f75e68cb43fa9a37bd0175154c106eb816e8b63778df272f",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "662fe2c5bb21a0dcd41ca6935e93720d560f28491d21c323e54c1d28e5235f97",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0144,
+          "previous_changed_pct": 0.0064,
+          "previous_above_8_pct": 0.0064,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "2e0ca4dfe97c103a572b97f91ccc6ed2ec7e704a043f4ed64428ddf29e6b524d",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "2e0ca4dfe97c103a572b97f91ccc6ed2ec7e704a043f4ed64428ddf29e6b524d",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "runs_before": 1,
+      "cache_metadata_read": true,
+      "failed_binary_loads": 0,
+      "cache_files": 250,
+      "cache_bytes": 7515493,
+      "elapsed_s": 25.335,
+      "exit": 0,
+      "goodbye": true,
+      "packets": [
+        {
+          "tick": 1,
+          "size": [
+            2560,
+            1369
+          ],
+          "widgets": 16,
+          "sha256": "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b"
+        },
+        {
+          "tick": 2,
+          "size": [
+            2560,
+            1369
+          ],
+          "widgets": 73,
+          "sha256": "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9"
+        },
+        {
+          "tick": 3,
+          "size": [
+            2560,
+            1369
+          ],
+          "widgets": 73,
+          "sha256": "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0"
+        },
+        {
+          "tick": 4,
+          "size": [
+            1280,
+            800
+          ],
+          "widgets": 73,
+          "sha256": "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3"
+        },
+        {
+          "tick": 5,
+          "size": [
+            1280,
+            800
+          ],
+          "widgets": 73,
+          "sha256": "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+        }
+      ]
+    }
+  ],
+  "disabled": {
+    "observation": "0",
+    "product": "Vulkanstorm",
+    "binary_sha256": "672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172",
+    "stage": "prelogin",
+    "surface": "Windows.Graphics.Capture client RGB8, top left",
+    "frames": [
+      {
+        "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+        "size": [
+          1280,
+          800
+        ]
+      },
+      {
+        "rgb_sha256": "d6f2dd06ba4cf189c9767923ca7807accb737e2a905c59e030c333fe4a3b8fdd",
+        "size": [
+          1280,
+          800
+        ],
+        "previous_mean_abs_rgb8": 0.0111,
+        "previous_changed_pct": 0.0049,
+        "previous_above_8_pct": 0.0049,
+        "previous_p99_max_channel": 0
+      },
+      {
+        "rgb_sha256": "a6beeda7d826064fa869b17678b79e2ebd1e4866c75f525c0079336acadbebd3",
+        "size": [
+          1024,
+          768
+        ]
+      },
+      {
+        "rgb_sha256": "a6beeda7d826064fa869b17678b79e2ebd1e4866c75f525c0079336acadbebd3",
+        "size": [
+          1024,
+          768
+        ],
+        "previous_mean_abs_rgb8": 0.0,
+        "previous_changed_pct": 0.0,
+        "previous_above_8_pct": 0.0,
+        "previous_p99_max_channel": 0
+      },
+      {
+        "rgb_sha256": "2e0ca4dfe97c103a572b97f91ccc6ed2ec7e704a043f4ed64428ddf29e6b524d",
+        "size": [
+          1280,
+          800
+        ]
+      },
+      {
+        "rgb_sha256": "2e0ca4dfe97c103a572b97f91ccc6ed2ec7e704a043f4ed64428ddf29e6b524d",
+        "size": [
+          1280,
+          800
+        ],
+        "previous_mean_abs_rgb8": 0.0,
+        "previous_changed_pct": 0.0,
+        "previous_above_8_pct": 0.0,
+        "previous_p99_max_channel": 0
+      }
+    ],
+    "runs_before": 0,
+    "cache_metadata_read": false,
+    "failed_binary_loads": 0,
+    "cache_files": 250,
+    "cache_bytes": 7515493,
+    "elapsed_s": 25.401,
+    "exit": 0,
+    "goodbye": true
+  },
+  "cold_recorded_vs_disabled": {
+    "pairs": 20,
+    "exact_pairs": [
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        5,
+        0
+      ]
+    ],
+    "min_changed": 0,
+    "max_changed": 538159
+  },
+  "cold_reference_vs_recorded": {
+    "pairs": 20,
+    "exact_pairs": [],
+    "min_changed": 768309,
+    "max_changed": 1001297
+  },
+  "startup_packet_match": true
+}

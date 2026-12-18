@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Run the Windows viewers with isolated profiles. No credentials or scene control."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+
+import client
+from distribution import VIEWER, VERSION, file_hash
+from inventory import ORACLE, ROOT, TAG
+
+REPO = ROOT.parents[1]
+OUT = REPO / "reports" / "llrender" / "observations"
+TEMP = REPO / ".fixture-tmp" / "m01"
+ORIGINAL = TEMP / "fs" / "Firestorm-Releasex64.exe"
+EXPERIMENT = REPO / "build-vc180-m1" / "newview" / "RelWithDebInfo" / "vulkanstorm-bin.exe"
+
+
+def launch(exe, scratch, *, world=False, recording=None):
+    env = os.environ.copy()
+    for key in ("APPDATA", "LOCALAPPDATA", "TEMP"):
+        location = scratch / key
+        location.mkdir(exist_ok=True, parents=True)
+        env[key] = str(location.resolve(strict=True))
+    env["TMP"] = env["TEMP"]
+    env.pop("VKSTORM_EXTRACT", None)
+    if recording:
+        recording.mkdir(parents=True)
+        env["VKSTORM_EXTRACT"] = str(recording.resolve(strict=True))
+    args = ["--multiple", "--skipupdatecheck", "--disablecrashlogger", "--novoice",
+            "--noaudio", "--set", "AutoLogin", "FALSE", "--set", "WindowMaximized", "FALSE",
+            "--set", "WindowWidth", "1280", "--set", "WindowHeight", "800",
+            "--set", "RenderShaderCacheEnabled", "TRUE"]
+    startup = subprocess.STARTUPINFO()
+    if world:
+        args += ["--set", "RememberUser", "FALSE", "--set", "FSRememberUsername", "FALSE",
+                 "--set", "RememberPassword", "FALSE"]
+    else:
+        args += ["--nonotifications", "--loginpage", "about:blank",
+                 "--loginuri", "http://127.0.0.1:1", "--set", "FirstRunThisInstall", "FALSE"]
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = subprocess.SW_HIDE
+    return subprocess.Popen([exe, *args], env=env, cwd=exe.parent, startupinfo=startup,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), args
+
+
+def ready(proc, seconds=100):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if proc.poll() is not None:
+            raise RuntimeError(f"Viewer exited during startup ({proc.returncode})")
+        h = client.window(proc.pid, 600*420)
+        if h:
+            return h
+        time.sleep(0.5)
+    raise RuntimeError("No matching viewer window")
+
+
+def login_log(scratch):
+    for path in (scratch / "APPDATA").glob("*/logs/*.log"):
+        if path.name.lower() not in ("firestorm.log", "vulkanstorm.log", "secondlife.log"):
+            continue
+        return path.read_bytes()
+    return b""
+
+
+def login_ready(scratch):
+    log = login_log(scratch)
+    if b"STATE_LOGIN_WAIT -->" in log:
+        raise RuntimeError("Login started, leave this session with the owner")
+    return b"--> STATE_LOGIN_WAIT" in log
+
+
+def metrics(scratch):
+    log = login_log(scratch)
+    files = [p for d in (scratch / "LOCALAPPDATA").glob("*/**/shader_cache")
+             for p in d.iterdir() if p.is_file()]
+    return dict(goodbye=b"Goodbye!" in log, cache_metadata_read=b"Loading shader cache metadata" in log,
+                cache_files=len(files), cache_bytes=sum(p.stat().st_size for p in files),
+                failed_binary_loads=log.count(b"Failed to load cached binary for shader:"))
+
+
+def observe(proc, h, dest, scratch):
+    rows = []
+    for width, height in ((1280, 800), (1024, 768), (1280, 800)):
+        if not login_ready(scratch):
+            raise RuntimeError("Viewer left login")
+        client.resize(proc.pid, h, width, height)
+        time.sleep(3)
+        for sample in range(2):
+            if not login_ready(scratch):
+                raise RuntimeError("Viewer left login")
+            frame = client.read(proc.pid, h)
+            key = f"client-{len(rows)}.png"
+            frame.save(dest / key)
+            rows.append(dict(file=key, requested=[width, height], size=frame.size,
+                             rgb_sha256=hashlib.sha256(frame.tobytes()).hexdigest()))
+            print(key, frame.size, rows[-1]["rgb_sha256"][:12], flush=True)
+            time.sleep(1)
+    return rows
+
+
+def run(candidate, count, label, disabled=False):
+    exe = EXPERIMENT if candidate else ORIGINAL
+    digest = file_hash(exe)
+    if not candidate and digest != VIEWER:
+        raise ValueError("Unexpected Firestorm executable")
+    folder = OUT / label
+    folder.mkdir(parents=True)
+    identity = dict(binary_sha256=digest, product="Vulkanstorm" if candidate else "Firestorm",
+                    stage="prelogin", surface="Windows.Graphics.Capture client RGB8, top left")
+    if not candidate:
+        identity.update(source=ORACLE, build=TAG, version=VERSION)
+    scratch = folder / "private"
+    for i in range(count):
+        dest = folder / str(i)
+        dest.mkdir()
+        record = dest / "packets" if candidate and not disabled else None
+        start = time.monotonic()
+        proc, args = launch(exe, scratch, recording=record)
+        print(f"PID {proc.pid}, run {i}", flush=True)
+        h = None
+        try:
+            ready(proc)
+            deadline = time.monotonic() + 120
+            while not login_ready(scratch):
+                if time.monotonic() > deadline or proc.poll() is not None:
+                    raise RuntimeError("Viewer failed to reach login")
+                time.sleep(1)
+            time.sleep(4)
+            h = ready(proc)
+            print("window", client.extent(proc.pid, h), flush=True)
+            rows = observe(proc, h, dest, scratch)
+        finally:
+            if proc.poll() is None and login_ready(scratch):
+                client.close(proc.pid, h or client.window(proc.pid))
+                proc.wait(timeout=180)
+        if proc.returncode:
+            raise RuntimeError(f"Exit code {proc.returncode}")
+        result = dict(**identity, runs_before=i, args=args, frames=rows, **metrics(scratch),
+                      elapsed_s=round(time.monotonic()-start, 3), exit=proc.returncode)
+        (dest / "observation.json").write_text(json.dumps(result, indent=2)+"\n")
+        print("clean exit", metrics(scratch), flush=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--experiment", action="store_true")
+    p.add_argument("--disabled", action="store_true")
+    p.add_argument("--runs", type=int, default=2)
+    a = p.parse_args()
+    run(a.experiment, a.runs, time.strftime("%Y%m%d-%H%M%S") +
+        ("-vs" if a.experiment else "-fs"), a.disabled)

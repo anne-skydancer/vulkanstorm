@@ -96,8 +96,10 @@ extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_HUD;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_3D;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_2D;
 
+namespace render_extract { class Scope; }
 class LLPipeline
 {
+    friend class render_extract::Scope;
     friend class LLProjectorShadows; // <Vulkanstorm/> reads the nearby lights (the pool's light set)
 public:
     LLPipeline();

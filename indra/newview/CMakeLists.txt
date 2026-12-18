@@ -823,6 +823,7 @@ set(viewer_SOURCE_FILES
     llviewercontrol.cpp
     llviewercontrollistener.cpp
     llviewerdisplay.cpp
+    render_extract/recorder.cpp
     llviewerdisplayname.cpp
     llviewerfloaterreg.cpp
     llviewerfoldertype.cpp
@@ -1718,6 +1719,8 @@ set(viewer_HEADER_FILES
     llviewercontrol.h
     llviewercontrollistener.h
     llviewerdisplay.h
+    render_extract/recorder.h
+    render_extract/scene.h
     llviewerdisplayname.h
     llviewerfloaterreg.h
     llviewerfoldertype.h

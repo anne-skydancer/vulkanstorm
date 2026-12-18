@@ -1,0 +1,98 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# 8 · Firestorm observations and scene extraction
+
+[Design index](README.md) · [Acceptance matrix](06-migration.md)
+
+**18 December 2026 · M0 has real reference images. M1 can record a running viewer and replay its scene records without a graphics API.** The existing viewer still draws every pixel. The new path reads values during selected frames, then serializes a bounded number of samples on a worker. It makes no GL calls.
+
+## A change to the renderer model
+
+A camera draw list loses a shadow caster as soon as the caster leaves the view. A light can still see that caster. Worse, if the object is deleted, the next draw list contains no bounds with which to invalidate its old shadow.
+
+Use **two independent sets**. Keep the world census, including off-camera objects, separate from the views requesting work. The shadow system maintains a light-relative history of the census. The camera, reflection and HUD views can have different exclusions. The view determines where to request shading and shadow pages. A light's caster query determines how to fill a page, including casters that no camera submitted. In particular, never replace real caster geometry with the camera's avatar impostor by default.
+
+The [reader](proof/replay.py) compares successive complete samples. It keeps retired generations and rejects stale publications before mutating history. An update carries its old and new spatial footprints with their respective origins. A deletion contributes only the old footprint. A new light generation retires every page under the previous identity. A bone change propagates to linked attachments. Camera motion, the visibility stamp and nearby-light ranking alone do not evict unchanged casters. A gap, origin discontinuity or uncertain caster bounds forces a conservative reset. Unknown coverage is dirty on every sample.
+
+The [page test](proof/residency.py) clips each resident page against a dirty volume using the spherical range and four guarded cube-face side planes. It accepts a volume intersecting more than one face, includes every resident mip and avoids dividing by a near-zero depth. A caster moving off camera in the [fixture](proof/extract_test.py) touches **9 of 126 pages** across three mip levels. Changing the light range invalidates **126 of 126**. These counts describe the synthetic layout. The test visits every page and makes no demand prediction. For a live implementation, use a spatial index to select candidate lights and pages, then test against this conservative control. Redraw every affected page from its complete current caster set.
+
+## M0 observations
+
+The sole reference is the [signed 7.2.5.81788 distribution](evidence/firestorm-windows.json) at the [pinned tag](01-oracle.md). The machine reported NVIDIA GeForce RTX 5070 Ti, OpenGL 4.6.0, driver 621.47. The signed executable was run from a separate extraction. The installer did not run. The observer checked executable identity and restricted capture to the process's client window. Windows Graphics Capture returned RGB8 observations with the top row first after removal of window decorations and the compositor's unused alpha byte. The cursor was excluded.
+
+| Evidence | Actual outcome | Limit |
+|---|---|---|
+| [World observations](evidence/m0-world.json) | 13 frames at 2560 × 1369 in three sets of 3, 6 and 4 after the owner signed in. Crowded indoor scene, moving avatars, furniture, specular surfaces, local lighting, overlays and HUD. | No controlled camera transform, time tick, capture of intermediate attachments or guarantee of identical resident assets. |
+| [Firestorm startup and world telemetry](evidence/m0.json) | Cold and warm starts, then 51 display-statistics samples from a separate attended session. Median reported FPS 44.4, range 0.1–55.4. | Includes startup, focus changes or stalls and concurrent work. No controlled motion route or verified avatar count. No frame-floor verdict. |
+| [Three-launch retry and M1 control](evidence/m1-startup.json) | Each successful launch captured two samples each at 1280 × 800, 1024 × 768 and 1280 × 800 again. All six launches in this control exited with code zero and logged shutdown. | Web pages, caret, timing and product UI differ. A whole-window mismatch cannot diagnose a shading difference. |
+
+The five adjacent pairs in the middle world set changed **13.63–18.95%** of pixels. Between **4.66% and 7.44%** changed by more than eight levels in at least one channel. The mean absolute channel change was 1.65–2.55 on the 0–255 scale. These are measurements of temporal variation in this particular session. Do not turn them into a parity tolerance. The [strict comparator](proof/parity.py) still requires complete scene, settings, seed, camera, tick, surface and raw byte identities. Nothing here supplies missing fields by inference.
+
+### Difference ledger
+
+| Observation | Evidence and classification | Consequence |
+|---|---|---|
+| Firestorm shader cache | In the completed three-launch series, cold / warm / warm reported **0 / 209 / 0** failed binary loads. Each run ended with 210 cache files totaling 4,781,271 bytes. The earlier two-launch series independently reported 209 failures on its warm run. | Metadata read and binary reuse must be measured independently. Zero reported failures alone proves no hit count. Keep failure, fallback, link success and cache replacement as distinct events. No root cause established. |
+| Firestorm startup stall | Before the successful three-launch retry, a third launch failed to reach login. Its final warnings included a full function queue at 1,048,576 entries and a full window-message queue at 1,024. The compiler was active. A fresh-profile retry after the build completed all three starts. | Record the stall as an unresolved reference observation. Queue saturation and simultaneous compilation are correlations. No fix is claimed. |
+| Expected UI divergence | The Firestorm client displayed live web content even with a login-page override. Vulkanstorm displayed its own layout. None of the 20 equal-size cold reference/candidate comparisons matched. | Separate branding, live web content and input focus from shared drawing tests. The launch options do not guarantee network isolation. |
+| Recorder side effects | Same Vulkanstorm executable, enabled and disabled. Four of 20 equal-size cold pixel comparisons matched exactly. The other pairs include different content or animation phases. The disabled run created no packet directory. | This checks switch-off and a subset of outputs. Do not claim universal equivalence. |
+| Rejected data | The original PrintWindow experiment returned a blank surface. An early pre-login exit exceeded its timeout. | Exclude both from successful capture series. Use the PID-scoped compositor and require a completed process for an accepted login run. |
+
+### Coverage against the matrix
+
+| Cases | What is established | Remaining observation |
+|---|---|---|
+| Q01, Q14 | Repeated signed starts, cache transitions, two extents, return to original extent and shutdown. One separate stalled launch. | Controlled corruption, feature reload, minimize, cancellation, context loss and shutdown under transfer pressure. |
+| Q02–Q05, Q07–Q09, Q11–Q12 | The live room provides final-color examples for appearance, lighting and overlays. | Controlled material chart, geometry, masks, skinning, impostors, explicit lights, probes, shadow boundaries, UI clipping and post stages. No causal inference from a reflection or a dark pixel. |
+| Q06, Q10, Q13 | No controlled reference. | Terrain and water, streaming and dynamic updates, previews, snapshots and restrictions. |
+| Q15 | Analytic point-shadow control, GL execution and CPU invalidation checks. | Moving dense-versus-virtual comparison under residency pressure. This is an extension with its own correctness control. |
+| Q16 | Uncontrolled room telemetry. | Matched still and moving runs with the intended crowd and quality controls, frame-time distributions and owner assessment. |
+
+## M1 integration audit
+
+The integration points below refer to the development-based adapter. Only measured Firestorm behavior is used as the visual reference.
+
+| Boundary | Ownership, assumptions and checks |
+|---|---|
+| [Display](../../indra/newview/llviewerdisplay.cpp) | Scope startup drawing and the connected outer world display. Extract after scene work and before UI. A nested call cannot start another publication. Incomplete scopes discard samples. Capture begins in-world only after the viewer reports STATE_STARTED. |
+| [Cull and masks](../../indra/newview/pipeline.cpp) | Observe updateCull with camera ID, basis, vertical FOV, aspect, planes, HUD and current pass flags plus enabled render types. Type zero is disabled. Observe the actual mask at each call because push, clear and pop alter it for subsidiary views. A cull invocation is an observation of a request. Views bypassing updateCull and final GPU draw order remain outside this trace. |
+| [World producer](../../indra/newview/render_extract/recorder.cpp) | On the viewer thread, take live drawable-backed objects with stable UUIDs from the full object list. Private lookup assigns local numeric keys. Copy visual TRS, LOD, current visibility stamp, policy flags, linked pose identity, joint-local TRS, face classifications and light facts. Use the enclosing bridge box for local partitions. Unknown bounds cannot justify page reuse. No object pointers, UUIDs, widget text or account strings cross into the writer. |
+| Light and material policies | Record registered-light eligibility, attached-light policy and nearby selection separately. Retain projector kind, parameters and a session-local cookie token. Store legacy/PBR classification, cutoff, base factors, UV transform, glow and available legacy mip data. Avoid the face texture getter that can change texture display state. Unknown alpha stays unresolved. Preserve original draw-pool ID as an observation. |
+| [Widget traversal](../../indra/llui/llview.cpp) | Observe the two child dispatch paths in submission order, on the same thread, using local rectangles, offsets and depth. This gives a widget trace. Glyphs, scissor commands, native overlays and individual triangles require a later encoder. |
+| [Framebuffer](../../indra/llrender/llrendertarget.cpp) | Existing bind selects draw buffers, viewport and previous target. Flush balances the target stack and restores the previous target or window viewport. The recorder never binds, clears, reads or swaps a framebuffer. The compositor is a separate observer. Preserve depth ownership, resolves, viewport, encoding and final presentation as explicit future contracts. |
+| Shutdown | The app calls display_cleanup before viewer-window GL teardown. Stop recording and drain the one outstanding writer there. The image worker in [llimagegl.cpp](../../indra/llrender/llimagegl.cpp) and optional shared-context worker in [llvertexbuffer.cpp](../../indra/llrender/llvertexbuffer.cpp) also call gGL.shutdown on their own contexts. No recorder cleanup belongs in that shared function. The viewer window cleans the pipeline before wearables and texture resources, then shuts down GL and vertex buffers. |
+
+### Sample contract
+
+[scene.h](../../indra/newview/render_extract/scene.h) defines version 1. All fields are little-endian 32-bit words or binary32 except the three binary64 origin coordinates. There is no native struct padding. Floats must be finite and signed zero normalizes to positive zero. The first bytes are `M1SP`, version, sample number, world flag, window width and height, then the origin. Count-prefixed views and their masks, ordered widget visits and slot-sorted objects follow. Objects carry optional light data and counted face and joint records. The independent Python decoder checks lengths, order, references, numeric constraints, trailing bytes and the digest after re-encoding all fields.
+
+Use an empty, absolute directory in `VKSTORM_EXTRACT` to opt in at process startup. Omit the variable to disable. At most five startup and twelve world samples are admitted. A writer still busy causes capture to skip a frame. Files appear by rename only after a complete write. The writer processes copied values and touches no viewer or GL state. The object census and local data copies still cost CPU time on the viewer thread. The adapter is a measurement tool, with no production throughput claim.
+
+A tick is a **sample number**. It is not a simulation tick. The two successive complete packets supply previous and current bounds. Generations detect disappearance across observations. An object that disappears and returns between samples, changes to texture bytes under the same token, mesh edits with unchanged counts, unsampled deformation and discontinuous motion all need live producer revisions or conservative invalidation before continuous page caching. The packet omits mesh and texture payloads, complete material slots, skin weights, full environment and GPU attachment data. Replay reconstructs scene metadata and dependencies. It cannot yet render an image.
+
+### Qualification and local use
+
+The [native fixture](proof/extract_test.cpp) and [cross-language tests](proof/extract_test.py) exercise ten samples at 1, 2, 4 and 8 jobs. They cover unstable input ordering, ordered UI, alpha and joint edits, light changes, off-camera motion, hidden and deleted objects, slot reuse, stale tickets, gaps, rebase, missing bounds and malformed packets. Both recorded viewer starts independently reproduced five identical packet hashes, with 16 widget submissions in the first sample and 73 in each later sample. These startup packets contain no world objects.
+
+The verified Windows build is RelWithDebInfo with Tracy CPU/GPU, local on-demand capture, staged runtime, plugins, shaders and assets. Its executable SHA-256 is `672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172`. No installer was generated. From the repository root on the provisioned Windows host, use these commands.
+
+```powershell
+$proof = 'experiments/llrender/proof'
+& "$proof/windows.cmd"
+python -B "$proof/run.py" --check-inventory
+python -B "$proof/observe.py" --runs 3
+python -B "$proof/observe.py" --experiment
+python -B "$proof/observe.py" --experiment --disabled --runs 1
+```
+
+The Windows helper needs MSVC and the Windows SDK. The image observer uses Pillow and the summaries use NumPy. The harness expects a verified local extraction at `.fixture-tmp/m01/fs/Firestorm-Releasex64.exe` and the staged experiment at `build-vc180-m1/newview/RelWithDebInfo/vulkanstorm-bin.exe`. The two products have separate scratch profiles. Do not sign into automatic login-screen runs. The observer never signs in or submits credentials.
+
+Only the attended session uses [qualify.py](proof/qualify.py). It opens a fresh M1 window and waits for a manual sign-in. Use `--resume <directory-name>` to attach to that same session. With `--trace` it attempts a 14-second trace on the viewer's own loopback listener. It samples three groups of client images after world entry. Leave the client visible. Replay a completed packet directory with `python -B experiments/llrender/proof/replay.py <directory> --require-world`.
+
+```powershell
+python -B experiments/llrender/proof/qualify.py --trace --expected-sha256 672ac61f92dac82db09af59e57fabb237272b2c95a148f9a1c2000305b3a4172
+```
+
+The hash above identifies the tested local build. A rebuild needs its own verified digest. The attended run remains open until at least two samples contain views, world objects, faces and joints, replay agrees on both passes and the frame evidence has been reviewed. The login screen alone cannot exercise those producers.
+
+Keep raw observations private under ignored `reports/llrender/observations`. Client pixels may include chat and names. Scratch profiles and traces may also contain private data. The committed records contain only numeric summaries, hashes, product and hardware information. Never stage that directory.

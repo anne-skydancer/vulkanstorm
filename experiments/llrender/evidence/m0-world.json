@@ -1,0 +1,163 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "observations": [
+    {
+      "observation": "20261218-014957-Firestorm-arrival",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "world-observation",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "9656537b186e4e0b57c91bfb8e411009088b174b9ec32e58a55d6b95b6c534b4",
+          "size": [
+            2560,
+            1369
+          ]
+        },
+        {
+          "rgb_sha256": "ec7bdee9676205daafb08b5279d8c6fe60c71dacc4ca9c02def50f5472e7975f",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 1.9322,
+          "previous_changed_pct": 14.4988,
+          "previous_above_8_pct": 6.4842,
+          "previous_p99_max_channel": 65
+        },
+        {
+          "rgb_sha256": "7cd0d4915de5c57b11c8c0acfda0c8743e5fec5a4c363a3cac19309ecd1a1313",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 1.633,
+          "previous_changed_pct": 14.7329,
+          "previous_above_8_pct": 5.026,
+          "previous_p99_max_channel": 60
+        }
+      ]
+    },
+    {
+      "observation": "20261218-015026-Firestorm-still",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "world-observation",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "b8ac79ff56a5c08175e6b0023816b227c393193f91ea81cb78511883c5e58f49",
+          "size": [
+            2560,
+            1369
+          ]
+        },
+        {
+          "rgb_sha256": "738486151dd38f512dfe547fff8e86144ed8d4a7baad87846aa4c51b5cab4bce",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 2.0725,
+          "previous_changed_pct": 14.578,
+          "previous_above_8_pct": 6.2259,
+          "previous_p99_max_channel": 68
+        },
+        {
+          "rgb_sha256": "6995b387d236f965302bbc7fa7a47b6909b80da8bc6f6cac94cf494141ce9a8b",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 2.5539,
+          "previous_changed_pct": 18.9528,
+          "previous_above_8_pct": 7.4388,
+          "previous_p99_max_channel": 77
+        },
+        {
+          "rgb_sha256": "9a92c1b3d5984a55dcde00a5fe4748e905629a971b78ab4b698c4d5e8ebc92dc",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 1.646,
+          "previous_changed_pct": 13.6348,
+          "previous_above_8_pct": 5.0676,
+          "previous_p99_max_channel": 57
+        },
+        {
+          "rgb_sha256": "1c6f42000bef7bc131008bdb0497efa2cb0c686be4663fb8e5d164b1d5e3f921",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 2.0684,
+          "previous_changed_pct": 16.1452,
+          "previous_above_8_pct": 5.6229,
+          "previous_p99_max_channel": 66
+        },
+        {
+          "rgb_sha256": "a4881e57acd538de8ffe7a7ea3bd281496750f77dd0427a7721f69c27ce50e9a",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 1.8239,
+          "previous_changed_pct": 14.3143,
+          "previous_above_8_pct": 4.6592,
+          "previous_p99_max_channel": 62
+        }
+      ]
+    },
+    {
+      "observation": "20261218-015231-Firestorm-repeat",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "world-observation",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "9b01fabda390069a498fc4b8038ec99120a6685cc0932ab335d7b899a15bd5f3",
+          "size": [
+            2560,
+            1369
+          ]
+        },
+        {
+          "rgb_sha256": "49a6c131297df4b992fa9e073126e05eaef12eb7b169a3854e141b6f22fc966c",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 1.9784,
+          "previous_changed_pct": 15.7083,
+          "previous_above_8_pct": 4.8315,
+          "previous_p99_max_channel": 80
+        },
+        {
+          "rgb_sha256": "261347ea39e3f6221c37e8a8f850d3eca720a52efb5dd176688400e02e875f7e",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 9.4709,
+          "previous_changed_pct": 25.4713,
+          "previous_above_8_pct": 14.0963,
+          "previous_p99_max_channel": 206
+        },
+        {
+          "rgb_sha256": "9ef8c8e47a69b5f0643e3434ca5a864fc728f3773148f1dfa658550e54cfe2db",
+          "size": [
+            2560,
+            1369
+          ],
+          "previous_mean_abs_rgb8": 1.7002,
+          "previous_changed_pct": 13.0035,
+          "previous_above_8_pct": 4.6979,
+          "previous_p99_max_channel": 68
+        }
+      ]
+    }
+  ]
+}

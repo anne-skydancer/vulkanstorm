@@ -16,10 +16,16 @@ The first native experiment uses C++20 with a standalone build. The proposed int
            └───────────────┬────────────────────┘
                   seal simulation tick F
                            │
-          immutable scene pages + view requests + leases
-                 ┌─────────┴───────────┐
-          CPU jobs and deltas     upload staging plan
-                 └─────────┬───────────┘
+           immutable scene revisions + leases
+             ┌─────────────┴────────────────────┐
+       view requests                  spatial world census
+       visible receivers              old/new caster bounds
+       ordered overlays               pose and light revisions
+             │                                  │
+       page demand ──────────┐        invalidate cached pages
+             └───────┬──────┴──────────────────┘
+           page selection, caster queries and uploads
+                           │
              pass declarations and draw bins
                            │
           graph compiler → resource plan + ordered work
@@ -32,6 +38,8 @@ The first native experiment uses C++20 with a standalone build. The proposed int
                            │
            retire leases and deliver tagged feedback
 ```
+
+The [M1 experiment](08-observations.md) separates visibility for a particular view from world membership. Build the proposed long-lived spatial index from full producer revisions. Keep the camera and every light as independent clients of that index. Retire a deleted caster only after generating its last dirty footprint. The first implementation replays sampled snapshots to test that contract.
 
 | Proposed module | Owns | Dependency rule |
 |---|---|---|

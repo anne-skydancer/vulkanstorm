@@ -55,6 +55,8 @@ The fixture uses n = 0.05 and f = 16 in scene units. These are test inputs. For 
 
 ## Correct invalidation
 
+The [M1 page control](proof/residency.py) now tests both pending and ready pages. Give each issued page job a serial. On any intersecting caster change, retire the pending serial as well as cached content. An unchanged light can still have an obsolete page in flight. Eviction and reissue also supersede earlier serials. Only a completion matching the current pending job may make the page ready. Resource fences still govern physical storage reuse.
+
 | Change | Dirty work |
 |---|---|
 | Light moves, range or projection changes, slot is reused | Advance projection or identity and invalidate affected faces at every mip. A pure color change generally needs no depth rebuild. |

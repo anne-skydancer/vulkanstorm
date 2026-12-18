@@ -1,0 +1,376 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "build": "Firestorm_Release_7.2.5.81788",
+  "source": "4ac201fdc56127de27de34567286885f4e75d194",
+  "package_sha256": "faac17c3507e14f9a26f6cec2568df00b7e93a8af792522f72b4a4421236b0f0",
+  "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+  "prelogin": [
+    {
+      "observation": "0",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "bc1d7631040a9f3843a80760118fe700d830f92d48c75f6d7f77b5369215f409",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "5278f3a3e15eca03ab535d8555033205bcdf227290af0fb4021df609bde142e1",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0129,
+          "previous_changed_pct": 0.0057,
+          "previous_above_8_pct": 0.0057,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "cbbdf4d6adb8670645d6c8cd16a7d5631f130d82c0fa4d8cb063ff33fecdacf1",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "b35487b6d2f2248a48acf85dc498d0de1533a97d4e30b92516f824f087a45805",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0168,
+          "previous_changed_pct": 0.0074,
+          "previous_above_8_pct": 0.0074,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "9ea6fa1091ea773bb5f5c38926f171c4401ec9138e96ca457d43f4a25e5c0f09",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "9ea6fa1091ea773bb5f5c38926f171c4401ec9138e96ca457d43f4a25e5c0f09",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "phase": "cold",
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "cache_metadata_read": false,
+      "cache_metadata_written": true,
+      "failed_binary_loads": 0,
+      "goodbye": true
+    },
+    {
+      "observation": "1",
+      "product": "Firestorm",
+      "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "frames": [
+        {
+          "rgb_sha256": "5ebad8dca7c30b4350f946392f69a4560d2af408568d95e07068cf8ee34b931b",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "5ebad8dca7c30b4350f946392f69a4560d2af408568d95e07068cf8ee34b931b",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "4cb640663f07568b0ef5df8b0dd643160a9db6e61efa38f12999faa3c3dbeb64",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "4cb640663f07568b0ef5df8b0dd643160a9db6e61efa38f12999faa3c3dbeb64",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "1353e01f93e1ae843882650e5442d16a99dedade8f0c1dd6c77667afe282d7e7",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "1353e01f93e1ae843882650e5442d16a99dedade8f0c1dd6c77667afe282d7e7",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ],
+      "phase": "warm",
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "cache_metadata_read": true,
+      "cache_metadata_written": true,
+      "failed_binary_loads": 209,
+      "goodbye": true
+    }
+  ],
+  "world": {
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "cache_metadata_read": false,
+    "cache_metadata_written": true,
+    "failed_binary_loads": 0,
+    "goodbye": true,
+    "seconds_since_started_and_display_fps": [
+      [
+        0,
+        0.1
+      ],
+      [
+        10,
+        49.1
+      ],
+      [
+        20,
+        55.4
+      ],
+      [
+        30,
+        50.5
+      ],
+      [
+        40,
+        44.4
+      ],
+      [
+        50,
+        30.5
+      ],
+      [
+        60,
+        43.9
+      ],
+      [
+        70,
+        49.7
+      ],
+      [
+        80,
+        48.4
+      ],
+      [
+        90,
+        17.5
+      ],
+      [
+        103,
+        6.2
+      ],
+      [
+        111,
+        10.3
+      ],
+      [
+        121,
+        12.7
+      ],
+      [
+        131,
+        2.9
+      ],
+      [
+        141,
+        12.7
+      ],
+      [
+        151,
+        12.3
+      ],
+      [
+        161,
+        12.2
+      ],
+      [
+        172,
+        8.7
+      ],
+      [
+        185,
+        0.9
+      ],
+      [
+        193,
+        35.9
+      ],
+      [
+        203,
+        51.2
+      ],
+      [
+        213,
+        48.8
+      ],
+      [
+        223,
+        50.2
+      ],
+      [
+        233,
+        48.6
+      ],
+      [
+        243,
+        48.2
+      ],
+      [
+        253,
+        47.3
+      ],
+      [
+        263,
+        47.9
+      ],
+      [
+        273,
+        48.7
+      ],
+      [
+        283,
+        49.2
+      ],
+      [
+        293,
+        49.4
+      ],
+      [
+        303,
+        48.5
+      ],
+      [
+        313,
+        47.2
+      ],
+      [
+        323,
+        49.7
+      ],
+      [
+        333,
+        16.8
+      ],
+      [
+        343,
+        14.2
+      ],
+      [
+        353,
+        35.0
+      ],
+      [
+        363,
+        49.6
+      ],
+      [
+        373,
+        47.6
+      ],
+      [
+        383,
+        47.0
+      ],
+      [
+        393,
+        48.1
+      ],
+      [
+        403,
+        48.2
+      ],
+      [
+        413,
+        38.4
+      ],
+      [
+        423,
+        38.6
+      ],
+      [
+        433,
+        38.9
+      ],
+      [
+        443,
+        38.6
+      ],
+      [
+        453,
+        41.1
+      ],
+      [
+        463,
+        39.6
+      ],
+      [
+        473,
+        45.5
+      ],
+      [
+        483,
+        41.2
+      ],
+      [
+        493,
+        17.4
+      ],
+      [
+        503,
+        47.3
+      ]
+    ],
+    "min_median_max": [
+      0.1,
+      44.4,
+      55.4
+    ]
+  },
+  "saved_overrides_only": {
+    "RenderAvatarLODFactor": 1.0,
+    "RenderAvatarMaxComplexity": 350000.0,
+    "RenderAvatarMaxNonImpostors": 16.0,
+    "RenderLocalLightCount": 4096.0,
+    "RenderQualityPerformance": 6.0,
+    "RenderVolumeLODFactor": 3.0
+  }
+}
