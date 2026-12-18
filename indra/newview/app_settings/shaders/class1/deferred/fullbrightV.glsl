@@ -23,6 +23,8 @@
  * $/LicenseInfo$
  */
 
+invariant gl_Position;
+
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
@@ -39,10 +41,10 @@ void calcAtmospherics(vec3 inPositionEye);
 vec3 atmosAmbient();
 vec3 atmosAffectDirectionalLight(float lightIntensity);
 
-out vec3 vary_position;
+centroid out vec3 vary_position;
 
-out vec4 vertex_color;
-out vec2 vary_texcoord0;
+centroid out vec4 vertex_color;
+centroid out vec2 vary_texcoord0;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();

@@ -24,6 +24,8 @@
  */
 
 
+invariant gl_Position;
+
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
 #ifdef HAS_SKIN
@@ -42,10 +44,10 @@ in vec4 emissive;
 
 in vec2 texcoord0;
 
-out vec2 base_color_texcoord;
-out vec2 emissive_texcoord;
+centroid out vec2 base_color_texcoord;
+centroid out vec2 emissive_texcoord;
 
-out vec4 vertex_emissive;
+centroid out vec4 vertex_emissive;
 
 vec2 texture_transform(vec2 vertex_texcoord, vec4[2] khr_gltf_transform, mat4 sl_animation_transform);
 

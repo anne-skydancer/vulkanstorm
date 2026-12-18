@@ -24,6 +24,8 @@
  */
 
 
+invariant gl_Position;
+
 #ifndef IS_HUD
 
 //deferred opaque implementation

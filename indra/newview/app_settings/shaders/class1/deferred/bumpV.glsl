@@ -23,6 +23,8 @@
  * $/LicenseInfo$
  */
 
+invariant gl_Position;
+
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
 uniform mat3 normal_matrix;

@@ -32,6 +32,8 @@
 #define TERRAIN_PAINT_TYPE_PBR_PAINTMAP 1
 
 uniform mat3 normal_matrix;
+invariant gl_Position;
+
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;

@@ -28,6 +28,8 @@
 #define DIFFUSE_ALPHA_MODE_MASK 2
 #define DIFFUSE_ALPHA_MODE_EMISSIVE 3
 
+invariant gl_Position;
+
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
 uniform mat4 modelview_projection_matrix;
@@ -38,7 +40,7 @@ mat4 getObjectSkinnedTransform();
 uniform mat3 normal_matrix;
 #endif
 
-out vec3 vary_position;
+centroid out vec3 vary_position;
 
 uniform mat4 texture_matrix0;
 
@@ -52,22 +54,22 @@ in vec2 texcoord0;
 in vec4 tangent;
 in vec2 texcoord1;
 
-out vec3 vary_tangent;
+centroid out vec3 vary_tangent;
 flat out float vary_sign;
-out vec3 vary_normal;
+centroid out vec3 vary_normal;
 
-out vec2 vary_texcoord1;
+centroid out vec2 vary_texcoord1;
 #else
-out vec3 vary_normal;
+centroid out vec3 vary_normal;
 #endif
 
 #ifdef HAS_SPECULAR_MAP
 in vec2 texcoord2;
-out vec2 vary_texcoord2;
+centroid out vec2 vary_texcoord2;
 #endif
 
-out vec4 vertex_color;
-out vec2 vary_texcoord0;
+centroid out vec4 vertex_color;
+centroid out vec2 vary_texcoord0;
 
 void main()
 {

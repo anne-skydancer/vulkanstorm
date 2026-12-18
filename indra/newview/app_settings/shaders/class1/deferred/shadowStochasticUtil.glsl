@@ -408,6 +408,7 @@ float stSpotFilterTile(vec4 tile, vec3 c, vec2 g, float z_bias, float z_tex, vec
     {
         vec4 ref;
         vec2 f;
+        // <Vulkanstorm/> tap 0 checks the receiver centre (replacing Vogel point 0) so 1-3 texel casters are not missed
         vec2 ofs = (k == 0) ? vec2(0.0) : (rot * stSpotDisc(k, ST_SPOT_SEARCH));
         vec4 z = stSpotQuadTile(tile, c.xy + ofs * rs / res, c, g, z_bias, rp_max, edge, ref, f);
         vec4 bw = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));

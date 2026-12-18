@@ -24,6 +24,8 @@
  */
 
 uniform mat3 normal_matrix;
+invariant gl_Position;
+
 uniform mat4 texture_matrix0;
 uniform mat4 texture_matrix1;
 uniform mat4 modelview_matrix;

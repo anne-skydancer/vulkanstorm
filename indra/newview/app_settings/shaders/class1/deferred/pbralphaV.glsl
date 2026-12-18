@@ -24,6 +24,8 @@
  */
 
 
+invariant gl_Position;
+
 #ifndef IS_HUD
 
 // default alpha implementation
@@ -42,14 +44,14 @@ uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
 #endif
 
-out vec3 vary_position;
+centroid out vec3 vary_position;
 
 uniform vec4[2] texture_base_color_transform;
 uniform vec4[2] texture_normal_transform;
 uniform vec4[2] texture_metallic_roughness_transform;
 uniform vec4[2] texture_emissive_transform;
 
-out vec3 vary_fragcoord;
+centroid out vec3 vary_fragcoord;
 
 in vec3 position;
 in vec4 diffuse_color;
@@ -57,16 +59,16 @@ in vec3 normal;
 in vec4 tangent;
 in vec2 texcoord0;
 
-out vec2 base_color_texcoord;
-out vec2 normal_texcoord;
-out vec2 metallic_roughness_texcoord;
-out vec2 emissive_texcoord;
+centroid out vec2 base_color_texcoord;
+centroid out vec2 normal_texcoord;
+centroid out vec2 metallic_roughness_texcoord;
+centroid out vec2 emissive_texcoord;
 
-out vec4 vertex_color;
+centroid out vec4 vertex_color;
 
-out vec3 vary_tangent;
+centroid out vec3 vary_tangent;
 flat out float vary_sign;
-out vec3 vary_normal;
+centroid out vec3 vary_normal;
 
 vec2 texture_transform(vec2 vertex_texcoord, vec4[2] khr_gltf_transform, mat4 sl_animation_transform);
 vec4 tangent_space_transform(vec4 vertex_tangent, vec3 vertex_normal, vec4[2] khr_gltf_transform, mat4 sl_animation_transform);
@@ -125,7 +127,7 @@ uniform mat4 texture_matrix0;
 
 uniform mat4 modelview_matrix;
 
-out vec3 vary_position;
+centroid out vec3 vary_position;
 
 uniform vec4[2] texture_base_color_transform;
 uniform vec4[2] texture_emissive_transform;
@@ -134,10 +136,10 @@ in vec3 position;
 in vec4 diffuse_color;
 in vec2 texcoord0;
 
-out vec2 base_color_texcoord;
-out vec2 emissive_texcoord;
+centroid out vec2 base_color_texcoord;
+centroid out vec2 emissive_texcoord;
 
-out vec4 vertex_color;
+centroid out vec4 vertex_color;
 
 vec2 texture_transform(vec2 vertex_texcoord, vec4[2] khr_gltf_transform, mat4 sl_animation_transform);
 
