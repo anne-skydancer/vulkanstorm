@@ -10,6 +10,12 @@ The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c
 
 **Firestorm parity and new shadow features have separate acceptance tests.** Firestorm 7.2.5.81788 defines ordinary point lighting, projector textures and scalar shadows. RGB transmission through materials under local lights and virtual shadow maps for point lights are independent extensions. Disable both for a reference comparison. See the [evidence boundary](01-oracle.md) and [extension controls](05-point-shadows.md).
 
+## Offscreen lighting and lifetime
+
+The [new GL 4.6 device](gl46/device.h) executes an independent [Slang light pass](shaders/deferred.slang) and the [pinned Firestorm subjects](proof/light_subjects.py) on identical inputs. The [lighting report](evidence/deferred.json) covers 174 images, both projector slots, point batches of 1 through 16 and four draws accumulated into one HDR target. [Chapter 7](07-proof.md) gives the comparison limits, the persistent upload failure and its control, and the [page timings](evidence/page-fbo.json). Run `python -B experiments/llrender/proof/deferred_test.py` from the repository root.
+
+The [physical resource planner](core/resource_plan.h) carries versions, readers, writers and layout history across submissions. The [Vulkan adapter](vk/synchronization.h) translates the same dependencies to synchronization2. Both local GPUs passed a partial depth rewrite. OpenGL lighting ran on NVIDIA. The viewer remains on its existing path.
+
 ## First experiment
 
 Can the desired output determine the work? The [native C++ frame compiler](core/frame_plan.h) resolves dependencies, rejects malformed graphs and removes unrelated passes. The [OpenGL executor](proof/probe.cpp) uses the resulting plan to run real GPU work. A depth-only capture omits visibility evaluation and produces byte-identical depth. [The measured results](07-proof.md) include both direct and batched indirect submission.

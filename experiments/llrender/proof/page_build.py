@@ -139,7 +139,12 @@ class Writer:
             rows = np.array([[k,*self.address[k],0,*REV[:2],stamps[k],0] for k in self.keys],np.uint32)
             self.dev.allocate(self.jobs,rows.nbytes,rows.ctypes.data,0x88E8)
 
-    def submit(self, layered):
+    def submit(self, layered=None):
+        # Select only a variant admitted and linked by this context.
+        # Explicit modes keep the two paths independently testable.
+        if layered is None:
+            layered = self.layered
+        check(not layered or self.layered, 'layered writer unavailable')
         n = len(self.keys)
         if not n:
             return

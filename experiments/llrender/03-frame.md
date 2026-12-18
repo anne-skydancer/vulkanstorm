@@ -47,7 +47,15 @@ The [C++ compiler](core/frame_plan.h) handles a smaller live workload. The [poin
 | Benchmark | Prepare indirect draws → raster depth → resolve visibility |
 | Complete inspection | Prepare indirect draws → raster depth → resolve visibility → read commands, depth and visibility |
 
-This version uses single-writer whole-resource identities, ordered execution, preallocated storage and imports already made visible by the caller. It does not alias allocations or infer cross-frame dependencies. The [native tests](proof/plan_test.cpp) check pruning, ordered side effects, graph errors and typed edges independently of a driver. The larger Python model remains a design reference.
+The [logical plan](core/frame_plan.h) uses single-writer names and retains the producer output index. Its [native tests](proof/plan_test.cpp) check pruning, ordered side effects, graph errors and typed edges independently of a driver. The larger Python model remains a design reference.
+
+### Physical resources across frames
+
+The [physical planner](core/resource_plan.h) binds that order to actual allocation IDs and content versions on one ordered queue. Call `plan` to validate a complete set of pass bindings or `step` for one ordered operation. The latter runs in the deferred lighting device. Both keep history beyond the current submission. A new logical name for an overlapping region must still use the same physical ID. Track byte intervals for buffers and layer × mip rectangles for images. Import only initialized regions with an explicit producing access. Rejected bindings leave the committed plan unchanged.
+
+For each covered region keep the last writer, the latest readers by stage and access, and the current layout. A read consumes a specific version. Overwriting it orders against both the writer and any readers. A layout change also orders otherwise independent reads. An additive colour pass requires prior contents and both destination read and write access. Storage becomes reclaimable only after all recorded uses retire. Splitting a view leaves neighbouring regions intact. Matching regions coalesce again.
+
+For example, after fragment sampling a depth pool in frame A, rewriting layers 1 and 2 in frame B requires an execution dependency on those reads and a transition from shader read to depth attachment. Layers 0 and 3 retain their prior contents and layout. [Planner tests](proof/resource_plan_test.cpp) include 512 overlapping updates checked against a dense model. [Vulkan tests](proof/vk_sync_test.cpp) inspect the sampled-to-depth edge and separately run real depth clears, transfers and partial rewrites. Queue family transfers, presentation and aliasing distinct native allocations onto the same memory remain outside this model.
 
 ## Visibility and command generation
 

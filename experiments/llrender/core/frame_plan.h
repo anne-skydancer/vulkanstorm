@@ -43,12 +43,14 @@ struct Edge
     Write writer;
     Access consumer;
     std::size_t input; // index in this pass's reads
+    std::size_t output = 0; // index in the producer's writes, or in the imports
 };
 
 struct Step
 {
     std::size_t pass;
     std::vector<Edge> edges;
+    std::vector<Write> outputs{};
 };
 
 using Plan = std::vector<Step>;
@@ -69,26 +71,26 @@ inline Plan compile(std::span<const Pass> passes,
     if (roots.empty())
         throw std::invalid_argument("missing output pass");
 
-    struct Source { std::size_t pass; Write writer; };
+    struct Source { std::size_t pass; Write writer; std::size_t output; };
     const auto external = passes.size();
     std::unordered_map<std::string, Source> sources;
     std::unordered_map<std::string, std::size_t> names;
-    auto declare = [&](const Version& v, std::size_t index) {
+    auto declare = [&](const Version& v, std::size_t index, std::size_t output) {
         const bool imported = v.writer == Write::buffer || v.writer == Write::texture;
         if (imported != (index == external))
             throw std::invalid_argument("incorrect import status for " + v.name);
-        if (v.name.empty() || !sources.emplace(v.name, Source{index, v.writer}).second)
+        if (v.name.empty() || !sources.emplace(v.name, Source{index, v.writer, output}).second)
             throw std::invalid_argument("ambiguous resource version " + v.name);
     };
-    for (const auto& v : imports)
-        declare(v, external);
+    for (std::size_t j = 0; j < imports.size(); ++j)
+        declare(imports[j], external, j);
     for (std::size_t i = 0; i < passes.size(); ++i)
     {
         const auto& p = passes[i];
         if (p.name.empty() || !names.emplace(p.name, i).second)
             throw std::invalid_argument("ambiguous pass " + p.name);
-        for (const auto& v : p.writes)
-            declare(v, i);
+        for (std::size_t j = 0; j < p.writes.size(); ++j)
+            declare(p.writes[j], i, j);
     }
     auto findPass = [&](const std::string& name) {
         auto it = names.find(name);
@@ -110,14 +112,14 @@ inline Plan compile(std::span<const Pass> passes,
             auto it = sources.find(input.name);
             if (it == sources.end())
                 throw std::invalid_argument(p.name + " missing " + input.name);
-            const auto [producer, writer] = it->second;
+            const auto [producer, writer, output] = it->second;
             if (producer == i)
                 throw std::invalid_argument(p.name + " feedback on " + input.name);
             if (isBuffer(input.access) != (writer == Write::buffer || writer == Write::storageBuffer))
                 throw std::invalid_argument(p.name + " type mismatch on " + input.name);
             if (producer != external)
                 before[i].push_back(producer);
-            edges[i].push_back({producer, writer, input.access, j});
+            edges[i].push_back({producer, writer, input.access, j, output});
         }
         for (const auto& pred : p.after)
             before[i].push_back(findPass(pred));
@@ -152,8 +154,12 @@ inline Plan compile(std::span<const Pass> passes,
     Plan result;
     result.reserve(passes.size());
     for (auto i : order)
-        if (live[i])
-            result.push_back({i, std::move(edges[i])});
+    {
+        if (!live[i]) continue;
+        result.push_back({i, std::move(edges[i])});
+        for (const auto& v : passes[i].writes)
+            result.back().outputs.push_back(v.writer);
+    }
     return result;
 }
 } // namespace render

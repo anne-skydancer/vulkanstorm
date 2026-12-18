@@ -1,0 +1,184 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "pageVertex": "6ff93f001a4011bf0a1d30c6879d7c907378d3bf5421b38d3409df8bc6ec1582",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "layeredVertex": "bd1b0d19f112490bf8edf1009cd65d49340d39c7aee5a5dab51927d37b48d293",
+    "clearLayer": "6a690fa909fe04a926f29803ed5c81321d70d36740341c579c4a0da54bd06a6e",
+    "resetLayers": "8583a1397e2694f1f8177dbed91e19cc7d13e6d6aa12bd4f62765a8d3527b67d",
+    "collect": "4550cdc21e362e9c33701407ed35dfb27d2233cee1d1f04a0099437081963451",
+    "publish": "c53a7463cb6835f63939f496d9aadf3540e01911526ee4e82841163d18541c08",
+    "publishOpaque": "a9de3d474c1b885c9ffecdb8f66c23f77b0da3d40a7e6efb56c84216942b00a3",
+    "visibility": "1ab38bc818c2e74aaad7e6d33d9360b2e6cfaf5560ee2c98979eb0dd4c33fc6b"
+  },
+  "cpp_sha256": "2e2389f9ee7306a236067f86dafe1443d45b441a887343c8b79f87c6c4b1e00a",
+  "python_sha256": "368ecb1c6c2fa646d694ed306392caf0b1c3b9bd36876d2122073da2de9b3823",
+  "scope": "Isolated synthetic one-light GL writer. Frozen mixed caster batch and 512x512 receivers. No viewer, frame-rate estimate or scheduling. All modes use the same physical permutation.",
+  "check": "Original core Writer.submit and resolve as reference. Exact table, counts, D32F, receiver bytes and sorted RGBA16 pairs. Raw atomic pair order tracked separately.",
+  "timing": "96 rounds per workload, balanced permutations after three warmup cycles. Percentiles of per-submission block means. Native CPU and GL_TIME_ELAPSED cover reset, clear, opaque, tint, publish, resolve and barriers. Setup, uploads, glFinish before each block, polling and validation excluded. Repeated resident inputs.",
+  "single_sheet_control": {
+    "pages": 30,
+    "core_sha256": {
+      "pages": "6f956544f57682e2fe043b3d1ebf1523059ab255cc4723b1cde02e9486adb839",
+      "depth": "f99bb5c060b1bbe9f8a6fe8a1879f95df25452df55ad9afb0456e96117661ed4",
+      "tint_sorted": "ab55a46ee87cf1d3069244b829850cd836b575f50fb27cae9bda54b3af17ad31",
+      "counts": "d522fd1cda0b27485eabafbce914f3be50d26e18f01d0058245c7c23699a0138",
+      "receivers": "d17605b2c072b16a75a965a9e34affc6313da002dfe806edc5467c7f78393ef3"
+    },
+    "raw_tint_bytes_equal": {
+      "reattach": true,
+      "precreated": true,
+      "layered": true
+    },
+    "default": "layered",
+    "rotated_fbos_changed_depth": true
+  },
+  "full": {
+    "pages": 30,
+    "core_sha256": {
+      "pages": "8e2e84e8fde0cec397cd1ce0bccb03f0afd4bc55f3ace3963da6c631852b76f6",
+      "depth": "f99bb5c060b1bbe9f8a6fe8a1879f95df25452df55ad9afb0456e96117661ed4",
+      "tint_sorted": "37b8285f73c8a69eed80928d752765b3bea3922f2031a23a68ff5c0f1c052662",
+      "counts": "000504f8e8e029051770dea69da476bf48f71062ce2d7472e6699d18ff60f954",
+      "receivers": "918ce9c4aef045e1e844ff2ea0148e172a4b1b0d8b4e9013eda5642845a1d813"
+    },
+    "raw_tint_bytes_equal": {
+      "reattach": false,
+      "precreated": false,
+      "layered": false
+    },
+    "default": "layered",
+    "cpu_us": {
+      "reattach": {
+        "p50": 0.7781,
+        "p95": 1.5781
+      },
+      "precreated": {
+        "p50": 0.7063,
+        "p95": 1.2812
+      },
+      "layered": {
+        "p50": 0.1125,
+        "p95": 0.2188
+      }
+    },
+    "gl_us": {
+      "reattach": {
+        "p50": 152.203,
+        "p95": 161.319
+      },
+      "precreated": {
+        "p50": 153.616,
+        "p95": 172.1105
+      },
+      "layered": {
+        "p50": 81.867,
+        "p95": 82.0805
+      }
+    },
+    "submissions_per_timer": 16,
+    "paired_cpu_delta_vs_reattach_us": {
+      "reattach": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "precreated": {
+        "p50": -0.0938,
+        "p95": 0.1813
+      },
+      "layered": {
+        "p50": -0.6719,
+        "p95": -0.5563
+      }
+    },
+    "paired_gl_delta_vs_reattach_us": {
+      "reattach": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "precreated": {
+        "p50": 1.254,
+        "p95": 19.417
+      },
+      "layered": {
+        "p50": -70.39,
+        "p95": -70.0055
+      }
+    }
+  },
+  "dirty": {
+    "pages": 5,
+    "core_sha256": {
+      "pages": "8609ef483fa41944818cb15b1db617e99ac99cefef7d5203b0d3bf700ae17c02",
+      "depth": "f99bb5c060b1bbe9f8a6fe8a1879f95df25452df55ad9afb0456e96117661ed4",
+      "tint_sorted": "37b8285f73c8a69eed80928d752765b3bea3922f2031a23a68ff5c0f1c052662",
+      "counts": "000504f8e8e029051770dea69da476bf48f71062ce2d7472e6699d18ff60f954",
+      "receivers": "918ce9c4aef045e1e844ff2ea0148e172a4b1b0d8b4e9013eda5642845a1d813"
+    },
+    "raw_tint_bytes_equal": {
+      "reattach": false,
+      "precreated": false,
+      "layered": false
+    },
+    "default": "layered",
+    "cpu_us": {
+      "reattach": {
+        "p50": 0.1437,
+        "p95": 0.2859
+      },
+      "precreated": {
+        "p50": 0.15,
+        "p95": 0.2219
+      },
+      "layered": {
+        "p50": 0.0688,
+        "p95": 0.1328
+      }
+    },
+    "gl_us": {
+      "reattach": {
+        "p50": 93.217,
+        "p95": 93.683
+      },
+      "precreated": {
+        "p50": 93.032,
+        "p95": 93.221
+      },
+      "layered": {
+        "p50": 80.564,
+        "p95": 80.9015
+      }
+    },
+    "submissions_per_timer": 16,
+    "paired_cpu_delta_vs_reattach_us": {
+      "reattach": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "precreated": {
+        "p50": -0.0125,
+        "p95": 0.0812
+      },
+      "layered": {
+        "p50": -0.0812,
+        "p95": -0.0063
+      }
+    },
+    "paired_gl_delta_vs_reattach_us": {
+      "reattach": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "precreated": {
+        "p50": -0.196,
+        "p95": -0.0705
+      },
+      "layered": {
+        "p50": -12.658,
+        "p95": -12.527
+      }
+    }
+  }
+}

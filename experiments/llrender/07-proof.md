@@ -29,6 +29,66 @@
 
 [The Vulkan test](proof/compute_vk.cpp) consumes the same vertex bytes, binds the two used storage buffers at set zero, dispatches identical work, issues a compute-write to host-read dependency and waits for completion before reading coherent memory. Its output SHA-256 equals the GL command digest `7e9f381ad51c4e796ebf4e87df21f6073ff8a3c219cd279c6bc7c89730cf99af`.
 
+## Deferred local lighting on the new device
+
+Run from the checkout root on Windows x64 with Python and NumPy, MSVC, the Vulkan SDK, Slang and the Khronos GL headers. The page comparison additionally uses clang++. The pinned Git objects must be available locally. These runs need no account or viewer. The first command writes `.fixture-tmp/m01/deferred.json`. The second prints its results. Recording new checked-in evidence is a separate operation.
+
+```powershell
+python -B experiments/llrender/proof/deferred_test.py
+python -B experiments/llrender/proof/page_fbo.py
+```
+
+### Reference boundary
+
+The [adapter](proof/light_subjects.py) assembles the class 3 fragments, class 1 support functions and injected G-buffer definitions from Firestorm 7.2.5.81788 at `4ac201fdc56127de27de34567286885f4e75d194`. The test uses a synthetic fullscreen triangle, coalesces shared declarations and omits the unused atmosphere and water tail. No upstream shader text is checked in by this test. The [manifest](evidence/deferred.json) identifies 19 fragment variants, compiler outputs, inputs, readbacks and driver.
+
+The [replacement](shaders/deferred.slang) imports a [material module](shaders/local_response.slang). Generic dispatch specializes the surface response for PBR and legacy inputs. A single uniform block selects the light mode and active count. Slang generates GLSL 460 and SPIR-V from the same entry points. For the non-indexed triangle with first vertex zero, the GL adapter translates the emitted vertex-index expression to `gl_VertexID` before validation. Check both targets' binding lists, run glslang and spirv-val, then validate the live GL block size, slot and seven distinct sampler bindings before publishing the program. SPIR-V validation here does not execute the lighting pass on Vulkan.
+
+The [native harness](proof/deferred.cpp) supplies identical eye-space transforms, conventional GL depth, surface channels, highlight table, projected RGBA image and two scalar shadow channels. It poisons state on alternating draws. Use an RGBA32F clear of −1 to distinguish a discarded fragment from zero radiance. Check every channel and every pixel, including black, discarded, near-plane, grazing, glossy and mixed-material cases. Both independent shadow extensions stay disabled.
+
+| Family | 64 × 48 images | Largest absolute linear RGB error |
+|---|---:|---:|
+| Single point | 23 | 0.00003326 |
+| Batched point, including 1 through 16 | 57 | 0.00003326 |
+| Projector | 47 | 0.00009692 |
+| Fullscreen projector | 47 | 0.00009692 |
+
+**534,528 pixels, 52,032 discards, zero coverage or colour failures.** Three reference runs had identical bytes. Coherent and explicitly flushed candidate outputs also agreed byte for byte. Repeat noise was zero. For independent arithmetic the test allows `2^-16 + 2^-13 × abs(reference)` per colour channel. This engineering allowance covers floating-point expression order and filtered texture coordinates. It is separate from noise and applies only to this fixture. The 99th percentile absolute error was 0.000000358. The largest error was red at (46,31) in the bright legacy projector. Eight held-out cases with rotated projection, changed depth and an offset light passed the frozen bound with a maximum of 0.000000596. Deliberately changing attenuation, shadow slot, projection, the last light or clipping broke 1,766 to 3,072 pixels per control.
+
+**Composition.** Upload the seven inputs once. Accumulate a point, a 16-light batch and two differently projected spots on the same mixed-material target. Only the last draw packs a readback. The reference matched the ordered sum of its isolated fragment outputs exactly after zeroing discarded contributions. Peak radiance was 1.611676. The candidate's maximum absolute error was 0.00000811. The device tracked three cross-submission dependencies on the destination.
+
+All projector textures here have one level. Variable mip selection, focus blur, actual geometry coverage, eligibility and slot history, the G-buffer producer, scene presentation and in-world frame time remain open.
+
+### Lifetime, transfer and dependency tests
+
+The [device tests](proof/device_test.cpp) exercise both mapping modes, program interface rejection with the prior program retained, wrong thread and epoch, duplicate retirement, feedback, uninitialized data, rejected bindings, slot exhaustion, resize during use, pack tickets, teardown and an injected reset. An injected pending fence proves one zero-timeout call returns pending with no progress. The [physical planner](core/resource_plan.h) is exercised by live uploads, sampling, destination writes and pack copies. Each candidate comparison run retired 183 objects and recorded 2,768 cross-submission edges. Requested storage peaked at 25,706,496 bytes, including three 8 MiB upload slots.
+
+The [Vulkan test](proof/vk_sync_test.cpp) used two submissions to update four D32 layers, rewrite two, reuse transfer storage and verify 512 depth values per adapter. Both the RTX 5070 Ti and AMD Radeon Graphics passed with Khronos synchronization validation enabled. The sampled-to-depth transition, shader storage, indirect consumption and colour accumulation masks have metadata tests. The live Vulkan commands use dynamic rendering clears and copies. The Windows GL context ran on the RTX 5070 Ti with driver 621.47. AMD OpenGL, Intel Arc and Mesa still need their own runs.
+
+### Three-slot ring
+
+The [benchmark](proof/ring_bench.cpp) uses 512 submissions per mode, 256 indirect indexed commands, four instances per command and nonzero base instances. Each command reads a new uniform record and an instanced integer attribute. The framebuffer retains a different row for every submission, including the 64 warmups. There is one final validation read. Four trials reverse mode order in pairs.
+
+| Publication | Validated pixels per trial | Median CPU per submission | Median GPU per submission |
+|---|---:|---:|---:|
+| Persistent coherent | 524,288 | 8.5–9.0 µs | 3.616 µs |
+| Explicit flush and uniform barrier | 524,288 | 8.7–9.2 µs | 4.832 µs |
+
+The flush-only control failed every expected pixel in the four recorded trials. Rows retained stale or unwritten values. The observed correction is a consumer barrier after the explicit flush. This is a driver and workload observation. Keep the control even if another driver passes without it. Both protected modes validated all 4,194,304 pixels combined.
+
+Zero-timeout polls returned both ready and pending. The longest recorded poll group was 31.5 µs including deletion of completed fences. Only a full ring waited for reuse. Maximum pressure wait in these four trials was 214.9 µs. An earlier run during development showed individual waits near 15 ms. The median misses this tail. Retain the distribution and measure under streaming load before choosing a viewer-sized ring. GPU timestamps include publication, binding and the draw. CPU times include polls, waits, submission and flush. Neither measures viewer FPS.
+
+### Physical page targets
+
+The [native comparison](proof/page_fbo.cpp) times the complete resident page workload including reset, raster, publication, barriers and 262,144 receiver lookups. The [paired trials](proof/page_fbo.py) test reattaching a depth layer, binding an existing per-layer FBO and selecting the layer in the vertex stage. Each workload uses 96 balanced rounds after warmup and 16 submissions per timer. Setup, planning, uploads, draining before a block and readback are excluded.
+
+| Pages rewritten | Reattach median | Precreated median | Layered median |
+|---|---:|---:|---:|
+| 30 | 152.203 µs | 153.616 µs | 81.867 µs |
+| 5 | 93.217 µs | 93.032 µs | 80.564 µs |
+
+The [page writer](proof/page_build.py) already owned one FBO per physical layer. Its automatic mode now chooses layered submission when supported and otherwise uses those targets. Explicit routes remain available. [Results](evidence/page-fbo.json) agree exactly on depth, table, counts, receiver output and sorted depth/tint pairs. Two atomic writes may exchange raw slot order. Single-sheet bytes matched. Rotating the physical FBO mapping changed depth while leaving the table intact. These timings support the layered path on this GPU. Precreation alone showed no consistent GPU advantage.
+
 ## Depth agreement at high altitude
 
 **The floor wedge can be produced with every light and shadow pass absent.** The [GL test](proof/floor.cpp) draws an opaque floor of 20 × 25 tiles and one 30.5 × 49 m tint quad. White means the sheet was rejected. Half intensity means the sheet passed. Both surfaces cover the central 128 × 80 measurement area in a 384 × 256 target. There is no texture, temporal history, polygon offset or multisampling. The sheet attenuates destination color with alpha 0.5 and depth writes disabled. A separate unconditional draw reads its depth. The actual blend outcome and independently read depth order agreed at every sampled pixel.

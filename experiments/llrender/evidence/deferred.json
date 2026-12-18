@@ -1,0 +1,1025 @@
+{
+  "absolute_budget": 1.52587890625e-05,
+  "by_pass": {
+    "multi": {
+      "images": 57,
+      "lit": 158298,
+      "max_abs": 3.325939178466797e-05
+    },
+    "multispot": {
+      "images": 47,
+      "lit": 78444,
+      "max_abs": 9.691715240478516e-05
+    },
+    "point": {
+      "images": 23,
+      "lit": 59030,
+      "max_abs": 3.325939178466797e-05
+    },
+    "spot": {
+      "images": 47,
+      "lit": 78444,
+      "max_abs": 9.691715240478516e-05
+    }
+  },
+  "candidate": {
+    "deferred": {
+      "bindings": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "glsl_sha256": "fe9c143755c329c4359a773e818aa2c9820612baa5aef11374a7d255b9bc8cc8",
+      "spirv_sha256": "5eb3ef3457311520b0912e5440c46dc75e3394dd594d609412026c5853d15734"
+    },
+    "fullscreen": {
+      "bindings": [],
+      "glsl_sha256": "708279a732dba8a7dd2c69f4ed0793cb5080b08a9fad62cd82fde04476cd28e0",
+      "spirv_sha256": "7953f1f7f26567910798d792c5b1a66ca1e2cc8c336a333c8967abb148a51d12"
+    },
+    "glsl": "460 core",
+    "set": 0,
+    "slangc": "2026.17-25-gc7954ebd1",
+    "sources": {
+      "deferred.slang": "0ad6f1c09ecbb7a2303f9b657b1f837491c5d69f6109e64beb93f45dc0293f3e",
+      "local_response.slang": "4ae4ffd641a3db04c7ec5155f3be8f091fd5d55cadb3e71a39c678a5dc67d002"
+    },
+    "spirv": "1.5 / Vulkan 1.2 validation",
+    "uniform_bytes": 736,
+    "vertex_translation": "first=0 procedural triangle uses gl_VertexID"
+  },
+  "colour_mismatches": 0,
+  "composition": {
+    "candidate": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 589700.0,
+        "median": 266950.0,
+        "p95": 558979.9999999999
+      },
+      "cross_submission": 3,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 9664.0,
+        "median": 6656.0,
+        "p95": 9222.4
+      },
+      "high_water_bytes": 25608192,
+      "raw": 8,
+      "retired": 10,
+      "sha256": "483bb66ea6ed15a7b71820ad5432260f7cc6025fa9cbbc7a9ae37b5be0960ef0",
+      "transitions": 16,
+      "uploads": 7,
+      "war": 0,
+      "waw": 3
+    },
+    "draws": 4,
+    "inputs_sha256": "0700d9bb21bf746c298ccc2caf8e24cd551b05a774bbd9e235c4e4d25ebbc875",
+    "max_abs": 8.106231689453125e-06,
+    "peak": 1.6116764545440674,
+    "readbacks": 1,
+    "reference": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 580500.0,
+        "median": 406050.0,
+        "p95": 566820.0
+      },
+      "cross_submission": 3,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 14784.0,
+        "median": 9888.0,
+        "p95": 14121.599999999999
+      },
+      "high_water_bytes": 25608192,
+      "raw": 8,
+      "retired": 28,
+      "sha256": "d5903227f19bd9038664deaf421af5ba499aa35f2c01cacd1acc23b27d8b5966",
+      "transitions": 16,
+      "uploads": 7,
+      "war": 0,
+      "waw": 3
+    }
+  },
+  "coverage_mismatches": 0,
+  "device_checks": [
+    "WGL reset notification 1",
+    "PASS injected reset with outstanding pack and new non-debug context.",
+    "PASS. GL 4.6 device lifecycle and submission controls.",
+    "PASS physical hazards, imports, versioning, subresources and logical pass bindings",
+    "PASS. Upload ownership, flags, alignment, capacity, publication and retirement.",
+    "PASS metadata for overlapping readers, mip rewrite, storage, indirect and color",
+    "PASS two queue submissions, four D32 layers, 512 exact depth values including two rewritten layers and transfer buffer reuse",
+    "PASS NVIDIA GeForce RTX 5070 Ti",
+    "PASS metadata for overlapping readers, mip rewrite, storage, indirect and color",
+    "PASS two queue submissions, four D32 layers, 512 exact depth values including two rewritten layers and transfer buffer reuse",
+    "PASS AMD Radeon(TM) Graphics",
+    "Adapters passed 2, skipped 0, failed 0"
+  ],
+  "discarded": 52032,
+  "extensions": "off",
+  "fixture_sha256": "614638b2d46d8a6cabb0c07e097ddc008c30feba5ca2d169d9ff20b77937c29e",
+  "height": 48,
+  "holdout_max_abs": 5.960464477539062e-07,
+  "images": 174,
+  "max_abs": 9.691715240478516e-05,
+  "max_budget_fraction": 0.7623085324272116,
+  "negative_control_pixels": {
+    "channel": 2112,
+    "clip": 1766,
+    "falloff": 3072,
+    "light16": 3072,
+    "projection": 2297
+  },
+  "p99_abs": 3.5762786865234375e-07,
+  "pixels": 534528,
+  "reference": {
+    "oracle": "4ac201fdc56127de27de34567286885f4e75d194",
+    "scope": "Synthetic fullscreen triangle and eye-space centers. Original class3 fragments with class1 libraries and default emissive-enabled G-buffer definitions. Coalesced shared declarations. Excluded unused atmosphere and water tail.",
+    "source_sha256": {
+      "indra/llrender/llshadermgr.cpp": "129cf6dd7b41a8de71e18d0be77886ea186798ccc58d456fd58229e3ccc89407",
+      "indra/newview/app_settings/shaders/class1/deferred/deferredUtil.glsl": "aaa73a1743633b3278b2da371b68c17a0a642213c70dbd6398e87420ed14b712",
+      "indra/newview/app_settings/shaders/class1/deferred/gbufferUtil.glsl": "cda8c78e0f0a432252bbf8b5ba219db823e70234e7c7c5cb92623fd852aea610",
+      "indra/newview/app_settings/shaders/class1/deferred/globalF.glsl": "dfc03734d858cda301919a8abb70ecd3f4646c6bd0e20611998a9c12cba13768",
+      "indra/newview/app_settings/shaders/class1/environment/srgbF.glsl": "f76a95c7c90182476bb50564c4d36f200f1eab88e6491f463ecdc2d0ce11fad8",
+      "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl": "d9b4b100cc3e34390808aebaaf437eaaa86b1744af0b63085d4b6805c59d96bf",
+      "indra/newview/app_settings/shaders/class3/deferred/pointLightF.glsl": "a49b14fa107bdae1a88f4921d6a21a0d09c05dd50517fff39013c0fee8b3bbab",
+      "indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl": "abc46a89c1038b7f4a664996dd4e8862420bbd927c79aaa7028e02390e19d226"
+    },
+    "subjects": {
+      "multi1": {
+        "assembled_sha256": "8ed35efa239dcf9de8383ec85e3e237d7ac689aefd3de107a6e2b416e518d603",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 1
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi10": {
+        "assembled_sha256": "be89ee1420aa4445511db79aeee6e0bd69b74a528e4d5c15de225711f670179b",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 10
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi11": {
+        "assembled_sha256": "6b9c6012424d266be416a3f228c0b14b3d1a6080baf20716c21fb6e1c0ac91fc",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 11
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi12": {
+        "assembled_sha256": "b2f98625541e87ab281e4d0293b2fede44b243fbd8ec4c6ce60e77cfd93bac77",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 12
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi13": {
+        "assembled_sha256": "48d94b51262f4e3a661ff949ead373bf7565ce2b822470b3f6590f46e82ce8de",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 13
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi14": {
+        "assembled_sha256": "b42097aceaf2165ed9fdaacb787a06d40cfbc69a3d7f14bf93defda3289fce6e",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 14
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi15": {
+        "assembled_sha256": "04341cc91c43e731772013d10afd9746a97bffbd59102f8c84140b3e01b28c0f",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 15
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi16": {
+        "assembled_sha256": "8678819610c6367307cbd3e025a7971b32b1be491789bdd485ce03dfb28767a0",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 16
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi2": {
+        "assembled_sha256": "5d9099df4b5c40f623f97674549052d72022c07e8ca1a6b547892121892bea4f",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 2
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi3": {
+        "assembled_sha256": "f68b21f47b42c4c50500fc2de51e6056a50ec4989caa1a974219827ca055c3ca",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 3
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi4": {
+        "assembled_sha256": "b286c97116a256c2785bc184fc9fc09c1354c82e43fbf57a2c66876b1ec1a464",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 4
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi5": {
+        "assembled_sha256": "6ce02a37586d80f6a03f630e83244de120b9ebe294d0d63635bd18fe18c75df9",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 5
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi6": {
+        "assembled_sha256": "69e49146a0854433cd7c26eab71efb8333e2b3c2493031770494a143f8ac0a90",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 6
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi7": {
+        "assembled_sha256": "bfd6bef9f8b0393f0b5a6fbca58af2e7cf35b9932e52c33f5c2a185ef18b9a71",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 7
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi8": {
+        "assembled_sha256": "b06751286a76df56ffe834e1367f6658cd9f2d3e890de32c498fd020883ee97b",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 8
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multi9": {
+        "assembled_sha256": "19fbae214e977ae7575fce7791e926c4de42bf88b847b7b497c01ea65b43ee1b",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "LIGHT_COUNT": 9
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl"
+      },
+      "multispot": {
+        "assembled_sha256": "afa130b39ae751941d49b0718d3e3ce3db23ba46dc79b0789a68d76b51d1587f",
+        "defines": {
+          "HAS_EMISSIVE": 1,
+          "MULTI_SPOTLIGHT": 1
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl"
+      },
+      "point": {
+        "assembled_sha256": "4804f7770ac67f05da1f7c1cb602d6f0303e36bf9df915a9b22dbe0a7ff4748b",
+        "defines": {
+          "HAS_EMISSIVE": 1
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/pointLightF.glsl"
+      },
+      "spot": {
+        "assembled_sha256": "4646d1010cf3dd59aed84c206bac67ab758d85f88fe92b04d9dd0ed09bed1dc9",
+        "defines": {
+          "HAS_EMISSIVE": 1
+        },
+        "path": "indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl"
+      }
+    },
+    "tag": "Firestorm_Release_7.2.5.81788",
+    "vertex_sha256": "1dbeaa191ccc708e266c421a6bac0eaba8530e8c1a10f8a96662d4d6ab41c7e5"
+  },
+  "relative_budget": 0.0001220703125,
+  "repeat_difference": 0,
+  "ring_trials": [
+    {
+      "accounting": "Polling times include signalled fence deletion. Stall counts only explicit pressure waits. Implicit driver waits remain in CPU frame. Output checks include warmup.",
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "flush_only_control": {
+        "mismatches": 524288,
+        "pixels": 524288,
+        "untouched": 521216
+      },
+      "frames_per_mode": 512,
+      "gl": "4.6.0 NVIDIA 621.47",
+      "indexed_commands_per_frame": 256,
+      "indirect_bytes_per_frame": 5120,
+      "instances_per_command": 4,
+      "measured_per_mode": 448,
+      "modes": [
+        {
+          "consumer_barrier": "GL_UNIFORM_BARRIER_BIT",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 211300,
+            "median_ns": 9200,
+            "p95_ns": 32700,
+            "total_ns": 6300500,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 19800,
+            "median_ns": 1900,
+            "p95_ns": 2700,
+            "total_ns": 1005300,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 2,
+            "max_ns": 201800,
+            "median_ns": 50900,
+            "p95_ns": 201800,
+            "total_ns": 252700,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 1000,
+            "median_ns": 100,
+            "p95_ns": 200,
+            "total_ns": 59600,
+            "zero_samples": 0
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 159400,
+            "median_ns": 7300,
+            "p95_ns": 28800,
+            "total_ns": 5042500,
+            "zero_samples": 0
+          },
+          "drain_fences": 2,
+          "drain_ns": 7000,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 5440,
+            "median_ns": 4832,
+            "p95_ns": 4992,
+            "total_ns": 2169824,
+            "zero_samples": 0
+          },
+          "mapping": "explicit_flush",
+          "poll_hits": 446,
+          "poll_timeouts": 382,
+          "pressure_waits": 2,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.0401079,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 828
+        },
+        {
+          "consumer_barrier": "none",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 1621800,
+            "median_ns": 8600,
+            "p95_ns": 30700,
+            "total_ns": 6622200,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 31500,
+            "median_ns": 1800,
+            "p95_ns": 1900,
+            "total_ns": 828700,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 1,
+            "max_ns": 38900,
+            "median_ns": 38900,
+            "p95_ns": 38900,
+            "total_ns": 38900,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 100,
+            "median_ns": 0,
+            "p95_ns": 100,
+            "total_ns": 7600,
+            "zero_samples": 372
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 1620000,
+            "median_ns": 6700,
+            "p95_ns": 28500,
+            "total_ns": 5754600,
+            "zero_samples": 0
+          },
+          "drain_fences": 2,
+          "drain_ns": 5600,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 3936,
+            "median_ns": 3616,
+            "p95_ns": 3808,
+            "total_ns": 1603488,
+            "zero_samples": 0
+          },
+          "mapping": "coherent",
+          "poll_hits": 447,
+          "poll_timeouts": 417,
+          "pressure_waits": 1,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.00587418,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 864
+        }
+      ],
+      "scope": "One MDI per synthetic frame. GPU timestamps bracket publication, binding and all draws. CPU frame includes polling, bounded pressure waits, copies, publication, submission, fence and flush. Final drain, validation and input generation excluded.",
+      "slots": 3,
+      "spdx": "GPL-3.0-or-later",
+      "ubo_bytes_per_frame": 4096,
+      "warmup": 64
+    },
+    {
+      "accounting": "Polling times include signalled fence deletion. Stall counts only explicit pressure waits. Implicit driver waits remain in CPU frame. Output checks include warmup.",
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "flush_only_control": {
+        "mismatches": 524288,
+        "pixels": 524288,
+        "untouched": 521216
+      },
+      "frames_per_mode": 512,
+      "gl": "4.6.0 NVIDIA 621.47",
+      "indexed_commands_per_frame": 256,
+      "indirect_bytes_per_frame": 5120,
+      "instances_per_command": 4,
+      "measured_per_mode": 448,
+      "modes": [
+        {
+          "consumer_barrier": "none",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 207400,
+            "median_ns": 8800,
+            "p95_ns": 31300,
+            "total_ns": 5972600,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 24400,
+            "median_ns": 1900,
+            "p95_ns": 3600,
+            "total_ns": 956300,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 2,
+            "max_ns": 198200,
+            "median_ns": 43500,
+            "p95_ns": 198200,
+            "total_ns": 241700,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 100,
+            "median_ns": 0,
+            "p95_ns": 100,
+            "total_ns": 8600,
+            "zero_samples": 362
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 105100,
+            "median_ns": 7000,
+            "p95_ns": 29200,
+            "total_ns": 4774600,
+            "zero_samples": 0
+          },
+          "drain_fences": 2,
+          "drain_ns": 6700,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 4768,
+            "median_ns": 3616,
+            "p95_ns": 3808,
+            "total_ns": 1605248,
+            "zero_samples": 0
+          },
+          "mapping": "coherent",
+          "poll_hits": 446,
+          "poll_timeouts": 414,
+          "pressure_waits": 2,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.0404681,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 860
+        },
+        {
+          "consumer_barrier": "GL_UNIFORM_BARRIER_BIT",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 1698300,
+            "median_ns": 8800,
+            "p95_ns": 32100,
+            "total_ns": 7511500,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 26600,
+            "median_ns": 1900,
+            "p95_ns": 3700,
+            "total_ns": 1044100,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 2,
+            "max_ns": 214900,
+            "median_ns": 30300,
+            "p95_ns": 214900,
+            "total_ns": 245200,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 1800,
+            "median_ns": 100,
+            "p95_ns": 200,
+            "total_ns": 57900,
+            "zero_samples": 0
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 1696300,
+            "median_ns": 6900,
+            "p95_ns": 30100,
+            "total_ns": 6222200,
+            "zero_samples": 0
+          },
+          "drain_fences": 1,
+          "drain_ns": 7600,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 5184,
+            "median_ns": 4832,
+            "p95_ns": 5024,
+            "total_ns": 2170656,
+            "zero_samples": 0
+          },
+          "mapping": "explicit_flush",
+          "poll_hits": 447,
+          "poll_timeouts": 397,
+          "pressure_waits": 2,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.0326433,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 844
+        }
+      ],
+      "scope": "One MDI per synthetic frame. GPU timestamps bracket publication, binding and all draws. CPU frame includes polling, bounded pressure waits, copies, publication, submission, fence and flush. Final drain, validation and input generation excluded.",
+      "slots": 3,
+      "spdx": "GPL-3.0-or-later",
+      "ubo_bytes_per_frame": 4096,
+      "warmup": 64
+    },
+    {
+      "accounting": "Polling times include signalled fence deletion. Stall counts only explicit pressure waits. Implicit driver waits remain in CPU frame. Output checks include warmup.",
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "flush_only_control": {
+        "mismatches": 524288,
+        "pixels": 524288,
+        "untouched": 521216
+      },
+      "frames_per_mode": 512,
+      "gl": "4.6.0 NVIDIA 621.47",
+      "indexed_commands_per_frame": 256,
+      "indirect_bytes_per_frame": 5120,
+      "instances_per_command": 4,
+      "measured_per_mode": 448,
+      "modes": [
+        {
+          "consumer_barrier": "GL_UNIFORM_BARRIER_BIT",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 188800,
+            "median_ns": 8900,
+            "p95_ns": 30400,
+            "total_ns": 5877000,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 17800,
+            "median_ns": 1900,
+            "p95_ns": 2200,
+            "total_ns": 1014800,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 2,
+            "max_ns": 180000,
+            "median_ns": 3900,
+            "p95_ns": 180000,
+            "total_ns": 183900,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 900,
+            "median_ns": 100,
+            "p95_ns": 200,
+            "total_ns": 57900,
+            "zero_samples": 0
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 76900,
+            "median_ns": 7100,
+            "p95_ns": 28000,
+            "total_ns": 4678300,
+            "zero_samples": 0
+          },
+          "drain_fences": 2,
+          "drain_ns": 7500,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 5440,
+            "median_ns": 4832,
+            "p95_ns": 5024,
+            "total_ns": 2168896,
+            "zero_samples": 0
+          },
+          "mapping": "explicit_flush",
+          "poll_hits": 446,
+          "poll_timeouts": 394,
+          "pressure_waits": 2,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.0312915,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 840
+        },
+        {
+          "consumer_barrier": "none",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 1587200,
+            "median_ns": 8500,
+            "p95_ns": 31000,
+            "total_ns": 6781100,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 6500,
+            "median_ns": 1800,
+            "p95_ns": 2000,
+            "total_ns": 816800,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 1,
+            "max_ns": 29400,
+            "median_ns": 29400,
+            "p95_ns": 29400,
+            "total_ns": 29400,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 100,
+            "median_ns": 0,
+            "p95_ns": 100,
+            "total_ns": 8300,
+            "zero_samples": 365
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 1585400,
+            "median_ns": 6700,
+            "p95_ns": 28900,
+            "total_ns": 5934900,
+            "zero_samples": 0
+          },
+          "drain_fences": 2,
+          "drain_ns": 24200,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 4096,
+            "median_ns": 3616,
+            "p95_ns": 3776,
+            "total_ns": 1607904,
+            "zero_samples": 0
+          },
+          "mapping": "coherent",
+          "poll_hits": 447,
+          "poll_timeouts": 420,
+          "pressure_waits": 1,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.00433558,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 867
+        }
+      ],
+      "scope": "One MDI per synthetic frame. GPU timestamps bracket publication, binding and all draws. CPU frame includes polling, bounded pressure waits, copies, publication, submission, fence and flush. Final drain, validation and input generation excluded.",
+      "slots": 3,
+      "spdx": "GPL-3.0-or-later",
+      "ubo_bytes_per_frame": 4096,
+      "warmup": 64
+    },
+    {
+      "accounting": "Polling times include signalled fence deletion. Stall counts only explicit pressure waits. Implicit driver waits remain in CPU frame. Output checks include warmup.",
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "flush_only_control": {
+        "mismatches": 524288,
+        "pixels": 524288,
+        "untouched": 521216
+      },
+      "frames_per_mode": 512,
+      "gl": "4.6.0 NVIDIA 621.47",
+      "indexed_commands_per_frame": 256,
+      "indirect_bytes_per_frame": 5120,
+      "instances_per_command": 4,
+      "measured_per_mode": 448,
+      "modes": [
+        {
+          "consumer_barrier": "none",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 159900,
+            "median_ns": 9000,
+            "p95_ns": 26600,
+            "total_ns": 5636200,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 19200,
+            "median_ns": 1800,
+            "p95_ns": 3600,
+            "total_ns": 923700,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 1,
+            "max_ns": 150900,
+            "median_ns": 150900,
+            "p95_ns": 150900,
+            "total_ns": 150900,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 200,
+            "median_ns": 0,
+            "p95_ns": 100,
+            "total_ns": 9500,
+            "zero_samples": 354
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 145200,
+            "median_ns": 7100,
+            "p95_ns": 24800,
+            "total_ns": 4561600,
+            "zero_samples": 0
+          },
+          "drain_fences": 2,
+          "drain_ns": 1800,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 5120,
+            "median_ns": 3616,
+            "p95_ns": 3776,
+            "total_ns": 1615360,
+            "zero_samples": 0
+          },
+          "mapping": "coherent",
+          "poll_hits": 447,
+          "poll_timeouts": 413,
+          "pressure_waits": 1,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.0267734,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 860
+        },
+        {
+          "consumer_barrier": "GL_UNIFORM_BARRIER_BIT",
+          "cpu_frame": {
+            "count": 448,
+            "max_ns": 1485600,
+            "median_ns": 8700,
+            "p95_ns": 32200,
+            "total_ns": 6630700,
+            "zero_samples": 0
+          },
+          "cpu_poll": {
+            "count": 448,
+            "max_ns": 23800,
+            "median_ns": 1900,
+            "p95_ns": 2000,
+            "total_ns": 892600,
+            "zero_samples": 0
+          },
+          "cpu_pressure_wait": {
+            "count": 5,
+            "max_ns": 37900,
+            "median_ns": 29000,
+            "p95_ns": 37900,
+            "total_ns": 111400,
+            "zero_samples": 0
+          },
+          "cpu_publish": {
+            "count": 448,
+            "max_ns": 300,
+            "median_ns": 100,
+            "p95_ns": 200,
+            "total_ns": 53100,
+            "zero_samples": 0
+          },
+          "cpu_without_poll_and_wait": {
+            "count": 448,
+            "max_ns": 1483700,
+            "median_ns": 6800,
+            "p95_ns": 30200,
+            "total_ns": 5626700,
+            "zero_samples": 0
+          },
+          "drain_fences": 1,
+          "drain_ns": 7600,
+          "gpu_submission": {
+            "count": 448,
+            "max_ns": 5152,
+            "median_ns": 4832,
+            "p95_ns": 5024,
+            "total_ns": 2168544,
+            "zero_samples": 0
+          },
+          "mapping": "explicit_flush",
+          "poll_hits": 444,
+          "poll_timeouts": 405,
+          "pressure_waits": 5,
+          "slot_stride": 9216,
+          "stall_fraction_of_cpu": 0.0168006,
+          "validated_pixels": 524288,
+          "zero_timeout_calls": 849
+        }
+      ],
+      "scope": "One MDI per synthetic frame. GPU timestamps bracket publication, binding and all draws. CPU frame includes polling, bounded pressure waits, copies, publication, submission, fence and flush. Final drain, validation and input generation excluded.",
+      "slots": 3,
+      "spdx": "GPL-3.0-or-later",
+      "ubo_bytes_per_frame": 4096,
+      "warmup": 64
+    }
+  ],
+  "runs": {
+    "candidate_0_coherent": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 705700.0,
+        "median": 170350.0,
+        "p95": 278729.99999999953
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 6336.0,
+        "median": 3136.0,
+        "p95": 5120.0
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 183,
+      "sha256": "6aa65151906c7d6c67e681a70db90c9479b94a1ae86e4a971ff10029dea1eb86",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "candidate_1_flush": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 807700.0,
+        "median": 173500.0,
+        "p95": 235649.99999999997
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 6464.0,
+        "median": 3152.0,
+        "p95": 5217.599999999999
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 183,
+      "sha256": "6aa65151906c7d6c67e681a70db90c9479b94a1ae86e4a971ff10029dea1eb86",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "oracle_0_coherent": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 1264700.0,
+        "median": 175300.0,
+        "p95": 282165.0
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 5600.0,
+        "median": 2176.0,
+        "p95": 3745.5999999999995
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 201,
+      "sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "oracle_1_coherent": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 955100.0,
+        "median": 178000.0,
+        "p95": 335935.0
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 5536.0,
+        "median": 2176.0,
+        "p95": 3809.5999999999995
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 201,
+      "sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    },
+    "oracle_2_flush": {
+      "blocking_waits": 0,
+      "cpu_submit_ns": {
+        "max": 768100.0,
+        "median": 183000.0,
+        "p95": 380004.9999999999
+      },
+      "cross_submission": 2768,
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "gpu_draw_ns": {
+        "max": 5568.0,
+        "median": 2176.0,
+        "p95": 3947.2
+      },
+      "high_water_bytes": 25706496,
+      "raw": 1392,
+      "retired": 201,
+      "sha256": "578eb2671b618c466f5b16eb327742ae5accfcc85bcd48fa4a784907f46d1f33",
+      "transitions": 2784,
+      "uploads": 1218,
+      "war": 1384,
+      "waw": 1384
+    }
+  },
+  "spdx": "GPL-3.0-or-later",
+  "timing": "Unwarmed synthetic draws. Submission includes uploads, pack and flush. No FPS inference.",
+  "width": 64,
+  "worst": {
+    "candidate": 1.1679797172546387,
+    "case": "spot/legacy/bright",
+    "channel": 0,
+    "oracle": 1.1678828001022339,
+    "x": 46,
+    "y": 31
+  }
+}

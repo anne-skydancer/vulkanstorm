@@ -29,6 +29,10 @@ These are measurable questions and a possible adoption sequence. Explore indepen
 
 Admit the base renderer, coloured lamp shadows and virtual point shadows independently. A failed M8 performance gate must not force a renderer rollback if M6 is independently correct. Conversely, convincing point shadows cannot waive an earlier failure in avatar, alpha, UI or shutdown behavior.
 
+### Present boundary
+
+The [offscreen qualification](07-proof.md) connects M0 local-light reference fragments to M2 device execution. Material response, projection, scalar shadow sampling and ordered accumulation now have a runnable control with supplied lights and synthetic inputs. M2 still needs asset staging, cache invalidation, full surface handling and broader driver qualification. For M3, feed these passes from actual opaque and masked geometry. Keep the synthetic inputs as an independent control for material encoding and separate failures in light eligibility, deformation, subsequent water and alpha composition and presentation. No new in-world recorder hook is needed for this work.
+
 ## Acceptance matrix
 
 The controls below define the acceptance targets. [Chapter 8](08-observations.md) records the subsets exercised and the remaining conditions.

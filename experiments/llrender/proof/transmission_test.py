@@ -31,7 +31,7 @@ STACKS = {
 }
 
 
-def build(tmp, name, entry, slots, stage='comp', extensions=()):
+def build(tmp, name, entry, slots, stage='comp', extensions=(), *, fullscreen=False):
     def run(*cmd):
         return subprocess.check_output(cmd, cwd=tmp, text=True)
     glsl = 'test.'+stage
@@ -40,6 +40,14 @@ def build(tmp, name, entry, slots, stage='comp', extensions=()):
         run('slangc', HERE/name, '-entry', entry, '-target', target, '-profile', profile,
             '-line-directive-mode', 'none', *flags, '-o', file)
     src = (tmp/glsl).read_text()
+    if fullscreen:
+        # Slang emits the Vulkan spelling even for text GLSL. Only for a
+        # non-indexed triangle with first=0, both IDs have exactly this value.
+        check(stage == 'vert' and not slots, 'expected procedural triangle')
+        src = src.replace('gl_VertexIndex - gl_BaseVertex', 'gl_VertexID')
+        check('gl_BaseVertex' not in src and 'gl_VertexIndex' not in src, 'unexpected draw parameters')
+        src = src.replace('#extension GL_ARB_shader_draw_parameters : require\n', '')
+        (tmp/glsl).write_text(src)
     required = re.findall(r'^#extension.*$',src,re.MULTILINE)
     check(src.startswith('#version 460\n') and required == [
         '#extension '+ext+' : require' for ext in extensions], 'GL requirements',entry,required)
