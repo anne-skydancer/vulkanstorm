@@ -25,7 +25,7 @@
 
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
-uniform mat4 modelview_projection_matrix;
+uniform mat4 projection_matrix;
 
 
 in vec3 position;
@@ -45,7 +45,6 @@ out vec2 vary_texcoord0;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
-uniform mat4 projection_matrix;
 #endif
 
 void main()
@@ -61,7 +60,7 @@ void main()
     gl_Position = projection_matrix * pos;
 #else
     vec4 pos = (modelview_matrix * vert);
-    gl_Position = modelview_projection_matrix*vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * pos;
 #endif
 
     vary_position = pos.xyz;

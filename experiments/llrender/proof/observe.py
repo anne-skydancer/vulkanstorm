@@ -17,6 +17,22 @@ OUT = REPO / "reports" / "llrender" / "observations"
 TEMP = REPO / ".fixture-tmp" / "m01"
 ORIGINAL = TEMP / "fs" / "Firestorm-Releasex64.exe"
 EXPERIMENT = REPO / "build-vc180-m1" / "newview" / "RelWithDebInfo" / "vulkanstorm-bin.exe"
+WORLD_VERTICES = (
+    "alphaV avatarEyesV bumpV diffuseNoColorV diffuseV emissiveV fullbrightShinyV fullbrightV "
+    "impostorV materialV pbralphaV pbrglowV pbropaqueV pbrterrainV terrainV treeV"
+).split()
+
+
+def world_vertex_digest():
+    """A shader-only update leaves the executable hash unchanged."""
+    digest = hashlib.sha256()
+    for stem in sorted(WORLD_VERTICES):
+        path = Path("app_settings/shaders/class1/deferred") / (stem+".glsl")
+        source = (REPO/"indra/newview"/path).read_bytes()
+        if (EXPERIMENT.parent/path).read_bytes() != source:
+            raise ValueError(f"Stale M1 shader asset {path}")
+        digest.update(path.name.encode("ascii")+b"\0"+hashlib.sha256(source).digest())
+    return digest.hexdigest()
 
 
 def launch(exe, scratch, *, world=False, recording=None):
@@ -112,7 +128,9 @@ def run(candidate, count, label, disabled=False, burst=1):
     folder.mkdir(parents=True)
     identity = dict(binary_sha256=digest, product="Vulkanstorm" if candidate else "Firestorm",
                     stage="prelogin", surface="Windows.Graphics.Capture client RGB8, top left")
-    if not candidate:
+    if candidate:
+        identity.update(world_vertex_sha256=world_vertex_digest())
+    else:
         identity.update(source=ORACLE, build=TAG, version=VERSION)
     scratch = folder / "private"
     for i in range(count):

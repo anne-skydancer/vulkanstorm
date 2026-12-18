@@ -28,19 +28,14 @@
 
 // default alpha implementation
 
-#ifdef HAS_SKIN
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
+#ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
 #else
 uniform mat3 normal_matrix;
-uniform mat4 modelview_projection_matrix;
 #endif
 uniform mat4 texture_matrix0;
-
-#if !defined(HAS_SKIN)
-uniform mat4 modelview_matrix;
-#endif
 
 out vec3 vary_position;
 
@@ -81,8 +76,9 @@ void main()
     vary_position = pos;
     vec4 vert = projection_matrix * vec4(pos,1.0);
 #else
-    //transform vertex
-    vec4 vert = modelview_projection_matrix * vec4(position.xyz, 1.0);
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    vec4 vert = projection_matrix * eye;
 #endif
     gl_Position = vert;
 
@@ -109,10 +105,6 @@ void main()
     vary_normal = n;
 
     vertex_color = diffuse_color;
-
-#if !defined(HAS_SKIN)
-    vary_position = (modelview_matrix*vec4(position.xyz, 1.0)).xyz;
-#endif
 }
 
 #else

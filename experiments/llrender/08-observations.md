@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Acceptance matrix](06-migration.md)
 
-**18 December 2026 · M0 has 13 signed-viewer world images. M1 has replayed 12 populated world samples.** Two later recordings show lighting changes during camera motion and holds. These observations have different clocks and capture conditions. The existing viewer draws every pixel. The opt-in CPU adapter makes no GL calls.
+**18 December 2026 · M0 has 13 signed-viewer world images. M1 has replayed 12 populated world samples.** Two later recordings show changes during camera motion and holds. The floor wedge has a depth and blending diagnosis. The lamp rim and stepped table shadow remain separate investigations. The opt-in CPU adapter makes no GL calls.
 
 ## A change to the renderer model
 
@@ -62,7 +62,7 @@ The [measurement](proof/flicker.py) verifies the source SHA-256 before decoding.
 
 The doorway shows a straight-edged bright wedge. It returns at frame 2796 and stays bright through 2808. A pale arc appears on the table rim. At the wall, the floor darkens again at frame 5743. Frames 5744–5773 then stay between 109.87 and 110.26. Both floor cases have zero whole-pixel displacement at both reference areas throughout their respective 17- and 36-frame windows. This supports a **move, settle, hold, reverse and hold** test. It leaves subpixel motion, changing scene state, presentation timing and compression unresolved. There is no measured pitch threshold or proof of a shared cause.
 
-First separate surface depth, material and normal changes from lighting changes. If those inputs hold, compare local light membership and ordering, projector shadow selection, tile placement and revisions, directional cascade fits and alpha routing. To isolate the responsible pass, compare unshadowed direct light, visibility, projected reflection, subsequent blending and temporal resolve on the same receiver. The [existing projector shader](../../indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl) includes a view-dependent reflected lookup with a hard coordinate test on one material path. The file alone cannot establish the recorded material or the failing pass. A rectangle in final color cannot identify a virtual page or even establish a shadow failure. No image correction has been applied.
+The early projector hypothesis came from the final image and a view-dependent lookup in a lighting shader. The subsequent pool evidence and isolated depth tests give a better explanation of the floor wedge. For any remaining flashes compare surface depth, material, normals and alpha coverage before inspecting direct light, visibility, reflected contributions and temporal resolve.
 
 ## Shallow and steep views of the same table
 
@@ -92,6 +92,24 @@ Subtract frame 1794 from the average of the three bright frames. In each of 17 s
 The round shadow below the wooden table between the chairs has a stepped outline at **02:45**. At **02:59.567 and 02:59.600** (frames 5387 and 5388) it changes from stepped to smoother in consecutive recorded images. The view moves laterally, with the centre of the measurement window following the shadow by 65 pixels. At row 850, using Y ≤ 24, the dark span grows from 244 to 256 pixels. Across the middle 210 columns, find the last dark pixel between rows 840 and 917 and fit a cubic to each lower arc separately. The RMS vertical residual falls from **1.75 to 0.63 pixels**. Cuts at Y ≤ 23 and Y ≤ 25 give the same direction of change. This measures the recorded contour. It cannot recover shadow-map resolution or the active filter. Keep this transition separate from the gray rim and the diagonal floor flash.
 
 **Design consequence.** Test shallow and steep orbits, then stop, reverse and revisit the same view. Track a fixed surface point, its reconstructed light-space coordinate including fractional texels, the raw visibility, direct light before shadowing and reflected contribution. A held camera must also be tested with scene updates frozen and advancing. For the contour change, compare shadow allocation, level, redraw and filtering across the transition. The [point-shadow experiment](07-proof.md) found a discontinuity in our own synthetic filter with unchanged depth. It does not identify the viewer defect.
+
+## Floor wedge diagnosis and correction
+
+The owner's independent review attributes the entire wedge at three views to `POOL_ALPHA_POST_WATER`. A thin 30.5 × 49 m blended tint sheet above the PBR floor loses part of its coverage in the depth test. The exposed floor is brighter because it misses the tint. The private pool dumps were not available to this experiment. Their object identity and coordinates are omitted. The reported 40–260× error reduction and depth-code range belong to that review. The [new measurements](07-proof.md) use independently chosen camera poses, gaps and tessellation.
+
+The four original static vertex paths in M1 matched Firestorm 7.2.5.81788. Premultiplying projection and model-view in binary32 combines a large translation with the small quantities used for depth. Rounding in the resulting clip Z and W can affect the two differently triangulated surfaces differently. At grazing or steep angles the sign and magnitude can change. A wedge can therefore brighten while the light, shadow map and object remain fixed. The same mechanism reproduced with the reference vertex files. Classify restored coverage on separated surfaces as an intentional correction to a shared defect.
+
+The M1 integration viewer now computes eye position before projection in 16 deferred world vertex shaders, including [opaque PBR](../../indra/newview/app_settings/shaders/class1/deferred/pbropaqueV.glsl), [PBR blend](../../indra/newview/app_settings/shaders/class1/deferred/pbralphaV.glsl), [alpha](../../indra/newview/app_settings/shaders/class1/deferred/alphaV.glsl) and [materials](../../indra/newview/app_settings/shaders/class1/deferred/materialV.glsl). Those four reuse the same eye position for the varying and clip calculation. The alpha path also reuses its clip result. The separate PBR HUD branches retain their old projection. The depth test, bias, shadow and lighting algorithms are unchanged. Some other vertex paths previously consumed only the combined matrix. Count the cost of those paths and changed uniform traffic separately before claiming a frame-level saving.
+
+The [pre-login observations](evidence/m1-floor-startup.json) use a fresh scratch profile, first cold and then warm. Both starts reached login, captured six frames across the resize sequence and exited cleanly. The second read cache metadata. Neither reported a failed binary load. The [observer](proof/observe.py) and [attended launcher](proof/qualify.py) verify the staged bytes of the 16 files against source and record their collective SHA-256 separately from the executable hash. Changing shader assets need not change the executable. The set digest hashes each sorted filename, a zero byte and its binary SHA-256 digest.
+
+The next in-world check is coverage on the original floor through both tilt directions, a hold and lateral motion. Compare the same camera and settings with the original capture. If any wedge survives, test actual surface separation, depth precision, layer offsets and blend routing before altering lighting. No updated in-world result is claimed.
+
+### One attended floor sweep
+
+Open [floor-capture.cmd](proof/floor-capture.cmd) on the staged Windows host. It checks the executable and all 16 vertex assets against the cold and warm records. Sign in manually, frame the affected floor at a shallow angle, then press Enter in the launcher and return to the visible viewer. Over 40 seconds, hold, tilt slowly to steep, pause, and return. Keep the same patch of floor in view. Exit normally after the last pair so the viewer writes the private angle trace.
+
+This mode samples **12 pairs** from 5 to 38 seconds after Enter at three-second intervals. It uses no Tracy session. Each group records both digests, the compositor timestamps and client pixels. Match the time span with the trace before assigning pitch to the images. The trace stops at 32,768 frames. A missed pair leaves the available groups intact and marks the sweep incomplete. Preflight with `experiments\llrender\proof\floor-capture.cmd --check-only`. The two schedules, missed observation and identity rejection paths have been exercised with simulated input. The image sequence from the actual floor is still pending.
 
 ## What M1 captured independently
 
@@ -174,7 +192,7 @@ python -B "$proof/observe.py" --experiment --runs 1 --burst 8
 
 The Windows helper needs MSVC and the Windows SDK. The image observer uses Pillow and the summaries use NumPy. The harness expects a verified local extraction at `.fixture-tmp/m01/fs/Firestorm-Releasex64.exe` and the staged experiment at `build-vc180-m1/newview/RelWithDebInfo/vulkanstorm-bin.exe`. The two products have separate scratch profiles. Do not sign into automatic login-screen runs. The observer never signs in or submits credentials.
 
-Only the attended session uses [qualify.py](proof/qualify.py). It opens a fresh M1 window and waits for a manual sign-in. Use `--resume <directory-name>` to attach to that same session. With `--trace` it attempts a 14-second trace on the viewer's own loopback listener. It samples three groups of client images after world entry. Leave the client visible. Replay a completed packet directory with `python -B experiments/llrender/proof/replay.py <directory> --require-world`.
+Only attended sessions use [qualify.py](proof/qualify.py). It opens a fresh M1 window and waits for a manual sign-in. The standard session below samples three groups of client images after world entry. Use `--resume <directory-name>` to attach to that same standard session. With `--trace` it attempts a 14-second trace on the viewer's own loopback listener. Leave the client visible. Replay a completed packet directory with `python -B experiments/llrender/proof/replay.py <directory> --require-world`.
 
 ```powershell
 python -B experiments/llrender/proof/qualify.py --wait 0 --trace --burst 8 --expected-sha256 62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817

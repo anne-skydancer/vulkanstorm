@@ -61,6 +61,16 @@ Opaque sort keys group compatible state and approximate front-to-back depth with
 
 ## Surface and lighting semantics
 
+### Depth agreement between passes
+
+Give all passes that test the same surface a common origin, model-to-eye transform, projection, jitter, clip convention and sample positions. Keep local vertex offsets. Subtract the view anchor from the instance translation in binary64 before narrowing. Mesh batches baked into large absolute float coordinates have already lost detail that a later subtraction cannot restore. Offscreen views and point lights use their own nearby anchors. Compute prior positions with the origin of the prior sample.
+
+Produce one eye-space position, then project that value. Derive clip-space varyings from the resulting clip position. Never fold a large view translation into the projection in binary32. Check the compiled path across depth, opaque, mask, blend, glow and selection. A correct depth prepass needs identical deformation, cutoff, floating-point ordering and sample state for the matching color pass. Use the same rule for a light's caster and its lookup transform in light-relative space.
+
+The [overlay trial](07-proof.md) lost part of a front surface at a submillimetre gap even after splitting the transform. Rebasing removed that loss in this test. None of the tested paths guaranteed an order for exactly coincident planes of different tessellation. Keep author intent, actual separation and depth precision as separate questions. Avoid global polygon offsets or a relaxed test that leaks a hidden sheet. Check opaque depth, alpha coverage and the post-water composite before attributing a wedge to shadow visibility.
+
+### Surface representation
+
 | Family | Required data and behavior |
 |---|---|
 | Legacy, bump and materials | Texture entry color and alpha, UV transforms and animation, texture generation, normal/bump source, specular, gloss, environment, emissive, fullbright, glow and alpha mode. Preserve distinctions that produce different highlights or fog. |

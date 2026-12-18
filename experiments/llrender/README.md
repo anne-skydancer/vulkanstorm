@@ -6,7 +6,7 @@
 
 This branch is free to replace the renderer, its consumers, the pass structure, the build of the experiment and the interfaces between them. Release-branch constraints do not govern the exploration. Keep measurements, including failed ideas, and compare observable behavior with **Firestorm 7.2.5.81788**. The design below is the first hypothesis. It can change as we learn.
 
-The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. The standalone proofs link no viewer code. The [M0 and M1 report](08-observations.md) covers the signed Firestorm reference, the opt-in Vulkanstorm adapter and the independent packet reader.
+The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. The standalone proofs link no viewer libraries. The optional floor comparison loads viewer vertex shaders as test subjects. The [M0 and M1 report](08-observations.md) covers the signed Firestorm reference, the opt-in Vulkanstorm adapter and the independent packet reader.
 
 ## First experiment
 
@@ -46,9 +46,11 @@ On one RTX 5070 Ti, the GL test prepared 360 indexed draw records, rasterized 30
 
 Across 480 alternating pairs on the native graph path, batching reduced CPU submission time in **456**. The median paired saving in each process ranged from **33.55 to 34.60 µs**. GPU medians were close. This supports batching compatible draws and profiling frame-time tails in the viewer.
 
+The [floor wedge](08-observations.md) reproduced with isolated Firestorm vertex shaders and no lighting. The corrected M1 world shaders retained the full tint at a 0.977 mm front gap across 24 synthetic views. At a 0.244 mm gap they still lost 127 of 245,760 samples. The [nearby-origin control](07-proof.md) lost none at either separation.
+
 The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim more often in steeper views. It motivated a [separate GPU experiment](evidence/receiver.json). At a synthetic opening edge, camera reconstruction could change visibility by one third despite unchanged shadow depth. Fractional weighting reduced that variation to 0.0000051 with all fine pages resident.
 
-**Scope of the result.** The GPU proofs run independently. The viewer has an opt-in CPU recorder and still renders with its existing path. Twelve in-world scene packets have been replayed. The recordings come from different sessions. The viewer artifact's cause, matched in-world image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
+**Scope of the result.** The GPU proofs run independently. The viewer has an opt-in CPU recorder and still renders with its existing path. Twelve in-world scene packets have been replayed. The recordings come from different sessions. In-world confirmation of the floor correction, the rim and shadow-outline diagnoses, matched image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
 
 ## Evidence map
 
@@ -58,6 +60,7 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | What does a frame consume and produce? | [Executable model](proof/contracts.py), [26-pass schedule and allocations](evidence/frame.json) |
 | How does the shader contract cross APIs? | [Slang](proof/point.slang), [generated vertex](evidence/glsl/caster.glsl), [fragment](evidence/glsl/cutout.glsl), [command generation](evidence/glsl/prepare.glsl), [visibility](evidence/glsl/resolve.glsl) |
 | What did the GPU run? | [OpenGL](proof/probe.cpp), [Vulkan compute](proof/compute_vk.cpp), [independent reference](proof/vectors.py) |
+| Did the floor tint pass the depth test? | [Slang](proof/floor.slang), [raster test](proof/floor.cpp), [analytic cases](evidence/floor.json), [isolated viewer vertices](evidence/floor-vertices.json) |
 | How stable is a fixed receiver? | [Camera reconstruction](proof/receiver.py), [weighted Slang](proof/weighted.slang), [generated GLSL](evidence/glsl/weighted.glsl), [results](evidence/receiver.json) |
 | Which results are reproducible? | [Runner](proof/run.py), [hashes and ABI](evidence/result.json), [five-process distributions](evidence/series.json), [strict capture comparator](proof/parity.py) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |

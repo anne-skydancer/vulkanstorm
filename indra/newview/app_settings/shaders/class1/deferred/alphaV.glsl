@@ -31,7 +31,6 @@ uniform mat3 normal_matrix;
 uniform mat4 texture_matrix0;
 uniform mat4 projection_matrix;
 uniform mat4 modelview_matrix;
-uniform mat4 modelview_projection_matrix;
 
 in vec3 position;
 
@@ -104,7 +103,7 @@ void main()
     norm = normalize(normal_matrix * normal);
     vec4 vert = vec4(position.xyz, 1.0);
     pos = (modelview_matrix * vert);
-    gl_Position = modelview_projection_matrix*vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * pos;
 #endif //IS_AVATAR_SKIN
 
 #endif // HAS_SKIN
@@ -129,8 +128,7 @@ void main()
 #ifdef IS_AVATAR_SKIN
     vary_fragcoord.xyz = pos.xyz + vec3(0,0,near_clip);
 #else
-    pos = modelview_projection_matrix * vert;
-    vary_fragcoord.xyz = pos.xyz + vec3(0,0,near_clip);
+    vary_fragcoord.xyz = gl_Position.xyz + vec3(0,0,near_clip);
 #endif
 
 #endif

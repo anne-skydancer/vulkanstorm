@@ -19,6 +19,10 @@ def summarize(path, burst=None):
             raise ValueError("Invalid reference identity")
     elif meta["product"] != "Vulkanstorm":
         raise ValueError("Unknown observation")
+    identity = dict(product=meta["product"], binary_sha256=meta["binary_sha256"],
+                    stage=meta["stage"], surface=meta["surface"])
+    if "world_vertex_sha256" in meta:
+        identity["world_vertex_sha256"] = meta["world_vertex_sha256"]
     rows = []
     previous = None
     for row in meta["frames"]:
@@ -60,10 +64,11 @@ def summarize(path, burst=None):
                                received_minus_source_ms=[(f["received_100ns"]-f["source_100ns"])/10000 for f in batch]))
         if meta["stage"] == "prelogin" and (meta["exit"] != 0 or not meta["goodbye"]):
             raise ValueError("Unclean exit")
-        return dict(product=meta["product"], binary_sha256=meta["binary_sha256"],
-                    stage=meta["stage"], surface=meta["surface"], bursts=series)
-    return dict(observation=path.name, product=meta["product"], binary_sha256=meta["binary_sha256"],
-                stage=meta["stage"], surface=meta["surface"], frames=rows)
+        return dict(**identity, bursts=series)
+    if "world_vertex_sha256" in meta and meta["stage"] == "prelogin":
+        for field in ("goodbye", "exit", "failed_binary_loads", "cache_metadata_read"):
+            identity[field] = meta[field]
+    return dict(observation=path.name, **identity, frames=rows)
 
 
 if __name__ == "__main__":

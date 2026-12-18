@@ -1,0 +1,206 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "stages": {
+    "combined": {
+      "used": [
+        0
+      ],
+      "glsl_sha256": "06a005d5200f627f7cb61ddbce6ebf9da32ba750b0f4946d9b1feb1133b3c209",
+      "spirv_sha256": "b49bc27900140bd4e52b226ac7ed3db91ec19bf15d4d983b197bb82dc1880aaa"
+    },
+    "separated": {
+      "used": [
+        0
+      ],
+      "glsl_sha256": "6fcdbb43d9b0ded094c14b87f3e2f356c2375e43cf36a0d1065e6a512e26231c",
+      "spirv_sha256": "d517abee38b74c7e4220202465c4710dd6c3de096540c76e64bd7b28a5f784ee"
+    },
+    "overlay": {
+      "used": [],
+      "glsl_sha256": "12d5eee650f42d184c4a1af4175acbe1b3582c0d4315e16ebf76b64eb43c4578",
+      "spirv_sha256": "e3963bd8549464e134077f4ad127089956c8a8d667b25238eb43ec4bf424325a"
+    }
+  },
+  "slang_sha256": "17c4568c5ca742af131722c1138a7fd91f3b509dea7d8333e830c880aa66c024",
+  "csv_sha256": "2a3b4b3daf888988fd012712823987256a7c0500b57df020dcf0251f44571cd7",
+  "pitch_deg": [
+    20,
+    35,
+    45,
+    55,
+    58,
+    68,
+    75,
+    85
+  ],
+  "yaw_deg": [
+    0,
+    23,
+    61
+  ],
+  "altitude_m": 3576.234375,
+  "gap_mm": [
+    -0.9765625,
+    0.0,
+    0.244140625,
+    0.9765625,
+    3.90625
+  ],
+  "pixels_per_gap_per_mode": 245760,
+  "cases": 600,
+  "depth_color_disagreements": 0,
+  "modes": {
+    "low": {
+      "rejected": [
+        245760,
+        76334,
+        219,
+        0,
+        0
+      ],
+      "views_with_partial_coverage": [
+        0,
+        16,
+        1,
+        0,
+        0
+      ],
+      "min_delta": [
+        19,
+        -19,
+        -49,
+        -159,
+        -566
+      ],
+      "max_delta": [
+        147,
+        17,
+        3,
+        -22,
+        -119
+      ]
+    },
+    "high": {
+      "rejected": [
+        179599,
+        130793,
+        117927,
+        98614,
+        22333
+      ],
+      "views_with_partial_coverage": [
+        22,
+        22,
+        19,
+        21,
+        10
+      ],
+      "min_delta": [
+        -237,
+        -338,
+        -322,
+        -362,
+        -598
+      ],
+      "max_delta": [
+        341,
+        307,
+        447,
+        320,
+        166
+      ]
+    },
+    "separated": {
+      "rejected": [
+        245760,
+        56189,
+        126,
+        0,
+        0
+      ],
+      "views_with_partial_coverage": [
+        0,
+        18,
+        1,
+        0,
+        0
+      ],
+      "min_delta": [
+        25,
+        -21,
+        -45,
+        -145,
+        -569
+      ],
+      "max_delta": [
+        149,
+        20,
+        5,
+        -28,
+        -118
+      ]
+    },
+    "relative": {
+      "rejected": [
+        245760,
+        42848,
+        0,
+        0,
+        0
+      ],
+      "views_with_partial_coverage": [
+        0,
+        14,
+        0,
+        0,
+        0
+      ],
+      "min_delta": [
+        29,
+        -8,
+        -41,
+        -147,
+        -549
+      ],
+      "max_delta": [
+        140,
+        5,
+        -4,
+        -29,
+        -122
+      ]
+    },
+    "reversed": {
+      "rejected": [
+        245760,
+        149075,
+        0,
+        0,
+        0
+      ],
+      "views_with_partial_coverage": [
+        0,
+        17,
+        0,
+        0,
+        0
+      ],
+      "min_delta": [
+        1543,
+        -1045,
+        -2152,
+        -8076,
+        -28193
+      ],
+      "max_delta": [
+        7653,
+        759,
+        -375,
+        -1554,
+        -6529
+      ]
+    }
+  }
+}

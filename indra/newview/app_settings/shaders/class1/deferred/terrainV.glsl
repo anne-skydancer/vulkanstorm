@@ -26,7 +26,7 @@
 uniform mat3 normal_matrix;
 uniform mat4 texture_matrix0;
 uniform mat4 modelview_matrix;
-uniform mat4 modelview_projection_matrix;
+uniform mat4 projection_matrix;
 
 in vec3 position;
 in vec3 normal;
@@ -58,11 +58,9 @@ vec2 texgen_object(vec4 vpos, mat4 mat, vec4 tp0, vec4 tp1)
 void main()
 {
     //transform vertex
-    vec4 pre_pos = vec4(position.xyz, 1.0);
-    vec4 t_pos = modelview_projection_matrix * pre_pos;
-
-    gl_Position = t_pos;
-    pos = (modelview_matrix*pre_pos).xyz;
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    gl_Position = projection_matrix * eye;
+    pos = eye.xyz;
 
     vary_normal = normalize(normal_matrix * normal);
 

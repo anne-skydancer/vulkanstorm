@@ -28,13 +28,15 @@ def executable(pid):
         closed(p)
 
 
-def record(pid, label, count, interval, burst=1):
+def record(pid, label, count, interval, burst=1, *, world_vertices=None):
     exe = executable(pid)
     digest = file_hash(exe)
     if exe.samefile(ORIGINAL) and digest == VIEWER:
         identity = dict(product="Firestorm", build=TAG, version=VERSION, source=ORACLE)
     elif exe.samefile(EXPERIMENT):
         identity = dict(product="Vulkanstorm")
+        if world_vertices is not None:
+            identity["world_vertex_sha256"] = world_vertices
     else:
         raise ValueError("Unexpected viewer")
     h = client.window(pid, 600*420)

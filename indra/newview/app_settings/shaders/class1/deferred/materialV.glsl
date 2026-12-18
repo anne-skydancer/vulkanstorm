@@ -30,7 +30,6 @@
 
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
-uniform mat4 modelview_projection_matrix;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
@@ -83,8 +82,9 @@ void main()
     gl_Position = projection_matrix*vec4(pos,1.0);
 
 #else
-    //transform vertex
-    gl_Position = modelview_projection_matrix * vec4(position.xyz, 1.0);
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    gl_Position = projection_matrix * eye;
 
 #endif
 
@@ -123,9 +123,5 @@ void main()
 #endif //HAS_SKIN
 
     vertex_color = diffuse_color;
-
-#if !defined(HAS_SKIN)
-    vary_position = (modelview_matrix*vec4(position.xyz, 1.0)).xyz;
-#endif
 }
 

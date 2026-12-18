@@ -1,0 +1,141 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "observations": [
+    {
+      "observation": "0",
+      "product": "Vulkanstorm",
+      "binary_sha256": "62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+      "goodbye": true,
+      "exit": 0,
+      "failed_binary_loads": 0,
+      "cache_metadata_read": false,
+      "frames": [
+        {
+          "rgb_sha256": "5d2a8c086f7e2b8c51a230094b55a5b05ba2c0461ca10d7dc05d5b7284555c70",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "47bfbfb6bdef55746689a2ec5e060abe96f0a9ee3e87aea74d957517abc695ab",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0111,
+          "previous_changed_pct": 0.0049,
+          "previous_above_8_pct": 0.0049,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "662fe2c5bb21a0dcd41ca6935e93720d560f28491d21c323e54c1d28e5235f97",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "d8b9891963072453f75e68cb43fa9a37bd0175154c106eb816e8b63778df272f",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0144,
+          "previous_changed_pct": 0.0064,
+          "previous_above_8_pct": 0.0064,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "b61605a15a5d9e087729f8f24f5b12edf63b1df6d5c4dd26341820b85990f25b",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "2e0ca4dfe97c103a572b97f91ccc6ed2ec7e704a043f4ed64428ddf29e6b524d",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0111,
+          "previous_changed_pct": 0.0049,
+          "previous_above_8_pct": 0.0049,
+          "previous_p99_max_channel": 0
+        }
+      ]
+    },
+    {
+      "observation": "1",
+      "product": "Vulkanstorm",
+      "binary_sha256": "62bd91d4fd8413d31c6c0e38e7207c34557a1a7b7851156bdafb09e73be76817",
+      "stage": "prelogin",
+      "surface": "Windows.Graphics.Capture client RGB8, top left",
+      "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+      "goodbye": true,
+      "exit": 0,
+      "failed_binary_loads": 0,
+      "cache_metadata_read": true,
+      "frames": [
+        {
+          "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "57e35d31e7474b08aca8c77e2f662b0fb30bcf8d64e5dc00cbd584bd303f2619",
+          "size": [
+            1024,
+            768
+          ]
+        },
+        {
+          "rgb_sha256": "57e35d31e7474b08aca8c77e2f662b0fb30bcf8d64e5dc00cbd584bd303f2619",
+          "size": [
+            1024,
+            768
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        },
+        {
+          "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+          "size": [
+            1280,
+            800
+          ]
+        },
+        {
+          "rgb_sha256": "880169de00a0109c0827b45516061abe9bb1f9804a8ef28204fe191009258b05",
+          "size": [
+            1280,
+            800
+          ],
+          "previous_mean_abs_rgb8": 0.0,
+          "previous_changed_pct": 0.0,
+          "previous_above_8_pct": 0.0,
+          "previous_p99_max_channel": 0
+        }
+      ]
+    }
+  ]
+}

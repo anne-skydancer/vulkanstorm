@@ -26,7 +26,7 @@
 uniform mat4 modelview_matrix;
 uniform mat3 normal_matrix;
 uniform mat4 texture_matrix0;
-uniform mat4 modelview_projection_matrix;
+uniform mat4 projection_matrix;
 
 in vec3 position;
 in vec4 diffuse_color;
@@ -43,7 +43,6 @@ out vec3 vary_position;
 
 #ifdef HAS_SKIN
 mat4 getObjectSkinnedTransform();
-uniform mat4 projection_matrix;
 #endif
 
 void main()
@@ -59,8 +58,9 @@ void main()
     vec3 n = normalize((mat * vec4(normal.xyz+position.xyz, 1.0)).xyz-pos.xyz);
     vec3 t = normalize((mat * vec4(tangent.xyz+position.xyz, 1.0)).xyz-pos.xyz);
 #else
-    vary_position = (modelview_matrix*vec4(position.xyz, 1.0)).xyz;
-    gl_Position = modelview_projection_matrix * vec4(position.xyz, 1.0);
+    vec4 eye = modelview_matrix * vec4(position.xyz, 1.0);
+    vary_position = eye.xyz;
+    gl_Position = projection_matrix * eye;
     vec3 n = normalize(normal_matrix * normal);
     vec3 t = normalize(normal_matrix * tangent.xyz);
 #endif

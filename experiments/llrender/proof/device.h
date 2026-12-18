@@ -33,6 +33,8 @@ inline void require(bool condition, const char* message) {
  X(CHECKNAMEDFRAMEBUFFERSTATUS, CheckNamedFramebufferStatus) X(NAMEDFRAMEBUFFERDRAWBUFFER, NamedFramebufferDrawBuffer) \
  X(NAMEDFRAMEBUFFERREADBUFFER, NamedFramebufferReadBuffer) X(CLIPCONTROL, ClipControl) \
  X(CREATEPROGRAM, CreateProgram) X(CREATESHADER, CreateShader) X(SHADERSOURCE, ShaderSource) \
+ X(BINDATTRIBLOCATION, BindAttribLocation) X(GETUNIFORMLOCATION, GetUniformLocation) \
+ X(PROGRAMUNIFORMMATRIX4FV, ProgramUniformMatrix4fv) \
  X(COMPILESHADER, CompileShader) X(GETSHADERIV, GetShaderiv) X(GETSHADERINFOLOG, GetShaderInfoLog) \
  X(ATTACHSHADER, AttachShader) X(LINKPROGRAM, LinkProgram) X(GETPROGRAMIV, GetProgramiv) \
  X(GETPROGRAMINFOLOG, GetProgramInfoLog) X(USEPROGRAM, UseProgram) X(DELETESHADER, DeleteShader) \
@@ -106,8 +108,9 @@ struct Device {
         ReleaseDC(window,dc);
         DestroyWindow(window);
     }
-    GLuint link(std::initializer_list<std::pair<GLenum,const char*>> shaders) {
+    GLuint link(std::initializer_list<std::pair<GLenum,const char*>> shaders, const char* position = nullptr) {
         GLuint prog = CreateProgram();
+        if (position) BindAttribLocation(prog,0,position);
         GLint ok = 0;
         char log[8192]{};
         for (auto [stage, name] : shaders) {

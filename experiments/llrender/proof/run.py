@@ -14,6 +14,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 import contracts
+import floor
 import inventory
 import parity
 import receiver
@@ -86,15 +87,19 @@ def verify_reflection(name, obj):
 
 def shaders():
     result = {}
-    for entry, (_, short, slots) in STAGES.items():
+    stages = {**STAGES, **{k: (*v, [] if k == 'overlay' else [0]) for k, v in floor.STAGES.items()}}
+    for entry, (_, short, slots) in stages.items():
         gl = entry+'.glsl'
         vk = entry+'.spv'
         source = 'weighted.slang' if entry == 'weighted' else 'point.slang'
+        if entry in floor.STAGES:
+            source = 'floor.slang'
         for target,profile,file in [('glsl','glsl_460',gl),('spirv','spirv_1_5',vk)]:
             extra = ['-emit-spirv-directly'] if target=='spirv' else []
             run('slangc', HERE/source, '-entry',entry,'-target',target,'-profile',profile,
                 '-line-directive-mode','none',*extra,'-reflection-json',file+'.json','-o',file)
-            verify_reflection(entry,json.loads(Path(file+'.json').read_text()))
+            verify = floor.reflection if entry in floor.STAGES else verify_reflection
+            verify(entry,json.loads(Path(file+'.json').read_text()))
         src = Path(gl).read_text()
         check(src.startswith('#version 460\n') and not re.search(r'\bset\s*=|gl_(Vertex|Instance)Index|#extension',src),
               'unsupported GL surface',entry)
@@ -184,11 +189,30 @@ def camera_sweep(job, report, shader):
     save(job/'receiver.json', record)
 
 
+def floor_sweep(job, report, stages, compare):
+    device, version = run(job/'floor.exe').splitlines()
+    check((device, version) == (report['device'], report['gl']), 'floor device drift')
+    result = floor.verify()
+    save(job/'floor.json', dict(spdx=LICENCE, device=device, gl=version, stages=stages,
+                                slang_sha256=digest(HERE/'floor.slang'), csv_sha256=digest('floor.csv'),
+                                **result))
+    print('PASS floor depth and blended coverage', result['cases'], 'cases', flush=True)
+    if compare:
+        subjects = floor.external_vertices(REPO, inventory.ORACLE)
+        check(run(job/'floor.exe', '--compare').splitlines() == [device, version], 'floor comparison device')
+        result = floor.verify(compare=True)
+        save(job/'floor-vertices.json', dict(spdx=LICENCE, device=device, gl=version,
+                                            oracle=inventory.ORACLE, vertex_sha256_lf=subjects,
+                                            csv_sha256=digest('floor-vertices.csv'), **result))
+        print('PASS isolated Firestorm and M1 vertex stages', result['cases'], 'cases', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--record',action='store_true',help='replace study evidence with this successful run')
     parser.add_argument('--models-only',action='store_true',help='run only the Python contract tests')
-    parser.add_argument('--check-inventory',action='store_true',help='rescan pinned viewer Git trees')
+    parser.add_argument('--check-inventory',action='store_true',
+                        help='rescan pinned viewer Git trees and compare vertex shaders in a full run')
     args=parser.parse_args()
     suite = unittest.defaultTestLoader.loadTestsFromModule(contracts)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(parity))
@@ -210,6 +234,7 @@ def main():
     os.chdir(job)
     outputs = shaders()
     weighted = outputs.pop('weighted')
+    floor_stages = {name: outputs.pop(name) for name in floor.STAGES}
     build()
     native = run(job/'plan_test.exe')
     print(native,flush=True)
@@ -232,13 +257,18 @@ def main():
     repeats(job,report,data)
     shutil.copyfile('first.csv','times.csv')
     camera_sweep(job, report, weighted)
+    floor_sweep(job, report, floor_stages, args.check_inventory)
     if args.record:
         out = BASE/'evidence'
         (out/'glsl').mkdir(exist_ok=True)
-        for f in ('result.json','frame.json','series.json','receiver.json','times.csv',*(f'times-{i}.csv' for i in range(2,6))):
+        for f in ('result.json','frame.json','series.json','receiver.json','floor.json','floor.csv',
+                  'times.csv',*(f'times-{i}.csv' for i in range(2,6))):
             shutil.copyfile(job/f,out/f)
-        for entry in STAGES:
+        for entry in (*STAGES, *floor.STAGES):
             shutil.copyfile(job/(entry+'.glsl'),out/'glsl'/(entry+'.glsl'))
+        if args.check_inventory:
+            for f in ('floor-vertices.csv','floor-vertices.json'):
+                shutil.copyfile(job/f,out/f)
     print(json.dumps(result,indent=2))
     print('PASS. Vulkan compute output matched',length,'OpenGL bytes.')
 

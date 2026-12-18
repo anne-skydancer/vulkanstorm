@@ -22,6 +22,8 @@ From the repository root, `python -B experiments/llrender/proof/distribution.py 
 
 **Clean-room method.** This is an independently written design and fixture. Inputs were project goals, tree and distribution identities, filename-only symbol-presence scans, selected method names, sanitized runtime labels, API specifications and analytic geometry. No renderer bodies, shader formulas, CPU twins, test outputs or shadow implementation from either viewer were used as implementation templates. The scanner searches source text mechanically and emits paths and indicator groups. The scope pass saw identifier names. This is a single-author, interface-informed process. It does not certify organizational separation of two engineering teams.
 
+The later [floor investigation](08-observations.md) inspected the existing vertex shaders and corrected the M1 integration viewer. The [optional comparison](07-proof.md) compiles the original Firestorm and modified M1 stages separately as test subjects. Only the independent Slang programs implement the redesign's geometry control. The original viewer's coverage loss on physically separated surfaces is a documented exception to image parity.
+
 For implementation, keep an observation record for each behavior. It may contain inputs, state transitions visible to a caller, output images and measurements, error behavior, identifiers needed for integration and a specific test. Do not pass reference source fragments, translated shader bodies, generated legacy binaries or copied algorithms into the new modules. Record provenance for new mathematical or third-party components. Keep original copyright headers on any retained integration code and GPL-3.0-or-later identifiers on the new work.
 
 ## How wide the replacement is

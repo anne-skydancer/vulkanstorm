@@ -28,6 +28,34 @@
 
 [The Vulkan test](proof/compute_vk.cpp) consumes the same vertex bytes, binds the two used storage buffers at set zero, dispatches identical work, issues a compute-write to host-read dependency and waits for completion before reading coherent memory. Its output SHA-256 equals the GL command digest `7e9f381ad51c4e796ebf4e87df21f6073ff8a3c219cd279c6bc7c89730cf99af`.
 
+## Depth agreement at high altitude
+
+**The floor wedge can be produced with every light and shadow pass absent.** The [GL test](proof/floor.cpp) draws an opaque floor of 20 × 25 tiles and one 30.5 × 49 m tint quad. White means the sheet was rejected. Half intensity means the sheet passed. Both surfaces cover the central 128 × 80 measurement area in a 384 × 256 target. There is no texture, temporal history, polygon offset or multisampling. The sheet attenuates destination color with alpha 0.5 and depth writes disabled. A separate unconditional draw reads its depth. The actual blend outcome and independently read depth order agreed at every sampled pixel.
+
+The synthetic camera orbits a point 7.25 m away with a 60° vertical field of view and 0.1–256 m clip range. Use 20°, 35°, 45°, 55°, 58°, 68°, 75° and 85° inclinations at azimuths 0°, 23° and 61°. These angles test a hypothesis. They are not a reconstruction of club cameras. The synthetic floor height is 3576.234375 m. The separations are multiples of 1/4096 m, representable at this height. The object's reported height interval cannot determine the separation between the actual surfaces.
+
+### Independent geometry control
+
+[Slang](proof/floor.slang) emits GLSL 460 for [precombined](evidence/glsl/combined.glsl) and [two-step](evidence/glsl/separated.glsl) vertices plus a [constant fragment](evidence/glsl/overlay.glsl). GL renders the trials. The runner also validates SPIR-V, reflection and binding layout. Each table entry below is a **rejection count out of 245,760**. A hidden sheet should be rejected everywhere. A front sheet should be rejected nowhere.
+
+| Transform and depth | 0.977 mm behind | Coincident | 0.244 mm in front | 0.977 mm in front | 3.906 mm in front |
+|---|---:|---:|---:|---:|---:|
+| Precombined, Z = 0, D24 | 245,760 | 76,334 | 219 | 0 | 0 |
+| Precombined, high, D24 | 179,599 | 130,793 | 117,927 | 98,614 | 22,333 |
+| View then projection, high, D24 | 245,760 | 56,189 | 126 | 0 | 0 |
+| Nearby origin, view then projection, D24 | 245,760 | 42,848 | 0 | 0 | 0 |
+| Nearby origin, view then projection, reversed D32F | 245,760 | 149,075 | 0 | 0 | 0 |
+
+The [600 trials](evidence/floor.json) and [per-view rows](evidence/floor.csv) isolate the effect of translation, operation order and depth format. The absolute trials use horizontal centre (128,128). Rebased geometry and the camera use the same local origin at the target. D24 uses forward depth and LEQUAL. Reversed D32F uses zero-to-one clip depth and GEQUAL. Positive deltas denote rejection. D24 deltas are depth codes and reversed D32F deltas count adjacent positive float representations. Their magnitudes are not comparable. No method establishes ordering for exactly coincident surfaces with different triangulations.
+
+### Isolated viewer vertex programs
+
+With `--check-inventory`, the [test harness](proof/floor.py) also feeds the pinned Firestorm and current M1 vertex files to a separate comparison invocation. It supplies a GLSL version directive, the corresponding texture utility functions where needed, a position attribute, matrix uniforms and the same test fragment. It loads external code only as test inputs in the temporary directory. The clean-room Slang paths above use no viewer shader code. The compared input hashes also matched the extracted signed distribution and staged M1 files after newline normalization.
+
+Each run pairs `pbropaqueV` with `pbralphaV`, `alphaV` or `materialV`. All three pairings gave the same counts within each build. The [720 comparisons](evidence/floor-vertices.json) and [per-view rows](evidence/floor-vertices.csv) cover the default static vertex branches. At the 0.977 mm front gap, each original pair lost **99,289** samples and each corrected pair lost **zero**. At the same separation behind the floor, the original pairs leaked **64,813** samples each and M1 leaked zero. At 0.244 mm in front, M1 lost **127** samples in one of 24 views. The remaining M1 paths still use absolute input positions. The redesign should preserve a nearby origin from extraction onward.
+
+For a concrete sign change, at 23° azimuth and 0.977 mm front separation the Firestorm stages rejected 6,122, 0 and 2,776 of 10,240 samples at 55°, 58° and 68°. M1 rejected zero at all three angles. A pose label in the reported dump does not identify a pose in this synthetic experiment. The trial does not recreate material shading, camera jitter, stochastic alpha, the draw pool or the full viewer. No frame-rate or in-world parity conclusion follows.
+
 ## Fixed receivers during camera motion
 
 The [09:26:21 video analysis](08-observations.md) motivated an independent test of the proposed virtual shadow maps. The existing viewer did not run either shader below. The test asks whether **reconstructing a fixed point from different views can change its shadow visibility while the light and shadow depth stay fixed**.
