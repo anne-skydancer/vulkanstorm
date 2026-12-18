@@ -12,7 +12,7 @@ for ($i=0; $i -lt $files.Length; $i++) {
     $number = $i.ToString('00')
     $html = (ConvertFrom-Markdown -Path (Join-Path $root $files[$i])).Html
     $html = $html -replace '<!-- SPDX[^\n]*\n',''
-    $html = $html -replace '<h([123]) id="',('<h$1 id="part' + $i + '-')
+    $html = $html -replace '<h([1-6]) id="',('<h$1 id="part' + $i + '-')
     $html = $html -replace '<p><a href="README.md">Design index</a>.*?</p>', ''
     $html = $html.Replace('<table>','<div class="overflow"><table>').Replace('</table>','</table></div>')
     for ($j=0; $j -lt $files.Length; $j++) {

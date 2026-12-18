@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One light, six 128x128 virtual faces. Four fine pages and one root per face.
 // Every input position is relative to the light. No viewer headers or shaders.
-static const uint side = 64;
 static const uint quads = 12;
-static const float n = 0.05;
-static const float f = 16.0;
 
 struct Command {
     uint count;
@@ -13,46 +10,11 @@ struct Command {
     int baseVertex;
     uint firstInstance;
 };
-struct Query {
-    float4 position;
-    uint4 expected; // owner, light revision, caster revision, reserved
-};
 
 [[vk::binding(0,0)]] StructuredBuffer<float4> vertices;
 [[vk::binding(1,0)]] RWStructuredBuffer<Command> commands;
-[[vk::binding(2,0)]] StructuredBuffer<uint4> pages; // physical layer, owner, light revision, caster revision
-[[vk::binding(3,0)]] Sampler2DArray<float> depths;
-[[vk::binding(4,0)]] StructuredBuffer<Query> queries;
-[[vk::binding(5,0)]] RWStructuredBuffer<uint4> results;
+#include "point_lookup.slang"
 
-// X wins ties, then Y. The point at the light is handled by the caller.
-uint faceOf(float3 v) {
-    float3 a = abs(v);
-    if (a.x >= max(a.y,a.z)) return v.x >= 0 ? 0 : 1;
-    if (a.y >= a.z) return v.y >= 0 ? 2 : 3;
-    return v.z >= 0 ? 4 : 5;
-}
-float3 project(uint face, float3 v) {
-    switch (face) {
-        case 0: return float3(-v.z, -v.y,  v.x);
-        case 1: return float3( v.z, -v.y, -v.x);
-        case 2: return float3( v.x,  v.z,  v.y);
-        case 3: return float3( v.x, -v.z, -v.y);
-        case 4: return float3( v.x, -v.y,  v.z);
-        default:return float3(-v.x, -v.y, -v.z);
-    }
-}
-float3 unproject(uint face, float2 p) {
-    switch (face) {
-        case 0: return float3( 1,   -p.y, -p.x);
-        case 1: return float3(-1,   -p.y,  p.x);
-        case 2: return float3( p.x,  1,    p.y);
-        case 3: return float3( p.x, -1,   -p.y);
-        case 4: return float3( p.x, -p.y,  1);
-        default:return float3(-p.x, -p.y, -1);
-    }
-}
-float depthNumerator(float d) { return n * (f - d) / (f - n); }
 float4 clipPoint(float3 p, uint page) {
     uint face = page < 24 ? page / 4 : page - 24;
     float3 h = project(face, p);
@@ -94,10 +56,6 @@ Varyings caster(float4 v : POSITION, uint page : TEXCOORD0) {
 [shader("fragment")]
 void cutout(Varyings i) {
     if (i.uv.x > -0.5 && i.uv.x < 0 && abs(i.uv.y) < 0.25) discard;
-}
-
-bool valid(uint4 page, uint3 expected) {
-    return page.x < 30 && all(page.yzw == expected);
 }
 
 [shader("compute")]

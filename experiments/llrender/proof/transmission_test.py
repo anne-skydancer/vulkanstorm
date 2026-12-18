@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Independent dense oracle, GL 4.6 run and GPU timer for virtual shadow transmission."""
+"""Dense CPU reference, GL 4.6 run and GPU timer for virtual shadow transmission."""
 import ctypes as C
 import hashlib
 import json
@@ -248,17 +248,27 @@ def verify(dev):
     check(np.max(results['behind']-results['sheet']) <= 2e-6,'positive halo')
     check(np.ptp(results['folds'][:,0]) > .87,'lost sheet pattern')
     root = np.array([dense(q,'pair',True) for q in pts])
-    faults = ['owner','light','caster','overflow','bad_address','missing']
+    faults = ['owner','light','caster','missing']
     for fault in faults:
         dev.scene('pair',fault)
         got,status = dev.resolve()
         missing = fault == 'missing'
         check(np.all(status == (2 if missing else 1)), fault, 'fallback')
         np.testing.assert_allclose(got,1 if missing else root,rtol=0,atol=1.6e-5,err_msg=fault)
+    # Manually packed controls have no counter plane. The fine opaque
+    # shadow survives unavailable tint, including a bad layer address.
+    degraded = {}
+    for fault in ('overflow','bad_address'):
+        dev.scene('pair',fault)
+        got,status = dev.resolve()
+        np.testing.assert_array_equal(got,results['opaque'])
+        np.testing.assert_array_equal(status,32*(got[:,0]>0))
+        degraded[fault] = dict(blocked=int((status==0).sum()),tint_lost=int((status==32).sum()))
+        check(all(degraded[fault].values()),'degenerate degraded test')
     dev.inputs([(0,0,0), (0,0,FAR), (1,0,FAR)])
     got,status = dev.resolve()
     check(np.all(status == 4) and np.all(got == 1),'range')
-    return dict(queries_per_case=len(pts),cases=list(STACKS),fallback_cases=faults,
+    return dict(queries_per_case=len(pts),cases=list(STACKS),fallback_cases=faults,degraded=degraded,
                 max_dense_error=round(worst,9), peak_rgb=np.max(results['behind'],axis=0).astype(float).round(7).tolist())
 
 
@@ -354,6 +364,23 @@ def pair_control(dev):
     # Neither light should accept a table belonging to the other.
     _,status = dev.resolve(2)
     check(np.all(status == 34),'cross-light ownership')
+    # Both rays are open at this coordinate. The extra status must not
+    # overlap the other light's missing-page or ineligibility codes.
+    dev.inputs([(.5,0,8.),(.625,0,4.)],(1.,.375))
+    flags = []
+    for mask in [1,2,3]:
+        damage = table.copy()
+        if mask&1:
+            damage[:30,0] |= 3<<8
+        if mask&2:
+            damage[30:,0] |= 3<<8
+        dev.upload_pages(damage,depth,sheets)
+        rgb,status = dev.resolve(2)
+        check(status[0]==mask<<8,'tint status collision',mask,status)
+        flags.append(int(status[0]))
+        target = (1 if mask&1 else dense((.5,0,8.),'behind')) + .375*(
+            1 if mask&2 else dense((.625,0,4.),'folds'))
+        np.testing.assert_allclose(rgb[0],target,atol=1.6e-5,rtol=0)
     dev.upload_pages(table,depth,sheets)
     axis = (np.arange(512)+.5)/256-1
     x,y = np.meshgrid(axis*3,axis*3)
@@ -367,7 +394,7 @@ def pair_control(dev):
     dev.inputs(grid,(1.,.375))
     _,status = dev.resolve(2)
     check(not np.any(status),'pair benchmark footprint')
-    return dict(receivers=len(xs),max_sum_error=err,missing_shade_status=32,
+    return dict(receivers=len(xs),max_sum_error=err,missing_shade_status=32,degraded_flags=flags,
                 wall_different=0,wall_status=128,synthetic_ranges_m=ranges,
                 floor_max_error=float(np.max(abs(floor_rgb-floor_area-pattern))),
                 area_only_ms_median_p95=area_only_ms,

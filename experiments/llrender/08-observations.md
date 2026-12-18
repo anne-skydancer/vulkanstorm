@@ -163,6 +163,8 @@ A tick is a **sample number**. The two successive complete packets supply previo
 
 ### Frame observations between samples
 
+The following light lists, projector pool and whole-avatar timing observations describe **the Vulkanstorm M1 adapter**. They expose workload and failure cases for the redesign. Only the pinned Firestorm build defines ordinary lighting parity. The virtual-page experiments run separately offscreen.
+
 The [M1VT v1 stream](../../indra/newview/render_extract/tilt.h) covers up to 32,768 completed main displays independently of the twelve slow world packets. Snapshot displays are excluded. Recording starts at the main camera cull and ends after the display's swap call. The viewer keeps the frames in memory, then publishes `angles.bin` at normal display shutdown. A crash can lose this stream. It has a 12-byte header and 944 bytes per record, at most 29.5 MiB of payload. A sample number of zero means no paired census on that display.
 
 The [decoder](proof/tilt.py) reports the camera basis and pitch, position deltas corrected for origin shifts, UTC and steady clocks, surface extent, shadow mode and alpha decision. When the main local-light pass runs it hashes the exact view and projection matrices, origin and size together. A skipped pass leaves the comparison unknown. Directional cascade records distinguish rendered, reused and unobserved fits. With `--point X Y Z`, transform one fixed point in the first frame's agent coordinates through the observed cascade matrices. This gives possible sample locations. The actual choice and visibility still require pixel data.
@@ -292,10 +294,10 @@ The RTX 5070 Ti ran four fresh processes with five warmups and 31 timed dispatch
 
 | Visibility work | Median range, ms | Largest p95, ms |
 |---|---:|---:|
-| Original weighted opaque control | 0.03658–0.03677 | 0.03704 |
-| New kernel, opaque pages | 0.04198–0.04211 | 0.04237 |
-| Area projector eligible, shade lamp out of range | 0.04646–0.04742 | 0.04784 |
-| Both projectors eligible | 0.09133–0.09226 | 0.09398 |
+| Original weighted opaque control | 0.03658–0.03686 | 0.03789 |
+| New kernel, opaque pages | 0.04051–0.04064 | 0.04189 |
+| Area projector eligible, shade lamp out of range | 0.04682–0.04685 | 0.12003 |
+| Both projectors eligible | 0.09146–0.09242 | 0.24901 |
 
 #### Bulb inside a sheer shade
 
@@ -318,9 +320,29 @@ From the checkout root, run `python -B experiments/llrender/proof/projector_over
 The [GPU test](proof/page_build_test.py) now draws the opaque and transmitting geometry directly into virtual pages. The [measurements](evidence/page-build.json) cover one point light, six 128² faces and six 64² roots. Firestorm has no reference for this extension.
 
 * With a leaf covering half the filter and a 60% red transmission sheet at either 1 or 3 m, the distant receiver saw 0%, 30% and 60% across the edge. The leaf was at 2 m. The occluded half contributed zero in both orders. With separate 60% and 20% panes at 2 and 5 m, a wall at 4 m received 60% and blocked everything behind it. The two sheets together transmitted 12% without the wall. Reversing draw order and coincident sheet depths passed separate controls.
-* A third sheet that overflowed the fine page selected a valid root. Overflow at both levels reported a missing sample. The next valid draw restored full resolution. Sheets hidden by the opaque wall consumed no slots.
+* **Opaque depth survives overflow.** At `475162c1148` one three-sheet stack made four receivers on a common fine page and root fully lit. The expected red channels in order were 0 behind the stack and a wall, 1 for an overloaded open ray with tint explicitly unavailable, 0.12 through two clean panes and 0 behind a separate solid. The repaired lookup returned those values at both levels in both draw orders. In a nine-tap test, losing tint for one tap raised red from 0.12 to 0.217778, exactly the weight of the lost factor. Rebuilding with no overflow restored 0.12. This fallback still transmits too much light through the affected stack.
+* With a duplicated flipped surface, the GPU received one sheet and a distinct rear pane. Red between them was 0.562493 and behind both 0.112499. Marking the two coincident faces as genuinely different sheets gave 0.316399 behind the pair. These tests use explicit surface identity before upload. The room packets cannot establish that identity from depth coincidence alone.
 * A bare wall at z = 4 m lit correctly at the centre but received only 50% at x = 0.75 m under the constant-radius calculation. Inward taps placed the receiver behind its own surface. The [plane comparison](proof/page_resolve.slang) restored 100%. All 257 positions on a tilted wall crossing the −X/+Z edge remained visible at each resolution. A blocker 5 mm in front blocked every position at both resolutions. The grazing control explicitly flagged the bounded fallback. This reproduces a fault of the experimental kernel. The source of the recorded avatar flicker remains unresolved.
 * A moving silhouette with an offset transmitting attachment crossed a page boundary and the +Z/+X face boundary, then disappeared. Including the starting pose, 25 poses × 193 queries agreed exactly with a complete GPU redraw on both submission paths. Headers, depths and active sheet data matched after canonicalizing atomic slot order. The independent analytic comparison reproduced device edge snapping for 11 primitive samples. Peak axial error was 0.1933 mm or less and the maximum sheet error was one RGBA16 code. Stale fine and root stamps yielded an explicit miss, a late old completion stayed unavailable, and a fresh root then a fresh fine page restored coverage.
+
+#### Sheet capacity on recovered room geometry
+
+The [CPU replay](proof/room_overflow.py) re-skinned available geometry for ticks 12, 14 and 16 of the earlier whole-avatar walk. It selected 16 nearby point lights per sample, 27 distinct lights in all. The [rasterizer](proof/room_overflow.cpp) counts transmitting fragments in front of the nearest solid hit at every root and fine texel centre. It tests cutout coverage with bilinear alpha, depth rejection and reversed winding separately. A light's own emitting object is excluded. No camera receiver weighting or projector cone is involved.
+
+| Sample | Texels over two sheets, both resolutions | Fine texels containing solid depth | Solid texels unreachable under the old rule | Of those, texels fitting two sheets |
+|---|---:|---:|---:|---:|
+| 12 | 155,697 | 1,028,221 | 374,852 | 315,092 |
+| 14 | 5,047 | 462,383 | 121,851 | 121,676 |
+| 16 | 5,669 | 617,585 | 150,822 | 149,979 |
+| Total | 166,413 | 2,108,189 | 647,525 | 586,747 |
+
+Across 5,898,240 texel locations, **2.82%** exceeded capacity. One sample contributed 93.56% of the excess locations. The old rule rejected 263 of 1,152 fine pages and 109 of 288 roots. In 262 cases the rejected fine page also lacked a usable root. This made 30.71% of stored fine solid depths unreachable. Most (90.61%) were within capacity themselves. Restricting fragments to the modelled light reach still left 440,779 unreachable solid texels. A visible leak would additionally require a receiver behind the blocker.
+
+The [Firestorm mask comparison](07-proof.md#cutout-shadow-pass) changed the replay's classic cutoff. Relative to using the PBR rule for all masks, two more texels exceeded capacity and 15 fewer solid hits were exposed to rejection. The same 262 fine pages lost both levels. The experiment's 0.02 and 0.98 blend thresholds remain explicit modelling choices.
+
+The [capacity sweep](evidence/room-overflow.json) found a peak of 78 counted layers. Four slots still overflowed at 84,409 texels and eight at 22,198. Merging coincident 16-bit depths removed just three overflows. Counting at most one hit per object reduced the total to 1,715 by also discarding distinct crossings. Neither shortcut establishes physical identity. Keep two slots as a fast-path experiment. Compare a compact list of excess hits against a complete ordered ray reference before choosing a storage budget.
+
+**Coverage limits.** The three samples contained geometry for only 2,003 of 17,515, 1,654 of 17,817 and 1,414 of 17,577 candidate objects respectively. Some meshes were incomplete. The main count omits unknown alpha modes, missing blend and mask textures and placeholder bodies. Missing sheets and missing blockers bias the result in opposite directions. The reported counts describe the recovered geometry under the stated material policy. They cannot establish a venue-wide frequency, a screen-space error rate or the cause of an observed flash.
 
 #### What the three room captures invalidate
 
@@ -344,7 +366,9 @@ At the last avatar sample five animated mesh controllers still had unknown bound
 
 In the [split test](proof/page_split_test.py) the scrim and wall live in ten static slots covering +X and +Z. Ten disjoint slots hold the moving silhouette and its transmitting attachment. Both sets must supply the same ray at a common valid resolution. The shader multiplies their contributions before filtering. The test removes fine or root validity independently in each set, including opposing failures where neither resolution is complete.
 
-On both GL paths, 4,825 moving queries and a separate grid of 262,144 receivers were bit-identical to the combined map. All ten static pages stayed byte-identical across 111 overlay updates. The [lookup timing](evidence/page-split.json) shows the cost. The core median rose from 0.06368 to 0.07747 ms for the grid. The layered submission gave 0.06374 and 0.07718 ms. The two sets add table and texture reads. Recovering that cost requires avoiding sufficient caster work. There is no measured net saving in the recorded rooms yet.
+On both GL paths, 4,825 moving queries and a separate grid of 262,144 receivers were bit-identical to the combined map. All ten static pages including counters stayed byte-identical across 111 overlay updates. The [lookup timing](evidence/page-split.json) shows the cost. The core median rose from 0.06544 to 0.08384 ms for the grid. The layered submission gave 0.06570 and 0.08429 ms. The two sets add table and texture reads. Recovering that cost requires avoiding sufficient caster work. There is no measured net saving in the recorded rooms yet.
+
+In the split overflow control, the two solids and a separate pane passing 20% red occupy one partition. The other contains the stack. Both solids blocked fully. The open overloaded ray retained the other pane's 20%, and the neighbouring complete stack passed 2.4%. Swapping partitions and forcing the common root gave identical colours. Aliasing two sheet ranges flagged the open rays and left both solid results at zero.
 
 #### Page budgets under motion
 
@@ -370,14 +394,14 @@ The GPU timer enclosed submission on an RTX 5070 Ti with driver 621.47. Entries 
 
 | GPU work | Core GL 4.6 | Optional layered draws |
 |---|---:|---:|
-| All pages, opaque only | 0.2454 / 0.3630 | 0.0090 / 0.3894 |
-| All pages with transmission | 0.2771 / 0.4223 | 0.0188 / 0.3187 |
-| Changed pages with transmission | 0.0314 / 0.4307 | 0.0165 / 0.5051 |
-| Cached receiver lookup | 0.0658 / 0.0679 | 0.0656 / 0.0679 |
-| All pages plus lookup | 0.3445 / 0.5229 | 0.0843 / 0.0933 |
-| Changed pages plus lookup | 0.0981 / 0.3479 | 0.0835 / 0.0929 |
+| All pages, opaque only | 0.2483 / 0.4774 | 0.0088 / 0.3947 |
+| All pages with transmission | 0.3602 / 0.5243 | 0.0177 / 0.5110 |
+| Changed pages with transmission | 0.0298 / 0.7320 | 0.0163 / 0.8377 |
+| Cached receiver lookup | 0.0676 / 0.0698 | 0.0677 / 0.0699 |
+| All pages plus lookup | 0.3853 / 0.6157 | 0.0845 / 0.2548 |
+| Changed pages plus lookup | 0.0967 / 0.4876 | 0.0836 / 0.4069 |
 
-The 24 updates rebuilt 111 of 720 pages, including 33 roots. Grouping the old and new pose bounds and testing root faces before children reduced Python planning from 0.720 to 0.032 ms per step, with the same page set on each step. The larger envelope may retain extra pages for longer movements. Median core submission for drawing and lookup fell from 0.0921 to 0.0183 ms. Under layered draws the GPU medians were almost tied and Python preparation with uploads rose from 0.0384 to 0.0603 ms. Full layered draws are competitive for this tiny scene. Keep both paths until representative workloads establish a crossover.
+The 24 updates rebuilt 111 of 720 pages, including 33 roots. Grouping the old and new pose bounds and testing root faces before children reduced Python planning from 0.756 to 0.033 ms per step, with the same page set on each step. The larger envelope may retain extra pages for longer movements. Median core submission for drawing and lookup fell from 0.0946 to 0.0192 ms. Under layered draws the GPU medians were almost tied and Python preparation with uploads rose from 0.0736 to 0.1083 ms. Full layered draws are competitive for this tiny scene. Keep both paths until representative workloads establish a crossover.
 
 Individual build timers had long tails. The measurements include driver scheduling and possible queue starvation. Separate trials cannot be added or subtracted to predict a frame. The test omits viewer extraction, skinning, material textures, lighting and presentation. It cannot certify 25 fps while walking. The Slang stages executed as GLSL 460 and their SPIR-V validated for Vulkan 1.2. The new page shaders have not run on Vulkan.
 

@@ -1,0 +1,1015 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "angles_sha256": "3885f1284d29b3d9f87e68918c96b2912e23a207e614ef9612b220a3dd0cada8",
+  "distinct_recorded_lamp_keys": 27,
+  "samples": [
+    {
+      "tick": 12,
+      "census_sha256": "ef21b51367ebe62221c07623a390ea97238b1a795f7007699cb3dd190841bc6f",
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "coverage": {
+        "candidate_objects": 17515,
+        "unknown_source_bounds": 33,
+        "empty_or_absent_objects": 15512,
+        "partial_objects": 4,
+        "recovered_parts": 8202,
+        "recovered_triangles": 8932789,
+        "placeholder_body_parts": 40,
+        "mask_missing_swatch": 1290,
+        "invisible_blend_parts": 5152,
+        "blend_missing_swatch": 485,
+        "opaque_parts": 748,
+        "unspecified_alpha_parts_skipped": 306,
+        "mask_resolved": 6,
+        "blend_resolved": 175
+      },
+      "resolved": {
+        "lamp_samples": 16,
+        "lamps_over_two": 15,
+        "largest_single_sample_over_two": 44183,
+        "layers": 1205662,
+        "texels": {
+          "total": 1966080,
+          "zero": 1708402,
+          "one": 5949,
+          "two": 96032,
+          "three": 1885,
+          "four_or_more": 153812,
+          "peak": 78,
+          "over_two": 155697,
+          "percent_over_two": 7.919159
+        },
+        "root_texels": {
+          "total": 393216,
+          "zero": 341692,
+          "one": 1201,
+          "two": 19207,
+          "three": 376,
+          "four_or_more": 30740,
+          "peak": 74,
+          "over_two": 31116,
+          "percent_over_two": 7.913208
+        },
+        "fine_texels": {
+          "total": 1572864,
+          "zero": 1366710,
+          "one": 4748,
+          "two": 76825,
+          "three": 1509,
+          "four_or_more": 123072,
+          "peak": 78,
+          "over_two": 124581,
+          "percent_over_two": 7.920647
+        },
+        "root_pages": {
+          "total": 96,
+          "zero": 42,
+          "one": 1,
+          "two": 3,
+          "three": 3,
+          "four_or_more": 47,
+          "peak": 74,
+          "over_two": 50,
+          "percent_over_two": 52.083333
+        },
+        "fine_pages": {
+          "total": 384,
+          "zero": 244,
+          "one": 8,
+          "two": 11,
+          "three": 2,
+          "four_or_more": 119,
+          "peak": 78,
+          "over_two": 121,
+          "percent_over_two": 31.510417
+        },
+        "fine_failed_with_failed_root": 121,
+        "fine_failed_with_usable_root": 0,
+        "otherwise_in_capacity_texels_in_double_failed_pages": 371035
+      },
+      "opaque": {
+        "fine_solid": 1028221,
+        "unreachable": 374852,
+        "unreachable_without_overflow_at_texel": 315092,
+        "max_over_two_per_lamp": 44183
+      }
+    },
+    {
+      "tick": 14,
+      "census_sha256": "845ee08d97e2ac0eadebd0b245205baa00eb733790e80f1b866a35e7df33d3d2",
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "coverage": {
+        "candidate_objects": 17817,
+        "unknown_source_bounds": 33,
+        "empty_or_absent_objects": 16163,
+        "partial_objects": 5,
+        "recovered_parts": 7211,
+        "recovered_triangles": 9287585,
+        "placeholder_body_parts": 77,
+        "invisible_blend_parts": 4940,
+        "unspecified_alpha_parts_skipped": 170,
+        "mask_missing_swatch": 1066,
+        "opaque_parts": 608,
+        "blend_missing_swatch": 179,
+        "mask_resolved": 37,
+        "blend_resolved": 134
+      },
+      "resolved": {
+        "lamp_samples": 16,
+        "lamps_over_two": 16,
+        "largest_single_sample_over_two": 627,
+        "layers": 37069,
+        "texels": {
+          "total": 1966080,
+          "zero": 1957947,
+          "one": 77,
+          "two": 3009,
+          "three": 26,
+          "four_or_more": 5021,
+          "peak": 30,
+          "over_two": 5047,
+          "percent_over_two": 0.256704
+        },
+        "root_texels": {
+          "total": 393216,
+          "zero": 391490,
+          "one": 16,
+          "two": 631,
+          "three": 4,
+          "four_or_more": 1075,
+          "peak": 30,
+          "over_two": 1079,
+          "percent_over_two": 0.274404
+        },
+        "fine_texels": {
+          "total": 1572864,
+          "zero": 1566457,
+          "one": 61,
+          "two": 2378,
+          "three": 22,
+          "four_or_more": 3946,
+          "peak": 24,
+          "over_two": 3968,
+          "percent_over_two": 0.252279
+        },
+        "root_pages": {
+          "total": 96,
+          "zero": 65,
+          "one": 0,
+          "two": 1,
+          "three": 0,
+          "four_or_more": 30,
+          "peak": 30,
+          "over_two": 30,
+          "percent_over_two": 31.25
+        },
+        "fine_pages": {
+          "total": 384,
+          "zero": 308,
+          "one": 0,
+          "two": 3,
+          "three": 1,
+          "four_or_more": 72,
+          "peak": 24,
+          "over_two": 73,
+          "percent_over_two": 19.010417
+        },
+        "fine_failed_with_failed_root": 73,
+        "fine_failed_with_usable_root": 0,
+        "otherwise_in_capacity_texels_in_double_failed_pages": 295040
+      },
+      "opaque": {
+        "fine_solid": 462383,
+        "unreachable": 121851,
+        "unreachable_without_overflow_at_texel": 121676,
+        "max_over_two_per_lamp": 627
+      }
+    },
+    {
+      "tick": 16,
+      "census_sha256": "20e2b13a806190784266caf1269acb9d17ac47209acc9975d39719240a79096a",
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "coverage": {
+        "candidate_objects": 17577,
+        "unknown_source_bounds": 33,
+        "empty_or_absent_objects": 16163,
+        "partial_objects": 1,
+        "recovered_parts": 6739,
+        "recovered_triangles": 8333441,
+        "unspecified_alpha_parts_skipped": 141,
+        "placeholder_body_parts": 22,
+        "opaque_parts": 584,
+        "invisible_blend_parts": 5150,
+        "mask_missing_swatch": 533,
+        "blend_missing_swatch": 144,
+        "blend_resolved": 151,
+        "mask_resolved": 14
+      },
+      "resolved": {
+        "lamp_samples": 16,
+        "lamps_over_two": 16,
+        "largest_single_sample_over_two": 1005,
+        "layers": 45208,
+        "texels": {
+          "total": 1966080,
+          "zero": 1953620,
+          "one": 3480,
+          "two": 3311,
+          "three": 31,
+          "four_or_more": 5638,
+          "peak": 22,
+          "over_two": 5669,
+          "percent_over_two": 0.28834
+        },
+        "root_texels": {
+          "total": 393216,
+          "zero": 390724,
+          "one": 662,
+          "two": 653,
+          "three": 7,
+          "four_or_more": 1170,
+          "peak": 18,
+          "over_two": 1177,
+          "percent_over_two": 0.299327
+        },
+        "fine_texels": {
+          "total": 1572864,
+          "zero": 1562896,
+          "one": 2818,
+          "two": 2658,
+          "three": 24,
+          "four_or_more": 4468,
+          "peak": 22,
+          "over_two": 4492,
+          "percent_over_two": 0.285594
+        },
+        "root_pages": {
+          "total": 96,
+          "zero": 58,
+          "one": 5,
+          "two": 4,
+          "three": 0,
+          "four_or_more": 29,
+          "peak": 18,
+          "over_two": 29,
+          "percent_over_two": 30.208333
+        },
+        "fine_pages": {
+          "total": 384,
+          "zero": 290,
+          "one": 20,
+          "two": 5,
+          "three": 2,
+          "four_or_more": 67,
+          "peak": 22,
+          "over_two": 69,
+          "percent_over_two": 17.96875
+        },
+        "fine_failed_with_failed_root": 68,
+        "fine_failed_with_usable_root": 1,
+        "otherwise_in_capacity_texels_in_double_failed_pages": 274037
+      },
+      "opaque": {
+        "fine_solid": 617585,
+        "unreachable": 150822,
+        "unreachable_without_overflow_at_texel": 149979,
+        "max_over_two_per_lamp": 1005
+      }
+    }
+  ],
+  "models": {
+    "resolved": {
+      "lamp_samples": 48,
+      "lamps_over_two": 47,
+      "largest_single_sample_over_two": 44183,
+      "layers": 1287939,
+      "texels": {
+        "total": 5898240,
+        "zero": 5619969,
+        "one": 9506,
+        "two": 102352,
+        "three": 1942,
+        "four_or_more": 164471,
+        "peak": 78,
+        "over_two": 166413,
+        "percent_over_two": 2.821401
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1123906,
+        "one": 1879,
+        "two": 20491,
+        "three": 387,
+        "four_or_more": 32985,
+        "peak": 74,
+        "over_two": 33372,
+        "percent_over_two": 2.828979
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4496063,
+        "one": 7627,
+        "two": 81861,
+        "three": 1555,
+        "four_or_more": 131486,
+        "peak": 78,
+        "over_two": 133041,
+        "percent_over_two": 2.819506
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 165,
+        "one": 6,
+        "two": 8,
+        "three": 3,
+        "four_or_more": 106,
+        "peak": 74,
+        "over_two": 109,
+        "percent_over_two": 37.847222
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 842,
+        "one": 28,
+        "two": 19,
+        "three": 5,
+        "four_or_more": 258,
+        "peak": 78,
+        "over_two": 263,
+        "percent_over_two": 22.829861
+      },
+      "fine_failed_with_failed_root": 262,
+      "fine_failed_with_usable_root": 1,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 940112
+    },
+    "white_fallback": {
+      "lamp_samples": 48,
+      "lamps_over_two": 47,
+      "largest_single_sample_over_two": 44185,
+      "layers": 1309182,
+      "texels": {
+        "total": 5898240,
+        "zero": 5609125,
+        "one": 11814,
+        "two": 110260,
+        "three": 2045,
+        "four_or_more": 164996,
+        "peak": 78,
+        "over_two": 167041,
+        "percent_over_two": 2.832048
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1121707,
+        "one": 2332,
+        "two": 22132,
+        "three": 404,
+        "four_or_more": 33073,
+        "peak": 74,
+        "over_two": 33477,
+        "percent_over_two": 2.83788
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4487418,
+        "one": 9482,
+        "two": 88128,
+        "three": 1641,
+        "four_or_more": 131923,
+        "peak": 78,
+        "over_two": 133564,
+        "percent_over_two": 2.83059
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 146,
+        "one": 5,
+        "two": 19,
+        "three": 2,
+        "four_or_more": 116,
+        "peak": 74,
+        "over_two": 118,
+        "percent_over_two": 40.972222
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 765,
+        "one": 25,
+        "two": 51,
+        "three": 7,
+        "four_or_more": 304,
+        "peak": 78,
+        "over_two": 311,
+        "percent_over_two": 26.996528
+      },
+      "fine_failed_with_failed_root": 297,
+      "fine_failed_with_usable_root": 14,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 1082981
+    },
+    "blend_cores_as_sheets": {
+      "lamp_samples": 48,
+      "lamps_over_two": 47,
+      "largest_single_sample_over_two": 44217,
+      "layers": 1319999,
+      "texels": {
+        "total": 5898240,
+        "zero": 5616855,
+        "one": 9504,
+        "two": 101584,
+        "three": 1968,
+        "four_or_more": 168329,
+        "peak": 78,
+        "over_two": 170297,
+        "percent_over_two": 2.887251
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1123282,
+        "one": 1878,
+        "two": 20338,
+        "three": 395,
+        "four_or_more": 33755,
+        "peak": 74,
+        "over_two": 34150,
+        "percent_over_two": 2.894931
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4493573,
+        "one": 7626,
+        "two": 81246,
+        "three": 1573,
+        "four_or_more": 134574,
+        "peak": 78,
+        "over_two": 136147,
+        "percent_over_two": 2.885331
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 165,
+        "one": 6,
+        "two": 7,
+        "three": 3,
+        "four_or_more": 107,
+        "peak": 74,
+        "over_two": 110,
+        "percent_over_two": 38.194444
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 841,
+        "one": 26,
+        "two": 15,
+        "three": 4,
+        "four_or_more": 266,
+        "peak": 78,
+        "over_two": 270,
+        "percent_over_two": 23.4375
+      },
+      "fine_failed_with_failed_root": 269,
+      "fine_failed_with_usable_root": 1,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 965679
+    },
+    "in_reach": {
+      "lamp_samples": 48,
+      "lamps_over_two": 39,
+      "largest_single_sample_over_two": 43582,
+      "layers": 1114406,
+      "texels": {
+        "total": 5898240,
+        "zero": 5647264,
+        "one": 8357,
+        "two": 96142,
+        "three": 2065,
+        "four_or_more": 144412,
+        "peak": 76,
+        "over_two": 146477,
+        "percent_over_two": 2.483402
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1129455,
+        "one": 1652,
+        "two": 19271,
+        "three": 405,
+        "four_or_more": 28865,
+        "peak": 74,
+        "over_two": 29270,
+        "percent_over_two": 2.481249
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4517809,
+        "one": 6705,
+        "two": 76871,
+        "three": 1660,
+        "four_or_more": 115547,
+        "peak": 76,
+        "over_two": 117207,
+        "percent_over_two": 2.48394
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 183,
+        "one": 5,
+        "two": 12,
+        "three": 3,
+        "four_or_more": 85,
+        "peak": 74,
+        "over_two": 88,
+        "percent_over_two": 30.555556
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 885,
+        "one": 21,
+        "two": 22,
+        "three": 7,
+        "four_or_more": 217,
+        "peak": 76,
+        "over_two": 224,
+        "percent_over_two": 19.444444
+      },
+      "fine_failed_with_failed_root": 218,
+      "fine_failed_with_usable_root": 6,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 775727
+    },
+    "world_only": {
+      "lamp_samples": 48,
+      "lamps_over_two": 47,
+      "largest_single_sample_over_two": 43385,
+      "layers": 1234720,
+      "texels": {
+        "total": 5898240,
+        "zero": 5623492,
+        "one": 9481,
+        "two": 101794,
+        "three": 1935,
+        "four_or_more": 161538,
+        "peak": 78,
+        "over_two": 163473,
+        "percent_over_two": 2.771556
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1124615,
+        "one": 1875,
+        "two": 20384,
+        "three": 386,
+        "four_or_more": 32388,
+        "peak": 60,
+        "over_two": 32774,
+        "percent_over_two": 2.778286
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4498877,
+        "one": 7606,
+        "two": 81410,
+        "three": 1549,
+        "four_or_more": 129150,
+        "peak": 78,
+        "over_two": 130699,
+        "percent_over_two": 2.769873
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 171,
+        "one": 11,
+        "two": 13,
+        "three": 3,
+        "four_or_more": 90,
+        "peak": 60,
+        "over_two": 93,
+        "percent_over_two": 32.291667
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 863,
+        "one": 32,
+        "two": 24,
+        "three": 6,
+        "four_or_more": 227,
+        "peak": 78,
+        "over_two": 233,
+        "percent_over_two": 20.225694
+      },
+      "fine_failed_with_failed_root": 229,
+      "fine_failed_with_usable_root": 4,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 807290
+    },
+    "avatar_only": {
+      "lamp_samples": 48,
+      "lamps_over_two": 42,
+      "largest_single_sample_over_two": 1367,
+      "layers": 80316,
+      "texels": {
+        "total": 5898240,
+        "zero": 5893113,
+        "one": 40,
+        "two": 684,
+        "three": 11,
+        "four_or_more": 4392,
+        "peak": 88,
+        "over_two": 4403,
+        "percent_over_two": 0.074649
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1178616,
+        "one": 6,
+        "two": 134,
+        "three": 3,
+        "four_or_more": 889,
+        "peak": 74,
+        "over_two": 892,
+        "percent_over_two": 0.075616
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4714497,
+        "one": 34,
+        "two": 550,
+        "three": 8,
+        "four_or_more": 3503,
+        "peak": 88,
+        "over_two": 3511,
+        "percent_over_two": 0.074408
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 229,
+        "one": 1,
+        "two": 11,
+        "three": 0,
+        "four_or_more": 47,
+        "peak": 74,
+        "over_two": 47,
+        "percent_over_two": 16.319444
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 1061,
+        "one": 5,
+        "two": 6,
+        "three": 0,
+        "four_or_more": 80,
+        "peak": 88,
+        "over_two": 80,
+        "percent_over_two": 6.944444
+      },
+      "fine_failed_with_failed_root": 69,
+      "fine_failed_with_usable_root": 11,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 279138
+    },
+    "unique_d32": {
+      "lamp_samples": 48,
+      "lamps_over_two": 47,
+      "largest_single_sample_over_two": 44183,
+      "layers": 1287207,
+      "texels": {
+        "total": 5898240,
+        "zero": 5619969,
+        "one": 9607,
+        "two": 102253,
+        "three": 2064,
+        "four_or_more": 164347,
+        "peak": 78,
+        "over_two": 166411,
+        "percent_over_two": 2.821367
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1123906,
+        "one": 1895,
+        "two": 20476,
+        "three": 428,
+        "four_or_more": 32943,
+        "peak": 74,
+        "over_two": 33371,
+        "percent_over_two": 2.828895
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4496063,
+        "one": 7712,
+        "two": 81777,
+        "three": 1636,
+        "four_or_more": 131404,
+        "peak": 78,
+        "over_two": 133040,
+        "percent_over_two": 2.819485
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 165,
+        "one": 6,
+        "two": 8,
+        "three": 3,
+        "four_or_more": 106,
+        "peak": 74,
+        "over_two": 109,
+        "percent_over_two": 37.847222
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 842,
+        "one": 28,
+        "two": 19,
+        "three": 5,
+        "four_or_more": 258,
+        "peak": 78,
+        "over_two": 263,
+        "percent_over_two": 22.829861
+      },
+      "fine_failed_with_failed_root": 262,
+      "fine_failed_with_usable_root": 1,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 940113
+    },
+    "unique_unorm16": {
+      "lamp_samples": 48,
+      "lamps_over_two": 47,
+      "largest_single_sample_over_two": 44183,
+      "layers": 1286370,
+      "texels": {
+        "total": 5898240,
+        "zero": 5619969,
+        "one": 9631,
+        "two": 102230,
+        "three": 2102,
+        "four_or_more": 164308,
+        "peak": 78,
+        "over_two": 166410,
+        "percent_over_two": 2.82135
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1123906,
+        "one": 1900,
+        "two": 20472,
+        "three": 437,
+        "four_or_more": 32933,
+        "peak": 74,
+        "over_two": 33370,
+        "percent_over_two": 2.82881
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4496063,
+        "one": 7731,
+        "two": 81758,
+        "three": 1665,
+        "four_or_more": 131375,
+        "peak": 78,
+        "over_two": 133040,
+        "percent_over_two": 2.819485
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 165,
+        "one": 6,
+        "two": 8,
+        "three": 3,
+        "four_or_more": 106,
+        "peak": 74,
+        "over_two": 109,
+        "percent_over_two": 37.847222
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 842,
+        "one": 28,
+        "two": 19,
+        "three": 5,
+        "four_or_more": 258,
+        "peak": 78,
+        "over_two": 263,
+        "percent_over_two": 22.829861
+      },
+      "fine_failed_with_failed_root": 262,
+      "fine_failed_with_usable_root": 1,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 940113
+    },
+    "unique_object": {
+      "lamp_samples": 48,
+      "lamps_over_two": 11,
+      "largest_single_sample_over_two": 697,
+      "layers": 375173,
+      "texels": {
+        "total": 5898240,
+        "zero": 5619969,
+        "one": 183115,
+        "two": 93441,
+        "three": 1684,
+        "four_or_more": 31,
+        "peak": 4,
+        "over_two": 1715,
+        "percent_over_two": 0.029076
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1123906,
+        "one": 36722,
+        "two": 18678,
+        "three": 338,
+        "four_or_more": 4,
+        "peak": 4,
+        "over_two": 342,
+        "percent_over_two": 0.028992
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4496063,
+        "one": 146393,
+        "two": 74763,
+        "three": 1346,
+        "four_or_more": 27,
+        "peak": 4,
+        "over_two": 1373,
+        "percent_over_two": 0.029098
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 165,
+        "one": 69,
+        "two": 42,
+        "three": 10,
+        "four_or_more": 2,
+        "peak": 4,
+        "over_two": 12,
+        "percent_over_two": 4.166667
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 842,
+        "one": 187,
+        "two": 98,
+        "three": 21,
+        "four_or_more": 4,
+        "peak": 4,
+        "over_two": 25,
+        "percent_over_two": 2.170139
+      },
+      "fine_failed_with_failed_root": 18,
+      "fine_failed_with_usable_root": 7,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 72404
+    },
+    "split_max": {
+      "lamp_samples": 48,
+      "lamps_over_two": 48,
+      "largest_single_sample_over_two": 44488,
+      "layers": 1313555,
+      "texels": {
+        "total": 5898240,
+        "zero": 5618938,
+        "one": 9514,
+        "two": 102034,
+        "three": 1946,
+        "four_or_more": 165808,
+        "peak": 88,
+        "over_two": 167754,
+        "percent_over_two": 2.844137
+      },
+      "root_texels": {
+        "total": 1179648,
+        "zero": 1123700,
+        "one": 1880,
+        "two": 20431,
+        "three": 389,
+        "four_or_more": 33248,
+        "peak": 74,
+        "over_two": 33637,
+        "percent_over_two": 2.851444
+      },
+      "fine_texels": {
+        "total": 4718592,
+        "zero": 4495238,
+        "one": 7634,
+        "two": 81603,
+        "three": 1557,
+        "four_or_more": 132560,
+        "peak": 88,
+        "over_two": 134117,
+        "percent_over_two": 2.84231
+      },
+      "root_pages": {
+        "total": 288,
+        "zero": 165,
+        "one": 6,
+        "two": 7,
+        "three": 3,
+        "four_or_more": 107,
+        "peak": 74,
+        "over_two": 110,
+        "percent_over_two": 38.194444
+      },
+      "fine_pages": {
+        "total": 1152,
+        "zero": 839,
+        "one": 28,
+        "two": 18,
+        "three": 5,
+        "four_or_more": 262,
+        "peak": 88,
+        "over_two": 267,
+        "percent_over_two": 23.177083
+      },
+      "fine_failed_with_failed_root": 266,
+      "fine_failed_with_usable_root": 1,
+      "otherwise_in_capacity_texels_in_double_failed_pages": 955420
+    }
+  },
+  "opaque": {
+    "resolved": {
+      "fine_solid": 2108189,
+      "unreachable": 647525,
+      "unreachable_without_overflow_at_texel": 586747,
+      "max_over_two_per_lamp": 44183
+    },
+    "white_fallback": {
+      "fine_solid": 2109480,
+      "unreachable": 738208,
+      "unreachable_without_overflow_at_texel": 676944,
+      "max_over_two_per_lamp": 44185
+    },
+    "in_reach": {
+      "fine_solid": 1743204,
+      "unreachable": 440779,
+      "unreachable_without_overflow_at_texel": 398675,
+      "max_over_two_per_lamp": 43582
+    }
+  },
+  "resolved_capacity_curve": [
+    {
+      "limit": 2,
+      "texels": 166413,
+      "excess_layers": 740903,
+      "root_pages": 109,
+      "fine_pages": 263,
+      "double_failure": 262
+    },
+    {
+      "limit": 3,
+      "texels": 164471,
+      "excess_layers": 574490,
+      "root_pages": 106,
+      "fine_pages": 258,
+      "double_failure": 257
+    },
+    {
+      "limit": 4,
+      "texels": 84409,
+      "excess_layers": 410019,
+      "root_pages": 95,
+      "fine_pages": 232,
+      "double_failure": 219
+    },
+    {
+      "limit": 8,
+      "texels": 22198,
+      "excess_layers": 152931,
+      "root_pages": 47,
+      "fine_pages": 112,
+      "double_failure": 79
+    },
+    {
+      "limit": 16,
+      "texels": 6486,
+      "excess_layers": 43238,
+      "root_pages": 25,
+      "fine_pages": 41,
+      "double_failure": 32
+    },
+    {
+      "limit": 32,
+      "texels": 623,
+      "excess_layers": 6234,
+      "root_pages": 8,
+      "fine_pages": 21,
+      "double_failure": 16
+    },
+    {
+      "limit": 64,
+      "texels": 20,
+      "excess_layers": 197,
+      "root_pages": 1,
+      "fine_pages": 4,
+      "double_failure": 1
+    }
+  ],
+  "method": [
+    "Three M1SP/M1GM samples. For each, use schedule_demand.census to select the sixteen nearest eligible nearby point lamps. Repeated lamps count per sample. No projected spots or emitter self mesh.",
+    "Re-skin every recovered point caster. CPU two-sided triangle rasterization uses point.slang axes, 0.05 to 16 m axial clip, 8 subpixel bits at 128 square, half-open edges, one sample at each 64 square root and 128 square fine texel centre. Fine faces split into four 64 square pages.",
+    "Resolved uses mode 0 opaque, mode 2 mask at the material cutoff (at least 0.88 for classic), mode 1 blend only. Ignore blend alpha <=0.02 and treat >=0.98 zero-transmission cores as opaque. Use room.slang UV convention and bilinear repeat of recorded 64 square alpha at level 0. Only sheets strictly in front of the nearest reversed D32F blocker count.",
+    "Page bins classify the maximum at any texel. Double failure means both the fine page and its corresponding root exceed two, even at different texels. Rates include empty pages and texels.",
+    "Unreachable counts fine texels with written solid depth on double-failed pages. It counts distinct atlas locations per lamp sample, without filtering or assuming a receiver.",
+    "unique_d32 and unique_unorm16 count distinct stored depths instead of fragments on resolved rays. Coincidence does not prove duplicate geometry. Coalescing would still need to multiply transmission.",
+    "unique_object is an intentionally aggressive sensitivity test, counting each object only once per ray even if it supplies several physically distinct surfaces. It cannot replace per-layer transmission."
+  ],
+  "limits": [
+    "Recovered geometry only. Empty, partial, missing and budget-limited records prevent inference of live overflow. Missing blockers and missing sheets bias in opposite directions. No receiver weighting.",
+    "Resolved excludes unspecified alpha, placeholder body materials and missing blend or mask swatches. white_fallback inserts opaque body placeholders and unit texture alpha where a swatch is missing. blend_cores_as_sheets counts zero-transmission blend cores in the layer budget instead of depth.",
+    "in_reach also restricts hits to a sphere of 1.5 times the recorded radius. Other models use the complete virtual frustum. This does not reproduce the viewer draw list, page demand, materials or timing.",
+    "world_only and avatar_only build disjoint pools independently. Avatar includes rigged, attached, body and parented mesh records. split_max uses the larger per-texel pool count for capacity, not physical layer totals. This proxy does not classify moving world geometry."
+  ]
+}

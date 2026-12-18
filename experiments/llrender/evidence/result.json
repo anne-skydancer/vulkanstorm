@@ -13,6 +13,14 @@
     "python": "3.15.2"
   },
   "slang_sha256": "e51e82f2b012154519644aca20d7fd78bd2c4860500d3f8c48685e61981c7a61",
+  "verified_refactor": {
+    "point_sha256": "5d785db6066ef791a4462c14346e997d412bec82673f2d51079f5f51b51c104e",
+    "imports_sha256": {
+      "point_lookup.slang": "c6861e01faa7c34d1c86868fc49390d6ebd861ba43c02ae2eef36edae929c75a",
+      "shadow_math.slang": "1cff74c5b69412020690e813516e8cce4fa417c41c0e9da7b19af3612d08b962"
+    },
+    "scope": "Recompiled, reran and compared against the original build. Stage and output hashes identical. Original timings retained."
+  },
   "shader_abi": [
     [
       "vertices",

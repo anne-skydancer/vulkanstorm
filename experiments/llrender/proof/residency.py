@@ -17,9 +17,10 @@ class Page:
 
 # Signed one-based coordinates for (horizontal, vertical, axial).
 AXES = ((-3, -2, 1), (3, -2, -1), (1, 3, 2), (1, -3, -2), (1, -2, 3), (-1, -2, -3))
+DEFAULT_USEFUL_TEXELS = 128
 
 
-def overlaps(page, emitter, bounds, guard_texels=2, useful_texels=128):
+def overlaps(page, emitter, bounds, guard_texels=2, useful_texels=DEFAULT_USEFUL_TEXELS):
     require(0 <= page.face < 6 and 0 <= page.x < page.dim and 0 <= page.y < page.dim
             and guard_texels >= 0 and useful_texels > 0, "invalid page")
     center = [(a+b)*.5 for a, b in zip(emitter, emitter[3:])]
@@ -48,7 +49,7 @@ def overlaps(page, emitter, bounds, guard_texels=2, useful_texels=128):
     return True
 
 
-def invalidated(snapshot, publication, resident):
+def invalidated(snapshot, publication, resident, *, useful_texels=DEFAULT_USEFUL_TEXELS):
     reset, events = publication
     if reset:
         return set(resident)
@@ -58,14 +59,17 @@ def invalidated(snapshot, publication, resident):
     for page in resident:
         light = snapshot.items.get(page.light[0])
         if (not light or page.light != light.key or not light.lights or light.flags & PROJECTOR
-                or page.light in changed_lights or any(overlaps(page, light.emitter, b) for b in boxes)):
+                or page.light in changed_lights
+                or any(overlaps(page, light.emitter, b, useful_texels=useful_texels) for b in boxes)):
             dirty.add(page)
     return dirty
 
 
 class PageTable:
     """CPU admission model. Every issue supersedes older work, including after eviction."""
-    def __init__(self):
+    def __init__(self, *, useful_texels=DEFAULT_USEFUL_TEXELS):
+        require(useful_texels > 0, "invalid page width")
+        self.useful_texels = useful_texels
         self.serial = 0
         self.pending = {}
         self.ready = set()
@@ -89,7 +93,8 @@ class PageTable:
         return True
 
     def advance(self, snapshot, publication):
-        affected = invalidated(snapshot, publication, self.ready | self.pending.keys())
+        affected = invalidated(snapshot, publication, self.ready | self.pending.keys(),
+                               useful_texels=self.useful_texels)
         for page in affected:
             self.retire(page)
         return affected

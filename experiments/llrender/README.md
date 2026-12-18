@@ -44,6 +44,8 @@ For an offline edition, run `./experiments/llrender/proof/book.ps1` from the che
 
 ## What passed
 
+The [first fragment comparison](07-proof.md#cutout-shadow-pass) matched all 4,128,768 shadow-mask depth samples from three Firestorm 7.2.5 variants. The separate [virtual page tests](08-observations.md#sheet-capacity-on-recovered-room-geometry) preserve solid shadows when tint storage fills. Overloaded open rays can still lose tint. Coloured shadows remain experimental.
+
 On one RTX 5070 Ti, the GL test prepared 360 indexed draw records, rasterized 30 deliberately shuffled depth pages and evaluated 17,506 receiver queries. All 122,880 depth texels met the analytic tolerance. There were zero mismatched visibility results. Single indirect draws and multi-draw produced byte-identical commands, depth and query results across five processes. Vulkan executed the command generator. Its graphics stages were compiled and validated offline.
 
 Across 480 alternating pairs on the native graph path, batching reduced CPU submission time in **456**. The median paired saving in each process ranged from **33.55 to 34.60 µs**. GPU medians were close. This supports batching compatible draws and profiling frame-time tails in the viewer.

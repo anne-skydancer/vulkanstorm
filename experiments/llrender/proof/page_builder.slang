@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Targets are reserved exclusively for this update. No GPU readback in
 // the build path. Dirty pages are distinct in logical and physical space.
-static const uint width = 64;
+import shadow_math;
 struct Job {
     uint4 address; // logical key, depth layer, first tint layer, reserved
     uint4 stamp;   // owner, light revision, local caster revision, reserved
@@ -11,10 +11,6 @@ struct Job {
 // Four scalar words per entry, read as one uint4 by the resolve stage.
 [[vk::binding(2,0)]] RWStructuredBuffer<uint> tableOut;
 [[vk::binding(3,0)]] StructuredBuffer<Job> work;
-
-uint addressOf(uint2 xy, uint layer) {
-    return (layer*width+xy.y)*width+xy.x;
-}
 
 void stamp(uint key, uint3 revision) {
     tableOut[4*key+1] = revision.x;
@@ -48,7 +44,7 @@ void collect(float4 position : SV_Position, float3 tint : TEXCOORD0,
     uint index;
     InterlockedAdd(counts[addressOf(xy,dst.x)],1,index);
     if (index < 2)
-        layers[uint3(xy,dst.y+index)] = float4(tint,1.0 / (position.w * 16.0));
+        layers[uint3(xy,dst.y+index)] = float4(tint,1.0 / (position.w * f));
 }
 
 [shader("compute")]
@@ -58,11 +54,11 @@ void publish(uint3 group : SV_GroupID, uint thread : SV_GroupIndex) {
     // Separate scalar stores leave the count word exclusively atomic.
     if (thread == 0) stamp(job.address.x,job.stamp.xyz);
     uint value = 0;
-    for (uint i = thread; i < width*width; i += 128)
-        value = max(value,counts[job.address.y*width*width+i]);
+    for (uint i = thread; i < side*side; i += 128)
+        value = max(value,counts[job.address.y*side*side+i]);
     if (value > 0) {
-        // Count 3 is an explicit overflow sentinel even if only one
-        // texel overflowed. Never present its truncated stack as valid.
+        // Count 3 requests the exact counts at lookup. The count plane
+        // and solid depth stay live even when only one stack overflowed.
         uint word = job.address.y | (min(value,3u)<<8) | (job.address.z<<10);
         InterlockedMax(tableOut[4*job.address.x],word);
     }

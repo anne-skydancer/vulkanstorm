@@ -85,6 +85,8 @@ The [overlay trial](07-proof.md) lost part of a front surface at a submillimetre
 
 An overflow sets a flag, stores no partial answer and evaluates the complete eligible set for affected clusters. Expose peak, percentiles, rejected references, fallback pixels and bytes. For a starting example only, 2560×1440 with 32×32 tiles and 24 slices yields 86,400 cells. Eight-byte headers use 675 KiB. A mean of 24 four-byte references adds 7.91 MiB before scratch storage. Tune against measured density and group occupancy.
 
+For baseline comparisons verify the ordered contributor list and both shadowed spot assignments against [Firestorm 7.2.5](01-oracle.md). A cluster may over-include candidates for conservative culling. Its final contributors, ordering where observable and shadow recipients must agree with the reference. Do not copy the M1 adapter's cluster membership or atlas assignments into that expected result.
+
 The direct sum is conceptually `Σ eligible(i) × response(i) × attenuation(i) × visibility(i)`. Preserve reference operations whose order is nonlinear. Keep indirect probe light, AO, emission and sky outside per-point shadowing. Match each independently before combining. Avoid a change to the appearance of an unshadowed room when enabling the page allocator.
 
 ## Auxiliary views, final color and interaction

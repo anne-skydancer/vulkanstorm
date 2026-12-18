@@ -232,6 +232,30 @@ python -B "$proof/venue_seam.py" "$walk/packets/layouts.bin"
 python -B "$proof/venue_publication.py" $walk
 ```
 
+## Cutout shadow pass
+
+The [offscreen comparison](proof/shadow_mask_test.py) loads the unmodified fragment files from the exact Firestorm 7.2.5.81788 Git commit. It provides a version header, a single-image implementation of the generated classic lookup and the original fullbright permutation. The test vertex stage links Firestorm varyings by name and the [Slang fragment](proof/shadow_mask.slang) by location. Both see identical UVs, vertex colours, cutoff and depth. Only a D32F attachment is active. No viewer shaders are installed or edited.
+
+The fixture uses 256 × 64 RGBA8 inputs, every 8-bit alpha value, nearest and bilinear sampling, two depths, constant and interpolated opacity, seven cutoffs and values immediately below and at the observed 0.88 boundary. Recompile and run the reference three times first. Reject unstable output, trivial coverage or nonfinite depth. Require exact bytes for each candidate and require a one-code cutoff shift to produce a difference. All three [measured cases](evidence/shadow-mask.json) passed on the RTX 5070 Ti.
+
+| Fragment variant | Depth samples | Writes | Different | Changed by cutoff shift |
+|---|---:|---:|---:|---:|
+| PBR | 1,376,256 | 411,477 | 0 | 4,354 |
+| Classic | 1,376,256 | 15,473 | 0 | 372 |
+| Classic fullbright | 1,376,256 | 71,424 | 0 | 1,392 |
+
+The outputs distinguish three policies. PBR compares combined alpha to the supplied cutoff. Classic requires texture alpha at the cutoff and combined coverage at least 0.88. Fullbright retains the coverage threshold while ignoring vertex alpha. Applying the PBR result to the classic draws would change 397,290 samples. The result qualifies only this fragment-stage input domain. It leaves geometry, indexed texture selection, blend shadows, lighting, post and whole-frame comparison open.
+
+Run these checks at the checkout root. The mask test needs the pinned tag. The [room analysis](proof/room_overflow.py) uses a local C++17 compiler (`g++`) and NumPy. Without a folder it runs synthetic controls. With the private folder it checks the saved anonymous measurements. Neither command starts a viewer.
+
+```powershell
+python -B experiments/llrender/proof/shadow_mask_test.py
+python -B experiments/llrender/proof/sheet_geometry_test.py
+python -B experiments/llrender/proof/room_overflow.py reports/llrender/observations/20261218-183044-room
+```
+
+The baseline point proof now imports the shared projection and query layout. Its GLSL and SPIR-V stage hashes, command buffers, depth and visibility outputs and both camera sweeps reproduced the original hashes. The [run record](evidence/result.json) and [receiver record](evidence/receiver.json) retain the original timing series with separate source digests for the rerun.
+
 ## Future paired capture
 
 [parity.py](proof/parity.py) accepts two capture directories. Each contains `manifest.json` and tightly packed, straight-alpha, top-left RGBA8 `image.rgba`. Run `python -B proof/parity.py path/to/reference path/to/candidate` from the experiment directory. Exit 0 means exact agreement, 1 means invalid input and 2 means a valid pair has differing pixels. It reports changed pixel count, maximum per-channel code differences and the first coordinate. This is a strict deterministic smoke check. It cannot authenticate provenance or replace linear HDR, temporal, policy and interaction checks.

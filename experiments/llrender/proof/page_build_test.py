@@ -16,6 +16,7 @@ import numpy as np
 from page_build import ALL, FIRST, Writer, compile_stages
 from page_updates import Scheduler, demand, scene as slabs
 from residency import Page, overlaps
+from sheet_geometry import sheet_stream, transmission
 from transmission_test import REPO
 from vectors import BASIS, LAYERS, REV, SIDE, check
 
@@ -45,10 +46,9 @@ class Rect:
 
 
 def geometry(w, scene):
-    solid,tint = [],[]
-    for item in scene:
-        (tint if item.tint else solid).extend(item.mesh())
-    w.geometry(solid,tint)
+    # Each rectangle here denotes a distinct authored surface.
+    solid = [v for item in scene if not item.tint for v in item.mesh()]
+    w.geometry(solid,sheet_stream((key,item.mesh()) for key,item in enumerate(scene) if item.tint))
 
 
 def stamps():
@@ -131,7 +131,7 @@ def analytic(scene,k,subpixel_bits):
                 stack[i,sel,:3] = rect.tint
                 stack[i,sel,3] = axial[sel]/16
             count[hit] += 1
-    return .05*(16.-depth)/(15.95*depth),stack,min(3,int(count.max())),snapped
+    return .05*(16.-depth)/(15.95*depth),stack,count,snapped
 
 
 def canonical(pair):
@@ -148,10 +148,14 @@ def canonical(pair):
 
 def validate(w,scene,rev,keys=ALL):
     table,depth,layers = w.snapshot()
+    counters = w.counters() if w.ntint else None
     peak = mm = 0.
     codes = snapped = 0
     for k in keys:
-        d,s,count,changed = analytic(scene,k,w.subpixel_bits)
+        d,s,hits,changed = analytic(scene,k,w.subpixel_bits)
+        count = min(3,int(hits.max()))
+        if counters is not None:
+            np.testing.assert_array_equal(counters[LAYERS[k]],hits,err_msg=f'page {k} counts')
         snapped += changed
         header = table[k]
         encoded = int(header[0])
@@ -167,12 +171,16 @@ def validate(w,scene,rev,keys=ALL):
         slope = (d+.05/15.95)/abs(RAYS[k][2]) if KEYS[k].face<4 else 0.
         limit = 1e-7 + slope/(SIDE*KEYS[k].dim*(1<<w.subpixel_bits))
         check(np.all(error<=limit),'depth mismatch',k,float((error-limit).max()))
-        if count and count<3:
+        if count:
             check(encoded>>10==FIRST[k],'sheet address')
             raw = layers[FIRST[k]:FIRST[k]+2].astype(int)
             # Atomic order is arbitrary. Each layer retains its own depth.
             ref = np.rint(s*65535).astype(int)
-            codes = max(codes,int(np.max(abs(canonical(raw)-canonical(ref)))))
+            # The first two writes on an overloaded texel are unordered and
+            # unusable. Every complete stack on the same page still matters.
+            error = abs(canonical(raw)-canonical(ref))
+            error[:,hits>2] = 0
+            codes = max(codes,int(error.max()))
         check(codes<=1,'tile mismatch',k,codes)
     return peak,codes,snapped,mm
 
@@ -229,12 +237,75 @@ def receivers(w,layered,rev):
                 tilted_receivers_per_level=len(points),levels=2,blocker_gap_mm=5,grazing_flag=16)
 
 
+def overflow_scene():
+    # All four footprints share child 17 and root 28. From left to right
+    # the receiver sees a solid behind three sheets, open overflow, a
+    # complete pair and an unrelated solid in front of every sheet.
+    points = [(x,2.,8.) for x in (1.25,3.,4.75,6.5)]
+    solid = [Rect(6,x=.9375,y=1.5,w=.52),Rect(1,x=.8125,y=.25,w=.09)]
+    stack = [Rect(2,A,w=2),Rect(3,B,w=3),Rect(4,A,x=1.,y=1.,w=1.)]
+    return points,solid,stack
+
+
+def overflow_control(w,layered,rev):
+    points,solid,stack = overflow_scene()
+    d = w.dev
+    d.inputs(points)
+    observed = {}
+    for order in (stack,stack[::-1]):
+        geometry(w,solid+order)
+        w.submit(layered)
+        validate(w,solid+order,rev)
+        for root in (False,True):
+            required = rev.copy()
+            if root:
+                required[17] += 1
+            w.invalidation(required)
+            rgb,status = d.resolve()
+            np.testing.assert_allclose(rgb,[np.zeros(3),np.ones(3),np.multiply(A,B),np.zeros(3)],
+                                       rtol=0,atol=2e-5,err_msg='solid depth lost on overflow')
+            np.testing.assert_array_equal(status,np.array([0,32,0,0])+int(root))
+            observed['root' if root else 'fine'] = dict(
+                red=rgb[:,0].astype(float).round(6).tolist(),flags=status.tolist())
+    w.invalidation(rev)
+    # An opaque-only submission deliberately skips counter reset.
+    geometry(w,solid)
+    w.submit(layered)
+    rgb,status = d.resolve()
+    check(not status.any(),'opaque reuse read obsolete counters')
+    np.testing.assert_array_equal(rgb[:,0],[0,1,1,0])
+    return observed
+
+
+def flipped_control(w,layered,rev):
+    tint = transmission(alpha=.5,k=.5,colour=(.25,.5,1.))
+    pane,other = Rect(2,tint),Rect(3,B)
+    key = ('shade',1,'silk')
+    d = w.dev
+    d.inputs([(0,0,z) for z in (1,2.5,4)])
+    result = {}
+    for label,back,extra in [('flipped',key,[other]),('distinct',('shade',2,'silk'),[])]:
+        rows = sheet_stream([(key,pane.mesh()),*((i,r.mesh()) for i,r in enumerate(extra)),
+                             (back,reversed(pane.mesh()))])
+        w.geometry([],rows)
+        w.submit(layered)
+        rgb,status = d.resolve()
+        check(not status.any(),label,'excess layers')
+        product = np.multiply(tint,B if extra else tint)
+        np.testing.assert_allclose(rgb,[np.ones(3),tint if extra else product,product],rtol=0,atol=2e-5)
+        validate(w,[pane,other if extra else pane],rev)
+        result[label] = rgb[:,0].astype(float).round(6).tolist()
+    return result
+
+
 def controls(w,layered):
     d = w.dev
     rev = stamps()
     w.invalidation(rev)
     w.prepare(ALL,rev)
     report = dict(planes=receivers(w,layered,rev))
+    report['solid_overflow'] = overflow_control(w,layered,rev)
+    report['surface_identity'] = flipped_control(w,layered,rev)
     d.inputs([(0,0,z) for z in [1,3,4,6]])
     pane,curtain,wall = Rect(2,A),Rect(5,B),Rect(4)
     one = np.ones(3)
@@ -254,18 +325,18 @@ def controls(w,layered):
         validate(w,scene,rev)
         report[name] = rgb[:,0].astype(float).round(6).tolist()
     # Third sheet covers a fine texel and misses the coarser centres.
-    # An overflow on both levels must reach the explicit missing path.
+    # One overloaded tap may lose only 1/9 of this kernel's tint.
     d.inputs([(.046875,-.046875,6)])
-    for name,third,flag in [('fine_overflow',Rect(3,A,.0234375,-.0234375,.008,.008),1),
-                             ('both_overflow',Rect(3,A),2),('recovered',None,0)]:
+    for name,third,lost in [('fine_overflow',Rect(3,A,.0234375,-.0234375,.008,.008),1/9),
+                             ('both_overflow',Rect(3,A),1),('recovered',None,0)]:
         scene = [pane,curtain]+([third] if third else [])
         geometry(w,scene)
         w.submit(layered)
         rgb,status = d.resolve()
-        check(status[0]==flag,name,status)
-        np.testing.assert_allclose(rgb[0],one if flag==2 else np.multiply(A,B),rtol=0,atol=2e-5)
+        check(status[0]==(32 if lost else 0),name,status)
+        np.testing.assert_allclose(rgb[0],lost+(1-lost)*np.multiply(A,B),rtol=0,atol=2e-5)
         validate(w,scene,rev)
-        report[name] = int(status[0])
+        report[name] = dict(flag=int(status[0]),red=round(float(rgb[0,0]),6))
     # Half of the kernel at the page boundary is occluded. A shade
     # on either side of the leaf must produce the same attenuated edge
     # on the distant wall, even when only the open rays store a sheet.

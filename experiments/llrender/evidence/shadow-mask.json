@@ -1,0 +1,51 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "tag": "Firestorm_Release_7.2.5.81788",
+  "oracle": "4ac201fdc56127de27de34567286885f4e75d194",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "vertex_sha256": "f0a9a60cf61f8bb8e3958fac82741e9dee9a31e6b0e12506c47d48059d12076e",
+  "rgba8_sha256": "ec6f81dbd013bd74e187b0b207ea2962d309608cd3469fcc699c8dd8927d95fe",
+  "cases_sha256": "977aa9b685a2c173b0a17b24c9d5e4ed12e39bba29ded2b82ad3569211e329fc",
+  "cases_per_family": 84,
+  "pixels_per_family": 1376256,
+  "oracle_runs": 3,
+  "subjects": {
+    "pbr": {
+      "path": "indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaMaskF.glsl",
+      "source_sha256": "8430b4d2df9117f9a1c27dc13456a4d6d6b9ec5cba9ba584d45bcef629552f6b",
+      "adapted_sha256": "59e8dc22fd4276f5307fc719362efd491acf26fa553cd8c250b1062fc1622c56",
+      "d32f_sha256": "a1999b91dad2165daea42a982e8535a575242115871885f72c42c868ba805c44",
+      "writes": 411477,
+      "candidate_sha256": "a1999b91dad2165daea42a982e8535a575242115871885f72c42c868ba805c44",
+      "different": 0,
+      "perturbed_different": 4354,
+      "different_from_pbr": 0
+    },
+    "classic": {
+      "path": "indra/newview/app_settings/shaders/class1/deferred/shadowAlphaMaskF.glsl",
+      "source_sha256": "5e7700f1e56164d1dca11cb6a62e25a29047414c4ac0a82788cbcf9ea2091400",
+      "adapted_sha256": "214af4aa903e9cc25afa4e655239f5f1ccaeb770765a7dddbc47707da32afce6",
+      "d32f_sha256": "3c54494ffa160be709d8f34b17938aad63c4838cce4df9b9779e6a60adef26f7",
+      "writes": 15473,
+      "candidate_sha256": "3c54494ffa160be709d8f34b17938aad63c4838cce4df9b9779e6a60adef26f7",
+      "different": 0,
+      "perturbed_different": 372,
+      "different_from_pbr": 397290
+    },
+    "fullbright": {
+      "path": "indra/newview/app_settings/shaders/class1/deferred/shadowAlphaMaskF.glsl",
+      "source_sha256": "5e7700f1e56164d1dca11cb6a62e25a29047414c4ac0a82788cbcf9ea2091400",
+      "adapted_sha256": "4f2338cd6be6a69366159baf2626eb14ce5c5d362d0d37947f94cea7d9c7588d",
+      "d32f_sha256": "a9a6bbdbb484dca6470637a1c5b917c1d46b3e285eb7474d77c0b55fac5026b0",
+      "writes": 71424,
+      "candidate_sha256": "a9a6bbdbb484dca6470637a1c5b917c1d46b3e285eb7474d77c0b55fac5026b0",
+      "different": 0,
+      "perturbed_different": 1392,
+      "different_from_pbr": 386875
+    }
+  },
+  "scope": "Single-texture mask depth only. Synthetic vertex colour, varyings, cutoffs and UVs. No light selection, skinning, shading or transmission.",
+  "glsl_sha256": "e81bd6f032719b347fbc136a46bace44549f7cde871b78a4db7c6405b34b8d52",
+  "negative_control": "Candidate cutoff increased by 1/255, all other inputs fixed."
+}

@@ -165,7 +165,8 @@ def camera_sweep(job, report, shader):
     # Keep the performance workload and the fully resident control disjoint.
     record = dict(spdx=LICENCE, device=report['device'], gl=report['gl'],
                   pitches_deg=receiver.PITCHES, yaw_step_deg=receiver.YAWS.step, faces=6,
-                  point_sha256=report['slang_sha256'], weighted_sha256=digest(HERE/'weighted.slang'),
+                  point_sha256=report['slang_sha256'], imports_sha256=report['imports_sha256'],
+                  weighted_sha256=digest(HERE/'weighted.slang'),
                   weighted_shader=shader, depth_sha256=digest(job/'depth.bin'))
     for mode in ('resolve', 'weighted'):
         work = job/('receiver-'+mode)
@@ -251,7 +252,9 @@ def main():
                   model_tests=passed.testsRun, native_plan=native, device=device, gl=version,
                   tooling=dict(slangc=run('slangc','-version'),glslang=run('glslangValidator','--version').splitlines()[0],
                                spirv_val=run('spirv-val','--version').splitlines()[0],python=sys.version.split()[0]),
-                  slang_sha256=digest(HERE/'point.slang'), shader_abi=SCHEMA, stages=outputs,
+                  slang_sha256=digest(HERE/'point.slang'),
+                  imports_sha256={k:digest(HERE/k) for k in ('point_lookup.slang','shadow_math.slang')},
+                  shader_abi=SCHEMA, stages=outputs,
                   negative_abi_test='wrong signed baseVertex offset rejected',
                   gl_probe=result, vk_compute=dict(device=other,identical_bytes=int(length)),
                   buffers_sha256={k:digest(k+'.bin') for k in ('vertices','pages','layers','queries','commands','depth','hits')})

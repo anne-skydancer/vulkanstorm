@@ -1,29 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Independent virtual shadow page experiment. The page table and result
 // formats here are for this entry point only. Reuse the point probe's basis.
-#include "point.slang"
+#include "point_lookup.slang"
 
 // Page.x = depth layer [0..7], sheet count [8..9], first sheet layer [10..31].
 // The two pools allocate independently. One revision covers both. A count
-// of three signals overflow. Never consume a truncated stack. Store linear RGB
+// of three requests per-texel counts. Never consume a truncated stack. Store linear RGB
 // transmission and linear axial distance / f, in RGBA16 UNORM.
 [[vk::binding(6,0)]] Sampler2DArray<float4> sheets;
 #ifdef LOCAL_CASTER_REVISIONS
+// The writer retains these per physical depth slot until the last reader.
+[[vk::binding(0,0)]] StructuredBuffer<uint> hitCounts;
 // The producer publishes a page's stamp only with its completed data.
 // The receiver's independent requirements change as soon as a caster moves.
 [[vk::binding(7,0)]] StructuredBuffer<uint> requiredCaster;
 #endif
 
 uint sheetCount(uint word) { return (word >> 8) & 3; }
-bool usable(uint4 page, uint3 expected) {
-    uint count = sheetCount(page.x);
-    return count <= 2 && (page.x >> 10) + count <= 60
-        && valid(uint4(page.x & 255, page.yzw), expected);
+bool depthReady(uint4 page, uint3 expected) {
+    return expected.x != 0 && valid(uint4(page.x & 255, page.yzw), expected);
 }
 
 float3 through(uint layer, uint2 xy, float distanceToReceiver) {
     float4 sheet = sheets.Load(int4(xy, layer, 0));
     return sheet.a * f < distanceToReceiver ? sheet.rgb : float3(1);
+}
+
+static const uint tintUnavailable = 32;
+
+float3 tintAt(uint word, uint2 xy, float d, inout uint quality) {
+    uint count = sheetCount(word);
+#ifdef LOCAL_CASTER_REVISIONS
+    // Opaque-only jobs can reuse a slot without clearing its old counts.
+    if (count == 3)
+        count = hitCounts[addressOf(xy,word & 255)];
+#endif
+    if (count == 0) return float3(1);
+    uint first = word >> 10;
+    // Uploaded controls have no counter plane. An overflow there loses
+    // only tint, as does an invalid sheet range on an otherwise valid page.
+    if (count > 2 || first + count > 60) {
+        quality |= tintUnavailable;
+        return float3(1);
+    }
+    float3 value = through(first,xy,d);
+    if (count == 2) value *= through(first+1,xy,d);
+    return value;
 }
 
 float3 sampleRay(float3 ray, float radius, uint table, uint3 expected,
@@ -54,23 +76,19 @@ float3 sampleRay(float3 ray, float radius, uint table, uint3 expected,
     float width = side * 2;
     expected.z = requiredCaster[table + 4*face + xy.x/side + 2*(xy.y/side)];
 #endif
-    if (!usable(page, expected)) {
+    if (!depthReady(page, expected)) {
         page = pages[table + 24+face];
 #ifdef LOCAL_CASTER_REVISIONS
         width = side;
         expected.z = requiredCaster[table + 24+face];
 #endif
-        if (!usable(page, expected)) {
+        if (!depthReady(page, expected)) {
             quality |= 2;
             return float3(1); // explicit missing sample, never a parity pass
         }
         quality |= 1;
         xy >>= 1;
     }
-#endif
-#ifndef SPLIT_PAGES
-    uint physical = page.x & 255;
-    uint count = sheetCount(page.x);
 #endif
 #ifdef LOCAL_CASTER_REVISIONS
     float d = max(n, radius * h.z / length(ray) - 0.001);
@@ -83,17 +101,24 @@ float3 sampleRay(float3 ray, float radius, uint table, uint3 expected,
     xy %= side;
     float d = max(n, radius * h.z / length(ray) - 0.001);
 #endif
+    // Test the nearest opaque hit across the complete ray before reading
+    // any sheet. A blocked ray is exact even if every stack overflowed.
+    float z = depths.Load(int4(xy, page.x & 255, 0));
 #ifdef SPLIT_PAGES
-    return pageFactor(page,xy,d)*pageFactor(stationary,xy,d);
-#else
-    float z = depths.Load(int4(xy, physical, 0));
-    if (depthNumerator(d) / d < z) return float3(0);
-    if (count == 0) return float3(1);
-    uint first = page.x >> 10;
-    float3 transmission = through(first, xy, d);
-    if (count == 2) transmission *= through(first+1, xy, d);
-    return transmission;
+    z = max(z,depths.Load(int4(xy, stationary.x & 255, 0)));
 #endif
+    if (depthNumerator(d) / d < z) return float3(0);
+#ifdef SPLIT_PAGES
+    if (overlap(page.x,stationary.x)) {
+        quality |= tintUnavailable;
+        return float3(1);
+    }
+#endif
+    float3 value = tintAt(page.x,xy,d,quality);
+#ifdef SPLIT_PAGES
+    value *= tintAt(stationary.x,xy,d,quality);
+#endif
+    return value;
 }
 
 float3 resolveLight(Query q, uint table, out uint quality) {
@@ -141,6 +166,7 @@ void visibility(uint3 id : SV_DispatchThreadID) {
     results[id.x] = uint4(asuint(value), quality);
 }
 
+#ifndef LOCAL_CASTER_REVISIONS
 // In the pair fixture expected.w holds the influence radius as float bits.
 // position.w is incident intensity after cone and distance attenuation.
 // Out of range means no incident light. A missing page for an eligible
@@ -164,5 +190,11 @@ void litPair(uint3 id : SV_DispatchThreadID) {
     Query a = queries[2*id.x];
     Query b = queries[2*id.x+1];
     float3 value = lighting(a, 0, qa) + lighting(b, 30, qb);
-    results[id.x] = uint4(asuint(value), qa | (qb << 4));
+    // Preserve the original two low nibbles. Bits 8 and 9 report tint
+    // degradation independently, without aliasing a missing second light.
+    uint flags = (qa & 15) | ((qb & 15) << 4);
+    if ((qa & tintUnavailable) != 0) flags |= 256;
+    if ((qb & tintUnavailable) != 0) flags |= 512;
+    results[id.x] = uint4(asuint(value), flags);
 }
+#endif

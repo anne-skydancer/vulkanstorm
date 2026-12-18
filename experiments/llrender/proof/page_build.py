@@ -28,7 +28,7 @@ def compile_stages(tmp):
     stage('page_builder','collect','frag',[0,1])
     stage('page_builder','publish','comp',[0,2,3])
     stage('page_builder','publishOpaque','comp',[2,3])
-    stage('page_resolve','visibility','comp',[2,3,4,5,6,7])
+    stage('page_resolve','visibility','comp',[0,2,3,4,5,6,7])
     check('layout(early_fragment_tests)' in shaders['collect'],'late depth test')
     return shaders
 
@@ -65,6 +65,7 @@ class Writer:
         buf = (U*4)()
         fn('glCreateBuffers',None,I,P)(4,buf)
         counts,self.jobs,self.required,self.mesh = buf
+        self.counts = counts
         d.allocate(counts,30*SIDE*SIDE*4,None,0x88E8)
         for binding,name in [(0,counts),(3,self.jobs),(7,self.required)]:
             fn('glBindBufferBase',None,U,U,U)(0x90D2,binding,name)
@@ -198,3 +199,11 @@ class Writer:
         get(d.maps[1],0,0x1908,0x1403,tint.nbytes,tint.ctypes.data)
         self.check_gl('attachment readback')
         return pages,depth,tint
+
+    def counters(self,slots=30):
+        # Test-only readback. A depth-only submission may leave old values.
+        self.dev.barrier(0x0200)
+        values = np.empty((slots,SIDE,SIDE),np.uint32)
+        self.dev.read(self.counts,0,values.nbytes,values.ctypes.data)
+        self.check_gl('counter readback')
+        return values

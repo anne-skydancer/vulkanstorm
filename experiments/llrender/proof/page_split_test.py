@@ -11,7 +11,7 @@ import tempfile
 import numpy as np
 
 from page_build import Writer, compile_stages
-from page_build_test import A, dirty, frame, geometry, stamps, walk
+from page_build_test import A, B, Rect, dirty, frame, geometry, overflow_scene, stamps, walk
 from transmission_test import REPO, build
 from vectors import check
 
@@ -48,7 +48,49 @@ def frozen_hash(w):
     h = hashlib.sha256(table)
     h.update(depth[:len(KEYS)])
     h.update(rgba[:2*len(KEYS)])
+    h.update(w.counters(len(KEYS)))
     return h.digest()
+
+
+def overflow(w,layered):
+    d = w.dev
+    points,solid,stack = overflow_scene()
+    d.inputs(points)
+    base,rev = stamps()+100,stamps()
+    observed = {}
+    # Put all solids and one independent tint in the other partition.
+    # The nearer solid blocks sheets even when collection cannot see it.
+    other = solid+[Rect(1.5,B,w=2)]
+    for label,fixed,moving in [('fixed',stack,other),('moving',other,stack)]:
+        freeze(w,layered,base,fixed)
+        original = frozen_hash(w)
+        geometry(w,moving)
+        w.prepare(KEYS,rev,OVERLAY)
+        w.submit(layered)
+        for root in (False,True):
+            required = np.concatenate((rev,base))
+            if root:
+                required[17 if label=='moving' else 47] += 1
+            w.invalidation(required)
+            rgb,status = d.resolve()
+            np.testing.assert_array_equal(status,np.array([0,32,0,0])+int(root))
+            np.testing.assert_allclose(rgb,[np.zeros(3),B,np.multiply(A,B)*B,np.zeros(3)],
+                                       rtol=0,atol=2e-5,err_msg=label)
+            observed[label+('_root' if root else '_fine')] = dict(
+                red=rgb[:,0].astype(float).round(6).tolist(),flags=status.tolist())
+        check(frozen_hash(w)==original,'static counter plane changed')
+
+    # Force the last layer of the moving stack to alias the first fixed
+    # layer. Even malformed tint metadata must preserve both blockers.
+    w.invalidation(np.concatenate((rev,base)))
+    header = np.array([OVERLAY[17] | (3<<8) | ((2*STATIC[17]-1)<<10)],np.uint32)
+    update = d.ctx['fn']('glNamedBufferSubData',None,C.c_uint,C.c_ssize_t,C.c_ssize_t,C.c_void_p)
+    update(d.buffers[0],17*16,header.nbytes,header.ctypes.data)
+    rgb,status = d.resolve()
+    np.testing.assert_array_equal(rgb[:,0],[0,1,1,0])
+    np.testing.assert_array_equal(status,[0,32,32,0])
+    observed['alias_flags'] = status.tolist()
+    return observed
 
 
 def grid(d):
@@ -115,10 +157,11 @@ def trial(w,layered,combined,split):
         check(status[0]==flag,'invalid fallback',bad,status)
         np.testing.assert_allclose(rgb[0],np.ones(3) if flag==2 else A,atol=2e-5,rtol=0)
         statuses.append(int(status[0]))
+    controls = overflow(w,layered)
     w.check_gl('split')
     return dict(static_pages=len(KEYS),static_rewrites=0,overlay_updates=submitted,
                 walk_queries=25*193,grid_queries=len(baseline),exact_match=True,
-                stale_flags=statuses,combined_ms=combined_time,split_ms=split_time)
+                stale_flags=statuses,overflow=controls,combined_ms=combined_time,split_ms=split_time)
 
 
 def main():
@@ -130,7 +173,7 @@ def main():
     os.environ['TEMP'] = os.environ['TMP'] = str(scratch)
     with tempfile.TemporaryDirectory(dir=scratch) as work:
         src = compile_stages(Path(work))
-        shader = build(Path(work),'page_split.slang','visibility',[2,3,4,5,6,7])
+        shader = build(Path(work),'page_split.slang','visibility',[0,2,3,4,5,6,7])
         w = Writer(src)
         combined = w.dev.programs[0]
         split = w.dev.ctx['program']([(0x91B9,shader)])

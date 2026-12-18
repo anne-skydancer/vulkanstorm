@@ -10,7 +10,7 @@ import random
 from contracts import Pool
 from replay import AVATAR, CONTROL, ELIGIBLE, ENABLED, LIGHT, UNKNOWN, History, Item, Snapshot, require
 from residency import Page, PageTable, overlaps
-from vectors import plane
+from vectors import SIDE, plane
 
 OUTPUT = Path(__file__).resolve().parents[1] / 'evidence/page-updates.json'
 SEED = 81788
@@ -53,7 +53,7 @@ class Job:
 class Scheduler:
     def __init__(self, capacity):
         self.history = History(point_shadows=True)
-        self.table = PageTable()
+        self.table = PageTable(useful_texels=SIDE)
         self.pool = Pool(capacity)
         self.jobs = {}
         self.owner = {}
@@ -75,7 +75,7 @@ class Scheduler:
         require(source.lights and source.key == page.light,'invalid light')
         depth,tint = [],[]
         for slot,item in sorted(self.snap.items.items()):
-            if item.point_caster and overlaps(page,source.emitter,item.box):
+            if item.point_caster and overlaps(page,source.emitter,item.box,useful_texels=self.table.useful_texels):
                 (tint if slot == SHEET else depth).append(self.history.ticket(slot))
         front = min((self.snap.items[key[0]].box[0] for key,_ in depth),default=float('inf'))
         return Bundle(self.history.ticket(page.light[0]),tuple(depth),tuple(tint),front)
@@ -316,6 +316,24 @@ def lifecycle():
                 rejected=['old pose','mixed tint revision','unfenced allocation','late owner','duplicate'])
 
 
+def check_guard_width():
+    # +Z, left child. At z=1 the seam is x=0 and one texel spans 1/SIDE.
+    # A caster 1.5 texels past the seam lies inside the two-texel guard.
+    page = Page((100,1),4,2,0,0)
+    inside = (1.5/SIDE,.5,1.)*2
+    outside = (2.5/SIDE,.5,1.)*2
+    cache = Scheduler(2)
+    cache.advance(scene(1,pose=inside))
+    job = cache.issue(page,0)
+    require(job.bundle.opaque==(cache.history.ticket(1),),'guard caster omitted')
+    require(cache.finish(job,job,job),'guard publication')
+    require(cache.advance(scene(2,pose=outside))=={page},'old guard footprint retained')
+    pending = cache.issue(page,1)
+    require(not pending.bundle.opaque,'caster beyond guard included')
+    require(cache.advance(scene(3,pose=inside))=={page},'new guard footprint missed')
+    require(not cache.finish(pending,pending,pending),'stale guard job published')
+
+
 def check_census():
     cache = Scheduler(8)
     page = Page((100,1),0,2,1,1)
@@ -340,6 +358,7 @@ def check_census():
 
 
 def verify(record=False):
+    check_guard_width()
     check_census()
     cases = dict(held=walk(12,24,72,stationary=True),moving=walk(12,24,72),
                  late_pinning_control=walk(12,24,72,pin_roots=False),

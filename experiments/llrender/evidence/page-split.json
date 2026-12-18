@@ -3,7 +3,7 @@
   "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
   "gl": "4.6.0 NVIDIA 621.47",
   "scope": "One point source. Separate static and moving caster sets. GPU lookup only, median and p95 of 31 samples after five warmups at the same pose.",
-  "glsl_sha256": "6ac204890e829cc9a96bd87a0e3af8d0f4d3d528c59e5b740a7e8e4a3f428776",
+  "glsl_sha256": "bd341712cb166590e1edfc893c1305657526d697c10cfe87db845615f405884f",
   "core": {
     "static_pages": 10,
     "static_rewrites": 0,
@@ -18,13 +18,77 @@
       2,
       0
     ],
+    "overflow": {
+      "fixed_fine": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          0,
+          32,
+          0,
+          0
+        ]
+      },
+      "fixed_root": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          1,
+          33,
+          1,
+          1
+        ]
+      },
+      "moving_fine": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          0,
+          32,
+          0,
+          0
+        ]
+      },
+      "moving_root": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          1,
+          33,
+          1,
+          1
+        ]
+      },
+      "alias_flags": [
+        0,
+        32,
+        32,
+        0
+      ]
+    },
     "combined_ms": [
-      0.06368,
-      0.06501
+      0.06544,
+      0.06666
     ],
     "split_ms": [
-      0.07747,
-      0.0789
+      0.08384,
+      0.08533
     ]
   },
   "layered": {
@@ -41,13 +105,77 @@
       2,
       0
     ],
+    "overflow": {
+      "fixed_fine": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          0,
+          32,
+          0,
+          0
+        ]
+      },
+      "fixed_root": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          1,
+          33,
+          1,
+          1
+        ]
+      },
+      "moving_fine": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          0,
+          32,
+          0,
+          0
+        ]
+      },
+      "moving_root": {
+        "red": [
+          0.0,
+          0.2,
+          0.024,
+          0.0
+        ],
+        "flags": [
+          1,
+          33,
+          1,
+          1
+        ]
+      },
+      "alias_flags": [
+        0,
+        32,
+        32,
+        0
+      ]
+    },
     "combined_ms": [
-      0.06374,
-      0.06501
+      0.0657,
+      0.06731
     ],
     "split_ms": [
-      0.07718,
-      0.07931
+      0.08429,
+      0.08578
     ]
   }
 }
