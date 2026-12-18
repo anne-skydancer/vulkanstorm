@@ -44,7 +44,7 @@ def coverage():
     return result
 
 
-def sources():
+def sources(height=H):
     vert, base = fixture()
     util = (SHADERS/'shadowStochasticUtil.glsl').read_text(encoding='utf-8')
     path = (SHADERS/'deferredUtil.glsl').relative_to(REPO).as_posix()
@@ -90,7 +90,7 @@ void main() {
     result = vec4(shadow(p), shadow(vec3(3.99999,d.y,-4.)), shadow(vec3(4.00001,d.y,-4.)), beam);
 }
 """
-    return vert, (frag.replace('WIDTH', str(W)).replace('HEIGHT', str(H))
+    return vert, (frag.replace('WIDTH', str(W)).replace('HEIGHT', str(height))
                   .replace('PITCH', str(STEP)).replace('CENTER_Z', str(.0125-DIST)))
 
 
@@ -111,10 +111,11 @@ def blockers(n, side, planar, near, offset):
     return np.where(hit, FAR*(depth-near)/(depth*(FAR-near)), 1.)
 
 
-def run():
+def run(study=None, height=H):
+    """Optional seam studies receive the same GL renderer and its reusable readback."""
     ctx = runpy.run_path(str(REPO/'scripts/perf/gl_test_context.py'))
     fn, u, i, p, f = ctx['fn'], C.c_uint, C.c_int, C.c_void_p, C.c_float
-    vert, frag = sources()
+    vert, frag = sources(height)
     prog = ctx['program']([(0x8B31,vert), (0x8B30,frag)])
     ctx['use'](prog)
     location = fn('glGetUniformLocation', i, u, C.c_char_p)
@@ -134,7 +135,7 @@ def run():
     atlas, target, cookie = textures
     storage = fn('glTextureStorage2D', None, u,i,u,i,i)
     storage(atlas, 1, 0x8CAC, 2*SIDE, 2*SIDE)  # D32F
-    storage(target, 1, 0x8814, W, H)  # RGBA32F
+    storage(target, 1, 0x8814, W, height)  # RGBA32F
     storage(cookie, 9, 0x8058, 256, 256)
     white = np.ones(4, np.float32)
     for level in range(9):
@@ -150,11 +151,11 @@ def run():
     fn('glBindFramebuffer', None, u,u)(0x8D40,fb)
     fn('glCreateVertexArrays', None, i,p)(1,C.byref(vao))
     fn('glBindVertexArray', None, u)(vao)
-    fn('glViewport', None, i,i,i,i)(0,0,W,H)
+    fn('glViewport', None, i,i,i,i)(0,0,W,height)
     fn('glUniform2f', None, i,f,f)(loc('proj_shadow_light_size'), .0023, .0023)
     matrix('proj_mat', projection(DIST,FAR-.025))
     identity = np.eye(4,dtype=np.float32)
-    data = np.empty((H,W,4),np.float32)
+    data = np.empty((height,W,4),np.float32)
     z = np.ones((2*SIDE,2*SIDE),np.float32)
     axis = (np.arange(W) + .5 - W/2)*STEP
     # Pixel footprint inside the shared diffuse helper. The colour and alpha
@@ -184,20 +185,26 @@ def run():
         assert cone_error < 1e-5, cone_error
         errors.append(cone_error)
         if mode in ('empty','solid'):
+            if study is not None and mode=='solid' and min(n,k)==0:
+                return data  # The study checks the missing-face fallback.
             assert np.max(np.abs(data[:,:,:3]-float(mode=='empty'))) < 1e-5
-            return
+            return data if study is not None else None
         visibility = data[:,:,0]
         inside = abs(axis)<.25
         assert visibility[0,inside].max()<1e-5 and visibility[-1,inside].min()>.999, (mode,n,k)
         # Integrate coverage along Y to estimate the edge. Restrict results to
         # a lit swath within the cone, +-25 cm across the dominant-face seam.
-        centre = STEP*(np.sum(1.-visibility,axis=0,dtype=np.float64) - H/2)
+        centre = STEP*(np.sum(1.-visibility,axis=0,dtype=np.float64) - height/2)
         dx = (centre-(SLOPE*axis+offset))[inside]*1000.
+        if study is not None:
+            return dx,data
         jump = np.abs(data[:,:,1]-data[:,:,2])
         return dx, float(jump.max())
 
     render('empty',1024,256)
     render('solid',1024,256)
+    if study is not None:
+        return study(render,ctx,errors)
     rows = []
     for mode,n,k in [('cube',256,256), ('cube',512,256), ('cube',1024,256), ('cube',1024,512),
                      ('cube',1024,1024), ('planar',256,0), ('planar',1024,0)]:

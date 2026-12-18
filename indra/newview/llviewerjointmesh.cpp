@@ -56,6 +56,7 @@
 #include "llmatrix4a.h"
 #include "llperfstats.h"
 #include "render_extract/whole_avatar.h"
+#include "render_extract/schedule_trace.h"
 
 #if !LL_DARWIN && !LL_LINUX
 extern PFNGLWEIGHTPOINTERARBPROC glWeightPointerARB;
@@ -299,6 +300,8 @@ U32 LLViewerJointMesh::drawShape( F32 pixelArea, bool first_pass, bool is_dummy)
     // Both the classic skinned body and rigid eyes use an avatar-owned
     // mesh. Replay inside the joint's current transform and palette.
     const auto draw = [&] {
+        if (count && LLPipeline::sLocalShadowPass==LLPipeline::LOCAL_SHADOW_DYNAMIC)
+            render_extract::bodyDraw();
         const bool self = render_extract::wholeActive() && !LLPipeline::sRenderingHUDs &&
                           mMesh->getAvatar() && mMesh->getAvatar()->isSelf();
         render_extract::wholeDraw(self, [&] {

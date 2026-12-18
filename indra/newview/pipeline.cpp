@@ -112,6 +112,7 @@
 #include "render_extract/recorder.h"
 #include "render_extract/avatar_probe.h"
 #include "render_extract/whole_avatar.h"
+#include "render_extract/schedule_trace.h"
 #include "llspatialpartition.h"
 #include "llmutelist.h"
 #include "lltoolpie.h"
@@ -11974,7 +11975,20 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     }
 
 
-    if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
+    if (sLocalShadowPass != LOCAL_SHADOW_NONE && render_extract::completeShadows())
+    {
+        // Restrict only the geometry-pool dispatch. The attachment batches
+        // above and below need the original mask for cull, sort and draw.
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("separate body shadow casters");
+        pushRenderTypeMask();
+        if (sLocalShadowPass == LOCAL_SHADOW_DYNAMIC)
+            andRenderTypeMask(RENDER_TYPE_AVATAR, RENDER_TYPE_CONTROL_AV, END_RENDER_TYPES);
+        else
+            clearRenderTypeMask(RENDER_TYPE_AVATAR, RENDER_TYPE_CONTROL_AV, END_RENDER_TYPES);
+        renderGeomShadow(shadow_cam);
+        popRenderTypeMask();
+    }
+    else if (sLocalShadowPass != LOCAL_SHADOW_DYNAMIC)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow geom");
         renderGeomShadow(shadow_cam);

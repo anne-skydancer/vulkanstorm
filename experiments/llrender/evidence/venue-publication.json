@@ -1,0 +1,48 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "layouts_sha256": "caee7ab19f8539aac10c0a7b8d7ed28e04ea4ebdc910e84279d8adedca5328fa",
+  "displays": 3958,
+  "work": {
+    "lamp_displays": 590292,
+    "required_faces": 2431625,
+    "missing_faces": 52948,
+    "smaller_faces": 70696,
+    "groups_needing_work": 54087,
+    "point_groups_needing_work": 7005,
+    "wide_projector_groups_needing_work": 47082
+  },
+  "area": {
+    "as_submitted": {
+      "peak_texels_per_layer": 38391808,
+      "peak_blocks_64": 9373,
+      "displays_over_area": {
+        "2048": 3768,
+        "4096": 797,
+        "8192": 0
+      }
+    },
+    "all_roots": {
+      "peak_texels_per_layer": 5201920,
+      "peak_blocks_64": 1270,
+      "displays_over_area": {
+        "2048": 540,
+        "4096": 0,
+        "8192": 0
+      }
+    },
+    "all_at_finest_submitted": {
+      "peak_texels_per_layer": 43315200,
+      "peak_blocks_64": 10575,
+      "displays_over_area": {
+        "2048": 3821,
+        "4096": 993,
+        "8192": 0
+      }
+    }
+  },
+  "limits": [
+    "Submitted lamps only. The trace omits lamps with no submitted face. A common current revision is assumed only for estimating layout repair demand.",
+    "Repairs model new draws. No pixels are synthesized. Area counts include guards and exclude packing losses, other lamps, concurrent versions and additional layers.",
+    "Uniform 64-wide roots test coverage only. Matching face resolution cannot guarantee sufficient detail or continuity by itself."
+  ]
+}

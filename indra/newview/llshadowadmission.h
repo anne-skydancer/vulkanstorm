@@ -63,6 +63,8 @@ struct Budget
     // The full face budget applies to a solo walk. Put an independent
     // ceiling on the amplification of draw work in a crowded scene.
     Word casterDraws = 6*24; // one fully populated point-light cube must fit
+    // Exhaustive runs still enforce validity and atomic rollback.
+    bool complete = false;
 };
 
 // Back ends must call synchronously on one submission thread. A draw can
@@ -90,11 +92,11 @@ Stats execute(std::vector<Group>& work, Budget limit, Clock elapsed, Draw draw, 
             ++stats.lamps;
             stats.faces+=n;
             const float used=elapsed();
-            if (!g.valid || !std::isfinite(g.prediction) || g.prediction<0)
+            if (!g.valid || (!limit.complete && (!std::isfinite(g.prediction) || g.prediction<0)))
                 stats.invalid+=n;
-            else if (n>limit.faces-attempted || g.casters>limit.casterDraws-stats.draws)
+            else if (!limit.complete && (n>limit.faces-attempted || g.casters>limit.casterDraws-stats.draws))
                 stats.byCount+=n;
-            else if (!(used<limit.ms) || (attempted && used+g.prediction>limit.ms))
+            else if (!limit.complete && (!(used<limit.ms) || (attempted && used+g.prediction>limit.ms)))
                 stats.byTime+=n;
             else
             {

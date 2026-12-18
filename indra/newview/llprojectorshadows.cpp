@@ -1301,10 +1301,8 @@ namespace
     }
 }
 
-// The avatars a face draws, and the tile rectangle they cover (C3). The face draws at most A_max avatars, the nearest to the lamp (the
-// scheduler counts min(avatars, A_max) draws for it). The rectangle is the avatars' extents, grown by a margin for the lag of the
-// extents and the avatar's speed, projected through the tile's matrices; the whole tile when that is unknown, too large, or an avatar
-// is an impostor (its extents refresh only every 32-64 frames).
+// All intersecting casters on an exhaustive draw. The bounded paths retain
+// their A_max limit. Every occupied face covers its whole guarded tile.
 LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& rec, const glm::mat4& view, const glm::mat4& proj, const LLVector3& origin) const
 {
     FaceAvatars face;
@@ -1324,7 +1322,9 @@ LLProjectorShadows::FaceAvatars LLProjectorShadows::faceAvatars(const Record& re
         if (preferSelf && a.second->own!=b.second->own) return a.second->own;
         return a.first < b.first;
     });
-    for (size_t i = 0; i < in_light.size() && i < kAvatarDrawsMax; ++i)
+    const size_t count=render_extract::completeShadows() ? in_light.size() :
+                       std::min<size_t>(in_light.size(),kAvatarDrawsMax);
+    for (size_t i = 0; i < count; ++i)
     {
         const AvatarCaster& c = *in_light[i].second;
         face.avatars.push_back(c.avatar);
@@ -1364,6 +1364,7 @@ F32 LLProjectorShadows::drawAvatars(Record& rec, const FaceAvatars& face, const 
 
     std::vector<const LLVOAvatar*> face_avatars = face.avatars;
     LLPipeline::sLocalShadowAvatars = &face_avatars;
+    if (render_extract::completeShadows()) render_extract::casterVisits(U32(face_avatars.size()));
 
     {
         // the draw is limited to the footprint (C3): outside it L stays S's copy, which is what makes the next pass's copy exact
@@ -1695,6 +1696,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     frameLedger().begin(frame);
     auto& probe = render_extract::avatar;
     const bool scheduled = render_extract::scheduleEnabled();
+    const bool complete = render_extract::completeShadows();
     unsigned display=0;
     if (scheduled && probe.whole && !render_extract::wholeTrace(display)) probe.release();
     probe.start(frame);
@@ -2240,6 +2242,18 @@ void LLProjectorShadows::update(LLCamera& camera)
     llshadowadmission::Stats overlay;
     if (scheduled)
     {
+        // A dynamic group cannot be assembled on a missing or obsolete
+        // base. Finish every affected fixed layer before publishing any pose.
+        if (complete)
+        {
+            for (const auto& saved:overlay_faces)
+            {
+                auto& r=*saved.tile;
+                if (r.volumeValid && (!r.drawnFrame || !r.drawn.valid || r.pending || r.lowres ||
+                                      poseChanged(r.drawnPose,r.curPose)))
+                    renderTile(r,r.verdictCause,false);
+            }
+        }
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("current pose shadow groups");
         LL_PROFILE_GPU_ZONE("current pose shadow groups");
         render_extract::beginOverlay();
@@ -2291,7 +2305,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             g.requested|=bit;
             g.valid=g.valid && readable && r.volumeValid && r.drawn.valid && r.drawnFrame &&
                     !poseChanged(r.drawnPose,r.curPose);
-            g.casters+=std::min(r.avatarCount,kAvatarDrawsMax);
+            g.casters+=complete ? r.avatarCount : std::min(r.avatarCount,kAvatarDrawsMax);
             g.prediction+=r.lastAvatarMs>0.f ? std::max(.04f,r.lastAvatarMs) : .15f;
             const bool self=std::any_of(own_boxes.begin(),own_boxes.end(),
                 [&](const Aabb& b) { return intersects(r.volume,b); });
@@ -2307,7 +2321,9 @@ void LLProjectorShadows::update(LLCamera& camera)
                 if ((mask&(1u<<r.cell)) && r.placed) op(r);
             }
         };
-        overlay=llshadowadmission::execute(work,{},elapsed,[&](const auto& g) {
+        llshadowadmission::Budget budget;
+        budget.complete=complete;
+        overlay=llshadowadmission::execute(work,budget,elapsed,[&](const auto& g) {
             U32 completed=0;
             forEachFace(g.lamp,g.requested,[&](Record& r) {
                 renderLayer(r);
@@ -2377,6 +2393,14 @@ void LLProjectorShadows::update(LLCamera& camera)
                 if (lamps.count(r.lamp) && r.placed && r.drawn.valid && r.drawnFrame)
                     copyTile(mAtlasL,r.rect,probe.gpu.atlas,r.rect);
             }
+            // Recompute the entire placed neighbourhood of each overlapping
+            // lamp. This independently covers seam taps and departing faces.
+            if (complete)
+            {
+                overlap.clear();
+                for (const auto& [key,r]:mRecords)
+                    if (r.placed && lamps.count(r.lamp)) overlap.push_back(key);
+            }
             for (const auto key:overlap)
             {
                 auto& r=mRecords.at(key);
@@ -2403,7 +2427,8 @@ void LLProjectorShadows::update(LLCamera& camera)
                     drawAvatars(r,face,view,proj,g.origin,far_clip);
                     probe.replay=false;
                 }
-                if (!current) ++probe.header.refreshed;
+                // The fixed layer alone is correct for an empty, retired face.
+                if (!current && (!complete || !face.avatars.empty())) ++probe.header.refreshed;
             }
             return;
         }

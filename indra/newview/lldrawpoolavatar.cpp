@@ -53,6 +53,7 @@
 #include "llviewercontrol.h" // for gSavedSettings
 #include "llviewertexturelist.h"
 #include "render_extract/whole_avatar.h"
+#include "render_extract/schedule_trace.h"
 
 // <FS:Zi> Add avatar hitbox debug
 #include "llviewercontrol.h"
@@ -404,6 +405,8 @@ void LLDrawPoolAvatar::renderShadow(S32 pass)
 
     if (pass == SHADOW_PASS_AVATAR_OPAQUE)
     {
+        if (LLPipeline::sLocalShadowPass==LLPipeline::LOCAL_SHADOW_DYNAMIC)
+            render_extract::bodyDispatch();
         LLDrawPoolAvatar::sSkipTransparent = true;
         avatarp->renderSkinned();
         LLDrawPoolAvatar::sSkipTransparent = false;

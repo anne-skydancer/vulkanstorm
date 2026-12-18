@@ -1,0 +1,761 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "oracle": "Firestorm_Release_7.2.5.81788",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "layouts_sha256": "caee7ab19f8539aac10c0a7b8d7ed28e04ea4ebdc910e84279d8adedca5328fa",
+  "displays": 3958,
+  "adjacent_pairs": [
+    {
+      "coarse": 64,
+      "fine": 64,
+      "ratio": 1,
+      "spot": 2303299,
+      "point": 226609
+    },
+    {
+      "coarse": 64,
+      "fine": 128,
+      "ratio": 2,
+      "spot": 54559,
+      "point": 24174
+    },
+    {
+      "coarse": 64,
+      "fine": 256,
+      "ratio": 4,
+      "spot": 14318,
+      "point": 10513
+    },
+    {
+      "coarse": 64,
+      "fine": 512,
+      "ratio": 8,
+      "spot": 6898,
+      "point": 0
+    },
+    {
+      "coarse": 64,
+      "fine": 1024,
+      "ratio": 16,
+      "spot": 20,
+      "point": 0
+    },
+    {
+      "coarse": 128,
+      "fine": 128,
+      "ratio": 1,
+      "spot": 440214,
+      "point": 216924
+    },
+    {
+      "coarse": 128,
+      "fine": 256,
+      "ratio": 2,
+      "spot": 29507,
+      "point": 208
+    },
+    {
+      "coarse": 128,
+      "fine": 512,
+      "ratio": 4,
+      "spot": 5362,
+      "point": 0
+    },
+    {
+      "coarse": 128,
+      "fine": 1024,
+      "ratio": 8,
+      "spot": 1444,
+      "point": 0
+    },
+    {
+      "coarse": 256,
+      "fine": 256,
+      "ratio": 1,
+      "spot": 126815,
+      "point": 95735
+    },
+    {
+      "coarse": 256,
+      "fine": 512,
+      "ratio": 2,
+      "spot": 4105,
+      "point": 0
+    },
+    {
+      "coarse": 256,
+      "fine": 1024,
+      "ratio": 4,
+      "spot": 494,
+      "point": 0
+    },
+    {
+      "coarse": 512,
+      "fine": 512,
+      "ratio": 1,
+      "spot": 81260,
+      "point": 0
+    },
+    {
+      "coarse": 512,
+      "fine": 1024,
+      "ratio": 2,
+      "spot": 495,
+      "point": 0
+    },
+    {
+      "coarse": 1024,
+      "fine": 1024,
+      "ratio": 1,
+      "spot": 9875,
+      "point": 0
+    }
+  ],
+  "controls": [
+    {
+      "front": 256,
+      "side": 256,
+      "seam_visibility": [
+        0.0,
+        0.0
+      ],
+      "peak_wall_cone_weighted_leak": 0.0
+    },
+    {
+      "front": 0,
+      "side": 256,
+      "seam_visibility": [
+        1.0,
+        0.0
+      ],
+      "peak_wall_cone_weighted_leak": 0.4309451
+    },
+    {
+      "front": 256,
+      "side": 0,
+      "seam_visibility": [
+        0.0,
+        1.0
+      ],
+      "peak_wall_cone_weighted_leak": 0.0660873
+    },
+    {
+      "front": 256,
+      "side": 256,
+      "seam_visibility": [
+        0.0,
+        0.0
+      ],
+      "peak_wall_cone_weighted_leak": 0.0
+    }
+  ],
+  "comparisons": [
+    {
+      "ratio": 2,
+      "ordered_pairs": 8,
+      "median_jump_range": [
+        0.2212552,
+        0.2719455
+      ],
+      "median_jump_above_both_equal_controls": 8,
+      "rms_between_equal_controls": 8
+    },
+    {
+      "ratio": 4,
+      "ordered_pairs": 6,
+      "median_jump_range": [
+        0.3604434,
+        0.387068
+      ],
+      "median_jump_above_both_equal_controls": 6,
+      "rms_between_equal_controls": 6
+    },
+    {
+      "ratio": 8,
+      "ordered_pairs": 4,
+      "median_jump_range": [
+        0.4467118,
+        0.4476583
+      ],
+      "median_jump_above_both_equal_controls": 4,
+      "rms_between_equal_controls": 4
+    },
+    {
+      "ratio": 16,
+      "ordered_pairs": 2,
+      "median_jump_range": [
+        0.4791825,
+        0.4791901
+      ],
+      "median_jump_above_both_equal_controls": 2,
+      "rms_between_equal_controls": 2
+    }
+  ],
+  "offsets_mm": [
+    -15,
+    -11,
+    -7,
+    -3,
+    1,
+    5,
+    9,
+    13,
+    17
+  ],
+  "guard": 16,
+  "slope": 0.31,
+  "wall_height_px": 2048,
+  "step_m": 0.001,
+  "emitter_m": 0.0023,
+  "square_projector_fov": 1.65,
+  "wall_distance_m": 4,
+  "blocker_distance_m": 2,
+  "probe_separation_m": 2e-05,
+  "cone_at_probes": [
+    0.06629197723458138,
+    0.06628394374623481
+  ],
+  "cone_control_max_error": 5.241111225573469e-07,
+  "measurements": [
+    {
+      "front": 64,
+      "side": 64,
+      "ratio": 1,
+      "edge_rms_mm": 33.78379,
+      "integrated_seam_mm": [
+        0.008821,
+        9.5834268,
+        15.9661466
+      ],
+      "visibility_jump": [
+        0.0046549,
+        0.0276131,
+        0.0425098
+      ],
+      "cone_weighted_jump": [
+        0.0003166,
+        0.0018266,
+        0.0028115
+      ]
+    },
+    {
+      "front": 64,
+      "side": 128,
+      "ratio": 2,
+      "edge_rms_mm": 24.54948,
+      "integrated_seam_mm": [
+        10.7321326,
+        10.764187,
+        10.764187
+      ],
+      "visibility_jump": [
+        0.2719455,
+        0.2719595,
+        0.2719595
+      ],
+      "cone_weighted_jump": [
+        0.0180202,
+        0.0180291,
+        0.0180291
+      ]
+    },
+    {
+      "front": 64,
+      "side": 256,
+      "ratio": 4,
+      "edge_rms_mm": 23.5336,
+      "integrated_seam_mm": [
+        2.3909175,
+        13.7800253,
+        13.7828137
+      ],
+      "visibility_jump": [
+        0.387068,
+        0.4028982,
+        0.4029106
+      ],
+      "cone_weighted_jump": [
+        0.0256515,
+        0.0267059,
+        0.02671
+      ]
+    },
+    {
+      "front": 64,
+      "side": 512,
+      "ratio": 8,
+      "edge_rms_mm": 23.33123,
+      "integrated_seam_mm": [
+        1.1365651,
+        8.1164898,
+        8.4059635
+      ],
+      "visibility_jump": [
+        0.4467118,
+        0.4532055,
+        0.455255
+      ],
+      "cone_weighted_jump": [
+        0.0296054,
+        0.0300407,
+        0.0301798
+      ]
+    },
+    {
+      "front": 64,
+      "side": 1024,
+      "ratio": 16,
+      "edge_rms_mm": 23.29011,
+      "integrated_seam_mm": [
+        3.9413062,
+        7.546731,
+        7.621116
+      ],
+      "visibility_jump": [
+        0.4791901,
+        0.4856513,
+        0.4868155
+      ],
+      "cone_weighted_jump": [
+        0.0317598,
+        0.03219,
+        0.032264
+      ]
+    },
+    {
+      "front": 128,
+      "side": 64,
+      "ratio": 2,
+      "edge_rms_mm": 25.6223,
+      "integrated_seam_mm": [
+        5.4327714,
+        10.7726235,
+        10.7726235
+      ],
+      "visibility_jump": [
+        0.2655493,
+        0.2719749,
+        0.2719749
+      ],
+      "cone_weighted_jump": [
+        0.0176075,
+        0.0180352,
+        0.0180352
+      ]
+    },
+    {
+      "front": 128,
+      "side": 128,
+      "ratio": 1,
+      "edge_rms_mm": 10.85516,
+      "integrated_seam_mm": [
+        0.008532,
+        0.0085776,
+        0.0085776
+      ],
+      "visibility_jump": [
+        0.0042695,
+        0.0042706,
+        0.0042706
+      ],
+      "cone_weighted_jump": [
+        0.0002831,
+        0.000291,
+        0.000291
+      ]
+    },
+    {
+      "front": 128,
+      "side": 256,
+      "ratio": 2,
+      "edge_rms_mm": 8.30589,
+      "integrated_seam_mm": [
+        3.1358615,
+        12.6328509,
+        12.6328509
+      ],
+      "visibility_jump": [
+        0.2212573,
+        0.2490466,
+        0.2490466
+      ],
+      "cone_weighted_jump": [
+        0.0146682,
+        0.0165104,
+        0.0165104
+      ]
+    },
+    {
+      "front": 128,
+      "side": 512,
+      "ratio": 4,
+      "edge_rms_mm": 7.71388,
+      "integrated_seam_mm": [
+        4.3301565,
+        11.0170632,
+        11.4446455
+      ],
+      "visibility_jump": [
+        0.3604434,
+        0.4181534,
+        0.4249147
+      ],
+      "cone_weighted_jump": [
+        0.0238947,
+        0.0277204,
+        0.0281685
+      ]
+    },
+    {
+      "front": 128,
+      "side": 1024,
+      "ratio": 8,
+      "edge_rms_mm": 7.5886,
+      "integrated_seam_mm": [
+        3.3627337,
+        10.9886272,
+        11.4117597
+      ],
+      "visibility_jump": [
+        0.4476583,
+        0.4964931,
+        0.5017592
+      ],
+      "cone_weighted_jump": [
+        0.0296762,
+        0.0329104,
+        0.0332627
+      ]
+    },
+    {
+      "front": 256,
+      "side": 64,
+      "ratio": 4,
+      "edge_rms_mm": 24.70083,
+      "integrated_seam_mm": [
+        2.3951242,
+        9.2252956,
+        13.7746629
+      ],
+      "visibility_jump": [
+        0.387068,
+        0.3965699,
+        0.4028676
+      ],
+      "cone_weighted_jump": [
+        0.0256601,
+        0.0262878,
+        0.0267035
+      ]
+    },
+    {
+      "front": 256,
+      "side": 128,
+      "ratio": 2,
+      "edge_rms_mm": 8.45357,
+      "integrated_seam_mm": [
+        3.1443742,
+        12.6294047,
+        12.6375955
+      ],
+      "visibility_jump": [
+        0.2212552,
+        0.2490108,
+        0.2490285
+      ],
+      "cone_weighted_jump": [
+        0.0146731,
+        0.0165096,
+        0.016514
+      ]
+    },
+    {
+      "front": 256,
+      "side": 256,
+      "ratio": 1,
+      "edge_rms_mm": 4.75566,
+      "integrated_seam_mm": [
+        0.0082915,
+        0.0169833,
+        0.0178329
+      ],
+      "visibility_jump": [
+        0.0041661,
+        0.0056453,
+        0.0065313
+      ],
+      "cone_weighted_jump": [
+        0.0002762,
+        0.0003774,
+        0.000433
+      ]
+    },
+    {
+      "front": 256,
+      "side": 512,
+      "ratio": 2,
+      "edge_rms_mm": 3.62385,
+      "integrated_seam_mm": [
+        2.288503,
+        10.4753533,
+        13.3780335
+      ],
+      "visibility_jump": [
+        0.2375141,
+        0.3380874,
+        0.3915203
+      ],
+      "cone_weighted_jump": [
+        0.015746,
+        0.0224083,
+        0.0259474
+      ]
+    },
+    {
+      "front": 256,
+      "side": 1024,
+      "ratio": 4,
+      "edge_rms_mm": 3.34892,
+      "integrated_seam_mm": [
+        2.2984992,
+        8.4648431,
+        9.8679633
+      ],
+      "visibility_jump": [
+        0.3780816,
+        0.4407755,
+        0.4513786
+      ],
+      "cone_weighted_jump": [
+        0.0250639,
+        0.0292154,
+        0.029915
+      ]
+    },
+    {
+      "front": 512,
+      "side": 64,
+      "ratio": 8,
+      "edge_rms_mm": 24.53432,
+      "integrated_seam_mm": [
+        1.1407225,
+        8.4163013,
+        8.4173606
+      ],
+      "visibility_jump": [
+        0.4467381,
+        0.4532052,
+        0.4552468
+      ],
+      "cone_weighted_jump": [
+        0.0296115,
+        0.0300434,
+        0.0301755
+      ]
+    },
+    {
+      "front": 512,
+      "side": 128,
+      "ratio": 4,
+      "edge_rms_mm": 7.95391,
+      "integrated_seam_mm": [
+        4.335332,
+        11.0125031,
+        11.4403222
+      ],
+      "visibility_jump": [
+        0.3604628,
+        0.4181321,
+        0.4248897
+      ],
+      "cone_weighted_jump": [
+        0.0239007,
+        0.0277185,
+        0.0281633
+      ]
+    },
+    {
+      "front": 512,
+      "side": 256,
+      "ratio": 2,
+      "edge_rms_mm": 3.79711,
+      "integrated_seam_mm": [
+        2.2845998,
+        10.4783032,
+        13.3863599
+      ],
+      "visibility_jump": [
+        0.2375171,
+        0.338185,
+        0.3916779
+      ],
+      "cone_weighted_jump": [
+        0.0157509,
+        0.0224237,
+        0.0259692
+      ]
+    },
+    {
+      "front": 512,
+      "side": 512,
+      "ratio": 1,
+      "edge_rms_mm": 2.22128,
+      "integrated_seam_mm": [
+        0.0044995,
+        0.0119232,
+        0.0119417
+      ],
+      "visibility_jump": [
+        0.000212,
+        0.0004177,
+        0.0004224
+      ],
+      "cone_weighted_jump": [
+        1.98e-05,
+        3.16e-05,
+        3.17e-05
+      ]
+    },
+    {
+      "front": 512,
+      "side": 1024,
+      "ratio": 2,
+      "edge_rms_mm": 1.73696,
+      "integrated_seam_mm": [
+        0.8216344,
+        3.5386732,
+        3.5402929
+      ],
+      "visibility_jump": [
+        0.2312263,
+        0.2480846,
+        0.248246
+      ],
+      "cone_weighted_jump": [
+        0.0153212,
+        0.0164439,
+        0.0164578
+      ]
+    },
+    {
+      "front": 1024,
+      "side": 64,
+      "ratio": 16,
+      "edge_rms_mm": 24.49651,
+      "integrated_seam_mm": [
+        3.9318681,
+        8.2478445,
+        8.6629794
+      ],
+      "visibility_jump": [
+        0.4791825,
+        0.4910751,
+        0.4938909
+      ],
+      "cone_weighted_jump": [
+        0.0317621,
+        0.0325536,
+        0.032737
+      ]
+    },
+    {
+      "front": 1024,
+      "side": 128,
+      "ratio": 8,
+      "edge_rms_mm": 7.83652,
+      "integrated_seam_mm": [
+        3.3540816,
+        10.9870582,
+        11.4033367
+      ],
+      "visibility_jump": [
+        0.4476316,
+        0.4965325,
+        0.5017344
+      ],
+      "cone_weighted_jump": [
+        0.0296707,
+        0.0329153,
+        0.0332569
+      ]
+    },
+    {
+      "front": 1024,
+      "side": 256,
+      "ratio": 4,
+      "edge_rms_mm": 3.54463,
+      "integrated_seam_mm": [
+        2.2827762,
+        8.4711241,
+        9.884084
+      ],
+      "visibility_jump": [
+        0.3779089,
+        0.440863,
+        0.4515743
+      ],
+      "cone_weighted_jump": [
+        0.0250491,
+        0.0292266,
+        0.0299399
+      ]
+    },
+    {
+      "front": 1024,
+      "side": 512,
+      "ratio": 2,
+      "edge_rms_mm": 1.75512,
+      "integrated_seam_mm": [
+        0.8059382,
+        3.5416648,
+        3.5558351
+      ],
+      "visibility_jump": [
+        0.2312078,
+        0.2481082,
+        0.2483073
+      ],
+      "cone_weighted_jump": [
+        0.0153245,
+        0.0164493,
+        0.0164657
+      ]
+    },
+    {
+      "front": 1024,
+      "side": 1024,
+      "ratio": 1,
+      "edge_rms_mm": 1.07861,
+      "integrated_seam_mm": [
+        0.0046902,
+        0.0121866,
+        0.0121957
+      ],
+      "visibility_jump": [
+        0.000438,
+        0.0008331,
+        0.0008339
+      ],
+      "cone_weighted_jump": [
+        3.46e-05,
+        5.98e-05,
+        5.99e-05
+      ]
+    }
+  ],
+  "method": [
+    "Each same-lamp adjacent face pair counts once per display. Opposite faces are excluded. Test both orders and each equal-size control on a synthetic front/right seam.",
+    "Triples are median, p95 and maximum across nine blocker offsets. Jump is the largest absolute difference across paired wall receivers with identical filter rotation.",
+    "Comparisons count ordered size pairs, unweighted by frequency. The taller fixture wall avoids truncating coarse transitions and changes the sampled screen-space rotation sequence.",
+    "Integrated seam uses the maximum absolute difference in Y-integrated edge position across rotations. Edge RMS is relative to the analytic half-plane over the central 500 mm of wall.",
+    "Cone-weighted jumps multiply each visibility by its own linear white projector weight. The projection formula is checked against the actual helper across every wall pixel.",
+    "Solid controls start fully blocked, drop the front and then side tile, and restore both. Peak leak is measured across the wall, including the emitting cone interior."
+  ],
+  "limits": [
+    "Size pairs come from recorded layouts. Geometry, cookie, orientation, blocker and missing tiles are controlled inputs. No in-world pixel attribution or claim of missing illuminated faces.",
+    "The cone factor applies only to the fixture projector. Point lights have no projector cone. No material response, transmission, contact occluder, normal offset, range attenuation or tone mapping.",
+    "OpenGL 4.6 core fixture on Windows. The viewer cube filter is an extension beyond the Firestorm projection helpers."
+  ]
+}

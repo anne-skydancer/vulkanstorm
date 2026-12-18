@@ -1,0 +1,819 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "whole_sha256": "acb6cb7b9cd84cd2e1a415ab3c10bb697a68a76ff612df8105bfc2bc754e6b25",
+  "terminal": {
+    "repeated_viewer_frame": true,
+    "same_camera": true,
+    "same_layout": true,
+    "same_coverage": true,
+    "forward_unequal": 138096,
+    "updated": false,
+    "paired": false
+  },
+  "first_visible_ms": 35668.97,
+  "peak_dynamic_faces": 742,
+  "whole": {
+    "stable_triplets": 2847,
+    "reversals": 7,
+    "held_triplets": 306,
+    "held_reversals": 0,
+    "slow_triplets": 787,
+    "slow_reversals": 0,
+    "residual_at_cut": 0,
+    "lamp_at_cut": 6,
+    "changes": [
+      {
+        "display": 1470,
+        "elapsed_ms": 265921.47,
+        "post": [
+          0.044120317715516784,
+          0.034077380395207704,
+          0.07217838821264799
+        ],
+        "compared_lamps": [
+          0.03857649502684894,
+          0.02860826160098481,
+          0.06678082348355244
+        ],
+        "measured": [
+          26,
+          27,
+          30
+        ],
+        "post_excursion": 0.01004293732030908,
+        "lamp_excursion": 0.009968233425864132,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.023336,
+        "opaque_counts": [
+          133178,
+          132310,
+          124673
+        ]
+      },
+      {
+        "display": 1496,
+        "elapsed_ms": 271070.546,
+        "post": [
+          0.032340966915200255,
+          0.02103357053771306,
+          0.040245008646465324
+        ],
+        "compared_lamps": [
+          0.027397493067418736,
+          0.016489568742765148,
+          0.03568195495796476
+        ],
+        "measured": [
+          24,
+          23,
+          27
+        ],
+        "post_excursion": 0.011307396377487195,
+        "lamp_excursion": 0.010907924324653588,
+        "residual_excursion": 1.9051893552654575e-05,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.039987,
+        "opaque_counts": [
+          134146,
+          133064,
+          133060
+        ]
+      },
+      {
+        "display": 1502,
+        "elapsed_ms": 272227.787,
+        "post": [
+          0.039616337634992255,
+          0.02644818576942739,
+          0.037102412695726325
+        ],
+        "compared_lamps": [
+          0.035061517073472305,
+          0.021841397022688166,
+          0.03242029101970252
+        ],
+        "measured": [
+          27,
+          28,
+          27
+        ],
+        "post_excursion": 0.010654226926298936,
+        "lamp_excursion": 0.010578893997014355,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.367573,
+        "opaque_counts": [
+          135589,
+          135662,
+          136564
+        ]
+      },
+      {
+        "display": 3363,
+        "elapsed_ms": 542427.362,
+        "post": [
+          0.07639525478460285,
+          0.06316010091925972,
+          0.0783952158117292
+        ],
+        "compared_lamps": [
+          0.06941987707567784,
+          0.056616598160910095,
+          0.0719663740430772
+        ],
+        "measured": [
+          43,
+          37,
+          35
+        ],
+        "post_excursion": 0.01323515386534313,
+        "lamp_excursion": 0.012803278914767749,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.295631,
+        "opaque_counts": [
+          126663,
+          121901,
+          123062
+        ]
+      },
+      {
+        "display": 3471,
+        "elapsed_ms": 560200.622,
+        "post": [
+          0.13482106229732577,
+          0.15004540350730844,
+          0.13014134038073688
+        ],
+        "compared_lamps": [
+          0.12780026542549733,
+          0.1428635930907674,
+          0.12320922537020064
+        ],
+        "measured": [
+          24,
+          23,
+          23
+        ],
+        "post_excursion": 0.015224341209982672,
+        "lamp_excursion": 0.015063327665270076,
+        "residual_excursion": 0.000161013544712596,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.09975,
+        "opaque_counts": [
+          123815,
+          126605,
+          131371
+        ]
+      },
+      {
+        "display": 3535,
+        "elapsed_ms": 572135.004,
+        "post": [
+          0.029309850702577973,
+          0.006745329472689534,
+          0.0192768288801905
+        ],
+        "compared_lamps": [
+          0.027245570488684968,
+          0.004741337717612085,
+          0.01724478767733458
+        ],
+        "measured": [
+          20,
+          18,
+          17
+        ],
+        "post_excursion": 0.012531499407500965,
+        "lamp_excursion": 0.012503449959722492,
+        "residual_excursion": 2.8049447778472764e-05,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.329246,
+        "opaque_counts": [
+          132539,
+          125022,
+          117894
+        ]
+      },
+      {
+        "display": 3639,
+        "elapsed_ms": 591356.327,
+        "post": [
+          0.057772784580018686,
+          0.09222918291060754,
+          0.07571106065623216
+        ],
+        "compared_lamps": [
+          0.051928176267384975,
+          0.08642238914320623,
+          0.06989146811014188
+        ],
+        "measured": [
+          26,
+          34,
+          31
+        ],
+        "post_excursion": 0.016518122254375378,
+        "lamp_excursion": 0.016530921033064347,
+        "residual_excursion": 1.2798778688968837e-05,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.568853,
+        "opaque_counts": [
+          131880,
+          132504,
+          128143
+        ]
+      }
+    ]
+  },
+  "back": {
+    "stable_triplets": 2752,
+    "reversals": 18,
+    "held_triplets": 302,
+    "held_reversals": 0,
+    "slow_triplets": 744,
+    "slow_reversals": 1,
+    "residual_at_cut": 0,
+    "lamp_at_cut": 16,
+    "changes": [
+      {
+        "display": 595,
+        "elapsed_ms": 113685.852,
+        "post": [
+          0.05877864084285963,
+          0.07178066467369933,
+          0.058059668263258236
+        ],
+        "compared_lamps": [
+          0.053963917780823045,
+          0.06694643610731241,
+          0.052724186616079007
+        ],
+        "measured": [
+          23,
+          25,
+          25
+        ],
+        "post_excursion": 0.013002023830839697,
+        "lamp_excursion": 0.012982518326489362,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.916438,
+        "opaque_counts": [
+          35264,
+          30238,
+          23825
+        ]
+      },
+      {
+        "display": 1461,
+        "elapsed_ms": 264094.611,
+        "post": [
+          0.11668870370345664,
+          0.12988305969752276,
+          0.09346918271064472
+        ],
+        "compared_lamps": [
+          0.10902057485768411,
+          0.12225570352132425,
+          0.08597598036586598
+        ],
+        "measured": [
+          24,
+          27,
+          26
+        ],
+        "post_excursion": 0.013194355994066112,
+        "lamp_excursion": 0.013235128663640142,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.158999,
+        "opaque_counts": [
+          25774,
+          26384,
+          26646
+        ]
+      },
+      {
+        "display": 1659,
+        "elapsed_ms": 297007.747,
+        "post": [
+          0.1068596728289862,
+          0.11760938045431356,
+          0.10448086563394915
+        ],
+        "compared_lamps": [
+          0.10477368029649635,
+          0.1154887391389533,
+          0.10267358165001235
+        ],
+        "measured": [
+          36,
+          34,
+          33
+        ],
+        "post_excursion": 0.010749707625327357,
+        "lamp_excursion": 0.010715058842456951,
+        "residual_excursion": 3.4648782870405626e-05,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 0.93166,
+        "opaque_counts": [
+          24095,
+          27328,
+          31181
+        ]
+      },
+      {
+        "display": 1691,
+        "elapsed_ms": 302922.531,
+        "post": [
+          0.057271875561463015,
+          0.031787189944433435,
+          0.06891123440399587
+        ],
+        "compared_lamps": [
+          0.0566950130631648,
+          0.031209946337727997,
+          0.0683296202971928
+        ],
+        "measured": [
+          45,
+          54,
+          53
+        ],
+        "post_excursion": 0.02548468561702958,
+        "lamp_excursion": 0.025485066725436805,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.255917,
+        "opaque_counts": [
+          35833,
+          31113,
+          33271
+        ]
+      },
+      {
+        "display": 2393,
+        "elapsed_ms": 398948.605,
+        "post": [
+          0.027965538368154762,
+          0.04232068025378915,
+          0.028980605259004914
+        ],
+        "compared_lamps": [
+          0.016523901561575603,
+          0.03146583758456842,
+          0.018102219833841426
+        ],
+        "measured": [
+          12,
+          11,
+          8
+        ],
+        "post_excursion": 0.013340074994784235,
+        "lamp_excursion": 0.013363617750726992,
+        "residual_excursion": 2.3542755942757704e-05,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.491102,
+        "opaque_counts": [
+          36338,
+          36826,
+          35576
+        ]
+      },
+      {
+        "display": 2909,
+        "elapsed_ms": 476912.576,
+        "post": [
+          0.11717353591387633,
+          0.13206335646533662,
+          0.12150883182524913
+        ],
+        "compared_lamps": [
+          0.10899931039543845,
+          0.12231279212356745,
+          0.11223324992178205
+        ],
+        "measured": [
+          42,
+          42,
+          42
+        ],
+        "post_excursion": 0.010554524640087493,
+        "lamp_excursion": 0.010079542201785405,
+        "residual_excursion": 0.00047498243830208786,
+        "slow_camera": true,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 0.03955,
+        "opaque_counts": [
+          56074,
+          50669,
+          47529
+        ]
+      },
+      {
+        "display": 2913,
+        "elapsed_ms": 477630.304,
+        "post": [
+          0.05776578204244735,
+          0.07705892442166005,
+          0.05866353668503004
+        ],
+        "compared_lamps": [
+          0.04951030133290733,
+          0.06890485259363933,
+          0.0506665898161404
+        ],
+        "measured": [
+          46,
+          47,
+          45
+        ],
+        "post_excursion": 0.018395387736630013,
+        "lamp_excursion": 0.01823826277749893,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.255671,
+        "opaque_counts": [
+          38756,
+          39099,
+          39013
+        ]
+      },
+      {
+        "display": 3270,
+        "elapsed_ms": 528585.905,
+        "post": [
+          0.06538109545244512,
+          0.04455725864351956,
+          0.077213099751501
+        ],
+        "compared_lamps": [
+          0.05784908220402618,
+          0.036782850338433176,
+          0.06835865087991852
+        ],
+        "measured": [
+          37,
+          41,
+          42
+        ],
+        "post_excursion": 0.020823836808925564,
+        "lamp_excursion": 0.021066231865593005,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.327612,
+        "opaque_counts": [
+          38821,
+          38020,
+          33607
+        ]
+      },
+      {
+        "display": 3311,
+        "elapsed_ms": 534596.205,
+        "post": [
+          0.12045583082328107,
+          0.13648042472976707,
+          0.1262587174519896
+        ],
+        "compared_lamps": [
+          0.11274886905402927,
+          0.12863216011976938,
+          0.11830560736974886
+        ],
+        "measured": [
+          36,
+          36,
+          34
+        ],
+        "post_excursion": 0.010221707277777464,
+        "lamp_excursion": 0.01032655275002052,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 0.989408,
+        "opaque_counts": [
+          38691,
+          38938,
+          38647
+        ]
+      },
+      {
+        "display": 3471,
+        "elapsed_ms": 560200.622,
+        "post": [
+          0.14628891066228672,
+          0.16157528603385168,
+          0.14224422809418452
+        ],
+        "compared_lamps": [
+          0.13890102181961675,
+          0.15420605345400695,
+          0.13505939961368182
+        ],
+        "measured": [
+          24,
+          23,
+          23
+        ],
+        "post_excursion": 0.015286375371564964,
+        "lamp_excursion": 0.015305031634390204,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.09975,
+        "opaque_counts": [
+          37782,
+          38095,
+          37838
+        ]
+      },
+      {
+        "display": 3535,
+        "elapsed_ms": 572135.004,
+        "post": [
+          0.04131402685519991,
+          0.007970903976080216,
+          0.032963790945096966
+        ],
+        "compared_lamps": [
+          0.0391895882627966,
+          0.0057450435576503174,
+          0.03043771048933609
+        ],
+        "measured": [
+          20,
+          18,
+          17
+        ],
+        "post_excursion": 0.024992886969016748,
+        "lamp_excursion": 0.024692666931685772,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.329246,
+        "opaque_counts": [
+          39063,
+          37023,
+          31871
+        ]
+      },
+      {
+        "display": 3549,
+        "elapsed_ms": 574899.118,
+        "post": [
+          0.05108696584253034,
+          0.029587208179650187,
+          0.04376232595256349
+        ],
+        "compared_lamps": [
+          0.04894238836505462,
+          0.02744527206462828,
+          0.04163241479845807
+        ],
+        "measured": [
+          17,
+          16,
+          16
+        ],
+        "post_excursion": 0.014175117772913304,
+        "lamp_excursion": 0.014187142733829788,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.150423,
+        "opaque_counts": [
+          37530,
+          37301,
+          37256
+        ]
+      },
+      {
+        "display": 3552,
+        "elapsed_ms": 575406.88,
+        "post": [
+          0.042378911156330926,
+          0.0178677400718484,
+          0.04235317896239061
+        ],
+        "compared_lamps": [
+          0.04024720756303408,
+          0.01572784419755464,
+          0.04025436044659143
+        ],
+        "measured": [
+          16,
+          16,
+          16
+        ],
+        "post_excursion": 0.02448543889054221,
+        "lamp_excursion": 0.024519363365479437,
+        "residual_excursion": 8.192280996910384e-06,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 0.764543,
+        "opaque_counts": [
+          38096,
+          39047,
+          38880
+        ]
+      },
+      {
+        "display": 3591,
+        "elapsed_ms": 581448.184,
+        "post": [
+          0.03652716380778879,
+          0.056162209802984094,
+          0.041962498701089576
+        ],
+        "compared_lamps": [
+          0.0337357498862929,
+          0.053381942017573326,
+          0.03918131120421918
+        ],
+        "measured": [
+          24,
+          24,
+          23
+        ],
+        "post_excursion": 0.014199711101894517,
+        "lamp_excursion": 0.014200630813354147,
+        "residual_excursion": 9.197114596293243e-07,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.958311,
+        "opaque_counts": [
+          38780,
+          37748,
+          34940
+        ]
+      },
+      {
+        "display": 3639,
+        "elapsed_ms": 591356.327,
+        "post": [
+          0.05801883094643593,
+          0.09122061153989046,
+          0.0661852274400212
+        ],
+        "compared_lamps": [
+          0.05206838038588129,
+          0.08526805351669202,
+          0.06010006173158348
+        ],
+        "measured": [
+          26,
+          34,
+          31
+        ],
+        "post_excursion": 0.02503538409986926,
+        "lamp_excursion": 0.02516799178510854,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 2.568853,
+        "opaque_counts": [
+          38596,
+          38677,
+          38735
+        ]
+      },
+      {
+        "display": 3640,
+        "elapsed_ms": 591584.333,
+        "post": [
+          0.09122061153989046,
+          0.0661852274400212,
+          0.07619043957222751
+        ],
+        "compared_lamps": [
+          0.08526805351669202,
+          0.06010006173158348,
+          0.06996860509322093
+        ],
+        "measured": [
+          34,
+          31,
+          31
+        ],
+        "post_excursion": 0.010005212132206315,
+        "lamp_excursion": 0.009868543361637457,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.331666,
+        "opaque_counts": [
+          38677,
+          38735,
+          38494
+        ]
+      },
+      {
+        "display": 3641,
+        "elapsed_ms": 591801.742,
+        "post": [
+          0.0661852274400212,
+          0.07619043957222751,
+          0.05307720845202083
+        ],
+        "compared_lamps": [
+          0.06010006173158348,
+          0.06996860509322093,
+          0.04699236045673938
+        ],
+        "measured": [
+          31,
+          31,
+          31
+        ],
+        "post_excursion": 0.010005212132206315,
+        "lamp_excursion": 0.009868543361637457,
+        "residual_excursion": 0.00013666877056885823,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.418352,
+        "opaque_counts": [
+          38735,
+          38494,
+          38867
+        ]
+      },
+      {
+        "display": 3643,
+        "elapsed_ms": 592254.961,
+        "post": [
+          0.05307720845202083,
+          0.021809775002055616,
+          0.04319048357336994
+        ],
+        "compared_lamps": [
+          0.04699236045673938,
+          0.015698134482621355,
+          0.03706137899463881
+        ],
+        "measured": [
+          31,
+          27,
+          28
+        ],
+        "post_excursion": 0.02138070857131432,
+        "lamp_excursion": 0.021363244512017453,
+        "residual_excursion": 0.0,
+        "slow_camera": false,
+        "held": false,
+        "changed_layout": true,
+        "travel_m": 1.591671,
+        "opaque_counts": [
+          38867,
+          39210,
+          38776
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "Held requires matching camera matrices and viewport on both steps. Slow allows up to 0.25 m translation and 10 degrees angular change per step. Visible surfaces, animation and occlusion can still change.",
+    "Lamp sums include eligible compared lamps only. Subtracting these from post-light mean luminance is a diagnostic. It cannot identify a lamp or establish a defect.",
+    "The last display without an update remains unverified even for equal masks."
+  ]
+}

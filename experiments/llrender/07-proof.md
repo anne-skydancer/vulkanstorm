@@ -181,6 +181,7 @@ $walk = 'reports/llrender/observations/20261218-183044-room'
 python -B "$proof/schedule_walk_test.py"
 python -B "$proof/schedule_demand.py" $walk
 python -B "$proof/schedule_triangles.py" $walk
+python -B "$proof/triangle_replay.py" $walk
 python -B "$proof/schedule_gpu.py"
 python -B "$proof/triangle_cost.py"
 $props = (Resolve-Path "$proof/schedule.targets").Path
@@ -192,6 +193,44 @@ python -B "$proof/schedule_capture.py" --qualify-starts $starts.FullName
 ```
 
 The [attended launcher](proof/schedule-capture.cmd) sets `VKSTORM_SCHEDULE=1` on the isolated GL 4.6 viewer with a fresh profile and manual sign-in. Direct launches do not enable the scheduler. For the first 100 seconds from the first main display, it compares the complete visible silhouette against private redraws, including admitted faces. It then drains the readback ring and releases the private targets. The timing phase retains per-display counters, camera clocks, light layouts and asynchronous GPU timestamps. There are no geometry snapshots in either phase. The [walk analysis](proof/schedule_walk.py) validates the streams, separates timing and measurement, and excludes the first five timing displays. Its moving subset uses a camera translation rate of at least 0.30 m/s. Keep the profile, exact frame logs, maps and raw pixels in the ignored local session directory.
+
+### Reproduce exhaustive shadow coverage
+
+The second executable keeps the entire walk in measurement mode. The [qualification reader](proof/complete_walk.py) checks raw per-display visibility against the scheduler ledger. It reports empty startup displays separately and fails on missing coverage, stale flags, timed or count-based omissions, a failed group, inconsistent caster counts, a skipped lamp or a paired opaque difference greater than 0.01 linear luminance. Exact half-precision differences are reported separately. A usable observation must include visible, moving and rear comparisons. Different routes in a busy region are expected. Pairing is by display within the same walk.
+
+```powershell
+$proof = 'experiments/llrender/proof'
+& "$proof/schedule_test.cmd"
+python -B "$proof/complete_walk_test.py"
+$props = (Resolve-Path "$proof/complete.targets").Path
+cmake --build build-vc180-m1 --config RelWithDebInfo --target vulkanstorm-bin --parallel 1 -- /nodeReuse:false /p:BuildProjectReferences=false "/p:ForceImportBeforeCppTargets=$props"
+python -B "$proof/observe.py" --complete --runs 2 --burst 2
+$starts = Get-ChildItem reports/llrender/observations -Directory -Filter '*-complete-login' | Sort-Object Name | Select-Object -Last 1
+python -B "$proof/schedule_capture.py" --complete --qualify-starts $starts.FullName
+& "$proof/complete-capture.cmd" --check-only
+```
+
+The [attended wrapper](proof/complete-capture.cmd) sets `VKSTORM_SCHEDULE=2` in the child environment. The [startup record](evidence/complete-startup.json) binds it to the prior viewer, source and staged shaders and both isolated starts. Allow the avatar and room to finish loading, then walk any available route with the avatar visible from behind. The capture has no time-based switch. It retains up to 32,768 main displays. Aggregate counts in 30-second windows from the first main cull keep loading, travel and occlusion visible without assuming a fixed loading time. Exit normally to drain the GPU queries and save the comparison. Automatic analysis and the full-body map stay in the local session folder. Treat this as a correctness run only.
+
+For the [recorded walk](08-observations.md#exhaustive-avatar-walk), the first command below writes its full report and returns failure for the unpaired final repeat. The second checks the stable-mask motion counts and compares the two final masks by pixel address. It uses the saved report under the same private session. Leave the failure visible.
+
+```powershell
+$walk = 'reports/llrender/observations/20261218-190745-complete'
+python -B experiments/llrender/proof/complete_walk.py $walk --output "$walk/comparison.json"
+python -B experiments/llrender/proof/complete_motion.py $walk
+```
+
+### Reproduce the venue shadow tests
+
+The [layout audit](proof/venue_layouts.py) checks the light submissions against the main display clocks. The [seam test](proof/venue_seam.py) uses the viewer's filter in a standalone GL context and retains the original Firestorm projection checks. The [publication model](proof/venue_publication.py) tests missing and stale faces independently of the GL results. These commands use the closed capture with no sign-in.
+
+```powershell
+$walk = 'reports/llrender/observations/20261218-190745-complete'
+$proof = 'experiments/llrender/proof'
+python -B "$proof/venue_layouts.py" $walk
+python -B "$proof/venue_seam.py" "$walk/packets/layouts.bin"
+python -B "$proof/venue_publication.py" $walk
+```
 
 ## Future paired capture
 

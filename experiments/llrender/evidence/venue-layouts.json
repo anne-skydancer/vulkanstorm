@@ -1,0 +1,377 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "angles_sha256": "163cecff0032b3e04a2c4f459e6ac4d185cd55e50816c56e637aaed8a42146af",
+  "layouts_sha256": "caee7ab19f8539aac10c0a7b8d7ed28e04ea4ebdc910e84279d8adedca5328fa",
+  "raw_face_records": 2378677,
+  "duplicate_face_records": 0,
+  "displays_using_pool": 3958,
+  "cube_guard_per_edge": 16,
+  "displays": {
+    "displays": 3958,
+    "empty": 1,
+    "partial": 3050,
+    "mixed": 3914,
+    "partial_and_mixed": 3010,
+    "face_loss": 1088,
+    "resizing": 2907,
+    "projection_changes": 0
+  },
+  "groups": {
+    "narrow_projector": {
+      "distinct_keys": 74,
+      "lamp_displays": 139922,
+      "expected_faces": 139922,
+      "submitted_faces": 139922,
+      "tile_sizes": {
+        "64": 112105,
+        "128": 14997,
+        "256": 8415,
+        "512": 3573,
+        "1024": 832
+      },
+      "unexpected_faces": 0,
+      "missing_faces": 0,
+      "missing_by_face": {
+        "-Z": {
+          "missing": 0,
+          "expected": 139922
+        }
+      },
+      "partial_keys": 0,
+      "partial_lamp_displays": 0,
+      "longest_contiguous_partial_displays": 0,
+      "partial_missing_at_least_half_beam": 0,
+      "mean_missing_percent_when_partial": null,
+      "worst_missing_percent": 0.0,
+      "keys_with_unequal_neighbors": 0,
+      "lamp_displays_with_adjacent_pairs": 0,
+      "lamp_displays_with_unequal_neighbors": 0,
+      "partial_and_unequal": 0,
+      "adjacent_pairs": 0,
+      "equal_pairs": 0,
+      "unequal_pairs": 0,
+      "unequal_pair_sizes": [],
+      "transitions": {
+        "consecutive_same_projection": 137754,
+        "gaining_faces": 0,
+        "losing_faces": 0,
+        "gained_faces": 0,
+        "lost_faces": 0,
+        "complete_to_partial": 0,
+        "partial_to_complete": 0,
+        "shared_faces": 137754,
+        "keys_with_size_change": 64,
+        "lamp_size_changes": 543,
+        "face_size_changes": 543,
+        "increases": 326,
+        "decreases": 217,
+        "immediate_face_reversals": 2
+      }
+    },
+    "wide_projector": {
+      "distinct_keys": 385,
+      "lamp_displays": 402313,
+      "expected_faces": 2003361,
+      "submitted_faces": 1951161,
+      "tile_sizes": {
+        "64": 1488730,
+        "128": 304245,
+        "256": 93997,
+        "512": 56916,
+        "1024": 7273
+      },
+      "unexpected_faces": 0,
+      "missing_faces": 52200,
+      "missing_by_face": {
+        "-Z": {
+          "missing": 12515,
+          "expected": 402313
+        },
+        "+X": {
+          "missing": 9849,
+          "expected": 399561
+        },
+        "-X": {
+          "missing": 9743,
+          "expected": 399561
+        },
+        "+Y": {
+          "missing": 10028,
+          "expected": 400963
+        },
+        "-Y": {
+          "missing": 10065,
+          "expected": 400963
+        }
+      },
+      "partial_keys": 232,
+      "partial_lamp_displays": 16216,
+      "longest_contiguous_partial_displays": 533,
+      "partial_missing_at_least_half_beam": 12643,
+      "mean_missing_percent_when_partial": 67.00551,
+      "worst_missing_percent": 97.47646,
+      "keys_with_unequal_neighbors": 206,
+      "lamp_displays_with_adjacent_pairs": 393981,
+      "lamp_displays_with_unequal_neighbors": 31052,
+      "partial_and_unequal": 186,
+      "adjacent_pairs": 3078665,
+      "equal_pairs": 2961463,
+      "unequal_pairs": 117202,
+      "unequal_pair_sizes": [
+        {
+          "tiles": [
+            64,
+            128
+          ],
+          "interiors": [
+            32,
+            96
+          ],
+          "interior_ratio": 3.0,
+          "pairs": 54559
+        },
+        {
+          "tiles": [
+            64,
+            256
+          ],
+          "interiors": [
+            32,
+            224
+          ],
+          "interior_ratio": 7.0,
+          "pairs": 14318
+        },
+        {
+          "tiles": [
+            64,
+            512
+          ],
+          "interiors": [
+            32,
+            480
+          ],
+          "interior_ratio": 15.0,
+          "pairs": 6898
+        },
+        {
+          "tiles": [
+            64,
+            1024
+          ],
+          "interiors": [
+            32,
+            992
+          ],
+          "interior_ratio": 31.0,
+          "pairs": 20
+        },
+        {
+          "tiles": [
+            128,
+            256
+          ],
+          "interiors": [
+            96,
+            224
+          ],
+          "interior_ratio": 2.33333,
+          "pairs": 29507
+        },
+        {
+          "tiles": [
+            128,
+            512
+          ],
+          "interiors": [
+            96,
+            480
+          ],
+          "interior_ratio": 5.0,
+          "pairs": 5362
+        },
+        {
+          "tiles": [
+            128,
+            1024
+          ],
+          "interiors": [
+            96,
+            992
+          ],
+          "interior_ratio": 10.33333,
+          "pairs": 1444
+        },
+        {
+          "tiles": [
+            256,
+            512
+          ],
+          "interiors": [
+            224,
+            480
+          ],
+          "interior_ratio": 2.14286,
+          "pairs": 4105
+        },
+        {
+          "tiles": [
+            256,
+            1024
+          ],
+          "interiors": [
+            224,
+            992
+          ],
+          "interior_ratio": 4.42857,
+          "pairs": 494
+        },
+        {
+          "tiles": [
+            512,
+            1024
+          ],
+          "interiors": [
+            480,
+            992
+          ],
+          "interior_ratio": 2.06667,
+          "pairs": 495
+        }
+      ],
+      "transitions": {
+        "consecutive_same_projection": 395283,
+        "gaining_faces": 1849,
+        "losing_faces": 1531,
+        "gained_faces": 2050,
+        "lost_faces": 1690,
+        "complete_to_partial": 20,
+        "partial_to_complete": 137,
+        "shared_faces": 1915740,
+        "keys_with_size_change": 252,
+        "lamp_size_changes": 4657,
+        "face_size_changes": 9416,
+        "increases": 6014,
+        "decreases": 3402,
+        "immediate_face_reversals": 29
+      }
+    },
+    "point": {
+      "distinct_keys": 645,
+      "lamp_displays": 48057,
+      "expected_faces": 288342,
+      "submitted_faces": 287594,
+      "tile_sizes": {
+        "64": 122074,
+        "128": 114960,
+        "256": 50560
+      },
+      "unexpected_faces": 0,
+      "missing_faces": 748,
+      "missing_by_face": {
+        "-Z": {
+          "missing": 232,
+          "expected": 48057
+        },
+        "+X": {
+          "missing": 89,
+          "expected": 48057
+        },
+        "-X": {
+          "missing": 47,
+          "expected": 48057
+        },
+        "+Y": {
+          "missing": 126,
+          "expected": 48057
+        },
+        "-Y": {
+          "missing": 65,
+          "expected": 48057
+        },
+        "+Z": {
+          "missing": 189,
+          "expected": 48057
+        }
+      },
+      "partial_keys": 93,
+      "partial_lamp_displays": 371,
+      "longest_contiguous_partial_displays": 20,
+      "partial_missing_at_least_half_beam": 117,
+      "mean_missing_percent_when_partial": 33.60288,
+      "worst_missing_percent": 83.33333,
+      "keys_with_unequal_neighbors": 166,
+      "lamp_displays_with_adjacent_pairs": 48052,
+      "lamp_displays_with_unequal_neighbors": 6644,
+      "partial_and_unequal": 10,
+      "adjacent_pairs": 574163,
+      "equal_pairs": 539268,
+      "unequal_pairs": 34895,
+      "unequal_pair_sizes": [
+        {
+          "tiles": [
+            64,
+            128
+          ],
+          "interiors": [
+            32,
+            96
+          ],
+          "interior_ratio": 3.0,
+          "pairs": 24174
+        },
+        {
+          "tiles": [
+            64,
+            256
+          ],
+          "interiors": [
+            32,
+            224
+          ],
+          "interior_ratio": 7.0,
+          "pairs": 10513
+        },
+        {
+          "tiles": [
+            128,
+            256
+          ],
+          "interiors": [
+            96,
+            224
+          ],
+          "interior_ratio": 2.33333,
+          "pairs": 208
+        }
+      ],
+      "transitions": {
+        "consecutive_same_projection": 47164,
+        "gaining_faces": 121,
+        "losing_faces": 0,
+        "gained_faces": 153,
+        "lost_faces": 0,
+        "complete_to_partial": 0,
+        "partial_to_complete": 73,
+        "shared_faces": 282271,
+        "keys_with_size_change": 168,
+        "lamp_size_changes": 280,
+        "face_size_changes": 1092,
+        "increases": 636,
+        "decreases": 456,
+        "immediate_face_reversals": 0
+      }
+    }
+  },
+  "method": [
+    "Join M1LT and M1VT by display, clocks and both family counts. Count each submitted lamp face once per display.",
+    "Replay spot_grid and cube_face_needed from submitted FOV and aspect. A projector stays single-tile through max tangent 1.05. Beyond that, include central -Z and both sides of each axis with tangent >1. Points require six faces. Opposite faces share no edge.",
+    "The beam percentage integrates ideal unoffset stCubeFacePick directions in solid angle. Normalize per lamp before averaging over partial submissions. Each point face spans one sixth.",
+    "Only consecutive displays with the same runtime key, family, FOV and aspect contribute transitions. Each shared face with a different size counts once. An immediate reversal is A to B to A on three consecutive displays. A lamp size change counts once regardless of how many of its faces changed."
+  ],
+  "limits": [
+    "No layout record exists for a lamp submitting zero tiles. Counts describe submitted shadow lookups only. Runtime keys can change on re-entry. Identical projection parameters do not imply a static pose.",
+    "setupLight requires placed, valid, drawn faces compatible with the reference pose. The trace cannot distinguish unfilled, unplaced or pose-incompatible faces. An absent cell yields unit visibility in sampleProjectorCubeShadowRGB. A missing side is not necessarily sampled.",
+    "Interior ratios compare linear texel spacing at a shared edge. Angular coverage excludes near/far clipping, normal offsets, cookies, blockers, materials, screen coverage and light power. No image error, light loss or cause of a visible artifact is inferred."
+  ]
+}

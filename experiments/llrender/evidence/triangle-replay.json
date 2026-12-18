@@ -1,0 +1,142 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "requires": "GL_ARB_shader_viewport_layer_array",
+  "glsl_sha256": {
+    "cast": "901dbb5d8b0134b69937e6edcbb9af92bbdb97e1037308f12083bbc8b03e05f5",
+    "inspect": "c356fb0c57acfd6a57d4df156368ee9d98f6eeb3fe14533ddff45a9951746982",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb"
+  },
+  "sample": {
+    "tick": 17,
+    "geometry_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+    "faces": 24,
+    "families": {
+      "spot": 2,
+      "wide_spot": 4,
+      "point": 18
+    },
+    "recovered": {
+      "non_hud_objects": 391,
+      "excluded_huds": 14,
+      "unknown_source_bounds": 0,
+      "absent_or_empty": 0,
+      "mesh_issues": {},
+      "no_geometry_faces": 0,
+      "unresolved_faces": 0,
+      "complete_linked_geometry": true,
+      "parts_outside_padded_body_bounds": 0,
+      "parts": 1885,
+      "vertices": 1436936,
+      "triangles": 1580412,
+      "body": 8796,
+      "rigged": 1564731,
+      "rigid": 6885,
+      "zero_base_alpha": 1082773
+    },
+    "side": 256
+  },
+  "projection": {
+    "vertices_per_face": 512,
+    "clip_vectors": 12288,
+    "maximum_absolute_component_error": 6.869766417949563e-07
+  },
+  "all_recovered": {
+    "triangles": 1580412,
+    "classic_body_included": true,
+    "depth_samples": 1572864,
+    "nonempty_faces": 17,
+    "covered_texels": 4363,
+    "depth_bit_mismatches": 0,
+    "omitted_only_covered_texels": 0,
+    "cluster_triangles": 128,
+    "cluster_face_pairs": 296328,
+    "rejected_cluster_face_pairs": 123657,
+    "cpu_prepare_once_ms": 53.9789,
+    "dense": {
+      "cpu_submit_ms_p50_p95": [
+        0.003,
+        0.003265
+      ],
+      "gpu_ms_p50_p95": [
+        2.468032,
+        3.03233
+      ],
+      "commands": 1,
+      "triangle_instances": 37929888,
+      "depth_sha256": "330fb0d3038b3ae14f3fd73cb01cb55c3343723133b4ef7782fb41046a00bdec"
+    },
+    "culled": {
+      "cpu_submit_ms_p50_p95": [
+        0.0031,
+        0.00369
+      ],
+      "gpu_ms_p50_p95": [
+        1.697072,
+        2.071034
+      ],
+      "commands": 505,
+      "triangle_instances": 22101832,
+      "depth_sha256": "330fb0d3038b3ae14f3fd73cb01cb55c3343723133b4ef7782fb41046a00bdec"
+    }
+  },
+  "nonzero_base_alpha": {
+    "triangles": 497639,
+    "classic_body_included": true,
+    "depth_samples": 1572864,
+    "nonempty_faces": 17,
+    "covered_texels": 4323,
+    "depth_bit_mismatches": 0,
+    "omitted_only_covered_texels": 0,
+    "cluster_triangles": 128,
+    "cluster_face_pairs": 93312,
+    "rejected_cluster_face_pairs": 39066,
+    "cpu_prepare_once_ms": 16.6048,
+    "dense": {
+      "cpu_submit_ms_p50_p95": [
+        0.0016,
+        0.0016
+      ],
+      "gpu_ms_p50_p95": [
+        0.684704,
+        0.872899
+      ],
+      "commands": 1,
+      "triangle_instances": 11943336,
+      "depth_sha256": "b0335c21637e5b0fa935416a6b72a21b7581c71e1c70c9a9b7137bd7bdcb4876"
+    },
+    "culled": {
+      "cpu_submit_ms_p50_p95": [
+        0.0016,
+        0.00243
+      ],
+      "gpu_ms_p50_p95": [
+        0.51976,
+        0.697221
+      ],
+      "commands": 325,
+      "triangle_instances": 6943138,
+      "depth_sha256": "b0335c21637e5b0fa935416a6b72a21b7581c71e1c70c9a9b7137bd7bdcb4876"
+    }
+  },
+  "effect_of_omitting_zero_base_alpha": {
+    "lost_coverage": 40,
+    "changed_nearest_at_covered_texels": 582,
+    "newly_covered": 0,
+    "changed_faces": 16
+  },
+  "warmup_pairs": 8,
+  "measured_pairs": 40,
+  "method": [
+    "Replay one camera-follow sample including the classic body and linked non-HUD attachments.",
+    "Check projected clip coordinates against double-precision world calculations on each face.",
+    "Compare every reversed D32F bit with dense rendering. Separately rasterize only rejected clusters and require zero coverage.",
+    "Each timed pose clears all layers and issues one MDI. GPU and Python submission exclude decode, skinning, cluster preparation, upload, readback and receiver work.",
+    "CPU preparation is one untuned NumPy run for bounds, plane tests and command generation."
+  ],
+  "limits": [
+    "Both windings are opaque. The second comparison only removes zero base alpha. Neither models texture discard, transmission or material casting policy.",
+    "Projection uses admitted ideal face interiors without guard bands. No live viewer timing or coverage claim."
+  ]
+}

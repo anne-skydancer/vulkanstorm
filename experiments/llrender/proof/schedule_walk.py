@@ -46,7 +46,13 @@ def schedule(data,count):
         values = {k:int(row[k]) for k in ('frame',*COUNTERS,*detail)}
         cpu = float(row['cpu_ms'])
         gpu = float(row.get('gpu_ms',-1))
-        require(min(values.values())>=0 and values['draws']<=MAX_DRAWS and
+        require(row.get('full','0') in ('0','1'),'invalid scheduler mode flag')
+        full = row.get('full')=='1'
+        if result:
+            require(full==result[0]['full'],'mixed scheduler modes')
+        if full:
+            require({'caster_visits','body_dispatches',*DETAIL}.issubset(fields),'short exhaustive header')
+        require(min(values.values())>=0 and (full or values['draws']<=MAX_DRAWS) and
                 math.isfinite(cpu) and cpu>=0 and math.isfinite(gpu),'invalid schedule counters')
         require(values['selected']+values['fallback']==values['faces'],'unaccounted requested faces')
         if len(detail)==len(DETAIL):
@@ -55,7 +61,7 @@ def schedule(data,count):
             require(values['groups']<=values['selected'] and values['rollbacks']<=failed and
                     bool(values['rollbacks'])==bool(failed) and
                     values['groups']+values['rollbacks']<=values['lamps'],'inconsistent admission totals')
-        result.append(dict(values,mode=row['mode'],cpu_ms=cpu,gpu_ms=gpu))
+        result.append(dict(values,mode=row['mode'],full=full,cpu_ms=cpu,gpu_ms=gpu))
     require(len(result)==count,'schedule and angle counts disagree')
     return result
 
@@ -219,6 +225,36 @@ def region(rows,key,dense):
                 temporal=temporal,triplets=series(False),stable_mask_triplets=series(True))
 
 
+def time_windows(rows,frames):
+    """Keep the entire recording, including avatar loading and crowd occlusion."""
+    windows = []
+    for r in rows:
+        bin_id = int(frames[r['display']-1]['elapsed_ms']//30000)
+        if not windows or windows[-1]['start_s']!=bin_id*30:
+            windows.append(dict(start_s=bin_id*30,displays=0,visible=0,moving_visible=0,
+                                covered_pixels=0,alpha_only=0,paired_pixels=0,above_cut=0,
+                                rear_pixels=0,rear_above_cut=0,unpaired_visible=0,skips=0))
+        window = windows[-1]
+        window['displays']+=1
+        whole = r['whole']
+        if not whole['visible']:
+            continue
+        window['visible']+=1
+        window['moving_visible']+=int(r['camera_motion'])
+        window['covered_pixels']+=whole['visible']
+        window['alpha_only']+=whole['visible']-whole['opaque']
+        window['skips']+=r['skipped_lamps']
+        if whole['paired'] is None:
+            window['unpaired_visible']+=1
+        for region,pixels,changed in ((whole,'paired_pixels','above_cut'),
+                                      (r['torso'] if r['view']=='back' else None,'rear_pixels','rear_above_cut')):
+            if region and region['paired']:
+                p = region['paired']
+                window[pixels]+=p['pixels']
+                window[changed]+=p['brighter']+p['darker']
+    return windows
+
+
 def analyse(folder):
     folder = Path(folder)
     packets = folder/'packets'
@@ -270,7 +306,9 @@ def analyse(folder):
                                   if k in plan[0]} if dense else None,
                           cost=cost([e for e,_ in selected]) if dense else None)
     stale = sum(e['stale'] for e in plan) if csv_data is not None else None
-    return dict(spdx='GPL-3.0-or-later',build=identity,main_displays=len(frames),
+    windows = (dict(measurement_windows_30s=time_windows(rows,frames))
+               if plan and plan[0].get('full') else {})
+    return dict(spdx='GPL-3.0-or-later',build=identity,main_displays=len(frames),**windows,
                 angles_sha256=sha256(angles).hexdigest(),layouts_sha256=sha256(layout).hexdigest(),
                 schedule_sha256=sha256(csv_data).hexdigest() if csv_data is not None else None,
                 whole_sha256=digest,measurement_only_baseline=csv_data is None,phases=work,

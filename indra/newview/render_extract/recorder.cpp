@@ -47,20 +47,24 @@ namespace render_extract
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
-bool scheduleEnabled() noexcept
+static int scheduleMode() noexcept
 {
-    static const bool enabled=[] {
+    static const int mode=[] {
 #if LL_WINDOWS
         wchar_t value[2]{};
         size_t length=0;
-        return !_wgetenv_s(&length,value,std::size(value),L"VKSTORM_SCHEDULE") && length==2 && value[0]==L'1';
+        if (_wgetenv_s(&length,value,std::size(value),L"VKSTORM_SCHEDULE") || length!=2) return 0;
 #else
         const char* value=std::getenv("VKSTORM_SCHEDULE");
-        return value && value[0]=='1' && !value[1];
+        if (!value || !value[0] || value[1]) return 0;
 #endif
+        return value[0]=='2' ? 2 : value[0]=='1' ? 1 : 0;
     }();
-    return enabled && gGLManager.mGLVersion>=4.59f;
+    return mode && gGLManager.mGLVersion>=4.59f ? mode : 0;
 }
+
+bool scheduleEnabled() noexcept { return scheduleMode()!=0; }
+bool completeShadows() noexcept { return scheduleMode()==2; }
 
 namespace
 {
@@ -98,6 +102,7 @@ struct OverlayTrace
     {
         Word frame=0;
         bool valid=false, measure=false;
+        Word visits=0, bodies=0, draws=0;
         llshadowadmission::Stats stats;
         double gpuMs=-1;
     };
@@ -105,7 +110,7 @@ struct OverlayTrace
     std::array<Query,16> ring{};
     std::vector<Row> rows;
     size_t cursor=0;
-    bool started=false;
+    bool started=false, counting=false;
 
     void collect(Query& q, bool block)
     {
@@ -124,6 +129,7 @@ struct OverlayTrace
 
     void begin()
     {
+        counting=true;
         auto& q=ring[cursor];
         collect(q,false);
         if (q.display) return;
@@ -134,6 +140,7 @@ struct OverlayTrace
     }
     void end(const llshadowadmission::Stats& stats)
     {
+        counting=false;
         auto& row=rows.back();
         row.valid=true;
         row.stats=stats;
@@ -154,13 +161,15 @@ struct OverlayTrace
         }
         started=false;
     }
-    void save(const fs::path& folder, size_t count)
+    void save(const fs::path& folder, size_t count, bool complete)
     {
         release();
         std::ofstream out;
         out.exceptions(std::ios::failbit|std::ios::badbit);
         out.open(folder/"schedule.csv",std::ios::binary);
-        out<<"display,frame,mode,lamps,faces,selected,fallback,restored,draws,cpu_ms,stale,gpu_ms,groups,invalid,rollbacks,by_time,by_count,churn\n";
+        out<<"display,frame,mode,lamps,faces,selected,fallback,restored,draws,cpu_ms,stale,gpu_ms,groups,invalid,rollbacks,by_time,by_count,churn";
+        if (complete) out<<",full,caster_visits,body_dispatches,body_draws";
+        out<<'\n';
         for (size_t i=0;i<count;++i)
         {
             const auto& r=rows.at(i);
@@ -168,7 +177,9 @@ struct OverlayTrace
             out<<i+1<<','<<r.frame<<','<<(!r.valid?"missing":r.measure?"measure":"timing")
                <<','<<s.lamps<<','<<s.faces<<','<<s.selected<<','<<s.fallback<<','<<s.restored
                <<','<<s.draws<<','<<s.cpuMs<<','<<s.stale<<','<<r.gpuMs<<','<<s.groups<<','<<s.invalid
-               <<','<<s.rollbacks<<','<<s.byTime<<','<<s.byCount<<','<<s.churn<<'\n';
+               <<','<<s.rollbacks<<','<<s.byTime<<','<<s.byCount<<','<<s.churn;
+            if (complete) out<<",1,"<<r.visits<<','<<r.bodies<<','<<r.draws;
+            out<<'\n';
         }
         out.close();
     }
@@ -177,7 +188,7 @@ struct OverlayTrace
 struct Trace
 {
     Session session;
-    bool schedule=false;
+    bool schedule=false, complete=false;
     OverlayTrace overlay;
     Sample sample;
     std::vector<MeshObject> meshes;
@@ -223,6 +234,7 @@ Trace* configured()
         auto t = std::make_unique<Trace>();
         t->session.folder = std::move(folder);
         t->schedule=scheduleEnabled();
+        t->complete=completeShadows();
         if (t->schedule) t->overlay.rows.reserve(maxTiltFrames);
 #if LL_WINDOWS
         wchar_t probe[2]{};
@@ -545,7 +557,7 @@ void Scope::camera(const LLCamera& cam) noexcept
         rows.resize(i+1);
         rows[i]={};
         rows[i].frame=LLFrameTimer::getFrameCount();
-        rows[i].measure=!i || frame.steadyMs-watching->angles.front().steadyMs<100000.;
+        rows[i].measure=watching->complete || !i || frame.steadyMs-watching->angles.front().steadyMs<100000.;
     }
     frame.sample = owner ? watching->sample.tick : 0;
     const auto origin = gAgent.getPosGlobalFromAgent(LLVector3::zero);
@@ -576,6 +588,17 @@ std::ostream* wholeTrace(unsigned& display) noexcept
     display=static_cast<unsigned>(watching->angles.size())+1;
     return &watching->whole;
 }
+
+// The reference redraw happens outside this scope. Only count actual live work.
+static OverlayTrace::Row* liveRow() noexcept
+{
+    return activeFrame && watching && watching->complete && watching->overlay.counting
+        ? &watching->overlay.rows.back() : nullptr;
+}
+
+void casterVisits(unsigned count) noexcept { if (auto* r=liveRow()) r->visits+=count; }
+void bodyDispatch() noexcept { if (auto* r=liveRow()) ++r->bodies; }
+void bodyDraw() noexcept { if (auto* r=liveRow()) ++r->draws; }
 
 void beginOverlay() noexcept
 {
@@ -818,7 +841,7 @@ void stop() noexcept
         if (auto* t = configured())
         {
             t->session.stopped = true;
-            if (t->schedule) t->overlay.save(t->session.folder,t->angles.size());
+            if (t->schedule) t->overlay.save(t->session.folder,t->angles.size(),t->complete);
             if (t->session.geometry) stopSwatches();
             if (t->whole.is_open())
             {

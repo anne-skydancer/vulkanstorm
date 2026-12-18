@@ -57,6 +57,23 @@ void cases()
     jobs[1].casters=144;
     s=execute(jobs,{},zero,ok,noop);
     check(s.selected==6 && s.draws==144 && jobs[0].lamp==2 && jobs[0].submitted==63);
+
+    // Recorded failure, display 588. Recreate 324 requests under the
+    // observed pressure, with a synthetic grouping and a crowded face.
+    jobs.clear();
+    for (Word i=0;i<54;++i)
+    {
+        auto g=make(i,63,63,0);
+        g.casters=6*64;
+        g.prediction=std::numeric_limits<float>::infinity();
+        jobs.push_back(g);
+    }
+    constexpr Budget full{0,0.f,0,true};
+    s=execute(jobs,full,[]{return 200.f;},ok,noop);
+    check(s.selected==324 && !s.fallback && s.groups==54 && s.draws==324*64 && !s.restored);
+    jobs[0].valid=false;
+    s=execute(jobs,full,zero,[](const Group& g){return g.lamp!=1;},noop);
+    check(s.invalid==6 && s.restored==12 && s.rollbacks==1 && s.selected==312 && s.fallback==12);
 }
 
 int main()

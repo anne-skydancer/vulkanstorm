@@ -37,8 +37,10 @@ def load(folder):
     require(candidates,'no paired opaque rear views')
     def area(row):
         pair = row['whole']['paired']
-        return pair['brighter']+pair['darker']
-    best = max(candidates,key=area)
+        # A perfect comparison still needs a representative full silhouette.
+        return pair['brighter']+pair['darker'],pair['pixels']
+    ranked = sorted(candidates,key=area,reverse=True)
+    maximum = area(ranked[0])[0]
     clocks = {i:f['elapsed_ms'] for i,f in enumerate(
         trace((folder/'packets/angles.bin').read_bytes()),1)}
     require(rows.keys()<=clocks.keys(),'unpaired clock')
@@ -50,13 +52,29 @@ def load(folder):
             digest.update(chunk)
         require(digest.hexdigest()==report['input_sha256'],'different whole-avatar capture')
         stream.seek(8)
+        offsets = {}
         while header:=stream.read(HEADER.size):
             d,_,_,_,n = HEADER.unpack(header)[:5]
-            if d==best['display']:
-                f = decode(header,stream)
-                require(region(f)==best['whole'],'raw pixels and summary disagree')
-                return rows,clocks,d,f
+            offsets[d]=stream.tell()-HEADER.size
             stream.seek(16*n,1)
+        # Among equal changes prefer an unclipped silhouette. This only
+        # selects an illustration and cannot remove a measured display.
+        fallback = None
+        for best in ranked:
+            if area(best)[0]!=maximum:
+                break
+            d=best['display']
+            stream.seek(offsets[d])
+            f = decode(stream.read(HEADER.size),stream)
+            require(region(f)==best['whole'],'raw pixels and summary disagree')
+            w,h = f.size
+            p=f.pixels
+            if fallback is None:
+                fallback=d,f
+            if p.min()>=w and p.max()<(h-1)*w and (p%w).min()>0 and (p%w).max()<w-1:
+                return rows,clocks,d,f
+        if fallback:
+            return rows,clocks,*fallback
     raise ValueError('missing selected display')
 
 
