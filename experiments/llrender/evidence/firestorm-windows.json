@@ -1,0 +1,12 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source": "4ac201fdc56127de27de34567286885f4e75d194",
+  "tag": "Firestorm_Release_7.2.5.81788",
+  "version": "7.2.5.81788",
+  "channel": "Firestorm-Releasex64",
+  "installer_sha256": "faac17c3507e14f9a26f6cec2568df00b7e93a8af792522f72b4a4421236b0f0",
+  "binary_sha256": "c3a3b5483b9778aa64b2cb48f7e61e5aafa1c2550a04b14a9740e97c4a2bfb6e",
+  "shader_paths": 224,
+  "byte_identical": 224,
+  "only_crlf_difference": 0
+}

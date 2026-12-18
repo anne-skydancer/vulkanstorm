@@ -1,0 +1,79 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# 5 · Virtual shadow maps for point lights
+
+[Design index](README.md) · [Next, migration](06-migration.md)
+
+VSM here means **virtual shadow maps**. The design pages ordinary depth maps and compares depths directly. It needs no variance moments, sparse-texture extension, hardware ray tracing or bindless textures. Six independently addressable projections cover the sphere. The reference mode preserves Firestorm point lighting. Enabling this extension adds one named image change, occlusion of an eligible point light's direct contribution by eligible geometry.
+
+The general technique of receiver-driven pages, caching and six faces for a point source is described in [Epic's public VSM overview](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine?application_version=5.9). The policy, dimensions, tests and implementation here are independent choices for this viewer.
+
+## The interface worth building first
+
+```text
+LightIdentity = (sceneEpoch, slot, generation)
+Projection    = (LightIdentity, projectionRevision, face, near, far)
+VirtualKey    = (Projection, mip, tileX, tileY, policyDomain)
+PhysicalRef   = (pool, layerOrTile, allocationGeneration)
+PageEntry     = (VirtualKey, PhysicalRef, contentRevision, state, lastUse)
+Visibility    = (fractionVisible, quality, diagnosticReason)
+```
+
+The shading call receives the light identity, receiver position relative to the light, geometric normal, receiver footprint, view policy and immutable page table. It returns a finite number in [0,1] and a quality classification. Both deferred and eligible forward materials call the same visibility function. A disabled shadow or unavailable light has visibility one. The light loop alone applies the result to that light. Never multiply already accumulated scene color by a screen mask.
+
+Keep three distinct controls. **Disabled** must reproduce reference lighting. **Dense** renders six complete faces and provides an independent shadow reference at matched resolution. **Paged** must match the dense result for identical resident samples. Build dense first. Its tests isolate projection and caster errors from virtual addressing errors. The analytic fixture exercises a controlled subset of the dense comparison. It cannot replace this control for arbitrary scenes.
+
+## Geometry contract
+
+Let `p = receiver − light` in a common origin, `r = length(p)` and `d = max(abs(p))`. Reject nonfinite or zero direction before division. Clip lighting by the existing spherical influence radius. Use dominant-axis projections with fixed world axes for an ordinary point source. A projector retains its own cone, projected texture and shadow path. For a cube face, divide the first two entries below by the third and map from [−1,1] to [0,1].
+
+| Face | Horizontal | Vertical | Axial distance |
+|---|---:|---:|---:|
+| +X | −z | −y | x |
+| −X | z | −y | −x |
+| +Y | x | z | y |
+| −Y | x | −z | −y |
+| +Z | x | −y | z |
+| −Z | −x | −y | −z |
+
+Break absolute-value ties X, then Y, then Z. The last texel owns the exact upper edge. For a face of N texels and interior page width P, use `t = min(floor(uv × N), N−1)`, `tile = t div P` and `local = t mod P` per axis. The first implementation uses powers of two with a one-page root. A coarse page is freshly rasterized from the corresponding face frustum or proven equivalent. Averaging depth samples is incorrect.
+
+Use the same finite reversed projection as the camera contract with **axial distance** for raster and comparison. For `k = N/P` pages across a face, crop a homogeneous face coordinate to page q using `xy′ = k × xy + (k − 1 − 2q) × w`. Leave z and w unchanged. Clip hardware primitives in homogeneous space. Raster a full page viewport, clear to zero and keep greater depth. Do not mix radial stored depth and projected receiver depth.
+
+The fixture uses n = 0.05 and f = 16 in scene units. These are test inputs. For shipping choose a documented near exclusion distance and projection per light range, bounded away from zero and tested with thin walls, lamps, a light inside a mesh and geometry crossing the light. A cube near plane excludes a box around the light. For a guaranteed spherical receiver minimum R, set n ≤ R/√3 and handle d ≤ n explicitly. A skipped near caster can still shadow a distant wall. Where the required minimum cannot be represented, reduce n within precision limits or declare the unsupported near case and measure it. Do not infer the visible cutoff from the camera near plane.
+
+## Demand, scheduling and visibility
+
+1. **Select eligible lights.** Keep the same unshadowed list. Rank shadow work by visible influence, receiver coverage, importance, age and expected cost with hysteresis. Reserve complete coarse coverage for admitted lights. If even six current roots cannot be afforded, decline that light's shadow and keep its illumination. Never reinterpret a point emitter as a spotlight.
+2. **Discover demand.** Reconstruct opaque receiver positions from the actual view and depth. Intersect the eligible cluster list. Derive a projected texel footprint from neighboring rays or analytic gradients, clamped around discontinuities. Select virtual mip with hysteresis. Include every face and page touched by the filter. Add conservative forward receiver bounds or a cheap coverage pass for hair, particles and glass. Transparent-only tiles require demand even over clear depth. Avoid forcing every cascade, probe and HUD to request point pages.
+3. **Compact and budget.** Deduplicate requests by full key with a bounded bitset or sorted list. Count, scan and scatter deterministically. Keep a complete overflow signal. Prioritize dirty roots, missing current receivers and age before new fine detail and prefetch. Cap admission by page bytes, redraws, caster references, CPU preparation and measured GPU time. A limit hit degrades to a current parent or unshadowed light. Prevent starvation and update storms with hysteresis and an age term.
+4. **Allocate.** Read the immutable old lookup and construct a pending table. Reuse unchanged valid pages. Reserve free or safely retired physical storage, using copy-on-write for invalidated in-flight versions. Maintain a reverse owner table and a physical generation. Never sample pending work. A GPU-resident allocator can use the completed frame watermark uploaded by the CPU. Initial GL implementations may schedule the previous completed demand on CPU and use current roots for newly visible pixels. No synchronous read of current-frame GPU requests.
+5. **Find casters.** Query a light-space index against page frusta expanded by filter support. Traverse off-camera cells and dynamic casters. A primitive crossing the apex or near plane requires conservative clipping or wider traversal. Separate world, avatars, attachments, trees, flexible geometry, alpha masks, glTF blend and emissive geometry by explicit caster policy. Reuse pose and material revisions. Split or retry an overflowing caster list. Publishing an incomplete occluder set produces a light leak.
+6. **Render.** Submit compatible indexed indirect bins into D32F pages. Baseline uses named attachments and one viewport per dirty layer. Test layered or tiled submissions later. A GPU-decided schedule needs a bounded predeclared batch, an indexed layer/viewport scheme or delayed CPU scheduling. A GPU count cannot directly drive arbitrary GL framebuffer state changes. Render cleanly from all relevant casters after invalidation. An empty page must still be cleared.
+7. **Publish.** Only promote successfully recorded and ordered work for the expected light, scene, policy, content and physical generations. Barrier shader-written metadata before consuming it. Produce a read-only table for lighting. Track last use across all submitted views. A render-complete dependency in the same GPU stream suffices for sampling. A separate completion fence controls later CPU reuse.
+8. **Resolve.** Look up the exact tap, then a valid covering ancestor, then a documented unshadowed fallback. Never sample a previous tenant, a half-updated face or last frame's moved light. Filter only after validation. Telemetry counts exact, coarse, missing, stale-rejected and disabled taps separately.
+
+## Correct invalidation
+
+| Change | Dirty work |
+|---|---|
+| Light moves, range or projection changes, slot is reused | Advance projection or identity and invalidate affected faces at every mip. A pure color change generally needs no depth rebuild. |
+| Caster moves, teleports, appears, disappears, changes LOD or changes eligibility | Project the union of **old and new** conservative footprints onto all overlapping faces. Expand by filter support. Mark affected fine pages and ancestors. On uncertainty invalidate more. |
+| Skin, morph, cloth, vegetation, attached light or animated UV changes | Track deformation and coverage revisions with conservative swept bounds. Include the owner's own avatar and attached geometry. |
+| Cutoff, texture mip, UV, bake, texture contents, transparency or sidedness changes | Treat changed coverage as new geometry for shadow validity. A vanished blocker must clear previously covered pixels. |
+| Origin, policy or view domain changes | Preserve pages only when light-relative coordinates and eligibility are provably unchanged. Never share across incompatible visibility policies. |
+| Table eviction, capacity change, device recreation or late job | Version physical ownership. Retire only after the last consumer. Reject stale publishes and handles even if a slot number repeats. |
+
+A local dirty journal can be built from old and new world-space cell membership. For a crowded room, split static and dynamic contributions only after measuring invalidation rates. With reversed depth, the nearest of two aligned valid opaque or masked layers is their maximum. Neither layer may be stale. Translucent coverage requires its own reference-derived treatment. Rendering the complete page again is the correctness control.
+
+## Filtering and visual stability
+
+Begin with hard shadows, then a bounded manual percentage-closer filter. For each tap offset the face-plane direction, reconstruct its 3D ray, choose the dominant face again, recompute UV and axial comparison depth, and independently resolve its page and mip. Sampling adjacent physical memory at an atlas border is invalid. The fixture uses a 3×3 box with constant receiver radius, which is useful for detecting seams. For oblique receivers intersect the tap ray with a local receiver plane where well conditioned. Clamp grazing cases to a bounded alternative.
+
+Derive bias in world units from projected texel footprint, geometric slope and precision. Bound it against thin blockers. With reversed depth, moving the comparison toward the light increases the receiver depth value. Recompute the projected value after displacement. Keep geometric and shading normals distinct. Validate self-shadow acne, detached contact, light behind a thin wall, seams, silhouette transitions, empty and missing pages, moving lights and subpixel motion before any soft-shadow enhancement. Do not introduce temporal reuse until history validity is proven. A point light's radius of influence does not define an emitter shape.
+
+## Bounded sizing example
+
+At 2048² texels per face with 128² interiors and no gutters, five levels require `6 × (256 + 64 + 16 + 4 + 1) = 2,046` logical pages per light. D32F costs 64 KiB per physical page. A 1,024-page pool occupies 64 MiB. Six roots cost 384 KiB per admitted light. Sixteen lights reserve 96 roots or 6 MiB, leaving 928 pages before in-flight copies. A 16-byte dense entry table for those 16 lights costs 523,776 bytes per version, excluding ownership, revisions, dirty bits and queues. Two copies double table storage. A 16-byte entry requires indirection for metadata that cannot fit. Query layer limits and partition pools accordingly.
+
+These sizes are starting examples. Select quality from a measured operating curve of visible coverage, root demand, dirty page and caster cost, pressure, seam error and stability. When all lights or avatars move, caching can cease to help. Include a cold-cache traversal and all-dirty stress run. The decision to enable shadows by default requires both image acceptance and the frame-time gates.

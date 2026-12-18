@@ -1,0 +1,60 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# Vulkanstorm renderer redesign
+
+**Clean-room experiment · `codex/llrender-redesign` · 18 December 2026**
+
+This branch is free to replace the renderer, its consumers, the pass structure, the build of the experiment and the interfaces between them. Release-branch constraints do not govern the exploration. Keep measurements, including failed ideas, and compare observable behavior with **Firestorm 7.2.5.81788**. The design below is the first hypothesis. It can change as we learn.
+
+The branch starts at development commit `0fae08008da80a4f08343c72926aa8c87b3907c8` for repository continuity. None of the proof binaries link viewer code. The original viewer remains a separate integration target.
+
+## First experiment
+
+Can the desired output determine the work? The [native C++ frame compiler](core/frame_plan.h) resolves dependencies, rejects malformed graphs and removes unrelated passes. The [OpenGL executor](proof/probe.cpp) uses the resulting plan to run real GPU work. A depth-only capture omits visibility evaluation and produces byte-identical depth. [The measured results](07-proof.md) include both direct and batched indirect submission.
+
+From the checkout root, run `python -B experiments/llrender/proof/run.py` on a provisioned Windows machine. Add `--models-only` for the portable Python checks. [The reference distribution check](01-oracle.md) is separate and requires the original package.
+
+Build a new renderer around an immutable description of a scene and its views. The viewer decides **what belongs in each view**. A frame graph decides **which results that view needs and when storage may be reused**. A single OpenGL 4.6 core device owns **how work reaches the driver**. Shaders are authored in Slang and shipped as validated GLSL 460. Future Vulkan code consumes the same scene records, pass declarations and shader interfaces.
+
+The first integration target is a deterministic offscreen view with a rigged, masked surface crossing a water plane, a point light, a sun shadow and a HUD label. That small scene forces the difficult boundaries to work together. Keep the existing viewer responsible for presentation until the replacement owns a complete, qualified frame.
+
+| Decision | Consequence |
+|---|---|
+| Firestorm 7.2.5.81788 defines behavior | Collect paired captures and interaction outcomes against that exact build. Diagnose known differences before replacing a pass. |
+| Separate policy, data, scheduling and execution | Preserve viewer semantics while changing memory layout, job scheduling and command submission. Keep live viewer pointers out of GPU work. |
+| Use deferred opaque and masked materials with ordered forward blending | Keep alpha order, water boundaries, HUD, probes and post effects explicit. Enable conservative GPU culling and multi-draw only for eligible work. |
+| Use one physical GL submission owner | Worker jobs can extract, prepare and decode in parallel. GPU lifetime ends on completion of the last use. |
+| Make a light's visibility an independent input to its direct contribution | Ordinary point lights can acquire six-face virtual shadow maps without changing attenuation, projector semantics, ambient light or the material model. |
+| Prove the portability boundary early | The same Slang compute entry ran through GLSL on OpenGL and direct SPIR-V on Vulkan. Both generated exactly the same 7,200 command bytes. |
+
+## Read the design
+
+For an offline edition, run `./experiments/llrender/proof/book.ps1` from the checkout root with PowerShell 7.2 or newer. It generates `experiments/llrender/Renderer.html` beside these chapters.
+
+1. [Oracle, scope and parity](01-oracle.md) pins the reference, maps the renderer and its callers, and defines what counts as evidence.
+2. [Architecture and ownership](02-architecture.md) specifies the module boundaries, extracted data, work scheduling, lifetime, memory and recovery.
+3. [Frame and image contracts](03-frame.md) follows the work from visibility through lighting, alpha, water, probes, post, UI and readback.
+4. [OpenGL, Slang and the Vulkan boundary](04-backends.md) defines layouts, binding, synchronization, capabilities and implementation choices for native Vulkan or ash.
+5. [Virtual shadows for point lights](05-point-shadows.md) specifies projection, residency, caster invalidation, filtering, fallback and cost control.
+6. [Migration and qualification](06-migration.md) assigns integration work, tests, budgets, failure responses and removal criteria.
+7. [Proof and measurements](07-proof.md) gives the measured results, reproducible commands, negative tests and limitations.
+
+## What passed
+
+On one RTX 5070 Ti, the GL test prepared 360 indexed draw records, rasterized 30 deliberately shuffled depth pages and evaluated 17,506 receiver queries. All 122,880 depth texels met the analytic tolerance. There were zero mismatched visibility results. Single indirect draws and multi-draw produced byte-identical commands, depth and query results across five processes. Vulkan executed the command generator. Its graphics stages were compiled and validated offline.
+
+Across 480 alternating pairs on the native graph path, batching reduced CPU submission time in **456**. The median paired saving in each process ranged from **33.55 to 34.60 µs**. GPU medians were close. This supports batching compatible draws and profiling frame-time tails in the viewer.
+
+**Scope of the result.** The active implementation is standalone. The existing viewer and its build remain unchanged. No paired in-world images were obtained. Image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
+
+## Evidence map
+
+| Question | Evidence |
+|---|---|
+| What must be accounted for? | [595 reference paths](evidence/oracle.csv), [209 observed shader loads](evidence/programs.csv), [201 migration differences](evidence/migration-delta.csv) |
+| What does a frame consume and produce? | [Executable model](proof/contracts.py), [26-pass schedule and allocations](evidence/frame.json) |
+| How does the shader contract cross APIs? | [Slang](proof/point.slang), [generated vertex](evidence/glsl/caster.glsl), [fragment](evidence/glsl/cutout.glsl), [command generation](evidence/glsl/prepare.glsl), [visibility](evidence/glsl/resolve.glsl) |
+| What did the GPU run? | [OpenGL](proof/probe.cpp), [Vulkan compute](proof/compute_vk.cpp), [independent reference](proof/vectors.py) |
+| Which results are reproducible? | [Runner](proof/run.py), [hashes and ABI](evidence/result.json), [five-process distributions](evidence/series.json), [strict capture comparator](proof/parity.py) |
+
+Next, populate **M0** with repeatable Firestorm capture pairs and exercise immutable input extraction independently. The [migration plan](06-migration.md) separates experiments from decisions about adopting their results.

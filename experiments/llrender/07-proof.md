@@ -1,0 +1,72 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# 7 · What ran and what it establishes
+
+[Design index](README.md) · [Acceptance plan](06-migration.md)
+
+## Result
+
+**Pass for the standalone contracts on Windows x64.** The fixture contains no viewer code and needs no logged-in session. Its graphics target was NVIDIA GeForce RTX 5070 Ti, GL 4.6.0 NVIDIA 621.47 in a core debug context. The same GPU model executed a Vulkan 1.2 compute pipeline. Tools were Slang `2026.17-25-gc7954ebd1`, glslang `16.6.0`, SPIRV-Tools `v2026.4-0-gef96ed76`, MSVC x64 and Python 3.15.2. The [run record](evidence/result.json) includes ABI, artifact hashes and result hashes. A full rerun verifies correctness anew. Timing samples are expected to vary.
+
+| Contract | Observed evidence | Limit |
+|---|---|---|
+| Scene scheduling and lifetime | Seven CPU tests cover graph order, visibility bits, reuse, rejected graphs, late publication, invalidation of both footprints, blend ordering and cluster overflow. | Simplified Python models with fixed accesses and synthetic inputs. |
+| Native frame plan | The C++ tests passed for requested outputs, typed dependencies, explicit ordering, pruning and invalid graphs. The GPU produced byte-identical depth with and without visibility resolution. | Whole resources and a single submission owner. Only the point-shadow workload executes through this compiler. |
+| Oracle guard | Two additional tests catch construction errors, substituted references, differing settings and a single changed alpha byte. | Synthetic pairs. Actual Firestorm and candidate captures remain outstanding. |
+| Shader source | Four Slang entries emitted GLSL 460 and direct SPIR-V 1.5. Both targets' reflection passed. A deliberately broken command offset was rejected. glslang, spirv-val and real GL compile/link passed. | Small supported subset. No general shader translator, production variants or matrix-layout proof. |
+| Compute → raster | 360 indirect records across 30 pages, 168 accepted with nonzero instances, signed base vertex and per-instance page selector. | Conservative quad-plane test. No production spatial index, dynamic allocator or material system. |
+| D32F raster | 122,880/122,880 texels within absolute tolerance 10⁻⁷. Worst error 1.969 × 10⁻⁹. | Analytic planar walls with a procedural asymmetric cutout. |
+| Visibility | 17,506/17,506 CPU and GPU query tuples identical. Includes 18,768 cross-face taps, 27,375 parent taps, 11,511 missing taps, 75,832 occluded taps and 3,346 fractional filter results. | Counts overlap. Fixed 3×3 PCF and deterministic table. No claim for production bias or complex animated geometry. |
+| Draw equivalence | Both indirect paths produced byte-identical commands, depths and results. The output digests remained stable across five launches. | One driver, one fixed data set, comparison readbacks after the timed region. |
+| Portable command ABI | Vulkan's direct SPIR-V implementation generated all 7,200 command bytes identically to GL. All four Vulkan modules passed validation. | Only command preparation executed on Vulkan. No Vulkan rasterization, sampling, presentation or ash integration. |
+
+### How the independent check works
+
+[The fixture generator](proof/vectors.py) constructs twelve indexed half-walls against six planes at distances 2, 2.5, 3, 3.5, 4 and 4.5 from the light. The asymmetric hole crosses a page boundary. It uses a basis table, dot products and ray/plane distance for the CPU answer. The shader uses signed dominant axes, homogeneous clipping, projected reverse depth and actual texture loads. Each face has four 64² fine pages forming 128² and one 64² root. A permutation scrambles all 30 storage layers. Poisoned entries include a bad layer, wrong owner, obsolete light or caster revision and bad parent.
+
+[GL execution](proof/probe.cpp) uses DSA, immutable buffers, vertex binding divisors, compute-written indexed draws, a command barrier, page-local depth attachments, generated vertex and fragment shaders, and a compute lookup pass. The verifier checks the entire physical depth array and each tuple of face, blocked, coarse and absent tap counts. Near, far, tie and seam cases are included. A buffer-update barrier and fence precede CPU readback. The debug callback fails on API errors, undefined behavior or high-severity reports.
+
+[The Vulkan test](proof/compute_vk.cpp) consumes the same vertex bytes, binds the two used storage buffers at set zero, dispatches identical work, issues a compute-write to host-read dependency and waits for completion before reading coherent memory. Its output SHA-256 equals the GL command digest `7e9f381ad51c4e796ebf4e87df21f6073ff8a3c219cd279c6bc7c89730cf99af`.
+
+## Paired performance experiment
+
+Each trial forces all 30 pages to redraw. The single path issues 360 `glDrawElementsIndirect` calls. The multi path issues 30 `glMultiDrawElementsIndirect` calls with 12 records each. Both include the same preparation, clears, FBO changes and resolve. Each process runs 12 warm-ups per mode, then 96 pairs alternating order. CPU wall time surrounds submission, including instrumentation and possible driver waits. GL timestamps bracket each pass. Readbacks, uploads of initial inputs, compilation and presentation are outside the timed interval.
+
+**All times below are microseconds.** Values shown as single / multi. Paired saving is the median of single minus multi within each pair, measured separately from the per-mode medians.
+
+| Process and raw samples | CPU median | GPU median | GPU p95 | Paired CPU saving | Paired GPU saving |
+|---|---:|---:|---:|---:|---:|
+| [1](evidence/times.csv) | 88.45 / 54.80 | 84.080 / 81.808 | 91.040 / 87.328 | 33.55 | 2.208 |
+| [2](evidence/times-2.csv) | 89.10 / 55.45 | 84.432 / 82.176 | 92.000 / 87.936 | 33.80 | 1.872 |
+| [3](evidence/times-3.csv) | 89.55 / 55.40 | 84.912 / 82.144 | 114.464 / 88.992 | 34.10 | 2.384 |
+| [4](evidence/times-4.csv) | 89.10 / 54.95 | 84.560 / 82.096 | 91.648 / 87.840 | 33.85 | 2.400 |
+| [5](evidence/times-5.csv) | 90.75 / 55.75 | 84.144 / 82.144 | 93.824 / 90.976 | 34.60 | 2.064 |
+
+The [series](evidence/series.json) shows lower CPU submission time in 456/480 and lower GPU time in 363/480 pairs. **The CPU result supports grouping eligible commands.** Both modes use the native compiler. The comparison measures submission strategy, not the compiler's cost. The earlier fixed-sequence prototype had inconsistent GPU tails. These five launches favor batching at p95 but do not explain the earlier variability. Repeat with randomized balanced blocks and frame limits before attributing tail cost. The shadow controller must also budget caster discovery, state changes, real geometry, invalidation and filtering.
+
+These are isolated fixture costs. A reciprocal fps conversion would misrepresent them as complete frames. This study changes zero viewer passes and has no viewer frame-rate delta or in-world qualification.
+
+## Reproduce
+
+From the checkout root in PowerShell, the full run takes one command. It builds a native plan test and two standalone GPU fixtures. No saved credentials, profile, installer or admin step is needed.
+
+```powershell
+python -B experiments/llrender/proof/run.py
+```
+
+The runner requires Python 3.10+, MSVC x64 with Windows SDK, Khronos GL extension headers including KHR dependencies, and the Vulkan SDK with `slangc`, `glslangValidator`, `spirv-val` and `spirv-dis` on PATH. The GPU must support GL 4.6 core debug and Vulkan 1.2 compute with a host-coherent test allocation. The tested include root is `build-vc180-64\packages\include`. Override it with `RENDER_GL_INCLUDE` and the Visual Studio environment script with `RENDER_VCVARS` if necessary. Add `--check-inventory` to rescan the reference and development trees when the pinned Git objects and Firestorm tag are available. The [distribution check](01-oracle.md) independently verifies the signed package identity.
+
+The full run creates a fresh `.fixture-tmp\render46-*` directory and prints it. Default runs preserve the delivered evidence. `--record` explicitly replaces measurement and generated shader artifacts after success. Update the narrative if recording new measurements. The historical shader labels are included in the bundle and the runner never opens the user's logs. To run just the nine model and comparator tests on another host, use `python -B proof/run.py --models-only` from the experiment directory.
+
+## Future paired capture
+
+[parity.py](proof/parity.py) accepts two capture directories. Each contains `manifest.json` and tightly packed, straight-alpha, top-left RGBA8 `image.rgba`. Run `python -B proof/parity.py path/to/reference path/to/candidate` from the experiment directory. Exit 0 means exact agreement, 1 means invalid input and 2 means a valid pair has differing pixels. It reports changed pixel count, maximum per-channel code differences and the first coordinate. This is a strict deterministic smoke check. It cannot authenticate provenance or replace linear HDR, temporal, policy and interaction checks.
+
+| Manifest fields | Contract |
+|---|---|
+| `product`, `build`, `source`, `binary_sha256` | Reference requires Firestorm, the exact release tag and commit from [chapter 1](01-oracle.md). The reference binary digest must match the [Windows pin](evidence/firestorm-windows.json). Candidate requires Vulkanstorm, a build ID, another 40-hex commit and distinct binary digest. |
+| `scene_sha256`, `settings_sha256`, `camera_sha256`, `time_tick`, `sample`, `seed` | Identical canonical input hashes and matching nonnegative integer tick, sample and seed. |
+| `device`, `driver`, `surface`, `width`, `height`, `stage`, `components` | Identical. Positive integer dimensions. Components must be `sRGB8_RGB_A8_straight_top_left`. |
+| `bytes_sha256` | Lowercase SHA-256 of that capture's raw bytes. All SHA-256 fields use 64 lowercase hex characters. |
+
+The full viewer gate starts with real Firestorm pairs. No reference pixels were invented for this study.

@@ -1,0 +1,202 @@
+path,scope_difference,target_blob,target_indicators,first_review_owner
+indra/llappearance/lltexlayer.cpp,different,457ec5a1bcc33e673a87b2931446a47d1bd57b13,context device images scene,Avatar
+indra/llprimitive/llprimitive.cpp,different,ef7486e09218d329047cf57d1eeedf6b7ab0f230,device,Geometry
+indra/llrender/CMakeLists.txt,different,96b9d6f7811523eb1ba59f9deae5f1dc359ff1eb,,Device
+indra/llrender/llcubemaparray.cpp,different,ed916a3ac4323da10358b727c59ffaf7e6291d93,context device images,Targets
+indra/llrender/llgl.cpp,different,b0443d00bc4a2b015ab76ff2ac5ede61193de27b,context device images,Device
+indra/llrender/llglslshader.cpp,different,b01432d0d6f042d301026501e609dcd94a84d29e,context device images programs,Shader
+indra/llrender/llglslshader.h,different,3256996a289c1a8f1634e76ccf14706e5a686bb5,,Shader
+indra/llrender/llimagegl.cpp,different,fa2b09ee43ca2e8f74e8e69164c82c229dba95ac,context device images,Image
+indra/llrender/llimagegl.h,different,46f10dbc69666aa71b107fd48a116b034b8699ce,,Image
+indra/llrender/llpostprocess.cpp,different,919060441fc35b87c9146f9049bbb97c9a3179aa,context device images programs,Post
+indra/llrender/llrender.cpp,different,4a25a5ae43096ee428ea412a612e5d576ec68e47,context device images programs,Encoder
+indra/llrender/llrender.h,different,6a645ad30b3bccbc84b64623aa65ff1c756a29c4,,Encoder
+indra/llrender/llrendertarget.cpp,different,f2b391a3e2443f1abbbb90b78b4df50b97ebedf6,context device images,Targets
+indra/llrender/llshadermgr.cpp,different,b4bc8817a5e6c9432f71f89fea66c9ecfed78991,context device programs,Shader
+indra/llrender/llshadermgr.h,different,822b6fae93a888514c451fca1242fc08f34f860f,,Shader
+indra/llrender/llshadersource.h,only-in-target-scan,4d1d1ce13d65b5c0cd21d18dc5a3dbfb15dcddf6,,Shader
+indra/llrender/llvertexbuffer.cpp,different,58aa7f3c086cab7ba99627c2b11293858dc58f54,context device images programs,Geometry
+indra/llrender/llvertexbuffer.h,different,7abca0e9227a73e54c9f3179e105c0387ff6683b,,Geometry
+indra/llui/llconsole.cpp,different,bdb26984a4b7fd903e2d1c38c838a84c78e9a49d,ui,Overlay
+indra/llui/lldraghandle.cpp,different,38b82b1ef24d49894ab8663748e6220b6c3f3c65,ui,Overlay
+indra/llui/llfolderview.cpp,different,6d7de599069f526fba66ca85ea6df62e6357068c,ui,Overlay
+indra/llui/llfolderviewitem.cpp,different,5332ee48e44e400ff96c213e64057a12836bda97,device images ui,Overlay
+indra/llui/llmenugl.cpp,different,3e609e8401071916348ca4eb3a76686409ec7dc3,device ui,Overlay
+indra/llui/llscrolllistctrl.cpp,different,1775a18602506d1bf0198593de186368c2de6f48,device images ui,Overlay
+indra/llui/llstyle.cpp,different,131586bd6d081a4884e7a10e3bff908d714d6780,ui,Overlay
+indra/llui/lltextbase.cpp,different,bcff3f1337396d9993f773f7601fdf5bd6a3df83,device images ui,Overlay
+indra/llui/tests/llurlentry_test.cpp,different,76d8d520f771878a3ac36e2eb072016f41d16cf5,ui,Fixture
+indra/llui/tests/llurlmatch_test.cpp,different,4f32a8e7e6fe2643131f19723c6bf25d2560dd14,ui,Fixture
+indra/llwindow/llwindowsdl.cpp,different,d3bc973d2cc751e1b69955c9c1e003ed1a4e6754,context device,Surface
+indra/llwindow/llwindowsdl2.cpp,different,52b2ff5a013127261b4641ea991615ee8ed9e662,context device,Surface
+indra/llwindow/llwindowwin32.cpp,different,1e82d411c485a1f66f8e62abd0cd98f75e4e87a1,context device,Surface
+indra/llwindow/tests/linux_zink_loader_test.cpp,only-in-target-scan,65ecd1dfdeb5d1b1552e677d131b99148ee028d0,context,Fixture
+indra/newview/app_settings/shaders/class1/avatar/objectSkinV.glsl,different,9db102656528ea8e7fa8365deb53130bfe818d66,,Avatar
+indra/newview/app_settings/shaders/class1/deferred/alphaStochasticCompositeF.glsl,only-in-target-scan,e6aa9f730d46624766aeeef1feaf6ee3636caa41,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/alphaStochasticCurrentF.glsl,only-in-target-scan,b5f08e0841e6f78885279bffc7d696707290f75c,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/alphaStochasticExpandF.glsl,only-in-target-scan,7dae4037e6545ab7b6e237bdaf3174c7d69e172f,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/alphaStochasticF.glsl,only-in-target-scan,f8e284e91ed34995c619b675157171c558706356,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/alphaStochasticResolveF.glsl,only-in-target-scan,a4081f09550a79ab03268b28fd98b03dbe18db40,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/avatarAlphaMaskShadowF.glsl,different,4a3a6994ace92b346c4c2b27055aed3971d63211,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/avatarAlphaShadowF.glsl,different,fd3f2306a40514d7b221b9c64140842b68e5d5aa,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/cloudShadowMapF.glsl,only-in-target-scan,fdfb48df19f130551cf1d61a858170ea5f222cab,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/cloudShadowVolF.glsl,only-in-target-scan,357b6b1544004f92678530fb6c77cec395ae6425,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/cloudsF.glsl,different,9f4ef0c685c78c6cfaaf99293ebc43b425ea6d2e,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsV.glsl,different,3b6faefc03320b8c855699fd7d9e8c52dd28f5c1,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsVolCompositeF.glsl,only-in-target-scan,474577860d0beb266975d2a815c21511691e32e2,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsVolCompositeV.glsl,only-in-target-scan,d8a9fd4f9b1ea2af19e65826e5a5ae68814c9507,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsVolFuncsF.glsl,only-in-target-scan,0bf9912f050db65afe9454f8146bde067c1a6a12,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsVolReconF.glsl,only-in-target-scan,d5b737e8503889a713d20699ff5adbee57cd971e,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsVolTraceF.glsl,only-in-target-scan,76ad4978afd7249509ee1bbfaaa7b3362022b2cf,,Sky
+indra/newview/app_settings/shaders/class1/deferred/cloudsVolWeatherF.glsl,only-in-target-scan,23a7c9913d1963e4738533b6b03351f450fc41c3,,Sky
+indra/newview/app_settings/shaders/class1/deferred/deferredUtil.glsl,different,1a517339c9d0a2cb4a3317a72a24c3608025e17c,,SurfaceMaterial
+indra/newview/app_settings/shaders/class1/deferred/emissiveF.glsl,different,26a831fa5e178d2179b4a0142c306a085ff89dbb,,SurfaceMaterial
+indra/newview/app_settings/shaders/class1/deferred/fullbrightF.glsl,different,499428d3aca995350f141f5383f1da4b01778456,,SurfaceMaterial
+indra/newview/app_settings/shaders/class1/deferred/moonF.glsl,different,304809155f557456fe43e5507e9a446b5c13ab91,,Sky
+indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaBlendF.glsl,different,91abba7c163771fced42cbb6b633fc548a2570d4,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaTransF.glsl,only-in-target-scan,20c70b84c46a0c1da5518e16bad5305d36167730,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/pbrglowF.glsl,different,a87d630b27a7425176ab903ff4f61e116c358778,,SurfaceMaterial
+indra/newview/app_settings/shaders/class1/deferred/rlvF.glsl,different,73bb6db20f5dcd286ce38b51ad41ca12c48f4b15,,Policy
+indra/newview/app_settings/shaders/class1/deferred/shadowAlphaMaskF.glsl,different,ca8a2af9040b065d240ee01ee98a51ecb7e12156,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowAlphaTransF.glsl,only-in-target-scan,bc3694b672dcf7e4bbdc1601e7e8c119728dc549,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowStochasticComposeF.glsl,only-in-target-scan,eeb8051109797fb817a2d932235c56ce0c749db4,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowStochasticResolveC.glsl,only-in-target-scan,df98eb8619013fa3cc4cc5beffe2dc7f3e310110,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowStochasticResolveF.glsl,only-in-target-scan,fe4f2e82d0dafa10bdfd411ea1bab159dc733bdb,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowStochasticResolveUtilF.glsl,only-in-target-scan,3c9fee8cf1feb20373999c3221dc9894cd209544,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowStochasticUtil.glsl,only-in-target-scan,b9dc22212777783ccd7401e69ce928b549cb3f48,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/shadowUtil.glsl,different,3e2af8456f6b4550285bfb933a69c8536ab31930,,Shadows
+indra/newview/app_settings/shaders/class1/deferred/skyF.glsl,different,79065a6927b2a6f5362189a32135d12fc48426aa,,Sky
+indra/newview/app_settings/shaders/class1/deferred/skyV.glsl,different,bee07339d8f54b5c55a056cc850f8b9046562806,,Sky
+indra/newview/app_settings/shaders/class1/deferred/starsF.glsl,different,76d14ebf1479ed48f9452380e7775a87f051661d,,Sky
+indra/newview/app_settings/shaders/class1/deferred/stochasticResolveUtilF.glsl,only-in-target-scan,e15ef7bdd24bf7b00681971cdf480d7c4d48164f,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/stochasticSampleF.glsl,only-in-target-scan,9663d92ee67482e6ec21b5ce170fdefdc08eba03,,Alpha
+indra/newview/app_settings/shaders/class1/deferred/sunDiscF.glsl,different,c4dd1c47e50c02b06278c0f8d290587fd8702dac,,Sky
+indra/newview/app_settings/shaders/class1/environment/srgbF.glsl,different,3b9bcd40e2e8478b479d54882dd7bbd93769685e,,Image
+indra/newview/app_settings/shaders/class1/gltf/pbrmetallicroughnessF.glsl,different,e97ba7824b287f80ecf60663129bc0c2421c632d,,SurfaceMaterial
+indra/newview/app_settings/shaders/class1/gltf/pbrmetallicroughnessV.glsl,different,4da8b1d00948b0b2bd7fac71602db001790edc93,,SurfaceMaterial
+indra/newview/app_settings/shaders/class1/windlight/atmosphereCommonF.glsl,only-in-target-scan,419e09ff97cf822936fd61d7659face47b25f908,,Sky
+indra/newview/app_settings/shaders/class1/windlight/atmosphereTablesF.glsl,only-in-target-scan,f10031a23c303fb7cf448e529820a15e61fc757b,,Sky
+indra/newview/app_settings/shaders/class1/windlight/atmosphericsFuncs.glsl,different,80ed43ca9ec8f98eee29d40321135d341ed9aa85,,Sky
+indra/newview/app_settings/shaders/class1/windlight/atmosphericsV.glsl,different,f48ccde7ab7e1e8731c151e1cbfc1257a9b999da,,Sky
+indra/newview/app_settings/shaders/class1/windlight/nightSkyF.glsl,only-in-target-scan,cc580dec5afe82848bf42d0b093713075007c173,,Sky
+indra/newview/app_settings/shaders/class1/windlight/skyFilterF.glsl,only-in-target-scan,dffb6d2fa55b40231b61cf383481df0a67e10a39,,Sky
+indra/newview/app_settings/shaders/class2/deferred/alphaF.glsl,different,2be4dc1c7169f0a183315e9068f584e52707f8e7,,Alpha
+indra/newview/app_settings/shaders/class2/deferred/pbralphaF.glsl,different,7a8b094e57928e5ae9958072de36bb17852172d3,,Alpha
+indra/newview/app_settings/shaders/class2/deferred/sunLightF.glsl,different,b0fa6ed95541085026b9343fe8f06bcaaf7faa12,,Light
+indra/newview/app_settings/shaders/class3/deferred/hazeF.glsl,different,e998a3ddc96a1e237b25bcdec37227e74c40d697,,Sky
+indra/newview/app_settings/shaders/class3/deferred/materialF.glsl,different,71873738991893b91244105a255346cbacd8b227,,SurfaceMaterial
+indra/newview/app_settings/shaders/class3/deferred/pointLightF.glsl,different,533f1740dc582f2eff67d433e184670401dbdc3d,,Light
+indra/newview/app_settings/shaders/class3/deferred/pointLightV.glsl,different,741dd2e1d6631422d542a9fa5625cc803b3d5a30,,Light
+indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl,different,cf18a238e5526c7f3acfbbe07044e42b4fddc713,,Light
+indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl,different,e7e8ca8eac6ca401f6a2c7b55301d20f6a49560e,,Light
+indra/newview/app_settings/shaders/slang_gen/clusteredPointLightF.glsl,only-in-target-scan,1cc182fcec9332d4c264d14fe66b0b01a768f219,,Light
+indra/newview/app_settings/shaders/slang_gen/deferredLightingF.glsl,only-in-target-scan,1a03b36ebbc13e4a0413ba0d7c30cf395797c8d5,,Light
+indra/newview/app_settings/shaders/slang_gen/fullscreenTriV.glsl,only-in-target-scan,248d7d1d0aec6ee1338b39c97e932fea859d03f1,,Shader
+indra/newview/app_settings/shaders/slang_gen/lightClusterC.glsl,only-in-target-scan,e68e9a23992562c5ac4224c623f722131cd02c65,,Light
+indra/newview/app_settings/shaders_slang/core/bindings.slang,only-in-target-scan,11bb6ee009f7cd0536de839c7c68131610032ae5,,Shader
+indra/newview/app_settings/shaders_slang/core/brdf.slang,only-in-target-scan,b26c680673bfa3ba500497e31148b0d40b55f5c2,,Light
+indra/newview/app_settings/shaders_slang/core/gbuffer.slang,only-in-target-scan,995223042a8d4cfd1d631c06ffc7ae5237b877ab,,SurfaceMaterial
+indra/newview/app_settings/shaders_slang/lights/light_common.slang,only-in-target-scan,9de2fea93eee40f3dc7b619dd75e2f2ad13cf480,,Light
+indra/newview/app_settings/shaders_slang/lights/moon.slang,only-in-target-scan,4b8b81243222823a5e0b8c14a72fd29ab8a03034,,Light
+indra/newview/app_settings/shaders_slang/lights/point_light.slang,only-in-target-scan,c537728adac3c9c240d739e862b8b3119f326223,,Light
+indra/newview/app_settings/shaders_slang/lights/projector.slang,only-in-target-scan,3369b68bc5f10a5702a3611b886055cf51c87d6c,,Light
+indra/newview/app_settings/shaders_slang/lights/sun.slang,only-in-target-scan,5860b0bd35e751f5de03f784c57c36bc48f488dd,,Light
+indra/newview/app_settings/shaders_slang/manifest.json,only-in-target-scan,216f394df7d68e538307b026b6072eb4f8bfc0e2,,Shader
+indra/newview/app_settings/shaders_slang/passes/clustered_point_light.slang,only-in-target-scan,a5ea7474bfbbacd1358790891d0b9607576f7e7c,,Light
+indra/newview/app_settings/shaders_slang/passes/deferred_lighting.slang,only-in-target-scan,aa9ea6adcc765b74860a5f796c2345a9a0f87390,,Light
+indra/newview/app_settings/shaders_slang/passes/fullscreen_tri.slang,only-in-target-scan,17d2f5958039b6a8fd205284f6a2b5287e72ae8f,,Shader
+indra/newview/app_settings/shaders_slang/passes/light_cluster.slang,only-in-target-scan,576ec319337b9b2fa3704653f51491b45c0556a1,,Light
+indra/newview/fschathistory.cpp,different,05758509f97c3a536102ea80e1ae866ca415505a,ui,Overlay
+indra/newview/fsconsoleutils.cpp,only-in-target-scan,5c131270aef49b102124c3cd3891dbafc214236d,ui,Overlay
+indra/newview/fsmaniprotatejoint.cpp,different,7687501e05d3c1a9bdee6f468f8efd437f79e44d,context device ui,Tools
+indra/newview/gltf/animation.cpp,different,c0892d1c4ad6d4c20de6256125a57da23de3949f,context,SurfaceMaterial
+indra/newview/gltf/asset.cpp,different,d0090a588cd0e9ae68bfbf7ef32f8e0ff6d84ba9,context device programs,SurfaceMaterial
+indra/newview/gltf/primitive.cpp,different,df415ba5a086433ed3933a3e3e69a200cbfd9afb,device programs,SurfaceMaterial
+indra/newview/gltfscenemanager.cpp,different,fdf12b99d7f9d4d007bddcebd6e4c942721948f4,context device images programs scene,SurfaceMaterial
+indra/newview/llagent.cpp,different,13262c32815a4e45d0f859a2a3b81a79afbf1867,device images scene,Frame
+indra/newview/llappviewer.cpp,different,12470a926f390560aed24d73bc990e621dfd1c58,context device images programs scene ui,Surface
+indra/newview/llappviewerwin32.cpp,different,785f5a7627e4a36a359bc8e38f14055aaf4bc0a7,device,Surface
+indra/newview/llatmosphereluts.cpp,only-in-target-scan,488e0949b0c0c445feda9ab1e6066abbb87badd7,context device images programs scene,Sky
+indra/newview/llchathistory.cpp,different,0009629ce4edbe64508f7f56d24e4da52cdc5749,ui,Overlay
+indra/newview/llchatitemscontainerctrl.cpp,different,8de4dd44e8ff89a3fe1f480d2ad7a088f1d318c3,ui,Overlay
+indra/newview/llcloudshadowmap.cpp,only-in-target-scan,e9bdad1582d7c19d67210fe12c75c8889ac37a78,device images programs scene,Sky
+indra/newview/lldrawable.cpp,different,237f9bd1d6b4d565588ed1295dbdf011232ad352,scene,Geometry
+indra/newview/lldrawpool.cpp,different,1c892a79ff587200d12446bb58c245aef2addc05,context device images programs scene,Geometry
+indra/newview/lldrawpoolalpha.cpp,different,6946611b1dc8dca9e9a1be3c83fbcf8bdc0e3d8e,context device images programs scene,Alpha
+indra/newview/lldrawpoolavatar.cpp,different,fe4aa8d03113b254fdbb543f0ea24e73ed50be0c,device images programs scene,Avatar
+indra/newview/lldrawpoolmaterials.cpp,different,0581251d0bb79eeaaba7d0126ac9e39ab93b73b5,context device images programs scene,SurfaceMaterial
+indra/newview/lldrawpoolpbropaque.cpp,different,9636cf503196d1a9d125710b27d4865a346afbc9,device scene,SurfaceMaterial
+indra/newview/lldrawpoolsimple.cpp,different,84facc82d9aed0bcb0399cbc48315d56ef66e9e7,context device programs scene,SurfaceMaterial
+indra/newview/lldrawpoolterrain.cpp,different,facdbee4f435d292fcb6f337c765dd0f4ac6c873,context device images programs scene,Land
+indra/newview/lldrawpoolwlsky.cpp,different,8f5791e4d2fc5638691f7adb4e94865df03a2664,context device images programs scene,Sky
+indra/newview/llenvironment.cpp,different,5f0038d775f7048ced26ea9d1dc7b3fe89ef5664,programs scene,Sky
+indra/newview/llface.cpp,different,c003dcc6d38c4582b1f65afe977dd5b014e7cb49,context device programs scene,Geometry
+indra/newview/llfeaturemanager.cpp,different,a76bffc819ebf20c3e4f358451754b0c18f0e976,device images programs scene,Surface
+indra/newview/llfetchedgltfmaterial.cpp,different,c9a1fdd017a545af594a3cacdf734c1dd9e39bd1,images programs scene,SurfaceMaterial
+indra/newview/llfilepicker.cpp,different,3eb1ed4058018069809cb6180106f2f6dea4743e,context,Surface
+indra/newview/llfloatermodelpreview.cpp,different,5a943ee66e22475a1427e04885aa23a7dd0ee8a9,device images scene ui,Aux
+indra/newview/llfloaterpreference.cpp,different,7dc02ceaee3cfc0d45ffd2c77d80af3a9fcfe3b6,device images scene ui,Overlay
+indra/newview/llgltfmateriallist.cpp,different,5602a5afb5ba3d2ea462efa64f7c423b25e7369a,device scene,SurfaceMaterial
+indra/newview/llgltfmaterialpreviewmgr.cpp,different,545609e8b04a816358f9aec801676aeaf9eb014c,context device images programs scene,Aux
+indra/newview/llheroprobemanager.cpp,different,455adaaf4b0c5124d84910bbe45e247af0c6b2d2,context device images programs scene,Probe
+indra/newview/llinventorybridge.cpp,different,415f6b18341a693c9f5d6ae681531eb187e8ae7b,ui,Overlay
+indra/newview/llinventoryicon.cpp,different,4772c105902c78f17e3563e920b88beeb5417d9c,ui,Overlay
+indra/newview/lllocalbitmaps.cpp,different,de6a4e96955315945a959b8fc750a848413ba3d3,device,Image
+indra/newview/lllocalshadows.cpp,only-in-target-scan,934fed2f9c18a3c657bae435c6a38bb55e2dc702,context device programs,Shadows
+indra/newview/lllocationinputctrl.cpp,different,27b75a2d6fe0a775df2c5eff4459ba44b7d9365c,ui,Overlay
+indra/newview/llmaniprotate.cpp,different,a3a6f8a1589b36db09462e94dd7567a28ec4165b,device ui,Tools
+indra/newview/llmeshrepository.cpp,different,e75f4993cbf37cdf6e4cd86c8bdc43fd69357286,,Geometry
+indra/newview/llmodelpreview.cpp,different,b716f518bd2076576c150e22b080d0cf2db780d3,context device images programs scene ui,Aux
+indra/newview/llpanelobjectinventory.cpp,different,621f6d995b7bc0c666095c911eca3156fe57abe3,ui,Overlay
+indra/newview/llpreviewnotecard.cpp,different,35484ad4ff349b9b0fe9517e6c0e4e2c909964b0,ui,Aux
+indra/newview/llpreviewscript.cpp,different,eff33e4f41c0704766b95670eaabaeabe890a9e2,ui,Aux
+indra/newview/llprogressview.cpp,different,56dc6c23aab6a86032c85c62e16b328f2097ef47,device images,Overlay
+indra/newview/llprojectorshadows.cpp,only-in-target-scan,2d4d793ed3919cbb714a414a7ff8ace007a9ef7c,context device images programs scene,Shadows
+indra/newview/llreflectionmapmanager.cpp,different,00131dea477f0e3bb0332f3258e74a2c5b146977,context device images programs scene,Probe
+indra/newview/llscenemonitor.cpp,different,e2cee6af05c7406d349761869b09dde9c83decc5,context device images programs scene ui,Tools
+indra/newview/llscripteditor.cpp,different,3ee8f786c8b278d5911079106035b2d0359cd4f8,device images ui,Overlay
+indra/newview/llselectmgr.cpp,different,c28f327bea7a04fa6cc0e3f7b934930c60bf54bf,context device images programs scene,Tools
+indra/newview/llsettingsvo.cpp,different,70a4f939c0434fd1b1fa083e641e7e3f1e65f880,device programs scene,Sky
+indra/newview/llshadowdirtyfeed.cpp,only-in-target-scan,a55273404d7b66aaee538a98798b286e0f57d51a,scene,Shadows
+indra/newview/llskinningutil.cpp,different,59d3b72317bdd9a2dabac530356adedaa7d9640d,device,Avatar
+indra/newview/llskinpalettessbo.cpp,only-in-target-scan,d70785dff4e6bbff692f10e7ba7f24577c5c11b8,context device programs,Avatar
+indra/newview/llskyfilter.cpp,only-in-target-scan,cd589c7808d11a8f20d685192e6a39f1f98fb256,programs,Sky
+indra/newview/llslangcluster.cpp,only-in-target-scan,023c642306b9d06c8f8124b9efda4b8a3e497699,context device images programs,Light
+indra/newview/llspatialpartition.cpp,different,920ddc2e5a84d58fe66d2fa3179d1e3dd18901d8,context device images programs scene,Geometry
+indra/newview/llstartup.cpp,different,25a67c0ea2058ba38ec8552150a2efcb34407523,device images ui,Surface
+indra/newview/llstochastichistory.cpp,only-in-target-scan,e2a3371ca3bdf4ca5774f9fcd688d7ad829cef6c,context device images programs,Alpha
+indra/newview/llsurface.cpp,different,79c552393a1592b16fcb6f22099d9a08e4844c64,scene,Land
+indra/newview/lltexturecache.cpp,different,330a2b33c6b8bb06a6f4ec741b84f94cbb134054,,Image
+indra/newview/lltexturefetch.cpp,different,d306d3f3cf924270826fb49aba1781ebe172d363,,Image
+indra/newview/lltextureview.cpp,different,efe7194fb9d9ae9b5aa049926835cf49a1cb87e9,device images scene ui,Tools
+indra/newview/llviewercontrol.cpp,different,86c2ed26c5999cd3b2bde58611a64bd05044c69d,device images programs scene,Frame
+indra/newview/llviewerdisplay.cpp,different,7c6f03a1488cdd250601716b70b820e221b55761,context device images programs scene ui,Frame
+indra/newview/llviewerjointattachment.cpp,different,ddf5e2ce7b8fd7b1d325d54e6504c9a811c067e0,device scene,Avatar
+indra/newview/llviewerjointmesh.cpp,different,03f383e4a5a51b2fc27c644b6283fb7ee13fe8f7,device images programs scene,Avatar
+indra/newview/llviewermedia.cpp,different,f8e4585623390ecb8ff38766621bb299f0e1234b,images,Image
+indra/newview/llviewermenu.cpp,different,c3717131a3116a93f2a3d21c9a63faad16007cd6,device programs scene ui,Overlay
+indra/newview/llviewermenufile.cpp,different,82c037f518552d4cf6401d70f2543aca1c479489,device,Overlay
+indra/newview/llviewermessage.cpp,different,75dd7b15e807f448e5e5e23cdd88d1a264ffe465,scene,Geometry
+indra/newview/llviewerobject.cpp,different,b1d0a4a957aa2104a6a7881953b1374eb51c8737,device images scene ui,Geometry
+indra/newview/llviewerobjectlist.cpp,different,6234055b0d63501ec69b33919d9371edd872aade,scene,Geometry
+indra/newview/llviewerregion.cpp,different,e460f2afd0951e234977a2802f6f2d56d0551f59,programs scene,Geometry
+indra/newview/llviewershadermgr.cpp,different,59ad8cfeb8ba427b62106aa256660ec5c6617726,context device programs scene,Shader
+indra/newview/llviewerstats.cpp,different,5186c5d94a8cb04169f2689eb63ce3e809333403,device scene,Tools
+indra/newview/llviewertexture.cpp,different,1d05dc71035d761ff5dd28283e12528cd70c7557,device images programs scene,Image
+indra/newview/llviewertexturelist.cpp,different,2d53e3adf6e0843e3e810eddd74673b3e91989db,device images programs scene ui,Image
+indra/newview/llviewerwindow.cpp,different,d5ebf4627db319cdf0e780625d37b5e623ba6e92,context device images programs scene ui,Surface
+indra/newview/llvoavatar.cpp,different,ba151eb652b8097e09857a6693178fe7887d8470,context device images programs scene ui,Avatar
+indra/newview/llvoavatarself.cpp,different,e327606d301597206d1f24ebe5582a6447ac6d0b,images scene,Avatar
+indra/newview/llvograss.cpp,different,3aa822f4407bbac77f88195384a1a89413450aaa,device images scene,Land
+indra/newview/llvolumetricclouds.cpp,only-in-target-scan,5bdba4264d1edaf44930258d6870af2b3d018df7,context device images programs scene,Sky
+indra/newview/llvotree.cpp,different,d63b3b4c2825af60a5e97e3949050813acfc6f71,device images scene,Land
+indra/newview/llvovolume.cpp,different,25a6d16cfebf2def16b2cf86f8c86f91f1ae537f,device images programs scene,Geometry
+indra/newview/llworld.cpp,different,3049ae606caa96524abe541815bcbcb822b6583d,device images scene,Geometry
+indra/newview/llworldmap.cpp,different,6f96c065bfc436ad0a239c50c17a3f2623a2a5d1,images,Overlay
+indra/newview/pipeline.cpp,different,8211c0bc382780d00a7f6d2107ef4bca37c3b5c1,context device images programs scene ui,Frame
+indra/newview/rlveffects.cpp,different,faf397d877701e4ad31ea597e509f72a50f42f80,context device images programs scene,Policy
+indra/newview/rlvhelper.cpp,different,de34634f9742ec3439be1fc105fc3990eca2dcd9,scene,Policy
+indra/newview/tests/llocclusionqueue_test.cpp,only-in-target-scan,194951b295d8f3da92b5296c73498b441777bdc0,scene,Fixture
+indra/newview/tests/lltexturematrix_test.cpp,only-in-target-scan,dd276f4278c96c381eade4a6f6d7bb8cd71603f8,scene,Fixture
+indra/newview/tests/llworldmap_test.cpp,different,56054fd2fbe8e7b9b6d3fc716737c181d4756c2a,images,Fixture
+indra/newview/tests/llworldmipmap_test.cpp,different,a9144b81fdab0cbb7808b44b086284bfb55f9209,images,Fixture

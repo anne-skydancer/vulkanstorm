@@ -1,0 +1,227 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "oracle": "4ac201fdc56127de27de34567286885f4e75d194",
+  "target": "0fae08008da80a4f08343c72926aa8c87b3907c8",
+  "model_tests": 9,
+  "native_plan": "PASS output closures, access edges, ordering, pruning and invalid graphs",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "tooling": {
+    "slangc": "2026.17-25-gc7954ebd1",
+    "glslang": "Glslang Version: 11:16.6.0",
+    "spirv_val": "SPIRV-Tools v2026.4 v2026.4-0-gef96ed76",
+    "python": "3.15.2"
+  },
+  "slang_sha256": "e51e82f2b012154519644aca20d7fd78bd2c4860500d3f8c48685e61981c7a61",
+  "shader_abi": [
+    [
+      "vertices",
+      16,
+      "float32x4"
+    ],
+    [
+      "commands",
+      20,
+      [
+        [
+          "count",
+          0,
+          "uint32"
+        ],
+        [
+          "instances",
+          4,
+          "uint32"
+        ],
+        [
+          "firstIndex",
+          8,
+          "uint32"
+        ],
+        [
+          "baseVertex",
+          12,
+          "int32"
+        ],
+        [
+          "firstInstance",
+          16,
+          "uint32"
+        ]
+      ]
+    ],
+    [
+      "pages",
+      16,
+      "uint32x4"
+    ],
+    [
+      "depths",
+      0,
+      "float32"
+    ],
+    [
+      "queries",
+      32,
+      [
+        [
+          "position",
+          0,
+          "float32x4"
+        ],
+        [
+          "expected",
+          16,
+          "uint32x4"
+        ]
+      ]
+    ],
+    [
+      "results",
+      16,
+      "uint32x4"
+    ]
+  ],
+  "stages": {
+    "prepare": {
+      "used": [
+        0,
+        1
+      ],
+      "glsl_sha256": "438cb0ad00c0b51e8459ed3f299788e2be145af4ffca819a8ec3a4b988fcd941",
+      "spirv_sha256": "29218566f73f09dba61a0635d14e738b9becaeed88dfd2a820db99f898d40e3c"
+    },
+    "caster": {
+      "used": [],
+      "glsl_sha256": "a3dfa00384b32b2675441abc4a54a155d5657554a0e46ffd3ac16060adf9267d",
+      "spirv_sha256": "4125ca38e6af29f7f03295ca1ac8d81c98744dad006cc7fa8a99da1e02e92809"
+    },
+    "cutout": {
+      "used": [],
+      "glsl_sha256": "b7f011ca81dc13f6179f134eb7427daa1a5f5729ddbc933f1fcbd27bb0b12468",
+      "spirv_sha256": "b95a8a6cfaf342e8c59e05a425f29ba76ec075f8f0082bcb37147c57e7a2ec92"
+    },
+    "resolve": {
+      "used": [
+        2,
+        3,
+        4,
+        5
+      ],
+      "glsl_sha256": "94f3f3046f3095135313b1f26b695d2593f2598d837472d1c6fff17a068ed678",
+      "spirv_sha256": "e28a5001815c7c5fb8de40ff6d9f31cb71690e131f149a7bc104bc2ffa5f433b"
+    }
+  },
+  "negative_abi_test": "wrong signed baseVertex offset rejected",
+  "gl_probe": {
+    "pages": 30,
+    "depth_texels": 122880,
+    "worst_abs_depth_error": 1.968915183669928e-09,
+    "commands": 360,
+    "accepted": 168,
+    "queries": 17506,
+    "mismatches": 0,
+    "coverage": {
+      "seam_taps": 18768,
+      "parent_taps": 27375,
+      "unshadowed_missing_taps": 11511,
+      "occluded_taps": 75832,
+      "fractional_pcf": 3346
+    },
+    "warmups_per_mode": 12,
+    "pairs": 96,
+    "byte_identical_draw_paths": true,
+    "byte_identical_depth_only": true,
+    "timing": {
+      "multi": {
+        "submit_us": {
+          "median": 54.8,
+          "p95": 117.5,
+          "maximum": 253.8
+        },
+        "prepare_us": {
+          "median": 3.808,
+          "p95": 6.048,
+          "maximum": 8.384
+        },
+        "depth_us": {
+          "median": 69.136,
+          "p95": 75.232,
+          "maximum": 230.752
+        },
+        "resolve_us": {
+          "median": 8.0,
+          "p95": 10.08,
+          "maximum": 161.536
+        },
+        "total_gpu_us": {
+          "median": 81.808,
+          "p95": 87.328,
+          "maximum": 242.656
+        }
+      },
+      "single": {
+        "submit_us": {
+          "median": 88.45,
+          "p95": 148.0,
+          "maximum": 334.3
+        },
+        "prepare_us": {
+          "median": 3.84,
+          "p95": 6.08,
+          "maximum": 8.448
+        },
+        "depth_us": {
+          "median": 71.92,
+          "p95": 79.232,
+          "maximum": 760.288
+        },
+        "resolve_us": {
+          "median": 8.0,
+          "p95": 10.112,
+          "maximum": 10.368
+        },
+        "total_gpu_us": {
+          "median": 84.08,
+          "p95": 91.04,
+          "maximum": 772.608
+        }
+      },
+      "paired_saving_us": {
+        "submit_us": {
+          "median": 33.55,
+          "positive": 94
+        },
+        "prepare_us": {
+          "median": 0.0,
+          "positive": 31
+        },
+        "depth_us": {
+          "median": 2.496,
+          "positive": 79
+        },
+        "resolve_us": {
+          "median": -0.032,
+          "positive": 23
+        },
+        "total_gpu_us": {
+          "median": 2.208,
+          "positive": 75
+        }
+      }
+    }
+  },
+  "vk_compute": {
+    "device": "NVIDIA GeForce RTX 5070 Ti",
+    "identical_bytes": 7200
+  },
+  "buffers_sha256": {
+    "vertices": "7ceff55c29f2bd7e4aa5523a2c78fb1c551821e4028689a4daddcb7372346c25",
+    "pages": "4abf6d01605cb1854395166d93b88401a1644026c4541b24297a33f599d963d3",
+    "layers": "7a200ec5c1d505f61cf07842937990e535cf1a21ef7ef6a533038a3ab4bd86c1",
+    "queries": "98523367093509c0d35c5f83e92b8dd268587e069d624b5a0946715303d7f46e",
+    "commands": "7e9f381ad51c4e796ebf4e87df21f6073ff8a3c219cd279c6bc7c89730cf99af",
+    "depth": "bd9abf52f6c0cb14d4a8151251ccfc6bd94af91f85af49f13e42544f13edf247",
+    "hits": "0145624d8ff11d24fb481d246fe2700d7f9847eb80f548fe23d360abffc55695"
+  }
+}
