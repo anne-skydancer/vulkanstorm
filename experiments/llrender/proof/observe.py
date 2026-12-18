@@ -19,6 +19,7 @@ ORIGINAL = TEMP / "fs" / "Firestorm-Releasex64.exe"
 EXPERIMENT = REPO / "build-vc180-m1" / "newview" / "RelWithDebInfo" / "vulkanstorm-bin.exe"
 AVATAR = EXPERIMENT.with_name("vulkanstorm-avatar-packed.exe")
 ROOM = EXPERIMENT.with_name("vulkanstorm-room-stream.exe")
+POSE = EXPERIMENT.with_name("vulkanstorm-pose.exe")
 WORLD_VERTICES = (
     "alphaV avatarEyesV bumpV diffuseNoColorV diffuseV emissiveV fullbrightShinyV fullbrightV "
     "impostorV materialV pbralphaV pbrglowV pbropaqueV pbrterrainV terrainV treeV"
@@ -48,13 +49,16 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False):
     env.pop("VKSTORM_AVATAR_PROBE", None)
     env.pop("VKSTORM_WHOLE", None)
     env.pop("VKSTORM_GEOMETRY", None)
+    env.pop("VKSTORM_SCHEDULE", None)
+    if exe==POSE:
+        env["VKSTORM_SCHEDULE"] = "1"
     if exe == ROOM and recording:
         env["VKSTORM_GEOMETRY"] = "1"
     if avatar:
-        if exe not in (AVATAR,ROOM) or not recording:
+        if exe not in (AVATAR,ROOM,POSE) or not recording:
             raise ValueError("Avatar replay requires the separate diagnostic executable and packet folder")
         env["VKSTORM_AVATAR_PROBE"] = "1"
-        if exe==ROOM:
+        if exe in (ROOM,POSE):
             env["VKSTORM_WHOLE"] = "1"
     if recording:
         recording.mkdir(parents=True)
@@ -132,10 +136,10 @@ def observe(proc, h, dest, scratch, burst):
     return rows
 
 
-def run(candidate, count, label, disabled=False, burst=1, avatar=False, room=False):
+def run(candidate, count, label, disabled=False, burst=1, avatar=False, room=False, pose=False):
     if avatar and (not candidate or disabled):
         raise ValueError("Avatar startup requires the M1 observer")
-    exe = ROOM if room else AVATAR if avatar else EXPERIMENT if candidate else ORIGINAL
+    exe = POSE if pose else ROOM if room else AVATAR if avatar else EXPERIMENT if candidate else ORIGINAL
     digest = file_hash(exe)
     if not candidate and digest != VIEWER:
         raise ValueError("Unexpected Firestorm executable")
@@ -184,10 +188,13 @@ if __name__ == "__main__":
     p.add_argument("--experiment", action="store_true")
     p.add_argument("--avatar", action="store_true")
     p.add_argument("--room", action="store_true")
+    p.add_argument("--pose", action="store_true")
     p.add_argument("--disabled", action="store_true")
     p.add_argument("--runs", type=int, default=2)
     p.add_argument("--burst", type=int, choices=range(1, 13), default=1)
     a = p.parse_args()
-    run(a.experiment or a.avatar or a.room, a.runs, time.strftime("%Y%m%d-%H%M%S") +
-        ("-room-login" if a.room else "-avatar-login" if a.avatar else "-vs" if a.experiment else "-fs"),
-        a.disabled, a.burst, a.avatar, a.room)
+    if a.pose and (a.room or a.disabled):
+        p.error("--pose uses its own recorder")
+    run(a.experiment or a.avatar or a.room or a.pose, a.runs, time.strftime("%Y%m%d-%H%M%S") +
+        ("-pose-login" if a.pose else "-room-login" if a.room else "-avatar-login" if a.avatar else "-vs" if a.experiment else "-fs"),
+        a.disabled, a.burst, a.avatar or a.pose, a.room, a.pose)

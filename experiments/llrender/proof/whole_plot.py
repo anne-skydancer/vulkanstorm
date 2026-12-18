@@ -107,10 +107,15 @@ def plot(folder):
     def text(x,y,value,size=22,colour=INK,bold=False,anchor='lt'):
         draw.text((x,y),value,font=font(size,bold),fill=colour,anchor=anchor)
 
-    text(32,23,'Avatar lighting with cached and refreshed shadows',42,bold=True)
+    scheduled = (folder/'packets/schedule.csv').exists()
+    labels = (('Scheduled','Dense estimate','Dense minus live') if scheduled else
+              ('Measured','Fresh estimate','Fresh minus live'))
+    heading = ('Avatar lighting with scheduled and dense shadows' if scheduled else
+               'Avatar lighting with cached and refreshed shadows')
+    text(32,23,heading,42,bold=True)
     text(34,93,f'Rear view    /    Display {d:,}    /    {clocks[d]/1000:.3f} s from first cull    /    '
          f'{len(x):,} opaque pixels    /    {r["measured_lamps"]} lamps compared    /    {r["skipped_lamps"]} skipped',23,MUTED)
-    for i,title in enumerate(('Measured','Fresh estimate','Fresh minus live')):
+    for i,title in enumerate(labels):
         text(32+i*col+(col-14)//2,172,title,27,INK,True,'mt')
     for x0,x1,labels in ((54,2*col-6,('0','0.20','0.40')),(54+2*col,3*col-6,('−0.25','0','+0.25'))):
         for xpos,label,anchor in zip((x0,(x0+x1)//2,x1),labels,('lt','mt','rt')):
@@ -122,7 +127,7 @@ def plot(folder):
     text(start,284,f'{pair["brighter"]:,} brighter',25,'#ffa747',True)
     text(start+266,284,f'{pair["darker"]:,} darker',25,'#61c4f9',True)
     text(start,342,'Mean linear luminance over time',28,bold=True)
-    for xpos,c,label in ((start,ACTUAL,'Measured'),(start+230,FRESH_COLOUR,'Fresh estimate')):
+    for xpos,c,label in ((start,ACTUAL,labels[0]),(start+230,FRESH_COLOUR,labels[1])):
         draw.line((xpos,406,xpos+34,406),fill=c,width=4)
         text(xpos+46,406,label,21,c,anchor='lm')
 

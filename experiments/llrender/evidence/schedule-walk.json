@@ -1,0 +1,1258 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "build": {
+    "binary_sha256": "68cd49b18a09291e6ed0ea40aa2c6c68752c57cac27577ea5af08be36888efab",
+    "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+    "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d"
+  },
+  "main_displays": 7123,
+  "angles_sha256": "e98f1b14c8924d33325abd39a2f84495d20a27f3bd9d9e98f5c635e96717b7b5",
+  "layouts_sha256": "f1202d2f0988095d3c5749a4ab0f0ac104392d2f514d72fd97184c3c990361a1",
+  "schedule_sha256": "0ccb77dd112f8d9eeaf23b9040cd553e7702c8890d9eae50ca5ea11de6118ec7",
+  "whole_sha256": "5d84f0e70e37ff8674b929661796f12b50ac19b899c89ce6b55751d2fddf5f23",
+  "measurement_only_baseline": false,
+  "phases": {
+    "measure": {
+      "displays": 790,
+      "pool_displays": 790,
+      "mesh_samples": 0,
+      "median_p95_scene": {
+        "projectors": [
+          81.0,
+          248.55
+        ],
+        "points": [
+          15.0,
+          16.0
+        ],
+        "spot_tiles": [
+          239.5,
+          996.0
+        ],
+        "point_tiles": [
+          90.0,
+          96.0
+        ]
+      },
+      "totals": {
+        "lamps": 77983,
+        "faces": 243815,
+        "selected": 11406,
+        "fallback": 232409,
+        "restored": 1460,
+        "draws": 96556,
+        "stale": 0,
+        "groups": 4739,
+        "invalid": 4596,
+        "rollbacks": 0,
+        "by_time": 74703,
+        "by_count": 153110,
+        "churn": 3006
+      },
+      "cost": {
+        "median_p95_cpu_ms": [
+          4.1716,
+          4.7405
+        ],
+        "median_p95_gpu_ms": [
+          1.8573,
+          5.0951
+        ],
+        "gpu_samples": 790,
+        "gpu_unavailable": 0
+      }
+    },
+    "timing": {
+      "displays": 6331,
+      "pool_displays": 6331,
+      "mesh_samples": 0,
+      "median_p95_scene": {
+        "projectors": [
+          106,
+          264.0
+        ],
+        "points": [
+          15,
+          16.0
+        ],
+        "spot_tiles": [
+          328,
+          1056.0
+        ],
+        "point_tiles": [
+          90,
+          96.0
+        ]
+      },
+      "totals": {
+        "lamps": 696240,
+        "faces": 2099918,
+        "selected": 102081,
+        "fallback": 1997837,
+        "restored": 9678,
+        "draws": 584917,
+        "stale": 0,
+        "groups": 38064,
+        "invalid": 44687,
+        "rollbacks": 0,
+        "by_time": 893769,
+        "by_count": 1059381,
+        "churn": 19484
+      },
+      "cost": {
+        "median_p95_cpu_ms": [
+          4.4739,
+          4.9229
+        ],
+        "median_p95_gpu_ms": [
+          2.0959,
+          7.0796
+        ],
+        "gpu_samples": 6331,
+        "gpu_unavailable": 0
+      }
+    },
+    "missing": {
+      "displays": 2,
+      "pool_displays": 2,
+      "mesh_samples": 0,
+      "median_p95_scene": {
+        "projectors": [
+          36.5,
+          69.35
+        ],
+        "points": [
+          6.5,
+          12.35
+        ],
+        "spot_tiles": [
+          112.5,
+          213.75
+        ],
+        "point_tiles": [
+          39.0,
+          74.1
+        ]
+      },
+      "totals": {
+        "lamps": 0,
+        "faces": 0,
+        "selected": 0,
+        "fallback": 0,
+        "restored": 0,
+        "draws": 0,
+        "stale": 0,
+        "groups": 0,
+        "invalid": 0,
+        "rollbacks": 0,
+        "by_time": 0,
+        "by_count": 0,
+        "churn": 0
+      },
+      "cost": {
+        "median_p95_cpu_ms": [
+          0.0,
+          0.0
+        ],
+        "median_p95_gpu_ms": null,
+        "gpu_samples": 0,
+        "gpu_unavailable": 2
+      }
+    }
+  },
+  "stale_tiles": 0,
+  "stale_displays": 0,
+  "measurement": {
+    "displays": 790,
+    "missing": 0,
+    "ignored_missing_mode_rows": 1,
+    "gaps": 0,
+    "views": {
+      "back": 790
+    },
+    "control_drift": 0,
+    "displays_with_skips": 0,
+    "candidate_faces": 45974,
+    "refreshed_faces": 39431,
+    "measured_lamps": 23074,
+    "skipped_lamps": 0
+  },
+  "timing": {
+    "excluded": {
+      "warmup": 5,
+      "viewer_frame_gap": 1,
+      "mode_change": 1,
+      "terminal": 1
+    },
+    "all": {
+      "intervals": 6323,
+      "elapsed_ms": 277167.3988,
+      "aggregate_fps": 22.813,
+      "median_p95_ms": [
+        42.1173,
+        63.7952
+      ],
+      "max_ms": 687.8839,
+      "over_budget": {
+        "25": 3883,
+        "30": 5510,
+        "35": 5875
+      },
+      "median_p95_m_s": [
+        3.0586,
+        6.1628
+      ],
+      "median_p95_cpu_ms": [
+        4.4739,
+        4.9213
+      ],
+      "median_p95_gpu_ms": [
+        2.0963,
+        7.0767
+      ],
+      "gpu_samples": 6323,
+      "gpu_unavailable": 0,
+      "median_p95_work": {
+        "lamps": [
+          111,
+          117.0
+        ],
+        "faces": [
+          329,
+          355.0
+        ],
+        "selected": [
+          16,
+          24.0
+        ],
+        "fallback": [
+          316,
+          344.0
+        ],
+        "restored": [
+          0,
+          6.0
+        ],
+        "draws": [
+          91,
+          130.0
+        ],
+        "stale": [
+          0,
+          0.0
+        ],
+        "groups": [
+          6,
+          10.0
+        ],
+        "invalid": [
+          8,
+          13.9
+        ],
+        "rollbacks": [
+          0,
+          0.0
+        ],
+        "by_time": [
+          170,
+          290.9
+        ],
+        "by_count": [
+          152,
+          304.0
+        ],
+        "churn": [
+          2,
+          12.0
+        ]
+      },
+      "median_p95_scene": {
+        "projectors": [
+          106,
+          264.0
+        ],
+        "points": [
+          15,
+          16.0
+        ],
+        "spot_tiles": [
+          329,
+          1056.0
+        ],
+        "point_tiles": [
+          90,
+          96.0
+        ]
+      },
+      "layout_changes": 4348
+    },
+    "planned_all": {
+      "intervals": 2105,
+      "elapsed_ms": 79687.9978,
+      "aggregate_fps": 26.416,
+      "median_p95_ms": [
+        38.5066,
+        52.2156
+      ],
+      "max_ms": 108.4162,
+      "over_budget": {
+        "25": 853,
+        "30": 1464,
+        "35": 1667
+      },
+      "median_p95_m_s": [
+        3.3196,
+        5.6952
+      ],
+      "median_p95_cpu_ms": [
+        4.4689,
+        4.539
+      ],
+      "median_p95_gpu_ms": [
+        1.9447,
+        5.5982
+      ],
+      "gpu_samples": 2105,
+      "gpu_unavailable": 0,
+      "median_p95_work": {
+        "lamps": [
+          102,
+          117.0
+        ],
+        "faces": [
+          324,
+          337.0
+        ],
+        "selected": [
+          19,
+          24.0
+        ],
+        "fallback": [
+          306,
+          325.0
+        ],
+        "restored": [
+          1,
+          6.0
+        ],
+        "draws": [
+          94,
+          127.0
+        ],
+        "stale": [
+          0,
+          0.0
+        ],
+        "groups": [
+          7,
+          10.0
+        ],
+        "invalid": [
+          1,
+          15.0
+        ],
+        "rollbacks": [
+          0,
+          0.0
+        ],
+        "by_time": [
+          155,
+          268.0
+        ],
+        "by_count": [
+          148,
+          297.0
+        ],
+        "churn": [
+          2,
+          11.0
+        ]
+      },
+      "median_p95_scene": {
+        "projectors": [
+          63,
+          252.0
+        ],
+        "points": [
+          14,
+          16.0
+        ],
+        "spot_tiles": [
+          197,
+          1022.0
+        ],
+        "point_tiles": [
+          84,
+          96.0
+        ]
+      },
+      "layout_changes": 1656
+    },
+    "planned_moving": {
+      "intervals": 2103,
+      "elapsed_ms": 79611.5782,
+      "aggregate_fps": 26.416,
+      "median_p95_ms": [
+        38.5066,
+        52.2194
+      ],
+      "max_ms": 108.4162,
+      "over_budget": {
+        "25": 852,
+        "30": 1463,
+        "35": 1666
+      },
+      "median_p95_m_s": [
+        3.32,
+        5.6981
+      ],
+      "median_p95_cpu_ms": [
+        4.4689,
+        4.539
+      ],
+      "median_p95_gpu_ms": [
+        1.9444,
+        5.5946
+      ],
+      "gpu_samples": 2103,
+      "gpu_unavailable": 0,
+      "median_p95_work": {
+        "lamps": [
+          102,
+          117.0
+        ],
+        "faces": [
+          324,
+          337.0
+        ],
+        "selected": [
+          19,
+          24.0
+        ],
+        "fallback": [
+          306,
+          325.0
+        ],
+        "restored": [
+          1,
+          6.0
+        ],
+        "draws": [
+          94,
+          127.0
+        ],
+        "stale": [
+          0,
+          0.0
+        ],
+        "groups": [
+          7,
+          10.0
+        ],
+        "invalid": [
+          1,
+          15.0
+        ],
+        "rollbacks": [
+          0,
+          0.0
+        ],
+        "by_time": [
+          155,
+          268.0
+        ],
+        "by_count": [
+          147,
+          297.0
+        ],
+        "churn": [
+          2,
+          11.0
+        ]
+      },
+      "median_p95_scene": {
+        "projectors": [
+          63,
+          252.0
+        ],
+        "points": [
+          14,
+          16.0
+        ],
+        "spot_tiles": [
+          197,
+          1022.0
+        ],
+        "point_tiles": [
+          84,
+          96.0
+        ]
+      },
+      "layout_changes": 1655
+    },
+    "moving": {
+      "intervals": 5004,
+      "elapsed_ms": 211869.2627,
+      "aggregate_fps": 23.618,
+      "median_p95_ms": [
+        40.8954,
+        62.0199
+      ],
+      "max_ms": 125.8327,
+      "over_budget": {
+        "25": 2735,
+        "30": 4193,
+        "35": 4557
+      },
+      "median_p95_m_s": [
+        3.3569,
+        6.3819
+      ],
+      "median_p95_cpu_ms": [
+        4.4681,
+        4.8317
+      ],
+      "median_p95_gpu_ms": [
+        1.9946,
+        7.0014
+      ],
+      "gpu_samples": 5004,
+      "gpu_unavailable": 0,
+      "median_p95_work": {
+        "lamps": [
+          110.0,
+          116.0
+        ],
+        "faces": [
+          326.0,
+          345.0
+        ],
+        "selected": [
+          20.0,
+          24.0
+        ],
+        "fallback": [
+          309.0,
+          335.0
+        ],
+        "restored": [
+          0.0,
+          5.0
+        ],
+        "draws": [
+          89.0,
+          119.0
+        ],
+        "stale": [
+          0.0,
+          0.0
+        ],
+        "groups": [
+          7.0,
+          10.0
+        ],
+        "invalid": [
+          7.0,
+          14.0
+        ],
+        "rollbacks": [
+          0.0,
+          0.0
+        ],
+        "by_time": [
+          134.5,
+          287.0
+        ],
+        "by_count": [
+          169.5,
+          304.0
+        ],
+        "churn": [
+          1.0,
+          10.0
+        ]
+      },
+      "median_p95_scene": {
+        "projectors": [
+          91.0,
+          266.0
+        ],
+        "points": [
+          14.0,
+          16.0
+        ],
+        "spot_tiles": [
+          275.0,
+          1061.0
+        ],
+        "point_tiles": [
+          84.0,
+          96.0
+        ]
+      },
+      "layout_changes": 4157
+    },
+    "slower": {
+      "intervals": 1319,
+      "elapsed_ms": 65298.1361,
+      "aggregate_fps": 20.2,
+      "median_p95_ms": [
+        45.3023,
+        82.9037
+      ],
+      "max_ms": 687.8839,
+      "over_budget": {
+        "25": 1148,
+        "30": 1317,
+        "35": 1318
+      },
+      "median_p95_m_s": [
+        0.0,
+        0.0854
+      ],
+      "median_p95_cpu_ms": [
+        4.4861,
+        5.3202
+      ],
+      "median_p95_gpu_ms": [
+        2.2963,
+        7.4281
+      ],
+      "gpu_samples": 1319,
+      "gpu_unavailable": 0,
+      "median_p95_work": {
+        "lamps": [
+          113,
+          119.0
+        ],
+        "faces": [
+          352,
+          358.1
+        ],
+        "selected": [
+          13,
+          24.0
+        ],
+        "fallback": [
+          339,
+          348.0
+        ],
+        "restored": [
+          1,
+          8.0
+        ],
+        "draws": [
+          114,
+          134.0
+        ],
+        "stale": [
+          0,
+          0.0
+        ],
+        "groups": [
+          5,
+          9.0
+        ],
+        "invalid": [
+          9,
+          12.0
+        ],
+        "rollbacks": [
+          0,
+          0.0
+        ],
+        "by_time": [
+          194,
+          308.0
+        ],
+        "by_count": [
+          136,
+          309.0
+        ],
+        "churn": [
+          2,
+          14.0
+        ]
+      },
+      "median_p95_scene": {
+        "projectors": [
+          251,
+          251.0
+        ],
+        "points": [
+          15,
+          15.0
+        ],
+        "spot_tiles": [
+          1007,
+          1007.0
+        ],
+        "point_tiles": [
+          90,
+          90.0
+        ]
+      },
+      "layout_changes": 191
+    }
+  },
+  "whole": {
+    "view_displays": 790,
+    "visible_displays": 603,
+    "pixels": {
+      "visible": 76866452,
+      "opaque": 75536432,
+      "alpha": 9196926,
+      "overlap": 7866906
+    },
+    "paired": {
+      "paired_displays": 603,
+      "paired_pixels": 75536432,
+      "brighter": 0,
+      "darker": 1700110,
+      "area_fraction": 0.022507152575064707,
+      "peak_abs": 2.7669677734375,
+      "unequal_pixels": 45745401,
+      "unequal_displays": 603,
+      "affected_displays": 601,
+      "affected_overlap_pixels": 22070,
+      "mean_abs": 0.0015627155478603895,
+      "median_p95_area_fraction": [
+        0.0126,
+        0.0883
+      ],
+      "median_p95_display_mean_abs": [
+        0.0011,
+        0.0044
+      ],
+      "area_at_least": {
+        "1": 346,
+        "5": 64,
+        "10": 20,
+        "25": 1,
+        "50": 0
+      }
+    },
+    "without_skips": {
+      "paired_displays": 603,
+      "paired_pixels": 75536432,
+      "brighter": 0,
+      "darker": 1700110,
+      "area_fraction": 0.022507152575064707,
+      "peak_abs": 2.7669677734375,
+      "unequal_pixels": 45745401,
+      "unequal_displays": 603,
+      "affected_displays": 601,
+      "affected_overlap_pixels": 22070,
+      "mean_abs": 0.0015627155478603895,
+      "median_p95_area_fraction": [
+        0.0126,
+        0.0883
+      ],
+      "median_p95_display_mean_abs": [
+        0.0011,
+        0.0044
+      ],
+      "area_at_least": {
+        "1": 346,
+        "5": 64,
+        "10": 20,
+        "25": 1,
+        "50": 0
+      }
+    },
+    "moving_without_skips": {
+      "paired_displays": 446,
+      "paired_pixels": 55264404,
+      "brighter": 0,
+      "darker": 1012478,
+      "area_fraction": 0.018320617372441037,
+      "peak_abs": 2.234375,
+      "unequal_pixels": 32265777,
+      "unequal_displays": 446,
+      "affected_displays": 444,
+      "affected_overlap_pixels": 7204,
+      "mean_abs": 0.0013693088043440227,
+      "median_p95_area_fraction": [
+        0.0116,
+        0.0526
+      ],
+      "median_p95_display_mean_abs": [
+        0.0011,
+        0.0035
+      ],
+      "area_at_least": {
+        "1": 250,
+        "5": 26,
+        "10": 9,
+        "25": 1,
+        "50": 0
+      }
+    },
+    "omitted_without_skips": {
+      "paired_displays": 603,
+      "paired_pixels": 75536432,
+      "brighter": 0,
+      "darker": 1700110,
+      "area_fraction": 0.022507152575064707,
+      "peak_abs": 2.7669677734375,
+      "unequal_pixels": 45745401,
+      "unequal_displays": 603,
+      "affected_displays": 601,
+      "affected_overlap_pixels": 22070,
+      "mean_abs": 0.0015627155478603895,
+      "median_p95_area_fraction": [
+        0.0126,
+        0.0883
+      ],
+      "median_p95_display_mean_abs": [
+        0.0011,
+        0.0044
+      ],
+      "area_at_least": {
+        "1": 346,
+        "5": 64,
+        "10": 20,
+        "25": 1,
+        "50": 0
+      }
+    },
+    "no_omission": {
+      "paired_displays": 0,
+      "paired_pixels": 0,
+      "brighter": 0,
+      "darker": 0,
+      "area_fraction": null,
+      "peak_abs": null,
+      "unequal_pixels": 0,
+      "unequal_displays": 0,
+      "affected_displays": 0,
+      "affected_overlap_pixels": 0,
+      "mean_abs": null,
+      "median_p95_area_fraction": null,
+      "median_p95_display_mean_abs": null,
+      "area_at_least": {
+        "1": 0,
+        "5": 0,
+        "10": 0,
+        "25": 0,
+        "50": 0
+      }
+    },
+    "temporal": {
+      "excluded": {
+        "time_gap": 4,
+        "no_visible_area": 187,
+        "mask_turnover": 31
+      },
+      "usable_transitions": 567,
+      "mixed_large_changes": 361,
+      "broad_changes": 20,
+      "directions": {
+        "darker": 8,
+        "brighter": 12
+      },
+      "outside_control": {
+        "small": 18,
+        "same_direction": 2
+      },
+      "camera_held": 3,
+      "at_least_half_shared": 7,
+      "opaque_estimate": {
+        "status": {
+          "paired": 20
+        },
+        "opaque_pixels": 2411168,
+        "pre_local_above": 68696,
+        "measured_above": 654426,
+        "estimated_above": 617225,
+        "area_reduction": 0.056845,
+        "absolute_change_reduction": 0.121904,
+        "fewer_pixels": 17,
+        "more_pixels": 3
+      },
+      "all_usable_opaque_estimate": {
+        "status": {
+          "paired": 567
+        },
+        "opaque_pixels": 67372555,
+        "pre_local_above": 2223442,
+        "measured_above": 15930601,
+        "estimated_above": 15250446,
+        "area_reduction": 0.042695,
+        "absolute_change_reduction": 0.092829,
+        "fewer_pixels": 537,
+        "more_pixels": 30
+      },
+      "reversals": 0,
+      "immediate_reversals": 0,
+      "duration_ms_median_p95": null,
+      "duration_ms_max": null
+    },
+    "triplets": {
+      "eligible": 597,
+      "cuts": {
+        "0.005": {
+          "pre": 1,
+          "live": 3,
+          "estimated": 4,
+          "forward": 3,
+          "newly_above": 1,
+          "still_above": 3
+        },
+        "0.01": {
+          "pre": 0,
+          "live": 2,
+          "estimated": 2,
+          "forward": 1,
+          "newly_above": 0,
+          "still_above": 2
+        },
+        "0.025": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        },
+        "0.05": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        }
+      },
+      "excluded": 191
+    },
+    "stable_mask_triplets": {
+      "eligible": 547,
+      "cuts": {
+        "0.005": {
+          "pre": 0,
+          "live": 1,
+          "estimated": 2,
+          "forward": 1,
+          "newly_above": 1,
+          "still_above": 1
+        },
+        "0.01": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        },
+        "0.025": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        },
+        "0.05": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        }
+      },
+      "excluded": 241
+    }
+  },
+  "back_projection": {
+    "view_displays": 790,
+    "visible_displays": 600,
+    "pixels": {
+      "visible": 21622832,
+      "opaque": 21615386,
+      "alpha": 28204,
+      "overlap": 20758
+    },
+    "paired": {
+      "paired_displays": 599,
+      "paired_pixels": 21615386,
+      "brighter": 0,
+      "darker": 693358,
+      "area_fraction": 0.032077058443462446,
+      "peak_abs": 1.9869384765625,
+      "unequal_pixels": 13739872,
+      "unequal_displays": 599,
+      "affected_displays": 595,
+      "affected_overlap_pixels": 176,
+      "mean_abs": 0.002726178871063055,
+      "median_p95_area_fraction": [
+        0.0193,
+        0.0915
+      ],
+      "median_p95_display_mean_abs": [
+        0.0019,
+        0.0071
+      ],
+      "area_at_least": {
+        "1": 475,
+        "5": 120,
+        "10": 17,
+        "25": 4,
+        "50": 1
+      }
+    },
+    "without_skips": {
+      "paired_displays": 599,
+      "paired_pixels": 21615386,
+      "brighter": 0,
+      "darker": 693358,
+      "area_fraction": 0.032077058443462446,
+      "peak_abs": 1.9869384765625,
+      "unequal_pixels": 13739872,
+      "unequal_displays": 599,
+      "affected_displays": 595,
+      "affected_overlap_pixels": 176,
+      "mean_abs": 0.002726178871063055,
+      "median_p95_area_fraction": [
+        0.0193,
+        0.0915
+      ],
+      "median_p95_display_mean_abs": [
+        0.0019,
+        0.0071
+      ],
+      "area_at_least": {
+        "1": 475,
+        "5": 120,
+        "10": 17,
+        "25": 4,
+        "50": 1
+      }
+    },
+    "moving_without_skips": {
+      "paired_displays": 442,
+      "paired_pixels": 15876276,
+      "brighter": 0,
+      "darker": 424794,
+      "area_fraction": 0.026756526530528946,
+      "peak_abs": 1.9869384765625,
+      "unequal_pixels": 9262296,
+      "unequal_displays": 442,
+      "affected_displays": 438,
+      "affected_overlap_pixels": 145,
+      "mean_abs": 0.0023377713949314207,
+      "median_p95_area_fraction": [
+        0.0177,
+        0.0742
+      ],
+      "median_p95_display_mean_abs": [
+        0.0017,
+        0.0062
+      ],
+      "area_at_least": {
+        "1": 320,
+        "5": 51,
+        "10": 11,
+        "25": 3,
+        "50": 1
+      }
+    },
+    "omitted_without_skips": {
+      "paired_displays": 599,
+      "paired_pixels": 21615386,
+      "brighter": 0,
+      "darker": 693358,
+      "area_fraction": 0.032077058443462446,
+      "peak_abs": 1.9869384765625,
+      "unequal_pixels": 13739872,
+      "unequal_displays": 599,
+      "affected_displays": 595,
+      "affected_overlap_pixels": 176,
+      "mean_abs": 0.002726178871063055,
+      "median_p95_area_fraction": [
+        0.0193,
+        0.0915
+      ],
+      "median_p95_display_mean_abs": [
+        0.0019,
+        0.0071
+      ],
+      "area_at_least": {
+        "1": 475,
+        "5": 120,
+        "10": 17,
+        "25": 4,
+        "50": 1
+      }
+    },
+    "no_omission": {
+      "paired_displays": 0,
+      "paired_pixels": 0,
+      "brighter": 0,
+      "darker": 0,
+      "area_fraction": null,
+      "peak_abs": null,
+      "unequal_pixels": 0,
+      "unequal_displays": 0,
+      "affected_displays": 0,
+      "affected_overlap_pixels": 0,
+      "mean_abs": null,
+      "median_p95_area_fraction": null,
+      "median_p95_display_mean_abs": null,
+      "area_at_least": {
+        "1": 0,
+        "5": 0,
+        "10": 0,
+        "25": 0,
+        "50": 0
+      }
+    },
+    "temporal": {
+      "excluded": {
+        "time_gap": 4,
+        "no_visible_area": 192,
+        "mask_turnover": 26
+      },
+      "usable_transitions": 567,
+      "mixed_large_changes": 346,
+      "broad_changes": 42,
+      "directions": {
+        "darker": 23,
+        "brighter": 19
+      },
+      "outside_control": {
+        "small": 40,
+        "same_direction": 2
+      },
+      "camera_held": 5,
+      "at_least_half_shared": 17,
+      "opaque_estimate": {
+        "status": {
+          "paired": 42
+        },
+        "opaque_pixels": 1491448,
+        "pre_local_above": 49905,
+        "measured_above": 634197,
+        "estimated_above": 585515,
+        "area_reduction": 0.076762,
+        "absolute_change_reduction": 0.147987,
+        "fewer_pixels": 40,
+        "more_pixels": 2
+      },
+      "all_usable_opaque_estimate": {
+        "status": {
+          "paired": 567
+        },
+        "opaque_pixels": 19903293,
+        "pre_local_above": 700148,
+        "measured_above": 5436497,
+        "estimated_above": 5151524,
+        "area_reduction": 0.052418,
+        "absolute_change_reduction": 0.167139,
+        "fewer_pixels": 535,
+        "more_pixels": 32
+      },
+      "reversals": 2,
+      "immediate_reversals": 2,
+      "duration_ms_median_p95": [
+        142.5157,
+        156.0238
+      ],
+      "duration_ms_max": 157.5247
+    },
+    "triplets": {
+      "eligible": 589,
+      "cuts": {
+        "0.005": {
+          "pre": 0,
+          "live": 4,
+          "estimated": 4,
+          "forward": 5,
+          "newly_above": 1,
+          "still_above": 3
+        },
+        "0.01": {
+          "pre": 0,
+          "live": 1,
+          "estimated": 1,
+          "forward": 1,
+          "newly_above": 0,
+          "still_above": 1
+        },
+        "0.025": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        },
+        "0.05": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        }
+      },
+      "excluded": 199
+    },
+    "stable_mask_triplets": {
+      "eligible": 547,
+      "cuts": {
+        "0.005": {
+          "pre": 0,
+          "live": 3,
+          "estimated": 3,
+          "forward": 3,
+          "newly_above": 1,
+          "still_above": 2
+        },
+        "0.01": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        },
+        "0.025": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        },
+        "0.05": {
+          "pre": 0,
+          "live": 0,
+          "estimated": 0,
+          "forward": 0,
+          "newly_above": 0,
+          "still_above": 0
+        }
+      },
+      "excluded": 241
+    }
+  },
+  "cuts": {
+    "linear_luma": 0.01,
+    "moving_m_s": 0.3,
+    "warmup": 5,
+    "planned_end_ms": 180000,
+    "min_shared_pixels": 64,
+    "min_mask_iou": 0.7,
+    "max_changed_flags_fraction": 0.1,
+    "max_interval_ms": 250
+  },
+  "limits": [
+    "Timing uses consecutive timing-mode cull starts after each warmup. Camera translation is a motion proxy. Scheduling CPU work excludes static rendering and private replay. Long intervals remain in the cadence distribution. Planned subsets include intervals ending within three minutes of the first cull.",
+    "Fresh minus live compares recorded lamp sums on opaque receivers before forward alpha. Unequal counts any half-precision difference. Brighter and darker require a change strictly above the linear cut. Skips limit lamp coverage.",
+    "Dense replay also redraws selected faces. refreshed_faces counts attempted omitted-face refreshes only. The temporal no_refresh bucket means neither display attempted an omitted face. Triplets include those comparisons.",
+    "The rear strip projects between pelvis and neck. Screen-space changes include motion and occlusion. The projection cannot identify an anatomical surface.",
+    "Triplets count the regional middle mean outside both neighbours by at least the cut. Estimates add the paired lamp delta to observed post-light luminance. Forward uses the visible union. Both series exclude skips, baseline control drift and missing display links. Stable masks also apply continuity and overlap cuts."
+  ]
+}

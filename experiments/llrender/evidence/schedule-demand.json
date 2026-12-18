@@ -1,0 +1,198 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "session_sha256": "2a02d8a1e586371f6916c5b7fb818b41479c0446ba9eb2d1c47c1f6db3be7cd9",
+  "angles_sha256": "3885f1284d29b3d9f87e68918c96b2912e23a207e614ef9612b220a3dd0cada8",
+  "census_digest_chain_sha256": "86d69a00dc6309ce12b4990181f9b92e1a591fc3102f6ecaa265fd052e52121b",
+  "face_cap": 24,
+  "padding_m": 0.5,
+  "policy": "Rank whole lamps by peak linear RGB times legacy attenuation at nearest AABB point. Multiply by 0.25 for padded-only overlap and 1.2 for prior admission. Skip a lamp if all overlapping faces cannot fit.",
+  "fractions": "Admitted over demanded faces and unweighted per-lamp energy, each within its own padding model.",
+  "limits": [
+    "Self is inferred as the unique non-control avatar with stable eye distance across all nine samples.",
+    "Nearby eligible projectors and sixteen nearest eligible points only. No actual atlas layout, guard bands, history of held lamps, other avatars, time cap, or per-frame scheduling.",
+    "Censuses are sparse. Simulated residency uses the previous census independently for each model.",
+    "Beam and range estimate potential self reception only. They cannot veto casting on the world. Energy excludes cookies, occlusion, surface response and projected area. No measured light or FPS."
+  ],
+  "samples": [
+    {
+      "tick": 9,
+      "display": 343,
+      "padded": {
+        "lamps": 15,
+        "faces": 21,
+        "admitted_lamps": 15,
+        "admitted_faces": 21,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      },
+      "unpadded": {
+        "lamps": 15,
+        "faces": 21,
+        "admitted_lamps": 15,
+        "admitted_faces": 21,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    },
+    {
+      "tick": 10,
+      "display": 436,
+      "padded": {
+        "lamps": 15,
+        "faces": 21,
+        "admitted_lamps": 15,
+        "admitted_faces": 21,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      },
+      "unpadded": {
+        "lamps": 15,
+        "faces": 21,
+        "admitted_lamps": 15,
+        "admitted_faces": 21,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    },
+    {
+      "tick": 11,
+      "display": 517,
+      "padded": {
+        "lamps": 20,
+        "faces": 33,
+        "admitted_lamps": 13,
+        "admitted_faces": 24,
+        "face_fraction": 0.727273,
+        "energy_fraction": 0.98617
+      },
+      "unpadded": {
+        "lamps": 19,
+        "faces": 24,
+        "admitted_lamps": 19,
+        "admitted_faces": 24,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    },
+    {
+      "tick": 12,
+      "display": 594,
+      "padded": {
+        "lamps": 16,
+        "faces": 24,
+        "admitted_lamps": 16,
+        "admitted_faces": 24,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      },
+      "unpadded": {
+        "lamps": 12,
+        "faces": 17,
+        "admitted_lamps": 12,
+        "admitted_faces": 17,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    },
+    {
+      "tick": 13,
+      "display": 680,
+      "padded": {
+        "lamps": 24,
+        "faces": 39,
+        "admitted_lamps": 14,
+        "admitted_faces": 24,
+        "face_fraction": 0.615385,
+        "energy_fraction": 0.912301
+      },
+      "unpadded": {
+        "lamps": 22,
+        "faces": 32,
+        "admitted_lamps": 16,
+        "admitted_faces": 24,
+        "face_fraction": 0.75,
+        "energy_fraction": 0.988715
+      }
+    },
+    {
+      "tick": 14,
+      "display": 771,
+      "padded": {
+        "lamps": 18,
+        "faces": 25,
+        "admitted_lamps": 17,
+        "admitted_faces": 24,
+        "face_fraction": 0.96,
+        "energy_fraction": 0.999938
+      },
+      "unpadded": {
+        "lamps": 15,
+        "faces": 19,
+        "admitted_lamps": 15,
+        "admitted_faces": 19,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    },
+    {
+      "tick": 15,
+      "display": 859,
+      "padded": {
+        "lamps": 14,
+        "faces": 22,
+        "admitted_lamps": 14,
+        "admitted_faces": 22,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      },
+      "unpadded": {
+        "lamps": 11,
+        "faces": 15,
+        "admitted_lamps": 11,
+        "admitted_faces": 15,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    },
+    {
+      "tick": 16,
+      "display": 945,
+      "padded": {
+        "lamps": 24,
+        "faces": 39,
+        "admitted_lamps": 14,
+        "admitted_faces": 24,
+        "face_fraction": 0.615385,
+        "energy_fraction": 0.91185
+      },
+      "unpadded": {
+        "lamps": 21,
+        "faces": 30,
+        "admitted_lamps": 17,
+        "admitted_faces": 24,
+        "face_fraction": 0.8,
+        "energy_fraction": 0.991478
+      }
+    },
+    {
+      "tick": 17,
+      "display": 1029,
+      "padded": {
+        "lamps": 17,
+        "faces": 25,
+        "admitted_lamps": 16,
+        "admitted_faces": 24,
+        "face_fraction": 0.96,
+        "energy_fraction": 0.999999
+      },
+      "unpadded": {
+        "lamps": 13,
+        "faces": 16,
+        "admitted_lamps": 13,
+        "admitted_faces": 16,
+        "face_fraction": 1.0,
+        "energy_fraction": 1.0
+      }
+    }
+  ]
+}

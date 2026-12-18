@@ -1,0 +1,144 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "requires": "GL_ARB_shader_viewport_layer_array",
+  "glsl_sha256": {
+    "batch": "b5c721d237411b16e9cde2507599dac24175698dc802e866054b6e5c5a3dbb46",
+    "opaque": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb"
+  },
+  "lights": 12,
+  "tiles": 72,
+  "tile_side": 64,
+  "texels": 294912,
+  "backface_culling": false,
+  "mdi_calls": 1,
+  "commands": 1,
+  "instances": 72,
+  "warmups": 8,
+  "samples": 48,
+  "draws_per_sample": 3,
+  "scope": "Per clear and one batched opaque D32F draw. Same fixed view, transforms and schedule_gpu shader. Resident indexed grids vary in tessellation. CPU values measure Python submission. Excludes upload, receiver lookup, readback and viewer rendering.",
+  "results": [
+    {
+      "grid_side": 1,
+      "triangles": 144,
+      "triangles_per_texel": 0.00048828125,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.011833,
+        0.033123
+      ],
+      "gpu_ms_p50_p95": [
+        0.009003,
+        0.010536
+      ]
+    },
+    {
+      "grid_side": 8,
+      "triangles": 9216,
+      "triangles_per_texel": 0.03125,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.012217,
+        0.026007
+      ],
+      "gpu_ms_p50_p95": [
+        0.009835,
+        0.010501
+      ]
+    },
+    {
+      "grid_side": 16,
+      "triangles": 36864,
+      "triangles_per_texel": 0.125,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.01145,
+        0.025795
+      ],
+      "gpu_ms_p50_p95": [
+        0.012267,
+        0.012545
+      ]
+    },
+    {
+      "grid_side": 32,
+      "triangles": 147456,
+      "triangles_per_texel": 0.5,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.01175,
+        0.033772
+      ],
+      "gpu_ms_p50_p95": [
+        0.024432,
+        0.027169
+      ]
+    },
+    {
+      "grid_side": 45,
+      "triangles": 291600,
+      "triangles_per_texel": 0.98876953125,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.011833,
+        0.026687
+      ],
+      "gpu_ms_p50_p95": [
+        0.034848,
+        0.035672
+      ]
+    },
+    {
+      "grid_side": 64,
+      "triangles": 589824,
+      "triangles_per_texel": 2.0,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.0115,
+        0.021203
+      ],
+      "gpu_ms_p50_p95": [
+        0.066661,
+        0.129036
+      ]
+    },
+    {
+      "grid_side": 128,
+      "triangles": 2359296,
+      "triangles_per_texel": 8.0,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.011933,
+        0.034838
+      ],
+      "gpu_ms_p50_p95": [
+        0.192155,
+        0.309312
+      ]
+    },
+    {
+      "grid_side": 256,
+      "triangles": 9437184,
+      "triangles_per_texel": 32.0,
+      "samples_passed": 294912,
+      "depth_sha256": "61f7b3b69013074b4be68e9d0f00294da69042f90aa2a57e66140f1450f5aeac",
+      "cpu_submit_ms_p50_p95": [
+        0.011867,
+        0.039533
+      ],
+      "gpu_ms_p50_p95": [
+        0.75424,
+        0.97824
+      ]
+    }
+  ]
+}

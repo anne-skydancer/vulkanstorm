@@ -1,0 +1,645 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "demand_sha256": "2c844082b16d72e7ca06875155b7c48ce9bea0873f8f59878d7dbc38ca16b671",
+  "complete_linked_geometry": true,
+  "method": [
+    "Use padded schedule-demand admission and the same camera-follow proxy, with residency from sample 9.",
+    "Re-skin every recovered non-HUD linked part in float64. Project indexed triangles once per assigned shadow face with authored perspective or an ideal 90 degree cube interior, without guard bands.",
+    "Outside means all vertices fail a common plane. Omit other straddling triangles without clipping. Exclude inside triangles with projected area <= 1e-18 of a face, including edge-on cases.",
+    "Percentages weight valid triangle-face instances equally. Resolutions are hypothetical square interiors. The box metric tests both continuous dimensions <= 2 texels, not hardware quad occupancy.",
+    "area_percent sums the continuous area of subtexel triangles as a share of all valid projected area. Overlapping layers contribute individually. This does not measure atlas occupancy."
+  ],
+  "limits": [
+    "Completeness refers only to the recovered body and linked attachment records in these censuses. No self identifier, unlinked object attribution or exact live draw census is available.",
+    "A nonzero-base-alpha sensitivity check omits parts whose recorded base alpha equals zero. Actual opacity depends on textures and material mode. Body records use a placeholder material.",
+    "Includes both windings, transparent parts and occluded triangles. Material discard, backface culling, guard expansion, actual resident pages, filtering and GPU cost are not measured."
+  ],
+  "aggregate": {
+    "tested": 226661852,
+    "outside": 100932998,
+    "clip_or_straddle": 209217,
+    "degenerate": 18902,
+    "valid": 125500735,
+    "resolutions": {
+      "256": {
+        "area_lt_one": {
+          "count": 125488822,
+          "percent": 99.9905,
+          "area_percent": 97.5853
+        },
+        "box_le_2x2": {
+          "count": 125479412,
+          "percent": 99.983
+        }
+      },
+      "512": {
+        "area_lt_one": {
+          "count": 125358654,
+          "percent": 99.8868,
+          "area_percent": 91.7464
+        },
+        "box_le_2x2": {
+          "count": 125236276,
+          "percent": 99.7893
+        }
+      },
+      "1024": {
+        "area_lt_one": {
+          "count": 123510441,
+          "percent": 98.4141,
+          "area_percent": 69.9566
+        },
+        "box_le_2x2": {
+          "count": 122071075,
+          "percent": 97.2672
+        }
+      }
+    }
+  },
+  "nonzero_base_alpha": {
+    "tested": 72912838,
+    "outside": 32590987,
+    "clip_or_straddle": 64577,
+    "degenerate": 12258,
+    "valid": 40245016,
+    "resolutions": {
+      "256": {
+        "area_lt_one": {
+          "count": 40233812,
+          "percent": 99.9722,
+          "area_percent": 92.9807
+        },
+        "box_le_2x2": {
+          "count": 40225188,
+          "percent": 99.9507
+        }
+      },
+      "512": {
+        "area_lt_one": {
+          "count": 40155180,
+          "percent": 99.7768,
+          "area_percent": 81.2474
+        },
+        "box_le_2x2": {
+          "count": 40091009,
+          "percent": 99.6173
+        }
+      },
+      "1024": {
+        "area_lt_one": {
+          "count": 39506460,
+          "percent": 98.1649,
+          "area_percent": 57.0189
+        },
+        "box_le_2x2": {
+          "count": 39058353,
+          "percent": 97.0514
+        }
+      }
+    }
+  },
+  "families": {
+    "point": {
+      "tested": 137153153,
+      "outside": 59012529,
+      "clip_or_straddle": 137571,
+      "degenerate": 11985,
+      "valid": 77991068,
+      "resolutions": {
+        "256": {
+          "area_lt_one": {
+            "count": 77989047,
+            "percent": 99.9974,
+            "area_percent": 99.2943
+          },
+          "box_le_2x2": {
+            "count": 77986541,
+            "percent": 99.9942
+          }
+        },
+        "512": {
+          "area_lt_one": {
+            "count": 77959677,
+            "percent": 99.9598,
+            "area_percent": 96.0225
+          },
+          "box_le_2x2": {
+            "count": 77930819,
+            "percent": 99.9227
+          }
+        },
+        "1024": {
+          "area_lt_one": {
+            "count": 77611938,
+            "percent": 99.5139,
+            "area_percent": 87.2536
+          },
+          "box_le_2x2": {
+            "count": 77101950,
+            "percent": 98.86
+          }
+        }
+      }
+    },
+    "wide_spot": {
+      "tested": 68747229,
+      "outside": 25576510,
+      "clip_or_straddle": 43046,
+      "degenerate": 6619,
+      "valid": 43121054,
+      "resolutions": {
+        "256": {
+          "area_lt_one": {
+            "count": 43113359,
+            "percent": 99.9822,
+            "area_percent": 96.6854
+          },
+          "box_le_2x2": {
+            "count": 43108691,
+            "percent": 99.9713
+          }
+        },
+        "512": {
+          "area_lt_one": {
+            "count": 43026938,
+            "percent": 99.7817,
+            "area_percent": 89.1493
+          },
+          "box_le_2x2": {
+            "count": 42954158,
+            "percent": 99.613
+          }
+        },
+        "1024": {
+          "area_lt_one": {
+            "count": 41723613,
+            "percent": 96.7593,
+            "area_percent": 58.03
+          },
+          "box_le_2x2": {
+            "count": 40946229,
+            "percent": 94.9565
+          }
+        }
+      }
+    },
+    "spot": {
+      "tested": 20761470,
+      "outside": 16343959,
+      "clip_or_straddle": 28600,
+      "degenerate": 298,
+      "valid": 4388613,
+      "resolutions": {
+        "256": {
+          "area_lt_one": {
+            "count": 4386416,
+            "percent": 99.9499,
+            "area_percent": 93.4111
+          },
+          "box_le_2x2": {
+            "count": 4384180,
+            "percent": 99.899
+          }
+        },
+        "512": {
+          "area_lt_one": {
+            "count": 4372039,
+            "percent": 99.6223,
+            "area_percent": 83.7794
+          },
+          "box_le_2x2": {
+            "count": 4351299,
+            "percent": 99.1498
+          }
+        },
+        "1024": {
+          "area_lt_one": {
+            "count": 4174890,
+            "percent": 95.1301,
+            "area_percent": 47.9294
+          },
+          "box_le_2x2": {
+            "count": 4022896,
+            "percent": 91.6667
+          }
+        }
+      }
+    }
+  },
+  "samples": [
+    {
+      "tick": 12,
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "coverage": {
+        "non_hud_objects": 391,
+        "excluded_huds": 14,
+        "unknown_source_bounds": 0,
+        "absent_or_empty": 0,
+        "mesh_issues": {},
+        "no_geometry_faces": 0,
+        "unresolved_faces": 0,
+        "complete_linked_geometry": true,
+        "parts_outside_padded_body_bounds": 0,
+        "parts": 1885,
+        "vertices": 1436968,
+        "triangles": 1580468,
+        "body": 8796,
+        "rigged": 1564731,
+        "rigid": 6941,
+        "zero_base_alpha": 1082773
+      },
+      "faces": {
+        "spot": 2,
+        "wide_spot": 6,
+        "point": 16
+      },
+      "projected": {
+        "tested": 37931232,
+        "outside": 18217909,
+        "clip_or_straddle": 65234,
+        "degenerate": 3286,
+        "valid": 19644803,
+        "resolutions": {
+          "256": {
+            "area_lt_one": {
+              "count": 19642596,
+              "percent": 99.9888,
+              "area_percent": 97.2624
+            },
+            "box_le_2x2": {
+              "count": 19641197,
+              "percent": 99.9816
+            }
+          },
+          "512": {
+            "area_lt_one": {
+              "count": 19607305,
+              "percent": 99.8091,
+              "area_percent": 88.7956
+            },
+            "box_le_2x2": {
+              "count": 19574899,
+              "percent": 99.6442
+            }
+          },
+          "1024": {
+            "area_lt_one": {
+              "count": 19245638,
+              "percent": 97.9681,
+              "area_percent": 62.7941
+            },
+            "box_le_2x2": {
+              "count": 19027161,
+              "percent": 96.856
+            }
+          }
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "geometry_sha256": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "coverage": {
+        "non_hud_objects": 391,
+        "excluded_huds": 14,
+        "unknown_source_bounds": 0,
+        "absent_or_empty": 0,
+        "mesh_issues": {},
+        "no_geometry_faces": 0,
+        "unresolved_faces": 0,
+        "complete_linked_geometry": true,
+        "parts_outside_padded_body_bounds": 0,
+        "parts": 1885,
+        "vertices": 1464389,
+        "triangles": 1604547,
+        "body": 8796,
+        "rigged": 1564731,
+        "rigid": 31020,
+        "zero_base_alpha": 1082773
+      },
+      "faces": {
+        "spot": 3,
+        "wide_spot": 11,
+        "point": 10
+      },
+      "projected": {
+        "tested": 38509128,
+        "outside": 18891268,
+        "clip_or_straddle": 34344,
+        "degenerate": 2981,
+        "valid": 19580535,
+        "resolutions": {
+          "256": {
+            "area_lt_one": {
+              "count": 19577970,
+              "percent": 99.9869,
+              "area_percent": 97.387
+            },
+            "box_le_2x2": {
+              "count": 19575274,
+              "percent": 99.9731
+            }
+          },
+          "512": {
+            "area_lt_one": {
+              "count": 19558741,
+              "percent": 99.8887,
+              "area_percent": 92.3194
+            },
+            "box_le_2x2": {
+              "count": 19537186,
+              "percent": 99.7786
+            }
+          },
+          "1024": {
+            "area_lt_one": {
+              "count": 19211354,
+              "percent": 98.1146,
+              "area_percent": 71.2106
+            },
+            "box_le_2x2": {
+              "count": 18879762,
+              "percent": 96.4211
+            }
+          }
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "coverage": {
+        "non_hud_objects": 391,
+        "excluded_huds": 14,
+        "unknown_source_bounds": 0,
+        "absent_or_empty": 0,
+        "mesh_issues": {},
+        "no_geometry_faces": 0,
+        "unresolved_faces": 0,
+        "complete_linked_geometry": true,
+        "parts_outside_padded_body_bounds": 0,
+        "parts": 1885,
+        "vertices": 1464389,
+        "triangles": 1604547,
+        "body": 8796,
+        "rigged": 1564731,
+        "rigid": 31020,
+        "zero_base_alpha": 1082773
+      },
+      "faces": {
+        "wide_spot": 5,
+        "spot": 2,
+        "point": 17
+      },
+      "projected": {
+        "tested": 38509128,
+        "outside": 14212455,
+        "clip_or_straddle": 54586,
+        "degenerate": 3809,
+        "valid": 24238278,
+        "resolutions": {
+          "256": {
+            "area_lt_one": {
+              "count": 24237227,
+              "percent": 99.9957,
+              "area_percent": 98.35
+            },
+            "box_le_2x2": {
+              "count": 24236364,
+              "percent": 99.9921
+            }
+          },
+          "512": {
+            "area_lt_one": {
+              "count": 24226232,
+              "percent": 99.9503,
+              "area_percent": 94.4438
+            },
+            "box_le_2x2": {
+              "count": 24217893,
+              "percent": 99.9159
+            }
+          },
+          "1024": {
+            "area_lt_one": {
+              "count": 24031241,
+              "percent": 99.1458,
+              "area_percent": 77.1536
+            },
+            "box_le_2x2": {
+              "count": 23864475,
+              "percent": 98.4578
+            }
+          }
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "geometry_sha256": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "coverage": {
+        "non_hud_objects": 391,
+        "excluded_huds": 14,
+        "unknown_source_bounds": 0,
+        "absent_or_empty": 0,
+        "mesh_issues": {},
+        "no_geometry_faces": 1,
+        "unresolved_faces": 0,
+        "complete_linked_geometry": true,
+        "parts_outside_padded_body_bounds": 0,
+        "parts": 1884,
+        "vertices": 1463144,
+        "triangles": 1603334,
+        "body": 8796,
+        "rigged": 1564731,
+        "rigid": 29807,
+        "zero_base_alpha": 1082557
+      },
+      "faces": {
+        "spot": 1,
+        "wide_spot": 6,
+        "point": 15
+      },
+      "projected": {
+        "tested": 35273348,
+        "outside": 14772168,
+        "clip_or_straddle": 11712,
+        "degenerate": 2885,
+        "valid": 20486583,
+        "resolutions": {
+          "256": {
+            "area_lt_one": {
+              "count": 20484320,
+              "percent": 99.989,
+              "area_percent": 97.2649
+            },
+            "box_le_2x2": {
+              "count": 20483222,
+              "percent": 99.9836
+            }
+          },
+          "512": {
+            "area_lt_one": {
+              "count": 20452149,
+              "percent": 99.8319,
+              "area_percent": 89.6665
+            },
+            "box_le_2x2": {
+              "count": 20425352,
+              "percent": 99.7011
+            }
+          },
+          "1024": {
+            "area_lt_one": {
+              "count": 20084860,
+              "percent": 98.0391,
+              "area_percent": 64.374
+            },
+            "box_le_2x2": {
+              "count": 19863912,
+              "percent": 96.9606
+            }
+          }
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "coverage": {
+        "non_hud_objects": 391,
+        "excluded_huds": 14,
+        "unknown_source_bounds": 0,
+        "absent_or_empty": 0,
+        "mesh_issues": {},
+        "no_geometry_faces": 0,
+        "unresolved_faces": 0,
+        "complete_linked_geometry": true,
+        "parts_outside_padded_body_bounds": 0,
+        "parts": 1885,
+        "vertices": 1464389,
+        "triangles": 1604547,
+        "body": 8796,
+        "rigged": 1564731,
+        "rigid": 31020,
+        "zero_base_alpha": 1082773
+      },
+      "faces": {
+        "spot": 3,
+        "wide_spot": 11,
+        "point": 10
+      },
+      "projected": {
+        "tested": 38509128,
+        "outside": 18733503,
+        "clip_or_straddle": 27616,
+        "degenerate": 2891,
+        "valid": 19745118,
+        "resolutions": {
+          "256": {
+            "area_lt_one": {
+              "count": 19742270,
+              "percent": 99.9856,
+              "area_percent": 97.0521
+            },
+            "box_le_2x2": {
+              "count": 19739611,
+              "percent": 99.9721
+            }
+          },
+          "512": {
+            "area_lt_one": {
+              "count": 19720035,
+              "percent": 99.873,
+              "area_percent": 91.7369
+            },
+            "box_le_2x2": {
+              "count": 19695350,
+              "percent": 99.7479
+            }
+          },
+          "1024": {
+            "area_lt_one": {
+              "count": 19289139,
+              "percent": 97.6907,
+              "area_percent": 66.5902
+            },
+            "box_le_2x2": {
+              "count": 18920421,
+              "percent": 95.8233
+            }
+          }
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "geometry_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "coverage": {
+        "non_hud_objects": 391,
+        "excluded_huds": 14,
+        "unknown_source_bounds": 0,
+        "absent_or_empty": 0,
+        "mesh_issues": {},
+        "no_geometry_faces": 0,
+        "unresolved_faces": 0,
+        "complete_linked_geometry": true,
+        "parts_outside_padded_body_bounds": 0,
+        "parts": 1885,
+        "vertices": 1436936,
+        "triangles": 1580412,
+        "body": 8796,
+        "rigged": 1564731,
+        "rigid": 6885,
+        "zero_base_alpha": 1082773
+      },
+      "faces": {
+        "spot": 2,
+        "wide_spot": 4,
+        "point": 18
+      },
+      "projected": {
+        "tested": 37929888,
+        "outside": 16105695,
+        "clip_or_straddle": 15725,
+        "degenerate": 3050,
+        "valid": 21805418,
+        "resolutions": {
+          "256": {
+            "area_lt_one": {
+              "count": 21804439,
+              "percent": 99.9955,
+              "area_percent": 98.7672
+            },
+            "box_le_2x2": {
+              "count": 21803744,
+              "percent": 99.9923
+            }
+          },
+          "512": {
+            "area_lt_one": {
+              "count": 21794192,
+              "percent": 99.9485,
+              "area_percent": 95.0458
+            },
+            "box_le_2x2": {
+              "count": 21785596,
+              "percent": 99.9091
+            }
+          },
+          "1024": {
+            "area_lt_one": {
+              "count": 21648209,
+              "percent": 99.279,
+              "area_percent": 83.2056
+            },
+            "box_le_2x2": {
+              "count": 21515344,
+              "percent": 98.6697
+            }
+          }
+        }
+      }
+    }
+  ]
+}

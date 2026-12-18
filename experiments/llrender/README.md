@@ -71,6 +71,7 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | Can we redraw a recorded pose? | [Geometry and skinning](evidence/room.json), [native volumes](evidence/room-native.json), [Slang](proof/room.slang), [offline viewer](proof/room_view.py), [60-body trial](evidence/room-bench.json) |
 | How do we collect a room? | [Capture procedure](08-observations.md#room-capture-and-independent-replay), [launcher](proof/room-capture.cmd), [startup checks](evidence/room-stream-startup.json) |
 | How much of the avatar flashes? | [Walk results](08-observations.md#whole-avatar-walk), [visible area and projected back](08-observations.md#measuring-the-visible-avatar), [anonymous evidence](evidence/whole-avatar.json), [earlier timing evidence](evidence/room-lighting.json) |
+| Does current-pose scheduling fix the whole avatar? | [Measured failure and scope](08-observations.md#dynamic-shadow-walk), [numerical results](evidence/schedule-walk.json), [triangle projections](08-observations.md#triangle-density), [reproduction](07-proof.md#reproduce-current-pose-scheduling) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 
 Use the [migration plan](06-migration.md) to distinguish ongoing experiments from decisions about adopting their results.

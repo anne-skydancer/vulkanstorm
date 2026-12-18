@@ -1,0 +1,36 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "68cd49b18a09291e6ed0ea40aa2c6c68752c57cac27577ea5af08be36888efab",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "previous_sha256": "aaa3b6dfdc438b35d1a1f20e8747c3e2d94ae4ae451682eebc0ce41b39322292",
+  "starts": [
+    {
+      "cache_read": false,
+      "shader_cache_files": 250,
+      "clean_exit": true,
+      "failed_binary_loads": 0,
+      "metadata": [
+        "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b",
+        "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9",
+        "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0",
+        "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3",
+        "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+      ]
+    },
+    {
+      "cache_read": true,
+      "shader_cache_files": 250,
+      "clean_exit": true,
+      "failed_binary_loads": 0,
+      "metadata": [
+        "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b",
+        "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9",
+        "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0",
+        "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3",
+        "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+      ]
+    }
+  ],
+  "scope": "Isolated login screen. Empty schedule and full-avatar streams only."
+}

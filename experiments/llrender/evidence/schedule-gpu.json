@@ -1,0 +1,84 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "requires": "GL_ARB_shader_viewport_layer_array",
+  "glsl_sha256": {
+    "batch": "b5c721d237411b16e9cde2507599dac24175698dc802e866054b6e5c5a3dbb46",
+    "opaque": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "receivers": "f7b571750fc0c0a8780ee0f68a714530f8ea5905defc1dfc9a59fe2151d6b620"
+  },
+  "scope": "Opaque D32F only. Packaged classic avatar and four frozen LOD2 bodies. Fixed synthetic point lights. All six root faces per light. No page culling, alpha, filtering, viewer or frame-rate claim.",
+  "work": {
+    "lights": 12,
+    "tiles": 72,
+    "tile_side": 64,
+    "moving_parts": 8,
+    "moving_triangles": 9090,
+    "fixed_parts": 32,
+    "fixed_triangles": 14684,
+    "moving_palette_bytes": 2064,
+    "receivers_per_frame": 1179648
+  },
+  "correctness": {
+    "frames": {
+      "enter": {
+        "stale_false_shadows": 0,
+        "stale_light_leaks": 8624,
+        "overlay_depth_errors": 0,
+        "overlay_receiver_errors": 0
+      },
+      "bend": {
+        "stale_false_shadows": 254,
+        "stale_light_leaks": 243,
+        "overlay_depth_errors": 0,
+        "overlay_receiver_errors": 0
+      },
+      "move": {
+        "stale_false_shadows": 8379,
+        "stale_light_leaks": 8466,
+        "overlay_depth_errors": 0,
+        "overlay_receiver_errors": 0
+      },
+      "remove": {
+        "stale_false_shadows": 8700,
+        "stale_light_leaks": 0,
+        "overlay_depth_errors": 0,
+        "overlay_receiver_errors": 0
+      }
+    },
+    "missing": {
+      "unserved_tiles_rejected": 6,
+      "stale_receiver_errors": 799,
+      "repaired_tiles": 6,
+      "repaired_errors": 0
+    },
+    "static_nonzero_texels": 14281,
+    "static_sha256": "a1897de07626300c10122c6ad6e8f3b9396b93469a8869d49c27170eb917b86e"
+  },
+  "timing": {
+    "warmup_pairs": 4,
+    "measured_pairs": 20,
+    "scope": "One palette upload, one full-array clear, one MDI and exhaustive receiver dispatch per path. Excludes pose generation, initial static build and readback.",
+    "dense": {
+      "cpu_submit_ms_p50_p95": [
+        0.0181,
+        0.0559
+      ],
+      "gpu_ms_p50_p95": [
+        0.11683,
+        0.12834
+      ]
+    },
+    "overlay": {
+      "cpu_submit_ms_p50_p95": [
+        0.01815,
+        0.07242
+      ],
+      "gpu_ms_p50_p95": [
+        0.05139,
+        0.0529
+      ]
+    }
+  }
+}

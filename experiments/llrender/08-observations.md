@@ -478,6 +478,29 @@ The [event report](proof/whole_events.py) separately counts spatial changes on s
 
 **Scope.** The diagnostic left the live scheduler and fixed world shaders intact. It measured 8.90 displays/s excluding geometry-copy intervals while duplicating draws, refreshing shadow tiles, running the compute pass and recording pixel data. This cannot qualify the 25 fps walking floor or 30–35 fps goal. The twelve new geometry samples all replayed independently. Seven of ten controller observations resolved. Missing geometry and textures still limit the room reconstruction. The pixel measurements came directly from the live main view. The independent room replay cannot substitute for them.
 
+### Dynamic shadow walk
+
+**Reject fixed-only fallback for the visible avatar.** The [current-pose scheduler](05-point-shadows.md#current-pose-scheduling) reached the room with the [qualified executable](evidence/schedule-startup.json). The [walk](evidence/schedule-walk.json) recorded 7,123 main displays. Of these, 7,121 had a scheduler update and two lacked one. No update reported a live dynamic face marked with an older frame. That test cannot inspect actual depth or the age of the fixed scene.
+
+The first 100 seconds at 2560 × 1350 yielded 790 successive measured displays, including 603 with a visible avatar. Across the 76,866,452 visible pixel observations, 75,536,432 were opaque pairs and the rest were alpha alone. The comparison independently redrew eligible faces for the same pose, including the ones already selected. It completed 23,074 lamp comparisons with no reported skips. The reference shares the old body's missing shadow dispatch, a 24-caster limit per face, placement, fixed depth, bounds and eligibility checks. It isolates scheduling error. It cannot certify absolute shading or measure shadow error on alpha-only pixels.
+
+| Region | Paired opaque observations | Dense redraw darker by more than 0.01 linear | Dense redraw brighter by more than 0.01 | Live mean reversals at 0.01 | With estimated dense correction |
+|---|---:|---:|---:|---:|---:|
+| Whole visible avatar | 75,536,432 | 1,700,110 (2.25%) | 0 | 2 / 597 | 2 / 597 |
+| Projected rear torso | 21,615,386 | 693,358 (3.21%) | 0 | 1 / 589 | 1 / 589 |
+
+Both series have zero reversals at this threshold in 547 stable-mask triplets. The remaining broad-series reversals persist in the estimate. The two walks have different paths, scene loads and time distributions. Use within-display pairs to test a change. The triplet rates alone cannot identify its effect.
+
+The worst absolute area was display 588 at 71.430 seconds. Of 324 dynamic face requests, 14 ran, 231 were deferred for time, 78 for count and one was invalid. The independent pass compared 32 lamps, with 55 of 66 eligible faces lacking a current layer. It darkened 36,836 of 128,585 avatar pixels (28.65%) and 20,489 of 37,831 rear torso pixels (54.16%). The affected rear fraction was 0.06%, 20.53%, 54.16%, then 0.34% on displays 586–589. The trace cannot assign that difference to an individual lamp. The dominant failure on this display is missing occlusion.
+
+The timing phase disabled duplicate draws, comparisons and pixel recording. The planned three-minute window included 2,103 moving intervals at 26.416 displays/s with 852 over 40 ms. Median and p95 were 38.51 and 52.22 ms. Dynamic group CPU work took 4.47 and 4.54 ms, with a GPU timestamp span of 1.94 and 5.59 ms. These intervals can overlap. The full 5,004 moving intervals averaged 23.618 displays/s, including a tail overlapping single-threaded geometry analysis. Camera translation is a motion proxy. Neither series qualifies a sustained 25 fps floor.
+
+### Triangle density
+
+The [projection replay](evidence/schedule-triangles.json) covers the inferred camera-followed body and its 390 linked non-HUD objects in six loaded censuses from the **earlier** walk. Across 142 ideal face views at a hypothetical 512 × 512 interior, 99.89% of valid triangle projections had area below one texel squared. Even excluding zero recorded base alpha, 99.78% of 40,245,016 projections were that small. They supplied 81.25% of summed projected area in that subset. They can overlap, be occluded or be discarded by materials. This is a geometric measure, independent of actual visibility. Dropping small triangles solely by area would jeopardize coverage.
+
+The [controlled GPU sweep](evidence/triangle-cost.json) held depth byte-identical across 294,912 samples in 72 tiles, with one indirect draw per pass. On this RTX 5070 Ti, median GPU time went from 0.03485 ms near one triangle per texel to 0.75424 ms at 32. This measures a tessellated opaque square, with fixed coverage and resident geometry. A shadow texel, a triangle and a virtual page are distinct. Dense geometry can cost substantial work even when the number of written texels stays constant.
+
 ### Qualification and local use
 
 The [native fixture](proof/extract_test.cpp) and [cross-language tests](proof/extract_test.py) exercise ten samples at 1, 2, 4 and 8 jobs. They cover unstable input ordering, ordered UI, alpha and joint edits, light changes, off-camera motion, hidden and deleted objects, slot reuse, stale tickets, gaps, rebase, missing bounds and malformed packets. Both recorded viewer starts independently reproduced five identical packet hashes, with 16 widget submissions in the first sample and 73 in each later sample. These startup packets contain no world objects.

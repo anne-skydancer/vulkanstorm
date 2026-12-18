@@ -29,6 +29,8 @@
 #include "body_source.h"
 #include "mesh_order.h"
 #include "swatch_source.h"
+#include "schedule_trace.h"
+#include "llframetimer.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -44,6 +46,21 @@ namespace render_extract
 {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
+
+bool scheduleEnabled() noexcept
+{
+    static const bool enabled=[] {
+#if LL_WINDOWS
+        wchar_t value[2]{};
+        size_t length=0;
+        return !_wgetenv_s(&length,value,std::size(value),L"VKSTORM_SCHEDULE") && length==2 && value[0]==L'1';
+#else
+        const char* value=std::getenv("VKSTORM_SCHEDULE");
+        return value && value[0]=='1' && !value[1];
+#endif
+    }();
+    return enabled && gGLManager.mGLVersion>=4.59f;
+}
 
 namespace
 {
@@ -73,9 +90,95 @@ struct Session
     }
 };
 
+// The capture is main-context only. A busy timer slot drops a timing
+// observation instead of stalling the viewer. Drain before context release.
+struct OverlayTrace
+{
+    struct Row
+    {
+        Word frame=0;
+        bool valid=false, measure=false;
+        llshadowadmission::Stats stats;
+        double gpuMs=-1;
+    };
+    struct Query { GLuint id[2]{}; size_t display=0; };
+    std::array<Query,16> ring{};
+    std::vector<Row> rows;
+    size_t cursor=0;
+    bool started=false;
+
+    void collect(Query& q, bool block)
+    {
+        if (!q.display) return;
+        GLuint64 ready=0,lo=0,hi=0;
+        if (!block)
+        {
+            glGetQueryObjectui64v(q.id[1],GL_QUERY_RESULT_AVAILABLE,&ready);
+            if (!ready) return;
+        }
+        glGetQueryObjectui64v(q.id[0],GL_QUERY_RESULT,&lo);
+        glGetQueryObjectui64v(q.id[1],GL_QUERY_RESULT,&hi);
+        if (hi>=lo && q.display<=rows.size()) rows[q.display-1].gpuMs=double(hi-lo)*1.e-6;
+        q.display=0;
+    }
+
+    void begin()
+    {
+        auto& q=ring[cursor];
+        collect(q,false);
+        if (q.display) return;
+        if (!q.id[0]) glGenQueries(2,q.id);
+        if (!q.id[0] || !q.id[1]) return;
+        glQueryCounter(q.id[0],GL_TIMESTAMP);
+        started=true;
+    }
+    void end(const llshadowadmission::Stats& stats)
+    {
+        auto& row=rows.back();
+        row.valid=true;
+        row.stats=stats;
+        if (!started) return;
+        auto& q=ring[cursor];
+        glQueryCounter(q.id[1],GL_TIMESTAMP);
+        q.display=rows.size();
+        started=false;
+        cursor=(cursor+1)%ring.size();
+    }
+    void release()
+    {
+        for (auto& q:ring)
+        {
+            collect(q,true);
+            if (q.id[0]) glDeleteQueries(2,q.id);
+            q={};
+        }
+        started=false;
+    }
+    void save(const fs::path& folder, size_t count)
+    {
+        release();
+        std::ofstream out;
+        out.exceptions(std::ios::failbit|std::ios::badbit);
+        out.open(folder/"schedule.csv",std::ios::binary);
+        out<<"display,frame,mode,lamps,faces,selected,fallback,restored,draws,cpu_ms,stale,gpu_ms,groups,invalid,rollbacks,by_time,by_count,churn\n";
+        for (size_t i=0;i<count;++i)
+        {
+            const auto& r=rows.at(i);
+            const auto& s=r.stats;
+            out<<i+1<<','<<r.frame<<','<<(!r.valid?"missing":r.measure?"measure":"timing")
+               <<','<<s.lamps<<','<<s.faces<<','<<s.selected<<','<<s.fallback<<','<<s.restored
+               <<','<<s.draws<<','<<s.cpuMs<<','<<s.stale<<','<<r.gpuMs<<','<<s.groups<<','<<s.invalid
+               <<','<<s.rollbacks<<','<<s.byTime<<','<<s.byCount<<','<<s.churn<<'\n';
+        }
+        out.close();
+    }
+};
+
 struct Trace
 {
     Session session;
+    bool schedule=false;
+    OverlayTrace overlay;
     Sample sample;
     std::vector<MeshObject> meshes;
     Swatches textures;
@@ -119,6 +222,8 @@ Trace* configured()
         if (!folder.is_absolute() || !fs::is_directory(folder) || !fs::is_empty(folder)) return {};
         auto t = std::make_unique<Trace>();
         t->session.folder = std::move(folder);
+        t->schedule=scheduleEnabled();
+        if (t->schedule) t->overlay.rows.reserve(maxTiltFrames);
 #if LL_WINDOWS
         wchar_t probe[2]{};
         t->session.geometry = !_wgetenv_s(&length,probe,std::size(probe),L"VKSTORM_GEOMETRY") &&
@@ -384,6 +489,8 @@ Scope::Scope(bool world, bool snapshot) noexcept
             watching = t;
             tracking = true;
         }
+        // No census copies during a scheduler walk, including the timing interval.
+        if (world && t->schedule) return;
         if (s.writer.valid())
         {
             if (s.writer.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
@@ -431,6 +538,15 @@ void Scope::camera(const LLCamera& cam) noexcept
     using Millis = std::chrono::duration<double, std::milli>;
     frame.utcMs = Millis(std::chrono::system_clock::now().time_since_epoch()).count();
     frame.steadyMs = Millis(Clock::now().time_since_epoch()).count();
+    if (watching->schedule)
+    {
+        const auto i=watching->angles.size();
+        auto& rows=watching->overlay.rows;
+        rows.resize(i+1);
+        rows[i]={};
+        rows[i].frame=LLFrameTimer::getFrameCount();
+        rows[i].measure=!i || frame.steadyMs-watching->angles.front().steadyMs<100000.;
+    }
     frame.sample = owner ? watching->sample.tick : 0;
     const auto origin = gAgent.getPosGlobalFromAgent(LLVector3::zero);
     frame.origin = {origin.mdV[0], origin.mdV[1], origin.mdV[2]};
@@ -455,9 +571,25 @@ std::ostream* avatarTrace(unsigned& display) noexcept
 
 std::ostream* wholeTrace(unsigned& display) noexcept
 {
-    if (!activeFrame || !watching || !watching->whole.is_open() || !watching->whole.good()) return nullptr;
+    if (!activeFrame || !watching || !watching->whole.is_open() || !watching->whole.good() ||
+        gGLManager.mGLVersion<4.59f || (watching->schedule && !watching->overlay.rows.back().measure)) return nullptr;
     display=static_cast<unsigned>(watching->angles.size())+1;
     return &watching->whole;
+}
+
+void beginOverlay() noexcept
+{
+    if (activeFrame && watching && watching->schedule) watching->overlay.begin();
+}
+
+void endOverlay(const llshadowadmission::Stats& stats) noexcept
+{
+    if (activeFrame && watching && watching->schedule) watching->overlay.end(stats);
+}
+
+void releaseOverlayTimers() noexcept
+{
+    if (auto* t=configured(); t && t->schedule) t->overlay.release();
 }
 
 bool beginLights(const float* viewMatrix, int width, int height, bool pool) noexcept
@@ -686,6 +818,7 @@ void stop() noexcept
         if (auto* t = configured())
         {
             t->session.stopped = true;
+            if (t->schedule) t->overlay.save(t->session.folder,t->angles.size());
             if (t->session.geometry) stopSwatches();
             if (t->whole.is_open())
             {

@@ -170,6 +170,29 @@ python -B "$proof/whole_study.py" $walk
 python -B "$proof/whole_plot.py" $walk
 ```
 
+### Reproduce current-pose scheduling
+
+Use the [native scheduler](proof/schedule_test.cpp) for publication and rollback under pressure. The [demand replay](proof/schedule_demand.py) infers the camera-followed avatar from captured bounds. Results for its nine late censuses describe estimated incident energy. Actual shading, caster loads from other avatars and the time cap are outside that proxy. The [Slang root-face probe](proof/schedule_gpu.py) uses GL 4.6 and GL_ARB_shader_viewport_layer_array. The staged scheduler target has a separate executable and symbols.
+
+```powershell
+$proof = 'experiments/llrender/proof'
+$walk = 'reports/llrender/observations/20261218-183044-room'
+& "$proof/schedule_test.cmd"
+python -B "$proof/schedule_walk_test.py"
+python -B "$proof/schedule_demand.py" $walk
+python -B "$proof/schedule_triangles.py" $walk
+python -B "$proof/schedule_gpu.py"
+python -B "$proof/triangle_cost.py"
+$props = (Resolve-Path "$proof/schedule.targets").Path
+cmake --build build-vc180-m1 --config RelWithDebInfo --target vulkanstorm-bin --parallel 1 -- /nodeReuse:false /p:BuildProjectReferences=false "/p:ForceImportBeforeCppTargets=$props"
+python -B "$proof/observe.py" --pose --runs 2 --burst 2
+$starts = Get-ChildItem reports/llrender/observations -Directory -Filter '*-pose-login' | Sort-Object Name | Select-Object -Last 1
+python -B "$proof/schedule_capture.py" --qualify-starts $starts.FullName
+& "$proof/schedule-capture.cmd" --check-only
+```
+
+The [attended launcher](proof/schedule-capture.cmd) sets `VKSTORM_SCHEDULE=1` on the isolated GL 4.6 viewer with a fresh profile and manual sign-in. Direct launches do not enable the scheduler. For the first 100 seconds from the first main display, it compares the complete visible silhouette against private redraws, including admitted faces. It then drains the readback ring and releases the private targets. The timing phase retains per-display counters, camera clocks, light layouts and asynchronous GPU timestamps. There are no geometry snapshots in either phase. The [walk analysis](proof/schedule_walk.py) validates the streams, separates timing and measurement, and excludes the first five timing displays. Its moving subset uses a camera translation rate of at least 0.30 m/s. Keep the profile, exact frame logs, maps and raw pixels in the ignored local session directory.
+
 ## Future paired capture
 
 [parity.py](proof/parity.py) accepts two capture directories. Each contains `manifest.json` and tightly packed, straight-alpha, top-left RGBA8 `image.rgba`. Run `python -B proof/parity.py path/to/reference path/to/candidate` from the experiment directory. Exit 0 means exact agreement, 1 means invalid input and 2 means a valid pair has differing pixels. It reports changed pixel count, maximum per-channel code differences and the first coordinate. This is a strict deterministic smoke check. It cannot authenticate provenance or replace linear HDR, temporal, policy and interaction checks.
