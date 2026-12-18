@@ -23,6 +23,7 @@ MGR = ROOT / 'indra/newview/llviewershadermgr.cpp'
 PIPELINE = ROOT / 'indra/newview/pipeline.cpp'
 AVATAR_POOL = ROOT / 'indra/newview/lldrawpoolavatar.cpp'
 FILES = ['shadowAlphaMaskF', 'pbrShadowAlphaBlendF', 'avatarAlphaShadowF', 'avatarAlphaMaskShadowF']
+BLEND_FILES = ['shadowAlphaMaskF', 'pbrShadowAlphaBlendF', 'avatarAlphaShadowF']
 DEFINE = 'STOCHASTIC_SHADOW_ALPHA'
 OURS = re.compile(r'#\s*if\s+(!?)\s*defined\(' + DEFINE + r'\)$')
 DITHER = ('float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + '
@@ -99,6 +100,7 @@ class ShadowAlphaPermutation(unittest.TestCase):
         for name in FILES:
             on = evaluate(self.read(name), True)
             self.assertNotIn('floor(target_pos_x', on, name)   # the stipple's use
+        for name in BLEND_FILES:
             body = dither_text(self.read(name))
             self.assertIn('if (ign >= alpha)', body, name)
             on_lines = significant(evaluate(self.read(name), True).splitlines())
@@ -106,6 +108,10 @@ class ShadowAlphaPermutation(unittest.TestCase):
             self.assertTrue(any('minimum_alpha' in l for l in on_lines[:at]), name + ': dither outside the minimum_alpha branch')
             texts[name] = body
         self.assertEqual(len({tuple(b) for b in texts.values()}), 1, 'the dither differs between the shaders')
+        # W6: avatarAlphaMaskShadowF discards directly below minimum_alpha (no dither, no stipple)
+        mask_lines = significant(evaluate(self.read('avatarAlphaMaskShadowF'), True).splitlines())
+        at = mask_lines.index('if (alpha < minimum_alpha)')
+        self.assertEqual(mask_lines[at + 1:at + 4], ['{', 'discard;', '}'])
 
     def test_every_program_gets_the_permutation_under_the_stochastic_test(self):
         src = MGR.read_text(encoding='utf-8').replace('\r\n', '\n')
