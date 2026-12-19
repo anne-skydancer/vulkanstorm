@@ -39,6 +39,12 @@ The slide coordinates stay in the authored front plane. A wide projector chooses
 
 The [receiver control](proof/wide_receiver.py) checks seven layouts, two orientations and 112 draws of 1,023 rays. The fully blocked cases leaked on zero rays. Poisoning missing sides changed zero pixels. Forcing front-only shadows changed 2,304 patterned side rays. Projecting the slide with the selected face depth changed 1,728 oblique rays. The maximum absolute error against the independent pattern reference was 0.0000675 or less.
 
+## Glass range check
+
+The glass programs consume only the resulting light colour. When the original range test rejects the light, they can return zero before the fixed and moving shadow gathers. The deferred programs still evaluate visibility outside the attenuation sphere for their coverage and occlusion outputs. All programs keep the same near-apex check. The range uses the photometric centre, which can differ from the projection apex. Glass opacity and the order of composition stay unchanged.
+
+The native receiver control compares 48 red and green light pairs for a point light and narrow and wide projectors with open and fully blocked maps. The centre is half a unit in front of the apex. A radius of two places the cutoff at an axial depth of 2.5. At that boundary and beyond, the glass specialization returns zero light and neutral visibility. The diagnostic route continues to report blocked samples. The light colours match exactly and both routes agree on visibility inside the sphere.
+
 ## Whole-scene comparison
 
 The [native harness](proof/lamp_replay.cpp) first compares the original two-light control. It then uses a public 24-lamp case and a separate stress case with the 305 recorded apertures, six recorded whole-avatar poses, synthetic lamp positions, motion, materials and room geometry. Those recordings came from separate observations. The constructed scene deliberately puts many lights within reach of the wearer.
@@ -57,18 +63,18 @@ Time 32 translated displays after eight warmups on the RTX 5070 Ti, NVIDIA 621.4
 
 | Scene and method | Fixed slots | Target payload (MiB) | CPU median / p95 (ms) | GPU median / p95 (ms) |
 |---|---:|---:|---:|---:|
-| 24 lamps, independent | 8 | 131.28 | 4.534 / 5.222 | 4.063 / 4.400 |
-| 24 lamps, shared, one per draw | 24 | 239.66 | 2.061 / 2.414 | 1.638 / 1.830 |
-| 24 lamps, shared, grouped | 24 | 239.66 | 1.366 / 1.414 | 1.042 / 1.067 |
-| 24 lamps, shared, grouped under pressure | 12 | 158.38 | 1.850 / 2.023 | 1.507 / 1.578 |
-| 24 lamps, single-slot reuse | 1 | 83.87 | 2.361 / 2.764 | 2.011 / 2.136 |
-| 305 lamps, independent | 8 | 131.28 | 58.492 / 65.170 | 56.787 / 63.420 |
-| 305 lamps, shared, grouped | 305 | 2,142.99 | 14.291 / 14.861 | 12.619 / 13.032 |
-| 305 lamps, shared, grouped under pressure | 288 | 2,027.84 | 14.862 / 15.372 | 13.138 / 13.390 |
+| 24 lamps, independent | 8 | 131.28 | 4.420 / 4.656 | 4.024 / 4.184 |
+| 24 lamps, shared, one per draw | 24 | 239.66 | 1.984 / 2.277 | 1.633 / 1.810 |
+| 24 lamps, shared, grouped | 24 | 239.66 | 1.385 / 1.646 | 1.046 / 1.233 |
+| 24 lamps, shared, grouped under pressure | 12 | 158.38 | 1.718 / 1.889 | 1.345 / 1.519 |
+| 24 lamps, single-slot reuse | 1 | 83.87 | 2.342 / 3.984 | 2.011 / 2.942 |
+| 305 lamps, independent | 8 | 131.28 | 57.697 / 58.580 | 56.094 / 56.818 |
+| 305 lamps, shared, grouped | 305 | 2,142.99 | 13.820 / 16.590 | 12.173 / 12.382 |
+| 305 lamps, shared, grouped under pressure | 288 | 2,027.84 | 14.276 / 14.612 | 12.665 / 12.880 |
 
 Target payload includes the fixed depth bank, eight reusable moving slots, multisample scratch and both view targets. It excludes other images, mesh buffers, ring storage and driver overhead. The pressure and single-slot runs use explicit flush, while the independent and fully resident runs use coherent mapping. The pressure comparison therefore includes both effects.
 
-The reference is deliberately expensive. The observed change combines retained depth, face culling, shared moving results and grouped illumination. Only the public unbatched shared control isolates the effect of grouping. There is no live FPS estimate.
+The reference is deliberately expensive. The observed change combines retained depth, face culling, shared moving results and grouped illumination. Only the public unbatched shared control isolates the effect of grouping. Every measured route uses the glass range check and overlapping lamp footprints. These timings do not measure its incremental savings or predict viewer FPS.
 
 ## Compact layer allocation
 

@@ -191,7 +191,8 @@ float3 decode(float2 p) {
     float s=dot(q,q);
     return float3(q*sqrt(saturate(1-s/4)),1-s/2);
 }
-float3 illuminateAt(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
+float3 illuminateAt<let colourOnly : bool = false>(
+                    Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
                     float3 p,float3 geometric,Sampled s,out float2 visibility,int2 layerBase) {
     bool spot=light.cone.z>0;
     Face f=light.faces[0];
@@ -210,6 +211,13 @@ float3 illuminateAt(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint
     // Reject before indexing. An admitted ray can only be dominated
     // by a lateral axis if that axis has tangent > 1 and both faces.
     if (wide && (z<=f.apex.w || any(abs(q.xy)>z*light.cone.xy))) return 0;
+    // Glass consumes only colour. It can skip both shadow maps when
+    // this light contributes zero. The other routes also publish
+    // visibility outside the attenuation sphere, so keep their gathers.
+    // The photometric centre and the projection apex may differ.
+    float distance=length(p-light.centreRadius.xyz)/light.centreRadius.w;
+    bool outside=distance>=1 || dot(d,d)<1.e-10;
+    if (colourOnly && outside) return 0;
     int face=0;
     if (!spot || wide) {
         if (aq.z>=max(aq.x,aq.y)) face=q.z<0?5:0;
@@ -226,8 +234,7 @@ float3 illuminateAt(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint
         if (view.depth.z>0) visibility.x=fixedVisibility(solid,pixel,layerBase.x+face,f,d,geometric,axial);
         if (view.depth.w>0) visibility.y=movingVisibility(moving,pixel,layerBase.y+face,axial,f.front.w);
     }
-    float distance=length(p-light.centreRadius.xyz)/light.centreRadius.w;
-    if (distance>=1 || dot(d,d)<1.e-10) return 0;
+    if (!colourOnly && outside) return 0;
     float3 L=normalize(-d), V=normalize(view.eyeSign.xyz-p), h=L+V;
     float3 H=h*rsqrt(max(dot(h,h),1.e-10));
     float3 n=s.normal;
@@ -259,9 +266,10 @@ float3 illuminateAt(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint
     return applyLight(m,l);
 }
 
-float3 illuminate(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
+float3 illuminate<let colourOnly : bool = false>(
+                  Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
                   float3 p,float3 geometric,Sampled s,out float2 visibility) {
-    return illuminateAt(light,solid,moving,p,geometric,s,visibility,int2(0,0));
+    return illuminateAt<colourOnly>(light,solid,moving,p,geometric,s,visibility,int2(0,0));
 }
 
 struct Lit {
@@ -270,12 +278,12 @@ struct Lit {
     float4 first : SV_Target2;
     float4 second : SV_Target3;
 };
-Lit shade(float3 p,Sampled s,float3 geometric) {
+Lit shade<let colourOnly : bool>(float3 p,Sampled s,float3 geometric) {
     if (dot(geometric,geometric)==0) geometric=s.normal;
     Lit o;
     float2 a,b;
-    float3 x=illuminate(view.lamps[0],fixedA,movingA,p,geometric,s,a);
-    float3 y=illuminate(view.lamps[1],fixedB,movingB,p,geometric,s,b);
+    float3 x=illuminate<colourOnly>(view.lamps[0],fixedA,movingA,p,geometric,s,a);
+    float3 y=illuminate<colourOnly>(view.lamps[1],fixedB,movingB,p,geometric,s,b);
     float3 ambient=s.frame.a>.5?s.base.rgb*s.spec.r:linearize(s.base.rgb);
     o.colour=float4(.075*ambient+s.emission+x+y,1);
     o.coverage=float4(a,b);
@@ -302,7 +310,7 @@ Lit mixedLighting(float4 clip:SV_Position) {
     s.normal=decode(s.frame.xy);
     s.emission=emissionMap.Load(coord).xyz;
     s.opacity=1;
-    Lit result=shade(p+view.eyeSign.xyz,s,geometryMap.Load(coord).xyz);
+    Lit result=shade<false>(p+view.eyeSign.xyz,s,geometryMap.Load(coord).xyz);
     if (z>=1) discard;
     return result;
 }
@@ -310,7 +318,7 @@ Lit mixedLighting(float4 clip:SV_Position) {
 float4 mixedBlend(Raster r,bool front:SV_IsFrontFace):SV_Target {
     float3 g=planeNormal(r.pos);
     Sampled s=sampleSurface(r,front);
-    Lit o=shade(r.pos,s,g);
+    Lit o=shade<true>(r.pos,s,g);
     return float4(o.colour.rgb*s.opacity,s.opacity);
 }
 
@@ -320,7 +328,7 @@ struct BankLamp { Beam light; uint4 route; };
 struct Packet { uint4 control; BankLamp entries[8]; };
 [[vk::binding(15,0)]] ConstantBuffer<Packet> packet;
 struct Pair { float4 hdr:SV_Target0; float4 sums:SV_Target1; };
-Pair packetShade(float3 p,Sampled s,float3 geometric) {
+Pair packetShade<let colourOnly : bool>(float3 p,Sampled s,float3 geometric) {
     if (dot(geometric,geometric)==0) geometric=s.normal;
     float3 colour=0;
     if (packet.control.y!=0) {
@@ -331,7 +339,7 @@ Pair packetShade(float3 p,Sampled s,float3 geometric) {
     for (uint j=0;j<packet.control.x;++j) {
         BankLamp entry=packet.entries[j];
         float2 visibility;
-        colour+=illuminateAt(entry.light,fixedA,movingA,p,geometric,s,visibility,
+        colour+=illuminateAt<colourOnly>(entry.light,fixedA,movingA,p,geometric,s,visibility,
                              int2(entry.route.xy)*6);
         // Check the directional sums separately for bulbs and projectors.
         float2 occlusion=1-visibility;
@@ -355,13 +363,13 @@ Pair packetLight(float4 clip:SV_Position) {
     s.normal=decode(s.frame.xy);
     s.emission=emissionMap.Load(coord).xyz;
     s.opacity=1;
-    return packetShade(p+view.eyeSign.xyz,s,geometryMap.Load(coord).xyz);
+    return packetShade<false>(p+view.eyeSign.xyz,s,geometryMap.Load(coord).xyz);
 }
 [shader("fragment")]
 float4 packetGlass(Raster r,bool front:SV_IsFrontFace):SV_Target {
     float3 g=planeNormal(r.pos);
     Sampled s=sampleSurface(r,front);
-    Pair o=packetShade(r.pos,s,g);
+    Pair o=packetShade<true>(r.pos,s,g);
     return float4(o.hdr.rgb*s.opacity,s.opacity);
 }
 [shader("fragment")]

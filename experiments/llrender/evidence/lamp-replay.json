@@ -15,7 +15,7 @@
     "proof/lamp_replay.py": "41b607040a0a93d0d0f43707c40b417a1dc7e33a90cc55795b115ad95b8b5d3c",
     "proof/lamp_pool.py": "3b4f791ddde635ccb336b6b24a7a940b7724e838442ca1c0ed6bd43d02875493",
     "proof/lamp_replay.cpp": "05d87c440c32358a92cd65ceb04c0b3a26017097ec30f9593873b1117c3e223c",
-    "shaders/mixed_world.slang": "0fdd00e5b1d2c2a2c2245f534f55836ba3b185011ac93e9ec33621fa4c98dbbb"
+    "shaders/mixed_world.slang": "05e0ce1b760bfe533d0957228ef237b4acf6e8c4d16b7d86f2120565a0f5f2f0"
   },
   "programs": {
     "mixedVertex": {
@@ -39,20 +39,20 @@
       "spirv15": "f1a0662d40478b540bcdc18156ca3087f0e15e70e31dddc2f73f99d31c83838e"
     },
     "mixedLighting": {
-      "glsl460": "314624f4f5b78e4da8cbb46e1343958f7916c4c02db945d21554726960e12ed5",
-      "spirv15": "4aceb8bab4c3c313db1012e7d38422f456c4d80ae511806ac75fe4f3ff1eaabe"
+      "glsl460": "2827379d045aa35d66f9e133f33a8cbd9ded7146bd503936c71aaf0f61461089",
+      "spirv15": "a7de0e75df62b04ef827c0c39943d94f86cd65ba335701671de8d19607b51255"
     },
     "mixedBlend": {
-      "glsl460": "3cd603fe010b208f43fb83de785c4762391451789a2af0ba5f60b1a0485eabe1",
-      "spirv15": "e8dde88930a6241ace20c602eb688a0128af63b530c7de30922b68c1fae8c1a9"
+      "glsl460": "5e0175373980b006e915bdcef438813f98b29525e49b2b60df34913d4e9bb3e2",
+      "spirv15": "351cf916d2586f7646b14a5f6cdfad701c92c6a3669d3a3ab38d50db3df310bd"
     },
     "packetLight": {
-      "glsl460": "4eae6d5796bb42b7c1a092b638e1c136eebca0f0c395f9bca1bfcfc47785b5e5",
-      "spirv15": "404eb79cb6e15b7ab1ebd689901b1a4e676b1076a839ddde09d89e1bbb9a76ba"
+      "glsl460": "d4101791d78c91fbd092d561221e09fc9c3b4e16f6d2dd42ea508af28dba6a14",
+      "spirv15": "f45c2ab2dd80973f97f8d9d5c6b2c450bb36fe8ca358b654816015de1d3a04b0"
     },
     "packetGlass": {
-      "glsl460": "9a5e8bb1a66c4de711902ead2896cef6540f341365b60ecb770b522785c10913",
-      "spirv15": "a2edba37b2066d25c10daa3f26791af7824af8e5525741444394cef665fab84c"
+      "glsl460": "0d8ec66f32c55d85e97a49f83fa659dffd6a42a5528aaf983a89a2692c939572",
+      "spirv15": "cb4740675c8c22d91f8ea4b8525a88409e1f9d28a6bc1d28ab96c8c980bfefa8"
     },
     "packetAdd": {
       "glsl460": "494749c36c6b3cc54340f0d48821dc581a9a884528ae6f509f3b47ba8204c2dd",
@@ -360,12 +360,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 4.53365,
-            "p95": 5.22179
+            "median": 4.42015,
+            "p95": 4.656305
           },
           "gpu": {
-            "median": 4.063312,
-            "p95": 4.39995
+            "median": 4.024096,
+            "p95": 4.183874
           }
         }
       },
@@ -591,12 +591,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 1.36575,
-            "p95": 1.41415
+            "median": 1.3851,
+            "p95": 1.64598
           },
           "gpu": {
-            "median": 1.04248,
-            "p95": 1.066602
+            "median": 1.045792,
+            "p95": 1.232978
           }
         },
         "difference": {
@@ -832,12 +832,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 1.8503,
-            "p95": 2.023025
+            "median": 1.71805,
+            "p95": 1.888585
           },
           "gpu": {
-            "median": 1.50744,
-            "p95": 1.578208
+            "median": 1.34536,
+            "p95": 1.518642
           }
         },
         "difference": {
@@ -1073,12 +1073,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 2.36085,
-            "p95": 2.76407
+            "median": 2.34235,
+            "p95": 3.984215
           },
           "gpu": {
-            "median": 2.011296,
-            "p95": 2.136406
+            "median": 2.010992,
+            "p95": 2.941504
           }
         },
         "difference": {
@@ -1314,12 +1314,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 1.38655,
-            "p95": 1.565305
+            "median": 1.3734,
+            "p95": 1.43104
           },
           "gpu": {
-            "median": 1.044768,
-            "p95": 1.209627
+            "median": 1.041072,
+            "p95": 1.049934
           }
         },
         "difference": {
@@ -1555,12 +1555,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 2.0611,
-            "p95": 2.413615
+            "median": 1.98425,
+            "p95": 2.27719
           },
           "gpu": {
-            "median": 1.638288,
-            "p95": 1.829762
+            "median": 1.632912,
+            "p95": 1.81016
           }
         },
         "difference": {
@@ -1925,12 +1925,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 58.49205,
-            "p95": 65.170175
+            "median": 57.6972,
+            "p95": 58.579875
           },
           "gpu": {
-            "median": 56.787088,
-            "p95": 63.420392
+            "median": 56.093712,
+            "p95": 56.818138
           }
         }
       },
@@ -2156,12 +2156,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 14.29075,
-            "p95": 14.86082
+            "median": 13.82035,
+            "p95": 16.590445
           },
           "gpu": {
-            "median": 12.618912,
-            "p95": 13.031531
+            "median": 12.173152,
+            "p95": 12.382096
           }
         },
         "difference": {
@@ -2397,12 +2397,12 @@
         },
         "timing_ms": {
           "cpu": {
-            "median": 14.862,
-            "p95": 15.371645
+            "median": 14.27585,
+            "p95": 14.61237
           },
           "gpu": {
-            "median": 13.138288,
-            "p95": 13.390413
+            "median": 12.665392,
+            "p95": 12.880038
           }
         },
         "difference": {

@@ -110,7 +110,11 @@ def shaders(tmp):
                          ('q.xy/(z*light.cone.xy)','q.xy/(axial*light.cone.xy)')]:
         check(src.count(before)==1,'update projector control',before)
         controls.append(fragment(src.replace(before,after)))
-    return vertex,actual,*controls
+    # Expose the normally unused visibility output from the colour-only
+    # specialization as a witness that out-of-range glass bypasses both maps.
+    glass = fragment(src.replace('light=illuminateAt(', 'light=illuminateAt<true>('))
+    check(glass.count('textureGather(')==5,'glass must still shade in-range receivers')
+    return vertex,actual,*controls,glass
 
 
 def queries():
@@ -246,6 +250,42 @@ def setup(ctx,stages,h,w):
     return upload
 
 
+def glass_range(ctx,stages,packed):
+    # Range is measured from the photometric centre, half a unit in front
+    # of the projection apex. Its two-unit radius ends exactly at z=2.5.
+    z = np.array([1.,1.5,2.,2.25,2.5,2.75,3.,4.],np.float32)
+    inside = z<2.5
+    upload = setup(ctx,stages,1,len(z))
+    points = np.ones((1,len(z),4),np.float32)
+    points[0,:,:3] = APEX
+    points[0,:,2] -= z
+    params = np.zeros((9+27*2,4),np.float32)
+    params[0,:3] = [.5,.8,4.5]
+    params[1,:2] = [1,2]
+    params[33] = [*APEX,2]
+    params[33,2] -= .5
+    params[34,:3] = 1
+    comparisons = 0
+    for kind in ('point','narrow','both'):
+        layout = 'both' if kind=='point' else kind
+        params[9:33] = packed['aligned',layout]
+        params[35] = [0,0,0,0] if kind=='point' else [*LAYOUTS[kind][:2],1,.2]
+        for label in ('open','closed'):
+            draw = upload(params,points,*pages(label,63))
+            original,glass = draw((1,1))[0],draw((1,1),3)[0]
+            check(np.array_equal(original[:,2:],glass[:,2:]),'glass colour changed',kind,label)
+            check(np.array_equal(original[inside],glass[inside]),'glass range too short',kind,label)
+            check((original[~inside,2:]==0).all() and (glass[~inside,:2]==1).all(),
+                  'glass did not bypass outside range',kind,label)
+            if label=='open':
+                check((original[inside,2:]>0).all(),'inactive glass lamp',kind)
+            else:
+                check((original[:,:2]==0).all(),'lost diagnostic coverage',kind)
+            comparisons+=len(z)
+    return dict(colour_comparisons=comparisons, mismatches=0,
+                radius=2, apex_offset=.5, boundary_depth=2.5)
+
+
 def gpu(ctx,stages,packed):
     initial = queries()
     h,w,_ = initial.shape
@@ -304,7 +344,8 @@ def gpu(ctx,stages,packed):
                                                   front_only_differences=wrong,axial_slide_differences=slide_errors)
     return dict(device=ctx['get_string'](0x1F01).decode(),gl=ctx['get_string'](0x1F02).decode(),
                 rays_per_draw=h*w,draws=draws,results=results,maximum_error=errors,
-                missing_layer_changes=0,closed_light_leaks=0)
+                missing_layer_changes=0,closed_light_leaks=0,
+                glass_range=glass_range(ctx,stages,packed))
 
 
 def run():
