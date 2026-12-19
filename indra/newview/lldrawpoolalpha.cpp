@@ -62,11 +62,12 @@ bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
 // <Vulkanstorm> stochastic transparency: whether a blended legacy material's alpha-only variant
 // can glare, the condition materialF.glsl tests (env_intensity and the glossiness in
 // specular_color.a, the uniforms renderAlpha gives it from the draw): its alpha is then
-// max(diffuse alpha, glare) x vertex alpha and it shades in full, with the same inputs as the
-// shaded pass, so that the coverage it gives agrees with the accumulated alpha
+// max(diffuse alpha, glare) x vertex alpha and it works the glare out, with the same inputs as the
+// shaded pass, so that the coverage it gives agrees with the accumulated alpha. A fullbright draw
+// never glares: materialF.glsl multiplies the glare by 1 - emissive, and its brightness is 1
 static bool alphaOnlyCanGlare(const LLDrawInfo& draw)
 {
-    return draw.mEnvIntensity > 0.f || draw.mSpecColor.mV[VALPHA] > 0.f;
+    return !draw.mFullbright && (draw.mEnvIntensity > 0.f || draw.mSpecColor.mV[VALPHA] > 0.f);
 }
 // </Vulkanstorm>
 

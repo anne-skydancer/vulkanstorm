@@ -122,6 +122,8 @@ vec3 st_smoothed(ivec2 px)
     float reach = st_grain_reach(unsure, weight, left_out);
     ivec2 last = textureSize(alpha_st_history, 0) - ivec2(1);
     vec3 mid = c.rgb;
+    // the nearest neighbours, read in the first round and used again in the second
+    vec4 ring[9];
     for (int radius = 1; radius <= 2; ++radius)
     {
         // (the mean so far weighs a little, should no neighbour be like it)
@@ -130,8 +132,22 @@ vec3 st_smoothed(ivec2 px)
         {
             for (int dx = -radius; dx <= radius; ++dx)
             {
-                float qc;
-                vec4 q = st_drawn(clamp(px + ivec2(dx, dy), ivec2(0), last), qc);
+                vec4 q;
+                bool is_near = abs(dx) <= 1 && abs(dy) <= 1;
+                int at = (dy + 1) * 3 + dx + 1;
+                if (is_near && radius == 2)
+                {
+                    q = ring[at];
+                }
+                else
+                {
+                    float qc;
+                    q = st_drawn(clamp(px + ivec2(dx, dy), ivec2(0), last), qc);
+                    if (is_near)
+                    {
+                        ring[at] = q;
+                    }
+                }
                 vec3 d = abs(q.rgb - mid);
                 float apart = max(d.r, max(d.g, d.b)) / reach;
                 sum += vec4(q.rgb, 1.0) * st_like_total(q.a, c.a) * exp(-apart * apart);
