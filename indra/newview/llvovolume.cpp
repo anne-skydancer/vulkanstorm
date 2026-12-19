@@ -5893,6 +5893,7 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
     {
         info->mCount += facep->getIndicesCount();
         info->mEnd += facep->getGeomCount();
+        info->mFacesFullAlpha = info->mFacesFullAlpha && facep->getFaceColor().mV[3] >= 1.f; // <Vulkanstorm/> test build
 
         if (index < FACE_DO_NOT_BATCH_TEXTURES && index >= info->mTextureList.size())
         {
@@ -5944,6 +5945,7 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         {
             draw_info->mStochasticSeed = stochastic_face_seed(facep);
             draw_info->mStochasticRank = stochastic_rank;
+            draw_info->mFacesFullAlpha = facep->getFaceColor().mV[3] >= 1.f; // <Vulkanstorm/> test build
         }
         // </Vulkanstorm>
 

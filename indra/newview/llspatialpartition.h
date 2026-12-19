@@ -157,6 +157,7 @@ public:
     // face in the stochastic passes. The faces of a draw share one rank: registerFace breaks the batch
     // where the rank changes. Every draw of a face without a coincident earlier face has rank 0.
     U8 mStochasticRank = 0;
+    bool mFacesFullAlpha = true; // <Vulkanstorm/> test build: no face of this draw has an alpha of its own
 
     struct CompareTexture
     {

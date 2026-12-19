@@ -263,6 +263,9 @@ private:
     bool mAutoGenMips = false;
 
     bool mIsMask;
+public:
+    S32 mAlphaKind = 0; // <Vulkanstorm/> test build: 1 every texel solid, 2 every texel clear, 0 neither or not known
+private:
     bool mNeedsAlphaAndPickMask;
     S8   mAlphaStride ;
     S8   mAlphaOffset ;

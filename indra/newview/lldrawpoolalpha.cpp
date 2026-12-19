@@ -53,6 +53,7 @@
 #include "gltfscenemanager.h"
 
 #include "llenvironment.h"
+#include <set> // <Vulkanstorm/> test build
 
 bool LLDrawPoolAlpha::sShowDebugAlpha = false;
 bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
@@ -65,6 +66,48 @@ bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
 // max(diffuse alpha, glare) x vertex alpha and it works the glare out, with the same inputs as the
 // shaded pass, so that the coverage it gives agrees with the accumulated alpha. A fullbright draw
 // never glares: materialF.glsl multiplies the glare by 1 - emissive, and its brightness is 1
+static const char* countedPass(LLDrawPoolAlpha::EAlphaOITPhase phase) // TEST BUILD ONLY (codex/transparency-count)
+{
+    switch (phase)
+    {
+    case LLDrawPoolAlpha::ALPHA_ST_ALPHA:     return "draw 1";
+    case LLDrawPoolAlpha::ALPHA_ST_DEPTH:     return "draw 2";
+    case LLDrawPoolAlpha::ALPHA_ST_ACCUM:     return "draw 3";
+    case LLDrawPoolAlpha::ALPHA_ST_RESTORE:   return "draw 4";
+    case LLDrawPoolAlpha::ALPHA_OIT_RESIDUAL: return "particles and special blends";
+    default:                                  return "";
+    }
+}
+
+static std::set<const LLDrawInfo*> sCountedHidden; // the draws of which draw 1 showed nothing
+
+static std::string countedKind(const LLDrawInfo& draw, const char* pass)
+{
+    auto kind_of = [](const LLPointer<LLViewerTexture>& tex)
+    {
+        return tex.notNull() && tex->getGLTexture() ? tex->getGLTexture()->mAlphaKind : 0;
+    };
+    S32 kind = kind_of(draw.mTexture);
+    for (const auto& tex : draw.mTextureList)
+    {
+        if (tex.notNull() && kind_of(tex) != kind)
+        {
+            kind = 0;
+        }
+    }
+    std::string s = std::string(pass) + (draw.mAvatar.notNull() ? ", avatar" : ", object");
+    s += draw.mGLTFMaterial.notNull() ? ", PBR" : (draw.mFullbright ? ", fullbright" : (draw.mMaterial.notNull() ? ", material" : ", plain"));
+    if (draw.mGLTFMaterial.isNull())
+    {
+        s += kind == 1 ? (draw.mFacesFullAlpha ? ", SOLID" : ", solid texture on a faded face") : (kind == 2 ? ", CLEAR texture" : "");
+    }
+    if (sCountedHidden.count(&draw))
+    {
+        s += ", HIDDEN in draw 1";
+    }
+    return s;
+}
+
 static bool alphaOnlyCanGlare(const LLDrawInfo& draw)
 {
     return !draw.mFullbright && (draw.mEnvIntensity > 0.f || draw.mSpecColor.mV[VALPHA] > 0.f);
@@ -987,6 +1030,19 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
     const F32 st_units = oit_phase == ALPHA_ST_ACCUM ? LLStochasticLayerRank::UNITS_ACCUM : LLStochasticLayerRank::UNITS_DEPTH;
     // </Vulkanstorm>
 
+    // <Vulkanstorm> test build
+    const char* counted = LLGLSLShader::sProfileEnabled ? countedPass(oit_phase) : "";
+    const bool count_pieces = *counted && LLGLSLShader::sProfilePerDraw;
+    if (*counted)
+    {
+        LLGLSLShader::profileSplit(std::string(counted) + (count_pieces ? ", between the pieces and glow" : (rigged ? ", avatar" : ", object")));
+        if (oit_phase == ALPHA_ST_ALPHA && rigged)
+        {
+            sCountedHidden.clear();
+        }
+    }
+    // </Vulkanstorm>
+
     LLEnvironment& env = LLEnvironment::instance();
     F32 water_height = env.getWaterHeight();
 
@@ -1308,8 +1364,24 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
 
                     params.mVertexBuffer->setBuffer();
+                    if (count_pieces) // <Vulkanstorm/> test build
+                    {
+                        LLGLSLShader::profileSplit(countedKind(params, counted));
+                    }
                     params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
                     stop_glerror();
+                    if (count_pieces) // <Vulkanstorm> test build
+                    {
+                        const LLGLSLShader::Counted piece = LLGLSLShader::profileSplit(std::string(counted) + ", between the pieces and glow");
+                        if (oit_phase == ALPHA_ST_ALPHA)
+                        {
+                            LLGLSLShader::countPiece(piece, params.mFullbright);
+                            if (piece.samples == 0)
+                            {
+                                sCountedHidden.insert(&params);
+                            }
+                        }
+                    } // </Vulkanstorm>
 
                     if (reset_minimum_alpha)
                     {
@@ -1434,6 +1506,11 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
         resetStochasticOffset(st_units);
     }
     // </Vulkanstorm>
+
+    if (*counted) // <Vulkanstorm/> test build
+    {
+        LLGLSLShader::profileSplit("");
+    }
 
     gGL.setSceneBlendType(LLRender::BT_ALPHA);
 

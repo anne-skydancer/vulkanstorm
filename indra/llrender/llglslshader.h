@@ -161,6 +161,13 @@ public:
     static std::set<LLGLSLShader*> sInstances;
     static bool sProfileEnabled;
     static bool sCanProfile;
+    // <Vulkanstorm> TEST BUILD ONLY (codex/transparency-count): what the blended draws cost, by pass and kind
+    static std::string sProfileTag;     // what the next draws are, empty: not counted
+    static bool sProfilePerDraw;        // this profile measures every blended draw on its own (every second click)
+    struct Counted { U64 ns = 0; U64 fragments = 0; U64 samples = 0; U64 triangles = 0; U32 draws = 0; };
+    static Counted profileSplit(const std::string& tag); // ends the count of the draws so far, starts one under tag
+    static void countPiece(const Counted& piece, bool fullbright);
+    // </Vulkanstorm>
 
     LLGLSLShader();
     ~LLGLSLShader();
@@ -331,6 +338,8 @@ public:
     U32 mTimerQuery;
     U32 mSamplesQuery;
     U32 mPrimitivesQuery;
+    U32 mFragmentsQuery = 0; // <Vulkanstorm/> test build
+    std::string mProfileTag;
 
     U64 mTimeElapsed;
     static U64 sTotalTimeElapsed;

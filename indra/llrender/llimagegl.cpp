@@ -2346,6 +2346,8 @@ void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
         upperhalftotal += sample[i];
     }
 
+    mAlphaKind = alphatotal == 255*length ? 1 : (alphatotal == 0 ? 2 : 0); // <Vulkanstorm/> test build
+
     if (midrangetotal > length/48 || // lots of midrange, or
         (lowerhalftotal == length && alphatotal != 0) || // all close to transparent but not all totally transparent, or
         (upperhalftotal == length && alphatotal != 255*length)) // all close to opaque but not all totally opaque

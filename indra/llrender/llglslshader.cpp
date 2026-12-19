@@ -36,6 +36,9 @@
 
 #include "hbxxh.h"
 #include "llsdserialize.h"
+#include <algorithm> // <Vulkanstorm/> test build
+#include <map>
+#include <vector>
 
 #if LL_DARWIN
 #include "OpenGL/OpenGL.h"
@@ -58,6 +61,59 @@ U32 LLGLSLShader::sMaxGLTFMaterials = 0;
 U32 LLGLSLShader::sMaxGLTFNodes = 0;
 bool LLGLSLShader::sProfileEnabled = false;
 bool LLGLSLShader::sCanProfile = true;
+
+// <Vulkanstorm> TEST BUILD ONLY (codex/transparency-count)
+std::string LLGLSLShader::sProfileTag;
+bool LLGLSLShader::sProfilePerDraw = true;
+static std::map<std::string, LLGLSLShader::Counted> sCounted;
+static std::vector<std::pair<LLGLSLShader::Counted, bool>> sPieces;
+static LLGLSLShader::Counted sLastCounted;
+constexpr GLenum COUNT_FRAGMENTS = 0x82F4; // GL_FRAGMENT_SHADER_INVOCATIONS, core in OpenGL 4.6
+
+static bool canCountFragments()
+{
+    return gGLManager.mGLVersion > 4.59f;
+}
+
+LLGLSLShader::Counted LLGLSLShader::profileSplit(const std::string& tag)
+{
+    sLastCounted = Counted();
+    if (sProfileEnabled && sCurBoundShaderPtr)
+    {
+        sCurBoundShaderPtr->readProfileQuery();
+        sProfileTag = tag;
+        sCurBoundShaderPtr->placeProfileQuery();
+    }
+    else
+    {
+        sProfileTag = tag;
+    }
+    return sLastCounted;
+}
+
+void LLGLSLShader::countPiece(const Counted& piece, bool fullbright)
+{
+    sPieces.emplace_back(piece, fullbright);
+}
+
+static void logCounted(bool per_draw)
+{
+    LL_INFOS() << "ALPHA-COUNT begin, " << (per_draw ? "every piece on its own (times a little high)" : "passes only") << LL_ENDL;
+    for (const auto& [tag, c] : sCounted)
+    {
+        LL_INFOS() << "ALPHA-COUNT " << tag << llformat(": %.3f ms, %.3f M pixels run, %.3f M samples passed, %.3f M triangles, %u draws",
+            c.ns / 1.0e6, c.fragments / 1.0e6, c.samples / 1.0e6, c.triangles / 1.0e6, c.draws) << LL_ENDL;
+    }
+    std::sort(sPieces.begin(), sPieces.end(), [](const auto& a, const auto& b) { return a.first.ns > b.first.ns; });
+    for (size_t i = 0; i < sPieces.size() && i < 25; ++i)
+    {
+        const LLGLSLShader::Counted& c = sPieces[i].first;
+        LL_INFOS() << "ALPHA-COUNT draw 1, costliest piece " << i + 1 << llformat(": %.4f ms, %.3f M pixels run, %.3f M samples passed, %llu triangles%s",
+            c.ns / 1.0e6, c.fragments / 1.0e6, c.samples / 1.0e6, (unsigned long long)c.triangles, sPieces[i].second ? ", fullbright" : "") << LL_ENDL;
+    }
+    LL_INFOS() << "ALPHA-COUNT end" << LL_ENDL;
+}
+// </Vulkanstorm>
 std::set<LLGLSLShader*> LLGLSLShader::sInstances;
 LLGLSLShader::defines_map_t LLGLSLShader::sGlobalDefines;
 U32 LLGLSLShader::sShadowUtilVariant = 0;   // <Vulkanstorm/>
@@ -103,6 +159,10 @@ void LLGLSLShader::initProfile()
     sTotalTrianglesDrawn = 0;
     sTotalSamplesDrawn = 0;
     sTotalBinds = 0;
+    sCounted.clear(); // <Vulkanstorm> test build
+    sPieces.clear();
+    sProfileTag.clear();
+    sProfilePerDraw = !sProfilePerDraw; // </Vulkanstorm>
 
     for (auto ptr : sInstances)
     {
@@ -126,6 +186,7 @@ void LLGLSLShader::finishProfile(boost::json::value& statsv)
 
     if (! statsv.is_null())
     {
+        logCounted(sProfilePerDraw); // <Vulkanstorm/> test build
         std::vector<LLGLSLShader*> sorted(sInstances.begin(), sInstances.end());
         std::sort(sorted.begin(), sorted.end(), LLGLSLShaderCompareTimeElapsed());
 
@@ -263,6 +324,17 @@ void LLGLSLShader::placeProfileQuery(bool for_runtime)
         {
             glBeginQuery(GL_SAMPLES_PASSED, mSamplesQuery);
             glBeginQuery(GL_PRIMITIVES_GENERATED, mPrimitivesQuery);
+            // <Vulkanstorm> test build
+            mProfileTag = sProfileTag;
+            if (canCountFragments())
+            {
+                if (mFragmentsQuery == 0)
+                {
+                    glGenQueries(1, &mFragmentsQuery);
+                }
+                glBeginQuery(COUNT_FRAGMENTS, mFragmentsQuery);
+            }
+            // </Vulkanstorm>
         }
     }
 }
@@ -278,6 +350,10 @@ bool LLGLSLShader::readProfileQuery(bool for_runtime, bool force_read)
             {
                 glEndQuery(GL_SAMPLES_PASSED);
                 glEndQuery(GL_PRIMITIVES_GENERATED);
+                if (canCountFragments()) // <Vulkanstorm/> test build
+                {
+                    glEndQuery(COUNT_FRAGMENTS);
+                }
             }
             mProfilePending = for_runtime;
         }
@@ -317,6 +393,24 @@ bool LLGLSLShader::readProfileQuery(bool for_runtime, bool force_read)
 
             sTotalBinds++;
             mBinds++;
+
+            // <Vulkanstorm> test build
+            GLuint64 fragments = 0;
+            if (canCountFragments())
+            {
+                glGetQueryObjectui64v(mFragmentsQuery, GL_QUERY_RESULT, &fragments);
+            }
+            sLastCounted = { time_elapsed, fragments, samples_passed, primitives_generated, 1 };
+            if (!mProfileTag.empty())
+            {
+                Counted& c = sCounted[mProfileTag];
+                c.ns += time_elapsed;
+                c.fragments += fragments;
+                c.samples += samples_passed;
+                c.triangles += primitives_generated;
+                c.draws += primitives_generated > 0 ? 1 : 0;
+            }
+            // </Vulkanstorm>
         }
     }
 
@@ -397,6 +491,12 @@ void LLGLSLShader::unloadInternal()
     {
         glDeleteQueries(1, &mSamplesQuery);
         mSamplesQuery = 0;
+    }
+
+    if (mFragmentsQuery) // <Vulkanstorm/> test build
+    {
+        glDeleteQueries(1, &mFragmentsQuery);
+        mFragmentsQuery = 0;
     }
 
     if (mPrimitivesQuery) // <Vulkanstorm/> was generated but never deleted
