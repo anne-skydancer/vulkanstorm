@@ -63,7 +63,7 @@ Use [the resident trace](evidence/resident-profile.json) for the current viewer 
 
 Resident proxy pose and upload took 6.399 ms CPU. Wearer and crowd geometry accounted for 2.603 and 3.245 ms, including traversal and fitting. Upload took 0.423 ms. Treating the parent as pure skinning would overestimate the benefit of changing the skinning implementation. The lamp CPU scope took 8.079 ms with 3.130 ms in state setup. Stochastic transparency was the largest disjoint GPU category at 15.456 ms. CPU and GPU intervals overlap.
 
-The next integration should consume the world lists with actual mixed materials and light volumes. Compare direct and shared lamp output while retaining the scratch image until the last reader. Measure the state queries avoided, repeated pose work and transparency cost. Continue the [world coverage ledger](23-cutover.md) through PBR, terrain, water, bakes, impostors, probes and mirrors. The visual baseline and moving target of at least 25 FPS, preferably 30–35 FPS, still apply.
+The [mixed integration](26-mixed-world.md) now compares direct and shared lamp output while retaining each resolved image until the last reader. General light volumes, repeated state setup, full pose production and stochastic transparency still need measurement. Continue the [world coverage ledger](23-cutover.md) through terrain, water, bakes, impostors, probes and mirrors. The visual baseline and moving target of at least 25 FPS, preferably 30–35 FPS, still apply.
 
 ## Reproduction
 

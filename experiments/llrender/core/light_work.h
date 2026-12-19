@@ -72,7 +72,9 @@ struct Guarded
             out[1]={neg(f),p.farDepth};
             for (unsigned j=0;j<4;++j)
             {
-                const double t=faces==1 ? (j<2 ? p.tanX : p.tanY) : tangent;
+                // Both cube faces and rectangular projectors rasterize the
+                // 16-texel guard on each side of the nominal aperture.
+                const double t=tangent*(faces==1 ? (j<2 ? p.tanX : p.tanY) : 1.);
                 const auto& side=axes[(z+1+j/2)%3];
                 for (int k=0;k<3;++k)
                     out[2+j].n[k]=t*f[k]+(j%2 ? -side[k] : side[k]);

@@ -15,7 +15,7 @@
     "experiments/llrender/core/world_submission.h": "8695b155dc09d5953591bb9c7f313cbe8be392bd9f90264de6e2e4dea30c8757",
     "experiments/llrender/core/world_history.h": "b21e9f382d373c935009dfdd081a0ddfbcc52c51d968a3df0259b222e0b97e4d",
     "experiments/llrender/core/world_proxy.h": "ea4edd33f1cafdaebdb88a74de4629c4eb9c7e0abf3f28aab16efa5b53f3f91f",
-    "experiments/llrender/core/light_work.h": "4db550d9c93e23b59a3244e3fa8a71359e91d2910ac88193e1b668a0876ed79b",
+    "experiments/llrender/core/light_work.h": "de89b42755d7708678e5cc040d11f7f57bcbe4636d6f380bc2fa31e7648a5b84",
     "experiments/llrender/adapters/scene_extract.h": "1b343dcd0dfe626d565237495481ac36d93a6be08859858974539cc1890c8ca4",
     "experiments/llrender/adapters/world_extract.h": "e35d8113dd2d599a20a66827062c67b8601326d84c61d5f9148d189aa053c67c",
     "experiments/llrender/proof/texture_stream_test.cpp": "1b378a091747a8e36bad766a2d21928fdeafe690404b6d57cd3db2b91f8e110c",
@@ -24,7 +24,7 @@
     "experiments/llrender/proof/world_submission_test.cpp": "5d81f28819101941c6ddefaebeef8087d04399f2f592382bd7670592ac974bdc",
     "experiments/llrender/proof/world_history_test.cpp": "7b9a9239e081c947b8f25aaf5048db358e57035e1b56ae49174ff2c2dd7a6d7d",
     "experiments/llrender/proof/world_proxy_test.cpp": "8affd595090d1669294f6c4196a72788fb529c7684eb3ddb418100ad9682f77c",
-    "experiments/llrender/proof/light_work_test.cpp": "78762f9e8cb3a5acb37c3561c5f55c736cab838a3ea09323330156b2676162f0"
+    "experiments/llrender/proof/light_work_test.cpp": "935c2b239d49667165512449a48c674ac02dad4003bbfa6302f560ffa59d387a"
   },
   "controls": {
     "texture_stream": "host ok",
@@ -33,7 +33,7 @@
     "world_submission": "PASS shared light and pose, pending mask, alpha order, shadow-only geometry, HUD isolation and projector cookies",
     "world_history": "PASS fixed shadow history, masked and blended refinements, movement, return and retry",
     "world_proxy": "PASS composite parts, ordinary movers, shared lamp, pose, bounds, exclusions and alias checks",
-    "light_work": "40,000 guarded boxes, independent views, caster and lamp order, cache retry passed"
+    "light_work": "40,000 guarded boxes, narrow projector edges, independent views, caster and lamp order, cache retry passed"
   },
   "private_layouts": {
     "sha256": {

@@ -1,0 +1,1095 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256_lf": {
+    "core/mixed_submission.h": "4c2ee4a1ff78d40a3c99bf41d0b148628c01d9c18e03611198041af9affa2f80",
+    "core/light_work.h": "de89b42755d7708678e5cc040d11f7f57bcbe4636d6f380bc2fa31e7648a5b84",
+    "core/world_history.h": "b21e9f382d373c935009dfdd081a0ddfbcc52c51d968a3df0259b222e0b97e4d",
+    "core/world_submission.h": "8695b155dc09d5953591bb9c7f313cbe8be392bd9f90264de6e2e4dea30c8757",
+    "core/world_proxy.h": "ea4edd33f1cafdaebdb88a74de4629c4eb9c7e0abf3f28aab16efa5b53f3f91f",
+    "gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "gl46/device.h": "9001cba8f56590e7de39f0f911a10fd3bd4c344051cbef93cbdb491ffa4a34e4",
+    "gl46/mixed_queue.h": "7e760fa462ba6d0b5dd010e790dea3c83a1364b514f8efb65ad1ba306209729c",
+    "gl46/moving_depth.h": "7448060918e91bc843f5d9d2e1b06075960a85e184c426983cb500b89d836872",
+    "gl46/raster.h": "f4e973525caa91eff3edaac158ba76ba09ca992625328af462c3c80bc6999bda",
+    "gl46/upload_ring.h": "47b751032215ebac47e9d2e366d305f1bd1e2889913b14e4d78178c293ed7e28",
+    "proof/mixed_world.cpp": "2bcb18108ea12f789bf685553be2da16477aa700ea24a2c61df6624a9cea3d5b",
+    "proof/mixed_world.py": "803072b3367f208bbf84bf6e3a3df5a6e2e5a79ceff93aa3f017448851abdfcf",
+    "proof/mixed_inputs.py": "fbf8a7de3f47b0301b475b62b939cf6094e14c0a32666ee6a2e7423390c88321",
+    "proof/mixed_analysis.py": "f5834b12d515681e43174d48fd8851ec685b98f169bfca2cd65d16c61871e35a",
+    "proof/mixed_submission_test.cpp": "aeeb5322da64cd8e0ce2868a3ddf8cbea79dd6d0962243f6fe24c60b79789ed4",
+    "proof/proxy_caster.slang": "9cd488a0bda6ffff17b14d5e1cc06dab4873b608109ff05de96e64b6a426a2b8",
+    "proof/coverage.slang": "224ca60887d290b4dd368887edab4c85f70edc665db7bbc8d3397514568c92db",
+    "proof/generated/proxy_caster.inl": "3c211f7b35452db0a712e9a59416373370ae2804a14c693bf160432ceb06a1dc",
+    "shaders/mixed_world.slang": "d7071e5715ec9b73d0fac4951e57bd39b07535193589a929ce4f9966f97845c4",
+    "shaders/cubic_filter.slang": "01145ce4453c65aea0c3fda2db4cb8b25aa585810718df959a9591fa7579cede",
+    "shaders/material_response.slang": "83a58daf5c0d1330790e5085b75a2b1d1d9f08f9ca372054c4d88399b07b8370",
+    "shaders/pbr_response.slang": "e7443637c9e6d33713e4bf76a8484b0dde8f2c4c1db346e456f752d3f8af60c9",
+    "shaders/local_response.slang": "4ae4ffd641a3db04c7ec5155f3be8f091fd5d55cadb3e71a39c678a5dc67d002"
+  },
+  "host": "PASS mixed materials, ordered spans, view sharing, coverage history and fenced map revisions",
+  "programs": {
+    "mixedVertex": {
+      "glsl460": "302b6d708b4dda2bedb7727687e2203208200c8b11a917c2580cb2e54bd98ccc",
+      "spirv15": "2643ac9a5a41a776805fb4af04438f683763ea4ffbc624aafdcd600540bd9a05"
+    },
+    "fixedVertex": {
+      "glsl460": "3064e762010c33bbeec9775c3156e93f4415f97d3186817fbafa8a08c2a4848a",
+      "spirv15": "cdbdd30c3c7df364f94b742a4b348fd7a383198c339a9ba3b11d91366b01966c"
+    },
+    "fixedMask": {
+      "glsl460": "80ea4c8df005480c651004dcdcff403d4b7d962cdd670665305ccf108fdf6bab",
+      "spirv15": "b2930c599c1fa7f7d1a9438c0d25a99e7ab16fc5f5ee01ffa1da9f63eb72d296"
+    },
+    "mixedGeometry": {
+      "glsl460": "28b52f46da8e2d3dcee618b445c9b4c00b4de2744f42ed7585b725d40fbe7477",
+      "spirv15": "c9ab0a4fba43e52b18a4c0a0a04fcb83567405c013a1fddb1afd07517c09c534"
+    },
+    "screenVertex": {
+      "glsl460": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+      "spirv15": "f1a0662d40478b540bcdc18156ca3087f0e15e70e31dddc2f73f99d31c83838e"
+    },
+    "mixedLighting": {
+      "glsl460": "ac59629d2ca4b216a90fbe2879f086229d43fb0b4cf1a0621c68710f5ea28c90",
+      "spirv15": "bdfc8d3f8c3e5d284a10501613eb60e80ec499865d268cf535c62d853232f203"
+    },
+    "mixedBlend": {
+      "glsl460": "bb69146faf6ee36c54cd9e7012a859c5445c9484e91ff99935b41ddd8dd41a34",
+      "spirv15": "5cfa22bdc6dc109d0eb29d029e3a4ebeaa4a1999edc7634cd53b071f6dcaa14d"
+    }
+  },
+  "interior": 512,
+  "guard": 16,
+  "moving_samples": 8,
+  "moving_reads": 4,
+  "target_bytes": 52428800,
+  "views": 2,
+  "render_size": [
+    256,
+    192
+  ],
+  "mappings": [
+    "coherent",
+    "flush"
+  ],
+  "warmup": 16,
+  "samples": 64,
+  "public": {
+    "geometry": [
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      }
+    ],
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "per_mapping": {
+      "steps": 16,
+      "eyes": 2,
+      "taps_per_eye": 9,
+      "images_compared": 288,
+      "rgba_pixels_compared": 14155776,
+      "bit_mismatches": 0,
+      "visibility_epsilon": 2e-06,
+      "views": {
+        "front": {
+          "avatar": {
+            "pixels": 107566,
+            "shadowed": {
+              "point_fixed": 30775,
+              "point_moving": 45553,
+              "spot_fixed": 48554,
+              "spot_moving": 74201
+            },
+            "fractional": {
+              "point_fixed": 3740,
+              "point_moving": 24277,
+              "spot_fixed": 5865,
+              "spot_moving": 3267
+            }
+          },
+          "world": {
+            "pixels": 678866,
+            "shadowed": {
+              "point_fixed": 58349,
+              "point_moving": 52822,
+              "spot_fixed": 54299,
+              "spot_moving": 60955
+            },
+            "fractional": {
+              "point_fixed": 8997,
+              "point_moving": 5438,
+              "spot_fixed": 10128,
+              "spot_moving": 7136
+            }
+          },
+          "body_pixels_by_step": [
+            6424,
+            6454,
+            6454,
+            6454,
+            6454,
+            6454,
+            6426,
+            6426,
+            6426,
+            6411,
+            6476,
+            6344,
+            6344,
+            6344,
+            6344,
+            6344
+          ],
+          "attachment_pixels_by_step": [
+            322,
+            319,
+            319,
+            319,
+            319,
+            319,
+            285,
+            285,
+            285,
+            287,
+            323,
+            321,
+            321,
+            321,
+            321,
+            321
+          ],
+          "pbr_pixels": 781445,
+          "legacy_pixels": 4987,
+          "legacy_south_pole_pixels": 0
+        },
+        "back": {
+          "avatar": {
+            "pixels": 116075,
+            "shadowed": {
+              "point_fixed": 35894,
+              "point_moving": 106308,
+              "spot_fixed": 50239,
+              "spot_moving": 10402
+            },
+            "fractional": {
+              "point_fixed": 4414,
+              "point_moving": 17343,
+              "spot_fixed": 4643,
+              "spot_moving": 9864
+            }
+          },
+          "world": {
+            "pixels": 670357,
+            "shadowed": {
+              "point_fixed": 56947,
+              "point_moving": 42391,
+              "spot_fixed": 74519,
+              "spot_moving": 58899
+            },
+            "fractional": {
+              "point_fixed": 8515,
+              "point_moving": 4514,
+              "spot_fixed": 10492,
+              "spot_moving": 7231
+            }
+          },
+          "body_pixels_by_step": [
+            7105,
+            7061,
+            7061,
+            7061,
+            7061,
+            7061,
+            7067,
+            7067,
+            7067,
+            7031,
+            6972,
+            6865,
+            6865,
+            6865,
+            6865,
+            6865
+          ],
+          "attachment_pixels_by_step": [
+            269,
+            269,
+            269,
+            269,
+            269,
+            269,
+            270,
+            270,
+            270,
+            268,
+            269,
+            235,
+            235,
+            235,
+            235,
+            235
+          ],
+          "pbr_pixels": 375797,
+          "legacy_pixels": 410635,
+          "legacy_south_pole_pixels": 406499
+        }
+      },
+      "changes_by_step": {
+        "1": {
+          "hdr_changed": 91752,
+          "depth_changed": 22299
+        },
+        "2": {
+          "hdr_changed": 0
+        },
+        "3": {
+          "hdr_changed": 73573,
+          "packed_changed": 72454
+        },
+        "4": {
+          "hdr_changed": 32654,
+          "newly_covered": 6164,
+          "newly_exposed": 6165,
+          "fixed_samples_changed": 31083
+        },
+        "5": {
+          "hdr_changed": 80649,
+          "point_changed": 80310
+        },
+        "6": {
+          "hdr_changed": 19776,
+          "fixed_samples_checked": 162760,
+          "moving_samples_changed": 6755,
+          "changed_avatar_depth": 12803
+        },
+        "7": {
+          "hdr_changed": 68062,
+          "emission_changed": 66317
+        },
+        "8": {
+          "hdr_changed": 33158,
+          "spot_changed": 31164
+        },
+        "9": {
+          "hdr_changed": 20371,
+          "fixed_samples_checked": 162882,
+          "moving_samples_changed": 7369,
+          "changed_avatar_depth": 12855
+        },
+        "10": {
+          "hdr_changed": 19723,
+          "fixed_samples_checked": 163626,
+          "moving_samples_changed": 7895,
+          "changed_avatar_depth": 12338
+        },
+        "11": {
+          "hdr_changed": 17717,
+          "fixed_samples_checked": 164220,
+          "moving_samples_changed": 7298,
+          "changed_avatar_depth": 12050
+        },
+        "12": {
+          "hdr_changed": 17275,
+          "point_moving_changed": 8803,
+          "point_moving_avatar": 5082,
+          "point_moving_attenuated_avatar": 845,
+          "spot_moving_changed": 6926,
+          "spot_moving_avatar": 2922,
+          "spot_moving_attenuated_avatar": 168
+        },
+        "13": {
+          "hdr_changed": 17400,
+          "point_fixed_changed": 9982,
+          "point_fixed_avatar": 3638,
+          "point_fixed_attenuated_avatar": 2454,
+          "spot_fixed_changed": 8891,
+          "spot_fixed_avatar": 5035,
+          "spot_fixed_attenuated_avatar": 3424
+        },
+        "14": {
+          "hdr_changed": 3385
+        },
+        "15": {
+          "hdr_changed": 7009,
+          "max_composition_error": 6.204056816727643e-06
+        }
+      },
+      "avatar_pixels": 223641
+    },
+    "counters": {
+      "shared": {
+        "fixed_faces": [
+          7,
+          0,
+          0,
+          0,
+          5,
+          6,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fixed_draws": [
+          17,
+          0,
+          0,
+          0,
+          15,
+          14,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "moving_faces": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4
+        ],
+        "moving_jobs": 2,
+        "pose_uploads": 1,
+        "steady_fixed_draws": 0,
+        "steady_moving_faces": 256
+      },
+      "direct": {
+        "fixed_faces": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14
+        ],
+        "fixed_draws": [
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56
+        ],
+        "moving_faces": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14
+        ],
+        "moving_jobs": 4,
+        "pose_uploads": 1,
+        "steady_fixed_draws": 3584,
+        "steady_moving_faces": 896
+      }
+    },
+    "final_frame_equal": true,
+    "mappings_equal": true,
+    "timing": {
+      "coherent": {
+        "direct": {
+          "prepare_ms": {
+            "median": 0.0229,
+            "p95": 0.027854999999999998
+          },
+          "submit_ms": {
+            "median": 0.55785,
+            "p95": 0.63647
+          },
+          "cpu_ms": {
+            "median": 0.5806,
+            "p95": 0.6715649999999999
+          },
+          "gpu_ms": {
+            "median": 0.33873600000000004,
+            "p95": 0.3876656
+          },
+          "ring_waits": 0
+        },
+        "shared": {
+          "prepare_ms": {
+            "median": 0.0227,
+            "p95": 0.0277
+          },
+          "submit_ms": {
+            "median": 0.3881,
+            "p95": 0.4935749999999999
+          },
+          "cpu_ms": {
+            "median": 0.4108,
+            "p95": 0.5172049999999999
+          },
+          "gpu_ms": {
+            "median": 0.152352,
+            "p95": 0.1540816
+          },
+          "ring_waits": 0
+        }
+      },
+      "flush": {
+        "shared": {
+          "prepare_ms": {
+            "median": 0.022449999999999998,
+            "p95": 0.027979999999999994
+          },
+          "submit_ms": {
+            "median": 0.39685,
+            "p95": 0.5909849999999998
+          },
+          "cpu_ms": {
+            "median": 0.41935,
+            "p95": 0.6183799999999998
+          },
+          "gpu_ms": {
+            "median": 0.152144,
+            "p95": 0.157408
+          },
+          "ring_waits": 0
+        },
+        "direct": {
+          "prepare_ms": {
+            "median": 0.02445,
+            "p95": 0.0296
+          },
+          "submit_ms": {
+            "median": 0.5589,
+            "p95": 0.7566349999999993
+          },
+          "cpu_ms": {
+            "median": 0.58355,
+            "p95": 0.7816849999999993
+          },
+          "gpu_ms": {
+            "median": 0.339696,
+            "p95": 0.39531039999999995
+          },
+          "ring_waits": 0
+        }
+      }
+    },
+    "output_sha256": "a6a572dfe5cea85302c2eed2eb5bc1d9c6d499b8390bc903bfd0f35718eb064c"
+  },
+  "scope": [
+    "Controlled room with one point light and one narrow projector.",
+    "Direct and shared use the same material shaders and reduced geometry.",
+    "Recorded poses use synthetic materials and nonzero opacity treated as solid.",
+    "Timing translates the last pose. No scene import, readback or frame-rate claim."
+  ],
+  "recorded": {
+    "geometry": [
+      {
+        "visible_triangles": [
+          8796,
+          488899
+        ],
+        "proxy_triangles": [
+          2927,
+          36355
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          512978
+        ],
+        "proxy_triangles": [
+          2927,
+          37848
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          512978
+        ],
+        "proxy_triangles": [
+          2927,
+          37848
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          511981
+        ],
+        "proxy_triangles": [
+          2927,
+          37792
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          512978
+        ],
+        "proxy_triangles": [
+          2927,
+          37848
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          488843
+        ],
+        "proxy_triangles": [
+          2927,
+          36355
+        ]
+      }
+    ],
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "per_mapping": {
+      "steps": 16,
+      "eyes": 2,
+      "taps_per_eye": 9,
+      "images_compared": 288,
+      "rgba_pixels_compared": 14155776,
+      "bit_mismatches": 0,
+      "visibility_epsilon": 2e-06,
+      "views": {
+        "front": {
+          "avatar": {
+            "pixels": 17591,
+            "shadowed": {
+              "point_fixed": 5836,
+              "point_moving": 5157,
+              "spot_fixed": 8837,
+              "spot_moving": 16438
+            },
+            "fractional": {
+              "point_fixed": 504,
+              "point_moving": 4305,
+              "spot_fixed": 884,
+              "spot_moving": 3813
+            }
+          },
+          "world": {
+            "pixels": 768841,
+            "shadowed": {
+              "point_fixed": 81879,
+              "point_moving": 15829,
+              "spot_fixed": 54299,
+              "spot_moving": 5431
+            },
+            "fractional": {
+              "point_fixed": 12723,
+              "point_moving": 4906,
+              "spot_fixed": 10128,
+              "spot_moving": 3336
+            }
+          },
+          "body_pixels_by_step": [
+            537,
+            552,
+            552,
+            552,
+            552,
+            552,
+            589,
+            589,
+            589,
+            562,
+            572,
+            532,
+            532,
+            532,
+            532,
+            532
+          ],
+          "attachment_pixels_by_step": [
+            526,
+            538,
+            538,
+            538,
+            538,
+            538,
+            530,
+            530,
+            530,
+            514,
+            543,
+            574,
+            574,
+            574,
+            574,
+            574
+          ],
+          "pbr_pixels": 777699,
+          "legacy_pixels": 8733,
+          "legacy_south_pole_pixels": 0
+        },
+        "back": {
+          "avatar": {
+            "pixels": 16538,
+            "shadowed": {
+              "point_fixed": 4950,
+              "point_moving": 15292,
+              "spot_fixed": 8214,
+              "spot_moving": 5174
+            },
+            "fractional": {
+              "point_fixed": 557,
+              "point_moving": 4629,
+              "spot_fixed": 822,
+              "spot_moving": 4781
+            }
+          },
+          "world": {
+            "pixels": 769894,
+            "shadowed": {
+              "point_fixed": 57142,
+              "point_moving": 11956,
+              "spot_fixed": 116114,
+              "spot_moving": 21217
+            },
+            "fractional": {
+              "point_fixed": 8524,
+              "point_moving": 4634,
+              "spot_fixed": 15667,
+              "spot_moving": 7084
+            }
+          },
+          "body_pixels_by_step": [
+            543,
+            503,
+            503,
+            503,
+            503,
+            503,
+            552,
+            552,
+            552,
+            537,
+            533,
+            554,
+            554,
+            554,
+            554,
+            554
+          ],
+          "attachment_pixels_by_step": [
+            493,
+            495,
+            495,
+            495,
+            495,
+            495,
+            493,
+            493,
+            493,
+            499,
+            498,
+            508,
+            508,
+            508,
+            508,
+            508
+          ],
+          "pbr_pixels": 290260,
+          "legacy_pixels": 496172,
+          "legacy_south_pole_pixels": 488188
+        }
+      },
+      "changes_by_step": {
+        "1": {
+          "hdr_changed": 91800,
+          "depth_changed": 12367
+        },
+        "2": {
+          "hdr_changed": 0
+        },
+        "3": {
+          "hdr_changed": 67687,
+          "packed_changed": 66736
+        },
+        "4": {
+          "hdr_changed": 36019,
+          "newly_covered": 6273,
+          "newly_exposed": 6269,
+          "fixed_samples_changed": 25708
+        },
+        "5": {
+          "hdr_changed": 89996,
+          "point_changed": 89361
+        },
+        "6": {
+          "hdr_changed": 4373,
+          "fixed_samples_checked": 191818,
+          "moving_samples_changed": 2589,
+          "changed_avatar_depth": 2395
+        },
+        "7": {
+          "hdr_changed": 62252,
+          "emission_changed": 60511
+        },
+        "8": {
+          "hdr_changed": 36261,
+          "spot_changed": 33535
+        },
+        "9": {
+          "hdr_changed": 4758,
+          "fixed_samples_checked": 191816,
+          "moving_samples_changed": 3205,
+          "changed_avatar_depth": 2395
+        },
+        "10": {
+          "hdr_changed": 4696,
+          "fixed_samples_checked": 191814,
+          "moving_samples_changed": 3176,
+          "changed_avatar_depth": 2397
+        },
+        "11": {
+          "hdr_changed": 5355,
+          "fixed_samples_checked": 190894,
+          "moving_samples_changed": 3351,
+          "changed_avatar_depth": 2857
+        },
+        "12": {
+          "hdr_changed": 4753,
+          "point_moving_changed": 1671,
+          "point_moving_avatar": 827,
+          "point_moving_attenuated_avatar": 260,
+          "spot_moving_changed": 1800,
+          "spot_moving_avatar": 801,
+          "spot_moving_attenuated_avatar": 243
+        },
+        "13": {
+          "hdr_changed": 24084,
+          "point_fixed_changed": 12143,
+          "point_fixed_avatar": 741,
+          "point_fixed_attenuated_avatar": 404,
+          "spot_fixed_changed": 10924,
+          "spot_fixed_avatar": 745,
+          "spot_fixed_attenuated_avatar": 438
+        },
+        "14": {
+          "hdr_changed": 4024
+        },
+        "15": {
+          "hdr_changed": 8236,
+          "max_composition_error": 7.986261962855679e-07
+        }
+      },
+      "avatar_pixels": 34129
+    },
+    "counters": {
+      "shared": {
+        "fixed_faces": [
+          7,
+          0,
+          0,
+          0,
+          5,
+          6,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "fixed_draws": [
+          17,
+          0,
+          0,
+          0,
+          15,
+          14,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "moving_faces": [
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          4,
+          3,
+          4,
+          4,
+          4,
+          4,
+          4
+        ],
+        "moving_jobs": 2,
+        "pose_uploads": 1,
+        "steady_fixed_draws": 0,
+        "steady_moving_faces": 233
+      },
+      "direct": {
+        "fixed_faces": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14
+        ],
+        "fixed_draws": [
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56,
+          56
+        ],
+        "moving_faces": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14
+        ],
+        "moving_jobs": 4,
+        "pose_uploads": 1,
+        "steady_fixed_draws": 3584,
+        "steady_moving_faces": 896
+      }
+    },
+    "final_frame_equal": true,
+    "mappings_equal": true,
+    "timing": {
+      "coherent": {
+        "direct": {
+          "prepare_ms": {
+            "median": 0.3179,
+            "p95": 0.331975
+          },
+          "submit_ms": {
+            "median": 0.7469,
+            "p95": 0.9012299999999999
+          },
+          "cpu_ms": {
+            "median": 1.0655000000000001,
+            "p95": 1.2391349999999999
+          },
+          "gpu_ms": {
+            "median": 0.42832000000000003,
+            "p95": 0.45148479999999996
+          },
+          "ring_waits": 0
+        },
+        "shared": {
+          "prepare_ms": {
+            "median": 0.32189999999999996,
+            "p95": 0.335445
+          },
+          "submit_ms": {
+            "median": 0.5694,
+            "p95": 0.7509399999999996
+          },
+          "cpu_ms": {
+            "median": 0.89165,
+            "p95": 1.0943699999999998
+          },
+          "gpu_ms": {
+            "median": 0.233136,
+            "p95": 0.24141759999999998
+          },
+          "ring_waits": 0
+        }
+      },
+      "flush": {
+        "shared": {
+          "prepare_ms": {
+            "median": 0.25055,
+            "p95": 0.3501649999999999
+          },
+          "submit_ms": {
+            "median": 0.59965,
+            "p95": 0.7971199999999999
+          },
+          "cpu_ms": {
+            "median": 0.87465,
+            "p95": 1.2419899999999997
+          },
+          "gpu_ms": {
+            "median": 0.226784,
+            "p95": 0.2310064
+          },
+          "ring_waits": 0
+        },
+        "direct": {
+          "prepare_ms": {
+            "median": 0.31085,
+            "p95": 0.33947999999999995
+          },
+          "submit_ms": {
+            "median": 0.74805,
+            "p95": 0.9457399999999999
+          },
+          "cpu_ms": {
+            "median": 1.04175,
+            "p95": 1.257725
+          },
+          "gpu_ms": {
+            "median": 0.43014399999999997,
+            "p95": 0.4484896
+          },
+          "ring_waits": 0
+        }
+      }
+    }
+  }
+}

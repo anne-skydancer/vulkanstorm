@@ -1,0 +1,99 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256_lf": {
+    "mixed_world": "d7071e5715ec9b73d0fac4951e57bd39b07535193589a929ce4f9966f97845c4",
+    "local_response": "4ae4ffd641a3db04c7ec5155f3be8f091fd5d55cadb3e71a39c678a5dc67d002",
+    "cubic_filter": "01145ce4453c65aea0c3fda2db4cb8b25aa585810718df959a9591fa7579cede",
+    "pbr_response": "e7443637c9e6d33713e4bf76a8484b0dde8f2c4c1db346e456f752d3f8af60c9",
+    "material_response": "83a58daf5c0d1330790e5085b75a2b1d1d9f08f9ca372054c4d88399b07b8370"
+  },
+  "runner_sha256_lf": "968230c53d97e57efc9e5ea16801f669110045a77eabbed378539a3d38ab254d",
+  "glsl460_sha256": [
+    "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+    "d4b97bcdbe33c79cd5a89baaf6ef3aa6b912e7ec3018317ca17a6668af014d77",
+    "64d164c623a36547261cfdd87539200d7ab60fbee6b29ef9a3e1570c82657e9c"
+  ],
+  "spirv_val": "vulkan1.2",
+  "pitch": 544,
+  "interior": 512,
+  "guard": 16,
+  "near": 0.05,
+  "far": 16.0,
+  "channels": [
+    "fixed visibility",
+    "moving visibility",
+    "linear legacy direct illumination"
+  ],
+  "absolute_budget": {
+    "uniform": 1e-06,
+    "asymmetric": 0.0002
+  },
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "rays_per_draw": 7808,
+  "samples": {
+    "axis": 384,
+    "edge": 768,
+    "corner": 512,
+    "adjacent": 6144
+  },
+  "depth_candidates": 65537,
+  "host_round_up": 7963,
+  "depths_per_direction": 64,
+  "negative_rounded_aperture_leaks": {
+    "axis": 0,
+    "edge": 360,
+    "corner": 240,
+    "adjacent": 48
+  },
+  "corrected_leaks": 0,
+  "max_abs_per_case": {
+    "open_1_1": [
+      1.1102230246251565e-16,
+      0.0,
+      4.862085318801945e-07
+    ],
+    "occluded_1_1": [
+      0.0,
+      5.960464499743523e-08,
+      0.0
+    ],
+    "occluded_1_0": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "occluded_0_1": [
+      0.0,
+      5.960464499743523e-08,
+      9.496557140664663e-08
+    ],
+    "occluded_0_0": [
+      0.0,
+      0.0,
+      4.862085318801945e-07
+    ],
+    "asymmetric_1_1": [
+      0.00010609795736171712,
+      1.757969235316459e-05,
+      0.00012299961428530182
+    ],
+    "asymmetric_1_0": [
+      0.00010609795736171712,
+      0.0,
+      0.00011842659306671166
+    ],
+    "asymmetric_0_1": [
+      0.0,
+      1.757969235316459e-05,
+      2.3567857645234724e-05
+    ],
+    "asymmetric_0_0": [
+      0.0,
+      0.0,
+      4.862085318801945e-07
+    ]
+  },
+  "max_abs_error": 0.00012299961428530182,
+  "scope": "Point-light receiver with synthetic D32F and packed two-cluster R32UI inputs. The negative control restores only the extra rounded aperture test. No caster rasterization, projector, scene, timing, viewer or cross-driver claims."
+}

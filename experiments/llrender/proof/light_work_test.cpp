@@ -78,11 +78,14 @@ static Mask reference(const s::Instance& o,const w::Projection& p,Mask faces)
                 x+=p.right[k]*v; y+=p.up[k]*v; z+=p.forward[k]*v;
             }
             const double a[]={x,-z,z,x,x,-x},b[]={y,y,y,-z,z,y},d[]={z,x,-x,y,-y,-z};
-            const double u=d[i]*(faces==1 ? p.tanX : 544./512.);
-            const double v=d[i]*(faces==1 ? p.tanY : 544./512.);
+            // Project into the 512-pixel interior. Keep the 16-pixel
+            // border on either side, comparing before division by depth.
+            const double u=256.*a[i]/(faces==1 ? p.tanX : 1.);
+            const double v=256.*b[i]/(faces==1 ? p.tanY : 1.);
+            const double extent=272.*d[i];
             common&=unsigned(d[i]<p.nearDepth) | (unsigned(d[i]>p.farDepth)<<1) |
-                    (unsigned(a[i]<-u)<<2) | (unsigned(a[i]>u)<<3) |
-                    (unsigned(b[i]<-v)<<4) | (unsigned(b[i]>v)<<5);
+                    (unsigned(u< -extent)<<2) | (unsigned(u>extent)<<3) |
+                    (unsigned(v< -extent)<<4) | (unsigned(v>extent)<<5);
         }
         if (!common) answer|=1u<<i;
     }
@@ -90,6 +93,24 @@ static Mask reference(const s::Instance& o,const w::Projection& p,Mask faces)
 }
 static void frusta()
 {
+    // At 16 m the narrow projector's nominal half extents are 8 and
+    // 4 m. Casters entirely in the guard still feed the edge filter.
+    const auto narrow=shadow(.5,.25).projection;
+    const w::Guarded guarded(narrow,1);
+    for (float sign:{-1.f,1.f})
+    {
+        const auto test=[&](float x,float y,Mask want) {
+            const s::Vec3 point{sign*x,sign*y,-16};
+            const auto o=box(1,point,point);
+            CHECK(reference(o,narrow,1)==want);
+            CHECK(guarded.overlap(o,1)==want);
+        };
+        test(8.25f,0,1);
+        test(0,4.125f,1);
+        test(8.5f,4.25f,1);
+        test(8.51f,0,0);
+        test(0,4.26f,0);
+    }
     std::mt19937 rng(54321);
     std::uniform_real_distribution<float> pos(-35,35),width(0,8);
     for (Mask mask:{1,7,25,31,63})
@@ -291,7 +312,7 @@ try
 {
     frusta();
     controls();
-    std::cout<<"40,000 guarded boxes, independent views, caster and lamp order, cache retry passed\n";
+    std::cout<<"40,000 guarded boxes, narrow projector edges, independent views, caster and lamp order, cache retry passed\n";
     for (int i=1;i<argc;++i) observed(argv[i]);
     return 0;
 }

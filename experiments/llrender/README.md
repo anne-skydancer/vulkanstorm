@@ -2,6 +2,8 @@
 
 # Vulkanstorm renderer redesign
 
+The [mixed world replay](26-mixed-world.md) draws both material families, a detailed avatar and its attachments, ordered glass, a point light and a projector on the same GL 4.6 device. It compares retained fixed shadows and a shared current pose against rebuilding every light for each view. The independent [PBR comparison](evidence/pbr-family.json) uses Firestorm 7.2.5.81788. M4 remains offline.
+
 The [M4 world submission tests](25-world.md) connect the replacement scene lists, material selection, streamed image versions, lamp scheduling and fixed shadow history. The indexed GL replay compares direct and indirect work against the original moving scene. The Firestorm material controls use Slang compiled to GLSL 460. Everything in this step runs offline.
 
 The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 881 paths and 209 observed program loads to the 31 integration checks that remain open. The standalone renderer has yet to take over viewer presentation.

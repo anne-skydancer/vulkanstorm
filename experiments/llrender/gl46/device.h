@@ -59,6 +59,7 @@ inline GLbitfield barriers(const sync::Step& step)
 class Device final
 {
     friend class RasterQueue;
+    friend class MixedQueue;
     using Serial = std::uint64_t;
     using Ring = UploadRing<Api>;
     enum class Type { texture, program, pack, mesh };

@@ -1,0 +1,100 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "oracle": "Firestorm_Release_7.2.5.81788",
+  "commit": "4ac201fdc56127de27de34567286885f4e75d194",
+  "oracle_sha256": {
+    "indra/newview/llviewershadermgr.cpp": "4e7b27268cf8551d705a3044a68ddae08a22fb21322d60b0178278a3d947a40d",
+    "indra/llrender/llshadermgr.cpp": "129cf6dd7b41a8de71e18d0be77886ea186798ccc58d456fd58229e3ccc89407",
+    "indra/newview/app_settings/shaders/class1/environment/srgbF.glsl": "f76a95c7c90182476bb50564c4d36f200f1eab88e6491f463ecdc2d0ce11fad8",
+    "indra/newview/app_settings/shaders/class1/deferred/globalF.glsl": "dfc03734d858cda301919a8abb70ecd3f4646c6bd0e20611998a9c12cba13768",
+    "indra/newview/app_settings/shaders/class1/deferred/textureUtilV.glsl": "0bb7b2ff004685ec38fc85a5894085285185eca620f82d773a4a98a2d3a0e810",
+    "indra/newview/app_settings/shaders/class1/deferred/pbropaqueV.glsl": "2904d651f6043579b4ba9b9a07f3541462e280ea1e090ef24cc1931082f96be6",
+    "indra/newview/app_settings/shaders/class1/deferred/pbropaqueF.glsl": "27f4639b6de6a59aeaae2730d640f648d465dfb24357093bff91e40a5683f072",
+    "indra/newview/app_settings/shaders/class1/deferred/pbralphaV.glsl": "c588976a62e195ac3b518b2a1fbb6e1de7819a66b1781915b68fd5b74a70247a",
+    "indra/newview/app_settings/shaders/class2/deferred/pbralphaF.glsl": "316738cdadda91b915c218e5b95bba940a5f5dbaf9879cdefdcff71e6d129c0e",
+    "indra/newview/app_settings/shaders/class1/deferred/pbrglowV.glsl": "60751aad006286f2e15f495f825bd9ca772e592b911755ee4bc5e6f5c43569e3",
+    "indra/newview/app_settings/shaders/class1/deferred/pbrglowF.glsl": "7cf11c7d402759a4c042f65e0a442f4b1df515df2f2f85fcc900ba309a254f61",
+    "indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaMaskV.glsl": "9a3242801c0bc8cb351d2ecb4e28a1fa63c9369e43f943a5d2df6e130907cfd4",
+    "indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaMaskF.glsl": "8430b4d2df9117f9a1c27dc13456a4d6d6b9ec5cba9ba584d45bcef629552f6b",
+    "indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaBlendF.glsl": "44c0eb1fcc94325ce643721807b474ec3496d3170de7dcfc6d08213c06debc94"
+  },
+  "source_sha256_lf": {
+    "pbr_family.py": "a6e881a1729b42f5fd9870e27c0cc608be2fc695326fce810b0de3f30d5f3bba",
+    "pbr_family.slang": "72d38c77bb5b81016161227b841df7e1b2f90aef0410663f12c8b3835785bd87",
+    "pbr_response.slang": "e7443637c9e6d33713e4bf76a8484b0dde8f2c4c1db346e456f752d3f8af60c9"
+  },
+  "glsl460_sha256": [
+    "69b7e993dcf3854404c1d7f56aed216b9093128de2bae067873f787134843cbf",
+    "d464170e63145acf91d61c6bbf1c00e9f57c35086554b43310d6dec1f8c7b9ba"
+  ],
+  "spirv_val": "vulkan1.2",
+  "events": [
+    89,
+    90,
+    91,
+    92,
+    94,
+    95,
+    155,
+    156,
+    157,
+    158
+  ],
+  "tangent_signs": [
+    -1,
+    1
+  ],
+  "front_and_back": true,
+  "opacity": [
+    0.8,
+    1
+  ],
+  "mapping": [
+    "identity",
+    "SL animation and four KHR transforms"
+  ],
+  "eye_origin_z": 3576,
+  "window_depth": [
+    0.65625,
+    0.71875
+  ],
+  "absolute_budget": 1.52587890625e-05,
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "draws_per_path": 224,
+  "fragments_per_path": 57344,
+  "depth_mismatches": 0,
+  "max_abs_error": 2.980232238769531e-07,
+  "cases": {
+    "opaque": {
+      "discarded": 0,
+      "max_abs_error": 2.980232238769531e-07
+    },
+    "mask": {
+      "discarded": 4352,
+      "max_abs_error": 2.980232238769531e-07
+    },
+    "blend": {
+      "discarded": 0,
+      "max_abs_error": 1.1920928955078125e-07
+    },
+    "blend_clip_control": {
+      "discarded": 3584,
+      "max_abs_error": 1.1920928955078125e-07
+    },
+    "glow": {
+      "discarded": 3584,
+      "max_abs_error": 0.0
+    },
+    "shadow_mask": {
+      "discarded": 4352,
+      "max_abs_error": 0.0
+    },
+    "shadow_blend": {
+      "discarded": 4288,
+      "max_abs_error": 0.0
+    }
+  },
+  "extra_south_pole_pixels": 256,
+  "scope": "Sampled deferred PBR, glow, prelight class 2 alpha and scalar shadow coverage. The optional forward mask is an additional synthetic permutation. The exact negative Z pole uses an independent finite control because reference packing is undefined. One supplied affine pose, nearest RGBA32F inputs and exact transforms. No joint decoding, arbitrary camera tilt, clips, HUD, alpha lighting, colored shadows, VSM, timing or viewer."
+}
