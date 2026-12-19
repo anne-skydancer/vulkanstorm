@@ -62,6 +62,7 @@ class Device final
     friend class MixedQueue;
     friend class WindowSurface;
     friend class GeometryCheck;
+    friend class AlphaMeasure;
     using Serial = std::uint64_t;
     using Ring = UploadRing<Api>;
     enum class Type { texture, program, pack, mesh };

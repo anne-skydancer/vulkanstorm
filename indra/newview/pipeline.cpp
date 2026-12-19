@@ -8771,19 +8771,30 @@ void LLPipeline::resolveAlphaStochasticTemporal()
         glBindFramebuffer(GL_FRAMEBUFFER, mAlphaSTCurrentFBO);
         static const GLenum three[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
         glDrawBuffers(3, three);
-        LLGLSLShader& current = gAlphaStochasticCurrentProgram;
-        current.bind();
-        current.uniform1i(sSamplesHW, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
-        current.uniform1i(sSamples, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
-        const S32 accum = bind_ms(current, LLShaderMgr::ALPHA_ST_ACCUM, mAlphaSTAccum);
-        const S32 trans = bind_ms(current, LLShaderMgr::ALPHA_ST_TRANS, mAlphaSTTrans);
-        const S32 stdepth = bind_ms(current, LLShaderMgr::ALPHA_ST_DEPTH, mAlphaSTDepth);
-        current.bindTexture(LLShaderMgr::DEFERRED_DEPTH, &mRT->deferredScreen, true);   // which samples hold a layer: not the scene's depth
-        mScreenTriangleVB->setBuffer();
-        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-        current.unbindTexture(LLShaderMgr::DEFERRED_DEPTH);
-        unbind_units({ { accum, MS }, { trans, MS }, { stdepth, MS } });
-        current.unbind();
+        // The display owns one producer of the live temporal inputs. The
+        // following blend consumes the same three attachments in either case.
+        if (render_extract::m5::active() && mRT == &mMainRT)
+        {
+            static_assert(LLStochasticEngine::TRANSPARENCY_SAMPLES == 8);
+            render_extract::m5::measureAlpha(mAlphaSTAccum, mAlphaSTTrans, mAlphaSTDepth,
+                                             mRT->deferredScreen.getDepth());
+        }
+        else
+        {
+            LLGLSLShader& current = gAlphaStochasticCurrentProgram;
+            current.bind();
+            current.uniform1i(sSamplesHW, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
+            current.uniform1i(sSamples, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
+            const S32 accum = bind_ms(current, LLShaderMgr::ALPHA_ST_ACCUM, mAlphaSTAccum);
+            const S32 trans = bind_ms(current, LLShaderMgr::ALPHA_ST_TRANS, mAlphaSTTrans);
+            const S32 stdepth = bind_ms(current, LLShaderMgr::ALPHA_ST_DEPTH, mAlphaSTDepth);
+            current.bindTexture(LLShaderMgr::DEFERRED_DEPTH, &mRT->deferredScreen, true);
+            mScreenTriangleVB->setBuffer();
+            mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+            current.unbindTexture(LLShaderMgr::DEFERRED_DEPTH);
+            unbind_units({ { accum, MS }, { trans, MS }, { stdepth, MS } });
+            current.unbind();
+        }
     }
 
     {

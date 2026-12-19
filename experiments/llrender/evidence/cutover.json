@@ -34,7 +34,7 @@
         "Q03",
         "Q05"
       ],
-      "secondary_paths": 0,
+      "secondary_paths": 3,
       "stage": "M4"
     },
     "Aux": {
@@ -92,7 +92,7 @@
         "Q01",
         "Q14"
       ],
-      "secondary_paths": 75,
+      "secondary_paths": 76,
       "stage": "M5"
     },
     "Encoder": {
@@ -163,7 +163,7 @@
         "Q03",
         "Q08"
       ],
-      "secondary_paths": 1,
+      "secondary_paths": 3,
       "stage": "M4"
     },
     "HUD": {
@@ -345,7 +345,7 @@
       "native_paths": 3,
       "open_check": "Check cold and warm links, position invariance, layout mismatches and atomic variant reload.",
       "oracle_paths": 9,
-      "primary_paths": 16,
+      "primary_paths": 17,
       "replacement": "Slang manifest, reflection and immutable programs",
       "scenarios": [
         "Q01",
@@ -425,7 +425,7 @@
         "Q13",
         "Q14"
       ],
-      "secondary_paths": 2,
+      "secondary_paths": 3,
       "stage": "M4"
     },
     "Tools": {
@@ -1046,18 +1046,19 @@
     "native_tokens": 1677,
     "oracle": 595,
     "oracle_context_outside_library": 47,
-    "paths": 889,
+    "paths": 890,
     "pinned_owners": 23,
     "pinned_union": 653,
     "queues": 31,
     "unique_labels": 206,
     "working": {
       "changed": 40,
-      "outside-pins": 236,
+      "outside-pins": 237,
       "same": 613
     }
   },
   "paths": [
+    {"path":"experiments/llrender/proof/generated/alpha_measure.inl","boundary":"Shader","working":"outside-pins","also":["Alpha","Device","Targets"]},
     {"path":"experiments/llrender/proof/generated/compositeShadow.frag","boundary":"Recorder","working":"outside-pins","also":["LampExtension","Shader"]},
     {"path":"experiments/llrender/proof/generated/grid_plane.inl","boundary":"Recorder","working":"outside-pins","also":["LampExtension","Shader"],"indicators":["recorder"]},
     {"path":"experiments/llrender/proof/generated/proxy_caster.inl","boundary":"Recorder","working":"outside-pins","also":["LampExtension","Shader"],"indicators":["recorder"]},
@@ -1915,8 +1916,8 @@
     {"path":"indra/newview/render_extract/lighting.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/m5_alpha.cpp","boundary":"Alpha","working":"outside-pins","also":["Recorder","Upload"],"indicators":["device","images","programs","recorder","scene","transfer"]},
     {"path":"indra/newview/render_extract/m5_alpha.h","boundary":"Alpha","working":"outside-pins","also":["Recorder"],"indicators":["recorder","scene"]},
-    {"path":"indra/newview/render_extract/m5_display.cpp","boundary":"Device","working":"outside-pins","also":["Frame","Recorder","Surface","Targets"],"indicators":["device","loader","native","recorder","window"],"native":{"glGetIntegerv":5,"glGetString":1,"wglGetCurrentContext":2,"wglGetCurrentDC":2,"wglGetProcAddress":1}},
-    {"path":"indra/newview/render_extract/m5_display.h","boundary":"Device","working":"outside-pins","also":["Frame","Recorder","Surface","Targets"],"indicators":["recorder"]},
+    {"path":"indra/newview/render_extract/m5_display.cpp","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Surface","Targets"],"indicators":["device","loader","native","recorder","window"],"native":{"glGetIntegerv":5,"glGetString":1,"wglGetCurrentContext":2,"wglGetCurrentDC":2,"wglGetProcAddress":1}},
+    {"path":"indra/newview/render_extract/m5_display.h","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Surface","Targets"],"indicators":["recorder"]},
     {"path":"indra/newview/render_extract/m5_world.cpp","boundary":"Geometry","working":"outside-pins","also":["Avatar","Image","Light","Recorder","SurfaceMaterial","Upload"],"indicators":["device","images","recorder","scene","transfer"]},
     {"path":"indra/newview/render_extract/m5_world.h","boundary":"Geometry","working":"outside-pins","also":["Avatar","Image","Light","Recorder","SurfaceMaterial"],"indicators":["recorder","scene"]},
     {"path":"indra/newview/render_extract/mesh_order.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},

@@ -18,9 +18,9 @@ BUILD = REPO/'build-vc180-m1'
 SOURCE = BUILD/'newview/RelWithDebInfo'
 STAGE = BUILD/'newview/M5/RelWithDebInfo'
 RESIDENT = SOURCE/'vulkanstorm-resident.exe'
-EXE = STAGE/'vulkanstorm-m5-arena.exe'
+EXE = STAGE/'vulkanstorm-m5-alpha.exe'
 TMP = REPO/'.fixture-tmp/m01'
-REPORTS = TMP/'m5-arena-reports'
+REPORTS = TMP/'m5-alpha-reports'
 PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
 
@@ -54,10 +54,11 @@ def verify_shaders(root, pin):
 
 
 def verify_resident():
-    original = STAGE/'vulkanstorm-m5.exe'
-    if original.exists():
-        old = json.loads((PIN.parent/'m5-viewer.json').read_bytes())
-        require(digest(original) == old['binary_sha256'], 'original M5 changed')
+    for binary, receipt in [('vulkanstorm-m5.exe', 'm5-viewer.json'),
+                            ('vulkanstorm-m5-arena.exe', 'm5-arena.json')]:
+        if (STAGE/binary).exists():
+            old = json.loads((PIN.parent/receipt).read_bytes())
+            require(digest(STAGE/binary) == old['binary_sha256'], f'{binary} changed')
     pin = json.loads(PIN.read_bytes())
     require(digest(RESIDENT) == pin['binary_sha256'], 'resident executable changed')
     verify_shaders(SOURCE, pin)
@@ -132,13 +133,32 @@ def stage():
     print('Staged', baseline, flush=True)
 
 
+def measure_inputs():
+    files = [HERE/'alpha_measure_test.cpp', HERE/'alpha_measure.py',
+             HERE.parent/'shaders/alpha_measure.slang', HERE/'generated/alpha_measure.inl',
+             HERE.parent/'gl46/alpha_measure.h', HERE.parent/'gl46/api.h', HERE.parent/'gl46/device.h',
+             REPO/'indra/newview/app_settings/shaders/class1/deferred/alphaStochasticCurrentF.glsl']
+    return {path.name: digest(path) for path in files}
+
+
 def contracts():
     import deferred_test
     os.environ.setdefault('RENDER_GL_INCLUDE', str(BUILD/'packages/include'))
     deferred_test.toolchain()
     subprocess.run([sys.executable, '-B', HERE/'window_geometry.py'], check=True, cwd=REPO)
+    subprocess.run([sys.executable, '-B', HERE/'alpha_measure.py'], check=True, cwd=REPO)
+    pinned = measure_inputs()
     with tempfile.TemporaryDirectory(dir=TMP, prefix='m5-contracts-') as name:
-        subprocess.run([HERE/'m5_contracts.cmd'], cwd=name, check=True)
+        run = subprocess.run([HERE/'m5_contracts.cmd'], cwd=name, stdout=subprocess.PIPE,
+                             text=True, errors='replace')
+        print(run.stdout, end='')
+        run.check_returncode()
+    matches = re.findall(r'^(\d+)x(\d+) differing pixels current=0 aux=0 mask=0$', run.stdout, re.M)
+    sizes = [[int(w), int(h)] for w, h in matches]
+    require(len(sizes) == 10 and sizes[::2] == sizes[1::2] and
+            len(set(matches)) == 5 and pinned == measure_inputs(), 'incomplete differential or input drift')
+    save(REPORTS/'contracts.json', dict(inputs_sha256=pinned, sizes=sizes[::2], states_per_size=2,
+         pixel_comparisons=sum(w*h for w, h in sizes), differing_pixels=dict(current=0, aux=0, mask=0)))
 
 
 def build():
@@ -357,6 +377,8 @@ def report():
     require(checks['binary_sha256'] == digest(EXE) and checks['resident_sha256'] == digest(RESIDENT),
             'mode checks are for another build')
     checks['runtime'] = check_stage()
+    checks['offline_measure'] = load('contracts')
+    require(checks['offline_measure']['inputs_sha256'] == measure_inputs(), 'rerun changed contracts')
     checks['shader_files'] = verify_resident()['staged_shader_files']
     checks['scope'] = 'Windows RelWithDebInfo with Tracy. Signed-out only. No live world or FPS result.'
     checks['page_max_order'] = ['candidate', 'resident']
@@ -366,11 +388,12 @@ def report():
         baseline = load('resident'+suffix)
         require(current['targets_sha256'] == digest(TARGETS), 'build rules changed')
         counters = current['counters']
-        require(counters['retired'] == 2*counters['surfaces']+1 and not counters['worlds'],
+        require(counters['retired'] == 2*counters['surfaces']+2 and
+                not counters['worlds'] and not counters['measured'],
                 'unexpected surface retirement or live scene')
         checks['resize'].append(dict(seconds=current.get('settle_seconds', 3), counters=counters,
             surfaces=current['surface_generations'], frames=compare_frames(current, baseline)))
-    save(HERE.parent/'evidence/m5-arena.json', checks)
+    save(HERE.parent/'evidence/m5-alpha.json', checks)
 
 
 def main():

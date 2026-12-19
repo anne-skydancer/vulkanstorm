@@ -5,7 +5,7 @@
   <Import Project="$(MSBuildThisFileDirectory)resident.targets" />
   <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
     <OutDir>$(MSBuildProjectDirectory)\M5\$(Configuration)\</OutDir>
-    <TargetName>vulkanstorm-m5-arena</TargetName>
+    <TargetName>vulkanstorm-m5-alpha</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
     <Link>
@@ -16,7 +16,7 @@
   </ItemDefinitionGroup>
   <Target Name="CheckM5Stage" BeforeTargets="PrepareForBuild"
           Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
-    <Error Condition="'$(OutDir)'!='$(MSBuildProjectDirectory)\M5\RelWithDebInfo\' Or '$(TargetName)'!='vulkanstorm-m5-arena' Or '$(Platform)'!='x64'"
+    <Error Condition="'$(OutDir)'!='$(MSBuildProjectDirectory)\M5\RelWithDebInfo\' Or '$(TargetName)'!='vulkanstorm-m5-alpha' Or '$(Platform)'!='x64'"
            Text="M5 requires its isolated x64 RelWithDebInfo output directory." />
     <Error Condition="'$(BuildProjectReferences)'!='false'"
            Text="Do not invoke the shared viewer staging targets from M5." />

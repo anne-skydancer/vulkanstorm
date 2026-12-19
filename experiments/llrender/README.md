@@ -2,7 +2,9 @@
 
 # Vulkanstorm renderer redesign
 
-The [M5 static arena](31-static-arena.md) adds a private, multi-buffer geometry pass and reports reuse on the viewer device. The staged executable is **`vulkanstorm-m5-arena.exe`**. True instancing remains deferred.
+Run **`build-vc180-m1/newview/M5/RelWithDebInfo/vulkanstorm-m5-alpha.exe`** directly for [M5.3](33-alpha-measure.md). The GL 4.6 device supplies the main view's stochastic transparency measurements to the live temporal blend. The [GPU comparison and signed-out checks](evidence/m5-alpha.json) passed. The first signed-in run is still due.
+
+The [mesh construction study](32-mesh-construction.md) measures the accepted Monarch’s trace upstream of draw submission. The [M5 static arena](31-static-arena.md) adds a private, multi-buffer geometry pass and reports reuse on the viewer device. True instancing remains deferred.
 
 The [first M5 viewer](30-viewer-device.md) runs directly as **`vulkanstorm-m5.exe`** in a separate runtime. It presents through the GL 4.6 device and connects the live render lists to the new scene and alpha planners. Existing passes still produce the visible world. The [signed-out checks](evidence/m5-viewer.json) cover startup, resize, both shadow modes and shutdown. World submission still needs a signed-in run.
 

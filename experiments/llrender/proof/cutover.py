@@ -188,7 +188,7 @@ def explicit(path):
         return 'Surface'
     if path.startswith('indra/newview/render_extract/m5_'):
         return {'m5_display': 'Device', 'm5_world': 'Geometry', 'm5_alpha': 'Alpha'}[Path(path).stem]
-    if path == GENERATED + 'window_geometry.inl':
+    if path in {GENERATED + 'window_geometry.inl', GENERATED + 'alpha_measure.inl'}:
         return 'Shader'
     if path.startswith(GENERATED) or '/render_extract/' in path:
         return 'Recorder'
@@ -272,12 +272,14 @@ def classify(path, data, oracle, delta):
             secondary.add(key)
     if path == GENERATED + 'window_geometry.inl':
         secondary.update(['Device', 'Geometry'])
+    elif path == GENERATED + 'alpha_measure.inl':
+        secondary.update(['Device', 'Alpha', 'Targets'])
     elif path.startswith(GENERATED):
         secondary.update(['Shader', 'LampExtension'])
     if path.startswith('indra/newview/render_extract/m5_world.'):
         secondary.update(['Light', 'Avatar', 'SurfaceMaterial', 'Image'])
     if path.startswith('indra/newview/render_extract/m5_display.'):
-        secondary.update(['Frame', 'Surface', 'Targets'])
+        secondary.update(['Frame', 'Surface', 'Targets', 'Geometry', 'Alpha'])
     if path.startswith((GLSL, SLANG)) or path == 'indra/newview/viewer_manifest.py':
         secondary.add('Shader')
     if boundary == 'LampExtension':

@@ -12,6 +12,7 @@
 #include "m5_alpha.h"
 #include "../../../experiments/llrender/gl46/window_surface.h"
 #include "../../../experiments/llrender/gl46/geometry_check.h"
+#include "../../../experiments/llrender/gl46/alpha_measure.h"
 #endif
 
 namespace render_extract::m5
@@ -58,6 +59,8 @@ struct Display
     render::gl46::WindowSurface surface{device,
         reinterpret_cast<PFNGLBLITNAMEDFRAMEBUFFERPROC>(window.lookup("glBlitNamedFramebuffer")),BorrowedWindow::lookup};
     render::gl46::GeometryCheck geometry{device, BorrowedWindow::lookup};
+    render::gl46::AlphaMeasure measure{device};
+    std::uint64_t measured{};
     std::uint64_t id{}, swaps{}, changes{}, worlds{}, missing{}, withAlpha{};
     std::uint64_t batches{}, ranges{}, covered{}, meshBytes{}, hits{}, shared{}, compacted{};
     int width{}, height{};
@@ -95,12 +98,25 @@ void checkBoundary()
 }
 }
 
-void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-arena.exe"; }
+void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-alpha.exe"; }
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
 // Pair adjacent samples to distinguish steady reuse from cold admission.
 bool needsGeometry() noexcept { return owner && owner->worlds%300<2; }
+
+void measureAlpha(std::uint32_t accum, std::uint32_t trans, std::uint32_t depth, std::uint32_t opaque)
+{
+    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 stochastic measure");
+    try
+    {
+        if (!owner) throw std::logic_error("M5 measurement without display");
+        owner->measure.draw({accum,trans,depth,opaque});
+        if (++owner->measured==1)
+            LL_INFOS("Window") << "M5 stochastic measure display=" << owner->id << " samples=8 outputs=3" << LL_ENDL;
+    }
+    catch (const std::exception& error) { fail(error); }
+}
 
 void open()
 {
@@ -216,6 +232,7 @@ void close()
         checkBoundary();
         if (auto result=d.geometry.close()) d.record(*result);
         d.surface.close();
+        d.measure.close();
         LLRenderTarget::sCurFBO=llrender::windowFramebuffer=0;
         const auto last=d.device.nextReceipt().serial-1;
         if (last) d.device.wait({d.device.identity(),last});
@@ -226,7 +243,7 @@ void close()
             << " worlds=" << d.worlds << " missing=" << d.missing << " alpha=" << d.withAlpha
             << " indexed=" << d.ranges << " covered=" << d.covered << " mdi=" << d.batches
             << " retained=" << d.hits << " shared=" << d.shared << " mesh_bytes=" << d.meshBytes
-            << " compacted=" << d.compacted << LL_ENDL;
+            << " compacted=" << d.compacted << " measured=" << d.measured << LL_ENDL;
         owner.reset();
     }
     catch (const std::exception& error) { fail(error); }
@@ -239,6 +256,7 @@ std::uint64_t display() noexcept { return 0; }
 void open() {}
 bool begin(int, int) { return true; }
 bool needsGeometry() noexcept { return false; }
+void measureAlpha(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {}
 void submitWorld() {}
 void present(LLWindow& window) { window.swapBuffers(); }
 void close() {}

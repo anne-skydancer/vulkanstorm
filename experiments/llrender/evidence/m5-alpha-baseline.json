@@ -1,0 +1,95 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "a9da2848deeb5e22d81c6e22e3b9d9fea18e625a9f44e40ca42b108d079aba03",
+  "m5": false,
+  "complete_cpu_frames": 546,
+  "measured": 545,
+  "excluded": {
+    "no_stochastic_stages": 1
+  },
+  "gpu_ms": {
+    "begin": {
+      "mean": 0.31364,
+      "p50": 0.31069,
+      "p95": 0.31638,
+      "total": 170.93475
+    },
+    "total alpha": {
+      "mean": 3.33767,
+      "p50": 3.0752,
+      "p95": 4.81982,
+      "total": 1819.03229
+    },
+    "depth": {
+      "mean": 2.8439,
+      "p50": 2.76605,
+      "p95": 3.95498,
+      "total": 1549.92573
+    },
+    "accumulation": {
+      "mean": 9.26943,
+      "p50": 6.972,
+      "p95": 18.31004,
+      "total": 5051.83814
+    },
+    "composite": {
+      "mean": 0.71305,
+      "p50": 0.71667,
+      "p95": 0.7798,
+      "total": 388.61485
+    },
+    "depth spread": {
+      "mean": 0.28715,
+      "p50": 0.28477,
+      "p95": 0.29028,
+      "total": 156.49642
+    },
+    "temporal resolve": {
+      "mean": 0.56691,
+      "p50": 0.56179,
+      "p95": 0.58287,
+      "total": 308.96592
+    },
+    "measure": {
+      "mean": 0.47663,
+      "p50": 0.47232,
+      "p95": 0.47635,
+      "total": 259.76451
+    },
+    "blend": {
+      "mean": 0.08864,
+      "p50": 0.08845,
+      "p95": 0.10084,
+      "total": 48.30896
+    },
+    "outer sum": {
+      "mean": 16.4777,
+      "p50": 13.91366,
+      "p95": 28.29755,
+      "total": 8980.34576
+    },
+    "begin outside children": {
+      "mean": 0.02649,
+      "p50": 0.02592,
+      "p95": 0.02649,
+      "total": 14.43834
+    },
+    "composite outside children": {
+      "mean": 0.14614,
+      "p50": 0.15923,
+      "p95": 0.19164,
+      "total": 79.64893
+    },
+    "temporal resolve outside children": {
+      "mean": 0.00164,
+      "p50": 0.00099,
+      "p95": 0.00102,
+      "total": 0.89245
+    }
+  },
+  "scope": [
+    "One complete ordered set of stochastic scopes within each CPU frame.",
+    "Outer sum includes begin, total alpha, depth, accumulation and composite once.",
+    "Nested rows overlap their parent. Timings exclude gaps between outer scopes."
+  ]
+}
