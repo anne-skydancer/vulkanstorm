@@ -1,0 +1,713 @@
+{
+  "scene": {
+    "extent": [
+      320,
+      192
+    ],
+    "shadow": 512,
+    "vertices": 6028,
+    "triangles_per_list": [
+      16,
+      9242,
+      880,
+      2,
+      2,
+      2
+    ],
+    "sha256": "0c66af8a014215a43a09e63d54bea78918f9a3bfeb062c994c1acb6471b02604"
+  },
+  "code": {
+    "oracle": {
+      "tag": "Firestorm_Release_7.2.5.81788",
+      "oracle": "4ac201fdc56127de27de34567286885f4e75d194",
+      "source_sha256": {
+        "indra/llrender/llshadermgr.cpp": "129cf6dd7b41a8de71e18d0be77886ea186798ccc58d456fd58229e3ccc89407",
+        "indra/newview/app_settings/shaders/class1/deferred/globalF.glsl": "dfc03734d858cda301919a8abb70ecd3f4646c6bd0e20611998a9c12cba13768",
+        "indra/newview/app_settings/shaders/class1/environment/srgbF.glsl": "f76a95c7c90182476bb50564c4d36f200f1eab88e6491f463ecdc2d0ce11fad8",
+        "indra/newview/app_settings/shaders/class1/deferred/deferredUtil.glsl": "aaa73a1743633b3278b2da371b68c17a0a642213c70dbd6398e87420ed14b712",
+        "indra/newview/app_settings/shaders/class1/deferred/gbufferUtil.glsl": "cda8c78e0f0a432252bbf8b5ba219db823e70234e7c7c5cb92623fd852aea610",
+        "indra/newview/app_settings/shaders/class3/deferred/pointLightF.glsl": "a49b14fa107bdae1a88f4921d6a21a0d09c05dd50517fff39013c0fee8b3bbab",
+        "indra/newview/app_settings/shaders/class3/deferred/spotLightF.glsl": "abc46a89c1038b7f4a664996dd4e8862420bbd927c79aaa7028e02390e19d226",
+        "indra/newview/app_settings/shaders/class3/deferred/multiPointLightF.glsl": "d9b4b100cc3e34390808aebaaf437eaaa86b1744af0b63085d4b6805c59d96bf",
+        "indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaMaskF.glsl": "8430b4d2df9117f9a1c27dc13456a4d6d6b9ec5cba9ba584d45bcef629552f6b",
+        "indra/newview/app_settings/shaders/class1/interface/uiV.glsl": "cd19b4abe04be0b93a238a4b4ebb6df726eb18f23cfd493c0138da760a3eb497",
+        "indra/newview/app_settings/shaders/class1/avatar/objectSkinV.glsl": "1f94ed74dd2e0c6ae87e773319a4de82d0db034937e74bcdd4cb1881c51437c5",
+        "indra/newview/app_settings/shaders/class1/interface/highlightV.glsl": "deb7d8b26820de49132a3b5d57de4ffa754d5da15b2593125d7b52bd9231b175",
+        "indra/newview/app_settings/shaders/class1/interface/uiF.glsl": "93cdfc8e6b3b604a1460912ead126ee1833365c2e8796b52089ec593f7df21fe"
+      },
+      "vertex_sha256": "1dbeaa191ccc708e266c421a6bac0eaba8530e8c1a10f8a96662d4d6ab41c7e5",
+      "scope": "Synthetic fullscreen triangle and eye-space centers. Original class3 fragments with class1 libraries and default emissive-enabled G-buffer definitions. Coalesced shared declarations. Excluded unused atmosphere and water tail.",
+      "subjects": {
+        "point": {
+          "path": "indra/newview/app_settings/shaders/class3/deferred/pointLightF.glsl",
+          "defines": {
+            "HAS_EMISSIVE": 1
+          },
+          "assembled_sha256": "4804f7770ac67f05da1f7c1cb602d6f0303e36bf9df915a9b22dbe0a7ff4748b"
+        },
+        "shadow": {
+          "path": "indra/newview/app_settings/shaders/class1/deferred/pbrShadowAlphaMaskF.glsl"
+        },
+        "ui": {
+          "vertex": "e4115e5d5b54755a5aee28e51f0b123d73c1a864e500fd31911df135af6e1f38",
+          "fragment": "4c505de2d430fec727291d0f7cacfe34465e17d80e76c8669023ac5c9fc9af0e"
+        },
+        "pick": {
+          "vertex": "c3368c79e4919106a8715f4c7e7e278fd04738171b2f6ddf248766ca8e172a3d",
+          "fragment": "cd6796375b9d15c9f2cb3c8bebd288b6516622717e5d0b448ad9c0a153c7b646"
+        }
+      }
+    },
+    "point": {
+      "slangc": "2026.17-25-gc7954ebd1",
+      "sources": {
+        "deferred.slang": "1bdb0b9893afd1ced9a934460e0cd1118d46c1a0ade146afe8361991bc6d8581",
+        "local_response.slang": "4ae4ffd641a3db04c7ec5155f3be8f091fd5d55cadb3e71a39c678a5dc67d002"
+      },
+      "glsl": "460 core",
+      "spirv": "1.5 / Vulkan 1.2 validation",
+      "set": 0,
+      "uniform_bytes": 736,
+      "vertex_translation": "first=0 procedural triangle uses gl_VertexID",
+      "fullscreen": {
+        "bindings": [],
+        "glsl_sha256": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+        "spirv_sha256": "cbbaa228abba9526a07740554563050a506e527880848d1c846fbeab04eb1492"
+      },
+      "deferred": {
+        "bindings": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "glsl_sha256": "a4270557069eaefed423a0d7e787fa6d9ac90d89606629f11b48ae556f45a482",
+        "spirv_sha256": "766ec94f2a3c21c87f510bb1db78643a8088eb67b81536fd6a9aac497b2b10c6"
+      }
+    },
+    "scene": {
+      "eyeVertex": {
+        "slots": [
+          7
+        ],
+        "glsl": "66436978095a5684d9418934c837c660d2dcce46af9b216ed226a31ad4e791e9",
+        "spirv": "a96860adc0b3e89834e4ea5479e04e22adaf0a3155f1167097a5cd6723445906"
+      },
+      "sunVertex": {
+        "slots": [
+          7
+        ],
+        "glsl": "e1c47dc9942cd7a6c58df6992a15c7635771e680b2b8b2b013d8303c9e902209",
+        "spirv": "78d02f470a5a1139777f78041790b64836caa3013fe1b0140fff54a8144bd250"
+      },
+      "shadow": {
+        "slots": [
+          0,
+          7
+        ],
+        "glsl": "561bae7c17bcb5b8eff1bebe98f45093cf3ec755d400dec982c8c41b923f31c3",
+        "spirv": "9250f4a1b355bf34593ba37552bbae5b01fa72e129f82289de378ae73b7c5205"
+      },
+      "geometry": {
+        "slots": [
+          0,
+          7
+        ],
+        "glsl": "033ff169ea8a1eee6cd524103f30a2f831fcf4e71824f043c5cf209794730fe2",
+        "spirv": "62b215bd9c0901d53076bdb6d20c3ccb1ca5234f9d22b228637983b7d1432771"
+      },
+      "glass": {
+        "slots": [
+          0,
+          7
+        ],
+        "glsl": "be205dd5da6f6bd73e44209ed766a24399a5d715f2c93dd44e665ae74b93f557",
+        "spirv": "4076d49eda039380669b404b4148bfb54bc9dcc2738979f07a94cbec0266e36f"
+      },
+      "illumination": {
+        "slots": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          7
+        ],
+        "glsl": "4d38f3242969664f024196192d71e83e80e6300a1f2df17e4798b597f7dc2309",
+        "spirv": "1ec276c1bf845ebc87cecc6ef277118795d90969621146720e0fb8332ffc5a9b"
+      },
+      "waterPass": {
+        "slots": [
+          0,
+          1,
+          2,
+          7
+        ],
+        "glsl": "ccff63f44c54c34707a9d9befd7d327cb7372308a42b968f658887592494d381",
+        "spirv": "9fa0713757c75c3d4f62aec2519b88e76112262158750dabee13de52c907c9a2"
+      },
+      "exposed": {
+        "slots": [
+          0,
+          1,
+          7
+        ],
+        "glsl": "485e92d156241924630f142e8a1594842a3694d80d88c3930336d3e0056d443c",
+        "spirv": "47cfb8b4731742c1978fb8f66a893b8d5aa1a5359c2c308c0b1910dd3ee45ac8"
+      },
+      "label": {
+        "slots": [
+          0,
+          7
+        ],
+        "glsl": "136c2557595ecbf5d2dcb6bbd93c8130d98c075b3dff98efb92cf584e86d7354",
+        "spirv": "65da01e3b27720c5be9dbf5c00bf66388521ea34529e7fd80b35774087525b47"
+      },
+      "present": {
+        "slots": [
+          0,
+          1,
+          2,
+          7
+        ],
+        "glsl": "1302b70e2557ea54fad0708c7900642eb9d56f8716f7bed2e3d5d1c8a9a31518",
+        "spirv": "eec977222f444f56c3cb7d92a724c9e86f10b76243ca39c3aa06dec371e73c59"
+      },
+      "inspectFaces": {
+        "slots": [
+          0,
+          1,
+          2,
+          7
+        ],
+        "glsl": "8117def2c1a509b81b7bca1be4e420f83de989c69300644c4a1238ca2ed53032",
+        "spirv": "54528481771cf79a22446fc00cc42f0a1b4df23f1b7315e132807c07a73e874b"
+      },
+      "adapter": "db8ca73a6346182c676e2cf3becc27e5a1c8c7a2dd2b1e1d1a64cb67a87edfd5"
+    }
+  },
+  "sources": {
+    "proof/scene_replay.py": "6177c63a1080f363a770bc4c8fe113276a944fdfe0443e1916a83e410ee1c1de",
+    "proof/scene_replay.cpp": "f8339923197f8afade67649b76150bddf9434143929e9417d186d3298cdb7ba7",
+    "proof/scene_replay.cmd": "ec0fcec1afd62cb10cf54146475801a80f6e585ffd028b0bf48ca0fc0d2b5d6f",
+    "shaders/scene_replay.slang": "af6dc1437f089496928af91db6b00e479b284b95b06a07589f27af68ebab1e6f",
+    "core/frame_plan.h": "f8215cacab4dfc771af66b6e1df23853d2fd312c889d703790abba2b4a56bb2c",
+    "core/presentation.h": "a709f138b63e626b1a28c295cfebf4a103e04d6a820e978028ad310506da4d9d",
+    "core/lamp_plan.h": "bf32f2ac7ebe597fdebfea9faf5773fdaed9684c210d9fa608e8410abe6a473c",
+    "core/view_family.h": "2ed4a846e8beb0f093953b0a35a2cd07230ec36f388c3493241f78d817c51733",
+    "core/resources.h": "2e8973ebde3952e7c6f339182c1401e577470aad5bbeaad577a41530734598d0",
+    "core/resource_plan.h": "f2883bfb69b4c4fe50e0e567e5012d7064000bdbc44bda5102a3e2ea26818e44",
+    "proof/view_family_test.cpp": "51afbb8dc0f0837d2ab32358f8719aeba2187f2d71e772cd1b8059a8c2c76216",
+    "proof/scene_lists_test.cpp": "ce5000e22cec09f2686dc9e033b8eb251ba349b47bcf5cb98fb7b8c599b4c75c",
+    "adapters/scene_extract.h": "1b343dcd0dfe626d565237495481ac36d93a6be08859858974539cc1890c8ca4",
+    "core/scene_lists.h": "dbd52c966686c5c5cb0323cb7f75e6e023a0d30bf26194fed673a2ac4a7ca6d7",
+    "gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "gl46/device.h": "c0f5f4ae6f36c0d8240905bca30dfbdc09348202b848951094cd11fc3a959313",
+    "gl46/raster.h": "c49139b6b9bf2df5a44470cd3958fdba99499f8a159894e73862878963f39bbd"
+  },
+  "depth": "Conventional GL NDC [-1,1], lower left, D32F less and clear 1. No point shadow.",
+  "scope": [
+    "Synthetic camera-relative scene with immutable indexed CPU draw lists.",
+    "Firestorm 7.2.5 point fragment uses the same scene G-buffer. PBR cutout uses the same sun vertices.",
+    "Firestorm object skin and highlight with PBR cutout supply independent IDs, UV and eye depth. An indexed Firestorm uiV/uiF quad supplies the clipped label.",
+    "Shadow lookup, blended glass, water, exposure, highlight border, hit priority and final colour use analytic checks. Full Firestorm frame and in-world testing are outside this fixture.",
+    "Separate retention control uses three D32F images and the same directional caster list. One edited face, an injected publication failure and full repair. Excluded from scene counters.",
+    "GPU timestamps bracket individual draws only on animation steps 1-8. Each diagnostic frame waits on readback. The sums exclude setup, clears, transfers and reference draws."
+  ],
+  "budgets": {
+    "point_abs": 1.52587890625e-05,
+    "point_relative": 0.0001220703125,
+    "uv": 1.52587890625e-05,
+    "depth": 4.76837158203125e-07,
+    "screen": 0.0001,
+    "sun_lookup_edge_exclusion_texels": 0.001,
+    "sun_lookup_depth_exclusion": 1e-05
+  },
+  "runs": {
+    "coherent": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 13952.0,
+            "p95": 15585.599999999999,
+            "max": 16448.0
+          },
+          "shadow": {
+            "median": 3568.0,
+            "p95": 3616.0,
+            "max": 3616.0
+          },
+          "point": {
+            "median": 3264.0,
+            "p95": 3328.0,
+            "max": 3328.0
+          },
+          "sunLight": {
+            "median": 3232.0,
+            "p95": 3422.4,
+            "max": 3456.0
+          },
+          "pre": {
+            "median": 2960.0,
+            "p95": 3008.0,
+            "max": 3008.0
+          },
+          "water": {
+            "median": 3104.0,
+            "p95": 3136.0,
+            "max": 3136.0
+          },
+          "post": {
+            "median": 3568.0,
+            "p95": 3668.8,
+            "max": 3680.0
+          },
+          "tone": {
+            "median": 2608.0,
+            "p95": 2676.8,
+            "max": 2688.0
+          },
+          "label": {
+            "median": 1696.0,
+            "p95": 1760.0,
+            "max": 1760.0
+          },
+          "display": {
+            "median": 3648.0,
+            "p95": 3668.8,
+            "max": 3680.0
+          }
+        },
+        "sum_draws": {
+          "median": 41440.0,
+          "p95": 42233.6,
+          "max": 42368.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    },
+    "flush": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 15312.0,
+            "p95": 15801.6,
+            "max": 15936.0
+          },
+          "shadow": {
+            "median": 3600.0,
+            "p95": 3761.6,
+            "max": 3840.0
+          },
+          "point": {
+            "median": 3264.0,
+            "p95": 3401.6,
+            "max": 3424.0
+          },
+          "sunLight": {
+            "median": 3152.0,
+            "p95": 3209.6,
+            "max": 3232.0
+          },
+          "pre": {
+            "median": 2912.0,
+            "p95": 2964.8,
+            "max": 2976.0
+          },
+          "water": {
+            "median": 3088.0,
+            "p95": 3156.8,
+            "max": 3168.0
+          },
+          "post": {
+            "median": 3568.0,
+            "p95": 3668.8,
+            "max": 3680.0
+          },
+          "tone": {
+            "median": 2608.0,
+            "p95": 2665.6,
+            "max": 2688.0
+          },
+          "label": {
+            "median": 1696.0,
+            "p95": 1769.6,
+            "max": 1792.0
+          },
+          "display": {
+            "median": 3632.0,
+            "p95": 3668.8,
+            "max": 3680.0
+          }
+        },
+        "sum_draws": {
+          "median": 42656.0,
+          "p95": 43092.8,
+          "max": 43104.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    }
+  },
+  "mapping_match": true,
+  "taps": [
+    "base",
+    "surface",
+    "normal",
+    "pick",
+    "z",
+    "sun",
+    "referenceZ",
+    "local",
+    "referenceLight",
+    "hdr",
+    "before",
+    "wet",
+    "after",
+    "tone",
+    "hud",
+    "screen",
+    "hit",
+    "referencePick",
+    "referenceDepth",
+    "referenceHud"
+  ],
+  "per_mapping": {
+    "frames": 21,
+    "hashes": {
+      "step0": "ad516cee02b028eb67461e4af4dd2c165c87fb7ada166c05a40aa5ff8d6d1ad0",
+      "step1": "fff319460adaff8b2265af59005dfb5b61708d614b6e2e9630ba232b85ebc4b1",
+      "step2": "c4c09febf4168e07408d17de865be4090cf50c29e25f91f1ed307d1ec550c49f",
+      "step3": "f6edb16bb32668f1dc3f67016ef0a9803c883596b2c39df7c7c7775e4c215f70",
+      "step4": "77e4bc514316b2d1fa91593ab2dc21b0ca5f3bffdc02047cb8fe950ad71fa500",
+      "step5": "be93e83be43d871899206b4d07f4862042fcd1afee266d4c8c511932afa1673d",
+      "step6": "73e305d78b19183cd50e17e391d5f0840ec52f77a091184496d1d4641635e081",
+      "step7": "fb33d5c547c924fd04fe5e80732f7d63deee28883ab268f7570f7af443c47a04",
+      "step8": "ef1527c4d54aad24d440d4d0d1b1d5c69c6ff965de0a995d91d045d2fd68899e",
+      "detach": "16684b4c319912e8080ef8fa6921a07fec1b2931f45fde1f6a1aa443aad8bf4c",
+      "noBlocker": "26d4cf9bcf04755f03dcf5bfd28a770e9150c8102a97c5e7ba494c331e08319d",
+      "reverse": "cab52e58c5aa2785d1da72edb07bf7c2217d3c1c55d6de3bce0f7408a662ce7f",
+      "noGlass": "f77c09ca46baea5ceec4675e8eaedd7cc20eb5ff95b4e83237de3206a136f9fd",
+      "unclip": "10791d7bbc5c187a4f428490fcd8dfe5b5c73d4e216a709dec71095ca58c0167",
+      "noMask": "8aa1b9a4e1c7092032b27444c9f4ffdc3ac80381de65ede66bb1967bc48c1dec",
+      "noSun": "9a0cf8277b9e4a770c6500359d72809f491ae1b1dc9be03fb9f1e3c3c64a5500",
+      "noWater": "73f1c1ff75c739d2a9e27cd1a761af60c5a33b65189e5b813495b3cfd2f51c65",
+      "submerged": "4662f74d3de601369c6dbad7dfc56a1eb476aeff9f3551a3c71b58c7c7837ece",
+      "noLamp": "4ae9411f706504f10be02c1e13bed9ffcc539540868c2ae971d5741af61dcae4",
+      "noSelect": "a6e4f79eddc54ca8cc2cdb0e652f9f5569facf64da27becd1dc580af32fda3d1",
+      "repeat": "ad516cee02b028eb67461e4af4dd2c165c87fb7ada166c05a40aa5ff8d6d1ad0"
+    },
+    "animation": [
+      {
+        "screen_error": 1.966466319114346e-06,
+        "stable_sun": 61261,
+        "glass_hidden": 2595,
+        "attachment": 257,
+        "submerged": 0,
+        "edge": 49,
+        "mask": 811,
+        "point_covered": 31363,
+        "shaded": 3752,
+        "tool_centroid_error_px": 0.3239835490784353,
+        "shadow_sha256": "34c71dcb7e95dd41b8969d1ddbd1b810a90838bbc32e0e65d1bbdb6de8dc561e",
+        "display_sha256": "c878c97322e5b45a69ba7729945eeec246c6c17d5b158e929f1319ec2d389715"
+      },
+      {
+        "screen_error": 2.572547694978944e-06,
+        "stable_sun": 61253,
+        "glass_hidden": 2667,
+        "attachment": 256,
+        "submerged": 0,
+        "edge": 50,
+        "mask": 823,
+        "point_covered": 31082,
+        "shaded": 3693,
+        "tool_centroid_error_px": 0.41579223902381035,
+        "shadow_sha256": "016183837baa37682c9756a755b47612effe37c89b3fb5aa7df51eb3cb96d139",
+        "display_sha256": "581bb92e35866a83d4ffc53131f6535c5e7ee4e156918e384746fbd011325a3c"
+      },
+      {
+        "screen_error": 3.219034810042487e-06,
+        "stable_sun": 61254,
+        "glass_hidden": 2717,
+        "attachment": 255,
+        "submerged": 0,
+        "edge": 50,
+        "mask": 839,
+        "point_covered": 30830,
+        "shaded": 3349,
+        "tool_centroid_error_px": 0.4743860318592666,
+        "shadow_sha256": "7ef0c23c5610ac2c9e4a18f88f96528b90bcd7e1538be839c4be0ca0996d8a5c",
+        "display_sha256": "949ceb8dc7d4f80b3580d7f0f8cf61d12ed167b91a33570be56cbf9fdabf677a"
+      },
+      {
+        "screen_error": 1.842865373524738e-06,
+        "stable_sun": 61266,
+        "glass_hidden": 2803,
+        "attachment": 258,
+        "submerged": 0,
+        "edge": 50,
+        "mask": 877,
+        "point_covered": 30570,
+        "shaded": 3218,
+        "tool_centroid_error_px": 0.4253949074047013,
+        "shadow_sha256": "a49b456bd73b35f4c943a0043a263fc69a233b34885aaf966f22a1ce51deedf6",
+        "display_sha256": "394cb194ebdecf9c051d4d42db000194a004bfd93bb1cffe8709f94db3810d41"
+      },
+      {
+        "screen_error": 1.780340886547993e-06,
+        "stable_sun": 61260,
+        "glass_hidden": 2927,
+        "attachment": 257,
+        "submerged": 0,
+        "edge": 50,
+        "mask": 848,
+        "point_covered": 30335,
+        "shaded": 3266,
+        "tool_centroid_error_px": 0.3660984036404047,
+        "shadow_sha256": "22b4194348daffacbb370bfa9b67f8ea2cc712f7da2b77fd073ee04b62d21dd3",
+        "display_sha256": "daeb236d5001004a674c5a638fcc53ae3d515a7fb94231dbdefad7434f6093ac"
+      },
+      {
+        "screen_error": 1.860281593768498e-06,
+        "stable_sun": 61262,
+        "glass_hidden": 3215,
+        "attachment": 258,
+        "submerged": 58,
+        "edge": 49,
+        "mask": 863,
+        "point_covered": 30124,
+        "shaded": 3331,
+        "tool_centroid_error_px": 0.46161412336938773,
+        "shadow_sha256": "4090dd2b88e593e1f9874ff8182159e738be5b620e006727f3877006cfd628a4",
+        "display_sha256": "5f3eeb6294fcaa653c684ef459013a472f25d3b8834218a961cb443f661de9fd"
+      },
+      {
+        "screen_error": 2.1192124168845083e-06,
+        "stable_sun": 61268,
+        "glass_hidden": 3538,
+        "attachment": 257,
+        "submerged": 208,
+        "edge": 49,
+        "mask": 919,
+        "point_covered": 30037,
+        "shaded": 3338,
+        "tool_centroid_error_px": 0.4374893478505965,
+        "shadow_sha256": "606c730833b3c76a1ae13fad04f522922c2866065e23f819295d82351074414e",
+        "display_sha256": "9a548ddf05609832423b1780c59e8804b738dec476b066ba37de232b1f0ee304"
+      },
+      {
+        "screen_error": 2.0804532872564785e-06,
+        "stable_sun": 61272,
+        "glass_hidden": 3868,
+        "attachment": 258,
+        "submerged": 258,
+        "edge": 50,
+        "mask": 922,
+        "point_covered": 29943,
+        "shaded": 3301,
+        "tool_centroid_error_px": 0.36692568089412475,
+        "shadow_sha256": "ca683c2458ab2994f815abaad366bcee4d094270a09401d6c1f20046d65f1635",
+        "display_sha256": "b1b6a2cef4062bd4fdc085f7d95c301f6f5e22b515cc186b4526cbb60c60c8d7"
+      },
+      {
+        "screen_error": 2.288894972224398e-06,
+        "stable_sun": 61272,
+        "glass_hidden": 4112,
+        "attachment": 259,
+        "submerged": 259,
+        "edge": 51,
+        "mask": 866,
+        "point_covered": 29784,
+        "shaded": 3265,
+        "tool_centroid_error_px": 0.281189280856274,
+        "shadow_sha256": "32bbd6b2a44d4c8947baaead421e9b536947f6b99e7bb8a038be9c565e961e90",
+        "display_sha256": "ee3799bc606938f6086f0a98893a34d584f81f2186f74d1bfab83babe33868d0"
+      }
+    ],
+    "control_pixel_changes": {
+      "detach": {
+        "pick": 257,
+        "sun": 141,
+        "before": 0,
+        "after": 247,
+        "screen": 335,
+        "hit": 257,
+        "shadow_receivers": 137
+      },
+      "noBlocker": {
+        "pick": 0,
+        "sun": 1001,
+        "before": 0,
+        "after": 0,
+        "screen": 563,
+        "hit": 0,
+        "shadow_receivers": 563
+      },
+      "reverse": {
+        "pick": 0,
+        "sun": 0,
+        "before": 1562,
+        "after": 5141,
+        "screen": 6703,
+        "hit": 0,
+        "shadow_receivers": 0
+      },
+      "noGlass": {
+        "pick": 0,
+        "sun": 0,
+        "before": 5392,
+        "after": 11095,
+        "screen": 15834,
+        "hit": 0,
+        "shadow_receivers": 0
+      },
+      "unclip": {
+        "pick": 0,
+        "sun": 0,
+        "before": 0,
+        "after": 0,
+        "screen": 1224,
+        "hit": 1224,
+        "shadow_receivers": 0
+      },
+      "noMask": {
+        "pick": 578,
+        "sun": 412,
+        "before": 0,
+        "after": 0,
+        "screen": 728,
+        "hit": 578,
+        "shadow_receivers": 223
+      },
+      "noSun": {
+        "pick": 0,
+        "sun": 0,
+        "before": 0,
+        "after": 0,
+        "screen": 3425,
+        "hit": 0,
+        "shadow_receivers": 3752
+      },
+      "noWater": {
+        "pick": 0,
+        "sun": 0,
+        "before": 0,
+        "after": 0,
+        "screen": 27023,
+        "hit": 0,
+        "shadow_receivers": 0
+      },
+      "submerged": {
+        "pick": 0,
+        "sun": 0,
+        "before": 11528,
+        "after": 11528,
+        "screen": 60770,
+        "hit": 0,
+        "shadow_receivers": 0
+      },
+      "noLamp": {
+        "pick": 0,
+        "sun": 0,
+        "before": 0,
+        "after": 0,
+        "screen": 31289,
+        "hit": 0,
+        "shadow_receivers": 0
+      },
+      "noSelect": {
+        "pick": 0,
+        "sun": 0,
+        "before": 0,
+        "after": 0,
+        "screen": 49,
+        "hit": 0,
+        "shadow_receivers": 0
+      },
+      "repeat": {
+        "pick": 0,
+        "sun": 0,
+        "before": 0,
+        "after": 0,
+        "screen": 0,
+        "hit": 0,
+        "shadow_receivers": 0
+      }
+    },
+    "oracle": {
+      "max_point": 9.059906005859375e-05,
+      "max_uv": 2.3283064365386963e-10,
+      "max_depth": 1.1920928955078125e-07,
+      "point_coverage_changes": 0,
+      "point_outside_budget": 0,
+      "part_id_changes": 0,
+      "hud_changes": 0,
+      "shadow_depth_changes": 0,
+      "display_samples": 1290240,
+      "shadow_samples": 5505024
+    },
+    "analytic": {
+      "stable_sun_samples": 1286500,
+      "max_screen_error": 3.219034810042487e-06
+    }
+  }
+}

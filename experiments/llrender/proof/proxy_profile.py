@@ -4,7 +4,8 @@
 Use zone_times > gpu.tsv and tracy-csvexport -u -f LABEL for the CPU labels
 in EXPORTS. Replace spaces by '-' and colons by '_' in LABEL.csv. Keep the
 whole 'proxy' prefix in proxy.csv. Use 'renderDeferredLighting -' for
-local-cpu.csv. A sibling world.tracy supplies the digest.
+local-cpu.csv. A sibling world.tracy supplies the digest. Optional proxy CPU
+children are reported only when observed in the accepted display segment.
 """
 import argparse
 from collections import Counter, defaultdict
@@ -25,6 +26,11 @@ LIGHT_CPUS = tuple('renderDeferredLighting - '+name for name in LAMP_GROUPS)
 CHILDREN = ('shadow simple','shadow alpha')
 INCLUSIVE = ('Render','renderGeomPostDeferred','reflection manager update','alpha stochastic accumulation')
 CPU = (PASS, LOCAL, GROUP, POSE, LAMP, *LIGHT_CPUS)
+PROXY_CPU = {
+    POSE: ('proxy wearer geometry','proxy crowd geometry','proxy range bounds','proxy geometry upload'),
+    LAMP: ('proxy state save','proxy face submit','proxy state restore'),
+}
+OPTIONAL = tuple(name for labels in PROXY_CPU.values() for name in labels)
 GPU = (SHADOW, GROUP, DRAW, LIGHT, GEOM, *CHILDREN, *LAMP_GROUPS, *INCLUSIVE)
 BUCKETS = ('fixed_local', 'dynamic_local', 'other_shadow', 'proxy', 'lighting_excluding_proxy',
            'deferred_geometry', 'remaining')
@@ -39,7 +45,7 @@ def read(folder):
         with path.open(encoding='utf-8-sig', newline='') as f:
             for row in csv.DictReader(f):
                 name = row['name']
-                if name not in ((POSE, LAMP) if label=='proxy' else LIGHT_CPUS if label=='local-cpu' else (label,)):
+                if name not in ((POSE, LAMP, *OPTIONAL) if label=='proxy' else LIGHT_CPUS if label=='local-cpu' else (label,)):
                     continue
                 if name==DISPLAY and thread is None:
                     thread = row['thread']
@@ -61,6 +67,9 @@ def read(folder):
         for k in keys:
             require(source[k], 'missing zone '+k)
             source[k].sort()
+    for k in OPTIONAL:
+        if k in cpu:
+            cpu[k].sort()
     return cpu, gpu
 
 
@@ -84,6 +93,17 @@ def classify(frame, c, g):
     row = Counter(frame=end-start, deferred_geometry=sum(y-x for _,_,x,y in g[GEOM]),
                   pose_upload=c[POSE][0][1]-c[POSE][0][0], lamp_calls=len(c[LAMP]),
                   lamp_submission=sum(b-a for a,b in c[LAMP]), proxy_calls=len(g[DRAW]))
+    for parent, labels in PROXY_CPU.items():
+        children = []
+        for label in labels:
+            for a,b in c.get(label,()):
+                if containing(c[parent],a,b) is None:
+                    return 'unpaired_proxy_cpu_child'
+                children.append((a,b))
+                row[label] += b-a
+                row[label+'_calls'] += 1
+        if not nonoverlap(sorted(children)):
+            return 'overlap_proxy_cpu_children'
     for a,b,x,y in g[DRAW]:
         if containing(c[LAMP],a,b) is None or containing(lights,x,y) is None:
             return 'unpaired_proxy'
@@ -137,7 +157,8 @@ def join(cpu,gpu):
     require(nonoverlap(displays) and nonoverlap(frames) and nonoverlap([r[2:] for r in frames]),
             'ambiguous frame boundaries')
     bad, accepted, rejected = {}, [], Counter()
-    c = {k:groups(displays,cpu[k],bad,'cpu') for k in CPU}
+    keys = (*CPU, *(k for k in OPTIONAL if cpu.get(k)))
+    c = {k:groups(displays,cpu[k],bad,'cpu') for k in keys}
     g = {k:groups(displays,gpu[k],bad,'gpu') for k in GPU}
     owners = [containing(frames,a,b) for a,b in displays]
     uses = Counter(owners)
@@ -147,7 +168,7 @@ def join(cpu,gpu):
         elif i in bad:
             rejected[bad[i]] += 1
         else:
-            row = classify(frames[j], {k:c[k][i] for k in CPU}, {k:g[k][i] for k in GPU})
+            row = classify(frames[j], {k:c[k][i] for k in keys}, {k:g[k][i] for k in GPU})
             if isinstance(row,str):
                 rejected[row] += 1
             else:
@@ -171,7 +192,7 @@ def fast_timer(spans):
 def segment(rows):
     if not rows:
         return dict(displays=0)
-    return dict(displays=len(rows),
+    result = dict(displays=len(rows),
                 calls={k:sum(r[k+'_calls'] for r in rows) for k in (*BUCKETS[:4],'lamp')},
                 gpu_ms={k:distribution([r[k] for r in rows]) for k in ('frame',*BUCKETS)},
                 cpu_ms={k:distribution([r[k] for r in rows]) for k in
@@ -179,6 +200,22 @@ def segment(rows):
                 nested_means_ms={key:distribution([r[key] for r in rows])['mean'] for key in
                     [*INCLUSIVE, *(k+' '+child for k in ('fixed_local','other_shadow') for child in CHILDREN),
                      *(k+suffix for k in LAMP_GROUPS for suffix in ('_cpu','_gpu','_proxy_cpu','_proxy_gpu'))]})
+    # Subtract exact nanoseconds before rounding. Include all accepted displays
+    # in the denominator, even when a particular child ran on only one of them.
+    for parent, key in ((POSE,'pose_upload'),(LAMP,'lamp_submission')):
+        calls = {label:sum(r[label+'_calls'] for r in rows) for label in PROXY_CPU[parent]}
+        calls = {label:n for label,n in calls.items() if n}
+        if not calls:
+            continue
+        total = sum(r[key] for r in rows)
+        children = {label:sum(r[label] for r in rows) for label in calls}
+        residual = total-sum(children.values())
+        require(residual>=0, 'proxy CPU accounting')
+        scale = len(rows)*NS
+        result.setdefault('proxy_cpu_breakdown',{})[parent] = dict(
+            parent_mean_ms=round(total/scale,5), residual_mean_ms=round(residual/scale,5),
+            child_mean_ms={label:round(t/scale,5) for label,t in children.items()}, child_calls=calls)
+    return result
 
 
 def analyse(folder):
@@ -187,13 +224,17 @@ def analyse(folder):
     require(rows,'no complete GPU frames')
     trace = folder/'world.tracy'
     ftm = cpu[FTM]
-    return dict(spdx='GPL-3.0-or-later',trace_sha256=digest(trace) if trace.exists() else None,
+    result = dict(spdx='GPL-3.0-or-later',trace_sha256=digest(trace) if trace.exists() else None,
                 ftm=fast_timer(ftm),ftm_first_10s=fast_timer([r for r in ftm if r[0]-ftm[0][0]<10000*NS]),
                 join=quality,observed=segment(rows),gpu_at_least_100_ms=segment([r for r in rows if r['frame']>=100*NS]),
                 scope=['Completed Fast Timer scopes are independent of GPU windows. The first ten seconds use start offsets from the first completed scope.',
                        'GPU categories partition each frame. Other shadow covers renderShadow without a local marker. Proxy excludes lighting lookup.',
                        'Elapsed GPU scopes can include submission gaps. CPU overlaps GPU. Calls count zones, not unique lamps or wearers.',
                        'Nested means are inclusive. Proxy work is already in its parent. Shadow split by local marker.'])
+    if 'proxy_cpu_breakdown' in result['observed']:
+        result['scope'].append('Proxy CPU children and residuals average over all accepted displays in each segment. '
+                               'Missing labels are omitted. Residual includes all parent time outside recorded children.')
+    return result
 
 
 def checks():
@@ -208,6 +249,32 @@ def checks():
     g['shadow alpha']=[(26,28,1022,1029)]
     valid,_ = join(c,g)
     require(len(valid)==1 and [valid[0][k] for k in BUCKETS]==[20,0,0,10,30,5,35],'category split')
+    require('proxy_cpu_breakdown' not in segment(valid),'invented proxy CPU measurements')
+    wearer,crowd,bounds,upload = PROXY_CPU[POSE]
+    save,submit,restore = PROXY_CPU[LAMP]
+    nested = {**c, wearer:[(41,43)], crowd:[(43,44),(45,47)], bounds:[(44,45)], upload:[(48,49)],
+              save:[(60,61)], submit:[(62,64),(64,67)], restore:[(68,69)]}
+    detailed,_ = join(nested,g)
+    require(len(detailed)==1, 'non-overlapping CPU children lost')
+    scaled = [Counter({k:v if k.endswith('_calls') else v*NS for k,v in row.items()})
+              for row in (detailed[0],valid[0])]
+    split = segment(scaled)['proxy_cpu_breakdown']
+    require(split[POSE]==dict(parent_mean_ms=10,residual_mean_ms=6.5,
+            child_mean_ms={wearer:1,crowd:1.5,bounds:.5,upload:.5},
+            child_calls={wearer:1,crowd:2,bounds:1,upload:1}) and
+            split[LAMP]['child_mean_ms'][submit]==2.5 and split[LAMP]['residual_mean_ms']==6.5,
+            'per-display child and residual means')
+    partial = segment(join({**c,wearer:[(40,50)]},g)[0])['proxy_cpu_breakdown']
+    require(set(partial)=={POSE} and set(partial[POSE]['child_mean_ms'])=={wearer},
+            'missing optional CPU labels measured')
+    for bad,reason in (({wearer:[(49,51)]},'unpaired_proxy_cpu_child'),
+                       ({wearer:[(60,65)]},'unpaired_proxy_cpu_child'),
+                       ({LAMP:[(60,70),(71,74)],submit:[(69,72)]},'unpaired_proxy_cpu_child'),
+                       ({save:[(61,65)],submit:[(64,68)]},'overlap_proxy_cpu_children'),
+                       ({crowd:[(41,44),(43,46)]},'overlap_proxy_cpu_children'),
+                       ({restore:[(69,96)]},'crossing_cpu')):
+        rejected,quality = join({**c,**bad},g)
+        require(not rejected and quality['rejected']=={reason:1}, 'invalid proxy CPU child accepted')
     for source,label,entry in ((c,LOCAL,(24,25)),(g,DRAW,(72,74,1073,1075)),
                                (g,GEOM,(42,44,1060,1080)),(c,LAMP,(88,99))):
         source[label].append(entry)

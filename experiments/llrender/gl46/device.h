@@ -58,9 +58,10 @@ inline GLbitfield barriers(const sync::Step& step)
 
 class Device final
 {
+    friend class RasterQueue;
     using Serial = std::uint64_t;
     using Ring = UploadRing<Api>;
-    enum class Type { texture, program, pack };
+    enum class Type { texture, program, pack, mesh };
     struct Allocation
     {
         Type type;
@@ -140,7 +141,7 @@ class Device final
         if (a.fbo) gl.DeleteFramebuffers(1,&a.fbo);
         if (a.type==Type::texture) glDeleteTextures(1,&a.name);
         if (a.type==Type::program) gl.DeleteProgram(a.name);
-        if (a.type==Type::pack) gl.DeleteBuffers(1,&a.name);
+        if (a.type==Type::pack || a.type==Type::mesh) gl.DeleteBuffers(1,&a.name);
     }
     void collect()
     {
@@ -232,6 +233,8 @@ public:
         catch (...) { if (!closed) release(); }
     }
     const Counters& counters() const { owner(); return stats; }
+    Serial identity() const { return epoch; }
+    Receipt nextReceipt() const { owner(); return {epoch,timeline.next()}; }
     Serial completed() const { owner(); return timeline.completed(); }
     void poll() { owner(); resetCheck(); timeline.poll(); collect(); }
     void wait(Receipt receipt)

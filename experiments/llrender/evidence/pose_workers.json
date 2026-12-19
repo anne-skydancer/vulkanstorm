@@ -1,0 +1,217 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "compiler": "g++ (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r8) 13.2.0",
+  "flags": [
+    "-std=c++20",
+    "-O3",
+    "-mavx2",
+    "-ffp-contract=off",
+    "-pthread",
+    "-static",
+    "-Wall",
+    "-Wextra",
+    "-Werror"
+  ],
+  "workers": 4,
+  "source_sha256": {
+    "pose_workers.py": "6157c59523947a07141da53229b6cac7b9a89a0178b7de05c4a7bfd70ff96183",
+    "pose_workers.cpp": "5b1b93fa6d777596e0885e9ba9cb2233643e694dd58b6f51cb17b226a3d3031e",
+    "llproxygeometry.h": "0f52e11d4285996519373b7f5ad65de2d1706dec8fd65434f5e53e4b6f55b07a",
+    "proxy_fitted_self.py": "37761dc69f23c03215d2b896fb1a3d75f3f7a54243659be0b2d115108fb0e974",
+    "proxy-fitted-self.json": "4c4b924a2c17d05e72e927b8855ec4ed6e9d3424938c15ba605eb087b808ca11",
+    "proxy_reduce.py": "424c276930a08edf55e01c2b4b54a64bd7ff87cc93ba5c06a76f45a6d9bc7f2e",
+    "proxy_reduce.cpp": "129e276d196563830fef36a5b47a8600e6491c927a19372e7c1aed177b5d90aa"
+  },
+  "poses": [
+    {
+      "tick": 12,
+      "vertices": 38680,
+      "triangles": 39282,
+      "parts": 451,
+      "matrices": 21866,
+      "bytes_if_copied": 3101344,
+      "wall": {
+        "serial": {
+          "p50_ms": 0.24175000000000002,
+          "p95_ms": 0.2561
+        },
+        "pool": {
+          "p50_ms": 0.09365000000000001,
+          "p95_ms": 0.12652999999999995,
+          "median_paired_saving_ms": 0.14915,
+          "faster_pairs": 48
+        },
+        "copy_and_pool": {
+          "p50_ms": 0.16595,
+          "p95_ms": 0.20291499999999996,
+          "median_paired_saving_ms": 0.0749,
+          "faster_pairs": 47
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "vertices": 40081,
+      "triangles": 40775,
+      "parts": 451,
+      "matrices": 21866,
+      "bytes_if_copied": 3162988,
+      "wall": {
+        "serial": {
+          "p50_ms": 0.24719999999999998,
+          "p95_ms": 0.262585
+        },
+        "pool": {
+          "p50_ms": 0.09515,
+          "p95_ms": 0.13769499999999996,
+          "median_paired_saving_ms": 0.15335,
+          "faster_pairs": 48
+        },
+        "copy_and_pool": {
+          "p50_ms": 0.17045,
+          "p95_ms": 0.18979000000000001,
+          "median_paired_saving_ms": 0.07865,
+          "faster_pairs": 47
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "vertices": 40081,
+      "triangles": 40775,
+      "parts": 451,
+      "matrices": 21866,
+      "bytes_if_copied": 3162988,
+      "wall": {
+        "serial": {
+          "p50_ms": 0.2476,
+          "p95_ms": 0.26035
+        },
+        "pool": {
+          "p50_ms": 0.0973,
+          "p95_ms": 0.10914,
+          "median_paired_saving_ms": 0.1524,
+          "faster_pairs": 48
+        },
+        "copy_and_pool": {
+          "p50_ms": 0.1722,
+          "p95_ms": 0.18895,
+          "median_paired_saving_ms": 0.07724999999999999,
+          "faster_pairs": 47
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "vertices": 40004,
+      "triangles": 40719,
+      "parts": 450,
+      "matrices": 21865,
+      "bytes_if_copied": 3159536,
+      "wall": {
+        "serial": {
+          "p50_ms": 0.2475,
+          "p95_ms": 0.263245
+        },
+        "pool": {
+          "p50_ms": 0.0974,
+          "p95_ms": 0.126985,
+          "median_paired_saving_ms": 0.15255,
+          "faster_pairs": 48
+        },
+        "copy_and_pool": {
+          "p50_ms": 0.17225000000000001,
+          "p95_ms": 0.191705,
+          "median_paired_saving_ms": 0.07725,
+          "faster_pairs": 47
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "vertices": 40081,
+      "triangles": 40775,
+      "parts": 451,
+      "matrices": 21866,
+      "bytes_if_copied": 3162988,
+      "wall": {
+        "serial": {
+          "p50_ms": 0.24785000000000001,
+          "p95_ms": 0.26204
+        },
+        "pool": {
+          "p50_ms": 0.09815,
+          "p95_ms": 0.13352,
+          "median_paired_saving_ms": 0.15250000000000002,
+          "faster_pairs": 48
+        },
+        "copy_and_pool": {
+          "p50_ms": 0.17270000000000002,
+          "p95_ms": 0.20149,
+          "median_paired_saving_ms": 0.0757,
+          "faster_pairs": 47
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "vertices": 38680,
+      "triangles": 39282,
+      "parts": 451,
+      "matrices": 21866,
+      "bytes_if_copied": 3101344,
+      "wall": {
+        "serial": {
+          "p50_ms": 0.241,
+          "p95_ms": 0.25084500000000004
+        },
+        "pool": {
+          "p50_ms": 0.095,
+          "p95_ms": 0.11169,
+          "median_paired_saving_ms": 0.1483,
+          "faster_pairs": 48
+        },
+        "copy_and_pool": {
+          "p50_ms": 0.16615,
+          "p95_ms": 0.18552,
+          "median_paired_saving_ms": 0.0757,
+          "faster_pairs": 47
+        }
+      }
+    }
+  ],
+  "vertices_in_cycle": 237607,
+  "pool_position_bit_mismatches": 0,
+  "rejected_bad_batches": 6,
+  "independent_float_components_different": 0,
+  "independent_max_abs_m": 0.0,
+  "warmup_cycles": 6,
+  "measured_cycles": 48,
+  "pairs_per_comparison": 288,
+  "wall": {
+    "serial": {
+      "p50_ms": 0.2463,
+      "p95_ms": 0.261295
+    },
+    "pool": {
+      "p50_ms": 0.09609999999999999,
+      "p95_ms": 0.13156,
+      "median_paired_saving_ms": 0.15055000000000002,
+      "faster_pairs": 288
+    },
+    "copy_and_pool": {
+      "p50_ms": 0.16975,
+      "p95_ms": 0.19501499999999994,
+      "median_paired_saving_ms": 0.07669999999999999,
+      "faster_pairs": 282
+    }
+  },
+  "scope": [
+    "Six loaded M1 poses of one recorded wearer. Warm reduced classic and nonzero-alpha attachment vertices. Same selection and approximation limits as proxy-fitted-self.json.",
+    "Native llproxy::skin on immutable packed binds and per-part palettes with rebased joint offsets. No live viewer pointers. All serial and worker outputs checked byte for byte every pass.",
+    "Independent room.skin double precision reference rounded to float32, tolerance one adjacent float per component. Bad last-worker joint rejects each test batch before timing.",
+    "Wall time covers one complete pose. Four persistent workers, disjoint contiguous vertex ranges, one dispatch and synchronous completion. Main thread waits. Order rotates each cycle.",
+    "Pool uses pinned inputs. Copy-and-pool also copies all bind and palette bytes once to preallocated storage on the caller. No overlap, deduplication or concurrent generations.",
+    "Excludes gathering, viewer traversal, reduction, palette creation, weight decoding, allocation, indices, GPU work, contention in a live viewer and thread startup. No crowd or frame-rate extrapolation."
+  ]
+}

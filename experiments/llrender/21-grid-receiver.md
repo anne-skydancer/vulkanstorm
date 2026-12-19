@@ -38,6 +38,8 @@ The fitted wearer changed from 42,803 triangles per update in early blocks to 36
 
 The [Tracy reader](proof/proxy_profile.py) and [aggregate](evidence/proxy-profile.json) use complete scopes. The independent 75 s trace contains 1,167 completed Fast Timer frames averaging 64.12 ms (15.60 FPS), median 57.03 ms and p95 114.39 ms. Only 106 met 40 ms. The first ten seconds by frame start averaged 82.13 ms (12.18 FPS). All 122 exceeded 40 ms. The prior detailed walk averaged 3.96 FPS on a different route and workload. No isolated speedup or frame rate for the new build follows from that comparison.
 
+The grid candidate has additional on-demand CPU scopes for wearer and crowd geometry, range bounds, geometry upload, state save and restore, and each face submission. Geometry includes attachment traversal, fitting and posing. Bounds follow each successful emission. The lamp remainder includes culling and publication. Keep the existing parent and GPU zones for cross-build analysis. The old trace has no child observations for this split. [Chapter 22](22-renderer.md) reports isolated pose and batch experiments.
+
 | Disjoint GPU time across 1,168 matched displays | Mean ms |
 |---|---:|
 | Fixed local shadows | 10.04 |

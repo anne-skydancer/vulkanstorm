@@ -23,11 +23,12 @@ namespace render::gl46
  X(BINDFRAMEBUFFER, BindFramebuffer) X(NAMEDFRAMEBUFFERTEXTURELAYER, NamedFramebufferTextureLayer) \
  X(CHECKNAMEDFRAMEBUFFERSTATUS, CheckNamedFramebufferStatus) X(NAMEDFRAMEBUFFERDRAWBUFFER, NamedFramebufferDrawBuffer) \
  X(NAMEDFRAMEBUFFERREADBUFFER, NamedFramebufferReadBuffer) X(CLIPCONTROL, ClipControl) \
+ X(NAMEDFRAMEBUFFERDRAWBUFFERS, NamedFramebufferDrawBuffers) \
  X(CREATEPROGRAM, CreateProgram) X(CREATESHADER, CreateShader) X(SHADERSOURCE, ShaderSource) \
  X(BINDATTRIBLOCATION, BindAttribLocation) X(GETUNIFORMLOCATION, GetUniformLocation) \
  X(GETUNIFORMIV, GetUniformiv) \
  X(BLENDEQUATION, BlendEquation) \
- X(PROGRAMUNIFORMMATRIX4FV, ProgramUniformMatrix4fv) \
+ X(PROGRAMUNIFORMMATRIX4FV, ProgramUniformMatrix4fv) X(PROGRAMUNIFORMMATRIX3X4FV, ProgramUniformMatrix3x4fv) \
  X(COMPILESHADER, CompileShader) X(GETSHADERIV, GetShaderiv) X(GETSHADERINFOLOG, GetShaderInfoLog) \
  X(ATTACHSHADER, AttachShader) X(LINKPROGRAM, LinkProgram) X(GETPROGRAMIV, GetProgramiv) \
  X(GETPROGRAMINFOLOG, GetProgramInfoLog) X(USEPROGRAM, UseProgram) X(DELETESHADER, DeleteShader) \

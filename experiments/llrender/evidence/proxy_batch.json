@@ -1,0 +1,379 @@
+{
+  "layout": {
+    "point": {
+      "lamps": 20,
+      "faces": 52,
+      "wearer_faces": 895,
+      "pixels": 15388672,
+      "support_pixels": 4694974
+    },
+    "wide": {
+      "lamps": 17,
+      "faces": 36,
+      "wearer_faces": 726,
+      "pixels": 10653696,
+      "support_pixels": 4575420
+    },
+    "narrow": {
+      "lamps": 9,
+      "faces": 9,
+      "wearer_faces": 97,
+      "pixels": 2663424,
+      "support_pixels": 834435
+    },
+    "all": {
+      "lamps": 46,
+      "faces": 97,
+      "wearer_faces": 1718,
+      "pixels": 28705792,
+      "support_pixels": 10104829
+    }
+  },
+  "triangles_per_crowd_wearer": 4872,
+  "local_triangles": 40775,
+  "renderer": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "version": "4.6.0 NVIDIA 621.47",
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256": {
+    "proxy_batch.py": "361e63e99d0b279588c59757e07eb63ac01abd2138ba2f629eee177d63e539a7",
+    "proxy_batch.cpp": "f4415b513c7ddbcaa7d641762fffa84384c3c10820517a17e7adfc0a904ff5c6",
+    "proxy_pass_test.cpp": "d32080e202854016301f1434db3a5d652bc020d012c00b7c6993cc4f61485536",
+    "proxy_crowd.py": "daabcc1836ab1a54748ff3c29aab5f6074caef8bf7568d0c4f748f1040f960d6",
+    "proxy_fitted_self.py": "37761dc69f23c03215d2b896fb1a3d75f3f7a54243659be0b2d115108fb0e974",
+    "crowd_raster.py": "f6e7b7c76720422a09723b0a7c97c0a2b4ed127bdfeb8c7d7e83d263d03af3df",
+    "proxy_caster.inl": "3c211f7b35452db0a712e9a59416373370ae2804a14c693bf160432ceb06a1dc",
+    "llproxypass.h": "2f55ebb255dda9055ffd0eab3dee29674143f4414a9111676b032d71c53ed21e",
+    "llcompositegpu.h": "57526cc16720bed25a25abaf038c86a9d94084bd6c0da7fb72b537a92f7365ee",
+    "llproxygeometry.h": "0f52e11d4285996519373b7f5ad65de2d1706dec8fd65434f5e53e4b6f55b07a",
+    "llproxyfit.h": "c5d6a1d823ee59c4552f349671edcd700ce7c0a129ed1411ef905c52ef9d753a",
+    "llproxyclassic.h": "8a945a2bb2a15885313d12bc3d6225ba6de4cbcdc7823a51bc1b9a16e72f5a6a"
+  },
+  "measurements": [
+    {
+      "work": {
+        "requested": 8,
+        "lights": 8,
+        "faces": 19,
+        "own_faces": 8,
+        "triangles": 2143456,
+        "pixels": 1134692,
+        "covered": 295532,
+        "partial": 45522,
+        "stride": 256
+      },
+      "runs": 48,
+      "results": {
+        "direct": {
+          "cpu_total_ms": {
+            "p05": 0.159235,
+            "median": 0.16175,
+            "p95": 0.168715
+          },
+          "gpu_loop_ms": {
+            "p05": 0.422478,
+            "median": 0.426624,
+            "p95": 0.436506
+          },
+          "ubo_uploads": 19,
+          "ubo_bytes": 1216,
+          "extra_output_bytes": 0
+        },
+        "one_upload": {
+          "cpu_prepare_ms": {
+            "p05": 0.0085,
+            "median": 0.0086,
+            "p95": 0.012735
+          },
+          "cpu_dispatch_ms": {
+            "p05": 0.14477,
+            "median": 0.1505,
+            "p95": 0.224145
+          },
+          "cpu_total_ms": {
+            "p05": 0.15337,
+            "median": 0.15915,
+            "p95": 0.233165
+          },
+          "gpu_loop_ms": {
+            "p05": 0.423952,
+            "median": 0.428512,
+            "p95": 0.606258
+          },
+          "ubo_uploads": 1,
+          "ubo_bytes": 4864,
+          "extra_output_bytes": 0,
+          "cpu_paired_saved_ms": {
+            "p05": -0.07129,
+            "median": 0.0021,
+            "p95": 0.010245
+          },
+          "cpu_faster_pairs": 37,
+          "gpu_paired_saved_ms": {
+            "p05": -0.119646,
+            "median": -0.001536,
+            "p95": 0.006939
+          },
+          "gpu_faster_pairs": 17
+        },
+        "group6": {
+          "cpu_prepare_ms": {
+            "p05": 0.0085,
+            "median": 0.0086,
+            "p95": 0.01113
+          },
+          "cpu_dispatch_ms": {
+            "p05": 0.131705,
+            "median": 0.1363,
+            "p95": 0.212075
+          },
+          "cpu_total_ms": {
+            "p05": 0.140305,
+            "median": 0.145,
+            "p95": 0.22099
+          },
+          "gpu_loop_ms": {
+            "p05": 0.422638,
+            "median": 0.4252,
+            "p95": 0.48169
+          },
+          "ubo_uploads": 1,
+          "ubo_bytes": 4864,
+          "extra_output_bytes": 35512320,
+          "cpu_paired_saved_ms": {
+            "p05": -0.05957,
+            "median": 0.01705,
+            "p95": 0.0224
+          },
+          "cpu_faster_pairs": 42,
+          "gpu_paired_saved_ms": {
+            "p05": -0.054085,
+            "median": 0.000272,
+            "p95": 0.011406
+          },
+          "gpu_faster_pairs": 25
+        }
+      }
+    },
+    {
+      "work": {
+        "requested": 46,
+        "lights": 46,
+        "faces": 97,
+        "own_faces": 31,
+        "triangles": 9590273,
+        "pixels": 9261102,
+        "covered": 2554056,
+        "partial": 209891,
+        "stride": 256
+      },
+      "runs": 48,
+      "results": {
+        "direct": {
+          "cpu_total_ms": {
+            "p05": 0.82714,
+            "median": 0.84235,
+            "p95": 1.097495
+          },
+          "gpu_loop_ms": {
+            "p05": 2.291905,
+            "median": 2.305425,
+            "p95": 2.573282
+          },
+          "ubo_uploads": 97,
+          "ubo_bytes": 6208,
+          "extra_output_bytes": 0
+        },
+        "one_upload": {
+          "cpu_prepare_ms": {
+            "p05": 0.0459,
+            "median": 0.0502,
+            "p95": 0.066095
+          },
+          "cpu_dispatch_ms": {
+            "p05": 0.754145,
+            "median": 0.77185,
+            "p95": 0.83872
+          },
+          "cpu_total_ms": {
+            "p05": 0.802145,
+            "median": 0.8236,
+            "p95": 0.898325
+          },
+          "gpu_loop_ms": {
+            "p05": 2.291042,
+            "median": 2.30619,
+            "p95": 2.610337
+          },
+          "ubo_uploads": 1,
+          "ubo_bytes": 24832,
+          "extra_output_bytes": 0,
+          "cpu_paired_saved_ms": {
+            "p05": -0.065255,
+            "median": 0.0318,
+            "p95": 0.264885
+          },
+          "cpu_faster_pairs": 40,
+          "gpu_paired_saved_ms": {
+            "p05": -0.25279,
+            "median": 0.00106,
+            "p95": 0.266174
+          },
+          "gpu_faster_pairs": 25
+        },
+        "group6": {
+          "cpu_prepare_ms": {
+            "p05": 0.0462,
+            "median": 0.05005,
+            "p95": 0.082075
+          },
+          "cpu_dispatch_ms": {
+            "p05": 0.673995,
+            "median": 0.686,
+            "p95": 0.835205
+          },
+          "cpu_total_ms": {
+            "p05": 0.72218,
+            "median": 0.7369,
+            "p95": 0.946645
+          },
+          "gpu_loop_ms": {
+            "p05": 2.274728,
+            "median": 2.288575,
+            "p95": 2.546232
+          },
+          "ubo_uploads": 1,
+          "ubo_bytes": 24832,
+          "extra_output_bytes": 35512320,
+          "cpu_paired_saved_ms": {
+            "p05": -0.109465,
+            "median": 0.1064,
+            "p95": 0.36098
+          },
+          "cpu_faster_pairs": 42,
+          "gpu_paired_saved_ms": {
+            "p05": -0.214696,
+            "median": 0.020225,
+            "p95": 0.264549
+          },
+          "gpu_faster_pairs": 39
+        }
+      }
+    },
+    {
+      "work": {
+        "requested": 92,
+        "lights": 89,
+        "faces": 191,
+        "own_faces": 61,
+        "triangles": 19013099,
+        "pixels": 18376368,
+        "covered": 4987882,
+        "partial": 416099,
+        "stride": 256
+      },
+      "runs": 48,
+      "results": {
+        "direct": {
+          "cpu_total_ms": {
+            "p05": 1.62666,
+            "median": 1.6606,
+            "p95": 1.899685
+          },
+          "gpu_loop_ms": {
+            "p05": 4.567985,
+            "median": 4.581615,
+            "p95": 5.378169
+          },
+          "ubo_uploads": 191,
+          "ubo_bytes": 12224,
+          "extra_output_bytes": 0
+        },
+        "one_upload": {
+          "cpu_prepare_ms": {
+            "p05": 0.096405,
+            "median": 0.1086,
+            "p95": 0.12473
+          },
+          "cpu_dispatch_ms": {
+            "p05": 1.485315,
+            "median": 1.51625,
+            "p95": 1.827115
+          },
+          "cpu_total_ms": {
+            "p05": 1.588675,
+            "median": 1.6288,
+            "p95": 1.932545
+          },
+          "gpu_loop_ms": {
+            "p05": 4.567986,
+            "median": 4.74117,
+            "p95": 5.332574
+          },
+          "ubo_uploads": 1,
+          "ubo_bytes": 48896,
+          "extra_output_bytes": 0,
+          "cpu_paired_saved_ms": {
+            "p05": -0.225695,
+            "median": 0.0302,
+            "p95": 0.267395
+          },
+          "cpu_faster_pairs": 28,
+          "gpu_paired_saved_ms": {
+            "p05": -0.753022,
+            "median": -0.0119,
+            "p95": 0.767242
+          },
+          "gpu_faster_pairs": 21
+        },
+        "group6": {
+          "cpu_prepare_ms": {
+            "p05": 0.096055,
+            "median": 0.106,
+            "p95": 0.12653
+          },
+          "cpu_dispatch_ms": {
+            "p05": 1.32017,
+            "median": 1.3542,
+            "p95": 1.735205
+          },
+          "cpu_total_ms": {
+            "p05": 1.42565,
+            "median": 1.4623,
+            "p95": 1.86081
+          },
+          "gpu_loop_ms": {
+            "p05": 4.537366,
+            "median": 4.55088,
+            "p95": 5.33849
+          },
+          "ubo_uploads": 1,
+          "ubo_bytes": 48896,
+          "extra_output_bytes": 35512320,
+          "cpu_paired_saved_ms": {
+            "p05": -0.172095,
+            "median": 0.20925,
+            "p95": 0.290475
+          },
+          "cpu_faster_pairs": 43,
+          "gpu_paired_saved_ms": {
+            "p05": -0.630603,
+            "median": 0.029265,
+            "p95": 0.799735
+          },
+          "gpu_faster_pairs": 33
+        }
+      }
+    }
+  ],
+  "checks": [
+    "Direct llproxypass.h vs both alternatives before every timing workload.",
+    "Exact equality of every resolved R32UI pixel including empty votes and padding, six published bounds, visibility distance, workload counters and state restoration.",
+    "Blank mask, stale frame and hostile GL state. Six warmups and 48 paired triplets cycling the six possible orders. GPU query reads outside each timed triplet."
+  ],
+  "scope": [
+    "Six recorded poses reused on the 60-person proxy-crowd grid with one fitted wearer. Eight-lamp prefix, 46 original lamp sets, then a stress case adding a translated copy (+0.17, -0.09, +0.11 metres) with fixed face bases.",
+    "Resident proxy geometry and identical generated graphics shaders. One-upload batches aligned 64-byte per-face constants with one scoped GL restore per lamp. Group6 additionally uses six independent outputs to share one state restore across up to six lamps in order.",
+    "CPU total includes selection, face constants, submission, reset and publication. Separate CPU preparation for alternatives includes range selection and UBO packing. Dispatch includes upload, draws and publication. GPU elapsed includes submission gaps.",
+    "Dummy consumer. Excludes real world rendering, light fragments, posing, scratch allocation, geometry upload, correctness readbacks and viewer frame times. Results are per lamp loop."
+  ]
+}

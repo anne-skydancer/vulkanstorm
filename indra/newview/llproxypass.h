@@ -290,7 +290,17 @@ struct Pass
         {
             if (own!=c.own) continue;
             const size_t first=model.positions.size(),base=model.indices.size();
-            if (!model.append(*c.avatar)) continue;
+            if (own)
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy wearer geometry");
+                if (!model.append(*c.avatar)) continue;
+            }
+            else
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy crowd geometry");
+                if (!model.append(*c.avatar)) continue;
+            }
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy range bounds");
             Point lo=model.positions[first],hi=lo;
             for (size_t j=first+1;j<model.positions.size();j++)
             for (int k=0;k<3;k++)
@@ -308,7 +318,11 @@ struct Pass
             range.offset=reinterpret_cast<const void*>(base*sizeof(Index));
             range.own=own;
         }
-        if (!ranges.empty()) gpu.upload(model.positions,model.indices);
+        if (!ranges.empty())
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy geometry upload");
+            gpu.upload(model.positions,model.indices);
+        }
         const auto& s=model.stats;
         meter.bodies+=s.bodies; meter.parts+=s.parts; meter.shells+=s.fallbacks;
         meter.skipped+=s.skipped; meter.deferred+=s.deferred;
@@ -350,15 +364,23 @@ struct Pass
                 meter.own+=obj.own;
             }
             if (counts.empty()) continue;
-            if (!state) state.emplace();
+            if (!state)
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy state save");
+                state.emplace();
+            }
             ++meter.faces;
             const auto inner=rect.padded(3);
             std::copy(inner.begin(),inner.end(),bounds.begin()+4*i);
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy face submit");
             LL_PROFILE_GPU_ZONE("proxy depth and coverage");
             meter.pixels+=gpu.draw(view,i,rect,GLsizei(counts.size()),counts.data(),offsets.data());
         }
         if (!state) return;
-        state.reset();
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy state restore");
+            state.reset();
+        }
         bind();
         ++meter.lights;
         glProgramUniform4iv(program,glGetUniformLocation(program,"proxyBounds[0]"),6,bounds.data());

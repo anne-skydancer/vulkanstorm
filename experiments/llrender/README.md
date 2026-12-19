@@ -2,7 +2,11 @@
 
 # Vulkanstorm renderer redesign
 
-The [current shadow experiment](20-proxy-lamps.md) separates visible meshes from Stochastic lamp casters. It includes a fitted local wearer, simplified crowd attachments, full-avatar receiver comparisons, a native GL crowd benchmark and a separate Legacy startup control. The direct-launch proxy viewer still needs in-world qualification.
+The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 880 paths and 209 observed program loads to the 31 integration checks that remain open. The standalone renderer has yet to take over viewer presentation.
+
+The [current viewer candidate](21-grid-receiver.md) runs directly as **`vulkanstorm-grid.exe`**. It preserves the projector depth grid through growth, corrects the opaque receiver at grazing angles and stabilizes fitted attachments. It still needs an in-world test.
+
+The [previous proxy viewer](20-proxy-lamps.md) separated visible meshes from Stochastic lamp casters. It includes a fitted local wearer, simplified crowd attachments, full-avatar receiver comparisons, a native GL crowd benchmark and a separate Legacy startup control. Its [live profile](evidence/proxy-profile.json) averaged 15.60 FPS.
 
 The [previous demand experiment](19-shadow-demand.md) prepared only requested composite casters, filtered detailed geometry against light reach and checked repeated movement notices before redrawing fixed pages. Its [live profile](evidence/demand-session.json) failed the frame budget at 3.96 FPS. The simplified floor pass left the detailed submission cost in place.
 
@@ -85,7 +89,7 @@ The [floor wedge](08-observations.md) reproduced with isolated Firestorm vertex 
 
 The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim more often in steeper views. It motivated a [separate GPU experiment](evidence/receiver.json). At a synthetic opening edge, camera reconstruction could change visibility by one third despite unchanged shadow depth. Fractional weighting reduced that variation to 0.0000051 with all fine pages resident.
 
-**Scope of the result.** The GPU proofs run independently. The viewer has an opt-in recorder and still renders with its existing path. The original twelve world samples and three later [packet series](evidence/page-replay.json) have been replayed. The recordings come from different sessions. In-world confirmation of the floor correction, the rim and shadow-outline diagnoses, matched image parity, production shader coverage, crowded-room frame times, other drivers, shared-context shutdown and real-world shadow quality remain open.
+**Scope of the first experiment.** The standalone GPU proofs run independently. The original twelve world samples and three later [packet series](evidence/page-replay.json) come from different sessions. The viewer experiments change individual paths inside the existing renderer. Full frame parity, production shader coverage, the crowded-room budget, other drivers, shared-context shutdown and real-world shadow quality remain open.
 
 ## Evidence map
 
