@@ -1,0 +1,24 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Reuse the configured viewer's object cache. Keep link output and
+       both inherited shader-copy hooks inside the separate M5 stage. -->
+  <Import Project="$(MSBuildThisFileDirectory)resident.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <OutDir>$(MSBuildProjectDirectory)\M5\$(Configuration)\</OutDir>
+    <TargetName>vulkanstorm-m5</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Link>
+      <ProgramDataBaseFile>$(OutDir)$(TargetName).pdb</ProgramDataBaseFile>
+      <ImportLibrary>$(OutDir)$(TargetName).lib</ImportLibrary>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <Target Name="CheckM5Stage" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Error Condition="'$(OutDir)'!='$(MSBuildProjectDirectory)\M5\RelWithDebInfo\' Or '$(TargetName)'!='vulkanstorm-m5' Or '$(Platform)'!='x64'"
+           Text="M5 requires its isolated x64 RelWithDebInfo output directory." />
+    <Error Condition="'$(BuildProjectReferences)'!='false'"
+           Text="Do not invoke the shared viewer staging targets from M5." />
+  </Target>
+</Project>

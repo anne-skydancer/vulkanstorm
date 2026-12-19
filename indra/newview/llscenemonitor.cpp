@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llrendertarget.h"
+#include "llwindowframebuffer.h"
 #include "llscenemonitor.h"
 #include "llviewerwindow.h"
 #include "llviewerdisplay.h"
@@ -314,12 +315,10 @@ void LLSceneMonitor::capture()
         U32 old_FBO = LLRenderTarget::sCurFBO;
 
         gGL.getTexUnit(0)->bind(&cur_target);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0); //point to the main frame buffer.
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, llrender::windowFramebuffer);
 
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, cur_target.getWidth(), cur_target.getHeight()); //copy the content
 
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         glBindFramebuffer(GL_FRAMEBUFFER, old_FBO);
 
         mDiffState = NEED_DIFF;

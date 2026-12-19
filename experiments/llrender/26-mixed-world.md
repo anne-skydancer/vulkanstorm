@@ -56,10 +56,10 @@ For the timed sequence, translate the final pose through the room, warm up for 1
 
 | Input and mapping | CPU median, direct → shared (ms) | GPU median, direct → shared (ms) | GPU p95, direct → shared (ms) |
 |---|---:|---:|---:|
-| Public, coherent | 0.644 → 0.477 | 0.345 → 0.152 | 0.489 → 0.154 |
-| Public, explicit flush | 0.624 → 0.453 | 0.340 → 0.152 | 0.412 → 0.154 |
-| Recorded, coherent | 1.064 → 0.867 | 0.429 → 0.227 | 0.446 → 0.229 |
-| Recorded, explicit flush | 1.005 → 0.872 | 0.426 → 0.227 | 0.451 → 0.229 |
+| Public, coherent | 0.597 → 0.414 | 0.338 → 0.152 | 0.395 → 0.154 |
+| Public, explicit flush | 0.587 → 0.419 | 0.339 → 0.152 | 0.392 → 0.155 |
+| Recorded, coherent | 1.063 → 0.884 | 0.428 → 0.236 | 0.528 → 0.239 |
+| Recorded, explicit flush | 1.074 → 0.835 | 0.430 → 0.228 | 0.481 → 0.230 |
 
 These are single-host observations on an RTX 5070 Ti, NVIDIA 621.47. The timed interval excludes recording import, simplification, source animation, mesh replacement, presentation and crowd traversal. Both routes use the [glass range check](27-lamp-batches.md). These timings compare shadow scheduling and do not isolate the cost of that check. There is no viewer FPS estimate.
 

@@ -26,6 +26,7 @@
 
 
 #include "llviewerprecompiledheaders.h"
+#include "render_extract/m5_display.h"
 
 #include <boost/lexical_cast.hpp>
 
@@ -440,7 +441,7 @@ bool gridReceiver()
 {
     if (!llproxy::enabled()) return false;
     const auto& file=gDirUtilp->getExecutableFilename();
-    return file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe";
+    return file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe" || render_extract::m5::selected();
 }
 
 // Specialise a private shader object. The shared util and on-disk files

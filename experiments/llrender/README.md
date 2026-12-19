@@ -2,6 +2,8 @@
 
 # Vulkanstorm renderer redesign
 
+The [first M5 viewer](30-viewer-device.md) runs directly as **`vulkanstorm-m5.exe`** in a separate runtime. It presents through the GL 4.6 device and connects the live render lists to the new scene and alpha planners. Existing passes still produce the visible world. The [signed-out checks](evidence/m5-viewer.json) cover startup, resize, both shadow modes and shutdown. World submission still needs a signed-in run.
+
 The [transparency workload study](29-alpha-work.md) tests six full wearer poses and dense layers. It skips whole draws only with a current proof of zero contribution. The offline matte case benefits and reflective glass stays intact. The approved viewer remains unchanged.
 
 The [stochastic transparency comparison](28-stochastic.md) submits the three ordered stages through the same indirect list. It measures the effect of skipping fully hidden faces and isolates variation in multisample half-float blending. The tests use synthetic materials and leave the viewer unchanged.
@@ -12,9 +14,9 @@ The [mixed world replay](26-mixed-world.md) draws both material families, a deta
 
 The [M4 world submission tests](25-world.md) connect the replacement scene lists, material selection, streamed image versions, lamp scheduling and fixed shadow history. The indexed GL replay compares direct and indirect work against the original moving scene. The Firestorm material controls use Slang compiled to GLSL 460. Everything in this step runs offline.
 
-The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 881 paths and 209 observed program loads to the 31 integration checks that remain open. The standalone renderer has yet to take over viewer presentation.
+The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 889 paths and 209 observed program loads to the 31 integration checks that remain open.
 
-The [current viewer candidate](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. The owner accepted its visual quality at Monarch’s as the baseline for further redesign. It removes the redundant copy of virtual depth and tint pages. The [live profile](evidence/resident-profile.json) averaged 15.92 FPS with the main sun lighting pass back below 1 ms on average. A later interval reached 27.8–30.2 FPS. The moving frame budget remains open.
+The [accepted viewer](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. The owner accepted its visual quality at Monarch’s as the baseline for further redesign. It removes the redundant copy of virtual depth and tint pages. The [live profile](evidence/resident-profile.json) averaged 15.92 FPS with the main sun lighting pass back below 1 ms on average. A later interval reached 27.8–30.2 FPS. The moving frame budget remains open.
 
 The [grid control](21-grid-receiver.md) preserves the projector depth grid through growth, adjusts the opaque receiver at grazing angles and stabilizes fitted attachments. Its [live profile](evidence/grid-profile.json) failed the frame budget at 1.63 FPS. The main-view sun lighting pass alone took 457 ms per display.
 

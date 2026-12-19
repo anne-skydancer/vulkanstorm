@@ -28,6 +28,8 @@
 
 #include "lldrawpoolalpha.h"
 #include "render_extract/recorder.h"
+#include "render_extract/m5_display.h"
+#include "render_extract/m5_alpha.h"
 #include "llstochasticlayerrank.h" // <Vulkanstorm/>
 
 #include "llglheaders.h"
@@ -255,11 +257,13 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     if (use_stochastic)
     {
         // the GLTF scene's blended assets are drawn inside the passes (forwardRender)
+        if (render_extract::m5::active()) render_extract::m5_alpha::begin();
         stochastic_drawn = renderStochastic();
         if (stochastic_drawn)
         {
             renderOITResidual();
         }
+        if (render_extract::m5::active()) render_extract::m5_alpha::finish(stochastic_drawn);
     }
     else
     {
@@ -1309,6 +1313,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     render_extract::wholeDraw(measure, [&] {
                         params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
                     });
+                    if ((stochastic_pass || oit_phase == ALPHA_OIT_RESIDUAL) && render_extract::m5::active())
+                        render_extract::m5_alpha::draw(oit_phase, rigged, is_particle_or_hud_particle, params);
                     stop_glerror();
 
                     if (reset_minimum_alpha)

@@ -824,6 +824,9 @@ set(viewer_SOURCE_FILES
     llviewercontrollistener.cpp
     llviewerdisplay.cpp
     render_extract/recorder.cpp
+    render_extract/m5_display.cpp
+    render_extract/m5_world.cpp
+    render_extract/m5_alpha.cpp
     llviewerdisplayname.cpp
     llviewerfloaterreg.cpp
     llviewerfoldertype.cpp
@@ -1720,6 +1723,9 @@ set(viewer_HEADER_FILES
     llviewercontrollistener.h
     llviewerdisplay.h
     render_extract/recorder.h
+    render_extract/m5_display.h
+    render_extract/m5_world.h
+    render_extract/m5_alpha.h
     render_extract/scene.h
     llviewerdisplayname.h
     llviewerfloaterreg.h

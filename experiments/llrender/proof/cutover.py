@@ -184,6 +184,12 @@ def shader_boundary(path):
 def explicit(path):
     if path.startswith((SLANG, GLSL)):
         return shader_boundary(path)
+    if path == LIB + 'llwindowframebuffer.h':
+        return 'Surface'
+    if path.startswith('indra/newview/render_extract/m5_'):
+        return {'m5_display': 'Device', 'm5_world': 'Geometry', 'm5_alpha': 'Alpha'}[Path(path).stem]
+    if path == GENERATED + 'window_geometry.inl':
+        return 'Shader'
     if path.startswith(GENERATED) or '/render_extract/' in path:
         return 'Recorder'
     if path in {LIB + 'CMakeLists.txt', 'indra/newview/CMakeLists.txt', 'indra/newview/viewer_manifest.py'}:
@@ -264,8 +270,14 @@ def classify(path, data, oracle, delta):
                       ('transfer', 'Upload')]:
         if name in groups:
             secondary.add(key)
-    if path.startswith(GENERATED):
+    if path == GENERATED + 'window_geometry.inl':
+        secondary.update(['Device', 'Geometry'])
+    elif path.startswith(GENERATED):
         secondary.update(['Shader', 'LampExtension'])
+    if path.startswith('indra/newview/render_extract/m5_world.'):
+        secondary.update(['Light', 'Avatar', 'SurfaceMaterial', 'Image'])
+    if path.startswith('indra/newview/render_extract/m5_display.'):
+        secondary.update(['Frame', 'Surface', 'Targets'])
     if path.startswith((GLSL, SLANG)) or path == 'indra/newview/viewer_manifest.py':
         secondary.add('Shader')
     if boundary == 'LampExtension':

@@ -65,13 +65,16 @@
 #include "render_extract/avatar_session.h"
 #include "llcompositepass.h"
 #include "llproxypass.h"
+#include "llwindowframebuffer.h"
+#include "render_extract/m5_display.h"
 
 bool llproxy::enabled()
 {
 #if LL_WINDOWS
     if (!on_main_thread() || gGLManager.mGLVersion<4.59f || !gDirUtilp) return false;
     const auto& file = gDirUtilp->getExecutableFilename();
-    return file=="vulkanstorm-proxy.exe" || file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe";
+    return file=="vulkanstorm-proxy.exe" || file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe" ||
+           render_extract::m5::selected();
 #else
     return false;
 #endif
@@ -551,8 +554,8 @@ void LLProjectorShadows::freeAtlases()
         {
             if (LLRenderTarget::sCurFBO == *fbo)
             {
-                glBindFramebuffer(GL_FRAMEBUFFER, 0);
-                LLRenderTarget::sCurFBO = 0;
+                glBindFramebuffer(GL_FRAMEBUFFER, llrender::windowFramebuffer);
+                LLRenderTarget::sCurFBO = llrender::windowFramebuffer;
             }
             glDeleteFramebuffers(1, fbo);
             *fbo = 0;
@@ -593,7 +596,8 @@ bool LLProjectorShadows::ensureAllocated()
     {
         if (llshadowadmission::policy(gGLManager.mGLVersion).currentPose)
         {
-            const bool single = llproxy::enabled() && gDirUtilp->getExecutableFilename()=="vulkanstorm-resident.exe";
+            const bool single = llproxy::enabled() && (gDirUtilp->getExecutableFilename()=="vulkanstorm-resident.exe" ||
+                                                      render_extract::m5::selected());
             mPages = LLShadowPages::create(size,single);
         }
         // A sparse allocation or FBO failure first retries a conventional

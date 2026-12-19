@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llviewerwindow.h"
+#include "render_extract/m5_display.h"
 
 
 // system library includes
@@ -2024,6 +2025,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
     U32 max_core_count = gSavedSettings.getU32("EmulateCoreCount");
     F32 max_gl_version = gSavedSettings.getF32("RenderMaxOpenGLVersion");
 
+    render_extract::m5::select(gDirUtilp->getExecutableFilename());
     mWindow = LLWindowManager::createWindow(this,
         p.title, p.name, p.x, p.y, p.width, p.height, 0,
         p.fullscreen,
@@ -2060,6 +2062,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         LLViewerShaderMgr::sInitialized = true;
         LLViewerShaderMgr::instance()->setShaders();
     }
+    render_extract::m5::open();
 
     if (!LLAppViewer::instance()->restoreErrorTrap())
     {
@@ -7077,6 +7080,7 @@ void LLViewerWindow::stopGL()
     if (!gGLManager.mIsDisabled)
     {
         LL_INFOS() << "Shutting down GL..." << LL_ENDL;
+        render_extract::m5::close();
 
         // Pause texture decode threads (will get unpaused during main loop)
         LLAppViewer::getTextureCache()->pause();
@@ -7147,6 +7151,7 @@ void LLViewerWindow::restoreGL(const std::string& progress_message)
     {
         LL_INFOS() << "Restoring GL..." << LL_ENDL;
         gGLManager.mIsDisabled = false;
+        render_extract::m5::open();
 
         initGLDefaults();
         LLGLState::restoreGL();

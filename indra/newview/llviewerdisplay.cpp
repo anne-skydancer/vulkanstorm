@@ -26,6 +26,8 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "render_extract/recorder.h"
+#include "render_extract/m5_display.h"
+#include "render_extract/m5_world.h"
 
 #include "llviewerdisplay.h"
 
@@ -161,6 +163,11 @@ void render_disconnected_background();
 void getProfileStatsContext(boost::json::object& stats);
 std::string getProfileStatsFilename();
 
+static bool acquireDisplay()
+{
+    return render_extract::m5::begin(gViewerWindow->getWindowWidthRaw(), gViewerWindow->getWindowHeightRaw());
+}
+
 void display_startup()
 {
     if (   !gViewerWindow
@@ -172,6 +179,7 @@ void display_startup()
         return;
     }
 
+    if (!acquireDisplay()) return;
     gPipeline.updateGL();
 
     // Written as branch to appease GCC which doesn't like different
@@ -216,7 +224,7 @@ void display_startup()
     LLGLState::checkStates();
 
     if (gViewerWindow && gViewerWindow->getWindow())
-    gViewerWindow->getWindow()->swapBuffers();
+        render_extract::m5::present(*gViewerWindow->getWindow());
     capture.finish();
 
     glClear(GL_DEPTH_BUFFER_BIT);
@@ -504,13 +512,17 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     LLViewerCamera& camera = LLViewerCamera::instance(); // <FS:Ansariel> Factor out calls to getInstance
 
-    if (gWindowResized)
+    // Deferred snapshots reset for_snapshot below, but the caller may
+    // already own a nested target for a high resolution or cube capture.
+    const bool offscreen = render_extract::m5::active() && for_snapshot && !gDisplaySwapBuffers;
+    if (gWindowResized && !offscreen)
     { //skip render on frames where window has been resized
         LL_DEBUGS("Window") << "Resizing window" << LL_ENDL;
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Resize Window");
         gGL.flush();
+        if (!acquireDisplay()) return;
         glClear(GL_COLOR_BUFFER_BIT);
-        gViewerWindow->getWindow()->swapBuffers();
+        render_extract::m5::present(*gViewerWindow->getWindow());
         LLPipeline::refreshCachedSettings();
         gPipeline.resizeScreenTexture();
         gResizeScreenTexture = false;
@@ -647,10 +659,11 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     // </FS:Ansariel>
     {
         LLAppViewer::instance()->pingMainloopTimeout("Display:Startup");
-        display_startup();
+        if (!offscreen) display_startup();
         return;
     }
 
+    if ((!offscreen || !LLRenderTarget::getCurrentBoundTarget()) && !acquireDisplay()) return;
 
     if (gShaderProfileFrame)
     {
@@ -1181,6 +1194,11 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
             gGL.setColorMask(true, true);
             gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
+            if (render_extract::m5::active() && !gSnapshot && !gCubeSnapshot)
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 extract world");
+                render_extract::m5::beginWorld(render_extract::m5::display(), result, render_extract::m5::needsGeometry());
+            }
         }
 
         {
@@ -1203,6 +1221,8 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         if (LLPipeline::sRenderDeferred)
         {
             gPipeline.renderDeferredLighting();
+            if (render_extract::m5::active() && !gSnapshot && !gCubeSnapshot)
+                render_extract::m5::submitWorld();
         }
 
         LLPipeline::sUnderWaterRender = false;
@@ -1756,7 +1776,7 @@ void swap()
     if (gDisplaySwapBuffers)
     {
         LLSkinPaletteSSBO::endFrame(); // <Vulkanstorm/> Stage 2a: fence skin SSBO slice & advance ring
-        gViewerWindow->getWindow()->swapBuffers();
+        render_extract::m5::present(*gViewerWindow->getWindow());
         LLVertexBuffer::topUpNamePool(); // <Vulkanstorm/> refill buffer names between frames, not inside one
     }
     gDisplaySwapBuffers = true;

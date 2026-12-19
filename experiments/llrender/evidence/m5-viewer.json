@@ -1,0 +1,331 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "0f1eff3c22126da7b7b053ee5e5b96671a7a32f4f34f3a5e84a1b1a6aa20067c",
+  "resident_sha256": "dbceb722d77c3f01cad31150801dea25d7659677b163f14f21189a5cb01a5c1e",
+  "starts": [
+    {
+      "cache_read": false,
+      "shader_cache_files": 258,
+      "failed_binary_loads": 0,
+      "clean_exit": true,
+      "recording": false,
+      "upload_probe": false,
+      "log_errors": 0,
+      "method": "Stochastic",
+      "current_pose": true,
+      "receiver_enabled": true,
+      "precision_enabled": true,
+      "projector_enabled": true,
+      "virtual_enabled": true,
+      "motion_enabled": true,
+      "proxy_ready": true,
+      "point_ready": true,
+      "spot_ready": true,
+      "multispot_ready": true
+    },
+    {
+      "cache_read": true,
+      "shader_cache_files": 258,
+      "failed_binary_loads": 0,
+      "clean_exit": true,
+      "recording": false,
+      "upload_probe": false,
+      "log_errors": 0,
+      "method": "Stochastic",
+      "current_pose": true,
+      "receiver_enabled": true,
+      "precision_enabled": true,
+      "projector_enabled": true,
+      "virtual_enabled": true,
+      "motion_enabled": true,
+      "proxy_ready": true,
+      "point_ready": true,
+      "spot_ready": true,
+      "multispot_ready": true
+    }
+  ],
+  "legacy": {
+    "cache_read": false,
+    "shader_cache_files": 250,
+    "failed_binary_loads": 0,
+    "clean_exit": true,
+    "recording": false,
+    "upload_probe": false,
+    "log_errors": 0,
+    "method": "Legacy",
+    "legacy_bypass": true,
+    "proxy_markers": 0
+  },
+  "scope": "Windows RelWithDebInfo with Tracy. Signed-out only. No live world or FPS result.",
+  "device": [
+    {
+      "frames": 2896,
+      "surfaces": 1,
+      "retired": 3,
+      "waits": 1,
+      "peak_bytes": 28823552,
+      "worlds": 0,
+      "missing": 0,
+      "alpha": 0,
+      "indexed": 0,
+      "covered": 0
+    },
+    {
+      "frames": 2607,
+      "surfaces": 1,
+      "retired": 3,
+      "waits": 1,
+      "peak_bytes": 28823552,
+      "worlds": 0,
+      "missing": 0,
+      "alpha": 0,
+      "indexed": 0,
+      "covered": 0
+    },
+    {
+      "frames": 2694,
+      "surfaces": 1,
+      "retired": 3,
+      "waits": 1,
+      "peak_bytes": 28823552,
+      "worlds": 0,
+      "missing": 0,
+      "alpha": 0,
+      "indexed": 0,
+      "covered": 0
+    }
+  ],
+  "runtime": {
+    "runtime_files": 24571,
+    "runtime_sha256": "03fbc0b40bc6e630d784d3e01ba15d6dc0c0fecedafcb2b8f32881bdb3aa691c"
+  },
+  "shader_files": 256,
+  "page_max_order": [
+    "candidate",
+    "resident"
+  ],
+  "resize": [
+    {
+      "seconds": 3,
+      "counters": {
+        "frames": 9084,
+        "surfaces": 4,
+        "retired": 9,
+        "waits": 1,
+        "peak_bytes": 37015552,
+        "worlds": 0,
+        "missing": 0,
+        "alpha": 0,
+        "indexed": 0,
+        "covered": 0
+      },
+      "surfaces": [
+        [
+          2560,
+          1369,
+          1
+        ],
+        [
+          1280,
+          800,
+          2
+        ],
+        [
+          1024,
+          768,
+          3
+        ],
+        [
+          1280,
+          800,
+          4
+        ]
+      ],
+      "frames": [
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "pixels": 1024000,
+          "changed": 51,
+          "page_max": [
+            246,
+            246
+          ],
+          "page_changed": 0,
+          "caret_changed": 50,
+          "remaining_changed": 1,
+          "remaining_max": 1,
+          "over_one": 50,
+          "bounds": [
+            179,
+            150,
+            184,
+            420
+          ],
+          "max_delta": 229
+        },
+        {
+          "size": [
+            1024,
+            768
+          ],
+          "pixels": 786432,
+          "changed": 1,
+          "page_max": [
+            246,
+            246
+          ],
+          "page_changed": 0,
+          "caret_changed": 0,
+          "remaining_changed": 1,
+          "remaining_max": 1,
+          "over_one": 0,
+          "bounds": [
+            51,
+            420,
+            51,
+            420
+          ],
+          "max_delta": 1
+        },
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "pixels": 1024000,
+          "changed": 538160,
+          "page_max": [
+            246,
+            0
+          ],
+          "page_changed": 538109,
+          "caret_changed": 50,
+          "remaining_changed": 1,
+          "remaining_max": 1,
+          "over_one": 538159,
+          "bounds": [
+            179,
+            18,
+            1142,
+            798
+          ],
+          "max_delta": 246
+        }
+      ]
+    },
+    {
+      "seconds": 8,
+      "counters": {
+        "frames": 1164,
+        "surfaces": 4,
+        "retired": 9,
+        "waits": 1,
+        "peak_bytes": 37015552,
+        "worlds": 0,
+        "missing": 0,
+        "alpha": 0,
+        "indexed": 0,
+        "covered": 0
+      },
+      "surfaces": [
+        [
+          2560,
+          1369,
+          1
+        ],
+        [
+          1280,
+          800,
+          2
+        ],
+        [
+          1024,
+          768,
+          3
+        ],
+        [
+          1280,
+          800,
+          4
+        ]
+      ],
+      "frames": [
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "pixels": 1024000,
+          "changed": 538160,
+          "page_max": [
+            246,
+            0
+          ],
+          "page_changed": 538109,
+          "caret_changed": 50,
+          "remaining_changed": 1,
+          "remaining_max": 1,
+          "over_one": 538159,
+          "bounds": [
+            179,
+            18,
+            1142,
+            798
+          ],
+          "max_delta": 246
+        },
+        {
+          "size": [
+            1024,
+            768
+          ],
+          "pixels": 786432,
+          "changed": 516112,
+          "page_max": [
+            246,
+            22
+          ],
+          "page_changed": 516061,
+          "caret_changed": 50,
+          "remaining_changed": 1,
+          "remaining_max": 1,
+          "over_one": 516111,
+          "bounds": [
+            51,
+            18,
+            1014,
+            766
+          ],
+          "max_delta": 238
+        },
+        {
+          "size": [
+            1280,
+            800
+          ],
+          "pixels": 1024000,
+          "changed": 538110,
+          "page_max": [
+            246,
+            22
+          ],
+          "page_changed": 538109,
+          "caret_changed": 0,
+          "remaining_changed": 1,
+          "remaining_max": 1,
+          "over_one": 538109,
+          "bounds": [
+            179,
+            18,
+            1142,
+            798
+          ],
+          "max_delta": 238
+        }
+      ]
+    }
+  ]
+}

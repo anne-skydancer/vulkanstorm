@@ -27,6 +27,7 @@
 #include "linden_common.h"
 
 #include "llrendertarget.h"
+#include "llwindowframebuffer.h"
 #include "llrender.h"
 #include "llgl.h"
 
@@ -398,8 +399,8 @@ void LLRenderTarget::release()
     {
         if (mFBO == sCurFBO)
         {
-            sCurFBO = 0;
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            sCurFBO = llrender::windowFramebuffer;
+            glBindFramebuffer(GL_FRAMEBUFFER, sCurFBO);
         }
 
         glDeleteFramebuffers(1, (GLuint *) &mFBO);
@@ -526,13 +527,13 @@ void LLRenderTarget::flush()
     else
     {
         sBoundTarget = nullptr;
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        sCurFBO = 0;
+        sCurFBO = llrender::windowFramebuffer;
+        glBindFramebuffer(GL_FRAMEBUFFER, sCurFBO);
         glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
         sCurResX = gGLViewport[2];
         sCurResY = gGLViewport[3];
-        glReadBuffer(GL_BACK);
-        glDrawBuffer(GL_BACK);
+        glReadBuffer(sCurFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+        glDrawBuffer(sCurFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
     }
 }
 

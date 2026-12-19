@@ -111,6 +111,8 @@
 #include "llviewerjoystick.h"
 #include "llviewerdisplay.h"
 #include "render_extract/recorder.h"
+#include "render_extract/m5_display.h"
+#include "render_extract/m5_world.h"
 #include "render_extract/avatar_probe.h"
 #include "render_extract/whole_avatar.h"
 #include "llcompositeapi.h"
@@ -10975,6 +10977,7 @@ void LLPipeline::renderDeferredLighting()
                 render_extract::beginLights(glm::value_ptr(mat), screen_target->getWidth(),
                                             screen_target->getHeight(), LLProjectorShadows::wanted());
             using LightPath = render_extract::Path;
+            const bool publish_lights = render_extract::m5::active() && mRT == &mMainRT;
             if (watch) render_extract::beginAvatarLights(screen_target->getWidth(), screen_target->getHeight(),
                                                        glm::value_ptr(mat), screen_target->getTexture());
             gGL.setSceneBlendType(LLRender::BT_ADD);
@@ -11123,6 +11126,8 @@ void LLPipeline::renderDeferredLighting()
                             gpu_light.shadowViewBase   = -1;
                             clustered_point_lights.push_back(gpu_light);
                             if (watch) render_extract::candidate(LightPath::Cluster, drawablep, c, s, col.mV);
+                            if (publish_lights) render_extract::m5::worldLamp(LightPath::Cluster, drawablep, c, s, col.mV,
+                                volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                             continue;
                         }
                     }
@@ -11137,10 +11142,14 @@ void LLPipeline::renderDeferredLighting()
                             drawablep->getVOVolume()->updateSpotLightPriority();
                             spot_lights.push_back(drawablep);
                             if (watch) render_extract::candidate(LightPath::SpotBox, drawablep, c, s, col.mV);
+                            if (publish_lights) render_extract::m5::worldLamp(LightPath::SpotBox, drawablep, c, s, col.mV,
+                                volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                             continue;
                         }
 
                         if (watch) render_extract::candidate(LightPath::PointBox, drawablep, c, s, col.mV);
+                        if (publish_lights) render_extract::m5::worldLamp(LightPath::PointBox, drawablep, c, s, col.mV,
+                            volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                         const PointBoxDraw box{drawablep,center,s,volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF),col};
                         if (collect_points)
                         {
@@ -11157,10 +11166,14 @@ void LLPipeline::renderDeferredLighting()
                             drawablep->getVOVolume()->updateSpotLightPriority();
                             fullscreen_spot_lights.push_back(drawablep);
                             if (watch) render_extract::candidate(LightPath::SpotScreen, drawablep, c, s, col.mV);
+                            if (publish_lights) render_extract::m5::worldLamp(LightPath::SpotScreen, drawablep, c, s, col.mV,
+                                volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                             continue;
                         }
 
                         if (watch) render_extract::candidate(LightPath::PointScreen, drawablep, c, s, col.mV);
+                        if (publish_lights) render_extract::m5::worldLamp(LightPath::PointScreen, drawablep, c, s, col.mV,
+                            volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                         if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
                             && mProjectorShadows.hasPointShadow(drawablep))
                         {
