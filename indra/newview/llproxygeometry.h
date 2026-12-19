@@ -275,9 +275,14 @@ class Geometry
             (!binding && !v->isSkinInfoUnavaliable())) { ++stats.skipped; return; }
         const LLVOAvatar::MatrixPaletteCache* palette=nullptr;
         size_t joints=1;
+        const bool stable=own && !v->mIsLocalMesh && !mesh->isUnique();
         if (binding)
         {
+            if (stable && binding->mMeshID!=mesh->getParams().getSculptID())
+            { ++stats.skipped; return; }
             joints=std::min<size_t>(binding->mJointNames.size(),transforms.size());
+            if (own && (!joints || binding->mInvBindMatrix.size()<joints))
+            { ++stats.skipped; return; }
             const auto& current=avatar.mMatrixPaletteCache;
             auto it=current.find(binding->mHash);
             if (it!=current.end() && it->second.mFrame==gFrameCount &&
@@ -301,24 +306,47 @@ class Geometry
                 !(mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK && mat->mAlphaCutoff==0.f) &&
                 mat->mBaseColor.mV[3]<=0.f : te->getColor().mV[3]<=0.f) continue;
             const auto& f=mesh->getVolumeFace(i);
-            if (f.mNumVertices<3 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
+            if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
-                (binding && (!f.mWeights || face->mAvatar!=&avatar || face->mSkinInfo.get()!=binding)))
+                (binding && (face->mAvatar!=&avatar || face->mSkinInfo.get()!=binding)))
             { ++stats.skipped; continue; }
+            // A valid lower LOD may have LLVolume's NoGeometry sentinel
+            // on this material slot. It can consume a fit, never create one.
+            const bool omitted=stable && f.mNumVertices==1 && f.mNumIndices==3 &&
+                               !(f.mIndices[0]|f.mIndices[1]|f.mIndices[2]);
+            if (!omitted && (f.mNumVertices<3 || (binding && !f.mWeights)))
+            { ++stats.skipped; continue; }
+            const auto matrix=[&](U32 k) -> const float* {
+                if (k>=joints) return nullptr;
+                return binding ? transform(avatar,*binding,palette,k) : rigid[0].data();
+            };
+            if (own)
+            {
+                const auto read=[&](U16 j,Fitted::Bind& dst) {
+                    if (omitted || j>=f.mNumVertices) return false;
+                    std::copy_n(f.mPositions[j].getF32ptr(),3,dst.position.begin());
+                    if (binding)
+                    {
+                        render_extract::Vertex input;
+                        if (!render_extract::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
+                            return false;
+                        dst.joints=input.joints;
+                        dst.weights=input.weights;
+                    }
+                    return true;
+                };
+                if (!fitted.append(*mesh,i,f,stable,binding ? U32(joints) : 0u,
+                                   positions,indices,read,matrix,stats))
+                    ++stats.skipped;
+                continue;
+            }
             const auto pose=[&](U16 j,Point& out) {
                 if (j>=f.mNumVertices) return false;
                 render_extract::Vertex input;
                 if (binding && !render_extract::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
                     return false;
-                return skin(f.mPositions[j].getF32ptr(),input,[&](U32 k) {
-                    return binding ? transform(avatar,*binding,palette,k) : static_cast<const float*>(rigid[0].data());
-                },out);
+                return skin(f.mPositions[j].getF32ptr(),input,matrix,out);
             };
-            if (own)
-            {
-                if (!fitted.append(*mesh,i,f,positions,indices,pose,stats)) ++stats.skipped;
-                continue;
-            }
             const auto* part=select(*mesh,i,f);
             if (!part || patches+part->patches>patchLimit ||
                 !part->emit(positions,indices,pose)) { ++stats.skipped; continue; }

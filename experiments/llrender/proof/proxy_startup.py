@@ -76,9 +76,9 @@ def row(warm, legacy, files):
                 method='Legacy' if legacy else 'Stochastic', **markers)
 
 
-def start(scratch, warm=False, *, legacy=False):
+def start(scratch, warm=False, *, legacy=False, exe=EXE, check=check_log):
     require(not observe.login_log(scratch), 'stale startup log')
-    proc, _ = observe.launch(EXE, scratch, legacy=legacy)
+    proc, _ = observe.launch(exe, scratch, legacy=legacy)
     try:
         observe.ready(proc, scratch=scratch)
         deadline = time.monotonic() + 120
@@ -91,7 +91,7 @@ def start(scratch, warm=False, *, legacy=False):
         observe.finish_prelogin(proc, scratch, None)
     stats = observe.metrics(scratch)
     require(proc.returncode == 0 and stats['goodbye'], 'unclean viewer exit')
-    check_log(observe.login_log(scratch), legacy)
+    check(observe.login_log(scratch), legacy)
     require(stats['cache_metadata_read'] == warm and stats['cache_bytes'] > 0 and
             stats['failed_binary_loads'] == 0, 'unexpected shader cache state')
     result = row(warm, legacy, stats['cache_files'])
@@ -99,15 +99,15 @@ def start(scratch, warm=False, *, legacy=False):
     return result
 
 
-def prelogin(pin):
+def prelogin(pin, *, exe=EXE, check=check_log, identify=build):
     observe.TEMP.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix='proxy-login-', dir=observe.TEMP))
     print('Isolated profile', scratch, flush=True)
-    cold = start(scratch)
+    cold = start(scratch, exe=exe, check=check)
     for path in (scratch/'APPDATA').glob('*/logs/*.log'):
         if path.name.lower() in ('firestorm.log', 'vulkanstorm.log', 'secondlife.log'):
             path.rename(scratch/('cold-'+path.name))
-    warm = start(scratch, True)
+    warm = start(scratch, True, exe=exe, check=check)
 
     # A new GPU identity makes LLViewerWindow reapply feature defaults after
     # --set. Seed only the settings file produced by our own signed-out pair.
@@ -118,8 +118,8 @@ def prelogin(pin):
     target = control/settings.relative_to(scratch)
     target.parent.mkdir(parents=True)
     shutil.copyfile(settings, target)
-    legacy = start(control, legacy=True)
-    require(build() == pin, 'build changed during prelogin')
+    legacy = start(control, legacy=True, exe=exe, check=check)
+    require(identify() == pin, 'build changed during prelogin')
     return dict(spdx='GPL-3.0-or-later', **pin, starts=[cold, warm], legacy=legacy,
                 scope='Two ordinary isolated starts and one separate Legacy control at login. No world or recording.')
 

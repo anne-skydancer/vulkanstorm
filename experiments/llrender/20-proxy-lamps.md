@@ -51,4 +51,4 @@ With the private room packets available, pass their directory to `proxy_fitted_s
 
 ## Live gate
 
-After loading the outfit and crowd, collect a normal walk with Tracy. Include the back, ground, point lights and projector cones. No prescribed route. Use `proxy_admission.py` with that session's viewer log to check actual own-avatar submissions, proxy work, zero old pose dispatches and zero detailed rigged draws. Inspect the Tracy zones `proxy pose and upload`, `proxy lamp` and `proxy depth and coverage` alongside fixed work and whole frames. A 40 ms frame is the moving floor. There is no in-world proxy measurement yet. Legacy remains the independent full-detail control.
+The [19 December walk](21-grid-receiver.md) confirmed zero detailed dynamic local passes and measured 15.60 FPS across the profile. The opening ten seconds averaged 12.18 FPS. The 40 ms moving floor remains unmet. The original executable stays available as the measured control. The next candidate changes projector grids, grazing receivers and attachment stability.

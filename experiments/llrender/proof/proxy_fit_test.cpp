@@ -21,9 +21,12 @@ struct LLUUID
 struct LLVolume
 {
     LLUUID id;
+    float detail=4.f;
+    U32 type=5;
     const auto& getParams() const { return *this; }
     const LLUUID& getSculptID() const { return id; }
-    S32 getSculptLevel() const { return 3; }
+    float getDetail() const { return detail; }
+    U32 getSculptType() const { return type; }
 };
 class alignas(16) LLVector4a
 {
@@ -55,7 +58,7 @@ int main()
     using namespace llproxy;
     Fitted cache;
     struct { U32 fitted=0,fittedTriangles=0,deferred=0; } stats;
-    const LLVolume asset{{1}};
+    const LLVolume asset{{1}},lower{{1},1.f};
     std::vector<LLVector4a> vertices;
     std::vector<U16> source;
     constexpr int width=101;
@@ -70,41 +73,205 @@ int main()
     LLVolumeFace face{S32(vertices.size()),S32(source.size()),vertices.data(),source.data()};
     Positions out(2);
     Indices indices;
-    float height=0;
+    using Matrix=std::array<float,16>;
+    Matrix left{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    Matrix right=left;
+    const auto pose=[&](U32 j) -> const float* {
+        return j==0 ? left.data() : j==1 ? right.data() : nullptr;
+    };
     int calls=0;
-    const auto pose=[&](U16 j,Point& p) {
+    const auto read=[&](U16 j,Fitted::Bind& dst) {
         const auto& v=vertices.at(j).xyz;
-        p={v[0],v[1],v[2]+height};
+        dst.position={v[0],v[1],v[2]};
+        dst.joints={0,1,0,0};
+        dst.weights={.25f,.75f,0,0};
         ++calls;
         return true;
     };
-    cache.begin();
-    assert(cache.append(asset,0,face,out,indices,pose,stats));
+    const auto next=[&] { cache.begin(); out.resize(2); indices.clear(); };
+    const auto append=[&](int slot) {
+        return cache.append(asset,slot,face,true,2,out,indices,read,pose,stats);
+    };
+    next();
+    assert(append(0));
     const auto selected=indices;
     const auto original=out;
     assert(selected.size()*2<source.size() && *std::min_element(selected.begin(),selected.end())==2);
     assert(*std::max_element(selected.begin(),selected.end())<original.size());
     assert(size_t(calls)==out.size()-2 && size_t(calls)<vertices.size());
-    assert(!cache.append(asset,1,face,out,indices,pose,stats) && stats.deferred==1);
-    cache.begin();
-    out.resize(2); indices.clear(); height=3576.f;
-    assert(cache.append(asset,0,face,out,indices,pose,stats));
+    assert(!append(1) && stats.deferred==1);
+    next();
+    left[14]=right[14]=3576.f;
+    assert(append(0));
     assert(selected==indices && out.size()==original.size());
-    for (size_t j=2;j<out.size();j++) assert(out[j][2]==original[j][2]+height);
+    for (size_t j=2;j<out.size();j++) assert(out[j][2]==original[j][2]+left[14]);
     // Warm reuse leaves admission for one more cold fit.
-    assert(cache.append(asset,1,face,out,indices,pose,stats));
+    assert(append(1));
     const size_t base=indices.size(),n=out.size();
-    assert(!cache.append(asset,0,face,out,indices,[](U16,Point&){return false;},stats));
+    const auto unavailable=[](U16,Fitted::Bind&) { return false; };
+    assert(!cache.append(asset,0,face,true,2,out,indices,unavailable,pose,stats));
     assert(indices.size()==base && out.size()==n);
     cache.begin();
-    for (int i=0;i<200;++i) cache.append(asset,0,face,out,indices,pose,stats);
+    for (int i=0;i<200;++i) append(0);
     assert((indices.size()-base)/3<=49152 && stats.deferred>1);
+
+    // Alternate original, tiny and omitted LODs. A visible triangle
+    // cannot be reduced, and the explicit NoGeometry slot has no weights.
+    LLVector4a tiny[3]{};
+    U16 small[]={0,1,2},none[]={0,0,0};
+    const LLVolumeFace low{3,3,tiny,small},omitted{1,3,tiny,none};
+    const auto cross=[&](const LLVolume& mesh,const LLVolumeFace& f,bool stable,U32 slots) {
+        return cache.append(mesh,0,f,stable,slots,out,indices,unavailable,pose,stats);
+    };
+    for (int i=0;i<120;++i)
+    {
+        next();
+        left[12]=float(i);
+        right[12]=-float(i);
+        const int before=calls;
+        if (i%2)
+        {
+            assert(cross(lower,i%4==1 ? low : omitted,true,2));
+            assert(before==calls);
+        }
+        else assert(append(0));
+        assert(indices==selected && out.size()==original.size());
+        for (size_t j=2;j<out.size();++j)
+        {
+            assert(out[j][0]==original[j][0]-.5f*float(i));
+            assert(out[j][1]==original[j][1]);
+            assert(out[j][2]==original[j][2]+left[14]);
+        }
+    }
+
+    // Bind coordinates and weights can change on the original LOD.
+    // Cross-LOD sampling must use the refreshed selection with the current
+    // joint mapping. A missing joint may never replay a previous position.
+    next();
+    const auto morph=[&](U16 j,Fitted::Bind& v) {
+        read(j,v);
+        v.position[1]+=2.f;
+        v.weights={0,1,0,0};
+        return true;
+    };
+    assert(cache.append(asset,0,face,true,2,out,indices,morph,pose,stats));
+    next();
+    right[13]=-3.f;
+    assert(cross(lower,omitted,true,2));
+    for (size_t j=2;j<out.size();++j)
+        assert(out[j][1]==(original[j][1]+2.f)-3.f);
+    next();
+    const auto missing=[](U32) -> const float* { return nullptr; };
+    assert(!cache.append(lower,0,low,true,2,out,indices,unavailable,missing,stats));
+    assert(!cross({{2},1.f},low,true,2));        // replaced asset
+    assert(!cross({{1},1.f,133},low,true,2));    // mirror flag
+    assert(!cross(lower,low,true,0));           // changed to rigid
+    assert(!cross(lower,low,true,1));           // changed skin slot layout
+    assert(!cross(lower,low,false,2));           // editable local mesh
+    assert(!cache.append(lower,1,low,true,2,out,indices,unavailable,pose,stats));
+    assert(indices.empty() && out.size()==2);
+
+    // Alpha zero or detach omits the call completely. On return a
+    // vanished source LOD cannot revive an expired entry.
+    next();
+    assert(indices.empty() && out.size()==2);
+    next();
+    assert(!cross(lower,low,true,2));
+    assert(append(0));
+    next();
+    int partial=0;
+    const auto interrupted=[&](U16 j,Fitted::Bind& v) {
+        return ++partial<10 && read(j,v);
+    };
+    assert(!cache.append(asset,0,face,true,2,out,indices,interrupted,pose,stats));
+    assert(out.size()==2 && indices.empty());
+    next();
+    assert(!cross(lower,low,true,2));
+
+    // Mutable mesh control always reads the selected LOD.
+    assert(cache.append(asset,0,face,false,2,out,indices,read,pose,stats));
+    next();
+    assert(!cross(lower,low,false,2));
+
+    // Login at a distance. Start with a low-detail grid, then defer
+    // promotion for one display while another cold face has the budget.
+    const LLVolumeFace coarse{6*width,5*(width-1)*6,vertices.data(),source.data()};
+    next();
+    assert(cache.append(lower,0,coarse,true,2,out,indices,read,pose,stats));
+    const size_t coarseN=indices.size();
+    assert(coarseN>0 && coarseN<selected.size());
+    next();
+    assert(append(9));
+    const U32 deferred=stats.deferred;
+    assert(append(0));
+    assert(stats.deferred==deferred+1 && indices.size()==selected.size()+coarseN);
+    next();
+    assert(append(0) && indices==selected);
+    next();
+    assert(cross(lower,coarse,true,2) && indices==selected);
+
+    // An identical attachment copy in another allocation shares the
+    // reduction but cannot inherit the first copy's transform.
+    auto otherVertices=vertices;
+    auto otherSource=source;
+    const LLVolumeFace copy{face.mNumVertices,face.mNumIndices,otherVertices.data(),otherSource.data()};
+    const size_t start=out.size();
+    const auto offset=right[13];
+    right[13]+=4.f;
+    assert(cache.append(asset,0,copy,true,2,out,indices,read,pose,stats));
+    assert(indices.size()==2*selected.size());
+    for (size_t j=2;j<start;++j)
+        assert(out[start+j-2][1]==original[j][1]+.75f*(offset+4.f));
+    assert(append(1)); // no extra cold reduction for the copy
+
+    // Rigid attachments use the current object matrix after a downgrade.
+    next();
+    const auto rigid=[&](U16 j,Fitted::Bind& dst) {
+        std::copy_n(vertices[j].xyz,3,dst.position.begin());
+        return true;
+    };
+    assert(cache.append(asset,0,face,true,0,out,indices,rigid,pose,stats));
+    next();
+    left[12]=29.f;
+    assert(cross(lower,low,true,0) && indices==selected);
+    for (size_t j=2;j<out.size();++j) assert(out[j][0]==original[j][0]+29.f);
+
+    // Malformed higher-detail input cannot impersonate a budget delay.
+    next();
+    assert(cache.append(lower,0,coarse,true,2,out,indices,read,pose,stats));
+    next();
+    otherSource[0]=65535;
+    assert(!cache.append(asset,0,copy,true,2,out,indices,read,pose,stats));
+    assert(indices.empty() && out.size()==2);
+
+    // Exhaust the entry limit with cheap irreducible faces. Revisiting
+    // already attempted slots must leave room for subsequent cold work.
+    cache.clear();
+    U16 repeated[27];
+    for (U16 i=0;i<27;++i) repeated[i]=U16(i%3);
+    LLVolumeFace irreducible{3,27,tiny,repeated};
+    int slot=0;
+    for (int pass=0;pass<4;++pass)
+    {
+        next();
+        const int end=std::min(slot+2500,8192);
+        for (int i=0;i<end;++i)
+            assert(!cache.append(asset,i,irreducible,true,2,out,indices,unavailable,pose,stats));
+        slot=end;
+    }
+    const U32 full=stats.deferred;
+    assert(!cache.append(asset,slot,irreducible,true,2,out,indices,unavailable,pose,stats));
+    assert(stats.deferred==full+1);
+    next();
+    next();
+    assert(append(0));
     cache.clear();
     cache.begin();
     source[0]=65535;
-    assert(!cache.append(asset,0,face,out,indices,pose,stats));
+    assert(!append(0));
     face.mNumIndices=24;
-    assert(!cache.append(asset,3,face,out,indices,pose,stats));
+    assert(!append(3));
     std::cout<<"Self fit passed, 20000 -> "<<selected.size()/3
-             <<" triangles, "<<original.size()-2<<" vertices. Cold cap, reuse, motion, bad input and rollback passed.\n";
+             <<" triangles, "<<original.size()-2<<" vertices. 120 LOD swaps, motion, "
+               "refresh, invalidation, limits and rollback passed.\n";
 }

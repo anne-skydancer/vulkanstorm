@@ -1,0 +1,234 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "2642234b2c9d5d6b3e045b31ae87657ce9210b99e1e417f17a05d72ba8dbbfe8",
+  "ftm": {
+    "frames": 1167,
+    "fps": 15.5953,
+    "within_40_ms": 106,
+    "at_least_100_ms": 89,
+    "ms": {
+      "mean": 64.1219,
+      "p50": 57.03084,
+      "p95": 114.3883,
+      "minimum": 33.267551,
+      "maximum": 384.490323
+    }
+  },
+  "ftm_first_10s": {
+    "frames": 122,
+    "fps": 12.1764,
+    "within_40_ms": 0,
+    "at_least_100_ms": 26,
+    "ms": {
+      "mean": 82.12619,
+      "p50": 82.26157,
+      "p95": 125.97265,
+      "minimum": 43.600324,
+      "maximum": 194.464049
+    }
+  },
+  "join": {
+    "displays": 1168,
+    "gpu_frames": 1168,
+    "accepted": 1168,
+    "rejected": {}
+  },
+  "observed": {
+    "displays": 1168,
+    "calls": {
+      "fixed_local": 31144,
+      "dynamic_local": 0,
+      "other_shadow": 4525,
+      "proxy": 212345,
+      "lamp": 125679
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 64.20693,
+        "p50": 57.49032,
+        "p95": 112.9237
+      },
+      "fixed_local": {
+        "mean": 10.04332,
+        "p50": 9.54597,
+        "p95": 14.89476
+      },
+      "dynamic_local": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "other_shadow": {
+        "mean": 15.53063,
+        "p50": 13.58978,
+        "p95": 32.01172
+      },
+      "proxy": {
+        "mean": 3.3686,
+        "p50": 2.28976,
+        "p95": 7.28663
+      },
+      "lighting_excluding_proxy": {
+        "mean": 19.96952,
+        "p50": 17.94758,
+        "p95": 32.24736
+      },
+      "deferred_geometry": {
+        "mean": 5.45571,
+        "p50": 3.29131,
+        "p95": 16.26529
+      },
+      "remaining": {
+        "mean": 9.83915,
+        "p50": 7.85694,
+        "p95": 22.37283
+      }
+    },
+    "cpu_ms": {
+      "pose_upload": {
+        "mean": 9.20371,
+        "p50": 8.61041,
+        "p95": 10.70218
+      },
+      "lamp_submission": {
+        "mean": 7.42277,
+        "p50": 5.10258,
+        "p95": 19.4696
+      },
+      "fixed_local_cpu": {
+        "mean": 8.95709,
+        "p50": 8.61196,
+        "p95": 11.64602
+      },
+      "other_shadow_cpu": {
+        "mean": 6.82799,
+        "p50": 4.44331,
+        "p95": 18.58327
+      }
+    },
+    "nested_means_ms": {
+      "Render": 60.9657,
+      "renderGeomPostDeferred": 7.30349,
+      "reflection manager update": 3.23752,
+      "alpha stochastic accumulation": 2.97973,
+      "fixed_local shadow simple": 7.24418,
+      "fixed_local shadow alpha": 2.67034,
+      "other_shadow shadow simple": 7.67851,
+      "other_shadow shadow alpha": 6.07911,
+      "local lights_cpu": 16.84298,
+      "local lights_gpu": 9.0124,
+      "local lights_proxy_cpu": 4.24371,
+      "local lights_proxy_gpu": 1.7748,
+      "projectors_cpu": 2.78839,
+      "projectors_gpu": 2.31469,
+      "projectors_proxy_cpu": 2.18388,
+      "projectors_proxy_gpu": 1.00098,
+      "fullscreen lights_cpu": 1.15997,
+      "fullscreen lights_gpu": 3.00902,
+      "fullscreen lights_proxy_cpu": 0.99518,
+      "fullscreen lights_proxy_gpu": 0.59281
+    }
+  },
+  "gpu_at_least_100_ms": {
+    "displays": 87,
+    "calls": {
+      "fixed_local": 2390,
+      "dynamic_local": 0,
+      "other_shadow": 388,
+      "proxy": 24049,
+      "lamp": 17629
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 131.12717,
+        "p50": 120.02906,
+        "p95": 202.28212
+      },
+      "fixed_local": {
+        "mean": 13.08263,
+        "p50": 11.48928,
+        "p95": 23.17146
+      },
+      "dynamic_local": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "other_shadow": {
+        "mean": 37.82759,
+        "p50": 32.49459,
+        "p95": 82.98963
+      },
+      "proxy": {
+        "mean": 8.67606,
+        "p50": 4.39517,
+        "p95": 29.22028
+      },
+      "lighting_excluding_proxy": {
+        "mean": 31.6901,
+        "p50": 28.87459,
+        "p95": 49.3215
+      },
+      "deferred_geometry": {
+        "mean": 19.61388,
+        "p50": 14.69456,
+        "p95": 42.34026
+      },
+      "remaining": {
+        "mean": 20.2369,
+        "p50": 12.21763,
+        "p95": 56.02829
+      }
+    },
+    "cpu_ms": {
+      "pose_upload": {
+        "mean": 14.31246,
+        "p50": 9.72811,
+        "p95": 31.70692
+      },
+      "lamp_submission": {
+        "mean": 15.79703,
+        "p50": 11.4149,
+        "p95": 43.69438
+      },
+      "fixed_local_cpu": {
+        "mean": 11.0103,
+        "p50": 9.55473,
+        "p95": 17.69491
+      },
+      "other_shadow_cpu": {
+        "mean": 22.38963,
+        "p50": 17.92531,
+        "p95": 56.8182
+      }
+    },
+    "nested_means_ms": {
+      "Render": 123.53603,
+      "renderGeomPostDeferred": 16.8542,
+      "reflection manager update": 7.54783,
+      "alpha stochastic accumulation": 6.09565,
+      "fixed_local shadow simple": 7.79697,
+      "fixed_local shadow alpha": 5.15081,
+      "other_shadow shadow simple": 19.97414,
+      "other_shadow shadow alpha": 11.4838,
+      "local lights_cpu": 37.25921,
+      "local lights_gpu": 13.99334,
+      "local lights_proxy_cpu": 9.16727,
+      "local lights_proxy_gpu": 3.62069,
+      "projectors_cpu": 6.46118,
+      "projectors_gpu": 5.69102,
+      "projectors_proxy_cpu": 5.1993,
+      "projectors_proxy_gpu": 3.67605,
+      "fullscreen lights_cpu": 1.65014,
+      "fullscreen lights_gpu": 4.08276,
+      "fullscreen lights_proxy_cpu": 1.43046,
+      "fullscreen lights_proxy_gpu": 1.37932
+    }
+  },
+  "scope": [
+    "Completed Fast Timer scopes are independent of GPU windows. The first ten seconds use start offsets from the first completed scope.",
+    "GPU categories partition each frame. Other shadow covers renderShadow without a local marker. Proxy excludes lighting lookup.",
+    "Elapsed GPU scopes can include submission gaps. CPU overlaps GPU. Calls count zones, not unique lamps or wearers.",
+    "Nested means are inclusive. Proxy work is already in its parent. Shadow split by local marker."
+  ]
+}

@@ -35,6 +35,7 @@
 #include "llcompositeapi.h"
 #include "llproxyapi.h"
 #include "../../experiments/llrender/proof/generated/proxy_caster.inl"
+#include "../../experiments/llrender/proof/generated/grid_plane.inl"
 #include "../../experiments/llrender/proof/generated/viewer_caster.inl"
 #include "lllocalshadows.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
@@ -435,6 +436,11 @@ namespace
 {
 constexpr char proxyKey[]="deferred/proxyShadow.frag";
 
+bool gridReceiver()
+{
+    return llproxy::enabled() && gDirUtilp->getExecutableFilename()=="vulkanstorm-grid.exe";
+}
+
 // Specialise a private shader object. The shared util and on-disk files
 // remain identical for every other program, including the sun and Legacy.
 GLuint proxyFragment(GLuint base)
@@ -454,6 +460,15 @@ GLuint proxyFragment(GLuint base)
     };
     if (!add(declarationsAt,declarations) || !add(cubeAt,cube) ||
         !add(narrowAt,llproxy::source::narrow)) return 0;
+    if (gridReceiver())
+    {
+        for (const auto& edit : llproxy::grid::edits)
+        {
+            const auto at=src.find(edit.match);
+            if (at==std::string::npos || src.find(edit.match,at+1)!=std::string::npos) return 0;
+            src.replace(at,std::char_traits<char>::length(edit.match),edit.replacement);
+        }
+    }
     GLuint object=glCreateShader(GL_FRAGMENT_SHADER);
     const char* text=src.c_str();
     glShaderSource(object,1,&text,nullptr);
@@ -474,6 +489,7 @@ bool createLamp(LLGLSLShader& light,Objects& objects)
     if (!use_projector_shadow_pool() || !llproxy::enabled()) return light.createShader();
     if (!objects.count(proxyKey)) return false;
     light.addPermutation(std::string("PROXY_LAMP_")+llproxy::source::version,"1");
+    if (gridReceiver()) light.addPermutation(std::string("GRID_PLANE_")+llproxy::grid::version,"1");
     std::swap(objects.at(STOCHASTIC_SHADOW_UTIL),objects.at(proxyKey));
     const bool success=light.createShader();
     std::swap(objects.at(STOCHASTIC_SHADOW_UTIL),objects.at(proxyKey));
@@ -485,6 +501,8 @@ bool createLamp(LLGLSLShader& light,Objects& objects)
     glProgramUniform1i(p,sampler,23);
     glProgramUniform1f(p,range,0.f);
     LL_INFOS("Shader") << "ProxyReceiverV1 ready " << light.mName << LL_ENDL;
+    if (gridReceiver()) LL_INFOS("Shader") << "GridPlaneV1 ready " << light.mName
+        << " " << llproxy::grid::version << LL_ENDL;
     return true;
 }
 }

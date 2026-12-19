@@ -21,6 +21,7 @@
 
 #include "llprojectorshadows.h"
 #include "llpointshadowgrid.h"
+#include "llprojectorgrid.h"
 #include "llshadowpages.h"
 #include "llshadowreuse.h"
 #include "llshadowmotion.h"
@@ -68,8 +69,9 @@
 bool llproxy::enabled()
 {
 #if LL_WINDOWS
-    return on_main_thread() && gGLManager.mGLVersion>=4.59f && gDirUtilp &&
-        gDirUtilp->getExecutableFilename()=="vulkanstorm-proxy.exe";
+    if (!on_main_thread() || gGLManager.mGLVersion<4.59f || !gDirUtilp) return false;
+    const auto& file = gDirUtilp->getExecutableFilename();
+    return file=="vulkanstorm-proxy.exe" || file=="vulkanstorm-grid.exe";
 #else
     return false;
 #endif
@@ -760,8 +762,8 @@ void LLProjectorShadows::dropLamp(U32 lamp, const LLDrawable* drawable)
     mKeyOf.erase(drawable);
 }
 
-// A point face gets a fresh grid on growth and shrink. Never stretch its
-// depths or guard to fit the new rect. Projectors keep the nearest blit.
+// Point faces get a fresh grid on growth and shrink. In the proxy viewer
+// a projector can retain a complete smaller footprint without resampling.
 // Allocation failure leaves the old slot intact for relayout.
 bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
 {
@@ -770,7 +772,8 @@ bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
     {
         return false;
     }
-    if (llpointgrid::canMove(rec, nr.size))
+    const llprojectorgrid::Policy grid{llproxy::enabled()};
+    if (grid.canMove(rec, nr.size))
     {
         const U32 saved_fbo = LLRenderTarget::sCurFBO;
         for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
@@ -781,16 +784,31 @@ bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
                 tex_unit->unbind(tex_unit->getCurrType());
             }
         }
-        const U32 guard = rec.grid.guard();
-        blitTile(mFboS, rec.rect, mFboS, nr, guard); // S: the fixed layer (the rects are disjoint: the new one was allocated while the old is held)
-        // L: its own old content, so an avatar layer stays (blocky) until the redraw; a tile with none holds S's content
-        blitTile(rec.avatarInLayer ? mFboL : mFboS, rec.rect, mFboL, nr, guard);
+        if (grid.applies(rec))
+        {
+            const auto move = grid.transfer(rec,{rec.key,rec.rect,nr,false});
+            // In this viewer avatars use a separate scratch target. S is
+            // authoritative for both channels of the new fixed image.
+            copyTile(mAtlasS,move.src,mAtlasL,move.dst);
+            copyTile(mAtlasL,move.dst,mAtlasS,move.dst);
+            if (mTransAtlasS && mTransAtlasL)
+            {
+                copyTile(mTransAtlasS,move.src,mTransAtlasL,move.dst);
+                copyTile(mTransAtlasL,move.dst,mTransAtlasS,move.dst);
+            }
+        }
+        else
+        {
+            const U32 guard = rec.grid.guard();
+            blitTile(mFboS, rec.rect, mFboS, nr, guard);
+            blitTile(rec.avatarInLayer ? mFboL : mFboS, rec.rect, mFboL, nr, guard);
+            rec.lowres = true;
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, saved_fbo);
-        rec.lowres = true;
         rec.layerRectValid = false; // the old footprint is in the old rect's texels
     }
     mBuddy.free(rec.rect);
-    llpointgrid::place(rec, nr);
+    grid.place(rec, nr);
     ++mResizes;
     return true;
 }
@@ -1055,6 +1073,7 @@ void LLProjectorShadows::blitRect(U32 from_fbo, const Rect& src, U32 to_fbo, con
 // undefined until the mandatory fixed draws complete.
 void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, const RepackPlan& plan)
 {
+    const llprojectorgrid::Policy grid{llproxy::enabled()};
     const U32 saved_fbo = LLRenderTarget::sCurFBO;
     // L may still be a lighting unit's texture from the last frame
     for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
@@ -1083,13 +1102,14 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
             }
         }
     }
-    for (const Move& move : plan.moves)
+    for (const Move& allocation : plan.moves)
     {
-        auto it = mRecords.find(move.key);
+        auto it = mRecords.find(allocation.key);
         if (it == mRecords.end())
         {
             continue;
         }
+        const Move move = grid.transfer(it->second,allocation);
         if (move.copy)
         {
             copyTile(mAtlasS, move.src, mAtlasL, move.dst);
@@ -1130,7 +1150,7 @@ void LLProjectorShadows::applyPlan(const std::vector<LayoutRequest>& requests, c
     for (size_t i = 0; i < requests.size(); ++i)
     {
         Record& rec = mRecords[requests[i].key];
-        llpointgrid::place(rec, plan.placed[i]);
+        grid.place(rec, plan.placed[i]);
     }
     ++mRepacks;
 }
@@ -1195,6 +1215,7 @@ void LLProjectorShadows::placePages()
 // compaction when an arrival found no room). A layout that does not fit steps the level down once more.
 bool LLProjectorShadows::relayout()
 {
+    const llprojectorgrid::Policy grid{llproxy::enabled()};
     std::vector<U32> bases;
     for (const auto& entry : mRecords)
     {
@@ -1214,7 +1235,7 @@ bool LLProjectorShadows::relayout()
             q.size = desiredSize(rec);
             q.has_old = rec.placed;
             q.old_rect = rec.rect;
-            q.drawn = llpointgrid::canMove(rec, q.size);
+            q.drawn = grid.canMove(rec, q.size);
             requests.push_back(q);
         }
         const RepackPlan plan = planRepack(requests, mAtlasSize);
@@ -1312,7 +1333,9 @@ bool LLProjectorShadows::layoutChanged()
 void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
 {
     SpotGeom g;
+    const llprojectorgrid::Policy grid{llproxy::enabled()};
     if (!read_spot(rec.drawable, g) ||
+        (grid.applies(rec) && (g.isPoint || !rec.volumeValid || rec.volumeNc != grid.width(rec))) ||
         (llpointgrid::point(rec.grid) && (!g.isPoint || !rec.volumeValid || rec.volumeNc != rec.rect.size)))
     {
         return;
@@ -2070,6 +2093,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     auto& probe = render_extract::avatar;
     const auto policy = llshadowadmission::policy(gGLManager.mGLVersion);
     const bool scheduled = policy.currentPose;
+    const llprojectorgrid::Policy grid{llproxy::enabled()};
     unsigned display=0;
     if (scheduled && probe.whole && !render_extract::wholeTrace(display)) probe.release();
     probe.start(frame);
@@ -2254,7 +2278,7 @@ void LLProjectorShadows::update(LLCamera& camera)
         for (auto& entry : mRecords)
         {
             Record& rec = entry.second;
-            const U32 nc = rec.placed ? rec.rect.size : desiredSize(rec);
+            const U32 nc = rec.placed ? grid.width(rec) : desiredSize(rec);
             if (rec.volumeValid && rec.volumeNc != nc)
             {
                 SpotGeom g;
@@ -2368,6 +2392,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 filter.select(own_boxes, run_own);
                 filter.select(avatar_boxes, run_avatars);
             }
+            const bool repairGrid = grid.requireRepair(rec);
             // Count unavailable point faces after the mandatory fills below.
             if (rec.drawnFrame == 0 && !(rec.placed && llpointgrid::point(rec.grid)))
             {
@@ -2423,10 +2448,11 @@ void LLProjectorShadows::update(LLCamera& camera)
                 point_repairs.push_back(rec.key);
                 continue; // no budgeted work or layer can use an uninitialized slot
             }
-            if (mPages && !rec.drawnFrame && (rec.lowres || mPages->outside(rec.rect)))
+            if (repairGrid || (mPages && !rec.drawnFrame && (rec.lowres || mPages->outside(rec.rect))))
             {
                 // A projector changing owners must have a fresh fixed layer
-                // even on the first frame after the last avatar departs.
+                // even on the first frame after the last avatar departs. A
+                // discarded producer also needs this on dense-only devices.
                 projector_transfers.push_back(rec.key);
                 continue;
             }
@@ -2567,7 +2593,10 @@ void LLProjectorShadows::update(LLCamera& camera)
             if (!r.receiver.retained) continue;
             const U64 normal = levelSize(r.base,mLevel.level());
             const U64 actual = r.placed ? r.rect.size : 0;
-            totals.under += r.receiver.active && (!actual || actual < r.receiver.target);
+            // Count the grid available to the receiver before this update.
+            // Growth can reserve more storage than the last completed draw.
+            const U64 sampled = grid.applies(r) ? (grid.ready(r) ? grid.width(r) : 0) : actual;
+            totals.under += r.receiver.active && (!sampled || sampled < r.receiver.target);
             if (actual > normal)
             {
                 ++totals.promoted;
@@ -2583,9 +2612,11 @@ void LLProjectorShadows::update(LLCamera& camera)
         const Cause first = r.pending ? r.pendingCause : cause;
         const bool repeat = r.lastFixed && r.lastFixed+1==frame;
         const U32 prior = mLastFrameRenders;
+        const bool firstGrid = grid.applies(r) && !r.drawnFrame;
         renderTile(r,cause,moving);
         if (!scheduled) return;
         if (mLastFrameRenders==prior) { ++totals.failed; return; }
+        if (firstGrid && grid.ready(r)) --mLightsWithoutTile;
         r.lastFixed = frame;
         totals.draw(stage,r.kind(),first,source,repeat,r.lastCpuMs);
     };
@@ -2749,7 +2780,12 @@ void LLProjectorShadows::update(LLCamera& camera)
     {
         mWork.stamp(llshadowcost::Cube);
         for (const auto key : projector_transfers)
-            fixed(mRecords.at(key),Cause::New,false,llshadowcost::Base);
+        {
+            auto& r = mRecords.at(key);
+            fixed(r,grid.applies(r) && r.lowres ? Cause::Lowres : Cause::New,false,llshadowcost::Base);
+            if (grid.applies(r) && !grid.ready(r))
+                LL_WARNS_ONCE("ProjectorShadows") << "Projector grid repair failed, retrying before publication" << LL_ENDL;
+        }
         // A dynamic group cannot be assembled on a missing or obsolete
         // base. Finish every affected fixed layer before publishing any pose.
         for (const auto& saved:overlay_faces)
@@ -2894,7 +2930,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                 ++c.requested;
                 c.avatars+=r.holdsAvatar;
                 c.dense+=r.placed && !mPages->outside(r.rect);
-                c.missing+=!llpointgrid::ready(r);
+                c.missing+=!grid.ready(r);
                 if (!r.cell && llpointgrid::point(r.grid))
                 {
                     ++c.bulbs;
@@ -3089,7 +3125,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             t.drawable = r.drawable.get();
             t.lamp = r.lamp;
             t.face = r.cell;
-            t.size = r.rect.size;
+            t.size = grid.width(r);
             t.age = frame - r.layerFrame;
             t.distance = c.distance;
             t.point = g.isPoint;
@@ -3109,7 +3145,8 @@ void LLProjectorShadows::update(LLCamera& camera)
 
 void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
 {
-    if (llproxy::enabled()) llproxy::pass.reset(shader.mProgramObject);
+    const llprojectorgrid::Policy producer{llproxy::enabled()};
+    if (producer.proxy) llproxy::pass.reset(shader.mProgramObject);
     auto& composite=llcomposite::pass;
     const bool ground=composite.available && &shader==&gDeferredLightProgram &&
         composite.program==shader.mProgramObject && composite.frame==LLFrameTimer::getFrameCount();
@@ -3119,6 +3156,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     // no lookup mixes two poses.
     const Record* ref = nullptr;
     std::array<const Record*, kMaxCells> cell_rec{};
+    U32 required = 0;
     auto key = mKeyOf.find(light);
     if (key != mKeyOf.end())
     {
@@ -3127,7 +3165,8 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
         {
             const U32 cell = it->first & 15u;
             const Record& r = it->second;
-            if (!(active() && llpointgrid::ready(r)))
+            required |= 1u << cell;
+            if (!(active() && producer.ready(r)))
             {
                 continue;
             }
@@ -3137,6 +3176,13 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
                 ref = &r;
             }
         }
+    }
+    // A failed side must never leave a lit wedge between active faces.
+    // Withhold both fixed and proxy lookups until the whole lamp is ready.
+    if (ref && !producer.complete(*ref,cell_rec,required))
+    {
+        LL_WARNS_ONCE("ProjectorShadows") << "Incomplete projector grid, whole shadow withheld" << LL_ENDL;
+        ref = nullptr;
     }
     // a light with no drawn tile has no lookup (proj_shadow_idx -1): it is lit without a shadow until its first render
     const bool has_tile = ref && (!ref->drawn.isPoint || hasPointShadow(light));
@@ -3179,9 +3225,10 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     const F32 inv_extent = 1.f / F32(mPages ? mPages->side : mAtlasSize);
     if (!grid.cells())
     {
-        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, (F32)ref->rect.x, (F32)ref->rect.y, (F32)ref->rect.size, inv_extent);
+        const U32 width = producer.width(*ref);
+        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, (F32)ref->rect.x, (F32)ref->rect.y, (F32)width, inv_extent);
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, has_trans ? 1.f : 0.f);
-        render_extract::tile(false, ref->lamp, 0, ref->rect.x, ref->rect.y, ref->rect.size,
+        render_extract::tile(false, ref->lamp, 0, ref->rect.x, ref->rect.y, width,
                              ref->drawnFrame, ref->layerFrame, g.fov, g.scale.mV[VX], g.scale.mV[VY]);
     }
     else
@@ -3196,11 +3243,12 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
             const Record* r = cell_rec[face];
             if (r && !poseChanged(ref->drawnPose, r->drawnPose))
             {
+                const U32 width = producer.width(*r);
                 cells[face * 4 + 0] = (F32)r->rect.x;
                 cells[face * 4 + 1] = (F32)r->rect.y;
-                cells[face * 4 + 2] = (F32)r->rect.size;
-                cells[face * 4 + 3] = (F32)cellInterior(r->rect.size, grid.guard());
-                render_extract::tile(g.isPoint, r->lamp, face, r->rect.x, r->rect.y, r->rect.size,
+                cells[face * 4 + 2] = (F32)width;
+                cells[face * 4 + 3] = (F32)cellInterior(width, grid.guard());
+                render_extract::tile(g.isPoint, r->lamp, face, r->rect.x, r->rect.y, width,
                                      r->drawnFrame, r->layerFrame, g.fov, g.scale.mV[VX], g.scale.mV[VY]);
             }
             else if (g.isPoint)
@@ -3219,7 +3267,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     // the emitter's place: the projection centre of the same drawn pose as the matrix (not the lamp's live pose), in eye space
     const auto& origin_eye = lookup.originEye;
     shader.uniform3f(LLShaderMgr::PROJ_SHADOW_ORIGIN, origin_eye.x, origin_eye.y, origin_eye.z);
-    if (llproxy::enabled())
+    if (producer.proxy)
     {
         // Publish from the same lamp pose that produced the fixed lookup.
         // Its scratch map lives for exactly the next deferred light draw.
