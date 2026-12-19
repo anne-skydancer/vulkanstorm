@@ -32,6 +32,7 @@
 #ifdef ALPHA_STOCHASTIC
 // <Vulkanstorm> stochastic transparency's alpha-only variant (alphaStochasticF.glsl)
 int alpha_stochastic_mask(float a);
+bool alpha_stochastic_depth_only(); // mode 3: the opaque scene's depth (the rigged depth restore)
 #endif
 
 #define DIFFUSE_ALPHA_MODE_NONE     0
@@ -284,7 +285,7 @@ float getEmissive(vec4 diffcol)
 
 float getShadow(vec3 pos, vec3 norm)
 {
-#ifdef HAS_SUN_SHADOW
+#if defined(HAS_SUN_SHADOW) && !defined(ALPHA_STOCHASTIC) // <Vulkanstorm/> the alpha-only variant never uses the shadow
     #if (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
         return sampleDirectionalShadow(pos, norm, vary_texcoord0.xy);
     #else
@@ -313,8 +314,10 @@ void main()
     // before the specular and normal maps are fetched (the author's Aurora Viewer,
     // st_material_alpha: the driver does not reliably drop the fetches by itself). A material
     // that can glare (shiny glass: reflections on a clear diffuse) runs the shading below and
-    // takes its alpha at the end, so its reflections keep their coverage.
-    if ((env_intensity <= 0.0 && specular_color.a <= 0.0) || diffcol.a >= 1.0)
+    // takes its alpha at the end, so its reflections keep their coverage. The depth-only mode 3 (the
+    // rigged depth restore) never needs the glare: the fragment covers every sample either way. Nor
+    // does a fullbright face: its glare is multiplied by 1 - emissive = 0.
+    if (alpha_stochastic_depth_only() || (env_intensity <= 0.0 && specular_color.a <= 0.0) || diffcol.a >= 1.0 || getEmissive(diffcol) >= 1.0)
     {
         frag_color = vec4(0.0, 0.0, 0.0, max(diffcol.a * vertex_color.a, 0.0));
         gl_SampleMask[0] = alpha_stochastic_mask(diffcol.a * vertex_color.a);
@@ -330,7 +333,51 @@ void main()
 
     float emissive = getEmissive(diffcol);
 
-#if (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
+#if defined(ALPHA_STOCHASTIC) && (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
+    // <Vulkanstorm> the glaring material's alpha, as the shaded pass's below and nothing else: the
+    // glare reads the environment map and the lamps' and projectors' highlights, never the sun, its
+    // shadow, the sky, the ambient light or the fog, so none of those run here.
+    float glare = 0.0;
+    vec3 pos = vary_position;
+
+    spec.rgb = srgb_to_linear(spec.rgb);
+    spec.a = glossiness;
+
+    if (env > 0.0)
+    {
+        vec3 ambenv = vec3(0);
+        vec3 glossenv = vec3(0);
+        vec3 legacyenv = vec3(0);
+        sampleReflectionProbesLegacy(ambenv, glossenv, legacyenv, pos.xy*0.5+0.5, pos.xyz, norm.xyz, glossiness, env, true, vec3(0));
+
+        float cur_glare = max(max(legacyenv.r, legacyenv.g), legacyenv.b);
+        cur_glare = clamp(cur_glare, 0, 1);
+        cur_glare *= env;
+        glare += cur_glare;
+    }
+
+    if (glossiness > 0.0)
+    {
+        vec3 npos = normalize(-pos.xyz);
+
+#define GLARE_LOOP(i) calcPointLightOrSpotLight(light_diffuse[i].rgb, npos, vec3(0), spec, pos.xyz, norm.xyz, light_position[i], light_direction[i].xyz, light_attenuation[i].x, light_attenuation[i].y, light_attenuation[i].z, glare, light_attenuation[i].w );
+
+        GLARE_LOOP(1)
+        GLARE_LOOP(2)
+        GLARE_LOOP(3)
+        GLARE_LOOP(4)
+        GLARE_LOOP(5)
+        GLARE_LOOP(6)
+        GLARE_LOOP(7)
+    }
+
+    glare *= 1.0-emissive;
+    glare = min(glare, 1.0);
+    float al = max(diffcol.a, glare) * vertex_color.a;
+    frag_color = vec4(0.0, 0.0, 0.0, max(al, 0.0));
+    gl_SampleMask[0] = alpha_stochastic_mask(al);
+    // </Vulkanstorm>
+#elif (DIFFUSE_ALPHA_MODE == DIFFUSE_ALPHA_MODE_BLEND)
     //forward rendering, output lit linear color
     diffcol.rgb = srgb_to_linear(diffcol.rgb);
     spec.rgb = srgb_to_linear(spec.rgb);
@@ -338,13 +385,22 @@ void main()
 
     vec3 pos = vary_position;
 
-    float shadow = getShadow(pos, norm);
+    vec3 light_dir = primary_light_dir; // <Vulkanstorm/> L3: the primary light
+
+    // <Vulkanstorm> the sun march only where the shadow can reach the output: a non-glossy fragment
+    // turned away from the sun (N.L <= 0) has da = 0, and sunShadowedDiffuse(0, shadow) is 0 for any
+    // shadow in [0, 1]. A glossy one always takes it: calcHalfVectors clamps nl and nh to 1e-6, so
+    // its back-face specular below still scales with the shadow.
+    float shadow = 1.0;
+    if (glossiness > 0.0 || dot(norm.xyz, light_dir.xyz) > 0.0)
+    {
+        shadow = getShadow(pos, norm);
+    }
+    // </Vulkanstorm>
 
     vec4 diffuse = diffcol;
 
     vec3 color = vec3(0,0,0);
-
-    vec3 light_dir = primary_light_dir; // <Vulkanstorm/> L3: the primary light
 
     float bloom = 0.0;
     vec3 sunlit;
@@ -442,12 +498,6 @@ void main()
     glare *= 1.0-emissive;
     glare = min(glare, 1.0);
     float al = max(diffcol.a, glare) * vertex_color.a;
-#ifdef ALPHA_STOCHASTIC
-    // <Vulkanstorm> stochastic transparency: the glaring material's alpha, as the shaded pass's
-    frag_color = vec4(0.0, 0.0, 0.0, max(al, 0.0));
-    gl_SampleMask[0] = alpha_stochastic_mask(al);
-    return;
-#endif
     float final_scale = 1;
     if (classic_mode > 0)
         final_scale = 1.1;
