@@ -2,7 +2,9 @@
 
 # Vulkanstorm renderer redesign
 
-The [current shadow experiment](19-shadow-demand.md) prepares only requested composite casters, filters detailed geometry against light reach and checks repeated movement notices before redrawing fixed pages. The separate demand executable passed offline replay and login checks. Its [live profile](evidence/demand-session.json) failed the frame budget at 3.96 FPS. The simplified floor pass left the detailed submission cost in place.
+The [current shadow experiment](20-proxy-lamps.md) separates visible meshes from Stochastic lamp casters. It includes a fitted local wearer, simplified crowd attachments, full-avatar receiver comparisons, a native GL crowd benchmark and a separate Legacy startup control. The direct-launch proxy viewer still needs in-world qualification.
+
+The [previous demand experiment](19-shadow-demand.md) prepared only requested composite casters, filtered detailed geometry against light reach and checked repeated movement notices before redrawing fixed pages. Its [live profile](evidence/demand-session.json) failed the frame budget at 3.96 FPS. The simplified floor pass left the detailed submission cost in place.
 
 The [previous composite viewer](18-viewer-composite.md) introduced simplified avatar and attachment shadows on eligible static floors under point lights. It keeps the detailed path for avatar self-shadowing and uncertain coverage. Its first crowded-room profile supplies the performance baseline for the current experiment.
 
