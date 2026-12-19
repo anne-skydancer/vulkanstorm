@@ -1,0 +1,1501 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "date_utc": "2026-12-19",
+  "scope": "Anonymous log totals. Times relative to final teleport. No pixel or individual caster data.",
+  "quit_requested_s": 197,
+  "full": {
+    "updates": 1280,
+    "timed": 1260,
+    "unavailable": 20,
+    "fixed_calls": 156703,
+    "pose_calls": 294191,
+    "fixed_per_update": 122.4242,
+    "pose_per_update": 229.8367,
+    "pose_by_family": {
+      "point": 126.0406,
+      "wide": 93.5344,
+      "narrow": 10.2617
+    },
+    "gpu_ms": {
+      "budget": 1.00346,
+      "burst": 0.01393,
+      "point_repair": 0.07117,
+      "before_pose": 25.99769,
+      "pose": 58.01269
+    },
+    "fixed_gpu_ms": 27.08625,
+    "total_gpu_ms": 85.09894,
+    "cpu_draw_ms": {
+      "budget": 1.1335,
+      "burst": 0.0164,
+      "point_repair": 0.057,
+      "before_pose": 22.4841,
+      "pose": 18.709
+    },
+    "fixed_repeated": 130158,
+    "fixed_source_move": 123767,
+    "fixed_before_pose": 143786,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "point_lights_per_update": 65.4031,
+    "face_requests_per_update": 476.6492,
+    "coverage": {
+      "bulbs": 83716,
+      "incomplete": 0,
+      "requested": 610111,
+      "missing": 0,
+      "dense": 0,
+      "avatars": 267824
+    },
+    "peak_slabs": 58,
+    "peak_backing_MiB": 7821.75,
+    "pose_calls_outside_request_set": 26367
+  },
+  "work_including_shutdown": {
+    "updates": 1328,
+    "timed": 1307,
+    "unavailable": 21,
+    "fixed_calls": 168209,
+    "pose_calls": 319226,
+    "fixed_per_update": 126.6634,
+    "pose_per_update": 240.381,
+    "pose_by_family": {
+      "point": 130.619,
+      "wide": 98.9307,
+      "narrow": 10.8313
+    },
+    "gpu_ms": {
+      "budget": 1.01329,
+      "burst": 0.01359,
+      "point_repair": 0.06863,
+      "before_pose": 28.22486,
+      "pose": 62.49102
+    },
+    "fixed_gpu_ms": 29.32037,
+    "total_gpu_ms": 91.81139,
+    "cpu_draw_ms": {
+      "budget": 1.1272,
+      "burst": 0.0162,
+      "point_repair": 0.0549,
+      "before_pose": 24.2891,
+      "pose": 19.3593
+    },
+    "fixed_repeated": 140167,
+    "fixed_source_move": 132996,
+    "fixed_before_pose": 155085,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    }
+  },
+  "wide_snapshots": {
+    "count": 20,
+    "active": 2889,
+    "deferred": 0,
+    "partial": 19,
+    "repairs": 44,
+    "incomplete": 0
+  },
+  "early_high_demand": {
+    "updates": 192,
+    "timed": 189,
+    "unavailable": 3,
+    "fixed_calls": 32789,
+    "pose_calls": 66919,
+    "fixed_per_update": 170.776,
+    "pose_per_update": 348.5365,
+    "pose_by_family": {
+      "point": 209.6406,
+      "wide": 125.0052,
+      "narrow": 13.8906
+    },
+    "gpu_ms": {
+      "budget": 0.47233,
+      "burst": 0.00091,
+      "point_repair": 0.00028,
+      "before_pose": 41.7547,
+      "pose": 27.18902
+    },
+    "fixed_gpu_ms": 42.22822,
+    "total_gpu_ms": 69.41724,
+    "cpu_draw_ms": {
+      "budget": 0.8569,
+      "burst": 0.0017,
+      "point_repair": 0.0,
+      "before_pose": 28.5571,
+      "pose": 27.2094
+    },
+    "fixed_repeated": 28467,
+    "fixed_source_move": 28762,
+    "fixed_before_pose": 31320,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "point_lights_per_update": 105.0,
+    "face_requests_per_update": 728.5729,
+    "coverage": {
+      "bulbs": 20160,
+      "incomplete": 0,
+      "requested": 139886,
+      "missing": 0,
+      "dense": 0,
+      "avatars": 58418
+    },
+    "peak_slabs": 47,
+    "peak_backing_MiB": 6629.625,
+    "pose_calls_outside_request_set": 8501
+  },
+  "late_high_demand": {
+    "updates": 192,
+    "timed": 189,
+    "unavailable": 3,
+    "fixed_calls": 45380,
+    "pose_calls": 89628,
+    "fixed_per_update": 236.3542,
+    "pose_per_update": 466.8125,
+    "pose_by_family": {
+      "point": 241.0312,
+      "wide": 200.3438,
+      "narrow": 25.4375
+    },
+    "gpu_ms": {
+      "budget": 1.23199,
+      "burst": 0.05224,
+      "point_repair": 0.07423,
+      "before_pose": 68.81113,
+      "pose": 229.74387
+    },
+    "fixed_gpu_ms": 70.1696,
+    "total_gpu_ms": 299.91347,
+    "cpu_draw_ms": {
+      "budget": 1.6472,
+      "burst": 0.0303,
+      "point_repair": 0.0778,
+      "before_pose": 58.9802,
+      "pose": 35.5214
+    },
+    "fixed_repeated": 38359,
+    "fixed_source_move": 38817,
+    "fixed_before_pose": 44196,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "point_lights_per_update": 110.4115,
+    "face_requests_per_update": 864.7604,
+    "coverage": {
+      "bulbs": 21199,
+      "incomplete": 0,
+      "requested": 166034,
+      "missing": 0,
+      "dense": 0,
+      "avatars": 85075
+    },
+    "peak_slabs": 58,
+    "peak_backing_MiB": 7821.75,
+    "pose_calls_outside_request_set": 4553
+  },
+  "matched_window": {
+    "seconds": [
+      61,
+      196
+    ],
+    "receiver": {
+      "updates": 1216,
+      "timed": 1197,
+      "unavailable": 19,
+      "fixed_calls": 266910,
+      "pose_calls": 409233,
+      "fixed_per_update": 219.4984,
+      "pose_per_update": 336.5403,
+      "pose_by_family": {
+        "point": 26.1579,
+        "wide": 286.7418,
+        "narrow": 23.6406
+      },
+      "gpu_ms": {
+        "budget": 0.36586,
+        "burst": 0.00165,
+        "point_repair": 0.05721,
+        "before_pose": 48.53497,
+        "pose": 22.71403
+      },
+      "fixed_gpu_ms": 48.95969,
+      "total_gpu_ms": 71.67372,
+      "cpu_draw_ms": {
+        "budget": 0.9296,
+        "burst": 0.0035,
+        "point_repair": 0.1388,
+        "before_pose": 51.653,
+        "pose": 22.5084
+      },
+      "fixed_repeated": 246859,
+      "fixed_source_move": 247354,
+      "fixed_before_pose": 258623,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "reported_fps_median": 9.75,
+      "reported_fps_min": 7.5,
+      "first_block_start_s": 63,
+      "last_block_end_s": 188
+    },
+    "virtual": {
+      "updates": 320,
+      "timed": 315,
+      "unavailable": 5,
+      "fixed_calls": 70337,
+      "pose_calls": 140846,
+      "fixed_per_update": 219.8031,
+      "pose_per_update": 440.1438,
+      "pose_by_family": {
+        "point": 235.3906,
+        "wide": 181.4,
+        "narrow": 23.3531
+      },
+      "gpu_ms": {
+        "budget": 1.35353,
+        "burst": 0.03446,
+        "point_repair": 0.05814,
+        "before_pose": 56.33167,
+        "pose": 191.0136
+      },
+      "fixed_gpu_ms": 57.77779,
+      "total_gpu_ms": 248.79139,
+      "cpu_draw_ms": {
+        "budget": 1.6095,
+        "burst": 0.0197,
+        "point_repair": 0.0578,
+        "before_pose": 54.0518,
+        "pose": 39.2518
+      },
+      "fixed_repeated": 60430,
+      "fixed_source_move": 61967,
+      "fixed_before_pose": 68235,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 107.9469,
+      "face_requests_per_update": 832.8188,
+      "coverage": {
+        "bulbs": 34543,
+        "incomplete": 0,
+        "requested": 266502,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 134518
+      },
+      "peak_slabs": 58,
+      "peak_backing_MiB": 7821.75,
+      "pose_calls_outside_request_set": 6328,
+      "reported_fps_median": 3.0,
+      "reported_fps_min": 1.9,
+      "first_block_start_s": 72,
+      "last_block_end_s": 182
+    },
+    "pose_share_of_gpu_increase_pct": 95.02
+  },
+  "blocks": [
+    {
+      "end_s": 10,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 4389,
+      "pose_calls": 3661,
+      "fixed_per_update": 68.5781,
+      "pose_per_update": 57.2031,
+      "pose_by_family": {
+        "point": 22.7344,
+        "wide": 34.4688,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.58417,
+        "burst": 0.01824,
+        "point_repair": 0.02939,
+        "before_pose": 4.1505,
+        "pose": 0.37872
+      },
+      "fixed_gpu_ms": 4.7823,
+      "total_gpu_ms": 5.16102,
+      "cpu_draw_ms": {
+        "budget": 0.7867,
+        "burst": 0.0519,
+        "point_repair": 0.0591,
+        "before_pose": 2.6371,
+        "pose": 0.7794
+      },
+      "fixed_repeated": 2922,
+      "fixed_source_move": 571,
+      "fixed_before_pose": 3413,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 18.3438,
+      "face_requests_per_update": 130.0938,
+      "coverage": {
+        "bulbs": 1174,
+        "incomplete": 0,
+        "requested": 8326,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2737
+      },
+      "peak_slabs": 9,
+      "peak_backing_MiB": 2511.375,
+      "pose_calls_outside_request_set": 924
+    },
+    {
+      "end_s": 11,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 4464,
+      "pose_calls": 3584,
+      "fixed_per_update": 69.75,
+      "pose_per_update": 56.0,
+      "pose_by_family": {
+        "point": 20.0,
+        "wide": 36.0,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.46849,
+        "burst": 0.00024,
+        "point_repair": 0.00017,
+        "before_pose": 1.7568,
+        "pose": 0.03227
+      },
+      "fixed_gpu_ms": 2.22571,
+      "total_gpu_ms": 2.25798,
+      "cpu_draw_ms": {
+        "budget": 0.7923,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 2.6596,
+        "pose": 0.7581
+      },
+      "fixed_repeated": 3497,
+      "fixed_source_move": 767,
+      "fixed_before_pose": 3537,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 135.0,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 8640,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2624
+      },
+      "peak_slabs": 9,
+      "peak_backing_MiB": 2511.375,
+      "pose_calls_outside_request_set": 960
+    },
+    {
+      "end_s": 13,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 1895,
+      "pose_calls": 4234,
+      "fixed_per_update": 29.6094,
+      "pose_per_update": 66.1562,
+      "pose_by_family": {
+        "point": 19.2188,
+        "wide": 46.9375,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.60367,
+        "burst": 0.00025,
+        "point_repair": 0.00026,
+        "before_pose": 1.34688,
+        "pose": 0.24866
+      },
+      "fixed_gpu_ms": 1.95106,
+      "total_gpu_ms": 2.19972,
+      "cpu_draw_ms": {
+        "budget": 0.846,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 1.1391,
+        "pose": 1.0278
+      },
+      "fixed_repeated": 942,
+      "fixed_source_move": 765,
+      "fixed_before_pose": 1107,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 139.6875,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 8940,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2874
+      },
+      "peak_slabs": 9,
+      "peak_backing_MiB": 2511.375,
+      "pose_calls_outside_request_set": 1360
+    },
+    {
+      "end_s": 14,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 1778,
+      "pose_calls": 4280,
+      "fixed_per_update": 27.7812,
+      "pose_per_update": 66.875,
+      "pose_by_family": {
+        "point": 18.0312,
+        "wide": 48.8438,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.32842,
+        "burst": 0.00027,
+        "point_repair": 0.00021,
+        "before_pose": 0.74813,
+        "pose": 0.2547
+      },
+      "fixed_gpu_ms": 1.07703,
+      "total_gpu_ms": 1.33173,
+      "cpu_draw_ms": {
+        "budget": 0.7622,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 1.0693,
+        "pose": 0.924
+      },
+      "fixed_repeated": 926,
+      "fixed_source_move": 1333,
+      "fixed_before_pose": 1060,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 144.7188,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 9262,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 3010
+      },
+      "peak_slabs": 10,
+      "peak_backing_MiB": 2619.75,
+      "pose_calls_outside_request_set": 1270
+    },
+    {
+      "end_s": 16,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 2206,
+      "pose_calls": 2846,
+      "fixed_per_update": 34.4688,
+      "pose_per_update": 44.4688,
+      "pose_by_family": {
+        "point": 18.0,
+        "wide": 26.4688,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.48956,
+        "burst": 0.00028,
+        "point_repair": 0.00021,
+        "before_pose": 1.76533,
+        "pose": 0.11943
+      },
+      "fixed_gpu_ms": 2.25539,
+      "total_gpu_ms": 2.37481,
+      "cpu_draw_ms": {
+        "budget": 0.8665,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 1.4665,
+        "pose": 0.6771
+      },
+      "fixed_repeated": 1205,
+      "fixed_source_move": 807,
+      "fixed_before_pose": 1418,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 135.9844,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 8703,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2240
+      },
+      "peak_slabs": 10,
+      "peak_backing_MiB": 2619.75,
+      "pose_calls_outside_request_set": 606
+    },
+    {
+      "end_s": 17,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 1733,
+      "pose_calls": 2718,
+      "fixed_per_update": 27.0781,
+      "pose_per_update": 42.4688,
+      "pose_by_family": {
+        "point": 18.0,
+        "wide": 24.4688,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.87485,
+        "burst": 0.00056,
+        "point_repair": 0.00024,
+        "before_pose": 1.33511,
+        "pose": 0.14999
+      },
+      "fixed_gpu_ms": 2.21077,
+      "total_gpu_ms": 2.36076,
+      "cpu_draw_ms": {
+        "budget": 0.8927,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 1.0039,
+        "pose": 0.855
+      },
+      "fixed_repeated": 917,
+      "fixed_source_move": 954,
+      "fixed_before_pose": 910,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 129.0,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 8256,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2112
+      },
+      "peak_slabs": 9,
+      "peak_backing_MiB": 2511.375,
+      "pose_calls_outside_request_set": 606
+    },
+    {
+      "end_s": 19,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 1440,
+      "pose_calls": 2765,
+      "fixed_per_update": 22.5,
+      "pose_per_update": 43.2031,
+      "pose_by_family": {
+        "point": 18.0,
+        "wide": 25.2031,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 1.00677,
+        "burst": 0.00034,
+        "point_repair": 0.00033,
+        "before_pose": 0.88894,
+        "pose": 0.74988
+      },
+      "fixed_gpu_ms": 1.89637,
+      "total_gpu_ms": 2.64626,
+      "cpu_draw_ms": {
+        "budget": 0.9163,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 0.7488,
+        "pose": 0.8091
+      },
+      "fixed_repeated": 1079,
+      "fixed_source_move": 1183,
+      "fixed_before_pose": 693,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 129.5156,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 8289,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2145
+      },
+      "peak_slabs": 9,
+      "peak_backing_MiB": 2511.375,
+      "pose_calls_outside_request_set": 620
+    },
+    {
+      "end_s": 21,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 1349,
+      "pose_calls": 2868,
+      "fixed_per_update": 21.0781,
+      "pose_per_update": 44.8125,
+      "pose_by_family": {
+        "point": 18.0,
+        "wide": 26.8125,
+        "narrow": 0.0
+      },
+      "gpu_ms": {
+        "budget": 0.89335,
+        "burst": 0.00028,
+        "point_repair": 0.00029,
+        "before_pose": 1.05777,
+        "pose": 1.26098
+      },
+      "fixed_gpu_ms": 1.95169,
+      "total_gpu_ms": 3.21266,
+      "cpu_draw_ms": {
+        "budget": 0.9167,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 0.6677,
+        "pose": 0.8337
+      },
+      "fixed_repeated": 1092,
+      "fixed_source_move": 1234,
+      "fixed_before_pose": 627,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.0,
+      "face_requests_per_update": 130.0,
+      "coverage": {
+        "bulbs": 1216,
+        "incomplete": 0,
+        "requested": 8320,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2176
+      },
+      "peak_slabs": 9,
+      "peak_backing_MiB": 2511.375,
+      "pose_calls_outside_request_set": 692
+    },
+    {
+      "end_s": 23,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 1755,
+      "pose_calls": 2865,
+      "fixed_per_update": 27.4219,
+      "pose_per_update": 44.7656,
+      "pose_by_family": {
+        "point": 18.4375,
+        "wide": 26.0,
+        "narrow": 0.3281
+      },
+      "gpu_ms": {
+        "budget": 0.95878,
+        "burst": 0.00535,
+        "point_repair": 0.03291,
+        "before_pose": 1.1905,
+        "pose": 0.64168
+      },
+      "fixed_gpu_ms": 2.18753,
+      "total_gpu_ms": 2.82921,
+      "cpu_draw_ms": {
+        "budget": 0.9441,
+        "burst": 0.0148,
+        "point_repair": 0.056,
+        "before_pose": 0.9612,
+        "pose": 0.8483
+      },
+      "fixed_repeated": 1062,
+      "fixed_source_move": 1125,
+      "fixed_before_pose": 900,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 19.5,
+      "face_requests_per_update": 133.3281,
+      "coverage": {
+        "bulbs": 1248,
+        "incomplete": 0,
+        "requested": 8533,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 2225
+      },
+      "peak_slabs": 13,
+      "peak_backing_MiB": 2944.875,
+      "pose_calls_outside_request_set": 640
+    },
+    {
+      "end_s": 29,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 8232,
+      "pose_calls": 10832,
+      "fixed_per_update": 128.625,
+      "pose_per_update": 169.25,
+      "pose_by_family": {
+        "point": 107.5156,
+        "wide": 52.0312,
+        "narrow": 9.7031
+      },
+      "gpu_ms": {
+        "budget": 0.37917,
+        "burst": 0.07435,
+        "point_repair": 1.04623,
+        "before_pose": 15.84053,
+        "pose": 10.01765
+      },
+      "fixed_gpu_ms": 17.34028,
+      "total_gpu_ms": 27.35793,
+      "cpu_draw_ms": {
+        "budget": 1.078,
+        "burst": 0.1451,
+        "point_repair": 0.6874,
+        "before_pose": 12.8525,
+        "pose": 11.2252
+      },
+      "fixed_repeated": 6457,
+      "fixed_source_move": 3292,
+      "fixed_before_pose": 7224,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 68.1406,
+      "face_requests_per_update": 438.5625,
+      "coverage": {
+        "bulbs": 4361,
+        "incomplete": 0,
+        "requested": 28068,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 8778
+      },
+      "peak_slabs": 44,
+      "peak_backing_MiB": 6304.5,
+      "pose_calls_outside_request_set": 2054
+    },
+    {
+      "end_s": 37,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 11038,
+      "pose_calls": 21744,
+      "fixed_per_update": 172.4688,
+      "pose_per_update": 339.75,
+      "pose_by_family": {
+        "point": 205.3281,
+        "wide": 120.75,
+        "narrow": 13.6719
+      },
+      "gpu_ms": {
+        "budget": 0.41398,
+        "burst": 0.00225,
+        "point_repair": 0.00039,
+        "before_pose": 44.84123,
+        "pose": 30.689
+      },
+      "fixed_gpu_ms": 45.25784,
+      "total_gpu_ms": 75.94684,
+      "cpu_draw_ms": {
+        "budget": 0.9991,
+        "burst": 0.0051,
+        "point_repair": 0.0,
+        "before_pose": 30.7722,
+        "pose": 28.4933
+      },
+      "fixed_repeated": 9708,
+      "fixed_source_move": 9579,
+      "fixed_before_pose": 10499,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 105.0,
+      "face_requests_per_update": 716.0938,
+      "coverage": {
+        "bulbs": 6720,
+        "incomplete": 0,
+        "requested": 45830,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 18651
+      },
+      "peak_slabs": 46,
+      "peak_backing_MiB": 6521.25,
+      "pose_calls_outside_request_set": 3093
+    },
+    {
+      "end_s": 44,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 11345,
+      "pose_calls": 23193,
+      "fixed_per_update": 177.2656,
+      "pose_per_update": 362.3906,
+      "pose_by_family": {
+        "point": 212.125,
+        "wide": 136.2656,
+        "narrow": 14.0
+      },
+      "gpu_ms": {
+        "budget": 0.56315,
+        "burst": 0.00022,
+        "point_repair": 0.00022,
+        "before_pose": 41.1492,
+        "pose": 24.5765
+      },
+      "fixed_gpu_ms": 41.71279,
+      "total_gpu_ms": 66.28929,
+      "cpu_draw_ms": {
+        "budget": 0.7555,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 29.7591,
+        "pose": 26.6495
+      },
+      "fixed_repeated": 9548,
+      "fixed_source_move": 9870,
+      "fixed_before_pose": 10889,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 105.0,
+      "face_requests_per_update": 741.9688,
+      "coverage": {
+        "bulbs": 6720,
+        "incomplete": 0,
+        "requested": 47486,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 20330
+      },
+      "peak_slabs": 47,
+      "peak_backing_MiB": 6629.625,
+      "pose_calls_outside_request_set": 2863
+    },
+    {
+      "end_s": 50,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 10406,
+      "pose_calls": 21982,
+      "fixed_per_update": 162.5938,
+      "pose_per_update": 343.4688,
+      "pose_by_family": {
+        "point": 211.4688,
+        "wide": 118.0,
+        "narrow": 14.0
+      },
+      "gpu_ms": {
+        "budget": 0.43987,
+        "burst": 0.00027,
+        "point_repair": 0.00022,
+        "before_pose": 39.27366,
+        "pose": 26.30155
+      },
+      "fixed_gpu_ms": 39.71403,
+      "total_gpu_ms": 66.01558,
+      "cpu_draw_ms": {
+        "budget": 0.8161,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 25.1402,
+        "pose": 26.4855
+      },
+      "fixed_repeated": 9211,
+      "fixed_source_move": 9313,
+      "fixed_before_pose": 9932,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 105.0,
+      "face_requests_per_update": 727.6562,
+      "coverage": {
+        "bulbs": 6720,
+        "incomplete": 0,
+        "requested": 46570,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 19437
+      },
+      "peak_slabs": 47,
+      "peak_backing_MiB": 6629.625,
+      "pose_calls_outside_request_set": 2545
+    },
+    {
+      "end_s": 60,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 11978,
+      "pose_calls": 21769,
+      "fixed_per_update": 187.1562,
+      "pose_per_update": 340.1406,
+      "pose_by_family": {
+        "point": 217.125,
+        "wide": 106.9219,
+        "narrow": 16.0938
+      },
+      "gpu_ms": {
+        "budget": 1.93894,
+        "burst": 0.00297,
+        "point_repair": 0.01718,
+        "before_pose": 43.43988,
+        "pose": 41.51109
+      },
+      "fixed_gpu_ms": 45.39897,
+      "total_gpu_ms": 86.91007,
+      "cpu_draw_ms": {
+        "budget": 1.2552,
+        "burst": 0.0124,
+        "point_repair": 0.0387,
+        "before_pose": 29.0758,
+        "pose": 31.9108
+      },
+      "fixed_repeated": 10293,
+      "fixed_source_move": 9497,
+      "fixed_before_pose": 11473,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 105.4375,
+      "face_requests_per_update": 738.4844,
+      "coverage": {
+        "bulbs": 6748,
+        "incomplete": 0,
+        "requested": 47263,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 20598
+      },
+      "peak_slabs": 50,
+      "peak_backing_MiB": 6954.75,
+      "pose_calls_outside_request_set": 1171
+    },
+    {
+      "end_s": 72,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 12358,
+      "pose_calls": 24004,
+      "fixed_per_update": 193.0938,
+      "pose_per_update": 375.0625,
+      "pose_by_family": {
+        "point": 219.875,
+        "wide": 134.5156,
+        "narrow": 20.6719
+      },
+      "gpu_ms": {
+        "budget": 3.35832,
+        "burst": 0.0005,
+        "point_repair": 0.00448,
+        "before_pose": 39.511,
+        "pose": 68.25367
+      },
+      "fixed_gpu_ms": 42.87429,
+      "total_gpu_ms": 111.12796,
+      "cpu_draw_ms": {
+        "budget": 1.9944,
+        "burst": 0.0,
+        "point_repair": 0.009,
+        "before_pose": 39.47,
+        "pose": 45.6436
+      },
+      "fixed_repeated": 10869,
+      "fixed_source_move": 11510,
+      "fixed_before_pose": 11869,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 108.9062,
+      "face_requests_per_update": 798.7969,
+      "coverage": {
+        "bulbs": 6970,
+        "incomplete": 0,
+        "requested": 51123,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 23369
+      },
+      "peak_slabs": 51,
+      "peak_backing_MiB": 7063.125,
+      "pose_calls_outside_request_set": 635
+    },
+    {
+      "end_s": 87,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 12763,
+      "pose_calls": 25642,
+      "fixed_per_update": 199.4219,
+      "pose_per_update": 400.6562,
+      "pose_by_family": {
+        "point": 231.2969,
+        "wide": 148.9219,
+        "narrow": 20.4375
+      },
+      "gpu_ms": {
+        "budget": 1.76901,
+        "burst": 0.0005,
+        "point_repair": 0.02727,
+        "before_pose": 39.06107,
+        "pose": 117.77633
+      },
+      "fixed_gpu_ms": 40.85785,
+      "total_gpu_ms": 158.63418,
+      "cpu_draw_ms": {
+        "budget": 1.0722,
+        "burst": 0.0,
+        "point_repair": 0.0235,
+        "before_pose": 48.5255,
+        "pose": 45.8394
+      },
+      "fixed_repeated": 11283,
+      "fixed_source_move": 12152,
+      "fixed_before_pose": 12289,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 107.0781,
+      "face_requests_per_update": 798.3594,
+      "coverage": {
+        "bulbs": 6853,
+        "incomplete": 0,
+        "requested": 51095,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 24772
+      },
+      "peak_slabs": 51,
+      "peak_backing_MiB": 7063.125,
+      "pose_calls_outside_request_set": 870
+    },
+    {
+      "end_s": 104,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 12194,
+      "pose_calls": 25576,
+      "fixed_per_update": 190.5312,
+      "pose_per_update": 399.625,
+      "pose_by_family": {
+        "point": 222.5625,
+        "wide": 157.0469,
+        "narrow": 20.0156
+      },
+      "gpu_ms": {
+        "budget": 1.30266,
+        "burst": 0.01506,
+        "point_repair": 0.04072,
+        "before_pose": 36.16388,
+        "pose": 148.06007
+      },
+      "fixed_gpu_ms": 37.52231,
+      "total_gpu_ms": 185.58238,
+      "cpu_draw_ms": {
+        "budget": 2.0339,
+        "burst": 0.0078,
+        "point_repair": 0.0322,
+        "before_pose": 44.7928,
+        "pose": 43.8555
+      },
+      "fixed_repeated": 10788,
+      "fixed_source_move": 10998,
+      "fixed_before_pose": 11750,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 101.4219,
+      "face_requests_per_update": 771.4531,
+      "coverage": {
+        "bulbs": 6491,
+        "incomplete": 0,
+        "requested": 49373,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 24671
+      },
+      "peak_slabs": 51,
+      "peak_backing_MiB": 7063.125,
+      "pose_calls_outside_request_set": 905
+    },
+    {
+      "end_s": 133,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 14029,
+      "pose_calls": 28131,
+      "fixed_per_update": 219.2031,
+      "pose_per_update": 439.5469,
+      "pose_by_family": {
+        "point": 233.9531,
+        "wide": 181.0781,
+        "narrow": 24.5156
+      },
+      "gpu_ms": {
+        "budget": 1.17888,
+        "burst": 0.01589,
+        "point_repair": 0.07653,
+        "before_pose": 58.16118,
+        "pose": 247.48552
+      },
+      "fixed_gpu_ms": 59.43249,
+      "total_gpu_ms": 306.91801,
+      "cpu_draw_ms": {
+        "budget": 3.0854,
+        "burst": 0.0128,
+        "point_repair": 0.0965,
+        "before_pose": 50.7317,
+        "pose": 41.283
+      },
+      "fixed_repeated": 11804,
+      "fixed_source_move": 12291,
+      "fixed_before_pose": 13566,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 107.125,
+      "face_requests_per_update": 833.4062,
+      "coverage": {
+        "bulbs": 6856,
+        "incomplete": 0,
+        "requested": 53338,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 27175
+      },
+      "peak_slabs": 55,
+      "peak_backing_MiB": 7496.625,
+      "pose_calls_outside_request_set": 956
+    },
+    {
+      "end_s": 157,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 14995,
+      "pose_calls": 30167,
+      "fixed_per_update": 234.2969,
+      "pose_per_update": 471.3594,
+      "pose_by_family": {
+        "point": 251.7656,
+        "wide": 193.8438,
+        "narrow": 25.75
+      },
+      "gpu_ms": {
+        "budget": 1.40785,
+        "burst": 0.12623,
+        "point_repair": 0.06193,
+        "before_pose": 67.85362,
+        "pose": 206.56053
+      },
+      "fixed_gpu_ms": 69.44963,
+      "total_gpu_ms": 276.01016,
+      "cpu_draw_ms": {
+        "budget": 0.9299,
+        "burst": 0.0711,
+        "point_repair": 0.0473,
+        "before_pose": 56.9925,
+        "pose": 29.3539
+      },
+      "fixed_repeated": 12670,
+      "fixed_source_move": 13623,
+      "fixed_before_pose": 14587,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 115.2031,
+      "face_requests_per_update": 891.3906,
+      "coverage": {
+        "bulbs": 7373,
+        "incomplete": 0,
+        "requested": 57049,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 28912
+      },
+      "peak_slabs": 58,
+      "peak_backing_MiB": 7821.75,
+      "pose_calls_outside_request_set": 1255
+    },
+    {
+      "end_s": 182,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 16356,
+      "pose_calls": 31330,
+      "fixed_per_update": 255.5625,
+      "pose_per_update": 489.5312,
+      "pose_by_family": {
+        "point": 237.375,
+        "wide": 226.1094,
+        "narrow": 26.0469
+      },
+      "gpu_ms": {
+        "budget": 1.10925,
+        "burst": 0.0146,
+        "point_repair": 0.08424,
+        "before_pose": 80.41859,
+        "pose": 235.18555
+      },
+      "fixed_gpu_ms": 81.62668,
+      "total_gpu_ms": 316.81224,
+      "cpu_draw_ms": {
+        "budget": 0.9262,
+        "burst": 0.007,
+        "point_repair": 0.0897,
+        "before_pose": 69.2164,
+        "pose": 35.9273
+      },
+      "fixed_repeated": 13885,
+      "fixed_source_move": 12903,
+      "fixed_before_pose": 16043,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 108.9062,
+      "face_requests_per_update": 869.4844,
+      "coverage": {
+        "bulbs": 6970,
+        "incomplete": 0,
+        "requested": 55647,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 28988
+      },
+      "peak_slabs": 57,
+      "peak_backing_MiB": 7713.375,
+      "pose_calls_outside_request_set": 2342
+    },
+    {
+      "end_s": 209,
+      "updates": 48,
+      "timed": 47,
+      "unavailable": 1,
+      "fixed_calls": 11506,
+      "pose_calls": 25035,
+      "fixed_per_update": 239.7083,
+      "pose_per_update": 521.5625,
+      "pose_by_family": {
+        "point": 252.7083,
+        "wide": 242.8333,
+        "narrow": 26.0208
+      },
+      "gpu_ms": {
+        "budget": 1.27684,
+        "burst": 0.00446,
+        "point_repair": 0.00047,
+        "before_pose": 87.93206,
+        "pose": 182.5484
+      },
+      "fixed_gpu_ms": 89.21384,
+      "total_gpu_ms": 271.76224,
+      "cpu_draw_ms": {
+        "budget": 0.959,
+        "burst": 0.0117,
+        "point_repair": 0.0,
+        "before_pose": 72.4229,
+        "pose": 36.7023
+      },
+      "fixed_repeated": 10009,
+      "fixed_source_move": 9229,
+      "fixed_before_pose": 11299,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      }
+    }
+  ],
+  "reported_fps": [
+    [
+      5,
+      0.1
+    ],
+    [
+      15,
+      29.2
+    ],
+    [
+      25,
+      31.2
+    ],
+    [
+      35,
+      8.2
+    ],
+    [
+      45,
+      10.1
+    ],
+    [
+      55,
+      9.1
+    ],
+    [
+      65,
+      5.2
+    ],
+    [
+      76,
+      4.9
+    ],
+    [
+      86,
+      3.9
+    ],
+    [
+      96,
+      4.2
+    ],
+    [
+      106,
+      3.4
+    ],
+    [
+      116,
+      1.9
+    ],
+    [
+      127,
+      2.3
+    ],
+    [
+      137,
+      2.9
+    ],
+    [
+      147,
+      2.4
+    ],
+    [
+      157,
+      3.0
+    ],
+    [
+      167,
+      3.6
+    ],
+    [
+      178,
+      1.9
+    ],
+    [
+      188,
+      2.1
+    ]
+  ],
+  "limits": [
+    "GPU timestamps include possible submission gaps. CPU and GPU intervals overlap.",
+    "Wide projector counts sample the last update of each full block. Coverage drops the partial tail.",
+    "Windows compare different walks and changing crowds. Timing blocks do not identify a location.",
+    "Reported FPS divides recent displays by a nominal ten seconds even if the report is late."
+  ]
+}

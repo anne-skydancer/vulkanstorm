@@ -1,0 +1,170 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256": "6396c89d34926647451652b6c86e369463da04929be0c6e66c9c669837c27db8",
+  "slang": "2026.17-25-gc7954ebd1",
+  "glslang": "Glslang Version: 11:16.6.0",
+  "spirv_tools": "SPIRV-Tools v2026.4 v2026.4-0-gef96ed76",
+  "method": "GLSL 460 through glslang -G and direct Slang SPIR-V 1.5. Bits in order are view multiply, view add, clip multiply, clip add.",
+  "raw": [
+    {
+      "entry": "returned",
+      "fp_mode": "default",
+      "glsl_sha256": "d7fd4b1512d5df6282f6e3d8a69f63638ce0bf97b8eb533ea37e92710d9dd54b",
+      "glsl_precise_locals": 1,
+      "glsl_precise_position": false,
+      "glsl_invariant_position": false,
+      "glslang_gl": {
+        "invariant": false,
+        "no_contraction": "1100"
+      },
+      "direct_spirv": {
+        "invariant": false,
+        "no_contraction": "0000"
+      },
+      "raw_xy": [
+        0.0,
+        -1.4901161193847656e-08
+      ]
+    },
+    {
+      "entry": "returned",
+      "fp_mode": "precise",
+      "glsl_sha256": "d7fd4b1512d5df6282f6e3d8a69f63638ce0bf97b8eb533ea37e92710d9dd54b",
+      "glsl_precise_locals": 1,
+      "glsl_precise_position": false,
+      "glsl_invariant_position": false,
+      "glslang_gl": {
+        "invariant": false,
+        "no_contraction": "1100"
+      },
+      "direct_spirv": {
+        "invariant": false,
+        "no_contraction": "1111"
+      },
+      "raw_xy": [
+        0.0,
+        -1.4901161193847656e-08
+      ]
+    },
+    {
+      "entry": "member",
+      "fp_mode": "default",
+      "glsl_sha256": "6e1d8983d1830e413803a0850e3467b694712d33dfdd9e21ecbdf4c1e5a24eb2",
+      "glsl_precise_locals": 1,
+      "glsl_precise_position": false,
+      "glsl_invariant_position": false,
+      "glslang_gl": {
+        "invariant": false,
+        "no_contraction": "1100"
+      },
+      "direct_spirv": {
+        "invariant": false,
+        "no_contraction": "0000"
+      },
+      "raw_xy": [
+        0.0,
+        -1.4901161193847656e-08
+      ]
+    },
+    {
+      "entry": "member",
+      "fp_mode": "precise",
+      "glsl_sha256": "6e1d8983d1830e413803a0850e3467b694712d33dfdd9e21ecbdf4c1e5a24eb2",
+      "glsl_precise_locals": 1,
+      "glsl_precise_position": false,
+      "glsl_invariant_position": false,
+      "glslang_gl": {
+        "invariant": false,
+        "no_contraction": "1100"
+      },
+      "direct_spirv": {
+        "invariant": false,
+        "no_contraction": "1111"
+      },
+      "raw_xy": [
+        0.0,
+        -1.4901161193847656e-08
+      ]
+    },
+    {
+      "entry": "local",
+      "fp_mode": "default",
+      "glsl_sha256": "739a6e57219d97d2eea4508d1546bc3941de19b9803ab225b9b1fb4bf0b8c5fb",
+      "glsl_precise_locals": 2,
+      "glsl_precise_position": false,
+      "glsl_invariant_position": false,
+      "glslang_gl": {
+        "invariant": false,
+        "no_contraction": "1111"
+      },
+      "direct_spirv": {
+        "invariant": false,
+        "no_contraction": "0000"
+      },
+      "raw_xy": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "entry": "local",
+      "fp_mode": "precise",
+      "glsl_sha256": "739a6e57219d97d2eea4508d1546bc3941de19b9803ab225b9b1fb4bf0b8c5fb",
+      "glsl_precise_locals": 2,
+      "glsl_precise_position": false,
+      "glsl_invariant_position": false,
+      "glslang_gl": {
+        "invariant": false,
+        "no_contraction": "1111"
+      },
+      "direct_spirv": {
+        "invariant": false,
+        "no_contraction": "1111"
+      },
+      "raw_xy": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "negative_controls": {
+    "invariant_only": {
+      "invariant": true,
+      "no_contraction": "1100"
+    },
+    "precise_only": {
+      "invariant": false,
+      "no_contraction": "1111"
+    }
+  },
+  "combined_declaration_glslang_gl": {
+    "invariant": true,
+    "no_contraction": "1100"
+  },
+  "remedy": {
+    "declarations": [
+      "invariant gl_Position;",
+      "precise gl_Position;"
+    ],
+    "validated_cases": 6,
+    "glslang_targets": [
+      "OpenGL",
+      "Vulkan 1.2"
+    ],
+    "invariant": true,
+    "no_contraction": "1111"
+  },
+  "limits": "One two-stage affine fixture. Source requests precise only. Position invariance is a separate requirement. No matrix, cross-pass image, viewer or cross-vendor parity claim.",
+  "driver": {
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "method": "Transform feedback X and Y isolate view and clip arithmetic.",
+    "fused": -1.4901161193847656e-08,
+    "separate": 0,
+    "qualified_xy": [
+      0,
+      0
+    ],
+    "checked_cases": 6
+  }
+}

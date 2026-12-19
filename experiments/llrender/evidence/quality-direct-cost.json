@@ -1,0 +1,112 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "82f086d9620a1b15742e0092382d90427b1cd145e7d378a50526d4ab48be2aad",
+  "displays": 32,
+  "matched": 31,
+  "excluded": {
+    "frame_or_group": 1
+  },
+  "passes": {
+    "passes": {
+      "total": 21382,
+      "minimum": 655,
+      "median": 687.0,
+      "maximum": 872
+    },
+    "fixed": {
+      "total": 8209,
+      "minimum": 237,
+      "median": 258.0,
+      "maximum": 439
+    },
+    "dynamic": {
+      "total": 13052,
+      "minimum": 413,
+      "median": 420.0,
+      "maximum": 430
+    },
+    "other": {
+      "total": 121,
+      "minimum": 3,
+      "median": 4.0,
+      "maximum": 6
+    }
+  },
+  "display_cpu_ms": {
+    "n": 31,
+    "mean": 166.3099,
+    "p50": 160.1317,
+    "p95": 202.2756,
+    "p99": 212.7734,
+    "maximum": 216.9602
+  },
+  "frame_gpu_ms": {
+    "n": 31,
+    "mean": 179.1256,
+    "p50": 173.6389,
+    "p95": 213.0057,
+    "p99": 226.0909,
+    "maximum": 231.4359
+  },
+  "shadow_gpu_ms": {
+    "n": 31,
+    "mean": 139.6159,
+    "p50": 137.7669,
+    "p95": 177.1248,
+    "p99": 185.8222,
+    "maximum": 189.38
+  },
+  "cpu_ms": {
+    "fixed": {
+      "n": 31,
+      "mean": 72.5053,
+      "p50": 69.5596,
+      "p95": 93.2123,
+      "p99": 103.9352,
+      "maximum": 108.0101
+    },
+    "dynamic": {
+      "n": 31,
+      "mean": 57.6078,
+      "p50": 55.4049,
+      "p95": 71.3936,
+      "p99": 74.1119,
+      "maximum": 74.8774
+    },
+    "other": {
+      "n": 31,
+      "mean": 14.2141,
+      "p50": 14.2055,
+      "p95": 23.1271,
+      "p99": 25.4904,
+      "maximum": 25.9317
+    }
+  },
+  "gpu_ms": {
+    "fixed": {
+      "n": 31,
+      "mean": 67.3856,
+      "p50": 63.6306,
+      "p95": 90.6678,
+      "p99": 95.7071,
+      "maximum": 97.6022
+    },
+    "dynamic": {
+      "n": 31,
+      "mean": 61.9249,
+      "p50": 58.7121,
+      "p95": 79.2109,
+      "p99": 85.3899,
+      "maximum": 86.8532
+    },
+    "other": {
+      "n": 31,
+      "mean": 10.3054,
+      "p50": 10.2212,
+      "p95": 16.5314,
+      "p99": 19.3634,
+      "maximum": 20.2246
+    }
+  },
+  "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution."
+}

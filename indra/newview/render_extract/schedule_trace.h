@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../llshadowadmission.h"
+class LLVOAvatar;
 
 namespace render_extract
 {
-// Only called on the main display thread. The scheduler can also be used
-// with capture disabled. Measurements are never used as scheduling inputs.
-bool scheduleEnabled() noexcept;
-bool completeShadows() noexcept;
-void casterVisits(unsigned count) noexcept;
+// Display-thread measurements only. Rendering uses llshadowadmission::policy.
+void casterVisits(unsigned lamp, bool point, const LLVOAvatar* const* avatars, unsigned count);
+void pointRepairs(unsigned count, unsigned failed, double ms) noexcept;
 void bodyDispatch() noexcept;
 void bodyDraw() noexcept;
 void beginOverlay() noexcept;

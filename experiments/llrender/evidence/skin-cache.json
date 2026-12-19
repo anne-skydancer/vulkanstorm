@@ -1,0 +1,449 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "sources": {
+    "header_sha256": "ed750114c62db67e5b0898d3780d6b51b445484762699733185bad12e1b2abd4",
+    "bridge_sha256": "51215b36bbba7a3e66d2939e87b3f304a8ffad6c25be74a2841e64af983721d1",
+    "python_sha256": "590bcd851c44a17edf32b1a8b7e4b2dbd6946a6d39be6ed1b87fccaeb1412a27"
+  },
+  "reference_sha256": "91edc80dd7e6ffd8f84364740f70a4a343e3433168fdf0bd8695a15ea9f35e59",
+  "shader_functions": {
+    "object_skin": "5123630512885705f745eea7ed2f76f5c1def003cb56f5a4b7f0a0f7c49eadf4",
+    "shadow": "ca782959e7c6b887a47bffc22ecf0b07c2fbe46563c01385e55c6b4e7a527843"
+  },
+  "cache_sha256": {
+    "world_write": "aced1e388b9da9a74fcdcf7865b7d2039a0bf46d52b54eefadd549fbe9173a2c",
+    "world_read": "131db8d192576ff0129eddd9fc87457aa066133ee5168dc9ebcb88deace71880",
+    "matrix_write": "f6d87c0533e55bcc70bc90622c4c46af90732925b6ae94378a5ff2f0f442d435",
+    "matrix_read": "b4ce8b9ceb19197375327fe458111b7c65111f279c59bfbc939adce4cbd4c5ac"
+  },
+  "stride_bytes": {
+    "world": 12,
+    "matrix": 48
+  },
+  "interior": 512,
+  "guard": 16,
+  "summary": {
+    "faces": 138,
+    "lamps": 86,
+    "texels": 40839168,
+    "covered": 78759,
+    "vertices": 2337149,
+    "commands": 46559,
+    "submitted": 50933245,
+    "world_mismatch": 38386,
+    "world_lost": 5,
+    "world_gained": 6,
+    "world_depth_only": 38375,
+    "world_changed_faces": 104,
+    "world_points": 2337149,
+    "world_bytes": 28045788,
+    "matrix_mismatch": 0,
+    "matrix_lost": 0,
+    "matrix_gained": 0,
+    "matrix_depth_only": 0,
+    "matrix_changed_faces": 0,
+    "matrix_points": 2337149,
+    "matrix_bytes": 112183152
+  },
+  "poses": [
+    {
+      "tick": 12,
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "faces": 26,
+      "lamps": 17,
+      "texels": 7694336,
+      "covered": 13264,
+      "depth_sha256": "07e4704a9ee93199eb0af054c826926bef948a8bebd88f33eb21f84cc974f6fa",
+      "vertices": 371427,
+      "commands": 8581,
+      "commands_sha256": "1ed43984878f4ff6b69997dd3b799a93872f14d8c617c4fe73de9c958c97f0e3",
+      "counters": {
+        "retained": {
+          "submitted": 9176920,
+          "vertex_invocations": 9050989
+        },
+        "world": {
+          "submitted": 9176920,
+          "vertex_invocations": 9050987
+        },
+        "matrix": {
+          "submitted": 9176920,
+          "vertex_invocations": 9050987
+        }
+      },
+      "variants": {
+        "world": {
+          "mismatch": 6276,
+          "lost": 1,
+          "gained": 2,
+          "depth_only": 6273,
+          "changed_faces": 18,
+          "depth_sha256": "ae711c1f3d6dfe007bba34694c28d904cd9f462e75f248b5006c4791889eeff1",
+          "points": 371427,
+          "bytes": 4457124
+        },
+        "matrix": {
+          "mismatch": 0,
+          "lost": 0,
+          "gained": 0,
+          "depth_only": 0,
+          "changed_faces": 0,
+          "depth_sha256": "07e4704a9ee93199eb0af054c826926bef948a8bebd88f33eb21f84cc974f6fa",
+          "points": 371427,
+          "bytes": 17828496
+        }
+      },
+      "gpu_ms_p50_p95": {
+        "retained": [
+          0.67848,
+          0.892187
+        ],
+        "world": [
+          0.777664,
+          1.024312
+        ],
+        "matrix": [
+          0.909888,
+          1.138824
+        ]
+      }
+    },
+    {
+      "tick": 13,
+      "geometry_sha256": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "faces": 20,
+      "lamps": 11,
+      "texels": 5918720,
+      "covered": 12964,
+      "depth_sha256": "06ea05639ba4a388b335a7e9a709de4222ccc6e6cd5190c37af561ad5e1449d3",
+      "vertices": 398848,
+      "commands": 6800,
+      "commands_sha256": "0a493f35ada80be9fe63302a57c5c0301bc31fdc34331229d930f0c23ec12871",
+      "counters": {
+        "retained": {
+          "submitted": 7571817,
+          "vertex_invocations": 7588903
+        },
+        "world": {
+          "submitted": 7571817,
+          "vertex_invocations": 7588903
+        },
+        "matrix": {
+          "submitted": 7571817,
+          "vertex_invocations": 7588903
+        }
+      },
+      "variants": {
+        "world": {
+          "mismatch": 6351,
+          "lost": 1,
+          "gained": 0,
+          "depth_only": 6350,
+          "changed_faces": 17,
+          "depth_sha256": "1c351bebb0fcefd7202aa7ef4d343a0b859aecdc6ed1a64016d2381ad8daa812",
+          "points": 398848,
+          "bytes": 4786176
+        },
+        "matrix": {
+          "mismatch": 0,
+          "lost": 0,
+          "gained": 0,
+          "depth_only": 0,
+          "changed_faces": 0,
+          "depth_sha256": "06ea05639ba4a388b335a7e9a709de4222ccc6e6cd5190c37af561ad5e1449d3",
+          "points": 398848,
+          "bytes": 19144704
+        }
+      },
+      "gpu_ms_p50_p95": {
+        "retained": [
+          0.56616,
+          0.772222
+        ],
+        "world": [
+          0.689184,
+          7.991848
+        ],
+        "matrix": [
+          0.78664,
+          0.976854
+        ]
+      }
+    },
+    {
+      "tick": 14,
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "faces": 22,
+      "lamps": 15,
+      "texels": 6510592,
+      "covered": 11402,
+      "depth_sha256": "b7e1cae5a451fea9d9c5739a9ab744155264c39b5e5fd5113e5ea729ce82dfd7",
+      "vertices": 398848,
+      "commands": 7941,
+      "commands_sha256": "4358ed870387b76345798f7192fab36c67fb3955f88d493c6acde04f4feadc6a",
+      "counters": {
+        "retained": {
+          "submitted": 8740853,
+          "vertex_invocations": 8794763
+        },
+        "world": {
+          "submitted": 8740853,
+          "vertex_invocations": 8794763
+        },
+        "matrix": {
+          "submitted": 8740853,
+          "vertex_invocations": 8794763
+        }
+      },
+      "variants": {
+        "world": {
+          "mismatch": 5605,
+          "lost": 1,
+          "gained": 0,
+          "depth_only": 5604,
+          "changed_faces": 18,
+          "depth_sha256": "759fc5f39f5051a529f3efbccf938766752baf23061aa0e9f42bfaad83e16dc8",
+          "points": 398848,
+          "bytes": 4786176
+        },
+        "matrix": {
+          "mismatch": 0,
+          "lost": 0,
+          "gained": 0,
+          "depth_only": 0,
+          "changed_faces": 0,
+          "depth_sha256": "b7e1cae5a451fea9d9c5739a9ab744155264c39b5e5fd5113e5ea729ce82dfd7",
+          "points": 398848,
+          "bytes": 19144704
+        }
+      },
+      "gpu_ms_p50_p95": {
+        "retained": [
+          0.674032,
+          0.881784
+        ],
+        "world": [
+          0.791296,
+          1.009157
+        ],
+        "matrix": [
+          0.91136,
+          1.136282
+        ]
+      }
+    },
+    {
+      "tick": 15,
+      "geometry_sha256": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "faces": 25,
+      "lamps": 17,
+      "texels": 7398400,
+      "covered": 13591,
+      "depth_sha256": "d10a376ffa1056255e4691b7c719b8abbbeb6288f749a03123882d52f0f08261",
+      "vertices": 397783,
+      "commands": 8417,
+      "commands_sha256": "304e72ac065731aab832a89eae0afb7e0cac9305c7aa9bba97873c9816d6563f",
+      "counters": {
+        "retained": {
+          "submitted": 9584682,
+          "vertex_invocations": 9677452
+        },
+        "world": {
+          "submitted": 9584682,
+          "vertex_invocations": 9677452
+        },
+        "matrix": {
+          "submitted": 9584682,
+          "vertex_invocations": 9677452
+        }
+      },
+      "variants": {
+        "world": {
+          "mismatch": 6432,
+          "lost": 1,
+          "gained": 2,
+          "depth_only": 6429,
+          "changed_faces": 15,
+          "depth_sha256": "8f909604e3b8be2046ed155ee5751fe755df420876ae5d2fee341d41c936c516",
+          "points": 397783,
+          "bytes": 4773396
+        },
+        "matrix": {
+          "mismatch": 0,
+          "lost": 0,
+          "gained": 0,
+          "depth_only": 0,
+          "changed_faces": 0,
+          "depth_sha256": "d10a376ffa1056255e4691b7c719b8abbbeb6288f749a03123882d52f0f08261",
+          "points": 397783,
+          "bytes": 19093584
+        }
+      },
+      "gpu_ms_p50_p95": {
+        "retained": [
+          0.67776,
+          1.077058
+        ],
+        "world": [
+          0.94232,
+          1.134366
+        ],
+        "matrix": [
+          0.93928,
+          1.14345
+        ]
+      }
+    },
+    {
+      "tick": 16,
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "faces": 19,
+      "lamps": 11,
+      "texels": 5622784,
+      "covered": 12131,
+      "depth_sha256": "ebdef70f81ed3e49cad371084eb100a85e35ebfca4af39863bd28de80956db98",
+      "vertices": 398848,
+      "commands": 6901,
+      "commands_sha256": "6d26745c5297f8063db368d5de3dcd5c4c126bdd01d2a6e0c2a58a9d86b4d8f0",
+      "counters": {
+        "retained": {
+          "submitted": 7439639,
+          "vertex_invocations": 7507765
+        },
+        "world": {
+          "submitted": 7439639,
+          "vertex_invocations": 7507765
+        },
+        "matrix": {
+          "submitted": 7439639,
+          "vertex_invocations": 7507767
+        }
+      },
+      "variants": {
+        "world": {
+          "mismatch": 6115,
+          "lost": 1,
+          "gained": 0,
+          "depth_only": 6114,
+          "changed_faces": 18,
+          "depth_sha256": "a226cb0e4a10fca4ed4a731a6487f10ae7a3618502b54fb94ee0fb6ec1dbacc6",
+          "points": 398848,
+          "bytes": 4786176
+        },
+        "matrix": {
+          "mismatch": 0,
+          "lost": 0,
+          "gained": 0,
+          "depth_only": 0,
+          "changed_faces": 0,
+          "depth_sha256": "ebdef70f81ed3e49cad371084eb100a85e35ebfca4af39863bd28de80956db98",
+          "points": 398848,
+          "bytes": 19144704
+        }
+      },
+      "gpu_ms_p50_p95": {
+        "retained": [
+          0.572256,
+          0.754923
+        ],
+        "world": [
+          0.684512,
+          0.862069
+        ],
+        "matrix": [
+          0.694144,
+          0.881867
+        ]
+      }
+    },
+    {
+      "tick": 17,
+      "geometry_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "faces": 26,
+      "lamps": 15,
+      "texels": 7694336,
+      "covered": 15407,
+      "depth_sha256": "151fc3a45186767231f6c0fb82adfbddec0d32c131889836068f3b8f5c9f07d9",
+      "vertices": 371395,
+      "commands": 7919,
+      "commands_sha256": "c1cc0dc96489c1fc0f6569e55fccad4458069a03d9dbcb1975e5ecffa3680c21",
+      "counters": {
+        "retained": {
+          "submitted": 8419334,
+          "vertex_invocations": 8332816
+        },
+        "world": {
+          "submitted": 8419334,
+          "vertex_invocations": 8332816
+        },
+        "matrix": {
+          "submitted": 8419334,
+          "vertex_invocations": 8332816
+        }
+      },
+      "variants": {
+        "world": {
+          "mismatch": 7607,
+          "lost": 0,
+          "gained": 2,
+          "depth_only": 7605,
+          "changed_faces": 18,
+          "depth_sha256": "331716f38eb43a812475d579385a834303438a465bafe5e99285961e928d6e96",
+          "points": 371395,
+          "bytes": 4456740
+        },
+        "matrix": {
+          "mismatch": 0,
+          "lost": 0,
+          "gained": 0,
+          "depth_only": 0,
+          "changed_faces": 0,
+          "depth_sha256": "151fc3a45186767231f6c0fb82adfbddec0d32c131889836068f3b8f5c9f07d9",
+          "points": 371395,
+          "bytes": 17826960
+        }
+      },
+      "gpu_ms_p50_p95": {
+        "retained": [
+          0.687552,
+          0.904872
+        ],
+        "world": [
+          0.786848,
+          1.016293
+        ],
+        "matrix": [
+          0.898256,
+          1.087795
+        ]
+      }
+    }
+  ],
+  "warmup": 5,
+  "runs_per_pose": 24,
+  "gpu_ms_p50_p95": {
+    "retained": [
+      0.676592,
+      0.892187
+    ],
+    "world": [
+      0.7816,
+      1.051224
+    ],
+    "matrix": [
+      0.872128,
+      1.132179
+    ]
+  },
+  "scope": [
+    "Same six poses, retained commands and bit-exact reference depths as reuse-skin.",
+    "Full nonzero-base-alpha geometry with both windings opaque. Identity skin on body and rigid parts.",
+    "One GL_POINTS transform feedback pass per cached trial, including all vertex slots of those parts.",
+    "World stores absolute float32 positions. Matrix stores weighted joint columns plus translation before the view multiply.",
+    "GPU elapsed includes fresh feedback, transition, array clear and all retained views in one layered indirect batch.",
+    "Balanced permutations. Excludes allocation, upload, selection, readback, alpha textures, scene, live submission and other avatars.",
+    "Coverage and changed bits concern D32F samples. A matching run on this GPU does not guarantee portability."
+  ]
+}

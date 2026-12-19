@@ -1,0 +1,40 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "sha256": {
+    "shadowStochasticUtil.glsl": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+    "shadowUtil.glsl": "f2d6eb55c0b5f906fe8eead33ee86f0ad3033bf3b7beea64f3493c99d53753b5",
+    "proxy_caster.inl": "3c211f7b35452db0a712e9a59416373370ae2804a14c693bf160432ceb06a1dc"
+  },
+  "grid": [
+    64,
+    32
+  ],
+  "faces": 6,
+  "narrow": 1,
+  "cases": [
+    {
+      "name": "plain",
+      "max_abs": 1.7881393432617188e-07
+    },
+    {
+      "name": "tinted",
+      "max_abs": 1.1920928955078125e-07
+    },
+    {
+      "name": "behind",
+      "max_abs": 0.0
+    },
+    {
+      "name": "fixed_solid",
+      "max_abs": 0.0
+    },
+    {
+      "name": "contact",
+      "max_abs": 4.470348358154297e-08
+    }
+  ],
+  "inactive_bit_exact": true,
+  "scope": "Complete Stochastic helpers. Synthetic geometry, packed depths, static depth and transmission."
+}

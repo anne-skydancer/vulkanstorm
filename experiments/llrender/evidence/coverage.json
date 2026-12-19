@@ -1,0 +1,734 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "cast": "b693a8b1dc2ae7a53ccaac6431aab7b73da30989590cf1b1e815188f0b958b34",
+    "inspect": "c356fb0c57acfd6a57d4df156368ee9d98f6eeb3fe14533ddff45a9951746982",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "shade": "d4eb7c2c919ec72c175cdc461be003af15b0fc8c4477572aca42ada4c2086b9e",
+    "linearOnly": "0fab0ab9d906f13fa27cd9581f6dba367d5c23d6368c92a0668704d0484add8f",
+    "cubicOnly": "ef945ab7b1415919f63da135d0e18659462a38d4a1eb8853f77746a99a21183d",
+    "receiverID": "ae09522a81a8c02e8814d6ae1ee9d19dbda5b06e6f63c62235b22889d03c10a3",
+    "shadePlane": "0814a16962f4338a47c7b2d693ea538e0094e89f3d0853a9dbbce531f7df4e00",
+    "fill": "998cd26731dfd92cd83aaeec70ae0c38add7401acfdba2645b492b901c99360d",
+    "resolveFour": "efdf9b450a01f50333796f09b8d83673bc5d6093030987b8cb7c8c3ea84a0185",
+    "resolveEight": "e675f3337db5b22f9e79df0b60d3ccc3f73a36b8e63bc7b2d520605144dc03af",
+    "oneRead": "86ee1e6e024eae42a8a07f2782af6eb36609d82c16689c1c7a154abbfc2fcf91",
+    "fourReads": "21efd2567389e6543e8cfd9e19d9fb9e2e918c944e183233df53d917cf64b66c"
+  },
+  "interior": 512,
+  "guard": 16,
+  "controls": [
+    {
+      "depth": {
+        "samples": 4,
+        "locations": [
+          [
+            -0.125,
+            -0.375
+          ],
+          [
+            0.375,
+            -0.125
+          ],
+          [
+            -0.375,
+            0.125
+          ],
+          [
+            0.125,
+            0.375
+          ]
+        ],
+        "max_error": 6.661695595155948e-08,
+        "partial_pixel_coverage": 2
+      },
+      "coverage": {
+        "samples": 4,
+        "texels": 1775616,
+        "comparison_error": [
+          0.002842692658305168,
+          0.0016887971111694267
+        ],
+        "rejected_faults": 12
+      }
+    },
+    {
+      "depth": {
+        "samples": 8,
+        "locations": [
+          [
+            0.0625,
+            -0.1875
+          ],
+          [
+            -0.0625,
+            0.1875
+          ],
+          [
+            0.3125,
+            0.0625
+          ],
+          [
+            -0.1875,
+            -0.3125
+          ],
+          [
+            -0.3125,
+            0.3125
+          ],
+          [
+            -0.4375,
+            -0.0625
+          ],
+          [
+            0.1875,
+            0.4375
+          ],
+          [
+            0.4375,
+            -0.4375
+          ]
+        ],
+        "max_error": 6.661695595155948e-08,
+        "partial_pixel_coverage": 4
+      },
+      "coverage": {
+        "samples": 8,
+        "texels": 1775616,
+        "comparison_error": [
+          0.002842692658305168,
+          0.001693404362201889
+        ],
+        "rejected_faults": 12
+      }
+    }
+  ],
+  "figures": [
+    {
+      "tick": 1,
+      "triangles": 12384,
+      "counts": {
+        "lamps": 1,
+        "pairs": 171084,
+        "edge": 9406,
+        "blocked": 10680
+      },
+      "measurements": {
+        "s4_r1": {
+          "centre_errors": 464,
+          "edge_errors": 464,
+          "lost": 242,
+          "added": 222,
+          "penumbra": 5954,
+          "edge_mae": 0.1845488210650117,
+          "mae": 0.010507482344199341
+        },
+        "s4_r1_gentle": {
+          "centre_errors": 464,
+          "edge_errors": 464,
+          "lost": 242,
+          "added": 222,
+          "penumbra": 5934,
+          "edge_mae": 0.18316535902307207,
+          "mae": 0.010396021540363783
+        },
+        "s4_r4": {
+          "centre_errors": 453,
+          "edge_errors": 453,
+          "lost": 238,
+          "added": 215,
+          "penumbra": 7409,
+          "edge_mae": 0.22389458176584262,
+          "mae": 0.013342978554233413
+        },
+        "s4_r4_gentle": {
+          "centre_errors": 453,
+          "edge_errors": 453,
+          "lost": 238,
+          "added": 215,
+          "penumbra": 7352,
+          "edge_mae": 0.22217592252915447,
+          "mae": 0.013079034203437404
+        },
+        "s8_r1": {
+          "centre_errors": 393,
+          "edge_errors": 393,
+          "lost": 208,
+          "added": 185,
+          "penumbra": 5966,
+          "edge_mae": 0.18447391251262493,
+          "mae": 0.010527409278848402
+        },
+        "s8_r1_gentle": {
+          "centre_errors": 393,
+          "edge_errors": 393,
+          "lost": 208,
+          "added": 185,
+          "penumbra": 5921,
+          "edge_mae": 0.1828746536919697,
+          "mae": 0.01039283179092133
+        },
+        "s8_r4": {
+          "centre_errors": 349,
+          "edge_errors": 349,
+          "lost": 182,
+          "added": 167,
+          "penumbra": 7476,
+          "edge_mae": 0.2240344886637332,
+          "mae": 0.013380199444335505
+        },
+        "s8_r4_gentle": {
+          "centre_errors": 349,
+          "edge_errors": 349,
+          "lost": 182,
+          "added": 167,
+          "penumbra": 7418,
+          "edge_mae": 0.22235352421932314,
+          "mae": 0.013108549350546235
+        }
+      },
+      "most_edges": 0,
+      "timings": {
+        "4": {
+          "receivers": 171084,
+          "reads": 1,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.008768,
+              0.008888
+            ],
+            "resolve": [
+              0.015584,
+              0.04464
+            ],
+            "lookup": [
+              0.006272,
+              0.038952
+            ]
+          }
+        },
+        "8": {
+          "receivers": 171084,
+          "reads": 4,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.01008,
+              0.010256
+            ],
+            "resolve": [
+              0.027904,
+              0.028432
+            ],
+            "lookup": [
+              0.006368,
+              0.00652
+            ]
+          }
+        }
+      }
+    },
+    {
+      "tick": 2,
+      "triangles": 12384,
+      "counts": {
+        "lamps": 1,
+        "pairs": 168730,
+        "edge": 10332,
+        "blocked": 14549
+      },
+      "measurements": {
+        "s4_r1": {
+          "centre_errors": 615,
+          "edge_errors": 615,
+          "lost": 311,
+          "added": 304,
+          "penumbra": 8186,
+          "edge_mae": 0.22412137730473286,
+          "mae": 0.014632006154433119
+        },
+        "s4_r1_gentle": {
+          "centre_errors": 615,
+          "edge_errors": 615,
+          "lost": 311,
+          "added": 304,
+          "penumbra": 8144,
+          "edge_mae": 0.2230093312088113,
+          "mae": 0.014475770780656275
+        },
+        "s4_r4": {
+          "centre_errors": 565,
+          "edge_errors": 565,
+          "lost": 284,
+          "added": 281,
+          "penumbra": 10165,
+          "edge_mae": 0.2642884962130922,
+          "mae": 0.018578870144720105
+        },
+        "s4_r4_gentle": {
+          "centre_errors": 565,
+          "edge_errors": 565,
+          "lost": 284,
+          "added": 281,
+          "penumbra": 10099,
+          "edge_mae": 0.2635551444894807,
+          "mae": 0.018209261968550838
+        },
+        "s8_r1": {
+          "centre_errors": 542,
+          "edge_errors": 542,
+          "lost": 272,
+          "added": 270,
+          "penumbra": 8149,
+          "edge_mae": 0.22422222827138985,
+          "mae": 0.014665852758475078
+        },
+        "s8_r1_gentle": {
+          "centre_errors": 542,
+          "edge_errors": 542,
+          "lost": 272,
+          "added": 270,
+          "penumbra": 8093,
+          "edge_mae": 0.222882558065609,
+          "mae": 0.014474991525787257
+        },
+        "s8_r4": {
+          "centre_errors": 488,
+          "edge_errors": 488,
+          "lost": 243,
+          "added": 245,
+          "penumbra": 10240,
+          "edge_mae": 0.26451918495472115,
+          "mae": 0.018621859849400096
+        },
+        "s8_r4_gentle": {
+          "centre_errors": 488,
+          "edge_errors": 488,
+          "lost": 243,
+          "added": 245,
+          "penumbra": 10158,
+          "edge_mae": 0.2638310834886582,
+          "mae": 0.018241617120817857
+        }
+      },
+      "most_edges": 0,
+      "timings": {
+        "4": {
+          "receivers": 168730,
+          "reads": 1,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.008288,
+              0.00868
+            ],
+            "resolve": [
+              0.015552,
+              0.06696
+            ],
+            "lookup": [
+              0.006176,
+              0.006296
+            ]
+          }
+        },
+        "8": {
+          "receivers": 168730,
+          "reads": 4,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.011152,
+              0.011256
+            ],
+            "resolve": [
+              0.027936,
+              0.0284
+            ],
+            "lookup": [
+              0.00624,
+              0.06144
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "floors": [
+    {
+      "tick": 12,
+      "triangles": 710500,
+      "counts": {
+        "lamps": 10,
+        "pairs": 1187373,
+        "edge": 98728,
+        "blocked": 595461
+      },
+      "measurements": {
+        "s4_r1": {
+          "centre_errors": 3479,
+          "edge_errors": 3479,
+          "lost": 1663,
+          "added": 1816,
+          "penumbra": 48567,
+          "edge_mae": 0.12066251738317665,
+          "mae": 0.010693740699471448
+        },
+        "s4_r1_gentle": {
+          "centre_errors": 3479,
+          "edge_errors": 3479,
+          "lost": 1663,
+          "added": 1816,
+          "penumbra": 48331,
+          "edge_mae": 0.11984513918255284,
+          "mae": 0.010578920619824473
+        },
+        "s4_r4": {
+          "centre_errors": 3385,
+          "edge_errors": 3384,
+          "lost": 1509,
+          "added": 1876,
+          "penumbra": 60685,
+          "edge_mae": 0.14674368056850295,
+          "mae": 0.013680936607643213
+        },
+        "s4_r4_gentle": {
+          "centre_errors": 3385,
+          "edge_errors": 3384,
+          "lost": 1509,
+          "added": 1876,
+          "penumbra": 60254,
+          "edge_mae": 0.14535624971955147,
+          "mae": 0.01339183791633328
+        },
+        "s8_r1": {
+          "centre_errors": 3078,
+          "edge_errors": 3078,
+          "lost": 1526,
+          "added": 1552,
+          "penumbra": 48800,
+          "edge_mae": 0.12071469759411754,
+          "mae": 0.010732033680373303
+        },
+        "s8_r1_gentle": {
+          "centre_errors": 3078,
+          "edge_errors": 3078,
+          "lost": 1526,
+          "added": 1552,
+          "penumbra": 48488,
+          "edge_mae": 0.11973212205296774,
+          "mae": 0.010586457371501599
+        },
+        "s8_r4": {
+          "centre_errors": 2877,
+          "edge_errors": 2877,
+          "lost": 1306,
+          "added": 1571,
+          "penumbra": 61198,
+          "edge_mae": 0.14699260273717538,
+          "mae": 0.01374381691752516
+        },
+        "s8_r4_gentle": {
+          "centre_errors": 2877,
+          "edge_errors": 2877,
+          "lost": 1306,
+          "added": 1571,
+          "penumbra": 60782,
+          "edge_mae": 0.14556402634093038,
+          "mae": 0.01343982744276033
+        }
+      },
+      "most_edges": 7,
+      "timings": {
+        "4": {
+          "receivers": 178657,
+          "reads": 1,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.181824,
+              0.188136
+            ],
+            "resolve": [
+              0.01592,
+              0.016576
+            ],
+            "lookup": [
+              0.007008,
+              0.009192
+            ]
+          }
+        },
+        "8": {
+          "receivers": 178657,
+          "reads": 4,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.316832,
+              0.529464
+            ],
+            "resolve": [
+              0.048336,
+              0.055136
+            ],
+            "lookup": [
+              0.01408,
+              0.024224
+            ]
+          }
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "triangles": 467781,
+      "counts": {
+        "lamps": 12,
+        "pairs": 2520004,
+        "edge": 105796,
+        "blocked": 505296
+      },
+      "measurements": {
+        "s4_r1": {
+          "centre_errors": 4555,
+          "edge_errors": 4516,
+          "lost": 2278,
+          "added": 2277,
+          "penumbra": 55163,
+          "edge_mae": 0.12956123621757912,
+          "mae": 0.005930577143925168
+        },
+        "s4_r1_gentle": {
+          "centre_errors": 4555,
+          "edge_errors": 4516,
+          "lost": 2278,
+          "added": 2277,
+          "penumbra": 54918,
+          "edge_mae": 0.12860866157464293,
+          "mae": 0.005861329056343046
+        },
+        "s4_r4": {
+          "centre_errors": 4595,
+          "edge_errors": 4557,
+          "lost": 2264,
+          "added": 2331,
+          "penumbra": 69037,
+          "edge_mae": 0.1608406893257978,
+          "mae": 0.007738337330708723
+        },
+        "s4_r4_gentle": {
+          "centre_errors": 4595,
+          "edge_errors": 4557,
+          "lost": 2264,
+          "added": 2331,
+          "penumbra": 68563,
+          "edge_mae": 0.15936047660242592,
+          "mae": 0.0075803760991818205
+        },
+        "s8_r1": {
+          "centre_errors": 3944,
+          "edge_errors": 3937,
+          "lost": 2109,
+          "added": 1835,
+          "penumbra": 55381,
+          "edge_mae": 0.1299985875307786,
+          "mae": 0.005955249452543032
+        },
+        "s8_r1_gentle": {
+          "centre_errors": 3944,
+          "edge_errors": 3937,
+          "lost": 2109,
+          "added": 1835,
+          "penumbra": 55022,
+          "edge_mae": 0.12882357671822514,
+          "mae": 0.0058700935191269045
+        },
+        "s8_r4": {
+          "centre_errors": 3990,
+          "edge_errors": 3970,
+          "lost": 2089,
+          "added": 1901,
+          "penumbra": 69448,
+          "edge_mae": 0.1614560959859626,
+          "mae": 0.0077657131216311796
+        },
+        "s8_r4_gentle": {
+          "centre_errors": 3990,
+          "edge_errors": 3970,
+          "lost": 2089,
+          "added": 1901,
+          "penumbra": 68989,
+          "edge_mae": 0.15993001023926823,
+          "mae": 0.007602266024279294
+        }
+      },
+      "most_edges": 1,
+      "timings": {
+        "4": {
+          "receivers": 272140,
+          "reads": 1,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.125616,
+              0.132304
+            ],
+            "resolve": [
+              0.01552,
+              0.016024
+            ],
+            "lookup": [
+              0.00912,
+              0.009592
+            ]
+          }
+        },
+        "8": {
+          "receivers": 272140,
+          "reads": 4,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.141888,
+              0.147112
+            ],
+            "resolve": [
+              0.027728,
+              0.028192
+            ],
+            "lookup": [
+              0.009216,
+              0.009216
+            ]
+          }
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "triangles": 838208,
+      "counts": {
+        "lamps": 14,
+        "pairs": 1514009,
+        "edge": 117041,
+        "blocked": 701726
+      },
+      "measurements": {
+        "s4_r1": {
+          "centre_errors": 4268,
+          "edge_errors": 4195,
+          "lost": 2063,
+          "added": 2205,
+          "penumbra": 54905,
+          "edge_mae": 0.12362613248242069,
+          "mae": 0.010994483566684544
+        },
+        "s4_r1_gentle": {
+          "centre_errors": 4268,
+          "edge_errors": 4195,
+          "lost": 2063,
+          "added": 2205,
+          "penumbra": 54660,
+          "edge_mae": 0.12295395965367008,
+          "mae": 0.010922135225092063
+        },
+        "s4_r4": {
+          "centre_errors": 4324,
+          "edge_errors": 4256,
+          "lost": 1939,
+          "added": 2385,
+          "penumbra": 69396,
+          "edge_mae": 0.14825859195744576,
+          "mae": 0.013257451985588628
+        },
+        "s4_r4_gentle": {
+          "centre_errors": 4324,
+          "edge_errors": 4256,
+          "lost": 1939,
+          "added": 2385,
+          "penumbra": 68984,
+          "edge_mae": 0.14688352087735082,
+          "mae": 0.013071441558716548
+        },
+        "s8_r1": {
+          "centre_errors": 3499,
+          "edge_errors": 3431,
+          "lost": 1601,
+          "added": 1898,
+          "penumbra": 54704,
+          "edge_mae": 0.12373282002273776,
+          "mae": 0.011034703641127628
+        },
+        "s8_r1_gentle": {
+          "centre_errors": 3499,
+          "edge_errors": 3431,
+          "lost": 1601,
+          "added": 1898,
+          "penumbra": 54354,
+          "edge_mae": 0.12283999866459488,
+          "mae": 0.010937757566075533
+        },
+        "s8_r4": {
+          "centre_errors": 3401,
+          "edge_errors": 3347,
+          "lost": 1536,
+          "added": 1865,
+          "penumbra": 69802,
+          "edge_mae": 0.14828613221224196,
+          "mae": 0.013290856738419288
+        },
+        "s8_r4_gentle": {
+          "centre_errors": 3401,
+          "edge_errors": 3347,
+          "lost": 1536,
+          "added": 1865,
+          "penumbra": 69365,
+          "edge_mae": 0.14689246507575915,
+          "mae": 0.013096918386525713
+        }
+      },
+      "most_edges": 5,
+      "timings": {
+        "4": {
+          "receivers": 170868,
+          "reads": 1,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.211712,
+              0.276328
+            ],
+            "resolve": [
+              0.015472,
+              0.05444
+            ],
+            "lookup": [
+              0.006464,
+              0.006496
+            ]
+          }
+        },
+        "8": {
+          "receivers": 170868,
+          "reads": 4,
+          "gpu_ms_p50_p95": {
+            "raster": [
+              0.230992,
+              0.290048
+            ],
+            "resolve": [
+              0.027728,
+              0.028656
+            ],
+            "lookup": [
+              0.006528,
+              0.006792
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "scope": [
+    "Slang raster + vertex probe. MSAA D32F scratch and resolved RG16F coverage by receiving plane.",
+    "sN_rM is N raster samples and M bilinear lookups. Gentle onset after reconstruction.",
+    "Previous recovered room masks, fresh centre rays and archived 64-ray disk coverage.",
+    "Each isolated highlight lamp uses all six faces. GPU elapsed, 6 warmups and 16 measurements.",
+    "No material alpha, tint, live state changes, or viewer frame timing."
+  ]
+}

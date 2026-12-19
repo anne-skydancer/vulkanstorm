@@ -3,6 +3,7 @@
 #include "llownshadowbudget.h"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -66,6 +67,30 @@ struct Budget
     // Exhaustive runs still enforce validity and atomic rollback.
     bool complete = false;
 };
+
+// One rendering decision for the fixed pass, the avatar pass and body
+// dispatch. Recording controls must never affect shadow coverage.
+struct Policy
+{
+    bool currentPose;
+
+    constexpr std::size_t casterCount(std::size_t total, std::size_t legacyLimit) const noexcept
+    {
+        return currentPose ? total : std::min(total,legacyLimit);
+    }
+
+    constexpr Budget budget() const noexcept
+    {
+        Budget b;
+        b.complete=currentPose;
+        return b;
+    }
+};
+
+constexpr Policy policy(float glVersion) noexcept
+{
+    return {glVersion>=4.59f};
+}
 
 // Back ends must call synchronously on one submission thread. A draw can
 // fail after writing. Restore the entire attempted group in that case.

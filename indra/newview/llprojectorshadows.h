@@ -21,6 +21,7 @@
 #define LL_LLPROJECTORSHADOWS_H
 
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -30,10 +31,13 @@
 #include "v3dmath.h"
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
+#include "llshadowreceiver.h"
+#include "llshadowcost.h"
 #include "llglheaders.h"
 #include "llrender.h"
 
 class LLVOAvatar;
+class LLShadowPages;
 
 class LLCamera;
 class LLCullResult;
@@ -98,6 +102,9 @@ public:
     // gets proj_shadow_idx -1 (no lookup).
     void setupLight(LLGLSLShader& shader, LLDrawable* light);
 
+    // Display-thread prepass for actual box and fullscreen point submissions.
+    void requestComposite(const LLDrawable* light) const;
+
     // True when `light` (a point light) has at least one drawn shadow tile in the pool.
     bool hasPointShadow(const LLDrawable* light) const;
 
@@ -124,7 +131,7 @@ public:
         U32 lights = 0;            // the lamps in range
         U32 cells = 0;             // their tiles (records): one per lamp, or the cells of a wide lamp
         U32 lightsWithoutTile = 0; // of the tiles, with no drawn tile (the O-4 gate: 0 after the first fill)
-        U64 resizes = 0;           // tile size changes made in place (a new rect, a blit of the old content, a redraw), since the atlases were made
+        U64 resizes = 0;           // tile size changes made in place since the atlases were made
         U64 resizeRepacks = 0;     // size changes that found no room and fell back to a whole repack
         U64 resizeDeferred = 0;    // size changes held back by the per-frame limit (kMaxResizesPerFrame), retried the next frame
         U64 tileRenders = 0;       // tile renders since the atlases were made
@@ -179,6 +186,7 @@ private:
         F32 fov = 0.f;
         F32 radius = 0.f;
         F32 dist = 0.f; // origin to the near plane
+        U32 width = 0;  // physical width at rasterization, including the guard
         bool isPoint = false;
         bool valid = false;
     };
@@ -194,11 +202,13 @@ private:
         LLPointer<LLDrawable> drawable;
         U32 base = 128;            // this tile's size from the camera position's distance to it (SizeHysteresis; the level shifts it down)
         llprojectorpool::SizeHysteresis hyst;
+        llshadowreceiver::Request receiver;
         F32 cellDist = 0.f;        // the camera position's distance to the tile's own volume (m), the sizing's input
         llprojectorpool::Pyramid core;   // the cell's interior volume, agent space (sizing, the own avatar's cadence); the lamp's for one tile
         U32 volumeNc = 0;                // the tile size `volume` (with its guard) was built for
         llprojectorpool::Rect rect;
         bool placed = false;
+        bool wantsPage = false;           // point face or projector touching an animated caster
         DrawnPose drawn;
         U32 drawnFrame = 0;        // 0: never drawn, the lookup is off
         F32 camDist = 0.f;         // distance of the lamp's edge to the camera's position
@@ -216,6 +226,12 @@ private:
         bool volumeValid = false;
         bool pending = false;              // a dirty box touched it since it was drawn
         llprojectorpool::Cause pendingCause = llprojectorpool::Cause::Other;
+        llprojectorpool::DirtySource pendingSource = llprojectorpool::DirtySource::Unknown;
+        U32 lastFixed = 0;
+        llshadowcost::Kind kind() const
+        {
+            return grid.gu == 6 ? llshadowcost::Point : grid.cells() ? llshadowcost::Wide : llshadowcost::Narrow;
+        }
         llprojectorpool::Cause verdictCause = llprojectorpool::Cause::Other; // this frame's classifyTile cause, for a tile in the work list
         U32 dirtyFrame = 0;                // the frame the first such box was applied
         F64 dirtyTime = 0.0;               // ... and its time (seconds)
@@ -236,6 +252,7 @@ private:
     void freeAtlases();
     void updateLightSet(LLCamera& camera);
     bool layoutChanged();
+    void placePages();
     bool relayout();
     void applyPlan(const std::vector<llprojectorpool::LayoutRequest>& requests, const llprojectorpool::RepackPlan& plan);
     void copyTile(U32 from_tex, const llprojectorpool::Rect& src, U32 to_tex, const llprojectorpool::Rect& dst);
@@ -272,9 +289,12 @@ private:
     U32 mFboS = 0;
     U32 mFboL = 0;
     U32 mAtlasSize = 0;
+    std::unique_ptr<LLShadowPages> mPages; // optional sparse extension beyond the projector buddy square
 
     llprojectorpool::BuddyAtlas mBuddy;
     llprojectorpool::LevelController mLevel;
+    U32 mReceiverFloor = 0;
+    llshadowcost::Meter mWork;
     std::map<U32, Record> mRecords;
     std::unordered_map<const LLDrawable*, U32> mKeyOf;
     U32 mNextKey = 1;

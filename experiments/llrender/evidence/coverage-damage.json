@@ -1,0 +1,153 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "results": {
+    "above": {
+      "fixed_builds": 1,
+      "updates": [
+        {
+          "shared_area": 38592,
+          "layered_area": 6432,
+          "changed": 960,
+          "faces": 1
+        },
+        {
+          "shared_area": 57024,
+          "layered_area": 9504,
+          "changed": 1524,
+          "faces": 1
+        },
+        {
+          "shared_area": 35910,
+          "layered_area": 5985,
+          "changed": 1316,
+          "faces": 1
+        },
+        {
+          "shared_area": 43068,
+          "layered_area": 7178,
+          "changed": 1177,
+          "faces": 1
+        },
+        {
+          "shared_area": 45396,
+          "layered_area": 7566,
+          "changed": 1204,
+          "faces": 1
+        },
+        {
+          "shared_area": 33150,
+          "layered_area": 5525,
+          "changed": 1768,
+          "faces": 1
+        },
+        {
+          "shared_area": 23040,
+          "layered_area": 3840,
+          "changed": 1152,
+          "faces": 1
+        }
+      ],
+      "verified_texels_per_mode": 12429312,
+      "mismatches": 0,
+      "resolved_fraction": {
+        "shared": 0.022220055301532378,
+        "layered": 0.0037033425502553965
+      },
+      "timed_updates_per_mode": 147,
+      "gpu_ms_p50_p95": {
+        "whole": [
+          0.04016,
+          0.2931231999999996
+        ],
+        "scissor": [
+          0.014176,
+          0.2678047999999988
+        ],
+        "layered": [
+          0.017792,
+          0.27233599999999913
+        ]
+      }
+    },
+    "seam": {
+      "fixed_builds": 1,
+      "updates": [
+        {
+          "shared_area": 558144,
+          "layered_area": 29160,
+          "changed": 4841,
+          "faces": 2
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 44596,
+          "changed": 8178,
+          "faces": 2
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 41087,
+          "changed": 14419,
+          "faces": 3
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 49086,
+          "changed": 10291,
+          "faces": 3
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 51541,
+          "changed": 5774,
+          "faces": 2
+        },
+        {
+          "shared_area": 607104,
+          "layered_area": 37664,
+          "changed": 10477,
+          "faces": 2
+        },
+        {
+          "shared_area": 349248,
+          "layered_area": 20860,
+          "changed": 6349,
+          "faces": 2
+        }
+      ],
+      "verified_texels_per_mode": 12429312,
+      "mismatches": 0,
+      "resolved_fraction": {
+        "shared": 0.6932773109243697,
+        "layered": 0.022044180723760094
+      },
+      "timed_updates_per_mode": 147,
+      "gpu_ms_p50_p95": {
+        "whole": [
+          0.043872,
+          0.14674879999999835
+        ],
+        "scissor": [
+          0.043392,
+          0.1280831999999997
+        ],
+        "layered": [
+          0.020928,
+          0.18117759999999994
+        ]
+      }
+    }
+  },
+  "rects_sha256": "afa5a39580c013472f5074b97b7c871889f40c85885f4b4312567f20347299ca",
+  "scope": [
+    "Six recorded poses on a synthetic trajectory and exit. A second stationary person stays in the dynamic set.",
+    "Shared scissor clips clear, raster and resolve on all faces. Layered clips only the resolve, separately on each face.",
+    "GPU elapsed includes clear, dynamic draw and cached mask union. Excludes uploads, bounds, pose and lighting.",
+    "Fresh static plus both dynamic casters serve as the independent full-update control."
+  ]
+}

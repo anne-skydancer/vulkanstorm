@@ -1,0 +1,772 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "interior": 512,
+  "guard": 16,
+  "raster_samples": 8,
+  "reads": 4,
+  "submitted": [
+    43571595,
+    487320
+  ],
+  "lamps": 86,
+  "in_sphere": 73,
+  "summary": {
+    "axial_full": {
+      "samples": 4683716,
+      "blocked": 197149,
+      "predicted": 196844,
+      "union": 200647,
+      "intersection": 193346,
+      "near_feet": 5034,
+      "kept_near_feet": 4588,
+      "iou_pct": 96.361,
+      "blocked_area_ratio": 0.9985,
+      "near_foot_retention_pct": 91.14
+    },
+    "axial_person": {
+      "samples": 4683716,
+      "blocked": 197149,
+      "predicted": 179243,
+      "union": 202123,
+      "intersection": 174269,
+      "near_feet": 5034,
+      "kept_near_feet": 3871,
+      "iou_pct": 86.219,
+      "blocked_area_ratio": 0.9092,
+      "near_foot_retention_pct": 76.897
+    },
+    "sphere_full": {
+      "samples": 2958651,
+      "blocked": 111316,
+      "predicted": 111288,
+      "union": 112626,
+      "intersection": 109978,
+      "near_feet": 3561,
+      "kept_near_feet": 3377,
+      "iou_pct": 97.649,
+      "blocked_area_ratio": 0.9997,
+      "near_foot_retention_pct": 94.833
+    },
+    "sphere_person": {
+      "samples": 2958651,
+      "blocked": 111316,
+      "predicted": 101358,
+      "union": 113512,
+      "intersection": 99162,
+      "near_feet": 3561,
+      "kept_near_feet": 3035,
+      "iou_pct": 87.358,
+      "blocked_area_ratio": 0.9105,
+      "near_foot_retention_pct": 85.229
+    },
+    "sphere_same_filter": {
+      "samples": 2958651,
+      "blocked": 111288,
+      "predicted": 101358,
+      "union": 113161,
+      "intersection": 99485,
+      "near_feet": 3439,
+      "kept_near_feet": 3031,
+      "iou_pct": 87.915,
+      "blocked_area_ratio": 0.9108,
+      "near_foot_retention_pct": 88.136
+    }
+  },
+  "poses": [
+    {
+      "tick": 12,
+      "lights": 17,
+      "in_sphere": 13,
+      "triangles": [
+        497695,
+        3720
+      ],
+      "submitted": [
+        6708693,
+        85560
+      ],
+      "feet_above_grid_m": [
+        0.013620000332593918,
+        0.03984000161290169
+      ],
+      "gpu_ms_p50_p95": {
+        "samples": 65536,
+        "triangles": [
+          667551,
+          11160
+        ],
+        "full": {
+          "raster": [
+            0.079888,
+            0.081024
+          ],
+          "resolve": [
+            0.028064,
+            0.028688
+          ],
+          "lookup": [
+            0.003808,
+            0.003904
+          ]
+        },
+        "person": {
+          "raster": [
+            0.008448,
+            0.037936
+          ],
+          "resolve": [
+            0.028112,
+            0.028664
+          ],
+          "lookup": [
+            0.003808,
+            0.0044
+          ]
+        }
+      },
+      "counts": {
+        "axial_full": {
+          "samples": 807452,
+          "blocked": 30687,
+          "predicted": 30502,
+          "union": 31257,
+          "intersection": 29932,
+          "near_feet": 494,
+          "kept_near_feet": 419,
+          "iou_pct": 95.761,
+          "blocked_area_ratio": 0.994,
+          "near_foot_retention_pct": 84.818
+        },
+        "axial_person": {
+          "samples": 807452,
+          "blocked": 30687,
+          "predicted": 27443,
+          "union": 31486,
+          "intersection": 26644,
+          "near_feet": 494,
+          "kept_near_feet": 282,
+          "iou_pct": 84.622,
+          "blocked_area_ratio": 0.8943,
+          "near_foot_retention_pct": 57.085
+        },
+        "sphere_full": {
+          "samples": 426335,
+          "blocked": 15265,
+          "predicted": 15239,
+          "union": 15433,
+          "intersection": 15071,
+          "near_feet": 274,
+          "kept_near_feet": 245,
+          "iou_pct": 97.654,
+          "blocked_area_ratio": 0.9983,
+          "near_foot_retention_pct": 89.416
+        },
+        "sphere_person": {
+          "samples": 426335,
+          "blocked": 15265,
+          "predicted": 13773,
+          "union": 15584,
+          "intersection": 13454,
+          "near_feet": 274,
+          "kept_near_feet": 198,
+          "iou_pct": 86.332,
+          "blocked_area_ratio": 0.9023,
+          "near_foot_retention_pct": 72.263
+        },
+        "sphere_same_filter": {
+          "samples": 426335,
+          "blocked": 15239,
+          "predicted": 13773,
+          "union": 15525,
+          "intersection": 13487,
+          "near_feet": 249,
+          "kept_near_feet": 194,
+          "iou_pct": 86.873,
+          "blocked_area_ratio": 0.9038,
+          "near_foot_retention_pct": 77.912
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "lights": 11,
+      "in_sphere": 10,
+      "triangles": [
+        521774,
+        3720
+      ],
+      "submitted": [
+        6715688,
+        74400
+      ],
+      "feet_above_grid_m": [
+        0.056790001690387726,
+        0.013539999723434448
+      ],
+      "gpu_ms_p50_p95": {
+        "samples": 65536,
+        "triangles": [
+          521902,
+          7440
+        ],
+        "full": {
+          "raster": [
+            0.057552,
+            0.057856
+          ],
+          "resolve": [
+            0.028112,
+            0.028896
+          ],
+          "lookup": [
+            0.00416,
+            0.0042
+          ]
+        },
+        "person": {
+          "raster": [
+            0.008224,
+            0.008632
+          ],
+          "resolve": [
+            0.027776,
+            0.028312
+          ],
+          "lookup": [
+            0.003968,
+            0.004992
+          ]
+        }
+      },
+      "counts": {
+        "axial_full": {
+          "samples": 703488,
+          "blocked": 33963,
+          "predicted": 33849,
+          "union": 34473,
+          "intersection": 33339,
+          "near_feet": 797,
+          "kept_near_feet": 742,
+          "iou_pct": 96.71,
+          "blocked_area_ratio": 0.9966,
+          "near_foot_retention_pct": 93.099
+        },
+        "axial_person": {
+          "samples": 703488,
+          "blocked": 33963,
+          "predicted": 30943,
+          "union": 34800,
+          "intersection": 30106,
+          "near_feet": 797,
+          "kept_near_feet": 580,
+          "iou_pct": 86.511,
+          "blocked_area_ratio": 0.9111,
+          "near_foot_retention_pct": 72.773
+        },
+        "sphere_full": {
+          "samples": 548940,
+          "blocked": 23082,
+          "predicted": 23018,
+          "union": 23309,
+          "intersection": 22791,
+          "near_feet": 707,
+          "kept_near_feet": 679,
+          "iou_pct": 97.778,
+          "blocked_area_ratio": 0.9972,
+          "near_foot_retention_pct": 96.04
+        },
+        "sphere_person": {
+          "samples": 548940,
+          "blocked": 23082,
+          "predicted": 21014,
+          "union": 23532,
+          "intersection": 20564,
+          "near_feet": 707,
+          "kept_near_feet": 567,
+          "iou_pct": 87.387,
+          "blocked_area_ratio": 0.9104,
+          "near_foot_retention_pct": 80.198
+        },
+        "sphere_same_filter": {
+          "samples": 548940,
+          "blocked": 23018,
+          "predicted": 21014,
+          "union": 23420,
+          "intersection": 20612,
+          "near_feet": 692,
+          "kept_near_feet": 570,
+          "iou_pct": 88.01,
+          "blocked_area_ratio": 0.9129,
+          "near_foot_retention_pct": 82.37
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "lights": 15,
+      "in_sphere": 13,
+      "triangles": [
+        521774,
+        3720
+      ],
+      "submitted": [
+        8009476,
+        81840
+      ],
+      "feet_above_grid_m": [
+        0.004749999847263098,
+        0.05795000120997429
+      ],
+      "gpu_ms_p50_p95": {
+        "samples": 65536,
+        "triangles": [
+          549422,
+          7440
+        ],
+        "full": {
+          "raster": [
+            0.056352,
+            0.056912
+          ],
+          "resolve": [
+            0.027808,
+            0.028376
+          ],
+          "lookup": [
+            0.003712,
+            0.003752
+          ]
+        },
+        "person": {
+          "raster": [
+            0.007648,
+            0.01944
+          ],
+          "resolve": [
+            0.02744,
+            0.0752
+          ],
+          "lookup": [
+            0.003696,
+            0.003752
+          ]
+        }
+      },
+      "counts": {
+        "axial_full": {
+          "samples": 885998,
+          "blocked": 39573,
+          "predicted": 39751,
+          "union": 40367,
+          "intersection": 38957,
+          "near_feet": 1077,
+          "kept_near_feet": 998,
+          "iou_pct": 96.507,
+          "blocked_area_ratio": 1.0045,
+          "near_foot_retention_pct": 92.665
+        },
+        "axial_person": {
+          "samples": 885998,
+          "blocked": 39573,
+          "predicted": 36629,
+          "union": 40574,
+          "intersection": 35628,
+          "near_feet": 1077,
+          "kept_near_feet": 925,
+          "iou_pct": 87.81,
+          "blocked_area_ratio": 0.9256,
+          "near_foot_retention_pct": 85.887
+        },
+        "sphere_full": {
+          "samples": 589578,
+          "blocked": 20438,
+          "predicted": 20445,
+          "union": 20742,
+          "intersection": 20141,
+          "near_feet": 827,
+          "kept_near_feet": 778,
+          "iou_pct": 97.102,
+          "blocked_area_ratio": 1.0003,
+          "near_foot_retention_pct": 94.075
+        },
+        "sphere_person": {
+          "samples": 589578,
+          "blocked": 20438,
+          "predicted": 18742,
+          "union": 20866,
+          "intersection": 18314,
+          "near_feet": 827,
+          "kept_near_feet": 732,
+          "iou_pct": 87.77,
+          "blocked_area_ratio": 0.917,
+          "near_foot_retention_pct": 88.513
+        },
+        "sphere_same_filter": {
+          "samples": 589578,
+          "blocked": 20445,
+          "predicted": 18742,
+          "union": 20784,
+          "intersection": 18403,
+          "near_feet": 790,
+          "kept_near_feet": 733,
+          "iou_pct": 88.544,
+          "blocked_area_ratio": 0.9167,
+          "near_foot_retention_pct": 92.785
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "lights": 17,
+      "in_sphere": 13,
+      "triangles": [
+        520777,
+        3720
+      ],
+      "submitted": [
+        7018732,
+        85560
+      ],
+      "feet_above_grid_m": [
+        0.013650000095367432,
+        0.04213999956846237
+      ],
+      "gpu_ms_p50_p95": {
+        "samples": 65536,
+        "triangles": [
+          680265,
+          11160
+        ],
+        "full": {
+          "raster": [
+            0.07064,
+            0.084704
+          ],
+          "resolve": [
+            0.028048,
+            0.029232
+          ],
+          "lookup": [
+            0.003584,
+            0.003656
+          ]
+        },
+        "person": {
+          "raster": [
+            0.00904,
+            0.011288
+          ],
+          "resolve": [
+            0.028064,
+            0.0406
+          ],
+          "lookup": [
+            0.003616,
+            0.003648
+          ]
+        }
+      },
+      "counts": {
+        "axial_full": {
+          "samples": 806058,
+          "blocked": 31204,
+          "predicted": 31086,
+          "union": 31754,
+          "intersection": 30536,
+          "near_feet": 497,
+          "kept_near_feet": 426,
+          "iou_pct": 96.164,
+          "blocked_area_ratio": 0.9962,
+          "near_foot_retention_pct": 85.714
+        },
+        "axial_person": {
+          "samples": 806058,
+          "blocked": 31204,
+          "predicted": 28073,
+          "union": 31973,
+          "intersection": 27304,
+          "near_feet": 497,
+          "kept_near_feet": 291,
+          "iou_pct": 85.397,
+          "blocked_area_ratio": 0.8997,
+          "near_foot_retention_pct": 58.551
+        },
+        "sphere_full": {
+          "samples": 435642,
+          "blocked": 15202,
+          "predicted": 15154,
+          "union": 15351,
+          "intersection": 15005,
+          "near_feet": 324,
+          "kept_near_feet": 295,
+          "iou_pct": 97.746,
+          "blocked_area_ratio": 0.9968,
+          "near_foot_retention_pct": 91.049
+        },
+        "sphere_person": {
+          "samples": 435642,
+          "blocked": 15202,
+          "predicted": 13764,
+          "union": 15517,
+          "intersection": 13449,
+          "near_feet": 324,
+          "kept_near_feet": 250,
+          "iou_pct": 86.673,
+          "blocked_area_ratio": 0.9054,
+          "near_foot_retention_pct": 77.16
+        },
+        "sphere_same_filter": {
+          "samples": 435642,
+          "blocked": 15154,
+          "predicted": 13764,
+          "union": 15436,
+          "intersection": 13482,
+          "near_feet": 301,
+          "kept_near_feet": 250,
+          "iou_pct": 87.341,
+          "blocked_area_ratio": 0.9083,
+          "near_foot_retention_pct": 83.056
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "lights": 11,
+      "in_sphere": 10,
+      "triangles": [
+        521774,
+        3720
+      ],
+      "submitted": [
+        7038048,
+        66960
+      ],
+      "feet_above_grid_m": [
+        0.05886000022292137,
+        0.011970000341534615
+      ],
+      "gpu_ms_p50_p95": {
+        "samples": 65536,
+        "triangles": [
+          540334,
+          7440
+        ],
+        "full": {
+          "raster": [
+            0.075744,
+            0.076128
+          ],
+          "resolve": [
+            0.028048,
+            0.02884
+          ],
+          "lookup": [
+            0.003552,
+            0.003624
+          ]
+        },
+        "person": {
+          "raster": [
+            0.0084,
+            0.0404
+          ],
+          "resolve": [
+            0.027888,
+            0.028456
+          ],
+          "lookup": [
+            0.003552,
+            0.003624
+          ]
+        }
+      },
+      "counts": {
+        "axial_full": {
+          "samples": 689496,
+          "blocked": 31356,
+          "predicted": 31429,
+          "union": 31891,
+          "intersection": 30894,
+          "near_feet": 916,
+          "kept_near_feet": 865,
+          "iou_pct": 96.874,
+          "blocked_area_ratio": 1.0023,
+          "near_foot_retention_pct": 94.432
+        },
+        "axial_person": {
+          "samples": 689496,
+          "blocked": 31356,
+          "predicted": 28948,
+          "union": 32174,
+          "intersection": 28130,
+          "near_feet": 916,
+          "kept_near_feet": 795,
+          "iou_pct": 87.431,
+          "blocked_area_ratio": 0.9232,
+          "near_foot_retention_pct": 86.79
+        },
+        "sphere_full": {
+          "samples": 533343,
+          "blocked": 22097,
+          "predicted": 22157,
+          "union": 22352,
+          "intersection": 21902,
+          "near_feet": 769,
+          "kept_near_feet": 744,
+          "iou_pct": 97.987,
+          "blocked_area_ratio": 1.0027,
+          "near_foot_retention_pct": 96.749
+        },
+        "sphere_person": {
+          "samples": 533343,
+          "blocked": 22097,
+          "predicted": 20228,
+          "union": 22501,
+          "intersection": 19824,
+          "near_feet": 769,
+          "kept_near_feet": 711,
+          "iou_pct": 88.103,
+          "blocked_area_ratio": 0.9154,
+          "near_foot_retention_pct": 92.458
+        },
+        "sphere_same_filter": {
+          "samples": 533343,
+          "blocked": 22157,
+          "predicted": 20228,
+          "union": 22485,
+          "intersection": 19900,
+          "near_feet": 755,
+          "kept_near_feet": 706,
+          "iou_pct": 88.503,
+          "blocked_area_ratio": 0.9129,
+          "near_foot_retention_pct": 93.51
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "lights": 15,
+      "in_sphere": 14,
+      "triangles": [
+        497639,
+        3720
+      ],
+      "submitted": [
+        8080958,
+        93000
+      ],
+      "feet_above_grid_m": [
+        0.012649999931454659,
+        0.0017800000496208668
+      ],
+      "gpu_ms_p50_p95": {
+        "samples": 65536,
+        "triangles": [
+          622286,
+          11160
+        ],
+        "full": {
+          "raster": [
+            0.09048,
+            0.09328
+          ],
+          "resolve": [
+            0.027968,
+            0.070592
+          ],
+          "lookup": [
+            0.003936,
+            0.003976
+          ]
+        },
+        "person": {
+          "raster": [
+            0.00848,
+            0.016864
+          ],
+          "resolve": [
+            0.027696,
+            0.05956
+          ],
+          "lookup": [
+            0.003552,
+            0.003616
+          ]
+        }
+      },
+      "counts": {
+        "axial_full": {
+          "samples": 791224,
+          "blocked": 30366,
+          "predicted": 30227,
+          "union": 30905,
+          "intersection": 29688,
+          "near_feet": 1253,
+          "kept_near_feet": 1138,
+          "iou_pct": 96.062,
+          "blocked_area_ratio": 0.9954,
+          "near_foot_retention_pct": 90.822
+        },
+        "axial_person": {
+          "samples": 791224,
+          "blocked": 30366,
+          "predicted": 27207,
+          "union": 31116,
+          "intersection": 26457,
+          "near_feet": 1253,
+          "kept_near_feet": 998,
+          "iou_pct": 85.027,
+          "blocked_area_ratio": 0.896,
+          "near_foot_retention_pct": 79.649
+        },
+        "sphere_full": {
+          "samples": 424813,
+          "blocked": 15232,
+          "predicted": 15275,
+          "union": 15439,
+          "intersection": 15068,
+          "near_feet": 660,
+          "kept_near_feet": 636,
+          "iou_pct": 97.597,
+          "blocked_area_ratio": 1.0028,
+          "near_foot_retention_pct": 96.364
+        },
+        "sphere_person": {
+          "samples": 424813,
+          "blocked": 15232,
+          "predicted": 13837,
+          "union": 15512,
+          "intersection": 13557,
+          "near_feet": 660,
+          "kept_near_feet": 577,
+          "iou_pct": 87.397,
+          "blocked_area_ratio": 0.9084,
+          "near_foot_retention_pct": 87.424
+        },
+        "sphere_same_filter": {
+          "samples": 424813,
+          "blocked": 15275,
+          "predicted": 13837,
+          "union": 15511,
+          "intersection": 13601,
+          "near_feet": 652,
+          "kept_near_feet": 578,
+          "iou_pct": 87.686,
+          "blocked_area_ratio": 0.9059,
+          "near_foot_retention_pct": 88.65
+        }
+      }
+    }
+  ],
+  "scope": [
+    "All six captured poses. Original nonzero-base-alpha geometry with both windings opaque.",
+    "Ground only, one 4 m square 1 mm below lowest vertex. No self-shadow substitution.",
+    "Full geometry uses current-position range rejection. The whole proxy draws on each receiver face.",
+    "Each sample compares to independent full centre rays unless labelled same_filter.",
+    "Foot neighbourhood is the union of 10 cm circles around the two projected sole positions in XY.",
+    "Per-pose timings use the light with the most blocked in-range ground receivers. No frame-rate estimate.",
+    "The diagnostic images use a separate fixed lamp offset, excluded from all metrics."
+  ]
+}

@@ -1,0 +1,272 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "guard_per_side": 16,
+  "tile_floor": 64,
+  "walks": {
+    "whole-avatar": {
+      "angles_sha256": "3885f1284d29b3d9f87e68918c96b2912e23a207e614ef9612b220a3dd0cada8",
+      "layouts_sha256": "1d90b09413bb1e0966c0d090781dc9cdbeea450ce0e957c30d3fcc08f67e4664",
+      "displays": 1719,
+      "displays_with_points": 1718,
+      "lamp_displays": 24360,
+      "submitted_faces": 145526,
+      "missing_faces": 634,
+      "partial": 186,
+      "full_mixed": 6518,
+      "full_mixed_with_floor": 6507,
+      "widths": [
+        {
+          "tile": 64,
+          "interior": 32,
+          "faces": 42834,
+          "full_uniform": 5354,
+          "pitch_at_4m_mm": 250.0
+        },
+        {
+          "tile": 128,
+          "interior": 96,
+          "faces": 70756,
+          "full_uniform": 8532,
+          "pitch_at_4m_mm": 83.333
+        },
+        {
+          "tile": 256,
+          "interior": 224,
+          "faces": 31936,
+          "full_uniform": 3770,
+          "pitch_at_4m_mm": 35.714
+        }
+      ],
+      "all_six_at_floor": {
+        "displays": 1093,
+        "lamp_displays": 5354,
+        "runs": 139,
+        "lamp_displays_at_least_5s_into_run": 1408,
+        "longest_ms": 25010.241,
+        "longest_displays": 196
+      },
+      "paired_lamps": 24140,
+      "resized_lamps": 220,
+      "paired_faces": 144206,
+      "resized_faces": 403,
+      "changes": [
+        {
+          "before": 64,
+          "after": 128,
+          "pitch_multiplier": 0.33333,
+          "faces": 200
+        },
+        {
+          "before": 64,
+          "after": 256,
+          "pitch_multiplier": 0.14286,
+          "faces": 9
+        },
+        {
+          "before": 128,
+          "after": 64,
+          "pitch_multiplier": 3.0,
+          "faces": 115
+        },
+        {
+          "before": 128,
+          "after": 256,
+          "pitch_multiplier": 0.42857,
+          "faces": 4
+        },
+        {
+          "before": 256,
+          "after": 64,
+          "pitch_multiplier": 7.0,
+          "faces": 28
+        },
+        {
+          "before": 256,
+          "after": 128,
+          "pitch_multiplier": 2.33333,
+          "faces": 47
+        }
+      ]
+    },
+    "schedule-walk": {
+      "angles_sha256": "e98f1b14c8924d33325abd39a2f84495d20a27f3bd9d9e98f5c635e96717b7b5",
+      "layouts_sha256": "f1202d2f0988095d3c5749a4ab0f0ac104392d2f514d72fd97184c3c990361a1",
+      "displays": 7123,
+      "displays_with_points": 7122,
+      "lamp_displays": 97186,
+      "submitted_faces": 582610,
+      "missing_faces": 506,
+      "partial": 162,
+      "full_mixed": 33690,
+      "full_mixed_with_floor": 33504,
+      "widths": [
+        {
+          "tile": 64,
+          "interior": 32,
+          "faces": 124969,
+          "full_uniform": 11125,
+          "pitch_at_4m_mm": 250.0
+        },
+        {
+          "tile": 128,
+          "interior": 96,
+          "faces": 347046,
+          "full_uniform": 38534,
+          "pitch_at_4m_mm": 83.333
+        },
+        {
+          "tile": 256,
+          "interior": 224,
+          "faces": 110595,
+          "full_uniform": 13675,
+          "pitch_at_4m_mm": 35.714
+        }
+      ],
+      "all_six_at_floor": {
+        "displays": 2843,
+        "lamp_displays": 11125,
+        "runs": 326,
+        "lamp_displays_at_least_5s_into_run": 1242,
+        "longest_ms": 13072.379,
+        "longest_displays": 269
+      },
+      "paired_lamps": 96538,
+      "resized_lamps": 1908,
+      "paired_faces": 578723,
+      "resized_faces": 3065,
+      "changes": [
+        {
+          "before": 64,
+          "after": 128,
+          "pitch_multiplier": 0.33333,
+          "faces": 1107
+        },
+        {
+          "before": 64,
+          "after": 256,
+          "pitch_multiplier": 0.14286,
+          "faces": 53
+        },
+        {
+          "before": 128,
+          "after": 64,
+          "pitch_multiplier": 3.0,
+          "faces": 995
+        },
+        {
+          "before": 128,
+          "after": 256,
+          "pitch_multiplier": 0.42857,
+          "faces": 460
+        },
+        {
+          "before": 256,
+          "after": 64,
+          "pitch_multiplier": 7.0,
+          "faces": 235
+        },
+        {
+          "before": 256,
+          "after": 128,
+          "pitch_multiplier": 2.33333,
+          "faces": 215
+        }
+      ]
+    },
+    "complete-walk": {
+      "angles_sha256": "163cecff0032b3e04a2c4f459e6ac4d185cd55e50816c56e637aaed8a42146af",
+      "layouts_sha256": "caee7ab19f8539aac10c0a7b8d7ed28e04ea4ebdc910e84279d8adedca5328fa",
+      "displays": 3958,
+      "displays_with_points": 3957,
+      "lamp_displays": 48057,
+      "submitted_faces": 287594,
+      "missing_faces": 748,
+      "partial": 371,
+      "full_mixed": 6634,
+      "full_mixed_with_floor": 6601,
+      "widths": [
+        {
+          "tile": 64,
+          "interior": 32,
+          "faces": 122074,
+          "full_uniform": 18192,
+          "pitch_at_4m_mm": 250.0
+        },
+        {
+          "tile": 128,
+          "interior": 96,
+          "faces": 114960,
+          "full_uniform": 15909,
+          "pitch_at_4m_mm": 83.333
+        },
+        {
+          "tile": 256,
+          "interior": 224,
+          "faces": 50560,
+          "full_uniform": 6951,
+          "pitch_at_4m_mm": 35.714
+        }
+      ],
+      "all_six_at_floor": {
+        "displays": 2373,
+        "lamp_displays": 18192,
+        "runs": 421,
+        "lamp_displays_at_least_5s_into_run": 10539,
+        "longest_ms": 70831.625,
+        "longest_displays": 426
+      },
+      "paired_lamps": 47164,
+      "resized_lamps": 280,
+      "paired_faces": 282271,
+      "resized_faces": 1092,
+      "changes": [
+        {
+          "before": 64,
+          "after": 128,
+          "pitch_multiplier": 0.33333,
+          "faces": 254
+        },
+        {
+          "before": 64,
+          "after": 256,
+          "pitch_multiplier": 0.14286,
+          "faces": 195
+        },
+        {
+          "before": 128,
+          "after": 64,
+          "pitch_multiplier": 3.0,
+          "faces": 220
+        },
+        {
+          "before": 128,
+          "after": 256,
+          "pitch_multiplier": 0.42857,
+          "faces": 187
+        },
+        {
+          "before": 256,
+          "after": 64,
+          "pitch_multiplier": 7.0,
+          "faces": 75
+        },
+        {
+          "before": 256,
+          "after": 128,
+          "pitch_multiplier": 2.33333,
+          "faces": 161
+        }
+      ]
+    }
+  },
+  "method": [
+    "Each submitted point light counts once per display. Partial, full mixed and full uniform at each tile width partition these observations. Projectors are excluded.",
+    "Runs require the same runtime key and projection at the floor on all six faces on every consecutive display. Time spans the first and last display starts. Longest is by elapsed time.",
+    "Changes compare shared faces of consecutive submissions for the same key and projection. Pitch is 2 times axial distance divided by interior width on a plane parallel to a cube face."
+  ],
+  "limits": [
+    "No zero-face lamps, visible receiver counts, light power, filter results or correspondence with video frames. Runtime keys are local to each walk.",
+    "Widths describe submitted lookup rectangles. A resized rectangle may still contain nearest-copied data until redrawn. The layouts do not establish native detail or freshness.",
+    "Four metres is illustrative. Pitch measures sampling density, not error or the final width of an edge. A run can include camera and object motion and long intervals between displays."
+  ]
+}

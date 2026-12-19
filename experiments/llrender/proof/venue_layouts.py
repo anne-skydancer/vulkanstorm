@@ -8,12 +8,11 @@ import json
 import math
 from pathlib import Path
 
-from light_layouts import layouts, OPPOSITE
+from light_layouts import layouts, OPPOSITE, GUARD
 from replay import require, sha
 from tilt import trace
 
 TARGET = Path(__file__).resolve().parents[1]/'evidence'/'venue-layouts.json'
-GUARD = 16  # llprojectorshadowpool.h kCellGuard per edge
 FACES = ('-Z','+X','-X','+Y','-Y','+Z')
 KINDS = ('narrow_projector','wide_projector','point')
 

@@ -712,10 +712,18 @@ struct CauseCounts
     }
 };
 
+// Diagnostics only. Preserve the existing first-hit and deduplication
+// rules even if two different hooks report the same box and cause.
+enum class DirtySource : uint8_t
+{
+    Unknown, Partition, Move, Geometry, Rebuild, Mesh, Texture, Shape, Server, Global, Count
+};
+
 struct DirtyBox
 {
     Aabb box;
     Cause cause = Cause::Other;
+    DirtySource source = DirtySource::Unknown;
 };
 
 // Dirty boxes, double buffered (T6): pushes go to the fill buffer; swapForApply() hands the
@@ -730,7 +738,7 @@ public:
     // that changes this much at once is a load or a teleport, which redraws every tile anyway)
     static constexpr size_t kMaxPending = 1u << 16;
 
-    void push(const Aabb& box, Cause cause = Cause::Other)
+    void push(const Aabb& box, Cause cause = Cause::Other, DirtySource source = DirtySource::Unknown)
     {
         if (mFill.size() >= kMaxPending)
         {
@@ -747,7 +755,7 @@ public:
                 return;
             }
         }
-        mFill.push_back({ box, cause });
+        mFill.push_back({ box, cause, source });
     }
 
     // a change that cannot be given a box (a hook that ran off the main thread, a shift of the whole scene): every tile is stale
@@ -901,6 +909,7 @@ struct Hit
 {
     uint32_t key = 0;
     Cause cause = Cause::Other;
+    DirtySource source = DirtySource::Unknown;
 };
 
 // Rebuilt once per frame from the tiles' current volumes; apply() tests a frame's dirty boxes against the tiles' volumes and
@@ -952,7 +961,7 @@ public:
         {
             for (const TileVolume& t : mTiles)
             {
-                out.push_back({ t.key, Cause::Other });
+                out.push_back({ t.key, Cause::Other, DirtySource::Global });
             }
             return;
         }
@@ -975,7 +984,7 @@ public:
                 {
                     mHit[i] = 1;
                     --remaining;
-                    out.push_back({ mTiles[i].key, b.cause });
+                    out.push_back({ mTiles[i].key, b.cause, b.source });
                 }
             }
         }

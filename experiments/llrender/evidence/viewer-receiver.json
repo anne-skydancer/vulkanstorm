@@ -1,0 +1,525 @@
+{
+  "gl": "4.6.0 NVIDIA 621.47",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "sha256": {
+    "shadowUtil.glsl": "f2d6eb55c0b5f906fe8eead33ee86f0ad3033bf3b7beea64f3493c99d53753b5",
+    "shadowStochasticUtil.glsl": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+    "compositeShadow.frag": "5b8602ec0a8b22fb10ee619612104ede841c748870ba97a71d4bfa7896955897"
+  },
+  "size": [
+    64,
+    32
+  ],
+  "depth": "D32F",
+  "tint": "RGBA16",
+  "owner": "detached D24S8 stencil copy",
+  "coverage": "six RGBA16F layers, 544 x 544",
+  "binding": 7,
+  "sparse_counts": [
+    "unselected",
+    "uncertain",
+    "clear",
+    "covered"
+  ],
+  "total_unchanged_pixels": 20224,
+  "total_selected_pixels": 32768,
+  "max_abs": 0.0007178613117760912,
+  "cases": {
+    "down": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.5,
+        0.2500038,
+        0.1250019
+      ]
+    },
+    "fixed_blocked": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "live_blocked": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "tint_behind": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "avatar_opaque": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "avatar_clear": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        32,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "avatar_low_opacity": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.953125,
+        0.4765698,
+        0.2382849
+      ]
+    },
+    "unknown": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        0,
+        32,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.2500038,
+        0.3750057,
+        0.7499962
+      ]
+    },
+    "missing_denominator": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        0,
+        32,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.2500038,
+        0.3750057,
+        0.7499962
+      ]
+    },
+    "zero_height": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.2500038,
+        0.3750057,
+        0.7499962
+      ]
+    },
+    "self": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.2500038,
+        0.3750057,
+        0.7499962
+      ]
+    },
+    "outside_plane": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.2500038,
+        0.3750057,
+        0.7499962
+      ]
+    },
+    "inside_plane": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.5,
+        0.2500038,
+        0.1250019
+      ]
+    },
+    "tilted": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.2500038,
+        0.3750057,
+        0.7499962
+      ]
+    },
+    "mixed": {
+      "faces": [
+        0
+      ],
+      "fallback": 896,
+      "used": 1152,
+      "diagnostic": [
+        8,
+        8,
+        8,
+        8
+      ],
+      "max_abs": 0.0007178613117760912,
+      "mean_rgb": [
+        0.4634309,
+        0.3410948,
+        0.4166382
+      ]
+    },
+    "px": {
+      "faces": [
+        1
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 9.74736369240281e-05,
+      "mean_rgb": [
+        0.6996377,
+        0.3498242,
+        0.1749121
+      ]
+    },
+    "nx": {
+      "faces": [
+        2
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 9.71464722152593e-05,
+      "mean_rgb": [
+        0.5640555,
+        0.282032,
+        0.141016
+      ]
+    },
+    "py": {
+      "faces": [
+        3
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 9.67901921860026e-05,
+      "mean_rgb": [
+        0.628012,
+        0.3140108,
+        0.1570054
+      ]
+    },
+    "ny": {
+      "faces": [
+        4
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 0.00017062774298748362,
+      "mean_rgb": [
+        0.4130858,
+        0.2065461,
+        0.103273
+      ]
+    },
+    "tie": {
+      "faces": [
+        0,
+        1
+      ],
+      "fallback": 0,
+      "used": 2048,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        32
+      ],
+      "max_abs": 9.616720142646695e-05,
+      "mean_rgb": [
+        0.6998155,
+        0.3499131,
+        0.1749565
+      ]
+    },
+    "penumbra_self": {
+      "faces": [
+        0
+      ],
+      "fallback": 2048,
+      "used": 0,
+      "diagnostic": [
+        32,
+        0,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.1249917,
+        0.1874876,
+        0.3749675
+      ]
+    },
+    "penumbra_mix": {
+      "faces": [
+        0
+      ],
+      "fallback": 1024,
+      "used": 1024,
+      "diagnostic": [
+        16,
+        0,
+        0,
+        16
+      ],
+      "max_abs": 2.9802322387695312e-08,
+      "mean_rgb": [
+        0.3749954,
+        0.3749954,
+        0.3749954
+      ]
+    },
+    "static_contact": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 1984,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        31
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.075,
+        0.075,
+        0.075
+      ]
+    },
+    "avatar_contact": {
+      "faces": [
+        0
+      ],
+      "fallback": 0,
+      "used": 1984,
+      "diagnostic": [
+        0,
+        0,
+        0,
+        31
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "self_contact": {
+      "faces": [
+        0
+      ],
+      "fallback": 1984,
+      "used": 0,
+      "diagnostic": [
+        31,
+        0,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    },
+    "unknown_contact": {
+      "faces": [
+        0
+      ],
+      "fallback": 1984,
+      "used": 0,
+      "diagnostic": [
+        0,
+        31,
+        0,
+        0
+      ],
+      "max_abs": 0.0,
+      "mean_rgb": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    }
+  },
+  "limits": "Offscreen complete shader utilities. Synthetic getPosition, depth, tint, owners and resolved maps. One shared physical atlas tile. Counts read synchronously. No live viewer geometry, ownership classification, asynchronous ring or performance claim."
+}

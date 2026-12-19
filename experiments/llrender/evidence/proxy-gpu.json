@@ -1,0 +1,230 @@
+{
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "proxyCast": "e0e5b8ca27d0db20bca1e8a7d8f3b46679b83eea3e9af731e1318217f37b3e5e",
+    "proxyDepth": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "proxyScreen": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+    "proxyResolve": "646cfd10837198f9ba74aaa90443147f27b83bd9a86e50f483d344600c8488f9",
+    "proxyCheck": "e2d384f2c7b8bd68c4eec488e4d9cc12b74e68276bf00f6f4a4cecf023a10f0b",
+    "lookup": "5eeb75939c4bf21f957427fa7e930c8bab7d1c642ae4bf29aed1e1ae6c44b57b"
+  },
+  "sample_positions": [
+    [
+      0.5625,
+      0.3125
+    ],
+    [
+      0.4375,
+      0.6875
+    ],
+    [
+      0.8125,
+      0.5625
+    ],
+    [
+      0.3125,
+      0.1875
+    ],
+    [
+      0.1875,
+      0.8125
+    ],
+    [
+      0.0625,
+      0.4375
+    ],
+    [
+      0.6875,
+      0.9375
+    ],
+    [
+      0.9375,
+      0.0625
+    ]
+  ],
+  "width": 544,
+  "guard": 16,
+  "depth": "D32F 8x GL_LESS -1..1",
+  "resolve": "R32UI 12+12 depth, 4+4 votes",
+  "synthetic": {
+    "packed_texels": 295936,
+    "mismatches": 0,
+    "votes_tested": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "two_depth_splits": 7,
+    "isolated_taps": 16,
+    "guard_corners": 4,
+    "disappearance": true,
+    "disabled_and_half_open_bounds": true,
+    "receiver_count": 170,
+    "max_abs_error": 3.5808939968795528e-06,
+    "front_self_transition_behind": [
+      1.0,
+      1.0,
+      1.0,
+      0.4785814881324768,
+      0.0,
+      0.0
+    ]
+  },
+  "poses": {
+    "scope": "Six recorded full body poses. Lamp-facing self surfaces and other receivers at 1 and 8 metres. No accessories or material alpha. No identity test in proxyLookup.",
+    "height_translation_m": 3576,
+    "rows": [
+      {
+        "layer": 0,
+        "visible_body_pixels": 5837,
+        "cpu_covered_samples": 46707,
+        "absolute_vote_count_error": 3,
+        "self": {
+          "max_packed_reference_error": 1.5260528870575385e-06,
+          "mean_ray_error": 0.0003820327776422718,
+          "max_ray_error": 0.08036518766336476,
+          "ray_error_over_005": 3
+        },
+        "other_behind": {
+          "max_packed_reference_error": 1.4570024287063887e-07,
+          "mean_ray_error": 1.4883233167900943e-05,
+          "max_ray_error": 0.013888974984486935,
+          "ray_error_over_005": 0
+        },
+        "other_in_front": {
+          "max_packed_reference_error": 0.0,
+          "mean_ray_error": 0.0,
+          "max_ray_error": 0.0,
+          "ray_error_over_005": 0
+        }
+      },
+      {
+        "layer": 1,
+        "visible_body_pixels": 6921,
+        "cpu_covered_samples": 55553,
+        "absolute_vote_count_error": 5,
+        "self": {
+          "max_packed_reference_error": 1.5426828610110022e-06,
+          "mean_ray_error": 0.0002864263170032406,
+          "max_ray_error": 0.09472026136404854,
+          "ray_error_over_005": 2
+        },
+        "other_behind": {
+          "max_packed_reference_error": 1.4570024298166118e-07,
+          "mean_ray_error": 4.315524697686871e-05,
+          "max_ray_error": 0.05555552906460226,
+          "ray_error_over_005": 2
+        },
+        "other_in_front": {
+          "max_packed_reference_error": 0.0,
+          "mean_ray_error": 0.0,
+          "max_ray_error": 0.0,
+          "ray_error_over_005": 0
+        }
+      },
+      {
+        "layer": 2,
+        "visible_body_pixels": 6715,
+        "cpu_covered_samples": 53721,
+        "absolute_vote_count_error": 5,
+        "self": {
+          "max_packed_reference_error": 1.7094343109924637e-06,
+          "mean_ray_error": 0.00043897617327971495,
+          "max_ray_error": 0.0836036110745978,
+          "ray_error_over_005": 5
+        },
+        "other_behind": {
+          "max_packed_reference_error": 1.4570024309268348e-07,
+          "mean_ray_error": 5.016626530203664e-05,
+          "max_ray_error": 0.05555558866924715,
+          "ray_error_over_005": 2
+        },
+        "other_in_front": {
+          "max_packed_reference_error": 0.0,
+          "mean_ray_error": 0.0,
+          "max_ray_error": 0.0,
+          "ray_error_over_005": 0
+        }
+      },
+      {
+        "layer": 3,
+        "visible_body_pixels": 5786,
+        "cpu_covered_samples": 46296,
+        "absolute_vote_count_error": 3,
+        "self": {
+          "max_packed_reference_error": 1.5365282703960759e-06,
+          "mean_ray_error": 0.0005118556467012609,
+          "max_ray_error": 0.13492509920443152,
+          "ray_error_over_005": 5
+        },
+        "other_behind": {
+          "max_packed_reference_error": 1.4570024298166118e-07,
+          "mean_ray_error": 4.261924968958664e-05,
+          "max_ray_error": 0.05555558204650879,
+          "ray_error_over_005": 2
+        },
+        "other_in_front": {
+          "max_packed_reference_error": 0.0,
+          "mean_ray_error": 0.0,
+          "max_ray_error": 0.0,
+          "ray_error_over_005": 0
+        }
+      },
+      {
+        "layer": 4,
+        "visible_body_pixels": 5990,
+        "cpu_covered_samples": 48045,
+        "absolute_vote_count_error": 7,
+        "self": {
+          "max_packed_reference_error": 1.6443164733148663e-06,
+          "mean_ray_error": 0.00039637942897274137,
+          "max_ray_error": 0.08060050365227789,
+          "ray_error_over_005": 5
+        },
+        "other_behind": {
+          "max_packed_reference_error": 1.4570024298166118e-07,
+          "mean_ray_error": 4.986207597098813e-05,
+          "max_ray_error": 0.05555558204650879,
+          "ray_error_over_005": 2
+        },
+        "other_in_front": {
+          "max_packed_reference_error": 0.0,
+          "mean_ray_error": 0.0,
+          "max_ray_error": 0.0,
+          "ray_error_over_005": 0
+        }
+      },
+      {
+        "layer": 5,
+        "visible_body_pixels": 4827,
+        "cpu_covered_samples": 38596,
+        "absolute_vote_count_error": 3,
+        "self": {
+          "max_packed_reference_error": 1.532504002033086e-06,
+          "mean_ray_error": 0.0006140213135009844,
+          "max_ray_error": 0.08410537460341017,
+          "ray_error_over_005": 7
+        },
+        "other_behind": {
+          "max_packed_reference_error": 1.4570024298166118e-07,
+          "mean_ray_error": 6.115453704208859e-05,
+          "max_ray_error": 0.05555558866924715,
+          "ray_error_over_005": 3
+        },
+        "other_in_front": {
+          "max_packed_reference_error": 0.0,
+          "mean_ray_error": 0.0,
+          "max_ray_error": 0.0,
+          "ray_error_over_005": 0
+        }
+      }
+    ]
+  }
+}

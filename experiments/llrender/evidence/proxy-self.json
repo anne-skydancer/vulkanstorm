@@ -1,0 +1,774 @@
+{
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "proxyCast": "e0e5b8ca27d0db20bca1e8a7d8f3b46679b83eea3e9af731e1318217f37b3e5e",
+    "proxyDepth": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "proxyScreen": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+    "proxyResolve": "646cfd10837198f9ba74aaa90443147f27b83bd9a86e50f483d344600c8488f9",
+    "proxyCheck": "e2d384f2c7b8bd68c4eec488e4d9cc12b74e68276bf00f6f4a4cecf023a10f0b",
+    "lookup": "5eeb75939c4bf21f957427fa7e930c8bab7d1c642ae4bf29aed1e1ae6c44b57b"
+  },
+  "source_sha256": {
+    "proxy_self.py": "d883b6a1789c4e51a0fdc88ca75595f41047fe35cbb8a16fc51da1cdcdfcdfba",
+    "proxy_gpu_test.py": "d004d8c2025c24b2edae0778ac0e263cccd8e6d4419bf0d902b63e4dba36217f",
+    "crowd_raster.py": "f6e7b7c76720422a09723b0a7c97c0a2b4ed127bdfeb8c7d7e83d263d03af3df",
+    "llproxygeometry.h": "603dd26ea8336ca631ed335de252f922fb7ef23201511311e68b45aadef6e1e6",
+    "crowd_selection.cpp": "13bae4aef2add20f5c6da41d47928f285dc2bfdc217aead5470b624abd004ff4"
+  },
+  "aggregate": {
+    "front": {
+      "visible": 281483,
+      "all_in_range": {
+        "receiver_light_pairs": 1861099,
+        "reference_mean_visibility": 0.42942294478416443,
+        "proxy": {
+          "mean_absolute": 0.0836908146739006,
+          "p95": 0.35581865906715393,
+          "brighter_over_010": 280909,
+          "darker_over_010": 242586,
+          "brighter_over_050": 33426,
+          "darker_over_050": 7754,
+          "mean_signed": 0.015081220306456089
+        },
+        "body": {
+          "mean_absolute": 0.08875339478254318,
+          "p95": 0.3782351315021515,
+          "brighter_over_010": 316911,
+          "darker_over_010": 224077,
+          "brighter_over_050": 44459,
+          "darker_over_050": 6367,
+          "mean_signed": 0.026027841493487358
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 866299,
+        "reference_mean_visibility": 0.7055609822273254,
+        "proxy": {
+          "mean_absolute": 0.09137268364429474,
+          "p95": 0.3686799705028534,
+          "brighter_over_010": 115332,
+          "darker_over_010": 153235,
+          "brighter_over_050": 13182,
+          "darker_over_050": 6812,
+          "mean_signed": -0.003509319154545665
+        },
+        "body": {
+          "mean_absolute": 0.0931980311870575,
+          "p95": 0.37336328625679016,
+          "brighter_over_010": 130222,
+          "darker_over_010": 141252,
+          "brighter_over_050": 16268,
+          "darker_over_050": 5564,
+          "mean_signed": 0.007068443577736616
+        }
+      }
+    },
+    "back": {
+      "visible": 281485,
+      "all_in_range": {
+        "receiver_light_pairs": 1895664,
+        "reference_mean_visibility": 0.5208651423454285,
+        "proxy": {
+          "mean_absolute": 0.12091758847236633,
+          "p95": 0.5534014105796814,
+          "brighter_over_010": 525501,
+          "darker_over_010": 111093,
+          "brighter_over_050": 119077,
+          "darker_over_050": 2593,
+          "mean_signed": 0.08724154531955719
+        },
+        "body": {
+          "mean_absolute": 0.14235183596611023,
+          "p95": 0.6532052159309387,
+          "brighter_over_010": 594889,
+          "darker_over_010": 94502,
+          "brighter_over_050": 167005,
+          "darker_over_050": 1973,
+          "mean_signed": 0.11378423869609833
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 1066711,
+        "reference_mean_visibility": 0.7601202726364136,
+        "proxy": {
+          "mean_absolute": 0.09514029324054718,
+          "p95": 0.40155479311943054,
+          "brighter_over_010": 251067,
+          "darker_over_010": 75516,
+          "brighter_over_050": 26992,
+          "darker_over_050": 2084,
+          "mean_signed": 0.0544903464615345
+        },
+        "body": {
+          "mean_absolute": 0.10833995044231415,
+          "p95": 0.4643394649028778,
+          "brighter_over_010": 283218,
+          "darker_over_010": 63382,
+          "brighter_over_050": 43876,
+          "darker_over_050": 1497,
+          "mean_signed": 0.07438362389802933
+        }
+      }
+    }
+  },
+  "poses": [
+    {
+      "tick": 12,
+      "side": "front",
+      "visible": 46664,
+      "point_faces_used": 8,
+      "full_triangles": 497695,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46664,
+      "facing_pixels": 45615,
+      "all_in_range": {
+        "receiver_light_pairs": 285818,
+        "reference_mean_visibility": 0.44286224246025085,
+        "proxy": {
+          "mean_absolute": 0.08407191187143326,
+          "p95": 0.3727704584598541,
+          "brighter_over_010": 44372,
+          "darker_over_010": 33282,
+          "brighter_over_050": 5603,
+          "darker_over_050": 1714,
+          "mean_signed": 0.019366774708032608
+        },
+        "body": {
+          "mean_absolute": 0.08952122181653976,
+          "p95": 0.39967742562294006,
+          "brighter_over_010": 49396,
+          "darker_over_010": 30794,
+          "brighter_over_050": 7503,
+          "darker_over_050": 1514,
+          "mean_signed": 0.029728325083851814
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 130213,
+        "reference_mean_visibility": 0.7311407327651978,
+        "proxy": {
+          "mean_absolute": 0.08769803494215012,
+          "p95": 0.3891691565513611,
+          "brighter_over_010": 17388,
+          "darker_over_010": 18786,
+          "brighter_over_050": 2153,
+          "darker_over_050": 1444,
+          "mean_signed": 0.0032333519775420427
+        },
+        "body": {
+          "mean_absolute": 0.0903082937002182,
+          "p95": 0.4009736478328705,
+          "brighter_over_010": 19278,
+          "darker_over_010": 17355,
+          "brighter_over_050": 2729,
+          "darker_over_050": 1270,
+          "mean_signed": 0.012480850331485271
+        }
+      }
+    },
+    {
+      "tick": 12,
+      "side": "back",
+      "visible": 46666,
+      "point_faces_used": 8,
+      "full_triangles": 497695,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46666,
+      "facing_pixels": 46653,
+      "all_in_range": {
+        "receiver_light_pairs": 280717,
+        "reference_mean_visibility": 0.5685155987739563,
+        "proxy": {
+          "mean_absolute": 0.1282982975244522,
+          "p95": 0.5554242730140686,
+          "brighter_over_010": 82218,
+          "darker_over_010": 19698,
+          "brighter_over_050": 18394,
+          "darker_over_050": 655,
+          "mean_signed": 0.08784852176904678
+        },
+        "body": {
+          "mean_absolute": 0.1503496915102005,
+          "p95": 0.6368371844291687,
+          "brighter_over_010": 92821,
+          "darker_over_010": 17212,
+          "brighter_over_050": 25619,
+          "darker_over_050": 509,
+          "mean_signed": 0.1152770072221756
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 163722,
+        "reference_mean_visibility": 0.7921653985977173,
+        "proxy": {
+          "mean_absolute": 0.09744811803102493,
+          "p95": 0.40447258949279785,
+          "brighter_over_010": 38416,
+          "darker_over_010": 13795,
+          "brighter_over_050": 3762,
+          "darker_over_050": 567,
+          "mean_signed": 0.04874720051884651
+        },
+        "body": {
+          "mean_absolute": 0.11064394563436508,
+          "p95": 0.46289318799972534,
+          "brighter_over_010": 43392,
+          "darker_over_010": 11897,
+          "brighter_over_050": 6369,
+          "darker_over_050": 422,
+          "mean_signed": 0.0691613107919693
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "side": "front",
+      "visible": 46550,
+      "point_faces_used": 9,
+      "full_triangles": 521774,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46550,
+      "facing_pixels": 43567,
+      "all_in_range": {
+        "receiver_light_pairs": 232750,
+        "reference_mean_visibility": 0.498150497674942,
+        "proxy": {
+          "mean_absolute": 0.09607201814651489,
+          "p95": 0.39083003997802734,
+          "brighter_over_010": 37327,
+          "darker_over_010": 38012,
+          "brighter_over_050": 5289,
+          "darker_over_050": 1196,
+          "mean_signed": 0.011754839681088924
+        },
+        "body": {
+          "mean_absolute": 0.09812457859516144,
+          "p95": 0.3994939625263214,
+          "brighter_over_010": 41299,
+          "darker_over_010": 35113,
+          "brighter_over_050": 5940,
+          "darker_over_050": 915,
+          "mean_signed": 0.02117214724421501
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 130935,
+        "reference_mean_visibility": 0.7332985997200012,
+        "proxy": {
+          "mean_absolute": 0.10517939180135727,
+          "p95": 0.3994596600532532,
+          "brighter_over_010": 18541,
+          "darker_over_010": 28492,
+          "brighter_over_050": 2507,
+          "darker_over_050": 1158,
+          "mean_signed": -0.008165009319782257
+        },
+        "body": {
+          "mean_absolute": 0.10542454570531845,
+          "p95": 0.39809390902519226,
+          "brighter_over_010": 20848,
+          "darker_over_010": 26417,
+          "brighter_over_050": 2747,
+          "darker_over_050": 889,
+          "mean_signed": 0.002253470942378044
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "side": "back",
+      "visible": 46550,
+      "point_faces_used": 9,
+      "full_triangles": 521774,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46550,
+      "facing_pixels": 44439,
+      "all_in_range": {
+        "receiver_light_pairs": 232750,
+        "reference_mean_visibility": 0.39830464124679565,
+        "proxy": {
+          "mean_absolute": 0.11294958740472794,
+          "p95": 0.5725042819976807,
+          "brighter_over_010": 57091,
+          "darker_over_010": 12945,
+          "brighter_over_050": 14504,
+          "darker_over_050": 267,
+          "mean_signed": 0.08024123311042786
+        },
+        "body": {
+          "mean_absolute": 0.1406775712966919,
+          "p95": 0.7433064579963684,
+          "brighter_over_010": 66248,
+          "darker_over_010": 11230,
+          "brighter_over_050": 22101,
+          "darker_over_050": 191,
+          "mean_signed": 0.11252943426370621
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 104910,
+        "reference_mean_visibility": 0.6857004761695862,
+        "proxy": {
+          "mean_absolute": 0.10011930763721466,
+          "p95": 0.4320662319660187,
+          "brighter_over_010": 24936,
+          "darker_over_010": 7606,
+          "brighter_over_050": 3380,
+          "darker_over_050": 200,
+          "mean_signed": 0.057423532009124756
+        },
+        "body": {
+          "mean_absolute": 0.11348926275968552,
+          "p95": 0.5013515949249268,
+          "brighter_over_010": 27577,
+          "darker_over_010": 6629,
+          "brighter_over_050": 5160,
+          "darker_over_050": 128,
+          "mean_signed": 0.07701054215431213
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "side": "front",
+      "visible": 47053,
+      "point_faces_used": 14,
+      "full_triangles": 521774,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 47053,
+      "facing_pixels": 46707,
+      "all_in_range": {
+        "receiver_light_pairs": 500389,
+        "reference_mean_visibility": 0.3948814570903778,
+        "proxy": {
+          "mean_absolute": 0.07455248385667801,
+          "p95": 0.31003233790397644,
+          "brighter_over_010": 71360,
+          "darker_over_010": 59669,
+          "brighter_over_050": 5580,
+          "darker_over_050": 1486,
+          "mean_signed": 0.013120677322149277
+        },
+        "body": {
+          "mean_absolute": 0.0766475722193718,
+          "p95": 0.3166334629058838,
+          "brighter_over_010": 79802,
+          "darker_over_010": 53298,
+          "brighter_over_050": 7061,
+          "darker_over_050": 1046,
+          "mean_signed": 0.022604601457715034
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 209922,
+        "reference_mean_visibility": 0.6884649395942688,
+        "proxy": {
+          "mean_absolute": 0.07906009256839752,
+          "p95": 0.3040624260902405,
+          "brighter_over_010": 24770,
+          "darker_over_010": 36343,
+          "brighter_over_050": 1091,
+          "darker_over_050": 1314,
+          "mean_signed": -0.01155943889170885
+        },
+        "body": {
+          "mean_absolute": 0.07740717381238937,
+          "p95": 0.2909378409385681,
+          "brighter_over_010": 27792,
+          "darker_over_010": 32468,
+          "brighter_over_050": 1327,
+          "darker_over_050": 934,
+          "mean_signed": -0.0016546318074688315
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "side": "back",
+      "visible": 47053,
+      "point_faces_used": 14,
+      "full_triangles": 521774,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 47053,
+      "facing_pixels": 46823,
+      "all_in_range": {
+        "receiver_light_pairs": 505247,
+        "reference_mean_visibility": 0.5375856161117554,
+        "proxy": {
+          "mean_absolute": 0.12331278622150421,
+          "p95": 0.5286433100700378,
+          "brighter_over_010": 150030,
+          "darker_over_010": 25605,
+          "brighter_over_050": 28753,
+          "darker_over_050": 577,
+          "mean_signed": 0.09434444457292557
+        },
+        "body": {
+          "mean_absolute": 0.145990252494812,
+          "p95": 0.6266590356826782,
+          "brighter_over_010": 170824,
+          "darker_over_010": 21511,
+          "brighter_over_050": 42323,
+          "darker_over_050": 416,
+          "mean_signed": 0.12192736566066742
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 297910,
+        "reference_mean_visibility": 0.7596724629402161,
+        "proxy": {
+          "mean_absolute": 0.1029781699180603,
+          "p95": 0.4099661111831665,
+          "brighter_over_010": 80764,
+          "darker_over_010": 18209,
+          "brighter_over_050": 7503,
+          "darker_over_050": 492,
+          "mean_signed": 0.06801330298185349
+        },
+        "body": {
+          "mean_absolute": 0.11891543865203857,
+          "p95": 0.47703108191490173,
+          "brighter_over_010": 91139,
+          "darker_over_010": 15457,
+          "brighter_over_050": 12972,
+          "darker_over_050": 336,
+          "mean_signed": 0.08974646776914597
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "side": "front",
+      "visible": 46679,
+      "point_faces_used": 8,
+      "full_triangles": 520777,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46679,
+      "facing_pixels": 45590,
+      "all_in_range": {
+        "receiver_light_pairs": 293467,
+        "reference_mean_visibility": 0.4409361779689789,
+        "proxy": {
+          "mean_absolute": 0.08419144153594971,
+          "p95": 0.3812312185764313,
+          "brighter_over_010": 44979,
+          "darker_over_010": 33368,
+          "brighter_over_050": 6488,
+          "darker_over_050": 1971,
+          "mean_signed": 0.01917952112853527
+        },
+        "body": {
+          "mean_absolute": 0.08765283972024918,
+          "p95": 0.3976183235645294,
+          "brighter_over_010": 49094,
+          "darker_over_010": 31077,
+          "brighter_over_050": 7796,
+          "darker_over_050": 1775,
+          "mean_signed": 0.02715400792658329
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 134823,
+        "reference_mean_visibility": 0.7220889925956726,
+        "proxy": {
+          "mean_absolute": 0.0911519005894661,
+          "p95": 0.4110387861728668,
+          "brighter_over_010": 19075,
+          "darker_over_010": 19276,
+          "brighter_over_050": 2854,
+          "darker_over_050": 1635,
+          "mean_signed": 0.006109743379056454
+        },
+        "body": {
+          "mean_absolute": 0.09227639436721802,
+          "p95": 0.4163583815097809,
+          "brighter_over_010": 20619,
+          "darker_over_010": 18017,
+          "brighter_over_050": 3188,
+          "darker_over_050": 1476,
+          "mean_signed": 0.013129734434187412
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "side": "back",
+      "visible": 46679,
+      "point_faces_used": 8,
+      "full_triangles": 520777,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46679,
+      "facing_pixels": 46675,
+      "all_in_range": {
+        "receiver_light_pairs": 287506,
+        "reference_mean_visibility": 0.5649040937423706,
+        "proxy": {
+          "mean_absolute": 0.1294071525335312,
+          "p95": 0.5627616047859192,
+          "brighter_over_010": 84632,
+          "darker_over_010": 19812,
+          "brighter_over_050": 19965,
+          "darker_over_050": 627,
+          "mean_signed": 0.09003762155771255
+        },
+        "body": {
+          "mean_absolute": 0.1522180736064911,
+          "p95": 0.656622052192688,
+          "brighter_over_010": 95320,
+          "darker_over_010": 17192,
+          "brighter_over_050": 27898,
+          "darker_over_050": 486,
+          "mean_signed": 0.11825587600469589
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 166427,
+        "reference_mean_visibility": 0.7936681509017944,
+        "proxy": {
+          "mean_absolute": 0.09602782875299454,
+          "p95": 0.3991178870201111,
+          "brighter_over_010": 39003,
+          "darker_over_010": 13469,
+          "brighter_over_050": 3772,
+          "darker_over_050": 522,
+          "mean_signed": 0.049393411725759506
+        },
+        "body": {
+          "mean_absolute": 0.11035218089818954,
+          "p95": 0.4670869708061218,
+          "brighter_over_010": 44001,
+          "darker_over_010": 11503,
+          "brighter_over_050": 6702,
+          "darker_over_050": 381,
+          "mean_signed": 0.07081463187932968
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "side": "front",
+      "visible": 46272,
+      "point_faces_used": 9,
+      "full_triangles": 521774,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46272,
+      "facing_pixels": 42751,
+      "all_in_range": {
+        "receiver_light_pairs": 231360,
+        "reference_mean_visibility": 0.439777135848999,
+        "proxy": {
+          "mean_absolute": 0.09967907518148422,
+          "p95": 0.41155916452407837,
+          "brighter_over_010": 40190,
+          "darker_over_010": 35748,
+          "brighter_over_050": 6053,
+          "darker_over_050": 1081,
+          "mean_signed": 0.019664518535137177
+        },
+        "body": {
+          "mean_absolute": 0.10332177579402924,
+          "p95": 0.42485541105270386,
+          "brighter_over_010": 44923,
+          "darker_over_010": 33090,
+          "brighter_over_050": 6962,
+          "darker_over_050": 871,
+          "mean_signed": 0.030317511409521103
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 121195,
+        "reference_mean_visibility": 0.6767765879631042,
+        "proxy": {
+          "mean_absolute": 0.11497906595468521,
+          "p95": 0.434213250875473,
+          "brighter_over_010": 20390,
+          "darker_over_010": 25718,
+          "brighter_over_050": 3028,
+          "darker_over_050": 1034,
+          "mean_signed": 0.003172549419105053
+        },
+        "body": {
+          "mean_absolute": 0.11655423790216446,
+          "p95": 0.43760979175567627,
+          "brighter_over_010": 23006,
+          "darker_over_010": 23689,
+          "brighter_over_050": 3416,
+          "darker_over_050": 828,
+          "mean_signed": 0.015449936501681805
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "side": "back",
+      "visible": 46272,
+      "point_faces_used": 9,
+      "full_triangles": 521774,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 46272,
+      "facing_pixels": 44972,
+      "all_in_range": {
+        "receiver_light_pairs": 231360,
+        "reference_mean_visibility": 0.4441128075122833,
+        "proxy": {
+          "mean_absolute": 0.11471541225910187,
+          "p95": 0.6156932711601257,
+          "brighter_over_010": 56736,
+          "darker_over_010": 12110,
+          "brighter_over_050": 16321,
+          "darker_over_050": 155,
+          "mean_signed": 0.08392155170440674
+        },
+        "body": {
+          "mean_absolute": 0.1406555026769638,
+          "p95": 0.740120530128479,
+          "brighter_over_010": 65334,
+          "darker_over_010": 10387,
+          "brighter_over_050": 23343,
+          "darker_over_050": 105,
+          "mean_signed": 0.11423297971487045
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 112978,
+        "reference_mean_visibility": 0.7249382734298706,
+        "proxy": {
+          "mean_absolute": 0.09283730387687683,
+          "p95": 0.41270387172698975,
+          "brighter_over_010": 24848,
+          "darker_over_010": 7327,
+          "brighter_over_050": 3727,
+          "darker_over_050": 123,
+          "mean_signed": 0.05412120744585991
+        },
+        "body": {
+          "mean_absolute": 0.1057361364364624,
+          "p95": 0.4978649914264679,
+          "brighter_over_010": 27758,
+          "darker_over_010": 6258,
+          "brighter_over_050": 5542,
+          "darker_over_050": 74,
+          "mean_signed": 0.07292824983596802
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "side": "front",
+      "visible": 48265,
+      "point_faces_used": 9,
+      "full_triangles": 497639,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 48265,
+      "facing_pixels": 48122,
+      "all_in_range": {
+        "receiver_light_pairs": 317315,
+        "reference_mean_visibility": 0.403178870677948,
+        "proxy": {
+          "mean_absolute": 0.07655631750822067,
+          "p95": 0.3283551335334778,
+          "brighter_over_010": 42681,
+          "darker_over_010": 42507,
+          "brighter_over_050": 4413,
+          "darker_over_050": 306,
+          "mean_signed": 0.009620565921068192
+        },
+        "body": {
+          "mean_absolute": 0.09067407995462418,
+          "p95": 0.39245620369911194,
+          "brighter_over_010": 52397,
+          "darker_over_010": 40705,
+          "brighter_over_050": 9197,
+          "darker_over_050": 246,
+          "mean_signed": 0.027485383674502373
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 139211,
+        "reference_mean_visibility": 0.6903778910636902,
+        "proxy": {
+          "mean_absolute": 0.08005302399396896,
+          "p95": 0.32953017950057983,
+          "brighter_over_010": 15168,
+          "darker_over_010": 24620,
+          "brighter_over_050": 1549,
+          "darker_over_050": 227,
+          "mean_signed": -0.008431153371930122
+        },
+        "body": {
+          "mean_absolute": 0.08877205103635788,
+          "p95": 0.3585754334926605,
+          "brighter_over_010": 18679,
+          "darker_over_010": 23306,
+          "brighter_over_050": 2861,
+          "darker_over_050": 167,
+          "mean_signed": 0.006521443370729685
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "side": "back",
+      "visible": 48265,
+      "point_faces_used": 10,
+      "full_triangles": 497639,
+      "proxy_triangles": 4872,
+      "in_range_pixels": 48265,
+      "facing_pixels": 48092,
+      "all_in_range": {
+        "receiver_light_pairs": 358084,
+        "reference_mean_visibility": 0.5538118481636047,
+        "proxy": {
+          "mean_absolute": 0.11412210017442703,
+          "p95": 0.5423390865325928,
+          "brighter_over_010": 94794,
+          "darker_over_010": 20923,
+          "brighter_over_050": 21140,
+          "darker_over_050": 312,
+          "mean_signed": 0.0811939388513565
+        },
+        "body": {
+          "mean_absolute": 0.12521088123321533,
+          "p95": 0.592064619064331,
+          "brighter_over_010": 104342,
+          "darker_over_010": 16970,
+          "brighter_over_050": 25721,
+          "darker_over_050": 266,
+          "mean_signed": 0.09805963188409805
+        }
+      },
+      "facing": {
+        "receiver_light_pairs": 220764,
+        "reference_mean_visibility": 0.7650385499000549,
+        "proxy": {
+          "mean_absolute": 0.08099532127380371,
+          "p95": 0.36302465200424194,
+          "brighter_over_010": 43100,
+          "darker_over_010": 15110,
+          "brighter_over_050": 4848,
+          "darker_over_050": 180,
+          "mean_signed": 0.04313845559954643
+        },
+        "body": {
+          "mean_absolute": 0.0897287055850029,
+          "p95": 0.4093918204307556,
+          "brighter_over_010": 49351,
+          "darker_over_010": 11638,
+          "brighter_over_050": 7131,
+          "darker_over_050": 156,
+          "mean_signed": 0.05971217900514603
+        }
+      }
+    }
+  ],
+  "scope": [
+    "Six recorded poses of one wearer. All front and rear orthographic full-geometry pixels at 544 square.",
+    "Recorded admitted point lamps only. All samples inside reach and a matching cube face, plus geometric N.L positive subset.",
+    "Visibility is weighted equally per pixel and lamp. No BRDF, light intensity, other scene occluders, contact shadow or receiver normal offsets.",
+    "Only caster geometry changes. Reference and proxies use the embedded eight-sample, two-depth, four-gather receiver.",
+    "Every nonzero-base-alpha creator triangle is opaque and two sided. No alpha texture or wearer visibility masks.",
+    "Proxy includes 48 attachment patches in packet order, warm-cache model. Body excludes attachments.",
+    "An offline caster comparison. Neither in-world visual acceptance nor an estimate of final image luminance."
+  ]
+}

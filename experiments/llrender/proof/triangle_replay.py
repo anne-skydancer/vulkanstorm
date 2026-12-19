@@ -37,11 +37,11 @@ def shaders():
                     solid=build(Path(work),'triangle_replay.slang','solid',[],'frag'))
 
 
-def recover(folder,tick):
+def recover(folder,tick,*,on_part=None):
     sample = next((s for s in st.assignments(folder) if s[0]==tick),None)
     check(sample is not None,'missing replay sample')
     _,key,bounds,views = sample
-    xyz,indices,nonzero,coverage,digest = st.geometry(folder,tick,key,bounds)
+    xyz,indices,nonzero,coverage,digest = st.geometry(folder,tick,key,bounds,on_part=on_part)
     check(coverage['complete_linked_geometry'] and len(views)>0,'incomplete sample')
     check(len(indices)-np.count_nonzero(nonzero)==coverage['zero_base_alpha'],'alpha accounting')
     # Rebase the recovered positions and projection centres together in double
@@ -135,8 +135,9 @@ def stats(ns):
 
 
 class Replay:
-    def __init__(self,g,src,faces):
+    def __init__(self,g,src,faces,*,side=SIDE):
         self.g = g
+        self.side = side
         self.n = len(faces)
         fn = g.ctx['fn']
         n = I()
@@ -147,7 +148,7 @@ class Replay:
         self.inspect = g.ctx['program']([(0x8B31,src['inspect'])])
         self.tex,self.fb = U(),U()
         fn('glCreateTextures',None,U,I,P)(0x8C1A,1,C.byref(self.tex))
-        fn('glTextureStorage3D',None,U,I,U,I,I,I)(self.tex,1,0x8CAC,SIDE,SIDE,self.n)
+        fn('glTextureStorage3D',None,U,I,U,I,I,I)(self.tex,1,0x8CAC,side,side,self.n)
         fn('glCreateFramebuffers',None,I,P)(1,C.byref(self.fb))
         fn('glNamedFramebufferTexture',None,U,U,U,I)(self.fb,DEPTH,self.tex,0)
         fn('glNamedFramebufferDrawBuffer',None,U,U)(self.fb,0)
@@ -191,12 +192,12 @@ class Replay:
                     maximum_absolute_component_error=float(error.max()))
 
     def draw(self,work):
-        self.clear(self.tex,0,0,0,0,SIDE,SIDE,self.n,0x1902,FLOAT,None)
+        self.clear(self.tex,0,0,0,0,self.side,self.side,self.n,0x1902,FLOAT,None)
         self.g.elements(4,UINT,*work,0)
 
     def depth(self,work):
         self.draw(work)
-        z = np.empty((self.n,SIDE,SIDE),'f4')
+        z = np.empty((self.n,self.side,self.side),'f4')
         self.g.texture_read(self.tex,0,0x1902,FLOAT,z.nbytes,z.ctypes.data)
         self.g._check('depth readback')
         check(np.all((z>=0)&(z<=1)),'invalid depth')

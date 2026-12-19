@@ -1,0 +1,2444 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "shader_functions": {
+    "object_skin": "5123630512885705f745eea7ed2f76f5c1def003cb56f5a4b7f0a0f7c49eadf4",
+    "shadow": "ca782959e7c6b887a47bffc22ecf0b07c2fbe46563c01385e55c6b4e7a527843"
+  },
+  "interior": 512,
+  "guard": 16,
+  "block_indices": 3072,
+  "warmup": 5,
+  "runs_per_pose": 24,
+  "summary": {
+    "point": {
+      "faces": 138,
+      "lamps": 86,
+      "texels": 40839168,
+      "covered": 78759,
+      "short_apex_faces": 0,
+      "inverted_cone_faces": 0,
+      "face_submitted": 50933245,
+      "face_vertex_invocations": 51052849,
+      "face_commands": 46559,
+      "radius_submitted": 36026180,
+      "radius_vertex_invocations": 36313158,
+      "radius_commands": 32580,
+      "demand_submitted": 36026180,
+      "demand_vertex_invocations": 36313158,
+      "demand_commands": 32580,
+      "gated_submitted": 36026180,
+      "gated_vertex_invocations": 36313158,
+      "gated_commands": 32580,
+      "radius_changed": 5832,
+      "radius_range_only": 5832,
+      "radius_beam_only": 0,
+      "radius_both": 0,
+      "radius_reachable": 0,
+      "demand_changed": 5832,
+      "demand_range_only": 5832,
+      "demand_beam_only": 0,
+      "demand_both": 0,
+      "demand_reachable": 0,
+      "omitted_changed": 11907,
+      "omitted_range_only": 11907,
+      "omitted_beam_only": 0,
+      "omitted_both": 0,
+      "omitted_reachable": 0,
+      "gated_changed": 5832,
+      "gated_range_only": 5832,
+      "gated_beam_only": 0,
+      "gated_both": 0,
+      "gated_reachable": 0,
+      "beam_changed": 0,
+      "beam_range_only": 0,
+      "beam_beam_only": 0,
+      "beam_both": 0,
+      "beam_reachable": 0,
+      "removed_percent": 29.2678,
+      "gated_removed_percent": 29.2678,
+      "min_separation_m": 0.277092,
+      "gated_min_separation_m": 0.277092
+    },
+    "wide": {
+      "faces": 110,
+      "lamps": 80,
+      "texels": 32552960,
+      "covered": 105256,
+      "short_apex_faces": 46,
+      "inverted_cone_faces": 0,
+      "face_submitted": 42791211,
+      "face_vertex_invocations": 42954580,
+      "face_commands": 38219,
+      "radius_submitted": 31351489,
+      "radius_vertex_invocations": 31626320,
+      "radius_commands": 27668,
+      "demand_submitted": 14382562,
+      "demand_vertex_invocations": 14964884,
+      "demand_commands": 12574,
+      "gated_submitted": 18305372,
+      "gated_vertex_invocations": 18980921,
+      "gated_commands": 16053,
+      "radius_changed": 8003,
+      "radius_range_only": 8003,
+      "radius_beam_only": 0,
+      "radius_both": 0,
+      "radius_reachable": 0,
+      "demand_changed": 33834,
+      "demand_range_only": 5906,
+      "demand_beam_only": 25515,
+      "demand_both": 2413,
+      "demand_reachable": 0,
+      "omitted_changed": 63782,
+      "omitted_range_only": 13006,
+      "omitted_beam_only": 46422,
+      "omitted_both": 4354,
+      "omitted_reachable": 0,
+      "gated_changed": 27960,
+      "gated_range_only": 101,
+      "gated_beam_only": 25472,
+      "gated_both": 2387,
+      "gated_reachable": 0,
+      "beam_changed": 25836,
+      "beam_range_only": 0,
+      "beam_beam_only": 25515,
+      "beam_both": 321,
+      "beam_reachable": 0,
+      "removed_percent": 66.389,
+      "gated_removed_percent": 57.2217,
+      "min_separation_m": 0.262254,
+      "gated_min_separation_m": 0.262254
+    },
+    "narrow": {
+      "faces": 13,
+      "lamps": 13,
+      "texels": 3407872,
+      "covered": 12816,
+      "short_apex_faces": 0,
+      "inverted_cone_faces": 0,
+      "face_submitted": 1777751,
+      "face_vertex_invocations": 1928714,
+      "face_commands": 1949,
+      "radius_submitted": 1777751,
+      "radius_vertex_invocations": 1928714,
+      "radius_commands": 1949,
+      "demand_submitted": 1777751,
+      "demand_vertex_invocations": 1928714,
+      "demand_commands": 1949,
+      "gated_submitted": 1777751,
+      "gated_vertex_invocations": 1928714,
+      "gated_commands": 1949,
+      "radius_changed": 0,
+      "radius_range_only": 0,
+      "radius_beam_only": 0,
+      "radius_both": 0,
+      "radius_reachable": 0,
+      "demand_changed": 0,
+      "demand_range_only": 0,
+      "demand_beam_only": 0,
+      "demand_both": 0,
+      "demand_reachable": 0,
+      "omitted_changed": 0,
+      "omitted_range_only": 0,
+      "omitted_beam_only": 0,
+      "omitted_both": 0,
+      "omitted_reachable": 0,
+      "gated_changed": 0,
+      "gated_range_only": 0,
+      "gated_beam_only": 0,
+      "gated_both": 0,
+      "gated_reachable": 0,
+      "beam_changed": 0,
+      "beam_range_only": 0,
+      "beam_beam_only": 0,
+      "beam_both": 0,
+      "beam_reachable": 0,
+      "removed_percent": 0.0,
+      "gated_removed_percent": 0.0,
+      "min_separation_m": null,
+      "gated_min_separation_m": null
+    },
+    "all": {
+      "faces": 261,
+      "lamps": 179,
+      "texels": 76800000,
+      "covered": 196831,
+      "short_apex_faces": 46,
+      "inverted_cone_faces": 0,
+      "face_submitted": 95502207,
+      "face_vertex_invocations": 95936143,
+      "face_commands": 86727,
+      "radius_submitted": 69155420,
+      "radius_vertex_invocations": 69868192,
+      "radius_commands": 62197,
+      "demand_submitted": 52186493,
+      "demand_vertex_invocations": 53206756,
+      "demand_commands": 47103,
+      "gated_submitted": 56109303,
+      "gated_vertex_invocations": 57222793,
+      "gated_commands": 50582,
+      "radius_changed": 13835,
+      "radius_range_only": 13835,
+      "radius_beam_only": 0,
+      "radius_both": 0,
+      "radius_reachable": 0,
+      "demand_changed": 39666,
+      "demand_range_only": 11738,
+      "demand_beam_only": 25515,
+      "demand_both": 2413,
+      "demand_reachable": 0,
+      "omitted_changed": 75689,
+      "omitted_range_only": 24913,
+      "omitted_beam_only": 46422,
+      "omitted_both": 4354,
+      "omitted_reachable": 0,
+      "gated_changed": 33792,
+      "gated_range_only": 5933,
+      "gated_beam_only": 25472,
+      "gated_both": 2387,
+      "gated_reachable": 0,
+      "beam_changed": 25836,
+      "beam_range_only": 0,
+      "beam_beam_only": 25515,
+      "beam_both": 321,
+      "beam_reachable": 0,
+      "removed_percent": 45.3557,
+      "gated_removed_percent": 41.2482,
+      "min_separation_m": 0.262254,
+      "gated_min_separation_m": 0.262254
+    }
+  },
+  "per_family": {
+    "point": {
+      "gpu_ms_p50_p95": {
+        "radius": [
+          0.482736,
+          0.687949
+        ],
+        "gated": [
+          0.482944,
+          0.722227
+        ],
+        "demand": [
+          0.484544,
+          0.750458
+        ],
+        "face": [
+          0.682096,
+          0.883109
+        ]
+      },
+      "pairs": 144,
+      "demand_faster": 128,
+      "gated_faster": 130,
+      "paired_face_minus_gated_ms_p50_p95": [
+        0.154048,
+        0.434035
+      ],
+      "paired_face_minus_demand_ms_p50_p95": [
+        0.21224,
+        0.435517
+      ]
+    },
+    "wide": {
+      "gpu_ms_p50_p95": {
+        "radius": [
+          0.354784,
+          0.629811
+        ],
+        "gated": [
+          0.202912,
+          0.556726
+        ],
+        "demand": [
+          0.170736,
+          0.335699
+        ],
+        "face": [
+          0.424752,
+          1.010498
+        ]
+      },
+      "pairs": 144,
+      "demand_faster": 144,
+      "gated_faster": 143,
+      "paired_face_minus_gated_ms_p50_p95": [
+        0.247856,
+        0.594274
+      ],
+      "paired_face_minus_demand_ms_p50_p95": [
+        0.272192,
+        0.680304
+      ]
+    },
+    "narrow": {
+      "gpu_ms_p50_p95": {
+        "radius": [
+          0.014048,
+          0.060096
+        ],
+        "gated": [
+          0.014736,
+          0.06016
+        ],
+        "demand": [
+          0.014736,
+          0.060123
+        ],
+        "face": [
+          0.014128,
+          0.060155
+        ]
+      },
+      "pairs": 144,
+      "demand_faster": 70,
+      "gated_faster": 62,
+      "paired_face_minus_gated_ms_p50_p95": [
+        0.0,
+        0.00031
+      ],
+      "paired_face_minus_demand_ms_p50_p95": [
+        0.0,
+        0.000352
+      ]
+    }
+  },
+  "warm_native_ms_p50_p95": {
+    "face": [
+      0.4256,
+      0.546785
+    ],
+    "radius": [
+      0.4989,
+      0.6494
+    ],
+    "demand": [
+      0.56875,
+      0.78039
+    ],
+    "gated": [
+      0.50825,
+      0.68808
+    ]
+  },
+  "scope": [
+    "Six complete earlier poses of one avatar with the same guarded point, wide and 512 unguarded narrow assignments. Opaque two-sided nonzero base alpha. Original skin shader bodies with repacked rigged inputs. Rigid and classic body unchanged.",
+    "Face is the original lateral test. Radius adds the physical-lamp envelope. Demand adds the wide projector beam. Each skipped span was drawn separately. Per texel, max of retained and removed reversed D32F equals face-only.",
+    "Gated uses the captured projector distances and prim sizes. At d < 1 cm use face-only. At radius <= prim Z size + 1 cm disable the beam. Assume all tiles are current and ready. Live age, pose compatibility, admission, and other fallback decisions are outside this replay.",
+    "Unproject each displaced nearest depth at its actual texel centre using the uploaded matrices. Check expanded radial and beam support independently in double precision, including a 25 mm shift, search and PCF footprint, bilinear and spare texel, with the virtual apex included. Minimum separation is beyond this support before native floating-point slack.",
+    "Only valid for matching current projection and physical light, positive depth, axial clip and 512 interiors. No scene, alpha textures, tint, stale maps, differing poses, depth clamp or polygon offset. Does not prove live equivalence or general floating-point safety.",
+    "GPU query pairs rotate variant order, one clear and one layered indirect batch per family. Narrow clears the same 544 array with padding checked empty. CPU times cover native selection and emission of all views. No upload, sorting, command joining, viewer submission, receiver work or FPS extrapolation."
+  ],
+  "poses": [
+    {
+      "tick": 12,
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "triangles": 497695,
+      "families": {
+        "point": {
+          "texels": 7694336,
+          "covered": 13264,
+          "counters": {
+            "face": {
+              "submitted": 9176920,
+              "vertex_invocations": 9136826,
+              "commands": 8581
+            },
+            "radius": {
+              "submitted": 5247381,
+              "vertex_invocations": 5241751,
+              "commands": 4911
+            },
+            "demand": {
+              "submitted": 5247381,
+              "vertex_invocations": 5241751,
+              "commands": 4911
+            },
+            "omitted": {
+              "submitted": 3929539,
+              "vertex_invocations": 3900781,
+              "commands": 241
+            },
+            "gated": {
+              "submitted": 5247381,
+              "vertex_invocations": 5241751,
+              "commands": 4911
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 916,
+              "range_only": 916,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.286515
+            },
+            "demand": {
+              "changed": 916,
+              "range_only": 916,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.286515
+            },
+            "omitted": {
+              "changed": 2274,
+              "range_only": 2274,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.286515
+            },
+            "gated": {
+              "changed": 916,
+              "range_only": 916,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.286515
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "07e4704a9ee93199eb0af054c826926bef948a8bebd88f33eb21f84cc974f6fa",
+            "radius": "abdbf07cc7b0302c16996b16d4d8f0eb83c5eb1d4b6570f97c23f8533dc74a40",
+            "demand": "abdbf07cc7b0302c16996b16d4d8f0eb83c5eb1d4b6570f97c23f8533dc74a40",
+            "omitted": "8f5024ff64a3e3a044c8a3d4803e6a8d9e61df5812861b7278346dfa0bbc0b38",
+            "gated": "abdbf07cc7b0302c16996b16d4d8f0eb83c5eb1d4b6570f97c23f8533dc74a40"
+          },
+          "lamps": 17,
+          "faces": 26,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.442816,
+              0.452672
+            ],
+            "gated": [
+              0.447264,
+              0.64457
+            ],
+            "demand": [
+              0.442912,
+              0.628259
+            ],
+            "face": [
+              0.681408,
+              0.875896
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 23,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.232432,
+            0.427262
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.23288,
+            0.435517
+          ]
+        },
+        "wide": {
+          "texels": 4439040,
+          "covered": 18353,
+          "counters": {
+            "face": {
+              "submitted": 5882234,
+              "vertex_invocations": 5845863,
+              "commands": 5462
+            },
+            "radius": {
+              "submitted": 4390810,
+              "vertex_invocations": 4369042,
+              "commands": 4130
+            },
+            "demand": {
+              "submitted": 1646542,
+              "vertex_invocations": 1661491,
+              "commands": 1669
+            },
+            "omitted": {
+              "submitted": 4235692,
+              "vertex_invocations": 4190553,
+              "commands": 170
+            },
+            "gated": {
+              "submitted": 2216121,
+              "vertex_invocations": 2239188,
+              "commands": 2137
+            }
+          },
+          "short_apex_faces": 4,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 58,
+              "range_only": 58,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.613575
+            },
+            "demand": {
+              "changed": 7868,
+              "range_only": 0,
+              "beam_only": 7797,
+              "both": 71,
+              "reachable": 0,
+              "min_separation_m": 0.279493
+            },
+            "omitted": {
+              "changed": 14058,
+              "range_only": 0,
+              "beam_only": 13903,
+              "both": 155,
+              "reachable": 0,
+              "min_separation_m": 0.279493
+            },
+            "gated": {
+              "changed": 7867,
+              "range_only": 0,
+              "beam_only": 7796,
+              "both": 71,
+              "reachable": 0,
+              "min_separation_m": 0.279493
+            },
+            "beam": {
+              "changed": 7810,
+              "range_only": 0,
+              "beam_only": 7797,
+              "both": 13,
+              "reachable": 0,
+              "min_separation_m": 0.279493
+            }
+          },
+          "depth_sha256": {
+            "face": "f67145808abf1786540686925e4c7d4e25a3bc2ad383a2aacb6027fbadf84443",
+            "radius": "d21cefd0516541f9ce7c26c1e984da9209fdcb263c5bc4023bea42667cbdcc2e",
+            "demand": "3323df1cd37321bca3b242e7327d36b8cb0aee13e4923513ada953aaf8ab406a",
+            "omitted": "46daea9403a4fc3c195803b8a62a813a9da7d3c653ecfb6e06eb296b1cc9a28f",
+            "gated": "8e4d21bf8d6812028b977e260935ca67b273b3067e163405b34fd99b88d7bf56"
+          },
+          "lamps": 12,
+          "faces": 15,
+          "side_faces": 14,
+          "oblique_faces": 8,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.350768,
+              0.542733
+            ],
+            "gated": [
+              0.176816,
+              0.30801
+            ],
+            "demand": [
+              0.152704,
+              0.29008
+            ],
+            "face": [
+              0.424704,
+              0.42608
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 24,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.247856,
+            0.249685
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.271984,
+            0.273398
+          ]
+        },
+        "narrow": {
+          "texels": 524288,
+          "covered": 0,
+          "counters": {
+            "face": {
+              "submitted": 28622,
+              "vertex_invocations": 35264,
+              "commands": 50
+            },
+            "radius": {
+              "submitted": 28622,
+              "vertex_invocations": 35264,
+              "commands": 50
+            },
+            "demand": {
+              "submitted": 28622,
+              "vertex_invocations": 35264,
+              "commands": 50
+            },
+            "omitted": {
+              "submitted": 0,
+              "vertex_invocations": 0,
+              "commands": 0
+            },
+            "gated": {
+              "submitted": 28622,
+              "vertex_invocations": 35264,
+              "commands": 50
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "demand": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "omitted": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "gated": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee",
+            "radius": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee",
+            "demand": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee",
+            "omitted": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee",
+            "gated": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee"
+          },
+          "lamps": 2,
+          "faces": 2,
+          "side_faces": 0,
+          "oblique_faces": 0,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.008432,
+              0.008544
+            ],
+            "gated": [
+              0.008416,
+              0.008594
+            ],
+            "demand": [
+              0.008432,
+              0.008576
+            ],
+            "face": [
+              0.008464,
+              0.008539
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 13,
+          "gated_faster": 13,
+          "paired_face_minus_gated_ms_p50_p95": [
+            4.8e-05,
+            0.000187
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            3.2e-05,
+            0.000123
+          ]
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "geometry_sha256": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "triangles": 521774,
+      "families": {
+        "point": {
+          "texels": 5918720,
+          "covered": 12964,
+          "counters": {
+            "face": {
+              "submitted": 7571817,
+              "vertex_invocations": 7572868,
+              "commands": 6800
+            },
+            "radius": {
+              "submitted": 6597598,
+              "vertex_invocations": 6611910,
+              "commands": 5897
+            },
+            "demand": {
+              "submitted": 6597598,
+              "vertex_invocations": 6611910,
+              "commands": 5897
+            },
+            "omitted": {
+              "submitted": 974219,
+              "vertex_invocations": 962224,
+              "commands": 133
+            },
+            "gated": {
+              "submitted": 6597598,
+              "vertex_invocations": 6611910,
+              "commands": 5897
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 221,
+              "range_only": 221,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.310344
+            },
+            "demand": {
+              "changed": 221,
+              "range_only": 221,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.310344
+            },
+            "omitted": {
+              "changed": 479,
+              "range_only": 479,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.293164
+            },
+            "gated": {
+              "changed": 221,
+              "range_only": 221,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.310344
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "06ea05639ba4a388b335a7e9a709de4222ccc6e6cd5190c37af561ad5e1449d3",
+            "radius": "502573ab08222bba245a758af978fd82d1af91a3f9a3f4067b6fc7a1a995861d",
+            "demand": "502573ab08222bba245a758af978fd82d1af91a3f9a3f4067b6fc7a1a995861d",
+            "omitted": "d799904950a0e3e5e01121960ef833916d0080882b698578a02010b0b81fd0ca",
+            "gated": "502573ab08222bba245a758af978fd82d1af91a3f9a3f4067b6fc7a1a995861d"
+          },
+          "lamps": 11,
+          "faces": 20,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.49472,
+              0.729662
+            ],
+            "gated": [
+              0.494368,
+              0.674
+            ],
+            "demand": [
+              0.494432,
+              0.675563
+            ],
+            "face": [
+              0.556496,
+              0.559858
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 20,
+          "gated_faster": 21,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.062096,
+            0.064318
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.061872,
+            0.062682
+          ]
+        },
+        "wide": {
+          "texels": 7694336,
+          "covered": 24065,
+          "counters": {
+            "face": {
+              "submitted": 9944856,
+              "vertex_invocations": 10024400,
+              "commands": 8813
+            },
+            "radius": {
+              "submitted": 7017738,
+              "vertex_invocations": 7112725,
+              "commands": 6066
+            },
+            "demand": {
+              "submitted": 3769634,
+              "vertex_invocations": 3938743,
+              "commands": 3188
+            },
+            "omitted": {
+              "submitted": 6175222,
+              "vertex_invocations": 6094554,
+              "commands": 415
+            },
+            "gated": {
+              "submitted": 4686679,
+              "vertex_invocations": 4879678,
+              "commands": 4062
+            }
+          },
+          "short_apex_faces": 14,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 2931,
+              "range_only": 2931,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.283271
+            },
+            "demand": {
+              "changed": 5772,
+              "range_only": 2197,
+              "beam_only": 2649,
+              "both": 926,
+              "reachable": 0,
+              "min_separation_m": 0.262254
+            },
+            "omitted": {
+              "changed": 11789,
+              "range_only": 4930,
+              "beam_only": 5225,
+              "both": 1634,
+              "reachable": 0,
+              "min_separation_m": 0.243647
+            },
+            "gated": {
+              "changed": 3591,
+              "range_only": 27,
+              "beam_only": 2638,
+              "both": 926,
+              "reachable": 0,
+              "min_separation_m": 0.262254
+            },
+            "beam": {
+              "changed": 2846,
+              "range_only": 0,
+              "beam_only": 2649,
+              "both": 197,
+              "reachable": 0,
+              "min_separation_m": 0.262254
+            }
+          },
+          "depth_sha256": {
+            "face": "99f35285e14824fc3285b0650df77cc9a950570e648ea1e5f783eacb59c26e58",
+            "radius": "712be92be053d6d3de24c79c81bf29dcffc38619d799379a48f2c16160aac57e",
+            "demand": "f0c7c1498af6c2a09f26fc61394e788d8d20dab2e04ea3bbf0eb3f26b45cfa87",
+            "omitted": "5cfb55c1d6fbe3bf270a32c8f0c76f6be283124b231f56564b2d4a02db893b1e",
+            "gated": "31daddbcc5e152c7db68d0888ab84ae86da33fef1e0635d238de509192175203"
+          },
+          "side_faces": 22,
+          "oblique_faces": 8,
+          "lamps": 18,
+          "faces": 26,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.570016,
+              0.739632
+            ],
+            "gated": [
+              0.385792,
+              0.556726
+            ],
+            "demand": [
+              0.321872,
+              0.32476
+            ],
+            "face": [
+              0.779568,
+              0.955534
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 24,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.391904,
+            0.569794
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.457056,
+            0.633693
+          ]
+        },
+        "narrow": {
+          "texels": 786432,
+          "covered": 6140,
+          "counters": {
+            "face": {
+              "submitted": 664790,
+              "vertex_invocations": 702937,
+              "commands": 853
+            },
+            "radius": {
+              "submitted": 664790,
+              "vertex_invocations": 702937,
+              "commands": 853
+            },
+            "demand": {
+              "submitted": 664790,
+              "vertex_invocations": 702937,
+              "commands": 853
+            },
+            "omitted": {
+              "submitted": 0,
+              "vertex_invocations": 0,
+              "commands": 0
+            },
+            "gated": {
+              "submitted": 664790,
+              "vertex_invocations": 702937,
+              "commands": 853
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "demand": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "omitted": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "gated": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "b404dd2dcfe440a7377fc509eee2eb2f4eca01d41e47b3c1b6a780de548364b0",
+            "radius": "b404dd2dcfe440a7377fc509eee2eb2f4eca01d41e47b3c1b6a780de548364b0",
+            "demand": "b404dd2dcfe440a7377fc509eee2eb2f4eca01d41e47b3c1b6a780de548364b0",
+            "omitted": "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5",
+            "gated": "b404dd2dcfe440a7377fc509eee2eb2f4eca01d41e47b3c1b6a780de548364b0"
+          },
+          "lamps": 3,
+          "faces": 3,
+          "side_faces": 0,
+          "oblique_faces": 0,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.055648,
+              0.055931
+            ],
+            "gated": [
+              0.05568,
+              0.055899
+            ],
+            "demand": [
+              0.055632,
+              0.055858
+            ],
+            "face": [
+              0.055632,
+              0.055867
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 13,
+          "gated_faster": 8,
+          "paired_face_minus_gated_ms_p50_p95": [
+            -3.2e-05,
+            0.000224
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            8e-05,
+            0.000342
+          ]
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "triangles": 521774,
+      "families": {
+        "point": {
+          "texels": 6510592,
+          "covered": 11402,
+          "counters": {
+            "face": {
+              "submitted": 8740853,
+              "vertex_invocations": 8775003,
+              "commands": 7941
+            },
+            "radius": {
+              "submitted": 7149922,
+              "vertex_invocations": 7199724,
+              "commands": 6499
+            },
+            "demand": {
+              "submitted": 7149922,
+              "vertex_invocations": 7199724,
+              "commands": 6499
+            },
+            "omitted": {
+              "submitted": 1590931,
+              "vertex_invocations": 1577564,
+              "commands": 64
+            },
+            "gated": {
+              "submitted": 7149922,
+              "vertex_invocations": 7199724,
+              "commands": 6499
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 318,
+              "range_only": 318,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.320823
+            },
+            "demand": {
+              "changed": 318,
+              "range_only": 318,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.320823
+            },
+            "omitted": {
+              "changed": 632,
+              "range_only": 632,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.320823
+            },
+            "gated": {
+              "changed": 318,
+              "range_only": 318,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.320823
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "b7e1cae5a451fea9d9c5739a9ab744155264c39b5e5fd5113e5ea729ce82dfd7",
+            "radius": "25bcccfbba3897f94d4832b099f3ede0a653039c4fae639a7a241948045cdc41",
+            "demand": "25bcccfbba3897f94d4832b099f3ede0a653039c4fae639a7a241948045cdc41",
+            "omitted": "848180767a8da389cc4ab1141de4e8d82481855664febbb367aafe8d87bc3130",
+            "gated": "25bcccfbba3897f94d4832b099f3ede0a653039c4fae639a7a241948045cdc41"
+          },
+          "lamps": 15,
+          "faces": 22,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.567632,
+              0.725603
+            ],
+            "gated": [
+              0.567616,
+              0.760278
+            ],
+            "demand": [
+              0.567888,
+              0.771066
+            ],
+            "face": [
+              0.667776,
+              0.855562
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 16,
+          "gated_faster": 19,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.100288,
+            0.287899
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.09976,
+            0.287926
+          ]
+        },
+        "wide": {
+          "texels": 4143104,
+          "covered": 9373,
+          "counters": {
+            "face": {
+              "submitted": 4933965,
+              "vertex_invocations": 4979417,
+              "commands": 4366
+            },
+            "radius": {
+              "submitted": 3977937,
+              "vertex_invocations": 4041984,
+              "commands": 3500
+            },
+            "demand": {
+              "submitted": 1837962,
+              "vertex_invocations": 1929916,
+              "commands": 1572
+            },
+            "omitted": {
+              "submitted": 3096003,
+              "vertex_invocations": 3053980,
+              "commands": 123
+            },
+            "gated": {
+              "submitted": 2470996,
+              "vertex_invocations": 2571014,
+              "commands": 2102
+            }
+          },
+          "short_apex_faces": 6,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 196,
+              "range_only": 196,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 2.468246
+            },
+            "demand": {
+              "changed": 3100,
+              "range_only": 172,
+              "beam_only": 2902,
+              "both": 26,
+              "reachable": 0,
+              "min_separation_m": 0.29833
+            },
+            "omitted": {
+              "changed": 5904,
+              "range_only": 287,
+              "beam_only": 5532,
+              "both": 85,
+              "reachable": 0,
+              "min_separation_m": 0.262751
+            },
+            "gated": {
+              "changed": 2889,
+              "range_only": 0,
+              "beam_only": 2889,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.474103
+            },
+            "beam": {
+              "changed": 2904,
+              "range_only": 0,
+              "beam_only": 2902,
+              "both": 2,
+              "reachable": 0,
+              "min_separation_m": 0.29833
+            }
+          },
+          "depth_sha256": {
+            "face": "9ab9cdbf25994716325cc333f89aa1476597fa80976b087a860aac6e21645675",
+            "radius": "34986c9fac7c4fef79135d45bdcf918b288193061e835c77a60cd588611e7e01",
+            "demand": "fb408eb4516d98760c33b3e6acc5fee01d0d5ed7b053012848daf65e6e8447ec",
+            "omitted": "297e1a5936eaebbdf53223733c8e9e5adce6d1f508c3ee7baaa0a3aef21186a5",
+            "gated": "734101212e4f65733b14efd618b9998d712ecaeb61900bada13c499ec2644f4c"
+          },
+          "lamps": 10,
+          "faces": 14,
+          "side_faces": 13,
+          "oblique_faces": 6,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.313664,
+              0.499638
+            ],
+            "gated": [
+              0.203104,
+              0.203486
+            ],
+            "demand": [
+              0.156304,
+              0.156603
+            ],
+            "face": [
+              0.36728,
+              0.546565
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 23,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.16416,
+            0.343112
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.210928,
+            0.390178
+          ]
+        },
+        "narrow": {
+          "texels": 524288,
+          "covered": 263,
+          "counters": {
+            "face": {
+              "submitted": 139436,
+              "vertex_invocations": 174509,
+              "commands": 76
+            },
+            "radius": {
+              "submitted": 139436,
+              "vertex_invocations": 174509,
+              "commands": 76
+            },
+            "demand": {
+              "submitted": 139436,
+              "vertex_invocations": 174509,
+              "commands": 76
+            },
+            "omitted": {
+              "submitted": 0,
+              "vertex_invocations": 0,
+              "commands": 0
+            },
+            "gated": {
+              "submitted": 139436,
+              "vertex_invocations": 174509,
+              "commands": 76
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "demand": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "omitted": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "gated": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "bb0840432c8ac7cba06343a33a41612c99195b3904f53d7ed2e28be59826d26a",
+            "radius": "bb0840432c8ac7cba06343a33a41612c99195b3904f53d7ed2e28be59826d26a",
+            "demand": "bb0840432c8ac7cba06343a33a41612c99195b3904f53d7ed2e28be59826d26a",
+            "omitted": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee",
+            "gated": "bb0840432c8ac7cba06343a33a41612c99195b3904f53d7ed2e28be59826d26a"
+          },
+          "lamps": 2,
+          "faces": 2,
+          "side_faces": 0,
+          "oblique_faces": 1,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.015104,
+              0.015259
+            ],
+            "gated": [
+              0.015088,
+              0.015232
+            ],
+            "demand": [
+              0.015024,
+              0.015168
+            ],
+            "face": [
+              0.01504,
+              0.0152
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 11,
+          "gated_faster": 9,
+          "paired_face_minus_gated_ms_p50_p95": [
+            -3.2e-05,
+            0.00031
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.0,
+            0.000379
+          ]
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "geometry_sha256": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "triangles": 520777,
+      "families": {
+        "point": {
+          "texels": 7398400,
+          "covered": 13591,
+          "counters": {
+            "face": {
+              "submitted": 9584682,
+              "vertex_invocations": 9647288,
+              "commands": 8417
+            },
+            "radius": {
+              "submitted": 5991439,
+              "vertex_invocations": 6103880,
+              "commands": 5101
+            },
+            "demand": {
+              "submitted": 5991439,
+              "vertex_invocations": 6103880,
+              "commands": 5101
+            },
+            "omitted": {
+              "submitted": 3593243,
+              "vertex_invocations": 3548849,
+              "commands": 182
+            },
+            "gated": {
+              "submitted": 5991439,
+              "vertex_invocations": 6103880,
+              "commands": 5101
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 825,
+              "range_only": 825,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.277092
+            },
+            "demand": {
+              "changed": 825,
+              "range_only": 825,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.277092
+            },
+            "omitted": {
+              "changed": 2024,
+              "range_only": 2024,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.259593
+            },
+            "gated": {
+              "changed": 825,
+              "range_only": 825,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.277092
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "d10a376ffa1056255e4691b7c719b8abbbeb6288f749a03123882d52f0f08261",
+            "radius": "78feec9ea0dd493cd00c3f162ac9dae674fab06a417a0168da10d0853c902f89",
+            "demand": "78feec9ea0dd493cd00c3f162ac9dae674fab06a417a0168da10d0853c902f89",
+            "omitted": "59ad89c497e2c5fa6bfff35c5d0f52d38289b6d49248f96faf7ef43584a5ea67",
+            "gated": "78feec9ea0dd493cd00c3f162ac9dae674fab06a417a0168da10d0853c902f89"
+          },
+          "lamps": 17,
+          "faces": 25,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.484272,
+              0.669768
+            ],
+            "gated": [
+              0.484448,
+              0.811634
+            ],
+            "demand": [
+              0.4872,
+              0.856509
+            ],
+            "face": [
+              0.703632,
+              0.897474
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 22,
+          "gated_faster": 21,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.216416,
+            0.416794
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.216336,
+            0.415789
+          ]
+        },
+        "wide": {
+          "texels": 4439040,
+          "covered": 14695,
+          "counters": {
+            "face": {
+              "submitted": 5816012,
+              "vertex_invocations": 5839438,
+              "commands": 5073
+            },
+            "radius": {
+              "submitted": 4568393,
+              "vertex_invocations": 4623671,
+              "commands": 3962
+            },
+            "demand": {
+              "submitted": 2042511,
+              "vertex_invocations": 2130004,
+              "commands": 1658
+            },
+            "omitted": {
+              "submitted": 3773501,
+              "vertex_invocations": 3715206,
+              "commands": 205
+            },
+            "gated": {
+              "submitted": 2073975,
+              "vertex_invocations": 2180145,
+              "commands": 1682
+            }
+          },
+          "short_apex_faces": 4,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 56,
+              "range_only": 56,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.776375
+            },
+            "demand": {
+              "changed": 6026,
+              "range_only": 0,
+              "beam_only": 5960,
+              "both": 66,
+              "reachable": 0,
+              "min_separation_m": 0.296934
+            },
+            "omitted": {
+              "changed": 10520,
+              "range_only": 0,
+              "beam_only": 10377,
+              "both": 143,
+              "reachable": 0,
+              "min_separation_m": 0.295541
+            },
+            "gated": {
+              "changed": 6025,
+              "range_only": 0,
+              "beam_only": 5959,
+              "both": 66,
+              "reachable": 0,
+              "min_separation_m": 0.366005
+            },
+            "beam": {
+              "changed": 5970,
+              "range_only": 0,
+              "beam_only": 5960,
+              "both": 10,
+              "reachable": 0,
+              "min_separation_m": 0.296934
+            }
+          },
+          "depth_sha256": {
+            "face": "e058f9560c11584fd4e73241d5a7638764229d5264b1fbae75a27a95e162d08b",
+            "radius": "63dd1675cbeaf43586b4557216b73c7759dbe2db5f10763aa4300245f6f5021b",
+            "demand": "1c8153f3534e2c8d0599b058b4490b391d0578650cf26717a366adfd307354f9",
+            "omitted": "b7fb4c18e1b24667a2b743770c31d2cbd9019acbad1978c921b2f1ded0e2bd7f",
+            "gated": "60dd89c16025f7e0fca421a12607bd8c904c5be5de636015d9abf0c9e67b5b67"
+          },
+          "lamps": 11,
+          "faces": 15,
+          "side_faces": 14,
+          "oblique_faces": 7,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.354912,
+              0.356088
+            ],
+            "gated": [
+              0.173344,
+              0.175368
+            ],
+            "demand": [
+              0.17088,
+              0.349096
+            ],
+            "face": [
+              0.416496,
+              0.602168
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 24,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.243072,
+            0.428893
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.245504,
+            0.431262
+          ]
+        },
+        "narrow": {
+          "texels": 262144,
+          "covered": 0,
+          "counters": {
+            "face": {
+              "submitted": 37393,
+              "vertex_invocations": 47001,
+              "commands": 24
+            },
+            "radius": {
+              "submitted": 37393,
+              "vertex_invocations": 47001,
+              "commands": 24
+            },
+            "demand": {
+              "submitted": 37393,
+              "vertex_invocations": 47001,
+              "commands": 24
+            },
+            "omitted": {
+              "submitted": 0,
+              "vertex_invocations": 0,
+              "commands": 0
+            },
+            "gated": {
+              "submitted": 37393,
+              "vertex_invocations": 47001,
+              "commands": 24
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "demand": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "omitted": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "gated": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+            "radius": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+            "demand": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+            "omitted": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58",
+            "gated": "30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58"
+          },
+          "lamps": 1,
+          "faces": 1,
+          "side_faces": 0,
+          "oblique_faces": 0,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.006816,
+              0.006934
+            ],
+            "gated": [
+              0.006784,
+              0.006848
+            ],
+            "demand": [
+              0.006816,
+              0.006912
+            ],
+            "face": [
+              0.006784,
+              0.00688
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 9,
+          "gated_faster": 11,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.0,
+            6.4e-05
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            -1.6e-05,
+            9.6e-05
+          ]
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "triangles": 521774,
+      "families": {
+        "point": {
+          "texels": 5622784,
+          "covered": 12131,
+          "counters": {
+            "face": {
+              "submitted": 7439639,
+              "vertex_invocations": 7503987,
+              "commands": 6901
+            },
+            "radius": {
+              "submitted": 6158970,
+              "vertex_invocations": 6242285,
+              "commands": 5650
+            },
+            "demand": {
+              "submitted": 6158970,
+              "vertex_invocations": 6242285,
+              "commands": 5650
+            },
+            "omitted": {
+              "submitted": 1280669,
+              "vertex_invocations": 1263739,
+              "commands": 63
+            },
+            "gated": {
+              "submitted": 6158970,
+              "vertex_invocations": 6242285,
+              "commands": 5650
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 331,
+              "range_only": 331,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.375881
+            },
+            "demand": {
+              "changed": 331,
+              "range_only": 331,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.375881
+            },
+            "omitted": {
+              "changed": 716,
+              "range_only": 716,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.294991
+            },
+            "gated": {
+              "changed": 331,
+              "range_only": 331,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.375881
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "ebdef70f81ed3e49cad371084eb100a85e35ebfca4af39863bd28de80956db98",
+            "radius": "242b30197821bb5316f252d54b27ee77b50c0ff4ca87eae5f85b65e8c6be4237",
+            "demand": "242b30197821bb5316f252d54b27ee77b50c0ff4ca87eae5f85b65e8c6be4237",
+            "omitted": "58bf5492b769ecc517ce7be282108637f1e6373d7d64a3894669a483ecc9759f",
+            "gated": "242b30197821bb5316f252d54b27ee77b50c0ff4ca87eae5f85b65e8c6be4237"
+          },
+          "lamps": 11,
+          "faces": 19,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.48032,
+              0.486619
+            ],
+            "gated": [
+              0.480256,
+              0.638282
+            ],
+            "demand": [
+              0.480016,
+              0.664099
+            ],
+            "face": [
+              0.571952,
+              0.764808
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 22,
+          "gated_faster": 22,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.091808,
+            0.284971
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.091648,
+            0.285317
+          ]
+        },
+        "wide": {
+          "texels": 7990272,
+          "covered": 28623,
+          "counters": {
+            "face": {
+              "submitted": 11194989,
+              "vertex_invocations": 11276927,
+              "commands": 9800
+            },
+            "radius": {
+              "submitted": 7827608,
+              "vertex_invocations": 7918498,
+              "commands": 6619
+            },
+            "demand": {
+              "submitted": 3933830,
+              "vertex_invocations": 4124555,
+              "commands": 3286
+            },
+            "omitted": {
+              "submitted": 7261159,
+              "vertex_invocations": 7162766,
+              "commands": 413
+            },
+            "gated": {
+              "submitted": 5222134,
+              "vertex_invocations": 5454676,
+              "commands": 4431
+            }
+          },
+          "short_apex_faces": 14,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 4619,
+              "range_only": 4619,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.284204
+            },
+            "demand": {
+              "changed": 7422,
+              "range_only": 3537,
+              "beam_only": 2704,
+              "both": 1181,
+              "reachable": 0,
+              "min_separation_m": 0.284204
+            },
+            "omitted": {
+              "changed": 15036,
+              "range_only": 7789,
+              "beam_only": 5174,
+              "both": 2073,
+              "reachable": 0,
+              "min_separation_m": 0.249248
+            },
+            "gated": {
+              "changed": 3942,
+              "range_only": 74,
+              "beam_only": 2687,
+              "both": 1181,
+              "reachable": 0,
+              "min_separation_m": 0.288128
+            },
+            "beam": {
+              "changed": 2803,
+              "range_only": 0,
+              "beam_only": 2704,
+              "both": 99,
+              "reachable": 0,
+              "min_separation_m": 0.288128
+            }
+          },
+          "depth_sha256": {
+            "face": "c37978499d77b35a73677c4d8e5f448a13cbe2eb1b290dd312feb83500a640df",
+            "radius": "324fe87c2cbc48fd6ef295d7be4b6b24e3dc505b6223b3a8443cbf28cb6745e2",
+            "demand": "3c6da789d72bfc11ead75b56c007ebbfb20d0733abf96d0844f74c8838c737de",
+            "omitted": "4b0f31ded63427fb69653bd55b7ecb797026be40d42d6302605eb1f0c92022b9",
+            "gated": "d27a7e12b2df29e03f8a0164fdcf2271745b5d4485dea2fba73694c3f98e00a2"
+          },
+          "side_faces": 23,
+          "oblique_faces": 8,
+          "lamps": 19,
+          "faces": 27,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.627584,
+              0.806963
+            ],
+            "gated": [
+              0.423056,
+              0.623539
+            ],
+            "demand": [
+              0.332624,
+              0.460245
+            ],
+            "face": [
+              0.85712,
+              1.034011
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 24,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.433264,
+            0.610898
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.523008,
+            0.70075
+          ]
+        },
+        "narrow": {
+          "texels": 786432,
+          "covered": 6248,
+          "counters": {
+            "face": {
+              "submitted": 793820,
+              "vertex_invocations": 830820,
+              "commands": 869
+            },
+            "radius": {
+              "submitted": 793820,
+              "vertex_invocations": 830820,
+              "commands": 869
+            },
+            "demand": {
+              "submitted": 793820,
+              "vertex_invocations": 830820,
+              "commands": 869
+            },
+            "omitted": {
+              "submitted": 0,
+              "vertex_invocations": 0,
+              "commands": 0
+            },
+            "gated": {
+              "submitted": 793820,
+              "vertex_invocations": 830820,
+              "commands": 869
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "demand": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "omitted": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "gated": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "6563559010d320dd14c4321f48dc0219a5c17a6581fbf453b5948059c92c66fa",
+            "radius": "6563559010d320dd14c4321f48dc0219a5c17a6581fbf453b5948059c92c66fa",
+            "demand": "6563559010d320dd14c4321f48dc0219a5c17a6581fbf453b5948059c92c66fa",
+            "omitted": "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5",
+            "gated": "6563559010d320dd14c4321f48dc0219a5c17a6581fbf453b5948059c92c66fa"
+          },
+          "lamps": 3,
+          "faces": 3,
+          "side_faces": 0,
+          "oblique_faces": 0,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.060064,
+              0.060251
+            ],
+            "gated": [
+              0.060096,
+              0.060224
+            ],
+            "demand": [
+              0.060064,
+              0.060214
+            ],
+            "face": [
+              0.060096,
+              0.060288
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 12,
+          "gated_faster": 11,
+          "paired_face_minus_gated_ms_p50_p95": [
+            -1.6e-05,
+            0.000402
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            1.6e-05,
+            0.000342
+          ]
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "geometry_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "triangles": 497639,
+      "families": {
+        "point": {
+          "texels": 7694336,
+          "covered": 15407,
+          "counters": {
+            "face": {
+              "submitted": 8419334,
+              "vertex_invocations": 8416877,
+              "commands": 7919
+            },
+            "radius": {
+              "submitted": 4880870,
+              "vertex_invocations": 4913608,
+              "commands": 4522
+            },
+            "demand": {
+              "submitted": 4880870,
+              "vertex_invocations": 4913608,
+              "commands": 4522
+            },
+            "omitted": {
+              "submitted": 3538464,
+              "vertex_invocations": 3508674,
+              "commands": 127
+            },
+            "gated": {
+              "submitted": 4880870,
+              "vertex_invocations": 4913608,
+              "commands": 4522
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 3221,
+              "range_only": 3221,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.315258
+            },
+            "demand": {
+              "changed": 3221,
+              "range_only": 3221,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.315258
+            },
+            "omitted": {
+              "changed": 5782,
+              "range_only": 5782,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.288099
+            },
+            "gated": {
+              "changed": 3221,
+              "range_only": 3221,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.315258
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "151fc3a45186767231f6c0fb82adfbddec0d32c131889836068f3b8f5c9f07d9",
+            "radius": "0f2f9d4ff778b7f4f956e0555e8045251216039533f8b41f7c6c56cb6aa693df",
+            "demand": "0f2f9d4ff778b7f4f956e0555e8045251216039533f8b41f7c6c56cb6aa693df",
+            "omitted": "a64648817f884336e822e622dfe9505be2c38c2decff5cfb53d9542f30b7aa8d",
+            "gated": "0f2f9d4ff778b7f4f956e0555e8045251216039533f8b41f7c6c56cb6aa693df"
+          },
+          "lamps": 15,
+          "faces": 26,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.431888,
+              0.64405
+            ],
+            "gated": [
+              0.434912,
+              0.569262
+            ],
+            "demand": [
+              0.431472,
+              0.435467
+            ],
+            "face": [
+              0.69112,
+              0.891125
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 24,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.261136,
+            0.458498
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.259968,
+            0.458373
+          ]
+        },
+        "wide": {
+          "texels": 3847168,
+          "covered": 10147,
+          "counters": {
+            "face": {
+              "submitted": 5019155,
+              "vertex_invocations": 4988535,
+              "commands": 4705
+            },
+            "radius": {
+              "submitted": 3569003,
+              "vertex_invocations": 3560400,
+              "commands": 3391
+            },
+            "demand": {
+              "submitted": 1152083,
+              "vertex_invocations": 1180175,
+              "commands": 1201
+            },
+            "omitted": {
+              "submitted": 3867072,
+              "vertex_invocations": 3814104,
+              "commands": 64
+            },
+            "gated": {
+              "submitted": 1635467,
+              "vertex_invocations": 1656220,
+              "commands": 1639
+            }
+          },
+          "short_apex_faces": 4,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 143,
+              "range_only": 143,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.677353
+            },
+            "demand": {
+              "changed": 3646,
+              "range_only": 0,
+              "beam_only": 3503,
+              "both": 143,
+              "reachable": 0,
+              "min_separation_m": 0.847621
+            },
+            "omitted": {
+              "changed": 6475,
+              "range_only": 0,
+              "beam_only": 6211,
+              "both": 264,
+              "reachable": 0,
+              "min_separation_m": 0.847621
+            },
+            "gated": {
+              "changed": 3646,
+              "range_only": 0,
+              "beam_only": 3503,
+              "both": 143,
+              "reachable": 0,
+              "min_separation_m": 0.847621
+            },
+            "beam": {
+              "changed": 3503,
+              "range_only": 0,
+              "beam_only": 3503,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": 0.847621
+            }
+          },
+          "depth_sha256": {
+            "face": "6f8ef9eb4b5d89ef9ec5da14c341a212b7b10a548ab25b6dca3d587193a209eb",
+            "radius": "2500182e430e2306f3266f0470c8b11e1049da87edff0ee3147d4b2815428626",
+            "demand": "f0a0c216795274d0bf31736e615cd292650e430d9042c2635ba42c01adc11ed4",
+            "omitted": "87ee193f0d20e99a2877a0752c1824f880327f6735f090d4608ea7381775b643",
+            "gated": "f0a0c216795274d0bf31736e615cd292650e430d9042c2635ba42c01adc11ed4"
+          },
+          "lamps": 10,
+          "faces": 13,
+          "side_faces": 12,
+          "oblique_faces": 7,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.295504,
+              0.296072
+            ],
+            "gated": [
+              0.132432,
+              0.13344
+            ],
+            "demand": [
+              0.11424,
+              0.116392
+            ],
+            "face": [
+              0.36736,
+              0.649162
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 24,
+          "gated_faster": 24,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.235216,
+            0.516829
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            0.253328,
+            0.534917
+          ]
+        },
+        "narrow": {
+          "texels": 524288,
+          "covered": 165,
+          "counters": {
+            "face": {
+              "submitted": 113690,
+              "vertex_invocations": 138183,
+              "commands": 77
+            },
+            "radius": {
+              "submitted": 113690,
+              "vertex_invocations": 138183,
+              "commands": 77
+            },
+            "demand": {
+              "submitted": 113690,
+              "vertex_invocations": 138183,
+              "commands": 77
+            },
+            "omitted": {
+              "submitted": 0,
+              "vertex_invocations": 0,
+              "commands": 0
+            },
+            "gated": {
+              "submitted": 113690,
+              "vertex_invocations": 138183,
+              "commands": 77
+            }
+          },
+          "short_apex_faces": 0,
+          "inverted_cone_faces": 0,
+          "checks": {
+            "radius": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "demand": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "omitted": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "gated": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            },
+            "beam": {
+              "changed": 0,
+              "range_only": 0,
+              "beam_only": 0,
+              "both": 0,
+              "reachable": 0,
+              "min_separation_m": null
+            }
+          },
+          "depth_sha256": {
+            "face": "195a42501a2666e9f9bc71273b705944aee01b9b02601a8a12115b77c838d985",
+            "radius": "195a42501a2666e9f9bc71273b705944aee01b9b02601a8a12115b77c838d985",
+            "demand": "195a42501a2666e9f9bc71273b705944aee01b9b02601a8a12115b77c838d985",
+            "omitted": "5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee",
+            "gated": "195a42501a2666e9f9bc71273b705944aee01b9b02601a8a12115b77c838d985"
+          },
+          "lamps": 2,
+          "faces": 2,
+          "side_faces": 0,
+          "oblique_faces": 0,
+          "gpu_ms_p50_p95": {
+            "radius": [
+              0.013088,
+              0.013371
+            ],
+            "gated": [
+              0.01312,
+              0.013435
+            ],
+            "demand": [
+              0.013088,
+              0.013371
+            ],
+            "face": [
+              0.01312,
+              0.013416
+            ]
+          },
+          "pairs": 24,
+          "demand_faster": 12,
+          "gated_faster": 10,
+          "paired_face_minus_gated_ms_p50_p95": [
+            0.0,
+            0.000328
+          ],
+          "paired_face_minus_demand_ms_p50_p95": [
+            1.6e-05,
+            0.000346
+          ]
+        }
+      }
+    }
+  ],
+  "sources": {
+    "ranges": "ed750114c62db67e5b0898d3780d6b51b445484762699733185bad12e1b2abd4",
+    "demand": "a53f908a8793da3967155b8445e71692fbfd138bac2683961600787a09b645ca",
+    "skin": "91edc80dd7e6ffd8f84364740f70a4a343e3433168fdf0bd8695a15ea9f35e59",
+    "projectors": "820821a76aa7503320417912e529f5c396bcde553c5e9fce3516ef23904be054",
+    "replay": "aee9a415751dc90e902c1a551475ffe2810a3bdecd69fe5f3f85fa80b77c5aa5",
+    "reference_bridge": "51215b36bbba7a3e66d2939e87b3f304a8ffad6c25be74a2841e64af983721d1",
+    "generated_bridge": "ad1f84cb8f8b21e4f09955ff42ac4a8aa67daf38d1a6728e091137df6558250c"
+  }
+}

@@ -47,7 +47,7 @@ namespace render_extract
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
-static int scheduleMode() noexcept
+static int scheduleRecording() noexcept
 {
     static const int mode=[] {
 #if LL_WINDOWS
@@ -58,13 +58,11 @@ static int scheduleMode() noexcept
         const char* value=std::getenv("VKSTORM_SCHEDULE");
         if (!value || !value[0] || value[1]) return 0;
 #endif
-        return value[0]=='2' ? 2 : value[0]=='1' ? 1 : 0;
+        // The archived mode-1 diagnostic has its own pinned executable.
+        return value[0]=='3' ? 3 : value[0]=='2' ? 2 : 0;
     }();
-    return mode && gGLManager.mGLVersion>=4.59f ? mode : 0;
+    return llshadowadmission::policy(gGLManager.mGLVersion).currentPose ? mode : 0;
 }
-
-bool scheduleEnabled() noexcept { return scheduleMode()!=0; }
-bool completeShadows() noexcept { return scheduleMode()==2; }
 
 namespace
 {
@@ -103,10 +101,18 @@ struct OverlayTrace
         Word frame=0;
         bool valid=false, measure=false;
         Word visits=0, bodies=0, draws=0;
+        Word repairs=0, failed=0, avatars=0, pairs=0, pointPairs=0, pointVisits=0, peak=0;
+        double repairMs=0;
+        GLint64 submitted=-1;
         llshadowadmission::Stats stats;
         double gpuMs=-1;
     };
-    struct Query { GLuint id[2]{}; size_t display=0; };
+    struct Query { GLuint id[2]{}, primitives=0; bool sampled=false; size_t display=0; };
+    // Display-local identities only. No raw avatar or lamp identifiers are written.
+    std::set<std::uintptr_t> avatars;
+    std::set<std::pair<Word,std::uintptr_t>> pairs;
+    bool quality=false;
+    static constexpr GLenum submittedTarget=0x82EF; // GL_PRIMITIVES_SUBMITTED, core 4.6
     std::array<Query,16> ring{};
     std::vector<Row> rows;
     size_t cursor=0;
@@ -120,10 +126,22 @@ struct OverlayTrace
         {
             glGetQueryObjectui64v(q.id[1],GL_QUERY_RESULT_AVAILABLE,&ready);
             if (!ready) return;
+            if (q.sampled)
+            {
+                glGetQueryObjectui64v(q.primitives,GL_QUERY_RESULT_AVAILABLE,&ready);
+                if (!ready) return;
+            }
         }
         glGetQueryObjectui64v(q.id[0],GL_QUERY_RESULT,&lo);
         glGetQueryObjectui64v(q.id[1],GL_QUERY_RESULT,&hi);
         if (hi>=lo && q.display<=rows.size()) rows[q.display-1].gpuMs=double(hi-lo)*1.e-6;
+        if (q.sampled && q.display<=rows.size())
+        {
+            GLuint64 total=0;
+            glGetQueryObjectui64v(q.primitives,GL_QUERY_RESULT,&total);
+            rows[q.display-1].submitted=static_cast<GLint64>(total);
+        }
+        q.sampled=false;
         q.display=0;
     }
 
@@ -136,6 +154,21 @@ struct OverlayTrace
         if (!q.id[0]) glGenQueries(2,q.id);
         if (!q.id[0] || !q.id[1]) return;
         glQueryCounter(q.id[0],GL_TIMESTAMP);
+        if (quality)
+        {
+            GLint active=0, bits=0;
+            glGetQueryiv(submittedTarget,GL_CURRENT_QUERY,&active);
+            glGetQueryiv(submittedTarget,GL_QUERY_COUNTER_BITS,&bits);
+            if (!active && bits>0)
+            {
+                if (!q.primitives) glGenQueries(1,&q.primitives);
+                if (q.primitives)
+                {
+                    glBeginQuery(submittedTarget,q.primitives);
+                    q.sampled=true;
+                }
+            }
+        }
         started=true;
     }
     void end(const llshadowadmission::Stats& stats)
@@ -144,8 +177,16 @@ struct OverlayTrace
         auto& row=rows.back();
         row.valid=true;
         row.stats=stats;
+        if (quality)
+        {
+            row.avatars=static_cast<Word>(avatars.size());
+            row.pairs=static_cast<Word>(pairs.size());
+            avatars.clear();
+            pairs.clear();
+        }
         if (!started) return;
         auto& q=ring[cursor];
+        if (q.sampled) glEndQuery(submittedTarget);
         glQueryCounter(q.id[1],GL_TIMESTAMP);
         q.display=rows.size();
         started=false;
@@ -153,10 +194,12 @@ struct OverlayTrace
     }
     void release()
     {
+        if (started && ring[cursor].sampled) glEndQuery(submittedTarget);
         for (auto& q:ring)
         {
             collect(q,true);
             if (q.id[0]) glDeleteQueries(2,q.id);
+            if (q.primitives) glDeleteQueries(1,&q.primitives);
             q={};
         }
         started=false;
@@ -169,6 +212,7 @@ struct OverlayTrace
         out.open(folder/"schedule.csv",std::ios::binary);
         out<<"display,frame,mode,lamps,faces,selected,fallback,restored,draws,cpu_ms,stale,gpu_ms,groups,invalid,rollbacks,by_time,by_count,churn";
         if (complete) out<<",full,caster_visits,body_dispatches,body_draws";
+        if (quality) out<<",point_repairs,failed_repairs,repair_ms,casters,caster_lamp_pairs,point_pairs,point_visits,peak_face,primitives";
         out<<'\n';
         for (size_t i=0;i<count;++i)
         {
@@ -179,6 +223,8 @@ struct OverlayTrace
                <<','<<s.draws<<','<<s.cpuMs<<','<<s.stale<<','<<r.gpuMs<<','<<s.groups<<','<<s.invalid
                <<','<<s.rollbacks<<','<<s.byTime<<','<<s.byCount<<','<<s.churn;
             if (complete) out<<",1,"<<r.visits<<','<<r.bodies<<','<<r.draws;
+            if (quality) out<<','<<r.repairs<<','<<r.failed<<','<<r.repairMs<<','<<r.avatars<<','<<r.pairs
+                            <<','<<r.pointPairs<<','<<r.pointVisits<<','<<r.peak<<','<<r.submitted;
             out<<'\n';
         }
         out.close();
@@ -233,8 +279,10 @@ Trace* configured()
         if (!folder.is_absolute() || !fs::is_directory(folder) || !fs::is_empty(folder)) return {};
         auto t = std::make_unique<Trace>();
         t->session.folder = std::move(folder);
-        t->schedule=scheduleEnabled();
-        t->complete=completeShadows();
+        const int recording=scheduleRecording();
+        t->schedule=recording!=0;
+        t->complete=t->schedule;
+        t->overlay.quality=recording==3;
         if (t->schedule) t->overlay.rows.reserve(maxTiltFrames);
 #if LL_WINDOWS
         wchar_t probe[2]{};
@@ -596,7 +644,31 @@ static OverlayTrace::Row* liveRow() noexcept
         ? &watching->overlay.rows.back() : nullptr;
 }
 
-void casterVisits(unsigned count) noexcept { if (auto* r=liveRow()) r->visits+=count; }
+void pointRepairs(unsigned count,unsigned failed,double ms) noexcept
+{
+    if (activeFrame && watching && watching->overlay.quality)
+    {
+        auto& r=watching->overlay.rows.back();
+        r.repairs+=count; r.failed+=failed; r.repairMs+=ms;
+    }
+}
+
+void casterVisits(unsigned lamp,bool point,const LLVOAvatar* const* avatars,unsigned count)
+{
+    auto* r=liveRow();
+    if (!r) return;
+    r->visits+=count;
+    auto& o=watching->overlay;
+    if (!o.quality) return;
+    r->peak=std::max(r->peak,count);
+    if (point) r->pointVisits+=count;
+    for (unsigned i=0;i<count;++i)
+    {
+        auto key=reinterpret_cast<std::uintptr_t>(avatars[i]);
+        o.avatars.insert(key);
+        if (o.pairs.emplace(lamp,key).second && point) ++r->pointPairs;
+    }
+}
 void bodyDispatch() noexcept { if (auto* r=liveRow()) ++r->bodies; }
 void bodyDraw() noexcept { if (auto* r=liveRow()) ++r->draws; }
 

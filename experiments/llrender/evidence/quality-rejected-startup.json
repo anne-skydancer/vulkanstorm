@@ -1,0 +1,36 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "7441d8d1707d4283fe51dced7aca770745ad7c77d5a5023744c46948062b070a",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "previous_sha256": "5c8e082c59a5795b216470d2cf60d9e91d35a3fdb1641bf0ce545f10962b7b8f",
+  "starts": [
+    {
+      "cache_read": false,
+      "shader_cache_files": 250,
+      "clean_exit": true,
+      "failed_binary_loads": 0,
+      "metadata": [
+        "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b",
+        "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9",
+        "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0",
+        "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3",
+        "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+      ]
+    },
+    {
+      "cache_read": true,
+      "shader_cache_files": 250,
+      "clean_exit": true,
+      "failed_binary_loads": 0,
+      "metadata": [
+        "787f43ff86ee499989d33f3c3ddad5c111feef5e29c4aca1e7853f5be9e3f39b",
+        "f65381ad408e849d9b606630a2819c333915b2d98a69ff1a9eef2dfc2fb465f9",
+        "4de5f37a0504bdb969d18728d6c7a69c98ee496cee29ddb91d4da2b9fd5e46f0",
+        "05b764ff9df695578452f93cf33e371aa77dd083cd4476dbc48e563497913cd3",
+        "5bfad2296b6f8bebe30c1606d480adf38cd468a1732637fea04687f22625cb33"
+      ]
+    }
+  ],
+  "scope": "Rejected build. These isolated login screens only exercised recording mode 3. They missed the direct-launch regression."
+}

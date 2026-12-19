@@ -39,6 +39,7 @@
 #include "llvolumeoctree.h"
 #include "gltf/asset.h"
 #include "pipeline.h"
+#include "llproxyapi.h"
 #include "llviewershadermgr.h"
 #include "llstochasticstate.h" // <Vulkanstorm/>
 #include "llviewertexturelist.h"
@@ -638,6 +639,12 @@ void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
 
     bool rigged = variant & LLGLSLShader::GLTFVariant::RIGGED;
 
+    // This traversal bypasses LLPipeline's render map, including the
+    // recursive MULTI_UV path. Keep independent world scenes, but never
+    // submit an avatar or a rigid link from an attached/animated root.
+    const bool proxy_lamp = (LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC ||
+                             LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_DYNAMIC) &&
+                            llproxy::enabled();
     for (U32 i = 0; i < mObjects.size(); ++i)
     {
         if (mObjects[i]->isDead() || mObjects[i]->mGLTFAsset == nullptr)
@@ -645,6 +652,18 @@ void GLTFSceneManager::render(U8 variant, StochasticPass pass, U32 masks)
             mObjects.erase(mObjects.begin() + i);
             --i;
             continue;
+        }
+
+        if (proxy_lamp)
+        {
+            const auto* object = mObjects[i].get();
+            const auto* root = object->getRootEdit();
+            if (!root || root->isDead() || root->isAvatar() || root->isAttachment() ||
+                root->isHUDAttachment() || root->isAnimatedObject() || root->getAvatar() ||
+                object->isAttachment() || object->isHUDAttachment() || object->getAvatar())
+            {
+                continue;
+            }
         }
 
         Asset* asset = mObjects[i]->mGLTFAsset.get();

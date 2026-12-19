@@ -1,0 +1,1127 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "log_sha256": "791ca791fcc5b6646962e4365e17ac9cd60bf2e8532861b8b16e17ee6aaab612",
+  "atlas_side": 8192,
+  "full": {
+    "blocks": 167,
+    "updates": 10685,
+    "timed": 10415,
+    "missed": 270,
+    "fps": {
+      "reports": 75,
+      "minimum": 0.1,
+      "median": 9.7,
+      "maximum": 110.3,
+      "at_least_25": 6
+    },
+    "selected_warning_counts": {
+      "shadow": 0,
+      "shader": 0,
+      "gl_invalid": 0,
+      "missing_image": 20,
+      "material_load": 14,
+      "bake_weight": 522,
+      "wgl_render_texture": 1
+    },
+    "receiver": {
+      "active": 141290,
+      "retained": 166401,
+      "promoted": 89117,
+      "under": 0,
+      "extra": 19688091648
+    },
+    "integrity": {
+      "stale": 0,
+      "fallback": 0,
+      "failed": 0
+    },
+    "changes": {
+      "boxes": 471201,
+      "global": 0,
+      "hits": 1364260,
+      "repeats": 1303222
+    },
+    "fixed_calls": 1405850,
+    "calls": {
+      "budget": 52355,
+      "burst": 986,
+      "point_repair": 8174,
+      "before_pose": 1344335,
+      "pose": 2108111
+    },
+    "fixed": {
+      "point": 185280,
+      "wide": 1119230,
+      "narrow": 101340
+    },
+    "before_pose": {
+      "point": 168033,
+      "wide": 1076929,
+      "narrow": 99373
+    },
+    "poses": {
+      "point": 265686,
+      "wide": 1682579,
+      "narrow": 159846
+    },
+    "causes": {
+      "new": 6547,
+      "lod_up": 3051,
+      "add_remove": 16670,
+      "edit": 1341010,
+      "mover": 1161,
+      "lamp": 31292,
+      "avatar": 0,
+      "resize": 6119,
+      "other": 0
+    },
+    "sources": {
+      "unknown": 43958,
+      "partition": 20485,
+      "move": 1261754,
+      "geometry": 0,
+      "rebuild": 48185,
+      "mesh": 21135,
+      "texture": 9172,
+      "shape": 0,
+      "server": 1161,
+      "global": 0
+    },
+    "minimum_intersections": {
+      "move_before_pose": 1217084,
+      "move_wide_before_pose": 951500,
+      "repeated_move_wide_before_pose": 867515
+    },
+    "percent_of_fixed": {
+      "move": 89.7503,
+      "repeated": 92.6999,
+      "before_pose": 95.6244,
+      "wide": 79.6123,
+      "minimum_move_before_pose": 86.5728,
+      "minimum_move_wide_before_pose": 67.6815,
+      "minimum_repeated_move_wide_before_pose": 61.7075
+    },
+    "mean_per_update": {
+      "fixed": 131.5723,
+      "pose": 197.2963,
+      "boxes": 44.0993,
+      "active": 13.22321,
+      "extra_texels": 1842591.63762
+    },
+    "cpu_draw_ms_per_update": {
+      "budget": 0.72202,
+      "burst": 0.01023,
+      "point_repair": 0.16733,
+      "before_pose": 28.45236,
+      "pose": 15.76834
+    },
+    "gpu_ms_per_timed_update": {
+      "budget": 0.32706,
+      "burst": 0.00721,
+      "point_repair": 0.07669,
+      "before_pose": 26.57489,
+      "pose": 17.03828,
+      "all_fixed": 26.98586,
+      "total": 44.02414
+    }
+  },
+  "settled": {
+    "start_s_utc": 945,
+    "end_s_utc": 1573,
+    "shadow_boundaries_s": [
+      947,
+      1568
+    ],
+    "fps_boundaries_s": [
+      947,
+      1570
+    ],
+    "blocks": 89,
+    "updates": 5696,
+    "timed": 5607,
+    "missed": 89,
+    "fps": {
+      "reports": 62,
+      "minimum": 5.9,
+      "median": 9.5,
+      "maximum": 13.0,
+      "at_least_25": 0
+    },
+    "selected_warning_counts": {
+      "shadow": 0,
+      "shader": 0,
+      "gl_invalid": 0,
+      "missing_image": 9,
+      "material_load": 0,
+      "bake_weight": 55,
+      "wgl_render_texture": 0
+    },
+    "receiver": {
+      "active": 111536,
+      "retained": 133090,
+      "promoted": 78831,
+      "under": 0,
+      "extra": 17582739456
+    },
+    "integrity": {
+      "stale": 0,
+      "fallback": 0,
+      "failed": 0
+    },
+    "changes": {
+      "boxes": 236491,
+      "global": 0,
+      "hits": 1201332,
+      "repeats": 1167437
+    },
+    "fixed_calls": 1239545,
+    "calls": {
+      "budget": 31041,
+      "burst": 400,
+      "point_repair": 6522,
+      "before_pose": 1201582,
+      "pose": 1796533
+    },
+    "fixed": {
+      "point": 156484,
+      "wide": 993500,
+      "narrow": 89561
+    },
+    "before_pose": {
+      "point": 149040,
+      "wide": 964261,
+      "narrow": 88281
+    },
+    "poses": {
+      "point": 231195,
+      "wide": 1428875,
+      "narrow": 136463
+    },
+    "causes": {
+      "new": 4369,
+      "lod_up": 478,
+      "add_remove": 13918,
+      "edit": 1184912,
+      "mover": 1093,
+      "lamp": 29835,
+      "avatar": 0,
+      "resize": 4940,
+      "other": 0
+    },
+    "sources": {
+      "unknown": 39144,
+      "partition": 14011,
+      "move": 1159040,
+      "geometry": 0,
+      "rebuild": 25432,
+      "mesh": 556,
+      "texture": 269,
+      "shape": 0,
+      "server": 1093,
+      "global": 0
+    },
+    "minimum_intersections": {
+      "move_before_pose": 1121077,
+      "move_wide_before_pose": 883756,
+      "repeated_move_wide_before_pose": 811648
+    },
+    "percent_of_fixed": {
+      "move": 93.5053,
+      "repeated": 94.1827,
+      "before_pose": 96.9373,
+      "wide": 80.1504,
+      "minimum_move_before_pose": 90.4426,
+      "minimum_move_wide_before_pose": 71.2968,
+      "minimum_repeated_move_wide_before_pose": 65.4795
+    },
+    "mean_per_update": {
+      "fixed": 217.61675,
+      "pose": 315.40256,
+      "boxes": 41.51879,
+      "active": 19.58146,
+      "extra_texels": 3086857.34831
+    },
+    "cpu_draw_ms_per_update": {
+      "budget": 0.90902,
+      "burst": 0.00876,
+      "point_repair": 0.27042,
+      "before_pose": 48.9051,
+      "pose": 27.04821
+    },
+    "gpu_ms_per_timed_update": {
+      "budget": 0.35832,
+      "burst": 0.00506,
+      "point_repair": 0.11478,
+      "before_pose": 45.31382,
+      "pose": 28.81057,
+      "all_fixed": 45.79198,
+      "total": 74.60256
+    }
+  },
+  "short": {
+    "start_s_utc": 1285,
+    "end_s_utc": 1318.866633,
+    "shadow_boundaries_s": [
+      1288,
+      1314
+    ],
+    "fps_boundaries_s": [
+      1289,
+      1309
+    ],
+    "blocks": 5,
+    "updates": 320,
+    "timed": 315,
+    "missed": 5,
+    "fps": {
+      "reports": 2,
+      "minimum": 12.3,
+      "median": 12.5,
+      "maximum": 12.7,
+      "at_least_25": 0
+    },
+    "selected_warning_counts": {
+      "shadow": 0,
+      "shader": 0,
+      "gl_invalid": 0,
+      "missing_image": 0,
+      "material_load": 0,
+      "bake_weight": 0,
+      "wgl_render_texture": 0
+    },
+    "receiver": {
+      "active": 3806,
+      "retained": 3924,
+      "promoted": 2167,
+      "under": 0,
+      "extra": 441778176
+    },
+    "integrity": {
+      "stale": 0,
+      "fallback": 0,
+      "failed": 0
+    },
+    "changes": {
+      "boxes": 11697,
+      "global": 0,
+      "hits": 60942,
+      "repeats": 61592
+    },
+    "fixed_calls": 64031,
+    "calls": {
+      "budget": 1476,
+      "burst": 0,
+      "point_repair": 517,
+      "before_pose": 62038,
+      "pose": 90661
+    },
+    "fixed": {
+      "point": 5993,
+      "wide": 53139,
+      "narrow": 4899
+    },
+    "before_pose": {
+      "point": 5435,
+      "wide": 51727,
+      "narrow": 4876
+    },
+    "poses": {
+      "point": 9925,
+      "wide": 73056,
+      "narrow": 7680
+    },
+    "causes": {
+      "new": 180,
+      "lod_up": 5,
+      "add_remove": 9,
+      "edit": 60930,
+      "mover": 23,
+      "lamp": 2642,
+      "avatar": 0,
+      "resize": 242,
+      "other": 0
+    },
+    "sources": {
+      "unknown": 3064,
+      "partition": 9,
+      "move": 60903,
+      "geometry": 0,
+      "rebuild": 32,
+      "mesh": 0,
+      "texture": 0,
+      "shape": 0,
+      "server": 23,
+      "global": 0
+    },
+    "minimum_intersections": {
+      "move_before_pose": 58910,
+      "move_wide_before_pose": 48599,
+      "repeated_move_wide_before_pose": 46160
+    },
+    "percent_of_fixed": {
+      "move": 95.1149,
+      "repeated": 96.1909,
+      "before_pose": 96.8874,
+      "wide": 82.9895,
+      "minimum_move_before_pose": 92.0023,
+      "minimum_move_wide_before_pose": 75.8992,
+      "minimum_repeated_move_wide_before_pose": 72.0901
+    },
+    "mean_per_update": {
+      "fixed": 200.09688,
+      "pose": 283.31563,
+      "boxes": 36.55313,
+      "active": 11.89375,
+      "extra_texels": 1380556.8
+    },
+    "cpu_draw_ms_per_update": {
+      "budget": 0.95167,
+      "burst": 0.0,
+      "point_repair": 0.27544,
+      "before_pose": 39.92591,
+      "pose": 17.03967
+    },
+    "gpu_ms_per_timed_update": {
+      "budget": 0.38525,
+      "burst": 0.00044,
+      "point_repair": 0.12279,
+      "before_pose": 37.63213,
+      "pose": 13.33123,
+      "all_fixed": 38.14061,
+      "total": 51.47185
+    }
+  },
+  "long": {
+    "start_s_utc": 1376,
+    "end_s_utc": 1541.9,
+    "shadow_boundaries_s": [
+      1378,
+      1540
+    ],
+    "fps_boundaries_s": [
+      1379,
+      1540
+    ],
+    "blocks": 20,
+    "updates": 1280,
+    "timed": 1260,
+    "missed": 20,
+    "fps": {
+      "reports": 16,
+      "minimum": 5.9,
+      "median": 7.6,
+      "maximum": 10.9,
+      "at_least_25": 0
+    },
+    "selected_warning_counts": {
+      "shadow": 0,
+      "shader": 0,
+      "gl_invalid": 0,
+      "missing_image": 5,
+      "material_load": 0,
+      "bake_weight": 9,
+      "wgl_render_texture": 0
+    },
+    "receiver": {
+      "active": 29545,
+      "retained": 36431,
+      "promoted": 22067,
+      "under": 0,
+      "extra": 5081272320
+    },
+    "integrity": {
+      "stale": 0,
+      "fallback": 0,
+      "failed": 0
+    },
+    "changes": {
+      "boxes": 53549,
+      "global": 0,
+      "hits": 285886,
+      "repeats": 276834
+    },
+    "fixed_calls": 294649,
+    "calls": {
+      "budget": 7311,
+      "burst": 0,
+      "point_repair": 1415,
+      "before_pose": 285923,
+      "pose": 417803
+    },
+    "fixed": {
+      "point": 41444,
+      "wide": 232965,
+      "narrow": 20240
+    },
+    "before_pose": {
+      "point": 39765,
+      "wide": 226248,
+      "narrow": 19910
+    },
+    "poses": {
+      "point": 55527,
+      "wide": 331019,
+      "narrow": 31257
+    },
+    "causes": {
+      "new": 1164,
+      "lod_up": 45,
+      "add_remove": 4005,
+      "edit": 280976,
+      "mover": 953,
+      "lamp": 6507,
+      "avatar": 0,
+      "resize": 999,
+      "other": 0
+    },
+    "sources": {
+      "unknown": 8670,
+      "partition": 4021,
+      "move": 270500,
+      "geometry": 0,
+      "rebuild": 10407,
+      "mesh": 97,
+      "texture": 1,
+      "shape": 0,
+      "server": 953,
+      "global": 0
+    },
+    "minimum_intersections": {
+      "move_before_pose": 261774,
+      "move_wide_before_pose": 202099,
+      "repeated_move_wide_before_pose": 184284
+    },
+    "percent_of_fixed": {
+      "move": 91.8041,
+      "repeated": 93.9538,
+      "before_pose": 97.0385,
+      "wide": 79.0653,
+      "minimum_move_before_pose": 88.8427,
+      "minimum_move_wide_before_pose": 68.5897,
+      "minimum_repeated_move_wide_before_pose": 62.5436
+    },
+    "mean_per_update": {
+      "fixed": 230.19453,
+      "pose": 326.40859,
+      "boxes": 41.83516,
+      "active": 23.08203,
+      "extra_texels": 3969744.0
+    },
+    "cpu_draw_ms_per_update": {
+      "budget": 0.9121,
+      "burst": 0.0,
+      "point_repair": 0.31704,
+      "before_pose": 55.28629,
+      "pose": 32.39145
+    },
+    "gpu_ms_per_timed_update": {
+      "budget": 0.3727,
+      "burst": 0.0004,
+      "point_repair": 0.13158,
+      "before_pose": 50.56579,
+      "pose": 36.75872,
+      "all_fixed": 51.07048,
+      "total": 87.8292
+    }
+  },
+  "main_floor": {
+    "start_s_utc": 1376,
+    "end_s_utc": 1460,
+    "shadow_boundaries_s": [
+      1378,
+      1456
+    ],
+    "fps_boundaries_s": [
+      1379,
+      1450
+    ],
+    "blocks": 8,
+    "updates": 512,
+    "timed": 504,
+    "missed": 8,
+    "fps": {
+      "reports": 7,
+      "minimum": 5.9,
+      "median": 6.7,
+      "maximum": 7.1,
+      "at_least_25": 0
+    },
+    "selected_warning_counts": {
+      "shadow": 0,
+      "shader": 0,
+      "gl_invalid": 0,
+      "missing_image": 5,
+      "material_load": 0,
+      "bake_weight": 9,
+      "wgl_render_texture": 0
+    },
+    "receiver": {
+      "active": 12409,
+      "retained": 15169,
+      "promoted": 11222,
+      "under": 0,
+      "extra": 2680958976
+    },
+    "integrity": {
+      "stale": 0,
+      "fallback": 0,
+      "failed": 0
+    },
+    "changes": {
+      "boxes": 21784,
+      "global": 0,
+      "hits": 121702,
+      "repeats": 118553
+    },
+    "fixed_calls": 125890,
+    "calls": {
+      "budget": 2583,
+      "burst": 0,
+      "point_repair": 1105,
+      "before_pose": 122202,
+      "pose": 172285
+    },
+    "fixed": {
+      "point": 26529,
+      "wide": 91223,
+      "narrow": 8138
+    },
+    "before_pose": {
+      "point": 25411,
+      "wide": 88757,
+      "narrow": 8034
+    },
+    "poses": {
+      "point": 37069,
+      "wide": 121994,
+      "narrow": 13222
+    },
+    "causes": {
+      "new": 900,
+      "lod_up": 37,
+      "add_remove": 688,
+      "edit": 120009,
+      "mover": 938,
+      "lamp": 2773,
+      "avatar": 0,
+      "resize": 545,
+      "other": 0
+    },
+    "sources": {
+      "unknown": 4218,
+      "partition": 698,
+      "move": 112921,
+      "geometry": 0,
+      "rebuild": 7051,
+      "mesh": 63,
+      "texture": 1,
+      "shape": 0,
+      "server": 938,
+      "global": 0
+    },
+    "minimum_intersections": {
+      "move_before_pose": 109233,
+      "move_wide_before_pose": 75788,
+      "repeated_move_wide_before_pose": 68451
+    },
+    "percent_of_fixed": {
+      "move": 89.6981,
+      "repeated": 94.1719,
+      "before_pose": 97.0705,
+      "wide": 72.4625,
+      "minimum_move_before_pose": 86.7686,
+      "minimum_move_wide_before_pose": 60.2018,
+      "minimum_repeated_move_wide_before_pose": 54.3737
+    },
+    "mean_per_update": {
+      "fixed": 245.87891,
+      "pose": 336.49414,
+      "boxes": 42.54688,
+      "active": 24.23633,
+      "extra_texels": 5236248.0
+    },
+    "cpu_draw_ms_per_update": {
+      "budget": 0.9388,
+      "burst": 0.0,
+      "point_repair": 0.6338,
+      "before_pose": 56.51916,
+      "pose": 45.72227
+    },
+    "gpu_ms_per_timed_update": {
+      "budget": 0.35816,
+      "burst": 0.00042,
+      "point_repair": 0.25434,
+      "before_pose": 48.35156,
+      "pose": 57.12173,
+      "all_fixed": 48.96449,
+      "total": 106.08621
+    }
+  },
+  "terrace": {
+    "start_s_utc": 1468,
+    "end_s_utc": 1541.9,
+    "shadow_boundaries_s": [
+      1470,
+      1540
+    ],
+    "fps_boundaries_s": [
+      1470,
+      1540
+    ],
+    "blocks": 10,
+    "updates": 640,
+    "timed": 630,
+    "missed": 10,
+    "fps": {
+      "reports": 7,
+      "minimum": 8.1,
+      "median": 9.0,
+      "maximum": 10.9,
+      "at_least_25": 0
+    },
+    "selected_warning_counts": {
+      "shadow": 0,
+      "shader": 0,
+      "gl_invalid": 0,
+      "missing_image": 0,
+      "material_load": 0,
+      "bake_weight": 0,
+      "wgl_render_texture": 0
+    },
+    "receiver": {
+      "active": 13947,
+      "retained": 17007,
+      "promoted": 7525,
+      "under": 0,
+      "extra": 1619116032
+    },
+    "integrity": {
+      "stale": 0,
+      "fallback": 0,
+      "failed": 0
+    },
+    "changes": {
+      "boxes": 26437,
+      "global": 0,
+      "hits": 135896,
+      "repeats": 130717
+    },
+    "fixed_calls": 139497,
+    "calls": {
+      "budget": 3933,
+      "burst": 0,
+      "point_repair": 109,
+      "before_pose": 135455,
+      "pose": 205433
+    },
+    "fixed": {
+      "point": 9793,
+      "wide": 119622,
+      "narrow": 10082
+    },
+    "before_pose": {
+      "point": 9433,
+      "wide": 116128,
+      "narrow": 9894
+    },
+    "poses": {
+      "point": 11927,
+      "wide": 178607,
+      "narrow": 14899
+    },
+    "causes": {
+      "new": 96,
+      "lod_up": 8,
+      "add_remove": 3086,
+      "edit": 132802,
+      "mover": 15,
+      "lamp": 3156,
+      "avatar": 0,
+      "resize": 334,
+      "other": 0
+    },
+    "sources": {
+      "unknown": 3586,
+      "partition": 3092,
+      "move": 130283,
+      "geometry": 0,
+      "rebuild": 2521,
+      "mesh": 0,
+      "texture": 0,
+      "shape": 0,
+      "server": 15,
+      "global": 0
+    },
+    "minimum_intersections": {
+      "move_before_pose": 126241,
+      "move_wide_before_pose": 106914,
+      "repeated_move_wide_before_pose": 98134
+    },
+    "percent_of_fixed": {
+      "move": 93.3948,
+      "repeated": 93.706,
+      "before_pose": 97.1024,
+      "wide": 85.7524,
+      "minimum_move_before_pose": 90.4973,
+      "minimum_move_wide_before_pose": 76.6425,
+      "minimum_repeated_move_wide_before_pose": 70.3485
+    },
+    "mean_per_update": {
+      "fixed": 217.96406,
+      "pose": 320.98906,
+      "boxes": 41.30781,
+      "active": 21.79219,
+      "extra_texels": 2529868.8
+    },
+    "cpu_draw_ms_per_update": {
+      "budget": 0.89998,
+      "burst": 0.0,
+      "point_repair": 0.0386,
+      "before_pose": 54.79161,
+      "pose": 23.05283
+    },
+    "gpu_ms_per_timed_update": {
+      "budget": 0.38357,
+      "burst": 0.00039,
+      "point_repair": 0.01773,
+      "before_pose": 53.1916,
+      "pose": 22.172,
+      "all_fixed": 53.59329,
+      "total": 75.76529
+    }
+  },
+  "event_blocks": {
+    "updates_per_block": 64,
+    "columns": [
+      "previous_flush_s_utc",
+      "flush_s_utc",
+      "previous_flush_s_clip",
+      "flush_s_clip",
+      "new",
+      "resize",
+      "stale",
+      "under",
+      "fallback",
+      "failed"
+    ],
+    "short": [
+      [
+        1288,
+        1293,
+        3,
+        8,
+        6,
+        14,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1293,
+        1299,
+        8,
+        14,
+        42,
+        51,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1299,
+        1304,
+        14,
+        19,
+        30,
+        60,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1304,
+        1309,
+        19,
+        24,
+        48,
+        76,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1309,
+        1314,
+        24,
+        29,
+        54,
+        41,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "long": [
+      [
+        1378,
+        1387,
+        2,
+        11,
+        66,
+        53,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1387,
+        1397,
+        11,
+        21,
+        108,
+        50,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1397,
+        1408,
+        21,
+        32,
+        90,
+        68,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1408,
+        1417,
+        32,
+        41,
+        186,
+        101,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1417,
+        1427,
+        41,
+        51,
+        102,
+        55,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1427,
+        1437,
+        51,
+        61,
+        102,
+        90,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1437,
+        1446,
+        61,
+        70,
+        84,
+        50,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1446,
+        1456,
+        70,
+        80,
+        162,
+        78,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1456,
+        1464,
+        80,
+        88,
+        144,
+        77,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1464,
+        1470,
+        88,
+        94,
+        24,
+        43,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1470,
+        1476,
+        94,
+        100,
+        18,
+        88,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1476,
+        1482,
+        100,
+        106,
+        12,
+        62,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1482,
+        1490,
+        106,
+        114,
+        0,
+        18,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1490,
+        1497,
+        114,
+        121,
+        0,
+        21,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1497,
+        1505,
+        121,
+        129,
+        24,
+        49,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1505,
+        1513,
+        129,
+        137,
+        30,
+        49,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1513,
+        1520,
+        137,
+        144,
+        0,
+        17,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1520,
+        1527,
+        144,
+        151,
+        6,
+        13,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1527,
+        1533,
+        151,
+        157,
+        6,
+        7,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1533,
+        1540,
+        157,
+        164,
+        0,
+        10,
+        0,
+        0,
+        0,
+        0
+      ]
+    ]
+  },
+  "previous_tracy": {
+    "matched": 471,
+    "mean_fixed_calls": 208.7983,
+    "mean_fixed_gpu_ms": 54.4716,
+    "mandatory_gpu_lower_bound_ms": 50.0712
+  },
+  "limits": [
+    "Direct receiver process name and startup policy from the log. The log does not attest the executable hash. Full includes arrival and loading. Settled excludes the first minute after the last completed arrival and the final quit interval.",
+    "Times are UTC seconds from midnight. MP4 windows use supplied metadata. Accept only complete reporting intervals, allowing a full second of rounding at the end. Boundaries are log flush times. GPU results use timed updates only. No individual update or video frame can be identified.",
+    "FPS is the viewer count divided by ten, even on delayed reports. No movement flag. Warning counts cover selected messages only. The log cannot tie assets to specific surfaces.",
+    "First pending source is retained until the fixed draw. Move denotes a previous-extent notification from markMoved, without proof of a transform change. Repeats refer to the same tile in consecutive viewer frames. The minimum intersections use a separate complement bound in every block.",
+    "Active and retained count faces over updates. Promoted counts retained faces above ordinary width. Under measures active misses of assigned targets. The log lacks actual widths and an independent image comparison.",
+    "GPU intervals include submission gaps, copies and setup. CPU values sum measured draw costs. The previous Tracy intervals only enclosed renderShadow and have different profiling overhead. The sessions, routes and loads differ. No paired speedup or GPU cost by source can be inferred.",
+    "Main floor covers 0 to 84 seconds of the long clip. Terrace covers 92 to 165.9 seconds. Both omit the doorway and any straddling reports. Event rows use previous and current flush timestamps in UTC seconds and seconds relative to each clip. New and resize are recorded fixed draw causes. A pending cause can take precedence over a simultaneous resize."
+  ]
+}

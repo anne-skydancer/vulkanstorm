@@ -557,6 +557,50 @@ For the sloping edge, compare receivers 0.02 mm apart at the same screen coordin
 
 **Publication experiment.** Require the whole projection at one common resolution with current light, fixed-scene, dynamic-pose and material revisions. Publish a complete lower level if available, otherwise request missing work before lighting. The [offline replay](evidence/venue-publication.json) tests every subset of representative projection masks and injects stale revisions. Of 590,292 lamp submissions, 54,087 would require work under this rule. Matching each lamp's finest submitted width requires 52,948 missing faces plus 70,696 redraws at higher resolution. Peak demand is 43,315,200 texels per layer before packing losses, additional layers, unseen lamps and concurrent versions. The uniform 64-wide root alternative peaks at 5,201,920 texels. This models requests. Only a fresh draw can supply the missing depth and transmission. The live viewer's lamp publication policy remains unchanged.
 
+### Point-light detail and resizing
+
+**Visible steps recur over sustained sequences.** In the 09:26:21 recording, examine the lower arc beneath the wooden table over all 510 frames from 03:04 to 03:21 exclusive. A 210-column strip passes contrast and coverage checks in 211 frames across eight windows. The other 299 remain unclassified. Recentring on a comparable horizontal shadow chord in three passes gives the following results. Each value is the median RMS vertical departure from a cubic in screen pixels. A 5 × 5 mean suppresses fine parquet texture before thresholding at Y ≤ 24.
+
+| Time in clip | Frames | Chord width | Arc residual | Excluding near repeats |
+|---|---:|---:|---:|---:|
+| 03:05.933–03:07.033 | 34 | 477.5 px | 3.96 px | 3.98 px |
+| 03:09.167–03:10.133 | 30 | 491 px | 3.21 px | 3.21 px |
+| 03:13.567–03:14.533 | 30 | 496 px | 1.94 px | 1.94 px |
+
+The ordering survives Y cuts of 23 and 25 and a 7 × 7 mean. These measurements use a different detector from the earlier pair. Other independent sequences include an oblique dark arc across parquet in the 10:48:30 clip (83 frames starting at 02:13.600) and the wardrobe edge in the 15:25:59 clip. At 04:25.767 in the latter, the largest positive vertical step across adjacent columns changes from 7–13 pixels over 65 frames to 3–4 over 26. The finer steps persist over 32 frames on return. The adjoining floor contour changes at the same instant. Viewpoint, materials, texture, changing highlights, repeated frames and encoding limit this evidence. No video identifies the contributing light, its type, or a particular map update.
+
+**Point lights only.** The [three-walk survey](evidence/point-density.json) covers 12,800 displays and 1,015,730 submitted point faces. On 6,309 displays at least one point light had all six faces at 64 × 64. Each has a 16-texel guard per side, leaving 32 × 32 inside. At 4 m axial distance a texel spans 25 cm on a face-parallel receiver. In the last walk one light stayed at this level for 426 consecutive displays spanning 70.83 seconds. Across 169,603 lamp submissions, 34,671 were uniformly at the minimum, 46,612 were complete with mixed sizes including the minimum, and 719 were partial. Counts describe availability, independent of how much light reached the screen.
+
+**A resize can introduce false shadows.** The recorded viewer could expand old point depth with two nearest copies in `blitTile`, then mark the tile `lowres`. A 64 → 256 change expands the 32-wide interior to 224. One depth then represents a 7 × 7 block, but each lookup uses the destination ray spacing and the depth bias for that spacing. On a slope, a repeated depth can put the receiver behind its own surface. The walks have 1,561 consecutive face changes from 64 to 128 and 257 from 64 to 256. The trace lacks the actual producer grid and whether the copy survived until lighting. Complete scheduling redraws affected dynamic bases before publishing the pose. These transitions alone cannot count visible failures.
+
+The [controlled replay](proof/point_quality.py) uses three recorded cameras, 36 in-range point-light observations and all recovered visible floor positions within reach at 1024 × 640. Each of **5,221,386** lamp and floor pixel pairs has an independent [double-precision ray](proof/point_rays.cpp) through the same two-sided solid geometry. The OpenGL 4.6 run uses the [Slang room rasterizer](proof/room.slang) and the viewer cube filter with its normal offset on a planar surface. Every face is present at the same width. Each GL depth expansion matched integer replication at every texel.
+
+| Lookup | Disagreement with centre ray | Within the edge band | False dark on unobstructed plane |
+|---|---:|---:|---:|
+| Fresh 64 | 6.48% | 42.18% | 49,649 |
+| 64 stretched to 128 | 10.86% | 43.55% | 401,558 |
+| 64 stretched to 256 | 17.28% | 44.48% | 962,839 |
+| Fresh 128 | 3.00% | 31.85% | 22,804 |
+| Fresh 256 | 1.36% | 19.59% | 1,076 |
+| Fresh 512 | 0.88% | 13.57% | 0 |
+| Fresh 1024 | 0.50% | 7.87% | 0 |
+
+Visibility below 0.5 counts as blocked. The edge band includes 321,565 pairs within three four-neighbour steps of either side of a true occlusion boundary. The last column replaces all scene depth with an analytic infinite floor for the same rays. All should be lit. Relocating the 64 tile unchanged, preserving its sampling grid and guard in each larger allocation, reproduced every original visibility value with both filters. It preserves the original quality until a real replacement exists.
+
+The [experimental Slang lookup](proof/point_plane.slang) tests the receiver plane at each of four actual texel rays. With 1 mm normal bias it kept every unobstructed sample lit at all five sizes. At 64 it still disagreed on 42.64% of edge pairs. At 256 this fell to 17.07%, at 512 to 8.53% and at 1024 to 4.20%. The test changes filtering, bias and softness together. It evaluates hard shadow placement and supplies no general soft-shadow replacement. [Detailed measurements](evidence/point-quality.json) include both directions of error, a second absolute threshold and each camera separately.
+
+Use the [native grid rule](05-point-shadows.md#filtering-and-visual-stability) and refine visible contours before choosing a fixed minimum. The experiment excludes unrecovered objects, avatar groups, cutouts, transmission, screen contact shadows and final material lighting. The fixed aspect and height-based floor mask are replay choices. No video is time-aligned to these packets. The [subsequent pre-M3 quality work](09-point-quality.md) changes point-face publication in the viewer and evaluates the new filters and caster approximations independently.
+
+On the original host, run the following from the repository root. The private masks can be generated with `--private <output-folder>`. Omit `--verify` to run the GL controls without requiring identical device and compiler hashes.
+
+```powershell
+$proof = 'experiments/llrender/proof'
+$obs = 'reports/llrender/observations'
+$env:TEMP = $env:TMP = (Resolve-Path '.fixture-tmp/m01').Path
+python -B "$proof/point_density.py" "$obs/20261218-183044-room" "$obs/20261218-185241-pose" "$obs/20261218-190745-complete"
+python -B "$proof/point_quality.py" "$obs/20261218-183044-room" --verify
+```
+
 ### Qualification and local use
 
 The [native fixture](proof/extract_test.cpp) and [cross-language tests](proof/extract_test.py) exercise ten samples at 1, 2, 4 and 8 jobs. They cover unstable input ordering, ordered UI, alpha and joint edits, light changes, off-camera motion, hidden and deleted objects, slot reuse, stale tickets, gaps, rebase, missing bounds and malformed packets. Both recorded viewer starts independently reproduced five identical packet hashes, with 16 widget submissions in the first sample and 73 in each later sample. These startup packets contain no world objects.

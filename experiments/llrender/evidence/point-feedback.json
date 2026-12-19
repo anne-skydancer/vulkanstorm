@@ -1,0 +1,51 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "shader_sha256": "2e3f08a84dd3b61e17f35dd625ba52e9ac6d6cc98357212f65cdf7ff368da98d",
+  "slots": 3,
+  "checked_batches": 45,
+  "backpressure_skips": 15,
+  "measured_batches": 36,
+  "samples": [
+    {
+      "tick": 12,
+      "lamps": 10,
+      "votes": 1197460,
+      "pages": 165,
+      "bins_sha256": "78127815457a105020ae56c8d58f7a778fd011b7bf2cb7a850de6f37f44feea2"
+    },
+    {
+      "tick": 14,
+      "lamps": 12,
+      "votes": 2547869,
+      "pages": 371,
+      "bins_sha256": "a16d948d5c00d630898ddb89a31d9e995b70d9454790f1dbd345d357c96ed849"
+    },
+    {
+      "tick": 16,
+      "lamps": 14,
+      "votes": 1536664,
+      "pages": 464,
+      "bins_sha256": "a2d7a5238b005a7291fa99b27886999595474e8e4774742aa4539822fbe7a8d4"
+    }
+  ],
+  "median_p95": {
+    "issue_cpu_ms": [
+      0.02925,
+      0.046575
+    ],
+    "ready_read_cpu_ms": [
+      0.0408,
+      0.2369
+    ],
+    "batch_gpu_ms": [
+      0.02768,
+      0.03912
+    ],
+    "points_per_light_gpu_ms": [
+      0.701376,
+      1.036392
+    ]
+  }
+}

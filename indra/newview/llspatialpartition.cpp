@@ -982,7 +982,7 @@ LLSpatialGroup *LLSpatialPartition::put(LLDrawable *drawablep, bool was_visible)
 
     // <Vulkanstorm> the projector shadow pool: the drawable is in the octree with its new extents (a real insertion: the octree's
     // own rebalancing goes through handleInsertion/handleRemoval and is not a change of the scene)
-    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove);
+    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove, LLShadowDirtyFeed::Source::Partition);
     // </Vulkanstorm>
 
     return group;
@@ -991,7 +991,7 @@ LLSpatialGroup *LLSpatialPartition::put(LLDrawable *drawablep, bool was_visible)
 bool LLSpatialPartition::remove(LLDrawable *drawablep, LLSpatialGroup *curp)
 {
     LL_PROFILE_ZONE_SCOPED;
-    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove); // <Vulkanstorm/> the projector shadow pool: the extents it leaves
+    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::AddRemove, LLShadowDirtyFeed::Source::Partition); // <Vulkanstorm/> the projector shadow pool: the extents it leaves
     if (!curp->removeObject(drawablep))
     {
         OCT_ERRS << "Failed to remove drawable from octree!" << LL_ENDL;
@@ -1038,7 +1038,7 @@ void LLSpatialPartition::move(LLDrawable *drawablep, LLSpatialGroup *curp, bool 
     {
         // Already updated, don't need to do anything
         assert_octree_valid(mOctree);
-        LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit); // <Vulkanstorm/> the projector shadow pool: where it ended up
+        LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit, LLShadowDirtyFeed::Source::Partition); // <Vulkanstorm/> the projector shadow pool: where it ended up
         return;
     }
 

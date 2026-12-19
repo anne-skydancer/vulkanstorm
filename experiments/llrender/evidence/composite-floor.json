@@ -1,0 +1,215 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "reads": 4,
+  "records": [
+    {
+      "tick": 12,
+      "source": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "pairs": 1187373,
+      "lamps": 10,
+      "contributing": 3,
+      "triangles": {
+        "full": 497695,
+        "body": 3720,
+        "composite": 8017,
+        "preserved": 297565
+      },
+      "scores": {
+        "full": {
+          "blocked": 17751,
+          "difference_sum": 0.0,
+          "large": 0,
+          "contribution": 17757.272188067436,
+          "intersection": 17751,
+          "union": 17751,
+          "iou_pct": 100.0
+        },
+        "body": {
+          "blocked": 17711,
+          "difference_sum": 1397.9570872187614,
+          "large": 170,
+          "contribution": 17701.50328952074,
+          "intersection": 17049,
+          "union": 18413,
+          "iou_pct": 92.592
+        },
+        "composite": {
+          "blocked": 18105,
+          "difference_sum": 1009.6982065439224,
+          "large": 0,
+          "contribution": 18102.016669273376,
+          "intersection": 17439,
+          "union": 18417,
+          "iou_pct": 94.69
+        },
+        "preserved": {
+          "blocked": 18192,
+          "difference_sum": 933.608319580555,
+          "large": 0,
+          "contribution": 18199.984361112118,
+          "intersection": 17515,
+          "union": 18428,
+          "iou_pct": 95.046
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "source": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "pairs": 2520004,
+      "lamps": 12,
+      "contributing": 9,
+      "triangles": {
+        "full": 521774,
+        "body": 3720,
+        "composite": 8016,
+        "preserved": 297555
+      },
+      "scores": {
+        "full": {
+          "blocked": 55528,
+          "difference_sum": 0.0,
+          "large": 0,
+          "contribution": 55729.379378437996,
+          "intersection": 55528,
+          "union": 55528,
+          "iou_pct": 100.0
+        },
+        "body": {
+          "blocked": 50522,
+          "difference_sum": 7354.224362075329,
+          "large": 2496,
+          "contribution": 50496.956514656544,
+          "intersection": 49410,
+          "union": 56640,
+          "iou_pct": 87.235
+        },
+        "composite": {
+          "blocked": 54288,
+          "difference_sum": 3598.5730318427086,
+          "large": 36,
+          "contribution": 54295.26012438536,
+          "intersection": 53157,
+          "union": 56659,
+          "iou_pct": 93.819
+        },
+        "preserved": {
+          "blocked": 54923,
+          "difference_sum": 2940.8035113811493,
+          "large": 32,
+          "contribution": 54985.296890735626,
+          "intersection": 53779,
+          "union": 56672,
+          "iou_pct": 94.895
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "source": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "pairs": 1514009,
+      "lamps": 14,
+      "contributing": 6,
+      "triangles": {
+        "full": 521774,
+        "body": 3720,
+        "composite": 8016,
+        "preserved": 297555
+      },
+      "scores": {
+        "full": {
+          "blocked": 33432,
+          "difference_sum": 0.0,
+          "large": 0,
+          "contribution": 33407.75164091587,
+          "intersection": 33432,
+          "union": 33432,
+          "iou_pct": 100.0
+        },
+        "body": {
+          "blocked": 30659,
+          "difference_sum": 4450.005487322807,
+          "large": 1658,
+          "contribution": 30605.05602824688,
+          "intersection": 29867,
+          "union": 34224,
+          "iou_pct": 87.269
+        },
+        "composite": {
+          "blocked": 32489,
+          "difference_sum": 2670.9293040037155,
+          "large": 307,
+          "contribution": 32407.456605911255,
+          "intersection": 31686,
+          "union": 34235,
+          "iou_pct": 92.554
+        },
+        "preserved": {
+          "blocked": 32898,
+          "difference_sum": 2272.30011177063,
+          "large": 278,
+          "contribution": 32819.23516893387,
+          "intersection": 32095,
+          "union": 34235,
+          "iou_pct": 93.749
+        }
+      }
+    }
+  ],
+  "summary": {
+    "full": {
+      "blocked": 106711,
+      "difference_sum": 0.0,
+      "large": 0,
+      "contribution": 106894.4032074213,
+      "intersection": 106711,
+      "union": 106711,
+      "iou_pct": 100.0
+    },
+    "body": {
+      "blocked": 98892,
+      "difference_sum": 13202.186936616898,
+      "large": 4324,
+      "contribution": 98803.51583242416,
+      "intersection": 96326,
+      "union": 109277,
+      "iou_pct": 88.148
+    },
+    "composite": {
+      "blocked": 104882,
+      "difference_sum": 7279.2005423903465,
+      "large": 343,
+      "contribution": 104804.73339956999,
+      "intersection": 102282,
+      "union": 109311,
+      "iou_pct": 93.57
+    },
+    "preserved": {
+      "blocked": 106013,
+      "difference_sum": 6146.711942732334,
+      "large": 310,
+      "contribution": 106004.51642078161,
+      "intersection": 103389,
+      "union": 109335,
+      "iou_pct": 94.562
+    }
+  },
+  "glsl_sha256": {
+    "cast": "b693a8b1dc2ae7a53ccaac6431aab7b73da30989590cf1b1e815188f0b958b34",
+    "storeFixed": "4cb75cbe1f076e1d8c00da0f7dc0626ac6e74914287d0fbbfd5fb5fe969e5d5f",
+    "combinePose": "76acb8287cd34bf658dbec92fb2942736210745403c9fdd3d35b47d173a43dde",
+    "fourReads": "21efd2567389e6543e8cfd9e19d9fb9e2e918c944e183233df53d917cf64b66c"
+  },
+  "scope": [
+    "One captured moving subject added to the recovered stationary room in the same coordinate system.",
+    "Each recorded lamp builds one fixed mask, shared across the four variants within its recording.",
+    "All nonzero base alpha is opaque. Preserved keeps non-solid geometry intact. No texture transparency simulation.",
+    "Compare additional occlusion beyond the stationary shadow. IoU threshold is a loss of more than half of incident light.",
+    "Every filtered composite sample must match a monolithic fresh depth pass."
+  ]
+}

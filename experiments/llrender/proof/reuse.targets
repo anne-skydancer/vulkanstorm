@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Identical viewer class layout. The shadow pool is a private allocation.
+       Relink against the matching llrender revision tracker. -->
+  <Import Project="$(MSBuildThisFileDirectory)virtual.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <TargetName>vulkanstorm-reuse</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Link>
+      <ProgramDataBaseFile>$(OutDir)$(TargetName).pdb</ProgramDataBaseFile>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

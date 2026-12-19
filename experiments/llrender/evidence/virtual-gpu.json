@@ -1,0 +1,359 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "limits": {
+    "texture": 32768,
+    "sparse": 32768,
+    "framebuffer_width": 32768,
+    "framebuffer_height": 32768
+  },
+  "side": 32768,
+  "mip_levels": 1,
+  "sparse_texture2_residency_checks": true,
+  "depth": {
+    "index": 0,
+    "xyz": [
+      128,
+      128,
+      1
+    ],
+    "per_block": 289
+  },
+  "rgba16": {
+    "index": 0,
+    "xyz": [
+      128,
+      64,
+      1
+    ],
+    "per_block": 578
+  },
+  "tile": 544,
+  "interior": 512,
+  "guard": 16,
+  "block": 2176,
+  "peak_payload_bytes": 227278848,
+  "diagonal_origins_and_commit": [
+    [
+      0,
+      true
+    ],
+    [
+      30592,
+      true
+    ],
+    [
+      30592,
+      false
+    ],
+    [
+      30592,
+      true
+    ],
+    [
+      30592,
+      false
+    ],
+    [
+      0,
+      false
+    ]
+  ],
+  "fragment_sha256": "7355103c16b1c751e251f2798674e0fb7d020a71a15d97aec9f7a053c0ffb7a9",
+  "raw_texel_pairs_checked": 66289664,
+  "raw_mismatches": 0,
+  "occluder_changed_depth_texels": 7168,
+  "residency_lattice": [
+    128,
+    64
+  ],
+  "lookup_xy_in_tile": [
+    [
+      0,
+      272
+    ],
+    [
+      4,
+      272
+    ],
+    [
+      16,
+      272
+    ],
+    [
+      271,
+      272
+    ],
+    [
+      271.75,
+      272
+    ],
+    [
+      272,
+      272
+    ],
+    [
+      272.25,
+      272
+    ],
+    [
+      273,
+      272
+    ],
+    [
+      528,
+      272
+    ],
+    [
+      540,
+      272
+    ],
+    [
+      544,
+      272
+    ],
+    [
+      4,
+      0
+    ],
+    [
+      4,
+      4
+    ],
+    [
+      4,
+      540
+    ],
+    [
+      4,
+      544
+    ],
+    [
+      540,
+      0
+    ],
+    [
+      540,
+      4
+    ],
+    [
+      540,
+      540
+    ],
+    [
+      540,
+      544
+    ],
+    [
+      239.75,
+      272
+    ],
+    [
+      240,
+      272
+    ],
+    [
+      240.25,
+      272
+    ],
+    [
+      303.75,
+      272
+    ],
+    [
+      304,
+      272
+    ],
+    [
+      304.25,
+      272
+    ]
+  ],
+  "filtered_samples": 5600,
+  "results": [
+    {
+      "stage": "initial",
+      "layer": "fixed",
+      "origin": 0,
+      "max_error": 3.973642984100856e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "initial",
+      "layer": "live",
+      "origin": 0,
+      "max_error": 3.973642984100856e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "initial",
+      "layer": "fixed",
+      "origin": 30592,
+      "max_error": 7.947285973752827e-08,
+      "step": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "stage": "initial",
+      "layer": "live",
+      "origin": 30592,
+      "max_error": 7.947285973752827e-08,
+      "step": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "stage": "avatar",
+      "layer": "fixed",
+      "origin": 30592,
+      "max_error": 7.947285973752827e-08,
+      "step": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "stage": "avatar",
+      "layer": "live",
+      "origin": 30592,
+      "max_error": 7.947285973752827e-08,
+      "step": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "stage": "restored",
+      "layer": "fixed",
+      "origin": 30592,
+      "max_error": 7.947285973752827e-08,
+      "step": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "stage": "restored",
+      "layer": "live",
+      "origin": 30592,
+      "max_error": 7.947285973752827e-08,
+      "step": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    },
+    {
+      "stage": "neighbour released",
+      "layer": "fixed",
+      "origin": 0,
+      "max_error": 3.973642984100856e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "neighbour released",
+      "layer": "live",
+      "origin": 0,
+      "max_error": 3.973642984100856e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "republished",
+      "layer": "fixed",
+      "origin": 30592,
+      "max_error": 5.960464477539063e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "republished",
+      "layer": "live",
+      "origin": 30592,
+      "max_error": 5.960464477539063e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "neighbour republished",
+      "layer": "fixed",
+      "origin": 0,
+      "max_error": 3.973642984100856e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    },
+    {
+      "stage": "neighbour republished",
+      "layer": "live",
+      "origin": 0,
+      "max_error": 3.973642984100856e-08,
+      "step": [
+        1.0,
+        0.75,
+        0.5,
+        0.25,
+        0.0
+      ]
+    }
+  ],
+  "limits_of_proof": "Synthetic scissored depth and tint steps and one live raster occluder. Tests the viewer gather and transmission primitives, excluding full PCSS, scene scheduling and timings."
+}

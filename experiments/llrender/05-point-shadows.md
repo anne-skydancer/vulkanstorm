@@ -4,6 +4,8 @@
 
 [Design index](README.md) · [Next, migration](06-migration.md)
 
+The [native point-page experiment](09-point-quality.md) tests a bounded two-level version of this design. It uses fragment feedback and CPU prioritization on OpenGL, with a shared sampling level for every participating face at a seam. The first viewer integration prevents publication of resized depth at an invented sampling density. The new page filter and animation trials run offscreen.
+
 VSM here means **virtual shadow maps**. The design pages ordinary depth maps and compares depths directly. It needs no variance moments, sparse-texture extension, hardware ray tracing or bindless textures. Six independently addressable projections cover the sphere. The reference mode preserves Firestorm point lighting. Enabling this extension adds one named image change, occlusion of an eligible point light's direct contribution by eligible geometry.
 
 The general technique of receiver-driven pages, caching and six faces for a point source is described in [Epic's public VSM overview](https://dev.epicgames.com/documentation/unreal-engine/virtual-shadow-maps-in-unreal-engine?application_version=5.9). The policy, dimensions, tests and implementation here are independent choices for this viewer.
@@ -165,6 +167,13 @@ The [Slang caster](proof/shade.slang) draws a two-sided, open cylinder around a 
 The [geometric check](proof/shade.py) intersects the ideal circular cylinder independently at each texel centre. The GPU draws a 512-sided approximation into six complete 128 × 128 faces, 24 independently projected 64 × 64 fine pages and six 64 × 64 roots. Require bitwise agreement between the dense and reassembled fine faces. Compare each resolution to the ideal cylinder within one stored RGBA16 code per channel, including axial depth. In this fixture the light sits at the centre, so each ray has at most one forward exit. Overlapping folds, an offset bulb, animated geometry and layer collisions require further cases.
 
 ## Filtering and visual stability
+
+**Keep the depth grid valid through a resize.** The [point-light replay](08-observations.md#point-light-detail-and-resizing) found false bands even on a plane without blockers. The page table must describe where the stored samples were drawn. Track the requested level, allocated rectangle and published sampling level independently. A larger allocation alone changes neither the texel centres nor the available detail.
+
+1. Keep the current coherent version while the replacement is being built, subject to all light, caster, material and pose revisions. If the light or a caster invalidates the old projection, schedule the rebuild or use a valid complete ancestor. Never use an expired version to hide the change.
+2. Relocation may copy the native footprint exactly, including its guard. Keep the source grid for projection, bias, receiver comparison and filter radii. Do this for every component of the version, including depth, dynamic overlays and transmission. If shrinking cannot hold the footprint, use an existing coarser version or draw one.
+3. Publish new detail only when the replacement and the neighbours required by the filter are ready. Keep the old storage until its final readers retire. A resized nearest copy cannot be published as a new level.
+4. Measure demand from the visible receiver footprint in light space. Prioritize visible contours for refinement. A complete low-resolution fallback can still erase a thin shadow. Check the lit floor, occluded floor, thin structures and both sides of a face edge at fixed and changing levels. Track the actual producer grid with each lookup to distinguish under-sampling from a deferred redraw.
 
 **Treat adjacent face resolution as part of the visibility contract.** The [projector experiment](evidence/projector-edge.json) measures a jump across a cube edge even with populated guards. At 4 m the 1024 and 512 faces have 992 and 480 interior texels. Their 1.4 texel minimum radii cover about 11.3 and 23.3 mm respectively. The same ray can switch filter width and bias at a face boundary. A point light has the same adjacency problem on all twelve edges and at all eight corners.
 

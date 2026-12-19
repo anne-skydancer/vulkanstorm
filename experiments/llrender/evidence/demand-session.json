@@ -1,0 +1,309 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "qualified": false,
+  "trace_sha256": "bf3532d7e654c1d9aaa7f9d04ef51beac789d1de0b877da4f6c4eea1cda062d8",
+  "binary_sha256": "6600a5e7a675500c7f99cb683caf3110a64a37d22f5e1106d42aee4a08e93d90",
+  "capture_utc": "2026-12-19T05:37:17Z",
+  "trace_seconds": 65.1,
+  "trace_marks": 261,
+  "join": {
+    "displays": 256,
+    "gpu_frames": 256,
+    "accepted": 255,
+    "rejected": {
+      "incomplete_frame": 1
+    },
+    "outside_unpaired_local": 0,
+    "separate_prepare_scopes": 0
+  },
+  "ftm": {
+    "mean": 252.21407,
+    "p50": 241.21484,
+    "p95": 349.81936,
+    "total": 64314.58768,
+    "frames": 255,
+    "fps": 3.9648858606500426,
+    "over_budget": 255,
+    "over_300": 28,
+    "worst": 451.879995,
+    "best": 183.095694
+  },
+  "observed": {
+    "displays": 255,
+    "with_poses": 0,
+    "with_separate_prepare": 0,
+    "calls": {
+      "pose": 0,
+      "ground": 0,
+      "dynamic": 131091,
+      "fixed": 32152,
+      "other": 951
+    },
+    "cpu_ms": {
+      "display": {
+        "mean": 239.02718,
+        "p50": 229.05608,
+        "p95": 335.53447,
+        "total": 60951.93159
+      },
+      "prep": {
+        "mean": 0.08814,
+        "p50": 0.07995,
+        "p95": 0.12146,
+        "total": 22.47597
+      },
+      "pose": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "total": 0.0
+      },
+      "prep_outside_pose": {
+        "mean": 0.08814,
+        "p50": 0.07995,
+        "p95": 0.12146,
+        "total": 22.47597
+      }
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 252.4538,
+        "p50": 240.03392,
+        "p95": 347.40063,
+        "total": 64375.71821
+      },
+      "ground": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "total": 0.0
+      },
+      "dynamic": {
+        "mean": 93.01529,
+        "p50": 93.16768,
+        "p95": 107.85878,
+        "total": 23718.90013
+      },
+      "fixed": {
+        "mean": 63.35387,
+        "p50": 56.43978,
+        "p95": 73.70954,
+        "total": 16155.23648
+      },
+      "other": {
+        "mean": 23.23185,
+        "p50": 23.01603,
+        "p95": 35.93676,
+        "total": 5924.12083
+      }
+    }
+  },
+  "nested_gpu_ms": {
+    "other": {
+      "all": 23.23185,
+      "shadow simple nonrigged": 9.37928,
+      "shadow simple rigged": 4.54788,
+      "shadow alpha": 8.76742,
+      "shadow alpha blend nonrigged": 5.65007,
+      "shadow alpha blend rigged": 0.00126,
+      "shadow alpha material nonrigged": 0.47554,
+      "shadow alpha material rigged": 1.64111,
+      "shadow alpha masked nonrigged": 0.83078,
+      "shadow alpha masked rigged": 0.00266
+    },
+    "fixed": {
+      "all": 63.35387,
+      "shadow simple nonrigged": 44.16418,
+      "shadow simple rigged": 0.11591,
+      "shadow alpha": 17.68786,
+      "shadow alpha blend nonrigged": 9.31979,
+      "shadow alpha blend rigged": 0.02163,
+      "shadow alpha material nonrigged": 6.84763,
+      "shadow alpha material rigged": 0.02244,
+      "shadow alpha masked nonrigged": 0.7626,
+      "shadow alpha masked rigged": 0.04336
+    },
+    "dynamic": {
+      "all": 93.01529,
+      "shadow simple nonrigged": 1.48553,
+      "shadow simple rigged": 66.14003,
+      "shadow alpha": 20.72971,
+      "shadow alpha blend nonrigged": 0.68083,
+      "shadow alpha blend rigged": 0.22403,
+      "shadow alpha material nonrigged": 0.23267,
+      "shadow alpha material rigged": 15.05038,
+      "shadow alpha masked nonrigged": 0.71208,
+      "shadow alpha masked rigged": 0.45927
+    }
+  },
+  "mean_outside_local_renderShadow_ms": 96.08464,
+  "counters": {
+    "scope": "Separate log windows. No joining aggregate counts to Tracy frames or splitting GPU milliseconds by lamp type. Delayed shader samples may cross block boundaries.",
+    "detailed": {
+      "frames": 192,
+      "poses": {
+        "point": 43482,
+        "wide": 50407,
+        "narrow": 5358
+      },
+      "fixed": {
+        "point": 8351,
+        "wide": 15067,
+        "narrow": 604
+      },
+      "integrity_failures": 0,
+      "timed": 189
+    },
+    "detail_filter": {
+      "frames": 192,
+      "faces": 65595,
+      "beams": 17113,
+      "rangeBlocks": 13493263,
+      "beamBlocks": 5145356,
+      "joins": 20276,
+      "duplicateTriangles": 0
+    },
+    "fixed_guard": {
+      "frames": 192,
+      "ordinary": 140,
+      "ordinaryStable": 0,
+      "largeStable": 0,
+      "capacity": 0,
+      "rejected": 627,
+      "owner": 0,
+      "membership": 0,
+      "rigid": 12,
+      "special": 581,
+      "geometry": 0,
+      "material": 34,
+      "stream": 0,
+      "size": 0
+    },
+    "ground": {
+      "frames": 192,
+      "planes": 0,
+      "posed": 0,
+      "incomplete": 0,
+      "ownPosed": 0,
+      "ownIncomplete": 0,
+      "ownLights": 0,
+      "lamps": 0,
+      "cubeMiss": 0,
+      "published": 0,
+      "unsupported": 0,
+      "missing": 0,
+      "heightMiss": 0,
+      "noCaster": 0,
+      "pointDraws": 0,
+      "noCube": 0,
+      "volumeMiss": 0,
+      "tileMiss": 0,
+      "poseMiss": 0,
+      "layerMiss": 0,
+      "pendingCaster": 0,
+      "pendingEmpty": 0,
+      "candidates": 0,
+      "requested": 0,
+      "not_requested": 0,
+      "box": 0,
+      "fullscreen": 0,
+      "ownerMiss": 0,
+      "supportMiss": 192,
+      "censusMiss": 0,
+      "uploadMiss": 0,
+      "deferred": 0,
+      "ownDeferred": 0,
+      "frameMs": 49149.399999999994,
+      "guards": 0,
+      "other": 0,
+      "uncertain": 0,
+      "clear": 0,
+      "covered": 0,
+      "batches": 0,
+      "triangles": 0,
+      "unknown": 0,
+      "poseCpuMs": 0.0,
+      "submitCpuMs": 0.0
+    }
+  },
+  "cost": {
+    "frames": 192,
+    "input_per_update": 305779259.9635417,
+    "retained_per_update": 123197329.19791667,
+    "skipped_pct": 59.71037106551779,
+    "fixed": 24022,
+    "move_first": 21315,
+    "repeated": 19901,
+    "before_pose": 23249,
+    "repeated_move_base_lower_bound": 16421,
+    "movement_pct": 88.73116310049122,
+    "all_stages_ms": {
+      "budget": 2.54457,
+      "burst": 0.00032,
+      "point_repair": 0.01521,
+      "before_pose": 63.83746,
+      "pose": 97.91899
+    }
+  },
+  "stationary": 3277,
+  "prior_blocks_utc": {
+    "05:36:28": {
+      "shadow_block_utc": "05:36:27",
+      "frames": 64,
+      "ms": 433.6875,
+      "fps": 2.3058077532785703,
+      "ground": {
+        "planes": 44,
+        "supportMiss": 20,
+        "pointDraws": 4092,
+        "pendingEmpty": 3976,
+        "requested": 447,
+        "candidates": 3212,
+        "published": 114,
+        "poseCpuMs": 1082.96
+      },
+      "submitted_rigged_per_update": 248660849.515625,
+      "timed": 63,
+      "gpu_ms_per_timed_update": {
+        "budget": 2.32629,
+        "burst": 0.02546,
+        "point_repair": 0.10387,
+        "before_pose": 66.80822,
+        "pose": 153.26492
+      }
+    },
+    "05:36:48": {
+      "shadow_block_utc": "05:36:48",
+      "frames": 64,
+      "ms": 320.61875,
+      "fps": 3.1189691806857835,
+      "ground": {
+        "planes": 0,
+        "supportMiss": 64,
+        "pointDraws": 0,
+        "pendingEmpty": 0,
+        "requested": 0,
+        "candidates": 0,
+        "published": 0,
+        "poseCpuMs": 0.0
+      },
+      "submitted_rigged_per_update": 182502956.859375,
+      "timed": 63,
+      "gpu_ms_per_timed_update": {
+        "budget": 2.52824,
+        "burst": 0.00056,
+        "point_repair": 0.00062,
+        "before_pose": 70.29582,
+        "pose": 145.00809
+      }
+    }
+  },
+  "limits": [
+    "Shadow simple, then shadow alpha. Child alpha costs overlap their parent. Second loop iteration is rigged.",
+    "GPU timestamps include submission gaps. The remaining interval is descriptive, not predicted frame time.",
+    "Three complete 64-update blocks within the trace. Movement denotes first dirty source.",
+    "Pre-capture counter blocks are adjacent, not paired to individual Tracy frames.",
+    "Floor support failed throughout the timed sample. The simplified path was not exercised in that interval.",
+    "No visual acceptance or same-route speedup is implied."
+  ]
+}

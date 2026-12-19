@@ -1,0 +1,155 @@
+{
+  "gl": "4.6.0 NVIDIA 621.47",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "glsl_sha256": {
+    "viewerCast": "f220f3cc483d1b5de232af2cc63c7b289d5a6b80764bdeb57df0aed35d56cb69",
+    "viewerOpacity": "267aaa7504480026fc909d4cf3f3b9838beffaed93d8ce26716dfad68ed67faf",
+    "viewerResolve": "8f0a2b0a4eb75266dfda6f57b2a1565cef92c809aa16130ac5db3bd5736e4ec1",
+    "viewerLookup": "2342c18f04fa3477f9dcc40664459d9f5e7c51aacbc180d0e59f5983c9a13f1c",
+    "fill": "998cd26731dfd92cd83aaeec70ae0c38add7401acfdba2645b492b901c99360d"
+  },
+  "source_sha256": "b572723193b951d1f51446428158fa8751c501e42c8b21c0dd4adca09b330630",
+  "layers": 6,
+  "side": 544,
+  "interior": 512,
+  "samples": 8,
+  "locations": [
+    [
+      0.5625,
+      0.3125
+    ],
+    [
+      0.4375,
+      0.6875
+    ],
+    [
+      0.8125,
+      0.5625
+    ],
+    [
+      0.3125,
+      0.1875
+    ],
+    [
+      0.1875,
+      0.8125
+    ],
+    [
+      0.0625,
+      0.4375
+    ],
+    [
+      0.6875,
+      0.9375
+    ],
+    [
+      0.9375,
+      0.0625
+    ]
+  ],
+  "raster": "RG8, fixed locations, MAX, two-sided, sample-qualified UV and height",
+  "resolve": "RGBA16F",
+  "lookup": "R32F, four bilinear reads at integer texel centres",
+  "controls": {
+    "max_abs": 0.00040596723556518555,
+    "texels": 1775616,
+    "partial": [
+      10135,
+      888,
+      888,
+      888,
+      888,
+      0
+    ],
+    "unknown_under_solid": 440,
+    "duplicate_reversed_equal": true,
+    "cleared": true,
+    "lookup": {
+      "valid": 634184,
+      "fallback": 1141432,
+      "max_abs": 0.003268122673034668
+    }
+  },
+  "linear_repeat": {
+    "max_abs": 0.001953125,
+    "mask_exact": true,
+    "lookup": {
+      "valid": 644096,
+      "fallback": 1131520,
+      "max_abs": 0.0007460117340087891
+    }
+  },
+  "recorded": {
+    "sha256": "b8a0c0c449221b1e4737a006cd0566cc80c263cbec2a0d16d9a0cb368f6efeb8",
+    "vertices": 5960,
+    "triangles": 8017,
+    "views": [
+      {
+        "face": 0,
+        "receiver_rays": 20160,
+        "blocked_rays": 7113,
+        "gpu_blocked_votes": 7112,
+        "abs_vote_difference": 1,
+        "different_texels": 1,
+        "lookup": {
+          "valid": 476544,
+          "fallback": 1299072,
+          "max_abs": 0.000775754451751709
+        }
+      },
+      {
+        "face": 1,
+        "receiver_rays": 48786,
+        "blocked_rays": 19765,
+        "gpu_blocked_votes": 19765,
+        "abs_vote_difference": 0,
+        "different_texels": 0,
+        "lookup": {
+          "valid": 750720,
+          "fallback": 1024896,
+          "max_abs": 0.0027233362197875977
+        }
+      },
+      {
+        "face": 2,
+        "receiver_rays": 51896,
+        "blocked_rays": 19785,
+        "gpu_blocked_votes": 19784,
+        "abs_vote_difference": 1,
+        "different_texels": 1,
+        "lookup": {
+          "valid": 750720,
+          "fallback": 1024896,
+          "max_abs": 0.0007957220077514648
+        }
+      },
+      {
+        "face": 3,
+        "receiver_rays": 52690,
+        "blocked_rays": 24764,
+        "gpu_blocked_votes": 24766,
+        "abs_vote_difference": 2,
+        "different_texels": 2,
+        "lookup": {
+          "valid": 750720,
+          "fallback": 1024896,
+          "max_abs": 0.0027232766151428223
+        }
+      },
+      {
+        "face": 4,
+        "receiver_rays": 50898,
+        "blocked_rays": 25041,
+        "gpu_blocked_votes": 25039,
+        "abs_vote_difference": 6,
+        "different_texels": 6,
+        "lookup": {
+          "valid": 750720,
+          "fallback": 1024896,
+          "max_abs": 0.0007957220077514648
+        }
+      }
+    ]
+  },
+  "limits": "Offscreen raster stages only. Synthetic floor, lights and alpha texture. Recorded geometry treated opaque. Ray error compares eight-vote totals per texel, not sample order. No live viewer bindings, scheduling, GL state restoration or FPS claim."
+}

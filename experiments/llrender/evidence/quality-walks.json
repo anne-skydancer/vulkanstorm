@@ -1,0 +1,725 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "b6eba87f03e766d6076e74f6446eaf0a0fa0ab1081499a934d12e80b2548e8f6",
+  "scope": "Two private client videos from the same direct launch. Three separate Tracy captures per clip. Per-display means weighted by complete display count. No exact frame-to-video alignment, per-lamp widths, receiver masks or paired redraw. Durations exclude intervals between traces.",
+  "captures": [
+    {
+      "label": "area",
+      "video_sha256": "4ed846a02b40acf881092347540435d2a432c0ea9e3aaec46c55a2d98aa94f28",
+      "video_frames": 528,
+      "last_pts": 64.867,
+      "seconds_profiled": 36.16,
+      "matched": 269,
+      "displays": 272,
+      "shadow_passes": 141399,
+      "frame_gpu_ms": 132.6914,
+      "shadow_gpu_ms": 98.2748,
+      "fixed_gpu_ms": 51.3029,
+      "dynamic_gpu_ms": 38.2303,
+      "fixed_cpu_ms": 61.4876,
+      "dynamic_cpu_ms": 34.0185,
+      "fixed_calls": 52804,
+      "dynamic_calls": 87578,
+      "segments": [
+        {
+          "spdx": "GPL-3.0-or-later",
+          "trace_sha256": "39f93312633fd6641b1dfdb45bf46662487a48ac115f10ab0a930fb78e4e3170",
+          "displays": 80,
+          "matched": 79,
+          "excluded": {
+            "frame_or_group": 1
+          },
+          "passes": {
+            "passes": {
+              "total": 42037,
+              "minimum": 495,
+              "median": 534.0,
+              "maximum": 648
+            },
+            "fixed": {
+              "total": 16232,
+              "minimum": 177,
+              "median": 204.0,
+              "maximum": 325
+            },
+            "dynamic": {
+              "total": 25498,
+              "minimum": 313,
+              "median": 321.0,
+              "maximum": 338
+            },
+            "other": {
+              "total": 307,
+              "minimum": 3,
+              "median": 3.0,
+              "maximum": 6
+            }
+          },
+          "display_cpu_ms": {
+            "n": 79,
+            "mean": 138.441,
+            "p50": 135.6414,
+            "p95": 171.771,
+            "p99": 183.5273,
+            "maximum": 186.3755
+          },
+          "frame_gpu_ms": {
+            "n": 79,
+            "mean": 149.8783,
+            "p50": 148.3555,
+            "p95": 184.5636,
+            "p99": 195.492,
+            "maximum": 209.1848
+          },
+          "shadow_gpu_ms": {
+            "n": 79,
+            "mean": 108.7091,
+            "p50": 107.0478,
+            "p95": 135.0958,
+            "p99": 148.9917,
+            "maximum": 149.6957
+          },
+          "cpu_ms": {
+            "fixed": {
+              "n": 79,
+              "mean": 61.5172,
+              "p50": 60.4255,
+              "p95": 72.4094,
+              "p99": 86.5696,
+              "maximum": 88.598
+            },
+            "dynamic": {
+              "n": 79,
+              "mean": 44.3242,
+              "p50": 45.514,
+              "p95": 56.1292,
+              "p99": 60.6572,
+              "maximum": 65.559
+            },
+            "other": {
+              "n": 79,
+              "mean": 11.6668,
+              "p50": 10.6728,
+              "p95": 18.1466,
+              "p99": 30.2708,
+              "maximum": 34.2759
+            }
+          },
+          "gpu_ms": {
+            "fixed": {
+              "n": 79,
+              "mean": 50.6347,
+              "p50": 49.3097,
+              "p95": 64.4259,
+              "p99": 77.9309,
+              "maximum": 84.8896
+            },
+            "dynamic": {
+              "n": 79,
+              "mean": 47.4064,
+              "p50": 49.5236,
+              "p95": 57.1766,
+              "p99": 66.2244,
+              "maximum": 70.8053
+            },
+            "other": {
+              "n": 79,
+              "mean": 10.668,
+              "p50": 10.7208,
+              "p95": 16.632,
+              "p99": 22.8502,
+              "maximum": 26.8684
+            }
+          },
+          "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution.",
+          "duration_s": 12.03
+        },
+        {
+          "spdx": "GPL-3.0-or-later",
+          "trace_sha256": "14affb50fc874646ef720f9bf84a2a0944c75ee4bf5cd86707c8ae943a9b6537",
+          "displays": 94,
+          "matched": 93,
+          "excluded": {
+            "frame_or_group": 1
+          },
+          "passes": {
+            "passes": {
+              "total": 48137,
+              "minimum": 503,
+              "median": 515.0,
+              "maximum": 652
+            },
+            "fixed": {
+              "total": 18217,
+              "minimum": 183,
+              "median": 193.0,
+              "maximum": 326
+            },
+            "dynamic": {
+              "total": 29575,
+              "minimum": 310,
+              "median": 319.0,
+              "maximum": 323
+            },
+            "other": {
+              "total": 345,
+              "minimum": 3,
+              "median": 3.0,
+              "maximum": 5
+            }
+          },
+          "display_cpu_ms": {
+            "n": 93,
+            "mean": 117.2943,
+            "p50": 112.1778,
+            "p95": 141.2823,
+            "p99": 148.8683,
+            "maximum": 149.379
+          },
+          "frame_gpu_ms": {
+            "n": 93,
+            "mean": 128.9231,
+            "p50": 124.0129,
+            "p95": 155.9016,
+            "p99": 164.6482,
+            "maximum": 202.836
+          },
+          "shadow_gpu_ms": {
+            "n": 93,
+            "mean": 98.8862,
+            "p50": 95.5192,
+            "p95": 120.4521,
+            "p99": 132.9709,
+            "maximum": 169.1788
+          },
+          "cpu_ms": {
+            "fixed": {
+              "n": 93,
+              "mean": 63.6723,
+              "p50": 61.2416,
+              "p95": 76.0865,
+              "p99": 93.4504,
+              "maximum": 96.0691
+            },
+            "dynamic": {
+              "n": 93,
+              "mean": 30.3445,
+              "p50": 29.4879,
+              "p95": 36.2932,
+              "p99": 36.9218,
+              "maximum": 37.239
+            },
+            "other": {
+              "n": 93,
+              "mean": 5.875,
+              "p50": 6.194,
+              "p95": 9.7903,
+              "p99": 10.8617,
+              "maximum": 14.9753
+            }
+          },
+          "gpu_ms": {
+            "fixed": {
+              "n": 93,
+              "mean": 56.703,
+              "p50": 54.9984,
+              "p95": 70.4924,
+              "p99": 92.95,
+              "maximum": 126.0712
+            },
+            "dynamic": {
+              "n": 93,
+              "mean": 35.3556,
+              "p50": 34.7674,
+              "p95": 42.4975,
+              "p99": 44.0514,
+              "maximum": 47.0947
+            },
+            "other": {
+              "n": 93,
+              "mean": 6.8276,
+              "p50": 6.4612,
+              "p95": 8.4366,
+              "p99": 9.2857,
+              "maximum": 14.9497
+            }
+          },
+          "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution.",
+          "duration_s": 12.08
+        },
+        {
+          "spdx": "GPL-3.0-or-later",
+          "trace_sha256": "2ef671bca9623651f4c4cb551a9832c4aef76743168b0927ffc914036993ce97",
+          "displays": 98,
+          "matched": 97,
+          "excluded": {
+            "frame_or_group": 1
+          },
+          "passes": {
+            "passes": {
+              "total": 51225,
+              "minimum": 485,
+              "median": 524.0,
+              "maximum": 735
+            },
+            "fixed": {
+              "total": 18355,
+              "minimum": 168,
+              "median": 179.0,
+              "maximum": 368
+            },
+            "dynamic": {
+              "total": 32505,
+              "minimum": 303,
+              "median": 332.0,
+              "maximum": 365
+            },
+            "other": {
+              "total": 365,
+              "minimum": 3,
+              "median": 3.0,
+              "maximum": 6
+            }
+          },
+          "display_cpu_ms": {
+            "n": 97,
+            "mean": 114.6532,
+            "p50": 107.7336,
+            "p95": 150.0906,
+            "p99": 256.2588,
+            "maximum": 278.7406
+          },
+          "frame_gpu_ms": {
+            "n": 97,
+            "mean": 122.3067,
+            "p50": 114.6921,
+            "p95": 160.9963,
+            "p99": 263.5451,
+            "maximum": 275.1671
+          },
+          "shadow_gpu_ms": {
+            "n": 97,
+            "mean": 89.1906,
+            "p50": 83.7909,
+            "p95": 124.4027,
+            "p99": 158.9297,
+            "maximum": 167.1757
+          },
+          "cpu_ms": {
+            "fixed": {
+              "n": 97,
+              "mean": 59.369,
+              "p50": 57.2349,
+              "p95": 80.8246,
+              "p99": 98.2665,
+              "maximum": 98.349
+            },
+            "dynamic": {
+              "n": 97,
+              "mean": 29.1476,
+              "p50": 29.233,
+              "p95": 30.2799,
+              "p99": 30.5488,
+              "maximum": 30.9326
+            },
+            "other": {
+              "n": 97,
+              "mean": 9.0153,
+              "p50": 4.5239,
+              "p95": 26.976,
+              "p99": 106.6646,
+              "maximum": 126.2907
+            }
+          },
+          "gpu_ms": {
+            "fixed": {
+              "n": 97,
+              "mean": 46.6697,
+              "p50": 44.2869,
+              "p95": 77.3212,
+              "p99": 87.4209,
+              "maximum": 87.7253
+            },
+            "dynamic": {
+              "n": 97,
+              "mean": 33.5132,
+              "p50": 33.5082,
+              "p95": 35.341,
+              "p99": 36.6912,
+              "maximum": 36.8426
+            },
+            "other": {
+              "n": 97,
+              "mean": 9.0077,
+              "p50": 6.6735,
+              "p95": 20.8394,
+              "p99": 47.4076,
+              "maximum": 48.9449
+            }
+          },
+          "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution.",
+          "duration_s": 12.05
+        }
+      ]
+    },
+    {
+      "label": "main",
+      "video_sha256": "cb86c760d5744b210a0e922165e3e958c46159a215d3ac6f9ef73f2902d080aa",
+      "video_frames": 405,
+      "last_pts": 64.8,
+      "seconds_profiled": 36.24,
+      "matched": 202,
+      "displays": 205,
+      "shadow_passes": 110206,
+      "frame_gpu_ms": 173.9671,
+      "shadow_gpu_ms": 130.6828,
+      "fixed_gpu_ms": 58.6913,
+      "dynamic_gpu_ms": 63.0037,
+      "fixed_cpu_ms": 67.9897,
+      "dynamic_cpu_ms": 59.6539,
+      "fixed_calls": 45540,
+      "dynamic_calls": 63810,
+      "segments": [
+        {
+          "spdx": "GPL-3.0-or-later",
+          "trace_sha256": "8654b6e6dfcce7961a1f5bdaf70f77f688b8022e9f4b80cbcdd843801db2474f",
+          "displays": 64,
+          "matched": 63,
+          "excluded": {
+            "frame_or_group": 1
+          },
+          "passes": {
+            "passes": {
+              "total": 35500,
+              "minimum": 536,
+              "median": 566.0,
+              "maximum": 673
+            },
+            "fixed": {
+              "total": 14797,
+              "minimum": 217,
+              "median": 233.0,
+              "maximum": 338
+            },
+            "dynamic": {
+              "total": 20460,
+              "minimum": 313,
+              "median": 326.0,
+              "maximum": 336
+            },
+            "other": {
+              "total": 243,
+              "minimum": 3,
+              "median": 4.0,
+              "maximum": 6
+            }
+          },
+          "display_cpu_ms": {
+            "n": 63,
+            "mean": 174.8512,
+            "p50": 166.8936,
+            "p95": 225.5589,
+            "p99": 276.7949,
+            "maximum": 278.2543
+          },
+          "frame_gpu_ms": {
+            "n": 63,
+            "mean": 186.0034,
+            "p50": 178.2824,
+            "p95": 250.7674,
+            "p99": 273.9017,
+            "maximum": 280.1981
+          },
+          "shadow_gpu_ms": {
+            "n": 63,
+            "mean": 143.879,
+            "p50": 135.7301,
+            "p95": 189.7142,
+            "p99": 214.909,
+            "maximum": 227.8752
+          },
+          "cpu_ms": {
+            "fixed": {
+              "n": 63,
+              "mean": 77.2311,
+              "p50": 74.8602,
+              "p95": 97.8107,
+              "p99": 103.6601,
+              "maximum": 103.7542
+            },
+            "dynamic": {
+              "n": 63,
+              "mean": 64.0556,
+              "p50": 60.6567,
+              "p95": 83.9029,
+              "p99": 85.8257,
+              "maximum": 86.4869
+            },
+            "other": {
+              "n": 63,
+              "mean": 12.3689,
+              "p50": 8.5989,
+              "p95": 26.3373,
+              "p99": 62.7451,
+              "maximum": 69.4581
+            }
+          },
+          "gpu_ms": {
+            "fixed": {
+              "n": 63,
+              "mean": 67.2785,
+              "p50": 63.3127,
+              "p95": 91.4239,
+              "p99": 97.7535,
+              "maximum": 100.5433
+            },
+            "dynamic": {
+              "n": 63,
+              "mean": 68.4436,
+              "p50": 65.5437,
+              "p95": 89.8515,
+              "p99": 94.3454,
+              "maximum": 94.8703
+            },
+            "other": {
+              "n": 63,
+              "mean": 8.1569,
+              "p50": 6.1987,
+              "p95": 14.8732,
+              "p99": 33.3913,
+              "maximum": 34.9082
+            }
+          },
+          "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution.",
+          "duration_s": 12.08
+        },
+        {
+          "spdx": "GPL-3.0-or-later",
+          "trace_sha256": "61bf16a5fbb9ba293acde58d50a0867b8e8ebe94e2f4d43a14298cb22bf0efb2",
+          "displays": 75,
+          "matched": 74,
+          "excluded": {
+            "frame_or_group": 1
+          },
+          "passes": {
+            "passes": {
+              "total": 38687,
+              "minimum": 485,
+              "median": 513.0,
+              "maximum": 636
+            },
+            "fixed": {
+              "total": 15703,
+              "minimum": 182,
+              "median": 204.0,
+              "maximum": 319
+            },
+            "dynamic": {
+              "total": 22660,
+              "minimum": 294,
+              "median": 306.0,
+              "maximum": 330
+            },
+            "other": {
+              "total": 324,
+              "minimum": 3,
+              "median": 4.5,
+              "maximum": 6
+            }
+          },
+          "display_cpu_ms": {
+            "n": 74,
+            "mean": 148.9755,
+            "p50": 145.0931,
+            "p95": 197.7892,
+            "p99": 219.556,
+            "maximum": 223.8812
+          },
+          "frame_gpu_ms": {
+            "n": 74,
+            "mean": 159.4733,
+            "p50": 158.7306,
+            "p95": 209.1201,
+            "p99": 229.3681,
+            "maximum": 231.102
+          },
+          "shadow_gpu_ms": {
+            "n": 74,
+            "mean": 116.2948,
+            "p50": 113.7986,
+            "p95": 160.6943,
+            "p99": 183.9763,
+            "maximum": 187.6744
+          },
+          "cpu_ms": {
+            "fixed": {
+              "n": 74,
+              "mean": 57.6431,
+              "p50": 54.9067,
+              "p95": 80.8061,
+              "p99": 82.1018,
+              "maximum": 82.3258
+            },
+            "dynamic": {
+              "n": 74,
+              "mean": 53.6784,
+              "p50": 51.8138,
+              "p95": 68.5644,
+              "p99": 83.1093,
+              "maximum": 83.4367
+            },
+            "other": {
+              "n": 74,
+              "mean": 15.7443,
+              "p50": 13.6178,
+              "p95": 34.3324,
+              "p99": 39.3122,
+              "maximum": 43.7323
+            }
+          },
+          "gpu_ms": {
+            "fixed": {
+              "n": 74,
+              "mean": 50.4819,
+              "p50": 49.4699,
+              "p95": 79.8533,
+              "p99": 82.4984,
+              "maximum": 84.0511
+            },
+            "dynamic": {
+              "n": 74,
+              "mean": 56.0071,
+              "p50": 53.6652,
+              "p95": 69.6263,
+              "p99": 87.1178,
+              "maximum": 88.8756
+            },
+            "other": {
+              "n": 74,
+              "mean": 9.8058,
+              "p50": 7.9158,
+              "p95": 19.8593,
+              "p99": 22.8354,
+              "maximum": 24.6558
+            }
+          },
+          "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution.",
+          "duration_s": 12.08
+        },
+        {
+          "spdx": "GPL-3.0-or-later",
+          "trace_sha256": "604580be94edb1d8249a4b7c2b7535d14649c599be0717615029c27e00c07ecc",
+          "displays": 66,
+          "matched": 65,
+          "excluded": {
+            "frame_or_group": 1
+          },
+          "passes": {
+            "passes": {
+              "total": 36019,
+              "minimum": 532,
+              "median": 554.0,
+              "maximum": 639
+            },
+            "fixed": {
+              "total": 15040,
+              "minimum": 215,
+              "median": 229.0,
+              "maximum": 320
+            },
+            "dynamic": {
+              "total": 20690,
+              "minimum": 312,
+              "median": 319.0,
+              "maximum": 325
+            },
+            "other": {
+              "total": 289,
+              "minimum": 3,
+              "median": 4.0,
+              "maximum": 6
+            }
+          },
+          "display_cpu_ms": {
+            "n": 65,
+            "mean": 168.2978,
+            "p50": 162.5679,
+            "p95": 208.6622,
+            "p99": 215.3522,
+            "maximum": 216.1755
+          },
+          "frame_gpu_ms": {
+            "n": 65,
+            "mean": 178.8017,
+            "p50": 173.5555,
+            "p95": 219.7071,
+            "p99": 229.4319,
+            "maximum": 231.0232
+          },
+          "shadow_gpu_ms": {
+            "n": 65,
+            "mean": 134.2729,
+            "p50": 127.748,
+            "p95": 172.3931,
+            "p99": 181.3331,
+            "maximum": 184.589
+          },
+          "cpu_ms": {
+            "fixed": {
+              "n": 65,
+              "mean": 70.812,
+              "p50": 68.9834,
+              "p95": 85.0742,
+              "p99": 90.392,
+              "maximum": 93.0788
+            },
+            "dynamic": {
+              "n": 65,
+              "mean": 62.1906,
+              "p50": 60.6139,
+              "p95": 81.4271,
+              "p99": 83.6806,
+              "maximum": 85.5425
+            },
+            "other": {
+              "n": 65,
+              "mean": 12.5587,
+              "p50": 10.8263,
+              "p95": 24.6359,
+              "p99": 35.1671,
+              "maximum": 42.1186
+            }
+          },
+          "gpu_ms": {
+            "fixed": {
+              "n": 65,
+              "mean": 59.7145,
+              "p50": 58.7035,
+              "p95": 80.5929,
+              "p99": 83.4564,
+              "maximum": 83.7685
+            },
+            "dynamic": {
+              "n": 65,
+              "mean": 65.6966,
+              "p50": 64.701,
+              "p95": 83.2757,
+              "p99": 88.2722,
+              "maximum": 90.5483
+            },
+            "other": {
+              "n": 65,
+              "mean": 8.8619,
+              "p50": 8.0737,
+              "p95": 12.8426,
+              "p99": 20.2528,
+              "maximum": 21.668
+            }
+          },
+          "scope": "Direct GL 4.6 run, recording disabled. Counts are renderShadow calls, not distinct lamps, triangles or GL draw calls. Fixed includes updated world objects. Tracy affects timing. CPU and GPU spans can overlap. No visual, movement or fixed redraw cause attribution.",
+          "duration_s": 12.08
+        }
+      ]
+    }
+  ]
+}

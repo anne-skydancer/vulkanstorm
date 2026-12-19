@@ -1,0 +1,1348 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "stages": {
+    "cast": "901dbb5d8b0134b69937e6edcbb9af92bbdb97e1037308f12083bbc8b03e05f5",
+    "inspect": "c356fb0c57acfd6a57d4df156368ee9d98f6eeb3fe14533ddff45a9951746982",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "id": "fd9b80acf7b693fdeb44e811da457fde7325833ff5f57bfe8ae5cbb6b7c1a05f"
+  },
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "fixture_sha256": "0e7de5a150b302bc0f5c6a42dfd473f43f88e3466f71ecc873b08a8eb28c39a4",
+  "guard": 16,
+  "emitter_m": 0.00805,
+  "side": 512,
+  "warmup": 4,
+  "runs_per_pose": 16,
+  "summary": {
+    "64": {
+      "body": {
+        "pairs": 5752333,
+        "blocked": 3411629,
+        "false_lit": 3390012,
+        "false_dark": 34,
+        "strong_false_lit": 2716977,
+        "strong_false_dark": 0
+      },
+      "rear": {
+        "pairs": 1193957,
+        "blocked": 666278,
+        "false_lit": 663098,
+        "false_dark": 25,
+        "strong_false_lit": 529583,
+        "strong_false_dark": 0
+      },
+      "facing": {
+        "pairs": 2373303,
+        "blocked": 513264,
+        "false_lit": 512615,
+        "false_dark": 28,
+        "strong_false_lit": 441080,
+        "strong_false_dark": 0
+      },
+      "rear_facing": {
+        "pairs": 560832,
+        "blocked": 118458,
+        "false_lit": 118447,
+        "false_dark": 24,
+        "strong_false_lit": 103104,
+        "strong_false_dark": 0
+      }
+    },
+    "128": {
+      "body": {
+        "pairs": 5752333,
+        "blocked": 3411629,
+        "false_lit": 2339926,
+        "false_dark": 7909,
+        "strong_false_lit": 1253831,
+        "strong_false_dark": 16
+      },
+      "rear": {
+        "pairs": 1193957,
+        "blocked": 666278,
+        "false_lit": 424721,
+        "false_dark": 1792,
+        "strong_false_lit": 207731,
+        "strong_false_dark": 10
+      },
+      "facing": {
+        "pairs": 2373303,
+        "blocked": 513264,
+        "false_lit": 387609,
+        "false_dark": 6005,
+        "strong_false_lit": 243667,
+        "strong_false_dark": 8
+      },
+      "rear_facing": {
+        "pairs": 560832,
+        "blocked": 118458,
+        "false_lit": 87672,
+        "false_dark": 1570,
+        "strong_false_lit": 52295,
+        "strong_false_dark": 4
+      }
+    },
+    "256": {
+      "body": {
+        "pairs": 5752333,
+        "blocked": 3411629,
+        "false_lit": 1298292,
+        "false_dark": 18044,
+        "strong_false_lit": 476290,
+        "strong_false_dark": 346
+      },
+      "rear": {
+        "pairs": 1193957,
+        "blocked": 666278,
+        "false_lit": 235203,
+        "false_dark": 3891,
+        "strong_false_lit": 78344,
+        "strong_false_dark": 50
+      },
+      "facing": {
+        "pairs": 2373303,
+        "blocked": 513264,
+        "false_lit": 253082,
+        "false_dark": 13421,
+        "strong_false_lit": 138458,
+        "strong_false_dark": 260
+      },
+      "rear_facing": {
+        "pairs": 560832,
+        "blocked": 118458,
+        "false_lit": 58745,
+        "false_dark": 2951,
+        "strong_false_lit": 30235,
+        "strong_false_dark": 40
+      }
+    },
+    "512": {
+      "body": {
+        "pairs": 5752333,
+        "blocked": 3411629,
+        "false_lit": 717557,
+        "false_dark": 20866,
+        "strong_false_lit": 220386,
+        "strong_false_dark": 808
+      },
+      "rear": {
+        "pairs": 1193957,
+        "blocked": 666278,
+        "false_lit": 139496,
+        "false_dark": 4593,
+        "strong_false_lit": 39668,
+        "strong_false_dark": 144
+      },
+      "facing": {
+        "pairs": 2373303,
+        "blocked": 513264,
+        "false_lit": 195830,
+        "false_dark": 14318,
+        "strong_false_lit": 102081,
+        "strong_false_dark": 668
+      },
+      "rear_facing": {
+        "pairs": 560832,
+        "blocked": 118458,
+        "false_lit": 45020,
+        "false_dark": 3187,
+        "strong_false_lit": 21829,
+        "strong_false_dark": 120
+      }
+    },
+    "1024": {
+      "body": {
+        "pairs": 5752333,
+        "blocked": 3411629,
+        "false_lit": 436174,
+        "false_dark": 23125,
+        "strong_false_lit": 120219,
+        "strong_false_dark": 1077
+      },
+      "rear": {
+        "pairs": 1193957,
+        "blocked": 666278,
+        "false_lit": 87564,
+        "false_dark": 5752,
+        "strong_false_lit": 21625,
+        "strong_false_dark": 221
+      },
+      "facing": {
+        "pairs": 2373303,
+        "blocked": 513264,
+        "false_lit": 141353,
+        "false_dark": 15380,
+        "strong_false_lit": 66205,
+        "strong_false_dark": 764
+      },
+      "rear_facing": {
+        "pairs": 560832,
+        "blocked": 118458,
+        "false_lit": 31518,
+        "false_dark": 4256,
+        "strong_false_lit": 12946,
+        "strong_false_dark": 154
+      }
+    }
+  },
+  "samples": [
+    {
+      "tick": 12,
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "receiver_pixels": 115525,
+      "filled_128_far_escapes": 42,
+      "points": 16,
+      "triangles": 497695,
+      "results": {
+        "64": {
+          "body": {
+            "pairs": 970217,
+            "blocked": 549758,
+            "false_lit": 547118,
+            "false_dark": 2,
+            "strong_false_lit": 442897,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 192926,
+            "blocked": 114985,
+            "false_lit": 114615,
+            "false_dark": 0,
+            "strong_false_lit": 94651,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 357954,
+            "blocked": 63161,
+            "false_lit": 63143,
+            "false_dark": 0,
+            "strong_false_lit": 56453,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 83451,
+            "blocked": 14430,
+            "false_lit": 14428,
+            "false_dark": 0,
+            "strong_false_lit": 13350,
+            "strong_false_dark": 0
+          }
+        },
+        "128": {
+          "body": {
+            "pairs": 970217,
+            "blocked": 549758,
+            "false_lit": 374246,
+            "false_dark": 1462,
+            "strong_false_lit": 206555,
+            "strong_false_dark": 6
+          },
+          "rear": {
+            "pairs": 192926,
+            "blocked": 114985,
+            "false_lit": 72275,
+            "false_dark": 273,
+            "strong_false_lit": 35739,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 357954,
+            "blocked": 63161,
+            "false_lit": 50779,
+            "false_dark": 976,
+            "strong_false_lit": 32394,
+            "strong_false_dark": 4
+          },
+          "rear_facing": {
+            "pairs": 83451,
+            "blocked": 14430,
+            "false_lit": 11833,
+            "false_dark": 212,
+            "strong_false_lit": 6932,
+            "strong_false_dark": 0
+          }
+        },
+        "256": {
+          "body": {
+            "pairs": 970217,
+            "blocked": 549758,
+            "false_lit": 208551,
+            "false_dark": 2440,
+            "strong_false_lit": 73321,
+            "strong_false_dark": 10
+          },
+          "rear": {
+            "pairs": 192926,
+            "blocked": 114985,
+            "false_lit": 40868,
+            "false_dark": 423,
+            "strong_false_lit": 13303,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 357954,
+            "blocked": 63161,
+            "false_lit": 33812,
+            "false_dark": 1730,
+            "strong_false_lit": 18233,
+            "strong_false_dark": 8
+          },
+          "rear_facing": {
+            "pairs": 83451,
+            "blocked": 14430,
+            "false_lit": 8293,
+            "false_dark": 330,
+            "strong_false_lit": 4540,
+            "strong_false_dark": 0
+          }
+        },
+        "512": {
+          "body": {
+            "pairs": 970217,
+            "blocked": 549758,
+            "false_lit": 112716,
+            "false_dark": 3100,
+            "strong_false_lit": 34242,
+            "strong_false_dark": 89
+          },
+          "rear": {
+            "pairs": 192926,
+            "blocked": 114985,
+            "false_lit": 23014,
+            "false_dark": 739,
+            "strong_false_lit": 6679,
+            "strong_false_dark": 24
+          },
+          "facing": {
+            "pairs": 357954,
+            "blocked": 63161,
+            "false_lit": 26034,
+            "false_dark": 2046,
+            "strong_false_lit": 13746,
+            "strong_false_dark": 67
+          },
+          "rear_facing": {
+            "pairs": 83451,
+            "blocked": 14430,
+            "false_lit": 6717,
+            "false_dark": 472,
+            "strong_false_lit": 3462,
+            "strong_false_dark": 21
+          }
+        },
+        "1024": {
+          "body": {
+            "pairs": 970217,
+            "blocked": 549758,
+            "false_lit": 68907,
+            "false_dark": 3680,
+            "strong_false_lit": 19107,
+            "strong_false_dark": 160
+          },
+          "rear": {
+            "pairs": 192926,
+            "blocked": 114985,
+            "false_lit": 14391,
+            "false_dark": 1062,
+            "strong_false_lit": 3761,
+            "strong_false_dark": 57
+          },
+          "facing": {
+            "pairs": 357954,
+            "blocked": 63161,
+            "false_lit": 18991,
+            "false_dark": 2364,
+            "strong_false_lit": 9386,
+            "strong_false_dark": 121
+          },
+          "rear_facing": {
+            "pairs": 83451,
+            "blocked": 14430,
+            "false_lit": 4875,
+            "false_dark": 833,
+            "strong_false_lit": 2158,
+            "strong_false_dark": 44
+          }
+        }
+      },
+      "triangle_instances": {
+        "64": 7322996,
+        "128": 6021589,
+        "256": 5527094,
+        "512": 4694233,
+        "1024": 4489049
+      }
+    },
+    {
+      "tick": 13,
+      "geometry_sha256": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "receiver_pixels": 109862,
+      "filled_128_far_escapes": 0,
+      "points": 10,
+      "triangles": 521774,
+      "results": {
+        "64": {
+          "body": {
+            "pairs": 549310,
+            "blocked": 342786,
+            "false_lit": 340792,
+            "false_dark": 0,
+            "strong_false_lit": 223709,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 109355,
+            "blocked": 74027,
+            "false_lit": 74024,
+            "false_dark": 0,
+            "strong_false_lit": 53223,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 270283,
+            "blocked": 68378,
+            "false_lit": 68316,
+            "false_dark": 0,
+            "strong_false_lit": 52928,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 48672,
+            "blocked": 14319,
+            "false_lit": 14319,
+            "false_dark": 0,
+            "strong_false_lit": 11225,
+            "strong_false_dark": 0
+          }
+        },
+        "128": {
+          "body": {
+            "pairs": 549310,
+            "blocked": 342786,
+            "false_lit": 195375,
+            "false_dark": 966,
+            "strong_false_lit": 73191,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 109355,
+            "blocked": 74027,
+            "false_lit": 36020,
+            "false_dark": 253,
+            "strong_false_lit": 13926,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 270283,
+            "blocked": 68378,
+            "false_lit": 40632,
+            "false_dark": 839,
+            "strong_false_lit": 21986,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 48672,
+            "blocked": 14319,
+            "false_lit": 7613,
+            "false_dark": 242,
+            "strong_false_lit": 3718,
+            "strong_false_dark": 0
+          }
+        },
+        "256": {
+          "body": {
+            "pairs": 549310,
+            "blocked": 342786,
+            "false_lit": 100131,
+            "false_dark": 1542,
+            "strong_false_lit": 27225,
+            "strong_false_dark": 19
+          },
+          "rear": {
+            "pairs": 109355,
+            "blocked": 74027,
+            "false_lit": 17242,
+            "false_dark": 396,
+            "strong_false_lit": 5295,
+            "strong_false_dark": 4
+          },
+          "facing": {
+            "pairs": 270283,
+            "blocked": 68378,
+            "false_lit": 26102,
+            "false_dark": 1373,
+            "strong_false_lit": 14197,
+            "strong_false_dark": 13
+          },
+          "rear_facing": {
+            "pairs": 48672,
+            "blocked": 14319,
+            "false_lit": 4538,
+            "false_dark": 364,
+            "strong_false_lit": 2196,
+            "strong_false_dark": 4
+          }
+        },
+        "512": {
+          "body": {
+            "pairs": 549310,
+            "blocked": 342786,
+            "false_lit": 57742,
+            "false_dark": 2004,
+            "strong_false_lit": 15922,
+            "strong_false_dark": 113
+          },
+          "rear": {
+            "pairs": 109355,
+            "blocked": 74027,
+            "false_lit": 9955,
+            "false_dark": 370,
+            "strong_false_lit": 2786,
+            "strong_false_dark": 24
+          },
+          "facing": {
+            "pairs": 270283,
+            "blocked": 68378,
+            "false_lit": 20873,
+            "false_dark": 1710,
+            "strong_false_lit": 10785,
+            "strong_false_dark": 108
+          },
+          "rear_facing": {
+            "pairs": 48672,
+            "blocked": 14319,
+            "false_lit": 3505,
+            "false_dark": 312,
+            "strong_false_lit": 1616,
+            "strong_false_dark": 23
+          }
+        },
+        "1024": {
+          "body": {
+            "pairs": 549310,
+            "blocked": 342786,
+            "false_lit": 35283,
+            "false_dark": 1923,
+            "strong_false_lit": 8683,
+            "strong_false_dark": 119
+          },
+          "rear": {
+            "pairs": 109355,
+            "blocked": 74027,
+            "false_lit": 6156,
+            "false_dark": 391,
+            "strong_false_lit": 1404,
+            "strong_false_dark": 9
+          },
+          "facing": {
+            "pairs": 270283,
+            "blocked": 68378,
+            "false_lit": 14247,
+            "false_dark": 1529,
+            "strong_false_lit": 6279,
+            "strong_false_dark": 106
+          },
+          "rear_facing": {
+            "pairs": 48672,
+            "blocked": 14319,
+            "false_lit": 2300,
+            "false_dark": 326,
+            "strong_false_lit": 893,
+            "strong_false_dark": 9
+          }
+        }
+      },
+      "triangle_instances": {
+        "64": 5217740,
+        "128": 5181260,
+        "256": 3881840,
+        "512": 3297126,
+        "1024": 2989926
+      }
+    },
+    {
+      "tick": 14,
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "receiver_pixels": 115120,
+      "filled_128_far_escapes": 0,
+      "points": 17,
+      "triangles": 521774,
+      "results": {
+        "64": {
+          "body": {
+            "pairs": 1266320,
+            "blocked": 756846,
+            "false_lit": 756492,
+            "false_dark": 0,
+            "strong_false_lit": 678050,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 278696,
+            "blocked": 145830,
+            "false_lit": 145827,
+            "false_dark": 0,
+            "strong_false_lit": 129022,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 614188,
+            "blocked": 128221,
+            "false_lit": 128196,
+            "false_dark": 0,
+            "strong_false_lit": 117671,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 159307,
+            "blocked": 30596,
+            "false_lit": 30596,
+            "false_dark": 0,
+            "strong_false_lit": 28258,
+            "strong_false_dark": 0
+          }
+        },
+        "128": {
+          "body": {
+            "pairs": 1266320,
+            "blocked": 756846,
+            "false_lit": 575267,
+            "false_dark": 1014,
+            "strong_false_lit": 331724,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 278696,
+            "blocked": 145830,
+            "false_lit": 111669,
+            "false_dark": 364,
+            "strong_false_lit": 59641,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 614188,
+            "blocked": 128221,
+            "false_lit": 108579,
+            "false_dark": 895,
+            "strong_false_lit": 78708,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 159307,
+            "blocked": 30596,
+            "false_lit": 25947,
+            "false_dark": 347,
+            "strong_false_lit": 17920,
+            "strong_false_dark": 0
+          }
+        },
+        "256": {
+          "body": {
+            "pairs": 1266320,
+            "blocked": 756846,
+            "false_lit": 325240,
+            "false_dark": 3847,
+            "strong_false_lit": 135994,
+            "strong_false_dark": 38
+          },
+          "rear": {
+            "pairs": 278696,
+            "blocked": 145830,
+            "false_lit": 63557,
+            "false_dark": 843,
+            "strong_false_lit": 22104,
+            "strong_false_dark": 11
+          },
+          "facing": {
+            "pairs": 614188,
+            "blocked": 128221,
+            "false_lit": 73549,
+            "false_dark": 3295,
+            "strong_false_lit": 43671,
+            "strong_false_dark": 35
+          },
+          "rear_facing": {
+            "pairs": 159307,
+            "blocked": 30596,
+            "false_lit": 18515,
+            "false_dark": 655,
+            "strong_false_lit": 9648,
+            "strong_false_dark": 10
+          }
+        },
+        "512": {
+          "body": {
+            "pairs": 1266320,
+            "blocked": 756846,
+            "false_lit": 177938,
+            "false_dark": 4210,
+            "strong_false_lit": 58445,
+            "strong_false_dark": 121
+          },
+          "rear": {
+            "pairs": 278696,
+            "blocked": 145830,
+            "false_lit": 36660,
+            "false_dark": 1148,
+            "strong_false_lit": 10311,
+            "strong_false_dark": 37
+          },
+          "facing": {
+            "pairs": 614188,
+            "blocked": 128221,
+            "false_lit": 54947,
+            "false_dark": 3457,
+            "strong_false_lit": 30305,
+            "strong_false_dark": 99
+          },
+          "rear_facing": {
+            "pairs": 159307,
+            "blocked": 30596,
+            "false_lit": 13068,
+            "false_dark": 922,
+            "strong_false_lit": 6555,
+            "strong_false_dark": 35
+          }
+        },
+        "1024": {
+          "body": {
+            "pairs": 1266320,
+            "blocked": 756846,
+            "false_lit": 107256,
+            "false_dark": 4796,
+            "strong_false_lit": 32016,
+            "strong_false_dark": 235
+          },
+          "rear": {
+            "pairs": 278696,
+            "blocked": 145830,
+            "false_lit": 23125,
+            "false_dark": 1364,
+            "strong_false_lit": 5934,
+            "strong_false_dark": 47
+          },
+          "facing": {
+            "pairs": 614188,
+            "blocked": 128221,
+            "false_lit": 41681,
+            "false_dark": 3953,
+            "strong_false_lit": 20694,
+            "strong_false_dark": 203
+          },
+          "rear_facing": {
+            "pairs": 159307,
+            "blocked": 30596,
+            "false_lit": 9822,
+            "false_dark": 1154,
+            "strong_false_lit": 4397,
+            "strong_false_dark": 41
+          }
+        }
+      },
+      "triangle_instances": {
+        "64": 8870158,
+        "128": 7881230,
+        "256": 7008004,
+        "512": 6452986,
+        "1024": 6243066
+      }
+    },
+    {
+      "tick": 15,
+      "geometry_sha256": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "receiver_pixels": 113019,
+      "filled_128_far_escapes": 31,
+      "points": 15,
+      "triangles": 520777,
+      "results": {
+        "64": {
+          "body": {
+            "pairs": 997984,
+            "blocked": 578982,
+            "false_lit": 578444,
+            "false_dark": 0,
+            "strong_false_lit": 479996,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 197893,
+            "blocked": 121027,
+            "false_lit": 120811,
+            "false_dark": 0,
+            "strong_false_lit": 97912,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 361016,
+            "blocked": 64913,
+            "false_lit": 64913,
+            "false_dark": 0,
+            "strong_false_lit": 59119,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 83657,
+            "blocked": 14517,
+            "false_lit": 14517,
+            "false_dark": 0,
+            "strong_false_lit": 13450,
+            "strong_false_dark": 0
+          }
+        },
+        "128": {
+          "body": {
+            "pairs": 997984,
+            "blocked": 578982,
+            "false_lit": 381271,
+            "false_dark": 1282,
+            "strong_false_lit": 208809,
+            "strong_false_dark": 10
+          },
+          "rear": {
+            "pairs": 197893,
+            "blocked": 121027,
+            "false_lit": 69117,
+            "false_dark": 249,
+            "strong_false_lit": 32638,
+            "strong_false_dark": 10
+          },
+          "facing": {
+            "pairs": 361016,
+            "blocked": 64913,
+            "false_lit": 51396,
+            "false_dark": 667,
+            "strong_false_lit": 34043,
+            "strong_false_dark": 4
+          },
+          "rear_facing": {
+            "pairs": 83657,
+            "blocked": 14517,
+            "false_lit": 11657,
+            "false_dark": 138,
+            "strong_false_lit": 7313,
+            "strong_false_dark": 4
+          }
+        },
+        "256": {
+          "body": {
+            "pairs": 997984,
+            "blocked": 578982,
+            "false_lit": 210226,
+            "false_dark": 2739,
+            "strong_false_lit": 73240,
+            "strong_false_dark": 49
+          },
+          "rear": {
+            "pairs": 197893,
+            "blocked": 121027,
+            "false_lit": 36892,
+            "false_dark": 629,
+            "strong_false_lit": 12106,
+            "strong_false_dark": 12
+          },
+          "facing": {
+            "pairs": 361016,
+            "blocked": 64913,
+            "false_lit": 34589,
+            "false_dark": 1970,
+            "strong_false_lit": 18434,
+            "strong_false_dark": 14
+          },
+          "rear_facing": {
+            "pairs": 83657,
+            "blocked": 14517,
+            "false_lit": 8053,
+            "false_dark": 461,
+            "strong_false_lit": 4425,
+            "strong_false_dark": 5
+          }
+        },
+        "512": {
+          "body": {
+            "pairs": 997984,
+            "blocked": 578982,
+            "false_lit": 115249,
+            "false_dark": 3093,
+            "strong_false_lit": 34283,
+            "strong_false_dark": 100
+          },
+          "rear": {
+            "pairs": 197893,
+            "blocked": 121027,
+            "false_lit": 22642,
+            "false_dark": 677,
+            "strong_false_lit": 6503,
+            "strong_false_dark": 24
+          },
+          "facing": {
+            "pairs": 361016,
+            "blocked": 64913,
+            "false_lit": 26900,
+            "false_dark": 2004,
+            "strong_false_lit": 13728,
+            "strong_false_dark": 62
+          },
+          "rear_facing": {
+            "pairs": 83657,
+            "blocked": 14517,
+            "false_lit": 6732,
+            "false_dark": 432,
+            "strong_false_lit": 3366,
+            "strong_false_dark": 19
+          }
+        },
+        "1024": {
+          "body": {
+            "pairs": 997984,
+            "blocked": 578982,
+            "false_lit": 71194,
+            "false_dark": 3761,
+            "strong_false_lit": 19120,
+            "strong_false_dark": 123
+          },
+          "rear": {
+            "pairs": 197893,
+            "blocked": 121027,
+            "false_lit": 14116,
+            "false_dark": 1037,
+            "strong_false_lit": 3655,
+            "strong_false_dark": 41
+          },
+          "facing": {
+            "pairs": 361016,
+            "blocked": 64913,
+            "false_lit": 19713,
+            "false_dark": 2363,
+            "strong_false_lit": 9384,
+            "strong_false_dark": 83
+          },
+          "rear_facing": {
+            "pairs": 83657,
+            "blocked": 14517,
+            "false_lit": 4890,
+            "false_dark": 750,
+            "strong_false_lit": 2125,
+            "strong_false_dark": 32
+          }
+        }
+      },
+      "triangle_instances": {
+        "64": 7749685,
+        "128": 6340771,
+        "256": 5672282,
+        "512": 4950088,
+        "1024": 4774088
+      }
+    },
+    {
+      "tick": 16,
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "receiver_pixels": 114136,
+      "filled_128_far_escapes": 0,
+      "points": 10,
+      "triangles": 521774,
+      "results": {
+        "64": {
+          "body": {
+            "pairs": 570680,
+            "blocked": 353591,
+            "false_lit": 353591,
+            "false_dark": 0,
+            "strong_false_lit": 236655,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 123200,
+            "blocked": 79979,
+            "false_lit": 79979,
+            "false_dark": 0,
+            "strong_false_lit": 53096,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 284096,
+            "blocked": 72238,
+            "false_lit": 72238,
+            "false_dark": 0,
+            "strong_false_lit": 56883,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 56954,
+            "blocked": 14902,
+            "false_lit": 14902,
+            "false_dark": 0,
+            "strong_false_lit": 10605,
+            "strong_false_dark": 0
+          }
+        },
+        "128": {
+          "body": {
+            "pairs": 570680,
+            "blocked": 353591,
+            "false_lit": 210851,
+            "false_dark": 428,
+            "strong_false_lit": 84437,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 123200,
+            "blocked": 79979,
+            "false_lit": 40405,
+            "false_dark": 58,
+            "strong_false_lit": 15663,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 284096,
+            "blocked": 72238,
+            "false_lit": 49493,
+            "false_dark": 392,
+            "strong_false_lit": 30141,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 56954,
+            "blocked": 14902,
+            "false_lit": 8462,
+            "false_dark": 55,
+            "strong_false_lit": 4945,
+            "strong_false_dark": 0
+          }
+        },
+        "256": {
+          "body": {
+            "pairs": 570680,
+            "blocked": 353591,
+            "false_lit": 109182,
+            "false_dark": 2090,
+            "strong_false_lit": 30997,
+            "strong_false_dark": 155
+          },
+          "rear": {
+            "pairs": 123200,
+            "blocked": 79979,
+            "false_lit": 19670,
+            "false_dark": 443,
+            "strong_false_lit": 6335,
+            "strong_false_dark": 23
+          },
+          "facing": {
+            "pairs": 284096,
+            "blocked": 72238,
+            "false_lit": 32262,
+            "false_dark": 1812,
+            "strong_false_lit": 16900,
+            "strong_false_dark": 149
+          },
+          "rear_facing": {
+            "pairs": 56954,
+            "blocked": 14902,
+            "false_lit": 5596,
+            "false_dark": 388,
+            "strong_false_lit": 3063,
+            "strong_false_dark": 21
+          }
+        },
+        "512": {
+          "body": {
+            "pairs": 570680,
+            "blocked": 353591,
+            "false_lit": 62041,
+            "false_dark": 2514,
+            "strong_false_lit": 18460,
+            "strong_false_dark": 221
+          },
+          "rear": {
+            "pairs": 123200,
+            "blocked": 79979,
+            "false_lit": 11926,
+            "false_dark": 475,
+            "strong_false_lit": 3549,
+            "strong_false_dark": 34
+          },
+          "facing": {
+            "pairs": 284096,
+            "blocked": 72238,
+            "false_lit": 24425,
+            "false_dark": 2146,
+            "strong_false_lit": 12850,
+            "strong_false_dark": 202
+          },
+          "rear_facing": {
+            "pairs": 56954,
+            "blocked": 14902,
+            "false_lit": 4524,
+            "false_dark": 407,
+            "strong_false_lit": 2259,
+            "strong_false_dark": 22
+          }
+        },
+        "1024": {
+          "body": {
+            "pairs": 570680,
+            "blocked": 353591,
+            "false_lit": 38597,
+            "false_dark": 2417,
+            "strong_false_lit": 9822,
+            "strong_false_dark": 114
+          },
+          "rear": {
+            "pairs": 123200,
+            "blocked": 79979,
+            "false_lit": 7125,
+            "false_dark": 518,
+            "strong_false_lit": 1535,
+            "strong_false_dark": 26
+          },
+          "facing": {
+            "pairs": 284096,
+            "blocked": 72238,
+            "false_lit": 17274,
+            "false_dark": 1960,
+            "strong_false_lit": 7387,
+            "strong_false_dark": 96
+          },
+          "rear_facing": {
+            "pairs": 56954,
+            "blocked": 14902,
+            "false_lit": 3018,
+            "false_dark": 414,
+            "strong_false_lit": 992,
+            "strong_false_dark": 18
+          }
+        }
+      },
+      "triangle_instances": {
+        "64": 5217740,
+        "128": 4789022,
+        "256": 3758366,
+        "512": 3266160,
+        "1024": 3089904
+      }
+    },
+    {
+      "tick": 17,
+      "geometry_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "receiver_pixels": 131724,
+      "filled_128_far_escapes": 13,
+      "points": 18,
+      "triangles": 497639,
+      "results": {
+        "64": {
+          "body": {
+            "pairs": 1397822,
+            "blocked": 829666,
+            "false_lit": 813575,
+            "false_dark": 32,
+            "strong_false_lit": 655670,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 291887,
+            "blocked": 130430,
+            "false_lit": 127842,
+            "false_dark": 25,
+            "strong_false_lit": 101679,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 485766,
+            "blocked": 116353,
+            "false_lit": 115809,
+            "false_dark": 28,
+            "strong_false_lit": 98026,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 128791,
+            "blocked": 29694,
+            "false_lit": 29685,
+            "false_dark": 24,
+            "strong_false_lit": 26216,
+            "strong_false_dark": 0
+          }
+        },
+        "128": {
+          "body": {
+            "pairs": 1397822,
+            "blocked": 829666,
+            "false_lit": 602916,
+            "false_dark": 2757,
+            "strong_false_lit": 349115,
+            "strong_false_dark": 0
+          },
+          "rear": {
+            "pairs": 291887,
+            "blocked": 130430,
+            "false_lit": 95235,
+            "false_dark": 595,
+            "strong_false_lit": 50124,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 485766,
+            "blocked": 116353,
+            "false_lit": 86730,
+            "false_dark": 2236,
+            "strong_false_lit": 46395,
+            "strong_false_dark": 0
+          },
+          "rear_facing": {
+            "pairs": 128791,
+            "blocked": 29694,
+            "false_lit": 22160,
+            "false_dark": 576,
+            "strong_false_lit": 11467,
+            "strong_false_dark": 0
+          }
+        },
+        "256": {
+          "body": {
+            "pairs": 1397822,
+            "blocked": 829666,
+            "false_lit": 344962,
+            "false_dark": 5386,
+            "strong_false_lit": 135513,
+            "strong_false_dark": 75
+          },
+          "rear": {
+            "pairs": 291887,
+            "blocked": 130430,
+            "false_lit": 56974,
+            "false_dark": 1157,
+            "strong_false_lit": 19201,
+            "strong_false_dark": 0
+          },
+          "facing": {
+            "pairs": 485766,
+            "blocked": 116353,
+            "false_lit": 52768,
+            "false_dark": 3241,
+            "strong_false_lit": 27023,
+            "strong_false_dark": 41
+          },
+          "rear_facing": {
+            "pairs": 128791,
+            "blocked": 29694,
+            "false_lit": 13750,
+            "false_dark": 753,
+            "strong_false_lit": 6363,
+            "strong_false_dark": 0
+          }
+        },
+        "512": {
+          "body": {
+            "pairs": 1397822,
+            "blocked": 829666,
+            "false_lit": 191871,
+            "false_dark": 5945,
+            "strong_false_lit": 59034,
+            "strong_false_dark": 164
+          },
+          "rear": {
+            "pairs": 291887,
+            "blocked": 130430,
+            "false_lit": 35299,
+            "false_dark": 1184,
+            "strong_false_lit": 9840,
+            "strong_false_dark": 1
+          },
+          "facing": {
+            "pairs": 485766,
+            "blocked": 116353,
+            "false_lit": 42651,
+            "false_dark": 2955,
+            "strong_false_lit": 20667,
+            "strong_false_dark": 130
+          },
+          "rear_facing": {
+            "pairs": 128791,
+            "blocked": 29694,
+            "false_lit": 10474,
+            "false_dark": 642,
+            "strong_false_lit": 4571,
+            "strong_false_dark": 0
+          }
+        },
+        "1024": {
+          "body": {
+            "pairs": 1397822,
+            "blocked": 829666,
+            "false_lit": 114937,
+            "false_dark": 6548,
+            "strong_false_lit": 31471,
+            "strong_false_dark": 326
+          },
+          "rear": {
+            "pairs": 291887,
+            "blocked": 130430,
+            "false_lit": 22651,
+            "false_dark": 1380,
+            "strong_false_lit": 5336,
+            "strong_false_dark": 41
+          },
+          "facing": {
+            "pairs": 485766,
+            "blocked": 116353,
+            "false_lit": 29447,
+            "false_dark": 3211,
+            "strong_false_lit": 13075,
+            "strong_false_dark": 155
+          },
+          "rear_facing": {
+            "pairs": 128791,
+            "blocked": 29694,
+            "false_lit": 6613,
+            "false_dark": 779,
+            "strong_false_lit": 2381,
+            "strong_false_dark": 10
+          }
+        }
+      },
+      "triangle_instances": {
+        "64": 8846526,
+        "128": 7842775,
+        "256": 5985545,
+        "512": 5630651,
+        "1024": 5552852
+      }
+    }
+  ],
+  "method": [
+    "Match every point-face pair in avatar-proxy.json using the six enclosing full-detail views at each of six captured poses. Local minus X supplies the rear view. Preserve nonzero base alpha geometry with both windings for receivers and casters.",
+    "Use the geometric normal of the winning triangle, oriented toward each body camera. Rotate mesh and receivers to each admitted face. Trace double-precision centre rays omitting the 5 cm near cube and last 1 mm axially before the receiver.",
+    "Draw native guarded widths with triangle_replay.slang and invoke the viewer cube filter with angular offsets, receiver gradients, depth bias and PCF. Check clear and filled controls at 128. Verify any lit escape from the filled cube against the offset far clip and retain it. Visibility below 0.5 counts as blocked. Strong errors exceed 0.9 absolute visibility error.",
+    "Body and rear are the complete point-face comparisons. Facing subsets additionally require positive normal dot light direction and distance within lamp reach.",
+    "Each GPU interval covers the admitted point layers for one pose. Include the D32F layer clears and one indirect submission with 128-triangle cluster culling. Rotate first width by pose. Exclude CPU culling, uploads, skinning, readbacks and receiver evaluation."
+  ],
+  "limits": [
+    "This is an isolated opaque self-shadow test. It excludes other casters, transparency, masked textures, shading normals, screen-space contacts, light weighting, fade and colour. Back-facing pairs need not contribute to direct lighting.",
+    "The reference measures binary centre-ray placement. A finite emitter can cause partial visibility. False-dark counts include silhouettes and do not by themselves establish acne.",
+    "Replay uses the earlier admitted lamp subset, controlled uniform widths and synthetic full-body cameras. No specific video event, live atlas allocation, frame rate or viewer GPU cost follows from this benchmark."
+  ],
+  "gpu_ms_median_p95": {
+    "64": [
+      0.456848,
+      0.515232
+    ],
+    "128": [
+      0.418688,
+      0.5202
+    ],
+    "256": [
+      0.407376,
+      0.493984
+    ],
+    "512": [
+      0.38728,
+      0.506976
+    ],
+    "1024": [
+      0.4616,
+      0.581576
+    ]
+  }
+}

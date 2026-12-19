@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#ifndef LLPROXY_GEOMETRY_FIXTURE
+#include "llcompositeperson.h"
+#include "llcontrolavatar.h"
+#include "llviewerjointattachment.h"
+#include "lltextureentry.h"
+#include "llgltfmaterial.h"
+#include "render_extract/mesh_source.h"
+#endif
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <bitset>
+#include <cstdint>
+#include <map>
+#include <tuple>
+#include <vector>
+
+namespace llproxy
+{
+using Point = std::array<float,3>;
+using Index = std::uint32_t;
+using Positions = std::vector<Point>;
+using Indices = std::vector<Index>;
+
+inline bool bounded(float x)
+{
+    return (std::bit_cast<std::uint32_t>(x)&0x7fffffffu)<=0x49800000u;
+}
+
+// Each patch selects bind-pose representatives for the eight corners
+// and six sides of a closed shell. Only these point numbers persist.
+// The template indices below never come from the creator's triangle list.
+struct Selection
+{
+    static constexpr Index points=14, triangles=24, maxPatches=4;
+    std::array<std::uint16_t,points*maxPatches> ids{};
+    Index patches=0;
+    struct Sample { Point p; std::uint16_t id; };
+
+    void fit(Sample* first,Sample* last,Index depth)
+    {
+        Point lo=first->p, hi=lo, center, half;
+        for (auto* it=first+1;it!=last;++it)
+            for (int k=0;k<3;++k)
+            {
+                lo[k]=std::min(lo[k],it->p[k]);
+                hi[k]=std::max(hi[k],it->p[k]);
+            }
+        for (int k=0;k<3;++k)
+        {
+            center[k]=.5f*(lo[k]+hi[k]);
+            half[k]=.5f*(hi[k]-lo[k]);
+        }
+        // Split long or disconnected pieces before taking a convex span.
+        // Fixed midplanes make the partition independent of the animation.
+        const auto axis=std::max_element(half.begin(),half.end())-half.begin();
+        if (depth && last-first>=32 && half[axis]>1.e-6f)
+        {
+            auto* mid=std::partition(first,last,[&](const Sample& s){return s.p[axis]<center[axis];});
+            if (mid-first>=8 && last-mid>=8)
+            {
+                fit(first,mid,depth-1);
+                fit(mid,last,depth-1);
+                return;
+            }
+        }
+        auto* dst=ids.data()+points*patches++;
+        std::array<float,points> best;
+        best.fill(-1.e9f);
+        for (auto* it=first;it!=last;++it)
+        {
+            Point q;
+            for (int k=0;k<3;++k) q[k]=(it->p[k]-center[k])/std::max(half[k],1.e-6f);
+            const auto consider=[&](Index j,float score) {
+                if (score>best[j]) { best[j]=score; dst[j]=it->id; }
+            };
+            const float norm=q[0]*q[0]+q[1]*q[1]+q[2]*q[2];
+            for (Index j=0;j<8;++j)
+                consider(j,(j&1?q[0]:-q[0])+(j&2?q[1]:-q[1])+(j&4?q[2]:-q[2]));
+            for (Index k=0;k<3;++k)
+            {
+                consider(8+2*k,-q[k]-.2f*norm);
+                consider(9+2*k, q[k]-.2f*norm);
+            }
+        }
+    }
+
+    template<class Read>
+    bool build(Index indexCount, Index vertexCount, Read read)
+    {
+        patches=0;
+        if (!indexCount || indexCount%3 || !vertexCount || vertexCount>65536) return false;
+        // A bounded stratified sample of referenced vertices only. Avoid
+        // a fixed stride that repeatedly hits the same triangle corner.
+        Sample samples[192];
+        const Index n=std::min(indexCount,192u);
+        for (Index j=0;j<n;++j)
+        {
+            const auto start=Index(std::uint64_t(j)*indexCount/n);
+            const auto end=Index(std::uint64_t(j+1)*indexCount/n);
+            auto& s=samples[j];
+            if (!read(start+(j*2654435761u)%(end-start),s.id,s.p) || s.id>=vertexCount ||
+                !bounded(s.p[0]) || !bounded(s.p[1]) || !bounded(s.p[2])) return false;
+        }
+        fit(samples,samples+n,indexCount>=1536 ? 2 : indexCount>=192 ? 1 : 0);
+        return patches!=0;
+    }
+
+    static void shell(Indices& out,Index first)
+    {
+        for (Index axis=0;axis<3;++axis)
+        {
+            const Index u=1u<<((axis+1)%3), v=1u<<((axis+2)%3);
+            for (Index side=0;side<2;++side)
+            {
+                const Index a=side<<axis;
+                const Index ring[]={a,a+(side?u:v),a+u+v,a+(side?v:u),a};
+                for (Index j=0;j<4;++j)
+                {
+                    out.push_back(first+8+2*axis+side);
+                    out.push_back(first+ring[j]);
+                    out.push_back(first+ring[j+1]);
+                }
+            }
+        }
+    }
+
+    template<class Pose>
+    bool emit(Positions& positions,Indices& indices,Pose pose) const
+    {
+        const Index first=Index(positions.size());
+        if (!patches || patches>maxPatches) return false;
+        for (Index j=0;j<points*patches;++j)
+        {
+            Point p;
+            if (!pose(ids[j],p) || !bounded(p[0]) || !bounded(p[1]) || !bounded(p[2]))
+            {
+                positions.resize(first);
+                return false;
+            }
+            positions.push_back(p);
+        }
+        for (Index j=0;j<patches;++j) shell(indices,first+j*points);
+        return true;
+    }
+};
+
+// Normalize translation as well as rotation. At high region elevations
+// even a small error in the original weight sum is otherwise significant.
+template<class Influence,class Transform>
+bool skin(const float* p,const Influence& vertex,Transform transform,Point& result)
+{
+    double sum=0;
+    std::array<double,3> xyz{};
+    for (int j=0;j<4;++j)
+    {
+        const double w=vertex.weights[j];
+        if (!w) continue;
+        const auto* m=transform(vertex.joints[j]);
+        if (!m || w<0) return false;
+        sum+=w;
+        for (int k=0;k<3;++k)
+            xyz[k]+=w*(double(m[k])*p[0]+double(m[k+4])*p[1]+double(m[k+8])*p[2]+m[k+12]);
+    }
+    if (!(sum>0)) return false;
+    for (int k=0;k<3;++k) result[k]=float(xyz[k]/sum);
+    return true;
+}
+
+}
+
+#ifndef LLPROXY_GEOMETRY_FIXTURE
+#include "llproxyclassic.h"
+#include "llproxyfit.h"
+
+namespace llproxy
+{
+// Display-thread owner. The cache retains neither posed vertices nor
+// strong references to viewer objects. Dirty bones are read once per
+// avatar, independently of visibility to the main camera.
+class Geometry
+{
+    using Key=std::tuple<LLUUID,S32,S32,S32,S32,std::uintptr_t,std::uintptr_t>;
+    struct Entry { Selection selection; U32 age; };
+    std::map<Key,Entry> cache;
+    Classic classic;
+    Fitted fitted;
+    bool own=false;
+    U32 frame=0,work=0,patches=0,visited=0;
+    static constexpr U32 cacheLimit=16384, buildLimit=192, patchLimit=48;
+    static constexpr U32 avatarLimit=128, visitLimit=80;
+    bool full() const
+    {
+        return own ? visited>=1024 : visited>=visitLimit || patches>=patchLimit;
+    }
+    std::array<LLMatrix4a,LL_CHARACTER_MAX_ANIMATED_JOINTS> world;
+    std::bitset<LL_CHARACTER_MAX_ANIMATED_JOINTS> haveWorld;
+    std::array<LLMatrix4a,LL_MAX_JOINTS_PER_MESH_OBJECT> transforms;
+    std::bitset<LL_MAX_JOINTS_PER_MESH_OBJECT> ready;
+    std::vector<render_extract::Matrix> rigid;
+
+    const Selection* select(const LLVolume& mesh,S32 face,const LLVolumeFace& f)
+    {
+        const auto& id=mesh.getParams().getSculptID();
+        if (id.isNull()) return nullptr;
+        const Key key{id,mesh.getSculptLevel(),face,f.mNumVertices,f.mNumIndices,
+                      reinterpret_cast<std::uintptr_t>(f.mPositions),
+                      reinterpret_cast<std::uintptr_t>(f.mIndices)};
+        if (auto it=cache.find(key);it!=cache.end())
+        {
+            ++stats.hits;
+            it->second.age=frame;
+            return &it->second.selection;
+        }
+        if (stats.builds>=buildLimit || cache.size()>=cacheLimit)
+        {
+            ++stats.deferred;
+            return nullptr;
+        }
+        ++stats.builds;
+        Selection part;
+        if (!part.build(f.mNumIndices,f.mNumVertices,[&](U32 j,U16& i,Point& p) {
+            i=f.mIndices[j];
+            if (i>=f.mNumVertices) return false;
+            std::copy_n(f.mPositions[i].getF32ptr(),3,p.begin());
+            return true;
+        })) return nullptr;
+        return &cache.emplace(key,Entry{part,frame}).first->second.selection;
+    }
+
+    const float* transform(LLVOAvatar& avatar,const LLMeshSkinInfo& skin,
+                           const LLVOAvatar::MatrixPaletteCache* palette,U32 j)
+    {
+        if (j>=transforms.size() || j>=skin.mInvBindMatrix.size()) return nullptr;
+        if (!ready[j])
+        {
+            LLMatrix4a m;
+            if (palette) m=palette->mMatrixPalette[j];
+            else
+            {
+                if (!skin.mJointNumsInitialized || j>=skin.mJointNums.size()) return nullptr;
+                const auto k=U32(skin.mJointNums[j]);
+                if (k>=world.size()) return nullptr;
+                if (!haveWorld[k])
+                {
+                    if (!render_extract::mesh_source::jointWorld(avatar.getJoint(S32(k)),world[k])) return nullptr;
+                    haveWorld.set(k);
+                }
+                matMulUnsafe(skin.mInvBindMatrix[j],world[k],m);
+            }
+            matMulUnsafe(skin.mBindShapeMatrix,m,transforms[j]);
+            ready.set(j);
+        }
+        return transforms[j].getF32ptr();
+    }
+
+    void volume(LLVOAvatar& avatar,LLViewerObject* obj)
+    {
+        ++visited;
+        auto* v=dynamic_cast<LLVOVolume*>(obj);
+        if (!v || v->isDead() || v->isHUDAttachment() || v->mGLTFAsset ||
+            v->isFlexibleFast() || v->isNoLOD() || !v->isMesh() ||
+            (avatar.isControlAvatar() ? !v->isAnimatedObject() || v->getControlAvatar()!=&avatar :
+             !v->isAttachment() || v->isAnimatedObject())) return;
+        const auto* d=v->mDrawable.get();
+        const auto* mesh=v->getVolume();
+        const auto* binding=v->getSkinInfo();
+        if (!d || d->isDead() || d->isNew() || !mesh || !mesh->isMeshAssetLoaded() ||
+            d->isState(LLDrawable::INVISIBLE | LLDrawable::FORCE_INVISIBLE) ||
+            bool(d->isState(LLDrawable::RIGGED))!=bool(binding) ||
+            (!binding && !v->isSkinInfoUnavaliable())) { ++stats.skipped; return; }
+        const LLVOAvatar::MatrixPaletteCache* palette=nullptr;
+        size_t joints=1;
+        if (binding)
+        {
+            joints=std::min<size_t>(binding->mJointNames.size(),transforms.size());
+            const auto& current=avatar.mMatrixPaletteCache;
+            auto it=current.find(binding->mHash);
+            if (it!=current.end() && it->second.mFrame==gFrameCount &&
+                it->second.mMatrixPalette.size()==joints) palette=&it->second;
+            ready.reset();
+        }
+        else
+        {
+            rigid.clear();
+            if (!render_extract::mesh_source::rigidTransform(*v,*d,rigid)) { ++stats.skipped; return; }
+        }
+        const S32 count=mesh->getNumVolumeFaces();
+        if (count<=0 || count>d->getNumFaces() || count>v->getNumTEs()) { ++stats.skipped; return; }
+        for (S32 i=0;i<count && (own || patches<patchLimit);++i)
+        {
+            const auto* face=d->getFace(i);
+            const auto* te=v->getTE(U8(i));
+            if (!face || !te || face->getTEOffset()!=i) { ++stats.skipped; continue; }
+            const auto* mat=te->getGLTFRenderMaterial();
+            if (mat ? mat->mAlphaMode!=LLGLTFMaterial::ALPHA_MODE_OPAQUE &&
+                !(mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK && mat->mAlphaCutoff==0.f) &&
+                mat->mBaseColor.mV[3]<=0.f : te->getColor().mV[3]<=0.f) continue;
+            const auto& f=mesh->getVolumeFace(i);
+            if (f.mNumVertices<3 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
+                f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
+                (binding && (!f.mWeights || face->mAvatar!=&avatar || face->mSkinInfo.get()!=binding)))
+            { ++stats.skipped; continue; }
+            const auto pose=[&](U16 j,Point& out) {
+                if (j>=f.mNumVertices) return false;
+                render_extract::Vertex input;
+                if (binding && !render_extract::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
+                    return false;
+                return skin(f.mPositions[j].getF32ptr(),input,[&](U32 k) {
+                    return binding ? transform(avatar,*binding,palette,k) : static_cast<const float*>(rigid[0].data());
+                },out);
+            };
+            if (own)
+            {
+                if (!fitted.append(*mesh,i,f,positions,indices,pose,stats)) ++stats.skipped;
+                continue;
+            }
+            const auto* part=select(*mesh,i,f);
+            if (!part || patches+part->patches>patchLimit ||
+                !part->emit(positions,indices,pose)) { ++stats.skipped; continue; }
+            patches+=part->patches;
+            ++stats.parts;
+        }
+    }
+
+    void linkset(LLVOAvatar& avatar,LLViewerObject* root)
+    {
+        if (!root || root->isDead()) return;
+        volume(avatar,root);
+        for (const auto& child:root->getChildren())
+        {
+            if (full()) break;
+            volume(avatar,child.get());
+        }
+    }
+
+    bool fallback(LLVOAvatar& avatar)
+    {
+        const auto& origin=avatar.getPositionAgent();
+        if (!bounded(origin[0]) || !bounded(origin[1]) || !bounded(origin[2])) return false;
+        const auto first=U32(positions.size());
+        constexpr float radius[]={.16f,.24f,.83f};
+        for (U32 j=0;j<Selection::points;++j)
+        {
+            Point p;
+            for (U32 k=0;k<3;++k)
+            {
+                const float t=j<8 ? (j&(1u<<k) ? .56f : -.56f) :
+                    (j==8+2*k ? -1.f : j==9+2*k ? 1.f : 0.f);
+                p[k]=origin[k]+radius[k]*t;
+            }
+            positions.push_back(p);
+        }
+        Selection::shell(indices,first);
+        ++stats.fallbacks;
+        return true;
+    }
+
+public:
+    Positions positions;
+    Indices indices;
+    struct Metrics
+    {
+        U32 bodies=0,fallbacks=0,parts=0,skipped=0,builds=0,hits=0,deferred=0,vertices=0,triangles=0;
+        U32 fitted=0,fittedTriangles=0;
+    } stats;
+
+    void begin()
+    {
+        ++frame;
+        stats={};
+        fitted.begin();
+        work=0;
+        positions.clear();
+        indices.clear();
+        if (cache.size()>=cacheLimit-buildLimit)
+            std::erase_if(cache,[&](const auto& pair){ return frame-pair.second.age>2; });
+    }
+    void clear()
+    {
+        cache.clear();
+        classic.clear();
+        fitted.clear();
+        begin();
+        Positions{}.swap(positions);
+        Indices{}.swap(indices);
+        rigid.clear();
+    }
+    bool append(LLVOAvatar& avatar)
+    {
+        if (!on_main_thread() || avatar.isDead() || avatar.isUIAvatar() || work>=1024) return false;
+        const auto start=indices.size();
+        own=avatar.isSelf() && !avatar.isControlAvatar();
+        ++work;
+        if (work<=avatarLimit)
+        {
+            visited=patches=0;
+            haveWorld.reset();
+            if (avatar.isControlAvatar())
+            {
+                if (auto* control=dynamic_cast<LLControlAvatar*>(&avatar))
+                    linkset(avatar,control->mRootVolp);
+            }
+            else
+            {
+                if (own && classic.append(avatar,positions,indices))
+                {
+                    ++stats.fitted;
+                    stats.fittedTriangles+=U32((indices.size()-start)/3);
+                }
+                else if (llcomposite::appendPerson(avatar,positions,indices)) ++stats.bodies;
+                else if (!fallback(avatar)) return false;
+                for (const auto& entry:avatar.mAttachmentPoints)
+                {
+                    const auto* point=entry.second;
+                    if (!point || point->getIsHUDAttachment()) continue;
+                    for (const auto& root:point->mAttachedObjects)
+                    {
+                        if (full()) break;
+                        linkset(avatar,root.get());
+                    }
+                    if (full()) { ++stats.deferred; break; }
+                }
+            }
+        }
+        // Animesh has no resident body. If the animated asset is missing
+        // or deferred, a person-shaped substitute would cast a phantom.
+        if (indices.size()==start && (avatar.isControlAvatar() || !fallback(avatar)))
+        {
+            ++stats.skipped;
+            return false;
+        }
+        stats.vertices=U32(positions.size());
+        stats.triangles=U32(indices.size()/3);
+        return true;
+    }
+};
+}
+#endif

@@ -373,7 +373,7 @@ static void noteOldShapeForProjectorShadows(LLDrawable* drawable)
 {
     if (drawable)
     {
-        LLShadowDirtyFeed::noteDrawable(drawable, llprojectorpool::Cause::Edit);
+        LLShadowDirtyFeed::noteDrawable(drawable, llprojectorpool::Cause::Edit, LLShadowDirtyFeed::Source::Shape);
     }
 }
 // </Vulkanstorm>

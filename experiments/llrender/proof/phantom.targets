@@ -1,0 +1,32 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- Keep the prior receiver diagnostic executable and symbols intact. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <TargetName>vulkanstorm-phantom</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+    <!-- A pipeline layout change needs a full, matching set of objects.
+         Isolate the intermediate files as well as the final binary. -->
+    <IntDir>$(MSBuildProjectDirectory)\vulkanstorm-phantom.dir\$(Configuration)\</IntDir>
+    <TLogLocation>$(IntDir)$(TargetName).tlog\</TLogLocation>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <ClCompile Update="@(ClCompile)">
+      <PrecompiledHeaderOutputFile>$(IntDir)cmake_pch.pch</PrecompiledHeaderOutputFile>
+      <ProgramDataBaseFileName>$(IntDir)phantom.pdb</ProgramDataBaseFileName>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+    </ClCompile>
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Link>
+      <ProgramDataBaseFile>$(OutDir)$(TargetName).pdb</ProgramDataBaseFile>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <Target Name="StageLocalShadowVertex" AfterTargets="Build" Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <PropertyGroup>
+      <LocalVertex>app_settings\shaders\class1\deferred\localShadow.vert</LocalVertex>
+    </PropertyGroup>
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\..\indra\newview\$(LocalVertex)"
+          DestinationFiles="$(OutDir)$(LocalVertex)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

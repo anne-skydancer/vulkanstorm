@@ -1,0 +1,200 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "sources": {
+    "avatarAlphaShadowF": "7e40862f27b0efba1b81e00740b79fc5f732d9c1a9ea9e28ff65f229fec08b50",
+    "avatarAlphaMaskShadowF": "51a9a7aad9b36eaddd0160cdc52cb6ab9ee0cc9b68b861f10a0af0df1c9cb475",
+    "shadowAlphaMaskF": "db4574fcbadfb746b03e39f83d77e5c55f117cdbaac851eb61e183ff29a8b615",
+    "pbrShadowAlphaBlendF": "05970a0bc20d637f2eb222ff857530ff35bfa5a761d5bfb105ee244633abe05c"
+  },
+  "side": 64,
+  "local_cutoff": 0.5,
+  "viewports": [
+    [
+      0,
+      0
+    ],
+    [
+      128,
+      64
+    ]
+  ],
+  "uniform_origins": [
+    [
+      0,
+      0
+    ],
+    [
+      128,
+      64
+    ],
+    [
+      512,
+      2048
+    ],
+    [
+      8128,
+      8128
+    ],
+    [
+      -32767,
+      -65535
+    ]
+  ],
+  "local_depth_comparisons": 409600,
+  "results": {
+    "avatar": {
+      "source": "avatarAlphaShadowF",
+      "minimum": 0.2,
+      "solid": null,
+      "local_threshold": 0.2,
+      "local_covered": 2816,
+      "depth_sha256": "95aed5c39c1561fe5277a496b49ee99194f1c8ff9d631e54e358e483c6827810",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        112,
+        181,
+        178,
+        140
+      ]
+    },
+    "avatar_high_minimum": {
+      "source": "avatarAlphaShadowF",
+      "minimum": 0.98,
+      "solid": null,
+      "local_threshold": 0.5,
+      "local_covered": 1792,
+      "depth_sha256": "404ea2c9afb9ac886196fade4945b93fb516e56dc0bfeb4b86e8f60846a63eba",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        432,
+        1318,
+        1310,
+        628
+      ]
+    },
+    "avatar_mask": {
+      "source": "avatarAlphaMaskShadowF",
+      "minimum": 0.2,
+      "solid": null,
+      "local_threshold": 0.2,
+      "local_covered": 2816,
+      "depth_sha256": "95aed5c39c1561fe5277a496b49ee99194f1c8ff9d631e54e358e483c6827810",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        112,
+        181,
+        178,
+        140
+      ]
+    },
+    "avatar_mask_high_minimum": {
+      "source": "avatarAlphaMaskShadowF",
+      "minimum": 0.98,
+      "solid": null,
+      "local_threshold": 0.98,
+      "local_covered": 512,
+      "depth_sha256": "0e07ea18ba8288791c9560874415da3c8c0f319512afa8cd3a653c0de2c6a5e6",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        432,
+        1318,
+        1310,
+        628
+      ]
+    },
+    "legacy": {
+      "source": "shadowAlphaMaskF",
+      "minimum": 0.05,
+      "solid": 0.98,
+      "local_threshold": 0.5,
+      "local_covered": 1792,
+      "depth_sha256": "404ea2c9afb9ac886196fade4945b93fb516e56dc0bfeb4b86e8f60846a63eba",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        432,
+        1318,
+        1310,
+        628
+      ]
+    },
+    "legacy_fullbright": {
+      "source": "shadowAlphaMaskF",
+      "minimum": 0.05,
+      "solid": 0.98,
+      "local_threshold": 0.5,
+      "local_covered": 1792,
+      "depth_sha256": "404ea2c9afb9ac886196fade4945b93fb516e56dc0bfeb4b86e8f60846a63eba",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        432,
+        1318,
+        1310,
+        628
+      ]
+    },
+    "legacy_mask": {
+      "source": "shadowAlphaMaskF",
+      "minimum": 0.2,
+      "solid": 0.0,
+      "local_threshold": 0.2,
+      "local_covered": 2816,
+      "depth_sha256": "95aed5c39c1561fe5277a496b49ee99194f1c8ff9d631e54e358e483c6827810",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "legacy_transmission_depth": {
+      "source": "shadowAlphaMaskF",
+      "minimum": 0.98,
+      "solid": 0.98,
+      "local_threshold": 0.98,
+      "local_covered": 512,
+      "depth_sha256": "0e07ea18ba8288791c9560874415da3c8c0f319512afa8cd3a653c0de2c6a5e6",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "pbr": {
+      "source": "pbrShadowAlphaBlendF",
+      "minimum": 0.05,
+      "solid": null,
+      "local_threshold": 0.5,
+      "local_covered": 1792,
+      "depth_sha256": "404ea2c9afb9ac886196fade4945b93fb516e56dc0bfeb4b86e8f60846a63eba",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        432,
+        1318,
+        1310,
+        628
+      ]
+    },
+    "pbr_transmission_depth": {
+      "source": "pbrShadowAlphaBlendF",
+      "minimum": 0.98,
+      "solid": null,
+      "local_threshold": 0.98,
+      "local_covered": 512,
+      "depth_sha256": "0e07ea18ba8288791c9560874415da3c8c0f319512afa8cd3a653c0de2c6a5e6",
+      "local_bit_mismatches": 0,
+      "zero_cutoff_changes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "method": "Unmodified fragment bodies with STOCHASTIC_SHADOW_ALPHA. Compare D32F bits against a depth ramp and an analytic discard mask at two viewport positions. Zero cutoff changes the dither at fixed viewport. Moving both origins together restores the initial bits.",
+  "limits": "Synthetic vertex inputs with unit colour and one nearest RGBA32F texture. This isolates fragment origin dependence. It does not measure viewer binding state, texture LOD, other programs or pass timing."
+}

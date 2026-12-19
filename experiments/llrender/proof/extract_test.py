@@ -11,7 +11,7 @@ from replay import History, decode, replay, require
 from residency import Page, PageTable, invalidated, overlaps
 from recover import recover
 from tilt import trace
-from light_layouts import summarise
+from light_layouts import FACE, HEADER, summarise
 
 
 def fails(f):
@@ -22,7 +22,21 @@ def fails(f):
     raise AssertionError("invalid input accepted")
 
 
+def check_virtual_layouts():
+    def frame(size=544, fov=1., aspect=2., narrow=512):
+        return (b'M1LT\x01\0\0\0'+HEADER.pack(1,1.,2.,3.,2,2)
+                +FACE.pack(1,0,narrow,1.,1.)+FACE.pack(2,0,size,fov,aspect)
+                +FACE.pack(3,8,512,0.,1.)+FACE.pack(3,9,size,0.,1.))
+    require(summarise(frame())['ratios']=={'point_1.0625':1}, 'fractional adjacent widths')
+    require(summarise(frame(fov=2.,aspect=.5))['counts']['point_mixed']==1, 'vertical guard')
+    for size in (0,513,543,545,1056,16384,32768,65536):
+        fails(lambda: summarise(frame(size)))
+    fails(lambda: summarise(frame(narrow=544)))
+    fails(lambda: summarise(frame(aspect=1.)))
+
+
 def check(folder):
+    check_virtual_layouts()
     wire = (folder/"angles.bin").read_bytes()
     angles = list(trace(wire, (.25, -.5, .125)))
     faces = (folder/"layouts.bin").read_bytes()

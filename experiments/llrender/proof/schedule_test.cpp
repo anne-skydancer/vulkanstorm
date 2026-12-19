@@ -68,9 +68,18 @@ void cases()
         g.prediction=std::numeric_limits<float>::infinity();
         jobs.push_back(g);
     }
-    constexpr Budget full{0,0.f,0,true};
+    // Use the viewer's actual no-recorder policy, never inject a "full"
+    // flag into this regression. The sub-4.6 path is a negative control.
+    constexpr auto direct=policy(4.6f);
+    static_assert(direct.currentPose && direct.casterCount(64,24)==64);
+    static_assert(!policy(4.5f).currentPose && policy(4.5f).casterCount(64,24)==24);
+    constexpr auto full=direct.budget();
+    s=execute(jobs,policy(4.5f).budget(),[]{return 200.f;},ok,noop);
+    check(s.fallback==324 && !s.selected);
     s=execute(jobs,full,[]{return 200.f;},ok,noop);
     check(s.selected==324 && !s.fallback && s.groups==54 && s.draws==324*64 && !s.restored);
+    std::cout<<"GL 4.6 current pose: "<<s.selected<<" faces, "<<s.draws<<" caster visits, "
+             <<s.fallback<<" fallback\n";
     jobs[0].valid=false;
     s=execute(jobs,full,zero,[](const Group& g){return g.lamp!=1;},noop);
     check(s.invalid==6 && s.restored==12 && s.rollbacks==1 && s.selected==312 && s.fallback==12);

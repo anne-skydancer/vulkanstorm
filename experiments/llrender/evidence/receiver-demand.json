@@ -1,0 +1,326 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "census": {
+    "angles_sha256": "3885f1284d29b3d9f87e68918c96b2912e23a207e614ef9612b220a3dd0cada8",
+    "census_digest_chain_sha256": "86d69a00dc6309ce12b4990181f9b92e1a591fc3102f6ecaa265fd052e52121b",
+    "padding_m": 0.5,
+    "rows": [
+      {
+        "tick": 9,
+        "elapsed_since_previous_ms": null,
+        "lamps": 15,
+        "faces_by_kind": {
+          "narrow_projector": 3,
+          "wide_projector": 4,
+          "point": 14
+        },
+        "current": {
+          "faces": 21,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 5505024,
+          "reserved_pct_8192": 8.20312
+        },
+        "retaining_previous": {
+          "faces": 21,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 5505024,
+          "reserved_pct_8192": 8.20312
+        }
+      },
+      {
+        "tick": 10,
+        "elapsed_since_previous_ms": 10319.362,
+        "lamps": 15,
+        "faces_by_kind": {
+          "narrow_projector": 3,
+          "wide_projector": 4,
+          "point": 14
+        },
+        "current": {
+          "faces": 21,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 5505024,
+          "reserved_pct_8192": 8.20312
+        },
+        "retaining_previous": {
+          "faces": 21,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 5505024,
+          "reserved_pct_8192": 8.20312
+        }
+      },
+      {
+        "tick": 11,
+        "elapsed_since_previous_ms": 10413.141,
+        "lamps": 20,
+        "faces_by_kind": {
+          "narrow_projector": 1,
+          "wide_projector": 12,
+          "point": 20
+        },
+        "current": {
+          "faces": 33,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 8650752,
+          "reserved_pct_8192": 12.89062
+        },
+        "retaining_previous": {
+          "faces": 50,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 13107200,
+          "reserved_pct_8192": 19.53125
+        }
+      },
+      {
+        "tick": 12,
+        "elapsed_since_previous_ms": 10469.476,
+        "lamps": 16,
+        "faces_by_kind": {
+          "narrow_projector": 2,
+          "wide_projector": 6,
+          "point": 16
+        },
+        "current": {
+          "faces": 24,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 6291456,
+          "reserved_pct_8192": 9.375
+        },
+        "retaining_previous": {
+          "faces": 55,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 14417920,
+          "reserved_pct_8192": 21.48438
+        }
+      },
+      {
+        "tick": 13,
+        "elapsed_since_previous_ms": 10387.066,
+        "lamps": 24,
+        "faces_by_kind": {
+          "narrow_projector": 3,
+          "wide_projector": 19,
+          "point": 17
+        },
+        "current": {
+          "faces": 39,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 10223616,
+          "reserved_pct_8192": 15.23438
+        },
+        "retaining_previous": {
+          "faces": 59,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 15466496,
+          "reserved_pct_8192": 23.04688
+        }
+      },
+      {
+        "tick": 14,
+        "elapsed_since_previous_ms": 10395.706,
+        "lamps": 18,
+        "faces_by_kind": {
+          "narrow_projector": 2,
+          "wide_projector": 5,
+          "point": 18
+        },
+        "current": {
+          "faces": 25,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 6553600,
+          "reserved_pct_8192": 9.76562
+        },
+        "retaining_previous": {
+          "faces": 59,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 15466496,
+          "reserved_pct_8192": 23.04688
+        }
+      },
+      {
+        "tick": 15,
+        "elapsed_since_previous_ms": 10372.721,
+        "lamps": 14,
+        "faces_by_kind": {
+          "narrow_projector": 1,
+          "wide_projector": 6,
+          "point": 15
+        },
+        "current": {
+          "faces": 22,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 5767168,
+          "reserved_pct_8192": 8.59375
+        },
+        "retaining_previous": {
+          "faces": 44,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 11534336,
+          "reserved_pct_8192": 17.1875
+        }
+      },
+      {
+        "tick": 16,
+        "elapsed_since_previous_ms": 10366.712,
+        "lamps": 24,
+        "faces_by_kind": {
+          "narrow_projector": 3,
+          "wide_projector": 19,
+          "point": 17
+        },
+        "current": {
+          "faces": 39,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 10223616,
+          "reserved_pct_8192": 15.23438
+        },
+        "retaining_previous": {
+          "faces": 58,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 15204352,
+          "reserved_pct_8192": 22.65625
+        }
+      },
+      {
+        "tick": 17,
+        "elapsed_since_previous_ms": 10354.925,
+        "lamps": 17,
+        "faces_by_kind": {
+          "narrow_projector": 2,
+          "wide_projector": 5,
+          "point": 18
+        },
+        "current": {
+          "faces": 25,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 6553600,
+          "reserved_pct_8192": 9.76562
+        },
+        "retaining_previous": {
+          "faces": 56,
+          "floors_at_60pct_base": {
+            "2048": 128,
+            "4096": 256,
+            "8192": 512
+          },
+          "reserved_texels_8192": 14680064,
+          "reserved_pct_8192": 21.875
+        }
+      }
+    ]
+  },
+  "historical": {
+    "inputs": {
+      "angles.bin": "c094902259893a3e30346c56d2692de53d4746e367a2d95cbdda286dc5cfe723",
+      "avatar.csv": "5bc7e3b6220a1b25ad92cdb031e36be4e5d24da5a15cf6a74571fae0c7faa0a9",
+      "layouts.bin": "9428322bbf09828eaa73edc94e10e29cbf0a1d3d0b155ec7a442b8a17f07bef2"
+    },
+    "first_display": 1700,
+    "last_display": 3911,
+    "kinds": {
+      "narrow_projector": {
+        "probes": 1055,
+        "widths": {
+          "256": 137,
+          "512": 778,
+          "1024": 140
+        },
+        "below_512": 137
+      },
+      "wide_projector": {
+        "probes": 9193,
+        "widths": {
+          "128": 382,
+          "256": 2543,
+          "512": 5587,
+          "1024": 681
+        },
+        "below_512": 2925
+      },
+      "point": {
+        "probes": 10529,
+        "widths": {
+          "64": 120,
+          "128": 7919,
+          "256": 2484,
+          "512": 6
+        },
+        "below_512": 10523
+      }
+    }
+  },
+  "limits": [
+    "Nine sparse samples of the unique camera-follow proxy. All padded box intersections with range, beam and face interior count. No guard-only casters, visibility test or old face cap. Model uses selected projectors and up to sixteen eligible nearby points. Runtime held lights are unknown.",
+    "Retaining the preceding census in full is a pressure scenario. The one-second hold also depends on intermediate displays absent from the sample. Actual retained counts are unknown.",
+    "Widths assume ordinary requests use 60% of the atlas. Reserve counts the entire square including guards, even if ordinary detail is already higher. Actual extra area, fragmentation, resize latency and frame time are unmeasured.",
+    "Historical widths are paired submissions from another walk. The earlier diagnostic selected at most ten overlapping lamps per display and one face per lamp. Its sample cannot establish complete avatar coverage or identify lights in later video."
+  ]
+}

@@ -54,9 +54,14 @@
 #include "llvoavatar.h"
 #include "llviewershadermgr.h"
 #include "llskinpalettessbo.h"
+#include "llriggedrevision.h"
+#include "llshadowreuse.h"
 #include "llviewerjointattachment.h"
 #include "llvoavatarself.h"
 #include "render_extract/whole_avatar.h"
+#include "llcompositeowner.h"
+#include "llviewerregion.h"
+#include "llworld.h"
 #include <algorithm>
 #include <cstdint>
 
@@ -109,10 +114,56 @@ bool render_extract::wholeOwned(const LLDrawInfo& info)
     return std::binary_search(models.begin(),models.end(),reinterpret_cast<std::uintptr_t>(model));
 }
 
+// Only the active dynamic lamp draw can narrow its submitted index stream.
+// Preserve the original material, winding, index base, palette and program.
+template<class Emit>
+static void shadowRanges(const LLDrawInfo& params, Emit emit)
+{
+    const auto* draw=llshadowreuse::Draw::current;
+    if (!draw || !params.mAvatar || !params.mSkinInfo)
+        return emit(params.mOffset,params.mCount);
+
+    static_assert(LL_MAX_JOINTS_PER_MESH_OBJECT==llshadowranges::maxJoints);
+    auto* vb=params.mVertexBuffer.get();
+    const auto& palettes=params.mAvatar->mMatrixPaletteCache;
+    const auto it=palettes.find(params.mSkinInfo->mHash);
+    const auto* mpc=it==palettes.end() ? nullptr : &it->second;
+    const bool ready=mpc && draw->palette==mpc && mpc->mFrame==gFrameCount &&
+        draw->shader==LLGLSLShader::sCurBoundShaderPtr && !params.mModelMatrix &&
+        mpc->mGLMp.size()==12*mpc->mMatrixPalette.size() &&
+        params.mOffset<=vb->getNumIndices() && params.mCount<=vb->getNumIndices()-params.mOffset &&
+        vb->getMappedData() && vb->getMappedIndices();
+    const auto rev=ready ? llriggedrevision::current(vb) : 0;
+    const auto stream=[&](LLVertexBuffer::AttributeType type) {
+        return rev ? reinterpret_cast<const float*>(vb->getMappedData()+vb->getOffset(type)) : nullptr;
+    };
+    llshadowreuse::Overlay::current->select(rev,params.mOffset,params.mCount,vb->getNumVerts(),
+        stream(LLVertexBuffer::TYPE_VERTEX),stream(LLVertexBuffer::TYPE_WEIGHT4),
+        reinterpret_cast<const U16*>(vb->getMappedIndices()),rev ? mpc->mGLMp.data() : nullptr,
+        rev ? U32(mpc->mMatrixPalette.size()) : 0,draw->face,emit);
+}
+
+// LLVolumeGeometryManager::registerFace selects a region matrix only for
+// inactive world geometry. Active objects (including worn roots and their
+// children) use drawable matrices. Identity by *value* would admit attachments.
+static bool staticVolume(const LLDrawInfo& info)
+{
+    if (!llcompositeowner::active() || LLPipeline::sRenderingHUDs ||
+        info.mAvatar || info.mSkinInfo || !info.mModelMatrix) return false;
+    const auto* world=LLWorld::getInstance();
+    if (!world) return false;
+    for (const auto* region : world->getRegionList())
+        if (region && info.mModelMatrix==&region->mRenderMatrix) return true;
+    return false;
+}
+
 static void drawSurface(LLDrawInfo& params)
 {
+    const llcompositeowner::Claim owner(staticVolume(params));
     render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
-        params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+        shadowRanges(params,[&](U32 offset,U32 count) {
+            params.mVertexBuffer->drawRange(LLRender::TRIANGLES,params.mStart,params.mEnd,count,offset);
+        });
     });
 }
 
@@ -536,6 +587,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
     LLVertexBuffer* run_vb = nullptr;
     const LLMatrix4* run_matrix = nullptr;
     const LLDrawInfo* run_first = nullptr;
+    bool run_static = false;
     U32 first_start = 0;
     U32 first_end = 0;
 
@@ -548,6 +600,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
         applyModelMatrix(run_matrix);
         run_vb->setBuffer();
         // This unrigged run has a single model matrix.
+        const llcompositeowner::Claim owner(run_static);
         render_extract::wholeDraw(render_extract::wholeOwned(*run_first), [&] {
             if (cmds.size() == 1)
                 run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
@@ -586,7 +639,11 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
             run_matrix = pparams->mModelMatrix;
             first_start = pparams->mStart;
             first_end = pparams->mEnd;
+            run_static = staticVolume(*pparams);
         }
+        // All commands share the exact same model pointer. Fail closed if
+        // any command unexpectedly carries a rig or an avatar.
+        if (pparams->mAvatar || pparams->mSkinInfo) run_static = false;
 
         cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
     }
@@ -659,10 +716,32 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
     U32 first_start = 0;
     U32 first_end = 0;
 
+    auto append = [&](const LLDrawInfo& params)
+    {
+        shadowRanges(params,[&](U32 offset,U32 count) {
+            if (cmds.empty())
+            {
+                first_start=params.mStart;
+                first_end=params.mEnd;
+            }
+            else if (const auto* draw=llshadowreuse::Draw::current;
+                     draw && draw->face.meter && !params.mModelMatrix &&
+                     draw->shader==LLGLSLShader::sCurBoundShaderPtr &&
+                     llshadowdemand::join(cmds.back().firstIndex,cmds.back().count,offset,count,*draw->face.meter))
+            {
+                first_start=std::min(first_start,U32(params.mStart));
+                first_end=std::max(first_end,U32(params.mEnd));
+                return;
+            }
+            cmds.push_back({count,1u,offset,0u,0u});
+        });
+    };
+
     auto flush_run = [&]()
     {
         if (cmds.empty())
         {
+            run_vb = nullptr;
             return;
         }
         applyModelMatrix(run_matrix);
@@ -702,7 +781,7 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
             && pparams->mAvatar == run_avatar
             && mesh_id == run_mesh_id)
         {
-            cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
+            append(*pparams);
             continue;
         }
 
@@ -716,9 +795,7 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
             run_avatar = pparams->mAvatar;
             run_first = pparams;
             run_mesh_id = mesh_id;
-            first_start = pparams->mStart;
-            first_end = pparams->mEnd;
-            cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
+            append(*pparams);
         }
     }
 
@@ -882,6 +959,11 @@ namespace
 inline void bind_skin_palette_to_shader(const LLVOAvatar::MatrixPaletteCache& mpc, U32 count)
 {
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
+    if (auto* active=llshadowreuse::Draw::current)
+    {
+        active->palette=&mpc;
+        active->shader=shader;
+    }
     const S32 offset = LLSkinPaletteSSBO::upload(mpc, count);
     if (offset >= 0)
     {

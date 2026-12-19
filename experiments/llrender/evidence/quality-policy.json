@@ -1,0 +1,23 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Offline rebuild and regression controls only. No startup or in-world qualification of this binary.",
+  "binary_sha256": "b6eba87f03e766d6076e74f6446eaf0a0fa0ab1081499a934d12e80b2548e8f6",
+  "previous_sha256": "5c8e082c59a5795b216470d2cf60d9e91d35a3fdb1641bf0ce545f10962b7b8f",
+  "rejected_sha256": "7441d8d1707d4283fe51dced7aca770745ad7c77d5a5023744c46948062b070a",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "glsl_files": 254,
+  "glsl_sha256": "0bfa18e153d8c4c833d5dca9fe663c25b80f8184b651c968c29f09784688983b",
+  "synthetic_admission": {
+    "lamps": 54,
+    "faces": 324,
+    "casters_per_face": 64,
+    "visits": 20736,
+    "fallback_faces": 0
+  },
+  "floor_comparison": {
+    "cases": 720,
+    "depth_color_disagreements": 0,
+    "csv_sha256": "389ca001a99690887fcfd456ef3c3a161c8acddb19deaf272395e3c7ce473200"
+  }
+}

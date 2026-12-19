@@ -255,6 +255,8 @@ python -B "$proof/whole_plot.py" $walk
 
 ### Reproduce current-pose scheduling
 
+The bounded and exhaustive viewer build instructions in this section describe the archived diagnostics. Their launch flags apply to those pinned binaries. Preserve those binaries when building a new candidate. The [current quality viewer](09-point-quality.md#ordinary-launch-and-shadow-coverage) selects full current-pose shadows on OpenGL 4.6 even on a direct launch.
+
 Use the [native scheduler](proof/schedule_test.cpp) for publication and rollback under pressure. The [demand replay](proof/schedule_demand.py) infers the camera-followed avatar from captured bounds. Results for its nine late censuses describe estimated incident energy. Actual shading, caster loads from other avatars and the time cap are outside that proxy. The [Slang root-face probe](proof/schedule_gpu.py) uses GL 4.6 and GL_ARB_shader_viewport_layer_array. The staged scheduler target has a separate executable and symbols.
 
 ```powershell
@@ -275,7 +277,7 @@ python -B "$proof/schedule_capture.py" --qualify-starts $starts.FullName
 & "$proof/schedule-capture.cmd" --check-only
 ```
 
-The [attended launcher](proof/schedule-capture.cmd) sets `VKSTORM_SCHEDULE=1` on the isolated GL 4.6 viewer with a fresh profile and manual sign-in. Direct launches do not enable the scheduler. For the first 100 seconds from the first main display, it compares the complete visible silhouette against private redraws, including admitted faces. It then drains the readback ring and releases the private targets. The timing phase retains per-display counters, camera clocks, light layouts and asynchronous GPU timestamps. There are no geometry snapshots in either phase. The [walk analysis](proof/schedule_walk.py) validates the streams, separates timing and measurement, and excludes the first five timing displays. Its moving subset uses a camera translation rate of at least 0.30 m/s. Keep the profile, exact frame logs, maps and raw pixels in the ignored local session directory.
+The [attended launcher](proof/schedule-capture.cmd) sets `VKSTORM_SCHEDULE=1` on the isolated GL 4.6 viewer with a fresh profile and manual sign-in. The archived pose executable required that flag to enable the bounded scheduler. For the first 100 seconds from the first main display, it compares the complete visible silhouette against private redraws, including admitted faces. It then drains the readback ring and releases the private targets. The timing phase retains per-display counters, camera clocks, light layouts and asynchronous GPU timestamps. There are no geometry snapshots in either phase. The [walk analysis](proof/schedule_walk.py) validates the streams, separates timing and measurement, and excludes the first five timing displays. Its moving subset uses a camera translation rate of at least 0.30 m/s. Keep the profile, exact frame logs, maps and raw pixels in the ignored local session directory.
 
 ### Reproduce exhaustive shadow coverage
 

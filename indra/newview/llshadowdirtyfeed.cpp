@@ -20,6 +20,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llshadowdirtyfeed.h"
+#include "llshadowbridge.h"
 
 #include <algorithm>
 
@@ -34,6 +35,10 @@
 #include "llviewertexture.h"
 #include "llvovolume.h"
 #include "pipeline.h"
+#include "llshadowmotion.h"
+#include "llshadowseatstate.h"
+#include "llshadowdemandmode.h"
+#include "llproxyapi.h"
 
 using namespace llprojectorpool;
 
@@ -47,6 +52,38 @@ namespace
 {
     // All of this is main-thread state; the one thing another thread may touch is sOffThread (an atomic flag).
     DirtyList sList;
+    llshadowmotion::Journal<LLUUID> sMotion;
+    struct MotionTotals
+    {
+        U32 frames=0, ordinary=0, ordinaryStable=0, largeStable=0, capacity=0, rejected=0;
+        U32 failed[size_t(llshadowmotion::Check::Count)]{};
+        void add(const llshadowmotion::Sample& s)
+        {
+            ordinary+=s.ordinary;
+            ordinaryStable+=s.ordinaryStable;
+            largeStable+=s.largeStable;
+            capacity+=s.capacity;
+            rejected+=s.paired-s.inspected-s.capacity;
+            if (++frames==64)
+            {
+                LL_INFOS("ProjectorShadows") << "FixedGuardV1 frames=" << frames
+                    << " ordinary=" << ordinary << " ordinaryStable=" << ordinaryStable
+                    << " largeStable=" << largeStable << " capacity=" << capacity
+                    << " rejected=" << rejected
+                    << " owner=" << failed[size_t(llshadowmotion::Check::Owner)]
+                    << " membership=" << failed[size_t(llshadowmotion::Check::Membership)]
+                    << " rigid=" << failed[size_t(llshadowmotion::Check::Rigid)]
+                    << " special=" << failed[size_t(llshadowmotion::Check::Special)]
+                    << " geometry=" << failed[size_t(llshadowmotion::Check::Geometry)]
+                    << " material=" << failed[size_t(llshadowmotion::Check::Material)]
+                    << " stream=" << failed[size_t(llshadowmotion::Check::Stream)]
+                    << " size=" << failed[size_t(llshadowmotion::Check::Size)] << LL_ENDL;
+                *this={};
+            }
+        }
+    } sMotionTotals;
+    bool sValidateMotion = false;
+    bool sDemandMotion = false;
     const std::vector<DirtyBox>* sApplied = nullptr;
     U32 sAppliedFrame = 0;
     bool sHaveFrame = false;
@@ -156,6 +193,11 @@ namespace
 
 std::atomic<U32> LLShadowDirtyFeed::sTracking{ 0 };
 
+const llshadowmotion::Sample& llshadowmotion::applied()
+{
+    return sMotion.sample;
+}
+
 LLShadowDirtyFeed::CauseScope::CauseScope(Cause cause) : mHad(sForced), mPrev(sForcedCause)
 {
     sForced = true;
@@ -169,11 +211,21 @@ LLShadowDirtyFeed::CauseScope::~CauseScope()
 }
 
 // static
-void LLShadowDirtyFeed::setTracking(Owner owner, bool on)
+void LLShadowDirtyFeed::setTracking(Owner owner, bool on, bool sparse)
 {
     if (!on_main_thread())
     {
         return; // the owners are main-thread caches; nothing changes off it
+    }
+    if (owner==Owner::Projectors)
+    {
+        if (sValidateMotion && !(on && sparse))
+        {
+            sMotion.cancel(sList);
+            sMotionTotals={};
+        }
+        sValidateMotion=on && sparse;
+        sDemandMotion=sValidateMotion && (llshadowdemand::viewer() || llproxy::enabled());
     }
     const U32 bit = static_cast<U32>(owner);
     const U32 was = sTracking.load(std::memory_order_relaxed);
@@ -216,8 +268,21 @@ const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame(U32 frame)
     {
         if (sOffThread.exchange(false))
         {
+            sMotion.cancel(sList);
             sList.pushEverything(); // a hook ran off the main thread: whatever it changed is unknown
         }
+        sMotion.finish(sList,[](const auto& id,const auto* root,auto& bytes,auto& bounds,bool ordinary) {
+            llshadowmotion::Check check{};
+            const bool ok=llshadowmotion::snapshot(id,root,bytes,bounds,ordinary,check);
+            if (ok && !sDemandMotion && bytes.size()>65536)
+            {
+                ++sMotionTotals.failed[size_t(llshadowmotion::Check::Size)];
+                return false;
+            }
+            if (!ok) ++sMotionTotals.failed[size_t(check)];
+            return ok;
+        });
+        if (sValidateMotion) sMotionTotals.add(sMotion.sample);
         sApplied = &sList.swapForApply();
         sAppliedFrame = frame;
         sHaveFrame = true;
@@ -234,6 +299,8 @@ bool LLShadowDirtyFeed::everything()
 // static
 void LLShadowDirtyFeed::reset()
 {
+    sMotion.reset();
+    sMotionTotals={};
     sList.clear();
     sApplied = nullptr;
     sHaveFrame = false;
@@ -242,9 +309,9 @@ void LLShadowDirtyFeed::reset()
 }
 
 // static
-void LLShadowDirtyFeed::push(const Aabb& box, Cause cause)
+void LLShadowDirtyFeed::push(const Aabb& box, Cause cause, Source source)
 {
-    sList.push(box, sForced ? sForcedCause : cause);
+    sList.push(box, sForced ? sForcedCause : cause, source);
 }
 
 // static
@@ -321,27 +388,19 @@ bool LLShadowDirtyFeed::skipped(LLDrawable* drawable, LLViewerObject* object)
     const ObjectFlags of = flagsOf(object), rf = flagsOf(root);
     // The same rule as the tile's cull (bridgeCasts): a mover or physical linkset is out of the fixed layer only while it is
     // active (bridged); at rest it is drawn like any fixed caster, and its changes push.
-    const bool active = drawable->isActive();
+    const auto* owner = llshadowbridge::activityOwner(drawable, object, root);
+    if (!owner) return false; // unknown bridge, keep the extent and the last known state
+    const bool active = owner->isActive();
     const bool lamp = sLampRoots.contains(static_cast<const LLViewerObject*>(root));
-    if (of.physical || of.mover || rf.physical || rf.mover)
+    const bool prior = (object->mPoolFlags & LLViewerObject::POOL_ACTIVE) != 0;
+    bool next = prior;
+    const bool skip = llshadowbridge::skip(of, rf, active, lamp, next);
+    if (next != prior)
     {
-        // The object just became active (the tile that holds it at its old pose must drop it: push the extents it leaves) or
-        // static again (it is drawn from now on: push where it is). One push at each edge, whatever order the hooks run in.
-        const bool was_active = (object->mPoolFlags & LLViewerObject::POOL_ACTIVE) != 0;
-        if (was_active != active)
-        {
-            if (active)
-            {
-                object->mPoolFlags |= LLViewerObject::POOL_ACTIVE;
-            }
-            else
-            {
-                object->mPoolFlags &= ~LLViewerObject::POOL_ACTIVE;
-            }
-            return false;
-        }
+        if (next) object->mPoolFlags |= LLViewerObject::POOL_ACTIVE;
+        else object->mPoolFlags &= (U8)~LLViewerObject::POOL_ACTIVE;
     }
-    return hookSkips(of, rf, active, lamp);
+    return skip;
 }
 
 // static
@@ -367,7 +426,7 @@ U32 LLShadowDirtyFeed::moverObjects()
 }
 
 // static
-void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause)
+void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause, Source source)
 {
     if (!tracking() || !drawable)
     {
@@ -393,16 +452,31 @@ void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause)
         bool known;
         swapAlphaBit(volume, anyAlphaFace(volume), known); // keep the "had an alpha face" bit current at every rebuild, put and edit
     }
-    pushExtents(drawable, cause);
+    if (sValidateMotion && !sForced && cause==Cause::Edit &&
+        (source==Source::Move || (source==Source::Partition && drawable->isSpatialBridge())))
+    {
+        LLViewerObject* root=object->getRootEdit();
+        Aabb old;
+        if (root && !root->isDead() && !sLampRoots.contains(root) &&
+            (!drawable->isSpatialBridge() ||
+             (root==object && root->mDrawable && root->mDrawable->getSpatialBridge()==drawable)) &&
+            extentsOf(drawable,old) &&
+            sMotion.defer(root->getID(),root,old,source,drawable->isSpatialBridge(),
+                          llshadowmotion::SeatScope::forced==root,llshadowmotion::ParentScope::fromAvatar,
+                          sDemandMotion && source==Source::Move && drawable->isSpatialBridge() &&
+                          !llshadowmotion::SeatScope::forced && !llshadowmotion::ParentScope::fromAvatar))
+            return;
+    }
+    pushExtents(drawable, cause, source);
 }
 
 // static
-void LLShadowDirtyFeed::pushExtents(LLDrawable* drawable, Cause cause)
+void LLShadowDirtyFeed::pushExtents(LLDrawable* drawable, Cause cause, Source source)
 {
     Aabb box;
     if (extentsOf(drawable, box))
     {
-        push(box, cause);
+        push(box, cause, source);
     }
 }
 
@@ -415,7 +489,7 @@ void LLShadowDirtyFeed::noteRebuild(LLDrawable* drawable, U32 rebuild_flag)
     }
     if (rebuildDirties(rebuild_flag))
     {
-        noteDrawable(drawable, Cause::Edit);
+        noteDrawable(drawable, Cause::Edit, Source::Rebuild);
     }
 }
 
@@ -429,7 +503,7 @@ void LLShadowDirtyFeed::noteMeshLoaded(LLVOVolume* volume)
     volume->mPoolFlags |= LLViewerObject::POOL_MESH_LOADED;
     if (volume->mDrawable.notNull())
     {
-        noteDrawable(volume->mDrawable.get(), Cause::Edit);
+        noteDrawable(volume->mDrawable.get(), Cause::Edit, Source::Mesh);
     }
 }
 
@@ -475,7 +549,7 @@ void LLShadowDirtyFeed::noteTextured(LLDrawable* drawable)
     const bool was = swapAlphaBit(volume, now, known);
     if (texturedDirties(was, now, known))
     {
-        pushExtents(drawable, Cause::Edit);
+        pushExtents(drawable, Cause::Edit, Source::Texture);
     }
 }
 
@@ -495,6 +569,7 @@ void LLShadowDirtyFeed::noteShift(const LLVector3& offset)
     // hook LLDrawable::shiftPos fires is the REBUILD_ALL of a static drawable that is not a prim, a tree or terrain (grass),
     // and grass is not a casting type (casting_type), so none follows for the types that count.
     ++sShifts;
+    sMotion.cancel(sList);
     sList.translatePending(offset.mV[VX], offset.mV[VY], offset.mV[VZ]);
 }
 
@@ -576,7 +651,7 @@ void LLShadowDirtyFeed::noteServerUpdate(LLViewerObject* object, bool pos_change
             Aabb box;
             if (extentsOf(source, box))
             {
-                push(box, Cause::Mover);
+                push(box, Cause::Mover, Source::Server);
             }
         }
     }

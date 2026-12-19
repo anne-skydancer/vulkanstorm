@@ -12,6 +12,19 @@ from replay import require
 HEADER = struct.Struct('<I3d2I')
 FACE = struct.Struct('<3I2f')
 OPPOSITE = (5, 2, 1, 4, 3, 0)
+GUARD = 16  # llprojectorshadowpool.h kCellGuard per edge
+VIRTUAL_FACE = 512 + 2*GUARD
+
+
+def valid_tile_size(size, guarded):
+    # M1LT carries a physical face width. Sparse atlas dimensions are separate.
+    return (0 < size <= 8192 and not size & (size-1)) or (guarded and size == VIRTUAL_FACE)
+
+
+def width_ratio(a, b):
+    # Retain integral keys in legacy reports without rounding mixed 512/544 to 1.
+    low, high = sorted((a,b))
+    return high//low if high%low == 0 else high/low
 
 
 def layouts(data, frames=None, live=False):
@@ -43,8 +56,11 @@ def layouts(data, frames=None, live=False):
         for lamp, code, size, fov, aspect in FACE.iter_unpack(memoryview(data)[pos:stop]):
             point, face = bool(code & 8), code & 7
             require(lamp and code < 14 and face < (6 if point else 5) and
-                    0 < size <= 8192 and not size & (size-1) and 0 < aspect < math.inf and
+                    0 < aspect < math.inf and
                     (fov == 0 if point else 0 < fov < 3.1), 'Invalid tile')
+            # Match LLProjectorShadows::spot_grid for the guarded face exception.
+            guarded = point or math.tan(.5*fov)*max(1.,aspect) > 1.05
+            require(valid_tile_size(size,guarded), 'Invalid tile width')
             if point:
                 points -= 1
             else:
@@ -80,7 +96,7 @@ def summarise(data, frames=None, live=False):
             if not pairs:
                 continue
             counts[family+'_adjacent'] += 1
-            ratio = max(max(a,b)//min(a,b) for a,b in pairs)
+            ratio = max(width_ratio(a,b) for a,b in pairs)
             ratios[family+'_'+str(ratio)] += 1
             if ratio > 1:
                 mixed = True

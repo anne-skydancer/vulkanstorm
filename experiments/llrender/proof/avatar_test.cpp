@@ -9,6 +9,7 @@
  X(COPYIMAGESUBDATA, CopyImageSubData) X(FENCESYNC, FenceSync) \
  X(CLIENTWAITSYNC, ClientWaitSync) X(DELETESYNC, DeleteSync) \
  X(CREATETEXTURES, CreateTextures) X(TEXTURESTORAGE2D, TextureStorage2D) \
+ X(GETTEXTUREPARAMETERIV, GetTextureParameteriv) \
  X(TEXTUREPARAMETERI, TextureParameteri) X(CREATEFRAMEBUFFERS, CreateFramebuffers) \
  X(NAMEDFRAMEBUFFERTEXTURE, NamedFramebufferTexture) X(NAMEDFRAMEBUFFERDRAWBUFFER, NamedFramebufferDrawBuffer) \
  X(NAMEDFRAMEBUFFERREADBUFFER, NamedFramebufferReadBuffer) X(CHECKNAMEDFRAMEBUFFERSTATUS, CheckNamedFramebufferStatus) \

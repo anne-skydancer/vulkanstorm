@@ -1,0 +1,431 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "host": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "matrix_input_sha256": "530453b48a6fea1273d01f69b6140becdc426cc4b5d632d9731f665c174ced00",
+  "method": "Synthetic 4 m overhead point light. 512 width, 16 guard per side, 360 one-degree steps. Identical 1024 point horizontal line at 2 mm spacing for each angle. Width equals total blocked length. Reference computes the light transform from camera-relative translation and transposed rigid rotation. Both use a camera-relative receiver and the same viewer filter.",
+  "limits": "No venue depth, live emitter or object IDs. Synthetic GLM lookAt and direct receiver positions. Constant depths in each trial. Uniform plane near the cutoff required for this example. No material response, transmission, screen occlusion or unprojection.",
+  "results": [
+    {
+      "altitude_m": 0,
+      "approach": "viewer",
+      "gap_mm": 0.0,
+      "min_median_max_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "largest_step_mm": 0,
+      "degrees": [
+        0,
+        1
+      ],
+      "pair_mm": [
+        0,
+        0
+      ],
+      "dark_centre_count": 0,
+      "mask_sha256": "36bd753facc985aad613c884a2040210d208b1aa520e957b31ba2e1e19cd4185"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "relative",
+      "gap_mm": 0.0,
+      "min_median_max_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "largest_step_mm": 0,
+      "degrees": [
+        0,
+        1
+      ],
+      "pair_mm": [
+        0,
+        0
+      ],
+      "dark_centre_count": 0,
+      "mask_sha256": "36bd753facc985aad613c884a2040210d208b1aa520e957b31ba2e1e19cd4185"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "viewer",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        468.0,
+        484.0,
+        494.0
+      ],
+      "largest_step_mm": 16,
+      "degrees": [
+        171,
+        172
+      ],
+      "pair_mm": [
+        488,
+        472
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "eac87db6b793dfb70b2b9271f912c06739012f0434dfa68637f6c7bf0a55217e"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "relative",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        480.0,
+        488.0,
+        492.0
+      ],
+      "largest_step_mm": 10,
+      "degrees": [
+        9,
+        10
+      ],
+      "pair_mm": [
+        490,
+        480
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "2696114d8658137242762222fb2862b892caef319262f239b9d8ec7e48970a0d"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "matrix_only",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        480.0,
+        488.0,
+        492.0
+      ],
+      "largest_step_mm": 10,
+      "degrees": [
+        12,
+        13
+      ],
+      "pair_mm": [
+        492,
+        482
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "7ca8e75ef563d6ce787e20b78a5c9222de9a0a47a40fca5fa974ce197bbec94e"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "origin_only",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        470.0,
+        484.0,
+        494.0
+      ],
+      "largest_step_mm": 16,
+      "degrees": [
+        31,
+        32
+      ],
+      "pair_mm": [
+        488,
+        472
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "0823be6018cc3f018982e189c74ba7ab756d91594505b13d9002d8060b25a1d2"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "viewer",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        224.0,
+        236.0,
+        244.0
+      ],
+      "largest_step_mm": 16,
+      "degrees": [
+        354,
+        355
+      ],
+      "pair_mm": [
+        228,
+        244
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "ef90ada00b9c455cfac1e746cb567f3dba590202db48056eed3d7278e13342ee"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "relative",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        232.0,
+        240.0,
+        240.0
+      ],
+      "largest_step_mm": 8,
+      "degrees": [
+        3,
+        4
+      ],
+      "pair_mm": [
+        240,
+        232
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "2ed34e4a1487b3540a32279e19786b79d51b17999a89d05935036f13fa0d2778"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "matrix_only",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        232.0,
+        240.0,
+        242.0
+      ],
+      "largest_step_mm": 8,
+      "degrees": [
+        3,
+        4
+      ],
+      "pair_mm": [
+        240,
+        232
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "1403985baebc65b2909a10332116abe4c18e5236ea90b67ff2e37c0bdb540ea1"
+    },
+    {
+      "altitude_m": 0,
+      "approach": "origin_only",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        224.0,
+        236.0,
+        244.0
+      ],
+      "largest_step_mm": 18,
+      "degrees": [
+        354,
+        355
+      ],
+      "pair_mm": [
+        226,
+        244
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "34606fa15e19af7277842ab780d20bffa962278b536b3144f26d9c1b6d1a862c"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "viewer",
+      "gap_mm": 0.0,
+      "min_median_max_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "largest_step_mm": 0,
+      "degrees": [
+        0,
+        1
+      ],
+      "pair_mm": [
+        0,
+        0
+      ],
+      "dark_centre_count": 0,
+      "mask_sha256": "36bd753facc985aad613c884a2040210d208b1aa520e957b31ba2e1e19cd4185"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "relative",
+      "gap_mm": 0.0,
+      "min_median_max_mm": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "largest_step_mm": 0,
+      "degrees": [
+        0,
+        1
+      ],
+      "pair_mm": [
+        0,
+        0
+      ],
+      "dark_centre_count": 0,
+      "mask_sha256": "36bd753facc985aad613c884a2040210d208b1aa520e957b31ba2e1e19cd4185"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "viewer",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        132.0,
+        484.0,
+        726.0
+      ],
+      "largest_step_mm": 474,
+      "degrees": [
+        131,
+        132
+      ],
+      "pair_mm": [
+        724,
+        250
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "e611618b3625d6c4d9d060a8f58e4e66758b5f828fbc260ddb3dd4f5be0845c9"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "relative",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        480.0,
+        488.0,
+        492.0
+      ],
+      "largest_step_mm": 8,
+      "degrees": [
+        26,
+        27
+      ],
+      "pair_mm": [
+        484,
+        492
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "9916955dd18d143115e455d1c63b562332527e3ccda2c142f4b24b5556df27aa"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "matrix_only",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        480.0,
+        486.0,
+        492.0
+      ],
+      "largest_step_mm": 10,
+      "degrees": [
+        37,
+        38
+      ],
+      "pair_mm": [
+        482,
+        492
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "b45a9b8c8917df7e4f1eeef5c1ca92ab8a81f30d250e00b91bfa56884fcb9b93"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "origin_only",
+      "gap_mm": 17.59751,
+      "min_median_max_mm": [
+        130.0,
+        483.0,
+        724.0
+      ],
+      "largest_step_mm": 468,
+      "degrees": [
+        131,
+        132
+      ],
+      "pair_mm": [
+        716,
+        248
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "86f3d3c43a808c57634647943a5fc0d63bfd41bb9b903aad6cb2bfc27f2c62f9"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "viewer",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        0.0,
+        236.0,
+        476.0
+      ],
+      "largest_step_mm": 466,
+      "degrees": [
+        131,
+        132
+      ],
+      "pair_mm": [
+        468,
+        2
+      ],
+      "dark_centre_count": 323,
+      "mask_sha256": "efcb984170c45d291e1888d449c29a2a40dd3ffed7a6e28db0b2a305a9a70b47"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "relative",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        232.0,
+        240.0,
+        240.0
+      ],
+      "largest_step_mm": 8,
+      "degrees": [
+        62,
+        63
+      ],
+      "pair_mm": [
+        232,
+        240
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "6c479d04878c017e2bec7e094922a4dcebd4b0dbf492fc9f902f7e3ed0cb86c7"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "matrix_only",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        232.0,
+        238.0,
+        242.0
+      ],
+      "largest_step_mm": 8,
+      "degrees": [
+        324,
+        325
+      ],
+      "pair_mm": [
+        242,
+        234
+      ],
+      "dark_centre_count": 360,
+      "mask_sha256": "dec0c591031a185e742b67c36408895a607cba4183e210930bae4007afe7d76e"
+    },
+    {
+      "altitude_m": 3576,
+      "approach": "origin_only",
+      "gap_mm": 17.09751,
+      "min_median_max_mm": [
+        0.0,
+        240.0,
+        476.0
+      ],
+      "largest_step_mm": 462,
+      "degrees": [
+        131,
+        132
+      ],
+      "pair_mm": [
+        468,
+        6
+      ],
+      "dark_centre_count": 325,
+      "mask_sha256": "25536f397b6992d98af804dfd03b0d2730bb148305d9c568ee5eba2983a40948"
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "host": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "vertex_sha256": "ac9fffcac37b553c63a192d0d48fdc46c163fb73d6ebd170699cc47d67cf0ba3",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "case_fields": "floor_m, distance_m, near_m, far_m, tan_half_fov, cube, width",
+  "description": "Fixed downward light. 180 camera views, 1024 samples per view, 2 mm pitch. Two triangles, then a 100 mm raised blocker on the left. Depth32F, visibility below 0.5 counted as blocked. One face for the cube control.",
+  "limits": "Synthetic geometry and direct eye-space receivers. No screen occlusion, tint, G-buffer unprojection, live lamp selection or venue depth.",
+  "samples_per_case": 184320,
+  "view_sha256": "1bc5bca96e40cbcacd97ebb9f19d4d7e8eb594fc08137b2008c559ebfa7d9b6e",
+  "groups": {
+    "projector": {
+      "original": {
+        "failing_cases": 33,
+        "blocked": 4309610
+      },
+      "lookup_only": {
+        "failing_cases": 11,
+        "blocked": 1152036
+      },
+      "caster_only": {
+        "failing_cases": 28,
+        "blocked": 3612976
+      },
+      "both": {
+        "failing_cases": 0,
+        "blocked": 0
+      },
+      "cases": 90,
+      "edge_disagreements": 0
+    },
+    "altitude_control": {
+      "original": {
+        "failing_cases": 2,
+        "blocked": 316612
+      },
+      "lookup_only": {
+        "failing_cases": 3,
+        "blocked": 552960
+      },
+      "caster_only": {
+        "failing_cases": 2,
+        "blocked": 368640
+      },
+      "both": {
+        "failing_cases": 0,
+        "blocked": 0
+      },
+      "cases": 9,
+      "edge_disagreements": 0
+    },
+    "point": {
+      "original": {
+        "failing_cases": 3,
+        "blocked": 397925
+      },
+      "lookup_only": {
+        "failing_cases": 3,
+        "blocked": 400607
+      },
+      "caster_only": {
+        "failing_cases": 0,
+        "blocked": 0
+      },
+      "both": {
+        "failing_cases": 0,
+        "blocked": 0
+      },
+      "cases": 10,
+      "edge_disagreements": 0
+    }
+  },
+  "examples": {
+    "lookup_regression": {
+      "case": [
+        3576.0,
+        4.0,
+        0.025,
+        12.0,
+        0.5,
+        0,
+        2048
+      ],
+      "caster_error_mm": [
+        3.5369,
+        0.0378
+      ],
+      "original": {
+        "blocked": 0,
+        "min_max_mm": [
+          0,
+          0
+        ],
+        "max_step_mm": 0
+      },
+      "lookup_only": {
+        "blocked": 138542,
+        "min_max_mm": [
+          1520,
+          1566
+        ],
+        "max_step_mm": 40
+      },
+      "caster_only": {
+        "blocked": 0,
+        "min_max_mm": [
+          0,
+          0
+        ],
+        "max_step_mm": 0
+      },
+      "both": {
+        "blocked": 0,
+        "min_max_mm": [
+          0,
+          0
+        ],
+        "max_step_mm": 0
+      }
+    },
+    "pulse": {
+      "case": [
+        3576.0,
+        4.0,
+        0.05,
+        12.0,
+        0.5,
+        0,
+        1024
+      ],
+      "caster_error_mm": [
+        -2.0355,
+        -0.0211
+      ],
+      "original": {
+        "blocked": 132284,
+        "min_max_mm": [
+          1056,
+          1926
+        ],
+        "max_step_mm": 650
+      },
+      "lookup_only": {
+        "blocked": 0,
+        "min_max_mm": [
+          0,
+          0
+        ],
+        "max_step_mm": 0
+      },
+      "caster_only": {
+        "blocked": 184320,
+        "min_max_mm": [
+          2048,
+          2048
+        ],
+        "max_step_mm": 0
+      },
+      "both": {
+        "blocked": 0,
+        "min_max_mm": [
+          0,
+          0
+        ],
+        "max_step_mm": 0
+      }
+    },
+    "area": {
+      "degrees": [
+        150,
+        152,
+        154
+      ],
+      "pixels": [
+        [
+          169266,
+          70843,
+          129981
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          131072,
+          131072,
+          131072
+        ]
+      ],
+      "centred_disc_symmetric_difference_ratio": [
+        0.01023,
+        0.01876,
+        0.01284
+      ],
+      "masks_sha256": "5e53e041e850f40e606f15403b6a3da73d26b3de25c4e5b3b438aaf900703e07"
+    }
+  }
+}

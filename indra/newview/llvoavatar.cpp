@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llvoavatar.h"
+#include "llshadowmotion.h"
 
 #include <stdio.h>
 #include <ctype.h>
@@ -3303,6 +3304,7 @@ void LLVOAvatar::idleUpdate(LLAgent &agent, const F64 &time)
             // if this object hasn't already been updated by another avatar...
             if (drawablep) // && !drawablep->isState(LLDrawable::EARLY_MOVE))
             {
+                llshadowmotion::SeatScope seat(root_object);
                 if (root_object->isSelected())
                 {
                     gPipeline.updateMoveNormalAsync(drawablep);

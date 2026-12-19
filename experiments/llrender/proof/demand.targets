@@ -1,0 +1,17 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildThisFileDirectory)virtual.targets" />
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <TargetName>vulkanstorm-demand</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Link>
+      <ProgramDataBaseFile>$(OutDir)$(TargetName).pdb</ProgramDataBaseFile>
+      <OutputFile>$(OutDir)$(TargetName)$(TargetExt)</OutputFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <Target Name="StageComposite" AfterTargets="Build" Condition="'$(MSBuildProjectName)'=='vulkanstorm-bin'">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)generated\compositeShadow.frag"
+          DestinationFiles="$(OutDir)app_settings\shaders\class1\deferred\compositeShadow.frag" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

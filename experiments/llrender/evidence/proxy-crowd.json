@@ -1,0 +1,71 @@
+{
+  "layout": {
+    "point": {
+      "lamps": 20,
+      "faces": 52,
+      "wearer_faces": 895,
+      "pixels": 15388672,
+      "support_pixels": 4694974
+    },
+    "wide": {
+      "lamps": 17,
+      "faces": 36,
+      "wearer_faces": 726,
+      "pixels": 10653696,
+      "support_pixels": 4575420
+    },
+    "narrow": {
+      "lamps": 9,
+      "faces": 9,
+      "wearer_faces": 97,
+      "pixels": 2663424,
+      "support_pixels": 834435
+    },
+    "all": {
+      "lamps": 46,
+      "faces": 97,
+      "wearer_faces": 1718,
+      "pixels": 28705792,
+      "support_pixels": 10104829
+    }
+  },
+  "triangles_per_crowd_wearer": 4872,
+  "local_triangles": 40775,
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256": {
+    "proxy_pass_test.cpp": "d32080e202854016301f1434db3a5d652bc020d012c00b7c6993cc4f61485536",
+    "proxy_crowd.py": "daabcc1836ab1a54748ff3c29aab5f6074caef8bf7568d0c4f748f1040f960d6",
+    "proxy_fitted_self.py": "37761dc69f23c03215d2b896fb1a3d75f3f7a54243659be0b2d115108fb0e974",
+    "crowd_raster.py": "f6e7b7c76720422a09723b0a7c97c0a2b4ed127bdfeb8c7d7e83d263d03af3df",
+    "proxy_caster.inl": "3c211f7b35452db0a712e9a59416373370ae2804a14c693bf160432ceb06a1dc",
+    "llproxypass.h": "2f55ebb255dda9055ffd0eab3dee29674143f4414a9111676b032d71c53ed21e",
+    "llproxygeometry.h": "640f7159df5fee64d05dd67d183d48951d4cee5a2959008a270696efd6b936fe",
+    "llproxyfit.h": "dc524cad0f0367f14611a5f9bc7934215e2d3bdfe54b37aed568d4e8497dc0a4",
+    "llproxyclassic.h": "8a945a2bb2a15885313d12bc3d6225ba6de4cbcdc7823a51bc1b9a16e72f5a6a"
+  },
+  "results": {
+    "renderer": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "version": "4.6.0 NVIDIA 621.47",
+    "lights": 46,
+    "faces": 97,
+    "triangles": 9590273,
+    "pixels": 9261102,
+    "own_faces": 31,
+    "runs": 40,
+    "cpu_ms_p50_p95": [
+      0.8314,
+      0.9764
+    ],
+    "gpu_ms_p50_p95": [
+      2.30595,
+      2.70666
+    ]
+  },
+  "scope": [
+    "Six recorded poses on a synthetic 10 by 6 grid. Camera-relative lamp census and candidate faces from crowd_raster.py.",
+    "One warmed fitted wearer and 59 shell wearers. Same caveats as proxy-fitted-self.json and crowd-raster.json.",
+    "Actual llproxypass.h reset, face selection, draw, resolve, publish, restore and generated Slang shaders.",
+    "Timestamps bracket the light loop. Resident posed geometry and a dummy consumer. Excludes real camera and world selection, cache builds, skinning, uploads, static shadows, light fragment shading and presentation.",
+    "GPU elapsed includes any submission gaps. Offline diagnostic context. No frame rate claim."
+  ]
+}

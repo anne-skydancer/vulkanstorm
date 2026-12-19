@@ -47,12 +47,20 @@ struct AvatarGpu
         width = height = size = 0;
     }
 
-    bool allocate(int n)
+    bool allocate(int n, bool sparse = false)
     {
         if (n == size && atlas) return true;
-        if (n < 1 || n > 8192) return false;
+        if (n < 1 || n > (sparse ? 32768 : 8192)) return false;
         release();
         glCreateTextures(GL_TEXTURE_2D, 1, &atlas);
+        if (sparse)
+        {
+            constexpr GLenum sparseTexture = 0x91A6; // GL_TEXTURE_SPARSE_ARB
+            glTextureParameteri(atlas,sparseTexture,GL_TRUE);
+            GLint enabled = 0;
+            glGetTextureParameteriv(atlas,sparseTexture,&enabled);
+            if (!enabled) { release(); return false; }
+        }
         glTextureStorage2D(atlas, 1, GL_DEPTH_COMPONENT32F, n, n);
         glTextureParameteri(atlas, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTextureParameteri(atlas, GL_TEXTURE_MAG_FILTER, GL_NEAREST);

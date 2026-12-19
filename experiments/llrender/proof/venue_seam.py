@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from light_layouts import layouts, OPPOSITE
+from light_layouts import layouts, OPPOSITE, width_ratio
 import projector_test as p
 from replay import require
 
@@ -30,7 +30,7 @@ def observed(data):
                         counts[min(x,y),max(x,y),'point' if point else 'spot'] += 1
     pairs = sorted(set((a,b) for a,b,_ in counts))
     require(pairs and all(2*p.GUARD<a<=b<=p.SIDE for a,b in pairs),'unsupported pair')
-    return displays,[dict(coarse=a,fine=b,ratio=b//a,spot=counts[a,b,'spot'],point=counts[a,b,'point'])
+    return displays,[dict(coarse=a,fine=b,ratio=width_ratio(a,b),spot=counts[a,b,'spot'],point=counts[a,b,'point'])
                      for a,b in pairs]
 
 
@@ -57,7 +57,7 @@ def measure(render,front,side):
         jumps.append(float(abs(difference).max()))
         weighted.append(float(abs(beam(3.99999)*left-beam(4.00001)*right).max()))
         integrated.append(float(abs(difference.sum(axis=0,dtype=np.float64)).max()*p.STEP*1000))
-    return dict(front=front,side=side,ratio=max(front,side)//min(front,side),
+    return dict(front=front,side=side,ratio=width_ratio(front,side),
                 edge_rms_mm=round(float(np.sqrt(np.mean(np.square(errors)))),5),
                 integrated_seam_mm=distribution(integrated),visibility_jump=distribution(jumps),
                 cone_weighted_jump=distribution(weighted))

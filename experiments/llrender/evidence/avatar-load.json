@@ -1,0 +1,449 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "distribution": "minimum, median, p95, maximum",
+  "exhaustive": {
+    "schedule_sha256": "7ea0b4531327c408d4de6446f86998da22f46ff3280614a1bc3f90addadac52c",
+    "displays": 3958,
+    "updates": 3956,
+    "totals": {
+      "groups": 445299,
+      "faces": 1254974,
+      "caster_visits": 7649932,
+      "body_dispatches": 5721909,
+      "body_draws": 3124675
+    },
+    "per_update": {
+      "groups": [
+        1.0,
+        110.0,
+        151.0,
+        199.0
+      ],
+      "faces": [
+        6.0,
+        316.0,
+        370.0,
+        742.0
+      ],
+      "caster_visits": [
+        13.0,
+        1865.5,
+        2704.0,
+        3707.0
+      ],
+      "body_dispatches": [
+        0.0,
+        1399.0,
+        2151.0,
+        3202.0
+      ],
+      "body_draws": [
+        0.0,
+        762.0,
+        1131.25,
+        1694.0
+      ]
+    },
+    "visits_per_face": 6.09569,
+    "visits_per_lamp": 17.17932,
+    "update_mean_visits_per_face": [
+      2.16667,
+      5.59691,
+      9.08913,
+      9.73723
+    ],
+    "update_mean_visits_per_lamp": [
+      11.53503,
+      15.49779,
+      29.26808,
+      31.52326
+    ],
+    "minimum_caster_lamp_display_tuples": 1276635,
+    "minimum_tuples_per_lamp": 2.86692,
+    "guaranteed_updates_with_at_least_one_face_at_or_above": {
+      "2": 3956,
+      "3": 3956,
+      "5": 3955,
+      "6": 3765,
+      "8": 771,
+      "10": 263
+    }
+  },
+  "selected": {
+    "inputs": {
+      "angles.bin": "c094902259893a3e30346c56d2692de53d4746e367a2d95cbdda286dc5cfe723",
+      "avatar.csv": "5bc7e3b6220a1b25ad92cdb031e36be4e5d24da5a15cf6a74571fae0c7faa0a9",
+      "layouts.bin": "9428322bbf09828eaa73edc94e10e29cbf0a1d3d0b155ec7a442b8a17f07bef2"
+    },
+    "first_display": 1700,
+    "last_display": 3911,
+    "point_comparison": {
+      "census_digest_chain_sha256": "e2e057d13da1e2089708d9471e5e3c1766cfd544b3b77dd6e98a73f93c7cb808",
+      "samples": 3,
+      "probes": 14,
+      "age_zero": 10,
+      "multiple_candidate_lamps": 13,
+      "any_match": 14,
+      "unanimous_match": 13
+    },
+    "projector_probe": {
+      "displays": 2211,
+      "faces": 10248,
+      "visits": 28923,
+      "multiple": 6231,
+      "displays_with_multiple": 1838,
+      "mean_per_face": 2.82231,
+      "caster_histogram": {
+        "1": 4017,
+        "2": 1523,
+        "3": 1889,
+        "4": 1047,
+        "5": 497,
+        "6": 591,
+        "7": 157,
+        "8": 73,
+        "9": 249,
+        "10": 205
+      }
+    },
+    "projector_live": {
+      "displays": 2112,
+      "faces": 4884,
+      "visits": 14548,
+      "multiple": 3197,
+      "displays_with_multiple": 1610,
+      "mean_per_face": 2.97871,
+      "caster_histogram": {
+        "1": 1687,
+        "2": 785,
+        "3": 932,
+        "4": 530,
+        "5": 258,
+        "6": 353,
+        "7": 75,
+        "8": 36,
+        "9": 126,
+        "10": 102
+      }
+    },
+    "point_probe": {
+      "displays": 2116,
+      "faces": 10529,
+      "visits": 25897,
+      "multiple": 6416,
+      "displays_with_multiple": 1812,
+      "mean_per_face": 2.45959,
+      "caster_histogram": {
+        "1": 4113,
+        "2": 1751,
+        "3": 2471,
+        "4": 726,
+        "5": 996,
+        "6": 319,
+        "7": 153
+      }
+    },
+    "point_live": {
+      "displays": 1897,
+      "faces": 4976,
+      "visits": 12136,
+      "multiple": 2986,
+      "displays_with_multiple": 1491,
+      "mean_per_face": 2.43891,
+      "caster_histogram": {
+        "1": 1990,
+        "2": 771,
+        "3": 1227,
+        "4": 300,
+        "5": 474,
+        "6": 145,
+        "7": 69
+      }
+    }
+  },
+  "point_model": {
+    "census_digest_chain_sha256": "86d69a00dc6309ce12b4990181f9b92e1a591fc3102f6ecaa265fd052e52121b",
+    "layouts_sha256": "1d90b09413bb1e0966c0d090781dc9cdbeea450ce0e957c30d3fcc08f67e4664",
+    "model_points": 144,
+    "submitted_points": 125,
+    "samples": [
+      {
+        "tick": 9,
+        "display": 343,
+        "known_noncontrol_avatars": 45,
+        "model_points": 16,
+        "submitted_points": 10,
+        "submitted_point_faces": 60
+      },
+      {
+        "tick": 10,
+        "display": 436,
+        "known_noncontrol_avatars": 45,
+        "model_points": 16,
+        "submitted_points": 9,
+        "submitted_point_faces": 54
+      },
+      {
+        "tick": 11,
+        "display": 517,
+        "known_noncontrol_avatars": 45,
+        "model_points": 16,
+        "submitted_points": 15,
+        "submitted_point_faces": 90
+      },
+      {
+        "tick": 12,
+        "display": 594,
+        "known_noncontrol_avatars": 44,
+        "model_points": 16,
+        "submitted_points": 15,
+        "submitted_point_faces": 90
+      },
+      {
+        "tick": 13,
+        "display": 680,
+        "known_noncontrol_avatars": 44,
+        "model_points": 16,
+        "submitted_points": 16,
+        "submitted_point_faces": 96
+      },
+      {
+        "tick": 14,
+        "display": 771,
+        "known_noncontrol_avatars": 45,
+        "model_points": 16,
+        "submitted_points": 13,
+        "submitted_point_faces": 78
+      },
+      {
+        "tick": 15,
+        "display": 859,
+        "known_noncontrol_avatars": 44,
+        "model_points": 16,
+        "submitted_points": 15,
+        "submitted_point_faces": 90
+      },
+      {
+        "tick": 16,
+        "display": 945,
+        "known_noncontrol_avatars": 44,
+        "model_points": 16,
+        "submitted_points": 16,
+        "submitted_point_faces": 96
+      },
+      {
+        "tick": 17,
+        "display": 1029,
+        "known_noncontrol_avatars": 43,
+        "model_points": 16,
+        "submitted_points": 16,
+        "submitted_point_faces": 96
+      }
+    ],
+    "scenarios": [
+      {
+        "padding_m": 0.0,
+        "guarded_tile": null,
+        "distinct_boxes_per_lamp": {
+          "count": 144,
+          "total": 2050,
+          "empty": 5,
+          "multiple": 124,
+          "distribution": [
+            0.0,
+            17.0,
+            33.0,
+            34.0
+          ]
+        },
+        "boxes_per_face": {
+          "count": 864,
+          "total": 3054,
+          "empty": 293,
+          "multiple": 410,
+          "distribution": [
+            0.0,
+            1.0,
+            12.0,
+            20.0
+          ]
+        },
+        "total_face_visits_by_sample": [
+          385,
+          380,
+          381,
+          266,
+          325,
+          450,
+          270,
+          323,
+          274
+        ]
+      },
+      {
+        "padding_m": 0.5,
+        "guarded_tile": null,
+        "distinct_boxes_per_lamp": {
+          "count": 144,
+          "total": 2166,
+          "empty": 0,
+          "multiple": 132,
+          "distribution": [
+            1.0,
+            17.0,
+            35.0,
+            36.0
+          ]
+        },
+        "boxes_per_face": {
+          "count": 864,
+          "total": 3800,
+          "empty": 244,
+          "multiple": 467,
+          "distribution": [
+            0.0,
+            2.0,
+            15.0,
+            22.0
+          ]
+        },
+        "total_face_visits_by_sample": [
+          476,
+          467,
+          477,
+          338,
+          406,
+          557,
+          339,
+          393,
+          347
+        ]
+      },
+      {
+        "padding_m": 0.5,
+        "guarded_tile": 256,
+        "distinct_boxes_per_lamp": {
+          "count": 144,
+          "total": 2275,
+          "empty": 0,
+          "multiple": 137,
+          "distribution": [
+            1.0,
+            18.0,
+            35.0,
+            37.0
+          ]
+        },
+        "boxes_per_face": {
+          "count": 864,
+          "total": 4251,
+          "empty": 221,
+          "multiple": 485,
+          "distribution": [
+            0.0,
+            2.0,
+            16.0,
+            23.0
+          ]
+        },
+        "total_face_visits_by_sample": [
+          532,
+          517,
+          538,
+          376,
+          458,
+          616,
+          383,
+          441,
+          390
+        ]
+      },
+      {
+        "padding_m": 0.5,
+        "guarded_tile": 128,
+        "distinct_boxes_per_lamp": {
+          "count": 144,
+          "total": 2414,
+          "empty": 0,
+          "multiple": 140,
+          "distribution": [
+            1.0,
+            18.0,
+            35.0,
+            38.0
+          ]
+        },
+        "boxes_per_face": {
+          "count": 864,
+          "total": 5008,
+          "empty": 200,
+          "multiple": 530,
+          "distribution": [
+            0.0,
+            3.0,
+            18.0,
+            28.0
+          ]
+        },
+        "total_face_visits_by_sample": [
+          628,
+          611,
+          642,
+          442,
+          538,
+          720,
+          446,
+          521,
+          460
+        ]
+      },
+      {
+        "padding_m": 0.5,
+        "guarded_tile": 64,
+        "distinct_boxes_per_lamp": {
+          "count": 144,
+          "total": 3082,
+          "empty": 0,
+          "multiple": 144,
+          "distribution": [
+            2.0,
+            23.0,
+            37.85,
+            41.0
+          ]
+        },
+        "boxes_per_face": {
+          "count": 864,
+          "total": 6926,
+          "empty": 177,
+          "multiple": 586,
+          "distribution": [
+            0.0,
+            5.0,
+            27.0,
+            37.0
+          ]
+        },
+        "total_face_visits_by_sample": [
+          862,
+          857,
+          892,
+          614,
+          740,
+          993,
+          612,
+          729,
+          627
+        ]
+      }
+    ]
+  },
+  "limits": [
+    "Three separate sessions. A visit admits an avatar to a face allowlist. It does not imply a body draw, new shadow pixels, or a distinct resident. Control avatars can be admitted.",
+    "Exhaustive counters cover all active lamp groups including projectors. They preserve sums per update, not individual lamp or face counts. One caster can visit at most six faces of one lamp per display.",
+    "Selected faces are a historical diagnostic, at most ten lamps per display and one self-overlapping face per lamp. Probe counts are private same-pose allowlists. Live is their age-zero subset with matching actual counts. Both had a 24-caster cap.",
+    "Point comparison uses every selected point probe coinciding with a census. Assume the unique avatar at 2.4 to 2.5 m from the eye contains the selected joint and chest in its recorded box. Keep possible core-face and chest-range matches within 1 mm, then test padded counts using measured widths. Agreement is compatibility, not lamp identification or independent validation of crowd counts.",
+    "The model uses known non-control avatar boxes and up to sixteen nearby eligible points per census. Test six world-aligned face volumes separately, far clip 1.5 times radius and near 5 cm. Null tile means no guard. Otherwise use 16 texels per edge.",
+    "The model includes empty faces. It lacks appearance eligibility, held lamp history, actual per-lamp widths, occlusion and material coverage. Census keys cannot identify runtime lamp keys. Submitted counts check population only. No extrapolation to unsampled displays."
+  ]
+}

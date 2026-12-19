@@ -1,0 +1,104 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "cast": "b693a8b1dc2ae7a53ccaac6431aab7b73da30989590cf1b1e815188f0b958b34",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "fill": "998cd26731dfd92cd83aaeec70ae0c38add7401acfdba2645b492b901c99360d",
+    "fillRects": "afa5a39580c013472f5074b97b7c871889f40c85885f4b4312567f20347299ca",
+    "storeFixed": "4cb75cbe1f076e1d8c00da0f7dc0626ac6e74914287d0fbbfd5fb5fe969e5d5f",
+    "combinePose": "76acb8287cd34bf658dbec92fb2942736210745403c9fdd3d35b47d173a43dde",
+    "resolveEight": "e675f3337db5b22f9e79df0b60d3ccc3f73a36b8e63bc7b2d520605144dc03af"
+  },
+  "layers": 6,
+  "side": 544,
+  "samples": 8,
+  "offsets": [
+    [
+      0.0625,
+      -0.1875
+    ],
+    [
+      -0.0625,
+      0.1875
+    ],
+    [
+      0.3125,
+      0.0625
+    ],
+    [
+      -0.1875,
+      -0.3125
+    ],
+    [
+      -0.3125,
+      0.3125
+    ],
+    [
+      -0.4375,
+      -0.0625
+    ],
+    [
+      0.1875,
+      0.4375
+    ],
+    [
+      0.4375,
+      -0.4375
+    ]
+  ],
+  "fixed_builds": 1,
+  "current_updates": 20,
+  "figure_variations": 16,
+  "oracle_rerasterizations": 20,
+  "checked_rg16f_texels": 35512320,
+  "mismatched_texels": 0,
+  "fixed_sample_bits_checked": 14204928,
+  "wrong_centre_comparisons_first_layer": 443904,
+  "partial_validity_texels": 1207,
+  "half_coverage": {
+    "column": 272,
+    "rows": 544,
+    "coincident": 0.5,
+    "opposite": 1.0
+  },
+  "changed_texels": {
+    "initial": 0,
+    "coincident": 0,
+    "opposite": 658484,
+    "figures": [
+      1366,
+      5167,
+      15534,
+      26063,
+      25922,
+      22217,
+      20467,
+      19015,
+      19007,
+      18914,
+      18653,
+      18392,
+      18596,
+      18547,
+      18054,
+      16233
+    ],
+    "gone": 0
+  },
+  "fixed_mask_sha256": "a283b26e5f6b9a0d6f3d73c0739cf8db0a66e752778faf961d6641155f1ed682",
+  "texture_bytes": {
+    "fixed_r8ui": 1775616,
+    "published_rg16f": 7102464,
+    "persistent_total": 8878080,
+    "shared_scratch_d32f_8x": 56819712,
+    "alternative_fixed_d32f_8x": 56819712
+  },
+  "scope": [
+    "Synthetic opaque casters, six independent sloped receiver planes.",
+    "Exact RG16F equality before filtering, compared over all layers and guards.",
+    "Reuse requires unchanged allocation, fixed casters, projection, receiver plane, bias and ordered sample positions.",
+    "Texture payloads exclude metadata, driver overhead and diagnostic readbacks. No timing claims."
+  ]
+}

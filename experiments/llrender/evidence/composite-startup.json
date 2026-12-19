@@ -1,0 +1,60 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "bcb553ef73c619a37335179d31747b4525f25f401e30bd2701c2b35b1e04950a",
+  "world_vertex_sha256": "5bbb38a2644540f1da709706822252aa4bdf9f4d57de519a4ac8f31ae6c2386c",
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "previous_sha256": "7a91d90208c2f86732a4954c6d4ee4aaa418caa2d846aefa42c4354acf8021f2",
+  "glsl_files": 254,
+  "glsl_sha256": "0bfa18e153d8c4c833d5dca9fe663c25b80f8184b651c968c29f09784688983b",
+  "shader_files": 255,
+  "shader_sha256": "b56f5302222d27970057d479f0d63aa6d2ff5709cf620457d8ca9f25b67705ca",
+  "local_shadow_sha256": "ac9fffcac37b553c63a192d0d48fdc46c163fb73d6ebd170699cc47d67cf0ba3",
+  "layout": {
+    "LLPipeline": 78848,
+    "LLProjectorShadows": 1360,
+    "mInitialized": 77876,
+    "mShadersLoaded": 77877,
+    "objects": 840
+  },
+  "composite_fragment_sha256": "5b8602ec0a8b22fb10ee619612104ede841c748870ba97a71d4bfa7896955897",
+  "staged_shader_files": 256,
+  "starts": [
+    {
+      "cache_read": false,
+      "shader_cache_files": 258,
+      "failed_binary_loads": 0,
+      "clean_exit": true,
+      "recording": false,
+      "upload_probe": false,
+      "log_errors": 0,
+      "current_pose": true,
+      "receiver_enabled": true,
+      "precision_enabled": true,
+      "projector_enabled": true,
+      "virtual_enabled": true,
+      "reuse_enabled": true,
+      "motion_enabled": true,
+      "composite_ready": true,
+      "owner_ready": true
+    },
+    {
+      "cache_read": true,
+      "shader_cache_files": 258,
+      "failed_binary_loads": 0,
+      "clean_exit": true,
+      "recording": false,
+      "upload_probe": false,
+      "log_errors": 0,
+      "current_pose": true,
+      "receiver_enabled": true,
+      "precision_enabled": true,
+      "projector_enabled": true,
+      "virtual_enabled": true,
+      "reuse_enabled": true,
+      "motion_enabled": true,
+      "composite_ready": true,
+      "owner_ready": true
+    }
+  ],
+  "scope": "Two ordinary isolated starts at login. No world, recorder or upload probe."
+}

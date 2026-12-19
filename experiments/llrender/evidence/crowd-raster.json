@@ -1,0 +1,304 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "source_sha256": {
+    "llproxygeometry.h": "603dd26ea8336ca631ed335de252f922fb7ef23201511311e68b45aadef6e1e6",
+    "crowd_selection.cpp": "13bae4aef2add20f5c6da41d47928f285dc2bfdc217aead5470b624abd004ff4",
+    "crowd_raster.py": "f6e7b7c76720422a09723b0a7c97c0a2b4ed127bdfeb8c7d7e83d263d03af3df"
+  },
+  "glsl_sha256": {
+    "castCrowd": "f581a67a38ec3387e080f40c90b1e76f5f0d2e71a8a6672b1b16922a874e40ed",
+    "depthOnly": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "resolveCrowd": "0228ff81ebbfe419b74ee09bb70f26737375acffea2856d9bf6d03b5e549d04d",
+    "fill": "998cd26731dfd92cd83aaeec70ae0c38add7401acfdba2645b492b901c99360d"
+  },
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "wearers": 60,
+  "poses": 6,
+  "warmup": 4,
+  "measured": 20,
+  "layout": {
+    "point": {
+      "lamps": 20,
+      "faces": 52,
+      "wearer_faces": 895,
+      "pixels": 15388672,
+      "support_pixels": 4694974
+    },
+    "wide": {
+      "lamps": 17,
+      "faces": 36,
+      "wearer_faces": 726,
+      "pixels": 10653696,
+      "support_pixels": 4575420
+    },
+    "narrow": {
+      "lamps": 9,
+      "faces": 9,
+      "wearer_faces": 97,
+      "pixels": 2663424,
+      "support_pixels": 834435
+    },
+    "all": {
+      "lamps": 46,
+      "faces": 97,
+      "wearer_faces": 1718,
+      "pixels": 28705792,
+      "support_pixels": 10104829
+    }
+  },
+  "variants": {
+    "body": {
+      "vertices": 114600,
+      "triangles": 223200,
+      "triangles_per_wearer": [
+        3720,
+        3720
+      ],
+      "validation": {
+        "texels_per_check": 28705792,
+        "coverage": 19040290,
+        "two_depth_pixels": 2446967,
+        "nonempty_faces": 92,
+        "scissor_mismatches": 0,
+        "wearer_cull_mismatches": 0
+      },
+      "point": {
+        "submitted": 3329400,
+        "vertex_invocations": 5505219,
+        "samples_passed": 15628447
+      },
+      "wide": {
+        "submitted": 2700720,
+        "vertex_invocations": 4465218,
+        "samples_passed": 17678563
+      },
+      "narrow": {
+        "submitted": 360840,
+        "vertex_invocations": 596505,
+        "samples_passed": 1967707
+      },
+      "all": {
+        "submitted": 6390960,
+        "vertex_invocations": 10566927,
+        "samples_passed": 35274717,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            0.9216,
+            0.941294
+          ],
+          "raster_resolve": [
+            1.856368,
+            1.870648
+          ]
+        }
+      },
+      "core_vs_full": {
+        "majority_iou_pct": 88.223,
+        "votes_pct": 91.358,
+        "full_only_pixels": 241285,
+        "predicted_only_pixels": 39948
+      }
+    },
+    "proxy": {
+      "vertices": 154920,
+      "triangles": 292320,
+      "triangles_per_wearer": [
+        4872,
+        4872
+      ],
+      "validation": {
+        "texels_per_check": 28705792,
+        "coverage": 19601050,
+        "two_depth_pixels": 2518352,
+        "nonempty_faces": 95,
+        "scissor_mismatches": 0,
+        "wearer_cull_mismatches": 0
+      },
+      "point": {
+        "submitted": 4360440,
+        "vertex_invocations": 6255928,
+        "samples_passed": 16893188,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            0.550048,
+            0.557875
+          ],
+          "raster_resolve": [
+            1.065104,
+            1.082733
+          ]
+        }
+      },
+      "wide": {
+        "submitted": 3537072,
+        "vertex_invocations": 5074162,
+        "samples_passed": 19064911,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            0.517136,
+            0.523814
+          ],
+          "raster_resolve": [
+            0.894336,
+            0.896722
+          ]
+        }
+      },
+      "narrow": {
+        "submitted": 472584,
+        "vertex_invocations": 678121,
+        "samples_passed": 2264681,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            0.084592,
+            0.090214
+          ],
+          "raster_resolve": [
+            0.161072,
+            0.164362
+          ]
+        }
+      },
+      "all": {
+        "submitted": 8370096,
+        "vertex_invocations": 12008165,
+        "samples_passed": 38222780,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            1.144896,
+            1.158938
+          ],
+          "raster_resolve": [
+            2.127776,
+            2.305349
+          ]
+        }
+      },
+      "core_vs_full": {
+        "majority_iou_pct": 90.535,
+        "votes_pct": 94.094,
+        "full_only_pixels": 181887,
+        "predicted_only_pixels": 44564
+      }
+    },
+    "hybrid": {
+      "vertices": 551186,
+      "triangles": 809222,
+      "triangles_per_wearer": [
+        4872,
+        521774
+      ],
+      "validation": {
+        "texels_per_check": 28705792,
+        "coverage": 19609270,
+        "two_depth_pixels": 2519396,
+        "nonempty_faces": 95,
+        "scissor_mismatches": 0,
+        "wearer_cull_mismatches": 0
+      },
+      "point": {
+        "submitted": 14181578,
+        "vertex_invocations": 16070467,
+        "samples_passed": 16923303
+      },
+      "wide": {
+        "submitted": 8706092,
+        "vertex_invocations": 10239925,
+        "samples_passed": 19098099
+      },
+      "narrow": {
+        "submitted": 1506388,
+        "vertex_invocations": 1711320,
+        "samples_passed": 2276873
+      },
+      "all": {
+        "submitted": 24394058,
+        "vertex_invocations": 28021758,
+        "samples_passed": 38298275,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            2.305952,
+            2.475957
+          ],
+          "raster_resolve": [
+            3.310208,
+            3.345149
+          ]
+        }
+      },
+      "core_vs_full": {
+        "majority_iou_pct": 90.592,
+        "votes_pct": 94.132,
+        "full_only_pixels": 180750,
+        "predicted_only_pixels": 44306
+      }
+    },
+    "full": {
+      "vertices": 23371490,
+      "triangles": 30814330,
+      "triangles_per_wearer": [
+        497639,
+        521774
+      ],
+      "validation": {
+        "texels_per_check": 28705792,
+        "coverage": 20838800,
+        "two_depth_pixels": 2673114,
+        "nonempty_faces": 96,
+        "scissor_mismatches": 0,
+        "wearer_cull_mismatches": 0
+      },
+      "point": {
+        "submitted": 459477541,
+        "vertex_invocations": 459551269,
+        "samples_passed": 22216557
+      },
+      "wide": {
+        "submitted": 372801135,
+        "vertex_invocations": 372780718,
+        "samples_passed": 25212149
+      },
+      "narrow": {
+        "submitted": 49822596,
+        "vertex_invocations": 49809798,
+        "samples_passed": 2832132
+      },
+      "all": {
+        "submitted": 882101272,
+        "vertex_invocations": 882141728,
+        "samples_passed": 50260838,
+        "gpu_ms_p50_p95": {
+          "raster": [
+            77.304192,
+            85.154418
+          ],
+          "raster_resolve": [
+            78.488064,
+            88.195843
+          ]
+        }
+      },
+      "core_vs_full": {
+        "majority_iou_pct": 100.0,
+        "votes_pct": 100.0,
+        "full_only_pixels": 0,
+        "predicted_only_pixels": 0
+      }
+    }
+  },
+  "scope": [
+    "Ten independent placements per pose on a synthetic 10 by 6 grid. Six poses of one M1 wearer, final recorded lamp census. No measured crowd FPS.",
+    "Body uses 3720 triangles. Proxy adds 48 native 24-triangle shell patches in packet order, warm-cache model. Hybrid retains one central full wearer.",
+    "Full uses every nonzero-base-alpha triangle, no texture tests. Every mode is opaque, two-sided and already posed. No claim of visual parity.",
+    "One conservative common AABB per wearer across variants. Whole-wearer draws for intersecting face frusta. No per-block, beam, or receiver culling.",
+    "One 544-square reversed D32F scratch face with 8 samples, full clear and one MDI per face. Same 16-pixel guard for every projection.",
+    "Independent R32UI resolve packs two axial means and counts. Check dense resolve and all 60 draws on each selected face. Outside support is invalid.",
+    "Core IoU uses at least four of eight votes on the 512 interior. This compares projected silhouettes only and excludes receiver tests and depth errors.",
+    "Elapsed queries include GL command gaps and exclude upload, skinning, CPU selection, scene geometry, receiver reads, and presentation. Pipeline counters are raster-only.",
+    "Comparison estimates work in this fixture. It does not time the live viewer shaders or predict a speedup over the detailed viewer path."
+  ]
+}

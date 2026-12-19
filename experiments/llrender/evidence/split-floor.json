@@ -1,0 +1,106 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "shade": "d4eb7c2c919ec72c175cdc461be003af15b0fc8c4477572aca42ada4c2086b9e",
+    "shadePlane": "0814a16962f4338a47c7b2d693ea538e0094e89f3d0853a9dbbce531f7df4e00"
+  },
+  "interior": 512,
+  "guard": 16,
+  "totals": {
+    "lamps": 36,
+    "pairs": 5221386,
+    "edge": 321565,
+    "blocked": 1802483,
+    "sloped": 2982399
+  },
+  "scenes": {
+    "12": {
+      "lamps": 10,
+      "pairs": 1187373,
+      "edge": 98728,
+      "blocked": 595461,
+      "sloped": 749701
+    },
+    "14": {
+      "lamps": 12,
+      "pairs": 2520004,
+      "edge": 105796,
+      "blocked": 505296,
+      "sloped": 1552576
+    },
+    "16": {
+      "lamps": 14,
+      "pairs": 1514009,
+      "edge": 117041,
+      "blocked": 701726,
+      "sloped": 680122
+    }
+  },
+  "results": [
+    {
+      "mode": "linear",
+      "incorrect": 912019,
+      "near_edge": 56921,
+      "false_lit": 9318,
+      "false_dark": 902701,
+      "above_quarter_error": 1419335,
+      "empty_dark": 1379797,
+      "empty_loss_10": 2582198,
+      "area_edge_mae": 0.19817132131139895,
+      "area_mae": 0.17740312390235083,
+      "mismatch_percent": 17.467,
+      "edge_mismatch_percent": 17.7012
+    },
+    {
+      "mode": "cubic",
+      "incorrect": 917156,
+      "near_edge": 57928,
+      "false_lit": 7308,
+      "false_dark": 909848,
+      "above_quarter_error": 1637964,
+      "empty_dark": 1385455,
+      "empty_loss_10": 2982290,
+      "area_edge_mae": 0.2226478463456122,
+      "area_mae": 0.18287888444740674,
+      "mismatch_percent": 17.5654,
+      "edge_mismatch_percent": 18.0144
+    },
+    {
+      "mode": "planeLinear",
+      "incorrect": 26025,
+      "near_edge": 25810,
+      "false_lit": 13245,
+      "false_dark": 12780,
+      "above_quarter_error": 70599,
+      "empty_dark": 0,
+      "empty_loss_10": 0,
+      "area_edge_mae": 0.11535334679412795,
+      "area_mae": 0.0076929711914038735,
+      "mismatch_percent": 0.4984,
+      "edge_mismatch_percent": 8.0264
+    },
+    {
+      "mode": "planeCubic",
+      "incorrect": 24040,
+      "near_edge": 23898,
+      "false_lit": 12026,
+      "false_dark": 12014,
+      "above_quarter_error": 94238,
+      "empty_dark": 0,
+      "empty_loss_10": 0,
+      "area_edge_mae": 0.1446992404338275,
+      "area_mae": 0.00998132113126845,
+      "mismatch_percent": 0.4604,
+      "edge_mismatch_percent": 7.4318
+    }
+  ],
+  "scope": [
+    "Three recorded room samples, recovered opaque static geometry only, both windings.",
+    "Fresh guarded reversed D32F faces and centre rays. Disk reference from point_virtual.py.",
+    "1 mm vertical offset on all receivers. Empty control is an unobstructed infinite floor.",
+    "One fixed comparison depth per receiver versus an affine comparison at every tap.",
+    "Visibility before light power, material response or tone mapping. No frame timing."
+  ]
+}

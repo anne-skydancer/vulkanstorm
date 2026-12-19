@@ -1,0 +1,698 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "roomVertex": "d04043684c2da6e8b27daaf3f22937b2aeb4bcfb3642b924eab31a03b523d4ee",
+    "roomPixel": "6e773cc35ff8f7336ff1de8c7e8dd5e600bcd2054a6bdc0d180749ae5fed53a3",
+    "cullLights": "88f69b2bb2851cbf9933e8a26cdf02df3aa54e8b8a101659644c494e071909cf",
+    "inspectPose": "94290c19a68322aadc08eed5816dce8ddeb10cd402ca4396d10f4c7e34ec8619",
+    "planeVisibility": "9a5d6c380626081224e5c30acedffab7607488453fd01e1419076ca615cb3b06"
+  },
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "normal_sha256": "f2d6eb55c0b5f906fe8eead33ee86f0ad3033bf3b7beea64f3493c99d53753b5",
+  "fit_sha256": "ee9aaa54d4b544acf3ea9536e7785176ad71e23b26babc6006d009d7b83cd0f8",
+  "guard": 16,
+  "lamp_height_m": 4.0,
+  "near_m": 0.05,
+  "far_m": 12.0,
+  "emitter_m": 0.00805,
+  "edge_gap_m": 0.3,
+  "edge_phases_texels": [
+    -0.9375,
+    -0.8125,
+    -0.6875,
+    -0.5625,
+    -0.4375,
+    -0.3125,
+    -0.1875,
+    -0.0625,
+    0.0625,
+    0.1875,
+    0.3125,
+    0.4375,
+    0.5625,
+    0.6875,
+    0.8125,
+    0.9375
+  ],
+  "samples_per_line": 769,
+  "rows": 64,
+  "method": [
+    "Analytic conventional D32F depths on the downward face. Lamp at the origin. All receivers lie on the z=-4 m floor. Use the existing viewer cube utility and the Slang hard receiver-plane lookup on identical depths.",
+    "At normal incidence test a fully covering opaque blocker against the one-texel viewer bias and the 1 mm plane exclusion. Require agreement at all gaps including 0.25 mm either side of the predicted viewer threshold. Zero gap is the floor itself.",
+    "Move an opaque half-plane in 1/8 pitch steps projected onto the floor. Sample at texel centres. Evaluate each distinct depth map once. Average identical receiver lines over 64 screen rows to vary filter rotation. Interpolate crossings at 1/128 pitch spacing.",
+    "Centre is the 50 percent crossing. Report absolute errors against the projected centre ray across 16 phases and average 10 to 90 percent width across the three distinct maps. Minimum kernel radius is theoretical sampling support."
+  ],
+  "limits": [
+    "Synthetic opaque probes without screen-space contact occlusion, tint, fade or light weighting. No measured live allocation, rendered venue, avatar, animation or timing.",
+    "The hard reference tests placement. It does not specify the physically correct penumbra of a finite emitter."
+  ],
+  "results": [
+    {
+      "width": 64,
+      "interior": 32,
+      "pitch_mm": 250.0,
+      "minimum_kernel_radius_mm": 350.0,
+      "predicted_viewer_cutoff_mm": 235.294118,
+      "sweep": [
+        {
+          "gap_mm": 0.0,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 0.5,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 1.5,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 2.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 10.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 20.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 50.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 100.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 150.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 200.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 235.044118,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 235.544118,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 250.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 300.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        }
+      ],
+      "edge": {
+        "viewer": {
+          "centre_mm": [
+            -250.07694,
+            -250.07694,
+            -250.07694,
+            -250.07694,
+            0.19165,
+            0.19165,
+            0.19165,
+            0.19165,
+            0.19165,
+            0.19165,
+            0.19165,
+            0.19165,
+            249.90543,
+            249.90543,
+            249.90543,
+            249.90543
+          ],
+          "mean_abs_centre_error_mm": 62.49559,
+          "max_abs_centre_error_mm": 109.56665,
+          "max_centre_step_mm": 250.26859,
+          "mean_10_90_width_mm": 426.87296
+        },
+        "plane": {
+          "centre_mm": [
+            -250.0,
+            -250.0,
+            -250.0,
+            -250.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            250.0,
+            250.0,
+            250.0,
+            250.0
+          ],
+          "mean_abs_centre_error_mm": 62.5,
+          "max_abs_centre_error_mm": 109.375,
+          "max_centre_step_mm": 250.0,
+          "mean_10_90_width_mm": 200.0
+        }
+      }
+    },
+    {
+      "width": 128,
+      "interior": 96,
+      "pitch_mm": 83.333333,
+      "minimum_kernel_radius_mm": 116.666667,
+      "predicted_viewer_cutoff_mm": 81.632653,
+      "sweep": [
+        {
+          "gap_mm": 0.0,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 0.5,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 1.5,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 2.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 10.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 20.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 50.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 81.382653,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 81.882653,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 100.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 150.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 200.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 250.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 300.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        }
+      ],
+      "edge": {
+        "viewer": {
+          "centre_mm": [
+            -83.3793,
+            -83.3793,
+            -83.3793,
+            -83.3793,
+            0.06388,
+            0.06388,
+            0.06388,
+            0.06388,
+            0.06388,
+            0.06388,
+            0.06388,
+            0.06388,
+            83.32559,
+            83.32559,
+            83.32559,
+            83.32559
+          ],
+          "mean_abs_centre_error_mm": 20.84289,
+          "max_abs_centre_error_mm": 36.52221,
+          "max_centre_step_mm": 83.44318,
+          "mean_10_90_width_mm": 142.35382
+        },
+        "plane": {
+          "centre_mm": [
+            -83.33333,
+            -83.33333,
+            -83.33333,
+            -83.33333,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            83.33333,
+            83.33333,
+            83.33333,
+            83.33333
+          ],
+          "mean_abs_centre_error_mm": 20.83333,
+          "max_abs_centre_error_mm": 36.45833,
+          "max_centre_step_mm": 83.33333,
+          "mean_10_90_width_mm": 66.66667
+        }
+      }
+    },
+    {
+      "width": 256,
+      "interior": 224,
+      "pitch_mm": 35.714286,
+      "minimum_kernel_radius_mm": 50.0,
+      "predicted_viewer_cutoff_mm": 35.39823,
+      "sweep": [
+        {
+          "gap_mm": 0.0,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 0.5,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 1.5,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 2.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 10.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 20.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 35.14823,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 35.64823,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 50.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 100.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 150.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 200.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 250.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 300.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        }
+      ],
+      "edge": {
+        "viewer": {
+          "centre_mm": [
+            -35.73656,
+            -35.73656,
+            -35.73656,
+            -35.73656,
+            0.02739,
+            0.02739,
+            0.02739,
+            0.02739,
+            0.02739,
+            0.02739,
+            0.02739,
+            0.02739,
+            35.71366,
+            35.71366,
+            35.71366,
+            35.71366
+          ],
+          "mean_abs_centre_error_mm": 8.93398,
+          "max_abs_centre_error_mm": 15.65239,
+          "max_centre_step_mm": 35.76394,
+          "mean_10_90_width_mm": 61.01639
+        },
+        "plane": {
+          "centre_mm": [
+            -35.71429,
+            -35.71429,
+            -35.71429,
+            -35.71429,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            35.71429,
+            35.71429,
+            35.71429,
+            35.71429
+          ],
+          "mean_abs_centre_error_mm": 8.92857,
+          "max_abs_centre_error_mm": 15.625,
+          "max_centre_step_mm": 35.71429,
+          "mean_10_90_width_mm": 28.57143
+        }
+      }
+    },
+    {
+      "width": 512,
+      "interior": 480,
+      "pitch_mm": 16.666667,
+      "minimum_kernel_radius_mm": 23.333333,
+      "predicted_viewer_cutoff_mm": 16.59751,
+      "sweep": [
+        {
+          "gap_mm": 0.0,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 0.5,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 1.5,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 2.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 10.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 16.34751,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 16.84751,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 20.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 50.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 100.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 150.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 200.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 250.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 300.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        }
+      ],
+      "edge": {
+        "viewer": {
+          "centre_mm": [
+            -16.67766,
+            -16.67766,
+            -16.67766,
+            -16.67766,
+            0.01278,
+            0.01278,
+            0.01278,
+            0.01278,
+            0.01278,
+            0.01278,
+            0.01278,
+            0.01278,
+            16.66691,
+            16.66691,
+            16.66691,
+            16.66691
+          ],
+          "mean_abs_centre_error_mm": 4.16947,
+          "max_abs_centre_error_mm": 7.30444,
+          "max_centre_step_mm": 16.69043,
+          "mean_10_90_width_mm": 28.47627
+        },
+        "plane": {
+          "centre_mm": [
+            -16.66667,
+            -16.66667,
+            -16.66667,
+            -16.66667,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            16.66667,
+            16.66667,
+            16.66667,
+            16.66667
+          ],
+          "mean_abs_centre_error_mm": 4.16667,
+          "max_abs_centre_error_mm": 7.29167,
+          "max_centre_step_mm": 16.66667,
+          "mean_10_90_width_mm": 13.33333
+        }
+      }
+    },
+    {
+      "width": 1024,
+      "interior": 992,
+      "pitch_mm": 8.064516,
+      "minimum_kernel_radius_mm": 11.290323,
+      "predicted_viewer_cutoff_mm": 8.04829,
+      "sweep": [
+        {
+          "gap_mm": 0.0,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 0.5,
+          "viewer_blocked": false,
+          "plane_blocked": false
+        },
+        {
+          "gap_mm": 1.5,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 2.0,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 7.79829,
+          "viewer_blocked": false,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 8.29829,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 10.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 20.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 50.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 100.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 150.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 200.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 250.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        },
+        {
+          "gap_mm": 300.0,
+          "viewer_blocked": true,
+          "plane_blocked": true
+        }
+      ],
+      "edge": {
+        "viewer": {
+          "centre_mm": [
+            -8.06995,
+            -8.06995,
+            -8.06995,
+            -8.06995,
+            0.00618,
+            0.00618,
+            0.00618,
+            0.00618,
+            0.00618,
+            0.00618,
+            0.00618,
+            0.00618,
+            8.0649,
+            8.0649,
+            8.0649,
+            8.0649
+          ],
+          "mean_abs_centre_error_mm": 2.01758,
+          "max_abs_centre_error_mm": 3.53441,
+          "max_centre_step_mm": 8.07613,
+          "mean_10_90_width_mm": 13.77924
+        },
+        "plane": {
+          "centre_mm": [
+            -8.06452,
+            -8.06452,
+            -8.06452,
+            -8.06452,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            8.06452,
+            8.06452,
+            8.06452,
+            8.06452
+          ],
+          "mean_abs_centre_error_mm": 2.01613,
+          "max_abs_centre_error_mm": 3.52823,
+          "max_centre_step_mm": 8.06452,
+          "mean_10_90_width_mm": 6.45161
+        }
+      }
+    }
+  ]
+}

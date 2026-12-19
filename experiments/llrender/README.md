@@ -2,6 +2,26 @@
 
 # Vulkanstorm renderer redesign
 
+The [current shadow experiment](19-shadow-demand.md) prepares only requested composite casters, filters detailed geometry against light reach and checks repeated movement notices before redrawing fixed pages. The separate demand executable passed offline replay and login checks. Its [live profile](evidence/demand-session.json) failed the frame budget at 3.96 FPS. The simplified floor pass left the detailed submission cost in place.
+
+The [previous composite viewer](18-viewer-composite.md) introduced simplified avatar and attachment shadows on eligible static floors under point lights. It keeps the detailed path for avatar self-shadowing and uncertain coverage. Its first crowded-room profile supplies the performance baseline for the current experiment.
+
+The [offline composite caster experiment](17-composite-casters.md) adds simplified rigged and rigid attachments to the shadow body, poses the selected vertices once for all point lamps and samples known alpha cutouts. It measures 36 complete avatar observations, shared shadows and the recorded room floor.
+
+The [ground shadow experiment](16-shadow-coverage.md) tests a joint-driven human silhouette, eight samples per shadow texel, four filtered reads and the cost of updating only the area swept by a moving person. It runs offline on GL 4.6 and leaves the staged viewer unchanged.
+
+The [static and moving shadow comparison](15-split-shadows.md) measures the 3.65 FPS walk, stationary page invalidation, cached avatar silhouettes and receiver-plane filtering. The Slang tests run offline. The experimental motion viewer keeps the protected shaders.
+
+The [avatar geometry experiment](14-avatar-geometry.md) filters rigged shadow submissions against each guarded light view while sharing the current pose bounds across lamps. The direct viewer records the saved work during an ordinary walk.
+
+The [virtual shadow viewer](13-virtual-shadows.md) removes nearest-16 point shadow eviction on GL 4.6 and tests 512² interiors for point lights and animated casters, including the memory cost and remaining in-world checks.
+
+The [wide projector experiment](12-wide-projectors.md) tests camera-independent flicker during a lamp rotation and completes the required sides of an active projector before composing moving geometry.
+
+The [phantom shadow experiment](11-phantom-shadow.md) reproduces a camera-dependent disc on bare geometry, checks a paired static-depth and lookup correction, and records the isolated viewer startup tests.
+
+The [19 December receiver experiment](10-avatar-receiver.md) covers whole-avatar shadow accuracy, the two profiled walks and the ordinary-launch fixed redraw counters.
+
 **Clean-room experiment · `codex/llrender-redesign` · 18 December 2026**
 
 This branch is free to replace the renderer, its consumers, the pass structure, the build of the experiment and the interfaces between them. Release-branch constraints do not govern the exploration. Keep measurements, including failed ideas, and compare observable behavior with **Firestorm 7.2.5.81788**. The design below is the first hypothesis. It can change as we learn.
@@ -49,6 +69,7 @@ For an offline edition, run `./experiments/llrender/proof/book.ps1` from the che
 6. [Migration and qualification](06-migration.md) assigns integration work, tests, budgets, failure responses and removal criteria.
 7. [Proof and measurements](07-proof.md) gives the measured results, reproducible commands, negative tests and limitations.
 8. [Firestorm observations and scene extraction](08-observations.md) separates the signed reference, a live scene replay and two subsequent recordings of unstable lighting.
+9. [Point-light detail and animated casters](09-point-quality.md) covers native point grids, graphics-only demand, guarded page rasterization, moving residency, the whole-body proxy trial and the staged quality diagnostic.
 
 ## What passed
 
@@ -78,11 +99,13 @@ The [camera orbit](evidence/orbit.json) shows a broad gray band on a metal rim m
 | How are new shadows judged? | [Depth representation comparison](evidence/opacity-models.json), [plant, curtain and internal bulb](evidence/transmission.json), [virtual page checks](05-point-shadows.md) |
 | Can moving casters reuse pages safely? | [GPU page generation and timing](evidence/page-build.json), [allocation and pressure](evidence/page-updates.json), [motion and the original diagnostic](evidence/motion-cost.json) |
 | What survives real scene changes? | [Three M1 packet series](evidence/page-replay.json), [separate static and moving pages](evidence/page-split.json) |
+| Why do point shadows lose detail? | [Recorded contours and controlled replay](08-observations.md#point-light-detail-and-resizing), [point faces across three walks](evidence/point-density.json), [direct rays and GL resize results](evidence/point-quality.json) |
 | Can we redraw a recorded pose? | [Geometry and skinning](evidence/room.json), [native volumes](evidence/room-native.json), [Slang](proof/room.slang), [offline viewer](proof/room_view.py), [60-body trial](evidence/room-bench.json) |
 | How do we collect a room? | [Capture procedure](08-observations.md#room-capture-and-independent-replay), [launcher](proof/room-capture.cmd), [startup checks](evidence/room-stream-startup.json) |
 | How much of the avatar flashes? | [Walk results](08-observations.md#whole-avatar-walk), [visible area and projected back](08-observations.md#measuring-the-visible-avatar), [anonymous evidence](evidence/whole-avatar.json), [earlier timing evidence](evidence/room-lighting.json) |
 | Does current-pose scheduling fix the whole avatar? | [Measured failure and scope](08-observations.md#dynamic-shadow-walk), [numerical results](evidence/schedule-walk.json), [triangle projections](08-observations.md#triangle-density), [reproduction](07-proof.md#reproduce-current-pose-scheduling) |
 | Does the exhaustive schedule match a redraw? | [Whole-avatar and rear comparison](08-observations.md#exhaustive-avatar-walk), [evidence including the final unpaired display](evidence/complete-walk.json), [motion](evidence/complete-motion.json), [procedure](07-proof.md#reproduce-exhaustive-shadow-coverage) |
+| Can the launch method change avatar shadows? | [Ordinary launch regression and correction](09-point-quality.md#ordinary-launch-and-shadow-coverage), [offline build and shader checks](evidence/quality-policy.json) |
 | What can break venue shadows? | [Findings and limits](08-observations.md#venue-shadow-formation), [lamp layouts](evidence/venue-layouts.json), [GL blocker controls](evidence/venue-seam.json), [whole-lamp publication](evidence/venue-publication.json) |
 | How far did M0 and M1 get? | [Observations, discrepancies and limits](08-observations.md), [live adapter](../../indra/newview/render_extract/recorder.cpp), [packet replay](proof/replay.py), [page invalidation](proof/residency.py) |
 

@@ -1,0 +1,111 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "vote_shader": "2e3f08a84dd3b61e17f35dd625ba52e9ac6d6cc98357212f65cdf7ff368da98d",
+  "resolve_shader": "c707e2cf71be55e75b682a8f422ffa63ae4e813f3d0324faf25dead762846adf",
+  "offset_m": [
+    0.18,
+    -0.07,
+    0
+  ],
+  "priority_delay_frames": 1,
+  "samples": [
+    {
+      "tick": 12,
+      "index": 7,
+      "same_pose": {
+        "capacity": 3,
+        "draw_budget": 1,
+        "displays": 28,
+        "shifted_over_quarter": 0,
+        "fixed_receivers": 178657,
+        "failed_batch_pages": 1,
+        "maximum_delta": 0.25,
+        "steps_over_quarter": 0,
+        "revision_delta": 0.124939,
+        "revision_over_quarter": 0,
+        "held_last_three_delta": 0,
+        "fresh_fine_pages": 3
+      },
+      "translated": {
+        "capacity": 3,
+        "draw_budget": 1,
+        "displays": 28,
+        "shifted_over_quarter": 18688,
+        "fixed_receivers": 174607,
+        "failed_batch_pages": 1,
+        "maximum_delta": 0.25,
+        "steps_over_quarter": 0,
+        "revision_delta": 1.0,
+        "revision_over_quarter": 20728,
+        "held_last_three_delta": 0,
+        "fresh_fine_pages": 3
+      }
+    },
+    {
+      "tick": 14,
+      "index": 1,
+      "same_pose": {
+        "capacity": 21,
+        "draw_budget": 7,
+        "displays": 28,
+        "shifted_over_quarter": 0,
+        "fixed_receivers": 272140,
+        "failed_batch_pages": 7,
+        "maximum_delta": 0.25,
+        "steps_over_quarter": 0,
+        "revision_delta": 0.227904,
+        "revision_over_quarter": 0,
+        "held_last_three_delta": 0,
+        "fresh_fine_pages": 21
+      },
+      "translated": {
+        "capacity": 21,
+        "draw_budget": 7,
+        "displays": 28,
+        "shifted_over_quarter": 46028,
+        "fixed_receivers": 272140,
+        "failed_batch_pages": 7,
+        "maximum_delta": 0.25,
+        "steps_over_quarter": 0,
+        "revision_delta": 1.0,
+        "revision_over_quarter": 46578,
+        "held_last_three_delta": 0,
+        "fresh_fine_pages": 21
+      }
+    },
+    {
+      "tick": 16,
+      "index": 5,
+      "same_pose": {
+        "capacity": 15,
+        "draw_budget": 5,
+        "displays": 28,
+        "shifted_over_quarter": 0,
+        "fixed_receivers": 170868,
+        "failed_batch_pages": 5,
+        "maximum_delta": 0.25,
+        "steps_over_quarter": 0,
+        "revision_delta": 0.25,
+        "revision_over_quarter": 0,
+        "held_last_three_delta": 0,
+        "fresh_fine_pages": 15
+      },
+      "translated": {
+        "capacity": 15,
+        "draw_budget": 5,
+        "displays": 28,
+        "shifted_over_quarter": 13044,
+        "fixed_receivers": 170702,
+        "failed_batch_pages": 5,
+        "maximum_delta": 0.25,
+        "steps_over_quarter": 0,
+        "revision_delta": 1.0,
+        "revision_over_quarter": 13345,
+        "held_last_three_delta": 0,
+        "fresh_fine_pages": 15
+      }
+    }
+  ]
+}

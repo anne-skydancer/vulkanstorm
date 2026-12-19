@@ -1,0 +1,399 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "join": {
+    "displays": 149,
+    "gpu_frames": 157,
+    "accepted": 148,
+    "rejected": {
+      "incomplete_frame": 1
+    },
+    "outside_unpaired_local": 1,
+    "separate_prepare_scopes": 0,
+    "exact_prior_display_matches": 148
+  },
+  "observed": {
+    "displays": 148,
+    "with_poses": 148,
+    "with_separate_prepare": 0,
+    "calls": {
+      "pose": 6990,
+      "ground": 302,
+      "dynamic": 71343,
+      "fixed": 17191,
+      "other": 538
+    },
+    "cpu_ms": {
+      "display": {
+        "mean": 397.01415,
+        "p50": 384.44645,
+        "p95": 504.48287,
+        "total": 58758.09487
+      },
+      "prep": {
+        "mean": 111.75977,
+        "p50": 111.13047,
+        "p95": 123.81874,
+        "total": 16540.44665
+      },
+      "pose": {
+        "mean": 98.72206,
+        "p50": 98.0941,
+        "p95": 105.74881,
+        "total": 14610.86496
+      },
+      "prep_outside_pose": {
+        "mean": 13.03771,
+        "p50": 10.00531,
+        "p95": 23.07375,
+        "total": 1929.58168
+      }
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 412.10599,
+        "p50": 397.71222,
+        "p95": 517.60769,
+        "total": 60991.68669
+      },
+      "ground": {
+        "mean": 5.29135,
+        "p50": 0.0,
+        "p95": 26.84556,
+        "total": 783.11962
+      },
+      "dynamic": {
+        "mean": 207.96162,
+        "p50": 207.31701,
+        "p95": 214.43969,
+        "total": 30778.3193
+      },
+      "fixed": {
+        "mean": 29.36108,
+        "p50": 19.84122,
+        "p95": 137.02353,
+        "total": 4345.43984
+      },
+      "other": {
+        "mean": 14.96461,
+        "p50": 15.70643,
+        "p95": 19.56341,
+        "total": 2214.76275
+      }
+    }
+  },
+  "no_draw": {
+    "displays": 75,
+    "with_poses": 75,
+    "with_separate_prepare": 0,
+    "calls": {
+      "pose": 3529,
+      "ground": 0,
+      "dynamic": 35014,
+      "fixed": 9785,
+      "other": 283
+    },
+    "cpu_ms": {
+      "display": {
+        "mean": 396.65986,
+        "p50": 381.36822,
+        "p95": 506.47515,
+        "total": 29749.48966
+      },
+      "prep": {
+        "mean": 113.1433,
+        "p50": 111.81153,
+        "p95": 124.22537,
+        "total": 8485.74742
+      },
+      "pose": {
+        "mean": 99.7071,
+        "p50": 99.2913,
+        "p95": 104.41505,
+        "total": 7478.03249
+      },
+      "prep_outside_pose": {
+        "mean": 13.4362,
+        "p50": 10.32008,
+        "p95": 25.09119,
+        "total": 1007.71493
+      }
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 414.07273,
+        "p50": 391.69056,
+        "p95": 522.4393,
+        "total": 31055.4545
+      },
+      "ground": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "total": 0.0
+      },
+      "dynamic": {
+        "mean": 208.1957,
+        "p50": 207.90557,
+        "p95": 214.28418,
+        "total": 15614.67728
+      },
+      "fixed": {
+        "mean": 33.53514,
+        "p50": 19.74941,
+        "p95": 137.9051,
+        "total": 2515.13571
+      },
+      "other": {
+        "mean": 14.77528,
+        "p50": 15.64358,
+        "p95": 19.83698,
+        "total": 1108.1463
+      }
+    }
+  },
+  "with_draw": {
+    "displays": 73,
+    "with_poses": 73,
+    "with_separate_prepare": 0,
+    "calls": {
+      "pose": 3461,
+      "ground": 302,
+      "dynamic": 36329,
+      "fixed": 7406,
+      "other": 255
+    },
+    "cpu_ms": {
+      "display": {
+        "mean": 397.37815,
+        "p50": 391.75818,
+        "p95": 435.83461,
+        "total": 29008.60521
+      },
+      "prep": {
+        "mean": 110.33835,
+        "p50": 109.90358,
+        "p95": 122.09161,
+        "total": 8054.69922
+      },
+      "pose": {
+        "mean": 97.71003,
+        "p50": 96.64462,
+        "p95": 105.86446,
+        "total": 7132.83247
+      },
+      "prep_outside_pose": {
+        "mean": 12.62831,
+        "p50": 9.437,
+        "p95": 22.42266,
+        "total": 921.86675
+      }
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 410.08537,
+        "p50": 404.31533,
+        "p95": 450.02102,
+        "total": 29936.23219
+      },
+      "ground": {
+        "mean": 10.72767,
+        "p50": 7.73616,
+        "p95": 29.40925,
+        "total": 783.11962
+      },
+      "dynamic": {
+        "mean": 207.72112,
+        "p50": 206.89469,
+        "p95": 214.54457,
+        "total": 15163.64202
+      },
+      "fixed": {
+        "mean": 25.07266,
+        "p50": 20.02006,
+        "p95": 29.18563,
+        "total": 1830.30413
+      },
+      "other": {
+        "mean": 15.15913,
+        "p50": 15.97856,
+        "p95": 19.26138,
+        "total": 1106.61645
+      }
+    }
+  },
+  "same_display_pose_mask": {
+    "removed_pose_calls": 3529,
+    "retained_pose_calls": 3461,
+    "removed_pose_cpu_ms": {
+      "mean": 50.52725,
+      "p50": 94.13015,
+      "p95": 103.53678,
+      "total": 7478.03249
+    },
+    "retained_pose_cpu_ms": {
+      "mean": 48.19481,
+      "p50": 0.0,
+      "p95": 103.69349,
+      "total": 7132.83247
+    },
+    "retained_prep_cpu_ms": {
+      "mean": 61.23253,
+      "p50": 31.0272,
+      "p95": 118.35865,
+      "total": 9062.41415
+    },
+    "whole_no_draw_prep_cpu_ms": {
+      "mean": 57.33613,
+      "p50": 103.61161,
+      "p95": 120.97229,
+      "total": 8485.74742
+    },
+    "assumptions": [
+      "Conditional ceiling for skipping poses on displays with zero composite raster calls. Keep every pose on displays with draws. Retain all other preparation, including uploads.",
+      "The whole-preparation figure includes posing and is a looser ceiling for these displays. Some work must still run to determine demand.",
+      "Zero draws do not establish zero requests. The trace lacks per-person lamp intersections and publication failure reasons per display. Actual avoidable work may be zero. Extra pruning on displays with draws is unpriced.",
+      "Hold the recorded workload fixed. No allowance for new gate costs, topology warm-up changes, waits or CPU and GPU overlap. These are elapsed scopes, not frame savings."
+    ]
+  },
+  "gpu_over_500_ms": {
+    "displays": 13,
+    "with_poses": 13,
+    "with_separate_prepare": 0,
+    "calls": {
+      "pose": 615,
+      "ground": 6,
+      "dynamic": 6305,
+      "fixed": 6008,
+      "other": 47
+    },
+    "cpu_ms": {
+      "display": {
+        "mean": 518.17116,
+        "p50": 509.60877,
+        "p95": 565.06893,
+        "total": 6736.22509
+      },
+      "prep": {
+        "mean": 112.03921,
+        "p50": 111.02744,
+        "p95": 124.30963,
+        "total": 1456.50977
+      },
+      "pose": {
+        "mean": 98.26122,
+        "p50": 97.60067,
+        "p95": 103.45701,
+        "total": 1277.39589
+      },
+      "prep_outside_pose": {
+        "mean": 13.77799,
+        "p50": 10.11723,
+        "p95": 25.26529,
+        "total": 179.11388
+      }
+    },
+    "gpu_ms": {
+      "frame": {
+        "mean": 558.81936,
+        "p50": 519.88205,
+        "p95": 718.54477,
+        "total": 7264.65162
+      },
+      "ground": {
+        "mean": 0.30514,
+        "p50": 0.0,
+        "p95": 1.38149,
+        "total": 3.96678
+      },
+      "dynamic": {
+        "mean": 203.50836,
+        "p50": 202.58496,
+        "p95": 208.73594,
+        "total": 2645.60867
+      },
+      "fixed": {
+        "mean": 132.81271,
+        "p50": 137.39242,
+        "p95": 158.36538,
+        "total": 1726.56528
+      },
+      "other": {
+        "mean": 14.49312,
+        "p50": 15.5927,
+        "p95": 17.17163,
+        "total": 188.4105
+      }
+    }
+  },
+  "earlier_rigged_control": {
+    "source_sha256": "b45f29ada79343854f4bacd9e889dd065d05b97d7986870745bfbcaf109533d1",
+    "counts": {
+      "faces": 138,
+      "submitted": 50933245,
+      "world_mismatch": 38386,
+      "matrix_mismatch": 0
+    },
+    "gpu_ms_p50_p95": {
+      "retained": [
+        0.676592,
+        0.892187
+      ],
+      "world": [
+        0.7816,
+        1.051224
+      ],
+      "matrix": [
+        0.872128,
+        1.132179
+      ]
+    },
+    "scope": "Earlier six poses of one avatar with retained point submissions. Feedback production included. Opaque two-sided, no upload, no live submission. Neither cache reduced the median here. World positions changed D32F output. Independent of composite CPU posing."
+  },
+  "interpretation": [
+    "Complete displays with one preparation and one current-pose group. CPU submission intervals establish membership. GPU timestamps measure GPU durations.",
+    "Prep sums disjoint beginLights and prepareLights scopes. Light-list traversal and requestComposite checks between them are not instrumented separately. CPU pose is inside preparation. Detailed GPU renderShadow intervals are disjoint from ground raster and resolve. Ground excludes the lighting lookup. Calls count passes or pose invocations, not unique individuals or primitives.",
+    "Tracy affects timings. GPU intervals may include waits. A fresh capture can have different movement, lighting and crowd load. No route matching is assumed."
+  ],
+  "readbacks": {
+    "displays": 15,
+    "elapsed_cpu_ms": {
+      "mean": 15.71615,
+      "p50": 0.0,
+      "p95": 164.87371,
+      "total": 2325.99092
+    }
+  },
+  "separate_log": {
+    "scope": "Separate log windows. No joining aggregate counts to Tracy frames or splitting GPU milliseconds by lamp type. Delayed shader samples may cross block boundaries.",
+    "detailed": {
+      "frames": 128,
+      "poses": {
+        "point": 28443,
+        "wide": 30626,
+        "narrow": 3571
+      },
+      "fixed": {
+        "point": 4466,
+        "wide": 9582,
+        "narrow": 288
+      },
+      "integrity_failures": 0,
+      "timed": 126
+    },
+    "ground": {
+      "frames": 128,
+      "planes": 128,
+      "posed": 5657,
+      "incomplete": 400,
+      "ownPosed": 128,
+      "ownIncomplete": 0,
+      "ownLights": 129,
+      "lamps": 325,
+      "cubeMiss": 6843,
+      "published": 325,
+      "unsupported": 0,
+      "missing": 0
+    }
+  },
+  "trace_sha256": "87f2b4c557907db8cdba69b6bdd754a5e29ff899f940636eb64894610f868281"
+}

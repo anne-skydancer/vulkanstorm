@@ -48,6 +48,7 @@ class LLShadowDirtyFeed
 {
 public:
     using Cause = llprojectorpool::Cause;
+    using Source = llprojectorpool::DirtySource;
 
     // ---- the consumers' side ----
     // The caches that use the feed. Tracking and the lamp roots are kept per owner (P4), so one cache releasing its tiles
@@ -61,7 +62,7 @@ public:
     // A cache that holds tiles switches the hooks on for itself; off, they cost one relaxed load. The hooks record while any
     // owner tracks. The last owner to switch off drops every pending box (nobody is left to read them); an owner that switches
     // off while another tracks drops only its own lamp roots. Main thread only (off it, nothing changes).
-    static void setTracking(Owner owner, bool on);
+    static void setTracking(Owner owner, bool on, bool sparse = false);
     static bool tracking() { return sTracking.load(std::memory_order_relaxed) != 0; }
     static bool tracking(Owner owner) { return (sTracking.load(std::memory_order_relaxed) & static_cast<U32>(owner)) != 0; }
 
@@ -89,8 +90,8 @@ public:
     // caster (avatars, attachments, animesh, HUD, flexi, client-spun, render types that cast no lamp shadow) and, while it is
     // active (bridged: the tile's cull drops it), a mover or physical object whose linkset is not a lamp's own. A mover at rest
     // is static and drawn, so it is a fixed caster: its changes push, and so does the edge where it becomes active or static.
-    static void noteDrawable(LLDrawable* drawable, Cause cause);
-    static void pushExtents(LLDrawable* drawable, Cause cause); // the drawable's extents, no skip test, no flag refresh
+    static void noteDrawable(LLDrawable* drawable, Cause cause, Source source);
+    static void pushExtents(LLDrawable* drawable, Cause cause, Source source); // the drawable's extents, no skip test, no flag refresh
 
     // LLPipeline::markRebuild: only a rebuild that can change the picture counts (llprojectorpool::rebuildDirties: volume, rigged,
     // position alone; not texcoord, colour or the whole REBUILD_GEOMETRY set).
@@ -135,7 +136,7 @@ public:
     static bool extentsOf(LLDrawable* drawable, llprojectorpool::Aabb& out);
 
 private:
-    static void push(const llprojectorpool::Aabb& box, Cause cause);
+    static void push(const llprojectorpool::Aabb& box, Cause cause, Source source);
     static bool skipped(LLDrawable* drawable, LLViewerObject* object);
 
     static std::atomic<U32> sTracking; // the owners tracking, a mask of Owner

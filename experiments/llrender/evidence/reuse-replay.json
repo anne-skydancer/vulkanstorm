@@ -1,0 +1,547 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "cast": "901dbb5d8b0134b69937e6edcbb9af92bbdb97e1037308f12083bbc8b03e05f5",
+    "inspect": "c356fb0c57acfd6a57d4df156368ee9d98f6eeb3fe14533ddff45a9951746982",
+    "solid": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb"
+  },
+  "header_sha256": "ed750114c62db67e5b0898d3780d6b51b445484762699733185bad12e1b2abd4",
+  "bridge_sha256": "51215b36bbba7a3e66d2939e87b3f304a8ffad6c25be74a2841e64af983721d1",
+  "python_sha256": "590bcd851c44a17edf32b1a8b7e4b2dbd6946a6d39be6ed1b87fccaeb1412a27",
+  "side": 544,
+  "interior": 512,
+  "guard": 16,
+  "block_indices": 3072,
+  "warmup": 5,
+  "runs_per_pose": 24,
+  "summary": {
+    "triangles": 3081433,
+    "texels": 40839168,
+    "faces": 138,
+    "lamps": 86,
+    "covered": 78765,
+    "nonempty_faces": 107,
+    "mismatch": 0,
+    "discarded_coverage": 0,
+    "dense_submitted": 70726323,
+    "dense_vertex_invocations": 70596033,
+    "dense_commands": 63869,
+    "kept_submitted": 50933245,
+    "kept_vertex_invocations": 51108789,
+    "kept_commands": 46559,
+    "dropped_submitted": 19793078,
+    "dropped_vertex_invocations": 19495543,
+    "dropped_commands": 1702,
+    "warm_draws": 60444,
+    "warm_input": 66706992,
+    "warm_skipped": 19793078,
+    "warm_omitted": 17355,
+    "warm_fallback": 0,
+    "warm_builds": 0,
+    "warm_poses": 2628,
+    "warm_hits": 57816,
+    "warm_deferred": 0,
+    "warm_spans": 43134
+  },
+  "native_ms_p50_p95": {
+    "cold": [
+      4.78875,
+      5.4094
+    ],
+    "warm": [
+      0.24755,
+      0.319755
+    ]
+  },
+  "gpu_ms_p50_p95": {
+    "kept": [
+      0.655968,
+      0.670016
+    ],
+    "dense": [
+      0.756624,
+      0.865075
+    ]
+  },
+  "scope": [
+    "Same six complete poses, guarded point views and pre-skinned vertices as triangle-repetition.",
+    "All nonzero base alpha triangles opaque, both windings. Classic body and rigid parts pass unchanged.",
+    "M1GM folds bind shape into palettes. Joint fractions are repacked from normalized weights. No live VBO capture.",
+    "g++ -O3 native selection includes begin, faces and span emission for one pose. Each iteration reposes bounds.",
+    "Cold is one empty cache per pose. Warm excludes cold and warmup. No input packing or GL calls in CPU time.",
+    "GPU elapsed includes array clear and one indirect batch, dense per part versus kept spans. Dropped spans checked separately.",
+    "Excludes uploads, textures, transmission, skinning, live copies, scene, receivers and other avatars. No FPS estimate."
+  ],
+  "poses": [
+    {
+      "depth_sha256": "317576860108912547a7d983df5b789c9062ec0f80e8bb393a397874f1a00950",
+      "texels": 7694336,
+      "covered": 13266,
+      "nonempty_faces": 19,
+      "mismatch": 0,
+      "discarded_coverage": 0,
+      "counters": {
+        "dense": {
+          "submitted": 12940070,
+          "vertex_invocations": 12850793,
+          "commands": 12038
+        },
+        "kept": {
+          "submitted": 9176920,
+          "vertex_invocations": 9147067,
+          "commands": 8581
+        },
+        "dropped": {
+          "submitted": 3763150,
+          "vertex_invocations": 3704909,
+          "commands": 222
+        }
+      },
+      "tick": 12,
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "faces": 26,
+      "lamps": 17,
+      "triangles": 497695,
+      "selector": {
+        "triangles_by_kind": {
+          "body": 8796,
+          "rigged": 483384,
+          "rigid": 5515
+        },
+        "rigged_parts": 438,
+        "max_repack_component_delta_m": 1.5154228094615974e-07,
+        "cold": {
+          "draws": 11388,
+          "input": 12567984,
+          "skipped": 3763150,
+          "omitted": 3468,
+          "fallback": 0,
+          "builds": 438,
+          "poses": 438,
+          "hits": 10950,
+          "deferred": 0,
+          "spans": 7931
+        },
+        "warm": {
+          "draws": 11388,
+          "input": 12567984,
+          "skipped": 3763150,
+          "omitted": 3468,
+          "fallback": 0,
+          "builds": 0,
+          "poses": 438,
+          "hits": 10950,
+          "deferred": 0,
+          "spans": 7931
+        }
+      },
+      "cold_ms": 4.7918,
+      "warm_ms_p50_p95": [
+        0.26255,
+        0.29312
+      ],
+      "gpu_ms_p50_p95": {
+        "kept": [
+          0.632016,
+          0.634448
+        ],
+        "dense": [
+          0.75904,
+          0.941638
+        ]
+      }
+    },
+    {
+      "depth_sha256": "c889ceaf85251cba2f67faa466383d1d9f099679255325a4f2c8191e50d6fdf3",
+      "texels": 5918720,
+      "covered": 12965,
+      "nonempty_faces": 17,
+      "mismatch": 0,
+      "discarded_coverage": 0,
+      "counters": {
+        "dense": {
+          "submitted": 10435480,
+          "vertex_invocations": 10451111,
+          "commands": 9260
+        },
+        "kept": {
+          "submitted": 7571817,
+          "vertex_invocations": 7581424,
+          "commands": 6800
+        },
+        "dropped": {
+          "submitted": 2863663,
+          "vertex_invocations": 2871440,
+          "commands": 465
+        }
+      },
+      "tick": 13,
+      "geometry_sha256": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "faces": 20,
+      "lamps": 11,
+      "triangles": 521774,
+      "selector": {
+        "triangles_by_kind": {
+          "body": 8796,
+          "rigged": 483384,
+          "rigid": 29594
+        },
+        "rigged_parts": 438,
+        "max_repack_component_delta_m": 1.6015565051930025e-07,
+        "cold": {
+          "draws": 8760,
+          "input": 9667680,
+          "skipped": 2863663,
+          "omitted": 2472,
+          "fallback": 0,
+          "builds": 438,
+          "poses": 438,
+          "hits": 8322,
+          "deferred": 0,
+          "spans": 6300
+        },
+        "warm": {
+          "draws": 8760,
+          "input": 9667680,
+          "skipped": 2863663,
+          "omitted": 2472,
+          "fallback": 0,
+          "builds": 0,
+          "poses": 438,
+          "hits": 8322,
+          "deferred": 0,
+          "spans": 6300
+        }
+      },
+      "cold_ms": 4.774,
+      "warm_ms_p50_p95": [
+        0.22685,
+        0.24448
+      ],
+      "gpu_ms_p50_p95": {
+        "kept": [
+          0.55304,
+          0.698786
+        ],
+        "dense": [
+          0.638496,
+          0.639419
+        ]
+      }
+    },
+    {
+      "depth_sha256": "0b3590d1fc6d7fb308af142026b850f820e0c99ac10832bbf807b63a46a1d982",
+      "texels": 6510592,
+      "covered": 11403,
+      "nonempty_faces": 18,
+      "mismatch": 0,
+      "discarded_coverage": 0,
+      "counters": {
+        "dense": {
+          "submitted": 11479028,
+          "vertex_invocations": 11496551,
+          "commands": 10186
+        },
+        "kept": {
+          "submitted": 8740853,
+          "vertex_invocations": 8784530,
+          "commands": 7941
+        },
+        "dropped": {
+          "submitted": 2738175,
+          "vertex_invocations": 2713088,
+          "commands": 253
+        }
+      },
+      "tick": 14,
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "faces": 22,
+      "lamps": 15,
+      "triangles": 521774,
+      "selector": {
+        "triangles_by_kind": {
+          "body": 8796,
+          "rigged": 483384,
+          "rigid": 29594
+        },
+        "rigged_parts": 438,
+        "max_repack_component_delta_m": 1.9022672859136946e-07,
+        "cold": {
+          "draws": 9636,
+          "input": 10634448,
+          "skipped": 2738175,
+          "omitted": 2249,
+          "fallback": 0,
+          "builds": 438,
+          "poses": 438,
+          "hits": 9198,
+          "deferred": 0,
+          "spans": 7391
+        },
+        "warm": {
+          "draws": 9636,
+          "input": 10634448,
+          "skipped": 2738175,
+          "omitted": 2249,
+          "fallback": 0,
+          "builds": 0,
+          "poses": 438,
+          "hits": 9198,
+          "deferred": 0,
+          "spans": 7391
+        }
+      },
+      "cold_ms": 4.7658,
+      "warm_ms_p50_p95": [
+        0.233,
+        0.24837
+      ],
+      "gpu_ms_p50_p95": {
+        "kept": [
+          0.65944,
+          0.88809
+        ],
+        "dense": [
+          0.73664,
+          0.737397
+        ]
+      }
+    },
+    {
+      "depth_sha256": "241b309fb307f648e3cf5bd3e2dba8a9855a70e5fc4b9312598258eb4c25855a",
+      "texels": 7398400,
+      "covered": 13589,
+      "nonempty_faces": 15,
+      "mismatch": 0,
+      "discarded_coverage": 0,
+      "counters": {
+        "dense": {
+          "submitted": 13019425,
+          "vertex_invocations": 13020461,
+          "commands": 11550
+        },
+        "kept": {
+          "submitted": 9584682,
+          "vertex_invocations": 9656933,
+          "commands": 8417
+        },
+        "dropped": {
+          "submitted": 3434743,
+          "vertex_invocations": 3365233,
+          "commands": 163
+        }
+      },
+      "tick": 15,
+      "geometry_sha256": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "faces": 25,
+      "lamps": 17,
+      "triangles": 520777,
+      "selector": {
+        "triangles_by_kind": {
+          "body": 8796,
+          "rigged": 483384,
+          "rigid": 28597
+        },
+        "rigged_parts": 438,
+        "max_repack_component_delta_m": 1.5254863683367148e-07,
+        "cold": {
+          "draws": 10950,
+          "input": 12084600,
+          "skipped": 3434743,
+          "omitted": 3137,
+          "fallback": 0,
+          "builds": 438,
+          "poses": 438,
+          "hits": 10512,
+          "deferred": 0,
+          "spans": 7817
+        },
+        "warm": {
+          "draws": 10950,
+          "input": 12084600,
+          "skipped": 3434743,
+          "omitted": 3137,
+          "fallback": 0,
+          "builds": 0,
+          "poses": 438,
+          "hits": 10512,
+          "deferred": 0,
+          "spans": 7817
+        }
+      },
+      "cold_ms": 5.4724,
+      "warm_ms_p50_p95": [
+        0.2774,
+        0.44503
+      ],
+      "gpu_ms_p50_p95": {
+        "kept": [
+          0.656352,
+          0.658933
+        ],
+        "dense": [
+          0.772096,
+          0.927058
+        ]
+      }
+    },
+    {
+      "depth_sha256": "a8a17db9c26f6f9ce317d7a59e6e86fac1cb21dbbeab6431ccef969b146a4acf",
+      "texels": 5622784,
+      "covered": 12134,
+      "nonempty_faces": 18,
+      "mismatch": 0,
+      "discarded_coverage": 0,
+      "counters": {
+        "dense": {
+          "submitted": 9913706,
+          "vertex_invocations": 9928610,
+          "commands": 8797
+        },
+        "kept": {
+          "submitted": 7439639,
+          "vertex_invocations": 7512503,
+          "commands": 6901
+        },
+        "dropped": {
+          "submitted": 2474067,
+          "vertex_invocations": 2417165,
+          "commands": 407
+        }
+      },
+      "tick": 16,
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "faces": 19,
+      "lamps": 11,
+      "triangles": 521774,
+      "selector": {
+        "triangles_by_kind": {
+          "body": 8796,
+          "rigged": 483384,
+          "rigid": 29594
+        },
+        "rigged_parts": 438,
+        "max_repack_component_delta_m": 2.0899517494399333e-07,
+        "cold": {
+          "draws": 8322,
+          "input": 9184296,
+          "skipped": 2474067,
+          "omitted": 1903,
+          "fallback": 0,
+          "builds": 438,
+          "poses": 438,
+          "hits": 7884,
+          "deferred": 0,
+          "spans": 6426
+        },
+        "warm": {
+          "draws": 8322,
+          "input": 9184296,
+          "skipped": 2474067,
+          "omitted": 1903,
+          "fallback": 0,
+          "builds": 0,
+          "poses": 438,
+          "hits": 7884,
+          "deferred": 0,
+          "spans": 6426
+        }
+      },
+      "cold_ms": 5.2204,
+      "warm_ms_p50_p95": [
+        0.21125,
+        0.2369
+      ],
+      "gpu_ms_p50_p95": {
+        "kept": [
+          0.566624,
+          0.567218
+        ],
+        "dense": [
+          0.638576,
+          0.640464
+        ]
+      }
+    },
+    {
+      "depth_sha256": "0c40a45d4c5e6182b6598afeb0bdd429b4032e39f34650b80628aa43b280d82d",
+      "texels": 7694336,
+      "covered": 15408,
+      "nonempty_faces": 20,
+      "mismatch": 0,
+      "discarded_coverage": 0,
+      "counters": {
+        "dense": {
+          "submitted": 12938614,
+          "vertex_invocations": 12848507,
+          "commands": 12038
+        },
+        "kept": {
+          "submitted": 8419334,
+          "vertex_invocations": 8426332,
+          "commands": 7919
+        },
+        "dropped": {
+          "submitted": 4519280,
+          "vertex_invocations": 4423708,
+          "commands": 192
+        }
+      },
+      "tick": 17,
+      "geometry_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "faces": 26,
+      "lamps": 15,
+      "triangles": 497639,
+      "selector": {
+        "triangles_by_kind": {
+          "body": 8796,
+          "rigged": 483384,
+          "rigid": 5459
+        },
+        "rigged_parts": 438,
+        "max_repack_component_delta_m": 2.0290508473408408e-07,
+        "cold": {
+          "draws": 11388,
+          "input": 12567984,
+          "skipped": 4519280,
+          "omitted": 4126,
+          "fallback": 0,
+          "builds": 438,
+          "poses": 438,
+          "hits": 10950,
+          "deferred": 0,
+          "spans": 7269
+        },
+        "warm": {
+          "draws": 11388,
+          "input": 12567984,
+          "skipped": 4519280,
+          "omitted": 4126,
+          "fallback": 0,
+          "builds": 0,
+          "poses": 438,
+          "hits": 10950,
+          "deferred": 0,
+          "spans": 7269
+        }
+      },
+      "cold_ms": 4.7857,
+      "warm_ms_p50_p95": [
+        0.2795,
+        0.28563
+      ],
+      "gpu_ms_p50_p95": {
+        "kept": [
+          0.667552,
+          0.668904
+        ],
+        "dense": [
+          0.813648,
+          0.978445
+        ]
+      }
+    }
+  ]
+}

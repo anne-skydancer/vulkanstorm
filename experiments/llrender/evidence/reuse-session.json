@@ -1,0 +1,1705 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "date_utc": "2026-12-19",
+  "scope": "All metered rigged ranges across all avatars in dynamic local lamp passes. Repeated submissions count again. No per-avatar or pixel attribution.",
+  "quit_requested_s": 173,
+  "full": {
+    "updates": 640,
+    "timed": 629,
+    "unavailable": 11,
+    "fixed_calls": 177316,
+    "pose_calls": 321750,
+    "fixed_per_update": 277.0562,
+    "pose_per_update": 502.7344,
+    "pose_by_family": {
+      "point": 232.2609,
+      "wide": 238.7688,
+      "narrow": 31.7047
+    },
+    "gpu_ms": {
+      "budget": 0.96992,
+      "burst": 0.06592,
+      "point_repair": 0.05549,
+      "before_pose": 83.6076,
+      "pose": 77.20373
+    },
+    "fixed_gpu_ms": 84.69894,
+    "total_gpu_ms": 161.90268,
+    "cpu_draw_ms": {
+      "budget": 1.0818,
+      "burst": 0.0586,
+      "point_repair": 0.1438,
+      "before_pose": 57.3349,
+      "pose": 34.7451
+    },
+    "fixed_repeated": 154095,
+    "fixed_source_move": 120335,
+    "fixed_before_pose": 173382,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "point_lights_per_update": 121.6562,
+    "face_requests_per_update": 924.0297,
+    "coverage": {
+      "bulbs": 77860,
+      "incomplete": 0,
+      "requested": 591379,
+      "missing": 0,
+      "dense": 8439,
+      "avatars": 272659
+    },
+    "peak_slabs": 61,
+    "peak_backing_MiB": 8146.875,
+    "pose_calls_outside_request_set": 49091,
+    "gpu_ns": {
+      "budget": 610081600,
+      "burst": 41465408,
+      "point_repair": 34904864,
+      "before_pose": 52589182688,
+      "pose": 48561149248
+    },
+    "fixed_by_family": {
+      "point": 125.5453,
+      "wide": 138.8313,
+      "narrow": 12.6797
+    },
+    "fixed_causes": {
+      "new": 2482,
+      "lod_up": 1094,
+      "add_remove": 5975,
+      "edit": 153669,
+      "mover": 28,
+      "lamp": 13834,
+      "avatar": 0,
+      "resize": 234,
+      "other": 0
+    },
+    "fixed_sources": {
+      "unknown": 16550,
+      "partition": 8721,
+      "move": 120335,
+      "geometry": 0,
+      "rebuild": 10757,
+      "mesh": 17769,
+      "texture": 3156,
+      "shape": 0,
+      "server": 28,
+      "global": 0
+    },
+    "fixed_repeated_pct": 86.9042,
+    "fixed_source_move_pct": 67.8647,
+    "fixed_both_repeat_and_move_bounds": [
+      97114,
+      120335
+    ],
+    "rigged_ranges": {
+      "frames": 640,
+      "draws": 23574971,
+      "inputTriangles": 152129708628,
+      "skippedTriangles": 54480396171,
+      "omittedDraws": 7697843,
+      "spans": 16163176,
+      "fallbackDraws": 2059766,
+      "builds": 5796,
+      "poses": 590021,
+      "hits": 20925184,
+      "deferred": 18409,
+      "submittedTriangles": 97649312457,
+      "skipped_pct": 35.8118
+    },
+    "triangles_per_update": {
+      "input": 237702669.7312,
+      "skipped": 85125619.0172,
+      "submitted": 152577050.7141
+    }
+  },
+  "checks": {
+    "pose_face_shortfall": 0,
+    "incomplete_at_shutdown": 0,
+    "incomplete_cubes": 0,
+    "missing_faces": 0,
+    "incomplete_wide_samples": 0,
+    "work_integrity": 0,
+    "partial_work_integrity": 0,
+    "no_rigged_input": 0,
+    "no_range_evaluated": 0
+  },
+  "wide_snapshots": {
+    "count": 10,
+    "active": 1989,
+    "deferred": 4,
+    "partial": 64,
+    "repairs": 212,
+    "incomplete": 0
+  },
+  "late_high_demand": {
+    "previous_block_end_s": 107,
+    "block_ends_s": [
+      125,
+      143,
+      160
+    ],
+    "reported_fps_samples": 6,
+    "reported_fps_median": 3.65,
+    "reported_fps_min": 2.3,
+    "updates": 192,
+    "timed": 188,
+    "unavailable": 4,
+    "fixed_calls": 50569,
+    "pose_calls": 101591,
+    "fixed_per_update": 263.3802,
+    "pose_per_update": 529.1198,
+    "pose_by_family": {
+      "point": 215.4948,
+      "wide": 282.2969,
+      "narrow": 31.3281
+    },
+    "gpu_ms": {
+      "budget": 1.0091,
+      "burst": 0.07973,
+      "point_repair": 0.01252,
+      "before_pose": 125.64587,
+      "pose": 110.52845
+    },
+    "fixed_gpu_ms": 126.74722,
+    "total_gpu_ms": 237.27567,
+    "cpu_draw_ms": {
+      "budget": 0.9928,
+      "burst": 0.076,
+      "point_repair": 0.0228,
+      "before_pose": 82.5515,
+      "pose": 31.2132
+    },
+    "fixed_repeated": 45498,
+    "fixed_source_move": 43737,
+    "fixed_before_pose": 49778,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "point_lights_per_update": 136.8125,
+    "face_requests_per_update": 1019.8906,
+    "coverage": {
+      "bulbs": 26268,
+      "incomplete": 0,
+      "requested": 195819,
+      "missing": 0,
+      "dense": 8427,
+      "avatars": 79410
+    },
+    "peak_slabs": 61,
+    "peak_backing_MiB": 8146.875,
+    "pose_calls_outside_request_set": 22181,
+    "gpu_ns": {
+      "budget": 189710656,
+      "burst": 14988416,
+      "point_repair": 2353696,
+      "before_pose": 23621423776,
+      "pose": 20779349216
+    },
+    "fixed_by_family": {
+      "point": 112.849,
+      "wide": 139.9375,
+      "narrow": 10.5938
+    },
+    "fixed_causes": {
+      "new": 151,
+      "lod_up": 75,
+      "add_remove": 943,
+      "edit": 44593,
+      "mover": 0,
+      "lamp": 4675,
+      "avatar": 0,
+      "resize": 132,
+      "other": 0
+    },
+    "fixed_sources": {
+      "unknown": 4958,
+      "partition": 982,
+      "move": 43737,
+      "geometry": 0,
+      "rebuild": 576,
+      "mesh": 218,
+      "texture": 98,
+      "shape": 0,
+      "server": 0,
+      "global": 0
+    },
+    "fixed_repeated_pct": 89.9721,
+    "fixed_source_move_pct": 86.4897,
+    "fixed_both_repeat_and_move_bounds": [
+      38666,
+      43737
+    ],
+    "rigged_ranges": {
+      "frames": 192,
+      "draws": 6762571,
+      "inputTriangles": 56562137348,
+      "skippedTriangles": 18393655302,
+      "omittedDraws": 2096098,
+      "spans": 4786865,
+      "fallbackDraws": 369106,
+      "builds": 343,
+      "poses": 185078,
+      "hits": 6208387,
+      "deferred": 1576,
+      "submittedTriangles": 38168482046,
+      "skipped_pct": 32.5194
+    },
+    "triangles_per_update": {
+      "input": 294594465.3542,
+      "skipped": 95800288.0312,
+      "submitted": 198794177.3229
+    }
+  },
+  "previous_virtual_late_high_demand": {
+    "previous_block_end_s": 104,
+    "block_ends_s": [
+      133,
+      157,
+      182
+    ],
+    "reported_fps_samples": 8,
+    "reported_fps_median": 2.65,
+    "reported_fps_min": 1.9,
+    "updates": 192,
+    "timed": 189,
+    "unavailable": 3,
+    "fixed_calls": 45380,
+    "pose_calls": 89628,
+    "fixed_per_update": 236.3542,
+    "pose_per_update": 466.8125,
+    "pose_by_family": {
+      "point": 241.0312,
+      "wide": 200.3438,
+      "narrow": 25.4375
+    },
+    "gpu_ms": {
+      "budget": 1.23199,
+      "burst": 0.05224,
+      "point_repair": 0.07423,
+      "before_pose": 68.81113,
+      "pose": 229.74387
+    },
+    "fixed_gpu_ms": 70.1696,
+    "total_gpu_ms": 299.91347,
+    "cpu_draw_ms": {
+      "budget": 1.6472,
+      "burst": 0.0303,
+      "point_repair": 0.0778,
+      "before_pose": 58.9802,
+      "pose": 35.5214
+    },
+    "fixed_repeated": 38359,
+    "fixed_source_move": 38817,
+    "fixed_before_pose": 44196,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "point_lights_per_update": 110.4115,
+    "face_requests_per_update": 864.7604,
+    "coverage": {
+      "bulbs": 21199,
+      "incomplete": 0,
+      "requested": 166034,
+      "missing": 0,
+      "dense": 0,
+      "avatars": 85075
+    },
+    "peak_slabs": 58,
+    "peak_backing_MiB": 7821.75,
+    "pose_calls_outside_request_set": 4553
+  },
+  "partial_work_only": {
+    "end_s": 183,
+    "updates": 48,
+    "timed": 47,
+    "unavailable": 1,
+    "fixed_calls": 12087,
+    "pose_calls": 25072,
+    "fixed_per_update": 251.8125,
+    "pose_per_update": 522.3333,
+    "pose_by_family": {
+      "point": 205.5833,
+      "wide": 285.5208,
+      "narrow": 31.2292
+    },
+    "gpu_ms": {
+      "budget": 0.87191,
+      "burst": 0.00118,
+      "point_repair": 0.00163,
+      "before_pose": 117.82396,
+      "pose": 116.11358
+    },
+    "fixed_gpu_ms": 118.69868,
+    "total_gpu_ms": 234.81226,
+    "cpu_draw_ms": {
+      "budget": 0.9877,
+      "burst": 0.0,
+      "point_repair": 0.0,
+      "before_pose": 54.3458,
+      "pose": 33.2185
+    },
+    "fixed_repeated": 11055,
+    "fixed_source_move": 10760,
+    "fixed_before_pose": 11876,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "gpu_ns": {
+      "budget": 40979712,
+      "burst": 55680,
+      "point_repair": 76480,
+      "before_pose": 5537726112,
+      "pose": 5457338144
+    },
+    "fixed_by_family": {
+      "point": 108.125,
+      "wide": 133.6458,
+      "narrow": 10.0417
+    },
+    "fixed_causes": {
+      "new": 0,
+      "lod_up": 18,
+      "add_remove": 2,
+      "edit": 10840,
+      "mover": 0,
+      "lamp": 1227,
+      "avatar": 0,
+      "resize": 0,
+      "other": 0
+    },
+    "fixed_sources": {
+      "unknown": 1227,
+      "partition": 2,
+      "move": 10760,
+      "geometry": 0,
+      "rebuild": 38,
+      "mesh": 60,
+      "texture": 0,
+      "shape": 0,
+      "server": 0,
+      "global": 0
+    },
+    "fixed_repeated_pct": 91.4619,
+    "fixed_source_move_pct": 89.0213,
+    "fixed_both_repeat_and_move_bounds": [
+      9728,
+      10760
+    ]
+  },
+  "work_including_shutdown": {
+    "updates": 688,
+    "timed": 676,
+    "unavailable": 12,
+    "fixed_calls": 189403,
+    "pose_calls": 346822,
+    "fixed_per_update": 275.2951,
+    "pose_per_update": 504.1017,
+    "pose_by_family": {
+      "point": 230.3997,
+      "wide": 242.0305,
+      "narrow": 31.6715
+    },
+    "gpu_ms": {
+      "budget": 0.96311,
+      "burst": 0.06142,
+      "point_repair": 0.05175,
+      "before_pose": 85.98655,
+      "pose": 79.90901
+    },
+    "fixed_gpu_ms": 87.06283,
+    "total_gpu_ms": 166.97183,
+    "cpu_draw_ms": {
+      "budget": 1.0753,
+      "burst": 0.0545,
+      "point_repair": 0.1338,
+      "before_pose": 57.1264,
+      "pose": 34.6386
+    },
+    "fixed_repeated": 165150,
+    "fixed_source_move": 131095,
+    "fixed_before_pose": 185258,
+    "checks": {
+      "stale": 0,
+      "under": 0,
+      "failed": 0,
+      "fallback": 0
+    },
+    "gpu_ns": {
+      "budget": 651061312,
+      "burst": 41521088,
+      "point_repair": 34981344,
+      "before_pose": 58126908800,
+      "pose": 54018487392
+    },
+    "fixed_by_family": {
+      "point": 124.3299,
+      "wide": 138.4695,
+      "narrow": 12.4956
+    },
+    "fixed_causes": {
+      "new": 2482,
+      "lod_up": 1112,
+      "add_remove": 5977,
+      "edit": 164509,
+      "mover": 28,
+      "lamp": 15061,
+      "avatar": 0,
+      "resize": 234,
+      "other": 0
+    },
+    "fixed_sources": {
+      "unknown": 17777,
+      "partition": 8723,
+      "move": 131095,
+      "geometry": 0,
+      "rebuild": 10795,
+      "mesh": 17829,
+      "texture": 3156,
+      "shape": 0,
+      "server": 28,
+      "global": 0
+    },
+    "fixed_repeated_pct": 87.195,
+    "fixed_source_move_pct": 69.2148,
+    "fixed_both_repeat_and_move_bounds": [
+      106842,
+      131095
+    ]
+  },
+  "blocks": [
+    {
+      "end_s": 18,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 22360,
+      "pose_calls": 29744,
+      "fixed_per_update": 349.375,
+      "pose_per_update": 464.75,
+      "pose_by_family": {
+        "point": 227.4531,
+        "wide": 208.0625,
+        "narrow": 29.2344
+      },
+      "gpu_ms": {
+        "budget": 0.3328,
+        "burst": 0.27497,
+        "point_repair": 0.25254,
+        "before_pose": 33.37499,
+        "pose": 14.13029
+      },
+      "fixed_gpu_ms": 34.2353,
+      "total_gpu_ms": 48.36559,
+      "cpu_draw_ms": {
+        "budget": 1.0441,
+        "burst": 0.2631,
+        "point_repair": 1.2257,
+        "before_pose": 37.2223,
+        "pose": 14.7904
+      },
+      "fixed_repeated": 17719,
+      "fixed_source_move": 7330,
+      "fixed_before_pose": 21176,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 108.1562,
+      "face_requests_per_update": 836.7031,
+      "coverage": {
+        "bulbs": 6922,
+        "incomplete": 0,
+        "requested": 53549,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 26574
+      },
+      "peak_slabs": 56,
+      "peak_backing_MiB": 7605.0,
+      "pose_calls_outside_request_set": 3170,
+      "gpu_ns": {
+        "budget": 20966464,
+        "burst": 17323328,
+        "point_repair": 15909824,
+        "before_pose": 2102624576,
+        "pose": 890208288
+      },
+      "fixed_by_family": {
+        "point": 162.1406,
+        "wide": 169.7188,
+        "narrow": 17.5156
+      },
+      "fixed_causes": {
+        "new": 1648,
+        "lod_up": 612,
+        "add_remove": 1766,
+        "edit": 17609,
+        "mover": 1,
+        "lamp": 724,
+        "avatar": 0,
+        "resize": 0,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 2372,
+        "partition": 2500,
+        "move": 7330,
+        "geometry": 0,
+        "rebuild": 7201,
+        "mesh": 167,
+        "texture": 2789,
+        "shape": 0,
+        "server": 1,
+        "global": 0
+      },
+      "fixed_repeated_pct": 79.2442,
+      "fixed_source_move_pct": 32.7818,
+      "fixed_both_repeat_and_move_bounds": [
+        2689,
+        7330
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 0,
+        "inputTriangles": 0,
+        "skippedTriangles": 0,
+        "omittedDraws": 0,
+        "spans": 0,
+        "fallbackDraws": 0,
+        "builds": 0,
+        "poses": 0,
+        "hits": 0,
+        "deferred": 0,
+        "submittedTriangles": 0,
+        "skipped_pct": null
+      },
+      "triangles_per_update": {
+        "input": 0.0,
+        "skipped": 0.0,
+        "submitted": 0.0
+      }
+    },
+    {
+      "end_s": 25,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 16234,
+      "pose_calls": 32290,
+      "fixed_per_update": 253.6562,
+      "pose_per_update": 504.5312,
+      "pose_by_family": {
+        "point": 248.9062,
+        "wide": 225.5,
+        "narrow": 30.125
+      },
+      "gpu_ms": {
+        "budget": 0.6642,
+        "burst": 0.00068,
+        "point_repair": 0.00054,
+        "before_pose": 27.5205,
+        "pose": 15.83404
+      },
+      "fixed_gpu_ms": 28.18592,
+      "total_gpu_ms": 44.01997,
+      "cpu_draw_ms": {
+        "budget": 1.0565,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 34.9084,
+        "pose": 17.427
+      },
+      "fixed_repeated": 15043,
+      "fixed_source_move": 11248,
+      "fixed_before_pose": 15960,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 114.0,
+      "face_requests_per_update": 888.6875,
+      "coverage": {
+        "bulbs": 7296,
+        "incomplete": 0,
+        "requested": 56876,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 29030
+      },
+      "peak_slabs": 57,
+      "peak_backing_MiB": 7713.375,
+      "pose_calls_outside_request_set": 3260,
+      "gpu_ns": {
+        "budget": 41844896,
+        "burst": 42752,
+        "point_repair": 33856,
+        "before_pose": 1733791648,
+        "pose": 997544832
+      },
+      "fixed_by_family": {
+        "point": 121.0312,
+        "wide": 120.4844,
+        "narrow": 12.1406
+      },
+      "fixed_causes": {
+        "new": 53,
+        "lod_up": 114,
+        "add_remove": 110,
+        "edit": 14515,
+        "mover": 18,
+        "lamp": 1424,
+        "avatar": 0,
+        "resize": 0,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1477,
+        "partition": 277,
+        "move": 11248,
+        "geometry": 0,
+        "rebuild": 204,
+        "mesh": 2969,
+        "texture": 41,
+        "shape": 0,
+        "server": 18,
+        "global": 0
+      },
+      "fixed_repeated_pct": 92.6635,
+      "fixed_source_move_pct": 69.2867,
+      "fixed_both_repeat_and_move_bounds": [
+        10057,
+        11248
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 2980,
+        "inputTriangles": 22110820,
+        "skippedTriangles": 995207,
+        "omittedDraws": 156,
+        "spans": 2846,
+        "fallbackDraws": 0,
+        "builds": 63,
+        "poses": 298,
+        "hits": 2682,
+        "deferred": 0,
+        "submittedTriangles": 21115613,
+        "skipped_pct": 4.501
+      },
+      "triangles_per_update": {
+        "input": 345481.5625,
+        "skipped": 15550.1094,
+        "submitted": 329931.4531
+      }
+    },
+    {
+      "end_s": 32,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 16431,
+      "pose_calls": 32732,
+      "fixed_per_update": 256.7344,
+      "pose_per_update": 511.4375,
+      "pose_by_family": {
+        "point": 259.4375,
+        "wide": 220.5,
+        "narrow": 31.5
+      },
+      "gpu_ms": {
+        "budget": 0.57407,
+        "burst": 0.00053,
+        "point_repair": 0.00037,
+        "before_pose": 34.30221,
+        "pose": 24.34521
+      },
+      "fixed_gpu_ms": 34.87717,
+      "total_gpu_ms": 59.22239,
+      "cpu_draw_ms": {
+        "budget": 1.0219,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 38.9217,
+        "pose": 23.5997
+      },
+      "fixed_repeated": 14413,
+      "fixed_source_move": 10525,
+      "fixed_before_pose": 16203,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 114.0,
+      "face_requests_per_update": 884.9375,
+      "coverage": {
+        "bulbs": 7296,
+        "incomplete": 0,
+        "requested": 56636,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 29464
+      },
+      "peak_slabs": 56,
+      "peak_backing_MiB": 7605.0,
+      "pose_calls_outside_request_set": 3268,
+      "gpu_ns": {
+        "budget": 36166336,
+        "burst": 33120,
+        "point_repair": 23136,
+        "before_pose": 2161039360,
+        "pose": 1533748416
+      },
+      "fixed_by_family": {
+        "point": 120.1719,
+        "wide": 124.5938,
+        "narrow": 11.9688
+      },
+      "fixed_causes": {
+        "new": 43,
+        "lod_up": 27,
+        "add_remove": 86,
+        "edit": 14962,
+        "mover": 5,
+        "lamp": 1308,
+        "avatar": 0,
+        "resize": 0,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1351,
+        "partition": 737,
+        "move": 10525,
+        "geometry": 0,
+        "rebuild": 93,
+        "mesh": 3677,
+        "texture": 43,
+        "shape": 0,
+        "server": 5,
+        "global": 0
+      },
+      "fixed_repeated_pct": 87.7183,
+      "fixed_source_move_pct": 64.0557,
+      "fixed_both_repeat_and_move_bounds": [
+        8507,
+        10525
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 236305,
+        "inputTriangles": 2362237159,
+        "skippedTriangles": 865287630,
+        "omittedDraws": 87126,
+        "spans": 152137,
+        "fallbackDraws": 3286,
+        "builds": 387,
+        "poses": 7533,
+        "hits": 225486,
+        "deferred": 3286,
+        "submittedTriangles": 1496949529,
+        "skipped_pct": 36.63
+      },
+      "triangles_per_update": {
+        "input": 36909955.6094,
+        "skipped": 13520119.2188,
+        "submitted": 23389836.3906
+      }
+    },
+    {
+      "end_s": 42,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 17042,
+      "pose_calls": 31291,
+      "fixed_per_update": 266.2812,
+      "pose_per_update": 488.9219,
+      "pose_by_family": {
+        "point": 243.5156,
+        "wide": 212.9844,
+        "narrow": 32.4219
+      },
+      "gpu_ms": {
+        "budget": 0.26256,
+        "burst": 0.00044,
+        "point_repair": 0.0005,
+        "before_pose": 31.73637,
+        "pose": 45.74645
+      },
+      "fixed_gpu_ms": 31.99987,
+      "total_gpu_ms": 77.74633,
+      "cpu_draw_ms": {
+        "budget": 1.6387,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 39.8914,
+        "pose": 47.1037
+      },
+      "fixed_repeated": 14642,
+      "fixed_source_move": 10796,
+      "fixed_before_pose": 16736,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 114.0,
+      "face_requests_per_update": 872.5938,
+      "coverage": {
+        "bulbs": 7296,
+        "incomplete": 0,
+        "requested": 55846,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 27654
+      },
+      "peak_slabs": 56,
+      "peak_backing_MiB": 7605.0,
+      "pose_calls_outside_request_set": 3637,
+      "gpu_ns": {
+        "budget": 16541248,
+        "burst": 28032,
+        "point_repair": 31328,
+        "before_pose": 1999391456,
+        "pose": 2882026592
+      },
+      "fixed_by_family": {
+        "point": 124.7188,
+        "wide": 128.875,
+        "narrow": 12.6875
+      },
+      "fixed_causes": {
+        "new": 44,
+        "lod_up": 59,
+        "add_remove": 139,
+        "edit": 15398,
+        "mover": 0,
+        "lamp": 1402,
+        "avatar": 0,
+        "resize": 0,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1446,
+        "partition": 582,
+        "move": 10796,
+        "geometry": 0,
+        "rebuild": 100,
+        "mesh": 4050,
+        "texture": 68,
+        "shape": 0,
+        "server": 0,
+        "global": 0
+      },
+      "fixed_repeated_pct": 85.9171,
+      "fixed_source_move_pct": 63.3494,
+      "fixed_both_repeat_and_move_bounds": [
+        8396,
+        10796
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 2534469,
+        "inputTriangles": 18371665588,
+        "skippedTriangles": 7249262258,
+        "omittedDraws": 932558,
+        "spans": 1632504,
+        "fallbackDraws": 197063,
+        "builds": 1343,
+        "poses": 58786,
+        "hits": 2278620,
+        "deferred": 6550,
+        "submittedTriangles": 11122403330,
+        "skipped_pct": 39.4589
+      },
+      "triangles_per_update": {
+        "input": 287057274.8125,
+        "skipped": 113269722.7812,
+        "submitted": 173787552.0312
+      }
+    },
+    {
+      "end_s": 54,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 18183,
+      "pose_calls": 31245,
+      "fixed_per_update": 284.1094,
+      "pose_per_update": 488.2031,
+      "pose_by_family": {
+        "point": 239.4219,
+        "wide": 213.5625,
+        "narrow": 35.2188
+      },
+      "gpu_ms": {
+        "budget": 0.37937,
+        "burst": 0.04307,
+        "point_repair": 0.00079,
+        "before_pose": 49.48704,
+        "pose": 43.29028
+      },
+      "fixed_gpu_ms": 49.91027,
+      "total_gpu_ms": 93.20055,
+      "cpu_draw_ms": {
+        "budget": 0.9847,
+        "burst": 0.0309,
+        "point_repair": 0.0052,
+        "before_pose": 41.9648,
+        "pose": 45.2136
+      },
+      "fixed_repeated": 16558,
+      "fixed_source_move": 9507,
+      "fixed_before_pose": 17837,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 114.0156,
+      "face_requests_per_update": 877.0,
+      "coverage": {
+        "bulbs": 7297,
+        "incomplete": 0,
+        "requested": 56128,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 27669
+      },
+      "peak_slabs": 56,
+      "peak_backing_MiB": 7605.0,
+      "pose_calls_outside_request_set": 3576,
+      "gpu_ns": {
+        "budget": 23900192,
+        "burst": 2713600,
+        "point_repair": 49952,
+        "before_pose": 3117683328,
+        "pose": 2727287616
+      },
+      "fixed_by_family": {
+        "point": 133.5156,
+        "wide": 136.4531,
+        "narrow": 14.1406
+      },
+      "fixed_causes": {
+        "new": 82,
+        "lod_up": 27,
+        "add_remove": 66,
+        "edit": 16660,
+        "mover": 0,
+        "lamp": 1348,
+        "avatar": 0,
+        "resize": 0,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1430,
+        "partition": 621,
+        "move": 9507,
+        "geometry": 0,
+        "rebuild": 63,
+        "mesh": 6499,
+        "texture": 63,
+        "shape": 0,
+        "server": 0,
+        "global": 0
+      },
+      "fixed_repeated_pct": 91.0631,
+      "fixed_source_move_pct": 52.2851,
+      "fixed_both_repeat_and_move_bounds": [
+        7882,
+        9507
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 3921295,
+        "inputTriangles": 21273766393,
+        "skippedTriangles": 8036859967,
+        "omittedDraws": 1346267,
+        "spans": 2611352,
+        "fallbackDraws": 400532,
+        "builds": 855,
+        "poses": 95265,
+        "hits": 3425498,
+        "deferred": 572,
+        "submittedTriangles": 13236906426,
+        "skipped_pct": 37.7783
+      },
+      "triangles_per_update": {
+        "input": 332402599.8906,
+        "skipped": 125575936.9844,
+        "submitted": 206826662.9062
+      }
+    },
+    {
+      "end_s": 80,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 18965,
+      "pose_calls": 32572,
+      "fixed_per_update": 296.3281,
+      "pose_per_update": 508.9375,
+      "pose_by_family": {
+        "point": 238.0,
+        "wide": 237.8125,
+        "narrow": 33.125
+      },
+      "gpu_ms": {
+        "budget": 2.55671,
+        "burst": 0.09937,
+        "point_repair": 0.059,
+        "before_pose": 146.11496,
+        "pose": 137.52367
+      },
+      "fixed_gpu_ms": 148.83003,
+      "total_gpu_ms": 286.35371,
+      "cpu_draw_ms": {
+        "budget": 1.0264,
+        "burst": 0.0639,
+        "point_repair": 0.027,
+        "before_pose": 63.3931,
+        "pose": 57.5056
+      },
+      "fixed_repeated": 15255,
+      "fixed_source_move": 13644,
+      "fixed_before_pose": 18565,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 118.4375,
+      "face_requests_per_update": 899.4375,
+      "coverage": {
+        "bulbs": 7580,
+        "incomplete": 0,
+        "requested": 57564,
+        "missing": 0,
+        "dense": 0,
+        "avatars": 27302
+      },
+      "peak_slabs": 58,
+      "peak_backing_MiB": 7821.75,
+      "pose_calls_outside_request_set": 5270,
+      "gpu_ns": {
+        "budget": 161072480,
+        "burst": 6260096,
+        "point_repair": 3717024,
+        "before_pose": 9205242592,
+        "pose": 8663991232
+      },
+      "fixed_by_family": {
+        "point": 130.7656,
+        "wide": 151.3906,
+        "narrow": 14.1719
+      },
+      "fixed_causes": {
+        "new": 286,
+        "lod_up": 70,
+        "add_remove": 1747,
+        "edit": 15542,
+        "mover": 4,
+        "lamp": 1281,
+        "avatar": 0,
+        "resize": 35,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1602,
+        "partition": 1866,
+        "move": 13644,
+        "geometry": 0,
+        "rebuild": 1718,
+        "mesh": 85,
+        "texture": 46,
+        "shape": 0,
+        "server": 4,
+        "global": 0
+      },
+      "fixed_repeated_pct": 80.4376,
+      "fixed_source_move_pct": 71.9431,
+      "fixed_both_repeat_and_move_bounds": [
+        9934,
+        13644
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 5666875,
+        "inputTriangles": 27380596753,
+        "skippedTriangles": 10672497490,
+        "omittedDraws": 1877154,
+        "spans": 3836833,
+        "fallbackDraws": 619712,
+        "builds": 1423,
+        "poses": 132357,
+        "hits": 4914806,
+        "deferred": 1847,
+        "submittedTriangles": 16708099263,
+        "skipped_pct": 38.9783
+      },
+      "triangles_per_update": {
+        "input": 427821824.2656,
+        "skipped": 166757773.2812,
+        "submitted": 261064050.9844
+      }
+    },
+    {
+      "end_s": 107,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 17532,
+      "pose_calls": 30285,
+      "fixed_per_update": 273.9375,
+      "pose_per_update": 473.2031,
+      "pose_by_family": {
+        "point": 219.3906,
+        "wide": 222.375,
+        "narrow": 31.4375
+      },
+      "gpu_ms": {
+        "budget": 1.90285,
+        "burst": 0.00121,
+        "point_repair": 0.20295,
+        "before_pose": 137.26962,
+        "pose": 160.111
+      },
+      "fixed_gpu_ms": 139.37663,
+      "total_gpu_ms": 299.48763,
+      "cpu_draw_ms": {
+        "budget": 1.0676,
+        "burst": 0.0,
+        "point_repair": 0.1122,
+        "before_pose": 69.3927,
+        "pose": 48.1709
+      },
+      "fixed_repeated": 14967,
+      "fixed_source_move": 13548,
+      "fixed_before_pose": 17127,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 123.5156,
+      "face_requests_per_update": 921.2656,
+      "coverage": {
+        "bulbs": 7905,
+        "incomplete": 0,
+        "requested": 58961,
+        "missing": 0,
+        "dense": 12,
+        "avatars": 25556
+      },
+      "peak_slabs": 61,
+      "peak_backing_MiB": 8146.875,
+      "pose_calls_outside_request_set": 4729,
+      "gpu_ns": {
+        "budget": 119879328,
+        "burst": 76064,
+        "point_repair": 12786048,
+        "before_pose": 8647985952,
+        "pose": 10086993056
+      },
+      "fixed_by_family": {
+        "point": 124.5625,
+        "wide": 136.9844,
+        "narrow": 12.3906
+      },
+      "fixed_causes": {
+        "new": 175,
+        "lod_up": 110,
+        "add_remove": 1118,
+        "edit": 14390,
+        "mover": 0,
+        "lamp": 1672,
+        "avatar": 0,
+        "resize": 67,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1914,
+        "partition": 1156,
+        "move": 13548,
+        "geometry": 0,
+        "rebuild": 802,
+        "mesh": 104,
+        "texture": 8,
+        "shape": 0,
+        "server": 0,
+        "global": 0
+      },
+      "fixed_repeated_pct": 85.3696,
+      "fixed_source_move_pct": 77.2758,
+      "fixed_both_repeat_and_move_bounds": [
+        10983,
+        13548
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 4450476,
+        "inputTriangles": 26157194567,
+        "skippedTriangles": 9261838317,
+        "omittedDraws": 1358484,
+        "spans": 3140639,
+        "fallbackDraws": 470067,
+        "builds": 1382,
+        "poses": 110704,
+        "hits": 3869705,
+        "deferred": 4578,
+        "submittedTriangles": 16895356250,
+        "skipped_pct": 35.4084
+      },
+      "triangles_per_update": {
+        "input": 408706165.1094,
+        "skipped": 144716223.7031,
+        "submitted": 263989941.4062
+      }
+    },
+    {
+      "end_s": 125,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 16238,
+      "pose_calls": 32951,
+      "fixed_per_update": 253.7188,
+      "pose_per_update": 514.8594,
+      "pose_by_family": {
+        "point": 224.7656,
+        "wide": 258.9688,
+        "narrow": 31.125
+      },
+      "gpu_ms": {
+        "budget": 0.97389,
+        "burst": 0.20958,
+        "point_repair": 0.03414,
+        "before_pose": 125.36978,
+        "pose": 104.63472
+      },
+      "fixed_gpu_ms": 126.58738,
+      "total_gpu_ms": 231.2221,
+      "cpu_draw_ms": {
+        "budget": 1.0634,
+        "burst": 0.2127,
+        "point_repair": 0.0683,
+        "before_pose": 90.6773,
+        "pose": 28.5327
+      },
+      "fixed_repeated": 14885,
+      "fixed_source_move": 14028,
+      "fixed_before_pose": 15917,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 136.4375,
+      "face_requests_per_update": 1014.3125,
+      "coverage": {
+        "bulbs": 8732,
+        "incomplete": 0,
+        "requested": 64916,
+        "missing": 0,
+        "dense": 2452,
+        "avatars": 26874
+      },
+      "peak_slabs": 61,
+      "peak_backing_MiB": 8146.875,
+      "pose_calls_outside_request_set": 6077,
+      "gpu_ns": {
+        "budget": 61354816,
+        "burst": 13203680,
+        "point_repair": 2150528,
+        "before_pose": 7898295968,
+        "pose": 6591987456
+      },
+      "fixed_by_family": {
+        "point": 112.25,
+        "wide": 131.5938,
+        "narrow": 9.875
+      },
+      "fixed_causes": {
+        "new": 102,
+        "lod_up": 23,
+        "add_remove": 138,
+        "edit": 14365,
+        "mover": 0,
+        "lamp": 1539,
+        "avatar": 0,
+        "resize": 71,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1712,
+        "partition": 172,
+        "move": 14028,
+        "geometry": 0,
+        "rebuild": 176,
+        "mesh": 64,
+        "texture": 86,
+        "shape": 0,
+        "server": 0,
+        "global": 0
+      },
+      "fixed_repeated_pct": 91.6677,
+      "fixed_source_move_pct": 86.3899,
+      "fixed_both_repeat_and_move_bounds": [
+        12675,
+        14028
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 1911204,
+        "inputTriangles": 17772429032,
+        "skippedTriangles": 5749854051,
+        "omittedDraws": 591603,
+        "spans": 1358271,
+        "fallbackDraws": 79427,
+        "builds": 60,
+        "poses": 55583,
+        "hits": 1776194,
+        "deferred": 0,
+        "submittedTriangles": 12022574981,
+        "skipped_pct": 32.3527
+      },
+      "triangles_per_update": {
+        "input": 277694203.625,
+        "skipped": 89841469.5469,
+        "submitted": 187852734.0781
+      }
+    },
+    {
+      "end_s": 143,
+      "updates": 64,
+      "timed": 63,
+      "unavailable": 1,
+      "fixed_calls": 17207,
+      "pose_calls": 34789,
+      "fixed_per_update": 268.8594,
+      "pose_per_update": 543.5781,
+      "pose_by_family": {
+        "point": 216.75,
+        "wide": 295.1406,
+        "narrow": 31.6875
+      },
+      "gpu_ms": {
+        "budget": 0.94801,
+        "burst": 0.02732,
+        "point_repair": 0.00118,
+        "before_pose": 128.14674,
+        "pose": 110.67345
+      },
+      "fixed_gpu_ms": 129.12325,
+      "total_gpu_ms": 239.7967,
+      "cpu_draw_ms": {
+        "budget": 0.9264,
+        "burst": 0.0155,
+        "point_repair": 0.0,
+        "before_pose": 86.7558,
+        "pose": 31.683
+      },
+      "fixed_repeated": 15226,
+      "fixed_source_move": 14379,
+      "fixed_before_pose": 16963,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 137.0,
+      "face_requests_per_update": 1027.2031,
+      "coverage": {
+        "bulbs": 8768,
+        "incomplete": 0,
+        "requested": 65741,
+        "missing": 0,
+        "dense": 3277,
+        "avatars": 26864
+      },
+      "peak_slabs": 61,
+      "peak_backing_MiB": 8146.875,
+      "pose_calls_outside_request_set": 7925,
+      "gpu_ns": {
+        "budget": 59724512,
+        "burst": 1721376,
+        "point_repair": 74624,
+        "before_pose": 8073244544,
+        "pose": 6972427104
+      },
+      "fixed_by_family": {
+        "point": 113.5469,
+        "wide": 144.5938,
+        "narrow": 10.7188
+      },
+      "fixed_causes": {
+        "new": 44,
+        "lod_up": 52,
+        "add_remove": 801,
+        "edit": 14825,
+        "mover": 0,
+        "lamp": 1436,
+        "avatar": 0,
+        "resize": 49,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1529,
+        "partition": 805,
+        "move": 14379,
+        "geometry": 0,
+        "rebuild": 397,
+        "mesh": 97,
+        "texture": 0,
+        "shape": 0,
+        "server": 0,
+        "global": 0
+      },
+      "fixed_repeated_pct": 88.4872,
+      "fixed_source_move_pct": 83.5648,
+      "fixed_both_repeat_and_move_bounds": [
+        12398,
+        14379
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 2322829,
+        "inputTriangles": 19202142562,
+        "skippedTriangles": 6283220340,
+        "omittedDraws": 720646,
+        "spans": 1643574,
+        "fallbackDraws": 130811,
+        "builds": 283,
+        "poses": 61975,
+        "hits": 2130043,
+        "deferred": 1576,
+        "submittedTriangles": 12918922222,
+        "skipped_pct": 32.7215
+      },
+      "triangles_per_update": {
+        "input": 300033477.5312,
+        "skipped": 98175317.8125,
+        "submitted": 201858159.7188
+      }
+    },
+    {
+      "end_s": 160,
+      "updates": 64,
+      "timed": 62,
+      "unavailable": 2,
+      "fixed_calls": 17124,
+      "pose_calls": 33851,
+      "fixed_per_update": 267.5625,
+      "pose_per_update": 528.9219,
+      "pose_by_family": {
+        "point": 204.9688,
+        "wide": 292.7812,
+        "narrow": 31.1719
+      },
+      "gpu_ms": {
+        "budget": 1.10696,
+        "burst": 0.00102,
+        "point_repair": 0.00207,
+        "before_pose": 123.38521,
+        "pose": 116.36991
+      },
+      "fixed_gpu_ms": 124.49527,
+      "total_gpu_ms": 240.86518,
+      "cpu_draw_ms": {
+        "budget": 0.9886,
+        "burst": 0.0,
+        "point_repair": 0.0,
+        "before_pose": 70.2212,
+        "pose": 33.4239
+      },
+      "fixed_repeated": 15387,
+      "fixed_source_move": 15330,
+      "fixed_before_pose": 16898,
+      "checks": {
+        "stale": 0,
+        "under": 0,
+        "failed": 0,
+        "fallback": 0
+      },
+      "point_lights_per_update": 137.0,
+      "face_requests_per_update": 1018.1562,
+      "coverage": {
+        "bulbs": 8768,
+        "incomplete": 0,
+        "requested": 65162,
+        "missing": 0,
+        "dense": 2698,
+        "avatars": 25672
+      },
+      "peak_slabs": 61,
+      "peak_backing_MiB": 8146.875,
+      "pose_calls_outside_request_set": 8179,
+      "gpu_ns": {
+        "budget": 68631328,
+        "burst": 63360,
+        "point_repair": 128544,
+        "before_pose": 7649883264,
+        "pose": 7214934656
+      },
+      "fixed_by_family": {
+        "point": 112.75,
+        "wide": 143.625,
+        "narrow": 11.1875
+      },
+      "fixed_causes": {
+        "new": 5,
+        "lod_up": 0,
+        "add_remove": 4,
+        "edit": 15403,
+        "mover": 0,
+        "lamp": 1700,
+        "avatar": 0,
+        "resize": 12,
+        "other": 0
+      },
+      "fixed_sources": {
+        "unknown": 1717,
+        "partition": 5,
+        "move": 15330,
+        "geometry": 0,
+        "rebuild": 3,
+        "mesh": 57,
+        "texture": 12,
+        "shape": 0,
+        "server": 0,
+        "global": 0
+      },
+      "fixed_repeated_pct": 89.8563,
+      "fixed_source_move_pct": 89.5235,
+      "fixed_both_repeat_and_move_bounds": [
+        13593,
+        15330
+      ],
+      "rigged_ranges": {
+        "frames": 64,
+        "draws": 2528538,
+        "inputTriangles": 19587565754,
+        "skippedTriangles": 6360580911,
+        "omittedDraws": 783849,
+        "spans": 1785020,
+        "fallbackDraws": 158868,
+        "builds": 0,
+        "poses": 67520,
+        "hits": 2302150,
+        "deferred": 0,
+        "submittedTriangles": 13226984843,
+        "skipped_pct": 32.4725
+      },
+      "triangles_per_update": {
+        "input": 306055714.9062,
+        "skipped": 99384076.7344,
+        "submitted": 206671638.1719
+      }
+    }
+  ],
+  "reported_fps": [
+    [
+      7,
+      0.1
+    ],
+    [
+      17,
+      5.8
+    ],
+    [
+      27,
+      9.5
+    ],
+    [
+      38,
+      7.1
+    ],
+    [
+      48,
+      7.8
+    ],
+    [
+      58,
+      2.7
+    ],
+    [
+      68,
+      3.0
+    ],
+    [
+      79,
+      2.2
+    ],
+    [
+      89,
+      2.6
+    ],
+    [
+      99,
+      2.6
+    ],
+    [
+      110,
+      2.3
+    ],
+    [
+      119,
+      3.6
+    ],
+    [
+      129,
+      3.7
+    ],
+    [
+      139,
+      3.4
+    ],
+    [
+      150,
+      3.7
+    ],
+    [
+      160,
+      3.8
+    ],
+    [
+      169,
+      3.6
+    ]
+  ],
+  "limits": [
+    "The coverage avatars field counts requested faces holding avatars.",
+    "Fallback draws submit their full range. Multiple emitted spans can share one GL call.",
+    "GPU stage means cover timed updates only and include submission gaps. They do not measure rigged ranges separately or prove a speedup.",
+    "Only complete 64-update blocks contribute reuse and coverage.",
+    "Times are whole seconds since final teleport. Endpoints denote publication. FPS samples use nominal ten-second intervals and may overlap a window boundary.",
+    "Each late window comprises three complete blocks. The earlier virtual-walk.json session had different face demand and scene content. This comparison cannot isolate reuse.",
+    "GPU milliseconds are per timed update. Counts per update and CPU means include all updates. CPU and GPU overlap. Neither measures the entire frame.",
+    "Repeat means the same fixed face was drawn on consecutive frames. Move is a dirty source. Mover is a separate cause. Their counters do not identify individual objects.",
+    "Rigged poses count range evaluations. Shadow pose calls count successful dynamic face passes. The first block recorded no rigged input. Wide snapshots sample only the last update."
+  ]
+}

@@ -105,7 +105,7 @@ def assignments(folder):
         yield tick,keys[0],bounds,views
 
 
-def geometry(folder,tick,key,bounds):
+def geometry(folder,tick,key,bounds,*,on_part=None):
     path = folder/'packets'/f'{tick}.m1'
     raw,payload = path.read_bytes(),path.with_suffix('.m1g').read_bytes()
     source = decode(raw)
@@ -139,6 +139,8 @@ def geometry(folder,tick,key,bounds):
         for part in mesh.parts:
             v = skin(part)
             require(np.isfinite(v).all(),'invalid skinned vertex')
+            if on_part is not None:
+                on_part(part,offset,kind)
             xyz.append(v)
             indices.append(part.indices.reshape(-1,3)+offset)
             offset += len(v)

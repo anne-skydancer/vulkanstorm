@@ -1,0 +1,284 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "controls": {
+    "cases": 13,
+    "caster_differences": {},
+    "material_transition": true
+  },
+  "solid_budget": 6100,
+  "poses": [
+    {
+      "tick": 12,
+      "original_body": 8796,
+      "nonzero_attachments": 488899,
+      "by_route": {
+        "solid": 200622,
+        "cutout": 0,
+        "transmission": 29877,
+        "unresolved": 258400,
+        "invisible": 1082773
+      },
+      "nonzero_by_mode": {
+        "2": 164940,
+        "1": 115895,
+        "0": 200622,
+        "3": 7442
+      },
+      "unresolved_breakdown": {
+        "mask": 164940,
+        "blend": 86018,
+        "unknown": 7442,
+        "unknown_emissive_flag": 0
+      },
+      "nonzero_duplicates": {
+        "groups": 98,
+        "members": 196,
+        "extra_parts": 98,
+        "extra_triangles": 86503,
+        "differing_alpha": 98,
+        "differing_material": 98,
+        "differing_route": 90,
+        "extra_triangles_by_mode_pair": {
+          "1+2": 85911,
+          "1+1": 592
+        }
+      },
+      "separate_geometry": {
+        "body": 3720,
+        "solid": 5568,
+        "full_owners": 417,
+        "full_triangles": 288277,
+        "total": 297565
+      }
+    },
+    {
+      "tick": 13,
+      "original_body": 8796,
+      "nonzero_attachments": 512978,
+      "by_route": {
+        "solid": 224701,
+        "cutout": 0,
+        "transmission": 30473,
+        "unresolved": 257804,
+        "invisible": 1082773
+      },
+      "nonzero_by_mode": {
+        "2": 164940,
+        "1": 115895,
+        "0": 224701,
+        "3": 7442
+      },
+      "unresolved_breakdown": {
+        "mask": 164940,
+        "blend": 85422,
+        "unknown": 7442,
+        "unknown_emissive_flag": 0
+      },
+      "nonzero_duplicates": {
+        "groups": 98,
+        "members": 196,
+        "extra_parts": 98,
+        "extra_triangles": 86503,
+        "differing_alpha": 98,
+        "differing_material": 98,
+        "differing_route": 90,
+        "extra_triangles_by_mode_pair": {
+          "1+2": 85911,
+          "1+1": 592
+        }
+      },
+      "separate_geometry": {
+        "body": 3720,
+        "solid": 5558,
+        "full_owners": 417,
+        "full_triangles": 288277,
+        "total": 297555
+      }
+    },
+    {
+      "tick": 14,
+      "original_body": 8796,
+      "nonzero_attachments": 512978,
+      "by_route": {
+        "solid": 224701,
+        "cutout": 0,
+        "transmission": 29877,
+        "unresolved": 258400,
+        "invisible": 1082773
+      },
+      "nonzero_by_mode": {
+        "2": 164940,
+        "1": 115895,
+        "0": 224701,
+        "3": 7442
+      },
+      "unresolved_breakdown": {
+        "mask": 164940,
+        "blend": 86018,
+        "unknown": 7442,
+        "unknown_emissive_flag": 0
+      },
+      "nonzero_duplicates": {
+        "groups": 98,
+        "members": 196,
+        "extra_parts": 98,
+        "extra_triangles": 86503,
+        "differing_alpha": 98,
+        "differing_material": 98,
+        "differing_route": 90,
+        "extra_triangles_by_mode_pair": {
+          "1+2": 85911,
+          "1+1": 592
+        }
+      },
+      "separate_geometry": {
+        "body": 3720,
+        "solid": 5558,
+        "full_owners": 417,
+        "full_triangles": 288277,
+        "total": 297555
+      }
+    },
+    {
+      "tick": 15,
+      "original_body": 8796,
+      "nonzero_attachments": 511981,
+      "by_route": {
+        "solid": 223760,
+        "cutout": 0,
+        "transmission": 29749,
+        "unresolved": 258472,
+        "invisible": 1082557
+      },
+      "nonzero_by_mode": {
+        "2": 164940,
+        "1": 115895,
+        "0": 223760,
+        "3": 7386
+      },
+      "unresolved_breakdown": {
+        "mask": 164940,
+        "blend": 86146,
+        "unknown": 7386,
+        "unknown_emissive_flag": 0
+      },
+      "nonzero_duplicates": {
+        "groups": 98,
+        "members": 196,
+        "extra_parts": 98,
+        "extra_triangles": 86503,
+        "differing_alpha": 98,
+        "differing_material": 98,
+        "differing_route": 90,
+        "extra_triangles_by_mode_pair": {
+          "1+2": 85911,
+          "1+1": 592
+        }
+      },
+      "separate_geometry": {
+        "body": 3720,
+        "solid": 5556,
+        "full_owners": 417,
+        "full_triangles": 288221,
+        "total": 297497
+      }
+    },
+    {
+      "tick": 16,
+      "original_body": 8796,
+      "nonzero_attachments": 512978,
+      "by_route": {
+        "solid": 224701,
+        "cutout": 0,
+        "transmission": 32061,
+        "unresolved": 256216,
+        "invisible": 1082773
+      },
+      "nonzero_by_mode": {
+        "2": 164940,
+        "1": 115895,
+        "0": 224701,
+        "3": 7442
+      },
+      "unresolved_breakdown": {
+        "mask": 164940,
+        "blend": 83834,
+        "unknown": 7442,
+        "unknown_emissive_flag": 0
+      },
+      "nonzero_duplicates": {
+        "groups": 98,
+        "members": 196,
+        "extra_parts": 98,
+        "extra_triangles": 86503,
+        "differing_alpha": 98,
+        "differing_material": 98,
+        "differing_route": 90,
+        "extra_triangles_by_mode_pair": {
+          "1+2": 85911,
+          "1+1": 592
+        }
+      },
+      "separate_geometry": {
+        "body": 3720,
+        "solid": 5558,
+        "full_owners": 417,
+        "full_triangles": 288277,
+        "total": 297555
+      }
+    },
+    {
+      "tick": 17,
+      "original_body": 8796,
+      "nonzero_attachments": 488843,
+      "by_route": {
+        "solid": 200622,
+        "cutout": 60158,
+        "transmission": 89903,
+        "unresolved": 138160,
+        "invisible": 1082773
+      },
+      "nonzero_by_mode": {
+        "2": 164940,
+        "1": 115895,
+        "0": 200622,
+        "3": 7386
+      },
+      "unresolved_breakdown": {
+        "mask": 104782,
+        "blend": 25992,
+        "unknown": 7386,
+        "unknown_emissive_flag": 0
+      },
+      "nonzero_duplicates": {
+        "groups": 98,
+        "members": 196,
+        "extra_parts": 98,
+        "extra_triangles": 86503,
+        "differing_alpha": 98,
+        "differing_material": 98,
+        "differing_route": 97,
+        "extra_triangles_by_mode_pair": {
+          "1+2": 85911,
+          "1+1": 592
+        }
+      },
+      "separate_geometry": {
+        "body": 3720,
+        "solid": 5568,
+        "full_owners": 417,
+        "full_triangles": 288221,
+        "total": 297509
+      }
+    }
+  ],
+  "scope": [
+    "One avatar, six recorded poses. Counts are per pose before lamp and face repetition.",
+    "As in the opaque replay, exclude zero base alpha and separate the classic body placeholder.",
+    "Mode 0 is opaque, 1 blended, 2 masked. Capture mode 3 means unresolved. Flag 4 identifies a legacy emissive mode when present.",
+    "Texture-dependent masks and blends require a recorded swatch. A 64-square swatch is a coarse observation.",
+    "Duplicate groups compare bind vertex bytes, indices and pose palette. Alpha differences compare mode, base alpha and cutoff. Material differences include alpha.",
+    "Only independently classified solid attachments enter Recipes.assemble. Other owners keep their full original ranges. Counts alone do not evaluate opacity.",
+    "Compact vertices have a separate UV stream and material owner ranges. This count-only control does not sample them."
+  ]
+}

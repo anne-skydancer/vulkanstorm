@@ -1,0 +1,59 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "reads": 4,
+  "pose_count": 1,
+  "glsl_sha256": {
+    "poseOnce": "4ba5fad7d9978e39e8207a19adc733ade84d04f32c97a83fcb47ce0573cb80ae",
+    "maskVertex": "0976e73300a0c0e4f133fdc0a392c469b530b9122d0db49cddd52730923841fb",
+    "maskPixel": "ae2c8563d67aebe9dceacca803e534653d89c77b3804545cc998ad510cc5736f",
+    "fourReads": "21efd2567389e6543e8cfd9e19d9fb9e2e918c944e183233df53d917cf64b66c"
+  },
+  "controls": {
+    "samples": 14204928,
+    "partial_texels": 462774,
+    "queries": 8192,
+    "max_cubic_error": 0.002749178548622,
+    "rejected_materials": 3,
+    "cutoff_boundary": true,
+    "opaque_restored": true
+  },
+  "pose_error_m": 1.1920928955078125e-07,
+  "triangles": [
+    269576,
+    14537
+  ],
+  "mask_owners": 7,
+  "retained_detail": {
+    "unresolved": 138160,
+    "transmission": 89903
+  },
+  "raster_gpu_ms_p50_p95": {
+    "full": [
+      0.081616,
+      0.0880736
+    ],
+    "compact": [
+      0.008288,
+      0.011755199999999993
+    ]
+  },
+  "retained_total": 242600,
+  "pairs": 424813,
+  "blocked": 14902,
+  "predicted": 14715,
+  "iou_pct": 93.968,
+  "large": 115,
+  "mae": 0.0021725233061100874,
+  "scope": [
+    "Final captured pose. Full and compact body, solid attachments and seven known cutout owners.",
+    "A single Slang position pass feeds all tested lamps. Sample-qualified UV evaluation uses captured 64-square textures.",
+    "Blends and unknown surfaces keep original draw ranges. Excluded from both compared streams, not drawn as solids.",
+    "Raster only, six faces with no face culling, 6 warmups and 16 measurements per lamp. Positions, indices, materials and swatches staged once before the lamp loop.",
+    "A real consumer must complete those separate paths before using a composite for lighting."
+  ]
+}

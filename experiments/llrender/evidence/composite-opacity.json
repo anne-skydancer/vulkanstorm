@@ -1,0 +1,138 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "reads": 4,
+  "pose_passes_per_variant": 1,
+  "glsl_sha256": {
+    "poseOnce": "4ba5fad7d9978e39e8207a19adc733ade84d04f32c97a83fcb47ce0573cb80ae",
+    "maskVertex": "0976e73300a0c0e4f133fdc0a392c469b530b9122d0db49cddd52730923841fb",
+    "groundDepth": "4b9e659cd3838a053f12de2b6daa0d47190abc9fc630e24e28e7c354f65ffb4d",
+    "opacityPixel": "3bfaee64fccb4b8224215a88169122581197d1834465eadcb4deac0ecaee63b3",
+    "sumInterval": "305e0ea2b658e30392126bc0e96deb7a0d1c42a4891b1cb51c9c296a6d9424dd",
+    "routedGround": "416d8a188584195ed93085d255b04c48b59a4adf376ae431599cff70339fb916",
+    "fourReads": "21efd2567389e6543e8cfd9e19d9fb9e2e918c944e183233df53d917cf64b66c"
+  },
+  "controls": {
+    "layered": 192,
+    "protected": 576,
+    "skipped": true,
+    "sloped": 8160
+  },
+  "short_pose_error_m": 1.1920928955078125e-07,
+  "triangles": [
+    497639,
+    153361
+  ],
+  "bounds": {
+    "parts": 309,
+    "joint_boxes": 1412,
+    "fallback": 37315,
+    "escaped": 0,
+    "excluded_reference_shadow": 14793,
+    "accepted": {
+      "pairs": 387498,
+      "reference": 127,
+      "compact": 130,
+      "iou_pct": 94.697,
+      "large": 0,
+      "mae": 2.084381355813621e-05
+    },
+    "python_bounds_ms_p50_p95": [
+      1.4049999999999998,
+      2.35584
+    ]
+  },
+  "known_triangles": 15201,
+  "retained": {
+    "omitted_zero": 29081,
+    "paired": 60158,
+    "opaque_swatch": 664,
+    "unknown": 138160
+  },
+  "observations": {
+    "product": {
+      "resolved_both": {
+        "pairs": 406086,
+        "reference": 883,
+        "compact": 824,
+        "iou_pct": 89.037,
+        "large": 0,
+        "mae": 0.0002913113315984124
+      },
+      "upper_endpoint": {
+        "pairs": 424813,
+        "reference": 14931,
+        "compact": 14745,
+        "iou_pct": 94.012,
+        "large": 115,
+        "mae": 0.002166283706525737
+      },
+      "full_uncertain": 18727,
+      "compact_uncertain": 18727,
+      "reference_only": 0,
+      "above_half_uncertainty": 90,
+      "fixed_filter_equal_on_accepted": true
+    },
+    "minimum": {
+      "resolved_both": {
+        "pairs": 406086,
+        "reference": 883,
+        "compact": 823,
+        "iou_pct": 88.926,
+        "large": 0,
+        "mae": 0.00028985630813452615
+      },
+      "upper_endpoint": {
+        "pairs": 424813,
+        "reference": 14920,
+        "compact": 14742,
+        "iou_pct": 94.009,
+        "large": 115,
+        "mae": 0.00216378961105666
+      },
+      "full_uncertain": 18727,
+      "compact_uncertain": 18727,
+      "reference_only": 0,
+      "above_half_uncertainty": 90,
+      "fixed_filter_equal_on_accepted": true
+    }
+  },
+  "model_change": {
+    "pairs": 424813,
+    "reference": 14931,
+    "compact": 14920,
+    "iou_pct": 99.926,
+    "large": 0,
+    "mae": 2.216685771323661e-05
+  },
+  "gpu_ms_p50_p95": {
+    "full": [
+      0.32095999999999997,
+      0.3611984
+    ],
+    "compact": [
+      0.208672,
+      0.22190399999999996
+    ],
+    "bounds": [
+      0.17227199999999998,
+      0.1771824
+    ]
+  },
+  "scope": [
+    "One captured outfit and 14 lamps. Eight physical samples, 512 interiors. Scalar transmission.",
+    "Full draws independent original owners. Compact coalesces seven exact cutout and blend pairs.",
+    "Unknown owners keep exact geometry and draw both endpoints simultaneously. No temporal substitutions.",
+    "The receiver uses one four-read decision. Uncertain queries preserve a sentinel for existing detailed visibility.",
+    "The separate diagnostic upper endpoint runs original fourReads. It is never a fallback.",
+    "Minimum assumes one variable hair stack. Product tests the effect of independent layers, including duplicates.",
+    "Bounds excludes projected unknown owners from receiver selection and never draws them into the map.",
+    "CPU bounds timing covers per-lamp projection and query exclusion only. GPU times exclude this cost.",
+    "GPU queries include receiver depth prefill, interval raster and resolve. Six warmups and 16 measures per lamp.",
+    "Exclude poses, uploads, query lookup and full fallback. No static scene, tint or live viewer in these timings."
+  ]
+}

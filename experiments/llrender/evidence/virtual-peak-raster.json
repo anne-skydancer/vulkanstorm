@@ -1,0 +1,14 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "extent": 32768,
+  "dense_square": 8192,
+  "faces": 854,
+  "slabs": 54,
+  "payload_bytes": 7747141632,
+  "readbacks": 13680,
+  "mismatches": 0,
+  "raster": true,
+  "scope": "One isolated GL context, full clears and fixed-to-live copies. Excludes scene assets and timing."
+}

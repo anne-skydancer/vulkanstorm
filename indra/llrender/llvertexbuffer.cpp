@@ -29,6 +29,8 @@
 #include "llfasttimer.h"
 #include "llsys.h"
 #include "llvertexbuffer.h"
+#include "llriggedrevision.h"
+#include "llthread.h"
 // #include "llrender.h"
 #include "llglheaders.h"
 #include "llrender.h"
@@ -37,6 +39,33 @@
 #include "llglslshader.h"
 #include "llmemory.h"
 #include <glm/gtc/type_ptr.hpp>
+
+namespace
+{
+    llriggedrevision::detail::Table<> sRiggedMirrors;
+    thread_local bool sRiggedOwner = false;
+
+    llriggedrevision::detail::Layout rigged_layout(const LLVertexBuffer& vb)
+    {
+        return {vb.getNumVerts(), vb.getNumIndices(), vb.getSize(), vb.getIndicesSize(),
+                vb.getOffset(LLVertexBuffer::TYPE_WEIGHT4)};
+    }
+
+    llriggedrevision::detail::Mirror* rigged_write(const LLVertexBuffer* vb)
+    {
+        if (!(vb->getTypeMask() & LLVertexBuffer::MAP_WEIGHT4)) return nullptr;
+        if (sRiggedOwner) return sRiggedMirrors.find(vb);
+        sRiggedMirrors.forget(vb);
+        return nullptr;
+    }
+}
+
+std::uint64_t llriggedrevision::current(const LLVertexBuffer* vb)
+{
+    if (sRiggedOwner && vb && (vb->getTypeMask() & LLVertexBuffer::MAP_WEIGHT4))
+        if (auto* mirror = sRiggedMirrors.find(vb)) return mirror->current();
+    return 0;
+}
 
 //Next Highest Power Of Two
 //helper function, returns first number > v that is a power of 2, or v if v is already a power of 2
@@ -1085,6 +1114,8 @@ void LLVertexBuffer::setLabel(const char* label) {
 
 void LLVertexBuffer::clone(LLVertexBuffer& target) const
 {
+    // clone can change the layout and index type without reallocating.
+    if (target.mTypeMask & MAP_WEIGHT4) sRiggedMirrors.forget(&target);
     target.mTypeMask = mTypeMask;
     target.mIndicesType = mIndicesType;
     target.mIndicesStride = mIndicesStride;
@@ -1206,6 +1237,11 @@ void LLVertexBuffer::drawArrays(U32 mode, U32 first, U32 count) const
 void LLVertexBuffer::initClass(LLWindow* window)
 {
     llassert(sVBOPool == nullptr);
+    if (on_main_thread())
+    {
+        sRiggedMirrors.reset();
+        sRiggedOwner = !gGLManager.mIsApple && gGLManager.mGLVersion >= 4.59f;
+    }
 
     if (gGLManager.mIsApple)
     {
@@ -1248,6 +1284,11 @@ void LLVertexBuffer::unbind()
 //static
 void LLVertexBuffer::cleanupClass()
 {
+    if (sRiggedOwner)
+    {
+        sRiggedOwner = false;
+        sRiggedMirrors.reset();
+    }
     unbind();
     cleanup_indirect_buffer();
     cleanup_vaos();
@@ -1443,6 +1484,7 @@ bool LLVertexBuffer::createGLIndices(U32 size)
 
 void LLVertexBuffer::destroyGLBuffer()
 {
+    if (mTypeMask & MAP_WEIGHT4) sRiggedMirrors.forget(this);
     if (mGLBuffer || mMappedData)
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
@@ -1465,6 +1507,7 @@ void LLVertexBuffer::destroyGLBuffer()
 
 void LLVertexBuffer::destroyGLIndices()
 {
+    if (mTypeMask & MAP_WEIGHT4) sRiggedMirrors.forget(this);
     if (mGLIndices || mMappedIndexData)
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_VERTEX;
@@ -1532,6 +1575,19 @@ bool LLVertexBuffer::allocateBuffer(U32 nverts, U32 nindices)
     success &= updateNumVerts(nverts);
     success &= updateNumIndices(nindices);
 
+    if (mTypeMask & MAP_WEIGHT4)
+    {
+        // LLFace fills this layout through striders, often in many ranges.
+        // Direct glTF uploads can leave the CPU copy stale and are excluded.
+        if (sRiggedOwner && success && !mMapped && (mTypeMask & MAP_VERTEX) &&
+            !(mTypeMask & MAP_JOINT) && mIndicesType == GL_UNSIGNED_SHORT && mIndicesStride == 2 &&
+            mGLBuffer && mGLIndices && mMappedData && mMappedIndexData &&
+            mOffsets[TYPE_VERTEX] == 0 && sTypeSize[TYPE_VERTEX] == 16 && sTypeSize[TYPE_WEIGHT4] == 16)
+            sRiggedMirrors.allocate(this,rigged_layout(*this));
+        else
+            sRiggedMirrors.forget(this);
+    }
+
     return success;
 }
 
@@ -1565,6 +1621,10 @@ U8* LLVertexBuffer::mapVertexBuffer(LLVertexBuffer::AttributeType type, U32 inde
     {
         count = mNumVerts - index;
     }
+    if ((mTypeMask & MAP_WEIGHT4) &&
+        (type >= TYPE_TEXTURE_INDEX || !hasDataType(type) || index > mNumVerts ||
+         count < 0 || U32(count) > mNumVerts - index))
+        sRiggedMirrors.forget(this);
 
     if (!gGLManager.mIsApple && count > 0) // <Vulkanstorm/> an empty range would wrap `end` to 0xFFFFFFFF
     {
@@ -1602,6 +1662,9 @@ U8* LLVertexBuffer::mapIndexBuffer(U32 index, S32 count)
     {
         count = mNumIndices-index;
     }
+    if ((mTypeMask & MAP_WEIGHT4) &&
+        (index > mNumIndices || count < 0 || U32(count) > mNumIndices-index))
+        sRiggedMirrors.forget(this);
 
     if (!gGLManager.mIsApple && count > 0) // <Vulkanstorm/> an empty range would wrap `end` to 0xFFFFFFFF
     {
@@ -1665,6 +1728,17 @@ void LLVertexBuffer::zeroFill()
 //  dst -- mMappedData or mMappedIndexData
 void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8* dst)
 {
+    // Only the sorted mirror uploads from _unmapBuffer establish CPU/GL
+    // correspondence. Direct setters, including partial and U32 writes,
+    // bypass the CPU copy on Windows and permanently retire this allocation.
+    if (auto* mirror = rigged_write(this))
+    {
+        const bool index = target == GL_ELEMENT_ARRAY_BUFFER;
+        if (mIndicesType != GL_UNSIGNED_SHORT || mIndicesStride != 2 ||
+            dst != (index ? mMappedIndexData : mMappedData) ||
+            !mirror->upload(rigged_layout(*this),index,start,end) || data != dst+start)
+            sRiggedMirrors.forget(this);
+    }
     // <Vulkanstorm> an empty range (end == start - 1, which wraps to 0xFFFFFFFF for start 0) made the block loop below never end
     if (end == start - 1)
     {
@@ -1726,6 +1800,8 @@ void LLVertexBuffer::unmapBuffer()
 
 void LLVertexBuffer::_mapBuffer()
 {
+    // setBuffer may flush implicitly while mMapped remains true.
+    if (auto* mirror = rigged_write(this)) mirror->map();
     if (!mMapped)
     {
         mMapped = true;
@@ -1740,6 +1816,8 @@ void LLVertexBuffer::_unmapBuffer()
     {
         return;
     }
+
+    if (auto* mirror = rigged_write(this)) mirror->begin();
 
     struct SortMappedRegion
     {
@@ -1858,6 +1936,8 @@ void LLVertexBuffer::_unmapBuffer()
             flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, (U8*)mMappedIndexData + start, mMappedIndexData);
             mMappedIndexRegions.clear();
         }
+        if (sRiggedOwner && (mTypeMask & MAP_WEIGHT4))
+            sRiggedMirrors.finish(this,rigged_layout(*this));
     }
 }
 

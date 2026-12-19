@@ -31,19 +31,22 @@ STACKS = {
 }
 
 
-def build(tmp, name, entry, slots, stage='comp', extensions=(), *, fullscreen=False):
+def build(tmp, name, entry, slots, stage='comp', extensions=(), *, fullscreen=False, first_zero=False,
+          spirv_capability=None):
     def run(*cmd):
         return subprocess.check_output(cmd, cwd=tmp, text=True)
     glsl = 'test.'+stage
     for target, profile, file in [('glsl','glsl_460',glsl), ('spirv','spirv_1_5','test.spv')]:
         flags = ['-emit-spirv-directly'] if target == 'spirv' else []
+        if target == 'spirv' and spirv_capability:
+            flags.extend(['-capability',spirv_capability])
         run('slangc', HERE/name, '-entry', entry, '-target', target, '-profile', profile,
             '-line-directive-mode', 'none', *flags, '-o', file)
     src = (tmp/glsl).read_text()
-    if fullscreen:
+    if fullscreen or first_zero:
         # Slang emits the Vulkan spelling even for text GLSL. Only for a
-        # non-indexed triangle with first=0, both IDs have exactly this value.
-        check(stage == 'vert' and not slots, 'expected procedural triangle')
+        # non-indexed draw with first=0, both IDs have exactly this value.
+        check(stage == 'vert' and (not fullscreen or not slots), 'expected procedural draw')
         src = src.replace('gl_VertexIndex - gl_BaseVertex', 'gl_VertexID')
         check('gl_BaseVertex' not in src and 'gl_VertexIndex' not in src, 'unexpected draw parameters')
         src = src.replace('#extension GL_ARB_shader_draw_parameters : require\n', '')

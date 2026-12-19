@@ -1,0 +1,347 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "reads": 4,
+  "glsl_sha256": {
+    "cast": "b693a8b1dc2ae7a53ccaac6431aab7b73da30989590cf1b1e815188f0b958b34",
+    "fillRects": "afa5a39580c013472f5074b97b7c871889f40c85885f4b4312567f20347299ca",
+    "storeFixed": "4cb75cbe1f076e1d8c00da0f7dc0626ac6e74914287d0fbbfd5fb5fe969e5d5f",
+    "combinePose": "76acb8287cd34bf658dbec92fb2942736210745403c9fdd3d35b47d173a43dde",
+    "resolveEight": "e675f3337db5b22f9e79df0b60d3ccc3f73a36b8e63bc7b2d520605144dc03af",
+    "fourReads": "21efd2567389e6543e8cfd9e19d9fb9e2e918c944e183233df53d917cf64b66c"
+  },
+  "triangles": [
+    {
+      "tick": 12,
+      "body": 3720,
+      "attachments": 4297
+    },
+    {
+      "tick": 13,
+      "body": 3720,
+      "attachments": 4296
+    },
+    {
+      "tick": 14,
+      "body": 3720,
+      "attachments": 4296
+    },
+    {
+      "tick": 15,
+      "body": 3720,
+      "attachments": 4294
+    },
+    {
+      "tick": 16,
+      "body": 3720,
+      "attachments": 4296
+    },
+    {
+      "tick": 17,
+      "body": 3720,
+      "attachments": 4297
+    }
+  ],
+  "results": {
+    "above": {
+      "fixed_builds": 1,
+      "updates": [
+        {
+          "shared_area": 39168,
+          "layered_area": 6528,
+          "changed": 976,
+          "faces": 1,
+          "transition": "arrive"
+        },
+        {
+          "shared_area": 40572,
+          "layered_area": 6762,
+          "changed": 135,
+          "faces": 1,
+          "transition": "attach",
+          "filtered_changes": 486
+        },
+        {
+          "shared_area": 59388,
+          "layered_area": 9898,
+          "changed": 1634,
+          "faces": 1,
+          "transition": "pose13",
+          "filtered_changes": 2274
+        },
+        {
+          "shared_area": 33456,
+          "layered_area": 5576,
+          "changed": 291,
+          "faces": 1,
+          "transition": "resize",
+          "filtered_changes": 766
+        },
+        {
+          "shared_area": 39576,
+          "layered_area": 6596,
+          "changed": 1535,
+          "faces": 1,
+          "transition": "pose14",
+          "filtered_changes": 2208
+        },
+        {
+          "shared_area": 40470,
+          "layered_area": 6745,
+          "changed": 808,
+          "faces": 1,
+          "transition": "overlap",
+          "filtered_changes": 1327
+        },
+        {
+          "shared_area": 63504,
+          "layered_area": 10584,
+          "changed": 1118,
+          "faces": 1,
+          "transition": "pose15",
+          "filtered_changes": 1779
+        },
+        {
+          "shared_area": 46452,
+          "layered_area": 7742,
+          "changed": 1547,
+          "faces": 1,
+          "transition": "pose16",
+          "filtered_changes": 2185
+        },
+        {
+          "shared_area": 35088,
+          "layered_area": 5848,
+          "changed": 1921,
+          "faces": 1,
+          "transition": "pose17",
+          "filtered_changes": 2574
+        },
+        {
+          "shared_area": 24522,
+          "layered_area": 4087,
+          "changed": 123,
+          "faces": 1,
+          "transition": "detach",
+          "filtered_changes": 449
+        },
+        {
+          "shared_area": 24522,
+          "layered_area": 4087,
+          "changed": 123,
+          "faces": 1,
+          "transition": "reattach",
+          "filtered_changes": 449
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 1775616,
+          "changed": 355647,
+          "faces": 4,
+          "transition": "near_crossing",
+          "filtered_changes": 315969
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 1775616,
+          "changed": 355078,
+          "faces": 4,
+          "transition": "return_to_floor",
+          "filtered_changes": 315382
+        },
+        {
+          "shared_area": 17484,
+          "layered_area": 2914,
+          "changed": 610,
+          "faces": 1,
+          "transition": "remove",
+          "filtered_changes": 950
+        }
+      ],
+      "verified_texels_per_mode": 24858624,
+      "mismatches": 0,
+      "resolved_fraction": {
+        "shared": 0.16153082326680673,
+        "layered": 0.14596942292542017
+      },
+      "timed_updates_per_mode": 294,
+      "gpu_ms_p50_p95": {
+        "whole": [
+          0.044016,
+          0.09918399999999987
+        ],
+        "scissor": [
+          0.018144,
+          0.18425919999999962
+        ],
+        "layered": [
+          0.021727999999999997,
+          0.16385119999999972
+        ]
+      },
+      "shared_samples_lower_bound": 5593,
+      "four_read_receivers_per_mode": 7497728,
+      "four_read_mismatches": 0,
+      "nonteleport_resolved_fraction": {
+        "shared": 0.021785960477941176,
+        "layered": 0.003630993412990196
+      }
+    },
+    "seam": {
+      "fixed_builds": 1,
+      "updates": [
+        {
+          "shared_area": 558144,
+          "layered_area": 29115,
+          "changed": 4853,
+          "faces": 2,
+          "transition": "arrive"
+        },
+        {
+          "shared_area": 558144,
+          "layered_area": 29493,
+          "changed": 652,
+          "faces": 2,
+          "transition": "attach",
+          "filtered_changes": 1347
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 45279,
+          "changed": 8916,
+          "faces": 2,
+          "transition": "pose13",
+          "filtered_changes": 8713
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 37429,
+          "changed": 1379,
+          "faces": 2,
+          "transition": "resize",
+          "filtered_changes": 2636
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 42946,
+          "changed": 10254,
+          "faces": 3,
+          "transition": "pose14",
+          "filtered_changes": 10449
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 41317,
+          "changed": 4620,
+          "faces": 3,
+          "transition": "overlap",
+          "filtered_changes": 5574
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 52075,
+          "changed": 7402,
+          "faces": 3,
+          "transition": "pose15",
+          "filtered_changes": 7841
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 53951,
+          "changed": 11555,
+          "faces": 2,
+          "transition": "pose16",
+          "filtered_changes": 10955
+        },
+        {
+          "shared_area": 607104,
+          "layered_area": 40221,
+          "changed": 12561,
+          "faces": 2,
+          "transition": "pose17",
+          "filtered_changes": 12091
+        },
+        {
+          "shared_area": 349248,
+          "layered_area": 22546,
+          "changed": 657,
+          "faces": 2,
+          "transition": "detach",
+          "filtered_changes": 1429
+        },
+        {
+          "shared_area": 349248,
+          "layered_area": 22546,
+          "changed": 657,
+          "faces": 2,
+          "transition": "reattach",
+          "filtered_changes": 1429
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 1775616,
+          "changed": 419665,
+          "faces": 5,
+          "transition": "near_crossing",
+          "filtered_changes": 378096
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 1775616,
+          "changed": 416557,
+          "faces": 5,
+          "transition": "return_to_floor",
+          "filtered_changes": 375883
+        },
+        {
+          "shared_area": 1775616,
+          "layered_area": 33049,
+          "changed": 3699,
+          "faces": 3,
+          "transition": "remove",
+          "filtered_changes": 4501
+        }
+      ],
+      "verified_texels_per_mode": 24858624,
+      "mismatches": 0,
+      "resolved_fraction": {
+        "shared": 0.7402836134453782,
+        "layered": 0.16095818497435738
+      },
+      "timed_updates_per_mode": 294,
+      "gpu_ms_p50_p95": {
+        "whole": [
+          0.053503999999999996,
+          0.10312799999999998
+        ],
+        "scissor": [
+          0.053183999999999995,
+          0.10310719999999998
+        ],
+        "layered": [
+          0.030736,
+          0.10351039999999999
+        ]
+      },
+      "shared_samples_lower_bound": 56504,
+      "four_read_receivers_per_mode": 8687616,
+      "four_read_mismatches": 0,
+      "nonteleport_resolved_fraction": {
+        "shared": 0.6969975490196079,
+        "layered": 0.021117882470083622
+      }
+    }
+  },
+  "scope": [
+    "Six composite avatar poses with opaque bodies and attachments on a controlled trajectory.",
+    "A fixed bar casts behind the dynamic pair. Removal leaves the other dynamic caster in place.",
+    "Attachment appearance changes by 18% horizontal enlargement with identical body and pose.",
+    "Full RG16F map including guards and both four-read visibility channels compared to fresh combined draws.",
+    "The teleport surrounds the lamp and forces all six full faces on entry and exit.",
+    "GPU queries cover clear, current dynamic draw and fixed mask union. Bounds, uploads, posing, receiver lookups and readbacks excluded."
+  ]
+}

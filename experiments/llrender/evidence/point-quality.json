@@ -1,0 +1,631 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "roomVertex": "d04043684c2da6e8b27daaf3f22937b2aeb4bcfb3642b924eab31a03b523d4ee",
+    "roomPixel": "6e773cc35ff8f7336ff1de8c7e8dd5e600bcd2054a6bdc0d180749ae5fed53a3",
+    "cullLights": "88f69b2bb2851cbf9933e8a26cdf02df3aa54e8b8a101659644c494e071909cf",
+    "inspectPose": "94290c19a68322aadc08eed5816dce8ddeb10cd402ca4396d10f4c7e34ec8619",
+    "planeVisibility": "9a5d6c380626081224e5c30acedffab7607488453fd01e1419076ca615cb3b06"
+  },
+  "filter_sha256": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+  "normal_sha256": "f2d6eb55c0b5f906fe8eead33ee86f0ad3033bf3b7beea64f3493c99d53753b5",
+  "width": 1024,
+  "height": 640,
+  "emitter_m": 0.00805,
+  "guard": 16,
+  "pairs": 5221386,
+  "edge_band": 321565,
+  "relocated_64_exact_pairs_per_stride": 5221386,
+  "relocation_strides": [
+    128,
+    256
+  ],
+  "unobstructed_false_dark": {
+    "draw_64": 49649,
+    "plane_64": 0,
+    "copy_64_to_128": 401558,
+    "copy_64_to_256": 962839,
+    "draw_128": 22804,
+    "plane_128": 0,
+    "draw_256": 1076,
+    "plane_256": 0,
+    "draw_512": 0,
+    "plane_512": 0,
+    "draw_1024": 0,
+    "plane_1024": 0
+  },
+  "blocked": 1802483,
+  "results": [
+    {
+      "mode": "draw_64",
+      "incorrect": 338437,
+      "near_edge": 135648,
+      "false_lit": 221957,
+      "false_dark": 116480,
+      "above_quarter_error": 1130027,
+      "mismatch_percent": 6.4817,
+      "edge_mismatch_percent": 42.1837
+    },
+    {
+      "mode": "plane_64",
+      "incorrect": 340778,
+      "near_edge": 137127,
+      "false_lit": 170140,
+      "false_dark": 170638,
+      "above_quarter_error": 739617,
+      "mismatch_percent": 6.5266,
+      "edge_mismatch_percent": 42.6436
+    },
+    {
+      "mode": "copy_64_to_128",
+      "incorrect": 567164,
+      "near_edge": 140040,
+      "false_lit": 171801,
+      "false_dark": 395363,
+      "above_quarter_error": 1147027,
+      "mismatch_percent": 10.8623,
+      "edge_mismatch_percent": 43.5495
+    },
+    {
+      "mode": "copy_64_to_256",
+      "incorrect": 902066,
+      "near_edge": 143037,
+      "false_lit": 167125,
+      "false_dark": 734941,
+      "above_quarter_error": 1148784,
+      "mismatch_percent": 17.2764,
+      "edge_mismatch_percent": 44.4815
+    },
+    {
+      "mode": "draw_128",
+      "incorrect": 156829,
+      "near_edge": 102407,
+      "false_lit": 81731,
+      "false_dark": 75098,
+      "above_quarter_error": 538720,
+      "mismatch_percent": 3.0036,
+      "edge_mismatch_percent": 31.8464
+    },
+    {
+      "mode": "plane_128",
+      "incorrect": 128746,
+      "near_edge": 96262,
+      "false_lit": 64408,
+      "false_dark": 64338,
+      "above_quarter_error": 305451,
+      "mismatch_percent": 2.4657,
+      "edge_mismatch_percent": 29.9355
+    },
+    {
+      "mode": "draw_256",
+      "incorrect": 71117,
+      "near_edge": 62997,
+      "false_lit": 40770,
+      "false_dark": 30347,
+      "above_quarter_error": 282493,
+      "mismatch_percent": 1.362,
+      "edge_mismatch_percent": 19.5908
+    },
+    {
+      "mode": "plane_256",
+      "incorrect": 57590,
+      "near_edge": 54904,
+      "false_lit": 28769,
+      "false_dark": 28821,
+      "above_quarter_error": 150429,
+      "mismatch_percent": 1.103,
+      "edge_mismatch_percent": 17.074
+    },
+    {
+      "mode": "draw_512",
+      "incorrect": 45685,
+      "near_edge": 43648,
+      "false_lit": 26155,
+      "false_dark": 19530,
+      "above_quarter_error": 138696,
+      "mismatch_percent": 0.875,
+      "edge_mismatch_percent": 13.5736
+    },
+    {
+      "mode": "plane_512",
+      "incorrect": 27891,
+      "near_edge": 27438,
+      "false_lit": 13448,
+      "false_dark": 14443,
+      "above_quarter_error": 74643,
+      "mismatch_percent": 0.5342,
+      "edge_mismatch_percent": 8.5326
+    },
+    {
+      "mode": "draw_1024",
+      "incorrect": 25919,
+      "near_edge": 25297,
+      "false_lit": 15651,
+      "false_dark": 10268,
+      "above_quarter_error": 77537,
+      "mismatch_percent": 0.4964,
+      "edge_mismatch_percent": 7.8668
+    },
+    {
+      "mode": "plane_1024",
+      "incorrect": 13560,
+      "near_edge": 13518,
+      "false_lit": 7157,
+      "false_dark": 6403,
+      "above_quarter_error": 37365,
+      "mismatch_percent": 0.2597,
+      "edge_mismatch_percent": 4.2038
+    }
+  ],
+  "samples": [
+    {
+      "tick": 12,
+      "geometry_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "census_sha256": "ef21b51367ebe62221c07623a390ea97238b1a795f7007699cb3dd190841bc6f",
+      "missing_or_empty_objects": 15511,
+      "solid_parts": 313,
+      "triangles": 710500,
+      "above_floor": 15,
+      "in_range": 10,
+      "with_edges": 10,
+      "floor_pixels": 206224,
+      "pairs": 1187373,
+      "blocked": 595461,
+      "edge_band": 98728,
+      "results": [
+        {
+          "mode": "draw_64",
+          "incorrect": 122417,
+          "near_edge": 41401,
+          "false_lit": 53257,
+          "false_dark": 69160,
+          "above_quarter_error": 410342,
+          "mismatch_percent": 10.3099,
+          "edge_mismatch_percent": 41.9344
+        },
+        {
+          "mode": "plane_64",
+          "incorrect": 92768,
+          "near_edge": 42339,
+          "false_lit": 45896,
+          "false_dark": 46872,
+          "above_quarter_error": 218117,
+          "mismatch_percent": 7.8129,
+          "edge_mismatch_percent": 42.8845
+        },
+        {
+          "mode": "copy_64_to_128",
+          "incorrect": 159352,
+          "near_edge": 42923,
+          "false_lit": 51503,
+          "false_dark": 107849,
+          "above_quarter_error": 287362,
+          "mismatch_percent": 13.4206,
+          "edge_mismatch_percent": 43.476
+        },
+        {
+          "mode": "copy_64_to_256",
+          "incorrect": 209714,
+          "near_edge": 43660,
+          "false_lit": 51124,
+          "false_dark": 158590,
+          "above_quarter_error": 262218,
+          "mismatch_percent": 17.662,
+          "edge_mismatch_percent": 44.2225
+        },
+        {
+          "mode": "draw_128",
+          "incorrect": 58817,
+          "near_edge": 31478,
+          "false_lit": 25750,
+          "false_dark": 33067,
+          "above_quarter_error": 209463,
+          "mismatch_percent": 4.9535,
+          "edge_mismatch_percent": 31.8836
+        },
+        {
+          "mode": "plane_128",
+          "incorrect": 35754,
+          "near_edge": 28194,
+          "false_lit": 16905,
+          "false_dark": 18849,
+          "above_quarter_error": 92505,
+          "mismatch_percent": 3.0112,
+          "edge_mismatch_percent": 28.5572
+        },
+        {
+          "mode": "draw_256",
+          "incorrect": 25612,
+          "near_edge": 20929,
+          "false_lit": 15689,
+          "false_dark": 9923,
+          "above_quarter_error": 106429,
+          "mismatch_percent": 2.157,
+          "edge_mismatch_percent": 21.1986
+        },
+        {
+          "mode": "plane_256",
+          "incorrect": 18045,
+          "near_edge": 17373,
+          "false_lit": 8339,
+          "false_dark": 9706,
+          "above_quarter_error": 45827,
+          "mismatch_percent": 1.5197,
+          "edge_mismatch_percent": 17.5968
+        },
+        {
+          "mode": "draw_512",
+          "incorrect": 16385,
+          "near_edge": 14973,
+          "false_lit": 11497,
+          "false_dark": 4888,
+          "above_quarter_error": 48901,
+          "mismatch_percent": 1.3799,
+          "edge_mismatch_percent": 15.1659
+        },
+        {
+          "mode": "plane_512",
+          "incorrect": 8738,
+          "near_edge": 8606,
+          "false_lit": 4285,
+          "false_dark": 4453,
+          "above_quarter_error": 22840,
+          "mismatch_percent": 0.7359,
+          "edge_mismatch_percent": 8.7169
+        },
+        {
+          "mode": "draw_1024",
+          "incorrect": 9676,
+          "near_edge": 9405,
+          "false_lit": 7069,
+          "false_dark": 2607,
+          "above_quarter_error": 29561,
+          "mismatch_percent": 0.8149,
+          "edge_mismatch_percent": 9.5262
+        },
+        {
+          "mode": "plane_1024",
+          "incorrect": 4068,
+          "near_edge": 4066,
+          "false_lit": 2195,
+          "false_dark": 1873,
+          "above_quarter_error": 11132,
+          "mismatch_percent": 0.3426,
+          "edge_mismatch_percent": 4.1184
+        }
+      ],
+      "unobstructed_false_dark": {
+        "draw_64": 46342,
+        "plane_64": 0,
+        "copy_64_to_128": 146766,
+        "copy_64_to_256": 263986,
+        "draw_128": 21135,
+        "plane_128": 0,
+        "draw_256": 916,
+        "plane_256": 0,
+        "draw_512": 0,
+        "plane_512": 0,
+        "draw_1024": 0,
+        "plane_1024": 0
+      }
+    },
+    {
+      "tick": 14,
+      "geometry_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "census_sha256": "845ee08d97e2ac0eadebd0b245205baa00eb733790e80f1b866a35e7df33d3d2",
+      "missing_or_empty_objects": 16162,
+      "solid_parts": 160,
+      "triangles": 467781,
+      "above_floor": 16,
+      "in_range": 12,
+      "with_edges": 10,
+      "floor_pixels": 342225,
+      "pairs": 2520004,
+      "blocked": 505296,
+      "edge_band": 105796,
+      "results": [
+        {
+          "mode": "draw_64",
+          "incorrect": 110952,
+          "near_edge": 44916,
+          "false_lit": 99082,
+          "false_dark": 11870,
+          "above_quarter_error": 288763,
+          "mismatch_percent": 4.4029,
+          "edge_mismatch_percent": 42.4553
+        },
+        {
+          "mode": "plane_64",
+          "incorrect": 143584,
+          "near_edge": 46167,
+          "false_lit": 63226,
+          "false_dark": 80358,
+          "above_quarter_error": 268454,
+          "mismatch_percent": 5.6978,
+          "edge_mismatch_percent": 43.6378
+        },
+        {
+          "mode": "copy_64_to_128",
+          "incorrect": 271764,
+          "near_edge": 46628,
+          "false_lit": 57389,
+          "false_dark": 214375,
+          "above_quarter_error": 584191,
+          "mismatch_percent": 10.7843,
+          "edge_mismatch_percent": 44.0735
+        },
+        {
+          "mode": "copy_64_to_256",
+          "incorrect": 507382,
+          "near_edge": 46952,
+          "false_lit": 52968,
+          "false_dark": 454414,
+          "above_quarter_error": 645588,
+          "mismatch_percent": 20.1342,
+          "edge_mismatch_percent": 44.3797
+        },
+        {
+          "mode": "draw_128",
+          "incorrect": 48260,
+          "near_edge": 34527,
+          "false_lit": 30353,
+          "false_dark": 17907,
+          "above_quarter_error": 153489,
+          "mismatch_percent": 1.9151,
+          "edge_mismatch_percent": 32.6354
+        },
+        {
+          "mode": "plane_128",
+          "incorrect": 47318,
+          "near_edge": 33810,
+          "false_lit": 24410,
+          "false_dark": 22908,
+          "above_quarter_error": 103294,
+          "mismatch_percent": 1.8777,
+          "edge_mismatch_percent": 31.9577
+        },
+        {
+          "mode": "draw_256",
+          "incorrect": 22223,
+          "near_edge": 20381,
+          "false_lit": 13462,
+          "false_dark": 8761,
+          "above_quarter_error": 85273,
+          "mismatch_percent": 0.8819,
+          "edge_mismatch_percent": 19.2644
+        },
+        {
+          "mode": "plane_256",
+          "incorrect": 19969,
+          "near_edge": 18582,
+          "false_lit": 10140,
+          "false_dark": 9829,
+          "above_quarter_error": 52690,
+          "mismatch_percent": 0.7924,
+          "edge_mismatch_percent": 17.564
+        },
+        {
+          "mode": "draw_512",
+          "incorrect": 14956,
+          "near_edge": 14583,
+          "false_lit": 8628,
+          "false_dark": 6328,
+          "above_quarter_error": 44098,
+          "mismatch_percent": 0.5935,
+          "edge_mismatch_percent": 13.7841
+        },
+        {
+          "mode": "plane_512",
+          "incorrect": 9636,
+          "near_edge": 9522,
+          "false_lit": 5075,
+          "false_dark": 4561,
+          "above_quarter_error": 25836,
+          "mismatch_percent": 0.3824,
+          "edge_mismatch_percent": 9.0003
+        },
+        {
+          "mode": "draw_1024",
+          "incorrect": 9020,
+          "near_edge": 8718,
+          "false_lit": 4953,
+          "false_dark": 4067,
+          "above_quarter_error": 23850,
+          "mismatch_percent": 0.3579,
+          "edge_mismatch_percent": 8.2404
+        },
+        {
+          "mode": "plane_1024",
+          "incorrect": 4897,
+          "near_edge": 4871,
+          "false_lit": 2563,
+          "false_dark": 2334,
+          "above_quarter_error": 13215,
+          "mismatch_percent": 0.1943,
+          "edge_mismatch_percent": 4.6041
+        }
+      ],
+      "unobstructed_false_dark": {
+        "draw_64": 0,
+        "plane_64": 0,
+        "copy_64_to_128": 191596,
+        "copy_64_to_256": 498069,
+        "draw_128": 0,
+        "plane_128": 0,
+        "draw_256": 0,
+        "plane_256": 0,
+        "draw_512": 0,
+        "plane_512": 0,
+        "draw_1024": 0,
+        "plane_1024": 0
+      }
+    },
+    {
+      "tick": 16,
+      "geometry_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "census_sha256": "20e2b13a806190784266caf1269acb9d17ac47209acc9975d39719240a79096a",
+      "missing_or_empty_objects": 16162,
+      "solid_parts": 302,
+      "triangles": 838208,
+      "above_floor": 16,
+      "in_range": 14,
+      "with_edges": 9,
+      "floor_pixels": 210412,
+      "pairs": 1514009,
+      "blocked": 701726,
+      "edge_band": 117041,
+      "results": [
+        {
+          "mode": "draw_64",
+          "incorrect": 105068,
+          "near_edge": 49331,
+          "false_lit": 69618,
+          "false_dark": 35450,
+          "above_quarter_error": 430922,
+          "mismatch_percent": 6.9397,
+          "edge_mismatch_percent": 42.1485
+        },
+        {
+          "mode": "plane_64",
+          "incorrect": 104426,
+          "near_edge": 48621,
+          "false_lit": 61018,
+          "false_dark": 43408,
+          "above_quarter_error": 253046,
+          "mismatch_percent": 6.8973,
+          "edge_mismatch_percent": 41.5419
+        },
+        {
+          "mode": "copy_64_to_128",
+          "incorrect": 136048,
+          "near_edge": 50489,
+          "false_lit": 62909,
+          "false_dark": 73139,
+          "above_quarter_error": 275474,
+          "mismatch_percent": 8.9859,
+          "edge_mismatch_percent": 43.1379
+        },
+        {
+          "mode": "copy_64_to_256",
+          "incorrect": 184970,
+          "near_edge": 52425,
+          "false_lit": 63033,
+          "false_dark": 121937,
+          "above_quarter_error": 240978,
+          "mismatch_percent": 12.2172,
+          "edge_mismatch_percent": 44.792
+        },
+        {
+          "mode": "draw_128",
+          "incorrect": 49752,
+          "near_edge": 36402,
+          "false_lit": 25628,
+          "false_dark": 24124,
+          "above_quarter_error": 175768,
+          "mismatch_percent": 3.2861,
+          "edge_mismatch_percent": 31.1019
+        },
+        {
+          "mode": "plane_128",
+          "incorrect": 45674,
+          "near_edge": 34258,
+          "false_lit": 23093,
+          "false_dark": 22581,
+          "above_quarter_error": 109652,
+          "mismatch_percent": 3.0168,
+          "edge_mismatch_percent": 29.2701
+        },
+        {
+          "mode": "draw_256",
+          "incorrect": 23282,
+          "near_edge": 21687,
+          "false_lit": 11619,
+          "false_dark": 11663,
+          "above_quarter_error": 90791,
+          "mismatch_percent": 1.5378,
+          "edge_mismatch_percent": 18.5294
+        },
+        {
+          "mode": "plane_256",
+          "incorrect": 19576,
+          "near_edge": 18949,
+          "false_lit": 10290,
+          "false_dark": 9286,
+          "above_quarter_error": 51912,
+          "mismatch_percent": 1.293,
+          "edge_mismatch_percent": 16.1901
+        },
+        {
+          "mode": "draw_512",
+          "incorrect": 14344,
+          "near_edge": 14092,
+          "false_lit": 6030,
+          "false_dark": 8314,
+          "above_quarter_error": 45697,
+          "mismatch_percent": 0.9474,
+          "edge_mismatch_percent": 12.0402
+        },
+        {
+          "mode": "plane_512",
+          "incorrect": 9517,
+          "near_edge": 9310,
+          "false_lit": 4088,
+          "false_dark": 5429,
+          "above_quarter_error": 25967,
+          "mismatch_percent": 0.6286,
+          "edge_mismatch_percent": 7.9545
+        },
+        {
+          "mode": "draw_1024",
+          "incorrect": 7223,
+          "near_edge": 7174,
+          "false_lit": 3629,
+          "false_dark": 3594,
+          "above_quarter_error": 24126,
+          "mismatch_percent": 0.4771,
+          "edge_mismatch_percent": 6.1295
+        },
+        {
+          "mode": "plane_1024",
+          "incorrect": 4595,
+          "near_edge": 4581,
+          "false_lit": 2399,
+          "false_dark": 2196,
+          "above_quarter_error": 13018,
+          "mismatch_percent": 0.3035,
+          "edge_mismatch_percent": 3.914
+        }
+      ],
+      "unobstructed_false_dark": {
+        "draw_64": 3307,
+        "plane_64": 0,
+        "copy_64_to_128": 63196,
+        "copy_64_to_256": 200784,
+        "draw_128": 1669,
+        "plane_128": 0,
+        "draw_256": 160,
+        "plane_256": 0,
+        "draw_512": 0,
+        "plane_512": 0,
+        "draw_1024": 0,
+        "plane_1024": 0
+      }
+    }
+  ],
+  "method": [
+    "Three pinned room snapshots. Use the census selection of up to 16 point lights, retain above-floor lamps with at least one in-range receiver. Sphere radius is 1.5 times the light radius.",
+    "Render two-sided world opaque geometry from the recorded camera with room.slang. Use all depth hits within 0.25 mm of the unique broad thin slab top within 3 m below the camera. Reconstruct ray-plane intersections in double precision.",
+    "Compare each lamp and floor pixel to independent two-sided CPU triangle hits, excluding the 5 cm axial near cube and last 1 mm vertically above the floor.",
+    "Each size draws six new guarded faces. Convert reversed depth to conventional D32F. Invoke the viewer cube filter with the analytic floor normal and viewer angle offset. No contact occluder, transmission, fade or cone. Controls include empty and filled maps and an analytic infinite floor without blockers.",
+    "Separate Slang hard-source control on identical new depth. Bilinearly weight four depth comparisons at the plane distances of the actual texel rays. Use a 1 mm normal bias. Skip invalid plane intersections and renormalize. Reject a receiver with no valid taps. No blocker search or emitter softness.",
+    "Execute both GL_NEAREST depth blits as in blitTile. Compare every texel with integer replication, 2x then 3x inside for 128, 4x then 7x for 256. Filter at the destination size. Separately retain the 64 grid and guard at both larger spacings and require identical float visibility. No face is missing or mixed.",
+    "Visibility below 0.5 is classified as blocked. Count directed disagreements and absolute departure over 0.25. Edge band starts on both sides of four-neighbour reference crossings then grows three adjacent steps inside the valid mask."
+  ],
+  "limits": [
+    "Incomplete captured geometry. Excludes emitters, avatar and rigged groups, masks and blends. Floor selection is by height without object identity. Replay keeps the recorded vertical field of view at a fixed 16:10 aspect. Poses and lights are fixed within each comparison.",
+    "Binary centre rays test shadow placement. They do not predict the correct penumbra for an area emitter. Counts are unweighted visibility observations before light power, distance falloff, material response or tone mapping.",
+    "Uniform widths and temporary growth are controlled inputs, not inferred per-light settings from the walk. No video-frame correspondence, complete venue, viewer performance or image parity claim."
+  ]
+}

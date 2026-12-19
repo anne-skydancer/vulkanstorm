@@ -1,0 +1,3925 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "shaders": {
+    "cast": "b693a8b1dc2ae7a53ccaac6431aab7b73da30989590cf1b1e815188f0b958b34",
+    "fill": "998cd26731dfd92cd83aaeec70ae0c38add7401acfdba2645b492b901c99360d",
+    "resolveEight": "e675f3337db5b22f9e79df0b60d3ccc3f73a36b8e63bc7b2d520605144dc03af",
+    "fourReads": "21efd2567389e6543e8cfd9e19d9fb9e2e918c944e183233df53d917cf64b66c",
+    "poseOnce": "4ba5fad7d9978e39e8207a19adc733ade84d04f32c97a83fcb47ce0573cb80ae"
+  },
+  "recipe_sha256": "6c4887a1d2386994cb0c38b3f3fd25e1c867e8d9cb33d1235d49fcc9ff4872bf",
+  "budget": 6100,
+  "interior": 512,
+  "guard": 16,
+  "samples": 8,
+  "reads": 4,
+  "lamp_offset_m": [
+    -2.2,
+    -1.45,
+    5.75
+  ],
+  "union_lamp_offset_m": [
+    -3.4,
+    -4.45,
+    5.75
+  ],
+  "observations": 36,
+  "subjects": {
+    "S01": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 10,
+        "accepted": 1
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 9580,
+          "predicted": 9584,
+          "union": 9617,
+          "intersection": 9547,
+          "near_feet": 260,
+          "kept_near_feet": 260,
+          "lost": 33,
+          "added": 37,
+          "edge_errors": 70,
+          "added_near_feet": 0,
+          "iou_pct": 99.272,
+          "blocked_area_ratio": 1.0004,
+          "near_foot_retention_pct": 100.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 9580,
+          "predicted": 4428,
+          "union": 9583,
+          "intersection": 4425,
+          "near_feet": 260,
+          "kept_near_feet": 158,
+          "lost": 5155,
+          "added": 3,
+          "edge_errors": 1436,
+          "added_near_feet": 0,
+          "iou_pct": 46.176,
+          "blocked_area_ratio": 0.4622,
+          "near_foot_retention_pct": 60.769
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 9580,
+          "predicted": 8678,
+          "union": 9623,
+          "intersection": 8635,
+          "near_feet": 260,
+          "kept_near_feet": 260,
+          "lost": 945,
+          "added": 43,
+          "edge_errors": 797,
+          "added_near_feet": 0,
+          "iou_pct": 89.733,
+          "blocked_area_ratio": 0.9058,
+          "near_foot_retention_pct": 100.0
+        }
+      }
+    },
+    "S02": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 5,
+        "accepted": 6
+      },
+      "scores": {
+        "full": {
+          "samples": 884736,
+          "blocked": 20658,
+          "predicted": 20650,
+          "union": 20742,
+          "intersection": 20566,
+          "near_feet": 425,
+          "kept_near_feet": 419,
+          "lost": 92,
+          "added": 84,
+          "edge_errors": 176,
+          "added_near_feet": 6,
+          "iou_pct": 99.151,
+          "blocked_area_ratio": 0.9996,
+          "near_foot_retention_pct": 98.588
+        },
+        "body": {
+          "samples": 884736,
+          "blocked": 20658,
+          "predicted": 15890,
+          "union": 20961,
+          "intersection": 15587,
+          "near_feet": 425,
+          "kept_near_feet": 173,
+          "lost": 5071,
+          "added": 303,
+          "edge_errors": 3984,
+          "added_near_feet": 0,
+          "iou_pct": 74.362,
+          "blocked_area_ratio": 0.7692,
+          "near_foot_retention_pct": 40.706
+        },
+        "composite": {
+          "samples": 884736,
+          "blocked": 20658,
+          "predicted": 19943,
+          "union": 21067,
+          "intersection": 19534,
+          "near_feet": 425,
+          "kept_near_feet": 371,
+          "lost": 1124,
+          "added": 409,
+          "edge_errors": 1533,
+          "added_near_feet": 0,
+          "iou_pct": 92.723,
+          "blocked_area_ratio": 0.9654,
+          "near_foot_retention_pct": 87.294
+        }
+      }
+    },
+    "S03": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 9,
+        "accepted": 2
+      },
+      "scores": {
+        "full": {
+          "samples": 294912,
+          "blocked": 6144,
+          "predicted": 6126,
+          "union": 6185,
+          "intersection": 6085,
+          "near_feet": 169,
+          "kept_near_feet": 160,
+          "lost": 59,
+          "added": 41,
+          "edge_errors": 100,
+          "added_near_feet": 4,
+          "iou_pct": 98.383,
+          "blocked_area_ratio": 0.9971,
+          "near_foot_retention_pct": 94.675
+        },
+        "body": {
+          "samples": 294912,
+          "blocked": 6144,
+          "predicted": 5071,
+          "union": 6266,
+          "intersection": 4949,
+          "near_feet": 169,
+          "kept_near_feet": 149,
+          "lost": 1195,
+          "added": 122,
+          "edge_errors": 978,
+          "added_near_feet": 44,
+          "iou_pct": 78.982,
+          "blocked_area_ratio": 0.8254,
+          "near_foot_retention_pct": 88.166
+        },
+        "composite": {
+          "samples": 294912,
+          "blocked": 6144,
+          "predicted": 6051,
+          "union": 6275,
+          "intersection": 5920,
+          "near_feet": 169,
+          "kept_near_feet": 161,
+          "lost": 224,
+          "added": 131,
+          "edge_errors": 355,
+          "added_near_feet": 45,
+          "iou_pct": 94.343,
+          "blocked_area_ratio": 0.9849,
+          "near_foot_retention_pct": 95.266
+        }
+      }
+    },
+    "S04": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 8,
+        "accepted": 3
+      },
+      "scores": {
+        "full": {
+          "samples": 442368,
+          "blocked": 7339,
+          "predicted": 7354,
+          "union": 7402,
+          "intersection": 7291,
+          "near_feet": 236,
+          "kept_near_feet": 231,
+          "lost": 48,
+          "added": 63,
+          "edge_errors": 111,
+          "added_near_feet": 1,
+          "iou_pct": 98.5,
+          "blocked_area_ratio": 1.002,
+          "near_foot_retention_pct": 97.881
+        },
+        "body": {
+          "samples": 442368,
+          "blocked": 7339,
+          "predicted": 6741,
+          "union": 7582,
+          "intersection": 6498,
+          "near_feet": 236,
+          "kept_near_feet": 138,
+          "lost": 841,
+          "added": 243,
+          "edge_errors": 971,
+          "added_near_feet": 2,
+          "iou_pct": 85.703,
+          "blocked_area_ratio": 0.9185,
+          "near_foot_retention_pct": 58.475
+        },
+        "composite": {
+          "samples": 442368,
+          "blocked": 7339,
+          "predicted": 7419,
+          "union": 7596,
+          "intersection": 7162,
+          "near_feet": 236,
+          "kept_near_feet": 220,
+          "lost": 177,
+          "added": 257,
+          "edge_errors": 434,
+          "added_near_feet": 3,
+          "iou_pct": 94.286,
+          "blocked_area_ratio": 1.0109,
+          "near_foot_retention_pct": 93.22
+        }
+      }
+    },
+    "S05": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 8,
+        "accepted": 3
+      },
+      "scores": {
+        "full": {
+          "samples": 442368,
+          "blocked": 17704,
+          "predicted": 17698,
+          "union": 17801,
+          "intersection": 17601,
+          "near_feet": 359,
+          "kept_near_feet": 348,
+          "lost": 103,
+          "added": 97,
+          "edge_errors": 200,
+          "added_near_feet": 1,
+          "iou_pct": 98.876,
+          "blocked_area_ratio": 0.9997,
+          "near_foot_retention_pct": 96.936
+        },
+        "body": {
+          "samples": 442368,
+          "blocked": 17704,
+          "predicted": 11501,
+          "union": 17705,
+          "intersection": 11500,
+          "near_feet": 359,
+          "kept_near_feet": 193,
+          "lost": 6204,
+          "added": 1,
+          "edge_errors": 3801,
+          "added_near_feet": 0,
+          "iou_pct": 64.953,
+          "blocked_area_ratio": 0.6496,
+          "near_foot_retention_pct": 53.76
+        },
+        "composite": {
+          "samples": 442368,
+          "blocked": 17704,
+          "predicted": 17296,
+          "union": 18356,
+          "intersection": 16644,
+          "near_feet": 359,
+          "kept_near_feet": 314,
+          "lost": 1060,
+          "added": 652,
+          "edge_errors": 1494,
+          "added_near_feet": 24,
+          "iou_pct": 90.673,
+          "blocked_area_ratio": 0.977,
+          "near_foot_retention_pct": 87.465
+        }
+      }
+    },
+    "S06": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 9,
+        "accepted": 2
+      },
+      "scores": {
+        "full": {
+          "samples": 294912,
+          "blocked": 5089,
+          "predicted": 5126,
+          "union": 5182,
+          "intersection": 5033,
+          "near_feet": 258,
+          "kept_near_feet": 253,
+          "lost": 56,
+          "added": 93,
+          "edge_errors": 149,
+          "added_near_feet": 7,
+          "iou_pct": 97.125,
+          "blocked_area_ratio": 1.0073,
+          "near_foot_retention_pct": 98.062
+        },
+        "body": {
+          "samples": 294912,
+          "blocked": 5089,
+          "predicted": 4238,
+          "union": 5261,
+          "intersection": 4066,
+          "near_feet": 258,
+          "kept_near_feet": 243,
+          "lost": 1023,
+          "added": 172,
+          "edge_errors": 1117,
+          "added_near_feet": 61,
+          "iou_pct": 77.286,
+          "blocked_area_ratio": 0.8328,
+          "near_foot_retention_pct": 94.186
+        },
+        "composite": {
+          "samples": 294912,
+          "blocked": 5089,
+          "predicted": 5080,
+          "union": 5297,
+          "intersection": 4872,
+          "near_feet": 258,
+          "kept_near_feet": 256,
+          "lost": 217,
+          "added": 208,
+          "edge_errors": 424,
+          "added_near_feet": 63,
+          "iou_pct": 91.977,
+          "blocked_area_ratio": 0.9982,
+          "near_foot_retention_pct": 99.225
+        }
+      }
+    },
+    "S07": {
+      "admission": {
+        "missing_link_class": 3,
+        "accepted": 8,
+        "incomplete_mesh": 1
+      },
+      "scores": {
+        "full": {
+          "samples": 1179648,
+          "blocked": 21095,
+          "predicted": 21077,
+          "union": 21258,
+          "intersection": 20914,
+          "near_feet": 1011,
+          "kept_near_feet": 987,
+          "lost": 181,
+          "added": 163,
+          "edge_errors": 344,
+          "added_near_feet": 20,
+          "iou_pct": 98.382,
+          "blocked_area_ratio": 0.9991,
+          "near_foot_retention_pct": 97.626
+        },
+        "body": {
+          "samples": 1179648,
+          "blocked": 21095,
+          "predicted": 19083,
+          "union": 21359,
+          "intersection": 18819,
+          "near_feet": 1011,
+          "kept_near_feet": 923,
+          "lost": 2276,
+          "added": 264,
+          "edge_errors": 2328,
+          "added_near_feet": 34,
+          "iou_pct": 88.108,
+          "blocked_area_ratio": 0.9046,
+          "near_foot_retention_pct": 91.296
+        },
+        "composite": {
+          "samples": 1179648,
+          "blocked": 21095,
+          "predicted": 20490,
+          "union": 21406,
+          "intersection": 20179,
+          "near_feet": 1011,
+          "kept_near_feet": 955,
+          "lost": 916,
+          "added": 311,
+          "edge_errors": 1227,
+          "added_near_feet": 39,
+          "iou_pct": 94.268,
+          "blocked_area_ratio": 0.9713,
+          "near_foot_retention_pct": 94.461
+        }
+      }
+    },
+    "S08": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 8,
+        "accepted": 3
+      },
+      "scores": {
+        "full": {
+          "samples": 442368,
+          "blocked": 11040,
+          "predicted": 11051,
+          "union": 11109,
+          "intersection": 10982,
+          "near_feet": 470,
+          "kept_near_feet": 468,
+          "lost": 58,
+          "added": 69,
+          "edge_errors": 127,
+          "added_near_feet": 2,
+          "iou_pct": 98.857,
+          "blocked_area_ratio": 1.001,
+          "near_foot_retention_pct": 99.574
+        },
+        "body": {
+          "samples": 442368,
+          "blocked": 11040,
+          "predicted": 8737,
+          "union": 11115,
+          "intersection": 8662,
+          "near_feet": 470,
+          "kept_near_feet": 392,
+          "lost": 2378,
+          "added": 75,
+          "edge_errors": 2059,
+          "added_near_feet": 0,
+          "iou_pct": 77.931,
+          "blocked_area_ratio": 0.7914,
+          "near_foot_retention_pct": 83.404
+        },
+        "composite": {
+          "samples": 442368,
+          "blocked": 11040,
+          "predicted": 10811,
+          "union": 11184,
+          "intersection": 10667,
+          "near_feet": 470,
+          "kept_near_feet": 466,
+          "lost": 373,
+          "added": 144,
+          "edge_errors": 517,
+          "added_near_feet": 0,
+          "iou_pct": 95.377,
+          "blocked_area_ratio": 0.9793,
+          "near_foot_retention_pct": 99.149
+        }
+      }
+    },
+    "S09": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 8,
+        "accepted": 3
+      },
+      "scores": {
+        "full": {
+          "samples": 442368,
+          "blocked": 7884,
+          "predicted": 7830,
+          "union": 7962,
+          "intersection": 7752,
+          "near_feet": 370,
+          "kept_near_feet": 340,
+          "lost": 132,
+          "added": 78,
+          "edge_errors": 210,
+          "added_near_feet": 19,
+          "iou_pct": 97.362,
+          "blocked_area_ratio": 0.9932,
+          "near_foot_retention_pct": 91.892
+        },
+        "body": {
+          "samples": 442368,
+          "blocked": 7884,
+          "predicted": 6231,
+          "union": 8019,
+          "intersection": 6096,
+          "near_feet": 370,
+          "kept_near_feet": 100,
+          "lost": 1788,
+          "added": 135,
+          "edge_errors": 1465,
+          "added_near_feet": 0,
+          "iou_pct": 76.019,
+          "blocked_area_ratio": 0.7903,
+          "near_foot_retention_pct": 27.027
+        },
+        "composite": {
+          "samples": 442368,
+          "blocked": 7884,
+          "predicted": 7715,
+          "union": 8070,
+          "intersection": 7529,
+          "near_feet": 370,
+          "kept_near_feet": 295,
+          "lost": 355,
+          "added": 186,
+          "edge_errors": 541,
+          "added_near_feet": 2,
+          "iou_pct": 93.296,
+          "blocked_area_ratio": 0.9786,
+          "near_foot_retention_pct": 79.73
+        }
+      }
+    },
+    "S10": {
+      "admission": {
+        "missing_link_class": 2,
+        "incomplete_mesh": 8,
+        "accepted": 2
+      },
+      "scores": {
+        "full": {
+          "samples": 294912,
+          "blocked": 5561,
+          "predicted": 5563,
+          "union": 5606,
+          "intersection": 5518,
+          "near_feet": 414,
+          "kept_near_feet": 411,
+          "lost": 43,
+          "added": 45,
+          "edge_errors": 88,
+          "added_near_feet": 3,
+          "iou_pct": 98.43,
+          "blocked_area_ratio": 1.0004,
+          "near_foot_retention_pct": 99.275
+        },
+        "body": {
+          "samples": 294912,
+          "blocked": 5561,
+          "predicted": 4289,
+          "union": 5574,
+          "intersection": 4276,
+          "near_feet": 414,
+          "kept_near_feet": 365,
+          "lost": 1285,
+          "added": 13,
+          "edge_errors": 1015,
+          "added_near_feet": 0,
+          "iou_pct": 76.713,
+          "blocked_area_ratio": 0.7713,
+          "near_foot_retention_pct": 88.164
+        },
+        "composite": {
+          "samples": 294912,
+          "blocked": 5561,
+          "predicted": 5552,
+          "union": 5763,
+          "intersection": 5350,
+          "near_feet": 414,
+          "kept_near_feet": 398,
+          "lost": 211,
+          "added": 202,
+          "edge_errors": 378,
+          "added_near_feet": 2,
+          "iou_pct": 92.834,
+          "blocked_area_ratio": 0.9984,
+          "near_foot_retention_pct": 96.135
+        }
+      }
+    },
+    "S11": {
+      "admission": {
+        "missing_link_class": 1,
+        "incomplete_mesh": 10,
+        "accepted": 1
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3802,
+          "predicted": 3804,
+          "union": 3825,
+          "intersection": 3781,
+          "near_feet": 150,
+          "kept_near_feet": 149,
+          "lost": 21,
+          "added": 23,
+          "edge_errors": 44,
+          "added_near_feet": 0,
+          "iou_pct": 98.85,
+          "blocked_area_ratio": 1.0005,
+          "near_foot_retention_pct": 99.333
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3802,
+          "predicted": 2921,
+          "union": 3820,
+          "intersection": 2903,
+          "near_feet": 150,
+          "kept_near_feet": 133,
+          "lost": 899,
+          "added": 18,
+          "edge_errors": 802,
+          "added_near_feet": 0,
+          "iou_pct": 75.995,
+          "blocked_area_ratio": 0.7683,
+          "near_foot_retention_pct": 88.667
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3802,
+          "predicted": 3687,
+          "union": 3832,
+          "intersection": 3657,
+          "near_feet": 150,
+          "kept_near_feet": 144,
+          "lost": 145,
+          "added": 30,
+          "edge_errors": 175,
+          "added_near_feet": 0,
+          "iou_pct": 95.433,
+          "blocked_area_ratio": 0.9698,
+          "near_foot_retention_pct": 96.0
+        }
+      }
+    },
+    "S12": {
+      "admission": {
+        "missing_link_class": 2,
+        "incomplete_mesh": 8,
+        "accepted": 2
+      },
+      "scores": {
+        "full": {
+          "samples": 294912,
+          "blocked": 6207,
+          "predicted": 6191,
+          "union": 6224,
+          "intersection": 6174,
+          "near_feet": 145,
+          "kept_near_feet": 143,
+          "lost": 33,
+          "added": 17,
+          "edge_errors": 50,
+          "added_near_feet": 0,
+          "iou_pct": 99.197,
+          "blocked_area_ratio": 0.9974,
+          "near_foot_retention_pct": 98.621
+        },
+        "body": {
+          "samples": 294912,
+          "blocked": 6207,
+          "predicted": 4954,
+          "union": 6274,
+          "intersection": 4887,
+          "near_feet": 145,
+          "kept_near_feet": 83,
+          "lost": 1320,
+          "added": 67,
+          "edge_errors": 1204,
+          "added_near_feet": 0,
+          "iou_pct": 77.893,
+          "blocked_area_ratio": 0.7981,
+          "near_foot_retention_pct": 57.241
+        },
+        "composite": {
+          "samples": 294912,
+          "blocked": 6207,
+          "predicted": 5948,
+          "union": 6278,
+          "intersection": 5877,
+          "near_feet": 145,
+          "kept_near_feet": 132,
+          "lost": 330,
+          "added": 71,
+          "edge_errors": 389,
+          "added_near_feet": 0,
+          "iou_pct": 93.613,
+          "blocked_area_ratio": 0.9583,
+          "near_foot_retention_pct": 91.034
+        }
+      }
+    }
+  },
+  "admissions": [
+    {
+      "tick": 6,
+      "packet_sha256": "343f5a845ab2740cfdd769b6483cebf9efb0558247921934b4555775cb21af5b",
+      "missing_link_class": 43,
+      "observations": 43
+    },
+    {
+      "tick": 7,
+      "packet_sha256": "760735e1c94a8121d6c35149116589e5e1c3cce392ccce0142056427e5094e48",
+      "incomplete_mesh": 28,
+      "observations": 45,
+      "missing_link_class": 17
+    },
+    {
+      "tick": 8,
+      "packet_sha256": "d4be3100a943cc869b8e952f8e8a4f8ac62308ed755d6a8f10d06fe009095d27",
+      "incomplete_mesh": 39,
+      "observations": 45,
+      "accepted": 2,
+      "missing_link_class": 4
+    },
+    {
+      "tick": 9,
+      "packet_sha256": "7a9d0fd717f743cc00cb0976cccc808b5fc0e6c8bc24c14b5170ebc52726f7be",
+      "accepted": 6,
+      "observations": 45,
+      "incomplete_mesh": 36,
+      "missing_link_class": 3
+    },
+    {
+      "tick": 10,
+      "packet_sha256": "f75fc58a9f65a999dd2b2c407a67c6d2facbb0d5989a227c13e56391f9ad60be",
+      "accepted": 4,
+      "observations": 45,
+      "incomplete_mesh": 38,
+      "missing_link_class": 3
+    },
+    {
+      "tick": 11,
+      "packet_sha256": "49c58a6fc8a1fdfeac4446ef48e69fa74ce1292459b55ef8d29996306652bd55",
+      "incomplete_mesh": 42,
+      "observations": 45,
+      "accepted": 3
+    },
+    {
+      "tick": 12,
+      "packet_sha256": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "incomplete_mesh": 40,
+      "observations": 44,
+      "accepted": 4
+    },
+    {
+      "tick": 13,
+      "packet_sha256": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "incomplete_mesh": 41,
+      "observations": 44,
+      "accepted": 3
+    },
+    {
+      "tick": 14,
+      "packet_sha256": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "incomplete_mesh": 42,
+      "observations": 45,
+      "accepted": 3
+    },
+    {
+      "tick": 15,
+      "packet_sha256": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "incomplete_mesh": 41,
+      "observations": 44,
+      "accepted": 3
+    },
+    {
+      "tick": 16,
+      "packet_sha256": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "incomplete_mesh": 40,
+      "observations": 44,
+      "accepted": 4
+    },
+    {
+      "tick": 17,
+      "packet_sha256": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "incomplete_mesh": 39,
+      "observations": 43,
+      "accepted": 4
+    }
+  ],
+  "summary": {
+    "full": {
+      "samples": 5308416,
+      "blocked": 122103,
+      "predicted": 122054,
+      "union": 122913,
+      "intersection": 121244,
+      "near_feet": 4267,
+      "kept_near_feet": 4169,
+      "lost": 859,
+      "added": 810,
+      "edge_errors": 1669,
+      "added_near_feet": 63,
+      "iou_pct": 98.642,
+      "blocked_area_ratio": 0.9996,
+      "near_foot_retention_pct": 97.703
+    },
+    "body": {
+      "samples": 5308416,
+      "blocked": 122103,
+      "predicted": 94084,
+      "union": 123519,
+      "intersection": 92668,
+      "near_feet": 4267,
+      "kept_near_feet": 3050,
+      "lost": 29435,
+      "added": 1416,
+      "edge_errors": 21160,
+      "added_near_feet": 141,
+      "iou_pct": 75.023,
+      "blocked_area_ratio": 0.7705,
+      "near_foot_retention_pct": 71.479
+    },
+    "composite": {
+      "samples": 5308416,
+      "blocked": 122103,
+      "predicted": 118670,
+      "union": 124747,
+      "intersection": 116026,
+      "near_feet": 4267,
+      "kept_near_feet": 3972,
+      "lost": 6077,
+      "added": 2644,
+      "edge_errors": 8264,
+      "added_near_feet": 178,
+      "iou_pct": 93.009,
+      "blocked_area_ratio": 0.9719,
+      "near_foot_retention_pct": 93.086
+    }
+  },
+  "union": {
+    "tick": 9,
+    "triangles": {
+      "full": 3217752,
+      "body": 22320,
+      "composite": 46763
+    },
+    "sole_height_mm": [
+      202.437,
+      205.786,
+      642.801,
+      622.926,
+      630.43,
+      287.915,
+      44.898,
+      55.148,
+      603.91,
+      438.929,
+      79.846,
+      71.897
+    ],
+    "border_hits": 0,
+    "edge": 26753,
+    "individual_blocked": [
+      8940,
+      6445,
+      4173,
+      8783,
+      5749,
+      6462
+    ],
+    "overlapping_rays": 826,
+    "union_mismatch": 0,
+    "scores": {
+      "full": {
+        "samples": 1048576,
+        "blocked": 39726,
+        "predicted": 39764,
+        "union": 40179,
+        "intersection": 39311,
+        "near_feet": 397,
+        "kept_near_feet": 395,
+        "lost": 415,
+        "added": 453,
+        "edge_errors": 868,
+        "added_near_feet": 3,
+        "iou_pct": 97.84,
+        "blocked_area_ratio": 1.001,
+        "near_foot_retention_pct": 99.496
+      },
+      "body": {
+        "samples": 1048576,
+        "blocked": 39726,
+        "predicted": 32389,
+        "union": 40703,
+        "intersection": 31412,
+        "near_feet": 397,
+        "kept_near_feet": 271,
+        "lost": 8314,
+        "added": 977,
+        "edge_errors": 7200,
+        "added_near_feet": 4,
+        "iou_pct": 77.174,
+        "blocked_area_ratio": 0.8153,
+        "near_foot_retention_pct": 68.262
+      },
+      "composite": {
+        "samples": 1048576,
+        "blocked": 39726,
+        "predicted": 38979,
+        "union": 40927,
+        "intersection": 37778,
+        "near_feet": 397,
+        "kept_near_feet": 381,
+        "lost": 1948,
+        "added": 1201,
+        "edge_errors": 3125,
+        "added_near_feet": 16,
+        "iou_pct": 92.306,
+        "blocked_area_ratio": 0.9812,
+        "near_foot_retention_pct": 95.97
+      }
+    }
+  },
+  "poses": [
+    {
+      "tick": 8,
+      "triangles": {
+        "full": 726156,
+        "body": 3720,
+        "composite": 6753
+      },
+      "sole_height_mm": [
+        38.585,
+        53.423
+      ],
+      "border_hits": 0,
+      "edge": 3445,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S01",
+      "recipe": {
+        "solid_triangles": 307022,
+        "invisible_triangles": 457675,
+        "unresolved_triangles": 244673,
+        "transmission_triangles": 161259,
+        "cutout_triangles": 4406,
+        "built": 249,
+        "rigid_faces": 13,
+        "rigged_faces": 3020,
+        "vertices": 3838,
+        "triangles": 6753,
+        "palette": 418,
+        "bytes_input": 285324,
+        "uv_bytes": 30704,
+        "material_owners": 249
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 9580,
+          "predicted": 9584,
+          "union": 9617,
+          "intersection": 9547,
+          "near_feet": 260,
+          "kept_near_feet": 260,
+          "lost": 33,
+          "added": 37,
+          "edge_errors": 70,
+          "added_near_feet": 0,
+          "iou_pct": 99.272,
+          "blocked_area_ratio": 1.0004,
+          "near_foot_retention_pct": 100.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 9580,
+          "predicted": 4428,
+          "union": 9583,
+          "intersection": 4425,
+          "near_feet": 260,
+          "kept_near_feet": 158,
+          "lost": 5155,
+          "added": 3,
+          "edge_errors": 1436,
+          "added_near_feet": 0,
+          "iou_pct": 46.176,
+          "blocked_area_ratio": 0.4622,
+          "near_foot_retention_pct": 60.769
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 9580,
+          "predicted": 8678,
+          "union": 9623,
+          "intersection": 8635,
+          "near_feet": 260,
+          "kept_near_feet": 260,
+          "lost": 945,
+          "added": 43,
+          "edge_errors": 797,
+          "added_near_feet": 0,
+          "iou_pct": 89.733,
+          "blocked_area_ratio": 0.9058,
+          "near_foot_retention_pct": 100.0
+        }
+      }
+    },
+    {
+      "tick": 8,
+      "triangles": {
+        "full": 239788,
+        "body": 3720,
+        "composite": 7608
+      },
+      "sole_height_mm": [
+        414.949,
+        72.434
+      ],
+      "border_hits": 0,
+      "edge": 2033,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S02",
+      "recipe": {
+        "unresolved_triangles": 93871,
+        "solid_triangles": 130441,
+        "invisible_triangles": 50719,
+        "duplicate_parts": 232,
+        "transmission_triangles": 8244,
+        "built": 300,
+        "rigged_faces": 3371,
+        "rigid_faces": 517,
+        "reused": 9,
+        "vertices": 5133,
+        "triangles": 7608,
+        "palette": 473,
+        "bytes_input": 360384,
+        "uv_bytes": 41064,
+        "material_owners": 541
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3472,
+          "predicted": 3478,
+          "union": 3494,
+          "intersection": 3456,
+          "near_feet": 72,
+          "kept_near_feet": 72,
+          "lost": 16,
+          "added": 22,
+          "edge_errors": 38,
+          "added_near_feet": 1,
+          "iou_pct": 98.912,
+          "blocked_area_ratio": 1.0017,
+          "near_foot_retention_pct": 100.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3472,
+          "predicted": 2690,
+          "union": 3519,
+          "intersection": 2643,
+          "near_feet": 72,
+          "kept_near_feet": 29,
+          "lost": 829,
+          "added": 47,
+          "edge_errors": 663,
+          "added_near_feet": 0,
+          "iou_pct": 75.107,
+          "blocked_area_ratio": 0.7748,
+          "near_foot_retention_pct": 40.278
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3472,
+          "predicted": 3370,
+          "union": 3541,
+          "intersection": 3301,
+          "near_feet": 72,
+          "kept_near_feet": 64,
+          "lost": 171,
+          "added": 69,
+          "edge_errors": 240,
+          "added_near_feet": 0,
+          "iou_pct": 93.222,
+          "blocked_area_ratio": 0.9706,
+          "near_foot_retention_pct": 88.889
+        }
+      }
+    },
+    {
+      "tick": 9,
+      "triangles": {
+        "full": 834795,
+        "body": 3720,
+        "composite": 7537
+      },
+      "sole_height_mm": [
+        33.784,
+        37.132
+      ],
+      "border_hits": 0,
+      "edge": 2142,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S03",
+      "recipe": {
+        "solid_triangles": 622865,
+        "invisible_triangles": 580588,
+        "unresolved_triangles": 186118,
+        "cutout_triangles": 5092,
+        "transmission_triangles": 13488,
+        "built": 442,
+        "rigid_faces": 1786,
+        "rigged_faces": 2031,
+        "reused": 1106,
+        "vertices": 8838,
+        "triangles": 7537,
+        "palette": 656,
+        "bytes_input": 546156,
+        "uv_bytes": 70704,
+        "material_owners": 1548
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3059,
+          "predicted": 3046,
+          "union": 3075,
+          "intersection": 3030,
+          "near_feet": 82,
+          "kept_near_feet": 79,
+          "lost": 29,
+          "added": 16,
+          "edge_errors": 45,
+          "added_near_feet": 2,
+          "iou_pct": 98.537,
+          "blocked_area_ratio": 0.9958,
+          "near_foot_retention_pct": 96.341
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3059,
+          "predicted": 2601,
+          "union": 3104,
+          "intersection": 2556,
+          "near_feet": 82,
+          "kept_near_feet": 76,
+          "lost": 503,
+          "added": 45,
+          "edge_errors": 480,
+          "added_near_feet": 21,
+          "iou_pct": 82.345,
+          "blocked_area_ratio": 0.8503,
+          "near_foot_retention_pct": 92.683
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3059,
+          "predicted": 2993,
+          "union": 3109,
+          "intersection": 2943,
+          "near_feet": 82,
+          "kept_near_feet": 77,
+          "lost": 116,
+          "added": 50,
+          "edge_errors": 166,
+          "added_near_feet": 21,
+          "iou_pct": 94.661,
+          "blocked_area_ratio": 0.9784,
+          "near_foot_retention_pct": 93.902
+        }
+      }
+    },
+    {
+      "tick": 9,
+      "triangles": {
+        "full": 475921,
+        "body": 3720,
+        "composite": 7688
+      },
+      "sole_height_mm": [
+        186.457,
+        166.583
+      ],
+      "border_hits": 0,
+      "edge": 2120,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S04",
+      "recipe": {
+        "invisible_triangles": 537566,
+        "unresolved_triangles": 164650,
+        "transmission_triangles": 63828,
+        "solid_triangles": 166871,
+        "cutout_triangles": 71776,
+        "duplicate_parts": 11,
+        "built": 284,
+        "rigged_faces": 3961,
+        "reused": 4,
+        "rigid_faces": 7,
+        "vertices": 5406,
+        "triangles": 7688,
+        "palette": 369,
+        "bytes_input": 369456,
+        "uv_bytes": 43248,
+        "material_owners": 299
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2490,
+          "predicted": 2492,
+          "union": 2508,
+          "intersection": 2474,
+          "near_feet": 80,
+          "kept_near_feet": 76,
+          "lost": 16,
+          "added": 18,
+          "edge_errors": 34,
+          "added_near_feet": 1,
+          "iou_pct": 98.644,
+          "blocked_area_ratio": 1.0008,
+          "near_foot_retention_pct": 95.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2490,
+          "predicted": 2269,
+          "union": 2565,
+          "intersection": 2194,
+          "near_feet": 80,
+          "kept_near_feet": 22,
+          "lost": 296,
+          "added": 75,
+          "edge_errors": 332,
+          "added_near_feet": 1,
+          "iou_pct": 85.536,
+          "blocked_area_ratio": 0.9112,
+          "near_foot_retention_pct": 27.5
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2490,
+          "predicted": 2498,
+          "union": 2567,
+          "intersection": 2421,
+          "near_feet": 80,
+          "kept_near_feet": 72,
+          "lost": 69,
+          "added": 77,
+          "edge_errors": 146,
+          "added_near_feet": 2,
+          "iou_pct": 94.312,
+          "blocked_area_ratio": 1.0032,
+          "near_foot_retention_pct": 90.0
+        }
+      }
+    },
+    {
+      "tick": 9,
+      "triangles": {
+        "full": 405552,
+        "body": 3720,
+        "composite": 7180
+      },
+      "sole_height_mm": [
+        414.949,
+        72.434
+      ],
+      "border_hits": 0,
+      "edge": 1960,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S02",
+      "recipe": {
+        "unresolved_triangles": 263202,
+        "solid_triangles": 135118,
+        "invisible_triangles": 54886,
+        "duplicate_parts": 281,
+        "built": 324,
+        "rigged_faces": 2945,
+        "rigid_faces": 515,
+        "reused": 32,
+        "vertices": 5031,
+        "triangles": 7180,
+        "palette": 473,
+        "bytes_input": 350352,
+        "uv_bytes": 40248,
+        "material_owners": 637
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3411,
+          "predicted": 3410,
+          "union": 3422,
+          "intersection": 3399,
+          "near_feet": 70,
+          "kept_near_feet": 69,
+          "lost": 12,
+          "added": 11,
+          "edge_errors": 23,
+          "added_near_feet": 2,
+          "iou_pct": 99.328,
+          "blocked_area_ratio": 0.9997,
+          "near_foot_retention_pct": 98.571
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3411,
+          "predicted": 2650,
+          "union": 3460,
+          "intersection": 2601,
+          "near_feet": 70,
+          "kept_near_feet": 29,
+          "lost": 810,
+          "added": 49,
+          "edge_errors": 637,
+          "added_near_feet": 0,
+          "iou_pct": 75.173,
+          "blocked_area_ratio": 0.7769,
+          "near_foot_retention_pct": 41.429
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3411,
+          "predicted": 3294,
+          "union": 3478,
+          "intersection": 3227,
+          "near_feet": 70,
+          "kept_near_feet": 61,
+          "lost": 184,
+          "added": 67,
+          "edge_errors": 251,
+          "added_near_feet": 0,
+          "iou_pct": 92.783,
+          "blocked_area_ratio": 0.9657,
+          "near_foot_retention_pct": 87.143
+        }
+      }
+    },
+    {
+      "tick": 9,
+      "triangles": {
+        "full": 768794,
+        "body": 3720,
+        "composite": 8105
+      },
+      "sole_height_mm": [
+        44.898,
+        55.148
+      ],
+      "border_hits": 0,
+      "edge": 3099,
+      "max_pose_error_m": 1.7881393432617188e-07,
+      "subject": "S05",
+      "recipe": {
+        "invisible_triangles": 292158,
+        "unresolved_triangles": 324305,
+        "solid_triangles": 436237,
+        "duplicate_parts": 1,
+        "built": 100,
+        "rigged_faces": 4041,
+        "reused": 51,
+        "rigid_faces": 344,
+        "vertices": 4439,
+        "triangles": 8105,
+        "palette": 383,
+        "bytes_input": 328716,
+        "uv_bytes": 35512,
+        "material_owners": 152
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 5878,
+          "predicted": 5874,
+          "union": 5904,
+          "intersection": 5848,
+          "near_feet": 171,
+          "kept_near_feet": 170,
+          "lost": 30,
+          "added": 26,
+          "edge_errors": 56,
+          "added_near_feet": 0,
+          "iou_pct": 99.051,
+          "blocked_area_ratio": 0.9993,
+          "near_foot_retention_pct": 99.415
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 5878,
+          "predicted": 3892,
+          "union": 5878,
+          "intersection": 3892,
+          "near_feet": 171,
+          "kept_near_feet": 88,
+          "lost": 1986,
+          "added": 0,
+          "edge_errors": 1263,
+          "added_near_feet": 0,
+          "iou_pct": 66.213,
+          "blocked_area_ratio": 0.6621,
+          "near_foot_retention_pct": 51.462
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 5878,
+          "predicted": 5768,
+          "union": 6118,
+          "intersection": 5528,
+          "near_feet": 171,
+          "kept_near_feet": 157,
+          "lost": 350,
+          "added": 240,
+          "edge_errors": 539,
+          "added_near_feet": 9,
+          "iou_pct": 90.356,
+          "blocked_area_ratio": 0.9813,
+          "near_foot_retention_pct": 91.813
+        }
+      }
+    },
+    {
+      "tick": 9,
+      "triangles": {
+        "full": 594934,
+        "body": 3720,
+        "composite": 7849
+      },
+      "sole_height_mm": [
+        150.009,
+        -14.972
+      ],
+      "border_hits": 0,
+      "edge": 1881,
+      "max_pose_error_m": 5.960464477539063e-08,
+      "subject": "S06",
+      "recipe": {
+        "invisible_triangles": 689978,
+        "unresolved_triangles": 235998,
+        "transmission_triangles": 68818,
+        "solid_triangles": 236722,
+        "cutout_triangles": 46164,
+        "built": 334,
+        "rigged_faces": 4073,
+        "rigid_faces": 56,
+        "reused": 30,
+        "vertices": 5651,
+        "triangles": 7849,
+        "palette": 500,
+        "bytes_input": 389436,
+        "uv_bytes": 45208,
+        "material_owners": 364
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2610,
+          "predicted": 2629,
+          "union": 2658,
+          "intersection": 2581,
+          "near_feet": 139,
+          "kept_near_feet": 135,
+          "lost": 29,
+          "added": 48,
+          "edge_errors": 77,
+          "added_near_feet": 4,
+          "iou_pct": 97.103,
+          "blocked_area_ratio": 1.0073,
+          "near_foot_retention_pct": 97.122
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2610,
+          "predicted": 2158,
+          "union": 2696,
+          "intersection": 2072,
+          "near_feet": 139,
+          "kept_near_feet": 128,
+          "lost": 538,
+          "added": 86,
+          "edge_errors": 591,
+          "added_near_feet": 31,
+          "iou_pct": 76.855,
+          "blocked_area_ratio": 0.8268,
+          "near_foot_retention_pct": 92.086
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2610,
+          "predicted": 2600,
+          "union": 2714,
+          "intersection": 2496,
+          "near_feet": 139,
+          "kept_near_feet": 137,
+          "lost": 114,
+          "added": 104,
+          "edge_errors": 217,
+          "added_near_feet": 32,
+          "iou_pct": 91.968,
+          "blocked_area_ratio": 0.9962,
+          "near_foot_retention_pct": 98.561
+        }
+      }
+    },
+    {
+      "tick": 9,
+      "triangles": {
+        "full": 137756,
+        "body": 3720,
+        "composite": 8404
+      },
+      "sole_height_mm": [
+        8.14,
+        0.191
+      ],
+      "border_hits": 0,
+      "edge": 2421,
+      "max_pose_error_m": 5.960464477539063e-08,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 361912,
+        "unresolved_triangles": 123158,
+        "solid_triangles": 5138,
+        "duplicate_parts": 7,
+        "transmission_triangles": 664,
+        "built": 20,
+        "rigged_faces": 4672,
+        "reused": 6,
+        "rigid_faces": 12,
+        "vertices": 3693,
+        "triangles": 8404,
+        "palette": 11,
+        "bytes_input": 278640,
+        "uv_bytes": 29544,
+        "material_owners": 33
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2776,
+          "predicted": 2776,
+          "union": 2802,
+          "intersection": 2750,
+          "near_feet": 106,
+          "kept_near_feet": 105,
+          "lost": 26,
+          "added": 26,
+          "edge_errors": 52,
+          "added_near_feet": 2,
+          "iou_pct": 98.144,
+          "blocked_area_ratio": 1.0,
+          "near_foot_retention_pct": 99.057
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2776,
+          "predicted": 2537,
+          "union": 2828,
+          "intersection": 2485,
+          "near_feet": 106,
+          "kept_near_feet": 100,
+          "lost": 291,
+          "added": 52,
+          "edge_errors": 320,
+          "added_near_feet": 3,
+          "iou_pct": 87.871,
+          "blocked_area_ratio": 0.9139,
+          "near_foot_retention_pct": 94.34
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2776,
+          "predicted": 2673,
+          "union": 2830,
+          "intersection": 2619,
+          "near_feet": 106,
+          "kept_near_feet": 100,
+          "lost": 157,
+          "added": 54,
+          "edge_errors": 211,
+          "added_near_feet": 3,
+          "iou_pct": 92.544,
+          "blocked_area_ratio": 0.9629,
+          "near_foot_retention_pct": 94.34
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "triangles": {
+        "full": 839361,
+        "body": 3720,
+        "composite": 7595
+      },
+      "sole_height_mm": [
+        62.684,
+        -15.959
+      ],
+      "border_hits": 0,
+      "edge": 2343,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S03",
+      "recipe": {
+        "solid_triangles": 626699,
+        "invisible_triangles": 581380,
+        "unresolved_triangles": 182914,
+        "cutout_triangles": 5092,
+        "transmission_triangles": 17424,
+        "reused": 1538,
+        "rigid_faces": 1840,
+        "rigged_faces": 2035,
+        "built": 10,
+        "vertices": 8956,
+        "triangles": 7595,
+        "palette": 656,
+        "bytes_input": 552516,
+        "uv_bytes": 71648,
+        "material_owners": 1548
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3085,
+          "predicted": 3080,
+          "union": 3110,
+          "intersection": 3055,
+          "near_feet": 87,
+          "kept_near_feet": 81,
+          "lost": 30,
+          "added": 25,
+          "edge_errors": 55,
+          "added_near_feet": 2,
+          "iou_pct": 98.232,
+          "blocked_area_ratio": 0.9984,
+          "near_foot_retention_pct": 93.103
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3085,
+          "predicted": 2470,
+          "union": 3162,
+          "intersection": 2393,
+          "near_feet": 87,
+          "kept_near_feet": 73,
+          "lost": 692,
+          "added": 77,
+          "edge_errors": 498,
+          "added_near_feet": 23,
+          "iou_pct": 75.68,
+          "blocked_area_ratio": 0.8006,
+          "near_foot_retention_pct": 83.908
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3085,
+          "predicted": 3058,
+          "union": 3166,
+          "intersection": 2977,
+          "near_feet": 87,
+          "kept_near_feet": 84,
+          "lost": 108,
+          "added": 81,
+          "edge_errors": 189,
+          "added_near_feet": 24,
+          "iou_pct": 94.03,
+          "blocked_area_ratio": 0.9912,
+          "near_foot_retention_pct": 96.552
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "triangles": {
+        "full": 475921,
+        "body": 3720,
+        "composite": 7688
+      },
+      "sole_height_mm": [
+        125.883,
+        145.23
+      ],
+      "border_hits": 0,
+      "edge": 1796,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S04",
+      "recipe": {
+        "invisible_triangles": 537566,
+        "unresolved_triangles": 165694,
+        "transmission_triangles": 62240,
+        "cutout_triangles": 72320,
+        "solid_triangles": 166871,
+        "duplicate_parts": 11,
+        "reused": 288,
+        "rigged_faces": 3961,
+        "rigid_faces": 7,
+        "vertices": 5406,
+        "triangles": 7688,
+        "palette": 370,
+        "bytes_input": 369504,
+        "uv_bytes": 43248,
+        "material_owners": 299
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2399,
+          "predicted": 2403,
+          "union": 2417,
+          "intersection": 2385,
+          "near_feet": 75,
+          "kept_near_feet": 75,
+          "lost": 14,
+          "added": 18,
+          "edge_errors": 32,
+          "added_near_feet": 0,
+          "iou_pct": 98.676,
+          "blocked_area_ratio": 1.0017,
+          "near_foot_retention_pct": 100.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2399,
+          "predicted": 2203,
+          "union": 2482,
+          "intersection": 2120,
+          "near_feet": 75,
+          "kept_near_feet": 60,
+          "lost": 279,
+          "added": 83,
+          "edge_errors": 315,
+          "added_near_feet": 0,
+          "iou_pct": 85.415,
+          "blocked_area_ratio": 0.9183,
+          "near_foot_retention_pct": 80.0
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2399,
+          "predicted": 2437,
+          "union": 2487,
+          "intersection": 2349,
+          "near_feet": 75,
+          "kept_near_feet": 75,
+          "lost": 50,
+          "added": 88,
+          "edge_errors": 138,
+          "added_near_feet": 0,
+          "iou_pct": 94.451,
+          "blocked_area_ratio": 1.0158,
+          "near_foot_retention_pct": 100.0
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "triangles": {
+        "full": 405552,
+        "body": 3720,
+        "composite": 7180
+      },
+      "sole_height_mm": [
+        414.949,
+        72.434
+      ],
+      "border_hits": 0,
+      "edge": 1960,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S02",
+      "recipe": {
+        "unresolved_triangles": 260858,
+        "solid_triangles": 135118,
+        "invisible_triangles": 54886,
+        "duplicate_parts": 281,
+        "transmission_triangles": 2344,
+        "reused": 356,
+        "rigged_faces": 2945,
+        "rigid_faces": 515,
+        "vertices": 5031,
+        "triangles": 7180,
+        "palette": 473,
+        "bytes_input": 350352,
+        "uv_bytes": 40248,
+        "material_owners": 637
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3411,
+          "predicted": 3410,
+          "union": 3422,
+          "intersection": 3399,
+          "near_feet": 70,
+          "kept_near_feet": 69,
+          "lost": 12,
+          "added": 11,
+          "edge_errors": 23,
+          "added_near_feet": 2,
+          "iou_pct": 99.328,
+          "blocked_area_ratio": 0.9997,
+          "near_foot_retention_pct": 98.571
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3411,
+          "predicted": 2650,
+          "union": 3460,
+          "intersection": 2601,
+          "near_feet": 70,
+          "kept_near_feet": 29,
+          "lost": 810,
+          "added": 49,
+          "edge_errors": 637,
+          "added_near_feet": 0,
+          "iou_pct": 75.173,
+          "blocked_area_ratio": 0.7769,
+          "near_foot_retention_pct": 41.429
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3411,
+          "predicted": 3294,
+          "union": 3478,
+          "intersection": 3227,
+          "near_feet": 70,
+          "kept_near_feet": 61,
+          "lost": 184,
+          "added": 67,
+          "edge_errors": 251,
+          "added_near_feet": 0,
+          "iou_pct": 92.783,
+          "blocked_area_ratio": 0.9657,
+          "near_foot_retention_pct": 87.143
+        }
+      }
+    },
+    {
+      "tick": 10,
+      "triangles": {
+        "full": 594966,
+        "body": 3720,
+        "composite": 7847
+      },
+      "sole_height_mm": [
+        142.031,
+        -16.248
+      ],
+      "border_hits": 0,
+      "edge": 1737,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S06",
+      "recipe": {
+        "invisible_triangles": 690098,
+        "unresolved_triangles": 346360,
+        "solid_triangles": 236722,
+        "transmission_triangles": 4652,
+        "reused": 358,
+        "rigged_faces": 4073,
+        "built": 6,
+        "rigid_faces": 54,
+        "vertices": 5647,
+        "triangles": 7847,
+        "palette": 500,
+        "bytes_input": 389220,
+        "uv_bytes": 45176,
+        "material_owners": 364
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2479,
+          "predicted": 2497,
+          "union": 2524,
+          "intersection": 2452,
+          "near_feet": 119,
+          "kept_near_feet": 118,
+          "lost": 27,
+          "added": 45,
+          "edge_errors": 72,
+          "added_near_feet": 3,
+          "iou_pct": 97.147,
+          "blocked_area_ratio": 1.0073,
+          "near_foot_retention_pct": 99.16
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2479,
+          "predicted": 2080,
+          "union": 2565,
+          "intersection": 1994,
+          "near_feet": 119,
+          "kept_near_feet": 115,
+          "lost": 485,
+          "added": 86,
+          "edge_errors": 526,
+          "added_near_feet": 30,
+          "iou_pct": 77.739,
+          "blocked_area_ratio": 0.839,
+          "near_foot_retention_pct": 96.639
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2479,
+          "predicted": 2480,
+          "union": 2583,
+          "intersection": 2376,
+          "near_feet": 119,
+          "kept_near_feet": 119,
+          "lost": 103,
+          "added": 104,
+          "edge_errors": 207,
+          "added_near_feet": 31,
+          "iou_pct": 91.986,
+          "blocked_area_ratio": 1.0004,
+          "near_foot_retention_pct": 100.0
+        }
+      }
+    },
+    {
+      "tick": 11,
+      "triangles": {
+        "full": 290324,
+        "body": 3720,
+        "composite": 8539
+      },
+      "sole_height_mm": [
+        321.768,
+        28.771
+      ],
+      "border_hits": 0,
+      "edge": 2562,
+      "max_pose_error_m": 1.7881393432617188e-07,
+      "subject": "S08",
+      "recipe": {
+        "unresolved_triangles": 57228,
+        "invisible_triangles": 256118,
+        "solid_triangles": 182036,
+        "transmission_triangles": 41148,
+        "cutout_triangles": 2680,
+        "duplicate_parts": 6,
+        "built": 109,
+        "rigged_faces": 4783,
+        "rigid_faces": 36,
+        "reused": 14,
+        "vertices": 4718,
+        "triangles": 8539,
+        "palette": 344,
+        "bytes_input": 345444,
+        "uv_bytes": 37744,
+        "material_owners": 129
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3757,
+          "predicted": 3764,
+          "union": 3782,
+          "intersection": 3739,
+          "near_feet": 138,
+          "kept_near_feet": 138,
+          "lost": 18,
+          "added": 25,
+          "edge_errors": 43,
+          "added_near_feet": 0,
+          "iou_pct": 98.863,
+          "blocked_area_ratio": 1.0019,
+          "near_foot_retention_pct": 100.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3757,
+          "predicted": 2942,
+          "union": 3778,
+          "intersection": 2921,
+          "near_feet": 138,
+          "kept_near_feet": 130,
+          "lost": 836,
+          "added": 21,
+          "edge_errors": 715,
+          "added_near_feet": 0,
+          "iou_pct": 77.316,
+          "blocked_area_ratio": 0.7831,
+          "near_foot_retention_pct": 94.203
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3757,
+          "predicted": 3663,
+          "union": 3806,
+          "intersection": 3614,
+          "near_feet": 138,
+          "kept_near_feet": 138,
+          "lost": 143,
+          "added": 49,
+          "edge_errors": 192,
+          "added_near_feet": 0,
+          "iou_pct": 94.955,
+          "blocked_area_ratio": 0.975,
+          "near_foot_retention_pct": 100.0
+        }
+      }
+    },
+    {
+      "tick": 11,
+      "triangles": {
+        "full": 521718,
+        "body": 3720,
+        "composite": 7979
+      },
+      "sole_height_mm": [
+        8.329,
+        17.881
+      ],
+      "border_hits": 0,
+      "edge": 2384,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082773,
+        "unresolved_triangles": 258476,
+        "solid_triangles": 224701,
+        "duplicate_parts": 98,
+        "transmission_triangles": 29745,
+        "built": 334,
+        "rigged_faces": 4203,
+        "reused": 24,
+        "rigid_faces": 56,
+        "vertices": 5928,
+        "triangles": 7979,
+        "palette": 269,
+        "bytes_input": 393204,
+        "uv_bytes": 47424,
+        "material_owners": 456
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2810,
+          "predicted": 2803,
+          "union": 2825,
+          "intersection": 2788,
+          "near_feet": 119,
+          "kept_near_feet": 118,
+          "lost": 22,
+          "added": 15,
+          "edge_errors": 37,
+          "added_near_feet": 0,
+          "iou_pct": 98.69,
+          "blocked_area_ratio": 0.9975,
+          "near_foot_retention_pct": 99.16
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2810,
+          "predicted": 2537,
+          "union": 2828,
+          "intersection": 2519,
+          "near_feet": 119,
+          "kept_near_feet": 112,
+          "lost": 291,
+          "added": 18,
+          "edge_errors": 261,
+          "added_near_feet": 5,
+          "iou_pct": 89.074,
+          "blocked_area_ratio": 0.9028,
+          "near_foot_retention_pct": 94.118
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2810,
+          "predicted": 2724,
+          "union": 2830,
+          "intersection": 2704,
+          "near_feet": 119,
+          "kept_near_feet": 118,
+          "lost": 106,
+          "added": 20,
+          "edge_errors": 126,
+          "added_near_feet": 5,
+          "iou_pct": 95.548,
+          "blocked_area_ratio": 0.9694,
+          "near_foot_retention_pct": 99.16
+        }
+      }
+    },
+    {
+      "tick": 11,
+      "triangles": {
+        "full": 726128,
+        "body": 3720,
+        "composite": 7737
+      },
+      "sole_height_mm": [
+        37.986,
+        263.79
+      ],
+      "border_hits": 0,
+      "edge": 1779,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S09",
+      "recipe": {
+        "invisible_triangles": 3494854,
+        "unresolved_triangles": 129959,
+        "solid_triangles": 492642,
+        "transmission_triangles": 94111,
+        "cutout_triangles": 2184,
+        "reused": 101,
+        "rigged_faces": 3924,
+        "built": 226,
+        "rigid_faces": 93,
+        "vertices": 5339,
+        "triangles": 7737,
+        "palette": 455,
+        "bytes_input": 370956,
+        "uv_bytes": 42712,
+        "material_owners": 327
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2615,
+          "predicted": 2594,
+          "union": 2637,
+          "intersection": 2572,
+          "near_feet": 113,
+          "kept_near_feet": 107,
+          "lost": 43,
+          "added": 22,
+          "edge_errors": 65,
+          "added_near_feet": 3,
+          "iou_pct": 97.535,
+          "blocked_area_ratio": 0.992,
+          "near_foot_retention_pct": 94.69
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2615,
+          "predicted": 2072,
+          "union": 2658,
+          "intersection": 2029,
+          "near_feet": 113,
+          "kept_near_feet": 30,
+          "lost": 586,
+          "added": 43,
+          "edge_errors": 484,
+          "added_near_feet": 0,
+          "iou_pct": 76.336,
+          "blocked_area_ratio": 0.7924,
+          "near_foot_retention_pct": 26.549
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2615,
+          "predicted": 2555,
+          "union": 2672,
+          "intersection": 2498,
+          "near_feet": 113,
+          "kept_near_feet": 92,
+          "lost": 117,
+          "added": 57,
+          "edge_errors": 174,
+          "added_near_feet": 0,
+          "iou_pct": 93.488,
+          "blocked_area_ratio": 0.9771,
+          "near_foot_retention_pct": 81.416
+        }
+      }
+    },
+    {
+      "tick": 12,
+      "triangles": {
+        "full": 306427,
+        "body": 3720,
+        "composite": 7223
+      },
+      "sole_height_mm": [
+        414.949,
+        72.434
+      ],
+      "border_hits": 0,
+      "edge": 2006,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S02",
+      "recipe": {
+        "unresolved_triangles": 164127,
+        "solid_triangles": 135068,
+        "invisible_triangles": 54886,
+        "duplicate_parts": 280,
+        "reused": 308,
+        "rigged_faces": 2986,
+        "built": 49,
+        "rigid_faces": 517,
+        "vertices": 5007,
+        "triangles": 7223,
+        "palette": 477,
+        "bytes_input": 349908,
+        "uv_bytes": 40056,
+        "material_owners": 637
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3421,
+          "predicted": 3417,
+          "union": 3432,
+          "intersection": 3406,
+          "near_feet": 71,
+          "kept_near_feet": 70,
+          "lost": 15,
+          "added": 11,
+          "edge_errors": 26,
+          "added_near_feet": 0,
+          "iou_pct": 99.242,
+          "blocked_area_ratio": 0.9988,
+          "near_foot_retention_pct": 98.592
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3421,
+          "predicted": 2606,
+          "union": 3474,
+          "intersection": 2553,
+          "near_feet": 71,
+          "kept_near_feet": 29,
+          "lost": 868,
+          "added": 53,
+          "edge_errors": 664,
+          "added_near_feet": 0,
+          "iou_pct": 73.489,
+          "blocked_area_ratio": 0.7618,
+          "near_foot_retention_pct": 40.845
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3421,
+          "predicted": 3312,
+          "union": 3490,
+          "intersection": 3243,
+          "near_feet": 71,
+          "kept_near_feet": 63,
+          "lost": 178,
+          "added": 69,
+          "edge_errors": 247,
+          "added_near_feet": 0,
+          "iou_pct": 92.923,
+          "blocked_area_ratio": 0.9681,
+          "near_foot_retention_pct": 88.732
+        }
+      }
+    },
+    {
+      "tick": 12,
+      "triangles": {
+        "full": 552122,
+        "body": 3720,
+        "composite": 8657
+      },
+      "sole_height_mm": [
+        47.694,
+        40.022
+      ],
+      "border_hits": 0,
+      "edge": 3193,
+      "max_pose_error_m": 2.384185791015625e-07,
+      "subject": "S05",
+      "recipe": {
+        "invisible_triangles": 291076,
+        "unresolved_triangles": 130662,
+        "solid_triangles": 378936,
+        "transmission_triangles": 34272,
+        "duplicate_parts": 1,
+        "built": 63,
+        "rigged_faces": 4601,
+        "reused": 78,
+        "rigid_faces": 336,
+        "vertices": 4801,
+        "triangles": 8657,
+        "palette": 384,
+        "bytes_input": 352764,
+        "uv_bytes": 38408,
+        "material_owners": 142
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 5987,
+          "predicted": 5977,
+          "union": 6015,
+          "intersection": 5949,
+          "near_feet": 97,
+          "kept_near_feet": 89,
+          "lost": 38,
+          "added": 28,
+          "edge_errors": 66,
+          "added_near_feet": 0,
+          "iou_pct": 98.903,
+          "blocked_area_ratio": 0.9983,
+          "near_foot_retention_pct": 91.753
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 5987,
+          "predicted": 3857,
+          "union": 5987,
+          "intersection": 3857,
+          "near_feet": 97,
+          "kept_near_feet": 53,
+          "lost": 2130,
+          "added": 0,
+          "edge_errors": 1268,
+          "added_near_feet": 0,
+          "iou_pct": 64.423,
+          "blocked_area_ratio": 0.6442,
+          "near_foot_retention_pct": 54.639
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 5987,
+          "predicted": 5838,
+          "union": 6197,
+          "intersection": 5628,
+          "near_feet": 97,
+          "kept_near_feet": 79,
+          "lost": 359,
+          "added": 210,
+          "edge_errors": 481,
+          "added_near_feet": 9,
+          "iou_pct": 90.818,
+          "blocked_area_ratio": 0.9751,
+          "near_foot_retention_pct": 81.443
+        }
+      }
+    },
+    {
+      "tick": 12,
+      "triangles": {
+        "full": 369084,
+        "body": 3720,
+        "composite": 8563
+      },
+      "sole_height_mm": [
+        38.484,
+        34.631
+      ],
+      "border_hits": 0,
+      "edge": 1961,
+      "max_pose_error_m": 4.76837158203125e-07,
+      "subject": "S10",
+      "recipe": {
+        "invisible_triangles": 735211,
+        "unresolved_triangles": 88599,
+        "solid_triangles": 241728,
+        "transmission_triangles": 31525,
+        "duplicate_parts": 18,
+        "built": 108,
+        "rigged_faces": 4735,
+        "rigid_faces": 108,
+        "reused": 56,
+        "vertices": 4767,
+        "triangles": 8563,
+        "palette": 351,
+        "bytes_input": 348420,
+        "uv_bytes": 38136,
+        "material_owners": 182
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2784,
+          "predicted": 2790,
+          "union": 2808,
+          "intersection": 2766,
+          "near_feet": 207,
+          "kept_near_feet": 206,
+          "lost": 18,
+          "added": 24,
+          "edge_errors": 42,
+          "added_near_feet": 1,
+          "iou_pct": 98.504,
+          "blocked_area_ratio": 1.0022,
+          "near_foot_retention_pct": 99.517
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2784,
+          "predicted": 2151,
+          "union": 2790,
+          "intersection": 2145,
+          "near_feet": 207,
+          "kept_near_feet": 183,
+          "lost": 639,
+          "added": 6,
+          "edge_errors": 504,
+          "added_near_feet": 0,
+          "iou_pct": 76.882,
+          "blocked_area_ratio": 0.7726,
+          "near_foot_retention_pct": 88.406
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2784,
+          "predicted": 2784,
+          "union": 2885,
+          "intersection": 2683,
+          "near_feet": 207,
+          "kept_near_feet": 199,
+          "lost": 101,
+          "added": 101,
+          "edge_errors": 184,
+          "added_near_feet": 1,
+          "iou_pct": 92.998,
+          "blocked_area_ratio": 1.0,
+          "near_foot_retention_pct": 96.135
+        }
+      }
+    },
+    {
+      "tick": 12,
+      "triangles": {
+        "full": 497695,
+        "body": 3720,
+        "composite": 7980
+      },
+      "sole_height_mm": [
+        13.618,
+        39.836
+      ],
+      "border_hits": 0,
+      "edge": 2235,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082773,
+        "unresolved_triangles": 258400,
+        "solid_triangles": 200622,
+        "duplicate_parts": 98,
+        "transmission_triangles": 29877,
+        "reused": 353,
+        "rigged_faces": 4203,
+        "built": 5,
+        "rigid_faces": 57,
+        "vertices": 5928,
+        "triangles": 7980,
+        "palette": 270,
+        "bytes_input": 393264,
+        "uv_bytes": 47424,
+        "material_owners": 456
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2556,
+          "predicted": 2562,
+          "union": 2580,
+          "intersection": 2538,
+          "near_feet": 119,
+          "kept_near_feet": 114,
+          "lost": 18,
+          "added": 24,
+          "edge_errors": 42,
+          "added_near_feet": 4,
+          "iou_pct": 98.372,
+          "blocked_area_ratio": 1.0023,
+          "near_foot_retention_pct": 95.798
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2556,
+          "predicted": 2322,
+          "union": 2581,
+          "intersection": 2297,
+          "near_feet": 119,
+          "kept_near_feet": 101,
+          "lost": 259,
+          "added": 25,
+          "edge_errors": 281,
+          "added_near_feet": 1,
+          "iou_pct": 88.997,
+          "blocked_area_ratio": 0.9085,
+          "near_foot_retention_pct": 84.874
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2556,
+          "predicted": 2488,
+          "union": 2590,
+          "intersection": 2454,
+          "near_feet": 119,
+          "kept_near_feet": 110,
+          "lost": 102,
+          "added": 34,
+          "edge_errors": 136,
+          "added_near_feet": 4,
+          "iou_pct": 94.749,
+          "blocked_area_ratio": 0.9734,
+          "near_foot_retention_pct": 92.437
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "triangles": {
+        "full": 290144,
+        "body": 3720,
+        "composite": 8539
+      },
+      "sole_height_mm": [
+        62.728,
+        60.923
+      ],
+      "border_hits": 0,
+      "edge": 2246,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S08",
+      "recipe": {
+        "unresolved_triangles": 62608,
+        "invisible_triangles": 246402,
+        "solid_triangles": 182036,
+        "cutout_triangles": 2680,
+        "transmission_triangles": 35588,
+        "duplicate_parts": 6,
+        "reused": 104,
+        "rigged_faces": 4783,
+        "built": 19,
+        "rigid_faces": 36,
+        "vertices": 4718,
+        "triangles": 8539,
+        "palette": 344,
+        "bytes_input": 345444,
+        "uv_bytes": 37744,
+        "material_owners": 129
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3551,
+          "predicted": 3551,
+          "union": 3571,
+          "intersection": 3531,
+          "near_feet": 194,
+          "kept_near_feet": 192,
+          "lost": 20,
+          "added": 20,
+          "edge_errors": 40,
+          "added_near_feet": 2,
+          "iou_pct": 98.88,
+          "blocked_area_ratio": 1.0,
+          "near_foot_retention_pct": 98.969
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3551,
+          "predicted": 2890,
+          "union": 3583,
+          "intersection": 2858,
+          "near_feet": 194,
+          "kept_near_feet": 132,
+          "lost": 693,
+          "added": 32,
+          "edge_errors": 614,
+          "added_near_feet": 0,
+          "iou_pct": 79.766,
+          "blocked_area_ratio": 0.8139,
+          "near_foot_retention_pct": 68.041
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3551,
+          "predicted": 3518,
+          "union": 3599,
+          "intersection": 3470,
+          "near_feet": 194,
+          "kept_near_feet": 190,
+          "lost": 81,
+          "added": 48,
+          "edge_errors": 129,
+          "added_near_feet": 0,
+          "iou_pct": 96.416,
+          "blocked_area_ratio": 0.9907,
+          "near_foot_retention_pct": 97.938
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "triangles": {
+        "full": 521774,
+        "body": 3720,
+        "composite": 7979
+      },
+      "sole_height_mm": [
+        56.79,
+        13.536
+      ],
+      "border_hits": 0,
+      "edge": 2054,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082773,
+        "unresolved_triangles": 257804,
+        "transmission_triangles": 30473,
+        "solid_triangles": 224701,
+        "duplicate_parts": 98,
+        "reused": 358,
+        "rigged_faces": 4203,
+        "rigid_faces": 56,
+        "vertices": 5928,
+        "triangles": 7979,
+        "palette": 270,
+        "bytes_input": 393252,
+        "uv_bytes": 47424,
+        "material_owners": 456
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2471,
+          "predicted": 2461,
+          "union": 2482,
+          "intersection": 2450,
+          "near_feet": 144,
+          "kept_near_feet": 142,
+          "lost": 21,
+          "added": 11,
+          "edge_errors": 32,
+          "added_near_feet": 3,
+          "iou_pct": 98.711,
+          "blocked_area_ratio": 0.996,
+          "near_foot_retention_pct": 98.611
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2471,
+          "predicted": 2215,
+          "union": 2501,
+          "intersection": 2185,
+          "near_feet": 144,
+          "kept_near_feet": 138,
+          "lost": 286,
+          "added": 30,
+          "edge_errors": 277,
+          "added_near_feet": 5,
+          "iou_pct": 87.365,
+          "blocked_area_ratio": 0.8964,
+          "near_foot_retention_pct": 95.833
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2471,
+          "predicted": 2402,
+          "union": 2505,
+          "intersection": 2368,
+          "near_feet": 144,
+          "kept_near_feet": 140,
+          "lost": 103,
+          "added": 34,
+          "edge_errors": 137,
+          "added_near_feet": 5,
+          "iou_pct": 94.531,
+          "blocked_area_ratio": 0.9721,
+          "near_foot_retention_pct": 97.222
+        }
+      }
+    },
+    {
+      "tick": 13,
+      "triangles": {
+        "full": 689149,
+        "body": 3720,
+        "composite": 7739
+      },
+      "sole_height_mm": [
+        37.986,
+        263.79
+      ],
+      "border_hits": 0,
+      "edge": 1880,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S09",
+      "recipe": {
+        "invisible_triangles": 3493229,
+        "cutout_triangles": 1800,
+        "solid_triangles": 460070,
+        "unresolved_triangles": 165973,
+        "transmission_triangles": 54074,
+        "reused": 295,
+        "rigged_faces": 3924,
+        "built": 28,
+        "rigid_faces": 95,
+        "vertices": 5342,
+        "triangles": 7739,
+        "palette": 455,
+        "bytes_input": 371124,
+        "uv_bytes": 42736,
+        "material_owners": 323
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2727,
+          "predicted": 2706,
+          "union": 2753,
+          "intersection": 2680,
+          "near_feet": 129,
+          "kept_near_feet": 118,
+          "lost": 47,
+          "added": 26,
+          "edge_errors": 73,
+          "added_near_feet": 9,
+          "iou_pct": 97.348,
+          "blocked_area_ratio": 0.9923,
+          "near_foot_retention_pct": 91.473
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2727,
+          "predicted": 2179,
+          "union": 2780,
+          "intersection": 2126,
+          "near_feet": 129,
+          "kept_near_feet": 36,
+          "lost": 601,
+          "added": 53,
+          "edge_errors": 499,
+          "added_near_feet": 0,
+          "iou_pct": 76.475,
+          "blocked_area_ratio": 0.799,
+          "near_foot_retention_pct": 27.907
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2727,
+          "predicted": 2677,
+          "union": 2799,
+          "intersection": 2605,
+          "near_feet": 129,
+          "kept_near_feet": 104,
+          "lost": 122,
+          "added": 72,
+          "edge_errors": 194,
+          "added_near_feet": 1,
+          "iou_pct": 93.069,
+          "blocked_area_ratio": 0.9817,
+          "near_foot_retention_pct": 80.62
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "triangles": {
+        "full": 653237,
+        "body": 3720,
+        "composite": 7674
+      },
+      "sole_height_mm": [
+        152.491,
+        153.706
+      ],
+      "border_hits": 0,
+      "edge": 1903,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S04",
+      "recipe": {
+        "invisible_triangles": 537770,
+        "unresolved_triangles": 177874,
+        "solid_triangles": 344187,
+        "cutout_triangles": 71776,
+        "duplicate_parts": 11,
+        "transmission_triangles": 50604,
+        "reused": 270,
+        "rigged_faces": 3943,
+        "built": 22,
+        "rigid_faces": 11,
+        "vertices": 5398,
+        "triangles": 7674,
+        "palette": 369,
+        "bytes_input": 368904,
+        "uv_bytes": 43184,
+        "material_owners": 303
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2450,
+          "predicted": 2459,
+          "union": 2477,
+          "intersection": 2432,
+          "near_feet": 81,
+          "kept_near_feet": 80,
+          "lost": 18,
+          "added": 27,
+          "edge_errors": 45,
+          "added_near_feet": 0,
+          "iou_pct": 98.183,
+          "blocked_area_ratio": 1.0037,
+          "near_foot_retention_pct": 98.765
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2450,
+          "predicted": 2269,
+          "union": 2535,
+          "intersection": 2184,
+          "near_feet": 81,
+          "kept_near_feet": 56,
+          "lost": 266,
+          "added": 85,
+          "edge_errors": 324,
+          "added_near_feet": 1,
+          "iou_pct": 86.154,
+          "blocked_area_ratio": 0.9261,
+          "near_foot_retention_pct": 69.136
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2450,
+          "predicted": 2484,
+          "union": 2542,
+          "intersection": 2392,
+          "near_feet": 81,
+          "kept_near_feet": 73,
+          "lost": 58,
+          "added": 92,
+          "edge_errors": 150,
+          "added_near_feet": 1,
+          "iou_pct": 94.099,
+          "blocked_area_ratio": 1.0139,
+          "near_foot_retention_pct": 90.123
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "triangles": {
+        "full": 416158,
+        "body": 3720,
+        "composite": 8558
+      },
+      "sole_height_mm": [
+        262.843,
+        29.895
+      ],
+      "border_hits": 0,
+      "edge": 2387,
+      "max_pose_error_m": 1.7881393432617188e-07,
+      "subject": "S11",
+      "recipe": {
+        "invisible_triangles": 612745,
+        "unresolved_triangles": 94271,
+        "solid_triangles": 314655,
+        "duplicate_parts": 2,
+        "built": 87,
+        "rigged_faces": 4515,
+        "reused": 16,
+        "rigid_faces": 323,
+        "vertices": 4834,
+        "triangles": 8558,
+        "palette": 302,
+        "bytes_input": 349224,
+        "uv_bytes": 38672,
+        "material_owners": 105
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3802,
+          "predicted": 3804,
+          "union": 3825,
+          "intersection": 3781,
+          "near_feet": 150,
+          "kept_near_feet": 149,
+          "lost": 21,
+          "added": 23,
+          "edge_errors": 44,
+          "added_near_feet": 0,
+          "iou_pct": 98.85,
+          "blocked_area_ratio": 1.0005,
+          "near_foot_retention_pct": 99.333
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3802,
+          "predicted": 2921,
+          "union": 3820,
+          "intersection": 2903,
+          "near_feet": 150,
+          "kept_near_feet": 133,
+          "lost": 899,
+          "added": 18,
+          "edge_errors": 802,
+          "added_near_feet": 0,
+          "iou_pct": 75.995,
+          "blocked_area_ratio": 0.7683,
+          "near_foot_retention_pct": 88.667
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3802,
+          "predicted": 3687,
+          "union": 3832,
+          "intersection": 3657,
+          "near_feet": 150,
+          "kept_near_feet": 144,
+          "lost": 145,
+          "added": 30,
+          "edge_errors": 175,
+          "added_near_feet": 0,
+          "iou_pct": 95.433,
+          "blocked_area_ratio": 0.9698,
+          "near_foot_retention_pct": 96.0
+        }
+      }
+    },
+    {
+      "tick": 14,
+      "triangles": {
+        "full": 521774,
+        "body": 3720,
+        "composite": 7979
+      },
+      "sole_height_mm": [
+        4.752,
+        57.953
+      ],
+      "border_hits": 0,
+      "edge": 1918,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082773,
+        "unresolved_triangles": 258400,
+        "solid_triangles": 224701,
+        "duplicate_parts": 98,
+        "transmission_triangles": 29877,
+        "reused": 358,
+        "rigged_faces": 4203,
+        "rigid_faces": 56,
+        "vertices": 5928,
+        "triangles": 7979,
+        "palette": 268,
+        "bytes_input": 393156,
+        "uv_bytes": 47424,
+        "material_owners": 456
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2280,
+          "predicted": 2280,
+          "union": 2300,
+          "intersection": 2260,
+          "near_feet": 115,
+          "kept_near_feet": 113,
+          "lost": 20,
+          "added": 20,
+          "edge_errors": 40,
+          "added_near_feet": 4,
+          "iou_pct": 98.261,
+          "blocked_area_ratio": 1.0,
+          "near_foot_retention_pct": 98.261
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2280,
+          "predicted": 2072,
+          "union": 2314,
+          "intersection": 2038,
+          "near_feet": 115,
+          "kept_near_feet": 106,
+          "lost": 242,
+          "added": 34,
+          "edge_errors": 275,
+          "added_near_feet": 5,
+          "iou_pct": 88.073,
+          "blocked_area_ratio": 0.9088,
+          "near_foot_retention_pct": 92.174
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2280,
+          "predicted": 2245,
+          "union": 2316,
+          "intersection": 2209,
+          "near_feet": 115,
+          "kept_near_feet": 106,
+          "lost": 71,
+          "added": 36,
+          "edge_errors": 107,
+          "added_near_feet": 5,
+          "iou_pct": 95.38,
+          "blocked_area_ratio": 0.9846,
+          "near_foot_retention_pct": 92.174
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "triangles": {
+        "full": 306549,
+        "body": 3720,
+        "composite": 7215
+      },
+      "sole_height_mm": [
+        414.949,
+        72.434
+      ],
+      "border_hits": 0,
+      "edge": 2073,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S02",
+      "recipe": {
+        "unresolved_triangles": 164199,
+        "solid_triangles": 135118,
+        "invisible_triangles": 54886,
+        "duplicate_parts": 281,
+        "reused": 346,
+        "rigged_faces": 2945,
+        "built": 10,
+        "rigid_faces": 550,
+        "vertices": 5038,
+        "triangles": 7215,
+        "palette": 473,
+        "bytes_input": 351108,
+        "uv_bytes": 40304,
+        "material_owners": 637
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3529,
+          "predicted": 3521,
+          "union": 3547,
+          "intersection": 3503,
+          "near_feet": 71,
+          "kept_near_feet": 69,
+          "lost": 26,
+          "added": 18,
+          "edge_errors": 44,
+          "added_near_feet": 1,
+          "iou_pct": 98.76,
+          "blocked_area_ratio": 0.9977,
+          "near_foot_retention_pct": 97.183
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3529,
+          "predicted": 2696,
+          "union": 3580,
+          "intersection": 2645,
+          "near_feet": 71,
+          "kept_near_feet": 28,
+          "lost": 884,
+          "added": 51,
+          "edge_errors": 715,
+          "added_near_feet": 0,
+          "iou_pct": 73.883,
+          "blocked_area_ratio": 0.764,
+          "near_foot_retention_pct": 39.437
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3529,
+          "predicted": 3369,
+          "union": 3594,
+          "intersection": 3304,
+          "near_feet": 71,
+          "kept_near_feet": 59,
+          "lost": 225,
+          "added": 65,
+          "edge_errors": 290,
+          "added_near_feet": 0,
+          "iou_pct": 91.931,
+          "blocked_area_ratio": 0.9547,
+          "near_foot_retention_pct": 83.099
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "triangles": {
+        "full": 560665,
+        "body": 3720,
+        "composite": 8685
+      },
+      "sole_height_mm": [
+        50.736,
+        40.145
+      ],
+      "border_hits": 0,
+      "edge": 3245,
+      "max_pose_error_m": 1.7881393432617188e-07,
+      "subject": "S05",
+      "recipe": {
+        "invisible_triangles": 291076,
+        "unresolved_triangles": 165503,
+        "solid_triangles": 385022,
+        "transmission_triangles": 1888,
+        "duplicate_parts": 1,
+        "reused": 117,
+        "rigged_faces": 4601,
+        "built": 26,
+        "rigid_faces": 364,
+        "vertices": 4736,
+        "triangles": 8685,
+        "palette": 384,
+        "bytes_input": 349980,
+        "uv_bytes": 37888,
+        "material_owners": 144
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 5839,
+          "predicted": 5847,
+          "union": 5882,
+          "intersection": 5804,
+          "near_feet": 91,
+          "kept_near_feet": 89,
+          "lost": 35,
+          "added": 43,
+          "edge_errors": 78,
+          "added_near_feet": 1,
+          "iou_pct": 98.674,
+          "blocked_area_ratio": 1.0014,
+          "near_foot_retention_pct": 97.802
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 5839,
+          "predicted": 3752,
+          "union": 5840,
+          "intersection": 3751,
+          "near_feet": 91,
+          "kept_near_feet": 52,
+          "lost": 2088,
+          "added": 1,
+          "edge_errors": 1270,
+          "added_near_feet": 0,
+          "iou_pct": 64.229,
+          "blocked_area_ratio": 0.6426,
+          "near_foot_retention_pct": 57.143
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 5839,
+          "predicted": 5690,
+          "union": 6041,
+          "intersection": 5488,
+          "near_feet": 91,
+          "kept_near_feet": 78,
+          "lost": 351,
+          "added": 202,
+          "edge_errors": 474,
+          "added_near_feet": 6,
+          "iou_pct": 90.846,
+          "blocked_area_ratio": 0.9745,
+          "near_foot_retention_pct": 85.714
+        }
+      }
+    },
+    {
+      "tick": 15,
+      "triangles": {
+        "full": 520777,
+        "body": 3720,
+        "composite": 7977
+      },
+      "sole_height_mm": [
+        13.65,
+        42.138
+      ],
+      "border_hits": 0,
+      "edge": 2166,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082557,
+        "unresolved_triangles": 258472,
+        "transmission_triangles": 29749,
+        "solid_triangles": 223760,
+        "duplicate_parts": 98,
+        "reused": 353,
+        "rigged_faces": 4203,
+        "rigid_faces": 54,
+        "built": 4,
+        "vertices": 5922,
+        "triangles": 7977,
+        "palette": 269,
+        "bytes_input": 392892,
+        "uv_bytes": 47376,
+        "material_owners": 455
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2510,
+          "predicted": 2500,
+          "union": 2529,
+          "intersection": 2481,
+          "near_feet": 124,
+          "kept_near_feet": 118,
+          "lost": 29,
+          "added": 19,
+          "edge_errors": 48,
+          "added_near_feet": 2,
+          "iou_pct": 98.102,
+          "blocked_area_ratio": 0.996,
+          "near_foot_retention_pct": 95.161
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2510,
+          "predicted": 2285,
+          "union": 2536,
+          "intersection": 2259,
+          "near_feet": 124,
+          "kept_near_feet": 98,
+          "lost": 251,
+          "added": 26,
+          "edge_errors": 274,
+          "added_near_feet": 1,
+          "iou_pct": 89.077,
+          "blocked_area_ratio": 0.9104,
+          "near_foot_retention_pct": 79.032
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2510,
+          "predicted": 2440,
+          "union": 2548,
+          "intersection": 2402,
+          "near_feet": 124,
+          "kept_near_feet": 109,
+          "lost": 108,
+          "added": 38,
+          "edge_errors": 146,
+          "added_near_feet": 2,
+          "iou_pct": 94.27,
+          "blocked_area_ratio": 0.9721,
+          "near_foot_retention_pct": 87.903
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "triangles": {
+        "full": 290144,
+        "body": 3720,
+        "composite": 8539
+      },
+      "sole_height_mm": [
+        321.768,
+        28.771
+      ],
+      "border_hits": 0,
+      "edge": 2514,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S08",
+      "recipe": {
+        "unresolved_triangles": 63704,
+        "invisible_triangles": 255776,
+        "solid_triangles": 182036,
+        "transmission_triangles": 34492,
+        "cutout_triangles": 2680,
+        "duplicate_parts": 6,
+        "reused": 123,
+        "rigged_faces": 4783,
+        "rigid_faces": 36,
+        "vertices": 4718,
+        "triangles": 8539,
+        "palette": 344,
+        "bytes_input": 345444,
+        "uv_bytes": 37744,
+        "material_owners": 129
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3732,
+          "predicted": 3736,
+          "union": 3756,
+          "intersection": 3712,
+          "near_feet": 138,
+          "kept_near_feet": 138,
+          "lost": 20,
+          "added": 24,
+          "edge_errors": 44,
+          "added_near_feet": 0,
+          "iou_pct": 98.829,
+          "blocked_area_ratio": 1.0011,
+          "near_foot_retention_pct": 100.0
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3732,
+          "predicted": 2905,
+          "union": 3754,
+          "intersection": 2883,
+          "near_feet": 138,
+          "kept_near_feet": 130,
+          "lost": 849,
+          "added": 22,
+          "edge_errors": 730,
+          "added_near_feet": 0,
+          "iou_pct": 76.798,
+          "blocked_area_ratio": 0.7784,
+          "near_foot_retention_pct": 94.203
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3732,
+          "predicted": 3630,
+          "union": 3779,
+          "intersection": 3583,
+          "near_feet": 138,
+          "kept_near_feet": 138,
+          "lost": 149,
+          "added": 47,
+          "edge_errors": 196,
+          "added_near_feet": 0,
+          "iou_pct": 94.813,
+          "blocked_area_ratio": 0.9727,
+          "near_foot_retention_pct": 100.0
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "triangles": {
+        "full": 521774,
+        "body": 3720,
+        "composite": 7979
+      },
+      "sole_height_mm": [
+        58.855,
+        11.974
+      ],
+      "border_hits": 0,
+      "edge": 1901,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082773,
+        "unresolved_triangles": 256216,
+        "transmission_triangles": 32061,
+        "solid_triangles": 224701,
+        "duplicate_parts": 98,
+        "reused": 358,
+        "rigged_faces": 4203,
+        "rigid_faces": 56,
+        "vertices": 5928,
+        "triangles": 7979,
+        "palette": 269,
+        "bytes_input": 393204,
+        "uv_bytes": 47424,
+        "material_owners": 456
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2556,
+          "predicted": 2556,
+          "union": 2578,
+          "intersection": 2534,
+          "near_feet": 103,
+          "kept_near_feet": 99,
+          "lost": 22,
+          "added": 22,
+          "edge_errors": 44,
+          "added_near_feet": 0,
+          "iou_pct": 98.293,
+          "blocked_area_ratio": 1.0,
+          "near_foot_retention_pct": 96.117
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2556,
+          "predicted": 2347,
+          "union": 2602,
+          "intersection": 2301,
+          "near_feet": 103,
+          "kept_near_feet": 99,
+          "lost": 255,
+          "added": 46,
+          "edge_errors": 247,
+          "added_near_feet": 9,
+          "iou_pct": 88.432,
+          "blocked_area_ratio": 0.9182,
+          "near_foot_retention_pct": 96.117
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2556,
+          "predicted": 2519,
+          "union": 2608,
+          "intersection": 2467,
+          "near_feet": 103,
+          "kept_near_feet": 99,
+          "lost": 89,
+          "added": 52,
+          "edge_errors": 141,
+          "added_near_feet": 9,
+          "iou_pct": 94.594,
+          "blocked_area_ratio": 0.9855,
+          "near_foot_retention_pct": 96.117
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "triangles": {
+        "full": 271356,
+        "body": 3720,
+        "composite": 8157
+      },
+      "sole_height_mm": [
+        371.065,
+        10.37
+      ],
+      "border_hits": 0,
+      "edge": 1985,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S12",
+      "recipe": {
+        "invisible_triangles": 148572,
+        "solid_triangles": 173490,
+        "unresolved_triangles": 85138,
+        "transmission_triangles": 3932,
+        "reused": 23,
+        "rigged_faces": 3562,
+        "rigid_faces": 875,
+        "built": 80,
+        "vertices": 4654,
+        "triangles": 8157,
+        "palette": 283,
+        "bytes_input": 334860,
+        "uv_bytes": 37232,
+        "material_owners": 103
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3086,
+          "predicted": 3075,
+          "union": 3094,
+          "intersection": 3067,
+          "near_feet": 71,
+          "kept_near_feet": 70,
+          "lost": 19,
+          "added": 8,
+          "edge_errors": 27,
+          "added_near_feet": 0,
+          "iou_pct": 99.127,
+          "blocked_area_ratio": 0.9964,
+          "near_foot_retention_pct": 98.592
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3086,
+          "predicted": 2432,
+          "union": 3118,
+          "intersection": 2400,
+          "near_feet": 71,
+          "kept_near_feet": 41,
+          "lost": 686,
+          "added": 32,
+          "edge_errors": 620,
+          "added_near_feet": 0,
+          "iou_pct": 76.972,
+          "blocked_area_ratio": 0.7881,
+          "near_foot_retention_pct": 57.746
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3086,
+          "predicted": 2951,
+          "union": 3119,
+          "intersection": 2918,
+          "near_feet": 71,
+          "kept_near_feet": 62,
+          "lost": 168,
+          "added": 33,
+          "edge_errors": 196,
+          "added_near_feet": 0,
+          "iou_pct": 93.556,
+          "blocked_area_ratio": 0.9563,
+          "near_foot_retention_pct": 87.324
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "triangles": {
+        "full": 704611,
+        "body": 3720,
+        "composite": 7739
+      },
+      "sole_height_mm": [
+        37.986,
+        263.79
+      ],
+      "border_hits": 0,
+      "edge": 1755,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S09",
+      "recipe": {
+        "invisible_triangles": 3495239,
+        "unresolved_triangles": 147627,
+        "solid_triangles": 473214,
+        "transmission_triangles": 76538,
+        "reused": 323,
+        "rigged_faces": 3924,
+        "rigid_faces": 95,
+        "vertices": 5342,
+        "triangles": 7739,
+        "palette": 455,
+        "bytes_input": 371124,
+        "uv_bytes": 42736,
+        "material_owners": 323
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2542,
+          "predicted": 2530,
+          "union": 2572,
+          "intersection": 2500,
+          "near_feet": 128,
+          "kept_near_feet": 115,
+          "lost": 42,
+          "added": 30,
+          "edge_errors": 72,
+          "added_near_feet": 7,
+          "iou_pct": 97.201,
+          "blocked_area_ratio": 0.9953,
+          "near_foot_retention_pct": 89.844
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2542,
+          "predicted": 1980,
+          "union": 2581,
+          "intersection": 1941,
+          "near_feet": 128,
+          "kept_near_feet": 34,
+          "lost": 601,
+          "added": 39,
+          "edge_errors": 482,
+          "added_near_feet": 0,
+          "iou_pct": 75.203,
+          "blocked_area_ratio": 0.7789,
+          "near_foot_retention_pct": 26.562
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2542,
+          "predicted": 2483,
+          "union": 2599,
+          "intersection": 2426,
+          "near_feet": 128,
+          "kept_near_feet": 99,
+          "lost": 116,
+          "added": 57,
+          "edge_errors": 173,
+          "added_near_feet": 1,
+          "iou_pct": 93.344,
+          "blocked_area_ratio": 0.9768,
+          "near_foot_retention_pct": 77.344
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "triangles": {
+        "full": 306427,
+        "body": 3720,
+        "composite": 7223
+      },
+      "sole_height_mm": [
+        414.949,
+        72.434
+      ],
+      "border_hits": 0,
+      "edge": 1984,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S02",
+      "recipe": {
+        "unresolved_triangles": 141006,
+        "cutout_triangles": 14877,
+        "solid_triangles": 135068,
+        "invisible_triangles": 54886,
+        "duplicate_parts": 280,
+        "transmission_triangles": 8244,
+        "reused": 357,
+        "rigged_faces": 2986,
+        "rigid_faces": 517,
+        "vertices": 5007,
+        "triangles": 7223,
+        "palette": 477,
+        "bytes_input": 349908,
+        "uv_bytes": 40056,
+        "material_owners": 637
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3414,
+          "predicted": 3414,
+          "union": 3425,
+          "intersection": 3403,
+          "near_feet": 71,
+          "kept_near_feet": 70,
+          "lost": 11,
+          "added": 11,
+          "edge_errors": 22,
+          "added_near_feet": 0,
+          "iou_pct": 99.358,
+          "blocked_area_ratio": 1.0,
+          "near_foot_retention_pct": 98.592
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3414,
+          "predicted": 2598,
+          "union": 3468,
+          "intersection": 2544,
+          "near_feet": 71,
+          "kept_near_feet": 29,
+          "lost": 870,
+          "added": 54,
+          "edge_errors": 668,
+          "added_near_feet": 0,
+          "iou_pct": 73.356,
+          "blocked_area_ratio": 0.761,
+          "near_foot_retention_pct": 40.845
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3414,
+          "predicted": 3304,
+          "union": 3486,
+          "intersection": 3232,
+          "near_feet": 71,
+          "kept_near_feet": 63,
+          "lost": 182,
+          "added": 72,
+          "edge_errors": 254,
+          "added_near_feet": 0,
+          "iou_pct": 92.714,
+          "blocked_area_ratio": 0.9678,
+          "near_foot_retention_pct": 88.732
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "triangles": {
+        "full": 369012,
+        "body": 3720,
+        "composite": 8563
+      },
+      "sole_height_mm": [
+        38.484,
+        34.631
+      ],
+      "border_hits": 0,
+      "edge": 1969,
+      "max_pose_error_m": 4.76837158203125e-07,
+      "subject": "S10",
+      "recipe": {
+        "invisible_triangles": 734466,
+        "unresolved_triangles": 108579,
+        "solid_triangles": 241728,
+        "transmission_triangles": 11473,
+        "duplicate_parts": 18,
+        "built": 23,
+        "rigged_faces": 4735,
+        "reused": 141,
+        "rigid_faces": 108,
+        "vertices": 4767,
+        "triangles": 8563,
+        "palette": 351,
+        "bytes_input": 348420,
+        "uv_bytes": 38136,
+        "material_owners": 182
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 2777,
+          "predicted": 2773,
+          "union": 2798,
+          "intersection": 2752,
+          "near_feet": 207,
+          "kept_near_feet": 205,
+          "lost": 25,
+          "added": 21,
+          "edge_errors": 46,
+          "added_near_feet": 2,
+          "iou_pct": 98.356,
+          "blocked_area_ratio": 0.9986,
+          "near_foot_retention_pct": 99.034
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 2777,
+          "predicted": 2138,
+          "union": 2784,
+          "intersection": 2131,
+          "near_feet": 207,
+          "kept_near_feet": 182,
+          "lost": 646,
+          "added": 7,
+          "edge_errors": 511,
+          "added_near_feet": 0,
+          "iou_pct": 76.545,
+          "blocked_area_ratio": 0.7699,
+          "near_foot_retention_pct": 87.923
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 2777,
+          "predicted": 2768,
+          "union": 2878,
+          "intersection": 2667,
+          "near_feet": 207,
+          "kept_near_feet": 199,
+          "lost": 110,
+          "added": 101,
+          "edge_errors": 194,
+          "added_near_feet": 1,
+          "iou_pct": 92.669,
+          "blocked_area_ratio": 0.9968,
+          "near_foot_retention_pct": 96.135
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "triangles": {
+        "full": 497639,
+        "body": 3720,
+        "composite": 7980
+      },
+      "sole_height_mm": [
+        12.65,
+        1.779
+      ],
+      "border_hits": 0,
+      "edge": 2736,
+      "max_pose_error_m": 1.1920928955078125e-07,
+      "subject": "S07",
+      "recipe": {
+        "invisible_triangles": 1082773,
+        "cutout_triangles": 60158,
+        "unresolved_triangles": 138160,
+        "solid_triangles": 200622,
+        "transmission_triangles": 89903,
+        "duplicate_parts": 98,
+        "reused": 358,
+        "rigged_faces": 4203,
+        "rigid_faces": 57,
+        "vertices": 5928,
+        "triangles": 7980,
+        "palette": 269,
+        "bytes_input": 393216,
+        "uv_bytes": 47424,
+        "material_owners": 456
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3136,
+          "predicted": 3139,
+          "union": 3162,
+          "intersection": 3113,
+          "near_feet": 181,
+          "kept_near_feet": 178,
+          "lost": 23,
+          "added": 26,
+          "edge_errors": 49,
+          "added_near_feet": 5,
+          "iou_pct": 98.45,
+          "blocked_area_ratio": 1.001,
+          "near_foot_retention_pct": 98.343
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3136,
+          "predicted": 2768,
+          "union": 3169,
+          "intersection": 2735,
+          "near_feet": 181,
+          "kept_near_feet": 169,
+          "lost": 401,
+          "added": 33,
+          "edge_errors": 393,
+          "added_near_feet": 5,
+          "iou_pct": 86.305,
+          "blocked_area_ratio": 0.8827,
+          "near_foot_retention_pct": 93.37
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3136,
+          "predicted": 2999,
+          "union": 3179,
+          "intersection": 2956,
+          "near_feet": 181,
+          "kept_near_feet": 173,
+          "lost": 180,
+          "added": 43,
+          "edge_errors": 223,
+          "added_near_feet": 6,
+          "iou_pct": 92.985,
+          "blocked_area_ratio": 0.9563,
+          "near_foot_retention_pct": 95.58
+        }
+      }
+    },
+    {
+      "tick": 17,
+      "triangles": {
+        "full": 329335,
+        "body": 3720,
+        "composite": 8157
+      },
+      "sole_height_mm": [
+        371.065,
+        10.37
+      ],
+      "border_hits": 0,
+      "edge": 1923,
+      "max_pose_error_m": 1.7881393432617188e-07,
+      "subject": "S12",
+      "recipe": {
+        "invisible_triangles": 148572,
+        "solid_triangles": 231469,
+        "unresolved_triangles": 86726,
+        "transmission_triangles": 2344,
+        "reused": 79,
+        "rigged_faces": 3562,
+        "rigid_faces": 875,
+        "built": 24,
+        "vertices": 4658,
+        "triangles": 8157,
+        "palette": 283,
+        "bytes_input": 335052,
+        "uv_bytes": 37264,
+        "material_owners": 103
+      },
+      "scores": {
+        "full": {
+          "samples": 147456,
+          "blocked": 3121,
+          "predicted": 3116,
+          "union": 3130,
+          "intersection": 3107,
+          "near_feet": 74,
+          "kept_near_feet": 73,
+          "lost": 14,
+          "added": 9,
+          "edge_errors": 23,
+          "added_near_feet": 0,
+          "iou_pct": 99.265,
+          "blocked_area_ratio": 0.9984,
+          "near_foot_retention_pct": 98.649
+        },
+        "body": {
+          "samples": 147456,
+          "blocked": 3121,
+          "predicted": 2522,
+          "union": 3156,
+          "intersection": 2487,
+          "near_feet": 74,
+          "kept_near_feet": 42,
+          "lost": 634,
+          "added": 35,
+          "edge_errors": 584,
+          "added_near_feet": 0,
+          "iou_pct": 78.802,
+          "blocked_area_ratio": 0.8081,
+          "near_foot_retention_pct": 56.757
+        },
+        "composite": {
+          "samples": 147456,
+          "blocked": 3121,
+          "predicted": 2997,
+          "union": 3159,
+          "intersection": 2959,
+          "near_feet": 74,
+          "kept_near_feet": 70,
+          "lost": 162,
+          "added": 38,
+          "edge_errors": 193,
+          "added_near_feet": 0,
+          "iou_pct": 93.669,
+          "blocked_area_ratio": 0.9603,
+          "near_foot_retention_pct": 94.595
+        }
+      }
+    }
+  ],
+  "scope": [
+    "All complete known non-control avatar records with both rigged and rigid attachments in v3 world packets.",
+    "Opaque two-sided nonzero-base-alpha geometry. No textures, transmission, viewer path or performance estimate.",
+    "Original posed positions and a fixed synthetic point light per subject. Each 6 m square lies 1 mm below the outfit.",
+    "Centre rays use original geometry. The individual composite uses one Slang vertex pass. All raster results use four reads and gentle onset.",
+    "Foot retention uses true shadow samples within 10 cm in XY of either proxy sole. A null result means no such samples.",
+    "Tick 9 uses preposed vertices and measured relative placement on a shared 16 m square. The lamp was offset to exercise overlap. Excluded from individual totals.",
+    "All receiver grids use 64 pixels per metre. Contact sheets display the first pose per subject and all poses separately."
+  ]
+}
