@@ -18,9 +18,9 @@ BUILD = REPO/'build-vc180-m1'
 SOURCE = BUILD/'newview/RelWithDebInfo'
 STAGE = BUILD/'newview/M5/RelWithDebInfo'
 RESIDENT = SOURCE/'vulkanstorm-resident.exe'
-EXE = STAGE/'vulkanstorm-m5.exe'
+EXE = STAGE/'vulkanstorm-m5-arena.exe'
 TMP = REPO/'.fixture-tmp/m01'
-REPORTS = TMP/'m5-reports'
+REPORTS = TMP/'m5-arena-reports'
 PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
 
@@ -54,6 +54,10 @@ def verify_shaders(root, pin):
 
 
 def verify_resident():
+    original = STAGE/'vulkanstorm-m5.exe'
+    if original.exists():
+        old = json.loads((PIN.parent/'m5-viewer.json').read_bytes())
+        require(digest(original) == old['binary_sha256'], 'original M5 changed')
     pin = json.loads(PIN.read_bytes())
     require(digest(RESIDENT) == pin['binary_sha256'], 'resident executable changed')
     verify_shaders(SOURCE, pin)
@@ -366,7 +370,7 @@ def report():
                 'unexpected surface retirement or live scene')
         checks['resize'].append(dict(seconds=current.get('settle_seconds', 3), counters=counters,
             surfaces=current['surface_generations'], frames=compare_frames(current, baseline)))
-    save(HERE.parent/'evidence/m5-viewer.json', checks)
+    save(HERE.parent/'evidence/m5-arena.json', checks)
 
 
 def main():

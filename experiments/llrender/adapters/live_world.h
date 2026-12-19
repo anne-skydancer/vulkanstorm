@@ -16,7 +16,11 @@ using scene::Vec3;
 using scene::Vec4;
 using scene::none;
 using Matrix=std::array<float,16>;
-struct Buffer { Index vertices, indices, attributes, indexBytes=2; };
+struct Buffer
+{
+    Index vertices, indices, attributes, indexBytes=2;
+    bool rigidMirror{}; // Validated LLFace position and U16 CPU layout.
+};
 struct Texture
 {
     std::uint64_t digest{};
@@ -51,8 +55,14 @@ struct Draw
     Index pass{}, buffer=none, model=none, actor=none, pose=none;
     Index low{}, high{};
     world::Range range{}, indexedTextures{};
-    bool rigged{}, attached{}, control{};
+    bool rigged{}, attached{}, control{}, staticWorld{};
     Material material;
+
+    bool staticOpaque() const
+    {
+        return staticWorld && !rigged && !attached && !control && actor==none &&
+               pose==none && model!=none && !material.mask;
+    }
 };
 enum class Path { cluster, pointBox, pointScreen, spotBox, spotScreen };
 struct Light
@@ -72,9 +82,17 @@ struct Packet
     Index cookie;
 };
 
+// Borrowed only while the producer still owns the main-view draw maps.
+struct Mirror
+{
+    std::span<const std::byte> positions;
+    std::span<const std::uint16_t> elements;
+};
+
 struct Canary
 {
     static constexpr Index maxVertices=4096, maxIndices=12288;
+    static constexpr Index vertexBudget=32768, indexBudget=98304, drawBudget=64;
     Index draw=none;
     std::vector<Vec4> positions;
     std::vector<Index> indices;
@@ -85,7 +103,7 @@ struct Canary
                  std::span<const std::uint16_t> elements)
     {
         static_assert(sizeof(Vec4)==16);
-        if (draw!=none || id==none || d.rigged || d.material.mask || d.high<d.low ||
+        if (draw!=none || id==none || !d.staticOpaque() || d.high<d.low ||
             d.high-d.low>=maxVertices || !d.range.count || d.range.count%3 ||
             d.range.count>maxIndices || d.high>=bytes.size()/sizeof(Vec4) ||
             std::uint64_t(d.range.first)+d.range.count>elements.size()) return false;
@@ -125,7 +143,8 @@ struct Inputs
     world::Stream solid;
     scene::List pending;
     std::vector<Packet> packets;
-    Canary canary;
+    std::vector<Canary> geometry;
+    Index staticEligible{}, staticBuffers{}, staticSwitches{};
 
     // Reject invalid ranges before grouping. In particular a missing
     // palette never silently selects an unskinned program.
@@ -161,6 +180,47 @@ struct Inputs
                           textureSlots.begin()+b.indexedTextures.first);
     }
 
+    // Eligibility concerns the full static list before extraction budgets.
+    // Mirror contents (including index values) are read only for the sample.
+    bool staticSource(const Draw& d) const
+    {
+        return d.staticOpaque() && d.buffer<buffers.size() &&
+               buffers[d.buffer].indexBytes==2 && buffers[d.buffer].rigidMirror;
+    }
+
+    // Prefer one range per source. Then fill from later ranges, restoring
+    // draw order before publication. Charge a malformed attempt against
+    // the same budgets so bad input cannot cause an unbounded mirror scan.
+    void captureGeometry(std::span<const Mirror> mirrors)
+    {
+        scene::require(geometry.empty() && mirrors.size()==buffers.size());
+        std::vector<Index> first(buffers.size(),none);
+        Index remaining=Canary::drawBudget, vertices=Canary::vertexBudget, indices=Canary::indexBudget;
+        for (unsigned fill=0;fill<2;++fill)
+        {
+            for (Index i=0;i<draws.size() && remaining && vertices && indices;++i)
+            {
+                const auto& d=draws[i];
+                if (!staticSource(d)) continue;
+                auto& representative=first[d.buffer];
+                if (fill ? i<=representative : representative!=none) continue;
+                if (!ready(d) || d.high-d.low>=Canary::maxVertices ||
+                    d.range.count>Canary::maxIndices || d.high-d.low>=vertices ||
+                    d.range.count>indices) continue;
+
+                --remaining;
+                vertices-=d.high-d.low+1;
+                indices-=d.range.count;
+                const auto& source=mirrors[d.buffer];
+                Canary mesh;
+                if (!mesh.capture(i,d,source.positions,source.elements)) continue;
+                if (!fill) representative=i;
+                geometry.push_back(std::move(mesh));
+            }
+        }
+        std::sort(geometry.begin(),geometry.end(),[](const auto& a,const auto& b){ return a.draw<b.draw; });
+    }
+
     // Consume in render-map order. A state change (including an animated
     // texture matrix or an indexed texture slot) ends the current run.
     // The local handles only identify groups. There is no GL submission.
@@ -168,6 +228,8 @@ struct Inputs
     {
         scene::require(solid.draws.empty() && pending.empty() && packets.empty());
         const Draw* previous=nullptr;
+        std::vector<bool> seen(buffers.size());
+        Index lastStatic=none;
         std::uint64_t state=0;
         for (Index i=0;i<draws.size();++i)
         {
@@ -177,6 +239,15 @@ struct Inputs
                 pending.push_back(i);
                 previous=nullptr;
                 continue;
+            }
+            if (staticSource(d))
+            {
+                ++staticEligible;
+                staticBuffers+=!seen[d.buffer];
+                seen[d.buffer]=true;
+                // Changes in the filtered sequence, never GL bind counts.
+                staticSwitches+=lastStatic!=none && lastStatic!=d.buffer;
+                lastStatic=d.buffer;
             }
             if (!previous || !sameState(*previous,d)) ++state;
             const std::uint64_t buffer=1ull+d.buffer;

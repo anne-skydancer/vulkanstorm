@@ -7,9 +7,11 @@
 #include "../llfetchedgltfmaterial.h"
 #include "../llspatialpartition.h"
 #include "../llviewerdisplay.h"
+#include "../llviewerregion.h"
 #include "../llviewertexture.h"
 #include "../llvoavatar.h"
 #include "../llvovolume.h"
+#include "../llworld.h"
 #include "../pipeline.h"
 #include "llimagegl.h"
 #include "llmaterial.h"
@@ -50,6 +52,8 @@ struct Capture
     live::Inputs data;
     WorldStats stats;
     bool captureRange{};
+    Index regionMatrices{};
+    std::vector<live::Mirror> mirrors;
     // Transient lookup keys. None crosses the immutable publication boundary.
     std::unordered_map<const LLVertexBuffer*,Index> buffers;
     std::unordered_map<const LLMatrix4*,Index> matrices, attachments;
@@ -67,7 +71,25 @@ struct Capture
         {
             const auto count = vb->getNumIndices(), bytes = vb->getIndicesSize();
             const auto stride = count && bytes%count==0 ? bytes/count : 0u;
-            data.buffers.push_back({vb->getNumVerts(),count,vb->getTypeMask(),stride});
+            // LLFace uses a CPU mirror with 16-byte positions and U16 indices.
+            // Direct glTF primitives upload U32 indices and can bypass it.
+            const auto vertices = vb->getNumVerts();
+            const bool readable = count && vertices && bytes==std::size_t(count)*sizeof(U16) &&
+                vb->hasDataType(LLVertexBuffer::TYPE_VERTEX) && !vb->hasDataType(LLVertexBuffer::TYPE_JOINT) &&
+                !vb->hasDataType(LLVertexBuffer::TYPE_WEIGHT) && !vb->hasDataType(LLVertexBuffer::TYPE_WEIGHT4) &&
+                vb->getOffset(LLVertexBuffer::TYPE_VERTEX)+sizeof(live::Vec4)*vertices<=vb->getSize() &&
+                vb->getMappedData() && vb->getMappedIndices();
+            data.buffers.push_back({vertices,count,vb->getTypeMask(),stride,readable});
+            if (captureRange)
+            {
+                auto& mirror = mirrors.emplace_back();
+                if (readable)
+                {
+                    const auto* start = vb->getMappedData()+vb->getOffset(LLVertexBuffer::TYPE_VERTEX);
+                    mirror.positions = {reinterpret_cast<const std::byte*>(start),sizeof(live::Vec4)*vertices};
+                    mirror.elements = {reinterpret_cast<const U16*>(vb->getMappedIndices()),count};
+                }
+            }
         }
         return it->second;
     }
@@ -207,6 +229,7 @@ struct Capture
             d.actor = i->second;
             d.attached = true;
         }
+        d.staticWorld = d.model<regionMatrices && !rigged && !d.attached && !src.mAvatar && !src.mSkinInfo;
         material(d,src);
         ++stats.draws;
         stats.indices += d.range.count;
@@ -214,21 +237,6 @@ struct Capture
         stats.pbr += d.material.family==Family::pbr;
         stats.rigged += rigged;
         stats.attachments += d.attached;
-
-        // Only one complete rigid LLFace draw leaves the CPU mirrors. Direct
-        // uploads for glTF primitives can bypass those mirrors. Reject their
-        // U32 index layout and any joint/skin or inconsistent byte ranges.
-        if (captureRange && data.canary.draw==none && !mask && !rigged && vb && !src.mAvatar && !src.mSkinInfo &&
-            data.ready(d) && vb->getIndicesSize()==std::size_t(vb->getNumIndices())*sizeof(U16) &&
-            vb->hasDataType(LLVertexBuffer::TYPE_VERTEX) && !vb->hasDataType(LLVertexBuffer::TYPE_JOINT) &&
-            vb->getOffset(LLVertexBuffer::TYPE_VERTEX)+sizeof(live::Vec4)*vb->getNumVerts()<=vb->getSize() &&
-            vb->getMappedData() && vb->getMappedIndices())
-        {
-            const auto* bytes = vb->getMappedData()+vb->getOffset(LLVertexBuffer::TYPE_VERTEX);
-            data.canary.capture(index(data.draws.size()-1),d,
-                {reinterpret_cast<const std::byte*>(bytes),sizeof(live::Vec4)*vb->getNumVerts()},
-                {reinterpret_cast<const U16*>(vb->getMappedIndices()),vb->getNumIndices()});
-        }
     }
 
     void geometry(std::uint64_t display,LLCullResult& result)
@@ -240,6 +248,13 @@ struct Capture
         const auto view = get_current_modelview(), projection = get_current_projection();
         std::copy_n(glm::value_ptr(view),16,data.view.begin());
         std::copy_n(glm::value_ptr(projection),16,data.projection.begin());
+        // registerFace uses region matrix pointers for inactive world
+        // geometry only. Intern them first so the prefix is an identity
+        // test. An active transform with equal values never qualifies.
+        if (const auto* world=LLWorld::getInstance())
+            for (const auto* region:world->getRegionList())
+                if (region) matrix(&region->mRenderMatrix);
+        regionMatrices = index(data.matrices.size());
         // Rigid linksets normally share their visible root's world matrix.
         // Animated children with their own matrix remain unclassified.
         for (auto i=result.beginVisibleBridge();i!=result.endVisibleBridge();++i)
@@ -269,6 +284,11 @@ struct Capture
                 for (auto i=result.beginRenderMap(pass);i!=end;++i)
                     if (*i) draw(**i,pass,mask,pass!=base);
             }
+        }
+        if (captureRange)
+        {
+            data.captureGeometry(mirrors);
+            mirrors.clear();
         }
     }
 

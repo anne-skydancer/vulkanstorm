@@ -2,6 +2,8 @@
 
 # 30 · M5 viewer presentation and scene submission
 
+This chapter records the first M5 build at `0afb349f1b6`. The current runner follows the latest candidate in the [design index](README.md).
+
 [Design index](README.md) · [Cutover ledger](23-cutover.md) · [Signed-out results](evidence/m5-viewer.json)
 
 The Windows test executable is `build-vc180-m1/newview/M5/RelWithDebInfo/vulkanstorm-m5.exe`. Run it directly. The accepted Monarch’s build remains at `build-vc180-m1/newview/RelWithDebInfo/vulkanstorm-resident.exe`. Keep their names and separate runtime directories. This experiment selects its behavior from its filename before creating the window. It needs no launcher, environment switch or change to Preferences.

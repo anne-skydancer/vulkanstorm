@@ -1,0 +1,66 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "series": {
+    "A": {
+      "samples": 12,
+      "static_shadow_candidates": 1178,
+      "limited_meshes": 57911,
+      "parts": 57727,
+      "world_parts": 27808,
+      "expanded_bytes": 4297577520,
+      "world_bytes": 2499236928,
+      "body_parts": 156,
+      "body_bytes": 9679828,
+      "worn_parts": 29763,
+      "worn_bytes": 1788660764,
+      "unique_streams_per_sample_sum": 23017,
+      "unique_bytes_per_sample_sum": 1965805904,
+      "first_seen_bytes": 572538156,
+      "geometry_groups": 82,
+      "geometry_parts": 620,
+      "geometry_and_recorded_material_groups": 82,
+      "geometry_and_recorded_material_parts": 620,
+      "continued_meshes": 9537,
+      "unchanged_geometry": 9018,
+      "unchanged_geometry_changed_pose": 4677,
+      "rigid_candidates": 725
+    },
+    "B": {
+      "samples": 12,
+      "static_shadow_candidates": 115,
+      "limited_meshes": 126167,
+      "parts": 111972,
+      "worn_parts": 98632,
+      "expanded_bytes": 4953295316,
+      "worn_bytes": 4335277668,
+      "world_parts": 12667,
+      "world_bytes": 571523012,
+      "rigid_candidates": 3712,
+      "unique_streams_per_sample_sum": 47911,
+      "unique_bytes_per_sample_sum": 3537980328,
+      "first_seen_bytes": 1077822288,
+      "geometry_groups": 383,
+      "geometry_parts": 3254,
+      "geometry_and_recorded_material_groups": 461,
+      "geometry_and_recorded_material_parts": 2658,
+      "continued_meshes": 11177,
+      "unchanged_geometry": 8893,
+      "unchanged_geometry_changed_pose": 7603,
+      "body_parts": 673,
+      "body_bytes": 46494636
+    }
+  },
+  "method": [
+    "Sum admitted non-controller part occurrences across sparse world samples. Body takes precedence over worn. World is the remainder, including moving objects.",
+    "Group vertex and index bytes by SHA-256 including both element counts. First seen assumes unlimited residency. Bytes exclude poses, textures and metadata.",
+    "Compare consecutive issue-free, nonempty meshes by object generation. Geometry includes face partition and palette size. Pose changes include transforms, joints and palettes.",
+    "Static shadow candidates use the conservative shadow history. This does not classify all static geometry. Limited meshes count capacity exclusions.",
+    "Rigid candidates are enabled, unhidden, outside the HUD, without issues, uncertainty, skeleton parent, attachment, rigging, avatar or controller flags. Require one matrix, opaque alpha policy and a captured base image when a texture is specified.",
+    "Each repeated group within one sample requires distinct objects and distinct matrices. The stricter grouping also matches the whole recorded mesh material and face ordinal."
+  ],
+  "limits": [
+    "Samples include off-camera objects and loading effects. Geometry admission is capped.",
+    "M1GM sorts by object slot. Draw adjacency cannot be recovered. Full shader, texture, buffer and pipeline bindings are absent. Matching groups do not prove legal instancing.",
+    "No viewer draw counts, buffer switches, upload traffic, timings or FPS are measured here."
+  ]
+}

@@ -25,11 +25,20 @@ void payload()
     std::array<std::uint16_t,6> elements{0,1,1,4,2,3};
     const auto bytes=std::as_bytes(std::span(vertices));
     Canary c;
+    d.model=0;
+    require(!c.capture(0,d,bytes,elements));
+    d.staticWorld=true;
     require(!c.capture(0,d,bytes.first(79),elements));
     require(!c.capture(0,d,bytes,std::span(elements).first(5)));
     d.rigged=true;
     require(!c.capture(0,d,bytes,elements));
     d.rigged=false;
+    d.attached=true;
+    require(!c.capture(0,d,bytes,elements));
+    d.attached=false;
+    d.actor=3;
+    require(!c.capture(0,d,bytes,elements));
+    d.actor=none;
     d.material.mask=true;
     require(!c.capture(0,d,bytes,elements));
     d.material.mask=false;
@@ -59,6 +68,105 @@ void payload()
     require(!bounded.capture(0,d,large,indices));
     d.range.count-=3;
     require(bounded.capture(0,d,large,indices));
+}
+
+void staticRanges()
+{
+    Inputs in;
+    in.buffers={{5,6,1,2,true},{5,6,1,2,true},{5,6,1,4,false},{5,6,1,2,false}};
+    in.matrices.resize(2); // equal by value, only the first belongs to a region
+    Draw a=triangle();
+    a.model=0;
+    a.staticWorld=true;
+    auto b=a;
+    b.buffer=1;
+    b.material.family=render::scene::Family::pbr;
+    auto active=a;
+    active.model=1;
+    active.staticWorld=false;
+    auto worn=a;
+    worn.attached=true;
+    auto mask=a;
+    mask.material.mask=true;
+    auto gltf=a;
+    gltf.buffer=2;
+    auto unreadable=a;
+    unreadable.buffer=3;
+    auto bad=a;
+    bad.high=5;
+    in.draws={active,a,a,worn,mask,b,gltf,b,unreadable,a,bad};
+    in.compile();
+    require(in.staticEligible==5 && in.staticBuffers==2 && in.staticSwitches==2);
+    require(in.geometry.empty() && in.pending==render::scene::List{10} && in.solid.draws.size()==10);
+
+    std::array<Vec4,5> first{},second{};
+    first[2][0]=42;
+    second[2][0]=-3;
+    std::array<std::uint16_t,6> elements{0,1,1,4,2,3};
+    const std::array<Mirror,4> sources{{{std::as_bytes(std::span(first)),elements},
+                                       {std::as_bytes(std::span(second)),elements},{},{}}};
+    in.captureGeometry(sources);
+    require(in.geometry.size()==5);
+    constexpr Index expected[]{1,2,5,7,9};
+    for (unsigned i=0;i<in.geometry.size();++i)
+    {
+        const auto& range=in.geometry[i];
+        require(range.draw==expected[i] && range.indices==std::vector<Index>{2,0,1});
+        require(range.positions[0][0]==(in.draws[expected[i]].buffer ? -3.f : 42.f));
+    }
+
+    // Same buffer identities, counts and addresses. Publish fresh geometry
+    // after edits and keep the already published display unchanged.
+    first[2][0]=18;
+    elements[5]=2;
+    auto edited=in;
+    edited.geometry.clear();
+    edited.captureGeometry(sources);
+    require(edited.geometry.front().positions[0][0]==18 && edited.geometry.front().indices[2]==0);
+    require(in.geometry.front().positions[0][0]==42 && in.geometry.front().indices[2]==1);
+
+    // A long run from one source must leave room for a different source.
+    Inputs longRun;
+    longRun.buffers=in.buffers;
+    longRun.matrices=in.matrices;
+    longRun.draws.assign(Canary::drawBudget+10,a);
+    longRun.draws.push_back(b);
+    longRun.captureGeometry(sources);
+    longRun.compile();
+    require(longRun.staticEligible==longRun.draws.size() && longRun.staticBuffers==2 &&
+            longRun.staticSwitches==1 && longRun.geometry.size()==Canary::drawBudget);
+    require(longRun.geometry.back().draw==Canary::drawBudget+10);
+    for (Index i=0;i<Canary::drawBudget-1;++i) require(longRun.geometry[i].draw==i);
+}
+
+void capacity()
+{
+    std::vector<std::byte> bytes(sizeof(Vec4)*Canary::maxVertices);
+    std::vector<std::uint16_t> elements(Canary::maxIndices);
+    const std::array<Mirror,1> source{{{bytes,elements}}};
+    for (bool largeVertexRange:{true,false})
+    {
+        Inputs in;
+        in.buffers={{Canary::maxVertices,Canary::maxIndices,1,2,true}};
+        in.matrices.resize(1);
+        auto d=triangle();
+        d.staticWorld=true;
+        d.model=d.low=d.range.first=0;
+        d.high=largeVertexRange ? Canary::maxVertices-1 : 2;
+        d.range.count=largeVertexRange ? 3 : Canary::maxIndices;
+        in.draws.assign(20,d);
+        in.captureGeometry(source);
+        in.compile();
+        require(in.staticEligible==20 && in.geometry.size()==8);
+        Index vertices=0,indices=0;
+        for (const auto& range:in.geometry)
+        {
+            vertices+=Index(range.positions.size());
+            indices+=Index(range.indices.size());
+        }
+        require(vertices<=Canary::vertexBudget && indices<=Canary::indexBudget);
+        require(largeVertexRange ? vertices==Canary::vertexBudget : indices==Canary::indexBudget);
+    }
 }
 
 void draws()
@@ -144,7 +252,9 @@ void lights()
 int main()
 {
     payload();
+    staticRanges();
+    capacity();
     draws();
     lights();
-    std::cout << "Live world payload, ranges, pose readiness, material batches, projector layouts and lamp packets passed\n";
+    std::cout << "Live static ranges, sampling budgets, edits, pose readiness, material batches and lamp packets passed\n";
 }

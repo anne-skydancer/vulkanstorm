@@ -7,51 +7,53 @@ inline constexpr char project[] = R"GLSL(#version 460
 invariant gl_Position;
 layout(row_major) uniform;
 layout(row_major) buffer;
+struct Transform_0
+{
+    vec4 c0_0;
+    vec4 c1_0;
+    vec4 c2_0;
+    vec4 c3_0;
+};
+
+struct State_0
+{
+    Transform_0 model_0;
+    Transform_0 view_0;
+    Transform_0 projection_0;
+    vec4 tint_0;
+    uvec4 keys_0;
+};
+
+layout(std430, binding = 0) readonly buffer StructuredBuffer_State_t_0 {
+    State_0 _data[];
+} states_0;
+mat4x4 columns_0(Transform_0 t_0)
+{
+    return mat4x4(t_0.c0_0, t_0.c1_0, t_0.c2_0, t_0.c3_0);
+}
+
 layout(location = 0)
 in vec4 v_position_0;
 
-layout(location = 1)
-in vec4 v_model0_0;
-
-layout(location = 2)
-in vec4 v_model1_0;
-
-layout(location = 3)
-in vec4 v_model2_0;
-
-layout(location = 4)
-in vec4 v_model3_0;
-
-layout(location = 5)
-in vec4 v_view0_0;
-
-layout(location = 6)
-in vec4 v_view1_0;
-
-layout(location = 7)
-in vec4 v_view2_0;
-
-layout(location = 8)
-in vec4 v_view3_0;
-
-layout(location = 9)
-in vec4 v_proj0_0;
-
-layout(location = 10)
-in vec4 v_proj1_0;
-
-layout(location = 11)
-in vec4 v_proj2_0;
-
-layout(location = 12)
-in vec4 v_proj3_0;
+flat layout(location = 0)
+out vec4 tint_1;
 
 void main()
 {
-    precise vec4 world_0 = (((mat4x4(v_model0_0, v_model1_0, v_model2_0, v_model3_0)) * (v_position_0)));
-    precise vec4 eye_0 = (((mat4x4(v_view0_0, v_view1_0, v_view2_0, v_view3_0)) * (world_0)));
-    precise vec4 clip_0 = (((mat4x4(v_proj0_0, v_proj1_0, v_proj2_0, v_proj3_0)) * (eye_0)));
+    precise vec4 world_0 = (((columns_0(states_0._data[uint(uint(gl_BaseInstance))].model_0)) * (v_position_0)));
+    precise vec4 eye_0 = (((columns_0(states_0._data[uint(uint(gl_BaseInstance))].view_0)) * (world_0)));
+    precise vec4 clip_0 = (((columns_0(states_0._data[uint(uint(gl_BaseInstance))].projection_0)) * (eye_0)));
+    vec4 _S1;
+    if((states_0._data[uint(uint(gl_BaseInstance))].keys_0.z) == 4294967295U)
+    {
+        _S1 = vec4(1.0, 0.0, 1.0, 1.0);
+    }
+    else
+    {
+        _S1 = states_0._data[uint(uint(gl_BaseInstance))].tint_0;
+    }
     gl_Position = clip_0;
+    tint_1 = _S1;
     return;
 }
 )GLSL";
@@ -61,9 +63,12 @@ layout(row_major) buffer;
 layout(location = 0)
 out vec4 entryPointParam_coverage_0;
 
+flat layout(location = 0)
+in vec4 tint_0;
+
 void main()
 {
-    entryPointParam_coverage_0 = vec4(1.0, 1.0, 1.0, 1.0);
+    entryPointParam_coverage_0 = tint_0;
     return;
 }
 )GLSL";

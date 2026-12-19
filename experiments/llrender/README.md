@@ -2,6 +2,8 @@
 
 # Vulkanstorm renderer redesign
 
+The [M5 static arena](31-static-arena.md) adds a private, multi-buffer geometry pass and reports reuse on the viewer device. The staged executable is **`vulkanstorm-m5-arena.exe`**. True instancing remains deferred.
+
 The [first M5 viewer](30-viewer-device.md) runs directly as **`vulkanstorm-m5.exe`** in a separate runtime. It presents through the GL 4.6 device and connects the live render lists to the new scene and alpha planners. Existing passes still produce the visible world. The [signed-out checks](evidence/m5-viewer.json) cover startup, resize, both shadow modes and shutdown. World submission still needs a signed-in run.
 
 The [transparency workload study](29-alpha-work.md) tests six full wearer poses and dense layers. It skips whole draws only with a current proof of zero contribution. The offline matte case benefits and reflective glass stays intact. The approved viewer remains unchanged.

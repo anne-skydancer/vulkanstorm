@@ -54,14 +54,29 @@ struct BorrowedWindow final : render::gl46::Api
 struct Display
 {
     BorrowedWindow window;
-    render::gl46::Device device{window,1024ull*1024*1024,256*1024,true};
+    render::gl46::Device device{window,1024ull*1024*1024,1024*1024,true};
     render::gl46::WindowSurface surface{device,
         reinterpret_cast<PFNGLBLITNAMEDFRAMEBUFFERPROC>(window.lookup("glBlitNamedFramebuffer")),BorrowedWindow::lookup};
     render::gl46::GeometryCheck geometry{device, BorrowedWindow::lookup};
     std::uint64_t id{}, swaps{}, changes{}, worlds{}, missing{}, withAlpha{};
-    std::uint64_t ranges{}, covered{};
+    std::uint64_t batches{}, ranges{}, covered{}, meshBytes{}, hits{}, shared{}, compacted{};
     int width{}, height{};
     std::shared_ptr<const WorldFrame> scene;
+
+    void record(const render::gl46::GeometryCheck::Result& sample)
+    {
+        ++batches;
+        covered+=sample.samples>0;
+        ranges+=sample.ranges;
+        meshBytes+=sample.meshBytes;
+        hits+=sample.hits;
+        shared+=sample.shared;
+        compacted+=sample.compacted;
+        LL_INFOS("Window") << "M5 raster display=" << sample.display << " indices=" << sample.indices
+            << " samples=" << sample.samples << " ranges=" << sample.ranges << " sources=" << sample.sources
+            << " retained=" << sample.hits << " shared=" << sample.shared << " mesh_bytes=" << sample.meshBytes
+            << " compacted=" << sample.compacted << LL_ENDL;
+    }
 };
 
 thread_local bool enabled=false;
@@ -80,11 +95,12 @@ void checkBoundary()
 }
 }
 
-void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5.exe"; }
+void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-arena.exe"; }
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
-bool needsGeometry() noexcept { return owner && (!owner->ranges || owner->worlds%300==0); }
+// Pair adjacent samples to distinguish steady reuse from cold admission.
+bool needsGeometry() noexcept { return owner && owner->worlds%300<2; }
 
 void open()
 {
@@ -143,7 +159,7 @@ void submitWorld()
     ++d.worlds;
     const auto* alpha=m5_alpha::latest();
     if (alpha && alpha->view.display==d.id) ++d.withAlpha;
-    if (d.worlds==1 || d.worlds%300==0)
+    if ((d.worlds-1)%300<2)
     {
         const auto& s=d.scene->stats;
         LL_INFOS("Window") << "M5 world display=" << d.id << " draws=" << s.draws << " indices=" << s.indices
@@ -151,6 +167,9 @@ void submitWorld()
             << " attachments=" << s.attachments << " poses=" << s.poses << " pending=" << s.pending
             << " lights=" << s.lights << " projectors=" << s.projectors << " faces=" << s.faces
             << " batches=" << s.batches << " packets=" << s.packets << " rejected=" << s.rejected
+            << " static_eligible=" << d.scene->inputs->staticEligible
+            << " static_sources=" << d.scene->inputs->staticBuffers
+            << " static_switches=" << d.scene->inputs->staticSwitches
             << " alpha_commands=" << (alpha ? alpha->stats.commands : 0) << LL_ENDL;
     }
 }
@@ -166,16 +185,13 @@ void present(LLWindow& window)
             if (!owner) throw std::logic_error("no window owner");
             checkBoundary();
             gGL.flush();
-            if (auto result=owner->geometry.collect())
+            if (auto result=owner->geometry.collect()) owner->record(*result);
+            if (owner->scene && !owner->scene->inputs->geometry.empty())
             {
-                owner->covered+=result->samples>0;
-                LL_INFOS("Window") << "M5 raster display=" << result->display << " indices=" << result->indices
-                    << " samples=" << result->samples << LL_ENDL;
-            }
-            if (owner->scene && owner->scene->inputs->canary.draw!=render::live::none)
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 indexed geometry");
-                if (owner->geometry.submit(*owner->scene->inputs)) ++owner->ranges;
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 static arena");
+                LL_PROFILE_GPU_ZONE("M5 static arena");
+                if (!owner->geometry.submit(*owner->scene->inputs))
+                    LL_INFOS("Window") << "M5 static sample busy display=" << owner->id << LL_ENDL;
             }
             const auto receipt=owner->surface.present();
             if (++owner->swaps==1)
@@ -198,7 +214,7 @@ void close()
         d.scene.reset();
         m5_alpha::stop();
         checkBoundary();
-        if (auto result=d.geometry.close()) d.covered+=result->samples>0;
+        if (auto result=d.geometry.close()) d.record(*result);
         d.surface.close();
         LLRenderTarget::sCurFBO=llrender::windowFramebuffer=0;
         const auto last=d.device.nextReceipt().serial-1;
@@ -208,7 +224,9 @@ void close()
         LL_INFOS("Window") << "M5 device closed frames=" << d.swaps << " surfaces=" << d.changes
             << " retired=" << stats.retirements << " waits=" << stats.waits << " peak_bytes=" << stats.highWater
             << " worlds=" << d.worlds << " missing=" << d.missing << " alpha=" << d.withAlpha
-            << " indexed=" << d.ranges << " covered=" << d.covered << LL_ENDL;
+            << " indexed=" << d.ranges << " covered=" << d.covered << " mdi=" << d.batches
+            << " retained=" << d.hits << " shared=" << d.shared << " mesh_bytes=" << d.meshBytes
+            << " compacted=" << d.compacted << LL_ENDL;
         owner.reset();
     }
     catch (const std::exception& error) { fail(error); }
