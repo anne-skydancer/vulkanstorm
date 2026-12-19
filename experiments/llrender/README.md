@@ -2,6 +2,8 @@
 
 # Vulkanstorm renderer redesign
 
+The [stochastic transparency comparison](28-stochastic.md) submits the three ordered stages through the same indirect list. It measures the effect of skipping fully hidden faces and isolates variation in multisample half-float blending. The tests use synthetic materials and leave the viewer unchanged.
+
 The [many-light replay](27-lamp-batches.md) tests fixed storage pressure, rotating wide projectors and groups of eight lamps against a full redraw. It combines the peak recorded projection layout with six separately recorded wearer poses. This is a controlled GL 4.6 stress test. The accepted Monarch’s viewer remains unchanged.
 
 The [mixed world replay](26-mixed-world.md) draws both material families, a detailed avatar and its attachments, ordered glass, a point light and a projector on the same GL 4.6 device. It compares retained fixed shadows and a shared current pose against rebuilding every light for each view. The independent [PBR comparison](evidence/pbr-family.json) uses Firestorm 7.2.5.81788. M4 remains offline.

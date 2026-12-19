@@ -1,0 +1,410 @@
+{
+  "width": 192,
+  "height": 128,
+  "samples": 8,
+  "cases": 6,
+  "routes_vs_control": 3,
+  "sample_comparisons": 3538944,
+  "mismatches": 0,
+  "depth_changed_with_frame": 90858,
+  "timed_faces": 1024,
+  "after_rejection": 730,
+  "draw_calls_direct": 3072,
+  "draw_calls_mdi": 99,
+  "draw_calls_culled": 69,
+  "readback_sha256": "e92ad88d77004017b7cc0ce9142bb334cf553d1ca3d65c9f5bcbf6b2019a2076",
+  "fp16_partition": {
+    "readback_sha256": "b47098dd5628757ead3ddcba1c8044434e9990348ac39c4e4cee13b5744f9f1e",
+    "reference_masks": [
+      "0x0f",
+      "0xf0"
+    ],
+    "tested_masks": [
+      "0x55",
+      "0xaa"
+    ],
+    "full_depth_passes": 1,
+    "blended_passes": 4,
+    "sample_comparisons": 4718592,
+    "mismatches": 0,
+    "fp32_partition_vs_standard_comparisons": 2359296,
+    "cross_precision_depth_comparisons": 1179648,
+    "cross_precision_depth_mismatches": 0,
+    "fp32_vs_fp16_max_abs": {
+      "accumulation": 0.006427764892578125,
+      "transmission": 0.0006555914878845215
+    },
+    "draw_calls_direct": 5120,
+    "draw_calls_mdi": 165,
+    "draw_calls_culled": 115
+  },
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "source_sha256_lf": {
+    "experiments/llrender/proof/stochastic.py": "b022e6dc5604ae0f77cd584de05e4d83ece7236f1351dbe654ab9b5153abe2ec",
+    "experiments/llrender/proof/stochastic.cpp": "35879dd8468b54c2974fec9a65b406cbfbda42c47050906dd195c6e0ccb6afbc",
+    "experiments/llrender/proof/transmission_test.py": "e6a901cb2a5ecfaea7d93e048a3f899993c5aadacb7832f87fc38cb5b8c35437",
+    "experiments/llrender/shaders/stochastic.slang": "604c8549d0f2a5087d64e18e601bbb02e9983d9822fcf21d6b0d88ce94c265ef",
+    "experiments/llrender/core/stochastic.h": "00eb6ddfe5e976d8a374d96330c0ab8be74bb72fe043cf107db6923a1b2b5ef3",
+    "experiments/llrender/gl46/context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
+    "experiments/llrender/gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "indra/newview/llstochasticstate.h": "c6a46aa1d2a66762f76fe5fa2cc83e0f6def4a09486a36c35514a654391bc7d9",
+    "indra/newview/llstochasticbluenoise.h": "7af9adb6b333fc6a69142db1ed4fe4e6ea77eea01ad5ed707fd9767dd75e3b3a",
+    "indra/newview/app_settings/shaders/class1/deferred/stochasticSampleF.glsl": "f2a7a1c6ec0dae8cfef9661552e98277be1eba6ba3f30587ddf458f5747a1276",
+    "indra/newview/app_settings/shaders/class1/deferred/alphaStochasticF.glsl": "f112006b272319ab0233318be5b1c320179feab47a84b8ba76e5cc266d578b34"
+  },
+  "fp16_diagnostic": {
+    "methods": {
+      "resident_repeat": {
+        "colour_sample_differences": 594,
+        "accumulation": 8,
+        "transmission": 586,
+        "accumulation_max_abs": 0.00878906,
+        "transmission_max_abs": 0.00537109
+      },
+      "direct": {
+        "colour_sample_differences": 131,
+        "accumulation": 88,
+        "transmission": 43,
+        "accumulation_max_abs": 0.015625,
+        "transmission_max_abs": 0.0012207
+      },
+      "mdi": {
+        "colour_sample_differences": 216,
+        "accumulation": 40,
+        "transmission": 176,
+        "accumulation_max_abs": 0.015625,
+        "transmission_max_abs": 5.34058e-05
+      },
+      "mdi_occlusion": {
+        "colour_sample_differences": 318,
+        "accumulation": 64,
+        "transmission": 254,
+        "accumulation_max_abs": 0.015625,
+        "transmission_max_abs": 0.000610352
+      }
+    },
+    "depth_differences": 0,
+    "samples_per_method": 1179648
+  },
+  "isolation": {
+    "repeated_read_comparisons": 31457280,
+    "repeated_read_mismatches": 0,
+    "redraw_samples_per_test": 1572864,
+    "redraws": 8,
+    "depth_differences": 0,
+    "redraw_diagnostics": {
+      "rgba16f_rg16f": {
+        "standard": {
+          "colour_sample_differences": 776,
+          "accumulation": 144,
+          "transmission": 632,
+          "accumulation_max_abs": 0.015625,
+          "transmission_max_abs": 0.00561523
+        },
+        "transmission_only": {
+          "colour_sample_differences": 763,
+          "accumulation": 0,
+          "transmission": 763,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.00561523
+        },
+        "accumulation_only": {
+          "colour_sample_differences": 184,
+          "accumulation": 184,
+          "transmission": 0,
+          "accumulation_max_abs": 0.1875,
+          "transmission_max_abs": 0.0
+        },
+        "unblended": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "full_sample_shading": {
+          "colour_sample_differences": 224,
+          "accumulation": 168,
+          "transmission": 56,
+          "accumulation_max_abs": 0.015625,
+          "transmission_max_abs": 2.02656e-06
+        }
+      },
+      "rgba16f_rg32f": {
+        "standard": {
+          "colour_sample_differences": 168,
+          "accumulation": 168,
+          "transmission": 0,
+          "accumulation_max_abs": 0.015625,
+          "transmission_max_abs": 0.0
+        },
+        "transmission_only": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "accumulation_only": {
+          "colour_sample_differences": 472,
+          "accumulation": 472,
+          "transmission": 0,
+          "accumulation_max_abs": 0.503906,
+          "transmission_max_abs": 0.0
+        },
+        "unblended": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "full_sample_shading": {
+          "colour_sample_differences": 168,
+          "accumulation": 168,
+          "transmission": 0,
+          "accumulation_max_abs": 0.015625,
+          "transmission_max_abs": 0.0
+        }
+      },
+      "rgba32f_rg16f": {
+        "standard": {
+          "colour_sample_differences": 392,
+          "accumulation": 0,
+          "transmission": 392,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 2.02656e-06
+        },
+        "transmission_only": {
+          "colour_sample_differences": 800,
+          "accumulation": 0,
+          "transmission": 800,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.00561523
+        },
+        "accumulation_only": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "unblended": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "full_sample_shading": {
+          "colour_sample_differences": 56,
+          "accumulation": 0,
+          "transmission": 56,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 2.02656e-06
+        }
+      },
+      "rgba32f_rg32f": {
+        "standard": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "transmission_only": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "accumulation_only": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "unblended": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        },
+        "full_sample_shading": {
+          "colour_sample_differences": 0,
+          "accumulation": 0,
+          "transmission": 0,
+          "accumulation_max_abs": 0.0,
+          "transmission_max_abs": 0.0
+        }
+      }
+    }
+  },
+  "scope": "Strict differential uses synthetic flat materials, 8x RGBA32F + RG32F + D24. Resident mask helpers and table as direct control. Partitioned FP16 is strict against an independent mask grouping. Unpartitioned FP16 is diagnostic with strict depth and repeat reads. No viewer timing, temporal composite, glow, depth spread or skinning.",
+  "timing": {
+    "fp32_standard": {
+      "direct": {
+        "cpu_submit_ms": {
+          "p50": 0.3342,
+          "p95": 0.42505
+        },
+        "gpu_ms": {
+          "p50": 0.260928,
+          "p95": 0.425347
+        }
+      },
+      "mdi": {
+        "cpu_submit_ms": {
+          "p50": 0.0412,
+          "p95": 0.058835
+        },
+        "gpu_ms": {
+          "p50": 0.064576,
+          "p95": 0.155298
+        }
+      },
+      "mdi_occlusion": {
+        "cpu_submit_ms": {
+          "p50": 0.03405,
+          "p95": 0.05172
+        },
+        "gpu_ms": {
+          "p50": 0.061312,
+          "p95": 0.110298
+        }
+      }
+    },
+    "fp16_partition": {
+      "direct": {
+        "cpu_submit_ms": {
+          "p50": 0.54165,
+          "p95": 0.553455
+        },
+        "gpu_ms": {
+          "p50": 0.503088,
+          "p95": 0.611328
+        }
+      },
+      "mdi": {
+        "cpu_submit_ms": {
+          "p50": 0.0643,
+          "p95": 0.07535
+        },
+        "gpu_ms": {
+          "p50": 0.043984,
+          "p95": 0.147707
+        }
+      },
+      "mdi_occlusion": {
+        "cpu_submit_ms": {
+          "p50": 0.04795,
+          "p95": 0.055925
+        },
+        "gpu_ms": {
+          "p50": 0.034752,
+          "p95": 0.130894
+        }
+      }
+    },
+    "repetitions": 48,
+    "warmups": 6,
+    "scope": "Identical shaders and geometry. Includes face upload, plan and indirect upload when used, clears and three stages (3 FP32 or 5 partitioned FP16 geometry passes). Excludes scene and bound creation, readback and query collection."
+  },
+  "initial_capture": {
+    "width": 192,
+    "height": 128,
+    "samples": 8,
+    "cases": 6,
+    "routes_vs_control": 3,
+    "sample_comparisons": 3538944,
+    "mismatches": 0,
+    "depth_changed_with_frame": 90858,
+    "timed_faces": 1024,
+    "after_rejection": 730,
+    "draw_calls_direct": 3072,
+    "draw_calls_mdi": 99,
+    "draw_calls_culled": 69,
+    "readback_sha256": "e92ad88d77004017b7cc0ce9142bb334cf553d1ca3d65c9f5bcbf6b2019a2076",
+    "spdx": "GPL-3.0-or-later",
+    "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "gl": "4.6.0 NVIDIA 621.47",
+    "source_sha256_lf": {
+      "experiments/llrender/proof/stochastic.py": "61db025b5b3d1a52d5f8caf0f150dab226eeaf606620eec754a66b1726dbe2e2",
+      "experiments/llrender/proof/stochastic.cpp": "f7f5b409d482c1875fe7c400ea4b4c1635c445aa9a3f62d5eeb888586b263344",
+      "experiments/llrender/proof/transmission_test.py": "e6a901cb2a5ecfaea7d93e048a3f899993c5aadacb7832f87fc38cb5b8c35437",
+      "experiments/llrender/shaders/stochastic.slang": "604c8549d0f2a5087d64e18e601bbb02e9983d9822fcf21d6b0d88ce94c265ef",
+      "experiments/llrender/core/stochastic.h": "00eb6ddfe5e976d8a374d96330c0ab8be74bb72fe043cf107db6923a1b2b5ef3",
+      "experiments/llrender/gl46/context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
+      "experiments/llrender/gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+      "indra/newview/llstochasticstate.h": "c6a46aa1d2a66762f76fe5fa2cc83e0f6def4a09486a36c35514a654391bc7d9",
+      "indra/newview/llstochasticbluenoise.h": "7af9adb6b333fc6a69142db1ed4fe4e6ea77eea01ad5ed707fd9767dd75e3b3a",
+      "indra/newview/app_settings/shaders/class1/deferred/stochasticSampleF.glsl": "f2a7a1c6ec0dae8cfef9661552e98277be1eba6ba3f30587ddf458f5747a1276",
+      "indra/newview/app_settings/shaders/class1/deferred/alphaStochasticF.glsl": "f112006b272319ab0233318be5b1c320179feab47a84b8ba76e5cc266d578b34"
+    },
+    "fp16_diagnostic": {
+      "methods": {
+        "resident_repeat": {
+          "colour_sample_differences": 254,
+          "max_abs": 0.015625
+        },
+        "direct": {
+          "colour_sample_differences": 150,
+          "max_abs": 0.0151367
+        },
+        "mdi": {
+          "colour_sample_differences": 308,
+          "max_abs": 0.015625
+        },
+        "mdi_occlusion": {
+          "colour_sample_differences": 374,
+          "max_abs": 0.0991211
+        }
+      },
+      "depth_differences": 0,
+      "samples_per_method": 1179648
+    },
+    "scope": "Strict differential uses synthetic flat materials, 8x RGBA32F + RG32F + D24. Resident mask helpers and table as direct control. FP16 is a separate diagnostic and timing run with strict depth only. No viewer timing, temporal composite, glow, depth spread or skinning.",
+    "timing": {
+      "methods": {
+        "direct": {
+          "cpu_submit_ms": {
+            "p50": 0.33445,
+            "p95": 0.535485
+          },
+          "gpu_ms": {
+            "p50": 0.342816,
+            "p95": 0.481294
+          }
+        },
+        "mdi": {
+          "cpu_submit_ms": {
+            "p50": 0.0424,
+            "p95": 0.05778
+          },
+          "gpu_ms": {
+            "p50": 0.02992,
+            "p95": 0.149082
+          }
+        },
+        "mdi_occlusion": {
+          "cpu_submit_ms": {
+            "p50": 0.03465,
+            "p95": 0.0564
+          },
+          "gpu_ms": {
+            "p50": 0.026336,
+            "p95": 0.166611
+          }
+        }
+      },
+      "repetitions": 48,
+      "warmups": 6,
+      "scope": "Identical shaders and geometry. Includes face upload, plan and indirect upload when used, clears and three passes. Excludes scene and bound creation, readback and query collection."
+    }
+  }
+}
