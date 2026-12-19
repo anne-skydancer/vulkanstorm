@@ -1,0 +1,68 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "virtual_side": 8192,
+  "dense_side": 512,
+  "dense_bytes": 6291456,
+  "interior": 512,
+  "guard": 16,
+  "tile": 544,
+  "slab": 2176,
+  "formats": [
+    "D32F",
+    "RGBA16"
+  ],
+  "cycles_per_path": 2,
+  "sampled_functions": [
+    "stSpotQuadTile",
+    "stSampleTransTile"
+  ],
+  "receiver_depths": [
+    0.375,
+    0.625
+  ],
+  "source_sha256_lf": {
+    "sparse_direct_test.py": "b3afe8411e5499cff81a2c01afeb0a6e1d6ebb0dc3237d3e1dfa742ab6a11611",
+    "sparse_direct_test.cpp": "10982463ed8326ad09b77e898004c169fc88243395cec8ac6a48e549f1602163",
+    "shadowStochasticUtil.glsl": "ecfbb2dd06bc9bfb5fd0bd86bc749640fe17bcceb7244a212a72c701516bac0d",
+    "context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
+    "api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "llshadowbacking.h": "be2272c24cc396fbd2cefbce1ae569a41b518a18354ded55a32f639cf8523ffc",
+    "llshadowpagetable.h": "adac16503fd17ab4938b19ca3b065e2c97c123c6acf40eec1772b0a7ddc0854b",
+    "llprojectorshadowpool.h": "900df5aae70fe4da819a3f3363a224ca929b2d12f6d1160b757d646186fd2b9b",
+    "llshadowmethod.h": "85358def02433b40d514eb2f648a6607c2732f0b8f4c318836f91a569d46eb3a"
+  },
+  "copy_s_to_l": {
+    "committed_bytes_peak": 119930880,
+    "committed_bytes_after_release": 6291456,
+    "slab_bytes": 113639424,
+    "slab_writes": 14,
+    "slab_copy_pairs": 14,
+    "residency_stride": [
+      128,
+      64
+    ],
+    "residency_probe_pairs": 8540,
+    "raw_and_filtered_texels": 7759872,
+    "guard_texels": 878592
+  },
+  "direct_l": {
+    "committed_bytes_peak": 63111168,
+    "committed_bytes_after_release": 6291456,
+    "slab_bytes": 56819712,
+    "slab_writes": 14,
+    "slab_copy_pairs": 0,
+    "residency_stride": [
+      128,
+      64
+    ],
+    "residency_probe_pairs": 8540,
+    "raw_and_filtered_texels": 7759872,
+    "guard_texels": 878592
+  },
+  "mismatched_texels": 0,
+  "dense_repack_survived": true,
+  "reused_addresses": true,
+  "limits_of_proof": "Synthetic scissored opaque and tinted draws. Compares raw D32F and RGBA16 plus viewer lookups packed to RGBA8 after depth comparison and tint interpolation. Preserves existing single-layer tint semantics. Peak bytes count committed shadow payload only. No driver overhead, viewer timings, full filter or in-world quality measurement."
+}

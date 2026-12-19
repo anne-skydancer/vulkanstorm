@@ -2,9 +2,11 @@
 
 # Vulkanstorm renderer redesign
 
-The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 880 paths and 209 observed program loads to the 31 integration checks that remain open. The standalone renderer has yet to take over viewer presentation.
+The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 881 paths and 209 observed program loads to the 31 integration checks that remain open. The standalone renderer has yet to take over viewer presentation.
 
-The [current viewer candidate](21-grid-receiver.md) runs directly as **`vulkanstorm-grid.exe`**. It preserves the projector depth grid through growth, corrects the opaque receiver at grazing angles and stabilizes fitted attachments. It still needs an in-world test.
+The [current viewer candidate](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. It removes the redundant copy of virtual depth and tint pages. The GL equivalence and startup checks passed. In-world timing and visual acceptance remain open.
+
+The [grid control](21-grid-receiver.md) preserves the projector depth grid through growth, adjusts the opaque receiver at grazing angles and stabilizes fitted attachments. Its [live profile](evidence/grid-profile.json) failed the frame budget at 1.63 FPS. The main-view sun lighting pass alone took 457 ms per display.
 
 The [previous proxy viewer](20-proxy-lamps.md) separated visible meshes from Stochastic lamp casters. It includes a fitted local wearer, simplified crowd attachments, full-avatar receiver comparisons, a native GL crowd benchmark and a separate Legacy startup control. Its [live profile](evidence/proxy-profile.json) averaged 15.60 FPS.
 

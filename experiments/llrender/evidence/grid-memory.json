@@ -1,0 +1,95 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "grid_binary_sha256": "0f9f3aaf1b4fc249cd9a2688ed361fafa975c7759b9c73435c1d2ea9b39e8b7b",
+  "trace_sha256": "32321b9e94eada4f8059c88eb65d308dadda787f251905998bc92cef9ce80797",
+  "complete_blocks": [
+    {
+      "frames": 64,
+      "bulbs": 8256,
+      "incomplete": 0,
+      "requested": 59074,
+      "dense": 0,
+      "missing": 0,
+      "avatars": 21686,
+      "peakSlabs": 59,
+      "end_utc": "2026-12-19T11:00:48+00:00",
+      "proxy_misses": 0,
+      "owner_faces": 750,
+      "bodies": 2396,
+      "fitted_triangles": 2739392,
+      "stale": 0,
+      "fixed_calls": 468,
+      "detailed_calls": 0,
+      "rigged_draws": 0,
+      "rigged_triangles": 0
+    },
+    {
+      "frames": 64,
+      "bulbs": 8256,
+      "incomplete": 0,
+      "requested": 59126,
+      "dense": 0,
+      "missing": 0,
+      "avatars": 21236,
+      "peakSlabs": 59,
+      "end_utc": "2026-12-19T11:01:27+00:00",
+      "proxy_misses": 0,
+      "owner_faces": 831,
+      "bodies": 2523,
+      "fitted_triangles": 2739392,
+      "stale": 0,
+      "fixed_calls": 486,
+      "detailed_calls": 0,
+      "rigged_draws": 0,
+      "rigged_triangles": 0
+    }
+  ],
+  "windows_gpu_process_mib": {
+    "dedicated usage": [
+      13346.05,
+      13346.05,
+      13340.23,
+      13340.23
+    ],
+    "shared usage": [
+      1974.39,
+      1974.39,
+      1974.39,
+      1974.39
+    ],
+    "total committed": [
+      16076.88,
+      16082.25,
+      16092.56,
+      16092.56
+    ]
+  },
+  "seconds_since_first_sample": [
+    0,
+    2.01,
+    4.01,
+    6.03
+  ],
+  "layout_bytes": [
+    {
+      "slabs": 0,
+      "grid": 1610612736,
+      "resident_model": 1610612736
+    },
+    {
+      "slabs": 59,
+      "grid": 8315338752,
+      "resident_model": 4962975744
+    },
+    {
+      "slabs": 61,
+      "grid": 8542617600,
+      "resident_model": 5076615168
+    }
+  ],
+  "scope": [
+    "Windows process counters during the grid trace. These counters do not identify individual allocations.",
+    "Two whole 64-update blocks with both boundaries in the trace. Counters do not identify displayed pixels.",
+    "The layout comparison models the same number of fully committed slabs. Only the grid build was measured in world."
+  ]
+}

@@ -71,7 +71,7 @@ bool llproxy::enabled()
 #if LL_WINDOWS
     if (!on_main_thread() || gGLManager.mGLVersion<4.59f || !gDirUtilp) return false;
     const auto& file = gDirUtilp->getExecutableFilename();
-    return file=="vulkanstorm-proxy.exe" || file=="vulkanstorm-grid.exe";
+    return file=="vulkanstorm-proxy.exe" || file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe";
 #else
     return false;
 #endif
@@ -495,7 +495,8 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
     }
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
 
-    // framebuffers: S is drawn into (and read by blits), L is written by copies and blits
+    // Both FBOs support the dense repacker. A single-backed virtual
+    // face is drawn directly into L, the existing lighting source.
     const U32 saved_fbo = LLRenderTarget::sCurFBO;
     U32* fbos[2] = { &mFboS, &mFboL };
     const U32 texs[2] = { mAtlasS, mAtlasL };
@@ -591,7 +592,10 @@ bool LLProjectorShadows::ensureAllocated()
     for (; size >= kTierSmall; size >>= 1)
     {
         if (llshadowadmission::policy(gGLManager.mGLVersion).currentPose)
-            mPages = LLShadowPages::create(size);
+        {
+            const bool single = llproxy::enabled() && gDirUtilp->getExecutableFilename()=="vulkanstorm-resident.exe";
+            mPages = LLShadowPages::create(size,single);
+        }
         // A sparse allocation or FBO failure first retries a conventional
         // atlas of the same size. freeAtlases() clears the ownership mode.
         const bool sparse = mPages && allocateAtlases(size);
@@ -642,6 +646,10 @@ bool LLProjectorShadows::ensureAllocated()
                         LL_INFOS("ProjectorShadows") << "Shadow demand enabled, guarded current pose" << LL_ENDL;
                     LL_INFOS("ProjectorShadows") << "Virtual shadow pages enabled, 512 interior, atlas " << mPages->side
                         << ", slots " << mPages->blocks.size()*llshadowpages::slots << LL_ENDL;
+                    if (mPages->single())
+                        LL_INFOS("ProjectorShadows") << "ResidentPagesV1 direct depth+tint base=" << mPages->base
+                            << " slab=" << llshadowpages::slab << " maxSlabs=" << mPages->blocks.size()
+                            << " baseBytes=" << mPages->committedBytes() << LL_ENDL;
                 }
                 else
                     LL_WARNS_ONCE("ProjectorShadows") << "Sparse shadow storage unavailable, scalable dense coverage" << LL_ENDL;
@@ -767,6 +775,7 @@ void LLProjectorShadows::dropLamp(U32 lamp, const LLDrawable* drawable)
 // Allocation failure leaves the old slot intact for relayout.
 bool LLProjectorShadows::resizeInPlace(Record& rec, U32 want)
 {
+    llassert(!mPages || !mPages->outside(rec.rect));
     Rect nr;
     if (!mBuddy.alloc(want, nr))
     {
@@ -990,6 +999,8 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
 void LLProjectorShadows::copyTile(U32 from_tex, const Rect& src, U32 to_tex, const Rect& dst)
 {
     llassert(src.size == dst.size);
+    llassert(!mPages || !mPages->direct(src) || (from_tex!=mAtlasS && from_tex!=mTransAtlasS));
+    llassert(!mPages || !mPages->direct(dst) || (to_tex!=mAtlasS && to_tex!=mTransAtlasS));
     // GL 4.3 core, fetched by LLGLManager only at 4.3 and above (llgl.cpp). Test the version, not the
     // pointer: on Linux the function is linked directly and its address is never null (-Werror=address).
     if (gGLManager.mGLVersion >= 4.29f)
@@ -1008,6 +1019,7 @@ void LLProjectorShadows::copyTile(U32 from_tex, const Rect& src, U32 to_tex, con
 // S -> L over a rectangle of a tile (C3). The same two paths as copyTile, so the texels are the same bits.
 void LLProjectorShadows::copyTileTexels(const Rect& tile, const llprojectorpool::TexelRect& texels)
 {
+    llassert(!mPages || !mPages->direct(tile));
     if (texels.empty())
     {
         return;
@@ -1325,8 +1337,9 @@ bool LLProjectorShadows::layoutChanged()
     return relayout();
 }
 
-// One tile: the light's view (its pose now), the fixed objects into S (the static layer), then S -> L for the tile, then the avatars
-// in the light over it in L (the dynamic layer, drawAvatars). The cull frustum comes from the light's matrices. The tile's size and
+// Fixed casters populate the final depth and tint in L. The two-layer
+// path keeps S for later restoration under detailed moving geometry.
+// The cull frustum comes from the light's matrices. The tile's size and
 // view come from the light and the casters are held at full detail by the LOD pin (pinCasters, called from
 // LLPipeline::renderShadow), so what the picture holds does not depend on the camera; only the tile's size follows the camera's
 // position (a size change redraws it); the avatars are chosen by position alone.
@@ -1353,8 +1366,14 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
 
     const F64 cpu_start = LLTimer::getTotalSeconds();
 
-    glBindFramebuffer(GL_FRAMEBUFFER, mFboS);
-    LLRenderTarget::sCurFBO = mFboS;
+    // One policy per pool lifetime. In direct slabs the S coordinates
+    // are intentionally uncommitted. L was unbound before this group.
+    const bool direct = mPages && mPages->direct(rec.rect);
+    llassert(!direct || grid.proxy);
+    const U32 target = direct ? mFboL : mFboS;
+    const bool tint = (direct ? mTransAtlasL : mTransAtlasS) != 0;
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
+    LLRenderTarget::sCurFBO = target;
     const S32 n = (S32)rec.rect.size;
     gGLViewport[0] = (S32)rec.rect.x;
     gGLViewport[1] = (S32)rec.rect.y;
@@ -1380,7 +1399,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         glScissor(gGLViewport[0], gGLViewport[1], n, n);
         {
             LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LESS);
-            if (mTransAtlasS)
+            if (tint)
             {
                 gGL.setColorMask(true, true);
                 glClearColor(1.f, 1.f, 1.f, 1.f);
@@ -1408,7 +1427,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         LLPipeline::RenderSpotLight = rec.drawable;
         // Match Legacy (pipeline.cpp): depth_clamp=false so concentric lamp shades between the projector's
         // virtual apex and near_clip are clipped instead of clamped to z=0 and sealing shut the fixture's light.
-        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/mTransAtlasS != 0);
+        gPipeline.renderShadow(view, proj, shadow_cam, result, /*depth_clamp=*/false, /*has_trans=*/tint);
         LLPipeline::RenderSpotLight = nullptr;
         gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
     }
@@ -1420,13 +1439,13 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
         unpinObject(id);
     }
     // renderShadow must leave the framebuffer it was given (debug check of spec 4.8)
-    llassert(LLRenderTarget::sCurFBO == mFboS);
+    llassert(LLRenderTarget::sCurFBO == target);
 
-    // S changed everywhere: the whole tile is copied, then the avatars are drawn over the copy, in L only (S stays the fixed layer)
-    copyTile(mAtlasS, rec.rect, mAtlasL, rec.rect);
-    if (mTransAtlasS && mTransAtlasL)
+    if (!direct)
     {
-        copyTile(mTransAtlasS, rec.rect, mTransAtlasL, rec.rect);
+        copyTile(mAtlasS, rec.rect, mAtlasL, rec.rect);
+        if (mTransAtlasS && mTransAtlasL)
+            copyTile(mTransAtlasS, rec.rect, mTransAtlasL, rec.rect);
     }
     F32 avatar_ms = 0.f;
     bool avatar_drawn = false;
@@ -2097,6 +2116,14 @@ void LLProjectorShadows::update(LLCamera& camera)
     unsigned display=0;
     if (scheduled && probe.whole && !render_extract::wholeTrace(display)) probe.release();
     probe.start(frame);
+    if (grid.proxy && probe.enabled)
+    {
+        // Detailed redraws are intentionally suppressed for proxy lamps.
+        // Keep whole-avatar geometry capture, but never report a comparison
+        // between two copies of the same fixed map as an independent replay.
+        probe.enabled = false;
+        LL_WARNS_ONCE("ProjectorShadows") << "Detailed avatar replay unavailable for proxy lamps" << LL_ENDL;
+    }
 
     // the scene's changes since the last frame (swapped before any render of this frame, so a change a render itself causes
     // lands in the next frame: F9)
@@ -2899,7 +2926,8 @@ void LLProjectorShadows::update(LLCamera& camera)
             forEachFace(g.lamp,mask,[&](Record& r) {
                 // This copy also clears a departing, resized or rejected
                 // caster. Never clear to far depth over a fixed blocker.
-                copyTile(mAtlasS,r.rect,mAtlasL,r.rect);
+                if (!mPages || !mPages->direct(r.rect))
+                    copyTile(mAtlasS,r.rect,mAtlasL,r.rect);
                 r.avatarInLayer=false;
                 r.layerRectValid=true;
                 r.layerRect={};
@@ -2962,6 +2990,24 @@ void LLProjectorShadows::update(LLCamera& camera)
                 LL_INFOS("ProjectorShadows") << "VirtualCoverageV1 frames=" << c.frames << " bulbs=" << c.bulbs
                     << " incomplete=" << c.incomplete << " requested=" << c.requested << " dense=" << c.dense
                     << " missing=" << c.missing << " avatars=" << c.avatars << " peakSlabs=" << c.peak << LL_ENDL;
+                if (mPages->single())
+                {
+                    // Raw driver counters can include other allocations.
+                    // Keep them separate from exact logical commitments.
+                    GLint available=-1, evictions=-1, evicted=-1;
+#if defined(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX)
+                    if (gGLManager.mHasNVXGpuMemoryInfo)
+                    {
+                        glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&available);
+                        glGetIntegerv(GL_GPU_MEMORY_INFO_EVICTION_COUNT_NVX,&evictions);
+                        glGetIntegerv(GL_GPU_MEMORY_INFO_EVICTED_MEMORY_NVX,&evicted);
+                    }
+#endif
+                    LL_INFOS("ProjectorShadows") << "ResidentPagesV1 frames=" << c.frames
+                        << " slabs=" << mPages->resident() << " committedBytes=" << mPages->committedBytes()
+                        << " nvAvailableKiB=" << available << " nvEvictions=" << evictions
+                        << " nvEvictedKiB=" << evicted << LL_ENDL;
+                }
                 c={};
             }
         }
@@ -2999,6 +3045,7 @@ void LLProjectorShadows::update(LLCamera& camera)
         if (!probe.gpu.allocate(extent, bool(mPages))) return;
         if (mPages && !mPages->mirror(probe.gpu.atlas,fresh)) return;
         probe.live = mAtlasL;
+        llassert(!grid.proxy);
         probe.fixed = mAtlasS;
 
         if (probe.whole)
@@ -3148,7 +3195,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     const llprojectorgrid::Policy producer{llproxy::enabled()};
     if (producer.proxy) llproxy::pass.reset(shader.mProgramObject);
     auto& composite=llcomposite::pass;
-    const bool ground=composite.available && &shader==&gDeferredLightProgram &&
+    const bool ground=!producer.proxy && composite.available && &shader==&gDeferredLightProgram &&
         composite.program==shader.mProgramObject && composite.frame==LLFrameTimer::getFrameCount();
     if (ground) glProgramUniform1f(composite.program,composite.height,0.f);
     // the lamp's tiles: its one tile, or its cells. The lookup matrix is one per lamp, built from the pose of the most recently drawn

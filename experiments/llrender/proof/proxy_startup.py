@@ -99,10 +99,12 @@ def start(scratch, warm=False, *, legacy=False, exe=EXE, check=check_log):
     return result
 
 
-def prelogin(pin, *, exe=EXE, check=check_log, identify=build):
+def prelogin(pin, *, exe=EXE, check=check_log, identify=build, configure=None):
     observe.TEMP.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix='proxy-login-', dir=observe.TEMP))
     print('Isolated profile', scratch, flush=True)
+    if configure is not None:
+        configure(scratch)
     cold = start(scratch, exe=exe, check=check)
     for path in (scratch/'APPDATA').glob('*/logs/*.log'):
         if path.name.lower() in ('firestorm.log', 'vulkanstorm.log', 'secondlife.log'):

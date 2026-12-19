@@ -438,7 +438,9 @@ constexpr char proxyKey[]="deferred/proxyShadow.frag";
 
 bool gridReceiver()
 {
-    return llproxy::enabled() && gDirUtilp->getExecutableFilename()=="vulkanstorm-grid.exe";
+    if (!llproxy::enabled()) return false;
+    const auto& file=gDirUtilp->getExecutableFilename();
+    return file=="vulkanstorm-grid.exe" || file=="vulkanstorm-resident.exe";
 }
 
 // Specialise a private shader object. The shared util and on-disk files

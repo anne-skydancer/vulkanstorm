@@ -1,0 +1,671 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "grid": {
+    "trace_sha256": "32321b9e94eada4f8059c88eb65d308dadda787f251905998bc92cef9ce80797",
+    "zone_lines": {
+      "alpha stochastic accumulation": [
+        627
+      ],
+      "alpha stochastic depth": [
+        619
+      ],
+      "alpha stochastic total alpha": [
+        611
+      ],
+      "atmospherics": [
+        10813
+      ],
+      "cubeSnapshot": [
+        6652
+      ],
+      "local lights": [
+        11000
+      ],
+      "shadow stochastic resolve": [
+        8870
+      ],
+      "soften shadow": [
+        10734
+      ],
+      "sun program": [
+        10661
+      ]
+    },
+    "ftm": {
+      "frames": 129,
+      "fps": 1.6276,
+      "within_40_ms": 0,
+      "at_least_100_ms": 114,
+      "ms": {
+        "mean": 614.41794,
+        "p50": 595.38758,
+        "p95": 1406.00062,
+        "minimum": 57.490856,
+        "maximum": 1874.431729
+      }
+    },
+    "join": {
+      "displays": 130,
+      "gpu_frames": 136,
+      "accepted": 128,
+      "rejected": {
+        "incomplete_frame": 2
+      }
+    },
+    "observed": {
+      "displays": 128,
+      "calls": {
+        "fixed_local": 949,
+        "dynamic_local": 0,
+        "other_shadow": 482,
+        "proxy": 22438,
+        "lamp": 42954
+      },
+      "gpu_ms": {
+        "frame": {
+          "mean": 606.07373,
+          "p50": 598.65618,
+          "p95": 656.53066
+        },
+        "fixed_local": {
+          "mean": 0.63922,
+          "p50": 0.54501,
+          "p95": 1.00114
+        },
+        "dynamic_local": {
+          "mean": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "other_shadow": {
+          "mean": 7.91732,
+          "p50": 7.64752,
+          "p95": 9.69856
+        },
+        "proxy": {
+          "mean": 2.60418,
+          "p50": 2.01422,
+          "p95": 5.32924
+        },
+        "lighting_excluding_proxy": {
+          "mean": 588.85914,
+          "p50": 581.88277,
+          "p95": 637.98639
+        },
+        "deferred_geometry": {
+          "mean": 2.32362,
+          "p50": 2.08152,
+          "p95": 3.1489
+        },
+        "remaining": {
+          "mean": 3.73026,
+          "p50": 1.44434,
+          "p95": 9.56626
+        }
+      },
+      "cpu_ms": {
+        "pose_upload": {
+          "mean": 18.625,
+          "p50": 7.26348,
+          "p95": 46.12997
+        },
+        "lamp_submission": {
+          "mean": 41.80988,
+          "p50": 7.36574,
+          "p95": 326.38104
+        },
+        "fixed_local_cpu": {
+          "mean": 3.90736,
+          "p50": 2.77382,
+          "p95": 7.95322
+        },
+        "other_shadow_cpu": {
+          "mean": 20.79848,
+          "p50": 10.03527,
+          "p95": 50.08205
+        }
+      },
+      "nested_means_ms": {
+        "Render": 597.42768,
+        "renderGeomPostDeferred": 71.95723,
+        "reflection manager update": 8.64413,
+        "alpha stochastic accumulation": 62.71129,
+        "fixed_local shadow simple": 0.35656,
+        "fixed_local shadow alpha": 0.25345,
+        "other_shadow shadow simple": 3.4179,
+        "other_shadow shadow alpha": 4.28691,
+        "local lights_cpu": 314.21302,
+        "local lights_gpu": 5.52696,
+        "local lights_proxy_cpu": 24.87648,
+        "local lights_proxy_gpu": 1.51707,
+        "projectors_cpu": 18.42723,
+        "projectors_gpu": 2.79695,
+        "projectors_proxy_cpu": 13.85015,
+        "projectors_proxy_gpu": 0.95484,
+        "fullscreen lights_cpu": 3.35155,
+        "fullscreen lights_gpu": 2.04419,
+        "fullscreen lights_proxy_cpu": 3.08324,
+        "fullscreen lights_proxy_gpu": 0.13227
+      },
+      "proxy_cpu_breakdown": {
+        "proxy pose and upload": {
+          "parent_mean_ms": 18.625,
+          "residual_mean_ms": 0.02534,
+          "child_mean_ms": {
+            "proxy wearer geometry": 2.78354,
+            "proxy crowd geometry": 3.89282,
+            "proxy range bounds": 0.11663,
+            "proxy geometry upload": 11.80667
+          },
+          "child_calls": {
+            "proxy wearer geometry": 128,
+            "proxy crowd geometry": 5184,
+            "proxy range bounds": 5312,
+            "proxy geometry upload": 128
+          }
+        },
+        "proxy lamp": {
+          "parent_mean_ms": 41.80988,
+          "residual_mean_ms": 2.32142,
+          "child_mean_ms": {
+            "proxy state save": 3.77211,
+            "proxy face submit": 35.69109,
+            "proxy state restore": 0.02526
+          },
+          "child_calls": {
+            "proxy state save": 10404,
+            "proxy face submit": 22438,
+            "proxy state restore": 10404
+          }
+        }
+      }
+    },
+    "receiver": {
+      "cube_views": 49,
+      "cube_per_call_ms": {
+        "sun program": {
+          "mean": 12.34296,
+          "p50": 0.00794,
+          "p95": 52.29014,
+          "minimum": 0.007808,
+          "maximum": 81.218496
+        },
+        "atmospherics": {
+          "mean": 2.64839,
+          "p50": 0.01654,
+          "p95": 7.93692,
+          "minimum": 0.011648,
+          "maximum": 12.187392
+        },
+        "local lights": {
+          "mean": 1.01272,
+          "p50": 0.58813,
+          "p95": 2.52518,
+          "minimum": 0.00016,
+          "maximum": 3.948736
+        }
+      },
+      "gpu_partition_ms": {
+        "sun program": {
+          "mean": 457.20881,
+          "p50": 456.55634,
+          "p95": 466.27643,
+          "minimum": 448.771136,
+          "maximum": 470.672672
+        },
+        "atmospherics": {
+          "mean": 45.33495,
+          "p50": 45.09349,
+          "p95": 47.04693,
+          "minimum": 43.34048,
+          "maximum": 53.507392
+        },
+        "alpha stochastic accumulation": {
+          "mean": 62.71129,
+          "p50": 62.3296,
+          "p95": 65.29731,
+          "minimum": 60.926816,
+          "maximum": 70.214752
+        },
+        "cube_sun_and_atmospherics": {
+          "mean": 5.73888,
+          "p50": 0.0,
+          "p95": 45.97826,
+          "minimum": 0.0,
+          "maximum": 82.29184
+        },
+        "other": {
+          "mean": 35.07981,
+          "p50": 32.66074,
+          "p95": 56.79862,
+          "minimum": 27.080928,
+          "maximum": 75.909344
+        }
+      },
+      "receiver_fraction": 0.94212,
+      "gpu_controls_ms": {
+        "local lights": {
+          "mean": 5.13928,
+          "p50": 4.93621,
+          "p95": 5.82526,
+          "minimum": 4.543936,
+          "maximum": 19.030656
+        },
+        "shadow stochastic resolve": {
+          "mean": 0.10419,
+          "p50": 0.09693,
+          "p95": 0.10266,
+          "minimum": 0.088192,
+          "maximum": 0.55872
+        },
+        "soften shadow": {
+          "mean": 0.25166,
+          "p50": 0.2512,
+          "p95": 0.255,
+          "minimum": 0.250304,
+          "maximum": 0.263712
+        },
+        "alpha stochastic total alpha": {
+          "mean": 2.29859,
+          "p50": 2.18496,
+          "p95": 2.57816,
+          "minimum": 2.129312,
+          "maximum": 9.038848
+        },
+        "alpha stochastic depth": {
+          "mean": 1.91191,
+          "p50": 1.85755,
+          "p95": 2.15236,
+          "minimum": 1.7864,
+          "maximum": 2.42992
+        }
+      },
+      "cpu_brackets_ms": {
+        "sun program": {
+          "mean": 0.26194,
+          "p50": 0.00755,
+          "p95": 0.0931,
+          "minimum": 0.006443,
+          "maximum": 29.994426
+        },
+        "atmospherics": {
+          "mean": 0.02728,
+          "p50": 0.01693,
+          "p95": 0.07131,
+          "minimum": 0.013977,
+          "maximum": 0.093407
+        },
+        "local lights": {
+          "mean": 307.53968,
+          "p50": 186.38606,
+          "p95": 1129.76285,
+          "minimum": 2.746535,
+          "maximum": 1371.490455
+        },
+        "shadow stochastic resolve": {
+          "mean": 0.03745,
+          "p50": 0.0052,
+          "p95": 0.08102,
+          "minimum": 0.004529,
+          "maximum": 1.951033
+        },
+        "soften shadow": {
+          "mean": 0.04727,
+          "p50": 0.00764,
+          "p95": 0.12375,
+          "minimum": 0.006482,
+          "maximum": 1.958365
+        },
+        "alpha stochastic total alpha": {
+          "mean": 0.65898,
+          "p50": 0.47188,
+          "p95": 1.52911,
+          "minimum": 0.303155,
+          "maximum": 2.684963
+        },
+        "alpha stochastic depth": {
+          "mean": 3.29612,
+          "p50": 0.22349,
+          "p95": 1.8269,
+          "minimum": 0.203025,
+          "maximum": 362.96035
+        },
+        "alpha stochastic accumulation": {
+          "mean": 0.7767,
+          "p50": 0.35179,
+          "p95": 2.57846,
+          "minimum": 0.315157,
+          "maximum": 6.724694
+        }
+      }
+    }
+  },
+  "proxy": {
+    "trace_sha256": "2642234b2c9d5d6b3e045b31ae87657ce9210b99e1e417f17a05d72ba8dbbfe8",
+    "zone_lines": {
+      "alpha stochastic accumulation": [
+        627
+      ],
+      "alpha stochastic depth": [
+        619
+      ],
+      "alpha stochastic total alpha": [
+        611
+      ],
+      "atmospherics": [
+        10813
+      ],
+      "cubeSnapshot": [
+        6652
+      ],
+      "local lights": [
+        11000
+      ],
+      "shadow stochastic resolve": [
+        8870
+      ],
+      "soften shadow": [
+        10734
+      ],
+      "sun program": [
+        10661
+      ]
+    },
+    "ftm": {
+      "frames": 1167,
+      "fps": 15.5953,
+      "within_40_ms": 106,
+      "at_least_100_ms": 89,
+      "ms": {
+        "mean": 64.1219,
+        "p50": 57.03084,
+        "p95": 114.3883,
+        "minimum": 33.267551,
+        "maximum": 384.490323
+      }
+    },
+    "join": {
+      "displays": 1168,
+      "gpu_frames": 1168,
+      "accepted": 1168,
+      "rejected": {}
+    },
+    "observed": {
+      "displays": 1168,
+      "calls": {
+        "fixed_local": 31144,
+        "dynamic_local": 0,
+        "other_shadow": 4525,
+        "proxy": 212345,
+        "lamp": 125679
+      },
+      "gpu_ms": {
+        "frame": {
+          "mean": 64.20693,
+          "p50": 57.49032,
+          "p95": 112.9237
+        },
+        "fixed_local": {
+          "mean": 10.04332,
+          "p50": 9.54597,
+          "p95": 14.89476
+        },
+        "dynamic_local": {
+          "mean": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "other_shadow": {
+          "mean": 15.53063,
+          "p50": 13.58978,
+          "p95": 32.01172
+        },
+        "proxy": {
+          "mean": 3.3686,
+          "p50": 2.28976,
+          "p95": 7.28663
+        },
+        "lighting_excluding_proxy": {
+          "mean": 19.96952,
+          "p50": 17.94758,
+          "p95": 32.24736
+        },
+        "deferred_geometry": {
+          "mean": 5.45571,
+          "p50": 3.29131,
+          "p95": 16.26529
+        },
+        "remaining": {
+          "mean": 9.83915,
+          "p50": 7.85694,
+          "p95": 22.37283
+        }
+      },
+      "cpu_ms": {
+        "pose_upload": {
+          "mean": 9.20371,
+          "p50": 8.61041,
+          "p95": 10.70218
+        },
+        "lamp_submission": {
+          "mean": 7.42277,
+          "p50": 5.10258,
+          "p95": 19.4696
+        },
+        "fixed_local_cpu": {
+          "mean": 8.95709,
+          "p50": 8.61196,
+          "p95": 11.64602
+        },
+        "other_shadow_cpu": {
+          "mean": 6.82799,
+          "p50": 4.44331,
+          "p95": 18.58327
+        }
+      },
+      "nested_means_ms": {
+        "Render": 60.9657,
+        "renderGeomPostDeferred": 7.30349,
+        "reflection manager update": 3.23752,
+        "alpha stochastic accumulation": 2.97973,
+        "fixed_local shadow simple": 7.24418,
+        "fixed_local shadow alpha": 2.67034,
+        "other_shadow shadow simple": 7.67851,
+        "other_shadow shadow alpha": 6.07911,
+        "local lights_cpu": 16.84298,
+        "local lights_gpu": 9.0124,
+        "local lights_proxy_cpu": 4.24371,
+        "local lights_proxy_gpu": 1.7748,
+        "projectors_cpu": 2.78839,
+        "projectors_gpu": 2.31469,
+        "projectors_proxy_cpu": 2.18388,
+        "projectors_proxy_gpu": 1.00098,
+        "fullscreen lights_cpu": 1.15997,
+        "fullscreen lights_gpu": 3.00902,
+        "fullscreen lights_proxy_cpu": 0.99518,
+        "fullscreen lights_proxy_gpu": 0.59281
+      }
+    },
+    "receiver": {
+      "cube_views": 399,
+      "cube_per_call_ms": {
+        "sun program": {
+          "mean": 0.04782,
+          "p50": 0.05645,
+          "p95": 0.09854,
+          "minimum": 0.007936,
+          "maximum": 0.5064
+        },
+        "atmospherics": {
+          "mean": 0.03272,
+          "p50": 0.03606,
+          "p95": 0.05478,
+          "minimum": 0.011168,
+          "maximum": 0.069536
+        },
+        "local lights": {
+          "mean": 1.55659,
+          "p50": 1.03987,
+          "p95": 3.63373,
+          "minimum": 0.00016,
+          "maximum": 19.636864
+        }
+      },
+      "gpu_partition_ms": {
+        "sun program": {
+          "mean": 0.97669,
+          "p50": 0.96477,
+          "p95": 1.2564,
+          "minimum": 0.738016,
+          "maximum": 10.479808
+        },
+        "atmospherics": {
+          "mean": 0.41401,
+          "p50": 0.3844,
+          "p95": 0.58628,
+          "minimum": 0.269888,
+          "maximum": 8.054048
+        },
+        "alpha stochastic accumulation": {
+          "mean": 2.97973,
+          "p50": 2.62144,
+          "p95": 6.91043,
+          "minimum": 0.1784,
+          "maximum": 13.597024
+        },
+        "cube_sun_and_atmospherics": {
+          "mean": 0.02751,
+          "p50": 0.0,
+          "p95": 0.12565,
+          "minimum": 0.0,
+          "maximum": 0.549696
+        },
+        "other": {
+          "mean": 59.80898,
+          "p50": 53.36152,
+          "p95": 104.753,
+          "minimum": 29.240192,
+          "maximum": 392.411008
+        }
+      },
+      "receiver_fraction": 0.068497,
+      "gpu_controls_ms": {
+        "local lights": {
+          "mean": 8.48065,
+          "p50": 7.80235,
+          "p95": 13.20535,
+          "minimum": 4.9904,
+          "maximum": 69.947616
+        },
+        "shadow stochastic resolve": {
+          "mean": 0.10317,
+          "p50": 0.0968,
+          "p95": 0.10376,
+          "minimum": 0.08144,
+          "maximum": 3.874944
+        },
+        "soften shadow": {
+          "mean": 0.28055,
+          "p50": 0.25386,
+          "p95": 0.25911,
+          "minimum": 0.248864,
+          "maximum": 12.343328
+        },
+        "alpha stochastic total alpha": {
+          "mean": 1.17046,
+          "p50": 0.89744,
+          "p95": 3.37414,
+          "minimum": 0.095776,
+          "maximum": 10.752256
+        },
+        "alpha stochastic depth": {
+          "mean": 0.95235,
+          "p50": 0.76974,
+          "p95": 2.58134,
+          "minimum": 0.087072,
+          "maximum": 13.279968
+        }
+      },
+      "cpu_brackets_ms": {
+        "sun program": {
+          "mean": 0.00948,
+          "p50": 0.00769,
+          "p95": 0.01236,
+          "minimum": 0.006131,
+          "maximum": 0.141532
+        },
+        "atmospherics": {
+          "mean": 0.01918,
+          "p50": 0.01779,
+          "p95": 0.02837,
+          "minimum": 0.013636,
+          "maximum": 0.076374
+        },
+        "local lights": {
+          "mean": 15.498,
+          "p50": 12.88842,
+          "p95": 32.47836,
+          "minimum": 2.795627,
+          "maximum": 307.365033
+        },
+        "shadow stochastic resolve": {
+          "mean": 0.00905,
+          "p50": 0.00553,
+          "p95": 0.00948,
+          "minimum": 0.004399,
+          "maximum": 2.15533
+        },
+        "soften shadow": {
+          "mean": 0.01104,
+          "p50": 0.00792,
+          "p95": 0.01314,
+          "minimum": 0.006722,
+          "maximum": 1.16608
+        },
+        "alpha stochastic total alpha": {
+          "mean": 0.29712,
+          "p50": 0.21257,
+          "p95": 0.92041,
+          "minimum": 0.027713,
+          "maximum": 18.050074
+        },
+        "alpha stochastic depth": {
+          "mean": 0.14437,
+          "p50": 0.10333,
+          "p95": 0.44153,
+          "minimum": 0.009247,
+          "maximum": 1.358554
+        },
+        "alpha stochastic accumulation": {
+          "mean": 0.19385,
+          "p50": 0.13887,
+          "p95": 0.54942,
+          "minimum": 0.014668,
+          "maximum": 1.658883
+        }
+      }
+    }
+  },
+  "sources": {
+    "lighting": "indra/newview/pipeline.cpp",
+    "variants": "indra/newview/llviewershadermgr.cpp",
+    "cubeSnapshot": "indra/newview/llviewerwindow.cpp",
+    "alpha stochastic": "indra/newview/lldrawpoolalpha.cpp",
+    "main sun program": "class2/deferred/sunLightSSAOF.glsl",
+    "cube sun program": "class2/deferred/sunLightF.glsl",
+    "directional sampling": "class1/deferred/shadowStochasticUtil.glsl",
+    "atmospherics": "class3/deferred/softenLightF.glsl",
+    "alpha receivers": [
+      "class2/deferred/alphaF.glsl",
+      "class2/deferred/pbralphaF.glsl",
+      "class3/deferred/materialF.glsl"
+    ]
+  },
+  "scope": [
+    "Distributions in milliseconds per matched display except cube_per_call_ms, which uses each individual cube view. Frame timer samples are independent.",
+    "GPU partition assigns sun, atmospherics and accumulation to the only non-cube renderDeferredLighting call. Require enclosing CPU and GPU intervals to agree. Every cubeSnapshot encloses its own lighting call.",
+    "Other includes all time outside the three receivers in both main and cube views. Controls, CPU brackets and the original proxy breakdown overlap the partition. Never add them. CPU brackets measure CPU time between GPU marker submissions.",
+    "Independent sessions and viewpoints. Elapsed GPU scopes can include waits. Tracy does not establish texture residency or a causal driver mechanism.",
+    "Shader paths are relative to indra/newview/app_settings/shaders. The main sun program includes SSAO in the observed soften-shadow configuration. Cube snapshots select the separate sun program without SSAO."
+  ]
+}

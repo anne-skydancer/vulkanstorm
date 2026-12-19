@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "llshadowpagetable.h"
+#include "llshadowbacking.h"
 #include "llshadowdemand.h"
 #include "llimagegl.h"
 #include <cstring>
 
 // Owned by the display-thread shadow pool. Texture names stay in the pool,
 // which unbinds and deletes them at context shutdown. No GL in destructors.
-class LLShadowPages : public llshadowpages::Table
+class LLShadowPages : public llshadowpages::Backing
 {
     using Rect = llprojectorpool::Rect;
     using Commit = void (APIENTRY *)(GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei, GLboolean);
     Commit change;
     std::array<GLuint,4> names{};
     std::vector<bool> reference;
-    unsigned backed = 0;
 
     static void bind(GLuint name)
     {
@@ -39,12 +38,11 @@ class LLShadowPages : public llshadowpages::Table
     {
         // Count actual committed pixels. The memory API accepts a rectangle
         // and a multiplicity. Flatten into 128-wide rows for exact totals.
-        const U32 rows = base*(base/128) + backed*llshadowpages::slab*(llshadowpages::slab/128);
         for (size_t i=0; i<names.size(); ++i)
         {
             bind(names[i]);
             LLImageGLMemory::free_tex_image(names[i]);
-            LLImageGLMemory::alloc_tex_image_exact(128,rows,i<2 ? GL_R32F : GL_RGBA16,1);
+            LLImageGLMemory::alloc_tex_image_exact(128,rows(i),i<2 ? GL_R32F : GL_RGBA16,1);
         }
         gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
     }
@@ -57,10 +55,10 @@ public:
         std::uint64_t examined=0, paired=0, inspected=0, unchanged=0, stable=0, possible=0, overlapped=0;
     } motion;
 
-    LLShadowPages(U32 extent, U32 square, uint64_t budget, Commit proc)
-        : Table(extent,square,budget), change(proc) {}
+    LLShadowPages(U32 extent, U32 square, uint64_t budget, Commit proc, bool directPages = false)
+        : Backing(extent,square,budget,directPages), change(proc) {}
 
-    static std::unique_ptr<LLShadowPages> create(U32 size)
+    static std::unique_ptr<LLShadowPages> create(U32 size, bool single = false)
     {
 #if LL_WINDOWS && defined(GL_ARB_sparse_texture)
         GLint count = 0;
@@ -93,7 +91,7 @@ public:
         // Bound combined depth + tint commitments, including the buddy
         // square. Leave at least half the reported VRAM for the rest of SL.
         const U64 budget = std::min<U64>(uint64_t(gGLManager.mVRAM)<<19, 8192ull<<20);
-        auto result = std::make_unique<LLShadowPages>(limit>=32768 ? 32768u : 16384u,size,budget,proc);
+        auto result = std::make_unique<LLShadowPages>(limit>=32768 ? 32768u : 16384u,size,budget,proc,single);
         if (result->blocks.empty()) return {};
         return result;
 #else
@@ -132,20 +130,11 @@ public:
 
     bool commit(const Rect& r, bool on)
     {
-        for (size_t i=0; i<names.size(); ++i)
-        {
-            if (map(names[i],r,on)) continue;
-            // A failed new commitment has no users. Retry only after a
-            // fresh commitment of every plane. Failed releases remain
-            // charged and quarantined until the texture is destroyed.
-            if (on)
-                for (size_t j=0; j<i; ++j) map(names[j],r,false);
-            return false;
-        }
-        if (on) ++backed;
-        else --backed;
+        const bool ok = changeSlab(r,on,[&](size_t i, const Rect& rect, bool enable) {
+            return map(names[i],rect,enable);
+        });
         account();
-        return true;
+        return ok;
     }
 
     // The optional independent avatar replay must address the same texels.
@@ -166,8 +155,6 @@ public:
         }
         return true;
     }
-
-    U32 resident() const { return backed; }
 
     // Ordinary direct launches get an anonymous coverage audit. Accumulate
     // every frame so a one-frame gap survives until the next report.

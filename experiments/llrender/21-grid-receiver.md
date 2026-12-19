@@ -2,7 +2,7 @@
 
 # 21 · Projector depth, grazing receivers and attachment stability
 
-Launch **`vulkanstorm-grid.exe`** directly in the staged RelWithDebInfo directory. Keep its filename. The prior **`vulkanstorm-proxy.exe`** remains available there as the measured control. The [startup receipt](evidence/grid-startup.json) pins both executables, the integrated shader source and the protected assets. The experimental lamp path requires Stochastic shadows and projector detail. The ordinary cold and warm starts activated all three programs. The separate Legacy start bypassed the private programs. All three reached login and exited cleanly with isolated profiles. The new executable still needs a live comparison.
+**`vulkanstorm-grid.exe`** is now a control. See the [live failure and next viewer](24-residency.md). The prior **`vulkanstorm-proxy.exe`** remains available in the staged RelWithDebInfo directory. The [startup receipt](evidence/grid-startup.json) pins both executables, the integrated shader source and the protected assets. The experimental lamp path requires Stochastic shadows and projector detail. The ordinary cold and warm starts activated all three programs. The separate Legacy start bypassed the private programs. All three reached login and exited cleanly with isolated profiles.
 
 ## What the previous viewer showed
 

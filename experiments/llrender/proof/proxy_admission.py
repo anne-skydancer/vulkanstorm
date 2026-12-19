@@ -64,6 +64,17 @@ def audit():
           'guard drawAvatars before probe, replay and GL state')
     check(re.match(r'if\(llproxy::enabled\(\)\)\{?return;', layer),
           'guard renderLayer before any publication')
+    check('probe.start(frame);if(grid.proxy&&probe.enabled){probe.enabled=false;' in update and
+          update.count('probe.enabled=') == 1 and
+          update.index('probe.start(frame);') < update.index('probe.gpu.allocate('),
+          'keep whole geometry but reject detailed replay against a fixed-only proxy atlas')
+    tile = body(lamps, 'voidLLProjectorShadows::renderTile(')
+    check('constbooldirect=mPages&&mPages->direct(rec.rect);' in tile and
+          'constU32target=direct?mFboL:mFboS;' in tile and
+          'glBindFramebuffer(GL_FRAMEBUFFER,target);' in tile and
+          'if(!direct){copyTile(mAtlasS,rec.rect,mAtlasL,rec.rect);' in tile and
+          'constboolground=!producer.proxy&&' in setup,
+          'avoid reading uncommitted static tiles on the direct lamp path')
     check(update.count('overlay_faces.push_back(') == 1 and
           re.search(r'if\([^;{}]*!llproxy::enabled\(\)[^;{}]*\)\{?overlay_faces\.push_back\(', update),
           'do not queue current-pose overlays in proxy mode')
