@@ -2,9 +2,11 @@
 
 # Vulkanstorm renderer redesign
 
+The [M4 world submission tests](25-world.md) connect the replacement scene lists, material selection, streamed image versions, lamp scheduling and fixed shadow history. The indexed GL replay compares direct and indirect work against the original moving scene. The Firestorm material controls use Slang compiled to GLSL 460. Everything in this step runs offline.
+
 The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 881 paths and 209 observed program loads to the 31 integration checks that remain open. The standalone renderer has yet to take over viewer presentation.
 
-The [current viewer candidate](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. It removes the redundant copy of virtual depth and tint pages. The GL equivalence and startup checks passed. The [live profile](evidence/resident-profile.json) averaged 15.92 FPS with the main sun lighting pass back below 1 ms on average. A later interval reached 27.8–30.2 FPS. The frame budget and visual acceptance remain open.
+The [current viewer candidate](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. The owner accepted its visual quality at Monarch’s as the baseline for further redesign. It removes the redundant copy of virtual depth and tint pages. The [live profile](evidence/resident-profile.json) averaged 15.92 FPS with the main sun lighting pass back below 1 ms on average. A later interval reached 27.8–30.2 FPS. The moving frame budget remains open.
 
 The [grid control](21-grid-receiver.md) preserves the projector depth grid through growth, adjusts the opaque receiver at grazing angles and stabilizes fitted attachments. Its [live profile](evidence/grid-profile.json) failed the frame budget at 1.63 FPS. The main-view sun lighting pass alone took 457 ms per display.
 

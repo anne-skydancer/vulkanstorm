@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Live viewer experiment](21-grid-receiver.md) · [Remaining viewer work](23-cutover.md)
 
-The [native replay](proof/scene_replay.cpp) now renders a moving scene from indexed geometry through final color and picking. It uses the proposed GL 4.6 device, Slang compiled to GLSL 460 and the same dependency compiler as the larger view scheduler. The [measured viewer](20-proxy-lamps.md), the [new grid candidate](21-grid-receiver.md) and this replay are three different programs. Only the first supplied the 15.60 FPS profile. The grid viewer is the next in-world control. The full replacement runs offscreen.
+The [native replay](proof/scene_replay.cpp) renders a moving scene from indexed geometry through final color and picking. It uses the proposed GL 4.6 device, Slang compiled to GLSL 460 and the same dependency compiler as the larger view scheduler. The [proxy viewer](20-proxy-lamps.md) supplied the 15.60 FPS profile. After the [grid visit](21-grid-receiver.md) the [resident viewer](24-residency.md) became the visual baseline. The [M4 world tests](25-world.md) retain this chapter’s direct replay as a control. The replacement runs offscreen.
 
 ## From a simulation tick to an output
 

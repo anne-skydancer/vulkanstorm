@@ -31,7 +31,7 @@ Admit the base renderer, coloured lamp shadows and virtual point shadows indepen
 
 ### Present boundary
 
-The [offscreen qualification](07-proof.md) connects M0 local-light reference fragments to M2 device execution. Material response, projection, scalar shadow sampling and ordered accumulation now have a runnable control with supplied lights and synthetic inputs. M2 still needs asset staging, cache invalidation, full surface handling and broader driver qualification. For M3, feed these passes from actual opaque and masked geometry. Keep the synthetic inputs as an independent control for material encoding and separate failures in light eligibility, deformation, subsequent water and alpha composition and presentation. No new in-world recorder hook is needed for this work.
+The [offscreen qualification](07-proof.md) connects M0 local-light reference fragments to M2 device execution. M2 still needs asset staging, cache invalidation, full surface handling and broader driver qualification. The [M3 indexed replay](22-renderer.md) supplies a moving opaque and masked control with partial Firestorm subjects and analytic checks. [M4](25-world.md) adds world lists, selected material responses, streaming, fixed lamp reuse and a direct versus indirect comparison. Keep the synthetic inputs as independent controls. The [cutover ledger](23-cutover.md) still requires complete world coverage, presentation and retirement evidence.
 
 ## Acceptance matrix
 

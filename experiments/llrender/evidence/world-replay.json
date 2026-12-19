@@ -1,0 +1,651 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "sources": {
+    "core/scene_lists.h": "dbd52c966686c5c5cb0323cb7f75e6e023a0d30bf26194fed673a2ac4a7ca6d7",
+    "core/world_draws.h": "2a0ff3c47ec58be2e66542c2ffa387112090501a51db2629c9a18e0ab5b843b6",
+    "core/world_history.h": "b21e9f382d373c935009dfdd081a0ddfbcc52c51d968a3df0259b222e0b97e4d",
+    "core/world_submission.h": "8695b155dc09d5953591bb9c7f313cbe8be392bd9f90264de6e2e4dea30c8757",
+    "core/light_work.h": "4db550d9c93e23b59a3244e3fa8a71359e91d2910ac88193e1b668a0876ed79b",
+    "core/texture_stream.h": "6c798ac8df731dc63c8e0b7685fe3a8c1202d75291f5eff056e0c328804f7265",
+    "core/material_family.h": "91c59a561976b09831b26e8a6a79ceb39c1ae26ebdd57fbb70fd19ceedd35b4a",
+    "core/lamp_plan.h": "bf32f2ac7ebe597fdebfea9faf5773fdaed9684c210d9fa608e8410abe6a473c",
+    "proof/world_depth.h": "dac06f1ef30fe79bfaa63e61f33ddea5b6ca9f7f9b112328a8303852ead0d6f4",
+    "gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "gl46/device.h": "c0f5f4ae6f36c0d8240905bca30dfbdc09348202b848951094cd11fc3a959313",
+    "gl46/raster.h": "f4e973525caa91eff3edaac158ba76ba09ca992625328af462c3c80bc6999bda",
+    "gl46/upload_ring.h": "47b751032215ebac47e9d2e366d305f1bd1e2889913b14e4d78178c293ed7e28",
+    "proof/world_fixture.h": "794f03401f84127cdfd44dcebe35bf05c47e3c86a6c35d2e43261ba9bfd2f3a2",
+    "proof/scene_replay.cpp": "28d78561cae3663000fe2fd10432057b5733d6e04dba0ed0f11f027cecf98d25",
+    "proof/scene_replay.cmd": "ec0fcec1afd62cb10cf54146475801a80f6e585ffd028b0bf48ca0fc0d2b5d6f",
+    "proof/scene_replay.py": "80995fcbe49be475906059fa6be529ee311ab697923c771b4011a7cbe02ae9ae",
+    "proof/world_replay.py": "ec8921cf0acff491a1ae8e6ecfc834b46d46806844bc9e1b36f9f21be5c11396"
+  },
+  "reference": "scene-replay.json",
+  "scene": {
+    "extent": [
+      320,
+      192
+    ],
+    "shadow": 512,
+    "vertices": 6028,
+    "triangles_per_list": [
+      16,
+      9242,
+      880,
+      2,
+      2,
+      2
+    ],
+    "sha256": "0c66af8a014215a43a09e63d54bea78918f9a3bfeb062c994c1acb6471b02604"
+  },
+  "frames": 21,
+  "taps": [
+    "base",
+    "surface",
+    "normal",
+    "pick",
+    "z",
+    "sun",
+    "referenceZ",
+    "local",
+    "referenceLight",
+    "hdr",
+    "before",
+    "wet",
+    "after",
+    "tone",
+    "hud",
+    "screen",
+    "hit",
+    "referencePick",
+    "referenceDepth",
+    "referenceHud"
+  ],
+  "matching_world_taps": 840,
+  "mismatches": 0,
+  "pressure": {
+    "matching_taps": 840,
+    "fallbacks_per_mapping": 1,
+    "additional_triangle_draws": 3277,
+    "slot_bytes": 65536
+  },
+  "per_mapping": {
+    "original_draws": 224,
+    "indirect_calls": 82,
+    "retained_depth": {
+      "texels": 15980544,
+      "covered": 774424,
+      "redraw_masks": [
+        63,
+        0,
+        2,
+        0,
+        63,
+        0,
+        0,
+        2,
+        63
+      ],
+      "failed_submission": 8,
+      "absolute_depth_budget": 2e-07
+    }
+  },
+  "stats": {
+    "direct_coherent": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 14096.0,
+            "p95": 15593.599999999999,
+            "max": 16288.0
+          },
+          "shadow": {
+            "median": 3584.0,
+            "p95": 4011.2,
+            "max": 4224.0
+          },
+          "point": {
+            "median": 3296.0,
+            "p95": 3547.2,
+            "max": 3648.0
+          },
+          "sunLight": {
+            "median": 3184.0,
+            "p95": 3398.3999999999996,
+            "max": 3488.0
+          },
+          "pre": {
+            "median": 2960.0,
+            "p95": 3278.3999999999996,
+            "max": 3424.0
+          },
+          "water": {
+            "median": 3104.0,
+            "p95": 3156.8,
+            "max": 3168.0
+          },
+          "post": {
+            "median": 3520.0,
+            "p95": 3689.6,
+            "max": 3712.0
+          },
+          "tone": {
+            "median": 2656.0,
+            "p95": 2708.8,
+            "max": 2720.0
+          },
+          "label": {
+            "median": 1728.0,
+            "p95": 1896.0,
+            "max": 1952.0
+          },
+          "display": {
+            "median": 3616.0,
+            "p95": 3876.7999999999997,
+            "max": 4000.0
+          }
+        },
+        "sum_draws": {
+          "median": 41744.0,
+          "p95": 43072.0,
+          "max": 43520.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    },
+    "world_coherent": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 19616.0,
+            "p95": 23726.4,
+            "max": 23872.0
+          },
+          "shadow": {
+            "median": 3584.0,
+            "p95": 3604.8,
+            "max": 3616.0
+          },
+          "point": {
+            "median": 3328.0,
+            "p95": 3646.4,
+            "max": 3680.0
+          },
+          "sunLight": {
+            "median": 3200.0,
+            "p95": 3568.0,
+            "max": 3680.0
+          },
+          "pre": {
+            "median": 2896.0,
+            "p95": 3072.0,
+            "max": 3072.0
+          },
+          "water": {
+            "median": 3072.0,
+            "p95": 3198.4,
+            "max": 3232.0
+          },
+          "post": {
+            "median": 3568.0,
+            "p95": 3782.3999999999996,
+            "max": 3872.0
+          },
+          "tone": {
+            "median": 2720.0,
+            "p95": 2814.4,
+            "max": 2848.0
+          },
+          "label": {
+            "median": 1728.0,
+            "p95": 1801.6,
+            "max": 1824.0
+          },
+          "display": {
+            "median": 3632.0,
+            "p95": 3913.6,
+            "max": 3936.0
+          }
+        },
+        "sum_draws": {
+          "median": 46640.0,
+          "p95": 51348.8,
+          "max": 51584.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    },
+    "pressure_coherent": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 22208.0,
+            "p95": 24128.0,
+            "max": 24128.0
+          },
+          "shadow": {
+            "median": 3520.0,
+            "p95": 3646.4,
+            "max": 3680.0
+          },
+          "point": {
+            "median": 3264.0,
+            "p95": 3337.6,
+            "max": 3360.0
+          },
+          "sunLight": {
+            "median": 3216.0,
+            "p95": 3390.4,
+            "max": 3424.0
+          },
+          "pre": {
+            "median": 2992.0,
+            "p95": 3049.6,
+            "max": 3072.0
+          },
+          "water": {
+            "median": 3088.0,
+            "p95": 3228.7999999999997,
+            "max": 3296.0
+          },
+          "post": {
+            "median": 3552.0,
+            "p95": 3636.8,
+            "max": 3648.0
+          },
+          "tone": {
+            "median": 2640.0,
+            "p95": 2688.0,
+            "max": 2688.0
+          },
+          "label": {
+            "median": 1728.0,
+            "p95": 1760.0,
+            "max": 1760.0
+          },
+          "display": {
+            "median": 3616.0,
+            "p95": 3742.4,
+            "max": 3776.0
+          }
+        },
+        "sum_draws": {
+          "median": 49232.0,
+          "p95": 51419.2,
+          "max": 51520.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    },
+    "direct_flush": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 15344.0,
+            "p95": 15928.0,
+            "max": 16096.0
+          },
+          "shadow": {
+            "median": 3584.0,
+            "p95": 3616.0,
+            "max": 3616.0
+          },
+          "point": {
+            "median": 3280.0,
+            "p95": 3316.8,
+            "max": 3328.0
+          },
+          "sunLight": {
+            "median": 3168.0,
+            "p95": 3220.8,
+            "max": 3232.0
+          },
+          "pre": {
+            "median": 2896.0,
+            "p95": 3028.8,
+            "max": 3040.0
+          },
+          "water": {
+            "median": 3072.0,
+            "p95": 3124.8,
+            "max": 3136.0
+          },
+          "post": {
+            "median": 3536.0,
+            "p95": 3680.0,
+            "max": 3680.0
+          },
+          "tone": {
+            "median": 2608.0,
+            "p95": 2656.0,
+            "max": 2656.0
+          },
+          "label": {
+            "median": 1728.0,
+            "p95": 1760.0,
+            "max": 1760.0
+          },
+          "display": {
+            "median": 3680.0,
+            "p95": 3700.8,
+            "max": 3712.0
+          }
+        },
+        "sum_draws": {
+          "median": 42608.0,
+          "p95": 43252.8,
+          "max": 43264.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    },
+    "world_flush": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 20272.0,
+            "p95": 23652.8,
+            "max": 24000.0
+          },
+          "shadow": {
+            "median": 3600.0,
+            "p95": 3763.2,
+            "max": 3808.0
+          },
+          "point": {
+            "median": 3296.0,
+            "p95": 3422.4,
+            "max": 3456.0
+          },
+          "sunLight": {
+            "median": 3152.0,
+            "p95": 3272.0,
+            "max": 3328.0
+          },
+          "pre": {
+            "median": 2960.0,
+            "p95": 3040.0,
+            "max": 3040.0
+          },
+          "water": {
+            "median": 3120.0,
+            "p95": 3252.8,
+            "max": 3264.0
+          },
+          "post": {
+            "median": 3536.0,
+            "p95": 3657.6,
+            "max": 3680.0
+          },
+          "tone": {
+            "median": 2608.0,
+            "p95": 2644.8,
+            "max": 2656.0
+          },
+          "label": {
+            "median": 1712.0,
+            "p95": 1852.8,
+            "max": 1920.0
+          },
+          "display": {
+            "median": 3616.0,
+            "p95": 3648.0,
+            "max": 3648.0
+          }
+        },
+        "sum_draws": {
+          "median": 47568.0,
+          "p95": 51539.2,
+          "max": 51808.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    },
+    "pressure_flush": {
+      "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+      "gl": "4.6.0 NVIDIA 621.47",
+      "uploads": 6,
+      "raw": 699,
+      "war": 400,
+      "waw": 400,
+      "transitions": 1115,
+      "cross_submission": 806,
+      "retired": 420,
+      "high_water_bytes": 38834816,
+      "blocking_waits": 21,
+      "gpu_draw_ns": {
+        "samples": 8,
+        "passes": {
+          "geometry": {
+            "median": 18176.0,
+            "p95": 23454.4,
+            "max": 23488.0
+          },
+          "shadow": {
+            "median": 3520.0,
+            "p95": 3780.7999999999997,
+            "max": 3904.0
+          },
+          "point": {
+            "median": 3296.0,
+            "p95": 3868.7999999999997,
+            "max": 4160.0
+          },
+          "sunLight": {
+            "median": 3104.0,
+            "p95": 3459.2,
+            "max": 3616.0
+          },
+          "pre": {
+            "median": 3072.0,
+            "p95": 3294.4,
+            "max": 3328.0
+          },
+          "water": {
+            "median": 3056.0,
+            "p95": 3208.0,
+            "max": 3264.0
+          },
+          "post": {
+            "median": 3568.0,
+            "p95": 3636.8,
+            "max": 3648.0
+          },
+          "tone": {
+            "median": 2592.0,
+            "p95": 2915.2,
+            "max": 3072.0
+          },
+          "label": {
+            "median": 1760.0,
+            "p95": 1999.9999999999998,
+            "max": 2112.0
+          },
+          "display": {
+            "median": 3664.0,
+            "p95": 4023.9999999999995,
+            "max": 4192.0
+          }
+        },
+        "sum_draws": {
+          "median": 47216.0,
+          "p95": 50800.0,
+          "max": 50912.0
+        }
+      },
+      "retained": {
+        "edited_texels": 1001,
+        "neighbor_changes": 0,
+        "published": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "face_writes": [
+          3,
+          1,
+          1,
+          3
+        ]
+      }
+    }
+  },
+  "oracle": {
+    "max_point": 9.059906005859375e-05,
+    "max_uv": 2.3283064365386963e-10,
+    "max_depth": 1.1920928955078125e-07,
+    "point_coverage_changes": 0,
+    "point_outside_budget": 0,
+    "part_id_changes": 0,
+    "hud_changes": 0,
+    "shadow_depth_changes": 0,
+    "display_samples": 1290240,
+    "shadow_samples": 5505024
+  },
+  "analytic": {
+    "stable_sun_samples": 1286500,
+    "max_screen_error": 3.219034810042487e-06
+  },
+  "scope": [
+    "One indexed atlas and palette. Direct Firestorm shader subjects retain independent lists.",
+    "Exact comparison of all diagnostic outputs to the saved M3 hashes.",
+    "Call counts include only batched geometry, sun and alpha draws. Diagnostic packs wait.",
+    "Timing samples omit setup, retention and oracle passes. No viewer FPS inference."
+  ]
+}

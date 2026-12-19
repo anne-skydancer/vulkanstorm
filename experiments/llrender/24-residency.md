@@ -4,7 +4,7 @@
 
 Launch **`build-vc180-m1/newview/RelWithDebInfo/vulkanstorm-resident.exe`** directly. Keep the filename. This experiment runs when Stochastic shadows and projector detail are active. It uses the grid viewer's unchanged receiver, simplified current-pose casters, full avatar receivers, 512×512 virtual interiors, eight coverage samples and four filtered reads. No launcher or changes to the saved graphics preset are required for an existing grid session with those options. The previous grid and proxy binaries stay separate.
 
-**Status** — The resident build passed isolated startup and synthetic storage checks. The [resident visit](#resident-visit) did not reproduce the grid viewer's 457 ms sun lighting pass. The frame budget still fails. Visual acceptance remains open.
+**Status** — The resident build passed isolated startup and synthetic storage checks. The [resident visit](#resident-visit) did not reproduce the grid viewer's 457 ms sun lighting pass. The owner accepted this visual quality at Monarch’s as the baseline for continuing the [renderer redesign](25-world.md) and reported about 20 FPS. The frame budget still fails. Preserve the staged executable and fixed shaders for visual comparisons. Individual artifact checks remain separate.
 
 ## Where the frame went
 

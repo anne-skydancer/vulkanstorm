@@ -511,8 +511,9 @@ def analyse(work,rows):
                               max_screen_error=max(d['screen_error'] for d in values)))
 
 
-def execute(work,rows,mapping):
-    lines = subprocess.check_output([work/'scene_replay.exe',mapping],cwd=work,text=True,
+def execute(work,rows,mapping,*,route='direct'):
+    command = [work/'scene_replay.exe',mapping]+([] if route=='direct' else [route])
+    lines = subprocess.check_output(command,cwd=work,text=True,
                                     timeout=120).splitlines()
     renderer,version,pages,counts = lines
     changed = int(pages)

@@ -1,0 +1,58 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "host_checks": [
+    "incomplete mip",
+    "late recipient",
+    "cancellation before and after submission",
+    "pitch and size overflow",
+    "thread ownership",
+    "stale epoch",
+    "budget",
+    "retained binding",
+    "last reader",
+    "eviction"
+  ],
+  "paths": [
+    "explicit flush",
+    "coherent"
+  ],
+  "ring_slots": 3,
+  "slot_bytes": 72,
+  "formats": [
+    "RGBA8",
+    "SRGB8_ALPHA8"
+  ],
+  "extents": [
+    [
+      5,
+      3
+    ],
+    [
+      2,
+      1
+    ],
+    [
+      1,
+      1
+    ]
+  ],
+  "uploads_per_path": 4,
+  "overlapping_versions_read_per_path": 2,
+  "bytes_compared_per_path": 144,
+  "mismatches": 0,
+  "gl_errors": 0,
+  "scope": "Synthetic arrival order, raw mip readback. No sampler conversion, viewer latency, shared context comparison or texture-heavy teleport.",
+  "source_sha256_lf": {
+    "proof/texture_stream.py": "accb92f58c61b8e055252e57b1db859d2659aed55c53ce9118ef301fc1cbe36d",
+    "proof/texture_stream_test.cpp": "1b378a091747a8e36bad766a2d21928fdeafe690404b6d57cd3db2b91f8e110c",
+    "core/texture_stream.h": "6c798ac8df731dc63c8e0b7685fe3a8c1202d75291f5eff056e0c328804f7265",
+    "core/scene_lists.h": "dbd52c966686c5c5cb0323cb7f75e6e023a0d30bf26194fed673a2ac4a7ca6d7",
+    "core/resources.h": "2e8973ebde3952e7c6f339182c1401e577470aad5bbeaad577a41530734598d0",
+    "gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "gl46/context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
+    "gl46/timeline.h": "aab95a7e5c1dee7594ad7eeb325f74192e84ec2e9b787a836abfee09e2365442",
+    "gl46/upload_ring.h": "47b751032215ebac47e9d2e366d305f1bd1e2889913b14e4d78178c293ed7e28"
+  }
+}

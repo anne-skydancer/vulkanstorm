@@ -1,0 +1,78 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256_lf": {
+    "experiments/llrender/proof/world_suite.py": "4029ecc37a81763dc444e09dc00755e37b0832d55d0044cce6ed3a377a08aebd",
+    "indra/newview/render_extract/scene.h": "d0e6b96ea0db0c051043af480e9e0e018905dc1d3597fc1b5c0c3f1a2b89482f",
+    "experiments/llrender/core/scene_lists.h": "dbd52c966686c5c5cb0323cb7f75e6e023a0d30bf26194fed673a2ac4a7ca6d7",
+    "experiments/llrender/core/resources.h": "2e8973ebde3952e7c6f339182c1401e577470aad5bbeaad577a41530734598d0",
+    "experiments/llrender/core/frame_plan.h": "f8215cacab4dfc771af66b6e1df23853d2fd312c889d703790abba2b4a56bb2c",
+    "experiments/llrender/core/view_family.h": "2ed4a846e8beb0f093953b0a35a2cd07230ec36f388c3493241f78d817c51733",
+    "experiments/llrender/core/presentation.h": "a709f138b63e626b1a28c295cfebf4a103e04d6a820e978028ad310506da4d9d",
+    "experiments/llrender/core/lamp_plan.h": "bf32f2ac7ebe597fdebfea9faf5773fdaed9684c210d9fa608e8410abe6a473c",
+    "experiments/llrender/core/material_family.h": "91c59a561976b09831b26e8a6a79ceb39c1ae26ebdd57fbb70fd19ceedd35b4a",
+    "experiments/llrender/core/texture_stream.h": "6c798ac8df731dc63c8e0b7685fe3a8c1202d75291f5eff056e0c328804f7265",
+    "experiments/llrender/core/world_draws.h": "2a0ff3c47ec58be2e66542c2ffa387112090501a51db2629c9a18e0ab5b843b6",
+    "experiments/llrender/core/world_submission.h": "8695b155dc09d5953591bb9c7f313cbe8be392bd9f90264de6e2e4dea30c8757",
+    "experiments/llrender/core/world_history.h": "b21e9f382d373c935009dfdd081a0ddfbcc52c51d968a3df0259b222e0b97e4d",
+    "experiments/llrender/core/world_proxy.h": "ea4edd33f1cafdaebdb88a74de4629c4eb9c7e0abf3f28aab16efa5b53f3f91f",
+    "experiments/llrender/core/light_work.h": "4db550d9c93e23b59a3244e3fa8a71359e91d2910ac88193e1b668a0876ed79b",
+    "experiments/llrender/adapters/scene_extract.h": "1b343dcd0dfe626d565237495481ac36d93a6be08859858974539cc1890c8ca4",
+    "experiments/llrender/adapters/world_extract.h": "e35d8113dd2d599a20a66827062c67b8601326d84c61d5f9148d189aa053c67c",
+    "experiments/llrender/proof/texture_stream_test.cpp": "1b378a091747a8e36bad766a2d21928fdeafe690404b6d57cd3db2b91f8e110c",
+    "experiments/llrender/proof/world_draws_test.cpp": "7e4d913272be7a458d138f1a441b217094e7bdae68b2e98b0741da3142e0ea27",
+    "experiments/llrender/proof/world_extract_test.cpp": "87ae2148ce8ec2cc146791c7b64ea5e855de41e15e4c019be897f455231a32a1",
+    "experiments/llrender/proof/world_submission_test.cpp": "5d81f28819101941c6ddefaebeef8087d04399f2f592382bd7670592ac974bdc",
+    "experiments/llrender/proof/world_history_test.cpp": "7b9a9239e081c947b8f25aaf5048db358e57035e1b56ae49174ff2c2dd7a6d7d",
+    "experiments/llrender/proof/world_proxy_test.cpp": "8affd595090d1669294f6c4196a72788fb529c7684eb3ddb418100ad9682f77c",
+    "experiments/llrender/proof/light_work_test.cpp": "78762f9e8cb3a5acb37c3561c5f55c736cab838a3ea09323330156b2676162f0"
+  },
+  "controls": {
+    "texture_stream": "host ok",
+    "world_draws": "PASS 32768 bounds, 196608 plane tests, 215 tangencies, 5705 admitted",
+    "world_extract": "PASS M4 emissive coverage, blend override, unresolved controls and 32 program indices",
+    "world_submission": "PASS shared light and pose, pending mask, alpha order, shadow-only geometry, HUD isolation and projector cookies",
+    "world_history": "PASS fixed shadow history, masked and blended refinements, movement, return and retry",
+    "world_proxy": "PASS composite parts, ordinary movers, shared lamp, pose, bounds, exclusions and alias checks",
+    "light_work": "40,000 guarded boxes, independent views, caster and lamp order, cache retry passed"
+  },
+  "private_layouts": {
+    "sha256": {
+      "9428322bbf09828eaa73edc94e10e29cbf0a1d3d0b155ec7a442b8a17f07bef2": {
+        "displays": 3911,
+        "lamp_submissions": 411475,
+        "observed_faces": 1654180,
+        "complete_faces": 1682546,
+        "shared_second_view": 411475
+      },
+      "1d90b09413bb1e0966c0d090781dc9cdbeea450ce0e957c30d3fcc08f67e4664": {
+        "displays": 1719,
+        "lamp_submissions": 275496,
+        "observed_faces": 1081244,
+        "complete_faces": 1103584,
+        "shared_second_view": 275496
+      },
+      "f1202d2f0988095d3c5749a4ab0f0ac104392d2f514d72fd97184c3c990361a1": {
+        "displays": 7123,
+        "lamp_submissions": 1100667,
+        "observed_faces": 4377840,
+        "complete_faces": 4442903,
+        "shared_second_view": 1100667
+      },
+      "caee7ab19f8539aac10c0a7b8d7ed28e04ea4ebdc910e84279d8adedca5328fa": {
+        "displays": 3958,
+        "lamp_submissions": 590292,
+        "observed_faces": 2378677,
+        "complete_faces": 2431625,
+        "shared_second_view": 590292
+      }
+    },
+    "totals": {
+      "displays": 16711,
+      "lamp_submissions": 2377930,
+      "observed_faces": 9491941,
+      "complete_faces": 9660658,
+      "shared_second_view": 2377930
+    },
+    "scope": "Recorded light identities within each display, layout and aperture. The second consumer is synthetic and traverses the reverse order. No observed caster, visibility or speed claim."
+  }
+}

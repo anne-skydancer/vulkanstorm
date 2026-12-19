@@ -5,6 +5,7 @@
 #include "../gl46/raster.h"
 #include "../core/presentation.h"
 #include "../core/lamp_plan.h"
+#include "world_depth.h"
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -158,7 +159,7 @@ static void checkRetention(Device& d,RasterQueue& queue,RasterQueue::Table table
     std::cout << changed << '\n';
 }
 
-static void run(bool coherent)
+static void run(bool coherent,bool compiled,bool pressure)
 {
     std::ifstream file("scene.bin",std::ios::binary);
     std::ofstream out("scene.raw",std::ios::binary);
@@ -180,6 +181,8 @@ static void run(bool coherent)
     load(indices);
     for (auto v:vertices) for (float x:v) insist(std::isfinite(x),"nonfinite vertex");
     for (auto i:indices) insist(i<nv,"index outside vertex range");
+    std::optional<world_fixture::Producer> producer;
+    if (compiled) producer.emplace(draw,vertices,indices);
     Context gl;
     std::cout << glGetString(GL_RENDERER) << '\n' << glGetString(GL_VERSION) << '\n';
     Device d(gl,512ull<<20,65536,coherent);
@@ -374,6 +377,10 @@ static void run(bool coherent)
                 gl.ProgramUniform1i(p,gl.GetUniformLocation(p,"diffuseMap"),0);
             };
 
+            // Reference programs keep their independent direct lists.
+            if (producer)
+                producer->publish(frame+1,mode[0],scene,d.nextReceipt(),table,g,sunPass,
+                                  commands[slot.at("pre")],commands[slot.at("post")]);
             if (!frame)
             {
                 const auto reject=[&](auto bindings,auto list) {
@@ -387,6 +394,14 @@ static void run(bool coherent)
                 auto corrupt=commands;
                 corrupt[slot.at("geometry")].draws[0].first=ni;
                 reject(table,corrupt);
+                // More than 64 KiB of indexed arguments. Replay an existing
+                // tiny opaque triangle at identical depth. Other lists in
+                // this graph must still batch and every tap must match.
+                if (pressure)
+                {
+                    insist(draw[1].count>=9,"missing pressure control triangle");
+                    g.draws.insert(g.draws.end(),3277,Draw{draw[1].first+6,3});
+                }
             }
             if ((frame%2==0)==coherent) poison(gl);
             output::Batch batch(authority,d.nextReceipt(),exports,requests,256ull<<20);
@@ -411,7 +426,18 @@ static void run(bool coherent)
             if (frame+1==count)
             {
                 stats=d.counters();
+                if (compiled)
+                {
+                    insist(queue.indirectCalls()>0,"world submission bypassed");
+                    insist(queue.directFallbacks()==unsigned(pressure),"unexpected command pressure");
+                    std::ofstream report("submission.txt");
+                    report << queue.indirectCalls() << ' ' << queue.indirectRanges()
+                           << ' ' << queue.directFallbacks() << '\n';
+                }
+                else insist(queue.indirectCalls()==0,"direct submission changed");
                 checkRetention(d,queue,table,sunPass,programs.at("inspectFaces"),sun);
+                if (compiled && !pressure)
+                    world_fixture::checkDepth(d,queue,programs.at("shadow"),programs.at("inspectFaces"));
             }
         }
         gl.DeleteQueries(GLsizei(ids.size()),ids.data());
@@ -430,8 +456,10 @@ int main(int argc,char** argv)
 {
     try
     {
-        insist(argc==2 && (std::string(argv[1])=="flush" || std::string(argv[1])=="coherent"),"mapping");
-        run(std::string(argv[1])=="coherent");
+        const bool pressure=argc==3 && std::string(argv[2])=="pressure";
+        insist((argc==2 || pressure || (argc==3 && std::string(argv[2])=="world")) &&
+               (std::string(argv[1])=="flush" || std::string(argv[1])=="coherent"),"mapping");
+        run(std::string(argv[1])=="coherent",argc==3,pressure);
         return 0;
     }
     catch (const std::exception& e) {std::cerr << e.what() << '\n'; return 1;}

@@ -20,6 +20,9 @@ struct RasterPass
     std::array<float,4> clear{};
     std::function<void(GLuint)> setup{}; // uniforms for imported GL programs
     DrawTimers timers{};
+    // Opt in only for one compatible layout with no per-call uniforms.
+    // The direct list remains the comparison and single-draw fallback.
+    bool indirect=false;
 };
 
 class RasterQueue final
@@ -30,6 +33,7 @@ class RasterQueue final
     Device& d;
     Api& gl;
     GLuint fbo{},vao{};
+    std::uint64_t batches{},ranges{},spills{};
     static constexpr unsigned maxColors=4;
     struct Targets
     {
@@ -107,6 +111,9 @@ class RasterQueue final
     }
 
 public:
+    std::uint64_t indirectCalls() const { return batches; }
+    std::uint64_t indirectRanges() const { return ranges; }
+    std::uint64_t directFallbacks() const { return spills; }
     using Table=std::unordered_map<std::string,Handle>;
     // Fixed interleaved float4 layout, immutable buffers and 32-bit indices.
     explicit RasterQueue(Device& device):d(device),gl(device.gl)
@@ -222,8 +229,11 @@ public:
             }
             if (bool(index.id)!=bool(vertex.id) || (!index.id && !cmd.draws.empty()))
                 throw std::invalid_argument("incomplete mesh");
+            if (cmd.draws.size()>INT_MAX || (cmd.indirect && !index.id))
+                throw std::invalid_argument("invalid indirect list");
             for (auto draw:cmd.draws)
-                if (draw.count%3 || !draw.count || Serial(draw.first)+draw.count>d.get(index,Type::mesh).bytes/4)
+                if (draw.count%3 || !draw.count || draw.count>INT_MAX ||
+                    Serial(draw.first)+draw.count>d.get(index,Type::mesh).bytes/4)
                     throw std::invalid_argument("index range");
             auto& target=targets[p];
             for (const auto& output:pass.writes)
@@ -267,19 +277,41 @@ public:
             if (!ring.begin(d.timeline.completed())) throw std::runtime_error("raster ring pressure");
         }
         std::vector<std::size_t> offsets;
+        std::vector<std::optional<std::size_t>> indirect;
+        std::vector<std::array<GLuint,5>> arguments;
         try
         {
+            // Reserve every mandatory constant block before considering
+            // optional command storage. A crowded slot can always use the
+            // original draw order when the direct submission would fit.
             for (const auto& step:plan)
             {
                 const auto data=commands[step.pass].constants;
                 offsets.push_back(ring.push(data.data(),data.size()));
+            }
+            for (std::size_t j=0;j<plan.size();++j)
+            {
+                const auto& cmd=commands[plan[j].pass];
+                if (cmd.indirect && cmd.draws.size()>1)
+                {
+                    // Same five words as VkDrawIndexedIndirectCommand.
+                    // Indices already address the packed vertex array.
+                    arguments.clear();
+                    for (auto draw:cmd.draws) arguments.push_back({draw.count,1u,draw.first,0u,0u});
+                    std::size_t offset;
+                    try { offset=ring.push(arguments.data(),std::span(arguments).size_bytes()); }
+                    catch (const std::length_error&) { ++spills; continue; }
+                    if (offset%4) throw std::invalid_argument("unaligned indirect batch");
+                    if (indirect.empty()) indirect.resize(plan.size());
+                    indirect[j]=offset;
+                }
             }
         }
         catch (...) { ring.abort(); throw; }
         try
         {
             d.planner=std::move(trial);
-            ring.publish();
+            ring.publish(GL_UNIFORM_BARRIER_BIT | (indirect.empty()?0:GL_COMMAND_BARRIER_BIT));
             d.pixelState();
             for (std::size_t j=0;j<plan.size();++j)
             {
@@ -313,7 +345,16 @@ public:
                 }
                 if (mesh) gl.BindVertexArray(vao);
                 if (cmd.timers.start) gl.QueryCounter(cmd.timers.start,GL_TIMESTAMP);
-                if (mesh)
+                if (!indirect.empty() && indirect[j])
+                {
+                    gl.BindBuffer(GL_DRAW_INDIRECT_BUFFER,ring.buffer());
+                    gl.MultiDrawElementsIndirect(GL_TRIANGLES,GL_UNSIGNED_INT,
+                        reinterpret_cast<const void*>(*indirect[j]),GLsizei(cmd.draws.size()),0);
+                    gl.BindBuffer(GL_DRAW_INDIRECT_BUFFER,0);
+                    ++batches;
+                    ranges+=cmd.draws.size();
+                }
+                else if (mesh)
                     for (auto draw:cmd.draws)
                         glDrawElements(GL_TRIANGLES,GLsizei(draw.count),GL_UNSIGNED_INT,
                                        reinterpret_cast<const void*>(std::uintptr_t(draw.first)*4));

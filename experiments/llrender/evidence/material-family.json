@@ -1,0 +1,133 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "oracle": "Firestorm_Release_7.2.5.81788",
+  "commit": "4ac201fdc56127de27de34567286885f4e75d194",
+  "oracle_sha256": {
+    "indra/newview/llviewershadermgr.cpp": "4e7b27268cf8551d705a3044a68ddae08a22fb21322d60b0178278a3d947a40d",
+    "indra/llprimitive/llmaterial.cpp": "898030513b710d20bb63050c24dbb1d8b8beb5bebc4eaf9170d055ce0c35886c",
+    "indra/llrender/llshadermgr.cpp": "129cf6dd7b41a8de71e18d0be77886ea186798ccc58d456fd58229e3ccc89407",
+    "indra/newview/app_settings/shaders/class1/deferred/materialV.glsl": "5e8eb1af324fb5141fb1bde17e11994c29ff9f1b7e21411bc749c635507dfcb0",
+    "indra/newview/app_settings/shaders/class3/deferred/materialF.glsl": "5f7a9d59a2c0a98fda768ac1d751299a27e8b36ca5cf02a2be0d76655641a931",
+    "indra/newview/app_settings/shaders/class1/environment/srgbF.glsl": "f76a95c7c90182476bb50564c4d36f200f1eab88e6491f463ecdc2d0ce11fad8",
+    "indra/newview/app_settings/shaders/class1/deferred/globalF.glsl": "dfc03734d858cda301919a8abb70ecd3f4646c6bd0e20611998a9c12cba13768"
+  },
+  "glsl460_sha256": [
+    "576b5429b867bf40d7588aa0c881cbbdd04c6e32cf47814f8caec7d91f5e97b2",
+    "1abc2659bb650131945551335d16fc5e205dc880a947ba1804ba4c1a6577b5d6"
+  ],
+  "spirv_val": "vulkan1.2",
+  "events": [
+    57,
+    88
+  ],
+  "indices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31
+  ],
+  "implicit_and_explicit_selector_cases": 320,
+  "bits": {
+    "alpha": 3,
+    "specular": 4,
+    "normal": 8,
+    "rigged": 16
+  },
+  "modes": [
+    "opaque",
+    "ordered blend",
+    "mask",
+    "emissive"
+  ],
+  "cutoff": 0.5,
+  "bias": 0.001953125,
+  "draws_per_path": 64,
+  "fragments_per_path": 16384,
+  "tangent_signs": [
+    -1,
+    1
+  ],
+  "absolute_budget": 7.62939453125e-06,
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "discarded_per_path": 1536,
+  "ordered_control": {
+    "events": [
+      58,
+      86
+    ],
+    "additional_draws_per_path": 4,
+    "changed_pixels_reversed": 256,
+    "max_abs_delta_reversed": 0.09670978784561157,
+    "max_abs_error_vs_source_over": 2.9802322387695312e-08
+  },
+  "event_max_abs_error": [
+    0.0,
+    5.960464477539063e-08,
+    0.0,
+    0.0,
+    0.0,
+    2.3283064365386963e-10,
+    0.0,
+    0.0,
+    0.0,
+    5.960464477539063e-08,
+    0.0,
+    0.0,
+    0.0,
+    2.3283064365386963e-10,
+    0.0,
+    0.0,
+    0.0,
+    5.960464477539063e-08,
+    0.0,
+    0.0,
+    0.0,
+    2.3283064365386963e-10,
+    0.0,
+    0.0,
+    0.0,
+    5.960464477539063e-08,
+    0.0,
+    0.0,
+    0.0,
+    2.3283064365386963e-10,
+    0.0,
+    0.0
+  ],
+  "max_abs_error": 5.960464477539063e-08,
+  "eye_origin_z": 3576,
+  "window_depth": [
+    0.65625,
+    0.71875
+  ],
+  "limits": "Cache requests only. RGBA32F synthetic maps, exact binary transforms, one supplied affine pose. Compares eye and window depth, sampled legacy MRTs, blend prelight inputs and final alpha with injected glare. Excludes joint decoding, full lighting, mirror and water clips, production layer sorting and compositing, arbitrary-tilt position invariance, viewer integration and GPU timing."
+}
