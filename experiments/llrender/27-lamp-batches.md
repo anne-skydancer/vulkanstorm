@@ -70,9 +70,15 @@ Target payload includes the fixed depth bank, eight reusable moving slots, multi
 
 The reference is deliberately expensive. The observed change combines retained depth, face culling, shared moving results and grouped illumination. Only the public unbatched shared control isolates the effect of grouping. There is no live FPS estimate.
 
+## Compact layer allocation
+
+The [CPU allocator](core/lamp_layers.h) assigns one depth layer per requested slot and face. It first reserves surviving mappings, then fills holes. Repeated uses of the same slot share layers and still require the previous readers to finish before overwrite. An over-budget request leaves the previous mapping intact. Reset the mapping together with the depth history on loss of its contents.
+
+The [standalone test](proof/lamp_layers_test.cpp) checks 12,288 randomized assignments, capacity failure and retry, and 512 displays through the lamp pool. The GPU measurements above still reserve six layers per slot. The peak layout would avoid 560 guarded D32F layers, about 632 MiB, if the GL storage used this mapping.
+
 ## Remaining work
 
-Each fixed slot currently reserves six layers. The 305-slot test reserves 1,830 layers for 1,270 required faces. Compact physical face allocation, conservative receiver bounds, independent view orders, ordinary dynamic meshes, coloured transmission and transparency integration remain open. The current measures exclude the rest of the [viewer](23-cutover.md). Keep the approved Monarch’s executable and its Legacy and fixed shader paths unchanged.
+The 305-slot test reserves 1,830 layers for 1,270 required faces. Connecting the allocator to GL, conservative receiver bounds, independent view orders, ordinary dynamic meshes, coloured transmission and transparency integration remain open. The current measures exclude the rest of the [viewer](23-cutover.md). Keep the approved Monarch’s executable and its Legacy and fixed shader paths unchanged.
 
 ## Reproduction
 
@@ -84,6 +90,9 @@ python -B experiments/llrender/proof/mixed_world.py --suite --verify
 python -B experiments/llrender/proof/lamp_pool.py --verify
 python -B experiments/llrender/proof/wide_receiver.py --verify
 python -B experiments/llrender/proof/lamp_replay.py --verify
+$env:TEMP = $env:TMP = (Resolve-Path .fixture-tmp/m01).Path
+g++ -std=c++20 -Wall -Wextra -Werror -O2 experiments/llrender/proof/lamp_layers_test.cpp -o "$env:TEMP/lamp_layers_test.exe"
+if ($LASTEXITCODE -eq 0) { & "$env:TEMP/lamp_layers_test.exe" }
 ```
 
 For the additional private replay, add `--private` to the pool command and `--room` with the six-pose observation directory to the last command. Both require the four original M1LT streams matching the recorded hashes. Only aggregate observations are stored here. Timings are regenerated during verification.
