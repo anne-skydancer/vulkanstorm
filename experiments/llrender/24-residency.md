@@ -4,7 +4,7 @@
 
 Launch **`build-vc180-m1/newview/RelWithDebInfo/vulkanstorm-resident.exe`** directly. Keep the filename. This experiment runs when Stochastic shadows and projector detail are active. It uses the grid viewer's unchanged receiver, simplified current-pose casters, full avatar receivers, 512×512 virtual interiors, eight coverage samples and four filtered reads. No launcher or changes to the saved graphics preset are required for an existing grid session with those options. The previous grid and proxy binaries stay separate.
 
-**Status** — The grid viewer failed the live frame budget. The resident build passed isolated startup and synthetic storage checks. Its effect on frame time and the remaining visual defects is unknown.
+**Status** — The resident build passed isolated startup and synthetic storage checks. The [resident visit](#resident-visit) did not reproduce the grid viewer's 457 ms sun lighting pass. The frame budget still fails. Visual acceptance remains open.
 
 ## Where the frame went
 
@@ -64,4 +64,49 @@ python -B "$proof/sparse_direct_test.py" --verify
 python -B "$proof/resident_startup.py" --prelogin
 ```
 
-For the next live observation, start stationary after loading at the venue. Compare frame times and the affected GPU intervals with similar point counts and slab occupancy. Each 64-update `ResidentPagesV1` line reports end-of-block slabs, committed bytes and raw NVIDIA availability and eviction counters where exposed. A value of −1 denotes an unavailable reading. Use counter deltas only within a continuous run. These counters can include other allocations. If the collapse persists, stop the movement test and isolate directional texture reads and waits. Only after pacing recovers should an ordinary walk check the full wearer, fitted attachments, ground contact, seams and cones. The moving target is at least 25 FPS, ideally 30–35 FPS. No repeated route is required.
+Each 64-update `ResidentPagesV1` line reports end-of-block slabs, committed bytes and raw NVIDIA availability and eviction counters where exposed. A value of −1 denotes an unavailable reading. Use counter deltas only within a continuous run. These counters can include other allocations.
+
+## Resident visit
+
+The [reader](proof/resident_profile.py) reproduced the [anonymous measurements](evidence/resident-profile.json) from a 35-second Tracy capture on 19 December and a later interval in the same process. Startup initially logged the Legacy bypass. All three grid receiver programs, the 512×512 proxy with eight samples and four reads, and direct backing became active at 11:18:31 UTC, over a minute before Tracy. The earlier Legacy interval is excluded.
+
+Tracy supplied 546 complete frame timer intervals averaging **62.81 ms (15.92 FPS)**. Median was 61.18 ms, p95 was 83.81 ms and the best was 41.34 ms. Zero met 40 ms. Independently, 546 of 547 displays matched complete GPU frames. The main sun lighting pass averaged **0.958 ms** with p95 of 1.025 ms. Atmospherics averaged 0.691 ms. The Windows process commitment ranged from 13,815 to 13,967 MiB. The room and views differed from the grid visit, so this cannot establish the cause of the earlier slowdown.
+
+| Disjoint GPU work across the matched displays | Mean ms |
+|---|---:|
+| Stochastic transparency, all three stages | 15.456 |
+| Local lights and projectors excluding proxy raster | 11.516 |
+| Other shadow draws, including directional | 10.514 |
+| Fixed local shadow draws | 7.815 |
+| Other work outside lighting, shadow draws and deferred geometry | 5.630 |
+| Other lighting | 4.408 |
+| Deferred geometry | 3.778 |
+| Proxy depth and coverage | 3.747 |
+| Total | 62.864 |
+
+The three transparency scopes consume 3.339, 2.845 and 9.272 ms for total alpha, depth and accumulation. The proxy CPU scopes measured 6.399 ms for pose and upload and 8.079 ms for lamp submission. Upload alone was 0.423 ms. Saving and setting GL state accounted for 3.130 ms across about 128 nonempty publications per display. These timings overlap GPU work. The light scopes include all views. The 285.8 CPU lamp visits per display include empty visits.
+
+### Same storage, different demand
+
+For each counter type the reader requires both block boundaries within the interval. It excludes the first report per type and the trace save time. The later interval has only viewer counters. Its four consecutive ten-second FPS reports were 27.8, 28.1, 30.2 and 27.9. They cannot establish a minimum moving FPS.
+
+| Counter per update unless specified | During trace | Later interval |
+|---|---:|---:|
+| Complete proxy updates | 448 | 1,024 |
+| Complete coverage updates | 448 | 1,088 |
+| Slabs at block boundaries | 57 | 57 |
+| Shadow payload in MiB | 4,624.69 | 4,624.69 |
+| Point cubes | 120.23 | 120.06 |
+| Wide projector fixed draws | 31.63 | 31.28 |
+| Nonempty proxy lamp publications across views | 129.30 | 48.15 |
+| Proxy faces | 302.12 | 129.50 |
+| Faces including the wearer | 6.77 | 24.39 |
+| CPU proxy draw time in ms | 8.03 | 4.17 |
+
+Both intervals had zero missing faces, incomplete point cubes or proxy misses across 1,338,110 requested face updates. Detailed local rigged work stayed off. The wearer participated in more faces during the faster stretch. The saved log cannot identify which view consumed a publication or prove per-pixel correctness. No new video was collected.
+
+Wide projectors accounted for 14,172 of 14,672 fixed draws during the complete trace blocks. Lamp changes accounted for 12,576 draws across all types. These counts overlap. A changed light can require new depth for stationary furniture. The roughly 30 consecutive-frame redraws per update persisted during the faster interval.
+
+### Implications for the redesign
+
+Moving from 62.8 to 40 ms needs about 22.8 ms of frame-time savings. Eliminating the 3.75 ms proxy raster alone would leave most of this gap. Next, measure per-view lamp demand and retain the current pose once per display. Group the work for lights with visible receivers and audit how many face submissions repeat for the same pose and projection. Test the grouped route against the current per-light output before changing scheduling. Keep the transparency passes in the budget. Examine wide lamp transform changes independently before allowing reuse. The remaining visual checks cover the whole wearer, attachments, ground contact, seams and cones during ordinary movement.

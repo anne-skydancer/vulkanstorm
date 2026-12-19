@@ -1,0 +1,529 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "dbceb722d77c3f01cad31150801dea25d7659677b163f14f21189a5cb01a5c1e",
+  "trace": {
+    "trace_sha256": "a9da2848deeb5e22d81c6e22e3b9d9fea18e625a9f44e40ca42b108d079aba03",
+    "zone_lines": {
+      "alpha stochastic accumulation": [
+        627
+      ],
+      "alpha stochastic depth": [
+        619
+      ],
+      "alpha stochastic total alpha": [
+        611
+      ],
+      "atmospherics": [
+        10813
+      ],
+      "cubeSnapshot": [
+        6652
+      ],
+      "local lights": [
+        11000
+      ],
+      "shadow stochastic resolve": [
+        8870
+      ],
+      "soften shadow": [
+        10734
+      ],
+      "sun program": [
+        10661
+      ]
+    },
+    "ftm": {
+      "frames": 546,
+      "fps": 15.9218,
+      "within_40_ms": 0,
+      "at_least_100_ms": 8,
+      "ms": {
+        "mean": 62.80686,
+        "p50": 61.18392,
+        "p95": 83.80663,
+        "minimum": 41.343501,
+        "maximum": 181.173152
+      }
+    },
+    "join": {
+      "displays": 547,
+      "gpu_frames": 554,
+      "accepted": 546,
+      "rejected": {
+        "incomplete_frame": 1
+      }
+    },
+    "observed": {
+      "displays": 546,
+      "calls": {
+        "fixed_local": 18085,
+        "dynamic_local": 0,
+        "other_shadow": 2131,
+        "proxy": 163335,
+        "lamp": 156037
+      },
+      "gpu_ms": {
+        "frame": {
+          "mean": 62.86396,
+          "p50": 61.34261,
+          "p95": 82.58174
+        },
+        "fixed_local": {
+          "mean": 7.81541,
+          "p50": 6.79493,
+          "p95": 13.98988
+        },
+        "dynamic_local": {
+          "mean": 0.0,
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "other_shadow": {
+          "mean": 10.51439,
+          "p50": 9.6169,
+          "p95": 17.74763
+        },
+        "proxy": {
+          "mean": 3.74725,
+          "p50": 3.35357,
+          "p95": 6.20564
+        },
+        "lighting_excluding_proxy": {
+          "mean": 31.37944,
+          "p50": 26.37427,
+          "p95": 47.95279
+        },
+        "deferred_geometry": {
+          "mean": 3.77771,
+          "p50": 3.16994,
+          "p95": 7.65951
+        },
+        "remaining": {
+          "mean": 5.62976,
+          "p50": 5.09398,
+          "p95": 10.94403
+        }
+      },
+      "cpu_ms": {
+        "pose_upload": {
+          "mean": 6.39856,
+          "p50": 6.30036,
+          "p95": 7.00738
+        },
+        "lamp_submission": {
+          "mean": 8.0791,
+          "p50": 7.35762,
+          "p95": 13.48546
+        },
+        "fixed_local_cpu": {
+          "mean": 9.2089,
+          "p50": 8.85329,
+          "p95": 10.68382
+        },
+        "other_shadow_cpu": {
+          "mean": 8.59438,
+          "p50": 7.42721,
+          "p95": 15.94217
+        }
+      },
+      "nested_means_ms": {
+        "Render": 61.31154,
+        "renderGeomPostDeferred": 17.7477,
+        "reflection manager update": 1.55193,
+        "alpha stochastic accumulation": 9.27189,
+        "fixed_local shadow simple": 3.31454,
+        "fixed_local shadow alpha": 4.39036,
+        "other_shadow shadow simple": 3.7812,
+        "other_shadow shadow alpha": 6.09625,
+        "local lights_cpu": 13.05282,
+        "local lights_gpu": 9.1936,
+        "local lights_proxy_cpu": 4.09264,
+        "local lights_proxy_gpu": 1.87173,
+        "projectors_cpu": 4.87222,
+        "projectors_gpu": 4.6348,
+        "projectors_proxy_cpu": 3.51856,
+        "projectors_proxy_gpu": 1.61164,
+        "fullscreen lights_cpu": 0.55729,
+        "fullscreen lights_gpu": 1.43444,
+        "fullscreen lights_proxy_cpu": 0.46791,
+        "fullscreen lights_proxy_gpu": 0.26387
+      },
+      "proxy_cpu_breakdown": {
+        "proxy pose and upload": {
+          "parent_mean_ms": 6.39856,
+          "residual_mean_ms": 0.01936,
+          "child_mean_ms": {
+            "proxy wearer geometry": 2.60285,
+            "proxy crowd geometry": 3.2454,
+            "proxy range bounds": 0.10792,
+            "proxy geometry upload": 0.42303
+          },
+          "child_calls": {
+            "proxy wearer geometry": 546,
+            "proxy crowd geometry": 21024,
+            "proxy range bounds": 21024,
+            "proxy geometry upload": 546
+          }
+        },
+        "proxy lamp": {
+          "parent_mean_ms": 8.0791,
+          "residual_mean_ms": 1.6131,
+          "child_mean_ms": {
+            "proxy state save": 3.13002,
+            "proxy face submit": 3.31043,
+            "proxy state restore": 0.02555
+          },
+          "child_calls": {
+            "proxy state save": 69733,
+            "proxy face submit": 163335,
+            "proxy state restore": 69733
+          }
+        }
+      }
+    },
+    "receiver": {
+      "cube_views": 185,
+      "cube_per_call_ms": {
+        "sun program": {
+          "mean": 0.04579,
+          "p50": 0.05517,
+          "p95": 0.09585,
+          "minimum": 0.008032,
+          "maximum": 0.274368
+        },
+        "atmospherics": {
+          "mean": 0.04226,
+          "p50": 0.04579,
+          "p95": 0.07933,
+          "minimum": 0.011232,
+          "maximum": 0.107712
+        },
+        "local lights": {
+          "mean": 0.83426,
+          "p50": 0.56877,
+          "p95": 2.45289,
+          "minimum": 0.00016,
+          "maximum": 3.749184
+        }
+      },
+      "gpu_partition_ms": {
+        "sun program": {
+          "mean": 0.95822,
+          "p50": 0.92534,
+          "p95": 1.0248,
+          "minimum": 0.81808,
+          "maximum": 9.085376
+        },
+        "atmospherics": {
+          "mean": 0.69101,
+          "p50": 0.69378,
+          "p95": 0.77009,
+          "minimum": 0.533248,
+          "maximum": 1.177792
+        },
+        "alpha stochastic accumulation": {
+          "mean": 9.27189,
+          "p50": 6.97317,
+          "p95": 18.30973,
+          "minimum": 4.398048,
+          "maximum": 22.398336
+        },
+        "cube_sun_and_atmospherics": {
+          "mean": 0.02983,
+          "p50": 0.0,
+          "p95": 0.142,
+          "minimum": 0.0,
+          "maximum": 0.33552
+        },
+        "other": {
+          "mean": 51.91302,
+          "p50": 51.4187,
+          "p95": 67.89089,
+          "minimum": 34.14448,
+          "maximum": 168.91968
+        }
+      },
+      "receiver_fraction": 0.174201,
+      "gpu_controls_ms": {
+        "local lights": {
+          "mean": 8.91093,
+          "p50": 7.04714,
+          "p95": 12.95854,
+          "minimum": 4.990432,
+          "maximum": 27.339296
+        },
+        "shadow stochastic resolve": {
+          "mean": 0.10124,
+          "p50": 0.09971,
+          "p95": 0.1049,
+          "minimum": 0.079232,
+          "maximum": 0.638688
+        },
+        "soften shadow": {
+          "mean": 0.25922,
+          "p50": 0.25531,
+          "p95": 0.25963,
+          "minimum": 0.247136,
+          "maximum": 0.589856
+        },
+        "alpha stochastic total alpha": {
+          "mean": 3.33916,
+          "p50": 3.07526,
+          "p95": 4.81951,
+          "minimum": 2.38336,
+          "maximum": 9.755584
+        },
+        "alpha stochastic depth": {
+          "mean": 2.84481,
+          "p50": 2.76613,
+          "p95": 3.9547,
+          "minimum": 1.805472,
+          "maximum": 4.320576
+        }
+      },
+      "cpu_brackets_ms": {
+        "sun program": {
+          "mean": 0.00902,
+          "p50": 0.00741,
+          "p95": 0.01135,
+          "minimum": 0.006192,
+          "maximum": 0.078939
+        },
+        "atmospherics": {
+          "mean": 0.01589,
+          "p50": 0.01496,
+          "p95": 0.01994,
+          "minimum": 0.012053,
+          "maximum": 0.066345
+        },
+        "local lights": {
+          "mean": 11.82266,
+          "p50": 9.39987,
+          "p95": 25.04274,
+          "minimum": 3.132215,
+          "maximum": 35.536265
+        },
+        "shadow stochastic resolve": {
+          "mean": 0.0062,
+          "p50": 0.00501,
+          "p95": 0.00695,
+          "minimum": 0.004459,
+          "maximum": 0.07388
+        },
+        "soften shadow": {
+          "mean": 0.00882,
+          "p50": 0.00727,
+          "p95": 0.01029,
+          "minimum": 0.006482,
+          "maximum": 0.093423
+        },
+        "alpha stochastic total alpha": {
+          "mean": 0.61961,
+          "p50": 0.58076,
+          "p95": 0.88502,
+          "minimum": 0.341868,
+          "maximum": 1.988
+        },
+        "alpha stochastic depth": {
+          "mean": 0.42048,
+          "p50": 0.41315,
+          "p95": 0.5591,
+          "minimum": 0.185631,
+          "maximum": 1.490235
+        },
+        "alpha stochastic accumulation": {
+          "mean": 0.60135,
+          "p50": 0.5766,
+          "p95": 0.83519,
+          "minimum": 0.262517,
+          "maximum": 2.160549
+        }
+      }
+    }
+  },
+  "disjoint_gpu_ms": {
+    "fixed_local": 7.81541,
+    "dynamic_local": 0.0,
+    "other_shadow": 10.51439,
+    "proxy": 3.74725,
+    "deferred_geometry": 3.77771,
+    "remaining": 5.62976,
+    "stochastic_alpha": 15.45586,
+    "local_lights_excluding_proxy": 11.51559,
+    "other_lighting": 4.40799
+  },
+  "during_trace": {
+    "window_utc": [
+      "2026-12-19T11:19:39",
+      "2026-12-19T11:20:13"
+    ],
+    "proxy_updates": 448,
+    "coverage_updates": 448,
+    "proxy_per_update": {
+      "bodies": 35.97098,
+      "lights": 129.29688,
+      "faces": 302.11607,
+      "ownFaces": 6.76562,
+      "prepared": 215058.71429,
+      "submitted": 4879999.40402,
+      "pixels": 14375350.83929,
+      "poseMs": 6.37973,
+      "drawMs": 8.02695
+    },
+    "proxy_misses": 0,
+    "coverage": {
+      "frames": 448,
+      "bulbs": 53865,
+      "incomplete": 0,
+      "requested": 393679,
+      "dense": 0,
+      "missing": 0,
+      "avatars": 155731
+    },
+    "fixed_calls": {
+      "point": 444,
+      "wide": 14172,
+      "narrow": 56
+    },
+    "causes": {
+      "new": 67,
+      "lod_up": 105,
+      "add_remove": 229,
+      "edit": 1671,
+      "mover": 0,
+      "lamp": 12576,
+      "avatar": 0,
+      "resize": 24,
+      "other": 0
+    },
+    "repeated": 13441,
+    "pre_repair_under": 0,
+    "detailed_calls": 0,
+    "failed": 0,
+    "fallback": 0,
+    "stale": 0,
+    "storage_range": {
+      "slabs": [
+        57,
+        57
+      ],
+      "committedBytes": [
+        4849336320,
+        4849336320
+      ],
+      "nvAvailableKiB": [
+        1886652,
+        2067196
+      ],
+      "nvEvictions": [
+        25292,
+        25293
+      ],
+      "nvEvictedKiB": [
+        427638100,
+        427662676
+      ]
+    }
+  },
+  "later_viewer_log": {
+    "window_utc": [
+      "2026-12-19T11:20:51",
+      "2026-12-19T11:21:31"
+    ],
+    "proxy_updates": 1024,
+    "coverage_updates": 1088,
+    "proxy_per_update": {
+      "bodies": 33.62598,
+      "lights": 48.15332,
+      "faces": 129.50195,
+      "ownFaces": 24.39062,
+      "prepared": 202792.60156,
+      "submitted": 3571521.40625,
+      "pixels": 7347731.84961,
+      "poseMs": 5.6073,
+      "drawMs": 4.17385
+    },
+    "proxy_misses": 0,
+    "coverage": {
+      "frames": 1088,
+      "bulbs": 130626,
+      "incomplete": 0,
+      "requested": 944431,
+      "dense": 0,
+      "missing": 0,
+      "avatars": 356219
+    },
+    "fixed_calls": {
+      "point": 968,
+      "wide": 34028,
+      "narrow": 87
+    },
+    "causes": {
+      "new": 6,
+      "lod_up": 10,
+      "add_remove": 70,
+      "edit": 2700,
+      "mover": 0,
+      "lamp": 32196,
+      "avatar": 0,
+      "resize": 101,
+      "other": 0
+    },
+    "repeated": 32641,
+    "pre_repair_under": 0,
+    "detailed_calls": 0,
+    "failed": 0,
+    "fallback": 0,
+    "stale": 0,
+    "storage_range": {
+      "slabs": [
+        57,
+        57
+      ],
+      "committedBytes": [
+        4849336320,
+        4849336320
+      ],
+      "nvAvailableKiB": [
+        1920124,
+        2216508
+      ],
+      "nvEvictions": [
+        25308,
+        25312
+      ],
+      "nvEvictedKiB": [
+        427872084,
+        427943252
+      ]
+    }
+  },
+  "later_ten_second_fps": [
+    27.8,
+    28.1,
+    30.2,
+    27.9
+  ],
+  "windows_process_mib": {
+    "dedicated usage": {
+      "samples": 11,
+      "minimum": 12370.3,
+      "maximum": 12509.02
+    },
+    "shared usage": {
+      "samples": 11,
+      "minimum": 1305.27,
+      "maximum": 1331.27
+    },
+    "total committed": {
+      "samples": 11,
+      "minimum": 13814.5,
+      "maximum": 13967.05
+    }
+  },
+  "scope": [
+    "Two intervals in the same process. Only the first has GPU and CPU timings.",
+    "Independent complete 64-update blocks. Lights count nonempty proxy publications across views, not unique lamps. Pre-repair demand is measured before publication.",
+    "Driver counters cannot identify individual allocations. Streaming, scene contents and view can change. Coverage cannot establish visual quality."
+  ]
+}
