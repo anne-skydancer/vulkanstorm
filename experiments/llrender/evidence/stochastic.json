@@ -42,17 +42,20 @@
   "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
   "gl": "4.6.0 NVIDIA 621.47",
   "source_sha256_lf": {
-    "experiments/llrender/proof/stochastic.py": "b022e6dc5604ae0f77cd584de05e4d83ece7236f1351dbe654ab9b5153abe2ec",
-    "experiments/llrender/proof/stochastic.cpp": "35879dd8468b54c2974fec9a65b406cbfbda42c47050906dd195c6e0ccb6afbc",
+    "experiments/llrender/proof/stochastic.py": "e36e28333496bb0fd4d1745ae1b780e4e26fca6e719107b7f707da5e2564f568",
+    "experiments/llrender/proof/stochastic.cpp": "a02122cd25a437d587e29dd1931c82e620cbb4f664d8644b0cb9a0f3d987a4af",
     "experiments/llrender/proof/transmission_test.py": "e6a901cb2a5ecfaea7d93e048a3f899993c5aadacb7832f87fc38cb5b8c35437",
-    "experiments/llrender/shaders/stochastic.slang": "604c8549d0f2a5087d64e18e601bbb02e9983d9822fcf21d6b0d88ce94c265ef",
-    "experiments/llrender/core/stochastic.h": "00eb6ddfe5e976d8a374d96330c0ab8be74bb72fe043cf107db6923a1b2b5ef3",
+    "experiments/llrender/shaders/stochastic.slang": "4fead8ab60b28d250929995dc6760b60c7efcec91241fae0f7156bdc83c7c9eb",
+    "experiments/llrender/shaders/coverage.slang": "987b04c49da6d0c2691fa3aa83d725c5784c96f285559b65606560e6827d63d8",
+    "experiments/llrender/proof/alpha_fixture.h": "afa36ed08cc23ea42cc4cacea03d42c50d79e42597a4a07050ed355a6ac59984",
+    "experiments/llrender/core/stochastic.h": "c34e8b13ccad69e37856965a5792b5effc2e218ebc7155333a42824b141015ac",
     "experiments/llrender/gl46/context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
     "experiments/llrender/gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
     "indra/newview/llstochasticstate.h": "c6a46aa1d2a66762f76fe5fa2cc83e0f6def4a09486a36c35514a654391bc7d9",
     "indra/newview/llstochasticbluenoise.h": "7af9adb6b333fc6a69142db1ed4fe4e6ea77eea01ad5ed707fd9767dd75e3b3a",
     "indra/newview/app_settings/shaders/class1/deferred/stochasticSampleF.glsl": "f2a7a1c6ec0dae8cfef9661552e98277be1eba6ba3f30587ddf458f5747a1276",
-    "indra/newview/app_settings/shaders/class1/deferred/alphaStochasticF.glsl": "f112006b272319ab0233318be5b1c320179feab47a84b8ba76e5cc266d578b34"
+    "indra/newview/app_settings/shaders/class1/deferred/alphaStochasticF.glsl": "f112006b272319ab0233318be5b1c320179feab47a84b8ba76e5cc266d578b34",
+    "experiments/llrender/core/alpha_visibility.h": "051a9d0e7b0fd3037756b5e7703d24444c33e37be85fde0ab4254d9920e1aac5"
   },
   "fp16_diagnostic": {
     "methods": {

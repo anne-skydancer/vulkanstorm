@@ -1,0 +1,3110 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256_lf": {
+    "experiments/llrender/proof/alpha_work.py": "180e4ac58a8c0ad924ec5d74f0582bbfcfbe97d1db0fcfc6d52a1b4c069a854c",
+    "experiments/llrender/proof/alpha_work.cpp": "091737272f041f4b652f1873b682f10b44dfacba30b2da5cb99f1e880b9696bd",
+    "experiments/llrender/proof/alpha_fixture.h": "afa36ed08cc23ea42cc4cacea03d42c50d79e42597a4a07050ed355a6ac59984",
+    "experiments/llrender/proof/alpha_inputs.py": "7d62adcd155d785141f112a3cd5ff74563df24e50e7e3bc887cc15fe6d10eb51",
+    "experiments/llrender/proof/transmission_test.py": "e6a901cb2a5ecfaea7d93e048a3f899993c5aadacb7832f87fc38cb5b8c35437",
+    "experiments/llrender/proof/schedule_triangles.py": "1b31e5b7416ced17438f691894c6d780538cbbccea71c7a098016bf3ed86e534",
+    "experiments/llrender/proof/room.py": "bc3325b4f9f0e575987e886bbb4f6198e0741f4073e514ce1ceacf9544a226c3",
+    "experiments/llrender/shaders/alpha_work.slang": "fb1af4d9faff04f3f2d423f1d2a322f1e7eb1decf3a97fc2922e65b2562d35fb",
+    "experiments/llrender/shaders/stochastic.slang": "4fead8ab60b28d250929995dc6760b60c7efcec91241fae0f7156bdc83c7c9eb",
+    "experiments/llrender/shaders/material_response.slang": "83a58daf5c0d1330790e5085b75a2b1d1d9f08f9ca372054c4d88399b07b8370",
+    "experiments/llrender/shaders/coverage.slang": "987b04c49da6d0c2691fa3aa83d725c5784c96f285559b65606560e6827d63d8",
+    "experiments/llrender/core/alpha_visibility.h": "051a9d0e7b0fd3037756b5e7703d24444c33e37be85fde0ab4254d9920e1aac5",
+    "experiments/llrender/core/stochastic.h": "c34e8b13ccad69e37856965a5792b5effc2e218ebc7155333a42824b141015ac",
+    "experiments/llrender/gl46/context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
+    "experiments/llrender/gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
+    "indra/newview/llstochasticstate.h": "c6a46aa1d2a66762f76fe5fa2cc83e0f6def4a09486a36c35514a654391bc7d9",
+    "indra/newview/llstochasticbluenoise.h": "7af9adb6b333fc6a69142db1ed4fe4e6ea77eea01ad5ed707fd9767dd75e3b3a"
+  },
+  "samples_per_scene": 2097152,
+  "equal_routes": [
+    "repeat",
+    "gated",
+    "early",
+    "compact",
+    "covered",
+    "selected"
+  ],
+  "sample_mismatches": 0,
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "control": {
+    "draws": 256,
+    "retained": 201,
+    "triangles": 512,
+    "omitted": 110,
+    "weighted_samples": 1645692,
+    "attenuated_samples": 1645692,
+    "lost_highlight_control": 685452,
+    "lost_glass_control": 872634
+  },
+  "poses": {
+    "12-matte": {
+      "geometry": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "total_triangles": 1580468,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 86018,
+      "draws": 129,
+      "retained": 36,
+      "triangles": 115895,
+      "omitted": 29081,
+      "weighted_samples": 25030,
+      "attenuated_samples": 25030,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "12-reflective": {
+      "geometry": "b917e1a7a60083660c0f475a90d651d9350d0a152ddf3809fa86df2e2d6906aa",
+      "total_triangles": 1580468,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 86018,
+      "draws": 129,
+      "retained": 129,
+      "triangles": 115895,
+      "omitted": 0,
+      "weighted_samples": 75607,
+      "attenuated_samples": 75606,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "13-matte": {
+      "geometry": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "total_triangles": 1604547,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 85422,
+      "draws": 129,
+      "retained": 36,
+      "triangles": 115895,
+      "omitted": 29081,
+      "weighted_samples": 17265,
+      "attenuated_samples": 17264,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "13-reflective": {
+      "geometry": "1dfc85abbc5b199710a1dbfda56ddd6d5a31a05b08ba3b029593516b0dde32b5",
+      "total_triangles": 1604547,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 85422,
+      "draws": 129,
+      "retained": 129,
+      "triangles": 115895,
+      "omitted": 0,
+      "weighted_samples": 87997,
+      "attenuated_samples": 87995,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "14-matte": {
+      "geometry": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "total_triangles": 1604547,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 86018,
+      "draws": 129,
+      "retained": 36,
+      "triangles": 115895,
+      "omitted": 29081,
+      "weighted_samples": 24539,
+      "attenuated_samples": 24539,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "14-reflective": {
+      "geometry": "0a5b4d4748094002423b9cabf003c968307c6fc0f664d00696cd5c544b832400",
+      "total_triangles": 1604547,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 86018,
+      "draws": 129,
+      "retained": 129,
+      "triangles": 115895,
+      "omitted": 0,
+      "weighted_samples": 73053,
+      "attenuated_samples": 73052,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "15-matte": {
+      "geometry": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "total_triangles": 1603334,
+      "unresolved_nonzero": 7386,
+      "missing_swatch_triangles": 86146,
+      "draws": 129,
+      "retained": 36,
+      "triangles": 115895,
+      "omitted": 29081,
+      "weighted_samples": 16934,
+      "attenuated_samples": 16934,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "15-reflective": {
+      "geometry": "fc6c320c046fca6da3c60b8d5a561a5126a391706ea9a367bed1a646ef446ffd",
+      "total_triangles": 1603334,
+      "unresolved_nonzero": 7386,
+      "missing_swatch_triangles": 86146,
+      "draws": 129,
+      "retained": 129,
+      "triangles": 115895,
+      "omitted": 0,
+      "weighted_samples": 85415,
+      "attenuated_samples": 85414,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "16-matte": {
+      "geometry": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "total_triangles": 1604547,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 83834,
+      "draws": 129,
+      "retained": 36,
+      "triangles": 115895,
+      "omitted": 29081,
+      "weighted_samples": 23987,
+      "attenuated_samples": 23987,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "16-reflective": {
+      "geometry": "4665aaf0a0f9f0499355831d525b5bfff4509f77b8c53c96e05ca75eb509c73b",
+      "total_triangles": 1604547,
+      "unresolved_nonzero": 7442,
+      "missing_swatch_triangles": 83834,
+      "draws": 129,
+      "retained": 129,
+      "triangles": 115895,
+      "omitted": 0,
+      "weighted_samples": 72719,
+      "attenuated_samples": 72719,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "17-matte": {
+      "geometry": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "total_triangles": 1580412,
+      "unresolved_nonzero": 7386,
+      "missing_swatch_triangles": 25992,
+      "draws": 129,
+      "retained": 36,
+      "triangles": 115895,
+      "omitted": 29081,
+      "weighted_samples": 25845,
+      "attenuated_samples": 25845,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    },
+    "17-reflective": {
+      "geometry": "4175302c9a508ff9ecf6d93040ca9a40630e0be4701baa2f924db0ec8811cafe",
+      "total_triangles": 1580412,
+      "unresolved_nonzero": 7386,
+      "missing_swatch_triangles": 25992,
+      "draws": 129,
+      "retained": 129,
+      "triangles": 115895,
+      "omitted": 0,
+      "weighted_samples": 107129,
+      "attenuated_samples": 107129,
+      "lost_highlight_control": 0,
+      "lost_glass_control": 0
+    }
+  },
+  "gpu_ms": {
+    "warmups": 5,
+    "observations": 42,
+    "columns": [
+      "p50",
+      "p95"
+    ],
+    "results": {
+      "control": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.199952,
+              0.200474
+            ],
+            "depth": [
+              0.071104,
+              0.071638
+            ],
+            "accumulation": [
+              0.568576,
+              0.569406
+            ],
+            "all_three": [
+              0.83976,
+              0.840826
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.199776,
+              0.200784
+            ],
+            "depth": [
+              0.071088,
+              0.071675
+            ],
+            "accumulation": [
+              0.566464,
+              0.567346
+            ],
+            "all_three": [
+              0.837312,
+              0.847022
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.199728,
+              0.20016
+            ],
+            "depth": [
+              0.071232,
+              0.071614
+            ],
+            "accumulation": [
+              0.566576,
+              0.567784
+            ],
+            "all_three": [
+              0.837344,
+              0.839226
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.198016,
+              0.198586
+            ],
+            "depth": [
+              0.06368,
+              0.064283
+            ],
+            "accumulation": [
+              0.565184,
+              0.565915
+            ],
+            "all_three": [
+              0.827024,
+              0.828848
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.197984,
+              0.198429
+            ],
+            "depth": [
+              0.063808,
+              0.064502
+            ],
+            "accumulation": [
+              0.56528,
+              0.71659
+            ],
+            "all_three": [
+              0.8272,
+              0.995336
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.197984,
+              0.198494
+            ],
+            "depth": [
+              0.063728,
+              0.064446
+            ],
+            "accumulation": [
+              0.567808,
+              0.568862
+            ],
+            "all_three": [
+              0.829584,
+              0.831384
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.074256,
+              0.074651
+            ],
+            "depth": [
+              0.024752,
+              0.025206
+            ],
+            "accumulation": [
+              0.149856,
+              0.150176
+            ],
+            "all_three": [
+              0.248832,
+              0.249912
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.07424,
+              0.074654
+            ],
+            "depth": [
+              0.0248,
+              0.025184
+            ],
+            "accumulation": [
+              0.148224,
+              0.148352
+            ],
+            "all_three": [
+              0.247152,
+              0.247774
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.074368,
+              0.074688
+            ],
+            "depth": [
+              0.024768,
+              0.025312
+            ],
+            "accumulation": [
+              0.148256,
+              0.148384
+            ],
+            "all_three": [
+              0.247168,
+              0.24803
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.074208,
+              0.074304
+            ],
+            "depth": [
+              0.0232,
+              0.023934
+            ],
+            "accumulation": [
+              0.148064,
+              0.148382
+            ],
+            "all_three": [
+              0.24552,
+              0.246109
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.074176,
+              0.074333
+            ],
+            "depth": [
+              0.0232,
+              0.023835
+            ],
+            "accumulation": [
+              0.148064,
+              0.148448
+            ],
+            "all_three": [
+              0.245456,
+              0.246174
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.074208,
+              0.07443
+            ],
+            "depth": [
+              0.023264,
+              0.02368
+            ],
+            "accumulation": [
+              0.14992,
+              0.150238
+            ],
+            "all_three": [
+              0.247328,
+              0.248128
+            ]
+          }
+        }
+      },
+      "12-matte": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.024896,
+              0.025338
+            ],
+            "depth": [
+              0.025952,
+              0.026272
+            ],
+            "accumulation": [
+              0.028736,
+              0.029437
+            ],
+            "all_three": [
+              0.079632,
+              0.080536
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.02488,
+              0.025376
+            ],
+            "depth": [
+              0.025984,
+              0.02667
+            ],
+            "accumulation": [
+              0.027664,
+              0.028318
+            ],
+            "all_three": [
+              0.078672,
+              0.22364
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.024896,
+              0.025341
+            ],
+            "depth": [
+              0.025888,
+              0.026301
+            ],
+            "accumulation": [
+              0.027568,
+              0.028126
+            ],
+            "all_three": [
+              0.078432,
+              0.079165
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.020064,
+              0.020659
+            ],
+            "depth": [
+              0.02048,
+              0.020862
+            ],
+            "accumulation": [
+              0.020448,
+              0.021398
+            ],
+            "all_three": [
+              0.060992,
+              0.062645
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.020096,
+              0.020349
+            ],
+            "depth": [
+              0.02032,
+              0.020606
+            ],
+            "accumulation": [
+              0.02048,
+              0.020987
+            ],
+            "all_three": [
+              0.0608,
+              0.061589
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.020064,
+              0.020349
+            ],
+            "depth": [
+              0.020448,
+              0.023213
+            ],
+            "accumulation": [
+              0.020544,
+              0.020766
+            ],
+            "all_three": [
+              0.06104,
+              0.063835
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.023392,
+              0.023797
+            ],
+            "depth": [
+              0.02576,
+              0.025984
+            ],
+            "accumulation": [
+              0.024864,
+              0.025402
+            ],
+            "all_three": [
+              0.074096,
+              0.074808
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023392,
+              0.023742
+            ],
+            "depth": [
+              0.025792,
+              0.025981
+            ],
+            "accumulation": [
+              0.023904,
+              0.024472
+            ],
+            "all_three": [
+              0.07312,
+              0.074374
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023328,
+              0.023739
+            ],
+            "depth": [
+              0.02576,
+              0.025952
+            ],
+            "accumulation": [
+              0.024,
+              0.024512
+            ],
+            "all_three": [
+              0.073184,
+              0.073691
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.021248,
+              0.021438
+            ],
+            "depth": [
+              0.021424,
+              0.02163
+            ],
+            "accumulation": [
+              0.021168,
+              0.021376
+            ],
+            "all_three": [
+              0.06384,
+              0.064192
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.02128,
+              0.021723
+            ],
+            "depth": [
+              0.02144,
+              0.021728
+            ],
+            "accumulation": [
+              0.021168,
+              0.021438
+            ],
+            "all_three": [
+              0.06392,
+              0.064875
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.021216,
+              0.021626
+            ],
+            "depth": [
+              0.021408,
+              0.021662
+            ],
+            "accumulation": [
+              0.021216,
+              0.021469
+            ],
+            "all_three": [
+              0.063888,
+              0.064413
+            ]
+          }
+        }
+      },
+      "12-reflective": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.02536,
+              0.02585
+            ],
+            "depth": [
+              0.026464,
+              0.026912
+            ],
+            "accumulation": [
+              0.032768,
+              0.033621
+            ],
+            "all_three": [
+              0.084608,
+              0.086128
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.025408,
+              0.025696
+            ],
+            "depth": [
+              0.02656,
+              0.027165
+            ],
+            "accumulation": [
+              0.032768,
+              0.033406
+            ],
+            "all_three": [
+              0.084768,
+              0.085818
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.02544,
+              0.025851
+            ],
+            "depth": [
+              0.026448,
+              0.026814
+            ],
+            "accumulation": [
+              0.03288,
+              0.033533
+            ],
+            "all_three": [
+              0.084816,
+              0.085632
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.02544,
+              0.025941
+            ],
+            "depth": [
+              0.026448,
+              0.026811
+            ],
+            "accumulation": [
+              0.032768,
+              0.033502
+            ],
+            "all_three": [
+              0.08472,
+              0.086208
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.025408,
+              0.02579
+            ],
+            "depth": [
+              0.026512,
+              0.027006
+            ],
+            "accumulation": [
+              0.032992,
+              0.033661
+            ],
+            "all_three": [
+              0.08504,
+              0.085848
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.02544,
+              0.025888
+            ],
+            "depth": [
+              0.026432,
+              0.026942
+            ],
+            "accumulation": [
+              0.03272,
+              0.033398
+            ],
+            "all_three": [
+              0.084704,
+              0.085659
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.023488,
+              0.023838
+            ],
+            "depth": [
+              0.026272,
+              0.026462
+            ],
+            "accumulation": [
+              0.025056,
+              0.025597
+            ],
+            "all_three": [
+              0.074768,
+              0.075392
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023504,
+              0.023648
+            ],
+            "depth": [
+              0.02624,
+              0.02643
+            ],
+            "accumulation": [
+              0.025088,
+              0.025726
+            ],
+            "all_three": [
+              0.074864,
+              0.075648
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023488,
+              0.023742
+            ],
+            "depth": [
+              0.026208,
+              0.02643
+            ],
+            "accumulation": [
+              0.02512,
+              0.025822
+            ],
+            "all_three": [
+              0.074864,
+              0.075582
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.023488,
+              0.023808
+            ],
+            "depth": [
+              0.02624,
+              0.026464
+            ],
+            "accumulation": [
+              0.024992,
+              0.026008
+            ],
+            "all_three": [
+              0.074816,
+              0.075934
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.023456,
+              0.023834
+            ],
+            "depth": [
+              0.026304,
+              0.026462
+            ],
+            "accumulation": [
+              0.025104,
+              0.026091
+            ],
+            "all_three": [
+              0.074816,
+              0.07603
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.023488,
+              0.023899
+            ],
+            "depth": [
+              0.026256,
+              0.026462
+            ],
+            "accumulation": [
+              0.025088,
+              0.025688
+            ],
+            "all_three": [
+              0.074928,
+              0.075678
+            ]
+          }
+        }
+      },
+      "13-matte": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.02416,
+              0.02473
+            ],
+            "depth": [
+              0.024896,
+              0.02512
+            ],
+            "accumulation": [
+              0.02832,
+              0.028987
+            ],
+            "all_three": [
+              0.077488,
+              0.078395
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.024144,
+              0.024506
+            ],
+            "depth": [
+              0.024912,
+              0.025243
+            ],
+            "accumulation": [
+              0.0272,
+              0.027704
+            ],
+            "all_three": [
+              0.076192,
+              0.077082
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.024176,
+              0.02451
+            ],
+            "depth": [
+              0.024928,
+              0.025182
+            ],
+            "accumulation": [
+              0.027216,
+              0.02793
+            ],
+            "all_three": [
+              0.076416,
+              0.077206
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.019728,
+              0.02012
+            ],
+            "depth": [
+              0.018976,
+              0.01939
+            ],
+            "accumulation": [
+              0.020896,
+              0.021824
+            ],
+            "all_three": [
+              0.059632,
+              0.060922
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.019808,
+              0.020125
+            ],
+            "depth": [
+              0.019072,
+              0.019456
+            ],
+            "accumulation": [
+              0.020928,
+              0.021933
+            ],
+            "all_three": [
+              0.059808,
+              0.060766
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.019712,
+              0.019966
+            ],
+            "depth": [
+              0.018992,
+              0.019358
+            ],
+            "accumulation": [
+              0.020992,
+              0.02211
+            ],
+            "all_three": [
+              0.059696,
+              0.060702
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.026096,
+              0.02643
+            ],
+            "depth": [
+              0.026272,
+              0.026432
+            ],
+            "accumulation": [
+              0.027072,
+              0.02761
+            ],
+            "all_three": [
+              0.079488,
+              0.080222
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.026144,
+              0.026592
+            ],
+            "depth": [
+              0.026304,
+              0.026432
+            ],
+            "accumulation": [
+              0.026176,
+              0.02687
+            ],
+            "all_three": [
+              0.078624,
+              0.079632
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.026144,
+              0.026526
+            ],
+            "depth": [
+              0.026304,
+              0.026462
+            ],
+            "accumulation": [
+              0.026144,
+              0.026997
+            ],
+            "all_three": [
+              0.078576,
+              0.079638
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.021472,
+              0.021728
+            ],
+            "depth": [
+              0.020864,
+              0.020992
+            ],
+            "accumulation": [
+              0.021952,
+              0.022174
+            ],
+            "all_three": [
+              0.06432,
+              0.064794
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.021456,
+              0.021758
+            ],
+            "depth": [
+              0.020912,
+              0.021088
+            ],
+            "accumulation": [
+              0.021984,
+              0.022238
+            ],
+            "all_three": [
+              0.064384,
+              0.064832
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.021504,
+              0.021979
+            ],
+            "depth": [
+              0.020864,
+              0.021083
+            ],
+            "accumulation": [
+              0.021952,
+              0.022205
+            ],
+            "all_three": [
+              0.064336,
+              0.065053
+            ]
+          }
+        }
+      },
+      "13-reflective": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.026256,
+              0.026619
+            ],
+            "depth": [
+              0.025408,
+              0.026456
+            ],
+            "accumulation": [
+              0.033056,
+              0.033866
+            ],
+            "all_three": [
+              0.0848,
+              0.086174
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.026192,
+              0.026494
+            ],
+            "depth": [
+              0.025472,
+              0.026422
+            ],
+            "accumulation": [
+              0.033072,
+              0.034013
+            ],
+            "all_three": [
+              0.084848,
+              0.086166
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.026176,
+              0.026558
+            ],
+            "depth": [
+              0.025648,
+              0.026205
+            ],
+            "accumulation": [
+              0.033152,
+              0.0336
+            ],
+            "all_three": [
+              0.085024,
+              0.085949
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.026208,
+              0.026558
+            ],
+            "depth": [
+              0.025504,
+              0.026077
+            ],
+            "accumulation": [
+              0.033136,
+              0.033854
+            ],
+            "all_three": [
+              0.084752,
+              0.086094
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.026224,
+              0.02668
+            ],
+            "depth": [
+              0.025552,
+              0.026174
+            ],
+            "accumulation": [
+              0.033056,
+              0.033789
+            ],
+            "all_three": [
+              0.08496,
+              0.085846
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.026208,
+              0.026682
+            ],
+            "depth": [
+              0.025584,
+              0.026486
+            ],
+            "accumulation": [
+              0.033024,
+              0.03365
+            ],
+            "all_three": [
+              0.084896,
+              0.086498
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.026304,
+              0.026654
+            ],
+            "depth": [
+              0.026688,
+              0.026816
+            ],
+            "accumulation": [
+              0.0276,
+              0.028445
+            ],
+            "all_three": [
+              0.080688,
+              0.081621
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.026272,
+              0.026682
+            ],
+            "depth": [
+              0.026688,
+              0.026816
+            ],
+            "accumulation": [
+              0.027488,
+              0.02845
+            ],
+            "all_three": [
+              0.080528,
+              0.081523
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.02632,
+              0.02656
+            ],
+            "depth": [
+              0.026672,
+              0.02688
+            ],
+            "accumulation": [
+              0.02752,
+              0.028115
+            ],
+            "all_three": [
+              0.080512,
+              0.081082
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.026288,
+              0.026688
+            ],
+            "depth": [
+              0.02672,
+              0.026878
+            ],
+            "accumulation": [
+              0.027632,
+              0.028603
+            ],
+            "all_three": [
+              0.080688,
+              0.081843
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.02632,
+              0.027022
+            ],
+            "depth": [
+              0.026768,
+              0.026974
+            ],
+            "accumulation": [
+              0.0276,
+              0.02841
+            ],
+            "all_three": [
+              0.080816,
+              0.081845
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.02632,
+              0.026718
+            ],
+            "depth": [
+              0.026688,
+              0.026816
+            ],
+            "accumulation": [
+              0.027616,
+              0.028525
+            ],
+            "all_three": [
+              0.080656,
+              0.081694
+            ]
+          }
+        }
+      },
+      "14-matte": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.02528,
+              0.025822
+            ],
+            "depth": [
+              0.02656,
+              0.026875
+            ],
+            "accumulation": [
+              0.028944,
+              0.029758
+            ],
+            "all_three": [
+              0.080768,
+              0.082398
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.025296,
+              0.025718
+            ],
+            "depth": [
+              0.02656,
+              0.026846
+            ],
+            "accumulation": [
+              0.027776,
+              0.028446
+            ],
+            "all_three": [
+              0.07968,
+              0.080254
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.025328,
+              0.025565
+            ],
+            "depth": [
+              0.026592,
+              0.026846
+            ],
+            "accumulation": [
+              0.027728,
+              0.028539
+            ],
+            "all_three": [
+              0.079648,
+              0.080475
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.020288,
+              0.020669
+            ],
+            "depth": [
+              0.020032,
+              0.020445
+            ],
+            "accumulation": [
+              0.020768,
+              0.02128
+            ],
+            "all_three": [
+              0.061168,
+              0.061758
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.020224,
+              0.020762
+            ],
+            "depth": [
+              0.02,
+              0.020224
+            ],
+            "accumulation": [
+              0.020752,
+              0.021054
+            ],
+            "all_three": [
+              0.060992,
+              0.061787
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.020288,
+              0.020544
+            ],
+            "depth": [
+              0.020096,
+              0.020475
+            ],
+            "accumulation": [
+              0.020912,
+              0.021493
+            ],
+            "all_three": [
+              0.061264,
+              0.062016
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.02304,
+              0.023451
+            ],
+            "depth": [
+              0.025472,
+              0.0256
+            ],
+            "accumulation": [
+              0.024624,
+              0.025019
+            ],
+            "all_three": [
+              0.07312,
+              0.073664
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023088,
+              0.023424
+            ],
+            "depth": [
+              0.025472,
+              0.0256
+            ],
+            "accumulation": [
+              0.023632,
+              0.024157
+            ],
+            "all_three": [
+              0.072288,
+              0.072886
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023008,
+              0.023326
+            ],
+            "depth": [
+              0.025472,
+              0.025662
+            ],
+            "accumulation": [
+              0.023616,
+              0.024434
+            ],
+            "all_three": [
+              0.072224,
+              0.072864
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.020272,
+              0.020541
+            ],
+            "depth": [
+              0.02064,
+              0.020704
+            ],
+            "accumulation": [
+              0.02032,
+              0.020638
+            ],
+            "all_three": [
+              0.061264,
+              0.061728
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.020288,
+              0.020544
+            ],
+            "depth": [
+              0.020608,
+              0.020734
+            ],
+            "accumulation": [
+              0.0204,
+              0.02083
+            ],
+            "all_three": [
+              0.06128,
+              0.061819
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.020304,
+              0.020576
+            ],
+            "depth": [
+              0.020608,
+              0.020798
+            ],
+            "accumulation": [
+              0.020464,
+              0.020702
+            ],
+            "all_three": [
+              0.061376,
+              0.061819
+            ]
+          }
+        }
+      },
+      "14-reflective": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.02584,
+              0.026267
+            ],
+            "depth": [
+              0.026992,
+              0.02755
+            ],
+            "accumulation": [
+              0.031888,
+              0.032603
+            ],
+            "all_three": [
+              0.084592,
+              0.086109
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.02584,
+              0.026112
+            ],
+            "depth": [
+              0.027152,
+              0.027674
+            ],
+            "accumulation": [
+              0.031632,
+              0.032405
+            ],
+            "all_three": [
+              0.084544,
+              0.085688
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.025968,
+              0.026304
+            ],
+            "depth": [
+              0.027248,
+              0.027776
+            ],
+            "accumulation": [
+              0.031728,
+              0.032414
+            ],
+            "all_three": [
+              0.084944,
+              0.08601
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.025952,
+              0.026587
+            ],
+            "depth": [
+              0.027248,
+              0.027902
+            ],
+            "accumulation": [
+              0.031632,
+              0.032478
+            ],
+            "all_three": [
+              0.084784,
+              0.086034
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.025824,
+              0.02633
+            ],
+            "depth": [
+              0.027168,
+              0.027547
+            ],
+            "accumulation": [
+              0.031616,
+              0.03241
+            ],
+            "all_three": [
+              0.084704,
+              0.085528
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.025888,
+              0.02627
+            ],
+            "depth": [
+              0.027104,
+              0.027674
+            ],
+            "accumulation": [
+              0.031632,
+              0.032317
+            ],
+            "all_three": [
+              0.08456,
+              0.086038
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.023136,
+              0.023642
+            ],
+            "depth": [
+              0.025888,
+              0.026109
+            ],
+            "accumulation": [
+              0.0248,
+              0.025405
+            ],
+            "all_three": [
+              0.074,
+              0.074782
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023136,
+              0.023926
+            ],
+            "depth": [
+              0.02592,
+              0.026016
+            ],
+            "accumulation": [
+              0.024752,
+              0.025344
+            ],
+            "all_three": [
+              0.073856,
+              0.074845
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023232,
+              0.023547
+            ],
+            "depth": [
+              0.025888,
+              0.026014
+            ],
+            "accumulation": [
+              0.024832,
+              0.025499
+            ],
+            "all_three": [
+              0.073968,
+              0.074811
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.023232,
+              0.023614
+            ],
+            "depth": [
+              0.025888,
+              0.026046
+            ],
+            "accumulation": [
+              0.024784,
+              0.025277
+            ],
+            "all_three": [
+              0.073952,
+              0.074493
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.023312,
+              0.023614
+            ],
+            "depth": [
+              0.02592,
+              0.026077
+            ],
+            "accumulation": [
+              0.024736,
+              0.025406
+            ],
+            "all_three": [
+              0.07408,
+              0.074811
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.0232,
+              0.023678
+            ],
+            "depth": [
+              0.025904,
+              0.026016
+            ],
+            "accumulation": [
+              0.024768,
+              0.02531
+            ],
+            "all_three": [
+              0.073904,
+              0.074877
+            ]
+          }
+        }
+      },
+      "15-matte": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.026128,
+              0.026558
+            ],
+            "depth": [
+              0.026528,
+              0.026845
+            ],
+            "accumulation": [
+              0.02912,
+              0.029878
+            ],
+            "all_three": [
+              0.081744,
+              0.082778
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.026112,
+              0.026365
+            ],
+            "depth": [
+              0.026528,
+              0.026843
+            ],
+            "accumulation": [
+              0.02784,
+              0.02864
+            ],
+            "all_three": [
+              0.080336,
+              0.081526
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.026144,
+              0.026432
+            ],
+            "depth": [
+              0.026528,
+              0.026784
+            ],
+            "accumulation": [
+              0.028032,
+              0.028544
+            ],
+            "all_three": [
+              0.080704,
+              0.081374
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.021248,
+              0.021502
+            ],
+            "depth": [
+              0.021088,
+              0.021438
+            ],
+            "accumulation": [
+              0.022112,
+              0.022616
+            ],
+            "all_three": [
+              0.064528,
+              0.065085
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.02128,
+              0.021568
+            ],
+            "depth": [
+              0.020768,
+              0.021454
+            ],
+            "accumulation": [
+              0.02208,
+              0.022554
+            ],
+            "all_three": [
+              0.06424,
+              0.064832
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.021296,
+              0.021872
+            ],
+            "depth": [
+              0.021072,
+              0.021342
+            ],
+            "accumulation": [
+              0.022064,
+              0.022368
+            ],
+            "all_three": [
+              0.064416,
+              0.065459
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.023552,
+              0.023742
+            ],
+            "depth": [
+              0.026496,
+              0.026654
+            ],
+            "accumulation": [
+              0.026528,
+              0.027283
+            ],
+            "all_three": [
+              0.076592,
+              0.077272
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023568,
+              0.023742
+            ],
+            "depth": [
+              0.026432,
+              0.026685
+            ],
+            "accumulation": [
+              0.025456,
+              0.025854
+            ],
+            "all_three": [
+              0.075424,
+              0.076
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023552,
+              0.023872
+            ],
+            "depth": [
+              0.026496,
+              0.026654
+            ],
+            "accumulation": [
+              0.02552,
+              0.026014
+            ],
+            "all_three": [
+              0.0756,
+              0.076277
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.02128,
+              0.021624
+            ],
+            "depth": [
+              0.021808,
+              0.02192
+            ],
+            "accumulation": [
+              0.021312,
+              0.021566
+            ],
+            "all_three": [
+              0.064448,
+              0.064861
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.021232,
+              0.021502
+            ],
+            "depth": [
+              0.021792,
+              0.021952
+            ],
+            "accumulation": [
+              0.021392,
+              0.021758
+            ],
+            "all_three": [
+              0.064432,
+              0.064954
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.021232,
+              0.021568
+            ],
+            "depth": [
+              0.021808,
+              0.02195
+            ],
+            "accumulation": [
+              0.021328,
+              0.021504
+            ],
+            "all_three": [
+              0.064384,
+              0.064862
+            ]
+          }
+        }
+      },
+      "15-reflective": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.02696,
+              0.027328
+            ],
+            "depth": [
+              0.0272,
+              0.027581
+            ],
+            "accumulation": [
+              0.03416,
+              0.034814
+            ],
+            "all_three": [
+              0.088208,
+              0.089083
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.026944,
+              0.027323
+            ],
+            "depth": [
+              0.027232,
+              0.027776
+            ],
+            "accumulation": [
+              0.033904,
+              0.034846
+            ],
+            "all_three": [
+              0.088096,
+              0.089752
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.02696,
+              0.027358
+            ],
+            "depth": [
+              0.0272,
+              0.027741
+            ],
+            "accumulation": [
+              0.034112,
+              0.034656
+            ],
+            "all_three": [
+              0.088352,
+              0.089427
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.026976,
+              0.027358
+            ],
+            "depth": [
+              0.027168,
+              0.027613
+            ],
+            "accumulation": [
+              0.034144,
+              0.034747
+            ],
+            "all_three": [
+              0.088256,
+              0.089528
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.02696,
+              0.027168
+            ],
+            "depth": [
+              0.027248,
+              0.02771
+            ],
+            "accumulation": [
+              0.03408,
+              0.034974
+            ],
+            "all_three": [
+              0.088256,
+              0.089398
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.026912,
+              0.027389
+            ],
+            "depth": [
+              0.027232,
+              0.027678
+            ],
+            "accumulation": [
+              0.034128,
+              0.034813
+            ],
+            "all_three": [
+              0.088304,
+              0.08977
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.02384,
+              0.024189
+            ],
+            "depth": [
+              0.026976,
+              0.027136
+            ],
+            "accumulation": [
+              0.0272,
+              0.027901
+            ],
+            "all_three": [
+              0.077984,
+              0.078907
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023856,
+              0.024224
+            ],
+            "depth": [
+              0.026944,
+              0.027104
+            ],
+            "accumulation": [
+              0.027088,
+              0.027646
+            ],
+            "all_three": [
+              0.077872,
+              0.078718
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023808,
+              0.024222
+            ],
+            "depth": [
+              0.026912,
+              0.027134
+            ],
+            "accumulation": [
+              0.027088,
+              0.027613
+            ],
+            "all_three": [
+              0.077872,
+              0.078648
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.023808,
+              0.024094
+            ],
+            "depth": [
+              0.026928,
+              0.027136
+            ],
+            "accumulation": [
+              0.027104,
+              0.027546
+            ],
+            "all_three": [
+              0.077936,
+              0.078395
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.023808,
+              0.023998
+            ],
+            "depth": [
+              0.026976,
+              0.027104
+            ],
+            "accumulation": [
+              0.027008,
+              0.027389
+            ],
+            "all_three": [
+              0.077808,
+              0.078173
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.023808,
+              0.024
+            ],
+            "depth": [
+              0.026912,
+              0.027134
+            ],
+            "accumulation": [
+              0.027056,
+              0.027581
+            ],
+            "all_three": [
+              0.07776,
+              0.07855
+            ]
+          }
+        }
+      },
+      "16-matte": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.025184,
+              0.025469
+            ],
+            "depth": [
+              0.026592,
+              0.027038
+            ],
+            "accumulation": [
+              0.027936,
+              0.028381
+            ],
+            "all_three": [
+              0.079696,
+              0.080445
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.025168,
+              0.025502
+            ],
+            "depth": [
+              0.026528,
+              0.026973
+            ],
+            "accumulation": [
+              0.026672,
+              0.027227
+            ],
+            "all_three": [
+              0.07832,
+              0.079326
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.02512,
+              0.025597
+            ],
+            "depth": [
+              0.026592,
+              0.026976
+            ],
+            "accumulation": [
+              0.0268,
+              0.027259
+            ],
+            "all_three": [
+              0.078448,
+              0.079518
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.02088,
+              0.021086
+            ],
+            "depth": [
+              0.020832,
+              0.021248
+            ],
+            "accumulation": [
+              0.02088,
+              0.02112
+            ],
+            "all_three": [
+              0.06248,
+              0.063349
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.0208,
+              0.021179
+            ],
+            "depth": [
+              0.020848,
+              0.021118
+            ],
+            "accumulation": [
+              0.02088,
+              0.021278
+            ],
+            "all_three": [
+              0.062528,
+              0.063064
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.020832,
+              0.021152
+            ],
+            "depth": [
+              0.020816,
+              0.021214
+            ],
+            "accumulation": [
+              0.021008,
+              0.021438
+            ],
+            "all_three": [
+              0.06272,
+              0.063552
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.02432,
+              0.024666
+            ],
+            "depth": [
+              0.02672,
+              0.026974
+            ],
+            "accumulation": [
+              0.026032,
+              0.026813
+            ],
+            "all_three": [
+              0.077072,
+              0.078174
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.024352,
+              0.024667
+            ],
+            "depth": [
+              0.026768,
+              0.026944
+            ],
+            "accumulation": [
+              0.024784,
+              0.025723
+            ],
+            "all_three": [
+              0.07592,
+              0.077086
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.024384,
+              0.024702
+            ],
+            "depth": [
+              0.026752,
+              0.027008
+            ],
+            "accumulation": [
+              0.0252,
+              0.025726
+            ],
+            "all_three": [
+              0.076224,
+              0.077086
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.019456,
+              0.019773
+            ],
+            "depth": [
+              0.02048,
+              0.020576
+            ],
+            "accumulation": [
+              0.019296,
+              0.019675
+            ],
+            "all_three": [
+              0.0592,
+              0.059648
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.019424,
+              0.019712
+            ],
+            "depth": [
+              0.020416,
+              0.020669
+            ],
+            "accumulation": [
+              0.01928,
+              0.019614
+            ],
+            "all_three": [
+              0.059168,
+              0.059834
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.019408,
+              0.01971
+            ],
+            "depth": [
+              0.02048,
+              0.020608
+            ],
+            "accumulation": [
+              0.019392,
+              0.019741
+            ],
+            "all_three": [
+              0.059248,
+              0.059838
+            ]
+          }
+        }
+      },
+      "16-reflective": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.025616,
+              0.026139
+            ],
+            "depth": [
+              0.026736,
+              0.027006
+            ],
+            "accumulation": [
+              0.03024,
+              0.030688
+            ],
+            "all_three": [
+              0.082672,
+              0.083546
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.025584,
+              0.025888
+            ],
+            "depth": [
+              0.026704,
+              0.02707
+            ],
+            "accumulation": [
+              0.030064,
+              0.030939
+            ],
+            "all_three": [
+              0.082528,
+              0.083326
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.02568,
+              0.026134
+            ],
+            "depth": [
+              0.02672,
+              0.027101
+            ],
+            "accumulation": [
+              0.030144,
+              0.03075
+            ],
+            "all_three": [
+              0.082624,
+              0.083574
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.025616,
+              0.025981
+            ],
+            "depth": [
+              0.026784,
+              0.027072
+            ],
+            "accumulation": [
+              0.030112,
+              0.030712
+            ],
+            "all_three": [
+              0.082624,
+              0.083483
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.025728,
+              0.026267
+            ],
+            "depth": [
+              0.026816,
+              0.027166
+            ],
+            "accumulation": [
+              0.030176,
+              0.030718
+            ],
+            "all_three": [
+              0.082736,
+              0.084539
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.02568,
+              0.026198
+            ],
+            "depth": [
+              0.02672,
+              0.027102
+            ],
+            "accumulation": [
+              0.030208,
+              0.030813
+            ],
+            "all_three": [
+              0.082672,
+              0.083293
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.024512,
+              0.024766
+            ],
+            "depth": [
+              0.026928,
+              0.027166
+            ],
+            "accumulation": [
+              0.026032,
+              0.027264
+            ],
+            "all_three": [
+              0.077488,
+              0.078909
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.024464,
+              0.024798
+            ],
+            "depth": [
+              0.026928,
+              0.027102
+            ],
+            "accumulation": [
+              0.02624,
+              0.027165
+            ],
+            "all_three": [
+              0.077488,
+              0.078654
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.024496,
+              0.024859
+            ],
+            "depth": [
+              0.026912,
+              0.027102
+            ],
+            "accumulation": [
+              0.026128,
+              0.027325
+            ],
+            "all_three": [
+              0.077552,
+              0.079059
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.02456,
+              0.024926
+            ],
+            "depth": [
+              0.026912,
+              0.027134
+            ],
+            "accumulation": [
+              0.026288,
+              0.027352
+            ],
+            "all_three": [
+              0.077888,
+              0.07888
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.02464,
+              0.024958
+            ],
+            "depth": [
+              0.026912,
+              0.027198
+            ],
+            "accumulation": [
+              0.02624,
+              0.027285
+            ],
+            "all_three": [
+              0.077888,
+              0.078995
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.024608,
+              0.025054
+            ],
+            "depth": [
+              0.026944,
+              0.027134
+            ],
+            "accumulation": [
+              0.025952,
+              0.026944
+            ],
+            "all_three": [
+              0.077648,
+              0.07859
+            ]
+          }
+        }
+      },
+      "17-matte": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.024528,
+              0.025272
+            ],
+            "depth": [
+              0.026704,
+              0.026944
+            ],
+            "accumulation": [
+              0.02976,
+              0.030682
+            ],
+            "all_three": [
+              0.081072,
+              0.082542
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.024576,
+              0.02531
+            ],
+            "depth": [
+              0.026592,
+              0.02707
+            ],
+            "accumulation": [
+              0.028336,
+              0.029366
+            ],
+            "all_three": [
+              0.079648,
+              0.081237
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.024576,
+              0.024958
+            ],
+            "depth": [
+              0.026512,
+              0.026907
+            ],
+            "accumulation": [
+              0.028352,
+              0.029077
+            ],
+            "all_three": [
+              0.079504,
+              0.080283
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.020128,
+              0.02051
+            ],
+            "depth": [
+              0.019984,
+              0.020445
+            ],
+            "accumulation": [
+              0.021216,
+              0.022066
+            ],
+            "all_three": [
+              0.061392,
+              0.062392
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.020048,
+              0.020448
+            ],
+            "depth": [
+              0.01984,
+              0.020286
+            ],
+            "accumulation": [
+              0.021248,
+              0.021722
+            ],
+            "all_three": [
+              0.061184,
+              0.061822
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.020128,
+              0.020635
+            ],
+            "depth": [
+              0.019904,
+              0.020317
+            ],
+            "accumulation": [
+              0.021408,
+              0.02204
+            ],
+            "all_three": [
+              0.06136,
+              0.062733
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.023728,
+              0.023934
+            ],
+            "depth": [
+              0.026208,
+              0.026462
+            ],
+            "accumulation": [
+              0.026464,
+              0.026942
+            ],
+            "all_three": [
+              0.07648,
+              0.077014
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.02368,
+              0.024062
+            ],
+            "depth": [
+              0.026208,
+              0.026432
+            ],
+            "accumulation": [
+              0.02536,
+              0.026104
+            ],
+            "all_three": [
+              0.075296,
+              0.076339
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023744,
+              0.024086
+            ],
+            "depth": [
+              0.026224,
+              0.026464
+            ],
+            "accumulation": [
+              0.025344,
+              0.025979
+            ],
+            "all_three": [
+              0.075344,
+              0.076323
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.017248,
+              0.017502
+            ],
+            "depth": [
+              0.019072,
+              0.0192
+            ],
+            "accumulation": [
+              0.018496,
+              0.018782
+            ],
+            "all_three": [
+              0.054784,
+              0.055358
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.017296,
+              0.017472
+            ],
+            "depth": [
+              0.01904,
+              0.019328
+            ],
+            "accumulation": [
+              0.018496,
+              0.018752
+            ],
+            "all_three": [
+              0.05488,
+              0.055264
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.01728,
+              0.017658
+            ],
+            "depth": [
+              0.019056,
+              0.019264
+            ],
+            "accumulation": [
+              0.01872,
+              0.019162
+            ],
+            "all_three": [
+              0.055104,
+              0.055707
+            ]
+          }
+        }
+      },
+      "17-reflective": {
+        "512": {
+          "baseline": {
+            "total_alpha": [
+              0.026464,
+              0.02704
+            ],
+            "depth": [
+              0.026784,
+              0.027293
+            ],
+            "accumulation": [
+              0.035904,
+              0.036477
+            ],
+            "all_three": [
+              0.089184,
+              0.090259
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.026384,
+              0.026941
+            ],
+            "depth": [
+              0.026768,
+              0.027325
+            ],
+            "accumulation": [
+              0.035872,
+              0.03717
+            ],
+            "all_three": [
+              0.08912,
+              0.090803
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.026368,
+              0.026976
+            ],
+            "depth": [
+              0.026752,
+              0.027421
+            ],
+            "accumulation": [
+              0.035968,
+              0.036822
+            ],
+            "all_three": [
+              0.089392,
+              0.090206
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.0264,
+              0.027128
+            ],
+            "depth": [
+              0.026832,
+              0.027262
+            ],
+            "accumulation": [
+              0.035744,
+              0.036448
+            ],
+            "all_three": [
+              0.089168,
+              0.090037
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.026368,
+              0.026877
+            ],
+            "depth": [
+              0.026816,
+              0.027166
+            ],
+            "accumulation": [
+              0.03592,
+              0.036576
+            ],
+            "all_three": [
+              0.089136,
+              0.090173
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.026368,
+              0.027067
+            ],
+            "depth": [
+              0.026768,
+              0.027293
+            ],
+            "accumulation": [
+              0.036032,
+              0.036702
+            ],
+            "all_three": [
+              0.089296,
+              0.090709
+            ]
+          }
+        },
+        "256": {
+          "baseline": {
+            "total_alpha": [
+              0.023824,
+              0.02403
+            ],
+            "depth": [
+              0.026432,
+              0.026654
+            ],
+            "accumulation": [
+              0.027504,
+              0.028475
+            ],
+            "all_three": [
+              0.077776,
+              0.078643
+            ]
+          },
+          "gated": {
+            "total_alpha": [
+              0.023808,
+              0.023998
+            ],
+            "depth": [
+              0.026416,
+              0.026656
+            ],
+            "accumulation": [
+              0.02744,
+              0.028277
+            ],
+            "all_three": [
+              0.07776,
+              0.078685
+            ]
+          },
+          "early": {
+            "total_alpha": [
+              0.023792,
+              0.024064
+            ],
+            "depth": [
+              0.026464,
+              0.026749
+            ],
+            "accumulation": [
+              0.027536,
+              0.028192
+            ],
+            "all_three": [
+              0.077808,
+              0.078842
+            ]
+          },
+          "compact": {
+            "total_alpha": [
+              0.023808,
+              0.024286
+            ],
+            "depth": [
+              0.026496,
+              0.026718
+            ],
+            "accumulation": [
+              0.02736,
+              0.028157
+            ],
+            "all_three": [
+              0.077728,
+              0.0788
+            ]
+          },
+          "covered": {
+            "total_alpha": [
+              0.023792,
+              0.024032
+            ],
+            "depth": [
+              0.026432,
+              0.026686
+            ],
+            "accumulation": [
+              0.027424,
+              0.028094
+            ],
+            "all_three": [
+              0.077824,
+              0.078491
+            ]
+          },
+          "selected": {
+            "total_alpha": [
+              0.023872,
+              0.024061
+            ],
+            "depth": [
+              0.026432,
+              0.026686
+            ],
+            "accumulation": [
+              0.02752,
+              0.028125
+            ],
+            "all_three": [
+              0.077856,
+              0.078558
+            ]
+          }
+        }
+      }
+    }
+  }
+}

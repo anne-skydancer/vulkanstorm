@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "alpha_visibility.h"
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -28,6 +29,7 @@ struct Packet
     Word firstIndex{}, count{}, instance{}, rank{}, state{};
     std::int32_t baseVertex{};
     Bound nearest; // encloses raster and includes maximum pull across passes
+    Visibility opacity{};
 };
 
 inline bool hidden(const Bound& nearest,const Bound& opaque,std::uint64_t epoch)
@@ -62,7 +64,7 @@ struct Plan
         commands.reserve(input.size());
         for (const auto& p:input)
         {
-            if (hidden(p.nearest,opaque,epoch)) continue;
+            if (p.opacity.omit() || hidden(p.nearest,opaque,epoch)) continue;
             // Keep each primitive counter and stable identity local to its
             // original draw. Never sort floating-point blend operations.
             if (runs.empty() || runs.back().rank!=p.rank || runs.back().state!=p.state)

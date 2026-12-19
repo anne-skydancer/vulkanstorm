@@ -121,7 +121,8 @@ def run(time):
         if list(lines):
             raise RuntimeError('unexpected stochastic output')
     files = [Path(__file__).resolve(), HERE/'stochastic.cpp', HERE/'transmission_test.py',
-             SHADER, ROOT/'core/stochastic.h', ROOT/'gl46/context_win32.h', ROOT/'gl46/api.h',
+             SHADER, ROOT/'shaders/coverage.slang', HERE/'alpha_fixture.h', ROOT/'core/stochastic.h',
+             ROOT/'core/alpha_visibility.h', ROOT/'gl46/context_win32.h', ROOT/'gl46/api.h',
              VIEWER/'llstochasticstate.h', VIEWER/'llstochasticbluenoise.h', TABLE, ALPHA]
     hashes = {p.relative_to(REPO).as_posix(): sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
               for p in files}

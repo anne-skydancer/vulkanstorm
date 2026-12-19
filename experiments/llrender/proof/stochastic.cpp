@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../gl46/context_win32.h"
+#include "alpha_fixture.h"
 #include "../core/stochastic.h"
 #include "../../../indra/newview/llstochasticstate.h"
 #include <array>
@@ -18,47 +18,8 @@ constexpr int draws=1024;
 static_assert(LLStochasticEngine::TRANSPARENCY_SAMPLES==samples);
 #define require(...) do { if (!(__VA_ARGS__)) throw std::runtime_error("stochastic line "+std::to_string(__LINE__)); } while (false)
 
-template<class T> T load(const char* name)
-{
-    auto proc=wglGetProcAddress(name);
-    auto v=reinterpret_cast<std::intptr_t>(proc);
-    require(v < -1 || v > 3);
-    return reinterpret_cast<T>(proc);
-}
-
-GLuint link(Context& gl, const char* vs, const char* fs)
-{
-    GLuint program=gl.CreateProgram();
-    const auto attach=[&](GLenum type,const char* path) {
-        std::ifstream file(path);
-        require(file.good());
-        std::string source(std::istreambuf_iterator<char>(file),{});
-        const char* p=source.c_str();
-        GLuint shader=gl.CreateShader(type);
-        gl.ShaderSource(shader,1,&p,nullptr);
-        gl.CompileShader(shader);
-        GLint ok{};
-        gl.GetShaderiv(shader,GL_COMPILE_STATUS,&ok);
-        if (!ok) {
-            char log[4096]{};
-            gl.GetShaderInfoLog(shader,sizeof(log),nullptr,log);
-            throw std::runtime_error(log);
-        }
-        gl.AttachShader(program,shader);
-        gl.DeleteShader(shader);
-    };
-    attach(GL_VERTEX_SHADER,vs);
-    attach(GL_FRAGMENT_SHADER,fs);
-    gl.LinkProgram(program);
-    GLint ok{};
-    gl.GetProgramiv(program,GL_LINK_STATUS,&ok);
-    if (!ok) {
-        char log[4096]{};
-        gl.GetProgramInfoLog(program,sizeof(log),nullptr,log);
-        throw std::runtime_error(log);
-    }
-    return program;
-}
+using alpha_fixture::link;
+using alpha_fixture::load;
 
 struct Face { float x,y,size,z,r,g,b,a; Word seed,frame; };
 static_assert(sizeof(Face)==40);
@@ -90,7 +51,7 @@ Scene crowd(Word frame,Wall wall,bool stale=false)
     s.epoch=frame+10;
     s.wall=wall;
     if (wall!=Wall::none) {
-        const float left=(wall==Wall::left || stale)?0:width/2;
+        const float left=(wall==Wall::left || stale)?0.f:width*.5f;
         s.opaque={s.epoch-stale,left,0,left+width/2,height,.251f};
     }
     Word rng=912428;
