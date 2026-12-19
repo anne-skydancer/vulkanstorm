@@ -1,0 +1,508 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "a9da2848deeb5e22d81c6e22e3b9d9fea18e625a9f44e40ca42b108d079aba03",
+  "frame_count": 546,
+  "frame_ms": {
+    "mean": 62.806856,
+    "p50": 61.18392,
+    "p95": 83.806631,
+    "p99": 104.457543,
+    "max": 181.173152
+  },
+  "whole_capture": {
+    "LLFace::getGeometryVolume": {
+      "calls": 36641,
+      "inclusive_ns": 260248549
+    },
+    "LLSkinningUtil::updateRiggingInfo": {
+      "calls": 2577,
+      "inclusive_ns": 21893001
+    },
+    "LLSpatialPartition::cull": {
+      "calls": 152514,
+      "inclusive_ns": 1785706272
+    },
+    "LLVOVolume::setVolume": {
+      "calls": 12844,
+      "inclusive_ns": 62877905
+    },
+    "LLVOVolume::updateGeometry": {
+      "calls": 13441,
+      "inclusive_ns": 79207916
+    },
+    "LLViewerOctreeCull::traverse": {
+      "calls": 15186967,
+      "inclusive_ns": 16626419786
+    },
+    "LLVolume::createVolumeFaces": {
+      "calls": 1813,
+      "inclusive_ns": 9619261
+    },
+    "LLVolume::generate": {
+      "calls": 1812,
+      "inclusive_ns": 9903757
+    },
+    "LLVolumeFace::cacheOptimize": {
+      "calls": 2627,
+      "inclusive_ns": 2506881088
+    },
+    "LLVolumeGeometryManager::genDrawInfo": {
+      "calls": 88976,
+      "inclusive_ns": 384667644
+    },
+    "LLVolumeGeometryManager::rebuildGeom": {
+      "calls": 5561,
+      "inclusive_ns": 539022306
+    },
+    "LLVolumeGeometryManager::rebuildMesh": {
+      "calls": 5097658,
+      "inclusive_ns": 235100629
+    },
+    "genDrawInfo - allocate": {
+      "calls": 13988,
+      "inclusive_ns": 19520285
+    },
+    "glBufferSubData": {
+      "calls": 138452,
+      "inclusive_ns": 200972968
+    },
+    "notify loaded meshes": {
+      "calls": 356,
+      "inclusive_ns": 22810941
+    },
+    "rebuildGeom - face list": {
+      "calls": 5537,
+      "inclusive_ns": 143530228
+    },
+    "rebuildMesh - flush": {
+      "calls": 3898,
+      "inclusive_ns": 177850873
+    },
+    "rebuildMesh - gen draw info": {
+      "calls": 3898,
+      "inclusive_ns": 181713762
+    }
+  },
+  "zones": {
+    "LLVolumeGeometryManager::rebuildGeom": {
+      "main_calls": 5542,
+      "main_excluded": 19,
+      "main_calls_per_frame": {
+        "mean": 10.150183,
+        "p50": 3.5,
+        "p95": 38.75,
+        "p99": 67.55,
+        "max": 112.0
+      },
+      "main_union_ms": {
+        "mean": 0.985307,
+        "p50": 0.28216,
+        "p95": 4.043353,
+        "p99": 5.854145,
+        "max": 16.69074
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "rebuildMesh - gen draw info": {
+      "main_calls": 3889,
+      "main_excluded": 9,
+      "main_calls_per_frame": {
+        "mean": 7.122711,
+        "p50": 4.0,
+        "p95": 24.75,
+        "p99": 40.55,
+        "max": 80.0
+      },
+      "main_union_ms": {
+        "mean": 0.332152,
+        "p50": 0.046118,
+        "p95": 1.534076,
+        "p99": 2.829653,
+        "max": 9.149225
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLVolumeGeometryManager::genDrawInfo": {
+      "main_calls": 88672,
+      "main_excluded": 304,
+      "main_calls_per_frame": {
+        "mean": 162.40293,
+        "p50": 56.0,
+        "p95": 620.0,
+        "p99": 1080.8,
+        "max": 1792.0
+      },
+      "main_union_ms": {
+        "mean": 0.70327,
+        "p50": 0.184584,
+        "p95": 2.834717,
+        "p99": 4.169929,
+        "max": 15.5067
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLFace::getGeometryVolume": {
+      "main_calls": 36582,
+      "main_excluded": 59,
+      "main_calls_per_frame": {
+        "mean": 67.0,
+        "p50": 20.0,
+        "p95": 298.0,
+        "p99": 438.0,
+        "max": 763.0
+      },
+      "main_union_ms": {
+        "mean": 0.475924,
+        "p50": 0.089439,
+        "p95": 1.910918,
+        "p99": 3.550876,
+        "max": 14.204856
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLVOVolume::updateGeometry": {
+      "main_calls": 13426,
+      "main_excluded": 15,
+      "main_calls_per_frame": {
+        "mean": 24.589744,
+        "p50": 6.0,
+        "p95": 127.25,
+        "p99": 238.3,
+        "max": 385.0
+      },
+      "main_union_ms": {
+        "mean": 0.144969,
+        "p50": 0.027458,
+        "p95": 0.803501,
+        "p99": 1.290024,
+        "max": 1.971618
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLVOVolume::setVolume": {
+      "main_calls": 12835,
+      "main_excluded": 9,
+      "main_calls_per_frame": {
+        "mean": 23.507326,
+        "p50": 4.0,
+        "p95": 131.5,
+        "p99": 241.3,
+        "max": 384.0
+      },
+      "main_union_ms": {
+        "mean": 0.115114,
+        "p50": 0.012684,
+        "p95": 0.661566,
+        "p99": 1.015529,
+        "max": 1.874552
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLVolume::createVolumeFaces": {
+      "main_calls": 773,
+      "main_excluded": 0,
+      "main_calls_per_frame": {
+        "mean": 1.415751,
+        "p50": 0.0,
+        "p95": 3.75,
+        "p99": 30.2,
+        "max": 208.0
+      },
+      "main_union_ms": {
+        "mean": 0.005167,
+        "p50": 0.0,
+        "p95": 0.014395,
+        "p99": 0.154182,
+        "max": 0.508457
+      },
+      "other_calls": 1040,
+      "other_inclusive_ns": 6798255,
+      "other_ms_per_call": {
+        "mean": 0.006537,
+        "p50": 0.005275,
+        "p95": 0.016715,
+        "p99": 0.021458,
+        "max": 0.056206
+      }
+    },
+    "LLVolume::generate": {
+      "main_calls": 772,
+      "main_excluded": 0,
+      "main_calls_per_frame": {
+        "mean": 1.413919,
+        "p50": 0.0,
+        "p95": 3.75,
+        "p99": 30.2,
+        "max": 208.0
+      },
+      "main_union_ms": {
+        "mean": 0.003811,
+        "p50": 0.0,
+        "p95": 0.010871,
+        "p99": 0.098775,
+        "max": 0.513662
+      },
+      "other_calls": 1040,
+      "other_inclusive_ns": 7822879,
+      "other_ms_per_call": {
+        "mean": 0.007522,
+        "p50": 0.005496,
+        "p95": 0.016602,
+        "p99": 0.028071,
+        "max": 0.287791
+      }
+    },
+    "rebuildMesh - flush": {
+      "main_calls": 3889,
+      "main_excluded": 9,
+      "main_calls_per_frame": {
+        "mean": 7.122711,
+        "p50": 4.0,
+        "p95": 24.75,
+        "p99": 40.55,
+        "max": 80.0
+      },
+      "main_union_ms": {
+        "mean": 0.325088,
+        "p50": 0.037906,
+        "p95": 1.523894,
+        "p99": 2.824313,
+        "max": 9.122485
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "glBufferSubData": {
+      "main_calls": 137932,
+      "main_excluded": 520,
+      "main_calls_per_frame": {
+        "mean": 252.622711,
+        "p50": 220.0,
+        "p95": 507.5,
+        "p99": 663.8,
+        "max": 918.0
+      },
+      "main_union_ms": {
+        "mean": 0.367185,
+        "p50": 0.093971,
+        "p95": 1.56423,
+        "p99": 2.875211,
+        "max": 9.041923
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLVolumeFace::cacheOptimize": {
+      "main_calls": 0,
+      "main_excluded": 0,
+      "main_calls_per_frame": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+      },
+      "main_union_ms": {
+        "mean": 0.0,
+        "p50": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+      },
+      "other_calls": 2627,
+      "other_inclusive_ns": 2506881088,
+      "other_ms_per_call": {
+        "mean": 0.954275,
+        "p50": 0.166902,
+        "p95": 4.40747,
+        "p99": 10.855547,
+        "max": 54.411131
+      }
+    },
+    "LLSpatialPartition::cull": {
+      "main_calls": 151996,
+      "main_excluded": 518,
+      "main_calls_per_frame": {
+        "mean": 278.380952,
+        "p50": 274.0,
+        "p95": 303.5,
+        "p99": 348.0,
+        "max": 1713.0
+      },
+      "main_union_ms": {
+        "mean": 3.258148,
+        "p50": 3.21167,
+        "p95": 4.249582,
+        "p99": 4.78943,
+        "max": 9.219196
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "notify loaded meshes": {
+      "main_calls": 356,
+      "main_excluded": 0,
+      "main_calls_per_frame": {
+        "mean": 0.652015,
+        "p50": 0.0,
+        "p95": 4.0,
+        "p99": 10.0,
+        "max": 18.0
+      },
+      "main_union_ms": {
+        "mean": 0.041778,
+        "p50": 0.0,
+        "p95": 0.249156,
+        "p99": 0.760134,
+        "max": 2.021466
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "LLSkinningUtil::updateRiggingInfo": {
+      "main_calls": 2379,
+      "main_excluded": 0,
+      "main_calls_per_frame": {
+        "mean": 4.357143,
+        "p50": 0.0,
+        "p95": 13.0,
+        "p99": 71.4,
+        "max": 853.0
+      },
+      "main_union_ms": {
+        "mean": 0.034322,
+        "p50": 0.0,
+        "p95": 0.154195,
+        "p99": 0.841184,
+        "max": 2.447214
+      },
+      "other_calls": 198,
+      "other_inclusive_ns": 3153162,
+      "other_ms_per_call": {
+        "mean": 0.015925,
+        "p50": 0.004153,
+        "p95": 0.074132,
+        "p99": 0.12948,
+        "max": 0.415177
+      }
+    },
+    "genDrawInfo - allocate": {
+      "main_calls": 13947,
+      "main_excluded": 41,
+      "main_calls_per_frame": {
+        "mean": 25.543956,
+        "p50": 10.0,
+        "p95": 87.5,
+        "p99": 194.3,
+        "max": 270.0
+      },
+      "main_union_ms": {
+        "mean": 0.035684,
+        "p50": 0.013928,
+        "p95": 0.106359,
+        "p99": 0.278022,
+        "max": 2.021406
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    },
+    "rebuildGeom - face list": {
+      "main_calls": 5518,
+      "main_excluded": 19,
+      "main_calls_per_frame": {
+        "mean": 10.106227,
+        "p50": 3.0,
+        "p95": 38.75,
+        "p99": 67.0,
+        "max": 112.0
+      },
+      "main_union_ms": {
+        "mean": 0.262284,
+        "p50": 0.071676,
+        "p95": 1.341265,
+        "p99": 2.188686,
+        "max": 3.585455
+      },
+      "other_calls": 0,
+      "other_inclusive_ns": 0
+    }
+  },
+  "combined": {
+    "groups": {
+      "zones": [
+        "LLVolumeGeometryManager::rebuildGeom",
+        "rebuildMesh - gen draw info"
+      ],
+      "main_union_ms": {
+        "mean": 1.317459,
+        "p50": 0.350669,
+        "p95": 5.319837,
+        "p99": 7.834002,
+        "max": 25.351173
+      }
+    },
+    "volume": {
+      "zones": [
+        "LLVolumeGeometryManager::rebuildGeom",
+        "rebuildMesh - gen draw info",
+        "LLVolumeGeometryManager::genDrawInfo",
+        "LLFace::getGeometryVolume",
+        "LLVOVolume::updateGeometry"
+      ],
+      "main_union_ms": {
+        "mean": 1.462427,
+        "p50": 0.375126,
+        "p95": 6.191179,
+        "p99": 8.867996,
+        "max": 26.599183
+      }
+    },
+    "construction": {
+      "zones": [
+        "LLVolumeGeometryManager::rebuildGeom",
+        "rebuildMesh - gen draw info",
+        "LLVolumeGeometryManager::genDrawInfo",
+        "LLFace::getGeometryVolume",
+        "LLVOVolume::updateGeometry",
+        "LLVOVolume::setVolume",
+        "LLVolume::createVolumeFaces",
+        "LLVolume::generate"
+      ],
+      "main_union_ms": {
+        "mean": 1.476833,
+        "p50": 0.387486,
+        "p95": 6.191179,
+        "p99": 8.868349,
+        "max": 26.599183
+      }
+    },
+    "volume_and_all_subdata": {
+      "zones": [
+        "LLVolumeGeometryManager::rebuildGeom",
+        "rebuildMesh - gen draw info",
+        "LLVolumeGeometryManager::genDrawInfo",
+        "LLFace::getGeometryVolume",
+        "LLVOVolume::updateGeometry",
+        "glBufferSubData"
+      ],
+      "main_union_ms": {
+        "mean": 1.518294,
+        "p50": 0.408467,
+        "p95": 6.249674,
+        "p99": 8.888311,
+        "max": 26.646987
+      }
+    }
+  },
+  "scope": [
+    "Main thread is the thread emitting FTM_FRAME. Include only fully enclosed CPU intervals and retain zero-cost frames. Percentiles use linear interpolation.",
+    "Whole capture counts include every thread and incomplete frame edges. Inclusive durations can overlap. Other-thread durations are per call.",
+    "Main unions count each interval once, including nested work and waits. No GPU timing, stall attribution or projected savings."
+  ]
+}
