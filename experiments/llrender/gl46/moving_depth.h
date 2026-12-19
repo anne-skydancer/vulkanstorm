@@ -48,6 +48,7 @@ private:
     struct Slot
     {
         GLuint image{},face[6]{};
+        lamps::Mask clean=0;
     };
     struct List
     {
@@ -56,11 +57,12 @@ private:
     };
     Context& gl;
     std::vector<Slot> outputs;
+    const bool layered;
     std::array<List,6> lists;
     GLuint ms{},scratch{},cast{},resolve{},vao[2]{},buffers[3]{};
     std::size_t stride{};
     std::vector<std::byte> settings;
-    world::World source;
+    std::weak_ptr<const world::Publication> source;
     lamps::Id pose{};
     Handle vertices{},indices{};
     unsigned indexCount{};
@@ -158,7 +160,8 @@ private:
         gl.BindSampler(12,0);
     }
 public:
-    explicit MovingDepth(Context& context,unsigned slots):gl(context),outputs(slots)
+    explicit MovingDepth(Context& context,unsigned slots,bool bank=false)
+        :gl(context),outputs(slots),layered(bank)
     {
         owner();
         scene::require(slots>0);
@@ -195,18 +198,24 @@ public:
             gl.NamedFramebufferDrawBuffer(ms,GL_NONE);
             gl.NamedFramebufferReadBuffer(ms,GL_NONE);
             checkFbo(ms);
-            for (auto& s:outputs)
+            for (unsigned index=0;index<slots;++index)
             {
-                gl.CreateTextures(GL_TEXTURE_2D_ARRAY,1,&s.image);
-                gl.TextureStorage3D(s.image,1,GL_R32UI,pitch,pitch,6);
-                for (GLenum k:{GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER})
-                    gl.TextureParameteri(s.image,k,GL_NEAREST);
-                for (GLenum k:{GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T})
-                    gl.TextureParameteri(s.image,k,GL_CLAMP_TO_EDGE);
+                auto& s=outputs[index];
+                if (!layered || !index)
+                {
+                    gl.CreateTextures(GL_TEXTURE_2D_ARRAY,1,&s.image);
+                    gl.TextureStorage3D(s.image,1,GL_R32UI,pitch,pitch,layered?GLsizei(slots*6):6);
+                    for (GLenum k:{GL_TEXTURE_MIN_FILTER,GL_TEXTURE_MAG_FILTER})
+                        gl.TextureParameteri(s.image,k,GL_NEAREST);
+                    for (GLenum k:{GL_TEXTURE_WRAP_S,GL_TEXTURE_WRAP_T})
+                        gl.TextureParameteri(s.image,k,GL_CLAMP_TO_EDGE);
+                }
                 gl.CreateFramebuffers(6,s.face);
                 for (GLint j=0;j<6;++j)
                 {
-                    gl.NamedFramebufferTextureLayer(s.face[j],GL_COLOR_ATTACHMENT0,s.image,0,j);
+                    const auto image=layered?outputs[0].image:s.image;
+                    gl.NamedFramebufferTextureLayer(s.face[j],GL_COLOR_ATTACHMENT0,image,0,
+                                                   (layered?GLint(index)*6:0)+j);
                     checkFbo(s.face[j]);
                 }
             }
@@ -225,7 +234,21 @@ public:
     GLuint texture(unsigned slot) const
     {
         owner();
+        scene::require(!layered || slot==0);
         return outputs.at(slot).image;
+    }
+    // A world without reduced casters still needs a defined moving term
+    // when it follows a display that filled this slot.
+    void empty(unsigned slot,lamps::Mask faces)
+    {
+        owner();
+        auto& dst=outputs.at(slot);
+        const GLuint value[4]{};
+        glDisable(GL_SCISSOR_TEST);
+        glColorMask(1,1,1,1);
+        for (unsigned j=0;j<6;++j) if ((faces&~dst.clean)&(1u<<j))
+            clear(dst.face[j],GL_COLOR,0,value);
+        dst.clean|=faces;
     }
     void upload(const world::ProxyBuffer& b,std::span<const scene::Vec3> pts,std::span<const unsigned> ix)
     {
@@ -249,14 +272,25 @@ public:
         indexCount=b.indexCount;
     }
 
+    // The packet route shares the ring offsets of the fixed pass. Own
+    // raster state once until every job in this batch has been consumed.
+    void beginBatch()
+    {
+        owner();
+        scene::require(layered);
+        baseline();
+        gl.BindTextureUnit(12,scratch);
+    }
+
     // Ordinary moving geometry remains a separate pass. The validated
     // compileMoving result alone selects the reduced part ranges here.
     void draw(unsigned slot,const light_work::Fixed& light,const world::MovingJob& job,
-              const world::ProxyBuffer& b)
+              const world::ProxyBuffer& b,GLuint ring=0,std::span<const std::size_t> offsets={})
     {
         owner();
         auto& dst=outputs.at(slot);
-        scene::require(source && b.source==source && b.pose==pose && b.vertices==vertices &&
+        scene::require((!ring || (layered && offsets.size()==6)) && b.source && b.source==source.lock() &&
+                       b.pose==pose && b.vertices==vertices &&
                        b.indices==indices && b.indexCount==indexCount);
         for (auto& list:lists)
         {
@@ -276,27 +310,32 @@ public:
                 list.starts.push_back(reinterpret_cast<const void*>(std::uintptr_t(r.first)*sizeof(unsigned)));
             }
         }
-        for (unsigned j=0;j<6;++j) if (!lists[j].counts.empty())
+        if (!ring) baseline();
+        if (!ring && !job.proxies.empty())
         {
-            const Rows r=rows(light,j);
-            std::memcpy(settings.data()+stride*j,&r,sizeof(r));
-        }
-        baseline();
-        if (!job.proxies.empty())
-        {
+            for (unsigned j=0;j<6;++j) if (!lists[j].counts.empty())
+            {
+                const Rows r=rows(light,j);
+                std::memcpy(settings.data()+stride*j,&r,sizeof(r));
+            }
             data(buffers[2],GLsizeiptr(settings.size()),settings.data(),GL_STREAM_DRAW);
             gl.BindTextureUnit(12,scratch);
         }
         for (unsigned j=0;j<6;++j)
         {
+            if (layered && !(light.demand.faces&(1u<<j))) continue;
             const auto& list=lists[j];
             if (list.counts.empty())
             {
+                if (layered && (dst.clean&(1u<<j))) continue;
                 const GLuint empty[4]{};
                 clear(dst.face[j],GL_COLOR,0,empty);
+                dst.clean|=1u<<j;
                 continue;
             }
-            gl.BindBufferRange(GL_UNIFORM_BUFFER,0,buffers[2],GLintptr(stride*j),sizeof(Rows));
+            dst.clean&=~(1u<<j);
+            gl.BindBufferRange(GL_UNIFORM_BUFFER,0,ring?ring:buffers[2],
+                               GLintptr(ring?offsets[j]:stride*j),sizeof(Rows));
             glEnable(GL_DEPTH_TEST);
             gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,ms);
             constexpr GLfloat one=1.f;
@@ -310,10 +349,13 @@ public:
             gl.BindVertexArray(vao[1]);
             glDrawArrays(GL_TRIANGLES,0,3);
         }
-        gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-        gl.BindVertexArray(0);
-        gl.UseProgram(0);
-        check();
+        if (!ring)
+        {
+            gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+            gl.BindVertexArray(0);
+            gl.UseProgram(0);
+            check();
+        }
     }
 };
 }

@@ -191,29 +191,40 @@ float3 decode(float2 p) {
     float s=dot(q,q);
     return float3(q*sqrt(saturate(1-s/4)),1-s/2);
 }
-float3 illuminate(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
-                  float3 p,float3 geometric,Sampled s,out float2 visibility) {
+float3 illuminateAt(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
+                    float3 p,float3 geometric,Sampled s,out float2 visibility,int2 layerBase) {
     bool spot=light.cone.z>0;
     Face f=light.faces[0];
     float3 d=p-f.apex.xyz;
     float3 q=float3(dot(d,f.right.xyz),dot(d,f.up.xyz),dot(d,f.front.xyz));
     float3 aq=abs(q);
+    // The slide is a single rectangle in the front plane. Only its
+    // shadow storage switches to square faces for a wide projector.
+    // Resolve a rounded 1.05 using the actual zoom packed by rows():
+    // the CPU chooses its layout in double precision before packing.
+    float z=q.z;
+    float extent=max(light.cone.x,light.cone.y);
+    bool wide=spot && (extent>1.05 ||
+        (extent==1.05 && f.right.w==512.0/544.0 && f.up.w==512.0/544.0));
+    visibility=1;
+    // Reject before indexing. An admitted ray can only be dominated
+    // by a lateral axis if that axis has tangent > 1 and both faces.
+    if (wide && (z<=f.apex.w || any(abs(q.xy)>z*light.cone.xy))) return 0;
     int face=0;
-    if (!spot) {
+    if (!spot || wide) {
         if (aq.z>=max(aq.x,aq.y)) face=q.z<0?5:0;
         else if (aq.x>=aq.y) face=q.x>0?1:2;
         else face=q.y>0?3:4;
         f=light.faces[face];
     }
-    float z=dot(d,f.front.xyz);
-    float2 projected=float2(dot(d,f.right.xyz)*f.right.w,dot(d,f.up.xyz)*f.up.w)/max(z,.0001);
+    float axial=dot(d,f.front.xyz);
+    float2 projected=float2(dot(d,f.right.xyz)*f.right.w,dot(d,f.up.xyz)*f.up.w)/max(axial,.0001);
     // The dominant cube axis proves coverage at ties. A second rounded
     // aperture comparison can otherwise open a bright seam at 45 degrees.
     float2 pixel=271.5+272*clamp(projected,-512.0/544.0,512.0/544.0);
-    visibility=1;
-    if (z>f.apex.w && z<f.front.w && (!spot || all(abs(q.xy)<=z*light.cone.xy))) {
-        if (view.depth.z>0) visibility.x=fixedVisibility(solid,pixel,face,f,d,geometric,z);
-        if (view.depth.w>0) visibility.y=movingVisibility(moving,pixel,face,z,f.front.w);
+    if (axial>f.apex.w && axial<f.front.w && (!spot || all(abs(q.xy)<=z*light.cone.xy))) {
+        if (view.depth.z>0) visibility.x=fixedVisibility(solid,pixel,layerBase.x+face,f,d,geometric,axial);
+        if (view.depth.w>0) visibility.y=movingVisibility(moving,pixel,layerBase.y+face,axial,f.front.w);
     }
     float distance=length(p-light.centreRadius.xyz)/light.centreRadius.w;
     if (distance>=1 || dot(d,d)<1.e-10) return 0;
@@ -246,6 +257,11 @@ float3 illuminate(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> 
     float lobe=s.spec.a>0?highlight.SampleLevel(float2(nh,s.spec.a),0).r:0;
     Legacy m={s.base.rgb,s.spec.rgb,lobe};
     return applyLight(m,l);
+}
+
+float3 illuminate(Beam light, Sampler2DArray<float> solid, Sampler2DArray<uint> moving,
+                  float3 p,float3 geometric,Sampled s,out float2 visibility) {
+    return illuminateAt(light,solid,moving,p,geometric,s,visibility,int2(0,0));
 }
 
 struct Lit {
@@ -296,4 +312,63 @@ float4 mixedBlend(Raster r,bool front:SV_IsFrontFace):SV_Target {
     Sampled s=sampleSurface(r,front);
     Lit o=shade(r.pos,s,g);
     return float4(o.colour.rgb*s.opacity,s.opacity);
+}
+
+// Each packet uses one slide binding and up to eight shadowed lamps.
+// The physical fixed slot is independent of the transient moving index.
+struct BankLamp { Beam light; uint4 route; };
+struct Packet { uint4 control; BankLamp entries[8]; };
+[[vk::binding(15,0)]] ConstantBuffer<Packet> packet;
+struct Pair { float4 hdr:SV_Target0; float4 sums:SV_Target1; };
+Pair packetShade(float3 p,Sampled s,float3 geometric) {
+    if (dot(geometric,geometric)==0) geometric=s.normal;
+    float3 colour=0;
+    if (packet.control.y!=0) {
+        float3 ambient=s.frame.a>.5?s.base.rgb*s.spec.r:linearize(s.base.rgb);
+        colour=.075*ambient+s.emission;
+    }
+    float4 sums=0;
+    for (uint j=0;j<packet.control.x;++j) {
+        BankLamp entry=packet.entries[j];
+        float2 visibility;
+        colour+=illuminateAt(entry.light,fixedA,movingA,p,geometric,s,visibility,
+                             int2(entry.route.xy)*6);
+        // Check the directional sums separately for bulbs and projectors.
+        float2 occlusion=1-visibility;
+        sums+=entry.light.cone.z>0 ? float4(0,0,occlusion) : float4(occlusion,0,0);
+    }
+    return {float4(colour,1),sums};
+}
+[shader("fragment")]
+Pair packetLight(float4 clip:SV_Position) {
+    int3 coord=int3(int2(clip.xy),0);
+    float z=depthMap.Load(coord);
+    if (z>=1) return {float4(0),float4(0)};
+    float2 ndc=2*clip.xy/view.sizeScale.xy-1;
+    float axial=view.depth.y/(2*z-1+view.depth.x);
+    float3 p=float3(ndc*axial/view.sizeScale.zw,-axial);
+    p.xz*=view.eyeSign.w;
+    Sampled s;
+    s.base=baseMap.Load(coord);
+    s.spec=packedMap.Load(coord);
+    s.frame=normalMap.Load(coord);
+    s.normal=decode(s.frame.xy);
+    s.emission=emissionMap.Load(coord).xyz;
+    s.opacity=1;
+    return packetShade(p+view.eyeSign.xyz,s,geometryMap.Load(coord).xyz);
+}
+[shader("fragment")]
+float4 packetGlass(Raster r,bool front:SV_IsFrontFace):SV_Target {
+    float3 g=planeNormal(r.pos);
+    Sampled s=sampleSurface(r,front);
+    Pair o=packetShade(r.pos,s,g);
+    return float4(o.hdr.rgb*s.opacity,s.opacity);
+}
+[shader("fragment")]
+Pair packetAdd(float4 clip:SV_Position) {
+    int3 texel=int3(int2(clip.xy),0);
+    float4 lit=baseMap.Load(texel);
+    // Coverage and emission enter exactly once. Over is linear in
+    // premultiplied colours for a fixed glass order and fixed opacity.
+    return {float4(lit.rgb,packet.control.y!=0?lit.a:0),packedMap.Load(texel)};
 }

@@ -134,6 +134,7 @@ def run(room):
     files = ('core/mixed_submission.h','core/light_work.h','core/world_history.h','core/world_submission.h',
              'core/world_proxy.h','gl46/api.h','gl46/device.h','gl46/mixed_queue.h','gl46/moving_depth.h',
              'gl46/raster.h','gl46/upload_ring.h','proof/mixed_world.cpp','proof/mixed_world.py',
+             'proof/mixed_fixture.h','core/lamp_pool.h',
              'proof/mixed_inputs.py','proof/mixed_analysis.py','proof/mixed_submission_test.cpp',
              'proof/proxy_caster.slang','proof/coverage.slang','proof/generated/proxy_caster.inl',
              'shaders/mixed_world.slang','shaders/cubic_filter.slang','shaders/material_response.slang',

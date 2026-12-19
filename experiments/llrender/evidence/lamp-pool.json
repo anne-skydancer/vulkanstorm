@@ -1,0 +1,279 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256_lf": {
+    "core/lamp_pool.h": "f96aad5d02b869a9a6e8b116bc80e4a1c577a653de3c26c64f340ce90a85d6f4",
+    "core/lamp_plan.h": "bf32f2ac7ebe597fdebfea9faf5773fdaed9684c210d9fa608e8410abe6a473c",
+    "core/view_family.h": "2ed4a846e8beb0f093953b0a35a2cd07230ec36f388c3493241f78d817c51733",
+    "core/frame_plan.h": "f8215cacab4dfc771af66b6e1df23853d2fd312c889d703790abba2b4a56bb2c",
+    "core/presentation.h": "a709f138b63e626b1a28c295cfebf4a103e04d6a820e978028ad310506da4d9d",
+    "core/resources.h": "2e8973ebde3952e7c6f339182c1401e577470aad5bbeaad577a41530734598d0",
+    "proof/lamp_pool_test.cpp": "cfcda4e634c16495f28e0d7c90dc208ead895a79fc65b4d0828fa6a320f4fbac",
+    "proof/lamp_pool.py": "3b4f791ddde635ccb336b6b24a7a940b7724e838442ca1c0ed6bd43d02875493",
+    "proof/light_layouts.py": "7584e64b1d95cd235f5d1404313182b590e21279646ec3dc6f437bfdca25b055",
+    "proof/venue_layouts.py": "537eb927dd97a142faaded0408045f028e7c73d8f5288b74bfd19fde0ab05013",
+    "proof/tilt.py": "5fe9bce0545803291e7de3fce03ce094830109ba88aa96dc679d4902f3ab8e7d",
+    "proof/replay.py": "d401335f4ff298f13ad2ab4c9a8155e7fc42de6c07c20fc8ef1f9d77bc6aae4b"
+  },
+  "controls": "PASS resident protection, spill cycling, cancellation, completion, damage, retry and 4096 Cache comparisons",
+  "private_layouts": {
+    "sha256": {
+      "1d90b09413bb1e0966c0d090781dc9cdbeea450ce0e957c30d3fcc08f67e4664": {
+        "displays": 1719,
+        "lamp_submissions": 275496,
+        "complete_faces": 1103584,
+        "new_or_changed_lamps": 2709,
+        "new_or_changed_faces": 11207,
+        "lamps_per_display": {
+          "p50": 104,
+          "p95": 271,
+          "p99": 275,
+          "p100": 276
+        }
+      },
+      "9428322bbf09828eaa73edc94e10e29cbf0a1d3d0b155ec7a442b8a17f07bef2": {
+        "displays": 3911,
+        "lamp_submissions": 411475,
+        "complete_faces": 1682546,
+        "new_or_changed_lamps": 2055,
+        "new_or_changed_faces": 8502,
+        "lamps_per_display": {
+          "p50": 72,
+          "p95": 262,
+          "p99": 262,
+          "p100": 267
+        }
+      },
+      "caee7ab19f8539aac10c0a7b8d7ed28e04ea4ebdc910e84279d8adedca5328fa": {
+        "displays": 3958,
+        "lamp_submissions": 590292,
+        "complete_faces": 2431625,
+        "new_or_changed_lamps": 10091,
+        "new_or_changed_faces": 42506,
+        "lamps_per_display": {
+          "p50": 137,
+          "p95": 283,
+          "p99": 297,
+          "p100": 305
+        }
+      },
+      "f1202d2f0988095d3c5749a4ab0f0ac104392d2f514d72fd97184c3c990361a1": {
+        "displays": 7123,
+        "lamp_submissions": 1100667,
+        "complete_faces": 4442903,
+        "new_or_changed_lamps": 6791,
+        "new_or_changed_faces": 28209,
+        "lamps_per_display": {
+          "p50": 118,
+          "p95": 277,
+          "p99": 286,
+          "p100": 293
+        }
+      }
+    },
+    "totals": {
+      "displays": 16711,
+      "lamp_submissions": 2377930,
+      "complete_faces": 9660658,
+      "new_or_changed_lamps": 21646,
+      "new_or_changed_faces": 90424
+    },
+    "lamps_per_display": {
+      "p50": 110,
+      "p95": 271,
+      "p99": 288,
+      "p100": 305
+    },
+    "policies": [
+      {
+        "slots": 32,
+        "spill_width": 1,
+        "fixed_depth_bytes": 227278848,
+        "displays": 16711,
+        "pressure_displays": 15247,
+        "same_display_reuses": 1859918,
+        "slot_identity_changes": 1878592,
+        "redrawn_lamps": 1878726,
+        "redrawn_faces": 7456128,
+        "clean_lamps": 499204,
+        "extra_redrawn_faces": 7365704
+      },
+      {
+        "slots": 32,
+        "spill_width": 8,
+        "fixed_depth_bytes": 227278848,
+        "displays": 16711,
+        "pressure_displays": 15247,
+        "same_display_reuses": 1859918,
+        "slot_identity_changes": 1982897,
+        "redrawn_lamps": 1983030,
+        "redrawn_faces": 7806097,
+        "clean_lamps": 394900,
+        "extra_redrawn_faces": 7715673
+      },
+      {
+        "slots": 64,
+        "spill_width": 1,
+        "fixed_depth_bytes": 454557696,
+        "displays": 16711,
+        "pressure_displays": 13582,
+        "same_display_reuses": 1392590,
+        "slot_identity_changes": 1413611,
+        "redrawn_lamps": 1414038,
+        "redrawn_faces": 5922438,
+        "clean_lamps": 963892,
+        "extra_redrawn_faces": 5832014
+      },
+      {
+        "slots": 64,
+        "spill_width": 8,
+        "fixed_depth_bytes": 454557696,
+        "displays": 16711,
+        "pressure_displays": 13582,
+        "same_display_reuses": 1392590,
+        "slot_identity_changes": 1506141,
+        "redrawn_lamps": 1506556,
+        "redrawn_faces": 6220962,
+        "clean_lamps": 871374,
+        "extra_redrawn_faces": 6130538
+      },
+      {
+        "slots": 128,
+        "spill_width": 1,
+        "fixed_depth_bytes": 909115392,
+        "displays": 16711,
+        "pressure_displays": 7536,
+        "same_display_reuses": 759244,
+        "slot_identity_changes": 780675,
+        "redrawn_lamps": 782440,
+        "redrawn_faces": 3590783,
+        "clean_lamps": 1595490,
+        "extra_redrawn_faces": 3500359
+      },
+      {
+        "slots": 128,
+        "spill_width": 8,
+        "fixed_depth_bytes": 909115392,
+        "displays": 16711,
+        "pressure_displays": 7536,
+        "same_display_reuses": 759244,
+        "slot_identity_changes": 831971,
+        "redrawn_lamps": 833741,
+        "redrawn_faces": 3823182,
+        "clean_lamps": 1544189,
+        "extra_redrawn_faces": 3732758
+      },
+      {
+        "slots": 192,
+        "spill_width": 1,
+        "fixed_depth_bytes": 1363673088,
+        "displays": 16711,
+        "pressure_displays": 5559,
+        "same_display_reuses": 349352,
+        "slot_identity_changes": 372217,
+        "redrawn_lamps": 375052,
+        "redrawn_faces": 1713005,
+        "clean_lamps": 2002878,
+        "extra_redrawn_faces": 1622581
+      },
+      {
+        "slots": 192,
+        "spill_width": 8,
+        "fixed_depth_bytes": 1363673088,
+        "displays": 16711,
+        "pressure_displays": 5559,
+        "same_display_reuses": 349352,
+        "slot_identity_changes": 410288,
+        "redrawn_lamps": 413124,
+        "redrawn_faces": 1884673,
+        "clean_lamps": 1964806,
+        "extra_redrawn_faces": 1794249
+      },
+      {
+        "slots": 256,
+        "spill_width": 1,
+        "fixed_depth_bytes": 1818230784,
+        "displays": 16711,
+        "pressure_displays": 3741,
+        "same_display_reuses": 45402,
+        "slot_identity_changes": 66368,
+        "redrawn_lamps": 70486,
+        "redrawn_faces": 305471,
+        "clean_lamps": 2307444,
+        "extra_redrawn_faces": 215047
+      },
+      {
+        "slots": 256,
+        "spill_width": 8,
+        "fixed_depth_bytes": 1818230784,
+        "displays": 16711,
+        "pressure_displays": 3741,
+        "same_display_reuses": 45402,
+        "slot_identity_changes": 88653,
+        "redrawn_lamps": 92758,
+        "redrawn_faces": 413209,
+        "clean_lamps": 2285172,
+        "extra_redrawn_faces": 322785
+      },
+      {
+        "slots": 288,
+        "spill_width": 1,
+        "fixed_depth_bytes": 2045509632,
+        "displays": 16711,
+        "pressure_displays": 160,
+        "same_display_reuses": 1116,
+        "slot_identity_changes": 17827,
+        "redrawn_lamps": 22907,
+        "redrawn_faces": 96185,
+        "clean_lamps": 2355023,
+        "extra_redrawn_faces": 5761
+      },
+      {
+        "slots": 288,
+        "spill_width": 8,
+        "fixed_depth_bytes": 2045509632,
+        "displays": 16711,
+        "pressure_displays": 160,
+        "same_display_reuses": 1116,
+        "slot_identity_changes": 18830,
+        "redrawn_lamps": 23920,
+        "redrawn_faces": 100980,
+        "clean_lamps": 2354010,
+        "extra_redrawn_faces": 10556
+      },
+      {
+        "slots": 320,
+        "spill_width": 1,
+        "fixed_depth_bytes": 2272788480,
+        "displays": 16711,
+        "pressure_displays": 0,
+        "same_display_reuses": 0,
+        "slot_identity_changes": 14595,
+        "redrawn_lamps": 21646,
+        "redrawn_faces": 90424,
+        "clean_lamps": 2356284,
+        "extra_redrawn_faces": 0
+      },
+      {
+        "slots": 320,
+        "spill_width": 8,
+        "fixed_depth_bytes": 2272788480,
+        "displays": 16711,
+        "pressure_displays": 0,
+        "same_display_reuses": 0,
+        "slot_identity_changes": 14595,
+        "redrawn_lamps": 21646,
+        "redrawn_faces": 90424,
+        "clean_lamps": 2356284,
+        "extra_redrawn_faces": 0
+      }
+    ],
+    "scope": [
+      "M1LT submitted lamps in first appearance order per display. Counts omit lamps with no submitted face.",
+      "Pool IDs persist while allocated. Re-entry after a gap, first use and aperture changes force a full redraw.",
+      "Static caster and transform revisions are assumed. The stream cannot measure true cache hits or frame time.",
+      "One fixed slot reserves six guarded 544x544 D32F faces with 512x512 interiors. Other GPU storage excluded.",
+      "Slot identity changes count overwrites of a different lamp. Same-display reuses require prior consumption.",
+      "Percentiles use nearest rank over all displays, including empty ones. Counts aggregate four independent runs."
+    ]
+  }
+}

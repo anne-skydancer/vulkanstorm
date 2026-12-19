@@ -1,0 +1,148 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "glsl460_sha256": [
+    "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+    "d2257c4a24769994022175daca061e58b03f9e7a3fdb75bf21f037fadc140a17",
+    "be391010e70646c7ef29e7d25c73299ec4249e8cf9054ff33882b18e4b881d2f",
+    "c93c4e233ea1bce03dc425a24cba78cb3ca350b97ac619992ec7e136a7a94d59"
+  ],
+  "runner_sha256_lf": "f6c09d5e5548e72d2ca3f0d6973851b70863fcf7144c9aa8676b07a3b3f03257",
+  "spirv_val": "vulkan1.2",
+  "pitch": 544,
+  "interior": 512,
+  "guard": 16,
+  "channels": [
+    "fixed visibility",
+    "moving visibility",
+    "red direct",
+    "green direct"
+  ],
+  "layer_base": {
+    "aligned": [
+      0,
+      0
+    ],
+    "rotated": [
+      1,
+      2
+    ]
+  },
+  "absolute_budget": {
+    "uniform": 1e-06,
+    "pattern": 0.0002
+  },
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "rays_per_draw": 1023,
+  "draws": 112,
+  "results": {
+    "aligned_narrow": {
+      "mask": 1,
+      "pattern_side_rays": 0,
+      "slide_side_rays": 0,
+      "front_only_differences": 0,
+      "axial_slide_differences": 0
+    },
+    "aligned_threshold": {
+      "mask": 1,
+      "pattern_side_rays": 0,
+      "slide_side_rays": 0,
+      "front_only_differences": 0,
+      "axial_slide_differences": 0
+    },
+    "aligned_above": {
+      "mask": 7,
+      "pattern_side_rays": 28,
+      "slide_side_rays": 28,
+      "front_only_differences": 28,
+      "axial_slide_differences": 12
+    },
+    "aligned_horizontal": {
+      "mask": 7,
+      "pattern_side_rays": 98,
+      "slide_side_rays": 98,
+      "front_only_differences": 98,
+      "axial_slide_differences": 73
+    },
+    "aligned_vertical": {
+      "mask": 25,
+      "pattern_side_rays": 98,
+      "slide_side_rays": 98,
+      "front_only_differences": 98,
+      "axial_slide_differences": 68
+    },
+    "aligned_both": {
+      "mask": 31,
+      "pattern_side_rays": 558,
+      "slide_side_rays": 558,
+      "front_only_differences": 558,
+      "axial_slide_differences": 479
+    },
+    "aligned_secondary": {
+      "mask": 31,
+      "pattern_side_rays": 326,
+      "slide_side_rays": 326,
+      "front_only_differences": 326,
+      "axial_slide_differences": 232
+    },
+    "rotated_narrow": {
+      "mask": 1,
+      "pattern_side_rays": 0,
+      "slide_side_rays": 0,
+      "front_only_differences": 0,
+      "axial_slide_differences": 0
+    },
+    "rotated_threshold": {
+      "mask": 1,
+      "pattern_side_rays": 0,
+      "slide_side_rays": 0,
+      "front_only_differences": 0,
+      "axial_slide_differences": 0
+    },
+    "rotated_above": {
+      "mask": 7,
+      "pattern_side_rays": 42,
+      "slide_side_rays": 28,
+      "front_only_differences": 42,
+      "axial_slide_differences": 12
+    },
+    "rotated_horizontal": {
+      "mask": 7,
+      "pattern_side_rays": 112,
+      "slide_side_rays": 98,
+      "front_only_differences": 112,
+      "axial_slide_differences": 73
+    },
+    "rotated_vertical": {
+      "mask": 25,
+      "pattern_side_rays": 98,
+      "slide_side_rays": 98,
+      "front_only_differences": 98,
+      "axial_slide_differences": 68
+    },
+    "rotated_both": {
+      "mask": 31,
+      "pattern_side_rays": 588,
+      "slide_side_rays": 558,
+      "front_only_differences": 588,
+      "axial_slide_differences": 479
+    },
+    "rotated_secondary": {
+      "mask": 31,
+      "pattern_side_rays": 356,
+      "slide_side_rays": 326,
+      "front_only_differences": 356,
+      "axial_slide_differences": 232
+    }
+  },
+  "maximum_error": {
+    "open": 3.8715246103437906e-07,
+    "poison": 3.8715246103437906e-07,
+    "closed": 1.1920928955078125e-07,
+    "axial": 2.754631845958144e-07,
+    "pattern": 6.743044426560374e-05
+  },
+  "missing_layer_changes": 0,
+  "closed_light_leaks": 0,
+  "scope": "Native illuminateAt with light_work::layout and MovingDepth::rows, synthetic D32F and R32UI pages and a nearest-filtered RGBA slide. Negative controls force only the front shadow face or use face depth for the slide. No caster rasterization, viewer, timing or cross-driver claims."
+}

@@ -4,10 +4,11 @@
 #include "raster.h"
 #include "../core/mixed_submission.h"
 #include "../core/world_history.h"
+#include "../core/lamp_pool.h"
 
 namespace render::gl46
 {
-// Two-light / two-view replay backend. Its transient FBOs and shadow
+// Two-view replay backend. Its transient FBOs and shadow
 // slots are private to the queue. The device owns imported assets, program
 // names, upload storage, device identity and the frame completion fence.
 class MixedQueue final
@@ -17,17 +18,23 @@ public:
     using Joints=std::array<V,6>;
     using Index=scene::Index;
     struct Programs { Handle fixed, geometry, light, blend; };
-    struct Count { unsigned fixedFaces{}, fixedDraws{}, movingLamps{}, movingFaces{}, poseUploads{}, surfaces{}; };
+    struct Count
+    {
+        unsigned fixedFaces{}, fixedDraws{}, movingLamps{}, movingFaces{}, poseUploads{}, surfaces{};
+        unsigned packets{}, lampReads{}, aliases{};
+    };
     enum class Mode { independent, shared };
     struct Options { bool fixed=true, moving=true, glass=true; };
     static constexpr unsigned pitch=MovingDepth::pitch;
     static constexpr unsigned views=2, lights=2;
+    static constexpr unsigned packetWidth=8;
     static constexpr unsigned vertexBytes=20*sizeof(float);
     // Texel payload, excluding driver metadata and streaming mesh storage.
-    static constexpr std::uint64_t imageBytes(unsigned width,unsigned height)
+    static constexpr std::uint64_t imageBytes(unsigned width,unsigned height,unsigned capacity=0)
     {
+        const auto banks=capacity?std::uint64_t(capacity)+packetWidth:2*lights;
         return std::uint64_t(width)*height*views*(9*16+4) +
-               std::uint64_t(pitch)*pitch*(lights*6*(4+4)+8*4);
+               std::uint64_t(pitch)*pitch*(banks*6*4+8*4);
     }
 private:
     using Rows=MovingDepth::Rows;
@@ -42,11 +49,13 @@ private:
     struct Slot { GLuint image{},face[6]{}; };
     struct Target
     {
-        GLuint geometry{},light{},glass{},g[5]{},depth{},lit[4]{};
+        GLuint geometry{},light{},glass{},sum{},g[5]{},depth{},lit[4]{};
     };
     struct Uniforms
     {
-        std::size_t view[views]{},face[lights][6]{};
+        std::size_t view[views]{};
+        std::vector<std::array<std::size_t,6>> face;
+        std::vector<Beam> beams;
         std::vector<std::size_t> surface;
     };
     Device& d;
@@ -56,13 +65,19 @@ private:
     {
         Device& device;
         std::uint64_t bytes;
-        ImageReservation(Device& owner,Context& context,unsigned width,unsigned height)
-            :device(owner),bytes(imageBytes(width,height))
+        ImageReservation(Device& owner,Context& context,unsigned width,unsigned height,unsigned capacity)
+            :device(owner),bytes(imageBytes(width,height,capacity))
         {
             device.poll();
             require(&context==&device.gl && width && height &&
                     width<=unsigned(device.maxTexture) && height<=unsigned(device.maxTexture) &&
                     device.maxBindings>14 && device.maxSamples>12 && width<=INT_MAX/16/height);
+            if (capacity)
+            {
+                GLint layers=0;
+                glGetIntegerv(GL_MAX_ARRAY_TEXTURE_LAYERS,&layers);
+                require(device.maxBindings>15 && layers>=int(packetWidth*6) && capacity<=unsigned(layers/6));
+            }
             device.admit(bytes);
             device.account(bytes);
         }
@@ -70,7 +85,8 @@ private:
     } reservation;
     MovingDepth proxy;
     GLuint vao{};
-    Slot slots[lights]{};
+    std::vector<Slot> slots;
+    std::optional<lamps::Pool> pool;
     Target targets[views]{};
     world::ShadowHistory history;
     lamps::Cache cache;
@@ -101,10 +117,10 @@ private:
         gl.NamedFramebufferDrawBuffers(out,GLsizei(colour.size()),buffers);
         checkFramebuffer(out);
     }
-    void image(GLuint& name,GLenum format,bool array=false)
+    void image(GLuint& name,GLenum format,unsigned layers=0)
     {
-        gl.CreateTextures(array?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_2D,1,&name);
-        if (array) gl.TextureStorage3D(name,1,format,pitch,pitch,6);
+        gl.CreateTextures(layers?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_2D,1,&name);
+        if (layers) gl.TextureStorage3D(name,1,format,pitch,pitch,GLsizei(layers));
         else gl.TextureStorage2D(name,1,format,w,h);
         gl.TextureParameteri(name,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
         gl.TextureParameteri(name,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
@@ -124,6 +140,7 @@ private:
         {
             gl.DeleteFramebuffers(1,&t.geometry); gl.DeleteFramebuffers(1,&t.light);
             gl.DeleteFramebuffers(1,&t.glass);
+            gl.DeleteFramebuffers(1,&t.sum);
             glDeleteTextures(5,t.g); glDeleteTextures(4,t.lit); glDeleteTextures(1,&t.depth);
         }
         gl.DeleteVertexArrays(1,&vao);
@@ -189,18 +206,19 @@ private:
                             {float(key&31),float(key>>5),float(b.owner.slot),0}};
             u.surface[i]=d.ring->push(&s,sizeof(s));
         }
-        std::array<Beam,lights> beams{};
-        for (unsigned i=0;i<lights;++i)
+        u.beams.resize(plan.fixed.size());
+        u.face.resize(plan.fixed.size());
+        for (unsigned i=0;i<plan.fixed.size();++i)
         {
             const auto& light=plan.fixed.at(i);
             const auto& lamp=sceneData.objects[light.light].lamp.value();
             const auto& p=light.projection;
-            require(light.demand.faces==(lamp.projector?1u:63u));
-            auto& b=beams[i];
+            require(light.demand.faces==light_work::layout(lamp.projector,p));
+            auto& b=u.beams[i];
             for (unsigned j=0;j<6;++j)
             {
                 b.faces[j]=MovingDepth::rows(light,j);
-                if (light.demand.faces&(1u<<j)) u.face[i][j]=d.ring->push(&b.faces[j],sizeof(Rows));
+                if (!pool && (light.demand.faces&(1u<<j))) u.face[i][j]=d.ring->push(&b.faces[j],sizeof(Rows));
             }
             const auto& centre=sceneData.objects[light.light].transform.position;
             b.centre={centre[0],centre[1],centre[2],lamp.radius};
@@ -216,9 +234,12 @@ private:
                        {float(w),float(h),scale*float(h)/float(w),scale},
                        {-(farPlane+n)/(farPlane-n),-2*farPlane*n/(farPlane-n),float(options.fixed),float(options.moving)},
                        pose,{}};
-            require(request.ordered.size()==lights);
-            for (unsigned j=0;j<lights;++j)
-                block.lamps[j]=beams.at(request.ordered[j].fixed);
+            if (!pool)
+            {
+                require(request.ordered.size()==lights);
+                for (unsigned j=0;j<lights;++j)
+                    block.lamps[j]=u.beams.at(request.ordered[j].fixed);
+            }
             u.view[i]=d.ring->push(&block,sizeof(block));
         }
         return u;
@@ -241,7 +262,8 @@ private:
         glDrawElements(GL_TRIANGLES,GLsizei(b.range.count),GL_UNSIGNED_INT,
                        reinterpret_cast<const void*>(std::uintptr_t(b.range.first)*4));
     }
-    void fixed(const Work& work,Handle program,const Uniforms& u,Index i,Mask mask,Count& stats)
+    void fixed(const Work& work,Handle program,const Uniforms& u,Index i,Mask mask,Count& stats,
+               Index physical=scene::none)
     {
         if (!mask) return;
         const auto& plan=work.family.lights;
@@ -263,7 +285,7 @@ private:
         for (unsigned j=0;j<6;++j) if (mask&(1u<<j))
         {
             bind(14,u.face[i][j],sizeof(Rows));
-            const GLuint fbo=slots[i].face[j];
+            const GLuint fbo=slots.at(physical==scene::none?i:physical).face[j];
             gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,fbo);
             gl.ClearNamedFramebufferfv(fbo,GL_DEPTH,0,&one);
             ++stats.fixedFaces;
@@ -277,7 +299,7 @@ private:
             }
         }
     }
-    void eye(const Work& work,unsigned i,const Uniforms& u,Programs p,Handle lut,Options options,Count& stats)
+    void geometry(const Work& work,unsigned i,const Uniforms& u,Programs p,Count& stats)
     {
         const auto& f=work.family;
         const auto& draws=f.views.at(i);
@@ -289,6 +311,13 @@ private:
         for (int j=0;j<5;++j) gl.ClearNamedFramebufferfv(t.geometry,GL_COLOR,j,zero);
         gl.UseProgram(name(p.geometry,Type::program));
         for (auto id:draws.solid.draws) { draw(work,id,u,false); ++stats.surfaces; }
+    }
+    void eye(const Work& work,unsigned i,const Uniforms& u,Programs p,Handle lut,Options options,Count& stats)
+    {
+        const auto& f=work.family;
+        const auto& draws=f.views.at(i);
+        const auto& t=targets[i];
+        geometry(work,i,u,p,stats);
         glDisable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,t.light);
@@ -324,8 +353,9 @@ private:
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
     }
 public:
-    MixedQueue(Device& device,Context& context,unsigned width,unsigned height,Mode route)
-        :d(device),gl(device.gl),w(width),h(height),reservation(device,context,w,h),proxy(context,lights),mode(route)
+    MixedQueue(Device& device,Context& context,unsigned width,unsigned height,Mode route,unsigned capacity=0)
+        :d(device),gl(device.gl),w(width),h(height),reservation(device,context,w,h,capacity),
+         proxy(context,capacity?packetWidth:lights,capacity!=0),slots(capacity?capacity:lights),mode(route)
     {
         try
         {
@@ -336,13 +366,16 @@ public:
                 gl.VertexArrayAttribFormat(vao,i,4,GL_FLOAT,GL_FALSE,i*16);
                 gl.VertexArrayAttribBinding(vao,i,0);
             }
-            for (auto& s:slots)
+            if (capacity) pool.emplace(capacity,std::min(packetWidth,std::max(1u,capacity/2)));
+            for (unsigned i=0;i<slots.size();++i)
             {
-                image(s.image,GL_DEPTH_COMPONENT32F,true);
+                auto& s=slots[i];
+                if (!capacity || !i) image(s.image,GL_DEPTH_COMPONENT32F,capacity?6*capacity:6);
                 gl.CreateFramebuffers(6,s.face);
                 for (int j=0;j<6;++j)
                 {
-                    gl.NamedFramebufferTextureLayer(s.face[j],GL_DEPTH_ATTACHMENT,s.image,0,j);
+                    gl.NamedFramebufferTextureLayer(s.face[j],GL_DEPTH_ATTACHMENT,capacity?slots[0].image:s.image,
+                                                    0,(capacity?int(i)*6:0)+j);
                     gl.NamedFramebufferReadBuffer(s.face[j],GL_NONE);
                     gl.NamedFramebufferDrawBuffer(s.face[j],GL_NONE);
                     checkFramebuffer(s.face[j]);
@@ -354,8 +387,18 @@ public:
                 for (auto& a:t.lit) image(a,GL_RGBA32F);
                 image(t.depth,GL_DEPTH_COMPONENT32F);
                 framebuffer(t.geometry,t.g,t.depth);
-                framebuffer(t.light,t.lit);
-                framebuffer(t.glass,std::span(t.lit,1),t.depth);
+                if (capacity)
+                {
+                    framebuffer(t.light,std::span(t.lit+1,2));
+                    framebuffer(t.glass,std::span(t.lit+1,1),t.depth);
+                    const std::array sum={t.lit[0],t.lit[3]};
+                    framebuffer(t.sum,sum);
+                }
+                else
+                {
+                    framebuffer(t.light,t.lit);
+                    framebuffer(t.glass,std::span(t.lit,1),t.depth);
+                }
             }
             Device::check("mixed allocation");
         }
@@ -414,13 +457,18 @@ public:
         return r;
     }
 
+    // See lamp_queue.h for the bounded multi-light variant.
+    Count executePackets(Work& work,const world::ProxyBuffer& reduced,std::span<const scene::Vec3> pts,
+                         std::span<const unsigned> ix,const Joints& pose,Programs p,Handle add,Handle lut,
+                         Options options,unsigned width=packetWidth,DrawTimers timers={});
+
     Count execute(Work& work,const world::ProxyBuffer& reduced,std::span<const scene::Vec3> pts,
                   std::span<const unsigned> ix,const Joints& pose,Programs p,Handle lut,Options options,
                   DrawTimers timers={})
     {
         auto& family=work.family;
         auto& plan=family.lights;
-        require(family.source && plan.frame && family.source->frame==plan.frame &&
+        require(!pool && family.source && plan.frame && family.source->frame==plan.frame &&
                 work.materials.size()==plan.frame->draws.size() &&
                 family.source->bindings.size()==work.materials.size());
         const auto r=family.source->use;

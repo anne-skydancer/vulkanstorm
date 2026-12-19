@@ -1,0 +1,2469 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256_lf": {
+    "core/lamp_pool.h": "f96aad5d02b869a9a6e8b116bc80e4a1c577a653de3c26c64f340ce90a85d6f4",
+    "core/world_history.h": "b21e9f382d373c935009dfdd081a0ddfbcc52c51d968a3df0259b222e0b97e4d",
+    "core/light_work.h": "de89b42755d7708678e5cc040d11f7f57bcbe4636d6f380bc2fa31e7648a5b84",
+    "core/world_proxy.h": "ea4edd33f1cafdaebdb88a74de4629c4eb9c7e0abf3f28aab16efa5b53f3f91f",
+    "core/mixed_submission.h": "4c2ee4a1ff78d40a3c99bf41d0b148628c01d9c18e03611198041af9affa2f80",
+    "gl46/lamp_queue.h": "13d4128f5227620623c3d43b3906503e4ddff86146b84d8be2c72e62268e0c97",
+    "gl46/mixed_queue.h": "19d503fd5311183f1db6e994bd0bdd9d28d36b4b196e8f30d67950fd85863d6b",
+    "gl46/moving_depth.h": "4027c05069d73aad60b410154fbbca233799405ce8e2524872ab9c3cf35d68dc",
+    "proof/mixed_fixture.h": "4ca89705117597bf0d6a18c21d0cb8f25ed5f71617ff434fe92e222783f989fc",
+    "proof/mixed_inputs.py": "fbf8a7de3f47b0301b475b62b939cf6094e14c0a32666ee6a2e7423390c88321",
+    "proof/mixed_world.py": "fab7ca8cbcce345584e14544b8365e48ff3374aa4cdd4d917590018bb8f7ccec",
+    "proof/lamp_replay.py": "41b607040a0a93d0d0f43707c40b417a1dc7e33a90cc55795b115ad95b8b5d3c",
+    "proof/lamp_pool.py": "3b4f791ddde635ccb336b6b24a7a940b7724e838442ca1c0ed6bd43d02875493",
+    "proof/lamp_replay.cpp": "05d87c440c32358a92cd65ceb04c0b3a26017097ec30f9593873b1117c3e223c",
+    "shaders/mixed_world.slang": "0fdd00e5b1d2c2a2c2245f534f55836ba3b185011ac93e9ec33621fa4c98dbbb"
+  },
+  "programs": {
+    "mixedVertex": {
+      "glsl460": "302b6d708b4dda2bedb7727687e2203208200c8b11a917c2580cb2e54bd98ccc",
+      "spirv15": "2643ac9a5a41a776805fb4af04438f683763ea4ffbc624aafdcd600540bd9a05"
+    },
+    "fixedVertex": {
+      "glsl460": "3064e762010c33bbeec9775c3156e93f4415f97d3186817fbafa8a08c2a4848a",
+      "spirv15": "cdbdd30c3c7df364f94b742a4b348fd7a383198c339a9ba3b11d91366b01966c"
+    },
+    "fixedMask": {
+      "glsl460": "80ea4c8df005480c651004dcdcff403d4b7d962cdd670665305ccf108fdf6bab",
+      "spirv15": "b2930c599c1fa7f7d1a9438c0d25a99e7ab16fc5f5ee01ffa1da9f63eb72d296"
+    },
+    "mixedGeometry": {
+      "glsl460": "28b52f46da8e2d3dcee618b445c9b4c00b4de2744f42ed7585b725d40fbe7477",
+      "spirv15": "c9ab0a4fba43e52b18a4c0a0a04fcb83567405c013a1fddb1afd07517c09c534"
+    },
+    "screenVertex": {
+      "glsl460": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+      "spirv15": "f1a0662d40478b540bcdc18156ca3087f0e15e70e31dddc2f73f99d31c83838e"
+    },
+    "mixedLighting": {
+      "glsl460": "314624f4f5b78e4da8cbb46e1343958f7916c4c02db945d21554726960e12ed5",
+      "spirv15": "4aceb8bab4c3c313db1012e7d38422f456c4d80ae511806ac75fe4f3ff1eaabe"
+    },
+    "mixedBlend": {
+      "glsl460": "3cd603fe010b208f43fb83de785c4762391451789a2af0ba5f60b1a0485eabe1",
+      "spirv15": "e8dde88930a6241ace20c602eb688a0128af63b530c7de30922b68c1fae8c1a9"
+    },
+    "packetLight": {
+      "glsl460": "4eae6d5796bb42b7c1a092b638e1c136eebca0f0c395f9bca1bfcfc47785b5e5",
+      "spirv15": "404eb79cb6e15b7ab1ebd689901b1a4e676b1076a839ddde09d89e1bbb9a76ba"
+    },
+    "packetGlass": {
+      "glsl460": "9a5e8bb1a66c4de711902ead2896cef6540f341365b60ecb770b522785c10913",
+      "spirv15": "a2edba37b2066d25c10daa3f26791af7824af8e5525741444394cef665fab84c"
+    },
+    "packetAdd": {
+      "glsl460": "494749c36c6b3cc54340f0d48821dc581a9a884528ae6f509f3b47ba8204c2dd",
+      "spirv15": "16e5a74df660244c0529d574297d6da9e139e6895045ac52be89f4f840e9bb3c"
+    }
+  },
+  "interior": 512,
+  "guard": 16,
+  "moving_samples": 8,
+  "moving_reads": 4,
+  "warmup": 8,
+  "samples": 32,
+  "limit_abs_over_one_plus_abs": 8e-06,
+  "public": {
+    "geometry": [
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      },
+      {
+        "visible_triangles": [
+          9242,
+          880
+        ],
+        "proxy_triangles": [
+          1728,
+          160
+        ]
+      }
+    ],
+    "lamps": 24,
+    "layouts": {
+      "1": 4,
+      "3": 8,
+      "5": 4,
+      "6": 8
+    },
+    "faces": 96,
+    "methods": {
+      "reference": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 8,
+        "width": 1,
+        "mapping": "coherent",
+        "image_bytes": 137658368,
+        "controls": {
+          "lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_faces": [
+            14,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            0,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192
+          ],
+          "fixed_draws": [
+            56,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            0,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768,
+            768
+          ],
+          "moving_lights": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "moving_faces": [
+            14,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            0,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192,
+            192
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            20,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            16,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108
+          ],
+          "packets": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            2,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "lamp_reads": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "overwrites": [
+            0,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            0,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16,
+            16
+          ]
+        },
+        "steady": {
+          "lights": 768,
+          "faces": 3072,
+          "fixed_faces": 6144,
+          "fixed_draws": 24576,
+          "moving_lights": 1536,
+          "moving_faces": 6144,
+          "uploads": 32,
+          "surface_draws": 3456,
+          "packets": 1536,
+          "lamp_reads": 1536,
+          "overwrites": 512
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 4.53365,
+            "p95": 5.22179
+          },
+          "gpu": {
+            "median": 4.063312,
+            "p95": 4.39995
+          }
+        }
+      },
+      "resident": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 24,
+        "width": 8,
+        "mapping": "coherent",
+        "image_bytes": 251297792,
+        "controls": {
+          "lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_faces": [
+            7,
+            96,
+            0,
+            5,
+            0,
+            78,
+            0,
+            0,
+            96,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "fixed_draws": [
+            17,
+            263,
+            0,
+            16,
+            0,
+            235,
+            0,
+            0,
+            262,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "moving_lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "moving_faces": [
+            4,
+            47,
+            49,
+            49,
+            49,
+            49,
+            49,
+            0,
+            49,
+            49,
+            49,
+            49,
+            48,
+            46,
+            45,
+            44
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            16,
+            24,
+            24,
+            24,
+            28,
+            28,
+            28,
+            16,
+            28,
+            28,
+            28,
+            28,
+            28,
+            28,
+            28,
+            28
+          ],
+          "packets": [
+            1,
+            3,
+            3,
+            3,
+            4,
+            4,
+            4,
+            1,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "lamp_reads": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "overwrites": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "steady": {
+          "lights": 768,
+          "faces": 3072,
+          "fixed_faces": 0,
+          "fixed_draws": 0,
+          "moving_lights": 768,
+          "moving_faces": 1420,
+          "uploads": 32,
+          "surface_draws": 896,
+          "packets": 128,
+          "lamp_reads": 1536,
+          "overwrites": 0
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 1.36575,
+            "p95": 1.41415
+          },
+          "gpu": {
+            "median": 1.04248,
+            "p95": 1.066602
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 9.5367431640625e-07,
+            "scaled": 1.7818892672494258e-07
+          },
+          "occlusion_sums": {
+            "absolute": 1.9073486328125e-06,
+            "scaled": 2.1190849963659275e-07
+          }
+        }
+      },
+      "pressure": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 12,
+        "width": 8,
+        "mapping": "flush",
+        "image_bytes": 166068224,
+        "controls": {
+          "lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_faces": [
+            7,
+            96,
+            72,
+            77,
+            72,
+            92,
+            72,
+            0,
+            96,
+            72,
+            72,
+            72,
+            72,
+            72,
+            72,
+            72
+          ],
+          "fixed_draws": [
+            17,
+            263,
+            193,
+            209,
+            193,
+            255,
+            193,
+            0,
+            262,
+            193,
+            193,
+            193,
+            193,
+            193,
+            193,
+            193
+          ],
+          "moving_lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "moving_faces": [
+            4,
+            47,
+            49,
+            49,
+            49,
+            49,
+            49,
+            0,
+            49,
+            49,
+            49,
+            49,
+            48,
+            46,
+            45,
+            44
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            16,
+            28,
+            28,
+            28,
+            32,
+            32,
+            32,
+            16,
+            32,
+            32,
+            32,
+            32,
+            32,
+            32,
+            32,
+            32
+          ],
+          "packets": [
+            1,
+            4,
+            4,
+            4,
+            5,
+            5,
+            5,
+            1,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "lamp_reads": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "overwrites": [
+            0,
+            12,
+            12,
+            12,
+            12,
+            12,
+            12,
+            0,
+            12,
+            12,
+            12,
+            12,
+            12,
+            12,
+            12,
+            12
+          ]
+        },
+        "steady": {
+          "lights": 768,
+          "faces": 3072,
+          "fixed_faces": 2304,
+          "fixed_draws": 6176,
+          "moving_lights": 768,
+          "moving_faces": 1420,
+          "uploads": 32,
+          "surface_draws": 1024,
+          "packets": 160,
+          "lamp_reads": 1536,
+          "overwrites": 384
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 1.8503,
+            "p95": 2.023025
+          },
+          "gpu": {
+            "median": 1.50744,
+            "p95": 1.578208
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 9.5367431640625e-07,
+            "scaled": 1.8443908800236386e-07
+          },
+          "occlusion_sums": {
+            "absolute": 1.9073486328125e-06,
+            "scaled": 3.395842895770329e-07
+          }
+        }
+      },
+      "single": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 1,
+        "width": 8,
+        "mapping": "flush",
+        "image_bytes": 87941120,
+        "controls": {
+          "lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            90,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_draws": [
+            17,
+            263,
+            263,
+            262,
+            262,
+            262,
+            249,
+            0,
+            262,
+            262,
+            262,
+            262,
+            262,
+            262,
+            262,
+            262
+          ],
+          "moving_lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "moving_faces": [
+            4,
+            47,
+            49,
+            49,
+            49,
+            49,
+            49,
+            0,
+            49,
+            49,
+            49,
+            49,
+            48,
+            46,
+            45,
+            44
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            20,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            16,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108
+          ],
+          "packets": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            1,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "lamp_reads": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "overwrites": [
+            1,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            0,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23,
+            23
+          ]
+        },
+        "steady": {
+          "lights": 768,
+          "faces": 3072,
+          "fixed_faces": 3072,
+          "fixed_draws": 8384,
+          "moving_lights": 768,
+          "moving_faces": 1420,
+          "uploads": 32,
+          "surface_draws": 3456,
+          "packets": 768,
+          "lamp_reads": 1536,
+          "overwrites": 736
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 2.36085,
+            "p95": 2.76407
+          },
+          "gpu": {
+            "median": 2.011296,
+            "p95": 2.136406
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 0.0,
+            "scaled": 0.0
+          },
+          "occlusion_sums": {
+            "absolute": 0.0,
+            "scaled": 0.0
+          }
+        }
+      },
+      "retry": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 24,
+        "width": 8,
+        "mapping": "flush",
+        "image_bytes": 251297792,
+        "controls": {
+          "lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_faces": [
+            7,
+            96,
+            0,
+            5,
+            0,
+            78,
+            0,
+            0,
+            96,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "fixed_draws": [
+            17,
+            263,
+            0,
+            16,
+            0,
+            235,
+            0,
+            0,
+            262,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "moving_lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "moving_faces": [
+            4,
+            47,
+            49,
+            49,
+            49,
+            49,
+            49,
+            0,
+            49,
+            49,
+            49,
+            49,
+            48,
+            46,
+            45,
+            44
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            16,
+            24,
+            24,
+            24,
+            28,
+            28,
+            28,
+            16,
+            28,
+            28,
+            28,
+            28,
+            28,
+            28,
+            28,
+            28
+          ],
+          "packets": [
+            1,
+            3,
+            3,
+            3,
+            4,
+            4,
+            4,
+            1,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "lamp_reads": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "overwrites": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "steady": {
+          "lights": 768,
+          "faces": 3072,
+          "fixed_faces": 0,
+          "fixed_draws": 0,
+          "moving_lights": 768,
+          "moving_faces": 1420,
+          "uploads": 32,
+          "surface_draws": 896,
+          "packets": 128,
+          "lamp_reads": 1536,
+          "overwrites": 0
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 1.38655,
+            "p95": 1.565305
+          },
+          "gpu": {
+            "median": 1.044768,
+            "p95": 1.209627
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 9.5367431640625e-07,
+            "scaled": 1.7818892672494258e-07
+          },
+          "occlusion_sums": {
+            "absolute": 1.9073486328125e-06,
+            "scaled": 2.1190849963659275e-07
+          }
+        }
+      },
+      "unbatched": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 24,
+        "width": 1,
+        "mapping": "coherent",
+        "image_bytes": 251297792,
+        "controls": {
+          "lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "faces": [
+            7,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            0,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96,
+            96
+          ],
+          "fixed_faces": [
+            7,
+            96,
+            0,
+            5,
+            0,
+            78,
+            0,
+            0,
+            96,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "fixed_draws": [
+            17,
+            263,
+            0,
+            16,
+            0,
+            235,
+            0,
+            0,
+            262,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "moving_lights": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            0,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "moving_faces": [
+            4,
+            47,
+            49,
+            49,
+            49,
+            49,
+            49,
+            0,
+            49,
+            49,
+            49,
+            49,
+            48,
+            46,
+            45,
+            44
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            20,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            16,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108,
+            108
+          ],
+          "packets": [
+            2,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            1,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24,
+            24
+          ],
+          "lamp_reads": [
+            4,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            0,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48,
+            48
+          ],
+          "overwrites": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "steady": {
+          "lights": 768,
+          "faces": 3072,
+          "fixed_faces": 0,
+          "fixed_draws": 0,
+          "moving_lights": 768,
+          "moving_faces": 1420,
+          "uploads": 32,
+          "surface_draws": 3456,
+          "packets": 768,
+          "lamp_reads": 1536,
+          "overwrites": 0
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 2.0611,
+            "p95": 2.413615
+          },
+          "gpu": {
+            "median": 1.638288,
+            "p95": 1.829762
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 0.0,
+            "scaled": 0.0
+          },
+          "occlusion_sums": {
+            "absolute": 0.0,
+            "scaled": 0.0
+          }
+        }
+      }
+    },
+    "analysis": {
+      "original_error": {
+        "hdr": {
+          "absolute": 1.1920928955078125e-07,
+          "scaled": 7.502490007027518e-08
+        },
+        "occlusion_sums": {
+          "absolute": 0.0,
+          "scaled": 0.0
+        }
+      },
+      "locations_per_comparison": 1671168,
+      "wearer_samples_per_comparison": 238793,
+      "wearer_samples_by_eye": [
+        114692,
+        124101
+      ],
+      "changed": {
+        "pose": {
+          "all": 39219,
+          "avatar": 9985
+        },
+        "rotation": {
+          "all": 34296,
+          "avatar": 4432
+        },
+        "slide": {
+          "all": 31324,
+          "avatar": 6959
+        },
+        "mask": {
+          "all": 31065,
+          "avatar": 270
+        },
+        "self_shadow": {
+          "all": 38869,
+          "avatar": 10924
+        },
+        "fixed_shadow": {
+          "all": 19478,
+          "avatar": 252
+        },
+        "glass_order": {
+          "all": 4024,
+          "avatar": 0
+        }
+      }
+    }
+  },
+  "scope": [
+    "Two 256x192 views of the mixed room with the same ordered lights.",
+    "Direct draws all eligible casters separately for each view and shades one lamp per packet.",
+    "Shared draws use reduced posed geometry with bounded fixed and moving arrays.",
+    "The optional private case combines peak recorded apertures and six separate recorded wearer poses. Lamp transforms, materials, movement and surrounding room are synthetic.",
+    "Timed translation includes reduced pose generation and the fixture vertex transform. Import, source animation, fitting, readback and presentation are excluded."
+  ],
+  "recorded": {
+    "geometry": [
+      {
+        "visible_triangles": [
+          8796,
+          488899
+        ],
+        "proxy_triangles": [
+          2927,
+          36355
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          512978
+        ],
+        "proxy_triangles": [
+          2927,
+          37848
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          512978
+        ],
+        "proxy_triangles": [
+          2927,
+          37848
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          511981
+        ],
+        "proxy_triangles": [
+          2927,
+          37792
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          512978
+        ],
+        "proxy_triangles": [
+          2927,
+          37848
+        ]
+      },
+      {
+        "visible_triangles": [
+          8796,
+          488843
+        ],
+        "proxy_triangles": [
+          2927,
+          36355
+        ]
+      }
+    ],
+    "lamps": 305,
+    "layouts": {
+      "1": 66,
+      "3": 3,
+      "5": 221,
+      "6": 15
+    },
+    "faces": 1270,
+    "methods": {
+      "reference": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 8,
+        "width": 1,
+        "mapping": "coherent",
+        "image_bytes": 137658368,
+        "controls": {
+          "lights": [
+            2,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            0,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305
+          ],
+          "faces": [
+            7,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            0,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270
+          ],
+          "fixed_faces": [
+            14,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            0,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540
+          ],
+          "fixed_draws": [
+            56,
+            10160,
+            10160,
+            10160,
+            10160,
+            10160,
+            10160,
+            0,
+            10160,
+            10160,
+            10160,
+            10160,
+            10160,
+            10160,
+            10160,
+            10160
+          ],
+          "moving_lights": [
+            4,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            0,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610
+          ],
+          "moving_faces": [
+            14,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            0,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540,
+            2540
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            20,
+            1232,
+            1232,
+            1232,
+            1232,
+            1232,
+            1232,
+            16,
+            1232,
+            1232,
+            1232,
+            1232,
+            1232,
+            1232,
+            1232,
+            1232
+          ],
+          "packets": [
+            4,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            2,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610
+          ],
+          "lamp_reads": [
+            4,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            0,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610
+          ],
+          "overwrites": [
+            0,
+            297,
+            297,
+            297,
+            297,
+            297,
+            297,
+            0,
+            297,
+            297,
+            297,
+            297,
+            297,
+            297,
+            297,
+            297
+          ]
+        },
+        "steady": {
+          "lights": 9760,
+          "faces": 40640,
+          "fixed_faces": 81280,
+          "fixed_draws": 325120,
+          "moving_lights": 19520,
+          "moving_faces": 81280,
+          "uploads": 32,
+          "surface_draws": 39424,
+          "packets": 19520,
+          "lamp_reads": 19520,
+          "overwrites": 9504
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 58.49205,
+            "p95": 65.170175
+          },
+          "gpu": {
+            "median": 56.787088,
+            "p95": 63.420392
+          }
+        }
+      },
+      "resident": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 305,
+        "width": 8,
+        "mapping": "coherent",
+        "image_bytes": 2247090176,
+        "controls": {
+          "lights": [
+            2,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            0,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305
+          ],
+          "faces": [
+            7,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            0,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270
+          ],
+          "fixed_faces": [
+            7,
+            1270,
+            0,
+            5,
+            0,
+            1108,
+            0,
+            0,
+            1270,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "fixed_draws": [
+            17,
+            3676,
+            0,
+            14,
+            0,
+            3377,
+            0,
+            0,
+            3674,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "moving_lights": [
+            2,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            0,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305
+          ],
+          "moving_faces": [
+            4,
+            471,
+            457,
+            458,
+            458,
+            458,
+            458,
+            0,
+            458,
+            458,
+            458,
+            458,
+            436,
+            471,
+            437,
+            443
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            16,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168,
+            16,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168
+          ],
+          "packets": [
+            1,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39,
+            1,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39
+          ],
+          "lamp_reads": [
+            4,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            0,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610
+          ],
+          "overwrites": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "steady": {
+          "lights": 9760,
+          "faces": 40640,
+          "fixed_faces": 0,
+          "fixed_draws": 0,
+          "moving_lights": 9760,
+          "moving_faces": 14119,
+          "uploads": 32,
+          "surface_draws": 5376,
+          "packets": 1248,
+          "lamp_reads": 19520,
+          "overwrites": 0
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 14.29075,
+            "p95": 14.86082
+          },
+          "gpu": {
+            "median": 12.618912,
+            "p95": 13.031531
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 6.198883056640625e-06,
+            "scaled": 1.056648102348845e-06
+          },
+          "occlusion_sums": {
+            "absolute": 0.0001220703125,
+            "scaled": 7.287383709808637e-07
+          }
+        }
+      },
+      "pressure": {
+        "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+        "gl": "4.6.0 NVIDIA 621.47",
+        "slots": 288,
+        "width": 8,
+        "mapping": "flush",
+        "image_bytes": 2126348288,
+        "controls": {
+          "lights": [
+            2,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            0,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305
+          ],
+          "faces": [
+            7,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            0,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270,
+            1270
+          ],
+          "fixed_faces": [
+            7,
+            1270,
+            105,
+            110,
+            105,
+            1120,
+            99,
+            0,
+            1270,
+            105,
+            105,
+            105,
+            105,
+            105,
+            105,
+            105
+          ],
+          "fixed_draws": [
+            17,
+            3676,
+            309,
+            323,
+            309,
+            3402,
+            293,
+            0,
+            3674,
+            309,
+            309,
+            309,
+            309,
+            309,
+            309,
+            309
+          ],
+          "moving_lights": [
+            2,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            0,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305,
+            305
+          ],
+          "moving_faces": [
+            4,
+            471,
+            457,
+            458,
+            458,
+            458,
+            458,
+            0,
+            458,
+            458,
+            458,
+            458,
+            436,
+            471,
+            437,
+            443
+          ],
+          "uploads": [
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          "surface_draws": [
+            16,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168,
+            16,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168,
+            168
+          ],
+          "packets": [
+            1,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39,
+            1,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39,
+            39
+          ],
+          "lamp_reads": [
+            4,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            0,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610,
+            610
+          ],
+          "overwrites": [
+            0,
+            17,
+            17,
+            17,
+            17,
+            17,
+            17,
+            0,
+            17,
+            17,
+            17,
+            17,
+            17,
+            17,
+            17,
+            17
+          ]
+        },
+        "steady": {
+          "lights": 9760,
+          "faces": 40640,
+          "fixed_faces": 3360,
+          "fixed_draws": 9888,
+          "moving_lights": 9760,
+          "moving_faces": 14119,
+          "uploads": 32,
+          "surface_draws": 5376,
+          "packets": 1248,
+          "lamp_reads": 19520,
+          "overwrites": 544
+        },
+        "timing_ms": {
+          "cpu": {
+            "median": 14.862,
+            "p95": 15.371645
+          },
+          "gpu": {
+            "median": 13.138288,
+            "p95": 13.390413
+          }
+        },
+        "difference": {
+          "hdr": {
+            "absolute": 6.198883056640625e-06,
+            "scaled": 1.056648102348845e-06
+          },
+          "occlusion_sums": {
+            "absolute": 0.0001220703125,
+            "scaled": 7.287383709808637e-07
+          }
+        }
+      }
+    },
+    "analysis": {
+      "original_error": {
+        "hdr": {
+          "absolute": 1.1920928955078125e-07,
+          "scaled": 6.27195149149884e-08
+        },
+        "occlusion_sums": {
+          "absolute": 0.0,
+          "scaled": 0.0
+        }
+      },
+      "locations_per_comparison": 1671168,
+      "wearer_samples_per_comparison": 35836,
+      "wearer_samples_by_eye": [
+        18549,
+        17287
+      ],
+      "changed": {
+        "pose": {
+          "all": 35122,
+          "avatar": 1811
+        },
+        "rotation": {
+          "all": 26425,
+          "avatar": 500
+        },
+        "slide": {
+          "all": 32361,
+          "avatar": 685
+        },
+        "mask": {
+          "all": 63411,
+          "avatar": 1267
+        },
+        "self_shadow": {
+          "all": 38093,
+          "avatar": 1963
+        },
+        "fixed_shadow": {
+          "all": 48145,
+          "avatar": 899
+        },
+        "glass_order": {
+          "all": 4024,
+          "avatar": 0
+        }
+      }
+    }
+  }
+}

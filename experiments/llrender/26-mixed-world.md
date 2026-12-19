@@ -56,16 +56,16 @@ For the timed sequence, translate the final pose through the room, warm up for 1
 
 | Input and mapping | CPU median, direct → shared (ms) | GPU median, direct → shared (ms) | GPU p95, direct → shared (ms) |
 |---|---:|---:|---:|
-| Public, coherent | 0.581 → 0.411 | 0.339 → 0.152 | 0.388 → 0.154 |
-| Public, explicit flush | 0.584 → 0.419 | 0.340 → 0.152 | 0.395 → 0.157 |
-| Recorded, coherent | 1.066 → 0.892 | 0.428 → 0.233 | 0.452 → 0.241 |
-| Recorded, explicit flush | 1.042 → 0.875 | 0.430 → 0.227 | 0.449 → 0.231 |
+| Public, coherent | 0.587 → 0.415 | 0.339 → 0.152 | 0.405 → 0.154 |
+| Public, explicit flush | 0.585 → 0.422 | 0.339 → 0.152 | 0.389 → 0.154 |
+| Recorded, coherent | 1.007 → 0.848 | 0.436 → 0.235 | 0.454 → 0.238 |
+| Recorded, explicit flush | 1.052 → 0.900 | 0.437 → 0.235 | 0.454 → 0.237 |
 
 These are single-host observations on an RTX 5070 Ti, NVIDIA 621.47. The timed interval excludes recording import, simplification, source animation, mesh replacement, presentation and crowd traversal. It compares two offline routes. There is no viewer FPS estimate.
 
 ## Remaining integration
 
-This backend admits two views, one point light and one narrow projector with a slide. It uses full physical face arrays, pretransformed room geometry, a two-joint fixture palette, one UV stream, a small ambient term and direct local lighting. Larger families need bounded allocation and explicit resource transitions for the queue’s private attachments. Wide projectors, general moving objects, light volumes, coloured transmission, stochastic transparency, bakes, impostors, water and environment passes remain open. The next comparison should exercise changing wide projectors and groups of lamps with a bounded working set, then measure stochastic transparency independently of local lighting. Keep the [viewer cutover and legacy GL replacement](23-cutover.md) gates open.
+This comparison uses two views, one point light and one narrow projector with a slide. It uses full physical face arrays, pretransformed room geometry, a two-joint fixture palette, one UV stream, a small ambient term and direct local lighting. The [bounded lamp replay](27-lamp-batches.md) extends it to groups of lights and rotating wide projectors. These timings were collected again after the extension. The public image hash remains unchanged. General moving objects, light volumes, coloured transmission, bakes, impostors, water, environment passes and explicit resource transitions still need integration. Keep the [viewer cutover and legacy GL replacement](23-cutover.md) gates open.
 
 ## Reproduction
 

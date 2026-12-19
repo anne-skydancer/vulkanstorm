@@ -8,7 +8,7 @@
     "proof/coverage.slang": "224ca60887d290b4dd368887edab4c85f70edc665db7bbc8d3397514568c92db",
     "gl46/context_win32.h": "b37cc6ecee6e84bdacaac8608f385f08388c825fc00bc1543e900647b527098a",
     "gl46/api.h": "9077bdd12b30c3fe507b4e09e29f3a2ec4739201aebdb12215803ce65a7ee05c",
-    "gl46/moving_depth.h": "7448060918e91bc843f5d9d2e1b06075960a85e184c426983cb500b89d836872",
+    "gl46/moving_depth.h": "4027c05069d73aad60b410154fbbca233799405ce8e2524872ab9c3cf35d68dc",
     "core/world_proxy.h": "ea4edd33f1cafdaebdb88a74de4629c4eb9c7e0abf3f28aab16efa5b53f3f91f",
     "core/world_submission.h": "8695b155dc09d5953591bb9c7f313cbe8be392bd9f90264de6e2e4dea30c8757",
     "core/light_work.h": "de89b42755d7708678e5cc040d11f7f57bcbe4636d6f380bc2fa31e7648a5b84",
