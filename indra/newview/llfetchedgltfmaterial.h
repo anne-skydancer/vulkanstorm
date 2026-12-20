@@ -41,6 +41,9 @@ class LLFetchedGLTFMaterial: public LLGLTFMaterial
     friend class LLTerrainMaterials;
 public:
     LLFetchedGLTFMaterial();
+    // Per-face material values only. Fetches and subscribers stay with the asset.
+    struct RenderCopy {};
+    LLFetchedGLTFMaterial(const LLFetchedGLTFMaterial& source, RenderCopy);
     virtual ~LLFetchedGLTFMaterial();
 
     LLFetchedGLTFMaterial& operator=(const LLFetchedGLTFMaterial& rhs);

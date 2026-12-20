@@ -2,8 +2,9 @@
 
 # 41 · Live mesh records
 
-Run **`build-vc180-m1/newview/M5Validate/RelWithDebInfo/vulkanstorm-m5-lod.exe`**
-directly. The baseline is M5Cluster. M5Records is the failed first experiment.
+Use the [M5Material candidate](43-material-handoff.md) for the next run.
+M5Validate stopped on a glTF assertion after 440 full sweeps.
+The baseline is M5Cluster. M5Records is the failed first experiment.
 The visible passes, shadow casters, primary stochastic measurement and
 shader arithmetic are unchanged. No draw or visibility decision consumes
 the journal. Its first job is to find missed updates.
@@ -97,7 +98,7 @@ with `--validate` before each of `stage`, `contracts`, `build`, `probe`,
 symbols, 24,571 runtime files and 256 pinned shader assets. Signed-out
 tests use blank profiles. [live_records.py](proof/live_records.py) runs the
 standalone journal, look and post tests. With `--world <log>` it checks
-a single closed session, rejects missing, empty, deliberately faulty and
+a single closed session with normal shutdown, rejects missing, empty, deliberately faulty and
 overloaded runs, and prints aggregate counts. Gate walking, edits,
 outfit changes, teleports and LOD transitions individually before using
 these rows to draw.

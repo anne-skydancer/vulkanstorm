@@ -13,6 +13,7 @@ import m5_viewer as m
 
 
 def offline():
+    check_session_end()
     m.TMP.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, TEMP=str(m.TMP), TMP=str(m.TMP), TMPDIR=str(m.TMP))
     cc = env.get('CXX') or shutil.which('cl.exe') or 'g++'
@@ -40,11 +41,45 @@ def counters(log,phase):
     return {k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',rows[0])}
 
 
+def check_session_end():
+    # Only aggregate counts and known failures may appear in the report.
+    progress = b'M5 records opened\nM5 records progress frames=5 sweeps=2 faults=0 private=99\n'
+    error = (b'ERROR # llprimitive/lltextureentry.cpp(603) LLTextureEntry::getGLTFRenderMaterial'
+             b' : ASSERT (getGLTFMaterialOverride() == nullptr || private)\n')
+    closed = (b'M5 records closed frames=5 sweeps=2 faults=0 pressure=0 rejected=0 '
+              b'matched=2 faces=1 inverse=2 bounded=2 births=1 written=1\n')
+    for data,expected in [(progress, 'frames=5 sweeps=2 faults=0'),
+                          (progress+error, 'unresolved glTF override'),
+                          (progress+closed, 'normal shutdown')]:
+        try:
+            world(data)
+        except RuntimeError as exc:
+            m.require(expected in str(exc) and 'private' not in str(exc),'wrong interruption report')
+        else:
+            raise RuntimeError('accepted an incomplete world session')
+    m.require(world(progress+closed+b'Goodbye!')['frames']==5, 'complete session rejected')
+
+
 def world(log):
     m.require(b'M5 record fixture' not in log and b'M5 records unavailable' not in log and
               b'M5 records mismatch' not in log and log.count(b'M5 records opened')==1,
               'fixture, unavailable session, multiple sessions or missed notification')
+    if b'M5 records closed ' not in log:
+        message = 'Incomplete world session. The recorder did not close.'
+        # A specific assertion identifies the invariant, never its caller.
+        # Only a stack from the matching binary can establish the latter.
+        if re.search(rb'ERROR # [^\r\n]*lltextureentry\.cpp\(\d+\) LLTextureEntry::getGLTFRenderMaterial'
+                     rb' : ASSERT \(getGLTFMaterialOverride\(\) == nullptr',log):
+            message += ' Viewer stopped on an unresolved glTF override.'
+        last = log.rfind(b'M5 records progress ')
+        if last>=0:
+            partial = counters(log[last:],'progress')
+            message += ' Last checkpoint ' + ' '.join(f'{k}={partial[k]}' for k in
+                                                    ('frames','sweeps','faults') if k in partial)
+        raise RuntimeError(message)
     row = counters(log,'closed')
+    m.require(log.rfind(b'Goodbye!')>log.rfind(b'M5 records closed '),
+              'Recorder closed without a normal shutdown. Session incomplete.')
     m.require(row['faults']==row['pressure']==row['rejected']==0, 'record validation failed')
     m.require(row['sweeps']>=2 and all(row[k]>0 for k in
               ('frames','matched','faces','inverse','bounded','births','written')),
@@ -91,7 +126,15 @@ def probe():
     m.require(closed['removed']==closed['deaths']==2 and closed['written']==8 and
               all(closed[k]==0 for k in ('objects','live','pending','retired','pressure','rejected','meshes','subscribers')),
               'record fixture did not retire both objects')
+    material = (b'M5 material fixture copied=1 provisional=1 stable=1 refreshed=1 '
+                b'stale=1 removed=1 detached=1 replay=1 isolated=1 cleared=1 grown=1')
+    passed = test.count(material)==1
+    if m.STAGE.parent.name=='M5Material':
+        m.require(passed and b'recovering unpublished glTF override face=0' in test
+                  and b'action=rebuild' in test and b'action=detach' in test,
+                  'material handoff or recovery diagnostics failed')
     m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,
+           material_handoff=passed,
            joined=joined,shared=shared,closed=closed,expected_fault='look.glow face 1, intentionally bypassed setter'))
 
 
@@ -100,6 +143,9 @@ if __name__=='__main__':
     parser.add_argument('--world',type=Path,help='Validate one completed viewer log, printing only counts.')
     args = parser.parse_args()
     if args.world:
-        print(world(args.world.read_bytes()))
+        try:
+            print(world(args.world.read_bytes()))
+        except RuntimeError as exc:
+            raise SystemExit(str(exc)) from None
     else:
         offline()

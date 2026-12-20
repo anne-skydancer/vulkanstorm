@@ -2,7 +2,7 @@
 
 # Vulkanstorm renderer redesign
 
-The [live volume record candidate](41-live-records.md) runs directly from **`build-vc180-m1/newview/M5Validate/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. The first run exposed stale records. The replacement tracks shared mesh changes and checks [GL worker startup](42-upload-context.md). Existing world passes still draw. The [C++20 file inventory](evidence/cxx20-files.csv) identifies review locations for CI.
+Run **`build-vc180-m1/newview/M5Material/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [glTF material recovery candidate](43-material-handoff.md). It retains [live volume validation](41-live-records.md) and [GL worker checks](42-upload-context.md). M5Validate stopped on a material assertion during a sun-shadow rebuild. Its 440 completed sweeps had zero recorded mismatches. Existing world passes still draw. The [C++20 file inventory](evidence/cxx20-files.csv) identifies review locations for CI.
 
 The [OpenGL 4.6 candidate](40-cluster-fence.md) runs directly from **`build-vc180-m1/newview/M5Cluster/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. It checks the Win32 core context at creation, preserves pending clustered-light data and routes overflow through direct lighting. Its [startup and resize checks](evidence/m5-cluster-viewer.json) are signed out. The [texture and palette control](38-gl46-modernization.md) remains in M5Core and the accepted full-diagonal build in M5Lod.
 

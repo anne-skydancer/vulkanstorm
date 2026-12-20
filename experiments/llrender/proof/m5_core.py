@@ -30,7 +30,9 @@ def inputs(cluster=False,records=False):
                                            'upload_context.py','upload_context.cpp','upload_post_test.cpp')]
         files += [m.HERE.parent/'core/record_journal.h']
         files += [m.REPO/'indra'/name for name in ('llrender/llimagegl.h','llrender/llimagegl.cpp',
-                 'llmath/llvolume.cpp','llmath/llvolumeobserver.h',
+                 'llmath/llvolume.cpp','llmath/llvolumeobserver.h','llprimitive/lltextureentry.cpp',
+                 'llprimitive/lltextureentry.h','newview/llfetchedgltfmaterial.cpp','newview/llgltfmateriallist.cpp',
+                 'newview/llfetchedgltfmaterial.h','newview/llselectmgr.cpp',
                  'llwindow/llwindowsdl2.cpp','newview/llviewertexture.cpp','newview/llviewerobject.cpp',
                  'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/lldrawable.cpp')]
         files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
@@ -88,6 +90,8 @@ def check_objects(cluster=False,records=False):
         for name in ('pipeline','lldrawable','llviewerobject','llviewerobjectlist','llvovolume'):
             files.setdefault(name,[]).append(events)
         files['m5_display'].extend(events.parent.glob('record_*.h'))
+        for name in ('llviewerobject','llselectmgr','llfetchedgltfmaterial','m5_display'):
+            files.setdefault(name,[]).append(viewer/'llfetchedgltfmaterial.h')
         files['m5_display'].append(m.HERE.parent/'core/record_journal.h')
         math = m.REPO/'indra/llmath'
         files['m5_display'].append(math/'llvolumeobserver.h')
@@ -143,6 +147,7 @@ def main():
     group.add_argument('--cluster',action='store_true',help='Use the isolated clustered-light build')
     group.add_argument('--records',action='store_true',help='Use the isolated live record build')
     group.add_argument('--validate',action='store_true',help='Use the shared-resource validation build')
+    group.add_argument('--material',action='store_true',help='Use the isolated material handoff build')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -159,6 +164,11 @@ def main():
         stage,key = 'M5Validate','m5-validate'
         control = m.BUILD/'newview/M5Records/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-records-viewer.json'
+    if args.material:
+        args.cluster = args.records = True
+        stage,key = 'M5Material','m5-material'
+        control = m.BUILD/'newview/M5Validate/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-validate-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -211,6 +221,8 @@ def main():
             import live_records
             probe = load('probe')
             m.require(probe['binary_sha256']==modes['binary_sha256'],'stale journal probe')
+            if args.material:
+                m.require(probe['material_handoff'],'missing material handoff proof')
             log = observe.login_log(m.TMP/smoke['scratch'])
             m.require(log.count(b'M5 records opened')==1 and b'M5 record fixture' not in log and
                       b'M5 records mismatch' not in log and
@@ -219,7 +231,8 @@ def main():
             m.require(b'GL upload worker ready textures=1 media=1' in log and
                       b'GL upload worker unavailable' not in log,
                       'shared upload worker did not activate with both default routes')
-            modes['records_control_sha256' if args.validate else 'cluster_control_sha256'] = modes.pop('core_control_sha256')
+            control_name = 'validate' if args.material else 'records' if args.validate else 'cluster'
+            modes[control_name+'_control_sha256'] = modes.pop('core_control_sha256')
             modes['records_probe'] = probe
             modes['upload_worker'] = dict(textures=True,media=True,native_wgl=15,
                                            scripted_sdl=15,rejected_post=True)
