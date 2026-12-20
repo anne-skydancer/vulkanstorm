@@ -49,6 +49,52 @@ For a fixed blocker repeat 21 → 20 → 21 and sweep radius across 2.5 m indepe
 
 For the moving avatar compare the entire silhouette at opaque depth, current alpha coverage, temporal resolve, composite and final AA. Hold sample masks and animation time fixed when testing history rejection. The [M5 measurement](shaders/alpha_measure.slang) has no discard. The [existing history path](../../indra/newview/app_settings/shaders/class1/deferred/stochasticResolveUtilF.glsl) uses camera reprojection. Skinned motion can invalidate it. A common cause of the two artifacts remains unproven.
 
+### After integration · changing contrast on the wooden floor
+
+The [08:36:12 recording](evidence/m5-floor-light.json) shows a smooth fade and
+return with the view nearly stationary. The dark strip stays dark. The
+boards beside it change brightness. Keep this case separate from the abrupt
+candle changes above. One fade and recovery cannot establish a period.
+
+| Time in clip | Lit strip | Shaded strip | Difference |
+|---|---:|---:|---:|
+| 11.67 s | 56.78 | 50.75 | 6.03 |
+| 14.90 s | 70.61 | 50.75 | 19.86 |
+
+These are mean decoded 8-bit luma values. Across all 533 frames the shaded strip
+spanned 50.69 to 50.76. The largest adjacent change in strip difference was
+0.51. The estimated half-contrast edge moved from x = 126.54 to 129.05
+between the first and last second. Wood grain and changing contrast affect
+that estimate. The brace above the boards tracked the lit strip (r = 0.998).
+Fitting the lit strip's time series separately to the mean of each of 1,400
+tiles, allowing each its own gain and offset, explains 99.28% of their summed
+temporal variance. This describes the encoded image. It cannot identify a
+lamp or measure physical light intensity.
+
+Five shadow coverage reports stamped from 08:35:54 through 08:36:12 UTC
+counted 109,440 requested faces with zero missing or incomplete. The work
+reports showed zero failures, stale results and fallbacks. The cumulative
+slow and severe counts stayed unchanged between reports. These are aggregate
+report times. They cannot establish visibility at an individual pixel or
+account for lights excluded before selection.
+
+**First test after integration.** Hold the view, caster and light directions
+fixed. Replay the same sky motion twice with cloud shadow strength at its
+original value and at zero. Compare lit and shaded pixels in scene-linear
+light. Capture geometric visibility, cloud transmission, translucent tint,
+direct sun or moon lighting, local-light contribution and exposure separately.
+The [cloud map](../../indra/newview/llcloudshadowmap.cpp) can modulate
+[direct light](../../indra/newview/app_settings/shaders/class1/windlight/atmosphericsFuncs.glsl)
+while [geometric visibility](../../indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl)
+holds steady. If the fade follows cloud transmission, compare its timing
+and magnitude with the sky. A passing cloud may legitimately soften the
+contrast. If it persists with fixed illumination, locate the first changing
+stage before adjusting shadow filtering or temporal accumulation.
+
+Recheck the [measurements](proof/m5_floor_light.py) with
+`m5_floor_light.py <original-mp4> <session-log>`. The recording and log
+remain local.
+
 ## Verification
 
 The [signed-out receipt](evidence/m5-stalls-viewer.json) covers the isolated RelWithDebInfo build, 256 pinned shader files, 90,848 bit-exact measurement comparisons, cold and warm method 2 with detail 2, separate Legacy bypass and six resize comparisons. Default startup could select Legacy under load, so the mode test uses a scratch GPU bootstrap. The embedded login panel and caret varied. Outside both regions each capture differed by one code value at one pixel. This does not certify the in-world image.

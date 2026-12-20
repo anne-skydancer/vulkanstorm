@@ -1,0 +1,89 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "sha256": "ba532f1bceb4bbec944f778f8e73d8299b9349ee935d5da0485711dc7b00ca3b",
+  "scope": "Decoded 8-bit luma, fixed screen strips and all tiles. Report timestamps only. No light ID.",
+  "video": {
+    "frames": 533,
+    "xy_half_open": {
+      "lit": [
+        52,
+        425,
+        118,
+        960
+      ],
+      "shaded": [
+        141,
+        425,
+        207,
+        960
+      ],
+      "brace": [
+        35,
+        76,
+        410,
+        104
+      ]
+    },
+    "lit": {
+      "low": 56.779,
+      "high": 70.606,
+      "max_step": 0.509
+    },
+    "shaded": {
+      "low": 50.691,
+      "high": 50.761,
+      "max_step": 0.022
+    },
+    "difference": {
+      "low": 6.028,
+      "high": 19.859,
+      "max_step": 0.509
+    },
+    "smallest": {
+      "seconds": 11.667,
+      "lit": 56.779,
+      "shaded": 50.751,
+      "difference": 6.028
+    },
+    "largest": {
+      "seconds": 14.9,
+      "lit": 70.606,
+      "shaded": 50.747,
+      "difference": 19.859
+    },
+    "brace_correlation": 0.99769,
+    "tile_grid": [
+      28,
+      50
+    ],
+    "explained_fraction": 0.99283,
+    "half_edge_x_first_last_second": [
+      126.54,
+      129.05
+    ]
+  },
+  "reports": {
+    "begin_utc": "2026-12-20T08:35:54Z",
+    "end_exclusive_utc": "2026-12-20T08:36:13Z",
+    "coverage_reports": 5,
+    "work_reports": 5,
+    "requested": 109440,
+    "missing": 0,
+    "incomplete": 0,
+    "failed": 0,
+    "stale": 0,
+    "fallback": 0,
+    "record_faults": [
+      0
+    ],
+    "cumulative_slow": [
+      15
+    ],
+    "cumulative_severe": [
+      5
+    ],
+    "alpha_samples": [
+      8
+    ]
+  }
+}
