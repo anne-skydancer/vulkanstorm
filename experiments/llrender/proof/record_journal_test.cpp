@@ -228,6 +228,61 @@ void late()
     REQUIRE(!j.death(b) && !j.stats().pending && j.stats().live==2);
 }
 
+// Reproduce the M5Material high water mark with both arrivals and removals.
+// The log does not identify which events made up the actual backlog. Leave
+// the moving object at the tail and update its bounds before every display.
+void backlog(bool removals)
+{
+    constexpr std::size_t count=17097, budget=512;
+    Journal<Row> j(262144,262144,8192);
+    auto keyId=[](std::size_t n) {
+        auto uid=id(static_cast<std::uint8_t>(n));
+        uid[0]=static_cast<std::uint8_t>(n/256);
+        return uid;
+    };
+    const auto mover=j.birth(keyId(0));
+    Serial frame=0, position=0;
+    auto snapshot=[&](Key key,Dirty){ return row(key==mover ? position : 0); };
+    auto advance=[&] {
+        j.collect(frame);
+        const auto batch=j.admit(++frame,budget,snapshot,more,same);
+        REQUIRE(!batch.pressure && !batch.deadline && !batch.deferred);
+    };
+    if (removals)
+        for (std::size_t i=1;i<count;++i) j.birth(keyId(i));
+    while (j.stats().pending) advance();
+    for (std::size_t i=1;i<count;++i)
+    {
+        if (removals) REQUIRE(j.death(j.current(keyId(i)).value()));
+        else j.birth(keyId(i));
+    }
+
+    Serial stale=0, fallback=0;
+    do
+    {
+        ++position;
+        REQUIRE(j.dirty(mover,Dirty::placement));
+        advance();
+        const Row source=row(position);
+        const auto* published=j.find(mover);
+        REQUIRE(j.current(mover.id)==mover && published);
+        // Negative control. A valid key alone can retrieve old bounds.
+        stale+=*published!=source;
+        const bool pending=j.pending(mover);
+        fallback+=pending;
+        REQUIRE(j.check(mover,source,same)==(pending ? Check::pending : Check::match));
+        // Simulate selecting the current producer for this entire unit.
+        // This is a read policy test, not a second publisher or a GPU draw.
+        const auto& selected=pending ? source : *published;
+        REQUIRE(selected==source);
+    } while (j.stats().pending);
+    REQUIRE(j.stats().peakPending==count && j.stats().maxAge==33);
+    REQUIRE(position==34 && stale==33 && fallback==33);
+    std::cout << (removals ? "removals" : "arrivals") << " peak=" << count
+              << " missed=" << j.stats().maxAge << " stale_lookup=" << stale
+              << " current_source=" << fallback << " correct=" << position << '\n';
+}
+
 // Keep an independent producer table. Repeated idle displays must process
 // only changed rows, even with thousands of unrelated resident objects.
 void churn()
@@ -300,6 +355,8 @@ int main()
     fifo();
     reuse();
     late();
+    backlog(false);
+    backlog(true);
     churn();
     std::cout << "PASS record journal coverage, FIFO, pressure, lifetime, late events and retirement\n";
 }

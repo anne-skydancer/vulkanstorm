@@ -149,7 +149,7 @@ Each stage has a gate that can fail. The old path remains until the last one. Fo
 | Stage | Work | Gate |
 |---|---|---|
 | Offline store | Mesh store, records and shared vertex function in a replay | Every attribute of every face kind equals `getGeometryVolume` bit for bit, or is a named exception |
-| Live records | Journal and sweep in the viewer, drawing nothing | No stale record through walking, editing, outfit changes and teleports |
+| Live records | Journal and sweep in the viewer, drawing nothing | [Current data under backlog, split updates, tangent admission and material edits](41-live-records.md#before-a-draw-can-use-the-journal) through walking, editing, outfit changes and teleports |
 | Sun shadows | Solid casters, then masked | Identical depth, less main-thread time, owner check in world |
 | Opaque surfaces | Main view, probes and HUD | Identical G-buffer, owner check in world |
 | Rigged meshes | Avatars and animated objects | The same, plus [Q04](avatar-continuity.md) with zero missing or partial avatars below, at and above the full-avatar limit |

@@ -74,6 +74,57 @@ field separately. A clean signed-out test does not qualify the live scene.
   short-lived record may never be compared. A sweep count is not proof
   of complete scenario coverage.
 
+## Before a draw can use the journal
+
+The [first completed session](evidence/m5-material-world.json) passed
+comparisons of published rows. It deferred 6,015 visits. The checks below
+remain open before the [sun caster comparison](35-mesh-pipeline.md#stages).
+
+**Current placement and pose.** The 17,097 peak counts queued IDs. They
+can include arrivals, edits and removals. The oldest entry missed 33
+admission opportunities. The log does not identify that object or show
+33 stale rendered frames. The live collector currently advances at world
+submission, after the viewer has drawn the scene.
+
+The [backlog test](proof/record_journal_test.cpp) places one moving object
+behind 17,096 arrivals, then repeats with 17,096 removals. At 512 per
+display with no time cutoff, both cases take 34 displays. Looking up
+the published row by lifetime alone returns stale bounds on 33 displays.
+Selecting the current producer while pending gives correct bounds on all
+34. This CPU test simulates the selection. It does not submit a draw.
+
+Before culling, obtain current placement, parent transforms, bounds,
+visibility and the pose for this display for every required view, including
+off-camera casters. Allow the journal to defer resource preparation. Check
+lifetime and readiness again at publication. If the necessary data is
+pending, keep the current viewer path for the complete affected unit across
+its passes. Exclude deleted lifetimes immediately. No missing or partial
+avatars, duplicate submissions or stale shadow casters are acceptable.
+
+**Split updates.** Of 10,614,873 write-or-unchanged outcomes, 7,984,619
+(75.22%) compared equal. This measures counts, not CPU time. The
+[live reader](../../indra/newview/render_extract/record_session.h)
+ignores the dirty mask when rebuilding a snapshot. Separate placement,
+appearance, mesh and skin updates and compare the result with the existing
+independent full snapshot. Cover coarse rebuild notices, parent and active
+state, animated texture coordinates, lazy tangents and shared mesh edits.
+Measure reads, bytes and time by component. Keep the missed-setter control.
+
+**Mesh admission.** The [raw corpus](39-mesh-store.md#input-exception)
+contains 101 undefined tangent directions on 29 faces, four weighted.
+Keep that negative control. Check a fresh viewer decode against the
+repaired reference before submitting to the strict store. Only the invalid
+XYZ lanes may change. Preserve valid bits, handedness, indices and face
+count. Include normal-mapped highlights in the visual comparison.
+
+**Shared glTF behavior.** The completed run did not log a recovery and
+does not establish edit behavior. In a separate controlled in-world check
+use a modifiable object with tinted, transformed faces and an untouched
+neighbor. Apply and clear an override, change the base during loading,
+hide and restore PBR, then reload the object. Compare tint, UV transforms,
+material identity and the untouched face before and after each operation.
+Use the signed-out fixture to control the exact order of delayed completions.
+
 ## Evidence and reproduction
 
 [First signed-out control](evidence/m5-records-viewer.json) ·
