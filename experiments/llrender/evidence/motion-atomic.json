@@ -1,0 +1,229 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "card": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "shader_sha256": "2949e769c8c17e2523aa6bda4c804a784d9a2e73fc4a9f7f39aaaf67dadf1648",
+  "controls": {
+    "permutations": 24,
+    "projected_pixels": 86016,
+    "samples": {
+      "open_depth_lanes": 1,
+      "recorded_bounds": [
+        0.5,
+        -0.5,
+        -0.5,
+        0.5
+      ],
+      "masked_after_write": [
+        0.5,
+        -0.5,
+        -0.5,
+        0.5
+      ],
+      "hidden_rejected": true
+    },
+    "late_depth_bounds": [
+      -3.0,
+      -0.5,
+      -0.5,
+      -3.0
+    ],
+    "with_early_depth": [
+      0.5,
+      -0.5,
+      -0.5,
+      0.5
+    ],
+    "contention": [
+      {
+        "layers": 16,
+        "order": "forward",
+        "rejected": 0
+      },
+      {
+        "layers": 16,
+        "order": "backward",
+        "rejected": 0
+      },
+      {
+        "layers": 16,
+        "order": "permuted",
+        "rejected": 0
+      },
+      {
+        "layers": 64,
+        "order": "forward",
+        "rejected": 0
+      },
+      {
+        "layers": 64,
+        "order": "backward",
+        "rejected": 0
+      },
+      {
+        "layers": 64,
+        "order": "permuted",
+        "rejected": 0
+      }
+    ],
+    "threshold": [
+      {
+        "start": 0.0,
+        "separation": 0.125,
+        "rejected_weight": {
+          "blend": 0.0,
+          "minimum": 0.0,
+          "pairBounds": 0.0,
+          "agree": 1.0
+        }
+      },
+      {
+        "start": 0.0,
+        "separation": 0.375,
+        "rejected_weight": {
+          "blend": 0.25,
+          "minimum": 0.25,
+          "pairBounds": 0.25,
+          "agree": 1.0
+        }
+      },
+      {
+        "start": 0.0,
+        "separation": 0.75,
+        "rejected_weight": {
+          "blend": 1.0,
+          "minimum": 1.0,
+          "pairBounds": 1.0,
+          "agree": 1.0
+        }
+      },
+      {
+        "start": 16.0,
+        "separation": 0.2509765625,
+        "rejected_weight": {
+          "blend": 0.0,
+          "minimum": 0.001953125,
+          "pairBounds": 0.001953125,
+          "agree": 1.0
+        }
+      },
+      {
+        "start": 16.0,
+        "separation": 0.7490234375,
+        "rejected_weight": {
+          "blend": 0.96875,
+          "minimum": 0.998046875,
+          "pairBounds": 0.998046875,
+          "agree": 1.0
+        }
+      },
+      {
+        "start": 16.0146484375,
+        "separation": 0.2509765625,
+        "rejected_weight": {
+          "blend": 0.03125,
+          "minimum": 0.001953125,
+          "pairBounds": 0.001953125,
+          "agree": 1.0
+        }
+      }
+    ]
+  },
+  "timing_ms": {
+    "1_same": {
+      "blend": {
+        "p50": 0.052736,
+        "p95": 0.0531472
+      },
+      "minimum": {
+        "p50": 0.122848,
+        "p95": 0.3371568
+      },
+      "pairBounds": {
+        "p50": 0.091312,
+        "p95": 0.25182239999999995
+      },
+      "agree": {
+        "p50": 0.065568,
+        "p95": 0.21175039999999995
+      }
+    },
+    "4_same": {
+      "blend": {
+        "p50": 0.098912,
+        "p95": 0.0996672
+      },
+      "minimum": {
+        "p50": 0.213664,
+        "p95": 0.4366991999999999
+      },
+      "pairBounds": {
+        "p50": 0.161888,
+        "p95": 0.33218879999999995
+      },
+      "agree": {
+        "p50": 0.10032,
+        "p95": 0.11097119999999944
+      }
+    },
+    "4_diverge": {
+      "blend": {
+        "p50": 0.099392,
+        "p95": 0.10052
+      },
+      "minimum": {
+        "p50": 0.213616,
+        "p95": 0.4109423999999999
+      },
+      "pairBounds": {
+        "p50": 0.232992,
+        "p95": 0.24227359999999956
+      },
+      "agree": {
+        "p50": 0.107408,
+        "p95": 0.11704639999999951
+      }
+    },
+    "16_same": {
+      "blend": {
+        "p50": 0.285056,
+        "p95": 0.2860512
+      },
+      "minimum": {
+        "p50": 0.580016,
+        "p95": 0.5816752
+      },
+      "pairBounds": {
+        "p50": 0.44457599999999997,
+        "p95": 0.6205567999999998
+      },
+      "agree": {
+        "p50": 0.23902400000000001,
+        "p95": 0.44527039999999996
+      }
+    },
+    "16_diverge": {
+      "blend": {
+        "p50": 0.285152,
+        "p95": 0.473632
+      },
+      "minimum": {
+        "p50": 0.5800639999999999,
+        "p95": 0.846904
+      },
+      "pairBounds": {
+        "p50": 0.8014079999999999,
+        "p95": 1.007216
+      },
+      "agree": {
+        "p50": 0.24574400000000002,
+        "p95": 0.2579279999999994
+      }
+    }
+  },
+  "width": 1920,
+  "height": 1080,
+  "warmup": 8,
+  "runs": 40,
+  "scope": "GPU elapsed per clear + full-screen layers + required barrier + consuming draw. Layer inputs are screen displacements. Excludes pose, texture fetches for materials, the identity and disocclusion witness, history resolve, CPU time and viewer integration."
+}
