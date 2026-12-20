@@ -30,6 +30,10 @@ LANGUAGE = {
 }
 # The name can also resolve to Boost, a project class, or a backport.
 POSSIBLE = re.compile(r'(?:\.|->)\s*(contains|starts_with|ends_with)\s*\(')
+# llselectmgr.h declares both overloads on LLObjectSelection. Match only
+# that receiver immediately before this call, even in a mixed source file.
+SELECTION = re.compile(r'\bLLSelectMgr\s*::\s*getInstance\s*\(\s*\)\s*->\s*'
+                       r'getSelection\s*\(\s*\)\s*->\s*\Z')
 
 
 def indicators(source):
@@ -45,6 +49,8 @@ def indicators(source):
         if hit:
             add(name,hit.start())
     for hit in POSSIBLE.finditer(text):
+        if hit[1]=='contains' and SELECTION.search(text,0,hit.start(1)):
+            continue
         add('verify receiver '+hit[1],hit.start())
     return '; '.join(f'{name} L{line}' for name,line in sorted(found.items()))
 
@@ -75,6 +81,11 @@ if __name__=='__main__':
     assert indicators('/* std::span */\n// <=>\nstd::erase_if(a,b);')=='std::erase_if L3'
     assert indicators('R"(std::format)"\n[=, this](){}')=='explicit this with copy default L2'
     assert indicators('a.contains(k);')=='verify receiver contains L1'
+    selection = 'LLSelectMgr::getInstance()->getSelection()->contains(object, te);'
+    assert not indicators(selection)
+    assert not indicators('LLSelectMgr::getInstance()\n ->getSelection() /* face */ -> contains(object);')
+    assert indicators(selection+'\nstd::set<int> ids; ids.contains(k);')=='verify receiver contains L2'
+    assert indicators('other->getSelection()->contains(k);')=='verify receiver contains L1'
     assert indicators('bool operator==(const A&) const = default;')=='defaulted equality L1'
     data = inventory()
     if args.record:
