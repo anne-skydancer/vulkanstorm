@@ -1,0 +1,201 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "shader_sha256": "cabcdd330112c0a0bd84cb2157f8522846e0d392e53fec8ea6057ea9ee02131b",
+  "observed_size": [
+    128,
+    32
+  ],
+  "still_frames": 96,
+  "moving_frames": 32,
+  "scope": "T3 full panes against sorted 8 sample RGBA32F. Linear RGB error over a screen-fixed 80 x 24 interior in the moving sequence. Step is the change in error. Contrast gain is projection onto the centred reference. Mean rejection reports camera-only control then candidate.",
+  "comparisons": {
+    "rigid": {
+      "control": {
+        "rmse": 0.06980599856911414,
+        "step_rms": 0.0511293993631443,
+        "step_p99": 0.10541232764720918,
+        "contrast_gain": 0.3115210570343821
+      },
+      "candidate": {
+        "rmse": 0.0037875496710316576,
+        "step_rms": 0.005704774558294804,
+        "step_p99": 0.01907297760248185,
+        "contrast_gain": 0.9989626718481515
+      },
+      "max_motion_error_px": 0.0,
+      "changed_rgb": 184196,
+      "mean_rejection": [
+        0.0,
+        0.0
+      ]
+    },
+    "rigged": {
+      "control": {
+        "rmse": 0.05321593461591374,
+        "step_rms": 0.021853808224909187,
+        "step_p99": 0.06814256876707078,
+        "contrast_gain": 0.6018070950795997
+      },
+      "candidate": {
+        "rmse": 0.0067495655790977185,
+        "step_rms": 0.003928031615215918,
+        "step_p99": 0.013589561730623246,
+        "contrast_gain": 0.9639090847405777
+      },
+      "max_motion_error_px": 0.0,
+      "changed_rgb": 183884,
+      "mean_rejection": [
+        0.0,
+        0.0
+      ]
+    },
+    "camera": {
+      "control": {
+        "rmse": 0.0037875496710316576,
+        "step_rms": 0.005704774558294804,
+        "step_p99": 0.01907297760248185,
+        "contrast_gain": 0.9989626718481515
+      },
+      "candidate": {
+        "rmse": 0.0037875496710316576,
+        "step_rms": 0.005704774558294804,
+        "step_p99": 0.01907297760248185,
+        "contrast_gain": 0.9989626718481515
+      },
+      "max_motion_error_px": 0.0,
+      "changed_rgb": 0,
+      "mean_rejection": [
+        0.0,
+        0.0
+      ]
+    },
+    "subpixel": {
+      "control": {
+        "rmse": 0.007153260484722904,
+        "step_rms": 0.00435691692674776,
+        "step_p99": 0.013416767865419389,
+        "contrast_gain": 0.9476326005730681
+      },
+      "candidate": {
+        "rmse": 0.007153260484722904,
+        "step_rms": 0.00435691692674776,
+        "step_p99": 0.013416767865419389,
+        "contrast_gain": 0.9476326005730681
+      },
+      "max_motion_error_px": 0.0,
+      "changed_rgb": 0,
+      "mean_rejection": [
+        0.0,
+        0.0
+      ]
+    },
+    "mixed": {
+      "control": {
+        "rmse": 0.060077317634078635,
+        "step_rms": 0.049398935717628566,
+        "step_p99": 0.10860461190342904,
+        "contrast_gain": 0.4801756586780153
+      },
+      "candidate": {
+        "rmse": 0.0037875496710316576,
+        "step_rms": 0.005704774558294804,
+        "step_p99": 0.01907297760248185,
+        "contrast_gain": 0.9989626718481515
+      },
+      "max_motion_error_px": 0.0,
+      "changed_rgb": 184174,
+      "mean_rejection": [
+        0.0,
+        0.0
+      ]
+    },
+    "middle": {
+      "control": {
+        "rmse": 0.04212955287570311,
+        "step_rms": 0.007977661268123049,
+        "step_p99": 0.02104627460241318,
+        "contrast_gain": 0.7584832798525034
+      },
+      "candidate": {
+        "rmse": 0.015330500310486916,
+        "step_rms": 0.022108779759353107,
+        "step_p99": 0.07373046875,
+        "contrast_gain": 0.9835471863150183
+      },
+      "max_motion_error_px": 0.0,
+      "changed_rgb": 183209,
+      "mean_rejection": [
+        0.0,
+        1.0
+      ]
+    }
+  },
+  "transitions": {
+    "occluded": {
+      "rejected": 2048,
+      "camera_only_rejected": 2048,
+      "changed_rgb": 0
+    },
+    "lobe": {
+      "rejected": 2080,
+      "camera_only_rejected": 2048,
+      "changed_rgb": 165
+    },
+    "replacement": {
+      "rejected": 4096,
+      "camera_only_rejected": 0,
+      "changed_rgb": 12208
+    },
+    "wrong_depth": {
+      "rejected": 4096,
+      "camera_only_rejected": 0,
+      "changed_rgb": 12199
+    },
+    "behind": {
+      "rejected": 4096,
+      "camera_only_rejected": 0,
+      "changed_rgb": 12199
+    },
+    "nan": {
+      "rejected": 4096,
+      "camera_only_rejected": 0,
+      "changed_rgb": 12199
+    },
+    "overflow": {
+      "rejected": 4096,
+      "camera_only_rejected": 0,
+      "changed_rgb": 12199
+    },
+    "duplicate": {
+      "rejected": 4096,
+      "camera_only_rejected": 0,
+      "changed_rgb": 12199
+    },
+    "reset": {
+      "rejected": 4096,
+      "camera_only_rejected": 4096,
+      "changed_rgb": 0
+    }
+  },
+  "faint_middle": [
+    {
+      "relative_px": 0.25,
+      "eligible": 2683,
+      "rejected_weight": 0.0,
+      "no_middle_winner": 2669
+    },
+    {
+      "relative_px": 0.375,
+      "eligible": 2683,
+      "rejected_weight": 0.25,
+      "no_middle_winner": 2669
+    },
+    {
+      "relative_px": 0.75,
+      "eligible": 2683,
+      "rejected_weight": 1.0,
+      "no_middle_winner": 2669
+    }
+  ]
+}
