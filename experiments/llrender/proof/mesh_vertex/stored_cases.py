@@ -41,7 +41,7 @@ def sampled(faces):
     looks = list(cases.LOOKS)
     for i,face in enumerate(faces):
         names = ('ordinary','thin','mirror','distant') if face.weights is None else ('bind','bindMirror')
-        yield real_faces.finite_tangents(face), names[i%len(names)], looks[i%len(looks)]
+        yield face, names[i%len(names)], looks[i%len(looks)]
 
 
 def source(face,weights):
@@ -53,16 +53,24 @@ def source(face,weights):
     return v
 
 
-def diagnose(faces, dlls):
-    # Prove this is a decoded-input exception independently of the GL run.
-    count = 0
+def diagnose(faces, dlls, db):
+    # Keep both face writers and the strict store honest on the raw input.
+    count = rejected = 0
     for face in faces:
-        fixed = real_faces.finite_tangents(face)
-        if fixed is face:
-            continue
         bad = ~np.isfinite(face.tangents[:,:3]).all(axis=1)
-        require(np.array_equal(fixed.tangents[~bad],face.tangents[~bad]) and
-                np.array_equal(fixed.tangents[:,3],face.tangents[:,3]),'overbroad tangent repair')
+        if not bad.any():
+            continue
+        shade = np.zeros((len(face.positions),12),'f4')
+        shade[:,:4],shade[:,4:8],shade[:,8:10] = face.normals,face.tangents,face.uv
+        try:
+            db.put(face.asset.to_bytes(16,'little'),face.lod,face.face,face.revision,
+                   face.positions,shade,face.weights,face.indices)
+        except RuntimeError as err:
+            if str(err) != 'nonfinite mesh':
+                raise
+            rejected += 1
+        else:
+            raise AssertionError('store admitted nonfinite tangents')
         f,_ = cases.placement(dlls[0],'ordinary','pbr',0)
         f['normal'] = f['position'] = np.eye(4,dtype='f4').ravel()
         for dll in dlls:
@@ -70,8 +78,8 @@ def diagnose(faces, dlls):
             require(np.array_equal(bad,~np.isfinite(raw['tangent'][:,:3]).all(axis=1)),
                     'nonfinite directions changed')
         count += int(bad.sum())
-    require(count==101,'unexpected number of decoded nonfinite directions')
-    return count
+    require(count==101 and rejected==29 and not any(db.stats().values()),'raw control failed')
+    return count,rejected
 
 
 def populate(gl, db, inputs, viewer):

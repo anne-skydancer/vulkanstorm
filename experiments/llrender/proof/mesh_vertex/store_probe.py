@@ -107,10 +107,12 @@ def main():
     ring = ring_library()
     library = store.build(WORK/'native')
     shaders = {(path,shadow):shader(path,shadow) for path in ('instance','pull') for shadow in (False,True)}
-    faces,summary = real_faces.load(refresh=args.refresh)
+    baseline,faces,summary = real_faces.load(refresh=args.refresh)
     fixtures_list = fixtures.load(WORK)
     dlls = [ctypes.CDLL(str(oracle.build(firestorm=fs))) for fs in (False,True)]
-    raw = scene.diagnose(faces,dlls)
+    with store.Store(library) as db:
+        raw,rejected = scene.diagnose(baseline,dlls,db)
+    del baseline
     results = []
     for coherent in (True,False):
         gl = Pages(ring,coherent,shaders)
@@ -139,7 +141,7 @@ def main():
                   fixture_sha256=sha256((WORK/'fixtures.bin').read_bytes()).hexdigest(),
                   generated_faces=len(fixtures_list),looks=list(cases.LOOKS),placements=list(cases.PLACEMENTS),
                   corpus=summary,raw_invalid_tangents_per_writer=raw,
-                  exception='Replace only undefined tangent XYZ with normalized cross(least aligned axis, normal) on both inputs.',
+                  raw_rejected_faces=rejected,inputs='Unmodified production LLVolume decoder output',
                   **results[0])
     text = json.dumps(report,indent=2,allow_nan=False)+'\n'
     (WORK/'result.json').write_text(text,encoding='utf-8',newline='\n')

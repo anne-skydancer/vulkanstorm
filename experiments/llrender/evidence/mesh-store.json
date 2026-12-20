@@ -96,13 +96,24 @@
     "sample_below_256": 1633,
     "sample_clamped_joint_lanes": 692,
     "sample_subtriangle_faces": 1,
-    "sample_nonfinite_tangent_faces": 29,
-    "sample_nonfinite_tangent_vertices": 101,
-    "sample_nonfinite_tangent_indices": 131,
-    "sample_sha256": "f38506d4168bd3e2f081b9df9d799e24c075804dceea342b1687f8649c186719"
+    "sample_nonfinite_tangent_faces": 0,
+    "sample_nonfinite_tangent_vertices": 0,
+    "sample_nonfinite_tangent_indices": 0,
+    "sample_sha256": "6aad77ea3291cb4b5ecbdd351a785160bb7a09fc6488da39d6cae77769b62fdb",
+    "raw_control": {
+      "revision": "78b3c3a31ec882d5023b86da63de1566761e8aae",
+      "sample_sha256": "f38506d4168bd3e2f081b9df9d799e24c075804dceea342b1687f8649c186719",
+      "affected_faces": 29,
+      "affected_weighted_faces": 4,
+      "nonfinite_directions": 101,
+      "negative_handedness": 34,
+      "affected_indices": 131,
+      "other_changed_lanes": 0
+    }
   },
   "raw_invalid_tangents_per_writer": 101,
-  "exception": "Replace only undefined tangent XYZ with normalized cross(least aligned axis, normal) on both inputs.",
+  "raw_rejected_faces": 29,
+  "inputs": "Unmodified production LLVolume decoder output",
   "driver": [
     "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
     "4.6.0 NVIDIA 621.47"

@@ -4,13 +4,13 @@
 
 [Plan](36-mesh-store-plan.md) · [Generated arithmetic checks](37-mesh-vertex.md) · [Results](evidence/mesh-store.json) · [Runner](proof/mesh_vertex/store_probe.py)
 
-**The offline store passes with a named input exception.** All 2,000 sampled
-faces stayed in the comparison. Two contexts each drew every face by vertex
+**The offline store accepts all 2,000 sampled faces directly from the viewer
+decoder.** Two contexts each drew every face by vertex
 pulling and by two-instance indexed draws, with both main and shadow positions
 routed through `gl_Position`. Each route matched the precise reference bit for
-bit after repairing 101 undefined tangent directions on both inputs. This
-qualifies the representation for a live record comparison. The viewer still
-draws its own geometry.
+bit. The decoder now repairs 101 undefined tangent directions in this
+sample. Both the reference and the store receive the same unmodified decode.
+The viewer still draws its own geometry.
 
 ## What ran
 
@@ -52,17 +52,32 @@ and the 110-joint pose are test inputs. Paired rigged placements share their
 bind and palette and vary their appearance. This does not measure live outfit
 or material prevalence.
 
-### Input exception
+### Generated tangent repair
 
-29 faces have 101 nonfinite tangent directions, used by 131 indices. A local
-instrumented decode traced them to zero directions entering the unconditional
-normalization in [LLVolumeFace::cacheOptimize](../../indra/llmath/llvolume.cpp).
-Both pinned face writers preserve those invalid values in the raw identity
-check. The test substitutes a normalized cross product of the least-aligned
-axis and the decoded normal for those XYZ lanes only. Valid tangents and
-handedness stay intact. The raw sample stays unchanged. This is a proposed
-decode policy for validation, with no change to the live decoder. Keep a
-separate count in the live comparison and check normal-mapped highlights.
+The original decoder at `78b3c3a31ec` produced 101 nonfinite tangent
+directions on 29 faces, including four weighted faces. Those directions
+were used by 131 indices. An instrumented decode traced the fault to zero
+directions entering reciprocal square root normalization. A fresh rebuild
+of that decoder reproduced the pinned sample byte for byte. Both pinned
+face writers propagate all 101 defects under an identity transform. The
+strict store rejects all 29 raw faces and publishes no geometry.
+
+[LLVolumeFace::cacheOptimize](../../indra/llmath/llvolume.cpp) now checks the
+squared length after scaling generated MikkTSpace tangents. Ordinary lengths
+keep the same SIMD normalization. For zero, subnormal or nonfinite squared
+length, the decoder crosses the least-aligned coordinate axis with the
+decoded normal and normalizes that vector. Ties use XYZ order. If the
+normal cannot define a plane, the direction defaults to X and the normal
+remains subject to independent validation. The caller restores handedness
+in both paths.
+
+The [reader](proof/mesh_vertex/real_faces.py) checks the fresh production
+decode against an independent NumPy prediction for each repaired direction.
+All 101 match byte for byte, are unit length and are perpendicular to their
+normals within 0.000001. All remaining serialized data are unchanged,
+including every valid tangent and all handedness signs (34 negative and
+67 positive among the repairs). The comparison never patches the submitted
+vertices. Normal-mapped highlights still need a live visual check.
 
 692 packed joint lanes have ordinals of 110 or greater, up to 138. Both
 shader implementations already clamp at 109 for the test palette. The
@@ -127,9 +142,13 @@ checked overlap during 8,506 uploads and 18,956 pressure denials.
 
 ## Reproduce and qualify
 
-Run `experiments\llrender\proof\mesh_vertex\store_probe.cmd` from the repository
-root. Use `--refresh` to rescan the private `.fixture-tmp/mesh-decode-corpus`
-and `--record` to write the report after both contexts agree. The runner
+Build the M1 RelWithDebInfo `llmath` target, then run
+`experiments\llrender\proof\mesh_vertex\store_probe.cmd --refresh` from the
+repository root. This rescans the private `.fixture-tmp/mesh-decode-corpus`
+using the linked viewer library. The old sample stays separate and a
+missing raw control is rebuilt from its pinned decoder. Omitting `--refresh`
+allows reuse of both digest-checked samples. Add `--record` to write the
+report after both contexts agree. The runner
 uses the [part 1 toolchain](37-mesh-vertex.md#reproduce) and fixture scratch.
 The combined diagnostic vertex program checks for ten vertex storage blocks
 and bindings. The RTX 5070 Ti with driver 621.47 exposed 16 and 96 respectively.

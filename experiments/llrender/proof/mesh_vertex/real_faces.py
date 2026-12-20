@@ -16,8 +16,10 @@ from oracle import ROOT, compile_m1
 
 WORK = ROOT/'.fixture-tmp/m01/real-faces'
 CORPUS = ROOT/'.fixture-tmp/mesh-decode-corpus'
-# Pins the sampled identities, vertex order and original decoded bytes together.
+# Pin the complete streams independently, including identities and vertex order.
+RAW_REVISION = '78b3c3a31ec882d5023b86da63de1566761e8aae'
 SAMPLE_SHA256 = 'f38506d4168bd3e2f081b9df9d799e24c075804dceea342b1687f8649c186719'
+PRODUCTION_SHA256 = '6aad77ea3291cb4b5ecbdd351a785160bb7a09fc6488da39d6cae77769b62fdb'
 
 
 class Face(NamedTuple):
@@ -34,15 +36,15 @@ class Face(NamedTuple):
     weights: np.ndarray | None
 
 
-def finite_tangents(face):
-    """Optional shared-input exception for undefined tangent directions only.
+def expected_tangents(face):
+    """Independent expectation for the production decoder, never submitted.
 
     The raw snapshot stays intact. Cross the least-aligned axis with the
     decoded normal so even axis-aligned normals yield a nonzero tangent.
     """
     bad = ~np.isfinite(face.tangents[:,:3]).all(axis=1)
     if not bad.any():
-        return face
+        return face.tangents
     n = face.normals[bad,:3]
     axis = np.eye(3,dtype='f4')[np.argmin(np.abs(n),axis=1)]
     direction = np.cross(axis,n)
@@ -51,7 +53,7 @@ def finite_tangents(face):
         raise ValueError(f'Cannot reconstruct tangent at {face.name}')
     fixed = face.tangents.copy()
     fixed[bad,:3] = direction/length
-    return face._replace(tangents=fixed)
+    return fixed
 
 
 def _read(path):
@@ -115,16 +117,20 @@ def _read(path):
     }
 
 
-def load(work=WORK, *, refresh=False):
-    """Use a verified local sample, or build it under vcvars64 from the private snapshot."""
-    work = Path(work).resolve()
-    if not work.is_relative_to((ROOT/'.fixture-tmp/m01').resolve()):
-        raise ValueError('The private mesh sample must stay in fixture scratch')
+def _sample(work, *, raw, refresh=False):
     work.mkdir(parents=True,exist_ok=True)
     sample = work/'sample.bin'
     if refresh or not sample.exists():
         exe = work/'real_faces.exe'
-        compile_m1(Path(__file__).with_suffix('.cpp'),work,exe)
+        source = Path(__file__).with_suffix('.cpp')
+        if raw:
+            # Recover a missing negative control without changing the viewer
+            # checkout or its libraries. The pinned definition wins at link time.
+            decoder = subprocess.check_output(['git','show',RAW_REVISION+':indra/llmath/llvolume.cpp'],cwd=ROOT)
+            sampler = source.read_bytes().replace(b'#include "llviewerprecompiledheaders.h"',b'')
+            source = work/'raw_sampler.cpp'
+            source.write_bytes(decoder+b'\n'+sampler)
+        compile_m1(source,work,exe)
         subprocess.run([exe,CORPUS.resolve(strict=True)],cwd=work,check=True,
                        env=dict(os.environ,TEMP=str(work),TMP=str(work)))
         path = work/'sample.tmp'
@@ -132,7 +138,7 @@ def load(work=WORK, *, refresh=False):
         path = sample
     with path.open('rb') as src:
         checksum = file_digest(src,'sha256').hexdigest()
-    if checksum != SAMPLE_SHA256:
+    if checksum != (SAMPLE_SHA256 if raw else PRODUCTION_SHA256):
         raise ValueError(f'Unexpected November sample bytes ({checksum}), verify the corpus and decoder')
     faces, summary = _read(path)
     summary['sample_sha256'] = checksum
@@ -141,7 +147,46 @@ def load(work=WORK, *, refresh=False):
     return faces, summary
 
 
+def load(work=WORK, *, refresh=False):
+    """Compare production output against all pinned attributes, including signed zeros."""
+    work = Path(work).resolve()
+    if not work.is_relative_to((ROOT/'.fixture-tmp/m01').resolve()):
+        raise ValueError('The private mesh sample must stay in fixture scratch')
+    raw, baseline = _sample(work,raw=True)
+    faces, summary = _sample(work/'production',raw=False,refresh=refresh)
+    affected = weighted = changed = negative = 0
+    for old,new in zip(raw,faces,strict=True):
+        if old[6:10] != new[6:10] or (old.weights is None) != (new.weights is None):
+            raise ValueError(f'Face identity changed at {old.name}')
+        for field in ('positions','normals','uv','indices','weights'):
+            a,b = getattr(old,field),getattr(new,field)
+            if a is not None and (a.shape != b.shape or a.tobytes() != b.tobytes()):
+                raise ValueError(f'Changed {field} at {old.name}')
+        if expected_tangents(old).tobytes() != new.tangents.tobytes():
+            raise ValueError(f'Incorrect direction or changed handedness at {old.name}')
+        bad = ~np.isfinite(old.tangents[:,:3]).all(axis=1)
+        if not bad.any():
+            continue
+        t = new.tangents[bad,:3]
+        if (not np.all(np.abs(np.linalg.norm(t,axis=1)-1) < 1e-6) or
+                not np.all(np.abs((t*new.normals[bad,:3]).sum(axis=1)) < 1e-6)):
+            raise ValueError(f'Invalid reconstructed basis at {old.name}')
+        affected += 1
+        weighted += int(new.weights is not None)
+        changed += len(t)
+        negative += int((new.tangents[bad,3]<0).sum())
+    if ((affected,weighted,changed,negative) != (29,4,101,34) or
+            summary['sample_nonfinite_tangent_vertices'] != 0):
+        raise ValueError('Unexpected tangent repair coverage')
+    summary['raw_control'] = dict(revision=RAW_REVISION,sample_sha256=baseline['sample_sha256'],
+                                  affected_faces=affected,affected_weighted_faces=weighted,
+                                  nonfinite_directions=changed,negative_handedness=negative,
+                                  affected_indices=baseline['sample_nonfinite_tangent_indices'],
+                                  other_changed_lanes=0)
+    return raw, faces, summary
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--refresh',action='store_true',help='rebuild from the complete corpus')
-    print(json.dumps(load(refresh=parser.parse_args().refresh)[1],indent=2))
+    print(json.dumps(load(refresh=parser.parse_args().refresh)[2],indent=2))
