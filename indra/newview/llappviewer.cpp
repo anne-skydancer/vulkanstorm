@@ -253,6 +253,7 @@
 #include "lleventnotifier.h"
 #include "llcallbacklist.h"
 #include "lldeferredsounds.h"
+#include "teleport/llteleportcontroller.h"
 #include "pipeline.h"
 #include "llgesturemgr.h"
 #include "llsky.h"
@@ -1754,7 +1755,7 @@ bool LLAppViewer::doFrame()
                     && gViewerWindow->getActive()
                     && !gViewerWindow->getWindow()->getMinimized()
                     && LLStartUp::getStartupState() == STATE_STARTED
-                    && (gHeadlessClient || !gViewerWindow->getShowProgress())
+                    && (gHeadlessClient || (!gViewerWindow->getShowProgress() && !LLTeleportController::instance().blocksWorldInput()))
                     && !gFocusMgr.focusLocked())
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df JoystickKeyboard"); // <FS:Beq/> Move this to the right place
@@ -1949,7 +1950,7 @@ bool LLAppViewer::doFrame()
             // <FS:Ansariel> FIRE-22297: FPS limiter not working properly on Mac/Linux
             static LLCachedControl<U32> max_fps(gSavedSettings, "FramePerSecondLimit");
             static LLCachedControl<bool> fsLimitFramerate(gSavedSettings, "FSLimitFramerate");
-            if (fsLimitFramerate && LLStartUp::getStartupState() == STATE_STARTED && !gTeleportDisplay && !logoutRequestSent() && max_fps > F_APPROXIMATELY_ZERO)
+            if (fsLimitFramerate && LLStartUp::getStartupState() == STATE_STARTED && !logoutRequestSent() && max_fps > F_APPROXIMATELY_ZERO)
             {
                 // Sleep a while to limit frame rate.
                 LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_FPSLIMIT );
@@ -6239,18 +6240,25 @@ void LLAppViewer::idle()
         return;
     }
 
-    if (gTeleportDisplay)
+    LLTeleportController::instance().tickMainLoop();
+    if (gDisconnected)
     {
-        if (gAgent.getTeleportState() == LLAgent::TELEPORT_ARRIVING)
+        return;
+    }
+
+    if (LLTeleportController::instance().isNonLocalActive())
+    {
+        if (LLTeleportController::instance().phase() == vkstorm::teleport::Phase::Arriving)
         {
-            // Teleported, but waiting for things to load, start processing surface data
+            // Destination handoff completed: unpack surface data and stream destination objects
+            // while the arrival cover prepares the destination view.
             {
                 LL_RECORD_BLOCK_TIME(FTM_NETWORK);
                 gVLManager.unpackData();
             }
             {
                 LL_RECORD_BLOCK_TIME(FTM_REGION_UPDATE);
-                const F32 max_region_update_time = .001f; // 1ms
+                constexpr F32 max_region_update_time = 0.002f;
                 LLWorld::getInstance()->updateRegions(max_region_update_time);
             }
         }

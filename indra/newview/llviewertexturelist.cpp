@@ -63,6 +63,7 @@
 #include "llviewerdisplay.h"
 #include "llviewerwindow.h"
 #include "llprogressview.h"
+#include "teleport/llteleportcontroller.h"
 
 ////////////////////////////////////////////////////////////////////////////
 
@@ -838,26 +839,12 @@ void LLViewerTextureList::deleteImage(LLViewerFetchedTexture *image)
 void LLViewerTextureList::updateImages(F32 max_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    static bool cleared = false;
-    if(gTeleportDisplay)
+    // Never blanket-cancel shared texture fetches or clear gPipeline rebuild queues on teleport
+    // (which lost rebuild state on cancelled/failed TPs and wiped fetches on local TPs).
+    // Simply pause world priority updates while under an opaque pre-arrival teleport cover.
+    if (LLTeleportController::instance().suppressWorld3DRender())
     {
-        if(!cleared)
-        {
-            clearFetchingRequests();
-            gPipeline.clearRebuildGroups();
-            cleared = true;
-            return;
-        }
-        // ARRIVING is a delay to let things decode, cache and process,
-        // so process textures like normal despite gTeleportDisplay
-        if (gAgent.getTeleportState() != LLAgent::TELEPORT_ARRIVING)
-        {
-            return;
-        }
-    }
-    else
-    {
-        cleared = false;
+        return;
     }
 
     LLAppViewer::getTextureFetch()->setTextureBandwidth((F32)LLTrace::get_frame_recording().getPeriodMeanPerSec(LLStatViewer::TEXTURE_NETWORK_DATA_RECEIVED).value());

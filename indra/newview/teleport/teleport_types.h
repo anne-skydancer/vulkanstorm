@@ -146,9 +146,11 @@ namespace vkstorm::teleport
 
     struct LocationRequest
     {
-        Vec3d                pos_global{};
-        std::optional<Vec3f> explicit_look_at{};
-        bool                 keep_camera_look_at = false;
+        Vec3d                       pos_global{};
+        std::optional<RegionHandle> explicit_region_handle{};
+        std::optional<Vec3f>        explicit_pos_local{};
+        std::optional<Vec3f>        explicit_look_at{};
+        bool                        keep_camera_look_at = false;
     };
 
     struct LandmarkRequest
@@ -173,7 +175,10 @@ namespace vkstorm::teleport
 
     [[nodiscard]] constexpr bool canRestartAfterFailure(const RequestPayload& payload) noexcept
     {
-        return !std::holds_alternative<ServerInitiatedRequest>(payload);
+        // Location and Landmark requests can be retried after a maturity change;
+        // Lures (paired server-side and consumed on first attempt) and server TPs cannot.
+        return std::holds_alternative<LocationRequest>(payload)
+            || std::holds_alternative<LandmarkRequest>(payload);
     }
 
     struct RegionIdentity

@@ -941,6 +941,29 @@ source_group("Source Files\\GLTF" FILES ${viewer_GLTF_SOURCE_FILES})
 list(APPEND viewer_SOURCE_FILES ${viewer_GLTF_SOURCE_FILES})
 # </FS:Ansariel> Group GLTF files into their subfolders
 
+set(viewer_TELEPORT_SOURCE_FILES
+    teleport/teleport_core.cpp
+    teleport/llteleportcontroller.cpp
+    )
+
+set(viewer_TELEPORT_HEADER_FILES
+    teleport/teleport_types.h
+    teleport/teleport_coords.h
+    teleport/teleport_handoff.h
+    teleport/teleport_core.h
+    teleport/llteleportcontroller.h
+    )
+
+source_group("Source Files\\Teleport" FILES ${viewer_TELEPORT_SOURCE_FILES})
+source_group("Header Files\\Teleport" FILES ${viewer_TELEPORT_HEADER_FILES})
+list(APPEND viewer_SOURCE_FILES ${viewer_TELEPORT_SOURCE_FILES})
+list(APPEND viewer_HEADER_FILES ${viewer_TELEPORT_HEADER_FILES})
+set_source_files_properties(
+    teleport/teleport_core.cpp
+    PROPERTIES
+    SKIP_PRECOMPILE_HEADERS TRUE
+    )
+
 if (OPENSIM)
     list(APPEND viewer_SOURCE_FILES
                 fsgridhandler.cpp

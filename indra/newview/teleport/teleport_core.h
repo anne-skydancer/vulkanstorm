@@ -311,6 +311,8 @@ namespace vkstorm::teleport
             double now_sec);
 
         void noteDestinationFrameRendered() noexcept;
+        void armInitialLoginParcel(RegionInstanceId login_region_instance, double now_sec) noexcept;
+        void reset() noexcept;
 
         [[nodiscard]] TickActions tick(
             double now_sec,

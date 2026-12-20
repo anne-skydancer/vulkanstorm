@@ -793,6 +793,38 @@ namespace vkstorm::teleport
         }
     }
 
+    void StateMachine::armInitialLoginParcel(RegionInstanceId login_region_instance, double now_sec) noexcept
+    {
+        if (login_region_instance == 0 || mPhase != Phase::Idle)
+        {
+            return;
+        }
+        if (!mPendingParcel.has_value())
+        {
+            mPendingParcel = PendingParcelArrival{
+                .region_instance     = login_region_instance,
+                .region_changed      = true,
+                .emit_chat_separator = false,
+                .armed_at_sec        = now_sec
+            };
+        }
+    }
+
+    void StateMachine::reset() noexcept
+    {
+        mPhase                         = Phase::Idle;
+        mHoldGates                     = HoldGate::None;
+        mSession                       = ActiveSession{};
+        mRestartableFailed.reset();
+        mCancelledSnapshot.reset();
+        mPendingParcel.reset();
+        mEarlyMovingParcelInstance     = 0;
+        mCommittedRegionChangeStartSec = 0.0;
+        mLastLocalArrivalSec.reset();
+        mLastBridgeLocalSentSec.reset();
+        mLastRemoteArrivalSec.reset();
+    }
+
     TickActions StateMachine::tick(
         double now_sec,
         int attachment_count,

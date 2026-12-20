@@ -115,6 +115,18 @@ namespace
         check(fa.accepted && !fa.show_error_modal && sm.isIdle(), "R2: failed user TP returns cleanly to Idle");
         check(sm.hasRestartableFailedRequest(), "R2: retryable user request stored separately");
 
+        // Lure requests are consumed server-side and must NOT be marked restartable after failure.
+        {
+            StateMachine sm_lure;
+            (void)sm_lure.beginClientTeleport(
+                LureRequest{ .lure_id = UuidBytes{ 7, 7, 7 }, .godlike = false },
+                regA, false, HoldGate::None, false, 15.0, cfg);
+            (void)sm_lure.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .handled_access_blocked = true, .raw_message_id = "RegionEntryAccessBlocked" },
+                16.0);
+            check(!sm_lure.hasRestartableFailedRequest(), "R2b: failed lure request is not marked restartable");
+        }
+
         // Now simulator triggers a server-initiated teleport (e.g. llTeleportAgent or teleporter).
         const TeleportStartActions tsa = sm.onTeleportStart(kFlagDisableCancel, true, 20.0, cfg);
         check(tsa.accepted && sm.phase() == Phase::Requesting, "R2: server TeleportStart accepted despite prior failed user TP");

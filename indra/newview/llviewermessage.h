@@ -161,6 +161,8 @@ void process_teleport_finish(LLMessageSystem *msg, void**);
 //void process_user_sim_location_reply(LLMessageSystem *msg,void**);
 void process_teleport_local(LLMessageSystem *msg,void**);
 void process_user_sim_location_reply(LLMessageSystem *msg,void**);
+bool handle_teleport_access_blocked(LLSD& llsdBlock, const std::string& notificationID, const std::string& defaultMessage);
+void schedule_post_teleport_notifiers();
 
 void send_simple_im(const LLUUID& to_id,
                     const std::string& message,

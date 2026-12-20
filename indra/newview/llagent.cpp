@@ -120,6 +120,7 @@
 #include "llpresetsmanager.h"
 #include "NACLantispam.h"
 #include "aoengine.h"
+#include "teleport/llteleportcontroller.h"
 
 using namespace LLAvatarAppearanceDefines;
 
@@ -148,136 +149,6 @@ const S32 UI_FEATURE_FLAGS = 7;
 
 // The agent instance.
 LLAgent gAgent;
-
-class LLTeleportRequest
-{
-public:
-    enum EStatus
-    {
-        kPending,
-        kStarted,
-        kFailed,
-        kRestartPending
-    };
-
-    LLTeleportRequest();
-    virtual ~LLTeleportRequest();
-
-    EStatus getStatus() const          {return mStatus;};
-    void    setStatus(EStatus pStatus) {mStatus = pStatus;};
-
-    static std::map<S32, std::string> sTeleportStatusName;
-    static const std::string& statusName(EStatus status);
-    virtual void toOstream(std::ostream& os) const;
-
-    virtual bool canRestartTeleport();
-
-    // True when the destination is known to lie in this region (the outfit gate has nothing to wait for)
-    virtual bool isWithinRegion(const LLViewerRegion*) const { return false; }
-
-    virtual void startTeleport() = 0;
-    virtual void restartTeleport();
-
-protected:
-
-private:
-    EStatus mStatus;
-};
-
-std::map<S32, std::string> LLTeleportRequest::sTeleportStatusName = { { kPending, "kPending" },
-                                                                      { kStarted, "kStarted" },
-                                                                      { kFailed, "kFailed" },
-                                                                      { kRestartPending, "kRestartPending"} };
-
-class LLTeleportRequestViaLandmark : public LLTeleportRequest
-{
-public:
-    LLTeleportRequestViaLandmark(const LLUUID &pLandmarkId, bool log = true);
-    virtual ~LLTeleportRequestViaLandmark();
-
-    virtual void toOstream(std::ostream& os) const;
-
-    virtual bool canRestartTeleport();
-
-    virtual void startTeleport();
-    virtual void restartTeleport();
-
-protected:
-    inline const LLUUID &getLandmarkId() const {return mLandmarkId;};
-    bool mLogOnDestruction = true;
-
-private:
-    LLUUID mLandmarkId;
-};
-
-class LLTeleportRequestViaLure : public LLTeleportRequestViaLandmark
-{
-public:
-    LLTeleportRequestViaLure(const LLUUID &pLureId, bool pIsLureGodLike);
-    virtual ~LLTeleportRequestViaLure();
-
-    virtual void toOstream(std::ostream& os) const;
-
-    virtual bool canRestartTeleport();
-
-    virtual void startTeleport();
-
-protected:
-    inline bool isLureGodLike() const {return mIsLureGodLike;};
-
-private:
-    bool mIsLureGodLike;
-};
-
-class LLTeleportRequestViaLocation : public LLTeleportRequest
-{
-public:
-    LLTeleportRequestViaLocation(const LLVector3d &pPosGlobal);
-    virtual ~LLTeleportRequestViaLocation();
-
-    virtual void toOstream(std::ostream& os) const;
-
-    virtual bool canRestartTeleport();
-
-    virtual bool isWithinRegion(const LLViewerRegion* regionp) const;
-
-    virtual void startTeleport();
-    virtual void restartTeleport();
-
-protected:
-    inline const LLVector3d &getPosGlobal() const {return mPosGlobal;};
-
-private:
-    LLVector3d mPosGlobal;
-};
-
-class LLTeleportRequestViaLocationLookAt : public LLTeleportRequestViaLocation
-{
-public:
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    LLTeleportRequestViaLocationLookAt(const LLVector3d &pPosGlobal, const LLVector3& look_at);
-// [/RLVa:KB]
-//  LLTeleportRequestViaLocationLookAt(const LLVector3d &pPosGlobal);
-    virtual ~LLTeleportRequestViaLocationLookAt();
-
-    virtual void toOstream(std::ostream& os) const;
-
-    virtual bool canRestartTeleport();
-
-    virtual void startTeleport();
-    virtual void restartTeleport();
-
-protected:
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    const LLVector3& getLookAt() const { return mLookAt; }
-// [/RLVa:KB]
-
-private:
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    LLVector3 mLookAt;
-// [/RLVa:KB]
-
-};
 
 //--------------------------------------------------------------------
 // Statics
@@ -431,17 +302,12 @@ LLAgent::LLAgent() :
 // [RLVa:KB] - Checked: 2011-05-11 (RLVa-1.3.0i) | Added: RLVa-1.3.0i
     mbTempRun(false),
 // [/RLVa:KB]
-    mbTeleportKeepsLookAt(false),
 
     mAgentAccess(new LLAgentAccess(gSavedSettings)),
     mGodLevelChangeSignal(),
     mCanEditParcel(false),
     mTeleportSourceSLURL(new LLSLURL),
-    mTeleportRequest(),
-    mTeleportFinishedSlot(),
-    mTeleportFailedSlot(),
     mIsMaturityRatingChangingDuringTeleport(false),
-    mTPNeedsNeabyChatSeparator(false),
     mMaturityRatingChange(0U),
     mIsDoSendMaturityPreferenceToServer(false),
     mMaturityPreferenceRequestId(0U),
@@ -450,7 +316,6 @@ LLAgent::LLAgent() :
     mLastKnownRequestMaturity(SIM_ACCESS_MIN),
     mLastKnownResponseMaturity(SIM_ACCESS_MIN),
     mHttpPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID),
-    mTeleportState(TELEPORT_NONE),
     mRegionp(NULL),
     mInterestListMode(IL_MODE_DEFAULT),
 
@@ -593,15 +458,6 @@ void LLAgent::init()
     selectRejectFriendshipRequests(gSavedPerAccountSettings.getBOOL("FSRejectFriendshipRequestsMode")); // <FS:PP> FIRE-15233: Automatic friendship request refusal
     selectRejectAllGroupInvites(gSavedPerAccountSettings.getBOOL("FSRejectAllGroupInvitesMode")); // <FS:PP> Option to block/reject all group invites
 
-    if (!mTeleportFinishedSlot.connected())
-    {
-        mTeleportFinishedSlot = LLViewerParcelMgr::getInstance()->setTeleportFinishedCallback(boost::bind(&LLAgent::handleTeleportFinished, this));
-    }
-    if (!mTeleportFailedSlot.connected())
-    {
-        mTeleportFailedSlot = LLViewerParcelMgr::getInstance()->setTeleportFailedCallback(boost::bind(&LLAgent::handleTeleportFailed, this));
-    }
-
     LLAppCoreHttp & app_core_http(LLAppViewer::instance()->getAppCoreHttp());
 
     mHttpPolicy = app_core_http.getPolicy(LLAppCoreHttp::AP_AGENT);
@@ -614,17 +470,8 @@ void LLAgent::init()
 //-----------------------------------------------------------------------------
 void LLAgent::cleanup()
 {
-    mRegionp = NULL;
-    mTeleportRequest = NULL;
-    mTeleportCanceled = NULL;
-    if (mTeleportFinishedSlot.connected())
-    {
-        mTeleportFinishedSlot.disconnect();
-    }
-    if (mTeleportFailedSlot.connected())
-    {
-        mTeleportFailedSlot.disconnect();
-    }
+    mRegionp = nullptr;
+    LLTeleportController::instance().reset();
 }
 
 //-----------------------------------------------------------------------------
@@ -1197,16 +1044,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
                                              << LL_ENDL;
         if (mRegionp)
         {
-            // The region really changes during a teleport: that is when its start time counts as the start of
-            // the region change (a local, failed or cancelled teleport never gets here).  A region crossing
-            // is left alone.
-            const LLOutfitCheck::TpPhase phase = teleportPhase(mTeleportState);
-            mArrival.onSetRegion(true, phase);
-            if (LLOutfitCheck::tpInFlight(phase))
-            {
-                mRegionChangeStartTime = LLOutfitCheck::commitRegionChange(mRegionChangeStartTime, mTeleportStartTime, phase);
-            }
-            else
+            if (LLTeleportController::instance().phase() == vkstorm::teleport::Phase::Idle)
             {
                 LLAttachmentsMgr::instance().onRegionCrossed();
             }
@@ -1258,7 +1096,7 @@ void LLAgent::setRegion(LLViewerRegion *regionp)
         else
         {
             // First time initialization.
-            mArrival.onSetRegion(false, teleportPhase(mTeleportState));
+            LLTeleportController::instance().onInitialLoginRegionAssigned(regionp);
             // We've changed regions, we're now going to change our agent coordinate frame.
             mAgentOriginGlobal = regionp->getOriginGlobal();
 
@@ -3480,25 +3318,13 @@ void LLAgent::handlePreferredMaturityError()
 
 void LLAgent::reportPreferredMaturitySuccess()
 {
-    // If there is a pending teleport request waiting for the maturity preference to be synced with
-    // the server, let's start the pending request
-    if (hasPendingTeleportRequest())
-    {
-        startTeleportRequest();
-    }
+    LLTeleportController::instance().onMaturitySyncSuccess();
 }
 
 void LLAgent::reportPreferredMaturityError()
 {
-    // If there is a pending teleport request waiting for the maturity preference to be synced with
-    // the server, we were unable to successfully sync with the server on maturity preference, so let's
-    // just raise the screen.
     mIsMaturityRatingChangingDuringTeleport = false;
-    if (hasPendingTeleportRequest())
-    {
-        LL_WARNS("Teleport") << "Teleport failing due to preferred maturity error" << LL_ENDL;
-        setTeleportState(LLAgent::TELEPORT_NONE);
-    }
+    LLTeleportController::instance().onMaturitySyncError();
 
     // Get the last known maturity request from the user activity
     std::string preferredMaturity = LLViewerRegion::accessToString(mLastKnownRequestMaturity);
@@ -4771,7 +4597,7 @@ void LLAgent::clearVisualParams(void *data)
 // Teleport
 //---------------------------------------------------------------------------
 // <FS:TT> Client LSL Bridge
-bool LLAgent::teleportBridgeLocal(LLVector3& pos_local)
+bool LLAgent::teleportBridgeLocal(const LLVector3& pos_local)
 {
     std::stringstream msgstream;
     msgstream << std::setiosflags(std::ios::fixed) << std::setprecision(6);
@@ -4789,11 +4615,8 @@ bool LLAgent::teleportBridgeLocal(LLVector3& pos_local)
 
 bool LLAgent::teleportBridgeGlobal(const LLVector3d& pos_global)
 {
-    // <FS:Beq> FIRE-30534 VarRegion fixes
-    // U64 region_handle = to_region_handle(pos_global);
     U64 region_handle{};
-    auto regionp = getRegion();
-    if(regionp)
+    if (const auto* regionp = getRegion())
     {
         region_handle = to_region_handle(pos_global, regionp->getOriginGlobal(), regionp->getWidth());
     }
@@ -4801,331 +4624,78 @@ bool LLAgent::teleportBridgeGlobal(const LLVector3d& pos_global)
     {
         region_handle = to_region_handle(pos_global);
     }
-    // </FS:Beq>
-    LLVector3 pos_local = (LLVector3)(pos_global - from_region_handle(region_handle));
-
+    const LLVector3 pos_local = static_cast<LLVector3>(pos_global - from_region_handle(region_handle));
     return teleportBridgeLocal(pos_local);
 }
 // </FS:TT> Client LSL Bridge
 
-// teleportCore() - stuff to do on any teleport
-// protected
-bool LLAgent::teleportCore(bool is_local)
-{
-    LL_DEBUGS("Teleport") << "In teleport core" << LL_ENDL;
-    if ((TELEPORT_NONE != mTeleportState) && (mTeleportState != TELEPORT_PENDING))
-    {
-        LL_WARNS() << "Attempt to teleport when already teleporting." << LL_ENDL;
-        //return false; //LO - yea, lets not return here, we may be stuck in TP and if we are, letting this go through will get us out;
-    }
-
-    // force stand up and stop a sitting animation (if any), see MAINT-3969
-    if (isAgentAvatarValid() && gAgentAvatarp->getParent() && gAgentAvatarp->isSitting())
-    {
-        gAgentAvatarp->getOffObject();
-    }
-
-#if 0
-    // This should not exist. It has been added, removed, added, and now removed again.
-    // This change needs to come from the simulator. Otherwise, the agent ends up out of
-    // sync with other viewers. Discuss in DEV-14145/VWR-6744 before reenabling.
-
-    // Stop all animation before actual teleporting
-        if (isAgentAvatarValid())
-    {
-        for ( LLVOAvatar::AnimIterator anim_it= gAgentAvatarp->mPlayingAnimations.begin();
-              anim_it != gAgentAvatarp->mPlayingAnimations.end();
-              ++anim_it)
-               {
-                       gAgentAvatarp->stopMotion(anim_it->first);
-               }
-               gAgentAvatarp->processAnimationStateChanges();
-       }
-#endif
-
-    // Don't call LLFirstUse::useTeleport because we don't know
-    // yet if the teleport will succeed.  Look in
-    // process_teleport_location_reply
-
-    // <FS:Ansariel> FIRE-17779: Option to not close world map on teleport
-    if (!gSavedSettings.getBOOL("FSDoNotHideMapOnTeleport"))
-        LLFloaterReg::hideInstance("world_map");
-
-    // hide land floater too - it'll be out of date
-    LLFloaterReg::hideInstance("about_land");
-
-    // hide the Region/Estate floater
-    LLFloaterReg::hideInstance("region_info");
-
-    LLViewerParcelMgr::getInstance()->deselectLand();
-    LLViewerMediaFocus::getInstance()->clearFocus();
-
-    // Close all pie menus, deselect land, etc.
-    // Don't change the camera until we know teleport succeeded. JC
-    gAgentCamera.resetView(false);
-
-    // <Vulkanstorm> Forget avatars whose AvatarAppearance arrived before the avatar existed
-    // at the START of a teleport, not when it finishes: the finish handler also runs for the
-    // login pseudo-teleport (mTeleportInProgress starts true) on the first ParcelProperties,
-    // by which time the arrival flood has already registered entries that must survive.
-    // A region crossing does not come through here and leaves a bounded set of stale entries,
-    // which only cost one extra AvatarTexturesRequest.
-    LLVOAvatar::resetEarlyAppearanceList();
-    // </Vulkanstorm>
-
-    // local logic
-    add(LLStatViewer::TELEPORT, 1);
-    if (is_local)
-    {
-        LL_INFOS("Teleport") << "Setting teleport state to TELEPORT_LOCAL" << LL_ENDL;
-        gAgent.setTeleportState( LLAgent::TELEPORT_LOCAL );
-    }
-    else
-    {
-        gTeleportDisplay = true;
-        LL_INFOS("Teleport") << "Non-local, setting teleport state to TELEPORT_START" << LL_ENDL;
-        gAgent.setTeleportState( LLAgent::TELEPORT_START );
-
-        // <FS:Ansariel> Draw Distance stepping; originally based on SpeedRez by Henri Beauchamp, licensed under LGPL
-        if (gSavedSettings.getBOOL("FSRenderFarClipStepping"))
-        {
-            LLPresetsManager::instance().setIsDrawDistanceSteppingActive(true);
-            F32 draw_distance = gSavedSettings.getF32("RenderFarClip");
-            if (gSavedDrawDistance < draw_distance)
-            {
-                gSavedDrawDistance = draw_distance;
-            }
-            gSavedSettings.setF32("FSSavedRenderFarClip", gSavedDrawDistance);
-            gSavedSettings.setF32("RenderFarClip", 32.0f);
-            gLastDrawDistanceStep = 32.0f;
-        }
-        // </FS:Ansariel>
-    }
-    make_ui_sound("UISndTeleportOut");
-
-    gObjectList.resetDerenderList();
-
-    return true;
-}
-
 bool LLAgent::hasRestartableFailedTeleportRequest()
 {
-    return ((mTeleportRequest != NULL) && (mTeleportRequest->getStatus() == LLTeleportRequest::kFailed) &&
-        mTeleportRequest->canRestartTeleport());
+    return LLTeleportController::instance().hasRestartableFailedRequest();
 }
 
 void LLAgent::restartFailedTeleportRequest()
 {
-    LL_INFOS("Teleport") << "Agent wishes to restart failed teleport." << LL_ENDL;
-    if (hasRestartableFailedTeleportRequest())
-    {
-        mTeleportRequest->setStatus(LLTeleportRequest::kRestartPending);
-        startTeleportRequest();
-    }
+    LLTeleportController::instance().restartFailedRequest();
 }
 
 void LLAgent::clearTeleportRequest()
 {
-    if(LLVoiceClient::instanceExists())
-    {
-        LLVoiceClient::getInstance()->setHidden(false);
-    }
-    mTeleportRequest.reset();
-    mTPNeedsNeabyChatSeparator = false;
+    LLTeleportController::instance().clearRestartableFailedRequest();
 }
 
 void LLAgent::setMaturityRatingChangeDuringTeleport(U8 pMaturityRatingChange)
 {
     mIsMaturityRatingChangingDuringTeleport = true;
-    mMaturityRatingChange = pMaturityRatingChange;
+    mMaturityRatingChange                   = pMaturityRatingChange;
 }
 
-void LLAgent::sheduleTeleportIM()
+void LLAgent::notifyMaturityRatingChangedIfNeeded()
 {
-    // is supposed to be called during teleport so we are still waiting for parcel
-    mTPNeedsNeabyChatSeparator = true;
+    if (!mIsMaturityRatingChangingDuringTeleport)
+    {
+        return;
+    }
+    std::string maturityRating = LLViewerRegion::accessToString(mMaturityRatingChange);
+    LLStringUtil::toLower(maturityRating);
+    LLSD args;
+    args["RATING"] = maturityRating;
+    LLNotificationsUtil::add("PreferredMaturityChanged", args);
+    mIsMaturityRatingChangingDuringTeleport = false;
 }
 
-bool LLAgent::hasPendingTeleportRequest()
+void LLAgent::captureTeleportSourceSLURL()
 {
-    return ((mTeleportRequest != NULL) &&
-        ((mTeleportRequest->getStatus() == LLTeleportRequest::kPending) ||
-        (mTeleportRequest->getStatus() == LLTeleportRequest::kRestartPending)));
-}
-
-void LLAgent::startTeleportRequest()
-{
-    LL_INFOS("Teleport") << "Agent handling start teleport request." << LL_ENDL; // <FS:Beq> fix mistyped tag
-    if(LLVoiceClient::instanceExists())
-    {
-        LLVoiceClient::getInstance()->setHidden(true);
-    }
-    if (hasPendingTeleportRequest())
-    {
-        LLUIUsage::instance().logCommand("Agent.StartTeleportRequest");
-        mTeleportCanceled.reset();
-        if  (!isMaturityPreferenceSyncedWithServer())
-        {
-            gTeleportDisplay = true;
-            LL_INFOS("Teleport") << "Maturity preference not synced yet, setting teleport state to TELEPORT_PENDING" << LL_ENDL;
-            setTeleportState(TELEPORT_PENDING);
-        }
-        else if ((mTeleportState == TELEPORT_NONE || mTeleportState == TELEPORT_PENDING)
-                 && !mTeleportRequest->isWithinRegion(mRegionp)
-                 && LLAttachmentsMgr::instance().holdTeleport())
-        {
-            // Own attachments must not get lost along the way: wait until the outfit is attached.
-            // LLAttachmentsMgr::onIdle starts the request again when it is ready, or asks the user after a while.
-            gTeleportDisplay = true;
-            LL_INFOS("Teleport") << "Outfit still attaching, setting teleport state to TELEPORT_PENDING" << LL_ENDL;
-            setTeleportState(TELEPORT_PENDING);
-        }
-        else
-        {
-            switch (mTeleportRequest->getStatus())
-            {
-            case LLTeleportRequest::kPending :
-                mTeleportRequest->setStatus(LLTeleportRequest::kStarted);
-                mTeleportRequest->startTeleport();
-                break;
-            case LLTeleportRequest::kRestartPending :
-                llassert(mTeleportRequest->canRestartTeleport());
-                mTeleportRequest->setStatus(LLTeleportRequest::kStarted);
-                mTeleportRequest->restartTeleport();
-                break;
-            default :
-                llassert(0);
-                break;
-            }
-        }
-    }
-}
-
-void LLAgent::handleTeleportFinished()
-{
-    LL_INFOS("Teleport") << "Agent handling teleport finished." << LL_ENDL;
-    // This also runs for the login arrival, for a local teleport and after a failed one.  The start of the
-    // region change is committed in setRegion, only when the region really changed (mArrival).
-    // A finish in START, REQUESTED or MOVING (a late first parcel update of the login) is not the arrival of that
-    // teleport: it leaves the flag for the real arrival (or for the end of a failed or cancelled teleport).
-    bool region_changed = false;
-    if (mArrival.onFinish(teleportPhase(mTeleportState), region_changed))
-    {
-        LLAttachmentsMgr::instance().onTeleportFinished(region_changed);
-    }
-    else
-    {
-        LL_INFOS("Outfit") << "OUTFIT teleport finish before the arrival (state " << teleportStateName(mTeleportState)
-                           << "), the real arrival arms" << LL_ENDL;
-    }
-    if (mTPNeedsNeabyChatSeparator)
-    {
-        // parcel is ready at this point
-        addTPNearbyChatSeparator();
-        mTPNeedsNeabyChatSeparator = false;
-    }
-    clearTeleportRequest();
-    mTeleportCanceled.reset();
-    if (mIsMaturityRatingChangingDuringTeleport)
-    {
-        // notify user that the maturity preference has been changed
-        std::string maturityRating = LLViewerRegion::accessToString(mMaturityRatingChange);
-        LLStringUtil::toLower(maturityRating);
-        LLSD args;
-        args["RATING"] = maturityRating;
-        LLNotificationsUtil::add("PreferredMaturityChanged", args);
-        mIsMaturityRatingChangingDuringTeleport = false;
-    }
-
-    if (mRegionp)
-    {
-        if (mRegionp->capabilitiesReceived())
-        {
-            LL_DEBUGS("Teleport") << "capabilities have been received for region handle "
-                                  << mRegionp->getHandle()
-                                  << " id " << mRegionp->getRegionID()
-                                  << ", calling onCapabilitiesReceivedAfterTeleport()"
-                                  << LL_ENDL;
-            onCapabilitiesReceivedAfterTeleport();
-        }
-        else
-        {
-            LL_DEBUGS("Teleport") << "Capabilities not yet received for region handle "
-                                  << mRegionp->getHandle()
-                                  << " id " << mRegionp->getRegionID()
-                                  << LL_ENDL;
-            mRegionp->setCapabilitiesReceivedCallback(boost::bind(&LLAgent::onCapabilitiesReceivedAfterTeleport));
-        }
-    }
-    LLPerfStats::tunables.autoTuneTimeout = true;
-}
-
-void LLAgent::handleTeleportFailed()
-{
-    LL_WARNS("Teleport") << "Agent handling teleport failure!" << LL_ENDL;
-    LLAttachmentsMgr::instance().onTeleportFailed();
-    if(LLVoiceClient::instanceExists())
-    {
-        LLVoiceClient::getInstance()->setHidden(false);
-    }
-
-    setTeleportState(LLAgent::TELEPORT_NONE);
-    // Unlock the UI if the progress bar has been shown.
-//     gViewerWindow->setShowProgress(false);
-//     gTeleportDisplay = false;
-
-    if (mTeleportRequest)
-    {
-        mTeleportRequest->setStatus(LLTeleportRequest::kFailed);
-    }
-    if (mIsMaturityRatingChangingDuringTeleport)
-    {
-        // notify user that the maturity preference has been changed
-        std::string maturityRating = LLViewerRegion::accessToString(mMaturityRatingChange);
-        LLStringUtil::toLower(maturityRating);
-        LLSD args;
-        args["RATING"] = maturityRating;
-        LLNotificationsUtil::add("PreferredMaturityChanged", args);
-        mIsMaturityRatingChangingDuringTeleport = false;
-    }
-
-    mTPNeedsNeabyChatSeparator = false;
-
-    LLPerfStats::tunables.autoTuneTimeout = true;
+    LLAgentUI::buildSLURL(*mTeleportSourceSLURL);
 }
 
 /*static*/
 void LLAgent::addTPNearbyChatSeparator()
 {
     LLViewerRegion* agent_region = gAgent.getRegion();
-    LLParcel* agent_parcel = LLViewerParcelMgr::getInstance()->getAgentParcel();
+    LLParcel* agent_parcel       = LLViewerParcelMgr::getInstance()->getAgentParcel();
     if (!agent_region || !agent_parcel)
     {
         return;
     }
 
-    // <FS:Ansariel> [FS communication UI]
-    //LLFloaterIMNearbyChat* nearby_chat = LLFloaterReg::getTypedInstance<LLFloaterIMNearbyChat>("nearby_chat");
     FSFloaterNearbyChat* nearby_chat = LLFloaterReg::findTypedInstance<FSFloaterNearbyChat>("fs_nearby_chat");
-    // </FS:Ansariel> [FS communication UI]
     if (nearby_chat)
     {
         std::string location_name;
-        LLAgentUI::ELocationFormat format = LLAgentUI::LOCATION_FORMAT_NO_MATURITY;
-
-        // Might be better to provide slurl to chat
+        const LLAgentUI::ELocationFormat format = LLAgentUI::LOCATION_FORMAT_NO_MATURITY;
         if (!LLAgentUI::buildLocationString(location_name, format))
         {
-            location_name = "Teleport to new region"; // Shouldn't happen
+            location_name = "Teleport to new region";
         }
 
         LLChat chat;
-        chat.mFromName = location_name;
-        chat.mMuted = false;
-        chat.mFromID = LLUUID::null;
+        chat.mFromName   = location_name;
+        chat.mMuted      = false;
+        chat.mFromID     = LLUUID::null;
         chat.mSourceType = CHAT_SOURCE_TELEPORT;
-        chat.mChatStyle = CHAT_STYLE_TELEPORT_SEP;
-        chat.mText = "";
+        chat.mChatStyle  = CHAT_STYLE_TELEPORT_SEP;
+        chat.mText       = "";
 
         LLSD args;
         args["do_not_log"] = true;
@@ -5152,562 +4722,54 @@ void LLAgent::onCapabilitiesReceivedAfterTeleport()
     check_merchant_status();
 }
 
-//void LLAgent::teleportRequest(
-//  const U64& region_handle,
-//  const LLVector3& pos_local,
-//  bool look_at_from_camera)
-// [RLVa:KB] - Checked: RLVa-2.0.0
 void LLAgent::teleportRequest(const U64& region_handle, const LLVector3& pos_local, const LLVector3& look_at)
-// [/RLVa:KB]
 {
-    LLViewerRegion* regionp = getRegion();
-    if (regionp && teleportCore(region_handle == regionp->getHandle()))
-    {
-        LL_INFOS("Teleport") << "Sending TeleportLocationRequest: '" << region_handle << "':"
-                             << pos_local << LL_ENDL;
-        LLMessageSystem* msg = gMessageSystem;
-        msg->newMessage("TeleportLocationRequest");
-        msg->nextBlockFast(_PREHASH_AgentData);
-        msg->addUUIDFast(_PREHASH_AgentID, getID());
-        msg->addUUIDFast(_PREHASH_SessionID, getSessionID());
-        msg->nextBlockFast(_PREHASH_Info);
-        msg->addU64("RegionHandle", region_handle);
-        msg->addVector3("Position", pos_local);
-//      LLVector3 look_at(0,1,0);
-//      if (look_at_from_camera)
-//      {
-//          look_at = LLViewerCamera::getInstance()->getAtAxis();
-//      }
-        msg->addVector3("LookAt", look_at);
-        sendReliableMessage();
-    }
+    LLTeleportController::instance().requestDirectRegionLocation(region_handle, pos_local, look_at);
 }
 
-// Landmark ID = LLUUID::null means teleport home
 void LLAgent::teleportViaLandmark(const LLUUID& landmark_asset_id)
 {
-    // <FS:Ansariel> FIRE-21576: Prevent TPing home while still logging in if RLVa is enabled
-    if (RlvActions::isRlvEnabled() && LLStartUp::getStartupState() < STATE_STARTED)
-    {
-        return;
-    }
-    // </FS:Ansariel>
-
-// [RLVa:KB] - Checked: 2010-08-22 (RLVa-1.2.1a) | Modified: RLVa-1.2.1a
-    // NOTE: we'll allow teleporting home unless both @tplm=n *and* @tploc=n restricted
-    if ( (rlv_handler_t::isEnabled()) &&
-         ( ( (landmark_asset_id.notNull()) ? gRlvHandler.hasBehaviour(RLV_BHVR_TPLM)
-                                           : gRlvHandler.hasBehaviour(RLV_BHVR_TPLM) && gRlvHandler.hasBehaviour(RLV_BHVR_TPLOC) ) ||
-           ((gRlvHandler.hasBehaviour(RLV_BHVR_UNSIT)) && (isAgentAvatarValid()) && (gAgentAvatarp->isSitting())) ))
-    {
-        RlvUtil::notifyBlocked(RlvStringKeys::Blocked::Teleport);
-        return;
-    }
-// [/RLVa:KB]
-
-    if (landmark_asset_id.isNull())
-    {
-        gAgentCamera.resetView();
-        // <FS:Ansariel> FIRE-7273: Typing does not stop after using Cmd Line tph
-        // This might mean a local TP, so pro-actively stop typing
-        gAgent.stopTyping();
-        // </FS:Ansariel>
-    }
-    mTeleportRequest = LLTeleportRequestPtr(new LLTeleportRequestViaLandmark(landmark_asset_id));
-    startTeleportRequest();
-}
-
-void LLAgent::doTeleportViaLandmark(const LLUUID& landmark_asset_id)
-{
-    LLViewerRegion* regionp = getRegion();
-    if (!regionp)
-    {
-        LL_WARNS("Teleport") << "called when agent region is null" << LL_ENDL;
-        return;
-    }
-
-    bool is_local(false);
-    if (LLLandmark* landmark = gLandmarkList.getAsset(landmark_asset_id, NULL))
-    {
-        LLVector3d pos_global;
-        landmark->getGlobalPos(pos_global);
-        is_local = (regionp->getHandle() == to_region_handle_global((F32)pos_global.mdV[VX], (F32)pos_global.mdV[VY]));
-    }
-
-    if(regionp && teleportCore(is_local))
-    {
-        LL_INFOS("Teleport") << "Sending TeleportLandmarkRequest. Current region handle " << regionp->getHandle()
-                             << " region id " << regionp->getRegionID()
-                             << " requested landmark id " << landmark_asset_id
-                             << LL_ENDL;
-
-        LLMessageSystem* msg = gMessageSystem;
-        msg->newMessageFast(_PREHASH_TeleportLandmarkRequest);
-        msg->nextBlockFast(_PREHASH_Info);
-        msg->addUUIDFast(_PREHASH_AgentID, getID());
-        msg->addUUIDFast(_PREHASH_SessionID, getSessionID());
-        msg->addUUIDFast(_PREHASH_LandmarkID, landmark_asset_id);
-        sendReliableMessage();
-    }
+    LLTeleportController::instance().requestViaLandmark(landmark_asset_id);
 }
 
 void LLAgent::teleportViaLure(const LLUUID& lure_id, bool godlike)
 {
-    mTeleportRequest = LLTeleportRequestPtr(new LLTeleportRequestViaLure(lure_id, godlike));
-    startTeleportRequest();
+    LLTeleportController::instance().requestViaLure(lure_id, godlike);
 }
 
-void LLAgent::doTeleportViaLure(const LLUUID& lure_id, bool godlike)
-{
-    LLViewerRegion* regionp = getRegion();
-    if(regionp && teleportCore())
-    {
-        U32 teleport_flags = 0x0;
-        if (godlike)
-        {
-            teleport_flags |= TELEPORT_FLAGS_VIA_GODLIKE_LURE;
-            teleport_flags |= TELEPORT_FLAGS_DISABLE_CANCEL;
-        }
-        else
-        {
-            teleport_flags |= TELEPORT_FLAGS_VIA_LURE;
-        }
-
-        LL_INFOS("Teleport") << "Sending TeleportLureRequest."
-                             << " Current region handle " << regionp->getHandle()
-                             << " region id " << regionp->getRegionID()
-                             << " lure id " << lure_id
-                             << LL_ENDL;
-        // send the message
-        LLMessageSystem* msg = gMessageSystem;
-        msg->newMessageFast(_PREHASH_TeleportLureRequest);
-        msg->nextBlockFast(_PREHASH_Info);
-        msg->addUUIDFast(_PREHASH_AgentID, getID());
-        msg->addUUIDFast(_PREHASH_SessionID, getSessionID());
-        msg->addUUIDFast(_PREHASH_LureID, lure_id);
-        // teleport_flags is a legacy field, now derived sim-side:
-        msg->addU32("TeleportFlags", teleport_flags);
-        sendReliableMessage();
-    }
-}
-
-// James Cook, July 28, 2005
 void LLAgent::teleportCancel()
 {
-    if (!hasPendingTeleportRequest())
-    {
-        LLViewerRegion* regionp = getRegion();
-        if(regionp)
-        {
-            LL_INFOS("Teleport") << "Sending TeleportCancel" << LL_ENDL;
-
-            // send the message
-            LLMessageSystem* msg = gMessageSystem;
-            msg->newMessage("TeleportCancel");
-            msg->nextBlockFast(_PREHASH_Info);
-            msg->addUUIDFast(_PREHASH_AgentID, getID());
-            msg->addUUIDFast(_PREHASH_SessionID, getSessionID());
-            sendReliableMessage();
-        }
-        mTeleportCanceled = mTeleportRequest;
-    }
-    clearTeleportRequest();
-    gAgent.setTeleportState( LLAgent::TELEPORT_NONE );
-}
-
-// A teleport ended (setTeleportState moved to NONE from another state, by failure, cancel, timeout or the end of the
-// arrival): a first parcel update that was skipped while it was in flight (see handleTeleportFinished) is not
-// replayed, so the outfit check is armed here.  The state is NONE now.
-void LLAgent::armSkippedArrival()
-{
-    if (mArrival.onTeleportEnd(teleportPhase(mTeleportState)))
-    {
-        LL_INFOS("Outfit") << "OUTFIT teleport ended before the arrival, arming for the region change" << LL_ENDL;
-        LLAttachmentsMgr::instance().onTeleportFinished(true);
-    }
-}
-
-void LLAgent::restoreCanceledTeleportRequest()
-{
-    if (mTeleportCanceled != NULL)
-    {
-        LL_INFOS() << "Restoring canceled teleport request, setting state to TELEPORT_REQUESTED" << LL_ENDL;
-        gAgent.setTeleportState( LLAgent::TELEPORT_REQUESTED );
-        mTeleportRequest = mTeleportCanceled;
-        mTeleportCanceled.reset();
-        gTeleportDisplay = true;
-        gTeleportDisplayTimer.reset();
-    }
+    LLTeleportController::instance().cancel();
 }
 
 void LLAgent::teleportViaLocation(const LLVector3d& pos_global)
 {
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    if ( (RlvActions::isRlvEnabled()) && (!RlvUtil::isForceTp()) )
-    {
-        if (LLStartUp::getStartupState() < STATE_STARTED)
-        {
-            return;
-        }
-
-        if ( (RlvActions::isLocalTp(pos_global)) ? !RlvActions::canTeleportToLocal(pos_global) : !RlvActions::canTeleportToLocation() )
-        {
-            RlvUtil::notifyBlocked(RlvStringKeys::Blocked::Teleport);
-            return;
-        }
-
-        if ( (gRlvHandler.getCurrentCommand()) && (RLV_BHVR_TPTO == gRlvHandler.getCurrentCommand()->getBehaviourType()) )
-        {
-            gRlvHandler.setCanCancelTp(false);
-        }
-    }
-// [/RLVa:KB]
-
-    mTeleportRequest = LLTeleportRequestPtr(new LLTeleportRequestViaLocation(pos_global));
-    startTeleportRequest();
+    LLTeleportController::instance().requestViaLocation(pos_global);
 }
 
-void LLAgent::doTeleportViaLocation(const LLVector3d& pos_global)
-{
-    LLViewerRegion* regionp = getRegion();
-
-    if (!regionp)
-    {
-        return;
-    }
-    // <FS:Beq> FIRE-30534 Var Region tp / map locaton fixes
-//  U64 handle = to_region_handle(pos_global);
-//  bool isLocal = (regionp->getHandle() == to_region_handle_global((F32)pos_global.mdV[VX], (F32)pos_global.mdV[VY]));
-//  LLSimInfo* info = LLWorldMap::getInstance()->simInfoFromHandle(handle);
-//  if(regionp && info)
-//  {
-//      LLVector3d region_origin = info->getGlobalOrigin();
-//      LLVector3 pos_local(
-//          (F32)(pos_global.mdV[VX] - region_origin.mdV[VX]),
-//          (F32)(pos_global.mdV[VY] - region_origin.mdV[VY]),
-//          (F32)(pos_global.mdV[VZ]));
-// // <FS:CR> Aurora-sim var region teleports
-//      //teleportRequest(handle, pos_local);
-//      teleportRequest(info->getHandle(), pos_local);
-// // </FS:CR>
-//  }
-//  else if(regionp && teleportCore(isLocal))
-//  {
-//      // send the message
-//      LLMessageSystem* msg = gMessageSystem;
-//      msg->newMessageFast(_PREHASH_TeleportLocationRequest);
-//      msg->nextBlockFast(_PREHASH_AgentData);
-//      msg->addUUIDFast(_PREHASH_AgentID, getID());
-//      msg->addUUIDFast(_PREHASH_SessionID, getSessionID());
-
-//      msg->nextBlockFast(_PREHASH_Info);
-//      // <FS:Ansariel> FIRE-17262: Wrong local teleports on a large opensim region (apparently need to divide by grid unit size)
-//      F32 width = REGION_WIDTH_METERS;// regionp->getWidth();
-//      LLVector3 pos(fmod((F32)pos_global.mdV[VX], width),
-//                    fmod((F32)pos_global.mdV[VY], width),
-//                    (F32)pos_global.mdV[VZ]);
-//      F32 region_x = (F32)(pos_global.mdV[VX]);
-//      F32 region_y = (F32)(pos_global.mdV[VY]);
-//      U64 region_handle = to_region_handle_global(region_x, region_y);
-//      msg->addU64Fast(_PREHASH_RegionHandle, region_handle);
-//      msg->addVector3Fast(_PREHASH_Position, pos);
-//      pos.mV[VX] += 1;
-//      msg->addVector3Fast(_PREHASH_LookAt, pos);
-
-//      LL_WARNS("Teleport") << "Sending deprecated(?) TeleportLocationRequest."
-//                           << " pos_global " << pos_global
-//                           << " region_x " << region_x
-//                           << " region_y " << region_y
-//                           << " region_handle " << region_handle
-//                           << LL_ENDL;
-
-//      sendReliableMessage();
-    auto region_origin { regionp->getOriginGlobal() };
-    LLVector3 pos_local{};
-    U64 handle { to_region_handle(pos_global, region_origin, regionp->getWidth()) };
-    bool is_local { regionp->getHandle() == handle };
-    if(is_local)
-    {
-        pos_local.set(
-            (F32)(pos_global.mdV[VX] - region_origin.mdV[VX]),
-            (F32)(pos_global.mdV[VY] - region_origin.mdV[VY]),
-            (F32)(pos_global.mdV[VZ]));
-        LL_INFOS("Teleport") << "Local in-region TP:"
-                             << " pos_global " << pos_global
-                             << " region " << region_origin
-                             << " local " << pos_local
-                             << " region_handle " << handle
-                             << LL_ENDL;
-    }
-    else
-    {
-        // determine non-local region location as best we can using global coords
-        // In SL we have uniform region size. This is normal.
-        // In opensim the handle will resolve to a 256m quantised world tile which the server maps back to a region
-        // it "should" also compensate for the local coords. Handle has been "correctly" determined already so we use global % 256
-        static const F32 width = REGION_WIDTH_METERS;// Note: reverted back to previous hardcode 256 for non-local. Whilst this appears incorrect server side logic expects %256 and will overshoot otherwise.
-        pos_local.set( fmod((F32)pos_global.mdV[VX], width),
-                       fmod((F32)pos_global.mdV[VY], width),
-                       (F32)pos_global.mdV[VZ] );
-        LL_INFOS("Teleport") << "Non-local TP:"
-                             << " pos_global " << pos_global
-                             << " region " << region_origin
-                             << " local " << pos_local
-                             << " region_handle " << handle
-                             << LL_ENDL;
-    }
-
-    if(teleportCore(is_local)) // Rather a pointless if as teleportCore currently always returns true
-    {
-        // send the message
-        LLMessageSystem* msg = gMessageSystem;
-        msg->newMessageFast(_PREHASH_TeleportLocationRequest);
-        msg->nextBlockFast(_PREHASH_AgentData);
-        msg->addUUIDFast(_PREHASH_AgentID, getID());
-        msg->addUUIDFast(_PREHASH_SessionID, getSessionID());
-
-        msg->nextBlockFast(_PREHASH_Info);
-        msg->addU64Fast(_PREHASH_RegionHandle, handle);
-        msg->addVector3Fast(_PREHASH_Position, pos_local);
-        pos_local.mV[VX] += 1;
-        msg->addVector3Fast(_PREHASH_LookAt, pos_local);
-
-        sendReliableMessage();
-        LL_INFOS("Teleport") << "Sending deprecated TeleportLocationRequest."
-                             << " pos_global " << pos_global
-                             << " region coord (" << (pos_global.mdV[VX] - pos_local.mV[VX])
-                             << "," << (pos_global.mdV[VY] - pos_local.mV[VY])
-                             << " pos_local " << pos_local
-                             << ") region_handle " << handle
-                             << LL_ENDL;
-    // </FS:Beq>
-    }
-// <FS:TT> Client LSL Bridge
-    if (FSLSLBridge::instance().canUseBridge() && is_local)
-    {
-        teleportBridgeGlobal(pos_global);
-    }
-// </FS:TT>
-}
-
-// Teleport to global position, but keep facing in the same direction
-// [RLVa:KB] - Checked: RLVa-2.0.0
 void LLAgent::teleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at)
 {
-    if ( (RlvActions::isRlvEnabled()) && (!RlvUtil::isForceTp()) )
-    {
-        if (LLStartUp::getStartupState() < STATE_STARTED)
-        {
-            return;
-        }
-
-        if ( (RlvActions::isLocalTp(pos_global)) ? !RlvActions::canTeleportToLocal(pos_global) : !RlvActions::canTeleportToLocation() )
-        {
-            RlvUtil::notifyBlocked(RlvStringKeys::Blocked::Teleport);
-            return;
-        }
-
-        if ( (gRlvHandler.getCurrentCommand()) && (RLV_BHVR_TPTO == gRlvHandler.getCurrentCommand()->getBehaviourType()) )
-        {
-            gRlvHandler.setCanCancelTp(false);
-        }
-    }
-
-    mTeleportRequest = LLTeleportRequestPtr(new LLTeleportRequestViaLocationLookAt(pos_global, (look_at.isExactlyZero()) ? LLViewerCamera::getInstance()->getAtAxis() : look_at));
-    startTeleportRequest();
+    LLTeleportController::instance().requestViaLocationLookAt(pos_global, look_at);
 }
-// [/RLVa:KB]
-//void LLAgent::teleportViaLocationLookAt(const LLVector3d& pos_global)
-//{
-//  mTeleportRequest = LLTeleportRequestPtr(new LLTeleportRequestViaLocationLookAt(pos_global));
-//  startTeleportRequest();
-//}
 
-// [RLVa:KB] - Checked: RLVa-2.0.0
-// <FS:Beq> FIRE-30534 VarRegion TP fixes
-// void LLAgent::doTeleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at)
-// {
-//  mbTeleportKeepsLookAt = look_at.isExactlyZero();
-
-//  if(!gAgentCamera.isfollowCamLocked())
-//  {
-//      gAgentCamera.setFocusOnAvatar(false, ANIMATE);  // detach camera form avatar, so it keeps direction
-//  }
-
-//  U64 region_handle = to_region_handle(pos_global);
-// // <FS:CR> Aurora-sim var region teleports
-//  LLSimInfo* simInfo = LLWorldMap::instance().simInfoFromHandle(region_handle);
-//  if (simInfo)
-//  {
-//      region_handle = simInfo->getHandle();
-//  }
-// // </FS:CR>
-//  LLVector3 pos_local = (LLVector3)(pos_global - from_region_handle(region_handle));
-//  teleportRequest(region_handle, pos_local, look_at);
-
-// // <FS:TT> Client LSL Bridge
-//  if (FSLSLBridge::instance().canUseBridge())
-//  {
-//      if (region_handle == to_region_handle(getPositionGlobal()))
-//      {
-//          teleportBridgeLocal(pos_local);
-//      }
-//  }
-// // </FS:TT>
-// }
-void LLAgent::doTeleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at)
+bool LLAgent::getTeleportKeepsLookAt() const
 {
-    mbTeleportKeepsLookAt = look_at.isExactlyZero();
-
-    if(!gAgentCamera.isfollowCamLocked())
-    {
-        gAgentCamera.setFocusOnAvatar(false, ANIMATE);  // detach camera form avatar, so it keeps direction
-    }
-
-    U64 region_handle{};
-    auto regionp = getRegion();
-    if(regionp)
-    {
-        region_handle = to_region_handle(pos_global, regionp->getOriginGlobal(), regionp->getWidth());
-    }
-    else
-    {
-        region_handle = to_region_handle(pos_global);
-    }
-// Beq Note: if region_handle was obtained to the nearest 256m tile map lookup might give us a better result.
-
-    LLVector3 pos_within_target_region = (LLVector3)(pos_global - from_region_handle(region_handle));
-    teleportRequest(region_handle, pos_within_target_region, look_at);
-
-// <FS:TT> Client LSL Bridge
-    if ( FSLSLBridge::instance().canUseBridge() )
-    {
-        // refresh regionp
-        regionp = getRegion();
-        if( regionp && ( region_handle == regionp->getHandle() ) )
-        {
-            teleportBridgeLocal(pos_within_target_region);
-        }
-    }
-// </FS:TT>
+    return LLTeleportController::instance().keepsCameraLookAt();
 }
-// </FS:Beq>
+
 LLAgent::ETeleportState LLAgent::getTeleportState() const
 {
-    return (mTeleportRequest && (mTeleportRequest->getStatus() == LLTeleportRequest::kFailed)) ?
-        TELEPORT_NONE : mTeleportState;
-}
-// [/RLVa:KB]
-//void LLAgent::doTeleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at)
-//{
-//  mbTeleportKeepsLookAt = true;
-//
-//  if(!gAgentCamera.isfollowCamLocked())
-//  {
-//      gAgentCamera.setFocusOnAvatar(false, ANIMATE);  // detach camera form avatar, so it keeps direction
-//  }
-//
-//  U64 region_handle = to_region_handle(pos_global);
-//  LLVector3 pos_local = (LLVector3)(pos_global - from_region_handle(region_handle));
-//  teleportRequest(region_handle, pos_local, look_at);
-//  teleportRequest(region_handle, pos_local, getTeleportKeepsLookAt());
-//}
-
-// static
-LLOutfitCheck::TpPhase LLAgent::teleportPhase(ETeleportState state)
-{
-    switch (state)
-    {
-        case TELEPORT_NONE:
-        case TELEPORT_PENDING:
-            return LLOutfitCheck::TpPhase::Idle;
-        case TELEPORT_START:
-            return LLOutfitCheck::TpPhase::Start;
-        case TELEPORT_REQUESTED:
-            return LLOutfitCheck::TpPhase::Requested;
-        case TELEPORT_MOVING:
-            return LLOutfitCheck::TpPhase::Moving;
-        default:
-            return LLOutfitCheck::TpPhase::Other;
-    }
+    return LLTeleportController::instance().legacyTeleportState();
 }
 
 bool LLAgent::hasHeldTeleport()
 {
-    return mTeleportState == TELEPORT_PENDING && hasPendingTeleportRequest();
+    return LLTeleportController::instance().hasHeldTeleport();
 }
 
 void LLAgent::resumeHeldTeleport()
 {
-    // Wait for the maturity sync (its callback starts the request): no repeat of the start every frame
-    if (!isMaturityPreferenceSyncedWithServer())
-    {
-        return;
-    }
-    startTeleportRequest();
-}
-
-void LLAgent::setTeleportState(ETeleportState state)
-{
-    if (mTeleportRequest && (state != TELEPORT_NONE) && (mTeleportRequest->getStatus() == LLTeleportRequest::kFailed))
-    {   // A late message has come in regarding a failed teleport.
-        // We have already decided that it failed so should not reinitiate the teleport sequence in the viewer.
-        LL_WARNS("Teleport") << "Attempt to set teleport state to " << state <<
-            " for previously failed teleport.  Ignore!" << LL_ENDL;
-        return;
-    }
-    LL_DEBUGS("Teleport") << "Setting teleport state to "
-                          << LLAgent::teleportStateName(state) << "(" << state << ")"
-                          << " Previous state: "
-                          << teleportStateName(mTeleportState) << "(" << mTeleportState << ")"
-                          << LL_ENDL;
-    if (LLOutfitCheck::stampsTeleportStart(teleportPhase(mTeleportState), teleportPhase(state)))
-    {
-        mTeleportStartTime = LLTimer::getTotalSeconds();
-    }
-    const ETeleportState previous_state = mTeleportState;
-    mTeleportState = state;
-    // <FS:PP> Speed optimisation
-    // if (mTeleportState > TELEPORT_NONE && gSavedSettings.getBOOL("FreezeTime"))
-    static LLCachedControl<bool> freeze_time(gSavedSettings, "FreezeTime");
-    if (mTeleportState > TELEPORT_NONE && freeze_time())
-    // </FS:PP>
-    {
-        LLFloaterReg::hideInstance("snapshot");
-    }
-
-    switch (mTeleportState)
-    {
-        case TELEPORT_NONE:
-            mbTeleportKeepsLookAt = false;
-            if (previous_state != TELEPORT_NONE)    // NONE to NONE (login, region crossing) is no end of a teleport
-            {
-                armSkippedArrival();
-            }
-            // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP; always reset region crossing state after a finished TP
-            if (isAgentAvatarValid())
-            {
-                gAgentAvatarp->setIsCrossingRegion(false);
-            }
-            // </FS:Ansariel>
-            break;
-
-        case TELEPORT_MOVING:
-        // We're outa here. Save "back" slurl.
-        LLAgentUI::buildSLURL(*mTeleportSourceSLURL);
-            break;
-
-        case TELEPORT_ARRIVING:
-        // First two position updates after a teleport tend to be weird
-        //LLViewerStats::getInstance()->mAgentPositionSnaps.mCountOfNextUpdatesToIgnore = 2;
-
-        // Let the interested parties know we've teleported.
-        LLViewerParcelMgr::getInstance()->onTeleportFinished(false, getPositionGlobal());
-            break;
-
-        default:
-            break;
-    }
+    LLTeleportController::instance().resumeHeldTeleport();
 }
 
 // <FS:Ansariel> FIRE-12148: Pose stand breaks XPOSE animations
@@ -6250,246 +5312,6 @@ LLAgentQueryManager::~LLAgentQueryManager()
 {
 }
 // </FS:Ansariel> [Legacy Bake]
-
-//-----------------------------------------------------------------------------
-// LLTeleportRequest
-//-----------------------------------------------------------------------------
-
-LLTeleportRequest::LLTeleportRequest()
-    : mStatus(kPending)
-{
-}
-
-LLTeleportRequest::~LLTeleportRequest()
-{
-}
-
-bool LLTeleportRequest::canRestartTeleport()
-{
-    return false;
-}
-
-void LLTeleportRequest::restartTeleport()
-{
-    llassert(0);
-}
-
-// TODO this enum -> name idiom should be in a common class rather than repeated various places.
-const std::string& LLTeleportRequest::statusName(EStatus status)
-{
-    static std::string invalid_status_str("INVALID");
-    auto iter = LLTeleportRequest::sTeleportStatusName.find(status);
-    if (iter != LLTeleportRequest::sTeleportStatusName.end())
-    {
-        return iter->second;
-    }
-    else
-    {
-        return invalid_status_str;
-    }
-}
-
-std::ostream& operator<<(std::ostream& os, const LLTeleportRequest& req)
-{
-    req.toOstream(os);
-    return os;
-}
-
-void LLTeleportRequest::toOstream(std::ostream& os) const
-{
-    os << "status " << statusName(mStatus) << "(" << mStatus << ")";
-}
-
-//-----------------------------------------------------------------------------
-// LLTeleportRequestViaLandmark
-//-----------------------------------------------------------------------------
-LLTeleportRequestViaLandmark::LLTeleportRequestViaLandmark(const LLUUID &pLandmarkId, bool log)
-    : LLTeleportRequest()
-    , mLandmarkId(pLandmarkId)
-    , mLogOnDestruction(true)
-{
-    if (log)
-    {
-        // Workaround to not log twice for LLTeleportRequestViaLure, besides this wouldn't have logged fully.
-        LL_INFOS("Teleport") << "LLTeleportRequestViaLandmark created, " << *this << LL_ENDL;
-    }
-}
-
-LLTeleportRequestViaLandmark::~LLTeleportRequestViaLandmark()
-{
-    if (mLogOnDestruction)
-    {
-        // Workaround to not crash on toOstream for derived classes and to not log twice.
-        LL_INFOS("Teleport") << "~LLTeleportRequestViaLandmark, " << *this << LL_ENDL;
-    }
-}
-
-void LLTeleportRequestViaLandmark::toOstream(std::ostream& os) const
-{
-    os << "landmark " << mLandmarkId << " ";
-    LLTeleportRequest::toOstream(os);
-}
-
-bool LLTeleportRequestViaLandmark::canRestartTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLandmark::canRestartTeleport? -> true, " << *this << LL_ENDL;
-    return true;
-}
-
-void LLTeleportRequestViaLandmark::startTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLandmark::startTeleport, " << *this << LL_ENDL;
-    gAgent.doTeleportViaLandmark(getLandmarkId());
-}
-
-void LLTeleportRequestViaLandmark::restartTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLandmark::restartTeleport, " << *this << LL_ENDL;
-    gAgent.doTeleportViaLandmark(getLandmarkId());
-}
-//-----------------------------------------------------------------------------
-// LLTeleportRequestViaLure
-//-----------------------------------------------------------------------------
-
-LLTeleportRequestViaLure::LLTeleportRequestViaLure(const LLUUID& pLureId, bool pIsLureGodLike)
-    : LLTeleportRequestViaLandmark(pLureId, false),
-    mIsLureGodLike(pIsLureGodLike)
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLure created: " << *this << LL_ENDL;
-}
-
-LLTeleportRequestViaLure::~LLTeleportRequestViaLure()
-{
-    if (mLogOnDestruction)
-    {
-        LL_INFOS("Teleport") << "~LLTeleportRequestViaLure: " << *this << LL_ENDL;
-        mLogOnDestruction = false;
-    }
-}
-
-void LLTeleportRequestViaLure::toOstream(std::ostream& os) const
-{
-    os << "mIsLureGodLike " << (S32) mIsLureGodLike << " ";
-    LLTeleportRequestViaLandmark::toOstream(os);
-}
-
-bool LLTeleportRequestViaLure::canRestartTeleport()
-{
-    // stinson 05/17/2012 : cannot restart a teleport via lure because of server-side restrictions
-    // The current scenario is as follows:
-    //    1. User A initializes a request for User B to teleport via lure
-    //    2. User B accepts the teleport via lure request
-    //    3. The server sees the init request from User A and the accept request from User B and matches them up
-    //    4. The server then removes the paired requests up from the "queue"
-    //    5. The server then fails User B's teleport for reason of maturity level (for example)
-    //    6. User B's viewer prompts user to increase their maturity level profile value.
-    //    7. User B confirms and accepts increase in maturity level
-    //    8. User B's viewer then attempts to teleport via lure again
-    //    9. This request will time-out on the viewer-side because User A's initial request has been removed from the "queue" in step 4
-
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLure::canRestartTeleport? -> false" << LL_ENDL;
-    return false;
-}
-
-void LLTeleportRequestViaLure::startTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLure::startTeleport" << LL_ENDL;
-    gAgent.doTeleportViaLure(getLandmarkId(), isLureGodLike());
-}
-
-//-----------------------------------------------------------------------------
-// LLTeleportRequestViaLocation
-//-----------------------------------------------------------------------------
-
-LLTeleportRequestViaLocation::LLTeleportRequestViaLocation(const LLVector3d &pPosGlobal)
-    : LLTeleportRequest(),
-    mPosGlobal(pPosGlobal)
-{
-}
-
-LLTeleportRequestViaLocation::~LLTeleportRequestViaLocation()
-{
-}
-
-void LLTeleportRequestViaLocation::toOstream(std::ostream& os) const
-{
-    os << "mPosGlobal " << mPosGlobal << " ";
-    LLTeleportRequest::toOstream(os);
-}
-
-bool LLTeleportRequestViaLocation::isWithinRegion(const LLViewerRegion* regionp) const
-{
-    return regionp && LLWorld::getInstance()->getRegionFromPosGlobal(mPosGlobal) == regionp;
-}
-
-bool LLTeleportRequestViaLocation::canRestartTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocation::canRestartTeleport -> true" << LL_ENDL;
-    return true;
-}
-
-void LLTeleportRequestViaLocation::startTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocation::startTeleport" << LL_ENDL;
-    gAgent.doTeleportViaLocation(getPosGlobal());
-}
-
-void LLTeleportRequestViaLocation::restartTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocation::restartTeleport" << LL_ENDL;
-    gAgent.doTeleportViaLocation(getPosGlobal());
-}
-
-//-----------------------------------------------------------------------------
-// LLTeleportRequestViaLocationLookAt
-//-----------------------------------------------------------------------------
-
-// [RLVa:KB] - Checked: RLVa-2.0.0
-LLTeleportRequestViaLocationLookAt::LLTeleportRequestViaLocationLookAt(const LLVector3d &pPosGlobal, const LLVector3& look_at)
-    : LLTeleportRequestViaLocation(pPosGlobal), mLookAt(look_at)
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocationLookAt created" << LL_ENDL;
-}
-// [/RLVa:KB]
-
-//LLTeleportRequestViaLocationLookAt::LLTeleportRequestViaLocationLookAt(const LLVector3d &pPosGlobal)
-//  : LLTeleportRequestViaLocation(pPosGlobal)
-//{
-//}
-
-LLTeleportRequestViaLocationLookAt::~LLTeleportRequestViaLocationLookAt()
-{
-}
-
-void LLTeleportRequestViaLocationLookAt::toOstream(std::ostream& os) const
-{
-    LLTeleportRequestViaLocation::toOstream(os);
-}
-
-bool LLTeleportRequestViaLocationLookAt::canRestartTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocationLookAt::canRestartTeleport -> true" << LL_ENDL;
-    return true;
-}
-
-void LLTeleportRequestViaLocationLookAt::startTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocationLookAt::startTeleport" << LL_ENDL;
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    gAgent.doTeleportViaLocationLookAt(getPosGlobal(), getLookAt());
-// [/RLVa:KB]
-//    gAgent.doTeleportViaLocationLookAt(getPosGlobal());
-}
-
-void LLTeleportRequestViaLocationLookAt::restartTeleport()
-{
-    LL_INFOS("Teleport") << "LLTeleportRequestViaLocationLookAt::restartTeleport" << LL_ENDL;
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    gAgent.doTeleportViaLocationLookAt(getPosGlobal(), getLookAt());
-// [/RLVa:KB]
-//    gAgent.doTeleportViaLocationLookAt(getPosGlobal());
-}
-
 
 // <FS:Ansariel> [Legacy Bake]
 //-----------------------------------------------------------------------------
