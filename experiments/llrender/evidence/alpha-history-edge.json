@@ -1,0 +1,72 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "driver": "4.6.0 NVIDIA 621.47",
+  "shaders": {
+    "alphaStochasticResolveF.glsl": "2af5cbae898776ac040f204f449a03a37d56ec983134fb0fe56453726102e292",
+    "stochasticResolveUtilF.glsl": "0876fd93f01b8cae27325f214b2ac4229ef653b9e53bf9cce2374125b0c304e2"
+  },
+  "scope": "One resolve with controlled inputs. Near and far z=.9375 and .9384765625. Only masked-out neighbour depths differ. Slide in pixels at the near layer. Red is uncorrected history before smoothing and composite.",
+  "results": {
+    "wall_0": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.4560546875,
+      "interior_red": 0.4560546875
+    },
+    "wall_0.25": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.48388671875,
+      "interior_red": 0.4560546875
+    },
+    "wall_0.5": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.480712890625,
+      "interior_red": 0.4560546875
+    },
+    "wall_0.75": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.46533203125,
+      "interior_red": 0.4560546875
+    },
+    "wall_1": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.4560546875,
+      "interior_red": 0.4560546875
+    },
+    "sky_0": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.4560546875,
+      "interior_red": 0.4560546875
+    },
+    "sky_0.25": {
+      "edge_left_out": 0.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.48388671875,
+      "interior_red": 0.4560546875
+    },
+    "sky_0.5": {
+      "edge_left_out": 0.5,
+      "interior_left_out": 0.0,
+      "edge_red": 0.490234375,
+      "interior_red": 0.4560546875
+    },
+    "sky_0.75": {
+      "edge_left_out": 1.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.5,
+      "interior_red": 0.4560546875
+    },
+    "sky_1": {
+      "edge_left_out": 1.0,
+      "interior_left_out": 0.0,
+      "edge_red": 0.5,
+      "interior_red": 0.4560546875
+    }
+  }
+}

@@ -1,0 +1,405 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "lanes": [
+    8,
+    7,
+    3,
+    1
+  ],
+  "scope": "Each lane count applies each nonnegative RG16F red value from zero through one to that many of eight samples. Other samples transmit zero. Current colour feeds temporal history with zero grain. Near opaque means FP32 alpha at least 0.99. No glow pass, tone mapping, reprojection or in-world inference.",
+  "comparison": "Stored aux.g versus FP32 recomputed total alpha. Identical source RGB. Linear RGBA16F scene, additive RGB ONE and ONE_MINUS_SRC_ALPHA, alpha ZERO and ONE_MINUS_SRC_ALPHA.",
+  "controls": "RGBA32F scene tests sensitivity at sky 64. The separate transmission control keeps RGBA16F but outputs mean transmission as source alpha and uses SRC_ALPHA for both destination factors. Red errors are relative to exact black over the synthetic sky.",
+  "shader_sha256": {
+    "alphaStochasticCurrentF.glsl": "2be9abfa96f62f5ee8cd9d0233a29457b4967eaa959abb03ed1c7cb4ef88f98d",
+    "alphaStochasticCompositeF.glsl": "8558b820876e7ecb274cdc133812cb09a4f2aa896b2e9014fc9e4a60d57e5580",
+    "stochasticResolveUtilF.glsl": "0876fd93f01b8cae27325f214b2ac4229ef653b9e53bf9cce2374125b0c304e2"
+  },
+  "pixels": 61444,
+  "source_alpha_different": 58436,
+  "source_alpha_max_abs": 0.0004882216453552246,
+  "source_alpha_rounds_down": 58436,
+  "source_alpha_rounds_up": 0,
+  "rgba32f_control_sky64_rgb_changed": 58436,
+  "uniform_samples_sky64": [
+    {
+      "transmission": 0.0,
+      "ideal_red": 0.0,
+      "stored_red": 0.0,
+      "recomputed_red": 0.0,
+      "transmission_control_red": 0.0
+    },
+    {
+      "transmission": 5.960464477539063e-08,
+      "ideal_red": 3.814697265625e-06,
+      "stored_red": 0.03125,
+      "recomputed_red": 0.03125,
+      "transmission_control_red": 3.814697265625e-06
+    },
+    {
+      "transmission": 6.103515625e-05,
+      "ideal_red": 0.00390625,
+      "stored_red": 0.03125,
+      "recomputed_red": 0.03125,
+      "transmission_control_red": 0.00390625
+    },
+    {
+      "transmission": 0.0001220703125,
+      "ideal_red": 0.0078125,
+      "stored_red": 0.03125,
+      "recomputed_red": 0.03125,
+      "transmission_control_red": 0.0078125
+    },
+    {
+      "transmission": 0.000244140625,
+      "ideal_red": 0.015625,
+      "stored_red": 0.03125,
+      "recomputed_red": 0.03125,
+      "transmission_control_red": 0.015625
+    },
+    {
+      "transmission": 0.00048828125,
+      "ideal_red": 0.03125,
+      "stored_red": 0.03125,
+      "recomputed_red": 0.03125,
+      "transmission_control_red": 0.03125
+    },
+    {
+      "transmission": 0.0009765625,
+      "ideal_red": 0.0625,
+      "stored_red": 0.0625,
+      "recomputed_red": 0.0625,
+      "transmission_control_red": 0.0625
+    },
+    {
+      "transmission": 1.0,
+      "ideal_red": 64.0,
+      "stored_red": 64.0,
+      "recomputed_red": 64.0,
+      "transmission_control_red": 64.0
+    }
+  ],
+  "rows": [
+    {
+      "sky": 1,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.0004882439970970154,
+          "near_opaque_max_abs": 0.0004882439970970154,
+          "near_opaque_mean_abs": 0.0003068722631789621
+        },
+        "recomputed": {
+          "max_abs": 0.0004882439970970154,
+          "near_opaque_max_abs": 0.0004882439970970154,
+          "near_opaque_mean_abs": 0.0003068722631789621
+        },
+        "transmission_control": {
+          "max_abs": 0.00042724609375,
+          "near_opaque_max_abs": 6.67572021484375e-06,
+          "near_opaque_mean_abs": 2.1401424439553952e-07
+        }
+      }
+    },
+    {
+      "sky": 3.125,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.00231170654296875,
+          "near_opaque_max_abs": 0.001525762490928173,
+          "near_opaque_mean_abs": 0.0009589758224342566
+        },
+        "recomputed": {
+          "max_abs": 0.00231170654296875,
+          "near_opaque_max_abs": 0.001525762490928173,
+          "near_opaque_mean_abs": 0.0009589758224342566
+        },
+        "transmission_control": {
+          "max_abs": 0.00231170654296875,
+          "near_opaque_max_abs": 2.849102020263672e-05,
+          "near_opaque_mean_abs": 1.1982405019239654e-06
+        }
+      }
+    },
+    {
+      "sky": 4,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.0019529759883880615,
+          "near_opaque_max_abs": 0.0019529759883880615,
+          "near_opaque_mean_abs": 0.0012274890527158484
+        },
+        "recomputed": {
+          "max_abs": 0.0019529759883880615,
+          "near_opaque_max_abs": 0.0019529759883880615,
+          "near_opaque_mean_abs": 0.0012274890527158484
+        },
+        "transmission_control": {
+          "max_abs": 0.001708984375,
+          "near_opaque_max_abs": 2.6702880859375e-05,
+          "near_opaque_mean_abs": 8.560569775821581e-07
+        }
+      }
+    },
+    {
+      "sky": 16,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.007811903953552246,
+          "near_opaque_max_abs": 0.007811903953552246,
+          "near_opaque_mean_abs": 0.004909956210863394
+        },
+        "recomputed": {
+          "max_abs": 0.007811903953552246,
+          "near_opaque_max_abs": 0.007811903953552246,
+          "near_opaque_mean_abs": 0.004909956210863394
+        },
+        "transmission_control": {
+          "max_abs": 0.0068359375,
+          "near_opaque_max_abs": 0.0001068115234375,
+          "near_opaque_mean_abs": 3.4242279103286323e-06
+        }
+      }
+    },
+    {
+      "sky": 37.5,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.023345947265625,
+          "near_opaque_max_abs": 0.018309149891138077,
+          "near_opaque_mean_abs": 0.01150770986921108
+        },
+        "recomputed": {
+          "max_abs": 0.023345947265625,
+          "near_opaque_max_abs": 0.018309149891138077,
+          "near_opaque_mean_abs": 0.01150770986921108
+        },
+        "transmission_control": {
+          "max_abs": 0.031402587890625,
+          "near_opaque_max_abs": 0.0003724098205566406,
+          "near_opaque_mean_abs": 1.4717817053511987e-05
+        }
+      }
+    },
+    {
+      "sky": 64,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.031247615814208984,
+          "near_opaque_max_abs": 0.031247615814208984,
+          "near_opaque_mean_abs": 0.019639824843453575
+        },
+        "recomputed": {
+          "max_abs": 0.031247615814208984,
+          "near_opaque_max_abs": 0.031247615814208984,
+          "near_opaque_mean_abs": 0.019639824843453575
+        },
+        "transmission_control": {
+          "max_abs": 0.02734375,
+          "near_opaque_max_abs": 0.00042724609375,
+          "near_opaque_mean_abs": 1.3696911641314529e-05
+        }
+      }
+    },
+    {
+      "sky": 256,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.12499046325683594,
+          "near_opaque_max_abs": 0.12499046325683594,
+          "near_opaque_mean_abs": 0.0785592993738143
+        },
+        "recomputed": {
+          "max_abs": 0.12499046325683594,
+          "near_opaque_max_abs": 0.12499046325683594,
+          "near_opaque_mean_abs": 0.0785592993738143
+        },
+        "transmission_control": {
+          "max_abs": 0.109375,
+          "near_opaque_max_abs": 0.001708984375,
+          "near_opaque_mean_abs": 5.4787646565258116e-05
+        }
+      }
+    },
+    {
+      "sky": 1024,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 0.49996185302734375,
+          "near_opaque_max_abs": 0.49996185302734375,
+          "near_opaque_mean_abs": 0.3142371974952572
+        },
+        "recomputed": {
+          "max_abs": 0.49996185302734375,
+          "near_opaque_max_abs": 0.49996185302734375,
+          "near_opaque_mean_abs": 0.3142371974952572
+        },
+        "transmission_control": {
+          "max_abs": 0.4375,
+          "near_opaque_max_abs": 0.0068359375,
+          "near_opaque_mean_abs": 0.00021915058626103246
+        }
+      }
+    },
+    {
+      "sky": 4096,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 1.999847412109375,
+          "near_opaque_max_abs": 1.999847412109375,
+          "near_opaque_mean_abs": 1.2569487899810288
+        },
+        "recomputed": {
+          "max_abs": 1.999847412109375,
+          "near_opaque_max_abs": 1.999847412109375,
+          "near_opaque_mean_abs": 1.2569487899810288
+        },
+        "transmission_control": {
+          "max_abs": 1.75,
+          "near_opaque_max_abs": 0.02734375,
+          "near_opaque_mean_abs": 0.0008766023450441299
+        }
+      }
+    },
+    {
+      "sky": 65504,
+      "all": {
+        "pixels": 61444,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "near_opaque": {
+        "pixels": 38636,
+        "rgb_changed": 0,
+        "alpha_changed": 0,
+        "maximum_abs_rgb": 0.0
+      },
+      "red_error": {
+        "stored": {
+          "max_abs": 31.981934785842896,
+          "near_opaque_max_abs": 31.981934785842896,
+          "near_opaque_mean_abs": 20.084794662509452
+        },
+        "recomputed": {
+          "max_abs": 31.981934785842896,
+          "near_opaque_max_abs": 31.981934785842896,
+          "near_opaque_mean_abs": 20.084794662509452
+        },
+        "transmission_control": {
+          "max_abs": 43.908203125,
+          "near_opaque_max_abs": 0.686065673828125,
+          "near_opaque_mean_abs": 0.035230206164628505
+        }
+      }
+    }
+  ]
+}

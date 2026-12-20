@@ -1,0 +1,466 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "frames": 96,
+  "size": [
+    64,
+    32
+  ],
+  "border": 3,
+  "scope": "Flat layers over constant 0.5 linear background. Per-channel linear errors. Eight samples, fixed camera and geometry. Prior swaps only the composite. Fixed phase repeats frame 1. Reset history forces invalid history on every display. Does not simulate transparency classification, a real glass material or video compression.",
+  "prior": "1fd275f675a63b4acec371e7cf5e25d45e794217",
+  "current_composite_sha256": "8558b820876e7ecb274cdc133812cb09a4f2aa896b2e9014fc9e4a60d57e5580",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "results": {
+    "single": {
+      "layers": [
+        [
+          0.3,
+          [
+            0.6,
+            0.7,
+            0.8
+          ]
+        ]
+      ],
+      "analytical": [
+        0.53,
+        0.5599999999999999,
+        0.59
+      ],
+      "temporal": {
+        "first_rmse": 0.00029166376021614606,
+        "final_32_rmse": 0.00029166376021614606,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.52978515625,
+          0.5595703125,
+          0.58984375
+        ]
+      },
+      "single_frame": {
+        "first_rmse": 0.00029166376021614606,
+        "final_32_rmse": 0.00029166376021614606,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.52978515625,
+          0.5595703125,
+          0.58984375
+        ]
+      },
+      "prior": {
+        "first_rmse": 0.00029166376021614606,
+        "final_32_rmse": 0.00029166376021614606,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.52978515625,
+          0.5595703125,
+          0.58984375
+        ]
+      },
+      "fixed_phase": {
+        "first_rmse": 0.00029166376021614606,
+        "final_32_rmse": 0.00029166376021614606,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.52978515625,
+          0.5595703125,
+          0.58984375
+        ]
+      },
+      "reset_history": {
+        "first_rmse": 0.00029166376021614606,
+        "final_32_rmse": 0.00029166376021614606,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.52978515625,
+          0.5595703125,
+          0.58984375
+        ]
+      },
+      "changed_rgb": 0,
+      "max_delta": 0.0
+    },
+    "same": {
+      "layers": [
+        [
+          0.3,
+          [
+            0.6,
+            0.7,
+            0.8
+          ]
+        ],
+        [
+          0.3,
+          [
+            0.6,
+            0.7,
+            0.8
+          ]
+        ],
+        [
+          0.3,
+          [
+            0.6,
+            0.7,
+            0.8
+          ]
+        ]
+      ],
+      "analytical": [
+        0.5656999999999999,
+        0.6314,
+        0.6971
+      ],
+      "temporal": {
+        "first_rmse": 0.000583941740012784,
+        "final_32_rmse": 0.000583941740012784,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.5654296875,
+          0.630859375,
+          0.6962890625
+        ]
+      },
+      "single_frame": {
+        "first_rmse": 0.000583941740012784,
+        "final_32_rmse": 0.000583941740012784,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.5654296875,
+          0.630859375,
+          0.6962890625
+        ]
+      },
+      "prior": {
+        "first_rmse": 0.000583941740012784,
+        "final_32_rmse": 0.000583941740012784,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.5654296875,
+          0.630859375,
+          0.6962890625
+        ]
+      },
+      "fixed_phase": {
+        "first_rmse": 0.000583941740012784,
+        "final_32_rmse": 0.000583941740012784,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.5654296875,
+          0.630859375,
+          0.6962890625
+        ]
+      },
+      "reset_history": {
+        "first_rmse": 0.000583941740012784,
+        "final_32_rmse": 0.000583941740012784,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.5654296875,
+          0.630859375,
+          0.6962890625
+        ]
+      },
+      "changed_rgb": 0,
+      "max_delta": 0.0
+    },
+    "pair": {
+      "layers": [
+        [
+          0.3,
+          [
+            0.6,
+            0.7,
+            0.8
+          ]
+        ],
+        [
+          0.45,
+          [
+            0.18,
+            0.21,
+            0.24
+          ]
+        ]
+      ],
+      "analytical": [
+        0.4292,
+        0.46865,
+        0.5081
+      ],
+      "temporal": {
+        "first_rmse": 0.002222706543623595,
+        "final_32_rmse": 0.0002833714474344917,
+        "final_32_temporal_rms": 5.0692141857365124e-05,
+        "final_32_step_rms": 6.237396626266761e-05,
+        "step_p99": 0.000244140625,
+        "final_32_mean_rgb": [
+          0.4291974530612126,
+          0.4682629936886087,
+          0.5078125101185604
+        ]
+      },
+      "single_frame": {
+        "first_rmse": 0.006779847590973958,
+        "final_32_rmse": 0.006778438253836817,
+        "final_32_temporal_rms": 0.006771834092869185,
+        "final_32_step_rms": 0.012091486435155958,
+        "step_p99": 0.015625,
+        "final_32_mean_rgb": [
+          0.4293463476772966,
+          0.4686042522561961,
+          0.5082039668642241
+        ]
+      },
+      "prior": {
+        "first_rmse": 0.002222706543623595,
+        "final_32_rmse": 0.0002833714474344917,
+        "final_32_temporal_rms": 5.0692141857365124e-05,
+        "final_32_step_rms": 6.237396626266761e-05,
+        "step_p99": 0.000244140625,
+        "final_32_mean_rgb": [
+          0.4291974530612126,
+          0.4682629936886087,
+          0.5078125101185604
+        ]
+      },
+      "fixed_phase": {
+        "first_rmse": 0.002222706543623595,
+        "final_32_rmse": 0.006706198237060108,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.42925426371850134,
+          0.46851298284151194,
+          0.5082114141246684
+        ]
+      },
+      "reset_history": {
+        "first_rmse": 0.002222706543623595,
+        "final_32_rmse": 0.0022358871583574775,
+        "final_32_temporal_rms": 0.0016800480582863393,
+        "final_32_step_rms": 0.0029408498918408956,
+        "step_p99": 0.005859375,
+        "final_32_mean_rgb": [
+          0.4280602027629984,
+          0.4671301297863219,
+          0.5064008596405111
+        ]
+      },
+      "changed_rgb": 0,
+      "max_delta": 0.0
+    },
+    "triple": {
+      "layers": [
+        [
+          0.3,
+          [
+            0.6,
+            0.7,
+            0.8
+          ]
+        ],
+        [
+          0.45,
+          [
+            0.18,
+            0.21,
+            0.24
+          ]
+        ],
+        [
+          0.6,
+          [
+            0.8,
+            0.7,
+            0.6
+          ]
+        ]
+      ],
+      "analytical": [
+        0.4985,
+        0.5148499999999999,
+        0.5312
+      ],
+      "temporal": {
+        "first_rmse": 0.006987080077356865,
+        "final_32_rmse": 0.0017216930310121567,
+        "final_32_temporal_rms": 0.0013839995324355639,
+        "final_32_step_rms": 0.001032813842380518,
+        "step_p99": 0.00341796875,
+        "final_32_mean_rgb": [
+          0.498279804260092,
+          0.5145010707865343,
+          0.5306951993340207
+        ]
+      },
+      "single_frame": {
+        "first_rmse": 0.012601653154473988,
+        "final_32_rmse": 0.012884199222378432,
+        "final_32_temporal_rms": 0.012707554859167898,
+        "final_32_step_rms": 0.019608013817329954,
+        "step_p99": 0.059326171875,
+        "final_32_mean_rgb": [
+          0.4972807583189137,
+          0.5141481455188215,
+          0.5307784852045601
+        ]
+      },
+      "prior": {
+        "first_rmse": 0.006987080077356865,
+        "final_32_rmse": 0.0017216930310121567,
+        "final_32_temporal_rms": 0.0013839995324355639,
+        "final_32_step_rms": 0.001032813842380518,
+        "step_p99": 0.00341796875,
+        "final_32_mean_rgb": [
+          0.498279804260092,
+          0.5145010707865343,
+          0.5306951993340207
+        ]
+      },
+      "fixed_phase": {
+        "first_rmse": 0.006987080077356865,
+        "final_32_rmse": 0.012647498344825236,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.49742130512267907,
+          0.5141371668808024,
+          0.5308005740218833
+        ]
+      },
+      "reset_history": {
+        "first_rmse": 0.006987080077356865,
+        "final_32_rmse": 0.007136110079048685,
+        "final_32_temporal_rms": 0.007028561315651583,
+        "final_32_step_rms": 0.010501634795781626,
+        "step_p99": 0.033935546875,
+        "final_32_mean_rgb": [
+          0.49830061813880655,
+          0.5144625696642645,
+          0.5305831868705446
+        ]
+      },
+      "changed_rgb": 0,
+      "max_delta": 0.0
+    },
+    "contrast": {
+      "layers": [
+        [
+          0.2,
+          [
+            1.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.4,
+          [
+            0.0,
+            1.0,
+            0.0
+          ]
+        ],
+        [
+          0.5,
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      ],
+      "analytical": [
+        0.32,
+        0.44000000000000006,
+        0.36
+      ],
+      "temporal": {
+        "first_rmse": 0.013522489278375849,
+        "final_32_rmse": 0.002272756343197687,
+        "final_32_temporal_rms": 0.0018219900552671664,
+        "final_32_step_rms": 0.0014659947102165444,
+        "step_p99": 0.0048828125,
+        "final_32_mean_rgb": [
+          0.32035317155347265,
+          0.439419647742962,
+          0.36062220869393186
+        ]
+      },
+      "single_frame": {
+        "first_rmse": 0.023345992799698425,
+        "final_32_rmse": 0.02304139284743165,
+        "final_32_temporal_rms": 0.022763910003073148,
+        "final_32_step_rms": 0.03494078973230791,
+        "step_p99": 0.1015625,
+        "final_32_mean_rgb": [
+          0.3214306616340455,
+          0.440493525497477,
+          0.3584161500399562
+        ]
+      },
+      "prior": {
+        "first_rmse": 0.013522489278375849,
+        "final_32_rmse": 0.002272756343197687,
+        "final_32_temporal_rms": 0.0018219900552671664,
+        "final_32_step_rms": 0.0014659947102165444,
+        "step_p99": 0.0048828125,
+        "final_32_mean_rgb": [
+          0.32035317155347265,
+          0.439419647742962,
+          0.36062220869393186
+        ]
+      },
+      "fixed_phase": {
+        "first_rmse": 0.013522489278375849,
+        "final_32_rmse": 0.023360230543921185,
+        "final_32_temporal_rms": 0.0,
+        "final_32_step_rms": 0.0,
+        "step_p99": 0.0,
+        "final_32_mean_rgb": [
+          0.32126380657327586,
+          0.4402101552138594,
+          0.35877824778265915
+        ]
+      },
+      "reset_history": {
+        "first_rmse": 0.013522489278375849,
+        "final_32_rmse": 0.0131472594154665,
+        "final_32_temporal_rms": 0.012981273023294502,
+        "final_32_step_rms": 0.019348846019883577,
+        "step_p99": 0.07568359375,
+        "final_32_mean_rgb": [
+          0.3199240130518096,
+          0.439738680892661,
+          0.360532624019552
+        ]
+      },
+      "changed_rgb": 0,
+      "max_delta": 0.0
+    }
+  }
+}

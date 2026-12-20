@@ -1,0 +1,42 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Arithmetic sensitivity only. FP32 blend then nearest-even binary16 storage. No GPU blend precision, visibility, time, scene distribution, tone mapping or display inference.",
+  "pattern": "Each nonnegative half from 0 to 1 in the first N of 8 lanes, N from 1 to 8. Remaining lanes all zero or all one. Includes repeat configurations.",
+  "rows": 245776,
+  "transmittances": 15361,
+  "max_alpha_error": 0.000244140625,
+  "discard_changes": 0,
+  "rounded_opaque": 36250,
+  "witness": {
+    "transmittance": 0.000244140625,
+    "direct": 0.999755859375,
+    "aux": 1.0
+  },
+  "black_over_background": [
+    {
+      "background": 1,
+      "changed": 154772,
+      "max_abs": 0.00048828125
+    },
+    {
+      "background": 4,
+      "changed": 154772,
+      "max_abs": 0.001953125
+    },
+    {
+      "background": 8,
+      "changed": 154772,
+      "max_abs": 0.00390625
+    },
+    {
+      "background": 32,
+      "changed": 154772,
+      "max_abs": 0.015625
+    },
+    {
+      "background": 64,
+      "changed": 154772,
+      "max_abs": 0.03125
+    }
+  ]
+}

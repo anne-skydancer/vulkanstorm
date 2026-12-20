@@ -1,0 +1,226 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "frames_per_second": 30,
+  "scope": "H.264 decoded 8-bit Y. Selected intervals only. Camera poses, underlying surfaces, shader decisions and encoder contributions cannot be isolated.",
+  "boxes": "Half-open XYXY inside each native crop. Frame numbers are zero-based. Anchors use integer translations within four pixels.",
+  "metric": "Residual is center Y minus mean of four axial neighbors. Spatial RMS is per frame. Change RMS uses consecutive residual differences including repeated video frames.",
+  "glass_093634": {
+    "sha256": "edf3fc07bb92ebc314a110bba03d25597f52fd2e4b207a7494cca6f921335bc3",
+    "crop_origin": [
+      1072,
+      274
+    ],
+    "columns_half_open": [
+      200,
+      440
+    ],
+    "pan": {
+      "frames_inclusive": [
+        890,
+        900
+      ],
+      "columns_per_frame": 240,
+      "center_y_range": 21.425,
+      "median_vertical_fit_error": 0.129,
+      "median_normal_10_90_width": 1.21
+    },
+    "hold": {
+      "frames_inclusive": [
+        912,
+        929
+      ],
+      "columns_per_frame": 240,
+      "center_y_range": 0.018,
+      "median_vertical_fit_error": 0.131,
+      "median_normal_10_90_width": 1.233
+    }
+  },
+  "glass_094258": {
+    "sha256": "7a0d14b2e34d4bfc1f62f6b4dd176a187b6f4ec1eccc7652b7963a255b236f4e",
+    "frames_inclusive": [
+      750,
+      837
+    ],
+    "crop_origin": [
+      776,
+      846
+    ],
+    "anchors": {
+      "rail": {
+        "box": [
+          341,
+          154,
+          406,
+          214
+        ],
+        "unique_zero_offset_frames": 88,
+        "min_advantage_in_mean_abs_error": 4.329
+      },
+      "step": {
+        "box": [
+          689,
+          284,
+          808,
+          349
+        ],
+        "unique_zero_offset_frames": 88,
+        "min_advantage_in_mean_abs_error": 0.637
+      }
+    },
+    "patches": {
+      "upper_strip": {
+        "box": [
+          276,
+          143,
+          316,
+          185
+        ],
+        "mean_range": [
+          127.539,
+          127.962
+        ],
+        "spatial_rms_median": 5.826,
+        "change_rms_median": 7.656,
+        "change_rms_p90": 8.233,
+        "changes_over_1": 56,
+        "fraction_abs_over_8": 0.14726
+      },
+      "upper_left": {
+        "box": [
+          205,
+          155,
+          251,
+          193
+        ],
+        "mean_range": [
+          173.56,
+          173.826
+        ],
+        "spatial_rms_median": 2.208,
+        "change_rms_median": 3.079,
+        "change_rms_p90": 3.464,
+        "changes_over_1": 56,
+        "fraction_abs_over_8": 0.00438
+      },
+      "lower_strip": {
+        "box": [
+          276,
+          220,
+          316,
+          350
+        ],
+        "mean_range": [
+          103.746,
+          103.941
+        ],
+        "spatial_rms_median": 2.365,
+        "change_rms_median": 3.228,
+        "change_rms_p90": 3.472,
+        "changes_over_1": 56,
+        "fraction_abs_over_8": 0.01341
+      },
+      "lower_left": {
+        "box": [
+          170,
+          236,
+          255,
+          360
+        ],
+        "mean_range": [
+          142.46,
+          142.645
+        ],
+        "spatial_rms_median": 1.779,
+        "change_rms_median": 2.44,
+        "change_rms_p90": 2.733,
+        "changes_over_1": 56,
+        "fraction_abs_over_8": 0.00035
+      },
+      "above_panel": {
+        "box": [
+          276,
+          15,
+          316,
+          110
+        ],
+        "mean_range": [
+          106.371,
+          106.545
+        ],
+        "spatial_rms_median": 0.461,
+        "change_rms_median": 0.408,
+        "change_rms_p90": 0.628,
+        "changes_over_1": 0,
+        "fraction_abs_over_8": 0.0
+      },
+      "solid_step": {
+        "box": [
+          524,
+          204,
+          674,
+          288
+        ],
+        "mean_range": [
+          70.383,
+          70.402
+        ],
+        "spatial_rms_median": 0.114,
+        "change_rms_median": 0.0,
+        "change_rms_p90": 0.0,
+        "changes_over_1": 0,
+        "fraction_abs_over_8": 0.0
+      },
+      "upper_core": {
+        "box": [
+          280,
+          146,
+          312,
+          178
+        ],
+        "mean_range": [
+          127.393,
+          127.827
+        ],
+        "spatial_rms_median": 5.745,
+        "change_rms_median": 7.593,
+        "change_rms_p90": 8.101,
+        "changes_over_1": 56,
+        "fraction_abs_over_8": 0.14872
+      },
+      "lower_core": {
+        "box": [
+          280,
+          234,
+          312,
+          266
+        ],
+        "mean_range": [
+          110.581,
+          110.94
+        ],
+        "spatial_rms_median": 3.065,
+        "change_rms_median": 4.15,
+        "change_rms_p90": 4.596,
+        "changes_over_1": 56,
+        "fraction_abs_over_8": 0.01163
+      },
+      "step_core": {
+        "box": [
+          550,
+          234,
+          582,
+          266
+        ],
+        "mean_range": [
+          70.383,
+          70.406
+        ],
+        "spatial_rms_median": 0.094,
+        "change_rms_median": 0.0,
+        "change_rms_p90": 0.0,
+        "changes_over_1": 0,
+        "fraction_abs_over_8": 0.0
+      }
+    }
+  }
+}
