@@ -1,6 +1,6 @@
 path,first_occurrence_per_feature,skip_whole_file
 experiments/llrender/adapters/live_world.h,defaulted equality L51; std::span L88,no
-experiments/llrender/core/alpha_stream.h,defaulted equality L31; std::ranges L138; std::span L79,no
+experiments/llrender/core/alpha_stream.h,defaulted equality L32; std::ranges L214; std::span L119,no
 experiments/llrender/core/frame_plan.h,std::span L67,no
 experiments/llrender/core/lamp_layers.h,std::countr_zero L53; std::popcount L36; std::span L27,no
 experiments/llrender/core/lamp_plan.h,defaulted equality L27; spaceship L20; std::span L48,no
@@ -27,7 +27,7 @@ experiments/llrender/gl46/mixed_queue.h,std::popcount L554; std::span L107; veri
 experiments/llrender/gl46/moving_depth.h,std::countr_zero L308; std::ranges L178; std::span L253,no
 experiments/llrender/gl46/raster.h,std::span L16,no
 experiments/llrender/gl46/sun_check.h,std::as_bytes L139; std::bit_cast L391; std::span L139,no
-experiments/llrender/proof/alpha_measure_test.cpp,defaulted equality L194,no
+experiments/llrender/proof/alpha_measure_test.cpp,defaulted equality L209,no
 experiments/llrender/proof/composite_work_test.cpp,std::to_array L149,no
 experiments/llrender/proof/deferred.cpp,std::as_bytes L169; std::span L167,no
 experiments/llrender/proof/device_test.cpp,std::as_bytes L93; std::span L93,no

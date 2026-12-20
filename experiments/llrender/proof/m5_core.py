@@ -29,7 +29,9 @@ def inputs(cluster=False,records=False):
         files += [m.HERE/name for name in ('live_records.py','record_look_test.cpp','record_journal_test.cpp',
                                            'upload_context.py','upload_context.cpp','upload_post_test.cpp',
                                            'vertex_upload.py','vertex_upload.cpp')]
-        files += [m.HERE.parent/'core/record_journal.h']
+        files += [m.HERE.parent/f for f in ('core/record_journal.h','core/alpha_stream.h',
+                  'proof/alpha_stream_test.cpp','proof/texture_handoff.py','proof/texture_handoff_test.cpp')]
+        files += [m.REPO/'indra/newview'/f for f in ('lldrawpoolalpha.cpp','lldrawpoolalpha.h')]
         files += [m.REPO/'indra'/name for name in ('llrender/llimagegl.h','llrender/llimagegl.cpp',
                  'llmath/llvolume.cpp','llmath/llvolumeobserver.h','llprimitive/lltextureentry.cpp',
                  'llprimitive/lltextureentry.h','newview/llfetchedgltfmaterial.cpp','newview/llgltfmateriallist.cpp',
@@ -84,7 +86,7 @@ def contracts(cluster=False,records=False):
         subprocess.run([sys.executable,'-B',m.HERE/'cluster_fence.py'],check=True,cwd=m.REPO)
         subprocess.run([sys.executable,'-B',m.HERE/'window_admission.py'],check=True,cwd=m.REPO)
     if records:
-        for script in ('live_records.py','upload_context.py','vertex_upload.py','image_alpha_test.py'):
+        for script in ('live_records.py','upload_context.py','vertex_upload.py','image_alpha_test.py','texture_handoff.py'):
             subprocess.run([sys.executable,'-B',m.HERE/script],check=True,cwd=m.REPO)
         subprocess.run([sys.executable,'-B',m.HERE/'proxy_appearance.py','--self-test'],check=True,cwd=m.REPO)
     m.require(pinned == inputs(cluster,records),'inputs changed during checks')
@@ -137,6 +139,10 @@ def check_objects(cluster=False,records=False):
         for name in ('m5_world','m5_alpha'):
             files[name]=[events.parent/(name+'.h'),m.HERE.parent/'adapters/input_diagnostics.h',
                          m.HERE.parent/'core/light_work.h']
+        files['lldrawpoolalpha']=[viewer/'lldrawpoolalpha.h',viewer/'llfetchedgltfmaterial.h']
+        for name in ('m5_alpha','m5_display','lldrawpoolalpha','llfetchedgltfmaterial'):
+            files.setdefault(name,[]).extend([events.parent/'m5_alpha.h',m.HERE.parent/'core/alpha_stream.h'])
+        files['m5_display'].append(m.HERE/'generated/alpha_measure.inl')
         for name in ('m5_display','llviewerdisplay'):
             files[name].append(events.parent/'m5_display.h')
         files['m5_display'].extend(events.parent/h for h in ('mesh_source.h','mesh_packet.h','scene.h'))
@@ -219,6 +225,7 @@ def main():
     group.add_argument('--appearance',action='store_true',help='Use M5Appearance with BoM-aware local casters')
     group.add_argument('--live',action='store_true',help='Use M5SunLive for eligible directional draws')
     group.add_argument('--fit',action='store_true',help='Use M5Fit for the oversized worn-face retry')
+    group.add_argument('--texture',action='store_true',help='Use M5Texture for display-local alpha texture bindings')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -250,6 +257,8 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
+    if args.texture:
+        args.fit = True
     if args.fit:
         args.live = True
     if args.live:
@@ -278,6 +287,10 @@ def main():
         stage,key = 'M5Fit','m5-fit'
         control = m.BUILD/'newview/M5SunLive/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-sun-live-viewer.json'
+    if args.texture:
+        stage,key = 'M5Texture','m5-texture'
+        control = m.BUILD/'newview/M5Fit/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-fit-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -343,7 +356,7 @@ def main():
                 if args.live:
                     m.require(probe['sun'].get('whole_draw_fixture'),'missing live sun admission fixture')
                     m.require(probe['sun'].get('texture_alpha_fixture'),'missing alpha publication control')
-                baseline = ('sun-live' if args.fit else 'appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
+                baseline = ('fit' if args.texture else 'sun-live' if args.fit else 'appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
                             'media' if args.sun else 'fresh' if args.media else 'material')
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():

@@ -3,12 +3,32 @@
 #include "../../../experiments/llrender/core/alpha_stream.h"
 
 class LLDrawInfo;
+class LLGLSLShader;
+class LLViewerTexture;
 namespace render_extract::m5_alpha
 {
+// A single submission owns this table, including palette rejects. All
+// viewer pointers expire at bind. Unwritten slots cannot inherit GL state.
+class Bindings
+{
+    using Map = render::alpha_stream::Map;
+    using Binding = render::alpha_stream::Binding;
+    struct Slot { unsigned unit, selected; bool flat; };
+    Slot slots[35]; // up to 32 indexed bases, then normal, packed, emission
+    std::uint64_t present{};
+    unsigned used{}, aliases{};
+    static unsigned key(Map role,unsigned index);
+    void submit(Map role,unsigned index,int unit,LLViewerTexture* texture,bool flat);
+public:
+    void sampler(LLGLSLShader* shader,int uniform,LLViewerTexture* texture,bool flat=false);
+    void base(unsigned unit,LLViewerTexture* texture);
+    Binding result(Map role,unsigned index) const;
+};
+bool collecting() noexcept;
 // Viewer thread only. Observe the actual LLDrawInfo submissions after
 // palette acceptance. Keep depth restore, DoF and glow-only redraws out.
 void begin() noexcept;
-void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info) noexcept;
+void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info, const Bindings* bindings) noexcept;
 render::alpha_stream::Stats finish(bool completed) noexcept;
 
 // Borrow for synchronous consumption within the active display, until

@@ -12,7 +12,8 @@ import live_records
 import m5_viewer as viewer
 
 EVIDENCE = Path(__file__).resolve().parents[1]/'evidence'
-STAGES = {'M5Appearance': 'm5-appearance', 'M5SunLive': 'm5-sun-live', 'M5Fit': 'm5-fit'}
+STAGES = {'M5Appearance': 'm5-appearance', 'M5SunLive': 'm5-sun-live', 'M5Fit': 'm5-fit',
+          'M5Texture': 'm5-texture'}
 MASKS = ('visibleMask', 'classicMask', 'substituteMask')
 COVERAGE = ('transparentMask', 'unverifiedMask')
 OWN = ('self', *MASKS, 'wornFaces', 'hiddenFaces', 'unfittedFaces', 'emptySelf', 'fitted', 'fittedTriangles')

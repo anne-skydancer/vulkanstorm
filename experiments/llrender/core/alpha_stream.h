@@ -19,16 +19,56 @@ struct View
     bool underwater{};
 };
 
-// Display-local observations, never a lifetime claim on an image or a
-// certificate of transparency. Subimage and media updates can reuse names.
-struct Texture
+// The request is invariant across all three passes. The unit, program and
+// even whether a sampler exists belong to one pass. A GL name is borrowed
+// only at submission. Statistics and run keys never pin image contents.
+struct Request
 {
     Id asset{};
     Map role{};
     Word name{}, width{}, height{}, format{}, address{}, filter{};
     std::int32_t discard{-1};
     bool metadata{}, mipmaps{};
+    bool operator==(const Request&) const = default;
+};
+
+enum class Route : Word { unresolved, unused, direct, grey, nullImage, flat };
+
+struct Binding
+{
+    Word unit{}, name{};
+    Route route{};
+    bool operator==(const Binding&) const = default;
+
+    static Binding observed(Word unit, Word selected, Word bound, Word grey, Word nullImage, bool flat)
+    {
+        if (!bound) return {};
+        if (selected)
+            return bound == selected ? Binding{unit,bound,flat ? Route::flat : Route::direct} : Binding{};
+        if (bound == grey) return {unit,bound,Route::grey};
+        if (bound == nullImage) return {unit,bound,Route::nullImage};
+        return {};
+    }
+};
+
+struct Texture : Request
+{
+    std::array<Binding,3> bindings{};
     bool operator==(const Texture&) const = default;
+
+    // A real layer can disappear from an alpha-only program. When sampled
+    // by multiple passes its effective image must agree, even on fallback.
+    bool available() const noexcept
+    {
+        const auto& colour=bindings[2];
+        for (const auto& b:bindings)
+        {
+            if (b.route==Route::unresolved) return false;
+            if (b.route==Route::unused) continue;
+            if (!b.name || b.name!=colour.name || b.route!=colour.route) return false;
+        }
+        return role!=Map::base || (bindings[0].name && bindings[1].name && colour.name);
+    }
 };
 
 struct State
@@ -63,7 +103,7 @@ struct Stats
 {
     std::array<Word, 4> submitted{};
     Word rigged{}, particles{}, customBlend{}, glare{}, glow{}, animated{};
-    Word missing{}, unverified{}, runs{}, commands{};
+    Word missing{}, unverified{}, runs{}, commands{}, ready{}, fallback{}, blocked{};
     Id triangles{}, residualTriangles{};
     bool consistent{};
 };
@@ -135,10 +175,21 @@ public:
         if (phase != Stage::total && !residual)
         {
             if (index >= frame.draws.size() || frame.draws[index].draw != d ||
-                !std::ranges::equal(frame.maps(frame.draws[index]), textures))
+                frame.draws[index].textureCount != textures.size())
             {
                 cancel();
                 return;
+            }
+            const auto first=frame.draws[index].firstTexture;
+            for (Word i=0;i<textures.size();++i)
+            {
+                auto& slot=frame.textures[first+i];
+                if (static_cast<const Request&>(slot)!=static_cast<const Request&>(textures[i]))
+                {
+                    cancel();
+                    return;
+                }
+                slot.bindings[pass]=textures[i].bindings[pass];
             }
             frame.draws[index].program[pass] = program;
             return;
@@ -179,9 +230,19 @@ public:
             const auto& row = frame.draws[i];
             const auto& d = row.draw;
             const auto& s = d.state;
+            bool ready=true, fallback=false;
+            for (const auto& t:frame.maps(row))
+            {
+                ready &= t.available();
+                const auto route=t.bindings[2].route;
+                fallback |= route==Route::grey || route==Route::nullImage;
+            }
+            stats.ready+=ready;
+            stats.fallback+=ready && fallback;
+            stats.blocked+=!ready;
             // A palette hash doesn't prove equal poses. Keep rigged calls
             // separate until the palette itself has a pinned revision.
-            if (!i || s.rigged || frame.draws[i-1].draw.state != s ||
+            if (!i || !ready || s.rigged || frame.draws[i-1].draw.state != s ||
                 frame.draws[i-1].program != row.program ||
                 !std::ranges::equal(frame.maps(frame.draws[i-1]), frame.maps(row)))
                 state = i;

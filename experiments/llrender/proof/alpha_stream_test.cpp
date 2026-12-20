@@ -14,8 +14,10 @@ int main()
     base.name = 9;
     base.metadata = true;
     base.discard = 1;
+    base.bindings.fill({0,9,Route::direct});
     Texture missing;
     missing.role = Map::normal;
+    missing.bindings.fill({0,0,Route::unused});
     Draw d;
     d.state.vertices = 90;
     d.state.indices = 91;
@@ -60,6 +62,7 @@ int main()
     assert(frame && stats.consistent && !recorder.latest(13));
     assert(frame->view.seedFrame == 77 && frame->view.samples == 8);
     assert(stats.commands == 6 && stats.runs == 5 && stats.triangles == 600);
+    assert(stats.ready == 6 && stats.blocked == 0 && stats.fallback == 0);
     assert(stats.glare == 2 && stats.rigged == 2 && stats.animated == 1 && stats.glow == 1);
     assert(stats.missing == 6 && stats.unverified == 6 && stats.particles == 2 && stats.customBlend == 1);
     assert(stats.residualTriangles == 200 && frame->residual.size() == 2);

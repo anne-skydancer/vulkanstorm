@@ -25,6 +25,8 @@ TMP = REPO/'.fixture-tmp/m01'
 REPORTS = TMP/'m5-lod-reports'
 PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
+TEXTURE_SHADERS = tuple(Path('app_settings/shaders/class1/deferred')/(name+'.glsl') for name in (
+    'alphaStochasticCurrentF', 'alphaStochasticResolveF', 'cloudsVolTraceF', 'cloudsVolReconF'))
 
 
 def require(ok, message):
@@ -100,7 +102,59 @@ def inventory(base):
     return dict(runtime_files=len(files), runtime_sha256=sha.hexdigest())
 
 
+def texture_paths():
+    # runtime_files checks the contents of both trees, including output hard
+    # links. Also protect their roots, the receipt and checkout inputs.
+    for path in (SOURCE, STAGE, REPORTS/'stage.json', *(REPO/'indra/newview'/p for p in TEXTURE_SHADERS)):
+        require(path.resolve() == path and not path.is_symlink(), f'redirected texture stage path: {path}')
+    receipt = REPORTS/'stage.json'
+    require(not receipt.exists() or receipt.stat().st_nlink == 1, 'shared texture stage receipt')
+
+
+def texture_runtime(pin, pristine=None):
+    """Verify every byte against the resident tree plus four checkout files.
+
+    Only stage() supplies a verified pristine inventory and may write shaders.
+    check_stage() independently reconstructs both inventories on every check.
+    """
+    paths = sorted(runtime_files(STAGE))
+    require(paths == sorted(runtime_files(SOURCE)) and set(TEXTURE_SHADERS).issubset(paths),
+            'texture runtime inventory changed, check and restage')
+    overrides = {}
+    for rel in TEXTURE_SHADERS:
+        src, dst = REPO/'indra/newview'/rel, STAGE/rel
+        data = src.read_bytes()
+        if pristine is not None:
+            dst.write_bytes(data)
+        overrides[rel.as_posix()] = dict(resident_sha256=digest(SOURCE/rel),
+                                         checkout_sha256=hashlib.sha256(data).hexdigest())
+
+    original, actual = hashlib.sha256(), hashlib.sha256()
+    for rel in paths:
+        key = rel.as_posix()
+        prefix = key.encode()+b'\0'
+        before, after = digest(SOURCE/rel), digest(STAGE/rel)
+        expected = overrides[key]['checkout_sha256'] if key in overrides else before
+        require(after == expected, f'texture runtime differs from its source: {rel}')
+        original.update(prefix+bytes.fromhex(before))
+        actual.update(prefix+bytes.fromhex(after))
+    if pristine is not None:
+        require(pristine == dict(runtime_files=len(paths), runtime_sha256=original.hexdigest()),
+                'resident runtime changed during overlay')
+    return dict(runtime_files=len(paths), runtime_sha256=actual.hexdigest(),
+                resident_runtime_sha256=original.hexdigest(), resident_shader_sha256=pin['shader_sha256'],
+                shader_overrides=overrides)
+
+
 def check_stage():
+    if STAGE.parent.name == 'M5Texture':
+        texture_paths()
+        pin = verify_resident()
+        stage = json.loads((REPORTS/'stage.json').read_bytes())
+        runtime = texture_runtime(pin)
+        require(stage == dict(resident_sha256=pin['binary_sha256'], runtime=runtime,
+                              shaders=pin['staged_shader_files']), 'texture stage receipt changed, restage')
+        return runtime
     pin = verify_resident()
     verify_shaders(STAGE, pin)
     # Staging checks every byte. Keep incremental checks inexpensive by
@@ -120,6 +174,8 @@ def check_stage():
 
 
 def stage():
+    if STAGE.parent.name == 'M5Texture':
+        texture_paths()
     pin = verify_resident()
     for name in ('slplugin.exe', 'llplugin/dullahan_host.exe', 'llplugin/libcef.dll',
                  'llplugin/libvlc.dll', 'llwebrtc.dll', 'featuretable.txt', 'skins', 'fonts', 'character'):
@@ -134,9 +190,10 @@ def stage():
     verify_resident()
     verify_shaders(STAGE, pin)
     require(baseline == inventory(STAGE) == inventory(SOURCE), 'stage copy did not match resident runtime')
-    save(REPORTS/'stage.json', dict(resident_sha256=pin['binary_sha256'], runtime=baseline,
+    runtime = texture_runtime(pin, baseline) if STAGE.parent.name == 'M5Texture' else baseline
+    save(REPORTS/'stage.json', dict(resident_sha256=pin['binary_sha256'], runtime=runtime,
                                     shaders=pin['staged_shader_files']))
-    print('Staged', baseline, flush=True)
+    print('Staged', runtime, flush=True)
 
 
 def measure_inputs():

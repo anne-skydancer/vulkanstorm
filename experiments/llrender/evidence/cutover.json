@@ -25,7 +25,7 @@
   "boundaries": {
     "Alpha": {
       "cache_events": 6,
-      "native_paths": 2,
+      "native_paths": 3,
       "open_check": "Match visibility on both sides of water with hair, particles and a thin tinted floor.",
       "oracle_paths": 11,
       "primary_paths": 24,
@@ -92,7 +92,7 @@
         "Q01",
         "Q14"
       ],
-      "secondary_paths": 79,
+      "secondary_paths": 80,
       "stage": "M5"
     },
     "Encoder": {
@@ -323,7 +323,7 @@
         "Q13",
         "Q14"
       ],
-      "secondary_paths": 55,
+      "secondary_paths": 58,
       "stage": "M9"
     },
     "Retire": {
@@ -1027,9 +1027,9 @@
       "immediate": 97,
       "loader": 4,
       "media": 58,
-      "native": 80,
-      "programs": 90,
-      "recorder": 89,
+      "native": 81,
+      "programs": 91,
+      "recorder": 92,
       "scene": 147,
       "transfer": 13,
       "ui": 167,
@@ -1042,8 +1042,8 @@
     },
     "events": 209,
     "native_headers": 13,
-    "native_outside_library": 68,
-    "native_tokens": 1696,
+    "native_outside_library": 69,
+    "native_tokens": 1698,
     "oracle": 595,
     "oracle_context_outside_library": 47,
     "paths": 909,
@@ -1052,9 +1052,9 @@
     "queues": 31,
     "unique_labels": 206,
     "working": {
-      "changed": 59,
+      "changed": 63,
       "outside-pins": 256,
-      "same": 594
+      "same": 590
     }
   },
   "paths": [
@@ -1245,10 +1245,10 @@
     {"path":"indra/newview/app_settings/shaders/class1/deferred/SMAANeighborhoodBlendF.glsl","boundary":"Post","working":"same","first_review_owner":"Post","oracle":"shader","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/SMAANeighborhoodBlendV.glsl","boundary":"Post","working":"same","first_review_owner":"Post","oracle":"shader","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticCompositeF.glsl","boundary":"Alpha","working":"same","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
-    {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticCurrentF.glsl","boundary":"Alpha","working":"same","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
+    {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticCurrentF.glsl","boundary":"Alpha","working":"changed","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticExpandF.glsl","boundary":"Alpha","working":"same","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticF.glsl","boundary":"Alpha","working":"same","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
-    {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticResolveF.glsl","boundary":"Alpha","working":"same","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
+    {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaStochasticResolveF.glsl","boundary":"Alpha","working":"changed","first_review_owner":"Alpha","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/alphaV.glsl","boundary":"Alpha","working":"changed","first_review_owner":"Alpha","oracle":"shader","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/aoUtil.glsl","boundary":"Light","working":"same","first_review_owner":"Light","oracle":"shader","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/avatarAlphaMaskShadowF.glsl","boundary":"Shadows","working":"same","first_review_owner":"Shadows","oracle":"shader","delta":"different","also":["Shader"]},
@@ -1270,8 +1270,8 @@
     {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolCompositeF.glsl","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolCompositeV.glsl","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolFuncsF.glsl","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
-    {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolReconF.glsl","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
-    {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolTraceF.glsl","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
+    {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolReconF.glsl","boundary":"Sky","working":"changed","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
+    {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolTraceF.glsl","boundary":"Sky","working":"changed","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/cloudsVolWeatherF.glsl","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/cofF.glsl","boundary":"Post","working":"same","first_review_owner":"Post","oracle":"shader","also":["Shader"]},
     {"path":"indra/newview/app_settings/shaders/class1/deferred/deferredUtil.glsl","boundary":"SurfaceMaterial","working":"same","first_review_owner":"SurfaceMaterial","oracle":"shader","delta":"different","also":["Shader"]},
@@ -1559,7 +1559,7 @@
     {"path":"indra/newview/lldrawpool.cpp","boundary":"Geometry","working":"changed","first_review_owner":"Geometry","oracle":"candidate","oracle_context":true,"delta":"different","also":["Device","Encoder","Recorder"],"indicators":["device","images","immediate","native","programs","recorder","scene"],"native":{"glColor4ubv":1},"compat":["glColor4ubv"]},
     {"path":"indra/newview/lldrawpool.h","boundary":"Geometry","working":"outside-pins","also":["Recorder"],"indicators":["device","programs","recorder","scene"]},
     {"path":"indra/newview/lldrawpoolalpha.cpp","boundary":"Alpha","working":"changed","first_review_owner":"Alpha","oracle":"candidate","delta":"different","also":["Device","Encoder","Recorder"],"indicators":["device","images","immediate","native","programs","recorder","scene"],"native":{"glPolygonOffset":2}},
-    {"path":"indra/newview/lldrawpoolalpha.h","boundary":"Alpha","working":"outside-pins","indicators":["device","programs","scene"]},
+    {"path":"indra/newview/lldrawpoolalpha.h","boundary":"Alpha","working":"outside-pins","also":["Recorder"],"indicators":["device","programs","recorder","scene"]},
     {"path":"indra/newview/lldrawpoolavatar.cpp","boundary":"Avatar","working":"changed","first_review_owner":"Avatar","oracle":"candidate","delta":"different","also":["Encoder","Recorder"],"indicators":["device","images","immediate","programs","recorder","scene"]},
     {"path":"indra/newview/lldrawpoolavatar.h","boundary":"Avatar","working":"outside-pins","indicators":["device","programs","scene"]},
     {"path":"indra/newview/lldrawpoolbump.cpp","boundary":"SurfaceMaterial","working":"changed","first_review_owner":"SurfaceMaterial","oracle":"candidate","oracle_context":true,"also":["Device","Encoder","Recorder"],"indicators":["device","images","immediate","native","programs","recorder","scene"],"native":{"glGenerateMipmap":1,"glPolygonOffset":1}},
@@ -1592,8 +1592,8 @@
     {"path":"indra/newview/llfasttimerview.cpp","boundary":"Tools","working":"same","first_review_owner":"Tools","oracle":"candidate","oracle_context":true,"also":["Device","Encoder"],"indicators":["device","images","immediate","native","ui"],"native":{"glReadPixels":1}},
     {"path":"indra/newview/llfavoritesbar.cpp","boundary":"Overlay","working":"same","first_review_owner":"Overlay","oracle":"candidate","indicators":["ui"]},
     {"path":"indra/newview/llfeaturemanager.cpp","boundary":"Surface","working":"same","first_review_owner":"Surface","oracle":"candidate","delta":"different","also":["Upload"],"indicators":["device","images","programs","scene","transfer"]},
-    {"path":"indra/newview/llfetchedgltfmaterial.cpp","boundary":"SurfaceMaterial","working":"changed","first_review_owner":"SurfaceMaterial","oracle":"candidate","delta":"different","indicators":["images","programs","scene"]},
-    {"path":"indra/newview/llfetchedgltfmaterial.h","boundary":"SurfaceMaterial","working":"outside-pins","indicators":["programs"]},
+    {"path":"indra/newview/llfetchedgltfmaterial.cpp","boundary":"SurfaceMaterial","working":"changed","first_review_owner":"SurfaceMaterial","oracle":"candidate","delta":"different","also":["Recorder"],"indicators":["images","programs","recorder","scene"]},
+    {"path":"indra/newview/llfetchedgltfmaterial.h","boundary":"SurfaceMaterial","working":"outside-pins","also":["Recorder"],"indicators":["programs","recorder"]},
     {"path":"indra/newview/llfilepicker.cpp","boundary":"Surface","working":"same","first_review_owner":"Surface","oracle":"candidate","oracle_context":true,"delta":"different"},
     {"path":"indra/newview/llflexibleobject.cpp","boundary":"Alpha","working":"same","first_review_owner":"Alpha","oracle":"candidate","indicators":["scene"]},
     {"path":"indra/newview/llfloater360capture.cpp","boundary":"Aux","working":"same","first_review_owner":"Aux","oracle":"candidate","also":["Media"],"indicators":["media","scene"]},
@@ -1919,8 +1919,8 @@
     {"path":"indra/newview/render_extract/body_source.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/control_source.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/lighting.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
-    {"path":"indra/newview/render_extract/m5_alpha.cpp","boundary":"Alpha","working":"outside-pins","also":["Recorder","Upload"],"indicators":["device","images","programs","recorder","scene","transfer"]},
-    {"path":"indra/newview/render_extract/m5_alpha.h","boundary":"Alpha","working":"outside-pins","also":["Recorder"],"indicators":["recorder","scene"]},
+    {"path":"indra/newview/render_extract/m5_alpha.cpp","boundary":"Alpha","working":"outside-pins","also":["Device","Recorder","Upload"],"indicators":["device","images","native","programs","recorder","scene","transfer"],"native":{"glGetIntegeri_v":2}},
+    {"path":"indra/newview/render_extract/m5_alpha.h","boundary":"Alpha","working":"outside-pins","also":["Recorder"],"indicators":["programs","recorder","scene"]},
     {"path":"indra/newview/render_extract/m5_display.cpp","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["device","images","loader","native","recorder","scene","window"],"native":{"glGetString":1,"wglGetCurrentContext":2,"wglGetCurrentDC":2,"wglGetProcAddress":1}},
     {"path":"indra/newview/render_extract/m5_display.h","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["recorder","scene"]},
     {"path":"indra/newview/render_extract/m5_stall.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},

@@ -34,6 +34,7 @@
 class LLFace;
 class LLColor4;
 class LLGLSLShader;
+namespace render_extract::m5_alpha { class Bindings; }
 
 class LLDrawPoolAlpha final: public LLRenderPass
 {
@@ -127,7 +128,7 @@ private:
     void renderRiggedEmissives(std::vector<LLDrawInfo*>& emissives);
     void renderPbrEmissives(std::vector<LLDrawInfo*>& emissives);
     void renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissives);
-    bool TexSetup(LLDrawInfo* draw, bool use_material);
+    bool TexSetup(LLDrawInfo* draw, bool use_material, render_extract::m5_alpha::Bindings* bindings = nullptr);
     void RestoreTexSetup(bool tex_setup);
 
     // our 'normal' alpha blend function for this pass

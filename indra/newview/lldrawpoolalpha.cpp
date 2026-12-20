@@ -780,7 +780,7 @@ inline void Draw(LLDrawInfo* draw, U32 mask)
     draw->mVertexBuffer->drawRange(LLRender::TRIANGLES, draw->mStart, draw->mEnd, draw->mCount, draw->mOffset);
 }
 
-bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material)
+bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material, render_extract::m5_alpha::Bindings* bindings)
 {
     bool tex_setup = false;
 
@@ -806,12 +806,14 @@ bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material)
         {
             if (draw->mNormalMap)
             {
-                current_shader->bindTexture(LLShaderMgr::BUMP_MAP, draw->mNormalMap);
+                if (bindings) bindings->sampler(current_shader, LLShaderMgr::BUMP_MAP, draw->mNormalMap);
+                else current_shader->bindTexture(LLShaderMgr::BUMP_MAP, draw->mNormalMap);
             }
 
             if (draw->mSpecularMap)
             {
-                current_shader->bindTexture(LLShaderMgr::SPECULAR_MAP, draw->mSpecularMap);
+                if (bindings) bindings->sampler(current_shader, LLShaderMgr::SPECULAR_MAP, draw->mSpecularMap);
+                else current_shader->bindTexture(LLShaderMgr::SPECULAR_MAP, draw->mSpecularMap);
             }
         }
         else if (current_shader == simple_shader || current_shader == simple_shader->mRiggedVariant)
@@ -825,7 +827,8 @@ bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material)
             {
                 if (draw->mTextureList[i].notNull())
                 {
-                    gGL.getTexUnit(i)->bindFast(draw->mTextureList[i]);
+                    if (bindings) bindings->base(i, draw->mTextureList[i]);
+                    else gGL.getTexUnit(i)->bindFast(draw->mTextureList[i]);
                 }
             }
         }
@@ -835,11 +838,13 @@ bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material)
             {
                 if (use_material)
                 {
-                    current_shader->bindTexture(LLShaderMgr::DIFFUSE_MAP, draw->mTexture);
+                    if (bindings) bindings->sampler(current_shader, LLShaderMgr::DIFFUSE_MAP, draw->mTexture);
+                    else current_shader->bindTexture(LLShaderMgr::DIFFUSE_MAP, draw->mTexture);
                 }
                 else
                 {
-                    gGL.getTexUnit(0)->bindFast(draw->mTexture);
+                    if (bindings) bindings->base(0, draw->mTexture);
+                    else gGL.getTexUnit(0)->bindFast(draw->mTexture);
                 }
 
                 if (draw->mTextureMatrix)
@@ -1112,6 +1117,9 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                 LLGLDisable cull_face(gltf_mat && gltf_mat->mDoubleSided ? GL_CULL_FACE : 0);
 
+                render_extract::m5_alpha::Bindings batch;
+                auto* bindings = stochastic_pass && render_extract::m5_alpha::collecting() ? &batch : nullptr;
+
                 if (gltf_mat && gltf_mat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
                 {
                     target_shader = pbr_shader;
@@ -1151,7 +1159,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         // </Vulkanstorm>
                     }
 
-                    params.mGLTFMaterial->bind(params.mTexture);
+                    params.mGLTFMaterial->bind(params.mTexture, bindings);
                 }
                 else
                 {
@@ -1283,7 +1291,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 }
 
                 mAlphaOnlyPass = alpha_only_pass; // <Vulkanstorm/>
-                bool tex_setup = TexSetup(&params, (mat != nullptr));
+                bool tex_setup = TexSetup(&params, (mat != nullptr), bindings);
                 mAlphaOnlyPass = false;
 
                 {
@@ -1318,7 +1326,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
                     });
                     if ((stochastic_pass || oit_phase == ALPHA_OIT_RESIDUAL) && render_extract::m5::active())
-                        render_extract::m5_alpha::draw(oit_phase, rigged, is_particle_or_hud_particle, params);
+                        render_extract::m5_alpha::draw(oit_phase, rigged, is_particle_or_hud_particle, params, bindings);
                     stop_glerror();
 
                     if (reset_minimum_alpha)

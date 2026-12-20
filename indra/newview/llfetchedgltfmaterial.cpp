@@ -26,6 +26,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llfetchedgltfmaterial.h"
+#include "render_extract/m5_alpha.h"
 
 #include "llviewertexturelist.h"
 #include "llavatarappearancedefines.h"
@@ -70,13 +71,18 @@ LLFetchedGLTFMaterial& LLFetchedGLTFMaterial::operator=(const LLFetchedGLTFMater
     return *this;
 }
 
-void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex)
+void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex, render_extract::m5_alpha::Bindings* bindings)
 {
     // glTF 2.0 Specification 3.9.4. Alpha Coverage
     // mAlphaCutoff is only valid for LLGLTFMaterial::ALPHA_MODE_MASK
     F32 min_alpha = -1.0;
 
     LLGLSLShader* shader = LLGLSLShader::sCurBoundShaderPtr;
+    const auto sample = [&](S32 uniform, LLViewerTexture* texture, bool flat = false)
+    {
+        if (bindings) bindings->sampler(shader, uniform, texture, flat);
+        else shader->bindTexture(uniform, texture);
+    };
 
     // override emissive and base color textures with media tex if present
     LLViewerTexture* baseColorTex = media_tex ? media_tex : mBaseColorTexture;
@@ -101,11 +107,11 @@ void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex)
 
     if (baseColorTex != nullptr)
     {
-        shader->bindTexture(LLShaderMgr::DIFFUSE_MAP, baseColorTex);
+        sample(LLShaderMgr::DIFFUSE_MAP, baseColorTex);
     }
     else
     {
-        shader->bindTexture(LLShaderMgr::DIFFUSE_MAP, LLViewerFetchedTexture::sWhiteImagep);
+        sample(LLShaderMgr::DIFFUSE_MAP, LLViewerFetchedTexture::sWhiteImagep);
     }
 
     F32 base_color_packed[8];
@@ -116,29 +122,29 @@ void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex)
     {
         if (mNormalTexture.notNull() && mNormalTexture->getDiscardLevel() <= 4)
         {
-            shader->bindTexture(LLShaderMgr::BUMP_MAP, mNormalTexture);
+            sample(LLShaderMgr::BUMP_MAP, mNormalTexture);
         }
         else
         {
-            shader->bindTexture(LLShaderMgr::BUMP_MAP, LLViewerFetchedTexture::sFlatNormalImagep);
+            sample(LLShaderMgr::BUMP_MAP, LLViewerFetchedTexture::sFlatNormalImagep, true);
         }
 
         if (mMetallicRoughnessTexture.notNull())
         {
-            shader->bindTexture(LLShaderMgr::SPECULAR_MAP, mMetallicRoughnessTexture); // PBR linear packed Occlusion, Roughness, Metal.
+            sample(LLShaderMgr::SPECULAR_MAP, mMetallicRoughnessTexture); // PBR linear packed Occlusion, Roughness, Metal.
         }
         else
         {
-            shader->bindTexture(LLShaderMgr::SPECULAR_MAP, LLViewerFetchedTexture::sWhiteImagep);
+            sample(LLShaderMgr::SPECULAR_MAP, LLViewerFetchedTexture::sWhiteImagep);
         }
 
         if (emissiveTex != nullptr)
         {
-            shader->bindTexture(LLShaderMgr::EMISSIVE_MAP, emissiveTex);  // PBR sRGB Emissive
+            sample(LLShaderMgr::EMISSIVE_MAP, emissiveTex);  // PBR sRGB Emissive
         }
         else
         {
-            shader->bindTexture(LLShaderMgr::EMISSIVE_MAP, LLViewerFetchedTexture::sWhiteImagep);
+            sample(LLShaderMgr::EMISSIVE_MAP, LLViewerFetchedTexture::sWhiteImagep);
         }
 
         // NOTE: base color factor is baked into vertex stream

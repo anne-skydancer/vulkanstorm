@@ -33,6 +33,7 @@
 class LLGLSLShader;
 class LLGLTFMaterialList;
 class LLTerrainMaterials;
+namespace render_extract::m5_alpha { class Bindings; }
 
 class LLFetchedGLTFMaterial: public LLGLTFMaterial
 {
@@ -55,7 +56,7 @@ public:
 
     // bind this material for rendering
     //   media_tex - optional media texture that may override the base color texture
-    void bind(LLViewerTexture* media_tex = nullptr);
+    void bind(LLViewerTexture* media_tex = nullptr, render_extract::m5_alpha::Bindings* bindings = nullptr);
 
     bool isFetching() const { return mFetching; }
     bool isLoaded() const { return !mFetching && mFetchSuccess; }

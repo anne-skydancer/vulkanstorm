@@ -9,6 +9,8 @@
 #include "llglslshader.h"
 #include "llimagegl.h"
 #include "llmaterial.h"
+#include "llshadermgr.h"
+#include <cstdlib>
 #include <cstring>
 
 extern bool gSnapshot;
@@ -21,6 +23,62 @@ namespace
 using namespace render::alpha_stream;
 namespace diag = render::input_diagnostics;
 
+struct TextureAudit
+{
+    Id ready{}, fallback{}, blocked{}, direct{}, grey{}, nullImage{}, flat{}, unused{}, unresolved{};
+    Id checks[3]{}, defaults[3]{}, different{}, samplers{};
+    std::array<Id,6> routes{};
+    std::array<bool,3> checked{};
+    bool configured{}, sample{};
+
+    void start()
+    {
+        if (configured) return;
+        configured=true;
+#if LL_WINDOWS
+        char flag[2]{};
+        size_t size{};
+        sample=!getenv_s(&size,flag,sizeof(flag),"VKSTORM_TEST_TEXTURES") && size==2 && flag[0]=='1';
+#endif
+    }
+
+    // Sample at most one ordinary bind per pass on selected displays.
+    // Capture transient defaults immediately. Counts cover attempts, so
+    // a run with any rejected frames cannot qualify the handoff.
+    void verify(const Binding& b,unsigned pass)
+    {
+        ++routes[unsigned(b.route)];
+        if (!sample || !b.name || pass>=3) return;
+        const bool loading=b.route==Route::grey || b.route==Route::nullImage;
+        auto& count=loading ? defaults[pass] : checks[pass];
+        if (count>=32) return;
+        if (!loading)
+        {
+            if (checked[pass] || (count && m5::display()%47)) return;
+            checked[pass]=true;
+        }
+        ++count;
+        GLint actual=0,sampler=0;
+        glGetIntegeri_v(GL_TEXTURE_BINDING_2D,b.unit,&actual);
+        glGetIntegeri_v(GL_SAMPLER_BINDING,b.unit,&sampler);
+        different+=U32(actual)!=b.name;
+        samplers+=sampler!=0;
+    }
+
+    void publish(const Frame& frame)
+    {
+        ready+=frame.stats.ready;
+        fallback+=frame.stats.fallback;
+        blocked+=frame.stats.blocked;
+        direct+=routes[unsigned(Route::direct)];
+        grey+=routes[unsigned(Route::grey)];
+        nullImage+=routes[unsigned(Route::nullImage)];
+        flat+=routes[unsigned(Route::flat)];
+        unused+=routes[unsigned(Route::unused)];
+        unresolved+=routes[unsigned(Route::unresolved)];
+    }
+};
+
 struct Session
 {
     Recorder recorder;
@@ -28,6 +86,7 @@ struct Session
     Id accepted{}, rejected{};
     Stats last;
     diag::Textures frameMaps, totals;
+    TextureAudit audit;
     View view;
     bool started{};
 };
@@ -70,6 +129,15 @@ void reportTextures(const char* phase)
         << " normal_choice_slots=" << t.normalChoice << " unknown_slots=" << t.unknown
         << " required_base=" << t.base << " required_normal=" << t.normal
         << " required_packed=" << t.packed << " required_emissive=" << t.emissive << LL_ENDL;
+    const auto& a=session.audit;
+    LL_INFOS("Pipeline") << "M5 texture handoff " << phase << " frames=" << t.frames
+        << " commands=" << t.commands << " ready=" << a.ready << " fallback=" << a.fallback
+        << " blocked=" << a.blocked << " direct=" << a.direct << " grey=" << a.grey
+        << " null_image=" << a.nullImage << " flat=" << a.flat << " unused=" << a.unused
+        << " unresolved=" << a.unresolved
+        << " total_checks=" << a.checks[0] << " depth_checks=" << a.checks[1] << " accum_checks=" << a.checks[2]
+        << " total_defaults=" << a.defaults[0] << " depth_defaults=" << a.defaults[1] << " accum_defaults=" << a.defaults[2]
+        << " different=" << a.different << " samplers=" << a.samplers << LL_ENDL;
 }
 
 void readSlot(Map role, const LLViewerTexture* texture)
@@ -95,8 +163,8 @@ void readSlot(Map role, const LLViewerTexture* texture)
 }
 
 // Logical inputs, including maps which the non-glare alpha-only variant
-// doesn't sample. No bind, fetch, generation, readback or GL state query.
-diag::Missing material(State& s, const LLDrawInfo& d,bool collect)
+// doesn't sample. Keep the requested asset separate from the current route.
+diag::Missing material(State& s, const LLDrawInfo& d,Stage stage,const Bindings* bindings)
 {
     s.material = d.mMaterialID.getDigest64();
     s.twoSided = d.mGLTFMaterial && d.mGLTFMaterial->mDoubleSided;
@@ -109,10 +177,30 @@ diag::Missing material(State& s, const LLDrawInfo& d,bool collect)
                     d.mBlendFuncDst != LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
     const auto* pbr = d.mGLTFMaterial.get();
     diag::Missing worst=diag::Missing::none;
-    const auto append=[&](Map role,const LLViewerTexture* texture)
+    const auto append=[&](Map role,const LLViewerTexture* texture,unsigned index=0)
     {
         readSlot(role,texture);
-        if (!collect || session.maps.back().name) return;
+        auto& slot=session.maps.back();
+        if (bindings && stage!=Stage::residual)
+        {
+            auto& b=slot.bindings[Word(stage)];
+            const bool disabled=s.family==Family::material && s.shaderMask<16 &&
+                ((role==Map::normal && !(s.shaderMask&8u)) || (role==Map::packed && !(s.shaderMask&4u)));
+            const bool alphaOnly=s.family==Family::material && role!=Map::base && stage!=Stage::accumulation &&
+                (s.fullbright || !(s.gloss>0.f || s.environment>0.f));
+            const auto shader=LLGLSLShader::sCurBoundShaderPtr;
+            const bool indexed=role==Map::base && s.family!=Family::pbr && d.mTextureList.size()>1;
+            const bool inRange=!indexed || (shader && shader->mFeatures.mIndexedTextureChannels>0 &&
+                index<unsigned(shader->mFeatures.mIndexedTextureChannels));
+            if (disabled || alphaOnly) b.route=Route::unused;
+            else if (inRange)
+            {
+                b=bindings->result(role,index);
+                if (b.route==Route::direct && b.name!=slot.name) b={};
+            }
+            session.audit.verify(b,Word(stage));
+        }
+        if (stage!=Stage::total || slot.name) return;
         const bool blended=s.family==Family::pbr;
         const bool unknownProgram=(pbr && !blended) || LLPipeline::sRenderingHUDs || LLPipeline::sShadowRender;
         const bool unknownNormal=blended && role==Map::normal && pbr->mNormalTexture &&
@@ -148,7 +236,8 @@ diag::Missing material(State& s, const LLDrawInfo& d,bool collect)
     if (d.mTextureList.size() > 1)
     {
         // Preserve holes and unit order in a multi-texture batch.
-        for (const auto& texture : d.mTextureList) append(Map::base, texture.get());
+        unsigned unit=0;
+        for (const auto& texture : d.mTextureList) append(Map::base, texture.get(),unit++);
     }
     else append(Map::base, d.mTexture.get());
     if (d.mMaterial)
@@ -177,12 +266,93 @@ Stage stageFor(unsigned phase)
 }
 }
 
+bool collecting() noexcept
+{
+    return session.recorder.active() && mainView();
+}
+
+unsigned Bindings::key(Map role,unsigned index)
+{
+    static_assert(LL_NUM_TEXTURE_LAYERS==32);
+    return role==Map::base ? (index<32 ? index : 35) : 31+unsigned(role);
+}
+
+void Bindings::submit(Map role,unsigned index,int unit,LLViewerTexture* texture,bool flat)
+{
+    const unsigned id=key(role,index);
+    if (id>=std::size(slots) || unit>=int(LL_NUM_TEXTURE_LAYERS))
+    {
+        if (unit>=0) gGL.getTexUnit(unit)->bindFast(texture);
+        return;
+    }
+    present|=std::uint64_t(1)<<id;
+    auto& slot=slots[id];
+    if (unit<0)
+    {
+        slot={LL_NUM_TEXTURE_LAYERS,0,false};
+        return;
+    }
+    const unsigned bit=1u<<unit;
+    aliases|=used&bit;
+    used|=bit;
+    slot={unsigned(unit),texture->hasGLTexture() ? texture->getTexName() : 0u,flat};
+    // Single execution through the viewer's cached GL 4.6 texture unit.
+    // This also requests deleted images, binds the actual grey fallback
+    // and applies dirty options. Never bind a guessed fallback ourselves.
+    gGL.getTexUnit(unit)->bindFast(texture);
+}
+
+void Bindings::sampler(LLGLSLShader* shader,int uniform,LLViewerTexture* texture,bool flat)
+{
+    Map role;
+    switch (uniform)
+    {
+    case LLShaderMgr::DIFFUSE_MAP: role=Map::base; break;
+    case LLShaderMgr::BUMP_MAP: role=Map::normal; break;
+    case LLShaderMgr::SPECULAR_MAP: role=Map::packed; break;
+    case LLShaderMgr::EMISSIVE_MAP: role=Map::emissive; break;
+    default: shader->bindTexture(uniform,texture); return;
+    }
+    if (uniform<0 || size_t(uniform)>=shader->mTexture.size())
+    {
+        shader->bindTexture(uniform,texture);
+        return;
+    }
+    submit(role,0,shader->getTextureChannel(uniform),texture,flat);
+}
+
+void Bindings::base(unsigned unit,LLViewerTexture* texture)
+{
+    submit(Map::base,unit,int(unit),texture,false);
+}
+
+Binding Bindings::result(Map role,unsigned index) const
+{
+    const unsigned id=key(role,index);
+    if (id>=std::size(slots) || !(present&(std::uint64_t(1)<<id))) return {};
+    const auto& slot=slots[id];
+    if (slot.unit==LL_NUM_TEXTURE_LAYERS) return {0,0,Route::unused};
+    if (aliases&(1u<<slot.unit)) return {};
+    const auto unit=gGL.getTexUnit(slot.unit);
+    if (unit->getCurrType()!=LLTexUnit::TT_TEXTURE) return {};
+    const auto published=[](const LLViewerTexture* image)
+    {
+        return image && image->hasGLTexture() ? image->getTexName() : 0u;
+    };
+    return Binding::observed(slot.unit,slot.selected,unit->getCurrTexture(),
+        slot.selected ? 0u : published(LLViewerFetchedTexture::sDefaultImagep.get()),
+        slot.selected ? 0u : published(LLViewerTexture::sNullImagep.get()),slot.flat);
+}
+
 void begin() noexcept
 {
     auto& s = session;
     s.recorder.cancel();
     s.started = mainView();
     if (!s.started) return;
+    s.audit.start();
+    s.audit.routes={};
+    s.audit.checked={};
     s.frameMaps={};
     s.view = {m5::display(), gPipeline.mAlphaSTWidth, gPipeline.mAlphaSTHeight,
               gPipeline.getAlphaStochasticPassSamples(), gPipeline.getAlphaStochasticFrame(),
@@ -190,7 +360,7 @@ void begin() noexcept
     s.recorder.begin(s.view);
 }
 
-void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info) noexcept
+void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,const Bindings* bindings) noexcept
 {
     auto& s = session;
     if (!s.recorder.active()) return;
@@ -244,7 +414,7 @@ void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info) no
         // Count each ordinary command once. The recorder still validates
         // its maps against both later phases before publishing any totals.
         const auto stage=stageFor(phase);
-        const auto worst=material(state,info,stage==Stage::total);
+        const auto worst=material(state,info,stage,bindings);
         if (stage==Stage::total) s.frameMaps.command(worst);
         s.recorder.record(stage,d,LLGLSLShader::sCurBoundShader,s.maps);
     }
@@ -265,6 +435,7 @@ render::alpha_stream::Stats finish(bool completed) noexcept
     {
         ++s.accepted;
         s.totals.publish(s.frameMaps);
+        s.audit.publish(*s.recorder.latest(s.view.display));
     }
     else ++s.rejected;
     const auto count = s.accepted + s.rejected;
