@@ -23,7 +23,8 @@ namespace vkstorm::teleport
 
     inline constexpr UuidBytes kNullUuid{};
 
-    // Protocol teleport flags matching indra/llcommon/llteleportflags.h
+    // Protocol teleport flags matching indra/llmessage/llteleportflags.h
+    inline constexpr std::uint32_t kFlagDefault         = 0u;
     inline constexpr std::uint32_t kFlagSetHomeToTarget = 1u << 0;
     inline constexpr std::uint32_t kFlagSetLastToTarget = 1u << 1;
     inline constexpr std::uint32_t kFlagViaLure         = 1u << 2;
@@ -33,10 +34,15 @@ namespace vkstorm::teleport
     inline constexpr std::uint32_t kFlagViaTelehub      = 1u << 6;
     inline constexpr std::uint32_t kFlagViaLogin        = 1u << 7;
     inline constexpr std::uint32_t kFlagViaGodlikeLure  = 1u << 8;
-    inline constexpr std::uint32_t kFlagFinishedViaLure = 1u << 9;
-    inline constexpr std::uint32_t kFlagIsFlying        = 1u << 10;
+    inline constexpr std::uint32_t kFlagGodlike         = 1u << 9;
+    inline constexpr std::uint32_t kFlag911             = 1u << 10;
     inline constexpr std::uint32_t kFlagDisableCancel   = 1u << 11;
+    inline constexpr std::uint32_t kFlagViaRegionId     = 1u << 12;
+    inline constexpr std::uint32_t kFlagIsFlying        = 1u << 13;
+    inline constexpr std::uint32_t kFlagShowResetHome   = 1u << 14;
     inline constexpr std::uint32_t kFlagForceRedirect   = 1u << 15;
+    inline constexpr std::uint32_t kFlagViaGlobalCoords = 1u << 16;
+    inline constexpr std::uint32_t kFlagWithinRegion    = 1u << 17;
 
     struct HostEndpoint
     {

@@ -138,26 +138,56 @@ void LLWorld::resetClass()
     mResettingClass = true;
     LLTeleportController::instance().reset();
     mPendingSeedCaps.clear();
-    flushAllRetiringRegions();
-    LLViewerRegion::idleCleanup(0.f);
+
+    // Persist object caches while gObjectList's local-to-UUID table is still intact,
+    // and release any queued retiring-object smart pointers before global object teardown.
+    for (LLViewerRegion* regionp : mRegionList)
+    {
+        if (regionp)
+        {
+            regionp->saveObjectCache(false);
+        }
+    }
+    for (auto& entry : mRetiringRegions)
+    {
+        entry.pending_objects.clear();
+        if (entry.region && !entry.vocache_saved)
+        {
+            entry.region->saveObjectCache(false);
+            entry.vocache_saved = true;
+        }
+    }
+
     mHoleWaterObjects.clear();
+    for (S32 i = 0; i < EDGE_WATER_OBJECTS_COUNT; i++)
+    {
+        mEdgeWaterObjects[i] = NULL;
+    }
+
+    // Destroy all objects (including gAgentAvatarp and attachments) while every active
+    // and retiring LLViewerRegion is still alive, so markDead() never touches freed memory.
     gObjectList.destroy();
     gSky.cleanup(); // references an object
+
     for(region_list_t::iterator region_it = mRegionList.begin(); region_it != mRegionList.end(); )
     {
         LLViewerRegion* region_to_delete = *region_it++;
         removeRegion(region_to_delete->getHost());
     }
-    flushAllRetiringRegions();
+
+    for (auto& entry : mRetiringRegions)
+    {
+        if (entry.region)
+        {
+            entry.region->markObjectsRetiredByQueue();
+        }
+    }
+    mRetiringRegions.clear();
     LLViewerRegion::idleCleanup(0.f);
 
     LLViewerPartSim::getInstance()->destroyClass();
 
     mDefaultWaterTexturep = NULL ;
-    for (S32 i = 0; i < EDGE_WATER_OBJECTS_COUNT; i++)
-    {
-        mEdgeWaterObjects[i] = NULL;
-    }
 
     //make all visible drawbles invisible.
     LLDrawable::incrementVisible();
@@ -817,15 +847,17 @@ void LLWorld::advanceRetiringRegion(
         return;
     }
 
+    const LLViewerRegion* current_agent_reg = gAgent.getRegion();
+    const std::uint64_t current_id = current_agent_reg ? current_agent_reg->getRegionInstanceId() : 0;
+    const LLViewerRegion* avatar_reg = (gAgentAvatarp && !gAgentAvatarp->isDead()) ? gAgentAvatarp->getRegion() : nullptr;
+    const std::uint64_t avatar_id = avatar_reg ? avatar_reg->getRegionInstanceId() : 0;
+    if (vkstorm::teleport::shouldDeferRetirementForAgent(reg->getRegionInstanceId(), current_id, avatar_id, shutdown_teardown))
+    {
+        return;
+    }
+
     if (entry.stage == vkstorm::teleport::RetireStage::WaitingForAgentHandoff)
     {
-        const LLViewerRegion* current_agent_reg = gAgent.getRegion();
-        const std::uint64_t current_id = current_agent_reg ? current_agent_reg->getRegionInstanceId() : 0;
-        if (vkstorm::teleport::shouldDeferRetirementForAgent(reg->getRegionInstanceId(), current_id, shutdown_teardown))
-        {
-            return;
-        }
-
         if (entry.needs_water_refresh)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_NETWORK("RetireRegion:WaterRefresh");
@@ -886,7 +918,18 @@ void LLWorld::advanceRetiringRegion(
                 entry.pending_objects.pop_back();
                 if (obj.notNull() && !obj->isDead() && obj->getRegion() == reg && obj.get() != gAgentAvatarp)
                 {
-                    gObjectList.killObject(obj.get());
+                    if (gAgentAvatarp && obj->isAttachment() && obj->getAvatar() == gAgentAvatarp)
+                    {
+                        if (LLViewerRegion* live_agent_reg = gAgent.getRegion();
+                            live_agent_reg && live_agent_reg != reg)
+                        {
+                            obj->setRegion(live_agent_reg);
+                        }
+                    }
+                    else
+                    {
+                        gObjectList.killObject(obj.get());
+                    }
                 }
                 if (!unbounded && (++batch & 15U) == 0U && timer.getElapsedTimeF64() >= max_time_seconds)
                 {
@@ -935,7 +978,7 @@ void LLWorld::advanceRetiringRegion(
 
 void LLWorld::drainRetiringRegions(F64 max_time_seconds)
 {
-    if (mRetiringRegions.empty())
+    if (mRetiringRegions.empty() || (gDoDisconnect && !mResettingClass))
     {
         return;
     }

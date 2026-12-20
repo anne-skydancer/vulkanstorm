@@ -301,7 +301,7 @@ public:
     void removeCache(ELLPath location, bool started = false) ;
 
     bool readFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_entry_map_t& cache_entry_map) ;
-    void readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map);
+    bool readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map);
 
     void writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map, bool dirty_cache, bool removal_enabled);
     void writeGenericExtrasToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, bool dirty_cache, bool removal_enabled);
@@ -310,7 +310,8 @@ public:
         const LLUUID& id,
         const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map,
         const LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map,
-        bool dirty_cache,
+        bool dirty_primary,
+        bool dirty_extras,
         bool removal_enabled,
         const LLHost& region_host);
     void waitForPendingWrite(U64 handle);

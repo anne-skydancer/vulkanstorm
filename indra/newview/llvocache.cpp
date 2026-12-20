@@ -1734,17 +1734,18 @@ bool LLVOCache::readFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::voca
 }
 
 // We now pass in the cache entry map, so that we can remove entries from extras that are no longer in the primary cache.
-void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map)
+bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map)
 {
 	LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     int loaded= 0;
     int discarded = 0;
+    bool partial_failure = false;
     // get ViewerRegion pointer from handle
     LLViewerRegion* pRegion = LLWorld::getInstance()->getRegionFromHandle(handle);
     if(!mEnabled)
     {
         LL_WARNS() << "Not reading cache for handle " << handle << "): Cache is currently disabled." << LL_ENDL;
-        return ;
+        return false;
     }
     llassert_always(mInitialized);
     waitForPendingWrite(handle);
@@ -1753,7 +1754,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
     if(iter == mHandleEntryMap.end()) //no cache
     {
         LL_WARNS() << "No handle map entry for " << handle << LL_ENDL;
-        return;
+        return false;
     }
 
     std::string filename(getObjectCacheExtrasFilename(handle));
@@ -1773,7 +1774,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle " << handle << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return;
+        return false;
     }
     // file formats need versions, let's add one. legacy cache files will be considered version 0
     // This will make it easier to upgrade/revise later.
@@ -1790,7 +1791,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Unexpected version number " << versionNumber << " for extras cache for handle " << handle << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return;
+        return false;
     }
 
     LL_DEBUGS("VOCache") << "Reading extras cache for handle " << handle << ", version " << versionNumber << LL_ENDL;
@@ -1800,7 +1801,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle" << handle << ". invalid uuid line: '" << line << "'" << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return;
+        return false;
     }
 
     LLUUID cache_id(line);
@@ -1810,7 +1811,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Cache ID doesn't match for this region, deleting it" << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return;
+        return false;
     }
 
     U32 num_entries;  // if removal was enabled during write num_entries might be wrong
@@ -1820,7 +1821,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle " << handle << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return;
+        return false;
     }
     try
     {
@@ -1831,7 +1832,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         LL_WARNS() << "Failed reading extras cache for handle " << handle << ". unreadable num_entries" << LL_ENDL;
         in.close();
         removeGenericExtrasForHandle(handle);
-        return;
+        return false;
     }
 
     LL_DEBUGS("GLTF") << "Beginning reading extras cache for handle " << handle << " from " << getObjectCacheExtrasFilename(handle) << LL_ENDL;
@@ -1849,6 +1850,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
             LL_WARNS() << "Failed reading extras cache for handle " << handle << ", entry number " << i << " cache patrtial load only." << LL_ENDL;
             in.close();
             removeGenericExtrasForHandle(handle);
+            partial_failure = true;
             break;
         }
 
@@ -1873,6 +1875,7 @@ void LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
         }
     }
     LL_DEBUGS("GLTF") << "Completed reading extras cache for handle " << handle << ", " << loaded << " loaded, " << discarded << " discarded" << LL_ENDL;
+    return !partial_failure && (discarded == 0);
 }
 
 void LLVOCache::purgeEntries(U32 size)
@@ -2142,7 +2145,8 @@ void LLVOCache::saveRegionCacheAsync(
     const LLUUID& id,
     const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map,
     const LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map,
-    bool dirty_cache,
+    bool dirty_primary,
+    bool dirty_extras,
     bool removal_enabled,
     const LLHost& region_host)
 {
@@ -2182,84 +2186,116 @@ void LLVOCache::saveRegionCacheAsync(
         return;
     }
 
-    if (!dirty_cache)
+    const bool write_primary = dirty_primary;
+    const bool write_extras  = dirty_primary || dirty_extras;
+    if (!write_primary && !write_extras)
     {
         return;
     }
 
     AsyncWriteJob job;
     job.handle = handle;
-    getObjectCacheFilename(handle, job.primary_filename);
-    job.extras_filename = getObjectCacheExtrasFilename(handle);
-
-    // Pack primary binary bytes on the main thread so non-atomic LLRefCount entries never cross threads.
-    job.primary_bytes.resize(UUID_BYTES + sizeof(S32));
-    std::memcpy(job.primary_bytes.data(), id.mData, UUID_BYTES);
-    job.primary_bytes.reserve(UUID_BYTES + sizeof(S32) + cache_entry_map.size() * 64);
-
-    U8 entry_buf[MAX_ENTRY_BODY_SIZE + ENTRY_HEADER_SIZE];
-    S32 actual_primary_entries = 0;
-    bool primary_ok = true;
-    for (const auto& [local_id, entry_ptr] : cache_entry_map)
+    if (write_primary)
     {
-        if (!removal_enabled || entry_ptr->isValid())
+        getObjectCacheFilename(handle, job.primary_filename);
+
+        // Pack primary binary bytes on the main thread so non-atomic LLRefCount entries never cross threads.
+        job.primary_bytes.resize(UUID_BYTES + sizeof(S32));
+        std::memcpy(job.primary_bytes.data(), id.mData, UUID_BYTES);
+        job.primary_bytes.reserve(UUID_BYTES + sizeof(S32) + cache_entry_map.size() * 64);
+
+        U8 entry_buf[MAX_ENTRY_BODY_SIZE + ENTRY_HEADER_SIZE];
+        S32 actual_primary_entries = 0;
+        bool primary_ok = true;
+        for (const auto& [local_id, entry_ptr] : cache_entry_map)
         {
-            const S32 size = entry_ptr->writeToBuffer(entry_buf);
-            if (size <= ENTRY_HEADER_SIZE)
+            if (!removal_enabled || entry_ptr->isValid())
             {
-                LL_WARNS("VOCache") << "Failed packing VOCache entry " << local_id << " for handle " << handle << LL_ENDL;
-                primary_ok = false;
-                break;
+                const S32 size = entry_ptr->writeToBuffer(entry_buf);
+                if (size <= ENTRY_HEADER_SIZE)
+                {
+                    LL_WARNS("VOCache") << "Failed packing VOCache entry " << local_id << " for handle " << handle << LL_ENDL;
+                    primary_ok = false;
+                    break;
+                }
+                job.primary_bytes.insert(job.primary_bytes.end(), entry_buf, entry_buf + size);
+                ++actual_primary_entries;
             }
-            job.primary_bytes.insert(job.primary_bytes.end(), entry_buf, entry_buf + size);
-            ++actual_primary_entries;
         }
-    }
 
-    if (!primary_ok)
-    {
-        removeEntry(entry);
-        return;
-    }
-
-    std::memcpy(job.primary_bytes.data() + UUID_BYTES, &actual_primary_entries, sizeof(S32));
-    job.write_primary = true;
-
-    // Pack GLTF override extras XML into an immutable string buffer on the main thread.
-    std::ostringstream extras_body;
-    U32 extras_count = 0;
-    for (auto [local_id, override_entry] : cache_extras_entry_map)
-    {
-        if (override_entry.mObjectId.isNull() && region_host.isOk())
+        if (!primary_ok)
         {
-            gObjectList.getUUIDFromLocal(override_entry.mObjectId, local_id, region_host.getAddress(), region_host.getPort());
+            removeEntry(entry);
+            return;
         }
-        if (!override_entry.mSides.empty() && override_entry.mSides.size() == override_entry.mGLTFMaterial.size())
-        {
-            LLSD entry_llsd = override_entry.toLLSD();
-            entry_llsd["local_id"] = static_cast<S32>(local_id);
-            LLSDSerialize::serialize(entry_llsd, extras_body, LLSDSerialize::LLSD_XML);
-            extras_body << '\n';
-            ++extras_count;
-        }
+
+        std::memcpy(job.primary_bytes.data() + UUID_BYTES, &actual_primary_entries, sizeof(S32));
+        job.write_primary = true;
     }
 
-    std::ostringstream extras_full;
-    extras_full << LLGLTFOverrideCacheEntry::VERSION_LABEL << ':' << LLGLTFOverrideCacheEntry::VERSION << '\n'
-                << id << '\n'
-                << std::setw(10) << std::setfill('0') << extras_count << '\n'
-                << extras_body.str();
-    job.extras_bytes = std::move(extras_full).str();
-    job.write_extras = true;
+    if (write_extras)
+    {
+        job.extras_filename = getObjectCacheExtrasFilename(handle);
+
+        // Pack GLTF override extras XML into an immutable string buffer on the main thread.
+        std::ostringstream extras_body;
+        U32 extras_count = 0;
+        for (auto [local_id, override_entry] : cache_extras_entry_map)
+        {
+            if (!removal_enabled)
+            {
+                // Keep all valid overrides.
+            }
+            else if (const auto map_it = cache_entry_map.find(local_id);
+                     map_it == cache_entry_map.end() || !map_it->second->isValid())
+            {
+                continue;
+            }
+
+            if (override_entry.mObjectId.isNull() && region_host.isOk())
+            {
+                gObjectList.getUUIDFromLocal(override_entry.mObjectId, local_id, region_host.getAddress(), region_host.getPort());
+            }
+            if (!override_entry.mSides.empty() && override_entry.mSides.size() == override_entry.mGLTFMaterial.size())
+            {
+                LLSD entry_llsd = override_entry.toLLSD();
+                entry_llsd["local_id"] = static_cast<S32>(local_id);
+                LLSDSerialize::serialize(entry_llsd, extras_body, LLSDSerialize::LLSD_XML);
+                extras_body << '\n';
+                ++extras_count;
+            }
+        }
+
+        std::ostringstream extras_full;
+        extras_full << LLGLTFOverrideCacheEntry::VERSION_LABEL << ':' << LLGLTFOverrideCacheEntry::VERSION << '\n'
+                    << id << '\n'
+                    << std::setw(10) << std::setfill('0') << extras_count << '\n'
+                    << extras_body.str();
+        job.extras_bytes = std::move(extras_full).str();
+        job.write_extras = true;
+    }
 
     ensureAsyncWriterStarted();
     {
         std::scoped_lock lock(mAsyncMutex);
-        // Coalesce any earlier still-queued write for the same handle.
+        // Coalesce any earlier still-queued write for the same handle, preserving an earlier
+        // primary or extras payload if the newer job only dirtied the other half.
         for (auto it = mAsyncQueue.begin(); it != mAsyncQueue.end(); )
         {
             if (it->handle == handle)
             {
+                if (!job.write_primary && it->write_primary)
+                {
+                    job.primary_filename = std::move(it->primary_filename);
+                    job.primary_bytes    = std::move(it->primary_bytes);
+                    job.write_primary    = true;
+                }
+                if (!job.write_extras && it->write_extras)
+                {
+                    job.extras_filename = std::move(it->extras_filename);
+                    job.extras_bytes    = std::move(it->extras_bytes);
+                    job.write_extras    = true;
+                }
                 if (const auto count_it = mInFlightHandleCounts.find(handle);
                     count_it != mInFlightHandleCounts.end() && --count_it->second == 0)
                 {

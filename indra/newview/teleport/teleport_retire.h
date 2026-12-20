@@ -58,17 +58,64 @@ struct RegionBounds2D
         && (static_cast<std::uint64_t>(b.origin_y) < a_end_y);
 }
 
-// Holds a retiring source region alive while it is still referenced as gAgent.getRegion()
-// (including during a live A -> B -> A or same-handle overlap flush while Phase::Moving awaits
-// AgentMovementComplete). Overridden ONLY during full world/application shutdown after agent teardown.
+struct VocacheWritePlan
+{
+    bool write_primary = false;
+    bool write_extras  = false;
+
+    [[nodiscard]] constexpr bool any() const noexcept
+    {
+        return write_primary || write_extras;
+    }
+};
+
+// Whenever primary .slc is rewritten, _extras.slec must also be written so its region
+// cache_id stays synchronized and readGenericExtrasFromCache never purges .slc.
+// Material-only edits (primary_dirty == false, extras_dirty == true) rewrite _extras.slec alone.
+[[nodiscard]] constexpr VocacheWritePlan planVocacheWrite(
+    bool primary_dirty,
+    bool extras_dirty) noexcept
+{
+    return VocacheWritePlan{
+        .write_primary = primary_dirty,
+        .write_extras  = primary_dirty || extras_dirty,
+    };
+}
+
+// Holds a retiring source region alive while it is still referenced as gAgent.getRegion(),
+// or while the self-avatar still points at it with no live replacement agent region yet
+// (e.g. during gDoDisconnect / gAgent.cleanup() before gObjectList.destroy()).
+[[nodiscard]] constexpr bool shouldDeferRetirementForAgent(
+    std::uint64_t retiring_instance_id,
+    std::uint64_t current_agent_region_instance_id,
+    std::uint64_t avatar_region_instance_id,
+    bool          shutdown_teardown) noexcept
+{
+    if (shutdown_teardown || retiring_instance_id == 0)
+    {
+        return false;
+    }
+    if (retiring_instance_id == current_agent_region_instance_id)
+    {
+        return true;
+    }
+    if (retiring_instance_id == avatar_region_instance_id && current_agent_region_instance_id == 0)
+    {
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] constexpr bool shouldDeferRetirementForAgent(
     std::uint64_t retiring_instance_id,
     std::uint64_t current_agent_region_instance_id,
     bool          shutdown_teardown) noexcept
 {
-    return !shutdown_teardown
-        && retiring_instance_id != 0
-        && retiring_instance_id == current_agent_region_instance_id;
+    return shouldDeferRetirementForAgent(
+        retiring_instance_id,
+        current_agent_region_instance_id,
+        0,
+        shutdown_teardown);
 }
 
 // O(1) intrusive-index append into a flat pointer/smart-pointer vector (e.g. mMapObjects).

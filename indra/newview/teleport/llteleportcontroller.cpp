@@ -29,6 +29,7 @@
 #include "llsdserialize.h"
 #include "llslurl.h"
 #include "llstartup.h"
+#include "llteleportflags.h"
 #include "lltimer.h"
 #include "lltracker.h"
 #include "lltrans.h"
@@ -65,6 +66,26 @@ extern bool gShiftFrame;
 
 namespace vkstorm::teleport
 {
+    static_assert(kFlagDefault         == TELEPORT_FLAGS_DEFAULT);
+    static_assert(kFlagSetHomeToTarget == TELEPORT_FLAGS_SET_HOME_TO_TARGET);
+    static_assert(kFlagSetLastToTarget == TELEPORT_FLAGS_SET_LAST_TO_TARGET);
+    static_assert(kFlagViaLure         == TELEPORT_FLAGS_VIA_LURE);
+    static_assert(kFlagViaLandmark     == TELEPORT_FLAGS_VIA_LANDMARK);
+    static_assert(kFlagViaLocation     == TELEPORT_FLAGS_VIA_LOCATION);
+    static_assert(kFlagViaHome         == TELEPORT_FLAGS_VIA_HOME);
+    static_assert(kFlagViaTelehub      == TELEPORT_FLAGS_VIA_TELEHUB);
+    static_assert(kFlagViaLogin        == TELEPORT_FLAGS_VIA_LOGIN);
+    static_assert(kFlagViaGodlikeLure  == TELEPORT_FLAGS_VIA_GODLIKE_LURE);
+    static_assert(kFlagGodlike         == TELEPORT_FLAGS_GODLIKE);
+    static_assert(kFlag911             == TELEPORT_FLAGS_911);
+    static_assert(kFlagDisableCancel   == TELEPORT_FLAGS_DISABLE_CANCEL);
+    static_assert(kFlagViaRegionId     == TELEPORT_FLAGS_VIA_REGION_ID);
+    static_assert(kFlagIsFlying        == TELEPORT_FLAGS_IS_FLYING);
+    static_assert(kFlagShowResetHome   == TELEPORT_FLAGS_SHOW_RESET_HOME);
+    static_assert(kFlagForceRedirect   == TELEPORT_FLAGS_FORCE_REDIRECT);
+    static_assert(kFlagViaGlobalCoords == TELEPORT_FLAGS_VIA_GLOBAL_COORDS);
+    static_assert(kFlagWithinRegion    == TELEPORT_FLAGS_WITHIN_REGION);
+
     namespace
     {
         constexpr F32 kTeleportExpiryBaseSec          = 15.0f;

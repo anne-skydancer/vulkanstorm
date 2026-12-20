@@ -91,6 +91,7 @@
 #include "llviewernetwork.h"
 #include "llviewerparcelmgr.h"  //Aurora Sim
 #include "teleport/teleport_handoff.h"
+#include "teleport/teleport_retire.h"
 
 #include <atomic>
 
@@ -501,6 +502,7 @@ LLViewerRegion::LLViewerRegion(const U64 &handle,
     mViewerAssetUrl(""),
     mCacheLoaded(false),
     mCacheDirty(false),
+    mExtrasCacheDirty(false),
     mReleaseNotesRequested(false),
     mCapabilitiesState(CAPABILITIES_STATE_INIT),
     mSimulatorFeaturesReceived(false),
@@ -718,12 +720,14 @@ void LLViewerRegion::loadObjectCache()
         LLVOCache & vocache = LLVOCache::instance();
         // Without this a "corrupted" vocache persists until a cache clear or other rewrite. Mark as dirty hereif read fails to force a rewrite.
         mCacheDirty = !vocache.readFromCache(mHandle, mImpl->mCacheID, mImpl->mCacheMap);
-        vocache.readGenericExtrasFromCache(mHandle, mImpl->mCacheID, mImpl->mGLTFOverridesLLSD, mImpl->mCacheMap);
+        const bool extras_clean = vocache.readGenericExtrasFromCache(
+            mHandle, mImpl->mCacheID, mImpl->mGLTFOverridesLLSD, mImpl->mCacheMap);
 
         if (mImpl->mCacheMap.empty())
         {
             mCacheDirty = true;
         }
+        mExtrasCacheDirty = mCacheDirty || !extras_clean;
     }
 }
 
@@ -746,24 +750,27 @@ void LLViewerRegion::saveObjectCache(bool async)
         bool removal_enabled = sVOCacheCullingEnabled && (mRegionTimer.getElapsedTimeF32() > start_time_threshold); //allow to remove invalid objects from object cache file.
 
         LLVOCache & instance = LLVOCache::instance();
+        const auto write_plan = vkstorm::teleport::planVocacheWrite(mCacheDirty, mExtrasCacheDirty);
 
-        if (async && !LLAppViewer::instance()->isQuitting() && !gDisconnected)
+        if (async && !LLAppViewer::instance()->isQuitting() && !gDisconnected && !gDoDisconnect)
         {
             instance.saveRegionCacheAsync(
                 mHandle,
                 mImpl->mCacheID,
                 mImpl->mCacheMap,
                 mImpl->mGLTFOverridesLLSD,
-                mCacheDirty,
+                write_plan.write_primary,
+                write_plan.write_extras,
                 removal_enabled,
                 mImpl->mHost);
         }
         else
         {
-            instance.writeToCache(mHandle, mImpl->mCacheID, mImpl->mCacheMap, mCacheDirty, removal_enabled);
-            instance.writeGenericExtrasToCache(mHandle, mImpl->mCacheID, mImpl->mGLTFOverridesLLSD, mCacheDirty, removal_enabled);
+            instance.writeToCache(mHandle, mImpl->mCacheID, mImpl->mCacheMap, write_plan.write_primary, removal_enabled);
+            instance.writeGenericExtrasToCache(mHandle, mImpl->mCacheID, mImpl->mGLTFOverridesLLSD, write_plan.write_extras, removal_enabled);
         }
-        mCacheDirty = false;
+        mCacheDirty       = false;
+        mExtrasCacheDirty = false;
     }
 
     if (LLAppViewer::instance()->isQuitting() || gDisconnected)
@@ -1135,8 +1142,12 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering)
             child = entry->getChild();
         }
     }
-    // Kill the assocaited overrides
-    mImpl->mGLTFOverridesLLSD.erase(entry->getLocalID());
+    // Kill the associated overrides
+    if (mImpl->mGLTFOverridesLLSD.erase(entry->getLocalID()) > 0)
+    {
+        mExtrasCacheDirty = true;
+    }
+    mCacheDirty = true;
     //will remove it from the object cache, real deletion
     entry->setState(LLVOCacheEntry::INACTIVE);
     entry->removeOctreeEntry();
@@ -2889,6 +2900,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
 
             decodeBoundingInfo(entry);
 
+            mCacheDirty = true;
             result = CACHE_UPDATE_CHANGED;
         }
     }
@@ -2903,6 +2915,7 @@ LLViewerRegion::eCacheUpdateResult LLViewerRegion::cacheFullUpdate(LLDataPackerB
         record(LLStatViewer::OBJECT_CACHE_HIT_RATE, LLUnits::Ratio::fromValue(0));
 
         mImpl->mCacheMap[local_id] = entry;
+        mCacheDirty = true;
 
         decodeBoundingInfo(entry);
     }
@@ -2924,10 +2937,11 @@ void LLViewerRegion::cacheFullUpdateGLTFOverride(const LLGLTFOverrideCacheEntry 
     if (override_data.mSides.size() > 0)
     { // empty override means overrides were removed from this object
         mImpl->mGLTFOverridesLLSD[local_id] = override_data;
+        mExtrasCacheDirty = true;
     }
-    else
+    else if (mImpl->mGLTFOverridesLLSD.erase(local_id) > 0)
     {
-        mImpl->mGLTFOverridesLLSD.erase(local_id);
+        mExtrasCacheDirty = true;
     }
 }
 
@@ -3168,6 +3182,9 @@ void LLViewerRegion::dumpCache()
 void LLViewerRegion::clearVOCacheFromMemory()
 {
     mImpl->mCacheMap.clear();
+    mImpl->mGLTFOverridesLLSD.clear();
+    mCacheDirty       = true;
+    mExtrasCacheDirty = true;
 }
 
 void LLViewerRegion::unpackRegionHandshake()

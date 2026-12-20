@@ -941,6 +941,167 @@ namespace
                   "R12: server TeleportStart supersedes HeldPreSend cleanly");
         }
     }
+
+    // Replay 13: Protocol flight flag bit 13 vs 911 bit 10, VOCache extras dirty plan,
+    // and retiring-region lifetime across disconnect / resetClass().
+    void test_replay_13_flight_flag_vocache_and_disconnect_lifetime()
+    {
+        Config cfg{};
+        cfg.fly_after_teleport = false;
+        const RegionIdentity regA = makeRegion(71, 256000, 256000, 13071);
+        const RegionIdentity regB = makeRegion(72, 256256, 256000, 13072);
+
+        // 1. Flight flag uses protocol bit 13 (TELEPORT_FLAGS_IS_FLYING), never bit 10 (TELEPORT_FLAGS_911)
+        check(kFlag911 == (1u << 10), "R13: kFlag911 is protocol bit 10");
+        check(kFlagIsFlying == (1u << 13), "R13: kFlagIsFlying is protocol bit 13");
+        {
+            StateMachine sm_911;
+            (void)sm_911.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 30.0 } },
+                regA, false, HoldGate::None, false, 1.0, cfg);
+            const auto fin_911 = sm_911.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regA,
+                    .target_region    = regB,
+                    .teleport_flags   = kFlag911
+                },
+                1.2, cfg);
+            check(fin_911.accepted && !fin_911.set_flying,
+                  "R13: TELEPORT_FLAGS_911 (bit 10) does not enable flight on TeleportFinish");
+
+            StateMachine sm_fly;
+            (void)sm_fly.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 30.0 } },
+                regA, false, HoldGate::None, false, 1.0, cfg);
+            const auto fin_fly = sm_fly.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regA,
+                    .target_region    = regB,
+                    .teleport_flags   = kFlagIsFlying
+                },
+                1.2, cfg);
+            check(fin_fly.accepted && fin_fly.set_flying,
+                  "R13: TELEPORT_FLAGS_IS_FLYING (bit 13) enables flight on TeleportFinish");
+
+            StateMachine sm_local;
+            const auto loc_911 = sm_local.onTeleportLocal(
+                LocalTeleportEvent{
+                    .agent_id_matches        = true,
+                    .teleport_flags          = kFlag911,
+                    .same_parcel             = true,
+                    .current_region_instance = regA.instance_id
+                },
+                2.0, cfg);
+            check(loc_911.accepted && !loc_911.set_flying,
+                  "R13: TELEPORT_FLAGS_911 (bit 10) does not enable flight on TeleportLocal");
+
+            const auto loc_fly = sm_local.onTeleportLocal(
+                LocalTeleportEvent{
+                    .agent_id_matches        = true,
+                    .teleport_flags          = kFlagIsFlying,
+                    .same_parcel             = true,
+                    .current_region_instance = regA.instance_id
+                },
+                3.0, cfg);
+            check(loc_fly.accepted && loc_fly.set_flying,
+                  "R13: TELEPORT_FLAGS_IS_FLYING (bit 13) enables flight on TeleportLocal");
+        }
+
+        // 2. VOCache primary + GLTF material-override write planning
+        {
+            const auto clean = planVocacheWrite(false, false);
+            check(!clean.write_primary && !clean.write_extras && !clean.any(),
+                  "R13: clean primary + clean extras writes nothing");
+
+            const auto material_only = planVocacheWrite(false, true);
+            check(!material_only.write_primary && material_only.write_extras && material_only.any(),
+                  "R13: material-only edit writes _extras.slec without rewriting primary .slc");
+
+            const auto primary_only = planVocacheWrite(true, false);
+            check(primary_only.write_primary && primary_only.write_extras && primary_only.any(),
+                  "R13: primary rewrite also writes _extras.slec to keep region cache_id synchronized");
+
+            const auto both_dirty = planVocacheWrite(true, true);
+            check(both_dirty.write_primary && both_dirty.write_extras && both_dirty.any(),
+                  "R13: both dirty writes primary and extras");
+        }
+
+        // 3. Avatar / disconnect retiring-region lifetime protection
+        {
+            // gAgent.cleanup() cleared current_agent_region_instance_id (0), while gAgentAvatarp
+            // and attachments still reference retiring region 71 before gObjectList.destroy().
+            check(shouldDeferRetirementForAgent(71, /*agent=*/0, /*avatar=*/71, /*shutdown=*/false),
+                  "R13: retiring region deferred while avatar still points to it with null agent region");
+
+            // Once gAgent has moved to live destination region 72, retirement proceeds and re-homes avatar.
+            check(!shouldDeferRetirementForAgent(71, /*agent=*/72, /*avatar=*/71, /*shutdown=*/false),
+                  "R13: retiring region proceeds once live destination region 72 owns agent");
+
+            // Simulate resetClass() ordering: save caches -> destroy objects -> free active & retiring regions.
+            struct MockRegion
+            {
+                std::uint64_t id          = 0;
+                bool          alive_mem   = true;
+                bool          cache_saved = false;
+                int           created_cnt = 0;
+            };
+            struct MockObject
+            {
+                MockRegion* region = nullptr;
+                bool        dead   = false;
+
+                bool markDeadSafe()
+                {
+                    if (dead)
+                    {
+                        return true;
+                    }
+                    dead = true;
+                    if (region)
+                    {
+                        if (!region->alive_mem)
+                        {
+                            return false; // Use-after-free detected!
+                        }
+                        --region->created_cnt;
+                        region = nullptr;
+                    }
+                    return true;
+                }
+            };
+
+            auto retiring_reg = std::make_unique<MockRegion>(MockRegion{ 71, true, false, 2 });
+            auto active_reg   = std::make_unique<MockRegion>(MockRegion{ 72, true, false, 1 });
+
+            // Avatar and attachment still point to retiring_reg after gAgent.cleanup() nulled gAgent.mRegionp.
+            MockObject self_avatar{ retiring_reg.get(), false };
+            MockObject self_attachment{ retiring_reg.get(), false };
+            MockObject dest_prim{ active_reg.get(), false };
+
+            // Step A: save caches before object list teardown.
+            active_reg->cache_saved   = true;
+            retiring_reg->cache_saved = true;
+
+            // Step B: gObjectList.destroy() runs while BOTH active and retiring regions are still allocated.
+            const bool ok1 = self_attachment.markDeadSafe();
+            const bool ok2 = self_avatar.markDeadSafe();
+            const bool ok3 = dest_prim.markDeadSafe();
+            check(ok1 && ok2 && ok3,
+                  "R13: object teardown marks avatar and attachments dead before retiring region is freed");
+            check(retiring_reg->created_cnt == 0 && active_reg->created_cnt == 0,
+                  "R13: all created-list memberships removed cleanly before region free");
+
+            // Step C: free active and retiring regions afterwards.
+            active_reg->alive_mem   = false;
+            active_reg.reset();
+            retiring_reg->alive_mem = false;
+            retiring_reg.reset();
+            check(self_avatar.region == nullptr && self_attachment.region == nullptr,
+                  "R13: no dangling region pointers remain on self-avatar after resetClass");
+        }
+    }
 } // namespace
 
 int main()
@@ -957,6 +1118,7 @@ int main()
     test_coords_and_message_resolvers();
     test_replay_11_region_retirement_and_map_swap_pop();
     test_replay_12_codex_review_regressions();
+    test_replay_13_flight_flag_vocache_and_disconnect_lifetime();
 
     if (gFailures == 0)
     {

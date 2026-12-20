@@ -1681,9 +1681,9 @@ void LLViewerObjectList::collectRegionObjects(
         return;
     }
 
+    LLViewerRegion* agent_regionp = gAgent.getRegion();
     if (gAgentAvatarp && gAgentAvatarp->mRegionp == regionp)
     {
-        LLViewerRegion* agent_regionp = gAgent.getRegion();
         if (agent_regionp && agent_regionp != regionp)
         {
             gAgentAvatarp->setRegion(agent_regionp);
@@ -1691,12 +1691,21 @@ void LLViewerObjectList::collectRegionObjects(
     }
 
     out_objects.reserve(std::min<std::size_t>(mObjects.size(), 4096));
-    for (const auto& objectp : mObjects)
+    for (auto& objectp : mObjects)
     {
-        if (objectp.notNull() && !objectp->isDead() && objectp->mRegionp == regionp && objectp.get() != gAgentAvatarp)
+        if (objectp.isNull() || objectp->isDead() || objectp->mRegionp != regionp || objectp.get() == gAgentAvatarp)
         {
-            out_objects.push_back(objectp);
+            continue;
         }
+        if (gAgentAvatarp && objectp->isAttachment() && objectp->getAvatar() == gAgentAvatarp)
+        {
+            if (agent_regionp && agent_regionp != regionp)
+            {
+                objectp->setRegion(agent_regionp);
+            }
+            continue;
+        }
+        out_objects.push_back(objectp);
     }
 }
 
