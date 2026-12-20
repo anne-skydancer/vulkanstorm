@@ -22,6 +22,10 @@
 namespace
 {
 
+constexpr GLsizeiptr kGridBytes = sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount;
+constexpr GLsizeiptr kIdxBytes  = sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster;
+constexpr GLsizeiptr kLightBytes = sizeof(vkstorm::slang::GpuLight) * LLClusteredLighting::kBatchLimit;
+
 bool read_slang_glsl(const std::string& filename, std::string& out_source)
 {
     const std::string path = gDirUtilp->getExpandedFilename(LL_PATH_APP_SETTINGS, "shaders", "slang_gen", filename);
@@ -114,6 +118,12 @@ bool LLClusteredLighting::init()
         return false;
     }
     mAttempted = true;
+    const auto failed = [this]()
+    {
+        release();
+        mAttempted = true; // Retry only after explicit release on reload or teardown.
+        return false;
+    };
 
     // Test the GL version, not function pointers: on Linux GL 4.6 symbols are linked directly
     // and testing their address against null fails -Werror=address.
@@ -122,6 +132,15 @@ bool LLClusteredLighting::init()
         LL_INFOS("Shader") << "LLClusteredLighting: requires OpenGL 4.6 Core (compute + persistent storage); using legacy point-light path." << LL_ENDL;
         return false;
     }
+#if LL_WINDOWS
+    if (!glCreateBuffers || !glNamedBufferStorage || !glMapNamedBufferRange ||
+        !glGetNamedBufferParameteri64v || !glCreateVertexArrays ||
+        !glClientWaitSync || !glFenceSync || !glDeleteSync)
+    {
+        LL_WARNS_ONCE("Shader") << "Cluster storage or sync entry point missing, using direct lights" << LL_ENDL;
+        return false;
+    }
+#endif
 
     GLuint cs = compile_standalone_stage(GL_COMPUTE_SHADER, "lightClusterC.glsl");
     if (!cs)
@@ -140,14 +159,12 @@ bool LLClusteredLighting::init()
     {
         if (vs) glDeleteShader(vs);
         if (fs) glDeleteShader(fs);
-        release();
-        return false;
+        return failed();
     }
     mLightingProg = link_program(vs, fs, "clusteredPointLight");
     if (!mLightingProg)
     {
-        release();
-        return false;
+        return failed();
     }
 
     constexpr GLbitfield kPersistFlags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
@@ -160,42 +177,44 @@ bool LLClusteredLighting::init()
     auto align_up = [](GLsizeiptr v, GLsizeiptr a) -> GLsizeiptr { return (v + a - 1) & ~(a - 1); };
 
     mPerViewStride   = align_up((GLsizeiptr)sizeof(vkstorm::slang::PerViewUBO), ubo_a);
-    mLightListStride = align_up((GLsizeiptr)(sizeof(vkstorm::slang::GpuLight) * vkstorm::slang::kMaxGpuLights), ssbo_a);
-    constexpr GLsizeiptr kGridBytes = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
-    constexpr GLsizeiptr kIdxBytes  = (GLsizeiptr)(sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster);
+    mLightListStride = align_up(kLightBytes, ssbo_a);
+    // The next compute dispatch must not overwrite a grid still being
+    // read by the preceding fullscreen pass. Fence all four ranges together.
+    mGridStride      = align_up(kGridBytes, ssbo_a);
+    mIndexStride     = align_up(kIdxBytes, ssbo_a);
 
-    glGenVertexArrays(1, &mEmptyVAO);
-
-    glGenBuffers(1, &mPerViewUBO);
-    glBindBuffer(GL_UNIFORM_BUFFER, mPerViewUBO);
-    glBufferStorage(GL_UNIFORM_BUFFER, mPerViewStride * kRingFrames, nullptr, kPersistFlags);
-    mPerViewMapped = static_cast<U8*>(glMapBufferRange(GL_UNIFORM_BUFFER, 0, mPerViewStride * kRingFrames, kPersistFlags));
-    glBindBuffer(GL_UNIFORM_BUFFER, 0);
-
-    glGenBuffers(1, &mLightListSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mLightListSSBO);
-    glBufferStorage(GL_SHADER_STORAGE_BUFFER, mLightListStride * kRingFrames, nullptr, kPersistFlags);
-    mLightListMapped = static_cast<U8*>(glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, mLightListStride * kRingFrames, kPersistFlags));
-
-    glGenBuffers(1, &mClusterGridSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mClusterGridSSBO);
-    glBufferStorage(GL_SHADER_STORAGE_BUFFER, kGridBytes, nullptr, 0);
-
-    glGenBuffers(1, &mClusterIdxSSBO);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, mClusterIdxSSBO);
-    glBufferStorage(GL_SHADER_STORAGE_BUFFER, kIdxBytes, nullptr, 0);
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
-
+    // Validate the compute outputs as well as the two upload mappings before
+    // admitting a light. Named allocation leaves the caller's bindings alone.
+    const auto allocate = [](GLuint& name, GLsizeiptr stride, GLbitfield flags)
+    {
+        glCreateBuffers(1, &name);
+        if (!name) return false;
+        const auto bytes = stride * kRingFrames;
+        glNamedBufferStorage(name, bytes, nullptr, flags);
+        GLint64 actual = 0;
+        glGetNamedBufferParameteri64v(name, GL_BUFFER_SIZE, &actual);
+        return actual == bytes;
+    };
+    glCreateVertexArrays(1, &mEmptyVAO);
+    if (!mEmptyVAO || !allocate(mPerViewUBO, mPerViewStride, kPersistFlags)
+        || !allocate(mLightListSSBO, mLightListStride, kPersistFlags)
+        || !allocate(mClusterGridSSBO, mGridStride, 0)
+        || !allocate(mClusterIdxSSBO, mIndexStride, 0))
+    {
+        LL_WARNS_ONCE("Shader") << "Cluster storage allocation failed, using direct lights" << LL_ENDL;
+        return failed();
+    }
+    mPerViewMapped = static_cast<U8*>(glMapNamedBufferRange(mPerViewUBO, 0, mPerViewStride * kRingFrames, kPersistFlags));
+    mLightListMapped = static_cast<U8*>(glMapNamedBufferRange(mLightListSSBO, 0, mLightListStride * kRingFrames, kPersistFlags));
     if (!mPerViewMapped || !mLightListMapped)
     {
         LL_WARNS("Shader") << "LLClusteredLighting: persistent buffer mapping failed; falling back to legacy point-light path." << LL_ENDL;
-        release();
-        return false;
+        return failed();
     }
 
     mReady = true;
     LL_INFOS("Shader") << "LLClusteredLighting: initialized Slang->GLSL 460 clustered point-light pipeline (16x9x24 clusters, max "
-                       << vkstorm::slang::kMaxGpuLights << " lights)." << LL_ENDL;
+                       << kBatchLimit << " clustered lights per view, direct overflow)." << LL_ENDL;
     return true;
 }
 
@@ -248,9 +267,35 @@ void LLClusteredLighting::release()
     }
     mPerViewStride = 0;
     mLightListStride = 0;
+    mGridStride = 0;
+    mIndexStride = 0;
     mReady = false;
     mAttempted = false;
     mRingSlot = 0;
+    mFrameIndex = 0;
+}
+
+bool LLClusteredLighting::tryAcquire()
+{
+    if (!mReady) return false;
+    GLsync& fence = mFences[mRingSlot];
+    if (!fence) return true;
+
+    GLenum status;
+    {
+        render_extract::m5::StallScope guard(render_extract::m5::Phase::clusterWait);
+        status = glClientWaitSync(fence, 0, 0);
+    }
+    if (status == GL_TIMEOUT_EXPIRED) return false;
+    if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED)
+    {
+        LL_WARNS_ONCE("Shader") << "Cluster fence poll failed, using direct lights until release" << LL_ENDL;
+        mReady = false;
+        return false;
+    }
+    glDeleteSync(fence);
+    fence = nullptr;
+    return true;
 }
 
 void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
@@ -259,8 +304,10 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
                                             LLRenderTarget* gbuf,
                                             U32 light_func_tex)
 {
-    if (!mReady || lights.empty() || !gbuf)
+    if (lights.empty()) return;
+    if (!mReady || !gbuf || mFences[mRingSlot] || lights.size() > kBatchLimit)
     {
+        llassert(false); // Caller must choose direct illumination before collecting lights.
         return;
     }
 
@@ -268,17 +315,7 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     LL_PROFILE_GPU_ZONE("clustered point lights (Slang)");
 
     const U32 slot = mRingSlot;
-    if (mFences[slot])
-    {
-        {
-            render_extract::m5::StallScope guard(render_extract::m5::Phase::clusterWait);
-            glClientWaitSync(mFences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
-        }
-        glDeleteSync(mFences[slot]);
-        mFences[slot] = nullptr;
-    }
-
-    const U32 count = llmin((U32)lights.size(), vkstorm::slang::kMaxGpuLights);
+    const U32 count = static_cast<U32>(lights.size());
     const F32 near_z = llmax(camera.getNear(), 0.05f);
     const F32 far_z  = llmax(camera.getFar(), near_z + 1.f);
 
@@ -315,16 +352,13 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     ubo.frameIndex = mFrameIndex++;
     ubo.flags      = classic_mode ? 1u : 0u;
 
-    constexpr GLsizeiptr kGridBytes = (GLsizeiptr)(sizeof(vkstorm::slang::ClusterCell) * vkstorm::slang::kClusterCount);
-    constexpr GLsizeiptr kIdxBytes  = (GLsizeiptr)(sizeof(U32) * vkstorm::slang::kClusterCount * vkstorm::slang::kMaxLightsPerCluster);
-
     std::memcpy(mPerViewMapped + slot * mPerViewStride, &ubo, sizeof(ubo));
     std::memcpy(mLightListMapped + slot * mLightListStride, lights.data(), sizeof(vkstorm::slang::GpuLight) * count);
 
     glBindBufferRange(GL_UNIFORM_BUFFER, vkstorm::slang::kBindingPerViewUBO, mPerViewUBO, slot * mPerViewStride, (GLsizeiptr)sizeof(vkstorm::slang::PerViewUBO));
-    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingLightListSSBO, mLightListSSBO, slot * mLightListStride, (GLsizeiptr)(sizeof(vkstorm::slang::GpuLight) * vkstorm::slang::kMaxGpuLights));
-    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterGridSSBO, mClusterGridSSBO, 0, kGridBytes);
-    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterIndexSSBO, mClusterIdxSSBO, 0, kIdxBytes);
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingLightListSSBO, mLightListSSBO, slot * mLightListStride, kLightBytes);
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterGridSSBO, mClusterGridSSBO, slot * mGridStride, kGridBytes);
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, vkstorm::slang::kBindingClusterIndexSSBO, mClusterIdxSSBO, slot * mIndexStride, kIdxBytes);
 
     // 1. Compute pass: bin all active lights into 16x9x24 view-frustum clusters (workgroup 8x4x2 -> dispatch 2x3x12)
     LLGLSLShader::unbind();
@@ -360,5 +394,13 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     }
 
     mFences[slot] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!mFences[slot])
+    {
+        // This draw already contributed. Replaying it now would double the
+        // light, and recycling this slot later would race unfenced reads.
+        LL_WARNS_ONCE("Shader") << "Cluster fence creation failed, using direct lights until release" << LL_ENDL;
+        mReady = false;
+        return;
+    }
     mRingSlot = (slot + 1) % kRingFrames;
 }

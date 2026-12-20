@@ -32,8 +32,16 @@ public:
 
     bool ready() const { return mReady; }
 
-    // Upload PerViewUBO + lights, dispatch lightClusterC.glsl (16x9x24), and run one additive
-    // fullscreen-triangle pass (fullscreenTriV.glsl + clusteredPointLightF.glsl) shading all lights.
+    // All lights can overlap one cell. Until the shader supports overflow,
+    // route any excess points through the existing box/fullscreen paths.
+    static constexpr U32 kBatchLimit = vkstorm::slang::kMaxLightsPerCluster;
+    static_assert(kBatchLimit <= vkstorm::slang::kMaxGpuLights);
+
+    // Call once, immediately before diverting the first eligible point in
+    // this view. A false result leaves all points with the ordinary renderer.
+    bool tryAcquire();
+
+    // Dispatch only a nonempty, admitted list of at most kBatchLimit lights.
     void dispatchAndRender(const LLCamera& camera,
                            const std::vector<vkstorm::slang::GpuLight>& lights,
                            bool classic_mode,
@@ -54,6 +62,8 @@ private:
 
     GLsizeiptr mPerViewStride   = 0;
     GLsizeiptr mLightListStride = 0;
+    GLsizeiptr mGridStride      = 0;
+    GLsizeiptr mIndexStride     = 0;
 
     U8* mPerViewMapped   = nullptr;
     U8* mLightListMapped = nullptr;

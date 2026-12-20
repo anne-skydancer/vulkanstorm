@@ -15,10 +15,10 @@ The [M5 viewer](30-viewer-device.md) exercises the display boundary in its own e
 | Primary review stage | Boundaries | Paths | Firestorm cache events |
 |---|---:|---:|---:|
 | M4 · World producers, resources and consumers | 15 | 369 | 139 |
-| M5 · Complete viewer, device integration and output | 12 | 441 | 70 |
+| M5 · Complete viewer, device integration and output | 12 | 442 | 70 |
 | M9 · Private hooks, extension decisions and retirement | 4 | 82 | 0 |
 
-The [reference inventory](evidence/oracle.csv) has 595 paths. The [integration delta](evidence/migration-delta.csv) has 143 changed rows and 58 additional candidates. The union retains 653 paths and every one of the 23 first review owners. Of these paths, 606 current LF-normalized files match the integration blobs and 47 differ. The audit adds another 239 paths through the expanded scope below, including the two [frame recorder](34-frame-stalls.md) headers assigned to Recorder. Outside the pins can mean an older header newly included by the audit. It does not imply new code.
+The [reference inventory](evidence/oracle.csv) has 595 paths. The [integration delta](evidence/migration-delta.csv) has 143 changed rows and 58 additional candidates. The union retains 653 paths and every one of the 23 first review owners. Of these paths, 605 current LF-normalized files match the integration blobs and 48 differ. The audit adds another 240 paths through the expanded scope below, including the two [frame recorder](34-frame-stalls.md) headers assigned to Recorder and the [window profile check](../../indra/llwindow/llwindowgl46.h) assigned to Surface. Outside the pins can mean an older header newly included by the audit. It does not imply new code.
 
 The [cache log](evidence/programs.csv) has 209 events, 206 distinct labels and 49 proposed comparison groups. Join `program_groups[].events` to `event`, retaining the integer even when the name repeats. Each group has a `boundary`, whose entry in `boundaries` specifies its replacement, `scenarios` and `open_check`. Each `paths` entry has one primary boundary and optional `also` dependencies. Historical entries preserve `first_review_owner`. For example, the HUD material variants split out of Overlay, and the upload thread in `llimagegl.cpp` needs Image, Surface and Device review alongside Upload. Counts in the table use only primary assignments. The stage indicates when to close that work. Dependencies can start earlier.
 
@@ -60,7 +60,7 @@ The current [image thread](../../indra/llrender/llimagegl.cpp) can serve texture
 
 ## M9 · Retire each bypass
 
-The current scan covers all 56 files in `indra/llrender`. It finds **1,675 native call-shaped tokens in 78 files**, including 11 headers and 66 files outside the library. It also flags 97 files with immediate-style `gGL` expressions. The reference inventory's 47 outside-library `context` candidates use a different file and token filter. Comparing those counts as growth or progress would be misleading.
+The current scan covers all 56 files in `indra/llrender`. It finds **1,669 native call-shaped tokens in 79 files**, including 12 headers and 67 files outside the library. It also flags 97 files with immediate-style `gGL` expressions. The reference inventory's 47 outside-library `context` candidates use a different file and token filter. Comparing those counts as growth or progress would be misleading.
 
 | Compatibility candidate | Required resolution |
 |---|---|

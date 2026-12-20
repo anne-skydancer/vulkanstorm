@@ -2,7 +2,7 @@
 
 # Vulkanstorm renderer redesign
 
-The [OpenGL 4.6 modernization candidate](38-gl46-modernization.md) runs directly from **`build-vc180-m1/newview/M5Core/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. It batches texture bindings and avoids blocking on busy avatar palette slices. Its [startup and resize checks](evidence/m5-core-viewer.json) are signed out. The accepted full-diagonal build remains in the separate M5Lod directory.
+The [OpenGL 4.6 candidate](40-cluster-fence.md) runs directly from **`build-vc180-m1/newview/M5Cluster/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. It checks the Win32 core context at creation, preserves pending clustered-light data and routes overflow through direct lighting. Its [startup and resize checks](evidence/m5-cluster-viewer.json) are signed out. The [texture and palette control](38-gl46-modernization.md) remains in M5Core and the accepted full-diagonal build in M5Lod.
 
 Run **`build-vc180-m1/newview/M5Lod/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [M5 avatar LOD comparison](avatar-continuity.md). It restores the Firestorm 7.2.5 full diagonal on worn meshes and keeps the [frame recorder](34-frame-stalls.md). No launcher, timed route or user capture is needed. The previous M5Stalls executable remains the control.
 
@@ -24,7 +24,7 @@ The [mixed world replay](26-mixed-world.md) draws both material families, a deta
 
 The [M4 world submission tests](25-world.md) connect the replacement scene lists, material selection, streamed image versions, lamp scheduling and fixed shadow history. The indexed GL replay compares direct and indirect work against the original moving scene. The Firestorm material controls use Slang compiled to GLSL 460. Everything in this step runs offline.
 
-The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 892 paths and 209 observed program loads to the 31 integration checks that remain open.
+The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 893 paths and 209 observed program loads to the 31 integration checks that remain open.
 
 The [accepted viewer](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. The owner accepted its visual quality at Monarch’s as the baseline for further redesign. It removes the redundant copy of virtual depth and tint pages. The [live profile](evidence/resident-profile.json) averaged 15.92 FPS with the main sun lighting pass back below 1 ms on average. A later interval reached 27.8–30.2 FPS. The moving frame budget remains open.
 

@@ -7,6 +7,7 @@
 #include "../llappviewer.h"
 #include "llgl.h"
 #include "llglheaders.h"
+#include "llwindowgl46.h"
 #include "llrendertarget.h"
 #include "llwindowframebuffer.h"
 #include "m5_world.h"
@@ -41,14 +42,7 @@ struct BorrowedWindow final : render::gl46::Api
 
     BorrowedWindow()
     {
-        if (!current() || !WindowFromDC(dc)) throw std::runtime_error("missing viewer window context");
-        GLint major{}, minor{}, mask{}, buffers{}, samples{};
-        glGetIntegerv(GL_MAJOR_VERSION,&major);
-        glGetIntegerv(GL_MINOR_VERSION,&minor);
-        glGetIntegerv(GL_CONTEXT_PROFILE_MASK,&mask);
-        glGetIntegerv(GL_DOUBLEBUFFER,&buffers);
-        glGetIntegerv(GL_SAMPLE_BUFFERS,&samples);
-        if (major*10+minor<46 || !(mask & GL_CONTEXT_CORE_PROFILE_BIT) || !buffers || samples)
+        if (!llwindow::WindowProfile::inspect(context,dc).admitsGL46())
             throw std::runtime_error("requires GL 4.6 core, double buffered, single sample window");
         load(lookup);
     }

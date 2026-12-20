@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llviewerwindow.h"
+#include "llwindowgl46.h"
 #include "render_extract/m5_display.h"
 
 
@@ -2026,8 +2027,16 @@ LLViewerWindow::LLViewerWindow(const Params& p)
     F32 max_gl_version = gSavedSettings.getF32("RenderMaxOpenGLVersion");
 
     render_extract::m5::select(gDirUtilp->getExecutableFilename());
+    const bool require_core = render_extract::m5::selected();
+    if (require_core && (gHeadlessClient || !(max_gl_version >= 4.6f)))
+    {
+        LL_WARNS("Window") << "M5 GL admission rejected before window creation. Requires a window and OpenGL 4.6 core."
+                           << " HeadlessClient=" << gHeadlessClient
+                           << " RenderMaxOpenGLVersion=" << max_gl_version << LL_ENDL;
+        LLAppViewer::instance()->fastQuit(1);
+    }
     mWindow = LLWindowManager::createWindow(this,
-        p.title, p.name, p.x, p.y, p.width, p.height, 0,
+        p.title, p.name, p.x, p.y, p.width, p.height, require_core ? llwindow::requireGL46Core : 0u,
         p.fullscreen,
         gHeadlessClient,
         gSavedSettings.getBOOL("RenderVSyncEnable"),
@@ -2040,6 +2049,11 @@ LLViewerWindow::LLViewerWindow(const Params& p)
 
     if (NULL == mWindow)
     {
+        if (require_core)
+        {
+            LL_WARNS("Window") << "M5 GL admission failed during window creation" << LL_ENDL;
+            LLAppViewer::instance()->fastQuit(1);
+        }
         LLSplashScreen::update(LLTrans::getString("StartupRequireDriverUpdate"));
 
         LL_WARNS("Window") << "Failed to create window, to be shutting Down, be sure your graphics driver is updated." << LL_ENDL ;
@@ -2056,14 +2070,13 @@ LLViewerWindow::LLViewerWindow(const Params& p)
 #endif
         LLAppViewer::instance()->fastQuit(1);
     }
-    else if (!LLViewerShaderMgr::sInitialized)
+    render_extract::m5::open();
+    if (!LLViewerShaderMgr::sInitialized)
     {
         //immediately initialize shaders
         LLViewerShaderMgr::sInitialized = true;
         LLViewerShaderMgr::instance()->setShaders();
     }
-    render_extract::m5::open();
-
     if (!LLAppViewer::instance()->restoreErrorTrap())
     {
         // this always happens, so downgrading it to INFO

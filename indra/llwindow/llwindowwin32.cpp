@@ -29,6 +29,7 @@
 #if LL_WINDOWS && !LL_MESA_HEADLESS
 
 #include "llwindowwin32.h"
+#include "llwindowgl46.h"
 
 // LLWindow library includes
 #include "llkeyboardwin32.h"
@@ -1514,6 +1515,20 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
 
     gGLManager.initWGL();
 
+    const bool require_core = (mFlags & llwindow::requireGL46Core) != 0;
+    if (require_core)
+    {
+        // Check the bootstrap for this drawable. initWGL can leave an old
+        // address in the loader if a later context lacks the extension.
+        const auto address = reinterpret_cast<std::intptr_t>(wglGetProcAddress("wglCreateContextAttribsARB"));
+        if ((address >= -1 && address <= 3) || address != reinterpret_cast<std::intptr_t>(wglCreateContextAttribsARB))
+        {
+            LL_WARNS("Window") << "M5 GL admission rejected. WGL_ARB_create_context unavailable" << LL_ENDL;
+            close();
+            return false;
+        }
+    }
+
     if (wglChoosePixelFormatARB && wglGetPixelFormatAttribivARB)
     {
         // OK, at this point, use the ARB wglChoosePixelFormatsARB function to see if we
@@ -1546,7 +1561,12 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
         attrib_list[cur_attrib++] = 0;
 
         U32 end_attrib = 0;
-        if (mFSAASamples > 0)
+        if (require_core)
+        {
+            attrib_list[cur_attrib++] = WGL_SAMPLE_BUFFERS_ARB;
+            attrib_list[cur_attrib++] = GL_FALSE;
+        }
+        else if (mFSAASamples > 0)
         {
             end_attrib = cur_attrib;
             attrib_list[cur_attrib++] = WGL_SAMPLE_BUFFERS_ARB;
@@ -1565,7 +1585,7 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
         // First we try and get a 32 bit depth pixel format
         BOOL result = wglChoosePixelFormatARB(mhDC, attrib_list, NULL, 256, pixel_formats, &num_formats);
 
-        while(!result && mFSAASamples > 0)
+        while(!result && !require_core && mFSAASamples > 0)
         {
             LL_WARNS() << "FSAASamples: " << mFSAASamples << " not supported." << LL_ENDL ;
 
@@ -1649,6 +1669,27 @@ bool LLWindowWin32::switchContext(bool fullscreen, const LLCoordScreen& size, bo
         }
 
         LL_INFOS("Window") << "pixel formats done." << LL_ENDL ;
+
+        if (require_core)
+        {
+            // WGL can return multisampled formats even with a minimum of
+            // zero. Preserve driver order for the AMD swap preference below.
+            const GLint sample_query = WGL_SAMPLE_BUFFERS_ARB;
+            U32 valid = 0;
+            for (U32 i = 0; i < num_formats; ++i)
+            {
+                GLint buffers = -1;
+                if (wglGetPixelFormatAttribivARB(mhDC, pixel_formats[i], 0, 1, &sample_query, &buffers) && buffers == 0)
+                    pixel_formats[valid++] = pixel_formats[i];
+            }
+            if (!valid)
+            {
+                LL_WARNS("Window") << "M5 GL admission rejected. No verified single-sample pixel format" << LL_ENDL;
+                close();
+                return false;
+            }
+            num_formats = valid;
+        }
 
         S32 swap_method = 0;
         S32   cur_format  = 0;
@@ -1775,15 +1816,43 @@ const   S32   max_format  = (S32)num_formats - 1;
         mhRC = (HGLRC) createSharedContext();
         if (!mhRC)
         {
+            if (require_core)
+            {
+                LL_WARNS("Window") << "M5 GL admission rejected. Could not create OpenGL 4.6 core context" << LL_ENDL;
+                close();
+            }
             return false;
         }
     }
 
     if (!wglMakeCurrent(mhDC, mhRC))
     {
-        LLError::LLUserWarningMsg::show(mCallbacks->translateString("MBGLContextActErr"), 8/*LAST_EXEC_GRAPHICS_INIT*/);
+        if (require_core)
+        {
+            LL_WARNS("Window") << "M5 GL admission rejected. Could not activate the final context" << LL_ENDL;
+        }
+        else
+        {
+            LLError::LLUserWarningMsg::show(mCallbacks->translateString("MBGLContextActErr"), 8/*LAST_EXEC_GRAPHICS_INIT*/);
+        }
         close();
         return false;
+    }
+
+    if (require_core)
+    {
+        const auto profile = llwindow::WindowProfile::inspect(mhRC, mhDC);
+        if (WindowFromDC(mhDC) != mWindowHandle || !profile.admitsGL46())
+        {
+            LL_WARNS("Window") << "M5 GL admission rejected. Expected a current OpenGL 4.6 core window"
+                               << " GL=" << profile.major << "." << profile.minor << " profile=" << profile.mask
+                               << " doublebuffer=" << profile.doubleBuffered << " sample_buffers=" << profile.sampleBuffers
+                               << LL_ENDL;
+            close();
+            return false;
+        }
+        LL_INFOS("Window") << "M5 GL admission accepted GL=" << profile.major << "." << profile.minor
+                           << " core doublebuffer=1 sample_buffers=0" << LL_ENDL;
     }
 
     if (!gGLManager.initGL())
@@ -1987,6 +2056,9 @@ void* LLWindowWin32::createSharedContext()
     // main context: recorded below on success; reset so a recreated window never keeps stale values
     mContextMajor = 0;
     mContextMinor = 0;
+    const bool require_core = (mFlags & llwindow::requireGL46Core) != 0;
+    if (require_core && (!LLRender::sGLCoreProfile || version_major != 4 || version_minor != 6))
+        return nullptr;
     // </Vulkanstorm>
 
     bool done = false;
@@ -1996,6 +2068,7 @@ void* LLWindowWin32::createSharedContext()
 
         if (!rc)
         {
+            if (require_core) return nullptr; // No version ladder or legacy fallback for this display.
             if (attribs[3] > 0)
             { //decrement minor version
                 attribs[3]--;

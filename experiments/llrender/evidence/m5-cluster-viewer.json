@@ -1,0 +1,252 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "binary_sha256": "082049e7be708f4756dc0a947387d1d12200adbebee16ca0168d5a4a8f9d7d99",
+  "resident_sha256": "dbceb722d77c3f01cad31150801dea25d7659677b163f14f21189a5cb01a5c1e",
+  "starts": [
+    {
+      "cache_read": false,
+      "shader_cache_files": 258,
+      "failed_binary_loads": 0,
+      "clean_exit": true,
+      "recording": false,
+      "upload_probe": false,
+      "log_errors": 0,
+      "method": "Stochastic",
+      "current_pose": true,
+      "receiver_enabled": true,
+      "precision_enabled": true,
+      "projector_enabled": true,
+      "virtual_enabled": true,
+      "motion_enabled": true,
+      "proxy_ready": true,
+      "point_ready": true,
+      "spot_ready": true,
+      "multispot_ready": true
+    },
+    {
+      "cache_read": true,
+      "shader_cache_files": 258,
+      "failed_binary_loads": 0,
+      "clean_exit": true,
+      "recording": false,
+      "upload_probe": false,
+      "log_errors": 0,
+      "method": "Stochastic",
+      "current_pose": true,
+      "receiver_enabled": true,
+      "precision_enabled": true,
+      "projector_enabled": true,
+      "virtual_enabled": true,
+      "motion_enabled": true,
+      "proxy_ready": true,
+      "point_ready": true,
+      "spot_ready": true,
+      "multispot_ready": true
+    }
+  ],
+  "legacy": {
+    "cache_read": false,
+    "shader_cache_files": 250,
+    "failed_binary_loads": 0,
+    "clean_exit": true,
+    "recording": false,
+    "upload_probe": false,
+    "log_errors": 0,
+    "method": "Legacy",
+    "legacy_bypass": true,
+    "proxy_markers": 0
+  },
+  "scope": "Windows RelWithDebInfo with Tracy. Signed-out only. No world or FPS result.",
+  "fixture": {
+    "RenderShadowMethod": 2,
+    "RenderShadowDetail": 2,
+    "legacy_control": 0
+  },
+  "device": [
+    {
+      "frames": 2649,
+      "surfaces": 1,
+      "retired": 4,
+      "waits": 1,
+      "peak_bytes": 31182848,
+      "worlds": 0,
+      "missing": 0,
+      "alpha": 0,
+      "indexed": 0,
+      "covered": 0,
+      "mdi": 0,
+      "retained": 0,
+      "shared": 0,
+      "mesh_bytes": 0,
+      "compacted": 0,
+      "measured": 0
+    },
+    {
+      "frames": 2735,
+      "surfaces": 1,
+      "retired": 4,
+      "waits": 1,
+      "peak_bytes": 31182848,
+      "worlds": 0,
+      "missing": 0,
+      "alpha": 0,
+      "indexed": 0,
+      "covered": 0,
+      "mdi": 0,
+      "retained": 0,
+      "shared": 0,
+      "mesh_bytes": 0,
+      "compacted": 0,
+      "measured": 0
+    },
+    {
+      "frames": 2723,
+      "surfaces": 1,
+      "retired": 4,
+      "waits": 1,
+      "peak_bytes": 31182848,
+      "worlds": 0,
+      "missing": 0,
+      "alpha": 0,
+      "indexed": 0,
+      "covered": 0,
+      "mdi": 0,
+      "retained": 0,
+      "shared": 0,
+      "mesh_bytes": 0,
+      "compacted": 0,
+      "measured": 0
+    }
+  ],
+  "runtime": {
+    "runtime_files": 24571,
+    "runtime_sha256": "03fbc0b40bc6e630d784d3e01ba15d6dc0c0fecedafcb2b8f32881bdb3aa691c"
+  },
+  "shader_files": 256,
+  "offline_measure": {
+    "inputs_sha256": {
+      "alpha_measure_test.cpp": "4a65bdf243f0d430656ca0e41aea7d82815f2f0152f07760d43a2cb32f184f85",
+      "alpha_measure.py": "412df1070dc09f915ac3e01dabade897e137a67ab83151a9175e19736be47b52",
+      "alpha_measure.slang": "7a7f5eec274ea6bce1a6287c0ef8316f35c91719d813757e3042cbfc04e8b2b1",
+      "alpha_measure.inl": "3414b67c2de2de1297afa9a28251ee1e722e1a0195a6060faa4645117764939b",
+      "alpha_measure.h": "5cda602d1947fc94f8384f2aa653bc80d5e722d78e38522bf21bf8686f907010",
+      "api.h": "dad8db01aad650ecc4bf969e058cd63386bc668bfd7b5bc72f4f284a1039fce3",
+      "device.h": "79f2194a407b36d2418359f1ab35ead50ee9178990eac9807fb25c316f8c4771",
+      "alphaStochasticCurrentF.glsl": "2be9abfa96f62f5ee8cd9d0233a29457b4967eaa959abb03ed1c7cb4ef88f98d"
+    },
+    "sizes": [
+      [
+        1,
+        1
+      ],
+      [
+        3,
+        5
+      ],
+      [
+        64,
+        32
+      ],
+      [
+        173,
+        59
+      ],
+      [
+        257,
+        129
+      ]
+    ],
+    "states_per_size": 2,
+    "pixel_comparisons": 90848,
+    "differing_pixels": {
+      "current": 0,
+      "aux": 0,
+      "mask": 0
+    }
+  },
+  "core": {
+    "inputs_sha256": {
+      "m5_contracts.cmd": "b7236a1a3531b69aec668e1b70b0c99c147ae0162f0adc118f120c4125eafbf9",
+      "texture_units_test.cpp": "4a8f3314979aa51604cb07093cd6c07503f525bfbb8736bdc30a0938c0e13742",
+      "skin_palette_wait.cpp": "5d3b78cc1c90ab9b79bf4c0e50c575f3e34c049dec26fd667f6639d06e675d7e",
+      "skin_palette_wait.py": "8b0e49f8e1dbba67ba0445149a283dc6fd371b4e30553c150756b244385df170",
+      "llskinpalettessbo.cpp": "a39c4db3727dac0b7b85ba8484e7eda13066eacaa8bce3069c1e24dba8df5181",
+      "llskinpalettessbo.h": "fe9f09d8d14cb8526d466c7e4894211d17c90f2d2ff7034d42fac358b1f7a1cf",
+      "lldrawpool.cpp": "cdcbffb7fc8d661c08f507e34f08a690991884dbb3063b9185ebe41bbe377a57",
+      "qtoolalign.cpp": "3b0760fbbff6258bfa22eb890d762531219cd846e0eab63db8eff056fcd32ad8",
+      "cluster_fence.py": "ce199245819a129db9f4919bd22be785ad4fdedcf7da8eec067bc62e20e23007",
+      "cluster_fence.cpp": "bc072115a0c963e274ee13a01c173b82a4b5073704cea2f6cd7727ef2251a786",
+      "window_admission.py": "04ce440932b1d08d38a5c4767d844575cf1d29a59fdcc814a2ed8898d0fec702",
+      "window_admission.cpp": "9def14a19c761f2ade3918bd79b485ebd7cf7e69c5b59a97e9fd2ab224102e53",
+      "llslangcluster.cpp": "b2309bb8ed399f5e36c97df65167a6b24e21f3478234f473c08866d4edde6346",
+      "llslangcluster.h": "51425feac72009f62a3ca258b447f16e66460ea09369b44d22eb604943edd772",
+      "llslangbindings.h": "5f4367166a3b24cc00261be13c9ff5eeb48d403d1ad3a39048d053912f926d70",
+      "pipeline.cpp": "f67c64e5641453f68bb13fca13c331aebea88a1fbc83d545c5a2fc0cf4951509",
+      "llviewerwindow.cpp": "e126ae40daca1bc820b1136930a93698f784c6d9a622c0ff4803a1a1b6b327c9",
+      "m5_display.cpp": "fd9678184cb38463ed8d50f29fdab639ddab34e825f5b20b62bef477888e1c6d",
+      "llwindowgl46.h": "8380b737b2058834ceca9bc90a5a31cd5c1b87da08f0f0331e237976b76db295",
+      "llwindowwin32.cpp": "6c6be624971a5b9ee87395436b12c63fdd7e7f3ba38960473dc17222c9552783"
+    },
+    "texture_masks": 256,
+    "owned_ranges": 9,
+    "scripted_palette_waits": true,
+    "palette_vertices_per_route": 16384
+  },
+  "resize_generations": [
+    [
+      2560,
+      1369,
+      1
+    ],
+    [
+      1280,
+      800,
+      2
+    ],
+    [
+      1024,
+      768,
+      3
+    ],
+    [
+      1280,
+      800,
+      4
+    ]
+  ],
+  "resize_counters": {
+    "frames": 9261,
+    "surfaces": 4,
+    "retired": 10,
+    "waits": 1,
+    "peak_bytes": 39374848,
+    "worlds": 0,
+    "missing": 0,
+    "alpha": 0,
+    "indexed": 0,
+    "covered": 0,
+    "mdi": 0,
+    "retained": 0,
+    "shared": 0,
+    "mesh_bytes": 0,
+    "compacted": 0,
+    "measured": 0
+  },
+  "admission": {
+    "binary_sha256": "082049e7be708f4756dc0a947387d1d12200adbebee16ca0168d5a4a8f9d7d99",
+    "observed_order": [
+      "M5 GL admission accepted",
+      "Initializing OpenGL",
+      "M5 device ready",
+      "Initializing shader cache",
+      "M5 presented"
+    ],
+    "rejected_cap": 4.5,
+    "exit_status": 1,
+    "started_gl": false,
+    "shader_cache_files": 0
+  },
+  "core_control_sha256": "cf7799cb0152784abaf2d2c5c8f54384d6113298634ae4d458ac1cbb785ec4b0",
+  "cluster_fence_test": "3 slots, 3456 cells, direct routing checked after culling",
+  "resize_pixel_evidence": "unproven"
+}

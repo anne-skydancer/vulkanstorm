@@ -174,7 +174,9 @@ def build():
                  'PACKAGE:BOOL=OFF', 'CMAKE_GENERATOR_PLATFORM:INTERNAL=x64'):
         require(line in cache, f'configured M1 build missing {line}')
     try:
-        for target in ('llprimitive', 'llrender', 'vulkanstorm-bin'):
+        # All M5 stages share the window implementation and disable automatic
+        # project references to keep the accepted staged runtime isolated.
+        for target in ('llprimitive', 'llrender', 'llwindow', 'vulkanstorm-bin'):
             cmd = ['cmake', '--build', BUILD, '--config', 'RelWithDebInfo', '--target', target,
                    '--parallel', '1', '--', '/nodeReuse:false', '/p:BuildProjectReferences=false']
             if target == 'vulkanstorm-bin':

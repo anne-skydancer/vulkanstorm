@@ -48,7 +48,14 @@ def world_vertex_digest():
     return digest.hexdigest()
 
 
-def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=False, stall_check=False):
+def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=False, stall_check=False,
+           reject_lower_gl=False):
+    if reject_lower_gl:
+        expected = EXPERIMENT.parents[1]/'M5Cluster/RelWithDebInfo/vulkanstorm-m5-lod.exe'
+        if (world or recording is not None or avatar or legacy or stall_check or exe != expected
+                or exe.resolve() != expected or scratch.parent != TEMP or not scratch.name.startswith('m5-cap-')
+                or scratch.resolve()!=scratch or not scratch.is_dir() or any(scratch.iterdir())):
+            raise ValueError('Admission check requires a fresh signed-out profile and isolated M5Cluster viewer')
     if stall_check:
         from m5_viewer import EXE
         if (world or recording is not None or avatar or legacy or exe != EXE or
@@ -105,6 +112,8 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=Fa
             args += ["--set", "RenderShadowMethod", "0"]  # LLShadowMethod::LEGACY
         if stall_check:
             args += ["--set", "YieldTime", "1050"]
+        if reject_lower_gl:
+            args += ["--set", "RenderMaxOpenGLVersion", "4.5"]
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
     return subprocess.Popen([exe, *args], env=env, cwd=exe.parent, startupinfo=startup,

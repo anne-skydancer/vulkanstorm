@@ -11040,9 +11040,9 @@ void LLPipeline::renderDeferredLighting()
                 mCubeVB->setBuffer();
 
                 LLGLDepthTest depth(GL_TRUE, GL_FALSE);
-                // <Vulkanstorm> Stage 3.1: route all unshadowed point lights to the Slang->GLSL 460
-                // clustered compute + single fullscreen-triangle pass (main view only; cube snapshots keep legacy).
-                const bool use_clustered_point_lights = !gCubeSnapshot && mClusteredLighting.init();
+                // <Vulkanstorm> Keep cube snapshots on the direct path. Check
+                // the ring only when the first unshadowed point is eligible.
+                bool use_clustered_point_lights = !gCubeSnapshot && mClusteredLighting.init();
                 std::vector<vkstorm::slang::GpuLight> clustered_point_lights;
                 // </Vulkanstorm>
                 // mNearbyLights already includes distance calculation and excludes muted avatars.
@@ -11131,12 +11131,18 @@ void LLPipeline::renderDeferredLighting()
 
                     sVisibleLightCount++;
 
-                    // <Vulkanstorm> Stage 3.1: batch all unshadowed point lights into the clustered SSBO.
-                    if (use_clustered_point_lights && !volume->isLightSpotlight())
+                    // <Vulkanstorm> A busy ring or full batch falls through to
+                    // the original box/fullscreen selection for this same light.
+                    if (use_clustered_point_lights && clustered_point_lights.size() < LLClusteredLighting::kBatchLimit
+                        && !volume->isLightSpotlight())
                     {
                         const bool has_point_shadow = (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
                                                        && mProjectorShadows.hasPointShadow(drawablep));
-                        if (!has_point_shadow)
+                        if (!has_point_shadow && clustered_point_lights.empty())
+                        {
+                            use_clustered_point_lights = mClusteredLighting.tryAcquire();
+                        }
+                        if (!has_point_shadow && use_clustered_point_lights)
                         {
                             glm::vec3 tc(center);
                             tc = mul_mat4_vec3(mat, tc);
