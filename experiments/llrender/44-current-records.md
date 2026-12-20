@@ -4,6 +4,10 @@
 
 [Baseline](43-material-handoff.md#signed-in-result) · [Viewer checks](evidence/m5-fresh-viewer.json) · [Mesh admission](39-mesh-store.md) · [Vertex uploads](45-vertex-upload.md)
 
+**Signed-in result.** The [world comparison](evidence/m5-fresh-world.json)
+failed on 76 visits with a stale `look.hasMedia` field. See the [media
+notification fix](46-media-records.md) for the next executable and test.
+
 **M5Fresh is a comparison build.** The viewer still owns the world,
 avatar and shadow draws. The new reader exercises complete volume units
 before main culling and checks them again after lighting. This stage can

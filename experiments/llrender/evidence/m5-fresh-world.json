@@ -1,0 +1,1141 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "M5Fresh signed-in Windows RelWithDebInfo. Volume record comparison failed on look.hasMedia. Counts include repeat visits. No visual or timing acceptance.",
+  "binary_sha256": "d300bf1be76d2f5b198587bcc112b48ae5c3cd9c6218a272a837827261f6dcd6",
+  "shader_files": 256,
+  "state_started_utc": "2026-12-20T09:30:13Z",
+  "teleport_arrivals": 3,
+  "arrival_times_utc": [
+    "2026-12-20T09:30:53Z",
+    "2026-12-20T09:40:28Z",
+    "2026-12-20T09:43:45Z"
+  ],
+  "quit_utc": "2026-12-20T09:43:58Z",
+  "logout_request_utc": "2026-12-20T09:43:59Z",
+  "first_unavailable_packet_utc": "2026-12-20T09:43:59Z",
+  "goodbye_utc": "2026-12-20T09:44:13Z",
+  "gl46_core": true,
+  "upload_worker": {
+    "textures": true,
+    "media": true
+  },
+  "recovery_log_lines": 0,
+  "device": {
+    "frames": 63752,
+    "surfaces": 1,
+    "retired": 9,
+    "waits": 1,
+    "peak_bytes": 34098656,
+    "worlds": 22401,
+    "missing": 13,
+    "alpha": 22401,
+    "indexed": 7260,
+    "covered": 140,
+    "mdi": 140,
+    "retained": 5265,
+    "shared": 0,
+    "mesh_bytes": 31082284,
+    "compacted": 12,
+    "measured": 22415
+  },
+  "records": {
+    "frames": 22414,
+    "objects": 40573,
+    "live": 40573,
+    "births": 74233,
+    "deaths": 74233,
+    "bootstrap": 0,
+    "events": 53619061,
+    "coalesced": 43529672,
+    "written": 5130435,
+    "removed": 33626,
+    "unchanged": 4884722,
+    "retired": 4,
+    "pending": 40573,
+    "peak": 42320,
+    "age": 0,
+    "max_age": 82,
+    "deadlines": 1322,
+    "pressure": 0,
+    "rejected": 0,
+    "visited": 2856882,
+    "sweeps": 200,
+    "matched": 2716678,
+    "deferred": 48485,
+    "inverse": 1053130,
+    "faces": 8437379,
+    "surfaces": 8437379,
+    "loading": 180,
+    "animated": 113069,
+    "bounded": 2716678,
+    "unseen": 2592058,
+    "attached": 849299,
+    "hud": 2760,
+    "actors": 851456,
+    "rigged": 729529,
+    "poses": 232939,
+    "meshes": 0,
+    "subscribers": 0,
+    "tangents": 3439,
+    "assets": 9289,
+    "generated": 76095,
+    "shared_edits": 857337,
+    "place_reads": 4991596,
+    "place_bytes": 1178016656,
+    "place_ns": 943658800,
+    "mesh_reads": 306888,
+    "mesh_bytes": 57872320,
+    "mesh_ns": 101273100,
+    "look_reads": 5794475,
+    "look_bytes": 22954880008,
+    "look_ns": 6071476700,
+    "skin_reads": 307541,
+    "skin_bytes": 29523936,
+    "skin_ns": 23767800,
+    "pre_cull": 22414,
+    "units": 66190,
+    "members": 7645196,
+    "ready_units": 40391,
+    "actor_units": 4872,
+    "fallback_units": 20869,
+    "changed_units": 58,
+    "hot_pending": 452528,
+    "hot_rigged": 6119071,
+    "hot_posed": 6119069,
+    "hot_unseen": 1799747,
+    "hot_unindexed": 245,
+    "hot_limits": 19,
+    "hot_ns": 25033396200,
+    "hot_max_phase_ns": 3200700,
+    "pose_pending": 496590,
+    "faults": 76
+  },
+  "checkpoint_count": 75,
+  "max_reported_live": 42309,
+  "comparison": {
+    "passed": false,
+    "faults_by_field": {
+      "look.hasMedia": 76
+    },
+    "first_detailed_frames": [
+      4548,
+      4672,
+      4801
+    ],
+    "same_lifetime_and_face_in_detailed_reports": true,
+    "first_checkpoint_at_final_fault_count": 14400
+  },
+  "queue": {
+    "last_pre_quit_checkpoint": {
+      "utc": "2026-12-20T09:43:55Z",
+      "frames": 22200,
+      "live": 40577,
+      "pending": 520,
+      "age": 1,
+      "max_age": 82,
+      "peak": 42320,
+      "births": 74232,
+      "deaths": 33655,
+      "removed": 33621,
+      "subscribers": 40577,
+      "meshes": 9413
+    },
+    "closed": {
+      "utc": "2026-12-20T09:44:09Z",
+      "frames": 22414,
+      "live": 40573,
+      "pending": 40573,
+      "age": 0,
+      "max_age": 82,
+      "peak": 42320,
+      "births": 74233,
+      "deaths": 74233,
+      "removed": 33626,
+      "subscribers": 0,
+      "meshes": 0
+    },
+    "note": "The 42,320 high-water mark was first reported with 576 pending. The next checkpoint showed 520. Closure includes queued removals after all deaths, with no subscribers left."
+  },
+  "record_reads": {
+    "written_or_unchanged": 10015157,
+    "percent_avoided_against_full_read": {
+      "place": 50.1596,
+      "mesh": 96.9358,
+      "look": 42.1429,
+      "skin": 96.9292
+    }
+  },
+  "pose_checks": {
+    "rigged_visits": 6119071,
+    "posed_visits": 6119069,
+    "shortfall": 2,
+    "checkpoints_with_new_shortfall": [
+      19200
+    ],
+    "hot_ms_per_record_frame": 1.116864
+  },
+  "selected_checkpoints": [
+    {
+      "utc": "09:30:14",
+      "frames": 1,
+      "live": 512,
+      "pending": 73,
+      "age": 0,
+      "max_age": 0,
+      "peak": 585,
+      "sweeps": 0,
+      "matched": 0,
+      "deferred": 0,
+      "shared_edits": 0,
+      "faults": 0,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:30:19",
+      "frames": 300,
+      "live": 5366,
+      "pending": 0,
+      "age": 0,
+      "max_age": 9,
+      "peak": 4872,
+      "sweeps": 7,
+      "matched": 34495,
+      "deferred": 991,
+      "shared_edits": 23102,
+      "faults": 0,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:30:53",
+      "frames": 3300,
+      "live": 5817,
+      "pending": 0,
+      "age": 0,
+      "max_age": 11,
+      "peak": 5930,
+      "sweeps": 70,
+      "matched": 394603,
+      "deferred": 1247,
+      "shared_edits": 28699,
+      "faults": 0,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:31:17",
+      "frames": 3600,
+      "live": 18625,
+      "pending": 390,
+      "age": 0,
+      "max_age": 11,
+      "peak": 5930,
+      "sweeps": 73,
+      "matched": 429508,
+      "deferred": 2121,
+      "shared_edits": 128126,
+      "faults": 0,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:32:00",
+      "frames": 4500,
+      "live": 15615,
+      "pending": 252,
+      "age": 0,
+      "max_age": 11,
+      "peak": 5930,
+      "sweeps": 80,
+      "matched": 538806,
+      "deferred": 4249,
+      "shared_edits": 129293,
+      "faults": 0,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:32:18",
+      "frames": 4800,
+      "live": 16002,
+      "pending": 43,
+      "age": 0,
+      "max_age": 11,
+      "peak": 5930,
+      "sweeps": 82,
+      "matched": 575550,
+      "deferred": 5127,
+      "shared_edits": 129821,
+      "faults": 2,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:33:48",
+      "frames": 6900,
+      "live": 15950,
+      "pending": 0,
+      "age": 0,
+      "max_age": 14,
+      "peak": 5930,
+      "sweeps": 99,
+      "matched": 834008,
+      "deferred": 8488,
+      "shared_edits": 129962,
+      "faults": 19,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:37:50",
+      "frames": 14100,
+      "live": 17220,
+      "pending": 22,
+      "age": 0,
+      "max_age": 14,
+      "peak": 5930,
+      "sweeps": 154,
+      "matched": 1723201,
+      "deferred": 18820,
+      "shared_edits": 130626,
+      "faults": 75,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:38:02",
+      "frames": 14400,
+      "live": 17220,
+      "pending": 456,
+      "age": 0,
+      "max_age": 14,
+      "peak": 5930,
+      "sweeps": 157,
+      "matched": 1760070,
+      "deferred": 19272,
+      "shared_edits": 130628,
+      "faults": 76,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:40:26",
+      "frames": 18300,
+      "live": 17665,
+      "pending": 0,
+      "age": 0,
+      "max_age": 14,
+      "peak": 5930,
+      "sweeps": 185,
+      "matched": 2240665,
+      "deferred": 26162,
+      "shared_edits": 134925,
+      "faults": 76,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:40:34",
+      "frames": 18600,
+      "live": 20687,
+      "pending": 5388,
+      "age": 16,
+      "max_age": 34,
+      "peak": 17665,
+      "sweeps": 187,
+      "matched": 2265282,
+      "deferred": 28227,
+      "shared_edits": 499236,
+      "faults": 76,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:40:58",
+      "frames": 18900,
+      "live": 36367,
+      "pending": 1441,
+      "age": 2,
+      "max_age": 34,
+      "peak": 17665,
+      "sweeps": 188,
+      "matched": 2300810,
+      "deferred": 29961,
+      "shared_edits": 747249,
+      "faults": 76,
+      "pose_shortfall": 0
+    },
+    {
+      "utc": "09:41:14",
+      "frames": 19200,
+      "live": 37039,
+      "pending": 318,
+      "age": 0,
+      "max_age": 34,
+      "peak": 17665,
+      "sweeps": 189,
+      "matched": 2336327,
+      "deferred": 31283,
+      "shared_edits": 750122,
+      "faults": 76,
+      "pose_shortfall": 2
+    },
+    {
+      "utc": "09:43:04",
+      "frames": 21000,
+      "live": 42309,
+      "pending": 965,
+      "age": 1,
+      "max_age": 34,
+      "peak": 17665,
+      "sweeps": 196,
+      "matched": 2548998,
+      "deferred": 40984,
+      "shared_edits": 856251,
+      "faults": 76,
+      "pose_shortfall": 2
+    },
+    {
+      "utc": "09:43:37",
+      "frames": 21600,
+      "live": 42307,
+      "pending": 1015,
+      "age": 2,
+      "max_age": 34,
+      "peak": 17665,
+      "sweeps": 197,
+      "matched": 2622037,
+      "deferred": 42937,
+      "shared_edits": 857239,
+      "faults": 76,
+      "pose_shortfall": 2
+    },
+    {
+      "utc": "09:43:49",
+      "frames": 21900,
+      "live": 40500,
+      "pending": 576,
+      "age": 1,
+      "max_age": 82,
+      "peak": 42320,
+      "sweeps": 198,
+      "matched": 2653892,
+      "deferred": 47470,
+      "shared_edits": 857328,
+      "faults": 76,
+      "pose_shortfall": 2
+    },
+    {
+      "utc": "09:43:55",
+      "frames": 22200,
+      "live": 40577,
+      "pending": 520,
+      "age": 1,
+      "max_age": 82,
+      "peak": 42320,
+      "sweeps": 199,
+      "matched": 2690360,
+      "deferred": 48043,
+      "shared_edits": 857337,
+      "faults": 76,
+      "pose_shortfall": 2
+    }
+  ],
+  "sampled_worlds": 150,
+  "lamp_summary": {
+    "reports_with_rejections": 92,
+    "rejected_observations": 609
+  },
+  "lamp_rejections": [
+    {
+      "utc": "09:31:17",
+      "display": 44940,
+      "lights": 443,
+      "projectors": 231,
+      "rejected": 8
+    },
+    {
+      "utc": "09:31:17",
+      "display": 44941,
+      "lights": 443,
+      "projectors": 232,
+      "rejected": 8
+    },
+    {
+      "utc": "09:31:32",
+      "display": 45240,
+      "lights": 403,
+      "projectors": 237,
+      "rejected": 8
+    },
+    {
+      "utc": "09:31:32",
+      "display": 45241,
+      "lights": 403,
+      "projectors": 237,
+      "rejected": 8
+    },
+    {
+      "utc": "09:31:47",
+      "display": 45540,
+      "lights": 351,
+      "projectors": 233,
+      "rejected": 8
+    },
+    {
+      "utc": "09:31:47",
+      "display": 45541,
+      "lights": 321,
+      "projectors": 221,
+      "rejected": 8
+    },
+    {
+      "utc": "09:32:32",
+      "display": 46440,
+      "lights": 279,
+      "projectors": 165,
+      "rejected": 8
+    },
+    {
+      "utc": "09:32:32",
+      "display": 46441,
+      "lights": 279,
+      "projectors": 165,
+      "rejected": 8
+    },
+    {
+      "utc": "09:32:44",
+      "display": 46740,
+      "lights": 125,
+      "projectors": 74,
+      "rejected": 8
+    },
+    {
+      "utc": "09:32:44",
+      "display": 46741,
+      "lights": 125,
+      "projectors": 74,
+      "rejected": 8
+    },
+    {
+      "utc": "09:32:58",
+      "display": 47040,
+      "lights": 200,
+      "projectors": 52,
+      "rejected": 4
+    },
+    {
+      "utc": "09:32:58",
+      "display": 47041,
+      "lights": 200,
+      "projectors": 52,
+      "rejected": 4
+    },
+    {
+      "utc": "09:33:11",
+      "display": 47340,
+      "lights": 394,
+      "projectors": 215,
+      "rejected": 3
+    },
+    {
+      "utc": "09:33:11",
+      "display": 47341,
+      "lights": 393,
+      "projectors": 214,
+      "rejected": 3
+    },
+    {
+      "utc": "09:33:48",
+      "display": 48240,
+      "lights": 32,
+      "projectors": 17,
+      "rejected": 3
+    },
+    {
+      "utc": "09:33:48",
+      "display": 48241,
+      "lights": 32,
+      "projectors": 17,
+      "rejected": 3
+    },
+    {
+      "utc": "09:34:00",
+      "display": 48540,
+      "lights": 603,
+      "projectors": 293,
+      "rejected": 10
+    },
+    {
+      "utc": "09:34:00",
+      "display": 48541,
+      "lights": 603,
+      "projectors": 293,
+      "rejected": 10
+    },
+    {
+      "utc": "09:34:13",
+      "display": 48840,
+      "lights": 135,
+      "projectors": 91,
+      "rejected": 2
+    },
+    {
+      "utc": "09:34:13",
+      "display": 48841,
+      "lights": 136,
+      "projectors": 92,
+      "rejected": 2
+    },
+    {
+      "utc": "09:34:23",
+      "display": 49140,
+      "lights": 147,
+      "projectors": 99,
+      "rejected": 2
+    },
+    {
+      "utc": "09:34:23",
+      "display": 49141,
+      "lights": 147,
+      "projectors": 99,
+      "rejected": 2
+    },
+    {
+      "utc": "09:34:34",
+      "display": 49440,
+      "lights": 162,
+      "projectors": 111,
+      "rejected": 4
+    },
+    {
+      "utc": "09:34:34",
+      "display": 49441,
+      "lights": 162,
+      "projectors": 111,
+      "rejected": 4
+    },
+    {
+      "utc": "09:34:44",
+      "display": 49740,
+      "lights": 109,
+      "projectors": 68,
+      "rejected": 4
+    },
+    {
+      "utc": "09:34:44",
+      "display": 49741,
+      "lights": 109,
+      "projectors": 68,
+      "rejected": 4
+    },
+    {
+      "utc": "09:34:54",
+      "display": 50040,
+      "lights": 78,
+      "projectors": 47,
+      "rejected": 5
+    },
+    {
+      "utc": "09:34:54",
+      "display": 50041,
+      "lights": 78,
+      "projectors": 47,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:03",
+      "display": 50340,
+      "lights": 64,
+      "projectors": 40,
+      "rejected": 4
+    },
+    {
+      "utc": "09:35:03",
+      "display": 50341,
+      "lights": 64,
+      "projectors": 40,
+      "rejected": 4
+    },
+    {
+      "utc": "09:35:12",
+      "display": 50640,
+      "lights": 54,
+      "projectors": 35,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:12",
+      "display": 50641,
+      "lights": 54,
+      "projectors": 35,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:19",
+      "display": 50940,
+      "lights": 54,
+      "projectors": 35,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:19",
+      "display": 50941,
+      "lights": 54,
+      "projectors": 35,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:27",
+      "display": 51240,
+      "lights": 54,
+      "projectors": 35,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:27",
+      "display": 51241,
+      "lights": 54,
+      "projectors": 35,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:36",
+      "display": 51540,
+      "lights": 65,
+      "projectors": 40,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:36",
+      "display": 51541,
+      "lights": 65,
+      "projectors": 40,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:46",
+      "display": 51840,
+      "lights": 441,
+      "projectors": 285,
+      "rejected": 13
+    },
+    {
+      "utc": "09:35:46",
+      "display": 51841,
+      "lights": 441,
+      "projectors": 285,
+      "rejected": 13
+    },
+    {
+      "utc": "09:35:56",
+      "display": 52140,
+      "lights": 107,
+      "projectors": 64,
+      "rejected": 5
+    },
+    {
+      "utc": "09:35:56",
+      "display": 52141,
+      "lights": 108,
+      "projectors": 65,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:05",
+      "display": 52440,
+      "lights": 41,
+      "projectors": 27,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:05",
+      "display": 52441,
+      "lights": 41,
+      "projectors": 27,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:14",
+      "display": 52740,
+      "lights": 41,
+      "projectors": 26,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:14",
+      "display": 52741,
+      "lights": 41,
+      "projectors": 26,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:23",
+      "display": 53040,
+      "lights": 50,
+      "projectors": 32,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:23",
+      "display": 53041,
+      "lights": 47,
+      "projectors": 32,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:33",
+      "display": 53340,
+      "lights": 113,
+      "projectors": 71,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:33",
+      "display": 53341,
+      "lights": 113,
+      "projectors": 71,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:45",
+      "display": 53640,
+      "lights": 101,
+      "projectors": 63,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:45",
+      "display": 53641,
+      "lights": 101,
+      "projectors": 63,
+      "rejected": 5
+    },
+    {
+      "utc": "09:36:56",
+      "display": 53940,
+      "lights": 272,
+      "projectors": 207,
+      "rejected": 13
+    },
+    {
+      "utc": "09:36:56",
+      "display": 53941,
+      "lights": 222,
+      "projectors": 176,
+      "rejected": 7
+    },
+    {
+      "utc": "09:37:08",
+      "display": 54240,
+      "lights": 73,
+      "projectors": 44,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:08",
+      "display": 54241,
+      "lights": 74,
+      "projectors": 45,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:19",
+      "display": 54540,
+      "lights": 118,
+      "projectors": 25,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:19",
+      "display": 54541,
+      "lights": 118,
+      "projectors": 25,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:29",
+      "display": 54840,
+      "lights": 118,
+      "projectors": 25,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:29",
+      "display": 54841,
+      "lights": 118,
+      "projectors": 25,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:38",
+      "display": 55140,
+      "lights": 118,
+      "projectors": 25,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:38",
+      "display": 55141,
+      "lights": 118,
+      "projectors": 25,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:50",
+      "display": 55440,
+      "lights": 26,
+      "projectors": 17,
+      "rejected": 5
+    },
+    {
+      "utc": "09:37:50",
+      "display": 55441,
+      "lights": 26,
+      "projectors": 17,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:03",
+      "display": 55740,
+      "lights": 546,
+      "projectors": 301,
+      "rejected": 13
+    },
+    {
+      "utc": "09:38:03",
+      "display": 55741,
+      "lights": 544,
+      "projectors": 301,
+      "rejected": 13
+    },
+    {
+      "utc": "09:38:15",
+      "display": 56040,
+      "lights": 34,
+      "projectors": 20,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:15",
+      "display": 56041,
+      "lights": 34,
+      "projectors": 20,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:25",
+      "display": 56340,
+      "lights": 106,
+      "projectors": 64,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:25",
+      "display": 56341,
+      "lights": 106,
+      "projectors": 64,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:35",
+      "display": 56640,
+      "lights": 69,
+      "projectors": 44,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:35",
+      "display": 56641,
+      "lights": 69,
+      "projectors": 44,
+      "rejected": 5
+    },
+    {
+      "utc": "09:38:44",
+      "display": 56940,
+      "lights": 244,
+      "projectors": 194,
+      "rejected": 12
+    },
+    {
+      "utc": "09:38:44",
+      "display": 56941,
+      "lights": 255,
+      "projectors": 196,
+      "rejected": 13
+    },
+    {
+      "utc": "09:38:55",
+      "display": 57240,
+      "lights": 523,
+      "projectors": 293,
+      "rejected": 13
+    },
+    {
+      "utc": "09:38:55",
+      "display": 57241,
+      "lights": 530,
+      "projectors": 296,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:07",
+      "display": 57540,
+      "lights": 530,
+      "projectors": 296,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:07",
+      "display": 57541,
+      "lights": 530,
+      "projectors": 296,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:19",
+      "display": 57840,
+      "lights": 519,
+      "projectors": 293,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:19",
+      "display": 57841,
+      "lights": 520,
+      "projectors": 293,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:31",
+      "display": 58140,
+      "lights": 450,
+      "projectors": 285,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:31",
+      "display": 58141,
+      "lights": 441,
+      "projectors": 284,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:41",
+      "display": 58440,
+      "lights": 453,
+      "projectors": 285,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:41",
+      "display": 58441,
+      "lights": 453,
+      "projectors": 285,
+      "rejected": 13
+    },
+    {
+      "utc": "09:39:53",
+      "display": 58740,
+      "lights": 63,
+      "projectors": 40,
+      "rejected": 5
+    },
+    {
+      "utc": "09:39:53",
+      "display": 58741,
+      "lights": 63,
+      "projectors": 40,
+      "rejected": 5
+    },
+    {
+      "utc": "09:40:05",
+      "display": 59040,
+      "lights": 167,
+      "projectors": 104,
+      "rejected": 5
+    },
+    {
+      "utc": "09:40:05",
+      "display": 59041,
+      "lights": 167,
+      "projectors": 104,
+      "rejected": 5
+    },
+    {
+      "utc": "09:40:15",
+      "display": 59340,
+      "lights": 167,
+      "projectors": 104,
+      "rejected": 5
+    },
+    {
+      "utc": "09:40:15",
+      "display": 59341,
+      "lights": 167,
+      "projectors": 104,
+      "rejected": 5
+    },
+    {
+      "utc": "09:40:26",
+      "display": 59640,
+      "lights": 167,
+      "projectors": 104,
+      "rejected": 5
+    },
+    {
+      "utc": "09:40:26",
+      "display": 59641,
+      "lights": 167,
+      "projectors": 104,
+      "rejected": 5
+    }
+  ],
+  "alpha": {
+    "sample_reports": 76,
+    "reports_missing_texture_names": 64,
+    "accepted": 22414,
+    "rejected": 0
+  },
+  "shadow_coverage": {
+    "reports": 307,
+    "frames": 19648,
+    "requested": 17670733,
+    "missing": 22,
+    "incomplete": 0,
+    "max_slabs": 61,
+    "reports_peaking_at_capacity": 76,
+    "missing_reports": [
+      {
+        "utc": "09:42:45",
+        "frames": 64,
+        "requested": 79456,
+        "missing": 2,
+        "incomplete": 0,
+        "peakSlabs": 61,
+        "slabs": 61,
+        "committedBytes": 5076615168
+      },
+      {
+        "utc": "09:42:57",
+        "frames": 64,
+        "requested": 82337,
+        "missing": 20,
+        "incomplete": 0,
+        "peakSlabs": 61,
+        "slabs": 61,
+        "committedBytes": 5076615168
+      }
+    ],
+    "work_reports": 308,
+    "work_frames": 19666,
+    "failed": 0,
+    "stale": 0,
+    "fallback": 0
+  },
+  "stalls": {
+    "frames": 59341,
+    "slow": 237,
+    "severe": 5,
+    "triggers": 80,
+    "max_wall_us": 2322848,
+    "max_gap_us": 111,
+    "max_reporting_us": 446,
+    "severe_in_world": 0,
+    "longest_reported_world_interval": {
+      "utc": "2026-12-20T09:31:01Z",
+      "wall_us": 415291
+    }
+  }
+}

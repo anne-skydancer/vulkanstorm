@@ -28,6 +28,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewertexture.h"
+#include "render_extract/record_events.h"
 #include "render_extract/swatch_source.h"
 
 // Library includes
@@ -1008,6 +1009,27 @@ F32 LLViewerTexture::getMaxVirtualSize()
 void LLViewerTexture::setKnownDrawSize(S32 width, S32 height)
 {
     //nothing here.
+}
+
+void LLViewerTexture::setParcelMedia(LLViewerMediaTexture* media)
+{
+    const bool changed = hasParcelMedia() != (media != nullptr);
+    mParcelMedia = media;
+    if (!changed || !render_extract::records::listen) return;
+
+    // The diffuse reverse list has a live prefix and reusable spare slots.
+    // Playback's temporary list may be stale. Notify the display listener
+    // synchronously and let the existing journal coalesce faces by object.
+    constexpr U32 channel = LLRender::DIFFUSE_MAP;
+    llassert(mNumFaces[channel] <= mFaceList[channel].size());
+    for (U32 i = 0; i < mNumFaces[channel]; ++i)
+    {
+        LLFace* face = mFaceList[channel][i];
+        if (face)
+        {
+            render_extract::records::note(face->getViewerObject(), render_extract::records::Event::parcelMedia);
+        }
+    }
 }
 
 //virtual

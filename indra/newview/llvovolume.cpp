@@ -2992,6 +2992,7 @@ void LLVOVolume::syncMediaData(S32 texture_index, const LLSD &media_data, bool m
         previous_url = mep->getCurrentURL();
     }
 
+    const auto previous_flags = te->getMediaFlags();
     if (merge)
     {
         te->mergeIntoMediaData(media_data);
@@ -3001,6 +3002,10 @@ void LLVOVolume::syncMediaData(S32 texture_index, const LLSD &media_data, bool m
         // update we got above said that we have media flags??  Here we clobber
         // that, assuming the data from the service is more up-to-date.
         te->updateMediaData(media_data);
+    }
+    if (previous_flags != te->getMediaFlags())
+    {
+        render_extract::records::note(this, render_extract::records::Event::mediaFlags);
     }
 
     mep = te->getMediaData();

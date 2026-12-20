@@ -28,6 +28,7 @@
 
 #include "lldrawable.h" // lldrawable needs to be included before llface
 #include "llface.h"
+#include "render_extract/record_events.h"
 #include "llviewertextureanim.h"
 
 #include "llviewercontrol.h"
@@ -315,6 +316,10 @@ void LLFace::setTexture(U32 ch, LLViewerTexture* tex)
     }
 // [/SL:KB]
 
+    // A direct diffuse rebind can change parcel media even without a TE
+    // change. getTexture() can itself switch bindings, so use hasMedia().
+    const bool observe_media = render_extract::records::listen && ch == LLRender::DIFFUSE_MAP;
+    const bool before = observe_media && hasMedia();
     if(mTexture[ch].notNull())
     {
         mTexture[ch]->removeFace(ch, this) ;
@@ -326,6 +331,10 @@ void LLFace::setTexture(U32 ch, LLViewerTexture* tex)
     }
 
     mTexture[ch] = tex ;
+    if (observe_media && before != hasMedia())
+    {
+        render_extract::records::note(getViewerObject(), render_extract::records::Event::diffuseMedia);
+    }
 }
 
 void LLFace::setTexture(LLViewerTexture* tex)
@@ -2342,6 +2351,18 @@ void LLFace::renderIndexed()
     {
         mVertexBuffer->setBuffer();
         mVertexBuffer->drawRange(LLRender::TRIANGLES, getGeomIndex(), getGeomIndex() + getGeomCount()-1, getIndicesCount(), getIndicesStart());
+    }
+}
+
+void LLFace::setHasMedia(bool has_media)
+{
+    if (mHasMedia == has_media) return;
+    mHasMedia = has_media;
+    // A parcel stream on the same diffuse map masks this transition.
+    const auto& diffuse = mTexture[LLRender::DIFFUSE_MAP];
+    if (render_extract::records::listen && (!diffuse || !diffuse->hasParcelMedia()))
+    {
+        render_extract::records::note(getViewerObject(), render_extract::records::Event::faceMedia);
     }
 }
 

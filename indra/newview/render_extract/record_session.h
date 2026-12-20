@@ -20,6 +20,10 @@ inline Dirty reason(Event event)
         case Event::parent:     return Dirty::attachment|Dirty::placement|Dirty::skin|Dirty::look;
         case Event::visibility: return Dirty::visibility;
         case Event::faces:      return Dirty::placement|Dirty::look;
+        case Event::faceMedia:
+        case Event::parcelMedia:
+        case Event::diffuseMedia:
+        case Event::mediaFlags: return Dirty::look;
         default:                return Dirty::all;
     }
 }
@@ -36,6 +40,7 @@ class Session
     std::map<Token,std::map<Serial,Id>> dependents;
     std::map<Serial,Token> sources;
     Serial tangentEvents{}, assetEvents{}, generatedEvents{}, sharedEdits{};
+    Serial faceMedia{}, parcelMedia{}, diffuseMedia{}, mediaFlags{};
     std::map<std::string,Serial> byField;
     int cursor{}, end{}, initial=gObjectList.getNumObjects();
     Serial frames{}, visits{}, sweeps{}, compared{}, inverse{}, waiting{}, faults{}, bootstrapped{};
@@ -307,7 +312,13 @@ public:
                 bind(*key,nullptr);
                 journal.death(*key);
             }
-            else journal.dirty(*key,reason(event));
+            else if (journal.dirty(*key,reason(event)))
+            {
+                faceMedia+=event==Event::faceMedia;
+                parcelMedia+=event==Event::parcelMedia;
+                diffuseMedia+=event==Event::diffuseMedia;
+                mediaFlags+=event==Event::mediaFlags;
+            }
         }
     }
 
@@ -362,6 +373,8 @@ public:
             << " meshes=" << dependents.size() << " subscribers=" << sources.size()
             << " tangents=" << tangentEvents << " assets=" << assetEvents
             << " generated=" << generatedEvents << " shared_edits=" << sharedEdits
+            << " media_face=" << faceMedia << " media_parcel=" << parcelMedia
+            << " media_diffuse=" << diffuseMedia << " media_flags=" << mediaFlags
             << " place_reads=" << places.count << " place_bytes=" << places.bytes << " place_ns=" << places.ns
             << " mesh_reads=" << layouts.count << " mesh_bytes=" << layouts.bytes << " mesh_ns=" << layouts.ns
             << " look_reads=" << materials.count << " look_bytes=" << materials.bytes << " look_ns=" << materials.ns

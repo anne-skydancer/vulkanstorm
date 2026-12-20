@@ -173,7 +173,7 @@ public:
     bool isInvisiprim() const;
     static bool isInvisiprim(const LLUUID& id);
 
-    void setParcelMedia(LLViewerMediaTexture* media) {mParcelMedia = media;}
+    void setParcelMedia(LLViewerMediaTexture* media);
     bool hasParcelMedia() const { return mParcelMedia != NULL;}
     LLViewerMediaTexture* getParcelMedia() const { return mParcelMedia;}
 

@@ -64,6 +64,20 @@ def check_session_end():
                 b' look_bytes=32 place_bytes=32 mesh_bytes=32 skin_bytes=32')
     complete = progress.replace(b'opened',b'opened current=1')+closed.rstrip()+coverage+b'\nGoodbye!'
     m.require(world(complete,True)['units']==9,'fresh coverage rejected')
+    media = complete.replace(b'\nGoodbye!',b' media_face=0 media_parcel=2 media_diffuse=0 media_flags=0\nGoodbye!')
+    m.require(world(media,True,True)['media_parcel']==2,'parcel coverage rejected')
+    failed = complete.replace(b'faults=0',b'faults=76').replace(b'Goodbye!',
+        b'M5 records mismatch life=private\nM5 record field=look.hasMedia faults=76\nGoodbye!')
+    for data,expected in [(failed,'look.hasMedia=76'),(complete,'media counters'),
+                          (media.replace(b'media_parcel=2',b'media_parcel=0'),'media transitions'),
+                          (media+b'M5 records mismatch life=private','record validation failed'),
+                          (media+b'M5 record fixture','fixture')]:
+        try:
+            world(data,True,True)
+        except RuntimeError as exc:
+            m.require(expected in str(exc) and 'private' not in str(exc),'wrong validation report')
+        else:
+            raise RuntimeError('accepted invalid media session')
     for field in (b'hot_posed',b'hot_unseen',b'hot_pending',b'changed_units',b'pre_cull'):
         try:
             world(re.sub(field+rb'=\d+',field+b'=0',complete),True)
@@ -72,10 +86,9 @@ def check_session_end():
         raise RuntimeError('accepted incomplete current-frame coverage')
 
 
-def world(log,require_current=False):
+def world(log,require_current=False,require_media=False):
     m.require(b'M5 record fixture' not in log and b'M5 records unavailable' not in log and
-              b'M5 records mismatch' not in log and log.count(b'M5 records opened')==1,
-              'fixture, unavailable session, multiple sessions or missed notification')
+              log.count(b'M5 records opened')==1,'fixture, unavailable session or multiple sessions')
     if b'M5 records closed ' not in log:
         message = 'Incomplete world session. The recorder did not close.'
         # A specific assertion identifies the invariant, never its caller.
@@ -92,12 +105,19 @@ def world(log,require_current=False):
     row = counters(log,'closed')
     m.require(log.rfind(b'Goodbye!')>log.rfind(b'M5 records closed '),
               'Recorder closed without a normal shutdown. Session incomplete.')
-    m.require(row['faults']==row['pressure']==row['rejected']==0, 'record validation failed')
+    if b'M5 records mismatch' in log or not row['faults']==row['pressure']==row['rejected']==0:
+        counts = ' '.join(f'{k}={row[k]}' for k in ('frames','sweeps','faults','pressure','rejected'))
+        # Only known aggregate counters. Never echo object or face diagnostics.
+        for field in ('look.hasMedia','look.mediaFlags','look.glow'):
+            hits = re.findall(rb'M5 record field='+re.escape(field.encode())+rb' faults=(\d+)',log)
+            if hits:
+                counts += f' {field}={int(hits[-1])}'
+        raise RuntimeError('record validation failed after normal shutdown. '+counts)
     m.require(row['sweeps']>=2 and all(row[k]>0 for k in
               ('frames','matched','faces','inverse','bounded','births','written')),
               'inconclusive world coverage')
     current=b'M5 records opened current=1' in log
-    m.require(not require_current or current,'requires a current-frame recorder')
+    m.require(not (require_current or require_media) or current,'requires a current-frame recorder')
     if current:
         m.require(row.get('pre_cull')==row['frames'] and row.get('ready_units',0)>0 and
                   row['units']==sum(row[k] for k in ('ready_units','actor_units','fallback_units','changed_units'))
@@ -108,6 +128,10 @@ def world(log,require_current=False):
         m.require(all(0<row[k+'_reads'] and row[k+'_bytes']>0 for k in ('place','look','mesh','skin'))
                   and row['look_reads']<outcomes and row['mesh_reads']<outcomes,
                   'selective updates not exercised')
+    if require_media:
+        keys = ('media_face','media_parcel','media_diffuse','media_flags')
+        m.require(all(k in row for k in keys),'no media counters, requires M5Media')
+        m.require(any(row[k] for k in keys[:3]),'no face media transitions observed, inconclusive')
     return row
 
 
@@ -147,8 +171,9 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    fresh=m.STAGE.parent.name=='M5Fresh'
-    m.require(closed['removed']==closed['deaths']==2 and closed['written']==(13 if fresh else 8) and
+    media=m.STAGE.parent.name=='M5Media'
+    fresh=m.STAGE.parent.name=='M5Fresh' or media
+    m.require(closed['removed']==closed['deaths']==2 and closed['written']==(21 if media else 13 if fresh else 8) and
               all(closed[k]==0 for k in ('objects','live','pending','retired','pressure','rejected','meshes','subscribers')),
               'record fixture did not retire both objects')
     material = (b'M5 material fixture copied=1 provisional=1 stable=1 refreshed=1 '
@@ -159,6 +184,7 @@ def probe():
                   and b'action=rebuild' in test and b'action=detach' in test,
                   'material handoff or recovery diagnostics failed')
     freshness={}
+    media_check={}
     if fresh:
         copies=re.findall(rb'M5 signed-out copy pixels=(\d+) colors=(\d+) changed=(\d+)',log)
         m.require(len(copies)==1,'missing signed-out framebuffer check')
@@ -184,8 +210,28 @@ def probe():
                        gl_copy=dict(pixels=pixels,rgb444_bins=colors,changed=changed),
                        order=['placement','appearance','mesh','skin'],
                        reads=dict(zip(phases[1:],changes)),shared=delta(joined,shared))
+        if media:
+            m.require(test.count(b'M5 media fixture stale=look.hasMedia face=4')==1,
+                      'did not reproduce the stale media field')
+            keys=('media_face','media_parcel','media_diffuse','media_flags')
+            last=reads[-1]
+            exercised={}
+            for phase,events,look_reads,writes in [
+                    ('direct',      [1,0,0,0],1,1), ('cleared',      [1,0,0,0],1,1),
+                    ('parcel',      [0,2,0,0],1,1), ('masked',       [0,0,0,0],0,0),
+                    ('unbound',     [0,0,1,0],1,1), ('detached',     [0,1,0,0],1,1),
+                    ('reattached',  [0,1,0,0],1,1), ('rebound',      [0,0,1,0],1,1),
+                    ('unshared',    [0,2,0,0],1,1), ('synchronized', [0,0,0,1],1,0)]:
+                now=counters(test,phase)
+                seen=[now[k]-last[k] for k in keys]
+                m.require(seen==events and delta(last,now)==[0,look_reads,0,0] and
+                          now['written']-last['written']==writes and now['faults']==1 and not now['pending'],
+                          f'media phase {phase} events {seen}, reads {delta(last,now)}, writes {now["written"]-last["written"]}')
+                exercised[phase]=dict(events=seen,look_reads=look_reads,writes=writes)
+                last=now
+            media_check=dict(stale='look.hasMedia face 4',order=keys,phases=exercised)
     m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,freshness=freshness,
-           material_handoff=passed,
+           material_handoff=passed,media=media_check,
            joined=joined,shared=shared,closed=closed,expected_fault='look.glow face 1, intentionally bypassed setter'))
 
 
@@ -193,10 +239,11 @@ if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--world',type=Path,help='Validate one completed viewer log, printing only counts.')
     parser.add_argument('--current',action='store_true',help='Require M5Fresh coverage for a world log.')
+    parser.add_argument('--media',action='store_true',help='Require M5Media current-frame and media coverage.')
     args = parser.parse_args()
     if args.world:
         try:
-            print(world(args.world.read_bytes(),args.current))
+            print(world(args.world.read_bytes(),args.current,args.media))
         except RuntimeError as exc:
             raise SystemExit(str(exc)) from None
     else:

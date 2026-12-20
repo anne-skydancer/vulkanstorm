@@ -189,6 +189,65 @@ inline bool signedOutProbe()
         note(a,Event::faces);
         sweep();
         session->report("neighbor");
+        // Keep an independent pre-change snapshot. The old notification
+        // gap must reproduce the exact field and face seen in the world.
+        // Exercise real non-playing media without a URL, plugin or fetch.
+        if (a->mDrawable->getFaces().size()>4)
+        {
+            auto* face=a->mDrawable->getFaces()[4];
+            auto* other=a->mDrawable->getFaces()[3];
+            auto* normal=a->mDrawable->getFaces()[2];
+            auto texture=LLViewerTextureManager::getLocalTexture(false,false);
+            LLPointer<LLViewerMediaTexture> media=LLViewerTextureManager::getMediaTexture(LLUUID::generateNewID(),false);
+            face->setDiffuseMap(texture.get());
+            other->setDiffuseMap(texture.get());
+            normal->setNormalMap(texture.get());
+            const auto prior=snapshot(*a);
+            media->addMediaToFace(face);
+            media->addMediaToFace(face);
+            const auto stale=difference(prior,snapshot(*a));
+            LL_INFOS("Window") << "M5 media fixture stale=" << (stale.field ? stale.field : "none")
+                << " face=" << stale.face << LL_ENDL;
+            sweep();
+            session->report("direct");
+            media->removeMediaFromFace(face);
+            sweep();
+            session->report("cleared");
+            // Two diffuse subscribers on the same object, one normal map.
+            texture->setParcelMedia(media.get());
+            texture->setParcelMedia(media.get());
+            sweep();
+            session->report("parcel");
+            media->addMediaToFace(face);
+            media->removeMediaFromFace(face);
+            sweep();
+            session->report("masked");
+            other->setDiffuseMap(nullptr);
+            sweep();
+            session->report("unbound");
+            // The spare slot after removal must not be notified.
+            texture->setParcelMedia(nullptr);
+            sweep();
+            session->report("detached");
+            texture->setParcelMedia(media.get());
+            sweep();
+            session->report("reattached");
+            other->setDiffuseMap(texture.get());
+            sweep();
+            session->report("rebound");
+            texture->setParcelMedia(nullptr);
+            face->setDiffuseMap(nullptr);
+            other->setDiffuseMap(nullptr);
+            normal->setNormalMap(nullptr);
+            sweep();
+            session->report("unshared");
+            // A service reply can clear the TE flag before a drawable exists.
+            // The final value equals the original, so read once, write nothing.
+            b->getTE(0)->setMediaFlags(LLTextureEntry::MF_HAS_MEDIA);
+            b->syncMediaData(0,LLSD(),false,true);
+            sweep();
+            session->report("synchronized");
+        }
         // A parent can move without changing a child's local transform.
         // Reconstruct from the dirty chain without writing the live pose.
         LLJoint root(0), joint(1);

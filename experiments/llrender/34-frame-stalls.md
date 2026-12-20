@@ -104,6 +104,26 @@ Recheck the [measurements](proof/m5_floor_light.py) with
 `m5_floor_light.py <original-mp4> <session-log>`. The recording and log
 remain local.
 
+### After integration and mesh presentation · 20 December follow-up
+
+Keep both owner recordings with the [M5Fresh visit](evidence/m5-fresh-world.json)
+for review once the renderer and mesh presentation are integrated. The
+files remain local. Both are 2558 × 1438 H.264 at 30 Hz. The name records
+the end of the clip to within a second. Use the container creation time
+for approximate alignment. Viewer display intervals and video frames have
+different cadences.
+
+| Screen Recording 2026-12-20 | Creation time UTC | Frames | Duration | SHA-256 |
+|---|---|---:|---:|---|
+| 093634.mp4 | 09:35:29 | 1,930 | 64.333 s | `edf3fc07bb92ebc314a110bba03d25597f52fd2e4b207a7494cca6f921335bc3` |
+| 094258.mp4 | 09:39:17 | 6,619 | 220.633 s | `7a0d14b2e34d4bfc1f62f6b4dd176a187b6f4ec1eccc7652b7963a255b236f4e` |
+
+The second recording spans a teleport arrival around +71 s. Its final
+seconds overlap the two [projector coverage reports](46-media-records.md#separate-observations)
+around +208 s and +220 s. Each report covers 64 updates. These times
+are navigation aids only. Review both recordings in full before relating
+any visual event to a counter, an earlier clip or a specific pass.
+
 ## Verification
 
 The [signed-out receipt](evidence/m5-stalls-viewer.json) covers the isolated RelWithDebInfo build, 256 pinned shader files, 90,848 bit-exact measurement comparisons, cold and warm method 2 with detail 2, separate Legacy bypass and six resize comparisons. Default startup could select Legacy under load, so the mode test uses a scratch GPU bootstrap. The embedded login panel and caret varied. Outside both regions each capture differed by one code value at one pixel. This does not certify the in-world image.

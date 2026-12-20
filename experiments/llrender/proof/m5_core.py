@@ -35,6 +35,7 @@ def inputs(cluster=False,records=False):
                  'llprimitive/lltextureentry.h','newview/llfetchedgltfmaterial.cpp','newview/llgltfmateriallist.cpp',
                  'newview/llfetchedgltfmaterial.h','newview/llselectmgr.cpp',
                  'llwindow/llwindowsdl2.cpp','newview/llviewertexture.cpp','newview/llviewerobject.cpp',
+                 'newview/llviewertexture.h','newview/llface.h','newview/llface.cpp',
                  'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/llvovolume.h','newview/lldrawable.cpp')]
         files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
         files += [m.REPO/'indra'/name for name in ('llrender/llvertexbuffer.cpp','llrender/llvertexbuffer.h',
@@ -112,6 +113,8 @@ def check_objects(cluster=False,records=False):
                   'stale llmath or viewer link')
         render = m.REPO/'indra/llrender'
         files['llviewertexture'] = [render/'llimagegl.h']
+        for name in ('llface','llviewertexture','llvovolume','m5_display'):
+            files.setdefault(name,[]).extend([events,viewer/'llface.h',viewer/'llviewertexture.h'])
         obj = m.BUILD/'llrender/llrender.dir/RelWithDebInfo/llimagegl.obj'
         lib = m.BUILD/'llrender/RelWithDebInfo/llrender.lib'
         m.require(max((render/name).stat().st_mtime_ns for name in ('llimagegl.cpp','llimagegl.h')) <=
@@ -164,6 +167,7 @@ def main():
     group.add_argument('--validate',action='store_true',help='Use the shared-resource validation build')
     group.add_argument('--material',action='store_true',help='Use the isolated material handoff build')
     group.add_argument('--fresh',action='store_true',help='Use the isolated current-frame record build')
+    group.add_argument('--media',action='store_true',help='Use the isolated face media build')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -190,6 +194,11 @@ def main():
         stage,key = 'M5Fresh','m5-fresh'
         control = m.BUILD/'newview/M5Material/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-material-viewer.json'
+    if args.media:
+        args.cluster = args.records = args.fresh = True
+        stage,key = 'M5Media','m5-media'
+        control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-fresh-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -246,11 +255,14 @@ def main():
                 m.require(probe['material_handoff'],'missing material handoff proof')
             if args.fresh:
                 m.require(probe['freshness'],'missing current-frame record proof')
-                previous = m.TMP/'m5-material-reports/smoke.json'
+                if args.media:
+                    m.require(probe['media'],'missing face media proof')
+                baseline = 'fresh' if args.media else 'material'
+                previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():
                     prior = json.loads(previous.read_bytes())
                     if prior['pixel_evidence']=='captured' and (m.TMP/prior['scratch']).is_dir():
-                        modes['material_resize_comparison'] = m.compare_frames(smoke,prior,control)
+                        modes[baseline+'_resize_comparison'] = m.compare_frames(smoke,prior,control)
             log = observe.login_log(m.TMP/smoke['scratch'])
             m.require(log.count(b'M5 records opened')==1 and b'M5 record fixture' not in log and
                       b'M5 records mismatch' not in log and
@@ -261,7 +273,7 @@ def main():
                       'shared upload worker did not activate with both default routes')
             control_name = 'validate' if args.material else 'records' if args.validate else 'cluster'
             if args.fresh:
-                control_name = 'material'
+                control_name = 'fresh' if args.media else 'material'
             modes[control_name+'_control_sha256'] = modes.pop('core_control_sha256')
             modes['records_probe'] = probe
             modes['upload_worker'] = dict(textures=True,media=True,native_wgl=15,
