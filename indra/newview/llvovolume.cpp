@@ -1726,6 +1726,31 @@ std::string get_debug_object_lod_text(LLVOVolume *rootp)
     return result;
 }
 
+// Clouded attachments may never reach LLSpatialBridge::updateDistance.
+// Evaluate the same world camera, bounds and angular thresholds before the
+// first draw. Skin metadata precedes the geometry manager's RIGGED flag.
+S32 LLVOVolume::firstWornLOD(LLVOAvatar& wearer)
+{
+    if (mDrawable.isNull() || wearer.mDrawable.isNull() || !getVolume()) return -1;
+    const LLVector3* box = wearer.getLastAnimExtents();
+    LLVector3 eye = LLViewerCamera::getInstance()->getOrigin();
+    F32 radius, distance;
+    if (isRiggedMesh() && !isAnimatedObject() && isAttachment())
+    {
+        if (!wearer.mDrawable->getEntry()) return -1;
+        const LLVector3 pos(wearer.mDrawable->getPositionGroup().getF32ptr());
+        distance = llmax(0.01f, ll_round((pos - eye).magVec(), 0.01f));
+        radius = (box[1] - box[0]).magVec();
+    }
+    else
+    {
+        distance = llmax(0.01f, ll_round(point_to_box_offset(eye, box).magVec(), 0.01f));
+        radius = getVolume()->mLODScaleBias.scaledVec(getScale()).length();
+    }
+    if (!llfinite(distance) || !llfinite(radius) || radius <= 0.f) return -1;
+    return selectCameraLOD(distance, radius, sLODFactor);
+}
+
 bool LLVOVolume::calcLOD()
 {
     if (mDrawable.isNull())
@@ -1739,7 +1764,23 @@ bool LLVOVolume::calcLOD()
         return false;
     }
 
-    S32 cur_detail = 0;
+    // A hidden bridge can still be distance-sorted. Don't let a temporary
+    // rigid classification undo the wearer's first skinned LOD request.
+    if (!mDrawable->isState(LLDrawable::RIGGED) && isRiggedMeshFast() &&
+        isAttachment() && !isHUDAttachment() && !isAnimatedObject())
+    {
+        LLVOAvatar* wearer = getAvatar();
+        if (wearer && !wearer->isUIAvatar() && !wearer->isControlAvatar() && !isNoLOD())
+        {
+            // The first visible distance sort may precede the geometry
+            // manager setting RIGGED. Use the same target across that gap.
+            if (!wearer->isFullyLoaded()) return false;
+            const S32 requested = firstWornLOD(*wearer);
+            if (requested < 0 || requested == mLOD) return false;
+            mLOD = requested;
+            return true;
+        }
+    }
 
     F32 radius;
     F32 distance;
@@ -1817,47 +1858,8 @@ bool LLVOVolume::calcLOD()
         }
     }
 
-    distance *= sDistanceFactor;
-
-    F32 rampDist = LLVOVolume::sLODFactor * 2;
-
-    if (distance < rampDist)
-    {
-        // Boost LOD when you're REALLY close
-        distance *= 1.0f/rampDist;
-        distance *= distance;
-        distance *= rampDist;
-    }
-
-
-    distance *= F_PI/3.f;
-
-    static LLCachedControl<bool> ignore_fov_zoom(gSavedSettings,"IgnoreFOVZoomForLODs");
-    if(!ignore_fov_zoom)
-    {
-        lod_factor *= DEFAULT_FIELD_OF_VIEW / LLViewerCamera::getInstance()->getDefaultFOV();
-    }
-
+    const S32 cur_detail = selectCameraLOD(distance, radius, lod_factor);
     mLODAdjustedDistance = distance;
-
-    static LLCachedControl<S32> debug_selection_lods(gSavedSettings, "DebugSelectionLODs", 0);
-    if (isHUDAttachment())
-    {
-        // HUDs always show at highest detail
-        cur_detail = 3;
-    }
-    else if (isSelected() && debug_selection_lods() >= 0)
-    {
-        cur_detail = llmin(debug_selection_lods(), 3);
-    }
-    else
-    {
-        cur_detail = computeLODDetail(ll_round(distance, 0.01f), ll_round(radius, 0.01f), lod_factor);
-        if (mLampLODPin)
-        {
-            cur_detail = 3; // <Vulkanstorm/> held by a projector tile: full detail wherever the camera is (spec 4.4, D6)
-        }
-    }
 
     if (gPipeline.hasRenderDebugMask(LLPipeline::RENDER_DEBUG_TRIANGLE_COUNT) && mDrawable->getFace(0))
     {
@@ -1891,6 +1893,52 @@ bool LLVOVolume::calcLOD()
     }
 
     return false;
+}
+
+S32 LLVOVolume::selectCameraLOD(F32& distance, F32 radius, F32 lod_factor)
+{
+    S32 cur_detail;
+    distance *= sDistanceFactor;
+
+    F32 rampDist = LLVOVolume::sLODFactor * 2;
+
+    if (distance < rampDist)
+    {
+        // Boost LOD when you're REALLY close
+        distance *= 1.0f/rampDist;
+        distance *= distance;
+        distance *= rampDist;
+    }
+
+
+    distance *= F_PI/3.f;
+
+    static LLCachedControl<bool> ignore_fov_zoom(gSavedSettings,"IgnoreFOVZoomForLODs");
+    if(!ignore_fov_zoom)
+    {
+        lod_factor *= DEFAULT_FIELD_OF_VIEW / LLViewerCamera::getInstance()->getDefaultFOV();
+    }
+
+    static LLCachedControl<S32> debug_selection_lods(gSavedSettings, "DebugSelectionLODs", 0);
+    if (isHUDAttachment())
+    {
+        // HUDs always show at highest detail
+        cur_detail = 3;
+    }
+    else if (isSelected() && debug_selection_lods() >= 0)
+    {
+        cur_detail = llmin(debug_selection_lods(), 3);
+    }
+    else
+    {
+        cur_detail = computeLODDetail(ll_round(distance, 0.01f), ll_round(radius, 0.01f), lod_factor);
+        if (mLampLODPin)
+        {
+            cur_detail = 3; // <Vulkanstorm/> held by a projector tile: full detail wherever the camera is (spec 4.4, D6)
+        }
+    }
+
+    return cur_detail;
 }
 
 // <Vulkanstorm> the projector shadow pool's LOD pin

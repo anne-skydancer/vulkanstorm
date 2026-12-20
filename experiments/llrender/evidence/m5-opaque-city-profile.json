@@ -1,0 +1,160 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "11fa26e80a2d84dc687eefac56b8bb41b55e5cd2cc95b01aafcd8ac12f7ba3c2",
+  "m5": true,
+  "complete_cpu_frames": 322,
+  "measured": 321,
+  "excluded": {
+    "partial_or_multiple_stages": 1
+  },
+  "gpu_ms": {
+    "begin": {
+      "mean": 0.31827,
+      "p50": 0.30682,
+      "p95": 0.31082,
+      "total": 102.1641
+    },
+    "total alpha": {
+      "mean": 0.50654,
+      "p50": 0.48787,
+      "p95": 0.6864,
+      "total": 162.59888
+    },
+    "depth": {
+      "mean": 0.57101,
+      "p50": 0.5113,
+      "p95": 0.7433,
+      "total": 183.29402
+    },
+    "accumulation": {
+      "mean": 2.30166,
+      "p50": 2.0359,
+      "p95": 3.39213,
+      "total": 738.8337
+    },
+    "composite": {
+      "mean": 0.60621,
+      "p50": 0.58051,
+      "p95": 0.79923,
+      "total": 194.59274
+    },
+    "depth spread": {
+      "mean": 0.29315,
+      "p50": 0.28314,
+      "p95": 0.28653,
+      "total": 94.10237
+    },
+    "temporal resolve": {
+      "mean": 0.54563,
+      "p50": 0.51984,
+      "p95": 0.73866,
+      "total": 175.14736
+    },
+    "measure": {
+      "mean": 0.48121,
+      "p50": 0.4625,
+      "p95": 0.62989,
+      "total": 154.46822
+    },
+    "blend": {
+      "mean": 0.06343,
+      "p50": 0.05626,
+      "p95": 0.05789,
+      "total": 20.36176
+    },
+    "outer sum": {
+      "mean": 4.30369,
+      "p50": 4.14416,
+      "p95": 5.41382,
+      "total": 1381.48342
+    },
+    "begin outside children": {
+      "mean": 0.02511,
+      "p50": 0.02358,
+      "p95": 0.02582,
+      "total": 8.06173
+    },
+    "composite outside children": {
+      "mean": 0.06058,
+      "p50": 0.06042,
+      "p95": 0.06211,
+      "total": 19.44538
+    },
+    "temporal resolve outside children": {
+      "mean": 0.00099,
+      "p50": 0.00099,
+      "p95": 0.00102,
+      "total": 0.31738
+    }
+  },
+  "scope": [
+    "One complete ordered set of stochastic scopes within each CPU frame.",
+    "Outer sum includes begin, total alpha, depth, accumulation and composite once.",
+    "Nested rows overlap their parent. Timings exclude gaps between outer scopes.",
+    "Deferred covers all renderGeomDeferred calls including auxiliary views. CPU spans can include waits."
+  ],
+  "cpu": {
+    "FTM_FRAME": {
+      "calls": 322,
+      "per_frame_ms": 43.09263609006211,
+      "per_call_ms": {
+        "mean": 43.09264,
+        "p50": 42.08864,
+        "p95": 53.03872,
+        "total": 13875.82882
+      }
+    },
+    "M5 stochastic measure": {
+      "calls": 322,
+      "per_frame_ms": 0.312788350931677,
+      "per_call_ms": {
+        "mean": 0.31279,
+        "p50": 0.34656,
+        "p95": 0.54325,
+        "total": 100.71785
+      }
+    },
+    "M5 present": {
+      "calls": 322,
+      "per_frame_ms": 0.142585649068323,
+      "per_call_ms": {
+        "mean": 0.14259,
+        "p50": 0.10637,
+        "p95": 0.23264,
+        "total": 45.91258
+      }
+    },
+    "df Display": {
+      "calls": 322,
+      "per_frame_ms": 35.94473712111801,
+      "per_call_ms": {
+        "mean": 35.94474,
+        "p50": 34.93262,
+        "p95": 44.45674,
+        "total": 11574.20535
+      }
+    },
+    "LLPipeline::renderGeomDeferred": {
+      "calls": 489,
+      "per_frame_ms": 1.9231494875776398,
+      "per_call_ms": {
+        "mean": 1.26637,
+        "p50": 1.55305,
+        "p95": 2.64458,
+        "total": 619.25413
+      }
+    }
+  },
+  "deferred_gpu": {
+    "calls": 489,
+    "per_frame_ms": 4.492510608695652,
+    "per_call_ms": {
+      "mean": 2.95826,
+      "p50": 3.63206,
+      "p95": 5.64415,
+      "total": 1446.58842
+    }
+  },
+  "binary_sha256": "9796c06bdc08143dfb904fdc767a4e4a9bc1bd3d98768542ab1c62a6c331233a",
+  "log_sha256": "e9265abc8b3ea95d99a0b85a340bc8a0e45f40d4c2f0760ca61d8f85765dc6fb"
+}

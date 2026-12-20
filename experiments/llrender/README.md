@@ -2,7 +2,9 @@
 
 # Vulkanstorm renderer redesign
 
-Run **`build-vc180-m1/newview/M5Batches/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for [volume arenas and ordered indirect draws](65-volume-batches.md). [M5Shared](62-shared-publication.md) remains the separately staged control.
+Run **`build-vc180-m1/newview/M5Opaque/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for [opaque geometry in the main G-buffer](67-opaque-geometry.md) and [first appearance at the requested mesh detail](69-first-appearance.md). [M5Batches](65-volume-batches.md) remains the separately staged control.
+
+[Pose-aware reconstruction](68-posed-reconstruction.md) and [local hair history](70-local-hair.md) remain GPU experiments. Moving edges still need work.
 
 The [surface motion investigation](57-surface-motion.md) and [atomic motion tests](60-motion-atomics.md) include [motion collection in the opacity draw](63-opacity-atomics.md). [Detail behind glass and grain in hair](64-glass-hair.md) compares the recordings with controlled GPU tests. [Temporal reconstruction](66-temporal-reconstruction.md) tests alternatives separately from the viewer. The [teleport integration review](61-teleport-review.md) records independent replays against the separate teleport branch.
 

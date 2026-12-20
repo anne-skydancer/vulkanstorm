@@ -32,6 +32,16 @@ def extract(rev):
 
     volume = read('newview/llvovolume.cpp')
     calc = part(volume, r'bool LLVOVolume::calcLOD\(\).*?\n\}')
+    # First presentation and visible LOD now share this selector. Keep
+    # extracting the actual ramp, FOV and thresholds from its body.
+    selector = calc
+    if not rev:
+        initial = part(volume, r'S32 LLVOVolume::firstWornLOD\(.*?\n\}')
+        require('return selectCameraLOD(distance, radius, sLODFactor);' in initial and
+                'radius = (box[1] - box[0]).magVec();' in initial and
+                'selectCameraLOD(distance, radius, lod_factor);' in calc,
+                'first and visible rigged LOD paths diverged')
+        selector = part(volume, r'S32 LLVOVolume::selectCameraLOD\(.*?\n\}')
     group = read('llmath/llvolumemgr.cpp')
     math = read('llmath/llmath.h')
     vectors = read('llmath/v3math.h')
@@ -40,8 +50,8 @@ def extract(rev):
     require(startup == part(read('newview/llviewercontrol.cpp'), scale), 'slider/startup drift')
     return dict(
         rigged=part(calc, r'F32 lod_factor = .*?if \(distance <= 0.f \|\| radius <= 0.f\)'),
-        adjust=part(calc, r'distance \*= sDistanceFactor;.*?(?=mLODAdjustedDistance =)'),
-        invoke=part(calc, r'cur_detail = computeLODDetail\([^;]+;'),
+        adjust=part(selector, r'distance \*= sDistanceFactor;.*?(?=mLODAdjustedDistance =|static LLCachedControl<S32> debug_selection_lods)'),
+        invoke=part(selector, r'cur_detail = computeLODDetail\([^;]+;'),
         detail=part(volume, r'S32 LLVOVolume::computeLODDetail\(.*?\n\}'),
         thresholds=part(group, r'const F32 BASE_THRESHOLD = .*?\};'),
         select=part(group, r'S32 LLVolumeLODGroup::getDetailFromTan\(.*?\n\}'),

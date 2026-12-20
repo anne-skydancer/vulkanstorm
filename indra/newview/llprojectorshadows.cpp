@@ -51,6 +51,7 @@
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
 #include "llvoavatar.h"
+#include "llavatarpresentation.h"
 #include "llviewercontrol.h"
 #include "llvotree.h"
 #include "llvovolume.h"
@@ -1560,6 +1561,7 @@ namespace
         {
             LLVOAvatar* avatar = static_cast<LLVOAvatar*>(character);
             if (!avatar || avatar->isDead() || avatar->mDrawable.isNull() || avatar->isUIAvatar() || avatar->isTooSlow() ||
+                !avatarPresented(*avatar) ||
                 avatar->getOverallAppearance() != LLVOAvatar::AOA_NORMAL ||
                 (friends_only() && !avatar->isControlAvatar() && !avatar->isSelf() && !avatar->isBuddy()))
             {

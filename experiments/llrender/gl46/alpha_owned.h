@@ -224,7 +224,8 @@ public:
     }
 
     bool submit(Id id,const Mesh& mesh,const Command& command,bool sample,
-                AlphaIndirect* ring=nullptr,const alpha_owned::Draw* run=nullptr,Word count=1)
+                AlphaIndirect* ring=nullptr,const alpha_owned::Draw* run=nullptr,Word count=1,
+                GLuint* issuedArray=nullptr)
     {
         device.owner();
         if (!poses || !display || id!=display || !mesh.valid(command) || !count || count>64 ||
@@ -322,6 +323,7 @@ public:
                 entries[i].firstIndex!=(i ? run[i].command : command).firstIndex;
         }
         gl.BindVertexArray(mesh.restoreArray);
+        if (sent && issuedArray) *issuedArray=vao;
         if (sent) stats.issued+=count;
         return sent;
     }

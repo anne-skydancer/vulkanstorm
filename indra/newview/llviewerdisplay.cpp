@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "render_extract/recorder.h"
 #include "render_extract/m5_display.h"
+#include "render_extract/m5_opaque.h"
 #include "render_extract/m5_stall.h"
 #include "render_extract/m5_world.h"
 
@@ -1207,7 +1208,15 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             }
 
             gGL.setColorMask(true, true);
-            gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
+            {
+                // After any depth prepass. Probe, snapshot and auxiliary
+                // calls must never consume the main view's geometry.
+                render_extract::m5::GBuffer geometry(gPipeline.mRT->deferredScreen,
+                    !gSnapshot && !gCubeSnapshot && !gUseWireframe && gPipeline.mRT==&gPipeline.mMainRT &&
+                    !LLPipeline::sReflectionRender && !LLPipeline::sImpostorRender &&
+                    !LLPipeline::sShadowRender && !LLPipeline::sRenderingHUDs);
+                gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
+            }
             if (render_extract::m5::active() && !gSnapshot && !gCubeSnapshot)
             {
                 render_extract::m5::StallScope stallExtractWorld(render_extract::m5::Phase::extract);

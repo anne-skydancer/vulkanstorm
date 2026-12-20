@@ -14,7 +14,7 @@ import m5_viewer as viewer
 EVIDENCE = Path(__file__).resolve().parents[1]/'evidence'
 STAGES = {'M5Appearance': 'm5-appearance', 'M5SunLive': 'm5-sun-live', 'M5Fit': 'm5-fit',
           'M5Texture': 'm5-texture', 'M5Transparent': 'm5-transparent', 'M5Owned': 'm5-owned', 'M5Shared': 'm5-shared',
-          'M5Batches': 'm5-batches'}
+          'M5Batches': 'm5-batches', 'M5Opaque': 'm5-opaque'}
 MASKS = ('visibleMask', 'classicMask', 'substituteMask')
 COVERAGE = ('transparentMask', 'unverifiedMask')
 OWN = ('self', *MASKS, 'wornFaces', 'hiddenFaces', 'unfittedFaces', 'emptySelf', 'fitted', 'fittedTriangles')

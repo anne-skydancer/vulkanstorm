@@ -17,6 +17,10 @@
 #include "llwindowframebuffer.h"
 #include "m5_world.h"
 #include "m5_alpha.h"
+#include "../llspatialpartition.h"
+#include "m5_mesh.h"
+#include "m5_gbuffer.h"
+#include "m5_opaque_compare.h"
 #include "m5_stall_log.h"
 #include "../../../experiments/llrender/gl46/window_surface.h"
 #include "../../../experiments/llrender/gl46/geometry_check.h"
@@ -81,6 +85,8 @@ struct Display
     std::uint64_t comparisons{}, lit{}, different{}, changed{}, busy{}, cascades{};
     render::gl46::AlphaMeasure measure{device};
     render::gl46::OwnedAlpha alpha{device};
+    DeferredPass opaque;
+    OpaqueComparison compare;
     render::gl46::GeometryArena pages{device,invalidatePage};
     render::gl46::AlphaIndirect indirect{device};
     std::uint64_t solidGroups{},solidCommands{};
@@ -230,6 +236,95 @@ void select(const std::string& executable) noexcept { enabled=executable=="vulka
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
+GBuffer::GBuffer(LLRenderTarget& target,bool main) noexcept
+{
+    if (!owner || !main || owner->opaque.target || !owner->window.current()) return;
+    entered=owner->opaque.enter(target,owner->id);
+    if (entered) owner->compare.begin(owner->opaque);
+}
+
+GBuffer::~GBuffer()
+{
+    if (!entered || !owner) return;
+    auto& pass=owner->opaque;
+    owner->compare.finish(pass);
+    if (!pass.current() || pass.display!=owner->id) ++pass.different;
+    pass.target=nullptr;
+}
+
+bool inGBuffer() noexcept { return owner && owner->opaque.target; }
+
+bool submitOpaque(const LLDrawInfo& draw,Surface family) noexcept
+{
+    if (!inGBuffer()) return false;
+    auto& d=*owner;
+    auto& pass=d.opaque;
+    ++pass.attempts;
+    auto* vb=draw.mVertexBuffer.get();
+    const auto* program=LLGLSLShader::sCurBoundShaderPtr;
+    const auto kind=unsigned(family);
+    // Refuse malformed commands on both paths. A valid but unpublished
+    // buffer still uses the host's normal setBuffer/unmap path below.
+    if (!vb || !draw.mCount || draw.mStart>draw.mEnd || draw.mEnd>=vb->getNumVerts() ||
+        draw.mOffset>vb->getNumIndices() || draw.mCount>vb->getNumIndices()-draw.mOffset)
+    {
+        ++pass.invalid;
+        return true;
+    }
+    if (!pass.current() || pass.display!=d.id || !program || !program->mProgramObject ||
+        program->mProgramObject!=LLGLSLShader::sCurBoundShader || kind>=5) return false;
+
+    const auto src=vb->elementSource();
+    if (!((src.stride==2 && src.type==GL_UNSIGNED_SHORT) ||
+          (src.stride==4 && src.type==GL_UNSIGNED_INT)))
+    {
+        ++pass.invalid;
+        return true;
+    }
+    const render::alpha_submission::Command cmd{draw.mOffset,draw.mCount,src.stride};
+    render::alpha_owned::Mesh mesh;
+    const auto revision=vb->publishedRevision();
+    if (!describeMesh(mesh,*vb,program->mAttributeMask,revision) || !mesh.valid(cmd)) return false;
+
+    // Palettes, material, culling, cutoff and stencil are final at this
+    // point. Issue immediately so no state can outlive its originating draw.
+    llassert(vb->validateRange(draw.mStart,draw.mEnd,draw.mCount,draw.mOffset));
+    gGL.syncMatrices();
+    STOP_GLERROR;
+    const bool rigged=draw.mAvatar.notNull();
+    const bool sample=pass.audit(kind,rigged);
+    if (sample)
+    {
+        GLint current{};
+        glGetIntegerv(GL_CURRENT_PROGRAM,&current);
+        if (GLuint(current)!=program->mProgramObject || !pass.verify())
+        {
+            ++pass.different;
+            return false;
+        }
+    }
+    // Both passes share the VAO and publication cache, including eviction
+    // and fence tracking. No borrow extends past this one draw.
+    GLuint vao{};
+    try
+    {
+        if (!d.alpha.submit(d.id,mesh,cmd,sample,nullptr,nullptr,1,d.compare.active() ? &vao : nullptr)) return false;
+    }
+    catch (...) { ++pass.different; return false; }
+    if (vao) d.compare.replay(pass,*vb,draw,mesh,cmd,vao,kind,rigged);
+    ++pass.issued;
+    ++pass.family[kind];
+    pass.rigged+=rigged;
+    pass.animated+=draw.mTextureMatrix!=nullptr;
+    pass.wide+=cmd.indexBytes==4;
+    pass.pages+=mesh.token!=0;
+    pass.relocated+=mesh.baseVertex!=0 || mesh.indexOffset!=0;
+    pass.indices+=cmd.count;
+    pass.checks+=sample;
+    STOP_GLERROR;
+    return true;
+}
+
 bool submitAlpha(std::uint64_t id, const render::alpha_owned::Mesh& mesh,
                  const render::alpha_submission::Command& command, bool sample,
                  const render::alpha_owned::Draw* run,unsigned count) noexcept
@@ -566,6 +661,7 @@ void close()
         LLRenderTarget::sCurFBO=llrender::windowFramebuffer=0;
         const auto last=d.device.nextReceipt().serial-1;
         if (last) d.device.wait({d.device.identity(),last});
+        d.opaque.report();
         const auto& a=d.alpha.stats;
         LL_INFOS("Window") << "M5 alpha shared closed supplied=" << a.supplied << " bytes=" << a.bytes
             << " failed=" << a.failed << " arrays=" << a.arrays << " binds=" << a.binds

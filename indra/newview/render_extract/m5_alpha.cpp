@@ -2,6 +2,7 @@
 #include "../llviewerprecompiledheaders.h"
 #include "m5_alpha.h"
 #include "m5_display.h"
+#include "m5_mesh.h"
 #include "../../../experiments/llrender/core/alpha_submission.h"
 #include "../../../experiments/llrender/adapters/input_diagnostics.h"
 #include "../lldrawpoolalpha.h"
@@ -674,45 +675,10 @@ bool submit(unsigned phase, bool rigged, bool particle, LLDrawInfo& info,
         llassert(vb->validateRange(info.mStart,info.mEnd,info.mCount,info.mOffset));
         gGL.syncMatrices();
         STOP_GLERROR;
-        using VB=LLVertexBuffer;
-        using F=render::alpha_owned::Format;
-        static_assert(VB::TYPE_MAX==14);
-        constexpr F formats[]={F::float3,F::float3,F::float2,F::float2,F::float2,F::float2,
-                               F::color,F::color,F::float4,F::float1,F::float4,F::float4,F::joints,F::index};
-        mesh.revision=state.geometryRevision;
-        if (!mesh.revision || mesh.revision!=vb->publishedRevision())
+        if (!m5::describeMesh(mesh,*vb,shader->mAttributeMask,state.geometryRevision))
         {
             ++g.declined[unsigned(submission::Decline::state)];
             return false;
-        }
-        mesh.vertices=src.vertices;
-        mesh.indices=src.indices;
-        mesh.vertexBytes=vb->getSize();
-        mesh.indexBytes=vb->getIndicesSize();
-        mesh.restoreArray=VB::boundVertexArray();
-        mesh.mask=shader->mAttributeMask;
-        const auto* volume=vb->volume();
-        if (volume)
-        {
-            if (!llmesh::active || !volume->covers(*vb,llmesh::active->epoch))
-            {
-                ++g.declined[unsigned(submission::Decline::range)];
-                return false;
-            }
-            mesh.token=volume->token;
-            mesh.indexOffset=volume->indexOffset;
-            mesh.baseVertex=volume->baseVertex;
-            mesh.pageBytes=volume->vertexCapacity*VB::calcVertexSize(volume->layout);
-            mesh.pageIndexBytes=volume->indexCapacity;
-        }
-        for (U32 i=0;i<VB::TYPE_MAX;++i)
-        {
-            const bool alias=i==VB::TYPE_COLOR && (mesh.mask&VB::MAP_EMISSIVE);
-            if (!alias && !(mesh.mask&(1u<<i))) continue;
-            const auto field=alias ? VB::TYPE_EMISSIVE : i==VB::TYPE_TEXTURE_INDEX ?
-                VB::TYPE_VERTEX : VB::AttributeType(i);
-            mesh.attributes[i]={(volume ? volume->planes[field] : vb->getOffset(field))+(i==VB::TYPE_TEXTURE_INDEX ? 12u : 0u),
-                                VB::sTypeSize[field],formats[i]};
         }
         const auto checks=g.checks[pass][rigged];
         if (s.audit.sample && (s.audit.different || s.audit.samplers ||

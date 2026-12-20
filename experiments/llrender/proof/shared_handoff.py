@@ -13,14 +13,18 @@ import texture_handoff
 import transparent_handoff as t
 
 
-def parse(log, g, arena_draws=0):
+def parse(log, g, arena_draws=0, *, opaque=None):
     a = row(log, 'shared', 'supplied bytes failed arrays binds hits clears released stale immutable '
             'issued declined checks different uploads reused palette_bytes busy full')
     b = row(log, 'state', 'basic legacy pbr animated storage uniform palette_checks material_checks')
-    total = g['rigid']+g['rigged']
+    # M5Opaque shares the VAO and storage counters. Its material and skin
+    # state still come from the draw pools, outside the alpha ledger.
+    alpha = g['rigid']+g['rigged']
+    total = alpha + (opaque['issued'] if opaque is not None else 0)
+    opaque_checks = opaque['checks'] if opaque is not None else 0
     samples = lambda kind: sum(g[p+'_'+kind] for p in t.PASSES)
-    m.require(a['issued'] == total == a['binds']+a['hits'] == b['basic']+b['legacy']+b['pbr']
-              and b['animated'] <= total and not a['declined'] and not a['stale'],
+    m.require(a['issued'] == total == a['binds']+a['hits'] and alpha == b['basic']+b['legacy']+b['pbr']
+              and b['animated'] <= alpha and not a['declined'] and not a['stale'],
               'incomplete shared draw ownership')
     # M5Shared always clears transient VAOs. A pure page run can retain
     # every layout through shutdown, with one initial bind per VAO.
@@ -30,8 +34,8 @@ def parse(log, g, arena_draws=0):
               0 < a['arrays'] <= a['binds'] and (0 < a['clears'] <= a['binds'] or
                                                  (retained and not a['clears'])),
               'invalid pool or layout counters')
-    m.require(a['checks'] == samples('rigid')+samples('rigged') > 0 and not a['different'] and
-              0 < a['immutable'] <= a['checks'] and b['palette_checks'] == samples('rigged') > 0
+    m.require(a['checks']-opaque_checks == samples('rigid')+samples('rigged') > 0 and not a['different'] and
+              opaque_checks < a['immutable'] <= a['checks'] and b['palette_checks'] == samples('rigged') > 0
               and b['material_checks'] > 0, 'missing driver checks or different bindings')
     m.require(a['uploads']+a['reused'] == b['storage'] and b['storage']+b['uniform'] == g['rigged']
               and a['busy']+a['full'] <= b['uniform'] and a['uploads'] and a['reused']
@@ -74,7 +78,7 @@ def offline():
     print('PASS shared publication,',len(cases)+5,'negative controls')
 
 
-def supplemental(log,stage='M5Shared'):
+def supplemental(log,stage='M5Shared',*,opaque=None,arena_draws=0):
     """Broader material coverage only. Never replace the four-cascade world receipt."""
     digest = proxy_appearance.receipt(stage, proxy_appearance.session(log,stage))
     sun,_ = live_records.sun_samples(log,parity=True)
@@ -83,7 +87,7 @@ def supplemental(log,stage='M5Shared'):
               'incomplete supplemental session')
     handoff = texture_handoff.parse(log,inputs,True)
     geometry = t.parse(log,handoff)
-    shared,state = parse(log,geometry)
+    shared,state = parse(log,geometry,arena_draws,opaque=opaque)
     m.require(geometry['offset'] and state['pbr'] and state['animated'] and handoff['fallback'],
               'missing extended alpha cases')
     return dict(spdx='GPL-3.0-or-later',binary_sha256=digest,log_sha256=hashlib.sha256(log).hexdigest(),

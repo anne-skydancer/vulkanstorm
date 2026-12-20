@@ -49,6 +49,7 @@
 #include "llspatialpartition.h"
 #include "llviewershadermgr.h"
 #include "render_extract/whole_avatar.h"
+#include "render_extract/m5_opaque.h"
 #include "llmodel.h"
 
 //#include "llimagebmp.h"
@@ -1071,10 +1072,14 @@ void LLRenderPass::pushBumpBatch(LLDrawInfo& params, bool texture, bool batch_te
         }
     }
 
-    params.mVertexBuffer->setBuffer();
-    render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
-        params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
-    });
+    if ((render_extract::wholeActive() && render_extract::wholeOwned(params)) ||
+        !render_extract::m5::submitOpaque(params,render_extract::m5::Surface::bump))
+    {
+        params.mVertexBuffer->setBuffer();
+        render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
+            params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+        });
+    }
 
     if (tex_setup)
     {

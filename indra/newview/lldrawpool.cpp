@@ -61,6 +61,7 @@
 #include "render_extract/whole_avatar.h"
 #include "render_extract/m5_sun_draw.h"
 #include "render_extract/m5_display.h"
+#include "render_extract/m5_opaque.h"
 #include "llmeshsupply.h"
 #include "llcompositeowner.h"
 #include "llviewerregion.h"
@@ -168,6 +169,26 @@ static void drawSurface(LLDrawInfo& params)
             params.mVertexBuffer->drawRange(LLRender::TRIANGLES,params.mStart,params.mEnd,count,offset);
         });
     });
+}
+
+static void drawTexturedSurface(LLDrawInfo& params,render_extract::m5::Surface family)
+{
+    if (render_extract::m5::inGBuffer() && !llshadowreuse::Draw::current &&
+        !(render_extract::wholeActive() && render_extract::wholeOwned(params)))
+    {
+        if (family==render_extract::m5::Surface::simple)
+        {
+            auto* program=LLGLSLShader::sCurBoundShaderPtr;
+            if (program==&gDeferredDiffuseAlphaMaskProgram ||
+                program==gDeferredDiffuseAlphaMaskProgram.mRiggedVariant ||
+                program==&gDeferredNonIndexedDiffuseAlphaMaskProgram)
+                family=render_extract::m5::Surface::mask;
+        }
+        const llcompositeowner::Claim owner(staticVolume(params));
+        if (render_extract::m5::submitOpaque(params,family)) return;
+    }
+    params.mVertexBuffer->setBuffer();
+    drawSurface(params);
 }
 
 S32 LLDrawPool::sNumDrawPools = 0;
@@ -952,8 +973,7 @@ void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textur
         return;
     }
     // </FS:Beq>
-    params.mVertexBuffer->setBuffer();
-    drawSurface(params);
+    drawTexturedSurface(params,render_extract::m5::Surface::simple);
     if (tex_setup)
     {
         gGL.matrixMode(LLRender::MM_TEXTURE0);
@@ -1189,8 +1209,7 @@ void LLRenderPass::pushGLTFBatch(LLDrawInfo& params)
 
     applyModelMatrix(params);
 
-    params.mVertexBuffer->setBuffer();
-    drawSurface(params);
+    drawTexturedSurface(params,render_extract::m5::Surface::pbr);
 
     teardown_texture_matrix(params);
 }

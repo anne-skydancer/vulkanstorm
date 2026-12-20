@@ -33,6 +33,7 @@
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "render_extract/whole_avatar.h"
+#include "render_extract/m5_opaque.h"
 
 LLDrawPoolMaterials::LLDrawPoolMaterials()
 :  LLRenderPass(LLDrawPool::POOL_MATERIALS)
@@ -295,10 +296,14 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
             params.mGroup->rebuildMesh();
         }*/
 
-        params.mVertexBuffer->setBuffer();
-        render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
-            params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
-        });
+        if ((render_extract::wholeActive() && render_extract::wholeOwned(params)) ||
+            !render_extract::m5::submitOpaque(params,render_extract::m5::Surface::material))
+        {
+            params.mVertexBuffer->setBuffer();
+            render_extract::wholeDraw(render_extract::wholeOwned(params), [&] {
+                params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+            });
+        }
 
         if (tex_setup)
         {

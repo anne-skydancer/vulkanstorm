@@ -142,6 +142,7 @@ public:
                 void    generateSilhouette(LLSelectNode* nodep, const LLVector3& view_point);
     /*virtual*/ bool    setParent(LLViewerObject* parent) override;
                 S32     getLOD() const override             { return mLOD; }
+    S32 firstWornLOD(LLVOAvatar& wearer);
                 void    setNoLOD()                          { mLOD = NO_LOD; mLODChanged = true; }
                 bool    isNoLOD() const                     { return NO_LOD == mLOD; }
     const LLVector3     getPivotPositionAgent() const override;
@@ -431,6 +432,7 @@ public:
 
 protected:
     S32 computeLODDetail(F32 distance, F32 radius, F32 lod_factor);
+    S32 selectCameraLOD(F32& distance, F32 radius, F32 lod_factor);
     bool calcLOD();
     LLFace* addFace(S32 face_index);
 
