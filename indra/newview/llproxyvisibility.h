@@ -22,9 +22,22 @@ struct BodyVisibility
         if (!avatar.isBuilt() || !avatar.mTEImages) return body;
         const auto add=[&](Mesh id,Bake baked) {
             const auto* group=avatar.getMeshLODGroup(id);
-            if (group && group->isMeshVisible() && avatar.getNumTEs()>baked &&
-                avatar.getTEImage(U8(baked)) && avatar.isTextureVisible(baked))
-                body.visible|=bit(id);
+            if (!group || !group->isMeshVisible() || avatar.getNumTEs()<=baked ||
+                !avatar.getTEImage(U8(baked)) || !avatar.isTextureVisible(baked)) return;
+            // A bake can have a normal UUID yet contain no visible texels.
+            // Inspect the selected joint's actual binding, including hair's
+            // unbaked fallback. An unavailable LOD or unknown image retains
+            // the old eligibility until its replacement has been published.
+            for (auto* mesh:group->mMeshParts)
+            {
+                if (!mesh || !mesh->getValid()) continue;
+                if (mesh->getMeshID()!=int(id)) break;
+                if (!mesh->isMeshVisible()) return;
+                if (!avatar.mIsDummy && mesh->hasFullyTransparentTexture())
+                    return;
+                break;
+            }
+            body.visible|=bit(id);
         };
         add(MESH_ID_HEAD,TEX_HEAD_BAKED);
         add(MESH_ID_EYELASH,TEX_HEAD_BAKED);
