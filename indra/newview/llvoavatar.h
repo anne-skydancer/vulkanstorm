@@ -36,6 +36,7 @@
 #include <boost/signals2/trackable.hpp>
 
 #include "llavatarappearance.h"
+#include "llfirstmesh.h"
 #include "llchat.h"
 #include "lldrawpoolalpha.h"
 #include "llviewerobject.h"
@@ -461,6 +462,7 @@ protected:
 private:
     bool            mFirstFullyVisible;
     bool            mWaitingForMeshes;
+    llfirstmesh::Gate mFirstMesh;
     F32             mFirstDecloudTime;
     LLFrameTimer    mFirstAppearanceMessageTimer;
 

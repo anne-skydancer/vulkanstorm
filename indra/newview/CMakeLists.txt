@@ -1618,6 +1618,21 @@ set(viewer_HEADER_FILES
     llstochastichistory.h
     lllocalshadows.h
     llprojectorshadows.h
+    llavatarpresentation.h
+    llfirstmesh.h
+    llcompositeperson.h
+    llpointshadowcache.h
+    llshadowview.h
+    llshadowpagetable.h
+    llproxyapi.h
+    llproxyclassic.h
+    llproxyfit.h
+    llproxygeometry.h
+    llproxypass.h
+    llproxyshape.h
+    llproxyskin.h
+    llproxyvisibility.h
+    llproxyslang.inl
     llshadowdirtyfeed.h
     llprojectorshadowpool.h
     llstochasticbluenoise.h

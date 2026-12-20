@@ -482,6 +482,47 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
     }
 }
 
+void LLRenderPass::pushSunBatches(const U32* types, U32 pass_count)
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    // All these opaque passes use one shadow shader and no textures.
+    // Join adjacent publications even across material lists. Collect only
+    // references to complete draws from this cull, never copies of vertices.
+    constexpr U32 limit = 64;
+    LLDrawInfo* draws[limit];
+    U32 used = 0;
+    auto flush = [&]()
+    {
+        auto* const end = draws + used;
+        for (auto* it = draws; it != end; )
+        {
+            applyModelMatrix(**it);
+            it += llgeometry::drawAdjacent(it, end,
+                [](const LLDrawInfo&, const LLDrawInfo&) { return true; });
+        }
+        used = 0;
+    };
+
+    for (U32 pass = 0; pass < pass_count; ++pass)
+    {
+        auto* const end = gPipeline.endRenderMap(types[pass]);
+        for (auto* it = gPipeline.beginRenderMap(types[pass]); it != end; ++it)
+        {
+            auto* item = *it;
+            if (!item || !item->mCount || !item->mVertexBuffer) continue;
+            if (item->mAvatar || item->mSkinInfo)
+            {
+                flush();
+                pushUntexturedBatch(*item);
+                continue;
+            }
+            draws[used++] = item;
+            if (used == limit) flush();
+        }
+    }
+    flush();
+}
+
 void LLRenderPass::pushRiggedBatches(U32 type, bool texture, bool batch_textures)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;

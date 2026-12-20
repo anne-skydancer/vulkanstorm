@@ -207,6 +207,14 @@ public:
     S32 setBaseMaterial();
 
     // GLTF render material
+    // A copied face can have overrides before its render material is rebuilt.
+    // Only a transform-only override allows the getter to use the base directly.
+    bool isGLTFRenderMaterialReady() const
+    {
+        return mGLTFRenderMaterial.notNull() || !getGLTFMaterialOverride() ||
+               getGLTFMaterialOverride()->isClearedForBaseMaterial();
+    }
+
     // nuanced behavior here -- if there is no render material, fall back to getGLTFMaterial, but ONLY for the getter, not the setter
     LLGLTFMaterial* getGLTFRenderMaterial() const;
     S32 setGLTFRenderMaterial(LLGLTFMaterial* mat);

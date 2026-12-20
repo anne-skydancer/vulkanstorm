@@ -46,7 +46,7 @@ using namespace llgeometry;
 template<class Index>
 void drawtest(LLGLSLShader& shader, LLRenderTarget& rt)
 {
-    check(active() && inGBuffer());
+    check(active() && inGBuffer() && !canSubmitSun(rt));
     VB v,t,d;
     device_test::upload<Index>(v,true);
     device_test::upload<Index>(t,true);
@@ -108,6 +108,50 @@ void drawtest(LLGLSLShader& shader, LLRenderTarget& rt)
     for (auto vbuf : {&v,&t,&d}) { vbuf->destroyGLBuffer(); vbuf->destroyGLIndices(); }
     std::cout<<"Owner/Display/GBuffer "<<rt.n<<" MRT U"<<8*sizeof(Index)
         <<" 8x8 red="<<red<<" green="<<green<<" / batch and dedicated scalar match host, declines clean\n";
+}
+
+static void sunDepth(LLRenderTarget& rt)
+{
+    LLRenderTarget other = rt;
+    check(canSubmitSun(rt) && !canSubmitSun(other));
+    { Display nested(false); check(!canSubmitSun(rt)); }
+    --rt.sCurResY;
+    check(!canSubmitSun(rt));
+    ++rt.sCurResY;
+    const GLuint depth = rt.depth;
+    rt.depth = 0;
+    check(!canSubmitSun(rt));
+    rt.depth = depth;
+
+    VB a,b;
+    device_test::upload<U16>(a,true);
+    device_test::upload<U16>(b,true);
+    check(b.volume()->baseVertex && b.volume()->indexOffset);
+    Draw pair[2]={{&a,0,2,3,3},{&b,3,5,3,15}};
+    auto readDepth = [] {
+        std::array<float,64> values{};
+        glReadPixels(0,0,8,8,GL_DEPTH_COMPONENT,GL_FLOAT,values.data());
+        return values;
+    };
+    glEnable(GL_DEPTH_TEST);
+    glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    a.setBuffer();
+    a.drawRangeFast(0,0,2,3,3);
+    b.setBuffer();
+    b.drawRangeFast(0,3,5,3,15);
+    const auto host = readDepth();
+    const auto covered = std::count_if(host.begin(),host.end(),[](float z) { return z < 1.f; });
+    check(covered > 0 && covered < 64);
+    const auto bindings = device_test::bindings();
+    const auto before = multi;
+    glClear(GL_DEPTH_BUFFER_BIT);
+    check(canSubmitSun(rt) && submitBatch(pair,2));
+    check(multi == before+1 && readDepth() == host && device_test::bindings() == bindings);
+    glDisable(GL_DEPTH_TEST);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    for (auto vbuf : {&a,&b}) { vbuf->destroyGLBuffer(); vbuf->destroyGLIndices(); }
+    std::cout << "Solid shadow depth: " << covered << " covered, host and MDI match\n";
 }
 
 static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
@@ -177,8 +221,9 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
         api->NamedFramebufferDrawBuffers(fbo,4,route);
         { GBuffer pass(rt); drawtest<U32>(shader,rt); }
         check(!inGBuffer() && active());
+        sunDepth(rt);
     }
-    check(!active() && !inGBuffer());
+    check(!active() && !inGBuffer() && !canSubmitSun(rt));
     glFinish();
     { Display normal(false); check(active() && llmesh::active->completed==1); }
     shutdown();

@@ -41,6 +41,7 @@
 #include "llviewerobjectlist.h"
 #include "llviewerregion.h"
 #include "llvoavatar.h"
+#include "llavatarpresentation.h"
 #include "llviewercontrol.h"
 #include "llvotree.h"
 #include "llvovolume.h"
@@ -52,6 +53,13 @@
 #include <limits>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include "llproxyapi.h"
+#if LL_WINDOWS
+#include "llgeometrydevice.h"
+#include "llproxypass.h"
+#include "llpointshadowcache.h"
+#include "llshadowview.h"
+#endif
 
 extern bool gCubeSnapshot; // a reflection probe render (pipeline.cpp)
 
@@ -128,6 +136,48 @@ namespace
     }
 
     // the cells of a lamp (one for a lamp of one tile): its grid from the tangents of its half angles
+#if LL_WINDOWS
+    // Cube-face basis vectors in lamp-local space (right-handed OpenGL camera: right x up = -look)
+    // Face 0 (-Z front), Face 1 (+X right), Face 2 (-X left), Face 3 (+Y up), Face 4 (-Y down), Face 5 (+Z back)
+    void cube_face_basis(int face, LLVector3& right, LLVector3& up, LLVector3& look)
+    {
+        switch (face)
+        {
+        case 1: right.set(0.f, 0.f, 1.f);  up.set(0.f, 1.f, 0.f);  look.set(1.f, 0.f, 0.f);  break;
+        case 2: right.set(0.f, 0.f, -1.f); up.set(0.f, 1.f, 0.f);  look.set(-1.f, 0.f, 0.f); break;
+        case 3: right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, 1.f);  look.set(0.f, 1.f, 0.f);  break;
+        case 4: right.set(1.f, 0.f, 0.f);  up.set(0.f, 0.f, -1.f); look.set(0.f, -1.f, 0.f); break;
+        case 5: right.set(-1.f, 0.f, 0.f); up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, 1.f);  break;
+        default: right.set(1.f, 0.f, 0.f); up.set(0.f, 1.f, 0.f);  look.set(0.f, 0.f, -1.f); break;
+        }
+    }
+
+    void point_matrices(const SpotGeom& g, int face, U32 nc, U32 guard, glm::mat4& view, glm::mat4& proj, F32& far_clip)
+    {
+        LLVector3 right, up, look;
+        cube_face_basis(face, right, up, look);
+        right *= g.rot;
+        up *= g.rot;
+        look *= g.rot;
+
+        const glm::vec3 eye(g.origin.mV[VX], g.origin.mV[VY], g.origin.mV[VZ]);
+        const glm::vec3 r(right.mV[VX], right.mV[VY], right.mV[VZ]);
+        const glm::vec3 u(up.mV[VX], up.mV[VY], up.mV[VZ]);
+        const glm::vec3 z(-look.mV[VX], -look.mV[VY], -look.mV[VZ]); // OpenGL camera +Z = -look
+
+        view = glm::mat4(1.0f);
+        view[0][0] = r.x; view[1][0] = r.y; view[2][0] = r.z; view[3][0] = -glm::dot(r, eye);
+        view[0][1] = u.x; view[1][1] = u.y; view[2][1] = u.z; view[3][1] = -glm::dot(u, eye);
+        view[0][2] = z.x; view[1][2] = z.y; view[2][2] = z.z; view[3][2] = -glm::dot(z, eye);
+
+        const F32 near_clip = .05f;
+        far_clip = g.dist + g.radius * 1.5f;
+        const U32 ni = cellInterior(nc, guard);
+        const F32 t_guard = (F32)nc / (F32)llmax(ni, 1u);
+        proj = glm::frustum(-near_clip * t_guard, near_clip * t_guard, -near_clip * t_guard, near_clip * t_guard, near_clip, far_clip);
+    }
+#endif
+
     CellGrid spot_grid(const SpotGeom& g)
     {
         const double ty = std::tan(0.5 * double(g.fov));
@@ -163,6 +213,288 @@ namespace
     {
         return llmax(0.f, (drawable->getPositionAgent() - cam_pos).length() - radius);
     }
+}
+
+
+// The projector cache and the point-light page table own disjoint pin keys.
+// A point lamp becomes visible to lighting only after all six faces exist.
+// Once published, a page is reused until its lamp or an intersecting caster changes.
+struct LLProjectorShadows::PointPool
+{
+#if LL_WINDOWS
+    struct Cube
+    {
+        LLPointer<LLDrawable> light;
+        llshadowpages::Group pages;
+        LLVector3 origin;
+        F32 radius = 0.f;
+        Pyramid volumes[6]{};
+        U32 stamp = 0;
+        U32 firstKey = 0;
+        U32 pending = 0;
+        U32 seen = 0;
+        bool published = false;
+    };
+
+    llshadowpages::Atlas atlas;
+    std::map<const LLDrawable*, Cube> lamps;
+    ChangeIndex changes;
+    U32 next = 0;
+    bool started = false;
+
+    bool start()
+    {
+        if (started) return atlas.depth!=0;
+        started = true;
+        if (!atlas.init(true))
+        {
+            atlas.release();
+            if (!atlas.init(false))
+            {
+                atlas.release();
+                LL_WARNS("ProjectorShadows") << "Point shadow storage unavailable" << LL_ENDL;
+                return false;
+            }
+        }
+        LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Points,true);
+        LL_INFOS("ProjectorShadows") << "Point shadow cache ready, 512 texels per face, "
+            << (atlas.change ? "sparse" : "dense") << " backing" << LL_ENDL;
+        return true;
+    }
+
+    void drop(LLProjectorShadows& owner,const LLDrawable* light)
+    {
+        auto it=lamps.find(light);
+        if (it==lamps.end()) return;
+        for (U32 i=0;i<6;++i)
+        {
+            owner.unpinTile(it->second.firstKey+i);
+            atlas.table->give(it->second.pages[i]);
+        }
+        lamps.erase(it);
+    }
+
+    void clear(LLProjectorShadows& owner)
+    {
+        while (!lamps.empty()) drop(owner,lamps.begin()->first);
+        atlas.trim();
+    }
+
+    void release(LLProjectorShadows& owner)
+    {
+        clear(owner);
+        atlas.release();
+        LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Points,false);
+    }
+
+    const Cube* lookup(const LLDrawable* lamp) const
+    {
+        auto it=lamps.find(lamp);
+        if (it==lamps.end() || !it->second.published || it->second.seen!=LLFrameTimer::getFrameCount())
+            return nullptr;
+        return &it->second;
+    }
+
+    static void pose(Cube& cube, const LLVector3& origin, F32 radius)
+    {
+        cube.origin=origin;
+        cube.radius=radius;
+        constexpr F32 tangent=F32(llshadowpages::pitch)/llshadowpages::interior;
+        for (U32 i=0;i<6;++i)
+        {
+            LLVector3 right, up, look;
+            cube_face_basis(i,right,up,look);
+            cube.volumes[i]=makePyramid(origin.mV,look.mV,right.mV,up.mV,tangent,tangent,.05f,1.5f*radius);
+        }
+        cube.pending=63u;
+        cube.published=false;
+    }
+
+    void update(LLProjectorShadows& owner, LLCamera& camera, U32 frame,
+                const std::vector<DirtyBox>& boxes, bool everything, bool shifted)
+    {
+        const F32 reach=spotReach(LLPipeline::RenderFarClip);
+        static LLCachedControl<S32> localLightCount(gSavedSettings,"RenderLocalLightCount",256);
+        auto select=[&](const LLPipeline::Light& entry) -> LLDrawable*
+        {
+            LLDrawable* d=entry.drawable;
+            auto* v=d && !d->isDead() ? d->getVOVolume() : nullptr;
+            if (!v || v->isDead() || v->isLightSpotlight() || v->isAttachment() || v->isHUDAttachment() || v->getAvatar()) return nullptr;
+            const F32 radius=v->getLightRadius();
+            if (!(radius>=2.5f) || !std::isfinite(radius) || !(v->getLightLinearColor().magVecSquared()>=.02f)) return nullptr;
+            const auto found=lamps.find(d);
+            if (!inRange(found!=lamps.end(),camera_distance(d,camera.getOrigin(),radius),reach)) return nullptr;
+            return d;
+        };
+        auto resident=[&](LLDrawable* d){return lamps.find(d)!=lamps.end();};
+        const auto capacity=atlas.table ? atlas.table->blocks.size()*llshadowpages::slots/6 : 256u;
+        auto wanted=llshadowpages::selectLamps(gPipeline.mNearbyLights,localLightCount(),capacity,select,resident);
+        for (auto* d:wanted)
+        {
+            const auto found=lamps.find(d);
+            if (found!=lamps.end()) found->second.seen=frame;
+        }
+        for (auto it=lamps.begin();it!=lamps.end();)
+        {
+            const auto current=it++;
+            if (current->second.seen!=frame) drop(owner,current->first);
+        }
+        if (wanted.empty() && !started) return;
+        if (!start()) return;
+        std::vector<const LLViewerObject*> roots;
+        std::vector<TileVolume> volumes;
+        std::map<U32,Cube*> byKey;
+        for (LLDrawable* d:wanted)
+        {
+            auto it=lamps.find(d);
+            if (it==lamps.end())
+            {
+                llshadowpages::Group pages{};
+                if (!atlas.take(pages)) continue;
+                it=lamps.try_emplace(d).first;
+                Cube& c=it->second;
+                c.light=d;
+                c.firstKey=0x80000000u | ((next++ & 0x0fffffffu)<<3);
+                c.pages=pages;
+                c.seen=frame;
+            }
+            Cube& c=it->second;
+            auto* volume=d->getVOVolume();
+            auto* root=volume->getRootEdit();
+            roots.push_back(root ? root : volume);
+            if (c.radius!=volume->getLightRadius() || shifted || c.origin!=d->getPositionAgent())
+                pose(c,d->getPositionAgent(),volume->getLightRadius());
+            if (everything) c.pending=63u;
+            if (!boxes.empty() && c.pending!=63u)
+            {
+                byKey[c.firstKey]=&c;
+                for (U32 i=0;i<6;++i)
+                    if (!(c.pending&(1u<<i))) volumes.push_back({c.firstKey+i,c.volumes[i]});
+            }
+        }
+        LLShadowDirtyFeed::setLampRoots(LLShadowDirtyFeed::Owner::Points,roots);
+        atlas.trim();
+        if (!volumes.empty())
+        {
+            changes.rebuild(volumes);
+            std::vector<Hit> hits;
+            changes.apply(boxes,false,hits);
+            for (const auto& h:hits) byKey.at(h.key&~7u)->pending|=1u<<(h.key&7u);
+        }
+
+        // Oldest outstanding work first. Finish each lamp before exposing
+        // it, even when the last face crosses the frame's CPU budget.
+        std::vector<Cube*> dirty;
+        for (LLDrawable* d:wanted)
+        {
+            auto it=lamps.find(d);
+            if (it!=lamps.end() && it->second.pending) dirty.push_back(&it->second);
+        }
+        if (dirty.empty()) return;
+        std::stable_sort(dirty.begin(),dirty.end(),[frame](const Cube* a,const Cube* b){
+            return (frame-a->stamp)>(frame-b->stamp);
+        });
+        LLLocalShadowGL::Scope scope;
+        atlas.unbind();
+        const F64 startTime=LLTimer::getTotalSeconds();
+        for (Cube* c:dirty)
+        {
+            SpotGeom g;
+            g.rot=LLQuaternion::DEFAULT;
+            g.origin=c->origin;
+            g.radius=c->radius;
+            for (U32 i=0;i<6;++i)
+            {
+                if (!(c->pending&(1u<<i))) continue;
+                Record rec;
+                rec.drawable=c->light;
+                rec.key=c->firstKey+i;
+                rec.rect=c->pages[i];
+                rec.volume=c->volumes[i];
+                glm::mat4 view,proj;
+                F32 farClip;
+                point_matrices(g,i,rec.rect.size,kCellGuard,view,proj,farClip);
+                owner.renderFixed(rec,atlas.fbo,view,proj,g.origin,farClip);
+            }
+            c->pending=0;
+            c->stamp=frame;
+            c->published=true;
+            if ((LLTimer::getTotalSeconds()-startTime)*1000.>=kFrameCapMs) break;
+        }
+    }
+#endif
+};
+
+bool llproxy::enabled()
+{
+#if LL_WINDOWS
+    return shadersReady() && llgeometry::available() && pass.gpu.caster && LLProjectorShadows::wanted();
+#else
+    return false;
+#endif
+}
+
+void llproxy::restore()
+{
+#if LL_WINDOWS
+    pass.restore();
+#endif
+}
+
+bool LLProjectorShadows::hasPointShadow(const LLDrawable* light) const
+{
+#if LL_WINDOWS
+    return !gCubeSnapshot && mProxyActive && llproxy::enabled() && mPoints && mPoints->lookup(light);
+#else
+    return false;
+#endif
+}
+
+void LLProjectorShadows::setupPoint(LLGLSLShader& shader, LLDrawable* light)
+{
+#if LL_WINDOWS
+    if (!llproxy::shadersReady()) return;
+    llproxy::pass.reset(shader.mProgramObject);
+    const auto* cube=hasPointShadow(light) ? mPoints->lookup(light) : nullptr;
+    shader.uniform1i(LLShaderMgr::PROJECTOR_SHADOW_INDEX,cube ? 0 : -1);
+    if (!cube) return;
+    const auto& atlas=mPoints->atlas;
+    const S32 channel=shader.enableTexture(LLShaderMgr::PROJ_SHADOW_ATLAS,LLTexUnit::TT_TEXTURE);
+    if (channel<0)
+    {
+        shader.uniform1i(LLShaderMgr::PROJECTOR_SHADOW_INDEX,-1);
+        return;
+    }
+    gGL.getTexUnit(channel)->bindManual(LLTexUnit::TT_TEXTURE,atlas.depth);
+    glm::mat4 world(1.f);
+    world[3]=glm::vec4(cube->origin[0],cube->origin[1],cube->origin[2],1.f);
+    const auto eye=llshadowview::relative(get_current_modelview(),world);
+    shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX,1,GL_FALSE,glm::value_ptr(eye.fromEye));
+    shader.uniform3fv(LLShaderMgr::PROJ_SHADOW_ORIGIN,1,glm::value_ptr(eye.originEye));
+    const F32 emitter=emitterExtent(LLPipeline::RenderShadowLightSize);
+    shader.uniform2f(LLShaderMgr::PROJ_SHADOW_LIGHT_SIZE,emitter,emitter);
+    shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE,0.f,0.f,0.f,1.f/F32(atlas.table->side));
+    const F32 farClip=1.5f*cube->radius;
+    shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID,-1.f,.05f,farClip,F32(kCellGuard));
+    F32 cells[kMaxCells*4]{};
+    llproxy::View views[6]{};
+    for (U32 i=0;i<6;++i)
+    {
+        const auto& page=cube->pages[i];
+        cells[i*4]=F32(page.x);
+        cells[i*4+1]=F32(page.y);
+        cells[i*4+2]=F32(page.size);
+        cells[i*4+3]=F32(llshadowpages::interior);
+        auto& v=views[i];
+        v.origin=cube->origin;
+        v.nearZ=.05f;
+        v.farZ=farClip;
+        v.tanX=v.tanY=1.f;
+        cube_face_basis(i,v.right,v.up,v.front);
+    }
+    shader.uniform4fv(LLShaderMgr::PROJ_SHADOW_CELLS,kMaxCells,cells);
+    llproxy::pass.publish(shader.mProgramObject,views,63u);
+#endif
 }
 
 LLProjectorShadows::LLProjectorShadows()
@@ -234,6 +566,12 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
 
 void LLProjectorShadows::freeAtlases()
 {
+#if LL_WINDOWS
+    if (mPoints) mPoints->release(*this);
+    mPoints.reset();
+    if (mProxyAttempted) llproxy::pass.release();
+    mProxyActive=mProxyAttempted=false;
+#endif
     // a framebuffer that is the current one must not stay so (LLRenderTarget::release does the same)
     for (U32* fbo : { &mFboS, &mFboL })
     {
@@ -346,6 +684,9 @@ void LLProjectorShadows::release()
 
 void LLProjectorShadows::clear()
 {
+#if LL_WINDOWS
+    if (mPoints) mPoints->clear(*this);
+#endif
     // every tile gives its LOD pins back (the books and the counters on the volumes)
     std::vector<U32> keys;
     for (const auto& entry : mRecords)
@@ -368,6 +709,9 @@ void LLProjectorShadows::forget(const LLDrawable* drawable)
         return;
     }
     forgetPinned(drawable);
+#if LL_WINDOWS
+    if (mPoints) mPoints->drop(*this,drawable);
+#endif
     auto key = mKeyOf.find(drawable);
     if (key == mKeyOf.end())
     {
@@ -831,58 +1175,7 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
 
     const F64 cpu_start = LLTimer::getTotalSeconds();
 
-    glBindFramebuffer(GL_FRAMEBUFFER, mFboS);
-    LLRenderTarget::sCurFBO = mFboS;
-    const S32 n = (S32)rec.rect.size;
-    gGLViewport[0] = (S32)rec.rect.x;
-    gGLViewport[1] = (S32)rec.rect.y;
-    gGLViewport[2] = n;
-    gGLViewport[3] = n;
-    glViewport(gGLViewport[0], gGLViewport[1], n, n);
-    LLRenderTarget::sCurResX = (U32)n;
-    LLRenderTarget::sCurResY = (U32)n;
-    LLLocalShadowGL::setTileOrigin((F32)rec.rect.x, (F32)rec.rect.y);
-
-    // the LOD pin's books for this render: what the tile meets from here on is what it holds afterwards
-    mPins.beginRender(rec.key);
-    mRenderingRec = &rec;
-    mRenderVolume = rec.volume;
-    LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_STATIC;
-
-    {
-        LLGLEnable scissor(GL_SCISSOR_TEST);
-        glScissor(gGLViewport[0], gGLViewport[1], n, n);
-        {
-            LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LESS);
-            glClear(GL_DEPTH_BUFFER_BIT); // only the tile: the scissor
-        }
-
-        set_current_modelview(view);
-        set_current_projection(proj);
-        set_last_modelview(view);
-        set_last_projection(proj);
-
-        LLCamera shadow_cam = *LLViewerCamera::getInstance();
-        shadow_cam.setFar(far_clip);
-        shadow_cam.setOrigin(g.origin);
-        LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
-
-        static LLCullResult result;
-        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
-        LLPipeline::RenderSpotLight = rec.drawable;
-        gPipeline.renderShadow(view, proj, shadow_cam, result, false);
-        LLPipeline::RenderSpotLight = nullptr;
-        gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
-    }
-    LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
-    mRenderingRec = nullptr;
-    // the objects the tile held and did not meet again (they left the light, or are gone) go back to the camera's LOD
-    for (const Id128& id : mPins.endRender(rec.key))
-    {
-        unpinObject(id);
-    }
-    // renderShadow must leave the framebuffer it was given (debug check of spec 4.8)
-    llassert(LLRenderTarget::sCurFBO == mFboS);
+    renderFixed(rec,mFboS,view,proj,g.origin,far_clip);
 
     // S changed everywhere: the whole tile is copied, then the avatars are drawn over the copy, in L only (S stays the fixed layer)
     copyTile(mAtlasS, rec.rect, mAtlasL, rec.rect);
@@ -955,6 +1248,63 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     }
 }
 
+void LLProjectorShadows::renderFixed(Record& rec,U32 framebuffer,const glm::mat4& view,
+                                     const glm::mat4& proj,const LLVector3& origin,F32 far_clip)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    LLRenderTarget::sCurFBO = framebuffer;
+    const S32 n = (S32)rec.rect.size;
+    gGLViewport[0] = (S32)rec.rect.x;
+    gGLViewport[1] = (S32)rec.rect.y;
+    gGLViewport[2] = n;
+    gGLViewport[3] = n;
+    glViewport(gGLViewport[0], gGLViewport[1], n, n);
+    LLRenderTarget::sCurResX = (U32)n;
+    LLRenderTarget::sCurResY = (U32)n;
+    LLLocalShadowGL::setTileOrigin((F32)rec.rect.x, (F32)rec.rect.y);
+
+    // the LOD pin's books for this render: what the tile meets from here on is what it holds afterwards
+    mPins.beginRender(rec.key);
+    mRenderingRec = &rec;
+    mRenderVolume = rec.volume;
+    LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_STATIC;
+
+    {
+        LLGLEnable scissor(GL_SCISSOR_TEST);
+        glScissor(gGLViewport[0], gGLViewport[1], n, n);
+        {
+            LLGLDepthTest depth(GL_TRUE, GL_TRUE, GL_LESS);
+            glClear(GL_DEPTH_BUFFER_BIT); // only the tile: the scissor
+        }
+
+        set_current_modelview(view);
+        set_current_projection(proj);
+        set_last_modelview(view);
+        set_last_projection(proj);
+
+        LLCamera shadow_cam = *LLViewerCamera::getInstance();
+        shadow_cam.setFar(far_clip);
+        shadow_cam.setOrigin(origin);
+        LLViewerCamera::updateFrustumPlanes(shadow_cam, false, false, true);
+
+        static LLCullResult result;
+        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SPOT_SHADOW0;
+        LLPipeline::RenderSpotLight = rec.drawable;
+        gPipeline.renderShadow(view, proj, shadow_cam, result, false);
+        LLPipeline::RenderSpotLight = nullptr;
+        gGL.flush(); // what the immediate-mode batch holds goes to the tile before the framebuffer changes
+    }
+    LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
+    mRenderingRec = nullptr;
+    // the objects the tile held and did not meet again (they left the light, or are gone) go back to the camera's LOD
+    for (const Id128& id : mPins.endRender(rec.key))
+    {
+        unpinObject(id);
+    }
+    // renderShadow must leave the framebuffer it was given (debug check of spec 4.8)
+    llassert(LLRenderTarget::sCurFBO == framebuffer);
+}
+
 // The dynamic layer of one tile (P4): the avatars in the light, drawn into L over the tile's copy of S. The tile's cull comes from
 // the light's pose the tile holds (view, proj, origin), the avatar partitions and the worn objects are the only things it draws
 // (LLPipeline::LOCAL_SHADOW_DYNAMIC), and no camera test enters: an avatar behind the camera, or an impostor, casts like any other.
@@ -978,7 +1328,7 @@ namespace
         for (LLCharacter* character : LLCharacter::sInstances)
         {
             LLVOAvatar* avatar = static_cast<LLVOAvatar*>(character);
-            if (!avatar || avatar->isDead() || avatar->mDrawable.isNull() || avatar->isUIAvatar() || avatar->isTooSlow() ||
+            if (!avatar || avatar->isDead() || avatar->mDrawable.isNull() || avatar->isUIAvatar() || avatar->isTooSlow() || !avatarPresented(*avatar) ||
                 avatar->getOverallAppearance() != LLVOAvatar::AOA_NORMAL ||
                 (friends_only() && !avatar->isControlAvatar() && !avatar->isSelf() && !avatar->isBuddy()))
             {
@@ -1239,7 +1589,8 @@ namespace
         for (S32 i = 0; i < faces; ++i)
         {
             const LLTextureEntry* te = volume->getTE((U8)i);
-            if (!te || te->getColor().mV[VALPHA] > 0.004f || te->getGLTFRenderMaterial())
+            if (!te || te->getColor().mV[VALPHA] > 0.004f ||
+                !te->isGLTFRenderMaterialReady() || te->getGLTFRenderMaterial())
             {
                 return true;
             }
@@ -1398,6 +1749,39 @@ void LLProjectorShadows::update(LLCamera& camera)
     const bool everything = LLShadowDirtyFeed::everything();
     mDirtyBoxes = (U32)boxes.size();
 
+#if LL_WINDOWS
+    if (!mProxyAttempted && llproxy::shadersReady() && llgeometry::available())
+    {
+        mProxyAttempted=true;
+        if (!llproxy::pass.startup())
+            LL_WARNS("ProjectorShadows") << "Eight-sample lamp caster unavailable, retaining projector layers" << LL_ENDL;
+    }
+    const bool useProxy = llproxy::enabled();
+    if (mProxyActive != useProxy)
+    {
+        // Device failure or shader reload can change casters without freeing the atlases.
+        // Return point pins, storage and dirty tracking before abandoning that pool.
+        if (mPoints)
+        {
+            mPoints->release(*this);
+            mPoints.reset();
+        }
+        clear();
+        mBuddy.reset(mAtlasSize);
+        mLevel.reset();
+        mProxyActive = useProxy;
+        if (!useProxy)
+        {
+            llproxy::pass.release();
+            mProxyAttempted = false;
+        }
+        else
+        {
+            mPoints = std::make_unique<PointPool>();
+            LL_INFOS("ProjectorShadows") << "Avatar lamp caster ready, 512 texels and 8 samples" << LL_ENDL;
+        }
+    }
+#endif
     updateLightSet(camera);
 
     // The lamps' poses, this frame's: from the lamp alone (never the camera). This is what a static scene still costs per frame:
@@ -1547,9 +1931,20 @@ void LLProjectorShadows::update(LLCamera& camera)
     // the avatar pool either.
     const F32 camera_pos[3] = { camera.getOrigin().mV[VX], camera.getOrigin().mV[VY], camera.getOrigin().mV[VZ] };
     std::vector<Aabb> avatar_boxes, own_boxes;
-    for (const AvatarCaster& c : casting_avatars())
+    const auto casters=casting_avatars();
+#if LL_WINDOWS
+    if (mProxyActive)
     {
-        (c.own ? own_boxes : avatar_boxes).push_back(c.box);
+        mPoints->update(*this,camera,frame,boxes,everything,shifted);
+        static LLCachedControl<S32> localLightCount(gSavedSettings,"RenderLocalLightCount",256);
+        if (localLightCount()>0 && (!mRecords.empty() || !mPoints->lamps.empty()))
+            llproxy::pass.prepare(frame,casters);
+    }
+    else
+#endif
+    {
+        for (const AvatarCaster& c : casters)
+            (c.own ? own_boxes : avatar_boxes).push_back(c.box);
     }
 
     // the work list: the verdict of every placed tile (llprojectorpool::classifyTile). A static scene has none.
@@ -1795,6 +2190,9 @@ void LLProjectorShadows::update(LLCamera& camera)
 
 void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
 {
+#if LL_WINDOWS
+    if (llproxy::shadersReady()) llproxy::pass.reset(shader.mProgramObject);
+#endif
     // the lamp's tiles: its one tile, or its cells. The lookup matrix is one per lamp, built from the pose of the most recently drawn
     // tile; a cell drawn from another pose (the lamp moved since) reads as not drawn until it is drawn again (lit, no shadow), so that
     // no lookup mixes two poses.
@@ -1850,7 +2248,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     if (!grid.cells())
     {
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, (F32)ref->rect.x, (F32)ref->rect.y, (F32)ref->rect.size, 1.f / (F32)mAtlasSize);
-        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, 0.f);
+        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, mProxyActive ? 1.f : 0.f);
     }
     else
     {
@@ -1868,7 +2266,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
             }
         }
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, 0.f, 0.f, 0.f, 1.f / (F32)mAtlasSize);
-        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, (F32)grid.gu, (F32)grid.gv, (F32)grid.guard(), 0.f);
+        shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, (F32)grid.gu, (F32)grid.gv, (F32)grid.guard(), mProxyActive ? 1.f : 0.f);
         shader.uniform4fv(LLShaderMgr::PROJ_SHADOW_CELLS, kMaxCells, cells);
     }
     // the emitter's size for the penumbra: every lamp is a 1 cm light times RenderShadowLightSize (the sun's softness factor),
@@ -1878,6 +2276,22 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     // the emitter's place: the projection centre of the same drawn pose as the matrix (not the lamp's live pose), in eye space
     const glm::vec4 origin_eye = get_current_modelview() * glm::vec4(g.origin.mV[VX], g.origin.mV[VY], g.origin.mV[VZ], 1.0f);
     shader.uniform3f(LLShaderMgr::PROJ_SHADOW_ORIGIN, origin_eye.x, origin_eye.y, origin_eye.z);
+#if LL_WINDOWS
+    if (mProxyActive && llproxy::enabled() && !gCubeSnapshot)
+    {
+        llproxy::View v{};
+        v.origin=g.origin;
+        v.nearZ=g.dist+.01f;
+        v.farZ=far_clip;
+        v.tanY=std::tan(.5f*g.fov);
+        v.tanX=v.tanY*g.scale[VX]/g.scale[VY];
+        cube_face_basis(0,v.right,v.up,v.front);
+        v.right*=g.rot;
+        v.up*=g.rot;
+        v.front*=g.rot;
+        llproxy::pass.publish(shader.mProgramObject,&v,1u);
+    }
+#endif
 }
 
 void LLProjectorShadows::bindAtlas(LLGLSLShader& shader)

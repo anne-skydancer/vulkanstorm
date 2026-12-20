@@ -963,6 +963,16 @@ static bool plainAlpha(const LLDrawInfo& draw)
         draw.mBlendFuncDst == LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
 }
 
+static void setCoverageSeed(LLGLSLShader& shader, U32 seed)
+{
+    // The viewer's general uniform cache stores floats. Two different
+    // 32-bit coverage seeds can round to the same float above 2^24.
+    const GLint location = shader.getUniformLocation(LLShaderMgr::ALPHA_ST_SEED);
+    if (location < 0) return;
+    shader.mValue.erase(location);
+    glUniform1i(location, static_cast<GLint>(seed));
+}
+
 static bool sameAlphaBindings(const LLDrawInfo& head, const LLDrawInfo& item)
 {
     if (!plainAlpha(item) || head.mFullbright != item.mFullbright ||
@@ -1349,7 +1359,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         setStochasticOffset(st_units, params.mStochasticRank);
                         if (oit_phase == ALPHA_ST_DEPTH && current_shader)
                         {
-                            current_shader->uniform1i(LLShaderMgr::ALPHA_ST_SEED, (S32)params.mStochasticSeed);
+                            setCoverageSeed(*current_shader, params.mStochasticSeed);
                         }
                     }
                     else

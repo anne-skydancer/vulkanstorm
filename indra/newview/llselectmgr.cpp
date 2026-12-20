@@ -9365,7 +9365,9 @@ void LLSelectMgr::showGLTFMaterial()
 
                 // Restore gltf material
                 LLUUID asset_id = saved_gltf_material_ids[te];
-                LLGLTFMaterial* material = saved_gltf_override_materials[te];
+                // setRenderMaterialID can replace this saved entry. Keep the
+                // original alive until its private face copy has been applied.
+                LLPointer<LLGLTFMaterial> material = saved_gltf_override_materials[te];
 
                 // Update material locally
                 objectp->setRenderMaterialID(te, asset_id, false);

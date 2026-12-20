@@ -16,6 +16,7 @@ void shutdown() noexcept;
 bool available() noexcept;
 bool active() noexcept;
 bool inGBuffer() noexcept;
+bool canSubmitSun(const LLRenderTarget& cascade) noexcept;
 
 class Display final
 {
