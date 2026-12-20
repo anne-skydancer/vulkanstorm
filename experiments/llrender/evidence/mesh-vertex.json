@@ -1,0 +1,145 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "chapter": "36 part 1, offline generated LLVolume faces",
+  "contexts": 2,
+  "compiler": "2026.17-25-gc7954ebd1",
+  "face_writer_sha256_by_revision": {
+    "1bb36b08dc4cbf3573f9af4047f8c1c817b68981": "0acd7100438a1fba23d13f41e3746946fd4e5452402cd627d36d886211cb9c73",
+    "4ac201fdc56127de27de34567286885f4e75d194": "03911fc1f821b5b60d17a3bd0683f279cbdf16382a577f36920b23830af0313f"
+  },
+  "fixture_sha256": "d74fa5b4431be454b8f8f1047fb4d3c0a901cda1e95d2d8246a1ff0b07395fb8",
+  "faces": 16,
+  "looks": [
+    "raw",
+    "plain",
+    "alpha",
+    "pbr",
+    "material",
+    "specular",
+    "animated",
+    "animatedMaterial",
+    "planar",
+    "planarPBR",
+    "planarMaterial",
+    "planarAnimated",
+    "bumpSun",
+    "bumpMoon",
+    "bumpNoTexture",
+    "bumpPlanar",
+    "bumpAnimated",
+    "materialRaw",
+    "materialNormalOnly"
+  ],
+  "draws": 1824,
+  "vertices": 41496,
+  "indexed_points": 156636,
+  "rigged_points": 52212,
+  "feedback_vec4s": [
+    "clip",
+    "world",
+    "normal",
+    "tangent",
+    "weights",
+    "uv01",
+    "uv2",
+    "tint",
+    "glow",
+    "shadow",
+    "eye",
+    "viewNormal",
+    "viewTangent",
+    "combined"
+  ],
+  "feedback_floats_per_comparison": 8771616,
+  "cpu_different_logical_vertices": 0,
+  "cpu_different_indices": 0,
+  "strict_glsl_sha256": "cd9423759b24308a2b7b966607bb8527036473b43c5c3194e91ad4d43a475243",
+  "shadow_glsl_sha256": "b4bfb70c406ba3bb888480dc4c5d81efb0abc4efd08f566b6ffb7906acc55e21",
+  "strict_feedback_sha256": "1330bd4686f4f0e16bbfba36b8d138ceb65c2e8835426f701f07d71461d974ac",
+  "original_feedback_sha256": "f4b518e1f50bf19090445b1f2755306b4befe8b50cfb7bf0da3fbdde4acbd90c",
+  "driver": [
+    "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "4.6.0 NVIDIA 621.47"
+  ],
+  "direct_bump": {
+    "indexed_v": 41220,
+    "different_v": 32389,
+    "max_absolute": 3.814697265625e-06
+  },
+  "mismatched_float_lanes_after_private_bump": {
+    "original_firestorm": 0,
+    "original_reference_shadow": 0,
+    "original_candidate": 0,
+    "original_candidate_shadow": 0,
+    "precise_firestorm": 0,
+    "precise_reference_shadow": 0,
+    "precise_candidate": 0,
+    "precise_candidate_shadow": 0
+  },
+  "negative_controls": {
+    "remove_precise": {
+      "uv01": 104382,
+      "uv2": 23190
+    },
+    "compose_on_gpu": {
+      "combined": 309682
+    },
+    "flip_rotation_sine": {
+      "uv01": 138786
+    },
+    "position_as_normal_matrix": {
+      "normal": 313272,
+      "tangent": 313272,
+      "viewNormal": 313272,
+      "viewTangent": 313272
+    },
+    "msvc_fp_fast_unindexed": {
+      "normal": 23768,
+      "tangent": 20882,
+      "position": 3412,
+      "uv": 40566
+    }
+  },
+  "mixed_precision": {
+    "ordinary": {
+      "points": 26106,
+      "different_main_positions": 19865,
+      "different_shadow_positions": 24582,
+      "max_absolute_eye_axis": 1.52587890625e-05
+    },
+    "thin": {
+      "points": 26106,
+      "different_main_positions": 16758,
+      "different_shadow_positions": 17599,
+      "max_absolute_eye_axis": 0.000244140625
+    },
+    "mirror": {
+      "points": 26106,
+      "different_main_positions": 17858,
+      "different_shadow_positions": 20656,
+      "max_absolute_eye_axis": 0.000244140625
+    },
+    "distant": {
+      "points": 26106,
+      "different_main_positions": 19280,
+      "different_shadow_positions": 10060,
+      "max_absolute_eye_axis": 0.015625
+    },
+    "bind": {
+      "points": 26106,
+      "different_main_positions": 24260,
+      "different_shadow_positions": 24793,
+      "max_absolute_eye_axis": 0.00048828125
+    },
+    "bindMirror": {
+      "points": 26106,
+      "different_main_positions": 24353,
+      "different_shadow_positions": 23722,
+      "max_absolute_eye_axis": 0.0004883408546447754
+    }
+  },
+  "split_vs_725_static_main": {
+    "points": 104424,
+    "different_positions": 104424
+  }
+}

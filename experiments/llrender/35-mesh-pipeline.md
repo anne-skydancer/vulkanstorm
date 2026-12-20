@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Data contract](02-architecture.md#data-contract) · [Mesh construction](32-mesh-construction.md) · [Static arena](31-static-arena.md) · [Transparency workload](29-alpha-work.md)
 
-**Status, 20 December 2026.** The owner decided that the mesh redesign belongs in this renderer, as its mesh store and its world input. This page is the design. Nothing in it has been built, and building the first stage still needs the owner's go-ahead. Line links refer to `0aea79bbf49`.
+**Status, 20 December 2026.** The owner decided that the mesh redesign belongs in this renderer, as its mesh store and its world input. [The offline vertex comparison](37-mesh-vertex.md) covers generated faces. The mesh store and viewer integration remain pending. Line links refer to `0aea79bbf49`.
 
 ## The problem
 
@@ -90,6 +90,8 @@ Faces vanish when two passes round the same vertex differently. Every pass calls
 * **Shadow views:** one combined matrix prepared on the CPU, as 7.2.5 and the release both do for unrigged casters.
 
 All of it is `precise`, and `gl_Position` is `invariant`. The build fails if the qualifiers do not survive in the generated GLSL.
+
+The [rounding comparison](37-mesh-vertex.md#why-the-passes-must-change-together) found different final positions when the old and new arithmetic policies were mixed. Migrate depth-sharing passes together. Retain private UV1 for legacy bump until a replacement is proven.
 
 In the November bench, the object step followed by one combined matrix produced no difference in about 1.14 billion floats on NVIDIA, in hand-written GLSL. Composing the matrix on the GPU changed 17.5 % of them. Repeat the test with Slang output, and on AMD, which is untested. The camera-relative anchoring proposed in the [data contract](02-architecture.md#data-contract) changes the rounding, so qualify it as a separate change.
 

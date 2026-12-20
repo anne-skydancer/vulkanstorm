@@ -1,6 +1,6 @@
 # Offline mesh store: plan and cost
 
-This is the plan for the first stage of the [mesh pipeline](35-mesh-pipeline.md#stages). Nothing here is built or approved. The stage adds test programs and a few files under `experiments/llrender`. It changes nothing in the viewer.
+This is the plan for the first stage of the [mesh pipeline](35-mesh-pipeline.md#stages). [Part 1 results](37-mesh-vertex.md) cover the approved offline comparison. Part 2 remains a separate decision. This stage changes nothing in the viewer.
 
 ## The question it answers
 
@@ -83,4 +83,4 @@ Earlier estimates in this project ran about 1.8 times too low. So part 1 stops a
 
 ## Decision
 
-Start part 1. Recommended: it is a third of the cost and settles the main technical risk of the whole design.
+Part 1 is complete for generated inputs. Carry the [private bump and common position requirements](37-mesh-vertex.md) into the store design before starting part 2.
