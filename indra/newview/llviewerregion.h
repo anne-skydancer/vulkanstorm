@@ -29,6 +29,8 @@
 
 // A ViewerRegion is a class that contains a bunch of objects and surfaces
 // that are in to a particular region.
+#include <cstdint>
+#include <deque>
 #include <string>
 #include <boost/signals2.hpp>
 
@@ -117,7 +119,9 @@ public:
 
     // Call this after you have the region name and handle.
     void loadObjectCache();
-    void saveObjectCache();
+    void saveObjectCache(bool async = false);
+    void prepareForRetirement();
+    void markObjectsRetiredByQueue() noexcept { mObjectsRetiredByQueue = true; }
 
     void sendMessage(); // Send the current message to this region's simulator
     void sendReliableMessage(); // Send the current message to this region's simulator
@@ -612,6 +616,7 @@ public:
     bool    mSimulatorFeaturesReceived;
     bool    mReleaseNotesRequested;
     bool    mDead;  //if true, this region is in the process of deleting.
+    bool    mObjectsRetiredByQueue = false;
     bool    mPaused; //pause processing the objects in the region
     std::uint64_t mRegionInstanceId;
 
@@ -658,7 +663,7 @@ public:
     LLSD mSimulatorFeatures;
 
     typedef std::map<U32, LLPointer<LLVOCacheEntry> >      vocache_entry_map_t;
-    static vocache_entry_map_t sRegionCacheCleanup;
+    static std::deque<vocache_entry_map_t> sRegionCacheCleanup;
 
     // the materials capability throttle
     LLFrameTimer mMaterialsCapThrottleTimer;

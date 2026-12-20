@@ -7,11 +7,14 @@
 #include "teleport/teleport_coords.h"
 #include "teleport/teleport_core.h"
 #include "teleport/teleport_handoff.h"
+#include "teleport/teleport_retire.h"
 
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -592,6 +595,120 @@ namespace
         check(reason == "You cannot enter Monarch due to maturity rating.",
               "Msg: failure reason formats [REGION_NAME] before access-blocked prompt");
     }
+
+    void test_replay_11_region_retirement_and_map_swap_pop()
+    {
+        // 1. Source region hold during Phase::Moving while neighbor regions retire immediately
+        constexpr std::uint64_t source_inst = 42;
+        constexpr std::uint64_t neighbor_inst = 43;
+        constexpr std::uint64_t dest_inst = 99;
+
+        check(shouldDeferRetirementForAgent(source_inst, source_inst, /*unbounded_flush=*/false),
+              "R11: departing source region deferred while still referenced as agent region");
+        check(!shouldDeferRetirementForAgent(neighbor_inst, source_inst, /*unbounded_flush=*/false),
+              "R11: departing neighbor region retires immediately without waiting on source handoff");
+        check(!shouldDeferRetirementForAgent(source_inst, dest_inst, /*unbounded_flush=*/false),
+              "R11: departing source region unblocked immediately once agent moves to destination");
+        check(!shouldDeferRetirementForAgent(source_inst, source_inst, /*unbounded_flush=*/true),
+              "R11: unbounded flush overrides agent-handoff hold on shutdown or A->B->A overlap");
+
+        // 2. A -> B -> A handle and VarRegion rectangle overlap detection
+        const std::uint64_t handle_a = makeRegionHandle(256000, 256000);
+        const std::uint64_t handle_a_east = makeRegionHandle(256256, 256000);
+        const std::uint64_t handle_b = makeRegionHandle(512000, 512000);
+
+        const RegionBounds2D bounds_a_256 = boundsFromHandle(handle_a, 256, 256);
+        const RegionBounds2D bounds_a_512 = boundsFromHandle(handle_a, 512, 512);
+        const RegionBounds2D bounds_a_east = boundsFromHandle(handle_a_east, 256, 256);
+        const RegionBounds2D bounds_b = boundsFromHandle(handle_b, 256, 256);
+
+        check(regionBoundsOverlap(bounds_a_256, bounds_a_256),
+              "R11: exact A -> B -> A handle overlap detected");
+        check(!regionBoundsOverlap(bounds_a_256, bounds_a_east),
+              "R11: adjacent 256 m neighbor does not falsely overlap");
+        check(regionBoundsOverlap(bounds_a_512, bounds_a_east),
+              "R11: 512 m VarRegion overlap with sub-cell handle detected");
+        check(!regionBoundsOverlap(bounds_a_512, bounds_b),
+              "R11: distant region B does not overlap retiring region A");
+
+        // 3. 10,000-object O(1) mMapObjects intrusive swap-pop using move-only smart pointers
+        // (compile-time proof of zero refcount copy churn + runtime index invariant check)
+        struct MockMapObj
+        {
+            std::uint32_t id = 0;
+            std::int32_t  map_idx = -1;
+        };
+
+        struct MoveOnlyOwner
+        {
+            std::unique_ptr<MockMapObj> ptr;
+            explicit MoveOnlyOwner(MockMapObj* raw) : ptr(raw) {}
+            MoveOnlyOwner(MoveOnlyOwner&&) noexcept = default;
+            MoveOnlyOwner& operator=(MoveOnlyOwner&&) noexcept = default;
+            MoveOnlyOwner(const MoveOnlyOwner&) = delete;
+            MoveOnlyOwner& operator=(const MoveOnlyOwner&) = delete;
+        };
+
+        constexpr std::size_t kCount = 10000;
+        std::vector<MoveOnlyOwner> map_vec;
+        map_vec.reserve(kCount);
+        std::vector<MockMapObj*> raw_ptrs;
+        raw_ptrs.reserve(kCount);
+
+        const auto get_raw = [](const MoveOnlyOwner& o) -> MockMapObj* { return o.ptr.get(); };
+        const auto get_idx = [](const MockMapObj* o) -> std::int32_t { return o->map_idx; };
+        const auto set_idx = [](MockMapObj* o, std::int32_t idx) { o->map_idx = idx; };
+
+        for (std::uint32_t i = 0; i < kCount; ++i)
+        {
+            auto* raw = new MockMapObj{ .id = i, .map_idx = -1 };
+            raw_ptrs.push_back(raw);
+            indexedVectorAdd(map_vec, raw, get_idx, set_idx);
+        }
+        check(map_vec.size() == kCount, "R11: 10,000 map objects added in O(1)");
+
+        // Duplicate add is ignored
+        indexedVectorAdd(map_vec, raw_ptrs[500], get_idx, set_idx);
+        check(map_vec.size() == kCount, "R11: duplicate addToMap ignored safely");
+
+        // Remove every even-ID object in stride order; MoveOnlyOwner destroys each removed MockMapObj
+        // only after indexedVectorSwapRemove clears its map_idx and move-swaps the tail slot.
+        for (std::size_t i = 0; i < kCount; i += 2)
+        {
+            MockMapObj* target = raw_ptrs[i];
+            const std::int32_t idx = target->map_idx;
+            check(idx >= 0 && static_cast<std::size_t>(idx) < map_vec.size(),
+                  "R11: target map index valid prior to swap-pop");
+            const bool removed = indexedVectorSwapRemove(map_vec, target, get_raw, get_idx, set_idx);
+            check(removed, "R11: even object removed in O(1)");
+        }
+
+        check(map_vec.size() == kCount / 2, "R11: half of 10,000 objects removed cleanly");
+
+        bool indices_consistent = true;
+        for (std::size_t slot = 0; slot < map_vec.size(); ++slot)
+        {
+            const MockMapObj* obj = map_vec[slot].ptr.get();
+            if (!obj || obj->map_idx != static_cast<std::int32_t>(slot) || (obj->id % 2U) == 0U)
+            {
+                indices_consistent = false;
+                break;
+            }
+        }
+        check(indices_consistent, "R11: all 5,000 surviving objects preserve exact O(1) slot indices");
+
+        // Remove remaining 5,000 objects (head, tail, middle)
+        while (!map_vec.empty())
+        {
+            MockMapObj* head_obj = map_vec.front().ptr.get();
+            if (!indexedVectorSwapRemove(map_vec, head_obj, get_raw, get_idx, set_idx))
+            {
+                indices_consistent = false;
+                break;
+            }
+        }
+        check(indices_consistent && map_vec.empty(), "R11: full 10,000-object drain leaves empty vector cleanly");
+    }
 } // namespace
 
 int main()
@@ -606,6 +723,7 @@ int main()
     test_replay_9_local_tp_crossing_and_bridge();
     test_replay_10_ui_render_gating_and_handshake_retries();
     test_coords_and_message_resolvers();
+    test_replay_11_region_retirement_and_map_swap_pop();
 
     if (gFailures == 0)
     {

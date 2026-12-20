@@ -6246,6 +6246,8 @@ void LLAppViewer::idle()
         return;
     }
 
+    LLWorld::getInstance()->drainRetiringRegions(0.0025);
+
     if (LLTeleportController::instance().isNonLocalActive())
     {
         if (LLTeleportController::instance().phase() == vkstorm::teleport::Phase::Arriving)

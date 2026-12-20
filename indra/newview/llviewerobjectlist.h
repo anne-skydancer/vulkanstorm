@@ -38,6 +38,7 @@
 #include "llviewerobject.h"
 #include "lleventcoro.h"
 #include "llcoros.h"
+#include "teleport/teleport_retire.h"
 
 class LLCamera;
 class LLNetMap;
@@ -78,9 +79,12 @@ public:
     void killAnimatedObjects();
 
     void killObjects(LLViewerRegion *regionp); // Kill all objects owned by a particular region.
+    void collectRegionObjects(LLViewerRegion* regionp, std::vector<LLPointer<LLViewerObject>>& out_objects);
     void killAllObjects();
 
     void cleanDeadObjects(const bool use_timer = true); // Clean up the dead object list.
+    void cleanDeadObjectsWithBudget(F64 max_time_seconds);
+    [[nodiscard]] bool hasDeadObjects() const noexcept { return mNumDeadObjects > 0; }
 
     // Simulator and viewer side object updates...
     void processUpdateCore(LLViewerObject* objectp, void** data, U32 block, const EObjectUpdateType update_type,
@@ -318,16 +322,21 @@ inline LLViewerObject *LLViewerObjectList::getObject(const S32 index)
 
 inline void LLViewerObjectList::addToMap(LLViewerObject *objectp)
 {
-    mMapObjects.push_back(objectp);
+    vkstorm::teleport::indexedVectorAdd(
+        mMapObjects,
+        objectp,
+        [](const LLViewerObject* obj) { return obj->getMapListIndex(); },
+        [](LLViewerObject* obj, S32 idx) { obj->setMapListIndex(idx); });
 }
 
 inline void LLViewerObjectList::removeFromMap(LLViewerObject *objectp)
 {
-    std::vector<LLPointer<LLViewerObject> >::iterator iter = std::find(mMapObjects.begin(), mMapObjects.end(), objectp);
-    if (iter != mMapObjects.end())
-    {
-        mMapObjects.erase(iter);
-    }
+    vkstorm::teleport::indexedVectorSwapRemove(
+        mMapObjects,
+        objectp,
+        [](const LLPointer<LLViewerObject>& elem) { return elem.get(); },
+        [](const LLViewerObject* obj) { return obj->getMapListIndex(); },
+        [](LLViewerObject* obj, S32 idx) { obj->setMapListIndex(idx); });
 }
 
 

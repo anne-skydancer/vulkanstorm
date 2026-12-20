@@ -950,6 +950,7 @@ set(viewer_TELEPORT_HEADER_FILES
     teleport/teleport_types.h
     teleport/teleport_coords.h
     teleport/teleport_handoff.h
+    teleport/teleport_retire.h
     teleport/teleport_core.h
     teleport/llteleportcontroller.h
     )

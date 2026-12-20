@@ -70,7 +70,9 @@
 #include <cstring>
 
 #include "fscommon.h"
+#include "lldrawable.h"
 #include "llselectmgr.h"
+#include "teleport/llteleportcontroller.h"
 
 //
 // Globals
@@ -132,7 +134,11 @@ LLWorld::LLWorld() :
 
 void LLWorld::resetClass()
 {
+    mResettingClass = true;
+    LLTeleportController::instance().reset();
     mPendingSeedCaps.clear();
+    flushAllRetiringRegions();
+    LLViewerRegion::idleCleanup(0.f);
     mHoleWaterObjects.clear();
     gObjectList.destroy();
     gSky.cleanup(); // references an object
@@ -141,6 +147,8 @@ void LLWorld::resetClass()
         LLViewerRegion* region_to_delete = *region_it++;
         removeRegion(region_to_delete->getHost());
     }
+    flushAllRetiringRegions();
+    LLViewerRegion::idleCleanup(0.f);
 
     LLViewerPartSim::getInstance()->destroyClass();
 
@@ -154,6 +162,7 @@ void LLWorld::resetClass()
     LLDrawable::incrementVisible();
 
     LLSceneMonitor::deleteSingleton();
+    mResettingClass = false;
 }
 // <AW: opensim-limits>
 void LLWorld::refreshLimits()
@@ -529,6 +538,7 @@ LLViewerRegion* LLWorld::addRegion(const U64 &region_handle, const LLHost &host,
 // </AW: opensim-limits>
 
     LL_INFOS() << "Add region with handle: " << region_handle << " on host " << host << LL_ENDL;
+    flushRetiringRegionsOverlapping(region_handle, host, region_size_x, region_size_y);
     LLViewerRegion *regionp = getRegionFromHandle(region_handle);
     std::string seedUrl;
     bool replaced_same_host = false;
@@ -711,35 +721,40 @@ void LLWorld::removeRegion(const LLHost &host)
         return;
     }
 
-    if (regionp == gAgent.getRegion())
+    if (!mResettingClass)
     {
-        for (region_list_t::iterator iter = mRegionList.begin();
-             iter != mRegionList.end(); ++iter)
+        const auto decision = LLTeleportController::instance().onRegionDisabled(regionp);
+        if (decision == vkstorm::teleport::DisableRegionActions::Kind::ForceDisconnect)
         {
-            LLViewerRegion* reg = *iter;
-            LL_WARNS() << "RegionDump: " << reg->getName()
-                << " " << reg->getHost()
-                << " " << reg->getOriginGlobal()
+            for (LLViewerRegion* reg : mRegionList)
+            {
+                LL_WARNS() << "RegionDump: " << reg->getName()
+                    << " " << reg->getHost()
+                    << " " << reg->getOriginGlobal()
+                    << LL_ENDL;
+            }
+
+            LL_WARNS() << "Agent position global " << gAgent.getPositionGlobal()
+                << " agent " << gAgent.getPositionAgent()
                 << LL_ENDL;
+
+            LL_WARNS() << "Regions visited " << gAgent.getRegionsVisited() << LL_ENDL;
+            LL_WARNS() << "gFrameTimeSeconds " << gFrameTimeSeconds << LL_ENDL;
+            LL_WARNS() << "Disabling region " << regionp->getName() << " that agent is in!" << LL_ENDL;
+
+            regionp->saveObjectCache(false);
+            if (!LLAppViewer::instance()->logoutRequestSent())
+            {
+                LLAppViewer::instance()->forceDisconnect(LLTrans::getString("YouHaveBeenDisconnected"));
+            }
+            return;
         }
-
-        LL_WARNS() << "Agent position global " << gAgent.getPositionGlobal()
-            << " agent " << gAgent.getPositionAgent()
-            << LL_ENDL;
-
-        LL_WARNS() << "Regions visited " << gAgent.getRegionsVisited() << LL_ENDL;
-
-        LL_WARNS() << "gFrameTimeSeconds " << gFrameTimeSeconds << LL_ENDL;
-
-        LL_WARNS() << "Disabling region " << regionp->getName() << " that agent is in!" << LL_ENDL;
-        LLAppViewer::instance()->forceDisconnect(LLTrans::getString("YouHaveBeenDisconnected"));
-
-        regionp->saveObjectCache() ; //force to save objects here in case that the object cache is about to be destroyed.
-        return;
     }
 
     from_region_handle(regionp->getHandle(), &x, &y);
     LL_INFOS() << "Removing region " << x << ":" << y << LL_ENDL;
+
+    const bool was_current_agent_region = (regionp == gAgent.getRegion());
 
     mRegionList.remove(regionp);
     mActiveRegionList.remove(regionp);
@@ -748,13 +763,174 @@ void LLWorld::removeRegion(const LLHost &host)
 
     mRegionRemovedSignal(regionp);
 
+    if (mResettingClass || LLApp::isExiting() || LLAppViewer::instance()->isQuitting() || gDisconnected)
+    {
+        updateWaterObjects();
+        delete regionp;
+        gObjectList.clearAllMapObjectsInRegion(nullptr);
+        return;
+    }
+
+    regionp->prepareForRetirement();
     updateWaterObjects();
 
-    //double check all objects of this region are removed.
-    gObjectList.clearAllMapObjectsInRegion(regionp) ;
-    //llassert_always(!gObjectList.hasMapObjectInRegion(regionp)) ;
+    RetiringRegionEntry entry;
+    entry.region              = std::unique_ptr<LLViewerRegion>(regionp);
+    entry.stage               = vkstorm::teleport::RetireStage::WaitingForAgentHandoff;
+    entry.needs_water_refresh = was_current_agent_region;
+    mRetiringRegions.push_back(std::move(entry));
+}
 
-    delete regionp; // Delete last to prevent use after free
+void LLWorld::advanceRetiringRegion(
+    RetiringRegionEntry& entry,
+    const LLTimer&       timer,
+    F64                  max_time_seconds,
+    bool                 sync_cache)
+{
+    const bool unbounded = (max_time_seconds <= 0.0);
+    LLViewerRegion* reg = entry.region.get();
+    if (!reg)
+    {
+        entry.stage = vkstorm::teleport::RetireStage::ReadyToDestroy;
+        return;
+    }
+
+    if (entry.stage == vkstorm::teleport::RetireStage::WaitingForAgentHandoff)
+    {
+        const LLViewerRegion* current_agent_reg = gAgent.getRegion();
+        const std::uint64_t current_id = current_agent_reg ? current_agent_reg->getRegionInstanceId() : 0;
+        if (vkstorm::teleport::shouldDeferRetirementForAgent(reg->getRegionInstanceId(), current_id, unbounded))
+        {
+            return;
+        }
+
+        if (entry.needs_water_refresh)
+        {
+            entry.needs_water_refresh = false;
+            if (!mResettingClass && current_agent_reg && !current_agent_reg->isDead())
+            {
+                updateWaterObjects();
+            }
+        }
+
+        // Persist VOCache before killing objects so local-to-UUID mappings remain intact for GLTF extras
+        // and disk I/O runs concurrently on LLVOCache's background writer thread.
+        reg->saveObjectCache(/*async=*/!sync_cache && !unbounded);
+        gObjectList.collectRegionObjects(reg, entry.pending_objects);
+        entry.stage = vkstorm::teleport::RetireStage::KillingObjects;
+
+        if (!unbounded && timer.getElapsedTimeF64() >= max_time_seconds)
+        {
+            return;
+        }
+    }
+
+    if (entry.stage == vkstorm::teleport::RetireStage::KillingObjects)
+    {
+        std::size_t batch = 0;
+        while (!entry.pending_objects.empty())
+        {
+            LLPointer<LLViewerObject> obj = std::move(entry.pending_objects.back());
+            entry.pending_objects.pop_back();
+            if (obj.notNull() && !obj->isDead() && obj->getRegion() == reg && obj.get() != gAgentAvatarp)
+            {
+                gObjectList.killObject(obj.get());
+            }
+            if (!unbounded && (++batch & 31U) == 0U && timer.getElapsedTimeF64() >= max_time_seconds)
+            {
+                return;
+            }
+        }
+
+        gObjectList.clearAllMapObjectsInRegion(reg);
+        entry.stage = vkstorm::teleport::RetireStage::CompactingDead;
+
+        if (!unbounded && timer.getElapsedTimeF64() >= max_time_seconds)
+        {
+            return;
+        }
+    }
+
+    if (entry.stage == vkstorm::teleport::RetireStage::CompactingDead)
+    {
+        const F64 remaining = unbounded ? 0.0 : std::max(0.0004, max_time_seconds - timer.getElapsedTimeF64());
+        gObjectList.cleanDeadObjectsWithBudget(unbounded ? 0.0 : remaining);
+        LLDrawable::cleanupDeadDrawables();
+
+        if (unbounded || !gObjectList.hasDeadObjects())
+        {
+            reg->markObjectsRetiredByQueue();
+            entry.stage = vkstorm::teleport::RetireStage::ReadyToDestroy;
+        }
+    }
+}
+
+void LLWorld::drainRetiringRegions(F64 max_time_seconds)
+{
+    if (mRetiringRegions.empty())
+    {
+        return;
+    }
+    LL_PROFILE_ZONE_SCOPED;
+    const bool unbounded = (max_time_seconds <= 0.0);
+    LLTimer timer;
+
+    for (std::size_t idx = 0; idx < mRetiringRegions.size(); )
+    {
+        advanceRetiringRegion(mRetiringRegions[idx], timer, max_time_seconds, /*sync_cache=*/unbounded);
+        if (mRetiringRegions[idx].stage == vkstorm::teleport::RetireStage::ReadyToDestroy)
+        {
+            mRetiringRegions.erase(mRetiringRegions.begin() + static_cast<std::ptrdiff_t>(idx));
+        }
+        else
+        {
+            ++idx;
+        }
+
+        if (!unbounded && timer.getElapsedTimeF64() >= max_time_seconds)
+        {
+            break;
+        }
+    }
+}
+
+void LLWorld::flushRetiringRegionsOverlapping(
+    U64           region_handle,
+    const LLHost& host,
+    U32           width_x,
+    U32           width_y)
+{
+    if (mRetiringRegions.empty())
+    {
+        return;
+    }
+    const auto target_bounds = vkstorm::teleport::boundsFromHandle(region_handle, width_x, width_y);
+    LLTimer timer;
+    for (std::size_t idx = 0; idx < mRetiringRegions.size(); )
+    {
+        LLViewerRegion* reg = mRetiringRegions[idx].region.get();
+        if (!reg)
+        {
+            mRetiringRegions.erase(mRetiringRegions.begin() + static_cast<std::ptrdiff_t>(idx));
+            continue;
+        }
+        const U32 reg_w = static_cast<U32>(llmax(256.f, reg->getWidth()));
+        const auto reg_bounds = vkstorm::teleport::boundsFromHandle(reg->getHandle(), reg_w, reg_w);
+        if (reg->getHost() == host || vkstorm::teleport::regionBoundsOverlap(reg_bounds, target_bounds))
+        {
+            advanceRetiringRegion(mRetiringRegions[idx], timer, 0.0, /*sync_cache=*/true);
+            mRetiringRegions.erase(mRetiringRegions.begin() + static_cast<std::ptrdiff_t>(idx));
+        }
+        else
+        {
+            ++idx;
+        }
+    }
+}
+
+void LLWorld::flushAllRetiringRegions()
+{
+    drainRetiringRegions(0.0);
 }
 
 
@@ -1409,7 +1585,7 @@ void LLWorld::clearEdgeWaterObjects()
 
 void LLWorld::updateWaterObjects()
 {
-    if (!gAgent.getRegion())
+    if (!gAgent.getRegion() || gAgent.getRegion()->isDead())
     {
         return;
     }
@@ -1538,6 +1714,12 @@ void LLWorld::updateWaterObjects()
         const S32 water_center_y = center_y + ll_round((wy + dim[1]) * 0.5f * gDirAxes[dir][1]);
 
         LLVOWater* waterp = mEdgeWaterObjects[dir];
+        if (waterp && !waterp->isDead() && waterp->getRegion() && waterp->getRegion()->isDead())
+        {
+            gObjectList.killObject(waterp);
+            mEdgeWaterObjects[dir] = nullptr;
+            waterp = nullptr;
+        }
         if (!waterp || waterp->isDead())
         {
             // The edge water objects can be dead because they're attached to the region that the

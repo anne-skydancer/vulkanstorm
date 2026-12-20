@@ -112,7 +112,7 @@ const U32 DEFAULT_MAX_REGION_WIDE_PRIM_COUNT = 15000;
 bool LLViewerRegion::sVOCacheCullingEnabled = false;
 S32  LLViewerRegion::sLastCameraUpdated = 0;
 S32  LLViewerRegion::sNewObjectCreationThrottle = -1;
-LLViewerRegion::vocache_entry_map_t LLViewerRegion::sRegionCacheCleanup;
+std::deque<LLViewerRegion::vocache_entry_map_t> LLViewerRegion::sRegionCacheCleanup;
 
 typedef std::unordered_map<std::string, std::string, ll::string_hash, std::equal_to<>> CapabilityMap;
 
@@ -619,48 +619,65 @@ void LLViewerRegion::initStats()
 static LLTrace::BlockTimerStatHandle FTM_CLEANUP_REGION_OBJECTS("Cleanup Region Objects");
 static LLTrace::BlockTimerStatHandle FTM_SAVE_REGION_CACHE("Save Region Cache");
 
-LLViewerRegion::~LLViewerRegion()
+void LLViewerRegion::prepareForRetirement()
 {
-    LL_PROFILE_ZONE_SCOPED;
     mDead = true;
-    mImpl->mSeedTracker.invalidate();
-    mImpl->mActiveSet.clear();
-    mImpl->mVisibleEntries.clear();
-    mImpl->mVisibleGroups.clear();
-    mImpl->mWaitingSet.clear();
+    if (mImpl)
+    {
+        mImpl->mSeedTracker.invalidate();
+        delete mImpl->mEventPoll;
+        mImpl->mEventPoll = nullptr;
+        mImpl->mActiveSet.clear();
+        mImpl->mVisibleEntries.clear();
+        mImpl->mVisibleGroups.clear();
+        mImpl->mWaitingSet.clear();
+        mImpl->mWaitingList.clear();
+        if (mImpl->mVOCachePartition)
+        {
+            mImpl->mVOCachePartition->resetOccluders();
+        }
+    }
 
     gVLManager.cleanupData(this);
-    // Can't do this on destruction, because the neighbor pointers might be invalid.
-    // This should be reference counted...
     disconnectAllNeighbors();
     LLViewerPartSim::getInstance()->cleanupRegion(this);
 
+    for (auto& tile : mWorldMapTiles)
     {
-        LL_RECORD_BLOCK_TIME(FTM_CLEANUP_REGION_OBJECTS);
-        gObjectList.killObjects(this);
+        if (tile.notNull())
+        {
+            tile->setBoostLevel(LLViewerTexture::BOOST_NONE);
+        }
+    }
+}
+
+LLViewerRegion::~LLViewerRegion()
+{
+    LL_PROFILE_ZONE_SCOPED;
+    prepareForRetirement();
+
+    if (!mObjectsRetiredByQueue)
+    {
+        {
+            LL_RECORD_BLOCK_TIME(FTM_SAVE_REGION_CACHE);
+            saveObjectCache(false);
+        }
+        {
+            LL_RECORD_BLOCK_TIME(FTM_CLEANUP_REGION_OBJECTS);
+            gObjectList.killObjects(this);
+        }
     }
 
     delete mImpl->mCompositionp;
+    mImpl->mCompositionp = nullptr;
     delete mParcelOverlay;
+    mParcelOverlay = nullptr;
     delete mImpl->mLandp;
-    delete mImpl->mEventPoll;
-#if 0
-    LLHTTPSender::clearSender(mImpl->mHost);
-#endif
+    mImpl->mLandp = nullptr;
     std::for_each(mImpl->mObjectPartition.begin(), mImpl->mObjectPartition.end(), DeletePointer());
-
-    {
-        LL_RECORD_BLOCK_TIME(FTM_SAVE_REGION_CACHE);
-        saveObjectCache();
-    }
 
     delete mImpl;
     mImpl = NULL;
-
-// [SL:KB] - Patch: World-MinimapOverlay | Checked: 2012-07-26 (Catznip-3.3)
-    for (tex_matrix_t::iterator i = mWorldMapTiles.begin(), iend = mWorldMapTiles.end(); i != iend; ++i)
-        (*i)->setBoostLevel(LLViewerTexture::BOOST_NONE);
-// [/SL:KB]
 }
 
 /*virtual*/
@@ -710,9 +727,9 @@ void LLViewerRegion::loadObjectCache()
 }
 
 
-void LLViewerRegion::saveObjectCache()
+void LLViewerRegion::saveObjectCache(bool async)
 {
-    if (!mCacheLoaded)
+    if (!mCacheLoaded || !mImpl)
     {
         return;
     }
@@ -729,21 +746,36 @@ void LLViewerRegion::saveObjectCache()
 
         LLVOCache & instance = LLVOCache::instance();
 
-        instance.writeToCache(mHandle, mImpl->mCacheID, mImpl->mCacheMap, mCacheDirty, removal_enabled);
-        instance.writeGenericExtrasToCache(mHandle, mImpl->mCacheID, mImpl->mGLTFOverridesLLSD, mCacheDirty, removal_enabled);
+        if (async && !LLAppViewer::instance()->isQuitting() && !gDisconnected)
+        {
+            instance.saveRegionCacheAsync(
+                mHandle,
+                mImpl->mCacheID,
+                mImpl->mCacheMap,
+                mImpl->mGLTFOverridesLLSD,
+                mCacheDirty,
+                removal_enabled,
+                mImpl->mHost);
+        }
+        else
+        {
+            instance.writeToCache(mHandle, mImpl->mCacheID, mImpl->mCacheMap, mCacheDirty, removal_enabled);
+            instance.writeGenericExtrasToCache(mHandle, mImpl->mCacheID, mImpl->mGLTFOverridesLLSD, mCacheDirty, removal_enabled);
+        }
         mCacheDirty = false;
     }
 
-    if (LLAppViewer::instance()->isQuitting())
+    if (LLAppViewer::instance()->isQuitting() || gDisconnected)
     {
         mImpl->mCacheMap.clear();
+        mImpl->mGLTFOverridesLLSD.clear();
     }
     else
     {
-        // Map of LLVOCacheEntry takes time to release, store map for cleanup on idle
-        sRegionCacheCleanup.insert(mImpl->mCacheMap.begin(), mImpl->mCacheMap.end());
+        // Move entire map into the deferred cleanup queue in O(1) without local_id collisions across regions.
+        sRegionCacheCleanup.push_back(std::move(mImpl->mCacheMap));
         mImpl->mCacheMap.clear();
-        // TODO - probably need to do the same for overrides cache
+        mImpl->mGLTFOverridesLLSD.clear();
     }
 }
 
@@ -1544,7 +1576,7 @@ void LLViewerRegion::clearCachedVisibleObjects()
 //to replace the function idleUpdate(...) in case there is no enough time.
 void LLViewerRegion::lightIdleUpdate()
 {
-    if(!sVOCacheCullingEnabled)
+    if (mDead || !sVOCacheCullingEnabled)
     {
         return;
     }
@@ -1560,6 +1592,10 @@ void LLViewerRegion::lightIdleUpdate()
 void LLViewerRegion::idleUpdate(F32 max_update_time)
 {
     LL_PROFILE_ZONE_SCOPED;
+    if (mDead)
+    {
+        return;
+    }
     LLTimer update_timer;
     F32 max_time;
 
@@ -1626,9 +1662,18 @@ void LLViewerRegion::idleUpdate(F32 max_update_time)
 void LLViewerRegion::idleCleanup(F32 max_update_time)
 {
     LLTimer update_timer;
-    while (!sRegionCacheCleanup.empty() && (max_update_time - update_timer.getElapsedTimeF32() > 0))
+    while (!sRegionCacheCleanup.empty()
+           && (max_update_time <= 0.f || (max_update_time - update_timer.getElapsedTimeF32() > 0.f)))
     {
-        sRegionCacheCleanup.erase(sRegionCacheCleanup.begin());
+        auto& front_map = sRegionCacheCleanup.front();
+        if (!front_map.empty())
+        {
+            front_map.erase(front_map.begin());
+        }
+        if (front_map.empty())
+        {
+            sRegionCacheCleanup.pop_front();
+        }
     }
 }
 

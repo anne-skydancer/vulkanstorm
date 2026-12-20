@@ -137,6 +137,13 @@ void LLViewerObjectList::destroy()
     resetObjectBeacons();
     mActiveObjects.clear();
     mDeadObjects.clear();
+    for (auto& obj : mMapObjects)
+    {
+        if (obj.notNull())
+        {
+            obj->setMapListIndex(-1);
+        }
+    }
     mMapObjects.clear();
     mUUIDObjectMap.clear();
 }
@@ -958,7 +965,7 @@ void LLViewerObjectList::updateApparentAngles(LLAgent &agent)
     for (i = mCurLazyUpdateIndex; i < max_value; i++)
     {
         objectp = mObjects[i];
-        if (!objectp->isDead())
+        if (!objectp->isDead() && (!objectp->getRegion() || !objectp->getRegion()->isDead()))
         {
             //  Update distance & gpw
             objectp->setPixelAreaAndAngle(agent); // Also sets the approx. pixel area
@@ -1099,6 +1106,13 @@ void LLViewerObjectList::update(LLAgent &agent)
             objectp = *active_iter;
             if (objectp)
             {
+                if (objectp->getRegion()
+                    && objectp->getRegion()->isDead()
+                    && objectp != gAgentAvatarp
+                    && !(objectp->isAttachment() && objectp->permYouOwner()))
+                {
+                    continue;
+                }
                 if (idle_count >= idle_list.size())
                 {
                     idle_list.push_back( objectp );
@@ -1657,6 +1671,35 @@ void LLViewerObjectList::killAnimatedObjects()
 }
 // </FS:Beq>
 
+void LLViewerObjectList::collectRegionObjects(
+    LLViewerRegion* regionp,
+    std::vector<LLPointer<LLViewerObject>>& out_objects)
+{
+    out_objects.clear();
+    if (!regionp)
+    {
+        return;
+    }
+
+    if (gAgentAvatarp && gAgentAvatarp->mRegionp == regionp)
+    {
+        LLViewerRegion* agent_regionp = gAgent.getRegion();
+        if (agent_regionp && agent_regionp != regionp)
+        {
+            gAgentAvatarp->setRegion(agent_regionp);
+        }
+    }
+
+    out_objects.reserve(std::min<std::size_t>(mObjects.size(), 4096));
+    for (const auto& objectp : mObjects)
+    {
+        if (objectp.notNull() && !objectp->isDead() && objectp->mRegionp == regionp && objectp.get() != gAgentAvatarp)
+        {
+            out_objects.push_back(objectp);
+        }
+    }
+}
+
 void LLViewerObjectList::killObjects(LLViewerRegion *regionp)
 {
     LL_PROFILE_ZONE_SCOPED;
@@ -1695,6 +1738,13 @@ void LLViewerObjectList::killAllObjects()
     // Mass cleanup to not clear lists one item at a time
     mIndexAndLocalIDToUUID.clear();
     mActiveObjects.clear();
+    for (auto& obj : mMapObjects)
+    {
+        if (obj.notNull())
+        {
+            obj->setMapListIndex(-1);
+        }
+    }
     mMapObjects.clear();
 
     LLViewerObject *objectp;
@@ -1703,6 +1753,7 @@ void LLViewerObjectList::killAllObjects()
         objectp = *iter;
         objectp->setOnActiveList(false);
         objectp->setListIndex(-1);
+        objectp->setMapListIndex(-1);
         objectp->mRegionIndex = 0;
         objectp->mOnMap = false;
         killObject(objectp);
@@ -1723,6 +1774,14 @@ void LLViewerObjectList::killAllObjects()
 
 void LLViewerObjectList::cleanDeadObjects(bool use_timer)
 {
+    cleanDeadObjectsWithBudget(use_timer ? 0.01 : 0.0);
+}
+
+void LLViewerObjectList::cleanDeadObjectsWithBudget(F64 max_time_seconds)
+{
+    const bool use_timer = (max_time_seconds > 0.0);
+    const F64 max_time   = max_time_seconds;
+
     // <FS:Beq/> FIRE-30694 DeadObject Spam
     llassert( mNumDeadObjects == mDeadObjects.size() );
 
@@ -1739,10 +1798,7 @@ void LLViewerObjectList::cleanDeadObjects(bool use_timer)
     S32 num_removed = 0;
     LLViewerObject *objectp;
 
-    // <FS:Ansariel> Use timer for cleaning up dead objects
-    static const F64 max_time = 0.01; // Let's try 10ms per frame
     LLTimer timer;
-    // </FS:Ansariel>
 
     vobj_list_t::reverse_iterator target = mObjects.rbegin();
 
@@ -2024,6 +2080,15 @@ bool LLViewerObjectList::hasMapObjectInRegion(LLViewerRegion* regionp)
 //make sure the region is cleaned up.
 void LLViewerObjectList::clearAllMapObjectsInRegion(LLViewerRegion* regionp)
 {
+    if (gAgentAvatarp && gAgentAvatarp->mRegionp == regionp)
+    {
+        LLViewerRegion* agent_regionp = gAgent.getRegion();
+        if (agent_regionp && agent_regionp != regionp)
+        {
+            gAgentAvatarp->setRegion(agent_regionp);
+        }
+    }
+
     std::set<LLViewerObject*> dead_object_list ;
     std::set<LLViewerObject*> region_object_list ;
     for (vobj_list_t::iterator iter = mMapObjects.begin(); iter != mMapObjects.end(); ++iter)
@@ -2034,7 +2099,7 @@ void LLViewerObjectList::clearAllMapObjectsInRegion(LLViewerRegion* regionp)
         {
             dead_object_list.insert(objectp) ;
         }
-        else if(objectp->getRegion() == regionp)
+        else if(objectp->getRegion() == regionp && objectp != gAgentAvatarp)
         {
             region_object_list.insert(objectp) ;
         }
@@ -2055,7 +2120,7 @@ void LLViewerObjectList::clearAllMapObjectsInRegion(LLViewerRegion* regionp)
 
         for(std::set<LLViewerObject*>::iterator iter = region_object_list.begin(); iter != region_object_list.end(); ++iter)
         {
-            (*iter)->markDead() ;
+            killObject(*iter) ;
         }
     }
 }
@@ -2098,7 +2163,7 @@ void LLViewerObjectList::renderObjectsForMap(LLNetMap &netmap)
             continue ;
         }
 
-        if (!objectp->getRegion() || objectp->isOrphaned() || objectp->isAttachment())
+        if (!objectp->getRegion() || objectp->getRegion()->isDead() || objectp->isOrphaned() || objectp->isAttachment())
         {
             continue;
         }

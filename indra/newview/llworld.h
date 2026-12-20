@@ -42,9 +42,13 @@
 #include "llviewertexture.h"
 #include "llvowater.h"
 #include "teleport/teleport_handoff.h"
+#include "teleport/teleport_retire.h"
 
 #include <cstdint>
+#include <deque>
+#include <memory>
 #include <string_view>
+#include <vector>
 
 class LLViewerRegion;
 class LLVector3d;
@@ -82,6 +86,9 @@ public:
         // safe to call if already present, does the "right thing" if
         // hosts are same, or if hosts are different, etc...
     void            removeRegion(const LLHost &host);
+    void            drainRetiringRegions(F64 max_time_seconds);
+    void            flushRetiringRegionsOverlapping(U64 region_handle, const LLHost& host, U32 width_x, U32 width_y);
+    void            flushAllRetiringRegions();
 
     void    disconnectRegions(); // Send quit messages to all child regions
 
@@ -263,6 +270,19 @@ private:
 
     region_remove_signal_t mRegionRemovedSignal;
     vkstorm::teleport::PendingSeedCapCache mPendingSeedCaps;
+
+    struct RetiringRegionEntry
+    {
+        std::unique_ptr<LLViewerRegion>        region{};
+        std::vector<LLPointer<LLViewerObject>> pending_objects{};
+        vkstorm::teleport::RetireStage         stage = vkstorm::teleport::RetireStage::WaitingForAgentHandoff;
+        bool                                   needs_water_refresh = false;
+    };
+
+    void advanceRetiringRegion(RetiringRegionEntry& entry, const LLTimer& timer, F64 max_time_seconds, bool sync_cache);
+
+    std::deque<RetiringRegionEntry> mRetiringRegions;
+    bool                            mResettingClass = false;
 
     // Number of points on edge
 // <FS:CR> Aurora Sim
