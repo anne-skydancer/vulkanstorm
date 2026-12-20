@@ -1350,6 +1350,7 @@ set(viewer_HEADER_FILES
     llfriendcard.h
     llflyoutcombobtn.h
     llgeometrydraw.h
+    llsurfacebindings.h
     llgesturelistener.h
     llgesturemgr.h
     llgiveinventory.h

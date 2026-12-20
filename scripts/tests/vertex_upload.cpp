@@ -68,6 +68,10 @@ public:
     PFNGLNAMEDFRAMEBUFFERTEXTUREPROC NamedFramebufferTexture = nullptr;
     PFNGLSHADERSOURCEPROC ShaderSource = nullptr;
     PFNGLTEXTURESTORAGE2DPROC TextureStorage2D = nullptr;
+    PFNGLTEXTUREPARAMETERIPROC TextureParameteri = nullptr;
+    PFNGLGETTEXTUREPARAMETERIVPROC GetTextureParameteriv = nullptr;
+    PFNGLGETTEXTURELEVELPARAMETERIVPROC GetTextureLevelParameteriv = nullptr;
+    PFNGLISFRAMEBUFFERPROC IsFramebuffer = nullptr;
     PFNGLUSEPROGRAMPROC UseProgram = nullptr;
     PFNGLVERTEXARRAYATTRIBBINDINGPROC VertexArrayAttribBinding = nullptr;
     PFNGLVERTEXARRAYATTRIBFORMATPROC VertexArrayAttribFormat = nullptr;
@@ -191,6 +195,10 @@ private:
         LOAD(NamedFramebufferTexture);
         LOAD(ShaderSource);
         LOAD(TextureStorage2D);
+        LOAD(TextureParameteri);
+        LOAD(GetTextureParameteriv);
+        LOAD(GetTextureLevelParameteriv);
+        LOAD(IsFramebuffer);
         LOAD(UseProgram);
         LOAD(VertexArrayAttribBinding);
         LOAD(VertexArrayAttribFormat);
@@ -405,6 +413,7 @@ static U32 vaoReads{};
 #include "viewer.inc"
 #include "vertex_device.h"
 #include "vertex_owner.h"
+#include "frame_targets.h"
 
 // Two independent checks. Read every GPU byte and require exactly one
 // upload per dirty byte, in maximal chunks of at most 64 KiB.
@@ -677,6 +686,7 @@ void main() { result=signal; result.b+=float(gl_PrimitiveID)/255.0; }
     verify();
     device_test::run(shader);
     owner_test::run(shader,program,fbo,target);
+    frame_test::run();
     api->BindFramebuffer(GL_FRAMEBUFFER,0);
     api->DeleteFramebuffers(1,&fbo);
     glDeleteTextures(1,&target);

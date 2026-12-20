@@ -5765,6 +5765,41 @@ struct MikktData
     }
 };
 
+static void normalizeMeshTangent(LLVector4a& tangent, const LLVector4a& normal)
+{
+    // A degenerate MikkTSpace direction can have zero length. Keep it out
+    // of normalize3's reciprocal square root, including underflow to zero.
+    if (std::isnormal(tangent.dot3(tangent).getF32()))
+    {
+        tangent.normalize3();
+        return;
+    }
+
+    // Choose the least aligned axis for a stable perpendicular. Resolve
+    // ties in XYZ order so neighboring copies of a vertex agree.
+    const F32* n = normal.getF32ptr();
+    S32 index = std::abs(n[1]) < std::abs(n[0]) ? 1 : 0;
+    if (std::abs(n[2]) < std::abs(n[index]))
+    {
+        index = 2;
+    }
+    LLVector4a axis;
+    axis.clear();
+    axis.getF32ptr()[index] = 1.f;
+    tangent.setCross3(axis, normal);
+    const F32 length_squared = tangent.dot3(tangent).getF32();
+    if (std::isnormal(length_squared))
+    {
+        tangent.div(LLVector4a(std::sqrt(length_squared)));
+    }
+    else
+    {
+        // A bad normal has no tangent plane. Leave that normal intact
+        // for independent validation and keep this direction finite.
+        tangent.set(1.f, 0.f, 0.f);
+    }
+}
+
 bool LLVolumeFace::cacheOptimize(bool gen_tangents)
 { //optimize for vertex cache according to Forsyth method:
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
@@ -5902,7 +5937,7 @@ bool LLVolumeFace::cacheOptimize(bool gen_tangents)
                 mNormals[i].normalize3();
                 F32 w = mTangents[i].getF32ptr()[3];
                 mTangents[i].mul(scale);
-                mTangents[i].normalize3();
+                normalizeMeshTangent(mTangents[i], mNormals[i]);
                 mTangents[i].getF32ptr()[3] = w;
             }
         }

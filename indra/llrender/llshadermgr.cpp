@@ -830,7 +830,11 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         return 0;
     }
 
-    const std::vector<std::string> shader_pieces = ll_assemble_shader_source(version, extra_code_text, file_lines);
+    // Stages generated from Slang are complete translation units. Preserve
+    // their version, extension ordering and bindings exactly as validated.
+    const std::vector<std::string> shader_pieces = filename.compare(0, 6, "slang/") == 0
+        ? std::move(file_lines)
+        : ll_assemble_shader_source(version, extra_code_text, file_lines);
     std::vector<const GLchar*> shader_code_text;
     shader_code_text.reserve(shader_pieces.size());
     for (const std::string& piece : shader_pieces)

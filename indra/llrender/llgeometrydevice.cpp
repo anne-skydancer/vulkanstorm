@@ -20,6 +20,7 @@ namespace llgeometry
 #if !LL_WINDOWS
 void initialize() noexcept {}
 void shutdown() noexcept {}
+bool available() noexcept { return false; }
 bool active() noexcept { return false; }
 bool inGBuffer() noexcept { return false; }
 Display::Display(bool) noexcept {}
@@ -56,7 +57,7 @@ struct Owner final
             target->getNumTextures() == colors;
     }
 
-    // Borrow the existing attachments after the optional depth prepass.
+    // Validate the target submitted after the optional depth prepass.
     // Validate the actual routing on first use and after reallocation.
     bool enter(LLRenderTarget& rt) noexcept
     {
@@ -218,6 +219,11 @@ Display::~Display()
         owner->fault = true;
         LL_WARNS("Render") << "Geometry fence unavailable, suspending range reuse" << LL_ENDL;
     }
+}
+
+bool available() noexcept
+{
+    return owner && !owner->fault && owner->current();
 }
 
 bool active() noexcept

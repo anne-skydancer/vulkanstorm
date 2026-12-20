@@ -49,6 +49,7 @@
 #include "lldrawpoolwater.h"
 #include "llspatialpartition.h"
 #include "llgeometrydraw.h"
+#include "llsurfacebindings.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "gltfscenemanager.h"
@@ -1096,6 +1097,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
             LLSpatialGroup::drawmap_elem_t& draw_info = rigged ? group->mDrawMap[LLRenderPass::PASS_ALPHA_RIGGED] : group->mDrawMap[LLRenderPass::PASS_ALPHA];
 
+            // End each binding scope before the group's interleaved glow draws.
+            llsurface::Bindings surfaces;
             for (LLSpatialGroup::drawmap_elem_t::iterator k = draw_info.begin(); k != draw_info.end(); ++k)
             {
                 LLDrawInfo& params = **k;
@@ -1133,6 +1136,12 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 }
 
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
+
+                const bool use_device = device_alpha && !residual_draw;
+                if (device_alpha && residual_draw)
+                {
+                    surfaces.invalidate();
+                }
 
                 LLRenderPass::applyModelMatrix(params);
 
@@ -1180,7 +1189,14 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         // </Vulkanstorm>
                     }
 
-                    params.mGLTFMaterial->bind(params.mTexture);
+                    if (use_device)
+                    {
+                        surfaces.pbr(*current_shader, *params.mGLTFMaterial, params.mTexture);
+                    }
+                    else
+                    {
+                        params.mGLTFMaterial->bind(params.mTexture);
+                    }
                 }
                 else
                 {
@@ -1306,7 +1322,17 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
                 }
 
-                if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
+                if (params.mAvatar && use_device)
+                {
+                    // A following custom blend may reuse this same program.
+                    // The viewer must republish its palette on re-entry.
+                    lastAvatar = nullptr;
+                    if (!surfaces.skin(*current_shader, params.mAvatar, params.mSkinInfo))
+                    {
+                        continue;
+                    }
+                }
+                else if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
                 {
                     continue;
                 }
@@ -1341,7 +1367,6 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                     // Stochastic depth assigns a distinct coverage seed to
                     // each draw. Keep those commands individually submitted.
-                    const bool use_device = device_alpha && !residual_draw;
                     if (use_device && oit_phase != ALPHA_ST_DEPTH && plainAlpha(params))
                     {
                         k += llgeometry::drawAdjacent(k, draw_info.end(), sameAlphaBindings) - 1;

@@ -40,6 +40,7 @@
 #include "lldir.h"
 #include "llfindlocale.h"
 #include "llframetimer.h"
+#include <stdexcept>
 
 // if there is a better methood to get at the settings from llwindow/ let me know! -Zi
 #include "llcontrol.h"
@@ -2679,54 +2680,52 @@ std::vector<std::string> LLWindowSDL::getDynamicFallbackFontList()
 }
 
 // <FS:Zi> Make shared context work on Linux for multithreaded OpenGL
-class sharedContext
-{
-    public:
-        SDL_GLContext mContext;
-};
-
 void* LLWindowSDL::createSharedContext()
 {
-    sharedContext* sc = new sharedContext();
-    sc->mContext = SDL_GL_CreateContext(mWindow);
-    if (sc->mContext)
+    const auto display_current = [this]()
     {
-        // <Vulkanstorm> removed SDL_GL_SetSwapInterval(0) here: the new context was current on the window, so it switched the window's vsync off
-        SDL_GL_MakeCurrent(mWindow, mContext);
+        return mContext && SDL_GL_GetCurrentContext() == mContext && SDL_GL_GetCurrentWindow() == mWindow;
+    };
+    if (!display_current())
+        LL_ERRS("Window") << "Missing display context before shared SDL context creation" << LL_ENDL;
 
-        LLCoordScreen size;
-        if (getSize(&size))
-        {
-            // tickle window size to fix font going blocky on login screen since SDL 2.24.0
-            size.mX--;
-            setSize(size);
-            size.mX++;
-            setSize(size);
-        }
-
-        LL_DEBUGS() << "Creating shared OpenGL context successful!" << LL_ENDL;
-
-        return (void*)sc;
+    // SDL makes a newly created context current on this thread. Restore
+    // the display before publishing the worker handle or falling back.
+    SDL_GLContext shared = SDL_GL_CreateContext(mWindow);
+    if (!shared || shared == mContext || SDL_GL_MakeCurrent(mWindow, mContext) != 0 || !display_current())
+    {
+        if (shared && shared != mContext) SDL_GL_DeleteContext(shared);
+        if (!display_current() && (SDL_GL_MakeCurrent(mWindow, mContext) != 0 || !display_current()))
+            LL_ERRS("Window") << "Could not restore the display context after shared SDL creation" << LL_ENDL;
+        LL_WARNS("Window") << "Could not prepare shared SDL context" << LL_ENDL;
+        return nullptr;
     }
 
-    LL_WARNS() << "Creating shared OpenGL context failed!" << LL_ENDL;
-
-    return nullptr;
+    LLCoordScreen size;
+    if (getSize(&size))
+    {
+        // tickle window size to fix font going blocky on login screen since SDL 2.24.0
+        size.mX--;
+        setSize(size);
+        size.mX++;
+        setSize(size);
+    }
+    return shared;
 }
 
 void LLWindowSDL::makeContextCurrent(void* context)
 {
-    LL_PROFILER_GPU_CONTEXT;
-    SDL_GL_MakeCurrent(mWindow, ((sharedContext*)context)->mContext);
+    if (!context || context == mContext || SDL_GL_MakeCurrent(mWindow, context) != 0 ||
+        SDL_GL_GetCurrentContext() != context || SDL_GL_GetCurrentWindow() != mWindow)
+        throw std::runtime_error("could not activate the shared SDL context");
 }
 
 void LLWindowSDL::destroySharedContext(void* context)
 {
-    sharedContext* sc = (sharedContext*)context;
-
-    SDL_GL_DeleteContext(sc->mContext);
-
-    delete sc;
+    if (!context || context == mContext) return;
+    if (SDL_GL_GetCurrentContext() == context && SDL_GL_MakeCurrent(nullptr, nullptr) != 0)
+        LL_WARNS("Window") << "Failed to detach shared SDL context" << LL_ENDL;
+    SDL_GL_DeleteContext(context);
 }
 
 void LLWindowSDL::toggleVSync(bool enable_vsync)

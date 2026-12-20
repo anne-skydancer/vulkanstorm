@@ -38,6 +38,7 @@
 #include "llgl.h"
 #include "lldrawable.h"
 #include "llrendertarget.h"
+#include "llframetargets.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
@@ -777,15 +778,12 @@ public:
     static bool             sDoFEnabled;// <FS:Beq/> FIRE-32023 focus point render 
     static LLTrace::EventStatHandle<S64> sStatBatchSize;
 
-    class RenderTargetPack
+    class RenderTargetPack : public llframe::Targets
     {
     public:
         U32                     width = 0;
         U32                     height = 0;
 
-        //screen texture
-        LLRenderTarget          screen;
-        LLRenderTarget          deferredScreen;
         LLRenderTarget          deferredLight;
 
         //sun shadow map

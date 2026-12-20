@@ -6616,10 +6616,7 @@ void LLVolumeGeometryManager::rebuildMesh(LLSpatialGroup* group)
 
             group->mBuilt = 1.f;
 
-            static std::vector<LLVertexBuffer*> locked_buffer;
-            locked_buffer.resize(0);
-
-            U32 buffer_count = 0;
+            LLFace::BindShapeNormals bind_normals;
 
             for (LLSpatialGroup::element_iter drawable_iter = group->getDataBegin(); drawable_iter != group->getDataEnd(); ++drawable_iter)
             {
@@ -6656,6 +6653,7 @@ void LLVolumeGeometryManager::rebuildMesh(LLSpatialGroup* group)
                                     vobj->getRelativeXform(),         // mat_vert_in
                                     vobj->getRelativeXformInvTrans(), // mat_norm_in
                                     face->getGeomIndex(),             // index_offset
+                                    bind_normals,
                                     false,                            // force_rebuild
                                     true))                            // no_debug_assert
                                 {   // Something's gone wrong with the vertex buffer accounting,
@@ -6792,6 +6790,14 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
+    // Most of the sixteen material and rig buckets are empty. Retire a
+    // previous publication for this layout without constructing a new map.
+    if (!face_count)
+    {
+        group->mBufferMap.erase(mask);
+        return 0;
+    }
+
     U32 geometryBytes = 0;
 
     // <Vulkanstorm> the blended faces (the distance-sorted list, static and rigged) of a non-HUD object
@@ -6839,13 +6845,9 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
     LLFace** face_iter = faces;
     LLFace** end_faces = faces+face_count;
 
-    LLSpatialGroup::buffer_map_t buffer_map;
-
-    LLViewerTexture* last_tex = NULL;
-
-    S32 texture_index_channels = LLGLSLShader::sIndexedTextureChannels;
-
-    bool flexi = false;
+    LLSpatialGroup::buffer_texture_map_t publication;
+    LLFace::BindShapeNormals bind_normals;
+    const S32 texture_index_channels = LLGLSLShader::sIndexedTextureChannels;
 
     while (face_iter != end_faces)
     {
@@ -6853,25 +6855,12 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
         LLFace* facep = *face_iter;
         LLViewerTexture* tex = facep->getTexture();
         const LLTextureEntry* te = facep->getTextureEntry();
-        LLMaterialPtr mat = te->getMaterialParams();
-        LLMaterialID matId = te->getMaterialID();
-
-        // if (distance_sort)
-        // {
-        //  tex = NULL;
-        // }
-
-        if (last_tex != tex)
-        {
-            last_tex = tex;
-        }
+        const LLMaterialID matId = te->getMaterialID();
 
         bool bake_sunlight = LLPipeline::sBakeSunlight && facep->getDrawable()->isStatic();
 
         U32 index_count = facep->getIndicesCount();
         U32 geom_count = facep->getGeomCount();
-
-        flexi = flexi || facep->getViewerObject()->getVolume()->isUnique();
 
         //sum up vertices needed for this render batch
         LLFace** i = face_iter;
@@ -6955,9 +6944,6 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                         }
 
                         ++i;
-
-                        flexi = flexi || facep->getViewerObject()->getVolume()->isUnique();
-
                         index_count += facep->getIndicesCount();
                         geom_count += facep->getGeomCount();
 
@@ -6968,8 +6954,6 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                 {
                     facep->setTextureIndex(0);
                 }
-
-                tex = texture_list[0];
             }
             else
             {
@@ -6997,8 +6981,6 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                     ++i;
                     index_count += facep->getIndicesCount();
                     geom_count += facep->getGeomCount();
-
-                    flexi = flexi || facep->getViewerObject()->getVolume()->isUnique();
                 }
             }
         }
@@ -7021,7 +7003,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
         if (buffer)
         {
             geometryBytes += buffer->getSize() + buffer->getIndicesSize();
-            buffer_map[mask][*face_iter].push_back(buffer);
+            publication[*face_iter].push_back(buffer);
         }
 
         //add face geometry
@@ -7068,7 +7050,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                     U32 te_idx = facep->getTEOffset();
 
                     if (!facep->getGeometryVolume(*volume, te_idx,
-                        vobj->getRelativeXform(), vobj->getRelativeXformInvTrans(), index_offset,true))
+                        vobj->getRelativeXform(), vobj->getRelativeXformInvTrans(), index_offset, bind_normals, true))
                     {
                         LL_WARNS() << "Failed to get geometry for face!" << LL_ENDL;
                     }
@@ -7433,11 +7415,9 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
         }
     }
 
-    group->mBufferMap[mask].clear();
-    for (LLSpatialGroup::buffer_texture_map_t::iterator i = buffer_map[mask].begin(); i != buffer_map[mask].end(); ++i)
-    {
-        group->mBufferMap[mask][i->first] = i->second;
-    }
+    // Retain the old buffers throughout construction. Transfer the complete
+    // bucket in one operation without copying each list and taking new refs.
+    group->mBufferMap[mask].swap(publication);
 
     return geometryBytes;
 }

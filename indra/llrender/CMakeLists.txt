@@ -48,6 +48,9 @@ set(llrender_HEADER_FILES
     llfontfreetypesvg.h
     llfontbitmapcache.h
     llfontregistry.h
+    llframegl.h
+    llframeplan.h
+    llframetargets.h
     llgeometryarena.h
     llgeometrydevice.h
     llgeometrygl.h

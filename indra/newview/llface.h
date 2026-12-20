@@ -35,6 +35,7 @@
 #include "v3math.h"
 #include "v4math.h"
 #include "m4math.h"
+#include "llmatrix4a.h"
 #include "v4coloru.h"
 #include "llquaternion.h"
 #include "xform.h"
@@ -158,11 +159,25 @@ public:
     //for volumes
     void updateRebuildFlags();
     bool canRenderAsMask(); // logic helper
+    // Owned by a single rebuild pass. No references to the skin or wearer
+    // survive a call, even when Local Mesh replaces the bind shape in place.
+    class BindShapeNormals
+    {
+    public:
+        const LLMatrix4a& resolve(const LLMatrix4a& shape);
+
+    private:
+        LLMatrix4a mShape;
+        LLMatrix4a mNormal;
+        bool mReady = false;
+    };
+
     bool getGeometryVolume(const LLVolume& volume,
                             S32 face_index,
                             const LLMatrix4& mat_vert,
                             const LLMatrix3& mat_normal,
                             U16 index_offset,
+                            BindShapeNormals& bind_normals,
                             bool force_rebuild = false,
                             bool no_debug_assert = false,
                             bool rebuild_for_gltf = false);
