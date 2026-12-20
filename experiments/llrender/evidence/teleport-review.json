@@ -1,0 +1,56 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "revision": "92069b8d51010b6441818f9390fb641ab8267590",
+  "inputs_sha256": {
+    "teleport/teleport_core.cpp": "ad5359989c5197b2f9ba4a617846a6c894bdd4136e9553e5cc0a86adbc2d6eb9",
+    "teleport/teleport_core.h": "46f3c35a7df4cdb3ad1191bf2bb9930f36891b90ad8ee3c930a02dfb3f289b91",
+    "teleport/teleport_types.h": "b6d17351e84b44d701e8949bc708ec5d16b1009866ff0dee997c654e450ff20a",
+    "teleport/teleport_coords.h": "ec6e893e04e2d01483f99cb296fde65ec8f06432e991a47d5e792948b5abd43b",
+    "teleport/teleport_retire.h": "ae066e8b4a1f8932263dcd3a4e6f45f58a3e4bc48ffd6905914246e876571044",
+    "teleport/teleport_handoff.h": "d6d4b26345b83e266cde3a19c0aa7bbba91a00ac7327678cf2c6aaaea426a53e",
+    "tests/llteleportcore_test.cpp": "9f1aed9ff98ccd21212c095c50ccdbab32f52d56c39564c8ee88c5161272d994",
+    "teleport/llteleportcontroller.cpp": "a35391084970ee064fe8515b8545dd409223d922d5c4e109e15c4311b77938bd",
+    "teleport/llteleportcontroller.h": "10e898c69546c810dccbd3ad93c4d88fc2d73a2168c6184e9013ba930113e933",
+    "llagent.cpp": "ccf75821de9abe97bbf5076fdea0b8ce60d0a17b767bf5fdd2beccdb89f9fff4",
+    "llattachmentsmgr.cpp": "ef4d354d85c64ff8ba3979f41eedfbe3ebb13013da1ccee730ce214587a27b76",
+    "llattachmentsmgr.h": "e5c3784d14ff4bc14f96b966ed5ab01f169f58375057fa6f17b988f69f8c1ba8",
+    "lloutfitcheck.h": "0711d09a6e27a6549786273bcc7c91a58c3982d57b0199fb987bbeeac1be26c2"
+  },
+  "fixtures_sha256": {
+    "gate.cpp": "d2d09a98618aa17dcd9faebd01a2bbe77e30dfaf739586e7734a055ca5ba5f28",
+    "events.cpp": "0e7572bd1bcaae8d5d6e08e1ae8b502b3a44c0bd7c778c76545d1ee51a0de4cb",
+    "run.py": "0257f34391db31b4d1481004558e85328acd01a605abcec1477acb325a4e97a9"
+  },
+  "compiler": "g++ (MinGW-W64 x86_64-ucrt-posix-seh, built by Brecht Sanders, r8) 13.2.0",
+  "flags": [
+    "-std=c++20",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-I."
+  ],
+  "outputs": {
+    "stock": [
+      "llteleportcore_test: all checks passed"
+    ],
+    "events": [
+      "A disabled then B disabled, duplicate_finish=false force_disconnect=true rollback_to_live_source=false",
+      "A disabled then B disabled, duplicate_finish=true force_disconnect=false rollback_to_live_source=true",
+      "A disabled then TeleportFailed, idle=true force_disconnect=false ordinary_retirement_deferred=true overlap_flush_deferred=false",
+      "A disabled then moving timeout, force_disconnect=true",
+      "AMC, wrong_live_handle_ignored=true same_handle_new_host_and_instance_committed=true target_instance=3",
+      "AMC while Moving, missing_target_disconnect=true",
+      "After valid AMC, duplicate_amc_becomes_crossing=true",
+      "After valid AMC, repeated_finish_accepted=true returned_to_moving=true"
+    ],
+    "gate": [
+      "ready held=true manager_holding=true override_pending=false dispatched=0 tick=true tick_terminal=false counterfactual_manager_recheck_dispatches=1",
+      "user_override held=true manager_holding=true override_pending=true dispatched=0 tick=true tick_terminal=false counterfactual_manager_recheck_dispatches=1",
+      "forced_timeout held=true manager_holding=true override_pending=true dispatched=0 tick=true tick_terminal=false counterfactual_manager_recheck_dispatches=1",
+      "cancel held=false manager_holding=false override_pending=false dispatched=0 tick=false tick_terminal=false",
+      "maturity_only held=false manager_holding=false override_pending=false dispatched=1 tick=false tick_terminal=false"
+    ]
+  },
+  "known_failures_reproduced": true
+}
