@@ -1,0 +1,273 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "prior": "765c106648a5373d0c74af71f8ef767a28bd9d19",
+  "gl": "4.6.0 NVIDIA 621.47 NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "dimensions": [
+    1920,
+    1080
+  ],
+  "all_sky": true,
+  "warmup": 5,
+  "frames": 9,
+  "checks": [
+    "the default sky (Detail D 1) is one band of cumulus",
+    "the default sky (Detail D 1) is one band of cumulus"
+  ],
+  "check_sha256": "5a59a9c630e4fcebd2aa742886e221505ee481364f4192c13258fc03389d4fd0",
+  "cloud_noise_sha256": "ca508a14700600161f9aa720ca4a4f6cec76c1645330dbab9bfe83945654843c",
+  "validation": "One failed preset assertion per run, prior followed by candidate. All 18 trace outputs byte-identical across runs, digests over last GL_RGBA GL_FLOAT readback. Timings are trace, reconstruction, composite separate GL_TIME_ELAPSED medians. No world scene.",
+  "results": [
+    {
+      "scene": "fair Cu horizon",
+      "trace_sha256": "a160a34655ff8e01b6b0ff6bc7a413dfa9b9add96f95b268c3b422d3e0cd5c0d",
+      "prior_ms": [
+        0.28736,
+        0.01088,
+        0.016928
+      ],
+      "candidate_ms": [
+        0.286432,
+        0.012896,
+        0.017152
+      ]
+    },
+    {
+      "scene": "fair Cu zenith",
+      "trace_sha256": "144a7622add633ce9735464af529ab7c1bb11e9904a2825b96610f9588dc607a",
+      "prior_ms": [
+        0.27216,
+        0.010848,
+        0.016928
+      ],
+      "candidate_ms": [
+        0.271616,
+        0.012992,
+        0.017024
+      ]
+    },
+    {
+      "scene": "broken Cu horizon",
+      "trace_sha256": "659ab7ff2544a87d389acc47903242fe28d4b7f665b04ed5b6c2700e07f29d42",
+      "prior_ms": [
+        0.34432,
+        0.010944,
+        0.016928
+      ],
+      "candidate_ms": [
+        0.34448,
+        0.013088,
+        0.016896
+      ]
+    },
+    {
+      "scene": "broken Cu zenith",
+      "trace_sha256": "9f42bee6e8f1657c9316bcff1789354bd969e5185210503279c3600efbb5f09f",
+      "prior_ms": [
+        0.353888,
+        0.010848,
+        0.01696
+      ],
+      "candidate_ms": [
+        0.354112,
+        0.012928,
+        0.01696
+      ]
+    },
+    {
+      "scene": "Sc horizon",
+      "trace_sha256": "d7bad31714aacb75f5e29d4a6f76354e8dd8545e2581b87127658f2cb6154171",
+      "prior_ms": [
+        0.338656,
+        0.010848,
+        0.016864
+      ],
+      "candidate_ms": [
+        0.330624,
+        0.013056,
+        0.016928
+      ]
+    },
+    {
+      "scene": "Sc zenith",
+      "trace_sha256": "fcec082cf1306e910a8b24f397a9219e85dff6834b2bf958501d7bf763200091",
+      "prior_ms": [
+        0.404704,
+        0.01088,
+        0.016928
+      ],
+      "candidate_ms": [
+        0.405536,
+        0.012992,
+        0.016992
+      ]
+    },
+    {
+      "scene": "overcast St horizon",
+      "trace_sha256": "7c603e7e1c30318be424480a467510bb3308ca95bc73d6c96d114d674746a6cc",
+      "prior_ms": [
+        0.278464,
+        0.01088,
+        0.016896
+      ],
+      "candidate_ms": [
+        0.270368,
+        0.012896,
+        0.01696
+      ]
+    },
+    {
+      "scene": "overcast St zenith",
+      "trace_sha256": "13ca96d83f6b14346e7341798748a9c22352c79c3fd033f1b66c3f9738eefbf4",
+      "prior_ms": [
+        0.335808,
+        0.010752,
+        0.016896
+      ],
+      "candidate_ms": [
+        0.3384,
+        0.012896,
+        0.01696
+      ]
+    },
+    {
+      "scene": "Cu con horizon",
+      "trace_sha256": "2e1b6195642d2d3e9a86c29baf01a09abc58cd1d7cd84e8572107c0166046ea9",
+      "prior_ms": [
+        0.289856,
+        0.010848,
+        0.016992
+      ],
+      "candidate_ms": [
+        0.290496,
+        0.012864,
+        0.01696
+      ]
+    },
+    {
+      "scene": "Cu con zenith",
+      "trace_sha256": "c60c26804996820570cd3bb4e8d28e96b65950ba6d2f08343f4f5788c59dfa58",
+      "prior_ms": [
+        0.313856,
+        0.01088,
+        0.01696
+      ],
+      "candidate_ms": [
+        0.308608,
+        0.012864,
+        0.017024
+      ]
+    },
+    {
+      "scene": "Cb horizon",
+      "trace_sha256": "f552a652cf14cbb94637a4d0a53385a86a37acdbbf6408a83f69eb61a7b2459e",
+      "prior_ms": [
+        0.35408,
+        0.010912,
+        0.01712
+      ],
+      "candidate_ms": [
+        0.356064,
+        0.013024,
+        0.016992
+      ]
+    },
+    {
+      "scene": "Cb zenith",
+      "trace_sha256": "2db58e95f4a2bf2c2de8e1a2de596fd7ce368ee403d6235fa89d9999ccdba95f",
+      "prior_ms": [
+        0.411136,
+        0.010848,
+        0.01728
+      ],
+      "candidate_ms": [
+        0.406496,
+        0.012992,
+        0.017152
+      ]
+    },
+    {
+      "scene": "rising Ac horizon",
+      "trace_sha256": "ffff3ed4901ebfa527238f7764c66d6670715bad3d5b57cdd7a4c8a5487d382d",
+      "prior_ms": [
+        0.317056,
+        0.010816,
+        0.01696
+      ],
+      "candidate_ms": [
+        0.311008,
+        0.012928,
+        0.017024
+      ]
+    },
+    {
+      "scene": "rising Ac zenith",
+      "trace_sha256": "1f4d845b74d41a9345c54a7f963a32f84e3796987afbc339e6948bcff09ab6d6",
+      "prior_ms": [
+        0.353792,
+        0.010784,
+        0.016896
+      ],
+      "candidate_ms": [
+        0.355168,
+        0.012832,
+        0.016992
+      ]
+    },
+    {
+      "scene": "Ac layer horizon",
+      "trace_sha256": "f1df63a83267cf4236bf38858d33a5c95b2f87a9a38497ac48d39f846dd7b20b",
+      "prior_ms": [
+        0.291936,
+        0.010816,
+        0.017024
+      ],
+      "candidate_ms": [
+        0.294048,
+        0.013056,
+        0.016992
+      ]
+    },
+    {
+      "scene": "Ac layer zenith",
+      "trace_sha256": "3053ab4b22d489c25a71fe1196d7b847c3528dad02c06b39e999d687be7bc2b9",
+      "prior_ms": [
+        0.273376,
+        0.010848,
+        0.017024
+      ],
+      "candidate_ms": [
+        0.274688,
+        0.01296,
+        0.017088
+      ]
+    },
+    {
+      "scene": "Cu+Ac+Ci horizon",
+      "trace_sha256": "f699fb284bdbf8ff0d753a3c7900abe199f0d64cca63098f73c94983bb23c4a7",
+      "prior_ms": [
+        0.33472,
+        0.010848,
+        0.016896
+      ],
+      "candidate_ms": [
+        0.334272,
+        0.013024,
+        0.016864
+      ]
+    },
+    {
+      "scene": "Cu+Ac+Ci zenith",
+      "trace_sha256": "28417a6ff543ea74ae2fd73ff643fc0e9647d7554a5a92d4699608e7cdafb166",
+      "prior_ms": [
+        0.407392,
+        0.010976,
+        0.01696
+      ],
+      "candidate_ms": [
+        0.407232,
+        0.012896,
+        0.016896
+      ]
+    }
+  ]
+}

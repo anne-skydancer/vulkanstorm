@@ -1,0 +1,91 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "driver": "4.6.0 NVIDIA 621.47",
+  "prior": "765c106648a5373d0c74af71f8ef767a28bd9d19",
+  "scope": "Constant march stub L=0.25, T=0.125 at 2 km. GL_LEQUAL and ONE,SRC_ALPHA over unit sky. Errors relative to 0.375 before tone mapping and AA. No stochastic transparency or world scene.",
+  "movement": "64x32, 16 frames holding x=49 then x=48..17 one pixel per frame, 0.0625 m camera step, 32 frames parked. Independent cold/static x=24. Sloped cases count 32 moving frames at all four checker phases, edge x+floor(y/2)-8.",
+  "history": "Half-texel shift in both axes. All 16 combinations of missing history taps with varying valid neighbours. Threshold 1/2048 in RGBA16F.",
+  "mask_coverage": "27 masks across four starting phases per size, including full sky, no sky, slits, pinholes, corners and moving diagonal combs.",
+  "reference": {
+    "mask_frames": 108,
+    "mask_pixels": 8387,
+    "mask_peak": 0.625,
+    "rays_per_full_sky_frame": 128,
+    "cold_max": 0.15625,
+    "static_96_max": 0.0,
+    "stopped_32_max": 0.058349609375,
+    "moving_peak": 0.5859375,
+    "moving_pixels": 3456,
+    "moving_frames": 32,
+    "moving_rays": 2112,
+    "sloped_pixels": 15763,
+    "sloped_peak": 0.625,
+    "sloped_rays": 8816,
+    "history": {
+      "patterns": 16,
+      "failed": 15,
+      "worst": 0.875,
+      "all_missing": 0.875
+    },
+    "shaders": {
+      "cloudsVolTraceF.glsl": "b33ed4a478022ec7d36f320d0f331f14ea4d1ca9fdece3f90a4a899f9ea40ec0",
+      "cloudsVolReconF.glsl": "34650e18243ad9ee8ed97dc48040da6a7f477f73d902710914f90260a13d2957",
+      "cloudsVolCompositeF.glsl": "5740ec787b077b47c1eda414210f7fce4e18fb2fd92ed9243ffc4ee3753ddb59"
+    }
+  },
+  "candidate": {
+    "mask_frames": 108,
+    "mask_pixels": 0,
+    "mask_peak": 0.0,
+    "rays_per_full_sky_frame": 128,
+    "cold_max": 0.0,
+    "static_96_max": 0.0,
+    "stopped_32_max": 0.0,
+    "moving_peak": 0.0,
+    "moving_pixels": 0,
+    "moving_frames": 0,
+    "moving_rays": 2176,
+    "sloped_pixels": 0,
+    "sloped_peak": 0.0,
+    "sloped_rays": 9184,
+    "history": {
+      "patterns": 16,
+      "failed": 0,
+      "worst": 0.00048828125,
+      "all_missing": 0.0
+    },
+    "shaders": {
+      "cloudsVolTraceF.glsl": "dace0e8ba647182c11210e21688682d83e3d7712706326fdd007005762c7cbf9",
+      "cloudsVolReconF.glsl": "51ba1d5cd54742b8babf7b241fa91e5e759fb82f3ad2e74676d021eaec8fd0ba",
+      "cloudsVolCompositeF.glsl": "5740ec787b077b47c1eda414210f7fce4e18fb2fd92ed9243ffc4ee3753ddb59"
+    }
+  },
+  "candidate_sizes": [
+    "64x32",
+    "64x33",
+    "64x34",
+    "64x35",
+    "65x32",
+    "65x33",
+    "65x34",
+    "65x35",
+    "66x32",
+    "66x33",
+    "66x34",
+    "66x35",
+    "67x32",
+    "67x33",
+    "67x34",
+    "67x35",
+    "1x1",
+    "2x3",
+    "3x5",
+    "1x7",
+    "5x1",
+    "47x21",
+    "83x91"
+  ],
+  "candidate_mask_frames": 2484,
+  "candidate_mask_errors": 0
+}
