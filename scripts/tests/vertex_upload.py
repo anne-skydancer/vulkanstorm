@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compile the checkout's vertex uploads and draw binding against a hidden WGL context."""
+"""Exercise viewer geometry uploads, device admission and submission on a private WGL context."""
 import os
 from pathlib import Path
 import shutil
@@ -16,6 +16,11 @@ def extract(work):
     base = REPO/'indra/llrender'
     header = (base/'llvertexbuffer.h').read_text(encoding='utf-8-sig')
     source = (base/'llvertexbuffer.cpp').read_text(encoding='utf-8-sig')
+
+    # Use the complete production implementation below its viewer includes.
+    # vertex_owner.h supplies the viewer globals and real WGL dispatch.
+    owner = (base/'llgeometrydevice.cpp').read_text(encoding='utf-8-sig')
+    (work/'device.inc').write_text(owner[owner.index('namespace llgeometry\n{'):], encoding='utf-8')
 
     def write(name, text, sections):
         body = text[:text.index('*/')+2]+'\n'

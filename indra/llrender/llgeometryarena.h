@@ -125,8 +125,8 @@ class GeometryArena final
     }
 
 public:
-    explicit GeometryArena(Storage& owner, Serial limit)
-        : storage(owner), budget(limit) {}
+    explicit GeometryArena(Storage& backingStorage, Serial limit)
+        : storage(backingStorage), budget(limit) {}
     GeometryArena(const GeometryArena&)=delete;
     GeometryArena& operator=(const GeometryArena&)=delete;
 

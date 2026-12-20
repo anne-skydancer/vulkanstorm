@@ -24,6 +24,9 @@ namespace render::gl46
 class Context
 {
 public:
+    PFNGLGETFRAMEBUFFERATTACHMENTPARAMETERIVPROC GetFramebufferAttachmentParameteriv = nullptr;
+    PFNGLGETGRAPHICSRESETSTATUSPROC GetGraphicsResetStatus = nullptr;
+    PFNGLNAMEDFRAMEBUFFERDRAWBUFFERSPROC NamedFramebufferDrawBuffers = nullptr;
     PFNGLCLIENTWAITSYNCPROC ClientWaitSync = nullptr;
     PFNGLDELETESYNCPROC DeleteSync = nullptr;
     PFNGLFENCESYNCPROC FenceSync = nullptr;
@@ -202,6 +205,9 @@ private:
         LOAD(DrawElementsBaseVertex);
         LOAD(MultiDrawElementsIndirect);
         LOAD(PrimitiveRestartIndex);
+        LOAD(GetFramebufferAttachmentParameteriv);
+        LOAD(GetGraphicsResetStatus);
+        LOAD(NamedFramebufferDrawBuffers);
 #undef LOAD
         if (diagnostics)
         {
@@ -326,6 +332,8 @@ using VB = LLVertexBuffer;
 struct LLGLSLShader
 {
     U32 mAttributeMask = VB::MAP_VERTEX;
+    GLuint mProgramObject{};
+    inline static GLuint sCurBoundShader{};
     inline static LLGLSLShader* sCurBoundShaderPtr{};
 };
 static struct { float mGLVersion = 4.6f; bool mIsApple = false; } gGLManager;
@@ -396,6 +404,7 @@ static U32 vaoReads{};
 #define glEnableVertexAttribArray api->EnableVertexAttribArray
 #include "viewer.inc"
 #include "vertex_device.h"
+#include "vertex_owner.h"
 
 // Two independent checks. Read every GPU byte and require exactly one
 // upload per dirty byte, in maximal chunks of at most 64 KiB.
@@ -667,6 +676,7 @@ void main() { result=signal; result.b+=float(gl_PrimitiveID)/255.0; }
     right.zeroFill();
     verify();
     device_test::run(shader);
+    owner_test::run(shader,program,fbo,target);
     api->BindFramebuffer(GL_FRAMEBUFFER,0);
     api->DeleteFramebuffers(1,&fbo);
     glDeleteTextures(1,&target);
