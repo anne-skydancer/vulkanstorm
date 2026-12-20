@@ -27,6 +27,7 @@ PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
 TEXTURE_SHADERS = tuple(Path('app_settings/shaders/class1/deferred')/(name+'.glsl') for name in (
     'alphaStochasticCurrentF', 'alphaStochasticResolveF', 'cloudsVolTraceF', 'cloudsVolReconF'))
+TEXTURE_STAGES = ('M5Texture', 'M5Transparent')
 
 
 def require(ok, message):
@@ -147,7 +148,7 @@ def texture_runtime(pin, pristine=None):
 
 
 def check_stage():
-    if STAGE.parent.name == 'M5Texture':
+    if STAGE.parent.name in TEXTURE_STAGES:
         texture_paths()
         pin = verify_resident()
         stage = json.loads((REPORTS/'stage.json').read_bytes())
@@ -174,7 +175,7 @@ def check_stage():
 
 
 def stage():
-    if STAGE.parent.name == 'M5Texture':
+    if STAGE.parent.name in TEXTURE_STAGES:
         texture_paths()
     pin = verify_resident()
     for name in ('slplugin.exe', 'llplugin/dullahan_host.exe', 'llplugin/libcef.dll',
@@ -190,7 +191,7 @@ def stage():
     verify_resident()
     verify_shaders(STAGE, pin)
     require(baseline == inventory(STAGE) == inventory(SOURCE), 'stage copy did not match resident runtime')
-    runtime = texture_runtime(pin, baseline) if STAGE.parent.name == 'M5Texture' else baseline
+    runtime = texture_runtime(pin, baseline) if STAGE.parent.name in TEXTURE_STAGES else baseline
     save(REPORTS/'stage.json', dict(resident_sha256=pin['binary_sha256'], runtime=runtime,
                                     shaders=pin['staged_shader_files']))
     print('Staged', runtime, flush=True)

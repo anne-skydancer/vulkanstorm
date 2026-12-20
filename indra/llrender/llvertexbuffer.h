@@ -264,6 +264,10 @@ public:
     bool hasDataType(AttributeType type) const { return ((1 << type) & getTypeMask()); }
     U32 getSize() const                     { return mSize; }
     U32 getIndicesSize() const              { return mIndicesSize; }
+    // Non-owning description for an immediate indexed draw after setBuffer().
+    // Allocation size alone does not determine the current element format.
+    struct ElementSource { U32 vertices, indices, type, stride; };
+    ElementSource elementSource() const { return {mGLBuffer, mGLIndices, mIndicesType, mIndicesStride}; }
     U8* getMappedData() const               { return mMappedData; }
     U8* getMappedIndices() const            { return mMappedIndexData; }
     U32 getOffset(AttributeType type) const { return mOffsets[type]; }

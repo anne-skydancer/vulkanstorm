@@ -258,7 +258,6 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
     if (use_stochastic)
     {
         // the GLTF scene's blended assets are drawn inside the passes (forwardRender)
-        if (render_extract::m5::active()) render_extract::m5_alpha::begin();
         stochastic_drawn = renderStochastic();
         if (stochastic_drawn)
         {
@@ -593,6 +592,8 @@ bool LLDrawPoolAlpha::renderStochastic()
     {
         return false;
     }
+    // beginAlphaStochastic advances the temporal seed used by all three passes.
+    if (render_extract::m5::active()) render_extract::m5_alpha::begin();
     mStochasticMasks = gPipeline.getAlphaStochasticMasks();
     mStochasticGlow = false;
     {
@@ -1322,11 +1323,16 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     // Measure the actual colour pass. Exclude stochastic
                     // depth, transmittance, DoF and glow-only redraws.
                     const bool measure = !depth_only && !alpha_only_pass && render_extract::wholeOwned(params);
-                    render_extract::wholeDraw(measure, [&] {
-                        params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
-                    });
-                    if ((stochastic_pass || oit_phase == ALPHA_OIT_RESIDUAL) && render_extract::m5::active())
-                        render_extract::m5_alpha::draw(oit_phase, rigged, is_particle_or_hud_particle, params, bindings);
+                    const bool issued = (stochastic_pass || oit_phase == ALPHA_OIT_RESIDUAL) &&
+                        render_extract::m5::active() &&
+                        render_extract::m5_alpha::submit(oit_phase, rigged, is_particle_or_hud_particle,
+                            params, bindings, measure && render_extract::wholeActive());
+                    if (!issued)
+                    {
+                        render_extract::wholeDraw(measure, [&] {
+                            params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+                        });
+                    }
                     stop_glerror();
 
                     if (reset_minimum_alpha)

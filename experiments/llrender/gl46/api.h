@@ -35,6 +35,7 @@ namespace render::gl46
  X(ATTACHSHADER, AttachShader) X(LINKPROGRAM, LinkProgram) X(GETPROGRAMIV, GetProgramiv) \
  X(GETPROGRAMINFOLOG, GetProgramInfoLog) X(USEPROGRAM, UseProgram) X(DELETESHADER, DeleteShader) \
  X(DELETEPROGRAM, DeleteProgram) X(MEMORYBARRIER, MemoryBarrier) X(DISPATCHCOMPUTE, DispatchCompute) \
+ X(DRAWELEMENTSBASEVERTEX, DrawElementsBaseVertex) \
  X(DRAWELEMENTSINDIRECT, DrawElementsIndirect) X(MULTIDRAWELEMENTSINDIRECT, MultiDrawElementsIndirect) \
  X(GENQUERIES, GenQueries) \
  X(QUERYCOUNTER, QueryCounter) X(GETQUERYOBJECTUI64V, GetQueryObjectui64v) X(DELETEQUERIES, DeleteQueries) \

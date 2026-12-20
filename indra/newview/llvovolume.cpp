@@ -6036,6 +6036,12 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         draw_info->validate();
     }
 
+    // Only after the merge decision. The tentative previous draw can
+    // have a slot filled even when this face ends up in a new draw.
+    // LLFace stores 0 in position.w when texture batching is disabled.
+    const U32 unit = index == FACE_DO_NOT_BATCH_TEXTURES ? 0u : U32(index);
+    info->mFaceTextureUnits |= unit < 32 ? (1u << unit) : ~0u;
+
     llassert(info->mGLTFMaterial == nullptr || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR || info->mGLTFMaterial != nullptr);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED || info->mGLTFMaterial != nullptr);

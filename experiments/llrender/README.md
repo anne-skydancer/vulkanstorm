@@ -2,7 +2,11 @@
 
 # Vulkanstorm renderer redesign
 
-Run **`build-vc180-m1/newview/M5Texture/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [live texture handoff](53-texture-handoff.md), [cloud reconstruction](54-cloud-edges.md) and [transparent depth fix](55-transparent-edges.md). The [initial investigation](51-stochastic-quality.md) separates both edge failures from the residual grain inside glass.
+Run **`build-vc180-m1/newview/M5Transparent/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [ordered transparent geometry handoff](56-transparent-geometry.md). The [surface motion investigation](57-surface-motion.md) runs separately and changes no viewer shaders.
+
+The [alpha and shadow redesign options](58-alpha-shadow-options.md) compare memory requirements and define when either process warrants full replacement.
+
+The M5Texture control retains the [live texture handoff](53-texture-handoff.md), [cloud reconstruction](54-cloud-edges.md) and [transparent depth fix](55-transparent-edges.md). The [initial investigation](51-stochastic-quality.md) separates both edge failures from the residual grain inside glass.
 
 The M5Fit control retains the [oversized worn mesh repair](52-wearer-fit.md) and [first live solid sun draws](50-sun-live.md). The [M5SunParity comparison](49-sun-parity.md) passed in world across all four cascades. M5SunLive transfers complete, validated rigid solid draws while the existing passes retain all remaining geometry. See also the [measured removal stalls](48-teleport-lifecycle.md#m5sun-dispatch-timing).
 

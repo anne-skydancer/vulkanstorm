@@ -2,11 +2,13 @@
 #include "../llviewerprecompiledheaders.h"
 #include "m5_alpha.h"
 #include "m5_display.h"
+#include "../../../experiments/llrender/core/alpha_submission.h"
 #include "../../../experiments/llrender/adapters/input_diagnostics.h"
 #include "../lldrawpoolalpha.h"
 #include "../llspatialpartition.h"
 #include "../pipeline.h"
 #include "llglslshader.h"
+#include "llvertexbuffer.h"
 #include "llimagegl.h"
 #include "llmaterial.h"
 #include "llshadermgr.h"
@@ -79,6 +81,37 @@ struct TextureAudit
     }
 };
 
+namespace submission = render::alpha_submission;
+
+struct GeometryAudit
+{
+    Id attempts[3]{}, issued[3]{}, checks[3][2]{}, sampled[3][2]{};
+    Id different{}, replay{}, device{}, rigid{}, rigged{}, indices{}, wide{}, offset{}, residual{}, gaps{};
+    Id declined[5]{};
+
+    // Test sessions only. Check both kinds of mesh on up to 16 displays
+    // per phase. The stochastic framebuffer is bound outside LLRenderTarget.
+    bool verify(const View& view,unsigned pass,const State& state,Word program)
+    {
+        auto& last=sampled[pass][state.rigged];
+        auto& count=checks[pass][state.rigged];
+        if (count>=16 || last==view.display || (last && view.display%47)) return !different;
+        last=view.display;
+        ++count;
+        GLint vao{},position{},elements{},shader{},target{},output{};
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);
+        glGetIntegeri_v(GL_VERTEX_BINDING_BUFFER,LLVertexBuffer::TYPE_VERTEX,&position);
+        glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&elements);
+        glGetIntegerv(GL_CURRENT_PROGRAM,&shader);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&target);
+        glGetIntegerv(GL_DRAW_BUFFER0,&output);
+        const GLint expected[]={GL_COLOR_ATTACHMENT1,GL_NONE,GL_COLOR_ATTACHMENT0};
+        different+=!vao || Word(position)!=state.vertices || Word(elements)!=state.indices ||
+                   Word(shader)!=program || Word(target)!=view.target || output!=expected[pass];
+        return !different;
+    }
+};
+
 struct Session
 {
     Recorder recorder;
@@ -87,6 +120,7 @@ struct Session
     Stats last;
     diag::Textures frameMaps, totals;
     TextureAudit audit;
+    GeometryAudit geometry;
     View view;
     bool started{};
 };
@@ -138,6 +172,22 @@ void reportTextures(const char* phase)
         << " total_checks=" << a.checks[0] << " depth_checks=" << a.checks[1] << " accum_checks=" << a.checks[2]
         << " total_defaults=" << a.defaults[0] << " depth_defaults=" << a.defaults[1] << " accum_defaults=" << a.defaults[2]
         << " different=" << a.different << " samplers=" << a.samplers << LL_ENDL;
+    const auto& g=session.geometry;
+    // Include actual submissions even if a subsequent pass invalidated
+    // publication. Such a session must not qualify as a complete handoff.
+    LL_INFOS("Pipeline") << "M5 alpha geometry " << phase << " frames=" << (session.accepted+session.rejected)
+        << " rejected=" << session.rejected
+        << " total=" << g.attempts[0] << " depth=" << g.attempts[1] << " accum=" << g.attempts[2]
+        << " issued_total=" << g.issued[0] << " issued_depth=" << g.issued[1] << " issued_accum=" << g.issued[2]
+        << " rigid=" << g.rigid << " rigged=" << g.rigged << " indices=" << g.indices
+        << " wide=" << g.wide << " offset=" << g.offset << " residual=" << g.residual
+        << " gaps=" << g.gaps << " replay=" << g.replay << " device=" << g.device
+        << " state=" << g.declined[1] << " range=" << g.declined[2]
+        << " pose=" << g.declined[3] << " binding=" << g.declined[4]
+        << " total_rigid=" << g.checks[0][0] << " depth_rigid=" << g.checks[1][0]
+        << " accum_rigid=" << g.checks[2][0] << " total_rigged=" << g.checks[0][1]
+        << " depth_rigged=" << g.checks[1][1] << " accum_rigged=" << g.checks[2][1]
+        << " different=" << g.different << LL_ENDL;
 }
 
 void readSlot(Map role, const LLViewerTexture* texture)
@@ -192,7 +242,15 @@ diag::Missing material(State& s, const LLDrawInfo& d,Stage stage,const Bindings*
             const bool indexed=role==Map::base && s.family!=Family::pbr && d.mTextureList.size()>1;
             const bool inRange=!indexed || (shader && shader->mFeatures.mIndexedTextureChannels>0 &&
                 index<unsigned(shader->mFeatures.mIndexedTextureChannels));
-            if (disabled || alphaOnly) b.route=Route::unused;
+            if (indexed && !texture && Texture::gap(d.mFaceTextureUnits,index,d.mTextureList.size()))
+            {
+                // A proven gap is never sampled. Preserve the sparse unit
+                // number without borrowing a previous draw's texture.
+                slot.indexedGap=true;
+                b={index,0,Route::unused};
+                if (stage==Stage::total) ++session.geometry.gaps;
+            }
+            else if (disabled || alphaOnly) b.route=Route::unused;
             else if (inRange)
             {
                 b=bindings->result(role,index);
@@ -200,7 +258,7 @@ diag::Missing material(State& s, const LLDrawInfo& d,Stage stage,const Bindings*
             }
             session.audit.verify(b,Word(stage));
         }
-        if (stage!=Stage::total || slot.name) return;
+        if (stage!=Stage::total || slot.name || slot.indexedGap) return;
         const bool blended=s.family==Family::pbr;
         const bool unknownProgram=(pbr && !blended) || LLPipeline::sRenderingHUDs || LLPipeline::sShadowRender;
         const bool unknownNormal=blended && role==Map::normal && pbr->mNormalTexture &&
@@ -360,20 +418,25 @@ void begin() noexcept
     s.recorder.begin(s.view);
 }
 
-void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,const Bindings* bindings) noexcept
+bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
+            const Bindings* bindings, bool privateReplay) noexcept
 {
     auto& s = session;
-    if (!s.recorder.active()) return;
+    if (!s.recorder.active()) return false;
+    auto& g=s.geometry;
+    submission::Command command;
+    unsigned pass{};
     try
     {
         const auto* vb = info.mVertexBuffer.get();
-        if (!vb || !vb->getNumIndices() || vb->getIndicesSize() % vb->getNumIndices() ||
+        if (!vb || !vb->getNumIndices() ||
             info.mOffset > vb->getNumIndices() || info.mCount > vb->getNumIndices() - info.mOffset ||
             info.mEnd >= vb->getNumVerts() || rigged != info.mAvatar.notNull())
         {
             s.recorder.cancel();
-            return;
+            return false;
         }
+        const auto src=vb->elementSource();
         Draw d;
         auto& state = d.state;
         // drawRange interprets mOffset as an index, not a byte offset.
@@ -381,7 +444,7 @@ void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,con
         state.vertices = LLVertexBuffer::sGLRenderBuffer;
         state.indices = LLVertexBuffer::sGLRenderIndices;
         state.attributes = vb->getTypeMask();
-        state.indexBytes = vb->getIndicesSize() / vb->getNumIndices();
+        state.indexBytes = src.stride;
         state.rigged = rigged;
         state.particle = particle;
         if (rigged)
@@ -416,9 +479,49 @@ void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,con
         const auto stage=stageFor(phase);
         const auto worst=material(state,info,stage,bindings);
         if (stage==Stage::total) s.frameMaps.command(worst);
-        s.recorder.record(stage,d,LLGLSLShader::sCurBoundShader,s.maps);
+        const auto program=LLGLSLShader::sCurBoundShader;
+        s.recorder.record(stage,d,program,s.maps);
+        if (stage==Stage::residual) { ++g.residual; return false; }
+        pass=Word(stage);
+        ++g.attempts[pass];
+        if (privateReplay) { ++g.replay; return false; }
+        const auto* shader=LLGLSLShader::sCurBoundShaderPtr;
+        if (!s.recorder.active() || !shader || !mainView() || LLPipeline::sShadowRender ||
+            LLPipeline::sRenderingHUDs || LLPipeline::sImpostorRender ||
+            s.view.seedFrame!=gPipeline.getAlphaStochasticFrame() || s.view.target!=gPipeline.mAlphaSTFBO)
+        {
+            ++g.declined[unsigned(submission::Decline::state)];
+            return false;
+        }
+        const submission::Source source{src.vertices,src.indices,vb->getNumVerts(),vb->getNumIndices(),
+            vb->getIndicesSize(),src.type==GL_UNSIGNED_SHORT ? 2u : src.type==GL_UNSIGNED_INT ? 4u : 0u,
+            shader->mProgramObject,shader->mAttributeMask,gFrameCount};
+        const auto reason=submission::prepare(command,stage,d,source,program,s.maps);
+        if (reason!=submission::Decline::none)
+        {
+            ++g.declined[unsigned(reason)];
+            return false;
+        }
+        // Match LLVertexBuffer::drawRange's matrix and debugging contract.
+        llassert(vb->validateRange(info.mStart,info.mEnd,info.mCount,info.mOffset));
+        gGL.syncMatrices();
+        STOP_GLERROR;
+        if (s.audit.sample && (s.audit.different || s.audit.samplers || !g.verify(s.view,pass,state,program)))
+        {
+            ++g.declined[unsigned(submission::Decline::state)];
+            return false;
+        }
     }
-    catch (...) { s.recorder.cancel(); }
+    catch (...) { s.recorder.cancel(); return false; }
+    // No cancellation, exception fallback or duplicate draw after issue.
+    if (!m5::submitAlpha(s.view.display,command)) { ++g.device; return false; }
+    ++g.issued[pass];
+    ++(rigged ? g.rigged : g.rigid);
+    g.indices+=command.count;
+    g.wide+=command.indexBytes==4;
+    g.offset+=command.firstIndex!=0;
+    STOP_GLERROR;
+    return true;
 }
 
 render::alpha_stream::Stats finish(bool completed) noexcept

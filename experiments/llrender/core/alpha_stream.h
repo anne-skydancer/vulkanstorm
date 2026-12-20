@@ -29,6 +29,7 @@ struct Request
     Word name{}, width{}, height{}, format{}, address{}, filter{};
     std::int32_t discard{-1};
     bool metadata{}, mipmaps{};
+    bool indexedGap{}; // Explicit face membership excludes this empty base slot.
     bool operator==(const Request&) const = default;
 };
 
@@ -56,11 +57,26 @@ struct Texture : Request
     std::array<Binding,3> bindings{};
     bool operator==(const Texture&) const = default;
 
+    static bool gap(Word used, Word index, std::size_t slots) noexcept
+    {
+        return used && slots>1 && slots<=32 && index<slots &&
+               (slots==32 || !(used>>slots)) && !(used & (1u<<index));
+    }
+
+    bool skipped(const Binding& b) const noexcept
+    {
+        return indexedGap && role==Map::base && !name && !asset && b.unit<32 &&
+               b.route==Route::unused && !b.name;
+    }
+
     // A real layer can disappear from an alpha-only program. When sampled
     // by multiple passes its effective image must agree, even on fallback.
     bool available() const noexcept
     {
         const auto& colour=bindings[2];
+        if (indexedGap)
+            return skipped(colour) && skipped(bindings[0]) && skipped(bindings[1]) &&
+                   bindings[0].unit==colour.unit && bindings[1].unit==colour.unit;
         for (const auto& b:bindings)
         {
             if (b.route==Route::unresolved) return false;

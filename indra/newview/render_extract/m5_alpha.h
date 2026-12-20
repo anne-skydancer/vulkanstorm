@@ -25,10 +25,11 @@ public:
     Binding result(Map role,unsigned index) const;
 };
 bool collecting() noexcept;
-// Viewer thread only. Observe the actual LLDrawInfo submissions after
-// palette acceptance. Keep depth restore, DoF and glow-only redraws out.
+// Viewer thread only, after palette acceptance and setBuffer(). A true
+// result owns this draw. Otherwise the caller must run its original path.
 void begin() noexcept;
-void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info, const Bindings* bindings) noexcept;
+bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
+            const Bindings* bindings, bool privateReplay) noexcept;
 render::alpha_stream::Stats finish(bool completed) noexcept;
 
 // Borrow for synchronous consumption within the active display, until

@@ -2,6 +2,7 @@
 #pragma once
 #include "timeline.h"
 #include "upload_ring.h"
+#include "../core/alpha_submission.h"
 #include "../core/resource_plan.h"
 #include "../core/resources.h"
 #include <algorithm>
@@ -264,6 +265,18 @@ public:
         catch (...) { if (!closed) release(); }
     }
     const Counters& counters() const { owner(); return stats; }
+    // The viewer lends the current VAO, program, texture and palette state
+    // for this call only. A false result always precedes any GL submission.
+    bool submitAlpha(const alpha_submission::Command& cmd) noexcept
+    {
+        if (!cmd.count || cmd.count>0x7fffffffu || cmd.count%3 ||
+            (cmd.indexBytes!=2 && cmd.indexBytes!=4) || cmd.byteOffset()>UINTPTR_MAX ||
+            closed || faulted || std::this_thread::get_id()!=thread || !current()) return false;
+        gl.DrawElementsBaseVertex(GL_TRIANGLES,GLsizei(cmd.count),
+            cmd.indexBytes==2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+            reinterpret_cast<const void*>(std::uintptr_t(cmd.byteOffset())),0);
+        return true;
+    }
     Serial identity() const { return epoch; }
     Receipt nextReceipt() const { owner(); return {epoch,timeline.next()}; }
     Serial completed() const { owner(); return timeline.completed(); }

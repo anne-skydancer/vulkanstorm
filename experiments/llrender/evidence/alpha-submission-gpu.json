@@ -1,0 +1,230 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "driver": "4.6.0 NVIDIA 621.47",
+  "context": "4.6 core debug",
+  "size": [
+    70,
+    37
+  ],
+  "samples": 8,
+  "frames": [
+    0,
+    1,
+    7,
+    93
+  ],
+  "units_per_rank": 5.0,
+  "shaders": {
+    "deferred/fullbrightV.glsl": "1574f683ab261bedecdc9855447b59fd5fa8b2f42192bbbdc75c7314126b72ea",
+    "objects/nonindexedTextureV.glsl": "0b975424aa71133085ee482e121aca9ee67f12957d7f7ab3191c24cadd0f2083",
+    "deferred/fullbrightF.glsl": "642101c483a30e35b8997b4eaa6081fc57273c95721cc1e93ee3dcd096a3f377",
+    "environment/srgbF.glsl": "26a5325520b2954f24d012699dd58abaf32596e46baca8ce0ae5d7500a710aeb",
+    "deferred/alphaStochasticF.glsl": "f112006b272319ab0233318be5b1c320179feab47a84b8ba76e5cc266d578b34",
+    "deferred/stochasticSampleF.glsl": "f2a7a1c6ec0dae8cfef9661552e98277be1eba6ba3f30587ddf458f5747a1276",
+    "avatar/objectSkinV.glsl": "5123630512885705f745eea7ed2f76f5c1def003cb56f5a4b7f0a0f7c49eadf4",
+    "deferred/alphaStochasticExpandF.glsl": "4191e8509ec4965385517d02399afa429a3090393ee5a8be8515f023d328d2db",
+    "deferred/alphaStochasticCurrentF.glsl": "01fd8d783f0a297ce7ce60b62687346673e96a2b030f4d3f220fa21fec79fada"
+  },
+  "reference": "glDrawRangeElements(TRIANGLES, firstVertex, firstVertex+3, 6, type, firstIndex*stride)",
+  "candidate": "glDrawElementsBaseVertex(TRIANGLES, 6, type, firstIndex*stride, 0)",
+  "scope": "Single indexed TRIANGLES site, same VAO/IBO/program and fixed state. Real fullbright static, uniform and SSBO skin, total/depth/accumulation, current measurement. Neutral clipping and atmosphere. No viewer capture, temporal history, glow, batching or timing.",
+  "counts": "Bitwise unequal lanes for total RG, depth D24 and accumulation RGBA. Unequal pixels for current RGBA, auxiliary RGBA and draw mask. Negative controls deliberately alter the candidate.",
+  "indices": {
+    "16": {
+      "first_vertex": 9,
+      "first_index": 12,
+      "first_byte_offset": 24,
+      "all_calls_pairs": 16,
+      "one_call_pairs": 48,
+      "bitwise_differences": 0,
+      "baseline_sha256": {
+        "static": "f58db1e975b52002d33fe2a416908e338892c32769631a0831743efbc265da6d",
+        "uniform": "281adb3dd042df28dc1d1655fd3e7cb07c16acce540b539aa245940a86cfb38e",
+        "ssbo": "281adb3dd042df28dc1d1655fd3e7cb07c16acce540b539aa245940a86cfb38e",
+        "mixed": "d56db135de6277029a283fbedb0a3cc57876368c635468590765ef90109268a4"
+      },
+      "negative_controls": {
+        "offset": {
+          "total": 11316,
+          "depth": 7705,
+          "accum": 11610,
+          "current": 1631,
+          "aux": 1631,
+          "mask": 120
+        },
+        "base": {
+          "total": 6300,
+          "depth": 6593,
+          "accum": 8025,
+          "current": 1107,
+          "aux": 1157,
+          "mask": 538
+        },
+        "split": {
+          "total": 0,
+          "depth": 3841,
+          "accum": 3630,
+          "current": 611,
+          "aux": 695,
+          "mask": 0
+        },
+        "seed": {
+          "total": 0,
+          "depth": 8124,
+          "accum": 7601,
+          "current": 1159,
+          "aux": 1423,
+          "mask": 0
+        },
+        "rank": {
+          "total": 0,
+          "depth": 7037,
+          "accum": 7037,
+          "current": 1547,
+          "aux": 1547,
+          "mask": 0
+        },
+        "frame": {
+          "total": 0,
+          "depth": 8165,
+          "accum": 7647,
+          "current": 1310,
+          "aux": 1480,
+          "mask": 0
+        },
+        "palette": {
+          "total": 6284,
+          "depth": 7994,
+          "accum": 6471,
+          "current": 960,
+          "aux": 1574,
+          "mask": 144
+        },
+        "omit_total": {
+          "total": 12107,
+          "depth": 0,
+          "accum": 0,
+          "current": 0,
+          "aux": 1568,
+          "mask": 0
+        },
+        "omit_depth": {
+          "total": 0,
+          "depth": 9880,
+          "accum": 8716,
+          "current": 1547,
+          "aux": 1560,
+          "mask": 0
+        },
+        "omit_accum": {
+          "total": 0,
+          "depth": 0,
+          "accum": 12107,
+          "current": 1568,
+          "aux": 1567,
+          "mask": 0
+        }
+      }
+    },
+    "32": {
+      "first_vertex": 65543,
+      "first_index": 65548,
+      "first_byte_offset": 262192,
+      "all_calls_pairs": 16,
+      "one_call_pairs": 48,
+      "bitwise_differences": 0,
+      "baseline_sha256": {
+        "static": "f58db1e975b52002d33fe2a416908e338892c32769631a0831743efbc265da6d",
+        "uniform": "281adb3dd042df28dc1d1655fd3e7cb07c16acce540b539aa245940a86cfb38e",
+        "ssbo": "281adb3dd042df28dc1d1655fd3e7cb07c16acce540b539aa245940a86cfb38e",
+        "mixed": "d56db135de6277029a283fbedb0a3cc57876368c635468590765ef90109268a4"
+      },
+      "negative_controls": {
+        "offset": {
+          "total": 12107,
+          "depth": 9880,
+          "accum": 12107,
+          "current": 1568,
+          "aux": 1568,
+          "mask": 1568
+        },
+        "base": {
+          "total": 6300,
+          "depth": 6593,
+          "accum": 8025,
+          "current": 1107,
+          "aux": 1157,
+          "mask": 538
+        },
+        "split": {
+          "total": 0,
+          "depth": 3841,
+          "accum": 3630,
+          "current": 611,
+          "aux": 695,
+          "mask": 0
+        },
+        "seed": {
+          "total": 0,
+          "depth": 8124,
+          "accum": 7601,
+          "current": 1159,
+          "aux": 1423,
+          "mask": 0
+        },
+        "rank": {
+          "total": 0,
+          "depth": 7037,
+          "accum": 7037,
+          "current": 1547,
+          "aux": 1547,
+          "mask": 0
+        },
+        "frame": {
+          "total": 0,
+          "depth": 8165,
+          "accum": 7647,
+          "current": 1310,
+          "aux": 1480,
+          "mask": 0
+        },
+        "palette": {
+          "total": 6284,
+          "depth": 7994,
+          "accum": 6471,
+          "current": 960,
+          "aux": 1574,
+          "mask": 144
+        },
+        "omit_total": {
+          "total": 12107,
+          "depth": 0,
+          "accum": 0,
+          "current": 0,
+          "aux": 1568,
+          "mask": 0
+        },
+        "omit_depth": {
+          "total": 0,
+          "depth": 9880,
+          "accum": 8716,
+          "current": 1547,
+          "aux": 1560,
+          "mask": 0
+        },
+        "omit_accum": {
+          "total": 0,
+          "depth": 0,
+          "accum": 12107,
+          "current": 1568,
+          "aux": 1567,
+          "mask": 0
+        }
+      }
+    }
+  },
+  "image_pairs": 128,
+  "lanes_per_multisample_target": 2652160,
+  "pixels_per_measurement_target": 331520
+}

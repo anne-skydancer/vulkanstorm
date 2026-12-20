@@ -300,7 +300,7 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    parity=m.STAGE.parent.name in ('M5SunParity','M5Appearance','M5SunLive','M5Fit','M5Texture')
+    parity=m.STAGE.parent.name in ('M5SunParity','M5Appearance','M5SunLive','M5Fit',*m.TEXTURE_STAGES)
     sun=m.STAGE.parent.name=='M5Sun' or parity
     media=m.STAGE.parent.name=='M5Media' or sun
     fresh=m.STAGE.parent.name=='M5Fresh' or media
@@ -380,7 +380,7 @@ def probe():
         if parity:
             m.require(test.count(b'M5 merged sun full=1 trimmed=1 selected=5 skipped=0 invalid=0 detected=1')==1,
                       'missing vertex comparison control')
-        if m.STAGE.parent.name in ('M5SunLive','M5Fit','M5Texture'):
+        if m.STAGE.parent.name in ('M5SunLive','M5Fit',*m.TEXTURE_STAGES):
             m.require(test.count(b'M5 texture alpha empty=1 partial=1 restored=1 invalidated=1')==1,
                       'missing GL alpha coverage control')
             sun_check['texture_alpha_fixture']=True

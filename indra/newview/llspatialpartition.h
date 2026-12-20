@@ -157,6 +157,9 @@ public:
     // face in the stochastic passes. The faces of a draw share one rank: registerFace breaks the batch
     // where the rank changes. Every draw of a face without a coincident earlier face has rank 0.
     U8 mStochasticRank = 0;
+    // Units named by the faces of this draw. A batch can begin at a
+    // nonzero index, leaving holes in mTextureList. Zero means unknown.
+    U32 mFaceTextureUnits = 0;
 
     struct CompareTexture
     {

@@ -5,6 +5,7 @@
 
 class LLWindow;
 class LLCullResult;
+namespace render::alpha_submission { struct Command; }
 namespace render_extract::m5
 {
 // Display thread only. Selection precedes the creation of the WGL context
@@ -14,6 +15,7 @@ bool selected() noexcept;
 void open();
 bool active() noexcept;
 std::uint64_t display() noexcept;
+bool submitAlpha(std::uint64_t display, const render::alpha_submission::Command& command) noexcept;
 bool begin(int width, int height);
 bool needsGeometry() noexcept;
 void beforeWorldCull() noexcept;

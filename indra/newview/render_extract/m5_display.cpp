@@ -174,6 +174,10 @@ void select(const std::string& executable) noexcept { enabled=executable=="vulka
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
+bool submitAlpha(std::uint64_t id, const render::alpha_submission::Command& command) noexcept
+{
+    return owner && id && owner->id==id && owner->device.submitAlpha(command);
+}
 // Pair adjacent samples to distinguish steady reuse from cold admission.
 bool needsGeometry() noexcept { return owner && owner->worlds%300<2; }
 
@@ -496,6 +500,7 @@ void select(const std::string&) noexcept {}
 bool selected() noexcept { return false; }
 bool active() noexcept { return false; }
 std::uint64_t display() noexcept { return 0; }
+bool submitAlpha(std::uint64_t, const render::alpha_submission::Command&) noexcept { return false; }
 void open() {}
 bool begin(int, int) { return true; }
 bool needsGeometry() noexcept { return false; }
