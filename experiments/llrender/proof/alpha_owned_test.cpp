@@ -183,9 +183,58 @@ void run()
     check(stats.binds==5 && stats.hits==1 && stats.arrays==2 && stats.supplied==1 &&
           stats.bytes==sizeof before && stats.issued==6 && stats.immutable==6 &&
           stats.checks==6 && !stats.mismatches,"shared layouts");
+    // Two independent volume publications on one page. Leave gaps at
+    // both starts and between them, and assign revisions in reverse order.
+    AlphaIndirect ring(device);
+    ring.begin(7);
+    GLuint page[2]{};
+    gl.CreateBuffers(2,page);
+    gl.NamedBufferStorage(page[0],384,nullptr,GL_DYNAMIC_STORAGE_BIT);
+    gl.NamedBufferStorage(page[1],64,nullptr,GL_DYNAMIC_STORAGE_BIT);
+    Draw run[2];
+    for (Word i=0;i<2;++i)
+    {
+        auto& m=run[i].mesh;
+        m=mesh;
+        m.mask=15;
+        m.attributes[4]={};
+        m.token=1+i;
+        m.revision=50-i;
+        m.baseVertex=4+4*i;
+        m.indexOffset=8+24*i;
+        m.pageBytes=384;
+        m.pageIndexBytes=64;
+        m.vertices=page[0];
+        m.indices=page[1];
+        const Word offsets[]={0,96,144,240};
+        Planes shape(i ? green : red);
+        if (i) shape.position[0]=shape.position[4]=0.f;
+        const void* src[]={shape.position,shape.color,shape.joints,shape.index};
+        for (Word j=0;j<4;++j)
+        {
+            auto& field=m.attributes[j];
+            field.offset=offsets[j];
+            write(page[0],field.offset+m.baseVertex*field.stride,3*field.stride,src[j]);
+        }
+        write(page[1],m.indexOffset,sizeof shortIndices,shortIndices);
+        run[i].command=narrowDraw;
+    }
+    glClear(GL_COLOR_BUFFER_BIT);
+    check(storage.submit(7,run[0].mesh,narrowDraw,true,&ring,run,2),"paired MDI");
+    check(stats.cross==1 && stats.grouped==2 && ring.stats.commands==2,"MDI accounting");
+    std::array<Pixel,64> pagePixels{};
+    glReadPixels(0,0,8,8,GL_RGBA,GL_UNSIGNED_BYTE,pagePixels.data());
+    for (Word i=0;i<64;++i) check(pagePixels[i]==(i%8<4 ? red : green),"page pixels");
+    // Offsets remain local to each lease even if the global buffer is larger.
+    run[1].command.firstIndex=4;
+    check(!storage.submit(7,run[0].mesh,narrowDraw,true,&ring,run,2) && ring.stats.commands==2,
+          "out of local range issued");
     const auto last=surface.present();
     rejects([&]{ storage.close(); });
     device.wait(last);
+    ring.close();
+    storage.dropPage(page[0]);
+    gl.DeleteBuffers(2,page);
     gl.BindBufferBase(GL_SHADER_STORAGE_BUFFER,1,0);
     storage.close();
     storage.close();

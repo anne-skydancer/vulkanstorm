@@ -13,7 +13,7 @@ import texture_handoff
 import transparent_handoff as t
 
 
-def parse(log, g):
+def parse(log, g, arena_draws=0):
     a = row(log, 'shared', 'supplied bytes failed arrays binds hits clears released stale immutable '
             'issued declined checks different uploads reused palette_bytes busy full')
     b = row(log, 'state', 'basic legacy pbr animated storage uniform palette_checks material_checks')
@@ -22,8 +22,13 @@ def parse(log, g):
     m.require(a['issued'] == total == a['binds']+a['hits'] == b['basic']+b['legacy']+b['pbr']
               and b['animated'] <= total and not a['declined'] and not a['stale'],
               'incomplete shared draw ownership')
+    # M5Shared always clears transient VAOs. A pure page run can retain
+    # every layout through shutdown, with one initial bind per VAO.
+    retained = (arena_draws==total and a['arrays']==a['binds'] and
+                not a['released'] and a['immutable']==a['checks'])
     m.require(a['bytes'] >= 2*a['supplied'] > 0 and not a['failed'] and
-              0 < a['arrays'] <= a['binds'] and 0 < a['clears'] <= a['binds'],
+              0 < a['arrays'] <= a['binds'] and (0 < a['clears'] <= a['binds'] or
+                                                 (retained and not a['clears'])),
               'invalid pool or layout counters')
     m.require(a['checks'] == samples('rigid')+samples('rigged') > 0 and not a['different'] and
               0 < a['immutable'] <= a['checks'] and b['palette_checks'] == samples('rigged') > 0
@@ -42,6 +47,17 @@ def offline():
            b'reused=2 palette_bytes=96 busy=0 full=0\nM5 alpha state closed basic=2 legacy=3 pbr=1 '
            b'animated=1 storage=3 uniform=0 palette_checks=3 material_checks=2\n')
     parse(log,geometry)
+    resident = log.replace(b'clears=2',b'clears=0').replace(b'released=1',b'released=0').replace(
+        b'arrays=2',b'arrays=4')
+    parse(resident,geometry,6)
+    for bad,count in ((resident,0),(resident,5),(resident.replace(b'immutable=6',b'immutable=5'),6),
+                      (resident.replace(b'released=0',b'released=1'),6),
+                      (resident.replace(b'arrays=4',b'arrays=3'),6)):
+        try:
+            parse(bad,geometry,count)
+        except RuntimeError:
+            continue
+        raise AssertionError('unproven retained layout accepted')
     cases = [b'',log+log,log[:-5]]
     for key in (b'hits=2', b'bytes=300', b'arrays=2', b'clears=2', b'failed=0', b'stale=0',
                 b'declined=0', b'checks=6', b'immutable=6', b'different=0', b'reused=2',
@@ -55,12 +71,11 @@ def offline():
         except RuntimeError:
             continue
         raise AssertionError('malformed report accepted')
-    print('PASS shared publication,',len(cases),'negative controls')
+    print('PASS shared publication,',len(cases)+5,'negative controls')
 
 
-def supplemental(log):
+def supplemental(log,stage='M5Shared'):
     """Broader material coverage only. Never replace the four-cascade world receipt."""
-    stage = 'M5Shared'
     digest = proxy_appearance.receipt(stage, proxy_appearance.session(log,stage))
     sun,_ = live_records.sun_samples(log,parity=True)
     inputs = live_records.closed_totals(log,'texture inputs')

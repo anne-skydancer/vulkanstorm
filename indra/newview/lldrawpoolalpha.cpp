@@ -1011,6 +1011,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
         above_water = !above_water;
     }
 
+    render_extract::m5_alpha::Run run;
     for (LLCullResult::sg_iterator i = begin; i != end; ++i)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("renderAlpha - group");
@@ -1337,16 +1338,31 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     // Measure the actual colour pass. Exclude stochastic
                     // depth, transmittance, DoF and glow-only redraws.
                     const bool measure = !depth_only && !alpha_only_pass && render_extract::wholeOwned(params);
-                    const bool issued = (stochastic_pass || oit_phase == ALPHA_OIT_RESIDUAL) &&
-                        render_extract::m5::active() &&
-                        render_extract::m5_alpha::submit(oit_phase, rigged, is_particle_or_hud_particle,
-                            params, bindings, measure && render_extract::wholeActive());
-                    if (!issued)
+                    // Inspect only the next contiguous draw while all of
+                    // this draw's shader, palette and texture state is live.
+                    const bool may_group = bindings && !render_extract::wholeActive() &&
+                        params.mVertexBuffer->volume() && !params.mTextureMatrix &&
+                        !params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE);
+                    for (;;)
                     {
-                        params.mVertexBuffer->setBuffer();
-                        render_extract::wholeDraw(measure, [&] {
-                            params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
-                        });
+                        LLDrawInfo& draw=**k;
+                        auto next=k;
+                        const bool more=may_group && run.size+1<run.limit && ++next!=draw_info.end() &&
+                            *next && render_extract::m5_alpha::compatible(params,**next,oit_phase==ALPHA_ST_DEPTH);
+                        const bool issued=(stochastic_pass || oit_phase==ALPHA_OIT_RESIDUAL) &&
+                            render_extract::m5::active() &&
+                            render_extract::m5_alpha::submit(oit_phase,rigged,is_particle_or_hud_particle,
+                                draw,bindings,measure && render_extract::wholeActive(),(more || run.size) ? &run : nullptr);
+                        if (issued && more) { k=next; continue; }
+                        if (run.size) render_extract::m5_alpha::flush(run);
+                        if (!issued)
+                        {
+                            draw.mVertexBuffer->setBuffer();
+                            render_extract::wholeDraw(measure, [&] {
+                                draw.mVertexBuffer->drawRange(LLRender::TRIANGLES,draw.mStart,draw.mEnd,draw.mCount,draw.mOffset);
+                            });
+                        }
+                        break;
                     }
                     stop_glerror();
 

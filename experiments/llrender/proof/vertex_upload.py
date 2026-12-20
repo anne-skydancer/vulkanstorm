@@ -32,6 +32,8 @@ def extract(work):
         ('namespace\n{\n    llriggedrevision::detail::Table<>', '//Next Highest Power'),
         ('struct CompareMappedRegion', '#define ENABLE_GL_WORK_QUEUE'),
         ('const U32 LLVertexBuffer::sTypeSize[', 'static const std::string vb_type_name'),
+        ('void LLVertexBuffer::drawRangeFast(', '// <Vulkanstorm> OpenGL 4.6 Multi-Draw Indirect'),
+        ('U32 LLVertexBuffer::calcOffsets(', '//static\nU32 LLVertexBuffer::calcVertexSize'),
         ('U64 LLVertexBuffer::publishedRevision()', 'bool LLVertexBuffer::createGLBuffer('),
         ('static std::vector<LLVertexBuffer*> sMappedBuffers;', '//static\nU32 LLVertexBuffer::calcOffsets'),
         ('namespace\n{\n// Ranges are inclusive.', 'template <class T,LLVertexBuffer::AttributeType'),

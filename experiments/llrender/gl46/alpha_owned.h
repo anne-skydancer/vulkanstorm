@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "device.h"
+#include "alpha_indirect.h"
 #include "../core/alpha_owned.h"
 #include <cstring>
 #include <unordered_map>
@@ -27,8 +28,9 @@ class OwnedAlpha final
     struct Pose { Word first,count; };
     Device& device;
     Api& gl;
-    std::unordered_map<Word,Layout> layouts;
+    std::unordered_map<Id,Layout> layouts;
     std::unordered_map<GLuint,Use> uses;
+    std::unordered_map<Id,Id> publications;
     Id display{}, fence[slots]{};
     GLuint poses{};
     float* mapped{};
@@ -50,11 +52,12 @@ class OwnedAlpha final
     GLuint array(const Mesh& mesh)
     {
         using Format=alpha_owned::Format;
-        auto& v=layouts[mesh.mask];
+        const Id key=(mesh.token ? (Id(mesh.vertices)<<32) : 0) | mesh.mask;
+        auto& v=layouts[key];
         GLuint buffers[14]{};
         GLintptr offsets[14]{};
         GLsizei strides[14]{};
-        const bool same=v.revision==mesh.revision;
+        const bool same=mesh.token ? v.revision!=0 : v.revision==mesh.revision;
         if (same && (v.vertices!=mesh.vertices || v.indices!=mesh.indices)) return 0;
         for (GLuint i=0;i<mesh.attributes.size();++i)
         {
@@ -63,7 +66,7 @@ class OwnedAlpha final
             if (v.vao && old.format!=a.format) return 0;
             if (a.format==Format::unused) continue;
             if (same && (a.offset!=old.offset || a.stride!=old.stride)) return 0;
-            if (!a.stride || a.offset>=mesh.vertexBytes || a.stride>2048) return 0;
+            if (!a.stride || a.offset>=(mesh.token ? mesh.pageBytes : mesh.vertexBytes) || a.stride>2048) return 0;
             buffers[i]=mesh.vertices;
             offsets[i]=a.offset;
             strides[i]=GLsizei(a.stride);
@@ -110,7 +113,20 @@ public:
         Id supplied{}, bytes{}, failed{}, binds{}, hits{}, arrays{}, clears{}, released{}, stale{};
         Id issued{}, declined{}, checks{}, mismatches{}, immutable{};
         Id uploads{}, reused{}, paletteBytes{}, busy{}, full{};
+        Id arenaDraws{}, relocated{}, grouped{}, merged{}, groups{}, cross{}, directGroups{};
     } stats;
+
+    void forget(Id token) noexcept { publications.erase(token); }
+
+    void dropPage(Word name) noexcept
+    {
+        for (auto it=layouts.begin();it!=layouts.end();)
+        {
+            if ((it->first>>32)!=name) { ++it; continue; }
+            if (it->second.vao) gl.DeleteVertexArrays(1,&it->second.vao);
+            it=layouts.erase(it);
+        }
+    }
 
     // Storage belongs to the pool after transfer. Only the pool counts
     // these bytes and only the pool can return a name for reuse.
@@ -174,7 +190,7 @@ public:
         device.owner();
         if (!poses || !id || id<=display) throw std::logic_error("alpha display order");
         display=id;
-        for (auto& pair:layouts) clear(pair.second);
+        for (auto& pair:layouts) if (!(pair.first>>32)) clear(pair.second);
         packed.clear();
         poseKeys.clear();
         slot=Word(id%slots);
@@ -207,23 +223,48 @@ public:
         return {poses,base+first/4,joints,id};
     }
 
-    bool submit(Id id,const Mesh& mesh,const Command& command,bool sample)
+    bool submit(Id id,const Mesh& mesh,const Command& command,bool sample,
+                AlphaIndirect* ring=nullptr,const alpha_owned::Draw* run=nullptr,Word count=1)
     {
         device.owner();
-        if (!poses || !display || id!=display || !mesh.valid(command)) return false;
+        if (!poses || !display || id!=display || !mesh.valid(command) || !count || count>64 ||
+            (count>1 && (!mesh.token || !ring || !run))) return false;
         // The GL command stream orders later writes to a published name.
         // Never accept a stale descriptor after a newer publication.
-        auto& vertex=uses[mesh.vertices];
-        auto& index=uses[mesh.indices];
-        if (vertex.revision>mesh.revision || index.revision>mesh.revision)
+        AlphaIndirect::Entry entries[64];
+        bool cross=false;
+        if (mesh.token)
         {
-            ++stats.stale;
-            ++stats.declined;
-            return false;
+            for (Word i=0;i<count;++i)
+            {
+                const auto& m=i ? run[i].mesh : mesh;
+                const auto& c=i ? run[i].command : command;
+                if (!m.token || !m.valid(c) || m.vertices!=mesh.vertices || m.indices!=mesh.indices ||
+                    c.indexBytes!=command.indexBytes || m.mask!=mesh.mask ||
+                    m.restoreArray!=mesh.restoreArray || m.pageBytes!=mesh.pageBytes ||
+                    m.pageIndexBytes!=mesh.pageIndexBytes) return false;
+                auto& latest=publications[m.token];
+                if (latest>m.revision) { ++stats.stale; ++stats.declined; return false; }
+                latest=m.revision;
+                entries[i]={c.count,1,c.firstIndex+m.indexOffset/c.indexBytes,std::int32_t(m.baseVertex),i};
+                cross|=mesh.token!=m.token;
+                sample|=i && run[i].sample;
+            }
+        }
+        else
+        {
+            auto& vertex=uses[mesh.vertices];
+            auto& index=uses[mesh.indices];
+            if (vertex.revision>mesh.revision || index.revision>mesh.revision)
+            {
+                ++stats.stale;
+                ++stats.declined;
+                return false;
+            }
+            vertex=index=Use{mesh.revision,device.timeline.next()};
         }
         const auto vao=array(mesh);
         if (!vao) { ++stats.declined; return false; }
-        vertex=index=Use{mesh.revision,device.timeline.next()};
         if (sample)
         {
             GLint previous{};
@@ -248,9 +289,40 @@ public:
                 return false;
             }
         }
-        const bool sent=device.submitAlpha(command);
+        bool sent=true;
+        if (!mesh.token) sent=device.submitAlpha(command);
+        else
+        {
+            if (count>1 && ring->draw(entries,count,command.indexBytes))
+            {
+                ++stats.groups;
+                stats.cross+=cross;
+                stats.grouped+=count;
+                stats.merged+=count-1;
+            }
+            else
+            {
+                stats.directGroups+=count>1;
+                for (Word i=0;i<count;++i)
+                {
+                    const auto& e=entries[i];
+                    gl.DrawElementsBaseVertex(GL_TRIANGLES,GLsizei(e.count),
+                        command.indexBytes==2 ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+                        reinterpret_cast<const void*>(std::uintptr_t(e.firstIndex)*command.indexBytes),e.baseVertex);
+                }
+            }
+            stats.arenaDraws+=count;
+            // Count layout reuse per logical draw, including all subsequent
+            // commands using the same VAO within this run.
+            stats.hits+=count-1;
+            // Same skin and avatar were checked before the run. The first
+            // item called palette(), all later items borrow the same range.
+            for (Word i=1;i<count;++i) stats.reused+=run[i].storagePalette;
+            for (Word i=0;i<count;++i) stats.relocated+=entries[i].baseVertex!=0 ||
+                entries[i].firstIndex!=(i ? run[i].command : command).firstIndex;
+        }
         gl.BindVertexArray(mesh.restoreArray);
-        stats.issued+=sent;
+        if (sent) stats.issued+=count;
         return sent;
     }
 
@@ -269,6 +341,7 @@ public:
         for (auto& pair:layouts) if (pair.second.vao) gl.DeleteVertexArrays(1,&pair.second.vao);
         layouts.clear();
         uses.clear();
+        publications.clear();
         gl.UnmapNamedBuffer(poses);
         gl.DeleteBuffers(1,&poses);
         poses=0;

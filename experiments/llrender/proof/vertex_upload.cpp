@@ -3,7 +3,9 @@
 // The fixture supplies the storage, a pre-selected VAO and the shader's attribute mask.
 #include "../gl46/context_win32.h"
 #include "../../../indra/llrender/llriggedrevision.h"
+#include "../../../indra/llrender/llmeshsupply.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <random>
@@ -38,6 +40,9 @@ public:
 #include "layout.inc"
     inline static U32 sGLRenderBuffer{}, sGLRenderIndices{}, sLastMask{};
     static const U32 sTypeSize[TYPE_MAX];
+    static constexpr GLenum sGLMode[]={GL_TRIANGLES};
+    static U32 calcOffsets(const U32&,U32*,U32);
+    llmesh::Volume* mVolume = nullptr;
     U32 mOffsets[TYPE_MAX]{};
     U32 mTypeMask = MAP_VERTEX | MAP_NORMAL | MAP_WEIGHT4;
     U32 mNumVerts = 8192, mNumIndices = 32772;
@@ -60,6 +65,7 @@ public:
     U32 getIndicesSize() const { return mIndicesSize; }
     static void flushBuffers();
     void setBuffer();
+    void drawRangeFast(U32,U32,U32,U32,U32) const;
     void setupVertexBuffer();
     void setupClientArrays(U32) { throw std::runtime_error("unexpected VAO switch"); }
     void zeroFill();
@@ -88,6 +94,8 @@ static void glBufferData(GLenum,U32,U8*,GLenum) { throw std::runtime_error("unex
 
 static render::gl46::Context* api;
 static PFNGLBINDVERTEXBUFFERSPROC glBindVertexBuffers;
+static PFNGLDRAWRANGEELEMENTSPROC glDrawRangeElements;
+static PFNGLDRAWRANGEELEMENTSBASEVERTEXPROC glDrawRangeElementsBaseVertex;
 static PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointer;
 static PFNGLVERTEXATTRIBIPOINTERPROC glVertexAttribIPointer;
 static PFNGLBUFFERSUBDATAPROC targetUpload;
@@ -138,6 +146,12 @@ struct Storage
     void mark(U32 offset, U32 size, U8 value)
     {
         std::fill_n(expected.begin()+offset,size,value);
+        std::fill_n(dirty.begin()+offset,size,U8(1));
+    }
+    void markBytes(U32 offset, const void* src, U32 size)
+    {
+        check(offset+size<=expected.size());
+        std::memcpy(expected.data()+offset,src,size);
         std::fill_n(dirty.begin()+offset,size,U8(1));
     }
     void verify(size_t& next)
@@ -205,6 +219,189 @@ struct Test : VB
         check(state(GL_ELEMENT_ARRAY_BUFFER_BINDING) == mGLIndices && sGLRenderIndices == mGLIndices);
     }
 };
+
+// Two adjacent five-vertex regions in the same pair of GL buffers.
+// The CPU planes include alignment holes after UV and colour. Base
+// vertices are applied by the draw, not baked into the VAO stream bases.
+struct Slice : VB
+{
+    llmesh::Volume volume;
+    std::array<U8,240> local{};
+    std::array<U8,24> elements{};
+    Slice(Storage& vertices,Storage& indices,U32 base,U32 offset)
+    {
+        mVolume=&volume;
+        volume.epoch=42;
+        mGLBuffer=volume.vertices=vertices.name;
+        mGLIndices=volume.indices=indices.name;
+        mTypeMask=volume.layout=MAP_VERTEX|MAP_NORMAL|MAP_TEXCOORD0|MAP_COLOR|MAP_TEXTURE_INDEX;
+        volume.vertexCapacity=32;
+        volume.indexCapacity=128;
+        volume.baseVertex=base;
+        volume.indexOffset=offset;
+        mNumVerts=5;
+        mNumIndices=12;
+        mSize=calcOffsets(mTypeMask,mOffsets,mNumVerts);
+        mIndicesSize=2*mNumIndices;
+        mMappedData=local.data();
+        mMappedIndexData=elements.data();
+        check(mSize==local.size() && mIndicesSize==elements.size());
+        check(mOffsets[TYPE_NORMAL]==80 && mOffsets[TYPE_TEXCOORD0]==160 && mOffsets[TYPE_COLOR]==208);
+        check(calcOffsets(mTypeMask,volume.planes,volume.vertexCapacity)==vertices.expected.size());
+    }
+};
+
+static void arena(LLGLSLShader& shader)
+{
+    llmesh::Supply supply{};
+    supply.epoch=42;
+    llmesh::active=&supply;
+    Storage vertices(32*44),indices(128);
+    Slice left(vertices,indices,4,32),right(vertices,indices,9,56);
+    const auto verify=[&] {
+        VB::flushBuffers();
+        size_t next=0;
+        vertices.verify(next);
+        indices.verify(next);
+        check(next==writes.size() && sMappedBuffers.empty() && glGetError()==GL_NO_ERROR);
+        writes.clear();
+    };
+    const auto before=binds;
+    right.zeroFill();
+    vertices.mark(9*16,80,0);
+    vertices.mark(512+9*16,80,0);
+    vertices.mark(1024+9*8,40,0);
+    vertices.mark(1280+9*4,20,0);
+    indices.mark(56,24,0);
+    verify();
+
+    // A single dirty region straddles the end of one plane and the
+    // beginning of the next. A separate direct write spans UV padding.
+    std::memset(left.mapVertexBuffer(VB::TYPE_VERTEX,3,2),0x51,32);
+    std::memset(left.mapVertexBuffer(VB::TYPE_NORMAL,0,3),0x52,48);
+    check(left.mMappedVertexRegions.size()==1);
+    std::memset(left.mapIndexBuffer(2,3),0x53,6);
+    vertices.mark(7*16,32,0x51);
+    vertices.mark(512+4*16,48,0x52);
+    indices.mark(32+4,6,0x53);
+    verify();
+    U8 across[24];
+    std::memset(across,0x54,sizeof across);
+    std::memset(across+8,0xda,8);
+    std::memset(across+16,0x55,8);
+    left.flush_vbo(GL_ARRAY_BUFFER,192,215,across,left.mMappedData);
+    vertices.mark(1024+8*8,8,0x54);
+    vertices.mark(1280+4*4,8,0x55);
+    verify();
+    // Keep an unmapped hole between two edits. Its GL contents come
+    // from the direct write above and its CPU bytes are deliberately stale.
+    std::memset(left.mapVertexBuffer(VB::TYPE_COLOR,0,1),0x56,4);
+    std::memset(left.mapVertexBuffer(VB::TYPE_COLOR,2,1),0x57,4);
+    vertices.mark(1280+4*4,4,0x56);
+    vertices.mark(1280+6*4,4,0x57);
+    verify();
+
+    using Pixel=std::array<U8,4>;
+    const Pixel red{231,11,45,63},green{11,243,29,71};
+    const auto fill=[&](Slice& slice,U32 start,Pixel color) {
+        LLVector4a p[3]={{{-1,-1,0,0}},{{3,-1,0,0}},{{-1,3,0,0}}};
+        const U32 unit=color[3];
+        for (auto& v:p) std::memcpy(&v.xyzw[3],&unit,sizeof unit);
+        slice.setPositionData(p,start,3);
+        const auto first=slice.volume.baseVertex+start;
+        vertices.markBytes(first*16,p,sizeof p);
+        const Pixel colors[3]={color,color,color};
+        std::memcpy(slice.mapVertexBuffer(VB::TYPE_COLOR,start,3),colors,sizeof colors);
+        vertices.markBytes(1280+first*4,colors,sizeof colors);
+        verify();
+    };
+    fill(left,0,red);
+    fill(right,1,green);
+    const U16 shorts[12]={0,0,0,0,1,2};
+    left.setIndexData(shorts);
+    indices.markBytes(32,shorts,sizeof shorts);
+    verify();
+    const U32 wide[6]={};
+    right.setIndexData(wide);
+    check(right.mNumIndices==6 && right.mIndicesStride==4 && right.mIndicesType==GL_UNSIGNED_INT);
+    indices.markBytes(56,wide,sizeof wide);
+    verify();
+    U32 patch[3]={1,2,3};
+    right.flush_vbo(GL_ELEMENT_ARRAY_BUFFER,12,23,patch,right.mMappedIndexData);
+    indices.markBytes(56+12,patch,sizeof patch);
+    verify();
+    check(binds==before);
+
+    // Run the extracted drawRangeFast twice on the same VAO layout.
+    // Alpha in the output is read from the texture-index alias at +12.
+    const GLuint program=api->CreateProgram();
+    const auto attach=[&](GLenum kind,const char* source) {
+        const GLuint part=api->CreateShader(kind);
+        api->ShaderSource(part,1,&source,nullptr);
+        api->CompileShader(part);
+        GLint compiled=0;
+        api->GetShaderiv(part,GL_COMPILE_STATUS,&compiled);
+        check(compiled);
+        api->AttachShader(program,part);
+        api->DeleteShader(part);
+    };
+    attach(GL_VERTEX_SHADER,R"(#version 460 core
+layout(location=0) in vec3 p;
+layout(location=6) in vec4 color;
+layout(location=13) in uint unit;
+flat out vec4 signal;
+void main() { gl_Position=vec4(p,1); signal=vec4(color.rgb,float(unit)/255.0); }
+)");
+    attach(GL_FRAGMENT_SHADER,R"(#version 460 core
+flat in vec4 signal;
+layout(location=0) out vec4 result;
+void main() { result=signal; }
+)");
+    api->LinkProgram(program);
+    GLint linked=0;
+    api->GetProgramiv(program,GL_LINK_STATUS,&linked);
+    check(linked);
+    api->UseProgram(program);
+    GLuint fbo{},target{};
+    api->CreateTextures(GL_TEXTURE_2D,1,&target);
+    api->TextureStorage2D(target,1,GL_RGBA8,8,8);
+    api->CreateFramebuffers(1,&fbo);
+    api->NamedFramebufferTexture(fbo,GL_COLOR_ATTACHMENT0,target,0);
+    check(api->CheckNamedFramebufferStatus(fbo,GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+    api->BindFramebuffer(GL_FRAMEBUFFER,fbo);
+    glViewport(0,0,8,8);
+    glDisable(GL_DITHER);
+    VB::sLastMask=shader.mAttributeMask=left.mTypeMask;
+    for (GLuint i:{VB::TYPE_VERTEX,VB::TYPE_COLOR,VB::TYPE_TEXTURE_INDEX})
+        api->EnableVertexArrayAttrib(sBoundVao,i);
+    api->VertexArrayAttribFormat(sBoundVao,VB::TYPE_VERTEX,3,GL_FLOAT,GL_FALSE,0);
+    api->VertexArrayAttribFormat(sBoundVao,VB::TYPE_COLOR,4,GL_UNSIGNED_BYTE,GL_TRUE,0);
+    api->VertexArrayAttribIFormat(sBoundVao,VB::TYPE_TEXTURE_INDEX,1,GL_UNSIGNED_INT,0);
+    const auto draw=[&](Slice& slice,U32 start,Pixel expected) {
+        slice.setBuffer();
+        glClear(GL_COLOR_BUFFER_BIT);
+        slice.drawRangeFast(0,start,start+2,3,3);
+        std::array<Pixel,64> pixels{};
+        glReadPixels(0,0,8,8,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+        for (auto pixel:pixels) check(pixel==expected);
+    };
+    draw(left,0,red);
+    draw(right,1,green);
+    draw(left,0,red);
+    check(binds==before+1 && state(GL_ELEMENT_ARRAY_BUFFER_BINDING)==indices.name);
+    supply.epoch=43;
+    left.zeroFill();
+    verify();
+    llmesh::active=nullptr;
+    right.zeroFill();
+    verify();
+    api->BindFramebuffer(GL_FRAMEBUFFER,0);
+    api->DeleteFramebuffers(1,&fbo);
+    glDeleteTextures(1,&target);
+    api->UseProgram(0);
+    api->DeleteProgram(program);
+    std::cout << "Arena partial writes, neighbouring slices, alignment holes and U16/U32 base-vertex pixels passed\n";
+}
 
 static void run()
 {
@@ -313,6 +510,8 @@ static void run()
     check(state(GL_ELEMENT_ARRAY_BUFFER_BINDING) == other.mGLIndices && VB::sGLRenderIndices == other.mGLIndices);
     t.drawBindings();
     check(namedCalls == saved && targetCalls == 12);
+    gGLManager.mGLVersion = 4.6f;
+    arena(shader);
     api->DeleteVertexArrays(1,&sBoundVao);
     std::cout << "Fallback " << targetCalls << " writes, dispatch and draw bindings passed\n";
 }
@@ -324,11 +523,14 @@ int main()
         render::gl46::Context gl;
         api = &gl;
         glBindVertexBuffers = reinterpret_cast<PFNGLBINDVERTEXBUFFERSPROC>(wglGetProcAddress("glBindVertexBuffers"));
+        glDrawRangeElements = reinterpret_cast<PFNGLDRAWRANGEELEMENTSPROC>(wglGetProcAddress("glDrawRangeElements"));
+        glDrawRangeElementsBaseVertex = reinterpret_cast<PFNGLDRAWRANGEELEMENTSBASEVERTEXPROC>(wglGetProcAddress("glDrawRangeElementsBaseVertex"));
         glVertexAttribPointer = reinterpret_cast<PFNGLVERTEXATTRIBPOINTERPROC>(wglGetProcAddress("glVertexAttribPointer"));
         glVertexAttribIPointer = reinterpret_cast<PFNGLVERTEXATTRIBIPOINTERPROC>(wglGetProcAddress("glVertexAttribIPointer"));
         targetUpload = reinterpret_cast<PFNGLBUFFERSUBDATAPROC>(wglGetProcAddress("glBufferSubData"));
         namedUpload = reinterpret_cast<PFNGLNAMEDBUFFERSUBDATAPROC>(wglGetProcAddress("glNamedBufferSubData"));
         check(glBindVertexBuffers && glVertexAttribPointer && glVertexAttribIPointer && targetUpload && namedUpload);
+        check(glDrawRangeElements && glDrawRangeElementsBaseVertex);
         run();
         check(!gl.errors && glGetError() == GL_NO_ERROR);
         std::cout << glGetString(GL_VERSION) << ", no debug errors\n";

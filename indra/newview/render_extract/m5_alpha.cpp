@@ -9,6 +9,7 @@
 #include "../pipeline.h"
 #include "llglslshader.h"
 #include "llvertexbuffer.h"
+#include "llmeshsupply.h"
 #include "llimagegl.h"
 #include "llmaterial.h"
 #include "llshadermgr.h"
@@ -534,8 +535,49 @@ void begin() noexcept
     s.recorder.begin(s.view);
 }
 
-bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
-            const Bindings* bindings, bool privateReplay) noexcept
+bool compatible(const LLDrawInfo& a,const LLDrawInfo& b,bool depth) noexcept
+{
+    // Both draws execute under the first draw's bindings. No sorting,
+    // texture aliasing, palette switch, independent emission or animation.
+    const auto* av=a.mVertexBuffer.get();
+    const auto* bv=b.mVertexBuffer.get();
+    if (!av || !bv || !av->volume() || !bv->volume() ||
+        av->volume()->vertices!=bv->volume()->vertices || av->volume()->indices!=bv->volume()->indices ||
+        av->elementSource().stride!=bv->elementSource().stride || av->hasDataType(LLVertexBuffer::TYPE_EMISSIVE) ||
+        a.mModelMatrix!=b.mModelMatrix || a.mAvatar.get()!=b.mAvatar.get() ||
+        a.mSkinInfo.get()!=b.mSkinInfo.get() || a.mFullbright!=b.mFullbright ||
+        a.mTextureMatrix || b.mTextureMatrix || a.mStochasticRank!=b.mStochasticRank ||
+        (depth && a.mStochasticSeed!=b.mStochasticSeed) ||
+        a.mBlendFuncSrc!=b.mBlendFuncSrc || a.mBlendFuncDst!=b.mBlendFuncDst ||
+        a.mGLTFMaterial.get()!=b.mGLTFMaterial.get() || a.mShaderMask!=b.mShaderMask ||
+        a.mTexture.get()!=b.mTexture.get() || a.mTextureList!=b.mTextureList ||
+        a.mFaceTextureUnits!=b.mFaceTextureUnits || a.mNormalMap.get()!=b.mNormalMap.get() ||
+        a.mSpecularMap.get()!=b.mSpecularMap.get() || bool(a.mMaterial)!=bool(b.mMaterial)) return false;
+    return !a.mMaterial || (a.mEnvIntensity==b.mEnvIntensity &&
+        std::memcmp(a.mSpecColor.mV,b.mSpecColor.mV,sizeof(a.mSpecColor.mV))==0);
+}
+
+void flush(Run& run) noexcept
+{
+    if (!run.size) return;
+    const auto& first=run.draws[0];
+    if (!m5::submitAlpha(session.view.display,first.mesh,first.command,first.sample,run.draws,run.size))
+    {
+        // A pre-issue device failure returns the entire run to the host.
+        // No callback or host state mutation occurs between enqueue and here.
+        session.geometry.device+=run.size;
+        for (unsigned i=0;i<run.size;++i)
+        {
+            auto& d=*run.sources[i];
+            d.mVertexBuffer->setBuffer();
+            d.mVertexBuffer->drawRange(LLRender::TRIANGLES,d.mStart,d.mEnd,d.mCount,d.mOffset);
+        }
+    }
+    run.size=0;
+}
+
+bool submit(unsigned phase, bool rigged, bool particle, LLDrawInfo& info,
+            const Bindings* bindings, bool privateReplay,Run* run) noexcept
 {
     auto& s = session;
     if (!s.recorder.active()) return false;
@@ -649,13 +691,27 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
         mesh.indexBytes=vb->getIndicesSize();
         mesh.restoreArray=VB::boundVertexArray();
         mesh.mask=shader->mAttributeMask;
+        const auto* volume=vb->volume();
+        if (volume)
+        {
+            if (!llmesh::active || !volume->covers(*vb,llmesh::active->epoch))
+            {
+                ++g.declined[unsigned(submission::Decline::range)];
+                return false;
+            }
+            mesh.token=volume->token;
+            mesh.indexOffset=volume->indexOffset;
+            mesh.baseVertex=volume->baseVertex;
+            mesh.pageBytes=volume->vertexCapacity*VB::calcVertexSize(volume->layout);
+            mesh.pageIndexBytes=volume->indexCapacity;
+        }
         for (U32 i=0;i<VB::TYPE_MAX;++i)
         {
             const bool alias=i==VB::TYPE_COLOR && (mesh.mask&VB::MAP_EMISSIVE);
             if (!alias && !(mesh.mask&(1u<<i))) continue;
             const auto field=alias ? VB::TYPE_EMISSIVE : i==VB::TYPE_TEXTURE_INDEX ?
                 VB::TYPE_VERTEX : VB::AttributeType(i);
-            mesh.attributes[i]={vb->getOffset(field)+(i==VB::TYPE_TEXTURE_INDEX ? 12u : 0u),
+            mesh.attributes[i]={(volume ? volume->planes[field] : vb->getOffset(field))+(i==VB::TYPE_TEXTURE_INDEX ? 12u : 0u),
                                 VB::sTypeSize[field],formats[i]};
         }
         const auto checks=g.checks[pass][rigged];
@@ -669,7 +725,13 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
     }
     catch (...) { s.recorder.cancel(); return false; }
     // No cancellation, exception fallback or duplicate draw after issue.
-    if (!m5::submitAlpha(s.view.display,mesh,command,sample)) { ++g.device; return false; }
+    if (run)
+    {
+        if (!mesh.token || run->size>=Run::limit) return false;
+        run->sources[run->size]=&info;
+        run->draws[run->size++]={mesh,command,sample,rigged && bindings->pose.buffer!=0};
+    }
+    else if (!m5::submitAlpha(s.view.display,mesh,command,sample)) { ++g.device; return false; }
     const auto family=bindings->material.packet.family;
     g.basic+=family==render::alpha_material::Family::basic;
     g.legacy+=family==render::alpha_material::Family::material;

@@ -19,16 +19,28 @@ struct Mesh
     Id revision{};
     Word vertices{}, indices{}, vertexBytes{}, indexBytes{}, mask{}, restoreArray{};
     std::array<Attribute,14> attributes{};
-    // Both names refer to one live publication. Never relocate the index
-    // stream or replay this descriptor without the originating draw.
+    // Element ranges are local to the publication. Relocate them once at
+    // issue, after checking the local limits, never in the recorder.
+    Id token{};
+    Word baseVertex{}, indexOffset{}, pageBytes{}, pageIndexBytes{};
     bool valid(const Command& command) const noexcept
     {
         return revision && vertices && indices && vertices!=indices &&
                (mask&1) && (mask>>attributes.size())==0 && vertexBytes && indexBytes &&
                command.count && command.count<=0x7fffffffu && command.count%3==0 &&
                (command.indexBytes==2 || command.indexBytes==4) &&
-               (Id(command.firstIndex)+command.count)*command.indexBytes<=indexBytes;
+               (Id(command.firstIndex)+command.count)*command.indexBytes<=indexBytes &&
+               (token ? (baseVertex<=0x7fffffffu && pageBytes && !(indexOffset%command.indexBytes) &&
+                         Id(indexOffset)+indexBytes<=pageIndexBytes) : !baseVertex && !indexOffset);
     }
+};
+
+struct Draw
+{
+    Mesh mesh;
+    Command command;
+    bool sample{};
+    bool storagePalette{};
 };
 
 struct Palette

@@ -47,11 +47,21 @@ public:
     void restore() noexcept;
 };
 bool collecting() noexcept;
+// Lives on the renderAlpha stack. Flush before changing any GL state.
+struct Run
+{
+    static constexpr unsigned limit=32;
+    render::alpha_owned::Draw draws[limit];
+    LLDrawInfo* sources[limit];
+    unsigned size{};
+};
+bool compatible(const LLDrawInfo&,const LLDrawInfo&,bool depth) noexcept;
+void flush(Run&) noexcept;
 // Viewer thread only, after palette acceptance and before setBuffer(). A true
 // result owns this draw. Otherwise the caller must run its original path.
 void begin() noexcept;
-bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
-            const Bindings* bindings, bool privateReplay) noexcept;
+bool submit(unsigned phase, bool rigged, bool particle, LLDrawInfo& info,
+            const Bindings* bindings, bool privateReplay,Run* run=nullptr) noexcept;
 render::alpha_stream::Stats finish(bool completed) noexcept;
 
 // Borrow for synchronous consumption within the active display, until

@@ -1,0 +1,125 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "f4ce803c5287702318d9c274e289fd171a5c556696953fbb8e1b2d72bad435be",
+  "m5": true,
+  "complete_cpu_frames": 2262,
+  "measured": 2261,
+  "excluded": {
+    "no_stochastic_stages": 1
+  },
+  "gpu_ms": {
+    "begin": {
+      "mean": 0.31522,
+      "p50": 0.2969,
+      "p95": 0.50694,
+      "total": 712.72272
+    },
+    "total alpha": {
+      "mean": 0.0246,
+      "p50": 0.02323,
+      "p95": 0.02531,
+      "total": 55.62237
+    },
+    "depth": {
+      "mean": 0.0299,
+      "p50": 0.02797,
+      "p95": 0.02883,
+      "total": 67.59427
+    },
+    "accumulation": {
+      "mean": 0.06845,
+      "p50": 0.06573,
+      "p95": 0.07046,
+      "total": 154.77603
+    },
+    "composite": {
+      "mean": 0.57255,
+      "p50": 0.52771,
+      "p95": 0.85069,
+      "total": 1294.528
+    },
+    "depth spread": {
+      "mean": 0.28886,
+      "p50": 0.27315,
+      "p95": 0.27942,
+      "total": 653.10346
+    },
+    "temporal resolve": {
+      "mean": 0.5543,
+      "p50": 0.51078,
+      "p95": 0.83238,
+      "total": 1253.26515
+    },
+    "measure": {
+      "mean": 0.49011,
+      "p50": 0.46102,
+      "p95": 0.77536,
+      "total": 1108.13754
+    },
+    "blend": {
+      "mean": 0.06223,
+      "p50": 0.0487,
+      "p95": 0.04989,
+      "total": 140.69184
+    },
+    "outer sum": {
+      "mean": 1.01072,
+      "p50": 0.94288,
+      "p95": 1.27763,
+      "total": 2285.24339
+    },
+    "begin outside children": {
+      "mean": 0.02637,
+      "p50": 0.02374,
+      "p95": 0.024,
+      "total": 59.61926
+    },
+    "composite outside children": {
+      "mean": 0.01825,
+      "p50": 0.01686,
+      "p95": 0.01734,
+      "total": 41.26285
+    },
+    "temporal resolve outside children": {
+      "mean": 0.00196,
+      "p50": 0.00099,
+      "p95": 0.00106,
+      "total": 4.43578
+    }
+  },
+  "scope": [
+    "One complete ordered set of stochastic scopes within each CPU frame.",
+    "Outer sum includes begin, total alpha, depth, accumulation and composite once.",
+    "Nested rows overlap their parent. Timings exclude gaps between outer scopes.",
+    "CPU zones include waits. Zone distributions are independent and overlap.",
+    "One short home sample on M5Batches, no crowd or performance baseline."
+  ],
+  "cpu_ms": {
+    "FTM_FRAME": {
+      "mean": 6.2108,
+      "p50": 6.06611,
+      "p95": 7.46411,
+      "total": 14048.83685
+    },
+    "df Display": {
+      "mean": 5.47136,
+      "p50": 5.34027,
+      "p95": 6.69858,
+      "total": 12381.69342
+    },
+    "M5 stochastic measure": {
+      "mean": 0.04716,
+      "p50": 0.03851,
+      "p95": 0.08523,
+      "total": 106.73438
+    },
+    "M5 present": {
+      "mean": 0.20714,
+      "p50": 0.18966,
+      "p95": 0.34166,
+      "total": 468.75058
+    }
+  },
+  "binary_sha256": "66d60acfc4c334758a7af5a597f09bd3c42047b5dbdb3c4bd6025b5d61d20d74",
+  "log_sha256": "800d080fda5d9dbca03ef32d4200cfb306292cb2b507cca7062294526ac4cc7f"
+}

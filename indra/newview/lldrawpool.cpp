@@ -60,6 +60,8 @@
 #include "llvoavatarself.h"
 #include "render_extract/whole_avatar.h"
 #include "render_extract/m5_sun_draw.h"
+#include "render_extract/m5_display.h"
+#include "llmeshsupply.h"
 #include "llcompositeowner.h"
 #include "llviewerregion.h"
 #include "llworld.h"
@@ -581,7 +583,8 @@ void LLRenderPass::pushUntexturedBatches(U32 type, render_extract::m5::SunClaims
         return;
     }
 
-    // <Vulkanstorm> Coalesce consecutive untextured draws sharing (mVertexBuffer, mModelMatrix) into MDI
+    // Consecutive untextured draws can share a page and a model matrix.
+    // The existing per-buffer path handles every other source.
     thread_local std::vector<LLVertexBuffer::DrawElementsIndirectCommand> cmds;
     cmds.clear();
 
@@ -589,6 +592,9 @@ void LLRenderPass::pushUntexturedBatches(U32 type, render_extract::m5::SunClaims
     const LLMatrix4* run_matrix = nullptr;
     const LLDrawInfo* run_first = nullptr;
     bool run_static = false;
+    const llmesh::Volume* page = nullptr;
+    LLDrawInfo* members[64];
+    render_extract::m5::VolumeDraw physical[64];
     U32 first_start = 0;
     U32 first_end = 0;
 
@@ -603,6 +609,22 @@ void LLRenderPass::pushUntexturedBatches(U32 type, render_extract::m5::SunClaims
         // This unrigged run has a single model matrix.
         const llcompositeowner::Claim owner(run_static);
         render_extract::wholeDraw(render_extract::wholeOwned(*run_first), [&] {
+            if (page && cmds.size()>1)
+            {
+                gGL.syncMatrices();
+                if (!render_extract::m5::submitVolumes(physical,U32(cmds.size()),2))
+                {
+                    // Ring pressure never drops geometry. The commands in
+                    // cmds are still local to their original publications.
+                    for (size_t j=0;j<cmds.size();++j)
+                    {
+                        auto& d=*members[j];
+                        d.mVertexBuffer->setBuffer();
+                        d.mVertexBuffer->drawRangeFast(LLRender::TRIANGLES,d.mStart,d.mEnd,cmds[j].count,cmds[j].firstIndex);
+                    }
+                }
+                return;
+            }
             if (cmds.size() == 1)
                 run_vb->drawRange(LLRender::TRIANGLES, first_start, first_end, cmds[0].count, cmds[0].firstIndex);
             else
@@ -628,7 +650,16 @@ void LLRenderPass::pushUntexturedBatches(U32 type, render_extract::m5::SunClaims
         }
 
         LLVertexBuffer* vb = pparams->mVertexBuffer.get();
-        if (run_vb != nullptr && (vb != run_vb || pparams->mModelMatrix != run_matrix))
+        const auto* next=vb->volume();
+        if (next && (render_extract::wholeActive() || pparams->mAvatar || pparams->mSkinInfo ||
+                     !llmesh::active || !next->covers(*vb,llmesh::active->epoch) || pparams->mStart>pparams->mEnd ||
+                     vb->elementSource().stride!=2 || !vb->publishedRevision() ||
+                     pparams->mCount%3 || pparams->mEnd>=vb->getNumVerts() ||
+                     U64(pparams->mOffset)+pparams->mCount>vb->getNumIndices()))
+            next=nullptr;
+        const bool same=page ? (next && page->vertices==next->vertices &&
+                              page->indices==next->indices && cmds.size()<64) : vb==run_vb && !next;
+        if (run_vb != nullptr && (!same || pparams->mModelMatrix != run_matrix))
         {
             flush_run();
         }
@@ -641,11 +672,17 @@ void LLRenderPass::pushUntexturedBatches(U32 type, render_extract::m5::SunClaims
             first_start = pparams->mStart;
             first_end = pparams->mEnd;
             run_static = staticVolume(*pparams);
+            page=next;
         }
         // All commands share the exact same model pointer. Fail closed if
         // any command unexpectedly carries a rig or an avatar.
         if (pparams->mAvatar || pparams->mSkinInfo) run_static = false;
 
+        if (page)
+        {
+            members[cmds.size()]=pparams;
+            physical[cmds.size()]={next->indexOffset/2+pparams->mOffset,pparams->mCount,next->baseVertex};
+        }
         cmds.push_back({ pparams->mCount, 1u, pparams->mOffset, 0u, 0u });
     }
 

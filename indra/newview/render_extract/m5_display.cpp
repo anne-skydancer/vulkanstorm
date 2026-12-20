@@ -23,6 +23,7 @@
 #include "../../../experiments/llrender/gl46/sun_check.h"
 #include "../../../experiments/llrender/gl46/alpha_measure.h"
 #include "../../../experiments/llrender/gl46/alpha_owned.h"
+#include "../../../experiments/llrender/gl46/geometry_arena.h"
 #include "record_fixture.h"
 #include "sun_capture.h"
 #endif
@@ -65,6 +66,7 @@ struct BorrowedWindow final : render::gl46::Api
     }
 };
 
+void invalidatePage(GLuint,GLuint) noexcept;
 struct Display
 {
     BorrowedWindow window;
@@ -79,6 +81,9 @@ struct Display
     std::uint64_t comparisons{}, lit{}, different{}, changed{}, busy{}, cascades{};
     render::gl46::AlphaMeasure measure{device};
     render::gl46::OwnedAlpha alpha{device};
+    render::gl46::GeometryArena pages{device,invalidatePage};
+    render::gl46::AlphaIndirect indirect{device};
+    std::uint64_t solidGroups{},solidCommands{};
     llmesh::Supply supply;
     StallLog stalls;
     std::uint64_t measured{};
@@ -121,6 +126,31 @@ struct Display
 
 thread_local bool enabled=false;
 thread_local std::unique_ptr<Display> owner;
+
+void invalidatePage(GLuint vertices,GLuint indices) noexcept
+{
+    if (llmesh::active) llmesh::discardBindings(vertices,indices);
+    if (owner) owner->alpha.dropPage(vertices);
+}
+
+bool acquireVolume(llmesh::Region& volume,unsigned mask,unsigned stride,unsigned vertices,unsigned bytes) noexcept
+{
+    if (!owner || !owner->window.current()) return false;
+    try
+    {
+        const bool ok=owner->pages.acquire(volume,mask,stride,vertices,bytes);
+        owner->supply.residentBytes=owner->pages.stats.bytes;
+        return ok;
+    }
+    catch (...) { return false; }
+}
+
+void releaseVolume(const llmesh::Region& volume) noexcept
+{
+    if (!owner) return;
+    owner->alpha.forget(volume.token);
+    owner->pages.retire(volume);
+}
 
 std::uint32_t supplyMesh(std::uint32_t bytes) noexcept
 {
@@ -201,11 +231,24 @@ bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
 bool submitAlpha(std::uint64_t id, const render::alpha_owned::Mesh& mesh,
-                 const render::alpha_submission::Command& command, bool sample) noexcept
+                 const render::alpha_submission::Command& command, bool sample,
+                 const render::alpha_owned::Draw* run,unsigned count) noexcept
 {
     if (!owner || !id || owner->id!=id) return false;
-    try { return owner->alpha.submit(id,mesh,command,sample); }
+    try { return owner->alpha.submit(id,mesh,command,sample,&owner->indirect,run,count); }
     catch (...) { ++owner->alpha.stats.declined; return false; }
+}
+
+bool submitVolumes(const VolumeDraw* run,unsigned count,unsigned width) noexcept
+{
+    if (!owner || !owner->id || !owner->window.current() || !run || count<2 || count>64) return false;
+    render::gl46::AlphaIndirect::Entry entries[64];
+    for (unsigned i=0;i<count;++i)
+        entries[i]={run[i].count,1,run[i].first,std::int32_t(run[i].base),i};
+    if (!owner->indirect.draw(entries,count,width)) return false;
+    ++owner->solidGroups;
+    owner->solidCommands+=count;
+    return true;
 }
 
 render::alpha_owned::Palette alphaPalette(std::uint64_t id, const void* key,
@@ -271,7 +314,7 @@ void open()
         if (owner || !on_main_thread()) throw std::logic_error("duplicate or foreign window owner");
         checkBoundary();
         owner=std::make_unique<Display>();
-        owner->supply={owner->device.identity(),0,supplyMesh,releaseMesh};
+        owner->supply={owner->device.identity(),0,supplyMesh,releaseMesh,acquireVolume,releaseVolume};
         llmesh::active=&owner->supply;
         records::start();
         LL_INFOS("Window") << "M5 device ready epoch=" << owner->device.identity()
@@ -301,6 +344,8 @@ bool begin(int width, int height)
         })) d.testFrames=4;
         const auto name=d.surface.acquire(width,height);
         d.alpha.begin(d.id);
+        d.pages.begin();
+        d.indirect.begin(d.id);
         d.supply.completed=d.device.completed();
         if (currentFrame)
         {
@@ -530,7 +575,19 @@ void close()
             << " checks=" << a.checks << " different=" << a.mismatches
             << " uploads=" << a.uploads << " reused=" << a.reused << " palette_bytes=" << a.paletteBytes
             << " busy=" << a.busy << " full=" << a.full << LL_ENDL;
+        const auto& p=d.pages.stats;
+        const auto& i=d.indirect.stats;
+        LL_INFOS("Window") << "M5 volume closed pages=" << p.pages << " bytes=" << p.bytes << " peak=" << p.peak
+            << " acquired=" << p.acquired << " retired=" << p.retired << " reused=" << p.reused
+            << " misses=" << p.misses << " failures=" << p.failures << " live=" << p.live
+            << " draws=" << a.arenaDraws << " relocated=" << a.relocated
+            << " groups=" << a.groups << " grouped=" << a.grouped << " cross=" << a.cross
+            << " direct_groups=" << a.directGroups << " solid_groups=" << d.solidGroups
+            << " solid_commands=" << d.solidCommands << " mdi=" << i.submissions << " commands=" << i.commands
+            << " busy=" << i.busy << " full=" << i.full << LL_ENDL;
         llmesh::active=nullptr;
+        d.indirect.close();
+        d.pages.close();
         d.alpha.close();
         records::stop();
         const auto stats=d.device.counters();
@@ -554,7 +611,9 @@ bool selected() noexcept { return false; }
 bool active() noexcept { return false; }
 std::uint64_t display() noexcept { return 0; }
 bool submitAlpha(std::uint64_t, const render::alpha_owned::Mesh&,
-                 const render::alpha_submission::Command&, bool) noexcept { return false; }
+                 const render::alpha_submission::Command&, bool,
+                 const render::alpha_owned::Draw*,unsigned) noexcept { return false; }
+bool submitVolumes(const VolumeDraw*,unsigned,unsigned) noexcept { return false; }
 render::alpha_owned::Palette alphaPalette(std::uint64_t,const void*,const float*,unsigned) noexcept { return {}; }
 void open() {}
 bool begin(int, int) { return true; }
