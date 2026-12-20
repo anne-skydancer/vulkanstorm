@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerdisplay.h"
+#include "llgeometrydevice.h"
 
 #include "fsyspath.h"
 #include "hexdump.h"
@@ -647,6 +648,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         return;
     }
 
+    llgeometry::Display geometry_display(for_snapshot);
 
     if (gShaderProfileFrame)
     {
@@ -1164,6 +1166,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             }
 
             gGL.setColorMask(true, true);
+            llgeometry::GBuffer geometry_pass(gPipeline.mRT->deferredScreen);
             gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
         }
 

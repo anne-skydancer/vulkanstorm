@@ -1349,6 +1349,7 @@ set(viewer_HEADER_FILES
     llfollowcam.h
     llfriendcard.h
     llflyoutcombobtn.h
+    llgeometrydraw.h
     llgesturelistener.h
     llgesturemgr.h
     llgiveinventory.h

@@ -48,6 +48,7 @@
 #include "llviewerregion.h"
 #include "lldrawpoolwater.h"
 #include "llspatialpartition.h"
+#include "llgeometrydraw.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "gltfscenemanager.h"
@@ -157,6 +158,7 @@ static void prepare_alpha_shader(LLGLSLShader* shader, bool deferredEnvironment,
 }
 
 extern bool gCubeSnapshot;
+extern bool gSnapshot;
 
 void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
 {
@@ -949,6 +951,47 @@ void LLDrawPoolAlpha::renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissiv
     }
 }
 
+// A simple source-over face has no material bind, palette, texture
+// transform or second glow draw that would need replaying per range.
+static bool plainAlpha(const LLDrawInfo& draw)
+{
+    return !draw.mAvatar && !draw.mSkinInfo && !draw.mMaterial && !draw.mGLTFMaterial &&
+        !draw.mTextureMatrix && draw.mTexture && !draw.mHasGlow &&
+        !draw.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE) &&
+        draw.mBlendFuncSrc == LLRender::BF_SOURCE_ALPHA &&
+        draw.mBlendFuncDst == LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
+}
+
+static bool sameAlphaBindings(const LLDrawInfo& head, const LLDrawInfo& item)
+{
+    if (!plainAlpha(item) || head.mFullbright != item.mFullbright ||
+        head.mShaderMask != item.mShaderMask || head.mStochasticRank != item.mStochasticRank ||
+        head.mTexture != item.mTexture || head.mTextureList != item.mTextureList)
+    {
+        return false;
+    }
+
+    // bindFast can trigger a texture update or install a default image.
+    // Leave those draws on the per-face path until all bindings are live.
+    const auto bound = [](const LLPointer<LLViewerTexture>& texture, U32 unit)
+    {
+        const auto* image = texture ? texture->getGLTexture() : nullptr;
+        return image && image->getTexName() && gGL.getTexUnit(unit)->getCurrTexture() == image->getTexName();
+    };
+    if (head.mTextureList.size() <= 1)
+    {
+        return bound(head.mTexture, 0);
+    }
+    for (U32 i = 0; i < head.mTextureList.size(); ++i)
+    {
+        if (!bound(head.mTextureList[i], i))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 // <FS> void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
 void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlphaOITPhase oit_phase)
 // </FS>
@@ -969,6 +1012,10 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
     // total alpha and the stochastic depth share one)
     const bool st_phase = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH || oit_phase == ALPHA_ST_ACCUM;
     const F32 st_units = oit_phase == ALPHA_ST_ACCUM ? LLStochasticLayerRank::UNITS_ACCUM : LLStochasticLayerRank::UNITS_DEPTH;
+    const bool device_alpha = llgeometry::active() && !depth_only && (st_phase || oit_phase == ALPHA_OIT_NONE) &&
+        getType() == LLDrawPool::POOL_ALPHA_POST_WATER && gPipeline.mRT == &gPipeline.mMainRT &&
+        !gSnapshot && !gCubeSnapshot && !LLPipeline::sRenderingHUDs && !LLPipeline::sImpostorRender &&
+        !LLPipeline::sReflectionRender && !LLPipeline::sShadowRender;
     // </Vulkanstorm>
 
     LLEnvironment& env = LLEnvironment::instance();
@@ -1079,6 +1126,11 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     continue;
                 }
                 // </FS>
+
+                if (!llgeometry::validRange(llgeometry::indexed(params)))
+                {
+                    continue;
+                }
 
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
 
@@ -1287,8 +1339,17 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         reset_minimum_alpha = true;
                     }
 
-                    params.mVertexBuffer->setBuffer();
-                    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+                    // Stochastic depth assigns a distinct coverage seed to
+                    // each draw. Keep those commands individually submitted.
+                    const bool use_device = device_alpha && !residual_draw;
+                    if (use_device && oit_phase != ALPHA_ST_DEPTH && plainAlpha(params))
+                    {
+                        k += llgeometry::drawAdjacent(k, draw_info.end(), sameAlphaBindings) - 1;
+                    }
+                    else
+                    {
+                        llgeometry::drawIndexed(params, use_device);
+                    }
                     stop_glerror();
 
                     if (reset_minimum_alpha)

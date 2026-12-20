@@ -18,6 +18,7 @@ set(llrender_SOURCE_FILES
     llfontgl.cpp
     llfontvertexbuffer.cpp
     llfontregistry.cpp
+    llgeometrydevice.cpp
     llgl.cpp
     llglslshader.cpp
     llgltexture.cpp
@@ -47,6 +48,10 @@ set(llrender_HEADER_FILES
     llfontfreetypesvg.h
     llfontbitmapcache.h
     llfontregistry.h
+    llgeometryarena.h
+    llgeometrydevice.h
+    llgeometrygl.h
+    llmeshsupply.h
     llgl.h
     llglheaders.h
     llglslshader.h
