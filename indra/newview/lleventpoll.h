@@ -28,6 +28,10 @@
 #define LL_LLEVENTPOLL_H
 
 
+#include <cstdint>
+#include <memory>
+#include <string>
+
 class LLHost;
 
 namespace LLEventPolling
@@ -66,12 +70,16 @@ class LLEventPoll
     /// entire grid.
 {
 public:
-    LLEventPoll(const std::string& pollURL, const LLHost& sender);
+    LLEventPoll(const std::string& pollURL,
+                const LLHost& sender,
+                std::uint64_t regionInstanceId = 0,
+                std::uint64_t seedGeneration = 0);
         ///< Start polling the URL.
 
     virtual ~LLEventPoll();
         ///< will stop polling, canceling any poll in progress.
 
+    [[nodiscard]] bool isPollLive() const noexcept;
 
 private:
     std::shared_ptr<LLEventPolling::Details::LLEventPollImpl>  mImpl;

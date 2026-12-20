@@ -90,6 +90,9 @@
 #include "llviewermenu.h"
 #include "llviewernetwork.h"
 #include "llviewerparcelmgr.h"  //Aurora Sim
+#include "teleport/teleport_handoff.h"
+
+#include <atomic>
 
 #ifdef LL_WINDOWS
     #pragma warning(disable:4355)
@@ -188,8 +191,6 @@ public:
         mCompositionp(NULL),
         mEventPoll(NULL),
         mSeedCapMaxAttempts(MAX_CAP_REQUEST_ATTEMPTS),
-        mSeedCapAttempts(0),
-        mHttpResponderID(0),
         mLastCameraUpdate(0),
         mLastCameraOrigin(),
         mVOCachePartition(NULL),
@@ -236,14 +237,12 @@ public:
     LLUUID mCacheID;
 
     CapabilityMap mCapabilities;
-    CapabilityMap mSecondCapabilitiesTracker;
 
     LLEventPoll* mEventPoll;
 
     S32 mSeedCapMaxAttempts;
-    S32 mSeedCapAttempts;
-
-    S32 mHttpResponderID;
+    vkstorm::teleport::SeedCapTracker mSeedTracker;
+    bool mAutoRefreshedOnPoll404 = false;
 
     //spatial partitions for objects in this region
     std::vector<LLViewerOctreePartition*> mObjectPartition;
@@ -251,12 +250,11 @@ public:
     LLVector3   mLastCameraOrigin;
     U32         mLastCameraUpdate;
 
-    static void        requestBaseCapabilitiesCoro(U64 regionHandle);
-    static void        requestBaseCapabilitiesCompleteCoro(U64 regionHandle);
-    static void        requestSimulatorFeatureCoro(std::string url, U64 regionHandle);
+    static void        requestBaseCapabilitiesCoro(std::uint64_t instanceId, std::uint64_t seedGeneration);
+    static void        requestSimulatorFeatureCoro(std::string url, std::uint64_t instanceId, std::uint64_t seedGeneration);
 };
 
-void LLViewerRegionImpl::requestBaseCapabilitiesCoro(U64 regionHandle)
+void LLViewerRegionImpl::requestBaseCapabilitiesCoro(std::uint64_t instanceId, std::uint64_t seedGeneration)
 {
     LLCore::HttpRequest::policy_t httpPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID);
     LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t
@@ -264,9 +262,10 @@ void LLViewerRegionImpl::requestBaseCapabilitiesCoro(U64 regionHandle)
     LLCore::HttpRequest::ptr_t httpRequest = std::make_shared<LLCore::HttpRequest>();
 
     LLSD result;
-    LLViewerRegion *regionp = NULL;
+    LLViewerRegion *regionp = nullptr;
 
-    // This loop is used for retrying a capabilities request.
+    // Retry loop gated strictly on (instanceId, seedGeneration) so superseded coroutines
+    // or old region instances on an A -> B -> A return visit can never mutate active state.
     do
     {
         if (STATE_WORLD_INIT > LLStartUp::getStartupState())
@@ -275,114 +274,122 @@ void LLViewerRegionImpl::requestBaseCapabilitiesCoro(U64 regionHandle)
             return;
         }
 
-        if (!LLWorld::instanceExists())
+        if (LLApp::isExiting() || gDisconnected || !LLWorld::instanceExists())
         {
-            LL_WARNS("AppInit", "Capabilities") << "Attempting to get capabilities, but world no longer exists!" << LL_ENDL;
             return;
         }
 
-        regionp = LLWorld::getInstance()->getRegionFromHandle(regionHandle);
-        if (!regionp) //region was removed
+        regionp = LLWorld::getInstance()->getRegionFromInstanceId(instanceId);
+        if (!regionp || regionp->isDead())
         {
-            LL_WARNS("AppInit", "Capabilities") << "Attempting to get capabilities for region that no longer exists!" << LL_ENDL;
-            return; // this error condition is not recoverable.
+            LL_DEBUGS("AppInit", "Capabilities") << "Aborting capabilities request for retired region instance " << instanceId << LL_ENDL;
+            return;
         }
-        LLViewerRegionImpl* impl = regionp->getRegionImplNC();
-        LL_DEBUGS("AppInit", "Capabilities") << "requesting seed caps for handle " << regionHandle
-                                             << " name " << regionp->getName() << LL_ENDL;
 
-        std::string url = regionp->getCapability("Seed");
+        LLViewerRegionImpl* impl = regionp->getRegionImplNC();
+        if (impl->mSeedTracker.generation() != seedGeneration)
+        {
+            return;
+        }
+
+        const std::string url = impl->mSeedTracker.seedUrl();
         if (url.empty())
         {
-            LL_WARNS("AppInit", "Capabilities") << "Failed to get seed capabilities, and can not determine url!" << LL_ENDL;
+            LL_WARNS("AppInit", "Capabilities") << "Failed to get seed capabilities, empty seed URL" << LL_ENDL;
             regionp->setCapabilitiesError();
-            return; // this error condition is not recoverable.
+            return;
         }
 
-        // record that we just entered a new region
         newRegionEntry(*regionp);
-
-        if (impl->mSeedCapAttempts > impl->mSeedCapMaxAttempts)
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Failed to get seed capabilities from '" << url << "' after " << impl->mSeedCapAttempts << " attempts.  Giving up!" << LL_ENDL;
-            regionp->setCapabilitiesError();
-            return;  // this error condition is not recoverable.
-        }
-
-        S32 id = ++(impl->mHttpResponderID);
 
         LLSD capabilityNames = LLSD::emptyArray();
         impl->buildCapabilityNames(capabilityNames);
 
+        const U64 regionHandle = regionp->getHandle();
         LL_INFOS("AppInit", "Capabilities") << "Requesting seed from " << url
                                             << " region name " << regionp->getName()
                                             << " region id " << regionp->getRegionID()
-                                            << " handle " << regionp->getHandle()
-                                            << " (attempt #" << impl->mSeedCapAttempts + 1 << ")" << LL_ENDL;
+                                            << " handle " << regionHandle
+                                            << " (attempt #" << impl->mSeedTracker.attempts() + 1
+                                            << ", gen " << seedGeneration << ")" << LL_ENDL;
         LL_DEBUGS("AppInit", "Capabilities") << "Capabilities requested: " << capabilityNames << LL_ENDL;
 
-        regionp = NULL;
-        impl = NULL;
+        regionp = nullptr;
+        impl = nullptr;
         result = httpAdapter->postAndSuspend(httpRequest, url, capabilityNames);
 
-        if (STATE_WORLD_INIT > LLStartUp::getStartupState())
+        if (STATE_WORLD_INIT > LLStartUp::getStartupState()
+            || LLApp::isExiting()
+            || gDisconnected
+            || !LLWorld::instanceExists())
         {
-            LL_INFOS("AppInit", "Capabilities") << "Aborting capabilities request, reason: returned to login screen" << LL_ENDL;
             return;
         }
 
-        if (LLApp::isExiting() || gDisconnected)
+        regionp = LLWorld::getInstance()->getRegionFromInstanceId(instanceId);
+        if (!regionp || regionp->isDead())
         {
-            LL_DEBUGS("AppInit", "Capabilities") << "Shutting down" << LL_ENDL;
+            LL_DEBUGS("AppInit", "Capabilities") << "Discarding capabilities reply for retired region instance " << instanceId << LL_ENDL;
             return;
-        }
-
-        if (!LLWorld::instanceExists())
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Received capabilities, but world no longer exists!" << LL_ENDL;
-            return;
-        }
-
-        regionp = LLWorld::getInstance()->getRegionFromHandle(regionHandle);
-        if (!regionp) //region was removed
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Received capabilities for region that no longer exists!" << LL_ENDL;
-            return; // this error condition is not recoverable.
         }
 
         impl = regionp->getRegionImplNC();
 
+        const auto handle_failure = [&]() -> bool
+        {
+            const auto action = impl->mSeedTracker.onGrantFailed(
+                seedGeneration,
+                static_cast<std::uint32_t>(impl->mSeedCapMaxAttempts));
+            switch (action)
+            {
+                case vkstorm::teleport::SeedCapTracker::ReplyAction::StaleIgnored:
+                    return false;
+                case vkstorm::teleport::SeedCapTracker::ReplyAction::Retry:
+                    return true;
+                case vkstorm::teleport::SeedCapTracker::ReplyAction::Exhausted:
+                    LL_WARNS("AppInit", "Capabilities") << "Failed to get seed capabilities from '" << url
+                        << "' after " << impl->mSeedTracker.attempts() << " attempts. Giving up!" << LL_ENDL;
+                    regionp->setCapabilitiesError();
+                    return false;
+                case vkstorm::teleport::SeedCapTracker::ReplyAction::Accepted:
+                    break;
+            }
+            return false;
+        };
+
         if (!result.isMap() || result.has("error"))
         {
-            LL_WARNS("AppInit", "Capabilities") << "Malformed response" << LL_ENDL;
-            ++(impl->mSeedCapAttempts);
-            // setup for retry.
-            continue;
+            LL_WARNS("AppInit", "Capabilities") << "Malformed seed capabilities response" << LL_ENDL;
+            if (handle_failure())
+            {
+                continue;
+            }
+            return;
         }
 
         LLSD httpResults = result["http_result"];
         LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(httpResults);
         if (!status)
         {
-            LL_WARNS("AppInit", "Capabilities") << "HttpStatus error " << LL_ENDL;
-            ++(impl->mSeedCapAttempts);
-            // setup for retry.
-            continue;
+            LL_WARNS("AppInit", "Capabilities") << "Seed capabilities HttpStatus error: " << status.toTerseString() << LL_ENDL;
+            if (handle_failure())
+            {
+                continue;
+            }
+            return;
         }
 
-        // remove the http_result from the llsd
         result.erase("http_result");
 
-        if (id != impl->mHttpResponderID) // region is no longer referring to this request
+        if (impl->mSeedTracker.onGrantSucceeded(seedGeneration)
+            != vkstorm::teleport::SeedCapTracker::ReplyAction::Accepted)
         {
-            LL_WARNS("AppInit", "Capabilities") << "Received results for a stale capabilities request!" << LL_ENDL;
-            ++(impl->mSeedCapAttempts);
-            // setup for retry.
-            continue;
+            LL_DEBUGS("AppInit", "Capabilities") << "Discarding superseded seed capabilities reply (gen "
+                << seedGeneration << ", current " << impl->mSeedTracker.generation() << ")" << LL_ENDL;
+            return;
         }
 
-        LLSD::map_const_iterator iter;
-        for (iter = result.beginMap(); iter != result.endMap(); ++iter)
+        for (LLSD::map_const_iterator iter = result.beginMap(); iter != result.endMap(); ++iter)
         {
             regionp->setCapability(iter->first, iter->second);
 
@@ -390,170 +397,29 @@ void LLViewerRegionImpl::requestBaseCapabilitiesCoro(U64 regionHandle)
                 << "Capability '" << iter->first << "' is '" << iter->second << "'" << LL_ENDL;
         }
 
-#if 0
-        log_capabilities(mCapabilities);
-#endif
-
         LL_DEBUGS("AppInit", "Capabilities", "Teleport") << "received caps for handle " << regionHandle
                                                          << " region name " << regionp->getName() << LL_ENDL;
         regionp->setCapabilitiesReceived(true);
-
         break;
     }
     while (true);
 
     if (regionp && regionp->isCapabilityAvailable("ServerReleaseNotes") &&
             regionp->getReleaseNotesRequested())
-    {   // *HACK: we're waiting for the ServerReleaseNotes
+    {
         regionp->showReleaseNotes();
     }
 }
 
-
-void LLViewerRegionImpl::requestBaseCapabilitiesCompleteCoro(U64 regionHandle)
-{
-    LLCore::HttpRequest::policy_t httpPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID);
-    LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t
-        httpAdapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("BaseCapabilitiesRequest", httpPolicy);
-    LLCore::HttpRequest::ptr_t httpRequest = std::make_shared<LLCore::HttpRequest>();
-
-    LLSD result;
-    LLViewerRegion *regionp = NULL;
-
-    // This loop is used for retrying a capabilities request.
-    do
-    {
-        LLWorld *world_inst = LLWorld::getInstance(); // Not a singleton!
-        if (!world_inst)
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Attempting to get capabilities, but world no longer exists!" << LL_ENDL;
-            return;
-        }
-
-        regionp = world_inst->getRegionFromHandle(regionHandle);
-        if (!regionp) //region was removed
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Attempting to get capabilities for region that no longer exists!" << LL_ENDL;
-            break; // this error condition is not recoverable.
-        }
-
-        std::string url = regionp->getCapabilityDebug("Seed");
-        if (url.empty())
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Failed to get seed capabilities, and can not determine url!" << LL_ENDL;
-            if (regionp->getCapability("Seed").empty())
-            {
-                // initial attempt failed to get this cap as well
-                regionp->setCapabilitiesError();
-            }
-            break; // this error condition is not recoverable.
-        }
-
-        // record that we just entered a new region
-        newRegionEntry(*regionp);
-
-        LLSD capabilityNames = LLSD::emptyArray();
-        buildCapabilityNames(capabilityNames);
-
-        LL_INFOS("AppInit", "Capabilities") << "Requesting second Seed from " << url << " for region " << regionp->getRegionID() << LL_ENDL;
-
-        regionp = NULL;
-        world_inst = NULL;
-        result = httpAdapter->postAndSuspend(httpRequest, url, capabilityNames);
-
-        LLSD httpResults = result["http_result"];
-        LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(httpResults);
-        if (!status)
-        {
-            LL_WARNS("AppInit", "Capabilities") << "HttpStatus error " << LL_ENDL;
-            break;  // no retry
-        }
-
-        if (LLApp::isExiting() || gDisconnected)
-        {
-            break;
-        }
-
-        world_inst = LLWorld::getInstance();
-        if (!world_inst)
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Received capabilities, but world no longer exists!" << LL_ENDL;
-            return;
-        }
-
-        regionp = world_inst->getRegionFromHandle(regionHandle);
-        if (!regionp) //region was removed
-        {
-            LL_WARNS("AppInit", "Capabilities") << "Received capabilities for region that no longer exists!" << LL_ENDL;
-            break; // this error condition is not recoverable.
-        }
-        LLViewerRegionImpl* impl = regionp->getRegionImplNC();
-
-        // remove the http_result from the llsd
-        result.erase("http_result");
-
-        LLSD::map_const_iterator iter;
-        for (iter = result.beginMap(); iter != result.endMap(); ++iter)
-        {
-            regionp->setCapabilityDebug(iter->first, iter->second);
-            //LL_INFOS()<<"BaseCapabilitiesCompleteTracker New Caps "<<iter->first<<" "<< iter->second<<LL_ENDL;
-        }
-
-#if 0
-        log_capabilities(impl->mCapabilities);
-#endif
-
-        if (impl->mCapabilities.size() != impl->mSecondCapabilitiesTracker.size())
-        {
-            LL_WARNS("AppInit", "Capabilities")
-                << "Sim sent duplicate base caps that differ in size from what we initially received - most likely content. "
-                << "mCapabilities == " << impl->mCapabilities.size()
-                << " mSecondCapabilitiesTracker == " << impl->mSecondCapabilitiesTracker.size()
-                << LL_ENDL;
-#ifdef DEBUG_CAPS_GRANTS
-            LL_WARNS("AppInit", "Capabilities")
-                << "Initial Base capabilities: " << LL_ENDL;
-
-            log_capabilities(impl->mCapabilities);
-
-            LL_WARNS("AppInit", "Capabilities")
-                << "Latest base capabilities: " << LL_ENDL;
-
-            log_capabilities(impl->mSecondCapabilitiesTracker);
-
-#endif
-
-            if (impl->mSecondCapabilitiesTracker.size() > impl->mCapabilities.size())
-            {
-                // *HACK Since we were granted more base capabilities in this grant request than the initial, replace
-                // the old with the new. This shouldn't happen i.e. we should always get the same capabilities from a
-                // sim. The simulator fix from SH-3895 should prevent it from happening, at least in the case of the
-                // inventory api capability grants.
-
-                // Need to clear a std::map before copying into it because old keys take precedence.
-                impl->mCapabilities.clear();
-                impl->mCapabilities = impl->mSecondCapabilitiesTracker;
-            }
-        }
-        else
-        {
-            LL_DEBUGS("CrossingCaps") << "Sim sent multiple base cap grants with matching sizes." << LL_ENDL;
-        }
-        impl->mSecondCapabilitiesTracker.clear();
-    }
-    while (false);
-}
-
-void LLViewerRegionImpl::requestSimulatorFeatureCoro(std::string url, U64 regionHandle)
+void LLViewerRegionImpl::requestSimulatorFeatureCoro(std::string url, std::uint64_t instanceId, std::uint64_t seedGeneration)
 {
     LLCore::HttpRequest::policy_t httpPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID);
     LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t
         httpAdapter = std::make_shared<LLCoreHttpUtil::HttpCoroutineAdapter>("requestSimulatorFeatureCoro", httpPolicy);
     LLCore::HttpRequest::ptr_t httpRequest = std::make_shared<LLCore::HttpRequest>();
 
-    LLViewerRegion *regionp = NULL;
+    LLViewerRegion *regionp = nullptr;
     S32 attemptNumber = 0;
-    // This loop is used for retrying a capabilities request.
     do
     {
         ++attemptNumber;
@@ -565,23 +431,24 @@ void LLViewerRegionImpl::requestSimulatorFeatureCoro(std::string url, U64 region
             break;
         }
 
-        LLWorld *world_inst = LLWorld::getInstance(); // Not a singleton!
-        if (!world_inst)
+        if (LLApp::isExiting() || gDisconnected || !LLWorld::instanceExists())
         {
-            LL_WARNS("AppInit", "Capabilities") << "Attempting to request Sim Feature, but world no longer exists!" << LL_ENDL;
             return;
         }
 
-        regionp = world_inst->getRegionFromHandle(regionHandle);
-        if (!regionp) //region was removed
+        regionp = LLWorld::getInstance()->getRegionFromInstanceId(instanceId);
+        if (!regionp || regionp->isDead() || regionp->getRegionImpl()->mSeedTracker.generation() != seedGeneration)
         {
-            LL_WARNS("AppInit", "SimulatorFeatures") << "Attempting to request Sim Feature for region that no longer exists!" << LL_ENDL;
-            break; // this error condition is not recoverable.
+            return;
         }
 
-        regionp = NULL;
-        world_inst = NULL;
+        regionp = nullptr;
         LLSD result = httpAdapter->getAndSuspend(httpRequest, url);
+
+        if (LLApp::isExiting() || gDisconnected || !LLWorld::instanceExists())
+        {
+            return;
+        }
 
         LLSD httpResults = result["http_result"];
         LLCore::HttpStatus status = LLCoreHttpUtil::HttpCoroutineAdapter::getStatusFromLLSD(httpResults);
@@ -591,34 +458,18 @@ void LLViewerRegionImpl::requestSimulatorFeatureCoro(std::string url, U64 region
             continue;
         }
 
-        if (LLApp::isExiting() || gDisconnected)
-        {
-            break;
-        }
-
-        // remove the http_result from the llsd
         result.erase("http_result");
 
-        world_inst = LLWorld::getInstance();
-        if (!world_inst)
+        regionp = LLWorld::getInstance()->getRegionFromInstanceId(instanceId);
+        if (!regionp || regionp->isDead() || regionp->getRegionImpl()->mSeedTracker.generation() != seedGeneration)
         {
-            LL_WARNS("AppInit", "Capabilities") << "Attempting to request Sim Feature, but world no longer exists!" << LL_ENDL;
             return;
         }
 
-        regionp = world_inst->getRegionFromHandle(regionHandle);
-        if (!regionp) //region was removed
-        {
-            LL_WARNS("AppInit", "SimulatorFeatures") << "Attempting to set Sim Feature for region that no longer exists!" << LL_ENDL;
-            break; // this error condition is not recoverable.
-        }
-
         regionp->setSimulatorFeatures(result);
-
         break;
     }
     while (true);
-
 }
 
 LLViewerRegion::LLViewerRegion(const U64 &handle,
@@ -659,6 +510,7 @@ LLViewerRegion::LLViewerRegion(const U64 &handle,
     mLastVisitedEntry(NULL),
     mInvisibilityCheckHistory(-1),
     mPaused(false),
+    mRegionInstanceId(0),
     mRegionCacheHitCount(0),
     mRegionCacheMissCount(0),
     mInterestListMode(IL_MODE_DEFAULT),
@@ -677,6 +529,8 @@ LLViewerRegion::LLViewerRegion(const U64 &handle,
 {
     // Moved this up... -> mWidth = region_width_meters;
 // </FS:CR>
+    static std::atomic<std::uint64_t> sNextRegionInstanceId{ 0 };
+    mRegionInstanceId = ++sNextRegionInstanceId;
     mImpl->mOriginGlobal = from_region_handle(handle);
     updateRenderMatrix();
 
@@ -769,6 +623,7 @@ LLViewerRegion::~LLViewerRegion()
 {
     LL_PROFILE_ZONE_SCOPED;
     mDead = true;
+    mImpl->mSeedTracker.invalidate();
     mImpl->mActiveSet.clear();
     mImpl->mVisibleEntries.clear();
     mImpl->mVisibleGroups.clear();
@@ -2267,9 +2122,30 @@ U32 LLViewerRegion::getPacketsLost() const
     }
 }
 
-S32 LLViewerRegion::getHttpResponderID() const
+bool LLViewerRegion::hasLiveEventPoll() const noexcept
 {
-    return mImpl->mHttpResponderID;
+    return mImpl && mImpl->mEventPoll && mImpl->mEventPoll->isPollLive();
+}
+
+void LLViewerRegion::onEventPollNotFound(std::uint64_t poll_seed_generation)
+{
+    if (mDead || !mImpl)
+    {
+        return;
+    }
+    if (mImpl->mSeedTracker.generation() != poll_seed_generation || mImpl->mAutoRefreshedOnPoll404)
+    {
+        return;
+    }
+    const std::string seed_url = mImpl->mSeedTracker.seedUrl();
+    if (seed_url.empty())
+    {
+        return;
+    }
+    mImpl->mAutoRefreshedOnPoll404 = true;
+    LL_WARNS("Capabilities", "Teleport") << "Active region EventQueue returned HTTP 404; refreshing seed capability once for region "
+                                         << getRegionID() << LL_ENDL;
+    setSeedCapability(seed_url, /*force_refresh=*/true);
 }
 
 bool LLViewerRegion::pointInRegionGlobal(const LLVector3d &point_global) const
@@ -2570,9 +2446,14 @@ void LLViewerRegion::requestSimulatorFeatures()
     std::string url = getCapability("SimulatorFeatures");
     if (!url.empty())
     {
+        const std::uint64_t inst_id  = mRegionInstanceId;
+        const std::uint64_t seed_gen = mImpl->mSeedTracker.generation();
         std::string coroname =
             LLCoros::instance().launch("LLViewerRegionImpl::requestSimulatorFeatureCoro",
-                                       boost::bind(&LLViewerRegionImpl::requestSimulatorFeatureCoro, url, getHandle()));
+                                       [url, inst_id, seed_gen]()
+                                       {
+                                           LLViewerRegionImpl::requestSimulatorFeatureCoro(url, inst_id, seed_gen);
+                                       });
 
         // requestSimulatorFeatures can be called from other coros,
         // launch() acts like a suspend()
@@ -3602,47 +3483,62 @@ void LLViewerRegionImpl::buildCapabilityNames(LLSD& capabilityNames)
 
 void LLViewerRegion::setSeedCapability(const std::string& url)
 {
-    if (getCapability("Seed") == url)
+    setSeedCapability(url, /*force_refresh=*/false);
+}
+
+void LLViewerRegion::setSeedCapability(const std::string& url, bool force_refresh)
+{
+    if (mDead || !mImpl || url.empty())
     {
-        setCapabilityDebug("Seed", url);
-        LL_WARNS("CrossingCaps") <<  "Received duplicate seed capability for " << getRegionID() << ", posting to seed " <<
-                url << LL_ENDL;
-
-        //Instead of just returning we build up a second set of seed caps and compare them
-        //to the "original" seed cap received and determine why there is problem!
-        std::string coroname =
-            LLCoros::instance().launch("LLEnvironmentRequest::requestBaseCapabilitiesCompleteCoro",
-            boost::bind(&LLViewerRegionImpl::requestBaseCapabilitiesCompleteCoro, getHandle()));
-
-        // setSeedCapability can be called from other coros,
-        // launch() acts like a suspend()
-        // Make sure we are still good to do
-        LLCoros::checkStop();
-
         return;
     }
 
-    delete mImpl->mEventPoll;
-    mImpl->mEventPoll = NULL;
+    if (!force_refresh && mImpl->mSeedTracker.seedUrl() != url)
+    {
+        mImpl->mAutoRefreshedOnPoll404 = false;
+    }
 
-    mImpl->mCapabilities.clear();
+    const auto grant = mImpl->mSeedTracker.beginGrant(url, hasLiveEventPoll(), force_refresh);
+    if (!grant.should_launch)
+    {
+        LL_DEBUGS("CrossingCaps") << "Seed capability already active or pending for region "
+                                  << getRegionID() << " (gen " << grant.generation << ")" << LL_ENDL;
+        return;
+    }
+
+    if (grant.stop_active_poll)
+    {
+        delete mImpl->mEventPoll;
+        mImpl->mEventPoll = nullptr;
+    }
+    if (grant.clear_caps_map)
+    {
+        mImpl->mCapabilities.clear();
+    }
+
+    mCapabilitiesState         = CAPABILITIES_STATE_INIT;
+    mSimulatorFeaturesReceived = false;
     setCapability("Seed", url);
 
+    const std::uint64_t inst_id  = mRegionInstanceId;
+    const std::uint64_t seed_gen = grant.generation;
     std::string coroname =
         LLCoros::instance().launch("LLViewerRegionImpl::requestBaseCapabilitiesCoro",
-        boost::bind(&LLViewerRegionImpl::requestBaseCapabilitiesCoro, getHandle()));
+        [inst_id, seed_gen]()
+        {
+            LLViewerRegionImpl::requestBaseCapabilitiesCoro(inst_id, seed_gen);
+        });
 
-    // setSeedCapability can be called from other coros,
-    // launch() acts like a suspend()
-    // Make sure we are still good to do
     LLCoros::checkStop();
 
-    LL_INFOS("AppInit", "Capabilities") << "Launching " << coroname << " requesting seed capabilities from " << url << " for region " << getRegionID() << LL_ENDL;
+    LL_INFOS("AppInit", "Capabilities") << "Launching " << coroname << " requesting seed capabilities from " << url
+                                        << " for region " << getRegionID()
+                                        << " (instance " << inst_id << ", gen " << seed_gen << ")" << LL_ENDL;
 }
 
 S32 LLViewerRegion::getNumSeedCapRetries()
 {
-    return mImpl->mSeedCapAttempts;
+    return static_cast<S32>(mImpl->mSeedTracker.attempts());
 }
 
 void LLViewerRegion::setCapability(const std::string& name, const std::string& url)
@@ -3650,8 +3546,8 @@ void LLViewerRegion::setCapability(const std::string& name, const std::string& u
     if(name == "EventQueueGet")
     {
         delete mImpl->mEventPoll;
-        mImpl->mEventPoll = NULL;
-        mImpl->mEventPoll = new LLEventPoll(url, getHost());
+        mImpl->mEventPoll = nullptr;
+        mImpl->mEventPoll = new LLEventPoll(url, getHost(), mRegionInstanceId, mImpl->mSeedTracker.generation());
     }
     else if(name == "UntrustedSimulatorMessage")
     {
@@ -3687,47 +3583,6 @@ void LLViewerRegion::setCapability(const std::string& name, const std::string& u
         }
         // </FS:Ansariel> [UDP Assets]
     }
-}
-
-void LLViewerRegion::setCapabilityDebug(const std::string& name, const std::string& url)
-{
-    // Continue to not add certain caps, as we do in setCapability. This is so they match up when we check them later.
-    if ( ! ( name == "EventQueueGet" || name == "UntrustedSimulatorMessage" || name == "SimulatorFeatures" ) )
-    {
-        mImpl->mSecondCapabilitiesTracker[name] = url;
-        if(name == "ViewerAsset")
-        {
-            /*==============================================================*/
-            // The following inserted lines are a hack for testing MAINT-7081,
-            // which is why the indentation and formatting are left ugly.
-            const char* VIEWERASSET = getenv("VIEWERASSET");
-            if (VIEWERASSET)
-            {
-                mImpl->mSecondCapabilitiesTracker[name] = VIEWERASSET;
-                mViewerAssetUrl = VIEWERASSET;
-            }
-            else
-            /*==============================================================*/
-            mViewerAssetUrl = url;
-        }
-        // <FS:Ansariel> [UDP Assets]
-        else if (name == "GetTexture")
-        {
-            mHttpUrl = url;
-        }
-        // </FS:Ansariel> [UDP Assets]
-    }
-}
-
-std::string LLViewerRegion::getCapabilityDebug(std::string_view name) const
-{
-    CapabilityMap::const_iterator iter = mImpl->mSecondCapabilitiesTracker.find(name);
-    if (iter == mImpl->mSecondCapabilitiesTracker.end())
-    {
-        return "";
-    }
-
-    return iter->second;
 }
 
 bool LLViewerRegion::isSpecialCapabilityName(std::string_view name)

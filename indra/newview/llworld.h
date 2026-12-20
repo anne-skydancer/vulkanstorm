@@ -41,6 +41,10 @@
 #include "llviewerpartsim.h"
 #include "llviewertexture.h"
 #include "llvowater.h"
+#include "teleport/teleport_handoff.h"
+
+#include <cstdint>
+#include <string_view>
 
 class LLViewerRegion;
 class LLVector3d;
@@ -82,10 +86,12 @@ public:
     void    disconnectRegions(); // Send quit messages to all child regions
 
     LLViewerRegion*         getRegion(const LLHost &host);
+    LLViewerRegion*         getRegionFromInstanceId(std::uint64_t instance_id) const;
     LLViewerRegion*         getRegionFromPosGlobal(const LLVector3d &pos);
     LLViewerRegion*         getRegionFromPosAgent(const LLVector3 &pos);
     LLViewerRegion*         getRegionFromHandle(const U64 &handle);
     LLViewerRegion*         getRegionFromID(const LLUUID& region_id);
+    void                    storePendingSeedCapability(const LLUUID& agent_id, const LLHost& sim_host, std::string_view seed_url);
     bool                    positionRegionValidGlobal(const LLVector3d& pos);           // true if position is in valid region
     LLVector3d              clipToVisibleRegions(const LLVector3d &start_pos, const LLVector3d &end_pos);
 
@@ -256,6 +262,7 @@ private:
     region_list_t   mCulledRegionList;
 
     region_remove_signal_t mRegionRemovedSignal;
+    vkstorm::teleport::PendingSeedCapCache mPendingSeedCaps;
 
     // Number of points on edge
 // <FS:CR> Aurora Sim

@@ -63,6 +63,7 @@
 #include "llfloaterreg.h"
 // </FS:CR> Aurora Sim
 
+#include <algorithm>
 #include <deque>
 #include <queue>
 #include <map>
@@ -131,6 +132,7 @@ LLWorld::LLWorld() :
 
 void LLWorld::resetClass()
 {
+    mPendingSeedCaps.clear();
     mHoleWaterObjects.clear();
     gObjectList.destroy();
     gSky.cleanup(); // references an object
@@ -529,6 +531,7 @@ LLViewerRegion* LLWorld::addRegion(const U64 &region_handle, const LLHost &host,
     LL_INFOS() << "Add region with handle: " << region_handle << " on host " << host << LL_ENDL;
     LLViewerRegion *regionp = getRegionFromHandle(region_handle);
     std::string seedUrl;
+    bool replaced_same_host = false;
     if (regionp)
     {
         LLHost old_host = regionp->getHost();
@@ -537,10 +540,19 @@ LLViewerRegion* LLWorld::addRegion(const U64 &region_handle, const LLHost &host,
         {
             // This is a duplicate for the same host and it's alive, don't bother.
             LL_INFOS() << "Region already exists and is alive, using existing region" << LL_ENDL;
+            const vkstorm::teleport::HostEndpoint host_ep{
+                .ip   = host.getAddress(),
+                .port = static_cast<std::uint16_t>(host.getPort())
+            };
+            if (const auto pending_seed = mPendingSeedCaps.consume(host_ep, LLTimer::getTotalSeconds()))
+            {
+                regionp->setSeedCapability(*pending_seed);
+            }
             return regionp;
         }
 
-        if (host != old_host)
+        replaced_same_host = (host == old_host);
+        if (!replaced_same_host)
         {
             LL_WARNS() << "LLWorld::addRegion exists, but old host " << old_host
                     << " does not match new host " << host
@@ -551,8 +563,11 @@ LLViewerRegion* LLWorld::addRegion(const U64 &region_handle, const LLHost &host,
             LL_WARNS() << "LLWorld::addRegion exists, but isn't alive. Removing old region and creating new" << LL_ENDL;
         }
 
-        // Save capabilities seed URL
-        seedUrl = regionp->getCapability("Seed");
+        // Save capabilities seed URL only when re-creating the same simulator host.
+        if (replaced_same_host)
+        {
+            seedUrl = regionp->getCapability("Seed");
+        }
 
         // Kill the old host, and then we can continue on and add the new host.  We have to kill even if the host
         // matches, because all the agent state for the new camera is completely different.
@@ -594,14 +609,25 @@ LLViewerRegion* LLWorld::addRegion(const U64 &region_handle, const LLHost &host,
         LL_ERRS() << "Unable to create new region!" << LL_ENDL;
     }
 
-    if ( !seedUrl.empty() )
-    {
-        regionp->setCapability("Seed", seedUrl);
-    }
-
     mRegionList.push_back(regionp);
     mActiveRegionList.push_back(regionp);
     mCulledRegionList.push_back(regionp);
+
+    // Apply any EstablishAgentCommunication seed capability that arrived over HTTP before
+    // this region existed, or perform a full seed grant (never a bare map copy without EventPoll)
+    // when replacing the same host.
+    const vkstorm::teleport::HostEndpoint host_ep{
+        .ip   = host.getAddress(),
+        .port = static_cast<std::uint16_t>(host.getPort())
+    };
+    if (const auto pending_seed = mPendingSeedCaps.consume(host_ep, LLTimer::getTotalSeconds()))
+    {
+        regionp->setSeedCapability(*pending_seed);
+    }
+    else if (replaced_same_host && !seedUrl.empty())
+    {
+        regionp->setSeedCapability(seedUrl);
+    }
 
 
     // Find all the adjacent regions, and attach them.
@@ -744,6 +770,40 @@ LLViewerRegion* LLWorld::getRegion(const LLHost &host)
         }
     }
     return NULL;
+}
+
+LLViewerRegion* LLWorld::getRegionFromInstanceId(std::uint64_t instance_id) const
+{
+    if (instance_id == 0)
+    {
+        return nullptr;
+    }
+    for (LLViewerRegion* regionp : mRegionList)
+    {
+        if (regionp && !regionp->isDead() && regionp->getRegionInstanceId() == instance_id)
+        {
+            return regionp;
+        }
+    }
+    return nullptr;
+}
+
+void LLWorld::storePendingSeedCapability(const LLUUID& agent_id, const LLHost& sim_host, std::string_view seed_url)
+{
+    vkstorm::teleport::UuidBytes msg_bytes{};
+    vkstorm::teleport::UuidBytes expected_bytes{};
+    std::copy_n(agent_id.mData, msg_bytes.size(), msg_bytes.begin());
+    std::copy_n(gAgent.getID().mData, expected_bytes.size(), expected_bytes.begin());
+
+    const vkstorm::teleport::HostEndpoint host_ep{
+        .ip   = sim_host.getAddress(),
+        .port = static_cast<std::uint16_t>(sim_host.getPort())
+    };
+    if (mPendingSeedCaps.store(msg_bytes, expected_bytes, host_ep, seed_url, LLTimer::getTotalSeconds()))
+    {
+        LL_INFOS("CrossingCaps") << "Buffered early EstablishAgentCommunication seed capability for host "
+                                 << sim_host << LL_ENDL;
+    }
 }
 
 LLViewerRegion* LLWorld::getRegionFromPosAgent(const LLVector3 &pos)
@@ -1690,6 +1750,14 @@ public:
             return;
         }
 
+        const LLUUID msg_agent_id = input["body"]["agent-id"].asUUID();
+        if (msg_agent_id != gAgent.getID())
+        {
+            LL_WARNS("CrossingCaps") << "Ignoring EstablishAgentCommunication for wrong agent "
+                                     << msg_agent_id << " (expected " << gAgent.getID() << ")" << LL_ENDL;
+            return;
+        }
+
         LLHost sim(input["body"]["sim-ip-and-port"].asString());
         if (sim.isInvalid())
         {
@@ -1697,16 +1765,22 @@ public:
             return;
         }
 
-        LLViewerRegion* regionp = LLWorld::getInstance()->getRegion(sim);
-        if (!regionp)
+        const std::string seed_cap = input["body"]["seed-capability"].asString();
+        if (seed_cap.empty())
         {
-            LL_WARNS() << "Got EstablishAgentCommunication for unknown region "
-                    << sim << LL_ENDL;
+            LL_WARNS("CrossingCaps") << "Got EstablishAgentCommunication with empty seed-capability for " << sim << LL_ENDL;
+            return;
+        }
+
+        LLViewerRegion* regionp = LLWorld::getInstance()->getRegion(sim);
+        if (!regionp || regionp->isDead())
+        {
+            LLWorld::getInstance()->storePendingSeedCapability(msg_agent_id, sim, seed_cap);
             return;
         }
         LL_DEBUGS("CrossingCaps") << "Calling setSeedCapability from LLEstablishAgentCommunication::post. Seed cap == "
-                << input["body"]["seed-capability"] << " for region " << regionp->getRegionID() << LL_ENDL;
-        regionp->setSeedCapability(input["body"]["seed-capability"]);
+                << seed_cap << " for region " << regionp->getRegionID() << LL_ENDL;
+        regionp->setSeedCapability(seed_cap);
     }
 };
 

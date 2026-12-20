@@ -4171,12 +4171,23 @@ void process_crossed_region(LLMessageSystem* msg, void**)
     }
 #endif
 // </FS:CR> Aurora Sim
+    // Ensure the target circuit is enabled and authenticated before sending CompleteAgentMovement
+    // (covers FSDisableNeighbourRegionConnections having suppressed an earlier EnableSimulator).
+    LLCircuitData* cdp = msg->mCircuitInfo.findCircuit(sim_host);
+    if (!cdp || !cdp->isAlive())
+    {
+        msg->enableCircuit(sim_host, true);
+        msg->newMessageFast(_PREHASH_UseCircuitCode);
+        msg->nextBlockFast(_PREHASH_CircuitCode);
+        msg->addU32Fast(_PREHASH_Code, msg->getOurCircuitCode());
+        msg->addUUIDFast(_PREHASH_SessionID, gAgent.getSessionID());
+        msg->addUUIDFast(_PREHASH_ID, gAgent.getID());
+        msg->sendReliable(sim_host);
+    }
+
+    LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
     send_complete_agent_movement(sim_host);
 
-// <FS:CR> Aurora Sim
-    //LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host);
-    LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
-// </FS:CR> Aurora Sim
     LL_DEBUGS("CrossingCaps") << "Calling setSeedCapability from process_crossed_region(). Seed cap == "
             << seedCap << LL_ENDL;
     regionp->setSeedCapability(seedCap);
