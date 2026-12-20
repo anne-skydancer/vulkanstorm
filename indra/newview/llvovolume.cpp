@@ -1758,12 +1758,12 @@ bool LLVOVolume::calcLOD()
         else
         {
             // Volume in a rigged mesh attached to a regular avatar.
-            // <Vulkanstorm> Stage 2b: use true half-diagonal radius (matching isControlAvatar() above),
-            // removing the legacy 2x BinRadius inflation that held distant crowd avatars at LOD3
-            // across G-buffer, shadow cascades, and stochastic OIT passes.
+            // Match Firestorm 7.2.5. Worn meshes use the full diagonal of
+            // the wearer's animated bounds for LOD selection. Halving it
+            // switches to lower-detail meshes earlier as the camera recedes.
             const LLVector3* box = avatar->getLastAnimExtents();
             LLVector3 diag = box[1] - box[0];
-            radius = diag.magVec() * 0.5f;
+            radius = diag.magVec();
             LL_DEBUGS("DynamicBox") << avatar->getDebugName() << " diag " << diag << " radius " << radius << LL_ENDL;
         }
         if (distance <= 0.f || radius <= 0.f)
