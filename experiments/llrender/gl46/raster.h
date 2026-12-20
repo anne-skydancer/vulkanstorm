@@ -324,7 +324,7 @@ public:
                 program.last=serial;
                 if (cmd.setup) cmd.setup(program.name);
                 gl.BindBufferRange(GL_UNIFORM_BUFFER,7,ring.buffer(),offsets[j],cmd.constants.size());
-                GLuint unit=0;
+                SampledUnits sampled(gl);
                 bool mesh=false;
                 for (const auto& input:passes[p].reads)
                 {
@@ -337,12 +337,9 @@ public:
                         mesh=true;
                     }
                     else if (input.access==Access::index) gl.VertexArrayElementBuffer(vao,a.name);
-                    else
-                    {
-                        gl.BindTextureUnit(unit,a.name);
-                        gl.BindSampler(unit++,0);
-                    }
+                    else sampled.add(a.name);
                 }
+                sampled.flush();
                 if (mesh) gl.BindVertexArray(vao);
                 if (cmd.timers.start) gl.QueryCounter(cmd.timers.start,GL_TIMESTAMP);
                 if (!indirect.empty() && indirect[j])

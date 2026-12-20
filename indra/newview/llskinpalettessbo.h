@@ -21,15 +21,15 @@ public:
     // Upload (or return the already-uploaded offset for) a rigged mesh's skin
     // palette in the current frame's SSBO slice.
     // Returns a non-negative offset in vec4 units (3 vec4s per joint), or -1 if
-    // the SSBO is unavailable or full for the current frame (caller falls back
-    // to uniformMatrix3x4fv).
+    // the SSBO is busy, unavailable or full. The caller uploads the current
+    // pose with uniformMatrix3x4fv in that case.
     static S32 upload(const LLVOAvatar::MatrixPaletteCache& mpc, U32 joint_count);
 
     // Place a GPU fence for the current frame's slice and advance to the next
     // ring slice. Call once per frame on the main GL thread just before swapBuffers().
     static void endFrame();
 
-    // Wait/delete fences and unmap/delete the GL buffer. Call on GL teardown or
+    // Delete fences and unmap/delete the GL buffer. Call on GL teardown or
     // buffer reset (LLPipeline::releaseGLBuffers()) on the main GL thread.
     static void releaseGL();
 
@@ -49,8 +49,9 @@ private:
     static U32    sCurSlice;
     static U32    sCursorVec4;
     static U64    sEpoch;
-    static bool   sSliceReady;
-    static bool   sInitFailed;
+    // Owned by the display context. Only a writable slice accepts a memcpy.
+    enum class State { Unchecked, Writable, BusyUntilSwap, DisabledUntilRelease };
+    static State sState;
 };
 
 #endif // LL_LLSKINPALETTESSBO_H

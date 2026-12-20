@@ -182,7 +182,7 @@ private:
                          GL_PRIMITIVE_RESTART,GL_PRIMITIVE_RESTART_FIXED_INDEX,GL_DEPTH_CLAMP,
                          GL_COLOR_LOGIC_OP,GL_FRAMEBUFFER_SRGB})
             glDisable(key);
-        for (unsigned i=0;i<=12;++i) gl.BindSampler(i,0);
+        gl.BindSamplers(0,13,nullptr);
         glEnable(GL_DEPTH_TEST);
         gl.BindVertexArray(vao);
     }
@@ -252,12 +252,17 @@ private:
         const auto& l=b.layout;
         gl.VertexArrayVertexBuffer(vao,0,name(l.vertices,Type::mesh),0,vertexBytes);
         gl.VertexArrayElementBuffer(vao,name(l.indices,Type::mesh));
-        gl.BindTextureUnit(0,name(l.atlas,Type::texture));
-        if (!solidOnly)
+        const auto atlas=name(l.atlas,Type::texture);
+        if (solidOnly) gl.BindTextureUnit(0,atlas);
+        else
         {
-            gl.BindTextureUnit(1,m.packed?name(m.packed->image,Type::texture):0);
-            gl.BindTextureUnit(2,m.normal?name(m.normal->image,Type::texture):0);
-            gl.BindTextureUnit(3,m.emissive?name(m.emissive->image,Type::texture):0);
+            // These four units belong to the material. A missing map
+            // intentionally unbinds all targets on its own unit.
+            const GLuint maps[]={atlas,
+                m.packed?name(m.packed->image,Type::texture):0,
+                m.normal?name(m.normal->image,Type::texture):0,
+                m.emissive?name(m.emissive->image,Type::texture):0};
+            gl.BindTextures(0,4,maps);
         }
         glDrawElements(GL_TRIANGLES,GLsizei(b.range.count),GL_UNSIGNED_INT,
                        reinterpret_cast<const void*>(std::uintptr_t(b.range.first)*4));
@@ -312,6 +317,13 @@ private:
         gl.UseProgram(name(p.geometry,Type::program));
         for (auto id:draws.solid.draws) { draw(work,id,u,false); ++stats.surfaces; }
     }
+    void bindGBuffer(const Target& t)
+    {
+        // The middle units carry lamps, shadows and the lookup table.
+        gl.BindTextures(0,4,t.g);
+        const GLuint depthAndFlags[]={t.depth,t.g[4]};
+        gl.BindTextures(11,2,depthAndFlags);
+    }
     void eye(const Work& work,unsigned i,const Uniforms& u,Programs p,Handle lut,Options options,Count& stats)
     {
         const auto& f=work.family;
@@ -321,13 +333,8 @@ private:
         glDisable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
         gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,t.light);
-        for (int j=0;j<4;++j)
-        {
-            gl.ClearNamedFramebufferfv(t.light,GL_COLOR,j,zero);
-            gl.BindTextureUnit(j,t.g[j]);
-        }
-        gl.BindTextureUnit(11,t.depth);
-        gl.BindTextureUnit(12,t.g[4]);
+        for (int j=0;j<4;++j) gl.ClearNamedFramebufferfv(t.light,GL_COLOR,j,zero);
+        bindGBuffer(t);
         gl.BindTextureUnit(6,name(lut,Type::texture));
         for (unsigned j=0;j<lights;++j)
         {

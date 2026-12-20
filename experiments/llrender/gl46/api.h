@@ -20,6 +20,7 @@ namespace render::gl46
  X(ENABLEVERTEXARRAYATTRIB, EnableVertexArrayAttrib) X(VERTEXARRAYELEMENTBUFFER, VertexArrayElementBuffer) \
  X(CREATETEXTURES, CreateTextures) X(TEXTURESTORAGE3D, TextureStorage3D) \
  X(TEXTUREPARAMETERI, TextureParameteri) X(BINDTEXTUREUNIT, BindTextureUnit) X(GETTEXTUREIMAGE, GetTextureImage) \
+ X(BINDTEXTURES, BindTextures) X(BINDSAMPLERS, BindSamplers) \
  X(CREATEFRAMEBUFFERS, CreateFramebuffers) X(DELETEFRAMEBUFFERS, DeleteFramebuffers) \
  X(BINDFRAMEBUFFER, BindFramebuffer) X(NAMEDFRAMEBUFFERTEXTURELAYER, NamedFramebufferTextureLayer) \
  X(CHECKNAMEDFRAMEBUFFERSTATUS, CheckNamedFramebufferStatus) X(NAMEDFRAMEBUFFERDRAWBUFFER, NamedFramebufferDrawBuffer) \

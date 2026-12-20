@@ -24,6 +24,32 @@ struct Counters
 // Optional caller-owned timestamp queries. Resolve only after completion.
 struct DrawTimers { GLuint start{}, end{}; };
 
+// A pass owns the consecutive sample units it declares. Build a bounded
+// batch on the stack, including the default sampler state, and leave the
+// other units alone. Longer lists use consecutive runs without allocating.
+class SampledUnits final
+{
+    Api& gl;
+    std::array<GLuint,16> images;
+    GLuint first=0, count=0;
+
+public:
+    explicit SampledUnits(Api& api):gl(api) {}
+    void add(GLuint image)
+    {
+        images[count++]=image;
+        if (count==images.size()) flush();
+    }
+    void flush()
+    {
+        if (!count) return;
+        gl.BindTextures(first,GLsizei(count),images.data());
+        gl.BindSamplers(first,GLsizei(count),nullptr);
+        first+=count;
+        count=0;
+    }
+};
+
 // Incoherent shader writes need consumer-specific visibility. GL orders
 // attachment/transfer writes on this queue. The planner still retains the
 // layout changes and execution dependencies for an explicit backend.
@@ -437,13 +463,14 @@ public:
             baseline(dst);
             gl.UseProgram(prog.name);
             gl.BindBufferRange(GL_UNIFORM_BUFFER,uniformSlot,ring->buffer(),constants,uniform.size());
-            for (GLuint i=0; i<textures.size(); ++i)
+            SampledUnits sampled(gl);
+            for (auto texture:textures)
             {
-                auto& tex=get(textures[i],Type::texture);
-                gl.BindTextureUnit(i,tex.name);
-                gl.BindSampler(i,0);
+                auto& tex=get(texture,Type::texture);
+                sampled.add(tex.name);
                 tex.last=serial;
             }
+            sampled.flush();
             if (color.accumulate)
             {
                 glEnable(GL_BLEND);

@@ -1043,7 +1043,7 @@
     "events": 209,
     "native_headers": 11,
     "native_outside_library": 66,
-    "native_tokens": 1677,
+    "native_tokens": 1675,
     "oracle": 595,
     "oracle_context_outside_library": 47,
     "paths": 892,
@@ -1052,9 +1052,9 @@
     "queues": 31,
     "unique_labels": 206,
     "working": {
-      "changed": 46,
+      "changed": 47,
       "outside-pins": 239,
-      "same": 607
+      "same": 606
     }
   },
   "paths": [
@@ -1787,7 +1787,7 @@
     {"path":"indra/newview/llshadowview.h","boundary":"LampExtension","working":"outside-pins","also":["Shadows"]},
     {"path":"indra/newview/llsidepaneliteminfo.cpp","boundary":"Overlay","working":"same","first_review_owner":"Overlay","oracle":"candidate","indicators":["ui"]},
     {"path":"indra/newview/llskinningutil.cpp","boundary":"Avatar","working":"same","first_review_owner":"Avatar","oracle":"candidate","delta":"different","indicators":["device"]},
-    {"path":"indra/newview/llskinpalettessbo.cpp","boundary":"Avatar","working":"changed","first_review_owner":"Avatar","delta":"only-in-target-scan","also":["Device","Recorder"],"indicators":["device","native","programs","recorder"],"native":{"glBindBufferBase":3,"glClientWaitSync":2,"glCreateBuffers":1,"glDeleteBuffers":2,"glDeleteSync":3,"glFenceSync":1,"glMapNamedBufferRange":1,"glNamedBufferStorage":1,"glUnmapNamedBuffer":1}},
+    {"path":"indra/newview/llskinpalettessbo.cpp","boundary":"Avatar","working":"changed","first_review_owner":"Avatar","delta":"only-in-target-scan","also":["Device","Recorder"],"indicators":["device","native","programs","recorder"],"native":{"glBindBufferBase":3,"glClientWaitSync":1,"glCreateBuffers":1,"glDeleteBuffers":2,"glDeleteSync":2,"glFenceSync":1,"glMapNamedBufferRange":1,"glNamedBufferStorage":1,"glUnmapNamedBuffer":1}},
     {"path":"indra/newview/llsky.cpp","boundary":"Sky","working":"same","first_review_owner":"Sky","oracle":"candidate","indicators":["scene"]},
     {"path":"indra/newview/llskyfilter.cpp","boundary":"Sky","working":"same","first_review_owner":"Sky","delta":"only-in-target-scan","indicators":["programs"]},
     {"path":"indra/newview/llslangcluster.cpp","boundary":"Light","working":"changed","first_review_owner":"Light","delta":"only-in-target-scan","also":["Device","Recorder"],"indicators":["device","images","native","programs","recorder"],"native":{"glAttachShader":2,"glBindBuffer":6,"glBindBufferRange":4,"glBindVertexArray":2,"glBufferStorage":4,"glClientWaitSync":1,"glCompileShader":1,"glCreateProgram":1,"glCreateShader":1,"glDeleteBuffers":4,"glDeleteProgram":3,"glDeleteShader":5,"glDeleteSync":2,"glDeleteVertexArrays":1,"glDispatchCompute":1,"glDrawArrays":1,"glFenceSync":1,"glGenBuffers":4,"glGenVertexArrays":1,"glGetIntegerv":3,"glGetProgramInfoLog":1,"glGetProgramiv":2,"glGetShaderInfoLog":1,"glGetShaderiv":2,"glLinkProgram":1,"glMapBufferRange":2,"glMemoryBarrier":1,"glShaderSource":1,"glUseProgram":3}},
@@ -1907,7 +1907,7 @@
     {"path":"indra/newview/piemenu.cpp","boundary":"Overlay","working":"same","first_review_owner":"Overlay","oracle":"candidate","indicators":["device","ui"]},
     {"path":"indra/newview/pipeline.cpp","boundary":"Frame","working":"changed","first_review_owner":"Frame","oracle":"candidate","oracle_context":true,"delta":"different","also":["Device","Encoder","Recorder"],"indicators":["device","images","immediate","native","programs","recorder","scene","ui"],"native":{"glBindFramebuffer":12,"glBlendEquationSeparate":2,"glBlendFunc":1,"glBlendFuncSeparate":1,"glCheckFramebufferStatus":3,"glClear":2,"glClearBufferfv":2,"glClearColor":14,"glDeleteFramebuffers":2,"glDeleteQueries":1,"glDispatchCompute":1,"glDrawBuffer":6,"glDrawBuffers":3,"glFramebufferTexture2D":6,"glGenFramebuffers":2,"glGetError":6,"glPointSize":4,"glPolygonMode":15,"glPolygonOffset":8,"glReadBuffer":1,"glTexParameteri":10,"glViewport":5}},
     {"path":"indra/newview/pipeline.h","boundary":"Frame","working":"outside-pins","also":["Recorder"],"indicators":["device","programs","recorder","scene"]},
-    {"path":"indra/newview/qtoolalign.cpp","boundary":"Tools","working":"same","first_review_owner":"Tools","oracle":"candidate","also":["Encoder"],"indicators":["device","images","immediate"]},
+    {"path":"indra/newview/qtoolalign.cpp","boundary":"Tools","working":"changed","first_review_owner":"Tools","oracle":"candidate","also":["Encoder"],"indicators":["device","images","immediate"]},
     {"path":"indra/newview/render_extract/avatar_gpu.h","boundary":"Recorder","working":"outside-pins","also":["Device"],"indicators":["native","recorder"],"native":{"glBindBuffer":2,"glBindFramebuffer":2,"glBindTextureUnit":2,"glCheckNamedFramebufferStatus":3,"glClearBufferfv":1,"glClientWaitSync":1,"glCopyImageSubData":1,"glCreateBuffers":1,"glCreateFramebuffers":2,"glCreateTextures":3,"glDeleteBuffers":1,"glDeleteFramebuffers":2,"glDeleteSync":2,"glDeleteTextures":4,"glDisable":1,"glEnable":1,"glFenceSync":1,"glGetIntegeri_v":1,"glGetIntegerv":6,"glGetNamedBufferSubData":1,"glGetNamedFramebufferAttachmentParameteriv":2,"glGetTextureParameteriv":1,"glGetTextureSubImage":1,"glIsEnabled":3,"glNamedBufferStorage":1,"glNamedFramebufferDrawBuffer":1,"glNamedFramebufferReadBuffer":1,"glNamedFramebufferTexture":5,"glScissor":2,"glTextureParameteri":5,"glTextureStorage2D":3}},
     {"path":"indra/newview/render_extract/avatar_probe.h","boundary":"Recorder","working":"outside-pins","indicators":["programs","recorder"]},
     {"path":"indra/newview/render_extract/avatar_session.h","boundary":"Recorder","working":"outside-pins","indicators":["device","recorder"]},

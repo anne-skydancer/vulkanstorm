@@ -18,8 +18,7 @@ GLsync LLSkinPaletteSSBO::sFences[LLSkinPaletteSSBO::NUM_SLICES] = { nullptr, nu
 U32    LLSkinPaletteSSBO::sCurSlice   = 0;
 U32    LLSkinPaletteSSBO::sCursorVec4 = 0;
 U64    LLSkinPaletteSSBO::sEpoch      = 1;
-bool   LLSkinPaletteSSBO::sSliceReady = false;
-bool   LLSkinPaletteSSBO::sInitFailed = false;
+LLSkinPaletteSSBO::State LLSkinPaletteSSBO::sState = State::Unchecked;
 
 bool LLSkinPaletteSSBO::initGL()
 {
@@ -27,11 +26,6 @@ bool LLSkinPaletteSSBO::initGL()
     {
         return true;
     }
-    if (sInitFailed)
-    {
-        return false;
-    }
-
     if (gGLManager.mGLVersion < 4.5f
 #if LL_WINDOWS
         || !glCreateBuffers || !glNamedBufferStorage || !glMapNamedBufferRange
@@ -41,7 +35,6 @@ bool LLSkinPaletteSSBO::initGL()
         )
     {
         LL_WARNS_ONCE("Shader") << "SkinPalette SSBO unavailable: GL 4.5+ buffer/sync entry points missing; using uniform fallback" << LL_ENDL;
-        sInitFailed = true;
         return false;
     }
 
@@ -50,7 +43,6 @@ bool LLSkinPaletteSSBO::initGL()
     if (buf == 0)
     {
         LL_WARNS_ONCE("Shader") << "SkinPalette SSBO: glCreateBuffers failed; using uniform fallback" << LL_ENDL;
-        sInitFailed = true;
         return false;
     }
 
@@ -62,7 +54,6 @@ bool LLSkinPaletteSSBO::initGL()
     {
         LL_WARNS_ONCE("Shader") << "SkinPalette SSBO: glMapNamedBufferRange failed; using uniform fallback" << LL_ENDL;
         glDeleteBuffers(1, &buf);
-        sInitFailed = true;
         return false;
     }
 
@@ -79,31 +70,46 @@ S32 LLSkinPaletteSSBO::upload(const LLVOAvatar::MatrixPaletteCache& mpc, U32 joi
         return -1;
     }
 
-    if (!initGL())
+    if (sState == State::BusyUntilSwap || sState == State::DisabledUntilRelease)
     {
         return -1;
     }
 
-    if (!sSliceReady)
+    if (sState == State::Unchecked)
     {
-        // Wait for the GPU to finish reading this ring slice from NUM_SLICES frames ago.
+        if (!initGL())
+        {
+            sState = State::DisabledUntilRelease;
+            return -1;
+        }
+
+        // The previous swap submitted this fence. Poll only once per display.
+        // A busy slice keeps its fence and all passes use the current pose
+        // through the existing uniform path until the next swap.
         if (sFences[sCurSlice] != nullptr)
         {
-            constexpr GLuint64 WAIT_NS = 1000000000ULL; // 1 second per poll
+            GLenum status;
             {
                 render_extract::m5::StallScope guard(render_extract::m5::Phase::paletteWait);
-                GLenum status = glClientWaitSync(sFences[sCurSlice], GL_SYNC_FLUSH_COMMANDS_BIT, WAIT_NS);
-                while (status == GL_TIMEOUT_EXPIRED)
-                {
-                    status = glClientWaitSync(sFences[sCurSlice], 0, WAIT_NS);
-                }
+                status = glClientWaitSync(sFences[sCurSlice], 0, 0);
+            }
+            if (status == GL_TIMEOUT_EXPIRED)
+            {
+                sState = State::BusyUntilSwap;
+                return -1;
+            }
+            if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED)
+            {
+                LL_WARNS_ONCE("Shader") << "SkinPalette SSBO fence poll failed, using uniforms until GL reset" << LL_ENDL;
+                sState = State::DisabledUntilRelease;
+                return -1;
             }
             glDeleteSync(sFences[sCurSlice]);
             sFences[sCurSlice] = nullptr;
         }
 
         sCursorVec4 = 0;
-        sSliceReady = true;
+        sState = State::Writable;
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, LLGLSLShader::SSBO_SKIN_PALETTE, sBuffer);
     }
 
@@ -113,14 +119,14 @@ S32 LLSkinPaletteSSBO::upload(const LLVOAvatar::MatrixPaletteCache& mpc, U32 joi
         return mpc.mSSBOOffset;
     }
 
-    const U32 num_vec4s = joint_count * 3;
-    if (sCursorVec4 + num_vec4s > SLICE_VEC4S)
+    if (joint_count > (SLICE_VEC4S - sCursorVec4) / 3)
     {
         LL_WARNS_ONCE("Shader") << "SkinPalette SSBO slice full (" << SLICE_VEC4S
                                 << " vec4s); falling back to uniform upload for remaining meshes this frame" << LL_ENDL;
         return -1;
     }
 
+    const U32 num_vec4s = joint_count * 3;
     const S32 offset = static_cast<S32>(sCurSlice * SLICE_VEC4S + sCursorVec4);
     std::memcpy(sMapped + static_cast<size_t>(offset) * 4,
                 mpc.mGLMp.data(),
@@ -134,21 +140,26 @@ S32 LLSkinPaletteSSBO::upload(const LLVOAvatar::MatrixPaletteCache& mpc, U32 joi
 
 void LLSkinPaletteSSBO::endFrame()
 {
-    if (sBuffer == 0 || !sSliceReady)
+    if (sState == State::BusyUntilSwap)
+    {
+        sState = State::Unchecked;
+    }
+    if (sState != State::Writable)
     {
         return;
     }
 
-    if (sFences[sCurSlice] != nullptr)
-    {
-        glDeleteSync(sFences[sCurSlice]);
-        sFences[sCurSlice] = nullptr;
-    }
-
     sFences[sCurSlice] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sFences[sCurSlice])
+    {
+        // An unfenced submission must never be treated as an unused slice.
+        LL_WARNS_ONCE("Shader") << "SkinPalette SSBO fence creation failed, using uniforms until GL reset" << LL_ENDL;
+        sState = State::DisabledUntilRelease;
+        return;
+    }
     sCurSlice   = (sCurSlice + 1) % NUM_SLICES;
     sCursorVec4 = 0;
-    sSliceReady = false;
+    sState = State::Unchecked;
     ++sEpoch;
 }
 
@@ -177,7 +188,6 @@ void LLSkinPaletteSSBO::releaseGL()
 
     sCurSlice   = 0;
     sCursorVec4 = 0;
-    sSliceReady = false;
-    sInitFailed = false;
+    sState = State::Unchecked;
     ++sEpoch;
 }

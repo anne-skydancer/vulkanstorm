@@ -200,8 +200,8 @@ inline MixedQueue::Count MixedQueue::executePackets(
             bind(15,batch.offset,sizeof(Block));
             gl.BindTextureUnit(4,slots.front().image);
             gl.BindTextureUnit(6,name(lut,Type::texture));
-            gl.BindTextureUnit(8,batch.cookie.id?name(batch.cookie,Type::texture):name(lut,Type::texture));
-            gl.BindTextureUnit(9,proxy.texture(0));
+            const GLuint cookieAndProxy[]={name(batch.cookie.id?batch.cookie:lut,Type::texture),proxy.texture(0)};
+            gl.BindTextures(8,2,cookieAndProxy);
             for (unsigned i=pass;i<(direct?pass+1:views);++i)
             {
                 const auto& t=targets[i];
@@ -210,9 +210,7 @@ inline MixedQueue::Count MixedQueue::executePackets(
                 glDepthMask(GL_FALSE);
                 glDisable(GL_BLEND);
                 gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,t.light);
-                for (int j=0;j<4;++j) gl.BindTextureUnit(j,t.g[j]);
-                gl.BindTextureUnit(11,t.depth);
-                gl.BindTextureUnit(12,t.g[4]);
+                bindGBuffer(t);
                 gl.UseProgram(name(p.light,Type::program));
                 glDrawArrays(GL_TRIANGLES,0,3);
                 stats.lampReads+=batch.count;
@@ -234,8 +232,7 @@ inline MixedQueue::Count MixedQueue::executePackets(
                 }
                 gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,t.sum);
                 glBlendFunc(GL_ONE,GL_ONE);
-                gl.BindTextureUnit(0,t.lit[1]);
-                gl.BindTextureUnit(1,t.lit[2]);
+                gl.BindTextures(0,2,t.lit+1);
                 gl.UseProgram(name(add,Type::program));
                 glDrawArrays(GL_TRIANGLES,0,3);
             }
