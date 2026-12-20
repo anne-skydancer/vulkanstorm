@@ -49,12 +49,21 @@ For a fixed blocker repeat 21 → 20 → 21 and sweep radius across 2.5 m indepe
 
 For the moving avatar compare the entire silhouette at opaque depth, current alpha coverage, temporal resolve, composite and final AA. Hold sample masks and animation time fixed when testing history rejection. The [M5 measurement](shaders/alpha_measure.slang) has no discard. The [existing history path](../../indra/newview/app_settings/shaders/class1/deferred/stochasticResolveUtilF.glsl) uses camera reprojection. Skinned motion can invalidate it. A common cause of the two artifacts remains unproven.
 
-### After integration · changing contrast on the wooden floor
+### After integration · pulsing shadow edge on the wooden floor
 
-The [08:36:12 recording](evidence/m5-floor-light.json) shows a smooth fade and
-return with the view nearly stationary. The dark strip stays dark. The
-boards beside it change brightness. Keep this case separate from the abrupt
-candle changes above. One fade and recovery cannot establish a period.
+The [08:36:12 recording](evidence/m5-floor-light.json) has two different
+time scales. The slow change in illumination from clouds is intentional.
+The defect to investigate is a repeated leftward crawl and rightward
+reset of a shadow boundary. Averaging the first and last second hides it.
+
+On each frame, average rows 425 through 959 and normalize the edge to its
+lit and shaded flanks. Track the interpolated 50% crossing. The clip has
+54 resets, spaced 9 to 11 video frames apart, averaging 0.325 s (about
+3.1 Hz). The median excursion between resets is 1.97 video pixels. Four
+step thresholds from 0.55 to 0.75 pixels gave the same count. The 30 Hz
+video cannot establish the frequency of a process on the GPU.
+
+The original strip measurements below describe the intended cloud fade.
 
 | Time in clip | Lit strip | Shaded strip | Difference |
 |---|---:|---:|---:|
@@ -78,18 +87,18 @@ slow and severe counts stayed unchanged between reports. These are aggregate
 report times. They cannot establish visibility at an individual pixel or
 account for lights excluded before selection.
 
-**First test after integration.** Hold the view, caster and light directions
-fixed. Replay the same sky motion twice with cloud shadow strength at its
-original value and at zero. Compare lit and shaded pixels in scene-linear
-light. Capture geometric visibility, cloud transmission, translucent tint,
-direct sun or moon lighting, local-light contribution and exposure separately.
-The [cloud map](../../indra/newview/llcloudshadowmap.cpp) can modulate
-[direct light](../../indra/newview/app_settings/shaders/class1/windlight/atmosphericsFuncs.glsl)
-while [geometric visibility](../../indra/newview/app_settings/shaders/class3/deferred/softenLightF.glsl)
-holds steady. If the fade follows cloud transmission, compare its timing
-and magnitude with the sky. A passing cloud may legitimately soften the
-contrast. If it persists with fixed illumination, locate the first changing
-stage before adjusting shadow filtering or temporal accumulation.
+**First test after integration.** Preserve cloud motion. Follow the edge
+at display cadence before and after the shadow history resolve, then before
+and after final AA. Log the light identity, depth, fractional shadow texel,
+cascade transform and jitter phase. Freeze just the light direction and
+repeat. This distinguishes a texel crossing from changes introduced by a
+later stage. Neither cause is established by the video.
+
+Include a static opaque structure under an overcast sky alongside the
+moving avatar in the silhouette check. The owner observed aliasing on
+both. Check opaque coverage and final AA edge and blend weights before
+attributing the symptom to an early fragment exit. A shared cause with
+the floor pulse remains unproven.
 
 Recheck the [measurements](proof/m5_floor_light.py) with
 `m5_floor_light.py <original-mp4> <session-log>`. The recording and log

@@ -2,7 +2,8 @@
 
 # 41 · Live mesh records
 
-Use the [M5Material candidate](43-material-handoff.md) for the next run.
+The [signed-in M5Material run](43-material-handoff.md#signed-in-result)
+passed the volume comparison over 919 sweeps and two teleport arrivals.
 M5Validate stopped on a glTF assertion after 440 full sweeps.
 The baseline is M5Cluster. M5Records is the failed first experiment.
 The visible passes, shadow casters, primary stochastic measurement and

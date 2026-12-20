@@ -81,6 +81,44 @@ closed run, normal shutdown, nonempty coverage and clean counters.
 On an interrupted run it reports the last checkpoint and recognizes the
 specific assertion without guessing the calling pass.
 
-The fixture does not exercise a live simulator, the selection UI or the
-original sequence of streamed assets. A clean signed-in run is still
-needed. No frame-rate change or visual qualification is claimed.
+## Signed-in result
+
+The [December 20 M5Material session](evidence/m5-material-world.json)
+passed the live volume comparison. It reached the world at 08:32:54 UTC,
+included two teleport arrivals and shut down normally at 08:42:51.
+The material assertion did not recur. No recovery diagnostic was emitted.
+The signed-out fixture remains the direct test of the failed condition.
+
+| Counter | Result |
+|---|---:|
+| Primary frames checked | 48,215 |
+| Completed sweeps | 919 |
+| Matched volume visits | 5,789,725 |
+| Face visits | 12,645,994 |
+| Shared mesh updates | 343,113 |
+| Deferred visits | 6,015 |
+| Mismatches, pressure events, rejected journal events | 0 each |
+
+These are repeated visits. Pending entries can defer comparison. The
+queue peaked at 17,097 and reached zero again. It was empty at the last
+periodic report, frame 48,000. Shutdown notified all 31,063 deaths and
+detached every subscriber. It processed 24,206 removals before the final
+report, leaving 6,857 queued rows when the session was destroyed. The
+test covered shutdown with pending removals, not a fully drained journal.
+
+The ordered alpha recorder accepted all 48,215 submissions. The device
+published 48,199 world packets. Its first unavailable packet followed
+the logout request. All 16 unavailable packets fall in teardown. The five
+intervals of one second or more occurred before world entry. Shorter
+stalls remain. This run does not qualify performance or visual parity.
+
+**Before switching draw ownership**, address the independent world
+extractor. Six of 322 sampled reports each recorded eight lamp input
+rejections. They may refer to the same lamps. The existing
+[light capture](../../indra/newview/render_extract/m5_world.cpp) combines
+all invalid-argument reasons in one counter. Distinguish invalid inputs,
+projection limits and basis errors before changing admission. A rejected
+capture does not tell us whether the existing renderer drew the light.
+Separately, 66 of 162 alpha reports included a texture with no GL name.
+The recorder includes optional maps. Check sampled bindings and fallbacks
+against the current pass before handing those draws to the new renderer.

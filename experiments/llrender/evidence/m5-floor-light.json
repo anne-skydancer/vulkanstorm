@@ -4,6 +4,28 @@
   "scope": "Decoded 8-bit luma, fixed screen strips and all tiles. Report timestamps only. No light ID.",
   "video": {
     "frames": 533,
+    "pulse": {
+      "resets": 54,
+      "thresholds_px": [
+        0.55,
+        0.6,
+        0.7,
+        0.75
+      ],
+      "counts": [
+        54,
+        54,
+        54,
+        54
+      ],
+      "interval_frames": [
+        9,
+        11
+      ],
+      "mean_interval_seconds": 0.3245,
+      "observed_hz": 3.081,
+      "median_span_px": 1.969
+    },
     "xy_half_open": {
       "lit": [
         52,

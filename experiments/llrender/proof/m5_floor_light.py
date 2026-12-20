@@ -46,6 +46,39 @@ def samples(clip):
     return (pts, *(np.array(col) for col in zip(*rows)))
 
 
+def pulse(pts,profiles):
+    # Normalize each frame against both flanks of the edge. A common gain
+    # and offset cancel, even while the sky is changing. These are video
+    # pixels and video timestamps, without a display-frame correspondence.
+    hi = profiles[:,6:18].mean(1)
+    lo = profiles[:,38:52].mean(1)
+    if not np.all(hi>lo):
+        raise ValueError('lost edge contrast')
+    y = (profiles-lo[:,None])/(hi-lo)[:,None]
+    below = y[:,20:37]<=.5
+    if not np.all(below.any(1)) or below[:,0].any():
+        raise ValueError('edge left the measurement window')
+    i = np.arange(len(pts))
+    j = 20+below.argmax(1)
+    x = 100+j-(.5-y[i,j])/(y[i,j-1]-y[i,j])
+    def resets(threshold):
+        # A reset can straddle two recorded frames.
+        steps = np.flatnonzero(np.diff(x)>threshold)+1
+        return steps[np.r_[True,np.diff(steps)>2]] if len(steps) else steps
+    events = resets(.6)
+    if len(events)<2:
+        raise ValueError('no repeatable reset')
+    intervals = np.diff(events)
+    spans = [np.ptp(x[a:b]) for a,b in zip(events,events[1:])]
+    seconds = (pts[events[-1]]-pts[events[0]])/(len(events)-1)
+    return dict(resets=len(events),thresholds_px=[.55,.60,.70,.75],
+                counts=[len(resets(v)) for v in (.55,.60,.70,.75)],
+                interval_frames=[int(intervals.min()),int(intervals.max())],
+                mean_interval_seconds=round(float(seconds),4),
+                observed_hz=round(float(1/seconds),3),
+                median_span_px=round(float(np.median(spans)),3))
+
+
 def measure(pts,lit,dark,brace,profiles,tiles):
     # Regress each tile's mean over time on the lit strip. Leave the offsets
     # free so differences in wood grain do not count as lighting variation.
@@ -65,7 +98,8 @@ def measure(pts,lit,dark,brace,profiles,tiles):
     def point(i):
         return dict(seconds=round(float(pts[i]),3), lit=round(float(lit[i]),3),
                     shaded=round(float(dark[i]),3), difference=round(float(gap[i]),3))
-    return dict(frames=len(pts), xy_half_open=dict(lit=[52,425,118,960],shaded=[141,425,207,960],
+    return dict(frames=len(pts), pulse=pulse(pts,profiles),
+                xy_half_open=dict(lit=[52,425,118,960],shaded=[141,425,207,960],
                 brace=[35,76,410,104]),lit=stats(lit),shaded=stats(dark),difference=stats(gap),
                 smallest=point(gap.argmin()),largest=point(gap.argmax()),
                 brace_correlation=round(float(np.corrcoef(lit,brace)[0,1]),5),
