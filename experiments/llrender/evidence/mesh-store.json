@@ -1,0 +1,199 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "chapter": "36 part 2, offline mesh store",
+  "contexts": [
+    "coherent, split reference",
+    "explicit flush, 7.2.5 reference"
+  ],
+  "arithmetic": "precise, private legacy bump UV1, synthetic transforms and palette",
+  "compiler": "2026.17-25-gc7954ebd1",
+  "shaders": {
+    "instance_main": "418412f9218aef466b740c83ce591b970b3032fac2d6c6cf714ac4deed3bca7b",
+    "instance_shadow": "b4b926c91af5f3c2ba70d0fa2e38a56c34a593956cb3491c38954664721f396d",
+    "pull_main": "e0259eb69ab5ba79c92325109e0764d4cab1a01dc1c83fc217f957f4ef36d648",
+    "pull_shadow": "8d61afa4e8f388387c2d0abba18d74376bac573af27cb23de45d7224b3c7cf1c"
+  },
+  "feedback_vec4s": [
+    "clip",
+    "world",
+    "normal",
+    "tangent",
+    "weights",
+    "uv01",
+    "uv2",
+    "tint",
+    "glow",
+    "shadow",
+    "eye",
+    "viewNormal",
+    "viewTangent",
+    "combined"
+  ],
+  "face_writer_sha256_by_revision": {
+    "1bb36b08dc4cbf3573f9af4047f8c1c817b68981": "0acd7100438a1fba23d13f41e3746946fd4e5452402cd627d36d886211cb9c73",
+    "4ac201fdc56127de27de34567286885f4e75d194": "03911fc1f821b5b60d17a3bd0683f279cbdf16382a577f36920b23830af0313f"
+  },
+  "fixture_sha256": "d74fa5b4431be454b8f8f1047fb4d3c0a901cda1e95d2d8246a1ff0b07395fb8",
+  "generated_faces": 16,
+  "looks": [
+    "raw",
+    "plain",
+    "alpha",
+    "pbr",
+    "material",
+    "specular",
+    "animated",
+    "animatedMaterial",
+    "planar",
+    "planarPBR",
+    "planarMaterial",
+    "planarAnimated",
+    "bumpSun",
+    "bumpMoon",
+    "bumpNoTexture",
+    "bumpPlanar",
+    "bumpAnimated",
+    "materialRaw",
+    "materialNormalOnly"
+  ],
+  "placements": [
+    "ordinary",
+    "thin",
+    "mirror",
+    "distant",
+    "bind",
+    "bindMirror"
+  ],
+  "corpus": {
+    "seed": 20261120,
+    "assets": 10500,
+    "blocks_by_lod": [
+      10498,
+      9323,
+      7527,
+      9126
+    ],
+    "physics_blocks": 220,
+    "sparse_blocks": 0,
+    "total_slots": 125024,
+    "physics_slots": 323,
+    "render_no_geometry": 30082,
+    "population": 94619,
+    "weighted_population": 64777,
+    "sample_by_lod": [
+      420,
+      470,
+      448,
+      662
+    ],
+    "sample_faces": 2000,
+    "sample_assets": 1746,
+    "sample_weighted": 1364,
+    "sample_max_joint_index": 138,
+    "sample_max_vertices": 37063,
+    "sample_vertices": 1086699,
+    "sample_indices": 4822194,
+    "sample_below_256": 1633,
+    "sample_clamped_joint_lanes": 692,
+    "sample_subtriangle_faces": 1,
+    "sample_nonfinite_tangent_faces": 29,
+    "sample_nonfinite_tangent_vertices": 101,
+    "sample_nonfinite_tangent_indices": 131,
+    "sample_sha256": "f38506d4168bd3e2f081b9df9d799e24c075804dceea342b1687f8649c186719"
+  },
+  "raw_invalid_tangents_per_writer": 101,
+  "exception": "Replace only undefined tangent XYZ with normalized cross(least aligned axis, normal) on both inputs.",
+  "driver": [
+    "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+    "4.6.0 NVIDIA 621.47"
+  ],
+  "limits": {
+    "vertex_storage_blocks": 16,
+    "storage_bindings": 96
+  },
+  "generated": {
+    "unreferenced_vertices": 0,
+    "probe_padding": 0,
+    "wide_meshes": 6,
+    "placements": 3660,
+    "primary_mesh_routes": {
+      "instance": 4,
+      "pull": 1826
+    },
+    "page_writes": 3112,
+    "initial": {
+      "live": 630,
+      "retired": 0,
+      "used_bytes": 1833108,
+      "pages": 4,
+      "peak_bytes": 1833108,
+      "uploads": 630,
+      "hits": 3030
+    },
+    "after_last_reader": {
+      "live": 0,
+      "retired": 0,
+      "used_bytes": 0,
+      "pages": 0,
+      "peak_bytes": 1833108,
+      "uploads": 630,
+      "hits": 3030
+    },
+    "batches": 12,
+    "indexed_points": 322416,
+    "private_bump_vertices": 21840,
+    "floats_per_comparison": 18055296,
+    "different_float_lanes_per_path": 0,
+    "different_cpu_vertices": 0,
+    "different_cpu_indices": 0,
+    "split_vs_combined_different_positions": 213420,
+    "misdirected_placement_different_lanes": {
+      "pull": 792,
+      "instance": 792
+    },
+    "feedback_sha256": "4b2786735995154a2655613213dca0c9023772f30976897477e86fdc7246e180"
+  },
+  "november": {
+    "unreferenced_vertices": 0,
+    "probe_padding": 0,
+    "wide_meshes": 0,
+    "placements": 4000,
+    "primary_mesh_routes": {
+      "instance": 367,
+      "pull": 1633
+    },
+    "page_writes": 8728,
+    "initial": {
+      "live": 2000,
+      "retired": 0,
+      "used_bytes": 115286916,
+      "pages": 4,
+      "peak_bytes": 115286916,
+      "uploads": 2000,
+      "hits": 2000
+    },
+    "after_last_reader": {
+      "live": 0,
+      "retired": 0,
+      "used_bytes": 0,
+      "pages": 0,
+      "peak_bytes": 115286916,
+      "uploads": 2000,
+      "hits": 2000
+    },
+    "batches": 89,
+    "indexed_points": 9644388,
+    "private_bump_vertices": 463730,
+    "floats_per_comparison": 540085728,
+    "different_float_lanes_per_path": 0,
+    "different_cpu_vertices": 0,
+    "different_cpu_indices": 0,
+    "split_vs_combined_different_positions": 2574786,
+    "misdirected_placement_different_lanes": {
+      "pull": 18,
+      "instance": 18
+    },
+    "feedback_sha256": "1c3bc36aa449ba564a71b4e89722a6316120301466e8fcf87b2f233c434f793d"
+  },
+  "fenced_submissions": 408
+}

@@ -1,6 +1,6 @@
 # Offline mesh store: plan and cost
 
-This is the plan for the first stage of the [mesh pipeline](35-mesh-pipeline.md#stages). [Part 1 results](37-mesh-vertex.md) cover the approved offline comparison. Part 2 remains a separate decision. This stage changes nothing in the viewer.
+This is the plan for the first stage of the [mesh pipeline](35-mesh-pipeline.md#stages). See the [part 1 results](37-mesh-vertex.md) and [part 2 store and real-face results](39-mesh-store.md). This stage changes nothing in the viewer.
 
 ## The question it answers
 
@@ -83,4 +83,4 @@ Earlier estimates in this project ran about 1.8 times too low. So part 1 stops a
 
 ## Decision
 
-Part 1 is complete for generated inputs. Carry the [private bump and common position requirements](37-mesh-vertex.md) into the store design before starting part 2.
+Parts 1 and 2 are complete offline. The store preserves private bump UV1 and the split position calculation. The [real comparison](39-mesh-store.md) names the undefined tangent exception. The next mesh stage compares live records without drawing from them.

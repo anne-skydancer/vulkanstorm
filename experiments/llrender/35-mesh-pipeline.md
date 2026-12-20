@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Data contract](02-architecture.md#data-contract) · [Mesh construction](32-mesh-construction.md) · [Static arena](31-static-arena.md) · [Transparency workload](29-alpha-work.md)
 
-**Status, 20 December 2026.** The owner decided that the mesh redesign belongs in this renderer, as its mesh store and its world input. [The offline vertex comparison](37-mesh-vertex.md) covers generated faces. The mesh store and viewer integration remain pending. Line links refer to `0aea79bbf49`.
+**Status, 20 December 2026.** The owner decided that the mesh redesign belongs in this renderer, as its mesh store and its world input. [The offline vertex comparison](37-mesh-vertex.md) covers generated faces. [The offline store](39-mesh-store.md) passed the 2,000-face comparison with a named tangent exception. Live records come next. Line links refer to `0aea79bbf49`.
 
 ## The problem
 
@@ -162,7 +162,6 @@ Sun shadows come first because they have the most draws, the fewest textures and
 
 1. Draw the faces that are dropped today, after the comparison with 7.2.5. Recommended.
 2. Update blended order and legacy bump offsets at once, after the comparison. Recommended.
-3. Start the offline store. Recommended. See its [plan and cost](36-mesh-store-plan.md).
 
 ## Sources
 
