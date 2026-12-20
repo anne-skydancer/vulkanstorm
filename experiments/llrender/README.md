@@ -2,7 +2,7 @@
 
 # Vulkanstorm renderer redesign
 
-Run **`build-vc180-m1/newview/M5Media/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [face media comparison](46-media-records.md). The previous [M5Fresh visit](evidence/m5-fresh-world.json) found 76 stale media flags across 200 sweeps. M5Media retains the [current-frame and selective records](44-current-records.md), [production tangent repair](39-mesh-store.md#generated-tangent-repair) and [independent vertex uploads](45-vertex-upload.md). The journal still observes world draws.
+The [signed-in M5Media comparison](46-media-records.md#signed-in-m5media-result) passed with zero mismatches across 605 sweeps. The previous [M5Fresh visit](evidence/m5-fresh-world.json) found 76 stale media comparisons across 200 sweeps. M5Media retains the [current-frame and selective records](44-current-records.md), [production tangent repair](39-mesh-store.md#generated-tangent-repair) and [independent vertex uploads](45-vertex-upload.md). The existing renderer still draws the world. The comparison executable remains in **`build-vc180-m1/newview/M5Media/RelWithDebInfo/vulkanstorm-m5-lod.exe`**.
 
 The [M5Material signed-in run](43-material-handoff.md#signed-in-result) passed [live volume validation](41-live-records.md) over 48,215 frames. Existing world passes still draw. Check the rejected lamp inputs and missing texture names before transferring draw ownership. The executable runs directly from **`build-vc180-m1/newview/M5Material/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. See the [GL worker checks](42-upload-context.md) and [C++20 file inventory](evidence/cxx20-files.csv).
 

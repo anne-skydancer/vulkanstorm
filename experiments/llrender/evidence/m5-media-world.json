@@ -1,0 +1,419 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "M5Media signed-in Windows comparison. Rotating unit and record visits, not unique objects, pixel comparisons or draw ownership.",
+  "binary_sha256": "0813358d5f169ec42dd37a6eebbd06cf8d8481dfeef091211bcdfa6ea4702fb5",
+  "shader_files": 256,
+  "record_check_passed": true,
+  "open_utc": "2026-12-20T10:05:27Z",
+  "quit_utc": "2026-12-20T10:20:58Z",
+  "goodbye_utc": "2026-12-20T10:21:07Z",
+  "first_unavailable_packet_utc": "2026-12-20T10:20:58Z",
+  "first_unavailable_after_logout": true,
+  "gl46_core": true,
+  "upload_worker": {
+    "textures": true,
+    "media": true
+  },
+  "material_recoveries": 0,
+  "device": {
+    "utc": "10:21:05",
+    "frames": 64521,
+    "surfaces": 1,
+    "retired": 9,
+    "waits": 1,
+    "peak_bytes": 34098656,
+    "worlds": 41950,
+    "missing": 20,
+    "alpha": 41950,
+    "indexed": 8319,
+    "covered": 189,
+    "mdi": 189,
+    "retained": 5524,
+    "shared": 0,
+    "mesh_bytes": 47755192,
+    "compacted": 21,
+    "measured": 41971
+  },
+  "records": {
+    "frames": 41970,
+    "objects": 6577,
+    "live": 6577,
+    "births": 102762,
+    "deaths": 102762,
+    "bootstrap": 0,
+    "events": 61415481,
+    "coalesced": 50292706,
+    "written": 3553933,
+    "removed": 96144,
+    "unchanged": 7466115,
+    "retired": 0,
+    "pending": 6577,
+    "peak": 44829,
+    "age": 0,
+    "max_age": 87,
+    "deadlines": 2038,
+    "pressure": 0,
+    "rejected": 0,
+    "visited": 5340264,
+    "sweeps": 605,
+    "matched": 5040317,
+    "deferred": 61411,
+    "inverse": 1985334,
+    "faces": 11781399,
+    "surfaces": 11781399,
+    "loading": 53,
+    "animated": 123592,
+    "bounded": 5040317,
+    "unseen": 4885569,
+    "attached": 563632,
+    "hud": 8401,
+    "actors": 577980,
+    "rigged": 470639,
+    "poses": 297998,
+    "meshes": 0,
+    "subscribers": 0,
+    "tangents": 9935,
+    "assets": 10534,
+    "generated": 540792,
+    "shared_edits": 1475399,
+    "media_face": 6,
+    "media_parcel": 0,
+    "media_diffuse": 0,
+    "media_flags": 0,
+    "place_reads": 3905222,
+    "place_bytes": 921632392,
+    "place_ns": 733047600,
+    "mesh_reads": 535050,
+    "mesh_bytes": 105924580,
+    "mesh_ns": 168739500,
+    "look_reads": 8385589,
+    "look_bytes": 20646564296,
+    "look_ns": 5089498900,
+    "skin_reads": 537502,
+    "skin_bytes": 51600192,
+    "skin_ns": 36651700,
+    "pre_cull": 41970,
+    "units": 200644,
+    "members": 15703332,
+    "ready_units": 149613,
+    "actor_units": 1997,
+    "fallback_units": 48948,
+    "changed_units": 86,
+    "hot_pending": 1030012,
+    "hot_rigged": 12451782,
+    "hot_posed": 12450830,
+    "hot_unseen": 1698400,
+    "hot_unindexed": 59,
+    "hot_limits": 59,
+    "hot_ns": 46055413500,
+    "hot_max_phase_ns": 8192600,
+    "pose_pending": 172641,
+    "faults": 0
+  },
+  "checkpoints": 140,
+  "queue": {
+    "first_peak_report": "10:12:43",
+    "first_empty_report_after_peak": "10:15:11",
+    "last_pre_quit": {
+      "utc": "10:20:55",
+      "frames": 41700,
+      "pending": 0,
+      "live": 6577,
+      "subscribers": 6577,
+      "age": 0
+    }
+  },
+  "record_reads": {
+    "written_or_unchanged": 11020048,
+    "percent_avoided_against_full_read": {
+      "place": 64.5626,
+      "mesh": 95.1448,
+      "skin": 95.1225,
+      "look": 23.9061
+    }
+  },
+  "current_check": {
+    "pose_unavailable": 952,
+    "percent_unavailable": 0.007645,
+    "check_ms_per_frame": 1.097341,
+    "rigged_visits_after_last_affected_window": 4832385,
+    "windows_with_media_or_pose_shortfall": [
+      {
+        "from_utc": "10:09:40",
+        "to_utc": "10:10:03",
+        "first": 18601,
+        "last": 18900,
+        "births": 28642,
+        "deaths": 16,
+        "rigged": 28707,
+        "pose_unavailable": 0,
+        "media_face": 2
+      },
+      {
+        "from_utc": "10:12:01",
+        "to_utc": "10:12:15",
+        "first": 21301,
+        "last": 21600,
+        "births": 395,
+        "deaths": 0,
+        "rigged": 83250,
+        "pose_unavailable": 2,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:12:30",
+        "to_utc": "10:12:43",
+        "first": 21901,
+        "last": 22200,
+        "births": 4714,
+        "deaths": 9053,
+        "rigged": 53387,
+        "pose_unavailable": 0,
+        "media_face": 1
+      },
+      {
+        "from_utc": "10:12:43",
+        "to_utc": "10:13:02",
+        "first": 22201,
+        "last": 22500,
+        "births": 11682,
+        "deaths": 315,
+        "rigged": 56776,
+        "pose_unavailable": 2,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:13:15",
+        "to_utc": "10:13:33",
+        "first": 22801,
+        "last": 23100,
+        "births": 257,
+        "deaths": 35207,
+        "rigged": 80351,
+        "pose_unavailable": 0,
+        "media_face": 1
+      },
+      {
+        "from_utc": "10:13:33",
+        "to_utc": "10:13:46",
+        "first": 23101,
+        "last": 23400,
+        "births": 401,
+        "deaths": 0,
+        "rigged": 100122,
+        "pose_unavailable": 4,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:13:57",
+        "to_utc": "10:14:10",
+        "first": 23701,
+        "last": 24000,
+        "births": 1524,
+        "deaths": 142,
+        "rigged": 68620,
+        "pose_unavailable": 4,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:14:10",
+        "to_utc": "10:14:25",
+        "first": 24001,
+        "last": 24300,
+        "births": 2233,
+        "deaths": 494,
+        "rigged": 74559,
+        "pose_unavailable": 2,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:14:25",
+        "to_utc": "10:14:37",
+        "first": 24301,
+        "last": 24600,
+        "births": 0,
+        "deaths": 0,
+        "rigged": 63352,
+        "pose_unavailable": 488,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:14:37",
+        "to_utc": "10:14:46",
+        "first": 24601,
+        "last": 24900,
+        "births": 249,
+        "deaths": 1,
+        "rigged": 65853,
+        "pose_unavailable": 18,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:15:05",
+        "to_utc": "10:15:11",
+        "first": 25501,
+        "last": 25800,
+        "births": 38,
+        "deaths": 6351,
+        "rigged": 69663,
+        "pose_unavailable": 432,
+        "media_face": 0
+      },
+      {
+        "from_utc": "10:16:47",
+        "to_utc": "10:17:04",
+        "first": 27001,
+        "last": 27300,
+        "births": 799,
+        "deaths": 251,
+        "rigged": 107449,
+        "pose_unavailable": 0,
+        "media_face": 1
+      },
+      {
+        "from_utc": "10:18:33",
+        "to_utc": "10:18:38",
+        "first": 31201,
+        "last": 31500,
+        "births": 0,
+        "deaths": 8945,
+        "rigged": 87766,
+        "pose_unavailable": 0,
+        "media_face": 1
+      }
+    ]
+  },
+  "world_samples": 280,
+  "lamp_rejections": [
+    {
+      "utc": "10:15:40",
+      "display": 48652,
+      "lights": 403,
+      "projectors": 192,
+      "rejected": 8
+    },
+    {
+      "utc": "10:15:40",
+      "display": 48653,
+      "lights": 404,
+      "projectors": 190,
+      "rejected": 8
+    },
+    {
+      "utc": "10:16:07",
+      "display": 48952,
+      "lights": 462,
+      "projectors": 251,
+      "rejected": 8
+    },
+    {
+      "utc": "10:16:07",
+      "display": 48953,
+      "lights": 462,
+      "projectors": 251,
+      "rejected": 8
+    },
+    {
+      "utc": "10:16:29",
+      "display": 49253,
+      "lights": 462,
+      "projectors": 251,
+      "rejected": 8
+    },
+    {
+      "utc": "10:16:29",
+      "display": 49254,
+      "lights": 462,
+      "projectors": 251,
+      "rejected": 8
+    },
+    {
+      "utc": "10:16:47",
+      "display": 49553,
+      "lights": 462,
+      "projectors": 251,
+      "rejected": 8
+    },
+    {
+      "utc": "10:16:47",
+      "display": 49554,
+      "lights": 462,
+      "projectors": 251,
+      "rejected": 8
+    }
+  ],
+  "alpha": {
+    "reports": 141,
+    "reports_missing_texture_names": 94,
+    "accepted": 41970,
+    "rejected": 0,
+    "sampled": {
+      "commands": 47736,
+      "missing": 1350,
+      "unverified": 47736
+    }
+  },
+  "shadow_coverage": {
+    "reports": 314,
+    "frames": 20096,
+    "requested": 11515446,
+    "missing": 0,
+    "incomplete": 0,
+    "peak_slabs": 61,
+    "work": {
+      "reports": 315,
+      "frames": 20140,
+      "failed": 0,
+      "stale": 0,
+      "fallback": 0
+    },
+    "proxy": {
+      "reports": 655,
+      "frames": 41920,
+      "misses": 0
+    }
+  },
+  "stalls": {
+    "summary": {
+      "utc": "10:21:05",
+      "frames": 63118,
+      "slow": 457,
+      "severe": 6,
+      "triggers": 121,
+      "max_wall_us": 2313957,
+      "max_gap_us": 114,
+      "max_reporting_us": 502
+    },
+    "severe_in_world": 1,
+    "interval": {
+      "utc": "10:18:35",
+      "id": 52399,
+      "wall_us": 1011479,
+      "cpu_us": 1000000,
+      "draws": 520,
+      "packets": 2,
+      "network_budget_us": 20000,
+      "network_limit": 1,
+      "pending": 0
+    },
+    "phase_us": {
+      "network": 977612,
+      "shadows": 4943,
+      "extract": 2479
+    },
+    "surrounding_window": {
+      "from_utc": "10:18:33",
+      "to_utc": "10:18:38",
+      "first": 31201,
+      "last": 31500,
+      "births": 0,
+      "deaths": 8945,
+      "rigged": 87766,
+      "pose_unavailable": 0,
+      "media_face": 1
+    },
+    "region_removal_utc": [
+      "2026-12-20T10:18:34Z"
+    ]
+  }
+}

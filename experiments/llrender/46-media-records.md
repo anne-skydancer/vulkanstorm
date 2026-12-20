@@ -94,7 +94,7 @@ Rebuild with [m5_core.py](proof/m5_core.py) using `--media` before each of
 `stage`, `contracts`, `build`, `probe`, `shadow-modes`, `smoke` and `record`.
 The receipt binds the candidate, control and test results by digest.
 
-The next signed-in run uses the **M5Media** directory and the same
+The signed-in test uses the **M5Media** directory and the same
 executable name. Let a populated area with media load, move and turn
 normally, then quit normally. Playback and manual recording are unnecessary.
 The aggregate checker requires actual face, parcel or diffuse media
@@ -107,6 +107,8 @@ python -B experiments/llrender/proof/live_records.py --media --world "$env:APPDA
 ```
 
 ## Separate observations
+
+These observations refer to M5Fresh. The M5Media follow-up is below.
 
 The shadow reports count 22 unavailable face updates among 17,670,733
 requests. The two affected 64-update windows ended at 09:42:45 and
@@ -129,3 +131,77 @@ accepted even though 64 of 76 alpha reports had missing texture names.
 Both inputs need independent qualification before the journal owns draws.
 The [two recordings](34-frame-stalls.md#after-integration-and-mesh-presentation--20-december-follow-up)
 are queued for visual review after integration and mesh presentation.
+
+## Signed-in M5Media result
+
+**The [20 December visit](evidence/m5-media-world.json) passed the
+[record checker](proof/live_records.py).** The viewer ran from 10:05:27
+to 10:21:07 UTC and exited normally. OpenGL 4.6 core and the shared
+upload worker were active. The first unavailable world packet followed
+the logout request. All 20 unavailable packets came at shutdown.
+
+| Record comparison | M5Fresh | M5Media |
+|---|---:|---:|
+| Pre-cull displays | 22,414 | 41,970 |
+| Completed sweeps | 200 | 605 |
+| Matched volume visits | 2,716,678 | 5,040,317 |
+| Face entries in matched visits | 8,437,379 | 11,781,399 |
+| Field mismatches | 76 | 0 |
+| Unavailable poses / rigged visits | 2 / 6,119,071 | 952 / 12,451,782 |
+| Unavailable shadow face updates / requests | 22 / 17,670,733 | 0 / 11,515,446 |
+
+Six direct face media notifications exercised the new path. Parcel
+changes, diffuse swaps and service flag changes had signed-out coverage
+only. There were no material recoveries. A controlled in-world material
+edit remains a separate check. The queue peaked at 44,829 entries and
+87 missed admission opportunities. The last pre-quit checkpoint had
+zero pending entries. The remaining 6,577 removals at close followed
+the deaths of all live objects. No subscriber remained. Independent
+sweeps deferred 61,411 visits with pending edits.
+
+Of 11,020,048 writes or unchanged outcomes, 535,050 read mesh layouts.
+Selective updates avoided 95.14% of those reads and 23.91% of appearance
+reads against full reconstruction. The pre-cull reader and publication
+check averaged 1.097 ms per display. These visits differ in content and
+duration. Neither the counters nor that CPU measurement establish an
+FPS gain.
+
+### Boundaries before drawing
+
+* **Rigged units.** Of the 952 unavailable pose visits, 488 occurred
+  from 10:14:25 to 10:14:37 with zero volume births or deaths. Another
+  432 occurred from 10:15:05 to 10:15:11 during a teleport. The final
+  4,832,385 visits succeeded. The [reader](../../indra/newview/render_extract/record_frame.h)
+  rejects an entire unit on missing pose inputs. Count actor, skin,
+  joint and transform failures separately before transferring rigged
+  draws. The original viewer kept all draws. The numbers cannot identify
+  individual avatars or establish visible losses.
+* **Lights.** Reported shadow coverage was complete, including zero
+  incomplete point cubes and zero proxy misses. Independently, the
+  [new light collector](../../indra/newview/render_extract/m5_world.cpp)
+  rejected eight observations per affected sample in eight of 280 samples.
+  Split invalid inputs by reason. The sample does not count distinct lamps.
+* **Transparency.** All 41,970 alpha sequences passed their ordering
+  check. In 94 of 141 reports, at least one command had a logical map
+  without a GL name. This affected 1,350 of 47,736 sampled commands.
+  [Threaded uploads](../../indra/newview/render_extract/m5_alpha.cpp)
+  deliberately leave metadata unverified. Distinguish required maps from
+  unused maps and pending resources before transferring transparent draws.
+
+### One severe in-world stall
+
+At 10:18:35 the viewer spent 1,011.479 ms in a single frame, including
+977.612 ms in the main thread's network phase, 4.943 ms in shadows and
+2.479 ms in extraction. The thread accumulated approximately one second
+of CPU time. The [message loop](../../indra/newview/llappviewer.cpp)
+decoded two packets and hit its 20 ms budget. It checks elapsed time
+after dispatch returns. A slow handler can therefore exceed the budget.
+
+The [region removal](../../indra/newview/llworld.cpp) log immediately
+preceded this stall. The surrounding five-second checkpoint interval
+recorded 8,945 volume deaths and no births. The [region destructor](../../indra/newview/llviewerregion.cpp)
+synchronously calls [killObjects](../../indra/newview/llviewerobjectlist.cpp),
+which also cleans the dead list while region references remain valid.
+Measure dispatch, removal and cleanup separately before changing lifetime
+rules. The phase counter cannot attribute all the time to one function
+or to network latency. The other five severe intervals preceded world entry.
