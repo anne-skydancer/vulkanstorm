@@ -101,7 +101,7 @@ void checkBoundary()
 }
 }
 
-void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-stalls.exe"; }
+void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-lod.exe"; }
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }

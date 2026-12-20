@@ -1,0 +1,205 @@
+{
+  "SPDX-License-Identifier": "GPL-3.0-or-later",
+  "scope": "Synthetic animated bounds, ordinary unselected non-HUD rigged LOD. No scene observations.",
+  "firestorm_7_2_5": "4ac201fdc56127de27de34567286885f4e75d194",
+  "previous": "cec8e46e5a7fa454260eb6c3ae630a0af46ca894",
+  "extent_m": [
+    0.96,
+    1.28,
+    1.2
+  ],
+  "sweep": {
+    "camera_cm": [
+      100,
+      30000
+    ],
+    "step_cm": 1,
+    "factors": [
+      1,
+      3
+    ],
+    "fov_degrees": [
+      30,
+      60,
+      90
+    ],
+    "ignore_fov": [
+      false,
+      true
+    ],
+    "dynamic": [
+      false,
+      true
+    ],
+    "control_avatar": [
+      false,
+      true
+    ]
+  },
+  "sweep_comparisons": 1435248,
+  "restored_mismatches": 0,
+  "control_avatar_changes": 0,
+  "previous_regular_mismatches": {
+    "dynamic": 140719,
+    "static": 29901
+  },
+  "stationary_dynamic_regular": {
+    "camera_m": 25,
+    "factor": 3,
+    "fov_degrees": 60,
+    "ignore_fov": false,
+    "columns": [
+      "extent_scale",
+      "previous",
+      "restored"
+    ],
+    "samples": [
+      [
+        1.4,
+        2,
+        3
+      ],
+      [
+        1.6,
+        3,
+        3
+      ],
+      [
+        1.4,
+        2,
+        3
+      ]
+    ]
+  },
+  "dynamic_regular_factor_3": {
+    "ignore_fov": false,
+    "columns": [
+      "camera_cm",
+      "previous",
+      "restored"
+    ],
+    "transitions_and_25m_by_fov": {
+      "30": [
+        [
+          100,
+          3,
+          3
+        ],
+        [
+          2500,
+          3,
+          3
+        ],
+        [
+          3341,
+          2,
+          3
+        ],
+        [
+          6682,
+          2,
+          2
+        ],
+        [
+          12593,
+          1,
+          2
+        ],
+        [
+          23386,
+          0,
+          2
+        ],
+        [
+          25185,
+          0,
+          1
+        ]
+      ],
+      "60": [
+        [
+          100,
+          3,
+          3
+        ],
+        [
+          1671,
+          2,
+          3
+        ],
+        [
+          2500,
+          2,
+          3
+        ],
+        [
+          3341,
+          2,
+          2
+        ],
+        [
+          6297,
+          1,
+          2
+        ],
+        [
+          11694,
+          0,
+          2
+        ],
+        [
+          12593,
+          0,
+          1
+        ],
+        [
+          23386,
+          0,
+          0
+        ]
+      ],
+      "90": [
+        [
+          100,
+          3,
+          3
+        ],
+        [
+          1114,
+          2,
+          3
+        ],
+        [
+          2228,
+          2,
+          2
+        ],
+        [
+          2500,
+          2,
+          2
+        ],
+        [
+          4197,
+          1,
+          2
+        ],
+        [
+          7796,
+          0,
+          2
+        ],
+        [
+          8395,
+          0,
+          1
+        ],
+        [
+          15591,
+          0,
+          0
+        ]
+      ]
+    }
+  }
+}

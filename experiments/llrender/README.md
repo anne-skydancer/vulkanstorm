@@ -2,7 +2,7 @@
 
 # Vulkanstorm renderer redesign
 
-Run **`build-vc180-m1/newview/M5Stalls/RelWithDebInfo/vulkanstorm-m5-stalls.exe`** directly for [M5 frame pacing](34-frame-stalls.md). It keeps the M5.3 rendering path and records stalls during ordinary use. No launcher, timed route or user capture is needed.
+Run **`build-vc180-m1/newview/M5Lod/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [M5 avatar LOD comparison](avatar-continuity.md). It restores the Firestorm 7.2.5 full diagonal on worn meshes and keeps the [frame recorder](34-frame-stalls.md). No launcher, timed route or user capture is needed. The previous M5Stalls executable remains the control.
 
 The [M5.3](33-alpha-measure.md) control remains in `newview/M5/RelWithDebInfo/vulkanstorm-m5-alpha.exe`. The GL 4.6 device supplies the main view's stochastic transparency measurements to the live temporal blend. See the [first signed-in visit](evidence/m5-rooftops.json), [later Tracy capture](evidence/m5-stalls-trace.json) and [post-M5 candle and silhouette investigation](34-frame-stalls.md#post-m5-visual-checks).
 

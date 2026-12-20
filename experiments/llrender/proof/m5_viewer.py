@@ -17,11 +17,12 @@ REPO = HERE.parents[2]
 BUILD = REPO/'build-vc180-m1'
 SOURCE = BUILD/'newview/RelWithDebInfo'
 PRIOR = BUILD/'newview/M5/RelWithDebInfo'
-STAGE = BUILD/'newview/M5Stalls/RelWithDebInfo'
+STALL_CONTROL = BUILD/'newview/M5Stalls/RelWithDebInfo/vulkanstorm-m5-stalls.exe'
+STAGE = BUILD/'newview/M5Lod/RelWithDebInfo'
 RESIDENT = SOURCE/'vulkanstorm-resident.exe'
-EXE = STAGE/'vulkanstorm-m5-stalls.exe'
+EXE = STAGE/'vulkanstorm-m5-lod.exe'
 TMP = REPO/'.fixture-tmp/m01'
-REPORTS = TMP/'m5-stalls-reports'
+REPORTS = TMP/'m5-lod-reports'
 PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
 
@@ -55,6 +56,9 @@ def verify_shaders(root, pin):
 
 
 def verify_resident():
+    if STALL_CONTROL.exists():
+        old = json.loads((PIN.parent/'m5-stalls-viewer.json').read_bytes())
+        require(digest(STALL_CONTROL) == old['binary_sha256'], 'previous M5 stall control changed')
     for binary, receipt in [('vulkanstorm-m5.exe', 'm5-viewer.json'),
                             ('vulkanstorm-m5-arena.exe', 'm5-arena.json'),
                             ('vulkanstorm-m5-alpha.exe', 'm5-alpha.json')]:
@@ -409,7 +413,7 @@ def report():
                 'unexpected surface retirement or live scene')
         checks['resize'].append(dict(seconds=current.get('settle_seconds', 3), counters=counters, stalls=current['stalls'],
             surfaces=current['surface_generations'], frames=compare_frames(current, baseline)))
-    save(HERE.parent/'evidence/m5-stalls-viewer.json', checks)
+    save(HERE.parent/'evidence/m5-lod-viewer.json', checks)
 
 
 def main():

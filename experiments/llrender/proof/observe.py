@@ -52,10 +52,10 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=Fa
     if stall_check:
         from m5_viewer import EXE
         if (world or recording is not None or avatar or legacy or exe != EXE or
-                exe.name != "vulkanstorm-m5-stalls.exe" or exe.resolve() != EXE or
+                exe.name != "vulkanstorm-m5-lod.exe" or exe.resolve() != EXE or
                 scratch.parent != TEMP or not scratch.name.startswith("m5-stall-") or
                 scratch.resolve() != scratch or not scratch.is_dir() or any(scratch.iterdir())):
-            raise ValueError("Stall check requires the isolated M5 stalls viewer and a fresh signed-out profile")
+            raise ValueError("Stall check requires the isolated M5 LOD viewer and a fresh signed-out profile")
     if legacy and (world or recording or avatar):
         raise ValueError("Legacy control is for isolated ordinary prelogin only")
     env = os.environ.copy()

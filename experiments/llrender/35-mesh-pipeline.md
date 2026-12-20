@@ -40,7 +40,7 @@ The vertex shader combines them. No move, edit, LOD change or camera movement ma
 
 ## Mesh store
 
-* Keep every LOD the creator uploaded, vertex for vertex. No simplification, generated LOD or impostor for visible meshes.
+* Keep every LOD the creator uploaded, vertex for vertex. No simplification or generated LOD for visible meshes. Impostors are a separate whole-avatar representation, never a substitution for individual missing parts.
 * Use separate streams for position, for shading (normal, tangent, texture coordinates) and for skin weights. Depth passes read position only, adding weights or texture coordinates where a caster needs them.
 * Use local indices with `baseVertex`, so nothing is rebased. Keep the width the source has, with a page set for each index type.
 * Identify a mesh by asset, LOD, face, vertex schema and revision. Equal identity replaces the byte comparison in `StaticArena`. Keep that comparison as a development check.
@@ -58,7 +58,7 @@ The risk is a setter that forgets to write. A development build sweeps all live 
 ## Visibility, level of detail and order
 
 * Keep world bounds in flat arrays and test them per view on workers. Keep the late occlusion answers and the size and distance rules of 7.2.5.
-* Keep 7.2.5's LOD rule. An LOD change swaps the mesh reference, and the old LOD is drawn until the new one is resident. A lamp view can choose its own LOD. The [pin](../../indra/newview/llvovolume.cpp#L1849) used today changes every view, and the accepted viewer shows those meshes in full detail, so keep that visible result unless the owner decides otherwise.
+* Keep 7.2.5's LOD rule. For rigged attachments on a regular avatar use the **full diagonal of the wearer's animated bounds**. Control avatars use half the diagonal. Retain the compatible current LOD until its replacement is complete and usable. A lamp view can choose its own LOD. The existing [lamp pin](../../indra/newview/llvovolume.cpp#L1849) applies across views for eligible scenery. Its [eligibility check](../../indra/newview/llprojectorshadows.cpp#L2032) excludes rigged meshes and attachments.
 * Sort blended draws as 7.2.5 does, by group and then by distance within it. This is a sort of indices.
 * Sort opaque draws by program, texture set and mesh, with the stable object and face ID as the last key. Today's keys include pointers, so coplanar ties can differ between sessions. The new order is fixed.
 
@@ -71,6 +71,8 @@ The risk is a setter that forgets to write. A development build sweeps all live 
 * Use no compute shader, bindless texture or vendor extension on the OpenGL path. The compute skin reuse listed under M6 in the [migration plan](06-migration.md) does not apply to it.
 
 ## Avatars and rigged meshes
+
+**A visible avatar disappearing, even for one presented frame, blocks cutover.** Apply [Q04 whole-avatar continuity](avatar-continuity.md) before splitting the outfit into draw runs. Below the full-avatar limit, the ordinary path must preserve the complete visible outfit through camera motion and LOD changes. A valid whole-avatar impostor is the maximum permitted degradation. A nameplate, partial body or shadow caster cannot satisfy this requirement. Explicit visibility restrictions still take priority.
 
 Store a rigged mesh once for all its wearers. Build one palette per avatar and skin per frame, and let every view and pass read it. One November frame uploaded 2,329 palettes for 332 distinct ones. The current [palette buffer](../../indra/newview/llskinpalettessbo.cpp) is the starting point.
 
@@ -148,7 +150,7 @@ Each stage has a gate that can fail. The old path remains until the last one. Fo
 | Live records | Journal and sweep in the viewer, drawing nothing | No stale record through walking, editing, outfit changes and teleports |
 | Sun shadows | Solid casters, then masked | Identical depth, less main-thread time, owner check in world |
 | Opaque surfaces | Main view, probes and HUD | Identical G-buffer, owner check in world |
-| Rigged meshes | Avatars and animated objects | The same, with complete outfits in a crowd |
+| Rigged meshes | Avatars and animated objects | The same, plus [Q04](avatar-continuity.md) with zero missing or partial avatars below, at and above the full-avatar limit |
 | Transparency | Order lists for the sorted and stochastic methods | Same order and pattern, owner check in world |
 | Retirement | Special producers moved, old mesh path removed | Nothing creates an `LLDrawInfo` for a mesh |
 

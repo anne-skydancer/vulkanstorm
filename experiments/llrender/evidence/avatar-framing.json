@@ -1,0 +1,73 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "source_sha256": "e7bcdffe373b560f91b00cc36bc7518a648a4b1dd25649dcc2ba53187b18ebe0",
+  "luma_shape_frames_rows_columns": [
+    1409,
+    378,
+    296
+  ],
+  "method": [
+    "Zero-based presentation order, decoded 8-bit Y plane. Row and column intervals exclude the end.",
+    "Use the final run of at least two consecutive rows below each median threshold.",
+    "Truss bottom is the exclusive end of the run in Y[0:106,40:140] with row median below 64.",
+    "Pedestal top is the first row of the run in Y[242:305,97:145] with row median below 74.",
+    "Gap is pedestal top minus truss bottom in screen pixels. Change is after minus before."
+  ],
+  "scope": "Manual transition labels. These measurements describe screen framing only.",
+  "transitions": [
+    {
+      "manual_transition": "loss",
+      "measurements": [
+        {
+          "frame": 369,
+          "truss_bottom_exclusive": 76,
+          "pedestal_top": 277,
+          "gap_px": 201
+        },
+        {
+          "frame": 370,
+          "truss_bottom_exclusive": 79,
+          "pedestal_top": 276,
+          "gap_px": 197
+        }
+      ],
+      "change_px": -4
+    },
+    {
+      "manual_transition": "restored",
+      "measurements": [
+        {
+          "frame": 509,
+          "truss_bottom_exclusive": 49,
+          "pedestal_top": 287,
+          "gap_px": 238
+        },
+        {
+          "frame": 510,
+          "truss_bottom_exclusive": 49,
+          "pedestal_top": 287,
+          "gap_px": 238
+        }
+      ],
+      "change_px": 0
+    },
+    {
+      "manual_transition": "loss",
+      "measurements": [
+        {
+          "frame": 576,
+          "truss_bottom_exclusive": 79,
+          "pedestal_top": 276,
+          "gap_px": 197
+        },
+        {
+          "frame": 577,
+          "truss_bottom_exclusive": 79,
+          "pedestal_top": 276,
+          "gap_px": 197
+        }
+      ],
+      "change_px": 0
+    }
+  ]
+}
