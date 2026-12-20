@@ -30,4 +30,5 @@ void worldLamp(Path path, LLDrawable* drawable, const float* centre, float radiu
                const float* linear, float falloff) noexcept;
 std::shared_ptr<const WorldFrame> endWorld() noexcept;
 void cancelWorld() noexcept;
+void stopLampDiagnostics() noexcept;
 }

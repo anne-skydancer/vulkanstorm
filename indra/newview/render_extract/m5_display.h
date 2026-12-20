@@ -4,6 +4,7 @@
 #include <string>
 
 class LLWindow;
+class LLCullResult;
 namespace render_extract::m5
 {
 // Display thread only. Selection precedes the creation of the WGL context
@@ -16,6 +17,8 @@ std::uint64_t display() noexcept;
 bool begin(int width, int height);
 bool needsGeometry() noexcept;
 void beforeWorldCull() noexcept;
+void sampleSun(LLCullResult&, const unsigned* passes, unsigned count, unsigned cascade,
+               unsigned width, unsigned height, const float* view, const float* projection) noexcept;
 void measureAlpha(std::uint32_t accum, std::uint32_t trans, std::uint32_t depth, std::uint32_t opaque);
 void submitWorld();
 void present(LLWindow& window);

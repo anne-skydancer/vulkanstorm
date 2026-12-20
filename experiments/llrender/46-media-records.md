@@ -205,3 +205,5 @@ which also cleans the dead list while region references remain valid.
 Measure dispatch, removal and cleanup separately before changing lifetime
 rules. The phase counter cannot attribute all the time to one function
 or to network latency. The other five severe intervals preceded world entry.
+
+The [four-trip comparison](48-teleport-lifecycle.md) separates immediate arrival work from delayed region removal. [M5Sun](47-solid-sun.md) measures the removal steps in the viewer.

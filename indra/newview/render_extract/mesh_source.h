@@ -97,16 +97,30 @@ inline bool jointWorld(LLJoint* joint, LLMatrix4a& result)
     return true;
 }
 
-inline bool skinTransforms(LLVOAvatar& avatar, const LLMeshSkinInfo& skin,
-                           std::vector<Matrix>& palette)
+// One outcome for each rigged member. The display reader checks actor
+// and skin availability first. Keep skinTransforms' boolean interface
+// for the mesh capture and proxy, which already gate their own actors.
+enum class Pose : unsigned char
+{
+    Cached, Reconstructed, NoActor, DeadActor, UnbuiltActor, NoSkin,
+    EmptySkin, ShortBinds, Uninitialized, ShortNumbers, NegativeNumber,
+    MissingJoint, InvalidChain, InvalidTransform, Count
+};
+
+inline bool hasPose(Pose p) { return p==Pose::Cached || p==Pose::Reconstructed; }
+
+template<class Actor>
+inline Pose readPose(Actor& avatar, const LLMeshSkinInfo& skin, std::vector<Matrix>& palette)
 {
     const size_t count = std::min<size_t>(skin.mJointNames.size(), LL_MAX_JOINTS_PER_MESH_OBJECT);
-    if (!count || skin.mInvBindMatrix.size() < count) return false;
+    if (!count) return Pose::EmptySkin;
+    if (skin.mInvBindMatrix.size() < count) return Pose::ShortBinds;
     const auto& cache = avatar.mMatrixPaletteCache;
     const auto found = cache.find(skin.mHash);
     const bool current = found != cache.end() && found->second.mFrame == gFrameCount &&
                          found->second.mMatrixPalette.size() == count;
-    if (!current && (!skin.mJointNumsInitialized || skin.mJointNums.size() < count)) return false;
+    if (!current && !skin.mJointNumsInitialized) return Pose::Uninitialized;
+    if (!current && skin.mJointNums.size() < count) return Pose::ShortNumbers;
     palette.reserve(count);
     for (size_t j=0; j<count; ++j)
     {
@@ -118,13 +132,21 @@ inline bool skinTransforms(LLVOAvatar& avatar, const LLMeshSkinInfo& skin,
             // Numeric lookup reads the skeleton. Name lookup and palette
             // initialization both change viewer state and are avoided.
             LLMatrix4a world;
-            if (skin.mJointNums[j] < 0 || !jointWorld(avatar.getJoint(skin.mJointNums[j]), world))
-                return false;
+            if (skin.mJointNums[j] < 0) return Pose::NegativeNumber;
+            auto* joint = avatar.getJoint(skin.mJointNums[j]);
+            if (!joint) return Pose::MissingJoint;
+            if (!jointWorld(joint, world)) return Pose::InvalidChain;
             matMulUnsafe(skin.mInvBindMatrix[j], world, pose);
         }
-        if (!appendTransform(palette, skin.mBindShapeMatrix, pose)) return false;
+        if (!appendTransform(palette, skin.mBindShapeMatrix, pose)) return Pose::InvalidTransform;
     }
-    return true;
+    return current ? Pose::Cached : Pose::Reconstructed;
+}
+
+inline bool skinTransforms(LLVOAvatar& avatar, const LLMeshSkinInfo& skin,
+                           std::vector<Matrix>& palette)
+{
+    return hasPose(readPose(avatar,skin,palette));
 }
 
 inline bool unpackInfluences(const LLVector4a& packed, size_t count, Vertex& vertex)

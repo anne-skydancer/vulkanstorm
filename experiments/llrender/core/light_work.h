@@ -27,22 +27,43 @@ struct Projection
     double margin=0;
     bool operator==(const Projection&) const = default;
 };
-inline Mask layout(bool projector,const Projection& p)
+// A rejected live projection needs a reason without changing the strict
+// layout or the valid face masks used by the rest of the renderer.
+enum class ProjectionIssue { valid, apex, axes, scalars, depth, slope, margin, length, orthogonality };
+struct Layout
 {
-    for (const auto& a:{p.apex,p.right,p.up,p.forward}) scene::check(a);
-    for (double x:{p.nearDepth,p.farDepth,p.tanX,p.tanY,p.margin}) require(scene::finite(x));
-    require(p.nearDepth>0 && p.farDepth>p.nearDepth && p.tanX>0 && p.tanY>0 && p.margin>=0);
+    ProjectionIssue issue;
+    Mask faces{};
+};
+inline Layout inspectLayout(bool projector,const Projection& p) noexcept
+{
+    using Issue=ProjectionIssue;
+    for (double x:p.apex) if (!scene::finite(x)) return {Issue::apex};
     const Vector axes[]={p.right,p.up,p.forward};
+    for (const auto& a:axes) for (double x:a) if (!scene::finite(x)) return {Issue::axes};
+    for (double x:{p.nearDepth,p.farDepth,p.tanX,p.tanY,p.margin})
+        if (!scene::finite(x)) return {Issue::scalars};
+    if (!(p.nearDepth>0 && p.farDepth>p.nearDepth)) return {Issue::depth};
+    if (!(p.tanX>0 && p.tanY>0)) return {Issue::slope};
+    if (!(p.margin>=0)) return {Issue::margin};
     for (unsigned i=0;i<3;++i)
         for (unsigned j=0;j<=i;++j)
         {
             double dot=0;
             for (int k=0;k<3;++k) dot+=axes[i][k]*axes[j][k];
-            require(std::abs(dot-(i==j?1.:0.))<1.e-5);
+            if (!(std::abs(dot-(i==j?1.:0.))<1.e-5))
+                return {i==j ? Issue::length : Issue::orthogonality};
         }
-    if (!projector) return 63;
-    if (std::max(p.tanX,p.tanY)<=1.05) return 1;
-    return 1u|(p.tanX>1 ? 6u : 0u)|(p.tanY>1 ? 24u : 0u);
+    if (!projector) return {Issue::valid,63};
+    if (std::max(p.tanX,p.tanY)<=1.05) return {Issue::valid,1};
+    return {Issue::valid,1u|(p.tanX>1 ? 6u : 0u)|(p.tanY>1 ? 24u : 0u)};
+}
+inline Mask layout(bool projector,const Projection& p)
+{
+    const auto checked=inspectLayout(projector,p);
+    scene::require(checked.issue!=ProjectionIssue::apex && checked.issue!=ProjectionIssue::axes);
+    require(checked.issue==ProjectionIssue::valid);
+    return checked.faces;
 }
 
 struct Guarded

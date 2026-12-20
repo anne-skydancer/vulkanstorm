@@ -5,14 +5,14 @@ experiments/llrender/core/frame_plan.h,std::span L67,no
 experiments/llrender/core/lamp_layers.h,std::countr_zero L53; std::popcount L36; std::span L27,no
 experiments/llrender/core/lamp_plan.h,defaulted equality L27; spaceship L20; std::span L48,no
 experiments/llrender/core/lamp_pool.h,std::span L63,no
-experiments/llrender/core/light_work.h,defaulted equality L28; std::countr_zero L99; std::span L214,no
+experiments/llrender/core/light_work.h,defaulted equality L28; std::countr_zero L120; std::span L235,no
 experiments/llrender/core/mesh_arena.h,std::rotl L72; std::span L20,no
-experiments/llrender/core/mesh_store.h,spaceship L19; std::as_bytes L198; std::erase_if L356; std::span L34,no
+experiments/llrender/core/mesh_store.h,spaceship L19; std::as_bytes L203; std::erase_if L379; std::span L39,no
 experiments/llrender/core/mixed_submission.h,spaceship L89; std::span L97,no
 experiments/llrender/core/presentation.h,defaulted equality L28; std::span L82,no
 experiments/llrender/core/record_journal.h,defaulted equality L24,no
 experiments/llrender/core/resource_plan.h,defaulted equality L36; std::span L90,no
-experiments/llrender/core/resources.h,defaulted equality L13; std::span L28,no
+experiments/llrender/core/resources.h,defaulted equality L13; std::span L29,no
 experiments/llrender/core/scene_lists.h,defaulted equality L34; std::bit_cast L135; std::ranges L210; verify receiver contains L294,no
 experiments/llrender/core/stochastic.h,std::span L58,no
 experiments/llrender/core/texture_stream.h,defaulted equality L24; std::bit_width L101; std::span L132,no
@@ -20,12 +20,13 @@ experiments/llrender/core/view_family.h,std::span L44; verify receiver contains 
 experiments/llrender/core/world_draws.h,defaulted equality L21; std::span L27,no
 experiments/llrender/core/world_proxy.h,std::span L37; verify receiver contains L72,no
 experiments/llrender/core/world_submission.h,std::span L62; verify receiver contains L109,no
-experiments/llrender/gl46/device.h,std::erase_if L178; std::span L381; verify receiver contains L280,no
+experiments/llrender/gl46/device.h,std::erase_if L179; std::span L383; verify receiver contains L281,no
 experiments/llrender/gl46/geometry_check.h,std::as_bytes L94; std::span L83,no
 experiments/llrender/gl46/lamp_queue.h,std::popcount L193; std::span L12,no
 experiments/llrender/gl46/mixed_queue.h,std::popcount L554; std::span L107; verify receiver contains L500,no
 experiments/llrender/gl46/moving_depth.h,std::countr_zero L308; std::ranges L178; std::span L253,no
 experiments/llrender/gl46/raster.h,std::span L16,no
+experiments/llrender/gl46/sun_check.h,std::as_bytes L125; std::bit_cast L376; std::span L125,no
 experiments/llrender/proof/alpha_measure_test.cpp,defaulted equality L194,no
 experiments/llrender/proof/composite_work_test.cpp,std::to_array L149,no
 experiments/llrender/proof/deferred.cpp,std::as_bytes L169; std::span L167,no
@@ -38,7 +39,7 @@ experiments/llrender/proof/lamp_replay.cpp,std::popcount L143; std::ranges L28; 
 experiments/llrender/proof/light_work_test.cpp,std::bit_cast L263; std::endian L237; std::popcount L301,no
 experiments/llrender/proof/live_world_test.cpp,std::as_bytes L26; std::span L26,no
 experiments/llrender/proof/mesh_arena_test.cpp,std::span L15,no
-experiments/llrender/proof/mesh_store_test.cpp,std::erase_if L192; std::span L143,no
+experiments/llrender/proof/mesh_store_test.cpp,std::erase_if L262; std::span L143,no
 experiments/llrender/proof/mixed_fixture.h,std::as_bytes L67; std::span L34,no
 experiments/llrender/proof/mixed_submission_test.cpp,std::popcount L113,no
 experiments/llrender/proof/moving_depth_test.cpp,std::span L102,no
@@ -106,11 +107,11 @@ indra/newview/llspatialpartition.cpp,verify receiver contains L239,no
 indra/newview/lltexturefetch.cpp,explicit this with copy default L3207,no
 indra/newview/llvelopack.cpp,verify receiver starts_with L311,no
 indra/newview/llviewermedia.cpp,explicit this with copy default L3087,no
-indra/newview/llviewerregion.cpp,verify receiver contains L3771,no
+indra/newview/llviewerregion.cpp,verify receiver contains L3778,no
 indra/newview/llvoicewebrtc.cpp,explicit this with copy default L762; verify receiver contains L3458,no
 indra/newview/omnifilter.cpp,verify receiver contains L96,no
 indra/newview/omnifilterengine.cpp,verify receiver contains L255,no
-indra/newview/render_extract/m5_world.cpp,std::popcount L341,no
+indra/newview/render_extract/m5_world.cpp,std::popcount L348,no
 indra/newview/render_extract/mesh_order.h,std::bit_cast L17,no
 indra/newview/render_extract/mesh_packet.h,std::bit_cast L93; std::erase_if L185,no
 indra/newview/render_extract/record_source.h,defaulted equality L27,no

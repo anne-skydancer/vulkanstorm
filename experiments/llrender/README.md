@@ -2,6 +2,8 @@
 
 # Vulkanstorm renderer redesign
 
+The [M5Sun candidate](47-solid-sun.md) compares solid sun caster geometry on the viewer device and reports avatar pose, lamp and alpha texture inputs. It also measures the [delayed region removal](48-teleport-lifecycle.md) seen on all four M5Media teleports. Run **`build-vc180-m1/newview/M5Sun/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly. Signed-in qualification is pending. M5Media remains the control.
+
 The [signed-in M5Media comparison](46-media-records.md#signed-in-m5media-result) passed with zero mismatches across 605 sweeps. The previous [M5Fresh visit](evidence/m5-fresh-world.json) found 76 stale media comparisons across 200 sweeps. M5Media retains the [current-frame and selective records](44-current-records.md), [production tangent repair](39-mesh-store.md#generated-tangent-repair) and [independent vertex uploads](45-vertex-upload.md). The existing renderer still draws the world. The comparison executable remains in **`build-vc180-m1/newview/M5Media/RelWithDebInfo/vulkanstorm-m5-lod.exe`**.
 
 The [M5Material signed-in run](43-material-handoff.md#signed-in-result) passed [live volume validation](41-live-records.md) over 48,215 frames. Existing world passes still draw. Check the rejected lamp inputs and missing texture names before transferring draw ownership. The executable runs directly from **`build-vc180-m1/newview/M5Material/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. See the [GL worker checks](42-upload-context.md) and [C++20 file inventory](evidence/cxx20-files.csv).

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "record_session.h"
+#include "record_pose_probe.h"
 #include "../llgltfmateriallist.h"
 #include "../llstartup.h"
 
@@ -105,7 +106,8 @@ inline void materialProbe(LLVOVolume& object)
 
 // Explicit signed-out harness. No simulator, GPU draw or saved scene.
 // Exercise the real list, volume, drawable and TE setters in process.
-inline bool signedOutProbe()
+template<class SunFixture>
+inline bool signedOutProbe(SunFixture&& sun)
 {
     static thread_local bool checked=false;
     if (checked || LLStartUp::getStartupState()!=STATE_LOGIN_WAIT) return false;
@@ -130,6 +132,7 @@ inline bool signedOutProbe()
     };
     if (a && b)
     {
+        LL_INFOS("Window") << "M5 pose fixture classified=" << poseProbe() << LL_ENDL;
         a->setVolume(LLVolumeParams{},0);
         a->mDrawable=new LLDrawable(a,true);
         a->mDrawable->setSpatialExtents(LLVector3(-1,-1,-1),LLVector3(1,1,1));
@@ -189,6 +192,7 @@ inline bool signedOutProbe()
         note(a,Event::faces);
         sweep();
         session->report("neighbor");
+        sun(*a);
         // Keep an independent pre-change snapshot. The old notification
         // gap must reproduce the exact field and face seen in the world.
         // Exercise real non-playing media without a URL, plugin or fetch.

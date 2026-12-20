@@ -64,6 +64,7 @@ def check_session_end():
                 b' look_bytes=32 place_bytes=32 mesh_bytes=32 skin_bytes=32')
     complete = progress.replace(b'opened',b'opened current=1')+closed.rstrip()+coverage+b'\nGoodbye!'
     m.require(world(complete,True)['units']==9,'fresh coverage rejected')
+    check_sun_accounting(complete)
     media = complete.replace(b'\nGoodbye!',b' media_face=0 media_parcel=2 media_diffuse=0 media_flags=0\nGoodbye!')
     m.require(world(media,True,True)['media_parcel']==2,'parcel coverage rejected')
     failed = complete.replace(b'faults=0',b'faults=76').replace(b'Goodbye!',
@@ -135,6 +136,99 @@ def world(log,require_current=False,require_media=False):
     return row
 
 
+def check_sun_accounting(complete):
+    # One successful palette and one failed visit. A single texture
+    # command may contain more than one missing logical map.
+    pose=(b' pose_cache=1 pose_joints=0 pose_no_actor=0 pose_dead=0 pose_unbuilt=0 pose_no_skin=1'
+          b' pose_empty=0 pose_bind=0 pose_uninitialized=0 pose_short=0 pose_negative=0'
+          b' pose_missing=0 pose_chain=0 pose_invalid=0 pose_reused=0')
+    inputs=(b'M5 lamp inputs closed frames=5 affected=1 rejected=2 rejected_spots=1 rejected_points=1'
+            b' accepted=7 object=0 path=0 input=0 falloff=0 colour=0 parameters=0 angle=1 scale=0'
+            b' apex=0 axes=0 scalars=0 depth=1 slope=0 margin=0 length=0 orthogonality=0 other=0\n'
+            b'M5 device closed worlds=5\nM5 ordered alpha display=5 accepted=5 rejected=0\n'
+            b'M5 texture inputs closed frames=5 commands=9 missing=3 required=1 uncertain=1 unused=1'
+            b' absent_slots=1 unnamed_slots=1 disabled_slots=1 indexed_slots=1 normal_choice_slots=0'
+            b' unknown_slots=0 required_base=1 required_normal=1 required_packed=0 required_emissive=0\n')
+    draw=b'M5 sun depth display=1 cascade=0 faces=6 indices=36 samples=8 changed=0 hits=2 uploads=4\n'
+    closed=b'M5 sun closed compared=1 covered=1 mask=1 different=0 pixels=0 failures=0 invalid=0\n'
+    m.require(validate_sun(draw+closed,fixture=True)['samples']==8,'signed-out box rejected')
+    draws=b''.join(draw.replace(b'cascade=0',f'cascade={i}'.encode()) for i in range(4))
+    summary=closed.replace(b'compared=1 covered=1 mask=1',b'compared=4 covered=4 mask=15')
+    log=complete.replace(b'\nGoodbye!',pose+b'\n'+inputs+draws+summary+b'Goodbye!')
+    m.require(validate_sun(log)['sun']['covered']==4,'four-cascade comparison rejected')
+    for old,new in ((b'pose_cache=1',b'pose_cache=0'),(b' pose_chain=0',b''),(b'pose_no_skin=1',b'pose_no_skin=0'),
+                    (b'lamp inputs closed',b'lamp inputs progress'),(b'rejected_points=1',b'rejected_points=0'),
+                    (b'angle=1',b'angle=2'),(b'worlds=5',b'worlds=4'),(b'accepted=5',b'accepted=4'),
+                    (b'missing=3',b'missing=2'),(b'indexed_slots=1',b'indexed_slots=0'),(b' unnamed_slots=1',b''),
+                    (draw,b''),(b' samples=8',b''),(b'uploads=4',b'uploads=5'),(b'mask=15',b'mask=7'),
+                    (summary,summary+summary),(b' invalid=0',b''),(b' affected=1',b' affected=0'),
+                    (b'failures=0',b'failures=1'),(b'changed=0',b'changed=1')):
+        m.require(old in log,'unknown synthetic counter')
+        try:
+            validate_sun(log.replace(old,new,1))
+        except RuntimeError:
+            continue
+        raise RuntimeError(f'accepted inconsistent comparison after changing {old!r}')
+
+
+def validate_sun(log,fixture=False):
+    try:
+        return _validate_sun(log,fixture)
+    except KeyError as exc:
+        raise RuntimeError(f'incomplete M5Sun report, missing counter {exc.args[0]}') from None
+
+
+def _validate_sun(log,fixture):
+    def totals(name):
+        hits=re.findall(rb'M5 '+name.encode()+rb' closed ([^\r\n]+)',log)
+        m.require(len(hits)==1,'missing or duplicate '+name+' report')
+        return {k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',hits[0])}
+    summary=totals('sun')
+    visits=[{k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',line)}
+            for line in re.findall(rb'M5 sun depth ([^\r\n]+)',log)]
+    mask=0
+    for r in visits:
+        m.require(r['cascade']<4 and r['indices']>0 and r['hits']+r['uploads']==r['faces']>0,
+                  'invalid sun draw')
+        if r['samples']:
+            mask|=1<<r['cascade']
+    m.require(len(visits)==summary['compared'] and sum(r['samples']>0 for r in visits)==summary['covered']
+              and summary['mask']==mask and sum(r['changed'] for r in visits)==summary['pixels']
+              and sum(r['changed']>0 for r in visits)==summary['different'],'inconsistent sun totals')
+    m.require(summary['failures']==summary['invalid']==summary['pixels']==0,
+              f'sun comparison failed {summary}')
+    if fixture:
+        m.require(len(visits)==1 and mask==1 and visits[0]['faces']==6 and visits[0]['indices']==36,
+                  f'box comparison missing {visits}')
+        return visits[0]
+    m.require(mask==15,f'inconclusive sun coverage {summary}')
+    row=world(log,True)
+    failures='no_actor dead unbuilt no_skin empty bind uninitialized short negative missing chain invalid'
+    m.require(row['pose_cache']+row['pose_joints']==row['hot_posed'] and row['pose_reused']<=row['hot_rigged']
+              and sum(row['pose_'+k] for k in failures.split())==row['hot_rigged']-row['hot_posed'],
+              'pose counters do not reconcile')
+    lamps=totals('lamp inputs')
+    reasons='object path input falloff colour parameters angle scale apex axes scalars depth slope margin length orthogonality other'
+    m.require(lamps['frames']==totals('device')['worlds'] and lamps['accepted']>0
+              and lamps['affected']<=min(lamps['frames'],lamps['rejected'])
+              and bool(lamps['affected'])==bool(lamps['rejected'])
+              and lamps['rejected']==lamps['rejected_points']+lamps['rejected_spots']+lamps['path']
+              and lamps['rejected']==sum(lamps[k] for k in reasons.split()),'lamp counters do not reconcile')
+    textures=totals('texture inputs')
+    reports=re.findall(rb'M5 ordered alpha ([^\r\n]*)',log)
+    alpha=reports and re.search(rb'\baccepted=(\d+) rejected=(\d+)\b',reports[-1])
+    required=textures['absent_slots']+textures['unnamed_slots']
+    uncertain=textures['indexed_slots']+textures['normal_choice_slots']+textures['unknown_slots']
+    disabled=textures['disabled_slots']
+    m.require(alpha and int(alpha[2])==0 and int(alpha[1])==textures['frames']>0
+              and textures['commands']>=textures['missing']==sum(textures[k] for k in ('required','uncertain','unused'))
+              and textures['required']<=required and textures['uncertain']<=uncertain and textures['unused']<=disabled
+              and bool(textures['required'])==bool(required) and bool(textures['missing'])==bool(required+uncertain+disabled)
+              and required==sum(textures['required_'+k] for k
+                  in ('base','normal','packed','emissive')),'texture counters do not reconcile')
+    return dict(sun=summary,records=row,lamps=lamps,textures=textures)
+
+
 def probe():
     import observe
     binary = m.digest(m.EXE)
@@ -171,7 +265,8 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    media=m.STAGE.parent.name=='M5Media'
+    sun=m.STAGE.parent.name=='M5Sun'
+    media=m.STAGE.parent.name=='M5Media' or sun
     fresh=m.STAGE.parent.name=='M5Fresh' or media
     m.require(closed['removed']==closed['deaths']==2 and closed['written']==(21 if media else 13 if fresh else 8) and
               all(closed[k]==0 for k in ('objects','live','pending','retired','pressure','rejected','meshes','subscribers')),
@@ -230,7 +325,12 @@ def probe():
                 exercised[phase]=dict(events=seen,look_reads=look_reads,writes=writes)
                 last=now
             media_check=dict(stale='look.hasMedia face 4',order=keys,phases=exercised)
+    sun_check={}
+    if sun:
+        m.require(test.count(b'M5 pose fixture classified=1')==1,'pose counters failed')
+        sun_check=validate_sun(log,fixture=True)
     m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,freshness=freshness,
+           sun=sun_check,pose_classified=sun,
            material_handoff=passed,media=media_check,
            joined=joined,shared=shared,closed=closed,expected_fault='look.glow face 1, intentionally bypassed setter'))
 
@@ -240,10 +340,12 @@ if __name__=='__main__':
     parser.add_argument('--world',type=Path,help='Validate one completed viewer log, printing only counts.')
     parser.add_argument('--current',action='store_true',help='Require M5Fresh coverage for a world log.')
     parser.add_argument('--media',action='store_true',help='Require M5Media current-frame and media coverage.')
+    parser.add_argument('--sun',action='store_true',help='Require M5Sun depth comparisons and classified inputs.')
     args = parser.parse_args()
     if args.world:
         try:
-            print(world(args.world.read_bytes(),args.current,args.media))
+            log=args.world.read_bytes()
+            print(validate_sun(log) if args.sun else world(log,args.current,args.media))
         except RuntimeError as exc:
             raise SystemExit(str(exc)) from None
     else:

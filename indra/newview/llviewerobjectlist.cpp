@@ -28,6 +28,7 @@
 
 #include "llviewerobjectlist.h"
 #include "render_extract/record_events.h"
+#include "render_extract/teardown.h"
 
 #include "message.h"
 #include "llfasttimer.h"
@@ -1661,6 +1662,8 @@ void LLViewerObjectList::killAnimatedObjects()
 
 void LLViewerObjectList::killObjects(LLViewerRegion *regionp)
 {
+    using namespace render_extract::m5::teardown;
+    if (auto* event=step(Step::walk)) event->objects=mObjects.size();
     LL_PROFILE_ZONE_SCOPED;
     LLViewerObject *objectp;
 
@@ -1687,7 +1690,9 @@ void LLViewerObjectList::killObjects(LLViewerRegion *regionp)
     }
 
     // Have to clean right away because the region is becoming invalid.
+    if (auto* event=step(Step::compact)) event->dead=mNumDeadObjects;
     cleanDeadObjects(false);
+    if (auto* event=step(Step::land)) event->remaining=mNumDeadObjects;
 }
 
 void LLViewerObjectList::killAllObjects()
@@ -2026,6 +2031,8 @@ bool LLViewerObjectList::hasMapObjectInRegion(LLViewerRegion* regionp)
 //make sure the region is cleaned up.
 void LLViewerObjectList::clearAllMapObjectsInRegion(LLViewerRegion* regionp)
 {
+    using namespace render_extract::m5::teardown;
+    if (auto* event=step(Step::scan)) event->mapSize=mMapObjects.size();
     std::set<LLViewerObject*> dead_object_list ;
     std::set<LLViewerObject*> region_object_list ;
     for (vobj_list_t::iterator iter = mMapObjects.begin(); iter != mMapObjects.end(); ++iter)
@@ -2042,6 +2049,11 @@ void LLViewerObjectList::clearAllMapObjectsInRegion(LLViewerRegion* regionp)
         }
     }
 
+    if (auto* event=step(Step::stale))
+    {
+        event->stale=dead_object_list.size();
+        event->residual=region_object_list.size();
+    }
     if(dead_object_list.size() > 0)
     {
         LL_WARNS() << "There are " << dead_object_list.size() << " dead objects on the map!" << LL_ENDL ;
@@ -2051,6 +2063,7 @@ void LLViewerObjectList::clearAllMapObjectsInRegion(LLViewerRegion* regionp)
             cleanupReferences(*iter) ;
         }
     }
+    step(Step::mark);
     if(region_object_list.size() > 0)
     {
         LL_WARNS() << "There are " << region_object_list.size() << " objects not removed from the deleted region!" << LL_ENDL ;

@@ -17,8 +17,10 @@
 #include "llmaterial.h"
 #include "llvertexbuffer.h"
 #include "../../../experiments/llrender/adapters/live_world.h"
+#include "../../../experiments/llrender/adapters/input_diagnostics.h"
 
 #include <glm/gtc/type_ptr.hpp>
+#include <sstream>
 #include <unordered_map>
 
 namespace render_extract::m5
@@ -26,6 +28,8 @@ namespace render_extract::m5
 namespace
 {
 namespace live = render::live;
+namespace diag = render::input_diagnostics;
+using diag::LampIssue;
 using live::Index;
 using live::none;
 using render::scene::index;
@@ -51,6 +55,7 @@ struct Capture
 {
     live::Inputs data;
     WorldStats stats;
+    diag::Lamps observations;
     bool captureRange{};
     Index regionMatrices{};
     std::vector<live::Mirror> mirrors;
@@ -292,18 +297,19 @@ struct Capture
         }
     }
 
-    void lamp(Path path,LLDrawable* drawable,const float* centre,float radius,const float* linear,float falloff)
+    LampIssue lamp(Path path,LLDrawable* drawable,const float* centre,float radius,const float* linear,float falloff)
     {
-        using render::scene::require;
+        if (unsigned(path)>=unsigned(Path::Count)) return LampIssue::path;
         const auto* volume = drawable && !drawable->isDead() ? drawable->getVOVolume() : nullptr;
-        require(volume && !volume->isDead() && centre && linear && unsigned(path)<unsigned(Path::Count) &&
-                render::scene::finite(falloff));
+        if (!volume || volume->isDead()) return LampIssue::object;
+        if (!centre || !linear) return LampIssue::input;
+        if (!render::scene::finite(falloff)) return LampIssue::falloff;
         live::Light l;
         l.path = live::Path(path);
         l.attached = volume->isAttachment();
         std::copy_n(centre,3,l.centre.begin());
         std::copy_n(linear,3,l.colour.begin());
-        render::scene::check(l.colour);
+        for (float x:l.colour) if (!render::scene::finite(x)) return LampIssue::colour;
         l.radius = radius; // includes the viewer's 1.5 multiplier
         l.falloff = falloff;
         auto& p = l.projection;
@@ -313,9 +319,8 @@ struct Capture
         {
             std::copy_n(volume->getSpotLightParams().mV,3,l.params.begin());
             std::copy_n(volume->getScale().mV,3,l.scale.begin());
-            render::scene::check(l.params);
-            render::scene::check(l.scale);
-            require(l.params[0]>0 && l.params[0]<3.1f && l.scale[0]>0 && l.scale[1]>0 && l.scale[2]>0);
+            const auto issue=diag::projectorIssue(l.params,l.scale);
+            if (issue!=LampIssue::valid) return issue;
             const auto rotation = volume->getRenderRotation();
             const auto axis = [&](LLVector3 v) -> render::light_work::Vector {
                 v *= rotation;
@@ -333,16 +338,36 @@ struct Capture
             p.farDepth += dist;
             l.cookie = cookies.try_emplace(volume->getLightTextureID(),index(cookies.size())).first->second;
         }
-        l.faces = render::light_work::layout(l.projector(),p);
+        const auto layout=render::light_work::inspectLayout(l.projector(),p);
+        if (layout.issue!=render::light_work::ProjectionIssue::valid) return diag::projectionIssue(layout.issue);
+        l.faces = layout.faces;
         l.object = lamps.try_emplace(drawable,index(lamps.size())).first->second;
         data.lights.push_back(l);
         ++stats.lights;
         stats.projectors += l.projector();
         stats.faces += std::popcount(l.faces);
+        return LampIssue::valid;
     }
 };
 
 thread_local std::unique_ptr<Capture> current;
+// Same display owner as current. Canceled snapshots never enter the totals.
+thread_local diag::Lamps lampTotals;
+
+void reportLamps(const char* phase) noexcept
+{
+    try
+    {
+        std::ostringstream reasons;
+        for (unsigned i=0;i<lampTotals.byIssue.size();++i)
+            reasons << ' ' << diag::lampNames[i] << '=' << lampTotals.byIssue[i];
+        LL_INFOS("Window") << "M5 lamp inputs " << phase << " frames=" << lampTotals.frames
+            << " affected=" << lampTotals.affected << " rejected=" << lampTotals.rejected
+            << " rejected_spots=" << lampTotals.rejectedSpots << " rejected_points=" << lampTotals.rejectedPoints
+            << reasons.str() << LL_ENDL;
+    }
+    catch (...) {} // Logging cannot discard a completed world packet.
+}
 }
 
 void beginWorld(std::uint64_t display,LLCullResult& result,bool captureRange) noexcept
@@ -362,9 +387,12 @@ void worldLamp(Path path,LLDrawable* drawable,const float* centre,float radius,
                const float* linear,float falloff) noexcept
 {
     if (!current) return;
-    try { current->lamp(path,drawable,centre,radius,linear,falloff); }
-    catch (const std::invalid_argument&) { ++current->stats.rejected; }
-    catch (...) { current.reset(); }
+    LampIssue issue=LampIssue::other;
+    try { issue=current->lamp(path,drawable,centre,radius,linear,falloff); }
+    catch (const std::invalid_argument&) {} // Preserve the catch-all rejection if a new guard throws.
+    catch (...) { current.reset(); return; }
+    current->observations.observe(issue,path==Path::SpotBox || path==Path::SpotScreen);
+    current->stats.rejected+=issue!=LampIssue::valid;
 }
 
 std::shared_ptr<const WorldFrame> endWorld() noexcept
@@ -381,11 +409,21 @@ std::shared_ptr<const WorldFrame> endWorld() noexcept
         stats.pending = data.pending.size();
         stats.batches = data.solid.batches.size();
         stats.packets = data.packets.size();
-        return std::make_shared<const WorldFrame>(WorldFrame{data.display,stats,
+        auto result=std::make_shared<const WorldFrame>(WorldFrame{data.display,stats,
             std::make_shared<const live::Inputs>(std::move(data))});
+        lampTotals.publish(capture->observations);
+        if (lampTotals.frames%300==0 || (stats.rejected && lampTotals.affected==1))
+            reportLamps("progress");
+        return result;
     }
     catch (...) { return {}; }
 }
 
 void cancelWorld() noexcept { current.reset(); }
+
+void stopLampDiagnostics() noexcept
+{
+    if (lampTotals.frames) reportLamps("closed");
+    lampTotals={};
+}
 }

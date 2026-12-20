@@ -150,6 +150,76 @@ void invalid()
     empty(s);
 }
 
+void solidDepth()
+{
+    // At 144 bytes per stream a full page holds one triangle and a
+    // position-only page holds three. Both consumers share the asset.
+    Store s(17,2,true,144);
+    auto depth=s.putPositions(base,1,pos,tri,copy).value();
+    check(depth.schema.positionsOnly && depth.schema.indexBytes==2 &&
+          !depth.schema.weighted && !depth.schema.original && depth.bytes()==54);
+    reject([&]{ s.put(base,1,{pos,{},{},tri,{}},copy); });
+    auto full=s.put(base,1,source,copy).value();
+    check(!full.schema.positionsOnly && full.bytes()==198 && full.handle!=depth.handle &&
+          full.page!=depth.page && full.low==depth.low && full.high==depth.high);
+    auto cached=s.putPositions(base,1,pos,tri,[](auto&){throw std::runtime_error("duplicate depth upload");});
+    check(cached->handle==depth.handle && s.stats().hits==1 && s.stats().uploads==2);
+    auto changed=pos;
+    changed[1]+=1.f;
+    auto reversed=tri;
+    std::swap(reversed[1],reversed[2]);
+    reject([&]{ s.putPositions(base,1,changed,tri,copy); });
+    reject([&]{ s.putPositions(base,1,pos,reversed,copy); });
+
+    s.touch(depth.handle,1);
+    auto second=s.putPositions(base,2,changed,tri,copy).value();
+    reject([&]{ s.get(depth.handle); });
+    reject([&]{ s.putPositions(base,1,pos,tri,copy); });
+    s.touch(second.handle,2);
+    auto third=s.putPositions(base,3,pos,reversed,copy).value();
+    check(third.page==depth.page && third.command(1).baseVertex==6 && third.command(1).firstIndex==6);
+    s.touch(third.handle,3);
+    check(s.stats().retired==2 && s.stats().usedBytes==3*depth.bytes()+full.bytes());
+    check(!s.putPositions(base,4,pos,tri,copy));
+    check(s.get(third.handle).revision==3 && s.get(full.handle).revision==1);
+    s.collect(1);
+    auto reused=s.putPositions(base,4,pos,tri,copy).value();
+    check(reused.vertex==depth.vertex && reused.index==depth.index && reused.handle!=depth.handle);
+    reject([&]{ s.touch(depth.handle,4); });
+    s.remove(reused.handle);
+    reject([&]{ s.get(reused.handle); });
+    s.collect(2);
+    check(s.stats().pages==2 && s.stats().retired==1 && s.stats().usedBytes==full.bytes()+third.bytes());
+    s.collect(3);
+    check(s.stats().pages==1 && s.get(full.handle).revision==1);
+    auto wider=s.put(base,1,{pos,shade,{},{},wide},copy).value();
+    check(wider.page==depth.page && !wider.schema.positionsOnly && wider.schema.indexBytes==4);
+    s.remove(wider.handle);
+    s.remove(full.handle);
+    empty(s);
+}
+
+void invalidDepth()
+{
+    Store s(18,1,true,48);
+    std::array<float,16> large{};
+    std::array<std::uint16_t,27> many{};
+    std::array<std::uint16_t,3> outside{0,1,3};
+    auto invalid=pos;
+    invalid[3]=std::numeric_limits<float>::infinity();
+    reject([&]{ s.putPositions(base,0,pos,tri,copy); });
+    reject([&]{ s.putPositions(base,1,{},tri,copy); });
+    reject([&]{ s.putPositions(base,1,std::span(pos).first(11),tri,copy); });
+    reject([&]{ s.putPositions(base,1,large,tri,copy); });
+    reject([&]{ s.putPositions(base,1,invalid,tri,copy); });
+    reject([&]{ s.putPositions(base,1,pos,{},copy); });
+    reject([&]{ s.putPositions(base,1,pos,std::span(tri).first(2),copy); });
+    reject([&]{ s.putPositions(base,1,pos,outside,copy); });
+    reject([&]{ s.putPositions(base,1,pos,many,copy); });
+    reject([&]{ s.putPositions(base,1,pos,tri,[](auto&){throw std::logic_error("failed upload");}); });
+    empty(s);
+}
+
 // Keep a second, independent copy of each physical address space. A
 // replacement may only write free cells. Every retired cell must still
 // contain its original allocation id when its final reader completes.
@@ -253,6 +323,8 @@ int main()
     identity();
     lifecycle();
     invalid();
+    solidDepth();
+    invalidDepth();
     churn();
-    std::cout << "PASS mesh store identity, atomic replacement, pressure, fence retirement and schema reuse\n";
+    std::cout << "PASS mesh store identity, solid depth, atomic replacement, pressure, fence retirement and schema reuse\n";
 }

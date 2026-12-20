@@ -38,6 +38,15 @@ def inputs(cluster=False,records=False):
                  'newview/llviewertexture.h','newview/llface.h','newview/llface.cpp',
                  'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/llvovolume.h','newview/lldrawable.cpp')]
         files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
+        files += [m.HERE.parent/file for file in (
+            'core/sun_batch.h','core/mesh_store.h','core/resources.h','core/light_work.h','gl46/raster.h',
+            'gl46/sun_check.h','adapters/input_diagnostics.h','proof/sun_depth.py','proof/sun_depth_test.cpp',
+            'proof/generated/sun_depth.inl','shaders/sun_depth.slang','proof/input_diagnostics_test.cpp',
+            'proof/mesh_store_test.cpp','proof/stall_test.cpp')]
+        files += [m.REPO/'indra/newview'/name for name in
+                  ('llworld.cpp','llviewerregion.cpp','render_extract/teardown.h','render_extract/m5_stall.h')]
+        files += [m.REPO/'indra/newview/render_extract'/file for file in
+                  ('sun_capture.h','m5_world.cpp','m5_world.h','m5_alpha.cpp','m5_alpha.h')]
         files += [m.REPO/'indra'/name for name in ('llrender/llvertexbuffer.cpp','llrender/llvertexbuffer.h',
                  'llrender/llriggedrevision.h','newview/llviewerdisplay.cpp',
                  'newview/render_extract/m5_display.h','newview/render_extract/mesh_source.h',
@@ -47,6 +56,7 @@ def inputs(cluster=False,records=False):
 
 def contracts(cluster=False,records=False):
     pinned = inputs(cluster,records)
+    subprocess.run([sys.executable,'-B',m.HERE/'sun_depth.py'],check=True,cwd=m.REPO)
     # Verify the new executable actually ran even when cmd.exe continues
     # past a malformed line inside the batch loop.
     output = io.StringIO()
@@ -57,6 +67,8 @@ def contracts(cluster=False,records=False):
         print(output.getvalue(),end='')
     m.require('PASS 256 borrowed texture/sampler masks, zero-name control, 9 owned ranges'
               in output.getvalue(), 'texture state test missing')
+    for check in ('PASS M5 lamp and texture diagnostics','PASS M5 solid sun D24'):
+        m.require(check in output.getvalue(),'missing check '+check)
     subprocess.run([sys.executable,'-B',m.HERE/'skin_palette_wait.py','--gpu'],check=True,cwd=m.REPO)
     if cluster:
         subprocess.run([sys.executable,'-B',m.HERE/'cluster_fence.py'],check=True,cwd=m.REPO)
@@ -93,11 +105,20 @@ def check_objects(cluster=False,records=False):
                   'stale llwindow or viewer link')
     if records:
         events = viewer/'render_extract/record_events.h'
+        for name in ('llworld','llviewerregion','llviewerobjectlist','m5_display'):
+            files.setdefault(name,[]).extend([events.parent/'teardown.h',events.parent/'m5_stall.h'])
         for name in ('pipeline','lldrawable','llviewerobject','llviewerobjectlist','llvovolume'):
             files.setdefault(name,[]).append(events)
         for name in ('m5_display','llvovolume'):
             files[name].append(viewer/'llvovolume.h')
         files['m5_display'].extend(events.parent.glob('record_*.h'))
+        files['m5_display'] += [events.parent/'sun_capture.h',events.parent/'m5_world.h']
+        files['m5_display'] += [m.HERE.parent/f for f in ('core/sun_batch.h','core/mesh_store.h',
+            'core/resources.h','gl46/sun_check.h','proof/generated/sun_depth.inl')]
+        files['pipeline'].append(events.parent/'m5_display.h')
+        for name in ('m5_world','m5_alpha'):
+            files[name]=[events.parent/(name+'.h'),m.HERE.parent/'adapters/input_diagnostics.h',
+                         m.HERE.parent/'core/light_work.h']
         for name in ('m5_display','llviewerdisplay'):
             files[name].append(events.parent/'m5_display.h')
         files['m5_display'].extend(events.parent/h for h in ('mesh_source.h','mesh_packet.h','scene.h'))
@@ -126,7 +147,7 @@ def check_objects(cluster=False,records=False):
                   vertex.stat().st_mtime_ns <= lib.stat().st_mtime_ns,
                   'stale vertex upload or llrender link')
     for name,deps in files.items():
-        src = viewer/'render_extract' if name == 'm5_display' else viewer
+        src = viewer/'render_extract' if name.startswith('m5_') else viewer
         obj = cache/(name+'.obj')
         m.require(max(p.stat().st_mtime_ns for p in [src/(name+'.cpp'),*deps]) <=
                   obj.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
@@ -168,6 +189,7 @@ def main():
     group.add_argument('--material',action='store_true',help='Use the isolated material handoff build')
     group.add_argument('--fresh',action='store_true',help='Use the isolated current-frame record build')
     group.add_argument('--media',action='store_true',help='Use the isolated face media build')
+    group.add_argument('--sun',action='store_true',help='Use the isolated solid sun comparison')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -199,6 +221,11 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
+    if args.sun:
+        args.cluster = args.records = args.fresh = args.media = True
+        stage,key = 'M5Sun','m5-sun'
+        control = m.BUILD/'newview/M5Media/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-media-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -257,7 +284,9 @@ def main():
                 m.require(probe['freshness'],'missing current-frame record proof')
                 if args.media:
                     m.require(probe['media'],'missing face media proof')
-                baseline = 'fresh' if args.media else 'material'
+                if args.sun:
+                    m.require(probe['sun'] and probe['pose_classified'],'missing solid sun or pose proof')
+                baseline = 'media' if args.sun else 'fresh' if args.media else 'material'
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():
                     prior = json.loads(previous.read_bytes())
@@ -273,7 +302,7 @@ def main():
                       'shared upload worker did not activate with both default routes')
             control_name = 'validate' if args.material else 'records' if args.validate else 'cluster'
             if args.fresh:
-                control_name = 'fresh' if args.media else 'material'
+                control_name = baseline
             modes[control_name+'_control_sha256'] = modes.pop('core_control_sha256')
             modes['records_probe'] = probe
             modes['upload_worker'] = dict(textures=True,media=True,native_wgl=15,

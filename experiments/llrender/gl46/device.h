@@ -88,6 +88,7 @@ class Device final
     friend class MixedQueue;
     friend class WindowSurface;
     friend class GeometryCheck;
+    friend class SunCheck;
     friend class AlphaMeasure;
     using Serial = std::uint64_t;
     using Ring = UploadRing<Api>;
@@ -297,9 +298,10 @@ public:
         case Format::rgba16f: internal=GL_RGBA16F; stride=8; break;
         case Format::rgba32f: internal=GL_RGBA32F; stride=16; break;
         case Format::depth32f: internal=GL_DEPTH_COMPONENT32F; stride=4; break;
+        case Format::depth24: internal=GL_DEPTH_COMPONENT24; stride=4; break;
         default: throw std::invalid_argument("unsupported format");
         }
-        const bool depth=desc.format==Format::depth32f;
+        const bool depth=depthFormat(desc.format);
         Allocation a{Type::texture,0,0,desc,stride*desc.width*desc.height};
         admit(a.bytes);
         GLint support=0;
@@ -392,7 +394,7 @@ public:
         auto& prog=get(pipeline,Type::program);
         if (color.accumulate && !dst.version)
             throw std::invalid_argument("no previous color to accumulate");
-        if (!dst.fbo || dst.desc.format==Format::depth32f || textures.size()>std::size_t(maxSamples)
+        if (!dst.fbo || depthFormat(dst.desc.format) || textures.size()>std::size_t(maxSamples)
             || uniform.empty() || uniform.size()>std::size_t(maxBlock) || uniformSlot>=GLuint(maxBindings))
             throw std::invalid_argument("invalid draw layout");
         const auto serial=timeline.next();
@@ -407,7 +409,7 @@ public:
         for (const auto& upload : uploads)
         {
             auto& tex=get(upload.image,Type::texture);
-            const auto channels=tex.desc.format==Format::depth32f ? 1u : 4u;
+            const auto channels=depthFormat(tex.desc.format) ? 1u : 4u;
             if (upload.image==target || upload.texels.size()!=Serial(tex.desc.width)*tex.desc.height*channels ||
                 std::any_of(copies.begin(),copies.end(),[&](const Use& use){return use.range.id==upload.image.id;}))
                 throw std::invalid_argument("bad or duplicate texture upload");
@@ -450,7 +452,7 @@ public:
                 for (std::size_t i=0; i<uploads.size(); ++i)
                 {
                     auto& tex=get(uploads[i].image,Type::texture);
-                    const auto format=tex.desc.format==Format::depth32f ? GL_DEPTH_COMPONENT : GL_RGBA;
+                    const auto format=depthFormat(tex.desc.format) ? GL_DEPTH_COMPONENT : GL_RGBA;
                     gl.TextureSubImage2D(tex.name,0,0,0,tex.desc.width,tex.desc.height,format,GL_FLOAT,
                                          reinterpret_cast<const void*>(offsets[i]));
                     tex.version=tex.last=serial;

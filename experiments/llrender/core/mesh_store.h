@@ -22,7 +22,12 @@ struct Schema
 {
     Index indexBytes;
     bool weighted, original;
+    bool positionsOnly{false};
     auto operator<=>(const Schema&) const = default;
+
+    // Each stream has its own byte limit. The largest stride determines
+    // how many vertices fit at a shared baseVertex on this page.
+    Index vertexCapacity(Index limit) const noexcept { return limit/(positionsOnly ? 16u : 48u); }
 };
 
 // Parallel vertex streams share one baseVertex. Position, shading and
@@ -46,8 +51,8 @@ struct Slice
 
     Serial bytes() const noexcept
     {
-        return Serial(vertices)*(64 + (schema.weighted ? 16 : 0) + (schema.original ? 32 : 0))
-               + Serial(indices)*schema.indexBytes;
+        const auto stride=schema.positionsOnly ? 16 : 64 + (schema.weighted ? 16 : 0) + (schema.original ? 32 : 0);
+        return Serial(vertices)*stride + Serial(indices)*schema.indexBytes;
     }
     arena::Indexed command(Index baseInstance, Index instances=1) const
     {
@@ -112,7 +117,7 @@ class Store final
         Schema schema;
         Ranges vertices, indices;
         Index count{};
-        Page(Schema s,Index limit) : schema(s),vertices(limit/48),indices(limit/s.indexBytes) {}
+        Page(Schema s,Index limit) : schema(s),vertices(s.vertexCapacity(limit)),indices(limit/s.indexBytes) {}
         bool fits(const Slice& s)
         {
             return schema==s.schema && vertices.fits(s.vertices) && indices.fits(s.indices);
@@ -273,12 +278,29 @@ public:
     template<class Upload>
     std::optional<Slice> put(Key key,Serial revision,const Source& src,Upload&& upload)
     {
+        return publish(key,revision,src,false,upload);
+    }
+
+    // Solid depth consumers can publish positions before shading streams
+    // exist. The distinct schema keeps this slice out of lit draw lookups.
+    template<class Upload>
+    std::optional<Slice> putPositions(Key key,Serial revision,std::span<const float> positions,
+                                      std::span<const std::uint16_t> indices,Upload&& upload)
+    {
+        return publish(key,revision,Source{positions,{},{},indices,{}},true,upload);
+    }
+
+private:
+    template<class Upload>
+    std::optional<Slice> publish(Key key,Serial revision,const Source& src,bool positionsOnly,Upload& upload)
+    {
         owner();
-        const Schema schema{src.wide.empty()?2u:4u,!src.weights.empty(),!src.original.empty()};
+        const Schema schema{src.wide.empty()?2u:4u,!src.weights.empty(),!src.original.empty(),positionsOnly};
         const auto n=src.positions.size()/4;
         const auto k=src.wide.empty()?src.narrow.size():src.wide.size();
-        if (!revision || !n || src.positions.size()%4 || n>limit/48 ||
-            n*12!=src.shading.size() || (schema.weighted && n*4!=src.weights.size()) ||
+        if (!revision || !n || src.positions.size()%4 || n>schema.vertexCapacity(limit) ||
+            (positionsOnly ? !src.shading.empty() : n*12!=src.shading.size()) ||
+            (schema.weighted && n*4!=src.weights.size()) ||
             (schema.original && (!schema.weighted || n*8!=src.original.size())) ||
             src.narrow.empty()==src.wide.empty() || k%3 || k>limit/schema.indexBytes ||
             (schema.indexBytes==2 && n>65536))
@@ -330,6 +352,7 @@ public:
         return it->second.slice;
     }
 
+public:
     Slice get(Handle handle) const { return lookup(handle)->second.slice; }
 
     // Pin each submitted read before any replacement or removal can run.

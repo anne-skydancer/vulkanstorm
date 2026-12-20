@@ -28,6 +28,7 @@
 
 #include "llviewerregion.h"
 #include "render_extract/m5_stall.h"
+#include "render_extract/teardown.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -768,6 +769,7 @@ static LLTrace::BlockTimerStatHandle FTM_SAVE_REGION_CACHE("Save Region Cache");
 
 LLViewerRegion::~LLViewerRegion()
 {
+    using namespace render_extract::m5::teardown;
     LL_PROFILE_ZONE_SCOPED;
     mDead = true;
     mImpl->mActiveSet.clear();
@@ -786,20 +788,25 @@ LLViewerRegion::~LLViewerRegion()
         gObjectList.killObjects(this);
     }
 
+    step(Step::land);
     delete mImpl->mCompositionp;
     delete mParcelOverlay;
     delete mImpl->mLandp;
+    step(Step::poll);
     delete mImpl->mEventPoll;
 #if 0
     LLHTTPSender::clearSender(mImpl->mHost);
 #endif
+    step(Step::partitions);
     std::for_each(mImpl->mObjectPartition.begin(), mImpl->mObjectPartition.end(), DeletePointer());
 
     {
+        step(Step::cache);
         LL_RECORD_BLOCK_TIME(FTM_SAVE_REGION_CACHE);
         saveObjectCache();
     }
 
+    step(Step::release);
     delete mImpl;
     mImpl = NULL;
 

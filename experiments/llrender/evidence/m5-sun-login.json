@@ -1,0 +1,75 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Signed-out resize, M5Sun versus a new M5Media control capture on empty profiles",
+  "binary_sha256": "27c330b9d0897ce1408288f54d4030cc9ebff849dc4153fad930a8281e8eaabd",
+  "media_control_sha256": "0813358d5f169ec42dd37a6eebbd06cf8d8481dfeef091211bcdfa6ea4702fb5",
+  "frames": [
+    {
+      "size": [
+        1280,
+        800
+      ],
+      "pixels": 1024000,
+      "changed": 0,
+      "page_max": [
+        246,
+        246
+      ],
+      "page_changed": 0,
+      "caret_changed": 0,
+      "remaining_changed": 0,
+      "remaining_max": 0,
+      "over_one": 0,
+      "bounds": [],
+      "max_delta": 0
+    },
+    {
+      "size": [
+        1024,
+        768
+      ],
+      "pixels": 786432,
+      "changed": 516061,
+      "page_max": [
+        246,
+        0
+      ],
+      "page_changed": 516061,
+      "caret_changed": 0,
+      "remaining_changed": 0,
+      "remaining_max": 0,
+      "over_one": 516061,
+      "bounds": [
+        326,
+        18,
+        1014,
+        766
+      ],
+      "max_delta": 246
+    },
+    {
+      "size": [
+        1280,
+        800
+      ],
+      "pixels": 1024000,
+      "changed": 538109,
+      "page_max": [
+        246,
+        22
+      ],
+      "page_changed": 538109,
+      "caret_changed": 0,
+      "remaining_changed": 0,
+      "remaining_max": 0,
+      "over_one": 538109,
+      "bounds": [
+        454,
+        18,
+        1142,
+        798
+      ],
+      "max_delta": 238
+    }
+  ]
+}

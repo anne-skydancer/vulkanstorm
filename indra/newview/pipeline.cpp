@@ -12058,6 +12058,19 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
 
     stateSort(shadow_cam, result);
 
+    // Sample only actual directional cascade draws. Cached cascades, local
+    // lights and Legacy keep their original dispatch and targets.
+    if (render_extract::m5::active() && depth_clamp && sLocalShadowPass == LOCAL_SHADOW_NONE &&
+        RenderShadowMethod == LLShadowMethod::STOCHASTIC && !gCubeSnapshot && !gSnapshot && mRT == &mMainRT)
+    {
+        const unsigned cascade = unsigned(LLViewerCamera::sCurCameraID) - unsigned(LLViewerCamera::CAMERA_SUN_SHADOW0);
+        if (cascade < 4)
+        {
+            render_extract::m5::sampleSun(result, types, U32(std::size(types)), cascade,
+                mRT->shadow[cascade].getWidth(), mRT->shadow[cascade].getHeight(), gGLModelView, glm::value_ptr(proj));
+        }
+    }
+
     // <Vulkanstorm> a projector tile: hold the casters it draws at full detail (the LOD pin, spec 4.4)
     if (sLocalShadowPass == LOCAL_SHADOW_STATIC)
     {

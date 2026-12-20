@@ -1,10 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host-only. Drive the display accounting with synthetic nanosecond stamps.
 #include "../../../indra/newview/render_extract/m5_stall.h"
+#include "../../../indra/newview/render_extract/teardown.h"
 #include <iostream>
 #include <numeric>
 #include <stdexcept>
 #include <thread>
+
+namespace render_extract::m5::teardown
+{
+Batch* batch() noexcept
+{
+    static thread_local Batch b;
+    return currentFrame && currentFrame->world ? &b : nullptr;
+}
+}
 
 namespace
 {
@@ -43,6 +53,44 @@ void attribution()
     check(s.calls[index(Phase::display)]==1 && s.calls[index(Phase::lighting)]==1 &&
           s.calls[index(Phase::paletteWait)]==3,"nested call counts");
     check(std::accumulate(s.calls.begin(),s.calls.end(),0u)==5,"return counted as entry");
+}
+
+void removals()
+{
+    using namespace teardown;
+    check(!step(Step::walk),"cleanup outside a frame");
+    StallSample frame;
+    currentFrame=&frame;
+    check(!batch(),"signed out");
+    frame.world=true;
+    auto& b=*batch();
+    check(!step(Step::walk),"unrelated cleanup");
+    auto* parent=b.begin(origin);
+    auto& first=b.events[0];
+    first.change(Step::mark,origin+2);
+    auto* nested=b.begin(origin+9);
+    b.active->change(Step::compact,origin+14);
+    b.end(nested,origin+20);
+    first.change(Step::circuit,origin+26);
+    b.end(parent,origin+29);
+    check(b.size==2 && !b.active && first.wall==29 && first.nested==11 &&
+          first.ns[static_cast<unsigned>(Step::mark)]==13 && b.events[1].wall==11,
+          "nested teardown accounting");
+    check(std::accumulate(first.ns.begin(),first.ns.end(),StallTick{})+first.nested==first.wall,
+          "handler time lost or duplicated");
+    for (unsigned i=0;i<8;++i)
+    {
+        Dispatch handler;
+        if (auto* e=step(Step::walk)) e->removed=true;
+    }
+    check(!b.active && b.size==8 && b.omitted==2 && b.events.back().removed,
+          "burst suppression or dropped dispatch not counted");
+    b.size=b.omitted=0;
+    {
+        Dispatch handler;
+        check(b.active && !b.active->removed && !b.active->nested && !b.active->wall,"old event leaked");
+    }
+    currentFrame=nullptr;
 }
 
 void thresholds()
@@ -111,6 +159,7 @@ int main()
 try
 {
     attribution();
+    removals();
     thresholds();
     scopeIsolation();
     burst();

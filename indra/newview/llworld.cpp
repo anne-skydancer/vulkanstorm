@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llworld.h"
+#include "render_extract/teardown.h"
 #include "llrender.h"
 
 #include "indra_constants.h"
@@ -676,6 +677,7 @@ LLViewerRegion* LLWorld::addRegion(const U64 &region_handle, const LLHost &host,
 
 void LLWorld::removeRegion(const LLHost &host)
 {
+    using namespace render_extract::m5::teardown;
     F32 x, y;
 
     LLViewerRegion *regionp = getRegion(host);
@@ -712,6 +714,7 @@ void LLWorld::removeRegion(const LLHost &host)
         return;
     }
 
+    if (auto* event=step(Step::unlink)) event->removed=true;
     from_region_handle(regionp->getHandle(), &x, &y);
     LL_INFOS() << "Removing region " << x << ":" << y << LL_ENDL;
 
@@ -720,14 +723,17 @@ void LLWorld::removeRegion(const LLHost &host)
     mCulledRegionList.remove(regionp);
     mVisibleRegionList.remove(regionp);
 
+    step(Step::notify);
     mRegionRemovedSignal(regionp);
 
+    step(Step::water);
     updateWaterObjects();
 
     //double check all objects of this region are removed.
     gObjectList.clearAllMapObjectsInRegion(regionp) ;
     //llassert_always(!gObjectList.hasMapObjectInRegion(regionp)) ;
 
+    step(Step::neighbors);
     delete regionp; // Delete last to prevent use after free
 }
 
@@ -1715,12 +1721,14 @@ public:
 void process_disable_simulator(LLMessageSystem *mesgsys, void **user_data)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
+    render_extract::m5::teardown::Dispatch timing;
 
     LLHost host = mesgsys->getSender();
 
     //LL_INFOS() << "Disabling simulator with message from " << host << LL_ENDL;
     LLWorld::getInstance()->removeRegion(host);
 
+    render_extract::m5::teardown::step(render_extract::m5::teardown::Step::circuit);
     mesgsys->disableCircuit(host);
 }
 

@@ -2,6 +2,7 @@
 #include "../llviewerprecompiledheaders.h"
 #include "m5_alpha.h"
 #include "m5_display.h"
+#include "../../../experiments/llrender/adapters/input_diagnostics.h"
 #include "../lldrawpoolalpha.h"
 #include "../llspatialpartition.h"
 #include "../pipeline.h"
@@ -18,6 +19,7 @@ namespace render_extract::m5_alpha
 namespace
 {
 using namespace render::alpha_stream;
+namespace diag = render::input_diagnostics;
 
 struct Session
 {
@@ -25,6 +27,7 @@ struct Session
     std::vector<Texture> maps;
     Id accepted{}, rejected{};
     Stats last;
+    diag::Textures frameMaps, totals;
     View view;
     bool started{};
 };
@@ -56,7 +59,20 @@ bool threadedUploads()
     return LLImageGLThread::sEnabledTextures || LLImageGLThread::sEnabledMedia;
 }
 
-void append(Map role, const LLViewerTexture* texture)
+void reportTextures(const char* phase)
+{
+    const auto& t=session.totals;
+    LL_INFOS("Pipeline") << "M5 texture inputs " << phase << " frames=" << t.frames
+        << " commands=" << t.commands << " missing=" << t.missing
+        << " required=" << t.required << " uncertain=" << t.uncertain << " unused=" << t.unused
+        << " absent_slots=" << t.absent << " unnamed_slots=" << t.unnamed
+        << " disabled_slots=" << t.disabled << " indexed_slots=" << t.indexed
+        << " normal_choice_slots=" << t.normalChoice << " unknown_slots=" << t.unknown
+        << " required_base=" << t.base << " required_normal=" << t.normal
+        << " required_packed=" << t.packed << " required_emissive=" << t.emissive << LL_ENDL;
+}
+
+void readSlot(Map role, const LLViewerTexture* texture)
 {
     auto& t = session.maps.emplace_back();
     t.role = role;
@@ -80,7 +96,7 @@ void append(Map role, const LLViewerTexture* texture)
 
 // Logical inputs, including maps which the non-glare alpha-only variant
 // doesn't sample. No bind, fetch, generation, readback or GL state query.
-void material(State& s, const LLDrawInfo& d)
+diag::Missing material(State& s, const LLDrawInfo& d,bool collect)
 {
     s.material = d.mMaterialID.getDigest64();
     s.twoSided = d.mGLTFMaterial && d.mGLTFMaterial->mDoubleSided;
@@ -92,6 +108,18 @@ void material(State& s, const LLDrawInfo& d)
     s.customBlend = d.mBlendFuncSrc != LLRender::BF_SOURCE_ALPHA ||
                     d.mBlendFuncDst != LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
     const auto* pbr = d.mGLTFMaterial.get();
+    diag::Missing worst=diag::Missing::none;
+    const auto append=[&](Map role,const LLViewerTexture* texture)
+    {
+        readSlot(role,texture);
+        if (!collect || session.maps.back().name) return;
+        const bool blended=s.family==Family::pbr;
+        const bool unknownProgram=(pbr && !blended) || LLPipeline::sRenderingHUDs || LLPipeline::sShadowRender;
+        const bool unknownNormal=blended && role==Map::normal && pbr->mNormalTexture &&
+            (threadedUploads() || !pbr->mNormalTexture->hasGLTexture());
+        worst=std::max(worst,session.frameMaps.classify(s,role,!blended && d.mTextureList.size()>1,
+                                                       unknownProgram,unknownNormal,texture!=nullptr));
+    };
     if (pbr && pbr->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
     {
         s.family = Family::pbr;
@@ -112,7 +140,7 @@ void material(State& s, const LLDrawInfo& d)
         append(Map::packed, pbr->mMetallicRoughnessTexture ?
                pbr->mMetallicRoughnessTexture.get() : white);
         append(Map::emissive, emissive ? emissive : white);
-        return;
+        return worst;
     }
 
     s.alphaMode = d.mDiffuseAlphaMode;
@@ -133,6 +161,7 @@ void material(State& s, const LLDrawInfo& d)
         append(Map::normal, d.mNormalMap.get());
         append(Map::packed, d.mSpecularMap.get());
     }
+    return worst;
 }
 
 Stage stageFor(unsigned phase)
@@ -154,6 +183,7 @@ void begin() noexcept
     s.recorder.cancel();
     s.started = mainView();
     if (!s.started) return;
+    s.frameMaps={};
     s.view = {m5::display(), gPipeline.mAlphaSTWidth, gPipeline.mAlphaSTHeight,
               gPipeline.getAlphaStochasticPassSamples(), gPipeline.getAlphaStochasticFrame(),
               gPipeline.mAlphaSTFBO, bool(LLPipeline::sUnderWaterRender)};
@@ -211,8 +241,12 @@ void draw(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info) no
         d.seed = info.mStochasticSeed;
         d.rank = info.mStochasticRank;
         s.maps.clear();
-        material(state, info);
-        s.recorder.record(stageFor(phase), d, LLGLSLShader::sCurBoundShader, s.maps);
+        // Count each ordinary command once. The recorder still validates
+        // its maps against both later phases before publishing any totals.
+        const auto stage=stageFor(phase);
+        const auto worst=material(state,info,stage==Stage::total);
+        if (stage==Stage::total) s.frameMaps.command(worst);
+        s.recorder.record(stage,d,LLGLSLShader::sCurBoundShader,s.maps);
     }
     catch (...) { s.recorder.cancel(); }
 }
@@ -227,12 +261,16 @@ render::alpha_stream::Stats finish(bool completed) noexcept
         s.last = s.recorder.finish(completed && mainView() && m5::display() == s.view.display);
     }
     catch (...) { s.recorder.cancel(); s.last = {}; }
-    if (s.last.consistent) ++s.accepted;
+    if (s.last.consistent)
+    {
+        ++s.accepted;
+        s.totals.publish(s.frameMaps);
+    }
     else ++s.rejected;
     const auto count = s.accepted + s.rejected;
     if (count == 1 || count % 300 == 0 || (!s.last.consistent && s.rejected == 1))
     {
-        try { report(s); } catch (...) {}
+        try { report(s); reportTextures("progress"); } catch (...) {}
     }
     return s.last;
 }
@@ -246,7 +284,7 @@ void stop() noexcept
 {
     if (session.accepted || session.rejected)
     {
-        try { report(session); } catch (...) {}
+        try { report(session); reportTextures("closed"); } catch (...) {}
     }
     session = {};
 }

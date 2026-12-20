@@ -2,6 +2,7 @@
 #include "../llviewerprecompiledheaders.h"
 #include "m5_display.h"
 #include "m5_stall.h"
+#include "teardown.h"
 #include "llwindow.h"
 #if LL_WINDOWS
 #include "../llappviewer.h"
@@ -15,12 +16,22 @@
 #include "m5_stall_log.h"
 #include "../../../experiments/llrender/gl46/window_surface.h"
 #include "../../../experiments/llrender/gl46/geometry_check.h"
+#include "../../../experiments/llrender/gl46/sun_check.h"
 #include "../../../experiments/llrender/gl46/alpha_measure.h"
 #include "record_fixture.h"
+#include "sun_capture.h"
 #endif
 
 namespace render_extract::m5
 {
+teardown::Batch* teardown::batch() noexcept
+{
+    if (!currentFrame || !currentFrame->world) return nullptr;
+    // Outlive the display in case a callback disconnects the viewer.
+    static thread_local Batch log;
+    return &log;
+}
+
 #if LL_WINDOWS
 namespace
 {
@@ -56,6 +67,9 @@ struct Display
     render::gl46::WindowSurface surface{device,
         reinterpret_cast<PFNGLBLITNAMEDFRAMEBUFFERPROC>(window.lookup("glBlitNamedFramebuffer")),BorrowedWindow::lookup};
     render::gl46::GeometryCheck geometry{device, BorrowedWindow::lookup};
+    render::gl46::SunCheck sun{device, BorrowedWindow::lookup};
+    SunCapture casters;
+    std::uint64_t comparisons{}, lit{}, different{}, changed{}, busy{}, cascades{};
     render::gl46::AlphaMeasure measure{device};
     StallLog stalls;
     std::uint64_t measured{};
@@ -64,6 +78,21 @@ struct Display
     int width{}, height{};
     int testFrames{};
     std::shared_ptr<const WorldFrame> scene;
+
+    void record(const render::gl46::SunCheck::Result& sample)
+    {
+        ++comparisons;
+        if (sample.samples)
+        {
+            ++lit;
+            cascades|=1ull<<sample.cascade;
+        }
+        different+=sample.changed!=0;
+        changed+=sample.changed;
+        LL_INFOS("Window") << "M5 sun depth display=" << sample.display << " cascade=" << sample.cascade
+            << " faces=" << sample.faces << " indices=" << sample.indices << " samples=" << sample.samples
+            << " changed=" << sample.changed << " hits=" << sample.hits << " uploads=" << sample.uploads << LL_ENDL;
+    }
 
     void record(const render::gl46::GeometryCheck::Result& sample)
     {
@@ -83,6 +112,27 @@ struct Display
 
 thread_local bool enabled=false;
 thread_local std::unique_ptr<Display> owner;
+
+void reportRemovals(const teardown::Batch& log,const StallSample& frame,std::uint64_t id)
+{
+    constexpr const char* names[]={"dispatch","unlink","notify","water","scan","stale","mark",
+        "neighbors","walk","compact","land","poll","partitions","cache","release","circuit"};
+    static_assert(std::size(names)==static_cast<unsigned>(teardown::Step::count));
+    for (unsigned i=0;i<log.size;++i)
+    {
+        const auto& e=log.events[i];
+        std::ostringstream line;
+        line << "M5 DisableSimulator id=" << id << " display=" << frame.display << " ordinal=" << i
+             << " omitted=" << log.omitted << " removed=" << e.removed
+             << " map=" << e.mapSize << " stale=" << e.stale << " residual=" << e.residual
+             << " objects=" << e.objects << " dead=" << e.dead << " remaining=" << e.remaining
+             << " start_ns=" << e.start-frame.start << " wall_ns=" << e.wall << " nested_ns=" << e.nested
+             << " frame_ns=" << frame.wall()
+             << " network_ns=" << frame.elapsed[static_cast<unsigned>(Phase::network)];
+        for (unsigned j=0;j<e.ns.size();++j) line << ' ' << names[j] << "_ns=" << e.ns[j];
+        LL_INFOS("Window") << line.str() << LL_ENDL;
+    }
+}
 
 void fail(const std::exception& error)
 {
@@ -112,17 +162,23 @@ StallFrame::StallFrame(bool world,bool focus) noexcept
     threadStart=threadMicros();
     owner->stalls.begin(sample);
     currentFrame=&sample;
+    if (auto* events=teardown::batch()) events->size=events->omitted=0;
 }
 
 StallFrame::~StallFrame()
 {
     if (currentFrame!=&sample) return;
+    const auto* events=teardown::batch();
     currentFrame=nullptr;
     if (!owner) return;
     sample.change(Phase::other,stallNow());
     const auto cpu=threadMicros();
     auto& log=owner->stalls;
-    try { log.finish(sample,threadStart && cpu>=threadStart ? cpu-threadStart : 0); }
+    try
+    {
+        log.finish(sample,threadStart && cpu>=threadStart ? cpu-threadStart : 0);
+        if (events && events->size) reportRemovals(*events,sample,log.counts.frames);
+    }
     catch (...) {} // Logging during memory pressure must not terminate the viewer.
     log.end=stallNow();
     if (log.end-sample.previous>log.overhead) log.overhead=log.end-sample.previous;
@@ -171,7 +227,8 @@ bool begin(int width, int height)
         d.scene.reset();
         ++d.id;
         if (width<=0 || height<=0) return false;
-        if (records::signedOutProbe()) d.testFrames=4;
+        d.casters.start(d.worlds);
+        if (records::signedOutProbe([&](LLVOVolume& box){d.casters.fixture(d.id,box);})) d.testFrames=4;
         const auto name=d.surface.acquire(width,height);
         if (currentFrame)
         {
@@ -196,8 +253,21 @@ void beforeWorldCull() noexcept
 {
     if (!owner || !records::session) return;
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 current inputs");
-    try { records::session->beforeCull(owner->id); }
+    try
+    {
+        records::session->beforeCull(owner->id);
+        owner->casters.beforeCull(owner->id);
+    }
     catch (...) { records::session->fail(); }
+}
+
+void sampleSun(LLCullResult& result,const unsigned* passes,unsigned count,unsigned cascade,
+               unsigned width,unsigned height,const float* view,const float* projection) noexcept
+{
+    if (!owner || !owner->casters.due() || owner->casters.next!=cascade) return;
+    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 solid sun capture");
+    try { owner->casters.capture(owner->id,result,passes,count,cascade,width,height,view,projection); }
+    catch (...) { ++owner->casters.failures; owner->casters.reset(); }
 }
 
 void submitWorld()
@@ -205,6 +275,8 @@ void submitWorld()
     if (!owner) return;
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 publish world");
     auto& d=*owner;
+    try { d.casters.seal(d.id); }
+    catch (...) { ++d.casters.failures; d.casters.reset(); }
     records::advance(d.device.nextReceipt().serial,d.device.completed(),d.id);
     d.scene=endWorld();
     if (!d.scene || !d.scene->inputs || d.scene->display!=d.id)
@@ -249,6 +321,15 @@ void present(LLWindow& window)
             if (!owner) throw std::logic_error("no window owner");
             checkBoundary();
             gGL.flush();
+            if (auto result=owner->sun.collect()) owner->record(*result);
+            if (owner->casters.sealed && owner->casters.batch.display==owner->id)
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 solid sun comparison");
+                LL_PROFILE_GPU_ZONE("M5 solid sun comparison");
+                if (!owner->sun.submit(owner->casters.batch)) ++owner->busy;
+                else ++owner->casters.submitted;
+                owner->casters.sealed=false;
+            }
             if (auto result=owner->geometry.collect()) owner->record(*result);
             if (owner->scene && !owner->scene->inputs->geometry.empty())
             {
@@ -282,7 +363,16 @@ void close()
         cancelWorld();
         d.scene.reset();
         m5_alpha::stop();
+        stopLampDiagnostics();
         checkBoundary();
+        if (auto result=d.sun.close()) d.record(*result);
+        const auto& c=d.casters;
+        LL_INFOS("Window") << "M5 sun closed tries=" << c.tries << " empty=" << c.empty
+            << " hinted=" << c.hinted
+            << " skipped=" << c.skipped << " invalid=" << c.invalid << " late=" << c.late
+            << " over=" << c.over << " failures=" << c.failures << " busy=" << d.busy
+            << " compared=" << d.comparisons << " covered=" << d.lit << " mask=" << d.cascades
+            << " different=" << d.different << " pixels=" << d.changed << LL_ENDL;
         if (auto result=d.geometry.close()) d.record(*result);
         d.surface.close();
         d.measure.close();
@@ -315,6 +405,7 @@ bool begin(int, int) { return true; }
 bool needsGeometry() noexcept { return false; }
 void measureAlpha(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {}
 void beforeWorldCull() noexcept {}
+void sampleSun(LLCullResult&,const unsigned*,unsigned,unsigned,unsigned,unsigned,const float*,const float*) noexcept {}
 void submitWorld() {}
 void present(LLWindow& window) { window.swapBuffers(); }
 void close() {}

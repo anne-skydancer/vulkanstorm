@@ -89,7 +89,7 @@ class RasterQueue final
     output::Packed pack(Handle image,Serial serial)
     {
         const auto& src=d.get(image,Type::texture);
-        const bool depth=src.desc.format==Format::depth32f;
+        const bool depth=depthFormat(src.desc.format);
         const Serial bytes=Serial(src.desc.width)*src.desc.height*(depth?4:16);
         if (bytes>INT_MAX) throw std::length_error("large raster readback");
         d.admit(bytes);
@@ -167,7 +167,7 @@ public:
     {
         d.poll();
         auto& dst=d.get(data.image,Type::texture);
-        if (dst.version || dst.desc.format==Format::depth32f ||
+        if (dst.version || depthFormat(dst.desc.format) ||
             data.texels.size()!=Serial(dst.desc.width)*dst.desc.height*4)
             throw std::invalid_argument("expected fresh RGBA import");
         d.pixelState();
@@ -244,7 +244,7 @@ public:
                 if (!target.extent.id) target.extent=h;
                 const auto& e=d.get(target.extent,Type::texture).desc;
                 if (!a.fbo || a.desc.width!=e.width || a.desc.height!=e.height ||
-                    (a.desc.format==Format::depth32f)!=depth || (depth ? target.depth!=0 : target.count==maxColors) ||
+                    depthFormat(a.desc.format)!=depth || (depth ? target.depth!=0 : target.count==maxColors) ||
                     (!depth && output.writer!=Write::color) || std::find(outputs.begin(),outputs.end(),h)!=outputs.end())
                     throw std::invalid_argument("incompatible raster attachments");
                 outputs.push_back(h);
@@ -262,7 +262,7 @@ public:
             if (std::find(outputs.begin(),outputs.end(),h)==outputs.end())
                 throw std::invalid_argument("tap must be a live output");
             const auto& a=d.get(h,Type::texture).desc;
-            bytes+=Serial(a.width)*a.height*(a.format==Format::depth32f?4:16);
+            bytes+=Serial(a.width)*a.height*(depthFormat(a.format)?4:16);
             d.admit(bytes);
         }
         auto trial=d.planner;

@@ -13,7 +13,8 @@ struct Handle
     bool operator==(const Handle&) const = default;
 };
 
-enum class Format { rgba8, rgba16f, rgba32f, depth32f };
+enum class Format { rgba8, rgba16f, rgba32f, depth32f, depth24 };
+constexpr bool depthFormat(Format f) { return f==Format::depth32f || f==Format::depth24; }
 struct Image
 {
     std::uint32_t width, height;

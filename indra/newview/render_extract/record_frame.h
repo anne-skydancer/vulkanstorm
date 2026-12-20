@@ -2,7 +2,7 @@
 #pragma once
 #include "record_source.h"
 #include "../llspatialpartition.h"
-#include "mesh_source.h"
+#include "record_pose.h"
 #include <chrono>
 
 namespace render_extract::records
@@ -76,6 +76,7 @@ struct FrameInputs
     U32 tick{};
     int cursor{};
     std::map<Id,FrameUnit> units;
+    PoseCounts poseCounts;
     Serial frames{}, requested{}, members{}, accepted{}, pending{}, changed{}, unavailable{},
            rigged{}, posed{}, actorUnits{}, unindexed{}, limits{}, unseen{}, ns{}, maxNs{};
 
@@ -96,7 +97,7 @@ struct FrameInputs
         // Only local temporaries borrow the live graph. Process the entire
         // unit or discard it, including overflow and missing attachments.
         std::vector<LLViewerObject*> queue{&root};
-        std::map<std::pair<LLVOAvatar*,const LLMeshSkinInfo*>,std::size_t> palettes;
+        UnitPalettes<LLVOAvatar> palettes;
         for (std::size_t n=0;n<queue.size();++n)
         {
             auto* node=queue[n];
@@ -170,22 +171,15 @@ struct FrameInputs
             out.palette=unit.transforms.size();
             if (out.where.rigged)
             {
-                if (first) ++rigged;
-                bool ok=actor && !actor->isDead() && actor->isBuilt() && skin;
-                if (ok)
+                const auto visit=palettes.read(actor,skin,unit.transforms);
+                out.palette=visit.palette;
+                const bool ok=mesh_source::hasPose(visit.result);
+                if (first)
                 {
-                    // Exact skin object within this walk includes bind shape,
-                    // unlike mHash alone. Never key by a borrowed address across walks.
-                    auto [it,inserted]=palettes.try_emplace(std::make_pair(actor,skin),out.palette);
-                    out.palette=it->second;
-                    if (inserted)
-                    {
-                        auto& pose=unit.transforms.emplace_back();
-                        if (!mesh_source::skinTransforms(*actor,*skin,pose)) pose.clear();
-                    }
-                    ok=!unit.transforms[out.palette].empty();
+                    ++rigged;
+                    posed+=ok;
+                    poseCounts.observe(visit);
                 }
-                if (first && ok) ++posed;
                 unit.gate.require(ok && row && row->hasSkin && row->skinHash==skin->mHash &&
                     std::equal(row->bindShape.begin(),row->bindShape.end(),skin->mBindShapeMatrix.getF32ptr()));
                 // Control avatars have no system body, but face coverage

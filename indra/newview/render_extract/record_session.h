@@ -237,6 +237,7 @@ class Session
 
 public:
     Serial completedSweeps() const { return sweeps; }
+    FrameInputs* sunFrame() { return failed ? nullptr : &current; }
 
     // Login fixture drives the same demand reader while a change is
     // waiting in the FIFO. Neither lookup may drain or repair the row.
@@ -386,6 +387,7 @@ public:
             << " hot_posed=" << current.posed << " hot_unseen=" << current.unseen
             << " hot_unindexed=" << current.unindexed << " hot_limits=" << current.limits
             << " hot_ns=" << current.ns << " hot_max_phase_ns=" << current.maxNs
+            << current.poseCounts
             << " pose_pending=" << posePending << " faults=" << faults << LL_ENDL;
         if (std::string_view(phase)=="closed")
             for (const auto& [field,count]:byField)
