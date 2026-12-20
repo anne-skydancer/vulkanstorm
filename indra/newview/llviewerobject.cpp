@@ -76,6 +76,7 @@
 #include "llviewertexturelist.h"
 #include "llviewerinventory.h"
 #include "llviewerobjectlist.h"
+#include "render_extract/record_events.h"
 #include "llviewerparceloverlay.h"
 #include "llviewerpartsource.h"
 #include "llviewerregion.h"
@@ -964,6 +965,7 @@ bool LLViewerObject::crossesParcelBounds()
 
 bool LLViewerObject::setParent(LLViewerObject* parent)
 {
+    render_extract::records::note(this, render_extract::records::Event::parent);
     if(mParent != parent)
     {
         LLViewerObject* old_parent = (LLViewerObject*)mParent ;
@@ -5073,6 +5075,7 @@ void LLViewerObject::setPositionAbsoluteGlobal( const LLVector3d &pos_global, bo
 
 void LLViewerObject::setPosition(const LLVector3 &pos, bool damped)
 {
+    render_extract::records::note(this, render_extract::records::Event::move);
     if (getPosition() != pos)
     {
         setChanged(TRANSLATED | SILHOUETTE);
@@ -5567,6 +5570,7 @@ void LLViewerObject::updateAvatarMeshVisibility(const LLUUID& id, const LLUUID& 
 
 void LLViewerObject::setTE(const U8 te, const LLTextureEntry& texture_entry)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     LLUUID old_image_id;
     if (getTE(te))
     {
@@ -5670,6 +5674,7 @@ void LLViewerObject::refreshBakeTexture()
 
 void LLViewerObject::setTEImage(const U8 te, LLViewerTexture *imagep)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     if (mTEImages[te] != imagep)
     {
         LLUUID old_image_id = getTE(te) ? getTE(te)->getID() : LLUUID::null;
@@ -5689,6 +5694,7 @@ void LLViewerObject::setTEImage(const U8 te, LLViewerTexture *imagep)
 
 S32 LLViewerObject::setTETextureCore(const U8 te, LLViewerTexture *image)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     LLUUID old_image_id = getTEref(te).getID();
     const LLUUID& uuid = image ? image->getID() : LLUUID::null;
     S32 retval = 0;
@@ -5710,6 +5716,7 @@ S32 LLViewerObject::setTETextureCore(const U8 te, LLViewerTexture *image)
 
 S32 LLViewerObject::setTENormalMapCore(const U8 te, LLViewerTexture *image)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     S32 retval = TEM_CHANGE_TEXTURE;
     const LLUUID& uuid = image ? image->getID() : LLUUID::null;
     if( (getTE( te ) && uuid != getTE( te )->getID()) ||
@@ -5733,6 +5740,7 @@ S32 LLViewerObject::setTENormalMapCore(const U8 te, LLViewerTexture *image)
 
 S32 LLViewerObject::setTESpecularMapCore(const U8 te, LLViewerTexture *image)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     S32 retval = TEM_CHANGE_TEXTURE;
     const LLUUID& uuid = image ? image->getID() : LLUUID::null;
     if ( (getTE(te) && uuid != getTE(te)->getID()) ||
@@ -5813,6 +5821,7 @@ S32 LLViewerObject::setTEColor(const U8 te, const LLColor3& color)
 
 S32 LLViewerObject::setTEColor(const U8 te, const LLColor4& color)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5833,6 +5842,7 @@ S32 LLViewerObject::setTEColor(const U8 te, const LLColor4& color)
 
 S32 LLViewerObject::setTEBumpmap(const U8 te, const U8 bump)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5854,6 +5864,7 @@ S32 LLViewerObject::setTEBumpmap(const U8 te, const U8 bump)
 
 S32 LLViewerObject::setTETexGen(const U8 te, const U8 texgen)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5870,6 +5881,7 @@ S32 LLViewerObject::setTETexGen(const U8 te, const U8 texgen)
 
 S32 LLViewerObject::setTEMediaTexGen(const U8 te, const U8 media)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5886,6 +5898,7 @@ S32 LLViewerObject::setTEMediaTexGen(const U8 te, const U8 media)
 
 S32 LLViewerObject::setTEShiny(const U8 te, const U8 shiny)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5902,6 +5915,7 @@ S32 LLViewerObject::setTEShiny(const U8 te, const U8 shiny)
 
 S32 LLViewerObject::setTEFullbright(const U8 te, const U8 fullbright)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5922,6 +5936,7 @@ S32 LLViewerObject::setTEFullbright(const U8 te, const U8 fullbright)
 
 S32 LLViewerObject::setTEMediaFlags(const U8 te, const U8 media_flags)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     // this might need work for media type
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
@@ -5944,6 +5959,7 @@ S32 LLViewerObject::setTEMediaFlags(const U8 te, const U8 media_flags)
 
 S32 LLViewerObject::setTEGlow(const U8 te, const F32 glow)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5964,6 +5980,7 @@ S32 LLViewerObject::setTEGlow(const U8 te, const F32 glow)
 
 S32 LLViewerObject::setTEMaterialID(const U8 te, const LLMaterialID& pMaterialID)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -5987,6 +6004,7 @@ S32 LLViewerObject::setTEMaterialID(const U8 te, const LLMaterialID& pMaterialID
 
 S32 LLViewerObject::setTEMaterialParams(const U8 te, const LLMaterialPtr pMaterialParams)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)
@@ -6012,6 +6030,7 @@ S32 LLViewerObject::setTEMaterialParams(const U8 te, const LLMaterialPtr pMateri
 // you should probably call this function.
 S32 LLViewerObject::initRenderMaterial(U8 te)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     LL_PROFILE_ZONE_SCOPED;
 
     LLTextureEntry* tep = getTE(te);
@@ -6044,6 +6063,7 @@ S32 LLViewerObject::initRenderMaterial(U8 te)
 
 S32 LLViewerObject::setTEGLTFMaterialOverride(U8 te, LLGLTFMaterial* override_mat)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     LL_PROFILE_ZONE_SCOPED;
     S32 retval = TEM_CHANGE_NONE;
 
@@ -6099,6 +6119,7 @@ void LLViewerObject::refreshMaterials()
 
 S32 LLViewerObject::setTEScale(const U8 te, const F32 s, const F32 t)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     retval = LLPrimitive::setTEScale(te, s, t);
     setChanged(TEXTURE);
@@ -6111,6 +6132,7 @@ S32 LLViewerObject::setTEScale(const U8 te, const F32 s, const F32 t)
 
 S32 LLViewerObject::setTEScaleS(const U8 te, const F32 s)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = LLPrimitive::setTEScaleS(te, s);
     if (mDrawable.notNull() && retval)
     {
@@ -6122,6 +6144,7 @@ S32 LLViewerObject::setTEScaleS(const U8 te, const F32 s)
 
 S32 LLViewerObject::setTEScaleT(const U8 te, const F32 t)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = LLPrimitive::setTEScaleT(te, t);
     if (mDrawable.notNull() && retval)
     {
@@ -6133,6 +6156,7 @@ S32 LLViewerObject::setTEScaleT(const U8 te, const F32 t)
 
 S32 LLViewerObject::setTEOffset(const U8 te, const F32 s, const F32 t)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = LLPrimitive::setTEOffset(te, s, t);
     if (mDrawable.notNull() && retval)
     {
@@ -6143,6 +6167,7 @@ S32 LLViewerObject::setTEOffset(const U8 te, const F32 s, const F32 t)
 
 S32 LLViewerObject::setTEOffsetS(const U8 te, const F32 s)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = LLPrimitive::setTEOffsetS(te, s);
     if (mDrawable.notNull() && retval)
     {
@@ -6154,6 +6179,7 @@ S32 LLViewerObject::setTEOffsetS(const U8 te, const F32 s)
 
 S32 LLViewerObject::setTEOffsetT(const U8 te, const F32 t)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = LLPrimitive::setTEOffsetT(te, t);
     if (mDrawable.notNull() && retval)
     {
@@ -6165,6 +6191,7 @@ S32 LLViewerObject::setTEOffsetT(const U8 te, const F32 t)
 
 S32 LLViewerObject::setTERotation(const U8 te, const F32 r)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = LLPrimitive::setTERotation(te, r);
     if (mDrawable.notNull() && retval)
     {
@@ -6722,6 +6749,7 @@ void LLViewerObject::deleteParticleSource()
 // virtual
 void LLViewerObject::updateDrawable(bool force_damped)
 {
+    render_extract::records::note(this, render_extract::records::Event::move);
     if (!isChanged(MOVED))
     { //most common case, having an empty if case here makes for better branch prediction
     }
@@ -7080,6 +7108,7 @@ void LLViewerObject::parameterChanged(U16 param_type, LLNetworkData* data, bool 
 
 void LLViewerObject::setDrawableState(U32 state, bool recursive)
 {
+    render_extract::records::note(this, render_extract::records::Event::visibility);
     if (mDrawable)
     {
         mDrawable->setState(state);
@@ -7097,6 +7126,7 @@ void LLViewerObject::setDrawableState(U32 state, bool recursive)
 
 void LLViewerObject::clearDrawableState(U32 state, bool recursive)
 {
+    render_extract::records::note(this, render_extract::records::Event::visibility);
     if (mDrawable)
     {
         mDrawable->clearState(state);
@@ -7372,6 +7402,7 @@ void LLViewerObject::setIncludeInSearch(bool include_in_search)
 
 void LLViewerObject::setRegion(LLViewerRegion *regionp)
 {
+    render_extract::records::note(this, render_extract::records::Event::parent);
     if (!regionp)
     {
         LL_WARNS() << "viewer object set region to NULL" << LL_ENDL;
@@ -7534,6 +7565,7 @@ U8 LLViewerObject::getPhysicsShapeType() const
 
 void LLViewerObject::applyAngularVelocity(F32 dt)
 {
+    render_extract::records::note(this, render_extract::records::Event::move);
     //do target omega here
     mRotTime += dt;
     LLVector3 ang_vel = getAngularVelocity();
@@ -7912,6 +7944,7 @@ void LLViewerObject::rebuildMaterial()
 
 void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool update_server, bool local_origin)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     // implementation is delicate
 
     // if update is bound for server, should always null out GLTFRenderMaterial and clear GLTFMaterialOverride even if ids haven't changed
@@ -8066,6 +8099,7 @@ void LLViewerObject::setRenderMaterialID(S32 te_in, const LLUUID& id, bool updat
 
 void LLViewerObject::setRenderMaterialIDs(const LLUUID& id)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     setRenderMaterialID(-1, id);
 }
 
@@ -8126,6 +8160,7 @@ void LLViewerObject::clearSavedGLTFMaterials()
 
 void LLViewerObject::setRenderMaterialIDs(const LLRenderMaterialParams* material_params, bool local_origin)
 {
+    render_extract::records::note(this, render_extract::records::Event::material);
     if (!local_origin)
     {
         for (S32 te = 0; te < getNumTEs(); ++te)

@@ -136,7 +136,7 @@ and bindings. The RTX 5070 Ti with driver 621.47 exposed 16 and 96 respectively.
 That diagnostic requirement is local to this proof.
 
 No scene was rasterized. Linux, native AMD GL, per-pixel coverage and
-performance remain unqualified. The [next mesh stage](35-mesh-pipeline.md#stages)
+performance remain unqualified. The [record collector](41-live-records.md)
 compares a change journal with an independent sweep of live objects while
 the existing renderer still draws. Include edit, removal, attachment,
 teleport and LOD changes. Guard whole-avatar continuity and shader pins

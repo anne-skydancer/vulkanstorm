@@ -66,6 +66,7 @@
 #include "llviewercamera.h"
 #include "llviewertexturelist.h"
 #include "llviewerobjectlist.h"
+#include "render_extract/record_events.h"
 #include "llviewerregion.h"
 #include "llviewertextureanim.h"
 #include "llworld.h"
@@ -757,6 +758,7 @@ void LLVOVolume::onDrawableUpdateFromServer()
 
 void LLVOVolume::animateTextures()
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     if (!mDead && mDrawable) // <FS:Beq/> FIRE-34601 - bugsplat accessing null drawable.
     {
         shrinkWrap();
@@ -1173,6 +1175,7 @@ void LLVOVolume::setTexture(const S32 face)
 
 void LLVOVolume::setScale(const LLVector3 &scale, bool damped)
 {
+    render_extract::records::note(this, render_extract::records::Event::move);
     if (scale != getScale())
     {
         // store local radius
@@ -1269,6 +1272,7 @@ void LLVOVolume::unregisterOldMeshAndSkin()
 
 bool LLVOVolume::setVolume(const LLVolumeParams &params_in, const S32 detail, bool unique_volume)
 {
+    render_extract::records::note(this, render_extract::records::Event::geometry);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
     LLVolumeParams volume_params = params_in;
 
@@ -1493,6 +1497,7 @@ void LLVOVolume::updateVisualComplexity()
 
 void LLVOVolume::notifyMeshLoaded()
 {
+    render_extract::records::note(this, render_extract::records::Event::geometry);
     mSculptChanged = true;
     gPipeline.markRebuild(mDrawable, LLDrawable::REBUILD_GEOMETRY);
     LLShadowDirtyFeed::noteMeshLoaded(this); // <Vulkanstorm/> the projector shadow pool: a mesh arrived (REBUILD_GEOMETRY alone is not counted)
@@ -1537,6 +1542,7 @@ void LLVOVolume::notifyMeshLoaded()
 
 void LLVOVolume::notifySkinInfoLoaded(const LLMeshSkinInfo* skin)
 {
+    render_extract::records::note(this, render_extract::records::Event::skin);
     mSkinInfoUnavaliable = false;
     mSkinInfo = skin;
 
@@ -1545,6 +1551,7 @@ void LLVOVolume::notifySkinInfoLoaded(const LLMeshSkinInfo* skin)
 
 void LLVOVolume::notifySkinInfoUnavailable()
 {
+    render_extract::records::note(this, render_extract::records::Event::skin);
     mSkinInfoUnavaliable = true;
     mSkinInfo = nullptr;
 }
@@ -1952,6 +1959,7 @@ bool LLVOVolume::updateLOD()
 
 bool LLVOVolume::setDrawableParent(LLDrawable* parentp)
 {
+    render_extract::records::note(this, render_extract::records::Event::parent);
     if (!LLViewerObject::setDrawableParent(parentp))
     {
         // no change in drawable parent
@@ -2029,6 +2037,7 @@ bool LLVOVolume::setParent(LLViewerObject* parent)
 // NOTE: regenFaces() MUST be followed by genTriangles()!
 void LLVOVolume::regenFaces()
 {
+    render_extract::records::note(this, render_extract::records::Event::geometry);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
     // remove existing faces
     bool count_changed = mNumFaces != getNumTEs();
@@ -2208,6 +2217,7 @@ void LLVOVolume::preRebuild()
 
 void LLVOVolume::updateRelativeXform(bool force_identity)
 {
+    render_extract::records::note(this, render_extract::records::Event::move);
     if (mVolumeImpl)
     {
         mVolumeImpl->updateRelativeXform(force_identity);
@@ -2380,6 +2390,7 @@ bool LLVOVolume::lodOrSculptChanged(LLDrawable *drawable, bool &compiled, bool &
 
 bool LLVOVolume::updateGeometry(LLDrawable *drawable)
 {
+    render_extract::records::note(this, render_extract::records::Event::geometry);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
     if (mDrawable->isState(LLDrawable::REBUILD_RIGGED))
@@ -2528,6 +2539,7 @@ bool LLVOVolume::isRootEdit() const
 //virtual
 void LLVOVolume::setNumTEs(const U8 num_tes)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     const U8 old_num_tes = getNumTEs() ;
 
     if(old_num_tes && old_num_tes < num_tes) //new faces added
@@ -2612,6 +2624,7 @@ S32 LLVOVolume::setTEColor(const U8 te, const LLColor3& color)
 
 S32 LLVOVolume::setTEColor(const U8 te, const LLColor4& color)
 {
+    render_extract::records::note(this, render_extract::records::Event::look);
     S32 retval = 0;
     const LLTextureEntry *tep = getTE(te);
     if (!tep)

@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerobjectlist.h"
+#include "render_extract/record_events.h"
 
 #include "message.h"
 #include "llfasttimer.h"
@@ -1548,6 +1549,7 @@ void LLViewerObjectList::clearDebugText()
 
 void LLViewerObjectList::cleanupReferences(LLViewerObject *objectp)
 {
+    render_extract::records::note(objectp, render_extract::records::Event::death);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     // <FS:Beq> FIRE-30694 DeadObject Spam - handle new_dead_object properly and closer to source
     // bool new_dead_object = true;
@@ -2257,6 +2259,7 @@ LLViewerObject *LLViewerObjectList::createObjectViewer(const LLPCode pcode, LLVi
     mUUIDObjectMap[fullid] = objectp;
 
     mObjects.push_back(objectp);
+    render_extract::records::note(objectp, render_extract::records::Event::birth);
 
     updateActive(objectp);
 
@@ -2284,6 +2287,7 @@ LLViewerObject *LLViewerObjectList::createObjectFromCache(const LLPCode pcode, L
                     regionp->getHost().getPort(),
                     objectp);
     mObjects.push_back(objectp);
+    render_extract::records::note(objectp, render_extract::records::Event::birth);
 
     updateActive(objectp);
 
@@ -2338,6 +2342,7 @@ LLViewerObject *LLViewerObjectList::createObject(const LLPCode pcode, LLViewerRe
                     objectp);
 
     mObjects.push_back(objectp);
+    render_extract::records::note(objectp, render_extract::records::Event::birth);
 
     updateActive(objectp);
 

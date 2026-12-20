@@ -13,7 +13,7 @@ import tempfile
 import m5_viewer as m
 
 
-def inputs(cluster=False):
+def inputs(cluster=False,records=False):
     files = [m.HERE/name for name in ('m5_contracts.cmd','texture_units_test.cpp',
                                        'skin_palette_wait.cpp','skin_palette_wait.py')]
     files += [m.REPO/'indra/newview'/name for name in
@@ -25,11 +25,20 @@ def inputs(cluster=False):
                   ('llslangcluster.cpp','llslangcluster.h','llslangbindings.h','pipeline.cpp',
                    'llviewerwindow.cpp','render_extract/m5_display.cpp')]
         files += [m.REPO/'indra/llwindow'/name for name in ('llwindowgl46.h','llwindowwin32.cpp')]
+    if records:
+        files += [m.HERE/name for name in ('live_records.py','record_look_test.cpp','record_journal_test.cpp',
+                                           'upload_context.py','upload_context.cpp','upload_post_test.cpp')]
+        files += [m.HERE.parent/'core/record_journal.h']
+        files += [m.REPO/'indra'/name for name in ('llrender/llimagegl.h','llrender/llimagegl.cpp',
+                 'llmath/llvolume.cpp','llmath/llvolumeobserver.h',
+                 'llwindow/llwindowsdl2.cpp','newview/llviewertexture.cpp','newview/llviewerobject.cpp',
+                 'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/lldrawable.cpp')]
+        files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
     return {path.name:m.digest(path) for path in files}
 
 
-def contracts(cluster=False):
-    pinned = inputs(cluster)
+def contracts(cluster=False,records=False):
+    pinned = inputs(cluster,records)
     # Verify the new executable actually ran even when cmd.exe continues
     # past a malformed line inside the batch loop.
     output = io.StringIO()
@@ -44,13 +53,16 @@ def contracts(cluster=False):
     if cluster:
         subprocess.run([sys.executable,'-B',m.HERE/'cluster_fence.py'],check=True,cwd=m.REPO)
         subprocess.run([sys.executable,'-B',m.HERE/'window_admission.py'],check=True,cwd=m.REPO)
-    m.require(pinned == inputs(cluster),'inputs changed during checks')
+    if records:
+        for script in ('live_records.py','upload_context.py'):
+            subprocess.run([sys.executable,'-B',m.HERE/script],check=True,cwd=m.REPO)
+    m.require(pinned == inputs(cluster,records),'inputs changed during checks')
     m.save(m.REPORTS/'core.json',dict(inputs_sha256=pinned,texture_masks=256,
                                        owned_ranges=9,scripted_palette_waits=True,
                                        palette_vertices_per_route=16384))
 
 
-def check_objects(cluster=False):
+def check_objects(cluster=False,records=False):
     # After an interrupted /Zi build, MSBuild can lose header dependencies
     # and report success using object files older than the changed headers.
     cache = m.BUILD/'newview/vulkanstorm-virtual.dir/RelWithDebInfo'
@@ -71,6 +83,26 @@ def check_objects(cluster=False):
         m.require(max(header.stat().st_mtime_ns,(window/'llwindowwin32.cpp').stat().st_mtime_ns) <=
                   obj.stat().st_mtime_ns <= lib.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
                   'stale llwindow or viewer link')
+    if records:
+        events = viewer/'render_extract/record_events.h'
+        for name in ('pipeline','lldrawable','llviewerobject','llviewerobjectlist','llvovolume'):
+            files.setdefault(name,[]).append(events)
+        files['m5_display'].extend(events.parent.glob('record_*.h'))
+        files['m5_display'].append(m.HERE.parent/'core/record_journal.h')
+        math = m.REPO/'indra/llmath'
+        files['m5_display'].append(math/'llvolumeobserver.h')
+        obj = m.BUILD/'llmath/llmath.dir/RelWithDebInfo/llvolume.obj'
+        lib = m.BUILD/'llmath/RelWithDebInfo/llmath.lib'
+        m.require(max((math/name).stat().st_mtime_ns for name in ('llvolume.cpp','llvolumeobserver.h')) <=
+                  obj.stat().st_mtime_ns <= lib.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
+                  'stale llmath or viewer link')
+        render = m.REPO/'indra/llrender'
+        files['llviewertexture'] = [render/'llimagegl.h']
+        obj = m.BUILD/'llrender/llrender.dir/RelWithDebInfo/llimagegl.obj'
+        lib = m.BUILD/'llrender/RelWithDebInfo/llrender.lib'
+        m.require(max((render/name).stat().st_mtime_ns for name in ('llimagegl.cpp','llimagegl.h')) <=
+                  obj.stat().st_mtime_ns <= lib.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
+                  'stale llrender or viewer link')
     for name,deps in files.items():
         src = viewer/'render_extract' if name == 'm5_display' else viewer
         obj = cache/(name+'.obj')
@@ -107,13 +139,26 @@ def admission():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cluster',action='store_true',help='Use the isolated clustered-light build')
-    parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','record'])
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--cluster',action='store_true',help='Use the isolated clustered-light build')
+    group.add_argument('--records',action='store_true',help='Use the isolated live record build')
+    group.add_argument('--validate',action='store_true',help='Use the shared-resource validation build')
+    parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
     key = 'm5-cluster' if args.cluster else 'm5-core'
     control = m.BUILD/'newview/M5Core/RelWithDebInfo'/m.EXE.name if args.cluster else m.EXE
     receipt = m.PIN.parent/('m5-core-viewer.json' if args.cluster else 'm5-lod-viewer.json')
+    if args.records:
+        args.cluster = True
+        stage,key = 'M5Records','m5-records'
+        control = m.BUILD/'newview/M5Cluster/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-cluster-viewer.json'
+    if args.validate:
+        args.cluster = args.records = True
+        stage,key = 'M5Validate','m5-validate'
+        control = m.BUILD/'newview/M5Records/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-records-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -133,10 +178,14 @@ def main():
         targets = template.replace('M5Lod',stage).replace(
             '$(MSBuildThisFileDirectory)resident.targets',str(m.HERE/'resident.targets'))
         m.TARGETS.write_text(targets,encoding='utf-8',newline='\n')
-    if args.action in ('smoke','shadow-modes','record'):
-        check_objects(args.cluster)
+    if args.action in ('smoke','shadow-modes','probe','record'):
+        check_objects(args.cluster,args.records)
     if args.action == 'contracts':
-        contracts(args.cluster)
+        contracts(args.cluster,args.records)
+    elif args.action == 'probe':
+        m.require(args.records,'probe requires --records')
+        import live_records
+        live_records.probe()
     elif args.action == 'record':
         def load(name):
             return json.loads((m.REPORTS/(name+'.json')).read_bytes())
@@ -145,7 +194,7 @@ def main():
                   smoke['binary_sha256'] and smoke['passed'] and
                   build['targets_sha256'] == m.digest(m.TARGETS) and
                   measure['inputs_sha256'] == m.measure_inputs() and
-                  core['inputs_sha256'] == inputs(args.cluster),'stale M5 core evidence')
+                  core['inputs_sha256'] == inputs(args.cluster,args.records),'stale M5 core evidence')
         modes.update(runtime=m.check_stage(), shader_files=m.verify_resident()['staged_shader_files'],
                      lod_control_sha256=control_hash, offline_measure=measure, core=core,
                      resize_generations=smoke['surface_generations'], resize_counters=smoke['counters'],
@@ -157,10 +206,27 @@ def main():
             modes['core_control_sha256'] = modes.pop('lod_control_sha256')
             modes['cluster_fence_test'] = '3 slots, 3456 cells, direct routing checked after culling'
             modes['resize_pixel_evidence'] = smoke['pixel_evidence']
+        if args.records:
+            import observe
+            import live_records
+            probe = load('probe')
+            m.require(probe['binary_sha256']==modes['binary_sha256'],'stale journal probe')
+            log = observe.login_log(m.TMP/smoke['scratch'])
+            m.require(log.count(b'M5 records opened')==1 and b'M5 record fixture' not in log and
+                      b'M5 records mismatch' not in log and
+                      live_records.counters(log,'closed')['frames']==0,
+                      'signed-out smoke should open and close one empty collector')
+            m.require(b'GL upload worker ready textures=1 media=1' in log and
+                      b'GL upload worker unavailable' not in log,
+                      'shared upload worker did not activate with both default routes')
+            modes['records_control_sha256' if args.validate else 'cluster_control_sha256'] = modes.pop('core_control_sha256')
+            modes['records_probe'] = probe
+            modes['upload_worker'] = dict(textures=True,media=True,native_wgl=15,
+                                           scripted_sdl=15,rejected_post=True)
         m.save(m.PIN.parent/(key+'-viewer.json'),modes)
     elif args.action == 'build':
         m.build()
-        check_objects(args.cluster)
+        check_objects(args.cluster,args.records)
     else:
         getattr(m,args.action.replace('-','_'))()
         if args.action=='smoke' and args.cluster:

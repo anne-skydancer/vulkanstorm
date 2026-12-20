@@ -51,6 +51,7 @@
 #include "pipeline.h"
 #include "llspatialpartition.h"
 #include "llviewerobjectlist.h"
+#include "render_extract/record_events.h"
 #include "llviewerwindow.h"
 #include "llvocache.h"
 #include "llcontrolavatar.h"
@@ -505,6 +506,7 @@ void LLDrawable::updateMaterial()
 
 void LLDrawable::makeActive()
 {
+    render_extract::records::note(mVObjp.get(), render_extract::records::Event::move);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
 #if !LL_RELEASE_FOR_DOWNLOAD
@@ -569,6 +571,7 @@ void LLDrawable::makeActive()
 
 void LLDrawable::makeStatic(bool warning_enabled)
 {
+    render_extract::records::note(mVObjp.get(), render_extract::records::Event::move);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
     if (isState(ACTIVE) &&
@@ -617,6 +620,7 @@ void LLDrawable::makeStatic(bool warning_enabled)
 // Returns "distance" between target destination and resulting xfrom
 F32 LLDrawable::updateXform(bool undamped)
 {
+    render_extract::records::note(mVObjp.get(), render_extract::records::Event::move);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
     bool damped = !undamped;
@@ -1068,6 +1072,7 @@ const LLVector3& LLDrawable::getBounds(LLVector3& min, LLVector3& max) const
 
 void LLDrawable::updateSpatialExtents()
 {
+    render_extract::records::note(mVObjp.get(), render_extract::records::Event::move);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWABLE;
 
     if (mVObjp)

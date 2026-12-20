@@ -91,6 +91,7 @@
 #include "llviewertexturelist.h"
 #include "llviewerobject.h"
 #include "llviewerobjectlist.h"
+#include "render_extract/record_events.h"
 #include "llviewerparcelmgr.h"
 #include "llviewerregion.h" // for audio debugging.
 #include "llviewerwindow.h" // For getSpinAxis
@@ -3339,6 +3340,7 @@ void LLPipeline::markMoved(LLDrawable *drawablep, bool damped_motion)
     assertInitialized();
 
     // <Vulkanstorm> the projector shadow pool: the extents it moves from (the move's end is pushed by the partition's move)
+    render_extract::records::note(drawablep->getVObj().get(), render_extract::records::Event::move);
     LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit, LLShadowDirtyFeed::Source::Move);
 
     if (!drawablep->isState(LLDrawable::ON_MOVE_LIST))
@@ -3440,6 +3442,7 @@ void LLPipeline::markTextured(LLDrawable *drawablep)
 {
     if (drawablep && !drawablep->isDead() && assertInitialized())
     {
+        render_extract::records::note(drawablep->getVObj().get(), render_extract::records::Event::look);
         mRetexturedList.insert(drawablep);
         LLShadowDirtyFeed::noteTextured(drawablep); // <Vulkanstorm/> the projector shadow pool: a retextured alpha caster
     }
@@ -3509,6 +3512,7 @@ void LLPipeline::markRebuild(LLDrawable *drawablep, LLDrawable::EDrawableFlags f
 {
     if (drawablep && !drawablep->isDead() && assertInitialized())
     {
+        render_extract::records::note(drawablep->getVObj().get(), render_extract::records::Event::rebuild);
         if (!drawablep->isState(LLDrawable::IN_REBUILD_Q))
         {
             mBuildQ1.push_back(drawablep);

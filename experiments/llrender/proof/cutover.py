@@ -152,7 +152,7 @@ INDICATORS.update({
     'window': re.compile(r'\b(?:(?:NSOpenGL|SDL_GL_|glX|wgl|egl|CGL|OSMesa)[A-Z]\w*|'
                          r'(?:create|destroy|make|restore|acquire)SharedContext|swapBuffers|glSwapBuffers|makeContextCurrent)\b'),
     'immediate': re.compile(r'\bgGL\s*\.\s*(?:begin|vertex\w*|color\w*|matrixMode|end)\s*\('),
-    'recorder': re.compile(r'\b(?:LL_RENDER_EXTRACT\w*|render_extract|llproxy|llcomposite|llshadowreuse|llshadowmotion)\b'),
+    'recorder': re.compile(r'\b(?:LL_RENDER_EXTRACT\w*|render_extract|llvolume_observer|llproxy|llcomposite|llshadowreuse|llshadowmotion)\b'),
     'media': re.compile(r'\b(?:LLViewerMediaImpl|LLPluginClassMedia|LLMediaTexture|LLViewerMediaTexture)\b'),
     'transfer': re.compile(r'\b(?:LLImageGLThread|LLTextureFetchWorker|LLTextureCacheWorker)\b'),
 })
@@ -182,6 +182,10 @@ def shader_boundary(path):
 
 
 def explicit(path):
+    if path == 'indra/llmath/llvolume.cpp':
+        return 'Geometry'
+    if path == 'indra/llmath/llvolumeobserver.h':
+        return 'Recorder'
     if path.startswith((SLANG, GLSL)):
         return shader_boundary(path)
     if path == LIB + 'llwindowframebuffer.h':

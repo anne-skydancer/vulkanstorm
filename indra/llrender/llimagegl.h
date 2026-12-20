@@ -39,6 +39,7 @@
 #include "llrender.h"
 #include "threadpool.h"
 #include "workqueue.h"
+#include <future>
 #include <memory>
 #include <unordered_set>
 
@@ -372,6 +373,7 @@ public:
     static bool sEnabledMedia;
 
     LLImageGLThread(LLWindow* window);
+    ~LLImageGLThread() override;
 
     // post a function to be executed on the LLImageGL background thread
     template <typename CALLABLE>
@@ -382,13 +384,13 @@ public:
 
     void run() override;
 
-    // <Vulkanstorm/> false when the worker context could not be created (the thread never started)
+    // The constructor waits for activation on the actual upload thread.
     bool hasContext() const { return mContext != nullptr; }
 
 private:
     LLWindow* mWindow;
     void* mContext = nullptr;
-    LLAtomicBool mFinished;
+    std::promise<bool> mStarted;
 };
 
 #endif // LL_LLIMAGEGL_H

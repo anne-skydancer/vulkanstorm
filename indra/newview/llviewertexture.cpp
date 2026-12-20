@@ -1863,7 +1863,7 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
             {
                 render_extract::forgetSwatch(mID);
                 ref();
-                mainq->postTo(
+                const bool posted = mainq->postTo(
                     mImageQueue,
                     // work to be done on LLImageGL worker thread
 #if LL_IMAGEGL_THREAD_CHECK
@@ -1907,15 +1907,19 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
                         postCreateTexture();
                         unref();
                     });
+                if (posted) return;
+                // A closed or expired upload queue cannot post a reply.
+                // Queue on the display before dropping the callback's ref.
             }
-            else
+#if LL_IMAGEGL_THREAD_CHECK
+            delete[] data_copy;
+#endif
+            if (!mCreatePending)
             {
-                if (!mCreatePending)
-                {
-                    mCreatePending = true;
-                    gTextureList.mCreateTextureList.push(this);
-                }
+                mCreatePending = true;
+                gTextureList.mCreateTextureList.push(this);
             }
+            if (mainq) unref();
         }
     }
 }

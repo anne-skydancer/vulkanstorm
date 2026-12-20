@@ -64,6 +64,7 @@
 #include <iomanip>
 #include <future>
 #include <sstream>
+#include <stdexcept>
 #include <utility>                  // std::pair
 
 #include <d3d9.h>
@@ -2106,13 +2107,32 @@ void* LLWindowWin32::createSharedContext()
 
 void LLWindowWin32::makeContextCurrent(void* contextPtr)
 {
-    wglMakeCurrent(mhDC, (HGLRC) contextPtr);
+    const auto context = static_cast<HGLRC>(contextPtr);
+    if (!context || context == mhRC || !wglMakeCurrent(mhDC, context) ||
+        wglGetCurrentContext() != context || wglGetCurrentDC() != mhDC)
+    {
+        throw std::runtime_error("could not activate the shared WGL context");
+    }
 
+    if (mFlags & llwindow::requireGL46Core)
+    {
+        GLint major = 0, minor = 0, mask = 0;
+        glGetIntegerv(GL_MAJOR_VERSION, &major);
+        glGetIntegerv(GL_MINOR_VERSION, &minor);
+        glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &mask);
+        if (major < 4 || (major == 4 && minor < 6) || mask != GL_CONTEXT_CORE_PROFILE_BIT)
+            throw std::runtime_error("shared WGL context requires OpenGL 4.6 core");
+    }
 }
 
 void LLWindowWin32::destroySharedContext(void* contextPtr)
 {
-    wglDeleteContext((HGLRC)contextPtr);
+    const auto context = static_cast<HGLRC>(contextPtr);
+    if (!context || context == mhRC) return;
+    if (wglGetCurrentContext() == context && !wglMakeCurrent(nullptr, nullptr))
+        LL_WARNS("Window") << "Failed to detach shared WGL context" << LL_ENDL;
+    if (!wglDeleteContext(context))
+        LL_WARNS("Window") << "Failed to delete shared WGL context" << LL_ENDL;
 }
 
 void LLWindowWin32::toggleVSync(bool enable_vsync)

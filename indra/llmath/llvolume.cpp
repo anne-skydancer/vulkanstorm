@@ -37,6 +37,7 @@
 #include "llerror.h"
 
 #include "llvolumemgr.h"
+#include "llvolumeobserver.h"
 #include "v2math.h"
 #include "v3math.h"
 #include "v4math.h"
@@ -2026,7 +2027,10 @@ void LLVolume::genTangents(S32 face)
 {
     // generate legacy tangents for the specified face
     llassert(!isMeshAssetLoaded() || mVolumeFaces[face].mTangents != nullptr); // if this is a complete mesh asset, we should already have tangents
+    const bool created = !mVolumeFaces[face].mTangents;
     mVolumeFaces[face].createTangents();
+    if (created)
+        llvolume_observer::changed(this, llvolume_observer::Change::tangents);
 }
 
 LLVolume::~LLVolume()
@@ -2820,6 +2824,7 @@ void LLVolume::copyVolumeFaces(const LLVolume* volume)
 {
     mVolumeFaces = volume->mVolumeFaces;
     mSculptLevel = 0;
+    llvolume_observer::changed(this, llvolume_observer::Change::asset);
 }
 
 bool LLVolume::cacheOptimize(bool gen_tangents)
@@ -2844,6 +2849,7 @@ S32 LLVolume::getNumFaces() const
 void LLVolume::createVolumeFaces()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
+    llvolume_observer::changed(this, llvolume_observer::Change::faces);
 
     if (mGenerateSingleFace)
     {

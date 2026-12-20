@@ -2,6 +2,8 @@
 
 # Vulkanstorm renderer redesign
 
+The [live volume record candidate](41-live-records.md) runs directly from **`build-vc180-m1/newview/M5Validate/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. The first run exposed stale records. The replacement tracks shared mesh changes and checks [GL worker startup](42-upload-context.md). Existing world passes still draw. The [C++20 file inventory](evidence/cxx20-files.csv) identifies review locations for CI.
+
 The [OpenGL 4.6 candidate](40-cluster-fence.md) runs directly from **`build-vc180-m1/newview/M5Cluster/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. It checks the Win32 core context at creation, preserves pending clustered-light data and routes overflow through direct lighting. Its [startup and resize checks](evidence/m5-cluster-viewer.json) are signed out. The [texture and palette control](38-gl46-modernization.md) remains in M5Core and the accepted full-diagonal build in M5Lod.
 
 Run **`build-vc180-m1/newview/M5Lod/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [M5 avatar LOD comparison](avatar-continuity.md). It restores the Firestorm 7.2.5 full diagonal on worn meshes and keeps the [frame recorder](34-frame-stalls.md). No launcher, timed route or user capture is needed. The previous M5Stalls executable remains the control.
@@ -10,7 +12,7 @@ The [M5.3](33-alpha-measure.md) control remains in `newview/M5/RelWithDebInfo/vu
 
 The [mesh construction study](32-mesh-construction.md) measures the accepted Monarch’s trace upstream of draw submission. The [M5 static arena](31-static-arena.md) adds a private, multi-buffer geometry pass and reports reuse on the viewer device. True instancing is currently offline.
 
-The [mesh pipeline design](35-mesh-pipeline.md) replaces the old draw batches as the source of world geometry. It stores each mesh once in its own coordinates and keeps placement, look, pose and order in small records. The [first offline comparison](37-mesh-vertex.md) reproduced the face writer on generated inputs with a private channel for legacy bump. Passes sharing depth must use the same position arithmetic. The [offline store](39-mesh-store.md) matched both pinned writers on 2,000 real faces after a shared repair for undefined tangents. Live record validation comes next.
+The [mesh pipeline design](35-mesh-pipeline.md) replaces the old draw batches as the source of world geometry. It stores each mesh once in its own coordinates and keeps placement, look, pose and order in small records. The [first offline comparison](37-mesh-vertex.md) reproduced the face writer on generated inputs with a private channel for legacy bump. Passes sharing depth must use the same position arithmetic. The [offline store](39-mesh-store.md) matched both pinned writers on 2,000 real faces after a shared repair for undefined tangents. The [live journal and independent sweep](41-live-records.md) compare the viewer’s volume records while the existing passes draw.
 
 The [first M5 viewer](30-viewer-device.md) runs directly as **`vulkanstorm-m5.exe`** in a separate runtime. It presents through the GL 4.6 device and connects the live render lists to the new scene and alpha planners. Existing passes still produce the visible world. The [signed-out checks](evidence/m5-viewer.json) cover startup, resize, both shadow modes and shutdown. World submission still needs a signed-in run.
 
@@ -24,7 +26,7 @@ The [mixed world replay](26-mixed-world.md) draws both material families, a deta
 
 The [M4 world submission tests](25-world.md) connect the replacement scene lists, material selection, streamed image versions, lamp scheduling and fixed shadow history. The indexed GL replay compares direct and indirect work against the original moving scene. The Firestorm material controls use Slang compiled to GLSL 460. Everything in this step runs offline.
 
-The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 893 paths and 209 observed program loads to the 31 integration checks that remain open.
+The [renderer and executable contracts](22-renderer.md) connect the design to native scene lists, a view scheduler, lighting updates, an indexed GL 4.6 scene replay with Firestorm subjects and bounded readbacks. The [migration ledger](23-cutover.md) maps 901 paths and 209 observed program loads to the 31 integration checks that remain open.
 
 The [accepted viewer](24-residency.md) runs directly as **`vulkanstorm-resident.exe`**. The owner accepted its visual quality at Monarch’s as the baseline for further redesign. It removes the redundant copy of virtual depth and tint pages. The [live profile](evidence/resident-profile.json) averaged 15.92 FPS with the main sun lighting pass back below 1 ms on average. A later interval reached 27.8–30.2 FPS. The moving frame budget remains open.
 

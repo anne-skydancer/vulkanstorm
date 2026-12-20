@@ -16,6 +16,7 @@
 #include "../../../experiments/llrender/gl46/window_surface.h"
 #include "../../../experiments/llrender/gl46/geometry_check.h"
 #include "../../../experiments/llrender/gl46/alpha_measure.h"
+#include "record_fixture.h"
 #endif
 
 namespace render_extract::m5
@@ -148,6 +149,7 @@ void open()
         if (owner || !on_main_thread()) throw std::logic_error("duplicate or foreign window owner");
         checkBoundary();
         owner=std::make_unique<Display>();
+        records::start();
         LL_INFOS("Window") << "M5 device ready epoch=" << owner->device.identity()
             << " GL=" << glGetString(GL_VERSION) << " core, window context" << LL_ENDL;
     }
@@ -168,6 +170,7 @@ bool begin(int width, int height)
         d.scene.reset();
         ++d.id;
         if (width<=0 || height<=0) return false;
+        records::signedOutProbe();
         const auto name=d.surface.acquire(width,height);
         if (currentFrame)
         {
@@ -193,6 +196,7 @@ void submitWorld()
     if (!owner) return;
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 publish world");
     auto& d=*owner;
+    records::advance(d.device.nextReceipt().serial,d.device.completed());
     d.scene=endWorld();
     if (!d.scene || !d.scene->inputs || d.scene->display!=d.id)
     {
@@ -274,6 +278,7 @@ void close()
         LLRenderTarget::sCurFBO=llrender::windowFramebuffer=0;
         const auto last=d.device.nextReceipt().serial-1;
         if (last) d.device.wait({d.device.identity(),last});
+        records::stop();
         const auto stats=d.device.counters();
         d.device.close();
         d.stalls.summary();

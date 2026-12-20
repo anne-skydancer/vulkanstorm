@@ -49,13 +49,22 @@ def world_vertex_digest():
 
 
 def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=False, stall_check=False,
-           reject_lower_gl=False):
+           reject_lower_gl=False, records_check=False):
+    if records_check:
+        expected = {EXPERIMENT.parents[1]/stage/'RelWithDebInfo/vulkanstorm-m5-lod.exe'
+                    for stage in ('M5Records','M5Validate')}
+        if (world or recording is not None or avatar or legacy or stall_check or reject_lower_gl
+                or exe not in expected or exe.resolve() != exe or scratch.parent != TEMP
+                or not scratch.name.startswith('m5-record-probe-') or scratch.resolve()!=scratch
+                or not scratch.is_dir() or any(scratch.iterdir())):
+            raise ValueError('Record fixture requires the isolated viewer and a blank signed-out profile')
     if reject_lower_gl:
-        expected = EXPERIMENT.parents[1]/'M5Cluster/RelWithDebInfo/vulkanstorm-m5-lod.exe'
-        if (world or recording is not None or avatar or legacy or stall_check or exe != expected
-                or exe.resolve() != expected or scratch.parent != TEMP or not scratch.name.startswith('m5-cap-')
+        expected = {EXPERIMENT.parents[1]/stage/'RelWithDebInfo/vulkanstorm-m5-lod.exe'
+                    for stage in ('M5Cluster','M5Records','M5Validate')}
+        if (world or recording is not None or avatar or legacy or stall_check or exe not in expected
+                or exe.resolve() != exe or scratch.parent != TEMP or not scratch.name.startswith('m5-cap-')
                 or scratch.resolve()!=scratch or not scratch.is_dir() or any(scratch.iterdir())):
-            raise ValueError('Admission check requires a fresh signed-out profile and isolated M5Cluster viewer')
+            raise ValueError('Admission check requires a fresh signed-out profile and isolated M5 viewer')
     if stall_check:
         from m5_viewer import EXE
         if (world or recording is not None or avatar or legacy or exe != EXE or
@@ -66,6 +75,9 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=Fa
     if legacy and (world or recording or avatar):
         raise ValueError("Legacy control is for isolated ordinary prelogin only")
     env = os.environ.copy()
+    env.pop("VKSTORM_TEST_RECORDS", None)
+    if records_check:
+        env["VKSTORM_TEST_RECORDS"] = "1"
     for key in ("APPDATA", "LOCALAPPDATA", "TEMP"):
         location = scratch / key
         location.mkdir(exist_ok=True, parents=True)
