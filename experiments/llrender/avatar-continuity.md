@@ -20,6 +20,16 @@ The [compiled comparison](proof/rigged_lod.py) extracts the calculation from Fir
 
 The full diagonal moves the threshold. It cannot guarantee that a creator's lower detail is usable, prevent a different culling failure or repair a missing impostor. Retaining more detailed geometry for longer can increase draw cost and change the mesh used to fit a shadow caster. No changes were made to shader math, shadow resolution, smoothing, caster policy or Legacy shadow selection. Test motion and cost in world before acceptance.
 
+### Material readiness during a detail change
+
+The earlier M5Stalls viewer crashed at 00:56:08 UTC, after the clip. The exception thread unwound through `LLVOVolume::lodOrSculptChanged`, `setNumTEs`, `setRenderMaterialID`, `onMaterialComplete`, `markTextured` and the shadow dirty feed to the assertion in [getGLTFRenderMaterial](../../indra/llprimitive/lltextureentry.cpp#L596). The shadow feed skips attachments. This stack establishes a separate failure during geometry updates and provides no evidence that the dancer caused the crash.
+
+Growing the [face list](../../indra/llprimitive/llprimtexturelist.cpp#L410) copies all the new entries together. The copies inherit the base and override but lack a resolved render material. [The viewer](../../indra/newview/llviewerobject.cpp#L5410) resolves one face at a time. Even a synchronous completion for the first new face can start a shadow scan while the next face is pending.
+
+The [shadow scan](../../indra/newview/llshadowdirtyfeed.cpp#L155) now checks whether the material getter can be used. An unresolved override that prevents base fallback counts as potentially alpha for cache invalidation. The next notification after resolution still invalidates if the previous state was potentially alpha. Subsequent opaque changes can reuse the tile. The getter assertion, draw classification and shader inputs are unchanged.
+
+Run `python -B experiments/llrender/proof/shadow_material_test.py` for the [compiled three-face regression](proof/shadow_material_test.py). It reproduces the previous assertion and checks the guarded scan, resolution, base fallback and legacy cases using extracted functions and test doubles. A separate local test linked the RelWithDebInfo primitive library and grew a real `LLPrimTextureList` from one to three entries with a metallic-factor override. Partial resolution, opaque completion, a masked material, clearing and base fallback all passed. Neither test runs a live scene.
+
 ## Why the camera and pose both matter
 
 The earlier M5Stalls clip begins on 20 December at 00:43:11 UTC. Its camera moves around a dancer on a pedestal against a moving backdrop. The body vanishes while the nameplate and some small parts survive. The owner reported being below the non-impostor limit. [Six adjacent frames](evidence/avatar-framing.json) identify two losses and a return. The [measurement](proof/avatar_framing.py) uses the vertical gap between the overhead truss and pedestal as a framing reference.
