@@ -108,17 +108,18 @@ struct Measurement_0
 
 void main()
 {
+    float farInverse_0;
     float grain_0;
     ivec2 _S2 = ivec2(gl_FragCoord.xy);
     ivec3 _S3 = ivec3(_S2, 0);
-    float _S4 = (texelFetch((opaqueDepth_0), ((_S3)).xy, ((_S3)).z).x);
-    vec4 _S5 = vec4(ivec4(0));
-    vec3 _S6 = vec3(ivec3(0));
+    float opaque_0 = (texelFetch((opaqueDepth_0), ((_S3)).xy, ((_S3)).z).x);
+    vec4 _S4 = vec4(ivec4(0));
+    vec3 _S5 = vec3(ivec3(0));
     float nearest_0 = 1.0;
     float farthest_0 = 0.0;
     int i_0 = 0;
-    vec4 weight_0 = _S5;
-    vec3 moment_0 = _S6;
+    vec4 weight_0 = _S4;
+    vec3 moment_0 = _S5;
     float squaredAlpha_0 = 0.0;
     for(;;)
     {
@@ -131,22 +132,22 @@ void main()
         }
         vec4 a_0 = contribution_0((texelFetch((accumulation_0), (_S2), ((i_0)))));
         vec4 weight_1 = weight_0 + a_0;
-        float _S7 = a_0.w;
-        if(_S7 > 0.00000999999974738)
+        float _S6 = a_0.w;
+        if(_S6 > 0.00000999999974738)
         {
-            vec3 _S8 = a_0.xyz;
-            float squaredAlpha_1 = squaredAlpha_0 + _S7 * _S7;
-            moment_0 = moment_0 + _S8 * _S8 / _S7;
+            vec3 _S7 = a_0.xyz;
+            float squaredAlpha_1 = squaredAlpha_0 + _S6 * _S6;
+            moment_0 = moment_0 + _S7 * _S7 / _S6;
             squaredAlpha_0 = squaredAlpha_1;
         }
         float z_0 = (texelFetch((stochasticDepth_0), (_S2), ((i_0))).x);
-        float _S9 = min(nearest_0, z_0);
-        if(z_0 < (_S4 - 0.00000999999974738))
+        float _S8 = min(nearest_0, z_0);
+        if(z_0 < (opaque_0 - 0.00000999999974738))
         {
             farthest_0 = max(farthest_0, z_0);
         }
         int i_1 = i_0 + 1;
-        nearest_0 = _S9;
+        nearest_0 = _S8;
         i_0 = i_1;
         weight_0 = weight_1;
     }
@@ -163,47 +164,53 @@ void main()
             break;
         }
         vec2 t_0 = (texelFetch((transmission_0), (_S2), ((i_0))).xy);
-        float _S10 = t_0.x;
+        float _S9 = t_0.x;
+        if(nanBits_0(_S9))
+        {
+            farInverse_0 = 1.0;
+        }
+        else
+        {
+            farInverse_0 = clamp(_S9, 0.0, 1.0);
+        }
+        float through_1 = through_0 + farInverse_0;
+        float _S10 = t_0.y;
         if(nanBits_0(_S10))
         {
-            grain_0 = 1.0;
+            grain_0 = 0.0;
         }
         else
         {
-            grain_0 = clamp(_S10, 0.0, 1.0);
+            grain_0 = clamp(_S10, 0.0, 65504.0);
         }
-        float through_1 = through_0 + grain_0;
-        float _S11 = t_0.y;
-        float _S12;
-        if(nanBits_0(_S11))
-        {
-            _S12 = 0.0;
-        }
-        else
-        {
-            _S12 = clamp(_S11, 0.0, 65504.0);
-        }
-        float glow_1 = glow_0 + _S12;
+        float glow_1 = glow_0 + grain_0;
         i_0 = i_0 + 1;
         through_0 = through_1;
         glow_0 = glow_1;
     }
     float opacity_0 = clamp(1.0 - through_0 / 8.0, 0.0, 1.0);
-    float _S13 = max(farthest_0, nearest_0);
-    vec4 average_0 = weight_0 / 8.0;
-    float _S14 = weight_0.w;
-    if(_S14 > 0.00000999999974738)
+    if(nearest_0 < (opaque_0 - 0.00000999999974738))
     {
-        vec3 mean_0 = weight_0.xyz / _S14;
-        vec3 variance_0 = max(moment_0 / _S14 - mean_0 * mean_0, _S6);
-        grain_0 = average_0.w * sqrt(max(variance_0.x, max(variance_0.y, variance_0.z)) / max(_S14 * _S14 / max(squaredAlpha_0, 1.00000001335143196e-10) - 1.0, 1.0));
+        farInverse_0 = 1.0 - farthest_0;
+    }
+    else
+    {
+        farInverse_0 = 0.0;
+    }
+    vec4 average_0 = weight_0 / 8.0;
+    float _S11 = weight_0.w;
+    if(_S11 > 0.00000999999974738)
+    {
+        vec3 mean_0 = weight_0.xyz / _S11;
+        vec3 variance_0 = max(moment_0 / _S11 - mean_0 * mean_0, _S5);
+        grain_0 = average_0.w * sqrt(max(variance_0.x, max(variance_0.y, variance_0.z)) / max(_S11 * _S11 / max(squaredAlpha_0, 1.00000001335143196e-10) - 1.0, 1.0));
     }
     else
     {
         grain_0 = 0.0;
     }
     bool active_0;
-    if((any(bvec4((notEqual(weight_0,_S5))))))
+    if((any(bvec4((notEqual(weight_0,_S4))))))
     {
         active_0 = true;
     }
@@ -229,7 +236,7 @@ void main()
     }
     Measurement_0 result_0;
     result_0.colour_0 = min(average_0, vec4(65504.0));
-    result_0.auxiliary_0 = vec4(min(grain_0, 65504.0), opacity_0, 1.0 - nearest_0, 1.0 - _S13);
+    result_0.auxiliary_0 = vec4(min(grain_0, 65504.0), opacity_0, 1.0 - nearest_0, farInverse_0);
     if(active_0)
     {
         i_0 = 1;
@@ -239,10 +246,10 @@ void main()
         i_0 = 0;
     }
     result_0.mask_0 = vec4(float(i_0), 0.0, 0.0, 0.0);
-    Measurement_0 _S15 = result_0;
+    Measurement_0 _S12 = result_0;
     entryPointParam_current_colour_0 = result_0.colour_0;
-    entryPointParam_current_auxiliary_0 = _S15.auxiliary_0;
-    entryPointParam_current_mask_0 = _S15.mask_0;
+    entryPointParam_current_auxiliary_0 = _S12.auxiliary_0;
+    entryPointParam_current_mask_0 = _S12.mask_0;
     return;
 }
 )GLSL";

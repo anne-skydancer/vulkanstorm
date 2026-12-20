@@ -44,7 +44,7 @@ out vec4 frag_data[2];   // 0: the history's colour (RGBA16F), 1: (total alpha, 
 // The last frame's total alpha is the second target of the history (RG16F, with the part left out).
 
 uniform sampler2D   alpha_st_current;  // this frame's averaged accumulation (RGBA16F)
-uniform sampler2D   alpha_st_aux;      // (grain, total alpha, 1 - nearest depth, 1 - farthest depth) (RGBA16F)
+uniform sampler2D   alpha_st_aux;      // (grain, total alpha, 1 - nearest depth, inverse far depth or zero) (RGBA16F)
 uniform sampler2D   alpha_st_history;  // the last frame's blended four-vector (RGBA16F)
 uniform sampler2D   alpha_st_extra;    // the last frame's (total alpha, part left out) (RG16F)
 uniform sampler2D   alpha_st_mask;     // 1 where anything transparent was drawn (alphaStochasticCurrentF.glsl, R8)
@@ -62,6 +62,13 @@ const float ST_HDR_MAX = 65504.0;   // the largest value of an RGBA16F target
 vec4 stoch_current(ivec2 px)
 {
     return texelFetch(alpha_st_current, px, 0);
+}
+
+// Zero means the measuring pass found no transparent depth winner.
+// Inverse depths also have to form an ordered, finite interval.
+bool st_has_depth(vec4 aux)
+{
+    return aux.a > 0.0 && aux.a <= aux.b && aux.b <= 1.0;
 }
 
 // the history's total alpha at the position, between its four texels
@@ -98,7 +105,7 @@ void main()
     vec4 cur = stoch_current(px);
     vec4 aux = texelFetch(alpha_st_aux, px, 0);
     float total = aux.g;
-    if (!stoch_has_history() || cur.a <= 0.0 || aux.b <= 0.0)
+    if (!stoch_has_history() || cur.a <= 0.0 || !st_has_depth(aux))
     {
         write_out(cur, total, 1.0);
         return;
@@ -128,8 +135,14 @@ void main()
             {
                 mn = min(mn, c);
                 mx = max(mx, c);
+                // Empty colours still constrain the clamp. Only a covered
+                // transparent sample can contribute a parallax depth.
+                vec4 neighbour = texelFetch(alpha_st_aux, q, 0);
+                if (c.a > 0.0 && st_has_depth(neighbour))
+                {
+                    far_min = min(far_min, neighbour.a);
+                }
             }
-            far_min = min(far_min, texelFetch(alpha_st_aux, q, 0).a);
         }
     }
     float grain = st_box_widen(aux.r);
@@ -140,19 +153,20 @@ void main()
     vec2 puv;
     vec4 pp_far;
     vec2 puv_far;
-    if (!stoch_reproject(px, 1.0 - aux.b, size, pp, puv))
+    if (!stoch_reproject(px, 1.0 - aux.b, size, pp, puv) || !stoch_finite4(pp))
     {
         write_out(cur, total, 1.0);
         return;
     }
     // the farthest layer where the camera has slid it to; off screen or behind the camera is a slide of all of the span
     float slid_px = 1e6;
-    if (stoch_reproject(px, 1.0 - far_min, size, pp_far, puv_far))
+    if (stoch_reproject(px, 1.0 - far_min, size, pp_far, puv_far) && stoch_finite4(pp_far))
     {
         slid_px = length((puv_far - puv) * vec2(size));
     }
-    float left_out = st_left_out(st_last_total(puv, size), total, slid_px);
-    if (left_out >= 1.0)
+    float last_total = st_last_total(puv, size);
+    float left_out = st_left_out(last_total, total, slid_px);
+    if (!(last_total >= 0.0 && last_total <= 1.0) || left_out >= 1.0)
     {
         write_out(cur, total, 1.0);
         return;
@@ -160,7 +174,7 @@ void main()
     vec4 old = stoch_history_catmull_rom(alpha_st_history, puv, size);
     vec4 blended = mix(clamp(old, mn, mx), cur, mix(weight, 1.0, left_out));
     // the history never takes a value that is not a finite number
-    if (!stoch_finite4(blended))
+    if (!stoch_finite4(old) || !stoch_finite4(blended))
     {
         write_out(cur, total, 1.0);
         return;

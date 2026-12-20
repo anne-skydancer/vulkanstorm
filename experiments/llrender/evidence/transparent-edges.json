@@ -1,0 +1,141 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "driver": "4.6.0 NVIDIA 621.47",
+  "size": [
+    64,
+    32
+  ],
+  "samples": 8,
+  "negative_control": "95ee91a4720b4a3b20a05b72dfaf7f7176f2b32b",
+  "original": {
+    "alphaStochasticCurrentF.glsl": "2be9abfa96f62f5ee8cd9d0233a29457b4967eaa959abb03ed1c7cb4ef88f98d",
+    "alphaStochasticResolveF.glsl": "2af5cbae898776ac040f204f449a03a37d56ec983134fb0fe56453726102e292",
+    "stochasticResolveUtilF.glsl": "0876fd93f01b8cae27325f214b2ac4229ef653b9e53bf9cce2374125b0c304e2"
+  },
+  "current": {
+    "alphaStochasticCurrentF.glsl": "01fd8d783f0a297ce7ce60b62687346673e96a2b030f4d3f220fa21fec79fada",
+    "alphaStochasticResolveF.glsl": "4a34adabc75fbc721920a409ebe9780ad30e0b388158a670c5614faf836a476a",
+    "stochasticResolveUtilF.glsl": "0876fd93f01b8cae27325f214b2ac4229ef653b9e53bf9cce2374125b0c304e2"
+  },
+  "generated_sha256": "9764e3963d061c7a382140eec44322c910295daafad9971f1699df2e0aec6b10",
+  "scope": "Seeded D24 samples and previous history. Live measurement and resolve, before smoothing. The near pane is at .9375, the back pane at .9384765625 or .984375 for parallax. Only the empty neighbour depth changes between wall and sky. Camera translation only.",
+  "before": [
+    {
+      "near_shift_px": 0.0,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.4560546875,
+      "sky_red": 0.4560546875,
+      "changed_pixels": 0
+    },
+    {
+      "near_shift_px": 0.25,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.48388671875,
+      "sky_red": 0.48388671875,
+      "changed_pixels": 0
+    },
+    {
+      "near_shift_px": 0.5,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.5,
+      "wall_red": 0.480712890625,
+      "sky_red": 0.490234375,
+      "changed_pixels": 32
+    },
+    {
+      "near_shift_px": 0.75,
+      "wall_left_out": 0.0,
+      "sky_left_out": 1.0,
+      "wall_red": 0.46533203125,
+      "sky_red": 0.5,
+      "changed_pixels": 32
+    },
+    {
+      "near_shift_px": 1.0,
+      "wall_left_out": 0.0,
+      "sky_left_out": 1.0,
+      "wall_red": 0.4560546875,
+      "sky_red": 0.5,
+      "changed_pixels": 32
+    }
+  ],
+  "corrected": [
+    {
+      "near_shift_px": 0.0,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.4560546875,
+      "sky_red": 0.4560546875,
+      "changed_pixels": 0
+    },
+    {
+      "near_shift_px": 0.25,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.48388671875,
+      "sky_red": 0.48388671875,
+      "changed_pixels": 0
+    },
+    {
+      "near_shift_px": 0.5,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.480712890625,
+      "sky_red": 0.480712890625,
+      "changed_pixels": 0
+    },
+    {
+      "near_shift_px": 0.75,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.46533203125,
+      "sky_red": 0.46533203125,
+      "changed_pixels": 0
+    },
+    {
+      "near_shift_px": 1.0,
+      "wall_left_out": 0.0,
+      "sky_left_out": 0.0,
+      "wall_red": 0.4560546875,
+      "sky_red": 0.4560546875,
+      "changed_pixels": 0
+    }
+  ],
+  "guards": {
+    "real_layer": [
+      {
+        "relative_px": 0.0,
+        "left_out": 0.0
+      },
+      {
+        "relative_px": 0.375,
+        "left_out": 0.25
+      },
+      {
+        "relative_px": 0.75,
+        "left_out": 1.0
+      }
+    ],
+    "ignored": [
+      "glow only",
+      "faint no-winner",
+      "empty gradient",
+      "invalid taps"
+    ],
+    "rejected": [
+      "faint single-sample depth at .984375 and .99998",
+      "centre without a depth winner",
+      "disocclusion",
+      "history reset",
+      "alpha change",
+      "non-finite history",
+      "off-screen, behind-camera and invalid projections"
+    ],
+    "clamp_edge_red": 0.0625,
+    "clamp_inside_red": 0.437744140625
+  },
+  "matched_slang_controls": true
+}

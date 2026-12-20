@@ -80,6 +80,13 @@ void main()
     case 11:
         gl_FragDepth=s==0 ? .25 : s==1 ? .5 : .75-2e-5;
         break;
+    case 12:
+    case 13:
+    case 14:
+        accum=vec4(.001);
+        throughGlow.x=.999;
+        if (s==7) gl_FragDepth=id==12 ? 0. : id==13 ? .75-2e-5 : .75-4e-6;
+        break;
     default:
         uint r=uint(id)*2654435761u+uint(s)*2246822519u+uint(width);
         float a=nextValue(r);
@@ -145,6 +152,14 @@ struct Image
         check(halfDepth(aux[7][3]) && aux[11][3]==0x3400,"opaque depth exclusion threshold");
         check(aux[8][0]!=0 && mask[8]==255,"grain");
         check(current[10]==Half4{} && mask[10]==0,"negative clamp");
+        for (auto k:{0,1,2,6,8})
+            check(aux[k][3]==0,"empty, glow or colour without a depth winner");
+        if (mask.size()>=15)
+        {
+            check(mask[12]==255 && aux[12][3]==0x3c00,"window depth zero is a winner");
+            check(mask[13]==255 && aux[13][3]==0x3400,"faint winner");
+            check(mask[14]==255 && aux[14][3]==0,"faint colour inside opaque tolerance");
+        }
         for (const auto* image:{&current,&aux})
             for (const auto& pixel:*image)
                 for (auto h:pixel) check((h&0x7c00)!=0x7c00,"nonfinite half output");
@@ -227,7 +242,7 @@ void exercise(Context& gl,AlphaMeasure& measurePass,GLuint seed,GLuint viewer,in
     gl.TextureParameteri(input[3],GL_TEXTURE_MIN_FILTER,GL_NEAREST);
     gl.TextureParameteri(input[3],GL_TEXTURE_MAG_FILTER,GL_NEAREST);
     std::vector<float> opaque(count,.75f);
-    for (std::size_t i=12;i<count;++i) opaque[i]=float((i*11939)%1024)/1024.f;
+    for (std::size_t i=15;i<count;++i) opaque[i]=float((i*11939)%1024)/1024.f;
     gl.TextureSubImage2D(input[3],0,0,0,width,height,GL_DEPTH_COMPONENT,GL_FLOAT,opaque.data());
 
     gl.CreateTextures(GL_TEXTURE_2D,3,output.data());

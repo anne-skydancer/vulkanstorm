@@ -1,0 +1,273 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "scene": "Shared T3 full panes over a constant 0.5 linear background. Sorted 8 sample RGBA32F reference with the same texture shader and positions.",
+  "layers": [
+    [
+      0.3,
+      0.2,
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      5,
+      0.0,
+      {
+        "kind": 0,
+        "period": 7.0,
+        "tdir": [
+          0.955336489125606,
+          0.29552020666133955
+        ],
+        "phase": 0.0
+      }
+    ],
+    [
+      0.45,
+      0.4,
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      6,
+      0.0,
+      {
+        "kind": 0,
+        "period": 11.0,
+        "tdir": [
+          -0.32328956686350335,
+          0.9463000876874145
+        ],
+        "phase": 0.7
+      }
+    ],
+    [
+      0.6,
+      0.5,
+      [
+        0.0,
+        0.0,
+        1.0
+      ],
+      7,
+      0.0,
+      {
+        "kind": 0,
+        "period": 5.0,
+        "tdir": [
+          -0.8568887533689473,
+          0.5155013718214642
+        ],
+        "phase": 1.4
+      }
+    ]
+  ],
+  "size": [
+    128,
+    32
+  ],
+  "still_frames": 96,
+  "moving_frames": 32,
+  "scope": "Last 32 still frames and next 32 translating one pixel right per frame. Same 80 by 24 interior in surface coordinates. Linear RGB error against sorted. Steps are successive differences of that error. Contrast gain projects the result onto the spatially centred reference texture. Ideal gain 1. Camera has exact reprojection. Object keeps the camera still. Suffix is the reciprocal minimum current-frame weight. Other rows use 1/8 and camera reprojection. Fixed phase repeats frame 1. Reset invalidates history each frame. Float32 widens all floating-point attachments. D24 and R8 are unchanged.",
+  "max_sorted_drift": 0.0,
+  "results": {
+    "camera_2": {
+      "still": {
+        "rmse": 0.007863836917460914,
+        "step_rms": 0.008873805868340386,
+        "step_p99": 0.030517578125,
+        "contrast_gain": 0.9978192951422042
+      },
+      "moving": {
+        "rmse": 0.008697717653227037,
+        "step_rms": 0.00846114392369279,
+        "step_p99": 0.029296875,
+        "contrast_gain": 0.996911164004219
+      }
+    },
+    "object_2": {
+      "still": {
+        "rmse": 0.007863836917460914,
+        "step_rms": 0.008873805868340386,
+        "step_p99": 0.030517578125,
+        "contrast_gain": 0.9978192951422042
+      },
+      "moving": {
+        "rmse": 0.03528283235765625,
+        "step_rms": 0.01188954931456211,
+        "step_p99": 0.041259765625,
+        "contrast_gain": 0.7421497126112874
+      }
+    },
+    "camera_4": {
+      "still": {
+        "rmse": 0.004785921672780512,
+        "step_rms": 0.0039914136027625205,
+        "step_p99": 0.013671875,
+        "contrast_gain": 0.9993817814397773
+      },
+      "moving": {
+        "rmse": 0.005610286312598497,
+        "step_rms": 0.0038821768770581373,
+        "step_p99": 0.013671875,
+        "contrast_gain": 0.9985362032026972
+      }
+    },
+    "object_4": {
+      "still": {
+        "rmse": 0.004785921672780512,
+        "step_rms": 0.0039914136027625205,
+        "step_p99": 0.013671875,
+        "contrast_gain": 0.9993817814397773
+      },
+      "moving": {
+        "rmse": 0.05554231931568624,
+        "step_rms": 0.011125788422208762,
+        "step_p99": 0.042724609375,
+        "contrast_gain": 0.49770055340610836
+      }
+    },
+    "camera_8": {
+      "still": {
+        "rmse": 0.0031795488197304583,
+        "step_rms": 0.0019213528741390835,
+        "step_p99": 0.006591796875,
+        "contrast_gain": 0.9997942602802817
+      },
+      "moving": {
+        "rmse": 0.003775991198481922,
+        "step_rms": 0.0018683691335398254,
+        "step_p99": 0.006519775390625426,
+        "contrast_gain": 0.9988653780677438
+      }
+    },
+    "object_8": {
+      "still": {
+        "rmse": 0.0031795488197304583,
+        "step_rms": 0.0019213528741390835,
+        "step_p99": 0.006591796875,
+        "contrast_gain": 0.9997942602802817
+      },
+      "moving": {
+        "rmse": 0.06980546982465054,
+        "step_rms": 0.015589063063015182,
+        "step_p99": 0.063232421875,
+        "contrast_gain": 0.31137568537955307
+      }
+    },
+    "camera_16": {
+      "still": {
+        "rmse": 0.002270509492359664,
+        "step_rms": 0.0009817395515503433,
+        "step_p99": 0.003173828125,
+        "contrast_gain": 1.0001494656288177
+      },
+      "moving": {
+        "rmse": 0.0026018100327565665,
+        "step_rms": 0.0009255079205399837,
+        "step_p99": 0.003173828125,
+        "contrast_gain": 0.9994900611350206
+      }
+    },
+    "object_16": {
+      "still": {
+        "rmse": 0.002270509492359664,
+        "step_rms": 0.0009817395515503433,
+        "step_p99": 0.003173828125,
+        "contrast_gain": 1.0001494656288177
+      },
+      "moving": {
+        "rmse": 0.07720793227445391,
+        "step_rms": 0.022352402296170214,
+        "step_p99": 0.08000610351562543,
+        "contrast_gain": 0.2317371873882458
+      }
+    },
+    "camera_32": {
+      "still": {
+        "rmse": 0.002347569197714517,
+        "step_rms": 0.0005660353306396278,
+        "step_p99": 0.00146484375,
+        "contrast_gain": 0.9996385621505062
+      },
+      "moving": {
+        "rmse": 0.0020234419047706655,
+        "step_rms": 0.00047712073422327114,
+        "step_p99": 0.00146484375,
+        "contrast_gain": 1.0002707367376398
+      }
+    },
+    "object_32": {
+      "still": {
+        "rmse": 0.002347569197714517,
+        "step_rms": 0.0005660353306396278,
+        "step_p99": 0.00146484375,
+        "contrast_gain": 0.9996385621505062
+      },
+      "moving": {
+        "rmse": 0.08175969455010403,
+        "step_rms": 0.02934955774191309,
+        "step_p99": 0.091064453125,
+        "contrast_gain": 0.19517060977366393
+      }
+    },
+    "fixed_phase": {
+      "still": {
+        "rmse": 0.015599030350692478,
+        "step_rms": 0.0,
+        "step_p99": 0.0,
+        "contrast_gain": 0.9998914441911646
+      },
+      "moving": {
+        "rmse": 0.005846392656415807,
+        "step_rms": 0.002087228596644155,
+        "step_p99": 0.00732421875,
+        "contrast_gain": 0.999611184039831
+      }
+    },
+    "reset_history": {
+      "still": {
+        "rmse": 0.015554951023405834,
+        "step_rms": 0.02247727647162353,
+        "step_p99": 0.0751953125,
+        "contrast_gain": 0.983606851658881
+      },
+      "moving": {
+        "rmse": 0.015441259383860538,
+        "step_rms": 0.020561505051612305,
+        "step_p99": 0.071533203125,
+        "contrast_gain": 0.982683555136206
+      }
+    },
+    "four_samples": {
+      "still": {
+        "rmse": 0.0059452988841523354,
+        "step_rms": 0.0037654106589799247,
+        "step_p99": 0.0107421875,
+        "contrast_gain": 1.00009135585045
+      },
+      "moving": {
+        "rmse": 0.007578506635712194,
+        "step_rms": 0.003663482978104432,
+        "step_p99": 0.010986328125,
+        "contrast_gain": 0.9987326817834951
+      }
+    },
+    "float32": {
+      "still": {
+        "rmse": 0.003166045644783302,
+        "step_rms": 0.0019144703270727382,
+        "step_p99": 0.006488413214683535,
+        "contrast_gain": 1.0001230627180335
+      },
+      "moving": {
+        "rmse": 0.00376256786661543,
+        "step_rms": 0.001859694192715695,
+        "step_p99": 0.00650244474411011,
+        "contrast_gain": 0.9992716109692013
+      }
+    }
+  }
+}

@@ -66,7 +66,9 @@ Measurement current(float4 position : SV_Position)
         glow += nanBits(t.y) ? 0.0 : clamp(t.y, 0.0, halfMax);
     }
     float opacity = clamp(1.0 - through / float(lanes), 0.0, 1.0);
-    farthest = max(farthest, nearest);
+    // Zero denotes no transparent depth winner, even on a lit wall.
+    // A winner at window depth zero has inverse depth one.
+    float farInverse = nearest < opaque - 1e-5 ? 1.0 - farthest : 0.0;
     float4 average = weight / float(lanes);
     float grain = 0;
     if (weight.a > 1e-5)
@@ -79,7 +81,7 @@ Measurement current(float4 position : SV_Position)
     bool active = any(weight != float4(0)) || opacity != 0 || glow > 0 || grain != 0;
     Measurement result;
     result.colour = min(average, float4(halfMax));
-    result.auxiliary = float4(min(grain, halfMax), opacity, 1.0 - nearest, 1.0 - farthest);
+    result.auxiliary = float4(min(grain, halfMax), opacity, 1.0 - nearest, farInverse);
     result.mask = float4(active ? 1 : 0, 0, 0, 0);
     return result;
 }
