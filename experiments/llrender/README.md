@@ -4,7 +4,7 @@
 
 The [stochastic quality investigation](51-stochastic-quality.md) separates cloud edge coverage, transparent history rejection and noise inside glass. It includes GPU controls and measurements from the recordings.
 
-Run **`build-vc180-m1/newview/M5SunLive/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [first live solid sun draws and wearer coverage](50-sun-live.md). The [M5SunParity comparison](49-sun-parity.md) passed in world across all four cascades. M5SunLive transfers complete, validated rigid solid draws while the existing passes retain all remaining geometry. See also the [measured removal stalls](48-teleport-lifecycle.md#m5sun-dispatch-timing).
+Run **`build-vc180-m1/newview/M5Fit/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [oversized worn mesh repair](52-wearer-fit.md) and [first live solid sun draws](50-sun-live.md). The [M5SunParity comparison](49-sun-parity.md) passed in world across all four cascades. M5SunLive transfers complete, validated rigid solid draws while the existing passes retain all remaining geometry. See also the [measured removal stalls](48-teleport-lifecycle.md#m5sun-dispatch-timing).
 
 The [signed-in M5Media comparison](46-media-records.md#signed-in-m5media-result) passed with zero mismatches across 605 sweeps. The previous [M5Fresh visit](evidence/m5-fresh-world.json) found 76 stale media comparisons across 200 sweeps. M5Media retains the [current-frame and selective records](44-current-records.md), [production tangent repair](39-mesh-store.md#generated-tangent-repair) and [independent vertex uploads](45-vertex-upload.md). The existing renderer still draws the world. The comparison executable remains in **`build-vc180-m1/newview/M5Media/RelWithDebInfo/vulkanstorm-m5-lod.exe`**.
 

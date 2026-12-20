@@ -218,6 +218,7 @@ def main():
     group.add_argument('--parity',action='store_true',help='Use the isolated M5SunParity comparison')
     group.add_argument('--appearance',action='store_true',help='Use M5Appearance with BoM-aware local casters')
     group.add_argument('--live',action='store_true',help='Use M5SunLive for eligible directional draws')
+    group.add_argument('--fit',action='store_true',help='Use M5Fit for the oversized worn-face retry')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -249,6 +250,8 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
+    if args.fit:
+        args.live = True
     if args.live:
         args.appearance = True
     if args.appearance:
@@ -271,6 +274,10 @@ def main():
         stage,key = 'M5SunLive','m5-sun-live'
         control = m.BUILD/'newview/M5Appearance/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-appearance-viewer.json'
+    if args.fit:
+        stage,key = 'M5Fit','m5-fit'
+        control = m.BUILD/'newview/M5SunLive/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-sun-live-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -336,7 +343,7 @@ def main():
                 if args.live:
                     m.require(probe['sun'].get('whole_draw_fixture'),'missing live sun admission fixture')
                     m.require(probe['sun'].get('texture_alpha_fixture'),'missing alpha publication control')
-                baseline = ('appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
+                baseline = ('sun-live' if args.fit else 'appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
                             'media' if args.sun else 'fresh' if args.media else 'material')
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():

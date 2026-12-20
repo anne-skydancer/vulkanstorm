@@ -40,22 +40,114 @@ struct LLVolumeFace
     LLVector4a* mPositions;
     U16* mIndices;
 };
+
+// Reproduce a seamed waist's measured counts without the creator's mesh.
+// The two fits select disjoint source vertices. Even a failed retry writes
+// to its destination, so accidentally overwriting the first fit is visible.
+struct WaistFit
+{
+    static constexpr U32 input=86103,topology=27992,limit=12288;
+    U32 triangles=topology,retryIndices=limit*3,firstCalls=0,retryCalls=0;
+    bool invalidIndex=false;
+    U64 simplify(U16* dst,U64 target,bool spatial)
+    {
+        assert(target==(spatial ? limit*3 : (input/16)*3));
+        if (spatial) ++retryCalls;
+        else ++firstCalls;
+        const U32 count=spatial ? retryIndices : triangles*3;
+        for (U32 i=0;i<std::max(3u,count);++i) dst[i]=U16((spatial ? 3 : 0)+i%3);
+        if (spatial && invalidIndex) dst[count-1]=7;
+        return count;
+    }
+};
+
 #define LLMESHOPTIMIZER_H
 class LLMeshOptimizer
 {
 public:
+    static inline WaistFit waist;
     static U64 simplify(U16* dst,const U16* src,U64 n,const LLVector4a* v,U64 nv,U64 stride,U64 target,
                         float limit,bool spatial,float* error)
     {
+        if (n==3*WaistFit::input && nv==7) return waist.simplify(dst,target,spatial);
         return spatial ? meshopt_simplifySloppy(dst,src,n,v->xyz,nv,stride,target,limit,error) :
                          meshopt_simplify(dst,src,n,v->xyz,nv,stride,target,limit,0,error);
     }
 };
 #include "llproxyfit.h"
 
+static void checkWaistFit()
+{
+    using namespace llproxy;
+    constexpr U32 limit=WaistFit::limit;
+    const LLVolume mesh{{2}};
+    LLVector4a vertices[7]={{{0,0,0,0}},{{1,0,0,0}},{{0,1,0,0}},
+                            {{3,0,0,0}},{{4,0,0,0}},{{3,1,0,0}},{{0,0,1,0}}};
+    std::vector<U16> source(3*WaistFit::input);
+    for (size_t i=0;i<source.size();++i) source[i]=U16(i%6);
+    source.back()=6;
+    LLVolumeFace face{7,S32(source.size()),vertices,source.data()};
+    std::array<float,16> hip{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1},spine=hip;
+    const auto pose=[&](U32 j) { return j==0 ? hip.data() : spine.data(); };
+    const auto read=[&](U16 j,Fitted::Bind& dst) {
+        assert(j<7);
+        std::copy_n(vertices[j].xyz,3,dst.position.begin());
+        dst.joints={0,1,0,0};
+        dst.weights={.25f,.75f,0,0};
+        return true;
+    };
+    const auto check=[&](U32 topology,U32 retryIndices,bool invalidIndex,bool useRetry,bool loaded=false) {
+        Fitted cache;
+        Positions out;
+        Indices indices;
+        struct { U32 fitted=0,fittedTriangles=0,deferred=0; } stats;
+        const auto append=[&](int slot) {
+            return cache.append(mesh,slot,face,true,2,out,indices,read,pose,stats);
+        };
+        auto& mock=LLMeshOptimizer::waist;
+        if (loaded)
+        {
+            // Warm one other fit on its own display. Three copies consume
+            // the 36,516 triangles already submitted before the waist.
+            cache.begin();
+            mock={12172};
+            assert(append(0) && !mock.retryCalls);
+        }
+        mock={topology,retryIndices,0,0,invalidIndex};
+        for (int frame=0;frame<2;++frame)
+        {
+            cache.begin();
+            out.clear();
+            indices.clear();
+            spine[12]=float(frame)*4.f;
+            if (loaded)
+            {
+                for (int copy=0;copy<3;++copy) assert(append(0));
+                assert(indices.size()==36516*3);
+            }
+            const auto first=out.size(),base=indices.size();
+            assert(append(1) && !stats.deferred);
+            assert(mock.firstCalls==1 && mock.retryCalls==U32(topology>limit));
+            assert(indices.size()-base==(useRetry ? retryIndices : 3*topology));
+            assert(indices.size()<=49152*3 && out.size()==first+3);
+            assert(out[first][0]==(useRetry ? 3.f : 0.f)+.75f*spine[12]);
+            for (size_t i=base;i<indices.size();++i) assert(indices[i]==first+(i-base)%3);
+        }
+    };
+    check(WaistFit::topology,limit*3,false,true,true);
+    check(limit,limit*3,false,false);
+    check(limit+1,8000*3,false,true);
+    check(WaistFit::topology,0,false,false);
+    check(WaistFit::topology,3,false,false);
+    check(WaistFit::topology,limit*3-1,false,false);
+    check(WaistFit::topology,limit*3,true,false);
+    check(WaistFit::topology,(limit+1)*3,false,false);
+}
+
 int main()
 {
     using namespace llproxy;
+    checkWaistFit();
     Fitted cache;
     struct { U32 fitted=0,fittedTriangles=0,deferred=0; } stats;
     const LLVolume asset{{1}},lower{{1},1.f};

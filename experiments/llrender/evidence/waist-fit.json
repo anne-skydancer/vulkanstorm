@@ -1,0 +1,192 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "ticks": [
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+  ],
+  "saved_live_caster": {
+    "total": 36856,
+    "classic": 340,
+    "worn": 36516
+  },
+  "packet_digest_chain": "13b4a65fe196c1b39cb83c7e1032a49e9579927ad0936178758efee89364464c",
+  "cap": 49152,
+  "per_pose": {
+    "parts": 62,
+    "unfitted": 3,
+    "body_parts": 1,
+    "body": 340,
+    "worn_parts": 54,
+    "worn_uncapped": 64508,
+    "hidden": 4,
+    "oversize_parts": 1,
+    "oversize_input": 86103,
+    "oversize_safe": 27992,
+    "worn_before_oversize": 33130,
+    "creator": 465322
+  },
+  "creator_max_empty_band_mm": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "views_per_pose": 8,
+  "map_width": 512,
+  "samples": 8,
+  "reads": 4,
+  "results": {
+    "prior": {
+      "worn": 36516,
+      "waist_triangles": 0,
+      "headroom": 12636,
+      "total": 36856,
+      "max_empty_band_mm": [
+        2.4695,
+        12.8074,
+        3.7775,
+        12.2743,
+        16.852,
+        12.2381
+      ],
+      "full": {
+        "reference": 347989,
+        "missing": 28130,
+        "extra": 818,
+        "retained": 0.9191641115092718,
+        "iou": 0.9170085462734406,
+        "worst_view_retained": 0.8611739852120115,
+        "pixels": 12582912,
+        "mean_absolute_visibility_error": 0.0022818650276785015
+      },
+      "waist": {
+        "reference": 49623,
+        "missing": 14892,
+        "extra": 63,
+        "retained": 0.6998972250770812,
+        "iou": 0.6990097814273638,
+        "worst_view_retained": 0.5852713178294573,
+        "pixels": 638976,
+        "mean_absolute_visibility_error": 0.023288342666861493
+      }
+    },
+    "12288": {
+      "worn": 48541,
+      "waist_triangles": 12025,
+      "headroom": 611,
+      "total": 48881,
+      "max_empty_band_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "full": {
+        "reference": 347989,
+        "missing": 2597,
+        "extra": 847,
+        "retained": 0.9925371204262203,
+        "iou": 0.9901271657741747,
+        "worst_view_retained": 0.9894700500604178,
+        "pixels": 12582912,
+        "mean_absolute_visibility_error": 0.00027719913530669754
+      },
+      "waist": {
+        "reference": 49623,
+        "missing": 320,
+        "extra": 71,
+        "retained": 0.9935513773854866,
+        "iou": 0.9921318469030467,
+        "worst_view_retained": 0.9790209790209791,
+        "pixels": 638976,
+        "mean_absolute_visibility_error": 0.0006452306560486949
+      }
+    },
+    "8000": {
+      "worn": 44244,
+      "waist_triangles": 7728,
+      "headroom": 4908,
+      "total": 44584,
+      "max_empty_band_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "full": {
+        "reference": 347989,
+        "missing": 2897,
+        "extra": 854,
+        "retained": 0.9916750242105354,
+        "iou": 0.989247311827957,
+        "worst_view_retained": 0.9887795615397894,
+        "pixels": 12582912,
+        "mean_absolute_visibility_error": 0.0002999458801203521
+      },
+      "waist": {
+        "reference": 49623,
+        "missing": 352,
+        "extra": 71,
+        "retained": 0.9929065151240353,
+        "iou": 0.9914879059846259,
+        "worst_view_retained": 0.9790209790209791,
+        "pixels": 638976,
+        "mean_absolute_visibility_error": 0.000682501038402104
+      }
+    },
+    "5381": {
+      "worn": 41615,
+      "waist_triangles": 5099,
+      "headroom": 7537,
+      "total": 41955,
+      "max_empty_band_mm": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "full": {
+        "reference": 347989,
+        "missing": 3047,
+        "extra": 868,
+        "retained": 0.9912439761026929,
+        "iou": 0.9887776366820789,
+        "worst_view_retained": 0.9880560633759903,
+        "pixels": 12582912,
+        "mean_absolute_visibility_error": 0.0003134043233785633
+      },
+      "waist": {
+        "reference": 49623,
+        "missing": 410,
+        "extra": 77,
+        "retained": 0.9917377022751547,
+        "iou": 0.9902012072434607,
+        "worst_view_retained": 0.979,
+        "pixels": 638976,
+        "mean_absolute_visibility_error": 0.0007655181835639852
+      }
+    }
+  },
+  "scope": [
+    "One recorded non-control wearer, six complete poses. Warm reductions of non-HUD parts with positive base alpha. All such surfaces are opaque and two-sided.",
+    "Prior totals match the saved live caster in the same session. Packet order simulates admission. Bind-space reduction uses first-reference vertex numbering. Matching counts do not establish triangle identity.",
+    "Only the oversized safe reduction changes. Numeric labels give spatial triangle targets. The cap excludes the classic body.",
+    "Empty bands are the widest unoccupied triangle height intervals in the slab 1.16 m plus or minus 0.10 m above the lowest visible source vertex.",
+    "Eight synthetic horizontal point-light views per pose at 2 m. Compare against all visible source triangles at 50 percent shadow. Waist rows use the slab height at the central plane.",
+    "No receiver material, room occluders, motion between packets, appearance acceptance or viewer timing."
+  ]
+}

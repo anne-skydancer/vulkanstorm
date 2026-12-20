@@ -12,7 +12,7 @@ import live_records
 import m5_viewer as viewer
 
 EVIDENCE = Path(__file__).resolve().parents[1]/'evidence'
-STAGES = {'M5Appearance': 'm5-appearance', 'M5SunLive': 'm5-sun-live'}
+STAGES = {'M5Appearance': 'm5-appearance', 'M5SunLive': 'm5-sun-live', 'M5Fit': 'm5-fit'}
 MASKS = ('visibleMask', 'classicMask', 'substituteMask')
 COVERAGE = ('transparentMask', 'unverifiedMask')
 OWN = ('self', *MASKS, 'wornFaces', 'hiddenFaces', 'unfittedFaces', 'emptySelf', 'fitted', 'fittedTriangles')
@@ -49,7 +49,7 @@ def receipt(stage, started):
     require(binary.stat().st_mtime < started.timestamp()+1, 'staged binary postdates the session')
     require(digest == recorded['binary_sha256'] == recorded['records_probe']['binary_sha256'],
             'staged viewer and signed-out receipt disagree')
-    require(bool(recorded['records_probe']['sun'].get('whole_draw_fixture')) == (stage == 'M5SunLive'),
+    require(bool(recorded['records_probe']['sun'].get('whole_draw_fixture')) == (stage != 'M5Appearance'),
             'viewer receipt belongs to a different stage')
     return digest
 
@@ -127,7 +127,7 @@ def analyze(log, stage, expected=None):
     require(not expected or expected.lower() == digest, 'viewer log checksum mismatch')
     started = session(log, stage)
     binary = receipt(stage, started)
-    live = stage == 'M5SunLive'
+    live = stage != 'M5Appearance'
     result = live_records.validate_live(log) if live else live_records.validate_sun(log, parity=True)
     sun = result['sun']
     world = log.split(b'--> STATE_STARTED', 1)[1].split(b'M5 device closed ', 1)[0]
@@ -209,7 +209,7 @@ def main():
     result = analyze(args.world.read_bytes(), args.stage, args.sha256)
     text = json.dumps(result, indent=2, allow_nan=False)+'\n'
     if args.record:
-        name = 'm5-appearance-world' if args.stage == 'M5Appearance' else 'm5-sun-live-appearance-world'
+        name = STAGES[args.stage] + ('-world' if args.stage == 'M5Appearance' else '-appearance-world')
         (EVIDENCE/(name+'.json')).write_bytes(text.encode('ascii'))
     print(text, end='')
 

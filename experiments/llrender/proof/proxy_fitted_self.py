@@ -42,7 +42,11 @@ def selection(part,classic,cache):
     if not classic and 2*len(ids)>=n:
         mode='sloppy'
         ids,_=proxy_reduce.simplify(p,raw,[n],goal,mode)
-    if len(ids)<=1 or len(ids)>=n or (not classic and 2*len(ids)>=n):
+    elif not classic and len(ids)>CAP//4:
+        retry,_=proxy_reduce.simplify(p,raw,[n],CAP//4,'sloppy')
+        if 1<len(retry)<=CAP//4 and len(np.unique(retry))<len(p):
+            ids,mode=retry,'sloppy'
+    if len(ids)<=1 or len(ids)>=n or (not classic and (2*len(ids)>=n or len(np.unique(ids))==len(p))):
         ids=None
         mode='irreducible'
     cache[key]=ids,mode
@@ -124,6 +128,7 @@ def run(folder):
     fit=re.sub(r'\s+','',FITTED.read_text(encoding='utf-8'))
     classic=re.sub(r'\s+','',CLASSIC.read_text(encoding='utf-8'))
     require(f'triangleCap={CAP},divisor={DIVISOR}' in fit and 'if(n*2>=size)n=simplify(true)' in fit
+            and 'largeFaceIndices=3u*(triangleCap/4u)' in fit
             and 'std::max(8u,U32(nf)/3u)' in classic,'review current fitted policy')
     previous=json.loads(baseline.TARGET.read_bytes())
     gpu.TMP.mkdir(parents=True,exist_ok=True)
@@ -158,7 +163,7 @@ def run(folder):
                     'Warm-cache approximation only. No cold build scheduling, live traversal, memory eviction, frame timing or viewer wiring test.',
                     'CPU packet order and original vertex offsets determine attachment admission. Captured nonzero-alpha attachment parts stand in for loaded viewer meshes.',
                     'proxy_reduce.simplify renumbers referenced vertices locally in first-reference order before reduction. Native indices, stride and tie decisions can differ.',
-                    'Per-face safe reduction targets max(8,n//16) for attachments. Retry spatial reduction at half size or larger. Skip tiny, irreducible or over-budget parts.',
+                    'Per-face safe reduction targets max(8,n//16) for attachments. Retry spatial reduction at half size or larger. A valid topology result above a quarter of the attachment cap gets one spatial retry at that share. Skip tiny, irreducible or over-budget parts.',
                     'Classic reduction selects max(8,n//3) once per recorded topology, then reuses indices with current posed vertices. The attachment cap excludes classic geometry.',
                     'All nonzero-base-alpha triangles are opaque and two sided. No baked alpha, BRDF, light intensity, other objects, contact shadows or receiver offsets.',
                     'Visibility errors are absolute fractions per receiver-light pair. Facing uses positive geometric N.L. The attachments-only variant retains classic receivers.'])

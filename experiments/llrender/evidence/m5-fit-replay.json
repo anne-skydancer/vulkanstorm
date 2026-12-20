@@ -1,0 +1,272 @@
+{
+  "device": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "glsl_sha256": {
+    "proxyCast": "e0e5b8ca27d0db20bca1e8a7d8f3b46679b83eea3e9af731e1318217f37b3e5e",
+    "proxyDepth": "7edea935f30e4f846f89255a8705374af2ac36d63e60c3448b2a0788fdf9bfbb",
+    "proxyScreen": "e1a880abee8e7f446f882640f676c7d6a58ac7db28369ad852ef8a9a5484fd53",
+    "proxyResolve": "646cfd10837198f9ba74aaa90443147f27b83bd9a86e50f483d344600c8488f9",
+    "proxyCheck": "e2d384f2c7b8bd68c4eec488e4d9cc12b74e68276bf00f6f4a4cecf023a10f0b",
+    "lookup": "5eeb75939c4bf21f957427fa7e930c8bab7d1c642ae4bf29aed1e1ae6c44b57b"
+  },
+  "source_sha256": {
+    "proxy_fitted_self.py": "0fe31ba56f237cd5ddaba1bd5134c883cc99ce139c4d4fa6450ae30247e9b972",
+    "proxy_self.py": "d883b6a1789c4e51a0fdc88ca75595f41047fe35cbb8a16fc51da1cdcdfcdfba",
+    "proxy_gpu_test.py": "d004d8c2025c24b2edae0778ac0e263cccd8e6d4419bf0d902b63e4dba36217f",
+    "crowd_raster.py": "f6e7b7c76720422a09723b0a7c97c0a2b4ed127bdfeb8c7d7e83d263d03af3df",
+    "proxy_reduce.py": "424c276930a08edf55e01c2b4b54a64bd7ff87cc93ba5c06a76f45a6d9bc7f2e",
+    "proxy_reduce.cpp": "129e276d196563830fef36a5b47a8600e6491c927a19372e7c1aed177b5d90aa",
+    "proxy-self.json": "c96eda28b06de193c3af413c87ec22fa6a4c51b5326f73da3da6967dae249b40",
+    "llproxyfit.h": "f504ea3f69c4a1320d0ed168b965dbb17c9b1090d1a4f4eb5edadc7355034b51",
+    "llproxyclassic.h": "73b9704b4b9194badde29c49edc56e360b44e72582718d7f9b853315494a6089"
+  },
+  "selection": [
+    {
+      "tick": 12,
+      "classic_parts": 7,
+      "classic_hits": 0,
+      "classic_triangles": 2927,
+      "attachment_parts": 456,
+      "attachment_hits": 9,
+      "attachment_triangles": 36355,
+      "safe": 421,
+      "sloppy": 23,
+      "size": 10,
+      "irreducible": 2,
+      "budget": 0,
+      "total_vertices": 38680,
+      "total_triangles": 39282
+    },
+    {
+      "tick": 13,
+      "classic_parts": 7,
+      "classic_hits": 7,
+      "classic_triangles": 2927,
+      "attachment_parts": 456,
+      "attachment_hits": 444,
+      "attachment_triangles": 37848,
+      "safe": 422,
+      "sloppy": 22,
+      "size": 10,
+      "irreducible": 2,
+      "budget": 0,
+      "total_vertices": 40081,
+      "total_triangles": 40775
+    },
+    {
+      "tick": 14,
+      "classic_parts": 7,
+      "classic_hits": 7,
+      "classic_triangles": 2927,
+      "attachment_parts": 456,
+      "attachment_hits": 446,
+      "attachment_triangles": 37848,
+      "safe": 422,
+      "sloppy": 22,
+      "size": 10,
+      "irreducible": 2,
+      "budget": 0,
+      "total_vertices": 40081,
+      "total_triangles": 40775
+    },
+    {
+      "tick": 15,
+      "classic_parts": 7,
+      "classic_hits": 7,
+      "classic_triangles": 2927,
+      "attachment_parts": 455,
+      "attachment_hits": 442,
+      "attachment_triangles": 37792,
+      "safe": 422,
+      "sloppy": 21,
+      "size": 10,
+      "irreducible": 2,
+      "budget": 0,
+      "total_vertices": 40004,
+      "total_triangles": 40719
+    },
+    {
+      "tick": 16,
+      "classic_parts": 7,
+      "classic_hits": 7,
+      "classic_triangles": 2927,
+      "attachment_parts": 456,
+      "attachment_hits": 446,
+      "attachment_triangles": 37848,
+      "safe": 422,
+      "sloppy": 22,
+      "size": 10,
+      "irreducible": 2,
+      "budget": 0,
+      "total_vertices": 40081,
+      "total_triangles": 40775
+    },
+    {
+      "tick": 17,
+      "classic_parts": 7,
+      "classic_hits": 7,
+      "classic_triangles": 2927,
+      "attachment_parts": 456,
+      "attachment_hits": 446,
+      "attachment_triangles": 36355,
+      "safe": 421,
+      "sloppy": 23,
+      "size": 10,
+      "irreducible": 2,
+      "budget": 0,
+      "total_vertices": 38680,
+      "total_triangles": 39282
+    }
+  ],
+  "aggregate": {
+    "front": {
+      "visible": 281483,
+      "all_in_range": {
+        "receiver_light_pairs": 1861099,
+        "reference_mean_visibility": 0.42942294478416443,
+        "fitted": {
+          "mean_absolute": 0.015833791345357895,
+          "p95": 0.07633522152900696,
+          "brighter_over_010": 43508,
+          "darker_over_010": 7834,
+          "brighter_over_050": 10,
+          "darker_over_050": 285,
+          "mean_signed": 0.009155606850981712
+        },
+        "fitted_attachments_only": {
+          "mean_absolute": 0.07027348130941391,
+          "p95": 0.32268279790878296,
+          "brighter_over_010": 403871,
+          "darker_over_010": 3058,
+          "brighter_over_050": 36747,
+          "darker_over_050": 0,
+          "mean_signed": 0.06846414506435394
+        },
+        "previous_shells": {
+          "mean_absolute": 0.0836908146739006,
+          "p95": 0.35581865906715393,
+          "brighter_over_010": 280909,
+          "darker_over_010": 242586,
+          "brighter_over_050": 33426,
+          "darker_over_050": 7754,
+          "mean_signed": 0.015081220306456089
+        },
+        "mae_reduction_pct": 81.08061033094981
+      },
+      "facing": {
+        "receiver_light_pairs": 866299,
+        "reference_mean_visibility": 0.7055609822273254,
+        "fitted": {
+          "mean_absolute": 0.016514262184500694,
+          "p95": 0.07465951144695282,
+          "brighter_over_010": 16714,
+          "darker_over_010": 5149,
+          "brighter_over_050": 0,
+          "darker_over_050": 224,
+          "mean_signed": 0.008241718634963036
+        },
+        "fitted_attachments_only": {
+          "mean_absolute": 0.0571940578520298,
+          "p95": 0.2568981349468231,
+          "brighter_over_010": 156871,
+          "darker_over_010": 2355,
+          "brighter_over_050": 8972,
+          "darker_over_050": 0,
+          "mean_signed": 0.05432473123073578
+        },
+        "previous_shells": {
+          "mean_absolute": 0.09137268364429474,
+          "p95": 0.3686799705028534,
+          "brighter_over_010": 115332,
+          "darker_over_010": 153235,
+          "brighter_over_050": 13182,
+          "darker_over_050": 6812,
+          "mean_signed": -0.003509319154545665
+        },
+        "mae_reduction_pct": 81.9264778861162
+      }
+    },
+    "back": {
+      "visible": 281485,
+      "all_in_range": {
+        "receiver_light_pairs": 1895664,
+        "reference_mean_visibility": 0.5208651423454285,
+        "fitted": {
+          "mean_absolute": 0.014939414337277412,
+          "p95": 0.0739326924085617,
+          "brighter_over_010": 45423,
+          "darker_over_010": 7811,
+          "brighter_over_050": 21,
+          "darker_over_050": 144,
+          "mean_signed": 0.009519577026367188
+        },
+        "fitted_attachments_only": {
+          "mean_absolute": 0.07106256484985352,
+          "p95": 0.33375024795532227,
+          "brighter_over_010": 417081,
+          "darker_over_010": 870,
+          "brighter_over_050": 37773,
+          "darker_over_050": 0,
+          "mean_signed": 0.07006634771823883
+        },
+        "previous_shells": {
+          "mean_absolute": 0.12091758847236633,
+          "p95": 0.5534014105796814,
+          "brighter_over_010": 525501,
+          "darker_over_010": 111093,
+          "brighter_over_050": 119077,
+          "darker_over_050": 2593,
+          "mean_signed": 0.08724154531955719
+        },
+        "mae_reduction_pct": 87.64496172474398
+      },
+      "facing": {
+        "receiver_light_pairs": 1066711,
+        "reference_mean_visibility": 0.7601202726364136,
+        "fitted": {
+          "mean_absolute": 0.014439836144447327,
+          "p95": 0.06846633553504944,
+          "brighter_over_010": 20468,
+          "darker_over_010": 4632,
+          "brighter_over_050": 15,
+          "darker_over_050": 119,
+          "mean_signed": 0.008382639847695827
+        },
+        "fitted_attachments_only": {
+          "mean_absolute": 0.05150364339351654,
+          "p95": 0.2371213138103485,
+          "brighter_over_010": 180656,
+          "darker_over_010": 809,
+          "brighter_over_050": 7097,
+          "darker_over_050": 0,
+          "mean_signed": 0.05011216178536415
+        },
+        "previous_shells": {
+          "mean_absolute": 0.09514029324054718,
+          "p95": 0.40155479311943054,
+          "brighter_over_010": 251067,
+          "darker_over_010": 75516,
+          "brighter_over_050": 26992,
+          "darker_over_050": 2084,
+          "mean_signed": 0.0544903464615345
+        },
+        "mae_reduction_pct": 84.82258604360354
+      }
+    }
+  },
+  "scope": [
+    "Six recorded poses of one local wearer. Same full-detail front and back receivers and recorded admitted point lamps as proxy-self.json.",
+    "Previous shells are read from proxy-self.json after checking GLSL hashes, receiver counts and creator reference means.",
+    "Warm-cache approximation only. No cold build scheduling, live traversal, memory eviction, frame timing or viewer wiring test.",
+    "CPU packet order and original vertex offsets determine attachment admission. Captured nonzero-alpha attachment parts stand in for loaded viewer meshes.",
+    "proxy_reduce.simplify renumbers referenced vertices locally in first-reference order before reduction. Native indices, stride and tie decisions can differ.",
+    "Per-face safe reduction targets max(8,n//16) for attachments. Retry spatial reduction at half size or larger. A valid topology result above a quarter of the attachment cap gets one spatial retry at that share. Skip tiny, irreducible or over-budget parts.",
+    "Classic reduction selects max(8,n//3) once per recorded topology, then reuses indices with current posed vertices. The attachment cap excludes classic geometry.",
+    "All nonzero-base-alpha triangles are opaque and two sided. No baked alpha, BRDF, light intensity, other objects, contact shadows or receiver offsets.",
+    "Visibility errors are absolute fractions per receiver-light pair. Facing uses positive geometric N.L. The attachments-only variant retains classic receivers."
+  ],
+  "spdx": "GPL-3.0-or-later",
+  "prior": "proxy-fitted-self.json",
+  "selection_equal": true,
+  "aggregate_equal": true
+}

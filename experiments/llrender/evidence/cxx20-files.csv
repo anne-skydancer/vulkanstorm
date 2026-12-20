@@ -96,7 +96,7 @@ indra/newview/llinventorypanel.cpp,verify receiver contains L2741,no
 indra/newview/llmeshrepository.cpp,explicit this with copy default L5016; verify receiver contains L4701,no
 indra/newview/llpaneleventinfo.cpp,explicit this with copy default L145,no
 indra/newview/llpreviewscript.cpp,verify receiver contains L1687,no
-indra/newview/llproxyfit.h,std::erase_if L97,no
+indra/newview/llproxyfit.h,std::erase_if L122,no
 indra/newview/llproxygeometry.h,std::bit_cast L31; std::erase_if L418,no
 indra/newview/llselectmgr.cpp,verify receiver contains L8076,no
 indra/newview/llshadowdirtyfeed.cpp,verify receiver contains L400,no
