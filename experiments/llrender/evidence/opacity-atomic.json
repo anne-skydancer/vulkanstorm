@@ -1,0 +1,530 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "gl": "4.6.0 NVIDIA 621.47",
+  "card": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "shader_sha256": {
+    "opacity_atomic.slang": "b3d7c2c1593a8a443e3a247028396eaaff6927d4cd3d0d25c8c80f2efeff93e9",
+    "opacity_atomic_io.slang": "e4bc542ff2080301471c3e1d0db51523740a3fc2575a5d7847fc98698d9b7945",
+    "opacity_atomic_vertex.slang": "cbe5168d8e28f31f2e5cf70ec1df7ff294070b2885e7afe8c21221a6b11ba780",
+    "surface_motion.slang": "cabcdd330112c0a0bd84cb2157f8522846e0d392e53fec8ea6057ea9ee02131b",
+    "motion_atomic.slang": "2949e769c8c17e2523aa6bda4c804a784d9a2e73fc4a9f7f39aaaf67dadf1648",
+    "material_response.slang": "83a58daf5c0d1330790e5085b75a2b1d1d9f08f9ca372054c4d88399b07b8370",
+    "alphaStochasticF.glsl": "f112006b272319ab0233318be5b1c320179feab47a84b8ba76e5cc266d578b34",
+    "stochasticSampleF.glsl": "f2a7a1c6ec0dae8cfef9661552e98277be1eba6ba3f30587ddf458f5747a1276"
+  },
+  "checks": {
+    "one_lane": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 4096,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 4096,
+      "fused_uncovered": 0,
+      "fused_rejected": 32
+    },
+    "hidden": {
+      "panels": 1,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 4096,
+      "fused_rejected": 0
+    },
+    "silhouette": {
+      "panels": 1,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 240,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 48,
+      "fused_uncovered": 1744,
+      "fused_rejected": 0
+    },
+    "coincident": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "rank": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 0
+    },
+    "ineligible": {
+      "panels": 4,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 4096,
+      "fused_rejected": 0
+    },
+    "glare": {
+      "panels": 1,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 32
+    },
+    "faint_lace": {
+      "panels": 1,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 3072,
+      "fused_rejected": 0
+    },
+    "joint_blend": {
+      "panels": 1,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 16
+    },
+    "mixed_motion": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 413
+    },
+    "subpixel": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 3584,
+      "fused_rejected": 0
+    },
+    "fractional": {
+      "panels": 6,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "missing_pose": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "bad_pose": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "range": {
+      "panels": 2,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 3072,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "saturated": {
+      "panels": 64,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "forward": {
+      "panels": 64,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    },
+    "reverse": {
+      "panels": 64,
+      "lanes": 32768,
+      "changed_channels": 0,
+      "partial_pixels": 0,
+      "fused_dual_disagree": 0,
+      "separate_dual_disagree": 0,
+      "fused_uncovered": 0,
+      "fused_rejected": 4096
+    }
+  },
+  "check_size": [
+    128,
+    32
+  ],
+  "timed_size": [
+    1920,
+    1080
+  ],
+  "runs": 40,
+  "warmup": 8,
+  "timings": {
+    "one": {
+      "layers": 1,
+      "triangles_per_pass": 2,
+      "grid": [
+        1,
+        1
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.063968,
+          "p95": 0.0661152
+        },
+        "separate": {
+          "p50": 0.08192,
+          "p95": 0.08583039999999999
+        },
+        "dual": {
+          "p50": 0.147856,
+          "p95": 0.1783536
+        },
+        "fused": {
+          "p50": 0.11465600000000001,
+          "p95": 0.1175568
+        }
+      }
+    },
+    "same": {
+      "layers": 4,
+      "triangles_per_pass": 8,
+      "grid": [
+        1,
+        1
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.110544,
+          "p95": 0.1111056
+        },
+        "separate": {
+          "p50": 0.177408,
+          "p95": 0.1788864
+        },
+        "dual": {
+          "p50": 0.25868800000000003,
+          "p95": 0.26035359999999996
+        },
+        "fused": {
+          "p50": 0.21484799999999998,
+          "p95": 0.2157792
+        }
+      }
+    },
+    "different": {
+      "layers": 4,
+      "triangles_per_pass": 8,
+      "grid": [
+        1,
+        1
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.11088,
+          "p95": 0.11111359999999999
+        },
+        "separate": {
+          "p50": 0.17784,
+          "p95": 0.1791408
+        },
+        "dual": {
+          "p50": 0.291792,
+          "p95": 0.29267679999999996
+        },
+        "fused": {
+          "p50": 0.287024,
+          "p95": 0.28801279999999996
+        }
+      }
+    },
+    "lace": {
+      "layers": 4,
+      "triangles_per_pass": 8,
+      "grid": [
+        1,
+        1
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.110048,
+          "p95": 0.1184992
+        },
+        "separate": {
+          "p50": 0.19,
+          "p95": 0.22661599999999943
+        },
+        "dual": {
+          "p50": 0.298176,
+          "p95": 0.3106064
+        },
+        "fused": {
+          "p50": 0.26217599999999996,
+          "p95": 0.5280655999999998
+        }
+      }
+    },
+    "hidden": {
+      "layers": 4,
+      "triangles_per_pass": 8,
+      "grid": [
+        1,
+        1
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.06304,
+          "p95": 0.063888
+        },
+        "separate": {
+          "p50": 0.0832,
+          "p95": 0.0852512
+        },
+        "dual": {
+          "p50": 0.148032,
+          "p95": 0.1781136
+        },
+        "fused": {
+          "p50": 0.112672,
+          "p95": 0.1159408
+        }
+      }
+    },
+    "deep": {
+      "layers": 16,
+      "triangles_per_pass": 32,
+      "grid": [
+        1,
+        1
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.30856,
+          "p95": 0.5479679999999998
+        },
+        "separate": {
+          "p50": 0.563376,
+          "p95": 0.9214111999999998
+        },
+        "dual": {
+          "p50": 0.8742559999999999,
+          "p95": 1.2106511999999996
+        },
+        "fused": {
+          "p50": 1.0032800000000002,
+          "p95": 1.3223935999999998
+        }
+      }
+    },
+    "rigged": {
+      "layers": 4,
+      "triangles_per_pass": 115200,
+      "grid": [
+        160,
+        90
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.326384,
+          "p95": 0.32736
+        },
+        "separate": {
+          "p50": 0.426128,
+          "p95": 0.7476096
+        },
+        "dual": {
+          "p50": 0.7205919999999999,
+          "p95": 1.0570848
+        },
+        "fused": {
+          "p50": 0.456496,
+          "p95": 0.7932735999999999
+        }
+      }
+    },
+    "rigged_lace": {
+      "layers": 4,
+      "triangles_per_pass": 115200,
+      "grid": [
+        160,
+        90
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.144224,
+          "p95": 0.4065935999999998
+        },
+        "separate": {
+          "p50": 0.24792,
+          "p95": 0.251784
+        },
+        "dual": {
+          "p50": 0.67288,
+          "p95": 0.9973615999999998
+        },
+        "fused": {
+          "p50": 0.371408,
+          "p95": 0.6500799999999999
+        }
+      }
+    },
+    "rigged_dense": {
+      "layers": 4,
+      "triangles_per_pass": 1843200,
+      "grid": [
+        640,
+        360
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1920,
+        1080
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 1.0536159999999999,
+          "p95": 1.3197375999999998
+        },
+        "separate": {
+          "p50": 1.7332640000000001,
+          "p95": 2.0030623999999997
+        },
+        "dual": {
+          "p50": 2.380512,
+          "p95": 2.4185343999999995
+        },
+        "fused": {
+          "p50": 1.353504,
+          "p95": 1.6376335999999996
+        }
+      }
+    },
+    "rigged_small": {
+      "layers": 4,
+      "triangles_per_pass": 1843200,
+      "grid": [
+        640,
+        360
+      ],
+      "rect": [
+        720.0,
+        270.0,
+        1200.0,
+        810.0
+      ],
+      "ms": {
+        "opacity": {
+          "p50": 0.444064,
+          "p95": 0.7109647999999997
+        },
+        "separate": {
+          "p50": 0.9608479999999999,
+          "p95": 1.3206047999999997
+        },
+        "dual": {
+          "p50": 0.7434080000000001,
+          "p95": 1.088744
+        },
+        "fused": {
+          "p50": 0.9616480000000001,
+          "p95": 1.3062192000000001
+        }
+      }
+    }
+  },
+  "scope": "GL_TIME_ELAPSED clear, total opacity, motion, barriers and one consuming draw including eight transmittance loads. Pre-existing opaque depth, pose data and texture data prepared before timing. No stochastic depth draw, shaded accumulation, identity, per-layer depth correspondence or history filtering. Separate has one single-sample motion draw. Dual adds a multisample MIN attachment. Fused updates two single-sample R32UI array layers with bounded CAS. Checks compare red and green per lane with resident mode 1 mask and finite guards using the fixture material. Bounds comparison uses midpoint and span."
+}
