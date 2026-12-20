@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "record_source.h"
+#include "record_frame.h"
 #include "llvolumeobserver.h"
 #include <chrono>
 #include <string>
@@ -15,10 +15,11 @@ inline Dirty reason(Event event)
         case Event::move:       return Dirty::placement;
         case Event::look:       return Dirty::look|Dirty::material;
         case Event::material:   return Dirty::material;
-        case Event::geometry:   return Dirty::mesh|Dirty::placement|Dirty::look;
+        case Event::geometry:   return Dirty::mesh|Dirty::placement|Dirty::look|Dirty::skin;
         case Event::skin:       return Dirty::skin;
-        case Event::parent:     return Dirty::attachment|Dirty::placement|Dirty::skin;
+        case Event::parent:     return Dirty::attachment|Dirty::placement|Dirty::skin|Dirty::look;
         case Event::visibility: return Dirty::visibility;
+        case Event::faces:      return Dirty::placement|Dirty::look;
         default:                return Dirty::all;
     }
 }
@@ -28,6 +29,7 @@ class Session
     using Clock=std::chrono::steady_clock;
     // Limits are admission guards. No eviction or substitution on overload.
     Journal<Row> journal{262144,262144,8192};
+    FrameInputs current{journal};
     // Borrow an address only as a reverse-index token. Resolve the exact
     // object lifetime on every use. No owner, reference or queued pointer.
     using Token=std::uintptr_t;
@@ -40,6 +42,71 @@ class Session
     Serial written{}, removed{}, unchanged{}, deadlines{}, checkedFaces{}, surfaces{}, loading{}, actors{}, hud{};
     Serial poseCurrent{}, posePending{}, offscreen{}, bounded{}, skinned{}, attached{}, animated{};
     bool failed{};
+
+    struct Reads
+    {
+        Serial count{}, bytes{}, ns{};
+        void add(Clock::time_point start,std::size_t size)
+        {
+            ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+            ++count;
+            bytes+=size;
+        }
+    };
+    Reads places, layouts, materials, skins;
+
+    Row refresh(Key key,Dirty mask,LLVOVolume& object)
+    {
+        // find is intentionally allowed only here for reusing clean
+        // components of the same lifetime. Never return it to a draw.
+        const auto* old=journal.find(key);
+        const auto* mesh=object.getVolume();
+        const auto token=reinterpret_cast<Token>(mesh);
+        const auto prior=sources.find(key.life);
+        if (!old || token!=(prior==sources.end() ? 0 : prior->second))
+        {
+            mask=Dirty::all;
+            bind(key,mesh);
+        }
+        Row row=old ? *old : Row{};
+        const auto needs=[&](Dirty bits){return (mask&bits)!=Dirty::none;};
+        auto* drawable=object.mDrawable.get();
+        if (drawable && drawable->isDead()) drawable=nullptr;
+        if (row.drawable!=bool(drawable) || (drawable && row.drawableFaces!=drawable->getNumFaces()))
+            mask|=Dirty::placement|Dirty::look;
+        if (row.requested!=object.getLOD()) mask|=Dirty::placement|Dirty::mesh;
+
+        if (needs(Dirty::placement|Dirty::visibility|Dirty::attachment))
+        {
+            const auto start=Clock::now();
+            static_cast<Placement&>(row)=placement(object);
+            places.add(start,sizeof(Placement));
+            if (old && (old->rigged!=row.rigged || old->actor!=row.actor ||
+                old->active!=row.active || old->built!=row.built || old->parent!=row.parent))
+                mask|=Dirty::skin|Dirty::look;
+        }
+        if (needs(Dirty::mesh))
+        {
+            const auto start=Clock::now();
+            row.geometry=geometry(object);
+            layouts.add(start,sizeof(Mesh)+row.geometry->surfaces.size()*sizeof(Surface));
+            if (old && old->geometry->surfaces.size()!=row.geometry->surfaces.size()) mask|=Dirty::look;
+        }
+        if (needs(Dirty::skin))
+        {
+            const auto start=Clock::now();
+            static_cast<Skin&>(row)=binding(object);
+            skins.add(start,sizeof(Skin));
+        }
+        if (needs(Dirty::look|Dirty::material) || row.appearance->transient ||
+            row.appearance->looks.size()!=object.getNumTEs())
+        {
+            const auto start=Clock::now();
+            row.appearance=appearance(object,row);
+            materials.add(start,sizeof(Appearance)+row.appearance->looks.size()*sizeof(std::optional<Look>));
+        }
+        return row;
+    }
 
     void bind(Key key,const LLVolume* mesh)
     {
@@ -71,11 +138,11 @@ class Session
     void observe(const Row& row,LLVOVolume& object)
     {
         bounded+=row.bounded;
-        surfaces+=row.surfaces.size();
+        surfaces+=row.geometry->surfaces.size();
         attached+=row.attachment!=0;
         hud+=row.hud;
         actors+=row.actor!=Id{};
-        for (const auto& entry:row.looks)
+        for (const auto& entry:row.appearance->looks)
         {
             ++checkedFaces;
             loading+=!entry || entry->pending();
@@ -166,6 +233,46 @@ class Session
 public:
     Serial completedSweeps() const { return sweeps; }
 
+    // Login fixture drives the same demand reader while a change is
+    // waiting in the FIFO. Neither lookup may drain or repair the row.
+    bool pendingMove(Serial display,LLVOVolume& object)
+    {
+        current.begin(display);
+        const auto key=journal.current(look_detail::id(object.getID()));
+        const auto* old=key ? journal.find(*key) : nullptr;
+        const auto* unit=current.request(object);
+        return old && journal.pending(*key) && !journal.ready(*key) && unit &&
+            !unit->gate.accepts(display,gFrameCount) && unit->members.size()==1 &&
+            unit->members[0].key==*key && unit->members[0].where.position!=old->position &&
+            !placementDifference(unit->members[0].where,placement(object)).field &&
+            current.request(object)==unit;
+    }
+
+    bool publicationProbe(Serial display,LLVOVolume& object)
+    {
+        current.begin(display);
+        const auto* unit=current.request(object);
+        const bool candidate=unit && unit->gate.accepts(display,gFrameCount) &&
+            !unit->gate.accepts(display+1,gFrameCount) &&
+            unit->transforms.size()==1 && unit->transforms.front().size()==1;
+        current.finish(display);
+        current.begin(++display);
+        current.request(object);
+        note(&object,Event::move);
+        current.finish(display);
+        return candidate && current.accepted==1 && current.changed==1;
+    }
+
+    void beforeCull(Serial display)
+    {
+        if (!failed) current.beforeCull(display);
+    }
+
+    void finish(Serial display)
+    {
+        if (!failed) current.finish(display);
+    }
+
     void sharedEdit(const LLVolume* mesh,llvolume_observer::Change kind)
     {
         const auto it=dependents.find(reinterpret_cast<Token>(mesh));
@@ -211,11 +318,10 @@ public:
         journal.collect(done);
         const auto until=Clock::now()+std::chrono::microseconds(1500);
         const auto batch=journal.admit(serial,512,
-            [this](Key key,Dirty)->std::optional<Row> {
+            [this](Key key,Dirty mask)->std::optional<Row> {
                 if (auto* object=resolve(key.id))
                 {
-                    bind(key,object->getVolume());
-                    return snapshot(*object);
+                    return refresh(key,mask,*object);
                 }
                 bind(key,nullptr);
                 fault(key.life,{"absent"});
@@ -256,6 +362,17 @@ public:
             << " meshes=" << dependents.size() << " subscribers=" << sources.size()
             << " tangents=" << tangentEvents << " assets=" << assetEvents
             << " generated=" << generatedEvents << " shared_edits=" << sharedEdits
+            << " place_reads=" << places.count << " place_bytes=" << places.bytes << " place_ns=" << places.ns
+            << " mesh_reads=" << layouts.count << " mesh_bytes=" << layouts.bytes << " mesh_ns=" << layouts.ns
+            << " look_reads=" << materials.count << " look_bytes=" << materials.bytes << " look_ns=" << materials.ns
+            << " skin_reads=" << skins.count << " skin_bytes=" << skins.bytes << " skin_ns=" << skins.ns
+            << " pre_cull=" << current.frames << " units=" << current.requested << " members=" << current.members
+            << " ready_units=" << current.accepted << " actor_units=" << current.actorUnits
+            << " fallback_units=" << current.unavailable << " changed_units=" << current.changed
+            << " hot_pending=" << current.pending << " hot_rigged=" << current.rigged
+            << " hot_posed=" << current.posed << " hot_unseen=" << current.unseen
+            << " hot_unindexed=" << current.unindexed << " hot_limits=" << current.limits
+            << " hot_ns=" << current.ns << " hot_max_phase_ns=" << current.maxNs
             << " pose_pending=" << posePending << " faults=" << faults << LL_ENDL;
         if (std::string_view(phase)=="closed")
             for (const auto& [field,count]:byField)
@@ -277,15 +394,19 @@ inline void start() noexcept
             try { session->event(object,event); }
             catch (...) { session->fail(); }
         };
-        LL_INFOS("Window") << "M5 records opened" << LL_ENDL;
+        LL_INFOS("Window") << "M5 records opened current=1" << LL_ENDL;
     }
     catch (...) { LL_WARNS("Window") << "M5 records unavailable" << LL_ENDL; }
 }
 
-inline void advance(Serial serial,Serial completed) noexcept
+inline void advance(Serial serial,Serial completed,Serial display=0) noexcept
 {
     if (!session) return;
-    try { session->step(serial,completed); }
+    try
+    {
+        session->finish(display);
+        session->step(serial,completed);
+    }
     catch (...) { session->fail(); }
 }
 

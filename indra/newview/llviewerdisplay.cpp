@@ -960,6 +960,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
         LLPipeline::sUnderWaterRender = LLViewerCamera::getInstance()->cameraUnderWater();
         capture.camera(*LLViewerCamera::getInstance());
+        if (render_extract::m5::active() && !gSnapshot && !gCubeSnapshot && LLPipeline::sRenderDeferred)
+        {
+            render_extract::m5::beforeWorldCull();
+        }
         {
             render_extract::m5::StallScope stallWorldCull(render_extract::m5::Phase::cull);
             gPipeline.updateCull(*LLViewerCamera::getInstance(), result);

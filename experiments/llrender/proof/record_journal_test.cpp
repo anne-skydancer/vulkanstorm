@@ -271,9 +271,10 @@ void backlog(bool removals)
         const bool pending=j.pending(mover);
         fallback+=pending;
         REQUIRE(j.check(mover,source,same)==(pending ? Check::pending : Check::match));
-        // Simulate selecting the current producer for this entire unit.
-        // This is a read policy test, not a second publisher or a GPU draw.
-        const auto& selected=pending ? source : *published;
+        FrameGate unit(position,7);
+        unit.require(j.ready(mover)!=nullptr);
+        REQUIRE(unit.accepts(position,7)==!pending);
+        const auto& selected=unit.accepts(position,7) ? *j.ready(mover) : source;
         REQUIRE(selected==source);
     } while (j.stats().pending);
     REQUIRE(j.stats().peakPending==count && j.stats().maxAge==33);
@@ -281,6 +282,33 @@ void backlog(bool removals)
     std::cout << (removals ? "removals" : "arrivals") << " peak=" << count
               << " missed=" << j.stats().maxAge << " stale_lookup=" << stale
               << " current_source=" << fallback << " correct=" << position << '\n';
+}
+
+void frame()
+{
+    Journal<Row> j(4,4,8);
+    auto a=j.birth(id(1)), b=j.birth(id(2));
+    REQUIRE(!j.ready(a) && !j.ready(b));
+    j.admit(1,2,read);
+    FrameGate unit(11,42);
+    unit.require(j.ready(a) && j.ready(b));
+    REQUIRE(unit.accepts(11,42) && !unit.accepts(12,42) && !unit.accepts(11,43));
+    REQUIRE(j.dirty(b,Dirty::look) && !j.ready(b) && j.ready(a));
+    unit.require(j.ready(a) && j.ready(b));
+    REQUIRE(!unit.accepts(11,42));
+    j.admit(2,2,read);
+    unit.require(j.ready(a) && j.ready(b));
+    REQUIRE(!unit.accepts(11,42)); // late completion cannot upgrade one pass
+    FrameGate oldPose(12,43);
+    oldPose.require(false);
+    oldPose.require(true);
+    REQUIRE(!oldPose.accepts(12,43));
+    REQUIRE(j.death(b) && !j.ready(b) && j.find(b));
+    auto c=j.birth(b.id);
+    REQUIRE(!j.ready(b) && !j.ready(c));
+    j.admit(3,2,read);
+    REQUIRE(!j.ready(b) && j.ready(c));
+    REQUIRE(!FrameGate(0,43).accepts(0,43));
 }
 
 // Keep an independent producer table. Repeated idle displays must process
@@ -355,6 +383,7 @@ int main()
     fifo();
     reuse();
     late();
+    frame();
     backlog(false);
     backlog(true);
     churn();

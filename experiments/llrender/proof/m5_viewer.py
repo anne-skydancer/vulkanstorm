@@ -333,13 +333,13 @@ def smoke(resident=False, settle=3):
     print('PASS signed-out login, resize and shutdown. Client pixels:', receipt['pixel_evidence'])
 
 
-def compare_frames(candidate, control):
+def compare_frames(candidate, control, control_exe=None):
     """Keep the raw result. Also isolate the embedded page and blinking caret
     in the two fixed client extents of the default 100% scale test skin."""
     import numpy as np
     from PIL import Image
     require(candidate['passed'] and candidate['binary_sha256'] == digest(EXE) and
-            control['passed'] and control['binary_sha256'] == digest(RESIDENT), 'viewer drift')
+            control['passed'] and control['binary_sha256'] == digest(control_exe or RESIDENT), 'viewer drift')
     rows = []
     for a, b in zip(candidate['frames'], control['frames'], strict=True):
         require(a['requested'] == b['requested'], 'window sizes differ')

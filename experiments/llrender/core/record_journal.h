@@ -58,6 +58,23 @@ struct Batch
 };
 enum class Check { match, pending, missing, stale, different };
 
+// A gate belongs to one complete producer unit (a linkset or an actor
+// with its attachments). Visibility and caster views share one decision.
+// Only the primary collection can open it. Later checks can only close it.
+class FrameGate
+{
+    Serial display;
+    std::uint32_t frame;
+    bool ready;
+public:
+    FrameGate(Serial id,std::uint32_t tick):display(id),frame(tick),ready(id!=0) {}
+    void require(bool condition) { ready&=condition; }
+    bool accepts(Serial id,std::uint32_t tick) const
+    {
+        return ready && id==display && tick==frame;
+    }
+};
+
 // Single display owner. Keys belong to one journal lifetime. A slot keeps
 // the newest producer lifetime separate from the last published lifetime.
 // Thus remove + immediate UUID reuse still invalidates the old footprint.
@@ -212,6 +229,18 @@ public:
         auto it=slots.find(key.id);
         if (it==slots.end() || it->second.published!=key.life) return nullptr;
         return it->second.row.get();
+    }
+    // Admission may deliberately retain a stale footprint. Only clean
+    // resources from this exact live generation can join a current pose.
+    const Row* ready(Key key) const
+    {
+        owner();
+        const auto it=slots.find(key.id);
+        if (it==slots.end()) return nullptr;
+        const auto& s=it->second;
+        if (!s.alive || s.life!=key.life || s.published!=key.life || s.mask!=Dirty::none)
+            return nullptr;
+        return s.row.get();
     }
     bool pending(Key key) const
     {

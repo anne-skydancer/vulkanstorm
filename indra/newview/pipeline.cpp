@@ -3512,7 +3512,13 @@ void LLPipeline::markRebuild(LLDrawable *drawablep, LLDrawable::EDrawableFlags f
 {
     if (drawablep && !drawablep->isDead() && assertInitialized())
     {
-        render_extract::records::note(drawablep->getVObj().get(), render_extract::records::Event::rebuild);
+        using RecordEvent = render_extract::records::Event;
+        // A position-only VBO rebuild does not replace the source mesh.
+        // Unknown/compound requests still invalidate all components.
+        const auto event = flag == LLDrawable::REBUILD_POSITION ? RecordEvent::move :
+            (flag == LLDrawable::REBUILD_TCOORD || flag == LLDrawable::REBUILD_COLOR ||
+             flag == LLDrawable::REBUILD_MATERIAL) ? RecordEvent::look : RecordEvent::rebuild;
+        render_extract::records::note(drawablep->getVObj().get(), event);
         if (!drawablep->isState(LLDrawable::IN_REBUILD_Q))
         {
             mBuildQ1.push_back(drawablep);

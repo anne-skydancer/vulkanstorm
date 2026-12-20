@@ -27,15 +27,20 @@ def inputs(cluster=False,records=False):
         files += [m.REPO/'indra/llwindow'/name for name in ('llwindowgl46.h','llwindowwin32.cpp')]
     if records:
         files += [m.HERE/name for name in ('live_records.py','record_look_test.cpp','record_journal_test.cpp',
-                                           'upload_context.py','upload_context.cpp','upload_post_test.cpp')]
+                                           'upload_context.py','upload_context.cpp','upload_post_test.cpp',
+                                           'vertex_upload.py','vertex_upload.cpp')]
         files += [m.HERE.parent/'core/record_journal.h']
         files += [m.REPO/'indra'/name for name in ('llrender/llimagegl.h','llrender/llimagegl.cpp',
                  'llmath/llvolume.cpp','llmath/llvolumeobserver.h','llprimitive/lltextureentry.cpp',
                  'llprimitive/lltextureentry.h','newview/llfetchedgltfmaterial.cpp','newview/llgltfmateriallist.cpp',
                  'newview/llfetchedgltfmaterial.h','newview/llselectmgr.cpp',
                  'llwindow/llwindowsdl2.cpp','newview/llviewertexture.cpp','newview/llviewerobject.cpp',
-                 'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/lldrawable.cpp')]
+                 'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/llvovolume.h','newview/lldrawable.cpp')]
         files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
+        files += [m.REPO/'indra'/name for name in ('llrender/llvertexbuffer.cpp','llrender/llvertexbuffer.h',
+                 'llrender/llriggedrevision.h','newview/llviewerdisplay.cpp',
+                 'newview/render_extract/m5_display.h','newview/render_extract/mesh_source.h',
+                 'newview/render_extract/mesh_packet.h','newview/render_extract/scene.h')]
     return {path.name:m.digest(path) for path in files}
 
 
@@ -56,7 +61,7 @@ def contracts(cluster=False,records=False):
         subprocess.run([sys.executable,'-B',m.HERE/'cluster_fence.py'],check=True,cwd=m.REPO)
         subprocess.run([sys.executable,'-B',m.HERE/'window_admission.py'],check=True,cwd=m.REPO)
     if records:
-        for script in ('live_records.py','upload_context.py'):
+        for script in ('live_records.py','upload_context.py','vertex_upload.py'):
             subprocess.run([sys.executable,'-B',m.HERE/script],check=True,cwd=m.REPO)
     m.require(pinned == inputs(cluster,records),'inputs changed during checks')
     m.save(m.REPORTS/'core.json',dict(inputs_sha256=pinned,texture_masks=256,
@@ -89,7 +94,12 @@ def check_objects(cluster=False,records=False):
         events = viewer/'render_extract/record_events.h'
         for name in ('pipeline','lldrawable','llviewerobject','llviewerobjectlist','llvovolume'):
             files.setdefault(name,[]).append(events)
+        for name in ('m5_display','llvovolume'):
+            files[name].append(viewer/'llvovolume.h')
         files['m5_display'].extend(events.parent.glob('record_*.h'))
+        for name in ('m5_display','llviewerdisplay'):
+            files[name].append(events.parent/'m5_display.h')
+        files['m5_display'].extend(events.parent/h for h in ('mesh_source.h','mesh_packet.h','scene.h'))
         for name in ('llviewerobject','llselectmgr','llfetchedgltfmaterial','m5_display'):
             files.setdefault(name,[]).append(viewer/'llfetchedgltfmaterial.h')
         files['m5_display'].append(m.HERE.parent/'core/record_journal.h')
@@ -107,6 +117,11 @@ def check_objects(cluster=False,records=False):
         m.require(max((render/name).stat().st_mtime_ns for name in ('llimagegl.cpp','llimagegl.h')) <=
                   obj.stat().st_mtime_ns <= lib.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
                   'stale llrender or viewer link')
+        vertex = m.BUILD/'llrender/llrender.dir/RelWithDebInfo/llvertexbuffer.obj'
+        m.require(max((render/name).stat().st_mtime_ns for name in
+                  ('llvertexbuffer.cpp','llvertexbuffer.h','llriggedrevision.h')) <=
+                  vertex.stat().st_mtime_ns <= lib.stat().st_mtime_ns,
+                  'stale vertex upload or llrender link')
     for name,deps in files.items():
         src = viewer/'render_extract' if name == 'm5_display' else viewer
         obj = cache/(name+'.obj')
@@ -148,6 +163,7 @@ def main():
     group.add_argument('--records',action='store_true',help='Use the isolated live record build')
     group.add_argument('--validate',action='store_true',help='Use the shared-resource validation build')
     group.add_argument('--material',action='store_true',help='Use the isolated material handoff build')
+    group.add_argument('--fresh',action='store_true',help='Use the isolated current-frame record build')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -169,6 +185,11 @@ def main():
         stage,key = 'M5Material','m5-material'
         control = m.BUILD/'newview/M5Validate/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-validate-viewer.json'
+    if args.fresh:
+        args.cluster = args.records = True
+        stage,key = 'M5Fresh','m5-fresh'
+        control = m.BUILD/'newview/M5Material/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-material-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -221,8 +242,15 @@ def main():
             import live_records
             probe = load('probe')
             m.require(probe['binary_sha256']==modes['binary_sha256'],'stale journal probe')
-            if args.material:
+            if args.material or args.fresh:
                 m.require(probe['material_handoff'],'missing material handoff proof')
+            if args.fresh:
+                m.require(probe['freshness'],'missing current-frame record proof')
+                previous = m.TMP/'m5-material-reports/smoke.json'
+                if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():
+                    prior = json.loads(previous.read_bytes())
+                    if prior['pixel_evidence']=='captured' and (m.TMP/prior['scratch']).is_dir():
+                        modes['material_resize_comparison'] = m.compare_frames(smoke,prior,control)
             log = observe.login_log(m.TMP/smoke['scratch'])
             m.require(log.count(b'M5 records opened')==1 and b'M5 record fixture' not in log and
                       b'M5 records mismatch' not in log and
@@ -232,6 +260,8 @@ def main():
                       b'GL upload worker unavailable' not in log,
                       'shared upload worker did not activate with both default routes')
             control_name = 'validate' if args.material else 'records' if args.validate else 'cluster'
+            if args.fresh:
+                control_name = 'material'
             modes[control_name+'_control_sha256'] = modes.pop('core_control_sha256')
             modes['records_probe'] = probe
             modes['upload_worker'] = dict(textures=True,media=True,native_wgl=15,

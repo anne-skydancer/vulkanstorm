@@ -76,6 +76,11 @@ field separately. A clean signed-out test does not qualify the live scene.
 
 ## Before a draw can use the journal
 
+The items below describe the M5Material baseline. [Chapter 44](44-current-records.md)
+implements pre-cull reads and component updates in M5Fresh. The
+[decoder comparison](39-mesh-store.md#generated-tangent-repair) now uses
+the production repair. Signed-in qualification of these changes is separate.
+
 The [first completed session](evidence/m5-material-world.json) passed
 comparisons of published rows. It deferred 6,015 visits. The checks below
 remain open before the [sun caster comparison](35-mesh-pipeline.md#stages).
@@ -110,7 +115,7 @@ independent full snapshot. Cover coarse rebuild notices, parent and active
 state, animated texture coordinates, lazy tangents and shared mesh edits.
 Measure reads, bytes and time by component. Keep the missed-setter control.
 
-**Mesh admission.** The [raw corpus](39-mesh-store.md#input-exception)
+**Mesh admission.** The [raw corpus](39-mesh-store.md#generated-tangent-repair)
 contains 101 undefined tangent directions on 29 faces, four weighted.
 Keep that negative control. Check a fresh viewer decode against the
 repaired reference before submitting to the strict store. Only the invalid

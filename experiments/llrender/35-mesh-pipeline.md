@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Data contract](02-architecture.md#data-contract) · [Mesh construction](32-mesh-construction.md) · [Static arena](31-static-arena.md) · [Transparency workload](29-alpha-work.md)
 
-**Status, 20 December 2026.** The owner decided that the mesh redesign belongs in this renderer, as its mesh store and its world input. [The offline vertex comparison](37-mesh-vertex.md) covers generated faces. [The offline store](39-mesh-store.md) passed the 2,000-face comparison with a named tangent exception. [Live record collection](41-live-records.md) now runs beside the existing renderer. Line links refer to `0aea79bbf49`.
+**Status, 20 December 2026.** The owner decided that the mesh redesign belongs in this renderer, as its mesh store and its world input. [The offline vertex comparison](37-mesh-vertex.md) covers generated faces. [The offline store](39-mesh-store.md) passed the 2,000-face comparison using the production tangent repair. [Current placement and selective records](44-current-records.md) run beside the existing renderer. Line links refer to `0aea79bbf49`.
 
 ## The problem
 

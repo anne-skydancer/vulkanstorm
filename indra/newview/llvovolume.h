@@ -207,6 +207,7 @@ public:
 
     /*virtual*/ void    changeTEImage(S32 index, LLViewerTexture* new_image) override;
     /*virtual*/ void    setNumTEs(const U8 num_tes) override;
+    void setTESelected(U8 te, bool selected) override;
     /*virtual*/ void    setTEImage(const U8 te, LLViewerTexture *imagep) override;
     /*virtual*/ S32     setTETexture(const U8 te, const LLUUID &uuid) override;
     /*virtual*/ S32     setTEColor(const U8 te, const LLColor3 &color) override;

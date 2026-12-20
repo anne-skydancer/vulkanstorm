@@ -7,7 +7,7 @@ namespace render_extract::records
 {
 // The M5 display installs this listener only on its own thread. Never
 // inspect a half-constructed object or keep it alive via a queued pointer.
-enum class Event { birth, death, move, look, material, geometry, skin, parent, visibility, rebuild };
+enum class Event { birth, death, move, look, material, geometry, skin, parent, visibility, rebuild, faces };
 using Listener = void (*)(LLViewerObject&,Event) noexcept;
 inline thread_local Listener listen = nullptr;
 inline void note(LLViewerObject* object, Event event) noexcept

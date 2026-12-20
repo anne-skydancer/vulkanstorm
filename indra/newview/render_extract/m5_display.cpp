@@ -62,6 +62,7 @@ struct Display
     std::uint64_t id{}, swaps{}, changes{}, worlds{}, missing{}, withAlpha{};
     std::uint64_t batches{}, ranges{}, covered{}, meshBytes{}, hits{}, shared{}, compacted{};
     int width{}, height{};
+    int testFrames{};
     std::shared_ptr<const WorldFrame> scene;
 
     void record(const render::gl46::GeometryCheck::Result& sample)
@@ -170,7 +171,7 @@ bool begin(int width, int height)
         d.scene.reset();
         ++d.id;
         if (width<=0 || height<=0) return false;
-        records::signedOutProbe();
+        if (records::signedOutProbe()) d.testFrames=4;
         const auto name=d.surface.acquire(width,height);
         if (currentFrame)
         {
@@ -191,12 +192,20 @@ bool begin(int width, int height)
     catch (const std::exception& error) { fail(error); return false; }
 }
 
+void beforeWorldCull() noexcept
+{
+    if (!owner || !records::session) return;
+    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 current inputs");
+    try { records::session->beforeCull(owner->id); }
+    catch (...) { records::session->fail(); }
+}
+
 void submitWorld()
 {
     if (!owner) return;
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 publish world");
     auto& d=*owner;
-    records::advance(d.device.nextReceipt().serial,d.device.completed());
+    records::advance(d.device.nextReceipt().serial,d.device.completed(),d.id);
     d.scene=endWorld();
     if (!d.scene || !d.scene->inputs || d.scene->display!=d.id)
     {
@@ -250,6 +259,8 @@ void present(LLWindow& window)
                     LL_INFOS("Window") << "M5 static sample busy display=" << owner->id << LL_ENDL;
             }
             const auto receipt=owner->surface.present();
+            if (owner->testFrames && !--owner->testFrames)
+                records::presentationProbe(owner->width,owner->height);
             if (++owner->swaps==1)
                 LL_INFOS("Window") << "M5 presented serial=" << receipt.serial << LL_ENDL;
         }
@@ -303,6 +314,7 @@ void open() {}
 bool begin(int, int) { return true; }
 bool needsGeometry() noexcept { return false; }
 void measureAlpha(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {}
+void beforeWorldCull() noexcept {}
 void submitWorld() {}
 void present(LLWindow& window) { window.swapBuffers(); }
 void close() {}

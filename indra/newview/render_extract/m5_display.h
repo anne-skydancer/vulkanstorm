@@ -15,6 +15,7 @@ bool active() noexcept;
 std::uint64_t display() noexcept;
 bool begin(int width, int height);
 bool needsGeometry() noexcept;
+void beforeWorldCull() noexcept;
 void measureAlpha(std::uint32_t accum, std::uint32_t trans, std::uint32_t depth, std::uint32_t opaque);
 void submitWorld();
 void present(LLWindow& window);

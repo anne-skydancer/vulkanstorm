@@ -111,13 +111,13 @@ indra/newview/llviewermedia.cpp,explicit this with copy default L3087; verify re
 indra/newview/llviewermenu.cpp,verify receiver contains L4391,no
 indra/newview/llviewerregion.cpp,verify receiver contains L3771,no
 indra/newview/llvoicewebrtc.cpp,explicit this with copy default L762; verify receiver contains L3458,no
-indra/newview/llvovolume.cpp,verify receiver contains L2775,no
+indra/newview/llvovolume.cpp,verify receiver contains L2790,no
 indra/newview/omnifilter.cpp,verify receiver contains L96,no
 indra/newview/omnifilterengine.cpp,verify receiver contains L255,no
 indra/newview/render_extract/m5_world.cpp,std::popcount L341,no
 indra/newview/render_extract/mesh_order.h,std::bit_cast L17,no
 indra/newview/render_extract/mesh_packet.h,std::bit_cast L93; std::erase_if L185,no
-indra/newview/render_extract/record_source.h,defaulted equality L26,no
+indra/newview/render_extract/record_source.h,defaulted equality L27,no
 indra/newview/render_extract/scene.h,defaulted equality L27; std::bit_cast L115,no
 indra/newview/render_extract/swatch_source.h,defaulted equality L24,no
 indra/newview/render_extract/tilt.h,std::bit_cast L35,no

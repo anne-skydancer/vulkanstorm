@@ -58,9 +58,21 @@ def check_session_end():
         else:
             raise RuntimeError('accepted an incomplete world session')
     m.require(world(progress+closed+b'Goodbye!')['frames']==5, 'complete session rejected')
+    coverage = (b' pre_cull=5 units=9 ready_units=2 actor_units=1 fallback_units=4 changed_units=2'
+                b' hot_posed=1 hot_rigged=2 hot_unseen=1 hot_pending=1 unchanged=2'
+                b' look_reads=2 place_reads=3 mesh_reads=1 skin_reads=1'
+                b' look_bytes=32 place_bytes=32 mesh_bytes=32 skin_bytes=32')
+    complete = progress.replace(b'opened',b'opened current=1')+closed.rstrip()+coverage+b'\nGoodbye!'
+    m.require(world(complete,True)['units']==9,'fresh coverage rejected')
+    for field in (b'hot_posed',b'hot_unseen',b'hot_pending',b'changed_units',b'pre_cull'):
+        try:
+            world(re.sub(field+rb'=\d+',field+b'=0',complete),True)
+        except RuntimeError:
+            continue
+        raise RuntimeError('accepted incomplete current-frame coverage')
 
 
-def world(log):
+def world(log,require_current=False):
     m.require(b'M5 record fixture' not in log and b'M5 records unavailable' not in log and
               b'M5 records mismatch' not in log and log.count(b'M5 records opened')==1,
               'fixture, unavailable session, multiple sessions or missed notification')
@@ -84,6 +96,18 @@ def world(log):
     m.require(row['sweeps']>=2 and all(row[k]>0 for k in
               ('frames','matched','faces','inverse','bounded','births','written')),
               'inconclusive world coverage')
+    current=b'M5 records opened current=1' in log
+    m.require(not require_current or current,'requires a current-frame recorder')
+    if current:
+        m.require(row.get('pre_cull')==row['frames'] and row.get('ready_units',0)>0 and
+                  row['units']==sum(row[k] for k in ('ready_units','actor_units','fallback_units','changed_units'))
+                  and 0<row['hot_posed']<=row['hot_rigged'] and row['hot_unseen']>0
+                  and row['hot_pending']>0,
+                  'incomplete pre-cull record coverage')
+        outcomes=row['written']+row['unchanged']
+        m.require(all(0<row[k+'_reads'] and row[k+'_bytes']>0 for k in ('place','look','mesh','skin'))
+                  and row['look_reads']<outcomes and row['mesh_reads']<outcomes,
+                  'selective updates not exercised')
     return row
 
 
@@ -123,17 +147,44 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    m.require(closed['removed']==closed['deaths']==2 and closed['written']==8 and
+    fresh=m.STAGE.parent.name=='M5Fresh'
+    m.require(closed['removed']==closed['deaths']==2 and closed['written']==(13 if fresh else 8) and
               all(closed[k]==0 for k in ('objects','live','pending','retired','pressure','rejected','meshes','subscribers')),
               'record fixture did not retire both objects')
     material = (b'M5 material fixture copied=1 provisional=1 stable=1 refreshed=1 '
                 b'stale=1 removed=1 detached=1 replay=1 isolated=1 cleared=1 grown=1')
     passed = test.count(material)==1
-    if m.STAGE.parent.name=='M5Material':
+    if m.STAGE.parent.name=='M5Material' or fresh:
         m.require(passed and b'recovering unpublished glTF override face=0' in test
                   and b'action=rebuild' in test and b'action=detach' in test,
                   'material handoff or recovery diagnostics failed')
-    m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,
+    freshness={}
+    if fresh:
+        copies=re.findall(rb'M5 signed-out copy pixels=(\d+) colors=(\d+) changed=(\d+)',log)
+        m.require(len(copies)==1,'missing signed-out framebuffer check')
+        pixels,colors,changed=map(int,copies[0])
+        m.require(pixels>=600*420 and colors>16 and changed==0,
+                  f'GL presentation failed, {pixels} pixels, {colors} RGB444 bins, {changed} changed')
+        m.require(test.count(b'M5 current fixture pending=1 pose=1 sealed=1 grouped=1')==1 and
+                  closed['hot_pending']==closed['fallback_units']==closed['ready_units']==closed['changed_units']==1
+                  and closed['members']==closed['pre_cull']==closed['units']==3,
+                  'current placement under backlog or non-mutating pose test failed')
+        phases=['restored','moved','tinted','skin','coarse','selected','deselected','neighbor']
+        reads=[counters(test,phase) for phase in phases]
+        def delta(a,b):
+            return [b[k+'_reads']-a[k+'_reads'] for k in ('place','look','mesh','skin')]
+        changes=[delta(a,b) for a,b in zip(reads,reads[1:])]
+        m.require(changes==[[1,0,0,0],[0,1,0,0],[0,0,0,1],[1,1,1,1],
+                            [0,1,0,0],[0,1,0,0],[1,1,0,0]] and
+                  delta(joined,shared)==[0,0,2,0] and
+                  [r['written'] for r in reads]==[8,9,10,10,10,11,12,13] and
+                  all(r['pending']==0 and r['faults']==1 for r in reads),
+                  f'wrong split, order placement/look/mesh/skin, deltas {changes}, shared {delta(joined,shared)}')
+        freshness=dict(move_while_pending=True,dirty_parent_pose=True,late_edit_rejected=True,rigid_sealed=True,
+                       gl_copy=dict(pixels=pixels,rgb444_bins=colors,changed=changed),
+                       order=['placement','appearance','mesh','skin'],
+                       reads=dict(zip(phases[1:],changes)),shared=delta(joined,shared))
+    m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,freshness=freshness,
            material_handoff=passed,
            joined=joined,shared=shared,closed=closed,expected_fault='look.glow face 1, intentionally bypassed setter'))
 
@@ -141,10 +192,11 @@ def probe():
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--world',type=Path,help='Validate one completed viewer log, printing only counts.')
+    parser.add_argument('--current',action='store_true',help='Require M5Fresh coverage for a world log.')
     args = parser.parse_args()
     if args.world:
         try:
-            print(world(args.world.read_bytes()))
+            print(world(args.world.read_bytes(),args.current))
         except RuntimeError as exc:
             raise SystemExit(str(exc)) from None
     else:

@@ -105,17 +105,17 @@ inline void materialProbe(LLVOVolume& object)
 
 // Explicit signed-out harness. No simulator, GPU draw or saved scene.
 // Exercise the real list, volume, drawable and TE setters in process.
-inline void signedOutProbe()
+inline bool signedOutProbe()
 {
     static thread_local bool checked=false;
-    if (checked || LLStartUp::getStartupState()!=STATE_LOGIN_WAIT) return;
+    if (checked || LLStartUp::getStartupState()!=STATE_LOGIN_WAIT) return false;
     checked=true;
     char flag[2]{};
-    if (GetEnvironmentVariableA("VKSTORM_TEST_RECORDS",flag,sizeof(flag))!=1 || flag[0]!='1') return;
+    if (GetEnvironmentVariableA("VKSTORM_TEST_RECORDS",flag,sizeof(flag))!=1 || flag[0]!='1') return false;
     if (!session || gObjectList.getNumObjects()!=0)
     {
         LL_WARNS("Window") << "M5 record fixture requires empty login scene" << LL_ENDL;
-        return;
+        return false;
     }
     LL_INFOS("Window") << "M5 record fixture begin" << LL_ENDL;
     LLViewerRegion region(0,LLHost{},256,16,256.f);
@@ -135,6 +135,10 @@ inline void signedOutProbe()
         a->mDrawable->setSpatialExtents(LLVector3(-1,-1,-1),LLVector3(1,1,1));
         for (int i=0;i<a->getNumTEs();++i)
             a->mDrawable->addFace(static_cast<LLFacePool*>(nullptr),nullptr)->setTEOffset(i);
+        a->mDrawable->setState(LLDrawable::BUILT);
+        a->updateRelativeXform();
+        auto* partition=region.getSpatialPartition(LLViewerRegion::PARTITION_VOLUME);
+        auto* group=partition ? partition->put(a->mDrawable.get(),false) : nullptr;
         b->setNumTEs(1);
         sweep();
         a->setTEGlow(1,0.25f);
@@ -160,6 +164,50 @@ inline void signedOutProbe()
         session->report("negative");
         a->setTEGlow(1,0.5f);
         sweep();
+        session->report("restored");
+        b->setPosition(LLVector3(8,3,4),false);
+        const bool current=session->pendingMove(serial+1,*b);
+        sweep();
+        session->report("moved");
+        b->setTEGlow(0,0.125f);
+        sweep();
+        session->report("tinted");
+        note(b,Event::skin);
+        sweep();
+        session->report("skin");
+        note(b,Event::rebuild);
+        sweep();
+        session->report("coarse");
+        b->setTESelected(1,true);
+        sweep();
+        session->report("selected");
+        b->setTESelected(1,false);
+        sweep();
+        session->report("deselected");
+        // Simulate a neighboring drawable initiating a face rebuild.
+        a->mDrawable->getFaces()[1]->setState(LLFace::FULLBRIGHT);
+        note(a,Event::faces);
+        sweep();
+        session->report("neighbor");
+        // A parent can move without changing a child's local transform.
+        // Reconstruct from the dirty chain without writing the live pose.
+        LLJoint root(0), joint(1);
+        root.addChild(&joint);
+        root.setPosition(LLVector3(2,3,3576));
+        joint.setPosition(LLVector3(1,0,0));
+        LLMatrix4a first,second;
+        const bool before=mesh_source::jointWorld(&joint,first);
+        root.setPosition(LLVector3(3,3,3576));
+        const auto updates=LLJoint::sNumUpdates;
+        const auto dirty=joint.mDirtyFlags;
+        const bool posed=before && mesh_source::jointWorld(&joint,second) &&
+            updates==LLJoint::sNumUpdates && dirty==joint.mDirtyFlags &&
+            first.getF32ptr()[12]==3.f && second.getF32ptr()[12]==4.f &&
+            std::equal(second.getF32ptr(),second.getF32ptr()+16,joint.getWorldMatrix4a().getF32ptr());
+        const bool sealed=group && session->publicationProbe(serial+1,*a);
+        LL_INFOS("Window") << "M5 current fixture pending=" << current << " pose=" << posed
+            << " sealed=" << sealed << " grouped=" << bool(group) << LL_ENDL;
+        if (group) partition->remove(a->mDrawable.get(),group);
         materialProbe(*b);
     }
     if (a) gObjectList.killObject(a);
@@ -170,5 +218,46 @@ inline void signedOutProbe()
     stop();
     LL_INFOS("Window") << "M5 record fixture end" << LL_ENDL;
     start();
+    return true;
+}
+
+// Explicit signed-out fixture only. Verify the actual GL copy even when
+// Windows Graphics Capture cannot obtain a composited client. No pixels
+// leave this function. Do not change any pack parameters or PBO bindings.
+inline void presentationProbe(int width,int height)
+{
+    if (LLStartUp::getStartupState()!=STATE_LOGIN_WAIT || !glReadnPixels ||
+        width<=0 || height<=0 || width>8192 || height>8192) return;
+    for (GLenum key:{GL_PIXEL_PACK_BUFFER_BINDING,GL_PACK_ROW_LENGTH,GL_PACK_SKIP_ROWS,GL_PACK_SKIP_PIXELS})
+    {
+        GLint value{};
+        glGetIntegerv(key,&value);
+        if (value) return;
+    }
+    GLint alignment{},source{},read{};
+    glGetIntegerv(GL_PACK_ALIGNMENT,&alignment);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&source);
+    glGetIntegerv(GL_READ_BUFFER,&read);
+    if (!source || read!=GL_COLOR_ATTACHMENT0 || (width*4)%alignment) return;
+    const GLsizei size=width*height*4;
+    std::vector<U8> target(size),back(size);
+    glReadnPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,size,target.data());
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,0);
+    GLint prior{};
+    glGetIntegerv(GL_READ_BUFFER,&prior);
+    glReadBuffer(GL_BACK);
+    glReadnPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,size,back.data());
+    glReadBuffer(prior);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,source);
+    std::array<bool,4096> bins{};
+    U32 differences{};
+    for (GLsizei i=0;i<size;i+=4)
+    {
+        bins[((target[i]>>4)<<8) | ((target[i+1]>>4)<<4) | (target[i+2]>>4)]=true;
+        differences+=!std::equal(target.data()+i,target.data()+i+3,back.data()+i);
+    }
+    LL_INFOS("Window") << "M5 signed-out copy pixels=" << size/4
+        << " colors=" << std::count(bins.begin(),bins.end(),true)
+        << " changed=" << differences << LL_ENDL;
 }
 }

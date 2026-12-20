@@ -2390,7 +2390,14 @@ bool LLVOVolume::lodOrSculptChanged(LLDrawable *drawable, bool &compiled, bool &
 
 bool LLVOVolume::updateGeometry(LLDrawable *drawable)
 {
-    render_extract::records::note(this, render_extract::records::Event::geometry);
+    // updateGeometry also runs after a pure move or a texture edit.
+    // Keep the conservative route for shape, layout and rigging changes.
+    using RecordEvent = render_extract::records::Event;
+    const bool structural = mVolumeImpl || mVolumeChanged || mFaceMappingChanged ||
+        mLODChanged || mSculptChanged || mColorChanged ||
+        mDrawable.isNull() || mDrawable->isState(LLDrawable::REBUILD_VOLUME |
+                                                LLDrawable::REBUILD_RIGGED | LLDrawable::RIGGED);
+    render_extract::records::note(this, structural ? RecordEvent::geometry : RecordEvent::move);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
     if (mDrawable->isState(LLDrawable::REBUILD_RIGGED))
@@ -2534,6 +2541,14 @@ bool LLVOVolume::isRootEdit() const
         return false;
     }
     return true;
+}
+
+void LLVOVolume::setTESelected(U8 te, bool selected)
+{
+    // Both whole-object selection and the face editors use this setter.
+    // A partial deselection need not trigger a material update.
+    LLPrimitive::setTESelected(te, selected);
+    render_extract::records::note(this, render_extract::records::Event::look);
 }
 
 //virtual
@@ -6162,6 +6177,9 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                 continue;
             }
 
+            // The group's other members also republish face flags, material
+            // bindings and rigging, even if only one member had a setter.
+            render_extract::records::note(vobj, render_extract::records::Event::faces);
             // HACK -- brute force this check every time a drawable gets rebuilt
             S32 num_tex = llmin(vobj->getNumTEs(), drawablep->getNumFaces());
             for (S32 i = 0; i < num_tex; ++i)
