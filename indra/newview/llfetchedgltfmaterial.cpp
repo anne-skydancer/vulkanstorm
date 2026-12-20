@@ -44,6 +44,15 @@ LLFetchedGLTFMaterial::LLFetchedGLTFMaterial()
 
 }
 
+LLFetchedGLTFMaterial::LLFetchedGLTFMaterial(const LLFetchedGLTFMaterial& source, RenderCopy)
+    : LLGLTFMaterial(source)
+    , mExpectedFlusTime(0.)
+    , mFetchSuccess(source.isLoaded())
+{
+    // Even after mFetching becomes false, materialComplete can still be
+    // dispatching callbacks. A render copy must never inherit that queue.
+}
+
 LLFetchedGLTFMaterial::~LLFetchedGLTFMaterial()
 {
 
