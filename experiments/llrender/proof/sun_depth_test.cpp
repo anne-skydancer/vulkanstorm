@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Private directional depth comparison in an isolated GL 4.6 debug context.
+// Borrowed cascade and private depth comparison in an isolated GL 4.6 debug context.
 #include "../gl46/context_win32.h"
 #include "../gl46/sun_check.h"
 #include "generated/sun_depth.inl"
+#include <limits>
 
 namespace
 {
@@ -79,7 +80,7 @@ struct Host
         glDepthMask(GL_FALSE);
     }
 
-    void verify() const
+    void verify(bool live=false) const
     {
         const auto bound=[](GLenum key){
             GLint value{};
@@ -108,16 +109,17 @@ struct Host
               bound(GL_DRAW_INDIRECT_BUFFER_BINDING)==buffers[1],"generic and indirect bindings");
         GLint v[4]{};
         glGetIntegerv(GL_VIEWPORT,v);
-        check(v[0]==11 && v[1]==5 && v[2]==21 && v[3]==17,"host viewport");
+        if (live) check(v[0]==0 && v[1]==0 && v[2]==8 && v[3]==8,"live viewport");
+        else check(v[0]==11 && v[1]==5 && v[2]==21 && v[3]==17,"host viewport");
         auto enabled=proc<PFNGLISENABLEDIPROC>("glIsEnabledi");
         for (auto flag:{GL_BLEND,GL_SCISSOR_TEST})
             check(enabled(flag,0) && !enabled(flag,1),"host indexed capability");
         GLboolean rgba[4]{};
         glGetBooleanv(GL_COLOR_WRITEMASK,rgba);
-        check(!rgba[0] && rgba[1] && !rgba[2] && !rgba[3],"host colour mask");
-        check(!glIsEnabled(GL_DEPTH_TEST) && !glIsEnabled(GL_DEPTH_CLAMP) && !glIsEnabled(GL_CULL_FACE)
-              && glIsEnabled(GL_RASTERIZER_DISCARD),"host raster tests");
-        check(bound(GL_DEPTH_FUNC)==GL_GEQUAL && !bound(GL_DEPTH_WRITEMASK),"host depth state");
+        check(bool(rgba[0])==live && rgba[1] && bool(rgba[2])==live && bool(rgba[3])==live,"host colour mask");
+        check(bool(glIsEnabled(GL_DEPTH_TEST))==live && !glIsEnabled(GL_DEPTH_CLAMP) && !glIsEnabled(GL_CULL_FACE)
+              && bool(glIsEnabled(GL_RASTERIZER_DISCARD))!=live,"host raster tests");
+        check(bound(GL_DEPTH_FUNC)==GL_GEQUAL && bool(bound(GL_DEPTH_WRITEMASK))==live,"host depth state");
         GLdouble range[2]{};
         glGetDoublev(GL_DEPTH_RANGE,range);
         check(bound(GL_CLIP_ORIGIN)==GL_UPPER_LEFT && bound(GL_CLIP_DEPTH_MODE)==GL_ZERO_TO_ONE &&
@@ -125,14 +127,14 @@ struct Host
         GLint mode[2]{};
         glGetIntegerv(GL_POLYGON_MODE,mode);
         check(bound(GL_CULL_FACE_MODE)==GL_FRONT && bound(GL_FRONT_FACE)==GL_CW &&
-              mode[0]==GL_LINE,"host polygon state");
+              mode[0]==(live?GL_FILL:GL_LINE),"host polygon state");
         check(!gl.errors && glGetError()==GL_NO_ERROR,"driver error");
     }
 
-    void close(Device& device)
+    void close(Device& device,bool failed=false)
     {
         gl.UseProgram(0);
-        device.retire(shader);
+        if (!failed) device.retire(shader);
         gl.DeleteFramebuffers(2,fbos);
         glDeleteTextures(2,images);
         proc<PFNGLDELETESAMPLERSPROC>("glDeleteSamplers")(2,samplers);
@@ -161,6 +163,70 @@ Face quad(float x)
     return f;
 }
 
+constexpr sun::Matrix obliqueClip{.835f,-.322f,.1613f,0, .537f,.52f,-.22f,0, 0,.4123f,.1439f,0,
+                                 0,-.4123f*3576.f,-.1439f*3576.f,1};
+
+// Compare the actual live link (with a white fragment output) to the
+// unqualified baked reference over a whole oblique, depth-only cascade.
+void obliqueLive(Context& gl)
+{
+    Device device(gl,96u<<20,1u<<20,true);
+    SunCheck pass(device,wglGetProcAddress);
+    Batch b{1,2,512,512,{quad(0)}};
+    auto& face=b.faces.front();
+    face.state.clip=obliqueClip;
+    GLuint target{},depth{},vao{},buffers[2]{},program{};
+    gl.CreateFramebuffers(1,&target);
+    gl.CreateTextures(GL_TEXTURE_2D,1,&depth);
+    gl.TextureStorage2D(depth,1,GL_DEPTH_COMPONENT24,b.width,b.height);
+    gl.NamedFramebufferTexture(target,GL_DEPTH_ATTACHMENT,depth,0);
+    gl.NamedFramebufferDrawBuffer(target,GL_NONE);
+    gl.NamedFramebufferReadBuffer(target,GL_NONE);
+    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,target);
+    glViewport(0,0,b.width,b.height);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_DEPTH_CLAMP);
+    glEnable(GL_CULL_FACE);
+    const auto reference=device.program(R"(#version 460
+layout(location=0) in vec3 position;
+layout(location=0) uniform mat4 mvp;
+void main(){ gl_Position=mvp*vec4(position.xyz,1.0); }
+)",sun_shader::depthOnly,[&](GLuint p){program=p;});
+    gl.CreateBuffers(2,buffers);
+    gl.NamedBufferStorage(buffers[0],face.baked.size()*sizeof(float),face.baked.data(),0);
+    gl.NamedBufferStorage(buffers[1],face.reference.size()*sizeof(GLushort),face.reference.data(),0);
+    gl.CreateVertexArrays(1,&vao);
+    gl.EnableVertexArrayAttrib(vao,0);
+    gl.VertexArrayAttribFormat(vao,0,4,GL_FLOAT,GL_FALSE,0);
+    gl.VertexArrayAttribBinding(vao,0,0);
+    gl.VertexArrayVertexBuffer(vao,0,buffers[0],0,16);
+    gl.VertexArrayElementBuffer(vao,buffers[1]);
+    gl.BindVertexArray(vao);
+    gl.UseProgram(program);
+    gl.ProgramUniformMatrix4fv(program,0,1,GL_FALSE,obliqueClip.data());
+    const auto read=[&]{
+        std::vector<GLuint> data(b.width*b.height);
+        gl.GetTextureImage(depth,0,GL_DEPTH_COMPONENT,GL_UNSIGNED_INT,GLsizei(data.size()*sizeof(GLuint)),data.data());
+        return data;
+    };
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glDrawElements(GL_TRIANGLES,GLsizei(face.reference.size()),GL_UNSIGNED_SHORT,nullptr);
+    const auto expected=read();
+    check(std::count_if(expected.begin(),expected.end(),[](GLuint z){ return z!=0xffffffffu; })>20000,
+          "oblique reference empty");
+    glClear(GL_DEPTH_BUFFER_BIT);
+    check(pass.drawLive(b) && !pass.liveFailed() && !pass.close(),"oblique live submission");
+    check(read()==expected,"oblique live D24 mismatch");
+    gl.UseProgram(0);
+    device.retire(reference);
+    gl.DeleteVertexArrays(1,&vao);
+    gl.DeleteBuffers(2,buffers);
+    gl.DeleteFramebuffers(1,&target);
+    glDeleteTextures(1,&depth);
+    device.close();
+    check(!gl.errors && glGetError()==GL_NO_ERROR,"oblique live driver error");
+}
+
 // Fill all three budgets simultaneously. A narrow, disjoint strip at the
 // very end of each stream makes a truncated upload or draw count observable.
 void fillBudget(Batch& b)
@@ -184,6 +250,124 @@ void fillBudget(Batch& b)
         f.reference=f.indices;
         b.faces.push_back(std::move(f));
     }
+}
+
+// Force one nonblocking busy result regardless of how quickly this GPU
+// finishes. A positive timeout fails the test instead of silently waiting.
+GLenum APIENTRY busy(GLsync,GLbitfield,GLuint64 timeout)
+{
+    return timeout ? GL_WAIT_FAILED : GL_TIMEOUT_EXPIRED;
+}
+GLsync APIENTRY noFence(GLenum,GLbitfield) { return nullptr; }
+
+void runLive(Context& gl,bool coherent,bool failFence=false)
+{
+    Device device(gl,96u<<20,1u<<20,coherent);
+    SunCheck pass(device,wglGetProcAddress);
+    Host host(gl,device);
+    GLuint depth{};
+    gl.CreateTextures(GL_TEXTURE_2D,1,&depth);
+    gl.TextureStorage2D(depth,1,GL_DEPTH_COMPONENT24,8,8);
+    gl.NamedFramebufferTexture(host.fbos[0],GL_DEPTH_ATTACHMENT,depth,0);
+    glViewport(0,0,8,8);
+    glScissor(0,0,8,8);
+    glDisable(GL_RASTERIZER_DISCARD);
+    glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    const GLfloat clear=.125f,black[4]{};
+    gl.ClearNamedFramebufferfv(host.fbos[0],GL_COLOR,0,black);
+    gl.ClearNamedFramebufferfv(host.fbos[0],GL_DEPTH,0,&clear);
+    glScissor(1,1,6,6);
+    host.verify(true);
+
+    // Both placements share a stream. The host uses ZERO_TO_ONE, a reversed
+    // [.75,.25] depth range, GEQUAL and a scissor narrower than the quads.
+    Batch b{1,1,8,8,{quad(-.5f),quad(.5f)}};
+    for (auto& f:b.faces) { f.baked.clear(); f.reference.clear(); }
+    b.faces[0].state.relative[14]+=.25f;
+    b.faces[1].state.relative[14]+=.75f;
+    auto verifyPixels=[&](float right){
+        host.verify(true);
+        GLfloat z[64]{};
+        GLubyte rgba[256]{};
+        gl.GetTextureImage(depth,0,GL_DEPTH_COMPONENT,GL_FLOAT,sizeof(z),z);
+        gl.GetTextureImage(host.images[0],0,GL_RGBA,GL_UNSIGNED_BYTE,sizeof(rgba),rgba);
+        for (int i=0;i<64;++i)
+        {
+            const auto x=i%8,y=i/8;
+            const bool hit=x>0 && x<7 && y>=2 && y<6;
+            const float expected=hit ? (x<4 ? .625f : right) : clear;
+            check(std::abs(z[i]-expected)<.000001f,"live D24 placement or scissor");
+            for (int c=0;c<4;++c)
+                check(rgba[4*i+c]==(hit?255:0),"live white or untouched background");
+        }
+    };
+    auto bad=b;
+    bad.faces[1].positions[0]+=.25f;
+    check(pass.readyLive() && !pass.drawLive(bad),"conflicting live geometry");
+    bad=b;
+    bad.faces.back().indices[2]=4;
+    check(!pass.drawLive(bad),"invalid live index");
+    bad=b;
+    bad.faces.back().state.clip[5]=std::numeric_limits<float>::infinity();
+    check(!pass.drawLive(bad),"invalid live matrix");
+    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+    check(!pass.drawLive(b),"live draw on default framebuffer");
+    gl.BindFramebuffer(GL_DRAW_FRAMEBUFFER,host.fbos[0]);
+    check(!device.counters().uploads && device.nextReceipt().serial==1,"invalid live batch submitted");
+    const auto receipt=device.nextReceipt();
+    auto fence=gl.FenceSync;
+    if (failFence) gl.FenceSync=noFence;
+    check(pass.drawLive(b),"missing live draw or replay after failed fence");
+    gl.FenceSync=fence;
+    if (failFence)
+    {
+        check(pass.liveFailed() && !pass.readyLive() && !pass.drawLive(b),"unsafe reuse after lost fence");
+        verifyPixels(.375f);
+        glDeleteTextures(1,&depth);
+        host.close(device,true);
+        return; // Failed device is discarded with its context.
+    }
+
+    const auto first=device.counters();
+    check(!pass.liveFailed() && first.uploads==4 &&
+          first.bytes==64+12+2*sizeof(arena::Indexed)+3*sizeof(sun::State),
+          "live pass duplicated geometry or uploaded a reference stream");
+    auto wait=gl.ClientWaitSync;
+    gl.ClientWaitSync=busy;
+    Batch comparison{2,0,8,8,{quad(-.5f),quad(.5f)}};
+    check(!pass.readyLive() && !pass.drawLive(b) && !pass.submit(comparison) &&
+          !pass.collect() && !device.counters().waits,"pending live work blocked or was replaced");
+    gl.ClientWaitSync=wait;
+    device.wait(receipt);
+    check(pass.readyLive() && !pass.collect(),"live result reported as comparison");
+    verifyPixels(.375f);
+
+    // Exercise live -> comparison -> live without losing a private result.
+    const auto reference=device.nextReceipt();
+    check(pass.submit(comparison),"private pass after live");
+    device.wait(reference);
+    check(!pass.readyLive() && !pass.drawLive(b),"uncollected comparison overwritten");
+    auto r=pass.collect();
+    check(r && !r->changed && r->samples==32 && !r->uploads && r->hits==2,"shared sun geometry");
+    verifyPixels(.375f);
+
+    // The host rejects the new left depth and accepts the nearer right side.
+    // This also catches an illicit clear between submissions.
+    const auto before=device.counters().uploads;
+    ++b.display;
+    b.faces[0].state.relative[14]+=.25f;
+    b.faces[1].state.relative[14]-=.75f;
+    check(pass.drawLive(b) && !pass.liveFailed() && device.counters().uploads==before+2,
+          "live placement update reuploaded geometry");
+    check(!pass.close(),"pending live close reported query result");
+    verifyPixels(.75f);
+    glDeleteTextures(1,&depth);
+    host.close(device);
+    device.close();
+    check(!gl.errors && glGetError()==GL_NO_ERROR,"GL error on live close");
 }
 
 void run(Context& gl,bool coherent)
@@ -252,8 +436,7 @@ void run(Context& gl,bool coherent)
     {
         Batch oblique{++b.display,2,512,512,{quad(0)}};
         auto& f=oblique.faces.front();
-        f.state.clip={.835f,-.322f,.1613f,0, .537f,.52f,-.22f,0, 0,.4123f,.1439f,0,
-                      0,-.4123f*3576.f,-.1439f*3576.f,1};
+        f.state.clip=obliqueClip;
         auto receipt=device.nextReceipt();
         check(pass.submit(oblique),"oblique sun submit");
         device.wait(receipt);
@@ -324,13 +507,22 @@ int main()
 {
     try
     {
+        {
+            Context gl;
+            obliqueLive(gl);
+        }
         for (bool coherent:{true,false})
         {
             Context gl;
             run(gl,coherent);
+            runLive(gl,coherent);
+        }
+        {
+            Context gl;
+            runLive(gl,true,true);
         }
         std::cout << "PASS M5 solid sun D24, one-code difference, depth clamp, culling, shared placements, "
-                     "resize, full batch, state restoration, both mappings\n";
+                     "resize, full batch, borrowed D24 + white, busy and lost fences, state restoration, both mappings\n";
         return 0;
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

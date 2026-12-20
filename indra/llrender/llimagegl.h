@@ -39,6 +39,7 @@
 #include "llrender.h"
 #include "threadpool.h"
 #include "workqueue.h"
+#include <atomic>
 #include <future>
 #include <memory>
 #include <unordered_set>
@@ -119,7 +120,8 @@ public:
 protected:
     virtual ~LLImageGL();
 
-    void analyzeAlpha(const void* data_in, U32 w, U32 h);
+    enum class AlphaCoverage : U8 { Unknown, HasNonzero, AllZero };
+    AlphaCoverage analyzeAlpha(const void* data_in, U32 w, U32 h);
     void calcAlphaChannelOffsetAndStride();
 
 public:
@@ -161,7 +163,7 @@ public:
 
     // override the current discard level
     // should only be used for local textures where you know exactly what you're doing
-    void setDiscardLevel(S32 level) { mCurrentDiscardLevel = level; }
+    void setDiscardLevel(S32 level) { invalidateAlphaCoverage(); mCurrentDiscardLevel = level; }
 
     S32  getCurrentWidth() const { return mWidth ;}
     S32  getCurrentHeight() const { return mHeight ;}
@@ -181,13 +183,21 @@ public:
 
     bool getIsAlphaMask() const;
 
+    // Display thread only. Unknown coverage never suppresses a caster.
+    bool hasKnownAlphaCoverage() const;
+    bool isFullyTransparent() const;
+
     bool getIsResident(bool test_now = false); // not const
 
     void setTarget(const LLGLenum target, const LLTexUnit::eTextureType bind_target);
 
     LLTexUnit::eTextureType getTarget(void) const { return mBindTarget; }
     bool isGLTextureCreated(void) const { return mGLTextureCreated ; }
-    void setGLTextureCreated (bool initialized) { mGLTextureCreated = initialized; }
+    void setGLTextureCreated (bool initialized)
+    {
+        if (!initialized) invalidateAlphaCoverage();
+        mGLTextureCreated = initialized;
+    }
 
     bool getUseMipMaps() const { return mUseMipMaps; }
     void setUseMipMaps(bool usemips) { mUseMipMaps = usemips; }
@@ -240,6 +250,15 @@ public:
 private:
     U32 createPickMask(S32 pWidth, S32 pHeight);
     void freePickMask();
+
+    // The upload worker can invalidate an in-place write. Only the display
+    // thread publishes a positive result, paired with the installed GL name.
+    std::atomic<U64> mPublishedAlpha{0};
+    void invalidateAlphaCoverage() { mPublishedAlpha.store(0, std::memory_order_relaxed); }
+    void publishAlphaCoverage(LLGLuint name, AlphaCoverage coverage);
+    AlphaCoverage publishedAlphaCoverage() const;
+    bool uploadImage(const U8* data, bool has_mips, S32 name, AlphaCoverage& coverage);
+    void syncUploadedTexture(LLGLuint name, AlphaCoverage coverage);
 
     // A pick mask built on the LLImageGL worker thread. mPickMask is read on the main thread
     // (getMask), so the worker never touches it: it parks the finished mask here, and the lambda
@@ -345,7 +364,7 @@ public:
     void setCategory(S32 category) {mCategory = category;}
     S32  getCategory()const {return mCategory;}
 
-    void setTexName(GLuint texName) { mTexName = texName; }
+    void setTexName(GLuint texName) { invalidateAlphaCoverage(); mTexName = texName; }
 
     //similar to setTexName, but will call deleteTextures on mTexName if mTexName is not 0 or texname
     void syncTexName(LLGLuint texname);

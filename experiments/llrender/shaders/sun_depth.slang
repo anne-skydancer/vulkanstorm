@@ -21,6 +21,10 @@ float4 project([[vk::location(0)]] float4 position : POSITION,
 [shader("fragment")]
 void depthOnly() {}
 
+// Match the solid directional pass even when the host enables colour writes.
+[shader("fragment")]
+float4 white() : SV_Target0 { return float4(1,1,1,1); }
+
 [shader("vertex")]
 float4 screen(uint id : SV_VertexID) : SV_Position
 {

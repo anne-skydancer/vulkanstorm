@@ -103,7 +103,12 @@ struct Geometry
 {
     Positions positions;
     Indices indices;
-    struct { U32 bodies,parts,fallbacks,skipped,deferred,builds,hits,triangles,fitted,fittedTriangles; } stats{};
+    struct
+    {
+        U32 bodies,parts,fallbacks,skipped,deferred,builds,hits,triangles,fitted,fittedTriangles;
+        U32 self,visibleMask,classicMask,substituteMask,wornFaces,hiddenFaces,unfittedFaces,emptySelf;
+        U32 transparentMask,unverifiedMask;
+    } stats{};
     void clear() { positions.clear(); indices.clear(); }
     void begin() { clear(); }
     bool append(const Positions& tri)

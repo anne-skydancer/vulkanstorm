@@ -49,14 +49,25 @@ void check(bool ok,const char* message)
     if (!ok) throw std::runtime_error(message);
 }
 
+struct Part
+{
+    int id;
+    bool valid=true,visible=true,known=true,empty=false;
+    int getMeshID() const { return id; }
+    bool getValid() const { return valid; }
+    bool isMeshVisible() const { return visible; }
+    bool hasKnownAlphaCoverage() const { return known; }
+    bool hasFullyTransparentTexture() const { return known && empty; }
+};
 struct Group
 {
     bool visible=true;
+    Part* mMeshParts[3]={};
     bool isMeshVisible() const { return visible; }
 };
 struct Avatar
 {
-    bool built=true,mTEImages=true,skirt=false;
+    bool built=true,mTEImages=true,skirt=false,mIsDummy=false;
     Group groups[MESH_ID_NUM_INDICES];
     bool hidden[TEX_HAIR_BAKED+1]={};
     int count=TEX_HAIR_BAKED+1,missingGroup=-1,missingImage=-1;
@@ -126,6 +137,33 @@ void body()
     check(BodyVisibility::read(a).visible==(ordinary&~0x16u),"missing joint or image");
     a.missingGroup=a.missingImage=-1;
     check(BodyVisibility::read(a).visible==ordinary,"reappearing body");
+    a.skirt=true;
+    for (int id=0;id<MESH_ID_NUM_INDICES;++id)
+    {
+        auto& lod=a.groups[id].mMeshParts;
+        const unsigned bit=1u<<id;
+        Part selected{id}, alternate{id};
+        selected.empty=true;
+        lod[1]=&selected;
+        lod[2]=&alternate;
+        auto state=BodyVisibility::read(a);
+        check(state.visible==(all^bit) && state.transparent==bit && state.unverified==(all^bit),
+              "zero alpha must suppress selected LOD including fallback");
+        check(!(state.anatomy()&bit),"zero alpha revived anatomy");
+        a.mIsDummy=true;
+        check(BodyVisibility::read(a).visible==all,"dummy default material culled");
+        a.mIsDummy=false;
+        selected.known=false;
+        state=BodyVisibility::read(a);
+        check(state.visible==all && !state.transparent && state.unverified==all,"unknown replaced texture");
+        selected.known=true;
+        selected.valid=false;
+        state=BodyVisibility::read(a);
+        check(state.visible==all && !state.transparent && state.unverified==(all^bit),"stale LOD controlled alpha");
+        alternate.visible=false;
+        check(BodyVisibility::read(a).visible==(all^bit),"hidden mesh revived by fallback");
+        lod[1]=lod[2]=nullptr;
+    }
 }
 
 struct Entry

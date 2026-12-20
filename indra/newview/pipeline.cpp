@@ -113,6 +113,7 @@
 #include "llviewerdisplay.h"
 #include "render_extract/recorder.h"
 #include "render_extract/m5_display.h"
+#include "render_extract/m5_sun_draw.h"
 #include "render_extract/m5_stall.h"
 #include "render_extract/m5_world.h"
 #include "render_extract/avatar_probe.h"
@@ -12060,15 +12061,13 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
 
     // Sample only actual directional cascade draws. Cached cascades, local
     // lights and Legacy keep their original dispatch and targets.
-    if (render_extract::m5::active() && depth_clamp && sLocalShadowPass == LOCAL_SHADOW_NONE &&
-        RenderShadowMethod == LLShadowMethod::STOCHASTIC && !gCubeSnapshot && !gSnapshot && mRT == &mMainRT)
+    const unsigned cascade = unsigned(LLViewerCamera::sCurCameraID) - unsigned(LLViewerCamera::CAMERA_SUN_SHADOW0);
+    const bool live_sun = render_extract::m5::active() && depth_clamp && sLocalShadowPass == LOCAL_SHADOW_NONE &&
+        RenderShadowMethod == LLShadowMethod::STOCHASTIC && !gCubeSnapshot && !gSnapshot && mRT == &mMainRT && cascade < 4;
+    if (live_sun)
     {
-        const unsigned cascade = unsigned(LLViewerCamera::sCurCameraID) - unsigned(LLViewerCamera::CAMERA_SUN_SHADOW0);
-        if (cascade < 4)
-        {
-            render_extract::m5::sampleSun(result, types, U32(std::size(types)), cascade,
-                mRT->shadow[cascade].getWidth(), mRT->shadow[cascade].getHeight(), gGLModelView, glm::value_ptr(proj));
-        }
+        render_extract::m5::sampleSun(result, types, U32(std::size(types)), cascade,
+            mRT->shadow[cascade].getWidth(), mRT->shadow[cascade].getHeight(), gGLModelView, glm::value_ptr(proj));
     }
 
     // <Vulkanstorm> a projector tile: hold the casters it draws at full detail (the LOD pin, spec 4.4)
@@ -12122,10 +12121,28 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         LL_PROFILE_GPU_ZONE("shadow simple");
         gGL.getTexUnit(0)->disable();
 
+        render_extract::m5::SunClaims drawn;
+        if (live_sun && !rigged)
+        {
+            render_extract::m5::drawSun(drawn, result, types, U32(std::size(types)), cascade,
+                mRT->shadow[cascade].getWidth(), mRT->shadow[cascade].getHeight(), gGLModelView, glm::value_ptr(proj));
+        }
         for (U32 type : types)
         {
-            renderObjects(type, false, false, rigged);
+            if (!drawn.count)
+            {
+                renderObjects(type, false, false, rigged);
+                continue;
+            }
+            // Same matrix scope as renderObjects. Exclude exactly the
+            // complete unrigged draws already submitted to this target.
+            gGL.loadMatrix(gGLModelView);
+            gGLLastMatrix = NULL;
+            mSimplePool->pushUntexturedBatches(type, &drawn);
+            gGL.loadMatrix(gGLModelView);
+            gGLLastMatrix = NULL;
         }
+        if (drawn.count) render_extract::m5::finishSun(drawn);
 
         renderGLTFObjects(LLRenderPass::PASS_GLTF_PBR, false, rigged);
 

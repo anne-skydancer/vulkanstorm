@@ -579,6 +579,7 @@ LLImageGL::~LLImageGL()
 
 void LLImageGL::init(bool usemipmaps, bool allow_compression)
 {
+    invalidateAlphaCoverage();
 #if LL_IMAGEGL_THREAD_CHECK
     mActiveThread = LLThread::currentID();
 #endif
@@ -640,6 +641,7 @@ void LLImageGL::init(bool usemipmaps, bool allow_compression)
 
 void LLImageGL::cleanup()
 {
+    invalidateAlphaCoverage();
     if (!gGLManager.mIsDisabled)
     {
         destroyGLTexture();
@@ -804,8 +806,21 @@ void LLImageGL::setImage(const LLImageRaw* imageraw)
 
 bool LLImageGL::setImage(const U8* data_in, bool data_hasmips /* = false */, S32 usename /* = 0 */)
 {
+    invalidateAlphaCoverage();
+    AlphaCoverage coverage = AlphaCoverage::Unknown;
+    const bool uploaded = uploadImage(data_in, data_hasmips, usename, coverage);
+    if (uploaded && on_main_thread() && (!usename || LLGLuint(usename) == mTexName))
+    {
+        publishAlphaCoverage(mTexName, coverage);
+    }
+    return uploaded;
+}
+
+bool LLImageGL::uploadImage(const U8* data_in, bool data_hasmips, S32 usename, AlphaCoverage& coverage)
+{
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
 
+    coverage = AlphaCoverage::Unknown;
     const bool is_compressed = isCompressed();
 
     if (mUseMipMaps)
@@ -867,6 +882,8 @@ bool LLImageGL::setImage(const U8* data_in, bool data_hasmips /* = false */, S32
                     LLImageGL::setManualImage(mTarget, gl_level, mFormatInternal, w, h, mFormatPrimary, GL_UNSIGNED_BYTE, (GLvoid*)data_in, mAllowCompression);
                     if (gl_level == 0)
                     {
+                        // Supplied mip levels may differ in coverage. Keep the
+                        // legacy mask analysis but leave exact coverage unknown.
                         analyzeAlpha(data_in, w, h);
                     }
                     updatePickMask(w, h, data_in);
@@ -911,7 +928,7 @@ bool LLImageGL::setImage(const U8* data_in, bool data_hasmips /* = false */, S32
                                  w, h,
                                  mFormatPrimary, mFormatType,
                                  data_in, mAllowCompression);
-                    analyzeAlpha(data_in, w, h);
+                    coverage = analyzeAlpha(data_in, w, h);
                     stop_glerror();
 
                     updatePickMask(w, h, data_in);
@@ -1014,7 +1031,7 @@ bool LLImageGL::setImage(const U8* data_in, bool data_hasmips /* = false */, S32
                         LLImageGL::setManualImage(mTarget, m, mFormatInternal, w, h, mFormatPrimary, mFormatType, cur_mip_data, mAllowCompression);
                         if (m == 0)
                         {
-                            analyzeAlpha(data_in, w, h);
+                            coverage = analyzeAlpha(data_in, w, h);
                         }
                         stop_glerror();
                         if (m == 0)
@@ -1069,7 +1086,7 @@ bool LLImageGL::setImage(const U8* data_in, bool data_hasmips /* = false */, S32
 
             LLImageGL::setManualImage(mTarget, 0, mFormatInternal, w, h,
                          mFormatPrimary, mFormatType, (GLvoid *)data_in, mAllowCompression);
-            analyzeAlpha(data_in, w, h);
+            coverage = analyzeAlpha(data_in, w, h);
 
             updatePickMask(w, h, data_in);
 
@@ -1180,6 +1197,7 @@ void sub_image_lines(U32 target, S32 miplevel, S32 x_offset, S32 y_offset, S32 w
 
 bool LLImageGL::setSubImage(const U8* datap, S32 data_width, S32 data_height, S32 x_pos, S32 y_pos, S32 width, S32 height, bool force_fast_update /* = false */, LLGLuint use_name)
 {
+    invalidateAlphaCoverage();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     if (!width || !height)
     {
@@ -1311,6 +1329,7 @@ bool LLImageGL::setSubImage(const LLImageRaw* imageraw, S32 x_pos, S32 y_pos, S3
 // Copy sub image from frame buffer
 bool LLImageGL::setSubImageFromFrameBuffer(S32 fb_x, S32 fb_y, S32 x_pos, S32 y_pos, S32 width, S32 height)
 {
+    invalidateAlphaCoverage();
     if (gGL.getTexUnit(0)->bind(this, false, true))
     {
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, fb_x, fb_y, x_pos, y_pos, width, height);
@@ -1571,6 +1590,7 @@ void LLImageGL::setManualImage(U32 target, S32 miplevel, S32 intformat, S32 widt
 //the texture is assiciate with some image by calling glTexImage outside LLImageGL
 bool LLImageGL::createGLTexture()
 {
+    invalidateAlphaCoverage();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     checkActiveThread();
 
@@ -1778,9 +1798,11 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
 
     mCurrentDiscardLevel = discard_level;
 
+    AlphaCoverage coverage = AlphaCoverage::Unknown;
+    if (usename != 0) invalidateAlphaCoverage();
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("cglt - late setImage");
-        if (!setImage(data_in, data_hasmips, new_texname))
+        if (!uploadImage(data_in, data_hasmips, new_texname, coverage))
         {
             mPendingPickMask.reset();
             return false;
@@ -1800,7 +1822,7 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
     {
         if (!main_thread)
         {
-            syncToMainThread(new_texname);
+            syncUploadedTexture(new_texname, coverage);
         }
         else
         {
@@ -1810,6 +1832,7 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
                 LLImageGL::deleteTextures(1, &old_texname);
             }
             mTexName = new_texname;
+            publishAlphaCoverage(new_texname, coverage);
         }
     }
 
@@ -1824,6 +1847,12 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
 }
 
 void LLImageGL::syncToMainThread(LLGLuint new_tex_name)
+{
+    // External and deferred uploads may have populated only a subrectangle.
+    syncUploadedTexture(new_tex_name, AlphaCoverage::Unknown);
+}
+
+void LLImageGL::syncUploadedTexture(LLGLuint new_tex_name, AlphaCoverage coverage)
 {
     LL_PROFILE_ZONE_SCOPED;
     llassert(!on_main_thread());
@@ -1874,6 +1903,7 @@ void LLImageGL::syncToMainThread(LLGLuint new_tex_name)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("cglt - delete callback");
             syncTexName(new_tex_name);
+            publishAlphaCoverage(new_tex_name, coverage);
             if (pick_mask)
             {
                 freePickMask();
@@ -1890,6 +1920,7 @@ void LLImageGL::syncToMainThread(LLGLuint new_tex_name)
 
 void LLImageGL::syncTexName(LLGLuint texname)
 {
+    invalidateAlphaCoverage();
     if (texname != 0)
     {
         if (mTexName != 0 && mTexName != texname)
@@ -2046,6 +2077,7 @@ bool LLImageGL::readBackRaw(S32 discard_level, LLImageRaw* imageraw, bool compre
 
 void LLImageGL::destroyGLTexture()
 {
+    invalidateAlphaCoverage();
     checkActiveThread();
 
     if (mTexName != 0)
@@ -2192,6 +2224,33 @@ bool LLImageGL::getBoundRecently() const
     return (bool)(sLastFrameTime - mLastBindTime < MIN_TEXTURE_LIFETIME);
 }
 
+void LLImageGL::publishAlphaCoverage(LLGLuint name, AlphaCoverage coverage)
+{
+    llassert(on_main_thread());
+    // Keep the result with the displayed name. The upload worker may
+    // already be changing mCurrentDiscardLevel and the format fields.
+    const U64 key = (U64(name) << 8) | U64(coverage);
+    mPublishedAlpha.store(name && name == mTexName ? key : 0, std::memory_order_relaxed);
+}
+
+LLImageGL::AlphaCoverage LLImageGL::publishedAlphaCoverage() const
+{
+    llassert(on_main_thread());
+    const U64 key = mPublishedAlpha.load(std::memory_order_relaxed);
+    if (!key || (key >> 8) != mTexName) return AlphaCoverage::Unknown;
+    return AlphaCoverage(key & 0xff);
+}
+
+bool LLImageGL::hasKnownAlphaCoverage() const
+{
+    return publishedAlphaCoverage() != AlphaCoverage::Unknown;
+}
+
+bool LLImageGL::isFullyTransparent() const
+{
+    return publishedAlphaCoverage() == AlphaCoverage::AllZero;
+}
+
 bool LLImageGL::getIsAlphaMask() const
 {
     llassert_always(!sSkipAnalyzeAlpha);
@@ -2296,17 +2355,18 @@ void LLImageGL::calcAlphaChannelOffsetAndStride()
     }
 }
 
-void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
+LLImageGL::AlphaCoverage LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
 {
     if(!data_in || sSkipAnalyzeAlpha || !mNeedsAlphaAndPickMask)
     {
-        return ;
+        return AlphaCoverage::Unknown;
     }
 
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
 
     U32 length = w * h;
     U32 alphatotal = 0;
+    U32 any_alpha = 0;
 
     U32 sample[16];
     memset(sample, 0, sizeof(U32)*16);
@@ -2343,6 +2403,7 @@ void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
                 ++sample[s4/16];
 
                 const U32 asum = (s1+s2+s3+s4);
+                any_alpha |= asum;
                 alphatotal += asum;
                 sample[asum/(16*4)] += 4;
             }
@@ -2357,6 +2418,7 @@ void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
         for (U32 i = 0; i < length; i++)
         {
             const U32 s1 = *current;
+            any_alpha |= s1;
             alphatotal += s1;
             ++sample[s1/16];
             current += mAlphaStride;
@@ -2396,6 +2458,19 @@ void LLImageGL::analyzeAlpha(const void* data_in, U32 w, U32 h)
     {
         mIsMask = true;
     }
+
+    // Only certify a complete ordinary 2D RGBA upload. The mask histogram
+    // quantizes samples and its total can wrap. The OR above loses no bits.
+    if (!w || !h || mExternalTexture || mTarget != GL_TEXTURE_2D ||
+        mComponents != 4 || mFormatType != GL_UNSIGNED_BYTE ||
+        mAlphaOffset != 3 || mAlphaStride != 4 ||
+        (mFormatPrimary != GL_RGBA && mFormatPrimary != GL_SRGB_ALPHA) ||
+        (mFormatInternal != GL_RGBA8 && mFormatInternal != GL_SRGB8_ALPHA8) ||
+        (sCompressTextures && mAllowCompression))
+    {
+        return AlphaCoverage::Unknown;
+    }
+    return any_alpha ? AlphaCoverage::HasNonzero : AlphaCoverage::AllZero;
 }
 
 //----------------------------------------------------------------------------
@@ -2612,6 +2687,7 @@ bool LLImageGL::scaleDown(S32 desired_discard)
         return false;
     }
 
+    invalidateAlphaCoverage();
     S32 mip = desired_discard - mCurrentDiscardLevel;
 
     S32 desired_width = getWidth(desired_discard);

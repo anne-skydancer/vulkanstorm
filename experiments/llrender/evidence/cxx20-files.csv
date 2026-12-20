@@ -26,7 +26,7 @@ experiments/llrender/gl46/lamp_queue.h,std::popcount L193; std::span L12,no
 experiments/llrender/gl46/mixed_queue.h,std::popcount L554; std::span L107; verify receiver contains L500,no
 experiments/llrender/gl46/moving_depth.h,std::countr_zero L308; std::ranges L178; std::span L253,no
 experiments/llrender/gl46/raster.h,std::span L16,no
-experiments/llrender/gl46/sun_check.h,std::as_bytes L125; std::bit_cast L377; std::span L125,no
+experiments/llrender/gl46/sun_check.h,std::as_bytes L139; std::bit_cast L391; std::span L139,no
 experiments/llrender/proof/alpha_measure_test.cpp,defaulted equality L194,no
 experiments/llrender/proof/composite_work_test.cpp,std::to_array L149,no
 experiments/llrender/proof/deferred.cpp,std::as_bytes L169; std::span L167,no
@@ -45,7 +45,7 @@ experiments/llrender/proof/mixed_submission_test.cpp,std::popcount L113,no
 experiments/llrender/proof/moving_depth_test.cpp,std::span L102,no
 experiments/llrender/proof/projector_group_test.cpp,std::numbers L191; std::popcount L93,no
 experiments/llrender/proof/proxy_batch.cpp,defaulted equality L86; std::span L16,no
-experiments/llrender/proof/proxy_pass_test.cpp,std::bit_cast L146,no
+experiments/llrender/proof/proxy_pass_test.cpp,std::bit_cast L151,no
 experiments/llrender/proof/record_journal_test.cpp,defaulted equality L34,no
 experiments/llrender/proof/scene_lists_test.cpp,defaulted equality L230; std::bit_cast L168; std::popcount L261; verify receiver contains L270,no
 experiments/llrender/proof/scene_replay.cpp,std::as_bytes L193; std::span L113,no
@@ -66,7 +66,7 @@ indra/llmath/llsphere.cpp,verify receiver contains L119,no
 indra/llmath/tests/mathmisc_test.cpp,verify receiver contains L309,no
 indra/llphysicsextensionsos/llconvexdecompositionvhacd.cpp,verify receiver contains L242,no
 indra/llprimitive/llprimlinkinfo.h,verify receiver contains L127,no
-indra/llrender/llimagegl.cpp,explicit this with copy default L1873,no
+indra/llrender/llimagegl.cpp,explicit this with copy default L1902,no
 indra/llui/llaccordionctrl.cpp,verify receiver contains L654,no
 indra/llui/llaccordionctrltab.cpp,verify receiver contains L484,no
 indra/llui/llscrolllistctrl.cpp,std::ranges L451,no
@@ -88,7 +88,7 @@ indra/newview/gltfscenemanager.cpp,explicit this with copy default L535,no
 indra/newview/llappviewer.cpp,verify receiver ends_with L720,no
 indra/newview/llappviewerlinux.cpp,verify receiver contains L264,no
 indra/newview/llappviewerwin32.cpp,std::ranges L218; verify receiver contains L1339,no
-indra/newview/llcompositeperson.h,std::bit_cast L41,no
+indra/newview/llcompositeperson.h,std::bit_cast L63,no
 indra/newview/llfloatermarketplace.cpp,verify receiver starts_with L106,no
 indra/newview/llfloaterworldmap.cpp,verify receiver contains L1339,no
 indra/newview/llinventorybridge.cpp,std::ranges L156,no
@@ -97,7 +97,7 @@ indra/newview/llmeshrepository.cpp,explicit this with copy default L5016; verify
 indra/newview/llpaneleventinfo.cpp,explicit this with copy default L145,no
 indra/newview/llpreviewscript.cpp,verify receiver contains L1687,no
 indra/newview/llproxyfit.h,std::erase_if L97,no
-indra/newview/llproxygeometry.h,std::bit_cast L31; std::erase_if L409,no
+indra/newview/llproxygeometry.h,std::bit_cast L31; std::erase_if L418,no
 indra/newview/llselectmgr.cpp,verify receiver contains L8076,no
 indra/newview/llshadowdirtyfeed.cpp,verify receiver contains L400,no
 indra/newview/llshadowpagetable.h,std::popcount L56,no

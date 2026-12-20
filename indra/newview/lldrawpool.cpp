@@ -59,6 +59,7 @@
 #include "llviewerjointattachment.h"
 #include "llvoavatarself.h"
 #include "render_extract/whole_avatar.h"
+#include "render_extract/m5_sun_draw.h"
 #include "llcompositeowner.h"
 #include "llviewerregion.h"
 #include "llworld.h"
@@ -562,7 +563,7 @@ void LLRenderPass::pushBatches(U32 type, bool texture, bool batch_textures)
     }
 }
 
-void LLRenderPass::pushUntexturedBatches(U32 type)
+void LLRenderPass::pushUntexturedBatches(U32 type, render_extract::m5::SunClaims* drawn)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     auto* begin = gPipeline.beginRenderMap(type);
@@ -575,7 +576,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
             LLDrawInfo* pparams = *i;
             LLCullResult::increment_iterator(i, end);
 
-            pushUntexturedBatch(*pparams);
+            if (!drawn || !drawn->take(pparams)) pushUntexturedBatch(*pparams);
         }
         return;
     }
@@ -616,7 +617,7 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
         LLDrawInfo* pparams = *i;
         LLCullResult::increment_iterator(i, end);
 
-        if (!pparams->mCount)
+        if (!pparams->mCount || (drawn && drawn->take(pparams)))
         {
             continue;
         }

@@ -38,7 +38,8 @@ def inputs(cluster=False,records=False):
                  'newview/llviewertexture.h','newview/llface.h','newview/llface.cpp',
                  'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/llvovolume.h','newview/lldrawable.cpp')]
         files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
-        files += [m.REPO/'indra/llappearance'/name for name in ('llavatarappearance.h','llavatarjoint.h')]
+        files += [m.REPO/'indra/llappearance'/name for name in ('llavatarappearance.h','llavatarjoint.h',
+                  'llavatarjointmesh.h','llavatarjointmesh.cpp')]
         files += [m.REPO/'indra/newview'/name for name in ('llprojectorshadows.cpp','llproxypass.h',
                   'llproxygeometry.h','llproxyclassic.h','llcompositeperson.h','llproxyfit.h',
                   'llproxyvisibility.h','render_extract/body_source.h')]
@@ -47,7 +48,10 @@ def inputs(cluster=False,records=False):
             'gl46/sun_check.h','adapters/input_diagnostics.h','proof/sun_depth.py','proof/sun_depth_test.cpp',
             'proof/generated/sun_depth.inl','shaders/sun_depth.slang','proof/input_diagnostics_test.cpp',
             'proof/mesh_store_test.cpp','proof/stall_test.cpp','proof/sun_replay.py','proof/sun_replay.cpp',
-            'proof/proxy_visibility_test.cpp','proof/composite_person_test.cpp')]
+            'proof/proxy_visibility_test.cpp','proof/composite_person_test.cpp',
+            'proof/image_alpha_test.py','proof/proxy_appearance.py',
+            'core/sun_ranges.h','proof/sun_ranges_test.cpp')]
+        files += [m.REPO/'indra/newview'/name for name in ('lldrawpool.h','render_extract/m5_sun_draw.h')]
         files += [m.REPO/'indra/newview'/name for name in
                   ('llworld.cpp','llviewerregion.cpp','render_extract/teardown.h','render_extract/m5_stall.h')]
         files += [m.REPO/'indra/newview/render_extract'/file for file in
@@ -72,15 +76,17 @@ def contracts(cluster=False,records=False):
         print(output.getvalue(),end='')
     m.require('PASS 256 borrowed texture/sampler masks, zero-name control, 9 owned ranges'
               in output.getvalue(), 'texture state test missing')
-    for check in ('PASS M5 lamp and texture diagnostics','PASS M5 solid sun D24'):
+    for check in ('PASS M5 lamp and texture diagnostics','PASS M5 solid sun D24',
+                  'PASS proxy visibility','sun ranges PASS'):
         m.require(check in output.getvalue(),'missing check '+check)
     subprocess.run([sys.executable,'-B',m.HERE/'skin_palette_wait.py','--gpu'],check=True,cwd=m.REPO)
     if cluster:
         subprocess.run([sys.executable,'-B',m.HERE/'cluster_fence.py'],check=True,cwd=m.REPO)
         subprocess.run([sys.executable,'-B',m.HERE/'window_admission.py'],check=True,cwd=m.REPO)
     if records:
-        for script in ('live_records.py','upload_context.py','vertex_upload.py'):
+        for script in ('live_records.py','upload_context.py','vertex_upload.py','image_alpha_test.py'):
             subprocess.run([sys.executable,'-B',m.HERE/script],check=True,cwd=m.REPO)
+        subprocess.run([sys.executable,'-B',m.HERE/'proxy_appearance.py','--self-test'],check=True,cwd=m.REPO)
     m.require(pinned == inputs(cluster,records),'inputs changed during checks')
     m.save(m.REPORTS/'core.json',dict(inputs_sha256=pinned,texture_masks=256,
                                        owned_ranges=9,scripted_palette_waits=True,
@@ -112,7 +118,8 @@ def check_objects(cluster=False,records=False):
         events = viewer/'render_extract/record_events.h'
         files['llprojectorshadows']=[viewer/name for name in ('llproxypass.h','llproxygeometry.h',
                   'llproxyclassic.h','llcompositeperson.h','llproxyfit.h','llproxyvisibility.h',
-                  'render_extract/body_source.h','../llappearance/llavatarappearance.h','../llappearance/llavatarjoint.h')]
+                  'render_extract/body_source.h','../llappearance/llavatarappearance.h','../llappearance/llavatarjoint.h',
+                  '../llappearance/llavatarjointmesh.h','../llrender/llimagegl.h')]
         for name in ('llworld','llviewerregion','llviewerobjectlist','m5_display'):
             files.setdefault(name,[]).extend([events.parent/'teardown.h',events.parent/'m5_stall.h'])
         for name in ('pipeline','lldrawable','llviewerobject','llviewerobjectlist','llvovolume'):
@@ -120,6 +127,9 @@ def check_objects(cluster=False,records=False):
         for name in ('m5_display','llvovolume'):
             files[name].append(viewer/'llvovolume.h')
         files['m5_display'].extend(events.parent.glob('record_*.h'))
+        for name in ('pipeline','lldrawpool','m5_display'):
+            files[name].extend([viewer/'lldrawpool.h',events.parent/'m5_sun_draw.h'])
+        files['m5_display'].append(m.HERE.parent/'core/sun_ranges.h')
         files['m5_display'] += [events.parent/'sun_capture.h',events.parent/'m5_world.h']
         files['m5_display'] += [m.HERE.parent/f for f in ('core/sun_batch.h','core/mesh_store.h',
             'core/resources.h','gl46/sun_check.h','proof/generated/sun_depth.inl')]
@@ -141,6 +151,13 @@ def check_objects(cluster=False,records=False):
                   obj.stat().st_mtime_ns <= lib.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
                   'stale llmath or viewer link')
         render = m.REPO/'indra/llrender'
+        appearance = m.REPO/'indra/llappearance'
+        obj = m.BUILD/'llappearance/llappearance.dir/RelWithDebInfo/llavatarjointmesh.obj'
+        lib = m.BUILD/'llappearance/RelWithDebInfo/llappearance.lib'
+        m.require(max(p.stat().st_mtime_ns for p in (appearance/'llavatarjointmesh.cpp',
+                  appearance/'llavatarjointmesh.h',render/'llimagegl.h')) <=
+                  obj.stat().st_mtime_ns <= lib.stat().st_mtime_ns <= m.EXE.stat().st_mtime_ns,
+                  'stale llappearance or viewer link')
         files['llviewertexture'] = [render/'llimagegl.h']
         for name in ('llface','llviewertexture','llvovolume','m5_display'):
             files.setdefault(name,[]).extend([events,viewer/'llface.h',viewer/'llviewertexture.h'])
@@ -200,6 +217,7 @@ def main():
     group.add_argument('--sun',action='store_true',help='Use the isolated solid sun comparison')
     group.add_argument('--parity',action='store_true',help='Use the isolated M5SunParity comparison')
     group.add_argument('--appearance',action='store_true',help='Use M5Appearance with BoM-aware local casters')
+    group.add_argument('--live',action='store_true',help='Use M5SunLive for eligible directional draws')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -231,6 +249,8 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
+    if args.live:
+        args.appearance = True
     if args.appearance:
         args.parity = True
     if args.sun or args.parity:
@@ -247,6 +267,10 @@ def main():
         stage,key = 'M5Appearance','m5-appearance'
         control = m.BUILD/'newview/M5SunParity/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-sun-parity-viewer.json'
+    if args.live:
+        stage,key = 'M5SunLive','m5-sun-live'
+        control = m.BUILD/'newview/M5Appearance/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-appearance-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -309,7 +333,10 @@ def main():
                     m.require(probe['sun'] and probe['pose_classified'],'missing solid sun or pose proof')
                 if args.parity:
                     m.require(probe['media'].get('bindings'),'missing shared glTF binding proof')
-                baseline = ('sun-parity' if args.appearance else 'sun' if args.parity else
+                if args.live:
+                    m.require(probe['sun'].get('whole_draw_fixture'),'missing live sun admission fixture')
+                    m.require(probe['sun'].get('texture_alpha_fixture'),'missing alpha publication control')
+                baseline = ('appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
                             'media' if args.sun else 'fresh' if args.media else 'material')
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():

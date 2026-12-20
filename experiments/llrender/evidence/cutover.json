@@ -200,7 +200,7 @@
       "native_paths": 7,
       "open_check": "Gate transmission and virtual point shadows separately with analytic and dense controls.",
       "oracle_paths": 0,
-      "primary_paths": 40,
+      "primary_paths": 41,
       "replacement": "Independent lamp extension admission",
       "scenarios": [
         "Q15",
@@ -323,7 +323,7 @@
         "Q13",
         "Q14"
       ],
-      "secondary_paths": 52,
+      "secondary_paths": 55,
       "stage": "M9"
     },
     "Retire": {
@@ -360,13 +360,13 @@
       "native_paths": 0,
       "open_check": "Match slot changes, edge coverage, moving casters and off-camera occlusion.",
       "oracle_paths": 18,
-      "primary_paths": 27,
+      "primary_paths": 28,
       "replacement": "Directional and projector visibility per light",
       "scenarios": [
         "Q04",
         "Q08"
       ],
-      "secondary_paths": 43,
+      "secondary_paths": 44,
       "stage": "M4"
     },
     "Sky": {
@@ -1023,14 +1023,14 @@
     "current_assets": 268,
     "current_indicators": {
       "device": 275,
-      "images": 168,
+      "images": 169,
       "immediate": 97,
       "loader": 4,
       "media": 58,
       "native": 80,
       "programs": 90,
-      "recorder": 86,
-      "scene": 146,
+      "recorder": 89,
+      "scene": 147,
       "transfer": 13,
       "ui": 167,
       "window": 25
@@ -1046,15 +1046,15 @@
     "native_tokens": 1696,
     "oracle": 595,
     "oracle_context_outside_library": 47,
-    "paths": 907,
+    "paths": 909,
     "pinned_owners": 23,
     "pinned_union": 653,
     "queues": 31,
     "unique_labels": 206,
     "working": {
-      "changed": 58,
-      "outside-pins": 254,
-      "same": 595
+      "changed": 59,
+      "outside-pins": 256,
+      "same": 594
     }
   },
   "paths": [
@@ -1067,7 +1067,7 @@
     {"path":"experiments/llrender/proof/generated/window_geometry.inl","boundary":"Shader","working":"outside-pins","also":["Device","Geometry"]},
     {"path":"indra/integration_tests/llui_libtest/llui_libtest.cpp","boundary":"Fixture","working":"same","first_review_owner":"Fixture","oracle":"candidate","indicators":["ui"]},
     {"path":"indra/llappearance/llavatarjoint.cpp","boundary":"Avatar","working":"same","first_review_owner":"Avatar","oracle":"candidate","also":["Encoder"],"indicators":["device","immediate"]},
-    {"path":"indra/llappearance/llavatarjointmesh.cpp","boundary":"Avatar","working":"same","first_review_owner":"Avatar","oracle":"candidate","indicators":["images"]},
+    {"path":"indra/llappearance/llavatarjointmesh.cpp","boundary":"Avatar","working":"changed","first_review_owner":"Avatar","oracle":"candidate","indicators":["images"]},
     {"path":"indra/llappearance/llavatarjointmesh.h","boundary":"Avatar","working":"outside-pins","indicators":["images"]},
     {"path":"indra/llappearance/lllocaltextureobject.cpp","boundary":"Avatar","working":"same","first_review_owner":"Avatar","oracle":"candidate","indicators":["device","images"]},
     {"path":"indra/llappearance/lllocaltextureobject.h","boundary":"Avatar","working":"outside-pins","indicators":["images"]},
@@ -1557,7 +1557,7 @@
     {"path":"indra/newview/lldirectionalshadowgate.h","boundary":"Shadows","working":"outside-pins"},
     {"path":"indra/newview/lldrawable.cpp","boundary":"Geometry","working":"changed","first_review_owner":"Geometry","oracle":"candidate","delta":"different","also":["Recorder"],"indicators":["recorder","scene"]},
     {"path":"indra/newview/lldrawpool.cpp","boundary":"Geometry","working":"changed","first_review_owner":"Geometry","oracle":"candidate","oracle_context":true,"delta":"different","also":["Device","Encoder","Recorder"],"indicators":["device","images","immediate","native","programs","recorder","scene"],"native":{"glColor4ubv":1},"compat":["glColor4ubv"]},
-    {"path":"indra/newview/lldrawpool.h","boundary":"Geometry","working":"outside-pins","indicators":["device","programs","scene"]},
+    {"path":"indra/newview/lldrawpool.h","boundary":"Geometry","working":"outside-pins","also":["Recorder"],"indicators":["device","programs","recorder","scene"]},
     {"path":"indra/newview/lldrawpoolalpha.cpp","boundary":"Alpha","working":"changed","first_review_owner":"Alpha","oracle":"candidate","delta":"different","also":["Device","Encoder","Recorder"],"indicators":["device","images","immediate","native","programs","recorder","scene"],"native":{"glPolygonOffset":2}},
     {"path":"indra/newview/lldrawpoolalpha.h","boundary":"Alpha","working":"outside-pins","indicators":["device","programs","scene"]},
     {"path":"indra/newview/lldrawpoolavatar.cpp","boundary":"Avatar","working":"changed","first_review_owner":"Avatar","oracle":"candidate","delta":"different","also":["Encoder","Recorder"],"indicators":["device","images","immediate","programs","recorder","scene"]},
@@ -1758,6 +1758,7 @@
     {"path":"indra/newview/llproxyfit.h","boundary":"LampExtension","working":"outside-pins","also":["Recorder","Shadows"],"indicators":["recorder"]},
     {"path":"indra/newview/llproxygeometry.h","boundary":"LampExtension","working":"outside-pins","also":["Recorder","Shadows"],"indicators":["recorder"]},
     {"path":"indra/newview/llproxypass.h","boundary":"LampExtension","working":"outside-pins","also":["Device","Recorder","Shadows"],"indicators":["native","recorder"],"native":{"glActiveTexture":4,"glBindBufferBase":1,"glBindFramebuffer":2,"glBindSampler":3,"glBindTexture":2,"glBindTextureUnit":1,"glBindVertexArray":2,"glCheckNamedFramebufferStatus":2,"glClearBufferfv":1,"glCreateBuffers":1,"glCreateFramebuffers":2,"glCreateTextures":2,"glCreateVertexArrays":1,"glDeleteBuffers":1,"glDeleteFramebuffers":2,"glDeleteProgram":2,"glDeleteTextures":2,"glDeleteVertexArrays":1,"glDepthFunc":2,"glDepthMask":2,"glDepthRange":2,"glDisable":2,"glDisablei":1,"glDrawArrays":1,"glEnable":3,"glEnableVertexArrayAttrib":1,"glGetBooleanv":1,"glGetDoublev":1,"glGetError":1,"glGetIntegeri_v":1,"glGetIntegerv":7,"glGetTextureSubImage":1,"glGetUniformLocation":3,"glIsEnabled":1,"glMultiDrawElements":1,"glNamedBufferData":3,"glNamedFramebufferDrawBuffer":1,"glNamedFramebufferReadBuffer":1,"glNamedFramebufferTextureLayer":2,"glProgramUniform1f":2,"glProgramUniform4iv":1,"glScissor":2,"glTextureParameteri":4,"glTextureStorage3D":1,"glTextureStorage3DMultisample":1,"glUseProgram":2,"glVertexArrayAttribBinding":1,"glVertexArrayAttribFormat":1,"glVertexArrayElementBuffer":1,"glVertexArrayVertexBuffer":1,"glViewport":1}},
+    {"path":"indra/newview/llproxyvisibility.h","boundary":"LampExtension","working":"outside-pins","also":["Recorder","Shadows"],"indicators":["recorder"]},
     {"path":"indra/newview/llreflectionmap.cpp","boundary":"Probe","working":"same","first_review_owner":"Probe","oracle":"candidate","oracle_context":true,"also":["Device"],"indicators":["device","native","programs","scene"],"native":{"glBeginQuery":1,"glEndQuery":1,"glGetQueryObjectuiv":2}},
     {"path":"indra/newview/llreflectionmap.h","boundary":"Probe","working":"outside-pins","indicators":["images"]},
     {"path":"indra/newview/llreflectionmapmanager.cpp","boundary":"Probe","working":"same","first_review_owner":"Probe","oracle":"candidate","oracle_context":true,"delta":"different","also":["Device","Encoder"],"indicators":["device","images","immediate","native","programs","scene"],"native":{"glBindBuffer":2,"glBindBufferBase":1,"glBufferData":1,"glCopyTexSubImage3D":3,"glDeleteBuffers":1,"glDeleteQueries":1,"glGenBuffers":1,"glGenQueries":1,"glGenerateMipmap":1,"glGetFloatv":1,"glPointSize":2,"glTexImage2D":1,"glViewport":2}},
@@ -1920,10 +1921,11 @@
     {"path":"indra/newview/render_extract/lighting.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/m5_alpha.cpp","boundary":"Alpha","working":"outside-pins","also":["Recorder","Upload"],"indicators":["device","images","programs","recorder","scene","transfer"]},
     {"path":"indra/newview/render_extract/m5_alpha.h","boundary":"Alpha","working":"outside-pins","also":["Recorder"],"indicators":["recorder","scene"]},
-    {"path":"indra/newview/render_extract/m5_display.cpp","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["device","loader","native","recorder","scene","window"],"native":{"glGetString":1,"wglGetCurrentContext":2,"wglGetCurrentDC":2,"wglGetProcAddress":1}},
+    {"path":"indra/newview/render_extract/m5_display.cpp","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["device","images","loader","native","recorder","scene","window"],"native":{"glGetString":1,"wglGetCurrentContext":2,"wglGetCurrentDC":2,"wglGetProcAddress":1}},
     {"path":"indra/newview/render_extract/m5_display.h","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["recorder","scene"]},
     {"path":"indra/newview/render_extract/m5_stall.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/m5_stall_log.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
+    {"path":"indra/newview/render_extract/m5_sun_draw.h","boundary":"Shadows","working":"outside-pins","also":["Recorder"],"indicators":["recorder","scene"]},
     {"path":"indra/newview/render_extract/m5_world.cpp","boundary":"Geometry","working":"outside-pins","also":["Avatar","Image","Light","Recorder","SurfaceMaterial","Upload"],"indicators":["device","images","recorder","scene","transfer"]},
     {"path":"indra/newview/render_extract/m5_world.h","boundary":"Geometry","working":"outside-pins","also":["Avatar","Image","Light","Recorder","SurfaceMaterial"],"indicators":["recorder","scene"]},
     {"path":"indra/newview/render_extract/mesh_order.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},

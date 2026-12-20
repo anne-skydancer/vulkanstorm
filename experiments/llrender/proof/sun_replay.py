@@ -92,6 +92,9 @@ def main():
     toolchain()
     old=subprocess.check_output(['git','show',CONTROL+':experiments/llrender/proof/generated/sun_depth.inl'],cwd=ROOT)
     current=(HERE/'generated/sun_depth.inl').read_bytes().replace(b'\r\n',b'\n')
+    # The live path adds a white fragment for targets with colour enabled.
+    # The private comparison never links it. Pin everything else bytewise.
+    current=re.sub(rb'inline constexpr char white\[\] = R"GLSL\(.*?\)GLSL";\n',b'',current,count=1,flags=re.S)
     if old.count(b'invariant gl_Position;\n')!=1 or old.replace(b'invariant gl_Position;\n',b'',1)!=current:
         raise RuntimeError('replay requires exactly one output qualifier change')
     vertex=re.search(rb'char project\[\] = R"GLSL\((.*?)\)GLSL";',old,re.S)[1]

@@ -4,6 +4,7 @@
 #include "../lldrawpool.h"
 #include "llvertexbuffer.h"
 #include "../../../experiments/llrender/core/sun_batch.h"
+#include "../../../experiments/llrender/core/sun_ranges.h"
 #include <glm/gtc/type_ptr.hpp>
 
 namespace render_extract::m5
@@ -15,6 +16,7 @@ struct SunCapture
     using Batch=render::sun::Batch;
     using Matrix=render::sun::Matrix;
     using Serial=std::uint64_t;
+    using Spans=std::vector<render::sun::Span>;
     Batch batch;
     std::vector<records::Id> owners;
     std::vector<records::Id> hints;
@@ -157,7 +159,7 @@ struct SunCapture
     }
 
     void member(const records::CurrentMember& member,const records::Row& row,
-                const Ranges& ranges,const glm::mat4& view,const glm::mat4& projection)
+                const Ranges& ranges,const glm::mat4& view,const glm::mat4& projection,Spans* spans)
     {
         auto* object=records::resolve(member.key.id);
         auto* drawable=object ? object->mDrawable.get() : nullptr;
@@ -204,8 +206,12 @@ struct SunCapture
                 const auto& asset=object->isMesh() && row.geometry->mesh!=records::Id{} ?
                     row.geometry->mesh : member.key.id;
                 const auto prior=over;
-                if (!append(src,{asset,U32(row.geometry->resident),U32(offset)},member.where.relative,
-                            clip,positions,elements,base) && prior==over) ++invalid;
+                if (append(src,{asset,U32(row.geometry->resident),U32(offset)},member.where.relative,
+                           clip,positions,elements,base))
+                {
+                    if (spans) spans->push_back({&draw,draw.mOffset,draw.mCount,first,n});
+                }
+                else if (prior==over) ++invalid;
                 break;
             }
         }
@@ -218,7 +224,7 @@ struct SunCapture
 
     void capture(Serial id,LLCullResult& result,const unsigned* passes,unsigned count,unsigned cascade,
                  unsigned width,unsigned height,const float* view,const float* projection,
-                 records::FrameInputs* inputs=current())
+                 records::FrameInputs* inputs=current(),Spans* spans=nullptr)
     {
         if (batch.display || !id || cascade!=next ||
             !width || !height || width>4096 || height>4096) return;
@@ -250,7 +256,7 @@ struct SunCapture
                 if (unit.actorOwned || !unit.gate.accepts(id,gFrameCount)) continue;
                 const auto initial=batch.faces.size();
                 for (const auto& item:unit.members)
-                    if (const auto* row=inputs->journal.ready(item.key)) member(item,*row,ranges,v,p);
+                    if (const auto* row=inputs->journal.ready(item.key)) member(item,*row,ranges,v,p,spans);
                 if (batch.faces.size()!=initial) owners.push_back(pair.first);
                 if (batch.faces.size()>=Batch::maxFaces) break;
             }
@@ -276,6 +282,37 @@ struct SunCapture
             sealed=true;
         }
         else ++late;
+    }
+
+    // Keep borrowed draw identities on the caller's stack. A failed
+    // placement or a non-identical CPU bake disqualifies this submission.
+    bool live(Serial id,LLCullResult& result,const unsigned* passes,unsigned count,unsigned cascade,
+              unsigned width,unsigned height,const float* view,const float* projection,Spans& spans,
+              records::FrameInputs* inputs=current())
+    {
+        reset();
+        spans.clear();
+        next=cascade;
+        attempts=submitted=0;
+        const auto bad=invalid, different=xyzDifferent;
+        capture(id,result,passes,count,cascade,width,height,view,projection,inputs,&spans);
+        if (spans.size()!=batch.faces.size() || bad!=invalid || different!=xyzDifferent) return false;
+        seal(id,inputs);
+        if (!sealed) return false;
+        const auto keep=render::sun::planRanges(spans);
+        size_t dst=0;
+        for (auto src:keep)
+        {
+            if (dst!=src)
+            {
+                batch.faces[dst]=std::move(batch.faces[src]);
+                spans[dst]=spans[src];
+            }
+            ++dst;
+        }
+        spans.resize(dst);
+        batch.faces.resize(dst);
+        return dst!=0;
     }
 
     // Signed out only. One merged LLDrawInfo, no face back pointers.
@@ -345,7 +382,20 @@ struct SunCapture
         probe.seal(id,&inputs);
         const bool full=missed && probe.hinted==1 && probe.sealed && probe.batch.faces.size()==6 &&
             probe.indices==ni && probe.xyzChecked>0 && !probe.xyzDifferent;
+        SunCapture candidate;
+        Spans spans;
+        auto transfer=[&] {
+            return candidate.live(id,cull,&pass,1,0,320,256,glm::value_ptr(identity),
+                                  glm::value_ptr(identity),spans,&inputs);
+        };
+        const bool complete=transfer() && spans.size()==6 && candidate.batch.faces.size()==6;
+        draw->mCount-=3;
+        const bool partial=!transfer() && spans.empty() && candidate.batch.faces.empty();
+        draw->mCount+=3;
         draw->mCount-=faces.back()->getIndicesCount();
+        const bool shorter=transfer() && spans.size()==5 && candidate.batch.faces.size()==5;
+        LL_INFOS("Window") << "M5 live ranges complete=" << complete << " partial_rejected=" << partial
+            << " trimmed=" << shorter << LL_ENDL;
         take();
         probe.seal(id+1,&inputs);
         const bool trimmed=probe.batch.faces.size()==5 && probe.indices==draw->mCount &&
@@ -357,7 +407,7 @@ struct SunCapture
             face->setIndicesIndex(0);
             face->setSize(0,0);
         }
-        if (!full || !trimmed || probe.batch.faces.empty()) return false;
+        if (!full || !trimmed || !complete || !partial || !shorter || probe.batch.faces.empty()) return false;
         // A one-vertex discrepancy must survive the independent captures.
         auto& control=probe.batch.faces.front();
         if (control.key.face>=6) return false;

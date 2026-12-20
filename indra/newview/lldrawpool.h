@@ -37,6 +37,7 @@ class LLViewerTexture;
 class LLViewerFetchedTexture;
 class LLSpatialGroup;
 class LLDrawInfo;
+namespace render_extract::m5 { struct SunClaims; }
 class LLVOAvatar;
 class LLGLSLShader;
 class LLMeshSkinInfo;
@@ -354,7 +355,7 @@ public:
     // For rendering that doesn't use LLDrawInfo for some reason
     static void applyModelMatrix(const LLMatrix4* model_matrix);
     void pushBatches(U32 type, bool texture = true, bool batch_textures = false);
-    void pushUntexturedBatches(U32 type);
+    void pushUntexturedBatches(U32 type, render_extract::m5::SunClaims* drawn = nullptr);
 
     void pushRiggedBatches(U32 type, bool texture = true, bool batch_textures = false);
     void pushUntexturedRiggedBatches(U32 type);

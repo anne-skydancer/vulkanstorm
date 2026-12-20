@@ -1,0 +1,45 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
+# 50 · First solid directional draws and wearer coverage
+
+[Design index](README.md) · [Parity gate](49-sun-parity.md) · [Viewer receipt](evidence/m5-sun-live-viewer.json) · [Wearer control](evidence/m5-appearance-world.json)
+
+Run **`build-vc180-m1/newview/M5SunLive/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly. The staged executable selects the new device on startup. A normal run requires no environment variables. The previous comparison build remains in M5SunParity and the first body visibility build remains in M5Appearance.
+
+## What moved
+
+The [signed-in parity run](evidence/m5-sun-parity-world.json) admitted a bounded subset of unrigged directional solids on the main stochastic shadow path. During an uncached cascade, the [viewer bridge](../../indra/newview/render_extract/m5_display.cpp) selects current records for faces actually present in the cull result. It checks the source indices and baked positions against the active vertex buffer and seals placement again before borrowing the target. It rejects stale or incomplete records. The CPU still performs reference checks during this stage of integration.
+
+The [range planner](core/sun_ranges.h) requires all indices of a shared draw exactly once. A missing face, duplicate, overlap, overflow or gap leaves that whole draw with the original renderer. The GL owner submits accepted draws from its geometry storage using a Slang-generated program, the cascade's existing framebuffer, viewport and depth state, and a per-draw table. White output matches the solid pass where colour writes are enabled. The adapter restores program, VAO, indirect buffer and storage bindings. It issues no readback or blocking wait for the live submission. The private comparison remains independent.
+
+Only after issue does the [stack-local list](../../indra/newview/render_extract/m5_sun_draw.h) authorize skipping one occurrence of each draw. Both scalar and multi-draw submission use the same filter. An unavailable slot or pre-issue capture failure leaves the list empty. A device failure after issue retains the claims and fails the run. No borrowed draw pointer survives the loop.
+
+One in-flight live slot serves the four cascades in rotating five-display windows. Consecutive displays let pre-cull nominations find the same cascade again. The private comparison has priority while due. Transfers are bounded at 64 faces, 12,288 vertices and 49,152 indices per batch. These are limits on **transfer**, never on what the viewer draws. Rigged, alpha, separate glTF, cached, local, auxiliary and Legacy paths retain their existing owners. Full scene submission, removal of CPU bake checks and performance qualification remain open.
+
+## Why hair needed an additional check
+
+In [M5Appearance](evidence/m5-appearance-world.json) the system hair group alone remained eligible in all 449 complete blocks. The other seven groups contributed no classic geometry. After loading, 448 blocks averaged 53 fitted worn faces, two hidden faces, four unfitted faces and 36,940 fitted triangles per wearer update. No point lamp submitted the wearer. This result identifies the mesh group but cannot establish whether the texture had visible pixels.
+
+The [upload path](../../indra/llrender/llimagegl.cpp) now carries an exact zero-alpha observation alongside the installed texture name. It ORs the existing alpha samples without another scan. This distinguishes total transparency from an opaque mask and avoids a wrapping alpha sum. A worker staging a replacement leaves the displayed name authoritative until main-thread publication. Partial writes, external replacements, unsupported formats and unanalysed images cannot certify an empty texture. There is no GPU readback.
+
+[Joint selection](../../indra/llappearance/llavatarjointmesh.cpp) consults the active texture, which can differ from the texture entry while hair is loading. A preview, composite or unknown upload keeps its previous eligibility. A proven fully transparent selected part is excluded before reducing a classic mesh or choosing an articulated substitute. Body extraction uses the same exclusion. This test is intentionally conservative. A single nonzero sample can be below the pass cutoff or outside the UV footprint. Partial cutouts still require their own coverage model. Worn meshes have independent material and geometry admission.
+
+The 64-update wearer log includes bitwise unions. Bit 0 is hair, 1 head, 2 eyelashes, 3 upper body, 4 lower body, 5 and 6 eyes, and 7 skirt. `transparentMask` denotes a proven zero-alpha texture on an otherwise eligible joint. `unverifiedMask` denotes unresolved texture coverage. `visibleMask` records the remaining candidates, `classicMask` the fitted classic pieces and `substituteMask` the articulated substitutes. A loading block can contain several states of the same mesh.
+
+## Signed-in M5SunLive result
+
+[The timed home run](evidence/m5-sun-live-world.json) closed normally on 20 December 2026 at 15:17 UTC. The device accepted 14,602 world frames. There were 581 record sweeps without a fault and 21,322 successful rigged pose visits. All 54,244 lamp visits were accepted. There were 59 alpha commands without a published required base texture name, which still blocks full alpha transfer.
+
+The viewer transferred **41,058 complete draws** across 7,338 live submissions on all four cascades and suppressed precisely 41,058 original draws. It checked 33,969,988 CPU positions with zero differences. Of 9,588 attempts, 111 could not take the slot and 2,139 lacked a complete accepted plan, including one late seal. These stayed on the original path. There were no invalid submissions or capture failures. All 238 independent comparisons covered geometry and had identical depth, with 1,016,852 matching positions. This measures the new path and a private comparison. It does not compare the final complete in-world frame against an alternate render.
+
+[The local caster run](evidence/m5-sun-live-appearance-world.json) recorded 14,592 wearer updates in complete blocks, 46,095 lamp face submissions with the wearer, zero missing wearer casters and zero missed publications. After loading, all 227 remaining blocks agreed. The hair upload contained nonzero alpha. That proves only the presence of some alpha, without establishing how much passes the rendered material cutoff.
+
+The single reduced capture contained **340 system hair triangles and 36,516 worn triangles**. No other classic mesh or substitute was present. Using the three synthetic projections, no shadow pixel at the 50% threshold belonged to hair alone. The lower panels contained 22,808, 25,848 and 22,253 shadow pixels, all exclusively from worn geometry. This separates the base body from worn geometry but does not individually identify shoes or feet. A visible gap at the waist in both wall projections and four persistently unfitted attachment faces need further investigation. Do not repair a missing worn piece by recreating a hidden system body.
+
+## Reproduction and limits
+
+- [The 2,000-face replay](proof/sun_replay.py) compares four synthetic light projections with the private fixture. All 688 covered candidate batches matched D24 exactly. All 688 original control batches differed. The [live device test](proof/sun_depth_test.cpp) adds a borrowed 512² depth-only target at altitude 3,576 m, colour and state checks, both mapping modes, busy admission and fence failure.
+- [The alpha proof](proof/image_alpha_test.py) compiles the actual image analysis and publication methods with stubbed GPU calls. The signed-out probe also checks real GL creation with zero alpha, same-name replacement with a single alpha byte of 1, restoration and partial invalidation. The [visibility fixture](proof/proxy_visibility_test.cpp) covers 16,384 mesh and bake combinations plus active LOD, unknown, dummy, recovery and material controls.
+- `python -B experiments/llrender/proof/live_records.py --live --world <log>` checks the closed session. Both comparison and live masks must cover all four cascades. Transferred and excluded draw counts must match. Vertex, record, draw, lamp and texture totals must reconcile. `python -B experiments/llrender/proof/proxy_appearance.py --stage M5SunLive --world <log>` also verifies the receipt, runtime path, caster configuration, wearer preparation and actual lamp submissions.
+- Only a deliberately instrumented local run sets `VKSTORM_TEST_WEARER` to an unused private file under ignored scratch. After 30 seconds the display owner writes one reduced wearer stream with aggregate masks and the body boundary. No other avatar, texture, skin weights or source mesh is included. [The GPU replay](proof/proxy_silhouette.py) tests it against synthetic lights with the existing 512², eight-sample, four-read path. Keep the stream and diagnostic images local. A replay isolates the silhouette and cannot establish the appearance under a real venue lamp.
+- The [C++ inventory](evidence/cxx20-files.csv) identifies language features at specific lines. Mixed files still need review for modernization.

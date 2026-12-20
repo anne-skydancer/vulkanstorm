@@ -7,9 +7,9 @@
 
 namespace render::gl46
 {
-// Directional opaque comparison only. One outstanding sample. A fence
-// owns both depth images, query results and all placement/command data.
-// No readback of live depth and no work on the default framebuffer.
+// One directional batch at a time. Live and private paths share the
+// candidate store, commands and placements. Only private comparisons
+// allocate reference geometry, targets and queries.
 class SunCheck final
 {
 public:
@@ -32,10 +32,11 @@ private:
         Serial used;
     };
     std::map<mesh::Key,Resident> resident;
-    Receipt pending{};
+    Receipt pending{}, live{};
+    bool failedAfterDraw{};
     Result result;
     Handle positions{}, indices{}, baked{}, elements{}, commands{}, table{};
-    Handle original{}, project{}, compare{}, refDepth{}, newDepth{};
+    Handle original{}, project{}, compare{}, solid{}, refDepth{}, newDepth{};
     GLuint oldVAO{}, newVAO{}, emptyFBO{}, queries[2]{};
     unsigned width{},height{};
     PFNGLGETQUERYIVPROC query;
@@ -74,18 +75,24 @@ private:
         gl.VertexArrayVertexBuffer(vao,0,name(vertex),0,16);
         gl.VertexArrayElementBuffer(vao,name(index));
     }
+    void geometry()
+    {
+        if (newVAO) return;
+        positions=buffer(capacity);
+        indices=buffer(capacity);
+        commands=buffer(Batch::maxFaces*sizeof(arena::Indexed));
+        table=buffer((Batch::maxFaces+1)*sizeof(sun::State));
+        array(newVAO,positions,indices);
+        Device::check("sun candidate geometry");
+    }
     void allocate(unsigned w,unsigned h)
     {
-        if (!newVAO)
+        geometry();
+        if (!oldVAO)
         {
-            positions=buffer(capacity);
-            indices=buffer(capacity);
             baked=buffer(Batch::maxVertices*16);
             elements=buffer(Batch::maxIndices*2);
-            commands=buffer(Batch::maxFaces*sizeof(arena::Indexed));
-            table=buffer((Batch::maxFaces+1)*sizeof(sun::State));
             array(oldVAO,baked,elements);
-            array(newVAO,positions,indices);
             gl.GenQueries(2,queries);
             gl.CreateFramebuffers(1,&emptyFBO);
             gl.NamedFramebufferDrawBuffer(emptyFBO,GL_NONE);
@@ -108,7 +115,14 @@ private:
     }
 
     struct Copy { Handle handle; std::size_t src, dst, size; };
-    void stage(const Batch& batch,Serial serial)
+    template<class Source>
+    static bool matches(const Source& source,const sun::Face& face)
+    {
+        return source.indices==face.indices && source.positions.size()==face.positions.size() &&
+               !std::memcmp(source.positions.data(),face.positions.data(),face.positions.size()*sizeof(float));
+    }
+
+    void stage(const Batch& batch,Serial serial,bool comparison)
     {
         using sync::Range;
         using sync::Stage;
@@ -129,9 +143,7 @@ private:
         for (const auto& face:batch.faces)
         {
             auto it=resident.find(face.key);
-            if (it==resident.end() || it->second.indices!=face.indices ||
-                it->second.positions.size()!=face.positions.size() ||
-                std::memcmp(it->second.positions.data(),face.positions.data(),face.positions.size()*sizeof(float)))
+            if (it==resident.end() || !matches(it->second,face))
             {
                 if (it!=resident.end() && it->second.used==serial)
                     throw std::invalid_argument("conflicting sun mesh identity");
@@ -140,7 +152,7 @@ private:
                         send(positions,16u*s.vertex,face.positions);
                         send(indices,2u*s.index,face.indices);
                     });
-                if (!slice) throw std::length_error("private sun mesh store full");
+                if (!slice) throw std::length_error("sun mesh store full");
                 it=resident.insert_or_assign(face.key,Resident{*slice,face.positions,face.indices,0}).first;
                 ++result.uploads;
             }
@@ -156,8 +168,11 @@ private:
             }
             indirect.push_back(s.command(mesh::Index(states.size())));
             states.push_back(face.state);
-            mirror.insert(mirror.end(),face.baked.begin(),face.baked.end());
-            rebased.insert(rebased.end(),face.reference.begin(),face.reference.end());
+            if (comparison)
+            {
+                mirror.insert(mirror.end(),face.baked.begin(),face.baked.end());
+                rebased.insert(rebased.end(),face.reference.begin(),face.reference.end());
+            }
         }
         // Bounded working set. Retire only after the previous submission
         // completed. Retain all shared sources across adjacent samples.
@@ -174,12 +189,15 @@ private:
             send(h,0,items);
             reads.push_back({Range::buffer(h.id,0,copies.back().size),serial,stage,access});
         };
-        stream(baked,mirror,Stage::vertexInput,A::vertex);
-        stream(elements,rebased,Stage::vertexInput,A::index);
+        if (comparison)
+        {
+            stream(baked,mirror,Stage::vertexInput,A::vertex);
+            stream(elements,rebased,Stage::vertexInput,A::index);
+            for (auto h:{refDepth,newDepth})
+                reads.push_back({Range::image(h.id),serial,Stage::depthTests,A::depthWrite});
+        }
         stream(commands,indirect,Stage::indirect,A::indirect);
         stream(table,states,Stage::vertex,A::storageRead);
-        for (auto h:{refDepth,newDepth})
-            reads.push_back({Range::image(h.id),serial,Stage::depthTests,A::depthWrite});
         const auto upload=d.planner.step(serial,writes);
         const auto raster=d.planner.step(serial,reads);
         ring.publish(GL_BUFFER_UPDATE_BARRIER_BIT);
@@ -355,48 +373,152 @@ layout(location=0) uniform mat4 mvp;
 void main(){ gl_Position=mvp*vec4(position.xyz,1.0); }
 )",sun_shader::depthOnly,[](GLuint){});
         project=d.program(candidate,sun_shader::depthOnly,[](GLuint){});
+        solid=d.program(candidate,sun_shader::white,[](GLuint){});
         compare=d.program(sun_shader::screen,sun_shader::difference,[](GLuint){});
     }
     SunCheck(const SunCheck&)=delete;
     SunCheck& operator=(const SunCheck&)=delete;
 
-    bool submit(const Batch& batch)
+private:
+    static bool valid(const Batch& batch,bool comparison)
     {
-        d.poll();
-        if (pending.serial || batch.faces.empty()) return false;
-        GLint busy{};
-        query(GL_SAMPLES_PASSED,GL_CURRENT_QUERY,&busy);
-        if (busy) return false;
         if (!batch.display || batch.cascade>=4 || !batch.width || !batch.height ||
-            batch.width>4096 || batch.height>4096 || batch.faces.size()>Batch::maxFaces)
-            throw std::invalid_argument("invalid sun batch");
-        result={batch.display,batch.cascade,batch.faces.size()};
-        std::size_t vertices=0;
+            batch.width>4096 || batch.height>4096 || batch.faces.empty() ||
+            batch.faces.size()>Batch::maxFaces) return false;
+        std::size_t vertices=0,count=0;
         const auto finite=[](const auto& values) {
             for (float v:values)
                 if ((std::bit_cast<std::uint32_t>(v)&0x7f800000u)==0x7f800000u) return false;
             return true;
         };
-        for (const auto& f:batch.faces)
+        for (auto it=batch.faces.begin();it!=batch.faces.end();++it)
         {
+            const auto& f=*it;
             const auto n=f.positions.size()/4;
             vertices+=n;
-            result.indices+=f.indices.size();
-            if (!n || f.positions.size()%4 || f.baked.size()!=f.positions.size() ||
-                f.indices.empty() || f.indices.size()%3 || f.indices.size()!=f.reference.size() ||
-                vertices>Batch::maxVertices || result.indices>Batch::maxIndices ||
-                !finite(f.positions) || !finite(f.baked) || !finite(f.state.relative) || !finite(f.state.clip) ||
-                *std::max_element(f.indices.begin(),f.indices.end())>=n ||
-                *std::max_element(f.reference.begin(),f.reference.end())>=n)
-                throw std::invalid_argument("invalid sun face");
+            count+=f.indices.size();
+            if (!n || f.positions.size()%4 || f.indices.empty() || f.indices.size()%3 ||
+                vertices>Batch::maxVertices || count>Batch::maxIndices ||
+                !finite(f.positions) || !finite(f.state.relative) || !finite(f.state.clip) ||
+                *std::max_element(f.indices.begin(),f.indices.end())>=n) return false;
+            if (comparison && (f.baked.size()!=f.positions.size() || f.indices.size()!=f.reference.size() ||
+                !finite(f.baked) || *std::max_element(f.reference.begin(),f.reference.end())>=n)) return false;
+            // Detect conflicting sources before modifying the resident store.
+            for (auto prev=batch.faces.begin();prev!=it;++prev)
+                if (prev->key==f.key)
+                {
+                    if (!matches(*prev,f)) return false;
+                    break;
+                }
         }
+        return true;
+    }
+
+public:
+    // Admission hint for the caller before it constructs a batch. Only
+    // collect() may consume a comparison. Live work has no query result.
+    bool readyLive()
+    {
+        if (failedAfterDraw || pending.serial) return false;
+        const auto blocked=d.ring->blockingSerial();
+        if (live.serial || blocked>d.completed())
+        {
+            d.poll();
+            if (live.serial>d.completed() || blocked>d.completed()) return false;
+            live={};
+        }
+        return true;
+    }
+
+    // The host owns the cascade, raster state and depth convention. A false
+    // result or exception always precedes MDI, so the caller may fall back.
+    // Once issued, even a failed fence must never trigger a second draw.
+    bool liveFailed() const noexcept { return failedAfterDraw; }
+    bool drawLive(const Batch& batch)
+    {
+        if (!readyLive() || !valid(batch,false)) return false;
+        const auto receipt=d.nextReceipt();
+        const auto serial=receipt.serial;
+        GLint target{};
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&target);
+        if (!target || gl.CheckNamedFramebufferStatus(target,GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)
+            return false;
+        geometry();
+        if (!d.ring->begin(d.completed())) return false;
+        bool issued=false;
+        try
+        {
+            result={};
+            stage(batch,serial,false);
+            const auto shader=d.get(solid,Device::Type::program).name;
+            const auto rows=name(table),args=name(commands);
+            Device::check("live sun upload");
+
+            GLint program{},vao{},indirect{},generic{},indexed{};
+            GLint64 offset{},size{};
+            glGetIntegerv(GL_CURRENT_PROGRAM,&program);
+            glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);
+            glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING,&indirect);
+            glGetIntegerv(GL_SHADER_STORAGE_BUFFER_BINDING,&generic);
+            gl.GetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING,0,&indexed);
+            if (indexed)
+            {
+                getLong(GL_SHADER_STORAGE_BUFFER_START,0,&offset);
+                getLong(GL_SHADER_STORAGE_BUFFER_SIZE,0,&size);
+            }
+            Device::check("live sun host bindings");
+            // No allocations, handle lookups or exceptions while borrowed.
+            gl.UseProgram(shader);
+            gl.BindVertexArray(newVAO);
+            gl.BindBufferRange(GL_SHADER_STORAGE_BUFFER,0,rows,0,(batch.faces.size()+1)*sizeof(sun::State));
+            gl.BindBuffer(GL_DRAW_INDIRECT_BUFFER,args);
+            if (glGetError()==GL_NO_ERROR)
+            {
+                gl.MultiDrawElementsIndirect(GL_TRIANGLES,GL_UNSIGNED_SHORT,nullptr,GLsizei(batch.faces.size()),0);
+                issued=true;
+            }
+            gl.BindBuffer(GL_DRAW_INDIRECT_BUFFER,indirect);
+            if (indexed && size>0) gl.BindBufferRange(GL_SHADER_STORAGE_BUFFER,0,indexed,offset,size);
+            else gl.BindBufferBase(GL_SHADER_STORAGE_BUFFER,0,indexed);
+            gl.BindBuffer(GL_SHADER_STORAGE_BUFFER,generic);
+            gl.UseProgram(program);
+            gl.BindVertexArray(vao);
+            if (!issued) throw std::runtime_error("live sun bindings");
+            Device::check("live sun draw");
+            d.timeline.submit();
+            d.ring->seal(serial);
+            for (auto h:{positions,indices,commands,table})
+                d.get(h,Device::Type::mesh).last=serial;
+            d.get(solid,Device::Type::program).last=serial;
+            live=receipt;
+            return true;
+        }
+        catch (...)
+        {
+            d.faulted=true;
+            if (!issued) throw;
+            failedAfterDraw=true;
+            return true;
+        }
+    }
+
+    bool submit(const Batch& batch)
+    {
+        if (!readyLive() || batch.faces.empty()) return false;
+        d.poll();
+        GLint busy{};
+        query(GL_SAMPLES_PASSED,GL_CURRENT_QUERY,&busy);
+        if (busy) return false;
+        if (!valid(batch,true)) throw std::invalid_argument("invalid sun batch");
+        result={batch.display,batch.cascade,batch.faces.size()};
+        for (const auto& f:batch.faces) result.indices+=f.indices.size();
         const auto receipt=d.nextReceipt();
         const auto serial=receipt.serial;
         allocate(batch.width,batch.height);
         if (!d.ring->begin(d.completed())) return false;
         try
         {
-            stage(batch,serial);
+            stage(batch,serial,true);
             render(batch,serial);
             d.timeline.submit();
             d.ring->seal(serial);
@@ -427,12 +549,13 @@ void main(){ gl_Position=mvp*vec4(position.xyz,1.0); }
     {
         d.owner();
         if (pending.serial) d.wait(pending);
+        if (live.serial) d.wait(live);
         auto last=collect();
         if (oldVAO) gl.DeleteVertexArrays(1,&oldVAO);
         if (newVAO) gl.DeleteVertexArrays(1,&newVAO);
         if (emptyFBO) gl.DeleteFramebuffers(1,&emptyFBO);
         if (queries[0]) gl.DeleteQueries(2,queries);
-        for (auto h:{positions,indices,baked,elements,commands,table,refDepth,newDepth,original,project,compare})
+        for (auto h:{positions,indices,baked,elements,commands,table,refDepth,newDepth,original,project,compare,solid})
             if (h.id) d.retire(h);
         return last;
     }

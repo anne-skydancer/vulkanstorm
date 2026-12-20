@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <optional>
+#include <cstdio>
 #include "llproxyapi.h"
 #include "llproxygeometry.h"
 #include "llcompositegpu.h"
@@ -220,9 +221,48 @@ struct Pass
         U32 prepared=0,lights=0,faces=0,own=0,misses=0;
         U32 fitted=0,fittedTriangles=0;
         U32 self=0,visibleMask=0,classicMask=0,substituteMask=0,wornFaces=0,hiddenFaces=0,unfittedFaces=0,emptySelf=0;
+        U32 transparentMask=0,unverifiedMask=0;
         U64 submitted=0,pixels=0;
         double poseMs=0,drawMs=0;
     } meter;
+
+#if LL_WINDOWS && !defined(LLPROXY_GEOMETRY_FIXTURE)
+    // Explicit, local, one-shot diagnostic on the display thread. Never
+    // export other avatars, creator geometry, texture IDs or skin data.
+    bool captureChecked=false;
+    double captureAt=0;
+    void captureWearer(size_t first,size_t base,double now)
+    {
+        if (!captureChecked)
+        {
+            captureChecked=true;
+            size_t length=0;
+            if (!_wgetenv_s(&length,nullptr,0,L"VKSTORM_TEST_WEARER") && length>1 && length<=1024)
+                captureAt=now+30.;
+        }
+        if (!captureAt || now<captureAt) return;
+        captureAt=0;
+        wchar_t path[1024]{};
+        size_t length=0;
+        if (_wgetenv_s(&length,path,std::size(path),L"VKSTORM_TEST_WEARER") || length<=1) return;
+        const auto& s=model.stats;
+        const auto nv=model.positions.size()-first,ni=model.indices.size()-base;
+        if (s.self!=1 || !nv || !ni || nv>524288 || ni>524288 || s.bodyIndices>ni) return;
+        for (auto i=base;i<model.indices.size();++i)
+            if (model.indices[i]<first || model.indices[i]>=model.positions.size()) return;
+        static_assert(sizeof(Point)==12 && sizeof(Index)==4);
+        const U32 header[]={0x3143354du,U32(nv),U32(ni),s.bodyIndices,U32(first),s.visibleMask,
+            s.transparentMask,s.unverifiedMask,s.classicMask,s.substituteMask,s.wornFaces,s.unfittedFaces};
+        std::FILE* out=nullptr;
+        if (_wfopen_s(&out,path,L"wbx") || !out) return;
+        const bool ok=std::fwrite(header,sizeof(header),1,out)==1 &&
+            std::fwrite(model.positions.data()+first,sizeof(Point),nv,out)==nv &&
+            std::fwrite(model.indices.data()+base,sizeof(Index),ni,out)==ni;
+        const int closed=std::fclose(out);
+        LL_INFOS("ProjectorShadows") << "M5 wearer capture saved=" << int(ok && !closed)
+            << " triangles=" << ni/3 << " body=" << s.bodyIndices/3 << LL_ENDL;
+    }
+#endif
 
     bool startup()
     {
@@ -282,7 +322,8 @@ struct Pass
                 << " self=" << meter.self << " visibleMask=" << meter.visibleMask << " classicMask=" << meter.classicMask
                 << " substituteMask=" << meter.substituteMask << " wornFaces=" << meter.wornFaces
                 << " hiddenFaces=" << meter.hiddenFaces << " unfittedFaces=" << meter.unfittedFaces
-                << " emptySelf=" << meter.emptySelf << LL_ENDL;
+                << " emptySelf=" << meter.emptySelf << " transparentMask=" << meter.transparentMask
+                << " unverifiedMask=" << meter.unverifiedMask << LL_ENDL;
             meter={};
         }
         ++meter.frames;
@@ -299,6 +340,9 @@ struct Pass
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy wearer geometry");
                 if (!model.append(*c.avatar)) continue;
+#if LL_WINDOWS && !defined(LLPROXY_GEOMETRY_FIXTURE)
+                if (c.avatar->isSelf()) captureWearer(first,base,start);
+#endif
             }
             else
             {
@@ -335,6 +379,7 @@ struct Pass
         meter.prepared+=s.triangles;
         meter.fitted+=s.fitted; meter.fittedTriangles+=s.fittedTriangles;
         meter.self+=s.self; meter.visibleMask|=s.visibleMask;
+        meter.transparentMask|=s.transparentMask; meter.unverifiedMask|=s.unverifiedMask;
         meter.classicMask|=s.classicMask; meter.substituteMask|=s.substituteMask;
         meter.wornFaces+=s.wornFaces; meter.hiddenFaces+=s.hiddenFaces;
         meter.unfittedFaces+=s.unfittedFaces; meter.emptySelf+=s.emptySelf;

@@ -403,6 +403,7 @@ public:
         U32 bodies=0,fallbacks=0,parts=0,skipped=0,builds=0,hits=0,deferred=0,vertices=0,triangles=0;
         U32 fitted=0,fittedTriangles=0;
         U32 self=0,visibleMask=0,classicMask=0,substituteMask=0,wornFaces=0,hiddenFaces=0,unfittedFaces=0,emptySelf=0;
+        U32 transparentMask=0,unverifiedMask=0,bodyIndices=0;
     } stats;
 
     void begin()
@@ -436,6 +437,8 @@ public:
         {
             ++stats.self;
             stats.visibleMask|=body.visible;
+            stats.transparentMask|=body.transparent;
+            stats.unverifiedMask|=body.unverified;
         }
         ++work;
         if (work<=avatarLimit)
@@ -466,6 +469,7 @@ public:
                     if (own) stats.substituteMask|=missing.anatomy();
                 }
                 else if (missing.whole()) fallback(avatar);
+                if (own) stats.bodyIndices=U32(indices.size()-start);
                 for (const auto& entry:avatar.mAttachmentPoints)
                 {
                     const auto* point=entry.second;

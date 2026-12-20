@@ -43,6 +43,18 @@ void main()
     return;
 }
 )GLSL";
+inline constexpr char white[] = R"GLSL(#version 460
+layout(row_major) uniform;
+layout(row_major) buffer;
+layout(location = 0)
+out vec4 entryPointParam_white_0;
+
+void main()
+{
+    entryPointParam_white_0 = vec4(1.0, 1.0, 1.0, 1.0);
+    return;
+}
+)GLSL";
 inline constexpr char screen[] = R"GLSL(#version 460
 layout(row_major) uniform;
 layout(row_major) buffer;

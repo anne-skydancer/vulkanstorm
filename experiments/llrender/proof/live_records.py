@@ -157,6 +157,18 @@ def check_sun_accounting(complete):
     summary=closed.replace(b'compared=1 covered=1 mask=1',b'compared=4 covered=4 mask=15')
     log=complete.replace(b'\nGoodbye!',pose+b'\n'+inputs+draws+summary+b'Goodbye!')
     m.require(validate_sun(log,parity=True)['sun']['covered']==4,'four-cascade comparison rejected')
+    taken=(b'M5 sun live closed attempts=9 issued=4 draws=8 faces=10 indices=30 excluded=8 '
+           b'mask=15 busy=3 incomplete=2 invalid=0 late=0 failures=0 xyz_checked=30 xyz_different=0\n')
+    m.require(validate_live(log.replace(summary,taken+summary))['live']['draws']==8,'whole draw gate')
+    for changed in (b'',taken+taken,taken.replace(b'excluded=8',b'excluded=7'),
+                    taken.replace(b'mask=15',b'mask=3'),taken.replace(b'xyz_different=0',b'xyz_different=1'),
+                    taken.replace(b'failures=0',b'failures=1'),
+                    taken.replace(b'busy=3',b'busy=0'),taken.replace(b'indices=30',b'indices=29')):
+        try:
+            validate_live(log.replace(summary,changed+summary))
+        except RuntimeError:
+            continue
+        raise RuntimeError('accepted inconsistent live draw ownership')
     for old,new in ((b'pose_cache=1',b'pose_cache=0'),(b' pose_chain=0',b''),(b'pose_no_skin=1',b'pose_no_skin=0'),
                     (b'lamp inputs closed',b'lamp inputs progress'),(b'rejected_points=1',b'rejected_points=0'),
                     (b'angle=1',b'angle=2'),(b'worlds=5',b'worlds=4'),(b'accepted=5',b'accepted=4'),
@@ -172,6 +184,23 @@ def check_sun_accounting(complete):
         except RuntimeError:
             continue
         raise RuntimeError(f'accepted inconsistent comparison after changing {old!r}')
+
+
+def validate_live(log):
+    report=validate_sun(log,parity=True)
+    lines=re.findall(rb'M5 sun live closed ([^\r\n]+)',log)
+    m.require(len(lines)==1,'missing or duplicate live draw summary')
+    r={k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',lines[0])}
+    try:
+        m.require(r['attempts']==r['issued']+r['busy']+r['incomplete'] and
+                  0<r['issued']<=r['draws']==r['excluded']<=r['faces']<=64*r['issued'] and
+                  r['indices']%3==0 and 3*r['faces']<=r['indices']<=49152*r['issued'] and
+                  r['mask']==15 and r['xyz_checked']>0 and r['invalid']==r['failures']==r['xyz_different']==0,
+                  f'live draw ownership incomplete {r}')
+    except KeyError as exc:
+        raise RuntimeError(f'missing live sun field {exc.args[0]}') from None
+    report['live']=r
+    return report
 
 
 def validate_sun(log,fixture=False,parity=False):
@@ -271,7 +300,7 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    parity=m.STAGE.parent.name in ('M5SunParity','M5Appearance')
+    parity=m.STAGE.parent.name in ('M5SunParity','M5Appearance','M5SunLive')
     sun=m.STAGE.parent.name=='M5Sun' or parity
     media=m.STAGE.parent.name=='M5Media' or sun
     fresh=m.STAGE.parent.name=='M5Fresh' or media
@@ -351,6 +380,13 @@ def probe():
         if parity:
             m.require(test.count(b'M5 merged sun full=1 trimmed=1 selected=5 skipped=0 invalid=0 detected=1')==1,
                       'missing vertex comparison control')
+        if m.STAGE.parent.name=='M5SunLive':
+            m.require(test.count(b'M5 texture alpha empty=1 partial=1 restored=1 invalidated=1')==1,
+                      'missing GL alpha coverage control')
+            sun_check['texture_alpha_fixture']=True
+            m.require(test.count(b'M5 live ranges complete=1 partial_rejected=1 trimmed=1')==1,
+                      'missing whole-draw admission control')
+            sun_check['whole_draw_fixture']=True
     m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,freshness=freshness,
            sun=sun_check,pose_classified=sun,
            material_handoff=passed,media=media_check,
@@ -364,11 +400,13 @@ if __name__=='__main__':
     parser.add_argument('--media',action='store_true',help='Require M5Media current-frame and media coverage.')
     parser.add_argument('--sun',action='store_true',help='Require M5Sun depth comparisons and classified inputs.')
     parser.add_argument('--parity',action='store_true',help='Require M5SunParity including baked vertex checks.')
+    parser.add_argument('--live',action='store_true',help='Require live directional draws and exact exclusion.')
     args = parser.parse_args()
     if args.world:
         try:
             log=args.world.read_bytes()
-            print(validate_sun(log,parity=args.parity) if args.sun or args.parity else world(log,args.current,args.media))
+            print(validate_live(log) if args.live else validate_sun(log,parity=args.parity)
+                  if args.sun or args.parity else world(log,args.current,args.media))
         except RuntimeError as exc:
             raise SystemExit(str(exc)) from None
     else:

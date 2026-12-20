@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../llviewerprecompiledheaders.h"
 #include "m5_display.h"
+#include "m5_sun_draw.h"
 #include "m5_stall.h"
 #include "teardown.h"
 #include "llwindow.h"
@@ -8,6 +9,7 @@
 #include "../llappviewer.h"
 #include "llgl.h"
 #include "llglheaders.h"
+#include "llimagegl.h"
 #include "llwindowgl46.h"
 #include "llrendertarget.h"
 #include "llwindowframebuffer.h"
@@ -69,6 +71,8 @@ struct Display
     render::gl46::GeometryCheck geometry{device, BorrowedWindow::lookup};
     render::gl46::SunCheck sun{device, BorrowedWindow::lookup};
     SunCapture casters;
+    SunCapture live;
+    std::uint64_t attempts{}, issued{}, draws{}, faces{}, liveIndices{}, skipped{}, busyLive{}, incomplete{}, liveMask{};
     std::uint64_t comparisons{}, lit{}, different{}, changed{}, busy{}, cascades{};
     render::gl46::AlphaMeasure measure{device};
     StallLog stalls;
@@ -144,6 +148,25 @@ void checkBoundary()
 {
     if (LLRenderTarget::getCurrentBoundTarget() || LLRenderTarget::sCurFBO!=llrender::windowFramebuffer)
         throw std::logic_error("active nested target on display boundary");
+}
+
+// Invoked only by the explicit signed-out fixture. Exercise the real
+// GL upload, including a same-name update and a partial invalidation.
+void checkAlphaPublication()
+{
+    std::array<U8,64> bytes{};
+    LLPointer<LLImageRaw> raw=new LLImageRaw(static_cast<const U8*>(bytes.data()),4,4,4);
+    LLPointer<LLImageGL> image=new LLImageGL(raw.get(),false,false);
+    const auto name=image->getTexName();
+    const bool empty=name && image->hasKnownAlphaCoverage() && image->isFullyTransparent();
+    bytes.back()=1;
+    const bool partial=image->createGLTexture(0,bytes.data()) && image->getTexName()==name &&
+        image->hasKnownAlphaCoverage() && !image->isFullyTransparent();
+    const bool restored=image->createGLTexture(0,raw.get()) && image->isFullyTransparent();
+    const bool invalidated=image->setSubImage(bytes.data(),4,4,2,2,2,2,true) &&
+        !image->hasKnownAlphaCoverage() && !image->isFullyTransparent();
+    LL_INFOS("Window") << "M5 texture alpha empty=" << int(empty) << " partial=" << int(partial)
+        << " restored=" << int(restored) << " invalidated=" << int(invalidated) << LL_ENDL;
 }
 }
 
@@ -228,7 +251,10 @@ bool begin(int width, int height)
         ++d.id;
         if (width<=0 || height<=0) return false;
         d.casters.start(d.worlds);
-        if (records::signedOutProbe([&](LLVOVolume& box){d.casters.fixture(d.id,box);})) d.testFrames=4;
+        if (records::signedOutProbe([&](LLVOVolume& box){
+            checkAlphaPublication();
+            d.casters.fixture(d.id,box);
+        })) d.testFrames=4;
         const auto name=d.surface.acquire(width,height);
         if (currentFrame)
         {
@@ -257,6 +283,7 @@ void beforeWorldCull() noexcept
     {
         records::session->beforeCull(owner->id);
         owner->casters.beforeCull(owner->id);
+        owner->live.beforeCull(owner->id);
     }
     catch (...) { records::session->fail(); }
 }
@@ -268,6 +295,68 @@ void sampleSun(LLCullResult& result,const unsigned* passes,unsigned count,unsign
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 solid sun capture");
     try { owner->casters.capture(owner->id,result,passes,count,cascade,width,height,view,projection); }
     catch (...) { ++owner->casters.failures; owner->casters.reset(); }
+}
+
+void drawSun(SunClaims& claims,LLCullResult& result,const unsigned* passes,unsigned count,unsigned cascade,
+             unsigned width,unsigned height,const float* view,const float* projection)
+{
+    if (!owner || cascade>=4 || claims.count) return;
+    // One in-flight live slot. Give each cascade several consecutive
+    // displays so a nomination can be used on the next pre-cull walk.
+    // Reserve comparison displays for the independent parity check.
+    if (owner->casters.due() || cascade!=(owner->worlds/5)%4) return;
+    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 solid sun ownership");
+    auto& d=*owner;
+    auto& c=d.live;
+    ++d.attempts;
+    try { if (!d.sun.readyLive()) { ++d.busyLive; return; } }
+    catch (const std::exception& error) { fail(error); return; }
+    SunCapture::Spans spans;
+    SunClaims plan;
+    std::uint64_t n=0;
+    try
+    {
+        if (!c.live(d.id,result,passes,count,cascade,width,height,view,projection,spans))
+        {
+            ++d.incomplete;
+            return;
+        }
+        for (const auto& range:spans)
+        {
+            if (!plan.add(static_cast<const LLDrawInfo*>(range.draw)))
+                throw std::logic_error("invalid live sun plan");
+            n+=range.size;
+        }
+        plan.seal();
+    }
+    catch (...)
+    {
+        ++c.failures;
+        ++d.incomplete;
+        c.reset();
+        return;
+    }
+    LL_PROFILE_GPU_ZONE("M5 solid sun ownership");
+    try { if (!d.sun.drawLive(c.batch)) { ++d.busyLive; return; } }
+    catch (const std::exception& error) { fail(error); return; }
+    std::copy_n(plan.draws.begin(),plan.count,claims.draws.begin());
+    claims.count=plan.count;
+    ++d.issued;
+    d.liveMask|=1ull<<cascade;
+    d.draws+=claims.count;
+    d.faces+=spans.size();
+    d.liveIndices+=n;
+    if (d.sun.liveFailed()) fail(std::runtime_error("M5 sun submission failed after issue"));
+}
+
+void finishSun(const SunClaims& claims)
+{
+    if (claims.count!=claims.consumed || !owner)
+    {
+        fail(std::logic_error("unmatched live sun draws"));
+        return;
+    }
+    owner->skipped+=claims.consumed;
 }
 
 void submitWorld()
@@ -366,6 +455,12 @@ void close()
         stopLampDiagnostics();
         checkBoundary();
         if (auto result=d.sun.close()) d.record(*result);
+        LL_INFOS("Window") << "M5 sun live closed attempts=" << d.attempts << " issued=" << d.issued
+            << " draws=" << d.draws << " faces=" << d.faces << " indices=" << d.liveIndices
+            << " excluded=" << d.skipped << " mask=" << d.liveMask << " busy=" << d.busyLive
+            << " incomplete=" << d.incomplete << " invalid=" << d.live.invalid << " late=" << d.live.late
+            << " failures=" << d.live.failures
+            << " xyz_checked=" << d.live.xyzChecked << " xyz_different=" << d.live.xyzDifferent << LL_ENDL;
         const auto& c=d.casters;
         LL_INFOS("Window") << "M5 sun closed tries=" << c.tries << " empty=" << c.empty
             << " hinted=" << c.hinted
@@ -407,6 +502,8 @@ bool needsGeometry() noexcept { return false; }
 void measureAlpha(std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t) {}
 void beforeWorldCull() noexcept {}
 void sampleSun(LLCullResult&,const unsigned*,unsigned,unsigned,unsigned,unsigned,const float*,const float*) noexcept {}
+void drawSun(SunClaims&,LLCullResult&,const unsigned*,unsigned,unsigned,unsigned,unsigned,const float*,const float*) {}
+void finishSun(const SunClaims&) {}
 void submitWorld() {}
 void present(LLWindow& window) { window.swapBuffers(); }
 void close() {}
