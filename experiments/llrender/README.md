@@ -2,9 +2,9 @@
 
 # Vulkanstorm renderer redesign
 
-Run **`build-vc180-m1/newview/M5Owned/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for [transparent geometry storage, material values and skin palettes](59-transparent-ownership.md). [M5Transparent](56-transparent-geometry.md) remains the separate control.
+Run **`build-vc180-m1/newview/M5Shared/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for [single publication of transparent geometry](62-shared-publication.md). [M5Owned](59-transparent-ownership.md) remains the separately staged control.
 
-The [surface motion investigation](57-surface-motion.md) and [atomic motion tests](60-motion-atomics.md) run separately from the viewer. The [teleport integration review](61-teleport-review.md) records independent replays against the separate teleport branch.
+The [surface motion investigation](57-surface-motion.md) and [atomic motion tests](60-motion-atomics.md) now include [motion collection in the opacity draw](63-opacity-atomics.md). [Detail behind glass and grain in hair](64-glass-hair.md) compares the recordings with controlled GPU tests. These experiments run separately from the viewer. The [teleport integration review](61-teleport-review.md) records independent replays against the separate teleport branch.
 
 The [alpha and shadow redesign options](58-alpha-shadow-options.md) compare memory requirements and define when either process warrants full replacement.
 

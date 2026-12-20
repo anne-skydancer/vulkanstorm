@@ -99,16 +99,13 @@ struct GeometryAudit
         if (count>=16 || last==view.display || (last && view.display%47)) return !different;
         last=view.display;
         ++count;
-        GLint vao{},position{},elements{},shader{},target{},output{};
-        glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);
-        glGetIntegeri_v(GL_VERTEX_BINDING_BUFFER,LLVertexBuffer::TYPE_VERTEX,&position);
-        glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&elements);
+        // The GL device verifies the actual buffers after binding its VAO.
+        GLint shader{},target{},output{};
         glGetIntegerv(GL_CURRENT_PROGRAM,&shader);
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&target);
         glGetIntegerv(GL_DRAW_BUFFER0,&output);
         const GLint expected[]={GL_COLOR_ATTACHMENT1,GL_NONE,GL_COLOR_ATTACHMENT0};
-        different+=!vao || Word(position)!=state.vertices || Word(elements)!=state.indices ||
-                   Word(shader)!=program || Word(target)!=view.target || output!=expected[pass];
+        different+=Word(shader)!=program || Word(target)!=view.target || output!=expected[pass];
         auto* current=LLGLSLShader::sCurBoundShaderPtr;
         if (state.rigged)
         {
@@ -560,10 +557,11 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
         const auto src=vb->elementSource();
         Draw d;
         auto& state = d.state;
-        // drawRange interprets mOffset as an index, not a byte offset.
-        // These are the viewer's cached names after setBuffer().
-        state.vertices = LLVertexBuffer::sGLRenderBuffer;
-        state.indices = LLVertexBuffer::sGLRenderIndices;
+        // Snapshot the publisher directly. The previous draw can have a
+        // completely different VAO. A mapped source takes the host path.
+        state.geometryRevision = vb->publishedRevision();
+        state.vertices = src.vertices;
+        state.indices = src.indices;
         state.attributes = vb->getTypeMask();
         state.indexBytes = src.stride;
         state.rigged = rigged;
@@ -639,7 +637,12 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
         static_assert(VB::TYPE_MAX==14);
         constexpr F formats[]={F::float3,F::float3,F::float2,F::float2,F::float2,F::float2,
                                F::color,F::color,F::float4,F::float1,F::float4,F::float4,F::joints,F::index};
-        mesh.revision=vb->publishedRevision();
+        mesh.revision=state.geometryRevision;
+        if (!mesh.revision || mesh.revision!=vb->publishedRevision())
+        {
+            ++g.declined[unsigned(submission::Decline::state)];
+            return false;
+        }
         mesh.vertices=src.vertices;
         mesh.indices=src.indices;
         mesh.vertexBytes=vb->getSize();

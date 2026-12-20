@@ -19,11 +19,11 @@ struct Mesh
     Id revision{};
     Word vertices{}, indices{}, vertexBytes{}, indexBytes{}, mask{}, restoreArray{};
     std::array<Attribute,14> attributes{};
-    Id indexStart() const noexcept { return (Id(vertexBytes)+3)&~Id(3); }
-    Id allocation() const noexcept { return indexStart()+indexBytes; }
+    // Both names refer to one live publication. Never relocate the index
+    // stream or replay this descriptor without the originating draw.
     bool valid(const Command& command) const noexcept
     {
-        return revision && vertices && indices && vertices!=indices && restoreArray &&
+        return revision && vertices && indices && vertices!=indices &&
                (mask&1) && (mask>>attributes.size())==0 && vertexBytes && indexBytes &&
                command.count && command.count<=0x7fffffffu && command.count%3==0 &&
                (command.indexBytes==2 || command.indexBytes==4) &&

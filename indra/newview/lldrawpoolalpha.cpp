@@ -1334,7 +1334,6 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         reset_minimum_alpha = true;
                     }
 
-                    params.mVertexBuffer->setBuffer();
                     // Measure the actual colour pass. Exclude stochastic
                     // depth, transmittance, DoF and glow-only redraws.
                     const bool measure = !depth_only && !alpha_only_pass && render_extract::wholeOwned(params);
@@ -1344,6 +1343,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                             params, bindings, measure && render_extract::wholeActive());
                     if (!issued)
                     {
+                        params.mVertexBuffer->setBuffer();
                         render_extract::wholeDraw(measure, [&] {
                             params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
                         });

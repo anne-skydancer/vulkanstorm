@@ -3,13 +3,11 @@
 #include "device.h"
 #include "../core/alpha_owned.h"
 #include <cstring>
-#include <list>
+#include <unordered_map>
 
 namespace render::gl46
 {
-// One immutable storage allocation per published mesh, with the original
-// planar vertex layout followed by the aligned element stream. No CPU mirror
-// or source lifetime is needed after the ordered GL copies.
+// One primary allocation per stream. VAOs bind the current live source.
 class OwnedAlpha final
 {
     using Id=alpha_owned::Id;
@@ -19,20 +17,19 @@ class OwnedAlpha final
     using Command=alpha_owned::Command;
     static constexpr Id slotBytes=2u<<20;
     static constexpr Id slots=3;
-    struct Layout { Word mask; GLuint vao; };
-    struct Block
+    struct Layout
     {
-        Id key,bytes,last,display;
-        GLuint buffer;
-        std::vector<Layout> layouts;
+        GLuint vao{}, vertices{}, indices{};
+        Id revision{};
+        std::array<alpha_owned::Attribute,14> fields{};
     };
+    struct Use { Id revision{}, serial{}; };
     struct Pose { Word first,count; };
     Device& device;
     Api& gl;
-    const Id capacity;
-    std::list<Block> recent;
-    std::unordered_map<Id,std::list<Block>::iterator> blocks;
-    Id display{}, used{}, fence[slots]{};
+    std::unordered_map<Word,Layout> layouts;
+    std::unordered_map<GLuint,Use> uses;
+    Id display{}, fence[slots]{};
     GLuint poses{};
     float* mapped{};
     Word slot{};
@@ -40,116 +37,121 @@ class OwnedAlpha final
     std::vector<float> packed;
     std::unordered_map<const void*,Pose> poseKeys;
 
-    bool evict(bool pressure)
+    void clear(Layout& v) noexcept
     {
-        if (recent.empty()) return false;
-        auto& b=recent.front();
-        if (b.last>device.timeline.completed() || b.display==display ||
-            (!pressure && display-b.display<120)) return false;
-        for (auto v:b.layouts) gl.DeleteVertexArrays(1,&v.vao);
-        gl.DeleteBuffers(1,&b.buffer);
-        used-=b.bytes;
-        device.stats.committed-=b.bytes;
-        blocks.erase(b.key);
-        recent.pop_front();
-        ++stats.evictions;
-        return true;
+        if (!v.revision) return;
+        gl.VertexArrayVertexBuffers(v.vao,0,GLsizei(v.fields.size()),nullptr,nullptr,nullptr);
+        gl.VertexArrayElementBuffer(v.vao,0);
+        v.vertices=v.indices=0;
+        v.revision=0;
+        ++stats.clears;
     }
 
-    Block* resident(const Mesh& mesh)
+    GLuint array(const Mesh& mesh)
     {
-        auto found=blocks.find(mesh.revision);
-        if (found!=blocks.end())
-        {
-            auto it=found->second;
-            if (it->bytes!=mesh.allocation()) return nullptr;
-            recent.splice(recent.end(),recent,it);
-            ++stats.hits;
-        }
-        else
-        {
-            const Id n=mesh.allocation();
-            if (n>capacity) return nullptr;
-            while (n>capacity-used || recent.size()>=4096)
-                if (!evict(true)) return nullptr;
-            device.admit(n);
-            auto it=recent.emplace(recent.end(),Block{mesh.revision,n,0,display,0,{}});
-            try
-            {
-                blocks.emplace(mesh.revision,it);
-                gl.CreateBuffers(1,&it->buffer);
-                gl.NamedBufferStorage(it->buffer,GLsizeiptr(n),nullptr,0);
-                Device::check("alpha mesh allocation");
-                gl.CopyNamedBufferSubData(mesh.vertices,it->buffer,0,0,mesh.vertexBytes);
-                gl.CopyNamedBufferSubData(mesh.indices,it->buffer,0,GLintptr(mesh.indexStart()),mesh.indexBytes);
-                Device::check("alpha mesh transfer");
-            }
-            catch (...)
-            {
-                if (it->buffer) gl.DeleteBuffers(1,&it->buffer);
-                blocks.erase(mesh.revision);
-                recent.erase(it);
-                throw;
-            }
-            device.account(n);
-            used+=n;
-            stats.peak=std::max(stats.peak,used);
-            stats.bytes+=n;
-            ++stats.copies;
-        }
-        auto& result=recent.back();
-        result.last=device.timeline.next();
-        result.display=display;
-        return &result;
-    }
-
-    GLuint array(Block& block,const Mesh& mesh)
-    {
-        for (auto v:block.layouts) if (v.mask==mesh.mask) return v.vao;
-        if (block.layouts.size()>=16) return 0;
         using Format=alpha_owned::Format;
-        auto& entry=block.layouts.emplace_back(Layout{mesh.mask,0});
-        gl.CreateVertexArrays(1,&entry.vao);
-        const auto vao=entry.vao;
-        try
+        auto& v=layouts[mesh.mask];
+        GLuint buffers[14]{};
+        GLintptr offsets[14]{};
+        GLsizei strides[14]{};
+        const bool same=v.revision==mesh.revision;
+        if (same && (v.vertices!=mesh.vertices || v.indices!=mesh.indices)) return 0;
+        for (GLuint i=0;i<mesh.attributes.size();++i)
         {
+            const auto& a=mesh.attributes[i];
+            const auto& old=v.fields[i];
+            if (v.vao && old.format!=a.format) return 0;
+            if (a.format==Format::unused) continue;
+            if (same && (a.offset!=old.offset || a.stride!=old.stride)) return 0;
+            if (!a.stride || a.offset>=mesh.vertexBytes || a.stride>2048) return 0;
+            buffers[i]=mesh.vertices;
+            offsets[i]=a.offset;
+            strides[i]=GLsizei(a.stride);
+        }
+        if (same) { ++stats.hits; return v.vao; }
+        if (!v.vao)
+        {
+            gl.CreateVertexArrays(1,&v.vao);
             for (GLuint i=0;i<mesh.attributes.size();++i)
             {
-                const auto& a=mesh.attributes[i];
-                if (a.format==Format::unused) continue;
-                if (!a.stride || a.offset>=mesh.vertexBytes) throw std::invalid_argument("alpha attribute");
-                gl.VertexArrayVertexBuffer(vao,i,block.buffer,a.offset,GLsizei(a.stride));
-                gl.VertexArrayAttribBinding(vao,i,i);
-                gl.EnableVertexArrayAttrib(vao,i);
-                switch (a.format)
+                const auto f=mesh.attributes[i].format;
+                if (f==Format::unused) continue;
+                gl.VertexArrayAttribBinding(v.vao,i,i);
+                gl.EnableVertexArrayAttrib(v.vao,i);
+                switch (f)
                 {
-                case Format::index: gl.VertexArrayAttribIFormat(vao,i,1,GL_UNSIGNED_INT,0); break;
-                case Format::joints: gl.VertexArrayAttribIFormat(vao,i,4,GL_UNSIGNED_SHORT,0); break;
-                case Format::color: gl.VertexArrayAttribFormat(vao,i,4,GL_UNSIGNED_BYTE,GL_TRUE,0); break;
-                default: gl.VertexArrayAttribFormat(vao,i,GLint(a.format),GL_FLOAT,GL_FALSE,0); break;
+                case Format::index: gl.VertexArrayAttribIFormat(v.vao,i,1,GL_UNSIGNED_INT,0); break;
+                case Format::joints: gl.VertexArrayAttribIFormat(v.vao,i,4,GL_UNSIGNED_SHORT,0); break;
+                case Format::color: gl.VertexArrayAttribFormat(v.vao,i,4,GL_UNSIGNED_BYTE,GL_TRUE,0); break;
+                default: gl.VertexArrayAttribFormat(v.vao,i,GLint(f),GL_FLOAT,GL_FALSE,0); break;
                 }
             }
-            gl.VertexArrayElementBuffer(vao,block.buffer);
-            Device::check("alpha vertex array");
+            try { Device::check("alpha vertex array"); }
+            catch (...)
+            {
+                if (v.vao) gl.DeleteVertexArrays(1,&v.vao);
+                v={};
+                throw;
+            }
+            ++stats.arrays;
         }
-        catch (...)
-        {
-            if (vao) gl.DeleteVertexArrays(1,&entry.vao);
-            block.layouts.pop_back();
-            throw;
-        }
-        ++stats.arrays;
-        return vao;
+        gl.VertexArrayVertexBuffers(v.vao,0,GLsizei(mesh.attributes.size()),buffers,offsets,strides);
+        gl.VertexArrayElementBuffer(v.vao,mesh.indices);
+        v.fields=mesh.attributes;
+        v.revision=mesh.revision;
+        v.vertices=mesh.vertices;
+        v.indices=mesh.indices;
+        ++stats.binds;
+        return v.vao;
     }
 public:
     struct Stats
     {
-        Id copies{}, hits{}, bytes{}, peak{}, arrays{}, evictions{}, issued{}, declined{}, checks{}, mismatches{};
+        Id supplied{}, bytes{}, failed{}, binds{}, hits{}, arrays{}, clears{}, released{}, stale{};
+        Id issued{}, declined{}, checks{}, mismatches{}, immutable{};
         Id uploads{}, reused{}, paletteBytes{}, busy{}, full{};
     } stats;
 
-    explicit OwnedAlpha(Device& d,Id maxMeshBytes=128u<<20)
-        :device(d),gl(d.gl),capacity(maxMeshBytes)
+    // Storage belongs to the pool after transfer. Only the pool counts
+    // these bytes and only the pool can return a name for reuse.
+    Word allocate(Word bytes) noexcept
+    {
+        if (!poses || !bytes) return 0;
+        GLuint name{};
+        try
+        {
+            device.owner();
+            gl.CreateBuffers(1,&name);
+            gl.NamedBufferStorage(name,bytes,nullptr,GL_DYNAMIC_STORAGE_BIT);
+            Device::check("mesh supply");
+            ++stats.supplied;
+            stats.bytes+=bytes;
+            return name;
+        }
+        catch (...)
+        {
+            if (name) gl.DeleteBuffers(1,&name);
+            ++stats.failed;
+            return 0;
+        }
+    }
+
+    // Drop VAO references before the publisher can recycle the name.
+    Id detach(Word name)
+    {
+        const auto it=uses.find(name);
+        if (it==uses.end()) return 0;
+        device.owner();
+        for (auto& pair:layouts)
+            if (pair.second.vertices==name || pair.second.indices==name) clear(pair.second);
+        const auto serial=it->second.serial;
+        uses.erase(it);
+        ++stats.released;
+        return serial;
+    }
+
+    explicit OwnedAlpha(Device& d)
+        :device(d),gl(d.gl)
     {
         device.owner();
         const auto flags=GL_MAP_PERSISTENT_BIT|GL_MAP_COHERENT_BIT|GL_MAP_WRITE_BIT;
@@ -172,7 +174,7 @@ public:
         device.owner();
         if (!poses || !id || id<=display) throw std::logic_error("alpha display order");
         display=id;
-        for (int i=0;i<32 && evict(false);++i) {}
+        for (auto& pair:layouts) clear(pair.second);
         packed.clear();
         poseKeys.clear();
         slot=Word(id%slots);
@@ -209,29 +211,44 @@ public:
     {
         device.owner();
         if (!poses || !display || id!=display || !mesh.valid(command)) return false;
-        auto* block=resident(mesh);
-        if (!block) { ++stats.declined; return false; }
-        const auto vao=array(*block,mesh);
+        // The GL command stream orders later writes to a published name.
+        // Never accept a stale descriptor after a newer publication.
+        auto& vertex=uses[mesh.vertices];
+        auto& index=uses[mesh.indices];
+        if (vertex.revision>mesh.revision || index.revision>mesh.revision)
+        {
+            ++stats.stale;
+            ++stats.declined;
+            return false;
+        }
+        const auto vao=array(mesh);
         if (!vao) { ++stats.declined; return false; }
-        Command local=command;
-        local.firstIndex+=Word(mesh.indexStart()/command.indexBytes);
+        vertex=index=Use{mesh.revision,device.timeline.next()};
+        if (sample)
+        {
+            GLint previous{};
+            glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&previous);
+            if (GLuint(previous)!=mesh.restoreArray) { ++stats.mismatches; return false; }
+        }
         gl.BindVertexArray(vao);
         if (sample)
         {
-            GLint v{},e{},a{};
+            GLint v{},e{},a{},vi{},ei{};
             gl.GetIntegeri_v(GL_VERTEX_BINDING_BUFFER,0,&v);
             glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING,&e);
             glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&a);
+            gl.GetNamedBufferParameteriv(mesh.vertices,GL_BUFFER_IMMUTABLE_STORAGE,&vi);
+            gl.GetNamedBufferParameteriv(mesh.indices,GL_BUFFER_IMMUTABLE_STORAGE,&ei);
             ++stats.checks;
-            if (GLuint(v)!=block->buffer || GLuint(e)!=block->buffer || GLuint(a)!=vao ||
-                block->buffer==mesh.vertices || block->buffer==mesh.indices)
+            stats.immutable+=vi && ei;
+            if (GLuint(v)!=mesh.vertices || GLuint(e)!=mesh.indices || GLuint(a)!=vao || vao==mesh.restoreArray)
             {
                 ++stats.mismatches;
                 gl.BindVertexArray(mesh.restoreArray);
                 return false;
             }
         }
-        const bool sent=device.submitAlpha(local);
+        const bool sent=device.submitAlpha(command);
         gl.BindVertexArray(mesh.restoreArray);
         stats.issued+=sent;
         return sent;
@@ -243,10 +260,15 @@ public:
     {
         device.owner();
         if (!poses) return;
-        display=0;
-        while (evict(true)) {}
-        if (!recent.empty() || *std::max_element(std::begin(fence),std::end(fence))>device.timeline.completed())
+        for (const auto& pair:uses)
+            if (pair.second.serial>device.timeline.completed())
+                throw std::logic_error("mesh storage still active");
+        if (*std::max_element(std::begin(fence),std::end(fence))>device.timeline.completed())
             throw std::logic_error("alpha storage still active");
+        display=0;
+        for (auto& pair:layouts) if (pair.second.vao) gl.DeleteVertexArrays(1,&pair.second.vao);
+        layouts.clear();
+        uses.clear();
         gl.UnmapNamedBuffer(poses);
         gl.DeleteBuffers(1,&poses);
         poses=0;

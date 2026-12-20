@@ -90,7 +90,7 @@ struct Texture : Request
 
 struct State
 {
-    Id material{}, revision{}, avatar{}, skin{};
+    Id material{}, revision{}, avatar{}, skin{}, geometryRevision{};
     Word vertices{}, indices{}, attributes{}, indexBytes{}, shaderMask{}, poseFrame{};
     Word blendSource{}, blendDestination{}, alphaMode{};
     float gloss{}, environment{}, cutoff{};

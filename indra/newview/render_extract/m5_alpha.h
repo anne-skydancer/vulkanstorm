@@ -47,7 +47,7 @@ public:
     void restore() noexcept;
 };
 bool collecting() noexcept;
-// Viewer thread only, after palette acceptance and setBuffer(). A true
+// Viewer thread only, after palette acceptance and before setBuffer(). A true
 // result owns this draw. Otherwise the caller must run its original path.
 void begin() noexcept;
 bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,

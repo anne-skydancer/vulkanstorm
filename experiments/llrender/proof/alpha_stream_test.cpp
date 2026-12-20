@@ -79,7 +79,7 @@ int main()
 
     // Same-size mismatches must not publish. Exercise reordered commands,
     // material, animated UV, rigging, rank, seed, sampler and image churn.
-    for (int fault = 0; fault < 11; ++fault)
+    for (int fault = 0; fault < 13; ++fault)
     {
         recorder.begin(view);
         assert(!recorder.latest(12));
@@ -99,11 +99,14 @@ int main()
         case 8: ++base.discard; break;
         case 9: ++draws[4].state.poseFrame; break;
         case 10: base.metadata = false; break;
+        case 11: ++draws[1].state.geometryRevision; break;
         }
         pass(Stage::depth);
         draws = saved;
         base = original;
+        if (fault==12) ++draws[2].state.geometryRevision;
         pass(Stage::accumulation);
+        draws = saved;
         assert(!recorder.finish(true).consistent && !recorder.latest(12));
     }
 

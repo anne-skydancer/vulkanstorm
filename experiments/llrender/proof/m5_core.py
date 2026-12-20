@@ -33,6 +33,7 @@ def inputs(cluster=False,records=False):
                   'core/alpha_submission.h','gl46/api.h','gl46/device.h','proof/alpha_submission_test.cpp',
                   'core/alpha_material.h','core/alpha_owned.h','gl46/alpha_owned.h',
                   'proof/alpha_material_test.cpp','proof/alpha_owned_test.cpp','proof/owned_handoff.py',
+                  'proof/mesh_supply_test.cpp','proof/shared_handoff.py',
                   'proof/transparent_handoff.py','proof/alpha_submission_gpu.py',
                   'proof/alpha_stream_test.cpp','proof/texture_handoff.py','proof/texture_handoff_test.cpp')]
         files += [m.REPO/'indra/newview'/f for f in ('lldrawpoolalpha.cpp','lldrawpoolalpha.h','llspatialpartition.h')]
@@ -63,7 +64,7 @@ def inputs(cluster=False,records=False):
         files += [m.REPO/'indra/newview/render_extract'/file for file in
                   ('sun_capture.h','m5_world.cpp','m5_world.h','m5_alpha.cpp','m5_alpha.h','m5_material.h')]
         files += [m.REPO/'indra'/name for name in ('llrender/llvertexbuffer.cpp','llrender/llvertexbuffer.h',
-                 'llrender/llriggedrevision.h','newview/llviewerdisplay.cpp',
+                 'llrender/llriggedrevision.h','llrender/llmeshsupply.h','newview/llviewerdisplay.cpp',
                  'newview/render_extract/m5_display.h','newview/render_extract/mesh_source.h',
                  'newview/render_extract/mesh_packet.h','newview/render_extract/scene.h')]
     return {(path.parent.name+'/'+path.name if path.name=='alpha_owned.h' else path.name):m.digest(path)
@@ -85,7 +86,7 @@ def contracts(cluster=False,records=False):
               in output.getvalue(), 'texture state test missing')
     for check in ('PASS M5 lamp and texture diagnostics','PASS M5 solid sun D24',
                   'PASS proxy visibility','sun ranges PASS','PASS M5 transparent indexed submission',
-                  'PASS M5 owned alpha','M5 alpha material packet and host uniform order passed'):
+                  'PASS M5 mesh supply','PASS M5 owned alpha','M5 alpha material packet and host uniform order passed'):
         m.require(check in output.getvalue(),'missing check '+check)
     subprocess.run([sys.executable,'-B',m.HERE/'skin_palette_wait.py','--gpu'],check=True,cwd=m.REPO)
     if cluster:
@@ -93,7 +94,7 @@ def contracts(cluster=False,records=False):
         subprocess.run([sys.executable,'-B',m.HERE/'window_admission.py'],check=True,cwd=m.REPO)
     if records:
         for script in ('live_records.py','upload_context.py','vertex_upload.py','image_alpha_test.py',
-                       'texture_handoff.py','transparent_handoff.py','owned_handoff.py','alpha_submission_gpu.py'):
+                       'texture_handoff.py','transparent_handoff.py','owned_handoff.py','shared_handoff.py','alpha_submission_gpu.py'):
             subprocess.run([sys.executable,'-B',m.HERE/script],check=True,cwd=m.REPO)
         subprocess.run([sys.executable,'-B',m.HERE/'proxy_appearance.py','--self-test'],check=True,cwd=m.REPO)
     m.require(pinned == inputs(cluster,records),'inputs changed during checks')
@@ -156,6 +157,7 @@ def check_objects(cluster=False,records=False):
             files[name].extend([events.parent/'m5_material.h',m.HERE.parent/'core/alpha_material.h',
                                 m.HERE.parent/'core/alpha_owned.h'])
         files['m5_display'].append(m.HERE.parent/'gl46/alpha_owned.h')
+        files['m5_display'].append(viewer.parent/'llrender/llmeshsupply.h')
         files['m5_display'].append(m.HERE/'generated/alpha_measure.inl')
         for name in ('m5_display','llviewerdisplay'):
             files[name].append(events.parent/'m5_display.h')
@@ -188,7 +190,7 @@ def check_objects(cluster=False,records=False):
                   'stale llrender or viewer link')
         vertex = m.BUILD/'llrender/llrender.dir/RelWithDebInfo/llvertexbuffer.obj'
         m.require(max((render/name).stat().st_mtime_ns for name in
-                  ('llvertexbuffer.cpp','llvertexbuffer.h','llriggedrevision.h')) <=
+                  ('llvertexbuffer.cpp','llvertexbuffer.h','llriggedrevision.h','llmeshsupply.h')) <=
                   vertex.stat().st_mtime_ns <= lib.stat().st_mtime_ns,
                   'stale vertex upload or llrender link')
     for name,deps in files.items():
@@ -242,6 +244,7 @@ def main():
     group.add_argument('--texture',action='store_true',help='Use M5Texture for display-local alpha texture bindings')
     group.add_argument('--transparent',action='store_true',help='Use M5Transparent for ordered live indexed draws')
     group.add_argument('--owned',action='store_true',help='Use M5Owned for retained transparent inputs')
+    group.add_argument('--shared',action='store_true',help='Use M5Shared for single-publication transparent inputs')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -273,6 +276,8 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
+    if args.shared:
+        args.owned = True
     if args.owned:
         args.transparent = True
     if args.transparent:
@@ -319,6 +324,10 @@ def main():
         stage,key = 'M5Owned','m5-owned'
         control = m.BUILD/'newview/M5Transparent/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-transparent-viewer.json'
+    if args.shared:
+        stage,key = 'M5Shared','m5-shared'
+        control = m.BUILD/'newview/M5Owned/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-owned-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -384,7 +393,7 @@ def main():
                 if args.live:
                     m.require(probe['sun'].get('whole_draw_fixture'),'missing live sun admission fixture')
                     m.require(probe['sun'].get('texture_alpha_fixture'),'missing alpha publication control')
-                baseline = ('transparent' if args.owned else 'texture' if args.transparent else 'fit' if args.texture else 'sun-live' if args.fit else 'appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
+                baseline = ('owned' if args.shared else 'transparent' if args.owned else 'texture' if args.transparent else 'fit' if args.texture else 'sun-live' if args.fit else 'appearance' if args.live else 'sun-parity' if args.appearance else 'sun' if args.parity else
                             'media' if args.sun else 'fresh' if args.media else 'material')
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():

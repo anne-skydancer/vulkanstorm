@@ -29,6 +29,7 @@
 #include "llfasttimer.h"
 #include "llsys.h"
 #include "llvertexbuffer.h"
+#include "llmeshsupply.h"
 #include "llriggedrevision.h"
 #include <atomic>
 #include "llthread.h"
@@ -449,6 +450,7 @@ public:
         U8* mData;
         GLuint mGLName;
         Time mAge;
+        llmesh::Receipt mReceipt;
     };
 
     ~LLDefaultVBOPool() override
@@ -500,22 +502,28 @@ public:
         auto& pool = type == GL_ELEMENT_ARRAY_BUFFER ? mIBOPool : mVBOPool;
 
         Pool::iterator iter = pool.find(size);
-        if (iter == pool.end())
+        const auto available = iter == pool.end() ? std::list<Entry>::iterator{} : llmesh::oldestReady(iter->second);
+        if (iter == pool.end() || available == iter->second.end())
         { // cache miss, allocate a new buffer
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("vbo pool miss");
             LL_PROFILE_GPU_ZONE("vbo alloc");
 
             mMisses++;
-            name = gen_buffer();
-            glBindBuffer(type, name);
-            glBufferData(type, size, nullptr, GL_DYNAMIC_DRAW);
-            if (type == GL_ELEMENT_ARRAY_BUFFER)
+            // DSA leaves the viewer VAO and both binding caches untouched.
+            name = llmesh::allocate(size);
+            if (!name)
             {
-                LLVertexBuffer::sGLRenderIndices = name;
-            }
-            else
-            {
-                LLVertexBuffer::sGLRenderBuffer = name;
+                name = gen_buffer();
+                glBindBuffer(type, name);
+                glBufferData(type, size, nullptr, GL_DYNAMIC_DRAW);
+                if (type == GL_ELEMENT_ARRAY_BUFFER)
+                {
+                    LLVertexBuffer::sGLRenderIndices = name;
+                }
+                else
+                {
+                    LLVertexBuffer::sGLRenderBuffer = name;
+                }
             }
 
             data = (U8*)ll_aligned_malloc_16(size);
@@ -527,11 +535,10 @@ public:
             mReserved -= size;
 
             std::list<Entry>& entries = iter->second;
-            Entry& entry = entries.back();
-            name = entry.mGLName;
-            data = entry.mData;
+            name = available->mGLName;
+            data = available->mData;
 
-            entries.pop_back();
+            entries.erase(available);
             if (entries.empty())
             {
                 pool.erase(iter);
@@ -555,6 +562,7 @@ public:
         adjustSize(size);
         llassert(mAllocated >= size);
         mAllocated -= size;
+        const auto receipt = llmesh::detach(name);
 
         // <Vulkanstorm> A buffer whose CPU copy could not be allocated (a miss in allocate() where
         // ll_aligned_malloc_16 failed) has a GL name and no data. Pooled, it would be handed to the next allocation of
@@ -574,20 +582,7 @@ public:
         mReserved += size;
 
         auto& pool = type == GL_ELEMENT_ARRAY_BUFFER ? mIBOPool : mVBOPool;
-
-        Pool::iterator iter = pool.find(size);
-
-        if (iter == pool.end())
-        {
-            std::list<Entry> newlist;
-            newlist.push_front({ data, name, std::chrono::steady_clock::now() });
-            pool[size] = newlist;
-        }
-        else
-        {
-            iter->second.push_front({ data, name, std::chrono::steady_clock::now() });
-        }
-
+        pool[size].push_front({ data, name, std::chrono::steady_clock::now(), receipt });
     }
 
     // clean periodically (clean gets called for every alloc/free)

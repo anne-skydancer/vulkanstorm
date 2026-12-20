@@ -18,7 +18,7 @@ template<class F> void rejects(F operation)
 }
 
 // Separate planes, two integer formats, normalized colour, and a final
-// odd byte so that both element streams must begin at a padded offset.
+// odd byte so that an accidental packed-stream index offset is visible.
 struct Planes
 {
     GLfloat position[6]{-1,-1, 3,-1, -1,3};
@@ -67,8 +67,13 @@ void run()
     const GLushort shortIndices[]={0,0,0,0,1,2};
     const GLuint wideIndices[]={0,0,0,0,1,2};
     GLuint buffers[4]{},original{};
-    gl.CreateBuffers(4,buffers);
-    gl.NamedBufferStorage(buffers[0],sizeof before,&before,0);
+    OwnedAlpha storage(device);
+    buffers[0]=storage.allocate(sizeof before);
+    check(buffers[0]!=0,"shared allocation");
+    gl.CreateBuffers(3,buffers+1);
+    const auto write=reinterpret_cast<PFNGLNAMEDBUFFERSUBDATAPROC>(wglGetProcAddress("glNamedBufferSubData"));
+    check(write!=nullptr,"DSA publication");
+    write(buffers[0],0,sizeof before,&before);
     gl.NamedBufferStorage(buffers[1],sizeof shortIndices,shortIndices,0);
     gl.NamedBufferStorage(buffers[2],sizeof after,&after,0);
     gl.NamedBufferStorage(buffers[3],sizeof wideIndices,wideIndices,0);
@@ -93,11 +98,9 @@ void run()
     wide.indices=buffers[3];
     wide.indexBytes=sizeof wideIndices;
     const Command narrowDraw{3,3,2},wideDraw{3,3,4};
-    check(mesh.indexStart()==mesh.vertexBytes+3,"index alignment");
-    const auto cap=mesh.allocation()+wide.allocation();
-    OwnedAlpha storage(device,cap);
     const auto& stats=storage.stats;
-    check(device.counters().committed==baseline+(6u<<20),"ring allocation");
+    check(device.counters().committed==baseline+(6u<<20) && stats.supplied==1 &&
+          stats.bytes==sizeof before && !stats.failed,"single backing, ring allocation");
     storage.begin(1);
     rejects([&]{ storage.begin(1); });
     std::array<float,24> pose{0,0,0,0, 0,0,0,0, 0,0,0,0,
@@ -106,13 +109,14 @@ void run()
     {
         Context other;
         rejects([&]{ storage.begin(2); });
+        check(!storage.allocate(32),"foreign supply");
         rejects([&]{ upload(1); });
         rejects([&]{ storage.submit(1,mesh,narrowDraw,true); });
         rejects([&]{ storage.close(); });
         check(!other.errors && glGetError()==GL_NO_ERROR,"wrong context touched");
     }
     check(gl.current() && !upload(2).buffer && !storage.submit(2,mesh,narrowDraw,true) &&
-          !storage.submit(1,mesh,{4,3,2},true) && !stats.copies,"display and index bounds");
+          !storage.submit(1,mesh,{4,3,2},true) && !stats.binds,"display and index bounds");
     const auto first=upload(1);
     const auto hit=upload(1);
     check(first.buffer && first.offset && first.display==1 && first.joints==2 &&
@@ -146,14 +150,18 @@ void run()
             check(pixels[i]==(shifted && i%8<4 ? Pixel{} : color),"owned pixel mismatch");
     };
     draw(mesh,narrowDraw,first,red,false);
-    // Overwrite the original storage. The retained revision must stay red,
-    // while publishing a new revision with identical GL names turns green.
-    gl.CopyNamedBufferSubData(buffers[2],buffers[0],0,0,mesh.vertexBytes);
     draw(mesh,narrowDraw,moved,red,true);
+    // Same names, same byte counts, new contents. No relocated index
+    // offset, second geometry storage or replay of the old revision.
+    const auto stale=mesh;
+    write(buffers[0],0,sizeof after,&after);
     mesh.revision=2;
     draw(mesh,narrowDraw,first,green,false);
-    check(!storage.submit(1,wide,wideDraw,true) && stats.declined==1 &&
-          stats.copies==2 && stats.hits==1 && !stats.evictions,"active mesh cap");
+    check(!storage.submit(1,stale,narrowDraw,true) && stats.declined==1 &&
+          stats.stale==1 && stats.binds==2 && stats.hits==1,"same-name stale revision");
+    const auto serial=storage.detach(mesh.indices);
+    check(serial==device.nextReceipt().serial && !storage.detach(mesh.indices) &&
+          stats.released==1 && stats.clears==1,"pool release");
 
     const auto receipt=surface.present();
     // Do not poll after present. Even on a fast GPU, the timeline has no
@@ -172,9 +180,9 @@ void run()
     mesh.attributes[4]=mesh.attributes[0];
     draw(mesh,narrowDraw,reused,green,false);
     draw(wide,wideDraw,reused,green,false);
-    check(stats.copies==3 && stats.hits==3 && stats.arrays==4 && stats.evictions==1 &&
-          stats.peak==cap && stats.bytes==cap+mesh.allocation() && stats.issued==6 &&
-          stats.checks==6 && !stats.mismatches,"retained layouts and pressure eviction");
+    check(stats.binds==5 && stats.hits==1 && stats.arrays==2 && stats.supplied==1 &&
+          stats.bytes==sizeof before && stats.issued==6 && stats.immutable==6 &&
+          stats.checks==6 && !stats.mismatches,"shared layouts");
     const auto last=surface.present();
     rejects([&]{ storage.close(); });
     device.wait(last);
@@ -182,7 +190,10 @@ void run()
     storage.close();
     storage.close();
     rejects([&]{ storage.begin(8); });
-    check(device.counters().committed==baseline && stats.evictions==3,"release owned storage");
+    GLint length{};
+    gl.GetNamedBufferParameteriv(buffers[0],GL_BUFFER_SIZE,&length);
+    check(device.counters().committed==baseline && length==sizeof before,
+          "pool allocation survives device storage close");
     gl.DeleteVertexArrays(1,&original);
     gl.DeleteBuffers(4,buffers);
     gl.UseProgram(0);
@@ -198,7 +209,7 @@ int main()
     try
     {
         run();
-        std::cout << "PASS M5 owned alpha, U16/U32 pixels, revisions, restore, pose mutation, cap and fence wrap\n";
+        std::cout << "PASS M5 owned alpha, shared U16/U32 pixels, revisions, restore, pose mutation and fence wrap\n";
         return 0;
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

@@ -15,6 +15,7 @@ namespace render::gl46
  X(GETNAMEDBUFFERSUBDATA, GetNamedBufferSubData) X(BINDBUFFERBASE, BindBufferBase) \
  X(BINDBUFFER, BindBuffer) X(DELETEBUFFERS, DeleteBuffers) \
  X(CREATEVERTEXARRAYS, CreateVertexArrays) X(DELETEVERTEXARRAYS, DeleteVertexArrays) \
+ X(VERTEXARRAYVERTEXBUFFERS, VertexArrayVertexBuffers) X(GETNAMEDBUFFERPARAMETERIV, GetNamedBufferParameteriv) \
  X(BINDVERTEXARRAY, BindVertexArray) X(VERTEXARRAYVERTEXBUFFER, VertexArrayVertexBuffer) \
  X(VERTEXARRAYATTRIBBINDING, VertexArrayAttribBinding) X(VERTEXARRAYBINDINGDIVISOR, VertexArrayBindingDivisor) \
  X(VERTEXARRAYATTRIBIFORMAT, VertexArrayAttribIFormat) X(VERTEXARRAYATTRIBFORMAT, VertexArrayAttribFormat) \

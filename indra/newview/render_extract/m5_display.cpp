@@ -11,6 +11,7 @@
 #include "llgl.h"
 #include "llglheaders.h"
 #include "llimagegl.h"
+#include "llmeshsupply.h"
 #include "llwindowgl46.h"
 #include "llrendertarget.h"
 #include "llwindowframebuffer.h"
@@ -78,6 +79,7 @@ struct Display
     std::uint64_t comparisons{}, lit{}, different{}, changed{}, busy{}, cascades{};
     render::gl46::AlphaMeasure measure{device};
     render::gl46::OwnedAlpha alpha{device};
+    llmesh::Supply supply;
     StallLog stalls;
     std::uint64_t measured{};
     std::uint64_t id{}, swaps{}, changes{}, worlds{}, missing{}, withAlpha{};
@@ -119,6 +121,27 @@ struct Display
 
 thread_local bool enabled=false;
 thread_local std::unique_ptr<Display> owner;
+
+std::uint32_t supplyMesh(std::uint32_t bytes) noexcept
+{
+    return owner && owner->window.current() ? owner->alpha.allocate(bytes) : 0;
+}
+
+llmesh::Receipt releaseMesh(std::uint32_t name) noexcept
+{
+    if (!owner) return {};
+    try
+    {
+        const auto serial=owner->alpha.detach(name);
+        return serial ? llmesh::Receipt{owner->supply.epoch,serial} : llmesh::Receipt{};
+    }
+    catch (...)
+    {
+        // A foreign context cannot detach this display's VAOs. Quarantine
+        // the allocation for normal expiry rather than hand it to a writer.
+        return {owner->supply.epoch,UINT64_MAX};
+    }
+}
 
 void reportRemovals(const teardown::Batch& log,const StallSample& frame,std::uint64_t id)
 {
@@ -248,6 +271,8 @@ void open()
         if (owner || !on_main_thread()) throw std::logic_error("duplicate or foreign window owner");
         checkBoundary();
         owner=std::make_unique<Display>();
+        owner->supply={owner->device.identity(),0,supplyMesh,releaseMesh};
+        llmesh::active=&owner->supply;
         records::start();
         LL_INFOS("Window") << "M5 device ready epoch=" << owner->device.identity()
             << " GL=" << glGetString(GL_VERSION) << " core, window context" << LL_ENDL;
@@ -276,6 +301,7 @@ bool begin(int width, int height)
         })) d.testFrames=4;
         const auto name=d.surface.acquire(width,height);
         d.alpha.begin(d.id);
+        d.supply.completed=d.device.completed();
         if (currentFrame)
         {
             currentFrame->display=d.id;
@@ -496,12 +522,15 @@ void close()
         const auto last=d.device.nextReceipt().serial-1;
         if (last) d.device.wait({d.device.identity(),last});
         const auto& a=d.alpha.stats;
-        LL_INFOS("Window") << "M5 alpha storage closed copies=" << a.copies << " hits=" << a.hits
-            << " bytes=" << a.bytes << " peak=" << a.peak << " arrays=" << a.arrays
-            << " evictions=" << a.evictions << " issued=" << a.issued << " declined=" << a.declined
+        LL_INFOS("Window") << "M5 alpha shared closed supplied=" << a.supplied << " bytes=" << a.bytes
+            << " failed=" << a.failed << " arrays=" << a.arrays << " binds=" << a.binds
+            << " hits=" << a.hits << " clears=" << a.clears << " released=" << a.released
+            << " stale=" << a.stale << " immutable=" << a.immutable
+            << " issued=" << a.issued << " declined=" << a.declined
             << " checks=" << a.checks << " different=" << a.mismatches
             << " uploads=" << a.uploads << " reused=" << a.reused << " palette_bytes=" << a.paletteBytes
             << " busy=" << a.busy << " full=" << a.full << LL_ENDL;
+        llmesh::active=nullptr;
         d.alpha.close();
         records::stop();
         const auto stats=d.device.counters();

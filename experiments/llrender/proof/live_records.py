@@ -210,12 +210,15 @@ def validate_sun(log,fixture=False,parity=False):
         raise RuntimeError(f'incomplete M5Sun report, missing counter {exc.args[0]}') from None
 
 
-def _validate_sun(log,fixture,parity):
-    def totals(name):
-        hits=re.findall(rb'M5 '+name.encode()+rb' closed ([^\r\n]+)',log)
-        m.require(len(hits)==1,'missing or duplicate '+name+' report')
-        return {k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',hits[0])}
-    summary=totals('sun')
+def closed_totals(log,name):
+    hits=re.findall(rb'M5 '+name.encode()+rb' closed ([^\r\n]+)',log)
+    m.require(len(hits)==1,'missing or duplicate '+name+' report')
+    return {k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',hits[0])}
+
+
+def sun_samples(log,parity):
+    """Reconcile the observed comparisons. Only validate_sun qualifies world coverage."""
+    summary=closed_totals(log,'sun')
     visits=[{k.decode():int(v) for k,v in re.findall(rb'(\w+)=(\d+)',line)}
             for line in re.findall(rb'M5 sun depth ([^\r\n]+)',log)]
     mask=0
@@ -232,6 +235,12 @@ def _validate_sun(log,fixture,parity):
     if parity or 'xyz_checked' in summary or 'xyz_different' in summary:
         m.require(summary['xyz_checked']>0 and summary['xyz_different']==0,
                   f'baked vertex comparison failed {summary}')
+    return summary,visits
+
+
+def _validate_sun(log,fixture,parity):
+    summary,visits=sun_samples(log,parity)
+    mask=summary['mask']
     if fixture:
         m.require(len(visits)==1 and mask==1 and visits[0]['faces']==6 and visits[0]['indices']==36,
                   f'box comparison missing {visits}')
@@ -242,14 +251,14 @@ def _validate_sun(log,fixture,parity):
     m.require(row['pose_cache']+row['pose_joints']==row['hot_posed'] and row['pose_reused']<=row['hot_rigged']
               and sum(row['pose_'+k] for k in failures.split())==row['hot_rigged']-row['hot_posed'],
               'pose counters do not reconcile')
-    lamps=totals('lamp inputs')
+    lamps=closed_totals(log,'lamp inputs')
     reasons='object path input falloff colour parameters angle scale apex axes scalars depth slope margin length orthogonality other'
-    m.require(lamps['frames']==totals('device')['worlds'] and lamps['accepted']>0
+    m.require(lamps['frames']==closed_totals(log,'device')['worlds'] and lamps['accepted']>0
               and lamps['affected']<=min(lamps['frames'],lamps['rejected'])
               and bool(lamps['affected'])==bool(lamps['rejected'])
               and lamps['rejected']==lamps['rejected_points']+lamps['rejected_spots']+lamps['path']
               and lamps['rejected']==sum(lamps[k] for k in reasons.split()),'lamp counters do not reconcile')
-    textures=totals('texture inputs')
+    textures=closed_totals(log,'texture inputs')
     reports=re.findall(rb'M5 ordered alpha ([^\r\n]*)',log)
     alpha=reports and re.search(rb'\baccepted=(\d+) rejected=(\d+)\b',reports[-1])
     required=textures['absent_slots']+textures['unnamed_slots']
