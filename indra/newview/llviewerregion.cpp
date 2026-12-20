@@ -613,7 +613,8 @@ void LLViewerRegion::initStats()
     mPacketsLost = 0;
     mLastPacketsLost = 0;
     mPingDelay = (U32Seconds)0;
-    mAlive = false;                 // can become false if circuit disconnects
+    mAlive = (gMessageSystem != nullptr)
+        && (gMessageSystem->mCircuitInfo.findCircuit(mImpl->mHost) != nullptr);
 }
 
 static LLTrace::BlockTimerStatHandle FTM_CLEANUP_REGION_OBJECTS("Cleanup Region Objects");

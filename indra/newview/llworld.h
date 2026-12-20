@@ -277,9 +277,16 @@ private:
         std::vector<LLPointer<LLViewerObject>> pending_objects{};
         vkstorm::teleport::RetireStage         stage = vkstorm::teleport::RetireStage::WaitingForAgentHandoff;
         bool                                   needs_water_refresh = false;
+        bool                                   vocache_saved       = false;
     };
 
-    void advanceRetiringRegion(RetiringRegionEntry& entry, const LLTimer& timer, F64 max_time_seconds, bool sync_cache);
+    void removeRegionInternal(const LLHost& host, bool replacing_active_target);
+    void advanceRetiringRegion(
+        RetiringRegionEntry& entry,
+        const LLTimer&       timer,
+        F64                  max_time_seconds,
+        bool                 sync_cache,
+        bool                 shutdown_teardown);
 
     std::deque<RetiringRegionEntry> mRetiringRegions;
     bool                            mResettingClass = false;

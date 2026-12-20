@@ -1207,7 +1207,11 @@ LLVOCache::~LLVOCache()
     flushPendingWrites();
     if (mAsyncWriterThread.joinable())
     {
-        mAsyncWriterThread.request_stop();
+        {
+            std::scoped_lock lock(mAsyncMutex);
+            mAsyncStopping = true;
+            mAsyncWriterThread.request_stop();
+        }
         mAsyncCv.notify_all();
         mAsyncWriterThread.join();
     }
@@ -1236,9 +1240,9 @@ void LLVOCache::asyncWriterLoop(std::stop_token stop_token)
             std::unique_lock lock(mAsyncMutex);
             mAsyncCv.wait(lock, [this, &stop_token]()
             {
-                return !mAsyncQueue.empty() || stop_token.stop_requested();
+                return !mAsyncQueue.empty() || mAsyncStopping || stop_token.stop_requested();
             });
-            if (mAsyncQueue.empty() && stop_token.stop_requested())
+            if (mAsyncQueue.empty() && (mAsyncStopping || stop_token.stop_requested()))
             {
                 return;
             }

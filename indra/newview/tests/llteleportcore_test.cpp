@@ -603,14 +603,14 @@ namespace
         constexpr std::uint64_t neighbor_inst = 43;
         constexpr std::uint64_t dest_inst = 99;
 
-        check(shouldDeferRetirementForAgent(source_inst, source_inst, /*unbounded_flush=*/false),
-              "R11: departing source region deferred while still referenced as agent region");
-        check(!shouldDeferRetirementForAgent(neighbor_inst, source_inst, /*unbounded_flush=*/false),
+        check(shouldDeferRetirementForAgent(source_inst, source_inst, /*shutdown_teardown=*/false),
+              "R11: departing source region deferred while still referenced as agent region (including live overlap)");
+        check(!shouldDeferRetirementForAgent(neighbor_inst, source_inst, /*shutdown_teardown=*/false),
               "R11: departing neighbor region retires immediately without waiting on source handoff");
-        check(!shouldDeferRetirementForAgent(source_inst, dest_inst, /*unbounded_flush=*/false),
+        check(!shouldDeferRetirementForAgent(source_inst, dest_inst, /*shutdown_teardown=*/false),
               "R11: departing source region unblocked immediately once agent moves to destination");
-        check(!shouldDeferRetirementForAgent(source_inst, source_inst, /*unbounded_flush=*/true),
-              "R11: unbounded flush overrides agent-handoff hold on shutdown or A->B->A overlap");
+        check(!shouldDeferRetirementForAgent(source_inst, source_inst, /*shutdown_teardown=*/true),
+              "R11: shutdown teardown overrides agent-handoff hold after world reset");
 
         // 2. A -> B -> A handle and VarRegion rectangle overlap detection
         const std::uint64_t handle_a = makeRegionHandle(256000, 256000);
@@ -709,6 +709,238 @@ namespace
         }
         check(indices_consistent && map_vec.empty(), "R11: full 10,000-object drain leaves empty vector cleanly");
     }
+
+    void test_replay_12_codex_review_regressions()
+    {
+        const Config cfg{};
+        const RegionIdentity regA  = makeRegion(1, 256000, 256000, 13000);
+        const RegionIdentity regB  = makeRegion(2, 256256, 256000, 13001);
+        const RegionIdentity regB2 = RegionIdentity{
+            .instance_id   = 3,
+            .handle        = regB.handle,
+            .host          = HostEndpoint{ .ip = 0x0A000003u, .port = 13002 },
+            .origin_global = regB.origin_global,
+            .width_m       = 256.0f
+        };
+        const RegionIdentity regB_same_host_recreated = RegionIdentity{
+            .instance_id   = 4,
+            .handle        = regB.handle,
+            .host          = regB.host,
+            .origin_global = regB.origin_global,
+            .width_m       = 256.0f
+        };
+        const RegionIdentity regC = makeRegion(5, 256512, 256000, 13005);
+
+        const auto make_moving = [&](bool disable_source) -> StateMachine
+        {
+            StateMachine sm;
+            LocationRequest req{};
+            req.pos_global = Vec3d{ 256320.0, 256096.0, 25.0 };
+            const auto sr = sm.beginClientTeleport(req, regA, false, HoldGate::None, false, 1.0, cfg);
+            check(sr.send_wire_request_now, "R12: request dispatched");
+            const auto fin = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regA,
+                    .target_region    = regB
+                },
+                1.1,
+                cfg);
+            check(fin.accepted && sm.phase() == Phase::Moving, "R12: entered Moving");
+            if (disable_source)
+            {
+                const auto dis = sm.onRegionDisabled(regA.instance_id, regA.instance_id, 1.2);
+                check(dis.kind == DisableRegionActions::Kind::RetireDepartingSource,
+                      "R12: source marked disabled in Moving");
+            }
+            return sm;
+        };
+
+        // 1. Source A disabled -> duplicate TeleportFinish -> target B disabled MUST ForceDisconnect (never roll back to dead A)
+        {
+            StateMachine sm = make_moving(true);
+            // Advance retry once to prove duplicate TeleportFinish preserves retry counter & deadline too
+            const auto tick1 = sm.tick(1.1 + cfg.handoff_retry_interval_sec + 0.01, 0, false, cfg);
+            check(tick1.retry_destination_handshake && tick1.retry_number == 1, "R12: retry #1 fired before duplicate finish");
+
+            const auto dup_fin = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regA,
+                    .target_region    = regB,
+                    .seed_capability  = "https://sim-b.example/seed"
+                },
+                2.7,
+                cfg);
+            check(dup_fin.accepted && !dup_fin.send_complete_agent_movement && dup_fin.apply_seed_capability,
+                  "R12: duplicate TeleportFinish is idempotent and applies newly arrived seed without re-resetting handoff");
+
+            const auto tick2 = sm.tick(2.7 + cfg.handoff_retry_interval_sec + 0.01, 0, false, cfg);
+            check(tick2.retry_destination_handshake && tick2.retry_number == 2,
+                  "R12: duplicate TeleportFinish preserved retry counter");
+
+            const auto deadB = sm.onRegionDisabled(regB.instance_id, regA.instance_id, 4.3);
+            check(deadB.kind == DisableRegionActions::Kind::ForceDisconnect
+                  && deadB.terminal.has_value()
+                  && deadB.terminal->force_disconnect,
+                  "R12: target disable after duplicate finish still ForceDisconnects when source A is already dead");
+        }
+
+        // 2. Source A disabled -> TeleportFailed MUST ForceDisconnect (matching Moving timeout; no Idle session on dead region)
+        {
+            StateMachine sm = make_moving(true);
+            const auto fail = sm.onTeleportFailed(FailedEvent{ .agent_id_matches = true }, 1.4);
+            check(fail.accepted && sm.isIdle() && fail.terminal.has_value() && fail.terminal->force_disconnect,
+                  "R12: TeleportFailed after source disable forces disconnect");
+        }
+
+        // 3. Target replacement validation: unvalidated b2 on same handle rejected; explicit same-host revalidation admitted
+        {
+            StateMachine sm = make_moving(false);
+            const auto unauth = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regA,
+                    .target_region      = regB2
+                },
+                2.0,
+                cfg);
+            check(unauth.kind == MovementActions::Kind::IgnoreInvalidIdentity
+                  && sm.phase() == Phase::Moving
+                  && sm.targetRegionInstance() == regB.instance_id,
+                  "R12: unvalidated replacement instance/host on same handle rejected");
+
+            // Wrong host cannot revalidate
+            check(!sm.revalidateTargetRegion(regB2),
+                  "R12: revalidateTargetRegion rejects changed host");
+
+            // Explicit same-handle, same-host replacement revalidates cleanly
+            check(sm.revalidateTargetRegion(regB_same_host_recreated),
+                  "R12: revalidateTargetRegion admits same-handle same-host replacement");
+            const auto wrong_sender = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches     = true,
+                    .session_id_matches   = true,
+                    .current_region       = regA,
+                    .target_region        = regB_same_host_recreated,
+                    .sender_host          = regA.host,
+                    .sender_circuit_alive = true
+                },
+                2.05,
+                cfg);
+            check(wrong_sender.kind == MovementActions::Kind::IgnoreInvalidIdentity,
+                  "R12: mismatched UDP sender host rejected");
+
+            const auto valid = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches     = true,
+                    .session_id_matches   = true,
+                    .current_region       = regA,
+                    .target_region        = regB_same_host_recreated,
+                    .sender_host          = regB.host,
+                    .sender_circuit_alive = true
+                },
+                2.1,
+                cfg);
+            check(valid.kind == MovementActions::Kind::CommitTeleportArrival
+                  && sm.phase() == Phase::Arriving
+                  && sm.targetRegionInstance() == regB_same_host_recreated.instance_id,
+                  "R12: explicitly revalidated target region commits arrival");
+        }
+
+        // 4. Consume arrival once & reject repeated TeleportFinish during Arriving, while preserving real crossings
+        {
+            StateMachine sm = make_moving(false);
+            const auto arrive = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regA,
+                    .target_region      = regB
+                },
+                2.0,
+                cfg);
+            check(arrive.kind == MovementActions::Kind::CommitTeleportArrival && sm.phase() == Phase::Arriving,
+                  "R12: initial arrival committed");
+
+            // Duplicate AMC during Arriving is ignored (NOT treated as crossing!)
+            const auto dup_amc = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regB,
+                    .target_region      = regB
+                },
+                2.1,
+                cfg);
+            check(dup_amc.kind == MovementActions::Kind::IgnoreInvalidIdentity && sm.phase() == Phase::Arriving,
+                  "R12: duplicate AMC during Arriving ignored instead of becoming crossing");
+
+            // Repeated TeleportFinish for same target during Arriving is rejected (never regresses to Moving!)
+            const auto dup_fin = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regB,
+                    .target_region    = regB
+                },
+                2.2,
+                cfg);
+            check(!dup_fin.accepted && sm.phase() == Phase::Arriving,
+                  "R12: repeated TeleportFinish during Arriving rejected without dropping back to Moving");
+
+            // Complete arrival to Idle
+            sm.noteDestinationFrameRendered();
+            const auto done = sm.tick(2.0 + cfg.arrival_delay_sec + 0.05, 0, false, cfg);
+            check(done.terminal.has_value() && sm.isIdle(), "R12: arrival completed to Idle");
+
+            // Late duplicate AMC after Idle for the current region is STILL ignored, while real crossing B -> C commits!
+            const auto late_dup_amc = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regB,
+                    .target_region      = regB
+                },
+                5.0,
+                cfg);
+            check(late_dup_amc.kind == MovementActions::Kind::IgnoreInvalidIdentity,
+                  "R12: late duplicate AMC for current region in Idle ignored");
+
+            const auto real_cross = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regB,
+                    .target_region      = regC
+                },
+                6.0,
+                cfg);
+            check(real_cross.kind == MovementActions::Kind::CommitLoginOrCrossing,
+                  "R12: genuine border crossing B -> C commits cleanly");
+        }
+
+        // 5. HeldPreSend local target flag & server TeleportStart override
+        {
+            StateMachine sm;
+            LocationRequest local_req{};
+            local_req.pos_global = Vec3d{ 256100.0, 256100.0, 25.0 };
+            const auto sr = sm.beginClientTeleport(
+                local_req,
+                regA,
+                /*is_local_target=*/true,
+                HoldGate::MaturitySync | HoldGate::OutfitAttaching,
+                false,
+                1.0,
+                cfg);
+            check(sr.phase == Phase::HeldPreSend && sm.isHeldLocalTarget() && sm.holdGates() == HoldGate::MaturitySync,
+                  "R12: local target preserves isHeldLocalTarget() and strips OutfitAttaching gate");
+
+            const auto srv = sm.onTeleportStart(0, true, 1.5, cfg);
+            check(srv.accepted && srv.notify_server_tp_outfit && sm.phase() == Phase::Requesting,
+                  "R12: server TeleportStart supersedes HeldPreSend cleanly");
+        }
+    }
 } // namespace
 
 int main()
@@ -724,6 +956,7 @@ int main()
     test_replay_10_ui_render_gating_and_handshake_retries();
     test_coords_and_message_resolvers();
     test_replay_11_region_retirement_and_map_swap_pop();
+    test_replay_12_codex_review_regressions();
 
     if (gFailures == 0)
     {

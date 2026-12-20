@@ -69,6 +69,8 @@ namespace vkstorm::teleport
 
         void onInitialLoginRegionAssigned(const LLViewerRegion* regionp) noexcept;
         void onAgentParcelPropertiesReceived(const LLHost& sender_host, const LLVector3d& arrival_pos);
+        [[nodiscard]] bool isActiveTargetRegion(const LLViewerRegion* regionp) const noexcept;
+        [[nodiscard]] bool revalidateTargetRegion(const LLViewerRegion* replacement) noexcept;
         [[nodiscard]] DisableRegionActions::Kind onRegionDisabled(const LLViewerRegion* regionp);
 
         // Main-loop tick (runs every frame regardless of minimization/rendering) & read-only display sync

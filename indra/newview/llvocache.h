@@ -366,6 +366,7 @@ private:
     std::condition_variable                mAsyncCv;
     std::deque<AsyncWriteJob>              mAsyncQueue;
     std::unordered_map<U64, std::size_t>   mInFlightHandleCounts;
+    bool                                   mAsyncStopping = false;
     std::jthread                           mAsyncWriterThread;
 };
 

@@ -196,9 +196,15 @@ namespace vkstorm::teleport
             effective = effective & HoldGate::MaturitySync;
         }
 
+        const HoldGate prev_gates = mHoldGates;
         mHoldGates = effective;
         if (mHoldGates != HoldGate::None)
         {
+            if (hasGate(prev_gates, HoldGate::OutfitAttaching)
+                && !hasGate(mHoldGates, HoldGate::OutfitAttaching))
+            {
+                mSession.phase_entered_at_sec = now_sec;
+            }
             mSession.status_text = hasGate(mHoldGates, HoldGate::OutfitAttaching)
                 ? cfg.msg_outfit_pending
                 : cfg.msg_pending;
@@ -291,8 +297,25 @@ namespace vkstorm::teleport
         }
 
         // Existing client-initiated session (HeldPreSend, LocalPending, or Requesting).
-        // If the simulator promoted a LocalPending teleport to a full TeleportStart, upgrade it cleanly.
-        if (mPhase == Phase::LocalPending)
+        // If a server-initiated TeleportStart arrives while HeldPreSend, or if the simulator promoted
+        // a LocalPending teleport to a full TeleportStart, upgrade it cleanly to Requesting.
+        if (mPhase == Phase::HeldPreSend)
+        {
+            mPhase                            = Phase::Requesting;
+            mHoldGates                        = HoldGate::None;
+            mSession.payload                  = ServerInitiatedRequest{ teleport_flags };
+            mSession.is_local_target          = false;
+            mSession.teleport_start_stamp_sec = now_sec;
+            mSession.phase_entered_at_sec     = now_sec;
+            mSession.status_text              = cfg.msg_requesting;
+            actions.notify_server_tp_outfit   = true;
+            if (!mSession.effects.audio_faded)
+            {
+                mSession.effects.audio_faded = true;
+                actions.fade_audio           = true;
+            }
+        }
+        else if (mPhase == Phase::LocalPending)
         {
             mPhase                            = Phase::Requesting;
             mSession.is_local_target          = false;
@@ -340,6 +363,25 @@ namespace vkstorm::teleport
         }
     }
 
+    bool StateMachine::revalidateTargetRegion(const RegionIdentity& replacement) noexcept
+    {
+        if (mPhase != Phase::Moving || !replacement.valid())
+        {
+            return false;
+        }
+        if (replacement.handle != mSession.target_region.handle
+            || replacement.host != mSession.target_region.host)
+        {
+            return false;
+        }
+        if (replacement.instance_id != mSession.target_region.instance_id)
+        {
+            mEarlyMovingParcelInstance = 0;
+        }
+        mSession.target_region = replacement;
+        return true;
+    }
+
     FinishActions StateMachine::onTeleportFinish(
         const FinishEvent& ev,
         double now_sec,
@@ -350,8 +392,40 @@ namespace vkstorm::teleport
             return {};
         }
 
+        const bool same_active_target =
+            (ev.target_region.instance_id == mSession.target_region.instance_id)
+            && (ev.target_region.handle == mSession.target_region.handle)
+            && (ev.target_region.host == mSession.target_region.host);
+
+        // Once arrival at target_region has already been committed (Phase::Arriving),
+        // reject late/retransmitted TeleportFinish duplicates for that same target so the
+        // session never regresses backwards into Phase::Moving.
+        if (mPhase == Phase::Arriving && same_active_target)
+        {
+            return {};
+        }
+
         FinishActions actions{};
         actions.accepted = true;
+
+        // Idempotent duplicate TeleportFinish while already Moving to the exact same target:
+        // preserve source-disabled liveness, phase deadline, and handshake retry state.
+        if (mPhase == Phase::Moving && same_active_target)
+        {
+            mSession.source_disabled_in_moving =
+                mSession.source_disabled_in_moving || !ev.current_region.valid();
+            mSession.teleport_flags = ev.teleport_flags;
+            if (mSession.seed_capability.empty() && !ev.seed_capability.empty())
+            {
+                mSession.seed_capability      = ev.seed_capability;
+                actions.apply_seed_capability = true;
+                actions.target_host           = ev.target_region.host;
+                actions.seed_capability       = ev.seed_capability;
+            }
+            return actions;
+        }
+
+        bool carry_source_disabled = !ev.current_region.valid();
 
         if (mPhase == Phase::Idle)
         {
@@ -400,7 +474,14 @@ namespace vkstorm::teleport
         }
         else
         {
-            if (!mSession.source_region.valid())
+            carry_source_disabled = carry_source_disabled || mSession.source_disabled_in_moving;
+            if (mPhase == Phase::Arriving)
+            {
+                // Server redirect during post-arrival delay: current region is the region we arrived into.
+                mSession.source_region = ev.current_region.valid() ? ev.current_region : mSession.target_region;
+                carry_source_disabled  = !ev.current_region.valid();
+            }
+            else if (!mSession.source_region.valid())
             {
                 mSession.source_region = ev.current_region;
             }
@@ -431,7 +512,7 @@ namespace vkstorm::teleport
         mSession.last_handshake_sent_at_sec = now_sec;
         mSession.handshake_retries          = 0;
         mSession.cancel_disabled_by_server  = true;
-        mSession.source_disabled_in_moving  = false;
+        mSession.source_disabled_in_moving  = carry_source_disabled;
         mSession.status_text                = cfg.msg_contacting;
 
         actions.save_back_slurl              = true;
@@ -459,6 +540,10 @@ namespace vkstorm::teleport
 
         if (!ev.target_region.valid())
         {
+            if (mPhase != Phase::Idle)
+            {
+                (void)finishSession(Outcome::Disconnected, /*send_cancel=*/false, /*force_disconnect=*/true, "SentToInvalidRegion", /*current_region_live=*/false);
+            }
             return MovementActions{
                 .kind                  = MovementActions::Kind::DisconnectInvalidTarget,
                 .disconnect_reason_key = "SentToInvalidRegion"
@@ -467,34 +552,70 @@ namespace vkstorm::teleport
 
         if (!ev.current_region.valid())
         {
+            if (mPhase != Phase::Idle)
+            {
+                (void)finishSession(Outcome::Disconnected, /*send_cancel=*/false, /*force_disconnect=*/true, "YouHaveBeenDisconnected", /*current_region_live=*/false);
+            }
             return MovementActions{
                 .kind                  = MovementActions::Kind::DisconnectNoCurrentRegion,
                 .disconnect_reason_key = "YouHaveBeenDisconnected"
             };
         }
 
+        if (ev.sender_host.valid()
+            && (!ev.sender_circuit_alive || ev.sender_host != ev.target_region.host))
+        {
+            return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
+        }
+
         const bool origin_shifted = (ev.origin_delta != Vec3d{});
         const bool matches_moving_tp = (mPhase == Phase::Moving)
-            && (mSession.target_region.handle == ev.target_region.handle);
+            && (mSession.target_region.handle == ev.target_region.handle)
+            && (mSession.target_region.instance_id == ev.target_region.instance_id)
+            && (mSession.target_region.host == ev.target_region.host);
 
         if (!matches_moving_tp)
         {
-            // If a stale or mismatched movement-complete arrives while Moving to a DIFFERENT target
-            // handle, reject it rather than clobbering the in-flight teleport into a region crossing!
+            // While Moving, reject any mismatched handle, unvalidated replacement instance, or wrong host.
             if (mPhase == Phase::Moving)
             {
                 return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
             }
 
-            // Initial login or continuous region crossing while not in an active teleport handoff.
+            // Consume arrival once: reject duplicate AgentMovementComplete for an already-arrived region.
+            if (mPhase == Phase::Arriving
+                && ev.target_region.instance_id == mSession.target_region.instance_id)
+            {
+                return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
+            }
+
             if (ev.is_initial_login)
             {
+                if (mConsumedLoginInstance != 0
+                    && mConsumedLoginInstance == ev.target_region.instance_id)
+                {
+                    return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
+                }
+                mConsumedLoginInstance = ev.target_region.instance_id;
                 mPendingParcel = PendingParcelArrival{
                     .region_instance     = ev.target_region.instance_id,
                     .region_changed      = true,
                     .emit_chat_separator = false,
                     .armed_at_sec        = now_sec
                 };
+            }
+            else
+            {
+                // Outside initial login and active Moving handoff, only an actual region-instance
+                // change is a continuous crossing; duplicate arrivals to the current region are ignored.
+                if (ev.target_region.instance_id == ev.current_region.instance_id)
+                {
+                    return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
+                }
+                if (mPhase == Phase::Arriving)
+                {
+                    (void)finishSession(Outcome::Arrived, /*send_cancel=*/false);
+                }
             }
 
             return MovementActions{
@@ -663,12 +784,27 @@ namespace vkstorm::teleport
         std::optional<TerminalActions> terminal;
         if (mPhase != Phase::Idle)
         {
-            terminal = finishSession(Outcome::Failed, /*send_cancel=*/false);
+            terminal = finishSession(
+                Outcome::Failed,
+                /*send_cancel=*/false,
+                /*force_disconnect=*/!ev.current_region_live,
+                !ev.current_region_live ? "YouHaveBeenDisconnected" : std::string_view{},
+                ev.current_region_live);
         }
         else
         {
-            // Unsolicited TeleportFailed while Idle still clears any stale pending parcel latch.
+            // Unsolicited TeleportFailed while Idle still clears any stale pending parcel latch,
+            // and never leaves an Idle session attached to a dead region.
             mPendingParcel.reset();
+            if (!ev.current_region_live)
+            {
+                terminal = TerminalActions{
+                    .session_id            = 0,
+                    .outcome               = Outcome::Disconnected,
+                    .force_disconnect      = true,
+                    .disconnect_reason_key = "YouHaveBeenDisconnected"
+                };
+            }
         }
 
         const bool suppress_modal = ev.handled_access_blocked || (used_bridge && is_bridge_closer_msg);
@@ -819,6 +955,7 @@ namespace vkstorm::teleport
         mCancelledSnapshot.reset();
         mPendingParcel.reset();
         mEarlyMovingParcelInstance     = 0;
+        mConsumedLoginInstance         = 0;
         mCommittedRegionChangeStartSec = 0.0;
         mLastLocalArrivalSec.reset();
         mLastBridgeLocalSentSec.reset();
@@ -1044,7 +1181,8 @@ namespace vkstorm::teleport
         Outcome outcome,
         bool send_cancel,
         bool force_disconnect,
-        std::string_view disconnect_key)
+        std::string_view disconnect_key,
+        bool current_region_live)
     {
         const SessionEffects fx = mSession.effects;
         const SessionId      id = mSession.session_id;
@@ -1052,6 +1190,18 @@ namespace vkstorm::teleport
                             || outcome == Outcome::Cancelled
                             || outcome == Outcome::TimedOut
                             || outcome == Outcome::Disconnected);
+
+        // No aborted session may return to Idle while the current/source agent region is already dead.
+        if (is_abort && (mSession.source_disabled_in_moving || !current_region_live))
+        {
+            outcome          = Outcome::Disconnected;
+            force_disconnect = true;
+            if (disconnect_key.empty())
+            {
+                disconnect_key = "YouHaveBeenDisconnected";
+            }
+            send_cancel = false;
+        }
 
         // If an earlier arrival left an unconsumed parcel-arrival outfit check and this subsequent
         // teleport aborted before reaching a new arrival, arm that outfit check now so it is never lost.

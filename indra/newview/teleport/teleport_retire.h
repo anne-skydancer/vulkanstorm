@@ -14,8 +14,11 @@ namespace vkstorm::teleport
 enum class RetireStage : std::uint8_t
 {
     WaitingForAgentHandoff,
+    SavingObjectCache,
+    CollectingObjects,
     KillingObjects,
     CompactingDead,
+    DestroyingRegion,
     ReadyToDestroy,
 };
 
@@ -55,15 +58,15 @@ struct RegionBounds2D
         && (static_cast<std::uint64_t>(b.origin_y) < a_end_y);
 }
 
-// Holds a retiring source region alive while Phase::Moving still references it as gAgent.getRegion(),
-// preventing dangling region dereferences when DisableSimulator(source) arrives ahead of
-// AgentMovementComplete(destination).
+// Holds a retiring source region alive while it is still referenced as gAgent.getRegion()
+// (including during a live A -> B -> A or same-handle overlap flush while Phase::Moving awaits
+// AgentMovementComplete). Overridden ONLY during full world/application shutdown after agent teardown.
 [[nodiscard]] constexpr bool shouldDeferRetirementForAgent(
     std::uint64_t retiring_instance_id,
     std::uint64_t current_agent_region_instance_id,
-    bool          unbounded_flush) noexcept
+    bool          shutdown_teardown) noexcept
 {
-    return !unbounded_flush
+    return !shutdown_teardown
         && retiring_instance_id != 0
         && retiring_instance_id == current_agent_region_instance_id;
 }

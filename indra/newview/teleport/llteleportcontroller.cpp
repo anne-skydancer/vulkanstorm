@@ -214,9 +214,12 @@ namespace vkstorm::teleport
         }
         if (!is_local_target)
         {
-            const bool outfit_holding = arm_outfit_hold
+            const bool should_check_outfit = arm_outfit_hold
+                || hasGate(mCore.holdGates(), HoldGate::OutfitAttaching)
+                || LLAttachmentsMgr::instance().isGateHolding();
+            const bool outfit_holding = should_check_outfit
                 ? LLAttachmentsMgr::instance().holdTeleport()
-                : LLAttachmentsMgr::instance().isGateHolding();
+                : false;
             if (outfit_holding)
             {
                 gates = gates | HoldGate::OutfitAttaching;
@@ -513,7 +516,7 @@ namespace vkstorm::teleport
             return;
         }
         const Config cfg      = buildConfig();
-        const HoldGate gates  = evaluateActiveHoldGates(/*is_local_target=*/false, /*arm_outfit_hold=*/false);
+        const HoldGate gates  = evaluateActiveHoldGates(mCore.isHeldLocalTarget(), /*arm_outfit_hold=*/false);
         const auto gu         = mCore.updateHoldGates(gates, /*gate_failed=*/false, LLTimer::getTotalSeconds(), cfg);
         if (gu.dispatched)
         {
@@ -989,17 +992,28 @@ namespace vkstorm::teleport
             shift_vector = target_regionp->getPosRegionFromGlobal(current_regionp->getOriginGlobal());
         }
 
+        const LLHost sender = msg->getSender();
+        const bool sender_circuit_ok = !sender.isOk()
+            || (gMessageSystem != nullptr && gMessageSystem->mCircuitInfo.isCircuitAlive(sender));
+
         const Config cfg = buildConfig();
         const MovementActions act = mCore.onAgentMovementComplete(
             MovementCompleteEvent{
-                .agent_id_matches   = (agent_id == gAgent.getID()),
-                .session_id_matches = (session_id == gAgent.getSessionID()),
-                .is_initial_login   = (LLStartUp::getStartupState() < STATE_STARTED),
-                .current_region     = makeRegionIdentity(current_regionp),
-                .target_region      = makeRegionIdentity(target_regionp),
-                .agent_pos_local    = toVec3f(agent_pos),
-                .sim_look_at        = toVec3f(look_at),
-                .origin_delta       = Vec3d{ shift_vector.mV[VX], shift_vector.mV[VY], shift_vector.mV[VZ] }
+                .agent_id_matches     = (agent_id == gAgent.getID()),
+                .session_id_matches   = (session_id == gAgent.getSessionID()),
+                .is_initial_login     = (LLStartUp::getStartupState() < STATE_STARTED),
+                .current_region       = makeRegionIdentity(current_regionp),
+                .target_region        = makeRegionIdentity(target_regionp),
+                .agent_pos_local      = toVec3f(agent_pos),
+                .sim_look_at          = toVec3f(look_at),
+                .origin_delta         = Vec3d{ shift_vector.mV[VX], shift_vector.mV[VY], shift_vector.mV[VZ] },
+                .sender_host          = sender.isOk()
+                    ? HostEndpoint{
+                        .ip   = sender.getAddress(),
+                        .port = static_cast<std::uint16_t>(sender.getPort())
+                    }
+                    : HostEndpoint{},
+                .sender_circuit_alive = sender_circuit_ok
             },
             LLTimer::getTotalSeconds(),
             cfg);
@@ -1335,6 +1349,9 @@ namespace vkstorm::teleport
             region_name,
             LLAgent::sTeleportErrorMessages);
 
+        const LLViewerRegion* current_reg = gAgent.getRegion();
+        const bool current_live = (current_reg != nullptr && !current_reg->isDead());
+
         // First transition StateMachine cleanly to Idle (populating mRestartableFailed and unwinding
         // active session effects) BEFORE handle_teleport_access_blocked checks hasRestartableFailedRequest().
         const FailedActions act = mCore.onTeleportFailed(
@@ -1342,7 +1359,8 @@ namespace vkstorm::teleport
                 .agent_id_matches       = true,
                 .handled_access_blocked = false,
                 .raw_message_id         = raw_id,
-                .resolved_reason        = resolved_reason
+                .resolved_reason        = resolved_reason,
+                .current_region_live    = current_live
             },
             LLTimer::getTotalSeconds());
 
@@ -1353,7 +1371,12 @@ namespace vkstorm::teleport
 
         if (act.terminal.has_value())
         {
+            const bool disconnected = act.terminal->force_disconnect;
             applyTerminalActions(*act.terminal);
+            if (disconnected)
+            {
+                return;
+            }
         }
 
         gAgent.stopTyping();
@@ -1408,6 +1431,22 @@ namespace vkstorm::teleport
         }
     }
 
+    bool Controller::isActiveTargetRegion(const LLViewerRegion* regionp) const noexcept
+    {
+        return regionp != nullptr
+            && mCore.targetRegionInstance() != 0
+            && regionp->getRegionInstanceId() == mCore.targetRegionInstance();
+    }
+
+    bool Controller::revalidateTargetRegion(const LLViewerRegion* replacement) noexcept
+    {
+        if (!replacement || replacement->isDead())
+        {
+            return false;
+        }
+        return mCore.revalidateTargetRegion(makeRegionIdentity(replacement));
+    }
+
     DisableRegionActions::Kind Controller::onRegionDisabled(const LLViewerRegion* regionp)
     {
         if (!regionp)
@@ -1437,7 +1476,7 @@ namespace vkstorm::teleport
 
         if (mCore.isHeldPreSend())
         {
-            const HoldGate gates = evaluateActiveHoldGates(/*is_local_target=*/false, /*arm_outfit_hold=*/false);
+            const HoldGate gates = evaluateActiveHoldGates(mCore.isHeldLocalTarget(), /*arm_outfit_hold=*/false);
             const auto gu = mCore.updateHoldGates(gates, /*gate_failed=*/false, now, cfg);
             if (gu.dispatched)
             {

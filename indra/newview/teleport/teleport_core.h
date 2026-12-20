@@ -120,14 +120,16 @@ namespace vkstorm::teleport
 
     struct MovementCompleteEvent
     {
-        bool           agent_id_matches   = false;
-        bool           session_id_matches = false;
-        bool           is_initial_login   = false;
+        bool           agent_id_matches     = false;
+        bool           session_id_matches   = false;
+        bool           is_initial_login     = false;
         RegionIdentity current_region{};
         RegionIdentity target_region{};
         Vec3f          agent_pos_local{};
         Vec3f          sim_look_at{};
         Vec3d          origin_delta{};
+        HostEndpoint   sender_host{};
+        bool           sender_circuit_alive = true;
     };
 
     struct MovementActions
@@ -184,6 +186,7 @@ namespace vkstorm::teleport
         bool        handled_access_blocked = false;
         std::string raw_message_id{};
         std::string resolved_reason{};
+        bool        current_region_live    = true;
     };
 
     struct FailedActions
@@ -329,6 +332,11 @@ namespace vkstorm::teleport
         [[nodiscard]] constexpr Phase phase() const noexcept { return mPhase; }
         [[nodiscard]] constexpr bool isIdle() const noexcept { return mPhase == Phase::Idle; }
         [[nodiscard]] constexpr bool isHeldPreSend() const noexcept { return mPhase == Phase::HeldPreSend; }
+        [[nodiscard]] constexpr bool isHeldLocalTarget() const noexcept
+        {
+            return mPhase == Phase::HeldPreSend && mSession.is_local_target;
+        }
+        [[nodiscard]] bool revalidateTargetRegion(const RegionIdentity& replacement) noexcept;
         [[nodiscard]] constexpr bool allowsAgentUpdate() const noexcept
         {
             return mPhase == Phase::Idle || mPhase == Phase::Arriving;
@@ -395,7 +403,8 @@ namespace vkstorm::teleport
             Outcome outcome,
             bool send_cancel,
             bool force_disconnect = false,
-            std::string_view disconnect_key = {});
+            std::string_view disconnect_key = {},
+            bool current_region_live = true);
         [[nodiscard]] bool canCancelInCurrentState(bool rlv_allows_cancel, const Config& cfg) const noexcept;
 
         SessionId                        mNextSessionId                = 0;
@@ -406,6 +415,7 @@ namespace vkstorm::teleport
         std::optional<CancelledSnapshot> mCancelledSnapshot{};
         std::optional<PendingParcelArrival> mPendingParcel{};
         RegionInstanceId                 mEarlyMovingParcelInstance    = 0;
+        RegionInstanceId                 mConsumedLoginInstance        = 0;
         double                           mCommittedRegionChangeStartSec = 0.0;
         std::optional<double>            mLastLocalArrivalSec{};
         std::optional<double>            mLastBridgeLocalSentSec{};
