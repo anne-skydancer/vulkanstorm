@@ -36,6 +36,7 @@ private:
     };
     static constexpr size_t memoryLimit=24u<<20;
     static constexpr U32 inputPerFrame=24576, triangleCap=49152, divisor=16;
+    static constexpr U32 largeFaceIndices=3u*(triangleCap/4u);
     std::map<Key,Part> parts;
     size_t bytes=0;
     U32 stamp=0,source=0,emitted=0;
@@ -64,6 +65,30 @@ private:
         };
         auto n=simplify(false);
         if (n*2>=size) n=simplify(true);
+        else if (n>largeFaceIndices && !(n%3))
+        {
+            // A legal reduction can still take most of the outfit budget.
+            // Retry once in bind space. Use a fixed share, independent of
+            // traversal order, current pose and which other fits are warm.
+            // The optimizer can miss its goal, so keep the original fit
+            // until the alternate has passed the same vertex checks.
+            std::vector<U16> alternate(size);
+            const auto retry=LLMeshOptimizer::simplify(alternate.data(),f.mIndices,size,
+                f.mPositions,f.mNumVertices,sizeof(LLVector4a),largeFaceIndices,1.f,true,nullptr);
+            if (retry<=largeFaceIndices)
+            {
+                auto result=compact(f,alternate,retry);
+                if (!result.indices.empty()) return result;
+            }
+        }
+        return compact(f,reduced,n);
+    }
+
+    static Part compact(const LLVolumeFace& f,const std::vector<U16>& reduced,U64 n)
+    {
+        Part part;
+        part.malformed=true;
+        const auto size=reduced.size();
         if (n<=3 || n*2>=size || n%3) return {};
         part.indices.reserve(size_t(n));
         std::vector<S32> local(f.mNumVertices,-1);
