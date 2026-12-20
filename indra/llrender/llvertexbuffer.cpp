@@ -1593,23 +1593,38 @@ bool LLVertexBuffer::allocateBuffer(U32 nverts, U32 nindices)
 
 //----------------------------------------------------------------------------
 
-// if no gap between region and given range exists, expand region to cover given range and return true
-// otherwise return false
-bool expand_region(LLVertexBuffer::MappedRegion& region, U32 start, U32 end)
+namespace
 {
-
-    if (end < region.mStart ||
-        start > region.mEnd)
-    { //gap exists, do not merge
-        return false;
-    }
-
+// Ranges are inclusive. Never bridge a gap. Direct setters can make the
+// CPU copy stale outside the bytes actually mapped for this upload.
+bool merge_region(LLVertexBuffer::MappedRegion& region, U32 start, U32 end)
+{
+    if (U64(end) + 1 < region.mStart || U64(region.mEnd) + 1 < start) return false;
     region.mStart = llmin(region.mStart, start);
     region.mEnd = llmax(region.mEnd, end);
-
     return true;
 }
 
+void queue_region(std::vector<LLVertexBuffer::MappedRegion>& regions, U32 start, U32 end)
+{
+    // Faces usually write adjacent slices of several interleaved streams.
+    // Cap the search at one range per attribute. A single sorted pass
+    // at upload time resolves the rest, including ranges joined by a later edit.
+    U32 budget = LLVertexBuffer::TYPE_MAX;
+    for (auto it = regions.rbegin(); it != regions.rend() && budget; ++it, --budget)
+        if (merge_region(*it, start, end)) return;
+    regions.push_back({start, end});
+}
+
+bool has_named_upload(GLuint name)
+{
+    return name && gGLManager.mGLVersion >= 4.5f
+#if LL_WINDOWS
+        && glNamedBufferSubData != nullptr
+#endif
+        ;
+}
+}
 
 // Map for data access
 U8* LLVertexBuffer::mapVertexBuffer(LLVertexBuffer::AttributeType type, U32 index, S32 count)
@@ -1631,23 +1646,7 @@ U8* LLVertexBuffer::mapVertexBuffer(LLVertexBuffer::AttributeType type, U32 inde
         U32 start = mOffsets[type] + sTypeSize[type] * index;
         U32 end = start + sTypeSize[type] * count-1;
 
-        bool flagged = false;
-        // flag region as mapped
-        for (U32 i = 0; i < mMappedVertexRegions.size(); ++i)
-        {
-            MappedRegion& region = mMappedVertexRegions[i];
-            if (expand_region(region, start, end))
-            {
-                flagged = true;
-                break;
-            }
-        }
-
-        if (!flagged)
-        {
-            //didn't expand an existing region, make a new one
-            mMappedVertexRegions.push_back({ start, end });
-        }
+        queue_region(mMappedVertexRegions, start, end);
     }
     return mMappedData+mOffsets[type]+sTypeSize[type]*index;
 }
@@ -1671,23 +1670,7 @@ U8* LLVertexBuffer::mapIndexBuffer(U32 index, S32 count)
         U32 start = sizeof(U16) * index;
         U32 end = start + sizeof(U16) * count-1;
 
-        bool flagged = false;
-        // flag region as mapped
-        for (U32 i = 0; i < mMappedIndexRegions.size(); ++i)
-        {
-            MappedRegion& region = mMappedIndexRegions[i];
-            if (expand_region(region, start, end))
-            {
-                flagged = true;
-                break;
-            }
-        }
-
-        if (!flagged)
-        {
-            //didn't expand an existing region, make a new one
-            mMappedIndexRegions.push_back({ start, end });
-        }
+        queue_region(mMappedIndexRegions, start, end);
     }
 
     return mMappedIndexData + sizeof(U16)*index;
@@ -1757,8 +1740,6 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
     }
     else
     {
-        llassert(target == GL_ARRAY_BUFFER ? sGLRenderBuffer == mGLBuffer : sGLRenderIndices == mGLIndices);
-
         // skip mapped data and stream to GPU via glNamedBufferSubData (GL 4.5+ DSA) or glBufferSubData
         if (end != 0)
         {
@@ -1770,25 +1751,39 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
             constexpr U32 block_size = 65536;
             const GLuint buf_name = (target == GL_ARRAY_BUFFER) ? mGLBuffer : mGLIndices;
 
-            const bool use_dsa_subdata = (gGLManager.mGLVersion >= 4.5f) && (buf_name != 0)
-#if LL_WINDOWS
-                && (glNamedBufferSubData != nullptr)
-#endif
-                ;
-
-            for (U32 i = start; i <= end; i += block_size)
+            const bool use_dsa_subdata = has_named_upload(buf_name);
+            GLuint prior = 0;
+            if (!use_dsa_subdata)
             {
-                U32 tend = llmin(i + block_size - 1, end);
-                U32 size = tend - i + 1;
+                // Borrow the array target for either byte stream. Binding an
+                // element buffer would change the current VAO. Updating the
+                // draw cache would let setBuffer skip vertex pointer setup.
+                prior = sGLRenderBuffer;
+                if (has_gl46_vao())
+                {
+                    // A missing named entry point with VAOs is exceptional.
+                    // glBindVertexBuffers does not change GL_ARRAY_BUFFER.
+                    GLint active = 0;
+                    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &active);
+                    prior = static_cast<GLuint>(active);
+                }
+                if (prior != buf_name) glBindBuffer(GL_ARRAY_BUFFER, buf_name);
+            }
+            const U32 bytes = end - start + 1;
+            for (U32 offset = 0; offset < bytes; )
+            {
+                const U32 size = llmin(block_size, bytes - offset);
                 if (use_dsa_subdata)
                 {
-                    glNamedBufferSubData(buf_name, i, size, (U8*) data + (i-start));
+                    glNamedBufferSubData(buf_name, start + offset, size, static_cast<U8*>(data) + offset);
                 }
                 else
                 {
-                    glBufferSubData(target, i, size, (U8*) data + (i-start));
+                    glBufferSubData(GL_ARRAY_BUFFER, start + offset, size, static_cast<U8*>(data) + offset);
                 }
+                offset += size;
             }
+            if (!use_dsa_subdata && prior != buf_name) glBindBuffer(GL_ARRAY_BUFFER, prior);
         }
     }
 }
@@ -1818,14 +1813,6 @@ void LLVertexBuffer::_unmapBuffer()
     }
 
     if (auto* mirror = rigged_write(this)) mirror->begin();
-
-    struct SortMappedRegion
-    {
-        bool operator()(const MappedRegion& lhs, const MappedRegion& rhs)
-        {
-            return lhs.mStart < rhs.mStart;
-        }
-    };
 
     if (gGLManager.mIsApple)
     {
@@ -1870,71 +1857,31 @@ void LLVertexBuffer::_unmapBuffer()
     }
     else
     {
+        const auto upload = [this](GLenum target, std::vector<MappedRegion>& regions, U8* data)
+        {
+            std::sort(regions.begin(), regions.end(), CompareMappedRegion());
+            MappedRegion pending = regions.front();
+            for (size_t i = 1; i < regions.size(); ++i)
+            {
+                const auto& next = regions[i];
+                if (merge_region(pending, next.mStart, next.mEnd)) continue;
+                flush_vbo(target, pending.mStart, pending.mEnd, data + pending.mStart, data);
+                pending = next;
+            }
+            flush_vbo(target, pending.mStart, pending.mEnd, data + pending.mStart, data);
+            regions.clear();
+        };
+
         if (!mMappedVertexRegions.empty())
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("unmapBuffer - vertex");
-
-            if (sGLRenderBuffer != mGLBuffer)
-            {
-                glBindBuffer(GL_ARRAY_BUFFER, mGLBuffer);
-                sGLRenderBuffer = mGLBuffer;
-            }
-
-            U32 start = 0;
-            U32 end = 0;
-
-            std::sort(mMappedVertexRegions.begin(), mMappedVertexRegions.end(), SortMappedRegion());
-
-            for (U32 i = 0; i < mMappedVertexRegions.size(); ++i)
-            {
-                const MappedRegion& region = mMappedVertexRegions[i];
-                if (region.mStart == end + 1)
-                {
-                    end = region.mEnd;
-                }
-                else
-                {
-                    flush_vbo(GL_ARRAY_BUFFER, start, end, (U8*)mMappedData + start, mMappedData);
-                    start = region.mStart;
-                    end = region.mEnd;
-                }
-            }
-
-            flush_vbo(GL_ARRAY_BUFFER, start, end, (U8*)mMappedData + start, mMappedData);
-            mMappedVertexRegions.clear();
+            upload(GL_ARRAY_BUFFER, mMappedVertexRegions, mMappedData);
         }
 
         if (!mMappedIndexRegions.empty())
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VERTEX("unmapBuffer - index");
-
-            if (mGLIndices != sGLRenderIndices)
-            {
-                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
-                sGLRenderIndices = mGLIndices;
-            }
-            U32 start = 0;
-            U32 end = 0;
-
-            std::sort(mMappedIndexRegions.begin(), mMappedIndexRegions.end(), SortMappedRegion());
-
-            for (U32 i = 0; i < mMappedIndexRegions.size(); ++i)
-            {
-                const MappedRegion& region = mMappedIndexRegions[i];
-                if (region.mStart == end + 1)
-                {
-                    end = region.mEnd;
-                }
-                else
-                {
-                    flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, (U8*)mMappedIndexData + start, mMappedIndexData);
-                    start = region.mStart;
-                    end = region.mEnd;
-                }
-            }
-
-            flush_vbo(GL_ELEMENT_ARRAY_BUFFER, start, end, (U8*)mMappedIndexData + start, mMappedIndexData);
-            mMappedIndexRegions.clear();
+            upload(GL_ELEMENT_ARRAY_BUFFER, mMappedIndexRegions, mMappedIndexData);
         }
         if (sRiggedOwner && (mTypeMask & MAP_WEIGHT4))
             sRiggedMirrors.finish(this,rigged_layout(*this));
