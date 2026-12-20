@@ -82,9 +82,14 @@ Workers decode, validate, build tangents, optimise and compute joint bounds. The
 
 ## Positions
 
-Faces vanish when two passes round the same vertex differently. Every pass calls one Slang function that follows 7.2.5's two steps in the same order: object to region in float, then one matrix prepared on the CPU for the view. All of it is `precise`, and `gl_Position` is `invariant`. The build fails if the qualifiers do not survive in the generated GLSL.
+Faces vanish when two passes round the same vertex differently. Every pass calls one Slang function. It first takes the vertex from object to region space in float, as 7.2.5 does on the CPU. The steps after that depend on the view:
 
-In the November bench this pair of steps produced no difference in about 1.14 billion floats on NVIDIA, in hand-written GLSL. Composing the matrix on the GPU changed 17.5 % of them. Repeat the test with Slang output, and on AMD, which is untested. The camera-relative anchoring proposed in the [data contract](02-architecture.md#data-contract) changes the rounding, so qualify it as a separate change.
+* **Main view:** the view matrix, then the projection matrix. 7.2.5 uses one combined matrix, but the release replaced that for world geometry in `08a8aff003d`, because faces flickered in high skyboxes. Keep the fix. Use the combined matrix only for exact comparison with 7.2.5.
+* **Shadow views:** one combined matrix prepared on the CPU, as 7.2.5 and the release both do for unrigged casters.
+
+All of it is `precise`, and `gl_Position` is `invariant`. The build fails if the qualifiers do not survive in the generated GLSL.
+
+In the November bench, the object step followed by one combined matrix produced no difference in about 1.14 billion floats on NVIDIA, in hand-written GLSL. Composing the matrix on the GPU changed 17.5 % of them. Repeat the test with Slang output, and on AMD, which is untested. The camera-relative anchoring proposed in the [data contract](02-architecture.md#data-contract) changes the rounding, so qualify it as a separate change.
 
 ## Special producers
 
@@ -153,7 +158,7 @@ Sun shadows come first because they have the most draws, the fewest textures and
 
 1. Draw the faces that are dropped today, after the comparison with 7.2.5. Recommended.
 2. Update blended order and legacy bump offsets at once, after the comparison. Recommended.
-3. Start the offline store. Recommended. Its plan and cost come first.
+3. Start the offline store. Recommended. See its [plan and cost](36-mesh-store-plan.md).
 
 ## Sources
 

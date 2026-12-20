@@ -8,7 +8,7 @@ The [M5.3](33-alpha-measure.md) control remains in `newview/M5/RelWithDebInfo/vu
 
 The [mesh construction study](32-mesh-construction.md) measures the accepted Monarch’s trace upstream of draw submission. The [M5 static arena](31-static-arena.md) adds a private, multi-buffer geometry pass and reports reuse on the viewer device. True instancing remains deferred.
 
-The [mesh pipeline design](35-mesh-pipeline.md) replaces the old draw batches as the source of world geometry. It stores each mesh once in its own coordinates and keeps placement, look, pose and order in small records. For meshes it moves shared storage and instancing ahead of the rest of M6. It is a design only. Building the first stage needs the owner’s go-ahead.
+The [mesh pipeline design](35-mesh-pipeline.md) replaces the old draw batches as the source of world geometry. It stores each mesh once in its own coordinates and keeps placement, look, pose and order in small records. For meshes it moves shared storage and instancing ahead of the rest of M6. It is a design only. The first stage has a [plan and cost](36-mesh-store-plan.md). Building it needs the owner’s go-ahead.
 
 The [first M5 viewer](30-viewer-device.md) runs directly as **`vulkanstorm-m5.exe`** in a separate runtime. It presents through the GL 4.6 device and connects the live render lists to the new scene and alpha planners. Existing passes still produce the visible world. The [signed-out checks](evidence/m5-viewer.json) cover startup, resize, both shadow modes and shutdown. World submission still needs a signed-in run.
 
