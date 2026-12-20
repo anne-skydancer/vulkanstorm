@@ -329,7 +329,8 @@ private:
 
 public:
     template<class Loader>
-    SunCheck(Device& device,Loader lookup):d(device),gl(device.gl),store(device.identity(),1,false,capacity)
+    SunCheck(Device& device,Loader lookup,const char* candidate=sun_shader::project)
+        :d(device),gl(device.gl),store(device.identity(),1,false,capacity)
     {
 #define SUN_PROC(name,type,entry) name=reinterpret_cast<type>(lookup(entry)); if (!name) throw std::runtime_error(entry)
         SUN_PROC(query,PFNGLGETQUERYIVPROC,"glGetQueryiv");
@@ -353,7 +354,7 @@ layout(location=0) in vec3 position;
 layout(location=0) uniform mat4 mvp;
 void main(){ gl_Position=mvp*vec4(position.xyz,1.0); }
 )",sun_shader::depthOnly,[](GLuint){});
-        project=d.program(sun_shader::project,sun_shader::depthOnly,[](GLuint){});
+        project=d.program(candidate,sun_shader::depthOnly,[](GLuint){});
         compare=d.program(sun_shader::screen,sun_shader::difference,[](GLuint){});
     }
     SunCheck(const SunCheck&)=delete;

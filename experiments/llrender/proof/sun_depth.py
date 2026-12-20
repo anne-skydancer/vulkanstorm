@@ -23,10 +23,11 @@ def generate(work):
                               ('screen','vert',[]),('difference','frag',[1,2])]:
         src=build(work,SOURCE,entry,slots,stage,fullscreen=entry=='screen')
         if entry=='project':
+            # The 7.2.5 directional reference has an unqualified output.
+            # Injecting invariant into only this half changes NVIDIA D24.
             check('precise vec3 local_' in src and 'precise vec4 clip_' in src and
-                  'gl_BaseInstance' in src and re.search(r'gl_Position = clip_\d+;',src),
-                  'sun position lost its precise chain')
-            src=src.replace('#version 460\n','#version 460\ninvariant gl_Position;\n')
+                  'gl_BaseInstance' in src and re.search(r'gl_Position = clip_\d+;',src)
+                  and 'invariant gl_Position' not in src,'sun position arithmetic changed')
         if entry=='difference':
             check(src.count('texelFetch(')==2 and 'discard;' in src,'sun comparison changed')
         src=src.strip()+'\n'
@@ -43,7 +44,7 @@ def generate(work):
                 ir=subprocess.check_output(['spirv-dis','final.spv'],cwd=work,text=True)
                 ops=re.findall(r'(%\S+) = Op(?:VectorTimesScalar|FAdd|MatrixTimesVector)\b',ir)
                 check(len(ops)==7 and all(f'OpDecorate {op} NoContraction' in ir for op in ops)
-                      and ' Invariant' in ir and 'BuiltIn BaseInstance' in ir and 'ArrayStride 128' in ir,
+                      and ' Invariant' not in ir and 'BuiltIn BaseInstance' in ir and 'ArrayStride 128' in ir,
                       'sun transform ABI or precision changed',target,ops)
         if stage=='frag':
             subprocess.run(['glslangValidator','-l','final.vert','final.frag'],cwd=work,check=True)
@@ -60,4 +61,4 @@ if __name__=='__main__':
     if parser.parse_args().generate:
         HEADER.write_bytes(result.encode())
     check(HEADER.read_text(encoding='utf-8')==result,'stale sun shaders')
-    print('PASS M5 solid sun, precise object step and invariant combined transform')
+    print('PASS M5 solid sun, both precise steps and reference output qualifier')

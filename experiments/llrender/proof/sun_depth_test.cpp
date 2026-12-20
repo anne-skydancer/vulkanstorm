@@ -247,6 +247,21 @@ void run(Context& gl,bool coherent)
     auto reused=draw(2*quarter,0);
     check(!reused.uploads && reused.hits==2,"unchanged positions reuploaded");
 
+    // Axis-aligned quads with power-of-two coefficients hid a large
+    // depth discrepancy at oblique sun angles on the viewer driver.
+    {
+        Batch oblique{++b.display,2,512,512,{quad(0)}};
+        auto& f=oblique.faces.front();
+        f.state.clip={.835f,-.322f,.1613f,0, .537f,.52f,-.22f,0, 0,.4123f,.1439f,0,
+                      0,-.4123f*3576.f,-.1439f*3576.f,1};
+        auto receipt=device.nextReceipt();
+        check(pass.submit(oblique),"oblique sun submit");
+        device.wait(receipt);
+        auto r=pass.collect();
+        check(r && r->samples>20000 && !r->changed,"oblique sun comparison");
+        host.verify();
+    }
+
     // Same silhouette, wrong depth on one half.
     b.faces[1].state.relative[14]+=.125f;
     draw(2*quarter,quarter);

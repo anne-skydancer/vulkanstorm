@@ -1,0 +1,90 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Real positions, synthetic rigid placements and light views, 512-square D24. No in-world result.",
+  "gpu": "NVIDIA GeForce RTX 5070 Ti/PCIe/SSE2",
+  "driver": "4.6.0 NVIDIA 621.47",
+  "control": "3d6a89975bd0f304ef3ee407a3067374e12e0418",
+  "sample_sha256": "6aad77ea3291cb4b5ecbdd351a785160bb7a09fc6488da39d6cae77769b62fdb",
+  "source_faces": 2000,
+  "split_faces": 22,
+  "draws_per_view": 2138,
+  "indices_per_view": 4822194,
+  "fixture_sha256": "f0adea1a4d4ed4638f31c67c371fec07374377995ddc7a3b7d51ec77a5df5994",
+  "shader_sha256": "2b01824b23e48a40e9674e6fdb3db29beb3dc5b6d95a28ac4156343dfe159001",
+  "original": [
+    {
+      "view": 0,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 14759363,
+      "different": 172,
+      "pixels": 4531737
+    },
+    {
+      "view": 1,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 15085766,
+      "different": 172,
+      "pixels": 6275456
+    },
+    {
+      "view": 2,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 16684308,
+      "different": 172,
+      "pixels": 8573310
+    },
+    {
+      "view": 3,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 15964975,
+      "different": 172,
+      "pixels": 8029034
+    }
+  ],
+  "candidate": [
+    {
+      "view": 0,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 14759363,
+      "different": 0,
+      "pixels": 0
+    },
+    {
+      "view": 1,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 15085766,
+      "different": 0,
+      "pixels": 0
+    },
+    {
+      "view": 2,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 16684308,
+      "different": 0,
+      "pixels": 0
+    },
+    {
+      "view": 3,
+      "batches": 172,
+      "covered": 172,
+      "faces": 2138,
+      "samples": 15964975,
+      "different": 0,
+      "pixels": 0
+    }
+  ]
+}

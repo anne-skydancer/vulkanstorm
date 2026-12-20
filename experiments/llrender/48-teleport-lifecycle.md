@@ -133,7 +133,7 @@ also includes name-cache work, checks for inactivity and statistics.
   tears down drawables and nulls the region pointer. [Reference cleanup](../../indra/newview/llviewerobjectlist.cpp#L1551)
   reports death before erasing lookup entries. A temporary strong reference
   protects [killObject](../../indra/newview/llviewerobjectlist.cpp#L1613).
-  [Record subscriptions](../../indra/newview/render_extract/record_session.h#L301)
+  [Record subscriptions](../../indra/newview/render_extract/record_session.h#L367)
   detach immediately. Journal admission has a separate 512-entry, 1.5 ms
   budget. Final object destruction depends on outstanding references.
 * [Volumes](../../indra/newview/llvovolume.cpp#L296) detach media, texture
@@ -195,7 +195,7 @@ recovery need separate clocks.
 2. Split map scan, marking, object traversal, compaction, final releases,
    partition destruction, poll stop, cache writing and later idle work.
    Measure [linear map erases](../../indra/newview/llviewerobjectlist.h#L324),
-   [pending-owner scans](../../indra/newview/llviewerobject.cpp#L8329),
+   [pending-owner scans](../../indra/newview/llviewerobject.cpp#L8339),
    [pin scans](../../indra/newview/llprojectorshadowpool.h#L1225), mesh lock
    contention and GL releases before selecting an optimization. Repeated
    vector erasure can scale quadratically. Its measured share is unknown.
@@ -208,7 +208,12 @@ recovery need separate clocks.
    Compare peak and tail frame times, queue drain, stale references and
    shadow coverage before accepting any change.
 
-## M5Sun dispatch timing · signed-in measurement pending
+## M5Sun dispatch timing
+
+The [signed-in session](evidence/m5-sun-world.json) captured six complete
+removals on 20 December. Dead-list compaction, including final releases,
+dominated all six. Two exceeded one second. See [the frame breakdown](49-sun-parity.md#frame-stalls)
+for the separate shadow intervals and the two slow removals.
 
 The [new recorder](../../indra/newview/render_extract/teardown.h) opens
 only inside `DisableSimulator` on an active M5 world frame. It keeps
@@ -225,8 +230,7 @@ work inside their respective scopes. Reporting occurs after frame timing
 ends. Calls outside a world frame and frames that lose the display owner
 before reporting have no rows. [Synthetic tests](proof/stall_test.cpp)
 cover nesting, exclusions and overflow. This instrumentation preserves
-dispatch order and object lifetimes. Signed-in attribution still requires
-a captured removal. The [log checker](proof/teardown.py) reads one closed
+dispatch order and object lifetimes. The [log checker](proof/teardown.py) reads one closed
 viewer log with `python -B experiments/llrender/proof/teardown.py <log>`.
 It verifies the timing arithmetic and reports the dominant measured step
 per frame. Omitted events leave the result partial. No observations leave

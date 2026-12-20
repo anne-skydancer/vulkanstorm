@@ -39,6 +39,12 @@ class Session
     using Token=std::uintptr_t;
     std::map<Token,std::map<Serial,Id>> dependents;
     std::map<Serial,Token> sources;
+    // Index published bases by logical asset and object lifetime. A face
+    // with an override still observes the shared base in its record.
+    std::map<Id,std::map<Serial,Id>> baseUsers;
+    std::map<Serial,std::vector<Id>> bases;
+    std::vector<Id> baseScratch;
+    Serial baseSubscribers{};
     Serial tangentEvents{}, assetEvents{}, generatedEvents{}, sharedEdits{};
     Serial faceMedia{}, parcelMedia{}, diffuseMedia{}, mediaFlags{};
     std::map<std::string,Serial> byField;
@@ -108,9 +114,43 @@ class Session
         {
             const auto start=Clock::now();
             row.appearance=appearance(object,row);
+            bindBases(key,row.appearance.get());
             materials.add(start,sizeof(Appearance)+row.appearance->looks.size()*sizeof(std::optional<Look>));
         }
         return row;
+    }
+
+    void bindBases(Key key,const Appearance* next)
+    {
+        // Admission can defer after a read. Track actual subscriptions
+        // separately so even an unpublished lifetime can detach on death.
+        baseScratch.clear();
+        if (next)
+            for (const auto& entry:next->looks)
+                if (entry && entry->base && entry->gltfID!=Id{}) baseScratch.push_back(entry->gltfID);
+        auto old=bases.find(key.life);
+        if (old!=bases.end())
+        {
+            if (old->second==baseScratch) return;
+            for (const auto& asset:old->second)
+            {
+                auto users=baseUsers.find(asset);
+                if (users==baseUsers.end()) continue;
+                baseSubscribers-=users->second.erase(key.life);
+                if (users->second.empty()) baseUsers.erase(users);
+            }
+            if (baseScratch.empty()) bases.erase(old);
+        }
+        if (baseScratch.empty()) return;
+        bases[key.life]=baseScratch;
+        for (const auto& asset:baseScratch)
+            baseSubscribers+=baseUsers[asset].emplace(key.life,key.id).second;
+    }
+
+    void unbind(Key key)
+    {
+        bindBases(key,nullptr);
+        bind(key,nullptr);
     }
 
     void bind(Key key,const LLVolume* mesh)
@@ -298,6 +338,32 @@ public:
         }
     }
 
+    void resolved(LLViewerObject& writer,U8 slot)
+    {
+        event(writer,Event::material);
+        const auto* face=writer.getTE(slot);
+        if (!face || !face->isGLTFRenderMaterialReady()) return;
+        const auto* base=face->getGLTFMaterial();
+        if (!base || face->getGLTFRenderMaterial()!=base) return; // private render copy
+        const auto users=baseUsers.find(look_detail::id(writer.getRenderMaterialID(slot)));
+        if (users==baseUsers.end()) return;
+        for (const auto& [life,id]:users->second)
+        {
+            const auto key=journal.current(id);
+            if (!key || key->life!=life) continue;
+            auto* object=resolve(id);
+            if (!object || object==&writer) continue;
+            // A queued reassignment or a local reload can change the
+            // actual base before its published membership is updated.
+            for (int i=0;i<object->getNumTEs();++i)
+                if (const auto* te=object->getTE(U8(i)); te && te->getGLTFMaterial()==base)
+                {
+                    journal.dirty(*key,Dirty::material);
+                    break;
+                }
+        }
+    }
+
     void event(LLViewerObject& object,Event event)
     {
         if (object.getPCode()!=LL_PCODE_VOLUME || failed) return;
@@ -310,7 +376,7 @@ public:
         {
             if (event==Event::death)
             {
-                bind(*key,nullptr);
+                unbind(*key);
                 journal.death(*key);
             }
             else if (journal.dirty(*key,reason(event)))
@@ -335,7 +401,7 @@ public:
                 {
                     return refresh(key,mask,*object);
                 }
-                bind(key,nullptr);
+                unbind(key);
                 fault(key.life,{"absent"});
                 return {};
             },[until] { return Clock::now()<until; },sameRow);
@@ -352,6 +418,7 @@ public:
     {
         failed=true;
         listen=nullptr;
+        bindingChanged=nullptr;
         llvolume_observer::notify=nullptr;
         fault(0,{"collector"});
     }
@@ -372,6 +439,7 @@ public:
             << " unseen=" << offscreen << " attached=" << attached << " hud=" << hud
             << " actors=" << actors << " rigged=" << skinned << " poses=" << poseCurrent
             << " meshes=" << dependents.size() << " subscribers=" << sources.size()
+            << " base_assets=" << baseUsers.size() << " base_subscribers=" << baseSubscribers
             << " tangents=" << tangentEvents << " assets=" << assetEvents
             << " generated=" << generatedEvents << " shared_edits=" << sharedEdits
             << " media_face=" << faceMedia << " media_parcel=" << parcelMedia
@@ -409,6 +477,10 @@ inline void start() noexcept
             try { session->event(object,event); }
             catch (...) { session->fail(); }
         };
+        bindingChanged=[](LLViewerObject& object,U8 slot) noexcept {
+            try { session->resolved(object,slot); }
+            catch (...) { session->fail(); }
+        };
         LL_INFOS("Window") << "M5 records opened current=1" << LL_ENDL;
     }
     catch (...) { LL_WARNS("Window") << "M5 records unavailable" << LL_ENDL; }
@@ -429,6 +501,7 @@ inline void stop() noexcept
 {
     llvolume_observer::notify=nullptr;
     listen=nullptr;
+    bindingChanged=nullptr;
     if (session) session->report("closed");
     session.reset();
 }

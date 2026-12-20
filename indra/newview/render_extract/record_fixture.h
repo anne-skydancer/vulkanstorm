@@ -104,6 +104,46 @@ inline void materialProbe(LLVOVolume& object)
         << " isolated=" << isolated << " cleared=" << cleared << " grown=" << grown << LL_ENDL;
 }
 
+// Only the writer resolves the shared base. The other volume observes
+// it twice, including through a face with its own private render copy.
+template<class Sweep>
+inline void bindingProbe(LLVOVolume& reader,LLVOVolume& writer,const Sweep& sweep)
+{
+    if (reader.getNumTEs()<3 || writer.getNumTEs()<2 || !LLViewerFetchedTexture::sWhiteImagep) return;
+    const auto id=LLUUID::generateNewID();
+    LLPointer<LLFetchedGLTFMaterial> base=new LLFetchedGLTFMaterial();
+    gGLTFMaterialList.addMaterial(id,base);
+    reader.setRenderMaterialID(1,id,false,false);
+    reader.setRenderMaterialID(2,id,false,false);
+    LLPointer<LLGLTFMaterial> overrides=new LLGLTFMaterial();
+    overrides->mMetallicFactor=0.25f;
+    reader.setTEGLTFMaterialOverride(1,overrides);
+    writer.setRenderMaterialID(1,id,false,false);
+    writer.setTEGLTFMaterialOverride(1,nullptr);
+    // Seed an existing binding with a null logical texture ID. The real
+    // publisher will clear it without making a network request.
+    base->mNormalTexture=LLViewerFetchedTexture::sWhiteImagep;
+    sweep();
+    session->report("bound");
+    const auto before=snapshot(reader);
+    writer.updateTEMaterialTextures(1);
+    const auto after=snapshot(reader);
+    const auto stale=difference(before,after);
+    const auto& old=before.appearance->looks[1];
+    const auto& now=after.appearance->looks[1];
+    const bool isolated=old && now && old->render && now->render &&
+        old->render->metallic==0.25f && now->render->metallic==0.25f &&
+        old->render->resolved==now->render->resolved && !base->mNormalTexture;
+    LL_INFOS("Window") << "M5 binding fixture stale=" << (stale.field ? stale.field : "none")
+        << " face=" << stale.face << " isolated=" << isolated << LL_ENDL;
+    sweep();
+    session->report("resolved");
+    for (int i=0;i<32;++i) writer.updateTEMaterialTextures(1);
+    sweep();
+    session->report("repeated");
+    gGLTFMaterialList.removeMaterial(id);
+}
+
 // Explicit signed-out harness. No simulator, GPU draw or saved scene.
 // Exercise the real list, volume, drawable and TE setters in process.
 template<class SunFixture>
@@ -272,6 +312,7 @@ inline bool signedOutProbe(SunFixture&& sun)
             << " sealed=" << sealed << " grouped=" << bool(group) << LL_ENDL;
         if (group) partition->remove(a->mDrawable.get(),group);
         materialProbe(*b);
+        bindingProbe(*a,*b,sweep);
     }
     if (a) gObjectList.killObject(a);
     if (b) gObjectList.killObject(b);

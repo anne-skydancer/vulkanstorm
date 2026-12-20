@@ -372,7 +372,8 @@ void close()
             << " skipped=" << c.skipped << " invalid=" << c.invalid << " late=" << c.late
             << " over=" << c.over << " failures=" << c.failures << " busy=" << d.busy
             << " compared=" << d.comparisons << " covered=" << d.lit << " mask=" << d.cascades
-            << " different=" << d.different << " pixels=" << d.changed << LL_ENDL;
+            << " different=" << d.different << " pixels=" << d.changed
+            << " xyz_checked=" << c.xyzChecked << " xyz_different=" << c.xyzDifferent << LL_ENDL;
         if (auto result=d.geometry.close()) d.record(*result);
         d.surface.close();
         d.measure.close();

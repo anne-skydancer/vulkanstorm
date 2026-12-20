@@ -5684,10 +5684,20 @@ void LLViewerObject::updateTEMaterialTextures(U8 te)
 
     if (mat != nullptr)
     {
-        mat->mBaseColorTexture = fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR]);
-        mat->mNormalTexture = fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_NORMAL]);
-        mat->mMetallicRoughnessTexture = fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS]);
-        mat->mEmissiveTexture= fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_EMISSIVE]);
+        bool changed = false;
+        const auto publish = [&changed](LLPointer<LLViewerFetchedTexture>& slot, LLViewerFetchedTexture* image)
+        {
+            changed |= slot.get() != image;
+            slot = image;
+        };
+        publish(mat->mBaseColorTexture, fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR]));
+        publish(mat->mNormalTexture, fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_NORMAL]));
+        publish(mat->mMetallicRoughnessTexture, fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS]));
+        publish(mat->mEmissiveTexture, fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_EMISSIVE]));
+        if (changed && render_extract::records::bindingChanged)
+        {
+            render_extract::records::bindingChanged(*this, te);
+        }
     }
 }
 

@@ -1,0 +1,66 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "Paired signed-out client resize on empty profiles. Panel maxima in candidate, control order.",
+  "settle_seconds": 6,
+  "binary_sha256": "bf28a7a53d76b4bdbc7635f62d5fa135c99703a18e33f539be52f5d2a55b2d55",
+  "sun_control_sha256": "27c330b9d0897ce1408288f54d4030cc9ebff849dc4153fad930a8281e8eaabd",
+  "frames": [
+    {
+      "size": [
+        1280,
+        800
+      ],
+      "pixels": 1024000,
+      "changed": 0,
+      "page_max": [
+        246,
+        246
+      ],
+      "page_changed": 0,
+      "caret_changed": 0,
+      "remaining_changed": 0,
+      "remaining_max": 0,
+      "over_one": 0,
+      "bounds": [],
+      "max_delta": 0
+    },
+    {
+      "size": [
+        1024,
+        768
+      ],
+      "pixels": 786432,
+      "changed": 0,
+      "page_max": [
+        246,
+        246
+      ],
+      "page_changed": 0,
+      "caret_changed": 0,
+      "remaining_changed": 0,
+      "remaining_max": 0,
+      "over_one": 0,
+      "bounds": [],
+      "max_delta": 0
+    },
+    {
+      "size": [
+        1280,
+        800
+      ],
+      "pixels": 1024000,
+      "changed": 0,
+      "page_max": [
+        246,
+        246
+      ],
+      "page_changed": 0,
+      "caret_changed": 0,
+      "remaining_changed": 0,
+      "remaining_max": 0,
+      "over_one": 0,
+      "bounds": [],
+      "max_delta": 0
+    }
+  ]
+}

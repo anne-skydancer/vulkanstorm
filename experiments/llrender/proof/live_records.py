@@ -109,7 +109,7 @@ def world(log,require_current=False,require_media=False):
     if b'M5 records mismatch' in log or not row['faults']==row['pressure']==row['rejected']==0:
         counts = ' '.join(f'{k}={row[k]}' for k in ('frames','sweeps','faults','pressure','rejected'))
         # Only known aggregate counters. Never echo object or face diagnostics.
-        for field in ('look.hasMedia','look.mediaFlags','look.glow'):
+        for field in ('look.hasMedia','look.mediaFlags','look.glow','look.base.resolved','look.render.resolved'):
             hits = re.findall(rb'M5 record field='+re.escape(field.encode())+rb' faults=(\d+)',log)
             if hits:
                 counts += f' {field}={int(hits[-1])}'
@@ -150,35 +150,38 @@ def check_sun_accounting(complete):
             b' absent_slots=1 unnamed_slots=1 disabled_slots=1 indexed_slots=1 normal_choice_slots=0'
             b' unknown_slots=0 required_base=1 required_normal=1 required_packed=0 required_emissive=0\n')
     draw=b'M5 sun depth display=1 cascade=0 faces=6 indices=36 samples=8 changed=0 hits=2 uploads=4\n'
-    closed=b'M5 sun closed compared=1 covered=1 mask=1 different=0 pixels=0 failures=0 invalid=0\n'
+    closed=(b'M5 sun closed compared=1 covered=1 mask=1 different=0 pixels=0 failures=0 invalid=0 '
+            b'xyz_checked=24 xyz_different=0\n')
     m.require(validate_sun(draw+closed,fixture=True)['samples']==8,'signed-out box rejected')
     draws=b''.join(draw.replace(b'cascade=0',f'cascade={i}'.encode()) for i in range(4))
     summary=closed.replace(b'compared=1 covered=1 mask=1',b'compared=4 covered=4 mask=15')
     log=complete.replace(b'\nGoodbye!',pose+b'\n'+inputs+draws+summary+b'Goodbye!')
-    m.require(validate_sun(log)['sun']['covered']==4,'four-cascade comparison rejected')
+    m.require(validate_sun(log,parity=True)['sun']['covered']==4,'four-cascade comparison rejected')
     for old,new in ((b'pose_cache=1',b'pose_cache=0'),(b' pose_chain=0',b''),(b'pose_no_skin=1',b'pose_no_skin=0'),
                     (b'lamp inputs closed',b'lamp inputs progress'),(b'rejected_points=1',b'rejected_points=0'),
                     (b'angle=1',b'angle=2'),(b'worlds=5',b'worlds=4'),(b'accepted=5',b'accepted=4'),
                     (b'missing=3',b'missing=2'),(b'indexed_slots=1',b'indexed_slots=0'),(b' unnamed_slots=1',b''),
                     (draw,b''),(b' samples=8',b''),(b'uploads=4',b'uploads=5'),(b'mask=15',b'mask=7'),
                     (summary,summary+summary),(b' invalid=0',b''),(b' affected=1',b' affected=0'),
+                    (b'xyz_checked=24',b'xyz_checked=0'),(b'xyz_different=0',b'xyz_different=1'),
+                    (b' xyz_different=0',b''),(b' xyz_checked=24 xyz_different=0',b''),
                     (b'failures=0',b'failures=1'),(b'changed=0',b'changed=1')):
         m.require(old in log,'unknown synthetic counter')
         try:
-            validate_sun(log.replace(old,new,1))
+            validate_sun(log.replace(old,new,1),parity=True)
         except RuntimeError:
             continue
         raise RuntimeError(f'accepted inconsistent comparison after changing {old!r}')
 
 
-def validate_sun(log,fixture=False):
+def validate_sun(log,fixture=False,parity=False):
     try:
-        return _validate_sun(log,fixture)
+        return _validate_sun(log,fixture,parity)
     except KeyError as exc:
         raise RuntimeError(f'incomplete M5Sun report, missing counter {exc.args[0]}') from None
 
 
-def _validate_sun(log,fixture):
+def _validate_sun(log,fixture,parity):
     def totals(name):
         hits=re.findall(rb'M5 '+name.encode()+rb' closed ([^\r\n]+)',log)
         m.require(len(hits)==1,'missing or duplicate '+name+' report')
@@ -197,6 +200,9 @@ def _validate_sun(log,fixture):
               and sum(r['changed']>0 for r in visits)==summary['different'],'inconsistent sun totals')
     m.require(summary['failures']==summary['invalid']==summary['pixels']==0,
               f'sun comparison failed {summary}')
+    if parity or 'xyz_checked' in summary or 'xyz_different' in summary:
+        m.require(summary['xyz_checked']>0 and summary['xyz_different']==0,
+                  f'baked vertex comparison failed {summary}')
     if fixture:
         m.require(len(visits)==1 and mask==1 and visits[0]['faces']==6 and visits[0]['indices']==36,
                   f'box comparison missing {visits}')
@@ -265,10 +271,12 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    sun=m.STAGE.parent.name=='M5Sun'
+    parity=m.STAGE.parent.name=='M5SunParity'
+    sun=m.STAGE.parent.name=='M5Sun' or parity
     media=m.STAGE.parent.name=='M5Media' or sun
     fresh=m.STAGE.parent.name=='M5Fresh' or media
-    m.require(closed['removed']==closed['deaths']==2 and closed['written']==(21 if media else 13 if fresh else 8) and
+    expected=25 if parity else 21 if media else 13 if fresh else 8
+    m.require(closed['removed']==closed['deaths']==2 and closed['written']==expected and
               all(closed[k]==0 for k in ('objects','live','pending','retired','pressure','rejected','meshes','subscribers')),
               'record fixture did not retire both objects')
     material = (b'M5 material fixture copied=1 provisional=1 stable=1 refreshed=1 '
@@ -325,10 +333,24 @@ def probe():
                 exercised[phase]=dict(events=seen,look_reads=look_reads,writes=writes)
                 last=now
             media_check=dict(stale='look.hasMedia face 4',order=keys,phases=exercised)
+            if parity:
+                bound,resolved,repeated=(counters(test,k) for k in ('bound','resolved','repeated'))
+                m.require(test.count(b'M5 binding fixture stale=look.base.resolved face=1 isolated=1')==1
+                          and closed['base_assets']==closed['base_subscribers']==0
+                          and all(r['faults']==r['base_assets']==1 and r['base_subscribers']==2
+                                  and not r['pending'] for r in (bound,resolved,repeated))
+                          and [r['written'] for r in (bound,resolved,repeated)]==[23,25,25]
+                          and delta(bound,resolved)==[0,2,0,0] and delta(resolved,repeated)==[0,0,0,0],
+                          'shared glTF texture binding changes were not isolated or retired')
+                media_check['bindings']=dict(stale='look.base.resolved face 1',subscribers=2,
+                                             resolved=delta(bound,resolved),repeated=delta(resolved,repeated))
     sun_check={}
     if sun:
         m.require(test.count(b'M5 pose fixture classified=1')==1,'pose counters failed')
-        sun_check=validate_sun(log,fixture=True)
+        sun_check=validate_sun(log,fixture=True,parity=parity)
+        if parity:
+            m.require(test.count(b'M5 merged sun full=1 trimmed=1 selected=5 skipped=0 invalid=0 detected=1')==1,
+                      'missing vertex comparison control')
     m.save(m.REPORTS/'probe.json',dict(binary_sha256=binary,edited=edited,negative=negative,freshness=freshness,
            sun=sun_check,pose_classified=sun,
            material_handoff=passed,media=media_check,
@@ -341,11 +363,12 @@ if __name__=='__main__':
     parser.add_argument('--current',action='store_true',help='Require M5Fresh coverage for a world log.')
     parser.add_argument('--media',action='store_true',help='Require M5Media current-frame and media coverage.')
     parser.add_argument('--sun',action='store_true',help='Require M5Sun depth comparisons and classified inputs.')
+    parser.add_argument('--parity',action='store_true',help='Require M5SunParity including baked vertex checks.')
     args = parser.parse_args()
     if args.world:
         try:
             log=args.world.read_bytes()
-            print(validate_sun(log) if args.sun else world(log,args.current,args.media))
+            print(validate_sun(log,parity=args.parity) if args.sun or args.parity else world(log,args.current,args.media))
         except RuntimeError as exc:
             raise SystemExit(str(exc)) from None
     else:

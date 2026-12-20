@@ -42,7 +42,7 @@ def inputs(cluster=False,records=False):
             'core/sun_batch.h','core/mesh_store.h','core/resources.h','core/light_work.h','gl46/raster.h',
             'gl46/sun_check.h','adapters/input_diagnostics.h','proof/sun_depth.py','proof/sun_depth_test.cpp',
             'proof/generated/sun_depth.inl','shaders/sun_depth.slang','proof/input_diagnostics_test.cpp',
-            'proof/mesh_store_test.cpp','proof/stall_test.cpp')]
+            'proof/mesh_store_test.cpp','proof/stall_test.cpp','proof/sun_replay.py','proof/sun_replay.cpp')]
         files += [m.REPO/'indra/newview'/name for name in
                   ('llworld.cpp','llviewerregion.cpp','render_extract/teardown.h','render_extract/m5_stall.h')]
         files += [m.REPO/'indra/newview/render_extract'/file for file in
@@ -190,6 +190,7 @@ def main():
     group.add_argument('--fresh',action='store_true',help='Use the isolated current-frame record build')
     group.add_argument('--media',action='store_true',help='Use the isolated face media build')
     group.add_argument('--sun',action='store_true',help='Use the isolated solid sun comparison')
+    group.add_argument('--parity',action='store_true',help='Use the isolated M5SunParity comparison')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -221,11 +222,16 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
-    if args.sun:
+    if args.sun or args.parity:
+        args.sun = True
         args.cluster = args.records = args.fresh = args.media = True
         stage,key = 'M5Sun','m5-sun'
         control = m.BUILD/'newview/M5Media/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-media-viewer.json'
+    if args.parity:
+        stage,key = 'M5SunParity','m5-sun-parity'
+        control = m.BUILD/'newview/M5Sun/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-sun-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -286,7 +292,9 @@ def main():
                     m.require(probe['media'],'missing face media proof')
                 if args.sun:
                     m.require(probe['sun'] and probe['pose_classified'],'missing solid sun or pose proof')
-                baseline = 'media' if args.sun else 'fresh' if args.media else 'material'
+                if args.parity:
+                    m.require(probe['media'].get('bindings'),'missing shared glTF binding proof')
+                baseline = 'sun' if args.parity else 'media' if args.sun else 'fresh' if args.media else 'material'
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():
                     prior = json.loads(previous.read_bytes())

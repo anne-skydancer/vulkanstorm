@@ -4,7 +4,6 @@
 namespace render::gl46::sun_shader
 {
 inline constexpr char project[] = R"GLSL(#version 460
-invariant gl_Position;
 layout(row_major) uniform;
 layout(row_major) buffer;
 struct Matrix_0

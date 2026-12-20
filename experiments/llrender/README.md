@@ -2,7 +2,7 @@
 
 # Vulkanstorm renderer redesign
 
-The [M5Sun candidate](47-solid-sun.md) compares solid sun caster geometry on the viewer device and reports avatar pose, lamp and alpha texture inputs. It also measures the [delayed region removal](48-teleport-lifecycle.md) seen on all four M5Media teleports. Run **`build-vc180-m1/newview/M5Sun/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly. Signed-in qualification is pending. M5Media remains the control.
+Run **`build-vc180-m1/newview/M5SunParity/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly for the [corrected sun comparison and shared material check](49-sun-parity.md). The [M5Sun comparison](47-solid-sun.md) failed in all four cascades. M5SunParity passed the offline replay and awaits a new signed-in run. The existing passes retain visible shadow ownership. See also the [measured removal stalls](48-teleport-lifecycle.md#m5sun-dispatch-timing).
 
 The [signed-in M5Media comparison](46-media-records.md#signed-in-m5media-result) passed with zero mismatches across 605 sweeps. The previous [M5Fresh visit](evidence/m5-fresh-world.json) found 76 stale media comparisons across 200 sweeps. M5Media retains the [current-frame and selective records](44-current-records.md), [production tangent repair](39-mesh-store.md#generated-tangent-repair) and [independent vertex uploads](45-vertex-upload.md). The existing renderer still draws the world. The comparison executable remains in **`build-vc180-m1/newview/M5Media/RelWithDebInfo/vulkanstorm-m5-lod.exe`**.
 

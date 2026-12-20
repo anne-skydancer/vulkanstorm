@@ -14,6 +14,9 @@ enum class Event
 };
 using Listener = void (*)(LLViewerObject&,Event) noexcept;
 inline thread_local Listener listen = nullptr;
+// Texture resolution can mutate the shared base without changing any TE.
+using BindingListener = void (*)(LLViewerObject&,unsigned char) noexcept;
+inline thread_local BindingListener bindingChanged = nullptr;
 inline void note(LLViewerObject* object, Event event) noexcept
 {
     if (listen && object) listen(*object,event);

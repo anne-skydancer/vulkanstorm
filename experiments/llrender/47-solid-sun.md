@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Mesh store](39-mesh-store.md) · [Current records](44-current-records.md) · [Viewer evidence](evidence/m5-sun-viewer.json) · [Teleport investigation](48-teleport-lifecycle.md)
 
-**Signed-in comparison pending.** M5Sun draws selected solid faces from the new local mesh store into a private depth target. A second target uses the viewer's baked vertices as a control. The existing passes retain every visible shadow, including Legacy, point lights and avatar self-shadowing. The four-read filter, 512 × 512 point maps and existing shader trees are unchanged. The extra draws and measurement work preclude a performance claim.
+**[The signed-in comparison failed](49-sun-parity.md).** M5Sun draws selected solid faces from the new local mesh store into a private depth target. A second target uses the viewer's baked vertices as a control. The existing passes retain every visible shadow, including Legacy, point lights and avatar self-shadowing. The four-read filter, 512 × 512 point maps and existing shader trees are unchanged. The extra draws and measurement work preclude a performance claim.
 
 The staged Tracy build runs directly from **`build-vc180-m1/newview/M5Sun/RelWithDebInfo/vulkanstorm-m5-lod.exe`**. The signed-in [M5Media control](46-media-records.md) remains in its own directory.
 
@@ -22,7 +22,7 @@ This first subset excludes active drawables, flexible objects, attachments, rigg
 
 The reference follows the unrigged solid pass in `Firestorm_Release_7.2.5.81788`, class 1 deferred `shadowV.glsl`. It applies a combined matrix to a baked position with W set to one. The two targets share the current cascade projection and receiver-independent raster state. This is a geometry comparison within the current viewer. The captured camera and shadow policies can differ from the oracle.
 
-The [new Slang vertex stage](shaders/sun_depth.slang) reproduces the face writer's pairwise affine additions before the combined shadow transform. [Generation checks](proof/sun_depth.py) guard the precise expression, invariant position, 128-byte placement stride and base instance in the compiled output. The [GL 4.6 pass](gl46/sun_check.h) renders a single indexed indirect batch from the position arena. The reference submits one direct indexed draw per face.
+The [new Slang vertex stage](shaders/sun_depth.slang) reproduces the face writer's pairwise affine additions before the combined shadow transform. M5Sun required an invariant output on the candidate alone. [M5SunParity](49-sun-parity.md) corrects that asymmetry. [Generation checks](proof/sun_depth.py) guard the precise expressions, output qualification, 128-byte placement stride and base instance. The [GL 4.6 pass](gl46/sun_check.h) renders a single indexed indirect batch from the position arena. The reference submits one direct indexed draw per face.
 
 Compare two native-size D24 images at identical integer coordinates. The reference query counts passing samples including overdraw. The difference query counts pixels with unequal stored depth, including coverage changes, without averaging or tolerance. A fence gates result collection and reuse. A pending sample can defer the next one. Shutdown drains the final sample.
 

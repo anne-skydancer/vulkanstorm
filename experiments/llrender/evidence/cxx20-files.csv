@@ -26,7 +26,7 @@ experiments/llrender/gl46/lamp_queue.h,std::popcount L193; std::span L12,no
 experiments/llrender/gl46/mixed_queue.h,std::popcount L554; std::span L107; verify receiver contains L500,no
 experiments/llrender/gl46/moving_depth.h,std::countr_zero L308; std::ranges L178; std::span L253,no
 experiments/llrender/gl46/raster.h,std::span L16,no
-experiments/llrender/gl46/sun_check.h,std::as_bytes L125; std::bit_cast L376; std::span L125,no
+experiments/llrender/gl46/sun_check.h,std::as_bytes L125; std::bit_cast L377; std::span L125,no
 experiments/llrender/proof/alpha_measure_test.cpp,defaulted equality L194,no
 experiments/llrender/proof/composite_work_test.cpp,std::to_array L149,no
 experiments/llrender/proof/deferred.cpp,std::as_bytes L169; std::span L167,no

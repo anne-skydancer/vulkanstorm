@@ -1,0 +1,1044 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "M5Sun signed-in observer, Windows OpenGL 4.6. D24 mismatches in private maps. Reference samples count overdraw. Counts are visits, not distinct objects.",
+  "date": "2026-12-20",
+  "opened": "12:52:55",
+  "goodbye": "13:49:54",
+  "binary_sha256": "27c330b9d0897ce1408288f54d4030cc9ebff849dc4153fad930a8281e8eaabd",
+  "closed": true,
+  "cutover_admitted": false,
+  "device": {
+    "utc": "13:49:51",
+    "frames": 195769,
+    "surfaces": 1,
+    "retired": 20,
+    "waits": 1,
+    "peak_bytes": 91683680,
+    "worlds": 155310,
+    "missing": 15,
+    "alpha": 155310,
+    "indexed": 39379,
+    "covered": 896,
+    "mdi": 896,
+    "retained": 30530,
+    "shared": 1,
+    "mesh_bytes": 144255140,
+    "compacted": 65,
+    "measured": 155332
+  },
+  "sun": {
+    "utc": "13:49:51",
+    "tries": 10751,
+    "empty": 9014,
+    "hinted": 26850,
+    "skipped": 316,
+    "invalid": 0,
+    "late": 6,
+    "over": 33121,
+    "failures": 0,
+    "busy": 189,
+    "compared": 1542,
+    "covered": 1369,
+    "mask": 15,
+    "different": 1239,
+    "pixels": 101149236
+  },
+  "totals": {
+    "visits": 1542,
+    "covered": 1369,
+    "diff": 1239,
+    "uncovered_diff": 0,
+    "samples": 381766506,
+    "changed": 101149236,
+    "faces": 31166,
+    "indices": 37312848,
+    "hits": 10355,
+    "uploads": 20811
+  },
+  "by_cascade": [
+    {
+      "cascade": 0,
+      "visits": 583,
+      "covered": 434,
+      "diff": 410,
+      "uncovered_diff": 0,
+      "samples": 319072495,
+      "changed": 90733419,
+      "faces": 9244,
+      "indices": 12452505,
+      "hits": 2722,
+      "uploads": 6522
+    },
+    {
+      "cascade": 1,
+      "visits": 639,
+      "covered": 629,
+      "diff": 605,
+      "uncovered_diff": 0,
+      "samples": 56682598,
+      "changed": 10241482,
+      "faces": 12348,
+      "indices": 16821294,
+      "hits": 4076,
+      "uploads": 8272
+    },
+    {
+      "cascade": 2,
+      "visits": 174,
+      "covered": 169,
+      "diff": 131,
+      "uncovered_diff": 0,
+      "samples": 4493457,
+      "changed": 110901,
+      "faces": 4713,
+      "indices": 4569549,
+      "hits": 1738,
+      "uploads": 2975
+    },
+    {
+      "cascade": 3,
+      "visits": 146,
+      "covered": 137,
+      "diff": 93,
+      "uncovered_diff": 0,
+      "samples": 1517956,
+      "changed": 63434,
+      "faces": 4861,
+      "indices": 3469500,
+      "hits": 1819,
+      "uploads": 3042
+    }
+  ],
+  "all_hits": {
+    "visits": 73,
+    "covered": 48,
+    "diff": 43,
+    "uncovered_diff": 0,
+    "samples": 21814957,
+    "changed": 4086834,
+    "faces": 987,
+    "indices": 945999,
+    "hits": 987,
+    "uploads": 0
+  },
+  "all_uploads": {
+    "visits": 624,
+    "covered": 525,
+    "diff": 442,
+    "uncovered_diff": 0,
+    "samples": 111863951,
+    "changed": 32128973,
+    "faces": 6598,
+    "indices": 14048013,
+    "hits": 0,
+    "uploads": 6598
+  },
+  "single_face": {
+    "visits": 48,
+    "covered": 42,
+    "diff": 26,
+    "uncovered_diff": 0,
+    "samples": 488154,
+    "changed": 193177,
+    "faces": 48,
+    "indices": 370536,
+    "hits": 1,
+    "uploads": 47
+  },
+  "records": {
+    "utc": "13:49:51",
+    "frames": 155325,
+    "objects": 11618,
+    "live": 11618,
+    "births": 110608,
+    "deaths": 110608,
+    "bootstrap": 0,
+    "events": 219125586,
+    "coalesced": 164097832,
+    "written": 16759386,
+    "removed": 98891,
+    "unchanged": 38157975,
+    "retired": 0,
+    "pending": 11618,
+    "peak": 50637,
+    "age": 0,
+    "max_age": 110,
+    "deadlines": 4073,
+    "pressure": 0,
+    "rejected": 0,
+    "visited": 19748874,
+    "sweeps": 1691,
+    "matched": 18990312,
+    "deferred": 168944,
+    "inverse": 7382909,
+    "faces": 49442115,
+    "surfaces": 49442115,
+    "loading": 1565,
+    "animated": 552585,
+    "bounded": 18990312,
+    "unseen": 18439092,
+    "attached": 2574762,
+    "hud": 23388,
+    "actors": 2611293,
+    "rigged": 2201320,
+    "poses": 1122485,
+    "meshes": 0,
+    "subscribers": 0,
+    "tangents": 8639,
+    "assets": 14706,
+    "generated": 227480,
+    "shared_edits": 748178,
+    "media_face": 50,
+    "media_parcel": 0,
+    "media_diffuse": 0,
+    "media_flags": 0,
+    "place_reads": 15601845,
+    "place_bytes": 3682035420,
+    "place_ns": 2576696300,
+    "mesh_reads": 798253,
+    "mesh_bytes": 151970060,
+    "mesh_ns": 268079900,
+    "look_reads": 42591681,
+    "look_bytes": 123179714640,
+    "look_ns": 28225742700,
+    "skin_reads": 802556,
+    "skin_bytes": 77045376,
+    "skin_ns": 50994200,
+    "pre_cull": 155325,
+    "units": 758244,
+    "members": 56381861,
+    "ready_units": 567212,
+    "actor_units": 7609,
+    "fallback_units": 183046,
+    "changed_units": 377,
+    "hot_pending": 3804448,
+    "hot_rigged": 43971571,
+    "hot_posed": 43970136,
+    "hot_unseen": 6360326,
+    "hot_unindexed": 642,
+    "hot_limits": 65,
+    "hot_ns": 148619787700,
+    "hot_max_phase_ns": 12688000,
+    "pose_cache": 0,
+    "pose_joints": 43970136,
+    "pose_no_actor": 0,
+    "pose_dead": 0,
+    "pose_unbuilt": 0,
+    "pose_no_skin": 0,
+    "pose_empty": 0,
+    "pose_bind": 0,
+    "pose_uninitialized": 658,
+    "pose_short": 0,
+    "pose_negative": 0,
+    "pose_missing": 0,
+    "pose_chain": 0,
+    "pose_invalid": 777,
+    "pose_reused": 1073415,
+    "pose_pending": 1078835,
+    "faults": 28
+  },
+  "field_faults": {
+    "look.base.resolved": 28
+  },
+  "lamps": {
+    "utc": "13:49:51",
+    "frames": 155310,
+    "affected": 11824,
+    "rejected": 66975,
+    "rejected_spots": 66975,
+    "rejected_points": 0,
+    "accepted": 16685499,
+    "object": 0,
+    "path": 0,
+    "input": 0,
+    "falloff": 0,
+    "colour": 0,
+    "parameters": 0,
+    "angle": 58967,
+    "scale": 0,
+    "apex": 0,
+    "axes": 0,
+    "scalars": 0,
+    "depth": 0,
+    "slope": 0,
+    "margin": 0,
+    "length": 8008,
+    "orthogonality": 0,
+    "other": 0
+  },
+  "textures": {
+    "utc": "13:49:51",
+    "frames": 155325,
+    "commands": 55239115,
+    "missing": 1488335,
+    "required": 134573,
+    "uncertain": 895811,
+    "unused": 457951,
+    "absent_slots": 0,
+    "unnamed_slots": 175406,
+    "disabled_slots": 464895,
+    "indexed_slots": 1175560,
+    "normal_choice_slots": 6064,
+    "unknown_slots": 0,
+    "required_base": 125125,
+    "required_normal": 10368,
+    "required_packed": 37196,
+    "required_emissive": 2717
+  },
+  "alpha": {
+    "accepted": 155325,
+    "rejected": 0
+  },
+  "removals": [
+    {
+      "id": 76427,
+      "display": 78153,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 195.8126,
+      "network_ms": 146.2087,
+      "recorded_handler_ms": 145.7986,
+      "dominant_step": "compact",
+      "dominant_ms": 65.461,
+      "utc": "13:02:17",
+      "dead": 6328,
+      "remaining": 0,
+      "cache_ms": 13.6376
+    },
+    {
+      "id": 100976,
+      "display": 102702,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 280.4074,
+      "network_ms": 193.4172,
+      "recorded_handler_ms": 191.599,
+      "dominant_step": "compact",
+      "dominant_ms": 69.0872,
+      "utc": "13:17:46",
+      "dead": 12668,
+      "remaining": 0,
+      "cache_ms": 5.0009
+    },
+    {
+      "id": 100977,
+      "display": 102703,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 327.6845,
+      "network_ms": 243.9974,
+      "recorded_handler_ms": 243.8001,
+      "dominant_step": "compact",
+      "dominant_ms": 116.777,
+      "utc": "13:17:46",
+      "dead": 13171,
+      "remaining": 0,
+      "cache_ms": 6.0882
+    },
+    {
+      "id": 100978,
+      "display": 102704,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 340.8016,
+      "network_ms": 237.241,
+      "recorded_handler_ms": 237.0715,
+      "dominant_step": "compact",
+      "dominant_ms": 191.4136,
+      "utc": "13:17:47",
+      "dead": 4227,
+      "remaining": 0,
+      "cache_ms": 2.0791
+    },
+    {
+      "id": 100979,
+      "display": 102705,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 1366.6,
+      "network_ms": 1279.0801,
+      "recorded_handler_ms": 1278.6559,
+      "dominant_step": "compact",
+      "dominant_ms": 1087.9591,
+      "utc": "13:17:48",
+      "dead": 17895,
+      "remaining": 0,
+      "cache_ms": 15.7917
+    },
+    {
+      "id": 121799,
+      "display": 123525,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 1401.3659,
+      "network_ms": 1338.4401,
+      "recorded_handler_ms": 1338.1758,
+      "dominant_step": "compact",
+      "dominant_ms": 1155.41,
+      "utc": "13:33:46",
+      "dead": 10001,
+      "remaining": 0,
+      "cache_ms": 42.7369
+    }
+  ],
+  "severe": [
+    {
+      "utc": "12:52:58",
+      "world": 0,
+      "frame": 1,
+      "wall_us": 2080269,
+      "thread_us": 31250,
+      "largest_phase": "idle",
+      "phase_us": 2051989,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 0,
+        "commit_free_kib": [
+          31344920,
+          30830300
+        ],
+        "commit_limit_kib": [
+          68702312,
+          68702312
+        ],
+        "phys_free_kib": [
+          40089560,
+          40132968
+        ],
+        "private_kib": [
+          4373260,
+          4927156
+        ],
+        "working_kib": [
+          758156,
+          757108
+        ],
+        "faults": [
+          298971,
+          305280
+        ]
+      }
+    },
+    {
+      "utc": "12:53:13",
+      "world": 0,
+      "frame": 38221,
+      "wall_us": 2237193,
+      "thread_us": 2234375,
+      "largest_phase": "idle",
+      "phase_us": 2228692,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 102420,
+        "commit_free_kib": [
+          27874700,
+          26934600
+        ],
+        "commit_limit_kib": [
+          68702312,
+          68702312
+        ],
+        "phys_free_kib": [
+          39299984,
+          38938456
+        ],
+        "private_kib": [
+          4315520,
+          4417424
+        ],
+        "working_kib": [
+          827960,
+          871696
+        ],
+        "faults": [
+          402744,
+          413790
+        ]
+      }
+    },
+    {
+      "utc": "12:53:15",
+      "world": 0,
+      "frame": 38462,
+      "wall_us": 1374958,
+      "thread_us": 1343750,
+      "largest_phase": "idle",
+      "phase_us": 1373740,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 436980,
+        "commit_free_kib": [
+          26934600,
+          26486092
+        ],
+        "commit_limit_kib": [
+          68702312,
+          68702312
+        ],
+        "phys_free_kib": [
+          38938456,
+          38634540
+        ],
+        "private_kib": [
+          4417424,
+          4773508
+        ],
+        "working_kib": [
+          871696,
+          1091388
+        ],
+        "faults": [
+          413790,
+          696211
+        ]
+      }
+    },
+    {
+      "utc": "12:53:17",
+      "world": 0,
+      "frame": 38464,
+      "wall_us": 1517933,
+      "thread_us": 1515625,
+      "largest_phase": "idle",
+      "phase_us": 1516015,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 297157,
+        "commit_free_kib": [
+          26486092,
+          25037164
+        ],
+        "commit_limit_kib": [
+          68702312,
+          68702312
+        ],
+        "phys_free_kib": [
+          38634540,
+          37451476
+        ],
+        "private_kib": [
+          4773508,
+          6114116
+        ],
+        "working_kib": [
+          1091388,
+          2269552
+        ],
+        "faults": [
+          696211,
+          1041989
+        ]
+      }
+    },
+    {
+      "utc": "12:53:19",
+      "world": 0,
+      "frame": 38474,
+      "wall_us": 1414240,
+      "thread_us": 1406250,
+      "largest_phase": "objects",
+      "phase_us": 1366079,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 223193,
+        "commit_free_kib": [
+          24818752,
+          24495488
+        ],
+        "commit_limit_kib": [
+          68702312,
+          68702312
+        ],
+        "phys_free_kib": [
+          37371604,
+          37067460
+        ],
+        "private_kib": [
+          6187288,
+          6551208
+        ],
+        "working_kib": [
+          2311608,
+          2624060
+        ],
+        "faults": [
+          1053606,
+          1152047
+        ]
+      }
+    },
+    {
+      "utc": "13:17:19",
+      "world": 1,
+      "frame": 100874,
+      "wall_us": 1290658,
+      "thread_us": 93750,
+      "largest_phase": "shadows",
+      "phase_us": 1192259,
+      "lights": 354,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 248632,
+        "commit_free_kib": [
+          393056,
+          1316204
+        ],
+        "commit_limit_kib": [
+          76111180,
+          77168148
+        ],
+        "phys_free_kib": [
+          18575144,
+          18499360
+        ],
+        "private_kib": [
+          38253244,
+          38417740
+        ],
+        "working_kib": [
+          21660384,
+          21775808
+        ],
+        "faults": [
+          45672685,
+          45718136
+        ]
+      }
+    },
+    {
+      "utc": "13:17:22",
+      "world": 1,
+      "frame": 100876,
+      "wall_us": 2975314,
+      "thread_us": 125000,
+      "largest_phase": "shadows",
+      "phase_us": 2822223,
+      "lights": 390,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 155233,
+        "commit_free_kib": [
+          1316204,
+          1398868
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          18499360,
+          18503912
+        ],
+        "private_kib": [
+          38417740,
+          38420996
+        ],
+        "working_kib": [
+          21775808,
+          21858972
+        ],
+        "faults": [
+          45718136,
+          45740445
+        ]
+      }
+    },
+    {
+      "utc": "13:17:23",
+      "world": 1,
+      "frame": 100877,
+      "wall_us": 1658813,
+      "thread_us": 140625,
+      "largest_phase": "shadows",
+      "phase_us": 1488293,
+      "lights": 396,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 124,
+        "commit_free_kib": [
+          1398868,
+          1350716
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          18503912,
+          18624696
+        ],
+        "private_kib": [
+          38420996,
+          38475304
+        ],
+        "working_kib": [
+          21858972,
+          21921184
+        ],
+        "faults": [
+          45740445,
+          45757040
+        ]
+      }
+    },
+    {
+      "utc": "13:17:26",
+      "world": 1,
+      "frame": 100882,
+      "wall_us": 1501417,
+      "thread_us": 125000,
+      "largest_phase": "shadows",
+      "phase_us": 1384771,
+      "lights": 397,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 0,
+        "commit_free_kib": [
+          1179144,
+          1166720
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          18451856,
+          18442868
+        ],
+        "private_kib": [
+          38655944,
+          38673132
+        ],
+        "working_kib": [
+          22106220,
+          22131968
+        ],
+        "faults": [
+          45807149,
+          45819806
+        ]
+      }
+    },
+    {
+      "utc": "13:17:27",
+      "world": 1,
+      "frame": 100883,
+      "wall_us": 1189560,
+      "thread_us": 109375,
+      "largest_phase": "shadows",
+      "phase_us": 1067445,
+      "lights": 400,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 243,
+        "commit_free_kib": [
+          1166720,
+          1184632
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          18442868,
+          18386628
+        ],
+        "private_kib": [
+          38673132,
+          38660464
+        ],
+        "working_kib": [
+          22131968,
+          22196936
+        ],
+        "faults": [
+          45819806,
+          45838568
+        ]
+      }
+    },
+    {
+      "utc": "13:17:36",
+      "world": 1,
+      "frame": 100962,
+      "wall_us": 1784857,
+      "thread_us": 78125,
+      "largest_phase": "shadows",
+      "phase_us": 1646756,
+      "lights": 450,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 426570,
+        "commit_free_kib": [
+          1835784,
+          1786748
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          18517444,
+          18467456
+        ],
+        "private_kib": [
+          38042620,
+          38111624
+        ],
+        "working_kib": [
+          22051976,
+          22144900
+        ],
+        "faults": [
+          46668508,
+          46739037
+        ]
+      }
+    },
+    {
+      "utc": "13:17:46",
+      "world": 1,
+      "frame": 100974,
+      "wall_us": 6512883,
+      "thread_us": 78125,
+      "largest_phase": "shadows",
+      "phase_us": 6444592,
+      "lights": 420,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 95500,
+        "commit_free_kib": [
+          1648088,
+          1918140
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          18346144,
+          18365352
+        ],
+        "private_kib": [
+          38231564,
+          37960636
+        ],
+        "working_kib": [
+          22226780,
+          22258904
+        ],
+        "faults": [
+          46950972,
+          47037572
+        ]
+      }
+    },
+    {
+      "utc": "13:17:48",
+      "world": 1,
+      "frame": 100979,
+      "wall_us": 1366600,
+      "thread_us": 1343750,
+      "largest_phase": "network",
+      "phase_us": 1279080,
+      "lights": 418,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 219,
+        "commit_free_kib": [
+          2886608,
+          3522876
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          19217288,
+          19960456
+        ],
+        "private_kib": [
+          37002720,
+          36345612
+        ],
+        "working_kib": [
+          21372680,
+          20618620
+        ],
+        "faults": [
+          47081041,
+          47106007
+        ]
+      }
+    },
+    {
+      "utc": "13:17:53",
+      "world": 1,
+      "frame": 101008,
+      "wall_us": 1656113,
+      "thread_us": 1531250,
+      "largest_phase": "priorityBuild",
+      "phase_us": 1523351,
+      "lights": 418,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 122657,
+        "commit_free_kib": [
+          3736860,
+          5433884
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          19956592,
+          21627568
+        ],
+        "private_kib": [
+          36012556,
+          34324408
+        ],
+        "working_kib": [
+          20571088,
+          18909392
+        ],
+        "faults": [
+          47447413,
+          47474479
+        ]
+      }
+    },
+    {
+      "utc": "13:17:56",
+      "world": 1,
+      "frame": 101013,
+      "wall_us": 2095572,
+      "thread_us": 1921875,
+      "largest_phase": "priorityBuild",
+      "phase_us": 1994504,
+      "lights": 418,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 393495,
+        "commit_free_kib": [
+          5433884,
+          6653420
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          21627568,
+          23158636
+        ],
+        "private_kib": [
+          34324408,
+          33150432
+        ],
+        "working_kib": [
+          18909392,
+          17422640
+        ],
+        "faults": [
+          47474479,
+          47593390
+        ]
+      }
+    },
+    {
+      "utc": "13:33:46",
+      "world": 1,
+      "frame": 121799,
+      "wall_us": 1401365,
+      "thread_us": 1390625,
+      "largest_phase": "network",
+      "phase_us": 1338440,
+      "lights": 43,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 326490,
+        "commit_free_kib": [
+          11575696,
+          12836904
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          29703620,
+          30904036
+        ],
+        "private_kib": [
+          28224000,
+          26982820
+        ],
+        "working_kib": [
+          13908748,
+          12719068
+        ],
+        "faults": [
+          66080959,
+          66113582
+        ]
+      }
+    },
+    {
+      "utc": "13:33:51",
+      "world": 1,
+      "frame": 122013,
+      "wall_us": 1095425,
+      "thread_us": 1078125,
+      "largest_phase": "ui",
+      "phase_us": 1076139,
+      "lights": 24,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 355984,
+        "commit_free_kib": [
+          12733000,
+          14730236
+        ],
+        "commit_limit_kib": [
+          77168148,
+          77168148
+        ],
+        "phys_free_kib": [
+          30906492,
+          32751972
+        ],
+        "private_kib": [
+          27082180,
+          25018592
+        ],
+        "working_kib": [
+          12720176,
+          10833252
+        ],
+        "faults": [
+          66288914,
+          66305086
+        ]
+      }
+    }
+  ]
+}

@@ -19,6 +19,7 @@ struct SunCapture
     std::vector<records::Id> owners;
     std::vector<records::Id> hints;
     Serial tries{}, empty{}, skipped{}, invalid{}, late{}, over{}, failures{};
+    Serial xyzChecked{}, xyzDifferent{};
     Serial window{}, hinted{};
     unsigned attempts{}, submitted{};
     Serial vertices{}, indices{};
@@ -78,10 +79,17 @@ struct SunCapture
             if (local>=unsigned(src.mNumVertices) || local!=src.mIndices[i]) return false;
             face.reference.push_back(U16(local));
         }
+        // Separate stale source geometry from final projection arithmetic.
+        // Keep both streams intact even when the CPU writer disagrees.
+        LLMatrix4a transform(relative.data());
+        Serial different=0;
         for (int i=0;i<src.mNumVertices;++i)
         {
             std::copy_n(src.mPositions[i].getF32ptr(),3,&face.positions[4*i]);
             std::memcpy(&face.baked[4*i],baked+16*i,12);
+            LLVector4a p;
+            transform.affineTransform(src.mPositions[i],p);
+            different+=!std::equal(p.getF32ptr(),p.getF32ptr()+3,&face.baked[4*i]);
         }
         const auto finite=[](const auto& a) {
             return std::all_of(a.begin(),a.end(),[](float v){return meshFinite(v);});
@@ -93,6 +101,8 @@ struct SunCapture
                 std::memcmp(existing.positions.data(),face.positions.data(),face.positions.size()*sizeof(float))))
                 return false;
         vertices+=src.mNumVertices;
+        xyzChecked+=src.mNumVertices;
+        xyzDifferent+=different;
         indices+=src.mNumIndices;
         batch.faces.push_back(std::move(face));
         return true;
@@ -334,7 +344,7 @@ struct SunCapture
         take();
         probe.seal(id,&inputs);
         const bool full=missed && probe.hinted==1 && probe.sealed && probe.batch.faces.size()==6 &&
-            probe.indices==ni;
+            probe.indices==ni && probe.xyzChecked>0 && !probe.xyzDifferent;
         draw->mCount-=faces.back()->getIndicesCount();
         take();
         probe.seal(id+1,&inputs);
@@ -347,10 +357,20 @@ struct SunCapture
             face->setIndicesIndex(0);
             face->setSize(0,0);
         }
+        if (!full || !trimmed || probe.batch.faces.empty()) return false;
+        // A one-vertex discrepancy must survive the independent captures.
+        auto& control=probe.batch.faces.front();
+        if (control.key.face>=6) return false;
+        const auto& src=volume->getVolumeFace(int(control.key.face));
+        control.baked[0]+=.5f;
+        SunCapture altered;
+        const bool detected=altered.append(src,control.key,control.state.relative,control.state.clip,
+            reinterpret_cast<const U8*>(control.baked.data()),src.mIndices,0) &&
+            altered.xyzDifferent==1 && altered.batch.faces.front().baked==control.baked;
         LL_INFOS("Window") << "M5 merged sun full=" << full << " trimmed=" << trimmed
             << " selected=" << probe.batch.faces.size() << " skipped=" << probe.skipped
-            << " invalid=" << probe.invalid << LL_ENDL;
-        return full && trimmed && !probe.invalid && !probe.skipped;
+            << " invalid=" << probe.invalid << " detected=" << detected << LL_ENDL;
+        return full && trimmed && !probe.invalid && !probe.skipped && detected;
     }
 
     // The signed-out probe feeds real decoded faces and a separately
