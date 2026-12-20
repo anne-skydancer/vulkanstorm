@@ -66,6 +66,7 @@ public:
     std::string getNextStreamURI() { return mNextStreamURI; };
     void setNextStreamURI(const std::string &stream) { mNextStreamURI = stream; } ;
     void setWasPlaying(bool playing) { mWasPlaying = playing;} ;
+    void onTeleportCancelled() { onTeleportFailed(); }
 
 private:
 

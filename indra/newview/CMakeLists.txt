@@ -1874,7 +1874,7 @@ if (USE_BUGSPLAT)
 endif (USE_BUGSPLAT)
 
 # <FS:Ansariel> Flickr / Discord keys and fsversionvalues headers are generated in here
-include_directories( ${CMAKE_CURRENT_BINARY_DIR} )
+include_directories( ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR} )
 
 # <exodus>
 # Generate the flickr keys header.

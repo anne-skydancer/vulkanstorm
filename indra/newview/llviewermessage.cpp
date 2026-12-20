@@ -3880,7 +3880,8 @@ void send_agent_update(bool force_send, bool send_reliable)
         memory_limited_draw_distance = llmax(gAgentCamera.mDrawDistance / mem_factor, gAgentCamera.mDrawDistance / 2.f);
     }
 
-    if (tp_state == LLAgent::TELEPORT_ARRIVING || LLStartUp::getStartupState() < STATE_MISC)
+    if (LLTeleportController::instance().phase() == vkstorm::teleport::Phase::Arriving
+        || LLStartUp::getStartupState() < STATE_MISC)
     {
         // Inform interest list, prioritize closer area.
         // Reason: currently server doesn't distance sort attachments, by restricting range

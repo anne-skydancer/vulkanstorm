@@ -82,6 +82,7 @@ struct LLGroupData
 };
 
 class LLAgentListener;
+namespace vkstorm::teleport { class Controller; }
 
 //------------------------------------------------------------------------
 // LLAgent
@@ -92,6 +93,7 @@ class LLAgent : public LLOldEvents::LLObservable
 
 public:
     friend class LLAgentDropGroupViewerNode;
+    friend class vkstorm::teleport::Controller;
 
 /********************************************************************************
  **                                                                            **

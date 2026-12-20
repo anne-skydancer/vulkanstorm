@@ -17,7 +17,7 @@
 #include "llcachename.h"
 #include "llfirstuse.h"
 #include "llfloaterreg.h"
-#include "llhudeffectspiral.h"
+#include "llhudeffecttrail.h"
 #include "llhudmanager.h"
 #include "lllandmark.h"
 #include "lllandmarklist.h"
@@ -49,6 +49,7 @@
 #include "llviewerwindow.h"
 #include "llvoavatarself.h"
 #include "llvoiceclient.h"
+#include "llwindow.h"
 #include "llworld.h"
 #include "llworldmap.h"
 #include "pipeline.h"
@@ -58,6 +59,8 @@
 #include <algorithm>
 #include <cmath>
 #include <sstream>
+
+extern bool gShiftFrame;
 
 namespace vkstorm::teleport
 {
@@ -1565,7 +1568,7 @@ namespace vkstorm::teleport
         }
         else if (term.restore_audio_on_abort && LLViewerAudio::instanceExists())
         {
-            LLViewerAudio::getInstance()->onTeleportFailed();
+            LLViewerAudio::getInstance()->onTeleportCancelled();
         }
 
         LLPerfStats::tunables.autoTuneTimeout = true;

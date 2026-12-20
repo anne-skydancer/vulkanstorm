@@ -52,6 +52,7 @@
 #include "llviewerstats.h"
 #include "llvlcomposition.h"
 #include "llvoavatar.h"
+#include "llvoavatarself.h"
 #include "llvocache.h"
 #include "llvowater.h"
 #include "message.h"
@@ -853,7 +854,8 @@ void LLWorld::advanceRetiringRegion(
 
     if (entry.stage == vkstorm::teleport::RetireStage::CompactingDead)
     {
-        const F64 remaining = unbounded ? 0.0 : std::max(0.0004, max_time_seconds - timer.getElapsedTimeF64());
+        const F64 elapsed = static_cast<F64>(timer.getElapsedTimeF64());
+        const F64 remaining = unbounded ? 0.0 : std::max<F64>(0.0004, max_time_seconds - elapsed);
         gObjectList.cleanDeadObjectsWithBudget(unbounded ? 0.0 : remaining);
         LLDrawable::cleanupDeadDrawables();
 
