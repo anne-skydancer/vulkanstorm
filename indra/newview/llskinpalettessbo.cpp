@@ -8,6 +8,7 @@
 
 #include "llskinpalettessbo.h"
 #include "llglslshader.h"
+#include "render_extract/m5_stall.h"
 
 #include <cstring>
 
@@ -89,10 +90,13 @@ S32 LLSkinPaletteSSBO::upload(const LLVOAvatar::MatrixPaletteCache& mpc, U32 joi
         if (sFences[sCurSlice] != nullptr)
         {
             constexpr GLuint64 WAIT_NS = 1000000000ULL; // 1 second per poll
-            GLenum status = glClientWaitSync(sFences[sCurSlice], GL_SYNC_FLUSH_COMMANDS_BIT, WAIT_NS);
-            while (status == GL_TIMEOUT_EXPIRED)
             {
-                status = glClientWaitSync(sFences[sCurSlice], 0, WAIT_NS);
+                render_extract::m5::StallScope guard(render_extract::m5::Phase::paletteWait);
+                GLenum status = glClientWaitSync(sFences[sCurSlice], GL_SYNC_FLUSH_COMMANDS_BIT, WAIT_NS);
+                while (status == GL_TIMEOUT_EXPIRED)
+                {
+                    status = glClientWaitSync(sFences[sCurSlice], 0, WAIT_NS);
+                }
             }
             glDeleteSync(sFences[sCurSlice]);
             sFences[sCurSlice] = nullptr;

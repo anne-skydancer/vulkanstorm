@@ -1,0 +1,146 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "fps": 30,
+  "independent_example": {
+    "case": "White 5 m point lamp, main view, unit light scale. Arithmetic only, other gates held open.",
+    "min_radius": 2.5,
+    "shadow_energy": 0.02,
+    "light_energy": 0.001,
+    "steps": [
+      {
+        "intensity_byte": 21,
+        "squared_rgb": 0.020346,
+        "passes_light_energy": true,
+        "passes_shadow_gate": true
+      },
+      {
+        "intensity_byte": 20,
+        "squared_rgb": 0.0184544,
+        "passes_light_energy": true,
+        "passes_shadow_gate": false
+      },
+      {
+        "intensity_byte": 21,
+        "squared_rgb": 0.020346,
+        "passes_light_energy": true,
+        "passes_shadow_gate": true
+      }
+    ]
+  },
+  "stochastic": {
+    "sha256": "c2528b15bc967d0740946f6107ec9a67edf2da7fbdd0deb083e45dfb39155e6b",
+    "start_utc": "2026-12-20T00:07:07Z",
+    "log_end_exclusive_utc": "2026-12-20T00:07:23Z",
+    "frames": 471,
+    "size": [
+      1056,
+      938
+    ],
+    "x_half_open": [
+      352,
+      633
+    ],
+    "snow_y": 496,
+    "paving_y": 690,
+    "height": 84,
+    "snow_Y_min_median_max": [
+      57.06,
+      58.1,
+      141.34
+    ],
+    "snow_Y_frames_3_to_5": [
+      57.12,
+      133.14,
+      57.19
+    ],
+    "snow_Y_below_70": 314,
+    "absolute_delta_Y": {
+      "30": {
+        "transitions": 102,
+        "immediate_reversals": 16,
+        "paving_same_direction": 102
+      },
+      "40": {
+        "transitions": 92,
+        "immediate_reversals": 15,
+        "paving_same_direction": 92
+      },
+      "50": {
+        "transitions": 75,
+        "immediate_reversals": 11,
+        "paving_same_direction": 75
+      },
+      "60": {
+        "transitions": 57,
+        "immediate_reversals": 7,
+        "paving_same_direction": 57
+      }
+    },
+    "alpha_reports": 2,
+    "shadow_blocks": 10,
+    "coverage_blocks": 10,
+    "coverage": {
+      "requested": 576984,
+      "missing": 0,
+      "incomplete": 0,
+      "failed": 0,
+      "fallback": 0,
+      "stale": 0
+    }
+  },
+  "legacy": {
+    "sha256": "410ed552226553fd2de2348bd5b3f4853a37bb7ea868e113e7e8088b61664f4c",
+    "start_utc": "2026-12-20T00:09:05Z",
+    "log_end_exclusive_utc": "2026-12-20T00:09:26Z",
+    "frames": 617,
+    "size": [
+      828,
+      820
+    ],
+    "x_half_open": [
+      276,
+      496
+    ],
+    "snow_y": 346,
+    "paving_y": 515,
+    "height": 84,
+    "snow_Y_min_median_max": [
+      91.16,
+      143.99,
+      180.88
+    ],
+    "snow_Y_frames_3_to_5": [
+      136.9,
+      136.9,
+      144.52
+    ],
+    "snow_Y_below_70": 0,
+    "absolute_delta_Y": {
+      "30": {
+        "transitions": 55,
+        "immediate_reversals": 6,
+        "paving_same_direction": 55
+      },
+      "40": {
+        "transitions": 22,
+        "immediate_reversals": 2,
+        "paving_same_direction": 22
+      },
+      "50": {
+        "transitions": 8,
+        "immediate_reversals": 0,
+        "paving_same_direction": 8
+      },
+      "60": {
+        "transitions": 1,
+        "immediate_reversals": 0,
+        "paving_same_direction": 1
+      }
+    },
+    "alpha_reports": 7,
+    "shadow_blocks": 0,
+    "coverage_blocks": 0,
+    "coverage": null
+  },
+  "scope": "Decoded luma units. Different crops and animation times. No common frame, lamp identity or shader branch inferred."
+}

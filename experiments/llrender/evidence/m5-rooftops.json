@@ -1,0 +1,1130 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "start_utc": "2026-12-19T23:22:49Z",
+  "end_exclusive_utc": "2026-12-19T23:45:49Z",
+  "visit": {
+    "nominal_fps": {
+      "count": 137,
+      "mean": 24.844,
+      "range": [
+        0.1,
+        35.7
+      ]
+    },
+    "world": {
+      "rows": 230,
+      "draws": [
+        20,
+        3490
+      ],
+      "indices": [
+        3402,
+        59780877
+      ],
+      "rigged": [
+        0,
+        942
+      ],
+      "poses": [
+        0,
+        430
+      ],
+      "lights": [
+        0,
+        535
+      ],
+      "static_eligible": [
+        0,
+        2267
+      ],
+      "static_sources": [
+        0,
+        1943
+      ],
+      "static_switches": [
+        0,
+        1975
+      ],
+      "pending": 0,
+      "rejected_lamps": 260,
+      "rows_with_rejections": 49
+    },
+    "ordered_alpha": {
+      "rows": 115,
+      "samples": [
+        8,
+        8
+      ],
+      "triangles": [
+        672,
+        2238038
+      ],
+      "commands": [
+        11,
+        1175
+      ],
+      "runs": [
+        11,
+        1175
+      ],
+      "unverified": [
+        11,
+        1175
+      ],
+      "consistent": 115,
+      "missing": 2692
+    },
+    "raster": {
+      "completed": 212,
+      "busy": 17,
+      "ranges": 10077,
+      "retained": 8954,
+      "shared": 0,
+      "mesh_bytes": 18048224,
+      "repacks": 7,
+      "zero_upload": 164,
+      "covered": 212
+    },
+    "local_shadows": {
+      "updates": 34176,
+      "timed": 33570,
+      "fixed_calls_per_update": 10.413,
+      "repeats": 260263,
+      "pose_calls": 0,
+      "cpu_ms_per_update": 1.7655,
+      "gpu_ms_per_timed_update": 1.2471,
+      "stale": 0,
+      "failed": 0,
+      "fallback": 0,
+      "requested": 32763867,
+      "missing": 0,
+      "incomplete": 0
+    },
+    "proxy": {
+      "updates": 34176,
+      "pose_ms_per_update": 7.8501,
+      "draw_ms_per_update": 5.3785,
+      "lamp_visits_per_update": 78.2781,
+      "faces_per_update": 214.4541,
+      "builds": 8820,
+      "misses": 0
+    },
+    "memory": {
+      "slabs": [
+        46,
+        61
+      ],
+      "committedBytes": [
+        4224319488,
+        5076615168
+      ],
+      "nvAvailableKiB": [
+        664144,
+        3201324
+      ],
+      "eviction_count_delta": 3664,
+      "evicted_kib_delta": 49786708
+    }
+  },
+  "windows": {
+    "earlier_plateau": {
+      "endpoints_utc": [
+        "23:33:07",
+        "23:42:18"
+      ],
+      "nominal_fps": {
+        "count": 56,
+        "mean": 31.741,
+        "range": [
+          22.3,
+          33.2
+        ]
+      },
+      "world": {
+        "rows": 116,
+        "draws": [
+          344,
+          409
+        ],
+        "indices": [
+          5705346,
+          6871551
+        ],
+        "rigged": [
+          138,
+          177
+        ],
+        "poses": [
+          62,
+          77
+        ],
+        "lights": [
+          60,
+          68
+        ],
+        "static_eligible": [
+          144,
+          172
+        ],
+        "static_sources": [
+          105,
+          141
+        ],
+        "static_switches": [
+          107,
+          144
+        ],
+        "pending": 0,
+        "rejected_lamps": 0,
+        "rows_with_rejections": 0
+      },
+      "ordered_alpha": {
+        "rows": 58,
+        "samples": [
+          8,
+          8
+        ],
+        "triangles": [
+          326262,
+          409838
+        ],
+        "commands": [
+          252,
+          280
+        ],
+        "runs": [
+          252,
+          280
+        ],
+        "unverified": [
+          252,
+          280
+        ],
+        "consistent": 58,
+        "missing": 812
+      },
+      "raster": {
+        "completed": 105,
+        "busy": 11,
+        "ranges": 4521,
+        "retained": 4503,
+        "shared": 0,
+        "mesh_bytes": 139304,
+        "repacks": 0,
+        "zero_upload": 102,
+        "covered": 105
+      },
+      "local_shadows": {
+        "updates": 17600,
+        "timed": 17267,
+        "fixed_calls_per_update": 7.6711,
+        "repeats": 88020,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 1.2163,
+        "gpu_ms_per_timed_update": 0.512,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 16996312,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 17600,
+        "pose_ms_per_update": 7.3605,
+        "draw_ms_per_update": 3.7212,
+        "lamp_visits_per_update": 55.4347,
+        "faces_per_update": 157.586,
+        "builds": 771,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1159300,
+          1748736
+        ],
+        "eviction_count_delta": 75,
+        "evicted_kib_delta": 1209856
+      }
+    },
+    "before_geometry_increase": {
+      "endpoints_utc": [
+        "23:42:18",
+        "23:42:48"
+      ],
+      "nominal_fps": {
+        "count": 3,
+        "mean": 27.833,
+        "range": [
+          22.0,
+          31.0
+        ],
+        "reports": [
+          30.5,
+          22.0,
+          31.0
+        ]
+      },
+      "world": {
+        "rows": 6,
+        "draws": [
+          353,
+          368
+        ],
+        "indices": [
+          5908116,
+          5996349
+        ],
+        "rigged": [
+          138,
+          138
+        ],
+        "poses": [
+          62,
+          62
+        ],
+        "lights": [
+          55,
+          64
+        ],
+        "static_eligible": [
+          153,
+          167
+        ],
+        "static_sources": [
+          125,
+          137
+        ],
+        "static_switches": [
+          127,
+          140
+        ],
+        "pending": 0,
+        "rejected_lamps": 0,
+        "rows_with_rejections": 0
+      },
+      "ordered_alpha": {
+        "rows": 3,
+        "samples": [
+          8,
+          8
+        ],
+        "triangles": [
+          334884,
+          334888
+        ],
+        "commands": [
+          252,
+          254
+        ],
+        "runs": [
+          252,
+          254
+        ],
+        "unverified": [
+          252,
+          254
+        ],
+        "consistent": 3,
+        "missing": 42
+      },
+      "raster": {
+        "completed": 5,
+        "busy": 1,
+        "ranges": 217,
+        "retained": 212,
+        "shared": 0,
+        "mesh_bytes": 62800,
+        "repacks": 0,
+        "zero_upload": 4,
+        "covered": 5
+      },
+      "local_shadows": {
+        "updates": 832,
+        "timed": 819,
+        "fixed_calls_per_update": 7.8113,
+        "repeats": 4167,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 1.4906,
+        "gpu_ms_per_timed_update": 0.5827,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 810965,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 832,
+        "pose_ms_per_update": 8.7929,
+        "draw_ms_per_update": 5.022,
+        "lamp_visits_per_update": 55.8125,
+        "faces_per_update": 156.4808,
+        "builds": 405,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1468052,
+          1852692
+        ],
+        "eviction_count_delta": 0,
+        "evicted_kib_delta": 0
+      }
+    },
+    "high_geometry": {
+      "endpoints_utc": [
+        "23:42:48",
+        "23:43:09"
+      ],
+      "nominal_fps": {
+        "count": 2,
+        "mean": 12.55,
+        "range": [
+          12.4,
+          12.7
+        ],
+        "reports": [
+          12.4,
+          12.7
+        ]
+      },
+      "world": {
+        "rows": 2,
+        "draws": [
+          2321,
+          2333
+        ],
+        "indices": [
+          38801142,
+          39625809
+        ],
+        "rigged": [
+          667,
+          670
+        ],
+        "poses": [
+          254,
+          254
+        ],
+        "lights": [
+          166,
+          167
+        ],
+        "static_eligible": [
+          1329,
+          1336
+        ],
+        "static_sources": [
+          1233,
+          1238
+        ],
+        "static_switches": [
+          1248,
+          1253
+        ],
+        "pending": 0,
+        "rejected_lamps": 0,
+        "rows_with_rejections": 0
+      },
+      "ordered_alpha": {
+        "rows": 1,
+        "samples": [
+          8,
+          8
+        ],
+        "triangles": [
+          2238038,
+          2238038
+        ],
+        "commands": [
+          1079,
+          1079
+        ],
+        "runs": [
+          1078,
+          1078
+        ],
+        "unverified": [
+          1079,
+          1079
+        ],
+        "consistent": 1,
+        "missing": 83
+      },
+      "raster": {
+        "completed": 2,
+        "busy": 0,
+        "ranges": 78,
+        "retained": 39,
+        "shared": 0,
+        "mesh_bytes": 749248,
+        "repacks": 1,
+        "zero_upload": 1,
+        "covered": 2
+      },
+      "local_shadows": {
+        "updates": 256,
+        "timed": 252,
+        "fixed_calls_per_update": 17.8555,
+        "repeats": 3880,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 5.0329,
+        "gpu_ms_per_timed_update": 6.2446,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 257942,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 256,
+        "pose_ms_per_update": 10.9584,
+        "draw_ms_per_update": 11.8785,
+        "lamp_visits_per_update": 100.0977,
+        "faces_per_update": 267.1172,
+        "builds": 726,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1233108,
+          1473172
+        ],
+        "eviction_count_delta": 41,
+        "evicted_kib_delta": 695872
+      }
+    },
+    "between_episodes": {
+      "endpoints_utc": [
+        "23:43:09",
+        "23:43:39"
+      ],
+      "nominal_fps": {
+        "count": 3,
+        "mean": 30.133,
+        "range": [
+          22.1,
+          35.7
+        ],
+        "reports": [
+          22.1,
+          35.7,
+          32.6
+        ]
+      },
+      "world": {
+        "rows": 6,
+        "draws": [
+          361,
+          724
+        ],
+        "indices": [
+          6385962,
+          14637243
+        ],
+        "rigged": [
+          51,
+          51
+        ],
+        "poses": [
+          24,
+          24
+        ],
+        "lights": [
+          37,
+          51
+        ],
+        "static_eligible": [
+          247,
+          560
+        ],
+        "static_sources": [
+          229,
+          495
+        ],
+        "static_switches": [
+          232,
+          500
+        ],
+        "pending": 0,
+        "rejected_lamps": 2,
+        "rows_with_rejections": 1
+      },
+      "ordered_alpha": {
+        "rows": 3,
+        "samples": [
+          8,
+          8
+        ],
+        "triangles": [
+          220833,
+          432142
+        ],
+        "commands": [
+          203,
+          307
+        ],
+        "runs": [
+          203,
+          307
+        ],
+        "unverified": [
+          203,
+          307
+        ],
+        "consistent": 3,
+        "missing": 42
+      },
+      "raster": {
+        "completed": 6,
+        "busy": 0,
+        "ranges": 384,
+        "retained": 288,
+        "shared": 0,
+        "mesh_bytes": 1481736,
+        "repacks": 0,
+        "zero_upload": 2,
+        "covered": 6
+      },
+      "local_shadows": {
+        "updates": 896,
+        "timed": 882,
+        "fixed_calls_per_update": 32.7991,
+        "repeats": 26880,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 5.9955,
+        "gpu_ms_per_timed_update": 6.6309,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 879403,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 896,
+        "pose_ms_per_update": 8.5092,
+        "draw_ms_per_update": 2.4142,
+        "lamp_visits_per_update": 36.7478,
+        "faces_per_update": 94.1473,
+        "builds": 107,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1243540,
+          1333204
+        ],
+        "eviction_count_delta": 0,
+        "evicted_kib_delta": 0
+      }
+    },
+    "slowdown_onset": {
+      "endpoints_utc": [
+        "23:43:39",
+        "23:43:49"
+      ],
+      "nominal_fps": {
+        "count": 1,
+        "mean": 17.8,
+        "range": [
+          17.8,
+          17.8
+        ],
+        "reports": [
+          17.8
+        ]
+      },
+      "world": {
+        "rows": 0,
+        "draws": null,
+        "indices": null,
+        "rigged": null,
+        "poses": null,
+        "lights": null,
+        "static_eligible": null,
+        "static_sources": null,
+        "static_switches": null,
+        "pending": 0,
+        "rejected_lamps": 0,
+        "rows_with_rejections": 0
+      },
+      "ordered_alpha": {
+        "rows": 0,
+        "samples": null,
+        "triangles": null,
+        "commands": null,
+        "runs": null,
+        "unverified": null,
+        "consistent": 0,
+        "missing": 0
+      },
+      "raster": {
+        "completed": 0,
+        "busy": 0,
+        "ranges": 0,
+        "retained": 0,
+        "shared": 0,
+        "mesh_bytes": 0,
+        "repacks": 0,
+        "zero_upload": 0,
+        "covered": 0
+      },
+      "local_shadows": {
+        "updates": 192,
+        "timed": 189,
+        "fixed_calls_per_update": 32.375,
+        "repeats": 5760,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 6.2828,
+        "gpu_ms_per_timed_update": 7.4455,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 186738,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 192,
+        "pose_ms_per_update": 10.3979,
+        "draw_ms_per_update": 3.369,
+        "lamp_visits_per_update": 56.099,
+        "faces_per_update": 129.5052,
+        "builds": 271,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1092436,
+          1216468
+        ],
+        "eviction_count_delta": 35,
+        "evicted_kib_delta": 616832
+      }
+    },
+    "lowest_rates": {
+      "endpoints_utc": [
+        "23:43:49",
+        "23:44:09"
+      ],
+      "nominal_fps": {
+        "count": 2,
+        "mean": 4.55,
+        "range": [
+          1.8,
+          7.3
+        ],
+        "reports": [
+          1.8,
+          7.3
+        ]
+      },
+      "world": {
+        "rows": 2,
+        "draws": [
+          410,
+          410
+        ],
+        "indices": [
+          7187247,
+          7187247
+        ],
+        "rigged": [
+          51,
+          51
+        ],
+        "poses": [
+          24,
+          24
+        ],
+        "lights": [
+          25,
+          25
+        ],
+        "static_eligible": [
+          292,
+          292
+        ],
+        "static_sources": [
+          274,
+          274
+        ],
+        "static_switches": [
+          277,
+          277
+        ],
+        "pending": 0,
+        "rejected_lamps": 4,
+        "rows_with_rejections": 2
+      },
+      "ordered_alpha": {
+        "rows": 1,
+        "samples": [
+          8,
+          8
+        ],
+        "triangles": [
+          302203,
+          302203
+        ],
+        "commands": [
+          220,
+          220
+        ],
+        "runs": [
+          220,
+          220
+        ],
+        "unverified": [
+          220,
+          220
+        ],
+        "consistent": 1,
+        "missing": 10
+      },
+      "raster": {
+        "completed": 2,
+        "busy": 0,
+        "ranges": 128,
+        "retained": 111,
+        "shared": 0,
+        "mesh_bytes": 186196,
+        "repacks": 0,
+        "zero_upload": 1,
+        "covered": 2
+      },
+      "local_shadows": {
+        "updates": 64,
+        "timed": 63,
+        "fixed_calls_per_update": 33.1719,
+        "repeats": 1924,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 6.951,
+        "gpu_ms_per_timed_update": 5.1274,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 62760,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 64,
+        "pose_ms_per_update": 10.3366,
+        "draw_ms_per_update": 3.0334,
+        "lamp_visits_per_update": 44.7188,
+        "faces_per_update": 99.6875,
+        "builds": 93,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1425204,
+          1425204
+        ],
+        "eviction_count_delta": 30,
+        "evicted_kib_delta": 619456
+      }
+    },
+    "recovery": {
+      "endpoints_utc": [
+        "23:44:09",
+        "23:44:29"
+      ],
+      "nominal_fps": {
+        "count": 2,
+        "mean": 21.2,
+        "range": [
+          21.0,
+          21.4
+        ],
+        "reports": [
+          21.0,
+          21.4
+        ]
+      },
+      "world": {
+        "rows": 2,
+        "draws": [
+          784,
+          865
+        ],
+        "indices": [
+          6430512,
+          6523404
+        ],
+        "rigged": [
+          51,
+          51
+        ],
+        "poses": [
+          24,
+          24
+        ],
+        "lights": [
+          45,
+          48
+        ],
+        "static_eligible": [
+          627,
+          696
+        ],
+        "static_sources": [
+          466,
+          504
+        ],
+        "static_switches": [
+          473,
+          515
+        ],
+        "pending": 0,
+        "rejected_lamps": 4,
+        "rows_with_rejections": 2
+      },
+      "ordered_alpha": {
+        "rows": 1,
+        "samples": [
+          8,
+          8
+        ],
+        "triangles": [
+          304864,
+          304864
+        ],
+        "commands": [
+          252,
+          252
+        ],
+        "runs": [
+          251,
+          251
+        ],
+        "unverified": [
+          252,
+          252
+        ],
+        "consistent": 1,
+        "missing": 11
+      },
+      "raster": {
+        "completed": 2,
+        "busy": 0,
+        "ranges": 128,
+        "retained": 110,
+        "shared": 0,
+        "mesh_bytes": 47584,
+        "repacks": 0,
+        "zero_upload": 0,
+        "covered": 2
+      },
+      "local_shadows": {
+        "updates": 448,
+        "timed": 441,
+        "fixed_calls_per_update": 32.6451,
+        "repeats": 13440,
+        "pose_calls": 0,
+        "cpu_ms_per_update": 6.1683,
+        "gpu_ms_per_timed_update": 8.2367,
+        "stale": 0,
+        "failed": 0,
+        "fallback": 0,
+        "requested": 439796,
+        "missing": 0,
+        "incomplete": 0
+      },
+      "proxy": {
+        "updates": 448,
+        "pose_ms_per_update": 9.5744,
+        "draw_ms_per_update": 5.303,
+        "lamp_visits_per_update": 81.6652,
+        "faces_per_update": 204.9576,
+        "builds": 254,
+        "misses": 0
+      },
+      "memory": {
+        "slabs": [
+          61,
+          61
+        ],
+        "committedBytes": [
+          5076615168,
+          5076615168
+        ],
+        "nvAvailableKiB": [
+          1314996,
+          1621940
+        ],
+        "eviction_count_delta": 3,
+        "evicted_kib_delta": 49280
+      }
+    }
+  },
+  "full_nominal_rates": {
+    "count": 136,
+    "below_25": 70,
+    "at_least_30": 59,
+    "mean": 25.026
+  },
+  "longest_block": {
+    "start_utc": "23:43:47",
+    "end_utc": "23:44:08",
+    "elapsed_seconds": 21,
+    "lowest_full_report_utc": "23:43:59",
+    "nominal_fps": 1.8,
+    "adjacent_draw_counts_utc": {
+      "23:43:36": [
+        361,
+        363
+      ],
+      "23:44:08": [
+        410,
+        410
+      ]
+    },
+    "world_samples_in_lowest_report": 0
+  },
+  "largest_eviction_block": {
+    "start_utc": "23:24:14",
+    "end_utc": "23:24:19",
+    "evicted_kib_delta": 3390848,
+    "overlapping_nominal_fps": {
+      "23:24:16": 13.6,
+      "23:24:26": 18.3
+    }
+  },
+  "arena_second_of_completed_pairs": {
+    "count": 97,
+    "ranges": 4638,
+    "retained": 4552,
+    "zero_upload": 87
+  },
+  "alpha_cumulative": {
+    "accepted": 34200,
+    "rejected": 0
+  },
+  "stochastic_measure_announcements": 1,
+  "windows_memory": {
+    "snapshots_utc": {
+      "23:22:49": {
+        "physical_available_kib": 37701200,
+        "available_commit_kib": 28044976,
+        "page_faults_cumulative": 892907,
+        "private_kib": 5938448,
+        "physical_total_kib": 64639080,
+        "commit_limit_kib": 68702312,
+        "working_set_kib": 2166856,
+        "watcher_fps": 1728.2
+      },
+      "23:23:09": {
+        "physical_available_kib": 31743496,
+        "available_commit_kib": 13439772,
+        "page_faults_cumulative": 10914570,
+        "private_kib": 20090696,
+        "physical_total_kib": 64639080,
+        "commit_limit_kib": 68702312,
+        "working_set_kib": 7603116,
+        "watcher_fps": 9.1
+      },
+      "23:43:10": {
+        "physical_available_kib": 19489664,
+        "available_commit_kib": 600952,
+        "page_faults_cumulative": 48831587,
+        "private_kib": 36985092,
+        "physical_total_kib": 64639080,
+        "commit_limit_kib": 72948860,
+        "working_set_kib": 22203272,
+        "watcher_fps": 13.0
+      },
+      "23:44:11": {
+        "physical_available_kib": 20129448,
+        "available_commit_kib": 2734232,
+        "page_faults_cumulative": 50674188,
+        "private_kib": 35918404,
+        "physical_total_kib": 64639080,
+        "commit_limit_kib": 74010920,
+        "working_set_kib": 21763500,
+        "watcher_fps": 5.7
+      }
+    },
+    "samples": 4,
+    "commit_below_1_gib": 1,
+    "commit_below_512_mib": 0,
+    "process_page_usage_mib": [
+      23024.21,
+      35684.2
+    ],
+    "process_page_reports": 25
+  },
+  "texture_background_transitions_utc": [
+    [
+      "23:35:16",
+      1
+    ],
+    [
+      "23:40:00",
+      0
+    ]
+  ],
+  "scope": [
+    "UTC subwindows exclude the left and include the right endpoint. Ranges give minimum and maximum. Block counters use report time. A block can start before its window.",
+    "FPS divides the recent frame count by ten. The whole-visit range includes a partial startup report. The lowest full report skips it. These are nominal rates, without motion labels.",
+    "World rows are two adjacent displays every 300. Ordered alpha normally reports one display earlier. World rejections count extracted lamps. Sparse geometry cannot describe every frame.",
+    "Unverified alpha entries lack texture metadata. Missing counts sampled draws with a zero GL texture name, including possible list holes. Consistent pass counts cannot certify texture availability or final image equivalence.",
+    "Arena results cover bounded position-only draws in a private target. Retained means an existing byte-identical range. Shared means reuse within a new upload. Busy samples skipped submission.",
+    "Local shadow CPU and GPU stages use separate denominators. Proxy CPU counters have their own 64-update cadence. Repeats count fixed draws on consecutive frames regardless of cause. GPU queries can miss updates. These do not partition a frame.",
+    "NVX counters include other allocations. Deltas use the last preceding block or first available sample. Committed bytes describe the shadow pool. Windows commit is a separate resource.",
+    "Windows snapshots are selected at startup and new rolling low rates, not regular intervals. The page counters describe the current commit limit and availability to this process. Fault counts include soft faults. Sparse observations cannot establish cause or time at a limit.",
+    "Texture background flags record entering (1) and leaving (0) reduced texture usage. The log cannot establish walking speed, foreground state throughout or the stall source."
+  ]
+}

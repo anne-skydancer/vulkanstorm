@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerregion.h"
+#include "render_extract/m5_stall.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -1489,6 +1490,7 @@ void LLViewerRegion::addVisibleChildCacheEntry(LLVOCacheEntry* parent, LLVOCache
 
 void LLViewerRegion::updateVisibleEntries(F32 max_time)
 {
+    render_extract::m5::StallScope stallVisibility(render_extract::m5::Phase::visibility);
     if(mDead)
     {
         return;
@@ -1597,6 +1599,9 @@ void LLViewerRegion::createVisibleObjects(F32 max_time)
         return;
     }
 
+    render_extract::m5::StallScope stallAdmission(render_extract::m5::Phase::admission);
+    auto* stall = render_extract::m5::currentFrame;
+    if (stall) stall->candidates += mImpl->mWaitingList.size();
     S32 throttle = sNewObjectCreationThrottle;
     bool has_new_obj = false;
     LLTimer update_timer;
@@ -1609,6 +1614,11 @@ void LLViewerRegion::createVisibleObjects(F32 max_time)
         {
             addNewObject(vo_entry);
             has_new_obj = true;
+            if (stall)
+            {
+                ++stall->roots;
+                if (throttle == 0 && sNewObjectCreationThrottle > 0) ++stall->pastThrottle;
+            }
             if(throttle > 0 && !(--throttle) && update_timer.getElapsedTimeF32() > max_time)
             {
                 break;

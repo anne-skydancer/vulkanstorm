@@ -33,6 +33,7 @@
 #include "llglslshader.h"
 #include "llviewershadermgr.h"
 #include "lldrawpoolwater.h"
+#include "render_extract/m5_stall.h"
 
 //-----------------------------------------------------------------------------------
 //static variables definitions
@@ -1145,7 +1146,20 @@ void LLOcclusionCullingGroup::checkOcclusion()
                     LL_PROFILE_ZONE_NAMED_CATEGORY_OCTREE("co - query result");
                     // Ping watchdog before a blocking GL_QUERY_RESULT GPU call
                     LLAppViewer::instance()->pingMainloopTimeout("Display:CullQueryResult");
-                    glGetQueryObjectuiv(mOcclusionQuery[LLViewerCamera::sCurCameraID], GL_QUERY_RESULT, &query_result);
+                    const auto read_result = [&]()
+                    {
+                        glGetQueryObjectuiv(mOcclusionQuery[LLViewerCamera::sCurCameraID], GL_QUERY_RESULT, &query_result);
+                    };
+                    if (available)
+                    {
+                        read_result();
+                    }
+                    else
+                    {
+                        // Only the forced read after RenderOcclusionTimeout can wait for an unfinished query.
+                        render_extract::m5::StallScope guard(render_extract::m5::Phase::occlusionWait);
+                        read_result();
+                    }
                 }
 #if LL_TRACK_PENDING_OCCLUSION_QUERIES
                 sPendingQueries.erase(mOcclusionQuery[LLViewerCamera::sCurCameraID]);

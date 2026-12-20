@@ -112,6 +112,7 @@
 #include "llviewerdisplay.h"
 #include "render_extract/recorder.h"
 #include "render_extract/m5_display.h"
+#include "render_extract/m5_stall.h"
 #include "render_extract/m5_world.h"
 #include "render_extract/avatar_probe.h"
 #include "render_extract/whole_avatar.h"
@@ -3064,6 +3065,8 @@ bool LLPipeline::updateDrawableGeom(LLDrawable* drawablep)
 
 void LLPipeline::updateGL()
 {
+    render_extract::m5::StallScope stallGLUpdate(render_extract::m5::Phase::glUpdate);
+    if (auto* stall = render_extract::m5::currentFrame) stall->glUpdates += LLGLUpdate::sGLQ.size();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
     {
         while (!LLGLUpdate::sGLQ.empty())
@@ -3155,13 +3158,18 @@ void LLPipeline::clearRebuildDrawables()
 
 void LLPipeline::rebuildPriorityGroups()
 {
+    render_extract::m5::StallScope stallPriority(render_extract::m5::Phase::priorityBuild);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
     LL_PROFILE_GPU_ZONE("rebuildPriorityGroups");
 
     LLTimer update_timer;
     assertInitialized();
 
-    gMeshRepo.notifyLoadedMeshes();
+    {
+        render_extract::m5::StallScope stallNotify(render_extract::m5::Phase::meshNotify);
+        gMeshRepo.notifyLoadedMeshes();
+    }
+    if (auto* stall = render_extract::m5::currentFrame) stall->groups += mGroupQ1.size();
 
     mGroupQ1Locked = true;
     // Iterate through all drawables on the priority build queue,
@@ -3193,6 +3201,8 @@ void LLPipeline::updateGeom(F32 max_dtime)
     assertInitialized();
 
     // notify various object types to reset internal cost metrics, etc.
+    render_extract::m5::StallScope stallDrawable(render_extract::m5::Phase::drawableBuild);
+    if (auto* stall = render_extract::m5::currentFrame) stall->drawables += mBuildQ1.size();
     // for now, only LLVOVolume does this to throttle LOD changes
     LLVOVolume::preUpdateGeom();
 
@@ -3456,6 +3466,7 @@ void LLPipeline::markPartitionMove(LLDrawable* drawable)
 
 void LLPipeline::processPartitionQ()
 {
+    if (auto* stall = render_extract::m5::currentFrame) stall->partitions += mPartitionQ.size();
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
 
     // <FS:ND> A vector is much better suited for the use case of mPartitionQ
@@ -3993,6 +4004,7 @@ void LLPipeline::postSort(LLCamera &camera)
     if (!gCubeSnapshot)
     {
         // rebuild drawable geometry
+        render_extract::m5::StallScope stallVisibleBuild(render_extract::m5::Phase::visibleBuild);
         for (LLCullResult::sg_iterator i = sCull->beginDrawableGroups(); i != sCull->endDrawableGroups(); ++i)
         {
             LLSpatialGroup *group = *i;
@@ -9027,6 +9039,7 @@ void LLPipeline::composeShadowStochastic(LLRenderTarget& raw, U32 resolved, F32 
 
 void LLPipeline::compositeAlphaStochastic(bool glow)
 {
+    render_extract::m5::StallScope stallAlphaComposite(render_extract::m5::Phase::alphaComposite);
     LL_PROFILE_GPU_ZONE("alpha stochastic composite");
     if (mAlphaSTHistory.temporal())
     {
@@ -10065,6 +10078,7 @@ void LLPipeline::renderDoF(LLRenderTarget* src, LLRenderTarget* dst)
 
 void LLPipeline::renderFinalize()
 {
+    render_extract::m5::StallScope stallPost(render_extract::m5::Phase::post);
     llassert(!gCubeSnapshot);
     LLVertexBuffer::unbind();
     LLGLState::checkStates();
@@ -10595,6 +10609,7 @@ LLVector4 pow4fsrgb(LLVector4 v, F32 f)
 
 void LLPipeline::renderDeferredLighting()
 {
+    render_extract::m5::StallScope stallLighting(render_extract::m5::Phase::lighting);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
     LL_PROFILE_GPU_ZONE("renderDeferredLighting");
     if (!sCull)
@@ -10984,6 +10999,7 @@ void LLPipeline::renderDeferredLighting()
 
         if (local_light_count > 0 && (!gCubeSnapshot || probe_level > 0))
         {
+            render_extract::m5::StallScope stallLocalLights(render_extract::m5::Phase::localLights);
             const bool watch = !gCubeSnapshot && mRT == &mMainRT && !sReflectionRender && !sImpostorRender &&
                 render_extract::beginLights(glm::value_ptr(mat), screen_target->getWidth(),
                                             screen_target->getHeight(), LLProjectorShadows::wanted());

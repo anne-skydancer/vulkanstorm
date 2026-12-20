@@ -2,7 +2,9 @@
 
 # Vulkanstorm renderer redesign
 
-Run **`build-vc180-m1/newview/M5/RelWithDebInfo/vulkanstorm-m5-alpha.exe`** directly for [M5.3](33-alpha-measure.md). The GL 4.6 device supplies the main view's stochastic transparency measurements to the live temporal blend. The [GPU comparison and signed-out checks](evidence/m5-alpha.json) passed. The first signed-in run is still due.
+Run **`build-vc180-m1/newview/M5Stalls/RelWithDebInfo/vulkanstorm-m5-stalls.exe`** directly for [M5 frame pacing](34-frame-stalls.md). It keeps the M5.3 rendering path and records stalls during ordinary use. No launcher, timed route or user capture is needed.
+
+The [M5.3](33-alpha-measure.md) control remains in `newview/M5/RelWithDebInfo/vulkanstorm-m5-alpha.exe`. The GL 4.6 device supplies the main view's stochastic transparency measurements to the live temporal blend. See the [first signed-in visit](evidence/m5-rooftops.json), [later Tracy capture](evidence/m5-stalls-trace.json) and [post-M5 candle and silhouette investigation](34-frame-stalls.md#post-m5-visual-checks).
 
 The [mesh construction study](32-mesh-construction.md) measures the accepted Monarch’s trace upstream of draw submission. The [M5 static arena](31-static-arena.md) adds a private, multi-buffer geometry pass and reports reuse on the viewer device. True instancing remains deferred.
 

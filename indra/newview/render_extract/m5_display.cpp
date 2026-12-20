@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../llviewerprecompiledheaders.h"
 #include "m5_display.h"
+#include "m5_stall.h"
 #include "llwindow.h"
 #if LL_WINDOWS
 #include "../llappviewer.h"
@@ -10,6 +11,7 @@
 #include "llwindowframebuffer.h"
 #include "m5_world.h"
 #include "m5_alpha.h"
+#include "m5_stall_log.h"
 #include "../../../experiments/llrender/gl46/window_surface.h"
 #include "../../../experiments/llrender/gl46/geometry_check.h"
 #include "../../../experiments/llrender/gl46/alpha_measure.h"
@@ -60,6 +62,7 @@ struct Display
         reinterpret_cast<PFNGLBLITNAMEDFRAMEBUFFERPROC>(window.lookup("glBlitNamedFramebuffer")),BorrowedWindow::lookup};
     render::gl46::GeometryCheck geometry{device, BorrowedWindow::lookup};
     render::gl46::AlphaMeasure measure{device};
+    StallLog stalls;
     std::uint64_t measured{};
     std::uint64_t id{}, swaps{}, changes{}, worlds{}, missing{}, withAlpha{};
     std::uint64_t batches{}, ranges{}, covered{}, meshBytes{}, hits{}, shared{}, compacted{};
@@ -98,16 +101,41 @@ void checkBoundary()
 }
 }
 
-void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-alpha.exe"; }
+void select(const std::string& executable) noexcept { enabled=executable=="vulkanstorm-m5-stalls.exe"; }
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
 // Pair adjacent samples to distinguish steady reuse from cold admission.
 bool needsGeometry() noexcept { return owner && owner->worlds%300<2; }
 
+StallFrame::StallFrame(bool world,bool focus) noexcept
+{
+    if (!owner || currentFrame) return;
+    sample.world=world;
+    sample.focus=focus;
+    threadStart=threadMicros();
+    owner->stalls.begin(sample);
+    currentFrame=&sample;
+}
+
+StallFrame::~StallFrame()
+{
+    if (currentFrame!=&sample) return;
+    currentFrame=nullptr;
+    if (!owner) return;
+    sample.change(Phase::other,stallNow());
+    const auto cpu=threadMicros();
+    auto& log=owner->stalls;
+    try { log.finish(sample,threadStart && cpu>=threadStart ? cpu-threadStart : 0); }
+    catch (...) {} // Logging during memory pressure must not terminate the viewer.
+    log.end=stallNow();
+    if (log.end-sample.previous>log.overhead) log.overhead=log.end-sample.previous;
+}
+
 void measureAlpha(std::uint32_t accum, std::uint32_t trans, std::uint32_t depth, std::uint32_t opaque)
 {
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 stochastic measure");
+    StallScope stallMeasure(Phase::measure);
     try
     {
         if (!owner) throw std::logic_error("M5 measurement without display");
@@ -138,6 +166,7 @@ bool begin(int width, int height)
     try
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 acquire");
+        StallScope stallAcquire(Phase::acquire);
         if (!owner) throw std::logic_error("no window owner");
         checkBoundary();
         auto& d=*owner;
@@ -146,6 +175,11 @@ bool begin(int width, int height)
         ++d.id;
         if (width<=0 || height<=0) return false;
         const auto name=d.surface.acquire(width,height);
+        if (currentFrame)
+        {
+            currentFrame->display=d.id;
+            currentFrame->backlog=d.device.nextReceipt().serial-1-d.device.completed();
+        }
         LLRenderTarget::sCurFBO=llrender::windowFramebuffer=name;
         if (d.width!=width || d.height!=height)
         {
@@ -173,6 +207,12 @@ void submitWorld()
         return;
     }
     ++d.worlds;
+    if (currentFrame)
+    {
+        currentFrame->draws=d.scene->stats.draws;
+        currentFrame->indices=d.scene->stats.indices;
+        currentFrame->lights=d.scene->stats.lights;
+    }
     const auto* alpha=m5_alpha::latest();
     if (alpha && alpha->view.display==d.id) ++d.withAlpha;
     if ((d.worlds-1)%300<2)
@@ -197,6 +237,7 @@ void present(LLWindow& window)
         try
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 present");
+            StallScope stallPresent(Phase::present);
             LL_PROFILE_GPU_ZONE("M5 present");
             if (!owner) throw std::logic_error("no window owner");
             checkBoundary();
@@ -205,6 +246,7 @@ void present(LLWindow& window)
             if (owner->scene && !owner->scene->inputs->geometry.empty())
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 static arena");
+                StallScope stallArena(Phase::arena);
                 LL_PROFILE_GPU_ZONE("M5 static arena");
                 if (!owner->geometry.submit(*owner->scene->inputs))
                     LL_INFOS("Window") << "M5 static sample busy display=" << owner->id << LL_ENDL;
@@ -217,7 +259,9 @@ void present(LLWindow& window)
     }
     // Preserve platform vsync and Tracy collection. Only the completed
     // presentation copy can reach the platform back buffer in M5.
+    StallScope stallPlatform(Phase::platformSwap);
     window.swapBuffers();
+    if (currentFrame) currentFrame->presented=true;
 }
 
 void close()
@@ -238,6 +282,7 @@ void close()
         if (last) d.device.wait({d.device.identity(),last});
         const auto stats=d.device.counters();
         d.device.close();
+        d.stalls.summary();
         LL_INFOS("Window") << "M5 device closed frames=" << d.swaps << " surfaces=" << d.changes
             << " retired=" << stats.retirements << " waits=" << stats.waits << " peak_bytes=" << stats.highWater
             << " worlds=" << d.worlds << " missing=" << d.missing << " alpha=" << d.withAlpha
@@ -249,6 +294,8 @@ void close()
     catch (const std::exception& error) { fail(error); }
 }
 #else
+StallFrame::StallFrame(bool,bool) noexcept {}
+StallFrame::~StallFrame()=default;
 void select(const std::string&) noexcept {}
 bool selected() noexcept { return false; }
 bool active() noexcept { return false; }

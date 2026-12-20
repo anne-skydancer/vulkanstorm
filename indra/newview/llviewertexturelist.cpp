@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 
 #include "llviewertexturelist.h"
+#include "render_extract/m5_stall.h"
 
 #include "llagent.h"
 #include "llgl.h" // fot gathering stats from GL
@@ -1138,6 +1139,9 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     if (gGLManager.mIsDisabled) return 0.0f;
+    render_extract::m5::StallScope stallCreate(render_extract::m5::Phase::textureCreate);
+    auto* stall = render_extract::m5::currentFrame;
+    if (stall) stall->textureQueue += mCreateTextureList.size();
 
     //
     // Create GL textures for all textures that need them (images which have been
@@ -1153,6 +1157,7 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
         // cause other references to be released. (see: #5426)
         LLPointer<LLViewerFetchedTexture> imagep = mCreateTextureList.front();
         mCreateTextureList.pop();
+        if (stall) ++stall->texturePops;
 
         if (!imagep)
         {
@@ -1193,6 +1198,8 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
 
     if (!mDownScaleQueue.empty() && gPipeline.mDownResMap.isComplete())
     {
+        render_extract::m5::StallScope stallDownscale(render_extract::m5::Phase::downscale);
+        if (stall) stall->downQueue += mDownScaleQueue.size();
         LLGLDisable blend(GL_BLEND);
         gGL.setColorMask(true, true);
 
@@ -1223,6 +1230,7 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
 
             image->mDownScalePending = false;
             mDownScaleQueue.pop();
+            if (stall) ++stall->downPops;
 
             if (create_timer.getElapsedTimeF32() > max_time && --min_count <= 0)
             {

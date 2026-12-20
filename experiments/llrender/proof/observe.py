@@ -48,7 +48,14 @@ def world_vertex_digest():
     return digest.hexdigest()
 
 
-def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=False):
+def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=False, stall_check=False):
+    if stall_check:
+        from m5_viewer import EXE
+        if (world or recording is not None or avatar or legacy or exe != EXE or
+                exe.name != "vulkanstorm-m5-stalls.exe" or exe.resolve() != EXE or
+                scratch.parent != TEMP or not scratch.name.startswith("m5-stall-") or
+                scratch.resolve() != scratch or not scratch.is_dir() or any(scratch.iterdir())):
+            raise ValueError("Stall check requires the isolated M5 stalls viewer and a fresh signed-out profile")
     if legacy and (world or recording or avatar):
         raise ValueError("Legacy control is for isolated ordinary prelogin only")
     env = os.environ.copy()
@@ -96,6 +103,8 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=Fa
         args += ["--set", "FirstRunThisInstall", "FALSE"]
         if legacy:
             args += ["--set", "RenderShadowMethod", "0"]  # LLShadowMethod::LEGACY
+        if stall_check:
+            args += ["--set", "YieldTime", "1050"]
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = subprocess.SW_HIDE
     return subprocess.Popen([exe, *args], env=env, cwd=exe.parent, startupinfo=startup,

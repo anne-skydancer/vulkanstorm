@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llappviewer.h"
+#include "render_extract/m5_stall.h"
 #include "llwebsocketmgr.h"
 
 // Viewer includes
@@ -1613,6 +1614,8 @@ bool LLAppViewer::doFrame()
 #endif
 
     LL_RECORD_BLOCK_TIME(FTM_FRAME);
+    render_extract::m5::StallFrame stall_frame(LLStartUp::getStartupState() == STATE_STARTED,
+                                               gFocusMgr.getAppHasFocus());
     LL_PROFILE_GPU_ZONE("Frame");
     {
     // and now adjust the visuals from previous frame.
@@ -1686,6 +1689,7 @@ bool LLAppViewer::doFrame()
         {
             LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE); // ensure we have the entire top scope of frame covered (input event and coro)
             LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df processMiscNativeEvents");
+            render_extract::m5::StallScope stall_events(render_extract::m5::Phase::events);
             pingMainloopTimeout("Main:MiscNativeWindowEvents");
 
             if (gViewerWindow)
@@ -1782,6 +1786,7 @@ bool LLAppViewer::doFrame()
                 {
                     LLPerfStats::RecordSceneTime T (LLPerfStats::StatType_t::RENDER_IDLE);
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df idle");
+                    render_extract::m5::StallScope stall_idle(render_extract::m5::Phase::idle);
                     idle();
                 }
 
@@ -1811,6 +1816,7 @@ bool LLAppViewer::doFrame()
             if (!LLApp::isExiting() && !gHeadlessClient && gViewerWindow)
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Display");
+                render_extract::m5::StallScope stall_display(render_extract::m5::Phase::display);
                 pingMainloopTimeout("Main:Display");
                 gGLActive = true;
 
@@ -1820,6 +1826,7 @@ bool LLAppViewer::doFrame()
                 {
                     LLPerfStats::RecordSceneTime T(LLPerfStats::StatType_t::RENDER_IDLE);
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df Snapshot");
+                    render_extract::m5::StallScope stall_snapshot(render_extract::m5::Phase::snapshot);
                     pingMainloopTimeout("Main:Snapshot");
                     gPipeline.mReflectionMapManager.update();
                     LLFloaterSnapshot::update(); // take snapshots
@@ -1847,6 +1854,7 @@ bool LLAppViewer::doFrame()
         {
             //LL_RECORD_BLOCK_TIME(SLEEP2);
             LL_PROFILE_ZONE_WARN("Sleep2");
+            render_extract::m5::StallScope stall_background(render_extract::m5::Phase::background);
 
             // yield some time to the os based on command line option
             static LLCachedControl<S32> yield_time(gSavedSettings, "YieldTime", -1);
@@ -1908,6 +1916,7 @@ bool LLAppViewer::doFrame()
                 // <FS:Beq> instrument image decodes
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("updateTextureThreads");
+                    render_extract::m5::StallScope stall_textures(render_extract::m5::Phase::textureThreads);
                 work_pending += updateTextureThreads(max_time);
                 }   // <FS:Beq/> instrument image decodes
 
@@ -1928,6 +1937,7 @@ bool LLAppViewer::doFrame()
 
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_APP("df gMeshRepo");
+                render_extract::m5::StallScope stall_mesh(render_extract::m5::Phase::mesh);
                 gMeshRepo.update() ;
             }
 
@@ -1955,6 +1965,7 @@ bool LLAppViewer::doFrame()
                 if (milliseconds_to_sleep > 0)
                 {
                     LL_PROFILE_ZONE_NAMED_CATEGORY_APP("sleep2");
+                    render_extract::m5::StallScope stall_limiter(render_extract::m5::Phase::limiter);
                     ms_sleep(milliseconds_to_sleep);
                 }
             }
@@ -6158,6 +6169,7 @@ void LLAppViewer::idle()
     if (!gDisconnected)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Network");
+        render_extract::m5::StallScope stall_network(render_extract::m5::Phase::network);
 
         ////////////////////////////////////////////////
         //
@@ -6277,6 +6289,7 @@ void LLAppViewer::idle()
 
     {
         LL_RECORD_BLOCK_TIME(FTM_OBJECTLIST_UPDATE);
+        render_extract::m5::StallScope stall_objects(render_extract::m5::Phase::objects);
 
         if (!(logoutRequestSent() && hasSavedFinalSnapshot()))
         {
@@ -6294,6 +6307,7 @@ void LLAppViewer::idle()
 
     {
         LL_RECORD_BLOCK_TIME(FTM_CLEANUP);
+        render_extract::m5::StallScope stall_cleanup(render_extract::m5::Phase::cleanup);
         {
             gObjectList.cleanDeadObjects();
         }
@@ -6379,6 +6393,7 @@ void LLAppViewer::idle()
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_APP("world update"); //LL_RECORD_BLOCK_TIME(FTM_WORLD_UPDATE);
+        render_extract::m5::StallScope stall_movement(render_extract::m5::Phase::movement);
         gPipeline.updateMove();
     }
 
@@ -6412,6 +6427,7 @@ void LLAppViewer::idle()
     // objects and camera should be in sync, do LOD calculations now
     {
         LL_RECORD_BLOCK_TIME(FTM_LOD_UPDATE);
+        render_extract::m5::StallScope stall_lod(render_extract::m5::Phase::lod);
         gObjectList.updateApparentAngles(gAgent);
     }
 
@@ -6784,6 +6800,8 @@ void LLAppViewer::idleNetwork()
         const S64 frame_count = gFrameCount;  // U32->S64
         S32 total_decoded = 0;
         bool left_loop_early = false; // <Vulkanstorm> time box or per-frame cap hit
+        auto* stall = render_extract::m5::currentFrame;
+        if (stall) stall->budgetUs += static_cast<std::uint64_t>(CheckMessagesMaxTime * 1000000.f);
 
         // Process packets from network
         LockMessageChecker lmc(gMessageSystem);
@@ -6832,6 +6850,12 @@ void LLAppViewer::idleNetwork()
             }
         }
 
+        if (stall)
+        {
+            stall->packets += total_decoded;
+            stall->networkLimited += left_loop_early;
+            stall->newObjects += gObjectList.mNumNewObjects;
+        }
         // <Vulkanstorm> The loop ended because it ran dry (not on the time box or the per-frame
         // cap): if nothing is buffered either, return to the default time box, as release's
         // old loop did. Without this the grown limit would stay for the rest of the session.

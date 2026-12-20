@@ -16,11 +16,12 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 BUILD = REPO/'build-vc180-m1'
 SOURCE = BUILD/'newview/RelWithDebInfo'
-STAGE = BUILD/'newview/M5/RelWithDebInfo'
+PRIOR = BUILD/'newview/M5/RelWithDebInfo'
+STAGE = BUILD/'newview/M5Stalls/RelWithDebInfo'
 RESIDENT = SOURCE/'vulkanstorm-resident.exe'
-EXE = STAGE/'vulkanstorm-m5-alpha.exe'
+EXE = STAGE/'vulkanstorm-m5-stalls.exe'
 TMP = REPO/'.fixture-tmp/m01'
-REPORTS = TMP/'m5-alpha-reports'
+REPORTS = TMP/'m5-stalls-reports'
 PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
 
@@ -55,10 +56,11 @@ def verify_shaders(root, pin):
 
 def verify_resident():
     for binary, receipt in [('vulkanstorm-m5.exe', 'm5-viewer.json'),
-                            ('vulkanstorm-m5-arena.exe', 'm5-arena.json')]:
-        if (STAGE/binary).exists():
+                            ('vulkanstorm-m5-arena.exe', 'm5-arena.json'),
+                            ('vulkanstorm-m5-alpha.exe', 'm5-alpha.json')]:
+        if (PRIOR/binary).exists():
             old = json.loads((PIN.parent/receipt).read_bytes())
-            require(digest(STAGE/binary) == old['binary_sha256'], f'{binary} changed')
+            require(digest(PRIOR/binary) == old['binary_sha256'], f'{binary} changed')
     pin = json.loads(PIN.read_bytes())
     require(digest(RESIDENT) == pin['binary_sha256'], 'resident executable changed')
     verify_shaders(SOURCE, pin)
@@ -204,6 +206,12 @@ def device_events(log, receipt):
     counters = dict((k.decode(), int(v)) for k, v in
                     re.findall(rb'(\w+)=(\d+)', log[log.rindex(markers[3]):].splitlines()[0]))
     receipt['counters'] = counters
+    summaries = [line for line in log.splitlines() if b'M5 stalls frames=' in line]
+    require(summaries, 'missing M5 stall recorder')
+    receipt['stalls'] = {k.decode(): int(v) for k, v in re.findall(rb'(\w+)=(\d+)', summaries[-1])}
+    require(receipt['stalls']['frames'] >= 3 and
+            receipt['stalls']['severe'] <= receipt['stalls']['triggers'] <= receipt['stalls']['slow'],
+            'invalid M5 stall summary')
     require(counters.get('frames', 0) >= 3 and counters.get('surfaces') == len(surfaces),
             'M5 shutdown counter mismatch')
 
@@ -228,7 +236,11 @@ def shadow_modes():
         device_events(log, counters)
         events.append(counters['counters'])
 
-    result = proxy_startup.prelogin(pin, exe=EXE, check=inspect, identify=identify)
+    # A busy GPU can cause the startup benchmark to select Legacy. Use
+    # the resident probe's isolated method/detail pair for both M5 runs.
+    result = proxy_startup.prelogin(pin, exe=EXE, check=inspect, identify=identify,
+                                    configure=resident_startup.configure)
+    result['fixture'] = dict(RenderShadowMethod=2, RenderShadowDetail=2, legacy_control=0)
     proxy_startup.verify(result, pin)
     result['device'] = events
     save(REPORTS/'modes.json', result)
@@ -377,6 +389,10 @@ def report():
     require(checks['binary_sha256'] == digest(EXE) and checks['resident_sha256'] == digest(RESIDENT),
             'mode checks are for another build')
     checks['runtime'] = check_stage()
+    checks['controlled_pause'] = load('burst')
+    require(checks['controlled_pause']['passed'] and
+            checks['controlled_pause']['binary_sha256'] == checks['binary_sha256'],
+            'run the isolated signed-out stall check for this binary')
     checks['offline_measure'] = load('contracts')
     require(checks['offline_measure']['inputs_sha256'] == measure_inputs(), 'rerun changed contracts')
     checks['shader_files'] = verify_resident()['staged_shader_files']
@@ -391,9 +407,9 @@ def report():
         require(counters['retired'] == 2*counters['surfaces']+2 and
                 not counters['worlds'] and not counters['measured'],
                 'unexpected surface retirement or live scene')
-        checks['resize'].append(dict(seconds=current.get('settle_seconds', 3), counters=counters,
+        checks['resize'].append(dict(seconds=current.get('settle_seconds', 3), counters=counters, stalls=current['stalls'],
             surfaces=current['surface_generations'], frames=compare_frames(current, baseline)))
-    save(HERE.parent/'evidence/m5-alpha.json', checks)
+    save(HERE.parent/'evidence/m5-stalls-viewer.json', checks)
 
 
 def main():

@@ -29,6 +29,7 @@
 #include "lldrawpoolalpha.h"
 #include "render_extract/recorder.h"
 #include "render_extract/m5_display.h"
+#include "render_extract/m5_stall.h"
 #include "render_extract/m5_alpha.h"
 #include "llstochasticlayerrank.h" // <Vulkanstorm/>
 
@@ -612,6 +613,7 @@ bool LLDrawPoolAlpha::renderStochastic()
         resetStochasticOffset(LLStochasticLayerRank::UNITS_DEPTH); // the total alpha takes the depth's offset
 
         {
+            render_extract::m5::StallScope stallAlphaTotal(render_extract::m5::Phase::alphaTotal);
             LL_PROFILE_GPU_ZONE("alpha stochastic total alpha");
             setStochasticUniforms(1);
             gPipeline.setAlphaStochasticBuffer(LLPipeline::ALPHA_ST_BUFFER_TRANS);
@@ -620,6 +622,7 @@ bool LLDrawPoolAlpha::renderStochastic()
         }
 
         {
+            render_extract::m5::StallScope stallAlphaDepth(render_extract::m5::Phase::alphaDepth);
             LL_PROFILE_GPU_ZONE("alpha stochastic depth");
             resetStochasticOffset(LLStochasticLayerRank::UNITS_DEPTH);
             setStochasticUniforms(2);
@@ -628,6 +631,7 @@ bool LLDrawPoolAlpha::renderStochastic()
             forwardRender(false, ALPHA_ST_DEPTH);
         }
         {
+            render_extract::m5::StallScope stallAlphaAccum(render_extract::m5::Phase::alphaAccum);
             LL_PROFILE_GPU_ZONE("alpha stochastic accumulation");
             resetStochasticOffset(LLStochasticLayerRank::UNITS_ACCUM);
             gPipeline.setAlphaStochasticBuffer(LLPipeline::ALPHA_ST_BUFFER_ACCUM);

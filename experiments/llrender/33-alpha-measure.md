@@ -21,7 +21,9 @@ The existing renderer retains all other views and the original program for contr
 * Signed-out cold and warm starts, Legacy bypass, resize and teardown passed. In the first three comparisons, 1280 × 800, 1024 × 768 and 1280 × 800 again, one pixel differed by one code value. In a separate longer run the resident welcome panel was blank or dark while M5 showed its contents. Outside that panel and the caret, the same single-pixel difference remained. The panel has varied between launches in both builds. Its cause is open. All signed-out reports show zero world and measurement draws.
 * The [resident trace split](proof/m5_alpha_profile.py) found all nine ordered scopes in 545 of 546 complete CPU frames. The last frame had no matching stochastic GPU zones. The five outer scopes averaged 16.478 ms GPU in total. Accumulation took 9.269 ms, total alpha 3.338 ms and depth 2.844 ms. Measurement took 0.477 ms inside the 0.713 ms composite. Nested zones are included in their parents. These timings describe the accepted resident visit only.
 
-## Next live check
+## Live check
+
+The [first signed-in visit and separate trace](34-frame-stalls.md) exercise this path. Stalls, missing texture metadata and visual equivalence remain open. The following criteria also apply to subsequent visits.
 
 Let the venue load fully, then take a normal walk. No timed route or user capture is required. Check the first `M5 stochastic measure` marker and the final `measured` counter, compare the ordered alpha streams, inspect missing and rejected draws and check private MDI coverage, source counts and reuse. Treat a missing stage, multiple views, a busy query and a clipped batch separately. Inspect transparency on hair, clothing and glass as well as the entire avatar, ground, projector and point shadows. A signed-in run is required before replacing more live producers.
 

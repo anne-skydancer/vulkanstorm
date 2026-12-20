@@ -11,6 +11,7 @@
 #include "llrender.h"
 #include "llrendertarget.h"
 #include "llvertexbuffer.h"
+#include "render_extract/m5_stall.h"
 
 #include <cmath>
 #include <cstring>
@@ -269,7 +270,10 @@ void LLClusteredLighting::dispatchAndRender(const LLCamera& camera,
     const U32 slot = mRingSlot;
     if (mFences[slot])
     {
-        glClientWaitSync(mFences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
+        {
+            render_extract::m5::StallScope guard(render_extract::m5::Phase::clusterWait);
+            glClientWaitSync(mFences[slot], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
+        }
         glDeleteSync(mFences[slot]);
         mFences[slot] = nullptr;
     }

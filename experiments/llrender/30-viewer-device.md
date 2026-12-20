@@ -50,7 +50,8 @@ python -B $runner --smoke
 python -B $runner --shadow-modes
 python -B $runner --compare-login
 python -B $runner --compare-settled
+python -B experiments/llrender/proof/m5_stall_check.py
 python -B $runner --record
 ```
 
-The [runner](proof/m5_viewer.py) builds the affected library and viewer against the existing dependency tree. The [link settings](proof/m5.targets) confine the executable, symbols and inherited shader copies to M5. Regenerate the embedded check program with `python -B experiments/llrender/proof/window_geometry.py --generate` only after a deliberate source change. Normal contract checks require the checked-in program to match regeneration. Scratch profiles and captures stay under `.fixture-tmp/m01`. Only aggregate evidence belongs in source control.
+The [runner](proof/m5_viewer.py) builds the affected library and viewer against the existing dependency tree. The [link settings](proof/m5.targets) confine the executable, symbols and inherited shader copies to the [current isolated M5 stage](34-frame-stalls.md). The controlled delay runs only in the signed-out stall check. Regenerate the embedded check program with `python -B experiments/llrender/proof/window_geometry.py --generate` only after a deliberate source change. Normal contract checks require the checked-in program to match regeneration. Scratch profiles and captures stay under `.fixture-tmp/m01`. Only aggregate evidence belongs in source control.

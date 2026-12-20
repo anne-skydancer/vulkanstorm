@@ -32,6 +32,7 @@
 #include "apr_dso.h"
 #include "llhttpconstants.h"
 #include "llmeshrepository.h"
+#include "render_extract/m5_stall.h"
 #include "llmeshretry.h"
 
 #include "llagent.h"
@@ -3671,6 +3672,7 @@ void LLMeshRepoThread::notifyLoadedMeshes()
             mLoadedMutex->unlock();
 
             LL_PROFILE_ZONE_NAMED("notify loaded meshes");
+            if (auto* stall = render_extract::m5::currentFrame) stall->loadedMeshes += loaded_queue.size();
 
             update_metrics = true;
 

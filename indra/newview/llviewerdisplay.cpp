@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 #include "render_extract/recorder.h"
 #include "render_extract/m5_display.h"
+#include "render_extract/m5_stall.h"
 #include "render_extract/m5_world.h"
 
 #include "llviewerdisplay.h"
@@ -588,6 +589,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         // Run texture subsystem to discard memory while backgrounded
         if (!gNonInteractive)
         {
+            render_extract::m5::StallScope stallBackgroundImages(render_extract::m5::Phase::images);
             LL_PROFILE_ZONE_NAMED("Update Images");
 
             {
@@ -924,6 +926,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         }
 
         {
+            render_extract::m5::StallScope stallGeometry(render_extract::m5::Phase::geometry);
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Update Geom");
             const F32 max_geom_update_time = 0.005f*10.f*gFrameIntervalSeconds.value(); // 50 ms/second update time
             gPipeline.createObjects(max_geom_update_time);
@@ -957,7 +960,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
         LLPipeline::sUnderWaterRender = LLViewerCamera::getInstance()->cameraUnderWater();
         capture.camera(*LLViewerCamera::getInstance());
-        gPipeline.updateCull(*LLViewerCamera::getInstance(), result);
+        {
+            render_extract::m5::StallScope stallWorldCull(render_extract::m5::Phase::cull);
+            gPipeline.updateCull(*LLViewerCamera::getInstance(), result);
+        }
         stop_glerror();
 
         LLGLState::checkStates();
@@ -986,6 +992,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 if (gFrameCount > 1 && !for_snapshot)
                 { //for some reason, ATI 4800 series will error out if you
                   //try to generate a shadow before the first frame is through
+                    render_extract::m5::StallScope stallShadows(render_extract::m5::Phase::shadows);
                     gPipeline.generateSunShadow(*LLViewerCamera::getInstance());
                 }
 
@@ -1022,6 +1029,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLAppViewer::instance()->pingMainloopTimeout("Display:UpdateImages");
 
         {
+            render_extract::m5::StallScope stallImages(render_extract::m5::Phase::images);
             LL_PROFILE_ZONE_NAMED("Update Images");
 
             {
@@ -1060,6 +1068,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         //
         LLAppViewer::instance()->pingMainloopTimeout("Display:StateSort");
         {
+            render_extract::m5::StallScope stallWorldSort(render_extract::m5::Phase::cull);
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 4")
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
             gPipeline.stateSort(camera, result); // <FS:Ansariel> Factor out calls to getInstance
@@ -1167,6 +1176,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         if (!(LLAppViewer::instance()->logoutRequestSent() && LLAppViewer::instance()->hasSavedFinalSnapshot())
                 && !gRestoreGL)
         {
+            render_extract::m5::StallScope stallOpaque(render_extract::m5::Phase::opaque);
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5")
             LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
 
@@ -1196,6 +1206,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
             if (render_extract::m5::active() && !gSnapshot && !gCubeSnapshot)
             {
+                render_extract::m5::StallScope stallExtractWorld(render_extract::m5::Phase::extract);
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("M5 extract world");
                 render_extract::m5::beginWorld(render_extract::m5::display(), result, render_extract::m5::needsGeometry());
             }
@@ -1222,7 +1233,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         {
             gPipeline.renderDeferredLighting();
             if (render_extract::m5::active() && !gSnapshot && !gCubeSnapshot)
+            {
+                render_extract::m5::StallScope stallSubmitWorld(render_extract::m5::Phase::extract);
                 render_extract::m5::submitWorld();
+            }
         }
 
         LLPipeline::sUnderWaterRender = false;
@@ -1672,6 +1686,7 @@ bool setup_hud_matrices(const LLRect& screen_region)
 
 void render_ui(F32 zoom_factor, int subfield)
 {
+    render_extract::m5::StallScope stallUI(render_extract::m5::Phase::ui);
     LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_UI ); // render time capture - Primary UI stat can have HUD time overlap (TODO)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_UI; //LL_RECORD_BLOCK_TIME(FTM_RENDER_UI);
     LL_PROFILE_GPU_ZONE("ui");
@@ -1770,6 +1785,7 @@ void render_ui(F32 zoom_factor, int subfield)
 
 void swap()
 {
+    render_extract::m5::StallScope stallSwap(render_extract::m5::Phase::swap);
     LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_SWAP ); // render time capture - Swap buffer time - can signify excessive data transfer to/from GPU
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Swap");
     LL_PROFILE_GPU_ZONE("swap");

@@ -1,0 +1,184 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "trace_sha256": "ca557a70596b34141e2d58b416b420d3b9857d53bbcbab765a92ca1d036c3036",
+  "frame_span_ms": 39605.509926,
+  "cpu_frames_ge_100ms": 2,
+  "cpu_frames_ge_1s": 0,
+  "intervals_ge_1s": 0,
+  "max_start_interval_ms": 119.063379,
+  "max_end_to_next_start_ms": 0.008496,
+  "m5_in_slowest_cpu_frame_ms": 2.146966,
+  "gpu_measure_at_cpu_measure_peak_ms": 0.469952,
+  "cpu_ms": {
+    "FTM_FRAME": {
+      "n": 976,
+      "mean": 40.577405,
+      "p50": 41.09062,
+      "p95": 58.147931,
+      "p99": 73.947171,
+      "peak": 119.061355
+    },
+    "df Display": {
+      "n": 976,
+      "mean": 35.334024,
+      "p50": 35.421205,
+      "p95": 51.853611,
+      "p99": 67.494578,
+      "peak": 114.423169
+    },
+    "M5 acquire": {
+      "n": 976,
+      "mean": 0.239418,
+      "p50": 0.087586,
+      "p95": 0.284259,
+      "p99": 1.970353,
+      "peak": 20.944305
+    },
+    "M5 extract world": {
+      "n": 976,
+      "mean": 0.411286,
+      "p50": 0.470809,
+      "p95": 0.792101,
+      "p99": 1.049154,
+      "peak": 1.418007
+    },
+    "M5 stochastic measure": {
+      "n": 976,
+      "mean": 1.307207,
+      "p50": 1.048688,
+      "p95": 2.59873,
+      "p99": 11.913007,
+      "peak": 26.057878
+    },
+    "M5 publish world": {
+      "n": 976,
+      "mean": 0.143027,
+      "p50": 0.151252,
+      "p95": 0.275755,
+      "p99": 0.350065,
+      "peak": 0.521069
+    },
+    "M5 present": {
+      "n": 976,
+      "mean": 0.191518,
+      "p50": 0.106452,
+      "p95": 0.313597,
+      "p99": 2.360481,
+      "peak": 10.687461
+    },
+    "M5 static arena": {
+      "n": 8,
+      "mean": 0.762718,
+      "p50": 0.792009,
+      "p95": 0.935184,
+      "p99": 0.941429,
+      "peak": 0.94299
+    },
+    "M5 outer sum": {
+      "n": 976,
+      "mean": 2.292456,
+      "p50": 1.944742,
+      "p95": 4.63051,
+      "p99": 15.42175,
+      "peak": 27.105787
+    }
+  },
+  "excluded_gpu_frames": {
+    "no_stochastic_stages": 1
+  },
+  "gpu_ms": {
+    "Frame": {
+      "n": 975,
+      "mean": 40.5794,
+      "p50": 42.9488,
+      "p95": 54.918806,
+      "p99": 59.776824,
+      "peak": 93.644544
+    },
+    "M5 present": {
+      "n": 975,
+      "mean": 0.026034,
+      "p50": 0.02448,
+      "p95": 0.028051,
+      "p99": 0.042531,
+      "peak": 0.253088
+    },
+    "M5 static arena": {
+      "n": 8,
+      "mean": 0.065808,
+      "p50": 0.018928,
+      "p95": 0.213416,
+      "p99": 0.225109,
+      "peak": 0.228032
+    },
+    "M5 outer sum": {
+      "n": 975,
+      "mean": 0.500214,
+      "p50": 0.492544,
+      "p95": 0.498765,
+      "p99": 0.698163,
+      "peak": 0.910816
+    },
+    "begin": {
+      "n": 975,
+      "mean": 0.305672,
+      "p50": 0.303264,
+      "p95": 0.309226,
+      "p99": 0.464893,
+      "peak": 0.651104
+    },
+    "total alpha": {
+      "n": 975,
+      "mean": 1.428674,
+      "p50": 1.559712,
+      "p95": 2.154157,
+      "p99": 2.428072,
+      "peak": 2.797184
+    },
+    "depth": {
+      "n": 975,
+      "mean": 1.320383,
+      "p50": 1.436064,
+      "p95": 2.160262,
+      "p99": 2.380165,
+      "peak": 8.962528
+    },
+    "accumulation": {
+      "n": 975,
+      "mean": 15.622077,
+      "p50": 15.83504,
+      "p95": 24.6832,
+      "p99": 30.005754,
+      "peak": 31.79616
+    },
+    "composite": {
+      "n": 975,
+      "mean": 0.785121,
+      "p50": 0.784032,
+      "p95": 0.921366,
+      "p99": 1.114196,
+      "peak": 1.490656
+    },
+    "measure": {
+      "n": 975,
+      "mean": 0.47418,
+      "p50": 0.467744,
+      "p95": 0.470899,
+      "p99": 0.66114,
+      "peak": 0.836096
+    },
+    "outer sum": {
+      "n": 975,
+      "mean": 19.461928,
+      "p50": 20.299008,
+      "p95": 29.718618,
+      "p99": 35.756525,
+      "peak": 36.713664
+    }
+  },
+  "scope": [
+    "Complete FTM_FRAME windows only. CPU zones include waits. Peaks can occur on different frames.",
+    "Present includes static arena and excludes platform swap. M5 sums count arena once.",
+    "GPU M5 sum is measure plus present. Stochastic outer sum includes measure inside composite."
+  ]
+}

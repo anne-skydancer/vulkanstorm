@@ -37,6 +37,7 @@
 
 #include "llviewercontrol.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's LOD pin
+#include "render_extract/m5_stall.h"
 #include "lldir.h"
 #include "llflexibleobject.h"
 #include "llfloatertools.h"
@@ -1570,7 +1571,10 @@ void LLVOVolume::sculpt()
         if (!raw_image || raw_image->getWidth() < mSculptTexture->getWidth() || raw_image->getHeight() < mSculptTexture->getHeight())
         {
             // last resort, read back from GL
-            mSculptTexture->readbackRawImage();
+            {
+                render_extract::m5::StallScope guard(render_extract::m5::Phase::sculptRead);
+                mSculptTexture->readbackRawImage();
+            }
             raw_image = mSculptTexture->getRawImage();
             discard_level = mSculptTexture->getRawImageLevel();
         }
