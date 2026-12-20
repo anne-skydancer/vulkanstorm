@@ -115,7 +115,8 @@ namespace vkstorm::teleport
 
         StateMachine mCore{};
         UiSnapshot   mUiSnapshot{};
-        bool         mWasShowingProgress = false;
+        bool         mWasShowingProgress   = false;
+        bool         mWasShowingFullscreen = false;
     };
 } // namespace vkstorm::teleport
 

@@ -266,11 +266,14 @@ void LLProgressView::setVisible(bool visible)
 // <FS:Zi> Fade teleport screens
 void LLProgressView::fade(bool in)
 {
-    if(in)
+    if (in)
     {
-        mFadeFromLoginTimer.start();
-        mFadeToWorldTimer.stop();
-        setVisible(true);
+        if (!getVisible() || mFadeToWorldTimer.getStarted())
+        {
+            mFadeFromLoginTimer.start();
+            mFadeToWorldTimer.stop();
+            setVisible(true);
+        }
     }
     else
     {
@@ -280,6 +283,13 @@ void LLProgressView::fade(bool in)
     }
 }
 // </FS:Zi> Fade teleport screens
+
+bool LLProgressView::isFullyOpaque() const
+{
+    return getVisible()
+        && !mFadeToWorldTimer.getStarted()
+        && (!mFadeFromLoginTimer.getStarted() || mFadeFromLoginTimer.getElapsedTimeF32() >= FADE_TO_WORLD_TIME);
+}
 
 void LLProgressView::drawStartTexture(F32 alpha)
 {
@@ -361,17 +371,25 @@ void LLProgressView::draw()
 
     if (mFadeFromLoginTimer.getStarted())
     {
-        F32 alpha = clamp_rescale(mFadeFromLoginTimer.getElapsedTimeF32(), 0.f, FADE_TO_WORLD_TIME, 0.f, 1.f);
-        LLViewDrawContext context(alpha);
-
-        if (!mMediaCtrl->getVisible())
+        const F32 elapsed = mFadeFromLoginTimer.getElapsedTimeF32();
+        if (elapsed >= FADE_TO_WORLD_TIME)
         {
-            drawStartTexture(alpha);
+            mFadeFromLoginTimer.stop();
         }
+        else
+        {
+            F32 alpha = clamp_rescale(elapsed, 0.f, FADE_TO_WORLD_TIME, 0.f, 1.f);
+            LLViewDrawContext context(alpha);
 
-        LLPanel::draw();
-        drawLogos(alpha);
-        return;
+            if (!mMediaCtrl->getVisible())
+            {
+                drawStartTexture(alpha);
+            }
+
+            LLPanel::draw();
+            drawLogos(alpha);
+            return;
+        }
     }
 
     // handle fade out to world view when we're asked to

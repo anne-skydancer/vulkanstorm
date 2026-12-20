@@ -59,6 +59,7 @@
 #include "llparcel.h"
 #include "llperfstats.h"
 #include "llpostprocess.h"
+#include "llprogressview.h"
 #include "llrender.h"
 #include "llscenemonitor.h"
 #include "llsdjson.h"
@@ -739,12 +740,15 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     if (!gDisconnected && !LLApp::isExiting())
     {
-        // Suppress heavy 3D deferred world passes ONLY while under an opaque fullscreen teleport
-        // cover prior to Arriving. During Arriving, the destination scene renders behind the cover
-        // so a clean destination image is already prepared when the progress cover lifts.
+        // Suppress heavy 3D deferred world passes ONLY while under a fully opaque fullscreen teleport
+        // cover prior to Arriving. During fade-in (alpha < 1) and during Arriving, 3D renders behind
+        // the cover so transitions are seamless and a clean destination image is ready on reveal.
+        const LLProgressView* progress_view = gViewerWindow ? gViewerWindow->getProgressView() : nullptr;
         const bool skip_world_3d = !for_snapshot
             && !gSnapshot
-            && LLTeleportController::instance().suppressWorld3DRender();
+            && LLTeleportController::instance().suppressWorld3DRender()
+            && progress_view != nullptr
+            && progress_view->isFullyOpaque();
         if (skip_world_3d)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Display Suppressed Under Opaque Teleport Cover");

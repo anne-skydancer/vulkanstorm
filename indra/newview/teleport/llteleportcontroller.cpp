@@ -24,6 +24,7 @@
 #include "llnotificationsutil.h"
 #include "llperfstats.h"
 #include "llpresetsmanager.h"
+#include "llprogressview.h"
 #include "llregionhandle.h"
 #include "llsdserialize.h"
 #include "llslurl.h"
@@ -139,9 +140,10 @@ namespace vkstorm::teleport
     void Controller::reset() noexcept
     {
         mCore.reset();
-        mUiSnapshot         = UiSnapshot{};
-        mWasShowingProgress = false;
-        gTeleportDisplay    = false;
+        mUiSnapshot           = UiSnapshot{};
+        mWasShowingProgress   = false;
+        mWasShowingFullscreen = false;
+        gTeleportDisplay      = false;
     }
 
     Config Controller::buildConfig() const
@@ -779,6 +781,11 @@ namespace vkstorm::teleport
         if (act.play_teleport_out_sound)
         {
             make_ui_sound("UISndTeleportOut");
+            FSData::instance().selectNextMOTD();
+            if (gViewerWindow)
+            {
+                gViewerWindow->setProgressMessage(gAgent.mMOTD);
+            }
         }
 
         refreshUiSnapshot(cfg);
@@ -1490,16 +1497,30 @@ namespace vkstorm::teleport
             if (mWasShowingProgress)
             {
                 gViewerWindow->setShowProgress(false, false);
-                mWasShowingProgress = false;
+                mWasShowingProgress   = false;
+                mWasShowingFullscreen = false;
             }
             return;
         }
 
-        gViewerWindow->setShowProgress(true, mUiSnapshot.show_fullscreen);
+        if (!mWasShowingProgress || mWasShowingFullscreen != mUiSnapshot.show_fullscreen)
+        {
+            if (mUiSnapshot.show_fullscreen && gViewerWindow->getProgressView())
+            {
+                gViewerWindow->getProgressView()->releaseTextures();
+            }
+            if (mWasShowingProgress)
+            {
+                gViewerWindow->setShowProgress(false, false);
+            }
+            gViewerWindow->setShowProgress(true, mUiSnapshot.show_fullscreen);
+            mWasShowingProgress   = true;
+            mWasShowingFullscreen = mUiSnapshot.show_fullscreen;
+        }
+
         gViewerWindow->setProgressCancelButtonVisible(mUiSnapshot.cancel_visible, LLTrans::getString("Cancel"));
         gViewerWindow->setProgressPercent(mUiSnapshot.percent);
         gViewerWindow->setProgressString(mUiSnapshot.status_text);
-        mWasShowingProgress = true;
     }
 
     void Controller::applyTerminalActions(const TerminalActions& term)
