@@ -41,6 +41,7 @@ subprocess.run([sys.argv[1]],input='\n'.join(rows),text=True,check=True)
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -89,6 +90,79 @@ struct LLVOAvatar
 static void check(bool valid)
 {
     if (!valid) throw std::runtime_error("composite person regression");
+}
+
+static void checkSections(LLVOAvatar& avatar, const llcomposite::person::Vertices& full,
+                          const llcomposite::person::Indices& fullIndices)
+{
+    using namespace llcomposite::person;
+    using llcomposite::appendPerson;
+    // Bits are head, upper and lower. The separate waist caps disappear
+    // when both body halves are present.
+    constexpr unsigned vertices[]={0,196,974,1170,758,954,1714,1910};
+    constexpr unsigned triangles[]={0,384,1880,2264,1488,1872,3336,3720};
+    for (unsigned mask=0;mask<8;++mask)
+    {
+        const Sections s{bool(mask&1),bool(mask&2),bool(mask&4)};
+        Vertices v{{1,2,3}};
+        Indices t{0,0,0};
+        check(appendPerson(avatar,v,t,s)==bool(mask));
+        check(v.size()==1+vertices[mask] && t.size()==3+triangles[mask]*3);
+        check(v.front()==full.front() && !t[0] && !t[1] && !t[2]);
+        if (mask==7) check(v==full && t==fullIndices);
+        size_t next=1;
+        auto part=[&](size_t base,size_t count)
+        {
+            for (size_t j=0;j<count;++j) check(v.at(next++)==full.at(1+base+j));
+        };
+        if (s.upper && s.lower) part(0,258);
+        else if (s.lower)
+        {
+            part(0,96);
+            part(256,1);
+            ++next; // upper waist cap
+        }
+        else if (s.upper)
+        {
+            part(80,176);
+            ++next; // lower waist cap
+            part(257,1);
+        }
+        if (s.head) part(258,196);
+        if (s.upper) part(454,398);
+        if (s.lower) part(852,330);
+        if (s.upper) part(1182,398);
+        if (s.lower) part(1580,330);
+        check(next==v.size());
+
+        // Every edge occurs twice with opposite winding. This includes
+        // the cut at the 16-sided waist ring of each isolated half.
+        std::map<std::pair<U32,U32>,unsigned> edges;
+        for (size_t i=3;i<t.size();i+=3)
+            for (unsigned j=0;j<3;++j)
+            {
+                const auto a=t[i+j], b=t[i+(j+1)%3];
+                check(a && a<v.size() && a!=b);
+                check(++edges[{a,b}]==1);
+            }
+        for (const auto& entry:edges)
+            check(edges.count({entry.first.second,entry.first.first})==1);
+    }
+
+    // Missing or malformed hidden joints must not reject independent
+    // sections. If the joint is required, failure leaves the batch intact.
+    for (const auto& [slot,s]:std::array<std::pair<int,Sections>,4>{{
+        {6,{false,false,true}}, {8,{false,true,true}},
+        {58,{true,false,true}}, {107,{true,true,false}}}})
+    {
+        auto* saved=avatar.bones[slot];
+        avatar.bones[slot]=nullptr;
+        Vertices v;
+        Indices t;
+        check(appendPerson(avatar,v,t,s));
+        check(!appendPerson(avatar,v,t) && v.size()==s.vertices() && t.size()==s.indices());
+        avatar.bones[slot]=saved;
+    }
 }
 
 int main()
@@ -140,6 +214,7 @@ int main()
             std::cin >> expected;
             check(std::cin && indices[i]==expected+1);
         }
+        checkSections(avatar,vertices,indices);
         check(appendPerson(avatar,vertices,indices));
         for (unsigned i=1;i<1911;++i) check(vertices[i+1910]==vertices[i]);
         for (unsigned i=3;i<11163;++i) check(indices[i+11160]==indices[i]+1910);
@@ -160,8 +235,10 @@ int main()
         // Collapsed right heel fails in the last shell, after emission.
         joints[110].x.p = {};
         rejected();
+        check(!appendPerson(avatar,vertices,indices,{false,false,true}) && vertices==v && indices==t);
+        check(appendPerson(avatar,vertices,indices,{true,true,false}));
         ++cases;
     }
     check(cases>0 && std::cin.eof());
-    std::cout << cases << " poses matched 1910 vertices and 11160 indices each, batch and rollback passed\n";
+    std::cout << cases << " poses matched 1910 vertices and 11160 indices each, all 8 masks, closed seams, batch and rollback passed\n";
 }

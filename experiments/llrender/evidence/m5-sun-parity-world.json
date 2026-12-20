@@ -1,0 +1,629 @@
+{
+  "spdx": "GPL-3.0-or-later",
+  "scope": "M5SunParity signed-in observer, Windows OpenGL 4.6. Private D24 comparisons of selected solid sun casters. Visits can repeat and reference samples include overdraw. The visible renderer remains unchanged.",
+  "date": "2026-12-20",
+  "opened": "14:11:49",
+  "goodbye": "14:29:09",
+  "binary_sha256": "bf28a7a53d76b4bdbc7635f62d5fa135c99703a18e33f539be52f5d2a55b2d55",
+  "log_sha256": "43169fe5c78b293629141d08d20708ed5f665be338963a789541dd59befc36e7",
+  "closed": true,
+  "cutover_admitted": true,
+  "cutover_scope": "Whole unrigged solid directional draw ranges with current sealed records and matching CPU positions only.",
+  "device": {
+    "utc": "14:29:06",
+    "frames": 124279,
+    "surfaces": 1,
+    "retired": 20,
+    "waits": 1,
+    "peak_bytes": 91683680,
+    "worlds": 77255,
+    "missing": 14,
+    "alpha": 77255,
+    "indexed": 19299,
+    "covered": 433,
+    "mdi": 433,
+    "retained": 16892,
+    "shared": 3,
+    "mesh_bytes": 45882764,
+    "compacted": 18,
+    "measured": 77270
+  },
+  "sun": {
+    "utc": "14:29:06",
+    "tries": 5200,
+    "empty": 4322,
+    "hinted": 13341,
+    "skipped": 79,
+    "invalid": 0,
+    "late": 1,
+    "over": 19859,
+    "failures": 0,
+    "busy": 114,
+    "compared": 763,
+    "covered": 594,
+    "mask": 15,
+    "different": 0,
+    "pixels": 0,
+    "xyz_checked": 5936176,
+    "xyz_different": 0
+  },
+  "totals": {
+    "visits": 763,
+    "covered": 594,
+    "diff": 0,
+    "uncovered_diff": 0,
+    "samples": 290782979,
+    "changed": 0,
+    "faces": 15221,
+    "indices": 17303691,
+    "hits": 6755,
+    "uploads": 8466
+  },
+  "by_cascade": [
+    {
+      "cascade": 0,
+      "visits": 309,
+      "covered": 152,
+      "diff": 0,
+      "uncovered_diff": 0,
+      "samples": 273436829,
+      "changed": 0,
+      "faces": 6817,
+      "indices": 3853695,
+      "hits": 4253,
+      "uploads": 2564
+    },
+    {
+      "cascade": 1,
+      "visits": 319,
+      "covered": 308,
+      "diff": 0,
+      "uncovered_diff": 0,
+      "samples": 14467489,
+      "changed": 0,
+      "faces": 4459,
+      "indices": 8984709,
+      "hits": 1373,
+      "uploads": 3086
+    },
+    {
+      "cascade": 2,
+      "visits": 68,
+      "covered": 68,
+      "diff": 0,
+      "uncovered_diff": 0,
+      "samples": 2425166,
+      "changed": 0,
+      "faces": 1817,
+      "indices": 2301687,
+      "hits": 499,
+      "uploads": 1318
+    },
+    {
+      "cascade": 3,
+      "visits": 67,
+      "covered": 66,
+      "diff": 0,
+      "uncovered_diff": 0,
+      "samples": 453495,
+      "changed": 0,
+      "faces": 2128,
+      "indices": 2163600,
+      "hits": 630,
+      "uploads": 1498
+    }
+  ],
+  "all_hits": {
+    "visits": 63,
+    "covered": 36,
+    "diff": 0,
+    "uncovered_diff": 0,
+    "samples": 64057094,
+    "changed": 0,
+    "faces": 1648,
+    "indices": 757509,
+    "hits": 1648,
+    "uploads": 0
+  },
+  "all_uploads": {
+    "visits": 256,
+    "covered": 190,
+    "diff": 0,
+    "uncovered_diff": 0,
+    "samples": 4271174,
+    "changed": 0,
+    "faces": 2082,
+    "indices": 6317265,
+    "hits": 0,
+    "uploads": 2082
+  },
+  "single_face": {
+    "visits": 27,
+    "covered": 7,
+    "diff": 0,
+    "uncovered_diff": 0,
+    "samples": 318166,
+    "changed": 0,
+    "faces": 27,
+    "indices": 321243,
+    "hits": 5,
+    "uploads": 22
+  },
+  "records": {
+    "utc": "14:29:06",
+    "frames": 77269,
+    "objects": 38846,
+    "live": 38846,
+    "births": 49853,
+    "deaths": 49853,
+    "bootstrap": 0,
+    "events": 51072137,
+    "coalesced": 33454590,
+    "written": 4513738,
+    "removed": 11000,
+    "unchanged": 13053957,
+    "retired": 0,
+    "pending": 38846,
+    "peak": 38846,
+    "age": 0,
+    "max_age": 73,
+    "deadlines": 753,
+    "pressure": 0,
+    "rejected": 0,
+    "visited": 9826120,
+    "sweeps": 1305,
+    "matched": 9413481,
+    "deferred": 17218,
+    "inverse": 3700599,
+    "faces": 20066261,
+    "surfaces": 20066261,
+    "loading": 0,
+    "animated": 219197,
+    "bounded": 9413481,
+    "unseen": 9127767,
+    "attached": 883588,
+    "hud": 18245,
+    "actors": 917401,
+    "rigged": 804508,
+    "poses": 673050,
+    "meshes": 0,
+    "subscribers": 0,
+    "base_assets": 0,
+    "base_subscribers": 0,
+    "tangents": 2586,
+    "assets": 5156,
+    "generated": 21373,
+    "shared_edits": 137263,
+    "media_face": 2,
+    "media_parcel": 0,
+    "media_diffuse": 0,
+    "media_flags": 0,
+    "place_reads": 4849930,
+    "place_bytes": 1144583480,
+    "place_ns": 626553100,
+    "mesh_reads": 194554,
+    "mesh_bytes": 34633720,
+    "mesh_ns": 61265900,
+    "look_reads": 13698844,
+    "look_bytes": 24500126216,
+    "look_ns": 5648265800,
+    "skin_reads": 196835,
+    "skin_bytes": 18896160,
+    "skin_ns": 11061000,
+    "pre_cull": 77269,
+    "units": 377654,
+    "members": 29767526,
+    "ready_units": 283289,
+    "actor_units": 1395,
+    "fallback_units": 92802,
+    "changed_units": 168,
+    "hot_pending": 1834399,
+    "hot_rigged": 23692584,
+    "hot_posed": 23692584,
+    "hot_unseen": 2367897,
+    "hot_unindexed": 1636,
+    "hot_limits": 0,
+    "hot_ns": 62250579700,
+    "hot_max_phase_ns": 2608500,
+    "pose_cache": 0,
+    "pose_joints": 23692584,
+    "pose_no_actor": 0,
+    "pose_dead": 0,
+    "pose_unbuilt": 0,
+    "pose_no_skin": 0,
+    "pose_empty": 0,
+    "pose_bind": 0,
+    "pose_uninitialized": 0,
+    "pose_short": 0,
+    "pose_negative": 0,
+    "pose_missing": 0,
+    "pose_chain": 0,
+    "pose_invalid": 0,
+    "pose_reused": 583540,
+    "pose_pending": 131458,
+    "faults": 0
+  },
+  "field_faults": {},
+  "lamps": {
+    "utc": "14:29:06",
+    "frames": 77255,
+    "affected": 0,
+    "rejected": 0,
+    "rejected_spots": 0,
+    "rejected_points": 0,
+    "accepted": 3800681,
+    "object": 0,
+    "path": 0,
+    "input": 0,
+    "falloff": 0,
+    "colour": 0,
+    "parameters": 0,
+    "angle": 0,
+    "scale": 0,
+    "apex": 0,
+    "axes": 0,
+    "scalars": 0,
+    "depth": 0,
+    "slope": 0,
+    "margin": 0,
+    "length": 0,
+    "orthogonality": 0,
+    "other": 0
+  },
+  "textures": {
+    "utc": "14:29:06",
+    "frames": 77269,
+    "commands": 20314868,
+    "missing": 117814,
+    "required": 13025,
+    "uncertain": 58277,
+    "unused": 46512,
+    "absent_slots": 0,
+    "unnamed_slots": 17072,
+    "disabled_slots": 47257,
+    "indexed_slots": 73644,
+    "normal_choice_slots": 2,
+    "unknown_slots": 0,
+    "required_base": 10456,
+    "required_normal": 2886,
+    "required_packed": 3730,
+    "required_emissive": 0
+  },
+  "alpha": {
+    "accepted": 77269,
+    "rejected": 0
+  },
+  "proxy": {
+    "scope": "Counters cover 64 updates per complete block. Bodies and parts count all wearers, fitted includes the local classic body and fitted attachments. The counters cannot identify a failed body section or attachment.",
+    "blocks": 1207,
+    "modal_blocks": 1058,
+    "modal_block": {
+      "frames": 64,
+      "bodies": 64,
+      "parts": 4928,
+      "skipped": 896,
+      "deferred": 64,
+      "fitted": 29696,
+      "fittedTriangles": 2753088
+    },
+    "observed_blocks": [
+      {
+        "utc": "14:26:00",
+        "frames": 64,
+        "bodies": 78,
+        "parts": 4928,
+        "shells": 0,
+        "skipped": 896,
+        "deferred": 64,
+        "builds": 0,
+        "hits": 4928,
+        "prepared": 3165072,
+        "fitted": 29682,
+        "fittedTriangles": 2712096,
+        "lights": 960,
+        "faces": 1788,
+        "ownFaces": 209,
+        "submitted": 12190929,
+        "pixels": 10951363,
+        "misses": 0
+      },
+      {
+        "utc": "14:26:00",
+        "frames": 64,
+        "bodies": 107,
+        "parts": 4928,
+        "shells": 0,
+        "skipped": 896,
+        "deferred": 64,
+        "builds": 0,
+        "hits": 4928,
+        "prepared": 3188040,
+        "fitted": 29653,
+        "fittedTriangles": 2627184,
+        "lights": 896,
+        "faces": 1676,
+        "ownFaces": 202,
+        "submitted": 11822850,
+        "pixels": 10461327,
+        "misses": 0
+      }
+    ],
+    "additional_bodies": 57,
+    "fewer_fitted": 57,
+    "fewer_fitted_triangles_per_unit": 2928
+  },
+  "removals": [
+    {
+      "id": 120233,
+      "display": 122144,
+      "handlers": 1,
+      "removed": 1,
+      "omitted": 0,
+      "partial": false,
+      "frame_ms": 213.5257,
+      "network_ms": 150.4762,
+      "recorded_handler_ms": 149.9725,
+      "dominant_step": "compact",
+      "dominant_ms": 60.5598,
+      "utc": "14:28:01",
+      "dead": 6239,
+      "remaining": 0,
+      "cache_ms": 14.349,
+      "mark_ms": 59.4382,
+      "walk_ms": 13.3351
+    }
+  ],
+  "severe": [
+    {
+      "utc": "14:11:54",
+      "world": 0,
+      "frame": 1,
+      "wall_us": 2085548,
+      "thread_us": 15625,
+      "largest_phase": "idle",
+      "phase_us": 2055002,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 0,
+        "commit_free_kib": [
+          31895512,
+          31380728
+        ],
+        "commit_limit_kib": [
+          69869796,
+          69869796
+        ],
+        "phys_free_kib": [
+          40384716,
+          40407312
+        ],
+        "private_kib": [
+          4382600,
+          4934680
+        ],
+        "working_kib": [
+          768948,
+          756480
+        ],
+        "faults": [
+          270431,
+          276770
+        ]
+      }
+    },
+    {
+      "utc": "14:12:25",
+      "world": 0,
+      "frame": 44545,
+      "wall_us": 2239173,
+      "thread_us": 2171875,
+      "largest_phase": "idle",
+      "phase_us": 2224101,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 239199,
+        "commit_free_kib": [
+          28772444,
+          27563236
+        ],
+        "commit_limit_kib": [
+          69869796,
+          69869796
+        ],
+        "phys_free_kib": [
+          39705144,
+          39170628
+        ],
+        "private_kib": [
+          4318452,
+          4505456
+        ],
+        "working_kib": [
+          829764,
+          991596
+        ],
+        "faults": [
+          376018,
+          536064
+        ]
+      }
+    },
+    {
+      "utc": "14:12:27",
+      "world": 0,
+      "frame": 44796,
+      "wall_us": 1387207,
+      "thread_us": 1375000,
+      "largest_phase": "idle",
+      "phase_us": 1385097,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 426565,
+        "commit_free_kib": [
+          27563236,
+          27281920
+        ],
+        "commit_limit_kib": [
+          69869796,
+          69869796
+        ],
+        "phys_free_kib": [
+          39170628,
+          39158828
+        ],
+        "private_kib": [
+          4505456,
+          4738768
+        ],
+        "working_kib": [
+          991596,
+          980716
+        ],
+        "faults": [
+          536064,
+          674034
+        ]
+      }
+    },
+    {
+      "utc": "14:12:29",
+      "world": 0,
+      "frame": 44798,
+      "wall_us": 1540836,
+      "thread_us": 1531250,
+      "largest_phase": "idle",
+      "phase_us": 1539096,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 295901,
+        "commit_free_kib": [
+          27281920,
+          25777288
+        ],
+        "commit_limit_kib": [
+          69869796,
+          69869796
+        ],
+        "phys_free_kib": [
+          39158828,
+          37901960
+        ],
+        "private_kib": [
+          4738768,
+          6102968
+        ],
+        "working_kib": [
+          980716,
+          2193080
+        ],
+        "faults": [
+          674034,
+          1027510
+        ]
+      }
+    },
+    {
+      "utc": "14:12:33",
+      "world": 0,
+      "frame": 44834,
+      "wall_us": 1492233,
+      "thread_us": 1484375,
+      "largest_phase": "objects",
+      "phase_us": 1443592,
+      "lights": 0,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 262117,
+        "commit_free_kib": [
+          24397204,
+          23399100
+        ],
+        "commit_limit_kib": [
+          69869796,
+          69869796
+        ],
+        "phys_free_kib": [
+          37275984,
+          36750408
+        ],
+        "private_kib": [
+          7125304,
+          8024336
+        ],
+        "working_kib": [
+          2673124,
+          3202504
+        ],
+        "faults": [
+          1796247,
+          2203313
+        ]
+      }
+    }
+  ],
+  "timing": {
+    "scope": "The log records every interval of at least one second. Shorter triggers are rate limited, so the worst logged in-world interval is a lower bound.",
+    "frames": 122370,
+    "slow": 97,
+    "severe": 5,
+    "triggers": 25,
+    "max_wall_us": 2239173,
+    "max_gap_us": 106,
+    "max_reporting_us": 390,
+    "logged_intervals": 118,
+    "worst_logged_world_trigger": {
+      "utc": "14:27:14",
+      "world": 1,
+      "frame": 119547,
+      "wall_us": 390298,
+      "thread_us": 250000,
+      "largest_phase": "shadows",
+      "phase_us": 144482,
+      "lights": 170,
+      "comparison_on_display": false,
+      "pressure": {
+        "sample_age_us": 0,
+        "commit_free_kib": [
+          15406556,
+          13922008
+        ],
+        "commit_limit_kib": [
+          69868236,
+          69868236
+        ],
+        "phys_free_kib": [
+          32666748,
+          32392252
+        ],
+        "private_kib": [
+          16010672,
+          17493720
+        ],
+        "working_kib": [
+          6122572,
+          6386396
+        ],
+        "faults": [
+          8555477,
+          8692643
+        ]
+      }
+    },
+    "severe_in_world": 0,
+    "worst_logged_world": {
+      "utc": "14:27:14",
+      "world": 1,
+      "frame": 119546,
+      "wall_us": 418986,
+      "thread_us": 359375,
+      "largest_phase": "admission",
+      "phase_us": 177576,
+      "lights": 98,
+      "comparison_on_display": false
+    }
+  }
+}

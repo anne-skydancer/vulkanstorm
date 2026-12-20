@@ -176,7 +176,7 @@ def build():
     try:
         # All M5 stages share the window implementation and disable automatic
         # project references to keep the accepted staged runtime isolated.
-        for target in ('llmath', 'llprimitive', 'llrender', 'llwindow', 'vulkanstorm-bin'):
+        for target in ('llmath', 'llprimitive', 'llrender', 'llwindow', 'llappearance', 'vulkanstorm-bin'):
             cmd = ['cmake', '--build', BUILD, '--config', 'RelWithDebInfo', '--target', target,
                    '--parallel', '1', '--', '/nodeReuse:false', '/p:BuildProjectReferences=false']
             if target == 'vulkanstorm-bin':

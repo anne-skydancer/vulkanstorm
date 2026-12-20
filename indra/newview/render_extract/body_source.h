@@ -154,7 +154,9 @@ inline void captureBody(LLVOAvatar& avatar, MeshObject& dest, MeshBudget& budget
     }
     const auto add = [&](EMeshIndex id, ETextureIndex baked)
     {
-        if (avatar.isTextureVisible(baked))
+        const auto* group=avatar.getMeshLODGroup(id);
+        if (group && group->isMeshVisible() && avatar.isTextureVisible(baked) &&
+            (!selected[id] || selected[id]->isMeshVisible()))
             dest.issues |= selected[id] ? body_source::copy(*selected[id], dest, budget) : MeshMissing;
     };
     add(MESH_ID_HEAD, TEX_HEAD_BAKED);

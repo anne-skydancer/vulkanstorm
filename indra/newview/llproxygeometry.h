@@ -174,6 +174,8 @@ bool skin(const float* p,const Influence& vertex,Transform transform,Point& resu
 }
 
 #ifndef LLPROXY_GEOMETRY_FIXTURE
+#include "llmaterial.h"
+#include "llproxyvisibility.h"
 #include "llproxyclassic.h"
 #include "llproxyfit.h"
 
@@ -301,10 +303,11 @@ class Geometry
             const auto* face=d->getFace(i);
             const auto* te=v->getTE(U8(i));
             if (!face || !te || face->getTEOffset()!=i) { ++stats.skipped; continue; }
-            const auto* mat=te->getGLTFRenderMaterial();
-            if (mat ? mat->mAlphaMode!=LLGLTFMaterial::ALPHA_MODE_OPAQUE &&
-                !(mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK && mat->mAlphaCutoff==0.f) &&
-                mat->mBaseColor.mV[3]<=0.f : te->getColor().mV[3]<=0.f) continue;
+            if (!faceVisible(*te))
+            {
+                if (own) ++stats.hiddenFaces;
+                continue;
+            }
             const auto& f=mesh->getVolumeFace(i);
             if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
@@ -337,7 +340,11 @@ class Geometry
                 };
                 if (!fitted.append(*mesh,i,f,stable,binding ? U32(joints) : 0u,
                                    positions,indices,read,matrix,stats))
+                {
                     ++stats.skipped;
+                    ++stats.unfittedFaces;
+                }
+                else ++stats.wornFaces;
                 continue;
             }
             const auto pose=[&](U16 j,Point& out) {
@@ -395,6 +402,7 @@ public:
     {
         U32 bodies=0,fallbacks=0,parts=0,skipped=0,builds=0,hits=0,deferred=0,vertices=0,triangles=0;
         U32 fitted=0,fittedTriangles=0;
+        U32 self=0,visibleMask=0,classicMask=0,substituteMask=0,wornFaces=0,hiddenFaces=0,unfittedFaces=0,emptySelf=0;
     } stats;
 
     void begin()
@@ -423,6 +431,12 @@ public:
         if (!on_main_thread() || avatar.isDead() || avatar.isUIAvatar() || work>=1024) return false;
         const auto start=indices.size();
         own=avatar.isSelf() && !avatar.isControlAvatar();
+        const auto body=avatar.isControlAvatar() ? BodyVisibility{} : BodyVisibility::read(avatar);
+        if (own)
+        {
+            ++stats.self;
+            stats.visibleMask|=body.visible;
+        }
         ++work;
         if (work<=avatarLimit)
         {
@@ -435,13 +449,23 @@ public:
             }
             else
             {
-                if (own && classic.append(avatar,positions,indices))
+                const auto missing=own ? classic.append(avatar,body,positions,indices) : body;
+                if (own && indices.size()>start)
                 {
+                    stats.classicMask|=body.visible & ~missing.visible;
                     ++stats.fitted;
                     stats.fittedTriangles+=U32((indices.size()-start)/3);
                 }
-                else if (llcomposite::appendPerson(avatar,positions,indices)) ++stats.bodies;
-                else if (!fallback(avatar)) return false;
+                // Only substitute a visible section whose reduction failed.
+                // Worn meshes are independently eligible even if every
+                // system mesh is hidden or the skeleton cannot be read.
+                const auto sections=missing.sections();
+                if (sections.indices() && llcomposite::appendPerson(avatar,positions,indices,sections))
+                {
+                    ++stats.bodies;
+                    if (own) stats.substituteMask|=missing.anatomy();
+                }
+                else if (missing.whole()) fallback(avatar);
                 for (const auto& entry:avatar.mAttachmentPoints)
                 {
                     const auto* point=entry.second;
@@ -455,10 +479,12 @@ public:
                 }
             }
         }
-        // Animesh has no resident body. If the animated asset is missing
-        // or deferred, a person-shaped substitute would cast a phantom.
-        if (indices.size()==start && (avatar.isControlAvatar() || !fallback(avatar)))
+        else if (body.whole()) fallback(avatar);
+        // Never invent a whole wearer for a hidden, deferred or empty part.
+        // A successful range must have geometry for the bounds walk.
+        if (indices.size()==start)
         {
+            if (own) ++stats.emptySelf;
             ++stats.skipped;
             return false;
         }

@@ -219,6 +219,7 @@ struct Pass
         U32 frames=0,bodies=0,parts=0,shells=0,skipped=0,deferred=0,hits=0,builds=0;
         U32 prepared=0,lights=0,faces=0,own=0,misses=0;
         U32 fitted=0,fittedTriangles=0;
+        U32 self=0,visibleMask=0,classicMask=0,substituteMask=0,wornFaces=0,hiddenFaces=0,unfittedFaces=0,emptySelf=0;
         U64 submitted=0,pixels=0;
         double poseMs=0,drawMs=0;
     } meter;
@@ -277,7 +278,11 @@ struct Pass
                 << " fitted=" << meter.fitted << " fittedTriangles=" << meter.fittedTriangles
                 << " lights=" << meter.lights << " faces=" << meter.faces << " ownFaces=" << meter.own
                 << " submitted=" << meter.submitted << " pixels=" << meter.pixels << " misses=" << meter.misses
-                << " poseMs=" << meter.poseMs << " drawMs=" << meter.drawMs << LL_ENDL;
+                << " poseMs=" << meter.poseMs << " drawMs=" << meter.drawMs
+                << " self=" << meter.self << " visibleMask=" << meter.visibleMask << " classicMask=" << meter.classicMask
+                << " substituteMask=" << meter.substituteMask << " wornFaces=" << meter.wornFaces
+                << " hiddenFaces=" << meter.hiddenFaces << " unfittedFaces=" << meter.unfittedFaces
+                << " emptySelf=" << meter.emptySelf << LL_ENDL;
             meter={};
         }
         ++meter.frames;
@@ -329,6 +334,10 @@ struct Pass
         meter.builds+=s.builds; meter.hits+=s.hits;
         meter.prepared+=s.triangles;
         meter.fitted+=s.fitted; meter.fittedTriangles+=s.fittedTriangles;
+        meter.self+=s.self; meter.visibleMask|=s.visibleMask;
+        meter.classicMask|=s.classicMask; meter.substituteMask|=s.substituteMask;
+        meter.wornFaces+=s.wornFaces; meter.hiddenFaces+=s.hiddenFaces;
+        meter.unfittedFaces+=s.unfittedFaces; meter.emptySelf+=s.emptySelf;
         frame=now;
         available=true;
         meter.poseMs+=(LLTimer::getTotalSeconds()-start)*1000.;

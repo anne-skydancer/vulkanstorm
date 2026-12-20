@@ -38,11 +38,16 @@ def inputs(cluster=False,records=False):
                  'newview/llviewertexture.h','newview/llface.h','newview/llface.cpp',
                  'newview/llviewerobjectlist.cpp','newview/llvovolume.cpp','newview/llvovolume.h','newview/lldrawable.cpp')]
         files += list((m.REPO/'indra/newview/render_extract').glob('record_*.h'))
+        files += [m.REPO/'indra/llappearance'/name for name in ('llavatarappearance.h','llavatarjoint.h')]
+        files += [m.REPO/'indra/newview'/name for name in ('llprojectorshadows.cpp','llproxypass.h',
+                  'llproxygeometry.h','llproxyclassic.h','llcompositeperson.h','llproxyfit.h',
+                  'llproxyvisibility.h','render_extract/body_source.h')]
         files += [m.HERE.parent/file for file in (
             'core/sun_batch.h','core/mesh_store.h','core/resources.h','core/light_work.h','gl46/raster.h',
             'gl46/sun_check.h','adapters/input_diagnostics.h','proof/sun_depth.py','proof/sun_depth_test.cpp',
             'proof/generated/sun_depth.inl','shaders/sun_depth.slang','proof/input_diagnostics_test.cpp',
-            'proof/mesh_store_test.cpp','proof/stall_test.cpp','proof/sun_replay.py','proof/sun_replay.cpp')]
+            'proof/mesh_store_test.cpp','proof/stall_test.cpp','proof/sun_replay.py','proof/sun_replay.cpp',
+            'proof/proxy_visibility_test.cpp','proof/composite_person_test.cpp')]
         files += [m.REPO/'indra/newview'/name for name in
                   ('llworld.cpp','llviewerregion.cpp','render_extract/teardown.h','render_extract/m5_stall.h')]
         files += [m.REPO/'indra/newview/render_extract'/file for file in
@@ -105,6 +110,9 @@ def check_objects(cluster=False,records=False):
                   'stale llwindow or viewer link')
     if records:
         events = viewer/'render_extract/record_events.h'
+        files['llprojectorshadows']=[viewer/name for name in ('llproxypass.h','llproxygeometry.h',
+                  'llproxyclassic.h','llcompositeperson.h','llproxyfit.h','llproxyvisibility.h',
+                  'render_extract/body_source.h','../llappearance/llavatarappearance.h','../llappearance/llavatarjoint.h')]
         for name in ('llworld','llviewerregion','llviewerobjectlist','m5_display'):
             files.setdefault(name,[]).extend([events.parent/'teardown.h',events.parent/'m5_stall.h'])
         for name in ('pipeline','lldrawable','llviewerobject','llviewerobjectlist','llvovolume'):
@@ -191,6 +199,7 @@ def main():
     group.add_argument('--media',action='store_true',help='Use the isolated face media build')
     group.add_argument('--sun',action='store_true',help='Use the isolated solid sun comparison')
     group.add_argument('--parity',action='store_true',help='Use the isolated M5SunParity comparison')
+    group.add_argument('--appearance',action='store_true',help='Use M5Appearance with BoM-aware local casters')
     parser.add_argument('action',choices=['stage','contracts','build','shadow-modes','smoke','probe','record'])
     args = parser.parse_args()
     stage = 'M5Cluster' if args.cluster else 'M5Core'
@@ -222,6 +231,8 @@ def main():
         stage,key = 'M5Media','m5-media'
         control = m.BUILD/'newview/M5Fresh/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-fresh-viewer.json'
+    if args.appearance:
+        args.parity = True
     if args.sun or args.parity:
         args.sun = True
         args.cluster = args.records = args.fresh = args.media = True
@@ -232,6 +243,10 @@ def main():
         stage,key = 'M5SunParity','m5-sun-parity'
         control = m.BUILD/'newview/M5Sun/RelWithDebInfo'/m.EXE.name
         receipt = m.PIN.parent/'m5-sun-viewer.json'
+    if args.appearance:
+        stage,key = 'M5Appearance','m5-appearance'
+        control = m.BUILD/'newview/M5SunParity/RelWithDebInfo'/m.EXE.name
+        receipt = m.PIN.parent/'m5-sun-parity-viewer.json'
     control_hash = json.loads(receipt.read_bytes())['binary_sha256']
     # M5's display owner checks the executable basename. Isolate by directory.
     m.STAGE = m.BUILD/'newview'/stage/'RelWithDebInfo'
@@ -294,7 +309,8 @@ def main():
                     m.require(probe['sun'] and probe['pose_classified'],'missing solid sun or pose proof')
                 if args.parity:
                     m.require(probe['media'].get('bindings'),'missing shared glTF binding proof')
-                baseline = 'sun' if args.parity else 'media' if args.sun else 'fresh' if args.media else 'material'
+                baseline = ('sun-parity' if args.appearance else 'sun' if args.parity else
+                            'media' if args.sun else 'fresh' if args.media else 'material')
                 previous = m.TMP/('m5-'+baseline+'-reports')/'smoke.json'
                 if smoke['pixel_evidence']=='captured' and previous.is_file() and control.exists():
                     prior = json.loads(previous.read_bytes())

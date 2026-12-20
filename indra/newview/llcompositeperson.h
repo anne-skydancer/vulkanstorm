@@ -28,6 +28,28 @@ using Indices = std::vector<U32>;
 constexpr U32 vertexCount = 1910;
 constexpr U32 indexCount = 3720*3;
 
+// Partial bodies share the ring at the base of mTorso. Cap it only
+// when one side is absent. A full torso remains one uninterrupted loft.
+struct Sections
+{
+    bool head=true, upper=true, lower=true;
+    constexpr U32 torsoRings() const
+    {
+        return upper ? (lower ? 16u : 11u) : (lower ? 6u : 0u);
+    }
+    constexpr U32 vertices() const
+    {
+        return (torsoRings() ? 16u*torsoRings()+2u : 0u) +
+            (head ? 196u : 0u) + (upper ? 796u : 0u) + (lower ? 660u : 0u);
+    }
+    constexpr U32 indices() const
+    {
+        return 3u*(32u*torsoRings() + (head ? 384u : 0u) +
+            (upper ? 1528u : 0u) + (lower ? 1296u : 0u));
+    }
+};
+static_assert(Sections{}.vertices()==vertexCount && Sections{}.indices()==indexCount);
+
 struct Joint
 {
     V p, scale, end;
@@ -81,12 +103,12 @@ inline bool child(const Joint& parent, const Transform& local, Joint& out)
 // Take local joint values once on the display thread. LLJoint's world
 // accessors can update the live skeleton. Match LLXformMatrix::update in
 // double precision instead, including the animated root and a seated parent.
-inline bool readPose(LLVOAvatar& avatar, Pose& pose)
+inline bool readPose(LLVOAvatar& avatar, Pose& pose, Sections sections={})
 {
-    if (avatar.isDead() || avatar.isControlAvatar() || avatar.isUIAvatar()) return false;
+    if (!sections.vertices() || avatar.isDead() || avatar.isControlAvatar() || avatar.isUIAvatar()) return false;
     auto* root = avatar.getRootJoint();
     const auto& bones = avatar.getSkeleton();
-    if (!root || bones.size()<pose.size()) return false;
+    if (!root) return false;
     Joint base{}, origin{};
     base.p = V(0);
     base.r = Axes(1.);
@@ -163,6 +185,13 @@ inline bool readPose(LLVOAvatar& avatar, Pose& pose)
     };
     for (const Slot& s : slots)
     {
+        // All sections depend on the pelvis through mTorso. Head and arms
+        // need the remaining spine. A hidden limb cannot veto a visible one.
+        if (s.index>=107 ? !sections.lower :
+            s.index>=58 ? !sections.upper :
+            s.index>=7 ? !sections.head :
+            s.index>=4 && !sections.upper && !sections.head) continue;
+        if (size_t(s.index)>=bones.size()) return false;
         auto* bone = bones[s.index];
         auto* parent = s.parent<0 ? root : bones[s.parent];
         auto& dst = pose[s.index];
@@ -303,7 +332,7 @@ struct Shape
         return true;
     }
 
-    bool build(const Pose& pose)
+    bool build(const Pose& pose, Sections sections={})
     {
         Ring rings[16];
         U32 n=0;
@@ -313,33 +342,42 @@ struct Shape
                 rings[n++] = {bone.p+bone.r[2]*p.t+bone.r[0]*p.shift,
                               bone.r[0]*p.depth,bone.r[1]*p.width};
         };
-        section(pose[0],{{-.195,-.009,.063,.113},{-.156,-.009,.103,.171},{-.101,-.010,.136,.198},
-                         {-.042,-.010,.141,.201},{.021,.002,.122,.180}});
-        section(pose[3],{{-.020,.016,.115,.158},{.043,.023,.104,.133},{.104,.023,.102,.127}});
-        section(pose[6],{{-.060,.019,.106,.133},{.004,.020,.116,.147},{.070,.032,.122,.162},
-                         {.124,.021,.111,.168},{.169,.001,.097,.174},{.203,-.006,.082,.166},
-                         {.229,-.008,.065,.114},{.252,-.006,.048,.061}});
-        loft<16>(rings,n);
-        if (!shaft(pose[7],pose[8],{{-.30,0,.057,.063},{.10,0,.050,.053},
-                                    {.8,0,.043,.049},{1.4,0,.054,.054}})) return false;
-        n=0;
-        section(pose[8],{{-.047,.080,.027,.030},{-.028,.054,.073,.054},{.003,.040,.093,.069},
-                         {.038,.031,.111,.083},{.071,.026,.113,.091},{.103,.020,.106,.092},
-                         {.143,.019,.092,.080},{.166,.015,.066,.059},{.181,.012,.030,.026}});
-        loft<16>(rings,n);
+        if (sections.lower)
+            section(pose[0],{{-.195,-.009,.063,.113},{-.156,-.009,.103,.171},{-.101,-.010,.136,.198},
+                             {-.042,-.010,.141,.201},{.021,.002,.122,.180}});
+        if (sections.lower || sections.upper)
+            section(pose[3],{{-.020,.016,.115,.158}});
+        if (sections.upper)
+        {
+            section(pose[3],{{.043,.023,.104,.133},{.104,.023,.102,.127}});
+            section(pose[6],{{-.060,.019,.106,.133},{.004,.020,.116,.147},{.070,.032,.122,.162},
+                             {.124,.021,.111,.168},{.169,.001,.097,.174},{.203,-.006,.082,.166},
+                             {.229,-.008,.065,.114},{.252,-.006,.048,.061}});
+        }
+        if (n) loft<16>(rings,n);
+        if (sections.head)
+        {
+            if (!shaft(pose[7],pose[8],{{-.30,0,.057,.063},{.10,0,.050,.053},
+                                        {.8,0,.043,.049},{1.4,0,.054,.054}})) return false;
+            n=0;
+            section(pose[8],{{-.047,.080,.027,.030},{-.028,.054,.073,.054},{.003,.040,.093,.069},
+                             {.038,.031,.111,.083},{.071,.026,.113,.091},{.103,.020,.106,.092},
+                             {.143,.019,.092,.080},{.166,.015,.066,.059},{.181,.012,.030,.026}});
+            loft<16>(rings,n);
+        }
         for (int side=0;side<2;++side)
         {
             const Joint* arm = &pose[side ? 78 : 59];
             const Joint* leg = &pose[side ? 107 : 112];
-            if (!shaft(arm[0],arm[1],{
+            if (sections.upper && (!shaft(arm[0],arm[1],{
                 {-.22,.000,.023,.027},{-.16,.003,.055,.051},{.00,.007,.070,.066},
                 {.20,.009,.067,.059},{.43,.012,.056,.052},{.69,.007,.050,.046},
                 {.95,.000,.041,.039},{1.08,-.003,.034,.032},{1.14,0,.018,.018}}) ||
                 !shaft(arm[1],arm[2],{
                 {-.12,.000,.025,.024},{.02,.001,.043,.040},{.22,.003,.046,.045},
                 {.42,.004,.042,.041},{.70,.004,.032,.034},{.97,.002,.025,.030},{1.06,0,.020,.024}}) ||
-                !hand(arm+2) ||
-                !shaft(leg[0],leg[1],{
+                !hand(arm+2))) return false;
+            if (sections.lower && (!shaft(leg[0],leg[1],{
                 {-.13,-.018,.068,.064},{.01,-.021,.096,.090},{.21,-.022,.109,.098},
                 {.38,-.010,.101,.091},{.55,.000,.089,.082},{.77,.005,.073,.070},
                 {.98,.000,.062,.060},{1.07,-.003,.049,.048},{1.12,0,.031,.030}}) ||
@@ -347,28 +385,29 @@ struct Shape
                 {-.10,-.005,.044,.043},{.02,-.007,.062,.059},{.16,-.016,.063,.058},
                 {.32,-.026,.067,.063},{.48,-.028,.064,.060},{.66,-.018,.052,.047},
                 {.88,-.012,.040,.036},{1,-.005,.039,.037},{1.08,0,.026,.026}}) ||
-                !shoe(leg[2],leg[3],leg[4])) return false;
+                !shoe(leg[2],leg[3],leg[4]))) return false;
         }
         return true;
     }
 };
 } // namespace person
 
-// Display-thread only. On failure retain the complete original caster.
+// Display-thread only. An empty selection or failure leaves both streams intact.
 // The caller owns both streams and may append several avatars in one batch.
 inline bool appendPerson(LLVOAvatar& avatar, std::vector<std::array<float,3>>& vertices,
-                         std::vector<U32>& indices)
+                         std::vector<U32>& indices, person::Sections sections={})
 {
     const auto v = vertices.size(), i = indices.size();
     constexpr auto limit = (std::numeric_limits<U32>::max)();
-    if (v>limit-person::vertexCount || i>limit-person::indexCount) return false;
+    const U32 nv=sections.vertices(), ni=sections.indices();
+    if (!nv || v>limit-nv || i>limit-ni) return false;
     person::Pose pose;
-    if (!person::readPose(avatar,pose)) return false;
+    if (!person::readPose(avatar,pose,sections)) return false;
     // Reserve before writing. Retain geometric growth for crowd batches.
-    if (vertices.capacity()<v+person::vertexCount) vertices.reserve(v+v/2+person::vertexCount);
-    if (indices.capacity()<i+person::indexCount) indices.reserve(i+i/2+person::indexCount);
-    if (person::Shape{vertices,indices}.build(pose) &&
-        vertices.size()==v+person::vertexCount && indices.size()==i+person::indexCount) return true;
+    if (vertices.capacity()<v+nv) vertices.reserve(v+v/2+nv);
+    if (indices.capacity()<i+ni) indices.reserve(i+i/2+ni);
+    if (person::Shape{vertices,indices}.build(pose,sections) &&
+        vertices.size()==v+nv && indices.size()==i+ni) return true;
     vertices.resize(v);
     indices.resize(i);
     return false;

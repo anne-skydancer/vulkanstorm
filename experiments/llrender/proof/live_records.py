@@ -271,7 +271,7 @@ def probe():
     m.require(test.count(b'M5 records mismatch')==1 and
               b'field=look.glow face=1 ' in test and negative['faults']==closed['faults']==1 and
               negative['written']==7, 'missing setter was not detected')
-    parity=m.STAGE.parent.name=='M5SunParity'
+    parity=m.STAGE.parent.name in ('M5SunParity','M5Appearance')
     sun=m.STAGE.parent.name=='M5Sun' or parity
     media=m.STAGE.parent.name=='M5Media' or sun
     fresh=m.STAGE.parent.name=='M5Fresh' or media

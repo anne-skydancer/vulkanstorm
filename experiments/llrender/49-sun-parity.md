@@ -4,7 +4,7 @@
 
 [Design index](README.md) · [Capture contract](47-solid-sun.md) · [World counters](evidence/m5-sun-world.json) · [Mesh replay](evidence/sun-replay.json) · [Viewer checks](evidence/m5-sun-parity-viewer.json)
 
-**The signed-in M5Sun run failed.** The current renderer retains the directional shadow draws. M5SunParity corrects the comparison and record updates in a separate executable. A new signed-in run is required before switching eligible solid geometry. Legacy, the fixed visible shaders, point lights, avatar self-shadowing and cloud shading remain unchanged.
+**The original M5Sun run failed. The [M5SunParity rerun](evidence/m5-sun-parity-world.json) passed.** On 20 December, 14:11:49–14:29:09 UTC, 594 of 763 comparisons had reference coverage across all four cascades. There were zero changed depth pixels, zero differences in 5,936,176 CPU vertex checks and zero record faults across 1,305 sweeps. All 23,692,584 rigged pose visits succeeded and no lamp input was rejected. The 13,025 alpha commands missing a required GL name remain a separate qualification issue. This admits only the eligible solid subset described below.
 
 ## Session result
 
@@ -59,7 +59,7 @@ The [Tracy build](evidence/m5-sun-parity-viewer.json) passed cold and warm stoch
 
 The [C++20 inventory](evidence/cxx20-files.csv) still flags 123 files. In the edited set, `gl46/sun_check.h` uses `std::span`, `std::as_bytes` and `std::bit_cast`. The latter moved one line. The key comparison in `sun_capture.h` also depends on C++20 equality in `mesh_store.h`. Neither finding warrants skipping a whole file during modernization.
 
-## Next signed-in check
+## Signed-in check procedure
 
 Run **`build-vc180-m1/newview/M5SunParity/RelWithDebInfo/vulkanstorm-m5-lod.exe`** directly. Keep stochastic shadows on. Use sunlit solid scenery and a populated area with attachments, materials and local lights. Allow loading, move the camera naturally and quit normally. No recording, clear sky, teleport or repeated route is required.
 
