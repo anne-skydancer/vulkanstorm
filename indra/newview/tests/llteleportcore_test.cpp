@@ -1,0 +1,605 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
+//
+// Standalone C++20 unit and replay tests for indra/newview/teleport/:
+//   g++ -std=c++20 -O2 -Wall -Wextra -Werror -I indra/newview indra/newview/teleport/teleport_core.cpp indra/newview/tests/llteleportcore_test.cpp
+
+#include "teleport/teleport_coords.h"
+#include "teleport/teleport_core.h"
+#include "teleport/teleport_handoff.h"
+
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <string>
+
+namespace
+{
+    int gFailures = 0;
+
+    void check(bool cond, const char* what)
+    {
+        if (!cond)
+        {
+            std::printf("FAIL: %s\n", what);
+            ++gFailures;
+        }
+    }
+
+    using namespace vkstorm::teleport;
+
+    RegionIdentity makeRegion(RegionInstanceId inst, std::uint32_t gx, std::uint32_t gy, std::uint16_t port, float width = 256.0f)
+    {
+        return RegionIdentity{
+            .instance_id   = inst,
+            .handle        = makeRegionHandle(gx, gy),
+            .host          = HostEndpoint{ .ip = 0x0A000000u + static_cast<std::uint32_t>(inst), .port = port },
+            .origin_global = Vec3d{ static_cast<double>(gx), static_cast<double>(gy), 0.0 },
+            .width_m       = width
+        };
+    }
+
+    // Replay 1: Long idle, then maturity or outfit gate, window minimized.
+    // Must start a fresh deadline on gate entry and never time out on frame 1.
+    void test_replay_1_long_idle_and_hold_gates()
+    {
+        StateMachine sm;
+        Config cfg;
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13000);
+
+        // Viewer has been idle for 5,000 seconds before the user clicks teleport while outfit is attaching.
+        const double t0 = 5000.0;
+        const StartResult sr = sm.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256512.0, 256128.0, 25.0 } },
+            regA,
+            /*is_local_target=*/false,
+            HoldGate::OutfitAttaching | HoldGate::MaturitySync,
+            /*rlv_locks_cancel=*/false,
+            t0,
+            cfg);
+
+        check(sr.status == StartResult::Status::Accepted, "R1: hold-gated TP accepted");
+        check(sm.phase() == Phase::HeldPreSend, "R1: enters HeldPreSend");
+        check(sr.hide_voice && sr.fade_audio && !sr.send_wire_request_now, "R1: hides voice & fades audio without sending packet yet");
+
+        // Tick immediately while minimized: must NOT expire on frame 1!
+        const TickActions tick1 = sm.tick(t0 + 0.016, /*attachment_count=*/20, /*window_minimized=*/true, cfg);
+        check(!tick1.terminal.has_value() && sm.phase() == Phase::HeldPreSend, "R1: frame-1 tick does not expire HeldPreSend");
+
+        // Even 25 seconds later while outfit gate is still holding, wire timeout is untouched.
+        const TickActions tick2 = sm.tick(t0 + 25.0, /*attachment_count=*/0, /*window_minimized=*/true, cfg);
+        check(!tick2.terminal.has_value() && sm.phase() == Phase::HeldPreSend, "R1: outfit hold does not consume wire expiry");
+
+        // Release gates at t0 + 26s -> transitions to Requesting with a fresh wire deadline!
+        const GateUpdateResult gu = sm.updateHoldGates(HoldGate::None, /*gate_failed=*/false, t0 + 26.0, cfg);
+        check(gu.dispatched && sm.phase() == Phase::Requesting, "R1: gate release dispatches to Requesting");
+        check(!gu.dispatch.hide_voice && gu.dispatch.send_wire_request_now, "R1: sends wire request once without double voice-hide");
+
+        // 14 seconds after gate release (< 15s base expiry), must still be alive even though 40s passed since click!
+        const TickActions tick3 = sm.tick(t0 + 40.0, /*attachment_count=*/0, /*window_minimized=*/true, cfg);
+        check(!tick3.terminal.has_value() && sm.phase() == Phase::Requesting, "R1: fresh wire deadline honored after hold release");
+
+        // Also check gate failure unwinds all acquired effects cleanly (Pitfall A2/A3).
+        StateMachine sm_fail;
+        (void)sm_fail.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256512.0, 256128.0, 25.0 } },
+            regA,
+            false,
+            HoldGate::MaturitySync,
+            /*rlv_locks_cancel=*/true,
+            100.0,
+            cfg);
+        const GateUpdateResult gu_fail = sm_fail.updateHoldGates(HoldGate::MaturitySync, /*gate_failed=*/true, 102.0, cfg);
+        check(gu_fail.aborted.has_value() && sm_fail.isIdle(), "R1b: maturity sync error returns to Idle");
+        check(gu_fail.aborted->unhide_voice && gu_fail.aborted->restore_audio_on_abort
+              && gu_fail.aborted->unlock_rlv_cancel && gu_fail.aborted->emit_teleport_failed_signal,
+              "R1b: maturity sync error unwinds voice, audio, RLVa, and failure signal");
+    }
+
+    // Replay 2: Failed user request, then server-initiated teleport.
+    // Retry data survives separately while server handoff completes cleanly once.
+    void test_replay_2_failed_user_tp_then_server_tp()
+    {
+        StateMachine sm;
+        Config cfg;
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13000);
+        const RegionIdentity regB = makeRegion(2, 256256, 256000, 13001);
+
+        (void)sm.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 30.0 } },
+            regA, false, HoldGate::None, false, 10.0, cfg);
+
+        const FailedActions fa = sm.onTeleportFailed(
+            FailedEvent{ .agent_id_matches = true, .handled_access_blocked = true, .raw_message_id = "RegionEntryAccessBlocked" },
+            11.0);
+        check(fa.accepted && !fa.show_error_modal && sm.isIdle(), "R2: failed user TP returns cleanly to Idle");
+        check(sm.hasRestartableFailedRequest(), "R2: retryable user request stored separately");
+
+        // Now simulator triggers a server-initiated teleport (e.g. llTeleportAgent or teleporter).
+        const TeleportStartActions tsa = sm.onTeleportStart(kFlagDisableCancel, true, 20.0, cfg);
+        check(tsa.accepted && sm.phase() == Phase::Requesting, "R2: server TeleportStart accepted despite prior failed user TP");
+        check(tsa.notify_server_tp_outfit && tsa.emit_started_signal, "R2: server TP notifies outfit & started listeners");
+        check(sm.hasRestartableFailedRequest(), "R2: separate retry record preserved untouched");
+
+        const FinishActions fin = sm.onTeleportFinish(
+            FinishEvent{
+                .agent_id_matches = true,
+                .current_region   = regA,
+                .target_region    = regB,
+                .teleport_flags   = kFlagDisableCancel,
+                .seed_capability  = "https://sim-b.agni.lindenlab.com/cap/seed1"
+            },
+            20.5,
+            cfg);
+        check(fin.accepted && sm.phase() == Phase::Moving, "R2: server TeleportFinish transitions to Moving");
+
+        const MovementActions mov = sm.onAgentMovementComplete(
+            MovementCompleteEvent{
+                .agent_id_matches   = true,
+                .session_id_matches = true,
+                .current_region     = regA,
+                .target_region      = regB,
+                .origin_delta       = Vec3d{ 256.0, 0.0, 0.0 }
+            },
+            21.0,
+            cfg);
+        check(mov.kind == MovementActions::Kind::CommitTeleportArrival && mov.is_teleport_arrival,
+              "R2: server AgentMovementComplete processed as real teleport, NOT misclassified as crossing");
+        check(mov.send_reliable_agent_update && sm.allowsAgentUpdate(),
+              "R2: reliable post-arrival AgentUpdate immediately allowed and triggered");
+    }
+
+    // Replay 3: Cancel sent, valid server TeleportFinish already in flight.
+    void test_replay_3_cancel_reconciles_late_server_finish()
+    {
+        StateMachine sm;
+        Config cfg;
+        cfg.far_clip_stepping_enabled = true;
+        cfg.current_far_clip_m        = 256.0f;
+        cfg.stepped_far_clip_m        = 32.0f;
+
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13000);
+        const RegionIdentity regB = makeRegion(2, 256512, 256000, 13002);
+
+        const StartResult sr = sm.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256600.0, 256100.0, 40.0 }, .keep_camera_look_at = true },
+            regA, false, HoldGate::None, false, 100.0, cfg);
+        check(sr.step_far_clip && sr.saved_far_clip_m == 256.0f, "R3: far clip stepped to 32m on start");
+
+        // User clicks Cancel at t=101.0
+        const auto cancel_term = sm.cancelTeleport(101.0);
+        check(cancel_term.has_value() && sm.isIdle(), "R3: cancel transitions immediately to Idle");
+        check(cancel_term->send_teleport_cancel && cancel_term->unhide_voice
+              && cancel_term->restore_far_clip_now && cancel_term->restored_far_clip_m == 256.0f,
+              "R3: cancel unwinds voice & immediately restores 256m draw distance");
+
+        // Server already committed the teleport and sends TeleportFinish at t=101.2!
+        const FinishActions fin = sm.onTeleportFinish(
+            FinishEvent{
+                .agent_id_matches = true,
+                .current_region   = regA,
+                .target_region    = regB,
+                .seed_capability  = "https://sim-b/seed"
+            },
+            101.2,
+            cfg);
+        check(fin.accepted && fin.restored_cancelled_request && sm.phase() == Phase::Moving,
+              "R3: late TeleportFinish reconciles cancelled request into Moving");
+        check(fin.hide_voice && fin.fade_audio && fin.step_far_clip,
+              "R3: re-acquires effects cleanly once for reconciled session");
+
+        const MovementActions mov = sm.onAgentMovementComplete(
+            MovementCompleteEvent{
+                .agent_id_matches   = true,
+                .session_id_matches = true,
+                .current_region     = regA,
+                .target_region      = regB,
+                .origin_delta       = Vec3d{ 512.0, 0.0, 0.0 }
+            },
+            101.6,
+            cfg);
+        check(mov.is_teleport_arrival && mov.keep_camera_look_at && !mov.reset_camera_behind_avatar,
+              "R3: reconciled request preserves keep_camera_look_at and committed start timestamp");
+        check(mov.committed_region_change_sec == 100.0, "R3: committed region-change timestamp matches original TP start");
+
+        sm.noteDestinationFrameRendered();
+        const TickActions done = sm.tick(104.0, 0, false, cfg);
+        check(done.terminal.has_value() && done.terminal->outcome == Outcome::Arrived && sm.isIdle(),
+              "R3: completes to Idle and balances effects once");
+        check(done.terminal->unhide_voice && done.terminal->begin_far_clip_step_up && !done.terminal->restore_far_clip_now,
+              "R3: arrival begins smooth far-clip step-up and unhides voice");
+
+        // Next request starts cleanly.
+        const StartResult next_sr = sm.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256010.0, 256010.0, 25.0 } },
+            regB, false, HoldGate::None, false, 110.0, cfg);
+        check(next_sr.status == StartResult::Status::Accepted, "R3: subsequent request accepted cleanly");
+    }
+
+    // Replay 4: Destination movement and matching parcel update arrive in either order before display;
+    // stale source parcel updates are rejected.
+    void test_replay_4_parcel_and_movement_either_order()
+    {
+        Config cfg;
+        const RegionIdentity regA = makeRegion(10, 256000, 256000, 13010);
+        const RegionIdentity regB = makeRegion(20, 256256, 256000, 13020);
+
+        // Order A: AgentMovementComplete(B) -> stale ParcelProperties(A) -> ParcelProperties(B)
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 20.0 } }, regA, false, HoldGate::None, false, 1.0, cfg);
+            (void)sm.onTeleportFinish(FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB }, 1.2, cfg);
+            const MovementActions mov = sm.onAgentMovementComplete(
+                MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = true, .current_region = regA, .target_region = regB, .origin_delta = Vec3d{ 256.0, 0.0, 0.0 } },
+                1.5, cfg);
+            check(!mov.fire_parcel_arrival_now, "R4A: waits for destination parcel when movement arrives first");
+
+            const ParcelArrivalActions stale_p = sm.onParcelProperties(regA.instance_id, 1.55);
+            check(!stale_p.fire_parcel_consumers, "R4A: stale source-region ParcelProperties rejected");
+
+            const ParcelArrivalActions dest_p = sm.onParcelProperties(regB.instance_id, 1.6);
+            check(dest_p.fire_parcel_consumers && dest_p.notify_outfit_finished && dest_p.region_changed && dest_p.emit_chat_separator,
+                  "R4A: destination ParcelProperties fires parcel consumers once without display() tick");
+
+            const ParcelArrivalActions dup_p = sm.onParcelProperties(regB.instance_id, 1.7);
+            check(!dup_p.fire_parcel_consumers, "R4A: second ParcelProperties does not double-fire");
+        }
+
+        // Order B: ParcelProperties(B) arrives during Moving BEFORE AgentMovementComplete(B)
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 20.0 } }, regA, false, HoldGate::None, false, 1.0, cfg);
+            (void)sm.onTeleportFinish(FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB }, 1.2, cfg);
+
+            const ParcelArrivalActions early_p = sm.onParcelProperties(regB.instance_id, 1.3);
+            check(!early_p.fire_parcel_consumers, "R4B: early destination parcel recorded without firing before region switch");
+
+            const MovementActions mov = sm.onAgentMovementComplete(
+                MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = true, .current_region = regA, .target_region = regB, .origin_delta = Vec3d{ 256.0, 0.0, 0.0 } },
+                1.4, cfg);
+            check(mov.fire_parcel_arrival_now && mov.parcel_arrival_region_changed,
+                  "R4B: AgentMovementComplete reconciles early destination parcel immediately once");
+
+            const ParcelArrivalActions after_p = sm.onParcelProperties(regB.instance_id, 1.5);
+            check(!after_p.fire_parcel_consumers, "R4B: subsequent parcel update does not double-fire");
+        }
+    }
+
+    // Replay 5: Source DisableSimulator arrives before destination AgentMovementComplete.
+    void test_replay_5_source_disable_during_moving()
+    {
+        Config cfg;
+        cfg.base_expiry_sec = 10.0;
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13001);
+        const RegionIdentity regB = makeRegion(2, 256256, 256000, 13002);
+
+        // Subcase A: Source disables during Moving, then destination completes normally -> NO disconnect!
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 20.0 } }, regA, false, HoldGate::None, false, 10.0, cfg);
+            (void)sm.onTeleportFinish(FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB }, 10.5, cfg);
+
+            const DisableRegionActions dis = sm.onRegionDisabled(regA.instance_id, regA.instance_id, 10.7);
+            check(dis.kind == DisableRegionActions::Kind::RetireDepartingSource && !dis.terminal.has_value(),
+                  "R5A: source DisableSimulator during Moving retires source without forceDisconnect");
+
+            const MovementActions mov = sm.onAgentMovementComplete(
+                MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = true, .current_region = regA, .target_region = regB, .origin_delta = Vec3d{ 256.0, 0.0, 0.0 } },
+                11.0, cfg);
+            check(mov.kind == MovementActions::Kind::CommitTeleportArrival && sm.phase() == Phase::Arriving,
+                  "R5A: destination arrival succeeds cleanly after early source disable");
+        }
+
+        // Subcase B: Source disables during Moving AND destination never answers -> bounded ForceDisconnect!
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 20.0 } }, regA, false, HoldGate::None, false, 10.0, cfg);
+            (void)sm.onTeleportFinish(FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB }, 10.5, cfg);
+            (void)sm.onRegionDisabled(regA.instance_id, regA.instance_id, 10.7);
+
+            const TickActions timeout_tick = sm.tick(21.0, 0, true, cfg);
+            check(timeout_tick.terminal.has_value()
+                  && timeout_tick.terminal->outcome == Outcome::Disconnected
+                  && timeout_tick.terminal->force_disconnect,
+                  "R5B: handoff timeout after source circuit loss takes clean ForceDisconnect");
+        }
+    }
+
+    // Replay 6: Bad or stale AgentMovementComplete rejected before mutating state; valid one accepted once.
+    void test_replay_6_invalid_movement_rejected_before_valid()
+    {
+        StateMachine sm;
+        Config cfg;
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13001);
+        const RegionIdentity regB = makeRegion(2, 256256, 256000, 13002);
+        const RegionIdentity regC = makeRegion(3, 256512, 256000, 13003);
+
+        (void)sm.beginClientTeleport(LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 20.0 } }, regA, false, HoldGate::None, false, 50.0, cfg);
+        (void)sm.onTeleportFinish(FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB }, 50.5, cfg);
+
+        // Wrong session_id
+        const MovementActions bad1 = sm.onAgentMovementComplete(
+            MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = false, .current_region = regA, .target_region = regB },
+            50.6, cfg);
+        check(bad1.kind == MovementActions::Kind::IgnoreInvalidIdentity && sm.phase() == Phase::Moving,
+              "R6: bad session_id rejected without altering Moving state");
+
+        // Stale movement complete for wrong region C while Moving to B
+        const MovementActions bad2 = sm.onAgentMovementComplete(
+            MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = true, .current_region = regA, .target_region = regC },
+            50.7, cfg);
+        check(bad2.kind == MovementActions::Kind::IgnoreInvalidIdentity && sm.phase() == Phase::Moving,
+              "R6: stale movement complete for wrong region handle rejected while Moving");
+        check(sm.committedRegionChangeStartSec() == 0.0, "R6: committed region-change time untouched by rejected events");
+
+        // Valid movement complete for B
+        const MovementActions good = sm.onAgentMovementComplete(
+            MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = true, .current_region = regA, .target_region = regB, .origin_delta = Vec3d{ 256.0, 0.0, 0.0 } },
+            50.8, cfg);
+        check(good.kind == MovementActions::Kind::CommitTeleportArrival && sm.phase() == Phase::Arriving,
+              "R6: valid movement complete accepted once");
+        check(sm.committedRegionChangeStartSec() == 50.0, "R6: committed region-change timestamp set on valid arrival");
+    }
+
+    // Replay 7 & 8: A -> B -> A delayed old-A capability reply, poll callback, disable,
+    // identical seed URL on replacement region, and early EstablishAgentCommunication cache.
+    void test_replay_7_and_8_seed_caps_poll_token_and_return_visit()
+    {
+        // 1. SeedCapTracker generation isolation (eliminates coroutine ping-pong!)
+        SeedCapTracker tracker;
+        const auto g1 = tracker.beginGrant("https://sim-a/seed/1", /*event_poll_live=*/false);
+        check(g1.should_launch && g1.generation == 1 && !tracker.received(), "R7: grant 1 starts Pending");
+
+        // Second seed URL arrives while grant 1 is in flight
+        const auto g2 = tracker.beginGrant("https://sim-a/seed/2", /*event_poll_live=*/false);
+        check(g2.should_launch && g2.generation == 2 && g2.stop_active_poll && g2.clear_caps_map,
+              "R7: grant 2 supersedes grant 1, clears caps & stops poll, resets received()=false");
+
+        // Stale grant 1 wakes up and fails -> must NOT increment attempts or invalidate grant 2!
+        check(tracker.onGrantFailed(g1.generation, 3) == SeedCapTracker::ReplyAction::StaleIgnored,
+              "R7: stale grant-1 failure ignored without mutating counters");
+        check(tracker.attempts() == 0 && tracker.generation() == 2, "R7: attempts & generation untouched by stale failure");
+
+        // Stale grant 1 wakes up with success -> also ignored!
+        check(tracker.onGrantSucceeded(g1.generation) == SeedCapTracker::ReplyAction::StaleIgnored,
+              "R7: stale grant-1 success ignored");
+
+        // Grant 2 succeeds -> Accepted!
+        check(tracker.onGrantSucceeded(g2.generation) == SeedCapTracker::ReplyAction::Accepted && tracker.received(),
+              "R7: current grant-2 success accepted");
+
+        // Replay 8: Replacement region or dead EventQueue poll receives identical seed URL string -> MUST re-grant!
+        const auto g3_dead_poll = tracker.beginGrant("https://sim-a/seed/2", /*event_poll_live=*/false);
+        check(g3_dead_poll.should_launch && g3_dead_poll.generation == 3 && !tracker.received(),
+              "R8: identical seed URL when event_poll_live==false launches real grant");
+        (void)tracker.onGrantSucceeded(g3_dead_poll.generation);
+
+        // When both received() and event_poll_live == true, duplicate seed URL is a clean no-op.
+        const auto g3_live = tracker.beginGrant("https://sim-a/seed/2", /*event_poll_live=*/true);
+        check(!g3_live.should_launch, "R8: identical seed URL with live poll does not re-launch or replace caps");
+
+        // 2. EventPollToken invalidates queued WorkQueue callbacks immediately on stop/destroy
+        EventPollToken poll_token;
+        const auto queued_handle = poll_token.handle();
+        check(queued_handle.isLive(), "R7: poll token handle live while poll active");
+        poll_token.cancel();
+        check(!queued_handle.isLive(), "R7: poll token handle immediately dead after cancel()");
+
+        // 3. A(inst=1) -> B(inst=2) -> A(inst=3): delayed DisableSimulator for old A(inst=1) 48s later
+        StateMachine sm;
+        const RegionIdentity regA_old = makeRegion(1, 256000, 256000, 13001);
+        const RegionIdentity regA_new = makeRegion(3, 256000, 256000, 13001);
+        const DisableRegionActions late_dis = sm.onRegionDisabled(regA_old.instance_id, regA_new.instance_id, 98.0);
+        check(late_dis.kind == DisableRegionActions::Kind::RetireRegion && !late_dis.terminal.has_value(),
+              "R7: delayed DisableSimulator for old-A instance retires old-A without disconnecting new-A");
+
+        // 4. PendingSeedCapCache validates agent_id and buffers early EstablishAgentCommunication
+        PendingSeedCapCache cache;
+        const UuidBytes my_agent{ 1, 2, 3, 4 };
+        const UuidBytes wrong_agent{ 9, 9, 9, 9 };
+        const HostEndpoint hostB{ .ip = 0x0A000002u, .port = 13002 };
+
+        check(!cache.store(wrong_agent, my_agent, hostB, "https://sim-b/wrong", 10.0),
+              "R8: EstablishAgentCommunication with wrong agent-id rejected");
+        check(cache.store(my_agent, my_agent, hostB, "https://sim-b/early-seed", 10.0),
+              "R8: early EstablishAgentCommunication stored for valid agent-id");
+        const auto consumed = cache.consume(hostB, 12.0);
+        check(consumed.has_value() && *consumed == "https://sim-b/early-seed",
+              "R8: addRegion consumes buffered seed capability");
+        check(!cache.consume(hostB, 12.1).has_value(), "R8: buffered seed capability consumed once");
+    }
+
+    // Replay 9: Local jump, SVC-5290 out-of-order TeleportStart guard, local timeout,
+    // continuous crossing vs remote view cuts, and LSL-bridge error suppression.
+    void test_replay_9_local_tp_crossing_and_bridge()
+    {
+        StateMachine sm;
+        Config cfg;
+        cfg.lsl_bridge_available = true;
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13001);
+
+        const StartResult sr = sm.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256100.0, 256100.0, 50.0 } },
+            regA, /*is_local_target=*/true, HoldGate::OutfitAttaching, false, 10.0, cfg);
+        check(sr.status == StartResult::Status::Accepted && sm.phase() == Phase::LocalPending,
+              "R9: local TP ignores outfit gate and enters LocalPending");
+        check(sr.send_lsl_bridge_local, "R9: local location TP requests LSL bridge assist when enabled");
+
+        const UiSnapshot local_ui = sm.uiSnapshot(10.1, 5, true, cfg);
+        check(!local_ui.show_fullscreen && !local_ui.show_mini && !local_ui.suppress_world_3d_render,
+              "R9: LocalPending never activates progress screen or texture-fetch wipe");
+
+        const LocalTeleportActions la = sm.onTeleportLocal(
+            LocalTeleportEvent{
+                .agent_id_matches        = true,
+                .agent_pos_local         = Vec3f{ 100.0f, 100.0f, 50.0f },
+                .same_parcel             = true,
+                .current_region_instance = regA.instance_id
+            },
+            10.2,
+            cfg);
+        check(la.accepted && sm.isIdle() && sm.allowsAgentUpdate() && la.send_reliable_agent_update,
+              "R9: TeleportLocal completes atomically to Idle and sends reliable AgentUpdate");
+        check(!la.view_cut.origin_shifted && la.view_cut.camera_cut && !la.view_cut.region_changed,
+              "R9: local TP emits camera_cut=true, origin_shifted=false");
+        check(la.terminal.has_value() && la.terminal->unhide_voice, "R9: local TP unhides voice immediately");
+
+        // SVC-5290: straggling UDP TeleportStart 100 ms later must NOT strand viewer in Requesting
+        const TeleportStartActions stray_start = sm.onTeleportStart(0, true, 10.3, cfg);
+        check(!stray_start.accepted && sm.isIdle(), "R9: SVC-5290 straggling TeleportStart suppressed after TeleportLocal");
+
+        // Expected simulator TeleportFailed from dual UDP + LSL Bridge local TP is suppressed without modal
+        const FailedActions bridge_fail = sm.onTeleportFailed(
+            FailedEvent{
+                .agent_id_matches = true,
+                .raw_message_id   = "Could not teleport closer to destination",
+                .resolved_reason  = "Could not teleport closer to destination"
+            },
+            10.4);
+        check(bridge_fail.accepted && bridge_fail.suppressed_bridge_msg && !bridge_fail.show_error_modal,
+              "R9: LSL-bridge 'Could not teleport closer' message suppressed cleanly");
+
+        // Local TP timeout when TeleportLocal packet is lost -> frees AgentUpdate!
+        (void)sm.beginClientTeleport(
+            LocationRequest{ .pos_global = Vec3d{ 256200.0, 256200.0, 50.0 } },
+            regA, true, HoldGate::None, false, 30.0, cfg);
+        check(!sm.allowsAgentUpdate(), "R9b: AgentUpdate paused briefly during LocalPending");
+        const TickActions local_to = sm.tick(40.5, 0, false, cfg);
+        check(local_to.terminal.has_value() && local_to.terminal->outcome == Outcome::TimedOut
+              && local_to.terminal->send_teleport_cancel && sm.allowsAgentUpdate(),
+              "R9b: lost TeleportLocal times out after 10s, cancels, and unblocks AgentUpdate");
+
+        // Continuous region crossing emits origin_shifted=true, camera_cut=false
+        const RegionIdentity regB = makeRegion(2, 256256, 256000, 13002);
+        const MovementActions cross = sm.onAgentMovementComplete(
+            MovementCompleteEvent{
+                .agent_id_matches   = true,
+                .session_id_matches = true,
+                .is_initial_login   = false,
+                .current_region     = regA,
+                .target_region      = regB,
+                .origin_delta       = Vec3d{ 256.0, 0.0, 0.0 }
+            },
+            50.0,
+            cfg);
+        check(cross.kind == MovementActions::Kind::CommitLoginOrCrossing
+              && cross.view_cut.origin_shifted && !cross.view_cut.camera_cut && !cross.view_cut.region_changed,
+              "R9c: continuous region crossing shifts origin without camera_cut");
+    }
+
+    // Replay 10: Fullscreen vs mini progress, 3D world render suppression before Arriving,
+    // destination image preparation before reveal, and handshake retries while minimized.
+    void test_replay_10_ui_render_gating_and_handshake_retries()
+    {
+        StateMachine sm;
+        Config cfg;
+        cfg.arrival_delay_sec          = 2.0;
+        cfg.handoff_retry_interval_sec = 1.5;
+        cfg.max_handoff_retries        = 3;
+
+        const RegionIdentity regA = makeRegion(1, 256000, 256000, 13001);
+        const RegionIdentity regB = makeRegion(2, 256256, 256000, 13002);
+
+        (void)sm.beginClientTeleport(LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 20.0 } }, regA, false, HoldGate::None, false, 100.0, cfg);
+        const UiSnapshot ui_req = sm.uiSnapshot(100.5, 0, true, cfg);
+        check(ui_req.show_fullscreen && !ui_req.show_mini && ui_req.blocks_world_input && ui_req.suppress_world_3d_render,
+              "R10: fullscreen Requesting suppresses heavy 3D world render");
+
+        // Mini progress mode (FSDisableTeleportScreens = true): must STILL block input & fade audio,
+        // while keeping 3D world rendering active!
+        Config mini_cfg = cfg;
+        mini_cfg.disable_teleport_screens = true;
+        const UiSnapshot ui_mini = sm.uiSnapshot(100.5, 0, true, mini_cfg);
+        check(!ui_mini.show_fullscreen && ui_mini.show_mini && ui_mini.blocks_world_input
+              && ui_mini.fades_audio && !ui_mini.suppress_world_3d_render,
+              "R10: FSDisableTeleportScreens keeps blocks_world_input & fades_audio while rendering 3D");
+
+        // Enter Moving at t=101.0; verify 1.5s handshake retries fire while window is minimized!
+        (void)sm.onTeleportFinish(FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB }, 101.0, cfg);
+        const TickActions r1 = sm.tick(102.5, 0, /*window_minimized=*/true, cfg);
+        check(r1.retry_destination_handshake && r1.retry_number == 1 && r1.retry_host == regB.host,
+              "R10: retry #1 sent at +1.5s in Moving while minimized");
+        const TickActions r2 = sm.tick(104.0, 0, true, cfg);
+        check(r2.retry_destination_handshake && r2.retry_number == 2, "R10: retry #2 sent at +3.0s");
+        const TickActions r3 = sm.tick(105.5, 0, true, cfg);
+        check(r3.retry_destination_handshake && r3.retry_number == 3, "R10: retry #3 sent at +4.5s");
+        const TickActions r4 = sm.tick(107.0, 0, true, cfg);
+        check(!r4.retry_destination_handshake && sm.phase() == Phase::Moving, "R10: capped at 3 retries");
+
+        // Arrive at t=107.2 -> during Arriving, suppress_world_3d_render MUST turn false so a destination
+        // frame renders behind the cover before reveal!
+        (void)sm.onAgentMovementComplete(
+            MovementCompleteEvent{ .agent_id_matches = true, .session_id_matches = true, .current_region = regA, .target_region = regB, .origin_delta = Vec3d{ 256.0, 0.0, 0.0 } },
+            107.2, cfg);
+        const UiSnapshot ui_arr = sm.uiSnapshot(108.2, 0, true, cfg);
+        check(ui_arr.show_fullscreen && !ui_arr.suppress_world_3d_render,
+              "R10: Arriving turns off 3D suppression so destination frame renders before reveal");
+
+        // At exactly +2.0s with 0 rendered frames (and window visible), waits briefly for 1 destination frame
+        const TickActions wait_frame = sm.tick(109.2, 0, /*window_minimized=*/false, cfg);
+        check(!wait_frame.terminal.has_value() && sm.phase() == Phase::Arriving,
+              "R10: holds cover up to +0.25s until first destination frame is prepared");
+        sm.noteDestinationFrameRendered();
+        const TickActions reveal = sm.tick(109.21, 0, /*window_minimized=*/false, cfg);
+        check(reveal.terminal.has_value() && reveal.terminal->outcome == Outcome::Arrived && sm.isIdle(),
+              "R10: reveals immediately once arrival delay elapsed and destination frame rendered");
+    }
+
+    // VarRegion coordinates, progress message single-lookup, and failure reason formatting.
+    void test_coords_and_message_resolvers()
+    {
+        // 1024m x 1024m VarRegion starting at (256000, 256000)
+        const RegionIdentity var_reg = makeRegion(1, 256000, 256000, 13000, 1024.0f);
+        const ResolvedTargetCoords local_var = resolveTargetCoordinates(Vec3d{ 256700.0, 256850.0, 42.0 }, var_reg);
+        check(local_var.is_local && local_var.target_handle == var_reg.handle,
+              "Coords: (700, 850) inside 1024m VarRegion resolved as local (fixes landmark 256m bug)");
+        check(std::fabs(local_var.pos_local.x - 700.0f) < 1e-3f && std::fabs(local_var.pos_local.y - 850.0f) < 1e-3f,
+              "Coords: local VarRegion offsets preserved without % 256 wrap");
+
+        const ResolvedTargetCoords remote_std = resolveTargetCoordinates(Vec3d{ 257300.0, 257034.0, 30.0 }, var_reg);
+        check(!remote_std.is_local && remote_std.target_handle == makeRegionHandle(257280, 257024),
+              "Coords: outside VarRegion quantizes to remote 256m grid handle");
+        check(std::fabs(remote_std.pos_local.x - 20.0f) < 1e-3f && std::fabs(remote_std.pos_local.y - 10.0f) < 1e-3f,
+              "Coords: remote local coordinates relative to 256m tile origin");
+
+        // Progress message single lookup (fixes Pitfall #7 blanking & map mutation!)
+        const std::map<std::string, std::string> progress_dict{
+            { "sending_dest", "Sending to destination." },
+            { "arriving", "Arriving..." }
+        };
+        check(resolveProgressMessage("sending_dest", progress_dict) == "Sending to destination.",
+              "Msg: known key translates once without double-lookup blanking");
+        check(resolveProgressMessage("Custom simulator text", progress_dict) == "Custom simulator text",
+              "Msg: raw simulator text preserved verbatim without mutating dictionary");
+
+        // Failure reason formatting before access-blocked handler (fixes Pitfall #13!)
+        const std::map<std::string, std::string> err_dict{
+            { "RegionEntryAccessBlocked", "You cannot enter [REGION_NAME] due to maturity rating." }
+        };
+        const std::string reason = resolveFailureReason("RegionEntryAccessBlocked", "Fallback", "Monarch", err_dict);
+        check(reason == "You cannot enter Monarch due to maturity rating.",
+              "Msg: failure reason formats [REGION_NAME] before access-blocked prompt");
+    }
+} // namespace
+
+int main()
+{
+    test_replay_1_long_idle_and_hold_gates();
+    test_replay_2_failed_user_tp_then_server_tp();
+    test_replay_3_cancel_reconciles_late_server_finish();
+    test_replay_4_parcel_and_movement_either_order();
+    test_replay_5_source_disable_during_moving();
+    test_replay_6_invalid_movement_rejected_before_valid();
+    test_replay_7_and_8_seed_caps_poll_token_and_return_visit();
+    test_replay_9_local_tp_crossing_and_bridge();
+    test_replay_10_ui_render_gating_and_handshake_retries();
+    test_coords_and_message_resolvers();
+
+    if (gFailures == 0)
+    {
+        std::printf("llteleportcore_test: all checks passed\n");
+        return 0;
+    }
+    std::printf("llteleportcore_test: %d check(s) failed\n", gFailures);
+    return 1;
+}
