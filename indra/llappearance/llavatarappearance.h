@@ -270,6 +270,10 @@ public:
     virtual void    updateMeshTextures() = 0;
     virtual void    dirtyMesh() = 0; // Dirty the avatar mesh
     static const LLAvatarAppearanceDefines::LLAvatarAppearanceDictionary *getDictionary() { return sAvatarDictionary; }
+    const LLAvatarJoint* getMeshLODGroup(LLAvatarAppearanceDefines::EMeshIndex id) const
+    {
+        return static_cast<size_t>(id) < mMeshLOD.size() ? mMeshLOD[id] : nullptr;
+    }
 protected:
     virtual void    dirtyMesh(S32 priority) = 0; // Dirty the avatar mesh, with priority
 

@@ -174,6 +174,8 @@ bool skin(const float* p,const Influence& vertex,Transform transform,Point& resu
 }
 
 #ifndef LLPROXY_GEOMETRY_FIXTURE
+#include "llmaterial.h"
+#include "llproxyvisibility.h"
 #include "llproxyclassic.h"
 #include "llproxyfit.h"
 
@@ -301,12 +303,7 @@ class Geometry
             const auto* face=d->getFace(i);
             const auto* te=v->getTE(U8(i));
             if (!face || !te || face->getTEOffset()!=i) { ++stats.skipped; continue; }
-            // a face whose material is not settled yet stays a caster
-            const bool settled=te->isGLTFRenderMaterialReady();
-            const auto* mat=settled ? te->getGLTFRenderMaterial() : nullptr;
-            if (settled && (mat ? mat->mAlphaMode!=LLGLTFMaterial::ALPHA_MODE_OPAQUE &&
-                !(mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK && mat->mAlphaCutoff==0.f) &&
-                mat->mBaseColor.mV[3]<=0.f : te->getColor().mV[3]<=0.f)) continue;
+            if (!faceVisible(*te)) continue;
             const auto& f=mesh->getVolumeFace(i);
             if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
@@ -425,6 +422,7 @@ public:
         if (!on_main_thread() || avatar.isDead() || avatar.isUIAvatar() || work>=1024) return false;
         const auto start=indices.size();
         own=avatar.isSelf() && !avatar.isControlAvatar();
+        const auto body=avatar.isControlAvatar() ? BodyVisibility{} : BodyVisibility::read(avatar);
         ++work;
         if (work<=avatarLimit)
         {
@@ -437,13 +435,18 @@ public:
             }
             else
             {
-                if (own && classic.append(avatar,positions,indices))
+                const auto missing=own ? classic.append(avatar,body,positions,indices) : body;
+                if (own && indices.size()>start)
                 {
                     ++stats.fitted;
                     stats.fittedTriangles+=U32((indices.size()-start)/3);
                 }
-                else if (appendPerson(avatar,positions,indices)) ++stats.bodies;
-                else if (!fallback(avatar)) return false;
+                // Only substitute a visible section whose reduction failed.
+                // Worn meshes are independently eligible even if every
+                // system mesh is hidden or the skeleton cannot be read.
+                const auto sections=missing.sections();
+                if (sections.indices() && appendPerson(avatar,positions,indices,sections)) ++stats.bodies;
+                else if (missing.whole()) fallback(avatar);
                 for (const auto& entry:avatar.mAttachmentPoints)
                 {
                     const auto* point=entry.second;
@@ -457,9 +460,10 @@ public:
                 }
             }
         }
-        // Animesh has no resident body. If the animated asset is missing
-        // or deferred, a person-shaped substitute would cast a phantom.
-        if (indices.size()==start && (avatar.isControlAvatar() || !fallback(avatar)))
+        else if (body.whole()) fallback(avatar);
+        // Never invent a whole wearer for a hidden, deferred or empty part.
+        // A successful range must have geometry for the bounds walk.
+        if (indices.size()==start)
         {
             ++stats.skipped;
             return false;
