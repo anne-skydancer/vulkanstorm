@@ -30,6 +30,7 @@
 #include "llsys.h"
 #include "llvertexbuffer.h"
 #include "llriggedrevision.h"
+#include <atomic>
 #include "llthread.h"
 // #include "llrender.h"
 #include "llglheaders.h"
@@ -1114,6 +1115,7 @@ void LLVertexBuffer::setLabel(const char* label) {
 
 void LLVertexBuffer::clone(LLVertexBuffer& target) const
 {
+    target.mPublishedRevision = 0;
     // clone can change the layout and index type without reallocating.
     if (target.mTypeMask & MAP_WEIGHT4) sRiggedMirrors.forget(&target);
     target.mTypeMask = mTypeMask;
@@ -1436,8 +1438,24 @@ void LLVertexBuffer::genIndices(U32 size)
     }
 }
 
+U64 LLVertexBuffer::publishedRevision() const
+{
+    // Assign once on first use after publication. The existing per-buffer
+    // owner must finish uploading before this buffer can be consumed.
+    static std::atomic<U64> next{1};
+    if (mMapped || !mGLBuffer || !mGLIndices) return 0;
+    if (!mPublishedRevision) mPublishedRevision = next.fetch_add(1, std::memory_order_relaxed);
+    return mPublishedRevision;
+}
+
+U32 LLVertexBuffer::boundVertexArray()
+{
+    return sBoundVao;
+}
+
 bool LLVertexBuffer::createGLBuffer(U32 size)
 {
+    mPublishedRevision = 0;
     if (mGLBuffer || mMappedData)
     {
         destroyGLBuffer();
@@ -1461,6 +1479,7 @@ bool LLVertexBuffer::createGLBuffer(U32 size)
 
 bool LLVertexBuffer::createGLIndices(U32 size)
 {
+    mPublishedRevision = 0;
     if (mGLIndices)
     {
         destroyGLIndices();
@@ -1484,6 +1503,7 @@ bool LLVertexBuffer::createGLIndices(U32 size)
 
 void LLVertexBuffer::destroyGLBuffer()
 {
+    mPublishedRevision = 0;
     if (mTypeMask & MAP_WEIGHT4) sRiggedMirrors.forget(this);
     if (mGLBuffer || mMappedData)
     {
@@ -1507,6 +1527,7 @@ void LLVertexBuffer::destroyGLBuffer()
 
 void LLVertexBuffer::destroyGLIndices()
 {
+    mPublishedRevision = 0;
     if (mTypeMask & MAP_WEIGHT4) sRiggedMirrors.forget(this);
     if (mGLIndices || mMappedIndexData)
     {
@@ -1711,6 +1732,7 @@ void LLVertexBuffer::zeroFill()
 //  dst -- mMappedData or mMappedIndexData
 void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8* dst)
 {
+    mPublishedRevision = 0;
     // Only the sorted mirror uploads from _unmapBuffer establish CPU/GL
     // correspondence. Direct setters, including partial and U32 writes,
     // bypass the CPU copy on Windows and permanently retire this allocation.
@@ -1806,6 +1828,7 @@ void LLVertexBuffer::_mapBuffer()
 
 void LLVertexBuffer::_unmapBuffer()
 {
+    mPublishedRevision = 0;
     STOP_GLERROR;
     if (!mMapped)
     {

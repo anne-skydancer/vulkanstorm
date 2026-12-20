@@ -52,7 +52,7 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=Fa
            reject_lower_gl=False, records_check=False):
     if records_check:
         expected = {EXPERIMENT.parents[1]/stage/'RelWithDebInfo/vulkanstorm-m5-lod.exe'
-                    for stage in ('M5Records','M5Validate','M5Material','M5Fresh','M5Media','M5Sun','M5SunParity','M5Appearance','M5SunLive','M5Fit','M5Texture','M5Transparent')}
+                    for stage in ('M5Records','M5Validate','M5Material','M5Fresh','M5Media','M5Sun','M5SunParity','M5Appearance','M5SunLive','M5Fit','M5Texture','M5Transparent','M5Owned')}
         if (world or recording is not None or avatar or legacy or stall_check or reject_lower_gl
                 or exe not in expected or exe.resolve() != exe or scratch.parent != TEMP
                 or not scratch.name.startswith('m5-record-probe-') or scratch.resolve()!=scratch
@@ -60,7 +60,7 @@ def launch(exe, scratch, *, world=False, recording=None, avatar=False, legacy=Fa
             raise ValueError('Record fixture requires the isolated viewer and a blank signed-out profile')
     if reject_lower_gl:
         expected = {EXPERIMENT.parents[1]/stage/'RelWithDebInfo/vulkanstorm-m5-lod.exe'
-                    for stage in ('M5Cluster','M5Records','M5Validate','M5Material','M5Fresh','M5Media','M5Sun','M5SunParity','M5Appearance','M5SunLive','M5Fit','M5Texture','M5Transparent')}
+                    for stage in ('M5Cluster','M5Records','M5Validate','M5Material','M5Fresh','M5Media','M5Sun','M5SunParity','M5Appearance','M5SunLive','M5Fit','M5Texture','M5Transparent','M5Owned')}
         if (world or recording is not None or avatar or legacy or stall_check or exe not in expected
                 or exe.resolve() != exe or scratch.parent != TEMP or not scratch.name.startswith('m5-cap-')
                 or scratch.resolve()!=scratch or not scratch.is_dir() or any(scratch.iterdir())):

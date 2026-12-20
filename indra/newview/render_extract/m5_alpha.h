@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "m5_material.h"
+#include "../../../experiments/llrender/core/alpha_owned.h"
 #include "../../../experiments/llrender/core/alpha_stream.h"
 
 class LLDrawInfo;
@@ -20,9 +22,29 @@ class Bindings
     static unsigned key(Map role,unsigned index);
     void submit(Map role,unsigned index,int unit,LLViewerTexture* texture,bool flat);
 public:
+    Material material;
+    render::alpha_owned::Palette pose{};
+    std::array<float,16> uv{};
+    bool animated{};
+    void animate(const float* matrix);
+    void seed(LLGLSLShader& shader,unsigned value);
     void sampler(LLGLSLShader* shader,int uniform,LLViewerTexture* texture,bool flat=false);
     void base(unsigned unit,LLViewerTexture* texture);
     Binding result(Map role,unsigned index) const;
+};
+// Slot zero is shared with the viewer. Return its original range before
+// any viewer palette work (including an interleaved emissive redraw).
+class Palettes
+{
+    unsigned borrowed{}, active{};
+    std::int64_t start{}, size{};
+public:
+    Palettes() = default;
+    Palettes(const Palettes&)=delete;
+    Palettes& operator=(const Palettes&)=delete;
+    ~Palettes() { restore(); }
+    bool bind(LLDrawInfo& draw,Bindings& batch);
+    void restore() noexcept;
 };
 bool collecting() noexcept;
 // Viewer thread only, after palette acceptance and setBuffer(). A true

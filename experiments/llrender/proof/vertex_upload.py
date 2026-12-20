@@ -32,6 +32,7 @@ def extract(work):
         ('namespace\n{\n    llriggedrevision::detail::Table<>', '//Next Highest Power'),
         ('struct CompareMappedRegion', '#define ENABLE_GL_WORK_QUEUE'),
         ('const U32 LLVertexBuffer::sTypeSize[', 'static const std::string vb_type_name'),
+        ('U64 LLVertexBuffer::publishedRevision()', 'bool LLVertexBuffer::createGLBuffer('),
         ('static std::vector<LLVertexBuffer*> sMappedBuffers;', '//static\nU32 LLVertexBuffer::calcOffsets'),
         ('namespace\n{\n// Ranges are inclusive.', 'template <class T,LLVertexBuffer::AttributeType'),
         ('void LLVertexBuffer::setBuffer()', 'void LLVertexBuffer::setPositionData(const LLVector4a* data)'),

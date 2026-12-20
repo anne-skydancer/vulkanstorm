@@ -323,7 +323,7 @@
         "Q13",
         "Q14"
       ],
-      "secondary_paths": 58,
+      "secondary_paths": 59,
       "stage": "M9"
     },
     "Retire": {
@@ -403,7 +403,7 @@
       "native_paths": 5,
       "open_check": "Match G-buffer flags, alpha coverage, depth and final colour across rigid and skinned variants.",
       "oracle_paths": 49,
-      "primary_paths": 58,
+      "primary_paths": 59,
       "replacement": "Material records and Slang surface variants",
       "scenarios": [
         "Q02",
@@ -1028,8 +1028,8 @@
       "loader": 4,
       "media": 58,
       "native": 81,
-      "programs": 91,
-      "recorder": 92,
+      "programs": 92,
+      "recorder": 93,
       "scene": 147,
       "transfer": 13,
       "ui": 167,
@@ -1043,17 +1043,17 @@
     "events": 209,
     "native_headers": 13,
     "native_outside_library": 69,
-    "native_tokens": 1704,
+    "native_tokens": 1715,
     "oracle": 595,
     "oracle_context_outside_library": 47,
-    "paths": 909,
+    "paths": 910,
     "pinned_owners": 23,
     "pinned_union": 653,
     "queues": 31,
     "unique_labels": 206,
     "working": {
       "changed": 64,
-      "outside-pins": 256,
+      "outside-pins": 257,
       "same": 589
     }
   },
@@ -1919,10 +1919,11 @@
     {"path":"indra/newview/render_extract/body_source.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/control_source.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/lighting.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
-    {"path":"indra/newview/render_extract/m5_alpha.cpp","boundary":"Alpha","working":"outside-pins","also":["Device","Recorder","Upload"],"indicators":["device","images","native","programs","recorder","scene","transfer"],"native":{"glGetIntegeri_v":3,"glGetIntegerv":5}},
+    {"path":"indra/newview/render_extract/m5_alpha.cpp","boundary":"Alpha","working":"outside-pins","also":["Device","Recorder","Upload"],"indicators":["device","images","native","programs","recorder","scene","transfer"],"native":{"glBindBuffersBase":2,"glBindBuffersRange":1,"glGetInteger64i_v":2,"glGetIntegeri_v":5,"glGetIntegerv":5,"glGetUniformfv":1,"glGetUniformiv":2,"glUniform1i":1}},
     {"path":"indra/newview/render_extract/m5_alpha.h","boundary":"Alpha","working":"outside-pins","also":["Recorder"],"indicators":["programs","recorder","scene"]},
     {"path":"indra/newview/render_extract/m5_display.cpp","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["device","images","loader","native","recorder","scene","window"],"native":{"glGetString":1,"wglGetCurrentContext":2,"wglGetCurrentDC":2,"wglGetProcAddress":1}},
     {"path":"indra/newview/render_extract/m5_display.h","boundary":"Device","working":"outside-pins","also":["Alpha","Frame","Geometry","Recorder","Shadows","Surface","Targets"],"indicators":["recorder","scene"]},
+    {"path":"indra/newview/render_extract/m5_material.h","boundary":"SurfaceMaterial","working":"outside-pins","also":["Recorder"],"indicators":["programs","recorder"]},
     {"path":"indra/newview/render_extract/m5_stall.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/m5_stall_log.h","boundary":"Recorder","working":"outside-pins","indicators":["recorder"]},
     {"path":"indra/newview/render_extract/m5_sun_draw.h","boundary":"Shadows","working":"outside-pins","also":["Recorder"],"indicators":["recorder","scene"]},

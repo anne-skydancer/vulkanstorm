@@ -191,7 +191,7 @@ def explicit(path):
     if path == LIB + 'llwindowframebuffer.h':
         return 'Surface'
     if path.startswith('indra/newview/render_extract/m5_'):
-        return {'m5_display': 'Device', 'm5_world': 'Geometry', 'm5_alpha': 'Alpha',
+        return {'m5_display': 'Device', 'm5_world': 'Geometry', 'm5_alpha': 'Alpha', 'm5_material': 'SurfaceMaterial',
                 'm5_stall': 'Recorder', 'm5_stall_log': 'Recorder', 'm5_sun_draw': 'Shadows'}[Path(path).stem]
     if path in {GENERATED + 'window_geometry.inl', GENERATED + 'alpha_measure.inl', GENERATED + 'sun_depth.inl'}:
         return 'Shader'

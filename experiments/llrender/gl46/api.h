@@ -11,6 +11,7 @@ namespace render::gl46
 #define GL46_PROCS(X) \
  X(ACTIVETEXTURE, ActiveTexture) \
  X(CREATEBUFFERS, CreateBuffers) X(NAMEDBUFFERSTORAGE, NamedBufferStorage) \
+ X(COPYNAMEDBUFFERSUBDATA, CopyNamedBufferSubData) X(BINDBUFFERSBASE, BindBuffersBase) \
  X(GETNAMEDBUFFERSUBDATA, GetNamedBufferSubData) X(BINDBUFFERBASE, BindBufferBase) \
  X(BINDBUFFER, BindBuffer) X(DELETEBUFFERS, DeleteBuffers) \
  X(CREATEVERTEXARRAYS, CreateVertexArrays) X(DELETEVERTEXARRAYS, DeleteVertexArrays) \

@@ -94,6 +94,8 @@ void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex, render_extract::m5_
     // invisible fragments out of the impostor's depth and so out of its alpha mask.
     const bool shadow_pass = LLPipeline::sShadowRender && !LLPipeline::sImpostorRender;
     const bool pool_cutoff = LLPipeline::sImpostorRender && mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND;
+    auto* material = bindings && !shadow_pass && !pool_cutoff && mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND
+        ? &bindings->material : nullptr;
 
     if ((!shadow_pass || (mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK)) && !pool_cutoff)
     // </Vulkanstorm>
@@ -102,7 +104,8 @@ void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex, render_extract::m5_
         {
             min_alpha = mAlphaCutoff;
         }
-        shader->uniform1f(LLShaderMgr::MINIMUM_ALPHA, min_alpha);
+        if (material) material->pbrMinimum(*shader, min_alpha);
+        else shader->uniform1f(LLShaderMgr::MINIMUM_ALPHA, min_alpha);
     }
 
     if (baseColorTex != nullptr)
@@ -114,9 +117,13 @@ void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex, render_extract::m5_
         sample(LLShaderMgr::DIFFUSE_MAP, LLViewerFetchedTexture::sWhiteImagep);
     }
 
-    F32 base_color_packed[8];
-    mTextureTransform[GLTF_TEXTURE_INFO_BASE_COLOR].getPacked(base_color_packed);
-    shader->uniform4fv(LLShaderMgr::TEXTURE_BASE_COLOR_TRANSFORM, 2, (F32*)base_color_packed);
+    if (material) material->pbrBase(*shader, mTextureTransform[GLTF_TEXTURE_INFO_BASE_COLOR]);
+    else
+    {
+        F32 base_color_packed[8];
+        mTextureTransform[GLTF_TEXTURE_INFO_BASE_COLOR].getPacked(base_color_packed);
+        shader->uniform4fv(LLShaderMgr::TEXTURE_BASE_COLOR_TRANSFORM, 2, (F32*)base_color_packed);
+    }
 
     if (!shadow_pass) // <Vulkanstorm/>
     {
@@ -148,6 +155,14 @@ void LLFetchedGLTFMaterial::bind(LLViewerTexture* media_tex, render_extract::m5_
         }
 
         // NOTE: base color factor is baked into vertex stream
+        if (material)
+        {
+            material->pbrShading(*shader, mRoughnessFactor, mMetallicFactor, mEmissiveColor.mV,
+                                 mTextureTransform[GLTF_TEXTURE_INFO_NORMAL],
+                                 mTextureTransform[GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS],
+                                 mTextureTransform[GLTF_TEXTURE_INFO_EMISSIVE]);
+            return;
+        }
 
         shader->uniform1f(LLShaderMgr::ROUGHNESS_FACTOR, mRoughnessFactor);
         shader->uniform1f(LLShaderMgr::METALLIC_FACTOR, mMetallicFactor);

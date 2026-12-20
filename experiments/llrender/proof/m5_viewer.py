@@ -27,7 +27,7 @@ PIN = HERE.parent/'evidence/resident-startup.json'
 TARGETS = HERE/'m5.targets'
 TEXTURE_SHADERS = tuple(Path('app_settings/shaders/class1/deferred')/(name+'.glsl') for name in (
     'alphaStochasticCurrentF', 'alphaStochasticResolveF', 'cloudsVolTraceF', 'cloudsVolReconF'))
-TEXTURE_STAGES = ('M5Texture', 'M5Transparent')
+TEXTURE_STAGES = ('M5Texture', 'M5Transparent', 'M5Owned')
 
 
 def require(ok, message):

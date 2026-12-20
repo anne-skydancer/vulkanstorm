@@ -85,13 +85,14 @@ namespace submission = render::alpha_submission;
 
 struct GeometryAudit
 {
+    Id basic{}, legacy{}, pbr{}, animated{}, storage{}, uniform{}, paletteChecks{}, materialChecks{};
     Id attempts[3]{}, issued[3]{}, checks[3][2]{}, sampled[3][2]{};
     Id different{}, replay{}, device{}, rigid{}, rigged{}, indices{}, wide{}, offset{}, residual{}, gaps{};
     Id declined[5]{};
 
     // Test sessions only. Check both kinds of mesh on up to 16 displays
     // per phase. The stochastic framebuffer is bound outside LLRenderTarget.
-    bool verify(const View& view,unsigned pass,const State& state,Word program)
+    bool verify(const View& view,unsigned pass,const State& state,Word program,const Bindings& inputs,Word seed)
     {
         auto& last=sampled[pass][state.rigged];
         auto& count=checks[pass][state.rigged];
@@ -108,6 +109,43 @@ struct GeometryAudit
         const GLint expected[]={GL_COLOR_ATTACHMENT1,GL_NONE,GL_COLOR_ATTACHMENT0};
         different+=!vao || Word(position)!=state.vertices || Word(elements)!=state.indices ||
                    Word(shader)!=program || Word(target)!=view.target || output!=expected[pass];
+        auto* current=LLGLSLShader::sCurBoundShaderPtr;
+        if (state.rigged)
+        {
+            const auto& pose=inputs.pose;
+            GLint bound{},value=-2;
+            glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING,LLGLSLShader::SSBO_SKIN_PALETTE,&bound);
+            const auto location=current->getUniformLocation(LLShaderMgr::SKIN_PALETTE_OFFSET);
+            if (location>=0) glGetUniformiv(program,location,&value);
+            different+=pose.buffer ? Word(bound)!=pose.buffer || value!=GLint(pose.offset) :
+                       (location>=0 && value!=-1);
+            ++paletteChecks;
+        }
+        if (pass==Word(Stage::depth))
+        {
+            const auto location=current->getUniformLocation(LLShaderMgr::ALPHA_ST_SEED);
+            GLint value{};
+            if (location>=0) { glGetUniformiv(program,location,&value); different+=Word(value)!=seed; }
+        }
+        const auto scalar=[&](U32 slot,float value)
+        {
+            const auto location=current->getUniformLocation(slot);
+            if (location<0) return;
+            GLfloat actual{};
+            glGetUniformfv(program,location,&actual);
+            different+=actual!=value;
+            ++materialChecks;
+        };
+        if (state.values.family==render::alpha_material::Family::pbr)
+        {
+            scalar(LLShaderMgr::ROUGHNESS_FACTOR,state.values.roughness);
+            scalar(LLShaderMgr::METALLIC_FACTOR,state.values.metallic);
+        }
+        else
+        {
+            scalar(LLShaderMgr::ENVIRONMENT_INTENSITY,state.values.environment);
+            scalar(LLShaderMgr::EMISSIVE_BRIGHTNESS,state.values.brightness);
+        }
         return !different;
     }
 };
@@ -188,6 +226,10 @@ void reportTextures(const char* phase)
         << " accum_rigid=" << g.checks[2][0] << " total_rigged=" << g.checks[0][1]
         << " depth_rigged=" << g.checks[1][1] << " accum_rigged=" << g.checks[2][1]
         << " different=" << g.different << LL_ENDL;
+    LL_INFOS("Pipeline") << "M5 alpha state " << phase << " basic=" << g.basic
+        << " legacy=" << g.legacy << " pbr=" << g.pbr << " animated=" << g.animated
+        << " storage=" << g.storage << " uniform=" << g.uniform
+        << " palette_checks=" << g.paletteChecks << " material_checks=" << g.materialChecks << LL_ENDL;
 }
 
 void readSlot(Map role, const LLViewerTexture* texture)
@@ -329,6 +371,83 @@ bool collecting() noexcept
     return session.recorder.active() && mainView();
 }
 
+void Bindings::animate(const float* matrix)
+{
+    animated=true;
+    std::memcpy(uv.data(),matrix,sizeof(uv));
+    gGL.loadMatrix(uv.data());
+}
+
+void Bindings::seed(LLGLSLShader& shader,unsigned value)
+{
+    // The viewer's uniform1i cache converts to float. Adjacent 32-bit
+    // coverage seeds above 2^24 can compare equal. Preserve the exact bits.
+    const GLint location=shader.getUniformLocation(LLShaderMgr::ALPHA_ST_SEED);
+    if (location<0) return;
+    shader.mValue.invalidate(location);
+    glUniform1i(location,GLint(value));
+}
+
+void Palettes::restore() noexcept
+{
+#if LL_WINDOWS
+    if (!active) return;
+    constexpr auto slot=LLGLSLShader::SSBO_SKIN_PALETTE;
+    if (borrowed && size>0)
+    {
+        const GLintptr beginOffset=GLintptr(start);
+        const GLsizeiptr length=GLsizeiptr(size);
+        glBindBuffersRange(GL_SHADER_STORAGE_BUFFER,slot,1,&borrowed,&beginOffset,&length);
+    }
+    else glBindBuffersBase(GL_SHADER_STORAGE_BUFFER,slot,1,&borrowed);
+    active=0;
+#endif
+}
+
+bool Palettes::bind(LLDrawInfo& draw,Bindings& batch)
+{
+    auto* shader=LLGLSLShader::sCurBoundShaderPtr;
+    if (!shader || !draw.mSkinInfo || !draw.mAvatar) return false;
+    const auto& entry=draw.mAvatar->updateSkinInfoMatrixPalette(draw.mSkinInfo);
+    const auto joints=U32(entry.mMatrixPalette.size());
+    if (!joints || entry.mGLMp.size()!=12ull*joints || entry.mFrame!=gFrameCount) return false;
+    const auto id=m5::display();
+#if LL_WINDOWS
+    if (shader->getUniformLocation(LLShaderMgr::SKIN_PALETTE_OFFSET)>=0)
+        batch.pose=m5::alphaPalette(id,&entry,entry.mGLMp.data(),joints);
+    if (batch.pose.buffer)
+    {
+        if (!active)
+        {
+            constexpr auto slot=LLGLSLShader::SSBO_SKIN_PALETTE;
+            GLint previous{};
+            glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING,slot,&previous);
+            borrowed=GLuint(previous);
+            if (borrowed)
+            {
+                GLint64 offset{},length{};
+                glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_START,slot,&offset);
+                glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_SIZE,slot,&length);
+                start=offset;
+                size=length;
+            }
+            // Multi-bind leaves the generic storage binding unchanged.
+            active=batch.pose.buffer;
+            glBindBuffersBase(GL_SHADER_STORAGE_BUFFER,slot,1,&active);
+        }
+        shader->uniform1i(LLShaderMgr::SKIN_PALETTE_OFFSET,S32(batch.pose.offset));
+        return true;
+    }
+#endif
+    // A busy slice never waits or reuses a previous display's transforms.
+    restore();
+    batch.pose={0,0,joints,id};
+    shader->uniform1i(LLShaderMgr::SKIN_PALETTE_OFFSET,-1);
+    shader->uniformMatrix3x4fv(LLShaderMgr::AVATAR_MATRIX,joints,false,
+                               const_cast<GLfloat*>(entry.mGLMp.data()));
+    return true;
+}
+
 unsigned Bindings::key(Map role,unsigned index)
 {
     static_assert(LL_NUM_TEXTURE_LAYERS==32);
@@ -425,6 +544,8 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
     if (!s.recorder.active()) return false;
     auto& g=s.geometry;
     submission::Command command;
+    render::alpha_owned::Mesh mesh;
+    bool sample=false;
     unsigned pass{};
     try
     {
@@ -464,8 +585,13 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
         state.transformed = info.mModelMatrix != nullptr;
         if (state.transformed)
             std::memcpy(state.model.data(), info.mModelMatrix->mMatrix, sizeof(state.model));
-        state.animated = info.mTextureMatrix != nullptr;
-        if (state.animated)
+        state.animated = bindings ? bindings->animated : info.mTextureMatrix != nullptr;
+        if (bindings)
+        {
+            state.values=bindings->material.packet;
+            if (state.animated) state.uv=bindings->uv;
+        }
+        else if (state.animated)
             std::memcpy(state.uv.data(), info.mTextureMatrix->mMatrix, sizeof(state.uv));
         d.firstIndex = info.mOffset;
         d.count = info.mCount;
@@ -486,7 +612,9 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
         ++g.attempts[pass];
         if (privateReplay) { ++g.replay; return false; }
         const auto* shader=LLGLSLShader::sCurBoundShaderPtr;
-        if (!s.recorder.active() || !shader || !mainView() || LLPipeline::sShadowRender ||
+        if (!s.recorder.active() || !bindings || !state.values.complete() ||
+            (rigged && (bindings->pose.display!=s.view.display || !bindings->pose.joints)) ||
+            !shader || !mainView() || LLPipeline::sShadowRender ||
             LLPipeline::sRenderingHUDs || LLPipeline::sImpostorRender ||
             s.view.seedFrame!=gPipeline.getAlphaStochasticFrame() || s.view.target!=gPipeline.mAlphaSTFBO)
         {
@@ -506,15 +634,45 @@ bool submit(unsigned phase, bool rigged, bool particle, const LLDrawInfo& info,
         llassert(vb->validateRange(info.mStart,info.mEnd,info.mCount,info.mOffset));
         gGL.syncMatrices();
         STOP_GLERROR;
-        if (s.audit.sample && (s.audit.different || s.audit.samplers || !g.verify(s.view,pass,state,program)))
+        using VB=LLVertexBuffer;
+        using F=render::alpha_owned::Format;
+        static_assert(VB::TYPE_MAX==14);
+        constexpr F formats[]={F::float3,F::float3,F::float2,F::float2,F::float2,F::float2,
+                               F::color,F::color,F::float4,F::float1,F::float4,F::float4,F::joints,F::index};
+        mesh.revision=vb->publishedRevision();
+        mesh.vertices=src.vertices;
+        mesh.indices=src.indices;
+        mesh.vertexBytes=vb->getSize();
+        mesh.indexBytes=vb->getIndicesSize();
+        mesh.restoreArray=VB::boundVertexArray();
+        mesh.mask=shader->mAttributeMask;
+        for (U32 i=0;i<VB::TYPE_MAX;++i)
+        {
+            const bool alias=i==VB::TYPE_COLOR && (mesh.mask&VB::MAP_EMISSIVE);
+            if (!alias && !(mesh.mask&(1u<<i))) continue;
+            const auto field=alias ? VB::TYPE_EMISSIVE : i==VB::TYPE_TEXTURE_INDEX ?
+                VB::TYPE_VERTEX : VB::AttributeType(i);
+            mesh.attributes[i]={vb->getOffset(field)+(i==VB::TYPE_TEXTURE_INDEX ? 12u : 0u),
+                                VB::sTypeSize[field],formats[i]};
+        }
+        const auto checks=g.checks[pass][rigged];
+        if (s.audit.sample && (s.audit.different || s.audit.samplers ||
+            !g.verify(s.view,pass,state,program,*bindings,d.seed)))
         {
             ++g.declined[unsigned(submission::Decline::state)];
             return false;
         }
+        sample=checks!=g.checks[pass][rigged];
     }
     catch (...) { s.recorder.cancel(); return false; }
     // No cancellation, exception fallback or duplicate draw after issue.
-    if (!m5::submitAlpha(s.view.display,command)) { ++g.device; return false; }
+    if (!m5::submitAlpha(s.view.display,mesh,command,sample)) { ++g.device; return false; }
+    const auto family=bindings->material.packet.family;
+    g.basic+=family==render::alpha_material::Family::basic;
+    g.legacy+=family==render::alpha_material::Family::material;
+    g.pbr+=family==render::alpha_material::Family::pbr;
+    g.animated+=bindings->animated;
+    if (rigged) ++(bindings->pose.buffer ? g.storage : g.uniform);
     ++g.issued[pass];
     ++(rigged ? g.rigged : g.rigid);
     g.indices+=command.count;

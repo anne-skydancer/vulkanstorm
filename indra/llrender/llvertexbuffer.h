@@ -268,6 +268,10 @@ public:
     // Allocation size alone does not determine the current element format.
     struct ElementSource { U32 vertices, indices, type, stride; };
     ElementSource elementSource() const { return {mGLBuffer, mGLIndices, mIndicesType, mIndicesStride}; }
+    // Display owner only, after setBuffer. Identifies the published GPU
+    // bytes, including direct writes which bypass the mapped CPU copy.
+    U64 publishedRevision() const;
+    static U32 boundVertexArray();
     U8* getMappedData() const               { return mMappedData; }
     U8* getMappedIndices() const            { return mMappedIndexData; }
     U32 getOffset(AttributeType type) const { return mOffsets[type]; }
@@ -349,6 +353,7 @@ private:
     // add to set of mapped buffers
     void _mapBuffer();
     bool mMapped = false;
+    mutable U64 mPublishedRevision = 0;
 
 public:
 

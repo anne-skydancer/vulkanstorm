@@ -792,7 +792,8 @@ bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material, render_extra
             tex_setup = true;
             gGL.getTexUnit(0)->activate();
             gGL.matrixMode(LLRender::MM_TEXTURE);
-            gGL.loadMatrix((GLfloat*)draw->mTextureMatrix->mMatrix);
+            if (bindings) bindings->animate(&draw->mTextureMatrix->mMatrix[0][0]);
+            else gGL.loadMatrix((GLfloat*)draw->mTextureMatrix->mMatrix);
             gPipeline.mTextureMatrixOps++;
         }
     }
@@ -853,7 +854,8 @@ bool LLDrawPoolAlpha::TexSetup(LLDrawInfo* draw, bool use_material, render_extra
                     tex_setup = true;
                     gGL.getTexUnit(0)->activate();
                     gGL.matrixMode(LLRender::MM_TEXTURE);
-                    gGL.loadMatrix((GLfloat*)draw->mTextureMatrix->mMatrix);
+                    if (bindings) bindings->animate(&draw->mTextureMatrix->mMatrix[0][0]);
+                    else gGL.loadMatrix((GLfloat*)draw->mTextureMatrix->mMatrix);
                     gPipeline.mTextureMatrixOps++;
                 }
             }
@@ -988,6 +990,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     const LLGLSLShader* lastAvatarShader = nullptr;
+    render_extract::m5_alpha::Palettes palettes;
     bool skipLastSkin = false;
 
     LLCullResult::sg_iterator begin = rigged ? gPipeline.beginRiggedAlphaGroups() : gPipeline.beginAlphaGroups();
@@ -1278,7 +1281,11 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
                     // </Vulkanstorm>
 
-                    if (current_shader)
+                    if (current_shader && bindings)
+                    {
+                        bindings->material.legacy(*current_shader, mat != nullptr, spec_color.mV, env_intensity, brightness);
+                    }
+                    else if (current_shader)
                     {
                         current_shader->uniform4f(LLShaderMgr::SPECULAR_COLOR, spec_color.mV[VRED], spec_color.mV[VGREEN], spec_color.mV[VBLUE], spec_color.mV[VALPHA]);
                         current_shader->uniform1f(LLShaderMgr::ENVIRONMENT_INTENSITY, env_intensity);
@@ -1286,9 +1293,16 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
                 }
 
-                if (params.mAvatar && !uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
+                if (params.mAvatar && bindings)
                 {
-                    continue;
+                    lastAvatar = nullptr;
+                    if (!palettes.bind(params, *bindings)) continue;
+                }
+                else if (params.mAvatar)
+                {
+                    palettes.restore();
+                    if (!uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, lastAvatarShader, skipLastSkin))
+                        continue;
                 }
 
                 mAlphaOnlyPass = alpha_only_pass; // <Vulkanstorm/>
@@ -1303,7 +1317,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         setStochasticOffset(st_units, params.mStochasticRank);
                         if (oit_phase == ALPHA_ST_DEPTH && current_shader)
                         {
-                            current_shader->uniform1i(LLShaderMgr::ALPHA_ST_SEED, (S32)params.mStochasticSeed);
+                            if (bindings) bindings->seed(*current_shader, params.mStochasticSeed);
+                            else current_shader->uniform1i(LLShaderMgr::ALPHA_ST_SEED, (S32)params.mStochasticSeed);
                         }
                     }
                     else
@@ -1387,6 +1402,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
             if (!depth_only &&
                 (oit_phase == ALPHA_OIT_NONE || oit_phase == ALPHA_OIT_RESIDUAL || st_glow))
             {
+                palettes.restore();
                 gPipeline.enableLightsDynamic();
 
                 // install glow-accumulating blend mode

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../llviewerprecompiledheaders.h"
 #include "m5_display.h"
+#include "../../../experiments/llrender/core/alpha_owned.h"
 #include "m5_sun_draw.h"
 #include "m5_stall.h"
 #include "teardown.h"
@@ -20,6 +21,7 @@
 #include "../../../experiments/llrender/gl46/geometry_check.h"
 #include "../../../experiments/llrender/gl46/sun_check.h"
 #include "../../../experiments/llrender/gl46/alpha_measure.h"
+#include "../../../experiments/llrender/gl46/alpha_owned.h"
 #include "record_fixture.h"
 #include "sun_capture.h"
 #endif
@@ -75,6 +77,7 @@ struct Display
     std::uint64_t attempts{}, issued{}, draws{}, faces{}, liveIndices{}, skipped{}, busyLive{}, incomplete{}, liveMask{};
     std::uint64_t comparisons{}, lit{}, different{}, changed{}, busy{}, cascades{};
     render::gl46::AlphaMeasure measure{device};
+    render::gl46::OwnedAlpha alpha{device};
     StallLog stalls;
     std::uint64_t measured{};
     std::uint64_t id{}, swaps{}, changes{}, worlds{}, missing{}, withAlpha{};
@@ -174,9 +177,21 @@ void select(const std::string& executable) noexcept { enabled=executable=="vulka
 bool selected() noexcept { return enabled; }
 bool active() noexcept { return bool(owner); }
 std::uint64_t display() noexcept { return owner ? owner->id : 0; }
-bool submitAlpha(std::uint64_t id, const render::alpha_submission::Command& command) noexcept
+bool submitAlpha(std::uint64_t id, const render::alpha_owned::Mesh& mesh,
+                 const render::alpha_submission::Command& command, bool sample) noexcept
 {
-    return owner && id && owner->id==id && owner->device.submitAlpha(command);
+    if (!owner || !id || owner->id!=id) return false;
+    try { return owner->alpha.submit(id,mesh,command,sample); }
+    catch (...) { ++owner->alpha.stats.declined; return false; }
+}
+
+render::alpha_owned::Palette alphaPalette(std::uint64_t id, const void* key,
+                                         const float* values, unsigned joints) noexcept
+{
+    if (owner && id && owner->id==id)
+        try { return owner->alpha.palette(id,key,values,joints); }
+        catch (...) { ++owner->alpha.stats.full; }
+    return {};
 }
 // Pair adjacent samples to distinguish steady reuse from cold admission.
 bool needsGeometry() noexcept { return owner && owner->worlds%300<2; }
@@ -260,6 +275,7 @@ bool begin(int width, int height)
             d.casters.fixture(d.id,box);
         })) d.testFrames=4;
         const auto name=d.surface.acquire(width,height);
+        d.alpha.begin(d.id);
         if (currentFrame)
         {
             currentFrame->display=d.id;
@@ -479,6 +495,14 @@ void close()
         LLRenderTarget::sCurFBO=llrender::windowFramebuffer=0;
         const auto last=d.device.nextReceipt().serial-1;
         if (last) d.device.wait({d.device.identity(),last});
+        const auto& a=d.alpha.stats;
+        LL_INFOS("Window") << "M5 alpha storage closed copies=" << a.copies << " hits=" << a.hits
+            << " bytes=" << a.bytes << " peak=" << a.peak << " arrays=" << a.arrays
+            << " evictions=" << a.evictions << " issued=" << a.issued << " declined=" << a.declined
+            << " checks=" << a.checks << " different=" << a.mismatches
+            << " uploads=" << a.uploads << " reused=" << a.reused << " palette_bytes=" << a.paletteBytes
+            << " busy=" << a.busy << " full=" << a.full << LL_ENDL;
+        d.alpha.close();
         records::stop();
         const auto stats=d.device.counters();
         d.device.close();
@@ -500,7 +524,9 @@ void select(const std::string&) noexcept {}
 bool selected() noexcept { return false; }
 bool active() noexcept { return false; }
 std::uint64_t display() noexcept { return 0; }
-bool submitAlpha(std::uint64_t, const render::alpha_submission::Command&) noexcept { return false; }
+bool submitAlpha(std::uint64_t, const render::alpha_owned::Mesh&,
+                 const render::alpha_submission::Command&, bool) noexcept { return false; }
+render::alpha_owned::Palette alphaPalette(std::uint64_t,const void*,const float*,unsigned) noexcept { return {}; }
 void open() {}
 bool begin(int, int) { return true; }
 bool needsGeometry() noexcept { return false; }

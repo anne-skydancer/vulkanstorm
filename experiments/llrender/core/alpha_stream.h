@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "alpha_material.h"
 #include "stochastic.h"
 #include <algorithm>
 #include <array>
@@ -95,6 +96,7 @@ struct State
     float gloss{}, environment{}, cutoff{};
     std::array<float, 3> specular{};
     std::array<float, 16> model{}, uv{};
+    alpha_material::Packet values{};
     Family family{};
     bool rigged{}, particle{}, customBlend{}, twoSided{}, fullbright{}, glow{};
     bool transformed{}, animated{}, poseKnown{};

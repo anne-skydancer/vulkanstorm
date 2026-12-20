@@ -1,6 +1,6 @@
 path,first_occurrence_per_feature,skip_whole_file
 experiments/llrender/adapters/live_world.h,defaulted equality L51; std::span L88,no
-experiments/llrender/core/alpha_stream.h,defaulted equality L33; std::ranges L230; std::span L135,no
+experiments/llrender/core/alpha_stream.h,defaulted equality L34; std::ranges L232; std::span L137,no
 experiments/llrender/core/frame_plan.h,std::span L67,no
 experiments/llrender/core/lamp_layers.h,std::countr_zero L53; std::popcount L36; std::span L27,no
 experiments/llrender/core/lamp_plan.h,defaulted equality L27; spaceship L20; std::span L48,no
@@ -20,7 +20,7 @@ experiments/llrender/core/view_family.h,std::span L44; verify receiver contains 
 experiments/llrender/core/world_draws.h,defaulted equality L21; std::span L27,no
 experiments/llrender/core/world_proxy.h,std::span L37; verify receiver contains L72,no
 experiments/llrender/core/world_submission.h,std::span L62; verify receiver contains L109,no
-experiments/llrender/gl46/device.h,std::erase_if L180; std::span L396; verify receiver contains L294,no
+experiments/llrender/gl46/device.h,std::erase_if L181; std::span L397; verify receiver contains L295,no
 experiments/llrender/gl46/geometry_check.h,std::as_bytes L94; std::span L83,no
 experiments/llrender/gl46/lamp_queue.h,std::popcount L193; std::span L12,no
 experiments/llrender/gl46/mixed_queue.h,std::popcount L554; std::span L107; verify receiver contains L500,no

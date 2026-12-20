@@ -4,6 +4,7 @@
 #include "../gl46/context_win32.h"
 #include "../../../indra/llrender/llriggedrevision.h"
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <random>
 #include <sstream>
@@ -46,6 +47,9 @@ public:
     U8* mMappedData{};
     U8* mMappedIndexData{};
     bool mMapped{};
+    mutable U64 mPublishedRevision{};
+    U64 publishedRevision() const;
+    static U32 boundVertexArray();
     std::vector<MappedRegion> mMappedVertexRegions, mMappedIndexRegions;
     U32 getOffset(AttributeType type) const { return mOffsets[type]; }
     U32 getTypeMask() const { return mTypeMask; }
@@ -212,6 +216,9 @@ static void run()
     VB::sLastMask = shader.mAttributeMask;
     Test other, t;
     other.drawBindings();
+    const auto emptyRevision=t.publishedRevision();
+    check(emptyRevision && emptyRevision==t.publishedRevision() && emptyRevision!=other.publishedRevision());
+    check(VB::boundVertexArray()==sBoundVao);
     api->BindBuffer(GL_ARRAY_BUFFER,other.mGLBuffer);
     binds = 0;
 
@@ -220,6 +227,8 @@ static void run()
     LLVector4a direct{};
     std::memset(&direct,0x37,sizeof direct);
     t.setPositionData(&direct,6,1);
+    const auto directRevision=t.publishedRevision();
+    check(directRevision && directRevision!=emptyRevision);
     t.vertex.mark(6*16,16,0x37);
     t.verify();
     for (auto attr : {VB::TYPE_VERTEX, VB::TYPE_INDEX})
@@ -233,6 +242,7 @@ static void run()
     }
     t.verify();
     check(namedCalls == 5 && !targetCalls);
+    check(t.publishedRevision()!=directRevision);
     std::mt19937 rng(4711);
     for (int i = 0; i < 4000; ++i)
     {

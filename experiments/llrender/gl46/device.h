@@ -91,6 +91,7 @@ class Device final
     friend class GeometryCheck;
     friend class SunCheck;
     friend class AlphaMeasure;
+    friend class OwnedAlpha;
     using Serial = std::uint64_t;
     using Ring = UploadRing<Api>;
     enum class Type { texture, program, pack, mesh };
