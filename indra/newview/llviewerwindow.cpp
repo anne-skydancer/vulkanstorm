@@ -26,6 +26,7 @@
 
 #include "llviewerprecompiledheaders.h"
 #include "llviewerwindow.h"
+#include "llgeometrydevice.h"
 
 
 // system library includes
@@ -2129,6 +2130,7 @@ LLViewerWindow::LLViewerWindow(const Params& p)
         LLError::LLUserWarningMsg::show(LLTrans::getString("MBVideoDrvErr"));
         LL_ERRS() << "gGL not initialized" << LL_ENDL;
     }
+    llgeometry::initialize();
     // <FS:Ansariel> Exodus vignette
 
     if (LLFeatureManager::getInstance()->isSafe()
@@ -2684,6 +2686,7 @@ void LLViewerWindow::shutdownGL()
     stopGL();
     stop_glerror();
 
+    llgeometry::shutdown();
     gGL.shutdown();
 
     SUBSYSTEM_CLEANUP(LLVertexBuffer);

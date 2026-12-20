@@ -47,6 +47,7 @@
 #include "llviewertexturelist.h"
 #include "pipeline.h"
 #include "llspatialpartition.h"
+#include "llgeometrydraw.h"
 #include "llviewershadermgr.h"
 #include "llmodel.h"
 
@@ -1068,8 +1069,7 @@ void LLRenderPass::pushBumpBatch(LLDrawInfo& params, bool texture, bool batch_te
         }
     }
 
-    params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    llgeometry::drawIndexed(params, llgeometry::inGBuffer());
 
     if (tex_setup)
     {

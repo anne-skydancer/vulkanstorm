@@ -53,6 +53,7 @@
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "llviewershadermgr.h"
+#include "llgeometrydraw.h"
 
 S32 LLDrawPool::sNumDrawPools = 0;
 
@@ -454,12 +455,24 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
+    const bool use_device = llgeometry::active();
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LLDrawInfo* pparams = *i;
+        if (use_device && pparams->mCount && pparams->mVertexBuffer &&
+            !pparams->mAvatar && !pparams->mSkinInfo)
+        {
+            applyModelMatrix(*pparams);
+            // This pass changes only the model matrix between plain draws.
+            const U32 consumed = llgeometry::drawAdjacent(i, end,
+                [](const LLDrawInfo&, const LLDrawInfo&) { return true; });
+            i += consumed - 1;
+        }
+        else
+        {
+            pushUntexturedBatch(*pparams);
+        }
         LLCullResult::increment_iterator(i, end);
-
-        pushUntexturedBatch(*pparams);
     }
 }
 
@@ -622,8 +635,7 @@ void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textur
         return;
     }
     // </FS:Beq>
-    params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    llgeometry::drawIndexed(params, llgeometry::inGBuffer());
     if (tex_setup)
     {
         gGL.matrixMode(LLRender::MM_TEXTURE0);
@@ -842,8 +854,7 @@ void LLRenderPass::pushGLTFBatch(LLDrawInfo& params)
 
     applyModelMatrix(params);
 
-    params.mVertexBuffer->setBuffer();
-    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
+    llgeometry::drawIndexed(params, llgeometry::inGBuffer());
 
     teardown_texture_matrix(params);
 }
