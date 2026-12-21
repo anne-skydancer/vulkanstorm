@@ -82,7 +82,8 @@ void place(Tile& t, const Rect& dst)
         t.lowres = t.drawn.valid && t.drawn.width < dst.size;
         t.rect = dst;
         t.placed = true;
-        if (t.stage.target.valid && (t.lowres || !t.drawn.valid)) t.stage.required = true;
+        if (t.stage.target.valid && (!t.drawn.valid || t.drawn.width != t.stage.target.width))
+            t.stage.required = true;
     }
 }
 
@@ -107,11 +108,12 @@ bool complete(const Cells<Tile>& cells)
 // Only freeze a new pose on a real request. Sub-threshold lamp motion on a
 // partial caster edit reuses the published projection, down to its last bit.
 template<class Tile, class Capture>
-void begin(const Cells<Tile>& cells, Capture capture)
+void begin(const Cells<Tile>& cells, Capture capture, uint32_t requested = 0)
 {
     auto* ref = cells[0];
-    if (!ref || ref->stage.target.valid) return;
+    if (!ref) return;
     bool work = false, replace = false;
+    uint32_t common = requested;
     int count = 0;
     for (auto* t : cells)
     {
@@ -119,9 +121,32 @@ void begin(const Cells<Tile>& cells, Capture capture)
         if (!t->placed || !t->volumeValid || t->grid != ref->grid || t->lamp != ref->lamp) return;
         ++count;
         replace |= !ready(*t) || t->poseStale || t->lampMoving;
-        work |= t->pending || t->lowres;
+        common = std::min(common, t->rect.size);
+        work |= t->pending;
     }
-    if (count != ref->grid.count() || (!work && !replace)) return;
+    if (count != ref->grid.count()) return;
+    // Keep an in-flight generation intact across moves and changes of demand.
+    // A forced repack can shrink the backing before that generation finishes.
+    if (ref->stage.target.valid)
+    {
+        if (!requested) return;
+        uint32_t fit = ref->stage.target.width;
+        for (auto* t : cells) if (t) fit = std::min(fit, t->rect.size);
+        if (fit < ref->stage.target.width)
+        {
+            for (auto* t : cells) if (t)
+            {
+                t->stage.target.width = fit;
+                t->stage.required = true;
+                t->stage.frame = 0;
+            }
+        }
+        return;
+    }
+    // A 4x4 grid can take several frames to grow. Do not redraw its first
+    // few enlarged cells while their neighbours still have smaller blocks.
+    for (auto* t : cells) if (t) work |= t->drawn.width != (common ? common : t->rect.size);
+    if (!work && !replace) return;
     replace |= !complete(cells);
     auto target = ref->drawn;
     if (replace && !capture(target)) return;
@@ -129,8 +154,9 @@ void begin(const Cells<Tile>& cells, Capture capture)
     {
         if (!t) continue;
         t->stage.target = target;
+        t->stage.target.width = common ? common : t->rect.size;
         t->stage.pose = replace ? ref->curPose : ref->drawnPose;
-        t->stage.required = replace || t->pending || t->lowres;
+        t->stage.required = replace || t->pending || t->drawn.width != t->stage.target.width;
         t->stage.frame = 0;
     }
 }
@@ -158,7 +184,8 @@ bool publish(const Cells<Tile>& cells, Copy copy)
         if (!t) continue;
         ++count;
         if (!t->placed || t->grid != ref->grid || t->lamp != ref->lamp ||
-            !t->stage.target.valid || !samePose(t->stage.pose, ref->stage.pose)) return false;
+            !t->stage.target.valid || t->stage.target.width > t->rect.size ||
+            !samePose(t->stage.pose, ref->stage.pose)) return false;
         if (t->stage.required ? !t->stage.frame :
             (!ready(*t) || !samePose(t->drawnPose, ref->stage.pose))) return false;
     }
@@ -168,12 +195,13 @@ bool publish(const Cells<Tile>& cells, Copy copy)
         if (!t) continue;
         if (t->stage.required)
         {
-            copy(t->rect);
+            Rect written = t->rect;
+            written.size = t->stage.target.width;
+            copy(written);
             t->drawn = t->stage.target;
-            t->drawn.width = t->rect.size;
             t->drawnPose = t->stage.pose;
             t->drawnFrame = t->stage.frame;
-            t->lowres = false;
+            t->lowres = t->drawn.width < t->rect.size;
         }
         t->stage = {};
     }

@@ -20,6 +20,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llshadowdirtyfeed.h"
+#include "llshadowbridge.h"
 
 #include <algorithm>
 
@@ -343,27 +344,19 @@ bool LLShadowDirtyFeed::skipped(LLDrawable* drawable, LLViewerObject* object)
     const ObjectFlags of = flagsOf(object), rf = flagsOf(root);
     // The same rule as the tile's cull (bridgeCasts): a mover or physical linkset is out of the fixed layer only while it is
     // active (bridged); at rest it is drawn like any fixed caster, and its changes push.
-    const bool active = drawable->isActive();
+    const auto* owner = llshadowbridge::activityOwner(drawable, object, root);
+    if (!owner) return false; // unknown bridge, keep the extent and the last known state
+    const bool active = owner->isActive();
     const bool lamp = sLampRoots.contains(static_cast<const LLViewerObject*>(root));
-    if (of.physical || of.mover || rf.physical || rf.mover)
+    const bool prior = (object->mPoolFlags & LLViewerObject::POOL_ACTIVE) != 0;
+    bool next = prior;
+    const bool skip = llshadowbridge::skip(of, rf, active, lamp, next);
+    if (next != prior)
     {
-        // The object just became active (the tile that holds it at its old pose must drop it: push the extents it leaves) or
-        // static again (it is drawn from now on: push where it is). One push at each edge, whatever order the hooks run in.
-        const bool was_active = (object->mPoolFlags & LLViewerObject::POOL_ACTIVE) != 0;
-        if (was_active != active)
-        {
-            if (active)
-            {
-                object->mPoolFlags |= LLViewerObject::POOL_ACTIVE;
-            }
-            else
-            {
-                object->mPoolFlags &= ~LLViewerObject::POOL_ACTIVE;
-            }
-            return false;
-        }
+        if (next) object->mPoolFlags |= LLViewerObject::POOL_ACTIVE;
+        else object->mPoolFlags &= (U8)~LLViewerObject::POOL_ACTIVE;
     }
-    return hookSkips(of, rf, active, lamp);
+    return skip;
 }
 
 // static

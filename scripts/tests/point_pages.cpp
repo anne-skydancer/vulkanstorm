@@ -80,6 +80,24 @@ int main()
     auto allExceptEight=[](unsigned key){return key!=8;};
     assert(selectLamps(order,9,8,eligible,allExceptEight)==std::vector<unsigned>({1,2,3,4,5,6,7,9}));
 
+    // At 142 m a 10 m lamp can still illuminate a receiver 128 m away.
+    assert(reaches(false,142.f,10.f,128.f));
+    assert(!reaches(false,144.f,10.f,128.f));
+    assert(reaches(true,155.f,10.f,128.f));
+    assert(!reaches(true,156.f,10.f,128.f));
+    struct Cube { uint32_t seen; bool published, eligible; };
+    std::map<int,Cube> held{{1,{6,true,true}},{2,{7,false,true}},{3,{5,true,false}},
+                            {4,{3,false,true}},{5,{5,true,true}}};
+    auto hold=[](const Cube& c) { return c.eligible; };
+    auto release=[&](int key) { assert(held.erase(key)); };
+    retain(held,7,1,hold,release);
+    assert(held.size()==2 && held.count(1) && held.count(2));
+    assert(held.at(1).seen==6); // residency alone never permits a stale lookup
+    retain(held,7,0,hold,release);
+    assert(held.size()==1 && held.count(2));
+    retain(held,8,0,hold,release);
+    assert(held.empty());
+
     Table depthOnly(10*slab,0,96*bytes);
     assert(depthOnly.blocks.size()==96);
     std::set<std::pair<unsigned,unsigned>> addresses;

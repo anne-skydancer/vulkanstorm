@@ -52,8 +52,17 @@ Wide proxy projectors render individual cells within the existing frame
 budget. The sampled atlas holds the previous complete grid until all
 changed cells share one captured projection. A cold or undersized allocation
 must complete before use. The finishing cell accounts for up to 16 copies.
-Continuous caster changes can postpone publication. The point pool still
-admits complete cubes.
+Continuous caster changes can postpone publication. Each projector uses
+one texel pitch across its cells, including during incremental resizing.
+The wearer's bounds take priority for additional detail with a one-second
+hold, followed by other avatars. The extra allocation is limited to spare
+space within one quarter of the atlas. The precision path derives both the
+lookup matrix and emitter position from the same camera-relative transform.
+
+The point pool admits complete cubes. A lamp outside the current deferred
+list can keep its pages within the drop range while capacity is available.
+It still receives invalidations. Only selected lamps can render or sample
+those pages, and current demand displaces idle pages first.
 
 ## Current poses and ordered batches
 

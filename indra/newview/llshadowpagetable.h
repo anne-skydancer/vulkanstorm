@@ -20,6 +20,31 @@ constexpr uint64_t bytes = uint64_t(slab) * slab * sizeof(float);
 static_assert(slab % 128 == 0 && slots == 16);
 using Group = std::array<Rect, 6>;
 
+// The deferred receiver lights a sphere of radius 1.5 times the prim
+// radius. Rank and visibility must not change its shadow's physical reach.
+inline bool reaches(bool resident, float distance, float radius, float reach)
+{
+    return llprojectorpool::inRange(resident, std::max(0.f, distance - 1.5f * radius), reach);
+}
+
+// Hold complete cubes across a temporary exit from the deferred light list.
+// The active set always gets first claim on storage. A held cube still
+// receives invalidations, but it does not consume any draw budget.
+template<class Cubes, class Eligible, class Release>
+void retain(Cubes& lamps, uint32_t frame, std::size_t spare, Eligible eligible, Release release)
+{
+    for (auto it = lamps.begin(); it != lamps.end(); )
+    {
+        const auto current = it++;
+        const auto& cube = current->second;
+        if (cube.seen == frame) continue;
+        if (spare && cube.published && eligible(cube))
+            --spare;
+        else
+            release(current->first);
+    }
+}
+
 // Count exactly the lights admitted by renderDeferredLighting, before lamp
 // eligibility filtering. Prefer a resident at comparable priority so a pair
 // of lamps exchanging rank at the page limit cannot evict each other.

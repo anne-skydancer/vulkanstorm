@@ -1624,6 +1624,7 @@ set(viewer_HEADER_FILES
     llcompositeperson.h
     llpointshadowcache.h
     llshadowview.h
+    llshadowreceiver.h
     llshadowpagetable.h
     llproxyapi.h
     llproxyclassic.h
@@ -1634,6 +1635,7 @@ set(viewer_HEADER_FILES
     llproxyskin.h
     llproxyvisibility.h
     llproxyslang.inl
+    llshadowbridge.h
     llshadowdirtyfeed.h
     llshadowmotion.h
     llshadowownership.h

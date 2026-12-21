@@ -1636,6 +1636,11 @@ namespace
     }
 }
 
+bool splitLampCasterReady()
+{
+    return sLocalCastersReady;
+}
+
 LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
 {
     if (!rigged && sLocalCastersReady && LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC)
