@@ -8985,9 +8985,14 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
         LLVOVolume* volume = object->mDrawable->getVOVolume();
         const auto& params = mesh->getParams();
         if (!volume || volume->isNoLOD() || !params.isMeshSculpt() || params.getSculptID().isNull()) return;
-        if (mesh->isMeshAssetUnavaliable())
+        const int resident = LLVolumeLODGroup::getVolumeDetailFromScale(mesh->getDetail());
+        const bool unavailable = mesh->isMeshAssetUnavaliable();
+        const bool awaiting = gMeshRepo.awaitingMeshDelivery(*volume, resident);
+        // A missing authored level is marked on the shared volume before
+        // each wearer gets its turn to select a fallback.
+        if (unavailable && awaiting)
         {
-            ++scan.failed;
+            scan.check(-1, resident, false, false);
             return;
         }
 
@@ -9006,12 +9011,12 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
             }
         }
         const bool skin = volume->getSkinInfo() || volume->isSkinInfoUnavaliable();
-        const int resident = LLVolumeLODGroup::getVolumeDetailFromScale(mesh->getDetail());
         // Animated objects have their own control avatar and bounds.
         const int requested = volume->isAnimatedObject() ? volume->getLOD() : volume->firstWornLOD(*this);
         if (requested < 0 || requested > 3)
         {
-            scan.check(-1, resident, geometry, skin);
+            if (unavailable) ++scan.failed;
+            else scan.check(-1, resident, geometry, skin);
             return;
         }
         int target = requested;
@@ -9023,6 +9028,14 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
                 ++scan.failed;
                 return;
             }
+        }
+        // A failed target cannot produce geometry. A different target
+        // still has to attach, even after its callback has queued the
+        // rebuild of this wearer's unavailable fallback.
+        if (unavailable && resident == target)
+        {
+            ++scan.failed;
+            return;
         }
         // Request through the normal rebuild queue, even when a lower
         // fallback already has faces and skin. Visit the whole outfit.
@@ -9037,7 +9050,9 @@ bool LLVOAvatar::hasPendingAttachedMeshes()
             ++scan.failed;
             return;
         }
-        scan.check(target, resident, geometry, skin);
+        // A shared face array can be installed before this wearer's own
+        // geometry rebuild and attachment overrides have been requested.
+        scan.check(target, resident, geometry, skin && !awaiting);
     };
 
     for (const auto& entry : mAttachmentPoints)

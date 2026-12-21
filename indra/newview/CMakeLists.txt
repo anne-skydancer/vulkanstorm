@@ -1435,6 +1435,7 @@ set(viewer_HEADER_FILES
     llmediactrl.h
     llmediadataclient.h
     llmenuoptionpathfindingrebakenavmesh.h
+    llmeshdelivery.h
     llmeshrepository.h
     llmeshretry.h
     llmimetypes.h
