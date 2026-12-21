@@ -12,7 +12,7 @@ import tempfile
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shaders import lamps
+from shaders import lamps, materials
 from shaders.interface import verify
 from shaders.programs import DRIVERS, FAMILIES, MODULES, PAIRS, SCREEN_VERTEX, SCREENS, UNIFORMS
 
@@ -34,6 +34,7 @@ def check_licence(path, text):
 
 def check_registry():
     entries = [stage for stages in FAMILIES.values() for stage in stages]
+    entries.extend(m.stage() for m in materials.LAYOUTS)
     if len({s.entry for s in entries}) != len(entries):
         raise ValueError('duplicate stage name')
     sources = set()
@@ -50,7 +51,7 @@ def check_registry():
     for screen in SCREENS:
         if len(screen.samplers) not in (1, 2) or not set(screen.samplers) <= UNIFORMS.keys():
             raise ValueError(f'invalid screen texture roles in {screen.entry}')
-    linked = set(DRIVERS)
+    linked = set(DRIVERS) | {m.name for m in materials.LAYOUTS}
     for name, stages in FAMILIES.items():
         by_name = {s.entry: s for s in stages}
         for vert, frag in PAIRS[name]:
@@ -107,7 +108,8 @@ def compile_stage(work, stage):
     glsl = work / stage.filename
     gl = work / (stage.entry + '.gl.spv')
     vk = work / (stage.entry + '.vk.spv')
-    cmd = ['slangc', source, '-I', SOURCE, '-entry', stage.entry]
+    cmd = ['slangc', source, '-I', SOURCE, '-entry', stage.function or stage.entry,
+           *('-D' + flag for flag in stage.defines)]
     flags = [] if stage.source == 'lamp.slang' else ['-no-mangle']
     subprocess.run([*cmd, '-target', 'glsl', '-profile', 'glsl_460', *flags,
                     '-line-directive-mode', 'none', '-o', glsl], check=True)
@@ -199,6 +201,18 @@ def main(selected=None):
             for name in families:
                 outputs.update(family(work, name))
                 print(f'{name}: {len(FAMILIES[name])} dual-target stages, {len(PAIRS[name])} GL links')
+            if selected is None:
+                outputs[VIEW / 'llslanggbuffer.inl'] = materials.program_table()
+                count = 0
+                for layout in materials.LAYOUTS:
+                    glsl = compile_stage(work, layout.stage())
+                    viewer = materials.viewer_source(layout, glsl)
+                    count += materials.link(work, layout, viewer)
+                    outputs[OUTPUT / 'gbuffer' / (layout.name + '.glsl')] = viewer
+                print(f'gbuffer: {len(materials.LAYOUTS)} dual-target stages, {count} viewer GL links')
+                stale = set((OUTPUT / 'gbuffer').glob('*.glsl')) - outputs.keys()
+                if stale:
+                    raise ValueError(f'unregistered G-buffer shaders: {sorted(stale)}')
             if 'screen' in families:
                 stale = set(OUTPUT.glob('*.glsl')) - outputs.keys()
                 if stale:

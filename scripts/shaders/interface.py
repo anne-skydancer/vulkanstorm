@@ -15,6 +15,7 @@ class Interface:
         self.variables = []
         self.entries = []
         self.modes = set()
+        self.discard = False
         self.instructions = {}
         self.stores = defaultdict(list)
         for line in assembly.splitlines():
@@ -24,6 +25,8 @@ class Interface:
             op, *args = tokens
             if op == 'OpEntryPoint':
                 self.entries.append(args[0])
+            elif op in ('OpKill', 'OpTerminateInvocation', 'OpDemoteToHelperInvocation'):
+                self.discard = True
             elif op == 'OpExecutionMode':
                 self.modes.add(args[1])
             elif op == 'OpStore':
@@ -45,8 +48,8 @@ class Interface:
         op, *args = self.types[type_id]
         if op == 'OpTypeFloat' and args == ['32']:
             return 'f'
-        if op == 'OpTypeInt' and args == ['32', '0']:
-            return 'u'
+        if op == 'OpTypeInt' and args[0] == '32':
+            return {'0': 'u', '1': 'i'}[args[1]]
         if op == 'OpTypeVector':
             return self.shape(args[0]) + args[1]
         if op == 'OpTypeSampledImage':
@@ -165,13 +168,14 @@ class Interface:
                         position = (var, self.tags[data, '0'])
                         continue
                     raise ValueError(f'{storage} lacks an explicit location')
-                if {'NoPerspective', 'Centroid', 'Sample'} & tag.keys():
+                if {'NoPerspective', 'Sample'} & tag.keys() or ('Centroid' in tag and 'Flat' in tag):
                     raise ValueError('unregistered interpolation mode')
                 slot = int(tag['Location'][0])
                 if slot in io[storage] or 'Component' in tag or 'Index' in tag:
                     raise ValueError(f'overlapping or packed {storage} at {slot}')
                 variables[storage, slot] = var
-                io[storage][slot] = ('flat ' if 'Flat' in tag else '') + self.shape(data)
+                interpolation = 'flat ' if 'Flat' in tag else 'centroid ' if 'Centroid' in tag else ''
+                io[storage][slot] = interpolation + self.shape(data)
             elif storage in ('UniformConstant', 'Uniform', 'StorageBuffer'):
                 slot = int(tag['Binding'][0])
                 if tag.get('DescriptorSet') != ['0'] or slot in descriptors:
@@ -194,6 +198,13 @@ class Interface:
                 ('depth', 'FragDepth' in builtins, stage.depth)):
             if actual != wanted:
                 raise ValueError(f'{label} expected {wanted}, got {actual}')
+        if stage.function:
+            if 'EarlyFragmentTests' in self.modes:
+                raise ValueError('early depth writes would bypass G-buffer discard')
+            if builtins != ({'FrontFacing'} if stage.function == 'pbrSurface' else set()):
+                raise ValueError(f'wrong material builtins {builtins}')
+            if not self.discard:
+                raise ValueError('material lost discard')
         if stage.depth and ('DepthReplacing' not in self.modes or
                             {'EarlyFragmentTests', 'DepthGreater', 'DepthLess', 'DepthUnchanged'} & self.modes):
             raise ValueError('copy requires unrestricted depth replacement')

@@ -12,7 +12,8 @@ frame path. A normal viewer build uses the checked-in outputs.
 | --- | --- | --- |
 | Screen | Colour copy, copy with depth, glow combine and FXAA input | One shared clip-space vertex stage. Each fragment has one or two sampled images and one RGBA output. Only the depth copy writes depth. |
 | Lamp | Existing proxy caster, resolve and helpers in the GLSL lighting receivers | A 64-byte settings block at 0, multisample array at 12 and unsigned receiver array at 23. The 512 × 512 interior, eight coverage samples and four gathers are unchanged. |
-| World | Offline static geometry comparison only | Projection at 4, draw records at 5, vertex position at location 0. Writes a flat integer tag to R32UI and uses raster depth. |
+| World materials | Deferred PBR, legacy, diffuse, cutout, bump and eye fragments | Three or four G-buffer targets with the existing static and rigged vertex programs. |
+| World position | Offline static geometry comparison only | Projection at 4, draw records at 5, vertex position at location 0. Writes a flat integer tag to R32UI and uses raster depth. |
 
 The screen loader in `indra/newview/llviewershadermgr.cpp` uses the generated
 `llslangscreen.inl` table on shader creation and reload. The viewer can remap
@@ -28,6 +29,65 @@ fragments exercise functions incorporated into the GLSL receivers. The shared
 build reproduces the previous caster, receiver and point-light artifacts.
 The legacy sun cascades and the existing PBR, transparency and cloud shader
 sources stay in their current paths.
+
+## World materials and G-buffer
+
+The viewer now pairs the existing static and rigged vertex programs with
+Slang-generated fragments for the following deferred passes. Each layout
+is generated with and without the emissive attachment. The renderer selects
+the applicable set on shader load. A rigged draw shares the fragment with
+its static counterpart and keeps the existing vertex inputs and joint palette.
+
+| Surface | Fragment layouts per attachment count | Live programs per attachment count |
+| --- | ---: | ---: |
+| Scene PBR opaque and cutout | 1 | 2 |
+| Legacy material, opaque, mask or emissive, with independent normal and specular maps | 12 | 24 |
+| Indexed diffuse and indexed mask | 2 | 4 |
+| Non-indexed mask with and without vertex colour | 2 | 2 |
+| Bump | 1 | 2 |
+| Avatar eyes | 1 | 1 |
+| Total | 19 | 35 |
+
+The four-target path writes diffuse, specular or ORM, encoded normal and
+emissive, in order. The three-target path has no emissive output or PBR
+emissive sampler. `world/gbuffer.slang` owns the shared encoding. The
+lighting pass still distinguishes PBR (0.67) and atmosphere (0.34) through
+the normal target's alpha. Preserve the following distinctions.
+
+* PBR converts base and emissive colours to linear, multiplies base alpha by
+  vertex alpha, handles back faces and keeps independent UV transforms.
+* Legacy keeps diffuse in sRGB. Its mask uses texture alpha and the half-byte
+  bias. A normal map's alpha scales gloss and a specular map's alpha scales
+  environment intensity. Mode 3 uses diffuse alpha for emissive brightness.
+* Simple cutout, no-colour cutout and bump have different cutoff and tint
+  ordering. Indexed triangles use four independent texture slots and the
+  existing invalid-index colour. Changing the viewer's indexed texture count
+  takes the original path until a corresponding layout exists.
+
+`scripts/shaders/materials.py` describes the interfaces and builds the
+`llslanggbuffer.inl` selection table. The portable modules have explicit
+locations, texture bindings 0 through 3 as needed, and a material block at
+binding 6. The offline OpenGL adapter exposes those fields as the current
+viewer's named uniforms and matches its named vertex varyings. It verifies
+the entire field list, sampler roles, interpolation, varying locations and
+MRT names before writing the GLSL. The viewer keeps the existing uniform
+updates and draw order. It needs no new per-draw upload or runtime code
+generation. Vulkan block layouts are checked offline and have no live device
+binding yet.
+
+The loader checks the linked outputs, material fields, attribute location,
+sampler channels and requested shader class, including programs restored
+from binary cache. A failed admission restores the original fragment,
+level and features. Program stages are released with their GL program.
+The shader manager owns the shared helpers through all retries and releases
+them on reload and GL teardown. This lets the original program reuse a helper
+even when the rejected program was its only previous user.
+
+The forward blend and stochastic variants, HUD, separate glTF scene-node
+programs, terrain, water, sky, shadows and the original vertex shaders keep
+their existing paths. The following world geometry comparison still runs
+offline. It tests a possible replacement for position submission separately
+from the live material migration.
 
 ## Source and device contracts
 
@@ -91,8 +151,9 @@ python -m unittest discover -s scripts/tests -p "test_slang*.py"
 Omit `--check` to regenerate the viewer outputs. Omit `--emit-dir` to discard
 intermediate modules. The existing `generate_slang.py` and
 `generate_lamp_shaders.py` commands select the screen and lamp families.
-The full build checks all 13 stages, seven GLSL program links and ten viewer
-artifacts. CI also tests intentionally invalid contracts. The November work
+The full build checks 51 dual-target stage variants and 49 viewer artifacts.
+It links seven standalone pairs and 70 adapted material pairs with the
+original vertex shaders and applicable helpers. CI also tests intentionally invalid contracts. The November work
 contributed the practices of a pinned download, regeneration checks, licence
 checks, shared position tests and paired GPU comparisons. The program table,
 binding policy and viewer integration follow the current renderer.
@@ -113,6 +174,8 @@ the viewer. The world test uses the outputs of the first command above.
 ```text
 python scripts/perf/slang_copy.py
 python scripts/perf/slang_post.py
+python scripts/perf/slang_gbuffer.py --negative-controls
+python scripts/perf/slang_simple.py
 python scripts/perf/lamp_shadows.py
 python scripts/perf/slang_world.py --stages .fixture-tmp/stages
 python scripts/shadows/check_legacy_shadows.py
@@ -128,8 +191,10 @@ coverage/depth pixel pairs across seven camera angles, two elevations,
 two index widths, full and split submissions, D24 and D32F. A precombined
 matrix changed 213,708 winners across all 14 high-altitude control cases.
 
-Before replacing any visible world pass, compare its actual material
-outputs and depth, including alpha and rigged variants where applicable.
-Check the full scene in motion and measure frame cost on the integrated
-viewer. These offscreen comparisons cover one driver and do not establish
-crowded-scene performance or cross-vendor parity.
+The material comparisons used the original vertex sources, including
+the rigged variants where supported, in both HDR and SDR with three
+and four attachments. All 584 paired draws matched across 18,685,080
+pixels, including D24 depth. Eight deliberate errors were detected on
+the expected attachments by the PBR and legacy test. The tests exercise
+clipping, cutoffs, tint, winding, texture sampling and MRT packing.
+They do not establish crowded-scene performance or cross-vendor parity.

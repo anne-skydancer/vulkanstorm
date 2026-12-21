@@ -34,6 +34,7 @@
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
 #include "llslangscreen.inl"
+#include "llslanggbuffer.inl"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
@@ -283,8 +284,87 @@ LLGLSLShader            gDeferredPBRTerrainProgram[TERRAIN_PAINT_TYPE_COUNT];
 LLGLSLShader            gGLTFPBRMetallicRoughnessProgram;
 
 
+// Called once per linked program (including cached binaries), never per draw.
+// Static and rigged programs keep their own vertex and palette definitions.
+static bool validateSurface(LLGLSLShader& shader, const llgbuffer::Layout& layout, bool emissive)
+{
+    const GLuint program = shader.mProgramObject;
+    if (!program || shader.getAttribLocation(LLVertexBuffer::TYPE_VERTEX) != 0)
+    {
+        return false;
+    }
+    const char* targets[] = { "gbuffer_diffuse", "gbuffer_specular", "gbuffer_normal", "gbuffer_emissive" };
+    for (S32 i = 0; i < 4; ++i)
+    {
+        if (glGetFragDataLocation(program, targets[i]) != (i == 3 && !emissive ? -1 : i))
+        {
+            return false;
+        }
+    }
+    for (const char* name : layout.parameters)
+    {
+        if (name && glGetUniformLocation(program, name) < 0)
+        {
+            return false;
+        }
+    }
+
+    // LLGLSLShader remaps named samplers after linking. Diffuse must
+    // remain on channel zero. Indexed batches bind four slots directly.
+    const S32 roles[] = { LLShaderMgr::DIFFUSE_MAP, LLShaderMgr::BUMP_MAP,
+                          LLShaderMgr::SPECULAR_MAP, LLShaderMgr::EMISSIVE_MAP };
+    const char* indexed[] = { "tex0", "tex1", "tex2", "tex3" };
+    U32 used = 0;
+    for (S32 i = 0; i < 4; ++i)
+    {
+        if (layout.maps && !(layout.maps & (1u << i))) continue;
+        const GLint location = layout.maps ? shader.getUniformLocation(roles[i]) :
+                                            glGetUniformLocation(program, indexed[i]);
+        if (location < 0) return false;
+        GLint unit = -1;
+        glGetUniformiv(program, location, &unit);
+        if (unit < 0 || unit >= 4 || (used & (1u << unit)) || (i == 0 && unit != 0) ||
+            unit != (layout.maps ? shader.getTextureChannel(roles[i]) : i))
+        {
+            return false;
+        }
+        used |= 1u << unit;
+    }
+    return true;
+}
+
+static bool loadSurface(LLGLSLShader& shader, const llgbuffer::Program& surface)
+{
+    const bool emissive = shader.mDefines.count("HAS_EMISSIVE") != 0;
+    const auto& layout = emissive ? surface.emissive : surface.base;
+    if (layout.fragment && LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f &&
+        shader.mFeatures.mIndexedTextureChannels == (layout.maps ? 0 : 4) &&
+        shader.mShaderFiles.size() == 2 && shader.mShaderFiles[0].second == GL_VERTEX_SHADER &&
+        shader.mShaderFiles[1].second == GL_FRAGMENT_SHADER)
+    {
+        const S32 level = shader.mShaderLevel;
+        const auto features = shader.mFeatures;
+        const std::string original = shader.mShaderFiles[1].first;
+        shader.mShaderFiles[1].first = layout.fragment;
+        if (shader.createShader() && shader.mShaderLevel == level && validateSurface(shader, layout, emissive))
+        {
+            LL_INFOS("ShaderLoading") << shader.mName << " loaded G-buffer " << layout.fragment << LL_ENDL;
+            return true;
+        }
+
+        // A failed createShader can exhaust lower classes. The original
+        // material fragment must restart at its real class, above the stub.
+        shader.mShaderLevel = level;
+        shader.mFeatures = features;
+        shader.mShaderFiles[1].first = original;
+        LL_WARNS("Shader") << layout.fragment << " unavailable for G-buffer, restoring " << original << LL_ENDL;
+    }
+    return shader.createShader();
+}
+
 //helper for making a rigged variant of a given shader
-static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader)
+static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader,
+                                const llgbuffer::Program* surface = nullptr)
 {
     riggedShader.mName = llformat("Skinned %s", shader.mName.c_str());
     riggedShader.mFeatures = shader.mFeatures;
@@ -297,7 +377,7 @@ static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader
     riggedShader.mShaderGroup = shader.mShaderGroup;
 
     shader.mRiggedVariant = &riggedShader;
-    return riggedShader.createShader();
+    return surface ? loadSurface(riggedShader, *surface) : riggedShader.createShader();
 }
 
 // <Vulkanstorm> stochastic transparency: the alpha programs' variants need gl_SampleMask and
@@ -858,9 +938,6 @@ void LLViewerShaderMgr::setShaders()
 
     reentrance = true;
 
-    // Make sure the compiled shader map is cleared before we recompile shaders.
-    deleteShaderObjects(); // <Vulkanstorm/> delete what the maps hold before forgetting it (a warm binary cache leaked about 25 per reload)
-
     initAttribsAndUniforms();
     gPipeline.releaseGLBuffers();
 
@@ -926,6 +1003,7 @@ void LLViewerShaderMgr::setShaders()
 
         LLError::ELevel lvl = LLError::getDefaultLevel();
         LLError::setDefaultLevel(LLError::LEVEL_DEBUG);
+        deleteShaderObjects(); // Release the partial set before the diagnostic retry.
         loadBasicShaders();
         LLError::setDefaultLevel(lvl);
         gGLManager.printGLInfoString();
@@ -1024,6 +1102,9 @@ void LLViewerShaderMgr::setShaders()
 
 void LLViewerShaderMgr::unloadShaders()
 {
+    // Release all preloaded helpers on reload and GL teardown, including
+    // helpers that a warm binary cache never attached to a program.
+    deleteShaderObjects();
     sLampShadersReady = false;
     while (!LLGLSLShader::sInstances.empty())
     {
@@ -1619,8 +1700,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredDiffuseProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
         gDeferredDiffuseProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredDiffuseProgram);
-        success = make_rigged_variant(gDeferredDiffuseProgram, gDeferredSkinnedDiffuseProgram);
-        success = success && gDeferredDiffuseProgram.createShader();
+        success = make_rigged_variant(gDeferredDiffuseProgram, gDeferredSkinnedDiffuseProgram, &llgbuffer::indexed);
+        success = success && loadSurface(gDeferredDiffuseProgram, llgbuffer::indexed);
     }
 
     if (success)
@@ -1632,8 +1713,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredDiffuseAlphaMaskProgram.mFeatures.mIndexedTextureChannels = LLGLSLShader::sIndexedTextureChannels;
         gDeferredDiffuseAlphaMaskProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredDiffuseAlphaMaskProgram);
-        success = make_rigged_variant(gDeferredDiffuseAlphaMaskProgram, gDeferredSkinnedDiffuseAlphaMaskProgram);
-        success = success && gDeferredDiffuseAlphaMaskProgram.createShader();
+        success = make_rigged_variant(gDeferredDiffuseAlphaMaskProgram, gDeferredSkinnedDiffuseAlphaMaskProgram, &llgbuffer::indexedMask);
+        success = success && loadSurface(gDeferredDiffuseAlphaMaskProgram, llgbuffer::indexedMask);
     }
 
     if (success)
@@ -1644,7 +1725,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredNonIndexedDiffuseAlphaMaskProgram.mShaderFiles.push_back(make_pair("deferred/diffuseAlphaMaskF.glsl", GL_FRAGMENT_SHADER));
         gDeferredNonIndexedDiffuseAlphaMaskProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredNonIndexedDiffuseAlphaMaskProgram);
-        success = gDeferredNonIndexedDiffuseAlphaMaskProgram.createShader();
+        success = loadSurface(gDeferredNonIndexedDiffuseAlphaMaskProgram, llgbuffer::mask);
         llassert(success);
     }
 
@@ -1656,7 +1737,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram.mShaderFiles.push_back(make_pair("deferred/diffuseAlphaMaskNoColorF.glsl", GL_FRAGMENT_SHADER));
         gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram);
-        success = gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram.createShader();
+        success = loadSurface(gDeferredNonIndexedDiffuseAlphaMaskNoColorProgram, llgbuffer::maskNoColor);
         llassert(success);
     }
 
@@ -1668,8 +1749,8 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         gDeferredBumpProgram.mShaderFiles.push_back(make_pair("deferred/bumpF.glsl", GL_FRAGMENT_SHADER));
         gDeferredBumpProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
         add_common_permutations(&gDeferredBumpProgram);
-        success = make_rigged_variant(gDeferredBumpProgram, gDeferredSkinnedBumpProgram);
-        success = success && gDeferredBumpProgram.createShader();
+        success = make_rigged_variant(gDeferredBumpProgram, gDeferredSkinnedBumpProgram, &llgbuffer::bump);
+        success = success && loadSurface(gDeferredBumpProgram, llgbuffer::bump);
         llassert(success);
     }
 
@@ -1752,7 +1833,12 @@ bool LLViewerShaderMgr::loadShadersDeferred()
                 gDeferredMaterialProgram[i].mRiggedVariant = &gDeferredMaterialProgram[i + 0x10];
             }
 
-            success = gDeferredMaterialProgram[i].createShader();
+            static_assert(LLMaterial::SHADER_COUNT == 16, "Check the legacy G-buffer shader mapping");
+            // Blended materials also supply the stochastic alpha variants.
+            // Keep the entire forward pass on its existing shader pair.
+            success = alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND
+                ? gDeferredMaterialProgram[i].createShader()
+                : loadSurface(gDeferredMaterialProgram[i], llgbuffer::legacy[i % LLMaterial::SHADER_COUNT]);
             llassert(success);
 
             // <Vulkanstorm> stochastic transparency: the blended materials' alpha-only variant
@@ -1792,10 +1878,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
 
         add_common_permutations(&gDeferredPBROpaqueProgram);
 
-        success = make_rigged_variant(gDeferredPBROpaqueProgram, gDeferredSkinnedPBROpaqueProgram);
+        success = make_rigged_variant(gDeferredPBROpaqueProgram, gDeferredSkinnedPBROpaqueProgram, &llgbuffer::pbr);
         if (success)
         {
-            success = gDeferredPBROpaqueProgram.createShader();
+            success = loadSurface(gDeferredPBROpaqueProgram, llgbuffer::pbr);
         }
         llassert(success);
     }
@@ -2356,7 +2442,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
 
         add_common_permutations(&gDeferredAvatarEyesProgram);
 
-        success = gDeferredAvatarEyesProgram.createShader();
+        success = loadSurface(gDeferredAvatarEyesProgram, llgbuffer::eyes);
         llassert(success);
     }
 

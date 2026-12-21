@@ -13,6 +13,8 @@ class Stage:
     bindings: tuple[tuple[int, str], ...] = ()
     depth: bool = False
     static_position: bool = False
+    function: str = ''
+    defines: tuple[str, ...] = ()
 
     @property
     def filename(self):
@@ -77,5 +79,5 @@ PAIRS = {
 
 # Modules have no entry points of their own. The two lamp fragments are
 # validation drivers for functions that ship inside the receiver.
-MODULES = ('fullscreen.slang', 'world/position.slang')
+MODULES = ('fullscreen.slang', 'world/position.slang', 'world/gbuffer.slang')
 DRIVERS = ('proxyCheck', 'checkPlane')

@@ -1,0 +1,245 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Exercise the actual shader ownership and retry paths without a window or GPU.
+
+The fixture substitutes shader compilation, link outcomes and GL object lifetime.
+The loader's ownership and recursion, attachment, program creation, fallback,
+unload and registry cleanup come from the viewer sources.
+"""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+RENDER = ROOT / 'indra/llrender'
+VIEWER = ROOT / 'indra/newview'
+
+STUBS = r'''
+#include <algorithm>
+#include <cassert>
+#include <iostream>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+#include "llslanggbuffer.inl"
+using namespace std;
+using S32 = int;
+using U32 = unsigned;
+using GLuint = unsigned;
+using GLenum = unsigned;
+enum { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER };
+#define LL_DEBUGS(tag) if (false) std::cerr
+#define LL_SHADER_LOADING_WARNS() if (false) std::cerr
+#define LL_WARNS(tag) if (false) std::cerr
+#define LL_INFOS(tag) if (false) std::cerr
+#define LL_ENDL std::endl
+#define LL_PROFILE_ZONE_SCOPED_CATEGORY_SHADER
+#define llassert_always assert
+#define llassert assert
+#define llmax std::max
+namespace LLRender { enum { NUM_MATRIX_MODES = 1 }; bool sGLCoreProfile = true; }
+struct { float mGLVersion = 4.6f; } gGLManager;
+struct { bool mShadersLoaded = true; } gPipeline;
+bool sLampShadersReady = true, gAlphaStochasticShadersReady = true;
+enum { SHADER_LIGHTING, SHADER_OBJECT, SHADER_AVATAR, SHADER_ENVIRONMENT, SHADER_WATER,
+       SHADER_INTERFACE, SHADER_EFFECT, SHADER_WINDLIGHT };
+
+// A delete request is deferred until the last program releases the stage.
+struct Stage { int attachments = 0; bool deleted = false; };
+map<GLuint, Stage> stages;
+map<GLuint, set<GLuint>> programs;
+GLuint serial = 0;
+GLuint glCreateProgram() { programs[++serial]; return serial; }
+bool glIsShader(GLuint id) { return stages.count(id); }
+void glAttachShader(GLuint p, GLuint id) {
+    assert(glIsShader(id) && programs.at(p).insert(id).second);
+    ++stages.at(id).attachments;
+}
+void glDeleteShader(GLuint id) {
+    auto& stage = stages.at(id);
+    assert(!stage.deleted);
+    stage.deleted = true;
+    if (!stage.attachments) stages.erase(id);
+}
+void glDeleteProgram(GLuint p) {
+    for (GLuint id : programs.at(p)) {
+        auto& stage = stages.at(id);
+        if (--stage.attachments == 0 && stage.deleted) stages.erase(id);
+    }
+    programs.erase(p);
+}
+void glDeleteQueries(int, GLuint*) { assert(false); }
+void stop_glerror() {}
+void glGetError() {}
+
+enum class Fault { None, Missing, CompileOnce, LinkOnce, Reject, Warm, AllLinks };
+Fault fault;
+int attempts;
+const string vertex = "objects/indexedTextureV.glsl";
+const string fragment = "deferred/globalF.glsl";
+const string original = "deferred/diffuseIndexedF.glsl";
+struct LLGLSLShader;
+struct LLShaderMgr {
+    map<string, GLuint> mVertexShaderObjects, mFragmentShaderObjects;
+    vector<string> mReservedUniforms;
+    static LLShaderMgr* instance();
+    void deleteShaderObjects();
+    bool attachShaderFeatures(LLGLSLShader*);
+    bool loadCachedProgramBinary(LLGLSLShader*) { ++attempts; return fault == Fault::Warm; }
+'''
+
+PROGRAM = r'''
+};
+struct LLViewerShaderMgr : LLShaderMgr {
+    int mShaderLevel[8] = {};
+    void unloadShaders();
+    void retryBasicShaders();
+    void loadBasicShaders() {
+        // A diagnostic retry must not overwrite handles from the partial set.
+        assert(stages.empty() && mVertexShaderObjects.empty() && mFragmentShaderObjects.empty());
+    }
+} manager;
+LLShaderMgr* LLShaderMgr::instance() { return &manager; }
+
+struct LLShaderFeatures { int mIndexedTextureChannels = 4; };
+using LLStaticHashedString = string;
+string llformat(const char*, int i) { return to_string(i); }
+struct LLGLSLShader {
+    static inline set<LLGLSLShader*> sInstances;
+    static constexpr int sIndexedTextureChannels = 4;
+    string mName;
+    vector<pair<string, GLenum>> mShaderFiles{{"diffuseV", GL_VERTEX_SHADER}, {original, GL_FRAGMENT_SHADER}};
+    map<string, string> mDefines;
+    LLShaderFeatures mFeatures;
+    int mShaderLevel = 3, mShaderHash = 0, mActiveTextureChannels = 0;
+    bool mUsingBinaryProgram = false;
+    GLuint mProgramObject = 0, mTimerQuery = 0, mSamplesQuery = 0, mPrimitivesQuery = 0;
+    U32 mMatHash[1], mLightHash;
+    vector<int> mAttribute, mTexture, mUniform;
+    bool createShader();
+    void unload();
+    void unloadInternal();
+    void attachObject(GLuint);
+    bool attachVertexObject(string);
+    bool attachFragmentObject(string);
+    int hash() { return 0; }
+    bool mapAttributes() {
+        return fault != Fault::AllLinks && !(fault == Fault::LinkOnce && attempts == 1);
+    }
+    bool mapUniforms() { return true; }
+    void bind() {}
+    void unbind() {}
+    template<typename T> void uniform1i(T, int) {}
+};
+bool LLShaderMgr::attachShaderFeatures(LLGLSLShader* shader) {
+    return shader->attachVertexObject(vertex) && shader->attachFragmentObject(fragment);
+}
+static bool validateSurface(LLGLSLShader&, const llgbuffer::Layout&, bool) {
+    return fault != Fault::Reject;
+}
+'''
+
+COMPILE = r'''
+    const S32 try_gpu_class = shader_level;
+    if (shader_level <= 0 || (fault == Fault::Missing && filename == llgbuffer::indexed.base.fragment))
+        return 0;
+    GLuint ret = 0;
+    if (!(fault == Fault::CompileOnce && attempts == 1 && filename == "diffuseV" && shader_level == 3)) {
+        ret = ++serial;
+        stages.emplace(ret, Stage{});
+    }
+'''
+
+CHECKS = r'''
+void run(Fault injected) {
+    attempts = 0;
+    fault = injected;
+    int level = 3;
+    GLuint v = manager.loadShaderFile(vertex, level, GL_VERTEX_SHADER);
+    GLuint f = manager.loadShaderFile(fragment, level, GL_FRAGMENT_SHADER);
+    LLGLSLShader first, second;
+    const bool success = fault != Fault::AllLinks;
+    assert(loadSurface(first, llgbuffer::indexed) == success);
+    const bool fallback = fault != Fault::None && fault != Fault::Warm;
+    assert((attempts > 1) == fallback);
+    assert(first.mShaderFiles[1].first == (fallback ? original : llgbuffer::indexed.base.fragment));
+    if (success) assert(first.mShaderLevel == 3);
+
+    // The failed first user must not invalidate shared stages or register
+    // any private file, including the one compiled at a lower class.
+    assert(manager.mVertexShaderObjects.size() == 1 && manager.mVertexShaderObjects.at(vertex) == v);
+    assert(manager.mFragmentShaderObjects.size() == 1 && manager.mFragmentShaderObjects.at(fragment) == f);
+    assert(!stages.at(v).deleted && !stages.at(f).deleted);
+    const bool source = success && fault != Fault::Warm;
+    assert(programs.size() == unsigned(success) && stages.size() == (source ? 4u : 2u));
+    assert(stages.at(v).attachments == int(source) && stages.at(f).attachments == int(source));
+    if (source) {
+        fault = Fault::None;
+        assert(loadSurface(second, llgbuffer::indexed));
+        assert(stages.size() == 6 && stages.at(v).attachments == 2);
+        first.unload();
+        assert(stages.size() == 4 && stages.at(v).attachments == 1);
+    }
+    manager.unloadShaders();
+    assert(manager.mVertexShaderObjects.empty() && manager.mFragmentShaderObjects.empty());
+    assert(LLGLSLShader::sInstances.empty() && programs.empty() && stages.empty());
+}
+int main() {
+    int level = 1;
+    manager.loadShaderFile(vertex, level, GL_VERTEX_SHADER);
+    manager.retryBasicShaders();
+    for (Fault f : {Fault::Missing, Fault::CompileOnce, Fault::LinkOnce, Fault::Reject,
+                    Fault::AllLinks, Fault::Warm, Fault::None}) run(f);
+    manager.unloadShaders();
+}
+'''
+
+
+def function(source, signature):
+    start = source.index(signature)
+    return source[start:source.index('\n}', start) + 2] + '\n'
+
+
+def fixture():
+    shader = (RENDER / 'llglslshader.cpp').read_text(encoding='utf-8-sig')
+    header = (RENDER / 'llshadermgr.h').read_text(encoding='utf-8-sig')
+    manager = (RENDER / 'llshadermgr.cpp').read_text(encoding='utf-8-sig')
+    viewer = (VIEWER / 'llviewershadermgr.cpp').read_text(encoding='utf-8-sig')
+    start = header.index('enum class ObjectUse')
+    declaration = header[start:header.index(';', header.index('GLuint loadShaderFile(', start)) + 1]
+    loader = function(manager, 'GLuint LLShaderMgr::loadShaderFile(')
+    # Replace filesystem access and compilation, retaining the actual
+    # registry insertion and recursive lower-class retry.
+    loader = loader[:loader.index('{') + 1] + COMPILE + loader[loader.index('//successfully loaded'):]
+    reload = function(viewer, 'void LLViewerShaderMgr::setShaders(')
+    retry = reload.split('LLError::setDefaultLevel(LLError::LEVEL_DEBUG);', 1)[1]
+    retry = retry[:retry.index('loadBasicShaders();') + len('loadBasicShaders();')]
+    methods = ('void LLGLSLShader::unload(', 'void LLGLSLShader::unloadInternal(',
+               'bool LLGLSLShader::attachVertexObject(', 'bool LLGLSLShader::attachFragmentObject(',
+               'void LLGLSLShader::attachObject(', 'bool LLGLSLShader::createShader(')
+    return (STUBS + declaration + PROGRAM + loader + function(manager, 'void LLShaderMgr::deleteShaderObjects(')
+            + 'void LLViewerShaderMgr::retryBasicShaders() {' + retry + '}\n'
+            + ''.join(function(shader, method) for method in methods)
+            + function(viewer, 'void LLViewerShaderMgr::unloadShaders(')
+            + function(viewer, 'static bool loadSurface(') + CHECKS)
+
+
+class LifetimeTest(unittest.TestCase):
+    def test_shader_ownership(self):
+        compiler = shutil.which('clang++') or shutil.which('g++')
+        self.assertIsNotNone(compiler)
+        temp = ROOT / '.fixture-tmp'
+        temp.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=temp) as directory:
+            path = Path(directory) / 'lifetime.cpp'
+            path.write_text(fixture(), encoding='utf-8')
+            exe = path.with_suffix('.exe')
+            subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', VIEWER,
+                            path, '-o', exe], check=True, timeout=120)
+            subprocess.run([exe], check=True, timeout=30)
+
+
+if __name__ == '__main__':
+    unittest.main()

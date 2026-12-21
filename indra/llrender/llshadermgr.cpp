@@ -523,7 +523,9 @@ void LLShaderMgr::dumpObjectLog(GLuint ret, bool warns, const std::string& filen
     }
  }
 
-GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_level, GLenum type, std::map<std::string, std::string>* defines, S32 texture_index_channels)
+GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_level, GLenum type,
+                                   std::map<std::string, std::string>* defines, S32 texture_index_channels,
+                                   ObjectUse use)
 {
 
 // endsure work-around for missing GLSL funcs gets propogated to feature shader files (e.g. srgbF.glsl)
@@ -923,12 +925,12 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     //successfully loaded, save results
     if (ret)
     {
-        // Add shader file to map
-        if (type == GL_VERTEX_SHADER) {
-            mVertexShaderObjects[filename] = ret;
-        }
-        else if (type == GL_FRAGMENT_SHADER) {
-            mFragmentShaderObjects[filename] = ret;
+        // File stages are private to one link. Only the preloaded helpers
+        // live in the registry and can be attached again after a failed link.
+        if (use == ObjectUse::SharedHelper)
+        {
+            if (type == GL_VERTEX_SHADER) mVertexShaderObjects[filename] = ret;
+            else if (type == GL_FRAGMENT_SHADER) mFragmentShaderObjects[filename] = ret;
         }
         shader_level = try_gpu_class;
     }
@@ -937,7 +939,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         if (shader_level > 1)
         {
             shader_level--;
-            return loadShaderFile(filename, shader_level, type, defines, texture_index_channels);
+            return loadShaderFile(filename, shader_level, type, defines, texture_index_channels, use);
         }
         LL_WARNS("ShaderLoading") << "Failed to load " << filename << LL_ENDL;
     }

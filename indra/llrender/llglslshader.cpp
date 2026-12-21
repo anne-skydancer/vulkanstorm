@@ -365,23 +365,8 @@ void LLGLSLShader::unloadInternal()
 
     if (mProgramObject)
     {
-        GLuint obj[1024];
-        GLsizei count = 0;
-        glGetAttachedShaders(mProgramObject, 1024, &count, obj);
-
-        for (GLsizei i = 0; i < count; i++)
-        {
-            glDetachShader(mProgramObject, obj[i]);
-        }
-
-        for (GLsizei i = 0; i < count; i++)
-        {
-            if (glIsShader(obj[i]))
-            {
-                glDeleteShader(obj[i]);
-            }
-        }
-
+        // Program deletion releases its attachments. Shared helpers remain
+        // available to the next link even when this was their first user.
         glDeleteProgram(mProgramObject);
 
         mProgramObject = 0;
@@ -462,11 +447,15 @@ bool LLGLSLShader::createShader()
         vector< pair<string, GLenum> >::iterator fileIter = mShaderFiles.begin();
         for (; fileIter != mShaderFiles.end(); fileIter++)
         {
-            GLuint shaderhandle = LLShaderMgr::instance()->loadShaderFile((*fileIter).first, mShaderLevel, (*fileIter).second, &mDefines, mFeatures.mIndexedTextureChannels);
+            GLuint shaderhandle = LLShaderMgr::instance()->loadShaderFile(
+                fileIter->first, mShaderLevel, fileIter->second, &mDefines,
+                mFeatures.mIndexedTextureChannels, LLShaderMgr::ObjectUse::ProgramStage);
             LL_DEBUGS("ShaderLoading") << "SHADER FILE: " << (*fileIter).first << " mShaderLevel=" << mShaderLevel << LL_ENDL;
             if (shaderhandle)
             {
                 attachObject(shaderhandle);
+                // OpenGL keeps the stage alive until the program releases it.
+                glDeleteShader(shaderhandle);
             }
             else
             {
