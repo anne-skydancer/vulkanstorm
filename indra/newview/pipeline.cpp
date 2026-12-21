@@ -33,6 +33,7 @@
 #include "llocclusionqueue.h" // <Vulkanstorm/> markOccluder rule
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llproxyapi.h"
+#include "lllampbatch.h"
 #include "llshadowownership.h"
 #include "llshadowmotion.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's change hooks
@@ -7748,6 +7749,19 @@ void LLPipeline::renderAlphaObjects(bool rigged)
     const LLVOAvatar* lastAvatarGLTF = nullptr;
     U64 lastMeshIdGLTF = 0;
     bool skipLastSkinGLTF;
+    LLGLSLShader* blends[2]{};
+    auto blendProgram = [&](bool pbr) -> LLGLSLShader& {
+        LLGLSLShader*& program = blends[pbr ? 1 : 0];
+        if (!program)
+        {
+            auto& cache = mProjectorShadows.transmission();
+            const U32 index = sLocalShadowPass == LOCAL_SHADOW_STATIC ? cache.writer() : 0;
+            auto& base = pbr ? gDeferredShadowGLTFAlphaBlendProgram : gDeferredShadowAlphaMaskProgram;
+            program = index ? &lampBlendCaster(pbr, index, cache.x(), cache.y())
+                            : &shadowCasterProgram(base, false);
+        }
+        return *program;
+    };
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
 
@@ -7790,7 +7804,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged).bind(rigged);
+                blendProgram(true).bind(false);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
@@ -7798,7 +7812,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             }
             else
             {
-                shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);
+                blendProgram(false).bind(false);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);
@@ -8423,6 +8437,7 @@ void LLPipeline::releaseAlphaStochastic()
 // The temporal accumulation's two colours.
 void LLPipeline::releaseAlphaStochasticHistory()
 {
+    mAlphaSTMotion.release();
     mAlphaSTHistory.release();
     if (mAlphaSTCurrentFBO)
     {
@@ -8483,6 +8498,7 @@ void LLPipeline::updateAlphaStochasticHistory()
         return;
     }
     mAlphaMeasure.prepare();
+    mAlphaSTMotion.allocate(mAlphaSTWidth, mAlphaSTHeight);
     LL_INFOS("Pipeline") << "Stochastic transparency: temporal accumulation ("
                          << ((mAlphaSTHistory.bytes() + (U64)mAlphaSTWidth * mAlphaSTHeight * 17) >> 20)
                          << " MiB of history and measured samples, fragment resolve with the grain measured)" << LL_ENDL;
@@ -8658,7 +8674,7 @@ void LLPipeline::resolveAlphaStochasticTemporal()
         LL_PROFILE_GPU_ZONE("alpha stochastic blend");
         glBindFramebuffer(GL_FRAMEBUFFER, mAlphaSTHistory.writeFramebuffer());
         glDrawBuffers(2, both);
-        LLGLSLShader& shader = gAlphaStochasticResolveProgram;
+        LLGLSLShader& shader = mAlphaSTMotion.resolve(gAlphaStochasticResolveProgram);
         shader.bind();
         mAlphaSTHistory.setResolveUniforms(shader);
         const S32 cur = bind_2d(shader, LLShaderMgr::ALPHA_ST_CURRENT, mAlphaSTCurrent);
@@ -8666,8 +8682,10 @@ void LLPipeline::resolveAlphaStochasticTemporal()
         const S32 history = bind_2d(shader, LLShaderMgr::ALPHA_ST_HISTORY, mAlphaSTHistory.readTexture());
         const S32 extra = bind_2d(shader, LLShaderMgr::ALPHA_ST_EXTRA, mAlphaSTHistory.readExtraTexture());
         const S32 mask = bind_2d(shader, LLShaderMgr::ALPHA_ST_MASK, mAlphaSTMask);
+        mAlphaSTMotion.bindHistory(shader, mRT->deferredScreen.getDepth());
         mScreenTriangleVB->setBuffer();
         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+        mAlphaSTMotion.endFrame(shader, mRT->deferredScreen.getDepth());
         unbind_units({ { cur, T2 }, { aux, T2 }, { history, T2 }, { extra, T2 }, { mask, T2 } });
         shader.unbind();
     }
@@ -10727,12 +10745,65 @@ void LLPipeline::renderDeferredLighting()
 
             std::list<LLVector4> light_colors;
 
+            // Preserve the existing four ordered direct-light passes. Each
+            // packet ends before any change of shader, topology or cookie.
+            const bool packets = llproxy::packetsReady();
+            const lltint::Cache::Binding tintBinding(mProjectorShadows.transmission());
+            lllamp::Packet packet;
+            const auto packetDraw = [&](LLGLSLShader& shader, bool screen)
+            {
+                GLint location = -1;
+                if (packets)
+                {
+                    location = glGetUniformLocation(shader.mProgramObject, "lampData[0]");
+                    shader.uniform1i(LLShaderMgr::CLASSIC_MODE, psky && psky->canAutoAdjust() ? 1 : 0);
+                }
+                return [this, &shader, location, screen](lllamp::Packet& batch)
+                {
+                    // Resolve the texture after collection, just before it
+                    // is sampled. A bind may refresh the image or its LOD.
+                    if (batch.image)
+                    {
+                        const S32 channel = shader.enableTexture(LLShaderMgr::DEFERRED_PROJECTION);
+                        if (channel >= 0) gGL.getTexUnit(channel)->bind(batch.image);
+                        const F32 lod = logf(F32(batch.image->getWidth())) / logf(2.f);
+                        for (unsigned i = 0; i < batch.count; ++i)
+                        {
+                            auto& d = batch.data[i];
+                            const F32 range = d.aperture[3];
+                            d.image[0] = lod;
+                            d.image[2] = llclamp((range - d.normal[3]) / range * lod, 0.f, 1.f);
+                        }
+                    }
+                    mProjectorShadows.drawPacket(shader, location, batch, screen);
+                };
+            };
+            const auto appendLamp = [&](LLGLSLShader& shader, const auto& draw, LLDrawable* light,
+                                        const F32* center, F32 radius, const LLColor3& colour, bool spot)
+            {
+                LLVOVolume* volume = light->getVOVolume();
+                LLViewerTexture* image = spot ? volume->getLightTexture() : nullptr;
+                if (spot && !image) image = LLViewerFetchedTexture::sWhiteImagep;
+                auto lamp = packet.append(image, draw);
+                lamp.data.center = {center[0], center[1], center[2], radius};
+                lamp.data.colour = {colour.mV[0], colour.mV[1], colour.mV[2], volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF)};
+                if (radius > 0.f)
+                {
+                    LLVector4a p;
+                    p.load3(center);
+                    lamp.data.fan = lllamp::packFan(reinterpret_cast<const U16*>(get_box_fan_indices_ptr(camera, p)));
+                }
+                if (spot) setupSpotLight(shader, light, &lamp);
+                else mProjectorShadows.setupPoint(shader, light, &lamp);
+            };
+
             LLVertexBuffer::unbind();
 
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("renderDeferredLighting - local lights");
                 LL_PROFILE_GPU_ZONE("local lights");
                 bindDeferredShader(gDeferredLightProgram);
+                const auto draw_points = packetDraw(gDeferredLightProgram, false);
 
                 if (mCubeVB.isNull())
                 {
@@ -10813,6 +10884,11 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
+                        if (packets)
+                        {
+                            appendLamp(gDeferredLightProgram, draw_points, drawablep, c, s, col, false);
+                            continue;
+                        }
                         mProjectorShadows.setupPoint(gDeferredLightProgram,drawablep);
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
                         gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, s);
@@ -10847,6 +10923,7 @@ void LLPipeline::renderDeferredLighting()
                     }
                 }
 
+                packet.flush(draw_points);
                 // Bookmark comment to allow searching for mSpecialRenderMode == 3 (avatar edit mode),
                 // prev site of appended deferred character light, removed by SL-13522 09/20
 
@@ -10854,11 +10931,17 @@ void LLPipeline::renderDeferredLighting()
                 {
                     LLGLDepthTest fullscreen_depth(GL_FALSE);
                     mScreenTriangleVB->setBuffer();
+                    const auto draw_full_points = packetDraw(gDeferredLightProgram, true);
                     for (LLDrawable* lamp : fullscreen_shadow_points)
                     {
                         LLVOVolume* volume=lamp->getVOVolume();
                         const LLVector3 pos=lamp->getPositionAgent();
                         const LLColor3 color=volume->getLightLinearColor()*light_scale;
+                        if (packets)
+                        {
+                            appendLamp(gDeferredLightProgram, draw_full_points, lamp, pos.mV, -volume->getLightRadius()*1.5f, color, false);
+                            continue;
+                        }
                         mProjectorShadows.setupPoint(gDeferredLightProgram,lamp);
                         // Negative size selects the fullscreen vertex path. Shading uses the same radius.
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER,1,pos.mV);
@@ -10869,6 +10952,7 @@ void LLPipeline::renderDeferredLighting()
                         gGL.syncMatrices();
                         mScreenTriangleVB->drawArrays(LLRender::TRIANGLES,0,3);
                     }
+                    packet.flush(draw_full_points);
                 }
                 llproxy::restore();
                 unbindDeferredShader(gDeferredLightProgram);
@@ -10880,6 +10964,7 @@ void LLPipeline::renderDeferredLighting()
                 LL_PROFILE_GPU_ZONE("projectors");
                 LLGLDepthTest depth(GL_TRUE, GL_FALSE);
                 bindDeferredShader(gDeferredSpotLightProgram);
+                const auto draw_spots = packetDraw(gDeferredSpotLightProgram, false);
 
                 mCubeVB->setBuffer();
 
@@ -10898,6 +10983,11 @@ void LLPipeline::renderDeferredLighting()
 
                     sVisibleLightCount++;
 
+                    if (packets)
+                    {
+                        appendLamp(gDeferredSpotLightProgram, draw_spots, drawablep, c, s, volume->getLightLinearColor()*light_scale, true);
+                        continue;
+                    }
                     setupSpotLight(gDeferredSpotLightProgram, drawablep);
 
                     // send light color to shader in linear space
@@ -10913,6 +11003,7 @@ void LLPipeline::renderDeferredLighting()
 
                     mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
                 }
+                packet.flush(draw_spots);
                 gDeferredSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
                 llproxy::restore();
                 unbindDeferredShader(gDeferredSpotLightProgram);
@@ -10958,6 +11049,7 @@ void LLPipeline::renderDeferredLighting()
                 }
 
                 bindDeferredShader(gDeferredMultiSpotLightProgram);
+                const auto draw_full_spots = packetDraw(gDeferredMultiSpotLightProgram, true);
 
                 gDeferredMultiSpotLightProgram.enableTexture(LLShaderMgr::DEFERRED_PROJECTION);
 
@@ -10976,6 +11068,12 @@ void LLPipeline::renderDeferredLighting()
                     glm::vec3 tc(center);
                     tc = mul_mat4_vec3(mat, tc);
 
+                    if (packets)
+                    {
+                        appendLamp(gDeferredMultiSpotLightProgram, draw_full_spots, drawablep, glm::value_ptr(tc),
+                                   -light_size_final, volume->getLightLinearColor()*light_scale, true);
+                        continue;
+                    }
                     setupSpotLight(gDeferredMultiSpotLightProgram, drawablep);
 
                     // send light color to shader in linear space
@@ -10990,6 +11088,7 @@ void LLPipeline::renderDeferredLighting()
                     mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
                 }
 
+                packet.flush(draw_full_spots);
                 gDeferredMultiSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
                 llproxy::restore();
                 unbindDeferredShader(gDeferredMultiSpotLightProgram);
@@ -11221,7 +11320,7 @@ void LLPipeline::doWaterExclusionMask()
     glClearColor(0, 0, 0, 0);
 }
 
-void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep)
+void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep, lllamp::Light* entry)
 {
     //construct frustum
     LLVOVolume* volume = drawablep->getVOVolume();
@@ -11283,6 +11382,17 @@ void LLPipeline::setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep)
     F32 proj_range = far_clip - near_clip;
     glm::mat4 light_proj = glm::perspective(fovy, aspect, near_clip, far_clip);
     screen_to_light = trans * light_proj * screen_to_light;
+    if (entry)
+    {
+        auto& d = entry->data;
+        std::copy_n(glm::value_ptr(screen_to_light), 16, d.projection);
+        d.plane = {p1.x, p1.y, p1.z, near_clip};
+        d.normal = {n.x, n.y, n.z, focus};
+        d.aperture = {screen_origin.x, screen_origin.y, screen_origin.z, proj_range};
+        d.image[1] = params.mV[2]; // LOD follows the packet's texture bind
+        mProjectorShadows.setupLight(shader, drawablep, entry);
+        return;
+    }
     shader.uniformMatrix4fv(LLShaderMgr::PROJECTOR_MATRIX, 1, false, glm::value_ptr(screen_to_light));
     shader.uniform1f(LLShaderMgr::PROJECTOR_NEAR, near_clip);
     shader.uniform3fv(LLShaderMgr::PROJECTOR_P, 1, glm::value_ptr(p1));

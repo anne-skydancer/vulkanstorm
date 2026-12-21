@@ -58,7 +58,8 @@ def programs(ctx):
         for level in (3, 2, 1):
             path = SHADERS / f'class{level}' / (name + '.glsl')
             if path.exists():
-                return header + defs + path.read_text(encoding='utf-8')
+                prefix = header.replace('#version 420', '#version 460') if name.startswith('deferred/packet') else header
+                return prefix + defs + path.read_text(encoding='utf-8')
         raise FileNotFoundError(name)
 
     shared = [(FRAG, source('deferred/shadowUtil', '#define SHADOW_COMMON_ONLY\n#define SHADOW_COMMON\n'))]
@@ -71,6 +72,23 @@ def programs(ctx):
         defines = '#define PROJECTOR_SHADOW_POOL 1\n'
         if fullscreen:
             defines += '#define MULTI_SPOTLIGHT 1\n'
+        if private:
+            # The instanced test in point_shadow_gl.py controls its G-buffer.
+            # Link each packet variant here with the complete viewer helpers
+            # as well, including the mixed GLSL 420/460 object interface.
+            shader = 'packetSpotF' if spot else 'packetPointF'
+            flags = defines + '#define PROXY_LAMP 1\n#define PACKET_LAMP 1\n'
+            packet = ctx['program'](shared + [(FRAG, source('deferred/packetLampF')),
+                                               (VERT, source('deferred/packetLightV', flags)),
+                                               (FRAG, source('deferred/' + shader, flags))])
+            gl = ctx['fn']
+            loc = gl('glGetUniformLocation', I, U, C.c_char_p)
+            for name in (b'lampData[0]', b'lampData[351]', b'proj_shadow_atlas', b'proxyMap_0'):
+                assert loc(packet, name) >= 0, name
+            unit = I()
+            gl('glGetUniformiv', None, U, I, P)(packet, loc(packet, b'proxyMap_0'), C.byref(unit))
+            assert unit.value == 23
+            gl('glDeleteProgram', None, U)(packet)
         utility = 'proxyLampF' if private else 'shadowStochasticUtil'
         prog = ctx['program'](shared + [(FRAG, source('deferred/' + utility)),
                                        (VERT, source('deferred/' + vertex, defines)),

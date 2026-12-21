@@ -105,8 +105,11 @@ float sampleProjectorShadow(vec3 pos, vec3 normal, vec2 screen);''')
 
 
 def outputs(stages):
-    return {VIEW / 'llproxyslang.inl': caster(stages),
-            COMMON / 'proxyLampF.glsl': receiver(stages), **points()}
+    from shaders import lamp_packets, lamp_transmission
+    scalar = {VIEW / 'llproxyslang.inl': caster(stages),
+              COMMON / 'proxyLampF.glsl': receiver(stages), **points()}
+    tint, writers = lamp_transmission.stages_for_packets(scalar, stages)
+    return lamp_packets.outputs(scalar, stages, tint) | writers
 
 
 def local_outputs(work, glsl):

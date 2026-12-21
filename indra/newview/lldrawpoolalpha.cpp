@@ -501,6 +501,11 @@ void LLDrawPoolAlpha::setStochasticUniforms(S32 mode)
         {
             if (program && program->mProgramObject)
             {
+                if (mode == 1 && gPipeline.mAlphaSTMotion.collecting())
+                {
+                    program = gPipeline.mAlphaSTMotion.opacity(program);
+                    prepare_alpha_shader(program, true, LLPipeline::sUnderWaterRender ? -1.f : 1.f);
+                }
                 program->bind();
                 program->uniform1i(sMode, mode);
                 program->uniform1i(sSamplesHW, samples_hw);
@@ -600,10 +605,15 @@ bool LLDrawPoolAlpha::renderStochastic()
 
         {
             LL_PROFILE_GPU_ZONE("alpha stochastic total alpha");
+            // External GLTF scenes have no published previous node/skin
+            // transforms. Keep their entire view on the original passes.
+            gPipeline.mAlphaSTMotion.begin(gPipeline.mAlphaSTHistory,
+                !gSnapshot && LL::GLTFSceneManager::instance().mObjects.empty());
             setStochasticUniforms(1);
             gPipeline.setAlphaStochasticBuffer(LLPipeline::ALPHA_ST_BUFFER_TRANS);
             forwardRender(true, ALPHA_ST_ALPHA);
             forwardRender(false, ALPHA_ST_ALPHA);
+            gPipeline.mAlphaSTMotion.endOpacity();
         }
 
         {
@@ -1179,6 +1189,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 const bool stochastic_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH ||
                                              oit_phase == ALPHA_ST_ACCUM; // <Vulkanstorm/>
                 const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH; // <Vulkanstorm/>
+                const bool motion = oit_phase == ALPHA_ST_ALPHA && gPipeline.mAlphaSTMotion.collecting();
                 if (stochastic_pass && residual_draw)
                 {
                     continue;
@@ -1223,6 +1234,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
+                        if (motion) target_shader = gPipeline.mAlphaSTMotion.opacity(target_shader);
                     }
                     // </Vulkanstorm>
 
@@ -1312,6 +1324,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     if ((oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && target_shader->mStochasticVariant)
                     {
                         target_shader = target_shader->mStochasticVariant;
+                        if (motion) target_shader = gPipeline.mAlphaSTMotion.opacity(target_shader);
                     }
                     // </Vulkanstorm>
 
@@ -1434,10 +1447,20 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     {
                         k += llgeometry::drawAdjacent<32, true>(k, draw_info.end(),
                             [depth = oit_phase == ALPHA_ST_DEPTH](const LLDrawInfo& a, const LLDrawInfo& b)
-                            { return sameAlphaBindings(a, b, depth); }) - 1;
+                            { return sameAlphaBindings(a, b, depth); },
+                            [&](U32 count)
+                            {
+                                if (motion) gPipeline.mAlphaSTMotion.submit(*current_shader, &*k, count, true);
+                            }) - 1;
                     }
                     else
                     {
+                        if (motion && current_shader)
+                        {
+                            const bool verified = use_device && batchableAlpha(params) &&
+                                alphaTexturesReady(params, *current_shader, true);
+                            gPipeline.mAlphaSTMotion.submit(*current_shader, &*k, 1, verified);
+                        }
                         llgeometry::drawIndexed(params, use_device);
                     }
                     stop_glerror();

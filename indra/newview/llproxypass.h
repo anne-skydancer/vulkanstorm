@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <optional>
+#include <type_traits>
+#include "lllampbatch.h"
 #include "llproxyapi.h"
 #include "llproxygeometry.h"
 #include "llproxyslang.inl"
@@ -8,12 +10,6 @@
 namespace llproxy
 {
 constexpr int pitch=544, halfInterior=256, unit=23;
-
-struct View
-{
-    LLVector3 origin,right,up,front;
-    float nearZ,farZ,tanX,tanY;
-};
 
 struct Range
 {
@@ -395,6 +391,82 @@ struct Pass
         if (gpu.output) bind();
         glProgramUniform1f(program,glGetUniformLocation(program,"proxyFar"),0.f);
     }
+
+    void collect(const View& view, Rect& rect)
+    {
+        if (!(view.nearZ>0 && view.farZ>view.nearZ && view.tanX>0 && view.tanY>0)) return;
+        for (const auto& obj:ranges)
+        {
+            if (!rect.include(obj,view)) continue;
+            counts.push_back(obj.count);
+            offsets.push_back(obj.offset);
+        }
+    }
+
+    // Plan the entire lamp before touching the array. Only nonempty faces
+    // need layers. A split must not overwrite an earlier lamp's publication
+    // before the lighting draw consumes it.
+    bool stage(lllamp::Data& data, const lllamp::Casters& lamp, unsigned& used,
+               std::optional<ScopedState>& state)
+    {
+        static_assert(lllamp::layers == std::extent_v<decltype(Device::faces)>);
+        if (!lamp.mask) return true;
+        Rect rect[lllamp::layers];
+        size_t first[lllamp::layers+1]{};
+        counts.clear();
+        offsets.clear();
+        unsigned demand = 0;
+        for (unsigned i=0; i<lllamp::layers; ++i)
+        {
+            if (lamp.mask & (1u<<i)) collect(lamp.views[i],rect[i]);
+            first[i+1] = counts.size();
+            demand += first[i+1] != first[i];
+        }
+        if (used + demand > lllamp::layers) return false;
+        if (!demand) return true;
+        if (!state) state.emplace();
+        unsigned route = 0;
+        for (unsigned i=0; i<lllamp::layers; ++i)
+        {
+            const auto n = first[i+1]-first[i];
+            if (!n) continue;
+            const auto bounds = rect[i].padded(3);
+            for (unsigned j=0; j<4; ++j) data.bounds[4*i+j] = float(bounds[j]);
+            route |= used << (3*i);
+            gpu.draw(lamp.views[i],int(used++),rect[i],GLsizei(n),
+                     counts.data()+first[i],offsets.data()+first[i]);
+        }
+        data.route = float(route);
+        data.farZ = lamp.views[0].farZ;
+        return true;
+    }
+
+    // At most eight lamps and exactly the original six physical layers.
+    // A six-face point always fits an empty array, so retry after drawing
+    // the admitted prefix makes progress even for a fully occupied room.
+    void submit(GLuint program, GLint location, lllamp::Packet& packet, bool screen)
+    {
+        if (gpu.output) bind();
+        const bool posed = available && frame==LLFrameTimer::getFrameCount() && !ranges.empty();
+        for (unsigned first=0; first<packet.count;)
+        {
+            unsigned end = first;
+            unsigned used = 0;
+            {
+                std::optional<ScopedState> state;
+                while (end<packet.count)
+                {
+                    if (posed && !stage(packet.data[end], packet.casters[end], used, state)) break;
+                    ++end;
+                }
+            }
+            const GLsizei count = GLsizei(end-first);
+            glProgramUniform4fv(program,location,GLsizei(lllamp::stride)*count,packet.data[first].center.data());
+            glDrawArraysInstanced(screen ? GL_TRIANGLES : GL_TRIANGLE_FAN,0,screen ? 3 : 8,count);
+            first = end;
+        }
+    }
+
     void publish(GLuint program,const View* views,U32 mask)
     {
         if (!available || frame!=LLFrameTimer::getFrameCount()) return;
@@ -405,15 +477,9 @@ struct Pass
         {
             if (!(mask&(1u<<i))) continue;
             const View& view=views[i];
-            if (!(view.nearZ>0 && view.farZ>view.nearZ && view.tanX>0 && view.tanY>0)) continue;
             counts.clear(); offsets.clear();
             Rect rect;
-            for (const auto& obj:ranges)
-            {
-                if (!rect.include(obj,view)) continue;
-                counts.push_back(obj.count);
-                offsets.push_back(obj.offset);
-            }
+            collect(view,rect);
             if (counts.empty()) continue;
             if (!state)
             {
