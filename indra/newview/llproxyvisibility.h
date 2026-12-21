@@ -73,6 +73,33 @@ struct BodyVisibility
     }
 };
 
+// Return the minimum sampled alpha. Zero means the material ignores alpha,
+// values above one mean even a white texture fails. Use the same lower
+// bound as the Stochastic blend caster in pipeline.cpp.
+template<class Entry>
+float wornRule(const Entry& te,bool blended,bool masked=false)
+{
+    constexpr float blendFloor=.05f;
+    if (!te.isGLTFRenderMaterialReady()) return 0.f;
+    float factor=te.getColor().mV[3];
+    float threshold=masked ? .598f : blended ? blendFloor : 0.f;
+    if (const auto* mat=te.getGLTFRenderMaterial())
+    {
+        if (mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_OPAQUE) return 0.f;
+        factor=mat->mBaseColor.mV[3];
+        threshold=mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK ? mat->mAlphaCutoff : blendFloor;
+    }
+    else if (const auto legacy=te.getMaterialParams())
+    {
+        const auto mode=legacy->getDiffuseAlphaMode();
+        if (mode==LLMaterial::DIFFUSE_ALPHA_MODE_NONE || mode==LLMaterial::DIFFUSE_ALPHA_MODE_EMISSIVE)
+            return 0.f;
+        threshold=mode==LLMaterial::DIFFUSE_ALPHA_MODE_MASK ? legacy->getAlphaMaskCutoff()/255.f : blendFloor;
+    }
+    if (!(threshold>0.f && threshold<=1.f)) return 0.f;
+    return factor>0.f ? threshold/factor : 2.f;
+}
+
 // Constant coverage only. In glTF, opaque materials ignore alpha, and
 // a zero mask cutoff admits every texel. Unknown texture content stays
 // eligible rather than suppressing a whole garment on a partial cutout.

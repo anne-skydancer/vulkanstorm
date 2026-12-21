@@ -71,6 +71,9 @@ LAMP_STAGES = (
           bindings=((4, f'ubo(0:({FOUR_COLUMNS}),64:({FOUR_COLUMNS}))'),), static_position=True),
     Stage('lamp.slang', 'proxyCast', 'vert', ('f3',), bindings=(LAMP_PARAMS,)),
     Stage('lamp.slang', 'proxyDepth', 'frag'),
+    Stage('lampWorn.slang', 'wornCast', 'vert', ('f3', 'f4'), ('f2', 'flat f2'), (LAMP_PARAMS,)),
+    Stage('lampWorn.slang', 'wornDepth', 'frag', ('f2', 'flat f2'),
+          bindings=tuple((slot, 'sampler2D') for slot in range(1, 12))),
     Stage('lamp.slang', 'proxyScreen', 'vert'),
     Stage('lamp.slang', 'proxyResolve', 'frag', (), ('u',), (LAMP_PARAMS, (12, 'sampler2DMSArray'))),
     # Compile the actual functions inserted in the separate GLSL lamp receiver.
@@ -91,7 +94,7 @@ FAMILIES = {'screen': SCREEN_STAGES, 'lamp': LAMP_STAGES, 'world': WORLD_STAGES,
             'measure': MEASURE_STAGES, 'motion': MOTION_STAGES}
 PAIRS = {
     'screen': tuple((SCREEN_VERTEX.entry, screen.entry) for screen in SCREENS),
-    'lamp': (('proxyCast', 'proxyDepth'), ('proxyScreen', 'proxyResolve')),
+    'lamp': (('proxyCast', 'proxyDepth'), ('proxyScreen', 'proxyResolve'), ('wornCast', 'wornDepth')),
     'world': (('worldVertex', 'worldCoverage'),),
     'measure': (('screen', 'current'),),
     'motion': (),

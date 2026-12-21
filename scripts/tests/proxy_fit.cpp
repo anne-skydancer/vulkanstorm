@@ -142,9 +142,42 @@ static void checkWaistFit()
     check(WaistFit::topology,(limit+1)*3,false,false);
 }
 
+void checkWornUVs()
+{
+    using namespace llproxy;
+    constexpr float quarterTurn=1.570796327f;
+    WornSurface s{17,.5f};
+    s.legacy(2.f,3.f,quarterTurn,.25f,-.5f);
+    auto p=s.transform({.25f,.75f});
+    assert(std::abs(p[0]-1.25f)<1e-6f && std::abs(p[1]-.75f)<1e-6f);
+    // Apply KHR scale, clockwise rotation and offset between the V flips
+    // of textureUtilV after the animated UV (1.25, .75).
+    s.khr(2.f,3.f,quarterTurn,.25f,-.5f);
+    p=s.transform({.25f,.75f});
+    assert(std::abs(p[0]-1.f)<1e-6f && std::abs(p[1]-4.f)<1e-6f);
+
+    WornStream stream;
+    const auto uv=[](size_t) { return UV{.25f,.75f}; };
+    stream.append(3,3,3,s,uv);
+    const auto saved=stream.vertices;
+    ++s.texture;
+    stream.append(6,3,6,s,[](size_t i) {
+        return UV{0.f,i==2 ? std::numeric_limits<float>::quiet_NaN() : 1.f};
+    });
+    assert(stream.vertices==saved && stream.batches.front().used==1);
+    --s.texture;
+    stream.append(9,3,9,s,uv);
+    assert(stream.batches.size()==1 && stream.batches[0].used==1);
+    for (size_t i=0;i<12;++i)
+        assert(stream.vertices[i][3]==float((i/3)%2));
+    stream.begin();
+    assert(stream.vertices.empty() && stream.batches.empty());
+}
+
 int main()
 {
     using namespace llproxy;
+    checkWornUVs();
     checkWaistFit();
     Fitted cache;
     const LLVolume asset{{1}},lower{{1},1.f};
@@ -172,6 +205,7 @@ int main()
     const auto read=[&](U16 j,Fitted::Bind& dst) {
         const auto& v=vertices.at(j).xyz;
         dst.position={v[0],v[1],v[2]};
+        dst.uv={float(j)/65536.f,.25f};
         dst.joints={0,1,0,0};
         dst.weights={.25f,.75f,0,0};
         ++calls;
@@ -198,6 +232,11 @@ int main()
     assert(append(1));
     const size_t base=indices.size(),n=out.size();
     const auto unavailable=[](U16,Fitted::Bind&) { return false; };
+    // A lower LOD has no matching indices. Keep the source UV from the
+    // successful fit and apply the current material, including animation.
+    WornStream worn;
+    WornSurface surface{17,.5f};
+    surface.legacy(1.f,1.f,0.f,.25f,.125f);
     assert(!cache.append(asset,0,face,true,2,out,indices,unavailable,pose));
     assert(indices.size()==base && out.size()==n);
     cache.begin();
@@ -210,7 +249,8 @@ int main()
     U16 small[]={0,1,2},none[]={0,0,0};
     const LLVolumeFace low{3,3,tiny,small},omitted{1,3,tiny,none};
     const auto cross=[&](const LLVolume& mesh,const LLVolumeFace& f,bool stable,U32 slots) {
-        return cache.append(mesh,0,f,stable,slots,out,indices,unavailable,pose);
+        worn.begin();
+        return cache.append(mesh,0,f,stable,slots,out,indices,unavailable,pose,&worn,surface);
     };
     for (int i=0;i<120;++i)
     {
@@ -221,6 +261,11 @@ int main()
         if (i%2)
         {
             assert(cross(lower,i%4==1 ? low : omitted,true,2));
+            assert(worn.batches.size()==1 && worn.batches[0].textures[0]==17);
+            assert(worn.vertices.size()==out.size() && worn.vertices[1][3]==0.f);
+            for (size_t j=2;j<out.size();++j)
+                assert(worn.vertices[j][0]>=.25f && worn.vertices[j][1]==.375f &&
+                       worn.vertices[j][2]==.5f && worn.vertices[j][3]==1.f);
             assert(before==calls);
         }
         else assert(append(0));
