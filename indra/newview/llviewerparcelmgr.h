@@ -312,7 +312,7 @@ public:
 
     boost::signals2::connection setTeleportFinishedCallback(teleport_finished_callback_t cb);
     boost::signals2::connection setTeleportFailedCallback(teleport_failed_callback_t cb);
-    void emitTeleportFinished(const LLVector3d& arrival_pos, bool local);
+    void emitTeleportFinished(const LLVector3d& arrival_pos, bool same_parcel_local, bool within_region_local);
     void onTeleportFailed();
     bool getTeleportInProgress();
 

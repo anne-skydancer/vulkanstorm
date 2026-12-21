@@ -60,6 +60,7 @@ namespace vkstorm::teleport
         Phase                       phase                   = Phase::Idle;
         bool                        hide_voice              = false;
         bool                        fade_audio              = false;
+        bool                        detach_camera_focus     = false;
         bool                        prepare_common_tp       = false;
         bool                        step_far_clip           = false;
         float                       stepped_far_clip_m      = 32.0f;
@@ -259,6 +260,7 @@ namespace vkstorm::teleport
             const Config& cfg);
 
         [[nodiscard]] std::optional<TerminalActions> cancelTeleport(double now_sec);
+        [[nodiscard]] std::optional<TerminalActions> completeArrivalEarly();
 
         [[nodiscard]] bool hasRestartableFailedRequest() const noexcept
         {
@@ -324,6 +326,8 @@ namespace vkstorm::teleport
 
         void noteDestinationFrameRendered() noexcept;
         void armInitialLoginParcel(RegionInstanceId login_region_instance, double now_sec) noexcept;
+        [[nodiscard]] constexpr bool hasPendingParcel() const noexcept { return mPendingParcel.has_value(); }
+        [[nodiscard]] bool tickIdlePendingParcel(double now_sec, double parcel_grace_sec = 15.0) noexcept;
         void reset() noexcept;
 
         [[nodiscard]] TickActions tick(
@@ -352,6 +356,10 @@ namespace vkstorm::teleport
         }
         [[nodiscard]] constexpr SessionId activeSessionId() const noexcept { return mSession.session_id; }
         [[nodiscard]] constexpr HoldGate holdGates() const noexcept { return mHoldGates; }
+        [[nodiscard]] constexpr bool activeSessionLocksRlvCancel() const noexcept
+        {
+            return mPhase != Phase::Idle && mSession.effects.rlv_cancel_locked;
+        }
         [[nodiscard]] constexpr double committedRegionChangeStartSec() const noexcept
         {
             return mCommittedRegionChangeStartSec;
@@ -428,7 +436,8 @@ namespace vkstorm::teleport
             bool send_cancel,
             bool force_disconnect = false,
             std::string_view disconnect_key = {},
-            bool current_region_live = true);
+            bool current_region_live = true,
+            bool suppress_failed_signal = false);
         [[nodiscard]] bool canCancelInCurrentState(bool rlv_allows_cancel, const Config& cfg) const noexcept;
 
         SessionId                        mNextSessionId                = 0;

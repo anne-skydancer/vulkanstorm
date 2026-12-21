@@ -172,6 +172,7 @@ namespace vkstorm::teleport
         std::optional<Vec3f>        explicit_pos_local{};
         std::optional<Vec3f>        explicit_look_at{};
         bool                        keep_camera_look_at = false;
+        bool                        detach_camera_focus = false;
     };
 
     struct LandmarkRequest
@@ -264,7 +265,6 @@ namespace vkstorm::teleport
         Outcome     outcome                     = Outcome::Arrived;
         bool        unhide_voice                = false;
         bool        restore_audio_on_abort      = false;
-        bool        notify_audio_finished       = false;
         bool        unlock_rlv_cancel           = false;
         bool        restore_far_clip_now        = false;
         float       restored_far_clip_m         = 0.0f;

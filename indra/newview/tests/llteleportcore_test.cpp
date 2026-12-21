@@ -474,15 +474,17 @@ namespace
         check(bridge_fail.accepted && bridge_fail.suppressed_bridge_msg && !bridge_fail.show_error_modal,
               "R9: LSL-bridge 'Could not teleport closer' message suppressed cleanly");
 
-        // Local TP timeout when TeleportLocal packet is lost -> frees AgentUpdate!
+        // Local TP timeout when TeleportLocal packet is lost -> frees AgentUpdate quietly without spurious cancel/failure!
         (void)sm.beginClientTeleport(
             LocationRequest{ .pos_global = Vec3d{ 256200.0, 256200.0, 50.0 } },
             regA, true, HoldGate::None, false, 30.0, cfg);
         check(!sm.allowsAgentUpdate(), "R9b: AgentUpdate paused briefly during LocalPending");
         const TickActions local_to = sm.tick(40.5, 0, false, cfg);
         check(local_to.terminal.has_value() && local_to.terminal->outcome == Outcome::TimedOut
-              && local_to.terminal->send_teleport_cancel && sm.allowsAgentUpdate(),
-              "R9b: lost TeleportLocal times out after 10s, cancels, and unblocks AgentUpdate");
+              && !local_to.terminal->send_teleport_cancel
+              && !local_to.terminal->emit_teleport_failed_signal
+              && sm.allowsAgentUpdate(),
+              "R9b: lost TeleportLocal times out quietly after 10s without spurious cancel and unblocks AgentUpdate");
 
         // Continuous region crossing emits origin_shifted=true, camera_cut=false
         const RegionIdentity regB = makeRegion(2, 256256, 256000, 13002);
@@ -1436,6 +1438,165 @@ namespace
                   "R15.3b: deferred remote ParcelProperties reports preserved remote landing position");
         }
     }
+
+    // Replay 16: Post-merge audit fixes (F1, F2, F3, F5, F6, F11):
+    // - F1: completeArrivalEarly immediately finishes Phase::Arriving so chained teleports start on the same frame
+    // - F2: TeleportStart during LocalPending keeps LocalPending (no fullscreen black flash or 3D stall)
+    // - F3/F6: hasPendingParcel() and tickIdlePendingParcel() cover initial login and late ParcelProperties
+    // - F5: detach_camera_focus fires once on acceptance, never on rejection or HoldGate release
+    // - F11: unsolicited non-bridge TeleportFailed in Idle emits emit_teleport_failed_signal
+    void test_replay_16_audit_fixes_chaining_local_start_and_parcel_latch()
+    {
+        Config cfg{};
+        cfg.far_clip_stepping_enabled = true;
+        cfg.current_far_clip_m        = 256.0f;
+        cfg.stepped_far_clip_m        = 32.0f;
+        const RegionIdentity regA = makeRegion(101, 256000, 256000, 13101);
+        const RegionIdentity regB = makeRegion(102, 256256, 256000, 13102);
+        const RegionIdentity regC = makeRegion(103, 256512, 256000, 13103);
+
+        // 1. F2: LocalPending receiving TeleportStart before TeleportLocal stays in LocalPending
+        {
+            StateMachine sm;
+            const auto sr = sm.beginClientTeleport(
+                LocationRequest{
+                    .pos_global          = Vec3d{ 256128.0, 256128.0, 25.0 },
+                    .detach_camera_focus = true
+                },
+                regA, /*is_local_target=*/true, HoldGate::None, /*rlv_locks_cancel=*/false, 1.0, cfg);
+            check(sr.status == StartResult::Status::Accepted && sr.detach_camera_focus && sm.phase() == Phase::LocalPending,
+                  "R16.1: local LookAt request accepted into LocalPending with detach_camera_focus=true");
+
+            const auto ts = sm.onTeleportStart(kFlagViaLocation, true, 1.05, cfg);
+            check(ts.accepted && ts.emit_started_signal && sm.phase() == Phase::LocalPending,
+                  "R16.1: TeleportStart during LocalPending emits started signal and stays in LocalPending");
+
+            const UiSnapshot ui = sm.uiSnapshot(1.06, 4, true, cfg);
+            check(!ui.show_fullscreen && !ui.show_mini && !ui.suppress_world_3d_render,
+                  "R16.1: LocalPending after TeleportStart never flashes fullscreen cover or suppresses 3D");
+
+            const auto loc = sm.onTeleportLocal(
+                LocalTeleportEvent{
+                    .agent_id_matches        = true,
+                    .agent_pos_local         = Vec3f{ 128.0f, 128.0f, 25.0f },
+                    .same_parcel             = true,
+                    .current_region_instance = regA.instance_id
+                },
+                1.10, cfg);
+            check(loc.accepted && sm.isIdle(), "R16.1: TeleportLocal completes cleanly to Idle");
+        }
+
+        // 2. F2b: LocalPending redirected cross-region via TeleportFinish still steps far-clip cleanly
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(
+                LandmarkRequest{ .asset_id = UuidBytes{ 1, 2, 3 } },
+                regA, /*is_local_target=*/true, HoldGate::None, false, 2.0, cfg);
+            (void)sm.onTeleportStart(kFlagViaLandmark, true, 2.05, cfg);
+            check(sm.phase() == Phase::LocalPending, "R16.2: stays LocalPending on TeleportStart");
+
+            const auto fin = sm.onTeleportFinish(
+                FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB },
+                2.10, cfg);
+            check(fin.accepted && sm.phase() == Phase::Moving && fin.step_far_clip && fin.fade_audio,
+                  "R16.2: cross-region TeleportFinish promotes LocalPending -> Moving with far-clip step & audio fade");
+        }
+
+        // 3. F1 + F3 + F6: Chained teleport during Phase::Arriving via completeArrivalEarly + pending parcel latch
+        {
+            StateMachine sm;
+            sm.armInitialLoginParcel(regA.instance_id, 0.5);
+            check(sm.hasPendingParcel(), "R16.3: initial login arms hasPendingParcel() while Idle (1s sky transition)");
+            check(!sm.tickIdlePendingParcel(1.0, cfg.parcel_grace_sec),
+                  "R16.3: tickIdlePendingParcel keeps pending parcel before grace deadline");
+            const auto login_parcel = sm.onParcelProperties(regA.instance_id, 1.2);
+            check(login_parcel.fire_parcel_consumers && !sm.hasPendingParcel(),
+                  "R16.3: initial login ParcelProperties clears hasPendingParcel()");
+
+            // Hop A -> B
+            (void)sm.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 30.0 } },
+                regA, false, HoldGate::None, /*rlv_locks_cancel=*/true, 5.0, cfg);
+            check(sm.activeSessionLocksRlvCancel(), "R16.3: active session tracks RLV cancel lock");
+            (void)sm.onTeleportFinish(
+                FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB },
+                5.2, cfg);
+            (void)sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regA,
+                    .target_region      = regB,
+                    .sender_host        = regB.host
+                },
+                5.4, cfg);
+            check(sm.phase() == Phase::Arriving && sm.hasPendingParcel(),
+                  "R16.3: landed in Arriving with destination pending parcel armed");
+
+            // Immediate second hop B -> C at t=5.5s (100ms after landing, well inside 2.0s arrival delay!)
+            const auto early = sm.completeArrivalEarly();
+            check(early.has_value()
+                  && early->outcome == Outcome::Arrived
+                  && early->begin_far_clip_step_up
+                  && early->unlock_rlv_cancel
+                  && sm.isIdle()
+                  && sm.hasPendingParcel(),
+                  "R16.3: completeArrivalEarly finishes Arriving cleanly while preserving pending parcel outfit check");
+
+            const auto hop2 = sm.beginClientTeleport(
+                LocationRequest{
+                    .pos_global          = Vec3d{ 256600.0, 256100.0, 30.0 },
+                    .detach_camera_focus = true
+                },
+                regB, false, HoldGate::MaturitySync, false, 5.5, cfg);
+            check(hop2.status == StartResult::Status::Accepted
+                  && hop2.detach_camera_focus
+                  && sm.phase() == Phase::HeldPreSend,
+                  "R16.3: second hop accepted immediately on the same frame");
+
+            const auto gu = sm.updateHoldGates(HoldGate::None, false, 5.6, cfg);
+            check(gu.dispatched && !gu.dispatch.detach_camera_focus && sm.phase() == Phase::Requesting,
+                  "R16.3: gate release dispatches without detaching camera focus a second time");
+
+            // Reject busy request -> detach_camera_focus must remain false on rejected result
+            const auto busy = sm.beginClientTeleport(
+                LocationRequest{
+                    .pos_global          = Vec3d{ 256700.0, 256100.0, 30.0 },
+                    .detach_camera_focus = true
+                },
+                regC, false, HoldGate::None, false, 5.7, cfg);
+            check(busy.status == StartResult::Status::RejectedBusy && !busy.detach_camera_focus,
+                  "R16.3: RejectedBusy never sets detach_camera_focus");
+
+            // If hop2 fails before reaching C, region B's unconsumed outfit check is still armed on abort!
+            const auto fail2 = sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .raw_message_id = "FullRegionTryAgain" },
+                5.8);
+            check(fail2.terminal.has_value()
+                  && fail2.terminal->notify_outfit_finished
+                  && fail2.terminal->outfit_region_changed,
+                  "R16.3: aborting chained hop B->C preserves region B's outfit check");
+        }
+
+        // 4. F11: Unsolicited non-bridge TeleportFailed in Idle emits failure signal
+        {
+            StateMachine sm;
+            const auto unsol = sm.onTeleportFailed(
+                FailedEvent{
+                    .agent_id_matches    = true,
+                    .raw_message_id      = "RegionParcelBan",
+                    .resolved_reason     = "Banned",
+                    .current_region_live = true
+                },
+                10.0);
+            check(unsol.accepted
+                  && unsol.show_error_modal
+                  && unsol.terminal.has_value()
+                  && unsol.terminal->emit_teleport_failed_signal
+                  && !unsol.terminal->force_disconnect,
+                  "R16.4: unsolicited non-bridge TeleportFailed in Idle notifies failure listeners");
+        }
+    }
 } // namespace
 
 int main()
@@ -1455,6 +1616,7 @@ int main()
     test_replay_13_flight_flag_vocache_and_disconnect_lifetime();
     test_replay_14_codex_2dd6277_handoff_orderings();
     test_replay_15_retry_payload_expiry_and_parcel_landing_pos();
+    test_replay_16_audit_fixes_chaining_local_start_and_parcel_latch();
 
     if (gFailures == 0)
     {

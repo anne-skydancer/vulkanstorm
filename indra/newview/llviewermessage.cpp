@@ -3658,6 +3658,10 @@ void process_crossed_region(LLMessageSystem* msg, void**)
     }
 
     LLViewerRegion* regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
+    if (!regionp)
+    {
+        return;
+    }
     send_complete_agent_movement(sim_host);
 
     LL_DEBUGS("CrossingCaps") << "Calling setSeedCapability from process_crossed_region(). Seed cap == "

@@ -88,7 +88,6 @@ public:
     void            removeRegion(const LLHost &host);
     void            drainRetiringRegions(F64 max_time_seconds);
     void            flushRetiringRegionsOverlapping(U64 region_handle, const LLHost& host, U32 width_x, U32 width_y);
-    void            flushAllRetiringRegions();
 
     void    disconnectRegions(); // Send quit messages to all child regions
 

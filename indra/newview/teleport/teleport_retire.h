@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Vulkanstorm Contributors
+// Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 
 #pragma once
 

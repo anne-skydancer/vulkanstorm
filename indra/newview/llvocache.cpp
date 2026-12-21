@@ -1217,6 +1217,7 @@ LLVOCache::~LLVOCache()
     }
     if(mEnabled)
     {
+        drainFailedAsyncWrites();
         writeCacheHeader();
         clearCacheInMemory();
     }
@@ -1250,6 +1251,8 @@ void LLVOCache::asyncWriterLoop(std::stop_token stop_token)
             mAsyncQueue.pop_front();
         }
 
+        bool job_failed = false;
+
         if (job.write_primary && !job.primary_filename.empty())
         {
             llofstream out(job.primary_filename, std::ios::out | std::ios::binary | std::ios::trunc);
@@ -1260,6 +1263,9 @@ void LLVOCache::asyncWriterLoop(std::stop_token stop_token)
             {
                 out.close();
                 LLFile::remove(job.primary_filename);
+                LL_WARNS("VOCache") << "Async VOCache write failed for primary file "
+                                    << job.primary_filename << " (handle " << job.handle << ")" << LL_ENDL;
+                job_failed = true;
             }
         }
 
@@ -1273,16 +1279,32 @@ void LLVOCache::asyncWriterLoop(std::stop_token stop_token)
             {
                 out.close();
                 LLFile::remove(job.extras_filename);
+                LL_WARNS("VOCache") << "Async VOCache write failed for extras file "
+                                    << job.extras_filename << " (handle " << job.handle << ")" << LL_ENDL;
+                job_failed = true;
             }
         }
 
         {
             std::scoped_lock lock(mAsyncMutex);
+            bool still_in_flight = false;
             if (const auto it = mInFlightHandleCounts.find(job.handle); it != mInFlightHandleCounts.end())
             {
                 if (--it->second == 0)
                 {
                     mInFlightHandleCounts.erase(it);
+                }
+                else
+                {
+                    still_in_flight = true;
+                }
+            }
+            if (job_failed && !still_in_flight)
+            {
+                if (std::find(mFailedAsyncWriteHandles.begin(), mFailedAsyncWriteHandles.end(), job.handle)
+                    == mFailedAsyncWriteHandles.end())
+                {
+                    mFailedAsyncWriteHandles.push_back(job.handle);
                 }
             }
         }
@@ -1290,14 +1312,50 @@ void LLVOCache::asyncWriterLoop(std::stop_token stop_token)
     }
 }
 
+void LLVOCache::drainFailedAsyncWrites()
+{
+    if (!mEnabled || mReadOnly || !mInitialized)
+    {
+        return;
+    }
+
+    std::vector<U64> failed;
+    {
+        std::scoped_lock lock(mAsyncMutex);
+        if (mFailedAsyncWriteHandles.empty())
+        {
+            return;
+        }
+        for (auto it = mFailedAsyncWriteHandles.begin(); it != mFailedAsyncWriteHandles.end(); )
+        {
+            if (!mInFlightHandleCounts.contains(*it))
+            {
+                failed.push_back(*it);
+                it = mFailedAsyncWriteHandles.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
+
+    for (const U64 failed_handle : failed)
+    {
+        removeEntry(failed_handle);
+    }
+}
+
 void LLVOCache::waitForPendingWrite(U64 handle)
 {
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     std::unique_lock lock(mAsyncMutex);
     mAsyncCv.wait(lock, [this, handle]() { return !mInFlightHandleCounts.contains(handle); });
 }
 
 void LLVOCache::flushPendingWrites()
 {
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_NETWORK;
     std::unique_lock lock(mAsyncMutex);
     mAsyncCv.wait(lock, [this]() { return mAsyncQueue.empty() && mInFlightHandleCounts.empty(); });
 }
@@ -1383,12 +1441,20 @@ void LLVOCache::removeCache(ELLPath location, bool started)
     LLFile::rmdir(cache_dir);
 
     clearCacheInMemory();
+    {
+        std::scoped_lock lock(mAsyncMutex);
+        mFailedAsyncWriteHandles.clear();
+    }
     mInitialized = false;
 }
 
 void LLVOCache::removeCache()
 {
     flushPendingWrites();
+    {
+        std::scoped_lock lock(mAsyncMutex);
+        mFailedAsyncWriteHandles.clear();
+    }
     if(!mInitialized)
     {
         //OK to remove cache even it is not initialized.
@@ -1671,6 +1737,7 @@ bool LLVOCache::readFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::voca
     }
     llassert_always(mInitialized);
     waitForPendingWrite(handle);
+    drainFailedAsyncWrites();
 
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle) ;
     if(iter == mHandleEntryMap.end()) //no cache
@@ -1749,6 +1816,7 @@ bool LLVOCache::readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCac
     }
     llassert_always(mInitialized);
     waitForPendingWrite(handle);
+    drainFailedAsyncWrites();
 
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle) ;
     if(iter == mHandleEntryMap.end()) //no cache
@@ -1913,6 +1981,7 @@ void LLVOCache::writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry:
     }
 
     waitForPendingWrite(handle);
+    drainFailedAsyncWrites();
 
     HeaderEntryInfo* entry;
     handle_entry_map_t::iterator iter = mHandleEntryMap.find(handle) ;
@@ -2058,6 +2127,7 @@ void LLVOCache::writeGenericExtrasToCache(U64 handle, const LLUUID& id, const LL
     }
 
     waitForPendingWrite(handle);
+    drainFailedAsyncWrites();
 
     std::string filename = getObjectCacheExtrasFilename(handle);
     llofstream out(filename, std::ios::out | std::ios::binary);
@@ -2156,6 +2226,7 @@ void LLVOCache::saveRegionCacheAsync(
         return;
     }
     llassert_always(mInitialized);
+    drainFailedAsyncWrites();
 
     HeaderEntryInfo* entry = nullptr;
     auto iter = mHandleEntryMap.find(handle);
@@ -2308,6 +2379,9 @@ void LLVOCache::saveRegionCacheAsync(
                 ++it;
             }
         }
+        mFailedAsyncWriteHandles.erase(
+            std::remove(mFailedAsyncWriteHandles.begin(), mFailedAsyncWriteHandles.end(), handle),
+            mFailedAsyncWriteHandles.end());
         ++mInFlightHandleCounts[handle];
         mAsyncQueue.push_back(std::move(job));
     }

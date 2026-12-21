@@ -161,11 +161,13 @@ namespace vkstorm::teleport
 
     void Controller::reset() noexcept
     {
+        clearQueuedClientRequest(/*unlock_rlv_if_needed=*/true);
         mCore.reset();
-        mUiSnapshot           = UiSnapshot{};
-        mWasShowingProgress   = false;
-        mWasShowingFullscreen = false;
-        gTeleportDisplay      = false;
+        mUiSnapshot            = UiSnapshot{};
+        mWasShowingProgress    = false;
+        mWasShowingFullscreen  = false;
+        mDrainingQueuedRequest = false;
+        gTeleportDisplay       = false;
     }
 
     Config Controller::buildConfig() const
@@ -191,21 +193,33 @@ namespace vkstorm::teleport
         cfg.fly_after_teleport        = fly_after_tp();
         cfg.reset_camera_on_tp        = reset_cam_on_tp();
 
-        const auto lookup_msg = [](const char* key, const char* fallback) -> std::string
+        const std::size_t map_size = LLAgent::sTeleportProgressMessages.size();
+        if (!mCachedMessages.initialized || mCachedMessages.source_size != map_size)
         {
-            const auto it = LLAgent::sTeleportProgressMessages.find(key);
-            if (it != LLAgent::sTeleportProgressMessages.end() && !it->second.empty())
+            const auto lookup_msg = [](const char* key, const char* fallback) -> std::string
             {
-                return it->second;
-            }
-            return fallback;
-        };
+                const auto it = LLAgent::sTeleportProgressMessages.find(key);
+                if (it != LLAgent::sTeleportProgressMessages.end() && !it->second.empty())
+                {
+                    return it->second;
+                }
+                return fallback;
+            };
 
-        cfg.msg_pending        = lookup_msg("pending", "Teleport pending...");
-        cfg.msg_outfit_pending = lookup_msg("outfit_pending", cfg.msg_pending.c_str());
-        cfg.msg_requesting     = lookup_msg("requesting", "Requesting teleport...");
-        cfg.msg_contacting     = lookup_msg("contacting", "Contacting new region...");
-        cfg.msg_arriving       = lookup_msg("arriving", "Arriving...");
+            mCachedMessages.pending        = lookup_msg("pending", "Teleport pending...");
+            mCachedMessages.outfit_pending = lookup_msg("outfit_pending", mCachedMessages.pending.c_str());
+            mCachedMessages.requesting     = lookup_msg("requesting", "Requesting teleport...");
+            mCachedMessages.contacting     = lookup_msg("contacting", "Contacting new region...");
+            mCachedMessages.arriving       = lookup_msg("arriving", "Arriving...");
+            mCachedMessages.source_size    = map_size;
+            mCachedMessages.initialized    = (map_size > 0);
+        }
+
+        cfg.msg_pending        = mCachedMessages.pending;
+        cfg.msg_outfit_pending = mCachedMessages.outfit_pending;
+        cfg.msg_requesting     = mCachedMessages.requesting;
+        cfg.msg_contacting     = mCachedMessages.contacting;
+        cfg.msg_arriving       = mCachedMessages.arriving;
         return cfg;
     }
 
@@ -347,11 +361,6 @@ namespace vkstorm::teleport
             ? LLViewerCamera::getInstance()->getAtAxis()
             : look_at;
 
-        if (!gAgentCamera.isfollowCamLocked())
-        {
-            gAgentCamera.setFocusOnAvatar(false, ANIMATE);
-        }
-
         const RegionIdentity current = makeRegionIdentity(gAgent.getRegion());
         const Vec3d pos_d            = toVec3d(pos_global);
         const ResolvedTargetCoords resolved = resolveTargetCoordinates(pos_d, current, lookupKnownMapTile(pos_d));
@@ -360,7 +369,8 @@ namespace vkstorm::teleport
             LocationRequest{
                 .pos_global          = pos_d,
                 .explicit_look_at    = toVec3f(effective_look_at),
-                .keep_camera_look_at = keep_look_at
+                .keep_camera_look_at = keep_look_at,
+                .detach_camera_focus = true
             },
             resolved.is_local,
             rlv_locks_cancel);
@@ -449,12 +459,86 @@ namespace vkstorm::teleport
             /*rlv_locks_cancel=*/false);
     }
 
-    void Controller::startPayload(RequestPayload payload, bool is_local_target, bool rlv_locks_cancel)
+    bool Controller::recomputeIsLocalTarget(
+        const RequestPayload& payload,
+        const RegionIdentity& current,
+        bool fallback_is_local)
     {
-        const RegionIdentity current = makeRegionIdentity(gAgent.getRegion());
         if (!current.valid())
         {
-            if (rlv_locks_cancel && rlv_handler_t::isEnabled())
+            return false;
+        }
+        if (const auto* loc = std::get_if<LocationRequest>(&payload))
+        {
+            if (loc->explicit_region_handle.has_value())
+            {
+                return *loc->explicit_region_handle == current.handle;
+            }
+            return resolveTargetCoordinates(loc->pos_global, current, lookupKnownMapTile(loc->pos_global)).is_local;
+        }
+        if (const auto* lm = std::get_if<LandmarkRequest>(&payload))
+        {
+            if (lm->known_global_pos.has_value())
+            {
+                return resolveTargetCoordinates(*lm->known_global_pos, current, lookupKnownMapTile(*lm->known_global_pos)).is_local;
+            }
+            return false;
+        }
+        if (std::holds_alternative<LureRequest>(payload) || std::holds_alternative<ServerInitiatedRequest>(payload))
+        {
+            return false;
+        }
+        return fallback_is_local;
+    }
+
+    void Controller::clearQueuedClientRequest(bool unlock_rlv_if_needed) noexcept
+    {
+        if (!mQueuedClientRequest.has_value())
+        {
+            return;
+        }
+        const bool had_rlv_lock = mQueuedClientRequest->rlv_locks_cancel;
+        mQueuedClientRequest.reset();
+        if (unlock_rlv_if_needed
+            && had_rlv_lock
+            && !mCore.activeSessionLocksRlvCancel()
+            && rlv_handler_t::isEnabled())
+        {
+            gRlvHandler.setCanCancelTp(true);
+        }
+    }
+
+    void Controller::drainQueuedClientRequest()
+    {
+        if (mDrainingQueuedRequest
+            || !mQueuedClientRequest.has_value()
+            || !mCore.isIdle()
+            || gDisconnected
+            || gDoDisconnect)
+        {
+            return;
+        }
+
+        mDrainingQueuedRequest = true;
+        QueuedClientRequest next = std::move(*mQueuedClientRequest);
+        mQueuedClientRequest.reset();
+
+        const RegionIdentity current = makeRegionIdentity(gAgent.getRegion());
+        const bool is_local = recomputeIsLocalTarget(next.payload, current, next.is_local_target);
+        LL_INFOS("Teleport") << "Dispatching queued teleport request now that previous session finished" << LL_ENDL;
+        startPayload(std::move(next.payload), is_local, next.rlv_locks_cancel);
+        mDrainingQueuedRequest = false;
+    }
+
+    void Controller::startPayload(RequestPayload payload, bool is_local_target, bool rlv_locks_cancel)
+    {
+        RegionIdentity current = makeRegionIdentity(gAgent.getRegion());
+        if (!current.valid())
+        {
+            if (rlv_locks_cancel
+                && !mCore.activeSessionLocksRlvCancel()
+                && !(mQueuedClientRequest.has_value() && mQueuedClientRequest->rlv_locks_cancel)
+                && rlv_handler_t::isEnabled())
             {
                 gRlvHandler.setCanCancelTp(true);
             }
@@ -462,14 +546,44 @@ namespace vkstorm::teleport
             return;
         }
 
-        // Only evaluate holdTeleport() once we know the controller is Idle and will accept the request!
+        // If the previous destination arrival is already committed (Phase::Arriving post-landing delay),
+        // complete Arriving immediately so rapid hops and RLV @tpto chains proceed on the same frame.
+        if (mCore.phase() == Phase::Arriving)
+        {
+            if (const auto early_term = mCore.completeArrivalEarly())
+            {
+                applyTerminalActions(*early_term, /*allow_queue_drain=*/false);
+            }
+            current = makeRegionIdentity(gAgent.getRegion());
+            if (!current.valid() || gDisconnected || gDoDisconnect)
+            {
+                if (rlv_locks_cancel && !mCore.activeSessionLocksRlvCancel() && rlv_handler_t::isEnabled())
+                {
+                    gRlvHandler.setCanCancelTp(true);
+                }
+                return;
+            }
+            is_local_target = recomputeIsLocalTarget(payload, current, is_local_target);
+        }
+
+        // If another session is still in flight (HeldPreSend, LocalPending, Requesting, or Moving),
+        // retain the latest client request in a single pending slot and dispatch it upon reaching Idle.
         if (!mCore.isIdle())
         {
-            if (rlv_locks_cancel && rlv_handler_t::isEnabled())
+            if (mQueuedClientRequest.has_value()
+                && mQueuedClientRequest->rlv_locks_cancel
+                && !rlv_locks_cancel
+                && !mCore.activeSessionLocksRlvCancel()
+                && rlv_handler_t::isEnabled())
             {
                 gRlvHandler.setCanCancelTp(true);
             }
-            LL_WARNS("Teleport") << "Ignoring overlapping teleport request while session "
+            mQueuedClientRequest = QueuedClientRequest{
+                .payload          = std::move(payload),
+                .is_local_target  = is_local_target,
+                .rlv_locks_cancel = rlv_locks_cancel
+            };
+            LL_INFOS("Teleport") << "Queuing overlapping teleport request while session "
                                  << mCore.activeSessionId() << " is in phase " << phaseName(mCore.phase()) << LL_ENDL;
             return;
         }
@@ -488,7 +602,9 @@ namespace vkstorm::teleport
 
         if (res.status != StartResult::Status::Accepted)
         {
-            if (rlv_locks_cancel && rlv_handler_t::isEnabled())
+            if (rlv_locks_cancel
+                && !(mQueuedClientRequest.has_value() && mQueuedClientRequest->rlv_locks_cancel)
+                && rlv_handler_t::isEnabled())
             {
                 gRlvHandler.setCanCancelTp(true);
             }
@@ -507,25 +623,7 @@ namespace vkstorm::teleport
         }
 
         const RegionIdentity current = makeRegionIdentity(gAgent.getRegion());
-        bool is_local = false;
-        if (const auto* loc = std::get_if<LocationRequest>(&*retry))
-        {
-            if (loc->explicit_region_handle.has_value())
-            {
-                is_local = current.valid() && (*loc->explicit_region_handle == current.handle);
-            }
-            else
-            {
-                is_local = resolveTargetCoordinates(loc->pos_global, current, lookupKnownMapTile(loc->pos_global)).is_local;
-            }
-        }
-        else if (const auto* lm = std::get_if<LandmarkRequest>(&*retry))
-        {
-            if (lm->known_global_pos.has_value())
-            {
-                is_local = resolveTargetCoordinates(*lm->known_global_pos, current, lookupKnownMapTile(*lm->known_global_pos)).is_local;
-            }
-        }
+        const bool is_local          = recomputeIsLocalTarget(*retry, current, false);
 
         LL_INFOS("Teleport") << "Restarting previously failed teleport request." << LL_ENDL;
         startPayload(std::move(*retry), is_local, /*rlv_locks_cancel=*/false);
@@ -574,9 +672,10 @@ namespace vkstorm::teleport
     void Controller::cancel()
     {
         LL_INFOS("Teleport") << "User requested teleport cancel in phase " << phaseName(mCore.phase()) << LL_ENDL;
+        clearQueuedClientRequest(/*unlock_rlv_if_needed=*/true);
         if (const auto term = mCore.cancelTeleport(LLTimer::getTotalSeconds()))
         {
-            applyTerminalActions(*term);
+            applyTerminalActions(*term, /*allow_queue_drain=*/false);
         }
     }
 
@@ -609,6 +708,11 @@ namespace vkstorm::teleport
 
     void Controller::applyStartResult(const StartResult& sr)
     {
+        if (sr.detach_camera_focus && !gAgentCamera.isfollowCamLocked())
+        {
+            gAgentCamera.setFocusOnAvatar(false, ANIMATE);
+        }
+
         if (sr.hide_voice && LLVoiceClient::instanceExists())
         {
             LLVoiceClient::getInstance()->setHidden(true);
@@ -745,14 +849,17 @@ namespace vkstorm::teleport
         }
     }
 
-    void Controller::sendDestinationHandshake(const HostEndpoint& host)
+    void Controller::sendDestinationHandshake(const HostEndpoint& host, bool enable_circuit)
     {
         if (!host.valid() || !gMessageSystem)
         {
             return;
         }
         const LLHost sim_host(host.ip, host.port);
-        gMessageSystem->enableCircuit(sim_host, true);
+        if (enable_circuit)
+        {
+            gMessageSystem->enableCircuit(sim_host, true);
+        }
 
         gMessageSystem->newMessageFast(_PREHASH_UseCircuitCode);
         gMessageSystem->nextBlockFast(_PREHASH_CircuitCode);
@@ -942,6 +1049,12 @@ namespace vkstorm::teleport
 
         // Accepted initial TeleportFinish: emit departure spiral at source coordinates and ensure circuit/region are active.
         spawnTeleportSpiralEffect(gAgent.getPositionGlobal());
+        if (!departing.valid() || target.handle != departing.handle)
+        {
+            // Clear stale source-region HTTP texture fetches once a cross-region departure is committed
+            // (never on start/cancel/fail or same-region teleports, and leaving gPipeline rebuild groups intact).
+            gTextureList.clearFetchingRequests();
+        }
         if (existing_regionp)
         {
             msg->enableCircuit(sim_host, true);
@@ -994,7 +1107,7 @@ namespace vkstorm::teleport
 
         if (act.send_use_circuit_code && act.send_complete_agent_movement)
         {
-            sendDestinationHandshake(act.target_host);
+            sendDestinationHandshake(act.target_host, act.enable_circuit);
         }
 
         if (target_regionp)
@@ -1287,9 +1400,11 @@ namespace vkstorm::teleport
 
         if (act.fire_parcel_arrival_now)
         {
-            applyParcelArrival(act.is_teleport_arrival,
+            applyParcelArrival(/*notify_outfit_finished=*/true,
+                               act.is_teleport_arrival,
                                act.parcel_arrival_region_changed,
-                               /*local=*/false,
+                               /*same_parcel_local=*/false,
+                               /*within_region_local=*/false,
                                landing_global.value_or(gAgent.getPositionGlobal()));
         }
 
@@ -1383,9 +1498,11 @@ namespace vkstorm::teleport
 
         if (act.fire_parcel_arrival_now)
         {
-            applyParcelArrival(/*emit_chat_separator=*/false,
+            applyParcelArrival(/*notify_outfit_finished=*/true,
+                               /*emit_chat_separator=*/false,
                                /*region_changed=*/false,
-                               /*local=*/true,
+                               /*same_parcel_local=*/true,
+                               /*within_region_local=*/true,
                                new_pos_global);
         }
     }
@@ -1519,7 +1636,14 @@ namespace vkstorm::teleport
             const LLVector3d effective_pos = act.landing_pos_global.has_value()
                 ? toLLVector3d(*act.landing_pos_global)
                 : arrival_pos;
-            applyParcelArrival(act.emit_chat_separator, act.region_changed, act.is_local, effective_pos);
+            // Deferred ParcelProperties covers either cross-region arrival or cross-parcel local TP (EXT-3139):
+            // mTeleportFinishedSignal receives local=false, while postTeleportFinished receives act.is_local.
+            applyParcelArrival(act.notify_outfit_finished,
+                               act.emit_chat_separator,
+                               act.region_changed,
+                               /*same_parcel_local=*/false,
+                               /*within_region_local=*/act.is_local,
+                               effective_pos);
         }
     }
 
@@ -1560,6 +1684,33 @@ namespace vkstorm::teleport
 
     void Controller::tickMainLoop()
     {
+        if (mCore.isIdle())
+        {
+            if (mCore.hasPendingParcel())
+            {
+                const double now = LLTimer::getTotalSeconds();
+                if (mCore.tickIdlePendingParcel(now))
+                {
+                    LL_INFOS("Outfit", "Teleport") << "Parcel arrival grace window elapsed; arming outfit check for region change" << LL_ENDL;
+                    LLAttachmentsMgr::instance().onTeleportFinished(true);
+                }
+            }
+            if (mWasShowingProgress)
+            {
+                const bool minimized = gViewerWindow
+                    && gViewerWindow->getWindow()
+                    && gViewerWindow->getWindow()->getMinimized();
+                mUiSnapshot      = UiSnapshot{};
+                gTeleportDisplay = false;
+                syncProgressUi(minimized);
+            }
+            if (mQueuedClientRequest.has_value())
+            {
+                drainQueuedClientRequest();
+            }
+            return;
+        }
+
         const double now = LLTimer::getTotalSeconds();
         const Config cfg = buildConfig();
         const bool minimized = gViewerWindow
@@ -1583,7 +1734,7 @@ namespace vkstorm::teleport
             LL_INFOS("Teleport", "Messaging") << "Re-sending destination circuit handshake (retry #"
                                               << tick.retry_number << ") to "
                                               << LLHost(tick.retry_host.ip, tick.retry_host.port) << LL_ENDL;
-            sendDestinationHandshake(tick.retry_host);
+            sendDestinationHandshake(tick.retry_host, /*enable_circuit=*/true);
         }
         if (tick.arm_skipped_outfit_check)
         {
@@ -1654,7 +1805,7 @@ namespace vkstorm::teleport
         gViewerWindow->setProgressString(mUiSnapshot.status_text);
     }
 
-    void Controller::applyTerminalActions(const TerminalActions& term)
+    void Controller::applyTerminalActions(const TerminalActions& term, bool allow_queue_drain)
     {
         LL_INFOS("Teleport") << "Session " << term.session_id
                              << " finished with outcome " << outcomeName(term.outcome) << LL_ENDL;
@@ -1674,7 +1825,12 @@ namespace vkstorm::teleport
             LLVoiceClient::getInstance()->setHidden(false);
         }
 
-        if (term.unlock_rlv_cancel && rlv_handler_t::isEnabled())
+        const bool queued_keeps_rlv_lock =
+            allow_queue_drain
+            && !term.force_disconnect
+            && mQueuedClientRequest.has_value()
+            && mQueuedClientRequest->rlv_locks_cancel;
+        if (term.unlock_rlv_cancel && !queued_keeps_rlv_lock && rlv_handler_t::isEnabled())
         {
             gRlvHandler.setCanCancelTp(true);
         }
@@ -1727,17 +1883,29 @@ namespace vkstorm::teleport
 
         if (term.force_disconnect && !term.disconnect_reason_key.empty())
         {
+            clearQueuedClientRequest(/*unlock_rlv_if_needed=*/true);
             LLAppViewer::instance()->forceDisconnect(LLTrans::getString(term.disconnect_reason_key));
+            return;
+        }
+
+        if (allow_queue_drain && mQueuedClientRequest.has_value())
+        {
+            drainQueuedClientRequest();
         }
     }
 
     void Controller::applyParcelArrival(
+        bool notify_outfit_finished,
         bool emit_chat_separator,
         bool region_changed,
-        bool local,
+        bool same_parcel_local,
+        bool within_region_local,
         const LLVector3d& arrival_pos)
     {
-        LLAttachmentsMgr::instance().onTeleportFinished(region_changed);
+        if (notify_outfit_finished)
+        {
+            LLAttachmentsMgr::instance().onTeleportFinished(region_changed);
+        }
 
         if (emit_chat_separator)
         {
@@ -1762,6 +1930,6 @@ namespace vkstorm::teleport
         }
 
         LLPerfStats::tunables.autoTuneTimeout = true;
-        LLViewerParcelMgr::getInstance()->emitTeleportFinished(arrival_pos, local);
+        LLViewerParcelMgr::getInstance()->emitTeleportFinished(arrival_pos, same_parcel_local, within_region_local);
     }
 } // namespace vkstorm::teleport

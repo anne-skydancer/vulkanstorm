@@ -90,6 +90,10 @@ namespace vkstorm::teleport
         {
             return mCore.phase() != Phase::Idle && mCore.phase() != Phase::LocalPending;
         }
+        [[nodiscard]] bool hasPendingParcelArrival() const noexcept
+        {
+            return mCore.hasPendingParcel();
+        }
         [[nodiscard]] bool keepsCameraLookAt() const noexcept { return mCore.keepsCameraLookAt(); }
         [[nodiscard]] double committedRegionChangeStartSec() const noexcept
         {
@@ -98,27 +102,60 @@ namespace vkstorm::teleport
         [[nodiscard]] bool isWithinPostArrivalKillGuard(double guard_window_sec) const noexcept;
 
     private:
+        struct QueuedClientRequest
+        {
+            RequestPayload payload          = ServerInitiatedRequest{};
+            bool           is_local_target  = false;
+            bool           rlv_locks_cancel = false;
+        };
+
+        struct CachedProgressMessages
+        {
+            std::size_t source_size    = 0;
+            bool        initialized    = false;
+            std::string pending        = "Teleport pending...";
+            std::string outfit_pending = "Waiting for outfit attachments...";
+            std::string requesting     = "Requesting teleport...";
+            std::string contacting     = "Contacting new region...";
+            std::string arriving       = "Arriving...";
+        };
+
         Controller() = default;
 
         [[nodiscard]] Config buildConfig() const;
         [[nodiscard]] static RegionIdentity makeRegionIdentity(const LLViewerRegion* regionp) noexcept;
+        [[nodiscard]] static bool recomputeIsLocalTarget(
+            const RequestPayload& payload,
+            const RegionIdentity& current,
+            bool fallback_is_local);
         [[nodiscard]] HoldGate evaluateActiveHoldGates(bool is_local_target, bool arm_outfit_hold) const;
         [[nodiscard]] static bool rlvAllowsCancel() noexcept;
         [[nodiscard]] static int currentAttachmentCount() noexcept;
 
         void startPayload(RequestPayload payload, bool is_local_target, bool rlv_locks_cancel);
+        void clearQueuedClientRequest(bool unlock_rlv_if_needed) noexcept;
+        void drainQueuedClientRequest();
         void applyStartResult(const StartResult& sr);
         void applyCommonTeleportPreparation();
         void sendWirePayload(const RequestPayload& payload, bool send_lsl_bridge_local);
-        static void sendDestinationHandshake(const HostEndpoint& host);
-        void applyTerminalActions(const TerminalActions& term);
-        void applyParcelArrival(bool emit_chat_separator, bool region_changed, bool local, const LLVector3d& arrival_pos);
+        static void sendDestinationHandshake(const HostEndpoint& host, bool enable_circuit);
+        void applyTerminalActions(const TerminalActions& term, bool allow_queue_drain = true);
+        void applyParcelArrival(
+            bool notify_outfit_finished,
+            bool emit_chat_separator,
+            bool region_changed,
+            bool same_parcel_local,
+            bool within_region_local,
+            const LLVector3d& arrival_pos);
         void refreshUiSnapshot(const Config& cfg);
 
-        StateMachine mCore{};
-        UiSnapshot   mUiSnapshot{};
-        bool         mWasShowingProgress   = false;
-        bool         mWasShowingFullscreen = false;
+        StateMachine                       mCore{};
+        UiSnapshot                         mUiSnapshot{};
+        std::optional<QueuedClientRequest> mQueuedClientRequest{};
+        mutable CachedProgressMessages     mCachedMessages{};
+        bool                               mWasShowingProgress    = false;
+        bool                               mWasShowingFullscreen  = false;
+        bool                               mDrainingQueuedRequest = false;
     };
 } // namespace vkstorm::teleport
 

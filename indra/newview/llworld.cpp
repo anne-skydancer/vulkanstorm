@@ -1063,21 +1063,6 @@ void LLWorld::flushRetiringRegionsOverlapping(
     }
 }
 
-void LLWorld::flushAllRetiringRegions()
-{
-    LLTimer timer;
-    while (!mRetiringRegions.empty())
-    {
-        advanceRetiringRegion(
-            mRetiringRegions.front(),
-            timer,
-            0.0,
-            /*sync_cache=*/true,
-            /*shutdown_teardown=*/true);
-        mRetiringRegions.pop_front();
-    }
-}
-
 
 LLViewerRegion* LLWorld::getRegion(const LLHost &host)
 {

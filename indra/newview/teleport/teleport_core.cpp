@@ -25,6 +25,15 @@ namespace vkstorm::teleport
             return false;
         }
 
+        [[nodiscard]] constexpr bool payloadDetachesCameraFocus(const RequestPayload& payload) noexcept
+        {
+            if (const auto* loc = std::get_if<LocationRequest>(&payload))
+            {
+                return loc->detach_camera_focus;
+            }
+            return false;
+        }
+
         [[nodiscard]] constexpr bool payloadDisablesCancel(const RequestPayload& payload) noexcept
         {
             if (const auto* lure = std::get_if<LureRequest>(&payload))
@@ -105,12 +114,15 @@ namespace vkstorm::teleport
                 .phase                 = mPhase,
                 .hide_voice            = true,
                 .fade_audio            = true,
+                .detach_camera_focus   = payloadDetachesCameraFocus(mSession.payload),
                 .send_wire_request_now = false
             };
         }
 
         mHoldGates = HoldGate::None;
-        return dispatchWirePhase(now_sec, cfg);
+        StartResult res = dispatchWirePhase(now_sec, cfg);
+        res.detach_camera_focus = payloadDetachesCameraFocus(mSession.payload);
+        return res;
     }
 
     StartResult StateMachine::dispatchWirePhase(double now_sec, const Config& cfg)
@@ -214,12 +226,22 @@ namespace vkstorm::teleport
         }
 
         StartResult dispatched = dispatchWirePhase(now_sec, cfg);
-        // Voice was already hidden on HeldPreSend entry; avoid duplicate hide command.
-        dispatched.hide_voice = false;
+        // Voice and camera focus were already handled on HeldPreSend entry; avoid duplicate actions.
+        dispatched.hide_voice          = false;
+        dispatched.detach_camera_focus = false;
         return GateUpdateResult{
             .dispatched = true,
             .dispatch   = std::move(dispatched)
         };
+    }
+
+    std::optional<TerminalActions> StateMachine::completeArrivalEarly()
+    {
+        if (mPhase != Phase::Arriving)
+        {
+            return std::nullopt;
+        }
+        return finishSession(Outcome::Arrived, /*send_cancel=*/false);
     }
 
     std::optional<TerminalActions> StateMachine::cancelTeleport(double now_sec)
@@ -320,15 +342,13 @@ namespace vkstorm::teleport
         }
         else if (mPhase == Phase::LocalPending)
         {
-            mPhase                            = Phase::Requesting;
-            mSession.is_local_target          = false;
-            mSession.teleport_start_stamp_sec = now_sec;
-            mSession.phase_entered_at_sec     = now_sec;
-            mSession.status_text              = cfg.msg_requesting;
-            if (!mSession.effects.audio_faded)
+            // Simulators emit TeleportStart around in-region teleports (SVC-5290) right before
+            // TeleportLocal. Stay in LocalPending so local teleports never flash the fullscreen
+            // black cover or pause 3D rendering; if the simulator actually redirects cross-region,
+            // onTeleportFinish promotes LocalPending -> Moving.
+            if (mSession.teleport_start_stamp_sec <= 0.0)
             {
-                mSession.effects.audio_faded = true;
-                actions.fade_audio           = true;
+                mSession.teleport_start_stamp_sec = now_sec;
             }
         }
 
@@ -523,6 +543,16 @@ namespace vkstorm::teleport
             {
                 mSession.effects.started_signal_emitted = true;
                 actions.emit_started_signal             = true;
+            }
+            if (!mSession.effects.far_clip_stepped
+                && cfg.far_clip_stepping_enabled
+                && cfg.current_far_clip_m > cfg.stepped_far_clip_m)
+            {
+                mSession.effects.far_clip_stepped = true;
+                mSession.effects.saved_far_clip_m = cfg.current_far_clip_m;
+                actions.step_far_clip             = true;
+                actions.stepped_far_clip_m        = cfg.stepped_far_clip_m;
+                actions.saved_far_clip_m          = cfg.current_far_clip_m;
             }
         }
 
@@ -899,7 +929,8 @@ namespace vkstorm::teleport
         }
         else
         {
-            // Unsolicited TeleportFailed while Idle still clears any stale pending parcel latch,
+            // Unsolicited TeleportFailed while Idle clears any stale pending parcel latch,
+            // notifies failure listeners (matching 7.2.5 for server-rejected llTeleportAgent),
             // and never leaves an Idle session attached to a dead region.
             mPendingParcel.reset();
             if (!ev.current_region_live)
@@ -909,6 +940,14 @@ namespace vkstorm::teleport
                     .outcome               = Outcome::Disconnected,
                     .force_disconnect      = true,
                     .disconnect_reason_key = "YouHaveBeenDisconnected"
+                };
+            }
+            else
+            {
+                terminal = TerminalActions{
+                    .session_id                  = 0,
+                    .outcome                     = Outcome::Failed,
+                    .emit_teleport_failed_signal = true
                 };
             }
         }
@@ -1079,6 +1118,25 @@ namespace vkstorm::teleport
         mLastRemoteArrivalSec.reset();
     }
 
+    bool StateMachine::tickIdlePendingParcel(double now_sec, double parcel_grace_sec) noexcept
+    {
+        if (mPhase != Phase::Idle || !mPendingParcel.has_value())
+        {
+            return false;
+        }
+        if ((now_sec - mPendingParcel->armed_at_sec) < parcel_grace_sec)
+        {
+            return false;
+        }
+        const PendingParcelArrival expired = *mPendingParcel;
+        mPendingParcel.reset();
+        if (expired.is_initial_login)
+        {
+            mConsumedInitialParcelInstance = expired.region_instance;
+        }
+        return expired.region_changed;
+    }
+
     TickActions StateMachine::tick(
         double now_sec,
         int attachment_count,
@@ -1092,16 +1150,7 @@ namespace vkstorm::teleport
         // are never left unchecked.
         if (mPhase == Phase::Idle && mPendingParcel.has_value())
         {
-            if ((now_sec - mPendingParcel->armed_at_sec) >= cfg.parcel_grace_sec)
-            {
-                const PendingParcelArrival expired = *mPendingParcel;
-                mPendingParcel.reset();
-                if (expired.is_initial_login)
-                {
-                    mConsumedInitialParcelInstance = expired.region_instance;
-                }
-                out.arm_skipped_outfit_check = expired.region_changed;
-            }
+            out.arm_skipped_outfit_check = tickIdlePendingParcel(now_sec, cfg.parcel_grace_sec);
             return out;
         }
 
@@ -1129,7 +1178,15 @@ namespace vkstorm::teleport
             {
                 if (phase_elapsed > cfg.local_timeout_sec)
                 {
-                    out.terminal = finishSession(Outcome::TimedOut, /*send_cancel=*/true);
+                    // Return quietly to Idle without sending a spurious TeleportCancel or failure
+                    // signal (covers FSLSLBridge local moves and dropped local UDP responses).
+                    out.terminal = finishSession(
+                        Outcome::TimedOut,
+                        /*send_cancel=*/false,
+                        /*force_disconnect=*/false,
+                        /*disconnect_key=*/{},
+                        /*current_region_live=*/true,
+                        /*suppress_failed_signal=*/true);
                 }
                 break;
             }
@@ -1303,7 +1360,8 @@ namespace vkstorm::teleport
         bool send_cancel,
         bool force_disconnect,
         std::string_view disconnect_key,
-        bool current_region_live)
+        bool current_region_live,
+        bool suppress_failed_signal)
     {
         const SessionEffects fx = mSession.effects;
         const SessionId      id = mSession.session_id;
@@ -1345,7 +1403,6 @@ namespace vkstorm::teleport
             .outcome                     = outcome,
             .unhide_voice                = fx.voice_hidden,
             .restore_audio_on_abort      = is_abort && fx.audio_faded,
-            .notify_audio_finished       = (outcome == Outcome::Arrived) && fx.audio_faded,
             .unlock_rlv_cancel           = fx.rlv_cancel_locked,
             .restore_far_clip_now        = is_abort && fx.far_clip_stepped,
             .restored_far_clip_m         = fx.saved_far_clip_m,
@@ -1353,7 +1410,8 @@ namespace vkstorm::teleport
             .notify_outfit_finished      = arm_outfit_on_end,
             .notify_outfit_failed        = is_abort && !arm_outfit_on_end,
             .outfit_region_changed       = outfit_region_changed,
-            .emit_teleport_failed_signal = (outcome == Outcome::Failed
+            .emit_teleport_failed_signal = !suppress_failed_signal
+                                        && (outcome == Outcome::Failed
                                          || outcome == Outcome::Cancelled
                                          || outcome == Outcome::TimedOut),
             .reset_crossing_flag         = true,

@@ -2817,10 +2817,10 @@ boost::signals2::connection LLViewerParcelMgr::setTeleportFailedCallback(telepor
     return mTeleportFailedSignal.connect(cb);
 }
 
-void LLViewerParcelMgr::emitTeleportFinished(const LLVector3d& arrival_pos, bool local)
+void LLViewerParcelMgr::emitTeleportFinished(const LLVector3d& arrival_pos, bool same_parcel_local, bool within_region_local)
 {
-    mTeleportFinishedSignal(arrival_pos, local);
-    postTeleportFinished(local);
+    mTeleportFinishedSignal(arrival_pos, same_parcel_local);
+    postTeleportFinished(within_region_local);
 }
 
 void LLViewerParcelMgr::onTeleportFailed()
@@ -2831,7 +2831,8 @@ void LLViewerParcelMgr::onTeleportFailed()
 
 bool LLViewerParcelMgr::getTeleportInProgress()
 {
-    return LLTeleportController::instance().phase() != vkstorm::teleport::Phase::Idle;
+    const auto& tp = LLTeleportController::instance();
+    return tp.phase() != vkstorm::teleport::Phase::Idle || tp.hasPendingParcelArrival();
 }
 
 void LLViewerParcelMgr::postTeleportFinished(bool local)

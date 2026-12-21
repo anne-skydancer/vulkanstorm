@@ -351,6 +351,7 @@ private:
 
     void ensureAsyncWriterStarted();
     void asyncWriterLoop(std::stop_token stop_token);
+    void drainFailedAsyncWrites();
 
     bool                 mEnabled;
     bool                 mInitialized ;
@@ -368,6 +369,7 @@ private:
     std::condition_variable                mAsyncCv;
     std::deque<AsyncWriteJob>              mAsyncQueue;
     std::unordered_map<U64, std::size_t>   mInFlightHandleCounts;
+    std::vector<U64>                       mFailedAsyncWriteHandles;
     bool                                   mAsyncStopping = false;
     std::jthread                           mAsyncWriterThread;
 };

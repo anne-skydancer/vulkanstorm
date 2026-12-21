@@ -839,10 +839,13 @@ void LLViewerTextureList::deleteImage(LLViewerFetchedTexture *image)
 void LLViewerTextureList::updateImages(F32 max_time)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    // Never blanket-cancel shared texture fetches or clear gPipeline rebuild queues on teleport
+    // Never blanket-cancel shared texture fetches or clear gPipeline rebuild queues on teleport start
     // (which lost rebuild state on cancelled/failed TPs and wiped fetches on local TPs).
-    // Simply pause world priority updates while under an opaque pre-arrival teleport cover.
-    if (LLTeleportController::instance().suppressWorld3DRender())
+    // Pause world priority updates only while under a fully opaque pre-arrival teleport cover.
+    const LLProgressView* progress_view = gViewerWindow ? gViewerWindow->getProgressView() : nullptr;
+    if (LLTeleportController::instance().suppressWorld3DRender()
+        && progress_view != nullptr
+        && progress_view->isFullyOpaque())
     {
         return;
     }
