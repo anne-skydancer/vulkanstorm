@@ -3116,8 +3116,6 @@ void LLPipeline::rebuildPriorityGroups()
     LLTimer update_timer;
     assertInitialized();
 
-    gMeshRepo.notifyLoadedMeshes();
-
     mGroupQ1Locked = true;
     // Iterate through all drawables on the priority build queue,
     for (LLSpatialGroup::sg_vector_t::iterator iter = mGroupQ1.begin();
@@ -3146,6 +3144,9 @@ void LLPipeline::updateGeom(F32 max_dtime)
     }
 
     assertInitialized();
+
+    // Deliver once on the outer display, never from a shadow or capture.
+    if (!gSnapshot) gMeshRepo.notifyLoadedMeshes();
 
     // notify various object types to reset internal cost metrics, etc.
     // for now, only LLVOVolume does this to throttle LOD changes
