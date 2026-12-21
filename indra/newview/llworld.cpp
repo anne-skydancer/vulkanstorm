@@ -49,6 +49,7 @@
 #include "llviewerobjectlist.h"
 #include "llviewerparceloverlay.h"
 #include "llviewerregion.h"
+#include "llsceneadmission.h"
 #include "llviewerstats.h"
 #include "llvlcomposition.h"
 #include "llvoavatar.h"
@@ -1488,6 +1489,7 @@ void LLWorld::updateRegions(F32 max_update_time)
 {
     LL_PROFILE_ZONE_SCOPED;
     LLTimer update_timer;
+    const auto start = llscene::Admission::Clock::now();
     mNumOfActiveCachedObjects = 0;
 
     if(LLViewerCamera::getInstance()->isChanged())
@@ -1500,12 +1502,33 @@ void LLWorld::updateRegions(F32 max_update_time)
         max_update_time = llmax(max_update_time, 1.0f); //seconds, loosen the time throttle.
     }
 
-    F32 max_time = llmin((F32)(max_update_time - update_timer.getElapsedTimeF32()), max_update_time * 0.25f);
-    //update the self avatar region
+    llscene::Admission admission(LLViewerRegion::creationLimit(), start +
+        std::chrono::duration_cast<llscene::Admission::Clock::duration>(std::chrono::duration<F32>(max_update_time)));
     LLViewerRegion* self_regionp = gAgent.getRegion();
-    if(self_regionp)
+    LLViewerRegion* oldest = nullptr;
+    const U32 frame = LLViewerOctreeEntryData::getCurrentFrame();
+    U32 age = 0;
+    // Usually the agent goes first. Under sustained saturation, give the
+    // longest-waiting neighbour the first opportunity one turn in four.
+    if (!admission.unlimited() && llscene::Admission::neighbourFirst(frame))
     {
-        self_regionp->idleUpdate(max_time);
+        for (auto* region : mRegionList)
+        {
+            if (region != self_regionp && region->admissionAge(frame) > age)
+            {
+                oldest = region;
+                age = region->admissionAge(frame);
+            }
+        }
+    }
+    if (oldest)
+    {
+        oldest->idleUpdate(max_update_time * 0.25f, admission);
+    }
+    F32 max_time = llmin((F32)(max_update_time - update_timer.getElapsedTimeF32()), max_update_time * 0.25f);
+    if (self_regionp)
+    {
+        self_regionp->idleUpdate(llmax(0.f, max_time), admission);
     }
 
     //sort regions by its mLastUpdate
@@ -1515,7 +1538,7 @@ void LLWorld::updateRegions(F32 max_update_time)
          iter != mRegionList.end(); ++iter)
     {
         LLViewerRegion* regionp = *iter;
-        if(regionp != self_regionp)
+        if(regionp != self_regionp && regionp != oldest)
         {
             region_list.insert(regionp);
         }
@@ -1533,7 +1556,7 @@ void LLWorld::updateRegions(F32 max_update_time)
 
         if(max_time > 0.f)
         {
-            (*iter)->idleUpdate(max_time);
+            (*iter)->idleUpdate(max_time, admission);
         }
         else
         {

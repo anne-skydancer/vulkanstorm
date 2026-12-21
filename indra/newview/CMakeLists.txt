@@ -1605,6 +1605,7 @@ set(viewer_HEADER_FILES
     llresourcedata.h
     llrootview.h
     #llsavedsettingsglue.h #<FS:Ansariel> Unused
+    llsceneadmission.h
     llscenemonitor.h
     llscenepublication.h
     llsceneview.h
