@@ -62,6 +62,7 @@ namespace vkstorm::teleport
             };
         }
 
+        mRestartableFailed.reset();
         mCancelledSnapshot.reset();
         mLastCompletedHandoff.reset();
         mEarlyMovingParcelInstance = 0;
@@ -630,11 +631,20 @@ namespace vkstorm::teleport
                 mConsumedLoginInstance = ev.target_region.instance_id;
                 if (mConsumedInitialParcelInstance != ev.target_region.instance_id)
                 {
+                    const Vec3d login_landing_pos = ev.landing_pos_global.has_value()
+                        ? *ev.landing_pos_global
+                        : Vec3d{
+                            ev.target_region.origin_global.x + static_cast<double>(ev.agent_pos_local.x),
+                            ev.target_region.origin_global.y + static_cast<double>(ev.agent_pos_local.y),
+                            ev.target_region.origin_global.z + static_cast<double>(ev.agent_pos_local.z)
+                        };
                     mPendingParcel = PendingParcelArrival{
                         .region_instance     = ev.target_region.instance_id,
                         .region_changed      = true,
                         .emit_chat_separator = false,
                         .is_initial_login    = true,
+                        .is_local            = false,
+                        .landing_pos_global  = login_landing_pos,
                         .armed_at_sec        = now_sec
                     };
                 }
@@ -716,10 +726,20 @@ namespace vkstorm::teleport
         }
         else
         {
+            const Vec3d remote_landing_pos = ev.landing_pos_global.has_value()
+                ? *ev.landing_pos_global
+                : Vec3d{
+                    ev.target_region.origin_global.x + static_cast<double>(ev.agent_pos_local.x),
+                    ev.target_region.origin_global.y + static_cast<double>(ev.agent_pos_local.y),
+                    ev.target_region.origin_global.z + static_cast<double>(ev.agent_pos_local.z)
+                };
             mPendingParcel = PendingParcelArrival{
                 .region_instance     = ev.target_region.instance_id,
                 .region_changed      = region_changed,
                 .emit_chat_separator = true,
+                .is_initial_login    = false,
+                .is_local            = false,
+                .landing_pos_global  = remote_landing_pos,
                 .armed_at_sec        = now_sec
             };
         }
@@ -791,6 +811,9 @@ namespace vkstorm::teleport
                 .region_instance     = ev.current_region_instance,
                 .region_changed      = false,
                 .emit_chat_separator = false,
+                .is_initial_login    = false,
+                .is_local            = true,
+                .landing_pos_global  = ev.landing_pos_global,
                 .armed_at_sec        = now_sec
             };
         }
@@ -846,10 +869,22 @@ namespace vkstorm::teleport
             };
         }
 
-        // Save restartable payload in its own field (NEVER keeping active Phase in a failed state).
-        if (mPhase != Phase::Idle && canRestartAfterFailure(mSession.payload))
+        // Save restartable payload in its own field (NEVER keeping active Phase in a failed state),
+        // and explicitly clear any earlier retry payload when a non-restartable or unsolicited failure arrives.
+        if (mPhase != Phase::Idle)
         {
-            mRestartableFailed = mSession.payload;
+            if (canRestartAfterFailure(mSession.payload))
+            {
+                mRestartableFailed = mSession.payload;
+            }
+            else
+            {
+                mRestartableFailed.reset();
+            }
+        }
+        else
+        {
+            mRestartableFailed.reset();
         }
 
         std::optional<TerminalActions> terminal;
@@ -927,7 +962,9 @@ namespace vkstorm::teleport
                 .fire_parcel_consumers  = true,
                 .notify_outfit_finished = true,
                 .region_changed         = matched.region_changed,
-                .emit_chat_separator    = matched.emit_chat_separator
+                .emit_chat_separator    = matched.emit_chat_separator,
+                .is_local               = matched.is_local,
+                .landing_pos_global     = matched.landing_pos_global
             };
         }
 

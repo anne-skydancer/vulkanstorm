@@ -39,6 +39,7 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <stop_token>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>

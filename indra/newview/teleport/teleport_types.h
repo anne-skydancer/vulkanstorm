@@ -14,6 +14,21 @@
 #include <string>
 #include <variant>
 
+// On Linux, the viewer precompiled header pulls in <GL/glx.h> -> <X11/Xlib.h> -> <X11/X.h>,
+// which defines unscoped C macros (None, Status, Bool, Success) that collide with C++20 scoped enums.
+#ifdef None
+#undef None
+#endif
+#ifdef Status
+#undef Status
+#endif
+#ifdef Bool
+#undef Bool
+#endif
+#ifdef Success
+#undef Success
+#endif
+
 namespace vkstorm::teleport
 {
     using SessionId        = std::uint64_t;

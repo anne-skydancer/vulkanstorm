@@ -1333,6 +1333,109 @@ namespace
                   "R14.6c: missing login parcel timeout arms outfit check once");
         }
     }
+
+    // Replay 15: Stale restartable payload clearing and preserved landing coordinates on deferred parcel arrival.
+    void test_replay_15_retry_payload_expiry_and_parcel_landing_pos()
+    {
+        Config cfg{};
+        const RegionIdentity regA = makeRegion(91, 256000, 256000, 13091);
+        const RegionIdentity regB = makeRegion(92, 256256, 256000, 13092);
+
+        // 1. Failed Location -> Lure -> Failed Lure clears mRestartableFailed
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 30.0 } },
+                regA, false, HoldGate::None, false, 1.0, cfg);
+            (void)sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .handled_access_blocked = true, .raw_message_id = "RegionEntryAccessBlocked" },
+                1.5);
+            check(sm.hasRestartableFailedRequest(), "R15.1: failed Location TP is restartable");
+
+            const auto lure_start = sm.beginClientTeleport(
+                LureRequest{ .lure_id = UuidBytes{ 9, 9, 9 }, .godlike = false },
+                regA, false, HoldGate::None, false, 2.0, cfg);
+            check(lure_start.status == StartResult::Status::Accepted && !sm.hasRestartableFailedRequest(),
+                  "R15.1: accepting a new Lure request clears earlier restartable Location payload");
+
+            (void)sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .handled_access_blocked = true, .raw_message_id = "TeleportEntryAccessBlocked" },
+                2.5);
+            check(!sm.hasRestartableFailedRequest(),
+                  "R15.1: failed Lure leaves no stale restartable payload");
+        }
+
+        // 2. Failed Location -> Server TeleportStart -> Failed Server TP clears mRestartableFailed
+        {
+            StateMachine sm;
+            (void)sm.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256300.0, 256100.0, 30.0 } },
+                regA, false, HoldGate::None, false, 1.0, cfg);
+            (void)sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .handled_access_blocked = true, .raw_message_id = "RegionEntryAccessBlocked" },
+                1.5);
+            check(sm.hasRestartableFailedRequest(), "R15.2: failed Location TP stored");
+
+            (void)sm.onTeleportStart(0, true, 2.0, cfg);
+            (void)sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .handled_access_blocked = true, .raw_message_id = "TeleportEntryAccessBlocked" },
+                2.5);
+            check(!sm.hasRestartableFailedRequest(),
+                  "R15.2: failed server-initiated TP clears stale earlier Location retry payload");
+        }
+
+        // 3. Cross-parcel TeleportLocal and remote AgentMovementComplete preserve landing_pos_global
+        {
+            StateMachine sm;
+            const Vec3d local_landing{ 256120.0, 256210.0, 42.5 };
+            const auto loc = sm.onTeleportLocal(
+                LocalTeleportEvent{
+                    .agent_id_matches        = true,
+                    .agent_pos_local         = Vec3f{ 120.0f, 210.0f, 42.5f },
+                    .landing_pos_global      = local_landing,
+                    .same_parcel             = false,
+                    .current_region_instance = regA.instance_id
+                },
+                3.0, cfg);
+            check(loc.accepted && !loc.fire_parcel_arrival_now,
+                  "R15.3: cross-parcel TeleportLocal defers parcel arrival until ParcelProperties");
+
+            const auto parcel_loc = sm.onParcelProperties(regA.instance_id, 3.4);
+            check(parcel_loc.fire_parcel_consumers
+                  && parcel_loc.is_local
+                  && parcel_loc.landing_pos_global.has_value()
+                  && *parcel_loc.landing_pos_global == local_landing,
+                  "R15.3: deferred ParcelProperties reports preserved local landing position and is_local=true");
+
+            (void)sm.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256380.0, 256090.0, 55.0 } },
+                regA, false, HoldGate::None, false, 4.0, cfg);
+            (void)sm.onTeleportFinish(
+                FinishEvent{ .agent_id_matches = true, .current_region = regA, .target_region = regB },
+                4.1, cfg);
+            const Vec3d remote_landing{ 256380.0, 256090.0, 55.0 };
+            const auto mov = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regA,
+                    .target_region      = regB,
+                    .agent_pos_local    = Vec3f{ 124.0f, 90.0f, 55.0f },
+                    .landing_pos_global = remote_landing,
+                    .sender_host        = regB.host
+                },
+                4.3, cfg);
+            check(mov.kind == MovementActions::Kind::CommitTeleportArrival && !mov.fire_parcel_arrival_now,
+                  "R15.3b: remote arrival arms deferred parcel arrival");
+
+            const auto parcel_rem = sm.onParcelProperties(regB.instance_id, 4.6);
+            check(parcel_rem.fire_parcel_consumers
+                  && !parcel_rem.is_local
+                  && parcel_rem.landing_pos_global.has_value()
+                  && *parcel_rem.landing_pos_global == remote_landing,
+                  "R15.3b: deferred remote ParcelProperties reports preserved remote landing position");
+        }
+    }
 } // namespace
 
 int main()
@@ -1351,6 +1454,7 @@ int main()
     test_replay_12_codex_review_regressions();
     test_replay_13_flight_flag_vocache_and_disconnect_lifetime();
     test_replay_14_codex_2dd6277_handoff_orderings();
+    test_replay_15_retry_payload_expiry_and_parcel_landing_pos();
 
     if (gFailures == 0)
     {

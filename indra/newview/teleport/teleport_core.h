@@ -127,11 +127,12 @@ namespace vkstorm::teleport
         bool           is_initial_login     = false;
         RegionIdentity current_region{};
         RegionIdentity target_region{};
-        Vec3f          agent_pos_local{};
-        Vec3f          sim_look_at{};
-        Vec3d          origin_delta{};
-        HostEndpoint   sender_host{};
-        bool           sender_circuit_alive = true;
+        Vec3f                agent_pos_local{};
+        Vec3f                sim_look_at{};
+        Vec3d                origin_delta{};
+        std::optional<Vec3d> landing_pos_global{};
+        HostEndpoint         sender_host{};
+        bool                 sender_circuit_alive = true;
     };
 
     struct MovementActions
@@ -162,15 +163,16 @@ namespace vkstorm::teleport
 
     struct LocalTeleportEvent
     {
-        bool             agent_id_matches              = false;
-        std::uint32_t    location_id                   = 0;
-        Vec3f            agent_pos_local{};
-        Vec3f            sim_look_at{};
-        std::uint32_t    teleport_flags                = 0;
-        bool             same_parcel                   = true;
-        RegionInstanceId current_region_instance       = 0;
-        bool             current_region_live           = true;
-        bool             sender_matches_current_region = true;
+        bool                 agent_id_matches              = false;
+        std::uint32_t        location_id                   = 0;
+        Vec3f                agent_pos_local{};
+        Vec3f                sim_look_at{};
+        std::optional<Vec3d> landing_pos_global{};
+        std::uint32_t        teleport_flags                = 0;
+        bool                 same_parcel                   = true;
+        RegionInstanceId     current_region_instance       = 0;
+        bool                 current_region_live           = true;
+        bool                 sender_matches_current_region = true;
     };
 
     struct LocalTeleportActions
@@ -205,10 +207,12 @@ namespace vkstorm::teleport
 
     struct ParcelArrivalActions
     {
-        bool fire_parcel_consumers  = false;
-        bool notify_outfit_finished = false;
-        bool region_changed         = false;
-        bool emit_chat_separator    = false;
+        bool                 fire_parcel_consumers  = false;
+        bool                 notify_outfit_finished = false;
+        bool                 region_changed         = false;
+        bool                 emit_chat_separator    = false;
+        bool                 is_local               = false;
+        std::optional<Vec3d> landing_pos_global{};
     };
 
     struct DisableRegionActions
@@ -399,11 +403,13 @@ namespace vkstorm::teleport
 
         struct PendingParcelArrival
         {
-            RegionInstanceId region_instance       = 0;
-            bool             region_changed        = false;
-            bool             emit_chat_separator   = false;
-            bool             is_initial_login      = false;
-            double           armed_at_sec          = 0.0;
+            RegionInstanceId     region_instance       = 0;
+            bool                 region_changed        = false;
+            bool                 emit_chat_separator   = false;
+            bool                 is_initial_login      = false;
+            bool                 is_local              = false;
+            std::optional<Vec3d> landing_pos_global{};
+            double               armed_at_sec          = 0.0;
         };
 
         struct CompletedHandoffSignature

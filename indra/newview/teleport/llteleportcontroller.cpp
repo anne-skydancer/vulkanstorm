@@ -60,6 +60,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <sstream>
 
 extern bool gShiftFrame;
@@ -1052,6 +1053,9 @@ namespace vkstorm::teleport
         const LLHost sender = msg->getSender();
         const bool sender_circuit_ok = !sender.isOk()
             || (gMessageSystem != nullptr && gMessageSystem->mCircuitInfo.isCircuitAlive(sender));
+        const std::optional<LLVector3d> landing_global = target_regionp
+            ? std::optional<LLVector3d>(target_regionp->getPosGlobalFromRegion(agent_pos))
+            : std::nullopt;
 
         const Config cfg = buildConfig();
         const MovementActions act = mCore.onAgentMovementComplete(
@@ -1064,6 +1068,9 @@ namespace vkstorm::teleport
                 .agent_pos_local      = toVec3f(agent_pos),
                 .sim_look_at          = toVec3f(look_at),
                 .origin_delta         = Vec3d{ shift_vector.mV[VX], shift_vector.mV[VY], shift_vector.mV[VZ] },
+                .landing_pos_global   = landing_global.has_value()
+                    ? std::optional<Vec3d>(toVec3d(*landing_global))
+                    : std::nullopt,
                 .sender_host          = sender.isOk()
                     ? HostEndpoint{
                         .ip   = sender.getAddress(),
@@ -1283,7 +1290,7 @@ namespace vkstorm::teleport
             applyParcelArrival(act.is_teleport_arrival,
                                act.parcel_arrival_region_changed,
                                /*local=*/false,
-                               gAgent.getPositionGlobal());
+                               landing_global.value_or(gAgent.getPositionGlobal()));
         }
 
         if (act.terminal.has_value())
@@ -1333,6 +1340,7 @@ namespace vkstorm::teleport
                 .location_id                   = location_id,
                 .agent_pos_local               = toVec3f(pos),
                 .sim_look_at                   = toVec3f(look_at),
+                .landing_pos_global            = toVec3d(new_pos_global),
                 .teleport_flags                = teleport_flags,
                 .same_parcel                   = same_parcel,
                 .current_region_instance       = regionp ? regionp->getRegionInstanceId() : 0,
@@ -1508,7 +1516,10 @@ namespace vkstorm::teleport
         const ParcelArrivalActions act = mCore.onParcelProperties(inst_id, LLTimer::getTotalSeconds());
         if (act.fire_parcel_consumers)
         {
-            applyParcelArrival(act.emit_chat_separator, act.region_changed, /*local=*/false, arrival_pos);
+            const LLVector3d effective_pos = act.landing_pos_global.has_value()
+                ? LLVector3d(act.landing_pos_global->x, act.landing_pos_global->y, act.landing_pos_global->z)
+                : arrival_pos;
+            applyParcelArrival(act.emit_chat_separator, act.region_changed, act.is_local, effective_pos);
         }
     }
 
