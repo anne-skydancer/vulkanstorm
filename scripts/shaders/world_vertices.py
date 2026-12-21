@@ -117,8 +117,17 @@ def verify(binary, stage, viewer=False):
                     if 'ubo' + ir.shape(ir.types[ptr][2]) == pruned:
                         bindings = ((4, pruned), PALETTE)
         ir.validate(replace(stage, static_position=False, bindings=bindings))
-    for result, left, right in re.findall(r'(%\d+) = OpMatrixTimesMatrix %\d+ (%\d+) (%\d+)', text):
+    texture_products = []
+    for result, matrix, left, right in re.findall(r'(%\d+) = OpMatrixTimesMatrix (%\d+) (%\d+) (%\d+)', text):
         ir.instructions[result] = ('OpMatrixTimesMatrix', [left, right])
+        if ir.types[matrix][0] == 'OpTypeMatrix' and ir.types[matrix][-1] == '3':
+            texture_products.append(result)
+    if not viewer:
+        # Two products per independent KHR transform. The viewer adapter
+        # delegates these to textureUtilV and is checked against it on GL.
+        if (len(texture_products) != 2 * len(MAPS) or
+                any('NoContraction' not in ir.tags[v] for v in texture_products)):
+            raise ValueError(f'{stage.entry} lost precise texture transforms')
     outputs = [var for var, ptr, storage in ir.variables if storage == 'Output' and
                ir.tags[ir.types[ptr][2], '0'].get('BuiltIn') == ['Position'] and
                'Invariant' in ir.tags[ir.types[ptr][2], '0']]

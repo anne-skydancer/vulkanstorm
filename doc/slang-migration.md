@@ -95,6 +95,10 @@ selection) and `lllampclip.h` (original projector plane).
   precision contract applies. Include high-altitude and oblique views,
   rigged and static poses, coverage, depth and all active attachments.
   For this PBR handoff use `python scripts/tests/renderer_pbr_vertex_gl.py`.
+  For portable PBR keep the final KHR texture matrix precise before
+  applying it to the UV. The compiler check requires both matrix products
+  for each of the four maps to retain `NoContraction` in both targets.
+  The linked OpenGL path still uses the original texture helper.
 * Exercise failed admission, reload and cache hits. Keep approved shaders,
   batching, budgets and Legacy behavior intact. Compare the integrated
   viewer with its predecessor in a crowd and a build scene, including owner

@@ -58,7 +58,9 @@ float2 mappedUV(float2 uv, float4 scaleAngle, float4 offset, float4x4 animation)
     float3x3 stretch = float3x3(scale.x, 0, 0, 0, scale.y, 0, 0, 0, 1);
     float3x3 rotate = float3x3(cos(angle), -sin(angle), 0, sin(angle), cos(angle), 0, 0, 0, 1);
     float3x3 shift = float3x3(1, 0, 0, 0, 1, 0, offset.x, offset.y, 1);
-    float3x3 transform = mul(stretch, mul(rotate, shift));
+    // Finish the KHR transform before applying it to the UV. Reassociating
+    // with the vector changes filtered G-buffer texels on oblique surfaces.
+    precise float3x3 transform = mul(stretch, mul(rotate, shift));
     uv = mul(float3(uv, 1), transform).xy;
     uv.y = 1 - uv.y;
     return uv;
