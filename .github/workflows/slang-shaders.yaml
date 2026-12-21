@@ -9,6 +9,8 @@ on:
       - 'indra/newview/llproxyslang.inl'
       - 'indra/newview/llslangscreen.inl'
       - 'indra/newview/llslanggbuffer.inl'
+      - 'indra/newview/llslangmeasure.inl'
+      - 'indra/newview/llalphameasure*'
       - 'indra/newview/llproxypass.h'
       - 'indra/newview/llviewershadermgr.*'
       - 'indra/llrender/llshadermgr.*'

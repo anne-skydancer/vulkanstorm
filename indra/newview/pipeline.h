@@ -40,6 +40,7 @@
 #include "llrendertarget.h"
 #include "llframetargets.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
+#include "llalphameasure.h"
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
@@ -838,6 +839,7 @@ public:
     // (mAlphaSTCurrent, the averaged accumulation the blend reads; the composite reads the history, mAlphaSTAux, the extra pair and the mask, not it) and its
     // grain, total alpha and depths (mAlphaSTAux)
     LLStochasticHistory mAlphaSTHistory{ GL_RGBA16F, 1.f / 8.f, GL_RG16F };
+    llmeasure::Pass mAlphaMeasure;
     U32 mAlphaSTCurrent = 0;
     U32 mAlphaSTAux = 0;
     U32 mAlphaSTMask = 0;          // R8: 1 where anything transparent was drawn (the measuring pass third target)

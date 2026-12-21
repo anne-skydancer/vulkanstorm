@@ -734,6 +734,7 @@ set(viewer_SOURCE_FILES
     llsnapshotlivepreview.cpp
     llspatialpartition.cpp
     llstatslistener.cpp
+    llalphameasure.cpp
     llstochastichistory.cpp
     lllocalshadows.cpp
     llprojectorshadows.cpp
@@ -1640,6 +1641,8 @@ set(viewer_HEADER_FILES
     llsnapshotmodel.h
     llspatialpartition.h
     llstatslistener.h
+    llalphameasure.h
+    llalphameasureinputs.h
     llstochastichistory.h
     lllocalshadows.h
     llprojectorshadows.h
