@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Exercise all combinations of fixed depth, a current pose and coloured
 // transmission on one point light. A second light shares its packet.
-static void testLampControls(Pass& subject, GLuint program, GLuint output, GLuint texture, int w, int h)
+static void testLampControls(Pass& subject, GLuint program, GLuint output, int w, int h)
 {
     constexpr int side=544, atlas=3*side;
     constexpr unsigned fixed=1, moving=2, colour=4;
@@ -104,7 +104,7 @@ void main()
         subject.submit(program,packed,packet,true);
         subject.restore();
         std::vector<float> out(4*w*h);
-        glGetTextureSubImage(texture,0,0,0,0,w,h,1,GL_RGBA,GL_FLOAT,GLsizei(out.size()*4),out.data());
+        readLampTarget(output,w,h,GL_RGBA,out.data());
         require(!glGetError(),"control readback");
         return out;
     };

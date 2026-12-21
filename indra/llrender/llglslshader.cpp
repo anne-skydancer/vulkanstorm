@@ -29,6 +29,7 @@
 #include "llglslshader.h"
 
 #include "llshadermgr.h"
+#include "llslangroutes.h"
 #include "llfile.h"
 #include "llrender.h"
 #include "llvertexbuffer.h"
@@ -400,7 +401,38 @@ bool LLGLSLShader::createShader()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_SHADER;
 
+    if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.59f)
+    {
+        bool routed = false;
+        if (!mFeatures.attachNothing)
+        {
+            const auto* manager = LLShaderMgr::instance();
+            routed = llslang::hasLibraries(manager->mVertexShaderObjects) ||
+                     llslang::hasLibraries(manager->mFragmentShaderObjects);
+        }
+        for (const auto& stage : mShaderFiles)
+            routed |= llslang::find(llslang::stages, stage.first, mShaderLevel) != nullptr;
+        if (routed)
+        {
+            const auto level = mShaderLevel;
+            const auto features = mFeatures;
+            const auto defines = mDefines;
+            if (linkProgramVariant(true)) return true;
+            // Retry the whole original program at the same class. The
+            // caller owns the logical filenames even on a binary hit.
+            mShaderLevel = level;
+            mFeatures = features;
+            mDefines = defines;
+            LL_WARNS("ShaderLoading") << "Retrying original stages for " << mName << LL_ENDL;
+        }
+    }
+    return linkProgramVariant(false);
+}
+
+bool LLGLSLShader::linkProgramVariant(bool generated)
+{
     unloadInternal();
+    mSlangRoutes = generated;
 
     sInstances.insert(this);
 
@@ -447,8 +479,13 @@ bool LLGLSLShader::createShader()
         vector< pair<string, GLenum> >::iterator fileIter = mShaderFiles.begin();
         for (; fileIter != mShaderFiles.end(); fileIter++)
         {
+            // Non-HUD PBR has its own static/rigged admission and original
+            // vertex fallback in loadWorldVertex.
+            const bool preserve = fileIter->first == "deferred/pbropaqueV.glsl" && !mDefines.count("IS_HUD");
+            const char* route = generated && !preserve
+                ? llslang::find(llslang::stages, fileIter->first, mShaderLevel) : nullptr;
             GLuint shaderhandle = LLShaderMgr::instance()->loadShaderFile(
-                fileIter->first, mShaderLevel, fileIter->second, &mDefines,
+                route ? route : fileIter->first, mShaderLevel, fileIter->second, &mDefines,
                 mFeatures.mIndexedTextureChannels, LLShaderMgr::ObjectUse::ProgramStage);
             LL_DEBUGS("ShaderLoading") << "SHADER FILE: " << (*fileIter).first << " mShaderLevel=" << mShaderLevel << LL_ENDL;
             if (shaderhandle)
@@ -467,6 +504,7 @@ bool LLGLSLShader::createShader()
     // Attach existing objects
     if (!LLShaderMgr::instance()->attachShaderFeatures(this))
     {
+        if (generated) return false;
         if (mDefines.erase("LL_POSE_RING_V1")) return createShader();
         unloadInternal();
         return false;
@@ -483,6 +521,7 @@ bool LLGLSLShader::createShader()
     if (!success)
     {
         LL_SHADER_LOADING_WARNS() << "Failed to link shader: " << mName << LL_ENDL;
+        if (generated) return false;
 
         // The helper selection participates in the program hash. Retry
         // this exact class with uniform skinning before dropping a level.
@@ -581,6 +620,10 @@ bool LLGLSLShader::attachVertexObject(std::string object_path)
     if (mUsingBinaryProgram) // <Vulkanstorm/> as attachFragmentObject: a binary program has its shaders built in
         return true;
 
+    if (mSlangRoutes)
+    {
+        llslang::selectLibrary(LLShaderMgr::instance()->mVertexShaderObjects, object_path);
+    }
     if (LLShaderMgr::instance()->mVertexShaderObjects.count(object_path) > 0)
     {
         stop_glerror();
@@ -603,6 +646,10 @@ bool LLGLSLShader::attachFragmentObject(std::string object_path)
     if(mUsingBinaryProgram)
         return true;
 
+    if (mSlangRoutes)
+    {
+        llslang::selectLibrary(LLShaderMgr::instance()->mFragmentShaderObjects, object_path);
+    }
     if (LLShaderMgr::instance()->mFragmentShaderObjects.count(object_path) > 0)
     {
         stop_glerror();
@@ -2060,6 +2107,7 @@ void LLShaderUniforms::apply(LLGLSLShader* shader)
 LLUUID LLGLSLShader::hash()
 {
     HBXXH128 hash_obj;
+    if (mSlangRoutes) hash_obj.update(llslang::revision, sizeof(llslang::revision));
     hash_obj.update(mName);
     hash_obj.update(&mShaderGroup, sizeof(mShaderGroup));
     hash_obj.update(&mShaderLevel, sizeof(mShaderLevel));

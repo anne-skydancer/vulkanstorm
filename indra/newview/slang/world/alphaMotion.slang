@@ -72,3 +72,60 @@ void checkMotion(float4 position : SV_Position,
 {
     collectMotion(position.xy, previous, size, key);
 }
+
+// The viewer links the fixed surface and the stochastic mask as separate
+// shader objects. Only their declarations and the GL interface live here.
+#ifdef VIEWER_GL
+int originalCoverage(float opacity)
+{
+    __intrinsic_asm "alpha_stochastic_mask($0)";
+}
+void originalSurface()
+{
+    __intrinsic_asm "alpha_motion_surface()";
+}
+float2 pixelCenter()
+{
+    __intrinsic_asm "gl_FragCoord.xy";
+}
+float4 previousPoint()
+{
+    __intrinsic_asm "(motionPrevious)";
+}
+float2 targetSize()
+{
+    __intrinsic_asm "(motionSize)";
+}
+uint ownerKey()
+{
+    __intrinsic_asm "(motionKey)";
+}
+
+[noinline]
+int alpha_motion_mask(float opacity)
+{
+    int coverage = originalCoverage(opacity);
+    if (opacity > 0.0)
+        collectMotion(pixelCenter(), previousPoint(), targetSize(), ownerKey());
+    return coverage;
+}
+
+// Export the non-inlined mask to the linked surface.
+[shader("fragment")]
+int exportMask(float opacity : TEXCOORD0) : SV_Target0
+{
+    __requirePrelude("int alpha_stochastic_mask(float);");
+    __requirePrelude("in vec4 motionPrevious;");
+    __requirePrelude("uniform vec2 motionSize;");
+    __requirePrelude("uniform uint motionKey;");
+    return alpha_motion_mask(opacity);
+}
+
+[shader("fragment")]
+[earlydepthstencil]
+void motionEntry()
+{
+    __requirePrelude("void alpha_motion_surface();");
+    originalSurface();
+}
+#endif

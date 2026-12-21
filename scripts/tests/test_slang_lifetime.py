@@ -24,6 +24,7 @@ STUBS = r'''
 #include <string>
 #include <vector>
 #include "llslanggbuffer.inl"
+#include "llslangroutes.h"
 using namespace std;
 using S32 = int;
 using U32 = unsigned;
@@ -89,6 +90,7 @@ const string fragment = "deferred/globalF.glsl";
 const string original = "deferred/diffuseIndexedF.glsl";
 struct LLGLSLShader;
 struct LLShaderMgr {
+    bool mProbeDebugClass3 = false;
     map<string, GLuint> mVertexShaderObjects, mFragmentShaderObjects;
     vector<string> mReservedUniforms;
     static LLShaderMgr* instance();
@@ -110,7 +112,7 @@ struct LLViewerShaderMgr : LLShaderMgr {
 } manager;
 LLShaderMgr* LLShaderMgr::instance() { return &manager; }
 
-struct LLShaderFeatures { int mIndexedTextureChannels = 4; };
+struct LLShaderFeatures { int mIndexedTextureChannels = 4; bool attachNothing = false; };
 using LLStaticHashedString = string;
 string llformat(const char*, int i) { return to_string(i); }
 struct LLGLSLShader {
@@ -126,6 +128,8 @@ struct LLGLSLShader {
     U32 mMatHash[1], mLightHash;
     vector<int> mAttribute, mTexture, mUniform;
     bool createShader();
+    bool linkProgramVariant(bool);
+    bool mSlangRoutes = false;
     void unload();
     void unloadInternal();
     void attachObject(GLuint);
@@ -154,6 +158,7 @@ static bool loadWorldVertex(LLGLSLShader&, const llgbuffer::Layout&, bool) {
 
 COMPILE = r'''
     const S32 try_gpu_class = shader_level;
+    const S32 gpu_class = shader_level;
     if (shader_level <= 0 || (fault == Fault::Missing && filename == llgbuffer::indexed.base.fragment))
         return 0;
     GLuint ret = 0;
@@ -221,6 +226,38 @@ int main() {
     assert(!rigged.mDefines.count("LL_POSE_RING_V1"));
     assert(rigged.mShaderFiles[1].first == llgbuffer::indexed.base.fragment);
     manager.unloadShaders();
+    const string ui = "interface/uiV.glsl";
+    assert(llslang::find(llslang::stages, ui, 1));
+    assert(!llslang::find(llslang::stages, "interface/reflectionprobeF.glsl", 1));
+    assert(!llslang::find(llslang::stages, "interface/copyF.glsl", 3));
+    assert(llslang::find(llslang::helpers, "avatar/objectSkinV.glsl#ring", 1));
+    vector<string> lines{"// License\n", "#version 460\n", "void main() {}\n"};
+    map<string,string> flags{{"HAS_SKIN","1"},{"main","alpha_motion_surface"},{"PROBE_FILTER_SAMPLES","4"}};
+    assert(llslang::specialize("slang/interface/uiV.glsl",flags,lines));
+    assert(lines[1]=="#version 460\n#define HAS_SKIN 1\n#define PROBE_FILTER_SAMPLES 4\n");
+    assert(llslang::specialize("slang/motion/alphaMotionF.glsl",flags,lines));
+    assert(lines[1].find("main")==string::npos);
+    const auto indexed = llslang::libraryKey(vertex);
+    assert(llslang::find(llslang::helpers, vertex, level));
+    for (auto injected : {Fault::LinkOnce, Fault::Warm, Fault::None}) {
+        manager.loadShaderFile(vertex, level, GL_VERTEX_SHADER);
+        manager.loadShaderFile(indexed, level, GL_VERTEX_SHADER);
+        manager.loadShaderFile(fragment, level, GL_FRAGMENT_SHADER);
+        manager.loadShaderFile("deferred/reflectionProbeF.glsl", level, GL_FRAGMENT_SHADER);
+        assert(!manager.mProbeDebugClass3);
+        LLGLSLShader stage;
+        stage.mShaderFiles[0].first=ui;
+        fault=injected;
+        attempts=0;
+        assert(stage.createShader() && stage.mShaderLevel==3 && stage.mShaderFiles[0].first==ui);
+        assert(stage.mSlangRoutes==(injected!=Fault::LinkOnce));
+        assert(attempts==(injected==Fault::LinkOnce?2:1));
+        assert(stages.at(manager.mVertexShaderObjects.at(indexed)).attachments == int(injected==Fault::None));
+        assert(stages.at(manager.mVertexShaderObjects.at(vertex)).attachments == int(injected==Fault::LinkOnce));
+        manager.unloadShaders();
+        assert(LLGLSLShader::sInstances.empty() && programs.empty() && stages.empty());
+    }
+    manager.unloadShaders();
     assert(LLGLSLShader::sInstances.empty() && programs.empty() && stages.empty());
 }
 '''
@@ -247,7 +284,8 @@ def fixture():
     retry = retry[:retry.index('loadBasicShaders();') + len('loadBasicShaders();')]
     methods = ('void LLGLSLShader::unload(', 'void LLGLSLShader::unloadInternal(',
                'bool LLGLSLShader::attachVertexObject(', 'bool LLGLSLShader::attachFragmentObject(',
-               'void LLGLSLShader::attachObject(', 'bool LLGLSLShader::createShader(')
+               'void LLGLSLShader::attachObject(', 'bool LLGLSLShader::createShader(',
+               'bool LLGLSLShader::linkProgramVariant(')
     return (STUBS + declaration + PROGRAM + loader + function(manager, 'void LLShaderMgr::deleteShaderObjects(')
             + 'void LLViewerShaderMgr::retryBasicShaders() {' + retry + '}\n'
             + ''.join(function(shader, method) for method in methods)
@@ -265,7 +303,7 @@ class LifetimeTest(unittest.TestCase):
             path = Path(directory) / 'lifetime.cpp'
             path.write_text(fixture(), encoding='utf-8')
             exe = path.with_suffix('.exe')
-            subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', VIEWER,
+            subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', VIEWER, '-I', RENDER,
                             path, '-o', exe], check=True, timeout=120)
             subprocess.run([exe], check=True, timeout=30)
 

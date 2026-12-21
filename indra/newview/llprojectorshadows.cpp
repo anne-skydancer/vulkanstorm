@@ -59,8 +59,8 @@
 #include "lllampclip.h"
 #include "llshadowownership.h"
 #include "llshadowview.h"
-#if LL_WINDOWS
 #include "llgeometrydevice.h"
+#if LL_HAS_GL46_DEVICE
 #include "llproxypass.h"
 #include "llpointshadowcache.h"
 #include "llpointshadowpages.h"
@@ -252,7 +252,7 @@ namespace
 // Once published, a page is reused until its lamp or an intersecting caster changes.
 struct LLProjectorShadows::PointPool
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     struct Cube
     {
         LLPointer<LLDrawable> light;
@@ -478,7 +478,7 @@ struct LLProjectorShadows::PointPool
 
 bool llproxy::enabled()
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     return shadersReady() && llgeometry::available() && pass.gpu.caster && LLProjectorShadows::wanted();
 #else
     return false;
@@ -487,14 +487,14 @@ bool llproxy::enabled()
 
 void llproxy::restore()
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     pass.restore();
 #endif
 }
 
 bool LLProjectorShadows::hasPointShadow(const LLDrawable* light) const
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     return !gCubeSnapshot && mProxyActive && llproxy::enabled() && mPoints && mPoints->lookup(light);
 #else
     return false;
@@ -503,7 +503,7 @@ bool LLProjectorShadows::hasPointShadow(const LLDrawable* light) const
 
 void LLProjectorShadows::drawPacket(LLGLSLShader& shader, GLint location, lllamp::Packet& packet, bool screen)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     gGL.syncMatrices();
     llproxy::pass.submit(shader.mProgramObject,location,packet,screen);
 #endif
@@ -511,7 +511,7 @@ void LLProjectorShadows::drawPacket(LLGLSLShader& shader, GLint location, lllamp
 
 void LLProjectorShadows::setupPoint(LLGLSLShader& shader, LLDrawable* light, lllamp::Light* entry)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!llproxy::shadersReady()) return;
     if (!entry) llproxy::pass.reset(shader.mProgramObject);
     const auto* cube=hasPointShadow(light) ? mPoints->lookup(light) : nullptr;
@@ -653,7 +653,7 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
 void LLProjectorShadows::freeAtlases()
 {
     mTransmission.release();
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mPoints) mPoints->release(*this);
     mPoints.reset();
     if (mProxyAttempted) llproxy::pass.release();
@@ -776,7 +776,7 @@ void LLProjectorShadows::release()
 void LLProjectorShadows::clear()
 {
     mTransmission.clear();
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mPoints) mPoints->clear(*this);
 #endif
     // Drop tile ownership now. A proxy transition can occur during a view,
@@ -802,7 +802,7 @@ void LLProjectorShadows::forget(const LLDrawable* drawable)
         return;
     }
     forgetPinned(drawable);
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mPoints) mPoints->drop(*this,drawable);
 #endif
     auto key = mKeyOf.find(drawable);
@@ -1956,7 +1956,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     const bool everything = LLShadowDirtyFeed::everything();
     mDirtyBoxes = (U32)boxes.size();
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!mProxyAttempted && llproxy::shadersReady() && llgeometry::available())
     {
         mProxyAttempted=true;
@@ -2168,7 +2168,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     // extents are stale, so it copies the whole tile). A jelly doll, an invisible or a too slow avatar and a UI avatar are not drawn by
     // the avatar pool either.
     const F32 camera_pos[3] = { camera.getOrigin().mV[VX], camera.getOrigin().mV[VY], camera.getOrigin().mV[VZ] };
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mProxyActive)
     {
         mPoints->update(*this,camera,frame,boxes,everything,shifted);
@@ -2444,7 +2444,7 @@ void LLProjectorShadows::update(LLCamera& camera)
 
 void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lllamp::Light* entry)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!entry && llproxy::shadersReady()) llproxy::pass.reset(shader.mProgramObject);
 #endif
     // the lamp's tiles: its one tile, or its cells. The lookup matrix is one per lamp, built from the pose of the most recently drawn
@@ -2509,7 +2509,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
         {
             entry->data.tile={F32(ref->rect.x),F32(ref->rect.y),F32(width),1.f/F32(mAtlasSize)};
             entry->data.grid={1.f,1.f,0.f,mProxyActive ? 1.f : 0.f};
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
             entry->data.tint[0]=F32(mTransmission.handle(ref->key));
 #endif
         }
@@ -2534,7 +2534,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
                 const U32 width = mProxyActive ? r->drawn.width : r->rect.size;
                 cells[cell * 4 + 2] = (F32)width;
                 cells[cell * 4 + 3] = (F32)cellInterior(width, grid.guard());
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
                 if (entry) entry->data.tint[cell]=F32(mTransmission.handle(r->key));
 #endif
             }
@@ -2569,7 +2569,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
         shader.uniform2f(LLShaderMgr::PROJ_SHADOW_LIGHT_SIZE, emitter, emitter);
         shader.uniform3fv(LLShaderMgr::PROJ_SHADOW_ORIGIN, 1, glm::value_ptr(lookup.originEye));
     }
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mProxyActive && llproxy::enabled() && !gCubeSnapshot)
     {
         // Face zero always carries the far plane, even when culled. Keep

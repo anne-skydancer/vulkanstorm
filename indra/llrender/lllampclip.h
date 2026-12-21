@@ -4,6 +4,7 @@
 #include <array>
 #include <string>
 #include <vector>
+#include "lllamplens.inl"
 
 namespace lllampclip
 {
@@ -48,16 +49,7 @@ inline bool wrap(std::vector<std::string>& parts, bool moving)
         part.replace(pos, entry.size(), "void projectLampCaster()");
     }
     if (!found) return false;
-    parts.emplace_back(moving ?
-        "\nlayout(std140, binding=0) uniform LampClip { layout(offset=64) vec3 lampLens; };\n" :
-        "\nuniform vec3 lampLens;\n");
-    parts.emplace_back(R"(
-void main()
-{
-    projectLampCaster();
-    gl_ClipDistance[0] = dot(lampLens.xy, gl_Position.xy) + lampLens.z;
-}
-)");
+    parts.emplace_back(moving ? source::moving : source::fixed);
     return true;
 }
 }

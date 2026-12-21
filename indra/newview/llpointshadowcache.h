@@ -2,6 +2,10 @@
 #pragma once
 #include "llshadowpagetable.h"
 #include "llimagegl.h"
+#include "llgeometryplatform.h"
+#if LL_HAS_GL46_DEVICE
+#include "llgl46entry.h"
+#endif
 #include <cstring>
 
 // One virtual allocation per lamp. The six faces share one depth image.
@@ -18,7 +22,7 @@ struct Atlas
 
     static Commit sparse(U32 extent)
     {
-#if LL_WINDOWS && defined(GL_ARB_sparse_texture)
+#if LL_HAS_GL46_DEVICE && defined(GL_ARB_sparse_texture)
         GLint count = 0;
         glGetIntegerv(GL_NUM_EXTENSIONS, &count);
         bool supported = false;
@@ -35,7 +39,15 @@ struct Atlas
             glGetInternalformativ(GL_TEXTURE_2D,GL_DEPTH_COMPONENT32F,key,1,&unit);
             if (unit <= 0 || slab % unit) return nullptr;
         }
-        return reinterpret_cast<Commit>(wglGetProcAddress("glTexPageCommitmentARB"));
+        // The extension, page dimensions and current-context entry point
+        // must all be available. A missing procedure keeps the dense atlas.
+#if LL_WINDOWS
+        const auto commit = wglGetProcAddress("glTexPageCommitmentARB");
+        if (!LL_GL46_ENTRY(commit)) return nullptr;
+#else
+        const auto commit = SDL_GL_GetProcAddress("glTexPageCommitmentARB");
+#endif
+        return reinterpret_cast<Commit>(commit);
 #else
         return nullptr;
 #endif
@@ -75,7 +87,7 @@ struct Atlas
         if (table->blocks.empty()) return false;
         glCreateTextures(GL_TEXTURE_2D,1,&depth);
         if (!depth) return false;
-#if LL_WINDOWS && defined(GL_ARB_sparse_texture)
+#if LL_HAS_GL46_DEVICE && defined(GL_ARB_sparse_texture)
         if (change) glTextureParameteri(depth,GL_TEXTURE_SPARSE_ARB,GL_TRUE);
 #endif
         glTextureStorage2D(depth,1,GL_DEPTH_COMPONENT32F,side,side);

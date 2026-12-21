@@ -13,6 +13,7 @@ them adds the define inside `if (use_stochastic_shadows())`, and nowhere else.
         `git archive` of another line, to see whether the test would hold there)"""
 import os
 import re
+import struct
 import unittest
 from pathlib import Path
 
@@ -157,8 +158,29 @@ class ShadowAlphaPermutation(unittest.TestCase):
         # discard the sheet's depth after recording the colour.
         for name in ('tintMaskF', 'tintPBRF'):
             main = self.read(name).split('void main()', 1)[1]
-            self.assertRegex(main, r'if \(surface\.a < 0\.05\) discard;\s*'
-                                   r'if \(surface\.a < 0\.95\)\s*\{\s*recordTint\w*\([^;]+;\s*discard;\s*\}')
+            # Slang may materialize .w in a local. Both tests must use the
+            # same post-multiply alpha and exactly the original float32 cuts.
+            if 'surface.a' in main:  # pre-migration reference trees
+                self.assertRegex(main, r'if \(surface\.a < 0\.05\) discard;\s*'
+                                       r'if \(surface\.a < 0\.95\)\s*\{\s*recordTint\w*\([^;]+;\s*discard;\s*\}')
+                continue
+            if name == 'tintMaskF':
+                assignment = re.search(r'if\s*\(\(surface_0\.w\) < \(minimum_alpha\)\)\s*\{\s*discard;\s*\}'
+                                       r'\s*vec4 (surface_\d+) = surface_0 \* vertex_color;', main)
+                self.assertIsNotNone(assignment)
+                alpha = re.search(r'float (\w+) = ' + assignment[1] + r'\.w;', main[assignment.end():])
+                self.assertIsNotNone(alpha)
+                value = alpha[1]
+                surface = assignment[1]
+            else:
+                self.assertIn('surface_0[3] = surface_0[3] * vertex_color.w;', main)
+                surface = 'surface_0'
+                value = r'\(surface_0\.w\)'
+            cuts = re.search(r'if\s*\(' + value + r' < ([\d.]+)\)\s*\{\s*discard;\s*\}\s*'
+                             r'if\s*\(' + value + r' < ([\d.]+)\)\s*\{\s*recordTint_\d+\([^;]+,\s*'
+                             + surface + r',\s*\w+\);\s*discard;\s*\}', main)
+            self.assertIsNotNone(cuts)
+            self.assertEqual(struct.pack('ff', *map(float, cuts.groups())), struct.pack('ff', .05, .95))
 
     def test_solid_threshold_is_098_for_blend_and_zero_for_mask(self):
         # Stochastic: the dither runs below shadow_solid_alpha. The glTF blend shader hard-codes 0.98; the shared

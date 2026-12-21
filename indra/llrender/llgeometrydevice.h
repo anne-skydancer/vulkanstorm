@@ -23,6 +23,12 @@ bool active() noexcept;
 bool inGBuffer() noexcept;
 bool canSubmitSun(const LLRenderTarget& cascade) noexcept;
 
+#if LL_HAS_GL46_DEVICE
+// The shader manager can run before display storage is created. Query
+// this context's entry points and limits without allocating or binding.
+bool supportsDisplayPalette() noexcept;
+#endif
+
 // Zero selects the ordinary uniform palette. A nonzero selector refers
 // only to the current display and is consumed immediately by the draw.
 struct Palette

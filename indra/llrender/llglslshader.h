@@ -377,6 +377,8 @@ public:
 
 private:
     void unloadInternal();
+    bool linkProgramVariant(bool generated);
+    bool mSlangRoutes = false;
     // This must be static because finishProfile() is called at least once
     // within a __try block. If we default its stats parameter to a temporary
     // json::value, that temporary must be destroyed when the stack is

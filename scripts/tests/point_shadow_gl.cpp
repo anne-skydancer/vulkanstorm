@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Private WGL fixture. The Python harness supplies the existing core context and replaces
+// Private WGL/SDL fixture. The Python harness supplies the existing core context and replaces
 // only viewer-specific mesh sourcing and the accounting layer with small test doubles.
+#if defined(_WIN32)
 #include "context_win32.h"
+#define LL_WINDOWS 1
+#else
+#include "context_sdl.h"
+#define LL_LINUX 1
+#define LL_SDL2 1
+#endif
 #include <memory>
 #include <set>
 #include <map>
 #include <algorithm>
-#ifndef LL_WINDOWS
-#define LL_WINDOWS 1
-#endif
+#include <bit>
+#include <stdexcept>
+#include <vector>
+#include <string>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -102,9 +110,11 @@
     X(glVertexArrayElementBuffer,PFNGLVERTEXARRAYELEMENTBUFFERPROC) \
     X(glVertexArrayVertexBuffer,PFNGLVERTEXARRAYVERTEXBUFFERPROC)
 
+#if LL_WINDOWS
 #define DECLARE(name,type) static type name;
 ENTRY_POINTS(DECLARE)
 #undef DECLARE
+#endif
 
 using U32=std::uint32_t;
 using U64=std::uint64_t;
@@ -481,7 +491,11 @@ namespace LLImageGLMemory
 static void testPages(bool sparse)
 {
     llshadowpages::Atlas atlas;
-    if (sparse && !atlas.sparse(3*llshadowpages::slab)) return;
+    if (sparse && !atlas.sparse(3*llshadowpages::slab))
+    {
+        std::cout << "Sparse depth unsupported here, exercised dense atlas only\n";
+        return;
+    }
     if (!atlas.init(sparse)) throw std::runtime_error("point depth allocation");
     llshadowpages::Group faces;
     if (!atlas.take(faces)) throw std::runtime_error("atomic cube request");
@@ -518,9 +532,14 @@ int main()
 try
 {
     render::gl46::Context gl;
+#if LL_WINDOWS
 #define LOAD(name,type) name=reinterpret_cast<type>(wglGetProcAddress(#name)); require(name!=nullptr,#name);
+#else
+#define LOAD(name,type) require(SDL_GL_GetProcAddress(#name)!=nullptr,#name);
+#endif
     ENTRY_POINTS(LOAD)
 #undef LOAD
+    std::cout << glGetString(GL_RENDERER) << " / " << glGetString(GL_VERSION) << std::endl;
     testPages(false);
     testPages(true);
     llproxy::Pass pass;

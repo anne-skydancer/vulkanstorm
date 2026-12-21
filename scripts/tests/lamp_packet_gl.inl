@@ -168,6 +168,19 @@ static void configureLamp(lllamp::Light lamp,unsigned i,bool spot,bool screen,bo
     }
 }
 
+// Submit the completed frame before the test's blocking read. On WSLg
+// Mesa D3D12 the implicit flush can stall even with the reference shaders.
+// Keep separate read and draw bindings for the state-restoration assertions.
+static void readLampTarget(GLuint fbo, int w, int h, GLenum format, void* pixels)
+{
+    glFlush();
+    GLint saved=0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&saved);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+    glReadPixels(0,0,w,h,format,GL_FLOAT,pixels);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,GLuint(saved));
+}
+
 #include "lamp_controls_gl.inl"
 
 static void testPackets(Pass& subject)
@@ -294,7 +307,7 @@ static void testPackets(Pass& subject)
                     glProgramUniform1f(program,loc("proj_ambiance"),d.image[1]);
                 }
                 if (screen) glDrawArrays(GL_TRIANGLES,0,3);
-                else glDrawElements(GL_TRIANGLE_FAN,8,GL_UNSIGNED_SHORT,reinterpret_cast<void*>(16*(i%8)));
+                else glDrawElements(GL_TRIANGLE_FAN,8,GL_UNSIGNED_SHORT,reinterpret_cast<void*>(std::uintptr_t(16)*(i%8)));
                 packet.count=0;
             }
             packet.flush(send);
@@ -315,7 +328,7 @@ static void testPackets(Pass& subject)
                     require(draws.size()>=2 && draws[0]==2 && draws[1]==2,"six-layer split");
             }
             std::vector<float> pixels(4*w*h);
-            glGetTextureSubImage(tex[0],0,0,0,0,w,h,1,GL_RGBA,GL_FLOAT,GLsizei(pixels.size()*4),pixels.data());
+            readLampTarget(fbo,w,h,GL_RGBA,pixels.data());
             require(!glGetError(),"lamp readback");
             return pixels;
         };
@@ -354,7 +367,7 @@ static void testPackets(Pass& subject)
                 std::cout<<"stale cleared, self shadow delta="<<shadow<<"\n";
             }
         }
-        if (screen && !spot) testLampControls(subject,batched,fbo,tex[0],w,h);
+        if (screen && !spot) testLampControls(subject,batched,fbo,w,h);
         glDeleteProgram(scalar);
         glDeleteProgram(batched);
     }
@@ -377,7 +390,7 @@ static void testPackets(Pass& subject)
     subject.submit(handles,glGetUniformLocation(handles,"lampData[0]"),packet,true);
     subject.restore();
     float data[8][16]{};
-    glGetTextureSubImage(tex[0],0,0,0,0,16,8,1,GL_RED,GL_FLOAT,sizeof(data),data);
+    readLampTarget(fbo,16,8,GL_RED,data);
     for (unsigned i=0;i<8;i++) for (unsigned j=0;j<16;j++)
         require(data[i][j]==value(i,j),"wrong per-cell tint handle");
     std::cout<<"All 128 packed transmission handles recovered\n";

@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+from point_shadow_receivers import reconstruction
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'perf'))
 from slang_gbuffer import (I, P, F, S, U, ATTACHMENT, FRAMEBUFFER, VERTEX, FRAGMENT,
@@ -27,8 +28,10 @@ uniform float z;
 uniform vec4 sheet;
 out vec2 vary_texcoord0;
 out vec4 vertex_color;
+flat out int lampOffset;
 void main()
 {
+    lampOffset = 0;
     vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     gl_Position = vec4(p*2-1, 2*z-1, 1);
     vertex_color = sheet;
@@ -42,7 +45,6 @@ vec4 diffuseLookup(vec2 uv) { return texture(diffuseMap, uv); }
 QUERY = """
 uniform float depth;
 uniform int slot;
-out vec4 result;
 void main()
 {
     vec2 uv = gl_FragCoord.xy / 512.;
@@ -57,14 +59,9 @@ def source(name):
 
 
 def receiver():
-    packet = source('packetLampF')
-    def part(first, last):
-        return packet[packet.index(first):packet.index(last)]
-    return ('#version 460\nuniform sampler2D proj_shadow_atlas;\n'
-            '#define proj_shadow_grid vec4(-1.0)\n#define SHADOW_PLANE_BIAS_MAX_TEXELS 8.0\n'
-            + part('#define ST_GOLDEN', 'vec3 shadowNormalOffsetPos')
-            + part('float solidLimit_0(', 'float proxyLookup(')
-            + part('vec2 stSpotDisc(', 'int stCubeFacePick(') + QUERY)
+    # Link the complete receiver. Its helpers and constants may be reordered
+    # by Slang, but the public filter ABI stays the same.
+    return reconstruction() + source('packetLampF') + QUERY
 
 
 def target(tex, attachment):
@@ -92,6 +89,8 @@ def check():
     writers = [program([(VERTEX, VS), (FRAGMENT, '#version 460\n' + prefix + source(name))])
                for name, prefix in [('tintMaskF', LOOKUP), ('tintPBRF', '')]]
     sample = program([(VERTEX, VS), (FRAGMENT, receiver())])
+    use(sample)
+    fn('glUniform4f', None, I, F, F, F, F)(location(sample, 'lampData[8]'), -1, -1, -1, -1)
     depth = texture(D32F, (ATLAS, ATLAS))
     result = texture(RGBA32F, (N, N))
     white = texture(RGBA32F, (1, 1), pixels=(F * 4)(1, 1, 1, 1))

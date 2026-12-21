@@ -25,11 +25,16 @@ class CoverageInventory(unittest.TestCase):
         c3 = inventory.GLSL + 'class3/deferred/'
         self.assertEqual(role(c1 + 'slang/world/pbrRigged.glsl'), ('slang-output', 'active'))
         self.assertEqual(role(c1 + 'deferred/pbropaqueV.glsl'), ('glsl', 'active'))  # HUD
-        self.assertEqual(role(c1 + 'deferred/packetLampF.glsl'), ('mixed-bridge', 'active'))
-        self.assertEqual(role(c3 + 'packetPointF.glsl'), ('glsl-output', 'active'))
+        self.assertEqual(role(c1 + 'deferred/packetLampF.glsl'), ('slang-linked', 'active'))
+        self.assertEqual(role(c3 + 'packetPointF.glsl'), ('slang-linked', 'active'))
+        self.assertEqual(role(c1 + 'slang/motion/alphaMotionF.glsl'), ('slang-output', 'active'))
+        self.assertEqual(role(c1 + 'slang/world/objectSkinRingV.glsl'), ('slang-linked', 'active'))
+        self.assertEqual(role(c1 + 'slang/interface/uiV.glsl'), ('slang-output', 'active'))
+        self.assertEqual(role(c1 + 'interface/uiV.glsl'), ('glsl', 'fallback-only'))
+        self.assertEqual(role(c1 + 'slang/geometry/deferred/materialV.glsl'), ('slang-output', 'active'))
         self.assertEqual(role(c1 + 'interface/copyF.glsl'), ('glsl', 'fallback-only'))
         self.assertEqual(role(inventory.SLANG + 'world/geometry.slang'), ('slang', 'offline'))
-        self.assertEqual(role(inventory.SLANG + 'lampCube.glsl'), ('glsl', 'build-input'))
+        self.assertEqual(role(inventory.SLANG + 'lampCube.glsl'), ('glsl', 'reference'))
         self.assertEqual(role(inventory.VIEW + 'llwornslang.inl#wornDepth'), ('slang-output', 'active'))
 
     def test_unknown_files_and_stale_record(self):

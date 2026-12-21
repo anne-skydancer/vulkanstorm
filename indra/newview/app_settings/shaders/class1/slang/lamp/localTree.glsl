@@ -18,6 +18,7 @@ struct StaticLamp_0
 
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
+uniform mat4 texture_matrix0;
 vec4 Columns_apply_0(Columns_0 this_0, vec4 p_0)
 {
     precise vec4 projected_0 = (((mat4x4(this_0.x_0, this_0.y_0, this_0.z_0, this_0.w_0)) * (p_0)));
@@ -37,16 +38,33 @@ vec4 projectWorld_0(Columns_0 projection_1, StaticLamp_0 source_0, vec3 position
     return clip_0;
 }
 
+vec4 localShadow_0(vec3 point_0)
+{
+    StaticLamp_0 _S1 = StaticLamp_0(Columns_0(modelview_matrix[0], modelview_matrix[1], modelview_matrix[2], modelview_matrix[3]), Columns_0(projection_matrix[0], projection_matrix[1], projection_matrix[2], projection_matrix[3]));
+    vec4 _S2 = projectWorld_0(Columns_0(projection_matrix[0], projection_matrix[1], projection_matrix[2], projection_matrix[3]), _S1, point_0);
+    return _S2;
+}
+
+out vec2 vary_texcoord0;
+
 in vec3 position;
 
-uniform mat4 texture_matrix0;
 in vec2 texcoord0;
-out vec2 vary_texcoord0;
+
+struct Caster_0
+{
+    vec4 clip_1;
+    vec2 vary_texcoord0_0;
+};
 
 void main()
 {
-    StaticLamp_0 _S1 = StaticLamp_0(Columns_0(modelview_matrix[0], modelview_matrix[1], modelview_matrix[2], modelview_matrix[3]), Columns_0(projection_matrix[0], projection_matrix[1], projection_matrix[2], projection_matrix[3]));
-    vec4 _S2 = projectWorld_0(Columns_0(projection_matrix[0], projection_matrix[1], projection_matrix[2], projection_matrix[3]), _S1, position);
-    gl_Position = _S2;
-    vary_texcoord0 = (texture_matrix0 * vec4(texcoord0, 0, 1)).xy;
+    Caster_0 result_0;
+    vec4 _S3 = localShadow_0(position);
+    result_0.clip_1 = _S3;
+    result_0.vary_texcoord0_0 = (((texture_matrix0) * (vec4(texcoord0, 0.0, 1.0)))).xy;
+    Caster_0 _S4 = result_0;
+    gl_Position = result_0.clip_1;
+    vary_texcoord0 = _S4.vary_texcoord0_0;
+    return;
 }

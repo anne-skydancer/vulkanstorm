@@ -29,6 +29,9 @@
 #include "llrender.h"
 #include "llfile.h"
 #include "llshadersource.h"
+#include "llslangroutes.h"
+#include "lltexturelookup.inl"
+#include <iterator>
 #include "llpaletteshader.h"
 #include "lllampclip.h"
 #include "lldir.h"
@@ -61,6 +64,7 @@ LLShaderMgr::~LLShaderMgr()
 // by clear(); a program that did attach one still holds it, and GL frees it when both let go.
 void LLShaderMgr::deleteShaderObjects()
 {
+    mProbeDebugClass3 = false;
     for (auto* objects : { &mVertexShaderObjects, &mFragmentShaderObjects })
     {
         for (const auto& entry : *objects)
@@ -739,97 +743,14 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
 
     if (texture_index_channels > 0 && type == GL_FRAGMENT_SHADER)
     {
-        //use specified number of texture channels for indexed texture rendering
-
-        /* prepend shader code that looks like this:
-
-        uniform sampler2D tex0;
-        uniform sampler2D tex1;
-        uniform sampler2D tex2;
-        .
-        .
-        .
-        uniform sampler2D texN;
-
-        flat in int vary_texture_index;
-
-        vec4 ret = vec4(1,0,1,1);
-
-        vec4 diffuseLookup(vec2 texcoord)
+        if (texture_index_channels > S32(std::size(llslang::diffuse)))
         {
-            switch (vary_texture_index)
-            {
-                case 0: ret = texture(tex0, texcoord); break;
-                case 1: ret = texture(tex1, texcoord); break;
-                case 2: ret = texture(tex2, texcoord); break;
-                .
-                .
-                .
-                case N: return texture(texN, texcoord); break;
-            }
-
-            return ret;
+            LL_WARNS("ShaderLoading") << "Unsupported diffuse texture count " << texture_index_channels << LL_ENDL;
+            fclose(file);
+            return 0;
         }
-        */
-
         extra_code_text.emplace_back("#define HAS_DIFFUSE_LOOKUP\n");
-
-        //uniform declartion
-        for (S32 i = 0; i < texture_index_channels; ++i)
-        {
-            std::string decl = llformat("uniform sampler2D tex%d;\n", i);
-            extra_code_text.emplace_back(decl.c_str());
-        }
-
-        if (texture_index_channels > 1)
-        {
-            extra_code_text.emplace_back("flat in int vary_texture_index;\n");
-        }
-
-        extra_code_text.emplace_back("vec4 diffuseLookup(vec2 texcoord)\n");
-        extra_code_text.emplace_back("{\n");
-
-
-        if (texture_index_channels == 1)
-        { //don't use flow control, that's silly
-            extra_code_text.emplace_back("return texture(tex0, texcoord);\n");
-            extra_code_text.emplace_back("}\n");
-        }
-        else if (major_version > 1 || minor_version >= 30)
-        {  //switches are supported in GLSL 1.30 and later
-            if (gGLManager.mIsNVIDIA)
-            { //switches are unreliable on some NVIDIA drivers
-                for (S32 i = 0; i < texture_index_channels; ++i)
-                {
-                    std::string if_string = llformat("\t%sif (vary_texture_index == %d) { return texture(tex%d, texcoord); }\n", i > 0 ? "else " : "", i, i);
-                    extra_code_text.emplace_back(if_string.c_str());
-                }
-                extra_code_text.emplace_back("\treturn vec4(1,0,1,1);\n");
-                extra_code_text.emplace_back("}\n");
-            }
-            else
-            {
-                extra_code_text.emplace_back("\tvec4 ret = vec4(1,0,1,1);\n");
-                extra_code_text.emplace_back("\tswitch (vary_texture_index)\n");
-                extra_code_text.emplace_back("\t{\n");
-
-                //switch body
-                for (S32 i = 0; i < texture_index_channels; ++i)
-                {
-                    std::string case_str = llformat("\t\tcase %d: return texture(tex%d, texcoord);\n", i, i);
-                    extra_code_text.emplace_back(case_str.c_str());
-                }
-
-                extra_code_text.emplace_back("\t}\n");
-                extra_code_text.emplace_back("\treturn ret;\n");
-                extra_code_text.emplace_back("}\n");
-            }
-        }
-        else
-        { //should never get here.  Indexed texture rendering requires GLSL 1.30 or later
-            // (for passing integers between vertex and fragment shaders)
-            LL_ERRS() << "Indexed texture rendering requires GLSL 1.30 or later." << LL_ENDL;
-        }
+        extra_code_text.emplace_back(llslang::diffuse[texture_index_channels - 1]);
     }
 
     // Master definition can be found in deferredUtil.glsl
@@ -844,12 +765,7 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         return 0;
     }
 
-    if (filename == "avatar/objectSkinV.glsl" && defines && defines->count("LL_POSE_RING_V1"))
-    {
-        if (!llgeometry::pose::adapt(file_lines)) return 0;
-        version = "#version 460\n";
-    }
-
+    if (defines && !llslang::specialize(filename, *defines, file_lines, type == GL_FRAGMENT_SHADER)) return 0;
     if (type == GL_VERTEX_SHADER && defines && defines->count("LL_LAMP_CLIP_V1") &&
         !lllampclip::wrap(file_lines, false))
     {
@@ -864,9 +780,24 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         filename == "deferred/tintMaskF.glsl" || filename == "deferred/tintPBRF.glsl")
         version = "#version 460\n";
 
-    // Stages generated from Slang are complete translation units. Preserve
-    // their version, extension ordering and bindings exactly as validated.
-    const std::vector<std::string> shader_pieces = filename.compare(0, 6, "slang/") == 0
+    // Scalar lighting links against the shared G-buffer and projector
+    // functions. Inject their declarations and the original permutations
+    // at the same marker as the caller, preserving the Slang version.
+    const bool light = filename.compare(0, 15, "slang/lighting/") == 0 ||
+                       filename.compare(0, 10, "slang/sun/") == 0 ||
+                       filename.compare(0, 20, "slang/gbuffer_light/") == 0 ||
+                       filename.compare(0, 14, "slang/terrain/") == 0;
+    if (light)
+    {
+        auto pos = std::find_if(file_lines.begin(), file_lines.end(), [](const auto& line)
+        {
+            return line.substr(0, line.find_first_of("\r\n")) == "#version 460";
+        });
+        if (pos == file_lines.end()) return 0;
+        file_lines.erase(pos);
+        version = "#version 460\n";
+    }
+    const std::vector<std::string> shader_pieces = !light && filename.compare(0, 6, "slang/") == 0
         ? std::move(file_lines)
         : ll_assemble_shader_source(version, extra_code_text, file_lines);
     std::vector<const GLchar*> shader_code_text;
@@ -954,7 +885,11 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         if (use == ObjectUse::SharedHelper)
         {
             if (type == GL_VERTEX_SHADER) mVertexShaderObjects[filename] = ret;
-            else if (type == GL_FRAGMENT_SHADER) mFragmentShaderObjects[filename] = ret;
+            else if (type == GL_FRAGMENT_SHADER)
+            {
+                mFragmentShaderObjects[filename] = ret;
+                if (filename == "deferred/reflectionProbeF.glsl") mProbeDebugClass3 = gpu_class == 3;
+            }
         }
         shader_level = try_gpu_class;
     }

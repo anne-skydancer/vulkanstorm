@@ -23,7 +23,9 @@ def main():
     parser.add_argument("--packages", type=Path)
     parser.add_argument("--require-device", action="store_true")
     args = parser.parse_args()
-    tmp = ROOT / ".fixture-tmp"
+    tmp = Path(os.environ.get("TMPDIR", ""))
+    if tmp.name != ".fixture-tmp":
+        tmp = ROOT / ".fixture-tmp"
     tmp.mkdir(exist_ok=True)
     env = dict(os.environ, TMPDIR=str(tmp))
     if args.packages:
