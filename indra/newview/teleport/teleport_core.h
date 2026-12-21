@@ -27,8 +27,9 @@ namespace vkstorm::teleport
         std::uint32_t max_handoff_retries      = 3;
         double      arrival_delay_sec          = 2.0;
         double      parcel_grace_sec           = 15.0;
-        double      cancelled_reconcile_sec    = 30.0;
-        double      svc5290_guard_sec          = 0.5;
+        double      cancelled_reconcile_sec     = 30.0;
+        double      svc5290_guard_sec           = 0.5;
+        double      duplicate_finish_window_sec = 15.0;
         bool        disable_teleport_screens   = false;
         bool        always_show_cancel         = false;
         bool        far_clip_stepping_enabled  = false;
@@ -99,6 +100,7 @@ namespace vkstorm::teleport
     struct FinishActions
     {
         bool         accepted                       = false;
+        bool         is_duplicate_update            = false;
         bool         restored_cancelled_request     = false;
         bool         synthesized_unsolicited_start  = false;
         bool         emit_started_signal            = false;
@@ -153,19 +155,22 @@ namespace vkstorm::teleport
         bool         fire_parcel_arrival_now        = false;
         bool         parcel_arrival_region_changed  = false;
         double       committed_region_change_sec    = 0.0;
-        WorldViewCut view_cut{};
-        std::string  disconnect_reason_key{};
+        WorldViewCut                  view_cut{};
+        std::string                   disconnect_reason_key{};
+        std::optional<TerminalActions> terminal{};
     };
 
     struct LocalTeleportEvent
     {
-        bool          agent_id_matches   = false;
-        std::uint32_t location_id        = 0;
-        Vec3f         agent_pos_local{};
-        Vec3f         sim_look_at{};
-        std::uint32_t teleport_flags     = 0;
-        bool          same_parcel        = true;
-        RegionInstanceId current_region_instance = 0;
+        bool             agent_id_matches              = false;
+        std::uint32_t    location_id                   = 0;
+        Vec3f            agent_pos_local{};
+        Vec3f            sim_look_at{};
+        std::uint32_t    teleport_flags                = 0;
+        bool             same_parcel                   = true;
+        RegionInstanceId current_region_instance       = 0;
+        bool             current_region_live           = true;
+        bool             sender_matches_current_region = true;
     };
 
     struct LocalTeleportActions
@@ -369,8 +374,10 @@ namespace vkstorm::teleport
             double         started_at_sec             = 0.0;
             double         teleport_start_stamp_sec   = 0.0;
             double         phase_entered_at_sec       = 0.0;
+            double         finish_received_at_sec     = 0.0;
             double         last_handshake_sent_at_sec = 0.0;
             std::uint32_t  handshake_retries          = 0;
+            std::uint32_t  location_id                = 0;
             std::uint32_t  teleport_flags             = 0;
             std::uint32_t  arrival_rendered_frames    = 0;
             bool           cancel_disabled_by_server  = false;
@@ -395,7 +402,18 @@ namespace vkstorm::teleport
             RegionInstanceId region_instance       = 0;
             bool             region_changed        = false;
             bool             emit_chat_separator   = false;
+            bool             is_initial_login      = false;
             double           armed_at_sec          = 0.0;
+        };
+
+        struct CompletedHandoffSignature
+        {
+            RegionIdentity target_region{};
+            std::uint32_t  location_id     = 0;
+            std::uint32_t  teleport_flags  = 0;
+            std::string    seed_capability{};
+            double         finished_at_sec = 0.0;
+            double         arrived_at_sec  = 0.0;
         };
 
         [[nodiscard]] StartResult dispatchWirePhase(double now_sec, const Config& cfg);
@@ -413,9 +431,11 @@ namespace vkstorm::teleport
         ActiveSession                    mSession{};
         std::optional<RequestPayload>    mRestartableFailed{};
         std::optional<CancelledSnapshot> mCancelledSnapshot{};
-        std::optional<PendingParcelArrival> mPendingParcel{};
-        RegionInstanceId                 mEarlyMovingParcelInstance    = 0;
-        RegionInstanceId                 mConsumedLoginInstance        = 0;
+        std::optional<PendingParcelArrival>      mPendingParcel{};
+        std::optional<CompletedHandoffSignature> mLastCompletedHandoff{};
+        RegionInstanceId                         mEarlyMovingParcelInstance     = 0;
+        RegionInstanceId                         mConsumedLoginInstance         = 0;
+        RegionInstanceId                         mConsumedInitialParcelInstance = 0;
         double                           mCommittedRegionChangeStartSec = 0.0;
         std::optional<double>            mLastLocalArrivalSec{};
         std::optional<double>            mLastBridgeLocalSentSec{};

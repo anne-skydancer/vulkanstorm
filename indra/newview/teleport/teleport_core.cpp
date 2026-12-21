@@ -63,6 +63,7 @@ namespace vkstorm::teleport
         }
 
         mCancelledSnapshot.reset();
+        mLastCompletedHandoff.reset();
         mEarlyMovingParcelInstance = 0;
 
         // If a previous teleport left an unconsumed parcel-arrival outfits check pending,
@@ -268,6 +269,7 @@ namespace vkstorm::teleport
 
         TeleportStartActions actions{};
         actions.accepted = true;
+        mLastCompletedHandoff.reset();
 
         if (mPhase == Phase::Idle)
         {
@@ -409,12 +411,15 @@ namespace vkstorm::teleport
         actions.accepted = true;
 
         // Idempotent duplicate TeleportFinish while already Moving to the exact same target:
-        // preserve source-disabled liveness, phase deadline, and handshake retry state.
+        // preserve source-disabled liveness, phase deadline, flight intent, and handshake retry state.
         if (mPhase == Phase::Moving && same_active_target)
         {
             mSession.source_disabled_in_moving =
                 mSession.source_disabled_in_moving || !ev.current_region.valid();
-            mSession.teleport_flags = ev.teleport_flags;
+            mSession.location_id        = ev.location_id;
+            mSession.teleport_flags     = ev.teleport_flags;
+            actions.is_duplicate_update = true;
+            actions.set_flying          = ((ev.teleport_flags & kFlagIsFlying) != 0) || cfg.fly_after_teleport;
             if (mSession.seed_capability.empty() && !ev.seed_capability.empty())
             {
                 mSession.seed_capability      = ev.seed_capability;
@@ -431,6 +436,25 @@ namespace vkstorm::teleport
         {
             const bool can_restore_cancelled = mCancelledSnapshot.has_value()
                 && (now_sec - mCancelledSnapshot->cancelled_at_sec) <= cfg.cancelled_reconcile_sec;
+
+            if (!can_restore_cancelled && mLastCompletedHandoff.has_value())
+            {
+                const auto& last = *mLastCompletedHandoff;
+                const bool within_window =
+                    (now_sec >= last.finished_at_sec)
+                    && ((now_sec - last.arrived_at_sec) <= cfg.duplicate_finish_window_sec);
+                const bool matches_last_handoff =
+                    (ev.target_region.instance_id == last.target_region.instance_id)
+                    && (ev.target_region.handle == last.target_region.handle)
+                    && (ev.target_region.host == last.target_region.host)
+                    && (ev.location_id == last.location_id)
+                    && (ev.teleport_flags == last.teleport_flags)
+                    && (ev.seed_capability == last.seed_capability);
+                if (within_window && matches_last_handoff)
+                {
+                    return {};
+                }
+            }
 
             mSession = ActiveSession{};
             if (can_restore_cancelled)
@@ -506,9 +530,11 @@ namespace vkstorm::teleport
         mEarlyMovingParcelInstance          = 0;
         mSession.is_local_target            = false;
         mSession.target_region              = ev.target_region;
+        mSession.location_id                = ev.location_id;
         mSession.teleport_flags             = ev.teleport_flags;
         mSession.seed_capability            = ev.seed_capability;
         mSession.phase_entered_at_sec       = now_sec;
+        mSession.finish_received_at_sec     = now_sec;
         mSession.last_handshake_sent_at_sec = now_sec;
         mSession.handshake_retries          = 0;
         mSession.cancel_disabled_by_server  = true;
@@ -540,25 +566,29 @@ namespace vkstorm::teleport
 
         if (!ev.target_region.valid())
         {
+            std::optional<TerminalActions> term;
             if (mPhase != Phase::Idle)
             {
-                (void)finishSession(Outcome::Disconnected, /*send_cancel=*/false, /*force_disconnect=*/true, "SentToInvalidRegion", /*current_region_live=*/false);
+                term = finishSession(Outcome::Disconnected, /*send_cancel=*/false, /*force_disconnect=*/true, "SentToInvalidRegion", /*current_region_live=*/false);
             }
             return MovementActions{
                 .kind                  = MovementActions::Kind::DisconnectInvalidTarget,
-                .disconnect_reason_key = "SentToInvalidRegion"
+                .disconnect_reason_key = "SentToInvalidRegion",
+                .terminal              = std::move(term)
             };
         }
 
         if (!ev.current_region.valid())
         {
+            std::optional<TerminalActions> term;
             if (mPhase != Phase::Idle)
             {
-                (void)finishSession(Outcome::Disconnected, /*send_cancel=*/false, /*force_disconnect=*/true, "YouHaveBeenDisconnected", /*current_region_live=*/false);
+                term = finishSession(Outcome::Disconnected, /*send_cancel=*/false, /*force_disconnect=*/true, "YouHaveBeenDisconnected", /*current_region_live=*/false);
             }
             return MovementActions{
                 .kind                  = MovementActions::Kind::DisconnectNoCurrentRegion,
-                .disconnect_reason_key = "YouHaveBeenDisconnected"
+                .disconnect_reason_key = "YouHaveBeenDisconnected",
+                .terminal              = std::move(term)
             };
         }
 
@@ -589,6 +619,7 @@ namespace vkstorm::teleport
                 return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
             }
 
+            std::optional<TerminalActions> crossing_terminal;
             if (ev.is_initial_login)
             {
                 if (mConsumedLoginInstance != 0
@@ -597,12 +628,16 @@ namespace vkstorm::teleport
                     return MovementActions{ .kind = MovementActions::Kind::IgnoreInvalidIdentity };
                 }
                 mConsumedLoginInstance = ev.target_region.instance_id;
-                mPendingParcel = PendingParcelArrival{
-                    .region_instance     = ev.target_region.instance_id,
-                    .region_changed      = true,
-                    .emit_chat_separator = false,
-                    .armed_at_sec        = now_sec
-                };
+                if (mConsumedInitialParcelInstance != ev.target_region.instance_id)
+                {
+                    mPendingParcel = PendingParcelArrival{
+                        .region_instance     = ev.target_region.instance_id,
+                        .region_changed      = true,
+                        .emit_chat_separator = false,
+                        .is_initial_login    = true,
+                        .armed_at_sec        = now_sec
+                    };
+                }
             }
             else
             {
@@ -614,8 +649,9 @@ namespace vkstorm::teleport
                 }
                 if (mPhase == Phase::Arriving)
                 {
-                    (void)finishSession(Outcome::Arrived, /*send_cancel=*/false);
+                    crossing_terminal = finishSession(Outcome::Arrived, /*send_cancel=*/false);
                 }
+                mLastCompletedHandoff.reset();
             }
 
             return MovementActions{
@@ -628,7 +664,8 @@ namespace vkstorm::teleport
                     .origin_shifted = origin_shifted,
                     .camera_cut     = ev.is_initial_login,
                     .region_changed = ev.is_initial_login
-                }
+                },
+                .terminal                   = std::move(crossing_terminal)
             };
         }
 
@@ -649,12 +686,23 @@ namespace vkstorm::teleport
             mSession.effects.region_change_committed = true;
         }
 
-        mSession.target_region           = ev.target_region;
-        mSession.phase_entered_at_sec    = now_sec;
-        mSession.arrival_rendered_frames = 0;
-        mSession.status_text             = cfg.msg_arriving;
-        mPhase                           = Phase::Arriving;
-        mLastRemoteArrivalSec            = now_sec;
+        mSession.target_region             = ev.target_region;
+        mSession.source_disabled_in_moving = false;
+        mSession.phase_entered_at_sec      = now_sec;
+        mSession.arrival_rendered_frames   = 0;
+        mSession.status_text               = cfg.msg_arriving;
+        mPhase                             = Phase::Arriving;
+        mLastRemoteArrivalSec              = now_sec;
+        mLastCompletedHandoff              = CompletedHandoffSignature{
+            .target_region   = ev.target_region,
+            .location_id     = mSession.location_id,
+            .teleport_flags  = mSession.teleport_flags,
+            .seed_capability = mSession.seed_capability,
+            .finished_at_sec = mSession.finish_received_at_sec > 0.0
+                ? mSession.finish_received_at_sec
+                : now_sec,
+            .arrived_at_sec  = now_sec
+        };
 
         const bool keep_look_at = payloadKeepsLookAt(mSession.payload);
         bool fire_parcel_now    = false;
@@ -701,13 +749,29 @@ namespace vkstorm::teleport
         double now_sec,
         const Config& cfg)
     {
-        if (!ev.agent_id_matches)
+        if (!ev.agent_id_matches || !ev.current_region_live || !ev.sender_matches_current_region)
+        {
+            return {};
+        }
+
+        // Phase::Moving exclusively awaits remote AgentMovementComplete on target_region;
+        // reject late TeleportLocal packets from a departing or disabled source region.
+        if (mPhase == Phase::Moving)
+        {
+            return {};
+        }
+
+        // During Phase::Arriving, only accept a local teleport on the committed destination region.
+        if (mPhase == Phase::Arriving
+            && (ev.current_region_instance == 0
+                || ev.current_region_instance != mSession.target_region.instance_id))
         {
             return {};
         }
 
         const bool keep_look_at = (mPhase != Phase::Idle) && payloadKeepsLookAt(mSession.payload);
         mLastLocalArrivalSec    = now_sec;
+        mLastCompletedHandoff.reset();
 
         std::optional<TerminalActions> terminal;
         if (mPhase != Phase::Idle)
@@ -753,6 +817,13 @@ namespace vkstorm::teleport
         double now_sec)
     {
         if (!ev.agent_id_matches)
+        {
+            return {};
+        }
+
+        // Once destination arrival has committed (Phase::Arriving) and the destination region is live,
+        // ignore stale out-of-order TeleportFailed packets from the departed source handoff.
+        if (mPhase == Phase::Arriving && ev.current_region_live)
         {
             return {};
         }
@@ -848,6 +919,10 @@ namespace vkstorm::teleport
         {
             const PendingParcelArrival matched = *mPendingParcel;
             mPendingParcel.reset();
+            if (matched.is_initial_login)
+            {
+                mConsumedInitialParcelInstance = parcel_region_instance;
+            }
             return ParcelArrivalActions{
                 .fire_parcel_consumers  = true,
                 .notify_outfit_finished = true,
@@ -931,7 +1006,9 @@ namespace vkstorm::teleport
 
     void StateMachine::armInitialLoginParcel(RegionInstanceId login_region_instance, double now_sec) noexcept
     {
-        if (login_region_instance == 0 || mPhase != Phase::Idle)
+        if (login_region_instance == 0
+            || mPhase != Phase::Idle
+            || mConsumedInitialParcelInstance == login_region_instance)
         {
             return;
         }
@@ -941,6 +1018,7 @@ namespace vkstorm::teleport
                 .region_instance     = login_region_instance,
                 .region_changed      = true,
                 .emit_chat_separator = false,
+                .is_initial_login    = true,
                 .armed_at_sec        = now_sec
             };
         }
@@ -954,8 +1032,10 @@ namespace vkstorm::teleport
         mRestartableFailed.reset();
         mCancelledSnapshot.reset();
         mPendingParcel.reset();
+        mLastCompletedHandoff.reset();
         mEarlyMovingParcelInstance     = 0;
         mConsumedLoginInstance         = 0;
+        mConsumedInitialParcelInstance = 0;
         mCommittedRegionChangeStartSec = 0.0;
         mLastLocalArrivalSec.reset();
         mLastBridgeLocalSentSec.reset();
@@ -977,9 +1057,13 @@ namespace vkstorm::teleport
         {
             if ((now_sec - mPendingParcel->armed_at_sec) >= cfg.parcel_grace_sec)
             {
-                const bool changed = mPendingParcel->region_changed;
+                const PendingParcelArrival expired = *mPendingParcel;
                 mPendingParcel.reset();
-                out.arm_skipped_outfit_check = changed;
+                if (expired.is_initial_login)
+                {
+                    mConsumedInitialParcelInstance = expired.region_instance;
+                }
+                out.arm_skipped_outfit_check = expired.region_changed;
             }
             return out;
         }

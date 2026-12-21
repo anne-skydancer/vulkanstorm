@@ -859,9 +859,6 @@ namespace vkstorm::teleport
             return;
         }
 
-        // Emit departure spiral at source coordinates before switching regions.
-        spawnTeleportSpiralEffect(gAgent.getPositionGlobal());
-
         U32 location_id    = 0;
         U32 sim_ip         = 0;
         U16 sim_port       = 0;
@@ -891,11 +888,27 @@ namespace vkstorm::teleport
         }
 #endif
 
-        const RegionIdentity departing = makeRegionIdentity(gAgent.getRegion());
         const LLHost sim_host(sim_ip, sim_port);
-        msg->enableCircuit(sim_host, true);
-        LLViewerRegion* target_regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
-        const RegionIdentity target    = makeRegionIdentity(target_regionp);
+        if (!sim_host.isOk() || region_handle == 0)
+        {
+            LL_WARNS("Teleport", "Messaging") << "Ignoring TeleportFinish with invalid destination host or handle" << LL_ENDL;
+            return;
+        }
+
+        const RegionIdentity departing = makeRegionIdentity(gAgent.getRegion());
+        LLViewerRegion* existing_regionp = LLWorld::getInstance()->getRegion(sim_host);
+        if (existing_regionp && (existing_regionp->isDead() || existing_regionp->getHandle() != region_handle))
+        {
+            existing_regionp = nullptr;
+        }
+
+        LLViewerRegion* target_regionp = existing_regionp;
+        if (!target_regionp)
+        {
+            msg->enableCircuit(sim_host, true);
+            target_regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
+        }
+        const RegionIdentity target = makeRegionIdentity(target_regionp);
 
         const Config cfg = buildConfig();
         const FinishActions act = mCore.onTeleportFinish(
@@ -913,6 +926,29 @@ namespace vkstorm::teleport
         if (!act.accepted)
         {
             return;
+        }
+
+        if (act.is_duplicate_update)
+        {
+            if (target_regionp && act.apply_seed_capability)
+            {
+                target_regionp->setSeedCapability(act.seed_capability);
+            }
+            refreshUiSnapshot(cfg);
+            syncProgressUi(gViewerWindow && gViewerWindow->getWindow() && gViewerWindow->getWindow()->getMinimized());
+            return;
+        }
+
+        // Accepted initial TeleportFinish: emit departure spiral at source coordinates and ensure circuit/region are active.
+        spawnTeleportSpiralEffect(gAgent.getPositionGlobal());
+        if (existing_regionp)
+        {
+            msg->enableCircuit(sim_host, true);
+            target_regionp = LLWorld::getInstance()->addRegion(region_handle, sim_host, region_size_x, region_size_y);
+            if (target_regionp && target_regionp != existing_regionp)
+            {
+                (void)mCore.revalidateTargetRegion(makeRegionIdentity(target_regionp));
+            }
         }
 
         if (act.hide_voice && LLVoiceClient::instanceExists())
@@ -1047,12 +1083,26 @@ namespace vkstorm::teleport
 
             case MovementActions::Kind::DisconnectInvalidTarget:
                 LL_WARNS("Teleport", "Messaging") << "Agent sent to invalid region handle " << region_handle << "; disconnecting" << LL_ENDL;
-                LLAppViewer::instance()->forceDisconnect(LLTrans::getString(act.disconnect_reason_key));
+                if (act.terminal.has_value())
+                {
+                    applyTerminalActions(*act.terminal);
+                }
+                else
+                {
+                    LLAppViewer::instance()->forceDisconnect(LLTrans::getString(act.disconnect_reason_key));
+                }
                 return;
 
             case MovementActions::Kind::DisconnectNoCurrentRegion:
                 LL_WARNS("Teleport", "Messaging") << "AgentMovementComplete with null current agent region; disconnecting" << LL_ENDL;
-                LLAppViewer::instance()->forceDisconnect(LLTrans::getString(act.disconnect_reason_key));
+                if (act.terminal.has_value())
+                {
+                    applyTerminalActions(*act.terminal);
+                }
+                else
+                {
+                    LLAppViewer::instance()->forceDisconnect(LLTrans::getString(act.disconnect_reason_key));
+                }
                 return;
 
             case MovementActions::Kind::CommitTeleportArrival:
@@ -1230,10 +1280,15 @@ namespace vkstorm::teleport
 
         if (act.fire_parcel_arrival_now)
         {
-            applyParcelArrival(/*emit_chat_separator=*/true,
+            applyParcelArrival(act.is_teleport_arrival,
                                act.parcel_arrival_region_changed,
                                /*local=*/false,
                                gAgent.getPositionGlobal());
+        }
+
+        if (act.terminal.has_value())
+        {
+            applyTerminalActions(*act.terminal);
         }
 
         refreshUiSnapshot(cfg);
@@ -1267,17 +1322,22 @@ namespace vkstorm::teleport
         const LLVector3d new_pos_global = gAgent.getPosGlobalFromAgent(pos);
         const bool same_parcel          = LLViewerParcelMgr::getInstance()->inAgentParcel(new_pos_global);
         const LLViewerRegion* regionp   = gAgent.getRegion();
+        const LLHost sender             = msg->getSender();
+        const bool region_live          = (regionp != nullptr && !regionp->isDead());
+        const bool sender_matches       = (regionp != nullptr && (!sender.isOk() || sender == regionp->getHost()));
 
         const Config cfg = buildConfig();
         const LocalTeleportActions act = mCore.onTeleportLocal(
             LocalTeleportEvent{
-                .agent_id_matches        = true,
-                .location_id             = location_id,
-                .agent_pos_local         = toVec3f(pos),
-                .sim_look_at             = toVec3f(look_at),
-                .teleport_flags          = teleport_flags,
-                .same_parcel             = same_parcel,
-                .current_region_instance = regionp ? regionp->getRegionInstanceId() : 0
+                .agent_id_matches              = true,
+                .location_id                   = location_id,
+                .agent_pos_local               = toVec3f(pos),
+                .sim_look_at                   = toVec3f(look_at),
+                .teleport_flags                = teleport_flags,
+                .same_parcel                   = same_parcel,
+                .current_region_instance       = regionp ? regionp->getRegionInstanceId() : 0,
+                .current_region_live           = region_live,
+                .sender_matches_current_region = sender_matches
             },
             LLTimer::getTotalSeconds(),
             cfg);

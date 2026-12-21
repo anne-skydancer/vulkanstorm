@@ -1102,6 +1102,237 @@ namespace
                   "R13: no dangling region pointers remain on self-avatar after resetClass");
         }
     }
+
+    // Replay 14: Six unusual packet orderings from Codex review of 2dd6277, plus positive preservation checks.
+    void test_replay_14_codex_2dd6277_handoff_orderings()
+    {
+        Config cfg{};
+        cfg.far_clip_stepping_enabled = true;
+        cfg.fly_after_teleport        = false;
+        const RegionIdentity regA = makeRegion(81, 256000, 256000, 13081);
+        const RegionIdentity regB = makeRegion(82, 256256, 256000, 13082);
+        const RegionIdentity regC = makeRegion(83, 256512, 256000, 13083);
+
+        auto make_moving = [&](bool disable_source)
+        {
+            StateMachine sm;
+            const auto start = sm.beginClientTeleport(
+                LocationRequest{ .pos_global = Vec3d{ 256320.0, 256096.0, 25.0 } },
+                regA, false, HoldGate::None, /*rlv_locks_cancel=*/true, 1.0, cfg);
+            check(start.send_wire_request_now && start.hide_voice && start.step_far_clip,
+                  "R14 setup: begin A -> B");
+            const auto first = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regA,
+                    .target_region    = regB,
+                    .location_id      = 94,
+                    .teleport_flags   = kFlagIsFlying,
+                    .seed_capability  = "test-seed"
+                },
+                1.1, cfg);
+            check(first.accepted && !first.is_duplicate_update && first.set_flying
+                  && first.send_complete_agent_movement && sm.phase() == Phase::Moving,
+                  "R14 setup: initial TeleportFinish with kFlagIsFlying");
+            if (disable_source)
+            {
+                const auto dis = sm.onRegionDisabled(regA.instance_id, regA.instance_id, 1.2);
+                check(dis.kind == DisableRegionActions::Kind::RetireDepartingSource,
+                      "R14 setup: source A disabled in Moving");
+            }
+            return sm;
+        };
+
+        auto make_arriving = [&]()
+        {
+            auto sm = make_moving(true);
+            const auto mov = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regA,
+                    .target_region      = regB,
+                    .sender_host        = regB.host
+                },
+                2.0, cfg);
+            check(mov.kind == MovementActions::Kind::CommitTeleportArrival && sm.phase() == Phase::Arriving,
+                  "R14 setup: commit arrival at B");
+            sm.noteDestinationFrameRendered();
+            return sm;
+        };
+
+        // 1. Duplicate TeleportFinish during Moving preserves flight and marks is_duplicate_update
+        {
+            auto sm = make_moving(false);
+            const auto dup = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regA,
+                    .target_region    = regB,
+                    .location_id      = 94,
+                    .teleport_flags   = kFlagIsFlying,
+                    .seed_capability  = "test-seed"
+                },
+                1.2, cfg);
+            check(dup.accepted && dup.is_duplicate_update && dup.set_flying
+                  && !dup.send_complete_agent_movement && !dup.enable_circuit,
+                  "R14.1: duplicate TeleportFinish during Moving preserves flight without repeating side effects");
+        }
+
+        // 2. Border crossing B -> C during Phase::Arriving carries terminal cleanup once
+        {
+            auto sm = make_arriving();
+            const auto cross = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .current_region     = regB,
+                    .target_region      = regC,
+                    .sender_host        = regC.host
+                },
+                2.1, cfg);
+            check(cross.kind == MovementActions::Kind::CommitLoginOrCrossing
+                  && sm.isIdle()
+                  && cross.terminal.has_value()
+                  && cross.terminal->unhide_voice
+                  && cross.terminal->unlock_rlv_cancel
+                  && cross.terminal->begin_far_clip_step_up,
+                  "R14.2: crossing B -> C during Arriving delivers terminal cleanup");
+
+            const auto later_tick = sm.tick(4.1, 0, false, cfg);
+            check(!later_tick.terminal.has_value(),
+                  "R14.2: subsequent tick does not duplicate terminal cleanup");
+        }
+
+        // 3. Source A disabled during Moving, B committed and live, then late TeleportFailed arrives
+        {
+            auto sm = make_arriving();
+            const auto fail = sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .current_region_live = true },
+                2.1);
+            check(!fail.accepted && (!fail.terminal.has_value() || !fail.terminal->force_disconnect)
+                  && sm.phase() == Phase::Arriving,
+                  "R14.3: stale TeleportFailed during Arriving on live destination neither disconnects nor aborts B");
+
+            // Conversely, if destination B itself died (!current_region_live), failure must still disconnect.
+            const auto dead_fail = sm.onTeleportFailed(
+                FailedEvent{ .agent_id_matches = true, .current_region_live = false },
+                2.2);
+            check(dead_fail.accepted && dead_fail.terminal.has_value() && dead_fail.terminal->force_disconnect,
+                  "R14.3b: TeleportFailed when destination B itself is dead disconnects cleanly");
+        }
+
+        // 4. Stale TeleportLocal for disabled A while Moving to B is rejected
+        {
+            auto sm = make_moving(true);
+            const auto stale_local = sm.onTeleportLocal(
+                LocalTeleportEvent{
+                    .agent_id_matches        = true,
+                    .same_parcel             = true,
+                    .current_region_instance = regA.instance_id
+                },
+                1.3, cfg);
+            check(!stale_local.accepted && sm.phase() == Phase::Moving,
+                  "R14.4: stale TeleportLocal during Moving is rejected and preserves remote target B");
+        }
+
+        // 5. Late duplicate TeleportFinish after returning to Idle is suppressed, while valid server moves work
+        {
+            auto sm = make_arriving();
+            const auto done = sm.tick(4.1, 0, false, cfg);
+            check(done.terminal.has_value() && sm.isIdle(), "R14.5: arrival finishes to Idle");
+
+            const auto dup = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regB,
+                    .target_region    = regB,
+                    .location_id      = 94,
+                    .teleport_flags   = kFlagIsFlying,
+                    .seed_capability  = "test-seed"
+                },
+                4.2, cfg);
+            check(!dup.accepted && sm.isIdle() && !dup.send_complete_agent_movement,
+                  "R14.5: late identical TeleportFinish after Idle is suppressed");
+
+            // Genuine server-initiated move preceded by TeleportStart on B still works immediately!
+            const auto srv_start = sm.onTeleportStart(0, true, 4.3, cfg);
+            check(srv_start.accepted && sm.phase() == Phase::Requesting,
+                  "R14.5b: TeleportStart on B enters Requesting");
+            const auto srv_fin = sm.onTeleportFinish(
+                FinishEvent{
+                    .agent_id_matches = true,
+                    .current_region   = regB,
+                    .target_region    = regB,
+                    .location_id      = 94,
+                    .teleport_flags   = kFlagIsFlying,
+                    .seed_capability  = "test-seed"
+                },
+                4.4, cfg);
+            check(srv_fin.accepted && sm.phase() == Phase::Moving && srv_fin.send_complete_agent_movement,
+                  "R14.5b: TeleportStart-initiated within-region TeleportFinish proceeds normally");
+        }
+
+        // 6. Early login parcel before login AgentMovementComplete delivers parcel consumers exactly once
+        {
+            StateMachine sm;
+            sm.armInitialLoginParcel(regA.instance_id, 1.0);
+            const auto p1 = sm.onParcelProperties(regA.instance_id, 1.1);
+            const auto login = sm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .is_initial_login   = true,
+                    .current_region     = regA,
+                    .target_region      = regA,
+                    .sender_host        = regA.host
+                },
+                1.2, cfg);
+            check(login.kind == MovementActions::Kind::CommitLoginOrCrossing, "R14.6: initial login commits");
+            const auto p2 = sm.onParcelProperties(regA.instance_id, 1.3);
+            const int total = static_cast<int>(p1.fire_parcel_consumers)
+                            + static_cast<int>(login.fire_parcel_arrival_now)
+                            + static_cast<int>(p2.fire_parcel_consumers);
+            check(total == 1, "R14.6: early login parcel + subsequent parcel delivers exactly once");
+
+            // Normal login order (arm -> login AMC -> parcel -> parcel) also delivers once
+            StateMachine sm_norm;
+            sm_norm.armInitialLoginParcel(regA.instance_id, 1.0);
+            const auto login_norm = sm_norm.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .is_initial_login   = true,
+                    .current_region     = regA,
+                    .target_region      = regA,
+                    .sender_host        = regA.host
+                },
+                1.2, cfg);
+            const auto pn1 = sm_norm.onParcelProperties(regA.instance_id, 1.3);
+            const auto pn2 = sm_norm.onParcelProperties(regA.instance_id, 1.4);
+            const int norm_total = static_cast<int>(login_norm.fire_parcel_arrival_now)
+                                 + static_cast<int>(pn1.fire_parcel_consumers)
+                                 + static_cast<int>(pn2.fire_parcel_consumers);
+            check(norm_total == 1, "R14.6b: normal login parcel order delivers once");
+
+            // Missing login parcel timeout still arms skipped outfit check once
+            StateMachine sm_timeout;
+            sm_timeout.armInitialLoginParcel(regA.instance_id, 1.0);
+            (void)sm_timeout.onAgentMovementComplete(
+                MovementCompleteEvent{
+                    .agent_id_matches   = true,
+                    .session_id_matches = true,
+                    .is_initial_login   = true,
+                    .current_region     = regA,
+                    .target_region      = regA,
+                    .sender_host        = regA.host
+                },
+                1.2, cfg);
+            const auto t_grace = sm_timeout.tick(1.2 + cfg.parcel_grace_sec + 0.1, 0, false, cfg);
+            check(t_grace.arm_skipped_outfit_check,
+                  "R14.6c: missing login parcel timeout arms outfit check once");
+        }
+    }
 } // namespace
 
 int main()
@@ -1119,6 +1350,7 @@ int main()
     test_replay_11_region_retirement_and_map_swap_pop();
     test_replay_12_codex_review_regressions();
     test_replay_13_flight_flag_vocache_and_disconnect_lifetime();
+    test_replay_14_codex_2dd6277_handoff_orderings();
 
     if (gFailures == 0)
     {
