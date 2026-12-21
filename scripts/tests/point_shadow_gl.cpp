@@ -19,6 +19,7 @@
 #define ENTRY_POINTS(X) \
     X(glGetStringi,PFNGLGETSTRINGIPROC) \
     X(glTextureStorage2D,PFNGLTEXTURESTORAGE2DPROC) \
+    X(glTextureSubImage2D,PFNGLTEXTURESUBIMAGE2DPROC) \
     X(glGetInternalformativ,PFNGLGETINTERNALFORMATIVPROC) \
     X(glActiveTexture,PFNGLACTIVETEXTUREPROC) \
     X(glAttachShader,PFNGLATTACHSHADERPROC) \
@@ -113,6 +114,7 @@ struct LLFrameTimer { static U32 getFrameCount() { return 1; } };
 #define LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE(name)
 #define LL_PROFILE_GPU_ZONE(name)
 #include "llproxyshape.h"
+#include "llproxyworn.h"
 
 namespace llproxy
 {
@@ -120,8 +122,9 @@ struct Geometry
 {
     Positions positions;
     Indices indices;
+    WornStream worn;
 
-    void clear() { positions.clear(); indices.clear(); }
+    void clear() { positions.clear(); indices.clear(); worn.begin(); }
     void begin() { clear(); }
     bool append(const Positions& tri)
     {
@@ -153,7 +156,7 @@ void require(bool ok,const char* msg)
     if (!ok) throw std::runtime_error(msg);
 }
 
-auto state()
+auto state(bool includeWorn=false)
 {
     std::vector<GLint64> out;
     auto read=[&](GLenum key,int n=1) {
@@ -188,8 +191,11 @@ auto state()
     out.insert(out.end(),mask,mask+4);
     GLint active=0;
     glGetIntegerv(GL_ACTIVE_TEXTURE,&active);
-    for (GLuint i:{11u,12u,23u})
+    for (GLuint i:{1u,2u,3u,4u,5u,6u,7u,8u,9u,10u,11u,12u,23u})
     {
+        // The packet fixture intentionally switches the projector cookie on
+        // unit 3. Check all eleven units around the isolated caster instead.
+        if (!includeWorn && i<11) continue;
         GLint a=0;
         glGetIntegeri_v(GL_SAMPLER_BINDING,i,&a);
         out.push_back(a);
@@ -244,6 +250,75 @@ void adversarial(Device& g)
     glBindBufferRange(GL_UNIFORM_BUFFER,0,buffers[0],align,128);
     glBindBuffer(GL_UNIFORM_BUFFER,buffers[1]);
     require(!glGetError(),"setup");
+}
+
+void wornMasks(Device& g)
+{
+    require(g.masked!=0,"worn lighting stage unavailable");
+    const auto prior=state(true);
+    const View v{{0,0,0},{1,0,0},{0,1,0},{0,0,-1},.05f,10.f,1,1};
+    const auto texels=WornStream::slots+1;
+    GLuint textures[texels]{};
+    glCreateTextures(GL_TEXTURE_2D,texels,textures);
+    for (auto texture:textures)
+    {
+        glTextureStorage2D(texture,1,GL_RGBA8,2,1);
+        glTextureParameteri(texture,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTextureParameteri(texture,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        const GLubyte clear[4]{};
+        glClearTexImage(texture,0,GL_RGBA,GL_UNSIGNED_BYTE,clear);
+    }
+    const auto write=[&](GLuint texture,GLubyte a,GLubyte b) {
+        const GLubyte data[8]={0,0,0,a,0,0,0,b};
+        glTextureSubImage2D(texture,0,0,0,2,1,GL_RGBA,GL_UNSIGNED_BYTE,data);
+    };
+    const auto run=[&](unsigned faces,float cutoff,int left,int right) {
+        Positions xyz;
+        Indices ids;
+        WornStream stream;
+        for (unsigned i=0;i<=faces;i++)
+        {
+            const float z=i==faces ? -3.f : -2.f;
+            const auto first=Index(xyz.size());
+            xyz.insert(xyz.end(),{{-2,-2,z},{2,-2,z},{0,2,z}});
+            if (i<faces)
+                stream.append(first,3,ids.size(),WornSurface{textures[i],cutoff},
+                              [](size_t j){ return UV{float(j==0 ? 0 : j==1 ? 1 : .5),.5f}; });
+            ids.insert(ids.end(),{first,first+1,first+2});
+        }
+        const GLsizei counts[]={GLsizei(faces*3),3};
+        const void* offsets[]={nullptr,reinterpret_cast<void*>(faces*3*sizeof(Index))};
+        g.upload(xyz,ids,&stream);
+        {
+            ScopedState guard(&stream);
+            for (int layer=0;layer<2;layer++)
+                g.draw(v,layer,{0,0,pitch,pitch},2,counts,offsets,&guard.bindings);
+        }
+        require(state(true)==prior,"wearer changed GL state");
+        for (int layer=0;layer<2;layer++)
+        for (int x:{208,336})
+        {
+            U32 word=0;
+            glGetTextureSubImage(g.output,0,x,272,layer,1,1,1,GL_RED_INTEGER,GL_UNSIGNED_INT,sizeof(word),&word);
+            require((word>>24)==8 && std::abs(int(word&4095)-(x==208 ? left : right))<=1,
+                    "incorrect shadow through worn mask");
+        }
+    };
+    // Opaque garment behind the mask stays present inside a hole.
+    write(textures[0],0,255);
+    run(1,.5f,1229,819);
+    write(textures[0],13,12);
+    run(1,.05f,819,1229);
+    write(textures[0],0,0);
+    run(1,.05f,1229,1229);
+    write(textures[texels-1],255,0);
+    run(texels,.5f,819,1229);
+    write(textures[texels-1],0,0);
+    write(textures[texels-2],0,255);
+    run(texels,.5f,1229,819);
+    glDeleteTextures(texels,textures);
+    require(!glGetError() && state(true)==prior,"worn texture lifetime");
+    std::cout<<"Worn mask, blend, replacement, binding rollover and opaque fallback passed\n";
 }
 
 void compare(Device& g, bool crossing, bool high)
@@ -448,6 +523,7 @@ try
     adversarial(pass.gpu);
     const auto prior=state();
     require(pass.gpu.check() && prior==state(),"startup under previous state");
+    wornMasks(pass.gpu);
     for (bool crossing:{false,true}) for (bool high:{false,true}) compare(pass.gpu,crossing,high);
     testProjectorLens(pass.gpu);
     pass.bind();

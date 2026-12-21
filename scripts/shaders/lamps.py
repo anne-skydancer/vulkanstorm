@@ -115,6 +115,10 @@ def outputs(stages):
     from shaders import lamp_packets, lamp_transmission
     scalar = {VIEW / 'llproxyslang.inl': caster(stages),
               COMMON / 'proxyLampF.glsl': receiver(stages), **points()}
+    worn = LICENSE + NOTICE + '#pragma once\nnamespace llproxy::source {\n'
+    for entry in ('wornCast', 'wornDepth'):
+        worn += f'inline constexpr char {entry}[]=R"PROXY({stages[entry]})PROXY";\n'
+    scalar[VIEW / 'llwornslang.inl'] = worn + '}\n'
     tint, writers = lamp_transmission.stages_for_packets(scalar, stages)
     return lamp_packets.outputs(scalar, stages, tint) | writers | {COMMON / 'lampContactF.glsl': contact(stages)}
 

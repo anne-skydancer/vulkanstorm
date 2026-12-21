@@ -2,6 +2,7 @@
 #pragma once
 #include "llmeshoptimizer.h"
 #include "llproxyshape.h"
+#include "llproxyworn.h"
 
 #include <map>
 #include <tuple>
@@ -20,6 +21,7 @@ public:
         Point position{};
         std::array<U32,4> joints{};
         std::array<float,4> weights{1.f,0.f,0.f,0.f};
+        UV uv{std::numeric_limits<float>::quiet_NaN(),0.f};
     };
 private:
     // Copies of an immutable asset share only local data. Zero slots
@@ -133,7 +135,8 @@ public:
 
     template<class Read,class Transform>
     bool append(const LLVolume& mesh,S32 face,const LLVolumeFace& f,bool stable,U32 slots,
-                Positions& positions,Indices& indices,Read read,Transform transform)
+                Positions& positions,Indices& indices,Read read,Transform transform,
+                WornStream* worn=nullptr,const WornSurface& surface={})
     {
         const auto& id=mesh.getParams().getSculptID();
         const float detail=mesh.getDetail();
@@ -203,6 +206,8 @@ public:
         // Refresh selected vertices on the source LOD. Local, editable
         // meshes always follow live geometry and never retain bind data.
         if (!pinned) part.valid=false;
+        std::vector<UV> editable;
+        if (!stable && worn && surface.texture) editable.reserve(part.chosen.size());
         for (size_t j=0;j<part.chosen.size();++j)
         {
             Bind local;
@@ -217,8 +222,12 @@ public:
                 return false;
             }
             positions.push_back(out);
+            if (!stable && worn && surface.texture) editable.push_back(v.uv);
         }
         part.valid=stable;
+        if (worn && surface.texture)
+            worn->append(first,part.chosen.size(),indices.size(),surface,
+                [&](size_t j) { return stable ? part.bind[j].uv : editable[j]; });
         for (U16 i:part.indices) indices.push_back(first+i);
         emitted+=count;
         return true;

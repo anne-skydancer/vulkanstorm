@@ -7,6 +7,7 @@
 #include "llproxyapi.h"
 #include "llproxygeometry.h"
 #include "llproxyslang.inl"
+#include "llwornslang.inl"
 
 namespace llproxy
 {
@@ -122,13 +123,76 @@ struct GLState
     }
 };
 
+// Save a unit only on first use, then reuse the same bindings across the
+// whole packet. Restore just GL_TEXTURE_2D, including when its old name was
+// zero. glBindTextureUnit(unit,0) would also unbind unrelated targets.
+struct WornBindings
+{
+    const WornStream* stream;
+    GLint before[WornStream::slots]{},samplers[WornStream::slots]{};
+    unsigned touched=0;
+    const WornStream::Batch* current=nullptr;
+    explicit WornBindings(const WornStream* value) : stream(value) {}
+    void bind(const WornStream::Batch& next)
+    {
+        if (current==&next) return;
+        for (unsigned j=0;j<next.used;++j)
+        {
+            if (j>=touched)
+            {
+                glActiveTexture(GL_TEXTURE1+j);
+                glGetIntegerv(GL_TEXTURE_BINDING_2D,&before[j]);
+                glGetIntegeri_v(GL_SAMPLER_BINDING,j+1,&samplers[j]);
+                glBindSampler(j+1,0);
+                ++touched;
+            }
+            glBindTextureUnit(j+1,next.textures[j]);
+        }
+        current=&next;
+    }
+    ~WornBindings()
+    {
+        for (unsigned j=0;j<touched;++j)
+        {
+            glActiveTexture(GL_TEXTURE1+j);
+            glBindTexture(GL_TEXTURE_2D,before[j]);
+            glBindSampler(j+1,samplers[j]);
+        }
+        // The enclosing GLState restores the active unit last.
+    }
+
+    // Only the fitted wearer has source UV topology. Its range is always
+    // first, with byte offset zero. Additional groups split this one range
+    // at face boundaries. No light face or opaque index is drawn twice.
+    void draw(GLsizei n,const GLsizei* counts,const void* const* offsets)
+    {
+        const auto& groups=stream->batches;
+        if (groups.size()==1)
+        {
+            bind(groups.front());
+            glMultiDrawElements(GL_TRIANGLES,counts,GL_UNSIGNED_INT,offsets,n);
+            return;
+        }
+        for (size_t j=0;j<groups.size();++j)
+        {
+            const auto first=groups[j].first;
+            const auto end=j+1<groups.size() ? groups[j+1].first : size_t(counts[0]);
+            bind(groups[j]);
+            glDrawElements(GL_TRIANGLES,GLsizei(end-first),GL_UNSIGNED_INT,
+                           reinterpret_cast<const void*>(first*sizeof(Index)));
+        }
+        if (n>1) glMultiDrawElements(GL_TRIANGLES,counts+1,GL_UNSIGNED_INT,offsets+1,n-1);
+    }
+};
+
 struct ScopedState
 {
     GLState shared;
+    WornBindings bindings;
     GLint func,box[4];
     GLboolean write,polygon;
     GLdouble depth[2];
-    ScopedState()
+    explicit ScopedState(const WornStream* worn=nullptr) : bindings(worn)
     {
         glGetIntegerv(GL_DEPTH_FUNC,&func);
         glGetBooleanv(GL_DEPTH_WRITEMASK,&write);
@@ -156,7 +220,7 @@ struct ScopedState
 
 struct Device
 {
-    GLuint caster=0,resolve=0,depth=0,output=0,ms=0,faces[6]{},vao[2]{},buffers[3]{};
+    GLuint caster=0,masked=0,resolve=0,depth=0,output=0,ms=0,faces[6]{},vao[3]{},buffers[4]{};
     static GLuint link(const char* vertex,const char* fragment)
     {
         // All caster vertices share this adapter. Never clip the resolve.
@@ -218,6 +282,8 @@ struct Device
         caster=link(source::cast,source::depth);
         resolve=link(source::screen,source::resolve);
         if (!caster || !resolve) return false;
+        // This optional path must never disable the solid lamp pass.
+        masked=link(source::wornCast,source::wornDepth);
         glCreateTextures(GL_TEXTURE_2D_MULTISAMPLE_ARRAY,1,&depth);
         glTextureStorage3DMultisample(depth,8,GL_DEPTH_COMPONENT32F,pitch,pitch,1,GL_TRUE);
         glCreateFramebuffers(1,&ms);
@@ -237,22 +303,36 @@ struct Device
             glNamedFramebufferTextureLayer(faces[i],GL_COLOR_ATTACHMENT0,output,0,i);
             if (glCheckNamedFramebufferStatus(faces[i],GL_DRAW_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE) return false;
         }
-        glCreateBuffers(3,buffers);
-        glCreateVertexArrays(2,vao);
-        glVertexArrayVertexBuffer(vao[0],0,buffers[0],0,sizeof(Point));
-        glVertexArrayElementBuffer(vao[0],buffers[1]);
-        glEnableVertexArrayAttrib(vao[0],0);
-        glVertexArrayAttribFormat(vao[0],0,3,GL_FLOAT,GL_FALSE,0);
-        glVertexArrayAttribBinding(vao[0],0,0);
+        glCreateBuffers(4,buffers);
+        glCreateVertexArrays(3,vao);
+        for (const auto array:{vao[0],vao[2]})
+        {
+            glVertexArrayVertexBuffer(array,0,buffers[0],0,sizeof(Point));
+            glVertexArrayElementBuffer(array,buffers[1]);
+            glEnableVertexArrayAttrib(array,0);
+            glVertexArrayAttribFormat(array,0,3,GL_FLOAT,GL_FALSE,0);
+            glVertexArrayAttribBinding(array,0,0);
+        }
+        glVertexArrayVertexBuffer(vao[2],1,buffers[3],0,sizeof(WornStream::Vertex));
+        glEnableVertexArrayAttrib(vao[2],1);
+        glVertexArrayAttribFormat(vao[2],1,4,GL_FLOAT,GL_FALSE,0);
+        glVertexArrayAttribBinding(vao[2],1,1);
         return true;
     }
-    void upload(const Positions& positions,const Indices& indices) const
+    void upload(const Positions& positions,const Indices& indices,WornStream* worn=nullptr) const
     {
         glNamedBufferData(buffers[0],positions.size()*sizeof(Point),positions.data(),GL_STREAM_DRAW);
         glNamedBufferData(buffers[1],indices.size()*sizeof(Index),indices.data(),GL_STREAM_DRAW);
+        if (masked && worn && !worn->batches.empty())
+        {
+            worn->vertices.resize(positions.size());
+            glNamedBufferData(buffers[3],positions.size()*sizeof(WornStream::Vertex),
+                              worn->vertices.data(),GL_STREAM_DRAW);
+        }
     }
 
-    U32 draw(const View& v,int layer,const Rect& rect,GLsizei n,const GLsizei* counts,const void* const* offsets) const
+    U32 draw(const View& v,int layer,const Rect& rect,GLsizei n,const GLsizei* counts,
+             const void* const* offsets,WornBindings* worn=nullptr) const
     {
         const auto area=rect.padded(6);
         const int w=area[2]-area[0],h=area[3]-area[1];
@@ -273,9 +353,18 @@ struct Device
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,ms);
         const float one=1.f;
         glClearBufferfv(GL_DEPTH,0,&one);
-        glUseProgram(caster);
-        glBindVertexArray(vao[0]);
-        glMultiDrawElements(GL_TRIANGLES,counts,GL_UNSIGNED_INT,offsets,n);
+        if (masked && n && !offsets[0] && worn && worn->stream && !worn->stream->batches.empty())
+        {
+            glUseProgram(masked);
+            glBindVertexArray(vao[2]);
+            worn->draw(n,counts,offsets);
+        }
+        else
+        {
+            glUseProgram(caster);
+            glBindVertexArray(vao[0]);
+            glMultiDrawElements(GL_TRIANGLES,counts,GL_UNSIGNED_INT,offsets,n);
+        }
         glDisable(GL_DEPTH_TEST);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,faces[layer]);
         if (plane[2]<0.f) glDisable(GL_CLIP_DISTANCE0);
@@ -306,13 +395,14 @@ struct Device
     void release()
     {
         if (caster) glDeleteProgram(caster);
+        if (masked) glDeleteProgram(masked);
         if (resolve) glDeleteProgram(resolve);
         glDeleteTextures(1,&depth);
         glDeleteTextures(1,&output);
         glDeleteFramebuffers(1,&ms);
         glDeleteFramebuffers(6,faces);
-        glDeleteBuffers(3,buffers);
-        glDeleteVertexArrays(2,vao);
+        glDeleteBuffers(4,buffers);
+        glDeleteVertexArrays(3,vao);
         *this={};
     }
 };
@@ -397,7 +487,7 @@ struct Pass
         }
         if (!ranges.empty())
         {
-            gpu.upload(model.positions,model.indices);
+            gpu.upload(model.positions,model.indices,&model.worn);
         }
         frame=now;
         available=true;
@@ -443,7 +533,7 @@ struct Pass
         }
         if (used + demand > lllamp::layers) return false;
         if (!demand) return true;
-        if (!state) state.emplace();
+        if (!state) state.emplace(&model.worn);
         unsigned route = 0;
         for (unsigned i=0; i<lllamp::layers; ++i)
         {
@@ -453,7 +543,7 @@ struct Pass
             for (unsigned j=0; j<4; ++j) data.bounds[4*i+j] = float(bounds[j]);
             route |= used << (3*i);
             gpu.draw(lamp.views[i],int(used++),rect[i],GLsizei(n),
-                     counts.data()+first[i],offsets.data()+first[i]);
+                     counts.data()+first[i],offsets.data()+first[i],&state->bindings);
         }
         data.route = float(route);
         data.farZ = lamp.views[0].farZ;
@@ -502,11 +592,11 @@ struct Pass
             if (counts.empty()) continue;
             if (!state)
             {
-                state.emplace();
+                state.emplace(&model.worn);
             }
             const auto inner=rect.padded(3);
             std::copy(inner.begin(),inner.end(),bounds.begin()+4*i);
-            gpu.draw(view,i,rect,GLsizei(counts.size()),counts.data(),offsets.data());
+            gpu.draw(view,i,rect,GLsizei(counts.size()),counts.data(),offsets.data(),&state->bindings);
         }
         if (!state) return;
         state.reset();

@@ -14,6 +14,9 @@
 #include "llproxyvisibility.h"
 #include "llproxyclassic.h"
 #include "llproxyfit.h"
+#include "llviewertexture.h"
+#include "llimagegl.h"
+#include "lldrawpool.h"
 
 #include <bitset>
 #include <map>
@@ -45,6 +48,43 @@ class Geometry
     std::array<LLMatrix4a,LL_MAX_JOINTS_PER_MESH_OBJECT> transforms;
     std::bitset<LL_MAX_JOINTS_PER_MESH_OBJECT> ready;
     pose::Matrix rigid{};
+
+    // Unknown images, default material overrides and UV-less pieces keep
+    // their previous solid coverage. Never sample a stale glTF binding.
+    bool wornSurface(const LLFace& face,const LLTextureEntry& te,WornSurface& surface) const
+    {
+        if (!te.isGLTFRenderMaterialReady()) return true;
+        const auto* pbr=te.getGLTFRenderMaterial();
+        const auto pool=face.getPoolType();
+        const auto rule=wornRule(te,pool==LLDrawPool::POOL_ALPHA,
+            pool==LLDrawPool::POOL_ALPHA_MASK || pool==LLDrawPool::POOL_FULLBRIGHT_ALPHA_MASK);
+        if (rule==0.f) return true;
+        if (rule>1.f) return false;
+        const auto* texture=face.getTexture(pbr ? LLRender::BASECOLOR_MAP : LLRender::DIFFUSE_MAP);
+        if (!texture || texture->isMissingAsset() || !texture->hasGLTexture()) return true;
+        if (pbr && (pbr->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR].isNull() ||
+                    texture->getID()!=pbr->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR])) return true;
+        const auto* image=texture->getGLTexture();
+        if (!image || image->getTarget()!=LLTexUnit::TT_TEXTURE) return true;
+        if (image->isFullyTransparent()) return false;
+        if (!own || te.getTexGen()!=LLTextureEntry::TEX_GEN_DEFAULT || image->getComponents()!=4) return true;
+        surface.texture=texture->getTexName();
+        surface.cutoff=rule;
+        if (face.mTextureMatrix)
+        {
+            const auto& m=face.mTextureMatrix->mMatrix;
+            surface.xx=m[0][0]; surface.xy=m[1][0]; surface.x0=m[3][0];
+            surface.yx=m[0][1]; surface.yy=m[1][1]; surface.y0=m[3][1];
+        }
+        else if (!pbr)
+            surface.legacy(te.getScaleS(),te.getScaleT(),te.getRotation(),te.getOffsetS(),te.getOffsetT());
+        if (pbr)
+        {
+            const auto& t=pbr->mTextureTransform[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR];
+            surface.khr(t.mScale[0],t.mScale[1],t.mRotation,t.mOffset[0],t.mOffset[1]);
+        }
+        return true;
+    }
 
     const Selection* select(const LLVolume& mesh,S32 face,const LLVolumeFace& f)
     {
@@ -137,6 +177,8 @@ class Geometry
             const auto* te=v->getTE(U8(i));
             if (!face || !te || face->getTEOffset()!=i) continue;
             if (!faceVisible(*te)) continue;
+            WornSurface surface;
+            if (!wornSurface(*face,*te,surface)) continue;
             const auto& f=mesh->getVolumeFace(i);
             if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
@@ -156,6 +198,10 @@ class Geometry
                 const auto read=[&](U16 j,Fitted::Bind& dst) {
                     if (omitted || j>=f.mNumVertices) return false;
                     std::copy_n(f.mPositions[j].getF32ptr(),3,dst.position.begin());
+                    // Raw coordinates always follow the chosen LOD, even
+                    // when the outfit is opaque at first publication.
+                    if (f.mTexCoords) dst.uv={f.mTexCoords[j].mV[0],f.mTexCoords[j].mV[1]};
+                    else dst.uv={std::numeric_limits<float>::quiet_NaN(),0.f};
                     if (binding)
                     {
                         pose::Vertex input;
@@ -167,9 +213,11 @@ class Geometry
                     return true;
                 };
                 fitted.append(*mesh,i,f,stable,binding ? U32(joints) : 0u,
-                              positions,indices,read,matrix);
+                              positions,indices,read,matrix,&worn,surface);
                 continue;
             }
+            // Crowd shells join unrelated extremal points. Interpolating
+            // their UV seams would cut holes through opaque clothing.
             const auto skinPoint=[&](U16 j,Point& out) {
                 if (j>=f.mNumVertices) return false;
                 pose::Vertex input;
@@ -219,11 +267,13 @@ class Geometry
 public:
     Positions positions;
     Indices indices;
+    WornStream worn;
     void begin()
     {
         ++frame;
         builds=0;
         fitted.begin();
+        worn.begin();
         work=0;
         positions.clear();
         indices.clear();
@@ -238,6 +288,7 @@ public:
         begin();
         Positions{}.swap(positions);
         Indices{}.swap(indices);
+        worn={};
     }
     bool append(LLVOAvatar& avatar)
     {
