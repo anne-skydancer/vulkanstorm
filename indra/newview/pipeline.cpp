@@ -32,6 +32,7 @@
 #include "llshadowcascadefit.h" // <Vulkanstorm/> stable sun cascades
 #include "llocclusionqueue.h" // <Vulkanstorm/> markOccluder rule
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
+#include "llproxyapi.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's change hooks
 
 // library includes
@@ -65,6 +66,7 @@
 #include "lldrawpoolalpha.h"
 #include "lldrawpoolavatar.h"
 #include "lldrawpoolbump.h"
+#include "llgeometrydevice.h"
 #include "lldrawpooltree.h"
 #include "lldrawpoolwater.h"
 #include "llface.h"
@@ -10656,6 +10658,7 @@ void LLPipeline::renderDeferredLighting()
             std::list<LLVector4>        fullscreen_lights;
             LLDrawable::drawable_list_t spot_lights;
             LLDrawable::drawable_list_t fullscreen_spot_lights;
+            LLDrawable::drawable_list_t fullscreen_shadow_points;
             LLSettingsSky::ptr_t        psky        = LLEnvironment::instance().getCurrentSky();
 
             if (!gCubeSnapshot)
@@ -10754,6 +10757,7 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
+                        mProjectorShadows.setupPoint(gDeferredLightProgram,drawablep);
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER, 1, c);
                         gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE, s);
                         gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
@@ -10773,6 +10777,12 @@ void LLPipeline::renderDeferredLighting()
                             continue;
                         }
 
+                        // This lamp needs a private lookup. Never also put it in the unshadowed batch.
+                        if (mProjectorShadows.hasPointShadow(drawablep))
+                        {
+                            fullscreen_shadow_points.push_back(drawablep);
+                            continue;
+                        }
                         glm::vec3 tc(center);
                         tc = mul_mat4_vec3(mat, tc);
 
@@ -10784,6 +10794,27 @@ void LLPipeline::renderDeferredLighting()
                 // Bookmark comment to allow searching for mSpecialRenderMode == 3 (avatar edit mode),
                 // prev site of appended deferred character light, removed by SL-13522 09/20
 
+                if (!fullscreen_shadow_points.empty())
+                {
+                    LLGLDepthTest fullscreen_depth(GL_FALSE);
+                    mScreenTriangleVB->setBuffer();
+                    for (LLDrawable* lamp : fullscreen_shadow_points)
+                    {
+                        LLVOVolume* volume=lamp->getVOVolume();
+                        const LLVector3 pos=lamp->getPositionAgent();
+                        const LLColor3 color=volume->getLightLinearColor()*light_scale;
+                        mProjectorShadows.setupPoint(gDeferredLightProgram,lamp);
+                        // Negative size selects the fullscreen vertex path. Shading uses the same radius.
+                        gDeferredLightProgram.uniform3fv(LLShaderMgr::LIGHT_CENTER,1,pos.mV);
+                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_SIZE,-volume->getLightRadius()*1.5f);
+                        gDeferredLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR,1,color.mV);
+                        gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF,volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
+                        gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE,psky->canAutoAdjust() ? 1 : 0);
+                        gGL.syncMatrices();
+                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES,0,3);
+                    }
+                }
+                llproxy::restore();
                 unbindDeferredShader(gDeferredLightProgram);
             }
 
@@ -10827,6 +10858,7 @@ void LLPipeline::renderDeferredLighting()
                     mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
                 }
                 gDeferredSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
+                llproxy::restore();
                 unbindDeferredShader(gDeferredSpotLightProgram);
             }
 
@@ -10903,6 +10935,7 @@ void LLPipeline::renderDeferredLighting()
                 }
 
                 gDeferredMultiSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
+                llproxy::restore();
                 unbindDeferredShader(gDeferredMultiSpotLightProgram);
             }
         }
@@ -11588,9 +11621,25 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         LL_PROFILE_GPU_ZONE("shadow simple");
         gGL.getTexUnit(0)->disable();
 
-        for (U32 type : types)
+        const U32 cascade = U32(LLViewerCamera::sCurCameraID) - U32(LLViewerCamera::CAMERA_SUN_SHADOW0);
+        if (!rigged && depth_clamp && sLocalShadowPass == LOCAL_SHADOW_NONE &&
+            RenderShadowMethod == LLShadowMethod::STOCHASTIC && !gCubeSnapshot && !gSnapshot &&
+            mRT == &mMainRT && cascade < 4 && llgeometry::canSubmitSun(mRT->shadow[cascade]))
         {
-            renderObjects(type, false, false, rigged);
+            // Same matrix scope as renderObjects, shared across the solid
+            // cascade. The device consumes each live range in place once.
+            gGL.loadMatrix(gGLModelView);
+            gGLLastMatrix = nullptr;
+            mSimplePool->pushSunBatches(types, U32(std::size(types)));
+            gGL.loadMatrix(gGLModelView);
+            gGLLastMatrix = nullptr;
+        }
+        else
+        {
+            for (U32 type : types)
+            {
+                renderObjects(type, false, false, rigged);
+            }
         }
 
         renderGLTFObjects(LLRenderPass::PASS_GLTF_PBR, false, rigged);

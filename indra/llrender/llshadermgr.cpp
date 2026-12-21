@@ -288,7 +288,15 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
         {
             // the projector shadow pool reads the depth buffer too (shadowReceiverGeometry)
             const char* common = (shader->mDefines.count("STOCHASTIC_SHADOW_SUN") || shader->mDefines.count("PROJECTOR_SHADOW_POOL")) ? STOCHASTIC_SHADOW_COMMON_DEPTH_KEY : STOCHASTIC_SHADOW_COMMON_KEY;
-            if (!shader->attachFragmentObject(common) || !shader->attachFragmentObject(STOCHASTIC_SHADOW_UTIL))
+            // Only the three direct lamp programs can use the private receiver.
+            if (!shader->attachFragmentObject(common))
+            {
+                return false;
+            }
+            const bool attached = shader->mDefines.count("PROXY_LAMP")
+                ? shader->attachFragmentObject(PROXY_LAMP_UTIL)
+                : shader->attachFragmentObject(STOCHASTIC_SHADOW_UTIL);
+            if (!attached)
             {
                 return false;
             }

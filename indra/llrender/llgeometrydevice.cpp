@@ -23,6 +23,7 @@ void shutdown() noexcept {}
 bool available() noexcept { return false; }
 bool active() noexcept { return false; }
 bool inGBuffer() noexcept { return false; }
+bool canSubmitSun(const LLRenderTarget&) noexcept { return false; }
 Display::Display(bool) noexcept {}
 Display::~Display() = default;
 GBuffer::GBuffer(LLRenderTarget&) noexcept {}
@@ -244,6 +245,17 @@ GBuffer::~GBuffer()
 bool inGBuffer() noexcept
 {
     return active() && owner->bound();
+}
+
+bool canSubmitSun(const LLRenderTarget& cascade) noexcept
+{
+    // The viewer owns the directional target and has already bound it.
+    // Never submit into a nested view, another cascade or an upload context.
+    return active() && !owner->target && owner->current() &&
+        LLRenderTarget::getCurrentBoundTarget() == &cascade &&
+        LLRenderTarget::sCurFBO && cascade.getDepth() &&
+        LLRenderTarget::sCurResX == cascade.getWidth() &&
+        LLRenderTarget::sCurResY == cascade.getHeight();
 }
 
 bool submit(const Draw& draw, Word mask) noexcept

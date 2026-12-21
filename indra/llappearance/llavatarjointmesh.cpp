@@ -30,6 +30,7 @@
 #include "linden_common.h"
 #include "llfasttimer.h"
 #include "llrender.h"
+#include "llimagegl.h"
 
 #include "llavatarjointmesh.h"
 #include "llavatarappearance.h"
@@ -255,6 +256,28 @@ void LLAvatarJointMesh::setTexture( LLGLTexture *texture )
 bool LLAvatarJointMesh::hasGLTexture() const
 {
     return mTexture.notNull() && mTexture->hasGLTexture();
+}
+
+const LLImageGL* LLAvatarJointMesh::activeTextureImage() const
+{
+    // Preview and composite bindings take precedence in drawShape().
+    if (mTestImageName || mLayerSet || !hasGLTexture())
+    {
+        return nullptr;
+    }
+    return mTexture->getGLTexture();
+}
+
+bool LLAvatarJointMesh::hasKnownAlphaCoverage() const
+{
+    const LLImageGL* image = activeTextureImage();
+    return image && image->hasKnownAlphaCoverage();
+}
+
+bool LLAvatarJointMesh::hasFullyTransparentTexture() const
+{
+    const LLImageGL* image = activeTextureImage();
+    return image && image->isFullyTransparent();
 }
 
 //--------------------------------------------------------------------

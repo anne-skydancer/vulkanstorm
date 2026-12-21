@@ -30,8 +30,10 @@
 #include <boost/lexical_cast.hpp>
 
 #include "llfeaturemanager.h"
+#include "llproxyapi.h"
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
+#include "llslangscreen.inl"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
@@ -423,6 +425,48 @@ static bool use_projector_shadow_pool()
 {
     return use_stochastic_shadows() && gSavedSettings.getS32("RenderShadowDetail") > 1;
 }
+
+namespace
+{
+    bool sLampShadersReady = false;
+
+    bool canLoadLampShaders()
+    {
+#if LL_WINDOWS
+        if (use_projector_shadow_pool() && gGLManager.mGLVersion >= 4.59f)
+        {
+            GLint units = 0, samples = 0;
+            glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+            glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &samples);
+            return units >= 24 && samples >= 8;
+        }
+#endif
+        return false;
+    }
+
+    bool validateLamp(const LLGLSLShader& lamp)
+    {
+        const GLuint program = lamp.mProgramObject;
+        if (!program || lamp.mActiveTextureChannels > 23) return false;
+        for (const char* name : {"proxyBounds[0]", "proxyBounds[5]", "proj_shadow_cells[0]",
+                                 "proj_shadow_matrix", "proj_shadow_atlas"})
+        {
+            if (glGetUniformLocation(program, name) < 0) return false;
+        }
+        const GLint map = glGetUniformLocation(program, "proxyMap_0");
+        const GLint range = glGetUniformLocation(program, "proxyFar");
+        const GLint index = glGetUniformLocation(program, "proj_shadow_idx");
+        if (map < 0 || range < 0 || index < 0) return false;
+        GLint unit = -1;
+        glGetUniformiv(program, map, &unit);
+        if (unit != 23) return false;
+        glProgramUniform1f(program, range, 0.f);
+        glProgramUniform1i(program, index, -1);
+        return true;
+    }
+}
+
+bool llproxy::shadersReady() { return sLampShadersReady; }
 // </Vulkanstorm>
 
 static void add_common_permutations(LLGLSLShader* shader)
@@ -980,6 +1024,7 @@ void LLViewerShaderMgr::setShaders()
 
 void LLViewerShaderMgr::unloadShaders()
 {
+    sLampShadersReady = false;
     while (!LLGLSLShader::sInstances.empty())
     {
         LLGLSLShader* shader = *(LLGLSLShader::sInstances.begin());
@@ -1203,6 +1248,7 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     // which takes the shading normal as the receiver plane and needs no getPosition). A session holds
     // one method's programs only, since a method change reloads every shader. Not built otherwise.
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_UTIL);
+    mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_KEY);
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_DEPTH_KEY);
     if (use_stochastic_shadows())
@@ -1233,6 +1279,11 @@ std::string LLViewerShaderMgr::loadBasicShaders()
         {
             LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << LL_ENDL;
             return STOCHASTIC_SHADOW_UTIL;
+        }
+        if (canLoadLampShaders() && !loadShaderFile(PROXY_LAMP_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1))
+        {
+            mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
+            LL_WARNS("Shader") << "Private lamp receiver unavailable, retaining standard lighting" << LL_ENDL;
         }
     }
     // </Vulkanstorm>
@@ -1414,6 +1465,7 @@ bool LLViewerShaderMgr::loadShadersEffects()
 bool LLViewerShaderMgr::loadShadersDeferred()
 {
     LL_PROFILE_ZONE_SCOPED;
+    sLampShadersReady = false;
     bool use_sun_shadow = mShaderLevel[SHADER_DEFERRED] > 1 &&
         gSavedSettings.getS32("RenderShadowDetail") > 0;
 
@@ -1985,27 +2037,6 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         llassert(success);
     }
 
-    if (success)
-    {
-        gDeferredLightProgram.mName = "Deferred Light Shader";
-        gDeferredLightProgram.mFeatures.isDeferred = true;
-        gDeferredLightProgram.mFeatures.hasFullGBuffer = true;
-        gDeferredLightProgram.mFeatures.hasShadows = true;
-        gDeferredLightProgram.mFeatures.hasSrgb = true;
-
-        gDeferredLightProgram.mShaderFiles.clear();
-        gDeferredLightProgram.mShaderFiles.push_back(make_pair("deferred/pointLightV.glsl", GL_VERTEX_SHADER));
-        gDeferredLightProgram.mShaderFiles.push_back(make_pair("deferred/pointLightF.glsl", GL_FRAGMENT_SHADER));
-        gDeferredLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-
-        gDeferredLightProgram.clearPermutations();
-
-        add_common_permutations(&gDeferredLightProgram);
-
-        success = gDeferredLightProgram.createShader();
-        llassert(success);
-    }
-
     for (U32 i = 0; i < LL_DEFERRED_MULTI_LIGHT_COUNT; i++)
     {
         if (success)
@@ -2030,52 +2061,65 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         }
     }
 
+    LLGLSLShader lamp_objects;
     if (success)
     {
-        gDeferredSpotLightProgram.mName = "Deferred SpotLight Shader";
-        gDeferredSpotLightProgram.mShaderFiles.clear();
-        gDeferredSpotLightProgram.mFeatures.hasSrgb = true;
-        gDeferredSpotLightProgram.mFeatures.isDeferred = true;
-        gDeferredSpotLightProgram.mFeatures.hasFullGBuffer = true;
-        gDeferredSpotLightProgram.mFeatures.hasShadows = true;
+        // The fixed and posed layers use the same projection. Keep point boxes,
+        // fullscreen points and both spot programs on a single receiver ABI.
+        const auto loadDirect = [&](bool proxy) {
+            const auto create = [&](LLGLSLShader& lamp, const char* name, bool spot, bool fullscreen) {
+                lamp.mName = name;
+                lamp.mFeatures.hasSrgb = true;
+                lamp.mFeatures.isDeferred = true;
+                lamp.mFeatures.hasFullGBuffer = true;
+                lamp.mFeatures.hasShadows = true;
+                lamp.clearPermutations();
+                lamp.mShaderFiles.clear();
+                const char* vertex = fullscreen ? "deferred/multiPointLightV.glsl" :
+                    (proxy && !spot ? "deferred/proxyPointV.glsl" : "deferred/pointLightV.glsl");
+                const char* fragment = spot ? "deferred/spotLightF.glsl" :
+                    (proxy ? "deferred/proxyPointF.glsl" : "deferred/pointLightF.glsl");
+                lamp.mShaderFiles.emplace_back(vertex, GL_VERTEX_SHADER);
+                lamp.mShaderFiles.emplace_back(fragment, GL_FRAGMENT_SHADER);
+                lamp.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
+                add_common_permutations(&lamp);
+                if (fullscreen) lamp.addPermutation("MULTI_SPOTLIGHT", "1");
+                if (proxy || (spot && use_projector_shadow_pool())) lamp.addPermutation("PROJECTOR_SHADOW_POOL", "1");
+                if (proxy)
+                {
+                    lamp.addPermutation("PROXY_LAMP", "1");
+                    if (!lamp_objects.mProgramObject)
+                    {
+                        // Failed links call unloadInternal(), which marks attached
+                        // shaders for deletion. A warm cache may hold no other
+                        // references. Keep the shared objects through retry and
+                        // subsequent loads, including the sun's depth helpers.
+                        lamp_objects.mProgramObject = glCreateProgram();
+                        lamp_objects.mFeatures = lamp.mFeatures;
+                        lamp_objects.mDefines = lamp.mDefines;
+                        if (!lamp_objects.mProgramObject || !attachShaderFeatures(&lamp_objects)) return false;
+                    }
+                }
+                return lamp.createShader() && (!proxy || validateLamp(lamp));
+            };
+            return create(gDeferredLightProgram, "Deferred Light Shader", false, false) &&
+                   create(gDeferredSpotLightProgram, "Deferred SpotLight Shader", true, false) &&
+                   create(gDeferredMultiSpotLightProgram, "Deferred MultiSpotLight Shader", true, true);
+        };
 
-        gDeferredSpotLightProgram.clearPermutations();
-        gDeferredSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/pointLightV.glsl", GL_VERTEX_SHADER));
-        gDeferredSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/spotLightF.glsl", GL_FRAGMENT_SHADER));
-        gDeferredSpotLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-
-        add_common_permutations(&gDeferredSpotLightProgram);
-        if (use_projector_shadow_pool()) // <Vulkanstorm/>
+        if (mFragmentShaderObjects.count(PROXY_LAMP_UTIL) && canLoadLampShaders())
         {
-            gDeferredSpotLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
+            sLampShadersReady = loadDirect(true);
+            if (sLampShadersReady)
+            {
+                LL_INFOS("ShaderLoading") << "Admitted proxy receivers for point, spot and fullscreen spot lights" << LL_ENDL;
+            }
+            else
+            {
+                LL_WARNS("Shader") << "Rebuilding all direct lamp programs with the standard receiver" << LL_ENDL;
+            }
         }
-
-        success = gDeferredSpotLightProgram.createShader();
-        llassert(success);
-    }
-
-    if (success)
-    {
-        gDeferredMultiSpotLightProgram.mName = "Deferred MultiSpotLight Shader";
-        gDeferredMultiSpotLightProgram.mFeatures.hasSrgb = true;
-        gDeferredMultiSpotLightProgram.mFeatures.isDeferred = true;
-        gDeferredMultiSpotLightProgram.mFeatures.hasFullGBuffer = true;
-        gDeferredMultiSpotLightProgram.mFeatures.hasShadows = true;
-
-        gDeferredMultiSpotLightProgram.clearPermutations();
-        gDeferredMultiSpotLightProgram.addPermutation("MULTI_SPOTLIGHT", "1");
-        gDeferredMultiSpotLightProgram.mShaderFiles.clear();
-        gDeferredMultiSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/multiPointLightV.glsl", GL_VERTEX_SHADER));
-        gDeferredMultiSpotLightProgram.mShaderFiles.push_back(make_pair("deferred/spotLightF.glsl", GL_FRAGMENT_SHADER));
-        gDeferredMultiSpotLightProgram.mShaderLevel = mShaderLevel[SHADER_DEFERRED];
-
-        add_common_permutations(&gDeferredMultiSpotLightProgram);
-        if (use_projector_shadow_pool()) // <Vulkanstorm/>
-        {
-            gDeferredMultiSpotLightProgram.addPermutation("PROJECTOR_SHADOW_POOL", "1");
-        }
-
-        success = gDeferredMultiSpotLightProgram.createShader();
+        success = sLampShadersReady || loadDirect(false);
         llassert(success);
     }
 
@@ -3656,6 +3700,11 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         success = gRlvSphereProgram.createShader();
     }
     // [/RLV:KB]
+    if (lamp_objects.mProgramObject)
+    {
+        glDeleteProgram(lamp_objects.mProgramObject);
+        lamp_objects.mProgramObject = 0;
+    }
     return success;
 }
 
@@ -3792,26 +3841,29 @@ bool LLViewerShaderMgr::loadShadersAvatar()
     return true;
 }
 
-static bool loadCopyShader(LLGLSLShader& shader, S32 level, bool depth)
+// These programs are complete stages. Admission runs only on load/reload.
+// The viewer still owns the texture units and may assign a pair in either order.
+static bool loadScreenShader(LLGLSLShader& shader, S32 level, const llscreen::Program& program)
 {
-    shader.mName = depth ? "Copy Depth Shader" : "Copy Shader";
+    shader.mName = program.label;
     shader.clearPermutations();
     if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
     {
         shader.mShaderLevel = 1;
         shader.mFeatures.attachNothing = true;
         shader.mShaderFiles = {
-            { "slang/copyVertex.glsl", GL_VERTEX_SHADER },
-            { depth ? "slang/copyDepth.glsl" : "slang/copyColor.glsl", GL_FRAGMENT_SHADER }
+            { llscreen::vertex, GL_VERTEX_SHADER },
+            { program.fragment, GL_FRAGMENT_SHADER }
         };
         if (shader.createShader() && shader.getAttribLocation(LLVertexBuffer::TYPE_VERTEX) == 0)
         {
-            // Downsampling binds colour on unit zero. Water and haze query
-            // both units and accept either order from the uniform mapper.
-            const S32 color_unit = shader.getTextureChannel(LLShaderMgr::DIFFUSE_MAP);
-            const S32 depth_unit = shader.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH);
-            if (depth ? (color_unit >= 0 && depth_unit >= 0 && color_unit != depth_unit)
-                      : (color_unit == 0 && depth_unit == -1))
+            const S32 first = shader.getTextureChannel(program.first);
+            const bool pair = program.second >= 0;
+            const S32 second = pair ? shader.getTextureChannel(program.second) : -1;
+            // The texture downsampler binds directly to unit zero.
+            if (first >= 0 && (!program.unitZero || first == 0) &&
+                (!pair || (second >= 0 && first != second)) &&
+                shader.mActiveTextureChannels == (pair ? 2 : 1))
             {
                 LL_INFOS("ShaderLoading") << shader.mName << " loaded from Slang GLSL 460" << LL_ENDL;
                 return true;
@@ -3820,13 +3872,16 @@ static bool loadCopyShader(LLGLSLShader& shader, S32 level, bool depth)
         LL_WARNS("ShaderLoading") << shader.mName << " unavailable from Slang, loading interface shaders" << LL_ENDL;
     }
 
+    // A failed shader can exhaust its retry levels. Restore the original
+    // level and both original stages, including their feature attachments.
     shader.mFeatures.attachNothing = false;
     shader.mShaderLevel = level;
+    const std::string base(program.fallback);
     shader.mShaderFiles = {
-        { "interface/copyV.glsl", GL_VERTEX_SHADER },
-        { "interface/copyF.glsl", GL_FRAGMENT_SHADER }
+        { base + "V.glsl", GL_VERTEX_SHADER },
+        { base + "F.glsl", GL_FRAGMENT_SHADER }
     };
-    if (depth)
+    if (program.depth)
     {
         shader.addPermutation("COPY_DEPTH", "1");
     }
@@ -3901,13 +3956,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        gGlowCombineProgram.mName = "Glow Combine Shader";
-        gGlowCombineProgram.mShaderFiles.clear();
-        gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineV.glsl", GL_VERTEX_SHADER));
-        gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineF.glsl", GL_FRAGMENT_SHADER));
-        gGlowCombineProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        success = gGlowCombineProgram.createShader();
-        if (success)
+        success = loadScreenShader(gGlowCombineProgram, mShaderLevel[SHADER_INTERFACE], llscreen::glowCombine);
+        if (success && !gGlowCombineProgram.mFeatures.attachNothing)
         {
             gGlowCombineProgram.bind();
             gGlowCombineProgram.uniform1i(sGlowMap, 0);
@@ -3918,13 +3968,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        gGlowCombineFXAAProgram.mName = "Glow CombineFXAA Shader";
-        gGlowCombineFXAAProgram.mShaderFiles.clear();
-        gGlowCombineFXAAProgram.mShaderFiles.push_back(make_pair("interface/glowcombineFXAAV.glsl", GL_VERTEX_SHADER));
-        gGlowCombineFXAAProgram.mShaderFiles.push_back(make_pair("interface/glowcombineFXAAF.glsl", GL_FRAGMENT_SHADER));
-        gGlowCombineFXAAProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        success = gGlowCombineFXAAProgram.createShader();
-        if (success)
+        success = loadScreenShader(gGlowCombineFXAAProgram, mShaderLevel[SHADER_INTERFACE], llscreen::glowLuma);
+        if (success && !gGlowCombineFXAAProgram.mFeatures.attachNothing)
         {
             gGlowCombineFXAAProgram.bind();
             gGlowCombineFXAAProgram.uniform1i(sGlowMap, 0);
@@ -4092,12 +4137,12 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        success = loadCopyShader(gCopyProgram, mShaderLevel[SHADER_INTERFACE], false);
+        success = loadScreenShader(gCopyProgram, mShaderLevel[SHADER_INTERFACE], llscreen::copyColor);
     }
 
     if (success)
     {
-        success = loadCopyShader(gCopyDepthProgram, mShaderLevel[SHADER_INTERFACE], true);
+        success = loadScreenShader(gCopyDepthProgram, mShaderLevel[SHADER_INTERFACE], llscreen::copyDepth);
     }
 
     if (success)

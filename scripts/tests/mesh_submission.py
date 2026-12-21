@@ -27,6 +27,16 @@ def extract(work):
     (work / 'draw.inc').write_text(draw + section(
         'newview/lldrawpool.cpp', 'static bool sameDiffuseInputs(', 'void LLRenderPass::pushBatch('
     ), encoding='utf-8')
+    (work / 'sun.inc').write_text(section(
+        'newview/lldrawpool.cpp', 'void LLRenderPass::pushSunBatches(', 'void LLRenderPass::pushRiggedBatches('
+    ), encoding='utf-8')
+    (work / 'sun_scope.inc').write_text(section(
+        'newview/pipeline.cpp', 'const U32 cascade = U32(LLViewerCamera::sCurCameraID)',
+        'renderGLTFObjects(LLRenderPass::PASS_GLTF_PBR, false, rigged);'
+    ), encoding='utf-8')
+    (work / 'seed.inc').write_text(section(
+        'newview/lldrawpoolalpha.cpp', 'static void setCoverageSeed(', 'static bool sameAlphaBindings('
+    ), encoding='utf-8')
 
 
 def main():

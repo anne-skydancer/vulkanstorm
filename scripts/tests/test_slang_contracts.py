@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Reject compilable changes that violate the renderer's Slang contracts."""
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from shaders import build, programs
+from shaders.interface import Interface
+
+TEMP = ROOT / '.fixture-tmp'
+
+
+class RegistryTest(unittest.TestCase):
+    def test_inventory(self):
+        build.check_registry()
+        with patch.dict(build.FAMILIES, extra=programs.WORLD_STAGES):
+            with self.assertRaisesRegex(ValueError, 'duplicate stage'):
+                build.check_registry()
+        with patch.dict(build.PAIRS, world=()):
+            with self.assertRaisesRegex(ValueError, 'each shader'):
+                build.check_registry()
+        with patch.dict(build.PAIRS, world=(('worldCoverage', 'worldVertex'),)):
+            with self.assertRaisesRegex(ValueError, 'invalid stage pair'):
+                build.check_registry()
+
+    def test_licence(self):
+        build.check_licence('upstream', '// $LicenseInfo')
+        build.check_licence('own', build.LICENSE)
+        with self.assertRaisesRegex(ValueError, 'licence'):
+            build.check_licence('unmarked', 'module position;')
+
+    def test_uniform_roles(self):
+        stages = {s.entry: (build.OUTPUT / (s.entry + '.glsl')).read_text(encoding='utf-8')
+                  for s in programs.SCREEN_STAGES}
+        build.screen_outputs(stages)
+        stages['glowCombine'] = stages['glowCombine'].replace('diffuseRect', 'diffuseMap')
+        with self.assertRaisesRegex(ValueError, 'sampler names'):
+            build.screen_outputs(stages)
+
+    def test_no_repair_in_check_mode(self):
+        TEMP.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=TEMP) as directory:
+            present = Path(directory) / 'old'
+            missing = Path(directory) / 'missing'
+            present.write_bytes(b'old')
+            with self.assertRaisesRegex(ValueError, 'Stale generated files'):
+                build.publish({present: 'new', missing: 'missing'}, True)
+            self.assertEqual(present.read_bytes(), b'old')
+            self.assertFalse(missing.exists())
+
+
+TOOLS = ('slangc', 'glslangValidator', 'spirv-val', 'spirv-dis')
+
+
+@unittest.skipUnless(all(shutil.which(x) for x in TOOLS), 'requires shader build tools')
+class MaterializedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        TEMP.mkdir(exist_ok=True)
+        folder = tempfile.TemporaryDirectory(dir=TEMP)
+        cls.addClassCleanup(folder.cleanup)
+        cls.work = Path(folder.name)
+        cls.world = programs.WORLD_STAGES[0]
+        cls.depth = next(s for s in programs.SCREEN_STAGES if s.entry == 'copyDepth')
+        cls.assembly = {}
+        for stage in (cls.world, cls.depth):
+            build.compile_stage(cls.work, stage)
+            for backend in ('gl', 'vk'):
+                path = cls.work / f'{stage.entry}.{backend}.spv'
+                cls.assembly[stage, backend] = subprocess.check_output(
+                    ['spirv-dis', '--raw-id', path], text=True, encoding='utf-8')
+
+    def test_world_precision(self):
+        vertex = (self.work / self.world.filename).read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'precise'):
+            build.adapt_gl(self.world, vertex.replace('precise vec4', 'vec4'))
+
+    def test_world_contracts(self):
+        for backend in ('gl', 'vk'):
+            original = self.assembly[self.world, backend]
+            for token, change, reason in (
+                    (' Invariant', ' RelaxedPrecision', 'Invariant'),
+                    ('BuiltIn BaseInstance', 'BuiltIn InstanceIndex', 'firstInstance'),
+                    ('ArrayStride 80', 'ArrayStride 64', 'descriptors'),
+                    ('Offset 64', 'Offset 68', 'descriptors'),
+                    ('Binding 5', 'Binding 4', 'aliased binding'),
+                    ('DescriptorSet 0', 'DescriptorSet 1', 'wrong set'),
+                    (' NonWritable', ' NonReadable', 'writable buffer'),
+                    (' Flat', ' NoPerspective', 'interpolation'),
+                    ('OpMatrixTimesVector', 'OpMatrixTimesMatrix', 'OpMatrixTimesVector')):
+                with self.subTest(backend=backend, token=token):
+                    self.assertIn(token, original)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        Interface(original.replace(token, change)).validate(self.world)
+
+    def test_depth_needs_store(self):
+        for backend in ('gl', 'vk'):
+            assembly = self.assembly[self.depth, backend]
+            with self.subTest(backend=backend), self.assertRaisesRegex(ValueError, 'unrestricted depth'):
+                Interface(assembly.replace('DepthReplacing', 'EarlyFragmentTests')).validate(self.depth)
+            depth = re.search(r'OpDecorate (%\d+) BuiltIn FragDepth', assembly).group(1)
+            with self.subTest(backend=backend), self.assertRaisesRegex(ValueError, 'depth write'):
+                Interface(assembly.replace('OpStore ' + depth + ' ', 'OpNop ')).validate(self.depth)
+
+    def test_valid_but_wrong_geometry(self):
+        # These errors compile and satisfy the descriptor/stride checks.
+        # Mutate the Slang before compilation to exercise the actual optimizer.
+        source = self.work / 'changed'
+        shutil.copytree(build.SOURCE / 'world', source / 'world')
+        path = source / self.world.source
+        original = path.read_text(encoding='utf-8')
+        for token, change, reason in (
+                ('draws[first]', 'draws[first + 1]', 'OpLoad|firstInstance'),
+                ('draw.keys.x', 'draw.keys.y', 'draw key'),
+                ('float4(position, 1)', 'float4(position, 0)', 'world input'),
+                ('result.clip = projectWorld(frame.projection, draw, point);',
+                 'StaticDraw swapped = draw; swapped.modelView = frame.projection; '
+                 'result.clip = projectWorld(draw.modelView, swapped, point);', 'binding 5')):
+            self.assertIn(token, original)
+            path.write_text(original.replace(token, change), encoding='utf-8')
+            with self.subTest(change=change), patch.object(build, 'SOURCE', source):
+                with tempfile.TemporaryDirectory(dir=self.work) as dest:
+                    with self.assertRaisesRegex(ValueError, reason):
+                        build.compile_stage(Path(dest), self.world)
+
+
+if __name__ == '__main__':
+    unittest.main()

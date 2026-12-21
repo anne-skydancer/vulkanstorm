@@ -115,6 +115,12 @@ namespace
                 return false;
             }
         }
+        // setNumTEs can notify us while later faces still await their overrides.
+        // Keep the tile dirty until we know the resolved silhouette.
+        if (!te->isGLTFRenderMaterialReady())
+        {
+            return true;
+        }
         const LLGLTFMaterial* gltf = te->getGLTFRenderMaterial();
         if (gltf && gltf->mAlphaMode != LLGLTFMaterial::ALPHA_MODE_OPAQUE)
         {

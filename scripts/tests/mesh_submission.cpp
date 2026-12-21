@@ -5,7 +5,9 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <limits>
+#include <unordered_map>
 #include <vector>
 
 using U32 = std::uint32_t;
@@ -77,7 +79,12 @@ struct LLDrawInfo
     float mAlphaMaskCutoff{.5f};
 };
 namespace LLCullResult { using drawinfo_iterator = LLDrawInfo**; }
-namespace LLRenderPass { void applyModelMatrix(LLDrawInfo&) {} }
+namespace LLRenderPass
+{
+void applyModelMatrix(LLDrawInfo&) {}
+void pushUntexturedBatch(LLDrawInfo& d) { issued.push_back(d.mOffset); }
+void pushSunBatches(const U32*, U32);
+}
 namespace LLRender { enum { TRIANGLES, MM_TEXTURE, MM_TEXTURE0, MM_MODELVIEW }; }
 namespace LLTexUnit { enum { TT_TEXTURE }; }
 struct
@@ -90,7 +97,13 @@ struct
     void loadMatrix(float*) {}
     void loadIdentity() {}
 } gGL;
-struct { U32 mTextureMatrixOps{}; } gPipeline;
+struct
+{
+    U32 mTextureMatrixOps{};
+    std::vector<LLDrawInfo*> maps[3];
+    LLDrawInfo** beginRenderMap(U32 i) { return maps[i].data(); }
+    LLDrawInfo** endRenderMap(U32 i) { return maps[i].data() + maps[i].size(); }
+} gPipeline;
 #define LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL
 #define llassert assert
 #define LL_WARNS() std::cerr
@@ -111,6 +124,131 @@ bool submitBatch(const Draw* draws, U32 count)
 }
 }
 #include "draw.inc"
+#include "sun.inc"
+
+using GLint = std::int32_t;
+namespace LLShaderMgr { constexpr U32 ALPHA_ST_SEED = 4; }
+struct LLGLSLShader
+{
+    GLint location = 7;
+    std::unordered_map<GLint, float> mValue;
+    GLint getUniformLocation(U32 slot) { assert(slot == LLShaderMgr::ALPHA_ST_SEED); return location; }
+};
+static std::vector<U32> seeds;
+void glUniform1i(GLint location, GLint seed) { assert(location == 7); seeds.push_back(U32(seed)); }
+#include "seed.inc"
+
+namespace LLViewerCamera { constexpr U32 CAMERA_SUN_SHADOW0 = 5; U32 sCurCameraID{}; }
+namespace LLShadowMethod { constexpr U32 STOCHASTIC = 2; }
+namespace llgeometry { bool canSubmitSun(U32 target) { return device && target != 0; } }
+
+static void checkSun()
+{
+    constexpr U32 types[] = {0, 1, 2};
+    struct Pool
+    {
+        U32 calls{};
+        void pushSunBatches(const U32* passes, U32 count)
+        {
+            ++calls;
+            LLRenderPass::pushSunBatches(passes, count);
+        }
+    } pool;
+    auto* mSimplePool = &pool;
+    struct Targets { U32 shadow[4]{1, 2, 3, 4}; } mMainRT, aux;
+    auto* mRT = &mMainRT;
+    constexpr U32 LOCAL_SHADOW_NONE = 0;
+    U32 sLocalShadowPass = LOCAL_SHADOW_NONE, RenderShadowMethod = LLShadowMethod::STOCHASTIC;
+    bool gCubeSnapshot = false, gSnapshot = false, depth_clamp = true, rigged = false;
+    float gGLModelView[16]{};
+    float* gGLLastMatrix = gGLModelView;
+    auto route = [&](bool sun)
+    {
+        pool.calls = llgeometry::batches = 0;
+        issued.clear();
+        gGLLastMatrix = gGLModelView;
+        U32 legacy = 0;
+        auto renderObjects = [&](U32 pass, bool texture, bool batch, bool skin)
+        {
+            assert(pass == legacy && !texture && !batch && skin == rigged);
+            ++legacy;
+        };
+        #include "sun_scope.inc"
+        assert(pool.calls == U32(sun) && legacy == (sun ? 0u : 3u));
+        assert(gGLLastMatrix == (sun ? nullptr : gGLModelView));
+    };
+
+    Buffer a,b;
+    LLDrawInfo first, last;
+    first.mVertexBuffer = &a;
+    last.mVertexBuffer = &b;
+    last.mOffset = 12;
+    gPipeline.maps[0] = {&first};
+    gPipeline.maps[2] = {&last};
+    for (U32 camera = 4; camera <= 9; ++camera)
+    {
+        LLViewerCamera::sCurCameraID = camera;
+        route(camera >= 5 && camera <= 8);
+    }
+    LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SUN_SHADOW0;
+    for (auto flag : {&gCubeSnapshot, &gSnapshot, &rigged, &depth_clamp, &llgeometry::device})
+    {
+        *flag = !*flag;
+        route(false);
+        *flag = !*flag;
+    }
+    mRT = &aux; route(false); mRT = &mMainRT;
+    mMainRT.shadow[0] = 0; route(false); mMainRT.shadow[0] = 1;
+    sLocalShadowPass = 1; route(false); sLocalShadowPass = 2; route(false); sLocalShadowPass = 0;
+    RenderShadowMethod = 0; route(false); RenderShadowMethod = LLShadowMethod::STOCHASTIC;
+    auto pair = [&](U32 batches)
+    {
+        route(true);
+        assert(llgeometry::batches == batches && (issued == std::vector<U32>{0,12}));
+    };
+    pair(1);
+    llgeometry::decline = true; pair(1); llgeometry::decline = false;
+    Matrix model{};
+    last.mModelMatrix = &model; pair(0); last.mModelMatrix = nullptr;
+    last.mAvatar = true; pair(0); last.mAvatar = false;
+    last.mSkinInfo = true; pair(0); last.mSkinInfo = false;
+    b.pooled = false; pair(0); b.pooled = true;
+    ++b.source.indices; pair(0); --b.source.indices;
+    LLDrawInfo invalid = last;
+    invalid.mOffset = 511;
+    gPipeline.maps[1] = {nullptr, &invalid, &first};
+    route(true);
+    assert((issued == std::vector<U32>{0, 0, 12}));
+
+    std::vector<LLDrawInfo> draws(129, first);
+    for (auto& map : gPipeline.maps) map.clear();
+    for (U32 i = 0; i < draws.size(); ++i)
+    {
+        draws[i].mOffset = i * 3;
+        gPipeline.maps[i / 43].push_back(&draws[i]);
+    }
+    route(true);
+    assert(issued.size() == draws.size() && llgeometry::batches == 2);
+    for (U32 i = 0; i < issued.size(); ++i) assert(issued[i] == 3*i);
+    std::cout << "Directional solid routing, ordered cross-list runs and fallback passed\n";
+}
+
+static void checkSeeds()
+{
+    LLGLSLShader shader;
+    const std::vector<U32> values{0x1000000, 0x1000001, 0x7fffffffu, 0x80000000u, 0xffffffffu};
+    shader.mValue[2] = .25f;
+    for (auto value : values)
+    {
+        shader.mValue[7] = float(GLint(value));
+        setCoverageSeed(shader, value);
+        assert(shader.mValue.count(7) == 0 && shader.mValue.at(2) == .25f);
+    }
+    shader.location = -1;
+    setCoverageSeed(shader, 123);
+    assert(seeds == values);
+    std::cout << "Exact 32-bit stochastic depth seeds passed\n";
+}
 
 int main()
 {
@@ -201,4 +339,6 @@ int main()
     assert(llgeometry::batches == 2 && issued.size() == entries.size());
     for (U32 i = 0; i < issued.size(); ++i) assert(issued[i] == 3*i);
     std::cout << "Tangent repair and textured batch boundaries passed\n";
+    checkSun();
+    checkSeeds();
 }

@@ -23,6 +23,7 @@
 #include <map>
 #include <unordered_map>
 #include <vector>
+#include <memory>
 
 #include "llpointer.h"
 #include "llquaternion.h"
@@ -97,6 +98,8 @@ public:
     // From LLPipeline::setupSpotLight for each drawn projector: this light's lookup uniforms. A light without a drawn tile
     // gets proj_shadow_idx -1 (no lookup).
     void setupLight(LLGLSLShader& shader, LLDrawable* light);
+    bool hasPointShadow(const LLDrawable* light) const;
+    void setupPoint(LLGLSLShader& shader, LLDrawable* light);
 
     // From LLPipeline::bindShadowMaps: the live atlas on the program's sampler (if it has one).
     void bindAtlas(LLGLSLShader& shader);
@@ -227,6 +230,12 @@ private:
         U32 layerFrame = 0;                // the frame its avatar layer was last drawn or restored (the lag of the dynamic layer)
     };
 
+    struct PointPool;
+    std::unique_ptr<PointPool> mPoints;
+    bool mProxyAttempted = false;
+    bool mProxyActive = false;
+    void renderFixed(Record& rec, U32 framebuffer, const glm::mat4& view, const glm::mat4& proj,
+                     const LLVector3& origin, F32 far_clip);
     bool allocateAtlases(U32 size);
     void freeAtlases();
     void updateLightSet(LLCamera& camera);

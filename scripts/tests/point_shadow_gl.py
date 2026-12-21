@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build a private GL 4.6 surface and exercise the real page allocator and avatar pass."""
+from pathlib import Path
+import tempfile
+import os
+import subprocess
+import shutil
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+NEWVIEW = REPO / 'indra/newview'
+
+
+def main():
+    scratch = REPO / '.fixture-tmp'
+    scratch.mkdir(exist_ok=True)
+    env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch))
+    with tempfile.TemporaryDirectory(dir=scratch) as path:
+        root = Path(path)
+        # Reuse the production geometry fixture's complete offscreen context.
+        source = (HERE / 'vertex_upload.cpp').read_text(encoding='utf-8')
+        end = '} // namespace render::gl46'
+        (root / 'context_win32.h').write_text(source[:source.index(end)+len(end)], encoding='utf-8')
+        for file, dependency in [('llproxypass.h', 'llproxygeometry.h'), ('llpointshadowcache.h', 'llimagegl.h')]:
+            source = (NEWVIEW / file).read_text(encoding='utf-8')
+            include = f'#include "{dependency}"'
+            assert source.count(include) == 1
+            (root / file).write_text(source.replace(include, ''), encoding='utf-8')
+        exe = root / 'lamp.exe'
+        cc = os.environ.get('CXX') or shutil.which('g++') or 'cl'
+        if Path(cc).stem.lower() == 'cl':
+            args = ['/nologo','/std:c++20','/EHsc','/O2','/I'+str(root),'/I'+str(NEWVIEW),'/Fe:'+str(exe)]
+            libs = ['opengl32.lib','gdi32.lib','user32.lib']
+        else:
+            args = ['-std=c++20','-O2','-Wall','-Wextra','-Werror','-Wno-cast-function-type',
+                    '-I'+str(root),'-I'+str(NEWVIEW),'-o',str(exe)]
+            libs = ['-lopengl32','-lgdi32','-luser32']
+        subprocess.run([cc,*args,str(HERE/'point_shadow_gl.cpp'),*libs],cwd=root,env=env,check=True)
+        subprocess.run([str(exe)],cwd=root,env=env,check=True)
+
+
+if __name__ == '__main__':
+    main()
