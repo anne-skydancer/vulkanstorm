@@ -7,6 +7,7 @@ namespace llproxy
     bool shadersReady();
     bool packetsReady();
     bool transmissionReady();
+    void setLampLens(const float* plane);
     bool enabled();
     void restore();
 }

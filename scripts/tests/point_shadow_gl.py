@@ -36,6 +36,10 @@ def main():
     with tempfile.TemporaryDirectory(dir=scratch) as path:
         root = Path(path)
         lamp_programs(root)
+        shutil.copyfile(REPO / 'indra/llrender/lllampclip.h', root / 'lllampclip.h')
+        for layout in ('Solid', 'Mask', 'PBR', 'Tree'):
+            name = 'local' + layout + '.glsl'
+            shutil.copyfile(NEWVIEW / 'app_settings/shaders/class1/slang/lamp' / name, root / name)
         # Reuse the production geometry fixture's complete offscreen context.
         source = (HERE / 'vertex_upload.cpp').read_text(encoding='utf-8')
         end = '} // namespace render::gl46'

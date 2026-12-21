@@ -56,6 +56,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include "llproxyapi.h"
 #include "lllampbatch.h"
+#include "lllampclip.h"
 #include "llshadowownership.h"
 #include "llshadowview.h"
 #if LL_WINDOWS
@@ -923,7 +924,9 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
             return;
         }
         // the lamp's cells (one tile for a lamp up to about 93 degrees); a lamp edited to another grid starts again with the new cells
-        const CellGrid grid = spot_grid(geom, mProxyActive);
+        // Without split lamp programs the compatibility shaders have no
+        // clip distance. Keep their planar projection and near plane.
+        const CellGrid grid = spot_grid(geom, mProxyActive && splitLampCasterReady());
         U32 lamp = was_in ? known->second : 0u;
         if (was_in)
         {
@@ -1324,7 +1327,17 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
 
     const F64 cpu_start = LLTimer::getTotalSeconds();
 
-    renderFixed(rec,mFboS,view,proj,g.origin,far_clip);
+    {
+        const bool side = rec.grid.faces && rec.cell != 0;
+        if (side)
+        {
+            const auto lens = lllampclip::side(rec.cell, g.dist + .01f);
+            const auto plane = lllampclip::projected(lens, proj[0][0], proj[1][1]);
+            llproxy::setLampLens(plane.data());
+        }
+        LLGLEnable clip(side ? GL_CLIP_DISTANCE0 : 0);
+        renderFixed(rec,mFboS,view,proj,g.origin,far_clip);
+    }
 
     // S changed everywhere: the whole tile is copied, then the avatars are drawn over the copy, in L only (S stays the fixed layer)
     const bool staged = rec.stage.target.valid;
@@ -2560,6 +2573,7 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
             v.tanY = grid.faces ? 1.f : std::tan(.5f*g.fov);
             v.tanX = grid.faces ? 1.f : v.tanY*g.scale[VX]/g.scale[VY];
             face_axes(g, i, v.right, v.up, v.front);
+            if (grid.faces) v.lens = lllampclip::side(i, g.dist + .01f);
         }
         if (entry)
         {
