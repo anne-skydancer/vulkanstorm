@@ -31,6 +31,27 @@ build reproduces the previous caster, receiver and point-light artifacts.
 The legacy sun cascades and the existing PBR, transparency and cloud shader
 sources stay in their current paths.
 
+## Stochastic transparency measurement
+
+The main display uses `post/alphaMeasure.slang` to produce the temporal
+blend's inputs. The build emits `llslangmeasure.inl` with a procedural
+triangle and an eight-sample fragment program. The three multisample
+inputs are accumulation, transmission and stochastic depth. The last
+input is single-sample opaque depth. The program writes current colour,
+grain and depth information, and a draw mask into the existing targets.
+The history blend and the glow composite are unchanged.
+
+The pipeline prepares the program when history allocation succeeds.
+Program admission checks all four sampler bindings and the three output
+locations. The pass borrows four texture targets and samplers, the VAO
+and program, then restores them before the temporal blend. Restoring an
+empty binding clears only its original target. The pipeline releases its
+program and VAO on the display context. Neither survives context loss.
+
+Only the outer display can use this producer. Nested views, unavailable
+programs or missing input names select the existing measurement shader
+before drawing. The sorted path and sample count are unchanged.
+
 ## Local shadows
 
 The fixed pass excludes the wearer, attachments and animated linksets
@@ -226,6 +247,7 @@ python scripts/perf/slang_post.py
 python scripts/perf/slang_gbuffer.py --negative-controls
 python scripts/perf/slang_simple.py
 python scripts/perf/lamp_shadows.py
+python scripts/tests/alpha_measure_gl.py
 python scripts/perf/slang_local_shadow.py
 python scripts/tests/point_shadow_gl.py
 python scripts/tests/renderer_palette_gl.py

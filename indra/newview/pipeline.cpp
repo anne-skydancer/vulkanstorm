@@ -752,6 +752,7 @@ LLPipeline::~LLPipeline()
 void LLPipeline::cleanup()
 {
     assertInitialized();
+    mAlphaMeasure.release();
 
     mGroupQ1.clear() ;
 
@@ -840,6 +841,7 @@ void LLPipeline::cleanup()
 void LLPipeline::destroyGL()
 {
     stop_glerror();
+    mAlphaMeasure.release();
     unloadShaders();
     mProjectorShadows.release(); // <Vulkanstorm/> the projector shadow atlases, while the context lives (main thread: stopGL)
     mHighlightFaces.clear();
@@ -8464,6 +8466,7 @@ void LLPipeline::updateAlphaStochasticHistory()
         releaseAlphaStochasticHistory();
         return;
     }
+    mAlphaMeasure.prepare();
     LL_INFOS("Pipeline") << "Stochastic transparency: temporal accumulation ("
                          << ((mAlphaSTHistory.bytes() + (U64)mAlphaSTWidth * mAlphaSTHeight * 17) >> 20)
                          << " MiB of history and measured samples, fragment resolve with the grain measured)" << LL_ENDL;
@@ -8613,19 +8616,26 @@ void LLPipeline::resolveAlphaStochasticTemporal()
         glBindFramebuffer(GL_FRAMEBUFFER, mAlphaSTCurrentFBO);
         static const GLenum three[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
         glDrawBuffers(3, three);
-        LLGLSLShader& current = gAlphaStochasticCurrentProgram;
-        current.bind();
-        current.uniform1i(sSamplesHW, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
-        current.uniform1i(sSamples, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
-        const S32 accum = bind_ms(current, LLShaderMgr::ALPHA_ST_ACCUM, mAlphaSTAccum);
-        const S32 trans = bind_ms(current, LLShaderMgr::ALPHA_ST_TRANS, mAlphaSTTrans);
-        const S32 stdepth = bind_ms(current, LLShaderMgr::ALPHA_ST_DEPTH, mAlphaSTDepth);
-        current.bindTexture(LLShaderMgr::DEFERRED_DEPTH, &mRT->deferredScreen, true);   // which samples hold a layer: not the scene's depth
-        mScreenTriangleVB->setBuffer();
-        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-        current.unbindTexture(LLShaderMgr::DEFERRED_DEPTH);
-        unbind_units({ { accum, MS }, { trans, MS }, { stdepth, MS } });
-        current.unbind();
+        static_assert(LLStochasticEngine::TRANSPARENCY_SAMPLES == 8);
+        // Exactly one producer. The next blend consumes the same attachments
+        // under either path. Never redraw after submitting a measurement.
+        if (mRT != &mMainRT ||
+            !mAlphaMeasure.draw({mAlphaSTAccum, mAlphaSTTrans, mAlphaSTDepth, mRT->deferredScreen.getDepth()}))
+        {
+            LLGLSLShader& current = gAlphaStochasticCurrentProgram;
+            current.bind();
+            current.uniform1i(sSamplesHW, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
+            current.uniform1i(sSamples, (S32)LLStochasticEngine::TRANSPARENCY_SAMPLES);
+            const S32 accum = bind_ms(current, LLShaderMgr::ALPHA_ST_ACCUM, mAlphaSTAccum);
+            const S32 trans = bind_ms(current, LLShaderMgr::ALPHA_ST_TRANS, mAlphaSTTrans);
+            const S32 stdepth = bind_ms(current, LLShaderMgr::ALPHA_ST_DEPTH, mAlphaSTDepth);
+            current.bindTexture(LLShaderMgr::DEFERRED_DEPTH, &mRT->deferredScreen, true);
+            mScreenTriangleVB->setBuffer();
+            mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
+            current.unbindTexture(LLShaderMgr::DEFERRED_DEPTH);
+            unbind_units({ { accum, MS }, { trans, MS }, { stdepth, MS } });
+            current.unbind();
+        }
     }
 
     {

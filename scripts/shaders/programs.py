@@ -52,6 +52,12 @@ SCREENS = (
 
 SCREEN_VERTEX = Stage('copy.slang', 'copyVertex', 'vert', ('f3',), ('f2',))
 SCREEN_STAGES = (SCREEN_VERTEX, *(screen.fragment() for screen in SCREENS))
+MEASURE_SOURCE = 'post/alphaMeasure.slang'
+MEASURE_STAGES = (
+    Stage(MEASURE_SOURCE, 'screen', 'vert'),
+    Stage(MEASURE_SOURCE, 'current', 'frag', (), ('f4', 'f4', 'f4'),
+          ((0, 'sampler2DMS'), (1, 'sampler2DMS'), (2, 'sampler2DMS'), (3, 'sampler2D'))),
+)
 # An offset followed by the field type. Draw records use four explicit matrix
 # columns and a key, so neither backend depends on a matrix-major default.
 FOUR_COLUMNS = '0:f4,16:f4,32:f4,48:f4'
@@ -72,11 +78,12 @@ WORLD_STAGES = (
           ((4, f'ubo(0:({FOUR_COLUMNS}))'), (5, f'ssbo(0:array80(0:({FOUR_COLUMNS}),64:u4))')), static_position=True),
     Stage('world/geometry.slang', 'worldCoverage', 'frag', ('flat u',), ('u',)),
 )
-FAMILIES = {'screen': SCREEN_STAGES, 'lamp': LAMP_STAGES, 'world': WORLD_STAGES}
+FAMILIES = {'screen': SCREEN_STAGES, 'lamp': LAMP_STAGES, 'world': WORLD_STAGES, 'measure': MEASURE_STAGES}
 PAIRS = {
     'screen': tuple((SCREEN_VERTEX.entry, screen.entry) for screen in SCREENS),
     'lamp': (('proxyCast', 'proxyDepth'), ('proxyScreen', 'proxyResolve')),
     'world': (('worldVertex', 'worldCoverage'),),
+    'measure': (('screen', 'current'),),
 }
 
 # Modules have no entry points of their own. The two lamp fragments are

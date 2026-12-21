@@ -44,6 +44,21 @@ class RegistryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'sampler names'):
             build.screen_outputs(stages)
 
+    def test_measurement_roles(self):
+        path = build.VIEW / 'llslangmeasure.inl'
+        header = path.read_text(encoding='utf-8')
+        shaders = dict(re.findall(r'char (\w+)\[\] = R"GLSL\((.*?)\)GLSL";', header, re.S))
+        stages = {'screen': shaders['triangle'], 'current': shaders['current']}
+        self.assertEqual(build.measure_outputs(stages), {path: header})
+        for entry, token, change, reason in (
+                ('screen', 'gl_VertexID', 'gl_VertexIndex', 'procedural triangle'),
+                ('current', 'accumulation_0', 'transmission_0', 'sampler role'),
+                ('current', 'current_mask_0', 'current_auxiliary_0', 'output role'),
+                ('current', '< 8)', '< 4)', 'lane count'),
+                ('current', '2147483647U', '2147483646U', 'non-finite')):
+            with self.subTest(token=token), self.assertRaisesRegex(ValueError, reason):
+                build.measure_outputs({**stages, entry: stages[entry].replace(token, change)})
+
     def test_no_repair_in_check_mode(self):
         TEMP.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=TEMP) as directory:
@@ -70,13 +85,30 @@ class MaterializedTest(unittest.TestCase):
         cls.world = programs.WORLD_STAGES[0]
         cls.lamp = next(s for s in programs.LAMP_STAGES if s.entry == 'localShadow')
         cls.depth = next(s for s in programs.SCREEN_STAGES if s.entry == 'copyDepth')
+        cls.measure = programs.MEASURE_STAGES[1]
         cls.assembly = {}
-        for stage in (cls.world, cls.depth, cls.lamp):
+        for stage in (cls.world, cls.depth, cls.lamp, cls.measure):
             build.compile_stage(cls.work, stage)
             for backend in ('gl', 'vk'):
                 path = cls.work / f'{stage.entry}.{backend}.spv'
                 cls.assembly[stage, backend] = subprocess.check_output(
                     ['spirv-dis', '--raw-id', path], text=True, encoding='utf-8')
+
+    def test_measurement_precision(self):
+        for backend in ('gl', 'vk'):
+            original = self.assembly[self.measure, backend]
+            for token, change, reason in (
+                    (' Sample ', ' Lod ', 'per-sample'),
+                    ('OpBitcast', 'OpConvertFToU', 'non-finite'),
+                    (' Sqrt ', ' InverseSqrt ', 'grain'),
+                    ('BuiltIn FragCoord', 'BuiltIn FrontFacing', 'every covered pixel')):
+                with self.subTest(backend=backend, token=token):
+                    self.assertIn(token, original)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        Interface(original.replace(token, change)).validate(self.measure)
+            with self.subTest(backend=backend, token='RelaxedPrecision'):
+                with self.assertRaisesRegex(ValueError, 'full-precision'):
+                    Interface(original + '\nOpDecorate %1 RelaxedPrecision\n').validate(self.measure)
 
     def test_world_precision(self):
         vertex = (self.work / self.world.filename).read_text(encoding='utf-8')

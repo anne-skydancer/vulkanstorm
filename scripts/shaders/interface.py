@@ -18,6 +18,9 @@ class Interface:
         self.discard = False
         self.instructions = {}
         self.stores = defaultdict(list)
+        self.fetches = []
+        self.bitcasts = set()
+        self.sqrt = False
         for line in assembly.splitlines():
             tokens = line.split()
             if not tokens:
@@ -36,6 +39,12 @@ class Interface:
             elif op == 'OpMemberDecorate':
                 self.tags[args[0], args[1]][args[2]] = args[3:]
             elif len(args) >= 2 and args[0] == '=':
+                if args[1] == 'OpImageFetch':
+                    self.fetches.append(args[5] if len(args) > 5 else None)
+                elif args[1] == 'OpBitcast':
+                    self.bitcasts.add(args[2])
+                elif args[1] == 'OpExtInst' and args[4] == 'Sqrt':
+                    self.sqrt = True
                 if args[1].startswith('OpType'):
                     self.types[op] = args[1:]
                 elif args[1] in ('OpMatrixTimesVector', 'OpCompositeConstruct', 'OpLoad', 'OpAccessChain',
@@ -206,6 +215,14 @@ class Interface:
                 ('depth', 'FragDepth' in builtins, stage.depth)):
             if actual != wanted:
                 raise ValueError(f'{label} expected {wanted}, got {actual}')
+        if stage.entry == 'current':
+            if builtins != {'FragCoord'} or self.discard:
+                raise ValueError('measurement must write every covered pixel')
+            if self.fetches != ['Lod', 'Sample', 'Sample', 'Sample']:
+                raise ValueError('measurement must use exact per-sample reads')
+            if (not self.sqrt or not any(self.types[t] == ['OpTypeInt', '32', '0'] for t in self.bitcasts)
+                    or any('RelaxedPrecision' in tags for tags in self.tags.values())):
+                raise ValueError('measurement lost non-finite handling or full-precision grain')
         if stage.function:
             if 'EarlyFragmentTests' in self.modes:
                 raise ValueError('early depth writes would bypass G-buffer discard')
