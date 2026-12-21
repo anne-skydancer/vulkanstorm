@@ -115,6 +115,7 @@
 #include "llnotifications.h"
 #include "llpathinglib.h"
 #include "llfloaterpathfindingconsole.h"
+#include "teleport/teleport_types.h"
 #include "llfloaterpathfindingcharacters.h"
 #include "llfloatertools.h"
 #include "llfloatersnapshot.h" // <FS:Beq/> for snapshotFrame
@@ -3304,6 +3305,21 @@ void LLPipeline::markShift(LLDrawable *drawablep)
         }
         mShiftList.push_back(drawablep);
         drawablep->setState(LLDrawable::ON_SHIFT_LIST);
+    }
+}
+
+void LLPipeline::onWorldViewCut(const vkstorm::teleport::WorldViewCut& cut)
+{
+    if (cut.camera_cut)
+    {
+        gDepthDirty = true;
+        mAlphaSTHistory.invalidate();
+        mShadowSTHistory.invalidate();
+        mVolumetricClouds.invalidateHistory();
+    }
+    if (cut.region_changed)
+    {
+        mHeroProbeManager.reset();
     }
 }
 

@@ -33,8 +33,17 @@
 #include "llvieweroctree.h"
 #include "llapr.h"
 #include "llgltfmaterial.h"
+#include "llhost.h"
 
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <stop_token>
+#include <thread>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 //---------------------------------------------------------------------------
 // Cache entries
@@ -293,10 +302,21 @@ public:
     void removeCache(ELLPath location, bool started = false) ;
 
     bool readFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_entry_map_t& cache_entry_map) ;
-    void readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map);
+    bool readGenericExtrasFromCache(U64 handle, const LLUUID& id, LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map);
 
     void writeToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map, bool dirty_cache, bool removal_enabled);
     void writeGenericExtrasToCache(U64 handle, const LLUUID& id, const LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map, bool dirty_cache, bool removal_enabled);
+    void saveRegionCacheAsync(
+        U64 handle,
+        const LLUUID& id,
+        const LLVOCacheEntry::vocache_entry_map_t& cache_entry_map,
+        const LLVOCacheEntry::vocache_gltf_overrides_map_t& cache_extras_entry_map,
+        bool dirty_primary,
+        bool dirty_extras,
+        bool removal_enabled,
+        const LLHost& region_host);
+    void waitForPendingWrite(U64 handle);
+    void flushPendingWrites();
     void removeEntry(U64 handle) ;
     void removeGenericExtrasForHandle(U64 handle);
 
@@ -318,6 +338,20 @@ private:
     bool updateEntry(const HeaderEntryInfo* entry);
 
 private:
+    struct AsyncWriteJob
+    {
+        U64                       handle = 0;
+        std::string               primary_filename{};
+        std::vector<std::uint8_t> primary_bytes{};
+        bool                      write_primary = false;
+        std::string               extras_filename{};
+        std::string               extras_bytes{};
+        bool                      write_extras = false;
+    };
+
+    void ensureAsyncWriterStarted();
+    void asyncWriterLoop(std::stop_token stop_token);
+
     bool                 mEnabled;
     bool                 mInitialized ;
     bool                 mReadOnly ;
@@ -329,6 +363,13 @@ private:
     LLVolatileAPRPool*   mLocalAPRFilePoolp ;
     header_entry_queue_t mHeaderEntryQueue;
     handle_entry_map_t   mHandleEntryMap;
+
+    std::mutex                             mAsyncMutex;
+    std::condition_variable                mAsyncCv;
+    std::deque<AsyncWriteJob>              mAsyncQueue;
+    std::unordered_map<U64, std::size_t>   mInFlightHandleCounts;
+    bool                                   mAsyncStopping = false;
+    std::jthread                           mAsyncWriterThread;
 };
 
 #endif

@@ -665,7 +665,8 @@ void LLHeroProbeManager::doOcclusion()
 
 void LLHeroProbeManager::reset()
 {
-    mReset = true;
+    mReset       = true;
+    mNearestHero = nullptr;
 }
 
 bool LLHeroProbeManager::registerViewerObject(LLVOVolume* drawablep)

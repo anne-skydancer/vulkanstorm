@@ -769,6 +769,12 @@ void LLNavigationBar::onTeleportFinished(const LLVector3d& global_agent_pos)
 {
     if (!mSaveToLocationHistory)
         return;
+    const LLViewerRegion* agent_region = gAgent.getRegion();
+    if (!agent_region)
+    {
+        mSaveToLocationHistory = false;
+        return;
+    }
     LLLocationHistory* lh = LLLocationHistory::getInstance();
 
     //TODO*: do we need convert slurl into readable format?
@@ -784,11 +790,11 @@ void LLNavigationBar::onTeleportFinished(const LLVector3d& global_agent_pos)
     //std::string tooltip (LLSLURL(gAgent.getRegion()->getName(), global_agent_pos).getSLURLString());
     std::string grid = LLGridManager::getInstance()->getGrid();
     std::string current_grid = LFSimFeatureHandler::instance().hyperGridURL();
-    LLSLURL slurl = LLSLURL(gAgent.getRegion()->getName(), gAgent.getRegion()->getOriginGlobal(), global_agent_pos);
+    LLSLURL slurl = LLSLURL(agent_region->getName(), agent_region->getOriginGlobal(), global_agent_pos);
 #ifdef OPENSIM
     if (!LLGridManager::getInstance()->isInSecondLife() && grid != current_grid)
     {
-        slurl = LLSLURL(current_grid, gAgent.getRegion()->getName(), gAgent.getRegion()->getOriginGlobal(), global_agent_pos, true);
+        slurl = LLSLURL(current_grid, agent_region->getName(), agent_region->getOriginGlobal(), global_agent_pos, true);
     }
 #endif
     std::string tooltip(slurl.getSLURLString());

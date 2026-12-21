@@ -29,6 +29,8 @@
 
 // A ViewerRegion is a class that contains a bunch of objects and surfaces
 // that are in to a particular region.
+#include <cstdint>
+#include <deque>
 #include <string>
 #include <boost/signals2.hpp>
 
@@ -117,7 +119,9 @@ public:
 
     // Call this after you have the region name and handle.
     void loadObjectCache();
-    void saveObjectCache();
+    void saveObjectCache(bool async = false);
+    void prepareForRetirement();
+    void markObjectsRetiredByQueue() noexcept { mObjectsRetiredByQueue = true; }
 
     void sendMessage(); // Send the current message to this region's simulator
     void sendReliableMessage(); // Send the current message to this region's simulator
@@ -151,6 +155,10 @@ public:
 //  bool isAlive(); // can become false if circuit disconnects
 // [SL:KB] - Patch: World-MinimapOverlay | Checked: 2012-06-20 (Catznip-3.3)
     bool isAlive() const; // can become false if circuit disconnects
+    [[nodiscard]] bool isDead() const noexcept { return mDead; }
+    [[nodiscard]] std::uint64_t getRegionInstanceId() const noexcept { return mRegionInstanceId; }
+    [[nodiscard]] bool hasLiveEventPoll() const noexcept;
+    void onEventPollNotFound(std::uint64_t poll_seed_generation);
 
     typedef std::vector<LLPointer<LLViewerTexture> > tex_matrix_t;
     const tex_matrix_t& getWorldMapTiles() const;
@@ -284,17 +292,14 @@ public:
 
     U32 getPacketsLost() const;
 
-    S32 getHttpResponderID() const;
-
     // Get/set named capability URLs for this region.
     void setSeedCapability(const std::string& url);
+    void setSeedCapability(const std::string& url, bool force_refresh);
     S32 getNumSeedCapRetries();
     void setCapability(const std::string& name, const std::string& url);
-    void setCapabilityDebug(const std::string& name, const std::string& url);
     bool isCapabilityAvailable(std::string_view name) const;
     // implements LLCapabilityProvider
     virtual std::string getCapability(std::string_view name) const;
-    std::string getCapabilityDebug(std::string_view name) const;
 
 
     // has region received its final (not seed) capability list?
@@ -607,11 +612,14 @@ public:
     // a structure of size 2^14 = 16,000
     bool                                    mCacheLoaded;
     bool                                    mCacheDirty;
+    bool                                    mExtrasCacheDirty = false;
     bool    mAlive;                 // can become false if circuit disconnects
     bool    mSimulatorFeaturesReceived;
     bool    mReleaseNotesRequested;
     bool    mDead;  //if true, this region is in the process of deleting.
+    bool    mObjectsRetiredByQueue = false;
     bool    mPaused; //pause processing the objects in the region
+    std::uint64_t mRegionInstanceId;
 
     typedef enum
     {
@@ -656,7 +664,7 @@ public:
     LLSD mSimulatorFeatures;
 
     typedef std::map<U32, LLPointer<LLVOCacheEntry> >      vocache_entry_map_t;
-    static vocache_entry_map_t sRegionCacheCleanup;
+    static std::deque<vocache_entry_map_t> sRegionCacheCleanup;
 
     // the materials capability throttle
     LLFrameTimer mMaterialsCapThrottleTimer;

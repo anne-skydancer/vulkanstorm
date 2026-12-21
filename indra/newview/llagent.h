@@ -59,11 +59,6 @@ class LLAgentDropGroupViewerNode;
 class LLAgentAccess;
 class LLSLURL;
 class LLUIColor;
-class LLTeleportRequest;
-
-
-
-typedef std::shared_ptr<LLTeleportRequest> LLTeleportRequestPtr;
 
 //--------------------------------------------------------------------
 // Types
@@ -87,6 +82,7 @@ struct LLGroupData
 };
 
 class LLAgentListener;
+namespace vkstorm::teleport { class Controller; }
 
 //------------------------------------------------------------------------
 // LLAgent
@@ -97,6 +93,7 @@ class LLAgent : public LLOldEvents::LLObservable
 
 public:
     friend class LLAgentDropGroupViewerNode;
+    friend class vkstorm::teleport::Controller;
 
 /********************************************************************************
  **                                                                            **
@@ -476,7 +473,6 @@ private:
     bool            mbTempRun;
 // [/RLVa:KB]
 //  bool            mbRunning;              // Is the avatar trying to run right now?
-    bool            mbTeleportKeepsLookAt;  // Try to keep look-at after teleport is complete
 
     //--------------------------------------------------------------------
     // Sit and stand
@@ -740,103 +736,53 @@ private:
     LLSLURL * mTeleportSourceSLURL;             // SLURL where last TP began
 
     //--------------------------------------------------------------------
-    // Teleport Actions
+    // Teleport Actions & State (delegated to vkstorm::teleport::Controller)
     //--------------------------------------------------------------------
 public:
-    void            teleportViaLandmark(const LLUUID& landmark_id);         // Teleport to a landmark
-    void            teleportHome()  { teleportViaLandmark(LLUUID::null); }  // Go home
-    void            teleportViaLure(const LLUUID& lure_id, bool godlike);   // To an invited location
-    void            teleportViaLocation(const LLVector3d& pos_global);      // To a global location - this will probably need to be deprecated
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    void            teleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at = LLVector3::zero);// To a global location, preserving camera rotation
-// [/RLVa:KB]
-//  void            teleportViaLocationLookAt(const LLVector3d& pos_global);// To a global location, preserving camera rotation
-    void            teleportCancel();                                       // May or may not be allowed by server
-    void            restoreCanceledTeleportRequest();
-    bool            canRestoreCanceledTeleport() { return mTeleportCanceled != NULL; }
-    bool            getTeleportKeepsLookAt() { return mbTeleportKeepsLookAt; } // Whether look-at reset after teleport
+    void            teleportViaLandmark(const LLUUID& landmark_id);
+    void            teleportHome()  { teleportViaLandmark(LLUUID::null); }
+    void            teleportViaLure(const LLUUID& lure_id, bool godlike);
+    void            teleportViaLocation(const LLVector3d& pos_global);
+    void            teleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at = LLVector3::zero);
+    void            teleportRequest(const U64& region_handle, const LLVector3& pos_local, const LLVector3& look_at = LLVector3(0, 1, 0));
+    void            teleportCancel();
+    bool            getTeleportKeepsLookAt() const;
 // <FS:TT> Client LSL Bridge
-    bool            teleportBridgeLocal(LLVector3& pos_local);                  // Teleport using LSL Bridge
-    bool            teleportBridgeGlobal(const LLVector3d& pos_global);         // Teleport using LSL Bridge
+    bool            teleportBridgeLocal(const LLVector3& pos_local);
+    bool            teleportBridgeGlobal(const LLVector3d& pos_global);
 // </FS:TT>
-protected:
-    bool            teleportCore(bool is_local = false);                    // Stuff for all teleports; returns true if the teleport can proceed
 
+protected:
     // <FS:Ansariel> [Legacy Bake]
     void            handleServerBakeRegionTransition(const LLUUID& region_id);
 
-    //--------------------------------------------------------------------
-    // Teleport State
-    //--------------------------------------------------------------------
-
 public:
-    // The outfit gate (LLAttachmentsMgr): a teleport held in TELEPORT_PENDING, and starting it again
     bool            hasHeldTeleport();
     void            resumeHeldTeleport();
-    // When the last teleport that changed the region began (LLTimer::getTotalSeconds(); 0 until the first
-    // one).  An attachment object is really worn only if the current region announced it after this time.
     F64             getRegionChangeStartTime() const { return mRegionChangeStartTime; }
+    void            commitTeleportRegionChangeTime(F64 start_sec) noexcept
+    {
+        if (start_sec > mRegionChangeStartTime)
+        {
+            mRegionChangeStartTime = start_sec;
+        }
+    }
     bool            hasRestartableFailedTeleportRequest();
     void            restartFailedTeleportRequest();
     void            clearTeleportRequest();
     void            setMaturityRatingChangeDuringTeleport(U8 pMaturityRatingChange);
-    void            sheduleTeleportIM();
-
-private:
-
-
-    friend class LLTeleportRequest;
-    friend class LLTeleportRequestViaLandmark;
-    friend class LLTeleportRequestViaLure;
-    friend class LLTeleportRequestViaLocation;
-    friend class LLTeleportRequestViaLocationLookAt;
-
-    LLTeleportRequestPtr        mTeleportRequest;
-    LLTeleportRequestPtr        mTeleportCanceled;
-    boost::signals2::connection mTeleportFinishedSlot;
-    boost::signals2::connection mTeleportFailedSlot;
-
-    bool            mIsMaturityRatingChangingDuringTeleport;
-    bool            mTPNeedsNeabyChatSeparator;
-    U8              mMaturityRatingChange;
-
-    bool            hasPendingTeleportRequest();
-    void            startTeleportRequest();
-
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    void            teleportRequest(const U64& region_handle, const LLVector3& pos_local, const LLVector3& look_at = LLVector3(0, 1, 0));
-// [/RLVa:KB]
-//  void            teleportRequest(const U64& region_handle,
-//                                  const LLVector3& pos_local,             // Go to a named location home
-//                                  bool look_at_from_camera = false);
-    void            doTeleportViaLandmark(const LLUUID& landmark_id);           // Teleport to a landmark
-    void            doTeleportViaLure(const LLUUID& lure_id, bool godlike); // To an invited location
-    void            doTeleportViaLocation(const LLVector3d& pos_global);        // To a global location - this will probably need to be deprecated
-// [RLVa:KB] - Checked: RLVa-2.0.0
-    void            doTeleportViaLocationLookAt(const LLVector3d& pos_global, const LLVector3& look_at);// To a global location, preserving camera rotation
-// [/RLVa:KB]
-//  void            doTeleportViaLocationLookAt(const LLVector3d& pos_global);// To a global location, preserving camera rotation
-
-    void            handleTeleportFinished();
-    void            handleTeleportFailed();
-
+    void            notifyMaturityRatingChangedIfNeeded();
+    void            captureTeleportSourceSLURL();
 
     static void     addTPNearbyChatSeparator();
     static void     onCapabilitiesReceivedAfterTeleport();
 
-    //--------------------------------------------------------------------
-    // Teleport State
-    //--------------------------------------------------------------------
-public:
     ETeleportState  getTeleportState() const;
-    void            setTeleportState(ETeleportState state);
+
 private:
-    ETeleportState  mTeleportState;
-    F64             mTeleportStartTime = 0.0;       // when the current teleport began (LLOutfitCheck::stampsTeleportStart)
-    F64             mRegionChangeStartTime = 0.0;   // committed in setRegion when the agent really moves into another region
-    LLOutfitCheck::ArrivalFlag mArrival;            // setRegion moved the agent into another region since the last arrival
-    void            armSkippedArrival();
-    static LLOutfitCheck::TpPhase teleportPhase(ETeleportState state);
+    bool            mIsMaturityRatingChangingDuringTeleport;
+    U8              mMaturityRatingChange;
+    F64             mRegionChangeStartTime = 0.0;
 
     //--------------------------------------------------------------------
     // Teleport Message

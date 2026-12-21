@@ -72,6 +72,9 @@ public:
     // Every GL object (main thread; LLPipeline::releaseGLBuffers). They are made again on the next use.
     void release();
 
+    // Invalidate temporal cloud history on camera cuts (including local and < 1 km teleports).
+    void invalidateHistory() noexcept { mHistoryValid = false; }
+
 private:
     struct NoiseLoad;
 

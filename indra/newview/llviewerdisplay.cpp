@@ -59,6 +59,7 @@
 #include "llparcel.h"
 #include "llperfstats.h"
 #include "llpostprocess.h"
+#include "llprogressview.h"
 #include "llrender.h"
 #include "llscenemonitor.h"
 #include "llsdjson.h"
@@ -104,6 +105,7 @@
 #include "llrendersphere.h"
 #include "lluicolortable.h"
 // </FS:PP>
+#include "teleport/llteleportcontroller.h"
 
 #include <filesystem>
 #include <iomanip>
@@ -301,197 +303,6 @@ void display_stats()
     }
 }
 
-static void update_tp_display(bool minimized)
-{
-    static LLCachedControl<F32> teleport_arrival_delay(gSavedSettings, "TeleportArrivalDelay");
-    static LLCachedControl<F32> teleport_local_delay(gSavedSettings, "TeleportLocalDelay");
-
-    // <FS:PP> Speed optimisation
-    static LLCachedControl<bool> disable_teleport_screens(gSavedSettings, "FSDisableTeleportScreens");
-    static LLCachedControl<bool> reset_camera_on_tp(gSavedSettings, "FSResetCameraOnTP");
-    static LLCachedControl<LLVector3> nacl_ml_fov_values(gSavedSettings, "_NACL_MLFovValues");
-    // </FS:PP>
-
-    S32 attach_count = 0;
-    if (isAgentAvatarValid())
-    {
-        attach_count = gAgentAvatarp->getAttachmentCount();
-    }
-    F32 teleport_save_time = TELEPORT_EXPIRY + TELEPORT_EXPIRY_PER_ATTACHMENT * attach_count;
-    F32 teleport_elapsed = gTeleportDisplayTimer.getElapsedTimeF32();
-    F32 teleport_percent = teleport_elapsed * (100.f / teleport_save_time);
-    if (gAgent.getTeleportState() != LLAgent::TELEPORT_START && teleport_percent > 100.f)
-    {
-        // Give up.  Don't keep the UI locked forever.
-        LL_WARNS("Teleport") << "Giving up on teleport. elapsed time " << teleport_elapsed << " exceeds max time " << teleport_save_time << LL_ENDL;
-        gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
-        gAgent.setTeleportMessage(std::string());
-    }
-
-    // Make sure the TP progress panel gets hidden in case the viewer window
-    // is minimized *during* a TP. HB
-    if (minimized)
-    {
-        gViewerWindow->setShowProgress(false, false);
-    }
-
-    const std::string& message = gAgent.getTeleportMessage();
-    switch (gAgent.getTeleportState())
-    {
-        case LLAgent::TELEPORT_PENDING:
-        {
-            gTeleportDisplayTimer.reset();
-            std::string msg;
-            if (LLAttachmentsMgr::instance().isGateHolding())
-            {
-                msg = LLAgent::sTeleportProgressMessages["outfit_pending"];
-            }
-            if (msg.empty())    // no translation of the outfit message: fall back to the plain one
-            {
-                msg = LLAgent::sTeleportProgressMessages["pending"];
-            }
-            if (!minimized)
-            {
-                // <FS:PP> Speed optimisation
-                // gViewerWindow->setShowProgress(true, !gSavedSettings.getBOOL("FSDisableTeleportScreens"));
-                gViewerWindow->setShowProgress(true, !disable_teleport_screens());
-                // </FS:PP>
-                gViewerWindow->setProgressPercent(llmin(teleport_percent, 0.0f));
-                gViewerWindow->setProgressString(msg);
-            }
-            gAgent.setTeleportMessage(msg);
-            break;
-        }
-
-        case LLAgent::TELEPORT_START:
-        {
-            // Transition to REQUESTED.  Viewer has sent some kind
-            // of TeleportRequest to the source simulator
-
-            // Reset view angle if in mouselook. Fixes camera angle getting stuck on teleport. -Zi
-            if (gAgentCamera.cameraMouselook())
-            {
-                // If someone knows how to call "View.ZoomDefault" by hand, we should do that instead of
-                // replicating the behavior here. -Zi
-                LLViewerCamera::instance().setDefaultFOV(DEFAULT_FIELD_OF_VIEW);
-                // <FS:PP> Speed optimisation
-                // if (gSavedSettings.getBOOL("FSResetCameraOnTP"))
-                if (reset_camera_on_tp())
-                // </FS:PP>
-                {
-                    gSavedSettings.setF32("CameraAngle", LLViewerCamera::instance().getView()); // FS:LO Dont reset rightclick zoom when we teleport however. Fixes FIRE-6246.
-                }
-                // also, reset the marker for "currently zooming" in the mouselook zoom settings. -Zi
-                // <FS:PP> Speed optimisation
-                // LLVector3 vTemp = gSavedSettings.getVector3("_NACL_MLFovValues");
-                LLVector3 vTemp = nacl_ml_fov_values();
-                // </FS:PP>
-                vTemp.mV[VZ] = 0.0f;
-                gSavedSettings.setVector3("_NACL_MLFovValues", vTemp);
-            }
-
-            gTeleportDisplayTimer.reset();
-            const std::string& msg = LLAgent::sTeleportProgressMessages["requesting"];
-            LL_INFOS("Teleport") << "A teleport request has been sent, setting state to TELEPORT_REQUESTED" << LL_ENDL;
-            gAgent.setTeleportState(LLAgent::TELEPORT_REQUESTED);
-            gAgent.setTeleportMessage(msg);
-            FSData::instance().selectNextMOTD();
-            if (!minimized)
-            {
-                // <FS:PP> Speed optimisation
-                // gViewerWindow->setShowProgress(true, !gSavedSettings.getBOOL("FSDisableTeleportScreens"));
-                gViewerWindow->setShowProgress(true, !disable_teleport_screens());
-                // </FS:PP>
-                gViewerWindow->setProgressPercent(llmin(teleport_percent, 0.0f));
-                gViewerWindow->setProgressString(msg);
-                gViewerWindow->setProgressMessage(gAgent.mMOTD);
-            }
-            break;
-        }
-
-        case LLAgent::TELEPORT_REQUESTED:
-            // Waiting for source simulator to respond
-            if (!minimized)
-            {
-                gViewerWindow->setProgressPercent(llmin(teleport_percent, 37.5f));
-                gViewerWindow->setProgressString(message);
-            }
-            break;
-
-        case LLAgent::TELEPORT_MOVING:
-            // Viewer has received destination location from source simulator
-            if (!minimized)
-            {
-                gViewerWindow->setProgressPercent(llmin(teleport_percent, 75.f));
-                gViewerWindow->setProgressString(message);
-            }
-            break;
-
-        case LLAgent::TELEPORT_START_ARRIVAL:
-            // Transition to ARRIVING.  Viewer has received avatar update, etc.,
-            // from destination simulator
-            gTeleportArrivalTimer.reset();
-            LL_INFOS("Teleport") << "Changing state to TELEPORT_ARRIVING" << LL_ENDL;
-            gAgent.setTeleportState(LLAgent::TELEPORT_ARRIVING);
-            gAgent.setTeleportMessage(LLAgent::sTeleportProgressMessages["arriving"]);
-            gAgent.sheduleTeleportIM();
-            gTextureList.mForceResetTextureStats = true;
-            gAgentCamera.resetView(true, true);
-            if (!minimized)
-            {
-                gViewerWindow->setProgressCancelButtonVisible(false, LLTrans::getString("Cancel"));
-                gViewerWindow->setProgressPercent(75.f);
-            }
-
-            // <FS:Ansariel> FIRE-12004: Attachments getting lost on TP
-            gPostTeleportFinishKillObjectDelayTimer.reset();
-            break;
-
-        case LLAgent::TELEPORT_ARRIVING:
-        // Make the user wait while content "pre-caches"
-        {
-            F32 arrival_fraction = (gTeleportArrivalTimer.getElapsedTimeF32() / teleport_arrival_delay());
-            if (arrival_fraction > 1.f)
-            {
-                arrival_fraction = 1.f;
-                //LLFirstUse::useTeleport();
-                LL_INFOS("Teleport") << "arrival_fraction is " << arrival_fraction << " changing state to TELEPORT_NONE" << LL_ENDL;
-                gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
-            }
-            if (!minimized)
-            {
-                gViewerWindow->setProgressCancelButtonVisible(false, LLTrans::getString("Cancel"));
-                gViewerWindow->setProgressPercent(arrival_fraction * 25.f + 75.f);
-                gViewerWindow->setProgressString(message);
-            }
-            break;
-        }
-
-        case LLAgent::TELEPORT_LOCAL:
-        // Short delay when teleporting in the same sim (progress screen active but not shown - did not
-        // fall-through from TELEPORT_START)
-        {
-            // <FS:CR> FIRE-8721 - Remove local teleport delay
-            //if (gTeleportDisplayTimer.getElapsedTimeF32() > teleport_local_delay())
-            // </FS:CR>
-            {
-                //LLFirstUse::useTeleport();
-                LL_INFOS("Teleport") << "State is local and gTeleportDisplayTimer " << gTeleportDisplayTimer.getElapsedTimeF32()
-                                     << " exceeds teleport_local_delete " << teleport_local_delay
-                                     << "; setting state to TELEPORT_NONE"
-                                     << LL_ENDL;
-                gAgent.setTeleportState(LLAgent::TELEPORT_NONE);
-            }
-            break;
-        }
-
-        case LLAgent::TELEPORT_NONE:
-            // No teleport in progress
-            gViewerWindow->setShowProgress(false, false);
-            gTeleportDisplay = false;
-    }
-}
-
 namespace
 {
 // Hold the actual target pair across nested probe work. The mutable
@@ -648,14 +459,8 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         gViewerWindow->returnEmptyPicks();
         stop_glerror();
 
-        // We still need to update the teleport progress (to get changes done
-        // in TP states, else the sim does not get the messages signaling the
-        // agent's arrival). This fixes BUG-230616. HB
-        if (gTeleportDisplay)
-        {
-            // true = minimized, do not show/update the TP screen. HB
-            update_tp_display(true);
-        }
+        // Teleport protocol state advances on the main loop; sync UI visibility while minimized.
+        LLTeleportController::instance().syncProgressUi(true);
 
         // Run texture subsystem to discard memory while backgrounded
         if (!gNonInteractive)
@@ -781,8 +586,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Teleport Display");
         LLAppViewer::instance()->pingMainloopTimeout("Display:Teleport");
-        // Note: false = not minimized, do update the TP screen. HB
-        update_tp_display(false);
+        LLTeleportController::instance().syncProgressUi(false);
     }
     else if(LLAppViewer::instance()->logoutRequestSent())
     {
@@ -936,6 +740,39 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     if (!gDisconnected && !LLApp::isExiting())
     {
+        // Suppress heavy 3D deferred world passes ONLY while under a fully opaque fullscreen teleport
+        // cover prior to Arriving. During fade-in (alpha < 1) and during Arriving, 3D renders behind
+        // the cover so transitions are seamless and a clean destination image is ready on reveal.
+        const LLProgressView* progress_view = gViewerWindow ? gViewerWindow->getProgressView() : nullptr;
+        const bool skip_world_3d = !for_snapshot
+            && !gSnapshot
+            && LLTeleportController::instance().suppressWorld3DRender()
+            && progress_view != nullptr
+            && progress_view->isFullyOpaque();
+        if (skip_world_3d)
+        {
+            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Display Suppressed Under Opaque Teleport Cover");
+            if (gResizeScreenTexture)
+            {
+                gPipeline.resizeScreenTexture();
+                gResizeScreenTexture = false;
+            }
+            gPipeline.updateGL();
+            LLViewerTexture::updateClass();
+            gBumpImageList.updateImages();
+            gGLTFMaterialList.flushMaterials();
+
+            gGL.setColorMask(true, true);
+            glClearColor(0.f, 0.f, 0.f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+            LLAppViewer::instance()->pingMainloopTimeout("Display:RenderUI");
+            render_ui();
+            swap();
+            gPipeline.clearReferences();
+        }
+        else
+        {
         // Render mirrors and associated hero probes before we render the rest of the scene.
         // This ensures the scene state in the hero probes are exactly the same as the rest of the scene before we render it.
         if (gPipeline.RenderMirrors && !gSnapshot)
@@ -1222,6 +1059,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderUI");
         if (!for_snapshot)
         {
+            LLTeleportController::instance().noteDestinationFrameRendered();
             render_ui();
             swap();
         }
@@ -1230,6 +1068,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLSpatialGroup::sNoDelete = false;
 
         gPipeline.clearReferences();
+        }
     }
 
     LLAppViewer::instance()->pingMainloopTimeout("Display:FrameStats");

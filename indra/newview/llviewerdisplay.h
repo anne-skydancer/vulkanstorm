@@ -38,6 +38,7 @@ extern bool gDisplaySwapBuffers;
 extern bool gDepthDirty;
 extern bool gTeleportDisplay;
 extern LLFrameTimer gTeleportDisplayTimer;
+extern LLFrameTimer gTeleportArrivalTimer;
 extern bool         gForceRenderLandFence;
 extern bool gResizeScreenTexture;
 extern bool gResizeShadowTexture;

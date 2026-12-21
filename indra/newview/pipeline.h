@@ -95,6 +95,8 @@ extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_HUD;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_3D;
 extern LLTrace::BlockTimerStatHandle FTM_RENDER_UI_2D;
 
+namespace vkstorm::teleport { struct WorldViewCut; }
+
 class LLPipeline
 {
     friend class LLProjectorShadows; // <Vulkanstorm/> reads the nearby lights (the pool's light set)
@@ -401,6 +403,7 @@ public:
     void disableLights();
 
     void shiftObjects(const LLVector3 &offset);
+    void onWorldViewCut(const vkstorm::teleport::WorldViewCut& cut);
 
     void setLight(LLDrawable *drawablep, bool is_light);
 

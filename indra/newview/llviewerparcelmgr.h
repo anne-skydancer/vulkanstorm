@@ -312,7 +312,7 @@ public:
 
     boost::signals2::connection setTeleportFinishedCallback(teleport_finished_callback_t cb);
     boost::signals2::connection setTeleportFailedCallback(teleport_failed_callback_t cb);
-    void onTeleportFinished(bool local, const LLVector3d& new_pos);
+    void emitTeleportFinished(const LLVector3d& arrival_pos, bool local);
     void onTeleportFailed();
     bool getTeleportInProgress();
 
@@ -367,10 +367,6 @@ private:
 
     std::vector<LLParcelObserver*> mObservers;
 
-    // Used to communicate between onTeleportFinished() and processParcelProperties()
-    bool                        mTeleportInProgress;
-    bool                        mTeleportWithinRegion{ false };
-    LLVector3d                  mTeleportInProgressPosition;
     teleport_finished_signal_t  mTeleportFinishedSignal;
     teleport_failed_signal_t    mTeleportFailedSignal;
 

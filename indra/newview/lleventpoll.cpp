@@ -43,6 +43,11 @@
 #include "llsdutil.h" // <FS:ND/> for ll_pretty_print_sd
 #include "llviewercontrol.h" // <FS:Beq/> Debug setting for FIRE-36454 etc.
 #include "llviewernetwork.h"
+#include "llworld.h"
+#include "teleport/teleport_handoff.h"
+
+#include <atomic>
+#include <utility>
 
 namespace LLEventPolling
 {
@@ -52,10 +57,14 @@ namespace Details
     class LLEventPollImpl: public std::enable_shared_from_this<LLEventPollImpl>
     {
     public:
-        LLEventPollImpl(const LLHost &sender);
+        LLEventPollImpl(const LLHost &sender, std::uint64_t regionInstanceId, std::uint64_t seedGeneration);
 
         void start(const std::string &url);
         void stop();
+        [[nodiscard]] bool isPollLive() const noexcept
+        {
+            return !mDone && mActive.load(std::memory_order_acquire) && mPollToken.isLive();
+        }
 
     private:
         void                            eventPollCoro(std::string url);
@@ -64,6 +73,10 @@ namespace Details
         void                            handleMessage(const LLSD &content);
 
         bool                            mDone;
+        std::atomic<bool>               mActive{ false };
+        vkstorm::teleport::EventPollToken mPollToken;
+        std::uint64_t                   mRegionInstanceId;
+        std::uint64_t                   mSeedGeneration;
         LLCore::HttpRequest::ptr_t      mHttpRequest;
         LLCore::HttpRequest::policy_t   mHttpPolicy;
         std::string                     mSenderIp;
@@ -85,8 +98,10 @@ namespace Details
     int LLEventPollImpl::sNextCounter = 1;
 
 
-    LLEventPollImpl::LLEventPollImpl(const LLHost &sender) :
+    LLEventPollImpl::LLEventPollImpl(const LLHost &sender, std::uint64_t regionInstanceId, std::uint64_t seedGeneration) :
         mDone(false),
+        mRegionInstanceId(regionInstanceId),
+        mSeedGeneration(seedGeneration),
         mHttpRequest(),
         mHttpPolicy(LLCore::HttpRequest::DEFAULT_POLICY_ID),
         mSenderIp(),
@@ -131,9 +146,11 @@ namespace Details
     {
         if (!url.empty())
         {
+            mActive.store(true, std::memory_order_release);
+            auto self = this->shared_from_this();
             std::string coroname =
                 LLCoros::instance().launch("LLEventPollImpl::eventPollCoro",
-                boost::bind(&LLEventPollImpl::eventPollCoro, this->shared_from_this(), url));
+                [self = std::move(self), url]() { self->eventPollCoro(url); });
             LL_INFOS("LLEventPollImpl") << coroname << " with  url '" << url << LL_ENDL;
         }
     }
@@ -141,6 +158,8 @@ namespace Details
     void LLEventPollImpl::stop()
     {
         mDone = true;
+        mActive.store(false, std::memory_order_release);
+        mPollToken.cancel();
 
         LLCoreHttpUtil::HttpCoroutineAdapter::ptr_t adapter = mAdapter.lock();
         if (adapter)
@@ -275,14 +294,34 @@ namespace Details
                     // some cases the server gets ahead of the viewer and will
                     // return a 404 error (Not Found) before the cancel event
                     // comes back in the queue
-                    // <FS:Beq> FIRE-36454 TP Disconnects in 7.2.3
-                    // LL_WARNS("LLEventPollImpl") << "<" << counter << "> Canceling coroutine, status: " << status.toTerseString()
-                    //     << ", time passed: " << message_time.getElapsedSeconds() << LL_ENDL;
                     LL_WARNS("LLEventPollImpl") << "<" << counter << "> Canceling coroutine, status: " << status.toTerseString()
                         << ", time passed: " << message_time.getElapsedSeconds()
                         << ", llcore retries: " << llcore_retries
                         << ", sender: " << mSenderIp << LL_ENDL;
-                    // </FS:Beq>
+
+                    // If the active main region's EventQueue expired with 404 while we are still connected
+                    // and did not request stop(), schedule a bounded one-shot seed refresh on the main thread
+                    // so the viewer does not silently go deaf to TeleportFinish and CrossedRegion events.
+                    if (!mDone && !gDisconnected && !LLApp::isExiting()
+                        && status == LLCore::HttpStatus(HTTP_NOT_FOUND)
+                        && main_queue && mRegionInstanceId != 0)
+                    {
+                        const std::uint64_t inst_id  = mRegionInstanceId;
+                        const std::uint64_t seed_gen = mSeedGeneration;
+                        const auto guard             = mPollToken.handle();
+                        main_queue->post([inst_id, seed_gen, guard]()
+                        {
+                            if (!guard.isLive() || gDisconnected || LLApp::isExiting() || !LLWorld::instanceExists())
+                            {
+                                return;
+                            }
+                            LLViewerRegion* current = gAgent.getRegion();
+                            if (current && !current->isDead() && current->getRegionInstanceId() == inst_id)
+                            {
+                                current->onEventPollNotFound(seed_gen);
+                            }
+                        });
+                    }
                     break;
                 }
                 else if (!status.isHttpStatus())
@@ -395,11 +434,16 @@ namespace Details
                             // convert data to string and pass that string.
                             const LLSD body = (*i)["body"];
                             (*i)["body"].clear();
-                            // The queued item keeps the impl alive: after stop() the coroutine
-                            // (which holds the launch reference) can end before the main
-                            // queue runs the item.
-                            work = [self = shared_from_this(), msg_name, body]()
+                            // The queued item keeps the impl alive, while guard ensures events posted
+                            // right before stop() / region teardown are discarded at delivery time.
+                            auto guard = mPollToken.handle();
+                            work = [self = shared_from_this(), guard = std::move(guard),
+                                    msg_name = std::move(msg_name), body]()
                             {
+                                if (!guard.isLive() || gDisconnected || LLApp::isExiting())
+                                {
+                                    return;
+                                }
                                 self->handleMessage(msg_name, body);
                             };
                         }
@@ -407,21 +451,28 @@ namespace Details
                     }
                     else
                     {
-                        handleMessage(*i);
+                        if (mPollToken.isLive() && !gDisconnected && !LLApp::isExiting())
+                        {
+                            handleMessage(*i);
+                        }
                     }
                 }
             }
         }
+        mActive.store(false, std::memory_order_release);
         LL_DEBUGS("LLEventPollImpl") << " <" << counter << "> Leaving coroutine." << LL_ENDL;
     }
 
 }
 }
 
-LLEventPoll::LLEventPoll(const std::string& poll_url, const LLHost& sender):
+LLEventPoll::LLEventPoll(const std::string& poll_url,
+                         const LLHost& sender,
+                         std::uint64_t regionInstanceId,
+                         std::uint64_t seedGeneration):
     mImpl()
 {
-    mImpl = std::make_shared<LLEventPolling::Details::LLEventPollImpl>(sender);
+    mImpl = std::make_shared<LLEventPolling::Details::LLEventPollImpl>(sender, regionInstanceId, seedGeneration);
     mImpl->start(poll_url);
 }
 
@@ -429,4 +480,9 @@ LLEventPoll::~LLEventPoll()
 {
     mImpl->stop();
 
+}
+
+bool LLEventPoll::isPollLive() const noexcept
+{
+    return mImpl && mImpl->isPollLive();
 }
