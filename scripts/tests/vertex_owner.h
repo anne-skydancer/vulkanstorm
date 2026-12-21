@@ -127,7 +127,7 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     check(!owner && !llmesh::active);
     glNamedBufferSubData=saved;
     initialize();
-    check(owner && llmesh::active && !active());
+    check(owner && llmesh::active && available() && !active());
     const auto epoch=llmesh::active->epoch;
     std::thread worker([] { initialize(); if (llgeometry::owner || llmesh::active) std::abort(); shutdown(); });
     worker.join();

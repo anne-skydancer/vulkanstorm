@@ -39,6 +39,7 @@
 #include "llrender.h"
 #include "threadpool.h"
 #include "workqueue.h"
+#include <future>
 #include <memory>
 #include <unordered_set>
 
@@ -52,6 +53,8 @@ class LLWindow;
 namespace LLImageGLMemory
 {
     void alloc_tex_image(U32 width, U32 height, U32 intformat, U32 count);
+    // DSA creates textures without disturbing any texture unit.
+    void alloc_named_tex_image(U32 name, U32 width, U32 height, U32 intformat, U32 count);
     // <Vulkanstorm> the same for a texture whose bytes are all there is (render targets the viewer
     // knows exactly): counted by getTextureBytesAllocatedExact(), not in the estimate that the
     // texture budget doubles (LLViewerTexture::updateClass). Freed by free_tex_image.
@@ -372,6 +375,7 @@ public:
     static bool sEnabledMedia;
 
     LLImageGLThread(LLWindow* window);
+    ~LLImageGLThread() override;
 
     // post a function to be executed on the LLImageGL background thread
     template <typename CALLABLE>
@@ -382,13 +386,13 @@ public:
 
     void run() override;
 
-    // <Vulkanstorm/> false when the worker context could not be created (the thread never started)
+    // The constructor waits for activation on the actual upload thread.
     bool hasContext() const { return mContext != nullptr; }
 
 private:
     LLWindow* mWindow;
     void* mContext = nullptr;
-    LLAtomicBool mFinished;
+    std::promise<bool> mStarted;
 };
 
 #endif // LL_LLIMAGEGL_H

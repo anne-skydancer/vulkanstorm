@@ -1025,15 +1025,10 @@ bool LLPipeline::allocateScreenBufferInternal(U32 resX, U32 resY)
     S32 shadow_detail = RenderShadowDetail;
     bool ssao = RenderDeferredSSAO;
 
-    //allocate deferred rendering color buffers
-    if (!mRT->deferredScreen.allocate(resX, resY, GL_RGBA, true)) return false;
-    if (!addDeferredAttachments(mRT->deferredScreen)) return false;
+    static LLCachedControl<bool> emissive(gSavedSettings, "RenderEnableEmissiveBuffer", false);
+    if (!mRT->allocateDeferred(resX, resY, hdr, emissive(), mRT == &mMainRT)) return false;
 
     GLuint screenFormat = hdr ? GL_RGBA16F : GL_RGBA;
-
-    if (!mRT->screen.allocate(resX, resY, GL_RGBA16F)) return false;
-
-    mRT->deferredScreen.shareDepthBuffer(mRT->screen);
 
     // <FS:Beq> restore setSphere
     // if (hdr || shadow_detail > 0 || ssao || RenderDepthOfField))
@@ -1530,16 +1525,13 @@ void LLPipeline::releaseScreenBuffers()
     releaseShadowStochasticHistory(); // <Vulkanstorm/> Stochastic shadows' history
     mShadowSTFailedWidth = mShadowSTFailedHeight = 0;
 
-    mRT->screen.release();
-    mRT->deferredScreen.release();
+    mRT->releaseDeferred();
     mRT->deferredLight.release();
 
-    mAuxillaryRT.screen.release();
-    mAuxillaryRT.deferredScreen.release();
+    mAuxillaryRT.releaseDeferred();
     mAuxillaryRT.deferredLight.release();
 
-    mHeroProbeRT.screen.release();
-    mHeroProbeRT.deferredScreen.release();
+    mHeroProbeRT.releaseDeferred();
     mHeroProbeRT.deferredLight.release();
 
     mPreviewScreen.release(); // <FS:Beq/> dedicated preview target

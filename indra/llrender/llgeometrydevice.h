@@ -12,6 +12,8 @@ namespace llgeometry
 // upload workers. Unsupported contexts retain the normal buffer path.
 void initialize() noexcept;
 void shutdown() noexcept;
+// Allocation also happens during startup and resize, outside a display scope.
+bool available() noexcept;
 bool active() noexcept;
 bool inGBuffer() noexcept;
 

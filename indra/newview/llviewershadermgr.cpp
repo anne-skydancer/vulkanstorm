@@ -3792,6 +3792,47 @@ bool LLViewerShaderMgr::loadShadersAvatar()
     return true;
 }
 
+static bool loadCopyShader(LLGLSLShader& shader, S32 level, bool depth)
+{
+    shader.mName = depth ? "Copy Depth Shader" : "Copy Shader";
+    shader.clearPermutations();
+    if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
+    {
+        shader.mShaderLevel = 1;
+        shader.mFeatures.attachNothing = true;
+        shader.mShaderFiles = {
+            { "slang/copyVertex.glsl", GL_VERTEX_SHADER },
+            { depth ? "slang/copyDepth.glsl" : "slang/copyColor.glsl", GL_FRAGMENT_SHADER }
+        };
+        if (shader.createShader() && shader.getAttribLocation(LLVertexBuffer::TYPE_VERTEX) == 0)
+        {
+            // Downsampling binds colour on unit zero. Water and haze query
+            // both units and accept either order from the uniform mapper.
+            const S32 color_unit = shader.getTextureChannel(LLShaderMgr::DIFFUSE_MAP);
+            const S32 depth_unit = shader.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH);
+            if (depth ? (color_unit >= 0 && depth_unit >= 0 && color_unit != depth_unit)
+                      : (color_unit == 0 && depth_unit == -1))
+            {
+                LL_INFOS("ShaderLoading") << shader.mName << " loaded from Slang GLSL 460" << LL_ENDL;
+                return true;
+            }
+        }
+        LL_WARNS("ShaderLoading") << shader.mName << " unavailable from Slang, loading interface shaders" << LL_ENDL;
+    }
+
+    shader.mFeatures.attachNothing = false;
+    shader.mShaderLevel = level;
+    shader.mShaderFiles = {
+        { "interface/copyV.glsl", GL_VERTEX_SHADER },
+        { "interface/copyF.glsl", GL_FRAGMENT_SHADER }
+    };
+    if (depth)
+    {
+        shader.addPermutation("COPY_DEPTH", "1");
+    }
+    return shader.createShader();
+}
+
 bool LLViewerShaderMgr::loadShadersInterface()
 {
     LL_PROFILE_ZONE_SCOPED;
@@ -4051,24 +4092,12 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        gCopyProgram.mName = "Copy Shader";
-        gCopyProgram.mShaderFiles.clear();
-        gCopyProgram.mShaderFiles.push_back(make_pair("interface/copyV.glsl", GL_VERTEX_SHADER));
-        gCopyProgram.mShaderFiles.push_back(make_pair("interface/copyF.glsl", GL_FRAGMENT_SHADER));
-        gCopyProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        success = gCopyProgram.createShader();
+        success = loadCopyShader(gCopyProgram, mShaderLevel[SHADER_INTERFACE], false);
     }
 
     if (success)
     {
-        gCopyDepthProgram.mName = "Copy Depth Shader";
-        gCopyDepthProgram.mShaderFiles.clear();
-        gCopyDepthProgram.mShaderFiles.push_back(make_pair("interface/copyV.glsl", GL_VERTEX_SHADER));
-        gCopyDepthProgram.mShaderFiles.push_back(make_pair("interface/copyF.glsl", GL_FRAGMENT_SHADER));
-        gCopyDepthProgram.clearPermutations();
-        gCopyDepthProgram.addPermutation("COPY_DEPTH", "1");
-        gCopyDepthProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        success = gCopyDepthProgram.createShader();
+        success = loadCopyShader(gCopyDepthProgram, mShaderLevel[SHADER_INTERFACE], true);
     }
 
     if (success)

@@ -75,6 +75,11 @@ void LLImageGLMemory::alloc_tex_image(U32 width, U32 height, U32 intformat, U32 
     U32 texUnit = gGL.getCurrentTexUnitIndex();
     llassert(texUnit == 0); // allocations should always be done on tex unit 0
     U32 texName = gGL.getTexUnit(texUnit)->getCurrTexture();
+    alloc_named_tex_image(texName, width, height, intformat, count);
+}
+
+void LLImageGLMemory::alloc_named_tex_image(U32 texName, U32 width, U32 height, U32 intformat, U32 count)
+{
     U64 size = LLImageGL::dataFormatBytes(intformat, width, height);
     size *= count;
 
@@ -288,14 +293,22 @@ void LLImageGL::initClass(LLWindow* window, S32 num_catagories, bool skip_analyz
         glGenBuffers(1, &sScratchPBO);
     }
 
-    if (thread_texture_loads || thread_media_updates)
+    LLImageGLThread::sEnabledTextures = false;
+    LLImageGLThread::sEnabledMedia = false;
+    if ((thread_texture_loads || thread_media_updates) && gGLManager.mGLVersion > 3.95f)
     {
         LLImageGLThread::createInstance(window);
-        // <Vulkanstorm> without a worker context nothing drains the thread's queue: keep both off, whatever the settings say
-        const bool thread_ok = LLSimpleton<LLImageGLThread>::getInstance()->hasContext() && gGLManager.mGLVersion > 3.95f;
-        LLImageGLThread::sEnabledTextures = thread_ok ? thread_texture_loads : false;
-        LLImageGLThread::sEnabledMedia = thread_ok ? thread_media_updates : false;
-        // </Vulkanstorm>
+        if (LLSimpleton<LLImageGLThread>::getInstance()->hasContext())
+        {
+            LLImageGLThread::sEnabledTextures = thread_texture_loads;
+            LLImageGLThread::sEnabledMedia = thread_media_updates;
+            LL_INFOS("RenderInit") << "GL upload worker ready textures=" << thread_texture_loads
+                                   << " media=" << thread_media_updates << LL_ENDL;
+        }
+        else
+        {
+            LL_WARNS("RenderInit") << "GL upload worker unavailable, using display thread" << LL_ENDL;
+        }
     }
 }
 
@@ -319,6 +332,8 @@ void LLImageGL::allocateConversionBuffer()
 void LLImageGL::cleanupClass()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
+    LLImageGLThread::sEnabledTextures = false;
+    LLImageGLThread::sEnabledMedia = false;
     LLImageGLThread::deleteSingleton();
     if (sScratchPBO != 0)
     {
@@ -2727,32 +2742,75 @@ LLImageGLThread::LLImageGLThread(LLWindow* window)
     , mWindow(window)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    mFinished = false;
-
-    mContext = mWindow->createSharedContext();
-
-    // <FS:ND> If context creating is not supported (SDL1), mark texture thread disabled and exit
-    if( !mContext )
+    // ThreadPoolSizes can override the default width. One GL context must
+    // have exactly one owner, and a queue with zero workers never drains.
+    if (getConfiguredWidth("LLImageGL", 1) != 1)
     {
-        sEnabledTextures = false;
-        mFinished = true;
+        LL_WARNS("RenderInit") << "LLImageGL requires exactly one worker" << LL_ENDL;
+        close();
         return;
     }
-    // </FS:ND>
 
-    LL::ThreadPool::start();
+    mContext = mWindow->createSharedContext();
+    if (!mContext)
+    {
+        close();
+        return;
+    }
+
+    auto started = mStarted.get_future();
+    try
+    {
+        LL::ThreadPool::start();
+    }
+    catch (const std::system_error& error)
+    {
+        LL_WARNS("RenderInit") << "GL upload worker launch failed. " << error.what() << LL_ENDL;
+        const bool launched = getWidth() != 0;
+        close();
+        if (!launched) mWindow->destroySharedContext(mContext);
+        mContext = nullptr;
+        return;
+    }
+
+    // Only startup waits. No producer may post GL work until the worker
+    // owns the context and its thread-local renderer is initialized.
+    if (!started.get())
+    {
+        close();
+        mContext = nullptr;
+    }
+}
+
+LLImageGLThread::~LLImageGLThread()
+{
+    // Complete worker cleanup while the derived object's state is alive.
+    close();
 }
 
 void LLImageGLThread::run()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    // We must perform setup on this thread before actually servicing our
-    // WorkQueue, likewise cleanup afterwards.
-    mWindow->makeContextCurrent(mContext);
-    gGL.init(false);
-    LL_PROFILER_GPU_CONTEXT_NS("LLImageGL Context", 17);
-    LL::ThreadPool::run();
-    gGL.shutdown();
+    bool current = false;
+    bool ready = false;
+    try
+    {
+        mWindow->makeContextCurrent(mContext);
+        current = true;
+        if (gGL.init(false))
+        {
+            LL_PROFILER_GPU_CONTEXT_NS("LLImageGL Context", 17);
+            ready = true;
+        }
+    }
+    catch (const std::exception& error)
+    {
+        LL_WARNS("RenderInit") << "GL upload worker setup failed. " << error.what() << LL_ENDL;
+    }
+
+    mStarted.set_value(ready);
+    if (ready) LL::ThreadPool::run();
+    if (current) gGL.shutdown();
     mWindow->destroySharedContext(mContext);
 }
 

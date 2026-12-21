@@ -54,6 +54,7 @@
 #include "llvoavatar.h"
 #include "llviewershadermgr.h"
 #include "llgeometrydraw.h"
+#include "llsurfacebindings.h"
 
 S32 LLDrawPool::sNumDrawPools = 0;
 
@@ -429,6 +430,11 @@ void LLRenderPass::renderRiggedGroup(LLSpatialGroup* group, U32 type, bool textu
     }
 }
 
+// Only the two deferred diffuse programs can submit adjacent texture
+// ranges here. All other users of pushBatch retain one draw per call.
+static U32 pushTexturedRange(LLDrawInfo& params, bool texture, bool batch_textures,
+                             LLCullResult::drawinfo_iterator first, LLCullResult::drawinfo_iterator end);
+
 void LLRenderPass::pushBatches(U32 type, bool texture, bool batch_textures)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
@@ -438,10 +444,10 @@ void LLRenderPass::pushBatches(U32 type, bool texture, bool batch_textures)
         auto* end = gPipeline.endRenderMap(type);
         for (LLCullResult::drawinfo_iterator i = begin; i != end; )
         {
-            LLDrawInfo* pparams = *i;
+            const bool adjacent = batch_textures && type == PASS_SIMPLE;
+            const U32 count = pushTexturedRange(**i, texture, batch_textures, adjacent ? i : nullptr, end);
+            i += count - 1;
             LLCullResult::increment_iterator(i, end);
-
-            pushBatch(*pparams, texture, batch_textures);
         }
     }
     else
@@ -531,10 +537,11 @@ void LLRenderPass::pushMaskBatches(U32 type, bool texture, bool batch_textures)
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
-        LLDrawInfo* pparams = *i;
+        LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha((*i)->mAlphaMaskCutoff);
+        const bool adjacent = batch_textures && type == PASS_ALPHA_MASK;
+        const U32 count = pushTexturedRange(**i, texture, batch_textures, adjacent ? i : nullptr, end);
+        i += count - 1;
         LLCullResult::increment_iterator(i, end);
-        LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(pparams->mAlphaMaskCutoff);
-        pushBatch(*pparams, texture, batch_textures);
     }
 }
 
@@ -583,17 +590,46 @@ void LLRenderPass::applyModelMatrix(const LLMatrix4* model_matrix)
     }
 }
 
-void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textures)
+static bool sameDiffuseInputs(const LLDrawInfo& a, const LLDrawInfo& b)
+{
+    // Match the exact units selected by bindFast below. A missing image
+    // needs per-draw recovery and cannot share the first draw's bindings.
+    if (b.mTextureMatrix || b.mMaterial || b.mGLTFMaterial || a.mAlphaMaskCutoff != b.mAlphaMaskCutoff)
+    {
+        return false;
+    }
+    const auto size = a.mTextureList.size();
+    if (size != b.mTextureList.size())
+    {
+        return false;
+    }
+    if (size <= 1)
+    {
+        return a.mTexture && a.mTexture == b.mTexture && a.mTexture->getTexName();
+    }
+    for (size_t unit = 0; unit < size; ++unit)
+    {
+        const auto& image = a.mTextureList[unit];
+        if (!image || image != b.mTextureList[unit] || !image->getTexName())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static U32 pushTexturedRange(LLDrawInfo& params, bool texture, bool batch_textures,
+                             LLCullResult::drawinfo_iterator first, LLCullResult::drawinfo_iterator end)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     llassert(texture);
 
     if (!params.mCount)
     {
-        return;
+        return 1;
     }
 
-    applyModelMatrix(params);
+    LLRenderPass::applyModelMatrix(params);
 
     bool tex_setup = false;
 
@@ -632,16 +668,29 @@ void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textur
     if (params.mVertexBuffer == nullptr)
     {
         LL_WARNS() << "LLRenderPass::pushBatch: params.mVertexBuffer is nullptr. drawRange skipped." << LL_ENDL;
-        return;
+        return 1;
     }
     // </FS:Beq>
-    llgeometry::drawIndexed(params, llgeometry::inGBuffer());
+    const bool device = llgeometry::inGBuffer();
+    if (first && first + 1 != end && device && params.mVertexBuffer->volume() &&
+        !params.mTextureMatrix && !params.mAvatar && !params.mSkinInfo &&
+        !params.mMaterial && !params.mGLTFMaterial)
+    {
+        return llgeometry::drawAdjacent(first, end, sameDiffuseInputs);
+    }
+    llgeometry::drawIndexed(params, device);
     if (tex_setup)
     {
         gGL.matrixMode(LLRender::MM_TEXTURE0);
         gGL.loadIdentity();
         gGL.matrixMode(LLRender::MM_MODELVIEW);
     }
+    return 1;
+}
+
+void LLRenderPass::pushBatch(LLDrawInfo& params, bool texture, bool batch_textures)
+{
+    pushTexturedRange(params, texture, batch_textures, nullptr, nullptr);
 }
 
 void LLRenderPass::pushUntexturedBatch(LLDrawInfo& params)
@@ -808,9 +857,41 @@ void LLRenderPass::pushGLTFBatches(U32 type, bool textured)
     }
 }
 
+// Only the primary G-buffer lists own a sequence of material bindings.
+// Preview, glow, impostor and shadow callers retain their own cutoff rules.
+static bool ownsWorldSurfaces()
+{
+    return llgeometry::inGBuffer() && !LLPipeline::sShadowRender && !LLPipeline::sImpostorRender &&
+        !LLPipeline::sRenderingHUDs && !LLPipeline::sReflectionRender;
+}
+
+static void drawGLTFBatch(LLDrawInfo& params, llsurface::Bindings* surfaces)
+{
+    auto& mat = params.mGLTFMaterial;
+    if (mat.notNull())
+    {
+        if (surfaces)
+        {
+            surfaces->pbr(*LLGLSLShader::sCurBoundShaderPtr, *mat, params.mTexture);
+        }
+        else
+        {
+            mat->bind(params.mTexture);
+        }
+    }
+
+    LLGLDisable cull_face(mat.notNull() && mat->mDoubleSided ? GL_CULL_FACE : 0);
+    setup_texture_matrix(params);
+    LLRenderPass::applyModelMatrix(params);
+    llgeometry::drawIndexed(params, llgeometry::inGBuffer());
+    teardown_texture_matrix(params);
+}
+
 void LLRenderPass::pushGLTFBatches(U32 type)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    llsurface::Bindings surfaces;
+    auto* bindings = ownsWorldSurfaces() ? &surfaces : nullptr;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
@@ -819,7 +900,7 @@ void LLRenderPass::pushGLTFBatches(U32 type)
         LLDrawInfo& params = **i;
         LLCullResult::increment_iterator(i, end);
 
-        pushGLTFBatch(params);
+        drawGLTFBatch(params, bindings);
     }
 }
 
@@ -841,22 +922,7 @@ void LLRenderPass::pushUntexturedGLTFBatches(U32 type)
 // static
 void LLRenderPass::pushGLTFBatch(LLDrawInfo& params)
 {
-    auto& mat = params.mGLTFMaterial;
-
-    if (mat.notNull())
-    {
-        mat->bind(params.mTexture);
-    }
-
-    LLGLDisable cull_face(mat.notNull() && mat->mDoubleSided ? GL_CULL_FACE : 0);
-
-    setup_texture_matrix(params);
-
-    applyModelMatrix(params);
-
-    llgeometry::drawIndexed(params, llgeometry::inGBuffer());
-
-    teardown_texture_matrix(params);
+    drawGLTFBatch(params, nullptr);
 }
 
 // static
@@ -895,6 +961,8 @@ void LLRenderPass::pushRiggedGLTFBatches(U32 type, bool textured)
 void LLRenderPass::pushRiggedGLTFBatches(U32 type)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    llsurface::Bindings surfaces;
+    const bool own_surfaces = ownsWorldSurfaces();
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     bool skipLastSkin = false;
@@ -907,7 +975,17 @@ void LLRenderPass::pushRiggedGLTFBatches(U32 type)
         LLDrawInfo& params = **i;
         LLCullResult::increment_iterator(i, end);
 
-        pushRiggedGLTFBatch(params, lastAvatar, lastMeshId, skipLastSkin);
+        if (own_surfaces)
+        {
+            if (surfaces.skin(*LLGLSLShader::sCurBoundShaderPtr, params.mAvatar, params.mSkinInfo))
+            {
+                drawGLTFBatch(params, &surfaces);
+            }
+        }
+        else
+        {
+            pushRiggedGLTFBatch(params, lastAvatar, lastMeshId, skipLastSkin);
+        }
     }
 }
 

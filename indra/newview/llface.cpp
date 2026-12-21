@@ -25,6 +25,7 @@
  */
 
 #include "llviewerprecompiledheaders.h"
+#include <cstring>
 
 #include "lldrawable.h" // lldrawable needs to be included before llface
 #include "llface.h"
@@ -1295,11 +1296,27 @@ void push_for_transform(LLVertexBuffer* buff, U32 source_count, U32 dest_count)
     }
 }
 
+const LLMatrix4a& LLFace::BindShapeNormals::resolve(const LLMatrix4a& shape)
+{
+    // Measure identity by all 16 source lanes, including signed zeros.
+    // Mesh identity, pose and a skin pointer do not identify these bytes.
+    if (!mReady || std::memcmp(mShape.getF32ptr(), shape.getF32ptr(), 16 * sizeof(F32)) != 0)
+    {
+        glm::mat4 m = glm::make_mat4(shape.getF32ptr());
+        m = glm::transpose(glm::inverse(m));
+        mNormal.loadu(glm::value_ptr(m));
+        mShape = shape;
+        mReady = true;
+    }
+    return mNormal;
+}
+
 bool LLFace::getGeometryVolume(const LLVolume& volume,
                                 S32 face_index,
                                 const LLMatrix4& mat_vert_in,
                                 const LLMatrix3& mat_norm_in,
                                 U16 index_offset,
+                                BindShapeNormals& bind_normals,
                                 bool force_rebuild,
                                 bool no_debug_assert,
                                 bool rebuild_for_gltf)
@@ -1397,7 +1414,8 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
         // Recursive call the same function with the argument rebuild_for_gltf set to true
         // This call will make geometry in mVertexBuffer but in fact for mVertexBufferGLTF
         mVertexBufferGLTF.swap(mVertexBufferGLTF, mVertexBuffer);
-        getGeometryVolume(volume, face_index, mat_vert_in, mat_norm_in, index_offset, force_rebuild, no_debug_assert, true);
+        getGeometryVolume(volume, face_index, mat_vert_in, mat_norm_in, index_offset, bind_normals,
+                          force_rebuild, no_debug_assert, true);
         mVertexBufferGLTF.swap(mVertexBufferGLTF, mVertexBuffer);
         mVertexBufferGLTF->unmapBuffer();
     }
@@ -1662,10 +1680,7 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
                 skin = mSkinInfo;
             }
 
-            //TODO -- cache this (check profile marker above)?
-            glm::mat4 m = glm::make_mat4((F32*)skin->mBindShapeMatrix.getF32ptr());
-            m = glm::transpose(glm::inverse(m));
-            mat_normal.loadu(glm::value_ptr(m));
+            mat_normal = bind_normals.resolve(skin->mBindShapeMatrix);
         }
         else
         {

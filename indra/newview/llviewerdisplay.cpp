@@ -28,6 +28,7 @@
 
 #include "llviewerdisplay.h"
 #include "llgeometrydevice.h"
+#include "llframeplan.h"
 
 #include "fsyspath.h"
 #include "hexdump.h"
@@ -489,6 +490,92 @@ static void update_tp_display(bool minimized)
             gViewerWindow->setShowProgress(false, false);
             gTeleportDisplay = false;
     }
+}
+
+namespace
+{
+// Hold the actual target pair across nested probe work. The mutable
+// pipeline selector may point at a different pack inside a draw.
+struct WorldCommands
+{
+    llframe::Targets& targets;
+    bool probe;
+
+    void begin(bool wireframe)
+    {
+        gGL.setColorMask(true, true);
+        targets.deferredScreen.bindTarget();
+        if (wireframe)
+            glClearColor(0.5f, 0.5f, 0.5f, 1.f);
+        else
+            glClearColor(1.f, 0.f, 1.f, 1.f);
+        targets.deferredScreen.clear();
+        if (!probe)
+        {
+            gGL.setColorMask(true, false);
+            LLAppViewer::instance()->pingMainloopTimeout("Display:RenderGeom");
+        }
+    }
+
+    void depth()
+    {
+        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+        gGL.setColorMask(false, false);
+        constexpr U32 types[] = { LLRenderPass::PASS_SIMPLE, LLRenderPass::PASS_FULLBRIGHT,
+                                  LLRenderPass::PASS_SHINY };
+        gOcclusionProgram.bind();
+        for (auto type : types)
+            gPipeline.renderObjects(type, LLVertexBuffer::MAP_VERTEX, false);
+        gOcclusionProgram.unbind();
+    }
+
+    void geometry(llframe::View view)
+    {
+        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+        if (view == llframe::View::Probe)
+        {
+            gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance());
+            return;
+        }
+        LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5");
+        gGL.setColorMask(true, true);
+        llgeometry::GBuffer geometry_pass(targets.deferredScreen);
+        gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
+    }
+
+    void unbind()
+    {
+        LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Texture Unbind");
+        for (S32 i = 0; i < gGLManager.mNumTextureImageUnits; ++i)
+        {
+            auto* unit = gGL.getTexUnit(i);
+            if (unit->getCurrType() != LLTexUnit::TT_NONE)
+            {
+                unit->unbind(unit->getCurrType());
+                unit->disable();
+            }
+        }
+    }
+
+    void end()
+    {
+        if (!probe)
+            LLAppViewer::instance()->pingMainloopTimeout("Display:RenderFlush");
+        targets.deferredScreen.flush();
+    }
+
+    void light()
+    {
+        llassert(gPipeline.mRT == &targets);
+        gPipeline.renderDeferredLighting();
+    }
+};
+
+void draw_world(const llframe::Plan& plan)
+{
+    WorldCommands commands{*gPipeline.mRT, plan.view == llframe::View::Probe};
+    plan.execute(commands);
+}
 }
 
 // Paint the display!
@@ -1119,78 +1206,11 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
         stop_glerror();
 
-        gGL.setColorMask(true, true);
-
-        gPipeline.mRT->deferredScreen.bindTarget();
-        if (gUseWireframe)
-        {
-            constexpr F32 g = 0.5f;
-            glClearColor(g, g, g, 1.f);
-        }
-        else
-        {
-            glClearColor(1, 0, 1, 1);
-        }
-        gPipeline.mRT->deferredScreen.clear();
-
-        gGL.setColorMask(true, false);
-
-        LLAppViewer::instance()->pingMainloopTimeout("Display:RenderGeom");
-
-        if (!(LLAppViewer::instance()->logoutRequestSent() && LLAppViewer::instance()->hasSavedFinalSnapshot())
-                && !gRestoreGL)
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("display - 5")
-            LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
-
-            static LLCachedControl<bool> render_depth_pre_pass(gSavedSettings, "RenderDepthPrePass", false);
-            if (render_depth_pre_pass)
-            {
-                gGL.setColorMask(false, false);
-
-                constexpr U32 types[] = {
-                    LLRenderPass::PASS_SIMPLE,
-                    LLRenderPass::PASS_FULLBRIGHT,
-                    LLRenderPass::PASS_SHINY
-                };
-
-                U32 num_types = LL_ARRAY_SIZE(types);
-                gOcclusionProgram.bind();
-                for (U32 i = 0; i < num_types; i++)
-                {
-                    gPipeline.renderObjects(types[i], LLVertexBuffer::MAP_VERTEX, false);
-                }
-
-                gOcclusionProgram.unbind();
-
-            }
-
-            gGL.setColorMask(true, true);
-            llgeometry::GBuffer geometry_pass(gPipeline.mRT->deferredScreen);
-            gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance(), true);
-        }
-
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Texture Unbind");
-            for (S32 i = 0; i < gGLManager.mNumTextureImageUnits; i++)
-            { //dummy cleanup of any currently bound textures
-                if (gGL.getTexUnit(i)->getCurrType() != LLTexUnit::TT_NONE)
-                {
-                    gGL.getTexUnit(i)->unbind(gGL.getTexUnit(i)->getCurrType());
-                    gGL.getTexUnit(i)->disable();
-                }
-            }
-        }
-
-        LLAppViewer::instance()->pingMainloopTimeout("Display:RenderFlush");
-
-        LLRenderTarget &rt = (gPipeline.sRenderDeferred ? gPipeline.mRT->deferredScreen : gPipeline.mRT->screen);
-        rt.flush();
-
-        if (LLPipeline::sRenderDeferred)
-        {
-            gPipeline.renderDeferredLighting();
-        }
+        static LLCachedControl<bool> depth_prepass(gSavedSettings, "RenderDepthPrePass", false);
+        const bool finished = LLAppViewer::instance()->logoutRequestSent() &&
+                              LLAppViewer::instance()->hasSavedFinalSnapshot();
+        draw_world({for_snapshot ? llframe::View::Snapshot : llframe::View::Display,
+                    bool(gUseWireframe), !finished && !gRestoreGL, depth_prepass(), LLPipeline::sRenderDeferred});
 
         LLPipeline::sUnderWaterRender = false;
 
@@ -1391,26 +1411,7 @@ void display_cube_face()
 
     LLPipeline::sUnderWaterRender = LLViewerCamera::getInstance()->cameraUnderWater();
 
-    gGL.setColorMask(true, true);
-
-    gPipeline.mRT->deferredScreen.bindTarget();
-    if (gUseWireframe)
-    {
-        glClearColor(0.5f, 0.5f, 0.5f, 1.f);
-    }
-    else
-    {
-        glClearColor(1.f, 0.f, 1.f, 1.f);
-    }
-    gPipeline.mRT->deferredScreen.clear();
-
-    LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
-
-    gPipeline.renderGeomDeferred(*LLViewerCamera::getInstance());
-
-    gPipeline.mRT->deferredScreen.flush();
-
-    gPipeline.renderDeferredLighting();
+    draw_world({llframe::View::Probe, bool(gUseWireframe), true, false, true});
 
     LLPipeline::sUnderWaterRender = false;
 
