@@ -467,6 +467,7 @@ bool LLGLSLShader::createShader()
     // Attach existing objects
     if (!LLShaderMgr::instance()->attachShaderFeatures(this))
     {
+        if (mDefines.erase("LL_POSE_RING_V1")) return createShader();
         unloadInternal();
         return false;
     }
@@ -482,6 +483,10 @@ bool LLGLSLShader::createShader()
     if (!success)
     {
         LL_SHADER_LOADING_WARNS() << "Failed to link shader: " << mName << LL_ENDL;
+
+        // The helper selection participates in the program hash. Retry
+        // this exact class with uniform skinning before dropping a level.
+        if (mDefines.erase("LL_POSE_RING_V1")) return createShader();
 
         // Try again using a lower shader level;
         if (mShaderLevel > 0)

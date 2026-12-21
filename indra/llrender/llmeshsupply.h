@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "llgeometryplatform.h"
 #include <cstdint>
 #include <list>
 
@@ -54,7 +55,7 @@ void discardBindings(std::uint32_t vertices,std::uint32_t indices) noexcept;
 
 // Build the same attribute formats for the display and viewer arrays.
 // The caller owns the returned GL name. Requires the display context.
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
 std::uint32_t createArray(std::uint32_t mask) noexcept;
 #endif
 

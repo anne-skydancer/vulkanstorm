@@ -39,6 +39,7 @@
 #include "llgl.h"
 #include "llglslshader.h"
 #include "llrender.h"
+#include "llimagetransfer.h"
 #include "llwindow.h"
 #include "llframetimer.h"
 #include <unordered_set>
@@ -52,6 +53,12 @@ extern LL_COMMON_API bool on_main_thread();
 //----------------------------------------------------------------------------
 const F32 MIN_TEXTURE_LIFETIME = 10.f;
 const F32 CONVERSION_SCRATCH_BUFFER_GL_VERSION = 3.29f;
+
+static llimage::Transfer textureTransfer(GLenum pixels, GLint storage)
+{
+    return llimage::transfer(pixels, storage, LLRender::sGLCoreProfile &&
+                            gGLManager.mGLVersion >= CONVERSION_SCRATCH_BUFFER_GL_VERSION);
+}
 
 //which power of 2 is i?
 //assumes i is a power of 2 > 0
@@ -1281,6 +1288,7 @@ bool LLImageGL::setSubImage(const U8* datap, S32 data_width, S32 data_height, S3
         if (!res) LL_ERRS() << "LLImageGL::setSubImage(): bindTexture failed" << LL_ENDL;
         stop_glerror();
 
+        const auto format = textureTransfer(mFormatPrimary, mFormatInternal);
         const bool use_sub_image = should_stagger_image_set(isCompressed());
         if (!use_sub_image)
         {
@@ -1288,11 +1296,11 @@ bool LLImageGL::setSubImage(const U8* datap, S32 data_width, S32 data_height, S3
             // setManualImage? Maybe because it only gets called with the
             // dimensions of the full image?  Or because the image is never
             // compressed?
-            glTexSubImage2D(mTarget, 0, x_pos, y_pos, width, height, mFormatPrimary, mFormatType, sub_datap);
+            glTexSubImage2D(mTarget, 0, x_pos, y_pos, width, height, format.pixels, mFormatType, sub_datap);
         }
         else
         {
-            sub_image_lines(mTarget, 0, x_pos, y_pos, width, height, mFormatPrimary, mFormatType, sub_datap, data_width);
+            sub_image_lines(mTarget, 0, x_pos, y_pos, width, height, format.pixels, mFormatType, sub_datap, data_width);
         }
         gGL.getTexUnit(0)->disable();
         stop_glerror();
@@ -1405,29 +1413,10 @@ void LLImageGL::setManualImage(U32 target, S32 miplevel, S32 intformat, S32 widt
         LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
         if (gGLManager.mGLVersion >= CONVERSION_SCRATCH_BUFFER_GL_VERSION)
         {
-            if (pixformat == GL_ALPHA)
-            { //GL_ALPHA is deprecated, convert to RGBA
-                const GLint mask[] = { GL_ZERO, GL_ZERO, GL_ZERO, GL_RED };
-                glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
-                pixformat = GL_RED;
-                intformat = GL_R8;
-            }
-
-            if (pixformat == GL_LUMINANCE)
-            { //GL_LUMINANCE is deprecated, convert to GL_RGBA
-                const GLint mask[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
-                glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
-                pixformat = GL_RED;
-                intformat = GL_R8;
-            }
-
-            if (pixformat == GL_LUMINANCE_ALPHA)
-            { //GL_LUMINANCE_ALPHA is deprecated, convert to RGBA
-                const GLint mask[] = { GL_RED, GL_RED, GL_RED, GL_GREEN };
-                glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, mask);
-                pixformat = GL_RG;
-                intformat = GL_RG8;
-            }
+            const auto format = textureTransfer(pixformat, intformat);
+            format.sampling(target);
+            pixformat = format.pixels;
+            intformat = format.storage;
         }
         else
         {
@@ -2028,7 +2017,8 @@ bool LLImageGL::readBackRaw(S32 discard_level, LLImageRaw* imageraw, bool compre
             return false ;
         }
 
-        glGetTexImage(GL_TEXTURE_2D, gl_discard, mFormatPrimary, mFormatType, (GLvoid*)(imageraw->getData()));
+        const auto format = textureTransfer(mFormatPrimary, mFormatInternal);
+        glGetTexImage(GL_TEXTURE_2D, gl_discard, format.pixels, mFormatType, (GLvoid*)(imageraw->getData()));
         //stop_glerror();
     }
 
@@ -2667,6 +2657,7 @@ bool LLImageGL::scaleDown(S32 desired_discard)
 
     S32 desired_width = getWidth(desired_discard);
     S32 desired_height = getHeight(desired_discard);
+    const auto format = textureTransfer(mFormatPrimary, mFormatInternal);
 
     if (gGLManager.mDownScaleMethod == 0)
     { // use an FBO to downscale the texture
@@ -2675,7 +2666,11 @@ bool LLImageGL::scaleDown(S32 desired_discard)
         // draw a full screen triangle
         if (gGL.getTexUnit(0)->bind(this, true, true))
         {
+            // The copy shader must see raw R or RG. Sampling the display
+            // swizzle would copy zero or luminance into the alpha channel.
+            format.sampling(mTarget, true);
             glDrawArrays(GL_TRIANGLES, 0, 3);
+            format.sampling(mTarget);
 
 #if LL_DARWIN
             // On mac OS, flush before freeing, otherwise the texture may be
@@ -2684,9 +2679,9 @@ bool LLImageGL::scaleDown(S32 desired_discard)
 #endif
 
             free_tex_image(mTexName);
-            glTexImage2D(mTarget, 0, mFormatInternal, desired_width, desired_height, 0, mFormatPrimary, mFormatType, nullptr);
+            glTexImage2D(mTarget, 0, format.storage, desired_width, desired_height, 0, format.pixels, mFormatType, nullptr);
             glCopyTexSubImage2D(mTarget, 0, 0, 0, 0, 0, desired_width, desired_height);
-            alloc_tex_image(desired_width, desired_height, mFormatInternal, 1);
+            alloc_tex_image(desired_width, desired_height, format.storage, 1);
 
             mTexOptionsDirty = true;
 
@@ -2724,17 +2719,17 @@ bool LLImageGL::scaleDown(S32 desired_discard)
             sScratchPBOSize = (U32)size;
         }
 
-        glGetTexImage(mTarget, mip, mFormatPrimary, mFormatType, nullptr);
+        glGetTexImage(mTarget, mip, format.pixels, mFormatType, nullptr);
 
         free_tex_image(mTexName);
 
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 
         glBindBuffer(GL_PIXEL_UNPACK_BUFFER, sScratchPBO);
-        glTexImage2D(mTarget, 0, mFormatInternal, desired_width, desired_height, 0, mFormatPrimary, mFormatType, nullptr);
+        glTexImage2D(mTarget, 0, format.storage, desired_width, desired_height, 0, format.pixels, mFormatType, nullptr);
         glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
-        alloc_tex_image(desired_width, desired_height, mFormatInternal, 1);
+        alloc_tex_image(desired_width, desired_height, format.storage, 1);
 
         if (mHasMipMaps)
         {

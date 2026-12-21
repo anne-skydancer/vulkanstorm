@@ -54,6 +54,11 @@ set(llrender_HEADER_FILES
     llgeometryarena.h
     llgeometrydevice.h
     llgeometrygl.h
+    llgeometrypalette.h
+    llgeometryplatform.h
+    llgl46entry.h
+    llwindowframebuffer.h
+    llwindowgl.h
     llmeshsupply.h
     llgl.h
     llglheaders.h
@@ -62,6 +67,9 @@ set(llrender_HEADER_FILES
     llgltexture.h
     llgltypes.h
     llimagegl.h
+    llimagetransfer.h
+    llpalettebuffer.h
+    llpaletteshader.h
     llpostprocess.h
     llrender.h
     llrender2dutils.h

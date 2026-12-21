@@ -164,8 +164,7 @@ protected:
     LLWindowSDL(LLWindowCallbacks* callbacks,
         const std::string& title, int x, int y, int width, int height, U32 flags,
         bool fullscreen, bool clearBg, bool enable_vsync, bool use_gl,
-        //bool ignore_pixel_depth, U32 fsaa_samples);
-        bool ignore_pixel_depth, U32 fsaa_samples, bool useLegacyCursors); // <FS:LO> Legacy cursor setting from main program
+        bool ignore_pixel_depth, U32 fsaa_samples, F32 max_gl_version, bool useLegacyCursors);
     ~LLWindowSDL();
 
     /*virtual*/ bool    isValid();
@@ -204,8 +203,9 @@ protected:
     int         mReallyCapturedCount;
 
     SDL_Window* mWindow;
-    SDL_Surface* mSurface;
     SDL_GLContext mContext;
+    F32 mMaxGLVersion{};
+    bool mCanShare{};
     SDL_Cursor* mSDLCursors[UI_CURSOR_COUNT];
     LLPreeditor* mPreeditor;
     bool mIMEEnabled;

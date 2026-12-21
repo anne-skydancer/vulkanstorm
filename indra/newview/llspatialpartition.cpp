@@ -1038,7 +1038,7 @@ void LLSpatialPartition::move(LLDrawable *drawablep, LLSpatialGroup *curp, bool 
     {
         // Already updated, don't need to do anything
         assert_octree_valid(mOctree);
-        LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit); // <Vulkanstorm/> the projector shadow pool: where it ended up
+        LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit, LLShadowDirtyFeed::Source::Partition); // <Vulkanstorm/> the projector shadow pool: where it ended up
         return;
     }
 

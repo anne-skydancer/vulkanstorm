@@ -38,6 +38,9 @@ public:
     PFNGLATTACHSHADERPROC AttachShader = nullptr;
     PFNGLBINDBUFFERPROC BindBuffer = nullptr;
     PFNGLBINDFRAMEBUFFERPROC BindFramebuffer = nullptr;
+    PFNGLBLITNAMEDFRAMEBUFFERPROC BlitNamedFramebuffer = nullptr;
+    PFNGLENABLEIPROC Enablei = nullptr;
+    PFNGLDISABLEIPROC Disablei = nullptr;
     PFNGLBINDVERTEXARRAYPROC BindVertexArray = nullptr;
     PFNGLCHECKNAMEDFRAMEBUFFERSTATUSPROC CheckNamedFramebufferStatus = nullptr;
     PFNGLCOMPILESHADERPROC CompileShader = nullptr;
@@ -57,6 +60,9 @@ public:
     PFNGLENABLEVERTEXARRAYATTRIBPROC EnableVertexArrayAttrib = nullptr;
     PFNGLENABLEVERTEXATTRIBARRAYPROC EnableVertexAttribArray = nullptr;
     PFNGLGETINTEGERI_VPROC GetIntegeri_v = nullptr;
+    PFNGLGETINTEGER64I_VPROC GetInteger64i_v = nullptr;
+    PFNGLBINDBUFFERSBASEPROC BindBuffersBase = nullptr;
+    PFNGLBINDBUFFERSRANGEPROC BindBuffersRange = nullptr;
     PFNGLGETNAMEDBUFFERPARAMETERIVPROC GetNamedBufferParameteriv = nullptr;
     PFNGLGETNAMEDBUFFERSUBDATAPROC GetNamedBufferSubData = nullptr;
     PFNGLGETPROGRAMIVPROC GetProgramiv = nullptr;
@@ -127,7 +133,7 @@ private:
         PIXELFORMATDESCRIPTOR p{};
         p.nSize = sizeof p;
         p.nVersion = 1;
-        p.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL;
+        p.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
         p.iPixelType = PFD_TYPE_RGBA;
         p.cColorBits = 32;
         const int fmt = ChoosePixelFormat(dc, &p);
@@ -165,6 +171,9 @@ private:
         LOAD(AttachShader);
         LOAD(BindBuffer);
         LOAD(BindFramebuffer);
+        LOAD(BlitNamedFramebuffer);
+        LOAD(Enablei);
+        LOAD(Disablei);
         LOAD(BindVertexArray);
         LOAD(CheckNamedFramebufferStatus);
         LOAD(CompileShader);
@@ -184,6 +193,9 @@ private:
         LOAD(EnableVertexArrayAttrib);
         LOAD(EnableVertexAttribArray);
         LOAD(GetIntegeri_v);
+        LOAD(GetInteger64i_v);
+        LOAD(BindBuffersBase);
+        LOAD(BindBuffersRange);
         LOAD(GetNamedBufferParameteriv);
         LOAD(GetNamedBufferSubData);
         LOAD(GetProgramiv);

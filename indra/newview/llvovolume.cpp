@@ -6047,6 +6047,12 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         draw_info->validate();
     }
 
+    // Publish only after deciding which draw owns this face. A tentative
+    // merge can fill a hole in the previous list without adding vertices.
+    // LLFace encodes unit zero for unbatched vertices.
+    const U32 unit = index == FACE_DO_NOT_BATCH_TEXTURES ? 0u : U32(index);
+    info->mFaceTextureUnits |= unit < 32 ? (1u << unit) : ~0u;
+
     llassert(info->mGLTFMaterial == nullptr || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR || info->mGLTFMaterial != nullptr);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED || info->mGLTFMaterial != nullptr);

@@ -33,6 +33,8 @@
 #include "llocclusionqueue.h" // <Vulkanstorm/> markOccluder rule
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llproxyapi.h"
+#include "llshadowownership.h"
+#include "llshadowmotion.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's change hooks
 
 // library includes
@@ -3185,6 +3187,25 @@ void LLPipeline::updateGeom(F32 max_dtime)
     updateMovedList(mMovedBridge);
 }
 
+static bool fixedLampBridge(const LLDrawable* drawable)
+{
+    return drawable && !drawable->isDead() && llproxy::fixedWorldObject(drawable->getVObj());
+}
+
+static bool fixedLampGroup(LLSpatialGroup& group)
+{
+    auto* partition = group.getSpatialPartition();
+    if (!partition || group.mAvatarp ||
+        partition->mPartitionType == LLViewerRegion::PARTITION_AVATAR ||
+        partition->mPartitionType == LLViewerRegion::PARTITION_CONTROL_AV ||
+        partition->mPartitionType == LLViewerRegion::PARTITION_HUD)
+    {
+        return false;
+    }
+    auto* bridge = partition->asBridge();
+    return !bridge || fixedLampBridge(bridge->mDrawable);
+}
+
 void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
 {
     if(drawablep && !drawablep->isDead())
@@ -3192,6 +3213,10 @@ void LLPipeline::markVisible(LLDrawable *drawablep, LLCamera& camera)
         if (drawablep->isSpatialBridge())
         {
             const LLDrawable* root = ((LLSpatialBridge*) drawablep)->mDrawable;
+            if (sLocalShadowPass == LOCAL_SHADOW_STATIC && llproxy::enabled() && !fixedLampBridge(root))
+            {
+                return;
+            }
             llassert(root); // trying to catch a bad assumption
 
             if (root && //  // this test may not be needed, see above
@@ -3257,13 +3282,14 @@ void LLPipeline::markMoved(LLDrawable *drawablep, bool damped_motion)
     if (drawablep->getParent())
     {
         //ensure that parent drawables are moved first
+        llshadowmotion::ParentScope parent_motion(drawablep->isAvatar());
         markMoved(drawablep->getParent(), damped_motion);
     }
 
     assertInitialized();
 
     // <Vulkanstorm> the projector shadow pool: the extents it moves from (the move's end is pushed by the partition's move)
-    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit);
+    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit, LLShadowDirtyFeed::Source::Move);
 
     if (!drawablep->isState(LLDrawable::ON_MOVE_LIST))
     {
@@ -3966,11 +3992,12 @@ void LLPipeline::postSort(LLCamera &camera)
     // build render map
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("build render map");
+    const bool proxy_fixed = sLocalShadowPass == LOCAL_SHADOW_STATIC && llproxy::enabled();
     for (LLCullResult::sg_iterator i = sCull->beginVisibleGroups(); i != sCull->endVisibleGroups(); ++i)
     {
         LLSpatialGroup *group = *i;
 
-        if (group->isDead())
+        if (group->isDead() || (proxy_fixed && !fixedLampGroup(*group)))
         {
             continue;
         }
@@ -3999,6 +4026,9 @@ void LLPipeline::postSort(LLCamera &camera)
             {
                 LLDrawInfo *info = *k;
 
+                // Filter before publishing ranges shared by all material
+                // passes and before pinning the fixed tile's casters.
+                if (proxy_fixed && (!info || info->mAvatar || info->mSkinInfo)) continue;
                 sCull->pushDrawInfo(j->first, info);
                 if (!sShadowRender && !sReflectionRender && !gCubeSnapshot)
                 {
@@ -7735,7 +7765,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                gDeferredShadowGLTFAlphaBlendProgram.bind(rigged);
+                shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
@@ -7743,7 +7773,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             }
             else
             {
-                gDeferredShadowAlphaMaskProgram.bind(rigged);
+                shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);
@@ -7758,7 +7788,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                gDeferredShadowGLTFAlphaBlendProgram.bind(rigged);
+                shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
@@ -7766,7 +7796,7 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             }
             else
             {
-                gDeferredShadowAlphaMaskProgram.bind(rigged);
+                shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);
@@ -11548,6 +11578,11 @@ static LLTrace::BlockTimerStatHandle FTM_SHADOW_FULLBRIGHT_ALPHA_MASKED("Fullbri
 
 void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCamera& shadow_cam, LLCullResult& result, bool depth_clamp)
 {
+    // A proxy lamp already draws the current pose in its moving layer.
+    // Refuse a second detailed pass before mutating any GL or cull state.
+    const bool proxy_lamp = sLocalShadowPass != LOCAL_SHADOW_NONE && llproxy::enabled();
+    if (proxy_lamp && sLocalShadowPass == LOCAL_SHADOW_DYNAMIC) return;
+
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE; //LL_RECORD_BLOCK_TIME(FTM_SHADOW_RENDER);
     LL_PROFILE_GPU_ZONE("renderShadow");
 
@@ -11621,7 +11656,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
     for (int j = 0; j < 2; ++j) // 0 -- static, 1 -- rigged
     {
         bool rigged = j == 1;
-        gDeferredShadowProgram.bind(rigged);
+        shadowCasterProgram(gDeferredShadowProgram, rigged).bind(rigged);
 
         gGL.diffuseColor4f(1, 1, 1, 1);
 
@@ -11671,7 +11706,13 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow geom");
+        if (proxy_lamp)
+        {
+            pushRenderTypeMask();
+            clearRenderTypeMask(RENDER_TYPE_AVATAR, RENDER_TYPE_CONTROL_AV, END_RENDER_TYPES);
+        }
         renderGeomShadow(shadow_cam);
+        if (proxy_lamp) popRenderTypeMask();
     }
 
     {
@@ -11687,7 +11728,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow alpha masked");
                 LL_PROFILE_GPU_ZONE("shadow alpha masked");
-                gDeferredShadowAlphaMaskProgram.bind(rigged);
+                shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA, SHADOW_MASK_SOLID_ALPHA);
@@ -11703,7 +11744,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow fullbright alpha masked");
                 LL_PROFILE_GPU_ZONE("shadow alpha masked");
-                gDeferredShadowFullbrightAlphaMaskProgram.bind(rigged);
+                shadowCasterProgram(gDeferredShadowFullbrightAlphaMaskProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA, SHADOW_MASK_SOLID_ALPHA);
@@ -11713,7 +11754,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
             {
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("shadow alpha grass");
                 LL_PROFILE_GPU_ZONE("shadow alpha grass");
-                gDeferredTreeShadowProgram.bind(rigged);
+                shadowCasterProgram(gDeferredTreeShadowProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
 
                 if (i == 0)
@@ -11735,7 +11776,7 @@ void LLPipeline::renderShadow(const glm::mat4& view, const glm::mat4& proj, LLCa
         for (int i = 0; i < 2; ++i)
         {
             bool rigged = i == 1;
-            gDeferredShadowGLTFAlphaMaskProgram.bind(rigged);
+            shadowCasterProgram(gDeferredShadowGLTFAlphaMaskProgram, rigged).bind(rigged);
             LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
             LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
 

@@ -712,6 +712,10 @@ struct CauseCounts
     }
 };
 
+// Only paired motion notifications can prove that a rigid caster stayed
+// still. All independent shape, material and geometry changes remain dirty.
+enum class DirtySource : uint8_t { Other, Move, Partition };
+
 struct DirtyBox
 {
     Aabb box;

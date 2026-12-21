@@ -57,6 +57,8 @@ SCREEN_STAGES = (SCREEN_VERTEX, *(screen.fragment() for screen in SCREENS))
 FOUR_COLUMNS = '0:f4,16:f4,32:f4,48:f4'
 LAMP_PARAMS = (0, f'ubo({FOUR_COLUMNS})')
 LAMP_STAGES = (
+    Stage('world/localShadow.slang', 'localShadow', 'vert', ('f3',),
+          bindings=((4, f'ubo(0:({FOUR_COLUMNS}),64:({FOUR_COLUMNS}))'),), static_position=True),
     Stage('lamp.slang', 'proxyCast', 'vert', ('f3',), bindings=(LAMP_PARAMS,)),
     Stage('lamp.slang', 'proxyDepth', 'frag'),
     Stage('lamp.slang', 'proxyScreen', 'vert'),
@@ -80,4 +82,4 @@ PAIRS = {
 # Modules have no entry points of their own. The two lamp fragments are
 # validation drivers for functions that ship inside the receiver.
 MODULES = ('fullscreen.slang', 'world/position.slang', 'world/gbuffer.slang')
-DRIVERS = ('proxyCheck', 'checkPlane')
+DRIVERS = ('proxyCheck', 'checkPlane', 'localShadow')

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "llgeometryarena.h"
+#include "llgeometrypalette.h"
 #include <array>
 #include <cstddef>
 #include <cstring>
@@ -171,6 +172,7 @@ class Device final
     std::unordered_set<GLuint> mUses;
     Timeline mTimeline;
     Indirect mIndirect;
+    Palettes mPalettes;
     GeometryArena<Device> mArena;
 
     static bool storage(GLuint name, Word bytes) noexcept
@@ -237,10 +239,16 @@ public:
         supply.completed = mTimeline.completed();
         mArena.reclaim(supply.completed);
         mIndirect.begin(supply.completed);
+        mPalettes.begin(supply.completed);
         return true;
     }
 
     bool end() noexcept { return mTimeline.seal(); }
+
+    Palette uploadPalette(const void* key, const float* data, Word joints) noexcept
+    {
+        return mPalettes.upload(key, data, joints, mTimeline.next());
+    }
 
     // Ownership of a standalone pair transfers to LLVertexBuffer's pool.
     static Word allocate(Word bytes) noexcept
@@ -335,6 +343,7 @@ public:
         for (auto& row : mDedicated)
             if (row.second.name) glDeleteVertexArrays(1, &row.second.name);
         mIndirect.close();
+        mPalettes.close();
         mTimeline.close();
     }
 };

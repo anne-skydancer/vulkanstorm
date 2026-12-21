@@ -163,6 +163,11 @@ void render_disconnected_background();
 void getProfileStatsContext(boost::json::object& stats);
 std::string getProfileStatsFilename();
 
+static bool acquireDisplay()
+{
+    return llgeometry::acquireWindow(gViewerWindow->getWindowWidthRaw(), gViewerWindow->getWindowHeightRaw());
+}
+
 void display_startup()
 {
     if (   !gViewerWindow
@@ -174,6 +179,7 @@ void display_startup()
         return;
     }
 
+    if (!acquireDisplay()) return;
     gPipeline.updateGL();
 
     // Written as branch to appease GCC which doesn't like different
@@ -216,8 +222,8 @@ void display_startup()
 
     LLGLState::checkStates();
 
-    if (gViewerWindow && gViewerWindow->getWindow())
-    gViewerWindow->getWindow()->swapBuffers();
+    if (gViewerWindow && gViewerWindow->getWindow() && llgeometry::prepareSwap())
+        gViewerWindow->getWindow()->swapBuffers();
 
     glClear(GL_DEPTH_BUFFER_BIT);
 }
@@ -399,13 +405,17 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     LLViewerCamera& camera = LLViewerCamera::instance(); // <FS:Ansariel> Factor out calls to getInstance
 
-    if (gWindowResized)
+    // Deferred snapshots reset for_snapshot below. Their callers may
+    // already own a nested target for a high-resolution or cube capture.
+    const bool offscreen = llgeometry::available() && for_snapshot && !gDisplaySwapBuffers;
+    if (gWindowResized && !offscreen)
     { //skip render on frames where window has been resized
         LL_DEBUGS("Window") << "Resizing window" << LL_ENDL;
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Resize Window");
         gGL.flush();
+        if (!acquireDisplay()) return;
         glClear(GL_COLOR_BUFFER_BIT);
-        gViewerWindow->getWindow()->swapBuffers();
+        if (llgeometry::prepareSwap()) gViewerWindow->getWindow()->swapBuffers();
         LLPipeline::refreshCachedSettings();
         gPipeline.resizeScreenTexture();
         gResizeScreenTexture = false;
@@ -536,10 +546,11 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     // </FS:Ansariel>
     {
         LLAppViewer::instance()->pingMainloopTimeout("Display:Startup");
-        display_startup();
+        if (!offscreen) display_startup();
         return;
     }
 
+    if ((!offscreen || !LLRenderTarget::getCurrentBoundTarget()) && !acquireDisplay()) return;
     llgeometry::Display geometry_display(for_snapshot);
 
     if (gShaderProfileFrame)
@@ -1578,7 +1589,7 @@ void swap()
     LLPerfStats::RecordSceneTime T ( LLPerfStats::StatType_t::RENDER_SWAP ); // render time capture - Swap buffer time - can signify excessive data transfer to/from GPU
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Swap");
     LL_PROFILE_GPU_ZONE("swap");
-    if (gDisplaySwapBuffers)
+    if (gDisplaySwapBuffers && llgeometry::prepareSwap())
     {
         gViewerWindow->getWindow()->swapBuffers();
         LLVertexBuffer::topUpNamePool(); // <Vulkanstorm/> refill buffer names between frames, not inside one

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "llgl46entry.h"
 
 // Requires the display's OpenGL entry points. Allocation is infrequent
 // (surface creation / resize). No state queries or rebinding at draw time.
@@ -7,9 +8,10 @@ namespace llframe::gl46
 {
 inline bool supported() noexcept
 {
-    return glCreateTextures && glTextureStorage2D && glTextureParameteri &&
-        glCreateFramebuffers && glNamedFramebufferTexture && glNamedFramebufferDrawBuffers &&
-        glCheckNamedFramebufferStatus && glDeleteFramebuffers;
+    return LL_GL46_ENTRY(glCreateTextures) && LL_GL46_ENTRY(glTextureStorage2D) &&
+        LL_GL46_ENTRY(glTextureParameteri) && LL_GL46_ENTRY(glCreateFramebuffers) &&
+        LL_GL46_ENTRY(glNamedFramebufferTexture) && LL_GL46_ENTRY(glNamedFramebufferDrawBuffers) &&
+        LL_GL46_ENTRY(glCheckNamedFramebufferStatus) && LL_GL46_ENTRY(glDeleteFramebuffers);
 }
 
 // A transaction on the display context. Only publish a complete pair. Until

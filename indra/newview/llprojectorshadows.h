@@ -31,6 +31,8 @@
 #include "v3dmath.h"
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
+#include "llprojectorgrid.h"
+#include "llshadowreceiver.h"
 #include "llglheaders.h"
 #include "llrender.h"
 
@@ -179,6 +181,7 @@ private:
         F32 fov = 0.f;
         F32 radius = 0.f;
         F32 dist = 0.f; // origin to the near plane
+        U32 width = 0;  // producer width, independent of the current allocation
         bool valid = false;
     };
 
@@ -193,12 +196,14 @@ private:
         LLPointer<LLDrawable> drawable;
         U32 base = 128;            // this tile's size from the camera position's distance to it (SizeHysteresis; the level shifts it down)
         llprojectorpool::SizeHysteresis hyst;
+        llshadowreceiver::Request receiver;
         F32 cellDist = 0.f;        // the camera position's distance to the tile's own volume (m), the sizing's input
         llprojectorpool::Pyramid core;   // the cell's interior volume, agent space (sizing, the own avatar's cadence); the lamp's for one tile
         U32 volumeNc = 0;                // the tile size `volume` (with its guard) was built for
         llprojectorpool::Rect rect;
         bool placed = false;
         DrawnPose drawn;
+        llprojectorgrid::Stage<DrawnPose> stage;
         U32 drawnFrame = 0;        // 0: never drawn, the lookup is off
         F32 camDist = 0.f;         // distance of the lamp's edge to the camera's position
         F32 lastCpuMs = 0.f;       // the cost of its last render (the scheduler's prediction)
@@ -231,6 +236,7 @@ private:
     };
 
     struct PointPool;
+    llprojectorgrid::Cells<Record> cellsOf(U32 lamp);
     std::unique_ptr<PointPool> mPoints;
     bool mProxyAttempted = false;
     bool mProxyActive = false;

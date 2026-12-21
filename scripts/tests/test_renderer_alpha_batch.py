@@ -19,7 +19,7 @@ STUBS = r'''
 using U32 = std::uint32_t;
 using S32 = std::int32_t;
 constexpr S32 S32_MAX = INT32_MAX;
-constexpr U32 LL_NUM_TEXTURE_LAYERS = 8, VALPHA = 3;
+constexpr U32 LL_NUM_TEXTURE_LAYERS = 32, VALPHA = 3, FACE_DO_NOT_BATCH_TEXTURES = 255;
 namespace LLRender { enum { TRIANGLES, BF_SOURCE_ALPHA, BF_ONE_MINUS_SOURCE_ALPHA }; }
 namespace LLShaderMgr { enum { DIFFUSE_MAP, BUMP_MAP, SPECULAR_MAP, EMISSIVE_MAP }; }
 enum { ALPHA_OIT_NONE, ALPHA_ST_ALPHA, ALPHA_ST_DEPTH, ALPHA_ST_ACCUM };
@@ -57,6 +57,7 @@ struct LLGLTFMaterial {
     Ref<LLViewerFetchedTexture> mBaseColorTexture, mEmissiveTexture, mNormalTexture, mMetallicRoughnessTexture;
 };
 struct LLGLSLShader {
+    struct { S32 mIndexedTextureChannels = 4; } mFeatures;
     std::vector<int> mTexture{0, 1, 2, 3};
     int getTextureChannel(U32 role) const { return mTexture.at(role); }
 };
@@ -85,6 +86,7 @@ struct LLDrawInfo {
     int *mModelMatrix{}, *mTextureMatrix{}, *mNormalMapMatrix{}, *mSpecularMapMatrix{};
     Ref<LLViewerTexture> mTexture, mNormalMap, mSpecularMap;
     std::vector<Ref<LLViewerTexture>> mTextureList;
+    U32 mFaceTextureUnits{};
     int mBlendFuncSrc = LLRender::BF_SOURCE_ALPHA, mBlendFuncDst = LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
     U32 mShaderMask{}, mStochasticRank{}, mStochasticSeed = 0xff000001u, mDiffuseAlphaMode{};
     bool mFullbright{}, mHasGlow{};
@@ -177,8 +179,39 @@ int main() {
     b.glow = true; pair(1); b.glow = false;
     head.mTextureList = {&tex, &normal};
     pair(2);
+    for (S32 channels : {-1, 0, 1, 2}) {
+        shader.mFeatures.mIndexedTextureChannels = channels;
+        pair(channels == 2 ? 2 : 1);
+    }
+    shader.mFeatures.mIndexedTextureChannels = 4;
     reject([](auto& d) { d.mTextureList.pop_back(); });
-    head.mTextureList[1] = nullptr; pair(1);
+    head.mTextureList[1] = nullptr; pair(1); // unreported
+    publish(&head, FACE_DO_NOT_BATCH_TEXTURES);
+    assert(head.mFaceTextureUnits == 1u);
+    pair(2); // unit zero, hole at one
+    reject([](auto& d) { publish(&d, 1); });
+    reject([](auto& d) { d.mFaceTextureUnits = 0; });
+    publish(&head, 1); pair(1); // referenced missing slot
+    head.mTextureList = {nullptr, &normal, nullptr, &emit};
+    head.mFaceTextureUnits = 0;
+    publish(&head, 1);
+    publish(&head, 3);
+    pair(2, ALPHA_ST_DEPTH);
+    shader.mFeatures.mIndexedTextureChannels = 3; pair(1);
+    shader.mFeatures.mIndexedTextureChannels = 4;
+    gGL.slots[3].name = 14 + 1; pair(1); gGL.slots[3].name = 14;
+    publish(&head, 4); pair(1); // used bit extends beyond list
+    head.mTextureList.assign(32, nullptr);
+    head.mTextureList.back() = &tex;
+    gGL.slots[31].name = 11;
+    head.mFaceTextureUnits = 0;
+    publish(&head, 31); pair(1);
+    shader.mFeatures.mIndexedTextureChannels = 32; pair(2);
+    head.mTextureList.push_back(nullptr); pair(1);
+    head.mTextureList.pop_back();
+    publish(&head, 32); pair(1);
+    shader.mFeatures.mIndexedTextureChannels = 4;
+    head.mFaceTextureUnits = 0;
     head.mTextureList.clear();
     tex.name = 0; pair(1); tex.name = 11;
     gGL.slots[0].type = 0; pair(1); gGL.slots[0].type = LLTexUnit::TT_TEXTURE;
@@ -196,6 +229,7 @@ int main() {
     reject([](auto& d) { d.mAlphaMaskCutoff += .2f; });
     gGL.slots[2].name = 0; pair(1, ALPHA_ST_DEPTH);
     head.mFullbright = true;
+    head.mSpecColor.mV[3] = 0.f;
     pair(2, ALPHA_ST_DEPTH); // no glare in this alpha-only pass
     pair(1, ALPHA_ST_ACCUM);
     gGL.slots[2].name = 13;
@@ -249,13 +283,17 @@ int main() {
 class AlphaBatchTest(unittest.TestCase):
     def test_order_and_compatibility(self):
         alpha = (VIEWER / 'lldrawpoolalpha.cpp').read_text(encoding='utf-8-sig')
+        volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
+        pos = volume.index('const U32 unit = index == FACE_DO_NOT_BATCH_TEXTURES')
+        publication = volume[pos:volume.index('llassert(info->mGLTFMaterial', pos)]
         walker = (VIEWER / 'llgeometrydraw.h').read_text(encoding='utf-8-sig')
 
         def section(first, after):
             start = alpha.index(first)
             return alpha[start:alpha.index(after, start)]
 
-        source = (STUBS + walker[walker.index('namespace llgeometry\n'):] +
+        source = (STUBS + 'void publish(LLDrawInfo* info, U32 index) {\n' + publication + '}\n' +
+                  walker[walker.index('namespace llgeometry\n'):] +
                   section('static bool alphaOnlyCanGlare(', '// </Vulkanstorm>') +
                   section('static bool batchableAlpha(', 'static void setCoverageSeed(') +
                   section('static bool sameAlphaBindings(', '// <FS> void LLDrawPoolAlpha::renderAlpha(') +

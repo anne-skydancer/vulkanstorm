@@ -68,9 +68,10 @@ class MaterializedTest(unittest.TestCase):
         cls.addClassCleanup(folder.cleanup)
         cls.work = Path(folder.name)
         cls.world = programs.WORLD_STAGES[0]
+        cls.lamp = next(s for s in programs.LAMP_STAGES if s.entry == 'localShadow')
         cls.depth = next(s for s in programs.SCREEN_STAGES if s.entry == 'copyDepth')
         cls.assembly = {}
-        for stage in (cls.world, cls.depth):
+        for stage in (cls.world, cls.depth, cls.lamp):
             build.compile_stage(cls.work, stage)
             for backend in ('gl', 'vk'):
                 path = cls.work / f'{stage.entry}.{backend}.spv'
@@ -81,6 +82,32 @@ class MaterializedTest(unittest.TestCase):
         vertex = (self.work / self.world.filename).read_text(encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'precise'):
             build.adapt_gl(self.world, vertex.replace('precise vec4', 'vec4'))
+
+    def test_static_lamp_contracts(self):
+        for backend in ('gl', 'vk'):
+            original = self.assembly[self.lamp, backend]
+            for token, change, reason in (
+                    (' NoContraction', ' RelaxedPrecision', 'NoContraction'),
+                    (' Invariant', ' RelaxedPrecision', 'Invariant'),
+                    ('OpMatrixTimesVector', 'OpMatrixTimesMatrix', 'OpMatrixTimesVector'),
+                    ('Offset 64', 'Offset 80', 'descriptors')):
+                with self.subTest(backend=backend, token=token):
+                    self.assertIn(token, original)
+                    with self.assertRaisesRegex(ValueError, reason):
+                        Interface(original.replace(token, change, 1)).validate(self.lamp)
+
+    def test_local_viewer_layouts(self):
+        vertex = (self.work / self.lamp.filename).read_text(encoding='utf-8')
+        outputs = build.lamps.local_outputs(self.work, vertex)
+        self.assertEqual(len(outputs), 4)
+        for path, source in outputs.items():
+            self.assertEqual(path.read_text(encoding='utf-8'), source)
+            self.assertNotIn('modelview_projection_matrix', source)
+            self.assertEqual('passTextureIndex();' in source, path.stem in ('localMask', 'localPBR'))
+            self.assertEqual('texture_transform(' in source, path.stem == 'localPBR')
+            self.assertEqual('in vec2 texcoord0;' in source, path.stem != 'localSolid')
+        with self.assertRaisesRegex(ValueError, 'lost split projection'):
+            build.lamps.local_outputs(self.work, vertex.replace('precise vec4 Columns_apply', 'vec4 Columns_apply'))
 
     def test_world_contracts(self):
         for backend in ('gl', 'vk'):

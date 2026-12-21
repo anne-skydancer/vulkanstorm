@@ -130,12 +130,20 @@ class Interface:
             raise ValueError('unexpected clip position field')
         projection, eye = self.operands(clip, 'OpMatrixTimesVector')
         model_view, point = self.operands(eye, 'OpMatrixTimesVector')
-        self.matrix(model_view, 5, (0, 'first', 0))
-        self.matrix(projection, 4, (0,))
+        if coverage is None:
+            self.matrix(model_view, 4, (0,))
+            self.matrix(projection, 4, (1,))
+            if any('NoContraction' not in self.tags[value] for value in (eye, clip)):
+                raise ValueError('lamp projection lost NoContraction')
+        else:
+            self.matrix(model_view, 5, (0, 'first', 0))
+            self.matrix(projection, 4, (0,))
         x, y, z, w = self.operands(point, 'OpCompositeConstruct')
         if (any(self.source(v) != (vertex, [i]) for i, v in enumerate((x, y, z))) or
                 self.operands(w, 'OpConstant') != ['1']):
             raise ValueError('world input must be float4(position, 1)')
+        if coverage is None:
+            return
         tag, = self.stores[coverage]
         var, path = self.source(tag)
         if self.tags[var].get('Binding') != ['5'] or path != [0, 'first', 1, 0]:
@@ -211,12 +219,13 @@ class Interface:
         if stage.kind == 'vert' and 'Position' not in builtins:
             raise ValueError('missing clip position')
         if stage.static_position:
-            if 'BaseInstance' not in builtins:
+            local = stage.entry == 'localShadow'
+            if not local and 'BaseInstance' not in builtins:
                 raise ValueError('world draw index must use firstInstance')
             output, position_tags = position
             if 'Invariant' not in position_tags:
                 raise ValueError('world clip position lost Invariant')
-            self.check_position(output, variables['Input', 0], variables['Output', 0])
+            self.check_position(output, variables['Input', 0], None if local else variables['Output', 0])
 
 
 def verify(binary, stage):

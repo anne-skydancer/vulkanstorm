@@ -93,6 +93,10 @@ def adapt_gl(stage, text):
     if stage.static_position:
         if 'invariant gl_Position;' not in text or len(re.findall(r'\bprecise vec4\b', text)) < 2:
             raise ValueError(f'{stage.entry} lost invariant or precise world positions')
+        if stage.entry == 'localShadow':
+            # precise on the caller's result alone does not propagate into
+            # this helper. Verify both operations after inlining on GL and VK.
+            text = lamps.replace_one(text, '\nvec4 Columns_apply_0(', '\nprecise vec4 Columns_apply_0(')
     if not text.startswith('#version 460\n') or '#extension' in text:
         raise ValueError(f'{stage.entry} requires a core GLSL 460 implementation')
     return text
@@ -167,7 +171,7 @@ def family(work, name):
         subprocess.run(['glslangValidator', '-l', work / specs[vert].filename,
                         work / specs[frag].filename], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if name == 'lamp':
-        return lamps.outputs(stages)
+        return lamps.outputs(stages) | lamps.local_outputs(work, stages['localShadow'])
     if name == 'screen':
         return screen_outputs(stages)
     return {}  # World stages have no active viewer binding yet.
@@ -217,6 +221,10 @@ def main(selected=None):
                 stale = set(OUTPUT.glob('*.glsl')) - outputs.keys()
                 if stale:
                     raise ValueError(f'unregistered viewer shaders: {sorted(stale)}')
+            if 'lamp' in families:
+                stale = set((OUTPUT / 'lamp').glob('*.glsl')) - outputs.keys()
+                if stale:
+                    raise ValueError(f'unregistered lamp vertices: {sorted(stale)}')
             for path, content in outputs.items():
                 check_licence(path, content)
             publish(outputs, args.check)

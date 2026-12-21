@@ -818,12 +818,16 @@ namespace
             && glVertexArrayAttribIFormat && glVertexArrayAttribBinding
             && glBindVertexBuffers
             && glVertexArrayElementBuffer && glVertexArrayVertexBuffers;
+#elif LL_HAS_GL46_DEVICE
+        // The SDL device resolves the complete entry list at admission.
+        // Never call SDL_GL_GetProcAddress for every mesh.
+        return llmesh::active && llmesh::active->epoch;
 #else
         return false;
 #endif
     }
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     struct HostArray
     {
         GLuint name{}, vertices{}, indices{};
@@ -835,7 +839,7 @@ namespace
 #endif
 }
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
 std::uint32_t llmesh::createArray(std::uint32_t data_mask) noexcept
 {
     GLuint vao = 0;
@@ -878,7 +882,7 @@ std::uint32_t llmesh::createArray(std::uint32_t data_mask) noexcept
 
 void llmesh::abandonBindings() noexcept
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     // The owning context has gone away. Even an unbind or a delete
     // here could change an unrelated array in a different context.
     sCurrentArray = nullptr;
@@ -891,7 +895,7 @@ void llmesh::abandonBindings() noexcept
 
 void llmesh::restoreBindings() noexcept
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (sVaoByMask.empty()) return;
     glBindVertexArray(static_cast<GLuint>(sPreviousVao));
     for (const auto& entry : sVaoByMask)
@@ -906,7 +910,7 @@ void llmesh::restoreBindings() noexcept
 //static
 void LLVertexBuffer::setupClientArrays(U32 data_mask)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (has_gl46_vao())
     {
         if (sVaoByMask.empty())
@@ -1132,7 +1136,7 @@ void LLVertexBuffer::drawRange(U32 mode, U32 start, U32 end, U32 count, U32 indi
 
 void LLVertexBuffer::drawRangeFast(U32 mode, U32 start, U32 end, U32 count, U32 indices_offset) const
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mVolume)
     {
         glDrawRangeElementsBaseVertex(sGLMode[mode], start, end, count, mIndicesType,
@@ -1190,7 +1194,7 @@ void LLVertexBuffer::initClass(LLWindow* window)
 
 void llmesh::discardBindings(std::uint32_t vertices,std::uint32_t indices) noexcept
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     for (auto& pair : sVaoByMask)
     {
         auto& array = pair.second;
@@ -1547,12 +1551,16 @@ bool LLVertexBuffer::updateNumIndices(U32 nindices)
 
 bool LLVertexBuffer::allocateVolume(U32 nverts, U32 nindices)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     static_assert(TYPE_MAX==14);
     const auto* supply=llmesh::active;
     if (supply && supply->epoch && supply->acquire && supply->release && !mSize && !mIndicesSize &&
         nverts && nverts<=65536 && nindices && nindices<=0x7fffffffu &&
-        (mTypeMask & MAP_VERTEX) && has_gl46_vao() && glDrawRangeElementsBaseVertex && glNamedBufferSubData)
+        (mTypeMask & MAP_VERTEX) && has_gl46_vao()
+#if LL_WINDOWS
+        && glDrawRangeElementsBaseVertex && glNamedBufferSubData
+#endif
+        )
     {
         const U32 stride=calcVertexSize(mTypeMask);
         const U32 vertexBytes=calcOffsets(mTypeMask,mOffsets,nverts);
@@ -1637,6 +1645,8 @@ bool has_named_upload(GLuint name)
 {
 #if LL_WINDOWS
     return llmesh::active && llmesh::active->epoch && name && gGLManager.mGLVersion >= 4.5f && glNamedBufferSubData;
+#elif LL_HAS_GL46_DEVICE
+    return llmesh::active && llmesh::active->epoch && name;
 #else
     (void)name;
     return false;
@@ -1750,7 +1760,7 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
             constexpr U32 block_size = 65536;
             const GLuint buf_name = (target == GL_ARRAY_BUFFER) ? mGLBuffer : mGLIndices;
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
             if (mVolume)
             {
                 // A late LLVertexBuffer destructor can flush the global
@@ -1812,7 +1822,7 @@ void LLVertexBuffer::flush_vbo(GLenum target, U32 start, U32 end, void* data, U8
             for (U32 offset = 0; offset < bytes; )
             {
                 const U32 size = llmin(block_size, bytes - offset);
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
                 if (use_dsa_subdata)
                 {
                     glNamedBufferSubData(buf_name, start + offset, size, static_cast<U8*>(data) + offset);
@@ -2075,7 +2085,7 @@ void LLVertexBuffer::setBuffer()
         "Attribute mask mismatch! mTypeMask should be a superset of data_mask.  data_mask: 0x"
                 << std::hex << data_mask << " mTypeMask: 0x" << mTypeMask << " Missing: 0x" << (data_mask & ~mTypeMask) <<  std::dec);
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (has_gl46_vao())
     {
         if (sLastMask != data_mask || sBoundVao == 0)
@@ -2139,14 +2149,14 @@ void LLVertexBuffer::setBuffer()
     }
 
     if (mGLIndices != sGLRenderIndices
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
         || (sCurrentArray && sCurrentArray->indices != mGLIndices)
 #endif
        )
     {
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mGLIndices);
         sGLRenderIndices = mGLIndices;
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
         if (sCurrentArray) sCurrentArray->indices = mGLIndices;
 #endif
     }
