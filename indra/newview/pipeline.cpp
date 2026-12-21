@@ -757,6 +757,8 @@ void LLPipeline::cleanup()
     mAlphaMeasure.release();
 
     mGroupQ1.clear() ;
+    mGroupSaveQ1.clear();
+    mMeshDirtyGroup.clear();
 
     for(pool_set_t::iterator iter = mPools.begin();
         iter != mPools.end(); )
@@ -2513,7 +2515,6 @@ void LLPipeline::clearReferences()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
     sCull = NULL;
-    mGroupSaveQ1.clear();
 }
 
 void check_references(LLSpatialGroup* group, LLDrawable* drawable)
@@ -3108,28 +3109,34 @@ void LLPipeline::clearRebuildDrawables()
     mShiftList.clear();
 }
 
-void LLPipeline::rebuildPriorityGroups()
+void LLPipeline::prepareScene(F32 max_dtime)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
-    LL_PROFILE_GPU_ZONE("rebuildPriorityGroups");
-
-    LLTimer update_timer;
     assertInitialized();
 
-    mGroupQ1Locked = true;
-    // Iterate through all drawables on the priority build queue,
-    for (LLSpatialGroup::sg_vector_t::iterator iter = mGroupQ1.begin();
-         iter != mGroupQ1.end(); ++iter)
+    // Release the previous publication outside any cull or shadow pass.
+    // Submitted geometry ranges are separately retained by device fences.
+    mGroupSaveQ1.clear();
+    gMeshRepo.notifyLoadedMeshes();
+    createObjects(max_dtime);
+    processPartitionQ();
+    updateGeom(max_dtime);
+    updateGL();
+
     {
-        LLSpatialGroup* group = *iter;
-        group->rebuildGeom();
-        group->clearState(LLSpatialGroup::IN_BUILD_Q1);
+        LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rebuildPriorityGroups");
+        LL_PROFILE_GPU_ZONE("rebuildPriorityGroups");
+        mGroupQ1Locked = true;
+        for (auto& group : mGroupQ1)
+        {
+            group->rebuildGeom();
+            group->clearState(LLSpatialGroup::IN_BUILD_Q1);
+        }
+        mGroupSaveQ1.swap(mGroupQ1);
+        mGroupQ1Locked = false;
     }
 
-    mGroupSaveQ1 = mGroupQ1;
-    mGroupQ1.clear();
-    mGroupQ1Locked = false;
-
+    llscene::finishMeshes(mMeshDirtyGroup, 0);
 }
 
 void LLPipeline::updateGeom(F32 max_dtime)
@@ -3144,9 +3151,6 @@ void LLPipeline::updateGeom(F32 max_dtime)
     }
 
     assertInitialized();
-
-    // Deliver once on the outer display, never from a shadow or capture.
-    if (!gSnapshot) gMeshRepo.notifyLoadedMeshes();
 
     // notify various object types to reset internal cost metrics, etc.
     // for now, only LLVOVolume does this to throttle LOD changes
@@ -3965,6 +3969,7 @@ void LLPipeline::postSort(LLCamera &camera)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE;
 
     assertInitialized();
+    const auto first_mesh = mMeshDirtyGroup.size();
     sVolumeSAFrame = 0.f; //ZK LBG
 
     LL_PUSH_CALLSTACKS();
@@ -3985,10 +3990,7 @@ void LLPipeline::postSort(LLCamera &camera)
             }
         }
         LL_PUSH_CALLSTACKS();
-        // rebuild groups
         sCull->assertDrawMapsEmpty();
-
-        rebuildPriorityGroups();
     }
 
     LL_PUSH_CALLSTACKS();
@@ -3997,6 +3999,8 @@ void LLPipeline::postSort(LLCamera &camera)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("build render map");
     const bool proxy_fixed = sLocalShadowPass == LOCAL_SHADOW_STATIC && llproxy::enabled();
+    const bool sort_world_alpha = LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD &&
+        !gCubeSnapshot && !sShadowRender && !sImpostorRender && !sReflectionRender;
     for (LLCullResult::sg_iterator i = sCull->beginVisibleGroups(); i != sCull->endVisibleGroups(); ++i)
     {
         LLSpatialGroup *group = *i;
@@ -4013,9 +4017,19 @@ void LLPipeline::postSort(LLCamera &camera)
             continue;
         }
 
-        if (group->hasState(LLSpatialGroup::NEW_DRAWINFO) && group->hasState(LLSpatialGroup::GEOM_DIRTY) && !gCubeSnapshot)
-        {  // no way this group is going to be drawable without a rebuild
+        // World culling marks an angle change before the shadow passes.
+        // Only now has stateSort refreshed the blended faces' depths. Repack
+        // this group before putting any pointers into the view's draw map.
+        const bool refresh_alpha = sort_world_alpha && group->hasState(LLSpatialGroup::ALPHA_DIRTY) &&
+            group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_VOLUME;
+        if (refresh_alpha || (!gCubeSnapshot && group->hasState(LLSpatialGroup::NEW_DRAWINFO) &&
+                              group->hasState(LLSpatialGroup::GEOM_DIRTY)))
+        {
             group->rebuildGeom();
+            if (refresh_alpha)
+            {
+                group->clearState(LLSpatialGroup::ALPHA_DIRTY);
+            }
         }
 
         for (LLSpatialGroup::draw_map_t::iterator j = group->mDrawMap.begin(); j != group->mDrawMap.end(); ++j)
@@ -4081,38 +4095,11 @@ void LLPipeline::postSort(LLCamera &camera)
     }
     }
 
-    /*bool use_transform_feedback = gTransformPositionProgram.mProgramObject && !mMeshDirtyGroup.empty();
-
-    if (use_transform_feedback)
-    { //place a query around potential transform feedback code for synchronization
-        mTransformFeedbackPrimitives = 0;
-
-        if (!mMeshDirtyQueryObject)
-        {
-            glGenQueries(1, &mMeshDirtyQueryObject);
-        }
-
-        glBeginQuery(GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN, mMeshDirtyQueryObject);
-    }*/
-
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rebuild delayed upd groups");
-    // pack vertex buffers for groups that chose to delay their updates
-    {
         LL_PROFILE_GPU_ZONE("rebuildMesh");
-        for (LLSpatialGroup::sg_vector_t::iterator iter = mMeshDirtyGroup.begin(); iter != mMeshDirtyGroup.end(); ++iter)
-        {
-            (*iter)->rebuildMesh();
-        }
+        llscene::finishMeshes(mMeshDirtyGroup, first_mesh);
     }
-    }
-
-    /*if (use_transform_feedback)
-    {
-        glEndQuery(GL_TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN);
-    }*/
-
-    mMeshDirtyGroup.clear();
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("sort alpha groups");

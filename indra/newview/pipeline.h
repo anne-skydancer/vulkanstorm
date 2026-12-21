@@ -39,6 +39,7 @@
 #include "lldrawable.h"
 #include "llrendertarget.h"
 #include "llframetargets.h"
+#include "llscenepublication.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
 #include "llalphameasure.h"
 #include "llstochasticmotion.h"
@@ -280,8 +281,8 @@ public:
     void processPartitionQ();
     void updateGeom(F32 max_dtime);
     void updateGL();
-    void rebuildPriorityGroups();
-    void rebuildGroups();
+    llscene::Publication mScenePublication;
+    void prepareScene(F32 max_dtime);
     void clearRebuildGroups();
     void clearRebuildDrawables();
 
@@ -1020,7 +1021,7 @@ protected:
     LLDrawable::drawable_list_t     mBuildQ1; // priority
     LLSpatialGroup::sg_vector_t     mGroupQ1; //priority
 
-    LLSpatialGroup::sg_vector_t     mGroupSaveQ1; // a place to save mGroupQ1 until it is safe to unref
+    LLSpatialGroup::sg_vector_t     mGroupSaveQ1; // held across all views until the next publication
 
     LLSpatialGroup::sg_vector_t     mMeshDirtyGroup; //groups that need rebuildMesh called
     U32 mMeshDirtyQueryObject;

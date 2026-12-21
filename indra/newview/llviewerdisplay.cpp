@@ -552,6 +552,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     if ((!offscreen || !LLRenderTarget::getCurrentBoundTarget()) && !acquireDisplay()) return;
     llgeometry::Display geometry_display(for_snapshot);
+    llscene::Publication::View scene(gPipeline.mScenePublication, gSnapshot || gCubeSnapshot);
 
     if (gShaderProfileFrame)
     {
@@ -784,6 +785,47 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         }
         else
         {
+        // Publish completed uploads and geometry together. Texture demand
+        // comes from the previous complete view. No pass can accept a new
+        // alpha mask between the shadow lookup and the colour pass.
+        scene.prepare([&]()
+        {
+            LLAppViewer::instance()->pingMainloopTimeout("Display:UpdateImages");
+
+            {
+                LL_PROFILE_ZONE_NAMED("Update Images");
+
+                {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Class");
+                    LLViewerTexture::updateClass();
+                }
+
+                {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Image Update Bump");
+                    gBumpImageList.updateImages();  // must be called before gTextureList version so that it's textures are thrown out first.
+                }
+
+                {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("List");
+                    F32 max_image_decode_time = 0.050f*gFrameIntervalSeconds.value(); // 50 ms/second decode time
+                    max_image_decode_time = llclamp(max_image_decode_time, 0.002f, 0.005f ); // min 2ms/frame, max 5ms/frame)
+                    gTextureList.updateImages(max_image_decode_time);
+                }
+
+                {
+                    LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("GLTF Materials Cleanup");
+                    //remove dead gltf materials
+                    gGLTFMaterialList.flushMaterials();
+                }
+            }
+
+            {
+                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Update Geom");
+                gPipeline.prepareScene(0.05f * gFrameIntervalSeconds.value());
+                stop_glerror();
+            }
+        });
+
         // Render mirrors and associated hero probes before we render the rest of the scene.
         // This ensures the scene state in the hero probes are exactly the same as the rest of the scene before we render it.
         if (gPipeline.RenderMirrors && !gSnapshot)
@@ -831,19 +873,6 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             LLHUDObject::updateAll();
             stop_glerror();
         }
-
-        {
-            LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Update Geom");
-            const F32 max_geom_update_time = 0.005f*10.f*gFrameIntervalSeconds.value(); // 50 ms/second update time
-            gPipeline.createObjects(max_geom_update_time);
-            gPipeline.processPartitionQ();
-            gPipeline.updateGeom(max_geom_update_time);
-            stop_glerror();
-        }
-
-        gPipeline.updateGL();
-
-        stop_glerror();
 
         LLAppViewer::instance()->pingMainloopTimeout("Display:Cull");
 
@@ -918,42 +947,6 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 LLGLState::checkStates();
             }
             glClear(GL_DEPTH_BUFFER_BIT);
-        }
-
-        //////////////////////////////////////
-        //
-        // Update images, using the image stats generated during object update/culling
-        //
-        // Can put objects onto the retextured list.
-        //
-        // Doing this here gives hardware occlusion queries extra time to complete
-        LLAppViewer::instance()->pingMainloopTimeout("Display:UpdateImages");
-
-        {
-            LL_PROFILE_ZONE_NAMED("Update Images");
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Class");
-                LLViewerTexture::updateClass();
-            }
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Image Update Bump");
-                gBumpImageList.updateImages();  // must be called before gTextureList version so that it's textures are thrown out first.
-            }
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("List");
-                F32 max_image_decode_time = 0.050f*gFrameIntervalSeconds.value(); // 50 ms/second decode time
-                max_image_decode_time = llclamp(max_image_decode_time, 0.002f, 0.005f ); // min 2ms/frame, max 5ms/frame)
-                gTextureList.updateImages(max_image_decode_time);
-            }
-
-            {
-                LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("GLTF Materials Cleanup");
-                //remove dead gltf materials
-                gGLTFMaterialList.flushMaterials();
-            }
         }
 
         LLGLState::checkStates();

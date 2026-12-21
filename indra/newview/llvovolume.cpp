@@ -6656,7 +6656,14 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
     group->mLastUpdateTime = gFrameTimeSeconds;
     group->mBuilt = 1.f;
-    group->clearState(LLSpatialGroup::GEOM_DIRTY | LLSpatialGroup::ALPHA_DIRTY);
+    // Publishing geometry while a volume is occluded cannot acknowledge
+    // the pending camera order. Only the visible world view has fresh
+    // face depths. Dropping every blended face cancels that work.
+    group->clearState(LLSpatialGroup::GEOM_DIRTY);
+    if (alpha_count[0] == 0 || group->getSpatialPartition()->mPartitionType != LLViewerRegion::PARTITION_VOLUME)
+    {
+        group->clearState(LLSpatialGroup::ALPHA_DIRTY);
+    }
 }
 
 void LLVolumeGeometryManager::rebuildMesh(LLSpatialGroup* group)
