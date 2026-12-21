@@ -396,7 +396,7 @@ void draw_world(const llframe::Plan& plan)
 }
 
 // Paint the display!
-void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
+bool display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 {
     LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Render");
     LL_PROFILE_GPU_ZONE("Render");
@@ -413,14 +413,14 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LL_DEBUGS("Window") << "Resizing window" << LL_ENDL;
         LL_PROFILE_ZONE_NAMED_CATEGORY_DISPLAY("Resize Window");
         gGL.flush();
-        if (!acquireDisplay()) return;
+        if (!acquireDisplay()) return false;
         glClear(GL_COLOR_BUFFER_BIT);
         if (llgeometry::prepareSwap()) gViewerWindow->getWindow()->swapBuffers();
         LLPipeline::refreshCachedSettings();
         gPipeline.resizeScreenTexture();
         gResizeScreenTexture = false;
         gWindowResized = false;
-        return;
+        return false;
     }
 
     if (gResizeShadowTexture)
@@ -500,7 +500,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
                 gGLTFMaterialList.flushMaterials();
             }
         }
-        return;
+        return false;
     }
 
     gViewerWindow->checkSettings();
@@ -532,7 +532,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         // MBW -- Do something clever here.
 #endif
         // Not actually rendering, don't bother.
-        return;
+        return false;
     }
 
 
@@ -547,10 +547,10 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
     {
         LLAppViewer::instance()->pingMainloopTimeout("Display:Startup");
         if (!offscreen) display_startup();
-        return;
+        return false;
     }
 
-    if ((!offscreen || !LLRenderTarget::getCurrentBoundTarget()) && !acquireDisplay()) return;
+    if ((!offscreen || !LLRenderTarget::getCurrentBoundTarget()) && !acquireDisplay()) return false;
     llgeometry::Display geometry_display(for_snapshot);
     llscene::Publication::View scene(gPipeline.mScenePublication, gSnapshot || gCubeSnapshot);
 
@@ -750,6 +750,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
 
     gPipeline.resetFrameStats();    // Reset per-frame statistics.
 
+    bool rendered = false;
     if (!gDisconnected && !LLApp::isExiting())
     {
         // Suppress heavy 3D deferred world passes ONLY while under a fully opaque fullscreen teleport
@@ -1050,8 +1051,9 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         static LLCachedControl<bool> depth_prepass(gSavedSettings, "RenderDepthPrePass", false);
         const bool finished = LLAppViewer::instance()->logoutRequestSent() &&
                               LLAppViewer::instance()->hasSavedFinalSnapshot();
-        draw_world({for_snapshot ? llframe::View::Snapshot : llframe::View::Display,
-                    bool(gUseWireframe), !finished && !gRestoreGL, depth_prepass(), LLPipeline::sRenderDeferred});
+        rendered = !finished && !gRestoreGL;
+        draw_world({gSnapshot ? llframe::View::Snapshot : llframe::View::Display,
+                    bool(gUseWireframe), rendered, depth_prepass(), LLPipeline::sRenderDeferred});
 
         LLPipeline::sUnderWaterRender = false;
 
@@ -1063,7 +1065,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
         LLAppViewer::instance()->pingMainloopTimeout("Display:RenderUI");
         if (!for_snapshot)
         {
-            LLTeleportController::instance().noteDestinationFrameRendered();
+            if (!gSnapshot && rendered) LLTeleportController::instance().noteDestinationFrameRendered();
             render_ui();
             swap();
         }
@@ -1104,6 +1106,7 @@ void display(bool rebuild, F32 zoom_factor, int subfield, bool for_snapshot)
             LL_INFOS() << "(also dumped to " << std::quoted(report_name) << ")" << LL_ENDL;
         }
     }
+    return rendered;
 }
 
 void getProfileStatsContext(boost::json::object& stats)

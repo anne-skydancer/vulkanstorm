@@ -1766,6 +1766,7 @@ set(viewer_HEADER_FILES
     llviewerchat.h
     llviewercontrol.h
     llviewercontrollistener.h
+    llframecapture.h
     llviewerdisplay.h
     llviewerdisplayname.h
     llviewerfloaterreg.h

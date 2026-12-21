@@ -1361,6 +1361,11 @@ void LLStatusBar::updateBalancePanelPosition()
     balance_bg_view->setShape(balance_bg_rect);
 }
 
+bool LLStatusBar::getBalanceVisible() const
+{
+    return mBoxBalance && mBoxBalance->getVisible();
+}
+
 void LLStatusBar::setBalanceVisible(bool visible)
 {
     mBoxBalance->setVisible(visible);
