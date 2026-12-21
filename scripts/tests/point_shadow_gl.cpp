@@ -22,6 +22,7 @@
     X(glGetInternalformativ,PFNGLGETINTERNALFORMATIVPROC) \
     X(glActiveTexture,PFNGLACTIVETEXTUREPROC) \
     X(glAttachShader,PFNGLATTACHSHADERPROC) \
+    X(glBindAttribLocation,PFNGLBINDATTRIBLOCATIONPROC) \
     X(glBindBuffer,PFNGLBINDBUFFERPROC) \
     X(glBindBufferBase,PFNGLBINDBUFFERBASEPROC) \
     X(glBindBufferRange,PFNGLBINDBUFFERRANGEPROC) \
@@ -33,6 +34,7 @@
     X(glBlendEquationi,PFNGLBLENDEQUATIONIPROC) \
     X(glCheckNamedFramebufferStatus,PFNGLCHECKNAMEDFRAMEBUFFERSTATUSPROC) \
     X(glClearBufferfv,PFNGLCLEARBUFFERFVPROC) \
+    X(glClearBufferuiv,PFNGLCLEARBUFFERUIVPROC) \
     X(glClearTexImage,PFNGLCLEARTEXIMAGEPROC) \
     X(glColorMaski,PFNGLCOLORMASKIPROC) \
     X(glCompileShader,PFNGLCOMPILESHADERPROC) \
@@ -361,6 +363,7 @@ void publication(Pass& subject)
     glDeleteProgram(program);
 }
 #include "lamp_packet_gl.inl"
+#include "projector_lens_gl.inl"
 }
 
 struct { int mGLMaxTextureSize=8192, mVRAM=768; } gGLManager;
@@ -446,6 +449,7 @@ try
     const auto prior=state();
     require(pass.gpu.check() && prior==state(),"startup under previous state");
     for (bool crossing:{false,true}) for (bool high:{false,true}) compare(pass.gpu,crossing,high);
+    testProjectorLens(pass.gpu);
     pass.bind();
     require(prior!=state(),"inactive publication");
     pass.restore();

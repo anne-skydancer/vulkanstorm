@@ -30,6 +30,7 @@
 #include "llfile.h"
 #include "llshadersource.h"
 #include "llpaletteshader.h"
+#include "lllampclip.h"
 #include "lldir.h"
 #include "llsdutil.h"
 #include "llsdserialize.h"
@@ -847,6 +848,13 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     {
         if (!llgeometry::pose::adapt(file_lines)) return 0;
         version = "#version 460\n";
+    }
+
+    if (type == GL_VERTEX_SHADER && defines && defines->count("LL_LAMP_CLIP_V1") &&
+        !lllampclip::wrap(file_lines, false))
+    {
+        LL_WARNS("ShaderLoading") << "Missing unique lamp vertex entry in " << filename << LL_ENDL;
+        return 0;
     }
 
     // These optional programs use fragment storage and explicit bindings.

@@ -14,6 +14,7 @@ struct View
 {
     LLVector3 origin,right,up,front;
     float nearZ,farZ,tanX,tanY;
+    std::array<float,3> lens{}; // Extra projector plane in this logical face's view.
 };
 }
 

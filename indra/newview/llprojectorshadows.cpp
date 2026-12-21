@@ -56,6 +56,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include "llproxyapi.h"
 #include "lllampbatch.h"
+#include "lllampclip.h"
 #include "llshadowownership.h"
 #include "llshadowview.h"
 #if LL_WINDOWS
@@ -158,8 +159,6 @@ namespace
         return glm::frustum(F32(t.x0 * near_clip), F32(t.x1 * near_clip), F32(t.y0 * near_clip), F32(t.y1 * near_clip), near_clip, far_clip);
     }
 
-    // the cells of a lamp (one for a lamp of one tile): its grid from the tangents of its half angles
-#if LL_WINDOWS
     // Cube-face basis vectors in lamp-local space (right-handed OpenGL camera: right x up = -look)
     // Face 0 (-Z front), Face 1 (+X right), Face 2 (-X left), Face 3 (+Y up), Face 4 (-Y down), Face 5 (+Z back)
     void cube_face_basis(int face, LLVector3& right, LLVector3& up, LLVector3& look)
@@ -175,13 +174,24 @@ namespace
         }
     }
 
-    void point_matrices(const SpotGeom& g, int face, U32 nc, U32 guard, glm::mat4& view, glm::mat4& proj, F32& far_clip)
+    F32 projector_near(const SpotGeom& g)
     {
-        LLVector3 right, up, look;
+        return llmax(.05f, g.dist + .01f);
+    }
+
+    void face_axes(const SpotGeom& g, int face, LLVector3& right, LLVector3& up, LLVector3& look)
+    {
         cube_face_basis(face, right, up, look);
         right *= g.rot;
         up *= g.rot;
         look *= g.rot;
+    }
+
+    void face_matrices(const SpotGeom& g, int face, U32 nc, U32 guard, F32 near_clip,
+                       glm::mat4& view, glm::mat4& proj, F32& far_clip)
+    {
+        LLVector3 right, up, look;
+        face_axes(g, face, right, up, look);
 
         const glm::vec3 eye(g.origin.mV[VX], g.origin.mV[VY], g.origin.mV[VZ]);
         const glm::vec3 r(right.mV[VX], right.mV[VY], right.mV[VZ]);
@@ -193,18 +203,16 @@ namespace
         view[0][1] = u.x; view[1][1] = u.y; view[2][1] = u.z; view[3][1] = -glm::dot(u, eye);
         view[0][2] = z.x; view[1][2] = z.y; view[2][2] = z.z; view[3][2] = -glm::dot(z, eye);
 
-        const F32 near_clip = .05f;
         far_clip = g.dist + g.radius * 1.5f;
         const U32 ni = cellInterior(nc, guard);
         const F32 t_guard = (F32)nc / (F32)llmax(ni, 1u);
         proj = glm::frustum(-near_clip * t_guard, near_clip * t_guard, -near_clip * t_guard, near_clip * t_guard, near_clip, far_clip);
     }
-#endif
 
-    CellGrid spot_grid(const SpotGeom& g)
+    CellGrid spot_grid(const SpotGeom& g, bool posed)
     {
         const double ty = std::tan(0.5 * double(g.fov));
-        return gridOf(ty * double(g.scale.mV[VX] / g.scale.mV[VY]), ty);
+        return projectorGrid(ty * double(g.scale.mV[VX] / g.scale.mV[VY]), ty, posed);
     }
 
     // a projector the pool shadows: a spotlight with a radius and a colour, on a prim that is not worn (D11)
@@ -455,7 +463,7 @@ struct LLProjectorShadows::PointPool
                 rec.volume=c->volumes[i];
                 glm::mat4 view,proj;
                 F32 farClip;
-                point_matrices(g,i,rec.rect.size,kCellGuard,view,proj,farClip);
+                face_matrices(g,i,rec.rect.size,kCellGuard,.05f,view,proj,farClip);
                 owner.renderFixed(rec,atlas.fbo,view,proj,g.origin,farClip);
                 owner.mTransmission.publish(rec.key);
             }
@@ -916,7 +924,9 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
             return;
         }
         // the lamp's cells (one tile for a lamp up to about 93 degrees); a lamp edited to another grid starts again with the new cells
-        const CellGrid grid = spot_grid(geom);
+        // Without split lamp programs the compatibility shaders have no
+        // clip distance. Keep their planar projection and near plane.
+        const CellGrid grid = spot_grid(geom, mProxyActive && splitLampCasterReady());
         U32 lamp = was_in ? known->second : 0u;
         if (was_in)
         {
@@ -941,11 +951,10 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
             } while (mRecords.find(lamp << 4) != mRecords.end());
             mKeyOf[drawable] = lamp;
         }
-        for (int cj = 0; cj < grid.gv; ++cj)
+        for (U32 cell = 0; cell < kMaxCells; ++cell)
         {
-            for (int ci = 0; ci < grid.gu; ++ci)
+            if (grid.uses(cell))
             {
-                const U32 cell = cellIndex(ci, cj);
                 auto found = mRecords.find((lamp << 4) | cell);
                 Record* rec = nullptr;
                 if (found != mRecords.end())
@@ -958,8 +967,8 @@ void LLProjectorShadows::updateLightSet(LLCamera& camera)
                     fresh.key = (lamp << 4) | cell;
                     fresh.lamp = lamp;
                     fresh.cell = cell;
-                    fresh.ci = ci;
-                    fresh.cj = cj;
+                    fresh.ci = cell % kMaxGrid;
+                    fresh.cj = cell / kMaxGrid;
                     fresh.grid = grid;
                     fresh.drawable = drawable;
                     fresh.lastCpuMs = coldItemMs(mCostEmaMs); // a never-drawn record's prediction leaves room for several per frame
@@ -1304,16 +1313,31 @@ void LLProjectorShadows::renderTile(Record& rec, Cause cause, bool dynamic)
     }
     glm::mat4 view, proj;
     F32 far_clip = 0.f;
-    spot_matrices(g, view, proj, far_clip);
-    if (rec.grid.cells())
+    const U32 width = rec.stage.target.valid ? rec.stage.target.width : rec.rect.size;
+    if (rec.grid.faces)
     {
-        const U32 width = rec.stage.target.valid ? rec.stage.target.width : rec.rect.size;
-        proj = tile_proj(g, rec.grid, rec.ci, rec.cj, width); // this cell's sub-frustum, guard included
+        face_matrices(g, rec.cell, width, rec.grid.guard(), projector_near(g), view, proj, far_clip);
+    }
+    else
+    {
+        spot_matrices(g, view, proj, far_clip);
+        if (rec.grid.cells())
+            proj = tile_proj(g, rec.grid, rec.ci, rec.cj, width);
     }
 
     const F64 cpu_start = LLTimer::getTotalSeconds();
 
-    renderFixed(rec,mFboS,view,proj,g.origin,far_clip);
+    {
+        const bool side = rec.grid.faces && rec.cell != 0;
+        if (side)
+        {
+            const auto lens = lllampclip::side(rec.cell, g.dist + .01f);
+            const auto plane = lllampclip::projected(lens, proj[0][0], proj[1][1]);
+            llproxy::setLampLens(plane.data());
+        }
+        LLGLEnable clip(side ? GL_CLIP_DISTANCE0 : 0);
+        renderFixed(rec,mFboS,view,proj,g.origin,far_clip);
+    }
 
     // S changed everywhere: the whole tile is copied, then the avatars are drawn over the copy, in L only (S stays the fixed layer)
     const bool staged = rec.stage.target.valid;
@@ -1679,6 +1703,13 @@ namespace
         {
             return light_volume(g, far_clip);
         }
+        if (grid.faces)
+        {
+            LLVector3 right, up, look;
+            face_axes(g, cellIndex(ci, cj), right, up, look);
+            const F32 t = guard ? F32(nc) / F32(cellInterior(nc, grid.guard())) : 1.f;
+            return makePyramid(g.origin.mV, look.mV, right.mV, up.mV, t, t, projector_near(g), far_clip);
+        }
         LLVector3 fwd(0.f, 0.f, -1.f), right(1.f, 0.f, 0.f), up(0.f, 1.f, 0.f);
         fwd *= g.rot;
         right *= g.rot;
@@ -1993,9 +2024,8 @@ void LLProjectorShadows::update(LLCamera& camera)
                     lamp_far_clip = lamp_g.dist + lamp_g.radius * 1.5f; // spot_matrices' far plane
                     if (mProxyActive && !casters.empty())
                     {
-                        // Planar cells, including their overlapping guards,
-                        // cover exactly the lamp beam once clipped to it.
-                        // Promote the whole grid so every tap shares a pitch.
+                        // Test the authored beam, even when shadow faces extend
+                        // outside it. Promote the complete set at one pitch.
                         const auto beam = light_volume(lamp_g, lamp_far_clip);
                         const LLVector3 center = rec.drawable->getPositionAgent();
                         const auto reaches = [&](const Aabb& b) {
@@ -2006,7 +2036,7 @@ void LLProjectorShadows::update(LLCamera& camera)
                     }
                     const double ty = std::tan(0.5 * double(lamp_g.fov));
                     const double tx = ty * double(lamp_g.scale.mV[VX] / lamp_g.scale.mV[VY]);
-                    lamp_tan_w = std::max(2.0 * tx / rec.grid.gu, 2.0 * ty / rec.grid.gv); // the tile is square
+                    lamp_tan_w = rec.grid.faces ? 2.0 : std::max(2.0 * tx / rec.grid.gu, 2.0 * ty / rec.grid.gv);
                 }
             }
             const SpotGeom& g = lamp_g;
@@ -2442,18 +2472,18 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
     const SpotGeom g = stored_spot(ref->drawn);
     const LLMatrix4 lamp(g.rot, LLVector4(g.origin, 1.f));
     const F32 far_clip = g.dist + g.radius * 1.5f;
-    // Both narrow and subdivided projectors address the full beam in UV.
-    // Use the same caster gate and one eye-space origin for the entire lookup.
+    // The projected image retains the authored lens. Only the shadow lookup
+    // can use the unprojected lamp frame to select a 90 degree face.
+    const CellGrid& grid = ref->grid;
     const auto projection = glm::perspective(g.fov, g.scale.mV[VX] / g.scale.mV[VY], g.dist + 0.01f, far_clip);
     const auto lookup = llshadowview::forTile(get_current_modelview(), glm::make_mat4(&lamp.mMatrix[0][0]),
-                                              &projection, splitLampCasterReady());
+                                              grid.faces ? nullptr : &projection, splitLampCasterReady());
     if (entry)
     {
         entry->data.shadow=1.f;
         std::copy_n(glm::value_ptr(lookup.fromEye),16,entry->data.matrix);
     }
     else shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(lookup.fromEye));
-    const CellGrid& grid = ref->grid;
     if (!grid.cells())
     {
         const U32 width = mProxyActive ? ref->drawn.width : ref->rect.size;
@@ -2473,7 +2503,8 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
     }
     else
     {
-        // the cells: x, y, Nc, Ni of each (Nc 0: not drawn, or drawn from another pose than the matrix's), indexed row * 4 + column
+        // Pack x, y, Nc, Ni by physical face or planar row * 4 + column.
+        // Zero width marks an unused slot or an unavailable planar producer.
         F32 cells[kMaxCells * 4] = {};
         for (U32 cell = 0; cell < kMaxCells; ++cell)
         {
@@ -2490,16 +2521,19 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
 #endif
             }
         }
+        const std::array<F32,4> layout = grid.faces
+            ? std::array<F32,4>{-1.f, projector_near(g), far_clip, F32(grid.guard())}
+            : std::array<F32,4>{F32(grid.gu), F32(grid.gv), F32(grid.guard()), mProxyActive ? 1.f : 0.f};
         if (entry)
         {
             entry->data.tile={0.f,0.f,0.f,1.f/F32(mAtlasSize)};
-            entry->data.grid={F32(grid.gu),F32(grid.gv),F32(grid.guard()),mProxyActive ? 1.f : 0.f};
+            entry->data.grid=layout;
             std::copy_n(cells,kMaxCells*4,entry->data.cells);
         }
         else
         {
             shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, 0.f, 0.f, 0.f, 1.f / (F32)mAtlasSize);
-            shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, (F32)grid.gu, (F32)grid.gv, (F32)grid.guard(), mProxyActive ? 1.f : 0.f);
+            shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, layout[0], layout[1], layout[2], layout[3]);
             shader.uniform4fv(LLShaderMgr::PROJ_SHADOW_CELLS, kMaxCells, cells);
         }
     }
@@ -2520,22 +2554,33 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light, lll
 #if LL_WINDOWS
     if (mProxyActive && llproxy::enabled() && !gCubeSnapshot)
     {
-        llproxy::View v{};
-        v.origin=g.origin;
-        v.nearZ=g.dist+.01f;
-        v.farZ=far_clip;
-        v.tanY=std::tan(.5f*g.fov);
-        v.tanX=v.tanY*g.scale[VX]/g.scale[VY];
-        cube_face_basis(0,v.right,v.up,v.front);
-        v.right*=g.rot;
-        v.up*=g.rot;
-        v.front*=g.rot;
+        // Face zero always carries the far plane, even when culled. Keep
+        // physical face numbers so the packet can route sparse side pairs.
+        llproxy::View views[lllamp::layers]{};
+        U32 mask = 1u;
+        if (grid.faces)
+        {
+            mask = grid.faces & llshadowpages::native::receiverFaces(
+                glm::value_ptr(gGL.getProjectionMatrix()), glm::value_ptr(lookup.fromEye), far_clip);
+        }
+        for (U32 i = 0; i < lllamp::layers; ++i)
+        {
+            if (i && !(mask & (1u << i))) continue;
+            auto& v = views[i];
+            v.origin = g.origin;
+            v.nearZ = grid.faces ? projector_near(g) : g.dist + .01f;
+            v.farZ = far_clip;
+            v.tanY = grid.faces ? 1.f : std::tan(.5f*g.fov);
+            v.tanX = grid.faces ? 1.f : v.tanY*g.scale[VX]/g.scale[VY];
+            face_axes(g, i, v.right, v.up, v.front);
+            if (grid.faces) v.lens = lllampclip::side(i, g.dist + .01f);
+        }
         if (entry)
         {
-            entry->casters.views[0]=v;
-            entry->casters.mask=1u;
+            std::copy_n(views, lllamp::layers, entry->casters.views);
+            entry->casters.mask = mask;
         }
-        else llproxy::pass.publish(shader.mProgramObject,&v,1u);
+        else llproxy::pass.publish(shader.mProgramObject,views,mask);
     }
 #endif
 }

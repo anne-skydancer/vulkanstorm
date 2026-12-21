@@ -2164,10 +2164,24 @@ struct CellGrid
 {
     int gu = 1; // cells across the lamp's right axis
     int gv = 1; // cells along its up axis
-    bool cells() const { return gu * gv > 1; }
+    // A wide lamp on the posed receiver uses the hardware cube ordering,
+    // with sparse side pairs. A vertical lens needs slots 0,3,4, not 0,1,2.
+    uint32_t faces = 0;
+    bool cells() const { return faces || gu * gv > 1; }
     uint32_t guard() const { return cells() ? kCellGuard : 0u; }
-    int count() const { return gu * gv; }
-    bool operator==(const CellGrid& o) const { return gu == o.gu && gv == o.gv; }
+    int count() const
+    {
+        if (!faces) return gu * gv;
+        int n = 0;
+        for (auto mask = faces; mask; mask &= mask - 1) ++n;
+        return n;
+    }
+    bool uses(uint32_t slot) const
+    {
+        return slot < kMaxCells && (faces ? (faces & (1u << slot)) != 0 :
+            int(slot % kMaxGrid) < gu && int(slot / kMaxGrid) < gv);
+    }
+    bool operator==(const CellGrid& o) const { return gu == o.gu && gv == o.gv && faces == o.faces; }
     bool operator!=(const CellGrid& o) const { return !(*this == o); }
 };
 
@@ -2177,6 +2191,19 @@ inline CellGrid gridOf(double tan_x, double tan_y)
     g.gu = gridAxis(tan_x);
     g.gv = gridAxis(tan_y);
     return g;
+}
+
+// The projected image retains the authored lens. A small planar grid can
+// resolve more fixed detail for fewer tiles (e.g. a 2x2 grid near 95 degrees).
+// Check each axis separately so a very long, narrow beam still switches.
+// The sides follow stCubeFacePick, including a second axis just over 90 degrees.
+inline CellGrid projectorGrid(double tan_x, double tan_y, bool posed)
+{
+    const CellGrid planar = gridOf(tan_x, tan_y);
+    if (!posed || (planar.gu <= 2 && planar.gv <= 2)) return planar;
+    const uint32_t horizontal = tan_x > 1.0 ? (1u << 1) | (1u << 2) : 0u;
+    const uint32_t vertical = tan_y > 1.0 ? (1u << 3) | (1u << 4) : 0u;
+    return {1, 1, 1u | horizontal | vertical};
 }
 
 // the cell index in the shader's array of 16 (stride kMaxGrid): column i along the right axis, row j along the up axis

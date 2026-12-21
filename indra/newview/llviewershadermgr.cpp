@@ -623,6 +623,11 @@ static bool make_gltf_variant(LLGLSLShader& shader, LLGLSLShader& variant, LLGLS
     // LLSkinningUtil::getMaxGLTFJointCount() uploads
     variant.addPermutation("MAX_NODES_PER_GLTF_OBJECT", std::to_string(max_nodes * 3));
 
+    // Native glTF assets use their node-aware vertex stage even in the
+    // fixed shadow pass. Both UV layouts must write the clip distance.
+    if (!alpha_blend && !unlit && canLoadLampShaders())
+        variant.addPermutation("LL_LAMP_CLIP_V1", "1");
+
     U32 material_size = 16 * 12;
     U32 max_materials = gGLManager.mMaxUniformBlockSize / material_size;
     LLGLSLShader::sMaxGLTFMaterials = max_materials;
@@ -1658,6 +1663,7 @@ namespace
             tint.mShaderGroup = base.mShaderGroup;
             tint.mShaderLevel = base.mShaderLevel;
             tint.mDefines = base.mDefines;
+            tint.addPermutation("LL_LAMP_CLIP_V1", "1");
             tint.mShaderFiles.clear();
             tint.mShaderFiles.emplace_back(pbr ? "slang/lamp/localPBR.glsl" : "slang/lamp/localMask.glsl", GL_VERTEX_SHADER);
             tint.mShaderFiles.emplace_back(pbr ? "deferred/tintPBRF.glsl" : "deferred/tintMaskF.glsl", GL_FRAGMENT_SHADER);
@@ -1679,6 +1685,7 @@ namespace
             local.mShaderGroup = base.mShaderGroup;
             local.mShaderLevel = base.mShaderLevel;
             local.mDefines = base.mDefines;
+            local.addPermutation("LL_LAMP_CLIP_V1", "1");
             local.mShaderFiles = base.mShaderFiles;
             local.mShaderFiles.front().first = vertex;
             if (!local.createShader()) return false;
@@ -1700,6 +1707,20 @@ namespace
 bool splitLampCasterReady()
 {
     return sLocalCastersReady;
+}
+
+void llproxy::setLampLens(const float* plane)
+{
+    const LLStaticHashedString lens("lampLens");
+    const auto set = [&](LLGLSLShader& program) {
+        const GLint location = program.getUniformLocation(lens);
+        if (location >= 0) glProgramUniform3fv(program.mProgramObject, location, 1, plane);
+    };
+    for (auto& caster : lampCasters) set(caster.local);
+    if (sTransmissionReady)
+        for (auto& tint : tintPrograms) set(tint);
+    for (auto& variant : gGLTFPBRMetallicRoughnessProgram.mGLTFVariants)
+        if (variant.mDefines.count("LL_LAMP_CLIP_V1")) set(variant);
 }
 
 LLGLSLShader& lampBlendCaster(bool pbr, U32 slot, U32 x, U32 y)
@@ -2364,6 +2385,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
                 {
                     lamp.addPermutation("PROXY_LAMP", "1");
                     if (packets) lamp.addPermutation("PACKET_LAMP", "1");
+                    // Redirect only the direct-light entry points. The shared receiver
+                    // is compiled separately and remains callable by the contact pass.
+                    lamp.addPermutation("sampleProjectorShadow", "sampleLampWithContact");
+                    lamp.mShaderFiles.emplace_back("deferred/lampContactF.glsl", GL_FRAGMENT_SHADER);
                     if (!lamp_objects.mProgramObject)
                     {
                         // Failed links call unloadInternal(), which marks attached

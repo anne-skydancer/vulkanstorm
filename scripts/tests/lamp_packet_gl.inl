@@ -25,9 +25,14 @@ vec3 atmosFragLightingLinear(vec3 light,vec3 additive,vec3 atten) { return light
 vec4 decodeNormal(vec4 n) { return n; }
 )GLSL";
     const GLuint result=glCreateProgram();
-    const auto add=[&](const char* path,GLenum stage) {
+    const auto add=[&](const char* path,GLenum stage,bool direct=false) {
         std::string text=header;
         if (spot && screen) text+="#define MULTI_SPOTLIGHT 1\n";
+        if (direct)
+        {
+            text+="#define sampleProjectorShadow sampleLampWithContact\n";
+            if (packet) text+="#define PACKET_LAMP 1\n";
+        }
         if (path)
         {
             std::ifstream source(path);
@@ -67,7 +72,10 @@ void main()
     };
     add(packet ? "packetLightV" : spot ? (screen ? "multiPointLightV" : "pointLightV") : "proxyPointV",GL_VERTEX_SHADER);
     if (!handles)
-        add(packet ? (spot ? "packetSpotF" : "packetPointF") : (spot ? "spotLightF" : "proxyPointF"),GL_FRAGMENT_SHADER);
+    {
+        add(packet ? (spot ? "packetSpotF" : "packetPointF") : (spot ? "spotLightF" : "proxyPointF"),GL_FRAGMENT_SHADER,true);
+        add("lampContactF",GL_FRAGMENT_SHADER,true);
+    }
     add(packet ? "packetLampF" : "proxyLampF",GL_FRAGMENT_SHADER);
     add("deferredUtil",GL_FRAGMENT_SHADER);
     add("srgbF",GL_FRAGMENT_SHADER);
@@ -112,9 +120,10 @@ static void configureLamp(lllamp::Light lamp,unsigned i,bool spot,bool screen,bo
     // Alternate disjoint and overlapping footprints. Six visible point
     // faces must draw on their own when a preceding lamp owns any layer.
     constexpr unsigned masks[]={1,5,63,0,13,51,1,1,17,2,0,1,1};
-    const auto mask=masks[i%std::size(masks)];
-    lamp.casters.mask=spot ? (mask&1) : mask;
-    if (spot)
+    const bool wide=spot && i%4>=2;
+    const auto mask=wide ? (i%2 ? 25u : 31u) : masks[i%std::size(masks)];
+    lamp.casters.mask=spot && !wide ? (mask&1) : mask;
+    if (spot && !wide)
     {
         std::copy_n(d.projection,16,d.matrix);
         if (i%2)
@@ -141,7 +150,11 @@ static void configureLamp(lllamp::Light lamp,unsigned i,bool spot,bool screen,bo
             d.matrix[8+axis]=-d.matrix[4*axis+2];
         }
         d.grid={-1,.05f,10,16};
-        for (int j=0;j<6;++j) { d.cells[4*j+2]=544; d.cells[4*j+3]=512; }
+        for (int j=0;j<6;++j) if (!wide || (mask & (1u<<j)))
+        {
+            d.cells[4*j+2]=544;
+            d.cells[4*j+3]=512;
+        }
     }
     for (unsigned j=0;j<6;++j)
     {
@@ -161,6 +174,7 @@ static void testPackets(Pass& subject)
     constexpr float identity[]={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
     constexpr float mvp[]={.125f,0,0,0, 0,.125f,0,0, 0,0,-.125f,0, 0,0,0,1};
     constexpr float eye[]={.7f,0,0,0, 0,.7f,0,0, 0,0,5.4f,0, 0,0,0,1};
+    constexpr float projection[]={1.f/.7f,0,0,0, 0,1.f/.7f,0,0, 0,0,1.f/5.4f,0, 0,0,0,1};
     constexpr float flat[]={-1,1,0, -1,-3,0, 3,1,0};
     float box[24]{};
     for (unsigned i=0;i<8;i++) for(unsigned j=0;j<3;j++) box[3*i+j]=(i&(4u>>j)) ? 1.f : -1.f;
@@ -222,6 +236,7 @@ static void testPackets(Pass& subject)
             matrix("modelview_matrix",identity);
             matrix("modelview_projection_matrix",mvp);
             matrix("inv_proj",eye);
+            matrix("projection_matrix",projection);
             glProgramUniform1i(program,loc("depthMap"),1);
             glProgramUniform1i(program,loc("lightFunc"),2);
             glProgramUniform1i(program,loc("proj_shadow_atlas"),2);

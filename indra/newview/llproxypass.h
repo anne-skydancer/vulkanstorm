@@ -3,6 +3,7 @@
 #include <optional>
 #include <type_traits>
 #include "lllampbatch.h"
+#include "lllampclip.h"
 #include "llproxyapi.h"
 #include "llproxygeometry.h"
 #include "llproxyslang.inl"
@@ -70,7 +71,8 @@ struct GLState
     GLint64 start,size;
     GLboolean blend,colour[4];
     static constexpr GLenum switches[]={GL_DEPTH_TEST,GL_SCISSOR_TEST,GL_CULL_FACE,GL_STENCIL_TEST,
-        GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE,GL_SAMPLE_MASK,GL_DEPTH_CLAMP,GL_DITHER,GL_MULTISAMPLE};
+        GL_SAMPLE_ALPHA_TO_COVERAGE,GL_SAMPLE_COVERAGE,GL_SAMPLE_MASK,GL_DEPTH_CLAMP,GL_DITHER,GL_MULTISAMPLE,
+        GL_CLIP_DISTANCE0};
     GLboolean prior[std::size(switches)];
     GLState()
     {
@@ -157,11 +159,24 @@ struct Device
     GLuint caster=0,resolve=0,depth=0,output=0,ms=0,faces[6]{},vao[2]{},buffers[3]{};
     static GLuint link(const char* vertex,const char* fragment)
     {
+        // All caster vertices share this adapter. Never clip the resolve.
+        std::vector<std::string> parts;
+        if (vertex!=source::screen)
+        {
+            parts.emplace_back(vertex);
+            if (!lllampclip::wrap(parts,true)) return 0;
+        }
         GLuint id=glCreateProgram();
         for (GLenum stage:{GL_VERTEX_SHADER,GL_FRAGMENT_SHADER})
         {
             GLuint object=glCreateShader(stage);
-            glShaderSource(object,1,stage==GL_VERTEX_SHADER ? &vertex : &fragment,nullptr);
+            if (stage==GL_VERTEX_SHADER && !parts.empty())
+            {
+                std::vector<const char*> sources;
+                for (const auto& part:parts) sources.push_back(part.c_str());
+                glShaderSource(object,GLsizei(sources.size()),sources.data(),nullptr);
+            }
+            else glShaderSource(object,1,stage==GL_VERTEX_SHADER ? &vertex : &fragment,nullptr);
             glCompileShader(object);
             GLint compiled=0;
             glGetShaderiv(object,GL_COMPILE_STATUS,&compiled);
@@ -243,14 +258,17 @@ struct Device
         const int w=area[2]-area[0],h=area[3]-area[1];
         glScissor(area[0],area[1],w,h);
         constexpr float zoom=float(halfInterior*2)/pitch;
-        const float settings[4][4]={
+        const auto plane=lllampclip::projected(v.lens,zoom/v.tanX,zoom/v.tanY);
+        const float settings[5][4]={
             {v.origin[0],v.origin[1],v.origin[2],v.nearZ},
             {v.right[0],v.right[1],v.right[2],zoom/v.tanX},
             {v.up[0],v.up[1],v.up[2],zoom/v.tanY},
-            {v.front[0],v.front[1],v.front[2],v.farZ}
+            {v.front[0],v.front[1],v.front[2],v.farZ},
+            {plane[0],plane[1],plane[2],0.f}
         };
         glNamedBufferData(buffers[2],sizeof(settings),settings,GL_STREAM_DRAW);
         glBindBufferBase(GL_UNIFORM_BUFFER,0,buffers[2]);
+        if (plane[2]<0.f) glEnable(GL_CLIP_DISTANCE0);
         glEnable(GL_DEPTH_TEST);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,ms);
         const float one=1.f;
@@ -260,6 +278,7 @@ struct Device
         glMultiDrawElements(GL_TRIANGLES,counts,GL_UNSIGNED_INT,offsets,n);
         glDisable(GL_DEPTH_TEST);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,faces[layer]);
+        if (plane[2]<0.f) glDisable(GL_CLIP_DISTANCE0);
         glBindTextureUnit(12,depth);
         glUseProgram(resolve);
         glBindVertexArray(vao[1]);

@@ -117,11 +117,14 @@ void resize(CellGrid shape)
     std::array<Tile,kMaxCells> tiles{};
     grid::Cells<Tile> cells{};
     const unsigned count = unsigned(shape.count());
+    unsigned slot = 0;
     for (unsigned i=0; i<count; ++i)
     {
         auto& t = tiles[i];
         t.grid = shape;
-        cells[i] = &t;
+        while (slot < kMaxCells && !shape.uses(slot)) ++slot;
+        assert(slot < kMaxCells);
+        cells[slot++] = &t;
         t.rect = {i*128,0,128};
         t.drawn = {128,true};
         t.drawnFrame = 1;
@@ -178,6 +181,9 @@ int main()
     budget();
     resize({1,1});
     resize({4,4});
+    resize(projectorGrid(14.,.8,true));
+    resize(projectorGrid(.8,14.,true));
+    resize(projectorGrid(14.,14.,true));
 }
 '''
 
