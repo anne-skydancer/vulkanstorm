@@ -33,6 +33,7 @@
 #include "llproxyapi.h"
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
+#include "llslangscreen.inl"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
@@ -3840,26 +3841,29 @@ bool LLViewerShaderMgr::loadShadersAvatar()
     return true;
 }
 
-static bool loadCopyShader(LLGLSLShader& shader, S32 level, bool depth)
+// These programs are complete stages. Admission runs only on load/reload.
+// The viewer still owns the texture units and may assign a pair in either order.
+static bool loadScreenShader(LLGLSLShader& shader, S32 level, const llscreen::Program& program)
 {
-    shader.mName = depth ? "Copy Depth Shader" : "Copy Shader";
+    shader.mName = program.label;
     shader.clearPermutations();
     if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
     {
         shader.mShaderLevel = 1;
         shader.mFeatures.attachNothing = true;
         shader.mShaderFiles = {
-            { "slang/copyVertex.glsl", GL_VERTEX_SHADER },
-            { depth ? "slang/copyDepth.glsl" : "slang/copyColor.glsl", GL_FRAGMENT_SHADER }
+            { llscreen::vertex, GL_VERTEX_SHADER },
+            { program.fragment, GL_FRAGMENT_SHADER }
         };
         if (shader.createShader() && shader.getAttribLocation(LLVertexBuffer::TYPE_VERTEX) == 0)
         {
-            // Downsampling binds colour on unit zero. Water and haze query
-            // both units and accept either order from the uniform mapper.
-            const S32 color_unit = shader.getTextureChannel(LLShaderMgr::DIFFUSE_MAP);
-            const S32 depth_unit = shader.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH);
-            if (depth ? (color_unit >= 0 && depth_unit >= 0 && color_unit != depth_unit)
-                      : (color_unit == 0 && depth_unit == -1))
+            const S32 first = shader.getTextureChannel(program.first);
+            const bool pair = program.second >= 0;
+            const S32 second = pair ? shader.getTextureChannel(program.second) : -1;
+            // The texture downsampler binds directly to unit zero.
+            if (first >= 0 && (!program.unitZero || first == 0) &&
+                (!pair || (second >= 0 && first != second)) &&
+                shader.mActiveTextureChannels == (pair ? 2 : 1))
             {
                 LL_INFOS("ShaderLoading") << shader.mName << " loaded from Slang GLSL 460" << LL_ENDL;
                 return true;
@@ -3868,13 +3872,16 @@ static bool loadCopyShader(LLGLSLShader& shader, S32 level, bool depth)
         LL_WARNS("ShaderLoading") << shader.mName << " unavailable from Slang, loading interface shaders" << LL_ENDL;
     }
 
+    // A failed shader can exhaust its retry levels. Restore the original
+    // level and both original stages, including their feature attachments.
     shader.mFeatures.attachNothing = false;
     shader.mShaderLevel = level;
+    const std::string base(program.fallback);
     shader.mShaderFiles = {
-        { "interface/copyV.glsl", GL_VERTEX_SHADER },
-        { "interface/copyF.glsl", GL_FRAGMENT_SHADER }
+        { base + "V.glsl", GL_VERTEX_SHADER },
+        { base + "F.glsl", GL_FRAGMENT_SHADER }
     };
-    if (depth)
+    if (program.depth)
     {
         shader.addPermutation("COPY_DEPTH", "1");
     }
@@ -3949,13 +3956,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        gGlowCombineProgram.mName = "Glow Combine Shader";
-        gGlowCombineProgram.mShaderFiles.clear();
-        gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineV.glsl", GL_VERTEX_SHADER));
-        gGlowCombineProgram.mShaderFiles.push_back(make_pair("interface/glowcombineF.glsl", GL_FRAGMENT_SHADER));
-        gGlowCombineProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        success = gGlowCombineProgram.createShader();
-        if (success)
+        success = loadScreenShader(gGlowCombineProgram, mShaderLevel[SHADER_INTERFACE], llscreen::glowCombine);
+        if (success && !gGlowCombineProgram.mFeatures.attachNothing)
         {
             gGlowCombineProgram.bind();
             gGlowCombineProgram.uniform1i(sGlowMap, 0);
@@ -3966,13 +3968,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        gGlowCombineFXAAProgram.mName = "Glow CombineFXAA Shader";
-        gGlowCombineFXAAProgram.mShaderFiles.clear();
-        gGlowCombineFXAAProgram.mShaderFiles.push_back(make_pair("interface/glowcombineFXAAV.glsl", GL_VERTEX_SHADER));
-        gGlowCombineFXAAProgram.mShaderFiles.push_back(make_pair("interface/glowcombineFXAAF.glsl", GL_FRAGMENT_SHADER));
-        gGlowCombineFXAAProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
-        success = gGlowCombineFXAAProgram.createShader();
-        if (success)
+        success = loadScreenShader(gGlowCombineFXAAProgram, mShaderLevel[SHADER_INTERFACE], llscreen::glowLuma);
+        if (success && !gGlowCombineFXAAProgram.mFeatures.attachNothing)
         {
             gGlowCombineFXAAProgram.bind();
             gGlowCombineFXAAProgram.uniform1i(sGlowMap, 0);
@@ -4140,12 +4137,12 @@ bool LLViewerShaderMgr::loadShadersInterface()
 
     if (success)
     {
-        success = loadCopyShader(gCopyProgram, mShaderLevel[SHADER_INTERFACE], false);
+        success = loadScreenShader(gCopyProgram, mShaderLevel[SHADER_INTERFACE], llscreen::copyColor);
     }
 
     if (success)
     {
-        success = loadCopyShader(gCopyDepthProgram, mShaderLevel[SHADER_INTERFACE], true);
+        success = loadScreenShader(gCopyDepthProgram, mShaderLevel[SHADER_INTERFACE], llscreen::copyDepth);
     }
 
     if (success)

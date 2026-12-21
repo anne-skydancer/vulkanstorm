@@ -1,0 +1,14 @@
+{
+  "version": "2026.17",
+  "compatible_versions": ["2026.17-25-gc7954ebd1"],
+  "platforms": {
+    "linux-x86_64": {
+      "url": "https://github.com/shader-slang/slang/releases/download/v2026.17/slang-2026.17-linux-x86_64-glibc-2.28.tar.gz",
+      "sha256": "a5a48530e7218d79e10b633c216ef04cbe778450b8c0a7579125e630c088ca75"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/shader-slang/slang/releases/download/v2026.17/slang-2026.17-windows-x86_64.zip",
+      "sha256": "bc8cf08b24aaf44d98f06b7d578d0557a21bfed1ce6bfb9765a0f0d21dec8f31"
+    }
+  }
+}
