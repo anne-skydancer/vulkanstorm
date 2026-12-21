@@ -7,13 +7,18 @@ on:
       - 'indra/newview/slang/**'
       - 'indra/newview/app_settings/shaders/**'
       - 'indra/newview/llproxyslang.inl'
+      - 'indra/newview/llwornslang.inl'
       - 'indra/newview/llslangscreen.inl'
       - 'indra/newview/llslanggbuffer.inl'
       - 'indra/newview/llslangmeasure.inl'
       - 'indra/newview/llalphameasure*'
+      - 'indra/newview/llstochasticmotion.*'
+      - 'indra/newview/pipeline.cpp'
       - 'indra/newview/llproxypass.h'
       - 'indra/newview/llviewershadermgr.*'
       - 'indra/llrender/llshadermgr.*'
+      - 'indra/llrender/lllampclip.h'
+      - 'indra/llrender/llpaletteshader.h'
       - 'indra/llrender/llglslshader.*'
       - 'scripts/shaders/**'
       - 'scripts/generate_slang.py'
@@ -21,6 +26,7 @@ on:
       - 'scripts/perf/slang_*.py'
       - 'scripts/perf/lamp_shadows.py'
       - 'scripts/tests/test_slang*.py'
+      - 'scripts/tests/renderer_pbr_vertex_gl.py'
       - '.github/workflows/slang-shaders.yaml'
 
 permissions:
@@ -38,6 +44,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check shader coverage against the tracked inventory
+        run: python3 scripts/shaders/coverage_inventory.py --check
       - name: Install validators and verify the pinned Slang release
         run: |
           sudo apt-get -o Acquire::Retries=3 update
@@ -50,4 +58,4 @@ jobs:
       - name: Exercise rejection and fallback cases
         run: python3 -m unittest discover -s scripts/tests -p 'test_slang*.py'
       - name: Check syntax of the separate GPU comparisons
-        run: python3 -m py_compile scripts/perf/slang_*.py scripts/perf/lamp_shadows.py
+        run: python3 -m py_compile scripts/perf/slang_*.py scripts/perf/lamp_shadows.py scripts/tests/renderer_pbr_vertex_gl.py

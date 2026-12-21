@@ -345,6 +345,67 @@ static bool validateSurface(LLGLSLShader& shader, const llgbuffer::Layout& layou
     return true;
 }
 
+// Validate the real linked interface on both cold links and binary reloads.
+// The pose buffer path must also retain its uniform fallback when the
+// current display runs out of palette space.
+static bool validateWorldVertex(LLGLSLShader& shader, bool rigged, bool emissive)
+{
+    const GLuint program = shader.mProgramObject;
+    const U32 inputs[] = { LLVertexBuffer::TYPE_NORMAL, LLVertexBuffer::TYPE_TEXCOORD0,
+                           LLVertexBuffer::TYPE_COLOR, LLVertexBuffer::TYPE_TANGENT };
+    for (U32 input : inputs)
+    {
+        if (shader.getAttribLocation(input) != static_cast<GLint>(input)) return false;
+    }
+
+    const char* matrices[] = { "modelview_matrix", "projection_matrix", "texture_matrix0",
+                               "texture_base_color_transform[0]", "texture_normal_transform[0]",
+                               "texture_metallic_roughness_transform[0]" };
+    for (const char* name : matrices)
+    {
+        if (glGetUniformLocation(program, name) < 0) return false;
+    }
+    if (emissive && glGetUniformLocation(program, "texture_emissive_transform[0]") < 0) return false;
+    if (!rigged) return glGetUniformLocation(program, "normal_matrix") >= 0;
+    return shader.getAttribLocation(LLVertexBuffer::TYPE_WEIGHT4) == LLVertexBuffer::TYPE_WEIGHT4 &&
+           glGetUniformLocation(program, "matrixPalette[0]") >= 0 &&
+           (!shader.mDefines.count("LL_POSE_RING_V1") || glGetUniformLocation(program, "displayPose") >= 0);
+}
+
+static bool loadWorldVertex(LLGLSLShader& shader, const llgbuffer::Layout& layout, bool emissive)
+{
+    const bool rigged = shader.mFeatures.hasObjectSkinning;
+    if (shader.mShaderFiles[0].first != "deferred/pbropaqueV.glsl" ||
+        shader.mDefines.count("IS_HUD") || rigged != (shader.mDefines.count("HAS_SKIN") != 0))
+    {
+        return false;
+    }
+
+    const S32 level = shader.mShaderLevel;
+    const auto features = shader.mFeatures;
+    const auto defines = shader.mDefines;
+    const auto original = shader.mShaderFiles[0].first;
+    const char* vertex = rigged ? "slang/world/pbrRigged.glsl" : "slang/world/pbrStatic.glsl";
+    shader.mShaderFiles[0].first = vertex;
+    if (shader.createShader() && shader.mShaderLevel == level &&
+        validateSurface(shader, layout, emissive) && validateWorldVertex(shader, rigged, emissive))
+    {
+        LL_INFOS("ShaderLoading") << shader.mName << " loaded G-buffer " << layout.fragment
+                                  << " with " << vertex << LL_ENDL;
+        return true;
+    }
+
+    // createShader may have retried a lower class or removed the pose
+    // permutation. Retry the previously admitted vertex/fragment pair
+    // with its own binary key before considering a fragment fallback.
+    shader.mShaderFiles[0].first = original;
+    shader.mShaderLevel = level;
+    shader.mFeatures = features;
+    shader.mDefines = defines;
+    LL_WARNS("Shader") << vertex << " unavailable for G-buffer, restoring " << original << LL_ENDL;
+    return false;
+}
+
 static bool loadSurface(LLGLSLShader& shader, const llgbuffer::Program& surface)
 {
     const bool emissive = shader.mDefines.count("HAS_EMISSIVE") != 0;
@@ -358,6 +419,10 @@ static bool loadSurface(LLGLSLShader& shader, const llgbuffer::Program& surface)
         const auto features = shader.mFeatures;
         const std::string original = shader.mShaderFiles[1].first;
         shader.mShaderFiles[1].first = layout.fragment;
+        if (&surface == &llgbuffer::pbr && loadWorldVertex(shader, layout, emissive))
+        {
+            return true;
+        }
         if (shader.createShader() && shader.mShaderLevel == level && validateSurface(shader, layout, emissive))
         {
             LL_INFOS("ShaderLoading") << shader.mName << " loaded G-buffer " << layout.fragment << LL_ENDL;

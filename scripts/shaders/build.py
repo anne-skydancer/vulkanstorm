@@ -12,7 +12,7 @@ import tempfile
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shaders import lamps, materials
+from shaders import lamps, materials, world_vertices
 from shaders.interface import verify
 from shaders.programs import DRIVERS, FAMILIES, MEASURE_SOURCE, MODULES, PAIRS, SCREEN_VERTEX, SCREENS, UNIFORMS
 
@@ -35,6 +35,7 @@ def check_licence(path, text):
 def check_registry():
     entries = [stage for stages in FAMILIES.values() for stage in stages]
     entries.extend(m.stage() for m in materials.LAYOUTS)
+    entries.extend(world_vertices.STAGES)
     if len({s.entry for s in entries}) != len(entries):
         raise ValueError('duplicate stage name')
     sources = set()
@@ -43,7 +44,7 @@ def check_registry():
             check_licence(path, path.read_text(encoding='utf-8'))
         if path.suffix == '.slang':
             sources.add(path.relative_to(SOURCE).as_posix())
-    differences = sources ^ ({s.source for s in entries} | set(MODULES))
+    differences = sources ^ ({s.source for s in entries} | set(MODULES) | set(world_vertices.MODULES))
     if differences:
         raise ValueError(f'Slang files disagree with registry: {sorted(differences)}')
     if any(s.kind == 'vert' and not s.static_position for s in FAMILIES['world']):
@@ -51,7 +52,7 @@ def check_registry():
     for screen in SCREENS:
         if len(screen.samplers) not in (1, 2) or not set(screen.samplers) <= UNIFORMS.keys():
             raise ValueError(f'invalid screen texture roles in {screen.entry}')
-    linked = set(DRIVERS) | {m.name for m in materials.LAYOUTS}
+    linked = set(DRIVERS) | {m.name for m in materials.LAYOUTS} | world_vertices.register()
     for name, stages in FAMILIES.items():
         by_name = {s.entry: s for s in stages}
         for vert, frag in PAIRS[name]:
@@ -93,7 +94,7 @@ def adapt_gl(stage, text):
     if stage.static_position:
         if 'invariant gl_Position;' not in text or len(re.findall(r'\bprecise vec4\b', text)) < 2:
             raise ValueError(f'{stage.entry} lost invariant or precise world positions')
-        if stage.entry == 'localShadow':
+        if stage.entry == 'localShadow' or stage in world_vertices.STAGES:
             # precise on the caller's result alone does not propagate into
             # this helper. Verify both operations after inlining on GL and VK.
             text = lamps.replace_one(text, '\nvec4 Columns_apply_0(', '\nprecise vec4 Columns_apply_0(')
@@ -104,7 +105,17 @@ def adapt_gl(stage, text):
 
 def validate(binary, target, stage):
     subprocess.run(['spirv-val', '--target-env', target, binary], check=True)
-    verify(binary, stage)
+    if stage in world_vertices.STAGES:
+        world_vertices.verify(binary, stage)
+    else:
+        verify(binary, stage)
+
+
+def emit_glsl(cmd, stage, glsl):
+    flags = [] if stage.source in ('lamp.slang', MEASURE_SOURCE) else ['-no-mangle']
+    subprocess.run([*cmd, '-target', 'glsl', '-profile', 'glsl_460', *flags,
+                    '-line-directive-mode', 'none', '-o', glsl], check=True)
+    return adapt_gl(stage, glsl.read_text(encoding='utf-8'))
 
 
 def compile_stage(work, stage):
@@ -114,10 +125,7 @@ def compile_stage(work, stage):
     vk = work / (stage.entry + '.vk.spv')
     cmd = ['slangc', source, '-I', SOURCE, '-entry', stage.function or stage.entry,
            *('-D' + flag for flag in stage.defines)]
-    flags = [] if stage.source in ('lamp.slang', MEASURE_SOURCE) else ['-no-mangle']
-    subprocess.run([*cmd, '-target', 'glsl', '-profile', 'glsl_460', *flags,
-                    '-line-directive-mode', 'none', '-o', glsl], check=True)
-    text = adapt_gl(stage, glsl.read_text(encoding='utf-8'))
+    text = emit_glsl(cmd, stage, glsl)
     glsl.write_bytes(text.encode())
     # Inline the world helper calls so the two dependent matrix operations
     # can be checked in both validated modules, even after optimisation.
@@ -265,6 +273,21 @@ def main(selected=None):
                 stale = set((OUTPUT / 'gbuffer').glob('*.glsl')) - outputs.keys()
                 if stale:
                     raise ValueError(f'unregistered G-buffer shaders: {sorted(stale)}')
+                count = 0
+                for stage in world_vertices.STAGES:
+                    glsl = compile_stage(work, stage)
+                    if stage.entry == 'pbrRigged':
+                        # The live GL palette can come from an existing ring
+                        # or uniforms. Preserve the linked helper for both.
+                        cmd = ['slangc', SOURCE / stage.source, '-I', SOURCE, '-entry', stage.entry, '-DVIEWER_SKIN=1']
+                        glsl = emit_glsl(cmd, stage, work / (stage.entry + '.display.vert'))
+                    viewer = world_vertices.viewer_source(stage, glsl)
+                    count += world_vertices.link(work, stage, viewer, outputs)
+                    outputs[world_vertices.OUTPUT / (stage.entry + '.glsl')] = viewer
+                print(f'world vertices: {len(world_vertices.STAGES)} dual-target stages, {count} viewer GL links')
+                stale = set(world_vertices.OUTPUT.glob('*.glsl')) - outputs.keys()
+                if stale:
+                    raise ValueError(f'unregistered world vertices: {sorted(stale)}')
             if 'screen' in families:
                 stale = set(OUTPUT.glob('*.glsl')) - outputs.keys()
                 if stale:

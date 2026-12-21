@@ -146,6 +146,10 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader* shader) {
 static bool validateSurface(LLGLSLShader&, const llgbuffer::Layout&, bool) {
     return fault != Fault::Reject;
 }
+static bool loadWorldVertex(LLGLSLShader&, const llgbuffer::Layout&, bool) {
+    assert(false && "Indexed diffuse cannot enter the PBR vertex path");
+    return false;
+}
 '''
 
 COMPILE = r'''
