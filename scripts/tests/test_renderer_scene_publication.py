@@ -20,6 +20,91 @@ FIXTURE = r'''
 #include <memory>
 #include <vector>
 
+// Exercise the viewer's cull and draw-map decisions with two overlapping
+// faces and a shadow pass between culling and the world distance update.
+struct LLViewerCamera { enum { CAMERA_WORLD, CAMERA_SUN }; static inline int sCurCameraID = CAMERA_WORLD; };
+struct LLViewerRegion { enum { PARTITION_VOLUME, PARTITION_PARTICLE }; };
+struct LLSpatialGroup
+{
+    enum { ALPHA_DIRTY = 1, NEW_DRAWINFO = 2, GEOM_DIRTY = 4 };
+    int mPartitionType = LLViewerRegion::PARTITION_VOLUME;
+    int flags = 0, builds = 0, blended = 2;
+    std::array<int, 2> depth{9, 3}, order{0, 1};
+    LLSpatialGroup* getSpatialPartition() { return this; }
+    bool hasState(int mask) const { return (flags & mask) != 0; }
+    void setState(int mask) { flags |= mask; }
+    void clearState(int mask) { flags &= ~mask; }
+    void rebuildGeom()
+    {
+        ++builds;
+        std::sort(order.begin(), order.end(), [&](int a, int b) { return depth[a] > depth[b]; });
+        auto* group = this;
+        const int alpha_count[] = {blended};
+        // REBUILD_COMPLETION
+    }
+};
+struct Queue
+{
+    int queued = 0;
+    void markRebuild(LLSpatialGroup*) { ++queued; }
+} gPipeline;
+
+void angleChanged(LLSpatialGroup* group)
+{
+    const auto mPartitionType = group->mPartitionType;
+    // CULL_DECISION
+}
+
+void draw(LLSpatialGroup* group, bool gCubeSnapshot = false, bool sShadowRender = false,
+          bool sImpostorRender = false, bool sReflectionRender = false)
+{
+    // VIEW_DECISION
+    // DRAW_DECISION
+}
+
+void checkAlpha()
+{
+    LLSpatialGroup group;
+    angleChanged(&group);
+    assert(gPipeline.queued == 0 && group.hasState(LLSpatialGroup::ALPHA_DIRTY));
+    LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_SUN;
+    draw(&group);
+    LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+    draw(&group, true);
+    draw(&group, false, true);
+    draw(&group, false, false, true);
+    draw(&group, false, false, false, true);
+    assert(group.builds == 0 && group.order[0] == 0);
+    // stateSort has now measured the faces from the other side.
+    group.depth = {3, 9};
+    draw(&group);
+    draw(&group);
+    assert(group.builds == 1 && group.order[0] == 1 && group.flags == 0);
+    // A hidden volume has a pending angle change and an unrelated geometry
+    // update. Publishing the latter must not acknowledge the former.
+    angleChanged(&group);
+    group.setState(LLSpatialGroup::GEOM_DIRTY);
+    group.rebuildGeom();
+    assert(group.flags == LLSpatialGroup::ALPHA_DIRTY && group.order[0] == 1);
+    group.depth = {9, 3};
+    draw(&group);
+    assert(group.builds == 3 && group.order[0] == 0 && group.flags == 0);
+    angleChanged(&group);
+    group.blended = 0;
+    group.rebuildGeom();
+    assert(group.flags == 0);
+    group.builds = 0;
+    group.mPartitionType = LLViewerRegion::PARTITION_PARTICLE;
+    angleChanged(&group);
+    draw(&group);
+    assert(group.builds == 0 && gPipeline.queued == 1);
+    group.flags = LLSpatialGroup::NEW_DRAWINFO | LLSpatialGroup::GEOM_DIRTY;
+    draw(&group, true);
+    assert(group.builds == 0);
+    draw(&group, false, true);
+    assert(group.builds == 1);
+}
+
 struct Mesh
 {
     std::vector<std::shared_ptr<Mesh>>& pending;
@@ -38,6 +123,7 @@ struct Mesh
 
 int main()
 {
+    checkAlpha();
     using Scene = llscene::Publication;
     Scene scene;
     int delivered = 0;
@@ -98,7 +184,21 @@ class ScenePublication(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=TEMP, prefix='ScenePublication-') as name:
             work = Path(name)
             source = work / 'test.cpp'
-            source.write_text(FIXTURE, encoding='utf-8')
+            # Compile the actual viewer decisions. The mock supplies the
+            # queue and records the order when the batch builder runs.
+            spatial = (VIEWER / 'llspatialpartition.cpp').read_text(encoding='utf-8')
+            volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8')
+            rebuild = volume.split('void LLVolumeGeometryManager::rebuildGeom(')[1].split('\n}')[0]
+            sort = (VIEWER / 'pipeline.cpp').read_text(encoding='utf-8').split('void LLPipeline::postSort(')[1]
+            cull = spatial.index('group->setState(LLSpatialGroup::ALPHA_DIRTY);')
+            view = sort.index('const bool sort_world_alpha')
+            draw = sort.index('const bool refresh_alpha')
+            end = sort.index('for (LLSpatialGroup::draw_map_t::iterator', draw)
+            self.assertLess(end, sort.index('sCull->pushDrawInfo('))
+            code = FIXTURE.replace('// CULL_DECISION', spatial[cull:spatial.index('\n                }', cull)])
+            code = code.replace('// REBUILD_COMPLETION', rebuild[rebuild.rindex('group->clearState(LLSpatialGroup::GEOM_DIRTY);'):])
+            code = code.replace('// VIEW_DECISION', sort[view:sort.index(';', view)+1])
+            source.write_text(code.replace('// DRAW_DECISION', sort[draw:end]), encoding='utf-8')
             exe = work / 'test.exe'
             if Path(compiler).stem.lower() in ('cl', 'clang-cl'):
                 args = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/I' + str(VIEWER), '/Fe:' + str(exe)]

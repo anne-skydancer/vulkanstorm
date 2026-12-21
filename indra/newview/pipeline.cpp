@@ -3999,6 +3999,8 @@ void LLPipeline::postSort(LLCamera &camera)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("build render map");
     const bool proxy_fixed = sLocalShadowPass == LOCAL_SHADOW_STATIC && llproxy::enabled();
+    const bool sort_world_alpha = LLViewerCamera::sCurCameraID == LLViewerCamera::CAMERA_WORLD &&
+        !gCubeSnapshot && !sShadowRender && !sImpostorRender && !sReflectionRender;
     for (LLCullResult::sg_iterator i = sCull->beginVisibleGroups(); i != sCull->endVisibleGroups(); ++i)
     {
         LLSpatialGroup *group = *i;
@@ -4015,9 +4017,19 @@ void LLPipeline::postSort(LLCamera &camera)
             continue;
         }
 
-        if (group->hasState(LLSpatialGroup::NEW_DRAWINFO) && group->hasState(LLSpatialGroup::GEOM_DIRTY) && !gCubeSnapshot)
-        {  // no way this group is going to be drawable without a rebuild
+        // World culling marks an angle change before the shadow passes.
+        // Only now has stateSort refreshed the blended faces' depths. Repack
+        // this group before putting any pointers into the view's draw map.
+        const bool refresh_alpha = sort_world_alpha && group->hasState(LLSpatialGroup::ALPHA_DIRTY) &&
+            group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_VOLUME;
+        if (refresh_alpha || (!gCubeSnapshot && group->hasState(LLSpatialGroup::NEW_DRAWINFO) &&
+                              group->hasState(LLSpatialGroup::GEOM_DIRTY)))
+        {
             group->rebuildGeom();
+            if (refresh_alpha)
+            {
+                group->clearState(LLSpatialGroup::ALPHA_DIRTY);
+            }
         }
 
         for (LLSpatialGroup::draw_map_t::iterator j = group->mDrawMap.begin(); j != group->mDrawMap.end(); ++j)
