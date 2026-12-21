@@ -91,10 +91,20 @@ float4 applyWaterFogViewLinear(float3 eye, float4 color)
 
 float4 applySkyAndWaterFog(float3 eye, float3 additive, float3 attenuation, float4 color)
 {
-    // Both camera-side cases of the display rule use the same test.
-    if (dot(eye, air.waterPlane.xyz) + air.waterPlane.w > 0.0)
-        return float4(atmosFragLighting(color.rgb, additive, attenuation), color.a);
-    return applyWaterFogViewLinearNoClip(eye, color);
+    // Keep both eye positions explicit. On Mesa D3D12 merging these
+    // branches changes rounding in the submerged fragment path.
+    bool above = dot(eye, air.waterPlane.xyz) + air.waterPlane.w > 0.0;
+    if (air.waterPlane.w > 0.0)
+    {
+        if (!above) color.rgb = applyWaterFogViewLinearNoClip(eye, color).rgb;
+        else color.rgb = atmosFragLighting(color.rgb, additive, attenuation);
+    }
+    else
+    {
+        if (above) color.rgb = atmosFragLighting(color.rgb, additive, attenuation);
+        else color.rgb = applyWaterFogViewLinearNoClip(eye, color).rgb;
+    }
+    return color;
 }
 
 // The standalone validation entry exercises every symbol. No extra

@@ -124,14 +124,17 @@ def local_outputs(work, glsl):
         ir = subprocess.check_output(['spirv-dis', '--raw-id', binary], text=True)
         products = re.findall(r'(%\d+) = OpMatrixTimesVector %\d+ %\d+ (%\d+)', ir)
         pairs = [(first, second) for first, _ in products for second, parent in products if parent == first]
-        # The real KHR texture helper has exactly two precise 3x3 products.
-        # Matrix products in the clip-space (4x4) path are still forbidden.
+        # The linked display KHR helper uses ordinary mat3 products. Require
+        # exactly the ordered transform chain feeding the UV, never a fused
+        # view/projection matrix. Both clip products remain NoContraction.
         texture_type = re.findall(r'(%\d+) = OpTypeMatrix %\d+ 3\b', ir)
-        matrices = re.findall(r'(%\d+) = OpMatrixTimesMatrix (%\d+)', ir)
+        matrices = re.findall(r'(%\d+) = OpMatrixTimesMatrix (%\d+) (%\d+) (%\d+)', ir)
         if (len(matrices) != (2 if layout == 'PBR' else 0) or
-                any(kind not in texture_type or 'OpDecorate ' + value + ' NoContraction' not in ir
-                    for value, kind in matrices)):
+                any(kind not in texture_type for _, kind, _, _ in matrices)):
             raise ValueError(f'{name} unexpected matrix product')
+        if matrices and (matrices[1][2] != matrices[0][0] or
+                         not re.search(r'OpMatrixTimesVector %\d+ ' + matrices[1][0] + r' %\d+', ir)):
+            raise ValueError(f'{name} lost ordered texture transform')
         if (len(pairs) != 1 or ' Invariant' not in ir or
                 any('OpDecorate ' + value + ' NoContraction' not in ir for value in pairs[0])):
             raise ValueError(f'{name} lost split projection')

@@ -39,6 +39,20 @@ inline void selectLibrary(const Objects& objects, std::string& logical)
     if (it != objects.end()) logical = it->first;
 }
 
+// A transient helper failure can produce a valid program using a reference
+// library. Keep that binary separate from a complete generated link. The
+// key depends on names and stages, never on process-local GL object numbers.
+template<typename Hash, typename Objects>
+inline void hashLibraries(Hash& hash, const Objects& objects, char stage)
+{
+    hash.update(&stage, 1);
+    for (auto it = objects.lower_bound("@slang/");
+         it != objects.end() && it->first.compare(0, 7, "@slang/") == 0; ++it)
+    {
+        hash.update(it->first.c_str(), it->first.size() + 1);
+    }
+}
+
 // Only forward the permutations that belong to this generated translation
 // unit. In particular a motion surface renames main, but its collector must
 // keep the real entry point. Never prepend a second shader version or the
@@ -70,7 +84,18 @@ inline bool specialize(const std::string& filename,
     }
     else if (path.find("slang/air/") == 0)
     {
-        for (auto key : {"HAS_EMISSIVE", "TRANSPARENT_WATER", "HAS_SUN_SHADOW", "HAS_HDRI", "CLOUDS_VOL_STILL"})
+        for (auto key : {"HAS_EMISSIVE", "TRANSPARENT_WATER", "HAS_SUN_SHADOW", "HAS_HDRI",
+                         "CLOUDS_VOL_STILL", "SHORELINE_FADE"})
+            apply(key);
+    }
+    else if (path.find("slang/unlit/") == 0 || path.find("slang/legacy_alpha/") == 0 ||
+             path.find("slang/pbr_alpha/") == 0 || path.find("slang/material_blend/") == 0)
+    {
+        // A second link reuses the opacity surface under two aliases. Only
+        // that surface is renamed. The motion collector owns its own main.
+        for (auto key : {"IS_HUD", "IS_ALPHA", "HAS_ALPHA_MASK", "ALPHA_STOCHASTIC", "HAS_SUN_SHADOW",
+                         "IS_AVATAR_SKIN", "FOR_IMPOSTOR", "HAS_NORMAL_MAP", "HAS_SPECULAR_MAP",
+                         "DIFFUSE_ALPHA_MODE", "HAS_EMISSIVE", "main", "alpha_stochastic_mask"})
             apply(key);
     }
     else if (path.find("slang/aa/") == 0)

@@ -267,6 +267,12 @@ vec3 probeValue_0(int i_2, vec3 p_5, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_2].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -277,9 +283,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S15 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S15;
-    terms_0[1] = _S15;
+    vec3  terms_1[2];
+    terms_1[0] = _S15;
+    terms_1[1] = _S15;
     int j_1;
     if(selected_1.automatic_1)
     {
@@ -326,7 +332,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_3, p_6, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_1 = j_1 + 1;
@@ -341,18 +347,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S15;
         }
-        terms_0[0] = _S15;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S15;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 vec4 screenTap_0(vec2 uv_1, vec3 p_7, vec3 n_0, float smooth_0, bool transparent_0)
@@ -459,10 +470,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_13, vec3 n_6)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_13, vec3 n_6)
+{
+    vec3 _S23 = gloss_6;
+    scaleGloss_0(_S23);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_13), n_6), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S24 = _S23 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S23 = _S24;
+    colour_0 = colour_0 + _S24 * 0.5;
     return;
 }
 
@@ -492,58 +513,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_15, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_16, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S23 = (((box_1) * (vec4(p_16, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S23 - origin_1);
+    vec3 _S25 = (((box_1) * (vec4(p_16, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S25 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S24 = - (m_0 * origin_1);
-    vec3 _S25 = abs(m_0);
-    vec3 a_0 = _S24 - _S25;
-    vec3 b_0 = _S24 + _S25;
-    float _S26 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S27 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S28;
-    if(_S26 > _S27)
+    vec3 _S26 = - (m_0 * origin_1);
+    vec3 _S27 = abs(m_0);
+    vec3 a_0 = _S26 - _S27;
+    vec3 b_0 = _S26 + _S27;
+    float _S28 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S29 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S30;
+    if(_S28 > _S29)
     {
-        _S28 = true;
+        _S30 = true;
     }
     else
     {
-        _S28 = _S27 < 0.0;
+        _S30 = _S29 < 0.0;
     }
-    if(_S28)
+    if(_S30)
     {
         return;
     }
-    float _S29;
-    if(_S26 < 0.0)
+    float _S31;
+    if(_S28 < 0.0)
     {
-        _S29 = _S27;
+        _S31 = _S29;
     }
     else
     {
-        _S29 = _S26;
+        _S31 = _S28;
     }
-    debugEdge_0(origin_1, _S23, ray_2, _S29, value_2);
-    if(_S26 > 0.0)
+    debugEdge_0(origin_1, _S25, ray_2, _S31, value_2);
+    if(_S28 > 0.0)
     {
-        debugEdge_0(origin_1, _S23, ray_2, _S27, value_2);
+        debugEdge_0(origin_1, _S25, ray_2, _S29, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S30 = sphere_1.xyz;
-    float t_2 = dot(_S30, ray_3);
-    float d2_0 = dot(_S30, _S30) - t_2 * t_2;
-    float _S31 = sphere_1.w;
-    float radius2_0 = _S31 * _S31;
+    vec3 _S32 = sphere_1.xyz;
+    float t_2 = dot(_S32, ray_3);
+    float d2_0 = dot(_S32, _S32) - t_2 * t_2;
+    float _S33 = sphere_1.w;
+    float radius2_0 = _S33 * _S33;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S32[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S34[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_2 = 0;
     for(;;)
     {
@@ -554,23 +575,19 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S33 = j_2;
-        if((_S32[j_2]) <= 0.0)
+        int _S35 = j_2;
+        if((_S34[j_2]) > 0.0)
         {
-            j_2 = j_2 + 1;
-            continue;
+            if((_S34[_S35]) > depth_3)
+            {
+                float w_4 = 0.125 / ((_S34[_S35] - depth_3) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_4, w_4) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_4 = 0.125 / ((_S32[_S33] - depth_3) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S32[_S33]) > depth_3)
-        {
-            v_0 = vec4(0.0, 0.0, w_4, w_4);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_2 = j_2 + 1;
     }
     return;
@@ -579,8 +596,8 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_17)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S34 = normalize(p_17);
-    float _S35 = length(p_17);
+    vec3 _S36 = normalize(p_17);
+    float _S37 = length(p_17);
     int i_4 = 1;
     for(;;)
     {
@@ -599,7 +616,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_17)
         {
             if((refIndex[i_4].w) > 0)
             {
-                debugSphere_0(_S34, _S35, refSphere[i_4], value_4);
+                debugSphere_0(_S36, _S37, refSphere[i_4], value_4);
             }
         }
         i_4 = i_4 + 1;
@@ -819,6 +836,12 @@ vec3 probeValue_0(int i_2, vec3 p_5, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_2].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -829,9 +852,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S15 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S15;
-    terms_0[1] = _S15;
+    vec3  terms_1[2];
+    terms_1[0] = _S15;
+    terms_1[1] = _S15;
     int j_1;
     if(selected_1.automatic_1)
     {
@@ -878,7 +901,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_3, p_6, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_1 = j_1 + 1;
@@ -893,18 +916,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S15;
         }
-        terms_0[0] = _S15;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S15;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 vec4 screenTap_0(vec2 uv_1, vec3 p_7, vec3 n_0, float smooth_0, bool transparent_0)
@@ -997,10 +1025,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_13, vec3 n_6)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_13, vec3 n_6)
+{
+    vec3 _S22 = gloss_6;
+    scaleGloss_0(_S22);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_13), n_6), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S23 = _S22 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S22 = _S23;
+    colour_0 = colour_0 + _S23 * 0.5;
     return;
 }
 
@@ -1030,58 +1068,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_15, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_16, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S22 = (((box_1) * (vec4(p_16, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S22 - origin_1);
+    vec3 _S24 = (((box_1) * (vec4(p_16, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S24 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S23 = - (m_0 * origin_1);
-    vec3 _S24 = abs(m_0);
-    vec3 a_0 = _S23 - _S24;
-    vec3 b_0 = _S23 + _S24;
-    float _S25 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S26 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S27;
-    if(_S25 > _S26)
+    vec3 _S25 = - (m_0 * origin_1);
+    vec3 _S26 = abs(m_0);
+    vec3 a_0 = _S25 - _S26;
+    vec3 b_0 = _S25 + _S26;
+    float _S27 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S28 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S29;
+    if(_S27 > _S28)
     {
-        _S27 = true;
+        _S29 = true;
     }
     else
     {
-        _S27 = _S26 < 0.0;
+        _S29 = _S28 < 0.0;
     }
-    if(_S27)
+    if(_S29)
     {
         return;
     }
-    float _S28;
-    if(_S25 < 0.0)
+    float _S30;
+    if(_S27 < 0.0)
     {
-        _S28 = _S26;
+        _S30 = _S28;
     }
     else
     {
-        _S28 = _S25;
+        _S30 = _S27;
     }
-    debugEdge_0(origin_1, _S22, ray_2, _S28, value_2);
-    if(_S25 > 0.0)
+    debugEdge_0(origin_1, _S24, ray_2, _S30, value_2);
+    if(_S27 > 0.0)
     {
-        debugEdge_0(origin_1, _S22, ray_2, _S26, value_2);
+        debugEdge_0(origin_1, _S24, ray_2, _S28, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S29 = sphere_1.xyz;
-    float t_2 = dot(_S29, ray_3);
-    float d2_0 = dot(_S29, _S29) - t_2 * t_2;
-    float _S30 = sphere_1.w;
-    float radius2_0 = _S30 * _S30;
+    vec3 _S31 = sphere_1.xyz;
+    float t_2 = dot(_S31, ray_3);
+    float d2_0 = dot(_S31, _S31) - t_2 * t_2;
+    float _S32 = sphere_1.w;
+    float radius2_0 = _S32 * _S32;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S31[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S33[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_2 = 0;
     for(;;)
     {
@@ -1092,23 +1130,19 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S32 = j_2;
-        if((_S31[j_2]) <= 0.0)
+        int _S34 = j_2;
+        if((_S33[j_2]) > 0.0)
         {
-            j_2 = j_2 + 1;
-            continue;
+            if((_S33[_S34]) > depth_2)
+            {
+                float w_3 = 0.125 / ((_S33[_S34] - depth_2) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_3, w_3) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_3 = 0.125 / ((_S31[_S32] - depth_2) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S31[_S32]) > depth_2)
-        {
-            v_0 = vec4(0.0, 0.0, w_3, w_3);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_2 = j_2 + 1;
     }
     return;
@@ -1117,8 +1151,8 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_17)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S33 = normalize(p_17);
-    float _S34 = length(p_17);
+    vec3 _S35 = normalize(p_17);
+    float _S36 = length(p_17);
     int i_4 = 1;
     for(;;)
     {
@@ -1137,7 +1171,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_17)
         {
             if((refIndex[i_4].w) > 0)
             {
-                debugSphere_0(_S33, _S34, refSphere[i_4], value_4);
+                debugSphere_0(_S35, _S36, refSphere[i_4], value_4);
             }
         }
         i_4 = i_4 + 1;
@@ -1357,6 +1391,12 @@ vec3 probeValue_0(int i_2, vec3 p_5, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_2].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -1367,9 +1407,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S15 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S15;
-    terms_0[1] = _S15;
+    vec3  terms_1[2];
+    terms_1[0] = _S15;
+    terms_1[1] = _S15;
     int j_1;
     if(selected_1.automatic_1)
     {
@@ -1416,7 +1456,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_3, p_6, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_1 = j_1 + 1;
@@ -1431,18 +1471,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S15;
         }
-        terms_0[0] = _S15;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S15;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 void hero_0(inout vec3 gloss_0, vec3 p_7, vec3 n_0, float smooth_0)
@@ -1511,10 +1556,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_12, vec3 n_5)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_12, vec3 n_5)
+{
+    vec3 _S18 = gloss_6;
+    scaleGloss_0(_S18);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_12), n_5), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S19 = _S18 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S18 = _S19;
+    colour_0 = colour_0 + _S19 * 0.5;
     return;
 }
 
@@ -1544,58 +1599,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_14, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_15, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S18 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S18 - origin_1);
+    vec3 _S20 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S20 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S19 = - (m_0 * origin_1);
-    vec3 _S20 = abs(m_0);
-    vec3 a_0 = _S19 - _S20;
-    vec3 b_0 = _S19 + _S20;
-    float _S21 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S22 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S23;
-    if(_S21 > _S22)
+    vec3 _S21 = - (m_0 * origin_1);
+    vec3 _S22 = abs(m_0);
+    vec3 a_0 = _S21 - _S22;
+    vec3 b_0 = _S21 + _S22;
+    float _S23 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S24 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S25;
+    if(_S23 > _S24)
     {
-        _S23 = true;
+        _S25 = true;
     }
     else
     {
-        _S23 = _S22 < 0.0;
+        _S25 = _S24 < 0.0;
     }
-    if(_S23)
+    if(_S25)
     {
         return;
     }
-    float _S24;
-    if(_S21 < 0.0)
+    float _S26;
+    if(_S23 < 0.0)
     {
-        _S24 = _S22;
+        _S26 = _S24;
     }
     else
     {
-        _S24 = _S21;
+        _S26 = _S23;
     }
-    debugEdge_0(origin_1, _S18, ray_2, _S24, value_2);
-    if(_S21 > 0.0)
+    debugEdge_0(origin_1, _S20, ray_2, _S26, value_2);
+    if(_S23 > 0.0)
     {
-        debugEdge_0(origin_1, _S18, ray_2, _S22, value_2);
+        debugEdge_0(origin_1, _S20, ray_2, _S24, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S25 = sphere_1.xyz;
-    float t_2 = dot(_S25, ray_3);
-    float d2_0 = dot(_S25, _S25) - t_2 * t_2;
-    float _S26 = sphere_1.w;
-    float radius2_0 = _S26 * _S26;
+    vec3 _S27 = sphere_1.xyz;
+    float t_2 = dot(_S27, ray_3);
+    float d2_0 = dot(_S27, _S27) - t_2 * t_2;
+    float _S28 = sphere_1.w;
+    float radius2_0 = _S28 * _S28;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S27[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S29[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_2 = 0;
     for(;;)
     {
@@ -1606,23 +1661,19 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S28 = j_2;
-        if((_S27[j_2]) <= 0.0)
+        int _S30 = j_2;
+        if((_S29[j_2]) > 0.0)
         {
-            j_2 = j_2 + 1;
-            continue;
+            if((_S29[_S30]) > depth_3)
+            {
+                float w_4 = 0.125 / ((_S29[_S30] - depth_3) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_4, w_4) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_4 = 0.125 / ((_S27[_S28] - depth_3) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S27[_S28]) > depth_3)
-        {
-            v_0 = vec4(0.0, 0.0, w_4, w_4);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_2 = j_2 + 1;
     }
     return;
@@ -1631,8 +1682,8 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_16)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S29 = normalize(p_16);
-    float _S30 = length(p_16);
+    vec3 _S31 = normalize(p_16);
+    float _S32 = length(p_16);
     int i_4 = 1;
     for(;;)
     {
@@ -1651,7 +1702,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_16)
         {
             if((refIndex[i_4].w) > 0)
             {
-                debugSphere_0(_S29, _S30, refSphere[i_4], value_4);
+                debugSphere_0(_S31, _S32, refSphere[i_4], value_4);
             }
         }
         i_4 = i_4 + 1;
@@ -1868,6 +1919,12 @@ vec3 probeValue_0(int i_2, vec3 p_5, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_2].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -1878,9 +1935,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S15 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S15;
-    terms_0[1] = _S15;
+    vec3  terms_1[2];
+    terms_1[0] = _S15;
+    terms_1[1] = _S15;
     int j_1;
     if(selected_1.automatic_1)
     {
@@ -1927,7 +1984,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_3, p_6, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_1 = j_1 + 1;
@@ -1942,18 +1999,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_6, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S15;
         }
-        terms_0[0] = _S15;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S15;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 void hero_0(inout vec3 gloss_0, vec3 p_7, vec3 n_0, float smooth_0)
@@ -2008,10 +2070,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_12, vec3 n_5)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_12, vec3 n_5)
+{
+    vec3 _S17 = gloss_6;
+    scaleGloss_0(_S17);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_12), n_5), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S18 = _S17 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S17 = _S18;
+    colour_0 = colour_0 + _S18 * 0.5;
     return;
 }
 
@@ -2041,58 +2113,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_14, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_15, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S17 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S17 - origin_1);
+    vec3 _S19 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S19 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S18 = - (m_0 * origin_1);
-    vec3 _S19 = abs(m_0);
-    vec3 a_0 = _S18 - _S19;
-    vec3 b_0 = _S18 + _S19;
-    float _S20 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S21 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S22;
-    if(_S20 > _S21)
+    vec3 _S20 = - (m_0 * origin_1);
+    vec3 _S21 = abs(m_0);
+    vec3 a_0 = _S20 - _S21;
+    vec3 b_0 = _S20 + _S21;
+    float _S22 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S23 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S24;
+    if(_S22 > _S23)
     {
-        _S22 = true;
+        _S24 = true;
     }
     else
     {
-        _S22 = _S21 < 0.0;
+        _S24 = _S23 < 0.0;
     }
-    if(_S22)
+    if(_S24)
     {
         return;
     }
-    float _S23;
-    if(_S20 < 0.0)
+    float _S25;
+    if(_S22 < 0.0)
     {
-        _S23 = _S21;
+        _S25 = _S23;
     }
     else
     {
-        _S23 = _S20;
+        _S25 = _S22;
     }
-    debugEdge_0(origin_1, _S17, ray_2, _S23, value_2);
-    if(_S20 > 0.0)
+    debugEdge_0(origin_1, _S19, ray_2, _S25, value_2);
+    if(_S22 > 0.0)
     {
-        debugEdge_0(origin_1, _S17, ray_2, _S21, value_2);
+        debugEdge_0(origin_1, _S19, ray_2, _S23, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S24 = sphere_1.xyz;
-    float t_2 = dot(_S24, ray_3);
-    float d2_0 = dot(_S24, _S24) - t_2 * t_2;
-    float _S25 = sphere_1.w;
-    float radius2_0 = _S25 * _S25;
+    vec3 _S26 = sphere_1.xyz;
+    float t_2 = dot(_S26, ray_3);
+    float d2_0 = dot(_S26, _S26) - t_2 * t_2;
+    float _S27 = sphere_1.w;
+    float radius2_0 = _S27 * _S27;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S26[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S28[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_2 = 0;
     for(;;)
     {
@@ -2103,23 +2175,19 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S27 = j_2;
-        if((_S26[j_2]) <= 0.0)
+        int _S29 = j_2;
+        if((_S28[j_2]) > 0.0)
         {
-            j_2 = j_2 + 1;
-            continue;
+            if((_S28[_S29]) > depth_2)
+            {
+                float w_3 = 0.125 / ((_S28[_S29] - depth_2) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_3, w_3) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_3 = 0.125 / ((_S26[_S27] - depth_2) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S26[_S27]) > depth_2)
-        {
-            v_0 = vec4(0.0, 0.0, w_3, w_3);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_2 = j_2 + 1;
     }
     return;
@@ -2128,8 +2196,8 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_16)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S28 = normalize(p_16);
-    float _S29 = length(p_16);
+    vec3 _S30 = normalize(p_16);
+    float _S31 = length(p_16);
     int i_4 = 1;
     for(;;)
     {
@@ -2148,7 +2216,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_16)
         {
             if((refIndex[i_4].w) > 0)
             {
-                debugSphere_0(_S28, _S29, refSphere[i_4], value_4);
+                debugSphere_0(_S30, _S31, refSphere[i_4], value_4);
             }
         }
         i_4 = i_4 + 1;
@@ -2284,6 +2352,12 @@ vec3 probeValue_0(int i_0, vec3 p_4, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_0].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -2294,9 +2368,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S9 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S9;
-    terms_0[1] = _S9;
+    vec3  terms_1[2];
+    terms_1[0] = _S9;
+    terms_1[1] = _S9;
     int j_0;
     if(selected_1.automatic_0)
     {
@@ -2343,7 +2417,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_1, p_5, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_0 = j_0 + 1;
@@ -2358,18 +2432,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S9;
         }
-        terms_0[0] = _S9;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S9;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 vec4 screenTap_0(vec2 uv_1, vec3 p_6, vec3 n_0, float smooth_0, bool transparent_0)
@@ -2476,10 +2555,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_12, vec3 n_6)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_12, vec3 n_6)
+{
+    vec3 _S17 = gloss_6;
+    scaleGloss_0(_S17);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_12), n_6), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S18 = _S17 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S17 = _S18;
+    colour_0 = colour_0 + _S18 * 0.5;
     return;
 }
 
@@ -2509,58 +2598,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_14, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_15, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S17 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S17 - origin_1);
+    vec3 _S19 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S19 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S18 = - (m_0 * origin_1);
-    vec3 _S19 = abs(m_0);
-    vec3 a_0 = _S18 - _S19;
-    vec3 b_0 = _S18 + _S19;
-    float _S20 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S21 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S22;
-    if(_S20 > _S21)
+    vec3 _S20 = - (m_0 * origin_1);
+    vec3 _S21 = abs(m_0);
+    vec3 a_0 = _S20 - _S21;
+    vec3 b_0 = _S20 + _S21;
+    float _S22 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S23 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S24;
+    if(_S22 > _S23)
     {
-        _S22 = true;
+        _S24 = true;
     }
     else
     {
-        _S22 = _S21 < 0.0;
+        _S24 = _S23 < 0.0;
     }
-    if(_S22)
+    if(_S24)
     {
         return;
     }
-    float _S23;
-    if(_S20 < 0.0)
+    float _S25;
+    if(_S22 < 0.0)
     {
-        _S23 = _S21;
+        _S25 = _S23;
     }
     else
     {
-        _S23 = _S20;
+        _S25 = _S22;
     }
-    debugEdge_0(origin_1, _S17, ray_2, _S23, value_2);
-    if(_S20 > 0.0)
+    debugEdge_0(origin_1, _S19, ray_2, _S25, value_2);
+    if(_S22 > 0.0)
     {
-        debugEdge_0(origin_1, _S17, ray_2, _S21, value_2);
+        debugEdge_0(origin_1, _S19, ray_2, _S23, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S24 = sphere_1.xyz;
-    float t_2 = dot(_S24, ray_3);
-    float d2_0 = dot(_S24, _S24) - t_2 * t_2;
-    float _S25 = sphere_1.w;
-    float radius2_0 = _S25 * _S25;
+    vec3 _S26 = sphere_1.xyz;
+    float t_2 = dot(_S26, ray_3);
+    float d2_0 = dot(_S26, _S26) - t_2 * t_2;
+    float _S27 = sphere_1.w;
+    float radius2_0 = _S27 * _S27;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S26[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S28[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_1 = 0;
     for(;;)
     {
@@ -2571,23 +2660,19 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S27 = j_1;
-        if((_S26[j_1]) <= 0.0)
+        int _S29 = j_1;
+        if((_S28[j_1]) > 0.0)
         {
-            j_1 = j_1 + 1;
-            continue;
+            if((_S28[_S29]) > depth_3)
+            {
+                float w_4 = 0.125 / ((_S28[_S29] - depth_3) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_4, w_4) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_4 = 0.125 / ((_S26[_S27] - depth_3) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S26[_S27]) > depth_3)
-        {
-            v_0 = vec4(0.0, 0.0, w_4, w_4);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_1 = j_1 + 1;
     }
     return;
@@ -2596,8 +2681,8 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_16)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S28 = normalize(p_16);
-    float _S29 = length(p_16);
+    vec3 _S30 = normalize(p_16);
+    float _S31 = length(p_16);
     int i_2 = 1;
     for(;;)
     {
@@ -2616,7 +2701,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_16)
         {
             if((refIndex[i_2].w) > 0)
             {
-                debugSphere_0(_S28, _S29, refSphere[i_2], value_4);
+                debugSphere_0(_S30, _S31, refSphere[i_2], value_4);
             }
         }
         i_2 = i_2 + 1;
@@ -2749,6 +2834,12 @@ vec3 probeValue_0(int i_0, vec3 p_4, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_0].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -2759,9 +2850,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S9 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S9;
-    terms_0[1] = _S9;
+    vec3  terms_1[2];
+    terms_1[0] = _S9;
+    terms_1[1] = _S9;
     int j_0;
     if(selected_1.automatic_0)
     {
@@ -2808,7 +2899,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_1, p_5, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_0 = j_0 + 1;
@@ -2823,18 +2914,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S9;
         }
-        terms_0[0] = _S9;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S9;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 vec4 screenTap_0(vec2 uv_1, vec3 p_6, vec3 n_0, float smooth_0, bool transparent_0)
@@ -2927,10 +3023,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_12, vec3 n_6)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_12, vec3 n_6)
+{
+    vec3 _S16 = gloss_6;
+    scaleGloss_0(_S16);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_12), n_6), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S17 = _S16 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S16 = _S17;
+    colour_0 = colour_0 + _S17 * 0.5;
     return;
 }
 
@@ -2960,58 +3066,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_14, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_15, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S16 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S16 - origin_1);
+    vec3 _S18 = (((box_1) * (vec4(p_15, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S18 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S17 = - (m_0 * origin_1);
-    vec3 _S18 = abs(m_0);
-    vec3 a_0 = _S17 - _S18;
-    vec3 b_0 = _S17 + _S18;
-    float _S19 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S20 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S21;
-    if(_S19 > _S20)
+    vec3 _S19 = - (m_0 * origin_1);
+    vec3 _S20 = abs(m_0);
+    vec3 a_0 = _S19 - _S20;
+    vec3 b_0 = _S19 + _S20;
+    float _S21 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S22 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S23;
+    if(_S21 > _S22)
     {
-        _S21 = true;
+        _S23 = true;
     }
     else
     {
-        _S21 = _S20 < 0.0;
+        _S23 = _S22 < 0.0;
     }
-    if(_S21)
+    if(_S23)
     {
         return;
     }
-    float _S22;
-    if(_S19 < 0.0)
+    float _S24;
+    if(_S21 < 0.0)
     {
-        _S22 = _S20;
+        _S24 = _S22;
     }
     else
     {
-        _S22 = _S19;
+        _S24 = _S21;
     }
-    debugEdge_0(origin_1, _S16, ray_2, _S22, value_2);
-    if(_S19 > 0.0)
+    debugEdge_0(origin_1, _S18, ray_2, _S24, value_2);
+    if(_S21 > 0.0)
     {
-        debugEdge_0(origin_1, _S16, ray_2, _S20, value_2);
+        debugEdge_0(origin_1, _S18, ray_2, _S22, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S23 = sphere_1.xyz;
-    float t_2 = dot(_S23, ray_3);
-    float d2_0 = dot(_S23, _S23) - t_2 * t_2;
-    float _S24 = sphere_1.w;
-    float radius2_0 = _S24 * _S24;
+    vec3 _S25 = sphere_1.xyz;
+    float t_2 = dot(_S25, ray_3);
+    float d2_0 = dot(_S25, _S25) - t_2 * t_2;
+    float _S26 = sphere_1.w;
+    float radius2_0 = _S26 * _S26;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S25[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S27[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_1 = 0;
     for(;;)
     {
@@ -3022,23 +3128,19 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S26 = j_1;
-        if((_S25[j_1]) <= 0.0)
+        int _S28 = j_1;
+        if((_S27[j_1]) > 0.0)
         {
-            j_1 = j_1 + 1;
-            continue;
+            if((_S27[_S28]) > depth_2)
+            {
+                float w_3 = 0.125 / ((_S27[_S28] - depth_2) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_3, w_3) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_3 = 0.125 / ((_S25[_S26] - depth_2) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S25[_S26]) > depth_2)
-        {
-            v_0 = vec4(0.0, 0.0, w_3, w_3);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_1 = j_1 + 1;
     }
     return;
@@ -3047,8 +3149,8 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_16)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S27 = normalize(p_16);
-    float _S28 = length(p_16);
+    vec3 _S29 = normalize(p_16);
+    float _S30 = length(p_16);
     int i_2 = 1;
     for(;;)
     {
@@ -3067,7 +3169,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_16)
         {
             if((refIndex[i_2].w) > 0)
             {
-                debugSphere_0(_S27, _S28, refSphere[i_2], value_4);
+                debugSphere_0(_S29, _S30, refSphere[i_2], value_4);
             }
         }
         i_2 = i_2 + 1;
@@ -3200,6 +3302,12 @@ vec3 probeValue_0(int i_0, vec3 p_4, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_0].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -3210,9 +3318,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S9 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S9;
-    terms_0[1] = _S9;
+    vec3  terms_1[2];
+    terms_1[0] = _S9;
+    terms_1[1] = _S9;
     int j_0;
     if(selected_1.automatic_0)
     {
@@ -3259,7 +3367,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_1, p_5, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_0 = j_0 + 1;
@@ -3274,18 +3382,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S9;
         }
-        terms_0[0] = _S9;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S9;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 void hero_0(inout vec3 gloss_0, vec3 p_6, vec3 n_0, float smooth_0)
@@ -3354,10 +3467,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_11, vec3 n_5)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_11, vec3 n_5)
+{
+    vec3 _S12 = gloss_6;
+    scaleGloss_0(_S12);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_11), n_5), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S13 = _S12 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S12 = _S13;
+    colour_0 = colour_0 + _S13 * 0.5;
     return;
 }
 
@@ -3387,58 +3510,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_13, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_14, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S12 = (((box_1) * (vec4(p_14, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S12 - origin_1);
+    vec3 _S14 = (((box_1) * (vec4(p_14, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S14 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S13 = - (m_0 * origin_1);
-    vec3 _S14 = abs(m_0);
-    vec3 a_0 = _S13 - _S14;
-    vec3 b_0 = _S13 + _S14;
-    float _S15 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S16 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S17;
-    if(_S15 > _S16)
+    vec3 _S15 = - (m_0 * origin_1);
+    vec3 _S16 = abs(m_0);
+    vec3 a_0 = _S15 - _S16;
+    vec3 b_0 = _S15 + _S16;
+    float _S17 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S18 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S19;
+    if(_S17 > _S18)
     {
-        _S17 = true;
+        _S19 = true;
     }
     else
     {
-        _S17 = _S16 < 0.0;
+        _S19 = _S18 < 0.0;
     }
-    if(_S17)
+    if(_S19)
     {
         return;
     }
-    float _S18;
-    if(_S15 < 0.0)
+    float _S20;
+    if(_S17 < 0.0)
     {
-        _S18 = _S16;
+        _S20 = _S18;
     }
     else
     {
-        _S18 = _S15;
+        _S20 = _S17;
     }
-    debugEdge_0(origin_1, _S12, ray_2, _S18, value_2);
-    if(_S15 > 0.0)
+    debugEdge_0(origin_1, _S14, ray_2, _S20, value_2);
+    if(_S17 > 0.0)
     {
-        debugEdge_0(origin_1, _S12, ray_2, _S16, value_2);
+        debugEdge_0(origin_1, _S14, ray_2, _S18, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S19 = sphere_1.xyz;
-    float t_2 = dot(_S19, ray_3);
-    float d2_0 = dot(_S19, _S19) - t_2 * t_2;
-    float _S20 = sphere_1.w;
-    float radius2_0 = _S20 * _S20;
+    vec3 _S21 = sphere_1.xyz;
+    float t_2 = dot(_S21, ray_3);
+    float d2_0 = dot(_S21, _S21) - t_2 * t_2;
+    float _S22 = sphere_1.w;
+    float radius2_0 = _S22 * _S22;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S21[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S23[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_1 = 0;
     for(;;)
     {
@@ -3449,23 +3572,19 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S22 = j_1;
-        if((_S21[j_1]) <= 0.0)
+        int _S24 = j_1;
+        if((_S23[j_1]) > 0.0)
         {
-            j_1 = j_1 + 1;
-            continue;
+            if((_S23[_S24]) > depth_3)
+            {
+                float w_4 = 0.125 / ((_S23[_S24] - depth_3) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_4, w_4) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_4 = 0.125 / ((_S21[_S22] - depth_3) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S21[_S22]) > depth_3)
-        {
-            v_0 = vec4(0.0, 0.0, w_4, w_4);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_1 = j_1 + 1;
     }
     return;
@@ -3474,8 +3593,8 @@ void debugSphere_0(vec3 ray_3, float depth_3, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_15)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S23 = normalize(p_15);
-    float _S24 = length(p_15);
+    vec3 _S25 = normalize(p_15);
+    float _S26 = length(p_15);
     int i_2 = 1;
     for(;;)
     {
@@ -3494,7 +3613,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_15)
         {
             if((refIndex[i_2].w) > 0)
             {
-                debugSphere_0(_S23, _S24, refSphere[i_2], value_4);
+                debugSphere_0(_S25, _S26, refSphere[i_2], value_4);
             }
         }
         i_2 = i_2 + 1;
@@ -3624,6 +3743,12 @@ vec3 probeValue_0(int i_0, vec3 p_4, vec3 dir_2, float level_0, vec3 ambient_0, 
     return (textureLod((reflectionProbes), (uv_0), (level_0))).xyz * refParams[i_0].y;
 }
 
+void mixManual_0(inout vec3  terms_0[2], float fade_1)
+{
+    terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fade_1, 1.0)));
+    return;
+}
+
 vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1, vec3 ambient_1, bool diffuse_1)
 {
     bool haveDefault_0;
@@ -3634,9 +3759,9 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     fades_0[0] = 0.0;
     fades_0[1] = 0.0;
     const vec3 _S9 = vec3(0.0);
-    vec3  terms_0[2];
-    terms_0[0] = _S9;
-    terms_0[1] = _S9;
+    vec3  terms_1[2];
+    terms_1[0] = _S9;
+    terms_1[1] = _S9;
     int j_0;
     if(selected_1.automatic_0)
     {
@@ -3683,7 +3808,7 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
         float w_1;
         float dw_2;
         vec3 value_0 = probeValue_0(i_1, p_5, dir_3, level_1, ambient_1, diffuse_1, w_1, dw_2);
-        terms_0[group_0] = terms_0[group_0] + value_0 * w_1;
+        terms_1[group_0] = terms_1[group_0] + value_0 * w_1;
         weights_0[group_0] = weights_0[group_0] + w_1;
         fades_0[group_0] = fades_0[group_0] + dw_2;
         j_0 = j_0 + 1;
@@ -3698,18 +3823,23 @@ vec3 gatherProbes_0(Selection_0 selected_1, vec3 p_5, vec3 dir_3, float level_1,
     }
     if(haveDefault_0)
     {
-        terms_0[0] = terms_0[0] * (1.0 / weights_0[0]);
-    }
-    if((weights_0[1]) > 0.0)
-    {
-        terms_0[1] = terms_0[1] * (1.0 / weights_0[1]);
-        if(haveDefault_0)
+        terms_1[0] = terms_1[0] * (1.0 / weights_0[0]);
+        if((weights_0[1]) > 0.0)
         {
-            terms_0[1] = mix(terms_0[0], terms_0[1], vec3(min(fades_0[1], 1.0)));
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            mixManual_0(terms_1, fades_0[1]);
+            terms_1[0] = _S9;
         }
-        terms_0[0] = _S9;
     }
-    return terms_0[1] + terms_0[0];
+    else
+    {
+        if((weights_0[1]) > 0.0)
+        {
+            terms_1[1] = terms_1[1] * (1.0 / weights_0[1]);
+            terms_1[0] = _S9;
+        }
+    }
+    return terms_1[1] + terms_1[0];
 }
 
 void hero_0(inout vec3 gloss_0, vec3 p_6, vec3 n_0, float smooth_0)
@@ -3764,10 +3894,20 @@ void sampleReflectionProbesLegacy(inout vec3 diffuse_5, inout vec3 gloss_4, inou
     return;
 }
 
-void applyGlossEnv(inout vec3 colour_0, vec3 gloss_5, vec4 spec_0, vec3 p_11, vec3 n_5)
+void scaleGloss_0(inout vec3 gloss_5)
 {
+    gloss_5 = gloss_5 * 0.5;
+    return;
+}
+
+void applyGlossEnv(inout vec3 colour_0, vec3 gloss_6, vec4 spec_0, vec3 p_11, vec3 n_5)
+{
+    vec3 _S11 = gloss_6;
+    scaleGloss_0(_S11);
     float fresnel_0 = clamp(1.0 + dot(normalize(p_11), n_5), 0.30000001192092896, 1.0);
-    colour_0 = colour_0 + gloss_5 * 0.5 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0) * 0.5;
+    vec3 _S12 = _S11 * (spec_0.xyz * (fresnel_0 * fresnel_0 * spec_0.w)) * (1.0 - colour_0);
+    _S11 = _S12;
+    colour_0 = colour_0 + _S12 * 0.5;
     return;
 }
 
@@ -3797,58 +3937,58 @@ void debugEdge_0(vec3 origin_0, vec3 p_13, vec3 dir_4, float t_1, inout vec4 val
 void debugBox_0(vec3 p_14, mat4x4 box_1, inout vec4 value_2)
 {
     vec3 origin_1 = (((box_1) * (vec4(0.0, 0.0, 0.0, 1.0)))).xyz;
-    vec3 _S11 = (((box_1) * (vec4(p_14, 1.0)))).xyz;
-    vec3 ray_2 = normalize(_S11 - origin_1);
+    vec3 _S13 = (((box_1) * (vec4(p_14, 1.0)))).xyz;
+    vec3 ray_2 = normalize(_S13 - origin_1);
     vec3 m_0 = 1.0 / ray_2;
-    vec3 _S12 = - (m_0 * origin_1);
-    vec3 _S13 = abs(m_0);
-    vec3 a_0 = _S12 - _S13;
-    vec3 b_0 = _S12 + _S13;
-    float _S14 = max(max(a_0.x, a_0.y), a_0.z);
-    float _S15 = min(min(b_0.x, b_0.y), b_0.z);
-    bool _S16;
-    if(_S14 > _S15)
+    vec3 _S14 = - (m_0 * origin_1);
+    vec3 _S15 = abs(m_0);
+    vec3 a_0 = _S14 - _S15;
+    vec3 b_0 = _S14 + _S15;
+    float _S16 = max(max(a_0.x, a_0.y), a_0.z);
+    float _S17 = min(min(b_0.x, b_0.y), b_0.z);
+    bool _S18;
+    if(_S16 > _S17)
     {
-        _S16 = true;
+        _S18 = true;
     }
     else
     {
-        _S16 = _S15 < 0.0;
+        _S18 = _S17 < 0.0;
     }
-    if(_S16)
+    if(_S18)
     {
         return;
     }
-    float _S17;
-    if(_S14 < 0.0)
+    float _S19;
+    if(_S16 < 0.0)
     {
-        _S17 = _S15;
+        _S19 = _S17;
     }
     else
     {
-        _S17 = _S14;
+        _S19 = _S16;
     }
-    debugEdge_0(origin_1, _S11, ray_2, _S17, value_2);
-    if(_S14 > 0.0)
+    debugEdge_0(origin_1, _S13, ray_2, _S19, value_2);
+    if(_S16 > 0.0)
     {
-        debugEdge_0(origin_1, _S11, ray_2, _S15, value_2);
+        debugEdge_0(origin_1, _S13, ray_2, _S17, value_2);
     }
     return;
 }
 
 void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 {
-    vec3 _S18 = sphere_1.xyz;
-    float t_2 = dot(_S18, ray_3);
-    float d2_0 = dot(_S18, _S18) - t_2 * t_2;
-    float _S19 = sphere_1.w;
-    float radius2_0 = _S19 * _S19;
+    vec3 _S20 = sphere_1.xyz;
+    float t_2 = dot(_S20, ray_3);
+    float d2_0 = dot(_S20, _S20) - t_2 * t_2;
+    float _S21 = sphere_1.w;
+    float radius2_0 = _S21 * _S21;
     if(d2_0 > radius2_0)
     {
         return;
     }
     float halfChord_0 = sqrt(radius2_0 - d2_0);
-    float  _S20[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
+    float  _S22[2] = float[](t_2 - halfChord_0, t_2 + halfChord_0);
     int j_1 = 0;
     for(;;)
     {
@@ -3859,23 +3999,19 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
         {
             break;
         }
-        int _S21 = j_1;
-        if((_S20[j_1]) <= 0.0)
+        int _S23 = j_1;
+        if((_S22[j_1]) > 0.0)
         {
-            j_1 = j_1 + 1;
-            continue;
+            if((_S22[_S23]) > depth_2)
+            {
+                float w_3 = 0.125 / ((_S22[_S23] - depth_2) * 0.125 + 1.0);
+                value_3 = value_3 + vec4(0.0, 0.0, w_3, w_3) * (1.0 - min(value_3.w, 1.0));
+            }
+            else
+            {
+                value_3 = value_3 + vec4(0.25, 0.25, 0.0, 0.25) * (1.0 - min(value_3.w, 1.0));
+            }
         }
-        float w_3 = 0.125 / ((_S20[_S21] - depth_2) * 0.125 + 1.0);
-        vec4 v_0;
-        if((_S20[_S21]) > depth_2)
-        {
-            v_0 = vec4(0.0, 0.0, w_3, w_3);
-        }
-        else
-        {
-            v_0 = vec4(0.25, 0.25, 0.0, 0.25);
-        }
-        value_3 = value_3 + v_0 * (1.0 - min(value_3.w, 1.0));
         j_1 = j_1 + 1;
     }
     return;
@@ -3884,8 +4020,8 @@ void debugSphere_0(vec3 ray_3, float depth_2, vec4 sphere_1, inout vec4 value_3)
 vec4 sampleReflectionProbesDebug(vec3 p_15)
 {
     vec4 value_4 = vec4(0.0);
-    vec3 _S22 = normalize(p_15);
-    float _S23 = length(p_15);
+    vec3 _S24 = normalize(p_15);
+    float _S25 = length(p_15);
     int i_2 = 1;
     for(;;)
     {
@@ -3904,7 +4040,7 @@ vec4 sampleReflectionProbesDebug(vec3 p_15)
         {
             if((refIndex[i_2].w) > 0)
             {
-                debugSphere_0(_S22, _S23, refSphere[i_2], value_4);
+                debugSphere_0(_S24, _S25, refSphere[i_2], value_4);
             }
         }
         i_2 = i_2 + 1;

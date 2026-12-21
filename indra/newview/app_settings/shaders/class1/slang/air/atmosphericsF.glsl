@@ -14,12 +14,12 @@ vec3 atmosFragLighting(vec3 light_0, vec3 additive_0, vec3 attenuation_0)
 
 vec3 atmosLighting(vec3 light_7)
 {
-    vec3 _S10 = atmosFragLighting(light_7, getAdditiveColor(), getAtmosAttenuation());
-    return _S10;
+    vec3 _S13 = atmosFragLighting(light_7, getAdditiveColor(), getAtmosAttenuation());
+    return _S13;
 }
 
 vec3 atmosFragLightingLinear(vec3 light_8, vec3 additive_2, vec3 attenuation_2)
 {
-    vec3 _S11 = atmosFragLighting(light_8, additive_2, attenuation_2);
-    return _S11;
+    vec3 _S14 = atmosFragLighting(light_8, additive_2, attenuation_2);
+    return _S14;
 }

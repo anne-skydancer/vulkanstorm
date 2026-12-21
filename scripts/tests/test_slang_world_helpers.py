@@ -40,6 +40,10 @@ class HelperGenerationTest(unittest.TestCase):
         outputs = helpers.outputs()
         self.assertEqual(set(outputs), set(helpers.TABLE.values()))
         self.assertEqual(len(outputs), 17)
+        # Both exported UV transforms must still multiply by the completed
+        # local matrix. Extra precision here changes Mesa's texture samples.
+        self.assertEqual(outputs[helpers.TEXTURE].count('mat3x3 transform_'), 2)
+        self.assertNotIn('precise mat3x3', outputs[helpers.TEXTURE])
         for path, source in outputs.items():
             self.assertTrue(path.is_absolute())
             self.assertEqual(path.read_text(encoding='utf-8'), source)

@@ -634,6 +634,12 @@ float sampleDirectionalShadow(vec3 pos_0, vec3 n_1, vec2 uv_0)
     return mix(1.0, visibility_16 / weight_0, primary_shadow_strength);
 }
 
+void addSpotTap_0(inout float visibility_17, float tap_0)
+{
+    visibility_17 = visibility_17 + tap_0;
+    return;
+}
+
 float pcfSpot_0(vec4 _S81, vec2 _S82)
 {
     vec3 c_5 = _S81.xyz / _S81.w;
@@ -645,26 +651,28 @@ float pcfSpot_0(vec4 _S81, vec2 _S82)
     float _S84 = c_5.z;
     ;
     float _S85 = (texture((shadowMap4), (vec3(_S83, _S84))));
+    float visibility_18 = _S85;
     vec2 _S86 = c_5.xy + vec2(off_0.x * 2.0, off_0.y);
     float _S87 = c_5.z;
     ;
     float _S88 = (texture((shadowMap4), (vec3(_S86, _S87))));
-    float visibility_17 = _S85 + _S88;
+    visibility_18 = visibility_18 + _S88;
     vec2 _S89 = c_5.xy + vec2(off_0.x, - off_0.y);
     float _S90 = c_5.z;
     ;
     float _S91 = (texture((shadowMap4), (vec3(_S89, _S90))));
-    float visibility_18 = visibility_17 + _S91;
+    visibility_18 = visibility_18 + _S91;
     vec2 _S92 = c_5.xy + vec2(- off_0.x, off_0.y);
     float _S93 = c_5.z;
     ;
     float _S94 = (texture((shadowMap4), (vec3(_S92, _S93))));
-    float visibility_19 = visibility_18 + _S94;
+    visibility_18 = visibility_18 + _S94;
     vec2 _S95 = c_5.xy + vec2(- off_0.x * 2.0, - off_0.y);
     float _S96 = c_5.z;
     ;
     float _S97 = (texture((shadowMap4), (vec3(_S95, _S96))));
-    return (visibility_19 + _S97) * 0.20000000298023224;
+    addSpotTap_0(visibility_18, _S97);
+    return visibility_18 * 0.20000000298023224;
 }
 
 float pcfSpot_1(vec4 _S98, vec2 _S99)
@@ -678,26 +686,28 @@ float pcfSpot_1(vec4 _S98, vec2 _S99)
     float _S101 = c_6.z;
     ;
     float _S102 = (texture((shadowMap5), (vec3(_S100, _S101))));
+    float visibility_19 = _S102;
     vec2 _S103 = c_6.xy + vec2(off_1.x * 2.0, off_1.y);
     float _S104 = c_6.z;
     ;
     float _S105 = (texture((shadowMap5), (vec3(_S103, _S104))));
-    float visibility_20 = _S102 + _S105;
+    visibility_19 = visibility_19 + _S105;
     vec2 _S106 = c_6.xy + vec2(off_1.x, - off_1.y);
     float _S107 = c_6.z;
     ;
     float _S108 = (texture((shadowMap5), (vec3(_S106, _S107))));
-    float visibility_21 = visibility_20 + _S108;
+    visibility_19 = visibility_19 + _S108;
     vec2 _S109 = c_6.xy + vec2(- off_1.x, off_1.y);
     float _S110 = c_6.z;
     ;
     float _S111 = (texture((shadowMap5), (vec3(_S109, _S110))));
-    float visibility_22 = visibility_21 + _S111;
+    visibility_19 = visibility_19 + _S111;
     vec2 _S112 = c_6.xy + vec2(- off_1.x * 2.0, - off_1.y);
     float _S113 = c_6.z;
     ;
     float _S114 = (texture((shadowMap5), (vec3(_S112, _S113))));
-    return (visibility_22 + _S114) * 0.20000000298023224;
+    addSpotTap_0(visibility_19, _S114);
+    return visibility_19 * 0.20000000298023224;
 }
 
 float sampleSpotShadow(vec3 pos_1, vec3 n_2, int index_0, vec2 uv_1)
@@ -717,18 +727,18 @@ float sampleSpotShadow(vec3 pos_1, vec3 n_2, int index_0, vec2 uv_1)
     {
         return 1.0;
     }
-    float visibility_23;
+    float visibility_20;
     if(index_0 == 0)
     {
         float _S115 = pcfSpot_0((((shadow_matrix[4]) * (p_2))), p_2.xy);
-        visibility_23 = _S115;
+        visibility_20 = _S115;
     }
     else
     {
         float _S116 = pcfSpot_1((((shadow_matrix[5]) * (p_2))), p_2.xy);
-        visibility_23 = _S116;
+        visibility_20 = _S116;
     }
-    return mix(1.0, visibility_23, fade_0);
+    return mix(1.0, visibility_20, fade_0);
 }
 #elif defined(SUN_SHADOW)
 uniform mat4 shadow_matrix[6];
@@ -1030,6 +1040,12 @@ float sampleDirectionalShadow(vec3 pos_0, vec3 n_0, vec2 uv_0)
     return 1.0;
 }
 
+void addSpotTap_0(inout float visibility_0, float tap_0)
+{
+    visibility_0 = visibility_0 + tap_0;
+    return;
+}
+
 float pcfSpot_0(vec4 _S1, vec2 _S2)
 {
     vec3 c_0 = _S1.xyz / _S1.w;
@@ -1041,26 +1057,28 @@ float pcfSpot_0(vec4 _S1, vec2 _S2)
     float _S4 = c_0.z;
     ;
     float _S5 = (texture((shadowMap4), (vec3(_S3, _S4))));
+    float visibility_1 = _S5;
     vec2 _S6 = c_0.xy + vec2(off_0.x * 2.0, off_0.y);
     float _S7 = c_0.z;
     ;
     float _S8 = (texture((shadowMap4), (vec3(_S6, _S7))));
-    float visibility_0 = _S5 + _S8;
+    visibility_1 = visibility_1 + _S8;
     vec2 _S9 = c_0.xy + vec2(off_0.x, - off_0.y);
     float _S10 = c_0.z;
     ;
     float _S11 = (texture((shadowMap4), (vec3(_S9, _S10))));
-    float visibility_1 = visibility_0 + _S11;
+    visibility_1 = visibility_1 + _S11;
     vec2 _S12 = c_0.xy + vec2(- off_0.x, off_0.y);
     float _S13 = c_0.z;
     ;
     float _S14 = (texture((shadowMap4), (vec3(_S12, _S13))));
-    float visibility_2 = visibility_1 + _S14;
+    visibility_1 = visibility_1 + _S14;
     vec2 _S15 = c_0.xy + vec2(- off_0.x * 2.0, - off_0.y);
     float _S16 = c_0.z;
     ;
     float _S17 = (texture((shadowMap4), (vec3(_S15, _S16))));
-    return (visibility_2 + _S17) * 0.20000000298023224;
+    addSpotTap_0(visibility_1, _S17);
+    return visibility_1 * 0.20000000298023224;
 }
 
 float pcfSpot_1(vec4 _S18, vec2 _S19)
@@ -1074,26 +1092,28 @@ float pcfSpot_1(vec4 _S18, vec2 _S19)
     float _S21 = c_1.z;
     ;
     float _S22 = (texture((shadowMap5), (vec3(_S20, _S21))));
+    float visibility_2 = _S22;
     vec2 _S23 = c_1.xy + vec2(off_1.x * 2.0, off_1.y);
     float _S24 = c_1.z;
     ;
     float _S25 = (texture((shadowMap5), (vec3(_S23, _S24))));
-    float visibility_3 = _S22 + _S25;
+    visibility_2 = visibility_2 + _S25;
     vec2 _S26 = c_1.xy + vec2(off_1.x, - off_1.y);
     float _S27 = c_1.z;
     ;
     float _S28 = (texture((shadowMap5), (vec3(_S26, _S27))));
-    float visibility_4 = visibility_3 + _S28;
+    visibility_2 = visibility_2 + _S28;
     vec2 _S29 = c_1.xy + vec2(- off_1.x, off_1.y);
     float _S30 = c_1.z;
     ;
     float _S31 = (texture((shadowMap5), (vec3(_S29, _S30))));
-    float visibility_5 = visibility_4 + _S31;
+    visibility_2 = visibility_2 + _S31;
     vec2 _S32 = c_1.xy + vec2(- off_1.x * 2.0, - off_1.y);
     float _S33 = c_1.z;
     ;
     float _S34 = (texture((shadowMap5), (vec3(_S32, _S33))));
-    return (visibility_5 + _S34) * 0.20000000298023224;
+    addSpotTap_0(visibility_2, _S34);
+    return visibility_2 * 0.20000000298023224;
 }
 
 float sampleSpotShadow(vec3 pos_1, vec3 n_1, int index_0, vec2 uv_1)
@@ -1113,18 +1133,18 @@ float sampleSpotShadow(vec3 pos_1, vec3 n_1, int index_0, vec2 uv_1)
     {
         return 1.0;
     }
-    float visibility_6;
+    float visibility_3;
     if(index_0 == 0)
     {
         float _S35 = pcfSpot_0((((shadow_matrix[4]) * (p_0))), p_0.xy);
-        visibility_6 = _S35;
+        visibility_3 = _S35;
     }
     else
     {
         float _S36 = pcfSpot_1((((shadow_matrix[5]) * (p_0))), p_0.xy);
-        visibility_6 = _S36;
+        visibility_3 = _S36;
     }
-    return mix(1.0, visibility_6, fade_0);
+    return mix(1.0, visibility_3, fade_0);
 }
 #else
 float sampleDirectionalShadow(vec3 pos_0, vec3 n_0, vec2 uv_0)

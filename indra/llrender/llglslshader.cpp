@@ -479,9 +479,16 @@ bool LLGLSLShader::linkProgramVariant(bool generated)
         vector< pair<string, GLenum> >::iterator fileIter = mShaderFiles.begin();
         for (; fileIter != mShaderFiles.end(); fileIter++)
         {
-            // Non-HUD PBR has its own static/rigged admission and original
-            // vertex fallback in loadWorldVertex.
-            const bool preserve = fileIter->first == "deferred/pbropaqueV.glsl" && !mDefines.count("IS_HUD");
+            // loadSurface owns the non-HUD PBR pair and the opaque material
+            // variants. Never substitute HUD colour or blend for their four
+            // G-buffer outputs on a retry. Class one has its own diagnostics.
+            const auto& file = fileIter->first;
+            const auto mode = mDefines.find("DIFFUSE_ALPHA_MODE");
+            const bool preserve =
+                ((file == "deferred/pbropaqueV.glsl" || file == "deferred/pbropaqueF.glsl") &&
+                 !mDefines.count("IS_HUD")) ||
+                (file == "deferred/materialF.glsl" && mShaderLevel >= 3 &&
+                 (mode == mDefines.end() || mode->second != "1"));
             const char* route = generated && !preserve
                 ? llslang::find(llslang::stages, fileIter->first, mShaderLevel) : nullptr;
             GLuint shaderhandle = LLShaderMgr::instance()->loadShaderFile(
@@ -2107,7 +2114,16 @@ void LLShaderUniforms::apply(LLGLSLShader* shader)
 LLUUID LLGLSLShader::hash()
 {
     HBXXH128 hash_obj;
-    if (mSlangRoutes) hash_obj.update(llslang::revision, sizeof(llslang::revision));
+    if (mSlangRoutes)
+    {
+        hash_obj.update(llslang::revision, sizeof(llslang::revision));
+        if (!mFeatures.attachNothing)
+        {
+            const auto* manager = LLShaderMgr::instance();
+            llslang::hashLibraries(hash_obj, manager->mVertexShaderObjects, 'V');
+            llslang::hashLibraries(hash_obj, manager->mFragmentShaderObjects, 'F');
+        }
+    }
     hash_obj.update(mName);
     hash_obj.update(&mShaderGroup, sizeof(mShaderGroup));
     hash_obj.update(&mShaderLevel, sizeof(mShaderLevel));

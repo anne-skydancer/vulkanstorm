@@ -31,7 +31,7 @@ vec2 texture_transform(vec2 uv_0, vec4 transforms[2], mat4x4 animation_2)
     float angle_1 = transforms[0].z;
     float _S14 = cos(angle_1);
     float _S15 = sin(angle_1);
-    precise mat3x3 transform_0 = ((((((mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, transforms[1].x, transforms[1].y, 1.0)) * (mat3x3(_S14, - _S15, 0.0, _S15, _S14, 0.0, 0.0, 0.0, 1.0))))) * (mat3x3(scale_0.x, 0.0, 0.0, 0.0, scale_0.y, 0.0, 0.0, 0.0, 1.0))));
+    mat3x3 transform_0 = ((((((mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, transforms[1].x, transforms[1].y, 1.0)) * (mat3x3(_S14, - _S15, 0.0, _S15, _S14, 0.0, 0.0, 0.0, 1.0))))) * (mat3x3(scale_0.x, 0.0, 0.0, 0.0, scale_0.y, 0.0, 0.0, 0.0, 1.0))));
     vec2 _S16 = (((transform_0) * (vec3(_S13, 1.0)))).xy;
     _S13 = _S16;
     _S13[1] = 1.0 - _S16.y;
@@ -54,7 +54,7 @@ vec2 khr_texture_transform(vec2 uv_0, vec2 scale_0, float angle_1, vec2 offset_0
 {
     float _S5 = cos(angle_1);
     float _S6 = sin(angle_1);
-    precise mat3x3 transform_0 = ((((((mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, offset_0.x, offset_0.y, 1.0)) * (mat3x3(_S5, - _S6, 0.0, _S6, _S5, 0.0, 0.0, 0.0, 1.0))))) * (mat3x3(scale_0.x, 0.0, 0.0, 0.0, scale_0.y, 0.0, 0.0, 0.0, 1.0))));
+    mat3x3 transform_0 = ((((((mat3x3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, offset_0.x, offset_0.y, 1.0)) * (mat3x3(_S5, - _S6, 0.0, _S6, _S5, 0.0, 0.0, 0.0, 1.0))))) * (mat3x3(scale_0.x, 0.0, 0.0, 0.0, scale_0.y, 0.0, 0.0, 0.0, 1.0))));
     return (((transform_0) * (vec3(uv_0, 1.0)))).xy;
 }
 

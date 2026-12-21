@@ -90,6 +90,9 @@ float highlight(float nh, float nl, float nv, float vh, float gloss)
     return fresnel * lightFunc.Sample(float2(nh, gloss)).r * geometry / (nh * nl);
 }
 
+#if PACKET && defined(PROJECTOR)
+[ForceInline]
+#endif
 float3 pbrTerm(float3 base, float4 spec, float3 n, float3 v, float3 l, inout float nl)
 {
     float3 f0 = .04;

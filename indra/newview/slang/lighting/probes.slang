@@ -207,6 +207,13 @@ float3 probeValue(int i, float3 p, float3 dir, float level, float3 ambient,
     return reflectionProbes.SampleLevel(uv, level).rgb * refParams[i].y;
 }
 
+// Read the completed weighted terms before interpolation. Inlining their
+// normalization into lerp contracts the two operations on NVIDIA.
+void mixManual(inout float3 terms[2], float fade)
+{
+    terms[1] = lerp(terms[0], terms[1], min(fade, 1.));
+}
+
 float3 gatherProbes(Selection selected, float3 p, float3 dir, float level, float3 ambient, bool diffuse)
 {
     float weights[2] = {0., 0.};
@@ -226,11 +233,19 @@ float3 gatherProbes(Selection selected, float3 p, float3 dir, float level, float
         fades[group] += dw;
     }
     bool haveDefault = selected.automatic && weights[0] > 0.;
-    if (haveDefault) terms[0] *= 1. / weights[0];
-    if (weights[1] > 0.)
+    if (haveDefault)
+    {
+        terms[0] *= 1. / weights[0];
+        if (weights[1] > 0.)
+        {
+            terms[1] *= 1. / weights[1];
+            mixManual(terms, fades[1]);
+            terms[0] = 0.;
+        }
+    }
+    else if (weights[1] > 0.)
     {
         terms[1] *= 1. / weights[1];
-        if (haveDefault) terms[1] = lerp(terms[0], terms[1], min(fades[1], 1.));
         terms[0] = 0.;
     }
     return terms[1] + terms[0];
@@ -329,9 +344,13 @@ void sampleReflectionProbesLegacy(inout float3 diffuse, inout float3 gloss, inou
     gloss = clamp(gloss, 0., 10.);
 }
 
+// Keep the initial gain before the Fresnel calculation as in the original.
+// Combining both factors in one expression changes rounding on Mesa.
+void scaleGloss(inout float3 gloss) { gloss *= .5; }
+
 void applyGlossEnv(inout float3 colour, float3 gloss, float4 spec, float3 p, float3 n)
 {
-    gloss *= .5;
+    scaleGloss(gloss);
     float fresnel = clamp(1. + dot(normalize(p), n), .3, 1.);
     fresnel *= fresnel;
     fresnel *= spec.a;
@@ -360,10 +379,15 @@ void debugSphere(float3 ray, float depth, float4 sphere, inout float4 value)
     float distance[2] = {t - halfChord, t + halfChord};
     for (int j = 0; j < 2; ++j)
     {
-        if (distance[j] <= 0.) continue;
-        float w = .125 / ((distance[j] - depth) * .125 + 1.);
-        float4 v = distance[j] > depth ? float4(0., 0., w, w) : float4(.25, .25, 0., .25);
-        value += v * (1. - min(value.a, 1.));
+        if (distance[j] > 0.)
+        {
+            if (distance[j] > depth)
+            {
+                float w = .125 / ((distance[j] - depth) * .125 + 1.);
+                value += float4(0., 0., w, w) * (1. - min(value.a, 1.));
+            }
+            else value += float4(.25, .25, 0., .25) * (1. - min(value.a, 1.));
+        }
     }
 }
 
@@ -372,7 +396,7 @@ void debugEdge(float3 origin, float3 p, float3 dir, float t, inout float4 value)
     float3 delta = (origin + dir * t) - origin;
     float3 relative = p - origin;
     bool behind = dot(delta, delta) > dot(relative, relative);
-if (behind)
+    if (behind)
     {
         float w = .125 / ((length(delta) - length(relative)) * .5 + 1.);
         value += float4(0., 0., w, w) * (1. - min(value.a, 1.));

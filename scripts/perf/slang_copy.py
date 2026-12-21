@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compare checked-in Slang stages to both viewer copies on Windows GL 4.6 core."""
+"""Compare checked-in Slang stages to both viewer copies on Windows or Linux GL 4.6 core."""
 import ctypes as C
 from pathlib import Path
 
-from gl_test_context import (I, P, S, U, context, fn, get_string, gl, hdc, program,
-                             user, use, window)
+from slang_context import I, P, S, U, fn, get_string, program, run_core, use
 
 
 ROOT = Path(__file__).resolve().parents[2] / 'indra/newview/app_settings/shaders/class1'
@@ -132,14 +131,4 @@ def run():
 
 
 if __name__ == '__main__':
-    attribs = (I * 7)(0x2091, 4, 0x2092, 6, 0x9126, 1, 0)
-    core = fn('wglCreateContextAttribsARB', P, P, P, P)(hdc, None, attribs)
-    assert core and gl.wglMakeCurrent(hdc, core)
-    gl.wglDeleteContext(context)
-    try:
-        run()
-    finally:
-        gl.wglMakeCurrent(None, None)
-        gl.wglDeleteContext(core)
-        user.ReleaseDC(window, hdc)
-        user.DestroyWindow(window)
+    run_core(run)

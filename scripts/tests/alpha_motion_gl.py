@@ -31,19 +31,25 @@ void main() {
 }
 """
 MODE = "#define main alpha_motion_surface\n#define alpha_stochastic_mask alpha_motion_mask\n"
-ATTR = fn('glGetAttribLocation', I, U, C.c_char_p)
-LOC = fn('glGetUniformLocation', I, U, C.c_char_p)
-IMAGE = fn('glBindImageTexture', None, U, U, I, C.c_ubyte, I, U, U)
-CLEAR = fn('glClearTexImage', None, U, I, U, U, P)
-DRAW = fn('glDrawArrays', None, U, I, I)
-BIND = fn('glBindTextureUnit', None, U, U)
-SWITCH = fn('glBindFramebuffer', None, U, U)
-UNIFORM = fn('glUniform1i', None, I, I)
-ENABLE = fn('glEnable', None, U)
-DISABLE = fn('glDisable', None, U)
-DEPTH_WRITE = fn('glDepthMask', None, C.c_ubyte)
-READ = fn('glGetTextureImage', None, U, I, U, U, I, P)
-ERROR = fn('glGetError', U)
+
+
+def command(*signature):
+    # SDL resolves entry points only once the context is current.
+    return lambda *args: fn(*signature)(*args)
+
+
+ATTR = command('glGetAttribLocation', I, U, C.c_char_p)
+LOC = command('glGetUniformLocation', I, U, C.c_char_p)
+IMAGE = command('glBindImageTexture', None, U, U, I, C.c_ubyte, I, U, U)
+CLEAR = command('glClearTexImage', None, U, I, U, U, P)
+DRAW = command('glDrawArrays', None, U, I, I)
+BIND = command('glBindTextureUnit', None, U, U)
+SWITCH = command('glBindFramebuffer', None, U, U)
+UNIFORM = command('glUniform1i', None, I, I)
+ENABLE = command('glEnable', None, U)
+DISABLE = command('glDisable', None, U)
+DEPTH_WRITE = command('glDepthMask', None, C.c_ubyte)
+ERROR = command('glGetError', U)
 
 
 def source(name):
@@ -168,16 +174,11 @@ def target(colors, depth=None):
     return fbo
 
 
-def read(name, integer=False):
-    result = np.empty((H, W), 'u4') if integer else np.empty((H, W, 4), 'f4')
-    READ(name, 0, RED_INT if integer else RGBA, UINT if integer else FLOAT, result.nbytes, result.ctypes.data)
-    assert not ERROR() and np.isfinite(result).all()
-    return result
-
-
 class Trial:
     def __init__(self):
         self.programs, self.resolve = shaders()
+        self.reader = U()
+        fn('glCreateFramebuffers', None, I, P)(1, C.byref(self.reader))
         self.extent = [motion_image(R32UI) for _ in range(4)]
         for i, image in enumerate(self.extent, 1):
             IMAGE(i, image, 0, 0, 0, WRITE, R32UI)
@@ -214,6 +215,22 @@ void main() { gl_FragDepth = gl_SampleID == 7 ? .75 : .25; }
         fn('glBlendFuncSeparate', None, U, U, U, U)(0, 0x0303, 0, 0x0303)
         ENABLE(0x809d)
         assert not ERROR()
+
+    def read(self, name, integer=False):
+        # Read through an FBO so that Mesa D3D12 need not download a texture
+        # directly while the same storage is still bound for image atomics.
+        read_framebuffer = 0x8CA8
+        previous = I()
+        fn('glGetIntegerv', None, U, P)(0x8CAA, C.byref(previous))
+        result = np.empty((H, W), 'u4') if integer else np.empty((H, W, 4), 'f4')
+        fn('glFlush', None)()
+        fn('glNamedFramebufferTexture', None, U, U, U, I)(self.reader, ATTACHMENT, name, 0)
+        SWITCH(read_framebuffer, self.reader)
+        fn('glReadPixels', None, I, I, I, I, U, U, P)(
+            0, 0, W, H, RED_INT if integer else RGBA, UINT if integer else FLOAT, result.ctypes.data)
+        SWITCH(read_framebuffer, previous.value)
+        assert not ERROR() and np.isfinite(result).all()
+        return result
 
     def layer(self, shader, alpha=.5, key=KEY, shift=0., joints=None, valid=True, z=0., dy=0.):
         use(shader)
@@ -281,7 +298,7 @@ void main() { gl_FragDepth = gl_SampleID == 7 ? .75 : .25; }
             for args in layers:
                 shader = self.programs[family, 'joints' in args][candidate]
                 self.layer(shader, **args)
-            fn('glMemoryBarrier', None, U)(0x20 | 0x100)
+            fn('glMemoryBarrier', None, U)(0x20 | 0x100 | 0x400)
             DISABLE(0x8037)
             DISABLE(BLEND)
             DISABLE(DEPTH)
@@ -289,9 +306,9 @@ void main() { gl_FragDepth = gl_SampleID == 7 ? .75 : .25; }
             BIND(10, self.trans)
             use(self.lanes)
             DRAW(4, 0, 3)
-            values.append(np.stack([read(tex) for tex in self.raw], axis=2).reshape(H, W, 8, 2))
+            values.append(np.stack([self.read(tex) for tex in self.raw], axis=2).reshape(H, W, 8, 2))
         assert np.array_equal(*values) and np.all(values[0][:, :, :, 1] == 0.)
-        return values[0][:, :, :, 0], *[read(tex, True) for tex in self.extent[:3]]
+        return values[0][:, :, :, 0], *[self.read(tex, True) for tex in self.extent[:3]]
 
     def blend(self, prior=KEY, changes=(), available=True, winner=True, draw=True):
         current = [self.current, self.aux, self.history, self.extra, self.mask, self.depth, self.old_depth]
@@ -322,7 +339,7 @@ void main() { gl_FragDepth = gl_SampleID == 7 ? .75 : .25; }
         fn('glUniform1f', None, I, F)(location(self.resolve, 'stoch_weight'), .125)
         SWITCH(FRAMEBUFFER, self.temporal)
         DRAW(4, 0, 3)
-        return read(self.blended), read(self.left)[:, :, 1]
+        return self.read(self.blended), self.read(self.left)[:, :, 1]
 
 
 def compare():

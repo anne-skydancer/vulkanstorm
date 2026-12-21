@@ -29,7 +29,9 @@ float4 alphaV(float3 position : POSITION, float3 normal : NORMAL, float2 texcoor
     float4 point = float4(position, 1);
 #if defined(IS_AVATAR_SKIN) && !defined(HAS_SKIN)
     float4x4 skin = avatarSkin();
-    precise float4 eye = avatarEye(skin, point);
+    // Keep the precision on the row products. A precise caller alone
+    // permits Mesa to contract dot products inside a helper.
+    precise float4 eye = float4(dot(skin[0], point), dot(skin[1], point), dot(skin[2], point), 1);
     vary_norm = avatarDirection(skin, normal);
 #else
     float4x4 view = surfaceView();

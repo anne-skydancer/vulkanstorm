@@ -67,7 +67,13 @@ def _texture(surface, terrain):
         precise = re.findall(r'precise mat3x3 (\w+) = [^;]+;', function)
         if len(precise) != 1 or not re.search(r'\(' + precise[0] + r'\)\s*\*\s*\(vec3\(', function):
             raise ValueError('KHR matrix must be materialized before the UV multiply')
-    return HEADER + world + '\n' + planes
+    # Slang needs precise to emit the matrix local above. For the two GL
+    # texture-coordinate exports the viewer uses an ordinary mat3 local.
+    # Preserve the statement boundary but match that qualifier exactly.
+    # Mesa otherwise rounds the UVs differently at high altitudes. The
+    # portable stage and the position/clip qualifiers stay untouched.
+    return HEADER + _once(world, 'precise mat3x3 ', 'mat3x3 ') + '\n' + _once(
+        planes, 'precise mat3x3 ', 'mat3x3 ')
 
 
 def _skin(glsl, ring):

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Run the linked deferred and probe reference matrix on Windows GL 4.6.
+"""Run the linked deferred and probe reference matrix on OpenGL 4.6 (Windows or Linux SDL2).
 
 python -B scripts/tests/test_slang_lamps_deferred_gl.py (requires NumPy)
 """
@@ -47,6 +47,7 @@ vec4 encodeNormal(vec3, float, float);
 void mirrorClip(vec3);
 void waterClip(vec3);
 float calcAmbientOcclusion(vec4, vec3, vec2);
+float calcLegacyDistanceAttenuation(float, float);
 float tapScreenSpaceReflection(int, vec2, vec3, vec3, inout vec4, sampler2D, float);
 void sampleReflectionProbesWater(inout vec3, inout vec3, vec2, vec3, vec3, float, vec3);
 vec4 sampleReflectionProbesDebug(vec3);
@@ -76,6 +77,13 @@ void main()
     else if (fixture == 3)
     {
         result = sampleReflectionProbesDebug(p.xyz);
+    }
+    else if (fixture == 5)
+    {
+        float d = uv.x * 2. - .5;
+        float f = uv.y * 2. - 1.;
+        result = vec4(calcLegacyDistanceAttenuation(d, f), calcLegacyDistanceAttenuation(d, .8),
+                      calcLegacyDistanceAttenuation(0., f), calcLegacyDistanceAttenuation(1., f));
     }
     else
     {
@@ -178,7 +186,7 @@ def compare():
         ints[3077] = [count,hero,3,1]
         fn('glNamedBufferSubData',None,U,S,S,P)(ubo,0,block.nbytes,block.ctypes.data)
 
-    def draw(label, candidate, features, mode):
+    def draw(label, candidate, features, mode, raw=False):
         detail,level,ssr,hero,emissive,sun,ao,multiply = features
         definitions = STRUCTS + '#define REF_SAMPLE_COUNT 32\n' + f'#define REFMAP_LEVEL {level}\n'
         for switch,active in [('SSR',ssr),('HERO_PROBES',hero),('HAS_EMISSIVE',emissive),
@@ -196,6 +204,13 @@ def compare():
                 source = source.replace(VERSION, '')
             else:
                 source = old.read_text(encoding='utf-8')
+                if name == 'screenSpaceRefl3' and not raw:
+                    # If the first step leaves the viewport, the reference's
+                    # binary refinement reads delta before any depth sample.
+                    # Zero keeps that offscreen ray outside. Report the raw
+                    # run too, without relying on an undefined driver value.
+                    assert source.count('float delta;') == 1
+                    source = source.replace('float delta;', 'float delta = 0.0;')
                 if label == 'full' and name == 'reflectionProbe3':
                     # Preserve the reference traversal and its 32-light
                     # budget. Only the additional bounds control needs a
@@ -266,6 +281,9 @@ def compare():
                 assert np.any(pixels[...,3] > 0) == bool(ssr)
             if fixture == 0:
                 assert pixels[...,0].min() < .9 and pixels[...,0].max() == 1.
+            if fixture == 5:
+                assert pixels[..., 0].min() == 0. and pixels[..., 0].max() == 2.
+                assert np.any(pixels[..., 3] == 0.) and np.any(pixels[..., 2] > 1.)
             if fixture == 4:
                 assert 0 < (pixels[...,0] < 0.).sum() < WIDTH*HEIGHT
             samples.append(pixels)
@@ -278,6 +296,11 @@ def compare():
     def compare_pair(label,features,modes):
         nonlocal total
         a,b = (draw(label,c,features,modes) for c in (False,True))
+        if features[2]:
+            raw = draw(label, False, features, modes, raw=True)
+            count = np.count_nonzero((raw.view('u4') != b.view('u4')).any(axis=-1))
+            print(label, 'raw SSR reference:', count, 'non-identical, peak per channel',
+                  np.max(np.abs(raw-b), axis=(0,1,2)), flush=True)
         changed = (a.view('u4') != b.view('u4')).any(axis=-1)
         total += changed.size
         count = np.count_nonzero(changed)
@@ -288,7 +311,7 @@ def compare():
 
     for ssr in (0,1):
         compare_pair('post',(2,0,ssr,0,0,0,0,0),[(0,-1)])
-        compare_pair('controls',(3,1,ssr,1,1,1,1,1),[(0,i) for i in range(5)])
+        compare_pair('controls',(3,1,ssr,1,1,1,1,1),[(0,i) for i in range(6)])
     compare_pair('full',(3,1,0,0,1,1,1,1),[(0,2)])
     for i in range(8):
         x,y,z = i & 1,(i >> 1) & 1,i >> 2

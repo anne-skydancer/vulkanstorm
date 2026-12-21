@@ -245,6 +245,22 @@ def compare_vertices(stage, flags, motion=False, indexed=True, clip=None):
         assert fields.pop('vary_fragcoord') == 2
     if clip:
         fields['gl_ClipDistance[0]'] = 1
+    # Triplanar terrain can export over 64 floats. GL limits transform
+    # feedback independently of the vertex-to-fragment interface. Read
+    # complete varyings in batches without skipping any output or pose.
+    limit = I()
+    fn('glGetIntegerv', None, U, P)(0x8C8A, C.byref(limit))
+    groups = [{}]
+    for name, count in fields.items():
+        assert count <= limit.value, (stage, name, limit.value)
+        if sum(groups[-1].values()) + count > limit.value:
+            groups.append({})
+        groups[-1][name] = count
+    return sum(compare_group(stage, flags, setup, group) for group in groups)
+
+
+def compare_group(stage, flags, setup, fields):
+    motion = 'motionPrevious' in fields
     programs = [feedback(stages, fields) for stages, _ in setup]
     skin = 'HAS_SKIN' in flags or 'SkinnedV' in stage or 'getSkinnedTransform' in setup[0][1]
     data, pose = p.inputs(skin or stage == g.GLTF, 3576.24)
@@ -278,8 +294,11 @@ def compare_vertices(stage, flags, motion=False, indexed=True, clip=None):
         fn('glBeginTransformFeedback', None, U)(0)
         fn('glDrawArrays', None, U, I, I)(0, 0, p.N)
         fn('glEndTransformFeedback', None)()
+        # Submit the transform feedback before the CPU readback. WSLg can
+        # otherwise wait indefinitely on a batch still open in the driver.
+        fn('glFlush', None)()
         fn('glGetNamedBufferSubData', None, U, S, S, P)(result, 0, values.nbytes, values.ctypes.data)
-        if stage == 'pbrterrainV' and 'PAINT_MAP' not in flags:
+        if stage == 'pbrterrainV' and 'PAINT_MAP' not in flags and 'vary_texcoord0' in fields:
             # Only zw are assigned and sampled for the first heightmap ramp.
             first = sum(size for name, size in fields.items()
                         if list(fields).index(name) < list(fields).index('vary_texcoord0'))

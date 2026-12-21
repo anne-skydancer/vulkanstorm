@@ -3,14 +3,16 @@
 from hashlib import sha256
 from pathlib import Path
 
-from shaders import (caster_coverage, lamp_deferred, lamp_directional, lamp_sun, post, post_aa, scalar_lamps,
+from shaders import (caster_coverage, extras, lamp_deferred, lamp_directional, lamp_sun, legacy_alpha,
+                     material_blend, pbr_alpha, post, post_aa, scalar_lamps, terrain, unlit,
                      user_interface, world_air, world_geometry, world_helpers)
 
 ROOT = Path(__file__).resolve().parents[2]
 SHADERS = ROOT / 'indra/newview/app_settings/shaders'
 TABLE = ROOT / 'indra/llrender/llslangroutes.inl'
 FAMILIES = (user_interface, scalar_lamps, world_geometry, lamp_directional, lamp_sun,
-            post, post_aa, lamp_deferred, world_air, caster_coverage)
+            post, post_aa, lamp_deferred, world_air, caster_coverage, extras, terrain, unlit,
+            legacy_alpha, pbr_alpha, material_blend)
 HELPERS = world_helpers.TABLE
 
 

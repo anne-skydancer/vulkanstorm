@@ -8,14 +8,9 @@ uniform mat4x4 projection_matrix;
 uniform mat4x4 texture_matrix0;
 uniform float near_clip;
 
-vec4 avatarEye_0(mat4x4 skin_0, vec4 point_0)
+vec3 avatarDirection_0(mat4x4 skin_0, vec3 n_0)
 {
-    return vec4(dot(skin_0[0], point_0), dot(skin_0[1], point_0), dot(skin_0[2], point_0), 1.0);
-}
-
-vec3 avatarDirection_0(mat4x4 skin_1, vec3 n_0)
-{
-    return normalize(vec3(dot(skin_1[0].xyz, n_0), dot(skin_1[1].xyz, n_0), dot(skin_1[2].xyz, n_0)));
+    return normalize(vec3(dot(skin_0[0].xyz, n_0), dot(skin_0[1].xyz, n_0), dot(skin_0[2].xyz, n_0)));
 }
 
 vec2 animated_0(vec2 uv_0)
@@ -113,19 +108,22 @@ centroid out vec2 vary_texcoord0;
 void main()
 #if defined(IS_AVATAR_SKIN)
 {
-    vec4 point_1 = vec4(position, 1.0);
-    mat4x4 skin_2 = getSkinnedTransform();
-    precise vec4 eye_0 = avatarEye_0(skin_2, point_1);
-    vec3 _S1 = avatarDirection_0(skin_2, normal);
+    vec4 point_0 = vec4(position, 1.0);
+    mat4x4 skin_1 = getSkinnedTransform();
+    float _S1 = dot(skin_1[0], point_0);
+    float _S2 = dot(skin_1[1], point_0);
+    float _S3 = dot(skin_1[2], point_0);
+    precise vec4 eye_0 = vec4(_S1, _S2, _S3, 1.0);
+    vec3 _S4 = avatarDirection_0(skin_1, normal);
     precise vec4 clip_0 = (((projection_matrix) * (eye_0)));
-    vec2 _S2 = animated_0(texcoord0);
-    vec3 _S3 = eye_0.xyz;
-    vec3 _S4 = _S3 + vec3(0.0, 0.0, near_clip);
+    vec2 _S5 = animated_0(texcoord0);
+    vec3 _S6 = vec3(_S1, _S2, _S3);
+    vec3 _S7 = _S6 + vec3(0.0, 0.0, near_clip);
     gl_Position = clip_0;
-    vary_fragcoord = _S4;
-    vary_position = _S3;
-    vary_norm = _S1;
-    vary_texcoord0 = _S2;
+    vary_fragcoord = _S7;
+    vary_position = _S6;
+    vary_norm = _S4;
+    vary_texcoord0 = _S5;
     return;
 }
 #elif defined(HAS_SKIN) && defined(USE_INDEXED_TEX) && defined(USE_VERTEX_COLOR)

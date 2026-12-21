@@ -4,6 +4,17 @@
 uniform sampler2D alpha_ramp;
 
 const float paintLevels = TERRAIN_PAINT_PRECISION;
+struct PaintMix_0
+{
+    vec4 weight_0;
+};
+
+void trimWeights_0(vec4 raw_0, out PaintMix_0 result_0)
+{
+    result_0.weight_0 = raw_0 * vec4(max(ivec4(0), ivec4(ceil(raw_0))));
+    return;
+}
+
 layout(location = 0) out vec4 frag_color;
 
 in vec4 vary_texcoord0;
@@ -12,8 +23,10 @@ in vec4 vary_texcoord1;
 
 void main()
 {
-    vec4 weights_0 = mix(mix(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 1.0, 0.0), vec4((texture((alpha_ramp), (vary_texcoord1.xy))).w)), mix(vec4(0.0, 1.0, 0.0, 0.0), vec4(1.0, 0.0, 0.0, 0.0), vec4((texture((alpha_ramp), (vary_texcoord0.zw))).w)), vec4((texture((alpha_ramp), (vary_texcoord1.zw))).w)) - 0.10000000149011612;
-    vec4 weights_1 = weights_0 * vec4(max(ivec4(0), ivec4(ceil(weights_0))));
-    frag_color = max(vec4(round((weights_1 / (weights_1.x + weights_1.y + weights_1.z + weights_1.w)).yzw * paintLevels) / paintLevels, 1.0), vec4(ivec4(0)));
+    PaintMix_0 paint_0;
+    trimWeights_0(mix(mix(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 1.0, 0.0), vec4((texture((alpha_ramp), (vary_texcoord1.xy))).w)), mix(vec4(0.0, 1.0, 0.0, 0.0), vec4(1.0, 0.0, 0.0, 0.0), vec4((texture((alpha_ramp), (vary_texcoord0.zw))).w)), vec4((texture((alpha_ramp), (vary_texcoord1.zw))).w)) - 0.10000000149011612, paint_0);
+    vec4 _S1 = paint_0.weight_0 / (paint_0.weight_0.x + paint_0.weight_0.y + paint_0.weight_0.z + paint_0.weight_0.w);
+    paint_0.weight_0 = _S1;
+    frag_color = max(vec4(round(_S1.yzw * paintLevels) / paintLevels, 1.0), vec4(ivec4(0)));
     return;
 }

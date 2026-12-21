@@ -45,11 +45,12 @@ vec4 diffuseLookup(vec2 uv) { return texture(diffuseMap, uv); }
 QUERY = """
 uniform float depth;
 uniform int slot;
+uniform vec3 receiverPlane;
 void main()
 {
     vec2 uv = gl_FragCoord.xy / 512.;
     result = vec4(stSpotFilterTile(uint(slot), vec4(73,147,512,1./1024.),
-        vec3(uv,depth),vec2(0),0.,0.,vec2(0),vec2(12)),1);
+        vec3(uv,depth),receiverPlane.xy,0.,receiverPlane.z,vec2(0),vec2(12)),1);
 }
 """
 
@@ -90,6 +91,10 @@ def check():
                for name, prefix in [('tintMaskF', LOOKUP), ('tintPBRF', '')]]
     sample = program([(VERTEX, VS), (FRAGMENT, receiver())])
     use(sample)
+    # A compile-time zero slope and texel depth let Mesa fold away the
+    # entire grid-dependent bias branch, including lampData[8].
+    plane = location(sample, 'receiverPlane')
+    fn('glUniform3f', None, I, F, F, F)(plane, 0., 0., 0.)
     fn('glUniform4f', None, I, F, F, F, F)(location(sample, 'lampData[8]'), -1, -1, -1, -1)
     depth = texture(D32F, (ATLAS, ATLAS))
     result = texture(RGBA32F, (N, N))
@@ -153,7 +158,7 @@ def check():
         fn('glUniform1i', None, I, I)(location(sample, 'slot'), slot)
         draw(4, 0, 3)
         out = np.empty((N, N, 4), dtype=np.float32)
-        fn('glGetTextureImage', None, U, I, U, U, I, P)(result, 0, RGBA, FLOAT, out.nbytes, out.ctypes.data)
+        fn('glReadPixels', None, I, I, I, I, U, U, P)(0, 0, N, N, RGBA, FLOAT, out.ctypes.data)
         assert error() == 0
         assert np.all(out[:, :, 3] == 1)
         return out[:, :, :3]
@@ -201,6 +206,9 @@ def check():
         layer((i+1)/8, rgba, bool(i & 1))
     np.testing.assert_array_equal(view(.875), reference)
     np.testing.assert_array_equal(view(.5), 1)
+    fn('glUniform3f', None, I, F, F, F)(plane, .05, -.05, 1./512.)
+    np.testing.assert_array_equal(view(.875), reference)
+    fn('glUniform3f', None, I, F, F, F)(plane, 0., 0., 0.)
     # Exhaust only one ray. Another ray must still transmit colour.
     start()
     plant()

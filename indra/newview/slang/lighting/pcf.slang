@@ -140,6 +140,13 @@ float sampleDirectionalShadow(float3 pos, float3 n, float2 uv)
 Sampler2DShadow shadowMap4;
 Sampler2DShadow shadowMap5;
 
+// Finish the five comparisons before weighting their sum. Keep the
+// accumulator live across the last addition to match Mesa's PCF rounding.
+void addSpotTap(inout float visibility, float tap)
+{
+    visibility += tap;
+}
+
 float pcfSpot(Sampler2DShadow spot, float4 projected, float2 pos)
 {
     float3 c = projected.xyz / projected.w;
@@ -151,7 +158,7 @@ float pcfSpot(Sampler2DShadow spot, float4 projected, float2 pos)
     visibility += spot.SampleCmp(c.xy + float2(off.x * 2., off.y), c.z);
     visibility += spot.SampleCmp(c.xy + float2(off.x, -off.y), c.z);
     visibility += spot.SampleCmp(c.xy + float2(-off.x, off.y), c.z);
-    visibility += spot.SampleCmp(c.xy + float2(-off.x * 2., -off.y), c.z);
+    addSpotTap(visibility, spot.SampleCmp(c.xy + float2(-off.x * 2., -off.y), c.z));
     return visibility * .2;
 }
 #endif

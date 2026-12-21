@@ -18,31 +18,83 @@ UNITS = {
                               'applyWaterFogViewLinear applySkyAndWaterFog'),
 }
 STAGES = {'moonF': 'discs', 'sunDiscF': 'discs', 'starsF': 'discs', 'cloudsF': 'cloudSheet',
-          'cloudShadowMapF': 'cloudSheet', 'cloudsVolCompositeF': 'history', 'cloudsVolReconF': 'history'}
-LOGICAL = {**{k: k.split('/')[-1] for k in UNITS}, **{'deferred/' + k: k for k in STAGES}}
+          'cloudShadowMapF': 'cloudSheet', 'cloudsVolCompositeF': 'history', 'cloudsVolReconF': 'history',
+          'cloudsVolWeatherF': 'weather', 'hazeF': 'water', 'waterHazeF': 'water', 'underWaterF': 'water',
+          'waterF': 'water', 'waterFallbackF': 'water', 'cloudsVolTraceF': 'volumeRays',
+          'cloudShadowVolF': 'volumeRays', 'skyF': 'sky'}
+PATHS = {'waterF': 'class3/environment/waterF', 'waterFallbackF': 'class1/environment/waterF',
+         'underWaterF': 'environment/underWaterF'}
+LOGICAL = {**{k: k.split('/')[-1] for k in UNITS}, **{PATHS.get(k, 'deferred/' + k): k for k in STAGES}}
+VOLUME = 'deferred/cloudsVolFuncsF'
+LOGICAL[VOLUME] = 'cloudsVolFuncsF'
 MAPPINGS = {key + '.glsl': 'slang/air/' + name + '.glsl' for key, name in LOGICAL.items()}
 SOURCES = {path: 'air/' + STAGES.get(LOGICAL[key[:-5]], 'illumination') + '.slang'
            for key, path in MAPPINGS.items()}
+SOURCES[MAPPINGS[VOLUME + '.glsl']] = 'air/volume.slang'
 MODULES = set(SOURCES.values()) | {'air/dome.slang'}
-FLAGS = {name: (('HAS_EMISSIVE',), ()) for name in ('moonF', 'sunDiscF', 'starsF', 'cloudsF')}
+SKY = ('moonF', 'sunDiscF', 'starsF', 'cloudsF', 'skyF')
+FLAGS = {name: (('HAS_EMISSIVE',), ()) for name in SKY}
+FLAGS['skyF'] = (('HAS_HDRI', 'HAS_EMISSIVE'), ('HAS_HDRI',), ('HAS_EMISSIVE',), ())
+FLAGS['underWaterF'] = (('TRANSPARENT_WATER',), ())
+FLAGS['cloudsVolTraceF'] = (('CLOUDS_VOL_STILL',), ())
+FLAGS['waterF'] = (('TRANSPARENT_WATER', 'SHORELINE_FADE', 'HAS_SUN_SHADOW'),
+                   ('TRANSPARENT_WATER', 'SHORELINE_FADE'), ('TRANSPARENT_WATER', 'HAS_SUN_SHADOW'),
+                   ('TRANSPARENT_WATER',), ('HAS_SUN_SHADOW',), ())
 FIELDS = {name: kind for kind, names in {
     'float': 'scene_light_strength sky_hdr_scale waterFogDensity waterFogKS blend_factor custom_alpha '
-             'moon_brightness cloud_scale cloud_variance cloud_shadow ctm_altitude_blend',
+             'moon_brightness cloud_scale cloud_variance cloud_shadow ctm_altitude_blend '
+             'refScale blurMultiplier fresnelScale fresnelOffset haze_horizon haze_density '
+             'density_multiplier max_y cloud_moon_blend sun_moon_blend moon_halo_weight moisture_level '
+             'droplet_radius ice_level hdri_split_screen',
     'vec2': 'ctm_tc0 ctm_tc_span',
-    'vec3': 'moon_dir cloud_pos_density1 cloud_pos_density2 lightnorm',
-    'vec4': 'waterPlane waterFogColor ctm_optics cv_sizes cv_frame cv_delta',
+    'int': 'above_water classic_mode',
+    'vec3': 'moon_dir cloud_pos_density1 cloud_pos_density2 lightnorm primary_light_dir '
+            'waterFogColorLinear lightDir specular normScale sunlight_color ambient_color blue_horizon '
+            'blue_density glow cloud_color cloud_light_transmittance',
+    'vec4': 'waterPlane waterFogColor ctm_optics cv_sizes cv_frame cv_delta '
+            'cvw_sky cvw_density1 cvw_density2 cvw_cover cvw_growth cvw_mean '
+            'cv_map cv_gain cv_light cvs_map cvs_light night_sky_params',
+    'vec3[3]': 'night_sky_axes',
+    'mat3x3': 'env_mat',
+    'vec4[3]': 'cv_layer cv_shape cv_place cv_noise cv_march',
     'mat4x4': 'cv_inv_vp cv_prev_vp',
 }.items() for name in names.split()}
 SAMPLERS = {name: 'sampler2D' for name in ('cloud_noise_texture cloud_noise_texture_next diffuseMap altDiffuseMap '
-                                           'depthMap cloud_vol_trace cloud_vol_tdepth cloud_vol_history').split()}
+                                           'depthMap cloud_vol_trace cloud_vol_tdepth cloud_vol_history '
+                                           'exclusionTex bumpMap bumpMap2 screenTex cloud_vol_weather '
+                                           'cloud_vol_curl rainbow_map halo_map night_sky_cells night_sky_stars '
+                                           'environmentMap').split()}
+SAMPLERS['night_sky_milky_way'] = 'usampler2D'
+SAMPLERS['cloud_vol_base'] = 'sampler3D'
+SAMPLERS['cloud_vol_erosion'] = 'sampler3D'
 INPUTS = {name: kind for kind, names in {
-    'float': 'vary_CloudDensity altitude_blend_factor',
+    'float': 'vary_CloudDensity altitude_blend_factor vary_LightNormPosDot vary_MoonNormPosDot',
     'vec2': 'vary_texcoord0 vary_texcoord1 vary_texcoord2 vary_texcoord3 screenpos vary_fragcoord',
-    'vec3': 'vary_CloudColorSun vary_CloudColorAmbient',
-    'vec4': 'vertex_color',
+    'vec3': 'vary_CloudColorSun vary_CloudColorAmbient vary_position vary_light_dir vary_tangent vary_normal '
+            'vary_sky_dir vary_HazeColor vary_rel_pos',
+    'vec4': 'vertex_color refCoord littleWave view',
 }.items() for name in names.split()}
 PORT = re.compile(r'layout\(location = (\d+)\)\s+(in|out) (\w+)\s+((\w+)_\d+);')
 SRGB = 'vec3 srgb_to_linear(vec3);'
+SERVICES = {
+    'cv_trace': 'void cv_trace(vec3, float, bool, out vec3, out float, out float);',
+    'cv_to_height': 'float cv_to_height(vec3, vec3, float);',
+    'cv_density': 'float cv_density(vec3, int, bool);',
+    'linear_to_srgb_unclamped': 'vec3 linear_to_srgb_unclamped(vec3);',
+    'srgb_to_linear': SRGB, 'getDepth': 'float getDepth(vec2);', 'getNorm': 'vec4 getNorm(vec2);',
+    'getPositionWithDepth': 'vec4 getPositionWithDepth(vec2, float);',
+    'getPositionWithNDC': 'vec3 getPositionWithNDC(vec3);',
+    'calcAtmosphericVarsLinear': ('void calcAtmosphericVarsLinear(vec3, vec3, vec3, out vec3, out vec3, '
+                                  'out vec3, out vec3);'),
+    'mirrorClip': 'void mirrorClip(vec3);', 'getWaterFogView': 'vec4 getWaterFogView(vec3);',
+    'applyWaterFogViewLinear': 'vec4 applyWaterFogViewLinear(vec3, vec4);',
+    'applyWaterFogViewLinearNoClip': 'vec4 applyWaterFogViewLinearNoClip(vec3, vec4);',
+    'sampleDirectionalShadow': 'float sampleDirectionalShadow(vec3, vec3, vec2);',
+    'sampleReflectionProbesWater': ('void sampleReflectionProbesWater(inout vec3, inout vec3, vec2, vec3, '
+                                     'vec3, float, vec3);'),
+    'calcDiffuseSpecular': 'void calcDiffuseSpecular(vec3, float, inout vec3, inout vec3);',
+    'pbrPunctual': 'void pbrPunctual(vec3, vec3, float, float, vec3, vec3, vec3, out float, out vec3, out vec3);',
+}
 
 
 def _raw(work, module, entry, flags=()):
@@ -131,22 +183,37 @@ def check_vertex(work):
     return HEADER + text
 
 
+def volume_library(work):
+    decls, text = _uniforms(_raw(work, 'volume', 'checkVolume'))
+    text = text[:text.index('layout(location = 0)')].strip() + '\n'
+    for symbol in ('cv_trace', 'cv_to_height', 'cv_density'):
+        if not re.search(r'^(float|void) ' + symbol + r'_0\(', text, re.M):
+            raise ValueError(f'cloud volume missing {symbol}')
+        text = re.sub(r'\b' + symbol + r'_0\(', symbol + '(', text)
+    services = {k: SERVICES[k] for k in ('srgb_to_linear', 'linear_to_srgb_unclamped')}
+    return HEADER + _visible(services, text) + _visible(decls, text) + text
+
+
 def adapt(work, stage, flags):
     decls, text = _uniforms(_raw(work, STAGES[stage], stage, flags))
     slots = set()
     for match in PORT.finditer(text):
         index, direction, kind, symbol, name = match.groups()
-        if direction == 'in' and INPUTS.get(name) == kind:
+        expected = 'vec4' if (stage, name) in (('waterHazeF', 'vary_fragcoord'),
+                                               ('skyF', 'vary_position')) else INPUTS.get(name)
+        if direction == 'in' and expected == kind:
             text = _once(text, match[0], f'in {kind} {name};')
             text = re.sub(r'\b' + symbol + r'\b', name, text)
         elif direction == 'out' and kind == 'vec4':
             slots.add(int(index))
         else:
             raise ValueError(f'{stage} unexpected air port {symbol}')
-    count = (4 if 'HAS_EMISSIVE' in flags else 3) if stage in FLAGS else 1
+    count = (4 if 'HAS_EMISSIVE' in flags else 3) if stage in SKY else 1
+    if stage == 'cloudsVolTraceF' and 'CLOUDS_VOL_STILL' not in flags:
+        count = 2
     if slots != set(range(count)):
         raise ValueError(f'{stage} changed MRT locations')
-    return _visible(decls, text) + text.strip() + '\n'
+    return _visible(SERVICES, text) + _visible(decls, text) + text.strip() + '\n'
 
 
 def stage_source(work, name):
@@ -154,7 +221,8 @@ def stage_source(work, name):
         return HEADER + adapt(work, name, ())
     variants = []
     for flags in FLAGS[name]:
-        marker = '#if defined(' + flags[0] + ')\n' if flags else '#else\n'
+        condition = ' && '.join('defined(' + value + ')' for value in flags)
+        marker = (('#elif ' if variants else '#if ') + condition + '\n') if flags else '#else\n'
         variants.append(marker + adapt(work, name, flags))
     return HEADER + ''.join(variants) + '#endif\n'
 
@@ -177,6 +245,32 @@ def _validate(work, fragments):
         _run('spirv-val', '--target-env', target, binary)
 
 
+def dependencies(stage, flags):
+    if stage == 'skyF':
+        return ['environment/srgbF']
+    if stage in ('cloudsVolTraceF', 'cloudShadowVolF'):
+        return [VOLUME, 'environment/srgbF']
+    if stage not in ('waterF', 'underWaterF', 'waterHazeF', 'hazeF'):
+        return []
+    uses = ['environment/srgbF', 'deferred/globalF', 'windlight/atmosphericsVarsF', 'windlight/atmosphericsF',
+            'environment/waterFogF', 'windlight/atmosphericsFuncs']
+    if stage != 'underWaterF':
+        uses.append('deferred/deferredUtil')
+    if stage == 'waterF':
+        uses.append('../class2/deferred/reflectionProbeF')
+        if 'HAS_SUN_SHADOW' in flags:
+            uses.append('deferred/shadowUtil')
+    return uses
+
+
+def _linked(units, name):
+    if name in units:
+        return units[name]
+    defines = '#define SUN_SHADOW 1\n' if name == 'deferred/shadowUtil' else ''
+    return '#version 460\n#define FRAGMENT_SHADER 1\n' + defines + (
+        CLASS1 / (name + '.glsl')).read_text(encoding='utf-8')
+
+
 def outputs():
     from shaders import build
     build.compiler_version()
@@ -185,10 +279,12 @@ def outputs():
         units, caller = libraries(work)
         srgb = '#version 460\n' + (CLASS1 / 'environment/srgbF.glsl').read_text(encoding='utf-8')
         _validate(work, [caller, *units.values(), srgb])
+        units[VOLUME] = volume_library(work)
         files = {OUTPUT / (LOGICAL[key] + '.glsl'): text for key, text in units.items()}
         for stage in STAGES:
             text = stage_source(work, stage)
             for flags in FLAGS.get(stage, ((),)):
-                _validate(work, [specialize(text, flags)])
+                refs = [_linked(units, lib) for lib in dependencies(stage, flags)]
+                _validate(work, [specialize(text, flags), *refs])
             files[OUTPUT / (stage + '.glsl')] = text
         return files

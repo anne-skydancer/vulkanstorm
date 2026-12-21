@@ -132,6 +132,12 @@ float3 projectedAmbient(float3 radiance, float2 uv, float maximum, float ambienc
     return strength * radiance * (tint.rgb * tint.a);
 }
 
+#if PACKET
+// Preserve the brightness adjustment before the projector mask and BRDF.
+void scaleAmbient(inout float3 amb) { amb *= 3.25; }
+
+[ForceInline]
+#endif
 float3 vignette(float2 uv, float3 shadow)
 {
 #if PACKET || POOL
@@ -243,8 +249,15 @@ float4 projector(float4 vary_fragcoord : TEXCOORD0
                 float3 intensity = weight * d * 3.25 * shadow;
                 result += intensity * pbrTerm(gb.albedo.rgb, spec, n, v, normalize(lv), nl);
             }
+#if PACKET
+            float3 amb = projectedAmbient(radiance, q.xy, maximum, ambience, strength, weight, 0., nl);
+            scaleAmbient(amb);
+            float3 response = pbrTerm(gb.albedo.rgb, spec, n, v, normalize(lv), nl);
+            result += amb * vignette(q.xy, shadow) * response;
+#else
             float3 amb = projectedAmbient(radiance, q.xy, maximum, ambience, strength, weight, 0., nl) * 3.25;
             result += amb * vignette(q.xy, shadow) * pbrTerm(gb.albedo.rgb, spec, n, v, normalize(lv), nl);
+#endif
         }
     }
     else

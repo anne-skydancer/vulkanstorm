@@ -231,13 +231,54 @@ int main() {
     assert(!llslang::find(llslang::stages, "interface/reflectionprobeF.glsl", 1));
     assert(!llslang::find(llslang::stages, "interface/copyF.glsl", 3));
     assert(llslang::find(llslang::helpers, "avatar/objectSkinV.glsl#ring", 1));
+    // Both families also have class-one diagnostic colours. A missing
+    // higher-class registration would compile successfully and draw pink.
+    auto fragmentRoute = [](const char* path, int level) {
+        const char* mapped = llslang::find(llslang::stages, path, level);
+        assert(mapped);
+        return string(mapped);
+    };
+    assert(fragmentRoute("deferred/pbralphaF.glsl", 1) == "slang/unlit/pbralphaF.glsl");
+    assert(fragmentRoute("deferred/pbralphaF.glsl", 2) == "slang/pbr_alpha/pbralphaF.glsl");
+    assert(fragmentRoute("deferred/pbralphaF.glsl", 3) == "slang/pbr_alpha/pbralphaF.glsl");
+    assert(fragmentRoute("deferred/materialF.glsl", 2) == "slang/unlit/materialF.glsl");
+    assert(fragmentRoute("deferred/materialF.glsl", 3) == "slang/material_blend/materialF.glsl");
+    assert(fragmentRoute("deferred/alphaF.glsl", 2) == "slang/legacy_alpha/alphaF.glsl");
     vector<string> lines{"// License\n", "#version 460\n", "void main() {}\n"};
     map<string,string> flags{{"HAS_SKIN","1"},{"main","alpha_motion_surface"},{"PROBE_FILTER_SAMPLES","4"}};
     assert(llslang::specialize("slang/interface/uiV.glsl",flags,lines));
     assert(lines[1]=="#version 460\n#define HAS_SKIN 1\n#define PROBE_FILTER_SAMPLES 4\n");
     assert(llslang::specialize("slang/motion/alphaMotionF.glsl",flags,lines));
     assert(lines[1].find("main")==string::npos);
+    flags["alpha_stochastic_mask"]="alpha_motion_mask";
+    flags["ALPHA_STOCHASTIC"]="1";
+    for (const string path : {"slang/unlit/fullbrightF.glsl", "slang/legacy_alpha/alphaF.glsl",
+                              "slang/pbr_alpha/pbralphaF.glsl", "slang/material_blend/materialF.glsl",
+                              "slang/motion/alphaMotionF.glsl"}) {
+        vector<string> src{"#version 460\n", "void main() {}\n"};
+        assert(llslang::specialize(path, flags, src, true));
+        const bool surface = path != "slang/motion/alphaMotionF.glsl";
+        assert((src.front().find("#define main alpha_motion_surface\n")!=string::npos)==surface);
+        assert((src.front().find("#define alpha_stochastic_mask alpha_motion_mask\n")!=string::npos)==surface);
+        assert((src.front().find("#define ALPHA_STOCHASTIC 1\n")!=string::npos)==surface);
+        assert(src.front().find("HAS_SKIN")==string::npos);
+    }
+    vector<string> water{"#version 460\n"};
+    assert(llslang::specialize("slang/air/waterF.glsl", {{"SHORELINE_FADE","1"}}, water, true));
+    assert(water.front()=="#version 460\n#define SHORELINE_FADE 1\n");
     const auto indexed = llslang::libraryKey(vertex);
+    auto cacheKey = [](const map<string, GLuint>& objects, char stage) {
+        struct Key {
+            string value;
+            void update(const char* data, size_t count) { value.append(data, count); }
+        } key;
+        llslang::hashLibraries(key, objects, stage);
+        return key.value;
+    };
+    const string complete = cacheKey({{indexed, 1}, {vertex, 2}}, 'V');
+    assert(complete == cacheKey({{indexed, 23}, {vertex, 17}}, 'V'));
+    assert(complete != cacheKey({{vertex, 2}}, 'V'));
+    assert(complete != cacheKey({{indexed, 1}, {vertex, 2}}, 'F'));
     assert(llslang::find(llslang::helpers, vertex, level));
     for (auto injected : {Fault::LinkOnce, Fault::Warm, Fault::None}) {
         manager.loadShaderFile(vertex, level, GL_VERTEX_SHADER);

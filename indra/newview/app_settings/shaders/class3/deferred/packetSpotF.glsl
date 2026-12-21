@@ -157,34 +157,24 @@ vec3 projectedDiffuse_0(vec3 radiance_0, vec2 uv_3, float distance_0, float focu
     return radiance_0 * lit_0.xyz * lit_0.w;
 }
 
-vec3 pbrTerm_0(vec3 base_0, vec4 spec_0, vec3 n_0, vec3 v_0, vec3 l_0, inout float nl_0)
-{
-    const vec3 f0_0 = vec3(0.03999999910593033);
-    float _S6 = spec_0.z;
-    vec3 d_1;
-    vec3 s_0;
-    pbrPunctual(base_0 * (1.0 - f0_0) * (1.0 - _S6), mix(f0_0, base_0, vec3(_S6)), spec_0.y, _S6, n_0, v_0, l_0, nl_0, d_1, s_0);
-    return clamp(nl_0 * (d_1 + s_0), vec3(0.0), vec3(10.0));
-}
-
-vec3 projectedAmbient_0(vec3 radiance_1, vec2 uv_4, float maximum_2, float ambience_0, float strength_0, float weight_0, float lit_1, float nl_1)
+vec3 projectedAmbient_0(vec3 radiance_1, vec2 uv_4, float maximum_2, float ambience_0, float strength_0, float weight_0, float lit_1, float nl_0)
 {
     vec2 offset_0 = uv_4 - 0.5;
     vec4 tint_0 = projected_0(uv_4, maximum_2);
     vec4 tint_1 = tint_0 * min(clamp((0.25 - dot(offset_0, offset_0)) / 0.25, 0.0, 1.0), 1.0);
-    return min((strength_0 + ambience_0 + (nl_1 * nl_1 * 0.5 + 0.5) * ambience_0) * weight_0, 1.0 - lit_1) * radiance_1 * (tint_1.xyz * tint_1.w);
+    return min((strength_0 + ambience_0 + (nl_0 * nl_0 * 0.5 + 0.5) * ambience_0) * weight_0, 1.0 - lit_1) * radiance_1 * (tint_1.xyz * tint_1.w);
 }
 
-vec3 vignette_0(vec2 uv_5, vec3 shadow_0)
+void scaleAmbient_0(inout vec3 amb_0)
 {
-    vec2 edge_1 = smoothstep(vec2(0.0), vec2(0.15000000596046448), uv_5) * (1.0 - smoothstep(vec2(0.85000002384185791), vec2(1.0), uv_5));
-    return shadow_0 * edge_1.x * edge_1.y;
+    amb_0 = amb_0 * 3.25;
+    return;
 }
 
-float highlight_0(float nh_0, float nl_2, float nv_0, float vh_0, float gloss_0)
+float highlight_0(float nh_0, float nl_1, float nv_0, float vh_0, float gloss_0)
 {
     float denom_0 = 2.0 * nh_0;
-    return (pow(1.0 - vh_0, 5.0) * 0.40000000596046448 + 0.5) * (texture((lightFunc), (vec2(nh_0, gloss_0)))).x * max(0.0, min(denom_0 * nv_0 / vh_0, denom_0 * nl_2 / vh_0)) / (nh_0 * nl_2);
+    return (pow(1.0 - vh_0, 5.0) * 0.40000000596046448 + 0.5) * (texture((lightFunc), (vec2(nh_0, gloss_0)))).x * max(0.0, min(denom_0 * nv_0 / vh_0, denom_0 * nl_1 / vh_0)) / (nh_0 * nl_1);
 }
 
 out vec4 frag_color;
@@ -210,9 +200,9 @@ void main()
     float range_1 = lampData[lampOffset + 38].w;
     float maximum_3 = lampData[lampOffset + 39].x;
     float ambience_1 = lampData[lampOffset + 39].y;
-    bool _S7 = ((LAMP_SCREEN_PASS));
+    bool _S6 = ((LAMP_SCREEN_PASS));
     vec3 lightCenter_0;
-    if(_S7)
+    if(_S6)
     {
         lightCenter_0 = lampData[lampOffset].xyz;
     }
@@ -221,8 +211,8 @@ void main()
         lightCenter_0 = trans_center;
     }
     vec2 tc_0 = getScreenCoord(vary_fragcoord);
-    vec4 _S8 = (getPosition((tc_0)));
-    vec3 pos_0 = _S8.xyz;
+    vec4 _S7 = (getPosition((tc_0)));
+    vec3 pos_0 = _S7.xyz;
     vec3 toCenter_0 = lightCenter_0 - pos_0;
     float dist_0 = length(toCenter_0);
     if(dist_0 >= radius_0)
@@ -236,7 +226,7 @@ void main()
         discard;
     }
     vec3 q_0 = clip_0.xyz / clip_0.w;
-    const vec3 _S9 = vec3(1.0);
+    const vec3 _S8 = vec3(1.0);
     float weight_1 = calcLegacyDistanceAttenuation(dist_0 / radius_0, decay_0);
     if(weight_1 <= 0.0)
     {
@@ -245,182 +235,195 @@ void main()
     GBufferInfo gb_0 = getGBuffer(tc_0);
     vec3 lv_0 = origin_0 - pos_0;
     bool pbr_0 = (GET_GBUFFER_FLAG((gb_0.gbufferFlag), GBUFFER_FLAG_HAS_PBR));
-    bool _S10;
+    bool _S9;
     if(shadowIndex_0 >= 0)
     {
-        _S10 = inside_0(q_0.xy);
+        _S9 = inside_0(q_0.xy);
     }
     else
     {
-        _S10 = false;
+        _S9 = false;
     }
-    if(_S10)
+    if(_S9)
     {
-        bool _S11 = ((LAMP_ALL_FACES));
-        if(_S11)
+        bool _S10 = ((LAMP_ALL_FACES));
+        if(_S10)
         {
-            _S10 = true;
+            _S9 = true;
         }
         else
         {
-            _S10 = (dot(gb_0.normal, lv_0)) > 0.0;
+            _S9 = (dot(gb_0.normal, lv_0)) > 0.0;
         }
-        if(_S10)
+        if(_S9)
         {
-            _S10 = true;
+            _S9 = true;
         }
         else
         {
-            _S10 = (gb_0.envIntensity) > 0.0;
+            _S9 = (gb_0.envIntensity) > 0.0;
         }
-        if(_S10)
+        if(_S9)
         {
-            _S10 = true;
+            _S9 = true;
         }
         else
         {
             if(ambience_1 > 0.0)
             {
-                _S10 = !pbr_0;
+                _S9 = !pbr_0;
             }
             else
             {
-                _S10 = false;
+                _S9 = false;
             }
         }
     }
     else
     {
-        _S10 = false;
+        _S9 = false;
     }
-    vec3 shadow_1;
-    if(_S10)
+    vec3 shadow_0;
+    if(_S9)
     {
-        vec3 _S12 = sampleProjectorShadow(pos_0, gb_0.normal, tc_0);
-        shadow_1 = _S12;
+        vec3 _S11 = sampleProjectorShadow(pos_0, gb_0.normal, tc_0);
+        shadow_0 = _S11;
     }
     else
     {
-        shadow_1 = _S9;
+        shadow_0 = _S8;
     }
-    vec3 _S13 = normalize(pos_0);
-    vec3 v_1 = - _S13;
+    vec3 _S12 = normalize(pos_0);
+    vec3 v_0 = - _S12;
     vec3 h_0;
-    vec3 l_1;
+    vec3 l_0;
     float nh_1;
-    float nl_3;
+    float nl_2;
     float nv_1;
     float vh_1;
     float lightDist_0;
-    calcHalfVectors(lv_0, gb_0.normal, v_1, h_0, l_1, nh_1, nl_3, nv_1, vh_1, lightDist_0);
-    vec4 spec_1 = gb_0.specular;
-    vec3 _S14 = vec3(ivec3(0));
+    calcHalfVectors(lv_0, gb_0.normal, v_0, h_0, l_0, nh_1, nl_2, nv_1, vh_1, lightDist_0);
+    vec4 spec_0 = gb_0.specular;
+    vec3 _S13 = vec3(ivec3(0));
     vec3 result_0;
     float lit_2;
     float strength_1;
     if(pbr_0)
     {
-        vec2 _S15 = q_0.xy;
-        if(inside_0(_S15))
+        vec2 _S14 = q_0.xy;
+        if(inside_0(_S14))
         {
             vec3 lv_1 = normalize(lv_0);
-            if(nl_3 > 0.0)
+            if(nl_2 > 0.0)
             {
-                float _S16 = (nl_3 * 0.5 + 0.5) * ambience_1;
-                vec3 d_2 = projectedDiffuse_0(radiance_2, _S15, axial_0, focus_1, range_1, maximum_3);
-                vec3 intensity_0 = weight_1 * d_2 * 3.25 * shadow_1;
-                vec3 _S17 = pbrTerm_0(gb_0.albedo.xyz, spec_1, gb_0.normal, v_1, normalize(lv_1), nl_3);
-                vec3 _S18 = intensity_0 * _S17;
-                strength_1 = _S16;
+                float _S15 = (nl_2 * 0.5 + 0.5) * ambience_1;
+                vec3 d_1 = projectedDiffuse_0(radiance_2, _S14, axial_0, focus_1, range_1, maximum_3);
+                vec3 intensity_0 = weight_1 * d_1 * 3.25 * shadow_0;
+                vec3 _S16 = gb_0.albedo.xyz;
+                const vec3 f0_0 = vec3(0.03999999910593033);
+                float _S17 = spec_0.z;
+                vec3 d_2;
+                vec3 s_0;
+                pbrPunctual(_S16 * (1.0 - f0_0) * (1.0 - _S17), mix(f0_0, _S16, vec3(_S17)), spec_0.y, _S17, gb_0.normal, v_0, normalize(lv_1), nl_2, d_2, s_0);
+                vec3 _S18 = intensity_0 * clamp(nl_2 * (d_2 + s_0), vec3(0.0), vec3(10.0));
+                strength_1 = _S15;
                 result_0 = _S18;
             }
             else
             {
                 strength_1 = 0.0;
-                result_0 = _S14;
+                result_0 = _S13;
             }
-            vec3 _S19 = projectedAmbient_0(radiance_2, _S15, maximum_3, ambience_1, strength_1, weight_1, 0.0, nl_3);
-            vec3 _S20 = _S19 * 3.25 * vignette_0(_S15, shadow_1);
-            vec3 _S21 = pbrTerm_0(gb_0.albedo.xyz, spec_1, gb_0.normal, v_1, normalize(lv_1), nl_3);
-            result_0 = result_0 + _S20 * _S21;
+            vec3 _S19 = projectedAmbient_0(radiance_2, _S14, maximum_3, ambience_1, strength_1, weight_1, 0.0, nl_2);
+            vec3 amb_1 = _S19;
+            scaleAmbient_0(amb_1);
+            vec3 _S20 = gb_0.albedo.xyz;
+            const vec3 f0_1 = vec3(0.03999999910593033);
+            float _S21 = spec_0.z;
+            vec3 d_3;
+            vec3 s_1;
+            pbrPunctual(_S20 * (1.0 - f0_1) * (1.0 - _S21), mix(f0_1, _S20, vec3(_S21)), spec_0.y, _S21, gb_0.normal, v_0, normalize(lv_1), nl_2, d_3, s_1);
+            vec2 edge_1 = smoothstep(vec2(0.0), vec2(0.15000000596046448), _S14) * (1.0 - smoothstep(vec2(0.85000002384185791), vec2(1.0), _S14));
+            result_0 = result_0 + amb_1 * (shadow_0 * edge_1.x * edge_1.y) * clamp(nl_2 * (d_3 + s_1), vec3(0.0), vec3(10.0));
         }
         else
         {
-            result_0 = _S14;
+            result_0 = _S13;
         }
     }
     else
     {
         vec3 diffuse_0 = srgb_to_linear(gb_0.albedo.xyz);
-        vec3 _S22 = srgb_to_linear(spec_1.xyz);
-        spec_1.xyz = _S22;
+        vec3 _S22 = srgb_to_linear(spec_0.xyz);
+        spec_0.xyz = _S22;
         if((q_0.z) > 0.0)
         {
-            _S10 = inside_0(q_0.xy);
+            _S9 = inside_0(q_0.xy);
         }
         else
         {
-            _S10 = false;
+            _S9 = false;
         }
-        vec3 d_3;
-        if(_S10)
+        vec3 d_4;
+        if(_S9)
         {
-            if(nl_3 > 0.0)
+            if(nl_2 > 0.0)
             {
-                float lit_3 = nl_3 * weight_1;
-                vec3 d_4 = projectedDiffuse_0(radiance_2, q_0.xy, axial_0, focus_1, range_1, maximum_3);
-                vec3 _S23 = d_4 * lit_3 * diffuse_0 * shadow_1;
-                float _S24 = (nl_3 * 0.5 + 0.5) * ambience_1;
+                float lit_3 = nl_2 * weight_1;
+                vec3 d_5 = projectedDiffuse_0(radiance_2, q_0.xy, axial_0, focus_1, range_1, maximum_3);
+                vec3 _S23 = d_5 * lit_3 * diffuse_0 * shadow_0;
+                float _S24 = (nl_2 * 0.5 + 0.5) * ambience_1;
                 lit_2 = lit_3;
                 strength_1 = _S24;
                 result_0 = _S23;
-                d_3 = d_4;
+                d_4 = d_5;
             }
             else
             {
                 lit_2 = 0.0;
                 strength_1 = 0.0;
-                result_0 = _S14;
-                d_3 = _S14;
+                result_0 = _S13;
+                d_4 = _S13;
             }
             vec2 _S25 = q_0.xy;
-            vec3 amb_0 = projectedAmbient_0(radiance_2, _S25, maximum_3, ambience_1, strength_1, weight_1, lit_2, nl_3);
-            result_0 = result_0 + diffuse_0 * amb_0 * vignette_0(_S25, shadow_1) * max(dot(- normalize(lv_0), gb_0.normal), 0.0);
+            vec3 amb_2 = projectedAmbient_0(radiance_2, _S25, maximum_3, ambience_1, strength_1, weight_1, lit_2, nl_2);
+            vec2 edge_2 = smoothstep(vec2(0.0), vec2(0.15000000596046448), _S25) * (1.0 - smoothstep(vec2(0.85000002384185791), vec2(1.0), _S25));
+            result_0 = result_0 + diffuse_0 * amb_2 * (shadow_0 * edge_2.x * edge_2.y) * max(dot(- normalize(lv_0), gb_0.normal), 0.0);
         }
         else
         {
-            d_3 = _S14;
-            result_0 = _S14;
+            d_4 = _S13;
+            result_0 = _S13;
         }
-        if((spec_1.w) > 0.0)
+        if((spec_0.w) > 0.0)
         {
-            _S10 = nh_1 > 0.0;
+            _S9 = nh_1 > 0.0;
         }
         else
         {
-            _S10 = false;
+            _S9 = false;
         }
-        if(_S10)
+        if(_S9)
         {
-            result_0 = result_0 + clamp(d_3 * (min(nl_3 * 6.0, 1.0) * weight_1) * highlight_0(nh_1, nl_3, nv_1, vh_1, spec_1.w) * spec_1.xyz * shadow_1, vec3(0.0), _S9);
+            result_0 = result_0 + clamp(d_4 * (min(nl_2 * 6.0, 1.0) * weight_1) * highlight_0(nh_1, nl_2, nv_1, vh_1, spec_0.w) * spec_0.xyz * shadow_0, vec3(0.0), _S8);
         }
         else
         {
         }
         if((gb_0.envIntensity) > 0.0)
         {
-            vec3 ray_0 = reflect(_S13, gb_0.normal);
+            vec3 ray_0 = reflect(_S12, gb_0.normal);
             float ds_0 = dot(ray_0, axis_0);
             if(ds_0 < 0.0)
             {
                 vec4 reflected_0 = (((projection_0) * (vec4(pos_0 + ray_0 * dot(plane_0 - pos_0, axis_0) / ds_0, 1.0))));
                 if((reflected_0.z) > 0.0)
                 {
-                    vec2 uv_6 = reflected_0.xy / reflected_0.w;
-                    if(inside_0(uv_6))
+                    vec2 uv_5 = reflected_0.xy / reflected_0.w;
+                    if(inside_0(uv_5))
                     {
-                        vec4 _S26 = masked_0(uv_6, (1.0 - spec_1.w) * (maximum_3 * 0.60000002384185791), maximum_3, true);
-                        result_0 = result_0 + radiance_2 * _S26.xyz * shadow_1 * gb_0.envIntensity;
+                        vec4 _S26 = masked_0(uv_5, (1.0 - spec_0.w) * (maximum_3 * 0.60000002384185791), maximum_3, true);
+                        result_0 = result_0 + radiance_2 * _S26.xyz * shadow_0 * gb_0.envIntensity;
                     }
                     else
                     {

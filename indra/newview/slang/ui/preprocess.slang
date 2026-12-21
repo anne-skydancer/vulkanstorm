@@ -25,6 +25,15 @@ float4 pbrTerrainBakeV(float3 position : POSITION, float2 texcoord1 : TEXCOORD1,
     return mul(float4(position, 1), config.modelview_projection_matrix);
 }
 
+// Normalize the materialized swatch mix as the terrain pass does.
+// Collapsing the masked channels into the final division can move
+// half-step rounding by one paint code on Mesa.
+struct PaintMix { float4 weight; };
+void trimWeights(float4 raw, out PaintMix result)
+{
+    result.weight = raw * float4(max(int4(0), int4(ceil(raw))));
+}
+
 [shader("fragment")]
 float4 pbrTerrainBakeF(float4 vary_texcoord0 : TEXCOORD0, float4 vary_texcoord1 : TEXCOORD1) : SV_Target
 {
@@ -37,11 +46,10 @@ float4 pbrTerrainBakeF(float4 vary_texcoord0 : TEXCOORD0, float4 vary_texcoord1 
     // nested lerps and usage mask can flip half-step rounding on Mesa.
     float4 firstPair = lerp(float4(0, 1, 0, 0), float4(1, 0, 0, 0), a);
     float4 lastPair = lerp(float4(0, 0, 0, 1), float4(0, 0, 1, 0), b);
-    float4 weights = lerp(lastPair, firstPair, mix);
-    weights -= 0.1;
-    weights *= float4(max(int4(0), int4(ceil(weights))));
-    weights /= weights.x + weights.y + weights.z + weights.w;
-    return max(float4(round(weights.yzw * config.paintLevels) / config.paintLevels, 1), 0);
+    PaintMix paint;
+    trimWeights(lerp(lastPair, firstPair, mix) - 0.1, paint);
+    paint.weight /= paint.weight.x + paint.weight.y + paint.weight.z + paint.weight.w;
+    return max(float4(round(paint.weight.yzw * config.paintLevels) / config.paintLevels, 1), 0);
 }
 
 [shader("vertex")]

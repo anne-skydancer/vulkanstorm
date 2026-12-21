@@ -63,11 +63,33 @@ vec4 applyWaterFogViewLinear(vec3 eye_4, vec4 color_2)
 
 vec4 applySkyAndWaterFog(vec3 eye_5, vec3 additive_1, vec3 attenuation_1, vec4 color_3)
 {
-    if((dot(eye_5, waterPlane.xyz) + waterPlane.w) > 0.0)
+    vec4 _S8 = color_3;
+    bool above_0 = (dot(eye_5, waterPlane.xyz) + waterPlane.w) > 0.0;
+    if((waterPlane.w) > 0.0)
     {
-        vec3 _S8 = atmosFragLighting(color_3.xyz, additive_1, attenuation_1);
-        return vec4(_S8, color_3.w);
+        if(!above_0)
+        {
+            vec4 _S9 = applyWaterFogViewLinearNoClip(eye_5, _S8);
+            _S8.xyz = _S9.xyz;
+        }
+        else
+        {
+            vec3 _S10 = atmosFragLighting(_S8.xyz, additive_1, attenuation_1);
+            _S8.xyz = _S10;
+        }
     }
-    vec4 _S9 = applyWaterFogViewLinearNoClip(eye_5, color_3);
-    return _S9;
+    else
+    {
+        if(above_0)
+        {
+            vec3 _S11 = atmosFragLighting(_S8.xyz, additive_1, attenuation_1);
+            _S8.xyz = _S11;
+        }
+        else
+        {
+            vec4 _S12 = applyWaterFogViewLinearNoClip(eye_5, _S8);
+            _S8.xyz = _S12.xyz;
+        }
+    }
+    return _S8;
 }

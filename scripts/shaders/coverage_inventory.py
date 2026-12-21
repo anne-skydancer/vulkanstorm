@@ -67,6 +67,11 @@ ROUTES = {
 
 GENERATED = {'slang-output', 'slang-linked', 'mixed-bridge', 'glsl-output'}
 ORIGINS = GENERATED | {'slang', 'glsl', 'injected-glsl', 'adapter'}
+ADAPTERS = {
+    'loader': LOADER,
+    'clip-adapter': 'indra/llrender/lllampclip.h',
+    'stage-selection': 'indra/llrender/llslangroutes.h',
+}
 SHADERS = {'.slang', '.glsl', '.vert', '.frag', '.geom', '.tesc', '.tese', '.comp', '.hlsl', '.spv'}
 CPP = {'.cpp', '.c', '.cc', '.cxx', '.h', '.hpp', '.hh', '.hxx', '.inc', '.inl', '.mm', '.m'}
 
@@ -158,6 +163,13 @@ def audit(root, assets, rows, registered):
         status, owner, anchor = ROUTES[route]
         path, _, name = asset.partition('#')
         unit = text(path)
+        if origin in ('mixed-bridge', 'glsl-output', 'injected-glsl'):
+            errors.append(f'non-Slang producer: {asset}: {origin}')
+        if status in ('registered', 'unresolved', 'class-stub'):
+            errors.append(f'unmigrated shader route: {asset}: {route}')
+        if status == 'active' and origin not in ('slang-output', 'slang-linked'):
+            if origin != 'adapter' or ADAPTERS.get(route) != asset:
+                errors.append(f'active shader requires Slang: {asset}')
         if owner and anchor not in text(owner):
             errors.append(f'missing evidence: {asset}: {owner} {anchor}')
         if path.endswith('.slang') != (origin == 'slang'):
