@@ -41,6 +41,7 @@
 #include "llframetargets.h"
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
 #include "llalphameasure.h"
+#include "llstochasticmotion.h"
 #include "llstochastichistory.h"
 #include "llreflectionmapmanager.h"
 #include "llcloudshadowmap.h" // <Vulkanstorm/>
@@ -333,7 +334,7 @@ public:
     // </Vulkanstorm>
     void bindDeferredShaderFast(LLGLSLShader& shader);
     void bindDeferredShader(LLGLSLShader& shader, LLRenderTarget* light_target = nullptr, LLRenderTarget* depth_target = nullptr);
-    void setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep);
+    void setupSpotLight(LLGLSLShader& shader, LLDrawable* drawablep, lllamp::Light* entry = nullptr);
 
     void unbindDeferredShader(LLGLSLShader& shader);
 
@@ -840,6 +841,7 @@ public:
     // grain, total alpha and depths (mAlphaSTAux)
     LLStochasticHistory mAlphaSTHistory{ GL_RGBA16F, 1.f / 8.f, GL_RG16F };
     llmeasure::Pass mAlphaMeasure;
+    LLStochasticMotion mAlphaSTMotion;
     U32 mAlphaSTCurrent = 0;
     U32 mAlphaSTAux = 0;
     U32 mAlphaSTMask = 0;          // R8: 1 where anything transparent was drawn (the measuring pass third target)

@@ -138,11 +138,19 @@ class LampOwnership(unittest.TestCase):
         self.assertIn('if (!rigged && sLocalCastersReady && LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC)', manager)
         self.assertIn('local.uniform1f(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF, LLLocalShadowGL::kLocalAlphaCutoff)', manager)
         for suffix, layout, count in (('Shadow', 'Solid', 1), ('TreeShadow', 'Tree', 1),
-                                      ('ShadowAlphaMask', 'Mask', 3), ('ShadowFullbrightAlphaMask', 'Mask', 1),
-                                      ('ShadowGLTFAlphaMask', 'PBR', 1), ('ShadowGLTFAlphaBlend', 'PBR', 2)):
+                                      ('ShadowAlphaMask', 'Mask', 2), ('ShadowFullbrightAlphaMask', 'Mask', 1),
+                                      ('ShadowGLTFAlphaMask', 'PBR', 1), ('ShadowGLTFAlphaBlend', 'PBR', 1)):
             name = 'gDeferred' + suffix + 'Program'
             self.assertIn(name + ', "slang/lamp/local' + layout + '.glsl"', manager)
             self.assertEqual(PIPE.count('shadowCasterProgram(' + name + ', rigged).bind(rigged);'), count)
+        blends = PIPE[PIPE.index('auto blendProgram ='):PIPE.index('void LLPipeline::renderMaskedObjects')]
+        self.assertIn('sLocalShadowPass == LOCAL_SHADOW_STATIC ? cache.writer() : 0', blends)
+        self.assertIn('pbr ? gDeferredShadowGLTFAlphaBlendProgram : gDeferredShadowAlphaMaskProgram', blends)
+        self.assertIn(': &shadowCasterProgram(base, false)', blends)
+        for flag, layout in [('true', 'PBR'), ('false', 'Mask')]:
+            self.assertEqual(blends.count('blendProgram(' + flag + ').bind(false);'), 1)
+            self.assertIn('slang/lamp/local' + layout + '.glsl', manager[manager.index('bool loadTintCasters()'):
+                                                                      manager.index('bool loadLampCasters()')])
         for pool, shader in (('terrain', 'gDeferredShadowProgram'), ('tree', 'gDeferredTreeShadowProgram')):
             code = (VIEW / ('lldrawpool' + pool + '.cpp')).read_text(encoding='utf-8-sig')
             self.assertEqual(code.count('shadowCasterProgram(' + shader + ')'), 2)

@@ -41,8 +41,15 @@ enum { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER };
 #define llmax std::max
 namespace LLRender { enum { NUM_MATRIX_MODES = 1 }; bool sGLCoreProfile = true; }
 struct { float mGLVersion = 4.6f; } gGLManager;
-struct { bool mShadersLoaded = true; } gPipeline;
+struct {
+    bool mShadersLoaded = true;
+    struct {
+        unsigned releases = 0;
+        void unloadShaders() { ++releases; }
+    } mAlphaSTMotion;
+} gPipeline;
 bool sLampShadersReady = true, sLocalCastersReady = true, gAlphaStochasticShadersReady = true;
+bool sPacketLampsReady = true, sTransmissionReady = true;
 enum { SHADER_LIGHTING, SHADER_OBJECT, SHADER_AVATAR, SHADER_ENVIRONMENT, SHADER_WATER,
        SHADER_INTERFACE, SHADER_EFFECT, SHADER_WINDLIGHT };
 
@@ -182,7 +189,10 @@ void run(Fault injected) {
         first.unload();
         assert(stages.size() == 4 && stages.at(v).attachments == 1);
     }
+    const auto releases = gPipeline.mAlphaSTMotion.releases;
     manager.unloadShaders();
+    assert(!sPacketLampsReady && !sTransmissionReady);
+    assert(gPipeline.mAlphaSTMotion.releases == releases + 1);
     assert(manager.mVertexShaderObjects.empty() && manager.mFragmentShaderObjects.empty());
     assert(LLGLSLShader::sInstances.empty() && programs.empty() && stages.empty());
 }

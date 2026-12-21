@@ -32,6 +32,7 @@
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
 #include "llprojectorgrid.h"
+#include "lllamptransmission.h"
 #include "llshadowreceiver.h"
 #include "llglheaders.h"
 #include "llrender.h"
@@ -42,6 +43,7 @@ class LLCamera;
 class LLCullResult;
 class LLGLSLShader;
 class LLVOVolume;
+namespace lllamp { struct Light; struct Packet; }
 
 // Replaces the two re-rendered shadow slots of the Legacy method for the Stochastic method (RenderShadowMethod 2,
 // RenderShadowDetail 2): every projector (spotlight) within the shadows' reach of the camera's position has a tile of its
@@ -99,9 +101,11 @@ public:
 
     // From LLPipeline::setupSpotLight for each drawn projector: this light's lookup uniforms. A light without a drawn tile
     // gets proj_shadow_idx -1 (no lookup).
-    void setupLight(LLGLSLShader& shader, LLDrawable* light);
+    void setupLight(LLGLSLShader& shader, LLDrawable* light, lllamp::Light* entry = nullptr);
     bool hasPointShadow(const LLDrawable* light) const;
-    void setupPoint(LLGLSLShader& shader, LLDrawable* light);
+    lltint::Cache& transmission() { return mTransmission; }
+    void setupPoint(LLGLSLShader& shader, LLDrawable* light, lllamp::Light* entry = nullptr);
+    void drawPacket(LLGLSLShader& shader, GLint location, lllamp::Packet& packet, bool screen);
 
     // From LLPipeline::bindShadowMaps: the live atlas on the program's sampler (if it has one).
     void bindAtlas(LLGLSLShader& shader);
@@ -238,6 +242,7 @@ private:
     struct PointPool;
     llprojectorgrid::Cells<Record> cellsOf(U32 lamp);
     std::unique_ptr<PointPool> mPoints;
+    lltint::Cache mTransmission;
     bool mProxyAttempted = false;
     bool mProxyActive = false;
     void renderFixed(Record& rec, U32 framebuffer, const glm::mat4& view, const glm::mat4& proj,

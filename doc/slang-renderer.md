@@ -12,6 +12,9 @@ frame path. A normal viewer build uses the checked-in outputs.
 | --- | --- | --- |
 | Screen | Colour copy, copy with depth, glow combine and FXAA input | One shared clip-space vertex stage. Each fragment has one or two sampled images and one RGBA output. Only the depth copy writes depth. |
 | Lamp | Existing proxy caster, resolve and helpers in the GLSL lighting receivers | A 64-byte settings block at 0, multisample array at 12 and unsigned receiver array at 23. The 512 × 512 interior, eight coverage samples and four gathers are unchanged. |
+| Ordered lights | Point and projector instances, including full-screen projectors | Up to eight 44-vec4 entries. A physical posed face belongs to one light until the packet has drawn. |
+| Coloured lamp shadows | Fixed world blend casters in the local shadow draw | A depth-indexed transmission store at SSBO 6. The solid map remains authoritative. |
+| Transparent motion | Main stochastic opacity and history blend | Per-pixel displacement bounds and coverage identity, with previous opaque depth. The sort order, eight samples and draw batches stay intact. |
 | Fixed lamp positions | Solid, tree, mask and PBR vertex layouts | Separate model-view and projection matrices, with existing fragment programs and texture helpers. |
 | World materials | Deferred PBR, legacy, diffuse, cutout, bump and eye fragments | Three or four G-buffer targets with the existing static and rigged vertex programs. |
 | World position | Offline static geometry comparison only | Projection at 4, draw records at 5, vertex position at location 0. Writes a flat integer tag to R32UI and uses raster depth. |
@@ -25,11 +28,9 @@ original shader level, both original interface stages and the depth permutation
 where applicable. The two glow fragments preserve four-channel addition and
 the existing FXAA input weights (0.299, 0.587, 0.144). FXAA itself is unchanged.
 
-Lamp specialization remains in `scripts/shaders/lamps.py`. Two validation
-fragments exercise functions incorporated into the GLSL receivers. The shared
-build reproduces the previous caster, receiver and point-light artifacts.
-The legacy sun cascades and the existing PBR, transparency and cloud shader
-sources stay in their current paths.
+Lamp specialization starts in `scripts/shaders/lamps.py`. Packet and transmission
+adapters specialize the original scalar receiver after Slang validation.
+The sun, cloud, G-buffer and sorted transparency programs retain their paths.
 
 ## Stochastic transparency measurement
 
@@ -39,7 +40,8 @@ triangle and an eight-sample fragment program. The three multisample
 inputs are accumulation, transmission and stochastic depth. The last
 input is single-sample opaque depth. The program writes current colour,
 grain and depth information, and a draw mask into the existing targets.
-The history blend and the glow composite are unchanged.
+The optional motion program specializes the history blend. The glow
+composite is unchanged.
 
 The pipeline prepares the program when history allocation succeeds.
 Program admission checks all four sampler bindings and the three output
@@ -51,6 +53,22 @@ program and VAO on the display context. Neither survives context loss.
 Only the outer display can use this producer. Nested views, unavailable
 programs or missing input names select the existing measurement shader
 before drawing. The sorted path and sample count are unchanged.
+
+### Transparent surface motion and hair
+
+The optional motion program adds atomic min/max displacement and coverage
+identity to the existing opacity draw. It keeps two bounded CPU frames of
+draw identities, matrices, material runs and palettes. Every member of a
+batch must match. A shader image barrier separates opacity writes from
+history reads. Image units 1–4 carry two R32UI displacement ranges and
+two generations of R32UI identity. Previous D24 adds a conservative four
+bytes per pixel, for 20 bytes per pixel total, capped at 3840 × 2160 pixels.
+
+The blend tests the footprint of the actual Catmull-Rom taps. A fractional
+tap must have nearby current coverage with matching motion and depth.
+An invalid pose, changed identity, occlusion or newly exposed region takes
+the current measurement. Missing program support, a failed allocation or
+an unsupported family retains the original resolve for the display.
 
 ## Local shadows
 
@@ -84,6 +102,49 @@ The point pool admits complete cubes. A lamp outside the current deferred
 list can keep its pages within the drop range while capacity is available.
 It still receives invalidations. Only selected lamps can render or sample
 those pages, and current demand displaces idle pages first.
+
+### Lamp packets and point faces
+
+The Windows 4.6 path admits the point, projector and full-screen projector
+programs together. It falls back to scalar programs if validation fails.
+A packet ends on a shader, topology or projected-image change, or at eight
+lights. Six scratch layers still serve the entire display. Each prefix
+draws before the next light would overwrite a layer. Light order and the
+existing fixed-tile work budgets are unchanged.
+
+The current frustum can exclude posed cube faces when a conservative
+bound covers the receiver offset, projection and guards. Unsupported views
+keep all six faces. Fixed depth remains complete. The separate native page
+allocator in `llpointshadowpages.h` needs complete current receiver demand
+before publication. Replay tests exercise it without adding a synchronous
+GPU vote or readback to the viewer.
+
+### Multilayer transmission
+
+Only the nonrigged local blend draw records colour, using the same projected
+position as solid depth. Masked geometry, opaque depth, the moving proxy
+and Legacy keep their original responsibilities. The default local solid
+cutoff is 0.95. At lower accepted alpha the fragment records a sheet and
+discards its depth output. The classic path decodes the product of texture
+and tint from sRGB. PBR decodes the texture before multiplying the linear
+base-colour factor. The empirical absorption curve and fade into solid depth
+are in `lampTransmission.slang`. Firestorm 7.2.5 supplies no colour oracle.
+
+The heap is 117,448,704 bytes. Each of 2,048 directory entries, including
+reserved index zero, owns 4,096 probe masks and 2,048 words of failure bits.
+The shared pool contains 4,194,304 four-word hits. A ray has up to 32
+candidate addresses. Each hit retains the owner generation, exact local
+pixel, full projected depth and RGB10 transmission. A dirty face writes a
+fresh generation. The old handle stays live until its solid tile publishes.
+Repacking an atlas preserves local coordinates.
+
+The receiver compares solid depth first on each filter tap and subtracts
+only the light absorbed before that receiver. Failed allocations conservatively
+suppress tint for the corresponding hash group within that face. Solid depth
+is independent. Coincident fragments are separate hits. Reliable pairing
+of duplicated reverse faces needs logical surface identity and matching
+material, geometry and UVs from the mesh producer. Equal depth by itself
+does not identify a duplicate.
 
 ## Current poses and ordered batches
 
@@ -153,9 +214,9 @@ The shader manager owns the shared helpers through all retries and releases
 them on reload and GL teardown. This lets the original program reuse a helper
 even when the rejected program was its only previous user.
 
-The forward blend and stochastic variants, HUD, separate glTF scene-node
-programs, terrain, water, sky, shadows and the original vertex shaders keep
-their existing paths. The following world geometry comparison still runs
+The G-buffer migration leaves forward and stochastic material evaluation,
+HUD, separate glTF scene-node programs, terrain, water, sky, shadows and the
+original vertex shaders in place. The following world geometry comparison still runs
 offline. It tests a possible replacement for position submission separately
 from the live material migration.
 

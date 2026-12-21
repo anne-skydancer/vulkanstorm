@@ -475,6 +475,7 @@ static void sync_stochastic_variant(LLGLSLShader& shader)
 
 static void unload_stochastic_shaders()
 {
+    gPipeline.mAlphaSTMotion.unloadShaders();
     gShadowStochasticResolveProgram.unload();
     gShadowStochasticComposeProgram.unload();
     gAlphaStochasticShadersReady = false;
@@ -528,6 +529,8 @@ namespace
 {
     bool sLampShadersReady = false;
     bool sLocalCastersReady = false;
+    bool sPacketLampsReady = false;
+    bool sTransmissionReady = false;
 
     bool canLoadLampShaders()
     {
@@ -543,10 +546,32 @@ namespace
         return false;
     }
 
-    bool validateLamp(const LLGLSLShader& lamp)
+    bool canLoadPacketLamps()
+    {
+        if (!canLoadLampShaders() || !LLRender::sGLCoreProfile) return false;
+#if LL_WINDOWS
+        if (!glProgramUniform3f || !glProgramUniform4fv || !glDrawArraysInstanced) return false;
+#endif
+        GLint vs = 0, fs = 0, blocks = 0;
+        glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &vs);
+        glGetIntegerv(GL_MAX_FRAGMENT_UNIFORM_COMPONENTS, &fs);
+        glGetIntegerv(GL_MAX_FRAGMENT_SHADER_STORAGE_BLOCKS, &blocks);
+        return vs >= 2048 && fs >= 2048 && blocks > 0;
+    }
+
+    bool validateLamp(const LLGLSLShader& lamp, bool packets)
     {
         const GLuint program = lamp.mProgramObject;
         if (!program || lamp.mActiveTextureChannels > 23) return false;
+        if (packets)
+        {
+            const GLint map = glGetUniformLocation(program, "proxyMap_0");
+            if (map < 0 || glGetUniformLocation(program, "lampData[0]") < 0 ||
+                glGetUniformLocation(program, "proj_shadow_atlas") < 0) return false;
+            GLint unit = -1;
+            glGetUniformiv(program, map, &unit);
+            return unit == 23;
+        }
         for (const char* name : {"proxyBounds[0]", "proxyBounds[5]", "proj_shadow_cells[0]",
                                  "proj_shadow_matrix", "proj_shadow_atlas"})
         {
@@ -566,6 +591,8 @@ namespace
 }
 
 bool llproxy::shadersReady() { return sLampShadersReady; }
+bool llproxy::packetsReady() { return sPacketLampsReady; }
+bool llproxy::transmissionReady() { return sTransmissionReady; }
 // </Vulkanstorm>
 
 static void add_common_permutations(LLGLSLShader* shader)
@@ -1121,9 +1148,11 @@ void LLViewerShaderMgr::setShaders()
 
 void LLViewerShaderMgr::unloadShaders()
 {
+    gPipeline.mAlphaSTMotion.unloadShaders();
     // Release all preloaded helpers on reload and GL teardown, including
     // helpers that a warm binary cache never attached to a program.
     deleteShaderObjects();
+    sPacketLampsReady = sTransmissionReady = false;
     sLampShadersReady = false;
     sLocalCastersReady = false;
     while (!LLGLSLShader::sInstances.empty())
@@ -1374,6 +1403,7 @@ std::string LLViewerShaderMgr::loadBasicShaders()
     // one method's programs only, since a method change reloads every shader. Not built otherwise.
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_UTIL);
     mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
+    mFragmentShaderObjects.erase(PACKET_LAMP_UTIL);
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_KEY);
     mFragmentShaderObjects.erase(STOCHASTIC_SHADOW_COMMON_DEPTH_KEY);
     if (use_stochastic_shadows())
@@ -1409,6 +1439,12 @@ std::string LLViewerShaderMgr::loadBasicShaders()
         {
             mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
             LL_WARNS("Shader") << "Private lamp receiver unavailable, retaining standard lighting" << LL_ENDL;
+        }
+        level = 1;
+        if (canLoadPacketLamps() && !loadShaderFile(PACKET_LAMP_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1))
+        {
+            mFragmentShaderObjects.erase(PACKET_LAMP_UTIL);
+            LL_WARNS("Shader") << "Packet receiver unavailable, retaining scalar lamps" << LL_ENDL;
         }
     }
     // </Vulkanstorm>
@@ -1607,6 +1643,31 @@ namespace
         {gDeferredShadowGLTFAlphaBlendProgram, "slang/lamp/localPBR.glsl", {}}
     };
 
+    // Both variants use the exact same split position as the solid pass.
+    // Only PASS_ALPHA selects these. Creator masks remain on the old path.
+    LLGLSLShader tintPrograms[2];
+    GLint tintLocations[2] = {-1,-1};
+    bool loadTintCasters()
+    {
+        for (int pbr = 0; pbr != 2; ++pbr)
+        {
+            auto& base = pbr ? gDeferredShadowGLTFAlphaBlendProgram : gDeferredShadowAlphaMaskProgram;
+            auto& tint = tintPrograms[pbr];
+            tint.mName = "Lamp transmission " + base.mName;
+            tint.mFeatures = base.mFeatures;
+            tint.mShaderGroup = base.mShaderGroup;
+            tint.mShaderLevel = base.mShaderLevel;
+            tint.mDefines = base.mDefines;
+            tint.mShaderFiles.clear();
+            tint.mShaderFiles.emplace_back(pbr ? "slang/lamp/localPBR.glsl" : "slang/lamp/localMask.glsl", GL_VERTEX_SHADER);
+            tint.mShaderFiles.emplace_back(pbr ? "deferred/tintPBRF.glsl" : "deferred/tintMaskF.glsl", GL_FRAGMENT_SHADER);
+            if (!tint.createShader()) return false;
+            tintLocations[pbr] = glGetUniformLocation(tint.mProgramObject, "tintFace");
+            if (tintLocations[pbr] < 0) return false;
+        }
+        return true;
+    }
+
     bool loadLampCasters()
     {
         for (auto& [base, vertex, local] : lampCasters)
@@ -1641,6 +1702,13 @@ bool splitLampCasterReady()
     return sLocalCastersReady;
 }
 
+LLGLSLShader& lampBlendCaster(bool pbr, U32 slot, U32 x, U32 y)
+{
+    auto& shader = tintPrograms[pbr ? 1 : 0];
+    glProgramUniform3f(shader.mProgramObject, tintLocations[pbr ? 1 : 0], F32(slot), F32(x), F32(y));
+    return shader;
+}
+
 LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
 {
     if (!rigged && sLocalCastersReady && LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC)
@@ -1657,6 +1725,8 @@ LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
 bool LLViewerShaderMgr::loadShadersDeferred()
 {
     LL_PROFILE_ZONE_SCOPED;
+    sPacketLampsReady = sTransmissionReady = false;
+    for (auto& shader : tintPrograms) shader.unload();
     sLampShadersReady = false;
     sLocalCastersReady = false;
     for (auto& caster : lampCasters) caster.local.unload();
@@ -2269,7 +2339,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     {
         // The fixed and posed layers use the same projection. Keep point boxes,
         // fullscreen points and both spot programs on a single receiver ABI.
-        const auto loadDirect = [&](bool proxy) {
+        const auto loadDirect = [&](bool proxy, bool packets = false) {
             const auto create = [&](LLGLSLShader& lamp, const char* name, bool spot, bool fullscreen) {
                 lamp.mName = name;
                 lamp.mFeatures.hasSrgb = true;
@@ -2278,9 +2348,11 @@ bool LLViewerShaderMgr::loadShadersDeferred()
                 lamp.mFeatures.hasShadows = true;
                 lamp.clearPermutations();
                 lamp.mShaderFiles.clear();
-                const char* vertex = fullscreen ? "deferred/multiPointLightV.glsl" :
+                const char* vertex = packets ? "deferred/packetLightV.glsl" :
+                    fullscreen ? "deferred/multiPointLightV.glsl" :
                     (proxy && !spot ? "deferred/proxyPointV.glsl" : "deferred/pointLightV.glsl");
-                const char* fragment = spot ? "deferred/spotLightF.glsl" :
+                const char* fragment = packets ? (spot ? "deferred/packetSpotF.glsl" : "deferred/packetPointF.glsl") :
+                    spot ? "deferred/spotLightF.glsl" :
                     (proxy ? "deferred/proxyPointF.glsl" : "deferred/pointLightF.glsl");
                 lamp.mShaderFiles.emplace_back(vertex, GL_VERTEX_SHADER);
                 lamp.mShaderFiles.emplace_back(fragment, GL_FRAGMENT_SHADER);
@@ -2291,6 +2363,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
                 if (proxy)
                 {
                     lamp.addPermutation("PROXY_LAMP", "1");
+                    if (packets) lamp.addPermutation("PACKET_LAMP", "1");
                     if (!lamp_objects.mProgramObject)
                     {
                         // Failed links call unloadInternal(), which marks attached
@@ -2303,14 +2376,21 @@ bool LLViewerShaderMgr::loadShadersDeferred()
                         if (!lamp_objects.mProgramObject || !attachShaderFeatures(&lamp_objects)) return false;
                     }
                 }
-                return lamp.createShader() && (!proxy || validateLamp(lamp));
+                return lamp.createShader() && (!proxy || validateLamp(lamp, packets));
             };
             return create(gDeferredLightProgram, "Deferred Light Shader", false, false) &&
                    create(gDeferredSpotLightProgram, "Deferred SpotLight Shader", true, false) &&
                    create(gDeferredMultiSpotLightProgram, "Deferred MultiSpotLight Shader", true, true);
         };
 
-        if (mFragmentShaderObjects.count(PROXY_LAMP_UTIL) && canLoadLampShaders())
+        if (mFragmentShaderObjects.count(PACKET_LAMP_UTIL) && canLoadPacketLamps())
+        {
+            sPacketLampsReady = loadDirect(true, true);
+            sLampShadersReady = sPacketLampsReady;
+            if (sPacketLampsReady)
+                LL_INFOS("ShaderLoading") << "Admitted ordered lamp packets" << LL_ENDL;
+        }
+        if (!sPacketLampsReady && mFragmentShaderObjects.count(PROXY_LAMP_UTIL) && canLoadLampShaders())
         {
             sLampShadersReady = loadDirect(true);
             if (sLampShadersReady)
@@ -3835,6 +3915,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         // (the GLTF scene's alpha-only variants do not gate the prims' transparency: a GLTF variant
         // that fails to build disables the GLTF shaders, make_gltf_variants)
         gAlphaStochasticShadersReady = ready;
+        if (ready && resolve_built) gPipeline.mAlphaSTMotion.loadShaders();
         if (!ready)
         {
             // owner decision Q8, 2026-11-13: no switch to another method; the selection stays, the pass does not
@@ -3914,6 +3995,15 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     if (success && use_projector_shadow_pool() && LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
     {
         sLocalCastersReady = loadLampCasters();
+        if (sLocalCastersReady && sPacketLampsReady)
+        {
+            sTransmissionReady = loadTintCasters();
+            if (!sTransmissionReady)
+            {
+                for (auto& shader : tintPrograms) shader.unload();
+                LL_WARNS("ProjectorShadows") << "Keeping solid lamp casters without tint" << LL_ENDL;
+            }
+        }
         if (!sLocalCastersReady)
         {
             for (auto& caster : lampCasters) caster.local.unload();

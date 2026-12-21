@@ -736,6 +736,8 @@ set(viewer_SOURCE_FILES
     llstatslistener.cpp
     llalphameasure.cpp
     llstochastichistory.cpp
+    llstochasticmotion.cpp
+    lllamptransmission.cpp
     lllocalshadows.cpp
     llprojectorshadows.cpp
     llshadowdirtyfeed.cpp
@@ -1644,12 +1646,16 @@ set(viewer_HEADER_FILES
     llalphameasure.h
     llalphameasureinputs.h
     llstochastichistory.h
+    llstochasticmotion.h
+    lllampbatch.h
+    lllamptransmission.h
     lllocalshadows.h
     llprojectorshadows.h
     llavatarpresentation.h
     llfirstmesh.h
     llcompositeperson.h
     llpointshadowcache.h
+    llpointshadowpages.h
     llshadowview.h
     llshadowreceiver.h
     llshadowpagetable.h

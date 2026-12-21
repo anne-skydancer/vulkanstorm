@@ -37,6 +37,7 @@
 // depth buffer behind them) take the build that reads it, the others the one that does not
 #define STOCHASTIC_SHADOW_UTIL "deferred/shadowStochasticUtil.glsl"
 #define PROXY_LAMP_UTIL "deferred/proxyLampF.glsl"
+#define PACKET_LAMP_UTIL "deferred/packetLampF.glsl"
 #define STOCHASTIC_SHADOW_COMMON_KEY "deferred/shadowUtil.glsl#SHADOW_COMMON_NO_DEPTH"
 #define STOCHASTIC_SHADOW_COMMON_DEPTH_KEY "deferred/shadowUtil.glsl#SHADOW_COMMON"
 // <Vulkanstorm> the stochastic engine's shared fragment objects (LLStochasticEngine)

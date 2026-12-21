@@ -76,6 +76,11 @@
     X(glNamedFramebufferTexture,PFNGLNAMEDFRAMEBUFFERTEXTUREPROC) \
     X(glNamedFramebufferTextureLayer,PFNGLNAMEDFRAMEBUFFERTEXTURELAYERPROC) \
     X(glProgramUniform1f,PFNGLPROGRAMUNIFORM1FPROC) \
+    X(glProgramUniform1i,PFNGLPROGRAMUNIFORM1IPROC) \
+    X(glProgramUniform2f,PFNGLPROGRAMUNIFORM2FPROC) \
+    X(glProgramUniform3fv,PFNGLPROGRAMUNIFORM3FVPROC) \
+    X(glProgramUniform4fv,PFNGLPROGRAMUNIFORM4FVPROC) \
+    X(glProgramUniformMatrix4fv,PFNGLPROGRAMUNIFORMMATRIX4FVPROC) \
     X(glProgramUniform4iv,PFNGLPROGRAMUNIFORM4IVPROC) \
     X(glSamplerParameteri,PFNGLSAMPLERPARAMETERIPROC) \
     X(glShaderSource,PFNGLSHADERSOURCEPROC) \
@@ -97,6 +102,7 @@ ENTRY_POINTS(DECLARE)
 using U32=std::uint32_t;
 using U64=std::uint64_t;
 using LLVector3=std::array<float,3>;
+class LLViewerTexture { public: GLuint name; };
 struct LLTimer { static double getTotalSeconds() { return 0.; } };
 struct LLFrameTimer { static U32 getFrameCount() { return 1; } };
 #define LL_WARNS(tag) std::cerr
@@ -127,7 +133,15 @@ struct Geometry
     }
 };
 }
+static std::vector<GLsizei> draws;
+static void recordDraw(GLenum mode,GLint first,GLsizei count,GLsizei instances)
+{
+    draws.push_back(instances);
+    glDrawArraysInstanced(mode,first,count,instances);
+}
+#define glDrawArraysInstanced recordDraw
 #include "llproxypass.h"
+#undef glDrawArraysInstanced
 
 namespace
 {
@@ -346,6 +360,7 @@ void publication(Pass& subject)
     require(state()==prior,"publish leaked GL state");
     glDeleteProgram(program);
 }
+#include "lamp_packet_gl.inl"
 }
 
 struct { int mGLMaxTextureSize=8192, mVRAM=768; } gGLManager;
@@ -436,6 +451,7 @@ try
     pass.restore();
     require(prior==state(),"publication leaked binding");
     publication(pass);
+    testPackets(pass);
     pass.release();
     require(!glGetError() && !gl.errors,"GL diagnostics");
     std::cout<<"PASS 4.6 core, proxy shader "<<llproxy::source::version<<"\n";

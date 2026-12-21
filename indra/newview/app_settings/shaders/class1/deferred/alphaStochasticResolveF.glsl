@@ -49,6 +49,90 @@ uniform sampler2D   alpha_st_history;  // the last frame's blended four-vector (
 uniform sampler2D   alpha_st_extra;    // the last frame's (total alpha, part left out) (RG16F)
 uniform sampler2D   alpha_st_mask;     // 1 where anything transparent was drawn (alphaStochasticCurrentF.glsl, R8)
 
+#ifdef ALPHA_MOTION
+layout(binding = 1, r32ui) readonly uniform uimage2D motionX;
+layout(binding = 2, r32ui) readonly uniform uimage2D motionY;
+layout(binding = 3, r32ui) readonly uniform uimage2D motionIdentity;
+layout(binding = 4, r32ui) readonly uniform uimage2D priorIdentity;
+uniform sampler2D depthMap;     // opaque D24 now
+uniform sampler2D sceneDepth;   // separate copy from the preceding display
+uniform int motionHistory;
+
+// A fractional footprint can cross hair edges within a single mesh.
+// At an edge a previous tap can contain only runs witnessed at the
+// surrounding current samples. All witnesses must carry matching motion.
+// A uniform neighbourhood still requires an exact match.
+bool alphaMotionWitness(ivec2 base, ivec2 stepAxis, ivec2 size, uint prior,
+                        float depth, vec2 lo, vec2 hi)
+{
+    uint either = 0u;
+    uint both = 0xffffffffu;
+    for (int j = 0; j <= stepAxis.y; ++j)
+    {
+        for (int i = 0; i <= stepAxis.x; ++i)
+        {
+            ivec2 p = clamp(base + ivec2(i, j), ivec2(0), size - 1);
+            uint key = imageLoad(motionIdentity, p).r;
+            if ((key >> 20) != (prior >> 20) || texelFetch(depthMap, p, 0).r != depth)
+                return false;
+            either |= key;
+            both &= key;
+            uvec2 q = uvec2(imageLoad(motionX, p).r, imageLoad(motionY, p).r);
+            lo = min(lo, vec2(q & 65535u) - 32768.0);
+            hi = max(hi, 32768.0 - vec2(q >> 16));
+            if (any(equal(q, uvec2(0xffffffffu))) || length(hi - lo) > 16.0) return false;
+        }
+    }
+    return (prior & either) == prior && (either != both || prior == both);
+}
+
+// Require agreement from every visible run, including faint or late layers
+// that did not win a stochastic depth sample. A fourth layer has no special
+// status. The displacement already includes camera and object motion.
+bool alphaMotionPosition(ivec2 px, ivec2 size, out vec2 puv, out float slid_px)
+{
+    if (motionHistory == 0) return false;
+    uint key = imageLoad(motionIdentity, px).r;
+    uvec2 q = uvec2(imageLoad(motionX, px).r, imageLoad(motionY, px).r);
+    if (key == 0u || key == 0xffffffffu ||
+        any(equal(q, uvec2(0))) || any(equal(q, uvec2(0xffffffffu)))) return false;
+    vec2 lo = vec2(q & 65535u) - 32768.0;
+    vec2 hi = 32768.0 - vec2(q >> 16);
+    if (any(lessThan(hi, lo)) || length(hi - lo) > 16.0) return false;
+    slid_px = length(hi - lo) / 1024.0;
+    puv = (vec2(px) + 0.5 + (lo + hi) / 2048.0) / vec2(size);
+    if (any(lessThan(puv, vec2(0))) || any(greaterThanEqual(puv, vec2(1)))) return false;
+
+    // Cover exactly the nonzero Catmull-Rom taps, including its 1/64 px
+    // snap and edge clamp. Checking the old footprint catches departures,
+    // even when a remaining layer has identical total opacity. Also veto an
+    // opaque change at the current pixel, including newly uncovered hair.
+    float depth = texelFetch(depthMap, px, 0).r;
+    if (texelFetch(sceneDepth, px, 0).r != depth) return false;
+    vec2 u = puv * vec2(size);
+    ivec2 n = ivec2(u);
+    vec2 d = u - (vec2(n) + 0.5);
+    ivec2 stepAxis = ivec2(greaterThanEqual(abs(d), vec2(1.0 / 64.0)));
+    ivec2 base = n - stepAxis * (ivec2(1) + ivec2(lessThan(d, vec2(0))));
+    uint support = 0u;
+    for (int j = 0; j <= 3 * stepAxis.y; ++j)
+    {
+        for (int i = 0; i <= 3 * stepAxis.x; ++i)
+        {
+            ivec2 tap = clamp(base + ivec2(i, j), ivec2(0), size - 1);
+            uint prior = imageLoad(priorIdentity, tap).r;
+            if ((prior >> 20) != (key >> 20) || texelFetch(sceneDepth, tap, 0).r != depth) return false;
+            if (prior != key &&
+                !alphaMotionWitness(px - 2 * stepAxis + ivec2(i, j), stepAxis, size, prior, depth, lo, hi))
+                return false;
+            support |= prior;
+        }
+    }
+    // Every current run must also be present in the history footprint.
+    return (support & key) == key;
+}
+#endif
+
 bool stoch_has_history();
 bool stoch_reproject(ivec2 px, float z, ivec2 size, out vec4 pp, out vec2 puv);
 vec4 stoch_history_catmull_rom(sampler2D history, vec2 puv, ivec2 size);
@@ -149,8 +233,16 @@ void main()
     mn.rgb -= vec3(grain);
     mx.rgb += vec3(grain);
 
-    vec4 pp;
     vec2 puv;
+#ifdef ALPHA_MOTION
+    float slid_px;
+    if (!alphaMotionPosition(px, size, puv, slid_px))
+    {
+        write_out(cur, total, 1.0);
+        return;
+    }
+#else
+    vec4 pp;
     vec4 pp_far;
     vec2 puv_far;
     if (!stoch_reproject(px, 1.0 - aux.b, size, pp, puv) || !stoch_finite4(pp))
@@ -164,6 +256,7 @@ void main()
     {
         slid_px = length((puv_far - puv) * vec2(size));
     }
+#endif
     float last_total = st_last_total(puv, size);
     float left_out = st_left_out(last_total, total, slid_px);
     if (!(last_total >= 0.0 && last_total <= 1.0) || left_out >= 1.0)

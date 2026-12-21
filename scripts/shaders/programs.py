@@ -58,6 +58,10 @@ MEASURE_STAGES = (
     Stage(MEASURE_SOURCE, 'current', 'frag', (), ('f4', 'f4', 'f4'),
           ((0, 'sampler2DMS'), (1, 'sampler2DMS'), (2, 'sampler2DMS'), (3, 'sampler2D'))),
 )
+MOTION_STAGES = (
+    Stage('world/alphaMotion.slang', 'checkMotion', 'frag', ('f4', 'flat f2', 'flat u'),
+          bindings=((1, 'uimage2D:R32ui'), (2, 'uimage2D:R32ui'), (3, 'uimage2D:R32ui'))),
+)
 # An offset followed by the field type. Draw records use four explicit matrix
 # columns and a key, so neither backend depends on a matrix-major default.
 FOUR_COLUMNS = '0:f4,16:f4,32:f4,48:f4'
@@ -72,21 +76,30 @@ LAMP_STAGES = (
     # Compile the actual functions inserted in the separate GLSL lamp receiver.
     Stage('lamp.slang', 'proxyCheck', 'frag', ('f4',), ('f',), ((23, 'usampler2DArray'),)),
     Stage('lamp.slang', 'checkPlane', 'frag', ('f4', 'f4'), ('f4',)),
+    Stage('lampPacket.slang', 'checkLampPacket', 'frag', ('f4',), ('f4',)),
+    Stage('lampTransmission.slang', 'checkTintWrite', 'frag', ('f4', 'f4', 'f3'), ('f4',),
+          ((6, 'rwssbo(0:array4u)'),), defines=('TINT_PRODUCER',)),
+    Stage('lampTransmission.slang', 'checkTintRead', 'frag', ('f4',), ('f3',),
+          ((6, 'ssbo(0:array4u)'),)),
 )
 WORLD_STAGES = (
     Stage('world/geometry.slang', 'worldVertex', 'vert', ('f3',), ('flat u',),
           ((4, f'ubo(0:({FOUR_COLUMNS}))'), (5, f'ssbo(0:array80(0:({FOUR_COLUMNS}),64:u4))')), static_position=True),
     Stage('world/geometry.slang', 'worldCoverage', 'frag', ('flat u',), ('u',)),
 )
-FAMILIES = {'screen': SCREEN_STAGES, 'lamp': LAMP_STAGES, 'world': WORLD_STAGES, 'measure': MEASURE_STAGES}
+FAMILIES = {'screen': SCREEN_STAGES, 'lamp': LAMP_STAGES, 'world': WORLD_STAGES,
+            'measure': MEASURE_STAGES, 'motion': MOTION_STAGES}
 PAIRS = {
     'screen': tuple((SCREEN_VERTEX.entry, screen.entry) for screen in SCREENS),
     'lamp': (('proxyCast', 'proxyDepth'), ('proxyScreen', 'proxyResolve')),
     'world': (('worldVertex', 'worldCoverage'),),
     'measure': (('screen', 'current'),),
+    'motion': (),
 }
 
 # Modules have no entry points of their own. The two lamp fragments are
 # validation drivers for functions that ship inside the receiver.
 MODULES = ('fullscreen.slang', 'world/position.slang', 'world/gbuffer.slang')
-DRIVERS = ('proxyCheck', 'checkPlane', 'localShadow')
+DRIVERS = ('proxyCheck', 'checkPlane', 'localShadow', 'checkLampPacket')
+DRIVERS += ('checkTintWrite', 'checkTintRead')
+DRIVERS += ('checkMotion',)

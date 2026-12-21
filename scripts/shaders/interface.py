@@ -61,6 +61,9 @@ class Interface:
             return {'0': 'u', '1': 'i'}[args[1]]
         if op == 'OpTypeVector':
             return self.shape(args[0]) + args[1]
+        if (op == 'OpTypeImage' and args[1] == '2D' and args[2] in ('0', '2')
+                and args[3:] == ['0', '0', '2', 'R32ui'] and self.shape(args[0]) == 'u'):
+            return 'uimage2D:R32ui'
         if op == 'OpTypeSampledImage':
             image, scalar, dim, depth, array, multisample, sampled, *_ = self.types[args[0]]
             if image == 'OpTypeImage' and dim == '2D' and sampled == '1' and depth != '1':
@@ -203,7 +206,9 @@ class Interface:
                     buffer = storage == 'StorageBuffer' or 'BufferBlock' in self.tags[data]
                     prefix = 'ssbo' if buffer else 'ubo'
                     if buffer and 'NonWritable' not in tag and 'NonWritable' not in self.tags[data, '0']:
-                        raise ValueError(f'unexpected writable buffer at {slot}')
+                        if stage.entry != 'checkTintWrite' or slot != 6:
+                            raise ValueError(f'unexpected writable buffer at {slot}')
+                        prefix = 'rwssbo'
                 descriptors[slot] = prefix + self.shape(data)
             elif storage != 'Private':
                 raise ValueError(f'unregistered storage {storage}')
@@ -215,6 +220,9 @@ class Interface:
                 ('depth', 'FragDepth' in builtins, stage.depth)):
             if actual != wanted:
                 raise ValueError(f'{label} expected {wanted}, got {actual}')
+        if stage.entry == 'checkMotion':
+            if self.discard or builtins != {'FragCoord'} or 'EarlyFragmentTests' not in self.modes:
+                raise ValueError('motion image atomics require early depth, read-only coverage')
         if stage.entry == 'current':
             if builtins != {'FragCoord'} or self.discard:
                 raise ValueError('measurement must write every covered pixel')

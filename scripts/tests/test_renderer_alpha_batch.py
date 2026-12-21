@@ -110,6 +110,16 @@ bool submitBatch(const Draw* draws, U32 count) {
 '''
 
 ISSUE = r'''
+struct Motion {
+    U32 submitted = 0;
+    void submit(LLGLSLShader&, LLDrawInfo* const* first, U32 count, bool verified) {
+        assert(issued.empty() && batches.empty() && submitted == 0);
+        assert(first && count > 0 && count <= 32 && (count == 1 || verified));
+        submitted = count;
+    }
+};
+struct { Motion mAlphaSTMotion; } gPipeline;
+
 U32 issue(const std::vector<LLDrawInfo*>& draw_info, LLGLSLShader* current_shader,
           int oit_phase, bool use_device = true) {
     issued.clear();
@@ -117,9 +127,12 @@ U32 issue(const std::vector<LLDrawInfo*>& draw_info, LLGLSLShader* current_shade
     auto k = draw_info.begin();
     auto& params = **k;
     const bool alpha_only_pass = oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH;
+    const bool motion = oit_phase == ALPHA_ST_ALPHA;
+    gPipeline.mAlphaSTMotion.submitted = 0;
 '''
 
 CHECKS = r'''
+    assert(gPipeline.mAlphaSTMotion.submitted == (motion ? issued.size() : 0));
     return U32(k - draw_info.begin() + 1);
 }
 int main() {
@@ -268,6 +281,8 @@ int main() {
     assert((llgeometry::drawAdjacent<64, true>(ordered.begin(), ordered.end(), same) == 64));
     for (bool fallback : {false, true}) {
         decline = fallback;
+        assert(issue(ordered, &shader, ALPHA_ST_ALPHA) == 32);
+        assert(gPipeline.mAlphaSTMotion.submitted == 32);
         assert(issue(ordered, &shader, ALPHA_ST_ACCUM) == 32);
         assert(batches.size() == 1 && batches.front() == 32 && issued.size() == 32);
         for (U32 i = 0; i < issued.size(); ++i) assert(issued[i] == 3*i);

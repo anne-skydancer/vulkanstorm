@@ -41,8 +41,13 @@ inline void drawIndexed(const LLDrawInfo& params, bool use_device)
 // A caller that has bound the current palette can opt into rigged runs.
 // Neither the owner nor the exact skin may change while that palette is
 // borrowed. The caller checks pass-specific state before advancing.
-template<U32 limit = 64, bool allow_rigged = false, class Iterator, class Compatible>
-U32 drawAdjacent(Iterator first, Iterator end, Compatible compatible)
+struct NoRunSetup
+{
+    void operator()(U32) const noexcept {}
+};
+
+template<U32 limit = 64, bool allow_rigged = false, class Iterator, class Compatible, class Setup = NoRunSetup>
+U32 drawAdjacent(Iterator first, Iterator end, Compatible compatible, Setup setup = {})
 {
     static_assert(limit >= 2 && limit <= 64);
     const LLDrawInfo& head = **first;
@@ -75,6 +80,9 @@ U32 drawAdjacent(Iterator first, Iterator end, Compatible compatible)
         }
     }
 
+    // The alpha motion pass certifies this exact run, also when a
+    // declined multi-draw replays it through individual commands.
+    setup(count);
     if (count == 1 || !submitBatch(draws, count))
     {
         // A declined run issued nothing. Replay each member once with

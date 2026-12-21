@@ -297,7 +297,7 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
                 return false;
             }
             const bool attached = shader->mDefines.count("PROXY_LAMP")
-                ? shader->attachFragmentObject(PROXY_LAMP_UTIL)
+                ? shader->attachFragmentObject(shader->mDefines.count("PACKET_LAMP") ? PACKET_LAMP_UTIL : PROXY_LAMP_UTIL)
                 : shader->attachFragmentObject(STOCHASTIC_SHADOW_UTIL);
             if (!attached)
             {
@@ -848,6 +848,13 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
         if (!llgeometry::pose::adapt(file_lines)) return 0;
         version = "#version 460\n";
     }
+
+    // These optional programs use fragment storage and explicit bindings.
+    // Their scalar neighbours keep the original version and source.
+    if (filename == PACKET_LAMP_UTIL || filename == "deferred/packetLightV.glsl" ||
+        filename == "deferred/packetPointF.glsl" || filename == "deferred/packetSpotF.glsl" ||
+        filename == "deferred/tintMaskF.glsl" || filename == "deferred/tintPBRF.glsl")
+        version = "#version 460\n";
 
     // Stages generated from Slang are complete translation units. Preserve
     // their version, extension ordering and bindings exactly as validated.

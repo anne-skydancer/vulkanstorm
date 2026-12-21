@@ -253,6 +253,7 @@ extern LLGLSLShader         gDeferredAvatarProgram;
 extern LLGLSLShader         gDeferredSoftenProgram;
 extern LLGLSLShader         gDeferredShadowProgram;
 bool splitLampCasterReady();
+LLGLSLShader& lampBlendCaster(bool pbr, U32 slot, U32 x, U32 y);
 LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged = false);
 extern LLGLSLShader         gDeferredShadowCubeProgram;
 extern LLGLSLShader         gDeferredShadowAlphaMaskProgram;
