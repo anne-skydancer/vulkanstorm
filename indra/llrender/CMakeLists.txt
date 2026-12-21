@@ -79,6 +79,7 @@ set(llrender_HEADER_FILES
     llshadersource.h
     lltexture.h
     lltexturemanagerbridge.h
+    lltexturetransfer.h
     lluiimage.h
     lluiimage.inl
     llvertexbuffer.h

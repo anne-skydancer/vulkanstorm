@@ -79,6 +79,8 @@ public:
     // Does not include mipmaps.
     // NOTE: multiplying this number by two gives a good estimate for total
     // video memory usage based on testing in lagland against an NVIDIA GPU.
+    struct TextureBytes { U64 estimated, exact; };
+    static TextureBytes getTextureBytes();
     static U64 getTextureBytesAllocated();
     static U64 getTextureBytesAllocatedExact(); // <Vulkanstorm/> see LLImageGLMemory::alloc_tex_image_exact
 
@@ -152,6 +154,10 @@ public:
     // a lambda to main thread to swap mNewTexName and mTexName
     void syncToMainThread(LLGLuint new_tex_name);
 
+    // Fetched textures use private upload storage. Only the display may
+    // inspect a completed upload or replace the published image.
+    class Upload;
+
     // Read back a raw image for this discard level, if it exists
     bool readBackRaw(S32 discard_level, LLImageRaw* imageraw, bool compressed_ok) const;
     void destroyGLTexture();
@@ -182,6 +188,7 @@ public:
 
     bool getHasGLTexture() const { return mTexName != 0; }
     LLGLuint getTexName() const { return mTexName; }
+    U64 getContentRevision() const { return mContentRevision.load(std::memory_order_relaxed); }
 
     bool getIsAlphaMask() const;
 
@@ -256,11 +263,14 @@ private:
     // The upload worker can invalidate an in-place write. Only the display
     // thread publishes a positive result, paired with the installed GL name.
     std::atomic<U64> mPublishedAlpha{0};
-    void invalidateAlphaCoverage() { mPublishedAlpha.store(0, std::memory_order_relaxed); }
+    std::atomic<U64> mContentRevision{0};
+    void invalidateAlphaCoverage() { mPublishedAlpha.store(0, std::memory_order_relaxed); mContentRevision.fetch_add(1, std::memory_order_relaxed); }
     void publishAlphaCoverage(LLGLuint name, AlphaCoverage coverage);
     AlphaCoverage publishedAlphaCoverage() const;
     bool uploadImage(const U8* data, bool has_mips, S32 name, AlphaCoverage& coverage);
     void syncUploadedTexture(LLGLuint name, AlphaCoverage coverage);
+    LLImageGL(Upload* upload, const LLImageGL& original);
+    Upload* mUpload = nullptr;
 
     // A pick mask built on the LLImageGL worker thread. mPickMask is read on the main thread
     // (getMask), so the worker never touches it: it parks the finished mask here, and the lambda
@@ -383,6 +393,26 @@ public:
 //End of definitions for texture auditing use only
 //****************************************************************************************************
 
+};
+
+class LLImageGL::Upload final
+{
+    friend class LLImageGL;
+    LLImageGL mImage;
+    U64 mRevision;
+    bool mWantedMask;
+    AlphaCoverage mCoverage = AlphaCoverage::Unknown;
+    void* mFence = nullptr;
+
+public:
+    explicit Upload(const LLImageGL& original);
+    ~Upload();
+    Upload(const Upload&) = delete;
+    Upload& operator=(const Upload&) = delete;
+
+    bool run(const LLImageRaw* raw, S32 discard, S32 category);
+    enum class Result { pending, stale, failed, published };
+    Result publish(LLImageGL& target, bool ready);
 };
 
 class LLImageGLThread : public LLSimpleton<LLImageGLThread>, LL::ThreadPool

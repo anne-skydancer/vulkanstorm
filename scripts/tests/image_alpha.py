@@ -38,6 +38,7 @@ def extract(work):
         'bool setSubImageFromFrameBuffer(', 'void destroyGLTexture(',
     ]
     members = ['enum class AlphaCoverage ', 'std::atomic<U64> mPublishedAlpha',
+               'std::atomic<U64> mContentRevision',
                'void invalidateAlphaCoverage(', 'void setDiscardLevel(', 'void setTexName(']
     declarations = [single_line(item) for item in members + methods]
     definitions = []
