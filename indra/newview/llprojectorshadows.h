@@ -31,6 +31,7 @@
 #include "v3dmath.h"
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
+#include "llshadowcasterdetail.h"
 #include "llprojectorgrid.h"
 #include "lllamptransmission.h"
 #include "llshadowreceiver.h"
@@ -94,6 +95,10 @@ public:
     // Drops every record (and the tiles they hold). Does not touch the atlases.
     void clear();
 
+    // Apply the preceding display's fixed caster requests before the scene
+    // runs its geometry queue. Poses are prepared separately on this display.
+    void prepareCasterDetail();
+
     // Once a frame, from LLPipeline::generateSunShadow's Stochastic branch (not for probe renders): the light set, the
     // sizes and the placement, then the tile renders the budget allows, nearest first. The viewer's render state (the
     // framebuffer, viewport, matrices, camera id) is put back.
@@ -113,8 +118,8 @@ public:
     // From LLPipeline::unlinkDrawable (a drawable is going away): its record and tile are dropped.
     void forget(const LLDrawable* drawable);
 
-    // From LLPipeline::renderShadow, after the tile's cull and sort (LLPipeline::LOCAL_SHADOW_STATIC): the LOD pin. Every volume the
-    // tile is about to draw, inside the light's volume, is held at full detail (a counter on the volume, one per tile).
+    // Record fixed caster demand after this tile's sort, without changing
+    // the scene observed by any later tile, probe or camera.
     void pinCasters(LLCullResult& result);
 
     // The longest a changed tile waited for its render (the time from the frame that applied the change to the end of its render, plus
@@ -273,7 +278,6 @@ private:
     void renderLayer(Record& rec);
     void unpinTile(U32 key);
     void forgetPinned(const LLDrawable* drawable);
-    void unpinObject(const llprojectorpool::Id128& id);
     void pinDrawable(LLDrawable* drawable);
     void dropRecord(std::map<U32, Record>::iterator it);
     void dropLamp(U32 lamp, const LLDrawable* drawable);
@@ -308,7 +312,7 @@ private:
     U32 mLightsWithoutTile = 0;
 
     // P3
-    llprojectorpool::PinBook mPins;            // the LOD pin's books, per tile key and object id
+    llprojectorpool::CasterDetail mPins;       // fixed view demand and outstanding scene updates
     llprojectorpool::ChangeIndex mIndex;       // this frame's tile volumes, for the dirty boxes
     llprojectorpool::CauseCounts mCauses;
     Record* mRenderingRec = nullptr;           // the tile being drawn (pinCasters reads it)

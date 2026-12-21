@@ -15,6 +15,7 @@ TEMP = ROOT / '.fixture-tmp'
 
 FIXTURE = r'''
 #include "llprojectorgrid.h"
+#include "llshadowcasterdetail.h"
 #include "llshadowmotion.h"
 #include <cassert>
 
@@ -223,6 +224,85 @@ void repack()
     assert(copies == 4); // no copies for identical placements
 }
 
+void casterDetail()
+{
+    const Id128 volume{1, 2}, tree{1, 3};
+    constexpr unsigned spot = 16, cube = 0x80000000u;
+    std::array<unsigned, 4> views{spot, spot + 1, cube, cube + 3};
+    do
+    {
+        CasterDetail pins;
+        std::map<Id128, unsigned> counters;
+        unsigned writes = 0;
+        auto apply = [&](Id128 id, unsigned before, unsigned after) {
+            assert(counters[id] == before);
+            counters[id] = after;
+            ++writes;
+            return true;
+        };
+        auto draw = [&](unsigned key, bool includeTree) {
+            pins.beginRender(key);
+            pins.touch(key, volume);
+            pins.touch(key, volume); // visible and drawable lists overlap
+            if (includeTree) pins.touch(key, tree);
+            pins.endRender(key);
+        };
+        for (auto key : views)
+        {
+            draw(key, key == spot);
+            assert(counters.empty());
+        }
+        pins.prepare(apply);
+        assert(writes == 2 && counters[volume] == 4 && counters[tree] == 1);
+        for (auto key : views) draw(key, key == spot);
+        pins.prepare(apply);
+        assert(writes == 2);
+
+        // A repack changes both owners without changing scene demand.
+        pins.releaseTile(spot);
+        draw(spot + 2, true);
+        pins.prepare(apply);
+        assert(writes == 2);
+        draw(spot + 2, false);
+        pins.releaseTile(cube);
+        assert(counters[volume] == 4 && counters[tree] == 1);
+        pins.prepare(apply);
+        assert(writes == 4 && counters[volume] == 3 && counters[tree] == 0);
+
+        // Unlink retires exactly the applied pins. A replacement with the
+        // same UUID must see neither outstanding increments nor decrements.
+        pins.releaseTile(cube + 3);
+        assert(pins.forget(volume) == 3);
+        counters[volume] = 0;
+        draw(cube + 3, true);
+        assert(!pins.forget(tree));
+        pins.prepare(apply);
+        assert(writes == 5 && counters[volume] == 1 && counters[tree] == 0);
+        pins.releaseTile(cube + 3);
+        assert(pins.forget(volume) == 1);
+        counters[volume] = 0;
+        pins.prepare(apply);
+        assert(writes == 5 && !pins.pinnedObjects());
+
+        // A new wearer can fail validation at preparation. It must be
+        // discoverable again as soon as it returns to the fixed world.
+        draw(spot, false);
+        pins.prepare([](Id128, unsigned from, unsigned to) {
+            assert(from == 0 && to == 1);
+            return false;
+        });
+        assert(!pins.pinnedObjects());
+        draw(spot, false);
+        pins.prepare(apply);
+        assert(counters[volume] == 1);
+        draw(cube, true);
+        pins.releaseTile(spot);
+        pins.releaseTile(cube);
+        pins.prepare(apply);
+        assert(writes == 7 && !pins.pinnedObjects() && !counters[volume] && !counters[tree]);
+    } while (std::next_permutation(views.begin(), views.end()));
+}
+
 void motion()
 {
     using namespace llshadowmotion;
@@ -299,6 +379,7 @@ void motion()
 
 int main()
 {
+    casterDetail();
     repack();
     exercise({1, 4});
     exercise({2, 3});

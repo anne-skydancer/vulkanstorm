@@ -754,6 +754,9 @@ void LLProjectorShadows::release()
     LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Projectors, false); // the hooks stop recording (and the pending boxes go)
     freeAtlases();
     clear(); // the records hold drawables: dropped with the tiles (a later allocation starts from the light set)
+    // No next display is guaranteed after context loss or a method change.
+    // All owners are gone, so this can only return previously applied pins.
+    prepareCasterDetail();
     mBuddy.reset(kTierSmall);
     mLevel.reset();
     mAllocFailed = false;
@@ -776,7 +779,8 @@ void LLProjectorShadows::clear()
 #if LL_WINDOWS
     if (mPoints) mPoints->clear(*this);
 #endif
-    // every tile gives its LOD pins back (the books and the counters on the volumes)
+    // Drop tile ownership now. A proxy transition can occur during a view,
+    // so leave the corresponding volume counters for scene preparation.
     std::vector<U32> keys;
     for (const auto& entry : mRecords)
     {
@@ -1476,11 +1480,7 @@ void LLProjectorShadows::renderFixed(Record& rec,U32 framebuffer,const glm::mat4
     mTransmission.end();
     LLPipeline::sLocalShadowPass = LLPipeline::LOCAL_SHADOW_NONE;
     mRenderingRec = nullptr;
-    // the objects the tile held and did not meet again (they left the light, or are gone) go back to the camera's LOD
-    for (const Id128& id : mPins.endRender(rec.key))
-    {
-        unpinObject(id);
-    }
+    mPins.endRender(rec.key);
     // renderShadow must leave the framebuffer it was given (debug check of spec 4.8)
     llassert(LLRenderTarget::sCurFBO == framebuffer);
 }
@@ -1755,16 +1755,15 @@ namespace
         return id;
     }
 
-    // one tile lets go of an object (a prim or a tree)
-    void lower_pin(LLViewerObject* object)
+    void lower_pins(LLViewerObject* object, U32 count)
     {
         if (LLVOVolume* volume = object ? dynamic_cast<LLVOVolume*>(object) : nullptr)
         {
-            volume->unpinLampLOD();
+            for (U32 i = 0; i < count; ++i) volume->unpinLampLOD();
         }
         else if (LLVOTree* tree = object ? dynamic_cast<LLVOTree*>(object) : nullptr)
         {
-            tree->unpinLampLOD();
+            for (U32 i = 0; i < count; ++i) tree->unpinLampLOD();
         }
     }
 
@@ -1784,13 +1783,54 @@ namespace
         }
         return faces == 0;
     }
+
+    bool fixed_volume_caster(LLVOVolume* volume)
+    {
+        return !volume->isRiggedMesh() && !volume->getAvatar() && !volume->isAttachment() &&
+               !volume->isHUDAttachment() && volume_casts(volume);
+    }
 }
 
-void LLProjectorShadows::unpinObject(const Id128& id)
+void LLProjectorShadows::prepareCasterDetail()
 {
-    LLUUID uuid;
-    memcpy(uuid.mData, &id, sizeof(id));
-    lower_pin(gObjectList.findObject(uuid));
+    if (!on_main_thread())
+    {
+        llassert(false);
+        return;
+    }
+    mPins.prepare([this](const Id128& id, U32 applied, U32 requested) {
+        if (LLApp::isExiting()) return true; // do not access the object list during teardown
+        LLUUID uuid;
+        memcpy(uuid.mData, &id, sizeof(id));
+        LLViewerObject* object = gObjectList.findObject(uuid);
+        if (!object || object->isDead()) return false;
+        if (requested < applied)
+        {
+            lower_pins(object, applied - requested);
+            return true;
+        }
+
+        // A reparent, material edit or removal can happen between the cull
+        // and this preparation. Never force detail on a newly worn volume.
+        auto* volume = dynamic_cast<LLVOVolume*>(object);
+        auto* tree = volume ? nullptr : dynamic_cast<LLVOTree*>(object);
+        if (!object->mDrawable || object->mDrawable->isDead() ||
+            (mProxyActive && !llproxy::fixedWorldObject(object)) ||
+            (volume ? !fixed_volume_caster(volume) : !tree))
+        {
+            lower_pins(object, applied);
+            return false;
+        }
+
+        // pinLampLOD routes any actual upgrade through markRebuild. The
+        // dirty feed records the old bounds then the replacement on success.
+        for (U32 i = applied; i < requested; ++i)
+        {
+            if (volume) volume->pinLampLOD();
+            else tree->pinLampLOD();
+        }
+        return true;
+    });
 }
 
 // The object of a drawable that is going away is no longer held by any tile: an object created later with the same id is a new
@@ -1803,33 +1843,22 @@ void LLProjectorShadows::forgetPinned(const LLDrawable* drawable)
         return;
     }
     const LLViewerObject* object = drawable->getVObj();
-    if (!object || LLApp::isExiting())
+    if (!object)
     {
         return;
     }
     const uint32_t n = mPins.forget(id_of(object->getID()));
-    if (n == 0)
+    if (n == 0 || LLApp::isExiting())
     {
         return;
     }
     LLViewerObject* live = gObjectList.findObject(object->getID());
-    for (uint32_t i = 0; live && i < n; ++i)
-    {
-        lower_pin(live);
-    }
+    if (live == object) lower_pins(live, n);
 }
 
 void LLProjectorShadows::unpinTile(U32 key)
 {
-    const std::vector<Id128> held = mPins.releaseTile(key);
-    if (LLApp::isExiting())
-    {
-        return; // the objects are going with the world: nothing to give back
-    }
-    for (const Id128& id : held)
-    {
-        unpinObject(id);
-    }
+    mPins.releaseTile(key);
 }
 
 void LLProjectorShadows::pinDrawable(LLDrawable* drawable)
@@ -1847,7 +1876,7 @@ void LLProjectorShadows::pinDrawable(LLDrawable* drawable)
     {
         return;
     }
-    if (volume && (volume->isRiggedMesh() || volume->getAvatar() || volume->isAttachment() || volume->isHUDAttachment() || !volume_casts(volume)))
+    if (volume && !fixed_volume_caster(volume))
     {
         return;
     }
@@ -1856,18 +1885,7 @@ void LLProjectorShadows::pinDrawable(LLDrawable* drawable)
     {
         return; // not in this light's volume: the object's detail is the camera's business
     }
-    if (mPins.touch(mRenderingRec->key, id_of(object->getID())))
-    {
-        // raises it to the full detail and rebuilds once; the tile is drawn again with it, then holds
-        if (volume)
-        {
-            volume->pinLampLOD();
-        }
-        else
-        {
-            tree->pinLampLOD();
-        }
-    }
+    mPins.touch(mRenderingRec->key, id_of(object->getID()));
 }
 
 // The LOD pin (spec 4.4, D6): every volume the tile is about to draw, inside the light's volume, is held at full detail. Without

@@ -36,7 +36,9 @@
     X(glCheckNamedFramebufferStatus,PFNGLCHECKNAMEDFRAMEBUFFERSTATUSPROC) \
     X(glClearBufferfv,PFNGLCLEARBUFFERFVPROC) \
     X(glClearBufferuiv,PFNGLCLEARBUFFERUIVPROC) \
+    X(glClearNamedBufferData,PFNGLCLEARNAMEDBUFFERDATAPROC) \
     X(glClearTexImage,PFNGLCLEARTEXIMAGEPROC) \
+    X(glClearTexSubImage,PFNGLCLEARTEXSUBIMAGEPROC) \
     X(glColorMaski,PFNGLCOLORMASKIPROC) \
     X(glCompileShader,PFNGLCOMPILESHADERPROC) \
     X(glCreateBuffers,PFNGLCREATEBUFFERSPROC) \
@@ -71,9 +73,11 @@
     X(glGetUniformLocation,PFNGLGETUNIFORMLOCATIONPROC) \
     X(glIsEnabledi,PFNGLISENABLEDIPROC) \
     X(glLinkProgram,PFNGLLINKPROGRAMPROC) \
+    X(glMemoryBarrier,PFNGLMEMORYBARRIERPROC) \
     X(glMultiDrawElements,PFNGLMULTIDRAWELEMENTSPROC) \
     X(glNamedBufferData,PFNGLNAMEDBUFFERDATAPROC) \
     X(glNamedBufferStorage,PFNGLNAMEDBUFFERSTORAGEPROC) \
+    X(glNamedBufferSubData,PFNGLNAMEDBUFFERSUBDATAPROC) \
     X(glNamedFramebufferDrawBuffer,PFNGLNAMEDFRAMEBUFFERDRAWBUFFERPROC) \
     X(glNamedFramebufferReadBuffer,PFNGLNAMEDFRAMEBUFFERREADBUFFERPROC) \
     X(glNamedFramebufferTexture,PFNGLNAMEDFRAMEBUFFERTEXTUREPROC) \
@@ -115,6 +119,7 @@ struct LLFrameTimer { static U32 getFrameCount() { return 1; } };
 #define LL_PROFILE_GPU_ZONE(name)
 #include "llproxyshape.h"
 #include "llproxyworn.h"
+#include "lllamptransmission.h"
 
 namespace llproxy
 {
