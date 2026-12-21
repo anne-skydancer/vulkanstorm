@@ -557,17 +557,28 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     bool skipLastSkin = false;
+    const bool use_device = llgeometry::active();
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
-        LLDrawInfo* pparams = *i;
-        LLCullResult::increment_iterator(i, end);
-
-        if (uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
+        LLDrawInfo& params = **i;
+        if (params.mSkinInfo &&
+            uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
         {
-            pushUntexturedBatch(*pparams);
+            if (use_device && params.mVertexBuffer && params.mCount && i + 1 != end)
+            {
+                // Finish this run while the exact owner and skin are bound.
+                applyModelMatrix(params);
+                i += llgeometry::drawAdjacent<64, true>(i, end,
+                    [](const LLDrawInfo&, const LLDrawInfo&) { return true; }) - 1;
+            }
+            else
+            {
+                pushUntexturedBatch(params);
+            }
         }
+        LLCullResult::increment_iterator(i, end);
     }
 }
 
@@ -906,7 +917,39 @@ static bool ownsWorldSurfaces()
         !LLPipeline::sRenderingHUDs && !LLPipeline::sReflectionRender;
 }
 
-static void drawGLTFBatch(LLDrawInfo& params, llsurface::Bindings* surfaces)
+// Only borrow the bindings produced by this very draw. A missing GL name
+// can be replaced during bind, so it must have its own recovery opportunity.
+static bool pbrImagesReady(const LLFetchedGLTFMaterial& material, const LLGLSLShader& shader)
+{
+    const auto bound = [&](S32 role, LLViewerTexture* texture)
+    {
+        if (role < 0 || U32(role) >= shader.mTexture.size()) return false;
+        const S32 channel = shader.getTextureChannel(role);
+        if (channel < 0) return role == LLShaderMgr::EMISSIVE_MAP;
+        if (U32(channel) >= LL_NUM_TEXTURE_LAYERS || !texture || !texture->getTexName()) return false;
+        auto* slot = gGL.getTexUnit(channel);
+        return slot->getCurrType() == LLTexUnit::TT_TEXTURE && slot->getCurrTexture() == texture->getTexName();
+    };
+    auto* white = LLViewerFetchedTexture::sWhiteImagep.get();
+    auto* normal = material.mNormalTexture.get();
+    return bound(LLShaderMgr::DIFFUSE_MAP, material.mBaseColorTexture ? material.mBaseColorTexture.get() : white) &&
+        bound(LLShaderMgr::BUMP_MAP, normal && normal->getDiscardLevel() <= 4 ?
+              normal : LLViewerFetchedTexture::sFlatNormalImagep.get()) &&
+        bound(LLShaderMgr::SPECULAR_MAP, material.mMetallicRoughnessTexture ?
+              material.mMetallicRoughnessTexture.get() : white) &&
+        bound(LLShaderMgr::EMISSIVE_MAP, material.mEmissiveTexture ? material.mEmissiveTexture.get() : white);
+}
+
+static bool samePbrInputs(const LLDrawInfo& a, const LLDrawInfo& b)
+{
+    // One fetched object fixes the factors, UV transforms and sidedness.
+    // Media and animated UVs always keep their individual binding calls.
+    return a.mGLTFMaterial == b.mGLTFMaterial && !b.mTexture && !b.mTextureMatrix;
+}
+
+static U32 drawGLTFBatch(LLDrawInfo& params, llsurface::Bindings* surfaces,
+                         LLCullResult::drawinfo_iterator first = nullptr,
+                         LLCullResult::drawinfo_iterator end = nullptr)
 {
     auto& mat = params.mGLTFMaterial;
     if (mat.notNull())
@@ -924,8 +967,15 @@ static void drawGLTFBatch(LLDrawInfo& params, llsurface::Bindings* surfaces)
     LLGLDisable cull_face(mat.notNull() && mat->mDoubleSided ? GL_CULL_FACE : 0);
     setup_texture_matrix(params);
     LLRenderPass::applyModelMatrix(params);
+    if (surfaces && first && first + 1 != end && first[1] && mat && !params.mTexture && !params.mTextureMatrix &&
+        params.mVertexBuffer && params.mVertexBuffer->volume() && samePbrInputs(params, **(first + 1)) &&
+        pbrImagesReady(*mat, *LLGLSLShader::sCurBoundShaderPtr))
+    {
+        return llgeometry::drawAdjacent<64, true>(first, end, samePbrInputs);
+    }
     llgeometry::drawIndexed(params, llgeometry::inGBuffer());
     teardown_texture_matrix(params);
+    return 1;
 }
 
 void LLRenderPass::pushGLTFBatches(U32 type)
@@ -939,9 +989,8 @@ void LLRenderPass::pushGLTFBatches(U32 type)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("pushGLTFBatch");
         LLDrawInfo& params = **i;
+        i += drawGLTFBatch(params, bindings, i, end) - 1;
         LLCullResult::increment_iterator(i, end);
-
-        drawGLTFBatch(params, bindings);
     }
 }
 
@@ -1014,19 +1063,19 @@ void LLRenderPass::pushRiggedGLTFBatches(U32 type)
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("pushRiggedGLTFBatch");
         LLDrawInfo& params = **i;
-        LLCullResult::increment_iterator(i, end);
 
         if (own_surfaces)
         {
             if (surfaces.skin(*LLGLSLShader::sCurBoundShaderPtr, params.mAvatar, params.mSkinInfo))
             {
-                drawGLTFBatch(params, &surfaces);
+                i += drawGLTFBatch(params, &surfaces, i, end) - 1;
             }
         }
         else
         {
             pushRiggedGLTFBatch(params, lastAvatar, lastMeshId, skipLastSkin);
         }
+        LLCullResult::increment_iterator(i, end);
     }
 }
 

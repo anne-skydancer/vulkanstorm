@@ -45,44 +45,58 @@ void LLDrawPoolMaterials::prerender()
     mShaderLevel = LLViewerShaderMgr::instance()->getShaderLevel(LLViewerShaderMgr::SHADER_OBJECT);
 }
 
+namespace
+{
+struct MaterialPass
+{
+    U32 type;
+    U32 shader;
+};
+
+// Blends belong to the forward pass. Keep the map and its shader together
+// so an empty-pass check always uses the same list that would be drawn.
+constexpr MaterialPass materialPasses[] =
+{
+    {LLRenderPass::PASS_MATERIAL,                 0},
+    {LLRenderPass::PASS_MATERIAL_ALPHA_MASK,      2},
+    {LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE,  3},
+    {LLRenderPass::PASS_SPECMAP,                  4},
+    {LLRenderPass::PASS_SPECMAP_MASK,             6},
+    {LLRenderPass::PASS_SPECMAP_EMISSIVE,         7},
+    {LLRenderPass::PASS_NORMMAP,                  8},
+    {LLRenderPass::PASS_NORMMAP_MASK,            10},
+    {LLRenderPass::PASS_NORMMAP_EMISSIVE,        11},
+    {LLRenderPass::PASS_NORMSPEC,                12},
+    {LLRenderPass::PASS_NORMSPEC_MASK,           14},
+    {LLRenderPass::PASS_NORMSPEC_EMISSIVE,       15}
+};
+constexpr S32 materialCount = sizeof(materialPasses) / sizeof(materialPasses[0]);
+
+U32 materialMap(S32 pass)
+{
+    llassert(pass >= 0 && pass < 2 * materialCount);
+    return materialPasses[pass % materialCount].type + (pass >= materialCount ? 1u : 0u);
+}
+}
+
 S32 LLDrawPoolMaterials::getNumDeferredPasses()
 {
-    // 12 render passes times 2 (one for each rigged and non rigged)
-    return 12*2;
+    return 2 * materialCount;
 }
 
 void LLDrawPoolMaterials::beginDeferredPass(S32 pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_MATERIAL;
 
-    bool rigged = false;
-    if (pass >= 12)
+    const U32 type = materialMap(pass);
+    if (gPipeline.beginRenderMap(type) == gPipeline.endRenderMap(type))
     {
-        rigged = true;
-        pass -= 12;
+        mShader = nullptr;
+        return;
     }
-    U32 shader_idx[] =
-    {
-        0, //LLRenderPass::PASS_MATERIAL,
-        //1, //LLRenderPass::PASS_MATERIAL_ALPHA,
-        2, //LLRenderPass::PASS_MATERIAL_ALPHA_MASK,
-        3, //LLRenderPass::PASS_MATERIAL_ALPHA_GLOW,
-        4, //LLRenderPass::PASS_SPECMAP,
-        //5, //LLRenderPass::PASS_SPECMAP_BLEND,
-        6, //LLRenderPass::PASS_SPECMAP_MASK,
-        7, //LLRenderPass::PASS_SPECMAP_GLOW,
-        8, //LLRenderPass::PASS_NORMMAP,
-        //9, //LLRenderPass::PASS_NORMMAP_BLEND,
-        10, //LLRenderPass::PASS_NORMMAP_MASK,
-        11, //LLRenderPass::PASS_NORMMAP_GLOW,
-        12, //LLRenderPass::PASS_NORMSPEC,
-        //13, //LLRenderPass::PASS_NORMSPEC_BLEND,
-        14, //LLRenderPass::PASS_NORMSPEC_MASK,
-        15, //LLRenderPass::PASS_NORMSPEC_GLOW,
-    };
 
-    U32 idx = shader_idx[pass];
-
+    const bool rigged = pass >= materialCount;
+    const U32 idx = materialPasses[pass % materialCount].shader;
     mShader = &(gDeferredMaterialProgram[idx]);
 
     if (rigged)
@@ -98,7 +112,10 @@ void LLDrawPoolMaterials::endDeferredPass(S32 pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_MATERIAL;
 
-    mShader->unbind();
+    if (mShader)
+    {
+        mShader->unbind();
+    }
 
     LLRenderPass::endRenderPass(pass);
 }
@@ -106,41 +123,13 @@ void LLDrawPoolMaterials::endDeferredPass(S32 pass)
 void LLDrawPoolMaterials::renderDeferred(S32 pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_MATERIAL;
-    static const U32 type_list[] =
+    if (!mShader)
     {
-        LLRenderPass::PASS_MATERIAL,
-        //LLRenderPass::PASS_MATERIAL_ALPHA,
-        LLRenderPass::PASS_MATERIAL_ALPHA_MASK,
-        LLRenderPass::PASS_MATERIAL_ALPHA_EMISSIVE,
-        LLRenderPass::PASS_SPECMAP,
-        //LLRenderPass::PASS_SPECMAP_BLEND,
-        LLRenderPass::PASS_SPECMAP_MASK,
-        LLRenderPass::PASS_SPECMAP_EMISSIVE,
-        LLRenderPass::PASS_NORMMAP,
-        //LLRenderPass::PASS_NORMMAP_BLEND,
-        LLRenderPass::PASS_NORMMAP_MASK,
-        LLRenderPass::PASS_NORMMAP_EMISSIVE,
-        LLRenderPass::PASS_NORMSPEC,
-        //LLRenderPass::PASS_NORMSPEC_BLEND,
-        LLRenderPass::PASS_NORMSPEC_MASK,
-        LLRenderPass::PASS_NORMSPEC_EMISSIVE,
-    };
-
-    bool rigged = false;
-    if (pass >= 12)
-    {
-        rigged = true;
-        pass -= 12;
+        return;
     }
 
-    llassert(pass < sizeof(type_list)/sizeof(U32));
-
-    U32 type = type_list[pass];
-    if (rigged)
-    {
-        type += 1;
-    }
-
+    const bool rigged = pass >= materialCount;
+    const U32 type = materialMap(pass);
     LLCullResult::drawinfo_iterator begin = gPipeline.beginRenderMap(type);
     LLCullResult::drawinfo_iterator end = gPipeline.endRenderMap(type);
 
