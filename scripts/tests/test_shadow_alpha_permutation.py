@@ -24,6 +24,9 @@ PIPELINE = ROOT / 'indra/newview/pipeline.cpp'
 AVATAR_POOL = ROOT / 'indra/newview/lldrawpoolavatar.cpp'
 FILES = ['shadowAlphaMaskF', 'pbrShadowAlphaBlendF', 'avatarAlphaShadowF', 'avatarAlphaMaskShadowF']
 BLEND_FILES = ['shadowAlphaMaskF', 'pbrShadowAlphaBlendF', 'avatarAlphaShadowF']
+CLASSIC = 'shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);'
+FULLBRIGHT = 'shadowCasterProgram(gDeferredShadowFullbrightAlphaMaskProgram, rigged).bind(rigged);'
+STATIC_CLASSIC = 'blendProgram(false).bind(false);'
 DEFINE = 'STOCHASTIC_SHADOW_ALPHA'
 OURS = re.compile(r'#\s*if\s+(!?)\s*defined\(' + DEFINE + r'\)$')
 DITHER = ('float ign = fract(52.9829189 * fract(0.06711056 * (gl_FragCoord.x - shadow_tile_origin.x) + '
@@ -141,6 +144,22 @@ class ShadowAlphaPermutation(unittest.TestCase):
         common = src[start:src.index('\n}\n', start)]
         self.assertNotIn(DEFINE, common)
 
+    def test_nonrigged_blend_selection_keeps_the_original_caster_without_a_local_writer(self):
+        pipe = PIPELINE.read_text(encoding='utf-8')
+        start = pipe.index('auto blendProgram =', pipe.index('void LLPipeline::renderAlphaObjects'))
+        selector = ' '.join(pipe[start:pipe.index('return *program;', start)].split())
+        self.assertIn('program = blends[pbr ? 1 : 0];', selector)
+        self.assertIn('index = sLocalShadowPass == LOCAL_SHADOW_STATIC ? cache.writer() : 0;', selector)
+        self.assertIn('base = pbr ? gDeferredShadowGLTFAlphaBlendProgram : gDeferredShadowAlphaMaskProgram;', selector)
+        self.assertIn('program = index ? &lampBlendCaster(pbr, index, cache.x(), cache.y()) '
+                      ': &shadowCasterProgram(base, false);', selector)
+        # A local transmission writer uses its own solid cutoff. It must
+        # discard the sheet's depth after recording the colour.
+        for name in ('tintMaskF', 'tintPBRF'):
+            main = self.read(name).split('void main()', 1)[1]
+            self.assertRegex(main, r'if \(surface\.a < 0\.05\) discard;\s*'
+                                   r'if \(surface\.a < 0\.95\)\s*\{\s*recordTint\w*\([^;]+;\s*discard;\s*\}')
+
     def test_solid_threshold_is_098_for_blend_and_zero_for_mask(self):
         # Stochastic: the dither runs below shadow_solid_alpha. The glTF blend shader hard-codes 0.98; the shared
         # mask/blend shader reads the uniform, which the pipeline sets to 0.98 after each blend bind and to 0 after
@@ -156,7 +175,11 @@ class ShadowAlphaPermutation(unittest.TestCase):
         self.assertRegex(pipe, r'SHADOW_MASK_SOLID_ALPHA = 0\.f;')
         call = r'sCurBoundShaderPtr->uniform1f\(LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA, (\w+)\);'
         # every bind of the two shared programs is followed by the uniform, with the right value
-        for m in re.finditer(r'shadowCasterProgram\((gDeferredShadow(?:Fullbright)?AlphaMaskProgram), rigged\)\.bind\(rigged\);', pipe):
+        expected = [CLASSIC, CLASSIC, FULLBRIGHT, STATIC_CLASSIC]
+        pattern = '|'.join(map(re.escape, (CLASSIC, FULLBRIGHT, STATIC_CLASSIC)))
+        binds = list(re.finditer(pattern, pipe))
+        self.assertCountEqual([m.group(0) for m in binds], expected)
+        for m in binds:
             tail = pipe[m.end():m.end() + 900]
             nxt = re.search(r'\.bind\(', tail)
             tail = tail[:nxt.start()] if nxt else tail
@@ -168,7 +191,6 @@ class ShadowAlphaPermutation(unittest.TestCase):
             want = 'SHADOW_BLEND_SOLID_ALPHA' if draw.group(0) == 'pushBatch' else 'SHADOW_MASK_SOLID_ALPHA'
             self.assertEqual(got.group(1), want, m.group(0))
         self.assertEqual(len(re.findall(call, pipe)), 4)
-        self.assertEqual(len(re.findall(r'shadowCasterProgram\(gDeferredShadow(?:Fullbright)?AlphaMaskProgram, rigged\)\.bind\(rigged\);', pipe)), 4)
 
     def test_classic_blend_minimum_alpha_is_005_only_under_stochastic(self):
         # renderAlphaObjects: the classic blend faces' minimum_alpha is 0.05 under Stochastic and the stock
@@ -182,11 +204,15 @@ class ShadowAlphaPermutation(unittest.TestCase):
         self.assertRegex(body, r'blend_minimum_alpha = RenderShadowMethod == LLShadowMethod::STOCHASTIC '
                                r'\? SHADOW_BLEND_MIN_ALPHA_STOCHASTIC : ALPHA_BLEND_CUTOFF;')
         # each classic (gDeferredShadowAlphaMaskProgram) bind sets it; the glTF blend binds keep the stock value
-        binds = list(re.finditer(r'shadowCasterProgram\(gDeferredShadowAlphaMaskProgram, rigged\)\.bind\(rigged\);', body))
-        self.assertEqual(len(binds), 2)
-        for m in binds:
-            tail = body[m.end():m.end() + 700]
-            self.assertIn('setMinimumAlpha(blend_minimum_alpha)', tail[:tail.index('pushBatch')])
+        gltf = 'shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged).bind(rigged);'
+        for bind, draw, cutoff in ((CLASSIC, 'pushBatch', 'blend_minimum_alpha'),
+                                   (STATIC_CLASSIC, 'pushBatch', 'blend_minimum_alpha'),
+                                   (gltf, 'pushRiggedGLTFBatch', 'ALPHA_BLEND_CUTOFF'),
+                                   ('blendProgram(true).bind(false);', 'pushGLTFBatch', 'ALPHA_BLEND_CUTOFF')):
+            self.assertEqual(body.count(bind), 1, bind)
+            tail = body.split(bind, 1)[1].split('.bind(', 1)[0]
+            self.assertIn(draw, tail, bind)
+            self.assertIn('setMinimumAlpha(' + cutoff + ')', tail.split(draw, 1)[0], bind)
         self.assertEqual(body.count('setMinimumAlpha(ALPHA_BLEND_CUTOFF)'), 2)   # the two glTF blend binds
         self.assertEqual(body.count('setMinimumAlpha(blend_minimum_alpha)'), 2)
         # the shader order: texture alpha vs minimum_alpha, then vertex alpha, then the 0.05 cut
