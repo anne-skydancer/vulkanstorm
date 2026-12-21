@@ -70,6 +70,27 @@ An invalid pose, changed identity, occlusion or newly exposed region takes
 the current measurement. Missing program support, a failed allocation or
 an unsupported family retains the original resolve for the display.
 
+## Stochastic sun and moon shadows
+
+The directional fit uses the configured split exponent. For a 0.25 m near
+plane, a 256 m far limit, exponent 3 and a 2576-wide map, the first split
+moves from 30.60 m to 5.31 m. The projected texel width falls from 31.07 mm
+to 5.24 mm. The transition to the second cascade also moves closer.
+There are still four maps of the same size.
+
+The shared directional GLSL receiver interpolates depth comparisons
+linearly and retains the full receiver-plane gradient. Eight rays have
+a minimum spread for small light discs and a one-texel contact filter,
+both bounded by the caster footprint. Clouds still modulate sunlight.
+The Legacy fit and the local lamp filters are separate.
+
+The cascade fit test checks the split and map pitch. On Windows,
+`python scripts/tests/directional_near_gl.py` compares five positions of a
+full silhouette with supersampled coverage and checks four bare slopes
+for false shadows. `python scripts/perf/bench_shadow_stochastic.py` checks
+the projector atlas directly because the sun pass leaves its former
+projector channels fully lit.
+
 ## Local shadows
 
 The fixed pass excludes the wearer, attachments and animated linksets

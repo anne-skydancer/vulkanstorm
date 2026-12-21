@@ -43,11 +43,12 @@ namespace LLShadowCascadeFit
         std::array<float, 5> d{};
         const float range = far_dist - near_dist;
         const float e = exponent > 0.1f ? exponent : 0.1f;
-        const float e_eff = e > 1.f ? 1.f + 0.35f * (e - 1.f) : e;
+        // Damping the configured exponent makes one near texel cover
+        // about 31 mm at 256 m instead of 5 mm. Keep the requested split.
         d[0] = near_dist;
         for (int i = 1; i <= 4; ++i)
         {
-            d[i] = near_dist + range * std::pow((float)i / 4.f, e_eff);
+            d[i] = near_dist + range * std::pow((float)i / 4.f, e);
         }
         d[1] *= 1.25f;
         if (d[1] > d[2])
