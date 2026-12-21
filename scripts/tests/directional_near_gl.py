@@ -103,7 +103,7 @@ def check():
     read = fn('glGetTextureImage', None, U, I, U, U, I, P)
     clear = fn('glClearTexImage', None, U, I, U, U, P)
     write = fn('glTextureSubImage2D', None, U, I, I, I, I, I, U, U, P)
-    def evaluate(radius, shift, slope=0):
+    def evaluate(radius, shift, slope=0, strip=False):
         pitch = 2*radius/(SIDE-1)
         scale = 1/(SIDE*pitch)
         dz = 1/(3*radius)
@@ -111,7 +111,10 @@ def check():
         fn('glUniformMatrix4fv', None, I, I, C.c_ubyte, P)(location(prog, 'shadow_matrix[0]'), 1, 0, m)
         one(location(prog, 'slope'), slope)
         a = (np.arange(-256, 256, dtype=np.float32)+.5)*pitch
-        if slope:
+        if strip:
+            narrow = (a >= 0) & (a < 2*pitch)
+            z = np.broadcast_to(.5 - .12*dz*narrow[None, :], (512, 512))
+        elif slope:
             z = np.broadcast_to(.5 - a[:, None]*slope*dz, (512,512))
         else:
             z = .5 - dz*mask(a[None,:], a[:,None], shift)*1.5
@@ -145,6 +148,24 @@ def check():
         dark = evaluate(6.75, 0., slope)
         print('bare ground slope', slope, 'maximum shadow', np.max(dark))
         assert np.max(dark) < 1e-4
+    # Vary the projected light radius across the handover. Through 1.25
+    # texels the effective disc size is identical, so this isolates rotation.
+    pitch = 13.5 / (SIDE-1)
+    variation = {}
+    for radius in (0., .3, .75, .9, 1., 1.15, 1.25, 2.):
+        one(location(prog, 'shadow_light_size'), 2*radius*pitch/4.)
+        frames = evaluate(6.75, .013)
+        mean = frames.mean(axis=0)
+        edge = (mean > .02) & (mean < .98)
+        assert np.isfinite(frames).all() and np.count_nonzero(edge) > 5000
+        variation[radius] = float(np.sqrt(np.mean(np.diff(frames[:, edge], axis=0)**2)))
+        # A two-texel-wide occluder 12 cm above the receiver guards
+        # against a wider kernel letting light through contact shadows.
+        center = evaluate(6.75, 0., strip=True)[:, :, W//2+1]
+        assert np.mean(center) > .90 and np.min(center) > .85, radius
+    print('Edge RMS change by projected disc radius', variation)
+    assert 0. < variation[1.25] and max(variation[r] for r in (0., .3, .75)) < .5*variation[1.25]
+    assert variation[.75] < variation[1.] < variation[1.25]
     print('PASS full silhouette, separate legs and heels, near ground and grazing sun')
 
 

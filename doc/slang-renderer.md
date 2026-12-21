@@ -81,13 +81,19 @@ There are still four maps of the same size.
 The shared directional GLSL receiver interpolates depth comparisons
 linearly and retains the full receiver-plane gradient. Eight rays have
 a minimum spread for small light discs and a one-texel contact filter,
-both bounded by the caster footprint. Clouds still modulate sunlight.
+both bounded by the caster footprint. When the physical disc projects
+to a radius of at most 0.75 texels over the march, the eight samples
+form four opposite pairs fixed to the cascade axes. Between 0.75 and
+1.25 texels, the probability of choosing the rotating Vogel spiral
+rises smoothly to one. Each pixel still evaluates just one pattern.
+Clouds still modulate sunlight.
 The Legacy fit and the local lamp filters are separate.
 
 The cascade fit test checks the split and map pitch. On Windows,
 `python scripts/tests/directional_near_gl.py` compares five positions of a
-full silhouette with supersampled coverage and checks four bare slopes
-for false shadows. `python scripts/perf/bench_shadow_stochastic.py` checks
+full silhouette with supersampled coverage. It also checks four bare
+slopes, variation across the pattern transition and a two-texel strip
+that must remain shadowed. `python scripts/perf/bench_shadow_stochastic.py` checks
 the projector atlas directly because the sun pass leaves its former
 projector channels fully lit.
 

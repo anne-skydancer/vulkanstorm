@@ -15,9 +15,10 @@
  * shadow_light_size), each marched in a few steps through the
  * cascade's depth map, which is read as plain depth (the method switches the maps' compare mode off).
  * A ray is blocked when it crosses a stored surface between two nodes of its march, or is still behind
- * one at the end of it, the surface nearer the light than the receiver's plane at the texel read. The pixel's value is the fraction of free rays. The deferred sun pass
- * changes the rays every frame (shadow_st_frame) and the temporal resolve averages the frames; every
- * other program keeps shadow_st_frame at 0, which fixes each pixel's rays.
+ * one at the end of it, the surface nearer the light than the receiver's plane at the texel read.
+ * The pixel's value is the fraction of free rays. Small sun and moon discs use a fixed pattern
+ * in the cascade. Wider discs rotate the rays. The deferred pass advances shadow_st_frame for
+ * the march jitter and rotation. Other programs use frame zero.
  * A projector is not marched and not looked up in the sun pass: spotLightF.glsl calls sampleProjectorShadow (the projector
  * shadow pool, PROJECTOR_SHADOW_POOL): a filtered lookup in the light's own tile of the pool's atlas (a blocker search, then a
  * percentage-closer filter on bilinear gathers, at a fixed disc in the tile's uv, so the value depends on the tile alone).
@@ -225,7 +226,32 @@ float stCascade(sampler2D map, int j, vec3 spos, vec3 ng, float sin_theta, vec3 
     // The filter must never request geometry outside the admitted ray footprint.
     float floor_t = min(t_max, ST_SUN_KERNEL_MIN * texel_m / half_l);
     vec4 ds[ST_RAYS];
-    stSunRays(m, L, half_l, 6.28318531 * nz.x, ds);
+    // When the minimum map footprint dominates the physical disc, random
+    // rotation moves the edge of a stationary caster. Anchor four pairs of
+    // opposite samples to the cascade axes. The two radii preserve E[r^2] = 1/2.
+    float disc_texels = 0.5 * shadow_light_size * reach / texel_m;
+    float stochastic = smoothstep(0.75, 1.25, disc_texels);
+    if (nz.x >= stochastic)
+    {
+        const float c = 0.92387953; // cos(pi/8)
+        const float s = 0.38268343;
+        const vec2 a = 0.25 * sqrt(3.0) * vec2(c, s);
+        const vec2 b = 0.25 * sqrt(13.0) * vec2(s, c);
+        const vec2 taps[4] = vec2[4](a, b, vec2(-a.y, a.x), vec2(-b.y, b.x));
+        vec4 axis = m * vec4(L, 0.0);
+        vec2 radius = half_l * shadowUVScale(m);
+        for (int i = 0; i < 4; ++i)
+        {
+            vec4 offset = vec4(radius * taps[i], 0.0, 0.0);
+            ds[i] = axis + offset;
+            ds[i + 4] = axis - offset;
+        }
+    }
+    else
+    {
+        // Keep the angular distribution uniform through the transition.
+        stSunRays(m, L, half_l, 6.28318531 * (nz.x / stochastic), ds);
+    }
     int steps = clamp(int(ceil(t_max * half_l / texel_m)), 2, ST_STEPS_MAX);
     return stMarch(map, shadow_res, s0, grad, z_bias, rp_max, ds, t_max, floor_t, steps, nz.y);
 }
