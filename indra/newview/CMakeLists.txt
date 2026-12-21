@@ -1628,6 +1628,7 @@ set(viewer_HEADER_FILES
     llselectmgr.h
     llsetkeybinddialog.h
     llocclusionqueue.h
+    llshadowcasterdetail.h
     llshadowcascadefit.h
     llshadowmethod.h
     llsettingspicker.h

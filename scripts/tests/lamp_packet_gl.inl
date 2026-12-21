@@ -96,6 +96,19 @@ static constexpr std::uint16_t fans[]={
 #include "fans.inl"
 };
 
+static void aimCubeFace(float* matrix,int face)
+{
+    matrix[0]=matrix[5]=matrix[10]=matrix[15]=1;
+    if (face==5) matrix[0]=matrix[10]=-1;
+    else if (face)
+    {
+        const int axis=(face-1)/2;
+        matrix[5*axis]=matrix[10]=0;
+        matrix[4*axis+2]=face%2 ? 1.f : -1.f;
+        matrix[8+axis]=-matrix[4*axis+2];
+    }
+}
+
 static void configureLamp(lllamp::Light lamp,unsigned i,bool spot,bool screen,bool posed)
 {
     auto& d=lamp.data;
@@ -136,19 +149,11 @@ static void configureLamp(lllamp::Light lamp,unsigned i,bool spot,bool screen,bo
     }
     else
     {
-        d.matrix[0]=d.matrix[5]=d.matrix[10]=d.matrix[15]=1;
         // Aim the receiver at the highest active face. All six logical
         // faces must read the compact route, even with holes in the mask.
         int face=0;
         for (int j=1;j<6;++j) if (mask & (1u<<j)) face=j;
-        if (face==5) d.matrix[0]=d.matrix[10]=-1;
-        else if (face)
-        {
-            const int axis=(face-1)/2;
-            d.matrix[5*axis]=d.matrix[10]=0;
-            d.matrix[4*axis+2]=face%2 ? 1.f : -1.f;
-            d.matrix[8+axis]=-d.matrix[4*axis+2];
-        }
+        aimCubeFace(d.matrix,face);
         d.grid={-1,.05f,10,16};
         for (int j=0;j<6;++j) if (!wide || (mask & (1u<<j)))
         {
@@ -162,6 +167,8 @@ static void configureLamp(lllamp::Light lamp,unsigned i,bool spot,bool screen,bo
         lamp.casters.views[j]={{x,0,0},{1,0,0},{0,1,0},{0,0,-1},.05f,10,1,1};
     }
 }
+
+#include "lamp_controls_gl.inl"
 
 static void testPackets(Pass& subject)
 {
@@ -347,6 +354,7 @@ static void testPackets(Pass& subject)
                 std::cout<<"stale cleared, self shadow delta="<<shadow<<"\n";
             }
         }
+        if (screen && !spot) testLampControls(subject,batched,fbo,tex[0],w,h);
         glDeleteProgram(scalar);
         glDeleteProgram(batched);
     }

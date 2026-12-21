@@ -21,7 +21,7 @@ def lamp_programs(root):
     shader = NEWVIEW / 'app_settings/shaders'
     for folder, names in (
         ('class1/environment', ['srgbF']),
-        ('class1/deferred', ['deferredUtil', 'proxyLampF', 'packetLampF', 'lampContactF']),
+        ('class1/deferred', ['deferredUtil', 'proxyLampF', 'packetLampF', 'lampContactF', 'tintPBRF']),
         ('class3/deferred', ['proxyPointV', 'proxyPointF', 'pointLightV', 'multiPointLightV', 'spotLightF',
                              'packetLightV', 'packetPointF', 'packetSpotF']),
     ):

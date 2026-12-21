@@ -3119,6 +3119,7 @@ void LLPipeline::prepareScene(F32 max_dtime)
     // Submitted geometry ranges are separately retained by device fences.
     mGroupSaveQ1.clear();
     gMeshRepo.notifyLoadedMeshes();
+    mProjectorShadows.prepareCasterDetail();
     LLTimer geometry;
     createObjects(max_dtime);
     processPartitionQ();
