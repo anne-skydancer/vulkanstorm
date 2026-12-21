@@ -33,6 +33,7 @@
 #include "llagent.h"
 #include "llgl.h" // fot gathering stats from GL
 #include "llimagegl.h"
+#include "lltexturetransfer.h"
 #include "llimagebmp.h"
 #include "llimagej2c.h"
 #include "llimagetga.h"
@@ -78,6 +79,168 @@ LLViewerTextureList gTextureList;
 
 extern LLGLSLShader gCopyProgram;
 
+struct LLViewerTextureList::Streaming
+{
+    struct Upload
+    {
+        LLPointer<LLViewerFetchedTexture> image;
+        LLPointer<LLImageGL> target;
+        LLPointer<LLImageRaw> raw;
+        S32 discard;
+        S32 category;
+        LLImageGL::Upload storage;
+#if LL_IMAGEGL_THREAD_CHECK
+        std::vector<U8> original;
+#endif
+
+        explicit Upload(LLViewerFetchedTexture* source)
+            : image(source), target(source->getGLTexture()), raw(source->getRawImage()),
+              discard(source->getRawImageLevel()), category(source->getBoostLevel()), storage(*target)
+        {
+#if LL_IMAGEGL_THREAD_CHECK
+            original.assign(raw->getData(), raw->getData() + raw->getDataSize());
+#endif
+        }
+
+        bool run()
+        {
+            const bool ok = storage.run(raw, discard, category);
+#if LL_IMAGEGL_THREAD_CHECK
+            llassert(original.size() == size_t(raw->getDataSize()));
+            llassert(!memcmp(original.data(), raw->getData(), original.size()));
+#endif
+            return ok;
+        }
+    };
+
+    struct Read
+    {
+        LLPointer<LLViewerFetchedTexture> image; // held and accessed on the display only
+        LLPointer<LLImageGL> target;
+        LLUUID id;
+        U64 revision;
+        LLPointer<LLImageRaw> raw;
+        S32 discard = -1;
+        F32 seconds = 0.f;
+        explicit Read(LLViewerFetchedTexture* source)
+            : image(source), target(source->getGLTexture()), id(source->getID()),
+              revision(target ? target->getContentRevision() : 0) {}
+
+        bool current() const
+        {
+            return target && image->getID() == id && image->getGLTexture() == target.get() &&
+                   target->getContentRevision() == revision;
+        }
+    };
+
+    struct CacheBatch
+    {
+        LLTextureCache* cache;
+        std::vector<Read> reads;
+        size_t next = 0;
+        size_t finished = 0;
+
+        CacheBatch(LLTextureCache* owner, std::vector<Read>&& batch)
+            : cache(owner), reads(std::move(batch)) {}
+
+        bool run()
+        {
+            // A valid 1 KiB entry can expand by up to 2^(2*(12-5))
+            // bytes per byte. Reserve for the largest read still to come.
+            constexpr U64 maximum = 16ull << 20;
+            U64 remaining = cacheBytes;
+            for (auto& entry : reads)
+            {
+                if (remaining < maximum) break;
+                LLTimer timer;
+                entry.raw = cache->readFromFastCache(entry.id, entry.discard);
+                entry.seconds = timer.getElapsedTimeF32();
+                if (entry.raw) remaining -= entry.raw->getDataSize();
+                ++finished;
+            }
+            return true;
+        }
+    };
+
+    // At most one reader uses the serialized fast file. The worker queue
+    // can stage a full 4096 x 4096 RGBA mip chain but can't run arbitrarily far
+    // ahead. The byte limits are transient bounds, not residency charges.
+    static constexpr U64 cacheBytes = 32ull << 20;
+    render::texture::Transfers<CacheBatch> cache{1, {cacheBytes, 0}};
+    render::texture::Transfers<Upload> uploads{128, {96ull << 20, 96ull << 20}};
+    bool deferred = false;
+};
+
+bool LLViewerTextureList::submitUpload(LLViewerFetchedTexture* image)
+{
+    if (!mInitialized || !image->getGLTexture()) return false;
+    auto queue = image->mImageQueue.lock();
+    LLImageRaw* raw = image->getRawImage();
+    const U64 width = raw->getWidth();
+    const U64 height = raw->getHeight();
+    const U64 pick_bytes = ((width / 2 + 1) * (height / 2 + 1) + 7) / 8;
+    const U64 decoded = U64(raw->getDataSize()) * (LL_IMAGEGL_THREAD_CHECK ? 2 : 1);
+    // Reserve RGBA even for narrow byte formats. Keep uncommon wider
+    // explicit formats on the ordinary display path.
+    if (image->getGLTexture()->getFormatType() != GL_UNSIGNED_BYTE) return false;
+    U64 gpu = 0;
+    for (U64 w = width, h = height; w && h; w >>= 1, h >>= 1)
+    {
+        gpu += w * h * 4;
+        if (!image->getGLTexture()->getUseMipMaps()) break;
+    }
+    const auto admission = mStreaming->uploads.submit(queue.get(), {decoded + pick_bytes, gpu}, image);
+    if (admission == render::texture::Admission::busy) mStreaming->deferred = true;
+    return admission == render::texture::Admission::submitted;
+}
+
+bool LLViewerTextureList::uploadBacklog() const
+{
+    // Hold the next decoded result at its producer while older work is
+    // waiting. The direct path also gets a bounded number of pending images.
+    return mStreaming->uploads.full() || mStreaming->deferred || mCreateTextureList.size() >= 64;
+}
+
+bool LLViewerTextureList::publishUpload()
+{
+    return mStreaming->uploads.consume([this](Streaming::Upload& upload, bool ready)
+    {
+        using Result = LLImageGL::Upload::Result;
+        auto& image = *upload.image;
+        if (!image.mNeedsCreateTexture) return true;
+        if (image.getRawImage() != upload.raw.get() || image.getRawImageLevel() != upload.discard)
+        {
+            image.mNeedsCreateTexture = false;
+            return true;
+        }
+        const S8 previous = image.getComponents();
+        const bool current = !image.isMissingAsset() && image.getGLTexture() == upload.target.get();
+        const auto result = current ? upload.storage.publish(*upload.target, ready) : Result::stale;
+        if (result == Result::pending) return false;
+        if (result == Result::failed)
+        {
+            // Keep the usable mip and the raw source until a direct retry.
+            if (!image.mCreatePending)
+            {
+                image.mCreatePending = true;
+                mCreateTextureList.push(&image);
+            }
+        }
+        else if (result == Result::stale)
+        {
+            image.mIsRawImageValid = false;
+            image.destroyRawImage();
+            image.mNeedsCreateTexture = false;
+        }
+        else
+        {
+            image.notifyTextureChange(previous != image.getComponents());
+            image.postCreateTexture();
+        }
+        return true;
+    });
+}
+
 ETexListType get_element_type(S32 priority)
 {
     return (priority == LLViewerFetchedTexture::BOOST_ICON || priority == LLViewerFetchedTexture::BOOST_THUMBNAIL) ? TEX_LIST_SCALE : TEX_LIST_STANDARD;
@@ -100,6 +263,7 @@ LLTextureKey::LLTextureKey(LLUUID id, ETexListType tex_type)
 
 LLViewerTextureList::LLViewerTextureList()
     : mForceResetTextureStats(false),
+    mStreaming(std::make_unique<Streaming>()),
     mInitialized(false)
 {
 }
@@ -298,6 +462,18 @@ void LLViewerTextureList::shutdown()
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     LL_WARNS() << "Shutdown called" << LL_ENDL;
+    // The General pool has closed and the upload context is still alive.
+    // Drain accepted work before releasing any owner-side image references.
+    mStreaming->cache.shutdown([](Streaming::CacheBatch& batch)
+    {
+        for (auto& entry : batch.reads)
+            if (entry.image) entry.image->setInFastCacheList(false);
+    });
+    mStreaming->uploads.shutdown([](Streaming::Upload& upload)
+    {
+        upload.image->mNeedsCreateTexture = false;
+    });
+    mStreaming->deferred = false;
     // clear out preloads
     mImagePreloads.clear();
 
@@ -358,15 +534,22 @@ void LLViewerTextureList::shutdown()
     //
     // Clean up "loaded" callbacks.
     //
+    mNextCallback = nullptr;
     mCallbackList.clear();
 
     // Flush all of the references
     while (!mCreateTextureList.empty())
     {
+        mCreateTextureList.front()->mNeedsCreateTexture = false;
         mCreateTextureList.front()->mCreatePending = false;
         mCreateTextureList.pop();
     }
     mFastCacheList.clear();
+    while (!mDownScaleQueue.empty())
+    {
+        mDownScaleQueue.front()->mDownScalePending = false;
+        mDownScaleQueue.pop();
+    }
 
     mUUIDMap.clear();
 
@@ -395,6 +578,18 @@ void LLViewerTextureList::dump()
 
 void LLViewerTextureList::destroyGL()
 {
+    // stopGL may also be called without a full viewer shutdown. No fence
+    // or name from the old share may reach a restored display. Keep the
+    // raw image for the regular display route after reactivation.
+    mStreaming->uploads.shutdown([this](Streaming::Upload& upload)
+    {
+        auto& image = *upload.image;
+        if (image.mNeedsCreateTexture && !image.mCreatePending && image.getRawImage() == upload.raw.get())
+        {
+            image.mCreatePending = true;
+            mCreateTextureList.push(&image);
+        }
+    });
     LLImageGL::destroyGL();
 }
 
@@ -824,7 +1019,7 @@ void LLViewerTextureList::deleteImage(LLViewerFetchedTexture *image)
     {
         if (image->hasCallbacks())
         {
-            mCallbackList.erase(image);
+            eraseCallback(image);
         }
         LLTextureKey key(image->getID(), (ETexListType)image->getTextureListType());
         llverify(mUUIDMap.erase(key) == 1);
@@ -859,40 +1054,38 @@ void LLViewerTextureList::updateImages(F32 max_time)
         sample(FORMATTED_MEM, F64Bytes(LLImageFormatted::sGlobalFormattedMemory));
     }
 
-    // make sure each call below gets at least its "fair share" of time
-    F32 min_time = max_time * 0.33f;
-    F32 remaining_time = max_time;
-
-    //loading from fast cache
-    remaining_time -= updateImagesLoadingFastCache(remaining_time);
-    remaining_time = llmax(remaining_time, min_time);
-
-    //dispatch to texture fetch threads
-    remaining_time -= updateImagesFetchTextures(remaining_time);
-    remaining_time = llmax(remaining_time, min_time);
-
-    //handle results from decode threads
-    updateImagesCreateTextures(remaining_time);
-
-    bool didone = false;
-    for (image_list_t::iterator iter = mCallbackList.begin();
-        iter != mCallbackList.end(); )
-    {
-        //trigger loaded callbacks on local textures immediately
-        LLViewerFetchedTexture* image = *iter++;
-        if (!image->getUrl().empty())
-        {
-            // Do stuff to handle callbacks, update priorities, etc.
-            didone = image->doLoadedCallbacks();
-        }
-        else if (!didone)
-        {
-            // Do stuff to handle callbacks, update priorities, etc.
-            didone = image->doLoadedCallbacks();
-        }
-    }
-
+    LLTimer timer;
+    const render::texture::Slice slice(max_time);
+    updateImagesLoadingFastCache(slice.remaining(timer.getElapsedTimeF32(), 0.20f), true);
+    updateImagesFetchTextures(slice.remaining(timer.getElapsedTimeF32(), 0.65f));
+    updateImagesCreateTextures(slice.remaining(timer.getElapsedTimeF32(), 0.90f));
+    updateLoadedCallbacks(slice.remaining(timer.getElapsedTimeF32()));
     updateImagesUpdateStats();
+}
+
+void LLViewerTextureList::eraseCallback(LLViewerFetchedTexture* image)
+{
+    if (mNextCallback == image) mNextCallback = nullptr;
+    mCallbackList.erase(image);
+}
+
+void LLViewerTextureList::updateLoadedCallbacks(F32 max_time)
+{
+    LLTimer timer;
+    bool didone = false;
+    size_t count = mCallbackList.size();
+    while (count-- && !mCallbackList.empty())
+    {
+        auto iter = mNextCallback ? mCallbackList.find(mNextCallback) : mCallbackList.begin();
+        if (iter == mCallbackList.end()) iter = mCallbackList.begin();
+        LLPointer<LLViewerFetchedTexture> image = *iter++;
+        // A callback may insert, erase or rehash. Never keep its iterator.
+        if (iter != mCallbackList.end()) mNextCallback = *iter;
+        else mNextCallback = nullptr;
+        if (!image->getUrl().empty() || !didone)
+            didone = image->doLoadedCallbacks();
+        if (timer.getElapsedTimeF32() >= max_time) break;
+    }
 }
 
 void LLViewerTextureList::clearFetchingRequests()
@@ -1135,6 +1328,12 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
 
     LLTimer create_timer;
 
+    // The completed queue and the ordinary synchronous route share the
+    // deadline. Both can advance one item after a long, indivisible fetch.
+    while (publishUpload() && create_timer.getElapsedTimeF32() < max_time)
+    {
+    }
+
     while (!mCreateTextureList.empty())
     {
         // Hold a smart pointer to keep the texture alive throughout processing,
@@ -1153,7 +1352,8 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
         // desired discard may change while an image is being decoded. If the texture in VRAM is sufficient
         // for the current desired discard level, skip the texture creation.  This happens more often than it probably
         // should
-        bool redundant_load = imagep->hasGLTexture() && imagep->getDiscardLevel() <= imagep->getDesiredDiscardLevel();
+        bool redundant_load = imagep->hasGLTexture() && imagep->getDiscardLevel() <= imagep->getDesiredDiscardLevel() &&
+                              imagep->getRawImage() && imagep->getComponents() == imagep->getRawImage()->getComponents();
 
         if (!redundant_load)
         {
@@ -1173,11 +1373,12 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
             imagep->scaleDown();
         }
 
-        if (create_timer.getElapsedTimeF32() > max_time)
+        if (create_timer.getElapsedTimeF32() >= max_time)
         {
             break;
         }
     }
+    if (mCreateTextureList.empty()) mStreaming->deferred = false;
 
     if (!mDownScaleQueue.empty() && gPipeline.mDownResMap.isComplete())
     {
@@ -1195,9 +1396,8 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
         // do at least 5 and make sure we don't get too far behind even if it violates
         // the time limit.  If we don't downscale quickly the viewer will hit swap and may
         // freeze.
-        S32 min_count = (S32)mCreateTextureList.size() / 20 + 5;
-
-        create_timer.reset();
+        const auto min_count = render::texture::Slice::reclaimMinimum(mDownScaleQueue.size());
+        size_t reclaimed = 0;
         while (!mDownScaleQueue.empty())
         {
             LLViewerFetchedTexture* image = mDownScaleQueue.front();
@@ -1212,7 +1412,7 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
             image->mDownScalePending = false;
             mDownScaleQueue.pop();
 
-            if (create_timer.getElapsedTimeF32() > max_time && --min_count <= 0)
+            if (++reclaimed >= min_count && create_timer.getElapsedTimeF32() >= max_time)
             {
                 break;
             }
@@ -1225,20 +1425,78 @@ F32 LLViewerTextureList::updateImagesCreateTextures(F32 max_time)
     return create_timer.getElapsedTimeF32();
 }
 
-F32 LLViewerTextureList::updateImagesLoadingFastCache(F32 max_time)
+F32 LLViewerTextureList::updateImagesLoadingFastCache(F32 max_time, bool stage_reads)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
     if (gGLManager.mIsDisabled) return 0.0f;
+    LLTimer timer;
+    if (mStreaming->cache.size())
+    {
+        mStreaming->cache.consume([&](Streaming::CacheBatch& batch, bool ok)
+        {
+            // Leave room for fetched refinements, including worn textures.
+            while (batch.next < batch.reads.size() && !uploadBacklog() && mStreaming->uploads.size() < 64)
+            {
+                auto& entry = batch.reads[batch.next++];
+                // Refresh, replacement and direct uploads supersede this
+                // request even when the asset UUID has not changed.
+                if (!entry.current())
+                    entry.image->setInFastCacheList(false);
+                else if (ok && batch.next <= batch.finished)
+                {
+                    entry.image->acceptFastCache(entry.raw, entry.discard, entry.seconds);
+                    ++sNumFastCacheReads;
+                }
+                else if (entry.image->isInFastCacheList())
+                    mFastCacheList.insert(entry.image);
+                entry.raw = nullptr;
+                entry.image = nullptr;
+                entry.target = nullptr;
+                if (timer.getElapsedTimeF32() >= max_time) break;
+            }
+            return batch.next == batch.reads.size();
+        });
+        if (mStreaming->cache.size() || timer.getElapsedTimeF32() >= max_time)
+            return timer.getElapsedTimeF32();
+    }
+    if (stage_reads && uploadBacklog()) return timer.getElapsedTimeF32();
     if(mFastCacheList.empty())
     {
-        return 0.f;
+        return timer.getElapsedTimeF32();
+    }
+    if (stage_reads && LL::ThreadPool::getWidth("General", 3))
+    {
+        if (auto queue = LL::WorkQueue::getInstance("General"))
+        {
+            constexpr size_t batch_size = 128;
+            std::vector<Streaming::Read> batch;
+            batch.reserve(llmin(batch_size, mFastCacheList.size()));
+            auto end = mFastCacheList.begin();
+            do
+            {
+                batch.emplace_back(*end++);
+            } while (end != mFastCacheList.end() && batch.size() < batch_size &&
+                     timer.getElapsedTimeF32() < max_time);
+            if (mStreaming->cache.submit(queue.get(), {Streaming::cacheBytes, 0},
+                    LLAppViewer::getTextureCache(), std::move(batch)) != render::texture::Admission::submitted)
+            {
+                // A saturated/closing pool is a preview miss. Let ordinary
+                // fetching proceed without a disk read on the display.
+                for (auto iter = mFastCacheList.begin(); iter != end; ++iter)
+                {
+                    LLViewerFetchedTexture* imagep = *iter;
+                    imagep->setInFastCacheList(false);
+                }
+            }
+            mFastCacheList.erase(mFastCacheList.begin(), end);
+            return timer.getElapsedTimeF32();
+        }
     }
 
     //
     // loading texture raw data from the fast cache directly.
     //
 
-    LLTimer timer;
     image_list_t::iterator enditer = mFastCacheList.begin();
     {
         // Prelock fast cache mutex to avoid waiting multiple times.
@@ -1263,7 +1521,7 @@ F32 LLViewerTextureList::updateImagesLoadingFastCache(F32 max_time)
             // <FS:Ansariel> Fast cache stats
             sNumFastCacheReads++;
             // </FS:Ansariel>
-            if (timer.getElapsedTimeF32() > max_time)
+            if (timer.getElapsedTimeF32() >= max_time || (stage_reads && uploadBacklog()))
                 break;
         }
     }
@@ -1300,59 +1558,47 @@ F32 LLViewerTextureList::updateImagesFetchTextures(F32 max_time)
 
     //update MIN_UPDATE_COUNT or 5% of other textures, whichever is greater
     update_count = llmax((U32) MIN_UPDATE_COUNT, (U32) mUUIDMap.size()/20);
-    if (LLViewerTexture::sDesiredDiscardBias > 1.f
-        && LLViewerTexture::sBiasTexturesUpdated < (U32)mUUIDMap.size())
+    const bool under_pressure = LLViewerTexture::sDesiredDiscardBias > 1.f &&
+        LLViewerTexture::sBiasTexturesUpdated < (U32)mUUIDMap.size();
+    if (under_pressure)
     {
         // We are over memory target. Bias affects discard rates, so update
         // existing textures agresively to free memory faster.
         update_count = (S32)(update_count * LLViewerTexture::sDesiredDiscardBias);
-
-        // This isn't particularly precise and can overshoot, but it doesn't need
-        // to be, just making sure it did a full circle and doesn't get stuck updating
-        // at bias = 4 with 4 times the rate permanently.
-        LLViewerTexture::sBiasTexturesUpdated += update_count;
     }
     update_count = llmin(update_count, (U32) mUUIDMap.size());
 
-    { // copy entries out of UUID map to avoid iterator invalidation from deletion inside updateImageDecodeProiroty or updateFetch below
-        LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("vtluift - copy");
-
-        // copy entries out of UUID map for updating
-        entries.reserve(update_count);
-        uuid_map_t::iterator iter = mUUIDMap.upper_bound(mLastUpdateKey);
-        while (update_count-- > 0)
-        {
-            if (iter == mUUIDMap.end())
-            {
-                iter = mUUIDMap.begin();
-            }
-
-            if (iter->second->getGLTexture())
-            {
-                entries.push_back(iter->second);
-            }
-            ++iter;
-        }
-    }
-
     LLTimer timer;
-
-    for (auto& imagep : entries)
+    // Snapshot one short run at a time. Priority updates may erase entries
+    // and depend on there being exactly one extra LLPointer per image.
+    constexpr U32 chunk = 32;
+    entries.reserve(chunk);
+    while (update_count && !mUUIDMap.empty())
     {
-        mLastUpdateKey = LLTextureKey(imagep->getID(), (ETexListType)imagep->getTextureListType());
-
-        if (imagep->getNumRefs() > 1) // make sure this image hasn't been deleted before attempting to update (may happen as a side effect of some other image updating)
+        entries.clear();
         {
-            updateImageDecodePriority(imagep);
-            imagep->updateFetch();
+            LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("vtluift - copy");
+            auto iter = mUUIDMap.upper_bound(mLastUpdateKey);
+            const U32 count = llmin(chunk, llmin(update_count, U32(mUUIDMap.size())));
+            for (U32 i = 0; i < count; ++i)
+            {
+                if (iter == mUUIDMap.end()) iter = mUUIDMap.begin();
+                entries.push_back(iter++->second);
+            }
+            update_count -= count;
         }
-
-        if (timer.getElapsedTimeF32() > max_time)
+        for (auto& imagep : entries)
         {
-            break;
+            mLastUpdateKey = LLTextureKey(imagep->getID(), (ETexListType)imagep->getTextureListType());
+            if (imagep->getNumRefs() > 1 && imagep->getGLTexture())
+            {
+                updateImageDecodePriority(imagep);
+                if (!uploadBacklog()) imagep->updateFetch();
+            }
+            if (under_pressure) ++LLViewerTexture::sBiasTexturesUpdated;
+            if (timer.getElapsedTimeF32() >= max_time) return timer.getElapsedTimeF32();
         }
     }
-
     return timer.getElapsedTimeF32();
 }
 
@@ -1377,7 +1623,7 @@ void LLViewerTextureList::decodeAllImages(F32 max_time)
     LLTimer timer;
 
     //loading from fast cache
-    max_time -= updateImagesLoadingFastCache(max_time);
+    updateImagesLoadingFastCache(max_time);
 
     // Update texture stats and priorities
     std::vector<LLPointer<LLViewerFetchedTexture> > image_list;
@@ -1420,6 +1666,8 @@ void LLViewerTextureList::decodeAllImages(F32 max_time)
         {
             main_queue->runFor(std::chrono::milliseconds(1));
             fetch_pending += main_queue->size();
+            while (timer.getElapsedTimeF32() < max_time && publishUpload()) {}
+            fetch_pending += mStreaming->uploads.size();
         }
 
         if (fetch_pending == 0 || timer.getElapsedTimeF32() > max_time)

@@ -74,6 +74,7 @@ static std::unordered_map<U32, U64> sTextureAllocs;
 static U64 sTextureBytes = 0;
 static std::unordered_map<U32, U64> sExactTextureAllocs; // <Vulkanstorm/> alloc_tex_image_exact
 static U64 sExactTextureBytes = 0;
+static void releaseTextureDeletes();
 
 // track a texture alloc on the currently bound texture.
 // asserts that no currently tracked alloc exists
@@ -90,17 +91,14 @@ void LLImageGLMemory::alloc_named_tex_image(U32 texName, U32 width, U32 height, 
     U64 size = LLImageGL::dataFormatBytes(intformat, width, height);
     size *= count;
 
-    llassert(size >= 0);
-
-    sTexMemMutex.lock();
+    LLMutexLock lock(&sTexMemMutex);
 
     // it is a precondition that no existing allocation exists for this texture
-    llassert(sTextureAllocs.find(texName) == sTextureAllocs.end());
+    llassert(sTextureAllocs.find(texName) == sTextureAllocs.end() &&
+             sExactTextureAllocs.find(texName) == sExactTextureAllocs.end());
 
     sTextureAllocs[texName] = size;
     sTextureBytes += size;
-
-    sTexMemMutex.unlock();
 }
 
 // <Vulkanstorm> track an allocation on the currently bound texture whose size is exact
@@ -111,24 +109,22 @@ void LLImageGLMemory::alloc_tex_image_exact(U32 width, U32 height, U32 intformat
     U32 texName = gGL.getTexUnit(texUnit)->getCurrTexture();
     U64 size = (U64)LLImageGL::dataFormatBytes(intformat, width, height) * count;
 
-    sTexMemMutex.lock();
+    LLMutexLock lock(&sTexMemMutex);
     llassert(sExactTextureAllocs.find(texName) == sExactTextureAllocs.end() && sTextureAllocs.find(texName) == sTextureAllocs.end());
     sExactTextureAllocs[texName] = size;
     sExactTextureBytes += size;
-    sTexMemMutex.unlock();
 }
 // </Vulkanstorm>
 
 // track texture free on given texName
 void LLImageGLMemory::free_tex_image(U32 texName)
 {
-    sTexMemMutex.lock();
+    LLMutexLock lock(&sTexMemMutex);
     auto exact = sExactTextureAllocs.find(texName); // <Vulkanstorm/>
     if (exact != sExactTextureAllocs.end())
     {
         sExactTextureBytes -= exact->second;
         sExactTextureAllocs.erase(exact);
-        sTexMemMutex.unlock();
         return;
     }
     auto iter = sTextureAllocs.find(texName);
@@ -140,8 +136,6 @@ void LLImageGLMemory::free_tex_image(U32 texName)
 
         sTextureAllocs.erase(iter);
     }
-
-    sTexMemMutex.unlock();
 }
 
 // track texture free on given texNames
@@ -164,16 +158,22 @@ void LLImageGLMemory::free_cur_tex_image()
 
 using namespace LLImageGLMemory;
 
+LLImageGL::TextureBytes LLImageGL::getTextureBytes()
+{
+    LLMutexLock lock(&sTexMemMutex);
+    return {sTextureBytes, sExactTextureBytes};
+}
+
 // static
 U64 LLImageGL::getTextureBytesAllocated()
 {
-    return sTextureBytes;
+    return getTextureBytes().estimated;
 }
 
 // static <Vulkanstorm/>
 U64 LLImageGL::getTextureBytesAllocatedExact()
 {
-    return sExactTextureBytes;
+    return getTextureBytes().exact;
 }
 
 //statics
@@ -342,6 +342,7 @@ void LLImageGL::cleanupClass()
     LLImageGLThread::sEnabledTextures = false;
     LLImageGLThread::sEnabledMedia = false;
     LLImageGLThread::deleteSingleton();
+    releaseTextureDeletes();
     if (sScratchPBO != 0)
     {
         glDeleteBuffers(1, &sScratchPBO);
@@ -475,6 +476,7 @@ void LLImageGL::updateStats(F32 current_time)
 //static
 void LLImageGL::destroyGL()
 {
+    releaseTextureDeletes();
     for (S32 stage = 0; stage < gGLManager.mNumTextureImageUnits; stage++)
     {
         gGL.getTexUnit(stage)->unbind(LLTexUnit::TT_TEXTURE);
@@ -579,7 +581,7 @@ LLImageGL::~LLImageGL()
     {
         LLImageGL::cleanup();
         // <Vulkanstorm> an image from the texName constructor was never counted or registered
-        if (!mExternalTexture)
+        if (!mExternalTexture && !mUpload)
         {
             sImageList.erase(this);
             freePickMask();
@@ -648,7 +650,7 @@ void LLImageGL::init(bool usemipmaps, bool allow_compression)
     mCategory = -1;
 
     // Sometimes we have to post work for the main thread.
-    mMainQueue = LL::WorkQueue::getInstance("mainloop");
+    if (!mUpload) mMainQueue = LL::WorkQueue::getInstance("mainloop");
 }
 
 void LLImageGL::cleanup()
@@ -881,6 +883,11 @@ bool LLImageGL::uploadImage(const U8* data_in, bool data_hasmips, S32 usename, A
                 {
                     GLsizei tex_size = (GLsizei)dataFormatBytes(mFormatPrimary, w, h);
                     glCompressedTexImage2D(mTarget, gl_level, mFormatPrimary, w, h, 0, tex_size, (GLvoid *)data_in);
+                    if (gl_level == 0)
+                    {
+                        free_cur_tex_image();
+                        alloc_tex_image(w, h, mFormatPrimary, 1);
+                    }
                     stop_glerror();
                 }
                 else
@@ -1086,6 +1093,8 @@ bool LLImageGL::uploadImage(const U8* data_in, bool data_hasmips, S32 usename, A
         {
             GLsizei tex_size = (GLsizei)dataFormatBytes(mFormatPrimary, w, h);
             glCompressedTexImage2D(mTarget, 0, mFormatPrimary, w, h, 0, tex_size, (GLvoid *)data_in);
+            free_cur_tex_image();
+            alloc_tex_image(w, h, mFormatPrimary, 1);
             stop_glerror();
         }
         else
@@ -1370,40 +1379,95 @@ void LLImageGL::generateTextures(S32 numTextures, U32 *textures)
     }
 }
 
-constexpr int DELETE_DELAY = 3; // number of frames to wait before deleting textures
-static std::vector<U32> sFreeList[DELETE_DELAY+1];
+// Keep the names and their allocation charges together until all prior
+// readers have completed. A fixed number of batches bounds sync objects.
+// OpenGL also defers storage reclamation for outstanding commands when
+// glDeleteTextures runs without a fence (fallback or closing context).
+namespace
+{
+struct RetiredTextures
+{
+    std::vector<U32> names;
+    GLsync fence = nullptr;
+    U32 submitted = 0;
+
+    void release()
+    {
+        if (fence) glDeleteSync(fence);
+        fence = nullptr;
+        if (!names.empty())
+        {
+            free_tex_images(U32(names.size()), names.data());
+            glDeleteTextures(GLsizei(names.size()), names.data());
+            names.clear();
+        }
+    }
+
+    bool take(std::vector<U32>& incoming)
+    {
+        LLMutexLock lock(&sTexMemMutex);
+        if (incoming.empty()) return false;
+        names.swap(incoming);
+        return true;
+    }
+};
+
+std::vector<U32> sPendingDeletes;
+RetiredTextures sRetired[4];
+}
+
+static void releaseTextureDeletes()
+{
+    for (auto& batch : sRetired) batch.release();
+    if (sRetired[0].take(sPendingDeletes)) sRetired[0].release();
+}
 
 // static
 void LLImageGL::updateClass()
 {
-    sFrameCount++;
+    ++sFrameCount;
+    if (!gGLManager.mInited || gGLManager.mIsDisabled) return;
 
-    // wait a few frames before actually deleting the textures to avoid
-    // synchronization issues with the GPU
-    U32 idx = (sFrameCount+DELETE_DELAY) % (DELETE_DELAY+1);
-
-    if (!sFreeList[idx].empty())
+    RetiredTextures* available = nullptr;
+    for (auto& batch : sRetired)
     {
-        free_tex_images((GLsizei) sFreeList[idx].size(), sFreeList[idx].data());
-        glDeleteTextures((GLsizei)sFreeList[idx].size(), sFreeList[idx].data());
-        sFreeList[idx].resize(0);
+        if (!batch.names.empty())
+        {
+            // The first idle after deletion seals the prior display.
+            // Wait two more displays to keep the three-frame grace period.
+            if (sFrameCount - batch.submitted < 2) continue;
+            if (batch.fence && glClientWaitSync(batch.fence, 0, 0) == GL_TIMEOUT_EXPIRED)
+                continue;
+            batch.release();
+        }
+        available = &batch;
+    }
+
+    if (available)
+    {
+        if (!available->take(sPendingDeletes)) return;
+        available->submitted = sFrameCount;
+        if (gGLManager.mGLVersion >= 3.2f)
+            available->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    }
+    else
+    {
+        // Don't wait or accumulate unbounded display batches on a late GPU.
+        RetiredTextures fallback;
+        if (fallback.take(sPendingDeletes)) fallback.release();
     }
 }
 
 // static
 void LLImageGL::deleteTextures(S32 numTextures, const U32 *textures)
 {
-    if (gGLManager.mInited)
+    if (gGLManager.mInited && numTextures > 0)
     {
         LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-        U32 idx = sFrameCount % (DELETE_DELAY+1);
-        for (S32 i = 0; i < numTextures; ++i)
-        {
-            sFreeList[idx].push_back(textures[i]);
-        }
+        LLMutexLock lock(&sTexMemMutex);
+        sPendingDeletes.insert(sPendingDeletes.end(), textures, textures + numTextures);
     }
 }
-
 // static
 void LLImageGL::setManualImage(U32 target, S32 miplevel, S32 intformat, S32 width, S32 height, U32 pixformat, U32 pixtype, const void* pixels, bool allow_compression)
 {
@@ -1536,7 +1600,9 @@ void LLImageGL::setManualImage(U32 target, S32 miplevel, S32 intformat, S32 widt
         LL_PROFILE_ZONE_NUM(width);
         LL_PROFILE_ZONE_NUM(height);
 
-        free_cur_tex_image();
+        // The estimate tracks level zero once per name. Smaller explicit
+        // levels must not replace its charge with the final 1x1 mip.
+        if (miplevel == 0) free_cur_tex_image();
         const bool use_sub_image = should_stagger_image_set(compress);
         if (!use_sub_image)
         {
@@ -1558,7 +1624,7 @@ void LLImageGL::setManualImage(U32 target, S32 miplevel, S32 intformat, S32 widt
                 sub_image_lines(target, miplevel, 0, 0, width, height, pixformat, pixtype, src, width);
             }
         }
-        alloc_tex_image(width, height, intformat, 1);
+        if (miplevel == 0) alloc_tex_image(width, height, intformat, 1);
     }
     stop_glerror();
 }
@@ -1746,7 +1812,6 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
         return setImage(data_in, data_hasmips);
     }
 
-    GLuint old_texname = mTexName;
     GLuint new_texname = 0;
     if (usename != 0)
     {
@@ -1756,6 +1821,7 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
     else
     {
         LLImageGL::generateTextures(1, &new_texname);
+        if (!new_texname) return false;
         {
             gGL.getTexUnit(0)->bind(this, false, false, new_texname);
             glTexParameteri(LLTexUnit::getInternalType(mBindTarget), GL_TEXTURE_BASE_LEVEL, 0);
@@ -1781,6 +1847,7 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("cglt - late setImage");
         if (!uploadImage(data_in, data_hasmips, new_texname, coverage))
         {
+            if (mUpload) mTexName = new_texname; // release on the display
             mPendingPickMask.reset();
             return false;
         }
@@ -1797,18 +1864,19 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
     //if we're on the image loading thread, be sure to delete old_texname and update mTexName on the main thread
     if (!defer_copy)
     {
-        if (!main_thread)
+        if (mUpload)
+        {
+            mTexName = new_texname;
+            mUpload->mCoverage = coverage;
+        }
+        else if (!main_thread)
         {
             syncUploadedTexture(new_texname, coverage);
         }
         else
         {
-            //not on background thread, immediately set mTexName
-            if (old_texname != 0 && old_texname != new_texname)
-            {
-                LLImageGL::deleteTextures(1, &old_texname);
-            }
-            mTexName = new_texname;
+            // Supersede any older staged mip, even on a fresh-name upload.
+            syncTexName(new_texname);
             publishAlphaCoverage(new_texname, coverage);
         }
     }
@@ -1817,10 +1885,134 @@ bool LLImageGL::createGLTexture(S32 discard_level, const U8* data_in, bool data_
     mTextureMemory = (S64Bytes)getMipBytes(mCurrentDiscardLevel);
 
     // mark this as bound at this point, so we don't throw it out immediately
-    mLastBindTime = sLastFrameTime;
+    if (!mUpload) mLastBindTime = sLastFrameTime;
 
     checkActiveThread();
     return true;
+}
+
+// A fetched upload must not change the live discard level, mask or GL
+// format on the worker. Keep the staging object out of the display's image
+// registry but use the regular image/transfer code, including alpha analysis.
+LLImageGL::LLImageGL(Upload* upload, const LLImageGL& original)
+    : mUpload(upload), mExternalTexture(false)
+{
+    init(original.mUseMipMaps, original.mAllowCompression);
+    mNeedsAlphaAndPickMask = original.mNeedsAlphaAndPickMask;
+    mAlphaOffset = original.mAlphaOffset;
+    mAlphaStride = original.mAlphaStride;
+    mAddressMode = original.mAddressMode;
+    mFilterOption = original.mFilterOption;
+    mTarget = original.mTarget;
+    mBindTarget = original.mBindTarget;
+    if (original.mHasExplicitFormat)
+        setExplicitFormat(original.mFormatInternal, original.mFormatPrimary,
+                          original.mFormatType, original.mFormatSwapBytes);
+}
+
+LLImageGL::Upload::Upload(const LLImageGL& original)
+    : mImage(this, original), mRevision(original.mContentRevision.load(std::memory_order_relaxed)),
+      mWantedMask(original.mNeedsAlphaAndPickMask)
+{
+    llassert(on_main_thread());
+}
+
+LLImageGL::Upload::~Upload()
+{
+    llassert(on_main_thread());
+#if LL_IMAGEGL_THREAD_CHECK
+    mImage.mActiveThread = LLThread::currentID();
+#endif
+    if (mFence && gGLManager.mInited) glDeleteSync(static_cast<GLsync>(mFence));
+    // Unpublished names have never been submitted by the display. They
+    // may still be in the upload stream on shutdown. GL retains storage
+    // until those commands have completed.
+    if (mImage.mTexName && gGLManager.mInited)
+    {
+        free_tex_image(mImage.mTexName);
+        glDeleteTextures(1, &mImage.mTexName);
+        mImage.mTexName = 0;
+    }
+}
+
+bool LLImageGL::Upload::run(const LLImageRaw* raw, S32 discard, S32 category)
+{
+    LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
+    llassert(!on_main_thread());
+#if LL_IMAGEGL_THREAD_CHECK
+    mImage.mActiveThread = LLThread::currentID();
+#endif
+    {
+        LLImageDataSharedLock lock(raw);
+        if (!mImage.createGLTexture(discard, raw, 0, true, category) || !mImage.mTexName)
+            return false;
+    }
+    // Keep the shared-context flush before the fence on non-NVIDIA
+    // drivers. The second flush submits the fence even when this worker
+    // goes idle immediately. The display will only poll for completion.
+    if (!gGLManager.mIsNVIDIA) glFlush();
+    mFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glFlush();
+    LL_PROFILER_GPU_COLLECT;
+    return mFence != nullptr;
+}
+
+LLImageGL::Upload::Result LLImageGL::Upload::publish(LLImageGL& target, bool ready)
+{
+    llassert(on_main_thread());
+    if (target.getContentRevision() != mRevision)
+        return Result::stale;
+    if (!ready || !mFence || !mImage.mTexName) return Result::failed;
+    const GLenum status = glClientWaitSync(static_cast<GLsync>(mFence), 0, 0);
+    if (status == GL_TIMEOUT_EXPIRED) return Result::pending;
+    if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED)
+        return Result::failed;
+    if (target.mAllowCompression != mImage.mAllowCompression ||
+        target.mUseMipMaps != mImage.mUseMipMaps ||
+        target.mNeedsAlphaAndPickMask != mWantedMask ||
+        target.mTarget != mImage.mTarget || target.mBindTarget != mImage.mBindTarget ||
+        target.mHasExplicitFormat != mImage.mHasExplicitFormat ||
+        (target.mHasExplicitFormat &&
+         (target.mFormatInternal != mImage.mFormatInternal ||
+          target.mFormatPrimary != mImage.mFormatPrimary ||
+          target.mFormatType != mImage.mFormatType ||
+          target.mFormatSwapBytes != mImage.mFormatSwapBytes)))
+        return Result::failed; // let the display retry with today's format
+
+    // Preserve the LLImageGL identity borrowed by texture users. Only
+    // storage fields transfer. Addressing and sampler options on the live
+    // image may have been changed while the upload was queued.
+    target.syncTexName(mImage.mTexName);
+    mImage.mTexName = 0;
+    target.mComponents = mImage.mComponents;
+    target.mCurrentDiscardLevel = mImage.mCurrentDiscardLevel;
+    target.mMaxDiscardLevel = mImage.mMaxDiscardLevel;
+    target.mWidth = mImage.mWidth;
+    target.mHeight = mImage.mHeight;
+    target.mFormatInternal = mImage.mFormatInternal;
+    target.mFormatPrimary = mImage.mFormatPrimary;
+    target.mFormatType = mImage.mFormatType;
+    target.mAlphaOffset = mImage.mAlphaOffset;
+    target.mAlphaStride = mImage.mAlphaStride;
+    target.mNeedsAlphaAndPickMask = mImage.mNeedsAlphaAndPickMask;
+    target.mIsMask = mImage.mIsMask;
+    target.mAutoGenMips = mImage.mAutoGenMips;
+    target.mHasMipMaps = mImage.mHasMipMaps;
+    target.mMipLevels = mImage.mMipLevels;
+    target.mGLTextureCreated = mImage.mGLTextureCreated;
+    target.mTextureMemory = mImage.mTextureMemory;
+    target.mCategory = mImage.mCategory;
+    target.mLastBindTime = sLastFrameTime;
+    target.mTexOptionsDirty = true;
+    target.freePickMask();
+    if (auto& mask = mImage.mPendingPickMask)
+    {
+        target.mPickMask = mask->mask.release();
+        target.mPickMaskWidth = mask->width;
+        target.mPickMaskHeight = mask->height;
+    }
+    target.publishAlphaCoverage(target.mTexName, mCoverage);
+    return Result::published;
 }
 
 void LLImageGL::syncToMainThread(LLGLuint new_tex_name)

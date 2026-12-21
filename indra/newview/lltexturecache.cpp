@@ -569,24 +569,24 @@ bool LLTextureCacheRemoteWorker::doWrite()
         idx = mCache->getHeaderCacheEntry(mID, entry);
         if(idx < 0)
         {
-            idx = mCache->setHeaderCacheEntry(mID, entry, mImageSize, mDataSize); // create the new entry.
-            if(idx >= 0)
+            idx = mCache->reserveHeaderCacheEntry(mID, entry);
+            if (idx >= 0 && entry.mImageSize < 0)
             {
-                // write to the fast cache.
-                // mRawImage is not entirely safe here since it is a pointer to one owned by cache worker,
-                // it could have been retrieved via getRequestFinished() and then modified.
-                // If writeToFastCache crashes, something is wrong around fetch worker.
-                if(!mCache->writeToFastCache(mID, idx, mRawImage, mRawDiscardLevel))
+                // A cache slot contains no UUID. Leave it unowned until
+                // every byte is in place, including after a failed write.
+                if (!mCache->writeToFastCache(idx, mRawImage, mRawDiscardLevel))
                 {
+                    LLMutexLock lock(&mCache->mHeaderMutex);
+                    mCache->mFreeList.insert(idx);
                     LL_WARNS() << "writeToFastCache failed" << LL_ENDL;
                     mDataSize = -1; // failed
                     done = true;
                 }
             }
         }
-        else
+        if (!done && idx >= 0)
         {
-            alreadyCached = mCache->updateEntry(idx, entry, mImageSize, mDataSize); // update the existing entry.
+            alreadyCached = mCache->updateEntry(idx, entry, mImageSize, mDataSize);
         }
 
         if (!done)
@@ -1175,7 +1175,7 @@ S32 LLTextureCache::openAndReadEntry(const LLUUID& id, Entry& entry, bool create
                     }
                 }
                 // if (idx < 0) at this point, we will rebuild the LRU
-                //  and retry if called from setHeaderCacheEntry(),
+                //  and retry if called from reserveHeaderCacheEntry(),
                 //  otherwise this shouldn't happen and will trigger an error
             }
             if (idx >= 0)
@@ -1217,28 +1217,11 @@ S32 LLTextureCache::openAndReadEntry(const LLUUID& id, Entry& entry, bool create
 //mHeaderMutex is locked before calling this.
 void LLTextureCache::writeEntryToHeaderImmediately(S32& idx, Entry& entry, bool write_header)
 {
-    LLAPRFile* aprfile ;
-    S32 bytes_written ;
+    LLAPRFile* aprfile = openHeaderEntriesFile(false, 0);
     S32 offset = sizeof(EntriesInfo) + idx * sizeof(Entry);
-    if(write_header)
-    {
-        aprfile = openHeaderEntriesFile(false, 0);
-        bytes_written = aprfile->write((U8*)&mHeaderEntriesInfo, sizeof(EntriesInfo)) ;
-        if(bytes_written != sizeof(EntriesInfo))
-        {
-            clearCorruptedCache() ; //clear the cache.
-            idx = -1 ;//mark the idx invalid.
-            return ;
-        }
-
-        mHeaderAPRFile->seek(APR_SET, offset);
-    }
-    else
-    {
-        aprfile = openHeaderEntriesFile(false, offset);
-    }
-    bytes_written = aprfile->write((void*)&entry, (S32)sizeof(Entry));
-    if(bytes_written != sizeof(Entry))
+    if ((write_header && aprfile->write(&mHeaderEntriesInfo, sizeof(EntriesInfo)) != sizeof(EntriesInfo)) ||
+        aprfile->seek(APR_SET, offset) != offset || aprfile->write(&entry, sizeof(Entry)) != sizeof(Entry) ||
+        aprfile->close() != APR_SUCCESS)
     {
         clearCorruptedCache() ; //clear the cache.
         idx = -1 ;//mark the idx invalid.
@@ -1302,18 +1285,13 @@ bool LLTextureCache::updateEntry(S32& idx, Entry& entry, S32 new_image_size, S32
 
         lockHeaders() ;
 
-        bool update_header = false ;
-        if(entry.mImageSize < 0) //is a brand-new entry
+        const bool reserved = entry.mImageSize < 0;
+        if (reserved)
         {
-            {
-                LLMutexLock lock(&mHeaderIDMapMutex);
-                mHeaderIDMap[entry.mID] = idx;
-            }
+            // A concurrent lazy purge may have reread the reservation.
+            mFreeList.erase(idx);
             mTexturesSizeMap[entry.mID] = new_body_size ;
             mTexturesSizeTotal += new_body_size ;
-
-            // Update Header
-            update_header = true ;
         }
         else if (entry.mBodySize != new_body_size)
         {
@@ -1326,7 +1304,14 @@ bool LLTextureCache::updateEntry(S32& idx, Entry& entry, S32 new_image_size, S32
         entry.mImageSize = new_image_size ;
         entry.mBodySize = new_body_size ;
 
-        writeEntryToHeaderImmediately(idx, entry, update_header) ;
+        // The reservation already wrote the entry count. Expose the
+        // UUID to readers only after the actual slot has been committed.
+        writeEntryToHeaderImmediately(idx, entry);
+        if (reserved && idx >= 0)
+        {
+            LLMutexLock lock(&mHeaderIDMapMutex);
+            mHeaderIDMap[entry.mID] = idx;
+        }
 
         if (mTexturesSizeTotal > sCacheMaxTexturesSize)
         {
@@ -1936,36 +1921,33 @@ S32 LLTextureCache::getHeaderCacheEntry(const LLUUID& id, Entry& entry)
     return idx;
 }
 
-// Writes imagesize to the header, updates timestamp
-S32 LLTextureCache::setHeaderCacheEntry(const LLUUID& id, Entry& entry, S32 imagesize, S32 datasize)
+// One texture-cache writer reserves and commits slots. Readers may run
+// concurrently. Persist the unused marker before reusing the fast bytes,
+// so a header reload or interrupted write cannot revive the old owner.
+S32 LLTextureCache::reserveHeaderCacheEntry(const LLUUID& id, Entry& entry)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
-    mHeaderMutex.lock();
-    S32 idx = openAndReadEntry(id, entry, true); // read or create
-    mHeaderMutex.unlock();
-
-    if(idx < 0) // retry once
+    for (int attempt = 0; attempt < 2; ++attempt)
     {
-        readHeaderCache(); // We couldn't write an entry, so refresh the LRU
-
-        mHeaderMutex.lock();
-        idx = openAndReadEntry(id, entry, true);
-        mHeaderMutex.unlock();
+        if (attempt) readHeaderCache(); // refresh the LRU once
+        LLMutexLock lock(&mHeaderMutex);
+        S32 idx = openAndReadEntry(id, entry, true);
+        if (idx < 0) continue;
+        if (entry.mImageSize < 0)
+        {
+            // Do not store even the new UUID until the payload is complete.
+            Entry vacant;
+            vacant.mImageSize = -1;
+            writeEntryToHeaderImmediately(idx, vacant, true);
+        }
+        return idx;
     }
 
-    if (idx >= 0)
-    {
-        updateEntry(idx, entry, imagesize, datasize);
-    }
-    else
-    {
-        LL_WARNS() << "Failed to set cache entry for image: " << id << LL_ENDL;
-        // We couldn't write to file, switch to read only mode and clear data
-        setReadOnly(true);
-        clearCorruptedCache(); // won't remove files due to "read only"
-    }
-
-    return idx;
+    LL_WARNS() << "Failed to reserve cache entry for image: " << id << LL_ENDL;
+    LLMutexLock lock(&mHeaderMutex);
+    setReadOnly(true);
+    clearCorruptedCache(); // won't remove files due to "read only"
+    return -1;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -2069,36 +2051,54 @@ LLTextureCache::handle_t LLTextureCache::writeToCache(const LLUUID& id,
     return handle;
 }
 
-//called in the main thread
-LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& discardlevel)
+// Called with the fast-file lock. Look up the slot under that lock so
+// the cache writer cannot replace its contents between lookup and read.
+LLPointer<LLImageRaw> LLTextureCache::readFastCacheSlot(const LLUUID& id, S32& discardlevel)
 {
-    U32 offset;
+    const auto find_slot = [&]() -> S32
+    {
+        id_map_t::const_iterator iter = mHeaderIDMap.find(id);
+        return iter == mHeaderIDMap.end() ? -1 : iter->second;
+    };
+    S32 index;
+    if (on_main_thread())
+    {
+        LLMutexTrylock lock(&mHeaderIDMapMutex);
+        if (!lock.isLocked()) return nullptr;
+        index = find_slot();
+    }
+    else
     {
         LLMutexLock lock(&mHeaderIDMapMutex);
-        id_map_t::const_iterator iter = mHeaderIDMap.find(id);
-        if(iter == mHeaderIDMap.end())
-        {
-            return NULL; //not in the cache
-        }
-
-        offset = iter->second;
+        index = find_slot();
     }
-    offset *= TEXTURE_FAST_CACHE_ENTRY_SIZE;
+    if (index < 0 || index >= 0x7fffffff / TEXTURE_FAST_CACHE_ENTRY_SIZE) return nullptr;
+    const S32 offset = index * TEXTURE_FAST_CACHE_ENTRY_SIZE;
+
+    // A second viewer has its own locks and a snapshot of the owner's
+    // header map. Check the actual owner on both sides of the file read.
+    const bool shared = mReadOnly;
+    const auto owner_matches = [&]()
+    {
+        if (!shared) return true;
+        Entry entry;
+        const S32 pos = S32(sizeof(EntriesInfo)) + index * S32(sizeof(Entry));
+        return LLAPRFile::readEx(mHeaderEntriesFileName, &entry, pos, sizeof(Entry), mFastCachePoolp) == sizeof(Entry) &&
+               entry.mID == id && entry.mImageSize > entry.mBodySize;
+    };
+    if (!owner_matches()) return nullptr;
 
     U8* data;
     S32 head[4];
     {
         LL_PROFILE_ZONE_NAMED("Read fast cache");
-        LLMutexLock lock(&mFastCacheMutex);
-
+        if (shared) closeFastCache(true); // the owner may have replaced the file
         openFastCache(); // only reopens if needed, lasts 10 seconds
 
-        mFastCachep->seek(APR_SET, offset);
-
-        if(mFastCachep->read(head, TEXTURE_FAST_CACHE_ENTRY_OVERHEAD) != TEXTURE_FAST_CACHE_ENTRY_OVERHEAD)
+        if (mFastCachep->seek(APR_SET, offset) != offset ||
+            mFastCachep->read(head, TEXTURE_FAST_CACHE_ENTRY_OVERHEAD) != TEXTURE_FAST_CACHE_ENTRY_OVERHEAD)
         {
-            //cache corrupted or under thread race condition
-            closeFastCache();
+            closeFastCache(true);
             return NULL;
         }
 
@@ -2110,21 +2110,36 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
             closeFastCache();
             return NULL;
         }
-        discardlevel = head[3];
-
         data = (U8*)ll_aligned_malloc_16(image_size);
-        if(mFastCachep->read(data, image_size) != image_size)
+        if (!data || mFastCachep->read(data, image_size) != image_size || !owner_matches())
         {
             ll_aligned_free_16(data);
-            closeFastCache();
+            closeFastCache(true);
             return NULL;
         }
-
-        closeFastCache();
+        closeFastCache(shared);
     }
 
-    // directly construct image from new buffer.
-    LLPointer<LLImageRaw> raw = new LLImageRaw(data, head[0], head[1], head[2], true /*take ownership*/);
+    discardlevel = head[3];
+    return new LLImageRaw(data, head[0], head[1], head[2], true /*take ownership*/);
+}
+
+LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& discardlevel)
+{
+    LLPointer<LLImageRaw> raw;
+    if (on_main_thread())
+    {
+        // The inspector and startup fallback must not wait on a worker.
+        LLMutexTrylock lock(&mFastCacheMutex);
+        if (!lock.isLocked()) return nullptr;
+        raw = readFastCacheSlot(id, discardlevel);
+    }
+    else
+    {
+        LLMutexLock lock(&mFastCacheMutex);
+        raw = readFastCacheSlot(id, discardlevel);
+    }
+    if (!raw) return nullptr;
 
     // <FS:minerjr>
     // This fixes the invalid discard values from being created which cause the decoder code to fail when trying to handle 6 and 7's which are above the MAX_DISCARD_LEVEL of 5
@@ -2135,8 +2150,8 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_TEXTURE("FixBadDiscardLevel");
 
-        S32 w = head[0]; // Get the current width from the header (16)
-        S32 h = head[1]; // Get the current height from the header (16)
+        S32 w = raw->getWidth();
+        S32 h = raw->getHeight();
 
         // Expand the width and height by teh difference between the discard and MAX_DISCARD_LEVEL bit shifted to the left. (Expand power of 2 textures)
         w <<= discardlevel - MAX_DISCARD_LEVEL;
@@ -2146,7 +2161,7 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
         discardlevel = MAX_DISCARD_LEVEL;
 
         // Scale up the texture and scale the actual data, as we just created it above, it should be fine.
-        raw->scale(w, h, true);
+        if (!raw->scale(w, h, true)) return nullptr;
     }
     // </FS:minerjr>
 
@@ -2154,11 +2169,11 @@ LLPointer<LLImageRaw> LLTextureCache::readFromFastCache(const LLUUID& id, S32& d
 }
 
 //return the fast cache location
-bool LLTextureCache::writeToFastCache(LLUUID image_id, S32 id, LLPointer<LLImageRaw> raw, S32 discardlevel)
+bool LLTextureCache::writeToFastCache(S32 id, LLPointer<LLImageRaw> raw, S32 discardlevel)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_TEXTURE;
 
-    LLImageDataSharedLock lock(raw);
+    LLImageDataSharedLock raw_lock(raw);
 
     //rescale image if needed
     if (raw.isNull() || raw->isBufferInvalid() || !raw->getData())
@@ -2195,13 +2210,17 @@ bool LLTextureCache::writeToFastCache(LLUUID image_id, S32 id, LLPointer<LLImage
                 return false;
             }
 
-            raw->scale(w, h);
+            // Some formats (including two-channel images) can't be
+            // scaled here. Store a miss, never a cropped prefix of the
+            // original, and keep the ordinary compressed cache usable.
+            if (c == 2 || !raw->scale(w, h)) w = h = 0;
 
             discardlevel += i ;
         }
     }
 
-    //copy data
+    // Keep an unused slot or short mip free of previous-payload bytes.
+    memset(mFastCachePadBuffer, 0, TEXTURE_FAST_CACHE_ENTRY_SIZE);
     memcpy(mFastCachePadBuffer, &w, sizeof(S32));
     memcpy(mFastCachePadBuffer + sizeof(S32), &h, sizeof(S32));
     memcpy(mFastCachePadBuffer + sizeof(S32) * 2, &c, sizeof(S32));
@@ -2213,24 +2232,20 @@ bool LLTextureCache::writeToFastCache(LLUUID image_id, S32 id, LLPointer<LLImage
         copy_size = llmin(copy_size, TEXTURE_FAST_CACHE_ENTRY_SIZE - TEXTURE_FAST_CACHE_ENTRY_OVERHEAD);
         memcpy(mFastCachePadBuffer + TEXTURE_FAST_CACHE_ENTRY_OVERHEAD, raw->getData(), copy_size);
     }
-    S32 offset = id * TEXTURE_FAST_CACHE_ENTRY_SIZE;
+    if (id < 0 || id >= 0x7fffffff / TEXTURE_FAST_CACHE_ENTRY_SIZE) return false;
+    const S32 offset = id * TEXTURE_FAST_CACHE_ENTRY_SIZE;
 
     {
         LLMutexLock lock(&mFastCacheMutex);
 
         openFastCache();
 
-        mFastCachep->seek(APR_SET, offset);
-
-        //no need to do this assertion check. When it fails, let it fail quietly.
-        //this failure could happen because other viewer removes the fast cache file when clearing cache.
-        //--> llassert_always(mFastCachep->write(mFastCachePadBuffer, TEXTURE_FAST_CACHE_ENTRY_SIZE) == TEXTURE_FAST_CACHE_ENTRY_SIZE);
-        mFastCachep->write(mFastCachePadBuffer, TEXTURE_FAST_CACHE_ENTRY_SIZE);
-
+        const bool complete = mFastCachep->seek(APR_SET, offset) == offset &&
+            mFastCachep->write(mFastCachePadBuffer, TEXTURE_FAST_CACHE_ENTRY_SIZE) == TEXTURE_FAST_CACHE_ENTRY_SIZE &&
+            mFastCachep->close() == APR_SUCCESS;
         closeFastCache(true);
+        return complete;
     }
-
-    return true;
 }
 
 void LLTextureCache::openFastCache(bool first_time)

@@ -278,6 +278,7 @@ const std::string& fttype_to_string(const FTType& fttype);
 //
 class LLViewerFetchedTexture : public LLViewerTexture
 {
+    friend class LLViewerTextureList;
     friend class LLTextureBar; // debug info only
     friend class LLTextureView; // debug info only
 
@@ -441,6 +442,8 @@ public: // <FS:Ansariel> Needed for texture refresh
 private:
     void init(bool firstinit) ;
     void cleanup() ;
+    void acceptFastCache(LLImageRaw* raw, S32 discard, F32 read_time);
+    void notifyTextureChange(bool changed_format);
 
     bool processFetchResults(S32& desired_discard, S32 current_discard, S32 fetch_discard, F32 decode_priority);
 

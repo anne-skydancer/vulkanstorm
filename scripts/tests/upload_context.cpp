@@ -269,6 +269,7 @@ struct LLImageGL
 #else
 #pragma GCC diagnostic pop
 #endif
+static void releaseTextureDeletes() {}
 #include "cleanup.inc"
 #include "worker.inc"
 
