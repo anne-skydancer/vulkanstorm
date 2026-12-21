@@ -8,7 +8,7 @@ struct Joint
     float4 x, y, z;
 };
 
-#ifdef VIEWER_SKIN
+#ifdef VIEWER_GL
 // The display device already owns the pose-ring range and the fallback
 // uniform palette. Use its linked objectSkinV symbol for either binding.
 public float4x4 skinTransform(float4 weights)

@@ -275,12 +275,11 @@ def main(selected=None):
                     raise ValueError(f'unregistered G-buffer shaders: {sorted(stale)}')
                 count = 0
                 for stage in world_vertices.STAGES:
-                    glsl = compile_stage(work, stage)
-                    if stage.entry == 'pbrRigged':
-                        # The live GL palette can come from an existing ring
-                        # or uniforms. Preserve the linked helper for both.
-                        cmd = ['slangc', SOURCE / stage.source, '-I', SOURCE, '-entry', stage.entry, '-DVIEWER_SKIN=1']
-                        glsl = emit_glsl(cmd, stage, work / (stage.entry + '.display.vert'))
+                    compile_stage(work, stage)
+                    # Preserve the linked GL texture transforms and the
+                    # pose-ring / uniform palette selection on the display.
+                    cmd = ['slangc', SOURCE / stage.source, '-I', SOURCE, '-entry', stage.entry, '-DVIEWER_GL=1']
+                    glsl = emit_glsl(cmd, stage, work / (stage.entry + '.display.vert'))
                     viewer = world_vertices.viewer_source(stage, glsl)
                     count += world_vertices.link(work, stage, viewer, outputs)
                     outputs[world_vertices.OUTPUT / (stage.entry + '.glsl')] = viewer

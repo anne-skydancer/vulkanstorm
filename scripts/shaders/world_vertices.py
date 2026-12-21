@@ -68,6 +68,9 @@ def viewer_source(stage, glsl):
             glsl = glsl.replace(f'draw.normal{axis}_0.xyz', f'normal_matrix[{i}]')
     if 'draw.' in glsl or 'layout(binding' in glsl or 'std430' in glsl:
         raise ValueError(f'{stage.entry} has unmapped draw data')
+    # One prototype and one call per mapped UV or transformed tangent.
+    if glsl.count('texture_transform(') != 5 or glsl.count('tangent_space_transform(') != 2:
+        raise ValueError(f'{stage.entry} lost the linked display texture transforms')
     # The rigged entry calls the same separately linked objectSkinV as the
     # original. Only that object may consume weight4 or choose the pose ring.
     if rigged:

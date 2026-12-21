@@ -43,18 +43,37 @@ Generation functions live in [scripts/shaders](../scripts/shaders).
 | --- | --- | --- |
 | Screen | `slang/copy.slang`, `slang/post/glow.slang` and `fullscreen.slang` feed `build.screen_outputs`. | `loadScreenShader` tries generated stages first. The original interface copy, glow combine and glow luma pairs are fallback-only. FXAA itself remains GLSL. |
 | World G-buffer | `slang/world/{pbr,legacy,simple}.slang` share `gbuffer.slang`. `materials.viewer_source` adapts names and bindings. | `loadSurface` admits fragments by attachment count and texture layout. Original simple fragments remain fallbacks. Blended materials still use `materialF.glsl`. The HUD still uses both `pbropaque` stages. |
-| World PBR vertices | `slang/world/pbrVertex.slang` imports `position` and `skin`. `world_vertices.py` produces static and rigged entries. | `loadWorldVertex` handles non-HUD opaque and mask programs. The viewer still links `avatar/objectSkinV.glsl` for the pose ring or uniform palette. Failure retries the original vertex with the generated fragment, then the original pair. |
+| World PBR vertices | `slang/world/pbrVertex.slang` imports `position` and `skin`. `world_vertices.py` produces the static and rigged entries. | `loadWorldVertex` handles non-HUD opaque and mask programs. Both use the viewer's UV and tangent helpers. Rigged draws also use its palette helper. Failure retries the original vertex with the generated fragment, then the original pair. |
 | Fixed and posed lamps | `lamps.local_outputs` adapts `world/localShadow.slang` and supplies layout-specific varyings. `lamps.caster` and `lamps.outputs` embed `lamp.slang` and `lampWorn.slang` in `llproxyslang.inl` and `llwornslang.inl`. | `loadLampCasters` and `llproxypass.h` (`Device::init`) select these. The sun, moon and detailed fallback retain their own paths. |
 | Lamp bridges | `lamps.receiver`, `lamps.contact`, `lamp_packets.outputs` and `lamp_transmission.stages_for_packets` splice Slang functions into GLSL. The packet receiver combines proxy, packet and transmission math with the existing shadow filter and cube adapter. | `loadDirect` tries ordered packets, scalar proxy and standard lighting. `loadTintCasters` handles the two tint writers. `proxyPointV/F` and `packetPointF`, `packetSpotF` are generated **from GLSL**. Their separately linked helpers have different provenance. |
 | Stochastic alpha | `build.measure_outputs` embeds the generated pair in `llslangmeasure.inl`. `build.motion_outputs` joins Slang motion math to `slang/world/alphaMotionF.glsl`. | `llalphameasure.cpp` links the pair. `pipeline.cpp` (`resolveAlphaStochasticTemporal`) retains the original current pass. `llstochasticmotion.cpp` (`Opacity::link`) attaches the motion bridge to an existing surface. The original material, coverage and resolve paths still matter. |
 
 `slang-output` means Slang supplies the entry point, including cases with a
-viewer adapter. `mixed-bridge` means the generator combines Slang helpers
+viewer adapter. **The inventory counts generated outputs separately from
+the helpers and stages that form a complete linked program.**
+`mixed-bridge` means the generator combines Slang helpers
 with GLSL bodies. `glsl-output` means the generator specializes GLSL. The
 `input` column gives one starting point for the generator. See the functions
 above for all dependencies. The handwritten adapters under `indra/llrender/`
 are `llshadermgr.cpp` (indexed textures), `llpaletteshader.h` (palette
 selection) and `lllampclip.h` (original projector plane).
+
+### PBR vertex ownership by target
+
+* **OpenGL viewer.** `pbrStatic.glsl` and `pbrRigged.glsl` retain the
+  approved arithmetic for animated texture coordinates and normal-map
+  tangents by calling `texture_transform` and `tangent_space_transform` in
+  [textureUtilV.glsl](../indra/newview/app_settings/shaders/class1/deferred/textureUtilV.glsl).
+  Rigged draws also call `getObjectSkinnedTransform` in
+  [objectSkinV.glsl](../indra/newview/app_settings/shaders/class1/avatar/objectSkinV.glsl)
+  with the existing pose ring or uniform palette. These handwritten helpers
+  are linked by `LLShaderMgr::attachShaderFeatures` even when the generated
+  vertex and fragment are admitted. Keeping them preserves the arithmetic
+  used for image comparisons with the approved viewer.
+* **Vulkan target.** The offline build uses Slang for the UV and tangent
+  calculations in `world/pbrVertex.slang` and the palette calculation in
+  `world/skin.slang`. Validation of that target covers the compiled shader
+  contract. Running the program on a Vulkan device remains separate work.
 
 ## Remaining work and acceptance
 
