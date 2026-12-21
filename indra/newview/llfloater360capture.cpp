@@ -457,25 +457,17 @@ void LLFloater360Capture::capture360Images()
     setSourceImageSize();
 
     // disable buttons while we are capturing
+    const bool could_save = mSaveLocalBtn->getEnabled();
     mCaptureBtn->setEnabled(false);
     mSaveLocalBtn->setEnabled(false);
 
-    bool render_attached_lights = LLPipeline::sRenderAttachedLights;
-    // determine whether or not to include avatar in the scene as we capture the 360 panorama
-    if (gSavedSettings.getBOOL("360CaptureHideAvatars"))
-    {
-        // Turn off the avatar if UI tells us to hide it.
-        // Note: the original call to gAvatar.hide(false) did *not* hide
-        // attachments and so for most residents, there would be some debris
-        // left behind in the snapshot.
-        // Note: this toggles so if it set to on, this will turn it off and
-        // the subsequent call to the same thing after capture is finished
-        // will turn it back on again.  Similarly, for the case where it
-        // was set to off - I think this is what we need
-        LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_AVATAR);
-        LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_PARTICLES);
-        LLPipeline::sRenderAttachedLights = false;
-    }
+    const bool render_attached_lights = LLPipeline::sRenderAttachedLights;
+    const bool hide = gSavedSettings.getBOOL("360CaptureHideAvatars");
+    const bool hide_avatars = hide && gPipeline.hasRenderType(LLPipeline::RENDER_TYPE_AVATAR);
+    const bool hide_particles = hide && gPipeline.hasRenderType(LLPipeline::RENDER_TYPE_PARTICLES);
+    if (hide_avatars) LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_AVATAR);
+    if (hide_particles) LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_PARTICLES);
+    if (hide) LLPipeline::sRenderAttachedLights = false;
 
     // these are the 6 directions we will point the camera - essentially,
     // North, South, East, West, Up, Down
@@ -490,9 +482,12 @@ void LLFloater360Capture::capture360Images()
     LLViewerCamera* camera = LLViewerCamera::getInstance();
     F32 old_fov = camera->getView();
     F32 old_aspect = camera->getAspect();
-    F32 old_yaw = camera->getYaw();
+    const LLVector3 old_direction = camera->getAtAxis();
+    const LLVector3 old_up = camera->getUpAxis();
 
     // stop the motion of as much of the world moving as much as we can
+    const bool frozen = gSavedSettings.getBOOL("FreezeTime");
+    const auto particle_limit = LLViewerPartSim::getMaxPartCount();
     freezeWorld(true);
 
     // Save the direction (in degrees) the camera is looking when we
@@ -500,8 +495,8 @@ void LLFloater360Capture::capture360Images()
     // 'GPano:InitialViewHeadingDegrees' field.
     // We need to convert from the angle getYaw() gives us into something
     // the XMP data field wants (N=0, E=90, S=180, W= 270 etc.)
-    mInitialHeadingDeg  = (float)((360 + 90 - (int)(camera->getYaw() * RAD_TO_DEG)) % 360);
-    LL_INFOS("360Capture") << "Recording a heading of " << (int)(mInitialHeadingDeg)
+    const auto heading = (float)((360 + 90 - (int)(camera->getYaw() * RAD_TO_DEG)) % 360);
+    LL_INFOS("360Capture") << "Recording a heading of " << (int)(heading)
         << " Image size: " << (S32)mSourceImageSize << LL_ENDL;
 
     // camera constants for the square, cube map capture image
@@ -521,12 +516,6 @@ void LLFloater360Capture::capture360Images()
     // construct the full path to this file - typically stored in the users'
     // Second Life settings / username / eqrimg folder.
     const std::string cubemap_js_full_path = makeFullPathToJS(cumemap_js_filename);
-
-    // Write the JavaScript file header (the top of the file before the
-    // declarations of the actual data URLs array).  In practice, all this writes
-    // is a comment - it's main purpose is to reset the file from the last time
-    // it was written
-    writeDataURLHeader(cubemap_js_full_path);
 
     // the names of the prefixes we assign as the name to each data URL and are then
     // consumed by the WebGL application. Nominally, they stand for positive and
@@ -548,6 +537,8 @@ void LLFloater360Capture::capture360Images()
 
     // time the encode process for later optimization
     auto encode_time_total = 0.0;
+    const auto revision = gPipeline.mScenePublication.revision();
+    bool complete = true;
 
     // for each of the 6 directions we shoot...
     for (int i = 0; i < 6; i++)
@@ -582,53 +573,53 @@ void LLFloater360Capture::capture360Images()
 
         // call the (very) simplified snapshot code that simply deals
         // with a single image, no sub-images etc. but is very fast
-        gViewerWindow->simpleSnapshot(mRawImages[i],
-                                      mSourceImageSize, mSourceImageSize, num_render_passes);
-
-        // encode each image and write to disk while saving how long it took to do so
-        auto t_start = std::chrono::high_resolution_clock::now();
-        encodeAndSave(mRawImages[i], cubemap_js_full_path, prefixes[i]);
-        auto t_end = std::chrono::high_resolution_clock::now();
-        auto duration = std::chrono::duration_cast<std::chrono::duration<double>>(t_end - t_start);
-        encode_time_total += duration.count();
+        complete = gViewerWindow->simpleSnapshot(mRawImages[i], mSourceImageSize, mSourceImageSize, num_render_passes)
+            && revision == gPipeline.mScenePublication.revision();
 
         LLViewerStats::instance().getRecording().resume();
         LLAppViewer::instance()->resumeMainloopTimeout();
+        if (!complete) break;
 
         // update main loop timeout state
         LLAppViewer::instance()->pingMainloopTimeout("LLFloater360Capture::capture360Images");
     }
 
-    // display time to encode all 6 images.  It tends to be a fairly linear
-    // time for each so we don't need to worry about displaying the time
-    // for each - this gives us plenty to use for optimizing
-    LL_INFOS("360Capture") << "Time to encode and save 6 images was " <<
-                           encode_time_total << " seconds" << LL_ENDL;
-
-    // Write the JavaScript file footer (the bottom of the file after the
-    // declarations of the actual data URLs array). The footer comprises of
-    // a JavaScript array declaration that references the 6 data URLs generated
-    // previously and is what is referred to in the display HTML file
-    // (newview/skins/default/html/common/equirectangular/display_eqr.html)
-    writeDataURLFooter(cubemap_js_full_path);
-
     // unfreeze the world now we have our shots
     freezeWorld(false);
+    if (frozen) gSavedSettings.setBOOL("FreezeTime", true);
+    LLViewerPartSim::setMaxPartCount(particle_limit);
 
     // restore original view/camera/avatar settings settings
     camera->setAspect(old_aspect);
     camera->setView(old_fov);
-    camera->yaw(old_yaw);
+    camera->lookDir(old_direction, old_up);
     LLPipeline::sUseOcclusion = old_occlusion;
 
-    // if we toggled off the avatar because the Hide check box was ticked,
-    // we should toggle it back to where it was before we started the capture
-    if (gSavedSettings.getBOOL("360CaptureHideAvatars"))
+    if (hide_avatars) LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_AVATAR);
+    if (hide_particles) LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_PARTICLES);
+    if (hide) LLPipeline::sRenderAttachedLights = render_attached_lights;
+
+    if (!complete)
     {
-        LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_AVATAR);
-        LLPipeline::toggleRenderTypeControl(LLPipeline::RENDER_TYPE_PARTICLES);
-        LLPipeline::sRenderAttachedLights = render_attached_lights;
+        LL_WARNS("360Capture") << "Capture cancelled before all six faces were available." << LL_ENDL;
+        mCaptureBtn->setEnabled(true);
+        mSaveLocalBtn->setEnabled(could_save);
+        return;
     }
+
+    mInitialHeadingDeg = heading;
+    // Keep the previous panorama intact if any face could not be rendered.
+    writeDataURLHeader(cubemap_js_full_path);
+    for (int i = 0; i < 6; ++i)
+    {
+        LLAppViewer::instance()->pauseMainloopTimeout();
+        const auto start = std::chrono::steady_clock::now();
+        encodeAndSave(mRawImages[i], cubemap_js_full_path, prefixes[i]);
+        encode_time_total += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        LLAppViewer::instance()->resumeMainloopTimeout();
+    }
+    writeDataURLFooter(cubemap_js_full_path);
+    LL_INFOS("360Capture") << "Time to encode and save 6 images was " << encode_time_total << " seconds" << LL_ENDL;
 
     // record that we missed some shots in the log for later debugging
     // note: we use 5 and not 6 because the first shot isn't regarded

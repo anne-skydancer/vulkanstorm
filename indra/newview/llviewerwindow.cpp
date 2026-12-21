@@ -192,6 +192,7 @@
 #include "pipeline.h"
 #include "llappviewer.h"
 #include "llviewerdisplay.h"
+#include "llframecapture.h"
 #include "llspatialpartition.h"
 #include "llviewerjoystick.h"
 #include "llviewermenufile.h" // LLFilePickerReplyThread
@@ -250,6 +251,7 @@ extern bool gDisplaySwapBuffers;
 extern bool gDepthDirty;
 extern bool gResizeScreenTexture;
 extern bool gCubeSnapshot;
+extern bool gSnapshot;
 extern bool gSnapshotNoPost;
 
 LLViewerWindow  *gViewerWindow = NULL;
@@ -6089,7 +6091,8 @@ bool LLViewerWindow::saveSnapshot(const std::string& filepath, S32 image_width, 
     LL_INFOS() << "Saving snapshot to: " << filepath << LL_ENDL;
 
     LLPointer<LLImageRaw> raw = new LLImageRaw;
-    bool success = rawSnapshot(raw, image_width, image_height, true, false, show_ui, show_hud, do_rebuild, show_balance);
+    bool success = rawSnapshot(raw, image_width, image_height, true, false, show_ui, show_hud,
+                               do_rebuild, false, show_balance, type);
 
     if (success)
     {
@@ -6159,10 +6162,53 @@ bool LLViewerWindow::thumbnailSnapshot(LLImageRaw *raw, S32 preview_width, S32 p
 // Saves the image from the screen to a raw image
 // Since the required size might be bigger than the available screen, this method rerenders the scene in parts (called subimages) and copy
 // the results over to the final raw image.
+namespace
+{
+// Keep private UI state (especially a hidden balance) scoped to the
+// request. Even an allocation failure can otherwise leak into the next
+// preview or expose an intermediate image on the window surface.
+class CaptureState final
+{
+public:
+    explicit CaptureState(LLViewerWindow& window)
+        : mWindow(window), mCursor(window.getWindow()->getCursor()) {}
+    CaptureState(const CaptureState&) = delete;
+    CaptureState& operator=(const CaptureState&) = delete;
+    void rendered() { mRendered = true; }
+    ~CaptureState()
+    {
+        gSnapshot = mSnapshot;
+        gSnapshotNoPost = mNoPost;
+        // A rendered capture needs a repaint before presenting. A
+        // rejected request leaves any pending presentation alone.
+        gDisplaySwapBuffers = mRendered ? false : mSwap;
+        gDepthDirty = true;
+        if (mUI != gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI))
+        {
+            LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+        }
+        LLPipeline::sShowHUDAttachments = mHud;
+        if (gStatusBar) gStatusBar->setBalanceVisible(mBalance);
+        mWindow.setCursor(mCursor);
+    }
+
+private:
+    LLViewerWindow& mWindow;
+    ECursorType mCursor;
+    bool mSwap = gDisplaySwapBuffers;
+    bool mRendered = false;
+    bool mSnapshot = gSnapshot;
+    bool mNoPost = gSnapshotNoPost;
+    bool mUI = gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI);
+    bool mHud = LLPipeline::sShowHUDAttachments;
+    bool mBalance = gStatusBar && gStatusBar->getBalanceVisible();
+};
+}
+
 bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_height,
     bool keep_window_aspect, bool is_texture, bool show_ui, bool show_hud, bool do_rebuild, bool no_post, bool show_balance, LLSnapshotModel::ESnapshotLayerType type, S32 max_size)
 {
-    if (!raw)
+    if (gPipeline.mScenePublication.active() || !raw || max_size <= 0 || !llframe::Capture::validRGB(image_width, image_height))
     {
         return false;
     }
@@ -6177,6 +6223,23 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         }
     }
 
+    CaptureState capture(*this);
+    const auto revision = gPipeline.mScenePublication.revision();
+    const LLRect saved_rect = mWorldViewRectRaw;
+    const LLRect saved_scaled = mWorldViewRectScaled;
+    const auto restore_rect = llframe::RestoreCapture([&]()
+    {
+        if (mWorldViewRectRaw != saved_rect || mWorldViewRectScaled != saved_scaled)
+        {
+            const LLRect previous = mWorldViewRectScaled;
+            mWorldViewRectRaw = saved_rect;
+            mWorldViewRectScaled = saved_scaled;
+            LLViewerCamera::getInstance()->setViewHeightInPixels(saved_rect.getHeight());
+            LLViewerCamera::getInstance()->setAspect(getWorldViewAspectRatio());
+            gResizeScreenTexture = true;
+            mOnWorldViewRectUpdated(previous, saved_scaled);
+        }
+    });
     // PRE SNAPSHOT
     gSnapshotNoPost = no_post;
     gDisplaySwapBuffers = false;
@@ -6211,6 +6274,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
     // SNAPSHOT
     S32 window_width  = snapshot_width;
     S32 window_height = snapshot_height;
+    if (window_width <= 0 || window_height <= 0) return false;
 
     // Note: Scaling of the UI is currently *not* supported so we limit the output size if UI is requested
     if (show_ui)
@@ -6222,15 +6286,17 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         setBalanceVisible(show_balance);
     }
 
-    S32 original_width = 0;
-    S32 original_height = 0;
+    // The allocator applies the user's resolution scale. Feeding it the
+    // size of deferredScreen would apply the scale again on restoration.
+    const U32 original_width = gPipeline.mRT->width;
+    const U32 original_height = gPipeline.mRT->height;
     bool reset_deferred = false;
     F32 original_fov = LLViewerCamera::getInstance()->getView();
 
     LLRenderTarget scratch_space;
 
     // Lambda to restore deferred if needed when finished or in the case of early return
-    auto restore_deferred = [&]()
+    const auto restore_deferred = llframe::RestoreCapture([&]()
     {
         if (reset_deferred)
         {
@@ -6242,7 +6308,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
             scratch_space.release();
             gPipeline.allocateScreenBuffer(original_width, original_height);
         }
-    };
+    });
 
     F32 scale_factor = 1.0f ;
     if (!keep_window_aspect || (image_width > window_width) || (image_height > window_height))
@@ -6250,15 +6316,12 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         if ((image_width <= gGLManager.mGLMaxTextureSize && image_height <= gGLManager.mGLMaxTextureSize) &&
             (image_width > window_width || image_height > window_height) && LLPipeline::sRenderDeferred && !show_ui)
         {
-            // <FS:Ansariel> FIRE-15667: 24bit depth maps
-            //U32 color_fmt = type == LLSnapshotModel::SNAPSHOT_TYPE_DEPTH ? GL_DEPTH_COMPONENT : GL_RGBA;
-            U32 color_fmt = (type == LLSnapshotModel::SNAPSHOT_TYPE_DEPTH || type == LLSnapshotModel::SNAPSHOT_TYPE_DEPTH24) ? GL_DEPTH_COMPONENT : GL_RGBA;
-            // </FS:Ansariel>
+            // The target already allocates separate depth storage. Depth
+            // readback also needs a renderable colour attachment.
+            const U32 color_fmt = GL_RGBA;
             if (scratch_space.allocate(image_width, image_height, color_fmt, true))
             {
-                original_width = gPipeline.mRT->deferredScreen.getWidth();
-                original_height = gPipeline.mRT->deferredScreen.getHeight();
-
+                if (!original_width || !original_height) return false;
                 if (gPipeline.allocateScreenBuffer(image_width, image_height))
                 {
                     window_width = image_width;
@@ -6282,7 +6345,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                 else
                 {
                     scratch_space.release();
-                    gPipeline.allocateScreenBuffer(original_width, original_height);
+                    if (!gPipeline.allocateScreenBuffer(original_width, original_height)) return false;
                 }
             }
         }
@@ -6303,9 +6366,6 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         LL_WARNS() << "over scaling UI not supported." << LL_ENDL;
     }
 
-    S32 buffer_x_offset = llfloor(((window_width  - snapshot_width)  * scale_factor) / 2.f);
-    S32 buffer_y_offset = llfloor(((window_height - snapshot_height) * scale_factor) / 2.f);
-
     S32 image_buffer_x = llfloor(snapshot_width  * scale_factor) ;
     S32 image_buffer_y = llfloor(snapshot_height * scale_factor) ;
 
@@ -6316,23 +6376,24 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         image_buffer_y = llfloor(snapshot_height * scale_factor) ;
     }
 
+    S32 buffer_x_offset = llfloor(((window_width  - snapshot_width)  * scale_factor) / 2.f);
+    S32 buffer_y_offset = llfloor(((window_height - snapshot_height) * scale_factor) / 2.f);
+
+    llframe::Capture ticket(revision, LLRenderTarget::getCurrentBoundTarget());
     LLImageDataLock lock(raw);
 
-    if ((image_buffer_x > 0) && (image_buffer_y > 0))
+    if (llframe::Capture::validRGB(image_buffer_x, image_buffer_y))
     {
         raw->resize(image_buffer_x, image_buffer_y, 3);
     }
     else
     {
-        restore_deferred();
-        setBalanceVisible(true);
         return false;
     }
 
-    if (raw->isBufferInvalid())
+    if (raw->isBufferInvalid() || raw->getComponents() != 3 ||
+        raw->getWidth() != image_buffer_x || raw->getHeight() != image_buffer_y)
     {
-        restore_deferred();
-        setBalanceVisible(true);
         return false;
     }
 
@@ -6347,36 +6408,50 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         LLHUDObject::reshapeAll();*/
     }
 
-    S32 output_buffer_offset_y = 0;
+    std::uint64_t copied = 0;
 
     F32 depth_conversion_factor_1 = (LLViewerCamera::getInstance()->getFar() + LLViewerCamera::getInstance()->getNear()) / (2.f * LLViewerCamera::getInstance()->getFar() * LLViewerCamera::getInstance()->getNear());
     F32 depth_conversion_factor_2 = (LLViewerCamera::getInstance()->getFar() - LLViewerCamera::getInstance()->getNear()) / (2.f * LLViewerCamera::getInstance()->getFar() * LLViewerCamera::getInstance()->getNear());
+
+    bool attempted = false;
+    const auto restore_draw_orders = llframe::RestoreCapture([&]()
+    {
+        if (attempted && do_rebuild) gPipeline.resetDrawOrders();
+    });
+    // Reuse the depth scanline for every tile row in this request.
+    std::vector<GLfloat> depth_row;
+    if (type != LLSnapshotModel::SNAPSHOT_TYPE_COLOR)
+    {
+        depth_row.resize(window_width);
+    }
 
     // Subimages are in fact partial rendering of the final view. This happens when the final view is bigger than the screen.
     // In most common cases, scale_factor is 1 and there's no more than 1 iteration on x and y
     for (int subimage_y = 0; subimage_y < scale_factor; ++subimage_y)
     {
-        S32 subimage_y_offset = llclamp(buffer_y_offset - (subimage_y * window_height), 0, window_height);;
-        // handle fractional columns
-        U32 read_height = llmax(0, (window_height - subimage_y_offset) -
-            llmax(0, (window_height * (subimage_y + 1)) - (buffer_y_offset + raw->getHeight())));
-
-        S32 output_buffer_offset_x = 0;
+        const auto rows = llframe::Capture::span(subimage_y, window_height, buffer_y_offset, image_buffer_y);
+        const U32 read_height = rows.length;
+        const S32 subimage_y_offset = rows.source;
         for (int subimage_x = 0; subimage_x < scale_factor; ++subimage_x)
         {
             gDisplaySwapBuffers = false;
             gDepthDirty = true;
 
-            S32 subimage_x_offset = llclamp(buffer_x_offset - (subimage_x * window_width), 0, window_width);
-            // handle fractional rows
-            U32 read_width = llmax(0, (window_width - subimage_x_offset) -
-                                    llmax(0, (window_width * (subimage_x + 1)) - (buffer_x_offset + raw->getWidth())));
+            const auto columns = llframe::Capture::span(subimage_x, window_width, buffer_x_offset, image_buffer_x);
+            const U32 read_width = columns.length;
+            const S32 subimage_x_offset = columns.source;
 
             // Skip rendering and sampling altogether if either width or height is degenerated to 0 (common in cropping cases)
             if (read_width && read_height)
             {
                 const U32 subfield = subimage_x+(subimage_y*llceil(scale_factor));
-                display(do_rebuild, scale_factor, subfield, true);
+                attempted = true;
+                const bool rendered = display(do_rebuild, scale_factor, subfield, true);
+                if (rendered) capture.rendered();
+                if (!ticket.accept(rendered, gPipeline.mScenePublication.revision(), LLRenderTarget::getCurrentBoundTarget()))
+                {
+                    return false;
+                }
 
                 if (!LLPipeline::sRenderDeferred)
                 {
@@ -6388,13 +6463,7 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
 
                 for (U32 out_y = 0; out_y < read_height ; out_y++)
                 {
-                    S32 output_buffer_offset = (
-                                                (out_y * (raw->getWidth())) // ...plus iterated y...
-                                                + (window_width * subimage_x) // ...plus subimage start in x...
-                                                + (raw->getWidth() * window_height * subimage_y) // ...plus subimage start in y...
-                                                - output_buffer_offset_x // ...minus buffer padding x...
-                                                - (output_buffer_offset_y * (raw->getWidth()))  // ...minus buffer padding y...
-                                                ) * raw->getComponents();
+                    const U32 output_buffer_offset = ((rows.dest + out_y) * image_buffer_x + columns.dest) * 3u;
 
                     // Ping the watchdog thread every 100 lines to keep us alive (arbitrary number, feel free to change)
                     if (out_y % 100 == 0)
@@ -6416,17 +6485,16 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                         // <FS:Ansariel> FIRE-15667: 24bit depth maps
                         else if (type == LLSnapshotModel::SNAPSHOT_TYPE_DEPTH24)
                         {
-                            LLPointer<LLImageRaw> depth_line_buffer = new LLImageRaw(read_width, 1, sizeof(GLfloat)); // need to store floating point values
                             glReadPixels(
                                          subimage_x_offset, out_y + subimage_y_offset,
                                          read_width, 1,
                                          GL_DEPTH_COMPONENT, GL_FLOAT,
-                                         depth_line_buffer->getData()// current output pixel is beginning of buffer...
+                                         depth_row.data()
                                          );
 
                             for (S32 i = 0; i < (S32)read_width; i++)
                             {
-                                F32 depth_float = *(F32*)(depth_line_buffer->getData() + (i * sizeof(F32)));
+                                F32 depth_float = depth_row[i];
 
                                 F32 linear_depth_float = 1.f / (depth_conversion_factor_1 - (depth_float * depth_conversion_factor_2));
                                 U32 RGB24 = F32_to_U32(linear_depth_float, LLViewerCamera::getInstance()->getNear(), LLViewerCamera::getInstance()->getFar());
@@ -6448,19 +6516,17 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                         else // LLSnapshotModel::SNAPSHOT_TYPE_DEPTH
                         {
                             // <FS> Fix buffer creation using the wrong type
-                            //LLPointer<LLImageRaw> depth_line_buffer = new LLImageRaw(read_width, 1, sizeof(GL_FLOAT)); // need to store floating point values
-                            LLPointer<LLImageRaw> depth_line_buffer = new LLImageRaw(read_width, 1, sizeof(GLfloat)); // need to store floating point values
                             // </FS>
                             glReadPixels(
                                          subimage_x_offset, out_y + subimage_y_offset,
                                          read_width, 1,
                                          GL_DEPTH_COMPONENT, GL_FLOAT,
-                                         depth_line_buffer->getData()// current output pixel is beginning of buffer...
+                                         depth_row.data()
                                          );
 
                             for (S32 i = 0; i < (S32)read_width; i++)
                             {
-                                F32 depth_float = *(F32*)(depth_line_buffer->getData() + (i * sizeof(F32)));
+                                F32 depth_float = depth_row[i];
 
                                 F32 linear_depth_float = 1.f / (depth_conversion_factor_1 - (depth_float * depth_conversion_factor_2));
                                 U8 depth_byte = F32_to_U8(linear_depth_float, LLViewerCamera::getInstance()->getNear(), LLViewerCamera::getInstance()->getFar());
@@ -6474,36 +6540,16 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
                     }
                 }
             }
-            output_buffer_offset_x += subimage_x_offset;
+            copied += std::uint64_t(read_width) * read_height;
             stop_glerror();
         }
-        output_buffer_offset_y += subimage_y_offset;
     }
-
-    gDisplaySwapBuffers = false;
-    gSnapshotNoPost = false;
-    gDepthDirty = true;
-
-    // POST SNAPSHOT
-    if (!gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI))
-    {
-        LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
-    }
-
-    if (hide_hud)
-    {
-        LLPipeline::sShowHUDAttachments = true;
-    }
-
-    /*if (high_res)
-    {
-        initFonts(1.f);
-        LLHUDObject::reshapeAll();
-    }*/
+    if (!attempted || copied != std::uint64_t(image_buffer_x) * image_buffer_y) return false;
 
     // Pre-pad image to number of pixels such that the line length is a multiple of 4 bytes (for BMP encoding)
     // Note: this formula depends on the number of components being 3.  Not obvious, but it's correct.
     image_width += (image_width * 3) % 4;
+    if (!llframe::Capture::validRGB(image_width, image_height)) return false;
 
     bool ret = true ;
     // Resize image
@@ -6516,32 +6562,25 @@ bool LLViewerWindow::rawSnapshot(LLImageRaw *raw, S32 image_width, S32 image_hei
         ret = raw->scale( image_width, image_height, false );
     }
 
-    setCursor(UI_CURSOR_ARROW);
-
-    if (do_rebuild)
-    {
-        // If we had to do a rebuild, that means that the lists of drawables to be rendered
-        // was empty before we started.
-        // Need to reset these, otherwise we call state sort on it again when render gets called the next time
-        // and we stand a good chance of crashing on rebuild because the render drawable arrays have multiple copies of
-        // objects on them.
-        gPipeline.resetDrawOrders();
-    }
-
-    restore_deferred();
-
     if (high_res)
     {
         send_agent_resume();
     }
-    setBalanceVisible(true);
-
     return ret;
 }
 
 bool LLViewerWindow::simpleSnapshot(LLImageRaw* raw, S32 image_width, S32 image_height, const int num_render_passes)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_APP;
+    if (gPipeline.mScenePublication.active() || !raw || num_render_passes < 1 ||
+        image_width > gGLManager.mGLMaxTextureSize || image_height > gGLManager.mGLMaxTextureSize || !llframe::Capture::validRGB(image_width, image_height) ||
+        raw->isBufferInvalid() || raw->getWidth() != image_width || raw->getHeight() != image_height ||
+        raw->getComponents() != 3)
+    {
+        return false;
+    }
+    CaptureState capture(*this);
+    const auto revision = gPipeline.mScenePublication.revision();
     gDisplaySwapBuffers = false;
 
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT); // stencil buffer is deprecated | GL_STENCIL_BUFFER_BIT);
@@ -6561,25 +6600,31 @@ bool LLViewerWindow::simpleSnapshot(LLImageRaw* raw, S32 image_width, S32 image_
 
     LLRect window_rect = getWorldViewRectRaw();
 
-    S32 original_width = LLPipeline::sRenderDeferred ? gPipeline.mRT->deferredScreen.getWidth() : gViewerWindow->getWorldViewWidthRaw();
-    S32 original_height = LLPipeline::sRenderDeferred ? gPipeline.mRT->deferredScreen.getHeight() : gViewerWindow->getWorldViewHeightRaw();
+    // Save logical dimensions so all six faces restore the same screen.
+    const U32 original_width = LLPipeline::sRenderDeferred ? gPipeline.mRT->width : gViewerWindow->getWorldViewWidthRaw();
+    const U32 original_height = LLPipeline::sRenderDeferred ? gPipeline.mRT->height : gViewerWindow->getWorldViewHeightRaw();
+    if (!original_width || !original_height) return false;
 
     LLRenderTarget scratch_space;
     U32 color_fmt = GL_RGBA;
-    if (scratch_space.allocate(image_width, image_height, color_fmt, true))
+    if (!scratch_space.allocate(image_width, image_height, color_fmt, true)) return false;
+    if (!gPipeline.allocateScreenBuffer(image_width, image_height))
     {
-        if (gPipeline.allocateScreenBuffer(image_width, image_height))
-        {
-            mWorldViewRectRaw.set(0, image_height, image_width, 0);
-
-            scratch_space.bindTarget();
-        }
-        else
-        {
-            scratch_space.release();
-            gPipeline.allocateScreenBuffer(original_width, original_height);
-        }
+        scratch_space.release();
+        gPipeline.allocateScreenBuffer(original_width, original_height);
+        return false;
     }
+    mWorldViewRectRaw.set(0, image_height, image_width, 0);
+    scratch_space.bindTarget();
+    const auto restore = llframe::RestoreCapture([&]()
+    {
+        gPipeline.resetDrawOrders();
+        mWorldViewRectRaw = window_rect;
+        scratch_space.flush();
+        scratch_space.release();
+        gPipeline.allocateScreenBuffer(original_width, original_height);
+    });
+    llframe::Capture ticket(revision, &scratch_space);
 
     // we render the scene more than once since this helps
     // greatly with the objects not being drawn in the
@@ -6605,7 +6650,12 @@ bool LLViewerWindow::simpleSnapshot(LLImageRaw* raw, S32 image_width, S32 image_
         const bool do_rebuild = true;
         const F32 zoom = 1.0;
         const bool for_snapshot = true;
-        display(do_rebuild, zoom, subfield, for_snapshot);
+        const bool rendered = display(do_rebuild, zoom, subfield, for_snapshot);
+        if (rendered) capture.rendered();
+        if (!ticket.accept(rendered, gPipeline.mScenePublication.revision(), LLRenderTarget::getCurrentBoundTarget()))
+        {
+            return false;
+        }
     }
 
     LLImageDataSharedLock lock(raw);
@@ -6618,30 +6668,6 @@ bool LLViewerWindow::simpleSnapshot(LLImageRaw* raw, S32 image_width, S32 image_
         raw->getData()
     );
     stop_glerror();
-
-    gDisplaySwapBuffers = false;
-    gDepthDirty = true;
-
-    if (!gPipeline.hasRenderDebugFeatureMask(LLPipeline::RENDER_DEBUG_FEATURE_UI))
-    {
-        if (prev_draw_ui)
-        {
-            LLPipeline::toggleRenderDebugFeature(LLPipeline::RENDER_DEBUG_FEATURE_UI);
-        }
-    }
-
-    if (hide_hud)
-    {
-        LLPipeline::sShowHUDAttachments = true;
-    }
-
-    setCursor(UI_CURSOR_ARROW);
-
-    gPipeline.resetDrawOrders();
-    mWorldViewRectRaw = window_rect;
-    scratch_space.flush();
-    scratch_space.release();
-    gPipeline.allocateScreenBuffer(original_width, original_height);
 
     return true;
 }
