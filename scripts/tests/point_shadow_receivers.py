@@ -23,7 +23,7 @@ U, I, P, F = C.c_uint, C.c_int, C.c_void_p, C.c_float
 TEX2D, ARRAY = 0x0DE1, 0x8C1A
 
 
-def receiver(packet):
+def reconstruction():
     def function(text, signature):
         start = text.index(signature)
         return text[start:text.index('\n}', start)+2] + '\n'
@@ -33,7 +33,6 @@ def receiver(packet):
     constants = re.findall(r'constexpr float (SHADOW_(?:BIAS|NORMAL_OFFSET|PLANE_BIAS_MAX)_TEXELS) = ([\d.]+)f;', fit)
     assert len(constants) == 3
     defines = ''.join(f'#define {k} {v}\n' for k, v in constants)
-    source = (SOURCE/('packetLampF.glsl' if packet else 'proxyLampF.glsl')).read_text(encoding='utf-8')
     # Keep the actual reconstruction, geometric normal, bias and all gathers.
     code = '''#version 460 core
 uniform mat4 inv_proj;
@@ -46,7 +45,12 @@ layout(location=0) out vec4 result;
         code += function(deferred, signature)
     code += common[common.index('#define SHADOW_EDGE_REL'):common.index('#endif // !SHADOW_COMMON_NO_DEPTH')]
     code += function(common, 'vec3 shadowReceiverGeometry(')
-    code += source + '''
+    return code
+
+
+def receiver(packet):
+    source = (SOURCE/('packetLampF.glsl' if packet else 'proxyLampF.glsl')).read_text(encoding='utf-8')
+    code = reconstruction() + source + '''
 void main()
 {
     vec2 uv = gl_FragCoord.xy / screen_res;
@@ -65,6 +69,76 @@ void main()
 }
 '''
     return [(0x8B31, vert), (0x8B30, code)]
+
+
+def contacts(ctx, depth, out):
+    """Keep the original visibility fixed to isolate the contact contribution."""
+    fn = ctx['fn']
+    fragment = (SOURCE/'lampContactF.glsl').read_text(encoding='utf-8')
+    for packet in (False, True):
+        kind = 'vec3' if packet else 'float'
+        base = 'original' if packet else 'original.r'
+        entry = reconstruction() + f'''
+uniform vec3 original;
+{kind} sampleProjectorShadow(vec3 p, vec3 n, vec2 uv) {{ return {base}; }}
+{kind} sampleLampWithContact(vec3 p, vec3 n, vec2 uv);
+void main()
+{{
+    vec2 uv = gl_FragCoord.xy / screen_res;
+    result = vec4(vec3(sampleLampWithContact(getPosition(uv).xyz, vec3(0,0,1), uv)), 1.0);
+}}
+'''
+        header = '#version 460 core\n#define sampleProjectorShadow sampleLampWithContact\n'
+        if packet:
+            header += '#define PACKET_LAMP 1\n'
+        program = ctx['program']([receiver(packet)[0], (0x8B30, entry), (0x8B30, header + fragment)])
+        ctx['use'](program)
+
+        def slot(name):
+            loc = fn('glGetUniformLocation', I, U, C.c_char_p)(program, name.encode())
+            assert loc >= 0, name
+            return loc
+        fn('glUniform2f', None, I, F, F)(slot('screen_res'), WIDTH, HEIGHT)
+        uniform3 = fn('glUniform3f', None, I, F, F, F)
+        colour = np.array([.8, .4, .2] if packet else [.8]*3, np.float32)
+
+        def draw(height, z=4., facing=2., reach=128., visibility=colour):
+            # A flat receiver and a 15 mm strip, three pixels across.
+            scene = np.full((HEIGHT, WIDTH), .5, np.float32)
+            scene[:, 104:107] -= .5 * height
+            fn('glTextureSubImage2D', None, U, I, I, I, I, I, U, U, P)(
+                depth, 0, 0, 0, WIDTH, HEIGHT, 0x1903, 0x1406, scene.ctypes.data)
+            inv = np.diag([WIDTH*.0025, HEIGHT*.0025, -1., 1.])
+            inv[2, 3] = -z
+            for name, mat in (('inv_proj', inv), ('projection_matrix', np.linalg.inv(inv))):
+                data = np.ascontiguousarray(mat.T, np.float32)
+                fn('glUniformMatrix4fv', None, I, I, C.c_ubyte, P)(slot(name), 1, 0, data.ctypes.data)
+            uniform3(slot('original'), *visibility)
+            fn('glUniform1f', None, I, F)(slot('spot_shadow_reach'), reach)
+            origin = [3., 0., facing-z]
+            if packet:
+                fn('glUniform4f', None, I, F, F, F, F)(slot('lampData[9]'), *origin, 0.)
+            else:
+                uniform3(slot('proj_shadow_origin'), *origin)
+            fn('glDrawArrays', None, U, I, I)(4, 0, 3)
+            image = np.empty((HEIGHT, WIDTH, 4), np.float32)
+            fn('glGetTextureImage', None, U, I, U, U, I, P)(
+                out, 0, 0x1908, 0x1406, image.nbytes, image.ctypes.data)
+            assert not fn('glGetError', U)()
+            return image[:, :, :3]
+
+        for control in (draw(0.), draw(.6), draw(.07, z=19.), draw(.07, facing=.1),
+                        draw(.07, reach=3.)):
+            assert (control == colour).all()
+        assert not draw(.07, visibility=np.zeros(3)).any()
+        shadow = draw(.07)
+        assert np.array_equal(shadow, draw(.07))
+        assert (shadow[:, :90] == colour).all() and (shadow[:, 104:] == colour).all()
+        ratio = shadow / colour
+        assert np.allclose(ratio, ratio[:, :, :1]) and .149 <= ratio.min() < .20
+        assert (ratio[:, 95:104, 0] < .5).sum() > HEIGHT * 4
+        print('packet' if packet else 'scalar', 'contact strip, tint, distance, grazing and flat controls passed')
+        fn('glDeleteProgram', None, U)(program)
 
 
 def scenes():
@@ -186,3 +260,4 @@ def check(exe):
         print('packet' if packet else 'scalar', len(masks)*WIDTH*HEIGHT, 'pixels,',
               covered, 'shadowed with reduced masks,', sum(6-m.bit_count() for m in masks),
               'of', len(masks)*6, 'unneeded faces omitted, no differences')
+    contacts(ctx, depth, out)

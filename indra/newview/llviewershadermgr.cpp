@@ -2364,6 +2364,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
                 {
                     lamp.addPermutation("PROXY_LAMP", "1");
                     if (packets) lamp.addPermutation("PACKET_LAMP", "1");
+                    // Redirect only the direct-light entry points. The shared receiver
+                    // is compiled separately and remains callable by the contact pass.
+                    lamp.addPermutation("sampleProjectorShadow", "sampleLampWithContact");
+                    lamp.mShaderFiles.emplace_back("deferred/lampContactF.glsl", GL_FRAGMENT_SHADER);
                     if (!lamp_objects.mProgramObject)
                     {
                         // Failed links call unloadInternal(), which marks attached

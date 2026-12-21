@@ -62,7 +62,13 @@ int main()
         assert(sLampShadersReady==canLoadLampShaders());
         assert(sPacketLampsReady==(failure==0));
         const auto check=[&](const LLGLSLShader& program,bool spot,bool fullscreen) {
-            assert(program.mShaderFiles.size()==2);
+            assert(program.mShaderFiles.size()==2+unsigned(sLampShadersReady));
+            assert(bool(program.mDefines.count("sampleProjectorShadow"))==sLampShadersReady);
+            if (sLampShadersReady)
+            {
+                assert(program.mShaderFiles[2].first=="deferred/lampContactF.glsl");
+                assert(program.mShaderFiles[2].second==GL_FRAGMENT_SHADER);
+            }
             assert(bool(program.mDefines.count("PACKET_LAMP"))==sPacketLampsReady);
             assert(bool(program.mDefines.count("PROXY_LAMP"))==sLampShadersReady);
             assert(bool(program.mDefines.count("MULTI_SPOTLIGHT"))==fullscreen);

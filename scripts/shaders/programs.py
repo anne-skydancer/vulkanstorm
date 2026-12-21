@@ -77,6 +77,7 @@ LAMP_STAGES = (
     Stage('lamp.slang', 'proxyCheck', 'frag', ('f4',), ('f',), ((23, 'usampler2DArray'),)),
     Stage('lamp.slang', 'checkPlane', 'frag', ('f4', 'f4'), ('f4',)),
     Stage('lampPacket.slang', 'checkLampPacket', 'frag', ('f4',), ('f4',)),
+    Stage('lampContact.slang', 'checkLampContact', 'frag', ('f4',), ('f4',)),
     Stage('lampTransmission.slang', 'checkTintWrite', 'frag', ('f4', 'f4', 'f3'), ('f4',),
           ((6, 'rwssbo(0:array4u)'),), defines=('TINT_PRODUCER',)),
     Stage('lampTransmission.slang', 'checkTintRead', 'frag', ('f4',), ('f3',),
@@ -101,5 +102,5 @@ PAIRS = {
 # validation drivers for functions that ship inside the receiver.
 MODULES = ('fullscreen.slang', 'world/position.slang', 'world/gbuffer.slang')
 DRIVERS = ('proxyCheck', 'checkPlane', 'localShadow', 'checkLampPacket')
-DRIVERS += ('checkTintWrite', 'checkTintRead')
+DRIVERS += ('checkTintWrite', 'checkTintRead', 'checkLampContact')
 DRIVERS += ('checkMotion',)

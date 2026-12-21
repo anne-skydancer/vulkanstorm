@@ -44,14 +44,13 @@ void exercise(CellGrid shape)
 {
     std::array<Tile, kMaxCells> tiles{};
     grid::Cells<Tile> cells{};
-    for (int j = 0; j < shape.gv; ++j)
-        for (int i = 0; i < shape.gu; ++i)
-        {
-            const auto idx = cellIndex(i, j);
-            cells[idx] = &tiles[idx];
-            tiles[idx].grid = shape;
-            tiles[idx].rect = {idx * 512u, 0, 512};
-        }
+    for (unsigned idx = 0; idx < cells.size(); ++idx)
+    {
+        if (!shape.uses(idx)) continue;
+        cells[idx] = &tiles[idx];
+        tiles[idx].grid = shape;
+        tiles[idx].rect = {idx * 512u, 0, 512};
+    }
     unsigned captured = 0, copied = 0, frame = 100;
     auto capture = [&](Image& target) {
         target = {0, ++captured, true};
@@ -133,7 +132,7 @@ void exercise(CellGrid shape)
         t->lampMoving = t->poseStale = false;
     }
     auto& a = tiles[0];
-    const unsigned adjacent = shape.gu > 1 ? 1u : cellIndex(0, 1);
+    const unsigned adjacent = shape.uses(1) ? 1u : cellIndex(0, 1);
     auto& b = tiles[adjacent];
     a.pending = b.pending = true;
     grid::begin(cells, capture);
@@ -147,6 +146,21 @@ void exercise(CellGrid shape)
     // Neither an incomplete grid nor a "nearly identical" producer is coherent.
     cells[adjacent] = nullptr;
     assert(!grid::complete(cells));
+    if (shape.faces)
+    {
+        // Same count, wrong face. It must neither stage nor publish.
+        cells[5] = &b;
+        a.pending = true;
+        grid::begin(cells, capture);
+        assert(!a.stage.target.valid && !grid::complete(cells));
+        cells[5] = nullptr;
+        cells[adjacent] = &b;
+        grid::begin(cells, capture);
+        std::swap(cells[5], cells[adjacent]);
+        assert(!submit(a));
+        std::swap(cells[5], cells[adjacent]);
+        assert(grid::publish(cells, copy));
+    }
     cells[adjacent] = &b;
     b.drawnPose = b.curPose;
     assert(!grid::complete(cells));
@@ -289,6 +303,33 @@ int main()
     exercise({1, 4});
     exercise({2, 3});
     exercise({4, 4});
+    assert(!projectorGrid(1.05, 1.05, true).cells());
+    assert(projectorGrid(14., 14., false) == gridOf(14., 14.));
+    const double modest = std::tan(1.65 * .5);
+    assert(projectorGrid(modest, modest, true) == gridOf(modest, modest));
+    const auto horizontal = projectorGrid(2.051, 1., true);
+    const auto vertical = projectorGrid(.9, 14., true);
+    const auto both = projectorGrid(1.001, 14., true);
+    assert(horizontal.faces == 7 && horizontal.count() == 3);
+    assert(vertical.faces == 25 && vertical.count() == 3 && vertical != horizontal);
+    assert(both.faces == 31 && both.count() == 5 && both.guard() == 16);
+    for (double x : {.5, 1., 1.001, 1.05, 1.1, 2., 2.1, 3.2, 14., 45.})
+        for (double y : {.5, 1., 1.001, 1.05, 1.1, 2., 2.1, 3.2, 14., 45.})
+        {
+            const auto shape = projectorGrid(x, y, true);
+            const auto planar = gridOf(x, y);
+            assert(shape.count() <= 5);
+            assert(bool(shape.faces) == (planar.gu > 2 || planar.gv > 2));
+            if (shape.faces)
+            {
+                assert(shape.uses(0) && !shape.uses(5));
+                assert(shape.uses(1) == (x > 1.) && shape.uses(2) == (x > 1.));
+                assert(shape.uses(3) == (y > 1.) && shape.uses(4) == (y > 1.));
+            }
+        }
+    exercise(horizontal);
+    exercise(vertical);
+    exercise(both);
     motion();
 }
 '''

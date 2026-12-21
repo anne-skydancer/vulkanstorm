@@ -104,12 +104,19 @@ float sampleProjectorShadow(vec3 pos, vec3 normal, vec2 screen);''')
     return {POINT / 'proxyPointV.glsl': header + vs, POINT / 'proxyPointF.glsl': header + fs}
 
 
+def contact(text):
+    source = text['checkLampContact']
+    math = source[source.index('vec4 contactWindow_0('):source.index('layout(location = 0)')]
+    bridge = (VIEW / 'slang/lampContact.glsl').read_text(encoding='utf-8')
+    return LICENSE + NOTICE + math + bridge.removeprefix(LICENSE)
+
+
 def outputs(stages):
     from shaders import lamp_packets, lamp_transmission
     scalar = {VIEW / 'llproxyslang.inl': caster(stages),
               COMMON / 'proxyLampF.glsl': receiver(stages), **points()}
     tint, writers = lamp_transmission.stages_for_packets(scalar, stages)
-    return lamp_packets.outputs(scalar, stages, tint) | writers
+    return lamp_packets.outputs(scalar, stages, tint) | writers | {COMMON / 'lampContactF.glsl': contact(stages)}
 
 
 def local_outputs(work, glsl):

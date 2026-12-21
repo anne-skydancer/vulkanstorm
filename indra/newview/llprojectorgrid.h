@@ -95,13 +95,13 @@ bool complete(const Cells<Tile>& cells)
 {
     const auto* ref = cells[0];
     if (!ref || !ready(*ref)) return false;
-    for (int j = 0; j < ref->grid.gv; ++j)
-        for (int i = 0; i < ref->grid.gu; ++i)
-        {
-            const auto* t = cells[llprojectorpool::cellIndex(i, j)];
-            if (!t || !ready(*t) || t->grid != ref->grid || t->lamp != ref->lamp ||
-                !samePose(t->drawnPose, ref->drawnPose)) return false;
-        }
+    for (uint32_t slot = 0; slot < kMaxCells; ++slot)
+    {
+        const auto* t = cells[slot];
+        if (ref->grid.uses(slot) != (t != nullptr)) return false;
+        if (t && (!ready(*t) || t->grid != ref->grid || t->lamp != ref->lamp ||
+                  !samePose(t->drawnPose, ref->drawnPose))) return false;
+    }
     return true;
 }
 
@@ -114,17 +114,16 @@ void begin(const Cells<Tile>& cells, Capture capture, uint32_t requested = 0)
     if (!ref) return;
     bool work = false, replace = false;
     uint32_t common = requested;
-    int count = 0;
-    for (auto* t : cells)
+    for (uint32_t slot = 0; slot < kMaxCells; ++slot)
     {
+        auto* t = cells[slot];
+        if (ref->grid.uses(slot) != (t != nullptr)) return;
         if (!t) continue;
         if (!t->placed || !t->volumeValid || t->grid != ref->grid || t->lamp != ref->lamp) return;
-        ++count;
         replace |= !ready(*t) || t->poseStale || t->lampMoving;
         common = std::min(common, t->rect.size);
         work |= t->pending;
     }
-    if (count != ref->grid.count()) return;
     // Keep an in-flight generation intact across moves and changes of demand.
     // A forced repack can shrink the backing before that generation finishes.
     if (ref->stage.target.valid)
@@ -178,18 +177,17 @@ bool publish(const Cells<Tile>& cells, Copy copy)
 {
     auto* ref = cells[0];
     if (!ref) return false;
-    int count = 0;
-    for (auto* t : cells)
+    for (uint32_t slot = 0; slot < kMaxCells; ++slot)
     {
+        auto* t = cells[slot];
+        if (ref->grid.uses(slot) != (t != nullptr)) return false;
         if (!t) continue;
-        ++count;
         if (!t->placed || t->grid != ref->grid || t->lamp != ref->lamp ||
             !t->stage.target.valid || t->stage.target.width > t->rect.size ||
             !samePose(t->stage.pose, ref->stage.pose)) return false;
         if (t->stage.required ? !t->stage.frame :
             (!ready(*t) || !samePose(t->drawnPose, ref->stage.pose))) return false;
     }
-    if (count != ref->grid.count()) return false;
     for (auto* t : cells)
     {
         if (!t) continue;
