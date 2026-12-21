@@ -9,21 +9,25 @@
 #include "llvertexbuffer.h"
 #include "llmeshsupply.h"
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
 #include "llgeometrygl.h"
+#include "llwindowgl.h"
 #include <atomic>
 #include <new>
 #endif
 
 namespace llgeometry
 {
-#if !LL_WINDOWS
+#if !LL_HAS_GL46_DEVICE
 void initialize() noexcept {}
 void shutdown() noexcept {}
 bool available() noexcept { return false; }
+bool acquireWindow(std::uint32_t, std::uint32_t) noexcept { return true; }
+bool prepareSwap() noexcept { return true; }
 bool active() noexcept { return false; }
 bool inGBuffer() noexcept { return false; }
 bool canSubmitSun(const LLRenderTarget&) noexcept { return false; }
+Palette uploadPalette(const void*, const float*, std::uint32_t) noexcept { return {}; }
 Display::Display(bool) noexcept {}
 Display::~Display() = default;
 GBuffer::GBuffer(LLRenderTarget&) noexcept {}
@@ -41,15 +45,23 @@ using gl46::Serial;
 struct Owner final
 {
     explicit Owner(Serial epoch) : device(epoch, 512ull << 20) {}
+#if LL_WINDOWS
     HGLRC context = wglGetCurrentContext();
+    HDC drawable = wglGetCurrentDC();
+    bool current() const noexcept { return context == wglGetCurrentContext() && drawable == wglGetCurrentDC(); }
+#else
+    SDL_GLContext context = SDL_GL_GetCurrentContext();
+    SDL_Window* drawable = SDL_GL_GetCurrentWindow();
+    bool current() const noexcept { return context == SDL_GL_GetCurrentContext() && drawable == SDL_GL_GetCurrentWindow(); }
+#endif
     gl46::Device device;
+    gl46::WindowSurface surface;
     bool drawing{}, fault{};
     unsigned depth{};
     LLRenderTarget* target{};
     GLuint fbo{}, depthName{}, images[4]{};
     Word width{}, height{}, colors{};
 
-    bool current() const noexcept { return context == wglGetCurrentContext(); }
     bool bound() const noexcept
     {
         return target && LLRenderTarget::getCurrentBoundTarget() == target &&
@@ -117,20 +129,42 @@ thread_local Owner* owner = nullptr;
 
 bool supported() noexcept
 {
-    if (!wglGetCurrentContext() || gGLManager.mGLVersion < 4.6f) return false;
+    if (gGLManager.mGLVersion < 4.6f) return false;
+#if LL_WINDOWS
+    if (!wglGetCurrentContext() || !wglGetCurrentDC() || !WindowFromDC(wglGetCurrentDC())) return false;
+#else
+    if (!SDL_GL_GetCurrentContext() || !SDL_GL_GetCurrentWindow()) return false;
+#endif
+    // Admission is on the final drawable, not the bootstrap or a nested
+    // target. A compatibility or multisampled window keeps the viewer path.
+    GLint major{}, minor{}, draw{}, read{}, back{}, samples{-1};
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    if (major < 4 || (major == 4 && minor < 6)) return false;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    if (draw || read) return false;
+    glGetIntegerv(GL_DOUBLEBUFFER, &back);
+    glGetIntegerv(GL_SAMPLE_BUFFERS, &samples);
+    if (back != GL_TRUE || samples != 0) return false;
     GLint profile{}, attributes{}, bindings{};
     glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
     glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &attributes);
     glGetIntegerv(GL_MAX_VERTEX_ATTRIB_BINDINGS, &bindings);
-    return (profile & GL_CONTEXT_CORE_PROFILE_BIT) && attributes >= 14 && bindings >= 14 &&
-        glCreateBuffers && glDeleteBuffers && glNamedBufferStorage && glNamedBufferSubData &&
-        glGetNamedBufferParameteri64v && glMapNamedBufferRange && glBindBuffer &&
-        glCreateVertexArrays && glDeleteVertexArrays && glBindVertexArray && glBindVertexBuffers &&
-        glEnableVertexArrayAttrib && glVertexArrayAttribFormat && glVertexArrayAttribIFormat &&
-        glVertexArrayAttribBinding && glVertexArrayVertexBuffers && glVertexArrayElementBuffer &&
-        glGetFramebufferAttachmentParameteriv &&
-        glMultiDrawElementsIndirect && glDrawRangeElementsBaseVertex && glDrawElementsBaseVertex &&
-        glFenceSync && glClientWaitSync && glDeleteSync && glGetGraphicsResetStatus;
+    return profile == GL_CONTEXT_CORE_PROFILE_BIT && attributes >= 14 && bindings >= 14 &&
+        LL_GL46_ENTRY(glCreateBuffers) && LL_GL46_ENTRY(glDeleteBuffers) &&
+        LL_GL46_ENTRY(glNamedBufferStorage) && LL_GL46_ENTRY(glNamedBufferSubData) &&
+        LL_GL46_ENTRY(glGetNamedBufferParameteri64v) && LL_GL46_ENTRY(glMapNamedBufferRange) &&
+        LL_GL46_ENTRY(glBindBuffer) && LL_GL46_ENTRY(glCreateVertexArrays) &&
+        LL_GL46_ENTRY(glDeleteVertexArrays) && LL_GL46_ENTRY(glBindVertexArray) &&
+        LL_GL46_ENTRY(glBindVertexBuffers) && LL_GL46_ENTRY(glEnableVertexArrayAttrib) &&
+        LL_GL46_ENTRY(glVertexArrayAttribFormat) && LL_GL46_ENTRY(glVertexArrayAttribIFormat) &&
+        LL_GL46_ENTRY(glVertexArrayAttribBinding) && LL_GL46_ENTRY(glVertexArrayVertexBuffers) &&
+        LL_GL46_ENTRY(glVertexArrayElementBuffer) && LL_GL46_ENTRY(glGetFramebufferAttachmentParameteriv) &&
+        LL_GL46_ENTRY(glMultiDrawElementsIndirect) && LL_GL46_ENTRY(glDrawRangeElementsBaseVertex) &&
+        LL_GL46_ENTRY(glDrawElementsBaseVertex) && LL_GL46_ENTRY(glFenceSync) &&
+        LL_GL46_ENTRY(glClientWaitSync) && LL_GL46_ENTRY(glDeleteSync) &&
+        LL_GL46_ENTRY(glGetGraphicsResetStatus) && glGetGraphicsResetStatus() == GL_NO_ERROR;
 }
 
 bool acquire(llmesh::Region& region, Word mask, Word stride, Word count, Word bytes) noexcept
@@ -169,6 +203,7 @@ void initialize() noexcept
         return;
     }
     owner = candidate;
+    owner->surface.open();
     auto& supply = owner->device.supply;
     supply.allocate = allocate;
     supply.detach = detach;
@@ -183,6 +218,8 @@ void shutdown() noexcept
     if (!owner) return;
     if (owner->current() && glGetGraphicsResetStatus() == GL_NO_ERROR)
     {
+        if (llrender::windowFramebuffer) glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        owner->surface.close();
         llmesh::restoreBindings();
         owner->device.close();
     }
@@ -192,6 +229,8 @@ void shutdown() noexcept
         // Never issue a delete against recycled names in another context.
         llmesh::abandonBindings();
     }
+    if (llrender::windowFramebuffer == LLRenderTarget::sCurFBO) LLRenderTarget::sCurFBO = 0;
+    llrender::windowFramebuffer = 0;
     llmesh::active = nullptr;
     delete owner;
     owner = nullptr;
@@ -227,9 +266,34 @@ bool available() noexcept
     return owner && !owner->fault && owner->current();
 }
 
+bool acquireWindow(Word width, Word height) noexcept
+{
+    if (!owner) return true;
+    if (!width || !height || !owner->current() || LLRenderTarget::getCurrentBoundTarget() ||
+        LLRenderTarget::sCurFBO != llrender::windowFramebuffer) return false;
+    const auto name = owner->fault ? 0u : owner->surface.acquire(width, height);
+    if (name || llrender::windowFramebuffer) glBindFramebuffer(GL_FRAMEBUFFER, name);
+    LLRenderTarget::sCurFBO = llrender::windowFramebuffer = name;
+    return true;
+}
+
+bool prepareSwap() noexcept
+{
+    if (!llrender::windowFramebuffer) return true;
+    return owner && owner->current() && !LLRenderTarget::getCurrentBoundTarget() &&
+        LLRenderTarget::sCurFBO == llrender::windowFramebuffer &&
+        owner->surface.present(llrender::windowFramebuffer);
+}
+
 bool active() noexcept
 {
     return owner && owner->drawing && owner->depth == 1;
+}
+
+Palette uploadPalette(const void* identity, const float* packed, Word joints) noexcept
+{
+    if (!active() || !available()) return {};
+    return owner->device.uploadPalette(identity, packed, joints);
 }
 
 GBuffer::GBuffer(LLRenderTarget& rt) noexcept
@@ -265,7 +329,7 @@ bool submit(const Draw& draw, Word mask) noexcept
 
 bool submitBatch(const Draw* draws, Word count, Word mask) noexcept
 {
-    if (!active() || !draws || !count || count > 64) return false;
+    if (!active() || !draws || !count || count > 64 || !owner->current()) return false;
     const auto* shader = LLGLSLShader::sCurBoundShaderPtr;
     if (!shader || !shader->mProgramObject || shader->mProgramObject != LLGLSLShader::sCurBoundShader ||
         (mask && mask != shader->mAttributeMask)) return false;

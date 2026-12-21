@@ -220,6 +220,7 @@ struct LLWindowSDL : LLWindow
 {
     void* mWindow=&windowToken;
     SDL_GLContext mContext=&mainToken;
+    bool mCanShare = true;
     bool getSize(LLCoordScreen*) { return false; }
     void setSize(LLCoordScreen) {}
     void* createSharedContext() override;
@@ -359,6 +360,9 @@ int main()
         for (unsigned routes=0;routes<=3;++routes) exercise(window,Fault::none,1,routes,true);
     }
     events={};
+    sdl.mCanShare=false;
+    assert(!sdl.createSharedContext() && !events.creates && active==&mainToken);
+    sdl.mCanShare=true;
     fault=Fault::displayLost;
     try { sdl.createSharedContext(); assert(false); }
     catch (const Fatal&) { assert(events.deletes==1 && events.restores==2); }

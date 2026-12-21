@@ -1,0 +1,316 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compile the live shadow motion journal, projector staging and frame scheduler."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+VIEWER = ROOT / 'indra/newview'
+TEMP = ROOT / '.fixture-tmp'
+
+
+FIXTURE = r'''
+#include "llprojectorgrid.h"
+#include "llshadowmotion.h"
+#include <cassert>
+
+class LLViewerObject {};
+using namespace llprojectorpool;
+namespace grid = llprojectorgrid;
+
+struct Image
+{
+    unsigned width = 0, generation = 0;
+    bool valid = false;
+};
+
+struct Tile
+{
+    Image drawn;
+    unsigned drawnFrame = 0, lamp = 32;
+    Rect rect{};
+    CellGrid grid{};
+    Pose curPose{}, drawnPose{};
+    grid::Stage<Image> stage;
+    bool placed = true, lowres = false, layerRectValid = false;
+    bool volumeValid = true, poseStale = false, lampMoving = false, pending = false;
+};
+
+void exercise(CellGrid shape)
+{
+    std::array<Tile, kMaxCells> tiles{};
+    grid::Cells<Tile> cells{};
+    for (int j = 0; j < shape.gv; ++j)
+        for (int i = 0; i < shape.gu; ++i)
+        {
+            const auto idx = cellIndex(i, j);
+            cells[idx] = &tiles[idx];
+            tiles[idx].grid = shape;
+            tiles[idx].rect = {idx * 512u, 0, 512};
+        }
+    unsigned captured = 0, copied = 0, frame = 100;
+    auto capture = [&](Image& target) {
+        target = {0, ++captured, true};
+        return true;
+    };
+    auto copy = [&](Rect r) { assert(r.size >= kMinTile); ++copied; };
+    auto submit = [&](Tile& t) {
+        assert(t.stage.target.valid && t.stage.required && !t.stage.frame);
+        t.stage.frame = ++frame;
+        t.pending = false;
+        return grid::publish(cells, copy);
+    };
+    auto budgeted = [&](bool moving) {
+        unsigned submitted = 0;
+        const auto count = static_cast<unsigned>(shape.count());
+        while (submitted < count)
+        {
+            std::vector<StaticItem> cold;
+            std::vector<DynamicItem> dynamic;
+            for (unsigned idx = 0; idx < cells.size(); ++idx)
+            {
+                if (!cells[idx] || cells[idx]->stage.frame) continue;
+                if (moving)
+                {
+                    // This lamp moves continuously. Freeze the in-flight pose.
+                    cells[idx]->curPose.pos[0] += 1.f;
+                    DynamicItem d;
+                    d.key = idx;
+                    d.last_cpu_ms = 1.5f;
+                    d.age_frames = kDynamicDeadlineFrames + submitted;
+                    dynamic.push_back(d);
+                }
+                else
+                {
+                    StaticItem s;
+                    s.key = idx;
+                    s.never_drawn = true;
+                    s.last_cpu_ms = 1.5f;
+                    cold.push_back(s);
+                }
+            }
+            grid::begin(cells, capture);
+            const auto busy = selectFrame(cold, dynamic, .1f, kAvatarDrawsMax, false);
+            assert(busy.fixed.empty() && busy.dynamic.empty());
+            const auto picks = selectFrame(cold, dynamic, kFrameCapMs, kAvatarDrawsMax, true);
+            const auto& list = moving ? picks.dynamic : picks.fixed;
+            assert(list.size() == 1); // only one over-cap progress draw
+            ++submitted;
+            const bool final = submitted == count;
+            assert(submit(*cells[unpackKey(list.front())]) == final);
+            assert(grid::complete(cells) == (moving || final));
+            for (auto* t : cells) if (t)
+            {
+                assert(t->drawn.generation == unsigned(moving) + unsigned(final));
+                assert(t->drawnPose.pos[0] == (moving && final ? 10.f : 0.f));
+            }
+        }
+    };
+    grid::begin(cells, capture);
+    budgeted(false);
+    assert(captured == 1 && copied == unsigned(shape.count()));
+    for (int f = 0; f < 600; ++f)
+    {
+        grid::begin(cells, capture);
+        for (const auto* t : cells) if (t) assert(!t->stage.required);
+    }
+    assert(captured == 1 && copied == unsigned(shape.count()));
+    for (auto* t : cells) if (t)
+    {
+        t->curPose.pos[0] = 10.f;
+        t->lampMoving = t->poseStale = true;
+    }
+    grid::begin(cells, capture);
+    budgeted(true);
+    assert(captured == 2 && copied == 2u * shape.count());
+    for (auto* t : cells) if (t)
+    {
+        t->curPose.pos[0] = 10.0001f; // subthreshold drift
+        t->lampMoving = t->poseStale = false;
+    }
+    auto& a = tiles[0];
+    const unsigned adjacent = shape.gu > 1 ? 1u : cellIndex(0, 1);
+    auto& b = tiles[adjacent];
+    a.pending = b.pending = true;
+    grid::begin(cells, capture);
+    assert(!submit(a));
+    grid::dirty(a); // a caster moved again before B could be drawn
+    a.pending = true;
+    assert(!submit(b));
+    assert(grid::complete(cells) && submit(a));
+    assert(captured == 2 && copied == 2u * shape.count() + 2);
+    assert(grid::complete(cells) && a.drawnPose.pos[0] == 10.f);
+    // Neither an incomplete grid nor a "nearly identical" producer is coherent.
+    cells[adjacent] = nullptr;
+    assert(!grid::complete(cells));
+    cells[adjacent] = &b;
+    b.drawnPose = b.curPose;
+    assert(!grid::complete(cells));
+    b.drawnPose = a.drawnPose;
+    // Allocation grows, then moves under repack pressure. Do not copy any
+    // unwritten padding or rescale the border, even on a second transfer.
+    Rect growth{8192, 0, 1024}, src = a.rect, dst = growth;
+    assert(grid::transfer(a, src, dst) && src.size == 512 && dst.size == 512);
+    grid::place(a, growth);
+    assert(grid::complete(cells) && a.lowres && a.drawn.width == 512);
+    grid::begin(cells, capture);
+    a.stage.frame = ++frame;
+    src = a.rect;
+    Rect moved{9216, 0, 1024};
+    dst = moved;
+    assert(grid::transfer(a, src, dst) && src.size == 512 && dst.size == 512);
+    grid::place(a, moved);
+    assert(!a.stage.frame && a.stage.required && submit(a));
+    assert(grid::complete(cells) && !a.lowres && a.drawn.width == 1024);
+    src = a.rect;
+    dst = {0, 0, 256};
+    assert(!grid::transfer(a, src, dst));
+    grid::place(a, dst);
+    assert(!grid::complete(cells) && !a.drawnFrame && !a.drawn.valid);
+    grid::begin(cells, capture);
+    for (auto* t : cells) if (t) submit(*t);
+    assert(grid::complete(cells) && a.drawn.width == 256);
+}
+
+void repack()
+{
+    // A cycle exchanging two L producers plus an unchanged tile whose S
+    // already holds a newer, unpublished image. No full-atlas copy is safe.
+    std::array<Tile, 3> records{};
+    std::array<unsigned, 3> live{21, 22, 23}, scratch{31, 32, 33};
+    std::vector<Move> moves;
+    for (unsigned i = 0; i < records.size(); ++i)
+    {
+        auto& t = records[i];
+        t.rect = {i * 512u, 0, 512};
+        t.drawn = {256, 1, true};
+        t.drawnFrame = 2;
+        t.lowres = true;
+        grid::Cells<const Tile> single{};
+        single[0] = &t;
+        assert(grid::complete(single));
+        moves.push_back({i, t.rect, {(i == 2 ? i : 1 - i) * 512u, 0, 512}, true});
+    }
+    unsigned copies = 0;
+    auto copy = [&](bool to_stage, Rect src, Rect dst) {
+        ++copies;
+        assert(src.size == 256 && dst.size == 256);
+        if (to_stage) scratch[dst.x / 512] = live[src.x / 512];
+        else live[dst.x / 512] = scratch[src.x / 512];
+    };
+    grid::repack(records, moves, copy);
+    assert(copies == 4 && live[0] == 22 && live[1] == 21 && live[2] == 23 && scratch[2] == 33);
+    for (Move& m : moves) m.dst = m.src;
+    grid::repack(records, moves, copy);
+    assert(copies == 4); // no copies for identical placements
+}
+
+void motion()
+{
+    using namespace llshadowmotion;
+    LLViewerObject owner;
+    DirtyList out;
+    Journal<int> journal;
+    Aabb box{{1, 2, 3}, {4, 5, 6}};
+    std::vector<uint8_t> bytes{1, 2, 3};
+    bool valid = true;
+    auto inspect = [&](int, const LLViewerObject*, std::vector<uint8_t>& state, Aabb& b, bool) {
+        b = box;
+        state = bytes;
+        return valid;
+    };
+    auto pair = [&](bool ordinary) {
+        assert(journal.defer(1, &owner, box, DirtySource::Move, true, !ordinary, false, ordinary));
+        assert(journal.defer(1, &owner, box, DirtySource::Partition, true, false, false));
+    };
+    auto finish = [&]() {
+        journal.finish(out, inspect);
+        return out.swapForApply();
+    };
+    for (bool ordinary : {false, true})
+    {
+        pair(ordinary);
+        assert(!finish().empty()); // distinct proof domains
+        for (int i = 0; i < 600; ++i)
+        {
+            pair(ordinary);
+            assert(finish().empty());
+        }
+        pair(ordinary);
+        out.push(box, Cause::Edit); // an independent event must survive
+        assert(finish().size() == 1);
+        pair(ordinary);
+        ++bytes[1];
+        assert(!finish().empty()); // rotation, material or stream changed in place
+        const Aabb old = box;
+        box.lo[0] += .25f;
+        pair(ordinary);
+        const auto both = finish();
+        assert(both.size() == 2 && identical(old, both.front().box) && identical(box, both.back().box));
+        pair(ordinary);
+        valid = false;
+        assert(!finish().empty());
+        valid = true;
+        pair(ordinary);
+        assert(!finish().empty());
+    }
+    assert(!journal.defer(1, &owner, box, DirtySource::Other, true, false, false));
+    assert(journal.defer(1, &owner, box, DirtySource::Move, true, true, false));
+    assert(!finish().empty()); // unpaired
+    pair(false);
+    journal.cancel(out);
+    assert(!finish().empty());
+    bytes.resize(Journal<int>::maxSnapshot + 1);
+    for (int n = 0; n < 2; ++n)
+    {
+        pair(false);
+        assert(!finish().empty());
+    }
+    uint8_t vertex[48]{};
+    uint16_t index[3]{0, 1, 2};
+    auto stream = [&](size_t limit) {
+        bytes.clear();
+        return opaqueStream(bytes, limit, vertex, sizeof(vertex), 0,
+            reinterpret_cast<uint8_t*>(index), sizeof(index), 0, 3, 0, 3);
+    };
+    assert(stream(54) && bytes.size() == 54);
+    assert(!stream(53));
+    index[2] = 3;
+    assert(!stream(54));
+}
+
+int main()
+{
+    repack();
+    exercise({1, 4});
+    exercise({2, 3});
+    exercise({4, 4});
+    motion();
+}
+'''
+
+
+class ShadowCache(unittest.TestCase):
+    def test_motion_and_projector_grids(self):
+        TEMP.mkdir(exist_ok=True)
+        env = dict(os.environ, TEMP=str(TEMP), TMP=str(TEMP), TMPDIR=str(TEMP))
+        compiler = os.environ.get('CXX') or shutil.which('cl.exe') or shutil.which('g++') or 'clang++'
+        with tempfile.TemporaryDirectory(dir=TEMP, prefix='shadow-cache-') as name:
+            work = Path(name)
+            source = work / 'cache.cpp'
+            source.write_text(FIXTURE, encoding='utf-8')
+            exe = work / 'cache.exe'
+            if Path(compiler).stem.lower() in ('cl', 'clang-cl'):
+                args = ['/nologo', '/std:c++17', '/EHsc', '/W4', '/WX', '/I' + str(VIEWER), '/Fe:' + str(exe)]
+            else:
+                args = ['-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', VIEWER, '-o', exe]
+            subprocess.run([compiler, *args, source], cwd=work, env=env, check=True, timeout=60)
+            subprocess.run([exe], cwd=work, env=env, check=True, timeout=10)
+
+
+if __name__ == '__main__':
+    unittest.main()

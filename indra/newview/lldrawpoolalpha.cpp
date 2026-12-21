@@ -978,9 +978,15 @@ static bool alphaTexturesReady(const LLDrawInfo& draw, const LLGLSLShader& shade
     };
     if (!draw.mGLTFMaterial && !draw.mMaterial)
     {
-        if (draw.mTextureList.size() <= 1) return bound(draw.mTexture.get(), 0);
-        for (U32 i = 0; i < draw.mTextureList.size(); ++i)
+        const auto count = draw.mTextureList.size();
+        if (count <= 1) return bound(draw.mTexture.get(), 0);
+        const S32 channels = shader.mFeatures.mIndexedTextureChannels;
+        if (channels <= 0 || count > U32(channels)) return false;
+        const U32 used = draw.mFaceTextureUnits;
+        if (count > LL_NUM_TEXTURE_LAYERS || count > 32 || (count < 32 && (used >> count))) return false;
+        for (U32 i = 0; i < count; ++i)
         {
+            if (!draw.mTextureList[i] && used && !(used & (1u << i))) continue;
             if (!bound(draw.mTextureList[i].get(), i)) return false;
         }
         return true;
@@ -1037,7 +1043,8 @@ static bool sameAlphaBindings(const LLDrawInfo& head, const LLDrawInfo& item, bo
         head.mShaderMask != item.mShaderMask || head.mStochasticRank != item.mStochasticRank ||
         (depth && head.mStochasticSeed != item.mStochasticSeed) ||
         head.mGLTFMaterial != item.mGLTFMaterial || head.mMaterial != item.mMaterial ||
-        head.mTexture != item.mTexture || head.mTextureList != item.mTextureList ||
+        head.mTexture != item.mTexture || head.mFaceTextureUnits != item.mFaceTextureUnits ||
+        head.mTextureList != item.mTextureList ||
         head.mNormalMap != item.mNormalMap || head.mSpecularMap != item.mSpecularMap)
     {
         return false;
@@ -1480,6 +1487,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 }
             }
 
+            surfaces.invalidate();
             // render emissive faces into alpha channel for bloom effects
             // <Vulkanstorm> the alpha-only passes emit no glow; the accumulation accumulates it
             const bool st_glow = oit_phase == ALPHA_ST_ACCUM &&

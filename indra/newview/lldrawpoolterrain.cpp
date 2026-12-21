@@ -171,17 +171,18 @@ void LLDrawPoolTerrain::beginShadowPass(S32 pass)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL; //LL_RECORD_BLOCK_TIME(FTM_SHADOW_TERRAIN);
     LLFacePool::beginRenderPass(pass);
     gGL.getTexUnit(0)->unbind(LLTexUnit::TT_TEXTURE);
-    gDeferredShadowProgram.bind();
+    auto& shader = shadowCasterProgram(gDeferredShadowProgram);
+    shader.bind();
 
     LLEnvironment& environment = LLEnvironment::instance();
-    gDeferredShadowProgram.uniform1i(LLShaderMgr::SUN_UP_FACTOR, environment.getIsSunUp() ? 1 : 0);
+    shader.uniform1i(LLShaderMgr::SUN_UP_FACTOR, environment.getIsSunUp() ? 1 : 0);
 }
 
 void LLDrawPoolTerrain::endShadowPass(S32 pass)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL; //LL_RECORD_BLOCK_TIME(FTM_SHADOW_TERRAIN);
     LLFacePool::endRenderPass(pass);
-    gDeferredShadowProgram.unbind();
+    shadowCasterProgram(gDeferredShadowProgram).unbind();
 }
 
 void LLDrawPoolTerrain::renderShadow(S32 pass)

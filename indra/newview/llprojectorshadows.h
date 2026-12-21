@@ -31,6 +31,7 @@
 #include "v3dmath.h"
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
+#include "llprojectorgrid.h"
 #include "llglheaders.h"
 #include "llrender.h"
 
@@ -179,6 +180,7 @@ private:
         F32 fov = 0.f;
         F32 radius = 0.f;
         F32 dist = 0.f; // origin to the near plane
+        U32 width = 0;  // producer width, independent of the current allocation
         bool valid = false;
     };
 
@@ -199,6 +201,7 @@ private:
         llprojectorpool::Rect rect;
         bool placed = false;
         DrawnPose drawn;
+        llprojectorgrid::Stage<DrawnPose> stage;
         U32 drawnFrame = 0;        // 0: never drawn, the lookup is off
         F32 camDist = 0.f;         // distance of the lamp's edge to the camera's position
         F32 lastCpuMs = 0.f;       // the cost of its last render (the scheduler's prediction)
@@ -231,6 +234,7 @@ private:
     };
 
     struct PointPool;
+    llprojectorgrid::Cells<Record> cellsOf(U32 lamp);
     std::unique_ptr<PointPool> mPoints;
     bool mProxyAttempted = false;
     bool mProxyActive = false;

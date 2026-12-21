@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "llgeometryplatform.h"
 
 #include <cstdint>
 
@@ -14,9 +15,21 @@ void initialize() noexcept;
 void shutdown() noexcept;
 // Allocation also happens during startup and resize, outside a display scope.
 bool available() noexcept;
+// The platform swaps only the native back buffer. These boundaries acquire
+// and publish a private surface when the actual window can support one.
+bool acquireWindow(std::uint32_t width, std::uint32_t height) noexcept;
+bool prepareSwap() noexcept;
 bool active() noexcept;
 bool inGBuffer() noexcept;
 bool canSubmitSun(const LLRenderTarget& cascade) noexcept;
+
+// Zero selects the ordinary uniform palette. A nonzero selector refers
+// only to the current display and is consumed immediately by the draw.
+struct Palette
+{
+    std::uint32_t buffer{}, selector{};
+};
+Palette uploadPalette(const void* identity, const float* packed, std::uint32_t joints) noexcept;
 
 class Display final
 {

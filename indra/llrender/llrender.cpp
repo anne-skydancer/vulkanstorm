@@ -195,8 +195,13 @@ void LLTexUnit::bindFast(LLTexture* texture)
 {
     LLImageGL* gl_tex = texture->getGLTexture();
     texture->setActive();
-    glActiveTexture(GL_TEXTURE0 + mIndex);
-    gGL.mCurrTextureUnitIndex = mIndex;
+    // The active unit belongs to this thread's context. A texture name
+    // can be recycled, so bind the actual object even on a numeric match.
+    if (gGL.mDirty || (S32)gGL.mCurrTextureUnitIndex != mIndex)
+    {
+        glActiveTexture(GL_TEXTURE0 + mIndex);
+        gGL.mCurrTextureUnitIndex = mIndex;
+    }
     mCurrTexture = gl_tex->getTexName();
     mCurrTexType = gl_tex->getTarget();
     if (!mCurrTexture)

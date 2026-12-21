@@ -120,9 +120,10 @@ void LLDrawPoolTree::beginShadowPass(S32 pass)
 
     LLEnvironment& environment = LLEnvironment::instance();
 
-    gDeferredTreeShadowProgram.bind();
-    gDeferredTreeShadowProgram.uniform1i(LLShaderMgr::SUN_UP_FACTOR, environment.getIsSunUp() ? 1 : 0);
-    gDeferredTreeShadowProgram.setMinimumAlpha(0.5f);
+    auto& shader = shadowCasterProgram(gDeferredTreeShadowProgram);
+    shader.bind();
+    shader.uniform1i(LLShaderMgr::SUN_UP_FACTOR, environment.getIsSunUp() ? 1 : 0);
+    shader.setMinimumAlpha(0.5f);
 }
 
 void LLDrawPoolTree::renderShadow(S32 pass)
@@ -142,7 +143,7 @@ void LLDrawPoolTree::endShadowPass(S32 pass)
     glPolygonOffset(RenderDeferredSpotShadowOffset, RenderDeferredSpotShadowBias);
     // </FS:PP>
 
-    gDeferredTreeShadowProgram.unbind();
+    shadowCasterProgram(gDeferredTreeShadowProgram).unbind();
 }
 
 bool LLDrawPoolTree::verify() const

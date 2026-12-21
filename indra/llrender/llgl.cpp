@@ -1443,7 +1443,23 @@ void LLGLManager::shutdownGL()
 void LLGLManager::initExtensions()
 {
 // <FS:Zi> Linux support
-#if LL_LINUX
+#if LL_LINUX && LL_SDL2 && !LL_MESA_HEADLESS
+    // SDL requests desktop GL 3.0 or newer. The legacy helper calls
+    // glGetString(GL_EXTENSIONS), which is invalid on a core context.
+    GLint count{};
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    std::string extensions;
+    for (GLint i = 0; i < count; ++i)
+    {
+        const auto* name = glGetStringi(GL_EXTENSIONS, i);
+        if (!name) continue;
+        extensions += reinterpret_cast<const char*>(name);
+        extensions += ' ';
+    }
+    // The extension list is owned by GLH and rebuilt on display recreation.
+    free(gGLHExts.mSysExts);
+    gGLHExts.mSysExts = strdup(extensions.c_str());
+#elif LL_LINUX
     glh_init_extensions("");
 #endif
 // </FS:Zi>

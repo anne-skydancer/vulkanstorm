@@ -12,6 +12,7 @@ frame path. A normal viewer build uses the checked-in outputs.
 | --- | --- | --- |
 | Screen | Colour copy, copy with depth, glow combine and FXAA input | One shared clip-space vertex stage. Each fragment has one or two sampled images and one RGBA output. Only the depth copy writes depth. |
 | Lamp | Existing proxy caster, resolve and helpers in the GLSL lighting receivers | A 64-byte settings block at 0, multisample array at 12 and unsigned receiver array at 23. The 512 × 512 interior, eight coverage samples and four gathers are unchanged. |
+| Fixed lamp positions | Solid, tree, mask and PBR vertex layouts | Separate model-view and projection matrices, with existing fragment programs and texture helpers. |
 | World materials | Deferred PBR, legacy, diffuse, cutout, bump and eye fragments | Three or four G-buffer targets with the existing static and rigged vertex programs. |
 | World position | Offline static geometry comparison only | Projection at 4, draw records at 5, vertex position at location 0. Writes a flat integer tag to R32UI and uses raster depth. |
 
@@ -29,6 +30,44 @@ fragments exercise functions incorporated into the GLSL receivers. The shared
 build reproduces the previous caster, receiver and point-light artifacts.
 The legacy sun cascades and the existing PBR, transparency and cloud shader
 sources stay in their current paths.
+
+## Local shadows
+
+The fixed pass excludes the wearer, attachments and animated linksets
+when the moving layer owns those casters. This applies to bridge traversal,
+draw records, avatar pools, native glTF assets and LOD pins. The proxy uses
+the current wearer visibility and pose. The sun and the detailed fallback
+keep their existing caster selection.
+
+The four new vertices use `world/localShadow.slang` and the shared position
+module. A 128-byte binding at 4 carries the model-view columns then the
+projection columns in validation. The viewer adapter reads the same columns
+from the two existing matrix uniforms. Both optimized SPIR-V targets and
+the four adapted sources must retain two dependent matrix-vector products
+with `NoContraction` and invariant output. Six local programs share these
+layouts. A link failure retains the standard set as a unit. Native glTF
+assets already use a split projection with their own node transforms.
+
+Wide proxy projectors render individual cells within the existing frame
+budget. The sampled atlas holds the previous complete grid until all
+changed cells share one captured projection. A cold or undersized allocation
+must complete before use. The finishing cell accounts for up to 16 copies.
+Continuous caster changes can postpone publication. The point pool still
+admits complete cubes.
+
+## Current poses and ordered batches
+
+On eligible Windows programs the skinning helper can read a palette from
+storage binding 7. A display owns one of three 2 MiB slices. Busy slices,
+unavailable storage and exhausted capacity use the current uniform palette.
+The CPU compares current joint bytes before reusing a range. Indexed
+bindings and the program selector are restored at the end of a run.
+This option leaves the on-disk object skinning helper unchanged.
+
+Sparse alpha batches require proof of which texture slots each face
+uses. Uncertain lists fall back in order. The limits remain 32 alpha
+and 64 opaque commands per batch. A clean active unit can skip a repeated
+selection while the actual texture is rebound even after a name is recycled.
 
 ## World materials and G-buffer
 
@@ -151,7 +190,7 @@ python -m unittest discover -s scripts/tests -p "test_slang*.py"
 Omit `--check` to regenerate the viewer outputs. Omit `--emit-dir` to discard
 intermediate modules. The existing `generate_slang.py` and
 `generate_lamp_shaders.py` commands select the screen and lamp families.
-The full build checks 51 dual-target stage variants and 49 viewer artifacts.
+The full build checks 52 dual-target stage variants and 53 viewer artifacts.
 It links seven standalone pairs and 70 adapted material pairs with the
 original vertex shaders and applicable helpers. CI also tests intentionally invalid contracts. The November work
 contributed the practices of a pinned download, regeneration checks, licence
@@ -161,7 +200,7 @@ binding policy and viewer integration follow the current renderer.
 OpenGL source uses GLSL 460. `opengl4.5` is the OpenGL SPIR-V environment
 name accepted by the validator. The Vulkan check targets Vulkan 1.2. Most
 stages use Slang's SPIR-V emitter. The pinned emitter loses the invariant
-decoration on the world vertex stage, so the build compiles that stage
+decoration on static position stages, so the build compiles those stages
 through the same GLSL with Vulkan semantics and checks the result.
 Vulkan execution, clip-space and viewport conventions, descriptor allocation,
 render-pass formats and synchronization still require a Vulkan backend.
@@ -177,6 +216,9 @@ python scripts/perf/slang_post.py
 python scripts/perf/slang_gbuffer.py --negative-controls
 python scripts/perf/slang_simple.py
 python scripts/perf/lamp_shadows.py
+python scripts/perf/slang_local_shadow.py
+python scripts/tests/point_shadow_gl.py
+python scripts/tests/renderer_palette_gl.py
 python scripts/perf/slang_world.py --stages .fixture-tmp/stages
 python scripts/shadows/check_legacy_shadows.py
 ```

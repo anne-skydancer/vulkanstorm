@@ -42,7 +42,7 @@ enum { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER };
 namespace LLRender { enum { NUM_MATRIX_MODES = 1 }; bool sGLCoreProfile = true; }
 struct { float mGLVersion = 4.6f; } gGLManager;
 struct { bool mShadersLoaded = true; } gPipeline;
-bool sLampShadersReady = true, gAlphaStochasticShadersReady = true;
+bool sLampShadersReady = true, sLocalCastersReady = true, gAlphaStochasticShadersReady = true;
 enum { SHADER_LIGHTING, SHADER_OBJECT, SHADER_AVATAR, SHADER_ENVIRONMENT, SHADER_WATER,
        SHADER_INTERFACE, SHADER_EFFECT, SHADER_WINDLIGHT };
 
@@ -193,6 +193,21 @@ int main() {
     for (Fault f : {Fault::Missing, Fault::CompileOnce, Fault::LinkOnce, Fault::Reject,
                     Fault::AllLinks, Fault::Warm, Fault::None}) run(f);
     manager.unloadShaders();
+    // An optional object-skin link failure must retry the exact surface
+    // class with its original helper, before any level or fragment fallback.
+    manager.loadShaderFile(vertex, level, GL_VERTEX_SHADER);
+    manager.loadShaderFile(fragment, level, GL_FRAGMENT_SHADER);
+    LLGLSLShader rigged;
+    rigged.mDefines["LL_POSE_RING_V1"] = "1";
+    rigged.mDefines["HAS_SKIN"] = "1";
+    attempts = 0;
+    fault = Fault::LinkOnce;
+    assert(loadSurface(rigged, llgbuffer::indexed));
+    assert(attempts == 2 && rigged.mShaderLevel == 3 && rigged.mDefines.count("HAS_SKIN"));
+    assert(!rigged.mDefines.count("LL_POSE_RING_V1"));
+    assert(rigged.mShaderFiles[1].first == llgbuffer::indexed.base.fragment);
+    manager.unloadShaders();
+    assert(LLGLSLShader::sInstances.empty() && programs.empty() && stages.empty());
 }
 '''
 

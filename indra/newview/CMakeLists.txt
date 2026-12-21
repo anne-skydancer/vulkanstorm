@@ -1351,6 +1351,7 @@ set(viewer_HEADER_FILES
     llflyoutcombobtn.h
     llgeometrydraw.h
     llsurfacebindings.h
+    llpalettebinding.h
     llgesturelistener.h
     llgesturemgr.h
     llgiveinventory.h
@@ -1634,6 +1635,10 @@ set(viewer_HEADER_FILES
     llproxyvisibility.h
     llproxyslang.inl
     llshadowdirtyfeed.h
+    llshadowmotion.h
+    llshadowownership.h
+    llshadowseatstate.h
+    llprojectorgrid.h
     llprojectorshadowpool.h
     llstochasticbluenoise.h
     llstochasticlayerrank.h

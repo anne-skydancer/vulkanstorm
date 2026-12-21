@@ -34,6 +34,7 @@
 #include "llviewertexture.h"
 #include "llvovolume.h"
 #include "pipeline.h"
+#include "llshadowseatstate.h"
 
 using namespace llprojectorpool;
 
@@ -47,6 +48,8 @@ namespace
 {
     // All of this is main-thread state; the one thing another thread may touch is sOffThread (an atomic flag).
     DirtyList sList;
+    llshadowmotion::Journal<LLUUID> sMotion;
+    bool sValidateMotion = false;
     const std::vector<DirtyBox>* sApplied = nullptr;
     U32 sAppliedFrame = 0;
     bool sHaveFrame = false;
@@ -175,11 +178,18 @@ LLShadowDirtyFeed::CauseScope::~CauseScope()
 }
 
 // static
-void LLShadowDirtyFeed::setTracking(Owner owner, bool on)
+void LLShadowDirtyFeed::setTracking(Owner owner, bool on, bool sparse)
 {
     if (!on_main_thread())
     {
         return; // the owners are main-thread caches; nothing changes off it
+    }
+    if (owner == Owner::Points)
+    {
+        // The sparse point owner is only enabled with current-pose proxy
+        // casters. Preserve all queued edits if storage falls back or closes.
+        if (sValidateMotion && !(on && sparse)) sMotion.cancel(sList);
+        sValidateMotion = on && sparse;
     }
     const U32 bit = static_cast<U32>(owner);
     const U32 was = sTracking.load(std::memory_order_relaxed);
@@ -222,7 +232,12 @@ const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame(U32 frame)
     {
         if (sOffThread.exchange(false))
         {
+            sMotion.reset();
             sList.pushEverything(); // a hook ran off the main thread: whatever it changed is unknown
+        }
+        else if (sValidateMotion)
+        {
+            sMotion.finish(sList, llshadowmotion::snapshot);
         }
         sApplied = &sList.swapForApply();
         sAppliedFrame = frame;
@@ -240,6 +255,7 @@ bool LLShadowDirtyFeed::everything()
 // static
 void LLShadowDirtyFeed::reset()
 {
+    sMotion.reset();
     sList.clear();
     sApplied = nullptr;
     sHaveFrame = false;
@@ -373,7 +389,7 @@ U32 LLShadowDirtyFeed::moverObjects()
 }
 
 // static
-void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause)
+void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause, Source source)
 {
     if (!tracking() || !drawable)
     {
@@ -398,6 +414,23 @@ void LLShadowDirtyFeed::noteDrawable(LLDrawable* drawable, Cause cause)
     {
         bool known;
         swapAlphaBit(volume, anyAlphaFace(volume), known); // keep the "had an alpha face" bit current at every rebuild, put and edit
+    }
+    if (sValidateMotion && !sForced && object && cause == Cause::Edit &&
+        (source == Source::Move || (source == Source::Partition && drawable->isSpatialBridge())))
+    {
+        LLViewerObject* root = object->getRootEdit();
+        const bool bridge = drawable->isSpatialBridge();
+        const bool parent = llshadowmotion::ParentScope::fromAvatar;
+        const auto* seat = llshadowmotion::SeatScope::forced;
+        Aabb old;
+        if (root && !root->isDead() && !sLampRoots.contains(root) &&
+            (!bridge || (root == object && root->mDrawable && root->mDrawable->getSpatialBridge() == drawable)) &&
+            extentsOf(drawable, old) &&
+            sMotion.defer(root->getID(), root, old, source, bridge, seat == root, parent,
+                          source == Source::Move && bridge && !seat && !parent))
+        {
+            return;
+        }
     }
     pushExtents(drawable, cause);
 }
@@ -501,6 +534,7 @@ void LLShadowDirtyFeed::noteShift(const LLVector3& offset)
     // hook LLDrawable::shiftPos fires is the REBUILD_ALL of a static drawable that is not a prim, a tree or terrain (grass),
     // and grass is not a casting type (casting_type), so none follows for the types that count.
     ++sShifts;
+    if (sValidateMotion) sMotion.cancel(sList);
     sList.translatePending(offset.mV[VX], offset.mV[VY], offset.mV[VZ]);
 }
 

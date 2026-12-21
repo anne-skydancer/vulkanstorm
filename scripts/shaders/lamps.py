@@ -107,3 +107,63 @@ float sampleProjectorShadow(vec3 pos, vec3 normal, vec2 screen);''')
 def outputs(stages):
     return {VIEW / 'llproxyslang.inl': caster(stages),
             COMMON / 'proxyLampF.glsl': receiver(stages), **points()}
+
+
+def local_outputs(work, glsl):
+    """Expose the same lamp projection to LLRender's matrix and vertex bindings."""
+    import re
+    import subprocess
+
+    # Only the packaging of the two matrices changes. Keep Slang's precise
+    # operator and its two calls intact across all four input layouts.
+    block = ('layout(binding = 4)\nlayout(std140) uniform block_StaticLamp_0\n{\n'
+             '    Columns_0 modelView_0;\n    Columns_0 projection_0;\n}lamp;')
+    src = replace_one(glsl, block, 'uniform mat4 modelview_matrix;\nuniform mat4 projection_matrix;')
+    src = replace_one(src, 'layout(row_major) uniform;\nlayout(row_major) buffer;\n', '')
+    for field, name, count in [('modelView', 'modelview_matrix', 1), ('projection', 'projection_matrix', 2)]:
+        token = 'lamp.' + field + '_0'
+        if src.count(token) != count:
+            raise ValueError(f'Unexpected lamp {field} access')
+        src = src.replace(token, 'Columns_0(' + ', '.join(f'{name}[{i}]' for i in range(4)) + ')')
+    src = replace_one(src, 'layout(location = 0)\nin vec3 point_0;', 'in vec3 position;')
+    src = replace_one(src, ', point_0);', ', position);')
+    outputs = {}
+    for layout in ('Solid', 'Tree', 'Mask', 'PBR'):
+        declarations, attributes, helpers = '', '', ''
+        if layout != 'Solid':
+            declarations += 'uniform mat4 texture_matrix0;\nin vec2 texcoord0;\nout vec2 vary_texcoord0;\n'
+        if layout in ('Mask', 'PBR'):
+            declarations += ('uniform float shadow_target_width;\nin vec4 diffuse_color;\n'
+                             'out vec4 post_pos;\nout float target_pos_x;\nout vec4 vertex_color;\n'
+                             'void passTextureIndex();\n')
+            attributes += ('    post_pos = gl_Position;\n'
+                           '    target_pos_x = 0.5 * (shadow_target_width - 1.0) * gl_Position.x;\n'
+                           '    vertex_color = diffuse_color;\n    passTextureIndex();\n')
+            helpers += 'void passTextureIndex() {}\n'
+        if layout == 'PBR':
+            declarations += ('uniform vec4 texture_base_color_transform[2];\n'
+                             'vec2 texture_transform(vec2 uv, vec4 transform[2], mat4 animation);\n')
+            attributes += ('    vary_texcoord0 = texture_transform(texcoord0, texture_base_color_transform, '
+                           'texture_matrix0);\n')
+            helpers += 'vec2 texture_transform(vec2 uv, vec4 t[2], mat4 m) { return uv; }\n'
+        elif layout != 'Solid':
+            attributes += '    vary_texcoord0 = (texture_matrix0 * vec4(texcoord0, 0, 1)).xy;\n'
+        body = replace_one(src, 'void main()', declarations + '\nvoid main()')
+        body = replace_one(body, '    return;\n', attributes).rstrip() + '\n'
+        name = 'local' + layout
+        viewer = LICENSE + NOTICE + body
+        # The viewer links the indexed-texture and glTF helpers separately.
+        # Check the final GL entry, including uniform adaptation and varyings.
+        vertex, binary = work / (name + '.vert'), work / (name + '.spv')
+        vertex.write_bytes((viewer + helpers).encode())
+        subprocess.run(['glslangValidator', '-G', '-Os', '--auto-map-locations', vertex, '-o', binary],
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        subprocess.run(['spirv-val', '--target-env', 'opengl4.5', binary], check=True)
+        ir = subprocess.check_output(['spirv-dis', '--raw-id', binary], text=True)
+        products = re.findall(r'(%\d+) = OpMatrixTimesVector %\d+ %\d+ (%\d+)', ir)
+        pairs = [(first, second) for first, _ in products for second, parent in products if parent == first]
+        if (len(pairs) != 1 or 'OpMatrixTimesMatrix' in ir or ' Invariant' not in ir or
+                any('OpDecorate ' + value + ' NoContraction' not in ir for value in pairs[0])):
+            raise ValueError(f'{name} lost split projection')
+        outputs[SHADERS / 'class1/slang/lamp' / (name + '.glsl')] = viewer
+    return outputs

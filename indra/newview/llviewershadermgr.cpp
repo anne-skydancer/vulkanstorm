@@ -31,10 +31,12 @@
 
 #include "llfeaturemanager.h"
 #include "llproxyapi.h"
+#include "lllocalshadows.h"
 #include "llshadowmethod.h" // <Vulkanstorm/> shadow method
 #include "llviewershadermgr.h"
 #include "llslangscreen.inl"
 #include "llslanggbuffer.inl"
+#include "llpaletteshader.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
@@ -284,6 +286,16 @@ LLGLSLShader            gDeferredPBRTerrainProgram[TERRAIN_PAINT_TYPE_COUNT];
 LLGLSLShader            gGLTFPBRMetallicRoughnessProgram;
 
 
+#if LL_WINDOWS
+static void allowDisplayPalette(LLGLSLShader& shader)
+{
+    // The permutation selects both the linked helper and the binary key.
+    // Stochastic variants copy it from their rigged forward program.
+    if (LLShaderMgr::instance()->mVertexShaderObjects.count(llgeometry::pose::helper))
+        shader.addPermutation("LL_POSE_RING_V1", "1");
+}
+#endif
+
 // Called once per linked program (including cached binaries), never per draw.
 // Static and rigged programs keep their own vertex and palette definitions.
 static bool validateSurface(LLGLSLShader& shader, const llgbuffer::Layout& layout, bool emissive)
@@ -372,6 +384,12 @@ static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader
     riggedShader.mDefines = shader.mDefines;    // NOTE: Must come before addPermutation
 
     riggedShader.addPermutation("HAS_SKIN", "1");
+#if LL_WINDOWS
+    if (&riggedShader == &gDeferredSkinnedPBROpaqueProgram ||
+        &riggedShader == &gDeferredSkinnedPBRAlphaProgram ||
+        &riggedShader == &gDeferredSkinnedFullbrightAlphaMaskAlphaProgram)
+        allowDisplayPalette(riggedShader);
+#endif
     riggedShader.mShaderFiles = shader.mShaderFiles;
     riggedShader.mShaderLevel = shader.mShaderLevel;
     riggedShader.mShaderGroup = shader.mShaderGroup;
@@ -509,6 +527,7 @@ static bool use_projector_shadow_pool()
 namespace
 {
     bool sLampShadersReady = false;
+    bool sLocalCastersReady = false;
 
     bool canLoadLampShaders()
     {
@@ -1106,6 +1125,7 @@ void LLViewerShaderMgr::unloadShaders()
     // helpers that a warm binary cache never attached to a program.
     deleteShaderObjects();
     sLampShadersReady = false;
+    sLocalCastersReady = false;
     while (!LLGLSLShader::sInstances.empty())
     {
         LLGLSLShader* shader = *(LLGLSLShader::sInstances.begin());
@@ -1250,6 +1270,30 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             return shaders[i].first;
         }
     }
+
+#if LL_WINDOWS
+    // Shader setup can precede geometry-device admission. A program with
+    // this helper still uses its ordinary uniform until a live display
+    // supplies a valid range. Never replace the shared original object.
+    if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f &&
+        glBindBuffersBase && glBindBuffersRange && glGetIntegeri_v &&
+        glGetInteger64i_v && glProgramUniform1i)
+    {
+        GLint bindings{}, blocks{};
+        glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &bindings);
+        glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &blocks);
+        if (bindings > GLint(llgeometry::pose::binding) && blocks > 0)
+        {
+            auto options = attribs;
+            options["LL_POSE_RING_V1"] = "1";
+            S32 level = 1;
+            const GLuint helper = loadShaderFile("avatar/objectSkinV.glsl", level, GL_VERTEX_SHADER,
+                                                  &options, -1, ObjectUse::ProgramStage);
+            if (helper) mVertexShaderObjects[llgeometry::pose::helper] = helper;
+            else LL_WARNS("Shader") << "Display palette unavailable, retaining uniform skinning" << LL_ENDL;
+        }
+    }
+#endif
 
     // Load the Basic Fragment Shaders at the appropriate level.
     // (in order of shader function call depth for reference purposes, deepest level first)
@@ -1543,10 +1587,74 @@ bool LLViewerShaderMgr::loadShadersEffects()
 
 }
 
+namespace
+{
+    // Keep fragment permutations and named bindings identical to the
+    // corresponding solar programs. Publish the entire set together.
+    struct LampCaster
+    {
+        LLGLSLShader& base;
+        const char* vertex;
+        LLGLSLShader local;
+    };
+
+    LampCaster lampCasters[] = {
+        {gDeferredShadowProgram, "slang/lamp/localSolid.glsl", {}},
+        {gDeferredTreeShadowProgram, "slang/lamp/localTree.glsl", {}},
+        {gDeferredShadowAlphaMaskProgram, "slang/lamp/localMask.glsl", {}},
+        {gDeferredShadowFullbrightAlphaMaskProgram, "slang/lamp/localMask.glsl", {}},
+        {gDeferredShadowGLTFAlphaMaskProgram, "slang/lamp/localPBR.glsl", {}},
+        {gDeferredShadowGLTFAlphaBlendProgram, "slang/lamp/localPBR.glsl", {}}
+    };
+
+    bool loadLampCasters()
+    {
+        for (auto& [base, vertex, local] : lampCasters)
+        {
+            if (!base.isComplete() || base.mShaderFiles.empty() ||
+                base.mShaderFiles.front().second != GL_VERTEX_SHADER) return false;
+            local.mName = "Static Local " + base.mName;
+            local.mFeatures = base.mFeatures;
+            local.mShaderGroup = base.mShaderGroup;
+            local.mShaderLevel = base.mShaderLevel;
+            local.mDefines = base.mDefines;
+            local.mShaderFiles = base.mShaderFiles;
+            local.mShaderFiles.front().first = vertex;
+            if (!local.createShader()) return false;
+
+            // These dedicated programs never enter the solar dither branch.
+            static_assert(LLLocalShadowGL::kLocalAlphaCutoff > 0.f);
+            if (local.getUniformLocation(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF) >= 0)
+            {
+                local.bind();
+                local.uniform1f(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF, LLLocalShadowGL::kLocalAlphaCutoff);
+                local.unbind();
+            }
+        }
+        LL_INFOS("ProjectorShadows") << "Local shadow precision enabled" << LL_ENDL;
+        return true;
+    }
+}
+
+LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
+{
+    if (!rigged && sLocalCastersReady && LLPipeline::sLocalShadowPass == LLPipeline::LOCAL_SHADOW_STATIC)
+    {
+        for (auto& caster : lampCasters)
+        {
+            if (&caster.base == &standard) return caster.local;
+        }
+        llassert(false);
+    }
+    return standard;
+}
+
 bool LLViewerShaderMgr::loadShadersDeferred()
 {
     LL_PROFILE_ZONE_SCOPED;
     sLampShadersReady = false;
+    sLocalCastersReady = false;
+    for (auto& caster : lampCasters) caster.local.unload();
     bool use_sun_shadow = mShaderLevel[SHADER_DEFERRED] > 1 &&
         gSavedSettings.getS32("RenderShadowDetail") > 0;
 
@@ -1827,6 +1935,10 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             {
                 gDeferredMaterialProgram[i].addPermutation("HAS_SKIN", "1");
                 gDeferredMaterialProgram[i].mFeatures.hasObjectSkinning = true;
+#if LL_WINDOWS
+                if (alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
+                    allowDisplayPalette(gDeferredMaterialProgram[i]);
+#endif
             }
             else
             {
@@ -2339,6 +2451,9 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             if (rigged)
             {
                 shader->addPermutation("HAS_SKIN", "1");
+#if LL_WINDOWS
+                if (!hud) allowDisplayPalette(*shader);
+#endif
             }
 
             if (hud)
@@ -3790,6 +3905,15 @@ bool LLViewerShaderMgr::loadShadersDeferred()
     {
         glDeleteProgram(lamp_objects.mProgramObject);
         lamp_objects.mProgramObject = 0;
+    }
+    if (success && use_projector_shadow_pool() && LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f)
+    {
+        sLocalCastersReady = loadLampCasters();
+        if (!sLocalCastersReady)
+        {
+            for (auto& caster : lampCasters) caster.local.unload();
+            LL_WARNS("ProjectorShadows") << "Using standard local shadow positions" << LL_ENDL;
+        }
     }
     return success;
 }

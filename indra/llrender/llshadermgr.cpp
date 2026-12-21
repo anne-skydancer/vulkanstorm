@@ -29,6 +29,7 @@
 #include "llrender.h"
 #include "llfile.h"
 #include "llshadersource.h"
+#include "llpaletteshader.h"
 #include "lldir.h"
 #include "llsdutil.h"
 #include "llsdserialize.h"
@@ -187,7 +188,9 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
     if (features->hasObjectSkinning)
     {
         shader->mRiggedVariant = shader;
-        if (!shader->attachVertexObject("avatar/objectSkinV.glsl"))
+        const char* helper = shader->mDefines.count("LL_POSE_RING_V1") ?
+            llgeometry::pose::helper : "avatar/objectSkinV.glsl";
+        if (!shader->attachVertexObject(helper))
         {
             return false;
         }
@@ -838,6 +841,12 @@ GLuint LLShaderMgr::loadShaderFile(const std::string& filename, S32 & shader_lev
     {
         LL_WARNS("ShaderLoading") << "GLSL Shader file failed to read: " << open_file_name << LL_ENDL;
         return 0;
+    }
+
+    if (filename == "avatar/objectSkinV.glsl" && defines && defines->count("LL_POSE_RING_V1"))
+    {
+        if (!llgeometry::pose::adapt(file_lines)) return 0;
+        version = "#version 460\n";
     }
 
     // Stages generated from Slang are complete translation units. Preserve

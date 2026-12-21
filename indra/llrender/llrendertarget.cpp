@@ -29,7 +29,8 @@
 #include "llrendertarget.h"
 #include "llframetargets.h"
 #include "llgeometrydevice.h"
-#if LL_WINDOWS
+#include "llwindowframebuffer.h"
+#if LL_HAS_GL46_DEVICE
 #include "llframegl.h"
 #endif
 #include "llrender.h"
@@ -90,7 +91,7 @@ bool llframe::Targets::allocateDeferred(U32 width, U32 height, bool hdr, bool em
 {
     const U32 norm = hdr ? GL_RGBA16 : GL_RGB10_A2;
     llassert(!screen.isBoundInStack() && !deferredScreen.isBoundInStack());
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     // Allocation may precede the first display scope. Do not enter the
     // device from a texture worker or while restoring a different context.
     if (main_view && llgeometry::available() && gl46::supported() && width && height &&
@@ -486,8 +487,8 @@ void LLRenderTarget::release()
     {
         if (mFBO == sCurFBO)
         {
-            sCurFBO = 0;
-            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            sCurFBO = llrender::windowFramebuffer;
+            glBindFramebuffer(GL_FRAMEBUFFER, sCurFBO);
         }
 
         glDeleteFramebuffers(1, (GLuint *) &mFBO);
@@ -614,13 +615,13 @@ void LLRenderTarget::flush()
     else
     {
         sBoundTarget = nullptr;
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        sCurFBO = 0;
+        sCurFBO = llrender::windowFramebuffer;
+        glBindFramebuffer(GL_FRAMEBUFFER, sCurFBO);
         glViewport(gGLViewport[0], gGLViewport[1], gGLViewport[2], gGLViewport[3]);
         sCurResX = gGLViewport[2];
         sCurResY = gGLViewport[3];
-        glReadBuffer(GL_BACK);
-        glDrawBuffer(GL_BACK);
+        glReadBuffer(sCurFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
+        glDrawBuffer(sCurFBO ? GL_COLOR_ATTACHMENT0 : GL_BACK);
     }
 }
 

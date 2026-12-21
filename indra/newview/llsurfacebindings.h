@@ -6,6 +6,9 @@
 #include "lljoint.h"
 #include "llshadermgr.h"
 #include "llvoavatar.h"
+#if LL_WINDOWS
+#include "llpalettebinding.h"
+#endif
 #include <cstring>
 
 namespace llsurface
@@ -43,6 +46,9 @@ class Bindings final
 public:
     void invalidate()
     {
+#if LL_WINDOWS
+        mPalette.reset();
+#endif
         mTransformProgram = 0;
         mPoseCount = mNextPose = 0;
     }
@@ -83,8 +89,40 @@ public:
     {
         if (!avatar || !skin_info)
         {
+            invalidate();
             return false;
         }
+
+#if LL_WINDOWS
+        static const LLStaticHashedString selector("displayPose");
+        const GLint location = shader.getUniformLocation(selector);
+        if (location >= 0)
+        {
+            // A pose may change under the same skin identity. Ask the
+            // display to match the packed bytes, not just the frame.
+            const auto& palette = avatar->updateSkinInfoMatrixPalette(skin_info);
+            const auto count = palette.mMatrixPalette.size();
+            if (palette.mFrame != gFrameCount || !count || count > LL_MAX_JOINTS_PER_MESH_OBJECT ||
+                palette.mGLMp.size() != count * 12)
+            {
+                invalidate();
+                return false;
+            }
+            const auto pose = llgeometry::uploadPalette(&palette, palette.mGLMp.data(), U32(count));
+            if (pose.buffer)
+            {
+                mPalette.bind(shader.mProgramObject, location, pose);
+            }
+            else
+            {
+                // Busy, full or inactive. Never reuse an earlier display.
+                mPalette.reset();
+                shader.uniformMatrix3x4fv(LLShaderMgr::AVATAR_MATRIX, U32(count), false, palette.mGLMp.data());
+            }
+            return true;
+        }
+        mPalette.reset();
+#endif
 
         // LLVOAvatar publishes one packed palette per (avatar, skin hash,
         // frame). A shader switch does not overwrite another program's
@@ -125,6 +163,9 @@ public:
     }
 
 private:
+#if LL_WINDOWS
+    PaletteBinding mPalette;
+#endif
     // The viewer's uniform4fv cache always issues count > 1. Compare both
     // vec4s, including UV translation, before skipping a transform upload.
     void transform(LLGLSLShader& shader, U32 uniform, const Pbr& draw, U32 slot)

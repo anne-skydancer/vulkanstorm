@@ -4,6 +4,31 @@
 // dispatch, submission, synchronization and draw output use the driver.
 #pragma once
 #include "../../indra/llrender/llgeometrydevice.h"
+#include "core_image_formats.h"
+#define glBindFramebuffer api->BindFramebuffer
+#define glCreateTextures api->CreateTextures
+#define glTextureStorage2D api->TextureStorage2D
+#define glTextureParameteri api->TextureParameteri
+#define glCreateFramebuffers api->CreateFramebuffers
+#define glNamedFramebufferTexture api->NamedFramebufferTexture
+#define glNamedFramebufferDrawBuffers api->NamedFramebufferDrawBuffers
+#define glCheckNamedFramebufferStatus api->CheckNamedFramebufferStatus
+#define glDeleteFramebuffers api->DeleteFramebuffers
+#define glBlitNamedFramebuffer api->BlitNamedFramebuffer
+#define glEnablei api->Enablei
+#define glDisablei api->Disablei
+#include "../../indra/llrender/llwindowgl.h"
+#undef glCreateTextures
+#undef glTextureStorage2D
+#undef glTextureParameteri
+#undef glCreateFramebuffers
+#undef glNamedFramebufferTexture
+#undef glNamedFramebufferDrawBuffers
+#undef glCheckNamedFramebufferStatus
+#undef glDeleteFramebuffers
+#undef glBlitNamedFramebuffer
+#undef glEnablei
+#undef glDisablei
 
 #define LL_WARNS(tag) std::cerr
 #define LL_INFOS(tag) std::cout
@@ -30,6 +55,7 @@ public:
 };
 static struct { U32 syncs{}; void syncMatrices() {++syncs;} } gGL;
 #include "device.inc"
+#undef glBindFramebuffer
 #undef glBindBuffer
 #undef glDrawElementsBaseVertex
 #undef glMultiDrawElementsIndirect
@@ -159,6 +185,12 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     const auto host=VB::boundVertexArray();
     LLDefaultVBOPool pool;
     sVBOPool=&pool;
+    // Admission may not mistake an offscreen render target for a drawable.
+    api->BindFramebuffer(GL_FRAMEBUFFER,fbo);
+    initialize();
+    check(!owner && !llmesh::active);
+    api->BindFramebuffer(GL_FRAMEBUFFER,0);
+    checkCoreImages();
     // The WGL context stays at 4.6. Advertise a lower cap and a missing
     // dispatch entry separately before the positive admission control.
     gGLManager.mGLVersion=4.5f;
@@ -169,13 +201,53 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     glNamedBufferSubData=nullptr;
     initialize();
     check(!owner && !llmesh::active);
+    glNamedBufferSubData=reinterpret_cast<PFNGLNAMEDBUFFERSUBDATAPROC>(std::uintptr_t(1));
+    initialize();
+    check(!owner && !llmesh::active);
     glNamedBufferSubData=saved;
+    // Presentation symbols are optional. Missing one must not disable
+    // geometry or change the native framebuffer.
+    auto blit=api->BlitNamedFramebuffer;
+    api->BlitNamedFramebuffer=nullptr;
+    initialize();
+    check(available() && acquireWindow(8,8) && !llrender::windowFramebuffer && prepareSwap());
+    shutdown();
+    api->BlitNamedFramebuffer=blit;
     initialize();
     check(owner && llmesh::active && available() && !active());
     const auto epoch=llmesh::active->epoch;
     std::thread worker([] { initialize(); if (llgeometry::owner || llmesh::active) std::abort(); shutdown(); });
     worker.join();
     check(owner && llmesh::active->epoch==epoch);
+    check(!acquireWindow(0,8) && !acquireWindow(8,0));
+    check(acquireWindow(8,8));
+    const GLuint window=llrender::windowFramebuffer;
+    check(window && window==LLRenderTarget::sCurFBO && window==state(GL_DRAW_FRAMEBUFFER_BINDING));
+    check(acquireWindow(8,8) && llrender::windowFramebuffer==window);
+    api->BindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+    check(!prepareSwap());
+    api->BindFramebuffer(GL_READ_FRAMEBUFFER,window);
+    glClearColor(17.f/255.f,119.f/255.f,221.f/255.f,1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glScissor(0,0,1,1);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_FRAMEBUFFER_SRGB);
+    check(prepareSwap() && glIsEnabled(GL_SCISSOR_TEST) && glIsEnabled(GL_FRAMEBUFFER_SRGB));
+    check(state(GL_DRAW_FRAMEBUFFER_BINDING)==window && state(GL_READ_FRAMEBUFFER_BINDING)==window);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_FRAMEBUFFER_SRGB);
+    api->BindFramebuffer(GL_READ_FRAMEBUFFER,0);
+    glReadBuffer(GL_BACK);
+    unsigned char pixel[4]{};
+    glReadPixels(7,7,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel);
+    check(pixel[0]==17 && pixel[1]==119 && pixel[2]==221);
+    glClearColor(0,0,0,0);
+    api->BindFramebuffer(GL_FRAMEBUFFER,window);
+    check(acquireWindow(7,8) && llrender::windowFramebuffer && llrender::windowFramebuffer!=window);
+    check(!api->IsFramebuffer(window));
+    check(acquireWindow(UINT32_MAX,8) && !llrender::windowFramebuffer && !state(GL_DRAW_FRAMEBUFFER_BINDING));
+    check(acquireWindow(7,8) && llrender::windowFramebuffer);
+    api->BindFramebuffer(GL_FRAMEBUFFER,fbo);
     shader.mProgramObject=LLGLSLShader::sCurBoundShader=program;
     {
         Display snapshot(true);
@@ -186,6 +258,7 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     LLRenderTarget rt;
     rt.current=&rt;
     rt.sCurFBO=fbo;
+    check(!acquireWindow(8,8) && !prepareSwap());
     rt.sCurResX=rt.sCurResY=8;
     rt.colors[0]=target;
     api->CreateTextures(GL_TEXTURE_2D,1,&rt.depth);
@@ -228,10 +301,14 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     { Display normal(false); check(active() && llmesh::active->completed==1); }
     shutdown();
     check(!owner && !llmesh::active && VB::boundVertexArray()==host);
+    check(!llrender::windowFramebuffer && !state(GL_DRAW_FRAMEBUFFER_BINDING));
+    LLRenderTarget::current=nullptr;
+    LLRenderTarget::sCurFBO=0;
     initialize();
     check(owner && llmesh::active && llmesh::active->epoch!=epoch);
     shutdown();
     shutdown();
+    api->BindFramebuffer(GL_FRAMEBUFFER,fbo);
     api->NamedFramebufferDrawBuffers(fbo,1,route);
     glDeleteTextures(1,&rt.depth);
     glDeleteTextures(3,rt.colors+1);
@@ -239,6 +316,6 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     LLRenderTarget::sCurFBO=0;
     sVBOPool=nullptr;
     check(!api->errors && glGetError()==GL_NO_ERROR);
-    std::cout<<"PASS llgeometrydevice.cpp admission, scopes, 3/4 MRT verify, shutdown+epoch\n";
+    std::cout<<"PASS admission, window color/resize/clip/sRGB/fallback, 3/4 MRT, shutdown+epoch\n";
 }
 } // namespace owner_test
