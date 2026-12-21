@@ -69,8 +69,9 @@ those pages, and current demand displaces idle pages first.
 On eligible Windows programs the skinning helper can read a palette from
 storage binding 7. A display owns one of three 2 MiB slices. Busy slices,
 unavailable storage and exhausted capacity use the current uniform palette.
-The CPU compares current joint bytes before reusing a range. Indexed
-bindings and the program selector are restored at the end of a run.
+The CPU compares current joint bytes before reusing a range. Each draw
+run resets its program selector. The outer display borrows storage slot
+7 on first use and restores the previous indexed range before fencing.
 This option leaves the on-disk object skinning helper unchanged.
 
 Sparse alpha batches require proof of which texture slots each face

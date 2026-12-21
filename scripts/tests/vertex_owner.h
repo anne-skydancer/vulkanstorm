@@ -4,6 +4,15 @@
 // dispatch, submission, synchronization and draw output use the driver.
 #pragma once
 #include "../../indra/llrender/llgeometrydevice.h"
+#define glGetIntegeri_v api->GetIntegeri_v
+#define glGetInteger64i_v api->GetInteger64i_v
+#define glBindBuffersBase api->BindBuffersBase
+#define glBindBuffersRange api->BindBuffersRange
+#include "../../indra/llrender/llpalettebuffer.h"
+#undef glGetIntegeri_v
+#undef glGetInteger64i_v
+#undef glBindBuffersBase
+#undef glBindBuffersRange
 #include "core_image_formats.h"
 #define glBindFramebuffer api->BindFramebuffer
 #define glCreateTextures api->CreateTextures
@@ -272,9 +281,28 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     }
     const GLenum route[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2,GL_COLOR_ATTACHMENT3};
     check(api->CheckNamedFramebufferStatus(fbo,GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE);
+    GLuint prior{};
+    api->CreateBuffers(1, &prior);
+    api->NamedBufferStorage(prior, 8192, nullptr, 0);
+    GLintptr start = 4096;
+    GLsizeiptr length = 2048;
+    api->BindBuffersRange(GL_SHADER_STORAGE_BUFFER,7,1,&prior,&start,&length);
+    auto boundPalette = [] {
+        GLint name{};
+        api->GetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING,7,&name);
+        return GLuint(name);
+    };
     {
         Display normal(false);
         check(active() && !inGBuffer());
+        float data[12]{};
+        const auto firstPose = uploadPalette(data,data,1);
+        check(firstPose.buffer && firstPose.buffer == boundPalette());
+        {
+            Display nested(false);
+            check(!uploadPalette(data,data,1).buffer);
+        }
+        check(boundPalette() == firstPose.buffer);
         // Reject two targets, incomplete routing, mismatched viewport
         // and swapped attachment metadata before accepting three targets.
         rt.n=2;
@@ -297,6 +325,11 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
         sunDepth(rt);
     }
     check(!active() && !inGBuffer() && !canSubmitSun(rt));
+    GLint64 offset{}, bytes{};
+    api->GetInteger64i_v(GL_SHADER_STORAGE_BUFFER_START,7,&offset);
+    api->GetInteger64i_v(GL_SHADER_STORAGE_BUFFER_SIZE,7,&bytes);
+    check(boundPalette() == prior && offset == start && bytes == length);
+    api->DeleteBuffers(1, &prior);
     glFinish();
     { Display normal(false); check(active() && llmesh::active->completed==1); }
     shutdown();

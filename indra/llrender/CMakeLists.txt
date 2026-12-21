@@ -68,6 +68,7 @@ set(llrender_HEADER_FILES
     llgltypes.h
     llimagegl.h
     llimagetransfer.h
+    llpalettebuffer.h
     llpaletteshader.h
     llpostprocess.h
     llrender.h

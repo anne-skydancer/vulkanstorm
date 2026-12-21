@@ -11,6 +11,9 @@
 
 #if LL_HAS_GL46_DEVICE
 #include "llgeometrygl.h"
+#if LL_WINDOWS
+#include "llpalettebuffer.h"
+#endif
 #include "llwindowgl.h"
 #include <atomic>
 #include <new>
@@ -48,6 +51,7 @@ struct Owner final
 #if LL_WINDOWS
     HGLRC context = wglGetCurrentContext();
     HDC drawable = wglGetCurrentDC();
+    gl46::PaletteBuffer palettes;
     bool current() const noexcept { return context == wglGetCurrentContext() && drawable == wglGetCurrentDC(); }
 #else
     SDL_GLContext context = SDL_GL_GetCurrentContext();
@@ -218,6 +222,9 @@ void shutdown() noexcept
     if (!owner) return;
     if (owner->current() && glGetGraphicsResetStatus() == GL_NO_ERROR)
     {
+#if LL_WINDOWS
+        owner->palettes.restore();
+#endif
         if (llrender::windowFramebuffer) glBindFramebuffer(GL_FRAMEBUFFER, 0);
         owner->surface.close();
         llmesh::restoreBindings();
@@ -254,7 +261,11 @@ Display::~Display()
 {
     if (!mOwner || !owner || --owner->depth || !owner->drawing) return;
     owner->drawing = false;
-    if (!owner->current() || !owner->device.end())
+    const bool current = owner->current();
+#if LL_WINDOWS
+    if (current) owner->palettes.restore();
+#endif
+    if (!current || !owner->device.end())
     {
         owner->fault = true;
         LL_WARNS("Render") << "Geometry fence unavailable, suspending range reuse" << LL_ENDL;
@@ -293,7 +304,11 @@ bool active() noexcept
 Palette uploadPalette(const void* identity, const float* packed, Word joints) noexcept
 {
     if (!active() || !available()) return {};
-    return owner->device.uploadPalette(identity, packed, joints);
+    const auto pose = owner->device.uploadPalette(identity, packed, joints);
+#if LL_WINDOWS
+    owner->palettes.bind(pose.buffer);
+#endif
+    return pose;
 }
 
 GBuffer::GBuffer(LLRenderTarget& rt) noexcept

@@ -46,17 +46,12 @@ void* glMapNamedBufferRange(U32 name, U32 offset, U32 n, U32 flags) {
 }
 void glDeleteBuffers(int, U32* name) { assert(*name == 77); ++deletes; }
 #include "llgeometrypalette.h"
-namespace llgeometry {
-gl46::Palettes ring;
-U64 serial = 1;
-Palette uploadPalette(const void* p, const float* values, U32 n) noexcept {
-    return enabled ? ring.upload(p, values, n, serial) : Palette{};
-}
-}
+U32 queries{}, binds{};
 GLuint indexed = 61;
 GLintptr first = 256, length = 768;
 int uniform[4]{};
 void glGetIntegeri_v(int query, GLuint slot, GLint* result) {
+    ++queries;
     assert(query == GL_SHADER_STORAGE_BUFFER_BINDING && slot == 7);
     *result = indexed;
 }
@@ -64,6 +59,7 @@ void glGetInteger64i_v(int query, GLuint slot, GLint64* result) {
     assert(slot == 7); *result = query == GL_SHADER_STORAGE_BUFFER_START ? first : length;
 }
 void glBindBuffersBase(int kind, GLuint slot, int n, const GLuint* name) {
+    ++binds;
     assert(kind == GL_SHADER_STORAGE_BUFFER && slot == 7 && n == 1);
     indexed = *name; first = length = 0;
 }
@@ -75,7 +71,18 @@ void glProgramUniform1i(GLuint program, GLint location, GLint value) {
     assert(location == int(program + 10) && program < 4);
     uniform[program] = value;
 }
+#include "llpalettebuffer.h"
 #include "llpalettebinding.h"
+namespace llgeometry {
+gl46::Palettes ring;
+gl46::PaletteBuffer storage;
+U64 serial = 1;
+Palette uploadPalette(const void* p, const float* values, U32 n) noexcept {
+    auto pose = enabled ? ring.upload(p, values, n, serial) : Palette{};
+    storage.bind(pose.buffer);
+    return pose;
+}
+}
 using LLStaticHashedString = std::string;
 struct LLMeshSkinInfo { U64 mHash = 9; };
 constexpr U32 gFrameCount = 8, LL_MAX_JOINTS_PER_MESH_OBJECT = 110;
@@ -137,27 +144,39 @@ int main() {
         assert(!std::memcmp(data, bytes.data() + (changed >> 8)*48, 96));
         assert(std::memcmp(data, bytes.data() + (original >> 8)*48, 96));
         assert(list.skin(plain,&avatar,&skin) && plain.last == 2.f);
-        assert(!uniform[2] && indexed == 61 && first == 256 && length == 768);
+        assert(!uniform[2] && indexed == 77);
         assert(list.skin(a,&avatar,&skin) && uniform[1] == changed);
         avatar.mFrame--;
-        assert(!list.skin(a,&avatar,&skin) && !uniform[1] && indexed == 61);
+        assert(!list.skin(a,&avatar,&skin) && !uniform[1] && indexed == 77);
         avatar.mFrame++;
         enabled = false;
         assert(list.skin(a,&avatar,&skin) && a.last == 2.f && !uniform[1]);
         enabled = true;
         assert(list.skin(a,&avatar,&skin) && uniform[1] == changed);
         list.invalidate();
-        assert(!uniform[1] && indexed == 61 && length == 768);
+        assert(!uniform[1] && indexed == 77);
         assert(list.skin(b,&avatar,&skin));
     }
-    assert(!uniform[2] && indexed == 61 && first == 256 && length == 768);
+    for (int group = 0; group < 2048; ++group) {
+        llsurface::Bindings list;
+        assert(!uniform[1] && !uniform[2]);
+        assert(list.skin(a,&avatar,&skin) && uniform[1] == changed);
+    }
+    assert(!uniform[1] && queries == 1 && binds == 1 && indexed == 77);
+    storage.restore();
+    storage.restore();
+    assert(binds == 2 && indexed == 61 && first == 256 && length == 768);
+    indexed = 0;
     for (serial = 2; serial <= 3; ++serial) {
         ring.begin(0);
         auto p = uploadPalette(key,data,2);
         assert(p.buffer && int(p.selector) != changed);
+        storage.restore();
+        assert(!indexed);
     }
     serial = 4; ring.begin(0);
     assert(!uploadPalette(key,data,2).buffer); // slice 1 still in flight
+    assert(queries == 3 && !indexed);
     {
         llsurface::Bindings list;
         avatar.mGLMp[0] = 4.f;
@@ -176,6 +195,7 @@ int main() {
     assert(!uploadPalette(key,large,1).buffer);
     assert(uploadPalette(key,large,20).buffer == 77);
     assert(maps == 1);
+    storage.restore();
     ring.close();
     assert(deletes == 1 && !uploadPalette(key,large,1).buffer);
     gl46::Palettes failed;

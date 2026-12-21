@@ -60,6 +60,9 @@ public:
     PFNGLENABLEVERTEXARRAYATTRIBPROC EnableVertexArrayAttrib = nullptr;
     PFNGLENABLEVERTEXATTRIBARRAYPROC EnableVertexAttribArray = nullptr;
     PFNGLGETINTEGERI_VPROC GetIntegeri_v = nullptr;
+    PFNGLGETINTEGER64I_VPROC GetInteger64i_v = nullptr;
+    PFNGLBINDBUFFERSBASEPROC BindBuffersBase = nullptr;
+    PFNGLBINDBUFFERSRANGEPROC BindBuffersRange = nullptr;
     PFNGLGETNAMEDBUFFERPARAMETERIVPROC GetNamedBufferParameteriv = nullptr;
     PFNGLGETNAMEDBUFFERSUBDATAPROC GetNamedBufferSubData = nullptr;
     PFNGLGETPROGRAMIVPROC GetProgramiv = nullptr;
@@ -190,6 +193,9 @@ private:
         LOAD(EnableVertexArrayAttrib);
         LOAD(EnableVertexAttribArray);
         LOAD(GetIntegeri_v);
+        LOAD(GetInteger64i_v);
+        LOAD(BindBuffersBase);
+        LOAD(BindBuffersRange);
         LOAD(GetNamedBufferParameteriv);
         LOAD(GetNamedBufferSubData);
         LOAD(GetProgramiv);

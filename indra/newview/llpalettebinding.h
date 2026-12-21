@@ -1,26 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "llgeometrydevice.h"
-#include "llpaletteshader.h"
 
 namespace llsurface
 {
-// Borrow one indexed binding for consecutive rigged draws. Multi-bind
-// leaves the generic SSBO binding alone. All other users of a shared
-// program (glow, auxiliary views, scene objects) expect uniform skinning.
+// Storage belongs to the outer display. Reset only the program selector
+// at run boundaries so glow and auxiliary views use uniform skinning.
 class PaletteBinding final
 {
-    static constexpr GLuint slot = llgeometry::pose::binding;
-    GLuint mPrior{}, mBuffer{}, mProgram{};
-    GLint64 mStart{}, mSize{};
+    GLuint mProgram{};
     GLint mLocation{}, mSelector{};
-
-    void clearProgram() noexcept
-    {
-        if (mProgram) glProgramUniform1i(mProgram, mLocation, 0);
-        mProgram = 0;
-        mSelector = 0;
-    }
 
 public:
     PaletteBinding() = default;
@@ -30,37 +19,16 @@ public:
 
     void reset() noexcept
     {
-        if (!mBuffer) return;
-        clearProgram();
-        if (mPrior && mSize > 0)
-        {
-            const GLintptr start = GLintptr(mStart);
-            const GLsizeiptr size = GLsizeiptr(mSize);
-            glBindBuffersRange(GL_SHADER_STORAGE_BUFFER, slot, 1, &mPrior, &start, &size);
-        }
-        else glBindBuffersBase(GL_SHADER_STORAGE_BUFFER, slot, 1, &mPrior);
-        mBuffer = 0;
+        if (mProgram) glProgramUniform1i(mProgram, mLocation, 0);
+        mProgram = 0;
+        mSelector = 0;
     }
 
     void bind(GLuint program, GLint location, llgeometry::Palette pose) noexcept
     {
-        if (mBuffer != pose.buffer)
-        {
-            reset();
-            GLint previous{};
-            glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &previous);
-            mPrior = GLuint(previous);
-            if (mPrior)
-            {
-                glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_START, slot, &mStart);
-                glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_SIZE, slot, &mSize);
-            }
-            mBuffer = pose.buffer;
-            glBindBuffersBase(GL_SHADER_STORAGE_BUFFER, slot, 1, &mBuffer);
-        }
         if (mProgram != program)
         {
-            clearProgram();
+            reset();
             mProgram = program;
             mLocation = location;
         }
