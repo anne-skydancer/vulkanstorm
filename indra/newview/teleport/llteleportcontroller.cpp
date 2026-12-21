@@ -1517,7 +1517,7 @@ namespace vkstorm::teleport
         if (act.fire_parcel_consumers)
         {
             const LLVector3d effective_pos = act.landing_pos_global.has_value()
-                ? LLVector3d(act.landing_pos_global->x, act.landing_pos_global->y, act.landing_pos_global->z)
+                ? toLLVector3d(*act.landing_pos_global)
                 : arrival_pos;
             applyParcelArrival(act.emit_chat_separator, act.region_changed, act.is_local, effective_pos);
         }
