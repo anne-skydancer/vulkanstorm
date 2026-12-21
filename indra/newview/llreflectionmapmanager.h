@@ -238,6 +238,10 @@ private:
     LLReflectionMap* mUpdatingProbe = nullptr;
     U32 mUpdatingFace = 0;
 
+    // <Vulkanstorm> Frame cooldown for background refreshes of already-complete probes
+    U32 mCompleteProbeFrameCooldown = 0;
+    // </Vulkanstorm>
+
     // if true, we're generating the radiance map for the current probe, otherwise we're generating the irradiance map.
     // Update sequence should be to generate the irradiance map from render of the world that has no irradiance,
     // then generate the radiance map from a render of the world that includes irradiance.

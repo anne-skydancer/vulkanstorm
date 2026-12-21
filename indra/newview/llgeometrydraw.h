@@ -38,25 +38,28 @@ inline void drawIndexed(const LLDrawInfo& params, bool use_device)
     drawIndexed(indexed(params), use_device);
 }
 
-// Consume only consecutive, non-rigged ranges under the current bindings.
-// The caller checks any pass-specific state. The device validates the
-// actual allocations and converts local offsets into physical commands.
-template<class Iterator, class Compatible>
+// A caller that has bound the current palette can opt into rigged runs.
+// Neither the owner nor the exact skin may change while that palette is
+// borrowed. The caller checks pass-specific state before advancing.
+template<U32 limit = 64, bool allow_rigged = false, class Iterator, class Compatible>
 U32 drawAdjacent(Iterator first, Iterator end, Compatible compatible)
 {
-    constexpr U32 limit = 64;
+    static_assert(limit >= 2 && limit <= 64);
     const LLDrawInfo& head = **first;
     Draw draws[limit];
     draws[0] = indexed(head);
     U32 count = 1;
-    if (validRange(draws[0]) && draws[0].buffer->volume())
+    const bool pose_ok = allow_rigged ? bool(head.mAvatar) == bool(head.mSkinInfo) :
+                                       !head.mAvatar && !head.mSkinInfo;
+    if (pose_ok && validRange(draws[0]) && draws[0].buffer->volume())
     {
         const auto source = draws[0].buffer->elementSource();
         for (auto next = first + 1; count < limit && next != end && *next; ++next)
         {
             const LLDrawInfo& item = **next;
             const Draw draw = indexed(item);
-            if (!validRange(draw) || !draw.buffer->volume() || item.mAvatar || item.mSkinInfo ||
+            if (!validRange(draw) || !draw.buffer->volume() ||
+                head.mAvatar != item.mAvatar || head.mSkinInfo != item.mSkinInfo ||
                 head.mModelMatrix != item.mModelMatrix ||
                 draws[0].buffer->getTypeMask() != draw.buffer->getTypeMask())
             {

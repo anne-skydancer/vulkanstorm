@@ -55,6 +55,7 @@
 #include "gltfscenemanager.h"
 
 #include "llenvironment.h"
+#include <cstring>
 
 bool LLDrawPoolAlpha::sShowDebugAlpha = false;
 bool LLDrawPoolAlpha::sShowDebugAlphaRigged = false;
@@ -952,15 +953,69 @@ void LLDrawPoolAlpha::renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissiv
     }
 }
 
-// A simple source-over face has no material bind, palette, texture
-// transform or second glow draw that would need replaying per range.
-static bool plainAlpha(const LLDrawInfo& draw)
+// A run borrows the first draw's bindings. Animated transforms, custom
+// blends and glow require work between draws even with the same images.
+static bool batchableAlpha(const LLDrawInfo& draw)
 {
-    return !draw.mAvatar && !draw.mSkinInfo && !draw.mMaterial && !draw.mGLTFMaterial &&
-        !draw.mTextureMatrix && draw.mTexture && !draw.mHasGlow &&
+    return !draw.mTextureMatrix && !draw.mNormalMapMatrix && !draw.mSpecularMapMatrix &&
+        !draw.mHasGlow && draw.mVertexBuffer &&
         !draw.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE) &&
         draw.mBlendFuncSrc == LLRender::BF_SOURCE_ALPHA &&
         draw.mBlendFuncDst == LLRender::BF_ONE_MINUS_SOURCE_ALPHA;
+}
+
+// Check the effective images after TexSetup. Missing images can trigger
+// uploads or default binds. Leave those, and sparse lists without a proof
+// of which slots are referenced, on the per-draw path.
+static bool alphaTexturesReady(const LLDrawInfo& draw, const LLGLSLShader& shader, bool alpha_only)
+{
+    const auto bound = [](const LLViewerTexture* texture, U32 unit)
+    {
+        const auto* image = texture ? texture->getGLTexture() : nullptr;
+        if (!image || !image->getTexName() || unit >= LL_NUM_TEXTURE_LAYERS) return false;
+        auto* slot = gGL.getTexUnit(unit);
+        return slot->getCurrType() == LLTexUnit::TT_TEXTURE && slot->getCurrTexture() == image->getTexName();
+    };
+    if (!draw.mGLTFMaterial && !draw.mMaterial)
+    {
+        if (draw.mTextureList.size() <= 1) return bound(draw.mTexture.get(), 0);
+        for (U32 i = 0; i < draw.mTextureList.size(); ++i)
+        {
+            if (!bound(draw.mTextureList[i].get(), i)) return false;
+        }
+        return true;
+    }
+
+    if (draw.mTextureList.size() > 1) return false;
+    const auto mapped = [&](U32 role, const LLViewerTexture* image)
+    {
+        if (role >= shader.mTexture.size()) return false;
+        const S32 channel = shader.getTextureChannel(role);
+        // A linked alpha-only variant may omit maps it cannot sample.
+        return channel < 0 ? role != LLShaderMgr::DIFFUSE_MAP : bound(image, U32(channel));
+    };
+    if (draw.mGLTFMaterial)
+    {
+        const auto& material = *draw.mGLTFMaterial;
+        if (material.mAlphaMode != LLGLTFMaterial::ALPHA_MODE_BLEND) return false;
+        auto* media = draw.mTexture.get();
+        auto* base = media ? media : material.mBaseColorTexture.get();
+        auto* emission = media ? media : material.mEmissiveTexture.get();
+        auto* normal = material.mNormalTexture.get();
+        auto* packed = material.mMetallicRoughnessTexture.get();
+        auto* white = LLViewerFetchedTexture::sWhiteImagep.get();
+        // A streaming normal can cross the fallback threshold in Bindings::pbr.
+        if (normal && normal->getDiscardLevel() > 4) return false;
+        return mapped(LLShaderMgr::DIFFUSE_MAP, base ? base : white) &&
+            mapped(LLShaderMgr::BUMP_MAP, normal ? normal : LLViewerFetchedTexture::sFlatNormalImagep.get()) &&
+            mapped(LLShaderMgr::SPECULAR_MAP, packed ? packed : white) &&
+            mapped(LLShaderMgr::EMISSIVE_MAP, emission ? emission : white);
+    }
+
+    if (!mapped(LLShaderMgr::DIFFUSE_MAP, draw.mTexture.get())) return false;
+    if (alpha_only && !alphaOnlyCanGlare(draw)) return true;
+    return mapped(LLShaderMgr::BUMP_MAP, draw.mNormalMap.get()) &&
+        mapped(LLShaderMgr::SPECULAR_MAP, draw.mSpecularMap.get());
 }
 
 static void setCoverageSeed(LLGLSLShader& shader, U32 seed)
@@ -973,34 +1028,23 @@ static void setCoverageSeed(LLGLSLShader& shader, U32 seed)
     glUniform1i(location, static_cast<GLint>(seed));
 }
 
-static bool sameAlphaBindings(const LLDrawInfo& head, const LLDrawInfo& item)
+static bool sameAlphaBindings(const LLDrawInfo& head, const LLDrawInfo& item, bool depth)
 {
-    if (!plainAlpha(item) || head.mFullbright != item.mFullbright ||
+    // The shared walker checks model matrix, page, index type and exact
+    // avatar/skin identity. The same glTF object also fixes sidedness,
+    // texture transforms and factors for this uninterrupted run.
+    if (!batchableAlpha(item) || head.mFullbright != item.mFullbright ||
         head.mShaderMask != item.mShaderMask || head.mStochasticRank != item.mStochasticRank ||
-        head.mTexture != item.mTexture || head.mTextureList != item.mTextureList)
+        (depth && head.mStochasticSeed != item.mStochasticSeed) ||
+        head.mGLTFMaterial != item.mGLTFMaterial || head.mMaterial != item.mMaterial ||
+        head.mTexture != item.mTexture || head.mTextureList != item.mTextureList ||
+        head.mNormalMap != item.mNormalMap || head.mSpecularMap != item.mSpecularMap)
     {
         return false;
     }
-
-    // bindFast can trigger a texture update or install a default image.
-    // Leave those draws on the per-face path until all bindings are live.
-    const auto bound = [](const LLPointer<LLViewerTexture>& texture, U32 unit)
-    {
-        const auto* image = texture ? texture->getGLTexture() : nullptr;
-        return image && image->getTexName() && gGL.getTexUnit(unit)->getCurrTexture() == image->getTexName();
-    };
-    if (head.mTextureList.size() <= 1)
-    {
-        return bound(head.mTexture, 0);
-    }
-    for (U32 i = 0; i < head.mTextureList.size(); ++i)
-    {
-        if (!bound(head.mTextureList[i], i))
-        {
-            return false;
-        }
-    }
-    return true;
+    return !head.mMaterial || (head.mEnvIntensity == item.mEnvIntensity &&
+        head.mAlphaMaskCutoff == item.mAlphaMaskCutoff && head.mDiffuseAlphaMode == item.mDiffuseAlphaMode &&
+        std::memcmp(head.mSpecColor.mV, item.mSpecColor.mV, sizeof(head.mSpecColor.mV)) == 0);
 }
 
 // <FS> void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged)
@@ -1375,11 +1419,15 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         reset_minimum_alpha = true;
                     }
 
-                    // Stochastic depth assigns a distinct coverage seed to
-                    // each draw. Keep those commands individually submitted.
-                    if (use_device && oit_phase != ALPHA_ST_DEPTH && plainAlpha(params))
+                    // Keep the original primitive numbering per command.
+                    // Depth can share the uniform only for identical 32-bit seeds.
+                    if (use_device && current_shader && k + 1 != draw_info.end() &&
+                        params.mVertexBuffer->volume() && batchableAlpha(params) &&
+                        alphaTexturesReady(params, *current_shader, alpha_only_pass))
                     {
-                        k += llgeometry::drawAdjacent(k, draw_info.end(), sameAlphaBindings) - 1;
+                        k += llgeometry::drawAdjacent<32, true>(k, draw_info.end(),
+                            [depth = oit_phase == ALPHA_ST_DEPTH](const LLDrawInfo& a, const LLDrawInfo& b)
+                            { return sameAlphaBindings(a, b, depth); }) - 1;
                     }
                     else
                     {
