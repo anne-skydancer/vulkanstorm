@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewerregion.h"
+#include "llsceneadmission.h"
 
 // linden libraries
 #include "indra_constants.h"
@@ -221,11 +222,19 @@ public:
     LLVLComposition *mCompositionp;     // Composition layer for the surface
 
     LLVOCacheEntry::vocache_entry_map_t   mCacheMap; //all cached entries
+    std::set<U32> mPendingParents;
+    U32 mLastAdmission = 0;
+    U32 mScanEntry = 0; // a hint only, looked up in the current visible tree
     LLVOCacheEntry::vocache_entry_set_t   mActiveSet; //all active entries;
     LLVOCacheEntry::vocache_entry_set_t   mWaitingSet; //entries waiting for LLDrawable to be generated.
     std::set< LLPointer<LLViewerOctreeGroup> >      mVisibleGroups; //visible groupa
     LLVOCachePartition*                   mVOCachePartition;
-    LLVOCacheEntry::vocache_entry_set_t   mVisibleEntries; //must-be-created visible entries wait for objects creation.
+    // The parent key lets removal cancel even children already taken out
+    // of its list, without searching every other linkset in the region.
+    using ChildKey = std::pair<U32, U32>; // parent, child local IDs
+    std::set<ChildKey> mVisibleEntries;
+    ChildKey mChildAfter{};
+    U32 mAdmissionTurn = 0;
     LLVOCacheEntry::vocache_entry_priority_list_t mWaitingList; //transient list storing sorted visible entries waiting for object creation.
     std::set<U32>                          mNonCacheableCreatedList; //list of local ids of all non-cacheable objects
     LLVOCacheEntry::vocache_gltf_overrides_map_t mGLTFOverridesLLSD; // for materials
@@ -627,6 +636,8 @@ void LLViewerRegion::prepareForRetirement()
     mDead = true;
     if (mImpl)
     {
+        mImpl->mPendingParents.clear();
+        mImpl->mScanEntry = 0;
         mImpl->mSeedTracker.invalidate();
         delete mImpl->mEventPoll;
         mImpl->mEventPoll = nullptr;
@@ -1121,8 +1132,27 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering)
         removeFromVOCacheTree(entry);
     }
 
-    //remove from the forced visible list
-    mImpl->mVisibleEntries.erase(entry);
+    const U32 local_id = entry->getLocalID();
+    mImpl->mPendingParents.erase(local_id);
+    auto& queued = mImpl->mVisibleEntries;
+    queued.erase({entry->getParentID(), local_id});
+
+    // A reparented object can itself have both expanded and unexpanded
+    // children. Retire both before removeChild resets its parent ID.
+    for (;;)
+    {
+        auto it = queued.lower_bound({local_id, 0});
+        if (it == queued.end() || it->first != local_id) break;
+        auto* child = getCacheEntry(it->second);
+        queued.erase(it);
+        if (child && child != entry && child->getParentID() == local_id && child->isState(LLVOCacheEntry::IN_QUEUE))
+            killCacheEntry(child, for_rendering);
+    }
+    while (auto* child = entry->getChild())
+    {
+        if (child != entry && child->getParentID() == local_id && getCacheEntry(child->getLocalID()) == child)
+            killCacheEntry(child, for_rendering);
+    }
 
     //disconnect from parent if it is a child
     if(entry->getParentID() > 0)
@@ -1131,15 +1161,6 @@ void LLViewerRegion::killCacheEntry(LLVOCacheEntry* entry, bool for_rendering)
         if(parent)
         {
             parent->removeChild(entry);
-        }
-    }
-    else if(entry->getNumOfChildren() > 0)//remove children from cache if has any
-    {
-        LLVOCacheEntry* child = entry->getChild();
-        while(child != NULL)
-        {
-            killCacheEntry(child, for_rendering);
-            child = entry->getChild();
         }
     }
     // Kill the associated overrides
@@ -1183,6 +1204,7 @@ void LLViewerRegion::addActiveCacheEntry(LLVOCacheEntry* entry)
     }
 
     entry->setState(LLVOCacheEntry::ACTIVE);
+    mImpl->mVisibleEntries.erase({entry->getParentID(), entry->getLocalID()});
     entry->setVisible();
 
     llassert(entry->getEntry()->hasDrawable());
@@ -1230,7 +1252,7 @@ void LLViewerRegion::removeActiveCacheEntry(LLVOCacheEntry* entry, LLDrawable* d
         addToVOCacheTree(entry);
     }
 
-    mImpl->mVisibleEntries.erase(entry);
+    mImpl->mVisibleEntries.erase({entry->getParentID(), entry->getLocalID()});
     mImpl->mActiveSet.erase(entry);
     mImpl->mWaitingSet.erase(entry);
     entry->setState(LLVOCacheEntry::INACTIVE);
@@ -1373,10 +1395,17 @@ void LLViewerRegion::addVisibleChildCacheEntry(LLVOCacheEntry* parent, LLVOCache
     if(child)
     {
         child->setState(LLVOCacheEntry::IN_QUEUE);
-        mImpl->mVisibleEntries.insert(child);
+        mImpl->mVisibleEntries.emplace(child->getParentID(), child->getLocalID());
     }
     else if(parent && parent->getNumOfChildren() > 0) //add all children
     {
+        // The parent stays the owner of the unexpanded children. A
+        // removal can therefore still invalidate the whole linkset.
+        if (sNewObjectCreationThrottle >= 0)
+        {
+            mImpl->mPendingParents.insert(parent->getLocalID());
+            return;
+        }
         child = parent->getChild();
         while(child != NULL)
         {
@@ -1386,21 +1415,46 @@ void LLViewerRegion::addVisibleChildCacheEntry(LLVOCacheEntry* parent, LLVOCache
     }
 }
 
-void LLViewerRegion::updateVisibleEntries(F32 max_time)
+U32 LLViewerRegion::admissionAge(U32 frame) const
 {
-    if(mDead)
+    if (mDead || !sVOCacheCullingEnabled || !mImpl ||
+        (mImpl->mVisibleGroups.empty() && mImpl->mVisibleEntries.empty() && mImpl->mPendingParents.empty()))
     {
-        return;
+        return 0;
     }
+    return frame - mImpl->mLastAdmission;
+}
 
-    if(mImpl->mVisibleGroups.empty() && mImpl->mVisibleEntries.empty())
+bool LLViewerRegion::updateVisibleEntries(llscene::Admission& admission)
+{
+    if (mDead || (mImpl->mVisibleGroups.empty() && mImpl->mVisibleEntries.empty() && mImpl->mPendingParents.empty()))
     {
-        return;
+        return false;
     }
+    if (!admission.open()) return true;
 
-    if(!sNewObjectCreationThrottle)
+    const auto scan_end = admission.scanEnd();
+    mImpl->mLastAdmission = LLViewerOctreeEntryData::getCurrentFrame();
+
+    // Never leave a child popped from its parent without putting it on
+    // the mandatory list. Do not retain an iterator between displays.
+    std::size_t expanded = 0;
+    while (!mImpl->mPendingParents.empty() && !admission.full(expanded) &&
+           llscene::Admission::Clock::now() < scan_end)
     {
-        return;
+        const auto first = mImpl->mPendingParents.begin();
+        auto* parent = getCacheEntry(*first);
+        if (!parent || !parent->isState(LLVOCacheEntry::ACTIVE) || !parent->getNumOfChildren())
+        {
+            mImpl->mPendingParents.erase(first);
+            continue;
+        }
+        ++expanded;
+        auto* child = parent->getChild();
+        if (child && child->getParentID() == parent->getLocalID() && getCacheEntry(child->getLocalID()) == child)
+        {
+            addVisibleChildCacheEntry(parent, child);
+        }
     }
 
     const F32 LARGE_SCENE_CONTRIBUTION = 1000.f; //a large number to force to load the object.
@@ -1411,25 +1465,41 @@ void LLViewerRegion::updateVisibleEntries(F32 max_time)
     LLVector4a local_origin;
     local_origin.load3((camera_origin - getOriginAgent()).mV);
 
-    //process visible entries
-    for(LLVOCacheEntry::vocache_entry_set_t::iterator iter = mImpl->mVisibleEntries.begin(); iter != mImpl->mVisibleEntries.end();)
+    // Rotate past rejected children. Reserve a turn for roots even if
+    // all children are permanently filtered and the count limit is one.
+    auto& children = mImpl->mVisibleEntries;
+    const bool roots_first = !admission.unlimited() && !mImpl->mVisibleGroups.empty() &&
+        llscene::Admission::neighbourFirst(mImpl->mAdmissionTurn++);
+    if (!roots_first)
     {
-        LLVOCacheEntry* vo_entry = *iter;
-
-        if(vo_entry->isValid() && vo_entry->getState() < LLVOCacheEntry::WAITING)
+        auto iter = children.upper_bound(mImpl->mChildAfter);
+        for (auto left = children.size(); left; --left)
         {
-            //set a large number to force to load this object.
-            vo_entry->setSceneContribution(LARGE_SCENE_CONTRIBUTION);
-
-            mImpl->mWaitingList.insert(vo_entry);
-            ++iter;
-        }
-        else
-        {
-            LLVOCacheEntry::vocache_entry_set_t::iterator next_iter = iter;
-            ++next_iter;
-            mImpl->mVisibleEntries.erase(iter);
-            iter = next_iter;
+            if (admission.full(mImpl->mWaitingList.size()) ||
+                (!admission.unlimited() && llscene::Admission::Clock::now() >= scan_end &&
+                 (!mImpl->mWaitingList.empty() || !admission.open()))) return true;
+            if (iter == children.end()) iter = children.begin();
+            const auto current = iter++;
+            mImpl->mChildAfter = *current;
+            auto* entry = getCacheEntry(current->second);
+            if (!entry || entry->getParentID() != current->first || !entry->isState(LLVOCacheEntry::IN_QUEUE))
+            {
+                children.erase(current);
+                continue;
+            }
+            auto* parent = getCacheEntry(entry->getParentID());
+            // A root swap can arrive in either packet order. Wait for
+            // this child's update instead of building a two-object cycle.
+            if (parent && parent->getParentID() == entry->getLocalID()) continue;
+            if (parent && !parent->isState(LLVOCacheEntry::ACTIVE))
+            {
+                entry->setState(LLVOCacheEntry::INACTIVE);
+                parent->addChild(entry);
+                children.erase(current);
+                continue;
+            }
+            entry->setSceneContribution(LARGE_SCENE_CONTRIBUTION);
+            mImpl->mWaitingList.insert(entry);
         }
     }
 
@@ -1440,37 +1510,54 @@ void LLViewerRegion::updateVisibleEntries(F32 max_time)
     F32 projection_threshold = LLVOCacheEntry::getSquaredPixelThreshold(mImpl->mVOCachePartition->isFrontCull());
     F32 dist_threshold = mImpl->mVOCachePartition->isFrontCull() ? gAgentCamera.mDrawDistance : LLVOCacheEntry::sRearFarRadius;
 
-    std::set< LLPointer<LLViewerOctreeGroup> >::iterator group_iter = mImpl->mVisibleGroups.begin();
-    for(; group_iter != mImpl->mVisibleGroups.end(); ++group_iter)
+    // Resume in a freshly culled set. A changed or recycled local ID can
+    // only change the scan's starting point, never grant admission.
+    auto& groups = mImpl->mVisibleGroups;
+    auto first = groups.begin();
+    S32 offset = 0;
+    if (mImpl->mScanEntry)
     {
-        LLPointer<LLViewerOctreeGroup> group = *group_iter;
-        if(group->getNumRefs() < 3 || //group to be deleted
-            !group->getOctreeNode() || group->isEmpty()) //group empty
+        auto* entry = getCacheEntry(mImpl->mScanEntry);
+        if (entry && entry->getEntry() && entry->getGroup())
         {
+            auto pos = groups.find(entry->getGroup());
+            if (pos != groups.end())
+            {
+                first = pos;
+                offset = llmax(0, entry->getEntry()->getBinIndex());
+            }
+        }
+        mImpl->mScanEntry = 0;
+    }
+    // The part before the cursor was scanned on earlier displays. Stop
+    // at the end so a large, empty pass can converge to idle culling.
+    for (auto pos = first; pos != groups.end(); ++pos)
+    {
+        LLPointer<LLViewerOctreeGroup> group = *pos;
+        if (group->getNumRefs() < 3 || !group->getOctreeNode() || group->isEmpty())
+        {
+            if (!admission.open()) return true;
             continue;
         }
-
-        for (LLViewerOctreeGroup::element_iter i = group->getDataBegin(); i != group->getDataEnd(); ++i)
+        const auto begin = group->getDataBegin();
+        const auto end = group->getDataEnd();
+        const auto split = begin + std::min<std::ptrdiff_t>(offset, end - begin);
+        auto i = pos == first ? split : begin;
+        for (; i != end; ++i)
         {
-            if((*i)->hasVOCacheEntry())
+            if (!(*i)->hasVOCacheEntry()) continue;
+            auto* entry = static_cast<LLVOCacheEntry*>((*i)->getVOCacheEntry());
+            if (admission.full(mImpl->mWaitingList.size()) ||
+                (!admission.unlimited() && llscene::Admission::Clock::now() >= scan_end))
             {
-                LLVOCacheEntry* vo_entry = (LLVOCacheEntry*)(*i)->getVOCacheEntry();
-
-                if(vo_entry->getParentID() > 0) //is a child
-                {
-                    //child visibility depends on its parent.
-                    continue;
-                }
-                if(!vo_entry->isValid())
-                {
-                    continue; //skip invalid entry.
-                }
-
-                vo_entry->calcSceneContribution(local_origin, needs_update, last_update, dist_threshold);
-                if(vo_entry->getSceneContribution() > projection_threshold)
-                {
-                    mImpl->mWaitingList.insert(vo_entry);
-                }
+                mImpl->mScanEntry = entry->getLocalID();
+                return true;
+            }
+            if (entry->getParentID() || !entry->isValid() || entry->getState() >= LLVOCacheEntry::WAITING) continue;
+            entry->calcSceneContribution(local_origin, needs_update, last_update, dist_threshold);
+            if (entry->getSceneContribution() > projection_threshold)
+            {
+                mImpl->mWaitingList.insert(entry);
             }
         }
     }
@@ -1481,47 +1568,41 @@ void LLViewerRegion::updateVisibleEntries(F32 max_time)
         mImpl->mLastCameraUpdate = cur_frame;
     }
 
-    return;
+    return !mImpl->mPendingParents.empty() || (roots_first && !children.empty());
 }
 
-void LLViewerRegion::createVisibleObjects(F32 max_time)
+void LLViewerRegion::createVisibleObjects(llscene::Admission& admission, bool deferred)
 {
-    if(mDead)
-    {
-        return;
-    }
-    if(mImpl->mWaitingList.empty())
-    {
-        mImpl->mVOCachePartition->setCullHistory(false);
-        return;
-    }
+    if (mDead) return;
 
-    S32 throttle = sNewObjectCreationThrottle;
-    bool has_new_obj = false;
-    LLTimer update_timer;
-    for(LLVOCacheEntry::vocache_entry_priority_list_t::iterator iter = mImpl->mWaitingList.begin();
-        iter != mImpl->mWaitingList.end(); ++iter)
+    bool retry = deferred;
+    for (auto* entry : mImpl->mWaitingList)
     {
-        LLVOCacheEntry* vo_entry = *iter;
-
-        if(vo_entry->getState() < LLVOCacheEntry::WAITING)
+        if (!admission.open())
         {
-            addNewObject(vo_entry);
-            has_new_obj = true;
-            if(throttle > 0 && !(--throttle) && update_timer.getElapsedTimeF32() > max_time)
-            {
-                break;
-            }
+            retry = true;
+            break;
         }
+        if (entry->getState() >= LLVOCacheEntry::WAITING || !entry->isValid() ||
+            (entry->getParentID() && !entry->isState(LLVOCacheEntry::IN_QUEUE)) ||
+            getCacheEntry(entry->getLocalID()) != entry) continue;
+        if (!admission.take())
+        {
+            retry = true;
+            break;
+        }
+        addNewObject(entry);
+        retry = true;
     }
-
-    mImpl->mVOCachePartition->setCullHistory(has_new_obj);
-
-    return;
+    // A stationary camera must be allowed to rediscover deferred work.
+    mImpl->mVOCachePartition->setCullHistory(retry);
 }
 
 void LLViewerRegion::clearCachedVisibleObjects()
 {
+    // A cached child of a non-cacheable root can survive this pause.
+    // Keep its deferred children until the next active-owner check.
+    mImpl->mScanEntry = 0;
     mImpl->mWaitingList.clear();
     mImpl->mVisibleGroups.clear();
 
@@ -1529,28 +1610,33 @@ void LLViewerRegion::clearCachedVisibleObjects()
     mImpl->mVOCachePartition->resetOccluders();
     mPaused = true;
 
-    //clean visible entries
-    for(LLVOCacheEntry::vocache_entry_set_t::iterator iter = mImpl->mVisibleEntries.begin(); iter != mImpl->mVisibleEntries.end();)
+    mImpl->mChildAfter = {};
+    auto& children = mImpl->mVisibleEntries;
+    for (auto iter = children.begin(); iter != children.end();)
     {
-        LLVOCacheEntry* entry = *iter;
-        LLVOCacheEntry* parent = getCacheEntry(entry->getParentID());
-
-        if(!entry->getParentID() || parent) //no child or parent is cache-able
+        auto* entry = getCacheEntry(iter->second);
+        if (!entry || entry->getParentID() != iter->first)
         {
-            if(parent) //has a cache-able parent
+            iter = children.erase(iter);
+            continue;
+        }
+        auto* parent = getCacheEntry(entry->getParentID());
+        if (entry->getParentID() && !parent)
+        {
+            ++iter; // non-cacheable parent
+            continue;
+        }
+        if (entry->isState(LLVOCacheEntry::IN_QUEUE))
+        {
+            entry->setState(LLVOCacheEntry::INACTIVE);
+            if (parent)
             {
                 parent->addChild(entry);
+                if (parent->isState(LLVOCacheEntry::ACTIVE))
+                    mImpl->mPendingParents.insert(parent->getLocalID());
             }
-
-            LLVOCacheEntry::vocache_entry_set_t::iterator next_iter = iter;
-            ++next_iter;
-            mImpl->mVisibleEntries.erase(iter);
-            iter = next_iter;
         }
-        else //parent is not cache-able, leave it.
-        {
-            ++iter;
-        }
+        iter = children.erase(iter);
     }
 
     //remove all visible entries.
@@ -1597,11 +1683,17 @@ void LLViewerRegion::lightIdleUpdate()
         return;
     }
 
-    //reset all occluders
+    // Discard the previous camera's groups. Ask for a fresh cull even
+    // if the camera has stopped moving while a neighbour was waiting.
+    if (!mImpl->mVisibleGroups.empty())
+    {
+        mImpl->mVisibleGroups.clear();
+        mImpl->mVOCachePartition->setCullHistory(true);
+    }
     mImpl->mVOCachePartition->resetOccluders();
 }
 
-void LLViewerRegion::idleUpdate(F32 max_update_time)
+void LLViewerRegion::idleUpdate(F32 max_update_time, llscene::Admission& admission)
 {
     LL_PROFILE_ZONE_SCOPED;
     if (mDead)
@@ -1612,6 +1704,23 @@ void LLViewerRegion::idleUpdate(F32 max_update_time)
     F32 max_time;
 
     mLastUpdate = LLViewerOctreeEntryData::getCurrentFrame();
+
+    // Give the selected region its opportunity before potentially slow
+    // surface work. Startup and unthrottled visits retain the old order.
+    auto admit = [&]()
+    {
+        const auto camera = LLViewerCamera::sCurCameraID;
+        LLViewerCamera::sCurCameraID = LLViewerCamera::CAMERA_WORLD;
+        const bool deferred = updateVisibleEntries(admission);
+        createVisibleObjects(admission, deferred);
+        mImpl->mWaitingList.clear();
+        mImpl->mVisibleGroups.clear();
+        LLViewerCamera::sCurCameraID = camera;
+    };
+    if (!admission.unlimited() && sVOCacheCullingEnabled && !mImpl->mCacheMap.empty())
+    {
+        admit();
+    }
 
     static LLCachedControl<bool> pbr_terrain_enabled(gSavedSettings, "RenderTerrainPBREnabled", false);
     static LLCachedControl<bool> pbr_terrain_experimental_normals(gSavedSettings, "RenderTerrainPBRNormalsEnabled", false);
@@ -1656,16 +1765,8 @@ void LLViewerRegion::idleUpdate(F32 max_update_time)
 
     //kill invisible objects
     killInvisibleObjects(max_time * 0.4f);
-    max_time = max_update_time - update_timer.getElapsedTimeF32();
 
-    updateVisibleEntries(max_time);
-    max_time = max_update_time - update_timer.getElapsedTimeF32();
-
-    createVisibleObjects(max_time);
-
-    mImpl->mWaitingList.clear();
-    mImpl->mVisibleGroups.clear();
-
+    if (admission.unlimited()) admit();
     LLViewerCamera::sCurCameraID = old_camera_id;
     return;
 }
@@ -1709,16 +1810,11 @@ void LLViewerRegion::calcNewObjectCreationThrottle()
         sNewObjectCreationThrottle = -2; //cancel the throttling
         timer.reset();
     }
-    else if(sNewObjectCreationThrottle < -1) //just recoved from the login/teleport screen
+    else if (sNewObjectCreationThrottle >= -1 || timer.getElapsedTimeF32() > throttle_delay_time)
     {
-        if(timer.getElapsedTimeF32() > throttle_delay_time) //wait for throttle_delay_time to reset the throttle
-        {
-            sNewObjectCreationThrottle = new_object_creation_throttle; //reset
-            if(sNewObjectCreationThrottle < -1)
-            {
-                sNewObjectCreationThrottle = -1;
-            }
-        }
+        // Preserve the post-login and teleport grace period. A zero delay
+        // must not leave the initial disabled value in effect forever.
+        sNewObjectCreationThrottle = llmax(-1, (S32)new_object_creation_throttle);
     }
 
     //update some LLVOCacheEntry debug setting factors.
@@ -1874,7 +1970,7 @@ LLViewerObject* LLViewerRegion::addNewObject(LLVOCacheEntry* entry)
     {
         if(entry)
         {
-            mImpl->mVisibleEntries.erase(entry);
+            mImpl->mVisibleEntries.erase({entry->getParentID(), entry->getLocalID()});
             entry->setState(LLVOCacheEntry::INACTIVE);
         }
         return NULL;
@@ -2692,7 +2788,9 @@ void LLViewerRegion::findOrphans(U32 parent_id)
         for(S32 i = 0; i < children->size(); i++)
         {
             //parent is visible, so is the child.
-            addVisibleChildCacheEntry(NULL, getCacheEntry((*children)[i]));
+            auto* child = getCacheEntry((*children)[i]);
+            if (child && child->getParentID() == parent_id)
+                addVisibleChildCacheEntry(NULL, child);
         }
         children->clear();
         mOrphanMap.erase(parent_id);
@@ -2742,7 +2840,7 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
         }
         if(parent_id != entry->getParentID())
         {
-            entry->setParentID(parent_id);
+            entry->setActiveParentID(parent_id, getCacheEntry(entry->getParentID()));
         }
 
         //update the object
@@ -2768,14 +2866,16 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
         if(old_parent_id > 0) //has an old parent, disconnect it
         {
             LLVOCacheEntry* old_parent = getCacheEntry(old_parent_id);
+            mImpl->mVisibleEntries.erase({old_parent_id, entry->getLocalID()});
+            if (entry->isState(LLVOCacheEntry::IN_QUEUE) ||
+                (old_parent && !old_parent->isState(LLVOCacheEntry::INACTIVE)))
+            {
+                mImpl->mWaitingSet.erase(entry);
+                entry->setState(LLVOCacheEntry::INACTIVE);
+            }
             if(old_parent)
             {
                 old_parent->removeChild(entry);
-                if(!old_parent->isState(LLVOCacheEntry::INACTIVE))
-                {
-                    mImpl->mVisibleEntries.erase(entry);
-                    entry->setState(LLVOCacheEntry::INACTIVE);
-                }
             }
         }
         entry->setParentID(parent_id);
@@ -2814,7 +2914,7 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
         }
         else //parent in cache.
         {
-            if(!parent->isState(LLVOCacheEntry::INACTIVE))
+            if(parent->isState(LLVOCacheEntry::ACTIVE))
             {
                 //parent is visible, so is the child.
                 addVisibleChildCacheEntry(parent, entry);
@@ -2850,7 +2950,7 @@ void LLViewerRegion::decodeBoundingInfo(LLVOCacheEntry* entry)
             for (U32 orphan : *orphans)
             {
                 LLVOCacheEntry* child = getCacheEntry(orphan);
-                if(child)
+                if(child && child->getParentID() == entry->getLocalID())
                 {
                     entry->addChild(child);
                 }
@@ -3181,6 +3281,18 @@ void LLViewerRegion::dumpCache()
 
 void LLViewerRegion::clearVOCacheFromMemory()
 {
+    // A live region can be evicted and refilled without a teleport.
+    // Discard all borrowed entries and scan hints before their owners.
+    mLastVisitedEntry = nullptr;
+    mOrphanMap.clear();
+    mImpl->mPendingParents.clear();
+    mImpl->mScanEntry = 0;
+    mImpl->mChildAfter = {};
+    mImpl->mActiveSet.clear();
+    mImpl->mWaitingList.clear();
+    mImpl->mWaitingSet.clear();
+    mImpl->mVisibleEntries.clear();
+    mImpl->mVisibleGroups.clear();
     mImpl->mCacheMap.clear();
     mImpl->mGLTFOverridesLLSD.clear();
     mCacheDirty       = true;

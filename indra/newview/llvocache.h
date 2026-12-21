@@ -149,6 +149,15 @@ public:
     /*virtual*/ void setOctreeEntry(LLViewerOctreeEntry* entry);
 
     void setParentID(U32 id);
+    // An active object's own parent can change before its cached children
+    // have been admitted. Their parent IDs belong to their own updates.
+    void setActiveParentID(U32 id, LLVOCacheEntry* former_parent)
+    {
+        llassert(isState(ACTIVE));
+        if (former_parent && former_parent->getLocalID() == mParentID)
+            former_parent->mChildrenList.erase(this);
+        mParentID = id;
+    }
     U32  getParentID() const {return mParentID;}
     bool isChild() const {return mParentID > 0;}
 

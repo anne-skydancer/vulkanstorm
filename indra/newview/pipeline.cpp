@@ -128,6 +128,7 @@
 // #include "llpanelface.h"  // <FS:Zi> switchable edit texture/materials panel - include not needed
 #include "llpathfindingpathtool.h"
 #include "llscenemonitor.h"
+#include "llsceneadmission.h"
 #include "llprogressview.h"
 #include "llcleanup.h"
 #include "gltfscenemanager.h"
@@ -3118,9 +3119,11 @@ void LLPipeline::prepareScene(F32 max_dtime)
     // Submitted geometry ranges are separately retained by device fences.
     mGroupSaveQ1.clear();
     gMeshRepo.notifyLoadedMeshes();
+    LLTimer geometry;
     createObjects(max_dtime);
     processPartitionQ();
-    updateGeom(max_dtime);
+    updateGeom(llmax(0.f, max_dtime - geometry.getElapsedTimeF32().value()));
+
     updateGL();
 
     {
@@ -3142,8 +3145,6 @@ void LLPipeline::prepareScene(F32 max_dtime)
 void LLPipeline::updateGeom(F32 max_dtime)
 {
     LLTimer update_timer;
-    LLPointer<LLDrawable> drawablep;
-
     LL_RECORD_BLOCK_TIME(FTM_GEO_UPDATE);
     if (gCubeSnapshot)
     {
@@ -3156,41 +3157,48 @@ void LLPipeline::updateGeom(F32 max_dtime)
     // for now, only LLVOVolume does this to throttle LOD changes
     LLVOVolume::preUpdateGeom();
 
-    // Iterate through all drawables on the priority build queue,
-    for (LLDrawable::drawable_list_t::iterator iter = mBuildQ1.begin();
-         iter != mBuildQ1.end();)
-    {
-        LLDrawable::drawable_list_t::iterator curiter = iter++;
-        LLDrawable* drawablep = *curiter;
-        if (drawablep && !drawablep->isDead())
+    // Keep an already visible object current. Only first builds of static
+    // world objects are discretionary. One indivisible first build is
+    // allowed to make progress when the creation queue used the slice.
+    bool attempted = false;
+    bool expired = false;
+    llscene::deliver(mBuildQ1,
+        [](const LLDrawable* drawable)
         {
+            return !drawable || drawable->isDead() || !drawable->isNew() || drawable->isUnload() ||
+                   drawable->isActive() || drawable->isAvatar() || drawable->isState(LLDrawable::REBUILD_RIGGED) ||
+                   (drawable->getVObj() && drawable->getVObj()->isAttachment());
+        },
+        [&]()
+        {
+            if (attempted && !expired) expired = update_timer.getElapsedTimeF32() >= max_dtime;
+            if (expired) return false;
+            attempted = true;
+            return true;
+        },
+        [&](LLDrawable* drawablep)
+        {
+            if (!drawablep || drawablep->isDead()) return true;
             if (drawablep->isUnload())
             {
                 drawablep->unload();
                 drawablep->clearState(LLDrawable::FOR_UNLOAD);
             }
 
-            // <Vulkanstorm> the projector shadow pool: a rebuild that waited (a mesh not yet loaded) changes the picture when it completes
+            // Keep the old and new bounds in the same shadow invalidation
+            // cycle when previously unavailable geometry becomes ready.
             const bool pool_rebuild = LLShadowDirtyFeed::tracking() &&
                                       (drawablep->isState(LLDrawable::REBUILD_VOLUME | LLDrawable::REBUILD_RIGGED) ||
                                        LLShadowDirtyFeed::meshLoaded(drawablep));
-            // </Vulkanstorm>
-            if (updateDrawableGeom(drawablep))
+            if (!updateDrawableGeom(drawablep)) return false;
+            if (pool_rebuild)
             {
-                if (pool_rebuild)
-                {
-                    LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit); // <Vulkanstorm/>
-                    LLShadowDirtyFeed::clearMeshLoaded(drawablep);
-                }
-                drawablep->clearState(LLDrawable::IN_REBUILD_Q);
-                mBuildQ1.erase(curiter);
+                LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit);
+                LLShadowDirtyFeed::clearMeshLoaded(drawablep);
             }
-        }
-        else
-        {
-            mBuildQ1.erase(curiter);
-        }
-    }
+            drawablep->clearState(LLDrawable::IN_REBUILD_Q);
+            return true;
+        });
 
     updateMovedList(mMovedBridge);
 }

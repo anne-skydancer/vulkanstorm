@@ -82,6 +82,7 @@ class LLGLTFOverrideCacheEntry;
 class LLViewerTexture;
 // [/SL:KB]
 class LLViewerRegionImpl;
+namespace llscene { class Admission; }
 class LLViewerOctreeGroup;
 class LLVOCachePartition;
 
@@ -274,7 +275,9 @@ public:
     S32 getRegionMaxBakes() const                       { return mMaxBakes; } // <FS:Beq/> FS BOM for OS max bakes restriction
     S32 getRegionMaxTEs() const                         { return mMaxTEs; } // <FS:Beq/> FS BOM for OS max TEs restriction
 
-    void idleUpdate(F32 max_update_time);
+    void idleUpdate(F32 max_update_time, llscene::Admission& admission);
+    U32 admissionAge(U32 frame) const;
+    static S32 creationLimit() { return sNewObjectCreationThrottle; }
     void lightIdleUpdate();
     bool addVisibleGroup(LLViewerOctreeGroup* group);
     void addVisibleChildCacheEntry(LLVOCacheEntry* parent, LLVOCacheEntry* child);
@@ -477,8 +480,8 @@ private:
     void removeFromVOCacheTree(LLVOCacheEntry* entry);
     void killCacheEntry(LLVOCacheEntry* entry, bool for_rendering = false); //physically delete the cache entry
     void killInvisibleObjects(F32 max_time);
-    void createVisibleObjects(F32 max_time);
-    void updateVisibleEntries(F32 max_time); //update visible entries
+    void createVisibleObjects(llscene::Admission& admission, bool deferred);
+    bool updateVisibleEntries(llscene::Admission& admission);
 
     void addCacheMiss(U32 id, LLViewerRegion::eCacheMissType miss_type);
     void decodeBoundingInfo(LLVOCacheEntry* entry);
@@ -563,7 +566,7 @@ public:
     F32         mWidth;         // Width of region on a side (meters)
     U64         mHandle;
     F32         mTimeDilation;  // time dilation of physics simulation on simulator
-    S32         mLastUpdate; //last time called idleUpdate()
+    S32         mLastUpdate = 0; //last time called idleUpdate()
     F32         mWidthScaleFactor; // <FS:Ansariel> FIRE-19563: Scaling for OpenSim VarRegions
     S32         mMaxBakes; // <FS:Beq/> store max bakes on the region
     S32         mMaxTEs; // <FS:Beq/> store max texture entries on the region
