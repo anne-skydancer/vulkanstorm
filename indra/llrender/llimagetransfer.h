@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <string_view>
+
 namespace llimage
 {
+// Mesa D3D12 can block in glTexSubImage2D when a redefined texture is
+// filled in strips. Match the translation driver, independent of the GPU.
+inline constexpr bool requiresSingleUpload(std::string_view renderer, std::string_view version) noexcept
+{
+    return renderer.substr(0, 7) == "D3D12 (" && version.find("Mesa ") != std::string_view::npos;
+}
+
 // The viewer retains its logical format for decoders and CPU-side alpha.
 // Core-profile transfer and readback use the physical channels instead.
 struct Transfer
