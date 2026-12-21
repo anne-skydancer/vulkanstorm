@@ -115,6 +115,15 @@ class MaterializedTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'precise'):
             build.adapt_gl(self.world, vertex.replace('precise vec4', 'vec4'))
 
+    def test_precision_must_be_local_to_the_matrix_product(self):
+        vertex = (self.work / self.lamp.filename).read_text(encoding='utf-8')
+        self.assertIn('\nvec4 Columns_apply_0(', vertex)
+        self.assertIn('precise vec4 projected', vertex)
+        for invalid in (vertex.replace('\nvec4 Columns_apply_0(', '\nprecise vec4 Columns_apply_0('),
+                        vertex.replace('precise vec4 projected', 'vec4 projected')):
+            with self.assertRaisesRegex(ValueError, 'precise matrix product'):
+                build.adapt_gl(self.lamp, invalid)
+
     def test_static_lamp_contracts(self):
         for backend in ('gl', 'vk'):
             original = self.assembly[self.lamp, backend]
@@ -139,7 +148,7 @@ class MaterializedTest(unittest.TestCase):
             self.assertEqual('texture_transform(' in source, path.stem == 'localPBR')
             self.assertEqual('in vec2 texcoord0;' in source, path.stem != 'localSolid')
         with self.assertRaisesRegex(ValueError, 'lost split projection'):
-            build.lamps.local_outputs(self.work, vertex.replace('precise vec4 Columns_apply', 'vec4 Columns_apply'))
+            build.lamps.local_outputs(self.work, vertex.replace('precise vec4 projected', 'vec4 projected'))
 
     def test_world_contracts(self):
         for backend in ('gl', 'vk'):

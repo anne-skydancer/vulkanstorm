@@ -95,9 +95,10 @@ def adapt_gl(stage, text):
         if 'invariant gl_Position;' not in text or len(re.findall(r'\bprecise vec4\b', text)) < 2:
             raise ValueError(f'{stage.entry} lost invariant or precise world positions')
         if stage.entry == 'localShadow' or stage in world_vertices.STAGES:
-            # precise on the caller's result alone does not propagate into
-            # this helper. Verify both operations after inlining on GL and VK.
-            text = lamps.replace_one(text, '\nvec4 Columns_apply_0(', '\nprecise vec4 Columns_apply_0(')
+            # Mesa rejects a qualified function return. The multiply itself
+            # must write to a precise local inside the shared Slang helper.
+            if not re.search(r'\nvec4 Columns_apply_0\([^)]*\)\s*\{\s*precise vec4 \w+ = ', text):
+                raise ValueError(f'{stage.entry} lost the precise matrix product')
     if not text.startswith('#version 460\n') or '#extension' in text:
         raise ValueError(f'{stage.entry} requires a core GLSL 460 implementation')
     return text

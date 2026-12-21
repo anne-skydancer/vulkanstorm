@@ -18,9 +18,10 @@ struct StaticLamp_0
 
 uniform mat4 modelview_matrix;
 uniform mat4 projection_matrix;
-precise vec4 Columns_apply_0(Columns_0 this_0, vec4 p_0)
+vec4 Columns_apply_0(Columns_0 this_0, vec4 p_0)
 {
-    return (((mat4x4(this_0.x_0, this_0.y_0, this_0.z_0, this_0.w_0)) * (p_0)));
+    precise vec4 projected_0 = (((mat4x4(this_0.x_0, this_0.y_0, this_0.z_0, this_0.w_0)) * (p_0)));
+    return projected_0;
 }
 
 vec4 StaticLamp_eyePosition_0(StaticLamp_0 this_1, vec3 position_0)

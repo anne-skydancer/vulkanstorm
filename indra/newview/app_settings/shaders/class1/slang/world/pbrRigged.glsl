@@ -50,9 +50,10 @@ vec4 Eye_eyePosition_0(Eye_0 this_0, vec3 point_0)
     return vec4(point_0, this_0.w_1);
 }
 
-precise vec4 Columns_apply_0(Columns_0 this_1, vec4 p_0)
+vec4 Columns_apply_0(Columns_0 this_1, vec4 p_0)
 {
-    return (((mat4x4(this_1.x_0, this_1.y_0, this_1.z_0, this_1.w_0)) * (p_0)));
+    precise vec4 projected_0 = (((mat4x4(this_1.x_0, this_1.y_0, this_1.z_0, this_1.w_0)) * (p_0)));
+    return projected_0;
 }
 
 vec4 projectWorld_0(Columns_0 projection_1, Eye_0 source_0, vec3 position_0)
