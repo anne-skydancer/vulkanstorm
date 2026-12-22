@@ -17,6 +17,18 @@ inline constexpr std::uint32_t kInstanceThreshold = 256u;
 inline constexpr std::uint32_t kSlabBytes = 16u * 1024u * 1024u;
 inline constexpr std::uint32_t kMaxViewRegions = 16u;
 
+// Selection on a compatibility buffer has the untransformed PBR UV.
+// Apply the same centred rotation, scale and offset as the former CPU
+// xform, using the existing highlight shader's column-major texture matrix.
+inline std::array<float, 16> selectionMatrix(float sx, float sy, float ox, float oy, float angle) noexcept
+{
+    const float c = std::cos(angle), s = std::sin(angle);
+    return {sx * c, -sy * s, 0.f, 0.f,
+            sx * s,  sy * c, 0.f, 0.f,
+            0.f, 0.f, 1.f, 0.f,
+            ox + .5f - .5f * sx * (c + s), oy + .5f - .5f * sy * (c - s), 0.f, 1.f};
+}
+
 // Packed weights use a local palette ordinal in the integer part and a
 // coefficient in the fraction. Match scrubSkinWeights before the same data
 // reaches the display and previous-pose shaders. Never truncate a real skin

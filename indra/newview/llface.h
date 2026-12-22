@@ -180,8 +180,7 @@ public:
                             U16 index_offset,
                             BindShapeNormals& bind_normals,
                             bool force_rebuild = false,
-                            bool no_debug_assert = false,
-                            bool rebuild_for_gltf = false);
+                            bool no_debug_assert = false);
 
     // For avatar
     U16          getGeometryAvatar(
@@ -319,7 +318,6 @@ public:
 
 private:
     LLPointer<LLVertexBuffer> mVertexBuffer;
-    LLPointer<LLVertexBuffer> mVertexBufferGLTF;
 
     U32         mState;
     LLFacePool* mDrawPoolp;

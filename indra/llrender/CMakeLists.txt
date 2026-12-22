@@ -59,6 +59,7 @@ set(llrender_HEADER_FILES
     llgl46entry.h
     llmemoryledger.h
     llmeshgl46.h
+    llmeshnode.h
     llmeshrecords.h
     llmeshslabs.h
     llmeshstore.h

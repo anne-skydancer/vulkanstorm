@@ -11,6 +11,7 @@
 #include "llfetchedgltfmaterial.h"
 #include "llgeometrydevice.h"
 #include "llmaterial.h"
+#include "llmeshdraw.h"
 #include "llmeshgl46.h"
 #include "llmodel.h"
 #include "llshadowdirtyfeed.h"
@@ -324,6 +325,7 @@ class SceneManager final
     std::unordered_map<const LLVOVolume*, VolumeEntry> mVolumes;
     std::vector<LLVOVolume*> mDirtyQueue;
     std::vector<LLVOVolume*> mNewArrivals;
+    std::unordered_set<LLVOVolume*> mResidentTransitions;
     std::vector<LLVOVolume*> mDeferredNextDisplay;
     std::unordered_map<LLUUID, std::unordered_set<LLVOVolume*>> mGltfAssetSubscribers;
     std::unordered_map<const LLGLTFMaterial*, std::unordered_set<LLVOVolume*>> mGltfPtrSubscribers;
@@ -1726,6 +1728,7 @@ class SceneManager final
                                    VolumeEntry& entry,
                                    bool allowRebuild = true) noexcept
     {
+        mResidentTransitions.erase(entry.volume);
         detachGltfSubscriptions(entry);
         teardownVolumeBindingsAndEnsureFallback(
             entry, entry.volume ? entry.volume->mDrawable.get() : nullptr, allowRebuild);
@@ -2022,10 +2025,14 @@ class SceneManager final
 
             if (rowsPublished)
             {
+                bool needsHandoff = !entry.ready;
                 for (S32 f = 0; f < numFaces; ++f)
                 {
                     if (LLFace* facep = drawable->getFace(f))
                     {
+                        const auto& old = facep->meshBinding();
+                        needsHandoff |= !old.valid ||
+                            old.slice.schema.weighted != entry.faces[f].pendingBinding.slice.schema.weighted;
                         facep->setMeshBinding(entry.faces[f].pendingBinding);
                         for (auto* di = facep->mDrawInfo; di; di = di->mNextFacePass)
                         {
@@ -2047,6 +2054,7 @@ class SceneManager final
                     }
                 }
                 setEntryReadyState(entry, true);
+                if (needsHandoff) mResidentTransitions.insert(vobj);
                 entry.lastFailedDisplay.reset();
             }
             else
@@ -2149,7 +2157,11 @@ class SceneManager final
             }
 
             mActorReady[actor] = ok;
-            if (ok && !wasReady) ++mReadyActorCount;
+            if (ok && !wasReady)
+            {
+                ++mReadyActorCount;
+                mResidentTransitions.insert(volSetIt->second.begin(), volSetIt->second.end());
+            }
             else if (!ok && wasReady && mReadyActorCount > 0) --mReadyActorCount;
         }
 
@@ -2173,6 +2185,7 @@ public:
             releaseVolumeGpuResources(rt, kv.second, /*allowRebuild=*/false);
         }
         mVolumes.clear();
+        mResidentTransitions.clear();
         mDirtyQueue.clear();
         mNewArrivals.clear();
         mDeferredNextDisplay.clear();
@@ -2412,6 +2425,31 @@ public:
         }
 
         evaluateDirtyActors();
+
+        // A group built before a deferred upload completed may have several
+        // faces in one legacy draw. It cannot be relabelled with one slice.
+        // Queue one repack after the group queue unlocks, never during a
+        // nested view. A ready group with no remaining VBO needs no work.
+        for (auto* volume : mResidentTransitions)
+        {
+            if (!isVolumeReady(volume) || !eligibleVolume(volume) || volume->isNoLOD()) continue;
+            auto* drawable = volume->mDrawable.get();
+            if (!drawable || drawable->isDead()) continue;
+            auto* group = drawable->getSpatialGroup();
+            if (!group || group->isDead() || group->isHUDGroup() ||
+                group->hasState(LLSpatialGroup::GEOM_DIRTY)) continue;
+            for (S32 f = 0; f < drawable->getNumFaces(); ++f)
+            {
+                auto* face = drawable->getFace(f);
+                if (face && face->getVertexBuffer() && llmeshdraw::canDrawFaceInAllPasses(*face))
+                {
+                    group->setState(LLSpatialGroup::GEOM_DIRTY);
+                    gPipeline.markRebuild(group);
+                    break;
+                }
+            }
+        }
+        mResidentTransitions.clear();
     }
 
     // S1: Targeted single-group preparation for LLVolumeGeometryManager::rebuildGeom(group).

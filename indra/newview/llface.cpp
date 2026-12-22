@@ -565,7 +565,6 @@ void LLFace::renderSelected(LLViewerTexture *imagep, const LLColor4& color)
 
     if (mGeomCount > 0 && mIndicesCount > 0 && llmeshdraw::submitSelectedFace(*this, imagep, color))
     {
-        mVertexBufferGLTF = nullptr;
         return;
     }
 
@@ -623,23 +622,31 @@ void LLFace::renderSelected(LLViewerTexture *imagep, const LLColor4& color)
         }
         else
         {
-            // cheaters sometimes prosper...
-            //
-            LLVertexBuffer* vertex_buffer = mVertexBuffer.get();
-            // To display selection markers (white squares with the rounded cross at the center)
-            // on faces with GLTF textures we use a spectal vertex buffer with other transforms
-            if (const LLTextureEntry* te = getTextureEntry())
+            // A mesh-store draw already used the selected Look channel.
+            // HUDs, flexible volumes and pending arrivals still have a
+            // buffer with base UVs. Reuse its positions and indices.
+            const auto* te = getTextureEntry();
+            const auto* material = te ? te->getGLTFRenderMaterial() : nullptr;
+            const auto mode = gGL.getMatrixMode();
+            if (material)
             {
-                if (te->getGLTFRenderMaterial())
-                {
-                    vertex_buffer = mVertexBufferGLTF.get();
-                }
+                const auto& tt = material->mTextureTransform[llmeshdraw::mapHighlightChannelToGltfSlot()];
+                F32 sx, sy, ox, oy, angle;
+                LLGLTFMaterial::convertPBRTransformToTexture(
+                    tt.mScale, tt.mOffset, tt.mRotation, sx, sy, ox, oy, angle);
+                const auto transform = render::mesh_records::selectionMatrix(sx, sy, ox, oy, angle);
+                gGL.matrixMode(LLRender::MM_TEXTURE0);
+                gGL.pushMatrix();
+                gGL.multMatrix(transform.data());
+                gGL.matrixMode(mode);
             }
-            // Draw the selection marker using the correctly chosen vertex buffer
-            if (vertex_buffer)
+            mVertexBuffer->setBuffer();
+            mVertexBuffer->draw(LLRender::TRIANGLES, mIndicesCount, mIndicesIndex);
+            if (material)
             {
-                vertex_buffer->setBuffer();
-                vertex_buffer->draw(LLRender::TRIANGLES, mIndicesCount, mIndicesIndex);
+                gGL.matrixMode(LLRender::MM_TEXTURE0);
+                gGL.popMatrix();
+                gGL.matrixMode(mode);
             }
         }
 
@@ -1339,8 +1346,7 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
                                 U16 index_offset,
                                 BindShapeNormals& bind_normals,
                                 bool force_rebuild,
-                                bool no_debug_assert,
-                                bool rebuild_for_gltf)
+                                bool no_debug_assert)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_FACE;
     llassert(verify());
@@ -1418,54 +1424,6 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
         return false;
 
     LLGLTFMaterial* gltf_mat = tep->getGLTFRenderMaterial();
-    // To display selection markers (white squares with the rounded cross at the center)
-    // on faces with GLTF textures we use a special vertex buffer with other transforms
-    if (gltf_mat && !rebuild_for_gltf && tep->isSelected() && mVertexBuffer.notNull() && !mMeshBinding.valid)
-    {
-        // Create a temporary vertex buffer to provide transforms for GLTF textures
-        if (mVertexBufferGLTF.isNull())
-        {
-            mVertexBufferGLTF = new LLVertexBuffer(mVertexBuffer->getTypeMask());
-        }
-
-        // Clone the existing vertex buffer into the temporary   one
-        // TODO: factor out the need for mVertexBufferGLTF and make selection highlight shader work with the existing vertex buffer
-        mVertexBuffer->clone(*mVertexBufferGLTF);
-
-        // Recursive call the same function with the argument rebuild_for_gltf set to true
-        // This call will make geometry in mVertexBuffer but in fact for mVertexBufferGLTF
-        mVertexBufferGLTF.swap(mVertexBufferGLTF, mVertexBuffer);
-        getGeometryVolume(volume, face_index, mat_vert_in, mat_norm_in, index_offset, bind_normals,
-                          force_rebuild, no_debug_assert, true);
-        mVertexBufferGLTF.swap(mVertexBufferGLTF, mVertexBuffer);
-        mVertexBufferGLTF->unmapBuffer();
-    }
-    else if ((!tep->isSelected() || mMeshBinding.valid) && mVertexBufferGLTF.notNull())
-    {
-        // Free the temporary vertex buffer when it is not needed anymore
-        mVertexBufferGLTF = nullptr;
-    }
-
-    LLGLTFMaterial::TextureInfo gltf_info_index = (LLGLTFMaterial::TextureInfo)0;
-    if (gltf_mat && rebuild_for_gltf)
-    {
-        switch (LLPipeline::sRenderHighlightTextureChannel)
-        {
-        case LLRender::BASECOLOR_MAP:
-            gltf_info_index = LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR;
-            break;
-        case LLRender::METALLIC_ROUGHNESS_MAP:
-            gltf_info_index = LLGLTFMaterial::GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS;
-            break;
-        case LLRender::GLTF_NORMAL_MAP:
-            gltf_info_index = LLGLTFMaterial::GLTF_TEXTURE_INFO_NORMAL;
-            break;
-        case LLRender::EMISSIVE_MAP:
-            gltf_info_index = LLGLTFMaterial::GLTF_TEXTURE_INFO_EMISSIVE;
-            break;
-        default:; // just to make clang happy
-        }
-    }
 
     LLStrider<LLVector3> vert;
     LLStrider<LLVector2> tex_coords0;
@@ -1602,26 +1560,11 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
 
     S32 xforms = XFORM_NONE;
     // For GLTF, transforms will be applied later
-    if (rebuild_tcoord && tep && (!gltf_mat || rebuild_for_gltf))
+    if (rebuild_tcoord && tep && !gltf_mat)
     {
-        if (gltf_mat && rebuild_for_gltf)
-        {
-            // Apply special transformations for mVertexBufferGLTF
-            // They are used only to display a face selection marker
-            // (white square with a rounded cross at the center)
-            const auto& tt = gltf_mat->mTextureTransform[gltf_info_index];
-            LLGLTFMaterial::convertPBRTransformToTexture(
-                tt.mScale,
-                tt.mOffset,
-                tt.mRotation,
-                ms, mt, os, ot, r);
-        }
-        else
-        {
-            r = tep->getRotation();
-            tep->getOffset(&os, &ot);
-            tep->getScale(&ms, &mt);
-        }
+        r = tep->getRotation();
+        tep->getOffset(&os, &ot);
+        tep->getScale(&ms, &mt);
 
         cos_ang = cos(r);
         sin_ang = sin(r);

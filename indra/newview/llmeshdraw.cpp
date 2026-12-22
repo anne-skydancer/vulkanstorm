@@ -81,6 +81,23 @@ extern LLGLSLShader gSkinnedObjectBumpProgram;
 
 namespace llmeshdraw
 {
+int mapHighlightChannelToGltfSlot() noexcept
+{
+    switch (LLPipeline::sRenderHighlightTextureChannel)
+    {
+    case LLRender::BASECOLOR_MAP:
+        return LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR;
+    case LLRender::GLTF_NORMAL_MAP:
+        return LLGLTFMaterial::GLTF_TEXTURE_INFO_NORMAL;
+    case LLRender::METALLIC_ROUGHNESS_MAP:
+        return LLGLTFMaterial::GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS;
+    case LLRender::EMISSIVE_MAP:
+        return LLGLTFMaterial::GLTF_TEXTURE_INFO_EMISSIVE;
+    default:
+        return 0;
+    }
+}
+
 #if !LL_HAS_GL46_DEVICE
 void loadMeshStoreCompanions(std::span<LLGLSLShader* const>, std::span<LLGLSLShader* const>) {}
 void unloadMeshStoreCompanions() noexcept {}
@@ -172,23 +189,6 @@ float currentNearClip() noexcept
 {
     const auto* cam = LLViewerCamera::getInstance();
     return cam ? cam->getNear() : 0.1f;
-}
-
-int mapHighlightChannelToGltfSlot() noexcept
-{
-    switch (LLPipeline::sRenderHighlightTextureChannel)
-    {
-    case LLRender::BASECOLOR_MAP:
-        return LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR;
-    case LLRender::GLTF_NORMAL_MAP:
-        return LLGLTFMaterial::GLTF_TEXTURE_INFO_NORMAL;
-    case LLRender::METALLIC_ROUGHNESS_MAP:
-        return LLGLTFMaterial::GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS;
-    case LLRender::EMISSIVE_MAP:
-        return LLGLTFMaterial::GLTF_TEXTURE_INFO_EMISSIVE;
-    default:
-        return 0;
-    }
 }
 
 void setStochasticPolygonOffset(F32 baseUnits, U32 rank, U32& ioOffsetRank) noexcept
@@ -773,6 +773,13 @@ bool canDraw(const LLDrawInfo& params, LLGLSLShader& baseShader) noexcept
         return false;
     }
     if (!llgeometry::meshRuntime() || gCompanions.empty())
+    {
+        return false;
+    }
+    // A group built during admission can still have a legacy draw of the
+    // opposite skinning class. Keep its original path until it is repacked.
+    if (params.mVertexBuffer.notNull() &&
+        params.mAvatar.notNull() != params.mMeshBinding.slice.schema.weighted)
     {
         return false;
     }
@@ -2166,7 +2173,8 @@ bool submitSelectedFace(LLFace& face, LLViewerTexture* image, const LLColor4& co
     }
 
     const bool rigged = face.isState(LLFace::RIGGED) && face.mAvatar != nullptr && face.mSkinInfo.notNull();
-    if (rigged && !llmeshscene::actorReadyForMeshStore(face.mAvatar))
+    if (rigged != face.meshBinding().slice.schema.weighted ||
+        (face.getVertexBuffer() && !llmeshscene::volumeReadyForMeshStore(face.getDrawable()->getVOVolume())))
     {
         return false;
     }

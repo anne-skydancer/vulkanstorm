@@ -15,6 +15,8 @@ class LLViewerTexture;
 
 namespace llmeshdraw
 {
+int mapHighlightChannelToGltfSlot() noexcept;
+
 struct SubmissionCounters
 {
     std::uint64_t batchesIssued{};

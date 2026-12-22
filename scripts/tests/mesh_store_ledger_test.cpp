@@ -7,6 +7,7 @@
 #define Always 2
 
 #include "llmemoryledger.h"
+#include "llmeshnode.h"
 #include "llmeshrecords.h"
 #include "llmeshslabs.h"
 #include "llmeshstore.h"
@@ -669,6 +670,80 @@ void testNoThrowValidationAndChunked15kArrivalBurst()
     std::printf("PASS S2 no-throw validation & S3 15,000-row (%zu B) chunked slab flush + direct spill\n",
                 burstMetrics.copiedBytes);
 }
+void testSelectionMatrix()
+{
+    // Independent scalar reference from LLFace's centred UV transform.
+    // Include negative scales, off-tile coordinates and nonuniform scales.
+    for (float angle : {0.f, .7853981634f, -1.570796327f, 3.14159265f, -1.1f})
+    for (float sx : {-1.25f, .5f, 1.f, 3.f})
+    for (float sy : {-1.f, 0.f, 2.5f})
+    {
+        const auto m = selectionMatrix(sx, sy, -.4f, .15f, angle);
+        for (int i = -8; i <= 16; ++i)
+        for (int j = -8; j <= 16; ++j)
+        {
+            const float u = i * .125f, v = j * .125f;
+            const float c = std::cos(angle), s = std::sin(angle);
+            const float x = ((u - .5f) * c + (v - .5f) * s) * sx - .4f + .5f;
+            const float y = ((v - .5f) * c - (u - .5f) * s) * sy + .15f + .5f;
+            assert(std::abs(m[0]*u + m[4]*v + m[12] - x) <= 2e-6f);
+            assert(std::abs(m[1]*u + m[5]*v + m[13] - y) <= 2e-6f);
+        }
+    }
+    std::puts("PASS 37,500 selection UV comparisons with the compatibility path");
+}
+
+void testNodePlacements()
+{
+    using Rows = std::span<const NodePlacement>;
+    NodePlacements nodes;
+    std::array<float, 16> parent{1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 12, 1};
+    std::vector<NodePlacement> source(100, NodePlacement::fromColumnMajor(parent.data())), gpu;
+    // Same UBO bytes as #709 Asset::uploadTransforms. The translation
+    // occupies the fourth element of each of the three vec4s.
+    const std::array<float, 12> expected{1, 2, 3, 10, 4, 5, 6, 11, 7, 8, 9, 12};
+    assert(source[0].affine == expected);
+    std::size_t copies = 0, updated = 0, allocations = 0;
+    const auto read = [&](std::size_t i) { return source.at(i); };
+    const auto allocate = [&](Rows block) {
+        ++allocations;
+        gpu.assign(block.begin(), block.end());
+        return true;
+    };
+    const auto update = [&](std::size_t offset, Rows rows) {
+        ++copies;
+        updated += rows.size();
+        assert(offset % sizeof(NodePlacement) == 0 && offset + rows.size_bytes() <= gpu.size() * sizeof(NodePlacement));
+        std::copy(rows.begin(), rows.end(), gpu.begin() + offset / sizeof(NodePlacement));
+    };
+    const auto publish = [&](std::size_t n) {
+        copies = updated = 0;
+        assert(nodes.publish(128, n, read, allocate, update));
+        for (std::size_t i = 0; i < gpu.size(); ++i)
+            assert(gpu[i].affine == (i < n ? source[i] : NodePlacement{}).affine);
+    };
+    assert(!nodes.publish(64, 100, read, allocate, update));
+    assert(!nodes.publish(128, 100, read, [](Rows){ return false; }, update));
+    assert(!nodes.allocated());
+    publish(100);
+    for (int orbit = 0; orbit < 360; ++orbit) { publish(100); assert(copies == 0); }
+    source[1].affine[3] += 1.f;
+    source[2].affine[7] -= 2.f;
+    publish(100);
+    assert(copies == 1 && updated == 2);
+    for (std::size_t i = 0; i < source.size(); i += 2) source[i].affine[11] += 3.f;
+    publish(100);
+    assert(copies == 32);
+    publish(3);
+    assert(copies == 1 && updated == 97);
+    publish(100);
+    assert(copies == 1 && updated == 97 && allocations == 1);
+    nodes.reset();
+    publish(100);
+    assert(allocations == 2 && !copies);
+    std::puts("PASS node placements: 360 unchanged views, animated ranges, fragmentation, shrink and reallocation");
+}
+
 void testAdmissionRetryAndPacking()
 {
     // Skin-local high ordinals follow scrubSkinWeights, preserving fractional
@@ -764,5 +839,7 @@ int main()
     test500ChairsSlabsReserveAndRanks();
     testNoThrowValidationAndChunked15kArrivalBurst();
     testAdmissionRetryAndPacking();
+    testNodePlacements();
+    testSelectionMatrix();
     return 0;
 }

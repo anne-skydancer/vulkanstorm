@@ -35,6 +35,7 @@
 #include "common.h"
 #include "../llviewertexture.h"
 #include "llglslshader.h"
+#include "llmeshnode.h"
 
 extern F32SecondsImplicit       gFrameTimeSeconds;
 
@@ -393,6 +394,7 @@ namespace LL
 
             // UBO for storing node transforms
             U32 mNodesUBO = 0;
+            ::render::mesh_records::NodePlacements mNodePlacements;
 
             // UBO for storing material data
             U32 mMaterialsUBO = 0;

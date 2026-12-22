@@ -34,6 +34,8 @@
 #include "../pipeline.h"
 #include "buffer_util.h"
 #include "llimagejpeg.h"
+#include "llgeometrydevice.h"
+#include "llmeshgl46.h"
 #include "../llskinningutil.h"
 
 #include <future>
@@ -138,6 +140,42 @@ void Asset::uploadTransforms()
     U32 max_nodes = LLSkinningUtil::getMaxGLTFJointCount();
 
     size_t node_count = llmin<size_t>(max_nodes, mNodes.size());
+
+#if LL_HAS_GL46_DEVICE
+    // The standalone asset shader indexes a compact affine row by node,
+    // independent of its view and skin palette. Keep that ABI and publish
+    // the changed asset-space rows before the first consumer of this asset.
+    if (auto* rt = llgeometry::meshRuntime())
+    {
+        using Row = ::render::mesh_records::NodePlacement;
+        using Rows = std::span<const Row>;
+        if (!mNodesUBO) mNodePlacements.reset();
+        const auto read = [&](size_t i) {
+            return Row::fromColumnMajor(glm::value_ptr(mNodes[i].mAssetMatrix));
+        };
+        const auto allocate = [&](Rows block) {
+            GLuint fresh = llgeometry::gl46::createDeviceDsaBuffer(block.size_bytes());
+            if (!fresh) return false;
+            glNamedBufferSubData(fresh, 0, GLsizeiptr(block.size_bytes()), block.data());
+            if (mNodesUBO) glDeleteBuffers(1, &mNodesUBO);
+            mNodesUBO = fresh;
+            return true;
+        };
+        const auto upload = [&](size_t offset, Rows rows) {
+            llgeometry::gl46::uploadRangeStagedOrSubData(
+                llgeometry::active() ? &rt->dirtyRowRing() : nullptr,
+                mNodesUBO, offset, rows.data(), rows.size_bytes());
+        };
+        if (mNodePlacements.publish(max_nodes, node_count, read, allocate, upload)) return;
+    }
+    // Immutable storage cannot be redefined by the compatibility uploader.
+    if (mNodePlacements.allocated())
+    {
+        if (mNodesUBO) glDeleteBuffers(1, &mNodesUBO);
+        mNodesUBO = 0;
+        mNodePlacements.reset();
+    }
+#endif
 
     std::vector<mat4> t_mp;
 
@@ -451,6 +489,7 @@ const Image& Image::operator=(const Value& src)
 // <Vulkanstorm>
 void Asset::releaseGL()
 {
+    mNodePlacements.reset();
     if (mNodesUBO != 0)
     {
         glDeleteBuffers(1, &mNodesUBO);
