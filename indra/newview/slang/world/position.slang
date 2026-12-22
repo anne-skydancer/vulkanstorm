@@ -9,7 +9,8 @@ public struct Columns
 
     public float4 apply(float4 p)
     {
-        return mul(p, float4x4(x, y, z, w));
+        precise float4 projected = mul(p, float4x4(x, y, z, w));
+        return projected;
     }
 }
 

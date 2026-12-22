@@ -28,7 +28,9 @@ using U32 = unsigned;
 using GLuint = unsigned;
 using GLint = int;
 enum { GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, SHADER_DEFERRED };
-namespace LLVertexBuffer { enum { TYPE_VERTEX }; }
+namespace LLVertexBuffer {
+    enum { TYPE_VERTEX, TYPE_NORMAL, TYPE_TEXCOORD0, TYPE_COLOR = 6, TYPE_TANGENT = 8, TYPE_WEIGHT4 = 10 };
+}
 namespace LLShaderMgr { enum { DIFFUSE_MAP, BUMP_MAP, SPECULAR_MAP, EMISSIVE_MAP }; }
 namespace LLMaterial { enum { SHADER_COUNT = 16, DIFFUSE_ALPHA_MODE_BLEND = 1 }; }
 namespace LLRender { bool sGLCoreProfile = true; }
@@ -72,16 +74,27 @@ struct LLGLSLShader {
     int mShaderLevel = 3, mShaderGroup = 7, position = 0, missingRole = -1;
     int channels[4] = {0, 1, 2, 3};
     bool generatedOK = true, originalOK = true, dropLevel = false;
-    std::vector<std::string> attempts;
+    int missingInput = -1;
+    bool vertexOK = true;
+    std::vector<std::string> attempts, vertices;
     void clearPermutations() { mDefines.clear(); }
     void addPermutation(std::string key, std::string value) { mDefines[key] = value; }
-    int getAttribLocation(int) { return position; }
+    int getAttribLocation(int input) {
+        return input == missingInput ? -1 : (input == LLVertexBuffer::TYPE_VERTEX ? position : input);
+    }
     int getTextureChannel(int role) { return channels[role]; }
     int getUniformLocation(int role) { return role == missingRole ? -1 : role; }
     bool createShader() {
         assert(mShaderLevel == 3 && mFeatures.mIndexedTextureChannels != 99);
         const auto& path = mShaderFiles.at(mShaderFiles.size() == 1 ? 0 : 1).first;
         attempts.push_back(path);
+        vertices.push_back(mShaderFiles[0].first);
+        if (!vertexOK && vertices.back().rfind("slang/world/", 0) == 0) {
+            mShaderLevel = 0;
+            mFeatures.mIndexedTextureChannels = 99;
+            mDefines.erase("LL_POSE_RING_V1");
+            return false;
+        }
         if (path.rfind("slang/", 0) != 0) return originalOK;
         if (!generatedOK || dropLevel) {
             mShaderLevel = generatedOK ? 2 : 0;
@@ -211,10 +224,72 @@ void exercise(const llgbuffer::Program& surface, std::string name, unsigned maps
     check(true, 1);
 }
 
+void worldPair(bool rigged, bool fourth, bool ring) {
+    using namespace LLVertexBuffer;
+    const std::string original = "deferred/pbropaqueV.glsl";
+    const std::string fragment = "deferred/pbropaqueF.glsl";
+    const std::string vertex = rigged ? "slang/world/pbrRigged.glsl" : "slang/world/pbrStatic.glsl";
+    const auto& layout = fourth ? llgbuffer::pbr.emissive : llgbuffer::pbr.base;
+    LLGLSLShader shader;
+    shader.mShaderFiles[0].first = original;
+    shader.mShaderFiles[1].first = fragment;
+    shader.mFeatures.hasObjectSkinning = rigged;
+    if (rigged) shader.mDefines["HAS_SKIN"] = "1";
+    if (ring) shader.mDefines["LL_POSE_RING_V1"] = "1";
+    if (fourth) shader.mDefines["HAS_EMISSIVE"] = "1";
+    driver = Driver{};
+    driver.targets["gbuffer_emissive"] = fourth ? 3 : -1;
+    auto check = [&](bool admitted, unsigned attempts) {
+        auto test = shader;
+        assert(loadSurface(test, llgbuffer::pbr));
+        assert(test.attempts.size() == attempts && test.mDefines == shader.mDefines);
+        assert(test.mShaderLevel == 3 && test.mFeatures.mIndexedTextureChannels == 0);
+        assert(test.mShaderFiles[0].first == (admitted ? vertex : original));
+        assert(test.mShaderFiles[1].first == (test.generatedOK ? layout.fragment : fragment));
+        if (attempts > 1) {
+            assert(test.vertices.front() == vertex && test.vertices.at(1) == original);
+            assert(test.attempts.front() == layout.fragment && test.attempts.at(1) == layout.fragment);
+        }
+    };
+    check(true, 1);
+    for (auto input : {TYPE_NORMAL, TYPE_TEXCOORD0, TYPE_COLOR, TYPE_TANGENT, TYPE_WEIGHT4}) {
+        shader.missingInput = input;
+        const bool valid = !rigged && input == TYPE_WEIGHT4;
+        check(valid, valid ? 1 : 2);
+    }
+    shader.missingInput = -1;
+    for (const char* name : {"modelview_matrix", "projection_matrix", "texture_matrix0",
+                             "texture_base_color_transform[0]", "texture_normal_transform[0]",
+                             "texture_metallic_roughness_transform[0]",
+                             rigged ? "matrixPalette[0]" : "normal_matrix"}) {
+        driver.missing = name;
+        check(false, 2);
+    }
+    driver.missing = "displayPose";
+    check(!ring, ring ? 2 : 1);
+    driver.missing = "texture_emissive_transform[0]";
+    check(!fourth, fourth ? 2 : 1);
+    driver.missing.clear();
+    shader.vertexOK = false;
+    check(false, 2);
+    shader.generatedOK = false;
+    check(false, 3);
+    shader.generatedOK = shader.vertexOK = true;
+    shader.mDefines["IS_HUD"] = "1";
+    check(false, 1);
+    shader.mDefines.erase("IS_HUD");
+    shader.mFeatures.hasObjectSkinning = !rigged;
+    check(false, 1);
+    driver = Driver{};
+}
+
 int main() {
     using namespace llgbuffer;
     materialPass();
     for (bool fourth : {false, true}) {
+        worldPair(false, fourth, false);
+        worldPair(true, fourth, false);
+        worldPair(true, fourth, true);
         exercise(pbr, "pbr", fourth ? 15 : 7, fourth);
         exercise(eyes, "simple0_", 1, fourth);
         exercise(mask, "simple1_", 1, fourth);
