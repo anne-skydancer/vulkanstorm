@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compare G-buffer fragments on Windows OpenGL 4.6 core with NumPy.
+"""Compare G-buffer fragments on Windows or Linux OpenGL 4.6 core with NumPy.
 
 Run python -B scripts/perf/slang_gbuffer.py. Both programs link the fixed
 viewer vertex stages. Readbacks cover all viewer attachments and D24 depth.
@@ -20,8 +20,7 @@ if __name__ == '__main__':
     if negative_controls:
         sys.argv.remove('--negative-controls')
 
-from gl_test_context import (I, P, S, U, context, fn, get_string, gl, hdc, program,
-                             user, use, window)
+from slang_context import I, P, S, U, fn, get_string, program, run_core, use
 from slang_copy import D24, DEPTH, F, FLOAT, LINEAR, NEAREST, RGBA, RGBA32F, ROOT, TRILINEAR, texture
 
 VERTEX, FRAGMENT = 0x8B31, 0x8B30
@@ -323,17 +322,7 @@ def compare(controls=False):
 
 
 def run(compare=compare):
-    attribs = (I * 7)(0x2091, 4, 0x2092, 6, 0x9126, 1, 0)
-    core = fn('wglCreateContextAttribsARB', P, P, P, P)(hdc, None, attribs)
-    assert core and gl.wglMakeCurrent(hdc, core)
-    gl.wglDeleteContext(context)
-    try:
-        compare()
-    finally:
-        gl.wglMakeCurrent(None, None)
-        gl.wglDeleteContext(core)
-        user.ReleaseDC(window, hdc)
-        user.DestroyWindow(window)
+    run_core(compare)
 
 
 if __name__ == '__main__':

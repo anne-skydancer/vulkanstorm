@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compile the viewer's actual pose storage, binding, admission and shader adapter."""
+"""Exercise production pose storage, bindings and admission with the original shader control."""
 import os
 from pathlib import Path
 import shutil
@@ -11,7 +11,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 RENDER = ROOT / 'indra/llrender'
 VIEW = ROOT / 'indra/newview'
-TEMP = ROOT / '.fixture-tmp'
+TEMP = Path(os.environ.get('TMPDIR', ''))
+if TEMP.name != '.fixture-tmp':
+    TEMP = ROOT / '.fixture-tmp'
 SKIN = VIEW / 'app_settings/shaders/class1/avatar/objectSkinV.glsl'
 
 STUBS = r'''
@@ -21,7 +23,6 @@ STUBS = r'''
 #include <iostream>
 #include <string>
 #include <vector>
-#define LL_WINDOWS 1
 using U32 = unsigned;
 using U64 = std::uint64_t;
 using GLuint = U32;
@@ -73,6 +74,7 @@ void glProgramUniform1i(GLuint program, GLint location, GLint value) {
 }
 #include "llpalettebuffer.h"
 #include "llpalettebinding.h"
+#include "palette_reference.h"
 namespace llgeometry {
 gl46::Palettes ring;
 gl46::PaletteBuffer storage;
@@ -207,14 +209,15 @@ int main() {
 '''
 
 
-def adapted_shader():
+def adapted_shader(linux=False):
     bindings = (VIEW / 'llsurfacebindings.h').read_text(encoding='utf-8-sig')
 
     def section(start, end):
         begin = bindings.index(start)
         return bindings[begin:bindings.index(end, begin)]
 
-    source = (STUBS + section('void invalidate()', 'void pbr(') +
+    platform = '#define LL_LINUX 1\n#define LL_SDL2 1\n' if linux else '#define LL_WINDOWS 1\n'
+    source = (platform + STUBS + section('void invalidate()', 'void pbr(') +
               section('bool skin(', '// The viewer\'s uniform4fv') +
               section('struct Pose\n', 'U32 mTransformProgram') + CHECKS)
     TEMP.mkdir(exist_ok=True)
@@ -225,7 +228,7 @@ def adapted_shader():
         exe = path.with_suffix('.exe')
         compiler = shutil.which('clang++') or shutil.which('g++')
         subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', RENDER, '-I', VIEW,
-                        path, '-o', exe], check=True, env=env, timeout=120)
+                        '-I', Path(__file__).parent, path, '-o', exe], check=True, env=env, timeout=120)
         return subprocess.run([exe], input=SKIN.read_text(), text=True, capture_output=True, check=True,
                               env=env, timeout=20).stdout
 
@@ -236,6 +239,7 @@ class PaletteTest(unittest.TestCase):
         self.assertIn('poseJoints[]', source)
         self.assertIn('matrixPalette[MAX_JOINTS_PER_MESH_OBJECT-1]', source)
         self.assertEqual(source.count('poseJoint(i'), 5)
+        self.assertEqual(adapted_shader(linux=True), source)
 
 
 if __name__ == '__main__':

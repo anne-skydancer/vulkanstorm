@@ -2,11 +2,12 @@
 #pragma once
 
 #include "llfetchedgltfmaterial.h"
+#include "llgeometryplatform.h"
 #include "llglslshader.h"
 #include "lljoint.h"
 #include "llshadermgr.h"
 #include "llvoavatar.h"
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
 #include "llpalettebinding.h"
 #endif
 #include <cstring>
@@ -46,7 +47,7 @@ class Bindings final
 public:
     void invalidate()
     {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
         mPalette.reset();
 #endif
         mTransformProgram = 0;
@@ -93,7 +94,7 @@ public:
             return false;
         }
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
         static const LLStaticHashedString selector("displayPose");
         const GLint location = shader.getUniformLocation(selector);
         if (location >= 0)
@@ -163,7 +164,7 @@ public:
     }
 
 private:
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     PaletteBinding mPalette;
 #endif
     // The viewer's uniform4fv cache always issues count > 1. Compare both

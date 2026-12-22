@@ -12,6 +12,7 @@
 #include <iostream>
 #include <string>
 #include "llgeometrygl.h"
+#include "llpalettebuffer.h"
 #include "llwindowgl.h"
 #include "core_image_formats.h"
 
@@ -38,6 +39,49 @@ struct LLRenderTarget
 };
 #include "owner.inc"
 
+static void checkPalette()
+{
+    using namespace llgeometry;
+    constexpr GLuint slot = pose::binding;
+    float data[24] = {1.f, 2.f, 3.f, -4.f};
+    assert(!uploadPalette(data, data, 2).buffer);
+    GLint alignment{};
+    glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &alignment);
+    assert(alignment > 0);
+    GLuint prior{};
+    glCreateBuffers(1, &prior);
+    glNamedBufferStorage(prior, alignment + sizeof(data), nullptr, 0);
+    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, slot, prior, alignment, sizeof(data));
+    GLint indexed{}, generic{};
+    {
+        Display display(false);
+        const auto first = uploadPalette(data, data, 2);
+        assert(first.buffer && first.buffer != prior && (first.selector & 255) == 2);
+        glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &indexed);
+        glGetIntegerv(GL_SHADER_STORAGE_BUFFER_BINDING, &generic);
+        assert(GLuint(indexed) == first.buffer && GLuint(generic) == prior);
+        {
+            Display nested(false);
+            assert(!uploadPalette(data, data, 2).buffer);
+        }
+        assert(uploadPalette(data, data, 2).selector == first.selector);
+        data[4] = -9.f;
+        const auto next = uploadPalette(data, data, 2);
+        assert(next.buffer == first.buffer && next.selector == first.selector + (2u << 8));
+        float actual[24]{};
+        glGetNamedBufferSubData(next.buffer, (next.selector >> 8) * 48, sizeof(data), actual);
+        assert(!std::memcmp(data, actual, sizeof(data)));
+    }
+    GLint64 offset{}, bytes{};
+    glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING, slot, &indexed);
+    glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_START, slot, &offset);
+    glGetInteger64i_v(GL_SHADER_STORAGE_BUFFER_SIZE, slot, &bytes);
+    assert(GLuint(indexed) == prior && offset == alignment && bytes == sizeof(data));
+    glDeleteBuffers(1, &prior);
+    assert(glGetError() == GL_NO_ERROR);
+    std::cout << "PASS SDL display palette upload, reuse, nested view, pose change and range restore\n";
+}
+
 struct TestWindow
 {
     SDL_GLContext mContext = nullptr;
@@ -63,6 +107,7 @@ int main(int argc, char** argv)
     const bool compatibility = argc > 1 && std::string(argv[1]) == "--compatibility";
     LLRender::sGLCoreProfile = !compatibility;
     assert(SDL_Init(SDL_INIT_VIDEO) == 0);
+    assert(!llgeometry::supportsDisplayPalette());
     TestWindow window;
     assert(window.open());
     std::cout << glGetString(GL_RENDERER) << std::endl;
@@ -77,6 +122,7 @@ int main(int argc, char** argv)
     glGetIntegerv(GL_MAJOR_VERSION, &major);
     glGetIntegerv(GL_MINOR_VERSION, &minor);
     const bool eligible = !compatibility && (major > 4 || (major == 4 && minor >= 6));
+    assert(llgeometry::supportsDisplayPalette() == eligible);
     if (!compatibility && argc > 1) assert(eligible);
     if (eligible) checkCoreImages();
     llgeometry::initialize();
@@ -86,6 +132,7 @@ int main(int argc, char** argv)
     assert(bool(fbo) == eligible);
     if (eligible)
     {
+        checkPalette();
         llgeometry::Display display(false);
         assert(llgeometry::active());
         llmesh::Region region;

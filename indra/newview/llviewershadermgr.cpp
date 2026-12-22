@@ -36,7 +36,12 @@
 #include "llviewershadermgr.h"
 #include "llslangscreen.inl"
 #include "llslanggbuffer.inl"
+#include "llslangroutes.h"
 #include "llpaletteshader.h"
+#include "llgeometrydevice.h"
+#if LL_HAS_GL46_DEVICE
+#include "llgl46entry.h"
+#endif
 #include "llshadowcascadefit.h" // <Vulkanstorm/> S2 constants
 
 // <FS> Vulkanstorm: shader source digest for the shader binary cache version
@@ -286,7 +291,7 @@ LLGLSLShader            gDeferredPBRTerrainProgram[TERRAIN_PAINT_TYPE_COUNT];
 LLGLSLShader            gGLTFPBRMetallicRoughnessProgram;
 
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
 static void allowDisplayPalette(LLGLSLShader& shader)
 {
     // The permutation selects both the linked helper and the binary key.
@@ -449,7 +454,7 @@ static bool make_rigged_variant(LLGLSLShader& shader, LLGLSLShader& riggedShader
     riggedShader.mDefines = shader.mDefines;    // NOTE: Must come before addPermutation
 
     riggedShader.addPermutation("HAS_SKIN", "1");
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (&riggedShader == &gDeferredSkinnedPBROpaqueProgram ||
         &riggedShader == &gDeferredSkinnedPBRAlphaProgram ||
         &riggedShader == &gDeferredSkinnedFullbrightAlphaMaskAlphaProgram)
@@ -599,9 +604,23 @@ namespace
 
     bool canLoadLampShaders()
     {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
         if (use_projector_shadow_pool() && gGLManager.mGLVersion >= 4.59f)
         {
+            if (!LL_GL46_ENTRY(glProgramUniform1f) || !LL_GL46_ENTRY(glProgramUniform1i) ||
+                !LL_GL46_ENTRY(glGetUniformiv) || !LL_GL46_ENTRY(glGetInternalformativ)) return false;
+            // Device admission covers the shared geometry calls. Check the
+            // additional proxy storage, target and resolve functions here,
+            // with the display context current, before building this family.
+            if (!LL_GL46_ENTRY(glNamedBufferData) || !LL_GL46_ENTRY(glNamedBufferSubData) ||
+                !LL_GL46_ENTRY(glVertexArrayVertexBuffer) || !LL_GL46_ENTRY(glCreateTextures) ||
+                !LL_GL46_ENTRY(glTextureStorage3DMultisample) || !LL_GL46_ENTRY(glTextureStorage3D) ||
+                !LL_GL46_ENTRY(glTextureParameteri) || !LL_GL46_ENTRY(glGetTextureSubImage) ||
+                !LL_GL46_ENTRY(glBindTextureUnit) || !LL_GL46_ENTRY(glCreateFramebuffers) ||
+                !LL_GL46_ENTRY(glNamedFramebufferTextureLayer) || !LL_GL46_ENTRY(glNamedFramebufferDrawBuffer) ||
+                !LL_GL46_ENTRY(glNamedFramebufferReadBuffer) || !LL_GL46_ENTRY(glCheckNamedFramebufferStatus) ||
+                !LL_GL46_ENTRY(glProgramUniform4iv) || !LL_GL46_ENTRY(glProgramUniform4fv) ||
+                !LL_GL46_ENTRY(glMultiDrawElements)) return false;
             GLint units = 0, samples = 0;
             glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
             glGetIntegerv(GL_MAX_DEPTH_TEXTURE_SAMPLES, &samples);
@@ -614,8 +633,9 @@ namespace
     bool canLoadPacketLamps()
     {
         if (!canLoadLampShaders() || !LLRender::sGLCoreProfile) return false;
-#if LL_WINDOWS
-        if (!glProgramUniform3f || !glProgramUniform4fv || !glDrawArraysInstanced) return false;
+#if LL_HAS_GL46_DEVICE
+        if (!LL_GL46_ENTRY(glProgramUniform3f) || !LL_GL46_ENTRY(glProgramUniform4fv) ||
+            !LL_GL46_ENTRY(glDrawArraysInstanced)) return false;
 #endif
         GLint vs = 0, fs = 0, blocks = 0;
         glGetIntegerv(GL_MAX_VERTEX_UNIFORM_COMPONENTS, &vs);
@@ -1359,6 +1379,26 @@ std::string LLViewerShaderMgr::loadBasicShaders()
 
     LLGLSLShader::sGlobalDefines = attribs;
 
+    // Load the generated companion immediately after the reference, with
+    // the exact same class, defines, texture count and shader stage. The
+    // program using a library can have a different class. Two receiver
+    // variants can also share the same source, but never the same key.
+    const auto loadCompanion = [&](const std::string& source, const std::string& key, S32 level,
+                                   GLenum type, std::map<std::string, std::string>& options, S32 channels)
+    {
+        if (!LLRender::sGLCoreProfile || gGLManager.mGLVersion < 4.59f) return;
+        const char* path = llslang::find(llslang::helpers, source, level);
+        if (!path) path = llslang::find(llslang::stages, source, level);
+        if (!path) return;
+        auto& objects = type == GL_VERTEX_SHADER ? mVertexShaderObjects : mFragmentShaderObjects;
+        const std::string companion = llslang::libraryKey(key);
+        if (objects.count(companion)) return;
+        auto defines = options;
+        const GLuint object = loadShaderFile(path, level, type, &defines, channels, ObjectUse::ProgramStage);
+        if (object) objects.emplace(companion, object);
+        else LL_WARNS("Shader") << "Unavailable Slang helper " << path << LL_ENDL;
+    };
+
     // We no longer have to bind the shaders to global glhandles, they are automatically added to a map now.
     for (U32 i = 0; i < shaders.size(); i++)
     {
@@ -1368,29 +1408,25 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             LL_WARNS("Shader") << "Failed to load basic vertex shader " << i << ": " << shaders[i].first << LL_ENDL;
             return shaders[i].first;
         }
+        loadCompanion(shaders[i].first, shaders[i].first, shaders[i].second, GL_VERTEX_SHADER, attribs, -1);
     }
 
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     // Shader setup can precede geometry-device admission. A program with
     // this helper still uses its ordinary uniform until a live display
     // supplies a valid range. Never replace the shared original object.
-    if (LLRender::sGLCoreProfile && gGLManager.mGLVersion >= 4.6f &&
-        glBindBuffersBase && glBindBuffersRange && glGetIntegeri_v &&
-        glGetInteger64i_v && glProgramUniform1i)
+    if (LLRender::sGLCoreProfile && llgeometry::supportsDisplayPalette())
     {
-        GLint bindings{}, blocks{};
-        glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &bindings);
-        glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &blocks);
-        if (bindings > GLint(llgeometry::pose::binding) && blocks > 0)
-        {
-            auto options = attribs;
-            options["LL_POSE_RING_V1"] = "1";
-            S32 level = 1;
-            const GLuint helper = loadShaderFile("avatar/objectSkinV.glsl", level, GL_VERTEX_SHADER,
-                                                  &options, -1, ObjectUse::ProgramStage);
-            if (helper) mVertexShaderObjects[llgeometry::pose::helper] = helper;
-            else LL_WARNS("Shader") << "Display palette unavailable, retaining uniform skinning" << LL_ENDL;
-        }
+        auto options = attribs;
+        options["LL_POSE_RING_V1"] = "1";
+        S32 level = 1;
+        // The ring is optional. Its uniform-only fallback is the ordinary
+        // skin library already loaded above. Never patch GLSL at runtime.
+        const char* path = llslang::find(llslang::helpers, llgeometry::pose::helper, level);
+        const GLuint helper = path ? loadShaderFile(path, level, GL_VERTEX_SHADER,
+                                                    &options, -1, ObjectUse::ProgramStage) : 0;
+        if (helper) mVertexShaderObjects[llgeometry::pose::helper] = helper;
+        else LL_WARNS("Shader") << "Display palette unavailable, retaining uniform skinning" << LL_ENDL;
     }
 #endif
 
@@ -1438,6 +1474,8 @@ std::string LLViewerShaderMgr::loadBasicShaders()
             LL_WARNS("Shader") << "Failed to load fragment shader " << shaders[i].first << LL_ENDL;
             return shaders[i].first;
         }
+        loadCompanion(shaders[i].first, shaders[i].first, shaders[i].second, GL_FRAGMENT_SHADER,
+                      attribs, index_channels[i]);
     }
 
     // <Vulkanstorm> the stochastic engine's sampling and the transparency's coverage masks, attached
@@ -1461,6 +1499,7 @@ std::string LLViewerShaderMgr::loadBasicShaders()
                 LL_WARNS("Shader") << "Stochastic engine object " << *helper << " failed to build"
                                    << "; stochastic transparency does not run until it builds" << LL_ENDL;
             }
+            else loadCompanion(*helper, *helper, level, GL_FRAGMENT_SHADER, attribs, -1);
         }
     }
     // </Vulkanstorm>
@@ -1500,11 +1539,14 @@ std::string LLViewerShaderMgr::loadBasicShaders()
         }
         mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_DEPTH_KEY] = with_depth;
         mFragmentShaderObjects[STOCHASTIC_SHADOW_COMMON_KEY] = no_depth;
+        loadCompanion(util, STOCHASTIC_SHADOW_COMMON_DEPTH_KEY, level, GL_FRAGMENT_SHADER, depth_attribs, -1);
+        loadCompanion(util, STOCHASTIC_SHADOW_COMMON_KEY, level, GL_FRAGMENT_SHADER, no_depth_attribs, -1);
         if (loadShaderFile(STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1) == 0)
         {
             LL_WARNS("Shader") << "Failed to load fragment shader " << STOCHASTIC_SHADOW_UTIL << LL_ENDL;
             return STOCHASTIC_SHADOW_UTIL;
         }
+        loadCompanion(STOCHASTIC_SHADOW_UTIL, STOCHASTIC_SHADOW_UTIL, level, GL_FRAGMENT_SHADER, common_attribs, -1);
         if (canLoadLampShaders() && !loadShaderFile(PROXY_LAMP_UTIL, level, GL_FRAGMENT_SHADER, &common_attribs, -1))
         {
             mFragmentShaderObjects.erase(PROXY_LAMP_UTIL);
@@ -2096,7 +2138,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             {
                 gDeferredMaterialProgram[i].addPermutation("HAS_SKIN", "1");
                 gDeferredMaterialProgram[i].mFeatures.hasObjectSkinning = true;
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
                 if (alpha_mode == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
                     allowDisplayPalette(gDeferredMaterialProgram[i]);
 #endif
@@ -2626,7 +2668,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             if (rigged)
             {
                 shader->addPermutation("HAS_SKIN", "1");
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
                 if (!hud) allowDisplayPalette(*shader);
 #endif
             }
@@ -4527,6 +4569,8 @@ bool LLViewerShaderMgr::loadShadersInterface()
         gReflectionProbeDisplayProgram.mShaderFiles.push_back(make_pair("interface/reflectionprobeV.glsl", GL_VERTEX_SHADER));
         gReflectionProbeDisplayProgram.mShaderFiles.push_back(make_pair("interface/reflectionprobeF.glsl", GL_FRAGMENT_SHADER));
         gReflectionProbeDisplayProgram.mShaderLevel = mShaderLevel[SHADER_INTERFACE];
+        gReflectionProbeDisplayProgram.mDefines.erase("UI_PROBE_DEBUG");
+        if (mProbeDebugClass3) gReflectionProbeDisplayProgram.addPermutation("UI_PROBE_DEBUG", "1");
         success = gReflectionProbeDisplayProgram.createShader();
     }
 

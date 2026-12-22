@@ -118,7 +118,15 @@ static void testProjectorLens(Device& g)
             blocked+=behind;
             clear+=corrected;
             const auto legal=run(1.3f,1.3f,false);
-            require(hits(legal)>0 && legal==run(1.3f,1.3f,true),"front caster changed");
+            const auto front=run(1.3f,1.3f,true);
+            if (!hits(legal) || legal!=front)
+            {
+                unsigned different=0;
+                for (std::size_t n=0; n<legal.size(); ++n) different += legal[n]!=front[n];
+                std::cerr << path << " side " << i+1 << ", unclipped " << hits(legal)
+                          << ", clipped " << hits(front) << ", changed " << different << std::endl;
+                throw std::runtime_error("front caster changed");
+            }
             const auto crossing=hits(run(.8f,1.3f,true));
             require(crossing>0 && crossing<hits(run(.8f,1.3f,false)),"crossing triangle");
         }

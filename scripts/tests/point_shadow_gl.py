@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import shutil
+import sys
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -32,11 +33,13 @@ def lamp_programs(root):
 def main():
     scratch = REPO / '.fixture-tmp'
     scratch.mkdir(exist_ok=True)
-    env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch))
+    env = dict(os.environ, TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
     with tempfile.TemporaryDirectory(dir=scratch) as path:
         root = Path(path)
         lamp_programs(root)
         shutil.copyfile(REPO / 'indra/llrender/lllampclip.h', root / 'lllampclip.h')
+        for header in ('llgeometryplatform.h', 'llgl46entry.h', 'lllamplens.inl'):
+            shutil.copyfile(REPO / 'indra/llrender' / header, root / header)
         for layout in ('Solid', 'Mask', 'PBR', 'Tree'):
             name = 'local' + layout + '.glsl'
             shutil.copyfile(NEWVIEW / 'app_settings/shaders/class1/slang/lamp' / name, root / name)
@@ -52,7 +55,11 @@ def main():
             (root / file).write_text(source.replace(include, ''), encoding='utf-8')
         exe = root / 'lamp.exe'
         cc = os.environ.get('CXX') or shutil.which('g++') or 'cl'
-        if Path(cc).stem.lower() == 'cl':
+        if sys.platform.startswith('linux'):
+            args = ['-std=c++20','-O2','-Wall','-Wextra','-Werror',
+                    '-I'+str(root),'-I'+str(NEWVIEW),'-o',str(exe)]
+            libs = ['-lSDL2','-lGL']
+        elif Path(cc).stem.lower() == 'cl':
             args = ['/nologo','/std:c++20','/EHsc','/O2','/I'+str(root),'/I'+str(NEWVIEW),'/Fe:'+str(exe)]
             libs = ['opengl32.lib','gdi32.lib','user32.lib']
         else:
@@ -60,7 +67,7 @@ def main():
                     '-I'+str(root),'-I'+str(NEWVIEW),'-o',str(exe)]
             libs = ['-lopengl32','-lgdi32','-luser32']
         subprocess.run([cc,*args,str(HERE/'point_shadow_gl.cpp'),*libs],cwd=root,env=env,check=True)
-        subprocess.run([str(exe)],cwd=root,env=env,check=True)
+        subprocess.run([str(exe)],cwd=root,env=env,check=True,timeout=150)
 
 
 if __name__ == '__main__':

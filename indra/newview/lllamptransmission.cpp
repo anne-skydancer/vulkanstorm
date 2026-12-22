@@ -2,12 +2,16 @@
 #include "llviewerprecompiledheaders.h"
 #include "lllamptransmission.h"
 #include "llgl.h"
+#include "llgeometryplatform.h"
+#if LL_HAS_GL46_DEVICE
+#include "llgl46entry.h"
+#endif
 
 namespace lltint
 {
 void Cache::prepare(bool enabled)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!enabled)
     {
         if (mAttempted) release();
@@ -15,15 +19,21 @@ void Cache::prepare(bool enabled)
     }
     if (mAttempted) return;
     mAttempted = true;
-    if (!glCreateBuffers || !glNamedBufferStorage || !glGetNamedBufferParameteriv ||
-        !glNamedBufferSubData || !glClearNamedBufferData || !glClearNamedBufferSubData ||
-        !glGetIntegeri_v || !glGetInteger64i_v || !glMemoryBarrier) return;
+    if (gGLManager.mGLVersion < 4.59f ||
+        !LL_GL46_ENTRY(glCreateBuffers) || !LL_GL46_ENTRY(glNamedBufferStorage) ||
+        !LL_GL46_ENTRY(glGetNamedBufferParameteriv) || !LL_GL46_ENTRY(glNamedBufferSubData) ||
+        !LL_GL46_ENTRY(glClearNamedBufferData) || !LL_GL46_ENTRY(glClearNamedBufferSubData) ||
+        !LL_GL46_ENTRY(glGetIntegeri_v) || !LL_GL46_ENTRY(glGetInteger64i_v) ||
+        !LL_GL46_ENTRY(glBindBufferBase) || !LL_GL46_ENTRY(glBindBufferRange) ||
+        !LL_GL46_ENTRY(glMemoryBarrier)) return;
 
     constexpr GLsizeiptr bytes = sizeof(Word) * heapWords;
     static_assert(bytes < 128 * 1024 * 1024);
     GLint limit = 0;
     glGetIntegerv(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &limit);
     if (limit < bytes) return;
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &limit);
+    if (limit <= GLint(binding)) return;
     GLuint buffer = 0;
     glCreateBuffers(1, &buffer);
     if (!buffer) return;
@@ -48,7 +58,7 @@ void Cache::prepare(bool enabled)
 
 Cache::Binding::Binding(const Cache& cache) : mCache(cache.mStorage ? &cache : nullptr)
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!mCache) return;
     glGetIntegerv(GL_SHADER_STORAGE_BUFFER_BINDING, &mGeneric);
     glGetIntegeri_v(GL_SHADER_STORAGE_BUFFER_BINDING, binding, &mIndex);
@@ -63,7 +73,7 @@ Cache::Binding::Binding(const Cache& cache) : mCache(cache.mStorage ? &cache : n
 
 Cache::Binding::~Binding()
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!mCache) return;
     if (mIndex && mSize)
         glBindBufferRange(GL_SHADER_STORAGE_BUFFER, binding, mIndex, mOffset, mSize);
@@ -74,7 +84,7 @@ Cache::Binding::~Binding()
 
 void Cache::release()
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mStorage) glDeleteBuffers(1, &mStorage);
 #endif
     mStorage = 0;
@@ -87,7 +97,7 @@ void Cache::clear()
     [[maybe_unused]] const bool reset = mDirectory.clear();
     mRecording = false;
     mIndex = 0;
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (mStorage)
     {
         const Word zero = 0;
@@ -111,7 +121,7 @@ void Cache::begin(Word key, Word x, Word y)
 
 Word Cache::writer()
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     if (!mRecording || !mStorage) return 0;
     if (mIndex) return mIndex;
     const Word index = mDirectory.reserve(mKey);
@@ -132,7 +142,7 @@ Word Cache::writer()
 
 void Cache::end()
 {
-#if LL_WINDOWS
+#if LL_HAS_GL46_DEVICE
     // A later dirty draw can recycle expired nodes. The lighting pass reads
     // the completed probe masks. Only a retired directory can be cleared.
     if (mIndex) glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);

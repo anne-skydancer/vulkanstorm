@@ -473,6 +473,7 @@ public:
     // Map of shader names to compiled
     std::map<std::string, GLuint> mVertexShaderObjects;
     std::map<std::string, GLuint> mFragmentShaderObjects;
+    bool mProbeDebugClass3 = false;
 
     // <Vulkanstorm> delete the GL objects the two maps still hold (main GL thread), then clear them
     void deleteShaderObjects();

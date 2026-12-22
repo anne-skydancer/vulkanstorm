@@ -44,12 +44,13 @@ fallback also needs evidence that its former consumers are covered.
    through the compiler, including at high altitude. Validate standalone
    SPIR-V interfaces as well as linked GL outputs. A Vulkan backend still
    needs descriptors, lifetime tracking, synchronization and presentation.
-3. **Platform admission.** Inspect the guards in `llgeometrydevice.cpp`,
-   `llsurfacebindings.h`, `llproxypass.h` and `llprojectorshadows.cpp`.
-   A Linux build that takes the existing fallback cannot qualify the pose
-   ring or packet and transmission paths. Move the relevant decisions to
-   GL capabilities, verify the SDL context and driver entry points, and
-   exercise both admission and rejection on the target system.
+3. **Platform admission.** The [Slang integration](slang-migration.md)
+   selects the pose ring, lamp programs and transmission using GL entry
+   points, limits and settings on both platforms. Sparse commitment also
+   needs a supported page layout. Mesa D3D12 uses the existing direct upload
+   path because redefining a font texture and filling it in strips can
+   block startup. This choice leaves the frame budgets and worker policies
+   intact. Check native drivers independently of the WSL translation path.
 
 ## Qualification
 

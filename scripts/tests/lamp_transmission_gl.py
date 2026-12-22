@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+from point_shadow_receivers import reconstruction
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'perf'))
 from slang_gbuffer import (I, P, F, S, U, ATTACHMENT, FRAMEBUFFER, VERTEX, FRAGMENT,
@@ -27,8 +28,10 @@ uniform float z;
 uniform vec4 sheet;
 out vec2 vary_texcoord0;
 out vec4 vertex_color;
+flat out int lampOffset;
 void main()
 {
+    lampOffset = 0;
     vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     gl_Position = vec4(p*2-1, 2*z-1, 1);
     vertex_color = sheet;
@@ -42,12 +45,12 @@ vec4 diffuseLookup(vec2 uv) { return texture(diffuseMap, uv); }
 QUERY = """
 uniform float depth;
 uniform int slot;
-out vec4 result;
+uniform vec3 receiverPlane;
 void main()
 {
     vec2 uv = gl_FragCoord.xy / 512.;
     result = vec4(stSpotFilterTile(uint(slot), vec4(73,147,512,1./1024.),
-        vec3(uv,depth),vec2(0),0.,0.,vec2(0),vec2(12)),1);
+        vec3(uv,depth),receiverPlane.xy,0.,receiverPlane.z,vec2(0),vec2(12)),1);
 }
 """
 
@@ -57,14 +60,9 @@ def source(name):
 
 
 def receiver():
-    packet = source('packetLampF')
-    def part(first, last):
-        return packet[packet.index(first):packet.index(last)]
-    return ('#version 460\nuniform sampler2D proj_shadow_atlas;\n'
-            '#define proj_shadow_grid vec4(-1.0)\n#define SHADOW_PLANE_BIAS_MAX_TEXELS 8.0\n'
-            + part('#define ST_GOLDEN', 'vec3 shadowNormalOffsetPos')
-            + part('float solidLimit_0(', 'float proxyLookup(')
-            + part('vec2 stSpotDisc(', 'int stCubeFacePick(') + QUERY)
+    # Link the complete receiver. Its helpers and constants may be reordered
+    # by Slang, but the public filter ABI stays the same.
+    return reconstruction() + source('packetLampF') + QUERY
 
 
 def target(tex, attachment):
@@ -92,6 +90,12 @@ def check():
     writers = [program([(VERTEX, VS), (FRAGMENT, '#version 460\n' + prefix + source(name))])
                for name, prefix in [('tintMaskF', LOOKUP), ('tintPBRF', '')]]
     sample = program([(VERTEX, VS), (FRAGMENT, receiver())])
+    use(sample)
+    # A compile-time zero slope and texel depth let Mesa fold away the
+    # entire grid-dependent bias branch, including lampData[8].
+    plane = location(sample, 'receiverPlane')
+    fn('glUniform3f', None, I, F, F, F)(plane, 0., 0., 0.)
+    fn('glUniform4f', None, I, F, F, F, F)(location(sample, 'lampData[8]'), -1, -1, -1, -1)
     depth = texture(D32F, (ATLAS, ATLAS))
     result = texture(RGBA32F, (N, N))
     white = texture(RGBA32F, (1, 1), pixels=(F * 4)(1, 1, 1, 1))
@@ -154,7 +158,7 @@ def check():
         fn('glUniform1i', None, I, I)(location(sample, 'slot'), slot)
         draw(4, 0, 3)
         out = np.empty((N, N, 4), dtype=np.float32)
-        fn('glGetTextureImage', None, U, I, U, U, I, P)(result, 0, RGBA, FLOAT, out.nbytes, out.ctypes.data)
+        fn('glReadPixels', None, I, I, I, I, U, U, P)(0, 0, N, N, RGBA, FLOAT, out.ctypes.data)
         assert error() == 0
         assert np.all(out[:, :, 3] == 1)
         return out[:, :, :3]
@@ -202,6 +206,9 @@ def check():
         layer((i+1)/8, rgba, bool(i & 1))
     np.testing.assert_array_equal(view(.875), reference)
     np.testing.assert_array_equal(view(.5), 1)
+    fn('glUniform3f', None, I, F, F, F)(plane, .05, -.05, 1./512.)
+    np.testing.assert_array_equal(view(.875), reference)
+    fn('glUniform3f', None, I, F, F, F)(plane, 0., 0., 0.)
     # Exhaust only one ray. Another ray must still transmit colour.
     start()
     plant()

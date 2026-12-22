@@ -8,11 +8,8 @@
 #define glGetInteger64i_v api->GetInteger64i_v
 #define glBindBuffersBase api->BindBuffersBase
 #define glBindBuffersRange api->BindBuffersRange
+#define glProgramUniform1i api->ProgramUniform1i
 #include "../../indra/llrender/llpalettebuffer.h"
-#undef glGetIntegeri_v
-#undef glGetInteger64i_v
-#undef glBindBuffersBase
-#undef glBindBuffersRange
 #include "core_image_formats.h"
 #define glBindFramebuffer api->BindFramebuffer
 #define glCreateTextures api->CreateTextures
@@ -64,6 +61,11 @@ public:
 };
 static struct { U32 syncs{}; void syncMatrices() {++syncs;} } gGL;
 #include "device.inc"
+#undef glGetIntegeri_v
+#undef glGetInteger64i_v
+#undef glBindBuffersBase
+#undef glBindBuffersRange
+#undef glProgramUniform1i
 #undef glBindFramebuffer
 #undef glBindBuffer
 #undef glDrawElementsBaseVertex
@@ -203,6 +205,7 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     // The WGL context stays at 4.6. Advertise a lower cap and a missing
     // dispatch entry separately before the positive admission control.
     gGLManager.mGLVersion=4.5f;
+    check(!supportsDisplayPalette());
     initialize();
     check(!owner && !llmesh::active);
     gGLManager.mGLVersion=4.6f;
@@ -214,6 +217,21 @@ static void run(LLGLSLShader& shader,GLuint program,GLuint fbo,GLuint target)
     initialize();
     check(!owner && !llmesh::active);
     glNamedBufferSubData=saved;
+    // A missing pose entry disables only the ring. Geometry and uniform
+    // skinning remain available on an otherwise admitted device.
+    auto uniform=api->ProgramUniform1i;
+    api->ProgramUniform1i=nullptr;
+    check(!supportsDisplayPalette());
+    initialize();
+    check(available());
+    {
+        Display display(false);
+        float data[12]{};
+        check(active() && !uploadPalette(data,data,1).buffer);
+    }
+    shutdown();
+    api->ProgramUniform1i=uniform;
+    check(supportsDisplayPalette());
     // Presentation symbols are optional. Missing one must not disable
     // geometry or change the native framebuffer.
     auto blit=api->BlitNamedFramebuffer;

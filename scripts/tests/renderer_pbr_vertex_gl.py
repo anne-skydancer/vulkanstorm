@@ -40,8 +40,8 @@ def link(slang, helper, mrt, feedback=False):
         vertex = (ROOT / 'slang/world' / filename).read_text(encoding='utf-8')
     else:
         vertex = header + (ROOT / 'deferred/pbropaqueV.glsl').read_text(encoding='utf-8')
-    # The viewer attaches the same auxiliary objects to either program.
-    texture = header + (ROOT / 'deferred/textureUtilV.glsl').read_text(encoding='utf-8')
+    texture = ((ROOT / 'slang/world/textureUtilV.glsl').read_text(encoding='utf-8') if slang else
+               header + (ROOT / 'deferred/textureUtilV.glsl').read_text(encoding='utf-8'))
     stages = [(VERTEX, vertex), (VERTEX, texture)]
     if helper:
         stages.append((VERTEX, helper))

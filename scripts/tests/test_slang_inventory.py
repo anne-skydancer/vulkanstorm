@@ -24,12 +24,19 @@ class CoverageInventory(unittest.TestCase):
         c1 = inventory.GLSL + 'class1/'
         c3 = inventory.GLSL + 'class3/deferred/'
         self.assertEqual(role(c1 + 'slang/world/pbrRigged.glsl'), ('slang-output', 'active'))
-        self.assertEqual(role(c1 + 'deferred/pbropaqueV.glsl'), ('glsl', 'active'))  # HUD
-        self.assertEqual(role(c1 + 'deferred/packetLampF.glsl'), ('mixed-bridge', 'active'))
-        self.assertEqual(role(c3 + 'packetPointF.glsl'), ('glsl-output', 'active'))
+        self.assertEqual(role(c1 + 'deferred/pbropaqueV.glsl'), ('glsl', 'fallback-only'))
+        self.assertEqual(role(c1 + 'slang/geometry/deferred/pbropaqueV.glsl'), ('slang-output', 'active'))
+        self.assertEqual(role(c1 + 'slang/unlit/pbropaqueF.glsl'), ('slang-output', 'active'))
+        self.assertEqual(role(c1 + 'deferred/packetLampF.glsl'), ('slang-linked', 'active'))
+        self.assertEqual(role(c3 + 'packetPointF.glsl'), ('slang-linked', 'active'))
+        self.assertEqual(role(c1 + 'slang/motion/alphaMotionF.glsl'), ('slang-output', 'active'))
+        self.assertEqual(role(c1 + 'slang/world/objectSkinRingV.glsl'), ('slang-linked', 'active'))
+        self.assertEqual(role(c1 + 'slang/interface/uiV.glsl'), ('slang-output', 'active'))
+        self.assertEqual(role(c1 + 'interface/uiV.glsl'), ('glsl', 'fallback-only'))
+        self.assertEqual(role(c1 + 'slang/geometry/deferred/materialV.glsl'), ('slang-output', 'active'))
         self.assertEqual(role(c1 + 'interface/copyF.glsl'), ('glsl', 'fallback-only'))
         self.assertEqual(role(inventory.SLANG + 'world/geometry.slang'), ('slang', 'offline'))
-        self.assertEqual(role(inventory.SLANG + 'lampCube.glsl'), ('glsl', 'build-input'))
+        self.assertEqual(role(inventory.SLANG + 'lampCube.glsl'), ('glsl', 'reference'))
         self.assertEqual(role(inventory.VIEW + 'llwornslang.inl#wornDepth'), ('slang-output', 'active'))
 
     def test_unknown_files_and_stale_record(self):
@@ -70,6 +77,20 @@ class CoverageInventory(unittest.TestCase):
                                  ('glsl-output', 'primary input')]:
             with self.subTest(origin=origin):
                 rows = {bridge: (origin, 'scalar-lamp', source), source: self.rows[source]}
+                errors = inventory.audit(ROOT, set(rows), rows, self.registered)
+                self.assertIn(expected, '\n'.join(errors))
+
+    def test_reject_return_to_handwritten_runtime_code(self):
+        path = inventory.GLSL + 'class1/interface/uiV.glsl'
+        for origin, route, expected in [
+                ('glsl', 'class-search', 'unmigrated shader route'),
+                ('glsl', 'routed-stage', 'active shader requires Slang'),
+                ('adapter', 'loader', 'active shader requires Slang'),
+                ('mixed-bridge', 'routed-stage', 'non-Slang producer'),
+                ('injected-glsl', 'clip-injection', 'non-Slang producer'),
+                ('glsl-output', 'routed-original', 'non-Slang producer')]:
+            with self.subTest(origin=origin, route=route):
+                rows = {path: (origin, route, '')}
                 errors = inventory.audit(ROOT, set(rows), rows, self.registered)
                 self.assertIn(expected, '\n'.join(errors))
 

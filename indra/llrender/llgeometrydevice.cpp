@@ -10,10 +10,9 @@
 #include "llmeshsupply.h"
 
 #if LL_HAS_GL46_DEVICE
+#include "llgl46entry.h"
 #include "llgeometrygl.h"
-#if LL_WINDOWS
 #include "llpalettebuffer.h"
-#endif
 #include "llwindowgl.h"
 #include <atomic>
 #include <new>
@@ -38,6 +37,30 @@ GBuffer::~GBuffer() = default;
 bool submit(const Draw&, std::uint32_t) noexcept { return false; }
 bool submitBatch(const Draw*, std::uint32_t, std::uint32_t) noexcept { return false; }
 #else
+bool supportsDisplayPalette() noexcept
+{
+    if (gGLManager.mGLVersion < 4.6f) return false;
+#if LL_WINDOWS
+    if (!wglGetCurrentContext()) return false;
+#else
+    if (!SDL_GL_GetCurrentContext()) return false;
+#endif
+    GLint major{}, minor{};
+    glGetIntegerv(GL_MAJOR_VERSION, &major);
+    glGetIntegerv(GL_MINOR_VERSION, &minor);
+    if (major < 4 || (major == 4 && minor < 6)) return false;
+    // Missing palette features only disable this optional range. Keep
+    // geometry submission and the ordinary uniform path independent.
+    if (!LL_GL46_ENTRY(glBindBuffersBase) || !LL_GL46_ENTRY(glBindBuffersRange) ||
+        !LL_GL46_ENTRY(glGetIntegeri_v) || !LL_GL46_ENTRY(glGetInteger64i_v) ||
+        !LL_GL46_ENTRY(glProgramUniform1i)) return false;
+    GLint profile{}, bindings{}, blocks{};
+    glGetIntegerv(GL_CONTEXT_PROFILE_MASK, &profile);
+    glGetIntegerv(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, &bindings);
+    glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &blocks);
+    return profile == GL_CONTEXT_CORE_PROFILE_BIT && bindings > GLint(pose::binding) && blocks > 0;
+}
+
 namespace
 {
 using gl46::Word;
@@ -51,13 +74,14 @@ struct Owner final
 #if LL_WINDOWS
     HGLRC context = wglGetCurrentContext();
     HDC drawable = wglGetCurrentDC();
-    gl46::PaletteBuffer palettes;
     bool current() const noexcept { return context == wglGetCurrentContext() && drawable == wglGetCurrentDC(); }
 #else
     SDL_GLContext context = SDL_GL_GetCurrentContext();
     SDL_Window* drawable = SDL_GL_GetCurrentWindow();
     bool current() const noexcept { return context == SDL_GL_GetCurrentContext() && drawable == SDL_GL_GetCurrentWindow(); }
 #endif
+    const bool paletteSupported = supportsDisplayPalette();
+    gl46::PaletteBuffer palettes;
     gl46::Device device;
     gl46::WindowSurface surface;
     bool drawing{}, fault{};
@@ -222,9 +246,7 @@ void shutdown() noexcept
     if (!owner) return;
     if (owner->current() && glGetGraphicsResetStatus() == GL_NO_ERROR)
     {
-#if LL_WINDOWS
         owner->palettes.restore();
-#endif
         if (llrender::windowFramebuffer) glBindFramebuffer(GL_FRAMEBUFFER, 0);
         owner->surface.close();
         llmesh::restoreBindings();
@@ -262,9 +284,7 @@ Display::~Display()
     if (!mOwner || !owner || --owner->depth || !owner->drawing) return;
     owner->drawing = false;
     const bool current = owner->current();
-#if LL_WINDOWS
     if (current) owner->palettes.restore();
-#endif
     if (!current || !owner->device.end())
     {
         owner->fault = true;
@@ -303,11 +323,9 @@ bool active() noexcept
 
 Palette uploadPalette(const void* identity, const float* packed, Word joints) noexcept
 {
-    if (!active() || !available()) return {};
+    if (!active() || !available() || !owner->paletteSupported) return {};
     const auto pose = owner->device.uploadPalette(identity, packed, joints);
-#if LL_WINDOWS
     owner->palettes.bind(pose.buffer);
-#endif
     return pose;
 }
 

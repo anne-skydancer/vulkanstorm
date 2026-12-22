@@ -8,7 +8,7 @@ import ctypes as C
 
 import numpy as np
 
-from gl_test_context import I, P, S, U, fn, program, use
+from slang_context import I, P, S, U, fn, program, use
 from slang_copy import F, LINEAR, NEAREST, ROOT, TRILINEAR
 from slang_gbuffer import (FRAGMENT, GENERATED, SHAPE, VERTEX, benchmark, bind_geometry,
                            capture, geometry, location, maps, release, run, set_matrices, target)

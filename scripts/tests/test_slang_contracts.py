@@ -147,7 +147,7 @@ class MaterializedTest(unittest.TestCase):
             self.assertEqual('passTextureIndex();' in source, path.stem in ('localMask', 'localPBR'))
             self.assertEqual('texture_transform(' in source, path.stem == 'localPBR')
             self.assertEqual('in vec2 texcoord0;' in source, path.stem != 'localSolid')
-        with self.assertRaisesRegex(ValueError, 'lost split projection'):
+        with self.assertRaisesRegex(ValueError, 'diverged from the shared position producer'):
             build.lamps.local_outputs(self.work, vertex.replace('precise vec4 projected', 'vec4 projected'))
 
     def test_world_contracts(self):

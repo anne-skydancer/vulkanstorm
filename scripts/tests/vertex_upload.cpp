@@ -63,6 +63,7 @@ public:
     PFNGLGETINTEGER64I_VPROC GetInteger64i_v = nullptr;
     PFNGLBINDBUFFERSBASEPROC BindBuffersBase = nullptr;
     PFNGLBINDBUFFERSRANGEPROC BindBuffersRange = nullptr;
+    PFNGLPROGRAMUNIFORM1IPROC ProgramUniform1i = nullptr;
     PFNGLGETNAMEDBUFFERPARAMETERIVPROC GetNamedBufferParameteriv = nullptr;
     PFNGLGETNAMEDBUFFERSUBDATAPROC GetNamedBufferSubData = nullptr;
     PFNGLGETPROGRAMIVPROC GetProgramiv = nullptr;
@@ -196,6 +197,7 @@ private:
         LOAD(GetInteger64i_v);
         LOAD(BindBuffersBase);
         LOAD(BindBuffersRange);
+        LOAD(ProgramUniform1i);
         LOAD(GetNamedBufferParameteriv);
         LOAD(GetNamedBufferSubData);
         LOAD(GetProgramiv);

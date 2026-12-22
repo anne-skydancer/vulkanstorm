@@ -319,15 +319,23 @@ struct Device
         glVertexArrayAttribBinding(vao[2],1,1);
         return true;
     }
+    // A same-size replacement with inline data left the previous vertices
+    // bound on Mesa D3D12. Orphan first, then fill once per pose before
+    // the first light reads it. No waits or per-lamp geometry uploads.
+    static void publish(GLuint buffer,GLsizeiptr bytes,const void* source)
+    {
+        glNamedBufferData(buffer,bytes,nullptr,GL_STREAM_DRAW);
+        if (bytes) glNamedBufferSubData(buffer,0,bytes,source);
+    }
+
     void upload(const Positions& positions,const Indices& indices,WornStream* worn=nullptr) const
     {
-        glNamedBufferData(buffers[0],positions.size()*sizeof(Point),positions.data(),GL_STREAM_DRAW);
-        glNamedBufferData(buffers[1],indices.size()*sizeof(Index),indices.data(),GL_STREAM_DRAW);
+        publish(buffers[0],positions.size()*sizeof(Point),positions.data());
+        publish(buffers[1],indices.size()*sizeof(Index),indices.data());
         if (masked && worn && !worn->batches.empty())
         {
             worn->vertices.resize(positions.size());
-            glNamedBufferData(buffers[3],positions.size()*sizeof(WornStream::Vertex),
-                              worn->vertices.data(),GL_STREAM_DRAW);
+            publish(buffers[3],positions.size()*sizeof(WornStream::Vertex),worn->vertices.data());
         }
     }
 

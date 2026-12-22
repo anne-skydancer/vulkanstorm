@@ -8,6 +8,13 @@
 
 inline void checkCoreImages()
 {
+    static_assert(llimage::requiresSingleUpload("D3D12 (NVIDIA GEFORCE RTX 5070 TI)", "4.6 (Core Profile) Mesa 26.2.4"));
+    static_assert(llimage::requiresSingleUpload("D3D12 (AMD RADEON)", "4.6 (Core Profile) Mesa 26.2.4"));
+    static_assert(!llimage::requiresSingleUpload("NVIDIA GEFORCE RTX 5070 TI", "4.6.0 NVIDIA 621.47"));
+    static_assert(!llimage::requiresSingleUpload("D3D12 (NVIDIA)", "4.6.0 Test"));
+    static_assert(!llimage::requiresSingleUpload("LLVMPIPE", "4.6 (Core Profile) Mesa 26.2.4"));
+    static_assert(!llimage::requiresSingleUpload("AMD RADEON", "4.6 (Core Profile) Mesa 26.2.4"));
+    static_assert(!llimage::requiresSingleUpload("", ""));
     const auto require = [](bool ok) {
         if (!ok) throw std::runtime_error("Core image transfer mismatch");
     };
@@ -31,7 +38,7 @@ inline void checkCoreImages()
         const Channels expected = logical == GL_ALPHA ? Channels{GL_ZERO, GL_ZERO, GL_ZERO, GL_RED} :
             Channels{GL_RED, GL_RED, GL_RED, pair ? GL_GREEN : GL_ONE};
         require(legacy.pixels == GLenum(logical) && legacy.storage == logical && !legacy.channels);
-        require(format.pixels == (pair ? GL_RG : GL_RED) && format.storage == (pair ? GL_RG8 : GL_R8));
+        require(format.pixels == GLenum(pair ? GL_RG : GL_RED) && format.storage == (pair ? GL_RG8 : GL_R8));
         GLuint names[2]{};
         glGenTextures(2, names);
         glBindTexture(GL_TEXTURE_2D, names[0]);
