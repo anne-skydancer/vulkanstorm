@@ -299,6 +299,15 @@ void LLFace::setPool(LLFacePool* new_pool, LLViewerTexture *texturep)
     setTexture(texturep) ;
 }
 
+void LLFace::setPoolType(U32 type)
+{
+    if (mPoolType != type)
+    {
+        mPoolType = type;
+        llmeshscene::notifyFaceDirty(this); // alpha-ness feeds the layer rank, the alpha flags and the tint byte
+    }
+}
+
 void LLFace::setTexture(U32 ch, LLViewerTexture* tex)
 {
     llassert(ch < LLRender::NUM_TEXTURE_CHANNELS);
@@ -327,7 +336,13 @@ void LLFace::setTexture(U32 ch, LLViewerTexture* tex)
         tex->addFace(ch, this) ;
     }
 
+    const bool parcelMedia = ch == LLRender::DIFFUSE_MAP &&
+        ((mTexture[ch].notNull() && mTexture[ch]->hasParcelMedia()) || (tex && tex->hasParcelMedia()));
     mTexture[ch] = tex ;
+    if (parcelMedia)
+    {
+        llmeshscene::notifyFaceMediaChanged(this); // H14: a diffuse swap that enters or leaves parcel media
+    }
 }
 
 void LLFace::setTexture(LLViewerTexture* tex)

@@ -15,6 +15,7 @@
 #include "llmeshrecords.h"
 #include "llmeshslabs.h"
 #include "llmeshstore.h"
+#include "llmeshscenelogic.h"
 #include "llstochasticlayerrank.h"
 
 #undef None
@@ -596,12 +597,17 @@ void testChairReplay()
     CHECK(arrival.first.carried == 0 && arrival.second.carried == 0);
 
     // Orbit in both directions: no change anywhere, so no row and no mesh byte is copied.
+    // The journal that fed the arrival holds the 500 chairs; once drained it visits nothing until a hook marks one.
     Journal<int> journal(counters);
+    for (int i = 0; i < 500; ++i) journal.mark(i, kDirtyPlacement | kDirtyLook);
     std::size_t orbitVisits = 0;
+    CHECK(journal.drain({}, [&](int, std::uint32_t) { ++orbitVisits; }, [](int) { return MeshWork{}; }).changed == 500);
+    CHECK(orbitVisits == 500);
+    orbitVisits = 0;
     for (int step = 0; step < 120; ++step) // 2 x 60 steps of 0.64 view-direction delta
     {
         const auto orbit = journal.drain({}, [&](int, std::uint32_t) { ++orbitVisits; }, [](int) { return MeshWork{}; });
-        CHECK(orbit.changed == 0);
+        CHECK(orbit.changed == 0 && journal.pendingCount() == 0);
         log = {};
         const auto frame = publishFrame();
         CHECK(frame.first.rows == 0 && frame.second.rows == 0 && log.calls == 0 && log.bytes == 0);
@@ -989,9 +995,11 @@ void testPublicationOverSeveralFrames()
     CHECK(frames >= 3);                     // more dirty rows than one slot: several frames
     CHECK(scene.counters[Counter::rowsCarriedOver] > 0);
     CHECK(everReady.size() == 300);         // nothing was lost
-    // A binding queried before its rows were copied is not ready.
+    // A binding queried before its rows were copied is not ready; after the copy it is.
     MiniScene fresh(100 * sizeof(PlacementRecord));
     fresh.add(0.f);
+    CHECK(!(fresh.objects[0].binding &&
+            fresh.bindings.ready(fresh.objects[0].binding, fresh.store, fresh.placements, fresh.looks)));
     fresh.frame({1, 1ull << 30});
     CHECK(fresh.bindings.ready(fresh.objects[0].binding, fresh.store, fresh.placements, fresh.looks));
     scene.placements.close();
@@ -1229,6 +1237,54 @@ void testReserveRules()
     table.close();
 }
 
+// F14: the carried rows stay ordered; only the rows added since are sorted and merged. Every frame fills in ascending order.
+void testCarriedRowsStayOrdered()
+{
+    MemoryLedger ledger;
+    Counters counters;
+    DeviceModel device;
+    std::vector<std::byte> memory(3 * 4 * sizeof(PlacementRecord));
+    device.ring = &memory;
+    UploadRing primary;
+    RingMemory pm;
+    pm.base = memory.data();
+    pm.slotBytes = 4 * sizeof(PlacementRecord);
+    pm.buffer = 7;
+    primary.open(pm, counters);
+    FakeFence fence;
+    PlacementTable table(ledger, counters, 64, 2, DeviceRef{&device});
+    PlacementTracker t[64];
+    std::vector<RowRef> refs;
+    const auto add = [&](int n)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            const RowRef r = table.acquire();
+            t[r.row].update(chairInput(int(r.row), float(r.row)), 1, 1);
+            refs.push_back(r);
+        }
+    };
+    add(13);
+    std::vector<Index> order;
+    const auto fill = [&](Index, Index row, PlacementRecord& r) { order.push_back(row); r = t[row].row(); };
+    std::size_t carriedSeen = 0;
+    for (Serial f = 1; f <= 12; ++f)
+    {
+        fence.done = f - 1;
+        primary.beginFrame(fence);
+        if (f == 2) add(3); // rows added while a backlog is carried
+        if (f == 3) CHECK(table.markDirty(refs[1]));
+        order.clear();
+        const auto s = table.publish(fill, primary, nullptr);
+        carriedSeen += s.carried;
+        CHECK(std::is_sorted(order.begin(), order.end()));
+        primary.sealFrame(f);
+    }
+    CHECK(carriedSeen > 0);
+    for (const RowRef r : refs) CHECK(table.published(r) && !table.dirty(r));
+    table.close();
+}
+
 // ---- journal, subscribers, bounds ------------------------------------------------------------------------
 
 void testJournalSubscribersBounds()
@@ -1237,12 +1293,12 @@ void testJournalSubscribersBounds()
     Journal<int> j(counters);
     for (int i = 0; i < 10; ++i) j.mark(i, kDirtyPlacement | kDirtyMesh);
     std::vector<int> order;
-    auto stats = j.drain({3, 1ull << 30}, [](int, std::uint32_t) {}, [&](int id) { order.push_back(id); return MeshWork{}; });
+    auto stats = j.drain({3, 1ull << 30}, [](int, std::uint32_t) {}, [&](int id) { order.push_back(id); return MeshWork{MeshWork::Done, 1}; });
     CHECK((order == std::vector<int>{0, 1, 2}) && stats.uploads == 3 && stats.waiting == 7);
     // A death removes the entry; its stale slot is skipped, and the budget goes to a live object.
     j.forget(3);
     order.clear();
-    stats = j.drain({2, 1ull << 30}, [](int, std::uint32_t) {}, [&](int id) { order.push_back(id); return MeshWork{}; });
+    stats = j.drain({2, 1ull << 30}, [](int, std::uint32_t) {}, [&](int id) { order.push_back(id); return MeshWork{MeshWork::Done, 1}; });
     CHECK((order == std::vector<int>{4, 5}));
     // A refused upload goes to the back and counts; it does not spin inside one frame.
     int attempts = 0;
@@ -1255,6 +1311,37 @@ void testJournalSubscribersBounds()
     for (int i = 0; i < 5; ++i) k.mark(i, kDirtyMesh);
     stats = k.drain({100, 1000}, [](int, std::uint32_t) {}, [](int) { return MeshWork{MeshWork::Done, 600}; });
     CHECK(stats.uploads == 2 && stats.waiting == 3);
+
+    // F5: a visit that only takes a reference on a resident slice (no bytes) does not use the upload budget; the
+    // cheap path is bounded by its own visit count.
+    Journal<int> cheap(counters);
+    for (int i = 0; i < 100; ++i) cheap.mark(i, kDirtyMesh);
+    stats = cheap.drain({2, 1ull << 30, 40}, [](int, std::uint32_t) {}, [](int) { return MeshWork{}; });
+    CHECK(stats.uploads == 40 && stats.waiting == 60);
+    stats = cheap.drain({2, 1ull << 30, 1000}, [](int, std::uint32_t) {}, [](int) { return MeshWork{}; });
+    CHECK(stats.uploads == 60 && stats.waiting == 0);
+
+    // F2: a volume whose drawable has not finished its rebuild is deferred: no attempt is used, nothing is counted
+    // as a refusal, and it stays waiting until it settles.
+    Journal<int> rebuild(counters);
+    rebuild.mark(1, kDirtyMesh);
+    rebuild.mark(2, kDirtyMesh);
+    bool settled = false;
+    const auto refusedBefore = counters[Counter::arrivalRefused];
+    stats = rebuild.drain({1, 1ull << 30}, [](int, std::uint32_t) {},
+                          [&](int id) { return id == 1 && !settled ? MeshWork{MeshWork::Deferred, 0} : MeshWork{MeshWork::Done, 1}; });
+    CHECK(stats.deferredRebuild == 1 && stats.uploads == 1 && stats.refused == 0 && rebuild.waitingCount() == 1);
+    CHECK(counters[Counter::arrivalRefused] == refusedBefore && counters[Counter::arrivalWaitsForRebuild] == 1);
+    settled = true;
+    stats = rebuild.drain({1, 1ull << 30}, [](int, std::uint32_t) {}, [](int) { return MeshWork{MeshWork::Done, 1}; });
+    CHECK(stats.uploads == 1 && rebuild.waitingCount() == 0);
+
+    // F6: a face-only mark reaches the rows callback with its own bit and no Look bit.
+    Journal<int> faces(counters);
+    faces.mark(7, kDirtyFace);
+    std::uint32_t seenBits = 0;
+    faces.drain({}, [&](int, std::uint32_t bits) { seenBits = bits; }, [](int) { return MeshWork{}; });
+    CHECK(seenBits == kDirtyFace);
 
     // H15: reverse subscribers by shared base asset.
     SubscriberIndex<int, int> subs;
@@ -1283,6 +1370,92 @@ void testJournalSubscribersBounds()
     CHECK(invalidateCasterBounds<Box>(Box{1}, std::nullopt, true, push) && pushed == std::vector<float>({1}));
     pushed.clear();
     CHECK(invalidateCasterBounds<Box>(std::nullopt, Box{5}, true, push) && pushed == std::vector<float>({5}));
+}
+
+// ---- the scene's decisions (llmeshscenelogic.h), the code the viewer runs ----------------------------------
+
+scene::FaceContent contentOf(const Mesh& m, std::uint32_t detail)
+{
+    return {m.pos, m.shade, m.idx, detail};
+}
+
+void testSceneLogic()
+{
+    constexpr Index kPageBytes = 64 * 1024;
+    MemoryLedger ledger;
+    Counters counters;
+    PageModel model;
+    Store<PageModelRef> store(ledger, counters, 3, 2, kPageBytes, PageModelRef{&model});
+    const auto upload = [](const Slice&, const PageBuffers&) { return true; };
+
+    // A1: a same-count tapered face gets another key, equal content gets one key, and two faces of one volume differ.
+    const Mesh base = makeMesh(40, 20, 1.f);
+    Mesh tapered = base;
+    tapered.pos[4 * 17 + 1] += 0.5f; // one vertex the old 16-sample guard never read
+    const auto k0 = scene::contentKey(contentOf(base, 7), 0);
+    CHECK(k0 == scene::contentKey(contentOf(makeMesh(40, 20, 1.f), 7), 0));
+    CHECK(!(k0 == scene::contentKey(contentOf(tapered, 7), 0)));
+    Mesh uvEdit = base;
+    uvEdit.shade[12 * 5 + 8] = 0.25f; // a uv, a tangent or a normal is content too
+    CHECK(!(k0 == scene::contentKey(contentOf(uvEdit, 7), 0)));
+    Mesh idxEdit = base;
+    std::swap(idxEdit.idx[3], idxEdit.idx[4]);
+    CHECK(!(k0 == scene::contentKey(contentOf(idxEdit, 7), 0)));
+    CHECK(!(k0 == scene::contentKey(contentOf(base, 7), 1)));
+    // An LOD fallback and the real LOD with equal counts (the volume reports a different detail) never share a key.
+    CHECK(!(k0 == scene::contentKey(contentOf(base, 8), 0)));
+
+    // A2: acquire the new slice before releasing the old one; a refusal leaves the old slice and reference intact.
+    scene::FaceSlot slot;
+    const Schema schema{2, false, false};
+    const Source baseSrc = base.source();
+    const auto first = scene::acquireFace(store, slot, k0, schema, 40, 60, 5, [&] { return baseSrc; }, upload);
+    CHECK(first.result == scene::Bind::Rebound && first.bytes > 0 && slot.slice);
+    const Handle held = slot.slice;
+    CHECK(scene::acquireFace(store, slot, k0, schema, 40, 60, 5, [&] { return baseSrc; }, upload).result == scene::Bind::Unchanged);
+    const Mesh other = makeMesh(40, 20, 2.f);
+    const auto kOther = scene::contentKey(contentOf(other, 7), 0);
+    bool sawBoth = false;
+    const Source otherSrc = other.source();
+    const auto second = scene::acquireFace(store, slot, kOther, schema, 40, 60, 6, [&] { return otherSrc; },
+                                           [&](const Slice&, const PageBuffers&) { sawBoth = store.find(held).has_value(); return true; });
+    CHECK(second.result == scene::Bind::Rebound && sawBoth && slot.slice != held);
+    CHECK(store.references(held) == 0 && store.stats().retiring == 1); // released after the acquire, retiring at its fence
+    store.collect(6);
+
+    // A shape another face already holds costs no upload and no bytes.
+    scene::FaceSlot twin;
+    const auto shared = scene::acquireFace(store, twin, kOther, schema, 40, 60, 6, [&]() -> Source { CHECK(false); return {}; }, upload);
+    CHECK(shared.result == scene::Bind::Rebound && shared.bytes == 0 && twin.slice == slot.slice);
+    CHECK(store.references(slot.slice) == 2);
+
+    // A refused acquire (no room) leaves the old slice, its key and its reference alone, and builds nothing (F4).
+    const Handle before = slot.slice;
+    const auto keyBefore = slot.key;
+    const Mesh huge = makeMesh(2000, 600, 3.f); // more vertices than a 64 KiB page holds
+    const Source hugeSrc = huge.source();
+    bool built = false;
+    const auto none = scene::acquireFace(store, slot, scene::contentKey(contentOf(huge, 7), 0), schema, 2000, 1800, 7,
+                                         [&] { built = true; return hugeSrc; }, upload);
+    CHECK(none.result == scene::Bind::Refused && !built);
+    CHECK(slot.slice == before && slot.key == keyBefore && store.references(before) == 2);
+    // The same for content the store would refuse as invalid.
+    Mesh nan = makeMesh(10, 5, 4.f);
+    nan.pos[2] = NAN;
+    const Source nanSrc = nan.source();
+    scene::FaceSlot fresh;
+    CHECK(scene::acquireFace(store, fresh, scene::contentKey(contentOf(nan, 7), 0), schema, 10, 15, 7, [&] { return nanSrc; }, upload).result == scene::Bind::Invalid);
+    CHECK(!fresh.slice);
+
+    // F4: canFit answers without building anything, and the free generation moves when ranges come back.
+    const auto gen = store.freeGeneration();
+    CHECK(store.canFit(schema, 40, 60) && !store.canFit(schema, 2000, 1800));
+    CHECK(store.release(twin.slice, 8));
+    CHECK(store.release(slot.slice, 8));
+    store.collect(8);
+    CHECK(store.freeGeneration() > gen);
+    store.close();
+    checkNoLeak(ledger);
 }
 
 // ---- gate 7 (H21): the layer rank and the alpha cutoff live in Look ----------------------------------------
@@ -1335,6 +1508,8 @@ int main()
     testBoundedWaitAndCarryOver();
     testReserveRules();
     testJournalSubscribersBounds();
+    testSceneLogic();
+    testCarriedRowsStayOrdered();
     testLookFields();
     testLedgerPhases();
     std::puts("mesh store 5A gates passed");

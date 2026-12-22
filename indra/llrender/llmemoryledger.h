@@ -21,6 +21,7 @@ enum class MemoryDomain : std::uint8_t
     StagingRings,
     CurrentReserve,
     GeometryArena,
+    SceneCopies, // the CPU copies of the row owners (change detection), not device memory
     Count
 };
 

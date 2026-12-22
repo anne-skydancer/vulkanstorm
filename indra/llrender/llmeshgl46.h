@@ -236,6 +236,7 @@ public:
     static constexpr std::uint64_t kBudgetLooks = 128ull << 20;
     static constexpr std::uint64_t kBudgetStaging = 16ull << 20;
     static constexpr std::uint64_t kBudgetReserve = 8ull << 20;
+    static constexpr std::uint64_t kBudgetSceneCopies = 64ull << 20; // the owners' CPU copies of the rows
     static constexpr std::size_t kPrimarySlotBytes = 2u << 20;  // about 10,000 placement rows a frame
     static constexpr std::size_t kReserveSlotBytes = 512u << 10; // the bounded current-data reserve
 
@@ -259,8 +260,8 @@ private:
 
 public:
     explicit GlMeshRuntime(std::uint64_t epoch)
-        : mLedger(kBudgetMeshStore + kBudgetPlacements + kBudgetLooks + kBudgetStaging + kBudgetReserve),
-          mStore(mLedger, mCounters, epoch, /*maxPages=*/40, render::mesh::kDefaultPageBytes),
+        : mLedger(kBudgetMeshStore + kBudgetPlacements + kBudgetLooks + kBudgetStaging + kBudgetReserve + kBudgetSceneCopies),
+          mStore(mLedger, mCounters, epoch, /*maxPages=*/render::mesh::Index(kBudgetMeshStore / render::mesh::kDefaultPageBytes), render::mesh::kDefaultPageBytes),
           mPlacements(mLedger, mCounters, render::mesh_records::kPlacementsPerSlab, /*maxSlabs=*/8),
           mLooks(mLedger, mCounters, render::mesh_records::kLooksPerSlab, /*maxSlabs=*/8),
           mPrimary(mLedger, mCounters, render::MemoryDomain::StagingRings),
@@ -271,6 +272,7 @@ public:
         mLedger.setDomainBudget(render::MemoryDomain::LookSlabs, kBudgetLooks);
         mLedger.setDomainBudget(render::MemoryDomain::StagingRings, kBudgetStaging);
         mLedger.setDomainBudget(render::MemoryDomain::CurrentReserve, kBudgetReserve);
+        mLedger.setDomainBudget(render::MemoryDomain::SceneCopies, kBudgetSceneCopies);
     }
 
     ~GlMeshRuntime() { close(); }
@@ -340,20 +342,6 @@ public:
     Store& store() noexcept { return mStore; }
     Placements& placements() noexcept { return mPlacements; }
     Looks& looks() noexcept { return mLooks; }
-
-    // Takes one reference on the slice of `key`, uploading it first when it is new (device-local, direct write).
-    render::mesh::Acquired acquireSlice(const render::mesh::Key& key, const render::mesh::Source& src) noexcept
-    {
-        if (!mOpened)
-        {
-            return {};
-        }
-        return mStore.acquire(key, src, [&src](const render::mesh::Slice& slice, const render::mesh::PageBuffers& gpu)
-        {
-            writeSlice(slice, gpu, src);
-            return true;
-        });
-    }
 
     // The serial a release made now retires after: the fence of the display in progress.
     std::uint64_t lastUseSerial() noexcept { return mFences ? mFences->pending() : 0; }

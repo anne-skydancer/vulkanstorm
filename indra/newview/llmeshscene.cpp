@@ -4,19 +4,25 @@
 #include "llmeshscene.h"
 #include "llgeometryplatform.h"
 
+namespace llmeshscene
+{
+std::atomic<bool> sActive{false};
+}
+
 #if !LL_HAS_GL46_DEVICE
 namespace llmeshscene
 {
 void reset() noexcept {}
-void noteRebuild(LLDrawable*, std::uint32_t) noexcept {}
-void noteMoved(LLDrawable*) noexcept {}
-void noteTextured(LLDrawable*) noexcept {}
-void noteAgentShift(const LLVector3&) noexcept {}
-void unregisterVolume(LLVOVolume*) noexcept {}
-void notifyFaceDirty(LLFace*) noexcept {}
-void notifyFaceMediaChanged(LLFace*) noexcept {}
-void notifyGltfBaseResolved(const LLUUID&) noexcept {}
-void notifyGltfMaterialInstanceChanged(const LLGLTFMaterial*) noexcept {}
+void noteRebuildActive(LLDrawable*, std::uint32_t) noexcept {}
+void noteMovedActive(LLDrawable*) noexcept {}
+void noteTexturedActive(LLDrawable*) noexcept {}
+void noteGeometryBuiltActive(LLDrawable*) noexcept {}
+void noteAgentShiftActive() noexcept {}
+void unregisterVolumeActive(LLVOVolume*) noexcept {}
+void notifyFaceDirtyActive(LLFace*) noexcept {}
+void notifyFaceAnimatedActive(LLFace*) noexcept {}
+void notifyGltfBaseResolvedActive(const LLUUID&) noexcept {}
+void notifyGltfMaterialInstanceChangedActive(const LLGLTFMaterial*) noexcept {}
 void prepareDisplay() noexcept {}
 bool faceReady(const LLFace*) noexcept { return false; }
 Stats stats() noexcept { return {}; }
@@ -32,12 +38,15 @@ Stats stats() noexcept { return {}; }
 #include "llmeshgl46.h"
 #include "llmeshjournal.h"
 #include "llmeshrecords.h"
+#include "llmeshscenelogic.h"
 #include "llprojectorshadowpool.h"
 #include "llshadowdirtyfeed.h"
+#include "llshadowownership.h"
 #include "llstochasticlayerrank.h"
 #include "llstochasticstate.h"
 #include "lltextureentry.h"
 #include "llthread.h"
+#include "lltimer.h"
 #include "llviewercontrol.h"
 #include "llviewerobjectlist.h"
 #include "llvolume.h"
@@ -48,7 +57,10 @@ Stats stats() noexcept { return {}; }
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <optional>
+#include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -64,51 +76,6 @@ using Runtime = llgeometry::gl46::GlMeshRuntime;
 using Volume = const LLVOVolume*;
 
 constexpr std::uint32_t kAllBits = kDirtyPlacement | kDirtyLook | kDirtyMesh;
-
-// Padding-free streaming digest of a shape (two 64-bit lanes).
-struct Hasher128
-{
-    std::uint64_t h1, h2;
-    explicit constexpr Hasher128(std::uint64_t seed) noexcept
-        : h1(0xcbf29ce484222325ull ^ seed), h2(0x84222325cbf29ce4ull ^ (seed * 0x9e3779b97f4a7c15ull))
-    {
-    }
-    void addBytes(const void* data, std::size_t len) noexcept
-    {
-        const auto* bytes = static_cast<const std::uint8_t*>(data);
-        for (std::size_t i = 0; i < len; ++i)
-        {
-            h1 = (h1 ^ bytes[i]) * 0x100000001b3ull;
-            h2 = (h2 ^ (std::uint64_t(bytes[i]) + 0x9e3779b97f4a7c15ull + (h1 << 6) + (h1 >> 2))) * 0x100000001b3ull;
-        }
-    }
-    void addFloat(float v) noexcept
-    {
-        const float clean = (v == 0.f) ? 0.f : v; // -0 and +0 are one value
-        std::uint32_t bits = 0;
-        std::memcpy(&bits, &clean, sizeof(bits));
-        addBytes(&bits, sizeof(bits));
-    }
-    template<class T>
-    void addScalar(const T& v) noexcept
-    {
-        addBytes(&v, sizeof(v));
-    }
-    AssetId finish() const noexcept
-    {
-        const auto mix = [](std::uint64_t z) noexcept
-        {
-            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-            z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-            return z ^ (z >> 31);
-        };
-        const std::uint64_t f1 = mix(h1), f2 = mix(h2);
-        AssetId out{};
-        std::memcpy(out.data(), &f1, 8);
-        std::memcpy(out.data() + 8, &f2, 8);
-        return out;
-    }
-};
 
 struct PbrChannelUv
 {
@@ -159,16 +126,21 @@ bool faceEntersBlendedStochastic(const LLFace* facep, const LLTextureEntry* tep)
 
 constexpr std::uint64_t rowKey(RowRef r) noexcept { return (std::uint64_t(r.slab) << 32) | r.row; }
 
-// Each counter is announced once, at its first increment.
+// Each counter is announced once, at its first increment. Deferrals that are the normal way a login settles
+// (the upload budget, a drawable still rebuilding) are not warnings; they show in the periodic summary.
 void announceCounter(void*, Counter counter, std::uint64_t) noexcept
 {
+    if (counter == Counter::arrivalDeferred || counter == Counter::arrivalWaitsForRebuild)
+    {
+        return;
+    }
     switch (counter)
     {
-#define X(name)                                                                                   \
-    case Counter::name:                                                                           \
-    {                                                                                             \
-        LL_WARNS_ONCE("MeshStore") << "mesh store counter " #name " was raised" << LL_ENDL;      \
-        break;                                                                                    \
+#define X(name)                                                                              \
+    case Counter::name:                                                                      \
+    {                                                                                        \
+        LL_WARNS_ONCE("MeshStore") << "mesh store counter " #name " was raised" << LL_ENDL; \
+        break;                                                                               \
     }
         RENDER_MESH_COUNTERS(X)
 #undef X
@@ -177,11 +149,266 @@ void announceCounter(void*, Counter counter, std::uint64_t) noexcept
     }
 }
 
+// The pure readers of the viewer state: the scene writes through them and the sweep checks the device with them.
+
+// The placement of a volume, or false when it has no drawable. An animated child briefly asks the object for its
+// world transform and restores it, as the legacy path does.
+bool computePlacement(const LLVOVolume* v, std::uint32_t serial, PlacementInput& in) noexcept
+{
+    LLVOVolume* vobj = const_cast<LLVOVolume*>(v);
+    LLDrawable* drawable = vobj->mDrawable.get();
+    if (!drawable)
+    {
+        return false;
+    }
+    const bool animatedChild = drawable->isState(LLDrawable::ANIMATED_CHILD);
+    if (animatedChild)
+    {
+        vobj->updateRelativeXform(true);
+    }
+    LLMatrix4 model = vobj->getRelativeXform();
+    LLMatrix3 normalMat = vobj->getRelativeXformInvTrans();
+    if (animatedChild)
+    {
+        vobj->updateRelativeXform(false);
+    }
+    bool agentSpace = false;
+    if (animatedChild || drawable->isActive())
+    {
+        agentSpace = true;
+        model *= animatedChild ? drawable->getWorldMatrix() : drawable->getRenderMatrix();
+        LLMatrix4 invT = model;
+        invT.invert();
+        invT.transpose();
+        normalMat = upper3x3(invT);
+    }
+    for (int c = 0; c < 4; ++c)
+    {
+        for (int r = 0; r < 4; ++r) in.model[4 * c + r] = model.mMatrix[c][r];
+    }
+    for (int c = 0; c < 3; ++c)
+    {
+        for (int r = 0; r < 3; ++r) in.normal[3 * c + r] = normalMat.mMatrix[c][r];
+    }
+    const LLVector3 planarScale = vobj->isVolumeGlobal() ? LLVector3(1.f, 1.f, 1.f) : vobj->getScale();
+    in.scale = {planarScale.mV[0], planarScale.mV[1], planarScale.mV[2]};
+    in.objectSerial = serial;
+    in.flags = kPlacementValid | (agentSpace ? kPlacementAgentSpace : 0u) | (drawable->isActive() ? kPlacementActive : 0u);
+    return true;
+}
+
+// H21: the sibling layer ranks of the object, from the volume in ascending TE order, before any culling.
+std::vector<std::uint8_t> computeRanks(const LLVOVolume* v, std::size_t n) noexcept
+{
+    std::vector<std::uint8_t> ranks(n, 0);
+    const LLDrawable* drawable = v->mDrawable.get();
+    const LLVolume* vol = v->getVolume();
+    std::vector<std::size_t> eligibleFaces;
+    std::vector<LLStochasticLayerRank::Box> boxes;
+    for (std::size_t f = 0; f < n; ++f)
+    {
+        const LLFace* facep = drawable->getFace(static_cast<S32>(f));
+        const LLTextureEntry* tep = v->getTE(static_cast<S32>(f));
+        const LLVolumeFace& vf = vol->getVolumeFace(static_cast<S32>(f));
+        if (facep && tep && vf.mExtents && faceEntersBlendedStochastic(facep, tep))
+        {
+            const float* lo = vf.mExtents[0].getF32ptr();
+            const float* hi = vf.mExtents[1].getF32ptr();
+            eligibleFaces.push_back(f);
+            boxes.push_back({{lo[0], lo[1], lo[2]}, {hi[0], hi[1], hi[2]}});
+        }
+    }
+    if (!eligibleFaces.empty())
+    {
+        LLStochasticLayerRank::assign(
+            eligibleFaces.size(), [&](std::size_t i) { return boxes[i]; },
+            [&](std::size_t i, std::uint8_t r) { ranks[eligibleFaces[i]] = r; });
+    }
+    return ranks;
+}
+
+LookRecord computeLook(const LLVOVolume* vobj, std::uint32_t serial, S32 faceIdx, const LLFace* facep,
+                       const LLTextureEntry* tep, std::uint8_t rank) noexcept
+{
+    const auto* gltfMat = static_cast<const LLFetchedGLTFMaterial*>(tep->getGLTFRenderMaterial());
+    const LLMaterial* legacyMat = gltfMat ? nullptr : tep->getMaterialParams().get();
+    if (legacyMat && legacyMat->isEmpty())
+    {
+        legacyMat = nullptr;
+    }
+
+    LookRecord look{};
+    std::uint32_t flags = 0;
+    if (tep->getTexGen() == LLTextureEntry::TEX_GEN_PLANAR) flags |= kLookPlanar;
+    if (tep->getFullbright()) flags |= kLookFullbright;
+    if (facep->hasMedia()) flags |= kLookHasMedia;
+
+    if (facep->isState(LLFace::TEXTURE_ANIM) && facep->mTextureMatrix && !gltfMat)
+    {
+        flags |= kLookTexAnim;
+        const LLMatrix4& tm = *facep->mTextureMatrix;
+        for (int c = 0; c < 4; ++c)
+        {
+            look.animation[c] = {tm.mMatrix[c][0], tm.mMatrix[c][1], tm.mMatrix[c][2], tm.mMatrix[c][3]};
+        }
+    }
+    else
+    {
+        look.animation[0] = {1.f, 0.f, 0.f, 0.f};
+        look.animation[1] = {0.f, 1.f, 0.f, 0.f};
+        look.animation[2] = {0.f, 0.f, 1.f, 0.f};
+        look.animation[3] = {0.f, 0.f, 0.f, 1.f};
+    }
+
+    if (gltfMat)
+    {
+        flags |= kLookIsPbr;
+        if (gltfMat->mDoubleSided) flags |= kLookDoubleSided;
+        if (gltfMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK) flags |= kLookAlphaMask;
+        if (gltfMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND) flags |= kLookAlphaBlend;
+        std::array<PbrChannelUv, 4> uv{};
+        for (std::size_t ch = 0; ch < 4; ++ch)
+        {
+            const auto& tx = gltfMat->mTextureTransform[ch];
+            uv[ch] = {tx.mScale.mV[0], tx.mScale.mV[1], tx.mRotation, tx.mOffset.mV[0], tx.mOffset.mV[1]};
+        }
+        packPbrTransforms(look, uv);
+    }
+    else
+    {
+        float s0 = 1.f, t0 = 1.f, o0 = 0.f, p0 = 0.f, r0 = 0.f;
+        tep->getScale(&s0, &t0);
+        tep->getOffset(&o0, &p0);
+        tep->getRotation(&r0);
+        std::uint32_t chMask = 1u;
+        look.transform[0] = {s0, t0, o0, p0};
+        const float c0 = std::cos(r0), sn0 = std::sin(r0);
+        float c1 = c0, sn1 = sn0, c2 = c0, sn2 = sn0;
+        if (legacyMat)
+        {
+            flags |= kLookMultiUV;
+            if (legacyMat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_MASK) flags |= kLookAlphaMask;
+            if (legacyMat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND) flags |= kLookAlphaBlend;
+            float nsx = 1.f, nsy = 1.f, nox = 0.f, noy = 0.f;
+            legacyMat->getNormalRepeat(nsx, nsy);
+            legacyMat->getNormalOffset(nox, noy);
+            c1 = std::cos(legacyMat->getNormalRotation());
+            sn1 = std::sin(legacyMat->getNormalRotation());
+            look.transform[1] = {nsx, nsy, nox, noy};
+            chMask |= 2u;
+            float ssx = 1.f, ssy = 1.f, sox = 0.f, soy = 0.f;
+            legacyMat->getSpecularRepeat(ssx, ssy);
+            legacyMat->getSpecularOffset(sox, soy);
+            c2 = std::cos(legacyMat->getSpecularRotation());
+            sn2 = std::sin(legacyMat->getSpecularRotation());
+            look.transform[2] = {ssx, ssy, sox, soy};
+            chMask |= 4u;
+        }
+        else
+        {
+            look.transform[1] = look.transform[0];
+            look.transform[2] = look.transform[0];
+        }
+        // The private bump UV stream is stage 5C: hasPrivateBump stays 0 and kLookPrivateBumpUV unset.
+        look.cosineMask = {c0, c1, c2, static_cast<float>(chMask)};
+        look.sineBump = {sn0, sn1, sn2, 0.0f};
+    }
+
+    LLColor4U tint;
+    if (gltfMat)
+    {
+        tint = LLColor4U(LLColor4(gltfMat->mBaseColor));
+    }
+    else
+    {
+        tint = LLColor4U(tep->getColor());
+        const bool inAlphaPool = (facep->getPoolType() == LLDrawPool::POOL_ALPHA);
+        if (!inAlphaPool && (!legacyMat || legacyMat->getSpecularID().isNull()))
+        {
+            static constexpr float kShinyLut[4] = {0.f, 0.25f, 0.5f, 0.75f};
+            tint.mV[3] = static_cast<U8>(kShinyLut[tep->getShiny() & 3] * 255.f);
+        }
+    }
+    const U8 glowByte = static_cast<U8>(llclamp(static_cast<S32>(tep->getGlow() * 255.f), 0, 255));
+    const LLColor4U glow(0, 0, 0, glowByte);
+    std::uint32_t tintPacked = 0, glowPacked = 0;
+    std::memcpy(&tintPacked, tint.mV, 4);
+    std::memcpy(&glowPacked, glow.mV, 4);
+
+    // The alpha cutoff lives in Look.extra.y, never in a view block.
+    const float alphaCutoff = gltfMat
+        ? ((gltfMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK) ? gltfMat->mAlphaCutoff : -1.f)
+        : (legacyMat ? (legacyMat->getAlphaMaskCutoff() * (1.f / 255.f)) : 0.5f);
+    const std::uint32_t seed = LLStochasticEngine::faceSeed(vobj->getID().mData, std::uint32_t(faceIdx), 0);
+    look.packed = {tintPacked, glowPacked, flags,
+                   packLookRankMeta(rank, static_cast<std::uint8_t>(faceIdx), tep->getShiny(), tep->getBumpmap())};
+    look.extra = {0u, std::bit_cast<std::uint32_t>(alphaCutoff), seed,
+                  (serial & 0x00FFFFFFu) | (std::uint32_t(faceIdx & 0xFF) << 24)};
+    return look;
+}
+
+// Positions (xyz, 1) and shading (normal4, tangent4, uv4) of a static face, built into the caller's buffers.
+// A face without tangents gets them from a private copy: the shared volume is never modified.
+bool buildSource(const LLVolumeFace& vf, std::vector<float>& positions, std::vector<float>& shading)
+{
+    const LLVector4a* tangents = vf.mTangents;
+    LLVolumeFace generated;
+    if (!tangents)
+    {
+        generated = vf;
+        generated.createTangents();
+        tangents = generated.mTangents;
+        if (!tangents)
+        {
+            return false;
+        }
+    }
+    const std::size_t n = static_cast<std::size_t>(vf.mNumVertices);
+    positions.resize(n * 4u);
+    shading.resize(n * 12u);
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const float* pp = vf.mPositions[i].getF32ptr();
+        const float* nn = vf.mNormals[i].getF32ptr();
+        const float* tt = tangents[i].getF32ptr();
+        float* p = &positions[4 * i];
+        float* s = &shading[12 * i];
+        p[0] = pp[0]; p[1] = pp[1]; p[2] = pp[2]; p[3] = 1.0f;
+        s[0] = nn[0]; s[1] = nn[1]; s[2] = nn[2]; s[3] = 0.0f;
+        s[4] = tt[0]; s[5] = tt[1]; s[6] = tt[2]; s[7] = tt[3];
+        s[8] = vf.mTexCoords ? vf.mTexCoords[i].mV[0] : 0.0f;
+        s[9] = vf.mTexCoords ? vf.mTexCoords[i].mV[1] : 0.0f;
+        s[10] = 0.0f;
+        s[11] = 0.0f;
+    }
+    return true;
+}
+
+bool pending(const LLDrawable* d) noexcept
+{
+    // The drawable's rebuild has not run (or is still queued): what the journal would read is not final.
+    return d->isState(LLDrawable::IN_REBUILD_Q) || d->isNew();
+}
+
+// What of the face's content a cached key was made from. A face whose volume, data pointers, counts and detail are
+// unchanged, and that no rebuild touched since, keeps its key without hashing again.
+struct Fingerprint
+{
+    const void* volume{};
+    const void* positions{};
+    const void* indices{};
+    S32 vertices{};
+    S32 indexCount{};
+    std::uint32_t detailBits{};
+    bool operator==(const Fingerprint&) const = default;
+};
+
 struct FaceState
 {
-    Handle slice{};
-    Key key{};
-    Schema schema{};
+    render::scene::FaceSlot slot;      // the slice this face holds (A2)
+    Key key{};                 // the content key last computed, bound or not
+    Fingerprint print{};
+    bool keyValid{};
     RowRef look{};
     LookRecord lookRec{};
     BindingTable::Id binding{};
@@ -195,7 +422,11 @@ struct VolumeEntry
     PlacementTracker tracker;
     std::uint32_t serial{};
     std::uint32_t epoch{1};
+    std::uint32_t settleBits{};          // what to redo once the drawable has finished its rebuild
+    bool meshStale{true};                // the faces may have new content: hash them again
+    bool fixedCaster{};
     std::optional<llprojectorpool::Aabb> bounds;
+    std::vector<std::uint32_t> faceDirty; // faces whose animation matrix moved
     std::vector<FaceState> faces;
 };
 
@@ -205,13 +436,17 @@ struct LookOwner
     std::uint32_t face{};
 };
 
+bool sameBounds(const std::optional<llprojectorpool::Aabb>& a, const std::optional<llprojectorpool::Aabb>& b) noexcept
+{
+    if (a.has_value() != b.has_value())
+    {
+        return false;
+    }
+    return !a || std::memcmp(&*a, &*b, sizeof(*a)) == 0;
+}
+
 class Scene final
 {
-public:
-    bool active{false};
-    std::uint32_t display{0};
-
-private:
     Counters mCounters;
     Journal<Volume> mJournal{mCounters};
     SubscriberIndex<LLUUID, Volume> mGltfIds;
@@ -221,10 +456,27 @@ private:
     std::unordered_map<std::uint64_t, VolumeEntry*> mPlacementOwner;
     std::unordered_map<std::uint64_t, LookOwner> mLookOwner;
     std::uint32_t mNextSerial{1};
+    std::uint32_t mDisplay{0};
     std::uint64_t mRowsPublished{};
     std::uint64_t mRowsCarried{};
     std::vector<float> mPositions, mShading;
     std::vector<Volume> mDoomed;
+    std::mutex mOffThreadLock;
+    std::vector<Volume> mOffThreadDead; // volumes destroyed away from the main thread, applied at the next publication
+    bool mOpenFailed{};
+    double mLastReport{};
+    std::uint64_t mReportedTotal{};
+    LLUUID mOffender;                   // the first volume that raised a refusal counter
+    const char* mOffenderWhy{};
+
+    void blame(Volume v, const char* why) noexcept
+    {
+        if (!mOffenderWhy && v)
+        {
+            mOffender = v->getID();
+            mOffenderWhy = why;
+        }
+    }
 
     // ---- eligibility ----
 
@@ -235,90 +487,30 @@ private:
                !v->isRiggedMesh() && !v->isFlexible();
     }
 
-    // ---- key and source ----
+    // ---- the CPU copies of the rows are charged to the ledger ----
 
-    static Key buildKey(const LLVOVolume* v, S32 faceIdx, const LLVolumeFace& vf) noexcept
+    static bool charge(Runtime& rt, std::uint64_t bytes) noexcept
     {
-        const LLVolume* vol = v->getVolume();
-        Key key{};
-        key.lod = static_cast<Index>(std::max<S32>(0, v->getLOD()));
-        key.face = static_cast<Index>(faceIdx);
-        Hasher128 h(v->isMesh() ? 0x4d455348ull : (v->isSculpted() ? 0x5c0197ull : 0x921d54a9eull));
-        const LLVolumeParams& vp = vol->getParams();
-        if (v->isMesh() || v->isSculpted())
+        auto r = rt.ledger().tryReserve(MemoryDomain::SceneCopies, bytes);
+        if (!r)
         {
-            h.addBytes(vp.getSculptID().mData, 16);
-            h.addScalar(vp.getSculptType());
-            h.addScalar(std::int32_t(vol->getSculptLevel()));
+            rt.counters().bump(Counter::rowRefusedBudget);
+            return false;
         }
-        else
-        {
-            h.addFloat(vol->getDetail());
-            h.addScalar(vp.getPathParams().getCurveType());
-            h.addScalar(vp.getProfileParams().getCurveType());
-            h.addFloat(vp.getProfileParams().getBegin());
-            h.addFloat(vp.getProfileParams().getEnd());
-            h.addFloat(vp.getProfileParams().getHollow());
-            h.addFloat(vp.getPathParams().getBegin());
-            h.addFloat(vp.getPathParams().getEnd());
-            h.addFloat(vp.getPathParams().getScaleX());
-            h.addFloat(vp.getPathParams().getScaleY());
-            h.addFloat(vp.getPathParams().getShearX());
-            h.addFloat(vp.getPathParams().getShearY());
-            h.addFloat(vp.getPathParams().getTwistBegin());
-            h.addFloat(vp.getPathParams().getTwist());
-            h.addFloat(vp.getPathParams().getRadiusOffset());
-            h.addFloat(vp.getPathParams().getTaperX());
-            h.addFloat(vp.getPathParams().getTaperY());
-            h.addFloat(vp.getPathParams().getRevolutions());
-            h.addFloat(vp.getPathParams().getSkew());
-        }
-        h.addScalar(std::int32_t(vf.mNumVertices));
-        h.addScalar(std::int32_t(vf.mNumIndices));
-        // A guard on the decoded content itself: sixteen vertices and eight indices spread over the face.
-        for (int s = 0; s < 16; ++s)
-        {
-            const S32 i = static_cast<S32>((std::int64_t(vf.mNumVertices - 1) * s) / 15);
-            const float* p = vf.mPositions[i].getF32ptr();
-            h.addFloat(p[0]);
-            h.addFloat(p[1]);
-            h.addFloat(p[2]);
-        }
-        for (int s = 0; s < 8; ++s)
-        {
-            h.addScalar(vf.mIndices[(std::int64_t(vf.mNumIndices - 1) * s) / 7]);
-        }
-        key.asset = h.finish();
-        return key;
+        r.commit();
+        return true;
     }
 
-    // Static faces only in 5A: positions (xyz, 1), shading (normal4, tangent4, uv4).
-    void buildSource(const LLVolumeFace& vf)
+    static void uncharge(Runtime& rt, std::uint64_t bytes) noexcept
     {
-        const std::size_t n = static_cast<std::size_t>(vf.mNumVertices);
-        mPositions.resize(n * 4u);
-        mShading.resize(n * 12u);
-        for (std::size_t i = 0; i < n; ++i)
-        {
-            const float* pp = vf.mPositions[i].getF32ptr();
-            const float* nn = vf.mNormals[i].getF32ptr();
-            const float* tt = vf.mTangents[i].getF32ptr();
-            float* p = &mPositions[4 * i];
-            float* s = &mShading[12 * i];
-            p[0] = pp[0]; p[1] = pp[1]; p[2] = pp[2]; p[3] = 1.0f;
-            s[0] = nn[0]; s[1] = nn[1]; s[2] = nn[2]; s[3] = 0.0f;
-            s[4] = tt[0]; s[5] = tt[1]; s[6] = tt[2]; s[7] = tt[3];
-            s[8] = vf.mTexCoords ? vf.mTexCoords[i].mV[0] : 0.0f;
-            s[9] = vf.mTexCoords ? vf.mTexCoords[i].mV[1] : 0.0f;
-            s[10] = 0.0f;
-            s[11] = 0.0f;
-        }
+        rt.ledger().retire(MemoryDomain::SceneCopies, bytes, 0);
     }
 
     // ---- bindings and rows ----
 
-    void bindingOf(FaceState& fs, const Binding& b)
+    void publishBinding(const VolumeEntry& e, FaceState& fs)
     {
+        const Binding b{fs.slot.slice, e.placement, fs.look};
         if (!fs.binding)
         {
             fs.binding = mBindings.add(b);
@@ -329,60 +521,77 @@ private:
         }
     }
 
-    void publishBinding(const VolumeEntry& e, FaceState& fs)
-    {
-        bindingOf(fs, Binding{fs.slice, e.placement, fs.look});
-    }
-
-    void releaseFace(Runtime& rt, VolumeEntry& e, FaceState& fs)
+    void releaseFace(Runtime& rt, FaceState& fs)
     {
         const Serial last = rt.lastUseSerial();
-        if (fs.slice)
+        if (fs.slot.slice)
         {
-            rt.store().release(fs.slice, last);
+            rt.store().release(fs.slot.slice, last);
         }
         if (fs.look)
         {
             mLookOwner.erase(rowKey(fs.look));
             rt.looks().release(fs.look, last);
+            uncharge(rt, sizeof(LookRecord));
         }
         if (fs.binding)
         {
             mBindings.remove(fs.binding);
         }
         fs = FaceState{};
-        (void)e;
     }
 
     void syncFaceCount(Runtime& rt, VolumeEntry& e, std::size_t count)
     {
         while (e.faces.size() > count)
         {
-            releaseFace(rt, e, e.faces.back());
+            releaseFace(rt, e.faces.back());
             e.faces.pop_back();
         }
         e.faces.resize(count);
     }
 
-    void retire(Runtime* rt, VolumeEntry& e)
+    // The old box is dirtied only when the caster really left it (H18); a first registration pushes nothing.
+    void refreshBounds(VolumeEntry& e, bool push)
+    {
+        LLVOVolume* vobj = const_cast<LLVOVolume*>(e.volume);
+        LLDrawable* drawable = vobj->mDrawable.get();
+        e.fixedCaster = drawable && llproxy::fixedWorldObject(vobj);
+        std::optional<llprojectorpool::Aabb> after;
+        llprojectorpool::Aabb box{};
+        if (e.fixedCaster && LLShadowDirtyFeed::extentsOf(drawable, box))
+        {
+            after = box;
+        }
+        if (push && !sameBounds(e.bounds, after))
+        {
+            invalidateCasterBounds(e.bounds, after, true,
+                [](const llprojectorpool::Aabb& b) { LLShadowDirtyFeed::pushBox(b, llprojectorpool::Cause::Edit); });
+        }
+        e.bounds = after;
+    }
+
+    // `noPush` is set when the whole scene is dropped (cleanup, toggle off): nothing is edited then.
+    void retire(Runtime* rt, VolumeEntry& e, bool pushBounds)
     {
         mGltfIds.remove(e.volume);
         mGltfPtrs.remove(e.volume);
-        if (e.bounds)
+        if (pushBounds && e.bounds)
         {
             LLShadowDirtyFeed::pushBox(*e.bounds, llprojectorpool::Cause::Edit); // H18: the box it leaves
-            e.bounds.reset();
         }
+        e.bounds.reset();
         if (rt)
         {
             for (FaceState& fs : e.faces)
             {
-                releaseFace(*rt, e, fs);
+                releaseFace(*rt, fs);
             }
             if (e.placement)
             {
                 mPlacementOwner.erase(rowKey(e.placement));
                 rt->placements().release(e.placement, rt->lastUseSerial());
+                uncharge(*rt, sizeof(PlacementRecord));
             }
         }
         else
@@ -390,24 +599,21 @@ private:
             for (FaceState& fs : e.faces)
             {
                 if (fs.look) mLookOwner.erase(rowKey(fs.look));
+                if (fs.binding) mBindings.remove(fs.binding);
             }
             if (e.placement) mPlacementOwner.erase(rowKey(e.placement));
         }
         mJournal.forget(e.volume);
     }
 
-    void drop(Runtime* rt, Volume v)
+    void drop(Runtime* rt, Volume v, bool pushBounds)
     {
         auto it = mVolumes.find(v);
         if (it == mVolumes.end())
         {
             return;
         }
-        retire(rt, it->second);
-        for (const FaceState& fs : it->second.faces)
-        {
-            if (fs.binding) mBindings.remove(fs.binding); // only reached when rt is null
-        }
+        retire(rt, it->second, pushBounds);
         mVolumes.erase(it);
     }
 
@@ -415,52 +621,25 @@ private:
 
     bool updatePlacement(Runtime& rt, VolumeEntry& e)
     {
-        LLVOVolume* vobj = const_cast<LLVOVolume*>(e.volume);
-        LLDrawable* drawable = vobj->mDrawable.get();
-        const bool animatedChild = drawable->isState(LLDrawable::ANIMATED_CHILD);
-        if (animatedChild)
-        {
-            vobj->updateRelativeXform(true);
-        }
-        LLMatrix4 model = vobj->getRelativeXform();
-        LLMatrix3 normalMat = vobj->getRelativeXformInvTrans();
-        if (animatedChild)
-        {
-            vobj->updateRelativeXform(false);
-        }
-        bool agentSpace = false;
-        if (animatedChild || drawable->isActive())
-        {
-            agentSpace = true;
-            model *= animatedChild ? drawable->getWorldMatrix() : drawable->getRenderMatrix();
-            LLMatrix4 invT = model;
-            invT.invert();
-            invT.transpose();
-            normalMat = upper3x3(invT);
-        }
-
         PlacementInput in;
-        for (int c = 0; c < 4; ++c)
+        if (!computePlacement(e.volume, e.serial, in))
         {
-            for (int r = 0; r < 4; ++r) in.model[4 * c + r] = model.mMatrix[c][r];
+            return false;
         }
-        for (int c = 0; c < 3; ++c)
+        const bool changed = e.tracker.update(in, mDisplay, e.epoch);
+        const bool first = !e.placement;
+        if (first)
         {
-            for (int r = 0; r < 3; ++r) in.normal[3 * c + r] = normalMat.mMatrix[c][r];
-        }
-        const LLVector3 planarScale = vobj->isVolumeGlobal() ? LLVector3(1.f, 1.f, 1.f) : vobj->getScale();
-        in.scale = {planarScale.mV[0], planarScale.mV[1], planarScale.mV[2]};
-        in.objectSerial = e.serial;
-        in.flags = kPlacementValid | (agentSpace ? kPlacementAgentSpace : 0u) | (drawable->isActive() ? kPlacementActive : 0u);
-
-        const bool changed = e.tracker.update(in, display, e.epoch);
-
-        if (!e.placement)
-        {
+            if (!charge(rt, sizeof(PlacementRecord)))
+            {
+                mJournal.mark(e.volume, kDirtyPlacement); // counted; retried next frame
+                return false;
+            }
             e.placement = rt.placements().acquire();
             if (!e.placement)
             {
-                mJournal.mark(e.volume, kDirtyPlacement); // the refusal is counted; retry next frame
+                uncharge(rt, sizeof(PlacementRecord));
+                mJournal.mark(e.volume, kDirtyPlacement);
                 return false;
             }
             mPlacementOwner[rowKey(e.placement)] = &e;
@@ -473,19 +652,9 @@ private:
         {
             rt.placements().markDirty(e.placement);
         }
-
-        // H18: a fixed caster that moved or changed dirties the box it left as well as the box it entered.
-        if (changed && !drawable->isActive() && !vobj->isAttachment() && !vobj->isAnimatedObject())
+        if (first || changed)
         {
-            std::optional<llprojectorpool::Aabb> after;
-            llprojectorpool::Aabb box{};
-            if (LLShadowDirtyFeed::extentsOf(drawable, box))
-            {
-                after = box;
-            }
-            invalidateCasterBounds(e.bounds, after, true,
-                [](const llprojectorpool::Aabb& b) { LLShadowDirtyFeed::pushBox(b, llprojectorpool::Cause::Mover); });
-            e.bounds = after;
+            refreshBounds(e, !first);
         }
         return true;
     }
@@ -520,192 +689,58 @@ private:
         mGltfPtrs.set(e.volume, ptrs);
     }
 
-    // H21: the sibling layer ranks of the object, from the volume in ascending TE order, before any culling.
-    void assignRanks(VolumeEntry& e, LLDrawable* drawable, const LLVolume* vol, std::size_t n)
-    {
-        std::vector<std::size_t> eligibleFaces;
-        std::vector<LLStochasticLayerRank::Box> boxes;
-        for (std::size_t f = 0; f < n; ++f)
-        {
-            const LLFace* facep = drawable->getFace(static_cast<S32>(f));
-            const LLTextureEntry* tep = e.volume->getTE(static_cast<S32>(f));
-            const LLVolumeFace& vf = vol->getVolumeFace(static_cast<S32>(f));
-            if (facep && tep && vf.mExtents && faceEntersBlendedStochastic(facep, tep))
-            {
-                const float* lo = vf.mExtents[0].getF32ptr();
-                const float* hi = vf.mExtents[1].getF32ptr();
-                eligibleFaces.push_back(f);
-                boxes.push_back({{lo[0], lo[1], lo[2]}, {hi[0], hi[1], hi[2]}});
-            }
-            e.faces[f].rank = 0;
-        }
-        if (!eligibleFaces.empty())
-        {
-            LLStochasticLayerRank::assign(
-                eligibleFaces.size(), [&](std::size_t i) { return boxes[i]; },
-                [&](std::size_t i, std::uint8_t r) { e.faces[eligibleFaces[i]].rank = r; });
-        }
-    }
-
-    LookRecord buildLook(const VolumeEntry& e, S32 faceIdx, const LLFace* facep, const LLTextureEntry* tep,
-                         std::uint8_t rank) const
+    void updateFaceLook(Runtime& rt, VolumeEntry& e, std::size_t f)
     {
         const LLVOVolume* vobj = e.volume;
-        const auto* gltfMat = static_cast<const LLFetchedGLTFMaterial*>(tep->getGLTFRenderMaterial());
-        const LLMaterial* legacyMat = gltfMat ? nullptr : tep->getMaterialParams().get();
-        if (legacyMat && legacyMat->isEmpty())
+        const LLFace* facep = vobj->mDrawable->getFace(static_cast<S32>(f));
+        const LLTextureEntry* tep = vobj->getTE(static_cast<S32>(f));
+        if (!facep || !tep || f >= e.faces.size())
         {
-            legacyMat = nullptr;
+            return; // the face does not exist yet; its creation raises a rebuild, which marks the volume again
         }
-
-        LookRecord look{};
-        std::uint32_t flags = 0;
-        if (tep->getTexGen() == LLTextureEntry::TEX_GEN_PLANAR) flags |= kLookPlanar;
-        if (tep->getFullbright()) flags |= kLookFullbright;
-        if (facep->hasMedia()) flags |= kLookHasMedia;
-
-        if (facep->isState(LLFace::TEXTURE_ANIM) && facep->mTextureMatrix && !gltfMat)
+        FaceState& fs = e.faces[f];
+        const LookRecord rec = computeLook(vobj, e.serial, static_cast<S32>(f), facep, tep, fs.rank);
+        if (!fs.look)
         {
-            flags |= kLookTexAnim;
-            const LLMatrix4& tm = *facep->mTextureMatrix;
-            for (int c = 0; c < 4; ++c)
+            if (!charge(rt, sizeof(LookRecord)))
             {
-                look.animation[c] = {tm.mMatrix[c][0], tm.mMatrix[c][1], tm.mMatrix[c][2], tm.mMatrix[c][3]};
+                mJournal.mark(e.volume, kDirtyLook);
+                return;
             }
-        }
-        else
-        {
-            look.animation[0] = {1.f, 0.f, 0.f, 0.f};
-            look.animation[1] = {0.f, 1.f, 0.f, 0.f};
-            look.animation[2] = {0.f, 0.f, 1.f, 0.f};
-            look.animation[3] = {0.f, 0.f, 0.f, 1.f};
-        }
-
-        if (gltfMat)
-        {
-            flags |= kLookIsPbr;
-            if (gltfMat->mDoubleSided) flags |= kLookDoubleSided;
-            if (gltfMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK) flags |= kLookAlphaMask;
-            if (gltfMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND) flags |= kLookAlphaBlend;
-            std::array<PbrChannelUv, 4> uv{};
-            for (std::size_t ch = 0; ch < 4; ++ch)
+            fs.look = rt.looks().acquire();
+            if (!fs.look)
             {
-                const auto& tx = gltfMat->mTextureTransform[ch];
-                uv[ch] = {tx.mScale.mV[0], tx.mScale.mV[1], tx.mRotation, tx.mOffset.mV[0], tx.mOffset.mV[1]};
+                uncharge(rt, sizeof(LookRecord));
+                mJournal.mark(e.volume, kDirtyLook);
+                return;
             }
-            packPbrTransforms(look, uv);
+            mLookOwner[rowKey(fs.look)] = {&e, static_cast<std::uint32_t>(f)};
+            fs.lookRec = rec;
+            publishBinding(e, fs);
         }
-        else
+        else if (!(rec == fs.lookRec))
         {
-            float s0 = 1.f, t0 = 1.f, o0 = 0.f, p0 = 0.f, r0 = 0.f;
-            tep->getScale(&s0, &t0);
-            tep->getOffset(&o0, &p0);
-            tep->getRotation(&r0);
-            std::uint32_t chMask = 1u;
-            look.transform[0] = {s0, t0, o0, p0};
-            const float c0 = std::cos(r0), sn0 = std::sin(r0);
-            float c1 = c0, sn1 = sn0, c2 = c0, sn2 = sn0;
-            if (legacyMat)
-            {
-                flags |= kLookMultiUV;
-                if (legacyMat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_MASK) flags |= kLookAlphaMask;
-                if (legacyMat->getDiffuseAlphaMode() == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND) flags |= kLookAlphaBlend;
-                float nsx = 1.f, nsy = 1.f, nox = 0.f, noy = 0.f;
-                legacyMat->getNormalRepeat(nsx, nsy);
-                legacyMat->getNormalOffset(nox, noy);
-                c1 = std::cos(legacyMat->getNormalRotation());
-                sn1 = std::sin(legacyMat->getNormalRotation());
-                look.transform[1] = {nsx, nsy, nox, noy};
-                chMask |= 2u;
-                float ssx = 1.f, ssy = 1.f, sox = 0.f, soy = 0.f;
-                legacyMat->getSpecularRepeat(ssx, ssy);
-                legacyMat->getSpecularOffset(sox, soy);
-                c2 = std::cos(legacyMat->getSpecularRotation());
-                sn2 = std::sin(legacyMat->getSpecularRotation());
-                look.transform[2] = {ssx, ssy, sox, soy};
-                chMask |= 4u;
-            }
-            else
-            {
-                look.transform[1] = look.transform[0];
-                look.transform[2] = look.transform[0];
-            }
-            // The private bump UV stream is stage 5C: hasPrivateBump stays 0 and kLookPrivateBumpUV unset.
-            look.cosineMask = {c0, c1, c2, static_cast<float>(chMask)};
-            look.sineBump = {sn0, sn1, sn2, 0.0f};
+            fs.lookRec = rec;
+            rt.looks().markDirty(fs.look);
         }
-
-        LLColor4U tint;
-        if (gltfMat)
-        {
-            tint = LLColor4U(LLColor4(gltfMat->mBaseColor));
-        }
-        else
-        {
-            tint = LLColor4U(tep->getColor());
-            const bool inAlphaPool = (facep->getPoolType() == LLDrawPool::POOL_ALPHA);
-            if (!inAlphaPool && (!legacyMat || legacyMat->getSpecularID().isNull()))
-            {
-                static constexpr float kShinyLut[4] = {0.f, 0.25f, 0.5f, 0.75f};
-                tint.mV[3] = static_cast<U8>(kShinyLut[tep->getShiny() & 3] * 255.f);
-            }
-        }
-        const U8 glowByte = static_cast<U8>(llclamp(static_cast<S32>(tep->getGlow() * 255.f), 0, 255));
-        const LLColor4U glow(0, 0, 0, glowByte);
-        std::uint32_t tintPacked = 0, glowPacked = 0;
-        std::memcpy(&tintPacked, tint.mV, 4);
-        std::memcpy(&glowPacked, glow.mV, 4);
-
-        // The alpha cutoff lives in Look.extra.y, never in a view block.
-        const float alphaCutoff = gltfMat
-            ? ((gltfMat->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_MASK) ? gltfMat->mAlphaCutoff : -1.f)
-            : (legacyMat ? (legacyMat->getAlphaMaskCutoff() * (1.f / 255.f)) : 0.5f);
-        const std::uint32_t seed = LLStochasticEngine::faceSeed(vobj->getID().mData, std::uint32_t(faceIdx), 0);
-        look.packed = {tintPacked, glowPacked, flags,
-                       packLookRankMeta(rank, static_cast<std::uint8_t>(faceIdx), tep->getShiny(), tep->getBumpmap())};
-        look.extra = {0u, std::bit_cast<std::uint32_t>(alphaCutoff), seed,
-                      (e.serial & 0x00FFFFFFu) | (std::uint32_t(faceIdx & 0xFF) << 24)};
-        return look;
     }
 
     void updateLooks(Runtime& rt, VolumeEntry& e)
     {
-        LLVOVolume* vobj = const_cast<LLVOVolume*>(e.volume);
-        LLDrawable* drawable = vobj->mDrawable.get();
-        const LLVolume* vol = vobj->getVolume();
-        std::vector<FaceState>& faces = e.faces;
-        const std::size_t count = std::min<std::size_t>(
-            {faces.size(), std::size_t(drawable->getNumFaces()), std::size_t(vobj->getNumTEs())});
-        assignRanks(e, drawable, vol, count);
+        const LLVOVolume* vobj = e.volume;
+        const std::size_t count = std::min<std::size_t>({e.faces.size(), std::size_t(vobj->mDrawable->getNumFaces()),
+                                                         std::size_t(vobj->getNumTEs()), std::size_t(vobj->getVolume()->getNumVolumeFaces())});
+        const std::vector<std::uint8_t> ranks = computeRanks(vobj, count);
+        for (std::size_t f = 0; f < count; ++f)
+        {
+            e.faces[f].rank = ranks[f];
+        }
         refreshGltfSubscriptions(e);
         for (std::size_t f = 0; f < count; ++f)
         {
-            const LLFace* facep = drawable->getFace(static_cast<S32>(f));
-            const LLTextureEntry* tep = vobj->getTE(static_cast<S32>(f));
-            if (!facep || !tep)
-            {
-                continue; // the face does not exist yet; its creation raises a rebuild, which marks the volume again
-            }
-            FaceState& fs = faces[f];
-            const LookRecord rec = buildLook(e, static_cast<S32>(f), facep, tep, fs.rank);
-            if (!fs.look)
-            {
-                fs.look = rt.looks().acquire();
-                if (!fs.look)
-                {
-                    mJournal.mark(e.volume, kDirtyLook);
-                    continue;
-                }
-                mLookOwner[rowKey(fs.look)] = {&e, static_cast<std::uint32_t>(f)};
-                fs.lookRec = rec;
-                publishBinding(e, fs);
-            }
-            else if (!(rec == fs.lookRec))
-            {
-                fs.lookRec = rec;
-                rt.looks().markDirty(fs.look);
-            }
+            updateFaceLook(rt, e, f);
         }
+        e.faceDirty.clear();
     }
 
     // ---- the work of one volume ----
@@ -721,7 +756,15 @@ private:
         if (!eligible(v))
         {
             mCounters.bump(Counter::volumeIneligible);
+            blame(v, "ineligible");
             mDoomed.push_back(v); // dropped after the drain: the journal still holds this entry
+            return;
+        }
+        if (pending(v->mDrawable.get()))
+        {
+            // The drawable has not finished its rebuild: its transform, volume and faces are not final. Nothing is
+            // written; noteGeometryBuilt marks the volume again when the rebuild completes (F2).
+            e.settleBits |= (bits & ~kDirtyFace) | ((bits & kDirtyFace) ? kDirtyLook : 0u);
             return;
         }
         syncFaceCount(rt, e, std::size_t(v->getVolume()->getNumVolumeFaces()));
@@ -732,6 +775,14 @@ private:
         if (bits & kDirtyLook)
         {
             updateLooks(rt, e);
+        }
+        else if (bits & kDirtyFace)
+        {
+            for (const std::uint32_t f : e.faceDirty)
+            {
+                updateFaceLook(rt, e, f);
+            }
+            e.faceDirty.clear();
         }
     }
 
@@ -747,7 +798,14 @@ private:
         if (!eligible(v))
         {
             mCounters.bump(Counter::volumeIneligible);
+            blame(v, "ineligible");
             mDoomed.push_back(v);
+            return work;
+        }
+        if (pending(v->mDrawable.get()))
+        {
+            e.settleBits |= kDirtyMesh;
+            work.result = MeshWork::Deferred;
             return work;
         }
         LLVolume* vol = const_cast<LLVolume*>(v->getVolume());
@@ -757,7 +815,9 @@ private:
         {
             updatePlacement(rt, e);
         }
-        bool refused = false;
+        const bool stale = e.meshStale;
+        const std::uint32_t detailBits = std::bit_cast<std::uint32_t>(vol->getDetail());
+        bool refused = false, rebound = false;
         for (std::size_t f = 0; f < n; ++f)
         {
             FaceState& fs = e.faces[f];
@@ -771,61 +831,90 @@ private:
             if (vf.mNumVertices > 65535)
             {
                 mCounters.bump(Counter::volumeIneligible); // 5A lifts no vertex limit
+                blame(v, "over 65535 vertices");
                 continue;
             }
-            const Key key = buildKey(v, fi, vf);
+            const Fingerprint print{vol, vf.mPositions, vf.mIndices, vf.mNumVertices, vf.mNumIndices, detailBits};
+            const bool sameContent = fs.keyValid && !stale && print == fs.print;
+            if (sameContent && fs.slot.slice && rt.store().find(fs.slot.slice))
+            {
+                continue;
+            }
+            bool built = false;
+            const std::span<const std::uint16_t> indices(vf.mIndices, std::size_t(vf.mNumIndices));
+            if (!sameContent)
+            {
+                // The key is the content: positions, normals, tangents, uvs and indices, all of them (A1).
+                if (!buildSource(vf, mPositions, mShading))
+                {
+                    continue;
+                }
+                built = true;
+                fs.key = render::scene::contentKey({mPositions, mShading, indices, detailBits}, static_cast<Index>(f));
+                fs.print = print;
+                fs.keyValid = true;
+            }
             const Schema schema{2u, false, false};
-            if (fs.slice && fs.key == key && fs.schema == schema && rt.store().find(fs.slice))
+            Source src{};
+            const auto makeSource = [&]() -> Source
             {
-                continue;
-            }
-            // A2: acquire the new slice before releasing the old one.
-            Slice next{};
-            if (auto hit = rt.store().acquireExisting(key, schema))
-            {
-                next = *hit;
-            }
-            else
-            {
-                if (!vf.mTangents)
+                if (!built)
                 {
-                    vol->genTangents(fi);
+                    built = buildSource(vf, mPositions, mShading);
                 }
-                if (!vf.mTangents)
-                {
-                    continue;
-                }
-                buildSource(vf);
-                const Source src{mPositions, mShading, {}, std::span<const std::uint16_t>(vf.mIndices, std::size_t(vf.mNumIndices)), {}, {}};
-                const Acquired a = rt.acquireSlice(key, src);
-                if (!a)
-                {
-                    if (a.outcome != Outcome::Invalid)
-                    {
-                        refused = true; // full or failed: retried on a later frame, behind the others
-                    }
-                    continue;
-                }
-                next = a.slice;
-                work.bytes += next.bytes();
-            }
-            if (fs.slice)
+                src = Source{mPositions, mShading, {}, indices, {}, {}};
+                return src;
+            };
+            const auto upload = [&](const Slice& slice, const PageBuffers& gpu)
             {
-                rt.store().release(fs.slice, rt.lastUseSerial());
+                llgeometry::gl46::writeSlice(slice, gpu, src);
+                return true;
+            };
+            const render::scene::BindResult r = render::scene::acquireFace(rt.store(), fs.slot, fs.key, schema, Index(vf.mNumVertices),
+                                                           Index(vf.mNumIndices), rt.lastUseSerial(), makeSource, upload);
+            work.bytes += r.bytes;
+            switch (r.result)
+            {
+            case render::scene::Bind::Rebound:
+                publishBinding(e, fs);
+                rebound = true;
+                break;
+            case render::scene::Bind::Refused:
+                refused = true; // full or failed: retried on a later frame, behind the others
+                blame(v, "store refused");
+                break;
+            case render::scene::Bind::Invalid:
+                blame(v, "content refused");
+                break;
+            case render::scene::Bind::Unchanged:
+                break;
             }
-            fs.slice = next.handle;
-            fs.key = key;
-            fs.schema = schema;
-            publishBinding(e, fs);
+        }
+        e.meshStale = false; // every face was hashed again in this visit; a refused one keeps its key for the retry
+        if (rebound)
+        {
+            refreshBounds(e, true); // an edit of a fixed caster changes its extents
         }
         work.result = refused ? MeshWork::Refused : MeshWork::Done;
         return work;
     }
 
+    void touchFace(VolumeEntry& e, std::uint32_t f)
+    {
+        if (std::find(e.faceDirty.begin(), e.faceDirty.end(), f) == e.faceDirty.end())
+        {
+            if (e.faceDirty.size() >= 8)
+            {
+                mJournal.mark(e.volume, kDirtyLook); // many faces move: rebuild them together
+                return;
+            }
+            e.faceDirty.push_back(f);
+        }
+        mJournal.mark(e.volume, kDirtyFace);
+    }
+
 public:
     Scene() { mCounters.setSink(&announceCounter, nullptr); }
-
-    Counters& counters() noexcept { return mCounters; }
 
     void touch(Volume v, std::uint32_t bits)
     {
@@ -839,13 +928,18 @@ public:
             if (!eligible(v))
             {
                 mCounters.bump(Counter::volumeIneligible);
+                blame(v, "ineligible");
                 return;
             }
             VolumeEntry e;
             e.volume = v;
             e.serial = mNextSerial++;
-            mVolumes.emplace(v, std::move(e));
+            it = mVolumes.emplace(v, std::move(e)).first;
             bits = kAllBits;
+        }
+        if (bits & kDirtyMesh)
+        {
+            it->second.meshStale = true;
         }
         mJournal.mark(v, bits);
     }
@@ -861,9 +955,78 @@ public:
         }
     }
 
+    // The children of a moving root follow it: their render matrix is the parent's world matrix (F3).
+    void touchLinkset(LLViewerObject* object, int depth)
+    {
+        if (!object || depth > 8)
+        {
+            return;
+        }
+        for (const auto& child : object->getChildren())
+        {
+            if (child && child->mDrawable.notNull())
+            {
+                touchDrawable(child->mDrawable.get(), kDirtyPlacement);
+            }
+            touchLinkset(child.get(), depth + 1);
+        }
+    }
+
+    void moved(LLDrawable* d)
+    {
+        if (!d || d->isDead())
+        {
+            return;
+        }
+        touchDrawable(d, kDirtyPlacement);
+        touchLinkset(d->getVObj(), 0);
+    }
+
+    void geometryBuilt(LLDrawable* d)
+    {
+        LLVOVolume* v = d ? d->getVOVolume() : nullptr;
+        auto it = v ? mVolumes.find(v) : mVolumes.end();
+        if (it != mVolumes.end() && it->second.settleBits)
+        {
+            const std::uint32_t bits = it->second.settleBits;
+            it->second.settleBits = 0;
+            touch(v, bits);
+        }
+        else if (v && it == mVolumes.end())
+        {
+            touch(v, kAllBits);
+        }
+    }
+
+    void faceDirty(const LLFace* face, bool animatedOnly)
+    {
+        const LLViewerObject* obj = face->getViewerObject();
+        if (!obj || obj->getPCode() != LL_PCODE_VOLUME)
+        {
+            return;
+        }
+        const auto* v = static_cast<const LLVOVolume*>(obj);
+        auto it = mVolumes.find(v);
+        if (animatedOnly && it != mVolumes.end())
+        {
+            touchFace(it->second, static_cast<std::uint32_t>(face->getTEOffset()));
+        }
+        else
+        {
+            touch(v, kDirtyLook);
+        }
+    }
+
     void forget(Volume v)
     {
-        drop(llgeometry::meshRuntimeForBookkeeping(), v);
+        Runtime* rt = llgeometry::meshRuntimeForBookkeeping();
+        drop(rt && rt->opened() ? rt : nullptr, v, true);
+    }
+
+    void forgetFromAnyThread(Volume v)
+    {
+        std::lock_guard lock(mOffThreadLock);
+        mOffThreadDead.push_back(v);
     }
 
     void shift()
@@ -898,12 +1061,15 @@ public:
         }
         for (auto& [v, e] : mVolumes)
         {
-            retire(rt, e);
+            retire(rt, e, false);
         }
         mVolumes.clear();
         mPlacementOwner.clear();
         mLookOwner.clear();
+        mDoomed.clear();
         mBindings = BindingTable{};
+        std::lock_guard lock(mOffThreadLock);
+        mOffThreadDead.clear();
     }
 
     void scanWorld()
@@ -918,32 +1084,86 @@ public:
         }
     }
 
+    bool openFailed() const noexcept { return mOpenFailed; }
+    void setOpenFailed(bool failed) noexcept { mOpenFailed = failed; }
+
     void publish(Runtime& rt)
     {
-        ++display;
-        const auto drain = mJournal.drain(
+        ++mDisplay;
+        std::vector<Volume> dead;
+        {
+            std::lock_guard lock(mOffThreadLock);
+            dead.swap(mOffThreadDead);
+        }
+        for (const Volume v : dead)
+        {
+            drop(&rt, v, true);
+        }
+        mJournal.drain(
             DrainBudget{}, [&](Volume v, std::uint32_t bits) { rows(rt, v, bits); }, [&](Volume v) { return mesh(rt, v); });
+        for (const Volume v : mDoomed)
+        {
+            drop(&rt, v, true);
+        }
+        mDoomed.clear();
         const PublishStats pub = rt.publishRows(
             [&](Index slab, Index row, PlacementRecord& out)
             {
                 const auto it = mPlacementOwner.find((std::uint64_t(slab) << 32) | row);
-                out = it != mPlacementOwner.end() ? it->second->tracker.row() : PlacementRecord{};
+                if (it != mPlacementOwner.end())
+                {
+                    out = it->second->tracker.row();
+                }
             },
             [&](Index slab, Index row, LookRecord& out)
             {
                 const auto it = mLookOwner.find((std::uint64_t(slab) << 32) | row);
-                out = (it != mLookOwner.end() && it->second.face < it->second.entry->faces.size())
-                          ? it->second.entry->faces[it->second.face].lookRec
-                          : LookRecord{};
+                if (it != mLookOwner.end() && it->second.face < it->second.entry->faces.size())
+                {
+                    out = it->second.entry->faces[it->second.face].lookRec;
+                }
             });
-        for (const Volume v : mDoomed)
-        {
-            drop(&rt, v);
-        }
-        mDoomed.clear();
         mRowsPublished += pub.rows;
         mRowsCarried += pub.carried;
-        (void)drain;
+        report(rt);
+    }
+
+    // A5: every refusal, reserve use, carry-over and fallback is a named counter. Every five seconds in which one
+    // changed, the values go to the log with the first volume that raised one.
+    void report(Runtime& rt)
+    {
+        const double now = LLTimer::getTotalSeconds();
+        if (now - mLastReport < 5.0)
+        {
+            return;
+        }
+        mLastReport = now;
+        const std::uint64_t total = mCounters.total() + rt.counters().total();
+        if (total == mReportedTotal)
+        {
+            return;
+        }
+        mReportedTotal = total;
+        std::string line;
+        const auto add = [&](const Counters& c)
+        {
+            for (std::size_t i = 0; i < kCounterCount; ++i)
+            {
+                const auto counter = static_cast<Counter>(i);
+                if (c[counter])
+                {
+                    line += std::string(" ") + counterName(counter) + "=" + std::to_string(c[counter]);
+                }
+            }
+        };
+        add(mCounters);
+        add(rt.counters());
+        const Stats s = stats(&rt);
+        LL_INFOS("MeshStore") << "mesh store:" << line << " | volumes " << s.volumes << " faces " << s.faces << " ready "
+                              << s.readyFaces << " slices " << s.slices << " refs " << s.references << " rows published "
+                              << s.rowsPublished << " carried " << s.rowsCarried
+                              << (mOffenderWhy ? std::string(" | first: ") + mOffender.asString() + " " + mOffenderWhy : std::string())
+                              << LL_ENDL;
     }
 
     bool ready(const LLFace* face, Runtime& rt)
@@ -994,16 +1214,58 @@ public:
     }
 
 #ifdef VKSTORM_MESH_SWEEP
-    // Feature and diagnostic builds: read every published row and slice back from the device and compare it
-    // with a fresh build of the expected record. Logs one summary line.
+    // Feature and diagnostic builds: read every published row and slice back from the device and compare it with
+    // a record built afresh from the live viewer state (never with the owners' copies). Rows that are dirty again
+    // are skipped: the device keeps their last complete content until the next copy. Logs one summary line and the
+    // first offender of each kind.
     void sweep(Runtime& rt)
     {
-        std::uint64_t faces = 0, ready = 0, badPlacement = 0, badLook = 0, badSlice = 0, notReady = 0;
-        std::vector<float> positions, shading;
+        std::uint64_t faces = 0, ready = 0, notReady = 0, pendingVolumes = 0;
+        std::uint64_t badPlacement = 0, badLook = 0, badSlice = 0;
+        std::string first;
+        const auto note = [&](const char* kind, Volume v, std::size_t f)
+        {
+            if (first.empty())
+            {
+                first = std::string(kind) + " volume " + v->getID().asString() + " face " + std::to_string(f);
+            }
+        };
+        std::vector<float> positions, shading, wantPositions, wantShading;
         std::vector<std::uint16_t> indices;
         for (auto& [v, e] : mVolumes)
         {
+            if (!eligible(v) || pending(v->mDrawable.get()))
+            {
+                ++pendingVolumes;
+                continue;
+            }
             LLVolume* vol = const_cast<LLVolume*>(v->getVolume());
+            const std::size_t count = std::min<std::size_t>({e.faces.size(), std::size_t(v->mDrawable->getNumFaces()),
+                                                             std::size_t(v->getNumTEs()), std::size_t(vol->getNumVolumeFaces())});
+            const std::vector<std::uint8_t> ranks = computeRanks(v, count);
+
+            if (e.placement && !rt.placements().dirty(e.placement))
+            {
+                PlacementInput in;
+                PlacementRecord got{};
+                if (computePlacement(v, e.serial, in))
+                {
+                    PlacementTracker expect;
+                    expect.update(in, 0, e.epoch);
+                    const PlacementRecord& want = expect.row();
+                    const bool same = rt.readPlacement(e.placement, got) &&
+                        std::memcmp(got.model, want.model, sizeof(want.model)) == 0 &&
+                        std::memcmp(got.direction, want.direction, sizeof(want.direction)) == 0 &&
+                        got.scale == want.scale && got.meta.z == want.meta.z &&
+                        (got.meta.w & ~std::uint32_t(kPlacementHasHistory)) == (want.meta.w & ~std::uint32_t(kPlacementHasHistory));
+                    if (!same)
+                    {
+                        ++badPlacement;
+                        note("placement", v, 0);
+                    }
+                }
+            }
+
             for (std::size_t f = 0; f < e.faces.size(); ++f)
             {
                 FaceState& fs = e.faces[f];
@@ -1018,61 +1280,68 @@ public:
                     continue;
                 }
                 ++ready;
-                if (!rt.placements().dirty(e.placement))
+                if (f < count && !rt.looks().dirty(fs.look))
                 {
-                    PlacementRecord got{};
-                    if (!rt.readPlacement(e.placement, got) || !(got == e.tracker.row())) ++badPlacement;
-                }
-                if (!rt.looks().dirty(fs.look))
-                {
+                    const LLFace* facep = v->mDrawable->getFace(static_cast<S32>(f));
+                    const LLTextureEntry* tep = v->getTE(static_cast<S32>(f));
                     LookRecord got{};
-                    if (!rt.readLook(fs.look, got) || !(got == fs.lookRec)) ++badLook;
-                }
-                const auto slice = rt.store().find(fs.slice);
-                if (slice && vol && S32(f) < vol->getNumVolumeFaces())
-                {
-                    const LLVolumeFace& vf = vol->getVolumeFace(S32(f));
-                    if (vf.mTangents && vf.mNumVertices == S32(slice->vertices) && rt.readSlice(*slice, positions, shading, indices))
+                    if (facep && tep &&
+                        (!rt.readLook(fs.look, got) || !(got == computeLook(v, e.serial, static_cast<S32>(f), facep, tep, ranks[f]))))
                     {
-                        buildSource(vf);
-                        const bool same = positions == mPositions && shading == mShading &&
+                        ++badLook;
+                        note("look", v, f);
+                    }
+                }
+                const auto slice = rt.store().find(fs.slot.slice);
+                if (slice && S32(f) < vol->getNumVolumeFaces())
+                {
+                    const LLVolumeFace& vf = vol->getVolumeFace(static_cast<S32>(f));
+                    if (vf.mNumVertices == S32(slice->vertices) && buildSource(vf, wantPositions, wantShading) &&
+                        rt.readSlice(*slice, positions, shading, indices))
+                    {
+                        const bool same = positions == wantPositions && shading == wantShading &&
                                           indices.size() == std::size_t(vf.mNumIndices) &&
                                           std::memcmp(indices.data(), vf.mIndices, indices.size() * 2) == 0;
-                        if (!same) ++badSlice;
+                        if (!same)
+                        {
+                            ++badSlice;
+                            note("slice", v, f);
+                        }
                     }
                 }
             }
         }
-        LL_INFOS("MeshStore") << "mesh store sweep: volumes " << mVolumes.size() << " faces " << faces << " ready " << ready
-                              << " notReady " << notReady << " badPlacement " << badPlacement << " badLook " << badLook
-                              << " badSlice " << badSlice << LL_ENDL;
+        LL_INFOS("MeshStore") << "mesh store sweep: volumes " << mVolumes.size() << " (still rebuilding " << pendingVolumes
+                              << ") faces " << faces << " ready " << ready << " notReady " << notReady << " badPlacement "
+                              << badPlacement << " badLook " << badLook << " badSlice " << badSlice
+                              << (first.empty() ? std::string() : " first: " + first) << LL_ENDL;
     }
 #endif
 };
 
-Scene& scene() noexcept
+// Never destroyed: a hook that runs during exit finds a live object.
+Scene& theScene() noexcept
 {
-    static Scene instance;
-    return instance;
+    static Scene* instance = new Scene;
+    return instance[0];
 }
 
-bool live() noexcept
-{
-    return scene().active && on_main_thread();
-}
+bool onMain() noexcept { return on_main_thread(); }
 } // namespace
 
 void reset() noexcept
 {
-    if (scene().active)
+    if (sActive.load() && onMain())
     {
-        scene().clear();
+        theScene().clear();
     }
+    sActive.store(false);
+    theScene().setOpenFailed(false);
 }
 
-void noteRebuild(LLDrawable* drawable, std::uint32_t flags) noexcept
+void noteRebuildActive(LLDrawable* drawable, std::uint32_t flags) noexcept
 {
-    if (!live())
+    if (!onMain())
     {
         return;
     }
@@ -1082,73 +1351,83 @@ void noteRebuild(LLDrawable* drawable, std::uint32_t flags) noexcept
     if (flags & (LLDrawable::REBUILD_TCOORD | LLDrawable::REBUILD_COLOR)) bits |= kDirtyLook;
     if (bits)
     {
-        scene().touchDrawable(drawable, bits);
+        theScene().touchDrawable(drawable, bits);
     }
 }
 
-void noteMoved(LLDrawable* drawable) noexcept
+void noteMovedActive(LLDrawable* drawable) noexcept
 {
-    if (live())
+    if (onMain())
     {
-        scene().touchDrawable(drawable, kDirtyPlacement);
+        theScene().moved(drawable);
     }
 }
 
-void noteTextured(LLDrawable* drawable) noexcept
+void noteTexturedActive(LLDrawable* drawable) noexcept
 {
-    if (live())
+    if (onMain())
     {
-        scene().touchDrawable(drawable, kDirtyLook);
+        theScene().touchDrawable(drawable, kDirtyLook);
     }
 }
 
-void noteAgentShift(const LLVector3&) noexcept
+void noteGeometryBuiltActive(LLDrawable* drawable) noexcept
 {
-    if (live())
+    if (onMain())
     {
-        scene().shift();
+        theScene().geometryBuilt(drawable);
     }
 }
 
-void unregisterVolume(LLVOVolume* volume) noexcept
+void noteAgentShiftActive() noexcept
 {
-    if (live())
+    if (onMain())
     {
-        scene().forget(volume);
+        theScene().shift();
     }
 }
 
-void notifyFaceDirty(LLFace* face) noexcept
+void unregisterVolumeActive(LLVOVolume* volume) noexcept
 {
-    if (!live() || !face)
+    if (onMain())
     {
-        return;
+        theScene().forget(volume);
     }
-    const LLViewerObject* obj = face->getViewerObject();
-    if (obj && obj->getPCode() == LL_PCODE_VOLUME)
+    else
     {
-        scene().touch(static_cast<const LLVOVolume*>(obj), kDirtyLook);
-    }
-}
-
-void notifyFaceMediaChanged(LLFace* face) noexcept
-{
-    notifyFaceDirty(face);
-}
-
-void notifyGltfBaseResolved(const LLUUID& materialAssetId) noexcept
-{
-    if (live())
-    {
-        scene().resolveGltf(materialAssetId);
+        theScene().forgetFromAnyThread(volume); // applied at the next publication, which never dereferences it
     }
 }
 
-void notifyGltfMaterialInstanceChanged(const LLGLTFMaterial* material) noexcept
+void notifyFaceDirtyActive(LLFace* face) noexcept
 {
-    if (live())
+    if (face && onMain())
     {
-        scene().resolveGltf(material);
+        theScene().faceDirty(face, false);
+    }
+}
+
+void notifyFaceAnimatedActive(LLFace* face) noexcept
+{
+    if (face && onMain())
+    {
+        theScene().faceDirty(face, true);
+    }
+}
+
+void notifyGltfBaseResolvedActive(const LLUUID& materialAssetId) noexcept
+{
+    if (onMain())
+    {
+        theScene().resolveGltf(materialAssetId);
+    }
+}
+
+void notifyGltfMaterialInstanceChangedActive(const LLGLTFMaterial* material) noexcept
+{
+    if (onMain())
+    {
+        theScene().resolveGltf(material);
     }
 }
 
@@ -1156,29 +1435,41 @@ void prepareDisplay() noexcept
 {
     static LLCachedControl<bool> setting(gSavedSettings, "RenderMeshStoreJournal", false);
     const bool enabled = setting;
-    Scene& s = scene();
+    Scene& s = theScene();
     if (!enabled)
     {
-        if (s.active)
+        if (sActive.load())
         {
             s.clear();
-            s.active = false;
+            sActive.store(false);
+            // Give the device memory back: the staging rings, the slabs and the pages.
+            if (auto* rt = llgeometry::meshRuntime())
+            {
+                rt->close();
+            }
         }
+        s.setOpenFailed(false);
         return;
     }
-    if (!on_main_thread())
+    if (!onMain() || s.openFailed())
     {
         return;
     }
     Runtime* rt = llgeometry::meshRuntime(); // null in a snapshot or on a device the store does not support
-    if (!rt || !rt->open())
+    if (!rt)
     {
         return;
     }
-    rt->counters().setSink(&announceCounter, nullptr);
-    if (!s.active)
+    if (!rt->open())
     {
-        s.active = true;
+        s.setOpenFailed(true); // not retried until the setting is switched off and on again
+        LL_WARNS_ONCE("MeshStore") << "the mesh store could not open its device storage; the journal stays idle" << LL_ENDL;
+        return;
+    }
+    rt->counters().setSink(&announceCounter, nullptr);
+    if (!sActive.load())
+    {
+        sActive.store(true);
         s.scanWorld();
     }
     s.publish(*rt);
@@ -1200,12 +1491,12 @@ void prepareDisplay() noexcept
 bool faceReady(const LLFace* face) noexcept
 {
     Runtime* rt = llgeometry::meshRuntimeForBookkeeping();
-    return live() && rt && rt->opened() && scene().ready(face, *rt);
+    return sActive.load() && onMain() && rt && rt->opened() && theScene().ready(face, *rt);
 }
 
 Stats stats() noexcept
 {
-    return scene().stats(llgeometry::meshRuntimeForBookkeeping());
+    return theScene().stats(llgeometry::meshRuntimeForBookkeeping());
 }
 } // namespace llmeshscene
 #endif

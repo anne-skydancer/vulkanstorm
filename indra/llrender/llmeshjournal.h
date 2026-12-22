@@ -23,11 +23,14 @@ enum Dirty : std::uint32_t
     kDirtyPlacement = 1u << 0,
     kDirtyLook      = 1u << 1,
     kDirtyMesh      = 1u << 2,
+    kDirtyFace      = 1u << 3, // one face's Look only (texture animation): the face index is kept by the owner
 };
 
 struct MeshWork
 {
-    enum Result : std::uint8_t { Done, Refused } result{Done};
+    // Refused: tried and failed (retried behind the others, counted). Deferred: not tried yet (the drawable has not
+    // finished its rebuild); costs no attempt and is retried at once.
+    enum Result : std::uint8_t { Done, Refused, Deferred } result{Done};
     std::uint64_t bytes{}; // device bytes the upload used, charged against the frame's budget
 };
 
@@ -35,6 +38,7 @@ struct DrainBudget
 {
     std::size_t uploads{8};
     std::uint64_t bytes{4ull << 20};
+    std::size_t visits{512}; // asset visits per frame, including the cheap ones that only take a reference
 };
 
 struct DrainStats
@@ -42,6 +46,7 @@ struct DrainStats
     std::size_t changed{};     // entries whose rows were brought up to date
     std::size_t uploads{};     // asset uploads done
     std::size_t refused{};     // asset uploads refused (retried on a later frame)
+    std::size_t deferredRebuild{}; // asset visits that waited for the drawable to finish its rebuild
     std::size_t deferred{};    // asset uploads left waiting by the budget
     std::size_t waiting{};     // asset uploads still waiting at the end
 };
@@ -107,8 +112,8 @@ public:
             }
             Entry& e = it->second;
             e.queued = false;
-            const std::uint32_t rowBits = e.bits & (kDirtyPlacement | kDirtyLook);
-            e.bits &= ~(kDirtyPlacement | kDirtyLook);
+            const std::uint32_t rowBits = e.bits & (kDirtyPlacement | kDirtyLook | kDirtyFace);
+            e.bits &= ~(kDirtyPlacement | kDirtyLook | kDirtyFace);
             if (e.bits & kDirtyMesh && !e.waiting)
             {
                 e.waiting = true;
@@ -123,12 +128,13 @@ public:
         changed.clear();
         mChanged.swap(changed); // keep the capacity
 
-        std::size_t attempts = 0;
+        std::size_t attempts = 0; // visits that built or tried to build a slice
+        std::size_t visits = 0;
         std::uint64_t bytes = 0;
         std::size_t rounds = mWaiting.size();
         while (rounds-- && !mWaiting.empty())
         {
-            if (attempts >= budget.uploads || (attempts > 0 && bytes >= budget.bytes))
+            if (attempts >= budget.uploads || visits >= budget.visits || (attempts > 0 && bytes >= budget.bytes))
             {
                 break; // the first upload of a frame is always allowed, so a huge asset cannot starve
             }
@@ -139,13 +145,29 @@ public:
             {
                 continue; // stale slot
             }
-            ++attempts;
+            ++visits;
             const MeshWork work = mesh(id);
             bytes += work.bytes;
+            if (work.result == MeshWork::Deferred)
+            {
+                mWaiting.push_back(id);
+                ++stats.deferredRebuild;
+                mCounters.bump(Counter::arrivalWaitsForRebuild);
+                continue;
+            }
+            // A visit that only took a reference on a resident slice is cheap and does not use the upload budget (F5).
+            if (work.bytes > 0 || work.result == MeshWork::Refused)
+            {
+                ++attempts;
+            }
+            it = mEntries.find(id); // the callback may have forgotten the entry
             if (work.result == MeshWork::Done)
             {
-                it->second.waiting = false;
-                it->second.bits &= ~kDirtyMesh;
+                if (it != mEntries.end())
+                {
+                    it->second.waiting = false;
+                    it->second.bits &= ~kDirtyMesh;
+                }
                 ++stats.uploads;
             }
             else
@@ -156,7 +178,7 @@ public:
             }
         }
         stats.waiting = mWaiting.size();
-        stats.deferred = mWaiting.size() > stats.refused ? mWaiting.size() - stats.refused : 0;
+        stats.deferred = mWaiting.size() > stats.refused + stats.deferredRebuild ? mWaiting.size() - stats.refused - stats.deferredRebuild : 0;
         mCounters.bump(Counter::arrivalDeferred, stats.deferred);
         return stats;
     }

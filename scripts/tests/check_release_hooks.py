@@ -24,6 +24,49 @@ FORBIDDEN = re.compile(
 )
 
 
+SWEEP_MACRO = "VKSTORM_MESH_SWEEP"
+SWEEP_READBACK = re.compile(r"\b(?:readPlacement|readLook|readSlice)\b")
+NOT_RELEASE = re.compile(r"\$<\$<NOT:\$<CONFIG:Release>>:" + SWEEP_MACRO)
+
+
+def check_mesh_sweep(path, relative, text, failures):
+    """The mesh store world sweep reads the device back: it may exist only outside Release builds.
+
+    Every use of the macro in source sits under `#ifdef VKSTORM_MESH_SWEEP`; in CMake it is defined only through
+    a generator expression that excludes Release; and the sweep's setting is declared at run time, never in settings.xml.
+    """
+    lines = text.splitlines()
+    if path.name == "settings.xml":
+        for number, line in enumerate(lines, 1):
+            if "RenderMeshStoreSweep" in line:
+                failures.append(f"{relative}:{number}: the mesh sweep setting must be declared at run time, not in settings.xml")
+        return
+    if path.suffix == ".cmake" or path.name == "CMakeLists.txt":
+        for number, line in enumerate(lines, 1):
+            if SWEEP_MACRO in line and not NOT_RELEASE.search(line):
+                failures.append(f"{relative}:{number}: {SWEEP_MACRO} must be defined only under $<NOT:$<CONFIG:Release>>")
+        return
+    depth_guard = []  # stack of booleans: is this #if level the sweep guard?
+    for number, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if stripped.startswith("#if"):
+            depth_guard.append(stripped.startswith("#ifdef " + SWEEP_MACRO) or stripped == "#if defined(" + SWEEP_MACRO + ")")
+            continue
+        if stripped.startswith("#endif"):
+            if depth_guard:
+                depth_guard.pop()
+            continue
+        if stripped.startswith("#else") or stripped.startswith("#elif"):
+            if depth_guard and depth_guard[-1]:
+                depth_guard[-1] = False
+            continue
+        inside = any(depth_guard)
+        if SWEEP_MACRO in line and not stripped.startswith("#ifdef") and not inside:
+            failures.append(f"{relative}:{number}: {SWEEP_MACRO} used outside an #ifdef {SWEEP_MACRO} block")
+        if SWEEP_READBACK.search(line) and not inside:
+            failures.append(f"{relative}:{number}: device read-back of the mesh sweep outside #ifdef {SWEEP_MACRO}")
+
+
 def main():
     failures = []
     tracked = subprocess.check_output(
@@ -36,7 +79,9 @@ def main():
         if not path.is_file():
             continue
         relative = path.relative_to(ROOT)
-        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        check_mesh_sweep(path, relative, text, failures)
+        for number, line in enumerate(text.splitlines(), 1):
             match = FORBIDDEN.search(line)
             if match:
                 failures.append(f"{relative}:{number}: development hook {match.group()}")

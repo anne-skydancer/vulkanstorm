@@ -838,6 +838,10 @@ void LLViewerTexture::setParcelMedia(LLViewerMediaTexture* media)
         return;
     }
     mParcelMedia = media;
+    if (!llmeshscene::active())
+    {
+        return;
+    }
     const U32 count = mNumFaces[LLRender::DIFFUSE_MAP];
     llassert(count <= mFaceList[LLRender::DIFFUSE_MAP].size());
     for (U32 i = 0; i < count; ++i)

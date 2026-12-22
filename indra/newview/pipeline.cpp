@@ -3203,6 +3203,7 @@ void LLPipeline::updateGeom(F32 max_dtime)
                 LLShadowDirtyFeed::clearMeshLoaded(drawablep);
             }
             drawablep->clearState(LLDrawable::IN_REBUILD_Q);
+            llmeshscene::noteGeometryBuilt(drawablep); // what the mesh journal read while it was queued may have been stale
             return true;
         });
 

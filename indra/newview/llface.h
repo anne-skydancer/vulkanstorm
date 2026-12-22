@@ -138,7 +138,7 @@ public:
     LLDrawable*     getDrawable()       const   { return mDrawablep; }
     LLViewerObject* getViewerObject()   const   { return mVObjp; }
     S32             getLOD()            const   { return mVObjp.notNull() ? mVObjp->getLOD() : 0; }
-    void            setPoolType(U32 type)       { mPoolType = type; }
+    void            setPoolType(U32 type);
     S32             getTEOffset()       const   { return mTEOffset; }
     LLViewerTexture*    getTexture(U32 ch = LLRender::DIFFUSE_MAP) const;
 

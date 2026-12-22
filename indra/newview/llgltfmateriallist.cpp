@@ -236,10 +236,8 @@ void LLGLTFMaterialList::applyOverrideMessage(LLMessageSystem* msg, const std::s
                 if (obj)
                 {
                     obj->setTEGLTFMaterialOverride(te, mat);
-                    if (obj->getTE(te))
-                    {
-                        llmeshscene::notifyGltfBaseResolved(obj->getTE(te)->getMaterialID().asUUID());
-                    }
+                    // An override changes this object only; the base is resolved when its asset arrives.
+                    llmeshscene::noteTextured(obj->mDrawable.get());
                     if (obj->getTE(te) && obj->getTE(te)->isSelected())
                     {
                         handle_gltf_override_message.doSelectionCallbacks(id, te);

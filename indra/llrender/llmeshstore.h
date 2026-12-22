@@ -280,6 +280,7 @@ class Store final
     const Index mPageBytes;
     Serial mIssued{};
     Serial mCompleted{};
+    Serial mFreeGeneration{};
     Stats mStats{};
 
     bool onOwner() const noexcept { return std::this_thread::get_id() == mThread; }
@@ -394,6 +395,7 @@ class Store final
         auto& page = *mPages[s.page];
         page.vertices.give(s.vertex, s.vertices);
         page.indices.give(s.index, s.indices);
+        ++mFreeGeneration;
         mStats.sliceBytes -= s.bytes();
         if (--page.count == 0)
         {
@@ -469,6 +471,36 @@ public:
         return it->second.slice;
     }
 
+    // Cheap test before any source data is built: would a slice of this shape find room (a gap in a resident page,
+    // or a page the count and the ledger allow)? Does not change the store.
+    bool canFit(const Schema& schema, Index vertices, Index indices) noexcept
+    {
+        if (vertices > schema.vertexCapacity(mPageBytes) || indices > schema.indexCapacity(mPageBytes))
+        {
+            return false;
+        }
+        bool freeSlot = false;
+        for (const auto& p : mPages)
+        {
+            if (!p)
+            {
+                freeSlot = true;
+            }
+            else if (p->schema == schema && p->vertices.fits(vertices) && p->indices.fits(indices))
+            {
+                return true;
+            }
+        }
+        if (!freeSlot && mPages.size() >= mMaxPages)
+        {
+            return false;
+        }
+        return static_cast<bool>(mLedger.tryReserve(MemoryDomain::MeshStore, schema.pageAllocationBytes(mPageBytes)));
+    }
+
+    // Bumped whenever ranges are given back: a store that refused a slice can be asked again only after it changes.
+    Serial freeGeneration() const noexcept { return mFreeGeneration; }
+
     // Takes one reference: on a hit the existing slice, otherwise a new one is uploaded through upload(slice, gpu),
     // which returns false on failure.
     template<class Upload>
@@ -509,7 +541,11 @@ public:
         try
         {
             // Everything that can throw happens before any state changes.
-            mRetired.reserve(mRetired.size() + mTable.size() + 1);
+            const std::size_t need = mRetired.size() + mTable.size() + 1;
+            if (mRetired.capacity() < need)
+            {
+                mRetired.reserve(std::max(need, mRetired.capacity() * 2));
+            }
             mLedger.reserveRetirementCapacity(2);
             if (allocate(slice) != Outcome::Ok)
             {

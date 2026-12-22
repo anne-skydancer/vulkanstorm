@@ -18,12 +18,11 @@ namespace render::mesh
     X(storeStaleRelease)        /* release of a handle that is not resident */                      \
     X(rowRefusedBudget)         /* a row table could not grow (slab count or ledger budget) */      \
     X(rowStaleRef)              /* a row reference that no longer names a live row */               \
-    X(rowFillRefused)           /* the owner of a dirty row declined to fill it */                  \
     X(rowsCarriedOver)          /* dirty rows left for a later frame (counted in rows) */           \
     X(rowsPublishedFromReserve) /* current rows published through the bounded reserve */            \
     X(ringWaited)               /* admission waited on a busy ring slot's fence */                  \
     X(ringWaitTimedOut)         /* the bounded wait expired, the work was carried over */           \
-    X(ringBusy)                 /* no ring capacity at all this frame */                            \
+    X(arrivalWaitsForRebuild)   /* an asset upload waits until the drawable has finished its rebuild */ \
     X(arrivalDeferred)          /* an asset upload was left for a later frame (budget) */           \
     X(arrivalRefused)           /* an asset upload was refused and will be retried */               \
     X(volumeIneligible)         /* a volume 5A does not store (rigged, flexi, over limits, ...) */  \

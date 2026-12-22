@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <new>
 #include <optional>
 #include <type_traits>
 #include <vector>
@@ -251,6 +252,7 @@ class RowTable final
     std::vector<Pos> mFree;
     std::vector<Retiring> mRetiring;
     std::vector<Pos> mQueue;
+    std::size_t mSorted{}; // the leading entries of mQueue are the rows carried over, already in (slab, row) order
     Serial mCompleted{};
     std::size_t mLive{};
     std::size_t mCreated{};
@@ -468,12 +470,18 @@ public:
         todo.swap(mQueue);
         // Entries of released rows (or of rows already copied) leave the queue here.
         std::size_t keep = 0;
-        for (const Pos p : todo)
+        std::size_t sortedKeep = 0;
+        for (std::size_t n = 0; n < todo.size(); ++n)
         {
+            const Pos p = todo[n];
             auto& st = mSlabs[p.slab].state[p.row];
             if ((st & kLive) && (st & kDirty))
             {
                 todo[keep++] = p;
+                if (n < mSorted)
+                {
+                    sortedKeep = keep;
+                }
             }
             else
             {
@@ -481,9 +489,10 @@ public:
             }
         }
         todo.resize(keep);
-        std::sort(todo.begin(), todo.end(), [](Pos a, Pos b) {
-            return a.slab != b.slab ? a.slab < b.slab : a.row < b.row;
-        });
+        // The carried prefix is already ordered: sort only the rows added since, then merge (F14).
+        const auto before = [](Pos a, Pos b) { return a.slab != b.slab ? a.slab < b.slab : a.row < b.row; };
+        std::sort(todo.begin() + static_cast<std::ptrdiff_t>(sortedKeep), todo.end(), before);
+        std::inplace_merge(todo.begin(), todo.begin() + static_cast<std::ptrdiff_t>(sortedKeep), todo.end(), before);
 
         const auto isCurrent = [&](Pos p) { return (mSlabs[p.slab].state[p.row] & kPublished) != 0; };
 
@@ -524,9 +533,9 @@ public:
                 const Pos first = todo[pos];
                 for (std::size_t r = 0; r < take; ++r)
                 {
-                    Row row{};
-                    fill(todo[pos + r].slab, todo[pos + r].row, row);
-                    std::memcpy(slice->cpu + r * sizeof(Row), &row, sizeof(Row));
+                    // The owner writes the current row straight into the staging memory.
+                    Row* row = new (slice->cpu + r * sizeof(Row)) Row{};
+                    fill(todo[pos + r].slab, todo[pos + r].row, *row);
                 }
                 ring->flush(*slice, take * sizeof(Row));
                 mBackend.copy(CopySpan{slice->buffer, mSlabs[first.slab].buffer, slice->offset,
@@ -553,6 +562,7 @@ public:
             i = j;
         }
         todo.resize(carriedEnd);
+        mSorted = carriedEnd;
         mQueue.swap(todo); // the queue gets its reserved capacity back
         mCounters.bump(Counter::rowsCarriedOver, out.carried);
         mCounters.bump(Counter::rowsPublishedFromReserve, out.fromReserve);
@@ -591,6 +601,7 @@ private:
         mFree.clear();
         mRetiring.clear();
         mQueue.clear();
+            mSorted = 0;
         mLive = 0;
         mCreated = 0;
     }

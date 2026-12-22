@@ -845,7 +845,7 @@ void LLVOVolume::animateTextures()
                 tex_mat *= mat;
 
                 tex_mat.translate(trans);
-                llmeshscene::notifyFaceDirty(facep);
+                llmeshscene::notifyFaceAnimated(facep);
             }
         }
         else
