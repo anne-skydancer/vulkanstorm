@@ -37,6 +37,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -441,6 +442,24 @@ class SceneManager final
             entry.queuedNewArrival = true;
             mNewArrivals.push_back(entry.volume);
         }
+    }
+
+    // LLVolumeFace::createTangents also normalizes the accumulated triangle
+    // normals. Planar texgen uses their length AND tests |Nx| against 0.5.
+    // Do the same once on the copy, even if a standard-mapped prim first
+    // admits this shared slice. Already prepared creator normals stay exact.
+    static LLVector4a meshSourceNormal(const LLVolumeFace& vf, S32 i) noexcept
+    {
+        LLVector4a normal = vf.mNormals[i];
+        if (!normal.isFinite3()) return LLVector4a(0.f, 0.f, 1.f);
+        if (!vf.mTangents)
+        {
+            const F32 length2 = normal.dot3(normal).getF32();
+            if (!(length2 >= std::numeric_limits<F32>::min()) || !std::isfinite(length2))
+                return LLVector4a(0.f, 0.f, 1.f);
+            normal.normalize3fast();
+        }
+        return normal;
     }
 
     // Pure, bounds-checked, NaN-safe local tangent computation so llmeshscene never calls
@@ -986,11 +1005,7 @@ class SceneManager final
             {
                 baseTc.set(0.f, 0.f);
             }
-            const float* rawN = vf.mNormals[i].getF32ptr();
-            const LLVector4a safeNormal(
-                std::isfinite(rawN[0]) ? rawN[0] : 0.f,
-                std::isfinite(rawN[1]) ? rawN[1] : 0.f,
-                std::isfinite(rawN[2]) ? rawN[2] : 1.f);
+            const LLVector4a safeNormal = meshSourceNormal(vf, i);
             if (doPlanar)
             {
                 const float* p = vf.mPositions[i].getF32ptr();
@@ -1267,11 +1282,7 @@ class SceneManager final
                     outPermanentGeometryRejection = true;
                     return false;
                 }
-                const float* rawNorm = vf.mNormals[i].getF32ptr();
-                const LLVector4a safeSrcNorm(
-                    std::isfinite(rawNorm[0]) ? rawNorm[0] : 0.f,
-                    std::isfinite(rawNorm[1]) ? rawNorm[1] : 0.f,
-                    std::isfinite(rawNorm[2]) ? rawNorm[2] : 1.f);
+                const LLVector4a safeSrcNorm = meshSourceNormal(vf, i);
                 const float* rawTan = vf.mTangents ? vf.mTangents[i].getF32ptr() : &localTangents4[std::size_t(i) * 4u];
                 const bool tanOk = std::isfinite(rawTan[0]) && std::isfinite(rawTan[1]) &&
                                    std::isfinite(rawTan[2]) && std::isfinite(rawTan[3]);
@@ -1360,9 +1371,9 @@ class SceneManager final
                     outPermanentGeometryRejection = true;
                     return false;
                 }
-                const float* nn = vf.mNormals[i].getF32ptr();
+                const LLVector4a safeNormal = meshSourceNormal(vf, i);
+                const float* nn = safeNormal.getF32ptr();
                 const float* tt = vf.mTangents ? vf.mTangents[i].getF32ptr() : &localTangents4[std::size_t(i) * 4u];
-                const bool nOk = std::isfinite(nn[0]) && std::isfinite(nn[1]) && std::isfinite(nn[2]);
                 const bool tOk = std::isfinite(tt[0]) && std::isfinite(tt[1]) &&
                                  std::isfinite(tt[2]) && std::isfinite(tt[3]);
                 const float u0 = (vf.mTexCoords && std::isfinite(vf.mTexCoords[i].mV[0])) ? vf.mTexCoords[i].mV[0] : 0.0f;
@@ -1373,9 +1384,9 @@ class SceneManager final
                 positions[4 * i + 2] = pp[2];
                 positions[4 * i + 3] = 1.0f;
 
-                shading[12 * i + 0] = nOk ? nn[0] : 0.0f;
-                shading[12 * i + 1] = nOk ? nn[1] : 0.0f;
-                shading[12 * i + 2] = nOk ? nn[2] : 1.0f;
+                shading[12 * i + 0] = nn[0];
+                shading[12 * i + 1] = nn[1];
+                shading[12 * i + 2] = nn[2];
                 shading[12 * i + 3] = 0.0f;
                 shading[12 * i + 4] = tOk ? tt[0] : 0.0f;
                 shading[12 * i + 5] = tOk ? tt[1] : 0.0f;

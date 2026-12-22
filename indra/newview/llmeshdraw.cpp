@@ -451,6 +451,13 @@ bool buildOneCompanion(LLGLSLShader& base,
 
     // Do not attach separate objectSkinV/objectSkinRingV vertex objects: meshStore.slang
     // inlines skinning in the single vertex unit (GLSL 4.60 §4.8.1 invariant gl_Position).
+    // The dedicated skinned solid shadow, tree shadow and occlusion programs
+    // select skinning by filename and feature alone. Their copied defines
+    // lack HAS_SKIN, which selects the inline pose in both mesh routes.
+    if (savedObjSkinning)
+    {
+        out.addPermutation("HAS_SKIN", "1");
+    }
     out.mFeatures.hasObjectSkinning = false;
     const auto alphaModeIt = base.mDefines.find("DIFFUSE_ALPHA_MODE");
     const bool postLinkLightingHack = base.mFeatures.isAlphaLighting ||
@@ -470,6 +477,17 @@ bool buildOneCompanion(LLGLSLShader& base,
     out.mFeatures.hasLighting = savedHasLighting;
     out.mFeatures.calculatesLighting = savedCalcLighting;
     out.mFeatures.hasObjectSkinning = savedObjSkinning;
+
+    // Check linked binaries too. A static stage on a rigged draw otherwise
+    // silently accepts the submission and casts from the bind pose.
+    if (savedObjSkinning &&
+        (glGetUniformLocation(out.mProgramObject, "displayPose") < 0 ||
+         glGetUniformLocation(out.mProgramObject, "matrixPalette[0]") < 0))
+    {
+        LL_WARNS_ONCE("ShaderLoading") << out.mName << " missing inline skin palette" << LL_ENDL;
+        out.unload();
+        return false;
+    }
 
     // H12: Reflect active SSBO blocks per stage against GL limits before admitting this variant.
     llgeometry::gl46::ProgramStorageUsage refl{};
