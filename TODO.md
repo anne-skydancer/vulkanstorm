@@ -4,7 +4,7 @@
 
 Started 2026-12-22, the day of the cutoff. Both renderer redesigns were dropped that day. The work now keeps the existing renderer and makes it modern: OpenGL 4.6 as the minimum, shaders in Slang only, and the code in C++20. macOS support is dropped from this codebase.
 
-Work branches are cut from `vkstorm-devel`, which was reset to the release tip (`6105cc4082b`) on 2026-12-22.
+This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
 ## Main path, in order
 
@@ -27,7 +27,6 @@ These come from the legacy OpenGL survey of 2026-12-22. The cutoff already answe
 - [ ] Late occlusion results: count them as visible and never wait, or render conditionally.
 - [ ] Order of the work: performance first, or clean-up first.
 - [ ] Texture binding: multi-bind (core 4.6), or bindless textures (an extension).
-- [ ] Where the plan lives: folded into the renderer charter, or a separate programme.
 - [ ] Slang output: GLSL 4.60 per variant, or SPIR-V loaded into OpenGL.
 - [ ] Shader variants: built at build time, or chosen at run time with defines.
 - [ ] How the Slang conversion is staffed and costed.
