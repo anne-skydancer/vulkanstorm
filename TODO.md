@@ -26,8 +26,11 @@ This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 These come from the legacy OpenGL survey of 2026-12-22. The cutoff already answers two of them: 4.6 is the minimum, and there is no GLSL fallback when a driver rejects a shader.
 
 - [ ] Late occlusion results: count them as visible and never wait, or render conditionally.
-- [ ] Order of the work: performance first, or clean-up first.
 - [ ] Texture binding: multi-bind (core 4.6), or bindless textures (an extension).
 - [ ] Slang output: GLSL 4.60 per variant, or SPIR-V loaded into OpenGL.
 - [ ] Shader variants: built at build time, or chosen at run time with defines.
 - [ ] How the Slang conversion is staffed and costed.
+
+## Decided
+
+- Order of the work: clean-up first (owner, 2026-12-22).
