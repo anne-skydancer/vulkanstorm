@@ -8,6 +8,10 @@ frame path. A normal viewer build uses the checked-in outputs.
 
 ## What runs today
 
+The [migration ledger](slang-migration.md) lists the current producers,
+the original libraries still preloaded, and the fallback programs. The
+table below describes the data contracts used by the viewer.
+
 | Family | Viewer path | Inputs and output |
 | --- | --- | --- |
 | Screen | Colour copy, copy with depth, glow combine and FXAA input | One shared clip-space vertex stage. Each fragment has one or two sampled images and one RGBA output. Only the depth copy writes depth. |
@@ -16,7 +20,7 @@ frame path. A normal viewer build uses the checked-in outputs.
 | Coloured lamp shadows | Fixed world blend casters in the local shadow draw | A depth-indexed transmission store at SSBO 6. The solid map remains authoritative. |
 | Transparent motion | Main stochastic opacity and history blend | Per-pixel displacement bounds and coverage identity, with previous opaque depth. The sort order, eight samples and draw batches stay intact. |
 | Fixed lamp positions | Solid, tree, mask and PBR vertex layouts | Separate model-view and projection matrices, with existing fragment programs and texture helpers. |
-| World materials | Deferred PBR, legacy, diffuse, cutout, bump and eye fragments | Three or four G-buffer targets with the existing static and rigged vertex programs. |
+| World materials | Deferred PBR, legacy, diffuse, cutout, bump and eye fragments | Three or four G-buffer targets with generated static and rigged vertex stages. |
 | World position | Offline static geometry comparison only | Projection at 4, draw records at 5, vertex position at location 0. Writes a flat integer tag to R32UI and uses raster depth. |
 
 The screen loader in `indra/newview/llviewershadermgr.cpp` uses the generated
@@ -26,11 +30,12 @@ active sampler count and distinct valid channels. The single-colour copy also
 requires unit zero for downsampling. If admission fails, it restores the
 original shader level, both original interface stages and the depth permutation
 where applicable. The two glow fragments preserve four-channel addition and
-the existing FXAA input weights (0.299, 0.587, 0.144). FXAA itself is unchanged.
+the existing FXAA input weights (0.299, 0.587, 0.144). FXAA, SMAA and CAS
+use the generated post-processing routes.
 
-Lamp specialization starts in `scripts/shaders/lamps.py`. Packet and transmission
-adapters specialize the original scalar receiver after Slang validation.
-The sun, cloud, G-buffer and sorted transparency programs retain their paths.
+Lamp specialization starts in `scripts/shaders/lamps.py`. Slang supplies
+the packet, scalar, transmission and directional code. The loader chooses
+linked helpers and stages using the generated class and permutation tables.
 
 ## Stochastic transparency measurement
 
@@ -132,7 +137,7 @@ those pages, and current demand displaces idle pages first.
 
 ### Lamp packets and point faces
 
-The Windows 4.6 path admits the point, projector and full-screen projector
+The OpenGL 4.6 path admits the point, projector and full-screen projector
 programs together. It falls back to scalar programs if validation fails.
 A packet ends on a shader, topology or projected-image change, or at eight
 lights. Six scratch layers still serve the entire display. Each prefix
@@ -190,7 +195,7 @@ selection while the actual texture is rebound even after a name is recycled.
 
 ## World materials and G-buffer
 
-The viewer now pairs the existing static and rigged vertex programs with
+The viewer now pairs generated static and rigged vertex programs with
 Slang-generated fragments for the following deferred passes. Each layout
 is generated with and without the emissive attachment. The renderer selects
 the applicable set on shader load. A rigged draw shares the fragment with
@@ -241,11 +246,10 @@ The shader manager owns the shared helpers through all retries and releases
 them on reload and GL teardown. This lets the original program reuse a helper
 even when the rejected program was its only previous user.
 
-The G-buffer migration leaves forward and stochastic material evaluation,
-HUD, separate glTF scene-node programs, terrain, water, sky, shadows and the
-original vertex shaders in place. The following world geometry comparison still runs
-offline. It tests a possible replacement for position submission separately
-from the live material migration.
+Separate generated routes cover forward and stochastic materials, HUD,
+glTF scene nodes, terrain, water, sky and shadows. The following geometry
+comparison still runs offline. It tests object-space submission independently
+of the live material migration.
 
 ## Source and device contracts
 
