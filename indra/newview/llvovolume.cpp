@@ -5914,7 +5914,11 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
     const U8 stochastic_rank = (type == LLRenderPass::PASS_ALPHA) ? facep->getStochasticRank() : 0;
     // </Vulkanstorm>
 
-    if (index < FACE_DO_NOT_BATCH_TEXTURES && idx >= 0)
+    // The texture-list probe can fill a hole. Never modify a different
+    // buffer's batch, in particular the preceding resident single slice.
+    if (index < FACE_DO_NOT_BATCH_TEXTURES && idx >= 0 &&
+        facep->getVertexBuffer() && !facep->meshBinding().valid &&
+        !draw_vec[idx]->mMeshBinding.valid && draw_vec[idx]->mVertexBuffer == facep->getVertexBuffer())
     {
         if (mat || gltf_mat || draw_vec[idx]->mMaterial)
         { //can't batch textures when materials are present (yet)
@@ -6017,7 +6021,9 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         draw_info->mShaderMask = shader_mask;
         draw_info->mAvatar = facep->mAvatar;
         draw_info->mSkinInfo = facep->mSkinInfo;
-        draw_info->mMeshBinding = facep->meshBinding();
+        // A pending wearer can own a published slice but still need the
+        // compatibility producer. Switch all its passes on group handoff.
+        if (!facep->getVertexBuffer()) draw_info->mMeshBinding = facep->meshBinding();
         // <Vulkanstorm> stochastic transparency's face identity
         if (type == LLRenderPass::PASS_ALPHA || type == LLRenderPass::PASS_ALPHA_RIGGED)
         {
@@ -6102,10 +6108,12 @@ void LLVolumeGeometryManager::getGeometry(LLSpatialGroup* group)
 
 }
 
-// 5D: Lift MAX_FACE_COUNT = 4096U drop cap dynamically only for verified MeshStore-resident faces.
+// The buckets hold pointers, not packed vertices. Pending and resident
+// faces share the list and must not displace one another at the old limit.
 static bool grow_volume_face_buckets(LLFace*** (&allBuckets)[8])
 {
     const U32 oldCap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+    if (oldCap > U32_MAX / 2U) return false;
     const U32 newCap = oldCap * 2U;
     LLFace** allocated[8][2]{};
     for (int b = 0; b < 8; ++b)
@@ -6142,37 +6150,17 @@ static bool grow_volume_face_buckets(LLFace*** (&allBuckets)[8])
     return true;
 }
 
-template<typename T>
-static inline void add_face(T*** list, U32* count, T* face, bool liftCap, LLFace*** (&allBuckets)[8])
+static void add_face(LLFace*** list, U32* count, LLFace* face, LLFace*** (&allBuckets)[8])
 {
-    if (face->isState(LLFace::RIGGED))
+    const U32 bucket = face->isState(LLFace::RIGGED) ? 1u : 0u;
+    U32& used = count[bucket];
+    if (used >= sDynamicFaceBucketCap && !grow_volume_face_buckets(allBuckets))
     {
-        const U32 cap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
-        if (count[1] >= cap && liftCap)
-        {
-            grow_volume_face_buckets(allBuckets);
-        }
-        const U32 effectiveCap = (liftCap && sDynamicFaceBucketCap) ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
-        if (count[1] < effectiveCap)
-        {
-            face->setDrawOrderIndex(count[1]);
-            list[1][count[1]++] = face;
-        }
+        LL_WARNS_ONCE("MeshStore") << "Could not grow the volume face lists" << LL_ENDL;
+        return;
     }
-    else
-    {
-        const U32 cap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
-        if (count[0] >= cap && liftCap)
-        {
-            grow_volume_face_buckets(allBuckets);
-        }
-        const U32 effectiveCap = (liftCap && sDynamicFaceBucketCap) ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
-        if (count[0] < effectiveCap)
-        {
-            face->setDrawOrderIndex(count[0]);
-            list[0][count[0]++] = face;
-        }
-    }
+    face->setDrawOrderIndex(used);
+    list[bucket][used++] = face;
 }
 
 void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
@@ -6239,11 +6227,8 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     U32 normspec_count[2] = { 0 };
     U32 pbr_count[2] = { 0 };
 
-    static LLCachedControl<S32> max_vbo_size(gSavedSettings, "RenderMaxVBOSize", 512);
     static LLCachedControl<S32> max_node_size(gSavedSettings, "RenderMaxNodeSize", 65536);
-    U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
     U32 max_total = (max_node_size * 1024) / LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
-    max_vertices = llmin(max_vertices, (U32) 65535);
 
     const bool mesh_store_group = !group->isHUDGroup() && llgeometry::meshRuntime() != nullptr && llmeshdraw::companionsReady();
     if (mesh_store_group)
@@ -6257,9 +6242,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     };
     auto addBucketFace = [&](LLFace*** list, U32* count, LLFace* f)
     {
-        const bool faceOnMeshStore = mesh_store_group && f && llmeshdraw::canDrawFaceInAllPasses(*f) &&
-            (!f->isState(LLFace::RIGGED) || (f->mAvatar && f->mSkinInfo && llmeshscene::actorReadyForMeshStore(f->mAvatar)));
-        add_face(list, count, f, faceOnMeshStore, allBuckets);
+        add_face(list, count, f, allBuckets);
     };
 
     U32 cur_total = 0;
@@ -6983,8 +6966,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
     }
     // </Vulkanstorm>
 
-    //calculate maximum number of vertices to store in a single buffer
-    // Codex (c): Keep 65,535 batch vertex cap unconditionally so legacy U16 fallback buffers never wrap!
+    // Only the compatibility buffer adds a U16 base to the local indices.
     static LLCachedControl<S32> max_vbo_size(gSavedSettings, "RenderMaxVBOSize", 512);
     U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
     max_vertices = llmin(max_vertices, (U32) 65535);
@@ -7019,6 +7001,11 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
     LLSpatialGroup::buffer_texture_map_t publication;
     LLFace::BindShapeNormals bind_normals;
     const S32 texture_index_channels = LLGLSLShader::sIndexedTextureChannels;
+    const bool meshGroup = !hud_group && llgeometry::meshRuntime() && llmeshdraw::companionsReady();
+    const auto resident = [&](const LLFace* face) {
+        return meshGroup && face && llmeshdraw::canDrawFaceInAllPasses(*face) &&
+            (!rigged || (face->mAvatar && face->mSkinInfo && llmeshscene::actorReadyForMeshStore(face->mAvatar)));
+    };
 
     while (face_iter != end_faces)
     {
@@ -7027,8 +7014,6 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
         LLViewerTexture* tex = facep->getTexture();
         const LLTextureEntry* te = facep->getTextureEntry();
         const LLMaterialID matId = te->getMaterialID();
-
-        bool bake_sunlight = LLPipeline::sBakeSunlight && facep->getDrawable()->isStatic();
 
         U32 index_count = facep->getIndicesCount();
         U32 geom_count = facep->getGeomCount();
@@ -7041,10 +7026,17 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
         LLViewerTexture* texture_list[MAX_TEXTURE_COUNT];
 
         U32 texture_count = 0;
+        const bool runOnMeshStore = resident(facep);
 
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - face size");
-            if (batch_textures)
+            if (runOnMeshStore)
+            {
+                // These faces own independent local indices. The submitter
+                // assigns texture slots and splits commands without rebaking.
+                while (i != end_faces && resident(*i)) ++i;
+            }
+            else if (batch_textures)
             {
                 U8 cur_tex = 0;
                 facep->setTextureIndex(cur_tex);
@@ -7056,7 +7048,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                 if (can_batch_texture(facep))
                 { //populate texture_list with any textures that can be batched
                   //move i to the next unbatchable face
-                    while (i != end_faces)
+                    while (i != end_faces && !resident(*i))
                     {
                         facep = *i;
 
@@ -7128,7 +7120,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
             }
             else
             {
-                while (i != end_faces &&
+                while (i != end_faces && !resident(*i) &&
                     (LLPipeline::sTextureBindTest ||
                         (distance_sort ||
                             ((*i)->getTexture() == tex))))
@@ -7152,23 +7144,6 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                     ++i;
                     index_count += facep->getIndicesCount();
                     geom_count += facep->getGeomCount();
-                }
-            }
-        }
-
-        // 5D & S4: Retire the volume LLVertexBuffer CPU mirror only when every face in [face_iter, i)
-        // has a published MeshStore binding AND loaded companion variants for all passes it can enter!
-        bool runOnMeshStore = !hud_group && llgeometry::meshRuntime() != nullptr && llmeshdraw::companionsReady();
-        if (runOnMeshStore)
-        {
-            for (LLFace** chk = face_iter; chk < i; ++chk)
-            {
-                const LLFace* f = *chk;
-                if (!f || !llmeshdraw::canDrawFaceInAllPasses(*f) ||
-                    (rigged && (!f->mAvatar || !f->mSkinInfo || !llmeshscene::actorReadyForMeshStore(f->mAvatar))))
-                {
-                    runOnMeshStore = false;
-                    break;
                 }
             }
         }
@@ -7268,6 +7243,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
             //append face to appropriate render batch
 
             bool force_simple = facep->getPixelArea() < FORCE_SIMPLE_RENDER_AREA;
+            const bool bake_sunlight = LLPipeline::sBakeSunlight && facep->getDrawable()->isStatic();
             bool fullbright = facep->isState(LLFace::FULLBRIGHT);
             if ((mask & LLVertexBuffer::MAP_NORMAL) == 0)
             { //paranoia check to make sure GL doesn't try to read non-existant normals
