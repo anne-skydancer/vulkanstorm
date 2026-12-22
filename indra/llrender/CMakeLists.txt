@@ -57,6 +57,12 @@ set(llrender_HEADER_FILES
     llgeometrypalette.h
     llgeometryplatform.h
     llgl46entry.h
+    llmemoryledger.h
+    llmeshcounters.h
+    llmeshjournal.h
+    llmeshrecords.h
+    llmeshslabs.h
+    llmeshstore.h
     llwindowframebuffer.h
     llwindowgl.h
     llmeshsupply.h
