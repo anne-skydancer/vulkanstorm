@@ -10,8 +10,8 @@ This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
 - [ ] **OpenGL 4.6 as the minimum, macOS removed.** Delete the paths that let the viewer run below 4.6: the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Delete the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches. The exact deletion list is approved before any code changes.
 - [ ] **Slang only.** Convert the hybrid Slang/GLSL shaders to pure Slang and retire the handwritten GLSL.
-- [ ] **C++20.** Modernise the existing code to C++20, module by module.
 - [ ] **Migrate to Clang.** Build with Clang on every platform, in place of MSVC on Windows and GCC on Linux.
+- [ ] **C++20.** Modernise the existing code to C++20, module by module.
 
 ## Investigations
 
