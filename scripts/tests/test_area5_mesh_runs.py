@@ -171,7 +171,68 @@ int main() {
 """
 
 
+BIND_SHAPE = r"""
+#include <cmath>
+#include <cassert>
+#include <array>
+#include <cstring>
+#include <iostream>
+#include <glm/glm.hpp>
+#include <glm/gtc/type_ptr.hpp>
+using F32 = float;
+struct alignas(16) LLMatrix4a {
+    float x[16];
+    const float* getF32ptr() const { return x; }
+    void loadu(const float* p) { std::memcpy(x, p, sizeof(x)); }
+};
+struct LLFace {
+@FACE@
+};
+@REF@
+@STORE@
+int main() {
+    LLFace::BindShapeNormals oracle;
+    BindNormalsCache actual;
+    int bad = 0, prior = 0;
+    for(int k=0;k<2000;++k) {
+        int i=(k%51)/2;
+        glm::mat4 m(1.f);
+        m[0][0]=.25f+float(i)/39.f; m[1][1]=1.25f+float(i)/23.f; m[2][2]=.57f;
+        m[0][1]=i*.003f; m[2][1]=.0034f;
+        m[3][0]=10.f-i; m[3][2]=3576.24f;
+        LLMatrix4a shape;
+        shape.loadu(glm::value_ptr(m));
+        auto& ref=oracle.resolve(shape);
+        auto& got=actual.resolve(shape);
+        bad+=std::memcmp(ref.x,got.x,sizeof(ref.x))!=0;
+        // The orthonormal-only inverse followed by transpose leaves the linear part unchanged.
+        prior+=std::memcmp(ref.x,shape.x,3*sizeof(float))!=0;
+    }
+    std::cout << "Bind normal matrices checked 2000, different " << bad << ", prior shortcut different " << prior << "\n";
+    return (bad || prior!=2000);
+}
+"""
+
+
 class MeshRuns(unittest.TestCase):
+    def test_bind_shape_normal_cache(self):
+        # Exercise the actual #709 path and the store with identical GLM flags.
+        dirs = [*ROOT.glob('build-*/packages/include'), Path('/usr/include'), Path('/usr/local/include')]
+        include = next((p for p in dirs if (p / 'glm/glm.hpp').is_file()), None)
+        if include is None:
+            self.skipTest('GLM headers require a configured viewer build or a system install')
+        src = ROOT / 'indra/newview'
+        face = (src / 'llface.h').read_text(encoding='utf-8')
+        legacy = (src / 'llface.cpp').read_text(encoding='utf-8')
+        scene = (src / 'llmeshscene.cpp').read_text(encoding='utf-8')
+        start = face.index('    class BindShapeNormals')
+        definition = face[start:face.index('    bool getGeometryVolume(', start)]
+        ref = legacy[legacy.index('const LLMatrix4a& LLFace::BindShapeNormals::resolve'):
+                     legacy.index('bool LLFace::getGeometryVolume(')]
+        store = scene[scene.index('struct BindNormalsCache'):scene.index('struct BumpRefreshSignature')]
+        source = BIND_SHAPE.replace('@FACE@', definition).replace('@REF@', ref).replace('@STORE@', store)
+        self.compile_and_run(source, ['-isystem', include])
+
     def test_normal_and_skinned_shadow_preparation(self):
         scene = (ROOT / 'indra/newview/llmeshscene.cpp').read_text(encoding='utf-8')
         draw = (ROOT / 'indra/newview/llmeshdraw.cpp').read_text(encoding='utf-8')
@@ -190,7 +251,7 @@ class MeshRuns(unittest.TestCase):
         source = PRELUDE + buckets + START + cpp[begin:cut] + FINISH
         self.compile_and_run(source)
 
-    def compile_and_run(self, source):
+    def compile_and_run(self, source, flags=()):
         compiler = shutil.which('clang++') or shutil.which('g++')
         self.assertIsNotNone(compiler)
         TEMP.mkdir(exist_ok=True)
@@ -199,7 +260,7 @@ class MeshRuns(unittest.TestCase):
             path = Path(folder) / 'mixed.cpp'
             path.write_text(source, encoding='utf-8')
             exe = path.with_suffix('.exe')
-            subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', path, '-o', exe],
+            subprocess.run([compiler, '-std=c++17', '-Wall', '-Wextra', '-Werror', *flags, path, '-o', exe],
                            check=True, env=env, timeout=120)
             subprocess.run([exe], check=True, env=env, timeout=30)
 

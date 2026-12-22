@@ -73,7 +73,7 @@ def read_sample(path):
     return groups
 
 
-def reference_vao(pos, weights, elements):
+def reference_vao(pos, weights, elements, shading):
     name = U()
     fn('glCreateVertexArrays', None, I, P)(1, C.byref(name))
     for loc, buf, size in [(p.ATTRIBS['position'], pos, 3), (p.ATTRIBS['weight4'], weights, 4)]:
@@ -82,6 +82,12 @@ def reference_vao(pos, weights, elements):
             fn('glEnableVertexArrayAttrib', None, U, U)(name, loc)
             fn('glVertexArrayAttribFormat', None, U, U, I, U, C.c_ubyte, U)(name, loc, size, 0x1406, 0, 0)
             fn('glVertexArrayAttribBinding', None, U, U, U)(name, loc, loc)
+    if weights:
+        loc = p.ATTRIBS['normal']
+        fn('glVertexArrayVertexBuffer', None, U, U, U, S, I)(name, loc, shading, 0, 48)
+        fn('glEnableVertexArrayAttrib', None, U, U)(name, loc)
+        fn('glVertexArrayAttribFormat', None, U, U, I, U, C.c_ubyte, U)(name, loc, 3, 0x1406, 0, 0)
+        fn('glVertexArrayAttribBinding', None, U, U, U)(name, loc, loc)
     fn('glVertexArrayElementBuffer', None, U, U)(name, elements)
     return name.value
 
@@ -96,8 +102,9 @@ def programs(skin, pulled, world):
     if skin:
         ref.append((VERTEX, (gl.WORLD_DIR / 'objectSkinRingV.glsl').read_text()))
     src = gl.mesh_stage_sources('meshPbrV' if world else 'meshSunShadowV', flags)
-    return (gl.link_program(ref, legacy_attribs=True, tf_varyings=['gl_Position']),
-            gl.link_program(src, tf_varyings=['gl_Position']))
+    fields = ['gl_Position', 'vary_normal'] if world and skin else ['gl_Position']
+    return (gl.link_program(ref, legacy_attribs=True, tf_varyings=fields),
+            gl.link_program(src, tf_varyings=fields))
 
 
 class Group:
@@ -137,7 +144,7 @@ class Group:
         ob = p.create_buffer(np.frombuffer(b''.join(orders), 'u1'))
         self.vao = gl.create_mesh_vao(self.pos, self.sh, self.wt, ob, elems, pulled, skin)
         pos = self.pos if skin else p.create_buffer(np.pad(np.vstack(baked), ((0, 0), (0, 1))))
-        self.ref = reference_vao(pos, self.wt, elems)
+        self.ref = reference_vao(pos, self.wt, elems, self.sh)
         self.programs = {}
         for world in (False, True):
             old, new = programs(skin, pulled, world)
@@ -180,7 +187,7 @@ class Group:
     def clip(self, store, world):
         self.bind(store, world)
         # Separate, poisoned destinations so an incomplete write cannot pass.
-        out = np.full((self.n, 4), 0x7FC00001 + int(store), dtype='u4')
+        out = np.full((self.n, 7 if self.skin and world else 4), 0x7FC00001 + int(store), dtype='u4')
         target = p.create_buffer(out)
         bind = fn('glBindBufferBase', None, U, U, U)
         bind(p.FEEDBACK, 0, target)
@@ -227,7 +234,10 @@ def replay(path, repeats):
         for world in (False, True):
             old = group.clip(False, world)
             new = group.clip(True, world)
-            differences = np.count_nonzero(np.any(old != new, axis=1))
+            if skin and world:
+                assert np.array_equal(old[:, 4:], new[:, 4:]), ('rigged normal mismatch', pull,
+                    np.count_nonzero(np.any(old[:, 4:] != new[:, 4:], axis=1)))
+            differences = np.count_nonzero(np.any(old[:, :4] != new[:, :4], axis=1))
             assert not differences, (skin, pull, world, differences, group.n)
             del old, new
         runs.append(group)
@@ -254,6 +264,7 @@ def replay(path, repeats):
     assert np.array_equal(ref, pixels(True))
     stats = dict(renderer=renderer, faces=sum(len(r.commands) for r in runs),
                  sun_and_world_clip_vectors=sum(r.n for r in runs)*2,
+                 rigged_normal_vectors=sum(r.n for r in runs if r.skin), normal_differences=0,
                  depth_pixels=ref.size, covered_pixels=int((ref < 0xffffffff).sum()),
                  clip_differences=0, depth_differences=0)
     if repeats:
