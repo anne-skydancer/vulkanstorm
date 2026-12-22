@@ -24,9 +24,21 @@ bool inGBuffer() noexcept;
 bool canSubmitSun(const LLRenderTarget& cascade) noexcept;
 
 #if LL_HAS_GL46_DEVICE
+namespace gl46
+{
+class GlMeshRuntime;
+}
+
 // The shader manager can run before display storage is created. Query
 // this context's entry points and limits without allocating or binding.
 bool supportsDisplayPalette() noexcept;
+
+// The Area 5 mesh store runtime, opened on first use. Null unless this is the owner's context, inside an
+// outer display that can draw (not a snapshot), and the context supports the store. The caller is the display
+// thread. The runtime allocates nothing until open() is called on it.
+gl46::GlMeshRuntime* meshRuntime() noexcept;
+// The runtime outside a display, for releases and other bookkeeping that issues no GL call. Null when none exists.
+gl46::GlMeshRuntime* meshRuntimeForBookkeeping() noexcept;
 #endif
 
 // Zero selects the ordinary uniform palette. A nonzero selector refers

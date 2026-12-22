@@ -147,6 +147,7 @@ struct FakeFence final : FenceSource
     bool waitSucceeds{false};
     int waits{};
     Serial completed() noexcept override { return done; }
+    Serial pending() noexcept override { return done + 1; }
     bool wait(Serial serial, std::chrono::nanoseconds timeout) noexcept override
     {
         ++waits;

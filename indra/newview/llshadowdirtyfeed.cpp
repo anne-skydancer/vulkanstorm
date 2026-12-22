@@ -439,6 +439,21 @@ void LLShadowDirtyFeed::pushExtents(LLDrawable* drawable, Cause cause)
 }
 
 // static
+void LLShadowDirtyFeed::pushBox(const Aabb& box, Cause cause)
+{
+    if (!tracking())
+    {
+        return;
+    }
+    if (!on_main_thread())
+    {
+        sOffThread.store(true);
+        return;
+    }
+    push(box, cause);
+}
+
+// static
 void LLShadowDirtyFeed::noteRebuild(LLDrawable* drawable, U32 rebuild_flag)
 {
     if (!tracking())

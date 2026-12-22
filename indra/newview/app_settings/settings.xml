@@ -12624,6 +12624,17 @@ Change of this parameter will affect the layout of buttons in notification toast
     <key>Backup</key>
     <integer>0</integer>
   </map>
+  <key>RenderMeshStoreJournal</key>
+  <map>
+    <key>Comment</key>
+    <string>Area 5 mesh store (stage 5A, debug): keep the GPU mesh store and its persistent Placement and Look rows current once per frame. Nothing is drawn from it yet. Off by default.</string>
+    <key>Persist</key>
+    <integer>0</integer>
+    <key>Type</key>
+    <string>Boolean</string>
+    <key>Value</key>
+    <integer>0</integer>
+  </map>
   <key>RenderShadowMethod</key>
   <map>
     <key>Comment</key>

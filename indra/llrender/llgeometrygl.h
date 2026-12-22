@@ -51,6 +51,18 @@ public:
         return true;
     }
 
+    // Waits on the fence of `serial` for at most `timeoutNs` (bounded back-pressure, never a hang). False on
+    // timeout, on an error and for a serial that has not been sealed yet.
+    bool wait(Serial serial, std::uint64_t timeoutNs) noexcept
+    {
+        if (serial <= mCompleted) return true;
+        if (serial > mSubmitted) return false;
+        constexpr GLbitfield flushCommands = 0x00000001; // GL_SYNC_FLUSH_COMMANDS_BIT
+        const GLenum result = glClientWaitSync(mPending[(serial - 1) % capacity], flushCommands, timeoutNs);
+        if (result != GL_CONDITION_SATISFIED && result != GL_ALREADY_SIGNALED) return false;
+        return poll() && serial <= mCompleted;
+    }
+
     bool seal() noexcept
     {
         if (mSubmitted - mCompleted == capacity) return true;
@@ -244,6 +256,10 @@ public:
     }
 
     bool end() noexcept { return mTimeline.seal(); }
+
+    Serial nextFence() const noexcept { return mTimeline.next(); }
+    Serial completedFence() const noexcept { return mTimeline.completed(); }
+    bool waitFence(Serial serial, std::uint64_t timeoutNs) noexcept { return mTimeline.wait(serial, timeoutNs); }
 
     Palette uploadPalette(const void* key, const float* data, Word joints) noexcept
     {

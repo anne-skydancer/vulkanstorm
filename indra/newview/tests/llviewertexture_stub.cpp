@@ -32,3 +32,8 @@ void LLViewerTexture::setBoostLevel(int level)
 {
 }
 
+
+void LLViewerTexture::setParcelMedia(LLViewerMediaTexture* media)
+{
+    mParcelMedia = media;
+}

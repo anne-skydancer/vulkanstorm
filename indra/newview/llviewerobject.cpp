@@ -28,6 +28,7 @@
 
 #include "llviewerobject.h"
 #include "llshadowdirtyfeed.h" // <Vulkanstorm/> the projector shadow pool's classifier
+#include "llmeshscene.h"
 #include "llscripteditorws.h"
 
 #include "llaudioengine.h"
@@ -5680,10 +5681,21 @@ void LLViewerObject::updateTEMaterialTextures(U8 te)
 
     if (mat != nullptr)
     {
+        const auto prevBase = mat->mBaseColorTexture;
+        const auto prevNorm = mat->mNormalTexture;
+        const auto prevOrm = mat->mMetallicRoughnessTexture;
+        const auto prevEmis = mat->mEmissiveTexture;
+
         mat->mBaseColorTexture = fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_BASE_COLOR]);
         mat->mNormalTexture = fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_NORMAL]);
         mat->mMetallicRoughnessTexture = fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_METALLIC_ROUGHNESS]);
         mat->mEmissiveTexture= fetch_texture(mat->mTextureId[LLGLTFMaterial::GLTF_TEXTURE_INFO_EMISSIVE]);
+
+        if (mat->mBaseColorTexture != prevBase || mat->mNormalTexture != prevNorm ||
+            mat->mMetallicRoughnessTexture != prevOrm || mat->mEmissiveTexture != prevEmis)
+        {
+            llmeshscene::notifyGltfMaterialInstanceChanged(mat);
+        }
     }
 }
 

@@ -92,6 +92,7 @@ public:
     // is static and drawn, so it is a fixed caster: its changes push, and so does the edge where it becomes active or static.
     static void noteDrawable(LLDrawable* drawable, Cause cause, Source source = Source::Other);
     static void pushExtents(LLDrawable* drawable, Cause cause); // the drawable's extents, no skip test, no flag refresh
+    static void pushBox(const llprojectorpool::Aabb& box, Cause cause); // one box, main thread only (the mesh scene pushes the old and the new bounds)
 
     // LLPipeline::markRebuild: only a rebuild that can change the picture counts (llprojectorpool::rebuildDirties: volume, rigged,
     // position alone; not texcoord, colour or the whole REBUILD_GEOMETRY set).

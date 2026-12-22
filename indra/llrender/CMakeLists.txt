@@ -59,6 +59,7 @@ set(llrender_HEADER_FILES
     llgl46entry.h
     llmemoryledger.h
     llmeshcounters.h
+    llmeshgl46.h
     llmeshjournal.h
     llmeshrecords.h
     llmeshslabs.h
@@ -117,6 +118,8 @@ add_library (llrender ${llrender_SOURCE_FILES})
 target_include_directories( llrender  INTERFACE   ${CMAKE_CURRENT_SOURCE_DIR})
 
 set_property(TARGET llrender PROPERTY POSITION_INDEPENDENT_CODE ON)
+# The mesh store world sweep reads the device back. Feature and diagnostic builds only: not in Release.
+target_compile_definitions(llrender PRIVATE $<$<NOT:$<CONFIG:Release>>:VKSTORM_MESH_SWEEP=1>)
 
 # Libraries on which this library depends, needed for Linux builds
 # Sort by high-level to low-level

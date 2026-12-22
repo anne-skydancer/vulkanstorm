@@ -55,6 +55,7 @@
 #include "llappviewer.h"
 #include "llface.h"
 #include "llshadowdirtyfeed.h"
+#include "llmeshscene.h"
 #include "llviewercamera.h"
 #include "lltextureentry.h"
 #include "lltexturemanagerbridge.h"
@@ -828,6 +829,24 @@ LLViewerTexture::LLViewerTexture(const LLImageRaw* raw, bool usemipmaps) :
 
     mID.generate();
     sImageCount++;
+}
+
+void LLViewerTexture::setParcelMedia(LLViewerMediaTexture* media)
+{
+    if (mParcelMedia == media)
+    {
+        return;
+    }
+    mParcelMedia = media;
+    const U32 count = mNumFaces[LLRender::DIFFUSE_MAP];
+    llassert(count <= mFaceList[LLRender::DIFFUSE_MAP].size());
+    for (U32 i = 0; i < count; ++i)
+    {
+        if (LLFace* facep = mFaceList[LLRender::DIFFUSE_MAP][i])
+        {
+            llmeshscene::notifyFaceMediaChanged(facep);
+        }
+    }
 }
 
 LLViewerTexture::~LLViewerTexture()

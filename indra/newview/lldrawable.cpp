@@ -53,6 +53,7 @@
 #include "llviewerobjectlist.h"
 #include "llviewerwindow.h"
 #include "llvocache.h"
+#include "llmeshscene.h"
 #include "llcontrolavatar.h"
 #include "lldrawpoolavatar.h"
 
@@ -601,6 +602,7 @@ void LLDrawable::makeStatic(bool warning_enabled)
         if (mVObjp->getPCode() == LL_PCODE_VOLUME)
         {
             gPipeline.markRebuild(this, LLDrawable::REBUILD_VOLUME);
+            llmeshscene::noteMoved(this); // the placement basis changed: agent space to the region
         }
 
         if (mSpatialBridge)

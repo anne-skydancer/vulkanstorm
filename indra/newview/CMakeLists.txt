@@ -545,6 +545,7 @@ set(viewer_SOURCE_FILES
     llmediadataclient.cpp
     llmenuoptionpathfindingrebakenavmesh.cpp
     llmeshrepository.cpp
+    llmeshscene.cpp
     llmimetypes.cpp
     llmodelpreview.cpp
     llmorphview.cpp
@@ -1459,6 +1460,7 @@ set(viewer_HEADER_FILES
     llmenuoptionpathfindingrebakenavmesh.h
     llmeshdelivery.h
     llmeshrepository.h
+    llmeshscene.h
     llmeshretry.h
     llmimetypes.h
     llmodelpreview.h
@@ -2394,6 +2396,9 @@ add_executable(${VIEWER_BINARY_NAME}
     MACOSX_BUNDLE
     ${viewer_SOURCE_FILES}
     )
+
+# The mesh store world sweep (a diagnostic) is compiled into feature and diagnostic builds, never into Release.
+target_compile_definitions(${VIEWER_BINARY_NAME} PRIVATE $<$<NOT:$<CONFIG:Release>>:VKSTORM_MESH_SWEEP=1>)
 
 # add package files
 file(GLOB EVENT_HOST_SCRIPT_GLOB_LIST

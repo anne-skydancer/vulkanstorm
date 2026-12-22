@@ -53,6 +53,8 @@ class FenceSource
 public:
     virtual ~FenceSource() = default;
     virtual Serial completed() noexcept = 0;
+    // The serial the current display's fence will carry: a release made now was last read by that frame.
+    virtual Serial pending() noexcept = 0;
     virtual bool wait(Serial serial, std::chrono::nanoseconds timeout) noexcept = 0;
 };
 

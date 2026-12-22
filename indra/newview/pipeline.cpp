@@ -81,6 +81,7 @@
 #include "llhudtext.h"
 #include "lllightconstants.h"
 #include "llmeshrepository.h"
+#include "llmeshscene.h"
 #include "llpipelinelistener.h"
 #include "llresmgr.h"
 #include "llselectmgr.h"
@@ -755,6 +756,7 @@ LLPipeline::~LLPipeline()
 void LLPipeline::cleanup()
 {
     assertInitialized();
+    llmeshscene::reset();
     mAlphaMeasure.release();
 
     mGroupQ1.clear() ;
@@ -3141,6 +3143,9 @@ void LLPipeline::prepareScene(F32 max_dtime)
     }
 
     llscene::finishMeshes(mMeshDirtyGroup, 0);
+
+    // The one place the GPU mesh store is brought up to date (stage 5A); a no-op while the journal is off.
+    llmeshscene::prepareDisplay();
 }
 
 void LLPipeline::updateGeom(F32 max_dtime)
@@ -3305,6 +3310,8 @@ void LLPipeline::markMoved(LLDrawable *drawablep, bool damped_motion)
 
     assertInitialized();
 
+    llmeshscene::noteMoved(drawablep);
+
     // <Vulkanstorm> the projector shadow pool: the extents it moves from (the move's end is pushed by the partition's move)
     LLShadowDirtyFeed::noteDrawable(drawablep, llprojectorpool::Cause::Edit, LLShadowDirtyFeed::Source::Move);
 
@@ -3379,6 +3386,7 @@ void LLPipeline::shiftObjects(const LLVector3 &offset)
     mAlphaSTHistory.invalidate();
     mShadowSTHistory.invalidate(); // <Vulkanstorm/> the same for the Stochastic shadows' history
     LLShadowDirtyFeed::noteShift(offset); // <Vulkanstorm/> the projector pool's pending dirty boxes move with agent space
+    llmeshscene::noteAgentShift(offset);
 
     LLVector4a offseta;
     offseta.load3(offset.mV);
@@ -3423,6 +3431,7 @@ void LLPipeline::markTextured(LLDrawable *drawablep)
     if (drawablep && !drawablep->isDead() && assertInitialized())
     {
         mRetexturedList.insert(drawablep);
+        llmeshscene::noteTextured(drawablep);
         LLShadowDirtyFeed::noteTextured(drawablep); // <Vulkanstorm/> the projector shadow pool: a retextured alpha caster
     }
 }
@@ -3505,6 +3514,7 @@ void LLPipeline::markRebuild(LLDrawable *drawablep, LLDrawable::EDrawableFlags f
         }
         drawablep->setState(flag);
         LLShadowDirtyFeed::noteRebuild(drawablep, (U32)flag); // <Vulkanstorm/> the projector shadow pool: a rebuild that can change a picture
+        llmeshscene::noteRebuild(drawablep, (U32)flag);
     }
 }
 

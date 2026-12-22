@@ -12,9 +12,12 @@
 #if LL_HAS_GL46_DEVICE
 #include "llgl46entry.h"
 #include "llgeometrygl.h"
+#include "llmeshgl46.h"
 #include "llpalettebuffer.h"
 #include "llwindowgl.h"
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <new>
 #endif
 
@@ -66,11 +69,24 @@ namespace
 using gl46::Word;
 using gl46::Serial;
 
+// The timeline of the device, as the mesh store's rings see it.
+struct DeviceFence final : render::slabs::FenceSource
+{
+    gl46::Device& device;
+    explicit DeviceFence(gl46::Device& d) noexcept : device(d) {}
+    Serial completed() noexcept override { return device.completedFence(); }
+    Serial pending() noexcept override { return device.nextFence(); }
+    bool wait(Serial serial, std::chrono::nanoseconds timeout) noexcept override
+    {
+        return device.waitFence(serial, static_cast<std::uint64_t>(std::max<std::int64_t>(timeout.count(), 0)));
+    }
+};
+
 // Only the window thread installs a device. Shared upload contexts run
 // LLRender::init(false) and LLRender::shutdown() without entering here.
 struct Owner final
 {
-    explicit Owner(Serial epoch) : device(epoch, 512ull << 20) {}
+    explicit Owner(Serial epoch) : device(epoch, 512ull << 20), meshStore(epoch), fence(device) {}
 #if LL_WINDOWS
     HGLRC context = wglGetCurrentContext();
     HDC drawable = wglGetCurrentDC();
@@ -83,6 +99,8 @@ struct Owner final
     const bool paletteSupported = supportsDisplayPalette();
     gl46::PaletteBuffer palettes;
     gl46::Device device;
+    gl46::GlMeshRuntime meshStore; // allocates nothing until the journal opens it
+    DeviceFence fence;
     gl46::WindowSurface surface;
     bool drawing{}, fault{};
     unsigned depth{};
@@ -247,6 +265,7 @@ void shutdown() noexcept
     if (owner->current() && glGetGraphicsResetStatus() == GL_NO_ERROR)
     {
         owner->palettes.restore();
+        owner->meshStore.close();
         if (llrender::windowFramebuffer) glBindFramebuffer(GL_FRAMEBUFFER, 0);
         owner->surface.close();
         llmesh::restoreBindings();
@@ -257,6 +276,7 @@ void shutdown() noexcept
         // A reset or a different context invalidates the owner's VAOs.
         // Never issue a delete against recycled names in another context.
         llmesh::abandonBindings();
+        owner->meshStore.abandon();
     }
     if (llrender::windowFramebuffer == LLRenderTarget::sCurFBO) LLRenderTarget::sCurFBO = 0;
     llrender::windowFramebuffer = 0;
@@ -277,6 +297,7 @@ Display::Display(bool snapshot) noexcept
         return;
     }
     owner->drawing = true;
+    owner->meshStore.beginDisplay(owner->fence);
 }
 
 Display::~Display()
@@ -284,7 +305,11 @@ Display::~Display()
     if (!mOwner || !owner || --owner->depth || !owner->drawing) return;
     owner->drawing = false;
     const bool current = owner->current();
-    if (current) owner->palettes.restore();
+    if (current)
+    {
+        owner->meshStore.sealDisplay(owner->device.nextFence());
+        owner->palettes.restore();
+    }
     if (!current || !owner->device.end())
     {
         owner->fault = true;
@@ -319,6 +344,17 @@ bool prepareSwap() noexcept
 bool active() noexcept
 {
     return owner && owner->drawing && owner->depth == 1;
+}
+
+gl46::GlMeshRuntime* meshRuntime() noexcept
+{
+    return (owner && owner->paletteSupported && !owner->fault && owner->drawing && owner->depth == 1 && owner->current())
+        ? &owner->meshStore : nullptr;
+}
+
+gl46::GlMeshRuntime* meshRuntimeForBookkeeping() noexcept
+{
+    return owner ? &owner->meshStore : nullptr;
 }
 
 Palette uploadPalette(const void* identity, const float* packed, Word joints) noexcept

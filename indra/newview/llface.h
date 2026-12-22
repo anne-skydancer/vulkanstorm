@@ -231,7 +231,7 @@ public:
     F32         getTextureVirtualSize() ;
     void        resetVirtualSize();
 
-    void        setHasMedia(bool has_media)  { mHasMedia = has_media ;}
+    void        setHasMedia(bool has_media);
     bool        hasMedia() const ;
 
     void        setMediaAllowed(bool is_media_allowed)  { mIsMediaAllowed = is_media_allowed; }

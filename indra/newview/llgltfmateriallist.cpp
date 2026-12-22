@@ -26,6 +26,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llgltfmateriallist.h"
+#include "llmeshscene.h"
 
 #include "llagent.h"
 #include "llassetstorage.h"
@@ -235,6 +236,10 @@ void LLGLTFMaterialList::applyOverrideMessage(LLMessageSystem* msg, const std::s
                 if (obj)
                 {
                     obj->setTEGLTFMaterialOverride(te, mat);
+                    if (obj->getTE(te))
+                    {
+                        llmeshscene::notifyGltfBaseResolved(obj->getTE(te)->getMaterialID().asUUID());
+                    }
                     if (obj->getTE(te) && obj->getTE(te)->isSelected())
                     {
                         handle_gltf_override_message.doSelectionCallbacks(id, te);
@@ -622,6 +627,7 @@ void LLGLTFMaterialList::onAssetLoadComplete(const LLUUID& id, LLAssetType::ETyp
             }
 
             asset_data->mMaterial->materialComplete(true);
+            llmeshscene::notifyGltfBaseResolved(id);
 
             delete asset_data;
         });

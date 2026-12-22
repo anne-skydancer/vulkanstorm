@@ -57,6 +57,7 @@
 #include "llvoavatar.h"
 #include "llsculptidsize.h"
 #include "llmeshrepository.h"
+#include "llmeshscene.h"
 #include "llskinningutil.h"
 // [RLVa:KB] - Checked: RLVa-2.0.0
 #include "rlvhandler.h"
@@ -2361,6 +2362,15 @@ void LLFace::renderIndexed()
 }
 
 //check if the face has a media
+void LLFace::setHasMedia(bool has_media)
+{
+    if (mHasMedia != has_media)
+    {
+        mHasMedia = has_media;
+        llmeshscene::notifyFaceMediaChanged(this);
+    }
+}
+
 bool LLFace::hasMedia() const
 {
     if(mHasMedia)

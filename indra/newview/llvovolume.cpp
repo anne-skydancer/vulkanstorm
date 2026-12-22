@@ -75,6 +75,7 @@
 #include "llmediaentry.h"
 #include "llmediadataclient.h"
 #include "llmeshrepository.h"
+#include "llmeshscene.h"
 #include "llnotifications.h"
 #include "llnotificationsutil.h"
 #include "llagent.h"
@@ -270,6 +271,7 @@ LLVOVolume::LLVOVolume(const LLUUID &id, const LLPCode pcode, LLViewerRegion *re
 LLVOVolume::~LLVOVolume()
 {
     LL_PROFILE_ZONE_SCOPED;
+    llmeshscene::unregisterVolume(this);
     delete mTextureAnimp;
     mTextureAnimp = NULL;
     delete mVolumeImpl;
@@ -296,6 +298,7 @@ void LLVOVolume::markDead()
     if (!mDead)
     {
         LL_PROFILE_ZONE_SCOPED;
+        llmeshscene::unregisterVolume(this);
         if (getVolume())
         {
             LLSculptIDSize::instance().rem(getVolume()->getParams().getSculptID());
@@ -842,6 +845,7 @@ void LLVOVolume::animateTextures()
                 tex_mat *= mat;
 
                 tex_mat.translate(trans);
+                llmeshscene::notifyFaceDirty(facep);
             }
         }
         else
