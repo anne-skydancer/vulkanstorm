@@ -40,6 +40,7 @@
 #include "llcubemap.h"
 #include "lldrawpool.h"
 #include "llface.h"
+#include "llmeshbinding.h"
 #include "llviewercamera.h"
 #include "llvector4a.h"
 #include "llvoavatar.h"
@@ -160,6 +161,7 @@ public:
     // face in the stochastic passes. The faces of a draw share one rank: registerFace breaks the batch
     // where the rank changes. Every draw of a face without a coincident earlier face has rank 0.
     U8 mStochasticRank = 0;
+    llmeshscene::FaceBinding mMeshBinding{};
 
     struct CompareTexture
     {

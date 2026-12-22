@@ -12,6 +12,7 @@
 #if LL_HAS_GL46_DEVICE
 #include "llgl46entry.h"
 #include "llgeometrygl.h"
+#include "llmeshgl46.h"
 #include "llpalettebuffer.h"
 #include "llwindowgl.h"
 #include <atomic>
@@ -61,6 +62,28 @@ bool supportsDisplayPalette() noexcept
     return profile == GL_CONTEXT_CORE_PROFILE_BIT && bindings > GLint(pose::binding) && blocks > 0;
 }
 
+bool supportsMeshStore() noexcept
+{
+    if (!supportsDisplayPalette()) return false;
+    if (!LL_GL46_ENTRY(glCopyNamedBufferSubData) ||
+        !LL_GL46_ENTRY(glVertexArrayBindingDivisor) ||
+        !LL_GL46_ENTRY(glVertexArrayVertexBuffer) ||
+        !LL_GL46_ENTRY(glDrawElementsInstancedBaseVertexBaseInstance) ||
+        !LL_GL46_ENTRY(glBindBufferRange) ||
+        !LL_GL46_ENTRY(glFlushMappedNamedBufferRange) ||
+        !LL_GL46_ENTRY(glGetProgramInterfaceiv) ||
+        !LL_GL46_ENTRY(glGetProgramResourceiv) ||
+        !LL_GL46_ENTRY(glGetInteger64v))
+    {
+        return false;
+    }
+    GLint vertexBlocks{}, combinedBlocks{}, uboBindings{};
+    glGetIntegerv(GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS, &vertexBlocks);
+    glGetIntegerv(GL_MAX_COMBINED_SHADER_STORAGE_BLOCKS, &combinedBlocks);
+    glGetIntegerv(GL_MAX_UNIFORM_BUFFER_BINDINGS, &uboBindings);
+    return vertexBlocks >= 3 && combinedBlocks >= 4 && uboBindings > 8;
+}
+
 namespace
 {
 using gl46::Word;
@@ -70,7 +93,7 @@ using gl46::Serial;
 // LLRender::init(false) and LLRender::shutdown() without entering here.
 struct Owner final
 {
-    explicit Owner(Serial epoch) : device(epoch, 512ull << 20) {}
+    explicit Owner(Serial epoch) : device(epoch, 512ull << 20), meshStore(epoch) {}
 #if LL_WINDOWS
     HGLRC context = wglGetCurrentContext();
     HDC drawable = wglGetCurrentDC();
@@ -81,8 +104,11 @@ struct Owner final
     bool current() const noexcept { return context == SDL_GL_GetCurrentContext() && drawable == SDL_GL_GetCurrentWindow(); }
 #endif
     const bool paletteSupported = supportsDisplayPalette();
+    const bool meshStoreSupported = supportsMeshStore();
     gl46::PaletteBuffer palettes;
     gl46::Device device;
+    gl46::GlMeshRuntime meshStore;
+    bool meshStoreReady{};
     gl46::WindowSurface surface;
     bool drawing{}, fault{};
     unsigned depth{};
@@ -232,6 +258,10 @@ void initialize() noexcept
     }
     owner = candidate;
     owner->surface.open();
+    if (owner->meshStoreSupported)
+    {
+        owner->meshStoreReady = owner->meshStore.open();
+    }
     auto& supply = owner->device.supply;
     supply.allocate = allocate;
     supply.detach = detach;
@@ -247,6 +277,8 @@ void shutdown() noexcept
     if (owner->current() && glGetGraphicsResetStatus() == GL_NO_ERROR)
     {
         owner->palettes.restore();
+        owner->meshStore.close();
+        owner->meshStoreReady = false;
         if (llrender::windowFramebuffer) glBindFramebuffer(GL_FRAMEBUFFER, 0);
         owner->surface.close();
         llmesh::restoreBindings();
@@ -276,6 +308,10 @@ Display::Display(bool snapshot) noexcept
         LL_WARNS("Render") << "Geometry queue unavailable, suspending allocation and submission" << LL_ENDL;
         return;
     }
+    if (owner->meshStoreReady)
+    {
+        owner->meshStore.beginDisplay(owner->device.completedFence());
+    }
     owner->drawing = true;
 }
 
@@ -284,7 +320,14 @@ Display::~Display()
     if (!mOwner || !owner || --owner->depth || !owner->drawing) return;
     owner->drawing = false;
     const bool current = owner->current();
-    if (current) owner->palettes.restore();
+    if (current)
+    {
+        if (owner->meshStoreReady)
+        {
+            owner->meshStore.sealDisplay(owner->device.nextFence());
+        }
+        owner->palettes.restore();
+    }
     if (!current || !owner->device.end())
     {
         owner->fault = true;
@@ -319,6 +362,26 @@ bool prepareSwap() noexcept
 bool active() noexcept
 {
     return owner && owner->drawing && owner->depth == 1;
+}
+
+gl46::GlMeshRuntime* meshRuntime() noexcept
+{
+    return (owner && !owner->fault && owner->meshStoreReady && owner->current()) ? &owner->meshStore : nullptr;
+}
+
+gl46::Indirect* indirectQueue() noexcept
+{
+    return (owner && !owner->fault && owner->current()) ? &owner->device.indirectQueue() : nullptr;
+}
+
+std::uint64_t nextFenceSerial() noexcept
+{
+    return owner ? owner->device.nextFence() : 0;
+}
+
+std::uint64_t completedFenceSerial() noexcept
+{
+    return owner ? owner->device.completedFence() : 0;
 }
 
 Palette uploadPalette(const void* identity, const float* packed, Word joints) noexcept

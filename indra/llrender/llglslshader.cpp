@@ -713,11 +713,14 @@ bool LLGLSLShader::mapAttributes()
     bool res = true;
     if (!mUsingBinaryProgram)
     {
-        //before linking, make sure reserved attributes always have consistent locations
-        for (U32 i = 0; i < LLShaderMgr::instance()->mReservedAttribs.size(); i++)
+        if (!mIsMeshStoreProgram)
         {
-            const char* name = LLShaderMgr::instance()->mReservedAttribs[i].c_str();
-            glBindAttribLocation(mProgramObject, i, (const GLchar*)name);
+            //before linking, make sure reserved attributes always have consistent locations
+            for (U32 i = 0; i < LLShaderMgr::instance()->mReservedAttribs.size(); i++)
+            {
+                const char* name = LLShaderMgr::instance()->mReservedAttribs[i].c_str();
+                glBindAttribLocation(mProgramObject, i, (const GLchar*)name);
+            }
         }
 
         //link the program
@@ -1066,6 +1069,7 @@ bool LLGLSLShader::mapUniforms()
         "GLTFJoints",       // UB_GLTF_JOINTS
         "GLTFNodes",        // UB_GLTF_NODES
         "GLTFMaterials",    // UB_GLTF_MATERIALS
+        "MeshViewBlock",    // UB_MESH_VIEW
     };
 
     llassert(LL_ARRAY_SIZE(ubo_names) == NUM_UNIFORM_BLOCKS);
@@ -1075,7 +1079,8 @@ bool LLGLSLShader::mapUniforms()
         GLuint UBOBlockIndex = glGetUniformBlockIndex(mProgramObject, ubo_names[i]);
         if (UBOBlockIndex != GL_INVALID_INDEX)
         {
-            glUniformBlockBinding(mProgramObject, UBOBlockIndex, i);
+            const GLuint bindingSlot = (i == UB_MESH_VIEW) ? 8u : i;
+            glUniformBlockBinding(mProgramObject, UBOBlockIndex, bindingSlot);
         }
     }
 

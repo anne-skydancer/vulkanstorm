@@ -1507,6 +1507,7 @@ S32 LLSpatialPartition::cull(LLCamera &camera, bool do_occlusion)
 
 void pushVerts(LLDrawInfo* params)
 {
+    if (!params || !params->mVertexBuffer) return;
     LLRenderPass::applyModelMatrix(*params);
     params->mVertexBuffer->setBuffer();
     params->mVertexBuffer->drawRange(LLRender::TRIANGLES,
@@ -1619,6 +1620,7 @@ void pushVertsColorCoded(LLSpatialGroup* group)
         for (LLSpatialGroup::drawmap_elem_t::iterator j = i->second.begin(); j != i->second.end(); ++j)
         {
             params = *j;
+            if (!params || !params->mVertexBuffer) continue;
             LLRenderPass::applyModelMatrix(*params);
             gGL.diffuseColor4f(colors[col].mV[0], colors[col].mV[1], colors[col].mV[2], 0.5f);
             params->mVertexBuffer->setBuffer();
@@ -4106,7 +4108,10 @@ LLDrawInfo::LLDrawInfo(U16 start, U16 end, U32 count, U32 offset,
     mEnvIntensity(0.0f),
     mAlphaMaskCutoff(0.5f)
 {
-    mVertexBuffer->validateRange(mStart, mEnd, mCount, mOffset);
+    if (mVertexBuffer)
+    {
+        mVertexBuffer->validateRange(mStart, mEnd, mCount, mOffset);
+    }
 }
 
 LLDrawInfo::~LLDrawInfo()
@@ -4133,7 +4138,10 @@ LLColor4U LLDrawInfo::getDebugColor() const
 
 void LLDrawInfo::validate()
 {
-    mVertexBuffer->validateRange(mStart, mEnd, mCount, mOffset);
+    if (mVertexBuffer)
+    {
+        mVertexBuffer->validateRange(mStart, mEnd, mCount, mOffset);
+    }
 }
 
 U64 LLDrawInfo::getSkinHash()

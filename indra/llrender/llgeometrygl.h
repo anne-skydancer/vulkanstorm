@@ -81,6 +81,8 @@ class Indirect final
     unsigned mSlot{}, mUsed{};
 
 public:
+    static Command commandPrototype() noexcept { return {}; }
+
     bool open() noexcept
     {
         constexpr GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
@@ -244,6 +246,10 @@ public:
     }
 
     bool end() noexcept { return mTimeline.seal(); }
+
+    Serial nextFence() const noexcept { return mTimeline.next(); }
+    Serial completedFence() const noexcept { return mTimeline.completed(); }
+    Indirect& indirectQueue() noexcept { return mIndirect; }
 
     Palette uploadPalette(const void* key, const float* data, Word joints) noexcept
     {

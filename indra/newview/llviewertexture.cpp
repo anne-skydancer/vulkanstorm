@@ -28,6 +28,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewertexture.h"
+#include "llmeshscene.h"
 
 // Library includes
 #include "llmath.h"
@@ -878,6 +879,24 @@ void LLViewerTexture::cleanup()
     mFaceList[LLRender::SPECULAR_MAP].clear();
     mVolumeList[LLRender::LIGHT_TEX].clear();
     mVolumeList[LLRender::SCULPT_TEX].clear();
+}
+
+void LLViewerTexture::setParcelMedia(LLViewerMediaTexture* media)
+{
+    if (mParcelMedia == media)
+    {
+        return;
+    }
+    mParcelMedia = media;
+    const U32 count = mNumFaces[LLRender::DIFFUSE_MAP];
+    llassert(count <= mFaceList[LLRender::DIFFUSE_MAP].size());
+    for (U32 i = 0; i < count; ++i)
+    {
+        if (LLFace* facep = mFaceList[LLRender::DIFFUSE_MAP][i])
+        {
+            llmeshscene::notifyFaceMediaChanged(facep);
+        }
+    }
 }
 
 // virtual

@@ -193,11 +193,14 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
     if (features->hasObjectSkinning)
     {
         shader->mRiggedVariant = shader;
-        const char* helper = shader->mDefines.count("LL_POSE_RING_V1") ?
-            llgeometry::pose::helper : "avatar/objectSkinV.glsl";
-        if (!shader->attachVertexObject(helper))
+        if (!shader->mIsMeshStoreProgram)
         {
-            return false;
+            const char* helper = shader->mDefines.count("LL_POSE_RING_V1") ?
+                llgeometry::pose::helper : "avatar/objectSkinV.glsl";
+            if (!shader->attachVertexObject(helper))
+            {
+                return false;
+            }
         }
     }
 
@@ -419,18 +422,21 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
         }
     }
 
-    if (features->mIndexedTextureChannels <= 1)
+    if (!shader->mIsMeshStoreProgram)
     {
-        if (!shader->attachVertexObject("objects/nonindexedTextureV.glsl"))
+        if (features->mIndexedTextureChannels <= 1)
         {
-            return false;
+            if (!shader->attachVertexObject("objects/nonindexedTextureV.glsl"))
+            {
+                return false;
+            }
         }
-    }
-    else
-    {
-        if (!shader->attachVertexObject("objects/indexedTextureV.glsl"))
+        else
         {
-            return false;
+            if (!shader->attachVertexObject("objects/indexedTextureV.glsl"))
+            {
+                return false;
+            }
         }
     }
 

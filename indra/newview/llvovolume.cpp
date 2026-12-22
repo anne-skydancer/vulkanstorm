@@ -31,6 +31,8 @@
 #include <utility> // </FS:Beq> Move shared matrix ownership into a new draw batch.
 
 #include "llvovolume.h"
+#include "llgeometrydevice.h"
+#include "llmeshscene.h"
 
 #include <limits>
 #include <sstream>
@@ -270,6 +272,7 @@ LLVOVolume::LLVOVolume(const LLUUID &id, const LLPCode pcode, LLViewerRegion *re
 LLVOVolume::~LLVOVolume()
 {
     LL_PROFILE_ZONE_SCOPED;
+    llmeshscene::unregisterVolume(this);
     delete mTextureAnimp;
     mTextureAnimp = NULL;
     delete mVolumeImpl;
@@ -296,6 +299,7 @@ void LLVOVolume::markDead()
     if (!mDead)
     {
         LL_PROFILE_ZONE_SCOPED;
+        llmeshscene::unregisterVolume(this);
         if (getVolume())
         {
             LLSculptIDSize::instance().rem(getVolume()->getParams().getSculptID());
@@ -727,6 +731,10 @@ U32 LLVOVolume::processUpdateMessage(LLMessageSystem *mesgsys,
     }
     // ...and clean up any media impls
     cleanUpMediaImpls();
+    if (retval != 0 && (retval & (MEDIA_URL_REMOVED | MEDIA_URL_ADDED | MEDIA_URL_UPDATED | MEDIA_FLAGS_CHANGED)))
+    {
+        llmeshscene::notifyVolumeMediaChanged(this);
+    }
 
     if ((
             (mVolumeChanged && !previously_volume_changed) ||
@@ -843,6 +851,7 @@ void LLVOVolume::animateTextures()
 
                 tex_mat.translate(trans);
             }
+            llmeshscene::registerOrMarkVolume(this, llmeshscene::kDirtyLook);
         }
         else
         {
@@ -2117,6 +2126,7 @@ void LLVOVolume::regenFaces()
     {
         updateFaceFlags();
     }
+    llmeshscene::notifyVolumeMediaChanged(this);
 }
 
 bool LLVOVolume::genBBoxes(bool force_global, bool should_update_octree_bounds)
@@ -2353,6 +2363,7 @@ void LLVOVolume::updateRelativeXform(bool force_identity)
 
         mRelativeXformInvTrans.transpose();
     }
+    llmeshscene::notifyVolumeTransformChanged(this);
 }
 
 bool LLVOVolume::lodOrSculptChanged(LLDrawable *drawable, bool &compiled, bool &should_update_octree_bounds)
@@ -3047,6 +3058,7 @@ void LLVOVolume::syncMediaData(S32 texture_index, const LLSD &media_data, bool m
     {
         removeMediaImpl(texture_index);
     }
+    llmeshscene::notifyVolumeMediaChanged(this);
 
     LL_DEBUGS("MediaOnAPrim") << "AFTER: texture_index = " << texture_index
         << " hasMedia = " << te->hasMedia() << " : "
@@ -5652,6 +5664,7 @@ bool can_batch_texture(LLFace* facep)
 }
 
 const static U32 MAX_FACE_COUNT = 4096U;
+static U32 sDynamicFaceBucketCap = 0U;
 int32_t LLVolumeGeometryManager::sInstanceCount = 0;
 LLFace** LLVolumeGeometryManager::sFullbrightFaces[2] = { NULL };
 LLFace** LLVolumeGeometryManager::sBumpFaces[2] = { NULL };
@@ -5688,6 +5701,7 @@ LLVolumeGeometryManager::~LLVolumeGeometryManager()
 
 void LLVolumeGeometryManager::allocateFaces(U32 pMaxFaceCount)
 {
+    sDynamicFaceBucketCap = pMaxFaceCount;
     for (int i = 0; i < 2; ++i)
     {
         sFullbrightFaces[i] = static_cast<LLFace**>(ll_aligned_malloc<64>(pMaxFaceCount * sizeof(LLFace*)));
@@ -5703,6 +5717,7 @@ void LLVolumeGeometryManager::allocateFaces(U32 pMaxFaceCount)
 
 void LLVolumeGeometryManager::freeFaces()
 {
+    sDynamicFaceBucketCap = 0U;
     for (int i = 0; i < 2; ++i)
     {
         ll_aligned_free<64>(sFullbrightFaces[i]);
@@ -5766,7 +5781,10 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         return;
     }
 
-    LL_LABEL_VERTEX_BUFFER(facep->getVertexBuffer(), LLRenderPass::lookupPassName(type));
+    if (facep->getVertexBuffer())
+    {
+        LL_LABEL_VERTEX_BUFFER(facep->getVertexBuffer(), LLRenderPass::lookupPassName(type));
+    }
 
     U32 passType = type;
 
@@ -5791,7 +5809,8 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
 
     if (!fullbright &&
         type != LLRenderPass::PASS_GLOW &&
-        !facep->getVertexBuffer()->hasDataType(LLVertexBuffer::TYPE_NORMAL))
+        !facep->meshBinding().valid &&
+        (!facep->getVertexBuffer() || !facep->getVertexBuffer()->hasDataType(LLVertexBuffer::TYPE_NORMAL)))
     {
         llassert(false);
         LL_WARNS() << "Non fullbright face has no normals!" << LL_ENDL;
@@ -5921,6 +5940,8 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
     LLDrawInfo* info = idx >= 0 ? draw_vec[idx] : nullptr;
 
     if (info &&
+        !facep->meshBinding().valid &&
+        !info->mMeshBinding.valid &&
         info->mVertexBuffer == facep->getVertexBuffer() &&
         info->mEnd == facep->getGeomIndex()-1 &&
         (LLPipeline::sTextureBindTest || draw_vec[idx]->mTexture == tex || batchable) &&
@@ -5955,8 +5976,16 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         U32 end = start + facep->getGeomCount()-1;
         U32 offset = facep->getIndicesStart();
         U32 count = facep->getIndicesCount();
+        if (facep->meshBinding().valid && !facep->getVertexBuffer())
+        {
+            start = 0;
+            end = static_cast<U32>(std::min<U32>(facep->meshBinding().slice.vertices - 1u, 65534u));
+            offset = 0;
+            count = facep->meshBinding().slice.indices;
+        }
         LLPointer<LLDrawInfo> draw_info = new LLDrawInfo(start,end,count,offset, tex,
             facep->getVertexBuffer(), fullbright, bump);
+        draw_info->mHasGlow = (te && te->getGlow() > 0.f);
 
         info = draw_info;
 
@@ -5987,6 +6016,7 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
         draw_info->mShaderMask = shader_mask;
         draw_info->mAvatar = facep->mAvatar;
         draw_info->mSkinInfo = facep->mSkinInfo;
+        draw_info->mMeshBinding = facep->meshBinding();
         // <Vulkanstorm> stochastic transparency's face identity
         if (type == LLRenderPass::PASS_ALPHA || type == LLRenderPass::PASS_ALPHA_RIGGED)
         {
@@ -6053,15 +6083,17 @@ void LLVolumeGeometryManager::registerFace(LLSpatialGroup* group, LLFace* facep,
     const U32 unit = index == FACE_DO_NOT_BATCH_TEXTURES ? 0u : U32(index);
     info->mFaceTextureUnits |= unit < 32 ? (1u << unit) : ~0u;
 
-    llassert(info->mGLTFMaterial == nullptr || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
+    if (info->mVertexBuffer)
+    {
+        llassert(info->mGLTFMaterial == nullptr || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
+        llassert(type != LLRenderPass::PASS_BUMP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
+        llassert(type != LLRenderPass::PASS_SPECMAP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TEXCOORD2) != 0);
+    }
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR || info->mGLTFMaterial != nullptr);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_RIGGED || info->mGLTFMaterial != nullptr);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK || info->mGLTFMaterial != nullptr);
     llassert(type != LLPipeline::RENDER_TYPE_PASS_GLTF_PBR_ALPHA_MASK_RIGGED || info->mGLTFMaterial != nullptr);
-
-    llassert(type != LLRenderPass::PASS_BUMP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TANGENT) != 0);
     llassert(type != LLRenderPass::PASS_NORMSPEC || info->mNormalMap.notNull());
-    llassert(type != LLRenderPass::PASS_SPECMAP || (info->mVertexBuffer->getTypeMask() & LLVertexBuffer::MAP_TEXCOORD2) != 0);
 }
 
 void LLVolumeGeometryManager::getGeometry(LLSpatialGroup* group)
@@ -6069,13 +6101,39 @@ void LLVolumeGeometryManager::getGeometry(LLSpatialGroup* group)
 
 }
 
-// add a face pointer to a list of face pointers without going over MAX_COUNT faces
+// 5D: Lift MAX_FACE_COUNT = 4096U drop cap dynamically when MeshStore is active.
+static void grow_volume_face_buckets(LLFace*** (&allBuckets)[8])
+{
+    const U32 oldCap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+    const U32 newCap = oldCap * 2U;
+    for (LLFace*** bucketPair : allBuckets)
+    {
+        for (int r = 0; r < 2; ++r)
+        {
+            auto* grown = static_cast<LLFace**>(ll_aligned_malloc<64>(newCap * sizeof(LLFace*)));
+            if (bucketPair[r] && oldCap)
+            {
+                std::memcpy(grown, bucketPair[r], oldCap * sizeof(LLFace*));
+                ll_aligned_free<64>(bucketPair[r]);
+            }
+            bucketPair[r] = grown;
+        }
+    }
+    sDynamicFaceBucketCap = newCap;
+}
+
 template<typename T>
-static inline void add_face(T*** list, U32* count, T* face)
+static inline void add_face(T*** list, U32* count, T* face, bool liftCap, LLFace*** (&allBuckets)[8])
 {
     if (face->isState(LLFace::RIGGED))
     {
-        if (count[1] < MAX_FACE_COUNT)
+        const U32 cap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+        if (count[1] >= cap && liftCap)
+        {
+            grow_volume_face_buckets(allBuckets);
+        }
+        const U32 effectiveCap = liftCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+        if (count[1] < effectiveCap)
         {
             face->setDrawOrderIndex(count[1]);
             list[1][count[1]++] = face;
@@ -6083,7 +6141,13 @@ static inline void add_face(T*** list, U32* count, T* face)
     }
     else
     {
-        if (count[0] < MAX_FACE_COUNT)
+        const U32 cap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+        if (count[0] >= cap && liftCap)
+        {
+            grow_volume_face_buckets(allBuckets);
+        }
+        const U32 effectiveCap = liftCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+        if (count[0] < effectiveCap)
         {
             face->setDrawOrderIndex(count[0]);
             list[0][count[0]++] = face;
@@ -6160,6 +6224,16 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
     U32 max_total = (max_node_size * 1024) / LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
     max_vertices = llmin(max_vertices, (U32) 65535);
+
+    const bool mesh_store_group = !group->isHUDGroup() && llgeometry::meshRuntime() != nullptr;
+    LLFace*** allBuckets[8] = {
+        sFullbrightFaces, sBumpFaces, sSimpleFaces, sNormFaces,
+        sSpecFaces, sNormSpecFaces, sPbrFaces, sAlphaFaces
+    };
+    auto addBucketFace = [&](LLFace*** list, U32* count, LLFace* f)
+    {
+        add_face(list, count, f, mesh_store_group, allBuckets);
+    };
 
     U32 cur_total = 0;
 
@@ -6295,6 +6369,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
             }
 
             bool any_rigged_face = false;
+            llmeshscene::registerOrMarkVolume(vobj);
 
             //for each face
             for (S32 i = 0; i < drawablep->getNumFaces(); i++)
@@ -6367,7 +6442,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                     }
                 }
 
-                if (cur_total > max_total || facep->getIndicesCount() <= 0 || facep->getGeomCount() <= 0)
+                if ((!mesh_store_group && cur_total > max_total) || facep->getIndicesCount() <= 0 || facep->getGeomCount() <= 0)
                 {
                     facep->clearVertexBuffer();
                     continue;
@@ -6438,7 +6513,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                     {
                         if (facep->canRenderAsMask())
                         { //can be treated as alpha mask
-                            add_face(sSimpleFaces, simple_count, facep);
+                            addBucketFace(sSimpleFaces, simple_count, facep);
                         }
                         else
                         {
@@ -6459,7 +6534,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                             if (alpha > 0.f || (te && te->getGlow() > 0.f))
                             { //only treat as alpha in the pipeline if < 100% transparent
                                 drawablep->setState(LLDrawable::HAS_ALPHA);
-                                add_face(sAlphaFaces, alpha_count, facep);
+                                addBucketFace(sAlphaFaces, alpha_count, facep);
                             }
                             else if ((LLDrawPoolAlpha::sShowDebugAlpha && (render_reflection_object || !vobj->isReflectionProbe())) ||
                                 (gPipeline.sRenderHighlight && !drawablep->getParent() &&
@@ -6468,7 +6543,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                                 (LLPipeline::getRenderScriptedBeacons() ||
                                 (LLPipeline::getRenderScriptedTouchBeacons() && drawablep->getVObj()->flagHandleTouch()))))
                             { //draw the transparent face for debugging purposes using a custom texture
-                                add_face(sAlphaFaces, alpha_count, facep);
+                                addBucketFace(sAlphaFaces, alpha_count, facep);
                             }
                         }
                     }
@@ -6502,7 +6577,7 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                                     }
                                     if (should_render)
                                     {
-                                        add_face(sPbrFaces, pbr_count, facep);
+                                        addBucketFace(sPbrFaces, pbr_count, facep);
                                     }
                                 }
                                 else
@@ -6513,41 +6588,41 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                                     {
                                         if (mat->getSpecularID().notNull())
                                         { //has normal and specular maps (needs texcoord1, texcoord2, and tangent)
-                                            add_face(sNormSpecFaces, normspec_count, facep);
+                                            addBucketFace(sNormSpecFaces, normspec_count, facep);
                                         }
                                         else
                                         { //has normal map (needs texcoord1 and tangent)
-                                            add_face(sNormFaces, norm_count, facep);
+                                            addBucketFace(sNormFaces, norm_count, facep);
                                         }
                                     }
                                     else if (mat->getSpecularID().notNull())
                                     { //has specular map but no normal map, needs texcoord2
-                                        add_face(sSpecFaces, spec_count, facep);
+                                        addBucketFace(sSpecFaces, spec_count, facep);
                                     }
                                     else
                                     { //has neither specular map nor normal map, only needs texcoord0
-                                        add_face(sSimpleFaces, simple_count, facep);
+                                        addBucketFace(sSimpleFaces, simple_count, facep);
                                     }
                                 }
                             }
                             else if (te->getBumpmap())
                             { //needs normal + tangent
-                                add_face(sBumpFaces, bump_count, facep);
+                                addBucketFace(sBumpFaces, bump_count, facep);
                             }
                             else if (te->getShiny() || !te->getFullbright())
                             { //needs normal
-                                add_face(sSimpleFaces, simple_count, facep);
+                                addBucketFace(sSimpleFaces, simple_count, facep);
                             }
                             else
                             { //doesn't need normal
                                 facep->setState(LLFace::FULLBRIGHT);
-                                add_face(sFullbrightFaces, fullbright_count, facep);
+                                addBucketFace(sFullbrightFaces, fullbright_count, facep);
                             }
                         }
                         else // no texture entry
                         {
                             facep->setState(LLFace::FULLBRIGHT);
-                            add_face(sFullbrightFaces, fullbright_count, facep);
+                            addBucketFace(sFullbrightFaces, fullbright_count, facep);
                         }
                     }
                 }
@@ -6579,6 +6654,12 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                 vobj->updateRiggedVolume(false);
             }
         }
+    }
+
+    // 5D: Publish dirty MeshStore slices/records before genDrawInfo so faces skip CPU LLVertexBuffer mirrors.
+    if (mesh_store_group)
+    {
+        llmeshscene::syncDirtyNow();
     }
 
     //PROCESS NON-ALPHA FACES
@@ -6877,7 +6958,14 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
     //calculate maximum number of vertices to store in a single buffer
     static LLCachedControl<S32> max_vbo_size(gSavedSettings, "RenderMaxVBOSize", 512);
     U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
-    max_vertices = llmin(max_vertices, (U32) 65535);
+    if (!group->isHUDGroup() && llgeometry::meshRuntime() != nullptr)
+    {
+        max_vertices = 0x7FFFFFFFU;
+    }
+    else
+    {
+        max_vertices = llmin(max_vertices, (U32) 65535);
+    }
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - sort");
@@ -7046,9 +7134,27 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
             }
         }
 
+        // 5D: When every face in [face_iter, i) is resident on MeshStore, retire the
+        // volume LLVertexBuffer CPU mirror and skip LLFace::getGeometryVolume SSE baking!
+        bool runOnMeshStore = !hud_group && llgeometry::meshRuntime() != nullptr;
+        if (runOnMeshStore)
+        {
+            for (LLFace** chk = face_iter; chk < i; ++chk)
+            {
+                const LLFace* f = *chk;
+                if (!f || !f->meshBinding().valid ||
+                    (rigged && (!f->mAvatar || !f->mSkinInfo || !llmeshscene::actorReadyForMeshStore(f->mAvatar))))
+                {
+                    runOnMeshStore = false;
+                    break;
+                }
+            }
+        }
+
         //create vertex buffer
         LLPointer<LLVertexBuffer> buffer;
 
+        if (!runOnMeshStore)
         {
             LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - allocate");
             buffer = new LLVertexBuffer(mask);
@@ -7077,7 +7183,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
             //update face indices for new buffer
             facep = *face_iter;
 
-            if (buffer.isNull())
+            if (!runOnMeshStore && buffer.isNull())
             {
                 // Bulk allocation failed
                 facep->setVertexBuffer(buffer);
@@ -7085,46 +7191,57 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                 ++face_iter;
                 continue;
             }
-            facep->setIndicesIndex(indices_index);
-            facep->setGeomIndex(index_offset);
-            facep->setVertexBuffer(buffer);
-
-            if (batch_textures && facep->getTextureIndex() == FACE_DO_NOT_BATCH_TEXTURES)
+            if (runOnMeshStore)
             {
-                LL_ERRS() << "Invalid texture index." << LL_ENDL;
-            }
-
-            {
-                //for debugging, set last time face was updated vs moved
+                facep->setIndicesIndex(0);
+                facep->setGeomIndex(0);
+                facep->setVertexBuffer(nullptr);
+                facep->setTextureIndex(0);
                 facep->updateRebuildFlags();
+            }
+            else
+            {
+                facep->setIndicesIndex(indices_index);
+                facep->setGeomIndex(index_offset);
+                facep->setVertexBuffer(buffer);
 
-                { //copy face geometry into vertex buffer
-                    LLDrawable* drawablep = facep->getDrawable();
-                    LLVOVolume* vobj = drawablep->getVOVolume();
-                    LLVolume* volume = vobj->getVolume();
+                if (batch_textures && facep->getTextureIndex() == FACE_DO_NOT_BATCH_TEXTURES)
+                {
+                    LL_ERRS() << "Invalid texture index." << LL_ENDL;
+                }
 
-                    if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
-                    {
-                        vobj->updateRelativeXform(true);
-                    }
+                {
+                    //for debugging, set last time face was updated vs moved
+                    facep->updateRebuildFlags();
 
-                    U32 te_idx = facep->getTEOffset();
+                    { //copy face geometry into vertex buffer
+                        LLDrawable* drawablep = facep->getDrawable();
+                        LLVOVolume* vobj = drawablep->getVOVolume();
+                        LLVolume* volume = vobj->getVolume();
 
-                    if (!facep->getGeometryVolume(*volume, te_idx,
-                        vobj->getRelativeXform(), vobj->getRelativeXformInvTrans(), index_offset, bind_normals, true))
-                    {
-                        LL_WARNS() << "Failed to get geometry for face!" << LL_ENDL;
-                    }
+                        if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
+                        {
+                            vobj->updateRelativeXform(true);
+                        }
 
-                    if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
-                    {
-                        vobj->updateRelativeXform(false);
+                        U32 te_idx = facep->getTEOffset();
+
+                        if (!facep->getGeometryVolume(*volume, te_idx,
+                            vobj->getRelativeXform(), vobj->getRelativeXformInvTrans(), index_offset, bind_normals, true))
+                        {
+                            LL_WARNS() << "Failed to get geometry for face!" << LL_ENDL;
+                        }
+
+                        if (drawablep->isState(LLDrawable::ANIMATED_CHILD))
+                        {
+                            vobj->updateRelativeXform(false);
+                        }
                     }
                 }
-            }
 
-            index_offset += facep->getGeomCount();
-            indices_index += facep->getIndicesCount();
+                index_offset += facep->getGeomCount();
+                indices_index += facep->getIndicesCount();
+            }
 
             //append face to appropriate render batch
 
@@ -7279,7 +7396,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                     }
                     U32 mask = mat->getShaderMask(alpha_mode, is_alpha);
 
-                    U32 vb_mask = facep->getVertexBuffer()->getTypeMask();
+                    U32 vb_mask = facep->getVertexBuffer() ? facep->getVertexBuffer()->getTypeMask() : mask;
 
                     // HACK - this should also never happen, but sometimes we get here and the material thinks it has a specmap now
                     // even though it didn't appear to have a specmap when the face was added to the list of faces

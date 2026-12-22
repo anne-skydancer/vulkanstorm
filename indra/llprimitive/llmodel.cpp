@@ -1861,6 +1861,17 @@ void LLMeshSkinInfo::updateHash()
     }
     //hash.update((const void*)mInvBindMatrix.data(), sizeof(LLMatrix4a) * mInvBindMatrix.size());
 
+    // H16: Fold mBindShapeMatrix into mHash so sub-meshes sharing joints/inv-bind
+    // matrices with distinct bind-shape transforms never collide in pose caches.
+    const F32* bindShape = mBindShapeMatrix.getF32ptr();
+    for (size_t i = 0; i < 16; ++i)
+    {
+        std::uint32_t bits = 0;
+        const F32 v = (bindShape[i] == 0.f) ? 0.f : bindShape[i];
+        std::memcpy(&bits, &v, sizeof(bits));
+        hash.update(&bits, sizeof(bits));
+    }
+
     mHash = hash.digest();
 }
 

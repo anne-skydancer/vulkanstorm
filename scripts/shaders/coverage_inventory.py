@@ -20,7 +20,7 @@ TABLES = (VIEW + 'llslangscreen.inl', VIEW + 'llslanggbuffer.inl')
 PROGRAM = 'indra/llrender/llglslshader.cpp'
 SELECTION = 'indra/llrender/llslangroutes.inl'
 REGISTRATION = (MANAGER, LOADER, 'indra/llrender/llshadermgr.h', VIEW + 'llstochasticmotion.cpp',
-                *TABLES, SELECTION)
+                VIEW + 'llmeshdraw.cpp', *TABLES, SELECTION)
 
 # A route is evidence of a role in source, never evidence of a draw in a given frame.
 # A literal shader registration alone cannot distinguish the class the loader chooses.
@@ -30,6 +30,7 @@ ROUTES = {
     'screen-original': ('fallback-only', MANAGER, 'program.fallback'),
     'surface': ('active', MANAGER, 'loadSurface('),
     'world-pbr': ('active', MANAGER, 'loadWorldVertex('),
+    'mesh-store': ('active', MANAGER, 'loadMeshStoreCompanions('),
     'surface-original': ('fallback-only', MANAGER, 'loadSurface('),
     'stub': ('class-stub', LOADER, 'LLShaderMgr::loadShaderFile'),
     'pbr-hud': ('active', MANAGER, 'gHUDPBROpaqueProgram.mShaderFiles'),

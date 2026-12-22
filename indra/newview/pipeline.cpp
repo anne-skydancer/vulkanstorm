@@ -27,6 +27,7 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "pipeline.h"
+#include "llmeshscene.h"
 #include "lllocalshadows.h" // <Vulkanstorm/> setTileOrigin for the sun cascades
 #include "llnotificationsutil.h"
 #include "llshadowcascadefit.h" // <Vulkanstorm/> stable sun cascades
@@ -132,6 +133,8 @@
 #include "llprogressview.h"
 #include "llcleanup.h"
 #include "gltfscenemanager.h"
+#include "llmeshdraw.h"
+#include "llmeshscene.h"
 // [RLVa:KB] - Checked: RLVa-2.0.0
 #include "llvisualeffect.h"
 #include "rlvactions.h"
@@ -755,6 +758,7 @@ LLPipeline::~LLPipeline()
 void LLPipeline::cleanup()
 {
     assertInitialized();
+    llmeshscene::reset();
     mAlphaMeasure.release();
 
     mGroupQ1.clear() ;
@@ -3141,6 +3145,7 @@ void LLPipeline::prepareScene(F32 max_dtime)
     }
 
     llscene::finishMeshes(mMeshDirtyGroup, 0);
+    llmeshscene::prepareDisplay();
 }
 
 void LLPipeline::updateGeom(F32 max_dtime)
@@ -3379,6 +3384,7 @@ void LLPipeline::shiftObjects(const LLVector3 &offset)
     mAlphaSTHistory.invalidate();
     mShadowSTHistory.invalidate(); // <Vulkanstorm/> the same for the Stochastic shadows' history
     LLShadowDirtyFeed::noteShift(offset); // <Vulkanstorm/> the projector pool's pending dirty boxes move with agent space
+    llmeshscene::noteAgentShift(offset);
 
     LLVector4a offseta;
     offseta.load3(offset.mV);
@@ -4031,8 +4037,14 @@ void LLPipeline::postSort(LLCamera &camera)
         // this group before putting any pointers into the view's draw map.
         const bool refresh_alpha = sort_world_alpha && group->hasState(LLSpatialGroup::ALPHA_DIRTY) &&
             group->getSpatialPartition()->mPartitionType == LLViewerRegion::PARTITION_VOLUME;
-        if (refresh_alpha || (!gCubeSnapshot && group->hasState(LLSpatialGroup::NEW_DRAWINFO) &&
-                              group->hasState(LLSpatialGroup::GEOM_DIRTY)))
+        const bool need_geom_rebuild = !gCubeSnapshot && group->hasState(LLSpatialGroup::NEW_DRAWINFO) &&
+            group->hasState(LLSpatialGroup::GEOM_DIRTY);
+        if (refresh_alpha && !need_geom_rebuild && !group->hasState(LLSpatialGroup::GEOM_DIRTY) &&
+            llmeshscene::tryResortVolumeAlphaGroupInPlace(group))
+        {
+            group->clearState(LLSpatialGroup::ALPHA_DIRTY);
+        }
+        else if (refresh_alpha || need_geom_rebuild)
         {
             group->rebuildGeom();
             if (refresh_alpha)
@@ -4108,6 +4120,7 @@ void LLPipeline::postSort(LLCamera &camera)
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("rebuild delayed upd groups");
         LL_PROFILE_GPU_ZONE("rebuildMesh");
         llscene::finishMeshes(mMeshDirtyGroup, first_mesh);
+        llmeshscene::syncNewArrivalsBeforeView();
     }
 
     {
@@ -7778,7 +7791,14 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged).bind(rigged);
+                auto& caster = shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *caster.mRiggedVariant, true, true,
+                                                        sun_up, (F32)target_width, ALPHA_BLEND_CUTOFF, 1.f))
+                {
+                    lastAvatarGLTF = nullptr;
+                    continue;
+                }
+                caster.bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
@@ -7786,7 +7806,14 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             }
             else
             {
-                shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);
+                auto& caster = shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *caster.mRiggedVariant, true, false,
+                                                        sun_up, (F32)target_width, blend_minimum_alpha, SHADOW_BLEND_SOLID_ALPHA))
+                {
+                    lastAvatar = nullptr;
+                    continue;
+                }
+                caster.bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);
@@ -7801,7 +7828,13 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                blendProgram(true).bind(false);
+                auto& caster = blendProgram(true);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, caster, false, true,
+                                                        sun_up, (F32)target_width, ALPHA_BLEND_CUTOFF, 1.f))
+                {
+                    continue;
+                }
+                caster.bind(false);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
@@ -7809,7 +7842,13 @@ void LLPipeline::renderAlphaObjects(bool rigged)
             }
             else
             {
-                blendProgram(false).bind(false);
+                auto& caster = blendProgram(false);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, caster, false, false,
+                                                        sun_up, (F32)target_width, blend_minimum_alpha, SHADOW_BLEND_SOLID_ALPHA))
+                {
+                    continue;
+                }
+                caster.bind(false);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);

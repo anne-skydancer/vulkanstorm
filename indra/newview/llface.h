@@ -31,6 +31,7 @@
 
 #include "llstrider.h"
 #include "llrender.h"
+#include "llmeshbinding.h"
 #include "v2math.h"
 #include "v3math.h"
 #include "v4math.h"
@@ -231,7 +232,7 @@ public:
     F32         getTextureVirtualSize() ;
     void        resetVirtualSize();
 
-    void        setHasMedia(bool has_media)  { mHasMedia = has_media ;}
+    void        setHasMedia(bool has_media);
     bool        hasMedia() const ;
 
     void        setMediaAllowed(bool is_media_allowed)  { mIsMediaAllowed = is_media_allowed; }
@@ -262,6 +263,10 @@ public:
     void setStochasticRank(U8 rank) { mStochasticRank = rank; }
     U8 getStochasticRank() const { return mStochasticRank; }
     // </Vulkanstorm>
+
+    const llmeshscene::FaceBinding& meshBinding() const noexcept { return mMeshBinding; }
+    void setMeshBinding(const llmeshscene::FaceBinding& binding) noexcept { mMeshBinding = binding; }
+    void clearMeshBinding() noexcept { mMeshBinding = {}; }
 
     // return true if this face is in an alpha draw pool
     bool isInAlphaPool() const;
@@ -368,6 +373,7 @@ private:
 
     U32 mDrawOrderIndex = 0; // see setDrawOrderIndex
     U8  mStochasticRank = 0; // <Vulkanstorm/> see setStochasticRank
+    llmeshscene::FaceBinding mMeshBinding{};
 
 // [SL:KB] - Patch: Render-TextureToggle (Catznip-4.0)
     mutable bool                       mShowDiffTexture;

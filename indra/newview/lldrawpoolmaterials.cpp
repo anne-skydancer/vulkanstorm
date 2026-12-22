@@ -33,6 +33,7 @@
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "llgeometrydraw.h"
+#include "llmeshdraw.h"
 
 LLDrawPoolMaterials::LLDrawPoolMaterials()
 :  LLRenderPass(LLDrawPool::POOL_MATERIALS)
@@ -180,6 +181,21 @@ void LLDrawPoolMaterials::renderDeferred(S32 pass)
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_MATERIAL("materials draw loop");
+        const U32 meshCount = llmeshdraw::submitLegacyMaterialRange(i, end, *mShader, rigged);
+        if (meshCount > 0)
+        {
+            i += meshCount - 1;
+            LLCullResult::increment_iterator(i, end);
+            lastNormalMap = nullptr;
+            lastSpecMap = nullptr;
+            lastDiffuse = nullptr;
+            lastAvatar = nullptr;
+            lastIntensity = -1.f;
+            lastFullbright = -1.f;
+            lastMinimumAlpha = -1.f;
+            lastSpecular = LLVector4(-1.f, -1.f, -1.f, -1.f);
+            continue;
+        }
         LLDrawInfo& params = **i;
 
         LLCullResult::increment_iterator(i, end);

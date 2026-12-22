@@ -61,19 +61,36 @@ struct Opacity
         if (!program || !program->mProgramObject) return false;
         original = program;
         configure(shader, *program);
+        const bool isMeshStore = program->mIsMeshStoreProgram;
+        shader.mIsMeshStoreProgram = isMeshStore;
         shader.mFeatures.hasLighting = false;
         shader.mFeatures.calculatesLighting = false;
-        shader.addPermutation("main", "alpha_motion_surface");
-        shader.addPermutation("alpha_stochastic_mask", "alpha_motion_mask");
-        shader.addPermutation("MAX_JOINTS_PER_MESH_OBJECT", std::to_string(LL_MAX_JOINTS_PER_MESH_OBJECT));
-        shader.mShaderFiles.emplace_back("deferred/alphaStochasticMotionV.glsl", GL_VERTEX_SHADER);
-        shader.mShaderFiles.emplace_back("slang/motion/alphaMotionF.glsl", GL_FRAGMENT_SHADER);
+        if (isMeshStore)
+        {
+            // Single-unit MeshStore vertex shaders inline ALPHA_MOTION in one GL compilation unit
+            // to preserve GLSL 4.60 §4.8.1 invariant gl_Position across passes.
+            shader.mFeatures.hasObjectSkinning = false;
+            shader.addPermutation("ALPHA_MOTION", "1");
+            shader.addPermutation("main", "alpha_motion_surface");
+            shader.addPermutation("alpha_stochastic_mask", "alpha_motion_mask");
+            shader.addPermutation("MAX_JOINTS_PER_MESH_OBJECT", std::to_string(LL_MAX_JOINTS_PER_MESH_OBJECT));
+            shader.mShaderFiles.emplace_back("slang/motion/alphaMotionF.glsl", GL_FRAGMENT_SHADER);
+        }
+        else
+        {
+            shader.addPermutation("main", "alpha_motion_surface");
+            shader.addPermutation("alpha_stochastic_mask", "alpha_motion_mask");
+            shader.addPermutation("MAX_JOINTS_PER_MESH_OBJECT", std::to_string(LL_MAX_JOINTS_PER_MESH_OBJECT));
+            shader.mShaderFiles.emplace_back("deferred/alphaStochasticMotionV.glsl", GL_VERTEX_SHADER);
+            shader.mShaderFiles.emplace_back("slang/motion/alphaMotionF.glsl", GL_FRAGMENT_SHADER);
+        }
         if (!shader.createShader() || shader.mShaderLevel != program->mShaderLevel ||
             shader.mAttributeMask != program->mAttributeMask ||
             shader.getTextureChannel(LLShaderMgr::STOCH_MASKS) < 0 || !checkImages(shader, false))
             return false;
         shader.mFeatures.hasLighting = program->mFeatures.hasLighting;
         shader.mFeatures.calculatesLighting = program->mFeatures.calculatesLighting;
+        shader.mFeatures.hasObjectSkinning = program->mFeatures.hasObjectSkinning;
         const GLuint handle = shader.mProgramObject;
         valid = glGetUniformLocation(handle, "motionValid");
         key = glGetUniformLocation(handle, "motionKey");
@@ -183,9 +200,16 @@ struct Frame
         for (U32 i = 0; i < count; ++i)
         {
             const LLDrawInfo& draw = *first[i];
-            const auto revision = draw.mVertexBuffer->publishedRevision();
-            if (!revision || !append(revision) || !append(draw.mStart) || !append(draw.mEnd) ||
-                !append(draw.mOffset) || !append(draw.mCount) || !append(draw.mStochasticSeed) ||
+            const auto revision = draw.mMeshBinding.valid
+                ? draw.mMeshBinding.motionRevisionKey()
+                : (draw.mVertexBuffer ? draw.mVertexBuffer->publishedRevision() : 0ull);
+            const U32 startV = draw.mMeshBinding.valid ? draw.mMeshBinding.slice.vertex : draw.mStart;
+            const U32 endV = draw.mMeshBinding.valid
+                ? (draw.mMeshBinding.slice.vertex + draw.mMeshBinding.slice.vertices - 1u)
+                : draw.mEnd;
+            const U32 offI = draw.mMeshBinding.valid ? draw.mMeshBinding.slice.index : draw.mOffset;
+            if (!revision || !append(revision) || !append(startV) || !append(endV) ||
+                !append(offI) || !append(draw.mCount) || !append(draw.mStochasticSeed) ||
                 !append(draw.mMaterialID.mData)) return false;
         }
         run.size = bytes - run.start;
@@ -202,7 +226,9 @@ struct Frame
         const LLUUID& avatar = rigged ? head.mAvatar->getID() : LLUUID::null;
         const LLUUID& mesh = rigged ? head.mSkinInfo->mMeshID : LLUUID::null;
         const U64 skin = rigged ? head.mSkinInfo->mHash : 0;
-        const U64 revision = rigged ? 0 : head.mVertexBuffer->publishedRevision();
+        const U64 revision = rigged ? 0 : (head.mMeshBinding.valid
+            ? head.mMeshBinding.motionRevisionKey()
+            : (head.mVertexBuffer ? head.mVertexBuffer->publishedRevision() : 0ull));
         if (rigged ? (avatar.isNull() || mesh.isNull()) : !revision) return SLOT_COUNT;
         const U64 hash = rigged ? avatar.getDigest64() ^ skin : revision;
         const auto& mv = gGL.getModelviewMatrix();
@@ -256,24 +282,57 @@ struct Frame
 
 struct LLStochasticMotion::Programs
 {
-    std::array<Opacity, 6 + LLMaterial::SHADER_COUNT / 2> opacity;
+    std::vector<Opacity> opacity;
     LLGLSLShader blend;
 
     bool link()
     {
-        U32 index = 0;
+        std::vector<LLGLSLShader*> targets;
+        targets.reserve((6 + LLMaterial::SHADER_COUNT / 2) * 3);
+        auto addWithMeshVariants = [&](LLGLSLShader* stoch)
+        {
+            if (!stoch) return;
+            targets.push_back(stoch);
+            if (stoch->mMeshInstancedVariant && stoch->mMeshInstancedVariant->isComplete())
+            {
+                targets.push_back(stoch->mMeshInstancedVariant);
+            }
+            if (stoch->mMeshPulledVariant && stoch->mMeshPulledVariant->isComplete())
+            {
+                targets.push_back(stoch->mMeshPulledVariant);
+            }
+        };
+
         for (auto* base : { &gDeferredAlphaProgram, &gDeferredFullbrightAlphaMaskAlphaProgram,
                             &gDeferredPBRAlphaProgram })
         {
-            if (!base->mRiggedVariant || !opacity[index++].link(base->mStochasticVariant) ||
-                !opacity[index++].link(base->mRiggedVariant->mStochasticVariant)) return false;
+            if (!base->mRiggedVariant || !base->mStochasticVariant || !base->mRiggedVariant->mStochasticVariant)
+            {
+                return false;
+            }
+            addWithMeshVariants(base->mStochasticVariant);
+            addWithMeshVariants(base->mRiggedVariant->mStochasticVariant);
         }
         for (U32 i = 0; i < LLMaterial::SHADER_COUNT * 2; ++i)
-            if ((i & 3) == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND &&
-                !opacity[index++].link(gDeferredMaterialProgram[i].mStochasticVariant)) return false;
+        {
+            if ((i & 3) == LLMaterial::DIFFUSE_ALPHA_MODE_BLEND)
+            {
+                if (!gDeferredMaterialProgram[i].mStochasticVariant) return false;
+                addWithMeshVariants(gDeferredMaterialProgram[i].mStochasticVariant);
+            }
+        }
+
+        opacity.resize(targets.size());
+        for (size_t i = 0; i < targets.size(); ++i)
+        {
+            if (!opacity[i].link(targets[i]))
+            {
+                return false;
+            }
+        }
         configure(blend, gAlphaStochasticResolveProgram);
         blend.addPermutation("ALPHA_MOTION", "1");
-        return index == opacity.size() && blend.createShader() && checkImages(blend, true) &&
+        return blend.createShader() && checkImages(blend, true) &&
                glGetUniformLocation(blend.mProgramObject, "motionHistory") >= 0 &&
                blend.getTextureChannel(LLShaderMgr::DEFERRED_DEPTH) >= 0 &&
                blend.getTextureChannel(LLShaderMgr::SCENE_DEPTH) >= 0;

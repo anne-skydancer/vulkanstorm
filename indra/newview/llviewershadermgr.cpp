@@ -39,6 +39,7 @@
 #include "llslangroutes.h"
 #include "llpaletteshader.h"
 #include "llgeometrydevice.h"
+#include "llmeshdraw.h"
 #if LL_HAS_GL46_DEVICE
 #include "llgl46entry.h"
 #endif
@@ -1239,6 +1240,7 @@ void LLViewerShaderMgr::setShaders()
 void LLViewerShaderMgr::unloadShaders()
 {
     gPipeline.mAlphaSTMotion.unloadShaders();
+    llmeshdraw::unloadMeshStoreCompanions();
     // Release all preloaded helpers on reload and GL teardown, including
     // helpers that a warm binary cache never attached to a program.
     deleteShaderObjects();
@@ -1822,6 +1824,7 @@ void llproxy::setLampLens(const float* plane)
     const auto set = [&](LLGLSLShader& program) {
         const GLint location = program.getUniformLocation(lens);
         if (location >= 0) glProgramUniform3fv(program.mProgramObject, location, 1, plane);
+        llmeshdraw::propagateLampLens(program, plane);
     };
     for (auto& caster : lampCasters) set(caster.local);
     if (sTransmissionReady)
@@ -1834,6 +1837,7 @@ LLGLSLShader& lampBlendCaster(bool pbr, U32 slot, U32 x, U32 y)
 {
     auto& shader = tintPrograms[pbr ? 1 : 0];
     glProgramUniform3f(shader.mProgramObject, tintLocations[pbr ? 1 : 0], F32(slot), F32(x), F32(y));
+    llmeshdraw::propagateTintFace(shader, F32(slot), F32(x), F32(y));
     return shader;
 }
 
@@ -1853,6 +1857,7 @@ LLGLSLShader& shadowCasterProgram(LLGLSLShader& standard, bool rigged)
 bool LLViewerShaderMgr::loadShadersDeferred()
 {
     LL_PROFILE_ZONE_SCOPED;
+    llmeshdraw::unloadMeshStoreCompanions();
     sPacketLampsReady = sTransmissionReady = false;
     for (auto& shader : tintPrograms) shader.unload();
     sLampShadersReady = false;
@@ -4140,6 +4145,30 @@ bool LLViewerShaderMgr::loadShadersDeferred()
         {
             for (auto& caster : lampCasters) caster.local.unload();
             LL_WARNS("ProjectorShadows") << "Using standard local shadow positions" << LL_ENDL;
+        }
+    }
+    if (success)
+    {
+        std::array<LLGLSLShader*, 6> localCasterPtrs{};
+        if (sLocalCastersReady)
+        {
+            for (size_t i = 0; i < 6; ++i)
+            {
+                localCasterPtrs[i] = &lampCasters[i].local;
+            }
+        }
+        std::array<LLGLSLShader*, 2> tintCasterPtrs{};
+        if (sTransmissionReady)
+        {
+            tintCasterPtrs[0] = &tintPrograms[0];
+            tintCasterPtrs[1] = &tintPrograms[1];
+        }
+        llmeshdraw::loadMeshStoreCompanions(
+            sLocalCastersReady ? std::span<LLGLSLShader* const>(localCasterPtrs) : std::span<LLGLSLShader* const>{},
+            sTransmissionReady ? std::span<LLGLSLShader* const>(tintCasterPtrs) : std::span<LLGLSLShader* const>{});
+        if (gAlphaStochasticShadersReady && gAlphaStochasticResolveProgram.isComplete())
+        {
+            gPipeline.mAlphaSTMotion.loadShaders();
         }
     }
     return success;

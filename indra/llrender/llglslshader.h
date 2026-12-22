@@ -154,6 +154,7 @@ public:
         UB_GLTF_JOINTS,         // "GLTFJoints"
         UB_GLTF_NODES,          // "GLTFNodes"
         UB_GLTF_MATERIALS,      // "GLTFMaterials"
+        UB_MESH_VIEW,           // "MeshViewBlock" (UBO slot 8)
         NUM_UNIFORM_BLOCKS
     };
 
@@ -347,6 +348,11 @@ public:
     // <Vulkanstorm> the alpha-only variant of an alpha program for stochastic transparency's
     // total alpha and stochastic depth passes (ALPHA_STOCHASTIC); null where it has none
     LLGLSLShader* mStochasticVariant = nullptr;
+
+    // Area 5 single-unit MeshStore vertex companion programs (>=256 VAO streams and <256 SSBO pulling)
+    bool mIsMeshStoreProgram = false;
+    LLGLSLShader* mMeshInstancedVariant = nullptr;
+    LLGLSLShader* mMeshPulledVariant = nullptr;
 
     // variants for use by GLTF renderer
     // bit 0 = alpha mode blend (1) or opaque (0)

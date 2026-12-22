@@ -124,6 +124,12 @@ inline bool specialize(const std::string& filename,
                          "USE_LAST_EXPOSURE"})
             apply(key);
     }
+    else if (path.find("slang/mesh/") == 0)
+    {
+        for (auto key : {"MESH_PULL", "HAS_SKIN", "HAS_NORMAL_MAP", "HAS_SPECULAR_MAP",
+                         "GLTF_MASK", "TEXTURED", "MASKED", "EMISSIVE", "ALPHA_MOTION"})
+            apply(key);
+    }
     else return true;
     for (auto& line : lines)
     {

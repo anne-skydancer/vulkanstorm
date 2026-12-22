@@ -48,6 +48,7 @@
 #include "pipeline.h"
 #include "llspatialpartition.h"
 #include "llgeometrydraw.h"
+#include "llmeshdraw.h"
 #include "llviewershadermgr.h"
 #include "llmodel.h"
 
@@ -413,6 +414,7 @@ void LLDrawPoolBump::renderGroup(LLSpatialGroup* group, U32 type, bool texture =
     for (LLSpatialGroup::drawmap_elem_t::iterator k = draw_info.begin(); k != draw_info.end(); ++k)
     {
         LLDrawInfo& params = **k;
+        if (!params.mVertexBuffer) continue;
 
         applyModelMatrix(params);
 
@@ -566,6 +568,18 @@ void LLDrawPoolBump::renderDeferred(S32 pass)
 
         for (LLCullResult::drawinfo_iterator i = begin; i != end; )
         {
+            if (LLGLSLShader::sCurBoundShaderPtr)
+            {
+                const U32 meshCount = llmeshdraw::submitBumpDeferredRange(
+                    i, end, *LLGLSLShader::sCurBoundShaderPtr, rigged, diffuse_channel, bump_channel);
+                if (meshCount > 0)
+                {
+                    i += meshCount - 1;
+                    LLCullResult::increment_iterator(i, end);
+                    lastAvatar = nullptr;
+                    continue;
+                }
+            }
             LLDrawInfo& params = **i;
 
             LLCullResult::increment_iterator(i, end);
@@ -998,9 +1012,21 @@ void LLDrawPoolBump::pushBumpBatches(U32 type)
     LLCullResult::drawinfo_iterator begin = gPipeline.beginRenderMap(type);
     LLCullResult::drawinfo_iterator end = gPipeline.endRenderMap(type);
 
-    for (LLCullResult::drawinfo_iterator i = begin; i != end; ++i)
+    for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
+        if (shader)
+        {
+            const U32 meshCount = llmeshdraw::submitPostBumpRange(i, end, *shader, mRigged);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                lastAvatar = nullptr;
+                continue;
+            }
+        }
         LLDrawInfo& params = **i;
+        LLCullResult::increment_iterator(i, end);
 
         if (LLDrawPoolBump::bindBumpMap(params))
         {

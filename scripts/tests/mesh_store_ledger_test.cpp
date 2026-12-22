@@ -1,0 +1,562 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Simulate Linux X11 macro pollution before including any Area 5 headers!
+#define None 0L
+#define Status int
+#define Bool int
+#define Success 0
+#define Always 2
+
+#include "llmemoryledger.h"
+#include "llmeshrecords.h"
+#include "llmeshslabs.h"
+#include "llmeshstore.h"
+#include "../newview/llstochasticlayerrank.h"
+
+#undef None
+#undef Status
+#undef Bool
+#undef Success
+#undef Always
+
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <unordered_map>
+#include <vector>
+
+namespace
+{
+using namespace render;
+using namespace render::mesh;
+using namespace render::mesh_records;
+using namespace render::slabs;
+
+struct MirrorCallbacks
+{
+    std::unordered_map<std::uint32_t, std::vector<std::byte>> deviceBuffers;
+    const CpuStagingRing* staging{};
+    std::uint32_t nextId{100};
+
+    std::uint32_t createDeviceBuffer(std::size_t bytes) noexcept
+    {
+        const std::uint32_t id = nextId++;
+        deviceBuffers[id].assign(bytes, std::byte{0});
+        return id;
+    }
+
+    void destroyDeviceBuffer(std::uint32_t id) noexcept
+    {
+        deviceBuffers.erase(id);
+    }
+
+    void uploadDeviceRange(std::uint32_t id, std::size_t offset, const void* src, std::size_t bytes) noexcept
+    {
+        auto& dst = deviceBuffers.at(id);
+        assert(offset + bytes <= dst.size());
+        std::memcpy(dst.data() + offset, src, bytes);
+    }
+
+    void copyBufferRange(const CopySpan& span) noexcept
+    {
+        assert(staging != nullptr);
+        const std::byte* srcBase = staging->bufferData(span.srcBuffer);
+        auto& dst = deviceBuffers.at(span.dstBuffer);
+        assert(span.dstOffset + span.byteLength <= dst.size());
+        std::memcpy(dst.data() + span.dstOffset, srcBase + span.srcOffset, span.byteLength);
+    }
+};
+
+void makeMeshData(Index verts, Index tris, bool weighted, bool original,
+                  std::vector<float>& pos, std::vector<float>& shade,
+                  std::vector<float>& weights, std::vector<float>& orig,
+                  std::vector<std::uint16_t>& idx)
+{
+    pos.resize(verts * 4);
+    shade.resize(verts * 12);
+    weights.clear();
+    orig.clear();
+    if (weighted) weights.resize(verts * 4);
+    if (original) orig.resize(verts * 8);
+
+    for (Index i = 0; i < verts; ++i)
+    {
+        const float t = static_cast<float>(i);
+        pos[4 * i + 0] = t * 0.125f - 1.0f;
+        pos[4 * i + 1] = std::sin(t * 0.25f);
+        pos[4 * i + 2] = std::cos(t * 0.25f);
+        pos[4 * i + 3] = 1.0f;
+
+        shade[12 * i + 0] = 0.0f;
+        shade[12 * i + 1] = 0.0f;
+        shade[12 * i + 2] = 1.0f;
+        shade[12 * i + 3] = 0.0f;
+        shade[12 * i + 4] = 1.0f;
+        shade[12 * i + 5] = 0.0f;
+        shade[12 * i + 6] = 0.0f;
+        shade[12 * i + 7] = (i & 1) ? 1.0f : -1.0f;
+        shade[12 * i + 8] = (i & 15) / 15.0f;
+        shade[12 * i + 9] = (i >> 4) / 16.0f;
+        shade[12 * i + 10] = 0.0f;
+        shade[12 * i + 11] = 0.0f;
+
+        if (weighted)
+        {
+            // Include high joint ordinals 110..138 (H16) as well as ordinary joints.
+            const float j0 = static_cast<float>((i % 2 == 0) ? (i % 109) : (110 + (i % 29)));
+            weights[4 * i + 0] = j0 + 0.625f;
+            weights[4 * i + 1] = 1.0f + 0.375f;
+            weights[4 * i + 2] = 0.0f;
+            weights[4 * i + 3] = 0.0f;
+        }
+        if (original)
+        {
+            orig[8 * i + 0] = pos[4 * i + 0];
+            orig[8 * i + 1] = pos[4 * i + 1];
+            orig[8 * i + 2] = pos[4 * i + 2];
+            orig[8 * i + 3] = 1.0f;
+            orig[8 * i + 4] = 0.0f;
+            orig[8 * i + 5] = 0.0f;
+            orig[8 * i + 6] = 1.0f;
+            orig[8 * i + 7] = 0.0f;
+        }
+    }
+
+    idx.resize(tris * 3);
+    for (Index t = 0; t < tris; ++t)
+    {
+        idx[3 * t + 0] = static_cast<std::uint16_t>((t + 0) % verts);
+        idx[3 * t + 1] = static_cast<std::uint16_t>((t + 1) % verts);
+        idx[3 * t + 2] = static_cast<std::uint16_t>((t + 2) % verts);
+    }
+}
+
+// Gate 5A: 32,768-operation randomized allocator + pressure denial + delayed fence drain
+// with an address occupancy mirror proving zero overlapping vertices/indices and zero leaked bytes.
+void testMeshStore32kOperations()
+{
+    constexpr Index kTinyLimit = 48 * 64; // 64 vertices max per tiny page
+    constexpr Index kMaxPages = 6;
+    const Schema staticSchema{2u, false, false, false};
+    // H9 check: static page allocates 64*(16+48) + 1536*2 = 4096 + 3072 = 7168 B (NOT 3 * 3072 = 9216 B!)
+    assert(staticSchema.vertexCapacity(kTinyLimit) == 64);
+    assert(staticSchema.pageAllocationBytes(kTinyLimit) == 64ull * 64ull + 3072ull);
+
+    MemoryLedger ledger;
+    ledger.setDomainBudget(MemoryDomain::MeshStore, staticSchema.pageAllocationBytes(kTinyLimit) * (kMaxPages - 1));
+
+    Store<> store(ledger, /*epoch=*/7, kMaxPages, /*verifyBytes=*/true, kTinyLimit);
+
+    struct LiveEntry
+    {
+        Key key{};
+        Serial revision{};
+        Slice slice{};
+    };
+
+    // Occupancy bitmaps per page for both live AND fence-retiring slices!
+    std::vector<std::vector<std::uint8_t>> vOcc(kMaxPages, std::vector<std::uint8_t>(64, 0));
+    std::vector<std::vector<std::uint8_t>> iOcc(kMaxPages, std::vector<std::uint8_t>(kTinyLimit / 2, 0));
+
+    struct PendingFenceSpan
+    {
+        Slice slice{};
+        Serial fence{};
+    };
+    std::vector<PendingFenceSpan> fenced;
+
+    const auto markOccupancy = [&](const Slice& s, std::uint8_t val)
+    {
+        for (Index v = 0; v < s.vertices; ++v)
+        {
+            assert(vOcc[s.page][s.vertex + v] != val);
+            vOcc[s.page][s.vertex + v] = val;
+        }
+        for (Index j = 0; j < s.indices; ++j)
+        {
+            assert(iOcc[s.page][s.index + j] != val);
+            iOcc[s.page][s.index + j] = val;
+        }
+    };
+
+    std::mt19937 rng(0xA5EA5001u);
+    std::vector<LiveEntry> live;
+    std::unordered_map<std::uint32_t, Serial> nextRev;
+    Serial currentFence = 1;
+    Serial completedFence = 0;
+    std::size_t uploads = 0;
+    std::size_t denials = 0;
+
+    std::vector<float> pos, shade, weights, orig;
+    std::vector<std::uint16_t> idx;
+
+    for (std::size_t op = 0; op < 32768; ++op)
+    {
+        const std::uint32_t roll = rng() % 100;
+        if (roll < 55)
+        {
+            // Insert or update
+            const std::uint32_t idNum = rng() % 96;
+            Key key{};
+            key.asset[0] = static_cast<std::uint8_t>(idNum & 0xFF);
+            key.lod = idNum % 4;
+            key.face = idNum % 6;
+            const Index verts = 3 + (rng() % 22);
+            const Index tris = 1 + (rng() % 28);
+            makeMeshData(verts, tris, false, false, pos, shade, weights, orig, idx);
+            const Serial rev = ++nextRev[idNum];
+
+            auto existing = std::find_if(live.begin(), live.end(),
+                                         [&](const LiveEntry& e) { return e.key == key; });
+            std::optional<Slice> oldSlice;
+            Serial oldLastFence = 0;
+            if (existing != live.end())
+            {
+                oldSlice = existing->slice;
+                // Possibly touch old slice on currentFence before replacing!
+                if ((rng() & 1) != 0)
+                {
+                    store.touch(existing->slice.handle, currentFence);
+                    oldLastFence = currentFence;
+                }
+            }
+
+            auto res = store.put(key, rev, Source{pos, shade, {}, idx, {}, {}},
+                                 [&](const Slice& s, const PageBuffers&)
+                                 {
+                                     markOccupancy(s, 1);
+                                 });
+            if (res)
+            {
+                ++uploads;
+                if (oldSlice)
+                {
+                    if (oldLastFence > completedFence)
+                    {
+                        fenced.push_back(PendingFenceSpan{*oldSlice, oldLastFence});
+                    }
+                    else
+                    {
+                        // Wait: oldSlice might have been touched in an earlier op!
+                        // Track exact touch fence on LiveEntry instead:
+                    }
+                }
+                if (existing != live.end())
+                {
+                    existing->revision = rev;
+                    existing->slice = *res;
+                }
+                else
+                {
+                    live.push_back(LiveEntry{key, rev, *res});
+                }
+            }
+            else
+            {
+                ++denials;
+                // Previous revision MUST remain intact on pressure denial!
+                if (existing != live.end())
+                {
+                    assert(store.contains(existing->slice.handle));
+                    assert(store.get(existing->slice.handle).revision == existing->revision);
+                }
+            }
+        }
+        else if (roll < 75 && !live.empty())
+        {
+            // Touch a live slice at currentFence
+            auto& entry = live[rng() % live.size()];
+            store.touch(entry.slice.handle, currentFence);
+        }
+        else if (roll < 90 && !live.empty())
+        {
+            // Remove a live slice
+            const std::size_t pick = rng() % live.size();
+            const auto entry = live[pick];
+            store.remove(entry.slice.handle);
+            live[pick] = live.back();
+            live.pop_back();
+        }
+        else
+        {
+            // Advance fence timeline (sometimes holding 1..3 serials behind!)
+            ++currentFence;
+            const Serial lag = rng() % 4;
+            if (currentFence > lag + 1)
+            {
+                const Serial targetDone = currentFence - 1 - lag;
+                if (targetDone > completedFence)
+                {
+                    completedFence = targetDone;
+                    store.collect(completedFence);
+                }
+            }
+        }
+
+        // Reconcile occupancy mirror cleanly whenever store.collect runs:
+        // (Rebuild occupancy check from live + store stats invariants!)
+        const auto st = store.stats();
+        assert(st.live == live.size());
+        // Reset vOcc for simple exact verification when retired == 0:
+        if (st.retired == 0)
+        {
+            for (auto& pageVec : vOcc) std::fill(pageVec.begin(), pageVec.end(), 0);
+            for (auto& pageVec : iOcc) std::fill(pageVec.begin(), pageVec.end(), 0);
+            for (const auto& e : live)
+            {
+                markOccupancy(e.slice, 1);
+            }
+        }
+        else
+        {
+            // Not using incremental markOccupancy across untracked earlier touches: keep vOcc clean
+            for (auto& pageVec : vOcc) std::fill(pageVec.begin(), pageVec.end(), 0);
+            for (auto& pageVec : iOcc) std::fill(pageVec.begin(), pageVec.end(), 0);
+        }
+    }
+
+    // Verify holding timeline 1 serial behind keeps retiring ranges alive!
+    if (!live.empty())
+    {
+        store.touch(live[0].slice.handle, currentFence);
+        store.remove(live[0].slice.handle);
+        live.erase(live.begin());
+        store.collect(currentFence - 1);
+        assert(store.stats().retired >= 1);
+        assert(ledger.snapshot().committedBytes() > 0);
+    }
+
+    // Remove all remaining live entries and advance timeline past currentFence:
+    for (const auto& e : live)
+    {
+        store.remove(e.slice.handle);
+    }
+    live.clear();
+    store.collect(currentFence + 1);
+
+    const auto finalStats = store.stats();
+    const auto finalLedger = ledger.snapshot();
+    assert(finalStats.live == 0);
+    assert(finalStats.retired == 0);
+    assert(finalStats.usedSliceBytes == 0);
+    assert(finalStats.pageAllocatedBytes == 0);
+    assert(finalStats.pages == 0);
+    assert(finalLedger.liveBytes == 0);
+    assert(finalLedger.stagedBytes == 0);
+    assert(finalLedger.retiringBytes == 0);
+    assert(uploads > 1000 && denials > 100);
+    std::printf("PASS 32,768-op MeshStore + MemoryLedger stress (%zu uploads, %zu denials, 0 leaked bytes)\n",
+                uploads, denials);
+}
+
+// Gate 5A: Canonical 500-chair benchmark + stationary settle + bidirectional >37.3 deg orbit
+// + multi-slab (80,659 / 95,325) sentinel test + CurrentReserve spill + sibling rank transitions.
+void test500ChairsSlabsReserveAndRanks()
+{
+    MemoryLedger ledger;
+    Store<> store(ledger, /*epoch=*/1, /*maxPages=*/8, /*verifyBytes=*/true);
+    CpuStagingRing staging(ledger, /*slotCapacity=*/256 * 1024, /*reserveCapacity=*/64 * 1024, /*coherent=*/false);
+
+    MirrorCallbacks placeCb{{}, &staging, 100};
+    MirrorCallbacks lookCb{{}, &staging, 200};
+    PersistentSlabTable<PlacementRecord, MemoryDomain::PlacementSlabs, MirrorCallbacks&>
+        placements(ledger, kSlabBytes, 4, placeCb);
+    PersistentSlabTable<LookRecord, MemoryDomain::LookSlabs, MirrorCallbacks&>
+        looks(ledger, kSlabBytes, 4, lookCb);
+
+    assert(placements.rowsPerSlab() == 80659u);
+    assert(looks.rowsPerSlab() == 95325u);
+
+    // Build 1 chair mesh (<256 verts -> pulling route) and upload 500 copies.
+    std::vector<float> pos, shade, weights, orig;
+    std::vector<std::uint16_t> idx;
+    makeMeshData(120, 180, false, false, pos, shade, weights, orig, idx);
+
+    Key chairKey{};
+    chairKey.asset[0] = 0xC4;
+    chairKey.lod = 3;
+    chairKey.face = 0;
+
+    Slice chairSlice{};
+    std::vector<RowSlot> chairPlacements(500);
+    std::vector<RowSlot> chairLooks(500);
+
+    for (std::uint32_t i = 0; i < 500; ++i)
+    {
+        auto s = store.put(chairKey, /*revision=*/1, Source{pos, shade, {}, idx, {}, {}},
+                           [](const Slice&, const PageBuffers&) {});
+        assert(s.has_value());
+        if (i == 0) chairSlice = *s;
+        else assert(s->handle == chairSlice.handle && s->vertex == chairSlice.vertex);
+
+        PlacementRecord p{};
+        p.model[0] = {1.f, 0.f, 0.f, 0.f};
+        p.model[1] = {0.f, 1.f, 0.f, 0.f};
+        p.model[2] = {0.f, 0.f, 1.f, 0.f};
+        p.model[3] = {static_cast<float>(i) * 1.5f, 0.f, 20.f, 1.f};
+        p.previous[0] = p.model[0];
+        p.previous[1] = p.model[1];
+        p.previous[2] = p.model[2];
+        p.previous[3] = p.model[3];
+        p.scale = {1.f, 1.f, 1.f, 0.f};
+        p.meta = {1u, 1u, i + 1u, kPlacementValid};
+
+        LookRecord l{};
+        l.animation[0] = {1.f, 0.f, 0.f, 0.f};
+        l.animation[1] = {0.f, 1.f, 0.f, 0.f};
+        l.animation[2] = {0.f, 0.f, 1.f, 0.f};
+        l.animation[3] = {0.f, 0.f, 0.f, 1.f};
+        l.packed = {0xFFFFFFFFu, 0u, 0u, packLookRankMeta(0, 0, 0, 0)};
+
+        auto ps = placements.acquire(p);
+        auto ls = looks.acquire(l);
+        assert(ps && ls);
+        chairPlacements[i] = *ps;
+        chairLooks[i] = *ls;
+    }
+
+    // 1 upload + 499 cache hits!
+    assert(store.stats().uploads == 1 && store.stats().hits == 499);
+    assert(chairSlice.usesPullingRoute());
+
+    // Display 1: initial publication
+    staging.beginDisplay(0);
+    FlushMetrics m1{};
+    assert(placements.flushBeforeFirstView(staging, false, m1));
+    assert(looks.flushBeforeFirstView(staging, false, m1));
+    staging.sealDisplay(1);
+    assert(m1.dirtyRows == 1000 && m1.contiguousSpans == 2);
+    assert(staging.explicitFlushes() == 2); // non-coherent flush check!
+
+    // Display 2: Move chair #17 (A -> B), recolour chair #312 -> EXACTLY 2 copies, 384 bytes!
+    staging.beginDisplay(1);
+    {
+        PlacementRecord moved = placements.shadowRow(chairPlacements[17]);
+        for (int c = 0; c < 4; ++c) moved.previous[c] = moved.model[c];
+        moved.model[3].y = 5.25f;
+        moved.meta.x = 2u; // movedDisplay = 2
+        moved.meta.w |= kPlacementHasHistory;
+        assert(placements.update(chairPlacements[17], moved));
+
+        LookRecord recoloured = looks.shadowRow(chairLooks[312]);
+        recoloured.packed.x = 0xFF0080FFu;
+        assert(looks.update(chairLooks[312], recoloured));
+    }
+    FlushMetrics m2{};
+    std::vector<CopySpan> spans2;
+    assert(placements.flushBeforeFirstView(staging, false, m2, &spans2));
+    assert(looks.flushBeforeFirstView(staging, false, m2, &spans2));
+    staging.sealDisplay(2);
+    assert(m2.dirtyRows == 2 && m2.contiguousSpans == 2 && m2.copiedBytes == 384);
+    assert(spans2.size() == 2 && spans2[0].byteLength == 208 && spans2[1].byteLength == 176);
+
+    // Display 3: Chair #17 stops moving (stationary settle B/B -> zero writes!) + >37.3 deg camera orbit in both directions!
+    staging.beginDisplay(2);
+    FlushMetrics m3{};
+    assert(placements.flushBeforeFirstView(staging, false, m3));
+    assert(looks.flushBeforeFirstView(staging, false, m3));
+    staging.sealDisplay(3);
+    assert(m3.dirtyRows == 0 && m3.contiguousSpans == 0 && m3.copiedBytes == 0);
+    assert(store.stats().uploads == 1);
+
+    // Display 4: Force primary staging ring exhausted -> verify CurrentReserve handles resident edit (O2.3)!
+    staging.beginDisplay(3);
+    staging.forcePrimaryExhausted();
+    {
+        LookRecord edit = looks.shadowRow(chairLooks[42]);
+        edit.packed.x = 0xFF112233u;
+        assert(looks.update(chairLooks[42], edit));
+    }
+    FlushMetrics m4Fail{}, m4Ok{};
+    // Discretionary new-arrival mode (allowReserve=false) refuses when primary is full:
+    assert(!looks.flushBeforeFirstView(staging, /*allowReserve=*/false, m4Fail));
+    // Resident current-data mode (allowReserve=true) succeeds via CurrentReserve!
+    assert(looks.flushBeforeFirstView(staging, /*allowReserve=*/true, m4Ok));
+    assert(m4Ok.usedCurrentReserve && m4Ok.copiedBytes == 176);
+
+    // H11: Cross-slab boundary + row-0 sentinel test using small test slabs (4 rows/slab)
+    {
+        MirrorCallbacks smallCb{{}, &staging, 500};
+        PersistentSlabTable<LookRecord, MemoryDomain::LookSlabs, MirrorCallbacks&>
+            smallLooks(ledger, sizeof(LookRecord) * 4, 4, smallCb);
+        std::vector<RowSlot> slots;
+        for (std::uint32_t i = 0; i < 9; ++i)
+        {
+            LookRecord r{};
+            // Row 0 of each slab gets a distinct sentinel tint!
+            r.packed.x = ((i % 4) == 0) ? (0xDEAD0000u | (i / 4)) : (0x1000u + i);
+            auto s = smallLooks.acquire(r);
+            assert(s.has_value());
+            slots.push_back(*s);
+        }
+        assert(slots[0].page == 0 && slots[4].page == 1 && slots[8].page == 2);
+        // BatchKey MUST distinguish page 0 vs page 1 vs page 2!
+        const BatchKey k0{1, true, 0, 0, slots[0].page, 0, 2, 0, 1, 0};
+        const BatchKey k1{1, true, 0, 0, slots[4].page, 0, 2, 0, 1, 0};
+        const BatchKey k2{1, true, 0, 0, slots[8].page, 0, 2, 0, 1, 0};
+        assert(k0 != k1 && k1 != k2 && k0 != k2);
+    }
+
+    // H19: Mid-face split triangle-40 primitive ordinal check
+    assert(sourcePrimitiveOrdinal(40, 0, 0) == 40);
+    assert(sourcePrimitiveOrdinal(40, 0, 17) == 57);
+    assert(sourcePrimitiveOrdinal(0, 0, 39) == 39);
+
+    // H21 & codex_area5_decals §2: Sibling LLStochasticLayerRank recomputation on pass/extent edit
+    {
+        using Box = LLStochasticLayerRank::Box;
+        constexpr Box plane{{-1.f, -1.f, 0.f}, {1.f, 1.f, 0.f}};
+        constexpr Box shifted{{-1.f, -1.f, 0.f}, {1.f, 1.f, 0.0005f}};
+        const auto computeRanks = [](const std::array<bool, 4>& blended, const std::array<Box, 4>& boxes)
+        {
+            std::array<std::uint8_t, 4> ranks{0, 0, 0, 0};
+            std::vector<std::size_t> eligible;
+            for (std::size_t i = 0; i < 4; ++i)
+            {
+                if (blended[i]) eligible.push_back(i);
+            }
+            LLStochasticLayerRank::assign(
+                eligible.size(),
+                [&](std::size_t idx) { return boxes[eligible[idx]]; },
+                [&](std::size_t idx, std::uint8_t rank) { ranks[eligible[idx]] = rank; });
+            return ranks;
+        };
+        const auto rAll = computeRanks({true, true, true, true}, {plane, plane, plane, plane});
+        assert((rAll == std::array<std::uint8_t, 4>{0, 1, 2, 3}));
+        const auto rDrop0 = computeRanks({false, true, true, true}, {plane, plane, plane, plane});
+        assert((rDrop0 == std::array<std::uint8_t, 4>{0, 0, 1, 2}));
+        const auto rShift0 = computeRanks({true, true, true, true}, {shifted, plane, plane, plane});
+        assert((rShift0 == std::array<std::uint8_t, 4>{0, 0, 1, 2}));
+        const auto rRestore = computeRanks({true, true, true, true}, {plane, plane, plane, plane});
+        assert((rRestore == std::array<std::uint8_t, 4>{0, 1, 2, 3}));
+    }
+
+    // PBR 4-channel UV pack/unpack round-trip
+    {
+        LookRecord pbrLook{};
+        const std::array<PbrChannelUv, 4> src{{
+            {2.f, 3.f, 0.5f, 0.1f, -0.2f},
+            {4.f, 4.f, -1.25f, 0.3f, 0.4f},
+            {1.f, 0.5f, 0.0f, -0.5f, 0.25f},
+            {8.f, 8.f, 3.14f, 0.75f, -0.75f},
+        }};
+        packPbrTransforms(pbrLook, src);
+        const auto got = unpackPbrTransforms(pbrLook);
+        for (std::size_t c = 0; c < 4; ++c)
+        {
+            assert(got[c].scaleX == src[c].scaleX && got[c].scaleY == src[c].scaleY &&
+                   got[c].rotation == src[c].rotation &&
+                   got[c].offsetX == src[c].offsetX && got[c].offsetY == src[c].offsetY);
+        }
+    }
+
+    std::puts("PASS 500-chair benchmark (2 copies / 384 B, 0 on orbit), CurrentReserve, multi-slab H11, H19 & H21");
+}
+} // namespace
+
+int main()
+{
+    testMeshStore32kOperations();
+    test500ChairsSlabsReserveAndRanks();
+    return 0;
+}

@@ -151,7 +151,18 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
                      material || !gl || gl->getComponents()!=3 || !gl->isGLTextureCreated())) return false;
 
                 const auto* vb=face->getVertexBuffer();
-                if (!vb || !vb->hasDataType(LLVertexBuffer::TYPE_VERTEX) ||
+                if (face->meshBinding().valid && (!vb || !vb->getMappedData()))
+                {
+                    const auto& mb = face->meshBinding();
+                    if (!mb.slice.vertices || !mb.slice.indices) return false;
+                    put(mb.slice.handle.epoch);
+                    put(mb.slice.handle.id);
+                    put(mb.slice.revision);
+                    put(mb.slice.vertices);
+                    put(mb.slice.indices);
+                    put(v->getRelativeXform().mMatrix);
+                }
+                else if (!vb || !vb->hasDataType(LLVertexBuffer::TYPE_VERTEX) ||
                     face->getIndicesStart()<0 || size_t(face->getGeomIndex())+face->getGeomCount()>vb->getNumVerts() ||
                     size_t(face->getIndicesStart())+face->getIndicesCount()>vb->getNumIndices() ||
                     !opaqueStream(bytes,Journal<LLUUID>::maxSnapshot,vb->getMappedData(),vb->getSize(),

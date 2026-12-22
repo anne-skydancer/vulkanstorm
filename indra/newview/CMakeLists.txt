@@ -545,6 +545,8 @@ set(viewer_SOURCE_FILES
     llmediadataclient.cpp
     llmenuoptionpathfindingrebakenavmesh.cpp
     llmeshrepository.cpp
+    llmeshdraw.cpp
+    llmeshscene.cpp
     llmimetypes.cpp
     llmodelpreview.cpp
     llmorphview.cpp
@@ -1457,9 +1459,12 @@ set(viewer_HEADER_FILES
     llmediactrl.h
     llmediadataclient.h
     llmenuoptionpathfindingrebakenavmesh.h
+    llmeshbinding.h
     llmeshdelivery.h
     llmeshrepository.h
     llmeshretry.h
+    llmeshdraw.h
+    llmeshscene.h
     llmimetypes.h
     llmodelpreview.h
     llmorphview.h

@@ -29,6 +29,8 @@
 
 #include "lldrawable.h" // lldrawable needs to be included before llface
 #include "llface.h"
+#include "llmeshdraw.h"
+#include "llmeshscene.h"
 #include "llviewertextureanim.h"
 
 #include "llviewercontrol.h"
@@ -204,6 +206,8 @@ void LLFace::init(LLDrawable* drawablep, LLViewerObject* objp)
 
 void LLFace::destroy()
 {
+    llmeshscene::notifyFaceDestroyed(this);
+
     if (gDebugGL)
     {
         gPipeline.checkReferences(this);
@@ -327,6 +331,7 @@ void LLFace::setTexture(U32 ch, LLViewerTexture* tex)
     }
 
     mTexture[ch] = tex ;
+    llmeshscene::notifyFaceDirty(this);
 }
 
 void LLFace::setTexture(LLViewerTexture* tex)
@@ -379,6 +384,7 @@ void LLFace::dirtyTexture()
     }
 
     gPipeline.markTextured(drawablep);
+    llmeshscene::notifyFaceDirty(this);
 }
 
 void LLFace::switchTexture(U32 ch, LLViewerTexture* new_texture)
@@ -556,6 +562,12 @@ void LLFace::renderSelected(LLViewerTexture *imagep, const LLColor4& color)
 
     mDrawablep->getSpatialGroup()->rebuildGeom();
     mDrawablep->getSpatialGroup()->rebuildMesh();
+
+    if (mGeomCount > 0 && mIndicesCount > 0 && llmeshdraw::submitSelectedFace(*this, imagep, color))
+    {
+        mVertexBufferGLTF = nullptr;
+        return;
+    }
 
     if (mVertexBuffer.isNull())
     {
@@ -1399,7 +1411,7 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
     LLGLTFMaterial* gltf_mat = tep->getGLTFRenderMaterial();
     // To display selection markers (white squares with the rounded cross at the center)
     // on faces with GLTF textures we use a special vertex buffer with other transforms
-    if (gltf_mat && !rebuild_for_gltf && tep->isSelected() && mVertexBuffer.notNull())
+    if (gltf_mat && !rebuild_for_gltf && tep->isSelected() && mVertexBuffer.notNull() && !mMeshBinding.valid)
     {
         // Create a temporary vertex buffer to provide transforms for GLTF textures
         if (mVertexBufferGLTF.isNull())
@@ -1419,7 +1431,7 @@ bool LLFace::getGeometryVolume(const LLVolume& volume,
         mVertexBufferGLTF.swap(mVertexBufferGLTF, mVertexBuffer);
         mVertexBufferGLTF->unmapBuffer();
     }
-    else if (!tep->isSelected() && mVertexBufferGLTF.notNull())
+    else if ((!tep->isSelected() || mMeshBinding.valid) && mVertexBufferGLTF.notNull())
     {
         // Free the temporary vertex buffer when it is not needed anymore
         mVertexBufferGLTF = nullptr;
@@ -2361,6 +2373,15 @@ void LLFace::renderIndexed()
 }
 
 //check if the face has a media
+void LLFace::setHasMedia(bool has_media)
+{
+    if (mHasMedia != has_media)
+    {
+        mHasMedia = has_media;
+        llmeshscene::notifyFaceMediaChanged(this);
+    }
+}
+
 bool LLFace::hasMedia() const
 {
     if(mHasMedia)

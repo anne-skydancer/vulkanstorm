@@ -24,9 +24,20 @@ bool inGBuffer() noexcept;
 bool canSubmitSun(const LLRenderTarget& cascade) noexcept;
 
 #if LL_HAS_GL46_DEVICE
+namespace gl46
+{
+class GlMeshRuntime;
+class Indirect;
+}
+
 // The shader manager can run before display storage is created. Query
 // this context's entry points and limits without allocating or binding.
 bool supportsDisplayPalette() noexcept;
+bool supportsMeshStore() noexcept;
+gl46::GlMeshRuntime* meshRuntime() noexcept;
+gl46::Indirect* indirectQueue() noexcept;
+std::uint64_t nextFenceSerial() noexcept;
+std::uint64_t completedFenceSerial() noexcept;
 #endif
 
 // Zero selects the ordinary uniform palette. A nonzero selector refers

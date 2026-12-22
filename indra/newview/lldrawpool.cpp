@@ -55,6 +55,8 @@
 #include "llviewershadermgr.h"
 #include "llgeometrydraw.h"
 #include "llsurfacebindings.h"
+#include "llmeshdraw.h"
+#include "llenvironment.h"
 
 S32 LLDrawPool::sNumDrawPools = 0;
 
@@ -442,8 +444,23 @@ void LLRenderPass::pushBatches(U32 type, bool texture, bool batch_textures)
     {
         auto* begin = gPipeline.beginRenderMap(type);
         auto* end = gPipeline.endRenderMap(type);
+        LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
+        const bool isOcclusion = (cur == &gOcclusionProgram);
+        const bool isShiny = (type == PASS_FULLBRIGHT_SHINY || type == PASS_SHINY);
         for (LLCullResult::drawinfo_iterator i = begin; i != end; )
         {
+            if (cur)
+            {
+                const U32 meshCount = isOcclusion
+                    ? llmeshdraw::submitUntexturedRange(i, end, *cur, false, false)
+                    : llmeshdraw::submitSimpleOrMaskRange(i, end, *cur, false, batch_textures, false, isShiny, false);
+                if (meshCount > 0)
+                {
+                    i += meshCount - 1;
+                    LLCullResult::increment_iterator(i, end);
+                    continue;
+                }
+            }
             const bool adjacent = batch_textures && type == PASS_SIMPLE;
             const U32 count = pushTexturedRange(**i, texture, batch_textures, adjacent ? i : nullptr, end);
             i += count - 1;
@@ -461,9 +478,20 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
     const bool use_device = llgeometry::active();
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitUntexturedRange(i, end, *cur, false, false);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                continue;
+            }
+        }
         LLDrawInfo* pparams = *i;
         if (use_device && pparams->mCount && pparams->mVertexBuffer &&
             !pparams->mAvatar && !pparams->mSkinInfo)
@@ -485,6 +513,11 @@ void LLRenderPass::pushUntexturedBatches(U32 type)
 void LLRenderPass::pushSunBatches(const U32* types, U32 pass_count)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    if (LLGLSLShader::sCurBoundShaderPtr &&
+        llmeshdraw::submitSunSolidBatches(types, pass_count, *LLGLSLShader::sCurBoundShaderPtr))
+    {
+        return;
+    }
     // All these opaque passes use one shadow shader and no textures.
     // Join adjacent publications even across material lists. Collect only
     // references to complete draws from this cull, never copies of vertices.
@@ -532,10 +565,23 @@ void LLRenderPass::pushRiggedBatches(U32 type, bool texture, bool batch_textures
         const LLVOAvatar* lastAvatar = nullptr;
         U64 lastMeshId = 0;
         bool skipLastSkin = false;
+        LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
+        const bool isShiny = (type == PASS_FULLBRIGHT_SHINY_RIGGED);
         auto* begin = gPipeline.beginRenderMap(type);
         auto* end = gPipeline.endRenderMap(type);
         for (LLCullResult::drawinfo_iterator i = begin; i != end; )
         {
+            if (cur)
+            {
+                const U32 meshCount = llmeshdraw::submitSimpleOrMaskRange(i, end, *cur, true, batch_textures, false, isShiny, false);
+                if (meshCount > 0)
+                {
+                    i += meshCount - 1;
+                    LLCullResult::increment_iterator(i, end);
+                    lastAvatar = nullptr;
+                    continue;
+                }
+            }
             LLDrawInfo* pparams = *i;
             LLCullResult::increment_iterator(i, end);
 
@@ -557,11 +603,23 @@ void LLRenderPass::pushUntexturedRiggedBatches(U32 type)
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     bool skipLastSkin = false;
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
     const bool use_device = llgeometry::active();
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitUntexturedRange(i, end, *cur, true, false);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                lastAvatar = nullptr;
+                continue;
+            }
+        }
         LLDrawInfo& params = **i;
         if (params.mSkinInfo &&
             uploadMatrixPalette(params.mAvatar, params.mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
@@ -587,8 +645,23 @@ void LLRenderPass::pushMaskBatches(U32 type, bool texture, bool batch_textures)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
+    const bool isShadow = LLPipeline::sShadowRender;
+    const S32 sunUp = isShadow ? (LLEnvironment::instance().getIsSunUp() ? 1 : 0) : 0;
+    const F32 shadowW = isShadow ? static_cast<F32>(LLRenderTarget::sCurResX) : 0.f;
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitSimpleOrMaskRange(
+                i, end, *cur, false, batch_textures, true, false, isShadow, sunUp, shadowW, 0.f);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                continue;
+            }
+        }
         LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha((*i)->mAlphaMaskCutoff);
         const bool adjacent = batch_textures && type == PASS_ALPHA_MASK;
         const U32 count = pushTexturedRange(**i, texture, batch_textures, adjacent ? i : nullptr, end);
@@ -603,10 +676,26 @@ void LLRenderPass::pushRiggedMaskBatches(U32 type, bool texture, bool batch_text
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     bool skipLastSkin = false;
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
+    const bool isShadow = LLPipeline::sShadowRender;
+    const S32 sunUp = isShadow ? (LLEnvironment::instance().getIsSunUp() ? 1 : 0) : 0;
+    const F32 shadowW = isShadow ? static_cast<F32>(LLRenderTarget::sCurResX) : 0.f;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitSimpleOrMaskRange(
+                i, end, *cur, true, batch_textures, true, false, isShadow, sunUp, shadowW, 0.f);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                lastAvatar = nullptr;
+                continue;
+            }
+        }
         LLDrawInfo* pparams = *i;
 
         LLCullResult::increment_iterator(i, end);
@@ -983,11 +1072,27 @@ void LLRenderPass::pushGLTFBatches(U32 type)
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
     llsurface::Bindings surfaces;
     auto* bindings = ownsWorldSurfaces() ? &surfaces : nullptr;
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
+    const bool isGlow = (type == PASS_GLTF_GLOW);
+    const bool isShadow = LLPipeline::sShadowRender;
+    const S32 sunUp = isShadow ? (LLEnvironment::instance().getIsSunUp() ? 1 : 0) : 0;
+    const F32 shadowW = isShadow ? static_cast<F32>(LLRenderTarget::sCurResX) : 0.f;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("pushGLTFBatch");
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitPbrRange(i, end, *cur, false, isGlow, isShadow, sunUp, shadowW);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                surfaces.invalidate();
+                continue;
+            }
+        }
         LLDrawInfo& params = **i;
         i += drawGLTFBatch(params, bindings, i, end) - 1;
         LLCullResult::increment_iterator(i, end);
@@ -997,11 +1102,22 @@ void LLRenderPass::pushGLTFBatches(U32 type)
 void LLRenderPass::pushUntexturedGLTFBatches(U32 type)
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL;
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("pushGLTFBatch");
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitUntexturedRange(i, end, *cur, false, true);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                continue;
+            }
+        }
         LLDrawInfo& params = **i;
         LLCullResult::increment_iterator(i, end);
 
@@ -1056,12 +1172,29 @@ void LLRenderPass::pushRiggedGLTFBatches(U32 type)
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     bool skipLastSkin = false;
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
+    const bool isGlow = (type == PASS_GLTF_GLOW_RIGGED);
+    const bool isShadow = LLPipeline::sShadowRender;
+    const S32 sunUp = isShadow ? (LLEnvironment::instance().getIsSunUp() ? 1 : 0) : 0;
+    const F32 shadowW = isShadow ? static_cast<F32>(LLRenderTarget::sCurResX) : 0.f;
 
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("pushRiggedGLTFBatch");
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitPbrRange(i, end, *cur, true, isGlow, isShadow, sunUp, shadowW);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                surfaces.invalidate();
+                lastAvatar = nullptr;
+                continue;
+            }
+        }
         LLDrawInfo& params = **i;
 
         if (own_surfaces)
@@ -1085,12 +1218,24 @@ void LLRenderPass::pushUntexturedRiggedGLTFBatches(U32 type)
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
     bool skipLastSkin = false;
+    LLGLSLShader* cur = LLGLSLShader::sCurBoundShaderPtr;
 
     auto* begin = gPipeline.beginRenderMap(type);
     auto* end = gPipeline.endRenderMap(type);
     for (LLCullResult::drawinfo_iterator i = begin; i != end; )
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("pushRiggedGLTFBatch");
+        if (cur)
+        {
+            const U32 meshCount = llmeshdraw::submitUntexturedRange(i, end, *cur, true, true);
+            if (meshCount > 0)
+            {
+                i += meshCount - 1;
+                LLCullResult::increment_iterator(i, end);
+                lastAvatar = nullptr;
+                continue;
+            }
+        }
         LLDrawInfo& params = **i;
         LLCullResult::increment_iterator(i, end);
 

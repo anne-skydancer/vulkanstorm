@@ -1800,27 +1800,35 @@ void LLEnvironment::update(const LLViewerCamera * cam)
 
     LLViewerShaderMgr::shader_iter shaders_iter, end_shaders;
     end_shaders = LLViewerShaderMgr::instance()->endShaders();
+    auto markDirtyWithMeshCompanions = [](LLGLSLShader* s) noexcept
+    {
+        if (!s) return;
+        s->mUniformsDirty = true;
+        if (s->mMeshInstancedVariant) s->mMeshInstancedVariant->mUniformsDirty = true;
+        if (s->mMeshPulledVariant) s->mMeshPulledVariant->mUniformsDirty = true;
+    };
+
     for (shaders_iter = LLViewerShaderMgr::instance()->beginShaders(); shaders_iter != end_shaders; ++shaders_iter)
     {
-        shaders_iter->mUniformsDirty = true;
+        markDirtyWithMeshCompanions(&(*shaders_iter));
         if (shaders_iter->mRiggedVariant)
         {
-            shaders_iter->mRiggedVariant->mUniformsDirty = true;
+            markDirtyWithMeshCompanions(shaders_iter->mRiggedVariant);
             // <Vulkanstorm> stochastic transparency's alpha-only variants
             if (shaders_iter->mRiggedVariant->mStochasticVariant)
             {
-                shaders_iter->mRiggedVariant->mStochasticVariant->mUniformsDirty = true;
+                markDirtyWithMeshCompanions(shaders_iter->mRiggedVariant->mStochasticVariant);
             }
         }
         if (shaders_iter->mStochasticVariant)
         {
-            shaders_iter->mStochasticVariant->mUniformsDirty = true;
+            markDirtyWithMeshCompanions(shaders_iter->mStochasticVariant);
         }
         // </Vulkanstorm>
 
         for (auto& variant : shaders_iter->mGLTFVariants)
         {
-            variant.mUniformsDirty = true;
+            markDirtyWithMeshCompanions(&variant);
         }
     }
 }

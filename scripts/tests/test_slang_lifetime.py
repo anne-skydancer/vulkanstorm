@@ -51,6 +51,10 @@ struct {
 } gPipeline;
 bool sLampShadersReady = true, sLocalCastersReady = true, gAlphaStochasticShadersReady = true;
 bool sPacketLampsReady = true, sTransmissionReady = true;
+namespace llmeshdraw {
+    unsigned releases = 0;
+    void unloadMeshStoreCompanions() noexcept { ++releases; }
+}
 enum { SHADER_LIGHTING, SHADER_OBJECT, SHADER_AVATAR, SHADER_ENVIRONMENT, SHADER_WATER,
        SHADER_INTERFACE, SHADER_EFFECT, SHADER_WINDLIGHT };
 
@@ -199,9 +203,11 @@ void run(Fault injected) {
         assert(stages.size() == 4 && stages.at(v).attachments == 1);
     }
     const auto releases = gPipeline.mAlphaSTMotion.releases;
+    const auto mesh_releases = llmeshdraw::releases;
     manager.unloadShaders();
     assert(!sPacketLampsReady && !sTransmissionReady);
     assert(gPipeline.mAlphaSTMotion.releases == releases + 1);
+    assert(llmeshdraw::releases == mesh_releases + 1);
     assert(manager.mVertexShaderObjects.empty() && manager.mFragmentShaderObjects.empty());
     assert(LLGLSLShader::sInstances.empty() && programs.empty() && stages.empty());
 }

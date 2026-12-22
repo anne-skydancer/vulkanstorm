@@ -12,7 +12,7 @@ import tempfile
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shaders import lamps, materials, routes, texture_lookup, world_helpers, world_vertices
+from shaders import lamps, materials, mesh_store, routes, texture_lookup, world_helpers, world_vertices
 from shaders.interface import verify
 from shaders.programs import DRIVERS, FAMILIES, MEASURE_SOURCE, MODULES, PAIRS, SCREEN_VERTEX, SCREENS, UNIFORMS
 
@@ -45,7 +45,7 @@ def check_registry():
         if path.suffix == '.slang':
             sources.add(path.relative_to(SOURCE).as_posix())
     registered = ({s.source for s in entries} | set(MODULES) | set(world_vertices.MODULES) |
-                  set(lamps.MODULES) | set(world_helpers.MODULES) | {texture_lookup.SOURCE})
+                  set(lamps.MODULES) | set(world_helpers.MODULES) | set(mesh_store.MODULES) | {texture_lookup.SOURCE})
     for family in routes.FAMILIES:
         registered.update(family.MODULES)
     differences = sources ^ registered
@@ -292,6 +292,12 @@ def main(selected=None):
             if selected is None:
                 outputs.update(texture_lookup.generate(work))
                 outputs.update(routes.generate())
+                mesh_generated = mesh_store.outputs(outputs)
+                stale_mesh = set(mesh_store.OUTPUT.glob('*.glsl')) - mesh_generated.keys()
+                if stale_mesh:
+                    raise ValueError(f'unregistered mesh store vertices: {sorted(stale_mesh)}')
+                outputs.update(mesh_generated)
+                print(f'mesh store: {len(mesh_generated)} single-unit vertex stages')
                 outputs[VIEW / 'llslanggbuffer.inl'] = materials.program_table()
                 count = 0
                 for layout in materials.LAYOUTS:

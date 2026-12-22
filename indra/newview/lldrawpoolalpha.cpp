@@ -50,6 +50,7 @@
 #include "llspatialpartition.h"
 #include "llgeometrydraw.h"
 #include "llsurfacebindings.h"
+#include "llmeshdraw.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "gltfscenemanager.h"
@@ -156,6 +157,14 @@ static void prepare_alpha_shader(LLGLSLShader* shader, bool deferredEnvironment,
     if (shader->mStochasticVariant && shader->mStochasticVariant != shader)
     {
         prepare_alpha_shader(shader->mStochasticVariant, deferredEnvironment, water_sign);
+    }
+    if (shader->mMeshInstancedVariant && shader->mMeshInstancedVariant != shader)
+    {
+        prepare_alpha_shader(shader->mMeshInstancedVariant, deferredEnvironment, water_sign);
+    }
+    if (shader->mMeshPulledVariant && shader->mMeshPulledVariant != shader)
+    {
+        prepare_alpha_shader(shader->mMeshPulledVariant, deferredEnvironment, water_sign);
     }
     // </Vulkanstorm>
 }
@@ -726,6 +735,7 @@ void LLDrawPoolAlpha::renderAlphaHighlight()
                     }
 
                     // <FS:Beq> FIRE-32132 et al. Allow rigged mesh transparency highlights to be toggled
+                    LLColor4 debugColor(1.f, 0.f, 0.f, 1.f);
                     if (rigged && !sShowDebugAlphaRigged)
                     {
                         // if we don't want to show rigged alpha highlights then skip
@@ -734,11 +744,20 @@ void LLDrawPoolAlpha::renderAlphaHighlight()
                     else if (rigged && sShowDebugAlphaRigged)
                     {
                         // if we do and this is rigged then use a different colour
+                        debugColor.set(1.f, 0.5f, 0.f, 1.f);
                         gGL.diffuseColor4f(1, 0.5, 0, 1);
                     }
                     else // NB dangling else to drop through to "normal behaviour"
                     // </FS:Beq>
                     gGL.diffuseColor4f(1, 0, 0, 1);
+                    if (llmeshdraw::submitDebugAlphaHighlight(params, debugColor))
+                    {
+                        continue;
+                    }
+                    if (!params.mVertexBuffer)
+                    {
+                        continue;
+                    }
                     LLRenderPass::applyModelMatrix(params);
                     params.mVertexBuffer->setBuffer();
                     params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
@@ -763,11 +782,12 @@ inline bool IsMaterial(LLDrawInfo& params)
 
 inline bool IsEmissive(LLDrawInfo& params)
 {
-    return params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE);
+    return params.mHasGlow || (params.mVertexBuffer && params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE));
 }
 
 inline void Draw(LLDrawInfo* draw, U32 mask)
 {
+    if (!draw || !draw->mVertexBuffer) return;
     draw->mVertexBuffer->setBuffer();
     LLRenderPass::applyModelMatrix(*draw);
     draw->mVertexBuffer->drawRange(LLRender::TRIANGLES, draw->mStart, draw->mEnd, draw->mCount, draw->mOffset);
@@ -872,6 +892,12 @@ void LLDrawPoolAlpha::drawEmissive(LLDrawInfo* draw)
     {
         setStochasticOffset(LLStochasticLayerRank::UNITS_GLOW, draw->mStochasticRank);
     }
+    if (draw && LLGLSLShader::sCurBoundShaderPtr &&
+        llmeshdraw::submitAlphaEmissiveOne(*draw, *LLGLSLShader::sCurBoundShaderPtr, draw->mAvatar != nullptr, false))
+    {
+        return;
+    }
+    if (!draw || !draw->mVertexBuffer) return;
     draw->mVertexBuffer->setBuffer();
     // OIT residual replay can queue this face without drawing its normal batch.
     // Establish its transform here instead of inheriting the previous batch's.
@@ -899,16 +925,18 @@ void LLDrawPoolAlpha::renderPbrEmissives(std::vector<LLDrawInfo*>& emissives)
 
     for (LLDrawInfo* draw : emissives)
     {
-        llassert(draw->mGLTFMaterial);
         LLGLDisable cull_face(draw->mGLTFMaterial->mDoubleSided ? GL_CULL_FACE : 0);
-        draw->mGLTFMaterial->bind(draw->mTexture);
         if (mRankedGlow) // <Vulkanstorm/>
         {
             setStochasticOffset(LLStochasticLayerRank::UNITS_GLOW, draw->mStochasticRank);
         }
-        draw->mVertexBuffer->setBuffer();
-        LLRenderPass::applyModelMatrix(*draw);
-        draw->mVertexBuffer->drawRange(LLRender::TRIANGLES, draw->mStart, draw->mEnd, draw->mCount, draw->mOffset);
+        if (llmeshdraw::submitAlphaEmissiveOne(*draw, *pbr_emissive_shader, false, true))
+        {
+            continue;
+        }
+        bool tex_setup = TexSetup(draw, false);
+        pushGLTFBatch(*draw);
+        RestoreTexSetup(tex_setup);
     }
 }
 
@@ -925,8 +953,16 @@ void LLDrawPoolAlpha::renderRiggedEmissives(std::vector<LLDrawInfo*>& emissives)
 
     for (LLDrawInfo* draw : emissives)
     {
-        LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("Emissives");
-
+        LLGLDisable cull_face(draw->mGLTFMaterial && draw->mGLTFMaterial->mDoubleSided ? GL_CULL_FACE : 0);
+        if (mRankedGlow)
+        {
+            setStochasticOffset(LLStochasticLayerRank::UNITS_GLOW, draw->mStochasticRank);
+        }
+        if (llmeshdraw::submitAlphaEmissiveOne(*draw, *shader, true, false))
+        {
+            lastAvatar = nullptr;
+            continue;
+        }
         if (uploadMatrixPalette(draw->mAvatar, draw->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
         {
             bool tex_setup = TexSetup(draw, false);
@@ -939,7 +975,8 @@ void LLDrawPoolAlpha::renderRiggedEmissives(std::vector<LLDrawInfo*>& emissives)
 void LLDrawPoolAlpha::renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissives)
 {
     LLGLDepthTest depth(GL_TRUE, GL_FALSE); //disable depth writes since "emissive" is additive so sorting doesn't matter
-    pbr_emissive_shader->bind(true);
+    LLGLSLShader* shader = pbr_emissive_shader->mRiggedVariant;
+    shader->bind();
 
     const LLVOAvatar* lastAvatar = nullptr;
     U64 lastMeshId = 0;
@@ -947,20 +984,19 @@ void LLDrawPoolAlpha::renderRiggedPbrEmissives(std::vector<LLDrawInfo*>& emissiv
 
     for (LLDrawInfo* draw : emissives)
     {
-        if (!uploadMatrixPalette(draw->mAvatar, draw->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
-        { // failed to upload matrix palette, skip rendering
-            continue;
-        }
-
         LLGLDisable cull_face(draw->mGLTFMaterial->mDoubleSided ? GL_CULL_FACE : 0);
-        draw->mGLTFMaterial->bind(draw->mTexture);
         if (mRankedGlow) // <Vulkanstorm/>
         {
             setStochasticOffset(LLStochasticLayerRank::UNITS_GLOW, draw->mStochasticRank);
         }
-        draw->mVertexBuffer->setBuffer();
-        LLRenderPass::applyModelMatrix(*draw);
-        draw->mVertexBuffer->drawRange(LLRender::TRIANGLES, draw->mStart, draw->mEnd, draw->mCount, draw->mOffset);
+        if (llmeshdraw::submitAlphaEmissiveOne(*draw, *shader, true, true))
+        {
+            lastAvatar = nullptr;
+            continue;
+        }
+        bool tex_setup = TexSetup(draw, false);
+        pushRiggedGLTFBatch(*draw, lastAvatar, lastMeshId, skipLastSkin);
+        RestoreTexSetup(tex_setup);
     }
 }
 
@@ -1203,12 +1239,101 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 }
                 // </FS>
 
-                if (!llgeometry::validRange(llgeometry::indexed(params)))
+                if (!params.mMeshBinding.valid && !llgeometry::validRange(llgeometry::indexed(params)))
                 {
                     continue;
                 }
 
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
+
+                // Area 5 unified MeshStore alpha path (5C-1 static & 5C-2 rigged, H17, H19, H21)
+                if (!depth_only && params.mMeshBinding.valid)
+                {
+                    LLGLSLShader* baseCandidate = nullptr;
+                    if (params.mGLTFMaterial && params.mGLTFMaterial->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
+                    {
+                        baseCandidate = pbr_shader;
+                    }
+                    else if (LLPipeline::sRenderingHUDs)
+                    {
+                        baseCandidate = fullbright_shader;
+                    }
+                    else if (params.mMaterial)
+                    {
+                        llassert(params.mShaderMask < LLMaterial::SHADER_COUNT);
+                        baseCandidate = &gDeferredMaterialProgram[params.mShaderMask];
+                    }
+                    else
+                    {
+                        baseCandidate = params.mFullbright ? fullbright_shader : simple_shader;
+                    }
+                    if (baseCandidate && params.mAvatar != nullptr)
+                    {
+                        baseCandidate = baseCandidate->mRiggedVariant;
+                    }
+                    if (baseCandidate && (oit_phase == ALPHA_ST_ALPHA || oit_phase == ALPHA_ST_DEPTH) && baseCandidate->mStochasticVariant)
+                    {
+                        baseCandidate = baseCandidate->mStochasticVariant;
+                    }
+
+                    if (baseCandidate && llmeshdraw::canDraw(params, *baseCandidate))
+                    {
+                        if (params.mAvatar != nullptr || params.mMeshBinding.regionSlot == 0)
+                        {
+                            gGL.loadMatrix(gGLModelView);
+                        }
+                        else
+                        {
+                            LLRenderPass::applyModelMatrix(params);
+                        }
+                        if (stochastic_pass)
+                        {
+                            gGL.blendFunc(mColorSFactor, mColorDFactor, mAlphaSFactor, mAlphaDFactor);
+                        }
+                        else
+                        {
+                            gGL.blendFunc((LLRender::eBlendFactor)params.mBlendFuncSrc,
+                                          (LLRender::eBlendFactor)params.mBlendFuncDst,
+                                          mAlphaSFactor,
+                                          mAlphaDFactor);
+                        }
+                        const U32 meshConsumed = llmeshdraw::submitAlphaRange(
+                            k, draw_info.end(), current_shader, *baseCandidate, rigged,
+                            stochastic_pass, alpha_only_pass, oit_phase == ALPHA_ST_DEPTH,
+                            motion, st_units, mStochasticMasks, mStochasticOffsetRank,
+                            mAlphaOnlyLightBound);
+                        if (meshConsumed > 0)
+                        {
+                            surfaces.invalidate();
+                            lastAvatar = nullptr;
+                            if ((oit_phase == ALPHA_OIT_NONE || oit_phase == ALPHA_OIT_RESIDUAL || oit_phase == ALPHA_ST_ACCUM) &&
+                                getType() != LLDrawPool::POOL_ALPHA_PRE_WATER)
+                            {
+                                for (U32 sub = 0; sub < meshConsumed; ++sub)
+                                {
+                                    LLDrawInfo& subDraw = **(k + sub);
+                                    const bool hasGlow = subDraw.mHasGlow || subDraw.mMeshBinding.glow[3] > 0 ||
+                                        (subDraw.mVertexBuffer && subDraw.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE));
+                                    if (hasGlow)
+                                    {
+                                        if (subDraw.mAvatar != nullptr)
+                                        {
+                                            if (subDraw.mGLTFMaterial.isNull()) rigged_emissives.push_back(&subDraw);
+                                            else pbr_rigged_emissives.push_back(&subDraw);
+                                        }
+                                        else
+                                        {
+                                            if (subDraw.mGLTFMaterial.isNull()) emissives.push_back(&subDraw);
+                                            else pbr_emissives.push_back(&subDraw);
+                                        }
+                                    }
+                                }
+                            }
+                            k += meshConsumed - 1;
+                            continue;
+                        }
+                    }
+                }
 
                 const bool use_device = device_alpha && !residual_draw;
                 if (device_alpha && residual_draw)
@@ -1475,7 +1600,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                 // <Vulkanstorm> the alpha-only passes emit no glow; the accumulation accumulates it
                 if ((oit_phase == ALPHA_OIT_NONE || oit_phase == ALPHA_OIT_RESIDUAL || oit_phase == ALPHA_ST_ACCUM) &&
                     getType() != LLDrawPool::POOL_ALPHA_PRE_WATER &&
-                    params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE))
+                    (params.mHasGlow || (params.mVertexBuffer && params.mVertexBuffer->hasDataType(LLVertexBuffer::TYPE_EMISSIVE))))
                 {
                     if (params.mAvatar != nullptr)
                     {
