@@ -10,7 +10,7 @@ This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
 These come before the main path.
 
-- [ ] **One Linux build.** Drop the split between `linux-latest` and `linux-lts`: build one Linux viewer with the LTS toolchain (the Ubuntu 24.04 container, GCC 14) and publish it as `linux-latest`. Retire the `linux-lts` tags and update Promote stable, `AGENTS.md` and `doc/release_channels.md`.
+- [ ] **One Linux build.** Keep `linux-latest`, built directly on GitHub's newest runner (today `ubuntu-26.04`, itself an LTS release), and drop `linux-lts`, the separate build in the Ubuntu 24.04 container. The compiler is the runner's GCC until the Clang migration. Retire the `linux-lts` tags and update `.github/build-platforms.json`, Promote stable, `AGENTS.md` and `doc/release_channels.md`. The viewer then needs the newest runner's glibc, so Ubuntu 24.04 and older lose support.
 - [ ] **Drop OpenJPEG.** neo-j2k is built in statically, so OpenJPEG is no longer needed. Remove `llimagej2coj`, the `openjpeg` package, the `USE_NEOJ2K=OFF` path and the OpenJPEG CI builds. The OpenJPEG licence notice stays, because neo-j2k contains code ported from OpenJPEG. Allow the neo-j2k source build on FreeBSD, which today stops at the platform check.
 - [ ] **Review the CI workflows** across the whole repository for redundancies, and list them for a decision.
 
