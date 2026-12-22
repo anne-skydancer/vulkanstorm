@@ -133,19 +133,6 @@ struct Hasher128
     }
 };
 
-LLMatrix3 extractUpper3x3(const LLMatrix4& m) noexcept
-{
-    LLMatrix3 out;
-    for (int r = 0; r < 3; ++r)
-    {
-        for (int c = 0; c < 3; ++c)
-        {
-            out.mMatrix[r][c] = m.mMatrix[r][c];
-        }
-    }
-    return out;
-}
-
 struct PbrChannelUv
 {
     float scaleX{1.f}, scaleY{1.f}, rotation{0.f}, offsetX{0.f}, offsetY{0.f};
@@ -182,10 +169,10 @@ struct BindNormalsCache
         }
         const std::size_t slot = (count < rows.size()) ? count++ : (next++ % rows.size());
         rows[slot].shape = shape;
-        LLMatrix4 tmp(shape.getF32ptr());
-        tmp.invert();
-        tmp.transpose();
-        rows[slot].normal.loadu(tmp);
+        // Match LLFace::BindShapeNormals for scaled and sheared bind shapes.
+        // LLMatrix4::invert assumes an orthonormal transform.
+        const auto normal = glm::transpose(glm::inverse(glm::make_mat4(shape.getF32ptr())));
+        rows[slot].normal.loadu(glm::value_ptr(normal));
         return rows[slot].normal;
     }
 };
@@ -782,23 +769,11 @@ class SceneManager final
             mProcessingPlacement = false;
         }
 
-        if (animatedChild)
+        const bool activeTransform = animatedChild || drawable->isActive();
+        if (activeTransform)
         {
             agentSpace = true;
-            model *= drawable->getWorldMatrix();
-            LLMatrix4 invT = model;
-            invT.invert();
-            invT.transpose();
-            normalMat = extractUpper3x3(invT);
-        }
-        else if (drawable->isActive())
-        {
-            agentSpace = true;
-            model *= drawable->getRenderMatrix();
-            LLMatrix4 invT = model;
-            invT.invert();
-            invT.transpose();
-            normalMat = extractUpper3x3(invT);
+            model *= (animatedChild ? drawable->getWorldMatrix() : drawable->getRenderMatrix());
         }
         else
         {
@@ -825,6 +800,24 @@ class SceneManager final
         if (entry.placementSlot && !modelChanged)
         {
             return true;
+        }
+
+        // Active attachments include the parent transform. Only recompute
+        // this basis when publishing a changed placement. Translation has
+        // no effect on a normal, so the linear part is sufficient.
+        if (activeTransform)
+        {
+            const glm::mat3 linear(glm::make_mat4(&model.mMatrix[0][0]));
+            const F32 det = glm::determinant(linear);
+            if (std::isfinite(det) && std::abs(det) >= std::numeric_limits<F32>::min())
+            {
+                const glm::mat3 normal = glm::transpose(glm::inverse(linear));
+                for (int c = 0; c < 3; ++c)
+                {
+                    for (int r = 0; r < 3; ++r)
+                        normalMat.mMatrix[c][r] = normal[c][r];
+                }
+            }
         }
 
         // H18: Invalidate BOTH old and new world AABBs in LLShadowDirtyFeed ONLY when a fixed static caster moves
@@ -1608,7 +1601,7 @@ class SceneManager final
         else
         {
             tintColor = LLColor4U(tep->getColor());
-            const bool inAlphaPool = (facep->getPoolType() == LLDrawPool::POOL_ALPHA);
+            const bool inAlphaPool = facep->isInAlphaPool();
             if (!inAlphaPool && (!legacyMat || legacyMat->getSpecularID().isNull()))
             {
                 static constexpr float kShinyLut[4] = {0.f, 0.25f, 0.5f, 0.75f};

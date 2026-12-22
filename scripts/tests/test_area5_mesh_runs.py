@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Compile the viewer's bucket growth and mixed buffer run selection in isolation."""
+"""Compile the viewer's mixed draw runs, normal preparation and shader selection in isolation."""
 import os
 from pathlib import Path
 import shutil
@@ -112,7 +112,75 @@ int main() {
 """
 
 
+PREP = r"""
+#include <cassert>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+using F32 = float;
+using S32 = int;
+struct LLVector4a {
+    float x,y,z;
+    LLVector4a(float a, float b, float c):x(a),y(b),z(c) {}
+    struct Scalar { float v; float getF32() const { return v; } };
+    bool isFinite3() const { return std::isfinite(x) && std::isfinite(y) && std::isfinite(z); }
+    Scalar dot3(const LLVector4a& b) const { return {x*b.x + y*b.y + z*b.z}; }
+    void normalize3fast() {
+        float s = 1.f / std::sqrt(dot3(*this).getF32());
+        x *= s; y *= s; z *= s;
+    }
+};
+struct LLVolumeFace { const LLVector4a* mNormals; const LLVector4a* mTangents; };
+struct Program {
+    std::string mName;
+    struct Features { bool hasObjectSkinning{}, hasLighting{}, calculatesLighting{}, isAlphaLighting{}; } mFeatures;
+    std::map<std::string,std::string> mDefines;
+    std::vector<std::pair<std::string,int>> mShaderFiles{{"deferred/shadowSkinnedV.glsl",0}};
+    int mShaderLevel{}, mShaderGroup{};
+    bool mIsMeshStoreProgram{};
+    void addPermutation(const char* key,const char* value) { mDefines[key] = value; }
+};
+@NORMAL@
+int main() {
+    // Prim sides accumulate triangle cross products. A raw |Nx| below 0.5
+    // can still be the X face, and |Ny| can vary between triangle corners.
+    const LLVector4a data[] = {{.125f,0,0},{0,6,0},{0,2,0},{0,0,0},{NAN,0,0}};
+    LLVolumeFace vf{data,nullptr};
+    assert(meshSourceNormal(vf,0).x == 1.f && data[0].x == .125f);
+    assert(meshSourceNormal(vf,1).y == meshSourceNormal(vf,2).y);
+    assert(meshSourceNormal(vf,3).isFinite3() && meshSourceNormal(vf,4).isFinite3());
+    vf.mTangents = data;
+    assert(meshSourceNormal(vf,0).x == data[0].x);
+    for (bool pulledVariant : {false,true}) for (bool rigged : {false,true}) {
+        Program base, out;
+        base.mFeatures.hasObjectSkinning = rigged;
+        // Dedicated shadow and occlusion programs carry no HAS_SKIN define.
+        const char* meshVertexFile = "slang/mesh/meshSunShadowV.glsl";
+        const std::vector<std::pair<const char*,const char*>> extraDefines;
+        @COMPANION@
+        (void)savedHasLighting;
+        (void)savedCalcLighting;
+        assert(!out.mFeatures.hasObjectSkinning);
+        assert(out.mDefines.count("MESH_PULL") == pulledVariant);
+        assert(out.mDefines.count("HAS_SKIN") == rigged);
+    }
+}
+"""
+
+
 class MeshRuns(unittest.TestCase):
+    def test_normal_and_skinned_shadow_preparation(self):
+        scene = (ROOT / 'indra/newview/llmeshscene.cpp').read_text(encoding='utf-8')
+        draw = (ROOT / 'indra/newview/llmeshdraw.cpp').read_text(encoding='utf-8')
+        normal = scene.index('static LLVector4a meshSourceNormal(')
+        normal_fn = scene[normal:scene.index('\n    }', normal) + 6]
+        start = draw.index('out.mName =', draw.index('bool buildOneCompanion('))
+        setup = draw[start:draw.index('if (!out.createShader()', start)]
+        self.compile_and_run(PREP.replace('@NORMAL@', normal_fn).replace('@COMPANION@', setup))
+
     def test_viewer_buckets_and_buffer_boundaries(self):
         cpp = (ROOT / 'indra/newview/llvovolume.cpp').read_text(encoding='utf-8-sig')
         buckets = cpp[cpp.index('static bool grow_volume_face_buckets'):
@@ -120,6 +188,9 @@ class MeshRuns(unittest.TestCase):
         begin = cpp.index('const S32 texture_index_channels', cpp.index('U32 LLVolumeGeometryManager::genDrawInfo'))
         cut = cpp.index('//create vertex buffer', begin)
         source = PRELUDE + buckets + START + cpp[begin:cut] + FINISH
+        self.compile_and_run(source)
+
+    def compile_and_run(self, source):
         compiler = shutil.which('clang++') or shutil.which('g++')
         self.assertIsNotNone(compiler)
         TEMP.mkdir(exist_ok=True)
