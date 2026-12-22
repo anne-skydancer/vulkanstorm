@@ -6,6 +6,14 @@ Started 2026-12-22, the day of the cutoff. Both renderer redesigns were dropped 
 
 This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
+## Priority: repository streamlining
+
+These come before the main path.
+
+- [ ] **One Linux build.** Drop the split between `linux-latest` and `linux-lts`: build one Linux viewer with the LTS toolchain (the Ubuntu 24.04 container, GCC 14) and publish it as `linux-latest`. Retire the `linux-lts` tags and update Promote stable, `AGENTS.md` and `doc/release_channels.md`.
+- [ ] **Drop OpenJPEG.** neo-j2k is built in statically, so OpenJPEG is no longer needed. Remove `llimagej2coj`, the `openjpeg` package, the `USE_NEOJ2K=OFF` path and the OpenJPEG CI builds. The OpenJPEG licence notice stays, because neo-j2k contains code ported from OpenJPEG. Allow the neo-j2k source build on FreeBSD, which today stops at the platform check.
+- [ ] **Review the CI workflows** across the whole repository for redundancies, and list them for a decision.
+
 ## Main path, in order
 
 - [ ] **OpenGL 4.6 as the minimum, macOS removed.** Delete the paths that let the viewer run below 4.6: the Intel downgrade to 3.3, the GL3 and pre-3.0 feature masks, the version ladder in `llgl.cpp`, the compatibility-context option, the `glVertexAttribPointer` fallback and the GL3 shader retries. Delete the dead terrain code (`renderFull4TU`, `renderFull2TU`) and all macOS code and build branches. The exact deletion list is approved before any code changes.
