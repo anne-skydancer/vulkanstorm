@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026, Anne Skydancer (Vulkanstorm) -->
 # Vulkanstorm TODO
 
-Started 2026-12-22, the day of the cutoff. Both renderer redesigns were dropped that day. The work now keeps the existing renderer and makes it modern: OpenGL 4.6 as the minimum, shaders in Slang only, Clang as the compiler, and the code in modern C++20. macOS support is dropped from this codebase.
+Started 2026-12-22, the day of the cutoff. Both mesh store attempts (Codex's #710 and ours, #711) failed and were dropped that day; the llrender redesign continues. The work makes the code modern: OpenGL 4.6 as the minimum, shaders in Slang only, Clang as the compiler, and the code in modern C++20. macOS support is dropped from this codebase.
 
 This file is the plan. Work branches are cut from the tip of `vkstorm-devel`.
 
