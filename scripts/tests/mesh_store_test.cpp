@@ -1379,6 +1379,56 @@ scene::FaceContent contentOf(const Mesh& m, std::uint32_t detail)
     return {m.pos, m.shade, m.idx, detail};
 }
 
+// F4: a full store parks the refused volumes; they wake only when the store frees room or their own content changes.
+void testFullStoreParks()
+{
+    Counters counters;
+    Journal<int> j(counters);
+    std::uint64_t generation = 1; // the store's free generation
+    bool full = true;
+    std::size_t attempts = 0;
+    const auto mesh = [&](int) -> MeshWork
+    {
+        ++attempts;
+        return full ? MeshWork{MeshWork::Full, 0} : MeshWork{MeshWork::Done, 1};
+    };
+    const auto rows = [](int, std::uint32_t) {};
+    for (int id = 1; id <= 5; ++id)
+    {
+        j.mark(id, kDirtyMesh);
+    }
+    auto st = j.drain({8, 1ull << 30, 512, generation}, rows, mesh);
+    CHECK(attempts == 1 && st.parkedNow == 1 && st.parked == 1 && st.waiting == 5); // no further uploads this frame
+    // Keep refusing for many frames: one more volume is tried when the first parks, then every volume is parked.
+    for (int f = 0; f < 10; ++f)
+    {
+        j.drain({8, 1ull << 30, 512, generation}, rows, mesh);
+    }
+    CHECK(j.parkedCount() == 5 && j.waitingCount() == 5);
+    const std::size_t settled = attempts;
+    for (int f = 0; f < 50; ++f)
+    {
+        j.drain({8, 1ull << 30, 512, generation}, rows, mesh);
+    }
+    CHECK(attempts == settled); // zero retries while nothing is freed
+    // A volume whose own content changed is tried at once, the others stay parked.
+    j.mark(3, kDirtyMesh);
+    j.drain({8, 1ull << 30, 512, generation}, rows, mesh);
+    CHECK(attempts == settled + 1 && j.parkedCount() == 5);
+    // Freeing a slice moves the generation: the parked work resumes.
+    full = false;
+    ++generation;
+    st = j.drain({8, 1ull << 30, 512, generation}, rows, mesh);
+    CHECK(st.uploads == 5 && j.waitingCount() == 0 && j.parkedCount() == 0);
+    // A parked volume that dies leaves the count.
+    full = true;
+    j.mark(9, kDirtyMesh);
+    j.drain({8, 1ull << 30, 512, generation}, rows, mesh);
+    CHECK(j.parkedCount() == 1);
+    j.forget(9);
+    CHECK(j.parkedCount() == 0);
+}
+
 void testSceneLogic()
 {
     constexpr Index kPageBytes = 64 * 1024;
@@ -1509,6 +1559,7 @@ int main()
     testReserveRules();
     testJournalSubscribersBounds();
     testSceneLogic();
+    testFullStoreParks();
     testCarriedRowsStayOrdered();
     testLookFields();
     testLedgerPhases();

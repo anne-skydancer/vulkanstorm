@@ -895,7 +895,7 @@ class Scene final
         {
             refreshBounds(e, true); // an edit of a fixed caster changes its extents
         }
-        work.result = refused ? MeshWork::Refused : MeshWork::Done;
+        work.result = refused ? MeshWork::Full : MeshWork::Done; // parked by the journal until the store frees room or the content changes
         return work;
     }
 
@@ -1100,7 +1100,7 @@ public:
             drop(&rt, v, true);
         }
         mJournal.drain(
-            DrainBudget{}, [&](Volume v, std::uint32_t bits) { rows(rt, v, bits); }, [&](Volume v) { return mesh(rt, v); });
+            DrainBudget{8, 4ull << 20, 512, rt.store().freeGeneration()}, [&](Volume v, std::uint32_t bits) { rows(rt, v, bits); }, [&](Volume v) { return mesh(rt, v); });
         for (const Volume v : mDoomed)
         {
             drop(&rt, v, true);

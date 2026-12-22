@@ -30,7 +30,8 @@ struct MeshWork
 {
     // Refused: tried and failed (retried behind the others, counted). Deferred: not tried yet (the drawable has not
     // finished its rebuild); costs no attempt and is retried at once.
-    enum Result : std::uint8_t { Done, Refused, Deferred } result{Done};
+    // Full: the store has no room; the entry is parked until the store frees something or its own content changes (F4).
+    enum Result : std::uint8_t { Done, Refused, Deferred, Full } result{Done};
     std::uint64_t bytes{}; // device bytes the upload used, charged against the frame's budget
 };
 
@@ -39,6 +40,7 @@ struct DrainBudget
     std::size_t uploads{8};
     std::uint64_t bytes{4ull << 20};
     std::size_t visits{512}; // asset visits per frame, including the cheap ones that only take a reference
+    std::uint64_t generation{}; // the store's free generation: parked entries wake only when it changes
 };
 
 struct DrainStats
@@ -48,7 +50,9 @@ struct DrainStats
     std::size_t refused{};     // asset uploads refused (retried on a later frame)
     std::size_t deferredRebuild{}; // asset visits that waited for the drawable to finish its rebuild
     std::size_t deferred{};    // asset uploads left waiting by the budget
-    std::size_t waiting{};     // asset uploads still waiting at the end
+    std::size_t waiting{};     // asset uploads still waiting at the end (parked ones included)
+    std::size_t parked{};      // of those, parked because the store is full
+    std::size_t parkedNow{};   // entries newly parked in this drain
 };
 
 // What changed since the last display, and in what order the assets wait.
@@ -65,11 +69,15 @@ class Journal final
         std::uint32_t bits{};
         bool queued{};
         bool waiting{};
+        bool parked{};
     };
 
     std::unordered_map<Id, Entry> mEntries;
     std::vector<Id> mChanged;
     std::deque<Id> mWaiting;
+    std::vector<Id> mParked;
+    std::uint64_t mParkGeneration{};
+    std::size_t mParkedCount{};
     Counters& mCounters;
 
 public:
@@ -89,11 +97,20 @@ public:
     // The object is gone: its entry leaves at once; stale queue slots are skipped when they come up.
     void forget(Id id)
     {
-        mEntries.erase(id);
+        const auto it = mEntries.find(id);
+        if (it != mEntries.end())
+        {
+            if (it->second.parked)
+            {
+                --mParkedCount;
+            }
+            mEntries.erase(it);
+        }
     }
 
     bool known(Id id) const { return mEntries.find(id) != mEntries.end(); }
-    std::size_t waitingCount() const noexcept { return mWaiting.size(); }
+    std::size_t waitingCount() const noexcept { return mWaiting.size() + mParkedCount; }
+    std::size_t parkedCount() const noexcept { return mParkedCount; }
     std::size_t pendingCount() const noexcept { return mChanged.size(); }
 
     // rows(id, bits): bring the placement/look rows of `id` up to date. mesh(id): upload the asset, returns MeshWork.
@@ -101,6 +118,20 @@ public:
     DrainStats drain(const DrainBudget& budget, Rows&& rows, Mesh&& mesh)
     {
         DrainStats stats;
+        if (mParkedCount && budget.generation != mParkGeneration)
+        {
+            for (const Id id : mParked)
+            {
+                auto pit = mEntries.find(id);
+                if (pit != mEntries.end() && pit->second.parked)
+                {
+                    pit->second.parked = false;
+                    mWaiting.push_back(id);
+                }
+            }
+            mParked.clear();
+            mParkedCount = 0;
+        }
         std::vector<Id> changed;
         changed.swap(mChanged);
         for (const Id id : changed)
@@ -114,6 +145,12 @@ public:
             e.queued = false;
             const std::uint32_t rowBits = e.bits & (kDirtyPlacement | kDirtyLook | kDirtyFace);
             e.bits &= ~(kDirtyPlacement | kDirtyLook | kDirtyFace);
+            if (e.bits & kDirtyMesh && e.parked)
+            {
+                e.parked = false; // its own content changed: try it again at once
+                --mParkedCount;
+                mWaiting.push_back(id);
+            }
             if (e.bits & kDirtyMesh && !e.waiting)
             {
                 e.waiting = true;
@@ -148,6 +185,21 @@ public:
             ++visits;
             const MeshWork work = mesh(id);
             bytes += work.bytes;
+            if (work.result == MeshWork::Full)
+            {
+                it = mEntries.find(id);
+                if (it != mEntries.end())
+                {
+                    it->second.parked = true;
+                    mParked.push_back(id);
+                    ++mParkedCount;
+                    ++stats.parkedNow;
+                    mCounters.bump(Counter::arrivalRefused);
+                }
+                mParkGeneration = budget.generation;
+                ++stats.refused;
+                break; // no room: no further uploads this frame
+            }
             if (work.result == MeshWork::Deferred)
             {
                 mWaiting.push_back(id);
@@ -177,7 +229,8 @@ public:
                 mCounters.bump(Counter::arrivalRefused);
             }
         }
-        stats.waiting = mWaiting.size();
+        stats.parked = mParkedCount;
+        stats.waiting = mWaiting.size() + mParkedCount;
         stats.deferred = mWaiting.size() > stats.refused + stats.deferredRebuild ? mWaiting.size() - stats.refused - stats.deferredRebuild : 0;
         mCounters.bump(Counter::arrivalDeferred, stats.deferred);
         return stats;
