@@ -108,9 +108,11 @@ class LayerRank(unittest.TestCase):
         self.assertIn('LLStochasticLayerRank::assign(', assign)
         self.assertNotIn('RIGGED', assign)
         self.assertNotIn('std::sort', assign)
-        add_face = body(VOLUME, 'static inline void add_face')
-        self.assertIn('list[1][count[1]++] = face;', add_face)
-        self.assertIn('list[0][count[0]++] = face;', add_face)
+        add_face = body(VOLUME, 'static void add_face')
+        self.assertIn('bucket = face->isState(LLFace::RIGGED) ? 1u : 0u;', add_face)
+        self.assertIn('U32& used = count[bucket];', add_face)
+        self.assertIn('face->setDrawOrderIndex(used);', add_face)
+        self.assertIn('list[bucket][used++] = face;', add_face)
 
     def test_the_sorted_path_does_not_read_the_rank(self):
         # nothing in the Legacy (sorted) code path of the pool reads mStochasticRank outside the stochastic helpers
