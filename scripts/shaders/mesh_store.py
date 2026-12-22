@@ -14,7 +14,7 @@ OUTPUT = CLASS1 / 'slang/mesh'
 SOURCE = world_helpers.SOURCE
 HEADER = world_helpers.HEADER
 MODULE = 'world/meshStore.slang'
-MODULES = (MODULE,)
+MODULES = (MODULE, 'post/meshCoverage.slang')
 
 STAGES = {
     'meshSunShadowV':       (('SOLID_SUN_ONLY',), ('MESH_PULL', 'HAS_SKIN')),
@@ -46,6 +46,7 @@ SERVICES = {
 }
 
 OUTPUT_VARYINGS = {
+    'meshTriangleOrigin': 'uvec2',
     'vary_position': 'vec3',
     'vary_normal': 'vec3',
     'vary_norm': 'vec3',
@@ -308,6 +309,21 @@ def _validate(work, stage, flags, generated, helpers):
             _verify_spirv(stage, flags, _run('spirv-dis', '--raw-id', binary))
 
 
+def coverage_helper(work):
+    """Keep the original mask function and use Slang's mesh entry to supply its ordinal."""
+    from shaders import post
+    compiled = post._compile(work, 'meshCoverage', 'validateMeshCoverage')
+    call = re.search(r'alpha_stochastic_mask_0\(opacity_\d+, (.*), gl_FragCoord.xy\);', compiled)
+    if not call or 'gl_PrimitiveID' not in call[1] or 'meshTriangleOrigin_' not in call[1]:
+        raise ValueError('missing mesh coverage ordinal')
+    ordinal = re.sub(r'\bmeshTriangleOrigin_\d+\b', 'meshTriangleOrigin', call[1])
+    helper = post._libraries(compiled)['alphaStochasticF']
+    if helper.count('uint(gl_PrimitiveID)') != 1:
+        raise ValueError('unexpected primitive ID ABI')
+    return (HEADER + post.LICENSE + 'flat in uvec2 meshTriangleOrigin;\n' +
+            helper.replace('uint(gl_PrimitiveID)', '(' + ordinal + ')'))
+
+
 def outputs(helpers=None):
     from shaders import build
     build.compiler_version()
@@ -316,6 +332,7 @@ def outputs(helpers=None):
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         generated = {path_for(name): generate(work, name) for name in STAGES}
+        generated[path_for('meshCoverageF')] = coverage_helper(work)
         for stage in STAGES:
             for flags in variants(stage):
                 _validate(work, stage, flags, generated, helpers)

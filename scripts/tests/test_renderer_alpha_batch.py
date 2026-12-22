@@ -300,7 +300,7 @@ class AlphaBatchTest(unittest.TestCase):
         alpha = (VIEWER / 'lldrawpoolalpha.cpp').read_text(encoding='utf-8-sig')
         volume = (VIEWER / 'llvovolume.cpp').read_text(encoding='utf-8-sig')
         pos = volume.index('const U32 unit = index == FACE_DO_NOT_BATCH_TEXTURES')
-        publication = volume[pos:volume.index('llassert(info->mGLTFMaterial', pos)]
+        publication = volume[pos:volume.index('if (info->mVertexBuffer)', pos)]
         walker = (VIEWER / 'llgeometrydraw.h').read_text(encoding='utf-8-sig')
 
         def section(first, after):

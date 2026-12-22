@@ -260,6 +260,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec4 vertex_color;
 
 centroid out vec3 vary_fragcoord;
@@ -645,6 +647,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec4 vertex_color;
 
 centroid out vec3 vary_fragcoord;
@@ -965,6 +969,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec4 vertex_color;
 
@@ -1338,6 +1344,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec4 vertex_color;
 
 centroid out vec3 vary_fragcoord;
@@ -1708,6 +1716,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec4 vertex_color;
 
@@ -2100,6 +2110,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec4 vertex_color;
 
 centroid out vec3 vary_fragcoord;
@@ -2425,6 +2437,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec4 vertex_color;
 
@@ -2803,6 +2817,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec4 vertex_color;
 
 centroid out vec3 vary_fragcoord;
@@ -2929,6 +2945,7 @@ void main()
     int _S39 = int(texSlot_0);
     vec4 _S40 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S38;
     vary_position = _S35.shadingEye_0;
@@ -2951,6 +2968,7 @@ void main()
     vec3 _S33 = _S30.clip_1.xyz + vec3(0.0, 0.0, viewData.viewParams_0.y);
     int _S34 = int(texSlot_0);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S33;
     vary_position = _S30.shadingEye_0;
@@ -2974,6 +2992,7 @@ void main()
     int _S45 = int(texSlot_0);
     vec4 _S46 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S44;
     vary_position = _S41.shadingEye_0;
@@ -2996,6 +3015,7 @@ void main()
     vec3 _S38 = _S35.clip_1.xyz + vec3(0.0, 0.0, viewData.viewParams_0.y);
     int _S39 = int(texSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S38;
     vary_position = _S35.shadingEye_0;
@@ -3020,6 +3040,7 @@ void main()
     int _S39 = int(texSlot_0);
     vec4 _S40 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S38;
     vary_position = _S35.shadingEye_0;
@@ -3043,6 +3064,7 @@ void main()
     vec3 _S33 = _S30.clip_1.xyz + vec3(0.0, 0.0, viewData.viewParams_0.y);
     int _S34 = int(texSlot_0);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S33;
     vary_position = _S30.shadingEye_0;
@@ -3067,6 +3089,7 @@ void main()
     int _S45 = int(texSlot_0);
     vec4 _S46 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S44;
     vary_position = _S41.shadingEye_0;
@@ -3090,6 +3113,7 @@ void main()
     vec3 _S38 = _S35.clip_1.xyz + vec3(0.0, 0.0, viewData.viewParams_0.y);
     int _S39 = int(texSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vertex_color = order_inTint_0;
     vary_fragcoord = _S38;
     vary_position = _S35.shadingEye_0;

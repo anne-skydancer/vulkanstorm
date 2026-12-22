@@ -713,6 +713,15 @@ void LLFace::renderOneWireframe(const LLColor4 &color, F32 fogCfx, bool wirefram
 
 void LLFace::setDrawInfo(LLDrawInfo* draw_info)
 {
+    if (!draw_info)
+    {
+        while (mDrawInfo) mDrawInfo->unlinkFace();
+        return;
+    }
+    if (mDrawInfo == draw_info) return;
+    draw_info->unlinkFace();
+    draw_info->mSourceFace = this;
+    draw_info->mNextFacePass = mDrawInfo;
     mDrawInfo = draw_info;
 }
 

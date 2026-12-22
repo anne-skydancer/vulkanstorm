@@ -7141,7 +7141,7 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                     }
 
                     //face has no texture index
-                    facep->mDrawInfo = NULL;
+                    facep->setDrawInfo(nullptr);
                     facep->setTextureIndex(FACE_DO_NOT_BATCH_TEXTURES);
 
                     if (geom_count + facep->getGeomCount() > max_vertices)

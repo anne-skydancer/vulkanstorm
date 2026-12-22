@@ -3,6 +3,7 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,66 @@ namespace render::mesh_records
 inline constexpr std::uint32_t kInstanceThreshold = 256u;
 inline constexpr std::uint32_t kSlabBytes = 16u * 1024u * 1024u;
 inline constexpr std::uint32_t kMaxViewRegions = 16u;
+
+// Packed weights use a local palette ordinal in the integer part and a
+// coefficient in the fraction. Match scrubSkinWeights before the same data
+// reaches the display and previous-pose shaders. Never truncate a real skin
+// with more joints than this shader supports.
+inline bool remapWeight(float packed, std::size_t count, std::size_t limit, float& result) noexcept
+{
+    if (!count || count > limit || !std::isfinite(packed) || packed < 0.f) return false;
+    if (packed < static_cast<float>(count))
+    {
+        result = packed;
+        return true;
+    }
+    result = static_cast<float>(count - 1) + (packed - std::floor(packed));
+    return true;
+}
+
+// Only new mesh bytes consume this allowance. A group rebuild, reflection or
+// shadow view in the same display must see what the outer preparation spent.
+class DisplaySliceBudget
+{
+    std::uint32_t mDisplay{};
+    std::size_t mSlices{};
+    std::size_t mBytes{};
+public:
+    static constexpr std::size_t maxSlices = 64;
+    static constexpr std::size_t maxBytes = 4u << 20; // one primary upload slot
+
+    void begin(std::uint32_t display) noexcept
+    {
+        if (display != mDisplay)
+        {
+            mDisplay = display;
+            mSlices = mBytes = 0;
+        }
+    }
+
+    bool admits(std::size_t bytes) const noexcept
+    {
+        // A single valid face can exceed one slot. Admit it alone so an
+        // otherwise empty display cannot permanently starve this request.
+        return mSlices == 0 || (mSlices < maxSlices && mBytes < maxBytes && bytes <= maxBytes - mBytes);
+    }
+
+    void charge(std::size_t bytes) noexcept { ++mSlices; mBytes += bytes; }
+    std::size_t slices() const noexcept { return mSlices; }
+    std::size_t bytes() const noexcept { return mBytes; }
+};
+
+enum class VertexRoute { Unavailable, Pull, Stream };
+
+constexpr VertexRoute vertexRoute(std::uint32_t vertices, bool pull, bool stream) noexcept
+{
+    if (!vertices) return VertexRoute::Unavailable;
+    if (vertices < kInstanceThreshold && pull) return VertexRoute::Pull;
+    return stream ? VertexRoute::Stream : VertexRoute::Unavailable;
+}
+
+// One order per instance. Larger homogeneous runs resume at this boundary.
+inline constexpr std::size_t kMaxOrderRun = 4096;
 
 struct alignas(16) Vec4f
 {

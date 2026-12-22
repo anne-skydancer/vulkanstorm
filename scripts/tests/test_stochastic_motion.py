@@ -131,6 +131,12 @@ struct Pbr {
 struct Buffer { U64 revision = 1; U64 publishedRevision() const { return revision; } };
 class LLDrawInfo {
 public:
+    struct Binding {
+        bool valid{};
+        U64 revision = 100;
+        struct { U32 vertex = 15, vertices = 3, index = 27; } slice;
+        U64 motionRevisionKey() const { return revision; }
+    } mMeshBinding;
     LLPointer<Buffer> mVertexBuffer;
     U32 mStart{}, mEnd = 2, mCount = 3, mOffset{};
     LLPointer<Avatar> mAvatar;
@@ -224,6 +230,15 @@ int main() {
     };
     ++b.revision; changed();
     ++tail.mOffset; changed();
+    tail.mMeshBinding.valid = true;
+    tail.mVertexBuffer = nullptr;
+    changed();
+    ++tail.mMeshBinding.slice.index; changed();
+    ++tail.mMeshBinding.slice.vertex; changed();
+    ++tail.mMeshBinding.revision; changed();
+    tail.mMeshBinding.valid = false;
+    tail.mVertexBuffer = &b;
+    changed();
     ++tail.mStochasticSeed; changed();
     ++image.id.mData; changed();
     ++image.name; changed();

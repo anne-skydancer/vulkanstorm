@@ -261,7 +261,9 @@ public:
     // lie on the same triangles (llstochasticlayerrank.h). Set by LLVolumeGeometryManager::genDrawInfo
     // before it registers the face, read by registerFace in the same call (the main thread's rebuild).
     void setStochasticRank(U8 rank) { mStochasticRank = rank; }
-    U8 getStochasticRank() const { return mStochasticRank; }
+    // A visible subset may contain only one of several coincident layers.
+    // Keep the published object's rank until its replacement is complete.
+    U8 getStochasticRank() const { return mMeshBinding.valid ? mMeshBinding.stochasticRank : mStochasticRank; }
     // </Vulkanstorm>
 
     const llmeshscene::FaceBinding& meshBinding() const noexcept { return mMeshBinding; }

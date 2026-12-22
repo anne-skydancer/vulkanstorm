@@ -232,7 +232,8 @@ bool LLShaderMgr::attachShaderFeatures(LLGLSLShader * shader)
     {
         return false;
     }
-    if (alpha_stochastic && !shader->attachFragmentObject("deferred/alphaStochasticF.glsl"))
+    if (alpha_stochastic && !shader->attachFragmentObject(shader->mIsMeshStoreProgram
+            ? "slang/mesh/meshCoverageF.glsl" : "deferred/alphaStochasticF.glsl"))
     {
         return false;
     }

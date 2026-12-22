@@ -99,6 +99,27 @@ struct IndirectCommand
 };
 static_assert(sizeof(IndirectCommand) == 20 && offsetof(IndirectCommand, baseVertex) == 12);
 
+// Only adjacent commands in the same externally validated BatchKey may
+// coalesce. Each instance still consumes its own divisor-one order record.
+inline std::size_t packInstances(std::span<IndirectCommand> commands, Index firstOrder) noexcept
+{
+    std::size_t out = 0;
+    for (auto cmd : commands)
+    {
+        cmd.baseInstance = firstOrder++;
+        if (out && commands[out - 1].count == cmd.count &&
+            commands[out - 1].firstIndex == cmd.firstIndex &&
+            commands[out - 1].baseVertex == cmd.baseVertex)
+        {
+            ++commands[out - 1].instances;
+            continue;
+        }
+        cmd.instances = 1;
+        commands[out++] = cmd;
+    }
+    return out;
+}
+
 struct Slice
 {
     Handle handle{};
@@ -559,6 +580,24 @@ public:
     }
 
     Slice get(Handle handle) const { return lookup(handle)->second.slice; }
+
+    // The scene has already matched the immutable asset/shape, face, LOD,
+    // bind shape and schema. Acquire before building any temporary vertex
+    // streams, including when this display has spent its upload allowance.
+    std::optional<Slice> acquireResident(const Key& key, const Schema& schema, Serial revision,
+                                         Index vertices, Index indices) noexcept
+    {
+        if (std::this_thread::get_id() != mThread || mPublishing) return std::nullopt;
+        auto found = mTable.find(std::pair{key, schema});
+        if (found == mTable.end()) return std::nullopt;
+        auto& block = found->second;
+        if (block.slice.revision != revision || block.slice.vertices != vertices ||
+            block.slice.indices != indices || block.refs == UINT32_MAX) return std::nullopt;
+        ++block.refs;
+        ++mCounters.totalReferences;
+        ++mCounters.hits;
+        return block.slice;
+    }
 
     Index refCount(Handle handle) const noexcept
     {

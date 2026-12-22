@@ -163,6 +163,12 @@ public:
     U8 mStochasticRank = 0;
     llmeshscene::FaceBinding mMeshBinding{};
 
+    // Non-owning chain of the passes currently registered for one face.
+    // A draw map and its faces can be destroyed in either order.
+    LLFace* mSourceFace = nullptr;
+    LLDrawInfo* mNextFacePass = nullptr;
+    void unlinkFace() noexcept;
+
     struct CompareTexture
     {
         bool operator()(const LLDrawInfo& lhs, const LLDrawInfo& rhs)

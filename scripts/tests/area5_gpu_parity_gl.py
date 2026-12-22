@@ -12,6 +12,10 @@ import math
 import os
 from pathlib import Path
 import struct
+import re
+import shutil
+import subprocess
+import tempfile
 import sys
 
 import numpy as np
@@ -66,14 +70,69 @@ void main()
 """
 
 H19_FRAG = """#version 460
-uniform uint uFirstSourceTri;
-uniform uint uFirstTriInDraw;
-layout(location = 0) out uint outOrdinal;
-void main()
-{
-    outOrdinal = uint(gl_PrimitiveID) + uFirstSourceTri - uFirstTriInDraw + 1u;
-}
+int alpha_stochastic_mask(float);
+layout(location=0) out uint bits;
+void main() { bits = 256u | uint(alpha_stochastic_mask(0.5)); }
 """
+
+
+def runtime_fixture():
+    # Build the production runtime against the current context instead of
+    # a viewer precompiled header. The GL loader is the only substituted code.
+    compiler = os.environ.get('CXX') or shutil.which('clang++') or shutil.which('g++')
+    if not compiler:
+        raise RuntimeError('A C++20 compiler is required for the runtime fixture')
+    render = REPO / 'indra/llrender'
+    with tempfile.TemporaryDirectory(dir=MAIN_FIXTURE) as tmp:
+        folder = Path(tmp)
+        source = (render / 'llmeshgl46.h').read_text(encoding='utf-8')
+        (folder / 'llmeshgl46.h').write_text(source, encoding='utf-8')
+        (folder / 'llgeometryplatform.h').write_text('#define LL_HAS_GL46_DEVICE 1\n')
+        (folder / 'llgl46entry.h').write_text('#define LL_GL46_ENTRY(name) true\n')
+        (folder / 'llglheaders.h').write_text('')
+        if os.name == 'nt':
+            candidates = ([Path(os.environ['GL_INCLUDE_DIR'])] if 'GL_INCLUDE_DIR' in os.environ else [])
+            candidates += list(REPO.glob('build-*/packages/include'))
+            include = next(path for path in candidates if (path / 'GL/glext.h').exists())
+            library = folder / 'runtime.dll'
+            options = ['-I', include, '-lopengl32']
+            header = '#define NOMINMAX\n#include <windows.h>\n#include <GL/gl.h>\n#include <GL/glext.h>\n'
+            for name in sorted(set(re.findall(r'\b(gl[A-Z]\w+)\(', source)) - {'glGetIntegerv'}):
+                header += f'static auto {name} = reinterpret_cast<PFN{name.upper()}PROC>(wglGetProcAddress("{name}"));\n'
+        else:
+            library = folder / 'runtime.so'
+            options = ['-fPIC', '-lGL']
+            header = '#define GL_GLEXT_PROTOTYPES 1\n#include <GL/glcorearb.h>\n'
+        (folder / 'llgl.h').write_text(header)
+        subprocess.run([compiler, '-std=c++20', '-O2', '-shared', '-I', folder, '-I', render,
+                        HERE / 'mesh_store_runtime_gl.cpp', '-o', library, *options], cwd=folder, check=True)
+        module = C.CDLL(str(library))
+        try:
+            draw = module.drawBusy
+            draw.argtypes = [P, P, P, U, U, P, P, P, P, U]
+            draw.restype = I
+            yield draw
+        finally:
+            if os.name == 'nt':
+                import _ctypes
+                _ctypes.FreeLibrary(module._handle)
+
+
+def production_inputs():
+    compiler = os.environ.get('CXX') or shutil.which('clang++') or shutil.which('g++')
+    if not compiler:
+        raise RuntimeError('A C++20 compiler is required for the viewer input fixture')
+    with tempfile.TemporaryDirectory(dir=MAIN_FIXTURE) as tmp:
+        exe = Path(tmp) / ('inputs.exe' if os.name == 'nt' else 'inputs')
+        output = Path(tmp) / 'inputs.bin'
+        subprocess.run([compiler, '-std=c++20', '-O2', '-I', REPO / 'indra/llrender',
+                        '-I', REPO / 'indra/newview', HERE / 'mesh_store_gpu_inputs.cpp',
+                        '-o', exe], check=True)
+        subprocess.run([exe, output], check=True)
+        inputs = np.fromfile(output, dtype=np.uint32)
+    assert inputs.size == 11 * 2048 + 6 + 5
+    return inputs[:-11], inputs[-11:-5], inputs[-5:]
+
 
 CHAIR_FRAG = """#version 460
 in vec4 vertex_color;
@@ -933,38 +992,118 @@ def run_suite():
     summary['h12_fallback_mismatch'] = h12_mism
     assert h12_mism == 0, ('H12 low-limit fallback mismatch', h12_mism)
 
-    # H19 mid-face split at triangle 40: unsplit vs split (tris 0..39 + tris 40..end)
-    fbo32, d32, c32 = create_fbo(SIZE, SIZE, 0x8236)  # R32UI
+    for draw_busy in runtime_fixture():
+        for pull in (True, False):
+            use(mesh_progs['static']['meshDiffuseV/' + ('pull' if pull else 'stream')][0])
+            clear(0x100)
+            clear_uiv(0x1800, 0, zero4)
+            status = draw_busy(pos225.ctypes.data, sh225.ctypes.data, idx225.ctypes.data,
+                               len(pos225), idx225.size, vb_bytes, place_b, look_b, ord_b, int(pull))
+            assert status == 0, ('mesh_store_runtime_gl.cpp verification failed at line', status)
+            checked('busy order and view rings')
+            assert np.array_equal(read_tex_u8(hit_tex, SIZE, SIZE), alone_hit)
+            assert np.array_equal(read_tex_u32(depth_tex, SIZE, SIZE, is_depth=True), alone_d24)
+    summary['current_reserve_draws'] = 2
+    bind_range(0x8A11, 8, bub, 0, 2912)
+    bind_base(p.SSBO, 0, bpl)
+    bind_base(p.SSBO, 1, blk)
+    masks, routes, cmd500 = production_inputs()
+    for i, pull in enumerate(routes):
+        n = 255 + (i % 3)
+        take = np.r_[np.arange(225), np.full(n - 225, 224)]
+        for dtype, index_type in ((np.uint16, 0x1403), (np.uint32, 0x1405)):
+            indices = np.where(idx225 == 224, n - 1, idx225).astype(dtype)
+            bp, bs, bw, bi = map(p.create_buffer, (pos225[take], sh225[take], wt225[take], indices))
+            vao = create_mesh_vao(bp, bs, bw, bor, bi, bool(pull), False)
+            use(mesh_progs['static']['meshDiffuseV/' + ('pull' if pull else 'stream')][0])
+            bind_base(p.SSBO, 3, bp if pull else 0)
+            bind_base(p.SSBO, 4, bs if pull else 0)
+            fn('glBindVertexArray', None, U)(vao)
+            clear(0x100)
+            clear_uiv(0x1800, 0, zero4)
+            draw_inst(4, indices.size, index_type, None, 1, 0, 0)
+            assert np.array_equal(read_tex_u8(hit_tex, SIZE, SIZE), alone_hit), (n, i, dtype)
+            assert np.array_equal(read_tex_u32(depth_tex, SIZE, SIZE, is_depth=True), alone_d24), (n, i, dtype)
+    summary['h12_boundary_draws'] = len(routes) * 2
+
+    # H19. Use the actual eight-sample mask and viewer table. The negative control
+    # deliberately loses the ordinal after triangle 40, as the first draft did.
+    fbo32, d32, c32 = create_fbo(SIZE, SIZE, 0x8236)
     fn('glBindFramebuffer', None, U, U)(0x8D40, fbo32)
-    h19_prog = link_program(mesh_stage_sources('meshAlphaV', ('MESH_PULL',)), frag_src=H19_FRAG)
-    use(h19_prog)
-    loc_src = fn('glGetUniformLocation', I, U, C.c_char_p)(h19_prog, b'uFirstSourceTri')
-    loc_drw = fn('glGetUniformLocation', I, U, C.c_char_p)(h19_prog, b'uFirstTriInDraw')
-    bind_base(p.SSBO, 3, bp225)
-    bind_base(p.SSBO, 4, bs225)
-    fn('glBindVertexArray', None, U)(vao225_pull)
+    sampler = U()
+    fn('glCreateTextures', None, U, I, P)(0x0DE1, 1, C.byref(sampler))
+    fn('glTextureStorage2D', None, U, I, U, I, I)(sampler, 1, 0x8236, 2048, 11)
+    for param in (0x2800, 0x2801):
+        fn('glTextureParameteri', None, U, U, I)(sampler, param, 0x2600)
+    fn('glTextureSubImage2D', None, U, I, I, I, I, I, U, U, P)(
+        sampler, 0, 0, 0, 2048, 11, 0x8D94, 0x1405, masks.ctypes.data)
+    fn('glBindTextureUnit', None, U, U)(0, sampler)
+    # Isolate the Mesa D3D12 diagnostic R32UI readback issue from the
+    # pre-first-view test below. No synchronization in the rendering path.
+    if 'D3D12' in renderer:
+        fn('glFinish', None)()
+    ords = b''.join(make_order_bytes(0, 0, 0, first_src_tri=k) for k in (0, 0, 40))
+    split_orders = p.create_buffer(np.frombuffer(ords, dtype=np.uint8))
+    commands = np.array([120, 1, 0, 0, 1, idx225.size - 120, 1, 120, 0, 2], dtype=np.uint32)
+    fn('glNamedBufferSubData', None, U, S, S, P)(mdi_buf, 0, commands.nbytes, commands.ctypes.data)
+    fn('glBindBuffer', None, U, U)(0x8F3F, mdi_buf)
 
-    clear(0x100)
-    clear_uiv(0x1800, 0, zero4)
-    fn('glUniform1ui', None, I, U)(loc_src, 0)
-    fn('glUniform1ui', None, I, U)(loc_drw, 0)
-    draw_inst(0x0004, idx225.size, 0x1403, None, 1, 0, 0)
-    unsplit_ord = read_tex_u32(c32, SIZE, SIZE)
-    assert int((unsplit_ord > 0).sum()) > 500
+    def capture(mode):
+        clear(0x100)
+        clear_uiv(0x1800, 0, zero4)
+        if mode == 'mdi':
+            draw_mdi(4, 0x1403, None, 2, 20)
+        elif mode == 'whole':
+            draw_inst(4, idx225.size, 0x1403, None, 1, 0, 0)
+        else:
+            draw_inst(4, 120, 0x1403, None, 1, 0, 1)
+            draw_inst(4, idx225.size - 120, 0x1403, C.c_void_p(240), 1, 0, 2 if mode == 'split' else 0)
+        if 'D3D12' in renderer:
+            fn('glFinish', None)()
+        result = np.empty((SIZE, SIZE), dtype=np.uint32)
+        fn('glReadPixels', None, I, I, I, I, U, U, P)(0, 0, SIZE, SIZE, 0x8D94, 0x1405, result.ctypes.data)
+        checked('H19 ' + mode)
+        return result
 
-    clear(0x100)
-    clear_uiv(0x1800, 0, zero4)
-    split_tri = 40
-    fn('glUniform1ui', None, I, U)(loc_src, 0)
-    fn('glUniform1ui', None, I, U)(loc_drw, 0)
-    draw_inst(0x0004, split_tri * 3, 0x1403, None, 1, 0, 0)
-    fn('glUniform1ui', None, I, U)(loc_src, split_tri)
-    fn('glUniform1ui', None, I, U)(loc_drw, 0)
-    draw_inst(0x0004, idx225.size - split_tri * 3, 0x1403, C.c_void_p(split_tri * 3 * 2), 1, 0, 0)
-    split_ord = read_tex_u32(c32, SIZE, SIZE)
-    h19_mism = int((unsplit_ord != split_ord).sum())
-    summary['h19_split_mismatch'] = h19_mism
-    assert h19_mism == 0, ('H19 mid-face split ordinal mismatch', h19_mism)
+    post = CLASS1 / 'slang/post'
+    summary['h19_mask_checks'] = 0
+    summary['h19_negative_changed'] = 0
+    for pull in (True, False):
+        bind_base(p.SSBO, 3, bp225 if pull else 0)
+        bind_base(p.SSBO, 4, bs225 if pull else 0)
+        vao = create_mesh_vao(bp225, bs225, bw225, split_orders, bi225, pull, False)
+        fn('glBindVertexArray', None, U)(vao)
+        expected = {}
+        for ref, helper in ((True, post / 'alphaStochasticF.glsl'), (False, MESH_DIR / 'meshCoverageF.glsl')):
+            stages = mesh_stage_sources('meshAlphaV', ('MESH_PULL',) if pull else ())
+            stages += [(FRAGMENT, path.read_text(encoding='utf-8'))
+                       for path in (helper, post / 'stochasticSampleF.glsl')]
+            prog = link_program(stages, frag_src=H19_FRAG)
+            use(prog)
+
+            def uniform(name, value):
+                loc = fn('glGetUniformLocation', I, U, C.c_char_p)(prog, name.encode())
+                assert loc >= 0, name
+                fn('glUniform1i', None, I, I)(loc, value)
+
+            for key, value in dict(stoch_masks=0, st_mode=2, st_seed=19, st_samples=8, st_samples_hw=8).items():
+                uniform(key, value)
+            for frame in (0, 1, 2, 7):
+                uniform('st_frame', frame)
+                if ref:
+                    image = expected[frame] = capture('whole')
+                    assert (image > 0).sum() > 500
+                    assert {int(x).bit_count() for x in np.unique(image[image > 0] & 255)} == {4}
+                    continue
+                wrong = capture('missing ordinal')
+                changed = int((wrong != expected[frame]).sum())
+                assert changed > 0 and np.array_equal(wrong > 0, expected[frame] > 0)
+                summary['h19_negative_changed'] += changed
+                for mode in ('whole', 'split', 'mdi'):
+                    diff = int((capture(mode) != expected[frame]).sum())
+                    summary['h19_mask_checks'] += 1
+                    summary['h19_split_mismatch'] += diff
+                    assert diff == 0, (mode, pull, frame, diff)
 
     # -----------------------------------------------------------------------
     # 4. O2.2 Pre-First-View glCopyNamedBufferSubData (Coherent & Explicit-Flush, No Barrier)
@@ -995,7 +1134,7 @@ def run_suite():
         _, pb = make_placement_bytes(0.0, dx=gx, dy=gy, yaw_deg=0.0)
         chair_places.extend(pb)
         chair_looks.extend(make_look_bytes())
-        tint = ((ci * 37) & 255 | 64, (ci * 73) & 255 | 32, (ci * 131) & 255 | 64, 255)
+        tint = (1 + 10 * (ci % 25), 1 + 12 * (ci // 25), 127, 255)
         chair_orders.extend(make_order_bytes(ci, ci, 0, region_slot=1, tint=tint))
 
     # Persistent device slabs (GL_DYNAMIC_STORAGE_BIT) + persistent mapped primary ring + CurrentReserve ring
@@ -1042,7 +1181,7 @@ def run_suite():
     bind_base(p.SSBO, 4, bq_sh)
     fn('glBindVertexArray', None, U)(vao_chairs)
 
-    cmd500 = np.array([6, num_chairs, 0, 0, 0], dtype=np.uint32)
+    assert cmd500.tolist() == [6, num_chairs, 0, 0, 0]
     fn('glNamedBufferSubData', None, U, S, S, P)(mdi_buf, 0, cmd500.nbytes, cmd500.ctypes.data)
     fn('glBindBuffer', None, U, U)(0x8F3F, mdi_buf)
 
@@ -1059,9 +1198,24 @@ def run_suite():
                          (lit[:, 1].astype(np.uint32) << 8) |
                          (lit[:, 2].astype(np.uint32) << 16))
         distinct = np.unique(packed_colors).size
-        assert distinct >= 180, ('Expected hundreds of distinct instanced chairs', distinct)
+        assert distinct == num_chairs, ('Missing or duplicated chair identities', distinct)
+        if view_idx == 0:
+            first_view = img.copy()
+        else:
+            assert np.array_equal(img, first_view)
         summary['o2_copy_views_verified'] += 1
 
+    # Independent reference, with edited placements supplied from CPU memory
+    # and one direct command per chair. A stale first view must differ.
+    chair_places[:208] = edit0
+    chair_places[499 * 208:] = edit499
+    direct_places = p.create_buffer(np.frombuffer(chair_places, dtype=np.uint8))
+    bind_base(p.SSBO, 0, direct_places)
+    fn('glClearBufferfv', None, U, I, P)(0x1800, 0, clear_col)
+    clear(0x100)
+    for ci in range(num_chairs):
+        draw_inst(4, 6, 0x1403, None, 1, 0, ci)
+    assert np.array_equal(first_view, read_tex_u8(c_rgba, 256, 256, rgba=True))
     summary['chair_500_instances_verified'] = num_chairs
     fn('glUnmapNamedBuffer', C.c_ubyte, U)(slab_bufs[3])
     fn('glUnmapNamedBuffer', C.c_ubyte, U)(slab_bufs[4])

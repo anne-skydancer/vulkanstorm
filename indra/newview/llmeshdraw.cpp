@@ -137,6 +137,7 @@ struct CachedViewUpload
     llgeometry::gl46::GlMeshRuntime::ViewBinding acquire(llgeometry::gl46::GlMeshRuntime& rt,
                                                          float nearZ) noexcept
     {
+        llmeshscene::syncNewArrivalsBeforeView();
         const float* curMv = gGLModelView;
         const float* curProj = glm::value_ptr(gGL.getProjectionMatrix());
         if (binding &&
@@ -147,8 +148,6 @@ struct CachedViewUpload
         {
             return binding;
         }
-
-        llmeshscene::syncNewArrivalsBeforeView();
 
         render::mesh_records::MeshViewBlock block{};
         llmeshscene::populateViewBlock(block, curMv, curProj, nearZ);
@@ -348,12 +347,16 @@ struct BatchAccumulator
         commands.push_back(cmd);
     }
 
+    bool full() const noexcept { return orders.size() >= render::mesh_records::kMaxOrderRun; }
+
+    struct NoMotion { void operator()() const noexcept {} };
+    template<class BeforeIssue = NoMotion>
     bool flush(llgeometry::gl46::GlMeshRuntime& rt,
                const render::mesh_records::BatchKey& key,
                const llgeometry::gl46::GlMeshRuntime::ViewBinding& viewUbo,
                GLuint auxBuffer,
                bool positionsOnly,
-               bool weighted) noexcept
+               bool weighted, BeforeIssue beforeIssue = {}) noexcept
     {
         if (orders.empty() || !viewUbo)
         {
@@ -368,29 +371,9 @@ struct BatchAccumulator
             return false;
         }
 
-        // Coalesce consecutive commands referencing the exact same slice into genuine GPU instances!
-        std::size_t outIdx = 0;
-        std::uint64_t merged = 0;
-        for (std::size_t i = 0; i < commands.size(); ++i)
-        {
-            auto c = commands[i];
-            c.baseInstance = alloc.baseInstance + static_cast<std::uint32_t>(i);
-            if (outIdx > 0)
-            {
-                auto& prev = commands[outIdx - 1];
-                if (prev.count == c.count &&
-                    prev.firstIndex == c.firstIndex &&
-                    prev.baseVertex == c.baseVertex &&
-                    (prev.baseInstance + prev.instances) == c.baseInstance)
-                {
-                    ++prev.instances;
-                    ++merged;
-                    continue;
-                }
-            }
-            commands[outIdx++] = c;
-        }
-        commands.resize(outIdx);
+        const auto count = render::mesh::packInstances(commands, alloc.baseInstance);
+        const auto merged = orders.size() - count;
+        commands.resize(count);
 
         gGL.syncMatrices();
         auto* indirect = llgeometry::active() ? llgeometry::indirectQueue() : nullptr;
@@ -404,7 +387,7 @@ struct BatchAccumulator
                                       weighted,
                                       commands.data(),
                                       static_cast<std::uint32_t>(commands.size()),
-                                      LLVertexBuffer::boundVertexArray());
+                                      LLVertexBuffer::boundVertexArray(), beforeIssue);
         if (ok)
         {
             ++gCounters.batchesIssued;
@@ -759,16 +742,28 @@ LLGLSLShader* selectVariant(LLGLSLShader& baseShader,
     {
         return nullptr;
     }
-    if (binding.slice.usesPullingRoute() &&
-        baseShader.mMeshPulledVariant && baseShader.mMeshPulledVariant->isComplete())
+    using namespace render::mesh_records;
+    switch (vertexRoute(binding.slice.vertices,
+                        baseShader.mMeshPulledVariant && baseShader.mMeshPulledVariant->isComplete(),
+                        baseShader.mMeshInstancedVariant && baseShader.mMeshInstancedVariant->isComplete()))
     {
-        return baseShader.mMeshPulledVariant;
-    }
-    if (baseShader.mMeshInstancedVariant && baseShader.mMeshInstancedVariant->isComplete())
-    {
-        return baseShader.mMeshInstancedVariant;
+    case VertexRoute::Pull: return baseShader.mMeshPulledVariant;
+    case VertexRoute::Stream: return baseShader.mMeshInstancedVariant;
+    case VertexRoute::Unavailable: break;
     }
     return nullptr;
+}
+
+// The palette hash does not include bind shape. Keep batches separated
+// across different bind transforms even when joint names and poses match.
+static bool samePose(const LLDrawInfo& head, const LLDrawInfo& item) noexcept
+{
+    const auto* a = head.mSkinInfo.get();
+    const auto* b = item.mSkinInfo.get();
+    return head.mAvatar == item.mAvatar && a && b &&
+        (a == b || (a->mHash == b->mHash &&
+                    std::memcmp(a->mBindShapeMatrix.getF32ptr(), b->mBindShapeMatrix.getF32ptr(),
+                                16 * sizeof(float)) == 0));
 }
 
 bool canDraw(const LLDrawInfo& params, LLGLSLShader& baseShader) noexcept
@@ -795,6 +790,14 @@ bool canDraw(const LLDrawInfo& params, LLGLSLShader& baseShader) noexcept
             return false;
         }
     }
+    else if (params.mVertexBuffer.notNull() && params.mSourceFace)
+    {
+        // A rigid attachment has no mAvatar palette. It still belongs to
+        // the wearer's cutover and retains its buffer during admission.
+        auto* drawable = params.mSourceFace->getDrawable();
+        if (!drawable || !llmeshscene::volumeReadyForMeshStore(drawable->getVOVolume()))
+            return false;
+    }
     return selectVariant(baseShader, params.mMeshBinding) != nullptr;
 }
 
@@ -807,7 +810,11 @@ bool canDrawFaceInAllPasses(const LLFace& face) noexcept
     {
         return false;
     }
+    auto* drawable = face.getDrawable();
+    if (!drawable || !llmeshscene::volumeReadyForMeshStore(drawable->getVOVolume()))
+        return false;
     const bool rigged = face.isState(LLFace::RIGGED);
+    if (rigged != b.slice.schema.weighted) return false;
     auto hasVar = [&](LLGLSLShader& s) noexcept -> bool
     {
         LLGLSLShader* target = (rigged && s.mRiggedVariant) ? s.mRiggedVariant : &s;
@@ -910,13 +917,17 @@ bool submitSunSolidBatches(const U32* types, U32 passCount, LLGLSLShader& baseSh
     acc.clear();
     render::mesh_records::BatchKey activeKey{};
     bool hasActive = false;
+    bool complete = true;
     LLGLSLShader* activeProgram = &baseShader;
 
     auto flushRun = [&]() noexcept
     {
         if (hasActive)
         {
-            acc.flush(*rt, activeKey, viewUbo, 0u, /*positionsOnly=*/true, /*weighted=*/false);
+            if (!acc.flush(*rt, activeKey, viewUbo, 0u, /*positionsOnly=*/true, /*weighted=*/false))
+            {
+                complete = false;
+            }
             hasActive = false;
         }
     };
@@ -958,7 +969,7 @@ bool submitSunSolidBatches(const U32* types, U32 passCount, LLGLSLShader& baseSh
                 LLGLSLShader* chosen = selectVariant(baseShader, b);
                 const bool pulled = (chosen == baseShader.mMeshPulledVariant);
                 const auto key = makeBatchKey(chosen->mProgramObject, pulled, b, 0u);
-                if (hasActive && key != activeKey)
+                if (hasActive && (key != activeKey || acc.full()))
                 {
                     flushRun();
                 }
@@ -989,7 +1000,7 @@ bool submitSunSolidBatches(const U32* types, U32 passCount, LLGLSLShader& baseSh
     {
         baseShader.bind();
     }
-    return true;
+    return complete;
 }
 
 // ---------------------------------------------------------------------------
@@ -1036,9 +1047,7 @@ U32 submitUntexturedRange(LLCullResult::drawinfo_iterator first,
         }
         if (rigged && !surfaces.skin(*chosen, head.mAvatar, head.mSkinInfo))
         {
-            ++cur;
-            ++totalConsumed;
-            continue;
+            break;
         }
 
         LLGLDisable cullDisable(doubleSided ? GL_CULL_FACE : 0);
@@ -1046,11 +1055,11 @@ U32 submitUntexturedRange(LLCullResult::drawinfo_iterator first,
 
         U32 subConsumed = 0;
         auto it = cur;
-        for (; it != end; ++it)
+        for (; it != end && !acc.full(); ++it)
         {
             const LLDrawInfo* item = *it;
             if (!item || !canDraw(*item, baseShader)) break;
-            if (rigged && (item->mAvatar != head.mAvatar || !item->mSkinInfo || item->mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, *item))
             {
                 break;
             }
@@ -1149,9 +1158,7 @@ U32 submitSimpleOrMaskRange(LLCullResult::drawinfo_iterator first,
         }
         if (rigged && !surfaces.skin(*chosen, head.mAvatar, head.mSkinInfo))
         {
-            ++cur;
-            ++totalConsumed;
-            continue;
+            break;
         }
 
         // Dynamically pack up to maxSlots textures across adjacent draws in exact draw order!
@@ -1208,12 +1215,12 @@ U32 submitSimpleOrMaskRange(LLCullResult::drawinfo_iterator first,
 
         U32 subConsumed = 0;
         auto it = cur;
-        for (; it != end; ++it)
+        for (; it != end && !acc.full(); ++it)
         {
             const LLDrawInfo* item = *it;
             if (!item || !canDraw(*item, baseShader)) break;
             if (hasMinimumAlpha && item->mAlphaMaskCutoff != cutoff) break;
-            if (rigged && (item->mAvatar != head.mAvatar || !item->mSkinInfo || item->mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, *item))
             {
                 break;
             }
@@ -1304,9 +1311,7 @@ U32 submitPbrRange(LLCullResult::drawinfo_iterator first,
 
         if (rigged && !surfaces.skin(*chosen, head.mAvatar, head.mSkinInfo))
         {
-            ++cur;
-            ++totalConsumed;
-            continue;
+            break;
         }
 
         if (isGlowPass || isShadowMask)
@@ -1348,11 +1353,11 @@ U32 submitPbrRange(LLCullResult::drawinfo_iterator first,
 
         U32 subConsumed = 0;
         auto it = cur;
-        for (; it != end; ++it)
+        for (; it != end && !acc.full(); ++it)
         {
             const LLDrawInfo* item = *it;
             if (!item || !canDraw(*item, baseShader) || !samePbrFragmentState(*item)) break;
-            if (rigged && (item->mAvatar != head.mAvatar || !item->mSkinInfo || item->mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, *item))
             {
                 break;
             }
@@ -1421,7 +1426,7 @@ bool submitShadowAlphaSingle(LLDrawInfo& params,
     if (rigged && !surfaces.skin(*chosen, params.mAvatar, params.mSkinInfo))
     {
         baseShader.bind();
-        return true; // skipped invalid skin
+        return false;
     }
 
     LLGLDisable cullDisable(doubleSided ? GL_CULL_FACE : 0);
@@ -1495,9 +1500,7 @@ U32 submitLegacyMaterialRange(LLCullResult::drawinfo_iterator first,
 
         if (rigged && !surfaces.skin(*chosen, head.mAvatar, head.mSkinInfo))
         {
-            ++cur;
-            ++totalConsumed;
-            continue;
+            break;
         }
 
         if (specularLoc > -1) glUniform4fv(specularLoc, 1, head.mSpecColor.mV);
@@ -1524,7 +1527,7 @@ U32 submitLegacyMaterialRange(LLCullResult::drawinfo_iterator first,
 
         U32 subConsumed = 0;
         auto it = cur;
-        for (; it != end; ++it)
+        for (; it != end && !acc.full(); ++it)
         {
             const LLDrawInfo* item = *it;
             if (!item || !canDraw(*item, baseShader)) break;
@@ -1538,7 +1541,7 @@ U32 submitLegacyMaterialRange(LLCullResult::drawinfo_iterator first,
             {
                 break;
             }
-            if (rigged && (item->mAvatar != head.mAvatar || !item->mSkinInfo || item->mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, *item))
             {
                 break;
             }
@@ -1618,9 +1621,7 @@ U32 submitBumpDeferredRange(LLCullResult::drawinfo_iterator first,
         }
         if (rigged && !surfaces.skin(*chosen, head.mAvatar, head.mSkinInfo))
         {
-            ++cur;
-            ++totalConsumed;
-            continue;
+            break;
         }
 
         LLDrawPoolBump::bindBumpMap(const_cast<LLDrawInfo&>(head), bumpChannel);
@@ -1635,7 +1636,7 @@ U32 submitBumpDeferredRange(LLCullResult::drawinfo_iterator first,
 
         U32 subConsumed = 0;
         auto it = cur;
-        for (; it != end; ++it)
+        for (; it != end && !acc.full(); ++it)
         {
             const LLDrawInfo* item = *it;
             if (!item || !canDraw(*item, baseShader)) break;
@@ -1643,7 +1644,7 @@ U32 submitBumpDeferredRange(LLCullResult::drawinfo_iterator first,
             {
                 break;
             }
-            if (rigged && (item->mAvatar != head.mAvatar || !item->mSkinInfo || item->mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, *item))
             {
                 break;
             }
@@ -1717,9 +1718,7 @@ U32 submitPostBumpRange(LLCullResult::drawinfo_iterator first,
         }
         if (rigged && !surfaces.skin(*chosen, head.mAvatar, head.mSkinInfo))
         {
-            ++cur;
-            ++totalConsumed;
-            continue;
+            break;
         }
 
         const auto headKey = makeBatchKey(chosen->mProgramObject, pulled, head.mMeshBinding, auxBuf);
@@ -1727,12 +1726,12 @@ U32 submitPostBumpRange(LLCullResult::drawinfo_iterator first,
 
         U32 subConsumed = 0;
         auto it = cur;
-        for (; it != end; ++it)
+        for (; it != end && !acc.full(); ++it)
         {
             const LLDrawInfo* item = *it;
             if (!item || !canDraw(*item, baseShader)) break;
             if (item->mTexture != head.mTexture || item->mBump != head.mBump) break;
-            if (rigged && (item->mAvatar != head.mAvatar || !item->mSkinInfo || item->mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, *item))
             {
                 break;
             }
@@ -1843,7 +1842,7 @@ U32 submitAlphaRange(LLSpatialGroup::drawmap_elem_t::iterator first,
     llsurface::Bindings surfaces;
     if (rigged && !surfaces.skin(*activeShader, head.mAvatar, head.mSkinInfo))
     {
-        return 1; // skipped invalid skin
+        return 0; // let the caller handle the unsubmitted draw
     }
 
     const bool isPbrBlend = head.mGLTFMaterial.notNull() && head.mGLTFMaterial->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND;
@@ -1994,7 +1993,7 @@ U32 submitAlphaRange(LLSpatialGroup::drawmap_elem_t::iterator first,
             {
                 break;
             }
-            if (rigged && (item.mAvatar != head.mAvatar || !item.mSkinInfo || item.mSkinInfo->mHash != head.mSkinInfo->mHash))
+            if (rigged && !samePose(head, item))
             {
                 break;
             }
@@ -2022,13 +2021,15 @@ U32 submitAlphaRange(LLSpatialGroup::drawmap_elem_t::iterator first,
     bool flushedOk = false;
     if (consumed > 0)
     {
-        if (motionCollecting)
-        {
-            gPipeline.mAlphaSTMotion.submit(*activeShader, &*first, consumed, /*verified=*/true);
-        }
         auto finalKey = headKeyBase;
         finalKey.usedSlotMask = usedSlotMask;
-        flushedOk = acc.flush(*rt, finalKey, viewUbo, auxBuf, /*positionsOnly=*/false, rigged);
+        flushedOk = acc.flush(*rt, finalKey, viewUbo, auxBuf, /*positionsOnly=*/false, rigged, [&]()
+        {
+            if (motionCollecting)
+            {
+                gPipeline.mAlphaSTMotion.submit(*activeShader, &*first, consumed, /*verified=*/true);
+            }
+        });
     }
 
     if (zeroMinAlpha)
@@ -2073,7 +2074,7 @@ bool submitAlphaEmissiveOne(LLDrawInfo& draw,
     if (rigged && !surfaces.skin(*chosen, draw.mAvatar, draw.mSkinInfo))
     {
         baseShader.bind();
-        return true;
+        return false;
     }
 
     const bool doubleSided = isPbr && draw.mGLTFMaterial.notNull() && draw.mGLTFMaterial->mDoubleSided;
@@ -2137,13 +2138,15 @@ bool submitDebugAlphaHighlight(const LLDrawInfo& params, const LLColor4& color)
     if (rigged && !surfaces.skin(*chosen, params.mAvatar, params.mSkinInfo))
     {
         curShader->bind();
-        return true;
+        return false;
     }
     const LLColor4U packedColor(color);
     const std::uint8_t overrideTint[4]{packedColor.mV[0], packedColor.mV[1], packedColor.mV[2], packedColor.mV[3]};
     auto& acc = scratchBatch();
     acc.clear();
-    acc.push(params.mMeshBinding, pulled, 0u, params.mOffset, params.mCount, overrideTint);
+    // The fallback VBO offset is group-relative. A mesh binding owns exactly
+    // one face and uses the slice's own first index even in a mixed group.
+    acc.push(params.mMeshBinding, pulled, 0u, 0u, 0u, overrideTint);
     const auto key = makeBatchKey(chosen->mProgramObject, pulled, params.mMeshBinding, auxBuf);
     const bool ok = acc.flush(*rt, key, viewUbo, auxBuf, /*positionsOnly=*/false, rigged);
     curShader->bind();
@@ -2202,7 +2205,7 @@ bool submitSelectedFace(LLFace& face, LLViewerTexture* image, const LLColor4& co
     if (rigged && !surfaces.skin(*chosen, face.mAvatar, face.mSkinInfo))
     {
         curShader->bind();
-        return true;
+        return false;
     }
 
     const LLColor4U packedColor(color);

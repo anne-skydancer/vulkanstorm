@@ -260,6 +260,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -649,6 +651,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -1004,6 +1008,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -1392,6 +1398,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -1745,6 +1753,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec2 vary_texcoord2;
 
@@ -2129,6 +2139,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec2 vary_texcoord2;
 
 centroid out vec3 vary_position;
@@ -2478,6 +2490,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 out vec4 motionPrevious;
 
@@ -2860,6 +2874,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_position;
 
 centroid out vec3 vary_normal;
@@ -3176,6 +3192,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -3553,6 +3571,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -3890,6 +3910,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -4265,6 +4287,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -4600,6 +4624,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec2 vary_texcoord2;
 
@@ -4971,6 +4997,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec2 vary_texcoord2;
 
 centroid out vec3 vary_position;
@@ -5302,6 +5330,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 out vec4 motionPrevious;
 
@@ -5671,6 +5701,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_position;
 
 centroid out vec3 vary_normal;
@@ -6037,6 +6069,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -6433,6 +6467,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -6794,6 +6830,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -7188,6 +7226,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -7547,6 +7587,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec2 vary_texcoord2;
 
@@ -7937,6 +7979,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec2 vary_texcoord2;
 
 centroid out vec3 vary_position;
@@ -8292,6 +8336,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 out vec4 motionPrevious;
 
@@ -8680,6 +8726,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_position;
 
 centroid out vec3 vary_normal;
@@ -9001,6 +9049,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -9383,6 +9433,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -9725,6 +9777,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_tangent;
 
@@ -10105,6 +10159,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec3 vary_tangent;
 
 flat out float vary_sign;
@@ -10445,6 +10501,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec2 vary_texcoord2;
 
@@ -10821,6 +10879,8 @@ in uvec4 order_inOrderA_0;
 layout(location = 8)
 in uvec2 order_inOrderB_0;
 
+flat out uvec2 meshTriangleOrigin;
+
 centroid out vec2 vary_texcoord2;
 
 centroid out vec3 vary_position;
@@ -11157,6 +11217,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 out vec4 motionPrevious;
 
@@ -11530,6 +11592,8 @@ in uvec4 order_inOrderA_0;
 
 layout(location = 8)
 in uvec2 order_inOrderB_0;
+
+flat out uvec2 meshTriangleOrigin;
 
 centroid out vec3 vary_position;
 
@@ -11654,6 +11718,7 @@ void main()
     vec2 _S41 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     vec4 _S42 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -11679,6 +11744,7 @@ void main()
     vec2 _S35 = resolveClassicUV_0(v_1, _S28, _S29, 1U);
     vec2 _S36 = resolveClassicUV_0(v_1, _S28, _S29, 2U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S33;
     vary_sign = _S34;
     vary_texcoord1 = _S35;
@@ -11704,6 +11770,7 @@ void main()
     vec2 _S40 = resolveClassicUV_0(v_1, _S33, _S34, 1U);
     vec4 _S41 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -11727,6 +11794,7 @@ void main()
     float _S34 = v_1.tangent_1.w;
     vec2 _S35 = resolveClassicUV_0(v_1, _S28, _S29, 1U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S33;
     vary_sign = _S34;
     vary_texcoord1 = _S35;
@@ -11749,6 +11817,7 @@ void main()
     vec2 _S38 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     vec4 _S39 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S38;
     motionPrevious = _S39;
     vary_position = _S35.shadingEye_0;
@@ -11768,6 +11837,7 @@ void main()
     vec2 _S32 = resolveClassicUV_0(v_1, _S28, _S29, 0U);
     vec2 _S33 = resolveClassicUV_0(v_1, _S28, _S29, 2U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S33;
     vary_position = _S30.shadingEye_0;
     vary_normal = _S31;
@@ -11787,6 +11857,7 @@ void main()
     vec2 _S37 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     vec4 _S38 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     motionPrevious = _S38;
     vary_position = _S35.shadingEye_0;
     vary_normal = _S36;
@@ -11804,6 +11875,7 @@ void main()
     vec3 _S31 = normalize(_S30.viewNormal_0);
     vec2 _S32 = resolveClassicUV_0(v_1, _S28, _S29, 0U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_position = _S30.shadingEye_0;
     vary_normal = _S31;
     vertex_color = order_inTint_0;
@@ -11826,6 +11898,7 @@ void main()
     vec2 _S47 = resolveClassicUV_0(v_1, _S39, _S40, 2U);
     vec4 _S48 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S44;
     vary_sign = _S45;
     vary_texcoord1 = _S46;
@@ -11851,6 +11924,7 @@ void main()
     vec2 _S40 = resolveClassicUV_0(v_1, _S33, _S34, 1U);
     vec2 _S41 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -11876,6 +11950,7 @@ void main()
     vec2 _S46 = resolveClassicUV_0(v_1, _S39, _S40, 1U);
     vec4 _S47 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S44;
     vary_sign = _S45;
     vary_texcoord1 = _S46;
@@ -11899,6 +11974,7 @@ void main()
     float _S39 = v_1.tangent_1.w;
     vec2 _S40 = resolveClassicUV_0(v_1, _S33, _S34, 1U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -11921,6 +11997,7 @@ void main()
     vec2 _S44 = resolveClassicUV_0(v_1, _S39, _S40, 2U);
     vec4 _S45 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S44;
     motionPrevious = _S45;
     vary_position = _S41.shadingEye_0;
@@ -11940,6 +12017,7 @@ void main()
     vec2 _S37 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     vec2 _S38 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S38;
     vary_position = _S35.shadingEye_0;
     vary_normal = _S36;
@@ -11959,6 +12037,7 @@ void main()
     vec2 _S43 = resolveClassicUV_0(v_1, _S39, _S40, 0U);
     vec4 _S44 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     motionPrevious = _S44;
     vary_position = _S41.shadingEye_0;
     vary_normal = _S42;
@@ -11976,6 +12055,7 @@ void main()
     vec3 _S36 = normalize(_S35.viewNormal_0);
     vec2 _S37 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_position = _S35.shadingEye_0;
     vary_normal = _S36;
     vertex_color = order_inTint_0;
@@ -11999,6 +12079,7 @@ void main()
     vec2 _S41 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     vec4 _S42 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -12025,6 +12106,7 @@ void main()
     vec2 _S35 = resolveClassicUV_0(v_1, _S28, _S29, 1U);
     vec2 _S36 = resolveClassicUV_0(v_1, _S28, _S29, 2U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S33;
     vary_sign = _S34;
     vary_texcoord1 = _S35;
@@ -12051,6 +12133,7 @@ void main()
     vec2 _S40 = resolveClassicUV_0(v_1, _S33, _S34, 1U);
     vec4 _S41 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -12075,6 +12158,7 @@ void main()
     float _S34 = v_1.tangent_0.w;
     vec2 _S35 = resolveClassicUV_0(v_1, _S28, _S29, 1U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S33;
     vary_sign = _S34;
     vary_texcoord1 = _S35;
@@ -12098,6 +12182,7 @@ void main()
     vec2 _S38 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     vec4 _S39 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S38;
     motionPrevious = _S39;
     vary_position = _S35.shadingEye_0;
@@ -12118,6 +12203,7 @@ void main()
     vec2 _S32 = resolveClassicUV_0(v_1, _S28, _S29, 0U);
     vec2 _S33 = resolveClassicUV_0(v_1, _S28, _S29, 2U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S33;
     vary_position = _S30.shadingEye_0;
     vary_normal = _S31;
@@ -12138,6 +12224,7 @@ void main()
     vec2 _S37 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     vec4 _S38 = evaluatePreviousClip_0(v_1, _S33, regionSlot_0);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     motionPrevious = _S38;
     vary_position = _S35.shadingEye_0;
     vary_normal = _S36;
@@ -12156,6 +12243,7 @@ void main()
     vec3 _S31 = normalize(_S30.viewNormal_0);
     vec2 _S32 = resolveClassicUV_0(v_1, _S28, _S29, 0U);
     gl_Position = _S30.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_position = _S30.shadingEye_0;
     vary_normal = _S31;
     vertex_color = order_inTint_0;
@@ -12179,6 +12267,7 @@ void main()
     vec2 _S47 = resolveClassicUV_0(v_1, _S39, _S40, 2U);
     vec4 _S48 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S44;
     vary_sign = _S45;
     vary_texcoord1 = _S46;
@@ -12205,6 +12294,7 @@ void main()
     vec2 _S40 = resolveClassicUV_0(v_1, _S33, _S34, 1U);
     vec2 _S41 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -12231,6 +12321,7 @@ void main()
     vec2 _S46 = resolveClassicUV_0(v_1, _S39, _S40, 1U);
     vec4 _S47 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S44;
     vary_sign = _S45;
     vary_texcoord1 = _S46;
@@ -12255,6 +12346,7 @@ void main()
     float _S39 = v_1.tangent_0.w;
     vec2 _S40 = resolveClassicUV_0(v_1, _S33, _S34, 1U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_tangent = _S38;
     vary_sign = _S39;
     vary_texcoord1 = _S40;
@@ -12278,6 +12370,7 @@ void main()
     vec2 _S44 = resolveClassicUV_0(v_1, _S39, _S40, 2U);
     vec4 _S45 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S44;
     motionPrevious = _S45;
     vary_position = _S41.shadingEye_0;
@@ -12298,6 +12391,7 @@ void main()
     vec2 _S37 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     vec2 _S38 = resolveClassicUV_0(v_1, _S33, _S34, 2U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_texcoord2 = _S38;
     vary_position = _S35.shadingEye_0;
     vary_normal = _S36;
@@ -12318,6 +12412,7 @@ void main()
     vec2 _S43 = resolveClassicUV_0(v_1, _S39, _S40, 0U);
     vec4 _S44 = evaluatePreviousClip_0(v_1, _S39, regionSlot_0);
     gl_Position = _S41.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     motionPrevious = _S44;
     vary_position = _S41.shadingEye_0;
     vary_normal = _S42;
@@ -12336,6 +12431,7 @@ void main()
     vec3 _S36 = normalize(_S35.viewNormal_0);
     vec2 _S37 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     gl_Position = _S35.clip_1;
+    meshTriangleOrigin = order_inOrderB_0;
     vary_position = _S35.shadingEye_0;
     vary_normal = _S36;
     vertex_color = order_inTint_0;

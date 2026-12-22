@@ -802,6 +802,7 @@ float4 meshMaterialV(
 #endif
     [[vk::location(5)]] OrderInput order,
     uint vertexId : SV_VertexID,
+    out nointerpolation uint2 meshTriangleOrigin : TEXCOORD10,
 #ifdef HAS_NORMAL_MAP
     out centroid float3 vary_tangent : TEXCOORD1,
     out nointerpolation float vary_sign : TEXCOORD2,
@@ -818,6 +819,7 @@ float4 meshMaterialV(
     out centroid float4 vertex_color : COLOR,
     out centroid float2 vary_texcoord0 : TEXCOORD6) : SV_Position
 {
+    meshTriangleOrigin = order.inOrderB;
     FetchedVertex v = fetchFull(
 #ifndef MESH_PULL
         streamIn,
@@ -853,6 +855,7 @@ float4 meshFullbrightV(
 #endif
     [[vk::location(5)]] OrderInput order,
     uint vertexId : SV_VertexID,
+    out nointerpolation uint2 meshTriangleOrigin : TEXCOORD10,
 #ifndef EMISSIVE
     out centroid float3 vary_position : TEXCOORD1,
 #endif
@@ -863,6 +866,7 @@ float4 meshFullbrightV(
     out centroid float2 vary_texcoord0 : TEXCOORD0,
     out nointerpolation int vary_texture_index : TEXCOORD2) : SV_Position
 {
+    meshTriangleOrigin = order.inOrderB;
     FetchedVertex v = fetchFull(
 #ifndef MESH_PULL
         streamIn,
@@ -961,6 +965,7 @@ float4 meshAlphaV(
 #endif
     [[vk::location(5)]] OrderInput order,
     uint vertexId : SV_VertexID,
+    out nointerpolation uint2 meshTriangleOrigin : TEXCOORD10,
     out centroid float4 vertex_color : COLOR,
     out centroid float3 vary_fragcoord : TEXCOORD0,
     out centroid float3 vary_position : TEXCOORD1,
@@ -972,6 +977,7 @@ float4 meshAlphaV(
 #endif
 ) : SV_Position
 {
+    meshTriangleOrigin = order.inOrderB;
     FetchedVertex v = fetchFull(
 #ifndef MESH_PULL
         streamIn,
@@ -1002,6 +1008,7 @@ float4 meshPbrAlphaV(
 #endif
     [[vk::location(5)]] OrderInput order,
     uint vertexId : SV_VertexID,
+    out nointerpolation uint2 meshTriangleOrigin : TEXCOORD10,
     out centroid float3 vary_tangent : TEXCOORD1,
     out nointerpolation float vary_sign : TEXCOORD2,
     out centroid float3 vary_normal : TEXCOORD3,
@@ -1017,6 +1024,7 @@ float4 meshPbrAlphaV(
 #endif
 ) : SV_Position
 {
+    meshTriangleOrigin = order.inOrderB;
     FetchedVertex v = fetchFull(
 #ifndef MESH_PULL
         streamIn,

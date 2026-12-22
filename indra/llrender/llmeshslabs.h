@@ -50,6 +50,7 @@ struct FlushMetrics
     std::size_t copiedBytes{};
     std::size_t reserveBytes{};
     std::size_t spillBytes{};
+    double issueMilliseconds{};
     bool usedCurrentReserve{};
     bool usedDirectSpill{};
 };

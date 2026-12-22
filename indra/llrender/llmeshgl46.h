@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -231,7 +232,7 @@ inline void uploadRangeStagedOrSubData(render::slabs::StagingAllocator* staging,
         while (done < bytes)
         {
             const std::size_t step = std::min(kChunk, bytes - done);
-            if (auto slice = staging->allocate(step, 16, /*allowReserve=*/true))
+            if (auto slice = staging->allocate(step, 16, /*allowReserve=*/false))
             {
                 std::memcpy(slice->cpuPtr, ptr + done, step);
                 staging->flushExplicit(*slice, step);
@@ -572,17 +573,19 @@ class GlMeshRuntime final
     GlPersistentUploadRing mDirtyRowRing;
     GlPersistentUploadRing mOrderViewRing;
     GlPersistentUploadRing mSliceUploadRing;
-    struct OverflowBuffer
-    {
-        GLuint buffer{};
-        std::uint64_t retireFence{};
-    };
-    std::vector<OverflowBuffer> mOverflowBuffers;
+    // Final bounded fallback for residents when all persistent slots are
+    // busy. Only server-ordered subdata writes touch this unmapped buffer.
+    // The view stays intact across order updates and until the next view.
+    static constexpr std::size_t kOrderStride = sizeof(render::mesh_records::OrderRecord);
+    static constexpr std::size_t kOrderStart =
+        (sizeof(render::mesh_records::MeshViewBlock) + kOrderStride - 1) / kOrderStride;
+    static constexpr std::size_t kScratchBytes =
+        (kOrderStart + render::mesh_records::kMaxOrderRun) * kOrderStride;
+    GLuint mCurrentScratch{};
     std::unordered_map<MeshVaoKey, GLuint, MeshVaoKeyHash> mVaos;
     GLint mUboAlignment{256};
     render::slabs::FlushMetrics mLastFlush{};
     std::uint64_t mDisplaySerial{0};
-    std::uint64_t mActiveFence{1};
     std::uint64_t mOverflowAllocations{0};
     bool mOpened{false};
 
@@ -703,6 +706,13 @@ public:
             close();
             return false;
         }
+        auto charge = mLedger.tryReserve(render::MemoryDomain::CurrentReserve, kScratchBytes);
+        if (!charge || !(mCurrentScratch = createDeviceDsaBuffer(kScratchBytes)))
+        {
+            close();
+            return false;
+        }
+        charge.commit();
         mOpened = true;
         return true;
     }
@@ -717,11 +727,12 @@ public:
             }
         }
         mVaos.clear();
-        for (auto& ob : mOverflowBuffers)
+        if (mCurrentScratch)
         {
-            if (ob.buffer) glDeleteBuffers(1, &ob.buffer);
+            glDeleteBuffers(1, &mCurrentScratch);
+            mCurrentScratch = 0;
+            mLedger.retire(render::MemoryDomain::CurrentReserve, kScratchBytes, 0);
         }
-        mOverflowBuffers.clear();
         mSliceUploadRing.close();
         mOrderViewRing.close();
         mDirtyRowRing.close();
@@ -736,7 +747,11 @@ public:
     void abandon() noexcept
     {
         mVaos.clear();
-        mOverflowBuffers.clear();
+        if (mCurrentScratch)
+        {
+            mCurrentScratch = 0;
+            mLedger.retire(render::MemoryDomain::CurrentReserve, kScratchBytes, 0);
+        }
         mSliceUploadRing.abandon();
         mOrderViewRing.abandon();
         mDirtyRowRing.abandon();
@@ -745,22 +760,6 @@ public:
         mPlacements.abandon();
         mStore.abandon();
         mOpened = false;
-    }
-
-    void invalidateBufferVaos(GLuint orderBuf) noexcept
-    {
-        for (auto it = mVaos.begin(); it != mVaos.end(); )
-        {
-            if (it->first.orderBuffer == orderBuf)
-            {
-                if (it->second) glDeleteVertexArrays(1, &it->second);
-                it = mVaos.erase(it);
-            }
-            else
-            {
-                ++it;
-            }
-        }
     }
 
     void invalidateMeshPageVaos(render::mesh::Index meshPage) noexcept
@@ -783,7 +782,7 @@ public:
     {
         if (!mOpened) return;
         ++mDisplaySerial;
-        mActiveFence = completedFence + 1;
+        mLedger.collect(completedFence);
         mStore.collect(completedFence);
         mPlacements.collect(completedFence);
         mLooks.collect(completedFence);
@@ -791,50 +790,37 @@ public:
         mDirtyRowRing.beginDisplay(completedFence);
         mOrderViewRing.beginDisplay(completedFence);
         mSliceUploadRing.beginDisplay(completedFence);
-        std::size_t write = 0;
-        for (std::size_t i = 0; i < mOverflowBuffers.size(); ++i)
-        {
-            if (mOverflowBuffers[i].retireFence <= completedFence)
-            {
-                invalidateBufferVaos(mOverflowBuffers[i].buffer);
-                if (mOverflowBuffers[i].buffer)
-                {
-                    glDeleteBuffers(1, &mOverflowBuffers[i].buffer);
-                }
-            }
-            else
-            {
-                mOverflowBuffers[write++] = mOverflowBuffers[i];
-            }
-        }
-        mOverflowBuffers.resize(write);
         mLastFlush = {};
     }
 
     void sealDisplay(std::uint64_t nextFence) noexcept
     {
         if (!mOpened) return;
-        mActiveFence = nextFence;
         mDirtyRowRing.sealDisplay(nextFence);
         mOrderViewRing.sealDisplay(nextFence);
         mSliceUploadRing.sealDisplay(nextFence);
-        for (auto& ob : mOverflowBuffers)
-        {
-            if (ob.retireFence == 0) ob.retireFence = nextFence;
-        }
     }
 
     render::slabs::StagingAllocator& sliceUploadRing() noexcept { return mSliceUploadRing; }
     std::uint64_t overflowAllocations() const noexcept { return mOverflowAllocations; }
 
-    // Must be called once at the end of outer scene preparation before whichever view runs first.
+    // Include group-local and nested arrivals in the display's copy totals.
     bool flushTablesBeforeFirstView(bool allowCurrentReserve = true)
     {
         if (!mOpened) return false;
         render::slabs::FlushMetrics metrics{};
+        const auto start = std::chrono::steady_clock::now();
         const bool okP = mPlacements.flushBeforeFirstView(mDirtyRowRing, allowCurrentReserve, metrics);
         const bool okL = mLooks.flushBeforeFirstView(mDirtyRowRing, allowCurrentReserve, metrics);
-        mLastFlush = metrics;
+        mLastFlush.issueMilliseconds += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        mLastFlush.dirtyRows += metrics.dirtyRows;
+        mLastFlush.contiguousSpans += metrics.contiguousSpans;
+        mLastFlush.copiedBytes += metrics.copiedBytes;
+        mLastFlush.reserveBytes += metrics.reserveBytes;
+        mLastFlush.spillBytes += metrics.spillBytes;
+        mLastFlush.usedCurrentReserve |= metrics.usedCurrentReserve;
+        mLastFlush.usedDirectSpill |= metrics.usedDirectSpill;
         return okP && okL;
     }
 
@@ -860,13 +846,10 @@ public:
             mOrderViewRing.flushExplicit(*slice, alignedSize);
             return ViewBinding{slice->buffer, slice->offset, sizeof(view)};
         }
-        // Fenced overflow spill buffer so an extreme multi-cascade/multi-lamp frame never drops draws (S4).
-        GLuint spill = createDeviceDsaBuffer(alignedSize);
-        if (!spill) return {};
-        glNamedBufferSubData(spill, 0, GLsizeiptr(sizeof(view)), &view);
-        mOverflowBuffers.push_back(OverflowBuffer{spill, 0});
+        if (!allowReserve || !mCurrentScratch) return {};
+        glNamedBufferSubData(mCurrentScratch, 0, GLsizeiptr(sizeof(view)), &view);
         ++mOverflowAllocations;
-        return ViewBinding{spill, 0, sizeof(view)};
+        return ViewBinding{mCurrentScratch, 0, sizeof(view)};
     }
 
     struct OrderAllocation
@@ -880,7 +863,7 @@ public:
     OrderAllocation uploadOrders(std::span<const render::mesh_records::OrderRecord> orders,
                                  bool allowReserve = true) noexcept
     {
-        if (orders.empty()) return {};
+        if (orders.empty() || orders.size() > render::mesh_records::kMaxOrderRun) return {};
         constexpr std::size_t stride = sizeof(render::mesh_records::OrderRecord);
         const std::size_t bytes = orders.size() * stride;
         if (auto slice = mOrderViewRing.allocate(bytes, stride, allowReserve))
@@ -895,16 +878,13 @@ public:
                     slice->fromReserve};
             }
         }
-        // Fenced overflow spill buffer so ring exhaustion never drops draws after mirror retirement (S4).
-        GLuint spill = createDeviceDsaBuffer(bytes);
-        if (!spill) return {};
-        glNamedBufferSubData(spill, 0, GLsizeiptr(bytes), orders.data());
-        mOverflowBuffers.push_back(OverflowBuffer{spill, 0});
+        if (!allowReserve || !mCurrentScratch) return {};
+        glNamedBufferSubData(mCurrentScratch, GLintptr(kOrderStart * stride), GLsizeiptr(bytes), orders.data());
         ++mOverflowAllocations;
-        return OrderAllocation{spill, 0u, true};
+        return OrderAllocation{mCurrentScratch, static_cast<std::uint32_t>(kOrderStart), true};
     }
 
-    template<class IndirectQueue>
+    template<class IndirectQueue, class BeforeIssue>
     bool issueBatch(IndirectQueue* indirect,
                     std::uint64_t nextFence,
                     const render::mesh_records::BatchKey& key,
@@ -915,7 +895,8 @@ public:
                     bool weighted,
                     const render::mesh::IndirectCommand* commands,
                     std::uint32_t commandCount,
-                    GLuint restoreVao) noexcept
+                    GLuint restoreVao,
+                    BeforeIssue beforeIssue) noexcept
     {
         if (!mOpened || !commands || !commandCount || !orderBuffer || !viewUbo)
         {
@@ -961,6 +942,9 @@ public:
         };
         glBindBuffersBase(GL_SHADER_STORAGE_BUFFER, 0, 6, ssbos);
 
+        // All fallible allocation and validation is complete. Motion state
+        // must be installed before drawing, and only for a submitted run.
+        beforeIssue();
         glBindVertexArray(vao);
         const GLenum indexType = (key.indexBytes == 4) ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
         const std::size_t indexStride = (key.indexBytes == 4) ? 4u : 2u;

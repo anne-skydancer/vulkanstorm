@@ -74,7 +74,6 @@ using namespace render::mesh;
 using namespace render::mesh_records;
 using namespace render::slabs;
 
-inline constexpr std::size_t kDiscretionarySliceUploadBudget = 64u;
 inline constexpr Serial kCanonicalSliceRevision = 1u;
 
 // Padding-free field-wise 128-bit SplitMix/FNV-style streaming digest (F7).
@@ -234,6 +233,20 @@ struct FaceEntry
     bool lookReady{};
 };
 
+// A candidate owns one store reference until the complete volume can be
+// published. A delayed second face must never displace the first live one.
+struct CandidateMesh
+{
+    Key key{};
+    Slice slice{};
+};
+
+struct LookDraft
+{
+    FaceEntry face;
+    LookRecord row{};
+};
+
 struct VolumeEntry
 {
     LLVOVolume* volume{};
@@ -244,12 +257,13 @@ struct VolumeEntry
     LLMatrix4 lastPublishedModel{};
     LLVector3 lastPublishedScale{1.f, 1.f, 1.f};
     bool hasPublishedModel{};
+    bool exclusivelySkinned{};
     bool lastAgentSpace{};
     std::uint8_t lastRegionSlot{};
     llprojectorpool::Aabb lastAabb{};
     bool hasLastAabb{};
     std::uint32_t dirtyBits{kDirtyAll};
-    std::uint32_t lastFailedDisplay{0};
+    std::optional<std::uint32_t> lastFailedDisplay;
     bool permanentGeometryFallback{false};
     bool queuedDirty{};
     bool queuedNewArrival{};
@@ -261,6 +275,7 @@ struct VolumeEntry
     std::vector<LLUUID> baseAssetIds;
     std::vector<const LLGLTFMaterial*> baseMaterialPtrs;
     std::vector<FaceEntry> faces;
+    std::vector<CandidateMesh> candidates;
 };
 
 const LLVOAvatar* resolveVolumeActor(const LLVOVolume* volume) noexcept
@@ -323,6 +338,7 @@ class SceneManager final
     std::uint32_t mNextObjectSerial{1};
     bool mInOuterDisplayPrepared{false};
     bool mProcessingPlacement{false};
+    DisplaySliceBudget mBudget;
     std::size_t mReadyVolumeCount{0};
     std::size_t mReadyStaticVolumeCount{0};
     std::size_t mReadyActorCount{0};
@@ -696,10 +712,6 @@ class SceneManager final
         for (S32 f = 0; f < numFaces; ++f)
         {
             const std::uint8_t r = (numFaces <= 32) ? stackRanks[f] : heapRanks[f];
-            if (LLFace* facep = drawable->getFace(f))
-            {
-                facep->setStochasticRank(r);
-            }
             if (entry.faces[f].stochasticRank != r)
             {
                 entry.faces[f].stochasticRank = r;
@@ -722,7 +734,7 @@ class SceneManager final
         const LLVector3 planarScale = vobj->isVolumeGlobal() ? LLVector3(1.f, 1.f, 1.f) : vobj->getScale();
         // Rigged actor volumes (attachments & animesh) transform via inlineSkinTransform in agent space;
         // they never read PlacementRecord.model or direction (only PlacementRecord.scale when planar).
-        if (entry.cachedActor != nullptr &&
+        if (entry.cachedActor != nullptr && entry.exclusivelySkinned &&
             entry.placementSlot &&
             entry.hasPublishedModel &&
             entry.lastPublishedScale == planarScale &&
@@ -784,11 +796,12 @@ class SceneManager final
 
         const bool modelChanged = !entry.hasPublishedModel ||
                                   entry.lastAgentSpace != agentSpace ||
+                                  entry.lastPublishedScale != planarScale ||
                                   entry.lastRegionSlot != outRegionSlot ||
                                   std::memcmp(entry.lastPublishedModel.mMatrix, model.mMatrix, sizeof(model.mMatrix)) != 0;
 
         // S6 fast-out: if placement row is already allocated and model/region/scale have not moved, do zero work!
-        if (entry.placementSlot && !modelChanged && (entry.dirtyBits & ~kDirtyPlacement) == 0)
+        if (entry.placementSlot && !modelChanged)
         {
             return true;
         }
@@ -1126,6 +1139,8 @@ class SceneManager final
         if (rigged && skin)
         {
             Hasher128 hb(0xb14d54a9eull);
+            // The final legal weight ordinal depends on the admitted palette.
+            hb.addScalar(static_cast<std::uint32_t>(skin->mJointNames.size()));
             const float* m = skin->mBindShapeMatrix.getF32ptr();
             for (int i = 0; i < 16; ++i)
             {
@@ -1140,8 +1155,6 @@ class SceneManager final
                              VolumeEntry& entry,
                              S32 faceIdx,
                              LLFace* facep,
-                             bool allowDiscretionaryUpload,
-                             std::size_t& uploadsRemaining,
                              bool& outPermanentGeometryRejection) noexcept
     {
         outPermanentGeometryRejection = false;
@@ -1169,25 +1182,50 @@ class SceneManager final
         {
             return false;
         }
+        if (skin && (skin->mJointNames.empty() || skin->mJointNames.size() > LL_MAX_JOINTS_PER_MESH_OBJECT ||
+                     skin->mInvBindMatrix.size() < skin->mJointNames.size() ||
+                     skin->mJointNums.size() < skin->mJointNames.size()))
+        {
+            ++mCounters.pose.emptyJoints;
+            outPermanentGeometryRejection = skin->mJointNames.size() > LL_MAX_JOINTS_PER_MESH_OBJECT;
+            return false;
+        }
 
         const LLTextureEntry* tep = vobj->getTE(faceIdx);
         const bool needOriginal = rigged && tep && (tep->getTexGen() == LLTextureEntry::TEX_GEN_PLANAR);
         const Key key = buildMeshKey(vobj, faceIdx, vf, rigged, skin);
         const Schema wantSchema{2u, rigged, needOriginal, false};
 
-        // Codex (b): Require exact Key and Schema match on early-out so parametric edits
-        // with unchanged vertex/index counts re-upload immediately.
-        if (fe.meshHandle && rt.store().contains(fe.meshHandle) &&
-            fe.meshKey == key &&
-            fe.meshSchema == wantSchema)
+        const Index vertices = static_cast<Index>(vf.mNumVertices);
+        const Index indices = static_cast<Index>(vf.mNumIndices);
+        auto& pending = entry.candidates[faceIdx];
+        if (pending.slice.handle && (pending.key != key || pending.slice.schema != wantSchema))
+        {
+            rt.store().remove(pending.slice.handle, llgeometry::nextFenceSerial());
+            pending = {};
+        }
+        if (pending.slice.handle ||
+            (fe.meshHandle && fe.meshKey == key && fe.meshSchema == wantSchema &&
+             rt.store().contains(fe.meshHandle)))
         {
             return true;
         }
 
-        if (!allowDiscretionaryUpload && uploadsRemaining == 0)
+        // Repeated chairs take a reference without packing the same mesh
+        // or spending another upload. Only misses consume display capacity.
+        if (auto hit = rt.store().acquireResident(key, wantSchema, kCanonicalSliceRevision, vertices, indices))
+        {
+            pending = {key, *hit};
+            return true;
+        }
+        Slice request{};
+        request.vertices = vertices;
+        request.indices = indices;
+        request.schema = wantSchema;
+        if (!mBudget.admits(request.bytes()))
         {
             ++mCounters.deferredSliceUploads;
-            return fe.meshHandle && rt.store().contains(fe.meshHandle);
+            return false;
         }
 
         // Validate EVERY triangle index up front before touching tangents or vertex buffers!
@@ -1281,7 +1319,12 @@ class SceneManager final
                 float fracSum = 0.f;
                 for (int c = 0; c < 4; ++c)
                 {
-                    float wv = std::isfinite(ww[c]) ? std::clamp(ww[c], 0.f, 255.9999f) : 0.f;
+                    float wv{};
+                    if (!remapWeight(ww[c], skin->mJointNames.size(), LL_MAX_JOINTS_PER_MESH_OBJECT, wv))
+                    {
+                        outPermanentGeometryRejection = true;
+                        return false;
+                    }
                     fracSum += (wv - std::floor(wv));
                     weights[4 * i + c] = wv;
                 }
@@ -1374,31 +1417,27 @@ class SceneManager final
         {
             ++mCounters.sliceDenials;
             LL_WARNS_ONCE("MeshStore") << "MeshStore slice publication denied or invalid; retaining fallback buffer" << LL_ENDL;
-            return fe.meshHandle && rt.store().contains(fe.meshHandle);
+            // An older handle can keep the previous unit visible, but cannot
+            // satisfy this edit. Leave the dirty bits set for the retry.
+            return false;
         }
 
-        if (rt.store().stats().uploads > prevUploads && uploadsRemaining > 0)
+        if (rt.store().stats().uploads > prevUploads)
         {
-            --uploadsRemaining;
+            mBudget.charge(published->bytes());
         }
-
-        // Codex (a): Balance refcounts so each FaceEntry owns exactly 1 reference on its handle.
-        if (fe.meshHandle)
-        {
-            if (fe.meshHandle == published->handle)
-            {
-                rt.store().remove(fe.meshHandle);
-            }
-            else
-            {
-                rt.store().remove(fe.meshHandle, llgeometry::nextFenceSerial());
-            }
-        }
-        fe.meshHandle = published->handle;
-        fe.meshKey = key;
-        fe.meshSchema = wantSchema;
-        fe.slice = *published;
+        pending = {key, *published};
         return true;
+    }
+
+    static void releaseCandidates(llgeometry::gl46::GlMeshRuntime& rt, VolumeEntry& entry)
+    {
+        for (const auto& pending : entry.candidates)
+        {
+            if (pending.slice.handle)
+                rt.store().remove(pending.slice.handle, llgeometry::nextFenceSerial());
+        }
+        entry.candidates.clear();
     }
 
     bool stageFaceLookAndPendingBinding(llgeometry::gl46::GlMeshRuntime& rt,
@@ -1406,14 +1445,15 @@ class SceneManager final
                                         S32 faceIdx,
                                         LLFace* facep,
                                         std::uint8_t regionSlot,
-                                        const LLVector3& primaryLightRay) noexcept
+                                        const LLVector3& primaryLightRay,
+                                        LookDraft& draft) noexcept
     {
         LLVOVolume* vobj = entry.volume;
         const LLVolume* vol = vobj ? vobj->getVolume() : nullptr;
         const LLTextureEntry* tep = vobj ? vobj->getTE(faceIdx) : nullptr;
         if (!vobj || !vol || !facep || !tep || faceIdx >= vol->getNumVolumeFaces()) return false;
 
-        FaceEntry& fe = entry.faces[faceIdx];
+        FaceEntry& fe = draft.face;
         const LLVolumeFace& vf = vol->getVolumeFace(faceIdx);
         const bool rigged = faceIsRiggedNow(vobj, facep);
         const auto* gltfMat = static_cast<const LLFetchedGLTFMaterial*>(tep->getGLTFRenderMaterial());
@@ -1422,8 +1462,9 @@ class SceneManager final
 
         const bool classicBump = !gltfMat && !legacyMat && (tep->getBumpmap() != 0);
         fe.hasClassicBump = classicBump;
+        if (!classicBump) fe.privateUv.reset();
 
-        LookRecord look{};
+        LookRecord& look = draft.row;
         std::uint32_t flags = 0;
         if (rigged) flags |= kLookRigged;
         if (tep->getTexGen() == LLTextureEntry::TEX_GEN_PLANAR) flags |= kLookPlanar;
@@ -1533,18 +1574,11 @@ class SceneManager final
                 {
                     std::vector<float> uvPairs;
                     computeLegacyBumpUv1(vobj, facep, faceIdx, vf, rigged, primaryLightRay, uvPairs);
-                    auto alloc = rt.privateUvs().publish(uvPairs, fe.privateUv, llgeometry::nextFenceSerial());
-                    if (alloc)
-                    {
-                        fe.privateUv = *alloc;
-                        fe.bumpSig = sig;
-                    }
+                    auto alloc = rt.privateUvs().publish(uvPairs);
+                    if (!alloc) return false;
+                    fe.privateUv = *alloc;
+                    fe.bumpSig = sig;
                 }
-            }
-            else if (fe.privateUv)
-            {
-                rt.privateUvs().retire(*fe.privateUv, llgeometry::nextFenceSerial());
-                fe.privateUv.reset();
             }
 
             const bool hasPrivUv = classicBump && fe.privateUv.has_value();
@@ -1604,10 +1638,6 @@ class SceneManager final
             fe.lookSlot = *slot;
             ++fe.lookRevision;
         }
-        else if (rt.looks().update(fe.lookSlot, look))
-        {
-            ++fe.lookRevision;
-        }
         fe.lookReady = true;
 
         // S3: Stage binding in fe.pendingBinding; only publish onto LLFace once GPU slab rows confirm flush!
@@ -1650,9 +1680,9 @@ class SceneManager final
                     retiredVboPresent = true;
                 }
                 facep->clearMeshBinding();
-                if (facep->mDrawInfo)
+                for (auto* di = facep->mDrawInfo; di; di = di->mNextFacePass)
                 {
-                    facep->mDrawInfo->mMeshBinding.valid = false;
+                    di->mMeshBinding.valid = false;
                 }
             }
         }
@@ -1673,7 +1703,7 @@ class SceneManager final
         {
             return false;
         }
-        if (!entry.placementSlot || !rt.placements().isPublished(entry.placementSlot))
+        if (!entry.placementSlot)
         {
             return false;
         }
@@ -1682,7 +1712,8 @@ class SceneManager final
             const LLFace* facep = drawable->getFace(f);
             const FaceEntry& fe = entry.faces[f];
             if (!facep || !facep->meshBinding().valid ||
-                !fe.meshHandle || !rt.store().contains(fe.meshHandle) ||
+                !fe.meshHandle || facep->meshBinding().slice.handle != fe.meshHandle ||
+                !rt.store().contains(fe.meshHandle) ||
                 !fe.lookSlot || !rt.looks().isPublished(fe.lookSlot))
             {
                 return false;
@@ -1705,6 +1736,7 @@ class SceneManager final
             entry.hasLastAabb = false;
         }
         if (!rt) return;
+        releaseCandidates(*rt, entry);
         const Serial fence = llgeometry::nextFenceSerial();
         if (entry.placementSlot)
         {
@@ -1743,8 +1775,7 @@ class SceneManager final
     VolumeProcessOutcome stageOneVolume(llgeometry::gl46::GlMeshRuntime& rt,
                                         LLVOVolume* vobj,
                                         const LLVector3& bumpLightRay,
-                                        std::uint32_t curDisplay,
-                                        std::size_t& discretionaryUploads) noexcept
+                                        std::uint32_t curDisplay) noexcept
     {
         auto it = mVolumes.find(vobj);
         if (it == mVolumes.end()) return VolumeProcessOutcome::Erased;
@@ -1793,6 +1824,7 @@ class SceneManager final
 
         if (S32(entry.faces.size()) != numFaces)
         {
+            releaseCandidates(rt, entry);
             const Serial fence = llgeometry::nextFenceSerial();
             for (std::size_t k = std::size_t(numFaces); k < entry.faces.size(); ++k)
             {
@@ -1805,7 +1837,9 @@ class SceneManager final
         }
 
         const std::uint32_t priorDirtyBits = entry.dirtyBits;
-        const bool placementOnly = entry.ready && (priorDirtyBits & ~kDirtyPlacement) == 0;
+        const bool placementOnly = entry.ready && (priorDirtyBits & ~kDirtyPlacement) == 0 &&
+            (!drawable->isActive() || std::none_of(entry.faces.begin(), entry.faces.end(),
+                [](const FaceEntry& f) { return f.hasClassicBump; }));
 
         std::uint8_t regionSlot = 0;
         bool modelChanged = false;
@@ -1835,20 +1869,8 @@ class SceneManager final
                 LLFace* facep = drawable->getFace(f);
                 if (!facep) { ok = false; break; }
                 FaceEntry& fe = entry.faces[f];
-                if (fe.hasClassicBump && drawable->isActive())
-                {
-                    if (!stageFaceLookAndPendingBinding(rt, entry, f, facep, regionSlot, bumpLightRay))
-                    {
-                        ok = false;
-                        break;
-                    }
-                }
-                else
-                {
-                    const bool rigged = faceIsRiggedNow(vobj, facep);
-                    fe.pendingBinding.continuityEpoch = entry.continuityEpoch;
-                    fe.pendingBinding.regionSlot = rigged ? 0u : regionSlot;
-                }
+                fe.pendingBinding.continuityEpoch = entry.continuityEpoch;
+                fe.pendingBinding.regionSlot = faceIsRiggedNow(vobj, facep) ? 0u : regionSlot;
             }
             if (ok)
             {
@@ -1865,51 +1887,90 @@ class SceneManager final
             recomputeObjectStochasticRanks(entry);
         }
 
-        const bool urgent = (entry.cachedActor != nullptr) ||
-                            drawable->isActive() ||
-                            entry.ready;
-
-        bool allFacesReady = true;
+        // Keep a partially admitted edit across displays. Do not retire a
+        // resident mesh, change an existing look or release a bump stream
+        // until every face has its requested mesh and all rows are reserved.
+        const bool needMesh = !entry.ready || !entry.candidates.empty() ||
+            (entry.dirtyBits & (kDirtyMesh | kDirtyLook | kDirtyMaterial)) != 0;
+        if (needMesh) entry.candidates.resize(entry.faces.size());
         bool anyPermanentRejection = false;
+        bool complete = true;
         for (S32 f = 0; f < numFaces; ++f)
         {
             LLFace* facep = drawable->getFace(f);
-            if (!facep)
+            if (!facep || (needMesh && !ensureFaceMeshSlice(rt, entry, f, facep, anyPermanentRejection)))
             {
-                allFacesReady = false;
-                continue;
-            }
-            const bool needMesh = !entry.ready || !entry.faces[f].meshHandle ||
-                                  (entry.dirtyBits & (kDirtyMesh | kDirtyLook | kDirtyMaterial)) != 0;
-            bool permanentRejection = false;
-            if (needMesh && !ensureFaceMeshSlice(rt, entry, f, facep, urgent, discretionaryUploads, permanentRejection))
-            {
-                allFacesReady = false;
-                if (permanentRejection)
-                {
-                    anyPermanentRejection = true;
-                    break;
-                }
-                continue;
-            }
-            if (!stageFaceLookAndPendingBinding(rt, entry, f, facep, regionSlot, bumpLightRay))
-            {
-                allFacesReady = false;
+                complete = false;
+                break;
             }
         }
 
         entry.isNewlyCreated = false;
-        if (allFacesReady)
+        if (complete)
         {
-            entry.stagedComplete = true;
-            entry.dirtyBits = kDirtyNone;
-            return VolumeProcessOutcome::StagedForCommit;
+            std::vector<LookDraft> drafts(entry.faces.size());
+            const Serial fence = llgeometry::nextFenceSerial();
+            auto releaseUv = [&](const FaceEntry& discard, const FaceEntry& keep)
+            {
+                if (discard.privateUv && (!keep.privateUv ||
+                    discard.privateUv->generation != keep.privateUv->generation))
+                    rt.privateUvs().retire(*discard.privateUv, fence);
+            };
+            for (S32 f = 0; f < numFaces; ++f)
+            {
+                auto& draft = drafts[f];
+                draft.face = entry.faces[f];
+                if (needMesh && entry.candidates[f].slice.handle)
+                {
+                    const auto& pending = entry.candidates[f];
+                    draft.face.meshHandle = pending.slice.handle;
+                    draft.face.meshKey = pending.key;
+                    draft.face.meshSchema = pending.slice.schema;
+                    draft.face.slice = pending.slice;
+                }
+                if (!stageFaceLookAndPendingBinding(rt, entry, f, drawable->getFace(f),
+                                                   regionSlot, bumpLightRay, draft))
+                {
+                    for (S32 j = 0; j <= f; ++j)
+                    {
+                        const auto& discard = drafts[j].face;
+                        const auto& keep = entry.faces[j];
+                        releaseUv(discard, keep);
+                        if (discard.lookSlot && discard.lookSlot != keep.lookSlot)
+                            rt.looks().release(discard.lookSlot, fence);
+                    }
+                    complete = false;
+                    break;
+                }
+            }
+            if (complete)
+            {
+                for (S32 f = 0; f < numFaces; ++f)
+                {
+                    auto& current = entry.faces[f];
+                    auto& next = drafts[f].face;
+                    if (current.lookSlot && rt.looks().update(current.lookSlot, drafts[f].row))
+                        next.pendingBinding.lookRevision = ++next.lookRevision;
+                    releaseUv(current, next);
+                    if (current.meshHandle && current.meshHandle != next.meshHandle)
+                        rt.store().remove(current.meshHandle, fence);
+                    current = next;
+                }
+                entry.exclusivelySkinned = std::all_of(entry.faces.begin(), entry.faces.end(),
+                    [](const FaceEntry& face) { return face.meshSchema.weighted; });
+                if (entry.cachedActor) mDirtyActors.insert(entry.cachedActor);
+                entry.candidates.clear(); // reference ownership transferred to faces
+                entry.stagedComplete = true;
+                entry.dirtyBits = kDirtyNone;
+                return VolumeProcessOutcome::StagedForCommit;
+            }
         }
 
         entry.stagedComplete = false;
         entry.lastFailedDisplay = curDisplay;
         if (anyPermanentRejection)
         {
+            releaseCandidates(rt, entry);
             teardownVolumeBindingsAndEnsureFallback(entry, drawable);
             entry.permanentGeometryFallback = true;
             entry.dirtyBits = kDirtyNone;
@@ -1966,14 +2027,27 @@ class SceneManager final
                     if (LLFace* facep = drawable->getFace(f))
                     {
                         facep->setMeshBinding(entry.faces[f].pendingBinding);
-                    }
-                    if (LLDrawInfo* di = drawable->getFace(f) ? drawable->getFace(f)->mDrawInfo : nullptr)
-                    {
-                        di->mMeshBinding = entry.faces[f].pendingBinding;
+                        for (auto* di = facep->mDrawInfo; di; di = di->mNextFacePass)
+                        {
+                            // A legacy batch can cover several faces. Only
+                            // refresh draws created with a single mesh slice.
+                            if (di->mMeshBinding.valid)
+                            {
+                                di->mMeshBinding = entry.faces[f].pendingBinding;
+                                if (di->mStochasticSeed)
+                                    di->mStochasticRank = di->mMeshBinding.stochasticRank;
+                                if (!di->mVertexBuffer)
+                                {
+                                    di->mOffset = di->mStart = 0;
+                                    di->mCount = di->mMeshBinding.slice.indices;
+                                    di->mEnd = static_cast<U16>(std::min<U32>(di->mMeshBinding.slice.vertices - 1, 65534u));
+                                }
+                            }
+                        }
                     }
                 }
                 setEntryReadyState(entry, true);
-                entry.lastFailedDisplay = 0;
+                entry.lastFailedDisplay.reset();
             }
             else
             {
@@ -2005,49 +2079,66 @@ class SceneManager final
             const bool wasReady = (prevIt != mActorReady.end() && prevIt->second);
 
             auto volSetIt = mActorVolumes.find(actor);
-            if (!actor || actor->isDead() || volSetIt == mActorVolumes.end() || volSetIt->second.empty())
+            if (!actor || volSetIt == mActorVolumes.end() || volSetIt->second.empty() || actor->isDead())
             {
                 if (wasReady && mReadyActorCount > 0) --mReadyActorCount;
                 mActorReady.erase(actor);
-                if (!actor || actor->isDead()) ++mCounters.pose.missingActor;
+                if (!actor || volSetIt != mActorVolumes.end()) ++mCounters.pose.missingActor;
                 continue;
             }
 
             bool ok = true;
+            std::unordered_set<const LLMeshSkinInfo*> verified;
             for (LLVOVolume* vobj : volSetIt->second)
             {
-                // Culled-at-distance (isNoLOD), dead, invisible, or unrigged attachments emit zero
-                // rigged draws and must not drop the wearer's active rigged body/clothes off MeshStore!
+                // Every drawable part of a wearer participates, including rigid
+                // shoes and accessories. Only skinned parts require a palette.
                 if (!vobj || vobj->isDead() || !vobj->mDrawable.notNull() || !eligibleVolume(vobj) || vobj->isNoLOD())
                 {
                     continue;
                 }
                 LLDrawable* drw = vobj->mDrawable.get();
                 const S32 nf = drw->getNumFaces();
-                bool hasRiggedFace = false;
+                bool hasGeometry = false;
                 for (S32 f = 0; f < nf; ++f)
                 {
                     const LLFace* facep = drw->getFace(f);
-                    if (!facep || !faceIsRiggedNow(vobj, facep) || facep->getIndicesCount() == 0) continue;
-                    hasRiggedFace = true;
+                    if (!facep || facep->getIndicesCount() == 0) continue;
+                    hasGeometry = true;
+                    if (!facep->isState(LLFace::RIGGED)) continue;
                     const LLMeshSkinInfo* skin = facep->mSkinInfo.get();
-                    if (!skin)
+                    if (!skin || facep->mAvatar != actor)
                     {
                         ++mCounters.pose.missingSkin;
                         ok = false;
                         break;
                     }
+                    if (!verified.insert(skin).second) continue;
                     const std::size_t joints = skin->mJointNames.size();
-                    if (joints == 0 || joints > LL_MAX_JOINTS_PER_MESH_OBJECT)
+                    if (joints == 0 || joints > LL_MAX_JOINTS_PER_MESH_OBJECT ||
+                        skin->mInvBindMatrix.size() < joints || skin->mJointNums.size() < joints)
                     {
                         ++mCounters.pose.emptyJoints;
+                        ok = false;
+                        break;
+                    }
+                    // This is also the palette used by the draw. Resolve
+                    // deferred joint numbers once, while a mirror is still
+                    // available, and refuse non-finite transforms as a unit.
+                    const auto& pose = facep->mAvatar->updateSkinInfoMatrixPalette(skin);
+                    if (!skin->mJointNumsInitialized || pose.mFrame != gFrameCount ||
+                        pose.mGLMp.size() != joints * 12 ||
+                        !std::all_of(pose.mGLMp.begin(), pose.mGLMp.end(),
+                                     [](float x) { return std::isfinite(x); }))
+                    {
+                        ++mCounters.pose.nonfiniteTransform;
                         ok = false;
                         break;
                     }
                     ++mCounters.pose.verifiedVisits;
                 }
                 if (!ok) break;
-                if (!hasRiggedFace) continue;
+                if (!hasGeometry) continue;
 
                 auto vit = mVolumes.find(vobj);
                 if (vit == mVolumes.end() || !vit->second.ready)
@@ -2094,6 +2185,7 @@ public:
         mActorReady.clear();
         mHasBumpLightRay = false;
         mInOuterDisplayPrepared = false;
+        mBudget = {};
         mProcessingPlacement = false;
         mReadyVolumeCount = 0;
         mReadyStaticVolumeCount = 0;
@@ -2228,7 +2320,14 @@ public:
             for (LLVOVolume* v : prevDeferred)
             {
                 auto it = mVolumes.find(v);
-                if (it != mVolumes.end() && it->second.lastFailedDisplay != curDisplay)
+                if (it == mVolumes.end()) continue;
+                if (it->second.lastFailedDisplay == curDisplay)
+                {
+                    // A group can prepare before this display's outer sync.
+                    // Preserve its retry even if no new invalidation occurs.
+                    mDeferredNextDisplay.push_back(v);
+                }
+                else
                 {
                     enqueueDirty(it->second, it->second.dirtyBits ? it->second.dirtyBits : kDirtyAll);
                 }
@@ -2256,11 +2355,11 @@ public:
             }
         }
 
-        // Active non-actor bridges (moving unrigged objects): enqueue kDirtyPlacement only (S6 fast-path skips unchanged,
-        // and rigged avatar attachments skip per-frame PlacementRecord updates since HAS_SKIN skins in agent space!).
+        // A rigid attachment follows its parent through the placement row.
+        // Only a fully skinned part can get all motion from the palette.
         for (auto& kv : mVolumes)
         {
-            if (kv.second.cachedActor != nullptr && kv.second.placementSlot) continue;
+            if (kv.second.cachedActor && kv.second.exclusivelySkinned && kv.second.placementSlot) continue;
             LLVOVolume* v = kv.second.volume;
             if (v && !v->isDead() && v->mDrawable.notNull() && v->mDrawable->isActive())
             {
@@ -2274,7 +2373,7 @@ public:
             queue.swap(mDirtyQueue);
             std::vector<LLVOVolume*> staged;
             staged.reserve(queue.size());
-            std::size_t discretionaryUploads = kDiscretionarySliceUploadBudget;
+            mBudget.begin(curDisplay);
 
             for (LLVOVolume* vobj : queue)
             {
@@ -2287,7 +2386,7 @@ public:
                     mDeferredNextDisplay.push_back(vobj);
                     continue;
                 }
-                const auto outcome = stageOneVolume(*rt, vobj, mLastBumpLightRay, curDisplay, discretionaryUploads);
+                const auto outcome = stageOneVolume(*rt, vobj, mLastBumpLightRay, curDisplay);
                 if (outcome == VolumeProcessOutcome::StagedForCommit)
                 {
                     staged.push_back(vobj);
@@ -2335,7 +2434,8 @@ public:
 
         const std::uint32_t curDisplay = rt->displaySerial();
         std::vector<LLVOVolume*> staged;
-        std::size_t discretionaryUploads = kDiscretionarySliceUploadBudget;
+        mBudget.begin(curDisplay);
+        bool attempted = false;
 
         for (auto it = group->getDataBegin(); it != group->getDataEnd(); ++it)
         {
@@ -2376,7 +2476,8 @@ public:
                 continue;
             }
 
-            const auto outcome = stageOneVolume(*rt, vobj, mLastBumpLightRay, curDisplay, discretionaryUploads);
+            attempted = true;
+            const auto outcome = stageOneVolume(*rt, vobj, mLastBumpLightRay, curDisplay);
             if (outcome == VolumeProcessOutcome::StagedForCommit)
             {
                 staged.push_back(vobj);
@@ -2387,10 +2488,8 @@ public:
             }
         }
 
-        if (!staged.empty())
-        {
-            flushAndCommitStagedVolumes(*rt, staged, curDisplay);
-        }
+        // A rejected edit may still have moved its last complete shape.
+        if (attempted) flushAndCommitStagedVolumes(*rt, staged, curDisplay);
         evaluateDirtyActors();
     }
 
@@ -2406,7 +2505,7 @@ public:
         arrivals.swap(mNewArrivals);
         std::vector<LLVOVolume*> staged;
         staged.reserve(arrivals.size());
-        std::size_t discretionaryUploads = kDiscretionarySliceUploadBudget;
+        mBudget.begin(curDisplay);
 
         for (LLVOVolume* vobj : arrivals)
         {
@@ -2417,7 +2516,7 @@ public:
             {
                 continue;
             }
-            const auto outcome = stageOneVolume(*rt, vobj, mLastBumpLightRay, curDisplay, discretionaryUploads);
+            const auto outcome = stageOneVolume(*rt, vobj, mLastBumpLightRay, curDisplay);
             if (outcome == VolumeProcessOutcome::StagedForCommit)
             {
                 staged.push_back(vobj);
@@ -2428,11 +2527,8 @@ public:
             }
         }
 
-        if (!staged.empty())
-        {
-            flushAndCommitStagedVolumes(*rt, staged, curDisplay);
-            evaluateDirtyActors();
-        }
+        flushAndCommitStagedVolumes(*rt, staged, curDisplay);
+        evaluateDirtyActors();
     }
 
     bool resortAlphaGroupInPlace(LLSpatialGroup* group) const noexcept
@@ -2445,53 +2541,20 @@ public:
 
         for (const auto& di : vec)
         {
-            if (di.isNull() || !di->mMeshBinding.valid || di->mAvatar.notNull())
+            if (di.isNull() || !di->mMeshBinding.valid || di->mAvatar.notNull() ||
+                !di->mSourceFace || !di->mSourceFace->getDrawable() ||
+                di->mSourceFace->getDrawable()->getSpatialGroup() != group)
             {
                 return false;
             }
         }
 
-        std::unordered_map<const LLDrawInfo*, LLFace*> drawToFace;
-        drawToFace.reserve(vec.size() * 2u);
-        for (auto it = group->getDataBegin(); it != group->getDataEnd(); ++it)
-        {
-            LLDrawable* drw = (LLDrawable*)((*it)->getDrawable());
-            if (!drw || drw->isDead()) continue;
-            const S32 nf = drw->getNumFaces();
-            for (S32 f = 0; f < nf; ++f)
-            {
-                LLFace* facep = drw->getFace(f);
-                if (facep && facep->mDrawInfo)
-                {
-                    drawToFace[facep->mDrawInfo] = facep;
-                }
-            }
-        }
-
-        struct RankedDraw
-        {
-            LLFace* face{};
-            LLPointer<LLDrawInfo> draw;
-        };
-        std::vector<RankedDraw> items;
-        items.reserve(vec.size());
-        for (const auto& di : vec)
-        {
-            auto fit = drawToFace.find(di.get());
-            if (fit == drawToFace.end() || !fit->second)
-            {
-                return false;
-            }
-            items.push_back(RankedDraw{fit->second, di});
-        }
-
+        // The lifetime link gives us the owner without scanning every object
+        // or building a second per-group map for each camera turn.
         LLFace::CompareDistanceGreater cmp;
-        std::stable_sort(items.begin(), items.end(),
-                         [&](const RankedDraw& a, const RankedDraw& b) { return cmp(a.face, b.face); });
-        for (std::size_t idx = 0; idx < items.size(); ++idx)
-        {
-            vec[idx] = std::move(items[idx].draw);
-        }
+        std::stable_sort(vec.begin(), vec.end(),
+                         [&](const auto& a, const auto& b)
+                         { return cmp(a->mSourceFace, b->mSourceFace); });
         group->mLastUpdateViewAngle = group->mViewAngle;
         return true;
     }

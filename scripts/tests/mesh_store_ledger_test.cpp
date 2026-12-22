@@ -669,6 +669,93 @@ void testNoThrowValidationAndChunked15kArrivalBurst()
     std::printf("PASS S2 no-throw validation & S3 15,000-row (%zu B) chunked slab flush + direct spill\n",
                 burstMetrics.copiedBytes);
 }
+void testAdmissionRetryAndPacking()
+{
+    // Skin-local high ordinals follow scrubSkinWeights, preserving fractional
+    // weights. A genuine 139-joint skin must take fallback as one unit.
+    float mapped{};
+    for (unsigned n = 110; n <= 138; ++n)
+    {
+        for (float weight : {0.f, .25f, .5f, .875f})
+        {
+            assert(remapWeight(n + weight, 110, 110, mapped) && mapped == 109.f + weight);
+            assert(remapWeight(n + weight, 38, 110, mapped) && mapped == 37.f + weight);
+            assert(!remapWeight(n + weight, 139, 110, mapped));
+        }
+    }
+    assert(remapWeight(6.75f, 7, 110, mapped) && mapped == 6.75f);
+    assert(!remapWeight(2.5f, 0, 110, mapped));
+    assert(!remapWeight(std::numeric_limits<float>::quiet_NaN(), 10, 110, mapped));
+    DisplaySliceBudget budget;
+    for (std::size_t group = 0; group < DisplaySliceBudget::maxSlices; ++group)
+    {
+        budget.begin(80);
+        assert(budget.admits(256));
+        budget.charge(256);
+    }
+    budget.begin(80);
+    assert(!budget.admits(4));
+    budget.begin(81);
+    budget.charge(DisplaySliceBudget::maxBytes - 16);
+    budget.begin(81);
+    assert(budget.admits(16) && !budget.admits(17));
+    budget.begin(82);
+    assert(budget.admits(DisplaySliceBudget::maxBytes + 1));
+    budget.charge(DisplaySliceBudget::maxBytes + 1);
+    assert(!budget.admits(1));
+
+    MemoryLedger ledger;
+    Store<> store(ledger, 1, 2, true, 120 * 48);
+    std::vector<float> pos, shade, weights, orig;
+    std::vector<std::uint16_t> idx;
+    makeMeshData(120, 180, false, false, pos, shade, weights, orig, idx);
+    Key key{};
+    int uploads = 0;
+    auto publish = [&] {
+        return store.put(key, 1, Source{pos, shade, {}, idx, {}, {}},
+                         [&](const Slice&, const PageBuffers&) { ++uploads; });
+    };
+    auto old = publish();
+    assert(old);
+    auto shared = store.acquireResident(key, old->schema, 1, old->vertices, old->indices);
+    assert(shared && shared->handle == old->handle && store.refCount(old->handle) == 2);
+    assert(!store.acquireResident(key, old->schema, 2, old->vertices, old->indices));
+    assert(!store.acquireResident(key, old->schema, 1, old->vertices - 1, old->indices));
+    key.asset[0] = 1;
+    auto transient = publish();
+    assert(transient && store.remove(transient->handle, 3));
+    key.asset[0] = 2;
+    pos[0] += 0.125f;
+    // Both pages are occupied until fence 3. No new edit between retries.
+    for (Serial done : {1u, 2u})
+    {
+        store.collect(done);
+        assert(!publish());
+        assert(store.refCount(old->handle) == 2 && uploads == 2);
+    }
+    store.collect(3);
+    auto edited = publish();
+    assert(edited && edited->handle != old->handle && uploads == 3);
+    assert(store.remove(old->handle, 4) && store.refCount(shared->handle) == 1);
+    assert(store.remove(shared->handle, 5) && store.remove(edited->handle, 5));
+    store.collect(5);
+    assert(ledger.snapshot().committedBytes() == 0);
+
+    // Two separated runs of the same mesh may not cross an intervening
+    // transparent draw. Direct and MDI both use these base instances.
+    auto a = old->makeCommand(0);
+    auto b = a;
+    ++b.baseVertex;
+    auto c = a;
+    c.firstIndex += 3;
+    std::array commands{a, a, b, a, c, c};
+    assert(packInstances(commands, 71) == 4);
+    assert(commands[0].baseInstance == 71 && commands[0].instances == 2);
+    assert(commands[1].baseInstance == 73 && commands[1].baseVertex == b.baseVertex);
+    assert(commands[2].baseInstance == 74 && commands[2].instances == 1);
+    assert(commands[3].baseInstance == 75 && commands[3].instances == 2);
+    std::puts("PASS display-wide admission, delayed replacement, shared references and ordered packing");
+}
 } // namespace
 
 int main()
@@ -676,5 +763,6 @@ int main()
     testMeshStore32kOperations();
     test500ChairsSlabsReserveAndRanks();
     testNoThrowValidationAndChunked15kArrivalBurst();
+    testAdmissionRetryAndPacking();
     return 0;
 }

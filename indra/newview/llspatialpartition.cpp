@@ -4114,8 +4114,19 @@ LLDrawInfo::LLDrawInfo(U16 start, U16 end, U32 count, U32 offset,
     }
 }
 
+void LLDrawInfo::unlinkFace() noexcept
+{
+    if (!mSourceFace) return;
+    auto** link = &mSourceFace->mDrawInfo;
+    while (*link && *link != this) link = &(*link)->mNextFacePass;
+    if (*link == this) *link = mNextFacePass;
+    mSourceFace = nullptr;
+    mNextFacePass = nullptr;
+}
+
 LLDrawInfo::~LLDrawInfo()
 {
+    unlinkFace();
     if (gDebugGL)
     {
         gPipeline.checkReferences(this);
