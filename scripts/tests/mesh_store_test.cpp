@@ -1429,6 +1429,22 @@ void testFullStoreParks()
     CHECK(j.parkedCount() == 0);
 }
 
+// A matrix with a NaN is never equal to itself under float ==; it must still settle after one write.
+void testNanPlacementSettles()
+{
+    PlacementTracker tracker;
+    PlacementInput in{};
+    for (int c = 0; c < 4; ++c)
+    {
+        in.model[5 * c] = 1.f;
+    }
+    in.model[3] = NAN;
+    in.flags = kPlacementValid;
+    CHECK(tracker.update(in, 1, 1));
+    CHECK(!tracker.update(in, 2, 1)); // the same NaN row is not written again
+    CHECK(!tracker.update(in, 3, 1));
+}
+
 void testSceneLogic()
 {
     constexpr Index kPageBytes = 64 * 1024;
@@ -1494,7 +1510,8 @@ void testSceneLogic()
     nan.pos[2] = NAN;
     const Source nanSrc = nan.source();
     scene::FaceSlot fresh;
-    CHECK(scene::acquireFace(store, fresh, scene::contentKey(contentOf(nan, 7), 0), schema, 10, 15, 7, [&] { return nanSrc; }, upload).result == scene::Bind::Invalid);
+    const auto nanResult = scene::acquireFace(store, fresh, scene::contentKey(contentOf(nan, 7), 0), schema, 10, 15, 7, [&] { return nanSrc; }, upload);
+    CHECK(nanResult.result == scene::Bind::Invalid && nanResult.reason == InvalidReason::Position);
     CHECK(!fresh.slice);
 
     // F4: canFit answers without building anything, and the free generation moves when ranges come back.
@@ -1558,6 +1575,7 @@ int main()
     testBoundedWaitAndCarryOver();
     testReserveRules();
     testJournalSubscribersBounds();
+    testNanPlacementSettles();
     testSceneLogic();
     testFullStoreParks();
     testCarriedRowsStayOrdered();

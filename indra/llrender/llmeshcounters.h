@@ -13,6 +13,13 @@ namespace render::mesh
 #define RENDER_MESH_COUNTERS(X)                                                                     \
     X(storeRefusedInvalid)      /* non-finite data, bad index, bad weights, shape out of limits */ \
     X(storeRefusedFull)         /* page count, ledger budget or the backend refused a page */       \
+    X(invalidPosition)          /* ...of which: a NaN or infinite position */                      \
+    X(invalidNormal)            /* ...of which: a NaN or infinite normal */                        \
+    X(invalidTangent)           /* ...of which: a NaN or infinite tangent */                       \
+    X(invalidUv)                /* ...of which: a NaN or infinite texture coordinate */            \
+    X(invalidWeights)           /* ...of which: bad skin data */                                    \
+    X(invalidIndex)             /* ...of which: an index beyond the vertex count */                \
+    X(invalidShape)             /* ...of which: wrong sizes, empty, over capacity, partial triangles */ \
     X(storeUploadFailed)        /* the upload callback reported failure */                          \
     X(storeWrongThread)         /* store used off the owner thread */                               \
     X(storeStaleRelease)        /* release of a handle that is not resident */                      \

@@ -53,6 +53,7 @@ Stats stats() noexcept { return {}; }
 #include "llvovolume.h"
 
 #include <algorithm>
+#include <unordered_set>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -352,12 +353,17 @@ LookRecord computeLook(const LLVOVolume* vobj, std::uint32_t serial, S32 faceIdx
 bool buildSource(const LLVolumeFace& vf, std::vector<float>& positions, std::vector<float>& shading)
 {
     const LLVector4a* tangents = vf.mTangents;
+    const LLVector4a* normals = vf.mNormals;
     LLVolumeFace generated;
     if (!tangents)
     {
+        // createTangents also normalizes the normals of the face it runs on. The legacy path runs it on the shared
+        // face later, so the private copy's normals are what the shared face will hold: reading the copy keeps the
+        // store equal to the volume before and after that happens.
         generated = vf;
         generated.createTangents();
         tangents = generated.mTangents;
+        normals = generated.mNormals;
         if (!tangents)
         {
             return false;
@@ -369,7 +375,7 @@ bool buildSource(const LLVolumeFace& vf, std::vector<float>& positions, std::vec
     for (std::size_t i = 0; i < n; ++i)
     {
         const float* pp = vf.mPositions[i].getF32ptr();
-        const float* nn = vf.mNormals[i].getF32ptr();
+        const float* nn = normals[i].getF32ptr();
         const float* tt = tangents[i].getF32ptr();
         float* p = &positions[4 * i];
         float* s = &shading[12 * i];
@@ -409,6 +415,7 @@ struct FaceState
     Key key{};                 // the content key last computed, bound or not
     Fingerprint print{};
     bool keyValid{};
+    bool invalid{};                    // the store refused this content: not tried again until it changes
     RowRef look{};
     LookRecord lookRec{};
     BindingTable::Id binding{};
@@ -429,6 +436,12 @@ struct VolumeEntry
     std::vector<std::uint32_t> faceDirty; // faces whose animation matrix moved
     std::vector<FaceState> faces;
 };
+
+// Which hook marked a volume: the five-second line shows the totals so a store that never settles can be attributed.
+enum class Hook : std::uint8_t { Rebuild, Moved, Linkset, Textured, FaceDirty, FaceAnimated, Gltf, GeometryBuilt, Shift, Scan, Count };
+constexpr const char* kHookNames[] = {"rebuild", "moved", "linkset", "textured", "faceDirty", "faceAnimated", "gltf",
+                                      "geometryBuilt", "shift", "scan"};
+static_assert(sizeof(kHookNames) / sizeof(kHookNames[0]) == std::size_t(Hook::Count));
 
 struct LookOwner
 {
@@ -458,6 +471,11 @@ class Scene final
     std::uint32_t mNextSerial{1};
     std::uint32_t mDisplay{0};
     std::uint64_t mRowsPublished{};
+    std::array<std::uint64_t, std::size_t(Hook::Count)> mMarks{};
+    std::uint64_t mPlacementsDirtied{}, mLooksDirtied{};
+    std::uint64_t mIneligibleVolumes{};               // distinct volumes the store does not take
+    std::unordered_set<Volume> mIneligible;            // counted once, forgotten when the volume dies
+    std::unordered_map<Volume, std::uint32_t> mHot;    // rows dirtied per volume in the current report window
     std::uint64_t mRowsCarried{};
     std::vector<float> mPositions, mShading;
     std::vector<Volume> mDoomed;
@@ -485,6 +503,23 @@ class Scene final
     {
         return v && !v->isDead() && v->mDrawable.notNull() && !v->mDrawable->isDead() && v->getVolume() &&
                !v->isRiggedMesh() && !v->isFlexible();
+    }
+
+    // A volume the store does not take is counted once, when it first shows up, never again for every touch.
+    void noteIneligible(Volume v, const char* why)
+    {
+        if (mIneligible.insert(v).second)
+        {
+            mCounters.bump(Counter::volumeIneligible);
+            ++mIneligibleVolumes;
+            blame(v, why);
+        }
+    }
+
+    void noteDirtied(Volume v, bool placement)
+    {
+        ++(placement ? mPlacementsDirtied : mLooksDirtied);
+        ++mHot[v];
     }
 
     // ---- the CPU copies of the rows are charged to the ledger ----
@@ -608,6 +643,7 @@ class Scene final
 
     void drop(Runtime* rt, Volume v, bool pushBounds)
     {
+        mHot.erase(v); // the report dereferences these
         auto it = mVolumes.find(v);
         if (it == mVolumes.end())
         {
@@ -651,6 +687,7 @@ class Scene final
         else if (changed)
         {
             rt.placements().markDirty(e.placement);
+            noteDirtied(e.volume, true);
         }
         if (first || changed)
         {
@@ -722,6 +759,7 @@ class Scene final
         {
             fs.lookRec = rec;
             rt.looks().markDirty(fs.look);
+            noteDirtied(e.volume, false);
         }
     }
 
@@ -755,8 +793,7 @@ class Scene final
         VolumeEntry& e = it->second;
         if (!eligible(v))
         {
-            mCounters.bump(Counter::volumeIneligible);
-            blame(v, "ineligible");
+            noteIneligible(v, "ineligible");
             mDoomed.push_back(v); // dropped after the drain: the journal still holds this entry
             return;
         }
@@ -797,8 +834,7 @@ class Scene final
         VolumeEntry& e = it->second;
         if (!eligible(v))
         {
-            mCounters.bump(Counter::volumeIneligible);
-            blame(v, "ineligible");
+            noteIneligible(v, "ineligible");
             mDoomed.push_back(v);
             return work;
         }
@@ -830,12 +866,20 @@ class Scene final
             }
             if (vf.mNumVertices > 65535)
             {
-                mCounters.bump(Counter::volumeIneligible); // 5A lifts no vertex limit
-                blame(v, "over 65535 vertices");
+                if (!fs.invalid)
+                {
+                    fs.invalid = true; // counted once per face; 5A lifts no vertex limit
+                    mCounters.bump(Counter::volumeIneligible);
+                    blame(v, "over 65535 vertices");
+                }
                 continue;
             }
             const Fingerprint print{vol, vf.mPositions, vf.mIndices, vf.mNumVertices, vf.mNumIndices, detailBits};
             const bool sameContent = fs.keyValid && !stale && print == fs.print;
+            if (sameContent && fs.invalid)
+            {
+                continue; // refused before and unchanged: counted then, not tried again
+            }
             if (sameContent && fs.slot.slice && rt.store().find(fs.slot.slice))
             {
                 continue;
@@ -850,6 +894,7 @@ class Scene final
                     continue;
                 }
                 built = true;
+                fs.invalid = false; // new content gets its own verdict
                 fs.key = render::scene::contentKey({mPositions, mShading, indices, detailBits}, static_cast<Index>(f));
                 fs.print = print;
                 fs.keyValid = true;
@@ -884,7 +929,8 @@ class Scene final
                 blame(v, "store refused");
                 break;
             case render::scene::Bind::Invalid:
-                blame(v, "content refused");
+                fs.invalid = true;
+                blame(v, render::mesh::invalidReasonName(r.reason));
                 break;
             case render::scene::Bind::Unchanged:
                 break;
@@ -910,13 +956,14 @@ class Scene final
             }
             e.faceDirty.push_back(f);
         }
+        ++mMarks[std::size_t(Hook::FaceAnimated)];
         mJournal.mark(e.volume, kDirtyFace);
     }
 
 public:
     Scene() { mCounters.setSink(&announceCounter, nullptr); }
 
-    void touch(Volume v, std::uint32_t bits)
+    void touch(Volume v, std::uint32_t bits, Hook hook)
     {
         if (!v)
         {
@@ -927,10 +974,10 @@ public:
         {
             if (!eligible(v))
             {
-                mCounters.bump(Counter::volumeIneligible);
-                blame(v, "ineligible");
+                noteIneligible(v, "ineligible"); // counted once; a rigged attachment is touched every frame
                 return;
             }
+            mIneligible.erase(v);
             VolumeEntry e;
             e.volume = v;
             e.serial = mNextSerial++;
@@ -941,16 +988,17 @@ public:
         {
             it->second.meshStale = true;
         }
+        ++mMarks[std::size_t(hook)];
         mJournal.mark(v, bits);
     }
 
-    void touchDrawable(LLDrawable* d, std::uint32_t bits)
+    void touchDrawable(LLDrawable* d, std::uint32_t bits, Hook hook)
     {
         if (d && !d->isDead())
         {
             if (LLVOVolume* v = d->getVOVolume())
             {
-                touch(v, bits);
+                touch(v, bits, hook);
             }
         }
     }
@@ -966,7 +1014,7 @@ public:
         {
             if (child && child->mDrawable.notNull())
             {
-                touchDrawable(child->mDrawable.get(), kDirtyPlacement);
+                touchDrawable(child->mDrawable.get(), kDirtyPlacement, Hook::Linkset);
             }
             touchLinkset(child.get(), depth + 1);
         }
@@ -978,7 +1026,7 @@ public:
         {
             return;
         }
-        touchDrawable(d, kDirtyPlacement);
+        touchDrawable(d, kDirtyPlacement, Hook::Moved);
         touchLinkset(d->getVObj(), 0);
     }
 
@@ -990,11 +1038,11 @@ public:
         {
             const std::uint32_t bits = it->second.settleBits;
             it->second.settleBits = 0;
-            touch(v, bits);
+            touch(v, bits, Hook::GeometryBuilt);
         }
         else if (v && it == mVolumes.end())
         {
-            touch(v, kAllBits);
+            touch(v, kAllBits, Hook::GeometryBuilt);
         }
     }
 
@@ -1013,13 +1061,14 @@ public:
         }
         else
         {
-            touch(v, kDirtyLook);
+            touch(v, kDirtyLook, Hook::FaceDirty);
         }
     }
 
     void forget(Volume v)
     {
         Runtime* rt = llgeometry::meshRuntimeForBookkeeping();
+        mIneligible.erase(v);
         drop(rt && rt->opened() ? rt : nullptr, v, true);
     }
 
@@ -1037,6 +1086,7 @@ public:
             if (e.tracker.hasRow() && (e.tracker.row().meta.w & kPlacementAgentSpace))
             {
                 ++e.epoch;
+                ++mMarks[std::size_t(Hook::Shift)];
                 mJournal.mark(v, kDirtyPlacement);
             }
         }
@@ -1044,12 +1094,12 @@ public:
 
     void resolveGltf(const LLUUID& id)
     {
-        mGltfIds.forEach(id, [&](Volume v) { mJournal.mark(v, kDirtyLook); });
+        mGltfIds.forEach(id, [&](Volume v) { ++mMarks[std::size_t(Hook::Gltf)]; mJournal.mark(v, kDirtyLook); });
     }
 
     void resolveGltf(const LLGLTFMaterial* material)
     {
-        mGltfPtrs.forEach(material, [&](Volume v) { mJournal.mark(v, kDirtyLook); });
+        mGltfPtrs.forEach(material, [&](Volume v) { ++mMarks[std::size_t(Hook::Gltf)]; mJournal.mark(v, kDirtyLook); });
     }
 
     void clear()
@@ -1064,6 +1114,8 @@ public:
             retire(rt, e, false);
         }
         mVolumes.clear();
+        mIneligible.clear();
+        mHot.clear();
         mPlacementOwner.clear();
         mLookOwner.clear();
         mDoomed.clear();
@@ -1079,7 +1131,7 @@ public:
             LLViewerObject* obj = gObjectList.getObject(i);
             if (obj && obj->getPCode() == LL_PCODE_VOLUME && obj->mDrawable.notNull())
             {
-                touch(static_cast<LLVOVolume*>(obj), kAllBits);
+                touch(static_cast<LLVOVolume*>(obj), kAllBits, Hook::Scan);
             }
         }
     }
@@ -1097,6 +1149,7 @@ public:
         }
         for (const Volume v : dead)
         {
+            mIneligible.erase(v);
             drop(&rt, v, true);
         }
         mJournal.drain(
@@ -1138,7 +1191,7 @@ public:
             return;
         }
         mLastReport = now;
-        const std::uint64_t total = mCounters.total() + rt.counters().total();
+        const std::uint64_t total = mCounters.total() + rt.counters().total() + mPlacementsDirtied + mLooksDirtied;
         if (total == mReportedTotal)
         {
             return;
@@ -1158,7 +1211,37 @@ public:
         };
         add(mCounters);
         add(rt.counters());
+        std::string marks;
+        for (std::size_t i = 0; i < mMarks.size(); ++i)
+        {
+            if (mMarks[i])
+            {
+                marks += std::string(" ") + kHookNames[i] + "=" + std::to_string(mMarks[i]);
+            }
+        }
+        // The volumes that dirtied the most rows in this window: moving prims and texture animation are real, anything
+        // else standing still is a false positive to find.
+        std::string hot;
+        std::vector<std::pair<std::uint32_t, Volume>> top;
+        for (const auto& [v, n] : mHot)
+        {
+            top.emplace_back(n, v);
+        }
+        const std::size_t keep = std::min<std::size_t>(3, top.size());
+        std::partial_sort(top.begin(), top.begin() + keep, top.end(),
+                          [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (std::size_t i = 0; i < keep; ++i)
+        {
+            const Volume v = top[i].second;
+            const bool active = v->mDrawable.notNull() && v->mDrawable->isActive();
+            hot += " " + v->getID().asString() + " x" + std::to_string(top[i].first) + (active ? " active" : " static") +
+                   (v->isAttachment() ? " attached" : "");
+        }
+        mHot.clear();
         const Stats s = stats(&rt);
+        LL_INFOS("MeshStore") << "mesh store marks:" << marks << " | rows dirtied: placement " << mPlacementsDirtied << " look "
+                              << mLooksDirtied << " | ineligible volumes " << mIneligibleVolumes << " | hottest in window:" << hot
+                              << LL_ENDL;
         LL_INFOS("MeshStore") << "mesh store:" << line << " | volumes " << s.volumes << " faces " << s.faces << " ready "
                               << s.readyFaces << " slices " << s.slices << " refs " << s.references << " rows published "
                               << s.rowsPublished << " carried " << s.rowsCarried
@@ -1223,13 +1306,22 @@ public:
         std::uint64_t faces = 0, ready = 0, notReady = 0, pendingVolumes = 0;
         std::uint64_t badPlacement = 0, badLook = 0, badSlice = 0;
         std::string first;
-        const auto note = [&](const char* kind, Volume v, std::size_t f)
+        std::size_t logged = 0;
+        const auto note = [&](const char* kind, Volume v, std::size_t f, const std::string& detail)
         {
             if (first.empty())
             {
                 first = std::string(kind) + " volume " + v->getID().asString() + " face " + std::to_string(f);
             }
+            if (logged < 20) // every mismatch up to 20, with what differs
+            {
+                ++logged;
+                LL_INFOS("MeshStore") << "mesh store sweep mismatch: " << kind << " volume " << v->getID().asString() << " face " << f
+                                      << (v->mDrawable.notNull() && v->mDrawable->isActive() ? " active" : " static")
+                                      << (v->isAttachment() ? " attached" : "") << ": " << detail << LL_ENDL;
+            }
         };
+        std::uint64_t notReadyNoSlice = 0, notReadyInvalid = 0, notReadyRows = 0;
         std::vector<float> positions, shading, wantPositions, wantShading;
         std::vector<std::uint16_t> indices;
         for (auto& [v, e] : mVolumes)
@@ -1253,15 +1345,40 @@ public:
                     PlacementTracker expect;
                     expect.update(in, 0, e.epoch);
                     const PlacementRecord& want = expect.row();
-                    const bool same = rt.readPlacement(e.placement, got) &&
-                        std::memcmp(got.model, want.model, sizeof(want.model)) == 0 &&
-                        std::memcmp(got.direction, want.direction, sizeof(want.direction)) == 0 &&
-                        got.scale == want.scale && got.meta.z == want.meta.z &&
-                        (got.meta.w & ~std::uint32_t(kPlacementHasHistory)) == (want.meta.w & ~std::uint32_t(kPlacementHasHistory));
-                    if (!same)
+                    const bool read = rt.readPlacement(e.placement, got);
+                    std::string why;
+                    if (!read)
+                    {
+                        why = "read-back failed";
+                    }
+                    else
+                    {
+                        const auto cmp = [&](const char* name, const void* a, const void* b, std::size_t bytes)
+                        {
+                            if (why.empty() && std::memcmp(a, b, bytes) != 0)
+                            {
+                                const float* fa = static_cast<const float*>(a);
+                                const float* fb = static_cast<const float*>(b);
+                                std::size_t k = 0;
+                                while (k + 1 < bytes / 4 && std::memcmp(fa + k, fb + k, 4) == 0) ++k;
+                                why = std::string(name) + "[" + std::to_string(k) + "] device " + std::to_string(fa[k]) + " wanted " + std::to_string(fb[k]);
+                            }
+                        };
+                        cmp("model", got.model, want.model, sizeof(want.model));
+                        cmp("direction", got.direction, want.direction, sizeof(want.direction));
+                        cmp("scale", &got.scale, &want.scale, sizeof(want.scale));
+                        if (why.empty() && got.meta.z != want.meta.z) why = "serial";
+                        const std::uint32_t gf = got.meta.w & ~std::uint32_t(kPlacementHasHistory);
+                        const std::uint32_t wf = want.meta.w & ~std::uint32_t(kPlacementHasHistory);
+                        if (why.empty() && gf != wf)
+                        {
+                            why = "flags device " + std::to_string(gf) + " wanted " + std::to_string(wf);
+                        }
+                    }
+                    if (!why.empty())
                     {
                         ++badPlacement;
-                        note("placement", v, 0);
+                        note("placement", v, 0, why);
                     }
                 }
             }
@@ -1277,6 +1394,16 @@ public:
                 if (!mBindings.ready(fs.binding, rt.store(), rt.placements(), rt.looks()))
                 {
                     ++notReady;
+                    if (!fs.slot.slice)
+                    {
+                        ++(fs.invalid ? notReadyInvalid : notReadyNoSlice);
+                    }
+                    else
+                    {
+                        ++notReadyRows;
+                    }
+                    note("notReady", v, f, !fs.slot.slice ? (fs.invalid ? "no slice: content refused by the store" : "no slice: not uploaded yet or refused as full")
+                                                         : "slice present, a row or the slice is not copied yet");
                     continue;
                 }
                 ++ready;
@@ -1289,23 +1416,54 @@ public:
                         (!rt.readLook(fs.look, got) || !(got == computeLook(v, e.serial, static_cast<S32>(f), facep, tep, ranks[f]))))
                     {
                         ++badLook;
-                        note("look", v, f);
+                        note("look", v, f, "look row differs from a fresh one");
                     }
                 }
                 const auto slice = rt.store().find(fs.slot.slice);
                 if (slice && S32(f) < vol->getNumVolumeFaces())
                 {
                     const LLVolumeFace& vf = vol->getVolumeFace(static_cast<S32>(f));
-                    if (vf.mNumVertices == S32(slice->vertices) && buildSource(vf, wantPositions, wantShading) &&
-                        rt.readSlice(*slice, positions, shading, indices))
+                    if (vf.mNumVertices != S32(slice->vertices) || vf.mNumIndices != S32(slice->indices))
                     {
-                        const bool same = positions == wantPositions && shading == wantShading &&
-                                          indices.size() == std::size_t(vf.mNumIndices) &&
-                                          std::memcmp(indices.data(), vf.mIndices, indices.size() * 2) == 0;
-                        if (!same)
+                        ++badSlice;
+                        note("slice", v, f, "counts: slice " + std::to_string(slice->vertices) + "v/" + std::to_string(slice->indices) +
+                                                "i, volume " + std::to_string(vf.mNumVertices) + "v/" + std::to_string(vf.mNumIndices) + "i");
+                    }
+                    else if (buildSource(vf, wantPositions, wantShading) && rt.readSlice(*slice, positions, shading, indices))
+                    {
+                        std::string why;
+                        const auto firstDiff = [](const std::vector<float>& a, const std::vector<float>& b, std::size_t stride)
+                        {
+                            const std::size_t n = std::min(a.size(), b.size());
+                            for (std::size_t k = 0; k < n; ++k)
+                            {
+                                if (std::memcmp(&a[k], &b[k], 4) != 0)
+                                {
+                                    return "vertex " + std::to_string(k / stride) + " lane " + std::to_string(k % stride) + " device " +
+                                           std::to_string(a[k]) + " wanted " + std::to_string(b[k]);
+                                }
+                            }
+                            return std::string("size ") + std::to_string(a.size()) + " vs " + std::to_string(b.size());
+                        };
+                        if (positions.size() != wantPositions.size() || std::memcmp(positions.data(), wantPositions.data(), positions.size() * 4) != 0)
+                        {
+                            why = "positions " + firstDiff(positions, wantPositions, 4);
+                        }
+                        else if (shading.size() != wantShading.size() || std::memcmp(shading.data(), wantShading.data(), shading.size() * 4) != 0)
+                        {
+                            why = "shading (normal 0-3, tangent 4-7, uv 8-11) " + firstDiff(shading, wantShading, 12);
+                        }
+                        else if (indices.size() != std::size_t(vf.mNumIndices) ||
+                                 std::memcmp(indices.data(), vf.mIndices, indices.size() * 2) != 0)
+                        {
+                            std::size_t k = 0;
+                            while (k < indices.size() && k < std::size_t(vf.mNumIndices) && indices[k] == vf.mIndices[k]) ++k;
+                            why = "indices at " + std::to_string(k);
+                        }
+                        if (!why.empty())
                         {
                             ++badSlice;
-                            note("slice", v, f);
+                            note("slice", v, f, why);
                         }
                     }
                 }
@@ -1314,7 +1472,8 @@ public:
         LL_INFOS("MeshStore") << "mesh store sweep: volumes " << mVolumes.size() << " (still rebuilding " << pendingVolumes
                               << ") faces " << faces << " ready " << ready << " notReady " << notReady << " badPlacement "
                               << badPlacement << " badLook " << badLook << " badSlice " << badSlice
-                              << (first.empty() ? std::string() : " first: " + first) << LL_ENDL;
+                              << (first.empty() ? std::string() : " first: " + first) << " | notReady: no slice (refused) " << notReadyInvalid
+                              << ", no slice (other) " << notReadyNoSlice << ", rows pending " << notReadyRows << LL_ENDL;
     }
 #endif
 };
@@ -1347,11 +1506,11 @@ void noteRebuildActive(LLDrawable* drawable, std::uint32_t flags) noexcept
     }
     std::uint32_t bits = 0;
     if (flags & LLDrawable::REBUILD_VOLUME) bits |= kAllBits;
-    if (flags & LLDrawable::REBUILD_POSITION) bits |= kDirtyPlacement | kDirtyMesh;
+    if (flags & LLDrawable::REBUILD_POSITION) bits |= kDirtyPlacement; // the volume's faces do not change with a position
     if (flags & (LLDrawable::REBUILD_TCOORD | LLDrawable::REBUILD_COLOR)) bits |= kDirtyLook;
     if (bits)
     {
-        theScene().touchDrawable(drawable, bits);
+        theScene().touchDrawable(drawable, bits, Hook::Rebuild);
     }
 }
 
@@ -1367,7 +1526,7 @@ void noteTexturedActive(LLDrawable* drawable) noexcept
 {
     if (onMain())
     {
-        theScene().touchDrawable(drawable, kDirtyLook);
+        theScene().touchDrawable(drawable, kDirtyLook, Hook::Textured);
     }
 }
 

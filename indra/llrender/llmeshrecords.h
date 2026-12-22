@@ -228,7 +228,8 @@ public:
         }
 
         bool modelChanged = false;
-        for (int c = 0; c < 4; ++c) modelChanged |= !(next.model[c] == mRow.model[c]);
+        // Compared bit for bit: a matrix with a NaN is never equal to itself and would be rewritten every frame.
+        for (int c = 0; c < 4; ++c) modelChanged |= std::memcmp(&next.model[c], &mRow.model[c], sizeof(Vec4f)) != 0;
 
         if (modelChanged)
         {

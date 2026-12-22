@@ -121,6 +121,7 @@ struct BindResult
 {
     Bind result{Bind::Invalid};
     std::uint64_t bytes{}; // device bytes of a slice created by this call
+    mesh::InvalidReason reason{mesh::InvalidReason::Clean}; // set when the result is Invalid
 };
 
 // A2: acquire the new slice first, release the old one after. `makeSource()` builds the Source only when no
@@ -132,7 +133,7 @@ BindResult acquireFace(StoreT& store, FaceSlot& slot, const mesh::Key& key, cons
 {
     if (slot.slice && slot.key == key && slot.schema == schema && store.find(slot.slice))
     {
-        return {Bind::Unchanged, 0};
+        return {Bind::Unchanged, 0, mesh::InvalidReason::Clean};
     }
     mesh::Slice next{};
     std::uint64_t bytes = 0;
@@ -144,13 +145,13 @@ BindResult acquireFace(StoreT& store, FaceSlot& slot, const mesh::Key& key, cons
     {
         if (!store.canFit(schema, vertices, indices))
         {
-            return {Bind::Refused, 0}; // nothing was built, nothing was validated
+            return {Bind::Refused, 0, mesh::InvalidReason::Clean}; // nothing was built, nothing was validated
         }
         const mesh::Source src = makeSource();
         const mesh::Acquired a = store.acquire(key, src, upload);
         if (!a)
         {
-            return {a.outcome == mesh::Outcome::Invalid ? Bind::Invalid : Bind::Refused, 0};
+            return {a.outcome == mesh::Outcome::Invalid ? Bind::Invalid : Bind::Refused, 0, a.reason};
         }
         next = a.slice;
         bytes = next.bytes();
@@ -162,6 +163,6 @@ BindResult acquireFace(StoreT& store, FaceSlot& slot, const mesh::Key& key, cons
     slot.slice = next.handle;
     slot.key = key;
     slot.schema = schema;
-    return {Bind::Rebound, bytes};
+    return {Bind::Rebound, bytes, mesh::InvalidReason::Clean};
 }
 } // namespace render::scene

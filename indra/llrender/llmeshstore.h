@@ -130,9 +130,39 @@ enum class Outcome : std::uint8_t
     WrongThread
 };
 
+// Why a source was refused as invalid (the first thing wrong with it).
+enum class InvalidReason : std::uint8_t
+{
+    Clean,
+    Position,  // a NaN or infinite position
+    Normal,    // a NaN or infinite normal
+    Tangent,   // a NaN or infinite tangent
+    Uv,        // a NaN or infinite texture coordinate
+    Weights,   // non-finite or out-of-range skin data
+    Index,     // an index at or beyond the vertex count
+    Shape,     // wrong stream sizes, an empty or over-capacity shape, an index count that is not whole triangles
+};
+
+inline constexpr const char* invalidReasonName(InvalidReason r) noexcept
+{
+    switch (r)
+    {
+    case InvalidReason::Position: return "non-finite position";
+    case InvalidReason::Normal: return "non-finite normal";
+    case InvalidReason::Tangent: return "non-finite tangent";
+    case InvalidReason::Uv: return "non-finite uv";
+    case InvalidReason::Weights: return "bad weights";
+    case InvalidReason::Index: return "index out of range";
+    case InvalidReason::Shape: return "bad shape";
+    case InvalidReason::Clean: break;
+    }
+    return "none";
+}
+
 struct Acquired
 {
     Outcome outcome{Outcome::Invalid};
+    InvalidReason reason{InvalidReason::Clean}; // set when the outcome is Invalid
     Slice slice{};
     bool created{}; // a new slice was uploaded (false: an existing one gained a reference)
     explicit operator bool() const noexcept { return outcome == Outcome::Ok; }
@@ -285,21 +315,34 @@ class Store final
 
     bool onOwner() const noexcept { return std::this_thread::get_id() == mThread; }
 
-    static bool validate(const Source& src, Slice& s) noexcept
+    static InvalidReason validate(const Source& src, Slice& s) noexcept
     {
         const auto finite = [](float f) { return std::isfinite(f); };
-        for (auto stream : {src.positions, src.shading, src.weights, src.original})
+        if (!std::all_of(src.positions.begin(), src.positions.end(), finite))
+        {
+            return InvalidReason::Position;
+        }
+        // The shading stream is normal4, tangent4, uv4 per vertex.
+        for (std::size_t i = 0; i < src.shading.size(); ++i)
+        {
+            if (!finite(src.shading[i]))
+            {
+                const std::size_t lane = i % 12;
+                return lane < 4 ? InvalidReason::Normal : (lane < 8 ? InvalidReason::Tangent : InvalidReason::Uv);
+            }
+        }
+        for (auto stream : {src.weights, src.original})
         {
             if (!std::all_of(stream.begin(), stream.end(), finite))
             {
-                return false;
+                return InvalidReason::Weights;
             }
         }
         const auto outside = [&](Index i) { return i >= s.vertices; };
         if (std::any_of(src.narrow.begin(), src.narrow.end(), outside) ||
             std::any_of(src.wide.begin(), src.wide.end(), outside))
         {
-            return false;
+            return InvalidReason::Index;
         }
         for (Index i = 0; i < s.vertices; ++i)
         {
@@ -316,11 +359,27 @@ class Store final
             {
                 if (f < 0.f || f >= 256.f)
                 {
-                    return false;
+                    return InvalidReason::Weights;
                 }
             }
         }
-        return true;
+        return InvalidReason::Clean;
+    }
+
+    void countInvalid(InvalidReason reason) noexcept
+    {
+        mCounters.bump(Counter::storeRefusedInvalid);
+        switch (reason)
+        {
+        case InvalidReason::Position: mCounters.bump(Counter::invalidPosition); break;
+        case InvalidReason::Normal: mCounters.bump(Counter::invalidNormal); break;
+        case InvalidReason::Tangent: mCounters.bump(Counter::invalidTangent); break;
+        case InvalidReason::Uv: mCounters.bump(Counter::invalidUv); break;
+        case InvalidReason::Weights: mCounters.bump(Counter::invalidWeights); break;
+        case InvalidReason::Index: mCounters.bump(Counter::invalidIndex); break;
+        case InvalidReason::Shape: mCounters.bump(Counter::invalidShape); break;
+        case InvalidReason::Clean: break;
+        }
     }
 
     bool pageFits(const Page& p, const Slice& s) const noexcept
@@ -509,12 +568,12 @@ public:
         if (!onOwner())
         {
             mCounters.bump(Counter::storeWrongThread);
-            return {Outcome::WrongThread, {}, false};
+            return {Outcome::WrongThread, InvalidReason::Clean, {}, false};
         }
         const Schema schema{src.wide.empty() ? 2u : 4u, !src.weights.empty(), !src.original.empty()};
         if (auto hit = acquireExisting(key, schema))
         {
-            return {Outcome::Ok, *hit, false};
+            return {Outcome::Ok, InvalidReason::Clean, *hit, false};
         }
 
         const std::size_t n = src.positions.size() / 4;
@@ -527,15 +586,15 @@ public:
             k > schema.indexCapacity(mPageBytes) ||
             (schema.indexBytes == 2 && n > 65536))
         {
-            mCounters.bump(Counter::storeRefusedInvalid);
-            return {Outcome::Invalid, {}, false};
+            countInvalid(InvalidReason::Shape);
+            return {Outcome::Invalid, InvalidReason::Shape, {}, false};
         }
 
         Slice slice{Handle{mEpoch, mIssued + 1}, schema, 0, 0, 0, Index(n), Index(k), {}, {}};
-        if (!validate(src, slice))
+        if (const InvalidReason why = validate(src, slice); why != InvalidReason::Clean)
         {
-            mCounters.bump(Counter::storeRefusedInvalid);
-            return {Outcome::Invalid, {}, false};
+            countInvalid(why);
+            return {Outcome::Invalid, why, {}, false};
         }
 
         try
@@ -550,13 +609,13 @@ public:
             if (allocate(slice) != Outcome::Ok)
             {
                 mCounters.bump(Counter::storeRefusedFull);
-                return {Outcome::Full, {}, false};
+                return {Outcome::Full, InvalidReason::Clean, {}, false};
             }
         }
         catch (const std::bad_alloc&)
         {
             mCounters.bump(Counter::storeRefusedFull);
-            return {Outcome::Full, {}, false};
+            return {Outcome::Full, InvalidReason::Clean, {}, false};
         }
 
         if (!upload(std::as_const(slice), mPages[slice.page]->gpu))
@@ -566,7 +625,7 @@ public:
             page.indices.give(slice.index, slice.indices);
             --page.count;
             mCounters.bump(Counter::storeUploadFailed);
-            return {Outcome::UploadFailed, {}, false};
+            return {Outcome::UploadFailed, InvalidReason::Clean, {}, false};
         }
 
         ++mIssued;
@@ -589,9 +648,9 @@ public:
             --mStats.references;
             mTable.erase({key, schema});
             mCounters.bump(Counter::storeRefusedFull);
-            return {Outcome::Full, {}, false};
+            return {Outcome::Full, InvalidReason::Clean, {}, false};
         }
-        return {Outcome::Ok, slice, true};
+        return {Outcome::Ok, InvalidReason::Clean, slice, true};
     }
 
     // Adds a reference to a resident slice (a second consumer of the same face data).
