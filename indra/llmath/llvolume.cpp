@@ -7362,8 +7362,29 @@ void LLCalculateTangentArray(U32 vertexCount, const LLVector4a *vertex, const LL
 {
     LL_PROFILE_ZONE_SCOPED_CATEGORY_VOLUME;
 
+    if (vertexCount == 0 || !tangent)
+    {
+        return;
+    }
+    if (!vertex || !normal || !texcoord || !index_array || triangleCount == 0)
+    {
+        for (U32 a = 0; a < vertexCount; ++a)
+        {
+            tangent[a].set(0.f, 0.f, 1.f, 1.f);
+        }
+        return;
+    }
+
     //LLVector4a *tan1 = new LLVector4a[vertexCount * 2];
-    LLVector4a* tan1 = (LLVector4a*) ll_aligned_malloc_16(vertexCount*2*sizeof(LLVector4a));
+    LLVector4a* tan1 = (LLVector4a*) ll_aligned_malloc_16(size_t(vertexCount) * 2u * sizeof(LLVector4a));
+    if (!tan1)
+    {
+        for (U32 a = 0; a < vertexCount; ++a)
+        {
+            tangent[a].set(0.f, 0.f, 1.f, 1.f);
+        }
+        return;
+    }
     // new(tan1) LLVector4a;
 
     LLVector4a* tan2 = tan1 + vertexCount;
@@ -7379,6 +7400,11 @@ void LLCalculateTangentArray(U32 vertexCount, const LLVector4a *vertex, const LL
         U32 i1 = *index_array++;
         U32 i2 = *index_array++;
         U32 i3 = *index_array++;
+
+        if (i1 >= vertexCount || i2 >= vertexCount || i3 >= vertexCount)
+        {
+            continue;
+        }
 
         const LLVector4a& v1 = vertex[i1];
         const LLVector4a& v2 = vertex[i2];

@@ -288,6 +288,8 @@ void shutdown() noexcept
     {
         // A reset or a different context invalidates the owner's VAOs.
         // Never issue a delete against recycled names in another context.
+        owner->meshStore.abandon();
+        owner->meshStoreReady = false;
         llmesh::abandonBindings();
     }
     if (llrender::windowFramebuffer == LLRenderTarget::sCurFBO) LLRenderTarget::sCurFBO = 0;

@@ -84,6 +84,24 @@ void main()
 }
 """
 
+HIGHLIGHT_UV_FRAG = """#version 460
+in vec2 vary_texcoord0;
+layout(location = 0) out uint outUvBucket;
+void main()
+{
+    outUvBucket = uint(max(round(vary_texcoord0.x * 16.0), 0.0)) + 1u;
+}
+"""
+
+SUN_TARGET_WIDTH_FRAG = """#version 460
+in float target_pos_x;
+layout(location = 0) out uint outTargetBucket;
+void main()
+{
+    outTargetBucket = uint(round(abs(target_pos_x))) + 1u;
+}
+"""
+
 # All world-depth-sharing MeshStore stages + directional sun shadow stages
 WORLD_STAGES = (
     ('meshOcclusionV',       ()),
@@ -306,7 +324,7 @@ def make_view_block_bytes(view_col_major, proj_col_major, region_offset=(128.0, 
         nrm_arr[slot * 3 + 2, :3] = inv_t[:, 2]
 
     meta = np.array([1, 0, 0, 0], dtype=np.uint32)
-    params = np.array([1024.0, 0.1, 0.33, 0.0], dtype=np.float32)
+    params = np.array([0.0, 0.1, 0.0, 0.0], dtype=np.float32)
     raw = (proj_col_major.astype(np.float32).tobytes() +
            mv_arr.tobytes() + mvp_arr.tobytes() + nrm_arr.tobytes() +
            meta.tobytes() + params.tobytes())
@@ -649,6 +667,12 @@ def run_suite():
                         bind_base(p.SSBO, 3, b_pos if pulled else 0)
                         bind_base(p.SSBO, 4, b_sh if pulled else 0)
                         bind_base(p.SSBO, 5, b_wt if (pulled and is_skin) else 0)
+                        stw_loc = fn('glGetUniformLocation', I, U, C.c_char_p)(prog, b'shadow_target_width')
+                        if stw_loc >= 0:
+                            fn('glUniform1f', None, I, F)(stw_loc, 1024.0)
+                        hc_loc = fn('glGetUniformLocation', I, U, C.c_char_p)(prog, b'highlight_channel')
+                        if hc_loc >= 0:
+                            fn('glUniform1i', None, I, I)(hc_loc, 0)
                         if is_skin:
                             bind_base(p.SSBO, 7, b_pose)
                             dp_loc = fn('glGetUniformLocation', I, U, C.c_char_p)(prog, b'displayPose')
@@ -1043,8 +1067,61 @@ def run_suite():
     fn('glUnmapNamedBuffer', C.c_ubyte, U)(slab_bufs[4])
     checked('500_chairs_and_o2')
 
+    # -----------------------------------------------------------------------
+    # 5. S5 Per-Run Loose Uniforms (highlight_channel & shadow_target_width) Without Touching MeshViewBlock UBO
+    # -----------------------------------------------------------------------
+    fn('glBindFramebuffer', None, U, U)(0x8D40, fbo32)
+    fn('glViewport', None, I, I, I, I)(0, 0, SIZE, SIZE)
+    hl_prog = link_program(mesh_stage_sources('meshHighlightV', ('MESH_PULL',)), frag_src=HIGHLIGHT_UV_FRAG)
+    sm_prog = link_program(mesh_stage_sources('meshSunShadowMaskV', ('MESH_PULL',)), frag_src=SUN_TARGET_WIDTH_FRAG)
+    hl_loc = fn('glGetUniformLocation', I, U, C.c_char_p)(hl_prog, b'highlight_channel')
+    sm_loc = fn('glGetUniformLocation', I, U, C.c_char_p)(sm_prog, b'shadow_target_width')
+    assert hl_loc >= 0 and sm_loc >= 0, (hl_loc, sm_loc)
+
+    # PBR LookRecord (packed.z = 16 = kLookPbr) with distinct X scales (1.0, 2.0, 3.0, 4.0) across channels 0..3:
+    pbr_anim = np.eye(4, dtype=np.float32)
+    pbr_cos = np.array([1.0, 1.0, 0.0, 0.0], dtype=np.float32)       # ch0 scale=(1,1) rot=0, ch1 rot=0
+    pbr_sin = np.array([0.0, 0.0, 0.0, 0.0], dtype=np.float32)       # ch2 rot=0, ch3 rot=0, ch3 offset=(0,0)
+    pbr_xfm = np.array([[0.0, 0.0, 2.0, 1.0],                        # ch0 offset=(0,0), ch1 scale=(2,1)
+                        [0.0, 0.0, 3.0, 1.0],                        # ch1 offset=(0,0), ch2 scale=(3,1)
+                        [0.0, 0.0, 4.0, 1.0]], dtype=np.float32)     # ch2 offset=(0,0), ch3 scale=(4,1)
+    pbr_pck = np.array([0xFFFFFFFF, 0x3F000000, 16, 0], dtype=np.uint32)
+    pbr_ext = np.array([0, 0, 0, 1], dtype=np.uint32)
+    pbr_look_raw = (pbr_anim.tobytes() + pbr_cos.tobytes() + pbr_sin.tobytes() +
+                    pbr_xfm.tobytes() + pbr_pck.tobytes() + pbr_ext.tobytes())
+    b_pbr_look = p.create_buffer(np.frombuffer(pbr_look_raw, dtype=np.uint8))
+
+    bind_range(0x8A11, 8, bub, 0, 2912)  # Bind MeshViewBlock UBO ONCE and never touch it!
+    bind_base(p.SSBO, 0, bpl)
+    bind_base(p.SSBO, 1, b_pbr_look)
+    bind_base(p.SSBO, 3, bp225)
+    bind_base(p.SSBO, 4, bs225)
+    fn('glBindVertexArray', None, U)(vao225_pull)
+
+    use(hl_prog)
+    hl_max_vals = []
+    for ch in range(4):
+        clear(0x100)
+        clear_uiv(0x1800, 0, zero4)
+        fn('glUniform1i', None, I, I)(hl_loc, ch)
+        draw_inst(0x0004, idx225.size, 0x1403, None, 1, 0, 0)
+        hl_max_vals.append(int(read_tex_u32(c32, SIZE, SIZE).max()))
+    assert len(set(hl_max_vals)) == 4 and hl_max_vals == sorted(hl_max_vals), ('S5 highlight_channel failed', hl_max_vals)
+
+    use(sm_prog)
+    sm_max_vals = []
+    for width in (256.0, 2048.0):
+        clear(0x100)
+        clear_uiv(0x1800, 0, zero4)
+        fn('glUniform1f', None, I, F)(sm_loc, width)
+        draw_inst(0x0004, idx225.size, 0x1403, None, 1, 0, 0)
+        sm_max_vals.append(int(read_tex_u32(c32, SIZE, SIZE).max()))
+    assert sm_max_vals[1] > sm_max_vals[0] * 4, ('S5 shadow_target_width failed', sm_max_vals)
+    summary['s5_loose_uniforms_verified'] = 1
+    checked('s5_loose_uniforms')
+
     print(json.dumps(summary), flush=True)
-    print('PASS Area 5 full OpenGL 4.6 producer equivalence, decals, H12, H19, O2.2/O2.3 & 500-chair MDI!')
+    print('PASS Area 5 full OpenGL 4.6 producer equivalence, decals, H12, H19, O2.2/O2.3, S5 & 500-chair MDI!')
 
 
 if __name__ == '__main__':

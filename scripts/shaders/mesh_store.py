@@ -90,6 +90,10 @@ MOTION_BLOCK = re.compile(
     r'struct MeshMotionUniforms_0\s*\{[^}]+\};\s*layout\(binding = 10\)\s*'
     r'layout\(std140\) uniform block_MeshMotionUniforms_0\s*\{([^}]+)\}motionUniforms;'
 )
+STAGE_BLOCK = re.compile(
+    r'struct MeshStageUniforms_0\s*\{[^}]+\};\s*layout\(binding = 12\)\s*'
+    r'layout\(std140\) uniform block_MeshStageUniforms_0\s*\{([^}]+)\}stageUniforms;'
+)
 VIEW_BLOCK = re.compile(
     r'layout\(binding = 8\)\s*layout\(std140\) uniform block_MeshViewData_0\s*\{'
 )
@@ -163,6 +167,18 @@ def adapt(stage, glsl, flags):
         text = re.sub(r'\bmotionUniforms\.motionValid_\d+\b', 'motionValid', text)
         text = MOTION_BLOCK.sub('\n'.join(decls), text, count=1)
 
+    # Map per-stage scalar uniforms (shadow_target_width, highlight_channel) out of UBO to loose uniforms (S5)
+    stage_match = STAGE_BLOCK.search(text)
+    if stage_match:
+        decls = []
+        if 'shadow_target_width_' in stage_match.group(1):
+            decls.append('uniform float shadow_target_width;')
+            text = re.sub(r'\bstageUniforms\.shadow_target_width_\d+\b', 'shadow_target_width', text)
+        if 'highlight_channel_' in stage_match.group(1):
+            decls.append('uniform int highlight_channel;')
+            text = re.sub(r'\bstageUniforms\.highlight_channel_\d+\b', 'highlight_channel', text)
+        text = STAGE_BLOCK.sub('\n'.join(decls), text, count=1)
+
     # Verify input layout locations 0..8
     for in_match in IN_PORT.finditer(text):
         loc, kind, sym = int(in_match.group(1)), in_match.group(2), in_match.group(3)
@@ -183,7 +199,7 @@ def adapt(stage, glsl, flags):
         text = text.replace(out_match.group(0), f'{qual}out {kind} {name};')
         text = re.sub(r'\b' + re.escape(symbol) + r'\b', name, text)
 
-    if any(tok in text for tok in ('#extension', 'uniform block_', 'entryPointParam_', 'poseUniforms.', 'motionUniforms.')):
+    if any(tok in text for tok in ('#extension', 'uniform block_', 'entryPointParam_', 'poseUniforms.', 'motionUniforms.', 'stageUniforms.')):
         raise ValueError(f'{stage} has unmapped GL interface tokens')
     if text.count('void main()') != 1:
         raise ValueError(f'{stage} requires a unique main() entry')

@@ -102,8 +102,10 @@ struct alignas(16) OrderRecord
     std::uint32_t firstTriangleInDraw{};  // H19: 0-based triangle offset in current command
 };
 
-// Per-pass UBO at slot 4 (std140-aligned). Slot 0 of region arrays is agent-space camera view.
+// Per-view UBO at slot 8 (std140-aligned). Slot 0 of region arrays is agent-space camera view.
 // Flat 1D Vec4f arrays avoid a glslang 16.6 SPIR-V emitter crash on 2D arrays in std140 UBOs.
+// Per-run scalars (minimum_alpha, shadow_target_width, highlight_channel) are plain program uniforms
+// so this block is uploaded once per camera / shadow cascade / lamp / probe view.
 struct alignas(16) MeshViewBlock
 {
     Vec4f projection[4]{};
@@ -111,7 +113,7 @@ struct alignas(16) MeshViewBlock
     Vec4f regionCombined[kMaxViewRegions * 4u]{};
     Vec4f regionNormal[kMaxViewRegions * 3u]{};
     Vec4u viewMeta{};   // x = currentDisplay, y = motionValid, z = reserved, w = flags
-    Vec4f viewParams{}; // x = shadowTargetWidth, y = nearClip, z = minimumAlpha, w = highlightChannel
+    Vec4f viewParams{}; // x = reserved, y = nearClip, z = reserved, w = reserved
 };
 
 inline constexpr std::uint32_t kPlacementsPerSlab = kSlabBytes / sizeof(PlacementRecord);

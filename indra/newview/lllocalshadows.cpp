@@ -106,12 +106,16 @@ void LLLocalShadowGL::setTileOrigin(F32 x, F32 y)
     };
     for (LLGLSLShader* program : programs)
     {
-        for (LLGLSLShader* variant : { program, program->mRiggedVariant })
+        for (LLGLSLShader* base : { program, program->mRiggedVariant })
         {
-            if (variant && variant->mProgramObject)
+            if (!base) continue;
+            for (LLGLSLShader* variant : { base, base->mMeshInstancedVariant, base->mMeshPulledVariant })
             {
-                variant->bind();
-                variant->uniform2f(LLShaderMgr::SHADOW_TILE_ORIGIN, x, y);
+                if (variant && variant->mProgramObject)
+                {
+                    variant->bind();
+                    variant->uniform2f(LLShaderMgr::SHADOW_TILE_ORIGIN, x, y);
+                }
             }
         }
     }
@@ -126,12 +130,16 @@ void LLLocalShadowGL::setLocalAlphaCutoff(F32 cutoff)
     };
     for (LLGLSLShader* program : programs)
     {
-        for (LLGLSLShader* variant : { program, program->mRiggedVariant })
+        for (LLGLSLShader* base : { program, program->mRiggedVariant })
         {
-            if (variant && variant->mProgramObject)
+            if (!base) continue;
+            for (LLGLSLShader* variant : { base, base->mMeshInstancedVariant, base->mMeshPulledVariant })
             {
-                variant->bind();
-                variant->uniform1f(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF, cutoff);
+                if (variant && variant->mProgramObject)
+                {
+                    variant->bind();
+                    variant->uniform1f(LLShaderMgr::SHADOW_LOCAL_ALPHA_CUTOFF, cutoff);
+                }
             }
         }
     }

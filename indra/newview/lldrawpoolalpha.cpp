@@ -293,6 +293,7 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
 
         simple_shader->bind();
         simple_shader->setMinimumAlpha(0.33f);
+        llmeshdraw::propagateMinimumAlpha(*simple_shader, 0.33f);
 
         // mask off color buffer writes as we're only writing to depth buffer
         gGL.setColorMask(false, false);
@@ -1246,8 +1247,9 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
 
                 LL_PROFILE_ZONE_NAMED_CATEGORY_DRAWPOOL("ra - push batch");
 
-                // Area 5 unified MeshStore alpha path (5C-1 static & 5C-2 rigged, H17, H19, H21)
-                if (!depth_only && params.mMeshBinding.valid)
+                // Area 5 unified MeshStore alpha path (5C-1 static & 5C-2 rigged, H17, H19, H21,
+                // plus rigged OIT residual depth restore & DoF alpha depth passes)
+                if (params.mMeshBinding.valid)
                 {
                     LLGLSLShader* baseCandidate = nullptr;
                     if (params.mGLTFMaterial && params.mGLTFMaterial->mAlphaMode == LLGLTFMaterial::ALPHA_MODE_BLEND)
@@ -1306,7 +1308,8 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                         {
                             surfaces.invalidate();
                             lastAvatar = nullptr;
-                            if ((oit_phase == ALPHA_OIT_NONE || oit_phase == ALPHA_OIT_RESIDUAL || oit_phase == ALPHA_ST_ACCUM) &&
+                            if (!depth_only &&
+                                (oit_phase == ALPHA_OIT_NONE || oit_phase == ALPHA_OIT_RESIDUAL || oit_phase == ALPHA_ST_ACCUM) &&
                                 getType() != LLDrawPool::POOL_ALPHA_PRE_WATER)
                             {
                                 for (U32 sub = 0; sub < meshConsumed; ++sub)
@@ -1333,6 +1336,11 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                             continue;
                         }
                     }
+                }
+
+                if (!params.mVertexBuffer)
+                {
+                    continue;
                 }
 
                 const bool use_device = device_alpha && !residual_draw;
@@ -1567,7 +1575,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     // Keep the original primitive numbering per command.
                     // Depth can share the uniform only for identical 32-bit seeds.
                     if (use_device && current_shader && k + 1 != draw_info.end() &&
-                        params.mVertexBuffer->volume() && batchableAlpha(params) &&
+                        params.mVertexBuffer && params.mVertexBuffer->volume() && batchableAlpha(params) &&
                         alphaTexturesReady(params, *current_shader, alpha_only_pass))
                     {
                         k += llgeometry::drawAdjacent<32, true>(k, draw_info.end(),

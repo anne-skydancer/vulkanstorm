@@ -4163,6 +4163,7 @@ bool LLViewerShaderMgr::loadShadersDeferred()
             tintCasterPtrs[0] = &tintPrograms[0];
             tintCasterPtrs[1] = &tintPrograms[1];
         }
+        gPipeline.mAlphaSTMotion.unloadShaders();
         llmeshdraw::loadMeshStoreCompanions(
             sLocalCastersReady ? std::span<LLGLSLShader* const>(localCasterPtrs) : std::span<LLGLSLShader* const>{},
             sTransmissionReady ? std::span<LLGLSLShader* const>(tintCasterPtrs) : std::span<LLGLSLShader* const>{});

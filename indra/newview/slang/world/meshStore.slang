@@ -99,6 +99,13 @@ struct MeshMotionUniforms
 [[vk::binding(10, 0)]] ConstantBuffer<MeshMotionUniforms> motionUniforms;
 #endif
 
+struct MeshStageUniforms
+{
+    float shadow_target_width;
+    int highlight_channel;
+};
+[[vk::binding(12, 0)]] ConstantBuffer<MeshStageUniforms> stageUniforms;
+
 struct OrderInput
 {
     [[vk::location(0)]] float4 inTint   : COLOR0;
@@ -552,7 +559,7 @@ float4 meshSunShadowMaskV(
 #endif
 
     post_pos = clip;
-    target_pos_x = 0.5 * (viewData.viewParams.x - 1.0) * clip.x;
+    target_pos_x = 0.5 * (stageUniforms.shadow_target_width - 1.0) * clip.x;
     vertex_color = order.inTint;
     vary_texture_index = int(texSlot);
 #ifdef GLTF_MASK
@@ -596,7 +603,7 @@ float4 meshLocalShadowV(
 
 #ifdef MASKED
     post_pos = w.clip;
-    target_pos_x = 0.5 * (viewData.viewParams.x - 1.0) * w.clip.x;
+    target_pos_x = 0.5 * (stageUniforms.shadow_target_width - 1.0) * w.clip.x;
     vertex_color = order.inTint;
     vary_texture_index = int(texSlot);
 #endif
@@ -657,7 +664,7 @@ float4 meshHighlightV(
 
     if ((look.packed.z & 16u) != 0u)
     {
-        int ch = int(viewData.viewParams.w);
+        int ch = stageUniforms.highlight_channel;
         uint selected = (ch >= 0 && ch < 4) ? uint(ch) : 0u;
         float4 mapping[2];
         unpackPbrChannel(look, selected, mapping);

@@ -63,6 +63,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct Columns_0
 {
     vec4 x_0;
@@ -402,6 +404,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct Columns_0
 {
     vec4 x_0;
@@ -1263,6 +1267,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct Columns_0
 {
     vec4 x_0;
@@ -1607,6 +1613,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct Columns_0
 {
     vec4 x_0;
@@ -2460,7 +2468,7 @@ void main()
     uint _S30 = order_inOrderA_0.y;
     uint texSlot_0 = (order_inOrderA_0.w) & 255U;
     WorldEvaluation_0 _S31 = evaluateWorld_0(v_1, _S29, ((order_inOrderA_0.w) >> 8U) & 15U, false);
-    float _S32 = 0.5 * (viewData.viewParams_0.x - 1.0) * _S31.clip_1.x;
+    float _S32 = 0.5 * (shadow_target_width - 1.0) * _S31.clip_1.x;
     int _S33 = int(texSlot_0);
     vec4  baseMap_0[2];
     unpackPbrChannel_0(_S30, 0U, baseMap_0);
@@ -2481,7 +2489,7 @@ void main()
     uint _S34 = order_inOrderA_0.y;
     uint texSlot_0 = (order_inOrderA_0.w) & 255U;
     WorldEvaluation_0 _S35 = evaluateWorld_0(v_1, _S33, ((order_inOrderA_0.w) >> 8U) & 15U, false);
-    float _S36 = 0.5 * (viewData.viewParams_0.x - 1.0) * _S35.clip_1.x;
+    float _S36 = 0.5 * (shadow_target_width - 1.0) * _S35.clip_1.x;
     int _S37 = int(texSlot_0);
     vec2 _S38 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     gl_Position = _S35.clip_1;
@@ -2520,7 +2528,7 @@ void main()
     uint _S30 = order_inOrderA_0.y;
     uint texSlot_0 = (order_inOrderA_0.w) & 255U;
     WorldEvaluation_0 _S31 = evaluateWorld_0(v_1, _S29, ((order_inOrderA_0.w) >> 8U) & 15U, false);
-    float _S32 = 0.5 * (viewData.viewParams_0.x - 1.0) * _S31.clip_1.x;
+    float _S32 = 0.5 * (shadow_target_width - 1.0) * _S31.clip_1.x;
     int _S33 = int(texSlot_0);
     vec4  baseMap_0[2];
     unpackPbrChannel_0(_S30, 0U, baseMap_0);
@@ -2542,7 +2550,7 @@ void main()
     uint _S34 = order_inOrderA_0.y;
     uint texSlot_0 = (order_inOrderA_0.w) & 255U;
     WorldEvaluation_0 _S35 = evaluateWorld_0(v_1, _S33, ((order_inOrderA_0.w) >> 8U) & 15U, false);
-    float _S36 = 0.5 * (viewData.viewParams_0.x - 1.0) * _S35.clip_1.x;
+    float _S36 = 0.5 * (shadow_target_width - 1.0) * _S35.clip_1.x;
     int _S37 = int(texSlot_0);
     vec2 _S38 = resolveClassicUV_0(v_1, _S33, _S34, 0U);
     gl_Position = _S35.clip_1;

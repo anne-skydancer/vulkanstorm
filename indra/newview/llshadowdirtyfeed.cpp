@@ -454,6 +454,32 @@ void LLShadowDirtyFeed::pushBox(const Aabb& box, Cause cause)
 }
 
 // static
+bool LLShadowDirtyFeed::pushBoxForDrawable(LLDrawable* drawable, const Aabb& box, Cause cause)
+{
+    if (!drawable)
+    {
+        return false;
+    }
+    if (!on_main_thread())
+    {
+        if (tracking())
+        {
+            sOffThread.store(true);
+        }
+        return false;
+    }
+    if (skipped(drawable, drawable->getVObj()))
+    {
+        return false;
+    }
+    if (tracking())
+    {
+        push(box, cause);
+    }
+    return true;
+}
+
+// static
 void LLShadowDirtyFeed::noteRebuild(LLDrawable* drawable, U32 rebuild_flag)
 {
     if (!tracking())

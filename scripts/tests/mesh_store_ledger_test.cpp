@@ -21,6 +21,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <random>
 #include <unordered_map>
 #include <vector>
@@ -415,8 +416,10 @@ void test500ChairsSlabsReserveAndRanks()
         chairLooks[i] = *ls;
     }
 
-    // 1 upload + 499 cache hits!
+    // 1 upload + 499 cache hits + 500 active refcounts (Codex P1 thread (a))!
     assert(store.stats().uploads == 1 && store.stats().hits == 499);
+    assert(store.refCount(chairSlice.handle) == 500u);
+    assert(store.stats().totalReferences == 500u);
     assert(chairSlice.usesPullingRoute());
 
     // Display 1: initial publication
@@ -468,8 +471,8 @@ void test500ChairsSlabsReserveAndRanks()
         assert(looks.update(chairLooks[42], edit));
     }
     FlushMetrics m4Fail{}, m4Ok{};
-    // Discretionary new-arrival mode (allowReserve=false) refuses when primary is full:
-    assert(!looks.flushBeforeFirstView(staging, /*allowReserve=*/false, m4Fail));
+    // Discretionary new-arrival mode (allowReserve=false, allowDirectSpill=false) refuses when primary is full:
+    assert(!looks.flushBeforeFirstView(staging, /*allowReserve=*/false, m4Fail, nullptr, /*allowDirectSpill=*/false));
     // Resident current-data mode (allowReserve=true) succeeds via CurrentReserve!
     assert(looks.flushBeforeFirstView(staging, /*allowReserve=*/true, m4Ok));
     assert(m4Ok.usedCurrentReserve && m4Ok.copiedBytes == 176);
@@ -550,7 +553,121 @@ void test500ChairsSlabsReserveAndRanks()
         }
     }
 
-    std::puts("PASS 500-chair benchmark (2 copies / 384 B, 0 on orbit), CurrentReserve, multi-slab H11, H19 & H21");
+    // Codex P1 thread (a): Unloading 1 chair out of 500 MUST keep the shared MeshStore slice alive for the other 499!
+    store.touch(chairSlice.handle, 10);
+    assert(store.remove(chairSlice.handle, /*retireFence=*/10));
+    assert(store.contains(chairSlice.handle));
+    assert(store.refCount(chairSlice.handle) == 499u);
+    assert(store.stats().live == 1u && store.stats().retired == 0u);
+    for (std::uint32_t i = 1; i < 499; ++i)
+    {
+        assert(store.remove(chairSlice.handle, /*retireFence=*/10));
+        assert(store.contains(chairSlice.handle));
+    }
+    assert(store.refCount(chairSlice.handle) == 1u);
+    // Final 500th removal retires the slice behind fence 10:
+    assert(store.remove(chairSlice.handle, /*retireFence=*/10));
+    assert(!store.contains(chairSlice.handle));
+    assert(store.refCount(chairSlice.handle) == 0u);
+    assert(store.stats().live == 0u && store.stats().retired == 1u && store.stats().totalReferences == 0u);
+    store.collect(9);
+    assert(store.stats().retired == 1u);
+    store.collect(10);
+    assert(store.stats().retired == 0u && store.stats().pageAllocatedBytes == 0u);
+
+    std::puts("PASS 500-chair benchmark (2 copies / 384 B, 0 on orbit, 500-owner refcount), CurrentReserve, multi-slab H11, H19 & H21");
+}
+
+// Rework S2 + S3 + F3: No-throw validation on hot path + 15,000-row (>3 MiB) chunked slab flush with direct spill!
+void testNoThrowValidationAndChunked15kArrivalBurst()
+{
+    MemoryLedger ledger;
+    Store<> store(ledger, /*epoch=*/3, /*maxPages=*/4, /*verifyBytes=*/true, kDefaultStreamBytes);
+
+    std::vector<float> pos, shade, weights, orig;
+    std::vector<std::uint16_t> idx;
+    makeMeshData(24, 32, false, false, pos, shade, weights, orig, idx);
+
+    Key k{};
+    k.asset[0] = 0x52;
+
+    // 1. revision == 0 returns std::nullopt without throwing
+    assert(!store.put(k, /*revision=*/0, Source{pos, shade, {}, idx, {}, {}}, [](const Slice&, const PageBuffers&) {}));
+
+    // 2. NaN position returns std::nullopt without throwing
+    {
+        auto badPos = pos;
+        badPos[5] = std::numeric_limits<float>::quiet_NaN();
+        assert(!store.put(k, /*revision=*/2, Source{badPos, shade, {}, idx, {}, {}}, [](const Slice&, const PageBuffers&) {}));
+    }
+
+    // 3. Out-of-range index returns std::nullopt without throwing
+    {
+        auto badIdx = idx;
+        badIdx[0] = 9999u;
+        assert(!store.put(k, /*revision=*/2, Source{pos, shade, {}, badIdx, {}, {}}, [](const Slice&, const PageBuffers&) {}));
+    }
+
+    // 4. Valid publish at revision 2, followed by obsolete revision 1 & byte-mismatch at revision 2 -> std::nullopt without throwing
+    auto ok = store.put(k, /*revision=*/2, Source{pos, shade, {}, idx, {}, {}}, [](const Slice&, const PageBuffers&) {});
+    assert(ok.has_value());
+    assert(!store.put(k, /*revision=*/1, Source{pos, shade, {}, idx, {}, {}}, [](const Slice&, const PageBuffers&) {}));
+    {
+        auto diffPos = pos;
+        diffPos[0] += 1.0f;
+        assert(!store.put(k, /*revision=*/2, Source{diffPos, shade, {}, idx, {}, {}}, [](const Slice&, const PageBuffers&) {}));
+    }
+    // Nonresident handle remove/touch are safe no-ops without throwing
+    assert(!store.remove(Handle{3, 999999}));
+    store.touch(Handle{3, 999999}, 1);
+    assert(store.remove(ok->handle));
+
+    // 5. S3 + F3: 15,000 PlacementRecords (> 3.12 MiB) flushed through a tiny 512 KiB + 256 KiB staging ring!
+    CpuStagingRing smallRing(ledger, /*slotCapacity=*/512 * 1024, /*reserveCapacity=*/256 * 1024, /*coherent=*/true);
+    MirrorCallbacks placeCb{{}, &smallRing, 300};
+    PersistentSlabTable<PlacementRecord, MemoryDomain::PlacementSlabs, MirrorCallbacks&>
+        placements(ledger, kSlabBytes, 4, placeCb);
+
+    constexpr std::uint32_t kBurstRows = 15000;
+    std::vector<RowSlot> slots(kBurstRows);
+    for (std::uint32_t i = 0; i < kBurstRows; ++i)
+    {
+        PlacementRecord p{};
+        p.model[0] = {1.f, 0.f, 0.f, 0.f};
+        p.model[1] = {0.f, 1.f, 0.f, 0.f};
+        p.model[2] = {0.f, 0.f, 1.f, 0.f};
+        p.model[3] = {static_cast<float>(i), -static_cast<float>(i) * 0.5f, 12.f, 1.f};
+        p.scale = {1.f, 1.f, 1.f, 0.f};
+        p.meta = {1u, 1u, 0xABC00000u + i, kPlacementValid};
+        auto slot = placements.acquire(p);
+        assert(slot.has_value());
+        slots[i] = *slot;
+        assert(!placements.isPublished(*slot));
+    }
+
+    smallRing.beginDisplay(0);
+    FlushMetrics burstMetrics{};
+    assert(placements.flushBeforeFirstView(smallRing, /*allowReserve=*/true, burstMetrics));
+    smallRing.sealDisplay(1);
+
+    assert(burstMetrics.dirtyRows == kBurstRows);
+    assert(burstMetrics.copiedBytes == std::size_t(kBurstRows) * sizeof(PlacementRecord));
+    assert(burstMetrics.usedCurrentReserve);
+    assert(burstMetrics.usedDirectSpill);
+    assert(burstMetrics.spillBytes > 2u * 1024u * 1024u);
+
+    const std::uint32_t slabBufId = placements.slabBuffer(0);
+    const auto& mirrorBytes = placeCb.deviceBuffers.at(slabBufId);
+    for (std::uint32_t i = 0; i < kBurstRows; ++i)
+    {
+        assert(placements.isPublished(slots[i]));
+        PlacementRecord gpuRow{};
+        std::memcpy(&gpuRow, mirrorBytes.data() + std::size_t(slots[i].row) * sizeof(PlacementRecord), sizeof(PlacementRecord));
+        assert(gpuRow.meta.z == 0xABC00000u + i);
+        assert(gpuRow.model[3].x == static_cast<float>(i));
+    }
+    std::printf("PASS S2 no-throw validation & S3 15,000-row (%zu B) chunked slab flush + direct spill\n",
+                burstMetrics.copiedBytes);
 }
 } // namespace
 
@@ -558,5 +675,6 @@ int main()
 {
     testMeshStore32kOperations();
     test500ChairsSlabsReserveAndRanks();
+    testNoThrowValidationAndChunked15kArrivalBurst();
     return 0;
 }

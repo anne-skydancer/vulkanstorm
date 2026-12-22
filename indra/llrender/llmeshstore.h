@@ -29,6 +29,8 @@ using Index = std::uint32_t;
 using AssetId = std::array<std::uint8_t, 16>;
 
 inline constexpr Index kDefaultPageBytes = 16u * 1024u * 1024u;
+// 6 MiB largest-stream limit yields ~131,072 vertices/page and ~14-16 MiB total device bytes per page.
+inline constexpr Index kDefaultStreamBytes = 6u * 1024u * 1024u;
 
 struct Handle
 {
@@ -142,6 +144,7 @@ struct Stats
 {
     Serial live{};
     Serial retired{};
+    Serial totalReferences{};
     Serial usedSliceBytes{};
     Serial pageAllocatedBytes{};
     Serial pages{};
@@ -276,6 +279,7 @@ class Store final
     {
         Slice slice{};
         Serial last{};
+        Index refs{1};
         std::vector<std::byte> comparison;
     };
 
@@ -334,21 +338,21 @@ class Store final
         return it->second;
     }
 
-    static void validate(const Source& src, Slice& s)
+    static bool validate(const Source& src, Slice& s) noexcept
     {
         const auto finite = [](float f) { return std::isfinite(f); };
         for (auto stream : {src.positions, src.shading, src.weights, src.original})
         {
             if (!std::all_of(stream.begin(), stream.end(), finite))
             {
-                throw std::invalid_argument("nonfinite MeshStore vertex attribute");
+                return false;
             }
         }
         const auto outside = [&](Index i) { return i >= s.vertices; };
         if (std::any_of(src.narrow.begin(), src.narrow.end(), outside) ||
             std::any_of(src.wide.begin(), src.wide.end(), outside))
         {
-            throw std::invalid_argument("non-local MeshStore triangle index");
+            return false;
         }
         for (Index i = 0; i < s.vertices; ++i)
         {
@@ -365,19 +369,20 @@ class Store final
                 {
                     if (f < 0.f || f >= 256.f)
                     {
-                        throw std::invalid_argument("invalid packed joint ordinal");
+                        return false;
                     }
                     active |= (f != std::floor(f));
                 }
                 if (!active)
                 {
-                    throw std::invalid_argument("empty rigged vertex influences");
+                    return false;
                 }
             }
         }
+        return true;
     }
 
-    static void checkBytes(Block& block, const Source& s, bool copy)
+    static bool checkBytes(Block& block, const Source& s, bool copy)
     {
         if (copy)
         {
@@ -396,11 +401,12 @@ class Store final
                 }
                 else if (std::memcmp(ptr, stream.data(), stream.size()) != 0)
                 {
-                    throw std::logic_error("different mesh bytes under identical revision");
+                    return false;
                 }
                 ptr += stream.size();
             }
         }
+        return true;
     }
 
     bool allocate(Slice& s)
@@ -554,6 +560,16 @@ public:
 
     Slice get(Handle handle) const { return lookup(handle)->second.slice; }
 
+    Index refCount(Handle handle) const noexcept
+    {
+        if (std::this_thread::get_id() != mThread || mPublishing || handle.epoch != mEpoch)
+        {
+            return 0;
+        }
+        auto it = mHandles.find(handle.id);
+        return (it != mHandles.end()) ? it->second->second.refs : 0;
+    }
+
     bool contains(Handle handle) const noexcept
     {
         if (std::this_thread::get_id() != mThread || mPublishing || handle.epoch != mEpoch)
@@ -563,23 +579,55 @@ public:
         return mHandles.find(handle.id) != mHandles.end();
     }
 
-    void touch(Handle handle, Serial serial)
+    void touch(Handle handle, Serial serial) noexcept
     {
-        auto& b = lookup(handle)->second;
-        if (serial <= mCompleted || serial < mLatest)
+        if (std::this_thread::get_id() != mThread || mPublishing || handle.epoch != mEpoch)
         {
-            throw std::logic_error("MeshStore reader timeline regressed");
+            return;
         }
-        mLatest = serial;
-        b.last = serial;
+        auto it = mHandles.find(handle.id);
+        if (it == mHandles.end())
+        {
+            return;
+        }
+        if (serial > mCompleted)
+        {
+            mLatest = std::max(mLatest, serial);
+            it->second->second.last = std::max(it->second->second.last, serial);
+        }
     }
 
-    void remove(Handle handle)
+    bool remove(Handle handle, Serial retireFence = 0)
     {
-        auto it = lookup(handle);
+        if (std::this_thread::get_id() != mThread || mPublishing || handle.epoch != mEpoch)
+        {
+            return false;
+        }
+        auto hit = mHandles.find(handle.id);
+        if (hit == mHandles.end())
+        {
+            return false;
+        }
+        auto it = hit->second;
+        auto& b = it->second;
+        if (retireFence > mCompleted)
+        {
+            b.last = std::max(b.last, retireFence);
+        }
+        if (mCounters.totalReferences > 0)
+        {
+            --mCounters.totalReferences;
+        }
+        if (b.refs > 1)
+        {
+            --b.refs;
+            return true;
+        }
+        b.refs = 0;
         reserveRetirement();
-        retireBlock(it->second);
+        retireBlock(b);
         mTable.erase(it);
+        return true;
     }
 
     void collect(Serial done)
@@ -623,6 +671,30 @@ public:
         mTable.clear();
         mRetired.clear();
         mCounters.pages = 0;
+        mCounters.totalReferences = 0;
+        mCounters.usedSliceBytes = 0;
+        mCounters.pageAllocatedBytes = 0;
+    }
+
+    // Drop GL handles without issuing deletes when the owning GL context was lost or replaced (F2).
+    void abandon() noexcept
+    {
+        for (Index i = 0; i < mPages.size(); ++i)
+        {
+            if (mPages[i])
+            {
+                const Serial bytes = mPages[i]->allocatedBytes;
+                mPages[i]->gpu = {};
+                mPages[i].reset();
+                mLedger.retire(MemoryDomain::MeshStore, bytes, 0);
+            }
+        }
+        mPages.clear();
+        mHandles.clear();
+        mTable.clear();
+        mRetired.clear();
+        mCounters.pages = 0;
+        mCounters.totalReferences = 0;
         mCounters.usedSliceBytes = 0;
         mCounters.pageAllocatedBytes = 0;
     }
@@ -657,7 +729,8 @@ private:
             k > schema.indexCapacity(mStreamLimit) ||
             (schema.indexBytes == 2 && n > 65536))
         {
-            throw std::invalid_argument("invalid MeshStore stream dimensions");
+            ++mCounters.denials;
+            return std::nullopt;
         }
 
         const auto id = std::pair{key, schema};
@@ -668,18 +741,23 @@ private:
             auto& prev = it->second;
             if (revision < prev.slice.revision)
             {
-                throw std::logic_error("obsolete MeshStore revision");
+                ++mCounters.denials;
+                return std::nullopt;
             }
             if (revision == prev.slice.revision)
             {
                 if (n != prev.slice.vertices || k != prev.slice.indices)
                 {
-                    throw std::logic_error("mismatched counts under identical MeshStore revision");
+                    ++mCounters.denials;
+                    return std::nullopt;
                 }
-                if (mVerifyBytes)
+                if (mVerifyBytes && !checkBytes(prev, src, false))
                 {
-                    checkBytes(prev, src, false);
+                    ++mCounters.denials;
+                    return std::nullopt;
                 }
+                ++prev.refs;
+                ++mCounters.totalReferences;
                 ++mCounters.hits;
                 return prev.slice;
             }
@@ -687,11 +765,17 @@ private:
         reserveRetirement();
         if (mIssued == UINT64_MAX)
         {
-            throw std::overflow_error("MeshStore handle space exhausted");
+            ++mCounters.denials;
+            return std::nullopt;
         }
 
-        Block next{Slice{Handle{mEpoch, mIssued + 1}, revision, schema, 0, 0, 0, Index(n), Index(k), {}, {}}, 0, {}};
-        validate(src, next.slice);
+        const Index inheritedRefs = replacing ? it->second.refs : 1u;
+        Block next{Slice{Handle{mEpoch, mIssued + 1}, revision, schema, 0, 0, 0, Index(n), Index(k), {}, {}}, 0, inheritedRefs, {}};
+        if (!validate(src, next.slice))
+        {
+            ++mCounters.denials;
+            return std::nullopt;
+        }
         if (mVerifyBytes)
         {
             checkBytes(next, src, true);
@@ -730,6 +814,10 @@ private:
         if (replacing)
         {
             retireBlock(it->second);
+        }
+        else
+        {
+            ++mCounters.totalReferences;
         }
         it->second = std::move(next);
         ++mCounters.uploads;

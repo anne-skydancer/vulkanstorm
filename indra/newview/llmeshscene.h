@@ -46,6 +46,8 @@ struct SceneCounters
     std::uint64_t readyStaticVolumes{};
     std::uint64_t readyRiggedActors{};
     std::uint64_t deferredSliceUploads{};
+    std::uint64_t sliceDenials{};
+    std::uint64_t flushFailures{};
     std::uint64_t mediaNotifications{};
     std::uint64_t gltfBaseNotifications{};
     std::uint64_t siblingRankUpdates{};
@@ -67,10 +69,10 @@ void notifyGltfBaseResolved(const LLUUID& materialAssetId) noexcept;
 void notifyGltfMaterialInstanceChanged(const LLGLTFMaterial* material) noexcept;
 void noteAgentShift(const LLVector3& offset) noexcept;
 
-// Outer-display pre-first-view preparation (#704), synchronous rebuild flush & in-place 5D alpha sort
+// Outer-display pre-first-view preparation (#704), targeted group preparation & in-place 5D alpha sort
 void prepareDisplay() noexcept;
+void prepareGroupVolumes(LLSpatialGroup* group) noexcept;
 void syncNewArrivalsBeforeView() noexcept;
-void syncDirtyNow() noexcept;
 bool tryResortVolumeAlphaGroupInPlace(LLSpatialGroup* group) noexcept;
 
 // Cutover eligibility queries (5B, 5C-1, 5C-2, 5D)
@@ -79,14 +81,11 @@ bool actorReadyForMeshStore(const LLVOAvatar* actor) noexcept;
 bool volumeReadyForMeshStore(const LLVOVolume* volume) noexcept;
 std::uint8_t regionSlotFor(const LLViewerRegion* region) noexcept;
 
-// Build per-pass UBO view block from active camera/shadow/probe matrices
+// Build per-view UBO block from active camera/shadow/probe matrices (no per-run scalars, S5)
 void populateViewBlock(render::mesh_records::MeshViewBlock& out,
                        const float* cameraViewColMajor16,
                        const float* projectionColMajor16,
-                       float shadowTargetWidth = 0.f,
-                       float nearClip = 0.1f,
-                       float minimumAlpha = 0.f,
-                       float highlightChannel = 0.f) noexcept;
+                       float nearClip = 0.1f) noexcept;
 
 SceneCounters counters() noexcept;
 } // namespace llmeshscene

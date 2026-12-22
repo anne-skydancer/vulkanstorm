@@ -23,21 +23,26 @@ struct SubmissionCounters
     std::uint64_t instancedMerges{};
     std::uint64_t pulledDraws{};
     std::uint64_t streamedDraws{};
+    std::uint64_t flushFailures{};
+    std::uint64_t ssboReflectionDeclines{};
 };
 
 // Companion program lifecycle (called from LLViewerShaderMgr)
 void loadMeshStoreCompanions(std::span<LLGLSLShader* const> localCasters = {},
                              std::span<LLGLSLShader* const> tintCasters = {});
 void unloadMeshStoreCompanions() noexcept;
+bool companionsReady() noexcept;
 
-// Direct program uniform propagation for local projector/point casters
+// Direct program uniform propagation for local projector/point casters & DoF alpha cut
 void propagateLampLens(LLGLSLShader& baseShader, const float* plane) noexcept;
 void propagateTintFace(LLGLSLShader& baseShader, float slot, float x, float y) noexcept;
+void propagateMinimumAlpha(LLGLSLShader& baseShader, float minAlpha) noexcept;
 
 // Variant selection (<256 pulled SSBO vs >=256 VAO stream, with H12 fallback)
 LLGLSLShader* selectVariant(LLGLSLShader& baseShader,
                             const llmeshscene::FaceBinding& binding) noexcept;
 bool canDraw(const LLDrawInfo& params, LLGLSLShader& baseShader) noexcept;
+bool canDrawFaceInAllPasses(const LLFace& face) noexcept;
 
 // 5B: Directional sun & local shadow casters
 bool submitSunSolidBatches(const U32* types, U32 passCount, LLGLSLShader& baseShader);

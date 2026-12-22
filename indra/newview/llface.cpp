@@ -2807,7 +2807,7 @@ const LLMatrix4& LLFace::getRenderMatrix() const
 
 S32 LLFace::getColors(LLStrider<LLColor4U> &colors)
 {
-    if (!mGeomCount)
+    if (!mGeomCount || mVertexBuffer.isNull())
     {
         return -1;
     }
@@ -2819,6 +2819,10 @@ S32 LLFace::getColors(LLStrider<LLColor4U> &colors)
 
 S32 LLFace::getIndices(LLStrider<U16> &indicesp)
 {
+    if (!mIndicesCount || mVertexBuffer.isNull())
+    {
+        return -1;
+    }
     mVertexBuffer->getIndexStrider(indicesp, mIndicesIndex, mIndicesCount);
     llassert(indicesp[0] != indicesp[1]);
     return mIndicesIndex;

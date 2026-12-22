@@ -32,6 +32,7 @@
 
 #include "llvovolume.h"
 #include "llgeometrydevice.h"
+#include "llmeshdraw.h"
 #include "llmeshscene.h"
 
 #include <limits>
@@ -6101,25 +6102,44 @@ void LLVolumeGeometryManager::getGeometry(LLSpatialGroup* group)
 
 }
 
-// 5D: Lift MAX_FACE_COUNT = 4096U drop cap dynamically when MeshStore is active.
-static void grow_volume_face_buckets(LLFace*** (&allBuckets)[8])
+// 5D: Lift MAX_FACE_COUNT = 4096U drop cap dynamically only for verified MeshStore-resident faces.
+static bool grow_volume_face_buckets(LLFace*** (&allBuckets)[8])
 {
     const U32 oldCap = sDynamicFaceBucketCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
     const U32 newCap = oldCap * 2U;
-    for (LLFace*** bucketPair : allBuckets)
+    LLFace** allocated[8][2]{};
+    for (int b = 0; b < 8; ++b)
     {
         for (int r = 0; r < 2; ++r)
         {
-            auto* grown = static_cast<LLFace**>(ll_aligned_malloc<64>(newCap * sizeof(LLFace*)));
-            if (bucketPair[r] && oldCap)
+            allocated[b][r] = static_cast<LLFace**>(ll_aligned_malloc<64>(newCap * sizeof(LLFace*)));
+            if (!allocated[b][r])
             {
-                std::memcpy(grown, bucketPair[r], oldCap * sizeof(LLFace*));
-                ll_aligned_free<64>(bucketPair[r]);
+                for (int cb = 0; cb <= b; ++cb)
+                {
+                    for (int cr = 0; cr < 2; ++cr)
+                    {
+                        if (allocated[cb][cr]) ll_aligned_free<64>(allocated[cb][cr]);
+                    }
+                }
+                return false;
             }
-            bucketPair[r] = grown;
+        }
+    }
+    for (int b = 0; b < 8; ++b)
+    {
+        for (int r = 0; r < 2; ++r)
+        {
+            if (allBuckets[b][r] && oldCap)
+            {
+                std::memcpy(allocated[b][r], allBuckets[b][r], oldCap * sizeof(LLFace*));
+                ll_aligned_free<64>(allBuckets[b][r]);
+            }
+            allBuckets[b][r] = allocated[b][r];
         }
     }
     sDynamicFaceBucketCap = newCap;
+    return true;
 }
 
 template<typename T>
@@ -6132,7 +6152,7 @@ static inline void add_face(T*** list, U32* count, T* face, bool liftCap, LLFace
         {
             grow_volume_face_buckets(allBuckets);
         }
-        const U32 effectiveCap = liftCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+        const U32 effectiveCap = (liftCap && sDynamicFaceBucketCap) ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
         if (count[1] < effectiveCap)
         {
             face->setDrawOrderIndex(count[1]);
@@ -6146,7 +6166,7 @@ static inline void add_face(T*** list, U32* count, T* face, bool liftCap, LLFace
         {
             grow_volume_face_buckets(allBuckets);
         }
-        const U32 effectiveCap = liftCap ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
+        const U32 effectiveCap = (liftCap && sDynamicFaceBucketCap) ? sDynamicFaceBucketCap : MAX_FACE_COUNT;
         if (count[0] < effectiveCap)
         {
             face->setDrawOrderIndex(count[0]);
@@ -6225,14 +6245,21 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
     U32 max_total = (max_node_size * 1024) / LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
     max_vertices = llmin(max_vertices, (U32) 65535);
 
-    const bool mesh_store_group = !group->isHUDGroup() && llgeometry::meshRuntime() != nullptr;
+    const bool mesh_store_group = !group->isHUDGroup() && llgeometry::meshRuntime() != nullptr && llmeshdraw::companionsReady();
+    if (mesh_store_group)
+    {
+        // S1: Prepare only this group's volumes up front so facep->meshBinding().valid is live in the face loop!
+        llmeshscene::prepareGroupVolumes(group);
+    }
     LLFace*** allBuckets[8] = {
         sFullbrightFaces, sBumpFaces, sSimpleFaces, sNormFaces,
         sSpecFaces, sNormSpecFaces, sPbrFaces, sAlphaFaces
     };
     auto addBucketFace = [&](LLFace*** list, U32* count, LLFace* f)
     {
-        add_face(list, count, f, mesh_store_group, allBuckets);
+        const bool faceOnMeshStore = mesh_store_group && f && llmeshdraw::canDrawFaceInAllPasses(*f) &&
+            (!f->isState(LLFace::RIGGED) || (f->mAvatar && f->mSkinInfo && llmeshscene::actorReadyForMeshStore(f->mAvatar)));
+        add_face(list, count, f, faceOnMeshStore, allBuckets);
     };
 
     U32 cur_total = 0;
@@ -6442,7 +6469,11 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                     }
                 }
 
-                if ((!mesh_store_group && cur_total > max_total) || facep->getIndicesCount() <= 0 || facep->getGeomCount() <= 0)
+                const bool face_on_mesh_store = mesh_store_group &&
+                    llmeshdraw::canDrawFaceInAllPasses(*facep) &&
+                    (!rigged || (avatar && skinInfo && llmeshscene::actorReadyForMeshStore(avatar)));
+
+                if ((!face_on_mesh_store && cur_total > max_total) || facep->getIndicesCount() <= 0 || facep->getGeomCount() <= 0)
                 {
                     facep->clearVertexBuffer();
                     continue;
@@ -6450,7 +6481,10 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
 
                 if (facep->hasGeometry())
                 {
-                    cur_total += facep->getGeomCount();
+                    if (!face_on_mesh_store)
+                    {
+                        cur_total += facep->getGeomCount();
+                    }
 
                     LLViewerTexture* tex = facep->getTexture();
 
@@ -6654,12 +6688,6 @@ void LLVolumeGeometryManager::rebuildGeom(LLSpatialGroup* group)
                 vobj->updateRiggedVolume(false);
             }
         }
-    }
-
-    // 5D: Publish dirty MeshStore slices/records before genDrawInfo so faces skip CPU LLVertexBuffer mirrors.
-    if (mesh_store_group)
-    {
-        llmeshscene::syncDirtyNow();
     }
 
     //PROCESS NON-ALPHA FACES
@@ -6956,16 +6984,10 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
     // </Vulkanstorm>
 
     //calculate maximum number of vertices to store in a single buffer
+    // Codex (c): Keep 65,535 batch vertex cap unconditionally so legacy U16 fallback buffers never wrap!
     static LLCachedControl<S32> max_vbo_size(gSavedSettings, "RenderMaxVBOSize", 512);
     U32 max_vertices = (max_vbo_size * 1024)/LLVertexBuffer::calcVertexSize(group->getSpatialPartition()->mVertexDataMask);
-    if (!group->isHUDGroup() && llgeometry::meshRuntime() != nullptr)
-    {
-        max_vertices = 0x7FFFFFFFU;
-    }
-    else
-    {
-        max_vertices = llmin(max_vertices, (U32) 65535);
-    }
+    max_vertices = llmin(max_vertices, (U32) 65535);
 
     {
         LL_PROFILE_ZONE_NAMED_CATEGORY_VOLUME("genDrawInfo - sort");
@@ -7134,15 +7156,15 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
             }
         }
 
-        // 5D: When every face in [face_iter, i) is resident on MeshStore, retire the
-        // volume LLVertexBuffer CPU mirror and skip LLFace::getGeometryVolume SSE baking!
-        bool runOnMeshStore = !hud_group && llgeometry::meshRuntime() != nullptr;
+        // 5D & S4: Retire the volume LLVertexBuffer CPU mirror only when every face in [face_iter, i)
+        // has a published MeshStore binding AND loaded companion variants for all passes it can enter!
+        bool runOnMeshStore = !hud_group && llgeometry::meshRuntime() != nullptr && llmeshdraw::companionsReady();
         if (runOnMeshStore)
         {
             for (LLFace** chk = face_iter; chk < i; ++chk)
             {
                 const LLFace* f = *chk;
-                if (!f || !f->meshBinding().valid ||
+                if (!f || !llmeshdraw::canDrawFaceInAllPasses(*f) ||
                     (rigged && (!f->mAvatar || !f->mSkinInfo || !llmeshscene::actorReadyForMeshStore(f->mAvatar))))
                 {
                     runOnMeshStore = false;

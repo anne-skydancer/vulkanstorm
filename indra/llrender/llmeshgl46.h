@@ -153,6 +153,19 @@ struct GlMeshPageBackend
 {
     GlMeshRuntime* runtime{};
 
+    static void destroyBuffersOnly(render::mesh::PageBuffers& gpu) noexcept
+    {
+        for (std::uint32_t* p : {&gpu.positions, &gpu.shading, &gpu.weights, &gpu.original, &gpu.indices})
+        {
+            if (*p)
+            {
+                const GLuint id = *p;
+                glDeleteBuffers(1, &id);
+                *p = 0;
+            }
+        }
+    }
+
     bool createPage(render::mesh::Index,
                     const render::mesh::Schema& schema,
                     render::mesh::Index vCap,
@@ -166,22 +179,22 @@ struct GlMeshPageBackend
         if (!schema.positionsOnly)
         {
             out.shading = createDeviceDsaBuffer(std::size_t(vCap) * 48u);
-            if (!out.shading) { destroyPage(0, out); return false; }
+            if (!out.shading) { destroyBuffersOnly(out); return false; }
         }
         if (schema.weighted)
         {
             out.weights = createDeviceDsaBuffer(std::size_t(vCap) * 16u);
-            if (!out.weights) { destroyPage(0, out); return false; }
+            if (!out.weights) { destroyBuffersOnly(out); return false; }
         }
         if (schema.original)
         {
             out.original = createDeviceDsaBuffer(std::size_t(vCap) * 32u);
-            if (!out.original) { destroyPage(0, out); return false; }
+            if (!out.original) { destroyBuffersOnly(out); return false; }
         }
         out.indices = createDeviceDsaBuffer(std::size_t(iCap) * schema.indexBytes);
         if (!out.indices)
         {
-            destroyPage(0, out);
+            destroyBuffersOnly(out);
             return false;
         }
         return true;
@@ -203,36 +216,73 @@ inline void uploadSubDataChunked(GLuint buffer, std::size_t dstOffset, const voi
     }
 }
 
+inline void uploadRangeStagedOrSubData(render::slabs::StagingAllocator* staging,
+                                       GLuint dstBuffer,
+                                       std::size_t dstOffset,
+                                       const void* data,
+                                       std::size_t bytes) noexcept
+{
+    if (!dstBuffer || !bytes || !data) return;
+    if (staging)
+    {
+        constexpr std::size_t kChunk = 256u * 1024u;
+        const auto* ptr = static_cast<const std::byte*>(data);
+        std::size_t done = 0;
+        while (done < bytes)
+        {
+            const std::size_t step = std::min(kChunk, bytes - done);
+            if (auto slice = staging->allocate(step, 16, /*allowReserve=*/true))
+            {
+                std::memcpy(slice->cpuPtr, ptr + done, step);
+                staging->flushExplicit(*slice, step);
+                glCopyNamedBufferSubData(slice->buffer, dstBuffer,
+                                         GLintptr(slice->offset),
+                                         GLintptr(dstOffset + done),
+                                         GLsizeiptr(step));
+                done += step;
+            }
+            else
+            {
+                uploadSubDataChunked(dstBuffer, dstOffset + done, ptr + done, bytes - done);
+                return;
+            }
+        }
+        return;
+    }
+    uploadSubDataChunked(dstBuffer, dstOffset, data, bytes);
+}
+
 inline void uploadMeshSliceToGl(const render::mesh::Slice& slice,
                                 const render::mesh::PageBuffers& gpu,
-                                const render::mesh::Source& src) noexcept
+                                const render::mesh::Source& src,
+                                render::slabs::StagingAllocator* staging = nullptr) noexcept
 {
-    uploadSubDataChunked(gpu.positions, std::size_t(slice.vertex) * 16u,
-                         src.positions.data(), src.positions.size_bytes());
+    uploadRangeStagedOrSubData(staging, gpu.positions, std::size_t(slice.vertex) * 16u,
+                               src.positions.data(), src.positions.size_bytes());
     if (!slice.schema.positionsOnly && !src.shading.empty())
     {
-        uploadSubDataChunked(gpu.shading, std::size_t(slice.vertex) * 48u,
-                             src.shading.data(), src.shading.size_bytes());
+        uploadRangeStagedOrSubData(staging, gpu.shading, std::size_t(slice.vertex) * 48u,
+                                   src.shading.data(), src.shading.size_bytes());
     }
     if (slice.schema.weighted && !src.weights.empty())
     {
-        uploadSubDataChunked(gpu.weights, std::size_t(slice.vertex) * 16u,
-                             src.weights.data(), src.weights.size_bytes());
+        uploadRangeStagedOrSubData(staging, gpu.weights, std::size_t(slice.vertex) * 16u,
+                                   src.weights.data(), src.weights.size_bytes());
     }
     if (slice.schema.original && !src.original.empty())
     {
-        uploadSubDataChunked(gpu.original, std::size_t(slice.vertex) * 32u,
-                             src.original.data(), src.original.size_bytes());
+        uploadRangeStagedOrSubData(staging, gpu.original, std::size_t(slice.vertex) * 32u,
+                                   src.original.data(), src.original.size_bytes());
     }
     if (slice.schema.indexBytes == 2)
     {
-        uploadSubDataChunked(gpu.indices, std::size_t(slice.index) * 2u,
-                             src.narrow.data(), src.narrow.size_bytes());
+        uploadRangeStagedOrSubData(staging, gpu.indices, std::size_t(slice.index) * 2u,
+                                   src.narrow.data(), src.narrow.size_bytes());
     }
     else
     {
-        uploadSubDataChunked(gpu.indices, std::size_t(slice.index) * 4u,
-                             src.wide.data(), src.wide.size_bytes());
+        uploadRangeStagedOrSubData(staging, gpu.indices, std::size_t(slice.index) * 4u,
+                                   src.wide.data(), src.wide.size_bytes());
     }
 }
 
@@ -362,6 +412,14 @@ class GlPersistentUploadRing final : public render::slabs::StagingAllocator
             used = 0;
             writable = false;
         }
+
+        void abandon() noexcept
+        {
+            buffer = 0;
+            mapped = nullptr;
+            used = 0;
+            writable = false;
+        }
     };
 
     render::MemoryLedger& mLedger;
@@ -411,6 +469,18 @@ public:
         const std::uint64_t rTotal = mReserve.slotBytes * kSlots;
         mPrimary.close();
         mReserve.close();
+        mLedger.retire(render::MemoryDomain::StagingRings, pTotal, 0);
+        mLedger.retire(render::MemoryDomain::CurrentReserve, rTotal, 0);
+        mOpened = false;
+    }
+
+    void abandon() noexcept
+    {
+        if (!mOpened) return;
+        const std::uint64_t pTotal = mPrimary.slotBytes * kSlots;
+        const std::uint64_t rTotal = mReserve.slotBytes * kSlots;
+        mPrimary.abandon();
+        mReserve.abandon();
         mLedger.retire(render::MemoryDomain::StagingRings, pTotal, 0);
         mLedger.retire(render::MemoryDomain::CurrentReserve, rTotal, 0);
         mOpened = false;
@@ -501,10 +571,19 @@ class GlMeshRuntime final
     render::slabs::PrivateUvPool<GlSlabBackend> mPrivateUvs;
     GlPersistentUploadRing mDirtyRowRing;
     GlPersistentUploadRing mOrderViewRing;
+    GlPersistentUploadRing mSliceUploadRing;
+    struct OverflowBuffer
+    {
+        GLuint buffer{};
+        std::uint64_t retireFence{};
+    };
+    std::vector<OverflowBuffer> mOverflowBuffers;
     std::unordered_map<MeshVaoKey, GLuint, MeshVaoKeyHash> mVaos;
     GLint mUboAlignment{256};
     render::slabs::FlushMetrics mLastFlush{};
     std::uint64_t mDisplaySerial{0};
+    std::uint64_t mActiveFence{1};
+    std::uint64_t mOverflowAllocations{0};
     bool mOpened{false};
 
     GLuint acquireVao(const MeshVaoKey& key, const render::mesh::PageBuffers& pageGpu) noexcept
@@ -581,14 +660,22 @@ class GlMeshRuntime final
 
 public:
     explicit GlMeshRuntime(std::uint64_t epoch)
-        : mStore(mLedger, epoch, /*maxPageCount=*/64, /*verifyBytes=*/false,
-                 render::mesh::kDefaultPageBytes, GlMeshPageBackend{this}),
-          mPlacements(mLedger, render::mesh_records::kSlabBytes, /*maxSlabs=*/16),
-          mLooks(mLedger, render::mesh_records::kSlabBytes, /*maxSlabs=*/16),
-          mPrivateUvs(mLedger, render::mesh_records::kSlabBytes, /*maxPages=*/8),
+        : mStore(mLedger, epoch, /*maxPageCount=*/40, /*verifyBytes=*/false,
+                 render::mesh::kDefaultStreamBytes, GlMeshPageBackend{this}),
+          mPlacements(mLedger, render::mesh_records::kSlabBytes, /*maxSlabs=*/8),
+          mLooks(mLedger, render::mesh_records::kSlabBytes, /*maxSlabs=*/8),
+          mPrivateUvs(mLedger, render::mesh_records::kSlabBytes, /*maxPages=*/4),
           mDirtyRowRing(mLedger),
-          mOrderViewRing(mLedger)
+          mOrderViewRing(mLedger),
+          mSliceUploadRing(mLedger)
     {
+        // Configure explicit per-domain budgets within the 1 GiB Area 5 device budget (F3):
+        mLedger.setDomainBudget(render::MemoryDomain::MeshStore,      512ull << 20);
+        mLedger.setDomainBudget(render::MemoryDomain::PlacementSlabs, 128ull << 20);
+        mLedger.setDomainBudget(render::MemoryDomain::LookSlabs,      128ull << 20);
+        mLedger.setDomainBudget(render::MemoryDomain::AuxStreamSlabs,  64ull << 20);
+        mLedger.setDomainBudget(render::MemoryDomain::StagingRings,    96ull << 20);
+        mLedger.setDomainBudget(render::MemoryDomain::CurrentReserve,  48ull << 20);
     }
 
     ~GlMeshRuntime()
@@ -606,10 +693,12 @@ public:
         glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &align);
         mUboAlignment = std::max<GLint>(align, 16);
 
-        // Dirty-row ring: 2 MiB/slot primary + 1 MiB/slot CurrentReserve
-        // Order+View ring: 4 MiB/slot primary + 2 MiB/slot CurrentReserve
-        if (!mDirtyRowRing.open(2u << 20, 1u << 20, true) ||
-            !mOrderViewRing.open(4u << 20, 2u << 20, true))
+        // Dirty-row ring: 4 MiB/slot primary (12 MiB) + 2 MiB/slot CurrentReserve (6 MiB)
+        // Order+View ring: 8 MiB/slot primary (24 MiB) + 4 MiB/slot CurrentReserve (12 MiB)
+        // Slice-upload ring: 4 MiB/slot primary (12 MiB) + 2 MiB/slot CurrentReserve (6 MiB)
+        if (!mDirtyRowRing.open(4u << 20, 2u << 20, true) ||
+            !mOrderViewRing.open(8u << 20, 4u << 20, true) ||
+            !mSliceUploadRing.open(4u << 20, 2u << 20, true))
         {
             close();
             return false;
@@ -628,6 +717,12 @@ public:
             }
         }
         mVaos.clear();
+        for (auto& ob : mOverflowBuffers)
+        {
+            if (ob.buffer) glDeleteBuffers(1, &ob.buffer);
+        }
+        mOverflowBuffers.clear();
+        mSliceUploadRing.close();
         mOrderViewRing.close();
         mDirtyRowRing.close();
         mPrivateUvs.close();
@@ -635,6 +730,37 @@ public:
         mPlacements.close();
         mStore.close();
         mOpened = false;
+    }
+
+    // Drop GL handles without issuing deletes when the owning GL context was lost or replaced (F2).
+    void abandon() noexcept
+    {
+        mVaos.clear();
+        mOverflowBuffers.clear();
+        mSliceUploadRing.abandon();
+        mOrderViewRing.abandon();
+        mDirtyRowRing.abandon();
+        mPrivateUvs.abandon();
+        mLooks.abandon();
+        mPlacements.abandon();
+        mStore.abandon();
+        mOpened = false;
+    }
+
+    void invalidateBufferVaos(GLuint orderBuf) noexcept
+    {
+        for (auto it = mVaos.begin(); it != mVaos.end(); )
+        {
+            if (it->first.orderBuffer == orderBuf)
+            {
+                if (it->second) glDeleteVertexArrays(1, &it->second);
+                it = mVaos.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
     }
 
     void invalidateMeshPageVaos(render::mesh::Index meshPage) noexcept
@@ -657,21 +783,49 @@ public:
     {
         if (!mOpened) return;
         ++mDisplaySerial;
+        mActiveFence = completedFence + 1;
         mStore.collect(completedFence);
         mPlacements.collect(completedFence);
         mLooks.collect(completedFence);
         mPrivateUvs.collect(completedFence);
         mDirtyRowRing.beginDisplay(completedFence);
         mOrderViewRing.beginDisplay(completedFence);
+        mSliceUploadRing.beginDisplay(completedFence);
+        std::size_t write = 0;
+        for (std::size_t i = 0; i < mOverflowBuffers.size(); ++i)
+        {
+            if (mOverflowBuffers[i].retireFence <= completedFence)
+            {
+                invalidateBufferVaos(mOverflowBuffers[i].buffer);
+                if (mOverflowBuffers[i].buffer)
+                {
+                    glDeleteBuffers(1, &mOverflowBuffers[i].buffer);
+                }
+            }
+            else
+            {
+                mOverflowBuffers[write++] = mOverflowBuffers[i];
+            }
+        }
+        mOverflowBuffers.resize(write);
         mLastFlush = {};
     }
 
     void sealDisplay(std::uint64_t nextFence) noexcept
     {
         if (!mOpened) return;
+        mActiveFence = nextFence;
         mDirtyRowRing.sealDisplay(nextFence);
         mOrderViewRing.sealDisplay(nextFence);
+        mSliceUploadRing.sealDisplay(nextFence);
+        for (auto& ob : mOverflowBuffers)
+        {
+            if (ob.retireFence == 0) ob.retireFence = nextFence;
+        }
     }
+
+    render::slabs::StagingAllocator& sliceUploadRing() noexcept { return mSliceUploadRing; }
+    std::uint64_t overflowAllocations() const noexcept { return mOverflowAllocations; }
 
     // Must be called once at the end of outer scene preparation before whichever view runs first.
     bool flushTablesBeforeFirstView(bool allowCurrentReserve = true)
@@ -696,15 +850,23 @@ public:
     {
         const std::size_t alignedSize = (sizeof(view) + std::size_t(mUboAlignment) - 1) &
                                         ~(std::size_t(mUboAlignment) - 1);
-        auto slice = mOrderViewRing.allocate(alignedSize, std::size_t(mUboAlignment), allowReserve);
-        if (!slice) return {};
-        std::memcpy(slice->cpuPtr, &view, sizeof(view));
-        if (alignedSize > sizeof(view))
+        if (auto slice = mOrderViewRing.allocate(alignedSize, std::size_t(mUboAlignment), allowReserve))
         {
-            std::memset(slice->cpuPtr + sizeof(view), 0, alignedSize - sizeof(view));
+            std::memcpy(slice->cpuPtr, &view, sizeof(view));
+            if (alignedSize > sizeof(view))
+            {
+                std::memset(slice->cpuPtr + sizeof(view), 0, alignedSize - sizeof(view));
+            }
+            mOrderViewRing.flushExplicit(*slice, alignedSize);
+            return ViewBinding{slice->buffer, slice->offset, sizeof(view)};
         }
-        mOrderViewRing.flushExplicit(*slice, alignedSize);
-        return ViewBinding{slice->buffer, slice->offset, sizeof(view)};
+        // Fenced overflow spill buffer so an extreme multi-cascade/multi-lamp frame never drops draws (S4).
+        GLuint spill = createDeviceDsaBuffer(alignedSize);
+        if (!spill) return {};
+        glNamedBufferSubData(spill, 0, GLsizeiptr(sizeof(view)), &view);
+        mOverflowBuffers.push_back(OverflowBuffer{spill, 0});
+        ++mOverflowAllocations;
+        return ViewBinding{spill, 0, sizeof(view)};
     }
 
     struct OrderAllocation
@@ -721,17 +883,25 @@ public:
         if (orders.empty()) return {};
         constexpr std::size_t stride = sizeof(render::mesh_records::OrderRecord);
         const std::size_t bytes = orders.size() * stride;
-        auto slice = mOrderViewRing.allocate(bytes, stride, allowReserve);
-        if (!slice || (slice->offset % stride) != 0)
+        if (auto slice = mOrderViewRing.allocate(bytes, stride, allowReserve))
         {
-            return {};
+            if ((slice->offset % stride) == 0)
+            {
+                std::memcpy(slice->cpuPtr, orders.data(), bytes);
+                mOrderViewRing.flushExplicit(*slice, bytes);
+                return OrderAllocation{
+                    slice->buffer,
+                    static_cast<std::uint32_t>(slice->offset / stride),
+                    slice->fromReserve};
+            }
         }
-        std::memcpy(slice->cpuPtr, orders.data(), bytes);
-        mOrderViewRing.flushExplicit(*slice, bytes);
-        return OrderAllocation{
-            slice->buffer,
-            static_cast<std::uint32_t>(slice->offset / stride),
-            slice->fromReserve};
+        // Fenced overflow spill buffer so ring exhaustion never drops draws after mirror retirement (S4).
+        GLuint spill = createDeviceDsaBuffer(bytes);
+        if (!spill) return {};
+        glNamedBufferSubData(spill, 0, GLsizeiptr(bytes), orders.data());
+        mOverflowBuffers.push_back(OverflowBuffer{spill, 0});
+        ++mOverflowAllocations;
+        return OrderAllocation{spill, 0u, true};
     }
 
     template<class IndirectQueue>

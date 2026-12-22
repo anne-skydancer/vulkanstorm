@@ -93,6 +93,7 @@ public:
     static void noteDrawable(LLDrawable* drawable, Cause cause, Source source = Source::Other);
     static void pushExtents(LLDrawable* drawable, Cause cause); // the drawable's extents, no skip test, no flag refresh
     static void pushBox(const llprojectorpool::Aabb& box, Cause cause);
+    static bool pushBoxForDrawable(LLDrawable* drawable, const llprojectorpool::Aabb& box, Cause cause);
 
     // LLPipeline::markRebuild: only a rebuild that can change the picture counts (llprojectorpool::rebuildDirties: volume, rigged,
     // position alone; not texcoord, colour or the whole REBUILD_GEOMETRY set).

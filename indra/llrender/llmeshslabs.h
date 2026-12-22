@@ -49,7 +49,9 @@ struct FlushMetrics
     std::size_t contiguousSpans{};
     std::size_t copiedBytes{};
     std::size_t reserveBytes{};
+    std::size_t spillBytes{};
     bool usedCurrentReserve{};
+    bool usedDirectSpill{};
 };
 
 struct NullSlabCallbacks
@@ -203,8 +205,11 @@ class PersistentSlabTable final
 
     struct Slab
     {
+        static constexpr Index kCpuGrowStep = 4096u;
+
         std::uint32_t gpuBuffer{};
         Index capacity{};
+        Index highWater{0};
         Index liveCount{};
         std::vector<Index> freeRows;
         std::vector<RetiredRow> retiringRows;
@@ -217,18 +222,45 @@ class PersistentSlabTable final
 
         explicit Slab(Index rowsPerSlab, std::uint32_t buffer)
             : gpuBuffer(buffer),
-              capacity(rowsPerSlab),
-              shadow(rowsPerSlab),
-              staged(rowsPerSlab),
-              generations(rowsPerSlab, 0),
-              dirtyFlag(rowsPerSlab, 0),
-              publishedOnce(rowsPerSlab, 0)
+              capacity(rowsPerSlab)
         {
-            freeRows.reserve(rowsPerSlab);
-            for (Index i = rowsPerSlab; i > 0; --i)
+            const Index initCap = std::min(rowsPerSlab, kCpuGrowStep);
+            growCpuVectors(initCap);
+        }
+
+        void growCpuVectors(Index minSize)
+        {
+            if (minSize <= generations.size())
             {
-                freeRows.push_back(i - 1);
+                return;
             }
+            const Index target = std::min(capacity, std::max<Index>(minSize, Index(generations.size()) + kCpuGrowStep));
+            shadow.resize(target);
+            staged.resize(target);
+            generations.resize(target, 0);
+            dirtyFlag.resize(target, 0);
+            publishedOnce.resize(target, 0);
+        }
+
+        bool hasAvailableRow() const noexcept
+        {
+            return !freeRows.empty() || highWater < capacity;
+        }
+
+        Index takeRow()
+        {
+            if (!freeRows.empty())
+            {
+                const Index r = freeRows.back();
+                freeRows.pop_back();
+                return r;
+            }
+            const Index r = highWater++;
+            if (r >= generations.size())
+            {
+                growCpuVectors(r + 1u);
+            }
+            return r;
         }
     };
 
@@ -279,7 +311,8 @@ public:
     const Row& shadowRow(RowSlot slot) const
     {
         if (slot.page >= mSlabs.size() || !mSlabs[slot.page] ||
-            slot.row >= mRowsPerSlab || mSlabs[slot.page]->generations[slot.row] != slot.generation)
+            slot.row >= mSlabs[slot.page]->generations.size() ||
+            mSlabs[slot.page]->generations[slot.row] != slot.generation)
         {
             throw std::logic_error("stale or invalid RowSlot");
         }
@@ -287,8 +320,21 @@ public:
         return slab.dirtyFlag[slot.row] ? slab.staged[slot.row] : slab.shadow[slot.row];
     }
 
-    // Reserve and allocate a stable (page, row) slot. New arrivals pass allowNewSlab=true;
-    // returns nullopt under budget/capacity pressure without mutating existing rows.
+    bool isPublished(RowSlot slot) const noexcept
+    {
+        if (slot.page >= mSlabs.size() || !mSlabs[slot.page])
+        {
+            return false;
+        }
+        const auto& slab = *mSlabs[slot.page];
+        return slot.row < slab.generations.size() &&
+               slab.generations[slot.row] == slot.generation &&
+               slab.publishedOnce[slot.row] != 0 &&
+               slab.dirtyFlag[slot.row] == 0;
+    }
+
+    // Reserve and allocate a stable (page, row) slot.
+    // Returns nullopt under budget/capacity pressure without mutating existing rows.
     std::optional<RowSlot> acquire(const Row& initialValue)
     {
         Index targetPage = UINT32_MAX;
@@ -299,7 +345,7 @@ public:
             {
                 emptyPage = std::min(emptyPage, p);
             }
-            else if (!mSlabs[p]->freeRows.empty())
+            else if (mSlabs[p]->hasAvailableRow())
             {
                 targetPage = p;
                 break;
@@ -334,8 +380,7 @@ public:
         }
 
         auto& slab = *mSlabs[targetPage];
-        const Index row = slab.freeRows.back();
-        slab.freeRows.pop_back();
+        const Index row = slab.takeRow();
         ++slab.liveCount;
         const Serial gen = mNextGeneration++;
         slab.generations[row] = gen;
@@ -357,7 +402,7 @@ public:
             return false;
         }
         auto& slab = *mSlabs[slot.page];
-        if (slot.row >= mRowsPerSlab || slab.generations[slot.row] != slot.generation)
+        if (slot.row >= slab.generations.size() || slab.generations[slot.row] != slot.generation)
         {
             return false;
         }
@@ -390,7 +435,7 @@ public:
             return;
         }
         auto& slab = *mSlabs[slot.page];
-        if (slot.row >= mRowsPerSlab || slab.generations[slot.row] != slot.generation)
+        if (slot.row >= slab.generations.size() || slab.generations[slot.row] != slot.generation)
         {
             return;
         }
@@ -438,13 +483,14 @@ public:
         }
     }
 
-    // Stages all dirty rows into retired UploadRing (or CurrentReserve if allowReserve=true)
-    // and issues contiguous glCopyNamedBufferSubData spans once before the first view.
-    // No glMemoryBarrier is emitted (OpenGL 4.6 §6.6 & §7.13.2).
+    // Stages dirty rows in bounded chunks into retired UploadRing (or CurrentReserve when
+    // allowReserve=true), spilling any overflow runs via uploadDeviceRange when allowDirectSpill=true
+    // so arbitrarily large arrival bursts (>10k rows) publish completely in one pass (S3).
     bool flushBeforeFirstView(StagingAllocator& staging,
                               bool allowReserve,
                               FlushMetrics& outMetrics,
-                              std::vector<CopySpan>* recordedSpans = nullptr)
+                              std::vector<CopySpan>* recordedSpans = nullptr,
+                              bool allowDirectSpill = true)
     {
         struct PendingRun
         {
@@ -455,6 +501,7 @@ public:
 
         std::vector<PendingRun> runs;
         std::size_t totalDirtyRows = 0;
+        constexpr Index kMaxChunkRows = static_cast<Index>(std::max<std::size_t>(1, (256u * 1024u) / sizeof(Row)));
 
         for (Index p = 0; p < mSlabs.size(); ++p)
         {
@@ -466,12 +513,13 @@ public:
             std::sort(slab.dirtyList.begin(), slab.dirtyList.end());
             slab.dirtyList.erase(std::unique(slab.dirtyList.begin(), slab.dirtyList.end()),
                                  slab.dirtyList.end());
+            const Index validBound = static_cast<Index>(slab.generations.size());
 
             Index i = 0;
             while (i < slab.dirtyList.size())
             {
                 const Index r = slab.dirtyList[i];
-                if (!slab.dirtyFlag[r] || slab.generations[r] == 0)
+                if (r >= validBound || !slab.dirtyFlag[r] || slab.generations[r] == 0)
                 {
                     ++i;
                     continue;
@@ -480,90 +528,150 @@ public:
                 while (i + count < slab.dirtyList.size())
                 {
                     const Index nextRow = slab.dirtyList[i + count];
-                    if (nextRow != r + count || !slab.dirtyFlag[nextRow] || slab.generations[nextRow] == 0)
+                    if (nextRow != r + count || nextRow >= validBound ||
+                        !slab.dirtyFlag[nextRow] || slab.generations[nextRow] == 0)
                     {
                         break;
                     }
                     ++count;
                 }
-                runs.push_back(PendingRun{p, r, count});
-                totalDirtyRows += count;
+                // Split huge contiguous runs into <= 256 KiB sub-runs so chunk allocation always fits small ring slots.
+                Index subOffset = 0;
+                while (subOffset < count)
+                {
+                    const Index subCount = std::min(kMaxChunkRows, count - subOffset);
+                    runs.push_back(PendingRun{p, r + subOffset, subCount});
+                    totalDirtyRows += subCount;
+                    subOffset += subCount;
+                }
                 i += count;
             }
+            slab.dirtyList.clear();
         }
 
         if (totalDirtyRows == 0)
         {
-            for (auto& opt : mSlabs)
-            {
-                if (opt)
-                {
-                    opt->dirtyList.clear();
-                }
-            }
             return true;
         }
 
-        const std::size_t totalBytes = totalDirtyRows * sizeof(Row);
-        auto slice = staging.allocate(totalBytes, 16, allowReserve);
-        if (!slice)
+        std::size_t idx = 0;
+        bool allPublished = true;
+        while (idx < runs.size())
         {
-            return false;
-        }
-
-        std::size_t cursor = 0;
-        for (const auto& run : runs)
-        {
-            auto& slab = *mSlabs[run.page];
-            const std::size_t spanBytes = std::size_t(run.rowCount) * sizeof(Row);
-            std::memcpy(slice->cpuPtr + cursor, &slab.staged[run.firstRow], spanBytes);
-            cursor += spanBytes;
-        }
-        staging.flushExplicit(*slice, totalBytes);
-
-        cursor = 0;
-        for (const auto& run : runs)
-        {
-            auto& slab = *mSlabs[run.page];
-            const std::size_t spanBytes = std::size_t(run.rowCount) * sizeof(Row);
-            const CopySpan span{
-                slice->buffer,
-                slab.gpuBuffer,
-                slice->offset + cursor,
-                std::size_t(run.firstRow) * sizeof(Row),
-                spanBytes,
-                slice->fromReserve};
-            mCallbacks.copyBufferRange(span);
-            if (recordedSpans)
+            // Greedily batch consecutive sub-runs up to 256 KiB per ring allocation.
+            std::size_t batchEnd = idx;
+            std::size_t batchRows = 0;
+            while (batchEnd < runs.size())
             {
-                recordedSpans->push_back(span);
+                const std::size_t nextRows = batchRows + runs[batchEnd].rowCount;
+                if (batchEnd > idx && nextRows > kMaxChunkRows)
+                {
+                    break;
+                }
+                batchRows = nextRows;
+                ++batchEnd;
             }
-            std::memcpy(&slab.shadow[run.firstRow], &slab.staged[run.firstRow], spanBytes);
-            for (Index k = 0; k < run.rowCount; ++k)
+
+            const std::size_t batchBytes = batchRows * sizeof(Row);
+            auto slice = staging.allocate(batchBytes, 16, allowReserve);
+            if (!slice && batchEnd > idx + 1)
             {
-                slab.dirtyFlag[run.firstRow + k] = 0;
-                slab.publishedOnce[run.firstRow + k] = 1;
+                // Retry with just the single sub-run at idx in case remaining ring tail is smaller than 256 KiB.
+                batchEnd = idx + 1;
+                batchRows = runs[idx].rowCount;
+                slice = staging.allocate(batchRows * sizeof(Row), 16, allowReserve);
             }
-            cursor += spanBytes;
+
+            if (slice)
+            {
+                const std::size_t allocBytes = batchRows * sizeof(Row);
+                std::size_t cursor = 0;
+                for (std::size_t r = idx; r < batchEnd; ++r)
+                {
+                    auto& slab = *mSlabs[runs[r].page];
+                    const std::size_t spanBytes = std::size_t(runs[r].rowCount) * sizeof(Row);
+                    std::memcpy(slice->cpuPtr + cursor, &slab.staged[runs[r].firstRow], spanBytes);
+                    cursor += spanBytes;
+                }
+                staging.flushExplicit(*slice, allocBytes);
+
+                cursor = 0;
+                for (std::size_t r = idx; r < batchEnd; ++r)
+                {
+                    auto& slab = *mSlabs[runs[r].page];
+                    const std::size_t spanBytes = std::size_t(runs[r].rowCount) * sizeof(Row);
+                    const CopySpan span{
+                        slice->buffer,
+                        slab.gpuBuffer,
+                        slice->offset + cursor,
+                        std::size_t(runs[r].firstRow) * sizeof(Row),
+                        spanBytes,
+                        slice->fromReserve};
+                    mCallbacks.copyBufferRange(span);
+                    if (recordedSpans)
+                    {
+                        recordedSpans->push_back(span);
+                    }
+                    std::memcpy(&slab.shadow[runs[r].firstRow], &slab.staged[runs[r].firstRow], spanBytes);
+                    for (Index k = 0; k < runs[r].rowCount; ++k)
+                    {
+                        slab.dirtyFlag[runs[r].firstRow + k] = 0;
+                        slab.publishedOnce[runs[r].firstRow + k] = 1;
+                    }
+                    cursor += spanBytes;
+                }
+
+                outMetrics.dirtyRows += batchRows;
+                outMetrics.contiguousSpans += (batchEnd - idx);
+                outMetrics.copiedBytes += allocBytes;
+                if (slice->fromReserve)
+                {
+                    outMetrics.reserveBytes += allocBytes;
+                    outMetrics.usedCurrentReserve = true;
+                }
+                idx = batchEnd;
+                continue;
+            }
+
+            if (allowDirectSpill)
+            {
+                const auto& run = runs[idx];
+                auto& slab = *mSlabs[run.page];
+                const std::size_t spanBytes = std::size_t(run.rowCount) * sizeof(Row);
+                mCallbacks.uploadDeviceRange(slab.gpuBuffer,
+                                             std::size_t(run.firstRow) * sizeof(Row),
+                                             &slab.staged[run.firstRow],
+                                             spanBytes);
+                std::memcpy(&slab.shadow[run.firstRow], &slab.staged[run.firstRow], spanBytes);
+                for (Index k = 0; k < run.rowCount; ++k)
+                {
+                    slab.dirtyFlag[run.firstRow + k] = 0;
+                    slab.publishedOnce[run.firstRow + k] = 1;
+                }
+                outMetrics.dirtyRows += run.rowCount;
+                outMetrics.contiguousSpans += 1;
+                outMetrics.copiedBytes += spanBytes;
+                outMetrics.spillBytes += spanBytes;
+                outMetrics.usedDirectSpill = true;
+                ++idx;
+            }
+            else
+            {
+                // Preserve remaining runs in dirtyList when direct spill is disabled (unit tests).
+                for (std::size_t r = idx; r < runs.size(); ++r)
+                {
+                    auto& slab = *mSlabs[runs[r].page];
+                    for (Index k = 0; k < runs[r].rowCount; ++k)
+                    {
+                        slab.dirtyList.push_back(runs[r].firstRow + k);
+                    }
+                }
+                allPublished = false;
+                break;
+            }
         }
 
-        for (auto& opt : mSlabs)
-        {
-            if (opt)
-            {
-                opt->dirtyList.clear();
-            }
-        }
-
-        outMetrics.dirtyRows += totalDirtyRows;
-        outMetrics.contiguousSpans += runs.size();
-        outMetrics.copiedBytes += totalBytes;
-        if (slice->fromReserve)
-        {
-            outMetrics.reserveBytes += totalBytes;
-            outMetrics.usedCurrentReserve = true;
-        }
-        return true;
+        return allPublished;
     }
 
     void close() noexcept
@@ -574,6 +682,21 @@ public:
             {
                 const std::uint64_t bytes = std::uint64_t(opt->capacity) * sizeof(Row);
                 mCallbacks.destroyDeviceBuffer(opt->gpuBuffer);
+                opt.reset();
+                mLedger.retire(Domain, bytes, 0);
+            }
+        }
+        mSlabs.clear();
+    }
+
+    void abandon() noexcept
+    {
+        for (auto& opt : mSlabs)
+        {
+            if (opt)
+            {
+                const std::uint64_t bytes = std::uint64_t(opt->capacity) * sizeof(Row);
+                opt->gpuBuffer = 0;
                 opt.reset();
                 mLedger.retire(Domain, bytes, 0);
             }
@@ -644,11 +767,11 @@ public:
         close();
     }
 
-    std::uint32_t pageBuffer(Index page) const
+    std::uint32_t pageBuffer(Index page) const noexcept
     {
         if (page >= mPages.size() || !mPages[page])
         {
-            throw std::out_of_range("invalid PrivateUvPool page");
+            return 0u;
         }
         return mPages[page]->gpuBuffer;
     }
@@ -772,6 +895,22 @@ public:
             {
                 const std::uint64_t bytes = std::uint64_t(opt->capacity) * 2ull * sizeof(float);
                 mCallbacks.destroyDeviceBuffer(opt->gpuBuffer);
+                opt.reset();
+                mLedger.retire(MemoryDomain::AuxStreamSlabs, bytes, 0);
+            }
+        }
+        mPages.clear();
+        mRetired.clear();
+    }
+
+    void abandon() noexcept
+    {
+        for (auto& opt : mPages)
+        {
+            if (opt)
+            {
+                const std::uint64_t bytes = std::uint64_t(opt->capacity) * 2ull * sizeof(float);
+                opt->gpuBuffer = 0;
                 opt.reset();
                 mLedger.retire(MemoryDomain::AuxStreamSlabs, bytes, 0);
             }

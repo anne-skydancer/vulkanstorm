@@ -70,6 +70,8 @@ uniform int displayPose;
 layout(std430, binding = 7) readonly buffer StructuredBuffer_matrixx3Cfloatx2C3x2C4x3E_t_0 {
     mat3x4 _data[];
 } posedJoints;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct OriginalVertex_0
 {
     vec4 position_0;
@@ -368,6 +370,8 @@ uniform int displayPose;
 layout(std430, binding = 7) readonly buffer StructuredBuffer_matrixx3Cfloatx2C3x2C4x3E_t_0 {
     mat3x4 _data[];
 } posedJoints;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct OriginalVertex_0
 {
     vec4 position_0;
@@ -649,6 +653,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct FetchedVertex_0
 {
     vec3 position_0;
@@ -905,6 +911,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct FetchedVertex_0
 {
     vec3 position_0;
@@ -1144,6 +1152,8 @@ uniform int displayPose;
 layout(std430, binding = 7) readonly buffer StructuredBuffer_matrixx3Cfloatx2C3x2C4x3E_t_0 {
     mat3x4 _data[];
 } posedJoints;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct OriginalVertex_0
 {
     vec4 position_0;
@@ -1448,6 +1458,8 @@ uniform int displayPose;
 layout(std430, binding = 7) readonly buffer StructuredBuffer_matrixx3Cfloatx2C3x2C4x3E_t_0 {
     mat3x4 _data[];
 } posedJoints;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct OriginalVertex_0
 {
     vec4 position_0;
@@ -1738,6 +1750,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct FetchedVertex_0
 {
     vec3 position_0;
@@ -1999,6 +2013,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct FetchedVertex_0
 {
     vec3 position_0;
@@ -2214,7 +2230,7 @@ void main()
     uint _S17 = order_inOrderA_0.x;
     uint _S18 = order_inOrderA_0.y;
     vec4 clip_0 = Columns_apply_0(makeColumns_0(), Columns_apply_0(matToColumns_0((((regionMvMat4_0(0U)) * (inlineSkinTransform_0(v_1.weights_0))))), vec4(v_1.position_1, 1.0)));
-    float _S19 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S19 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S20 = int((order_inOrderA_0.w) & 255U);
     vec4  baseMap_0[2];
     unpackPbrChannel_0(_S18, 0U, baseMap_0);
@@ -2232,7 +2248,7 @@ void main()
     OrderInput_0 _S20 = OrderInput_0(order_inTint_0, order_inGlow_0, order_inOrderA_0, order_inOrderB_0);
     FetchedVertex_0 v_1 = fetchFull_0(_S20, uint(gl_VertexID - gl_BaseVertex));
     vec4 clip_0 = Columns_apply_0(makeColumns_0(), Columns_apply_0(matToColumns_0((((regionMvMat4_0(0U)) * (inlineSkinTransform_0(v_1.weights_0))))), vec4(v_1.position_1, 1.0)));
-    float _S21 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S21 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S22 = int((order_inOrderA_0.w) & 255U);
     vec2 _S23 = resolveClassicUV_0(v_1, order_inOrderA_0.x, order_inOrderA_0.y, 0U);
     gl_Position = clip_0;
@@ -2250,7 +2266,7 @@ void main()
     uint _S18 = order_inOrderA_0.x;
     uint _S19 = order_inOrderA_0.y;
     vec4 clip_0 = Columns_apply_0(regionCombinedColumns_0(((order_inOrderA_0.w) >> 8U) & 15U), vec4(affinePlace_0(_S18, v_1.position_0), 1.0));
-    float _S20 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S20 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S21 = int((order_inOrderA_0.w) & 255U);
     vec4  baseMap_0[2];
     unpackPbrChannel_0(_S19, 0U, baseMap_0);
@@ -2269,7 +2285,7 @@ void main()
     FetchedVertex_0 v_1 = fetchFull_0(_S21, uint(gl_VertexID - gl_BaseVertex));
     uint _S22 = order_inOrderA_0.x;
     vec4 clip_0 = Columns_apply_0(regionCombinedColumns_0(((order_inOrderA_0.w) >> 8U) & 15U), vec4(affinePlace_0(_S22, v_1.position_0), 1.0));
-    float _S23 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S23 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S24 = int((order_inOrderA_0.w) & 255U);
     vec2 _S25 = resolveClassicUV_0(v_1, _S22, order_inOrderA_0.y, 0U);
     gl_Position = clip_0;
@@ -2288,7 +2304,7 @@ void main()
     uint _S17 = order_inOrderA_0.x;
     uint _S18 = order_inOrderA_0.y;
     vec4 clip_0 = Columns_apply_0(makeColumns_0(), Columns_apply_0(matToColumns_0((((regionMvMat4_0(0U)) * (inlineSkinTransform_0(v_1.weights_0))))), vec4(v_1.position_1, 1.0)));
-    float _S19 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S19 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S20 = int((order_inOrderA_0.w) & 255U);
     vec4  baseMap_0[2];
     unpackPbrChannel_0(_S18, 0U, baseMap_0);
@@ -2307,7 +2323,7 @@ void main()
     OrderInput_0 _S20 = OrderInput_0(order_inTint_0, order_inGlow_0, order_inOrderA_0, order_inOrderB_0);
     FetchedVertex_0 v_1 = fetchFull_0(_S19, _S20, uint(gl_VertexID - gl_BaseVertex));
     vec4 clip_0 = Columns_apply_0(makeColumns_0(), Columns_apply_0(matToColumns_0((((regionMvMat4_0(0U)) * (inlineSkinTransform_0(v_1.weights_0))))), vec4(v_1.position_1, 1.0)));
-    float _S21 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S21 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S22 = int((order_inOrderA_0.w) & 255U);
     vec2 _S23 = resolveClassicUV_0(v_1, order_inOrderA_0.x, order_inOrderA_0.y, 0U);
     gl_Position = clip_0;
@@ -2326,7 +2342,7 @@ void main()
     uint _S18 = order_inOrderA_0.x;
     uint _S19 = order_inOrderA_0.y;
     vec4 clip_0 = Columns_apply_0(regionCombinedColumns_0(((order_inOrderA_0.w) >> 8U) & 15U), vec4(affinePlace_0(_S18, v_1.position_0), 1.0));
-    float _S20 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S20 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S21 = int((order_inOrderA_0.w) & 255U);
     vec4  baseMap_0[2];
     unpackPbrChannel_0(_S19, 0U, baseMap_0);
@@ -2346,7 +2362,7 @@ void main()
     FetchedVertex_0 v_1 = fetchFull_0(_S20, _S21, uint(gl_VertexID - gl_BaseVertex));
     uint _S22 = order_inOrderA_0.x;
     vec4 clip_0 = Columns_apply_0(regionCombinedColumns_0(((order_inOrderA_0.w) >> 8U) & 15U), vec4(affinePlace_0(_S22, v_1.position_0), 1.0));
-    float _S23 = 0.5 * (viewData.viewParams_0.x - 1.0) * clip_0.x;
+    float _S23 = 0.5 * (shadow_target_width - 1.0) * clip_0.x;
     int _S24 = int((order_inOrderA_0.w) & 255U);
     vec2 _S25 = resolveClassicUV_0(v_1, _S22, order_inOrderA_0.y, 0U);
     gl_Position = clip_0;

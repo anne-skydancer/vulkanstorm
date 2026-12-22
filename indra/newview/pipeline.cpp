@@ -7791,33 +7791,23 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                auto& caster = shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged);
-                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *caster.mRiggedVariant, true, true,
-                                                        sun_up, (F32)target_width, ALPHA_BLEND_CUTOFF, 1.f))
-                {
-                    lastAvatarGLTF = nullptr;
-                    continue;
-                }
-                caster.bind(rigged);
+                shadowCasterProgram(gDeferredShadowGLTFAlphaBlendProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *LLGLSLShader::sCurBoundShaderPtr, true, true, sun_up, (F32)target_width, ALPHA_BLEND_CUTOFF, SHADOW_BLEND_SOLID_ALPHA))
+                { lastAvatarGLTF = nullptr; continue; }
                 LLRenderPass::pushRiggedGLTFBatch(*pparams, lastAvatarGLTF, lastMeshIdGLTF, skipLastSkinGLTF);
             }
             else
             {
-                auto& caster = shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged);
-                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *caster.mRiggedVariant, true, false,
-                                                        sun_up, (F32)target_width, blend_minimum_alpha, SHADOW_BLEND_SOLID_ALPHA))
-                {
-                    lastAvatar = nullptr;
-                    continue;
-                }
-                caster.bind(rigged);
+                shadowCasterProgram(gDeferredShadowAlphaMaskProgram, rigged).bind(rigged);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA, SHADOW_BLEND_SOLID_ALPHA);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *LLGLSLShader::sCurBoundShaderPtr, true, false, sun_up, (F32)target_width, blend_minimum_alpha, SHADOW_BLEND_SOLID_ALPHA))
+                { lastAvatar = nullptr; continue; }
                 if (mSimplePool->uploadMatrixPalette(pparams->mAvatar, pparams->mSkinInfo, lastAvatar, lastMeshId, skipLastSkin))
                 {
                     mSimplePool->pushBatch(*pparams, true, true);
@@ -7828,31 +7818,23 @@ void LLPipeline::renderAlphaObjects(bool rigged)
         {
             if (pparams->mGLTFMaterial)
             {
-                auto& caster = blendProgram(true);
-                if (llmeshdraw::submitShadowAlphaSingle(*pparams, caster, false, true,
-                                                        sun_up, (F32)target_width, ALPHA_BLEND_CUTOFF, 1.f))
-                {
-                    continue;
-                }
-                caster.bind(false);
+                blendProgram(true).bind(false);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(ALPHA_BLEND_CUTOFF);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *LLGLSLShader::sCurBoundShaderPtr, false, true, sun_up, (F32)target_width, ALPHA_BLEND_CUTOFF, SHADOW_BLEND_SOLID_ALPHA))
+                { continue; }
                 LLRenderPass::pushGLTFBatch(*pparams);
             }
             else
             {
-                auto& caster = blendProgram(false);
-                if (llmeshdraw::submitShadowAlphaSingle(*pparams, caster, false, false,
-                                                        sun_up, (F32)target_width, blend_minimum_alpha, SHADOW_BLEND_SOLID_ALPHA))
-                {
-                    continue;
-                }
-                caster.bind(false);
+                blendProgram(false).bind(false);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1i(LLShaderMgr::SUN_UP_FACTOR, sun_up);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_TARGET_WIDTH, (float)target_width);
                 LLGLSLShader::sCurBoundShaderPtr->setMinimumAlpha(blend_minimum_alpha);
                 LLGLSLShader::sCurBoundShaderPtr->uniform1f(LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA, SHADOW_BLEND_SOLID_ALPHA);
+                if (llmeshdraw::submitShadowAlphaSingle(*pparams, *LLGLSLShader::sCurBoundShaderPtr, false, false, sun_up, (F32)target_width, blend_minimum_alpha, SHADOW_BLEND_SOLID_ALPHA))
+                { continue; }
                 mSimplePool->pushBatch(*pparams, true, true);
             }
         }

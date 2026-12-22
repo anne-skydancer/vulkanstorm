@@ -71,6 +71,8 @@ uniform int displayPose;
 layout(std430, binding = 7) readonly buffer StructuredBuffer_matrixx3Cfloatx2C3x2C4x3E_t_0 {
     mat3x4 _data[];
 } posedJoints;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct OriginalVertex_0
 {
     vec4 position_0;
@@ -439,6 +441,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct Columns_0
 {
     vec4 x_0;
@@ -790,6 +794,8 @@ uniform int displayPose;
 layout(std430, binding = 7) readonly buffer StructuredBuffer_matrixx3Cfloatx2C3x2C4x3E_t_0 {
     mat3x4 _data[];
 } posedJoints;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct OriginalVertex_0
 {
     vec4 position_0;
@@ -1167,6 +1173,8 @@ layout(std140, binding = 8) uniform MeshViewBlock
     uvec4 viewMeta_0;
     vec4 viewParams_0;
 }viewData;
+uniform float shadow_target_width;
+uniform int highlight_channel;
 struct Columns_0
 {
     vec4 x_0;
@@ -1497,9 +1505,9 @@ void main()
     vec2 _S36;
     if(((looks._data[uint(_S34)].packed_0.z) & 16U) != 0U)
     {
-        int ch_0 = int(viewData.viewParams_0.w);
+        int ch_0 = highlight_channel;
         bool _S37;
-        if(ch_0 >= 0)
+        if((highlight_channel) >= 0)
         {
             _S37 = ch_0 < 4;
         }
@@ -1539,9 +1547,9 @@ void main()
     vec2 _S41;
     if(((looks._data[uint(_S39)].packed_0.z) & 16U) != 0U)
     {
-        int ch_0 = int(viewData.viewParams_0.w);
+        int ch_0 = highlight_channel;
         bool _S42;
-        if(ch_0 >= 0)
+        if((highlight_channel) >= 0)
         {
             _S42 = ch_0 < 4;
         }
@@ -1582,9 +1590,9 @@ void main()
     vec2 _S36;
     if(((looks._data[uint(_S34)].packed_0.z) & 16U) != 0U)
     {
-        int ch_0 = int(viewData.viewParams_0.w);
+        int ch_0 = highlight_channel;
         bool _S37;
-        if(ch_0 >= 0)
+        if((highlight_channel) >= 0)
         {
             _S37 = ch_0 < 4;
         }
@@ -1625,9 +1633,9 @@ void main()
     vec2 _S41;
     if(((looks._data[uint(_S39)].packed_0.z) & 16U) != 0U)
     {
-        int ch_0 = int(viewData.viewParams_0.w);
+        int ch_0 = highlight_channel;
         bool _S42;
-        if(ch_0 >= 0)
+        if((highlight_channel) >= 0)
         {
             _S42 = ch_0 < 4;
         }
