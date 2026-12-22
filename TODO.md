@@ -16,6 +16,7 @@ Work branches are cut from `vkstorm-devel`, which was reset to the release tip (
 
 - [ ] **Hunt bottlenecks:** find out where the GPU and the CPU waste time.
 - [ ] **Find targets in the code** for streamlining, optimisation and correctness fixes.
+- [ ] **Mesh store:** investigate whether the existing code can actually support a project like a mesh store. A mesh store keeps each mesh once, in its own coordinates, with placement, look, pose and draw order held as separate records.
 
 ## Open decisions
 
