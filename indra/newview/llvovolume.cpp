@@ -7392,24 +7392,23 @@ U32 LLVolumeGeometryManager::genDrawInfo(LLSpatialGroup* group, U32 mask, LLFace
                     { // HACK - this should never happen, but sometimes we get a material that thinks it has alpha blending when it ought not
                         alpha_mode = LLMaterial::DIFFUSE_ALPHA_MODE_NONE;
                     }
-                    U32 mask = mat->getShaderMask(alpha_mode, is_alpha);
+                    U32 shader_mask = mat->getShaderMask(alpha_mode, is_alpha);
 
-                    U32 vb_mask = facep->getVertexBuffer() ? facep->getVertexBuffer()->getTypeMask() : mask;
-
-                    // HACK - this should also never happen, but sometimes we get here and the material thinks it has a specmap now
-                    // even though it didn't appear to have a specmap when the face was added to the list of faces
-                    if ((mask & 0x4) && !(vb_mask & LLVertexBuffer::MAP_TEXCOORD2))
+                    // A late specular map can lack UV2 in an already allocated legacy buffer.
+                    // Both mesh-store routes derive UV2 from the base UV and the look record.
+                    const auto* legacy_buffer = facep->getVertexBuffer();
+                    if ((shader_mask & 0x4) && legacy_buffer && !legacy_buffer->hasDataType(LLVertexBuffer::TYPE_TEXCOORD2))
                     {
-                        mask &= ~0x4;
+                        shader_mask &= ~0x4;
                     }
 
-                    llassert(mask < sizeof(pass)/sizeof(U32));
+                    llassert(shader_mask < sizeof(pass)/sizeof(U32));
 
-                    mask = llmin(mask, (U32)(sizeof(pass)/sizeof(U32)-1));
+                    shader_mask = llmin(shader_mask, (U32)(sizeof(pass)/sizeof(U32)-1));
 
                     // if this is going into alpha pool, distance sort MUST be true
-                    llassert(pass[mask] == LLRenderPass::PASS_ALPHA ? distance_sort : true);
-                    registerFace(group, facep, pass[mask]);
+                    llassert(pass[shader_mask] == LLRenderPass::PASS_ALPHA ? distance_sort : true);
+                    registerFace(group, facep, pass[shader_mask]);
                 }
             }
             else if (mat)

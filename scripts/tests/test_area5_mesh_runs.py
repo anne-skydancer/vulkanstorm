@@ -171,6 +171,59 @@ int main() {
 """
 
 
+MATERIAL = r"""
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+using U32 = uint32_t;
+#define llassert assert
+#define llmin std::min
+struct LLRenderPass {
+    enum : U32 { PASS_MATERIAL, PASS_ALPHA, PASS_MATERIAL_ALPHA_MASK, PASS_MATERIAL_ALPHA_EMISSIVE,
+                 PASS_SPECMAP, PASS_SPECMAP_MASK = 6, PASS_SPECMAP_EMISSIVE,
+                 PASS_NORMMAP, PASS_NORMMAP_MASK = 10, PASS_NORMMAP_EMISSIVE,
+                 PASS_NORMSPEC, PASS_NORMSPEC_MASK = 14, PASS_NORMSPEC_EMISSIVE };
+};
+struct LLVertexBuffer {
+    enum { TYPE_TEXCOORD2 = 4, MAP_TEXCOORD2 = 1 << TYPE_TEXCOORD2 };
+    U32 flags;
+    U32 getTypeMask() const { return flags; }
+    bool hasDataType(int attr) const { return (flags & (1u << attr)) != 0; }
+};
+struct Face {
+    LLVertexBuffer* legacy;
+    LLVertexBuffer* getVertexBuffer() const { return legacy; }
+};
+struct LLMaterial {
+    enum { DIFFUSE_ALPHA_MODE_NONE = 0, DIFFUSE_ALPHA_MODE_BLEND = 1 };
+    U32 selector;
+    U32 getDiffuseAlphaMode() const { return selector & 3; }
+    U32 getShaderMask(U32 mode, bool) const { return (selector & 12) | mode; }
+};
+U32 selectPass(Face* facep, LLMaterial* mat, bool distance_sort) {
+    const bool is_alpha = distance_sort;
+    U32 group = 0, result = 16;
+    auto registerFace = [&](U32, Face*, U32 pass) { result = pass; };
+    @PASSES@
+    return result;
+}
+int main() {
+    LLVertexBuffer complete{31}, late{15};
+    Face store{nullptr}, baked{&complete}, missing{&late};
+    for (U32 mask = 0; mask < 16; ++mask) {
+        LLMaterial mat{mask};
+        for (bool sorted : {false, true}) {
+            const bool blend = (mask & 3) == 1;
+            const U32 expected = blend ? (sorted ? 1u : mask & ~3u) : mask;
+            assert(selectPass(&baked, &mat, sorted) == expected);
+            assert(selectPass(&store, &mat, sorted) == expected);
+            assert(selectPass(&missing, &mat, sorted) == (expected & ~4u));
+        }
+    }
+}
+"""
+
+
 BIND_SHAPE = r"""
 #include <cmath>
 #include <cassert>
@@ -215,6 +268,12 @@ int main() {
 
 
 class MeshRuns(unittest.TestCase):
+    def test_material_pass_preserves_mesh_specular_maps(self):
+        cpp = (ROOT / 'indra/newview/llvovolume.cpp').read_text(encoding='utf-8-sig')
+        begin = cpp.index('static const U32 pass[]', cpp.index('U32 LLVolumeGeometryManager::genDrawInfo'))
+        end = cpp.index(';', cpp.index('registerFace(group, facep, pass[', begin)) + 1
+        self.compile_and_run(MATERIAL.replace('@PASSES@', cpp[begin:end]))
+
     def test_bind_shape_normal_cache(self):
         # Exercise the actual #709 path and the store with identical GLM flags.
         dirs = [*ROOT.glob('build-*/packages/include'), Path('/usr/include'), Path('/usr/local/include')]
