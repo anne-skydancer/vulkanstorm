@@ -417,10 +417,11 @@ runs:
         cmake --build "${{ inputs.directory }}" --config "$VIEWER_BUILD_TYPE" --parallel 3 \
           --target INTEGRATION_TEST_lltrace INTEGRATION_TEST_llinventory_runtime INTEGRATION_TEST_jsonrpcws INTEGRATION_TEST_wsserver \
           llprimitive_tests INTEGRATION_TEST_llnightsky INTEGRATION_TEST_llmodel_decomposition \
-          INTEGRATION_TEST_llcorehttp \
+          INTEGRATION_TEST_llcorehttp PROJECT_llmessage_TEST_llexperiencecache \
           PROJECT_llimage_TEST_llimageworker INTEGRATION_TEST_llimagej2c_decode
         # Building a unit or integration test target runs it (LL_ADD_PROJECT_UNIT_TESTS, LL_ADD_INTEGRATION_TEST: a
-        # post-build step that fails the build): llimageworker_test (the decode pool and its parallelFor) and
+        # post-build step that fails the build): llexperiencecache_test (experience callbacks run on the main
+        # coroutine), llimageworker_test (the decode pool and its parallelFor) and
         # llimagej2c_decode_test (the viewer's J2C interface through this build's codec, OpenJPEG or neo-j2k).
         # The USE_NEOJ2K build also checks the codec-independent rules (reduce factor, decode guard, SL decoder limits,
         # the J2K-only decoder) against neo-j2k itself, through its OpenJPEG-compatible headers
