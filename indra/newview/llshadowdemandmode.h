@@ -4,14 +4,9 @@
 
 namespace llshadowdemand
 {
-// Called on the display thread during setup. Control executables must
-// never acquire the experiment merely by allocating a sparse atlas.
+// The demand-driven experiment has no executable of its own any more.
 inline bool viewer()
 {
-#if LL_WINDOWS
-    return gDirUtilp && gDirUtilp->getExecutableFilename()=="vulkanstorm-demand.exe";
-#else
     return false;
-#endif
 }
 }

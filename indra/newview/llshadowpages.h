@@ -4,6 +4,9 @@
 #include "llshadowdemand.h"
 #include "llimagegl.h"
 #include <cstring>
+#if !LL_WINDOWS
+#include "SDL2/SDL_video.h"
+#endif
 
 // Owned by the display-thread shadow pool. Texture names stay in the pool,
 // which unbinds and deletes them at context shutdown. No GL in destructors.
@@ -60,7 +63,7 @@ public:
 
     static std::unique_ptr<LLShadowPages> create(U32 size, bool single = false)
     {
-#if LL_WINDOWS && defined(GL_ARB_sparse_texture)
+#if defined(GL_ARB_sparse_texture)
         GLint count = 0;
         glGetIntegerv(GL_NUM_EXTENSIONS,&count);
         bool supported = false;
@@ -68,7 +71,11 @@ public:
             if (!std::strcmp(reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS,i)),"GL_ARB_sparse_texture"))
                 supported = true;
         if (!supported) return {};
+#if LL_WINDOWS
         const auto proc = reinterpret_cast<Commit>(wglGetProcAddress("glTexPageCommitmentARB"));
+#else
+        const auto proc = reinterpret_cast<Commit>(SDL_GL_GetProcAddress("glTexPageCommitmentARB"));
+#endif
         if (!proc) return {};
         GLint limit = 32768;
         for (GLenum key : {GL_MAX_SPARSE_TEXTURE_SIZE_ARB, GL_MAX_TEXTURE_SIZE,

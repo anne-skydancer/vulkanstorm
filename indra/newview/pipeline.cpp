@@ -12894,8 +12894,6 @@ void LLPipeline::generateSunCascadesLegacy(LLCamera& camera, const LLVector3& li
         {
             static LLCullResult result[4];
             renderShadow(view[j], proj[j], shadow_cam, result[j], true);
-            if (!gCubeSnapshot)
-                render_extract::cascade(j, lightDir.mV, dist, glm::value_ptr(view[j]), glm::value_ptr(proj[j]), false);
         }
 
         mRT->shadow[j].flush();

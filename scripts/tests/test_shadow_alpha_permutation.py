@@ -150,7 +150,8 @@ class ShadowAlphaPermutation(unittest.TestCase):
         self.assertRegex(pipe, r'SHADOW_MASK_SOLID_ALPHA = 0\.f;')
         call = r'sCurBoundShaderPtr->uniform1f\(LLShaderMgr::DEFERRED_SHADOW_SOLID_ALPHA, (\w+)\);'
         # every bind of the two shared programs is followed by the uniform, with the right value
-        for m in re.finditer(r'(gDeferredShadow(?:Fullbright)?AlphaMaskProgram)\.bind\(rigged\);', pipe):
+        # (the resident code binds through shadowCasterProgram(...), or through the classic_mask reference)
+        for m in re.finditer(r'(?:shadowCasterProgram\(gDeferredShadow(?:Fullbright)?AlphaMaskProgram, rigged\)|classic_mask)\.bind\(rigged\);', pipe):
             tail = pipe[m.end():m.end() + 900]
             nxt = re.search(r'\.bind\(', tail)
             tail = tail[:nxt.start()] if nxt else tail
@@ -162,7 +163,7 @@ class ShadowAlphaPermutation(unittest.TestCase):
             want = 'SHADOW_BLEND_SOLID_ALPHA' if draw.group(0) == 'pushBatch' else 'SHADOW_MASK_SOLID_ALPHA'
             self.assertEqual(got.group(1), want, m.group(0))
         self.assertEqual(len(re.findall(call, pipe)), 4)
-        self.assertEqual(len(re.findall(r'gDeferredShadow(?:Fullbright)?AlphaMaskProgram\.bind\(rigged\);', pipe)), 4)
+        self.assertEqual(len(re.findall(r'(?:shadowCasterProgram\(gDeferredShadow(?:Fullbright)?AlphaMaskProgram, rigged\)|classic_mask)\.bind\(rigged\);', pipe)), 4)
 
     def test_classic_blend_minimum_alpha_is_005_only_under_stochastic(self):
         # renderAlphaObjects: the classic blend faces' minimum_alpha is 0.05 under Stochastic and the stock
@@ -176,7 +177,7 @@ class ShadowAlphaPermutation(unittest.TestCase):
         self.assertRegex(body, r'blend_minimum_alpha = RenderShadowMethod == LLShadowMethod::STOCHASTIC '
                                r'\? SHADOW_BLEND_MIN_ALPHA_STOCHASTIC : ALPHA_BLEND_CUTOFF;')
         # each classic (gDeferredShadowAlphaMaskProgram) bind sets it; the glTF blend binds keep the stock value
-        binds = list(re.finditer(r'gDeferredShadowAlphaMaskProgram\.bind\(rigged\);', body))
+        binds = list(re.finditer(r'classic_mask\.bind\(rigged\);', body))
         self.assertEqual(len(binds), 2)
         for m in binds:
             tail = body[m.end():m.end() + 700]
