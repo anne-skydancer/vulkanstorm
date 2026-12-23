@@ -123,7 +123,7 @@ inline bool snapshot(const LLUUID& id, const LLViewerObject* expected,
             const auto* te = v->getTE(i);
             if (!face || face->getDrawable()!=d || face->getViewerObject()!=obj || face->getTEOffset()!=i ||
                 face->isState(LLFace::RIGGED | LLFace::TEXTURE_ANIM) || face->mTextureMatrix ||
-                !te || te->hasMedia()) return false;
+                !te || !te->isGLTFRenderMaterialReady() || te->hasMedia()) return false;
             const auto& mesh = geometry->getVolumeFace(i);
             put(mesh.mPositions); put(mesh.mIndices); put(mesh.mNumVertices); put(mesh.mNumIndices);
             put(face); put(face->getVertexBuffer()); put(face->getPoolType());

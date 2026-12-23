@@ -1458,7 +1458,8 @@ namespace
         for (S32 i = 0; i < faces; ++i)
         {
             const LLTextureEntry* te = volume->getTE((U8)i);
-            if (!te || te->getColor().mV[VALPHA] > 0.004f || te->getGLTFRenderMaterial())
+            if (!te || te->getColor().mV[VALPHA] > 0.004f ||
+                !te->isGLTFRenderMaterialReady() || te->getGLTFRenderMaterial())
             {
                 return true;
             }

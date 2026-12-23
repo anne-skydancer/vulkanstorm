@@ -301,10 +301,12 @@ class Geometry
             const auto* face=d->getFace(i);
             const auto* te=v->getTE(U8(i));
             if (!face || !te || face->getTEOffset()!=i) { ++stats.skipped; continue; }
-            const auto* mat=te->getGLTFRenderMaterial();
-            if (mat ? mat->mAlphaMode!=LLGLTFMaterial::ALPHA_MODE_OPAQUE &&
+            // a face whose material is not settled yet stays a caster
+            const bool settled=te->isGLTFRenderMaterialReady();
+            const auto* mat=settled ? te->getGLTFRenderMaterial() : nullptr;
+            if (settled && (mat ? mat->mAlphaMode!=LLGLTFMaterial::ALPHA_MODE_OPAQUE &&
                 !(mat->mAlphaMode==LLGLTFMaterial::ALPHA_MODE_MASK && mat->mAlphaCutoff==0.f) &&
-                mat->mBaseColor.mV[3]<=0.f : te->getColor().mV[3]<=0.f) continue;
+                mat->mBaseColor.mV[3]<=0.f : te->getColor().mV[3]<=0.f)) continue;
             const auto& f=mesh->getVolumeFace(i);
             if (f.mNumVertices<1 || f.mNumVertices>65536 || f.mNumVertices>f.mNumAllocatedVertices ||
                 f.mNumIndices<3 || f.mNumIndices>393216 || !f.mIndices || !f.mPositions ||
