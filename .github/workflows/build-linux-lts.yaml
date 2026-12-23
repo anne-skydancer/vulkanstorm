@@ -150,6 +150,7 @@ jobs:
     env:
       PLATFORM: linux-lts
       TAG: ${{ needs.checks.outputs.tag }}
+      DOWNLOADS_HIDDEN: ${{ vars.VKSTORM_DOWNLOADS_HIDDEN }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -168,4 +169,5 @@ jobs:
             if (!channel || !channel.platforms.includes(process.env.PLATFORM)) {
               throw new Error(`${process.env.TAG} is not a channel of ${process.env.PLATFORM}`);
             }
-            await publish({ github, context, core, directory: 'installers', channel });
+            await publish({ github, context, core, directory: 'installers', channel,
+              hidden: String(process.env.DOWNLOADS_HIDDEN).trim().toLowerCase() === 'true' });
