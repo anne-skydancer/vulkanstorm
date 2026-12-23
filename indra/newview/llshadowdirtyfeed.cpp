@@ -52,35 +52,6 @@ namespace
     // All of this is main-thread state; the one thing another thread may touch is sOffThread (an atomic flag).
     DirtyList sList;
     llshadowmotion::Journal<LLUUID> sMotion;
-    struct MotionTotals
-    {
-        U32 frames=0, ordinary=0, ordinaryStable=0, largeStable=0, capacity=0, rejected=0;
-        U32 failed[size_t(llshadowmotion::Check::Count)]{};
-        void add(const llshadowmotion::Sample& s)
-        {
-            ordinary+=s.ordinary;
-            ordinaryStable+=s.ordinaryStable;
-            largeStable+=s.largeStable;
-            capacity+=s.capacity;
-            rejected+=s.paired-s.inspected-s.capacity;
-            if (++frames==64)
-            {
-                LL_INFOS("ProjectorShadows") << "FixedGuardV1 frames=" << frames
-                    << " ordinary=" << ordinary << " ordinaryStable=" << ordinaryStable
-                    << " largeStable=" << largeStable << " capacity=" << capacity
-                    << " rejected=" << rejected
-                    << " owner=" << failed[size_t(llshadowmotion::Check::Owner)]
-                    << " membership=" << failed[size_t(llshadowmotion::Check::Membership)]
-                    << " rigid=" << failed[size_t(llshadowmotion::Check::Rigid)]
-                    << " special=" << failed[size_t(llshadowmotion::Check::Special)]
-                    << " geometry=" << failed[size_t(llshadowmotion::Check::Geometry)]
-                    << " material=" << failed[size_t(llshadowmotion::Check::Material)]
-                    << " stream=" << failed[size_t(llshadowmotion::Check::Stream)]
-                    << " size=" << failed[size_t(llshadowmotion::Check::Size)] << LL_ENDL;
-                *this={};
-            }
-        }
-    } sMotionTotals;
     bool sValidateMotion = false;
     bool sDemandMotion = false;
     const std::vector<DirtyBox>* sApplied = nullptr;
@@ -221,7 +192,6 @@ void LLShadowDirtyFeed::setTracking(Owner owner, bool on, bool sparse)
         if (sValidateMotion && !(on && sparse))
         {
             sMotion.cancel(sList);
-            sMotionTotals={};
         }
         sValidateMotion=on && sparse;
         sDemandMotion=sValidateMotion && llproxy::enabled();
@@ -273,15 +243,8 @@ const std::vector<DirtyBox>& LLShadowDirtyFeed::beginFrame(U32 frame)
         sMotion.finish(sList,[](const auto& id,const auto* root,auto& bytes,auto& bounds,bool ordinary) {
             llshadowmotion::Check check{};
             const bool ok=llshadowmotion::snapshot(id,root,bytes,bounds,ordinary,check);
-            if (ok && !sDemandMotion && bytes.size()>65536)
-            {
-                ++sMotionTotals.failed[size_t(llshadowmotion::Check::Size)];
-                return false;
-            }
-            if (!ok) ++sMotionTotals.failed[size_t(check)];
-            return ok;
+            return ok && (sDemandMotion || bytes.size()<=65536);
         });
-        if (sValidateMotion) sMotionTotals.add(sMotion.sample);
         sApplied = &sList.swapForApply();
         sAppliedFrame = frame;
         sHaveFrame = true;
@@ -299,7 +262,6 @@ bool LLShadowDirtyFeed::everything()
 void LLShadowDirtyFeed::reset()
 {
     sMotion.reset();
-    sMotionTotals={};
     sList.clear();
     sApplied = nullptr;
     sHaveFrame = false;

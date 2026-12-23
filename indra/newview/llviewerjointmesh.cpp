@@ -55,8 +55,6 @@
 #include "m4math.h"
 #include "llmatrix4a.h"
 #include "llperfstats.h"
-#include "render_extract/whole_avatar.h"
-#include "render_extract/schedule_trace.h"
 
 #if !LL_DARWIN && !LL_LINUX
 extern PFNGLWEIGHTPOINTERARBPROC glWeightPointerARB;
@@ -297,17 +295,6 @@ U32 LLViewerJointMesh::drawShape( F32 pixelArea, bool first_pass, bool is_dummy)
     }
     // </Vulkanstorm>
 
-    // Both the classic skinned body and rigid eyes use an avatar-owned
-    // mesh. Replay inside the joint's current transform and palette.
-    const auto draw = [&] {
-        if (count && LLPipeline::sLocalShadowPass==LLPipeline::LOCAL_SHADOW_DYNAMIC)
-            render_extract::bodyDraw();
-        const bool self = render_extract::wholeActive() && !LLPipeline::sRenderingHUDs &&
-                          mMesh->getAvatar() && mMesh->getAvatar()->isSelf();
-        render_extract::wholeDraw(self, [&] {
-            buff->drawRange(LLRender::TRIANGLES, start, end, count, offset);
-        });
-    };
     if (mMesh->hasWeights())
     {
         if (first_pass)
@@ -316,7 +303,7 @@ U32 LLViewerJointMesh::drawShape( F32 pixelArea, bool first_pass, bool is_dummy)
         }
 
         buff->setBuffer();
-        draw();
+        buff->drawRange(LLRender::TRIANGLES, start, end, count, offset);
     }
     else
     {
@@ -324,7 +311,7 @@ U32 LLViewerJointMesh::drawShape( F32 pixelArea, bool first_pass, bool is_dummy)
         LLMatrix4 jointToWorld = getWorldMatrix();
         gGL.multMatrix((GLfloat*)jointToWorld.mMatrix);
         buff->setBuffer();
-        draw();
+        buff->drawRange(LLRender::TRIANGLES, start, end, count, offset);
         gGL.popMatrix();
     }
     gPipeline.addTrianglesDrawn(count);

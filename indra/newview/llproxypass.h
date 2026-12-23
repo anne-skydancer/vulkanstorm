@@ -214,14 +214,6 @@ struct Pass
     U32 frame=0;
     bool bound=false,available=false;
     GLint savedTex=0,savedSampler=0;
-    struct
-    {
-        U32 frames=0,bodies=0,parts=0,shells=0,skipped=0,deferred=0,hits=0,builds=0;
-        U32 prepared=0,lights=0,faces=0,own=0,misses=0;
-        U32 fitted=0,fittedTriangles=0;
-        U64 submitted=0,pixels=0;
-        double poseMs=0,drawMs=0;
-    } meter;
 
     bool startup()
     {
@@ -261,27 +253,12 @@ struct Pass
         if (gpu.caster) gpu.release();
         model.clear();
         ranges.clear();
-        meter={};
     }
     template<typename Casters>
     void prepare(U32 now,const Casters& casters)
     {
         if (!gpu.caster || (available && frame==now)) return;
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy pose and upload");
-        if (meter.frames>=64)
-        {
-            LL_INFOS("ProjectorShadows") << "ProxyCasterV1 frames=" << meter.frames
-                << " bodies=" << meter.bodies << " parts=" << meter.parts << " shells=" << meter.shells
-                << " skipped=" << meter.skipped << " deferred=" << meter.deferred
-                << " builds=" << meter.builds << " hits=" << meter.hits << " prepared=" << meter.prepared
-                << " fitted=" << meter.fitted << " fittedTriangles=" << meter.fittedTriangles
-                << " lights=" << meter.lights << " faces=" << meter.faces << " ownFaces=" << meter.own
-                << " submitted=" << meter.submitted << " pixels=" << meter.pixels << " misses=" << meter.misses
-                << " poseMs=" << meter.poseMs << " drawMs=" << meter.drawMs << LL_ENDL;
-            meter={};
-        }
-        ++meter.frames;
-        const double start=LLTimer::getTotalSeconds();
         model.begin();
         ranges.clear();
         // Own body and worn pieces have first access to cold cache work.
@@ -323,15 +300,8 @@ struct Pass
             LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy geometry upload");
             gpu.upload(model.positions,model.indices);
         }
-        const auto& s=model.stats;
-        meter.bodies+=s.bodies; meter.parts+=s.parts; meter.shells+=s.fallbacks;
-        meter.skipped+=s.skipped; meter.deferred+=s.deferred;
-        meter.builds+=s.builds; meter.hits+=s.hits;
-        meter.prepared+=s.triangles;
-        meter.fitted+=s.fitted; meter.fittedTriangles+=s.fittedTriangles;
         frame=now;
         available=true;
-        meter.poseMs+=(LLTimer::getTotalSeconds()-start)*1000.;
     }
 
     // Consume this scratch result immediately in the following light draw.
@@ -342,10 +312,9 @@ struct Pass
     }
     void publish(GLuint program,const View* views,U32 mask)
     {
-        if (!available || frame!=LLFrameTimer::getFrameCount()) { ++meter.misses; return; }
+        if (!available || frame!=LLFrameTimer::getFrameCount()) return;
         if (ranges.empty() || !mask) return;
         LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy lamp");
-        const double start=LLTimer::getTotalSeconds();
         std::array<GLint,24> bounds{};
         std::optional<ScopedState> state;
         for (int i=0;i<6;i++)
@@ -360,8 +329,6 @@ struct Pass
                 if (!rect.include(obj,view)) continue;
                 counts.push_back(obj.count);
                 offsets.push_back(obj.offset);
-                meter.submitted+=obj.count/3;
-                meter.own+=obj.own;
             }
             if (counts.empty()) continue;
             if (!state)
@@ -369,12 +336,11 @@ struct Pass
                 LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy state save");
                 state.emplace();
             }
-            ++meter.faces;
             const auto inner=rect.padded(3);
             std::copy(inner.begin(),inner.end(),bounds.begin()+4*i);
             LL_PROFILE_ZONE_NAMED_CATEGORY_PIPELINE("proxy face submit");
             LL_PROFILE_GPU_ZONE("proxy depth and coverage");
-            meter.pixels+=gpu.draw(view,i,rect,GLsizei(counts.size()),counts.data(),offsets.data());
+            gpu.draw(view,i,rect,GLsizei(counts.size()),counts.data(),offsets.data());
         }
         if (!state) return;
         {
@@ -382,10 +348,8 @@ struct Pass
             state.reset();
         }
         bind();
-        ++meter.lights;
         glProgramUniform4iv(program,glGetUniformLocation(program,"proxyBounds[0]"),6,bounds.data());
         glProgramUniform1f(program,glGetUniformLocation(program,"proxyFar"),views[0].farZ);
-        meter.drawMs+=(LLTimer::getTotalSeconds()-start)*1000.;
     }
 };
 

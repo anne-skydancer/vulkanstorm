@@ -27,7 +27,6 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "lldrawpoolalpha.h"
-#include "render_extract/recorder.h"
 #include "llstochasticlayerrank.h" // <Vulkanstorm/>
 
 #include "llglheaders.h"
@@ -49,7 +48,6 @@
 #include "llviewerregion.h"
 #include "lldrawpoolwater.h"
 #include "llspatialpartition.h"
-#include "render_extract/whole_avatar.h"
 #include "llglcommonfunc.h"
 #include "llvoavatar.h"
 #include "gltfscenemanager.h"
@@ -272,9 +270,6 @@ void LLDrawPoolAlpha::renderPostDeferred(S32 pass)
         // second pass, regular forward alpha rendering
         forwardRender();
     }
-    if (oit_view_eligible)
-        render_extract::mainAlpha(alpha_method == 1, LLPipeline::sRenderAlphaStochasticSupported,
-                                  use_stochastic, stochastic_drawn);
     // </Vulkanstorm>
 
     // final pass, render to depth for depth of field effects (not when stochastic transparency was
@@ -1303,12 +1298,7 @@ void LLDrawPoolAlpha::renderAlpha(U32 mask, bool depth_only, bool rigged, EAlpha
                     }
 
                     params.mVertexBuffer->setBuffer();
-                    // Measure the actual colour pass. Exclude stochastic
-                    // depth, transmittance, DoF and glow-only redraws.
-                    const bool measure = !depth_only && !alpha_only_pass && render_extract::wholeOwned(params);
-                    render_extract::wholeDraw(measure, [&] {
-                        params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
-                    });
+                    params.mVertexBuffer->drawRange(LLRender::TRIANGLES, params.mStart, params.mEnd, params.mCount, params.mOffset);
                     stop_glerror();
 
                     if (reset_minimum_alpha)

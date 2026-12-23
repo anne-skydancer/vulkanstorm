@@ -32,7 +32,6 @@
 #include "lldrawable.h"
 #include "llprojectorshadowpool.h"
 #include "llshadowreceiver.h"
-#include "llshadowcost.h"
 #include "llglheaders.h"
 #include "llrender.h"
 
@@ -227,11 +226,6 @@ private:
         bool pending = false;              // a dirty box touched it since it was drawn
         llprojectorpool::Cause pendingCause = llprojectorpool::Cause::Other;
         llprojectorpool::DirtySource pendingSource = llprojectorpool::DirtySource::Unknown;
-        U32 lastFixed = 0;
-        llshadowcost::Kind kind() const
-        {
-            return grid.gu == 6 ? llshadowcost::Point : grid.cells() ? llshadowcost::Wide : llshadowcost::Narrow;
-        }
         llprojectorpool::Cause verdictCause = llprojectorpool::Cause::Other; // this frame's classifyTile cause, for a tile in the work list
         U32 dirtyFrame = 0;                // the frame the first such box was applied
         F64 dirtyTime = 0.0;               // ... and its time (seconds)
@@ -283,7 +277,6 @@ private:
     llprojectorpool::BuddyAtlas mBuddy;
     llprojectorpool::LevelController mLevel;
     U32 mReceiverFloor = 0;
-    llshadowcost::Meter mWork;
     std::map<U32, Record> mRecords;
     std::unordered_map<const LLDrawable*, U32> mKeyOf;
     U32 mNextKey = 1;

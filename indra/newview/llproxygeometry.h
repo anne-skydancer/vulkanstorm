@@ -7,7 +7,7 @@
 #include "llviewerjointattachment.h"
 #include "lltextureentry.h"
 #include "llgltfmaterial.h"
-#include "render_extract/mesh_source.h"
+#include "llproxymeshsource.h"
 #endif
 
 #include <algorithm>
@@ -201,7 +201,7 @@ class Geometry
     std::bitset<LL_CHARACTER_MAX_ANIMATED_JOINTS> haveWorld;
     std::array<LLMatrix4a,LL_MAX_JOINTS_PER_MESH_OBJECT> transforms;
     std::bitset<LL_MAX_JOINTS_PER_MESH_OBJECT> ready;
-    std::vector<render_extract::Matrix> rigid;
+    std::vector<llproxymesh::Matrix> rigid;
 
     const Selection* select(const LLVolume& mesh,S32 face,const LLVolumeFace& f)
     {
@@ -247,7 +247,7 @@ class Geometry
                 if (k>=world.size()) return nullptr;
                 if (!haveWorld[k])
                 {
-                    if (!render_extract::mesh_source::jointWorld(avatar.getJoint(S32(k)),world[k])) return nullptr;
+                    if (!llproxymesh::mesh_source::jointWorld(avatar.getJoint(S32(k)),world[k])) return nullptr;
                     haveWorld.set(k);
                 }
                 matMulUnsafe(skin.mInvBindMatrix[j],world[k],m);
@@ -292,7 +292,7 @@ class Geometry
         else
         {
             rigid.clear();
-            if (!render_extract::mesh_source::rigidTransform(*v,*d,rigid)) { ++stats.skipped; return; }
+            if (!llproxymesh::mesh_source::rigidTransform(*v,*d,rigid)) { ++stats.skipped; return; }
         }
         const S32 count=mesh->getNumVolumeFaces();
         if (count<=0 || count>d->getNumFaces() || count>v->getNumTEs()) { ++stats.skipped; return; }
@@ -327,8 +327,8 @@ class Geometry
                     std::copy_n(f.mPositions[j].getF32ptr(),3,dst.position.begin());
                     if (binding)
                     {
-                        render_extract::Vertex input;
-                        if (!render_extract::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
+                        llproxymesh::Vertex input;
+                        if (!llproxymesh::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
                             return false;
                         dst.joints=input.joints;
                         dst.weights=input.weights;
@@ -342,8 +342,8 @@ class Geometry
             }
             const auto pose=[&](U16 j,Point& out) {
                 if (j>=f.mNumVertices) return false;
-                render_extract::Vertex input;
-                if (binding && !render_extract::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
+                llproxymesh::Vertex input;
+                if (binding && !llproxymesh::mesh_source::unpackInfluences(f.mWeights[j],joints,input))
                     return false;
                 return skin(f.mPositions[j].getF32ptr(),input,matrix,out);
             };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "render_extract/body_source.h"
+#include "llproxybodysource.h"
 #include "llmeshoptimizer.h"
 
 #include <algorithm>
@@ -91,8 +91,8 @@ class Classic
             mesh->getNumVertices()>reference->getNumVertices()) return false;
         const auto* weights=mesh->hasWeights() ? mesh->getWeights() : nullptr;
         if (mesh->hasWeights() && !weights) return false;
-        render_extract::MeshPart part;
-        if (!render_extract::body_source::palette(joint,*mesh,part) || part.palette.empty() ||
+        llproxymesh::MeshPart part;
+        if (!llproxymesh::body_source::palette(joint,*mesh,part) || part.palette.empty() ||
             !recipe.select(*mesh) || positions.size()>std::numeric_limits<Index>::max()-recipe.source.size())
             return false;
         const auto transform=[&](U32 j) -> const float* {
@@ -101,7 +101,7 @@ class Classic
         const Index first=Index(positions.size());
         for (const U16 i:recipe.source)
         {
-            render_extract::Vertex input;
+            llproxymesh::Vertex input;
             if (weights)
             {
                 // Classic packed weights interpolate two consecutive joints.

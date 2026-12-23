@@ -110,11 +110,7 @@
 #include "llviewerstats.h"
 #include "llviewerjoystick.h"
 #include "llviewerdisplay.h"
-#include "render_extract/recorder.h"
-#include "render_extract/avatar_probe.h"
-#include "render_extract/whole_avatar.h"
 #include "llproxyapi.h"
-#include "render_extract/schedule_trace.h"
 #include "llspatialpartition.h"
 #include "llmutelist.h"
 #include "lltoolpie.h"
@@ -2795,7 +2791,6 @@ bool LLPipeline::isWaterClip()
 
 void LLPipeline::updateCull(LLCamera& camera, LLCullResult& result, bool hud_attachments)
 {
-    render_extract::view(camera, hud_attachments);
     LL_PROFILE_ZONE_SCOPED_CATEGORY_PIPELINE; //LL_RECORD_BLOCK_TIME(FTM_CULL);
     LL_PROFILE_GPU_ZONE("updateCull"); // should always be zero GPU time, but drop a timer to flush stuff out
 
@@ -4457,11 +4452,6 @@ U32 LLPipeline::sCurRenderPoolType = 0 ;
 
 void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
 {
-    unsigned whole_display=0;
-    const bool whole_mask = !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender &&
-        &camera==LLViewerCamera::getInstance() && render_extract::wholeTrace(whole_display) &&
-        render_extract::wholeBegin(mRT->deferredScreen.getWidth(),mRT->deferredScreen.getHeight(),
-                                   mRT->deferredScreen.getDepth());
     LLAppViewer::instance()->pingMainloopTimeout("Pipeline:RenderGeomDeferred");
     LL_PROFILE_ZONE_SCOPED_CATEGORY_DRAWPOOL; //LL_RECORD_BLOCK_TIME(FTM_RENDER_GEOMETRY);
     LL_PROFILE_GPU_ZONE("renderGeomDeferred");
@@ -4595,7 +4585,6 @@ void LLPipeline::renderGeomDeferred(LLCamera& camera, bool do_occlusion)
     {
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     }
-    if (whole_mask) render_extract::wholeEndOpaque();
 }
 
 // Render all of our geometry that's required after our deferred pass.
@@ -10952,12 +10941,6 @@ void LLPipeline::renderDeferredLighting()
 
         if (local_light_count > 0 && (!gCubeSnapshot || probe_level > 0))
         {
-            const bool watch = !gCubeSnapshot && mRT == &mMainRT && !sReflectionRender && !sImpostorRender &&
-                render_extract::beginLights(glm::value_ptr(mat), screen_target->getWidth(),
-                                            screen_target->getHeight(), LLProjectorShadows::wanted());
-            using LightPath = render_extract::Path;
-            if (watch) render_extract::beginAvatarLights(screen_target->getWidth(), screen_target->getHeight(),
-                                                       glm::value_ptr(mat), screen_target->getTexture());
             gGL.setSceneBlendType(LLRender::BT_ADD);
             std::list<LLVector4>        fullscreen_lights;
             LLDrawable::drawable_list_t spot_lights;
@@ -11076,7 +11059,6 @@ void LLPipeline::renderDeferredLighting()
                             gpu_light.lightType        = vkstorm::slang::kLightTypePoint;
                             gpu_light.shadowViewBase   = -1;
                             clustered_point_lights.push_back(gpu_light);
-                            if (watch) render_extract::candidate(LightPath::Cluster, drawablep, c, s, col.mV);
                             continue;
                         }
                     }
@@ -11090,11 +11072,9 @@ void LLPipeline::renderDeferredLighting()
                         {
                             drawablep->getVOVolume()->updateSpotLightPriority();
                             spot_lights.push_back(drawablep);
-                            if (watch) render_extract::candidate(LightPath::SpotBox, drawablep, c, s, col.mV);
                             continue;
                         }
 
-                        if (watch) render_extract::candidate(LightPath::PointBox, drawablep, c, s, col.mV);
                         if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1)
                         {
                             mProjectorShadows.setupLight(gDeferredLightProgram, drawablep);
@@ -11108,9 +11088,7 @@ void LLPipeline::renderDeferredLighting()
 
                         gGL.syncMatrices();
 
-                        render_extract::avatarLight(watch, drawablep, gDeferredLightProgram, [&] {
-                            mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
-                        });
+                        mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
                     }
                     else
                     {
@@ -11118,11 +11096,9 @@ void LLPipeline::renderDeferredLighting()
                         {
                             drawablep->getVOVolume()->updateSpotLightPriority();
                             fullscreen_spot_lights.push_back(drawablep);
-                            if (watch) render_extract::candidate(LightPath::SpotScreen, drawablep, c, s, col.mV);
                             continue;
                         }
 
-                        if (watch) render_extract::candidate(LightPath::PointScreen, drawablep, c, s, col.mV);
                         if (RenderShadowMethod == LLShadowMethod::STOCHASTIC && RenderShadowDetail > 1
                             && mProjectorShadows.hasPointShadow(drawablep))
                         {
@@ -11158,9 +11134,7 @@ void LLPipeline::renderDeferredLighting()
                         gDeferredLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF));
                         gDeferredLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
                         gGL.syncMatrices();
-                        render_extract::avatarLight(watch, drawablep, gDeferredLightProgram, [&] {
-                            mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-                        });
+                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
                     }
                 }
 
@@ -11219,9 +11193,8 @@ void LLPipeline::renderDeferredLighting()
                     gDeferredSpotLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
 
                     gGL.syncMatrices();
-                    render_extract::avatarLight(watch, drawablep, gDeferredSpotLightProgram, [&] {
-                        mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
-                    });
+
+                    mCubeVB->drawRange(LLRender::TRIANGLE_FAN, 0, 7, 8, get_box_fan_indices(camera, center));
                 }
                 gDeferredSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
                 unbindDeferredShader(gDeferredSpotLightProgram);
@@ -11295,22 +11268,14 @@ void LLPipeline::renderDeferredLighting()
                     gDeferredMultiSpotLightProgram.uniform3fv(LLShaderMgr::DIFFUSE_COLOR, 1, col.mV);
                     gDeferredMultiSpotLightProgram.uniform1f(LLShaderMgr::LIGHT_FALLOFF, light_falloff_final);
                     gDeferredMultiSpotLightProgram.uniform1i(LLShaderMgr::CLASSIC_MODE, (psky->canAutoAdjust()) ? 1 : 0);
-                    render_extract::avatarLight(watch, drawablep, gDeferredMultiSpotLightProgram, [&] {
-                        mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
-                    });
+
+                    mScreenTriangleVB->drawArrays(LLRender::TRIANGLES, 0, 3);
                 }
 
                 gDeferredMultiSpotLightProgram.disableTexture(LLShaderMgr::DEFERRED_PROJECTION);
                 unbindDeferredShader(gDeferredMultiSpotLightProgram);
             }
             llproxy::restore();
-            if (watch)
-            {
-                for (U32 i = 0; i < 2; ++i)
-                    render_extract::shadowSlot(i, mShadowSpotLight[i].get(), mTargetShadowSpotLight[i].get(), mSpotLightFade[i]);
-                render_extract::endAvatarLights(screen_target->getTexture());
-                render_extract::endLights();
-            }
         }
 
         gGL.setColorMask(true, true);
@@ -11359,16 +11324,7 @@ void LLPipeline::renderDeferredLighting()
                           LLPipeline::RENDER_TYPE_WATEREXCLUSION,
                           END_RENDER_TYPES);
 
-        unsigned whole_display=0;
-        const bool whole_mask = !gCubeSnapshot && mRT==&mMainRT && !sReflectionRender && !sImpostorRender &&
-            render_extract::wholeTrace(whole_display);
-        if (whole_mask) render_extract::wholeBeginAlpha();
         renderGeomPostDeferred(*LLViewerCamera::getInstance());
-        if (whole_mask)
-        {
-            render_extract::wholeEndAlpha();
-            render_extract::finishWholeAvatar(screen_target->getTexture());
-        }
         popRenderTypeMask();
     }
 
@@ -12996,8 +12952,6 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
                 mShadowModelview[j] = cc.view;
                 mShadowProjection[j] = cc.proj;
                 mSunShadowMatrix[j] = trans * cc.proj * cc.view * inv_view;
-                if (!gCubeSnapshot)
-                    render_extract::cascade(j, lightDir.mV, dist, glm::value_ptr(cc.view), glm::value_ptr(cc.proj), true);
                 continue;
             }
         }
@@ -13102,8 +13056,6 @@ void LLPipeline::generateSunCascadesStable(LLCamera& camera, const LLVector3& li
         {
             static LLCullResult result[4];
             renderShadow(view[j], proj[j], shadow_cam, result[j], true, has_trans);
-            if (!gCubeSnapshot)
-                render_extract::cascade(j, lightDir.mV, dist, glm::value_ptr(view[j]), glm::value_ptr(proj[j]), false);
         }
         // </Vulkanstorm>
 

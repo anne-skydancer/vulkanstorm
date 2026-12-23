@@ -28,7 +28,6 @@
 #include "llviewerprecompiledheaders.h"
 
 #include "llviewertexture.h"
-#include "render_extract/swatch_source.h"
 
 // Library includes
 #include "llmath.h"
@@ -1212,85 +1211,6 @@ const std::string& fttype_to_string(const FTType& fttype)
 //start of LLViewerFetchedTexture
 //----------------------------------------------------------------------------------------------
 
-namespace render_extract
-{
-namespace
-{
-// The recorder and both upload completions run on the display thread.
-// The GL worker only returns a success bit via its existing queue reply.
-thread_local SwatchCache<LLUUID>* activeSwatches = nullptr;
-
-SwatchRevision swatchRevision(const LLViewerFetchedTexture& image)
-{
-    if (!image.hasGLTexture() || image.isMissingAsset() || image.hasParcelMedia() ||
-        image.getFTType()!=FTT_DEFAULT || !image.getUrl().empty()) return {};
-    // These are cached CPU properties. No GL query or readback.
-    return {image.getTexName(),image.getDiscardLevel(),image.getWidth(),
-            image.getHeight(),image.getComponents()};
-}
-
-void forgetSwatch(const LLUUID& id) noexcept
-{
-    if (activeSwatches) activeSwatches->forget(id);
-}
-}
-
-void armSwatches() noexcept
-{
-    try
-    {
-        struct Storage : SwatchCache<LLUUID>
-        {
-            ~Storage() { activeSwatches=nullptr; }
-        };
-        static thread_local Storage storage;
-        storage.clear();
-        activeSwatches=&storage;
-    }
-    catch (...) { activeSwatches=nullptr; }
-}
-
-void stopSwatches() noexcept
-{
-    if (activeSwatches) activeSwatches->clear();
-    activeSwatches=nullptr;
-}
-
-const Bytes* uploadedSwatch(const LLViewerFetchedTexture& image) noexcept
-{
-    if (!activeSwatches) return nullptr;
-    return activeSwatches->find(image.getID(),[&image] { return swatchRevision(image); });
-}
-
-void observeSwatchUpload(LLViewerFetchedTexture& image, bool uploaded) noexcept
-{
-    if (!activeSwatches) return;
-    try
-    {
-        const auto& id=image.getID();
-        activeSwatches->forget(id);
-        const auto boost=image.getBoostLevel();
-        if (!uploaded || !image.isInImageList() || id.isNull() ||
-            !image.isRawImageValid() || image.isViewerMediaTexture() ||
-            image.getTextureListType()!=TEX_LIST_STANDARD ||
-            (boost!=LLGLTexture::BOOST_NONE && boost!=LLGLTexture::BOOST_SELECTED &&
-             boost!=LLGLTexture::BOOST_AVATAR)) return;
-        const auto revision=swatchRevision(image);
-        const auto* raw=image.getRawImage();
-        if (!raw || !revision.name || revision.discard!=image.getRawImageLevel()) return;
-        LLImageDataSharedLock lock(raw);
-        if (raw->isBufferInvalid() || revision.width!=raw->getWidth() ||
-            revision.height!=raw->getHeight() || revision.channels!=raw->getComponents()) return;
-        activeSwatches->replace(id,revision,raw->getData(),raw->getDataSize());
-    }
-    catch (...)
-    {
-        // A failed diagnostic copy cannot interrupt normal texture creation.
-        stopSwatches();
-    }
-}
-} // namespace render_extract
-
 //static
 LLViewerFetchedTexture* LLViewerFetchedTexture::getSmokeImage()
 {
@@ -1338,8 +1258,6 @@ LLViewerFetchedTexture::LLViewerFetchedTexture(const std::string& url, FTType f_
 
 void LLViewerFetchedTexture::init(bool firstinit)
 {
-    // A previous instance of this asset may have used a recycled GL name.
-    render_extract::forgetSwatch(mID);
     mOrigWidth = 0;
     mOrigHeight = 0;
     mHasAux = false;
@@ -1861,7 +1779,6 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
             auto mainq = LLImageGLThread::sEnabledTextures ? mMainQueue.lock() : nullptr;
             if (mainq)
             {
-                render_extract::forgetSwatch(mID);
                 ref();
                 mainq->postTo(
                     mImageQueue,
@@ -1879,7 +1796,7 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
                     {
 #endif
                         //actually create the texture on a background thread
-                        const bool uploaded = createTexture();
+                        createTexture();
 
 #if LL_IMAGEGL_THREAD_CHECK
                         //verify data is unmodified
@@ -1887,11 +1804,10 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
                         llassert(mRawImage->getDataSize() == size);
                         llassert(memcmp(data, data_copy, size) == 0);
 #endif
-                        return uploaded;
                     },
                     // callback to be run on main thread
 #if LL_IMAGEGL_THREAD_CHECK
-                        [this, data, data_copy, size](bool uploaded)
+                        [this, data, data_copy, size]()
                     {
                         mGLTexturep->mActiveThread = LLThread::currentID();
                         llassert(data == mRawImage->getData());
@@ -1899,11 +1815,10 @@ void LLViewerFetchedTexture::scheduleCreateTexture()
                         llassert(memcmp(data, data_copy, size) == 0);
                         delete[] data_copy;
 #else
-                        [this](bool uploaded)
+                        [this]()
                         {
 #endif
                         //finalize on main thread
-                        render_extract::observeSwatchUpload(*this, uploaded);
                         postCreateTexture();
                         unref();
                     });

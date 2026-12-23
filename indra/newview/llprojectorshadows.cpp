@@ -25,8 +25,6 @@
 #include "llshadowpages.h"
 #include "llshadowmotion.h"
 #include "llprojectorgroup.h"
-#include "render_extract/lighting.h"
-#include "render_extract/schedule_trace.h"
 
 #include "llshadowdirtyfeed.h"
 #include "lllocalshadows.h"
@@ -60,7 +58,6 @@
 #include <limits>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
-#include "render_extract/avatar_session.h"
 #include "llownshadowbudget.h"
 #include "llvoavatarself.h"
 #include "llproxypass.h"
@@ -78,129 +75,6 @@ void llproxy::restore()
 extern bool gCubeSnapshot; // a reflection probe render (pipeline.cpp)
 
 using namespace llprojectorpool;
-
-// The display thread owns the pool and these timestamp names. No fences,
-// per-draw queries, or reads of unready results on the ordinary path.
-void llshadowcost::Meter::collect(Slot& slot)
-{
-    if (!slot.pending) return;
-    GLuint64 ready = 0;
-    glGetQueryObjectui64v(slot.id[Stages], GL_QUERY_RESULT_AVAILABLE, &ready);
-    if (!ready) return;
-    std::array<uint64_t,Stages+1> values{};
-    for (unsigned j=0; j<=Stages; ++j)
-    {
-        GLuint64 t = 0;
-        glGetQueryObjectui64v(slot.id[j], GL_QUERY_RESULT, &t);
-        values[j] = t;
-    }
-    totals.timing(values);
-    slot.pending = false;
-}
-
-void llshadowcost::Meter::start()
-{
-    ++totals.frames;
-    auto& slot = ring[cursor];
-    collect(slot);
-    if (slot.pending) { ++totals.missed; return; }
-    if (!slot.id[0]) glGenQueries(Stages+1,slot.id);
-    if (!slot.id[0]) { ++totals.missed; return; }
-    glQueryCounter(slot.id[0],GL_TIMESTAMP);
-    started = true;
-}
-
-void llshadowcost::Meter::stamp(Stage stage)
-{
-    if (started)
-    {
-        auto& slot = ring[cursor];
-        glQueryCounter(slot.id[stage+1],GL_TIMESTAMP);
-        if (stage==Pose)
-        {
-            slot.pending = true;
-            started = false;
-            cursor = (cursor+1)%unsigned(ring.size());
-        }
-    }
-    if (stage==Pose && totals.frames>=64) flush(false);
-}
-
-void llshadowcost::Meter::flush(bool release)
-{
-    for (auto& slot:ring)
-    {
-        collect(slot);
-        if (slot.pending) ++totals.missed;
-        if (release || slot.pending)
-        {
-            if (slot.id[0]) glDeleteQueries(Stages+1,slot.id);
-            slot = {};
-        }
-    }
-    if (totals.frames) LL_INFOS("ProjectorShadows") << totals.line() << LL_ENDL;
-    totals = {};
-    cursor = 0;
-    started = false;
-}
-
-namespace render_extract
-{
-// The viewer and the GL fixture use the same context-local readback implementation.
-static thread_local AvatarSession avatar;
-
-void beginAvatarLights(int width, int height, const float* view, unsigned texture)
-{
-    avatar.lights(width, height, view, texture);
-}
-
-void endAvatarLights(unsigned texture)
-{
-    avatar.finish(texture);
-}
-
-void drainAvatarLights()
-{
-    avatar.drain(true);
-    avatar.full.drain(true);
-}
-
-void finishWholeAvatar(unsigned texture)
-{
-    unsigned display=0;
-    auto* out=wholeTrace(display);
-    if (!out || !avatar.whole || !avatar.complete || display!=avatar.display) return;
-    avatar.complete=false;
-    avatar.header.opaque=wholeOpaqueDraws();
-    avatar.header.alpha=wholeAlphaDraws();
-    avatar.full.submit(*out,avatar.header,texture,wholeSceneDepth(),wholeOpaqueDepth(),wholeAlphaCoverage());
-    avatar.compareLamps.clear();
-}
-
-void compareAvatarLight(const LLDrawable* lamp, LLGLSLShader& shader,
-                        void (*draw)(void*), void* context)
-{
-    if (avatar.whole && avatar.collecting && avatar.compareLamps.count(lamp))
-    {
-        const int unit=shader.getTextureChannel(LLShaderMgr::PROJ_SHADOW_ATLAS);
-        if (avatar.full.compare(unit,avatar.live,avatar.gpu.atlas,[&] {draw(context);}))
-            ++avatar.header.measured;
-        else ++avatar.header.skipped;
-        return;
-    }
-    if (!avatar.reading) return;
-    for (int i = 0; i < avatar.count; ++i)
-    {
-        auto& t = avatar.tests[i];
-        if (t.drawable == lamp && t.consumed && !t.measured)
-        {
-            const int unit = shader.getTextureChannel(LLShaderMgr::PROJ_SHADOW_ATLAS);
-            t.measured = avatar.gpu.compare(i, unit, avatar.live, avatar.fixed, [&] { draw(context); });
-            return;
-        }
-    }
-}
-}
 
 namespace
 {
@@ -538,9 +412,6 @@ bool LLProjectorShadows::allocateAtlases(U32 size)
 void LLProjectorShadows::freeAtlases()
 {
     if (llproxy::enabled()) llproxy::pass.release();
-    mWork.flush(true);
-    render_extract::releaseOverlayTimers();
-    render_extract::avatar.release();
     // a framebuffer that is the current one must not stay so (LLRenderTarget::release does the same)
     for (U32* fbo : { &mFboS, &mFboL })
     {
@@ -1135,7 +1006,6 @@ void LLProjectorShadows::placePages()
         llpointgrid::invalidate(r);
         r.avatarInLayer = false;
         r.layerFrame = 0;
-        render_extract::avatar.history.erase(r.key);
     };
     for (auto& [key,r] : mRecords)
         if (!r.wantsPage && r.placed && pages.outside(r.rect)) detach(r);
@@ -1736,19 +1606,7 @@ void LLProjectorShadows::update(LLCamera& camera)
     mLastFrameLayer = 0;
     mLastFrameAvatarDraws = 0;
     frameLedger().begin(frame);
-    auto& probe = render_extract::avatar;
     const llprojectorgrid::Policy grid{llproxy::enabled()};
-    unsigned display=0;
-    if (probe.whole && !render_extract::wholeTrace(display)) probe.release();
-    probe.start(frame);
-    if (grid.proxy && probe.enabled)
-    {
-        // Detailed redraws are intentionally suppressed for proxy lamps.
-        // Keep whole-avatar geometry capture, but never report a comparison
-        // between two copies of the same fixed map as an independent replay.
-        probe.enabled = false;
-        LL_WARNS_ONCE("ProjectorShadows") << "Detailed avatar replay unavailable for proxy lamps" << LL_ENDL;
-    }
 
     // the scene's changes since the last frame (swapped before any render of this frame, so a change a render itself causes
     // lands in the next frame: F9)
@@ -1999,7 +1857,6 @@ void LLProjectorShadows::update(LLCamera& camera)
     std::vector<StaticItem> static_items;
     std::vector<DynamicItem> dynamic_items;
     std::set<U32> own_faces;           // selection exempts these, execution still applies the own-avatar cap
-    std::vector<U32> overlap, denied;
     std::vector<U32> point_repairs;
     std::vector<U32> projector_transfers;
     bool wide_due = false;
@@ -2043,13 +1900,11 @@ void LLProjectorShadows::update(LLCamera& camera)
             }
             rec.avatarCount = 0;
             rec.avatarDist = std::numeric_limits<F32>::infinity();
-            bool holds_own = false;
             for (const Aabb& b : run_own)
             {
                 if (intersects(rec.volume, b))
                 {
                     ++rec.avatarCount;
-                    holds_own = true; // every tile or cell the own avatar overlaps updates every frame so the shadow never stutters across cell seams
                 }
             }
             for (const Aabb& b : run_avatars)
@@ -2066,13 +1921,6 @@ void LLProjectorShadows::update(LLCamera& camera)
                 rec.avatarDist = 0.f; // the avatar left: this face only restores L from S, which is cheap and first
             }
             rec.holdsAvatar = rec.avatarCount > 0;
-            if (probe.enabled)
-            {
-                const auto prior=probe.history.find(rec.key);
-                const bool leaving=probe.whole && prior!=probe.history.end() &&
-                    prior->second.self && prior->second.frame==rec.layerFrame;
-                if (holds_own || leaving) overlap.push_back(rec.key);
-            }
             mAvatarTiles += rec.holdsAvatar ? 1 : 0;
             mPendingTiles += rec.pending ? 1 : 0;
 
@@ -2081,7 +1929,6 @@ void LLProjectorShadows::update(LLCamera& camera)
                 wide_due = true;
             if (llpointgrid::beginRepair(rec,refreshPose))
             {
-                probe.history.erase(rec.key);
                 point_repairs.push_back(rec.key);
                 continue; // no budgeted work or layer can use an uninitialized slot
             }
@@ -2153,11 +2000,8 @@ void LLProjectorShadows::update(LLCamera& camera)
         picks = selectFrame(static_items, dynamic_items, ledger.left(kFrameCapMs), kAvatarDrawsMax, ledger.untouched());
     }
     if (picks.fixed.empty() && picks.dynamic.empty() && never_drawn_tiles.empty() &&
-        overlap.empty() && point_repairs.empty() && projector_transfers.empty() && !wide_due)
+        point_repairs.empty() && projector_transfers.empty() && !wide_due)
     {
-        render_extract::endOverlay({});
-        if (probe.enabled) probe.due = probe.ran = probe.skipped = probe.waiting = 0;
-        probe.elapsed = 0;
         return;
     }
 
@@ -2191,42 +2035,14 @@ void LLProjectorShadows::update(LLCamera& camera)
     F32 own_budget_ms = 0.f;
     // </Vulkanstorm>
     std::set<U32> ran_fixed;
-    auto& totals = mWork.totals;
-    totals.boxes += boxes.size();
-    totals.global += everything;
-    for (const auto& entry:mRecords)
-    {
-        const auto& r = entry.second;
-        totals.hits += r.pending && r.dirtyFrame==frame;
-        totals.active += r.receiver.active;
-        totals.retained += r.receiver.retained;
-        if (!r.receiver.retained) continue;
-        const U64 normal = levelSize(r.base,mLevel.level());
-        const U64 actual = r.placed ? r.rect.size : 0;
-        // Count the grid available to the receiver before this update.
-        // Growth can reserve more storage than the last completed draw.
-        const U64 sampled = grid.applies(r) ? (grid.ready(r) ? grid.width(r) : 0) : actual;
-        totals.under += r.receiver.active && (!sampled || sampled < r.receiver.target);
-        if (actual > normal)
-        {
-            ++totals.promoted;
-            totals.extra += actual*actual - normal*normal;
-        }
-    }
-    mWork.start();
     // Record a fixed pass exactly once, in the phase that actually ran it.
     // An earlier change may still be pending when a later repair wins.
-    auto fixed = [&](Record& r, Cause cause, bool moving, llshadowcost::Stage stage) {
-        const auto source = r.pending ? r.pendingSource : DirtySource::Unknown;
-        const Cause first = r.pending ? r.pendingCause : cause;
-        const bool repeat = r.lastFixed && r.lastFixed+1==frame;
+    auto fixed = [&](Record& r, Cause cause, bool moving) {
         const U32 prior = mLastFrameRenders;
         const bool firstGrid = grid.applies(r) && !r.drawnFrame;
         renderTile(r,cause,moving);
-        if (mLastFrameRenders==prior) { ++totals.failed; return; }
+        if (mLastFrameRenders==prior) return;
         if (firstGrid && grid.ready(r)) --mLightsWithoutTile;
-        r.lastFixed = frame;
-        totals.draw(stage,r.kind(),first,source,repeat,r.lastCpuMs);
     };
     auto run = [&](const std::vector<U32>& packed, bool dynamic) {
         F32 own_ms = 0.f;
@@ -2237,7 +2053,6 @@ void LLProjectorShadows::update(LLCamera& camera)
             const bool own = dynamic && own_faces.count(key) > 0; // the own avatar's face: prioritized up to kOwnAvatarCapMs / kOwnAvatarMaxTiles
             if (own && ownBudgetSpent(own_count, own_budget_ms))
             {
-                if (probe.enabled) denied.push_back(key);
                 continue;
             }
             if (!mayRunPick(ledger.left(kFrameCapMs), dynamic, first_pick, alone, own) || (!first_pick && dynamic && !own && own_ms >= dynamic_share))
@@ -2248,7 +2063,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             if (it != mRecords.end() && it->second.placed)
             {
                 const F32 before = mLastFrameRenderMs;
-                fixed(it->second, it->second.verdictCause, dynamic, llshadowcost::Budget);
+                fixed(it->second, it->second.verdictCause, dynamic);
                 if (!dynamic)
                 {
                     ran_fixed.insert(key);
@@ -2266,7 +2081,6 @@ void LLProjectorShadows::update(LLCamera& camera)
     };
     run(picks.dynamic, true);
     run(picks.fixed, false);
-    mWork.stamp(llshadowcost::Budget);
     // Fill newly turned-on / never-drawn projector tiles immediately (bounded per frame so zone entry cannot stall),
     // preventing a newly lit lamp from flashing unshadowed or half-shadowed across cells while waiting on kFrameCapMs.
     if (!never_drawn_tiles.empty())
@@ -2291,7 +2105,7 @@ void LLProjectorShadows::update(LLCamera& camera)
             if (it != mRecords.end() && it->second.placed && it->second.drawnFrame == 0)
             {
                 const F32 before = mLastFrameRenderMs;
-                fixed(it->second, Cause::New, false, llshadowcost::Burst);
+                fixed(it->second, Cause::New, false);
                 ran_fixed.insert(key);
                 burst_ms += mLastFrameRenderMs - before;
                 ++burst_count;
@@ -2301,101 +2115,33 @@ void LLProjectorShadows::update(LLCamera& camera)
     // First fills, resizes and pose repairs are mandatory even on faces with no
     // avatars. Charge the real work after the existing budgeted picks.
     // A failed fill remains unavailable and will be tried next update.
-    mWork.stamp(llshadowcost::Burst);
-    const F64 repair_start = point_repairs.empty() ? 0. : F64(LLTimer::getTotalSeconds());
     U32 failed_repairs = 0;
     for (const U32 key : point_repairs)
     {
         const auto it = mRecords.find(key);
         if (it == mRecords.end()) { ++failed_repairs; continue; }
         Record& rec = it->second;
-        fixed(rec, rec.verdictCause, false, llshadowcost::Cube);
+        fixed(rec, rec.verdictCause, false);
         if (!llpointgrid::ready(rec)) { ++mLightsWithoutTile; ++failed_repairs; }
     }
-    if (!point_repairs.empty())
-        render_extract::pointRepairs(U32(point_repairs.size()),failed_repairs,
-                                     (LLTimer::getTotalSeconds()-repair_start)*1000.);
     if (failed_repairs)
         LL_WARNS_ONCE("ProjectorShadows") << "Point shadow repair failed, face withheld" << LL_ENDL;
 
-    mWork.stamp(llshadowcost::Cube);
     for (const auto key : projector_transfers)
     {
         auto& r = mRecords.at(key);
-        fixed(r,grid.applies(r) && r.lowres ? Cause::Lowres : Cause::New,false,llshadowcost::Base);
+        fixed(r,grid.applies(r) && r.lowres ? Cause::Lowres : Cause::New,false);
         if (grid.applies(r) && !grid.ready(r))
             LL_WARNS_ONCE("ProjectorShadows") << "Projector grid repair failed, retrying before publication" << LL_ENDL;
     }
     // A budget pick or a required base above can advance only one side
     // of a moving projector. Complete the other sides before composing
     // ANY dynamic geometry. A later fixed render would erase that layer.
-    const auto group_start = LLTimer::getTotalSeconds();
     const auto groups = llprojectorgroup::finish(mRecords, [&](Record& r) {
-        fixed(r, r.drawnFrame ? Cause::Lamp : Cause::New, false, llshadowcost::Base);
+        fixed(r, r.drawnFrame ? Cause::Lamp : Cause::New, false);
     });
     if (groups.incomplete)
         LL_WARNS_ONCE("ProjectorShadows") << "Wide projector pose repair unavailable" << LL_ENDL;
-    if (totals.frames == 64)
-    {
-        // One update sampled at the end of the meter block, no light identifiers.
-        LL_INFOS("ProjectorShadows") << "WidePoseSampleV1 active=" << groups.active
-            << " deferred=" << groups.deferred << " partial=" << groups.partial
-            << " repairs=" << groups.repairs << " incomplete=" << groups.incomplete
-            << " cpuMs=" << (LLTimer::getTotalSeconds()-group_start)*1000. << LL_ENDL;
-    }
-    mWork.stamp(llshadowcost::Base);
-    mWork.stamp(llshadowcost::Pose);
-    if (mPages)
-    {
-        auto& c=mPages->coverage;
-        c.peak=std::max(c.peak,mPages->resident());
-        for (auto it=mRecords.begin(); it!=mRecords.end(); ++it)
-        {
-            const auto& r=it->second;
-            if (!r.wantsPage) continue;
-            ++c.requested;
-            c.avatars+=r.holdsAvatar;
-            c.dense+=r.placed && !mPages->outside(r.rect);
-            c.missing+=!grid.ready(r);
-            if (!r.cell && llpointgrid::point(r.grid))
-            {
-                ++c.bulbs;
-                c.incomplete+=!llpointgrid::completeCube(it,mRecords.end(),r.lamp);
-            }
-        }
-        if (++c.frames==64)
-        {
-            auto& motionTotals=mPages->motion;
-            LL_INFOS("ProjectorShadows") << "StaticMotionV1 frames=" << c.frames
-                << " examined=" << motionTotals.examined << " paired=" << motionTotals.paired
-                << " valid=" << motionTotals.inspected << " unchanged=" << motionTotals.unchanged
-                << " stationary=" << motionTotals.stable
-                << " uniqueHits=" << motionTotals.possible << " sharedHits=" << motionTotals.overlapped << LL_ENDL;
-            motionTotals={};
-            LL_INFOS("ProjectorShadows") << "VirtualCoverageV1 frames=" << c.frames << " bulbs=" << c.bulbs
-                << " incomplete=" << c.incomplete << " requested=" << c.requested << " dense=" << c.dense
-                << " missing=" << c.missing << " avatars=" << c.avatars << " peakSlabs=" << c.peak << LL_ENDL;
-            if (mPages->single())
-            {
-                // Raw driver counters can include other allocations.
-                // Keep them separate from exact logical commitments.
-                GLint available=-1, evictions=-1, evicted=-1;
-#if defined(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX)
-                if (gGLManager.mHasNVXGpuMemoryInfo)
-                {
-                    glGetIntegerv(GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX,&available);
-                    glGetIntegerv(GL_GPU_MEMORY_INFO_EVICTION_COUNT_NVX,&evictions);
-                    glGetIntegerv(GL_GPU_MEMORY_INFO_EVICTED_MEMORY_NVX,&evicted);
-                }
-#endif
-                LL_INFOS("ProjectorShadows") << "ResidentPagesV1 frames=" << c.frames
-                    << " slabs=" << mPages->resident() << " committedBytes=" << mPages->committedBytes()
-                    << " nvAvailableKiB=" << available << " nvEvictions=" << evictions
-                    << " nvEvictedKiB=" << evicted << LL_ENDL;
-            }
-            c={};
-        }
-    }
 }
 
 void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
@@ -2461,17 +2207,6 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
     const auto lookup = llshadowview::forTile(get_current_modelview(), glm::make_mat4(&lamp.mMatrix[0][0]),
                                               grid.cells() ? nullptr : &projection, gGLManager.mGLVersion >= 4.6f);
     shader.uniformMatrix4fv(LLShaderMgr::PROJ_SHADOW_MATRIX, 1, GL_FALSE, glm::value_ptr(lookup.fromEye));
-    auto& probe = render_extract::avatar;
-    if (probe.reading)
-    {
-        for (int i = 0; i < probe.count; ++i)
-        {
-            auto& t = probe.tests[i];
-            if (t.drawable != light || t.face >= kMaxCells) continue;
-            const auto* r = grid.cells() ? cell_rec[t.face] : ref;
-            t.consumed = r && r->lamp == t.lamp && !poseChanged(ref->drawnPose, r->drawnPose);
-        }
-    }
     const bool has_trans = (mTransAtlasL != 0);
     const F32 inv_extent = 1.f / F32(mPages ? mPages->side : mAtlasSize);
     if (!grid.cells())
@@ -2479,8 +2214,6 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
         const U32 width = producer.width(*ref);
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_TILE, (F32)ref->rect.x, (F32)ref->rect.y, (F32)width, inv_extent);
         shader.uniform4f(LLShaderMgr::PROJ_SHADOW_GRID, 1.f, 1.f, 0.f, has_trans ? 1.f : 0.f);
-        render_extract::tile(false, ref->lamp, 0, ref->rect.x, ref->rect.y, width,
-                             ref->drawnFrame, ref->layerFrame, g.fov, g.scale.mV[VX], g.scale.mV[VY]);
     }
     else
     {
@@ -2499,8 +2232,6 @@ void LLProjectorShadows::setupLight(LLGLSLShader& shader, LLDrawable* light)
                 cells[face * 4 + 1] = (F32)r->rect.y;
                 cells[face * 4 + 2] = (F32)width;
                 cells[face * 4 + 3] = (F32)cellInterior(width, grid.guard());
-                render_extract::tile(g.isPoint, r->lamp, face, r->rect.x, r->rect.y, width,
-                                     r->drawnFrame, r->layerFrame, g.fov, g.scale.mV[VX], g.scale.mV[VY]);
             }
             else if (g.isPoint)
             {
