@@ -20,7 +20,7 @@ TABLES = (VIEW + 'llslangscreen.inl', VIEW + 'llslanggbuffer.inl')
 PROGRAM = 'indra/llrender/llglslshader.cpp'
 SELECTION = 'indra/llrender/llslangroutes.inl'
 REGISTRATION = (MANAGER, LOADER, 'indra/llrender/llshadermgr.h', VIEW + 'llstochasticmotion.cpp',
-                *TABLES, SELECTION)
+                VIEW + 'llslangcluster.cpp', *TABLES, SELECTION)
 
 # A route is evidence of a role in source, never evidence of a draw in a given frame.
 # A literal shader registration alone cannot distinguish the class the loader chooses.
@@ -41,6 +41,7 @@ ROUTES = {
     'standard-point': ('fallback-only', MANAGER, 'sLampShadersReady || loadDirect(false)'),
     'receiver': ('active', LOADER, 'PACKET_LAMP_UTIL'),
     'posed': ('active', VIEW + 'llproxypass.h', 'bool init()'),
+    'cluster': ('active', VIEW + 'llslangcluster.cpp', 'LLClusteredLighting::init()'),
     'measure': ('active', VIEW + 'llalphameasure.cpp', 'bool link('),
     'measure-original': ('fallback-only', VIEW + 'pipeline.cpp', '!mAlphaMeasure.draw('),
     'motion': ('active', VIEW + 'llstochasticmotion.cpp', 'struct Opacity'),

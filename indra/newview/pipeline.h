@@ -40,6 +40,10 @@
 #include "llrendertarget.h"
 #include "llframetargets.h"
 #include "llscenepublication.h"
+#include "llgeometryplatform.h"
+#if LL_HAS_GL46_DEVICE
+#include "llslangcluster.h"
+#endif
 #include "llprojectorshadows.h" // <Vulkanstorm/> projector shadow pool
 #include "llalphameasure.h"
 #include "llstochasticmotion.h"
@@ -924,6 +928,9 @@ public:
     // <Vulkanstorm> the Stochastic method's projector shadows: one tile per projector in a shared atlas, instead of the
     // two slots above (which then stay empty). Main render thread only.
     LLProjectorShadows      mProjectorShadows;
+#if LL_HAS_GL46_DEVICE
+    LLClusteredLighting     mClusteredLighting;
+#endif
     // </Vulkanstorm>
 
     LLVector4               mSunClipPlanes;

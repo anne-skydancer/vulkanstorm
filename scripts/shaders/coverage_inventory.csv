@@ -248,6 +248,9 @@ indra/newview/app_settings/shaders/class1/slang/air/waterF.glsl,slang-output,rou
 indra/newview/app_settings/shaders/class1/slang/air/waterFallbackF.glsl,slang-output,routed-stage,indra/newview/slang/air/water.slang
 indra/newview/app_settings/shaders/class1/slang/air/waterFogF.glsl,slang-linked,routed-stage,indra/newview/slang/air/illumination.slang
 indra/newview/app_settings/shaders/class1/slang/air/waterHazeF.glsl,slang-output,routed-stage,indra/newview/slang/air/water.slang
+indra/newview/app_settings/shaders/class1/slang/cluster/clusteredPointLightF.glsl,slang-output,cluster,indra/newview/slang/cluster/passes/clustered_point_light.slang
+indra/newview/app_settings/shaders/class1/slang/cluster/fullscreenTriV.glsl,slang-output,cluster,indra/newview/slang/cluster/passes/fullscreen_tri.slang
+indra/newview/app_settings/shaders/class1/slang/cluster/lightClusterC.glsl,slang-output,cluster,indra/newview/slang/cluster/passes/light_cluster.slang
 indra/newview/app_settings/shaders/class1/slang/copyColor.glsl,slang-output,screen,indra/newview/slang/copy.slang
 indra/newview/app_settings/shaders/class1/slang/copyDepth.glsl,slang-output,screen,indra/newview/slang/copy.slang
 indra/newview/app_settings/shaders/class1/slang/copyVertex.glsl,slang-output,screen,indra/newview/slang/copy.slang
@@ -566,6 +569,14 @@ indra/newview/slang/air/volume.slang,slang,shader-input,
 indra/newview/slang/air/volumeRays.slang,slang,shader-input,
 indra/newview/slang/air/water.slang,slang,shader-input,
 indra/newview/slang/air/weather.slang,slang,shader-input,
+indra/newview/slang/cluster/core/bindings.slang,slang,shader-input,
+indra/newview/slang/cluster/core/brdf.slang,slang,shader-input,
+indra/newview/slang/cluster/core/gbuffer.slang,slang,shader-input,
+indra/newview/slang/cluster/lights/light_common.slang,slang,shader-input,
+indra/newview/slang/cluster/lights/point_light.slang,slang,shader-input,
+indra/newview/slang/cluster/passes/clustered_point_light.slang,slang,shader-input,
+indra/newview/slang/cluster/passes/fullscreen_tri.slang,slang,shader-input,
+indra/newview/slang/cluster/passes/light_cluster.slang,slang,shader-input,
 indra/newview/slang/copy.slang,slang,shader-input,
 indra/newview/slang/extras/avatar.slang,slang,shader-input,
 indra/newview/slang/extras/blur.slang,slang,shader-input,

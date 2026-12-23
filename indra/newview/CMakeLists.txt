@@ -740,6 +740,7 @@ set(viewer_SOURCE_FILES
     lllamptransmission.cpp
     lllocalshadows.cpp
     llprojectorshadows.cpp
+    llslangcluster.cpp
     llshadowdirtyfeed.cpp
     llspeakers.cpp
     llspeakingindicatormanager.cpp
@@ -1655,6 +1656,8 @@ set(viewer_HEADER_FILES
     lllamptransmission.h
     lllocalshadows.h
     llprojectorshadows.h
+    llslangbindings.h
+    llslangcluster.h
     llavatarpresentation.h
     llfirstmesh.h
     llcompositeperson.h

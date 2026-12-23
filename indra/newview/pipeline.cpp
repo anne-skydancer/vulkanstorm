@@ -1438,6 +1438,9 @@ void LLPipeline::refreshCachedSettings()
 
 void LLPipeline::releaseGLBuffers()
 {
+#if LL_HAS_GL46_DEVICE
+    mClusteredLighting.release();
+#endif
     assertInitialized();
 
     if (mNoiseMap)
@@ -1579,6 +1582,11 @@ void LLPipeline::createGLBuffers()
     stop_glerror();
     assertInitialized();
 
+#if LL_HAS_GL46_DEVICE
+    // Paired with releaseGLBuffers on reload and context restoration.
+    // Create programs before the first populated view can use them.
+    if (llgeometry::available()) mClusteredLighting.init();
+#endif
     stop_glerror();
 
     GLuint resX = gViewerWindow->getWorldViewWidthRaw();
@@ -10801,6 +10809,12 @@ void LLPipeline::renderDeferredLighting()
                 LL_PROFILE_GPU_ZONE("local lights");
                 bindDeferredShader(gDeferredLightProgram);
                 const auto draw_points = packetDraw(gDeferredLightProgram, false);
+#if LL_HAS_GL46_DEVICE
+                // Admission precedes routing. No light leaves the direct
+                // packet until this view has a safe writable slot.
+                bool use_clustered_point_lights = !gCubeSnapshot && llgeometry::available() && mClusteredLighting.init();
+                std::vector<vkstorm::slang::GpuLight> clustered_point_lights;
+#endif
 
                 if (mCubeVB.isNull())
                 {
@@ -10869,6 +10883,35 @@ void LLPipeline::renderDeferredLighting()
                     }
 
                     sVisibleLightCount++;
+
+#if LL_HAS_GL46_DEVICE
+                    if (use_clustered_point_lights && clustered_point_lights.size() < LLClusteredLighting::kBatchLimit
+                        && !volume->isLightSpotlight() && !mProjectorShadows.hasPointShadow(drawablep))
+                    {
+                        if (clustered_point_lights.empty())
+                        {
+                            use_clustered_point_lights = mClusteredLighting.tryAcquire();
+                            if (use_clustered_point_lights)
+                                clustered_point_lights.reserve(LLClusteredLighting::kBatchLimit);
+                        }
+                        if (use_clustered_point_lights)
+                        {
+                            glm::vec3 tc(center);
+                            tc = mul_mat4_vec3(mat, tc);
+                            vkstorm::slang::GpuLight& gpu_light = clustered_point_lights.emplace_back();
+                            for (U32 axis = 0; axis < 3; ++axis)
+                            {
+                                gpu_light.posViewRadius[axis] = tc[axis];
+                                gpu_light.colorFalloff[axis] = col.mV[axis];
+                            }
+                            gpu_light.posViewRadius[3] = s;
+                            gpu_light.colorFalloff[3] = volume->getLightFalloff(DEFERRED_LIGHT_FALLOFF);
+                            gpu_light.lightType = vkstorm::slang::kLightTypePoint;
+                            gpu_light.shadowViewBase = -1;
+                            continue;
+                        }
+                    }
+#endif
 
                     if (camera->getOrigin().mV[0] > c[0] + s + 0.2f || camera->getOrigin().mV[0] < c[0] - s - 0.2f ||
                         camera->getOrigin().mV[1] > c[1] + s + 0.2f || camera->getOrigin().mV[1] < c[1] - s - 0.2f ||
@@ -10953,6 +10996,13 @@ void LLPipeline::renderDeferredLighting()
                 }
                 llproxy::restore();
                 unbindDeferredShader(gDeferredLightProgram);
+#if LL_HAS_GL46_DEVICE
+                if (!clustered_point_lights.empty())
+                {
+                    mClusteredLighting.dispatchAndRender(*camera, clustered_point_lights,
+                        psky->canAutoAdjust(), &mRT->deferredScreen, mLightFunc);
+                }
+#endif
             }
 
             if (!spot_lights.empty())

@@ -12,7 +12,7 @@ import tempfile
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from shaders import lamps, materials, routes, texture_lookup, world_helpers, world_vertices
+from shaders import cluster, lamps, materials, routes, texture_lookup, world_helpers, world_vertices
 from shaders.interface import verify
 from shaders.programs import DRIVERS, FAMILIES, MEASURE_SOURCE, MODULES, PAIRS, SCREEN_VERTEX, SCREENS, UNIFORMS
 
@@ -45,7 +45,7 @@ def check_registry():
         if path.suffix == '.slang':
             sources.add(path.relative_to(SOURCE).as_posix())
     registered = ({s.source for s in entries} | set(MODULES) | set(world_vertices.MODULES) |
-                  set(lamps.MODULES) | set(world_helpers.MODULES) | {texture_lookup.SOURCE})
+                  cluster.MODULES | set(lamps.MODULES) | set(world_helpers.MODULES) | {texture_lookup.SOURCE})
     for family in routes.FAMILIES:
         registered.update(family.MODULES)
     differences = sources ^ registered
@@ -290,6 +290,8 @@ def main(selected=None):
                 outputs.update(family(work, name))
                 print(f'{name}: {len(FAMILIES[name])} dual-target stages, {len(PAIRS[name])} GL links')
             if selected is None:
+                outputs.update(cluster.generate(work))
+                print('cluster: 3 dual-target stages, 1 GL link')
                 outputs.update(texture_lookup.generate(work))
                 outputs.update(routes.generate())
                 outputs[VIEW / 'llslanggbuffer.inl'] = materials.program_table()
