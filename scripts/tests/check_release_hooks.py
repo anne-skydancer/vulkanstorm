@@ -27,7 +27,7 @@ FORBIDDEN = re.compile(
 RESIDENT = re.compile(
     r"render_extract|"
     r"\bVKSTORM_(?:EXTRACT|SCHEDULE|GEOMETRY|AVATAR_PROBE|WHOLE|TEST_RIGGED_UPLOAD|TEST_WEARER)\w*|"
-    r"getExecutableFilename\(\)\s*==|\bStallScope\b|"
+    r"getExecutableFilename\(\)\s*==|vulkanstorm-(?:proxy|grid|resident|demand|composite)|\bStallScope\b|"
     r"\b(?:ShadowWorkV1|VirtualCoverageV1|FixedGuardV1|WidePoseSampleV1|StaticMotionV1|CasterReuseV1|"
     r"ShadowDemandV1|ProxyCasterV1|ProxyReceiverV1|GridPlaneV1|ResidentPagesV1)\b|"
     r"experiments/"
