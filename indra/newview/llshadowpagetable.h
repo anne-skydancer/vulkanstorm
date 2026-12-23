@@ -20,6 +20,57 @@ constexpr uint64_t bytes = uint64_t(slab) * slab * sizeof(float);
 static_assert(slab % 128 == 0 && slots == 16);
 using Group = std::array<Rect, 6>;
 
+// A cube and its tint handles must finish together. Its six pin keys live
+// in the upper half of the 32-bit space. The frame scheduler instead packs
+// a 28-bit, display-local index, in a pool separate from projector cells.
+struct CubeWork
+{
+    static constexpr uint32_t pool = 1;
+    static constexpr uint32_t all = 0x3fu;
+    uint32_t pending = 0;
+    uint32_t since = 0;
+    bool published = false;
+    bool served = false;
+    float faceMs = 0.f;
+
+    void invalidate(uint32_t faces, uint32_t frame)
+    {
+        if (!pending) since = frame;
+        pending |= faces;
+    }
+
+    void moved(uint32_t frame)
+    {
+        invalidate(all, frame);
+        published = false;
+    }
+
+    llprojectorpool::StaticItem request(uint32_t index, uint32_t frame, float distance) const
+    {
+        llprojectorpool::StaticItem item;
+        item.pool = pool;
+        item.key = index;
+        // A lamp that moves every frame cannot repeatedly jump the cold queue.
+        item.never_drawn = !served;
+        item.pending = pending != 0;
+        item.cam_dist = distance;
+        item.age_frames = frame - since;
+        item.last_cpu_ms = llprojectorpool::itemCost(faceMs) * float(std::popcount(pending));
+        return item;
+    }
+
+    uint32_t finish(float ms, llprojectorpool::FrameLedger& ledger)
+    {
+        const uint32_t faces = std::popcount(pending);
+        if (!faces) return 0;
+        faceMs = llprojectorpool::smoothedCostMs(faceMs, ms / float(faces));
+        ledger.add(ms);
+        pending = 0;
+        published = served = true;
+        return faces;
+    }
+};
+
 // The deferred receiver lights a sphere of radius 1.5 times the prim
 // radius. Rank and visibility must not change its shadow's physical reach.
 inline bool reaches(bool resident, float distance, float radius, float reach)

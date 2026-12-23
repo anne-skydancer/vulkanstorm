@@ -253,18 +253,15 @@ namespace
 struct LLProjectorShadows::PointPool
 {
 #if LL_HAS_GL46_DEVICE
-    struct Cube
+    struct Cube : llshadowpages::CubeWork
     {
         LLPointer<LLDrawable> light;
         llshadowpages::Group pages;
         LLVector3 origin;
         F32 radius = 0.f;
         Pyramid volumes[6]{};
-        U32 stamp = 0;
         U32 firstKey = 0;
-        U32 pending = 0;
         U32 seen = 0;
-        bool published = false;
     };
 
     llshadowpages::Atlas atlas;
@@ -287,7 +284,6 @@ struct LLProjectorShadows::PointPool
                 return false;
             }
         }
-        LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Points, true, atlas.change != nullptr);
         LL_INFOS("ProjectorShadows") << "Point shadow cache ready, 512 texels per face, "
             << (atlas.change ? "sparse" : "dense") << " backing" << LL_ENDL;
         return true;
@@ -327,7 +323,7 @@ struct LLProjectorShadows::PointPool
         return &it->second;
     }
 
-    static void pose(Cube& cube, const LLVector3& origin, F32 radius)
+    static void pose(Cube& cube, const LLVector3& origin, F32 radius, U32 frame)
     {
         cube.origin=origin;
         cube.radius=radius;
@@ -338,12 +334,15 @@ struct LLProjectorShadows::PointPool
             cube_face_basis(i,right,up,look);
             cube.volumes[i]=makePyramid(origin.mV,look.mV,right.mV,up.mV,tangent,tangent,.05f,1.5f*radius);
         }
-        cube.pending=63u;
-        cube.published=false;
+        cube.moved(frame);
     }
 
-    void update(LLProjectorShadows& owner, LLCamera& camera, U32 frame,
-                const std::vector<DirtyBox>& boxes, bool everything, bool shifted)
+    // Only the display thread owns this table. Admission, eviction and
+    // invalidation finish before the first selection. The index is local
+    // to this call to LLProjectorShadows::update and never survives a frame.
+    void prepare(LLProjectorShadows& owner, LLCamera& camera, U32 frame,
+                 const std::vector<DirtyBox>& boxes, bool everything, bool shifted,
+                 std::vector<StaticItem>& items, std::vector<Cube*>& work)
     {
         const F32 reach=spotReach(LLPipeline::RenderFarClip);
         static LLCachedControl<S32> localLightCount(gSavedSettings,"RenderLocalLightCount",256);
@@ -413,8 +412,8 @@ struct LLProjectorShadows::PointPool
             auto* root=volume->getRootEdit();
             roots.push_back(root ? root : volume);
             if (c.radius!=volume->getLightRadius() || shifted || c.origin!=d->getPositionAgent())
-                pose(c,d->getPositionAgent(),volume->getLightRadius());
-            if (everything) c.pending=63u;
+                pose(c,d->getPositionAgent(),volume->getLightRadius(),frame);
+            if (everything) c.invalidate(Cube::all,frame);
             if (!boxes.empty() && c.pending!=63u)
             {
                 byKey[c.firstKey]=&c;
@@ -429,49 +428,50 @@ struct LLProjectorShadows::PointPool
             changes.rebuild(volumes);
             std::vector<Hit> hits;
             changes.apply(boxes,false,hits);
-            for (const auto& h:hits) byKey.at(h.key&~7u)->pending|=1u<<(h.key&7u);
+            for (const auto& h:hits) byKey.at(h.key&~7u)->invalidate(1u<<(h.key&7u),frame);
         }
 
-        // Oldest outstanding work first. Finish each lamp before exposing
-        // it, even when the last face crosses the frame's CPU budget.
-        std::vector<Cube*> dirty;
-        for (LLDrawable* d:wanted)
+        for (LLDrawable* d : wanted)
         {
-            auto it=lamps.find(d);
-            if (it!=lamps.end() && it->second.pending) dirty.push_back(&it->second);
+            auto it = lamps.find(d);
+            if (it == lamps.end() || !it->second.pending) continue;
+            Cube& c = it->second;
+            const F32 distance = llmax(0.f, (c.origin - camera.getOrigin()).length() - 1.5f*c.radius);
+            items.push_back(c.request(U32(work.size()), frame, distance));
+            work.push_back(&c);
         }
-        if (dirty.empty()) return;
-        std::stable_sort(dirty.begin(),dirty.end(),[frame](const Cube* a,const Cube* b){
-            return (frame-a->stamp)>(frame-b->stamp);
-        });
-        LLLocalShadowGL::Scope scope;
-        atlas.unbind();
-        const F64 startTime=LLTimer::getTotalSeconds();
-        for (Cube* c:dirty)
+    }
+
+    void render(LLProjectorShadows& owner, Cube& cube)
+    {
+        // Keep all affected faces of a light together. No lookup can
+        // observe a new pose with an old face or a mismatched tint handle.
+        const F64 start = LLTimer::getTotalSeconds();
+        SpotGeom g;
+        g.rot = LLQuaternion::DEFAULT;
+        g.origin = cube.origin;
+        g.radius = cube.radius;
+        for (U32 i=0; i<6; ++i)
         {
-            SpotGeom g;
-            g.rot=LLQuaternion::DEFAULT;
-            g.origin=c->origin;
-            g.radius=c->radius;
-            for (U32 i=0;i<6;++i)
-            {
-                if (!(c->pending&(1u<<i))) continue;
-                Record rec;
-                rec.drawable=c->light;
-                rec.key=c->firstKey+i;
-                rec.rect=c->pages[i];
-                rec.volume=c->volumes[i];
-                glm::mat4 view,proj;
-                F32 farClip;
-                face_matrices(g,i,rec.rect.size,kCellGuard,.05f,view,proj,farClip);
-                owner.renderFixed(rec,atlas.fbo,view,proj,g.origin,farClip);
-                owner.mTransmission.publish(rec.key);
-            }
-            c->pending=0;
-            c->stamp=frame;
-            c->published=true;
-            if ((LLTimer::getTotalSeconds()-startTime)*1000.>=kFrameCapMs) break;
+            if (!(cube.pending & (1u<<i))) continue;
+            Record rec;
+            rec.drawable = cube.light;
+            rec.key = cube.firstKey+i;
+            rec.rect = cube.pages[i];
+            rec.volume = cube.volumes[i];
+            glm::mat4 view, proj;
+            F32 farClip;
+            face_matrices(g,i,rec.rect.size,kCellGuard,.05f,view,proj,farClip);
+            owner.renderFixed(rec,atlas.fbo,view,proj,g.origin,farClip);
+            owner.mTransmission.publish(rec.key);
         }
+        const F32 ms = F32((LLTimer::getTotalSeconds()-start)*1000.);
+        const U32 faces = cube.finish(ms, frameLedger());
+        owner.mLastFrameRenderMs += ms;
+        owner.mLastFrameRenders += faces;
+        owner.mLastFrameStatic += faces;
+        owner.mTileRenders += faces;
+        owner.mStaticRenders += faces;
     }
 #endif
 };
@@ -1985,6 +1985,7 @@ void LLProjectorShadows::update(LLCamera& camera)
         else
         {
             mPoints = std::make_unique<PointPool>();
+            LLShadowDirtyFeed::setTracking(LLShadowDirtyFeed::Owner::Points, true);
             LL_INFOS("ProjectorShadows") << "Avatar lamp caster ready, 512 texels and 8 samples" << LL_ENDL;
         }
     }
@@ -2168,10 +2169,12 @@ void LLProjectorShadows::update(LLCamera& camera)
     // extents are stale, so it copies the whole tile). A jelly doll, an invisible or a too slow avatar and a UI avatar are not drawn by
     // the avatar pool either.
     const F32 camera_pos[3] = { camera.getOrigin().mV[VX], camera.getOrigin().mV[VY], camera.getOrigin().mV[VZ] };
+    std::vector<StaticItem> static_items;
 #if LL_HAS_GL46_DEVICE
+    std::vector<PointPool::Cube*> point_work;
     if (mProxyActive)
     {
-        mPoints->update(*this,camera,frame,boxes,everything,shifted);
+        mPoints->prepare(*this,camera,frame,boxes,everything,shifted,static_items,point_work);
         static LLCachedControl<S32> localLightCount(gSavedSettings,"RenderLocalLightCount",256);
         if (localLightCount()>0 && (!mRecords.empty() || !mPoints->lamps.empty()))
             llproxy::pass.prepare(frame,casters);
@@ -2179,7 +2182,6 @@ void LLProjectorShadows::update(LLCamera& camera)
 #endif
 
     // the work list: the verdict of every placed tile (llprojectorpool::classifyTile). A static scene has none.
-    std::vector<StaticItem> static_items;
     std::vector<DynamicItem> dynamic_items;
     std::set<U32> own_faces;           // the layer faces that hold the own avatar: they run every frame, past the cap
     std::set<U32> layer_only;          // the dynamic items that are an avatar layer alone (the others redraw the whole tile)
@@ -2356,6 +2358,9 @@ void LLProjectorShadows::update(LLCamera& camera)
     // one save and one restore of the GL state for the frame's tile renders (the last scope of the frame restores it)
     LLLocalShadowGL::Scope gl_scope;
 
+#if LL_HAS_GL46_DEVICE
+    if (!point_work.empty()) mPoints->atlas.unbind();
+#endif
     // L is a lighting unit's texture until the next lookup binds it again: not while it is written
     for (U32 unit = 0; unit < LL_NUM_TEXTURE_LAYERS; ++unit)
     {
@@ -2388,6 +2393,15 @@ void LLProjectorShadows::update(LLCamera& camera)
             {
                 break;
             }
+#if LL_HAS_GL46_DEVICE
+            if (unpackPool(pk) == llshadowpages::CubeWork::pool)
+            {
+                llassert(!dynamic && key < point_work.size());
+                mPoints->render(*this, *point_work[key]);
+                first_pick = false;
+                continue;
+            }
+#endif
             auto it = mRecords.find(key);
             if (it != mRecords.end() && it->second.placed)
             {

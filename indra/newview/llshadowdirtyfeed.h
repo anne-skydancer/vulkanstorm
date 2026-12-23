@@ -56,13 +56,13 @@ public:
     enum class Owner : U32
     {
         Projectors = 1u << 0, // the projector pool (llprojectorshadows)
-        Points = 1u << 1      // the point-light face pool (a later stage)
+        Points = 1u << 1      // current-pose local lamps, with either backing type
     };
 
     // A cache that holds tiles switches the hooks on for itself; off, they cost one relaxed load. The hooks record while any
     // owner tracks. The last owner to switch off drops every pending box (nobody is left to read them); an owner that switches
     // off while another tracks drops only its own lamp roots. Main thread only (off it, nothing changes).
-    static void setTracking(Owner owner, bool on, bool sparse = false);
+    static void setTracking(Owner owner, bool on);
     static bool tracking() { return sTracking.load(std::memory_order_relaxed) != 0; }
     static bool tracking(Owner owner) { return (sTracking.load(std::memory_order_relaxed) & static_cast<U32>(owner)) != 0; }
 

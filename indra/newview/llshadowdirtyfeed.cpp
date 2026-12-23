@@ -21,6 +21,7 @@
 
 #include "llshadowdirtyfeed.h"
 #include "llshadowbridge.h"
+#include "llshadowownership.h"
 
 #include <algorithm>
 
@@ -179,7 +180,7 @@ LLShadowDirtyFeed::CauseScope::~CauseScope()
 }
 
 // static
-void LLShadowDirtyFeed::setTracking(Owner owner, bool on, bool sparse)
+void LLShadowDirtyFeed::setTracking(Owner owner, bool on)
 {
     if (!on_main_thread())
     {
@@ -187,10 +188,11 @@ void LLShadowDirtyFeed::setTracking(Owner owner, bool on, bool sparse)
     }
     if (owner == Owner::Points)
     {
-        // The sparse point owner is only enabled with current-pose proxy
-        // casters. Preserve all queued edits if storage falls back or closes.
-        if (sValidateMotion && !(on && sparse)) sMotion.cancel(sList);
-        sValidateMotion = on && sparse;
+        // The fixed layer is the same for projectors, dense cubes and
+        // sparse cubes. Validate unchanged bridge notifications whenever
+        // the moving layer owns the wearer, even in a projector-only room.
+        if (sValidateMotion && !on) sMotion.cancel(sList);
+        sValidateMotion = on;
     }
     const U32 bit = static_cast<U32>(owner);
     const U32 was = sTracking.load(std::memory_order_relaxed);
@@ -341,6 +343,9 @@ bool LLShadowDirtyFeed::skipped(LLDrawable* drawable, LLViewerObject* object)
     {
         root = object;
     }
+    // A rigid child of a worn linkset can report no attachment state
+    // of its own. Use the same root as fixed draw admission and LOD pins.
+    if (sValidateMotion && root != object && llproxy::movingLampRoot(root)) return true;
     const ObjectFlags of = flagsOf(object), rf = flagsOf(root);
     // The same rule as the tile's cull (bridgeCasts): a mover or physical linkset is out of the fixed layer only while it is
     // active (bridged); at rest it is drawn like any fixed caster, and its changes push.
@@ -601,6 +606,9 @@ void LLShadowDirtyFeed::noteServerUpdate(LLViewerObject* object, bool pos_change
     // pushed are where it was drawn: this runs before the drawable's own move is applied.
     if (layerTransition(before, after) && tracking())
     {
+        // Keep the mover bits up to date for detach, but a proxy-owned
+        // attachment has no old fixed footprint in the lamp atlas.
+        if (sValidateMotion && llproxy::movingLampRoot(object->getRootEdit())) return;
         LLDrawable* drawable = object->mDrawable.get();
         if (drawable && casting_type(drawable))
         {

@@ -17,6 +17,68 @@ void check(bool ok, const char* message)
     if (!ok) throw std::runtime_error(message);
 }
 
+// Exercise the exact production selection and completion path. A point
+// pin key must never be unpacked as a projector or alias the same row.
+void sharedSchedule()
+{
+    using namespace llprojectorpool;
+    using llshadowpages::CubeWork;
+    CubeWork cube;
+    FrameLedger ledger;
+    StaticItem spot;
+    spot.key = 0;
+    spot.pending = true;
+    spot.last_cpu_ms = .4f;
+    spot.cam_dist = 2.f;
+    ledger.begin(18);
+    cube.moved(18);
+    auto point = cube.request(0,18,1.f);
+    auto picks = selectFrame({spot,point},{},ledger.left(kFrameCapMs),kAvatarDrawsMax,ledger.untouched());
+    check(picks.fixed.size()==2 && unpackPool(picks.fixed[0])==CubeWork::pool &&
+          unpackPool(picks.fixed[1])==0 && unpackKey(picks.fixed[0])==unpackKey(picks.fixed[1]),
+          "point and projector keys overlap");
+    check(!cube.published && cube.pending==63 && point.never_drawn, "partial cold cube visible");
+    check(cube.finish(1.13f,ledger)==6 && cube.published, "cold publication");
+    check(!mayRunPick(ledger.left(kFrameCapMs),false,false,false), "projector spent point budget twice");
+    ledger.begin(18);
+    check(ledger.left(kFrameCapMs)<0.f && !ledger.untouched(), "second view reset the budget");
+    ledger.begin(19);
+    check(cube.finish(1.f,ledger)==0 && ledger.untouched(), "idle cube charged");
+    check(!cube.request(0,19,1.f).pending, "unchanged cube scheduled");
+    cube.invalidate(1u<<3,19);
+    cube.invalidate(1u<<3,20);
+    point = cube.request(0,21,1.f);
+    check(cube.published && point.age_frames==2 && !point.never_drawn, "pending edit lost published generation or age");
+    check(point.last_cpu_ms>.18f && point.last_cpu_ms<.20f, "cost did not scale with affected faces");
+    cube.invalidate(1u<<4,21);
+    check(cube.finish(.42f,ledger)==2 && cube.pending==0, "dirty faces lost or duplicated");
+    cube.moved(21);
+    cube.moved(22);
+    point = cube.request(0,22,1.f);
+    check(!cube.published && !point.never_drawn && point.age_frames==1 && cube.pending==63,
+          "moving lamp jumped cold queue or exposed an obsolete pose");
+    picks = selectFrame({point},{},ledger.left(kFrameCapMs),kAvatarDrawsMax,ledger.untouched());
+    check(picks.fixed.empty(), "over-budget point ran after another pick");
+    ledger.begin(23);
+    picks = selectFrame({point},{},ledger.left(kFrameCapMs),kAvatarDrawsMax,ledger.untouched());
+    check(picks.fixed.size()==1, "expensive point cannot make progress");
+
+    // Opposite workload. A projector consumes the cap while a point is
+    // pending. The next display must retain the exact invalidation.
+    ledger.add(kFrameCapMs);
+    check(!mayRunPick(ledger.left(kFrameCapMs),false,false,false), "point spent projector budget twice");
+    ledger.begin(24);
+    check(cube.finish(.55f,ledger)==6 && cube.published, "point did not recover");
+    for (unsigned frame = 25; frame < 625; ++frame)
+    {
+        ledger.begin(frame);
+        point = cube.request(0,frame,1.f);
+        const auto idle = selectFrame({point},{},kFrameCapMs,kAvatarDrawsMax,true);
+        check(idle.fixed.empty() && idle.dynamic.empty() && cube.published, "clean room refreshed");
+    }
+    std::cout << "shared point and projector budget, intervening edits and 600 idle displays passed\n";
+}
+
 void stream()
 {
     std::optional<Cache> cache;
@@ -347,6 +409,7 @@ int main(int argc, char** argv)
         if (argc == 2 && std::string(argv[1]) == "--stream") stream();
         else
         {
+            sharedSchedule();
             transactions();
             randomized();
             projections();
