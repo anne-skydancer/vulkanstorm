@@ -37,6 +37,11 @@ class CoverageInventory(unittest.TestCase):
         self.assertEqual(role(c1 + 'interface/copyF.glsl'), ('glsl', 'fallback-only'))
         self.assertEqual(role(inventory.SLANG + 'world/geometry.slang'), ('slang', 'offline'))
         self.assertEqual(role(inventory.SLANG + 'lampCube.glsl'), ('glsl', 'reference'))
+        for name in ('deferred/cloudsVolFuncsF', 'deferred/cloudsVolWeatherF', 'windlight/atmosphericsFuncs'):
+            asset = 'scripts/tests/fixtures/llrender-m5/' + name + '.glsl'
+            self.assertEqual(role(asset), ('glsl', 'reference'))
+            status = 'fallback-only' if name == 'deferred/cloudsVolWeatherF' else 'preloaded'
+            self.assertEqual(role(c1 + name + '.glsl'), ('glsl', status))
         self.assertEqual(role(inventory.VIEW + 'llwornslang.inl#wornDepth'), ('slang-output', 'active'))
 
     def test_unknown_files_and_stale_record(self):
