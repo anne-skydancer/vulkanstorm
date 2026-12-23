@@ -14,7 +14,7 @@ const platforms = Object.fromEntries(Object.entries(require('../.github/build-pl
     .filter(([name]) => !name.startsWith('_')));
 
 // The lines that publish, and the tag each gives a platform: vkstorm-release
-// publishes windows-latest, linux-latest and linux-lts; vkstorm-canary
+// publishes windows-latest and linux-latest; vkstorm-canary
 // experimental-<platform>, vkstorm-devel preview-<platform>, always as
 // pre-releases. Only windows-latest takes GitHub's Latest badge. No other line
 // publishes, and no channel is a freebsd-image-* (CI infrastructure) release.

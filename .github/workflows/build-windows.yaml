@@ -15,30 +15,41 @@ on:
   pull_request:
     # A pull request that changes only CI files or documentation builds no
     # viewer: ci-lint.yaml validates it. The package list and autobuild.xml
-    # are build inputs and are never ignored.
-    paths-ignore:
-      - '.github/**'
-      - '.gitignore'
-      - 'doc/**'
-      - '**/*.md'
-      - 'scripts/ci_*'
-      - 'scripts/tests/ci_*'
-      - 'scripts/tests/test_ci_files.py'
-      - 'scripts/tests/test_linux_lts_packages.py'
+    # are build inputs and are never ignored; so are the platform list
+    # (.github/build-platforms.json) and the shared build steps
+    # (.github/actions/viewer-build/), which decide what the viewer builds
+    # with. A `paths` list with `!` patterns, because paths-ignore cannot
+    # include a file again: the LAST pattern that matches a file decides,
+    # so the two re-inclusions come right after the `.github/**` exclusion.
+    # The same list in every build workflow and event
+    # (scripts/tests/test_ci_files.py); scripts/ci_pr_readiness.py reads it.
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/build-platforms.json'
+      - '.github/actions/viewer-build/**'
+      - '!.gitignore'
+      - '!doc/**'
+      - '!**/*.md'
+      - '!scripts/ci_*'
+      - '!scripts/tests/ci_*'
+      - '!scripts/tests/test_ci_files.py'
   # Feature branches build through their pull request only, so one commit
   # never builds twice; pushes build the vkstorm-* lines. No tag triggers a
   # build.
   push:
     branches: ["vkstorm-release", "vkstorm-devel", "vkstorm-canary", "vkstorm-vulkan"]
-    paths-ignore:
-      - '.github/**'
-      - '.gitignore'
-      - 'doc/**'
-      - '**/*.md'
-      - 'scripts/ci_*'
-      - 'scripts/tests/ci_*'
-      - 'scripts/tests/test_ci_files.py'
-      - 'scripts/tests/test_linux_lts_packages.py'
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/build-platforms.json'
+      - '.github/actions/viewer-build/**'
+      - '!.gitignore'
+      - '!doc/**'
+      - '!**/*.md'
+      - '!scripts/ci_*'
+      - '!scripts/tests/ci_*'
+      - '!scripts/tests/test_ci_files.py'
   workflow_dispatch:
     inputs:
       publish:
@@ -115,7 +126,7 @@ jobs:
             core.setOutput('tag', result.tag);
             core.info(JSON.stringify(result, null, 2));
       # The builds use neo-j2k (USE_NEOJ2K, on by default) and need the released 3p-neoj2k package named in
-      # autobuild.xml (and scripts/linux_lts_packages.json): stop here when it is still the placeholder.
+      # autobuild.xml: stop here when it is still the placeholder.
       - run: python scripts/ci_neoj2k_pin.py --require
 
   windows:

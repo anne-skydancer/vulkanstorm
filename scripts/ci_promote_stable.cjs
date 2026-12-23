@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 // Promotes already published packages to stable (promote-stable.yaml): one
-// package each of windows, linux and linux-lts, taken from the releases named
-// (windows-latest, linux-latest and linux-lts by default), nothing rebuilt.
+// package each of windows and linux, taken from the releases named
+// (windows-latest and linux-latest by default), nothing rebuilt.
 // The rotation keeps the semantics it had by hand:
 //   1. the outgoing oldstable packages go to archive/stable-installers, with
 //      SHA256SUMS-<version>.txt and a row in its table;
@@ -14,7 +14,7 @@ const { createHash } = require('node:crypto');
 const { platforms } = require('./ci_publish_latest.cjs');
 
 const ARCHIVE = 'archive/stable-installers';
-const STABLE_PLATFORMS = ['windows', 'linux', 'linux-lts'];
+const STABLE_PLATFORMS = ['windows', 'linux'];
 const binary = name => /(?:_Setup\.exe|\.tar\.xz)$/.test(name);
 
 // 1-0-1-81917 in a package name is version 1.0.1.81917.

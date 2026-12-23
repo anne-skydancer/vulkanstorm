@@ -2,10 +2,10 @@
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
 # A CI change is validated as a CI change, never by building the viewer:
-# actionlint (pinned), the publish and promote scripts' tests, the linux-lts
-# package list against autobuild.xml, and the CI files' parse and composite
-# action checks. Needs no autobuild and no compiler. The build workflows skip
-# pull requests that change only CI files and documentation.
+# actionlint (pinned), the publish and promote scripts' tests, the PR readiness
+# verdict and the CI files' parse and composite action checks. Needs no
+# autobuild and no compiler. The build workflows skip pull requests that
+# change only CI files and documentation.
 name: CI lint
 
 on:
@@ -16,8 +16,6 @@ on:
       - 'scripts/ci_*'
       - 'scripts/tests/ci_*'
       - 'scripts/tests/test_ci_files.py'
-      - 'scripts/tests/test_linux_lts_packages.py'
-      - 'scripts/linux_lts_packages.json'
       - 'autobuild.xml'
 
 permissions:
@@ -55,12 +53,6 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color -shellcheck= -pyflakes= "${workflows[@]}"
       - name: Publish and promote scripts
         run: node --test scripts/tests/ci_publish_latest.test.cjs scripts/tests/ci_promote_stable.test.cjs
-      - name: linux-lts package list
-        run: |
-          python3 scripts/tests/test_linux_lts_packages.py
-          if [ -f scripts/linux_lts_packages.json ]; then
-            python3 scripts/ci_autobuild_override.py scripts/linux_lts_packages.json --check
-          fi
       - name: PR readiness verdict
         run: python3 scripts/tests/ci_pr_readiness_test.py
       - name: CI files parse; composite actions match their callers

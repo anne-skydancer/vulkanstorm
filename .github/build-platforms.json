@@ -13,47 +13,18 @@
   },
   "linux": {
     "title": "Linux",
-    "_note": "Built and linked directly on GitHub's ubuntu-26.04 runner (the newest GitHub runner, bumped by hand when a newer one ships) with the newest GCC its Ubuntu ships and the packages of autobuild.xml, built on ubuntu-26.04. The tag and package keep the name linux-latest / -ubuntu-latest across such bumps. A binary needs at least the glibc and libstdc++ it was built against, so its floor is that runner's; CI reports it.",
+    "_note": "Built and linked directly on GitHub's ubuntu-latest runner against an Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/): the runner's compiler, named in build.compiler (GCC 14, Ubuntu 24.04's own major), compiles with the headers and libraries of 24.04, so the one Linux package runs on Ubuntu 24.04 and newer. CI fails it on anything newer than max_glibc, max_glibcxx or max_cxxabi, and on any header or library read from the runner instead of the sysroot. The packages of autobuild.xml's linux64 entries are built on Ubuntu 24.04. The tag and package keep one name, linux-latest / -linux.tar.xz, across compiler and runner changes.",
     "automatic": true,
-    "package": { "subdirectory": "", "suffix": "-ubuntu-latest.tar.xz" },
+    "package": { "subdirectory": "", "suffix": "-linux.tar.xz" },
     "tags": { "main": "linux-latest", "line": "linux-latest" },
     "build": {
-      "os": "ubuntu-26.04",
+      "os": "ubuntu-latest",
       "directory": "build-linux-x86_64",
-      "linux_flavor": "host",
-      "package_suffix": "ubuntu-latest",
-      "container": ""
-    }
-  },
-  "linux-lts": {
-    "title": "Linux LTS (Ubuntu 24.04)",
-    "_note": "Published on demand; its workflow runs on dispatch only (not on pull requests). Built and linked inside ubuntu:24.04 (glibc 2.39, GCC 14) with the 24.04-built packages of scripts/linux_lts_packages.json, so it runs on Ubuntu 24.04 and newer; CI fails it on anything newer than glibc 2.39 or GLIBCXX_3.4.33. The host's preinstalled toolchains are mounted under /host-free so that the disk step can remove them. Its container has explicit DNS servers (the GitHub-hosted runners' Azure resolver first, then 8.8.8.8 and 1.1.1.1): without them the container once resolved no names; do not remove them as redundant.",
-    "automatic": false,
-    "package": { "subdirectory": "", "suffix": "-ubuntu24.04.tar.xz" },
-    "tags": { "main": "linux-lts", "line": "linux-lts" },
-    "build": {
-      "os": "ubuntu-26.04",
-      "directory": "build-linux-x86_64",
-      "linux_flavor": "container",
-      "package_suffix": "ubuntu24.04",
-      "package_override": "scripts/linux_lts_packages.json",
-      "gcc": "14",
+      "compiler": "gcc-14",
+      "package_suffix": "linux",
       "max_glibc": "2.39",
       "max_glibcxx": "3.4.33",
-      "container": {
-        "image": "ubuntu:24.04",
-        "options": "--dns 168.63.129.16 --dns 8.8.8.8 --dns 1.1.1.1",
-        "volumes": [
-          "/usr/local/lib/android:/host-free/usr_local_lib_android",
-          "/usr/share/dotnet:/host-free/usr_share_dotnet",
-          "/opt/ghc:/host-free/opt_ghc",
-          "/usr/local/.ghcup:/host-free/usr_local_.ghcup",
-          "/opt/hostedtoolcache/CodeQL:/host-free/opt_hostedtoolcache_CodeQL",
-          "/usr/local/share/powershell:/host-free/usr_local_share_powershell",
-          "/usr/share/swift:/host-free/usr_share_swift",
-          "/usr/local/julia:/host-free/usr_local_julia"
-        ]
-      }
+      "max_cxxabi": "1.3.15"
     }
   }
 }

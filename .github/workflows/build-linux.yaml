@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
-# The Linux viewer built directly on the ubuntu-26.04 runner (the newest
-# GitHub runner, bumped by hand) with the linux64 packages of autobuild.xml.
+# The Linux viewer built directly on GitHub's ubuntu-latest runner against an
+# Ubuntu 24.04 sysroot (scripts/ci/linux-sysroot/), with the linux64 packages
+# of autobuild.xml (built on 24.04): one package that runs on Ubuntu 24.04 and
+# newer. The compiler is data (.github/build-platforms.json).
 # Publishes linux-latest on every vkstorm-release push; on a dispatch with
 # publish, linux-latest, experimental-linux-latest (canary) or
 # preview-linux-latest (devel).
@@ -16,30 +18,41 @@ on:
   pull_request:
     # A pull request that changes only CI files or documentation builds no
     # viewer: ci-lint.yaml validates it. The package list and autobuild.xml
-    # are build inputs and are never ignored.
-    paths-ignore:
-      - '.github/**'
-      - '.gitignore'
-      - 'doc/**'
-      - '**/*.md'
-      - 'scripts/ci_*'
-      - 'scripts/tests/ci_*'
-      - 'scripts/tests/test_ci_files.py'
-      - 'scripts/tests/test_linux_lts_packages.py'
+    # are build inputs and are never ignored; so are the platform list
+    # (.github/build-platforms.json) and the shared build steps
+    # (.github/actions/viewer-build/), which decide what the viewer builds
+    # with. A `paths` list with `!` patterns, because paths-ignore cannot
+    # include a file again: the LAST pattern that matches a file decides,
+    # so the two re-inclusions come right after the `.github/**` exclusion.
+    # The same list in every build workflow and event
+    # (scripts/tests/test_ci_files.py); scripts/ci_pr_readiness.py reads it.
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/build-platforms.json'
+      - '.github/actions/viewer-build/**'
+      - '!.gitignore'
+      - '!doc/**'
+      - '!**/*.md'
+      - '!scripts/ci_*'
+      - '!scripts/tests/ci_*'
+      - '!scripts/tests/test_ci_files.py'
   # Feature branches build through their pull request only, so one commit
   # never builds twice; pushes build the vkstorm-* lines. No tag triggers a
   # build.
   push:
     branches: ["vkstorm-release", "vkstorm-devel", "vkstorm-canary", "vkstorm-vulkan"]
-    paths-ignore:
-      - '.github/**'
-      - '.gitignore'
-      - 'doc/**'
-      - '**/*.md'
-      - 'scripts/ci_*'
-      - 'scripts/tests/ci_*'
-      - 'scripts/tests/test_ci_files.py'
-      - 'scripts/tests/test_linux_lts_packages.py'
+    paths:
+      - '**'
+      - '!.github/**'
+      - '.github/build-platforms.json'
+      - '.github/actions/viewer-build/**'
+      - '!.gitignore'
+      - '!doc/**'
+      - '!**/*.md'
+      - '!scripts/ci_*'
+      - '!scripts/tests/ci_*'
+      - '!scripts/tests/test_ci_files.py'
   workflow_dispatch:
     inputs:
       publish:
@@ -116,7 +129,7 @@ jobs:
             core.setOutput('tag', result.tag);
             core.info(JSON.stringify(result, null, 2));
       # The builds use neo-j2k (USE_NEOJ2K, on by default) and need the released 3p-neoj2k package named in
-      # autobuild.xml (and scripts/linux_lts_packages.json): stop here when it is still the placeholder.
+      # autobuild.xml: stop here when it is still the placeholder.
       - run: python scripts/ci_neoj2k_pin.py --require
 
   linux:
@@ -129,6 +142,7 @@ jobs:
       AUTOBUILD_ADDRSIZE: 64
       AUTOBUILD_CONFIGURATION: ReleaseFS_open
       AUTOBUILD_VSVER: "180"
+      # Not this build's sysroot: a Linden build-variables switch nothing in the tree reads.
       LL_SKIP_REQUIRE_SYSROOT: 1
     steps:
       - uses: actions/checkout@v7
@@ -152,7 +166,10 @@ jobs:
         with:
           platform: linux
           directory: ${{ fromJSON(needs.checks.outputs.entry).directory }}
-          linux_flavor: ${{ fromJSON(needs.checks.outputs.entry).linux_flavor }}
+          compiler: ${{ fromJSON(needs.checks.outputs.entry).compiler }}
+          max_glibc: ${{ fromJSON(needs.checks.outputs.entry).max_glibc }}
+          max_glibcxx: ${{ fromJSON(needs.checks.outputs.entry).max_glibcxx }}
+          max_cxxabi: ${{ fromJSON(needs.checks.outputs.entry).max_cxxabi }}
           package_suffix: ${{ fromJSON(needs.checks.outputs.entry).package_suffix }}
 
   # Advances this platform's tag (a tag with its release) once its build

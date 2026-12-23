@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
+#
+# What the Ubuntu 24.04 sysroot of the Linux build holds (doc/release_channels.md).
+# make-sysroot.sh installs these packages, with their Recommends exactly as the
+# runner's own install did before, into the base image below and takes the
+# headers and libraries out as the sysroot the viewer compiles and links against.
+# Changing this file (or make-sysroot.sh) makes CI build a new sysroot.
+#
+# The base image, pinned by digest: ubuntu:24.04 (noble).
+image ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+# The Ubuntu archive snapshot every package comes from (snapshot.ubuntu.com), so that a
+# rebuilt sysroot has the same package versions. Bump by hand.
+snapshot 20261220T000000Z
+# The GCC major whose C++ headers and runtime the sysroot carries (Ubuntu 24.04's own).
+gcc 14
+# The C and C++ runtime headers and libraries.
+package libc6-dev
+package libstdc++-14-dev
+package libgcc-14-dev
+# The system libraries the viewer links.
+package libgl1-mesa-dev
+package libglu1-mesa-dev
+package libpulse-dev
+package libssl-dev
+package libxinerama-dev
+package libxrandr-dev
+package libfontconfig1-dev
+package libfreetype-dev

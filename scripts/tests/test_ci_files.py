@@ -8,9 +8,10 @@ the keys composite steps support and only declared inputs; every workflow
 step that uses a local action passes only inputs it declares. actionlint
 checks the workflows themselves (ci-lint.yaml).
 
-The build workflows ignore the same CI and documentation files (paths-ignore,
-the same list per event), and ci-lint.yaml paths cover every ignored CI file; documentation
-(DOC_ONLY_IGNORES) is ignored by the builds without being linted.
+The build workflows skip the same CI and documentation files (a `paths` list of
+`**` and `!` exclusions, with the build inputs under .github included again; the same
+list per event), and ci-lint.yaml paths cover every excluded CI file; documentation
+(DOC_ONLY_IGNORES) is skipped by the builds without being linted.
 """
 import json
 import pathlib
@@ -26,11 +27,15 @@ STEP_KEYS = {"name", "id", "if", "run", "shell", "env", "uses", "with", "working
 # The build workflows are every .github/workflows/build-*.yaml or .yml (one per platform); the events
 # whose path filters must agree are the code-triggered ones they declare.
 FILTERED_EVENTS = ("pull_request", "push")
-# Build workflows that run only on demand (workflow_dispatch), not on pull requests.
-ON_DEMAND_ONLY = {"build-linux-lts.yaml"}
+# Build workflows that run only on demand (workflow_dispatch), not on pull requests: none today.
+ON_DEMAND_ONLY = set()
 SHOWN = 10  # differences listed in full before they are summarised
-# Build-ignored without being linted: documentation has nothing for ci-lint to check.
+# Build-skipped without being linted: documentation has nothing for ci-lint to check.
 DOC_ONLY_IGNORES = {"doc/**", "**/*.md"}
+# Files under an excluded directory that still start the viewer builds: they decide what the
+# viewer is built with. They must come after the exclusion that would hide them, because the
+# last pattern that matches a file decides.
+BUILD_INPUTS_IN_CI = (".github/build-platforms.json", ".github/actions/viewer-build/**")
 
 
 def raw_triggers(workflow):
@@ -68,13 +73,13 @@ def pattern_list(value):
 
 
 def check_path_lists(documents):
-    """The build workflows ignore the same files per event; ci-lint lints every CI file they ignore."""
+    """The build workflows skip the same files per event; ci-lint lints every CI file they skip."""
     errors = []
     # An empty or scalar workflow is kept as {} so a build workflow like that fails the
     # trigger check instead of being skipped.
     workflows = {path.name: doc if isinstance(doc, dict) else {} for path, doc in documents.items()
                  if path.parent.name == "workflows"}
-    by_event = {event: {} for event in FILTERED_EVENTS}  # event -> {workflow: set of patterns}
+    by_event = {event: {} for event in FILTERED_EVENTS}  # event -> {workflow: the paths list, in order}
     build_names = sorted(name for name in workflows
                          if name.startswith("build-") and name.endswith((".yaml", ".yml")))
     if not build_names:
@@ -86,40 +91,52 @@ def check_path_lists(documents):
             errors.append(f"{name}: no pull_request trigger")
         for event in FILTERED_EVENTS:
             if event not in triggers:
-                continue  # e.g. Build Linux LTS has no push trigger
+                continue  # an on-demand build workflow has no push trigger
             config = triggers[event]
             if config is None and shorthand:
                 errors.append(f"{name}: {event} is a shorthand trigger; it must be a mapping to carry paths-ignore")
                 continue
-            if not isinstance(config, dict) or "paths-ignore" not in config:
-                errors.append(f"{name}: {event} has no paths-ignore")
+            if not isinstance(config, dict) or "paths" not in config:
+                errors.append(f"{name}: {event} has no paths")
                 continue
-            by_event[event][name] = set(pattern_list(config["paths-ignore"]))
-    ignored = set()
+            if "paths-ignore" in config:
+                errors.append(f"{name}: {event} has both paths and paths-ignore")
+            ordered = pattern_list(config["paths"])
+            positives = [pattern for pattern in ordered if not pattern.startswith("!")]
+            if not positives or ordered[0].startswith("!"):
+                errors.append(f"{name}: {event} paths must start with an including pattern (GitHub rejects only `!` patterns)")
+            excluded_at = {pattern[1:]: index for index, pattern in enumerate(ordered) if pattern.startswith("!")}
+            for kept in BUILD_INPUTS_IN_CI:
+                if kept not in ordered:
+                    errors.append(f"{name}: {event} paths lacks '{kept}', which must start the viewer builds")
+                elif ".github/**" in excluded_at and ordered.index(kept) < excluded_at[".github/**"]:
+                    errors.append(f"{name}: {event} paths lists '{kept}' before '!.github/**', which would exclude it again")
+            by_event[event][name] = ordered
+    ignored = set()  # the excluded patterns, without their `!`
     for event, lists in by_event.items():
         if not lists:
             continue
         reference_name = next(iter(lists))
         reference = lists[reference_name]
-        ignored |= reference
         for name, patterns in lists.items():
-            ignored |= patterns
-            if patterns != reference:
-                errors.append(f"{name} {event}: paths-ignore differs from {reference_name} "
-                              f"(only here: {brief(patterns - reference)}; missing: {brief(reference - patterns)})")
+            ignored |= {pattern[1:] for pattern in patterns if pattern.startswith("!")}
+            if patterns != reference:  # the order counts: the last matching pattern decides
+                errors.append(f"{name} {event}: paths differs from {reference_name} "
+                              f"(only here: {brief(set(patterns) - set(reference))}; "
+                              f"missing: {brief(set(reference) - set(patterns))}; or in another order)")
     lint_trigger = triggers_of(workflows.get("ci-lint.yaml", {})).get("pull_request")
     if not isinstance(lint_trigger, dict) or "paths" not in lint_trigger:
         errors.append("ci-lint.yaml: pull_request has no paths")
     else:
         lint = set(pattern_list(lint_trigger["paths"]))
         for pattern in sorted(ignored - DOC_ONLY_IGNORES - lint):
-            errors.append(f"ci-lint.yaml: paths lacks '{pattern}', which the build workflows ignore")
+            errors.append(f"ci-lint.yaml: paths lacks '{pattern}', which the build workflows skip")
     return errors
 
 
 def main():
     errors = []
-    # No ignore pattern may hide a CI file (a build-* pattern once hid build-linux-lts.yaml).
+    # No ignore pattern may hide a CI file (a build-* pattern once hid a build workflow).
     ci_files = [p.relative_to(ROOT).as_posix() for p in (ROOT / ".github").rglob("*") if p.is_file()]
     ci_files += [p.relative_to(ROOT).as_posix() for p in (ROOT / "scripts").glob("ci_*")]
     result = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "--no-index", "--stdin", "-z"],
@@ -132,7 +149,7 @@ def main():
             documents[path] = yaml.safe_load(path.read_text(encoding="utf-8"))
         except yaml.YAMLError as error:
             errors.append(f"{path.relative_to(ROOT)}: {error}")
-    for name in (".github/build-platforms.json", "scripts/linux_lts_packages.json"):
+    for name in (".github/build-platforms.json",):
         path = ROOT / name
         if path.exists():
             try:

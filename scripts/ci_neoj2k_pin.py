@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
-"""Says whether autobuild.xml and the linux-lts list name a released neoj2k package yet.
+"""Says whether autobuild.xml names a released neoj2k package yet.
 
 usage: ci_neoj2k_pin.py [--output] [--require]
 
 The viewer builds with neo-j2k (USE_NEOJ2K, on by default), which needs the 3p-neoj2k package
-(https://github.com/anne-skydancer/3p-neoj2k): its release is pinned in autobuild.xml (linux64 and windows64) and in
-scripts/linux_lts_packages.json (linux64-lts). A placeholder entry (version 0.0.0.0, zero hashes) means the package
-has no release yet. With --require the script fails on a placeholder, so that a build stops at once with the reason
-instead of on a download that cannot work.
-
-The linux64-lts placeholder hash ends in 1, not 0: scripts/tests/test_linux_lts_packages.py refuses a linux-lts
-archive that repeats the linux64 one, and a placeholder is the only case where both would be the zero hash.
+(https://github.com/anne-skydancer/3p-neoj2k): its release is pinned in autobuild.xml (linux64, built on Ubuntu 24.04,
+and windows64). A placeholder entry (version 0.0.0.0, zero hashes) means the package has no release yet. With
+--require the script fails on a placeholder, so that a build stops at once with the reason instead of on a download
+that cannot work.
 
 Prints `ready=true` or `ready=false`; with --output also appends it to $GITHUB_OUTPUT; with --require exits 1 when it
 is false. Exits 1 when an entry is
 missing or inconsistent: a real version with a placeholder hash, a placeholder version with a real hash, or the two
 files disagreeing.
 """
-import json
 import os
 import pathlib
 import sys
@@ -43,7 +39,7 @@ def is_placeholder_hash(digest):
 
 
 def check(root):
-    """(ready, problems) for the autobuild.xml and scripts/linux_lts_packages.json under `root`."""
+    """(ready, problems) for the autobuild.xml under `root`."""
     root = pathlib.Path(root)
     problems = []
     installables = _value(ElementTree.parse(root / "autobuild.xml").getroot()[0])["installables"]
@@ -53,14 +49,6 @@ def check(root):
     version = entry.get("version", "")
     placeholder = version == PLACEHOLDER_VERSION
     archives = {name: platform["archive"] for name, platform in entry["platforms"].items()}
-    lts_path = root / "scripts" / "linux_lts_packages.json"
-    lts = json.loads(lts_path.read_text(encoding="utf-8"))["packages"].get("neoj2k") if lts_path.exists() else None
-    if lts is None:
-        problems.append("scripts/linux_lts_packages.json has no neoj2k entry")
-    else:
-        archives["linux64-lts"] = lts["linux64"]
-        if lts.get("version") != version:
-            problems.append(f"the linux-lts list says version {lts.get('version')}, autobuild.xml {version}")
     for name, archive in sorted(archives.items()):
         digest = archive.get("hash", "")
         if placeholder and not is_placeholder_hash(digest):

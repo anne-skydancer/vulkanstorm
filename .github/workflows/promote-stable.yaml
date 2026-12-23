@@ -2,7 +2,7 @@
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
 # On demand: promote published vkstorm-release packages to stable, without
-# rebuilding. stable then carries the Windows, Linux and Linux LTS packages of
+# rebuilding. stable then carries the Windows and Linux packages of
 # the releases named below. The previous stable becomes oldstable, and the
 # previous oldstable's packages go to archive/stable-installers
 # (scripts/ci_promote_stable.cjs, doc/release_channels.md).
@@ -16,13 +16,9 @@ on:
         type: string
         default: windows-latest
       linux:
-        description: Release to take the Linux (linux-latest, ubuntu-26.04) package from.
+        description: Release to take the Linux (linux-latest, Ubuntu 24.04 and newer) package from.
         type: string
         default: linux-latest
-      linux_lts:
-        description: Release to take the Linux LTS (Ubuntu 24.04) package from.
-        type: string
-        default: linux-lts
 
 permissions:
   contents: read
@@ -44,11 +40,10 @@ jobs:
         env:
           WINDOWS: ${{ inputs.windows }}
           LINUX: ${{ inputs.linux }}
-          LINUX_LTS: ${{ inputs.linux_lts }}
           DOWNLOADS_HIDDEN: ${{ vars.VKSTORM_DOWNLOADS_HIDDEN }}
         with:
           script: |
             const promote = require('./scripts/ci_promote_stable.cjs');
             await promote({ github, context, core, sources: {
-              windows: process.env.WINDOWS, linux: process.env.LINUX, 'linux-lts': process.env.LINUX_LTS,
+              windows: process.env.WINDOWS, linux: process.env.LINUX,
             }, hidden: String(process.env.DOWNLOADS_HIDDEN).trim().toLowerCase() === 'true' });

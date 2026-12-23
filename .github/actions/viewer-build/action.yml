@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026, Anne Skydancer (Vulkanstorm)
 #
-# The shared build steps of the one workflow per platform: build-windows.yaml,
-# build-linux.yaml and build-linux-lts.yaml (doc/release_channels.md). A
+# The shared build steps of the one workflow per platform: build-windows.yaml
+# and build-linux.yaml (doc/release_channels.md). A
 # composite action, so each build's check keeps its plain name. The
-# calling job checks the source out (full history), sets the build's env
-# (VIEWER_BUILD_TYPE, VIEWER_PACKAGE, AUTOBUILD_*) and, for linux-lts, runs
-# in the ubuntu:24.04 container; everything after the checkout is here. It
-# uploads <platform>-installer (Release) or <platform>-qualification-viewer,
+# calling job checks the source out (full history) and sets the build's env
+# (VIEWER_BUILD_TYPE, VIEWER_PACKAGE, AUTOBUILD_*); everything after the
+# checkout is here. The Linux build compiles against an Ubuntu 24.04 sysroot
+# (scripts/ci/linux-sysroot/). It uploads <platform>-installer (Release) or <platform>-qualification-viewer,
 # and <platform>-build-evidence.
 name: Shared build steps
 description: Build, check and upload one platform's viewer (doc/release_channels.md).
@@ -16,12 +16,8 @@ inputs:
     description: "The CMake build directory."
     required: false
     default: ""
-  gcc:
-    description: "Linux only: the GCC version to use; empty for the runner's newest."
-    required: false
-    default: ""
-  linux_flavor:
-    description: "Linux only: host (on the runner) or container (linux-lts)."
+  compiler:
+    description: "Linux only: the compiler, gcc-<major> (.github/build-platforms.json); the major is the sysroot's GCC."
     required: false
     default: ""
   max_glibc:
@@ -32,6 +28,10 @@ inputs:
     description: "Linux only: fail if anything needs a newer GLIBCXX; empty to report only."
     required: false
     default: ""
+  max_cxxabi:
+    description: "Linux only: fail if anything needs a newer CXXABI; empty to report only."
+    required: false
+    default: ""
   neoj2k:
     description: "'true' (the default) for USE_NEOJ2K on, neo-j2k as the J2C codec (cmake/NeoJ2K.cmake); 'false' for the OpenJPEG build (USE_NEOJ2K off), whose artifacts are named <platform>-openjpeg-..."
     required: false
@@ -40,12 +40,8 @@ inputs:
     description: "'true' (the default) links neo-j2k statically (NEOJ2K_STATIC on: built from the neo-j2k release source, no neoj2k.dll or libneoj2k.so, none of the 3p-neoj2k package's library used); 'false' links the package's shared library. Ignored when neoj2k is 'false'."
     required: false
     default: "true"
-  package_override:
-    description: "The checked-in package override to apply (linux-lts); empty for none."
-    required: false
-    default: ""
   package_suffix:
-    description: "Linux only: the package name's suffix (ubuntu-latest, ubuntu24.04)."
+    description: "Linux only: the package name's suffix (linux)."
     required: false
     default: ""
   platform:
@@ -55,37 +51,20 @@ inputs:
 runs:
   using: composite
   steps:
-    # linux-lts builds only with the line's linux64-lts package list: without
-    # it autobuild.xml's linux64 packages (built on ubuntu-26.04) would not
-    # link in ubuntu:24.04. Stop before anything else.
-    - name: Check the linux-lts package list
-      if: inputs.package_override != ''
-      shell: bash
-      env:
-        OVERRIDE: ${{ inputs.package_override }}
-      run: |
-        if [ ! -f "$OVERRIDE" ]; then
-          echo "::error file=$OVERRIDE::this line has no linux-lts package list yet ($OVERRIDE); it comes with the line's package update"
-          exit 1
-        fi
     # The hosted Ubuntu images leave about 16 GB free on / by the time the
     # viewer links, and the GCC LTO link of vulkanstorm-bin can need more
     # ("lto-wrapper: fatal error: write: No space left on device", for
     # example run 41989168080). Remove preinstalled toolchains this build never
-    # uses. In the ubuntu:24.04 job container (linux-lts) they are mounted
-    # under /host-free.
+    # uses.
     - name: Free runner disk space for the LTO link
       if: runner.os == 'Linux'
       shell: bash
       run: |
         set -uo pipefail
         echo "Before: $(df -h --output=avail / | tail -1) free on /"
-        if [ -d /host-free ]; then
-          for d in /host-free/*; do find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true; done
-        else
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift /usr/local/julia || true
-          sudo docker image prune --all --force >/dev/null 2>&1 || true
-        fi
+        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift /usr/local/julia || true
+        # The sysroot's image is pulled afterwards.
+        sudo docker image prune --all --force >/dev/null 2>&1 || true
         echo "After: $(df -h --output=avail / | tail -1) free on /"
 
     - name: Set source build number
@@ -103,40 +82,100 @@ runs:
         echo "revision=$build_revision" >> "$GITHUB_ENV"
         echo "AUTOBUILD_BUILD_ID=$build_revision" >> "$GITHUB_ENV"
         echo "Source $(git rev-parse HEAD): build $build_revision" >> "$GITHUB_STEP_SUMMARY"
-        # The github.workspace expression names the host path, not where a
-        # container sees the workspace; $GITHUB_WORKSPACE is right in both.
         echo "AUTOBUILD_VARIABLES_FILE=$GITHUB_WORKSPACE/.build-variables/variables" >> "$GITHUB_ENV"
         echo "AUTOBUILD_INSTALLABLE_CACHE=$GITHUB_WORKSPACE/.autobuild-installables" >> "$GITHUB_ENV"
 
     - uses: actions/setup-python@v7
-      if: inputs.linux_flavor != 'container'
       with:
         python-version: "3.11"
-    - name: Install Linux build dependencies
+    # The Linux build compiles with the runner's own compiler against the Ubuntu 24.04
+    # sysroot (scripts/ci/linux-sysroot/): the host holds the compiler and the build tools,
+    # no -dev package of the viewer's system libraries.
+    - name: Check the Linux compiler
       if: runner.os == 'Linux'
       shell: bash
       env:
-        VKSTORM_GCC: ${{ inputs.gcc }}
+        VKSTORM_COMPILER: ${{ inputs.compiler }}
       run: |
         set -euo pipefail
-        sudo apt-get -o Acquire::Retries=3 update
-        # linux-lts pins GCC 14 (Ubuntu 24.04's libstdc++). The host build
-        # takes the newest GCC its runner's Ubuntu ships: GCC 14 on 24.04,
-        # GCC 15 on 26.04.
-        gcc=$VKSTORM_GCC
-        if [ -z "$gcc" ]; then
-          for v in 15 14; do
-            if apt-get install -s "gcc-$v" "g++-$v" > /dev/null 2>&1; then gcc=$v; break; fi
-          done
+        [[ "$VKSTORM_COMPILER" =~ ^gcc-[0-9]+$ ]] || { echo "::error::the platform's compiler '$VKSTORM_COMPILER' is not gcc-<major>"; exit 1; }
+        major=${VKSTORM_COMPILER#gcc-}
+        if ! command -v "gcc-$major" >/dev/null || ! command -v "g++-$major" >/dev/null || ! command -v "gcc-ar-$major" >/dev/null; then
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y "gcc-$major" "g++-$major"
         fi
-        test -n "$gcc"
-        echo "Linux compiler: gcc-$gcc on $(. /etc/os-release && echo "$PRETTY_NAME")" >> "$GITHUB_STEP_SUMMARY"
-        sudo apt-get -o Acquire::Retries=3 install -y \
-          "gcc-$gcc" "g++-$gcc" build-essential pkg-config \
-          libgl1-mesa-dev libglu1-mesa-dev libpulse-dev libssl-dev \
-          libxinerama-dev libxrandr-dev libfontconfig1-dev libfreetype-dev
-        echo "CC=gcc-$gcc" >> "$GITHUB_ENV"
-        echo "CXX=g++-$gcc" >> "$GITHUB_ENV"
+        echo "Linux compiler: $("g++-$major" --version | head -n 1) on $(. /etc/os-release && echo "$PRETTY_NAME"), against the Ubuntu 24.04 sysroot" >> "$GITHUB_STEP_SUMMARY"
+        echo "CC=gcc-$major" >> "$GITHUB_ENV"
+        echo "CXX=g++-$major" >> "$GITHUB_ENV"
+        echo "VKSTORM_LINUX_COMPILER=$VKSTORM_COMPILER" >> "$GITHUB_ENV"
+
+    # The sysroot is built once per recipe (scripts/ci/linux-sysroot/make-sysroot.sh and
+    # packages.txt) and cached; a restored tarball is checked against the hash recorded
+    # when it was built.
+    - name: Restore the Ubuntu 24.04 sysroot
+      if: runner.os == 'Linux'
+      id: sysroot_cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/linux-sysroot-cache
+        key: linux-sysroot-noble-${{ hashFiles('scripts/ci/linux-sysroot/make-sysroot.sh', 'scripts/ci/linux-sysroot/container-install.sh', 'scripts/ci/linux-sysroot/packages.txt') }}
+    - name: Make the Ubuntu 24.04 sysroot
+      if: runner.os == 'Linux' && steps.sysroot_cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash scripts/ci/linux-sysroot/make-sysroot.sh "$RUNNER_TEMP/linux-sysroot-cache"
+    - name: Unpack and check the Ubuntu 24.04 sysroot
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        MAX_GLIBC: ${{ inputs.max_glibc }}
+        MAX_GLIBCXX: ${{ inputs.max_glibcxx }}
+        MAX_CXXABI: ${{ inputs.max_cxxabi }}
+      run: |
+        set -euo pipefail
+        cache="$RUNNER_TEMP/linux-sysroot-cache"
+        (cd "$cache" && sha256sum -c sysroot.tar.zst.sha256)
+        root="$RUNNER_TEMP/linux-sysroot"
+        rm -rf "$root"; mkdir -p "$root"
+        tar --zstd -xf "$cache/sysroot.tar.zst" -C "$root" --no-same-owner
+        echo "VKSTORM_SYSROOT=$root" >> "$GITHUB_ENV"
+        echo "PKG_CONFIG_SYSROOT_DIR=$root" >> "$GITHUB_ENV"
+        echo "PKG_CONFIG_LIBDIR=$root/usr/lib/x86_64-linux-gnu/pkgconfig:$root/usr/share/pkgconfig:$root/usr/lib/pkgconfig" >> "$GITHUB_ENV"
+        {
+          echo "### Ubuntu 24.04 sysroot"
+          echo "$(wc -l < "$root/SYSROOT-MANIFEST.txt") packages, snapshot $(awk '$1 == "snapshot" { print $2 }' scripts/ci/linux-sysroot/packages.txt); the list is in the build evidence."
+        } >> "$GITHUB_STEP_SUMMARY"
+        # The limits must be what the sysroot itself provides.
+        bash scripts/ci/linux-sysroot/check_sysroot_floor.sh "$root" "$MAX_GLIBC" "$MAX_GLIBCXX" "$MAX_CXXABI"
+
+    # A toy built with the toolchain file proves the compile and link against the sysroot (and the
+    # guard that it did not read the runner's /usr) before the viewer's long build starts.
+    - name: Prove the Linux toolchain on a toy
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        VKSTORM_MAX_GLIBC: ${{ inputs.max_glibc }}
+        VKSTORM_MAX_GLIBCXX: ${{ inputs.max_glibcxx }}
+        VKSTORM_MAX_CXXABI: ${{ inputs.max_cxxabi }}
+      run: |
+        set -euo pipefail
+        probe="$RUNNER_TEMP/sysroot-probe"
+        rm -rf "$probe"
+        cmake -S scripts/ci/linux-sysroot/probe -B "$probe" \
+          -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/scripts/ci/linux-sysroot/toolchain.cmake" \
+          -DCMAKE_BUILD_TYPE=Release -DCMAKE_VERBOSE_MAKEFILE=ON
+        cmake --build "$probe"
+        "$probe/probe_cxx"
+        "$probe/probe_c"
+        bash scripts/ci_report_glibc.sh "$probe"
+        bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$probe" "$CC"
+        # The guard must also fail when it should: a dependency file that names a runner header.
+        mkdir -p "$probe/contaminated/CMakeFiles/x.dir"
+        printf 'x.o: /usr/include/stdio.h \\\n /usr/include/c++/14/string\n' > "$probe/contaminated/CMakeFiles/x.dir/x.o.d"
+        if bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$probe/contaminated" "$CC" 2>/dev/null; then
+          echo "::error::the host-leak guard did not fail on a contaminated dependency file"
+          exit 1
+        fi
+        echo "The host-leak guard fails on a contaminated build, as it must."
 
     - name: Checkout locally qualified build variables
       uses: actions/checkout@v7
@@ -152,27 +191,6 @@ runs:
       # AUTOBUILD_WIN_VSTOOLSET for vsver 180" on every command; setting the variable cannot silence it. Upstream main
       # d8c6236eac is 3.10.2 plus those entries (secondlife/autobuild #61): install it until a release carries them.
       run: python -m pip install "autobuild @ git+https://github.com/secondlife/autobuild@d8c6236eac000eb301748ec6a1df3d0894309b4b" llsd
-
-    # The container's own CMake is 3.28; use the version of the hosted runners.
-    - name: Install CMake in the Linux container
-      shell: bash
-      if: inputs.linux_flavor == 'container'
-      run: |
-        python -m pip install cmake==4.4.4
-        cmake --version
-
-    # autobuild.xml names the packages built on ubuntu-26.04. The LTS build
-    # swaps in the 24.04-built ones listed, with their hashes, in the
-    # checked-in override; local builds and the normal CI build never read it.
-    # The override must name the same releases as autobuild.xml; checked
-    # here rather than in check-publication, so that a stale override stops
-    # only the build that uses it.
-    - name: Use the Ubuntu 24.04 packages
-      shell: bash
-      if: inputs.package_override != ''
-      run: |
-        python scripts/tests/test_linux_lts_packages.py
-        python scripts/ci_autobuild_override.py "${{ inputs.package_override }}"
 
     - name: Check installer version and payload
       shell: bash
@@ -224,6 +242,10 @@ runs:
           export LL_BUILD='/MD /O2 /Ob2 /std:c++20 /permissive- /Zc:wchar_t /Zi /GR /DLL_RELEASE=1 /DNDEBUG /D_SECURE_STL=0 /D_HAS_ITERATOR_DEBUGGING=0 /DWIN32 /D_WINDOWS /DLL_WINDOWS=1 /DUNICODE /D_UNICODE /DWINVER=0x0601 /D_WIN32_WINNT=0x0601 /DLL_OS_DRAGDROP_ENABLED=1 /DLIB_NDOF=1'
           options+=(-G 'Visual Studio 18 2026' -A x64 -DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=ON)
         else
+          # Ubuntu 24.04's headers and libraries, through the toolchain file (VKSTORM_SYSROOT and
+          # VKSTORM_LINUX_COMPILER are in the environment); -ffp-contract=off and the other compile
+          # flags are the viewer's own (indra/cmake/00-Common.cmake).
+          options+=(-DCMAKE_TOOLCHAIN_FILE:FILEPATH="$GITHUB_WORKSPACE/scripts/ci/linux-sysroot/toolchain.cmake")
           options+=(-DUSE_MESAZINK:BOOL=OFF -DUSE_INNOSETUP:BOOL=OFF)
         fi
         {
@@ -262,6 +284,9 @@ runs:
         if [[ "$VIEWER_BUILD_TYPE" == Release ]]; then
           python scripts/ci_release_config.py "$BUILD_DIRECTORY/CMakeCache.txt" "$RUNNER_OS"
         fi
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "$BUILD_DIRECTORY" "$CC"
+        fi
         python scripts/ci_viewer_version.py "$BUILD_DIRECTORY/newview/viewer_version.txt"
 
     - name: Compile statistics type coverage before viewer
@@ -276,9 +301,7 @@ runs:
     # The GCC LTO link of vulkanstorm-bin writes its temporary objects to
     # $TMPDIR. On a 26.04 host /tmp is an 8 GiB tmpfs, which overran
     # ("lto-wrapper: fatal error: write: Disk quota exceeded", run
-    # 40710871603), so the build uses disk-backed temporary space. A swap
-    # file can only be added outside a container; the container build links
-    # with the host's own 3 GiB swap.
+    # 40710871603), so the build uses disk-backed temporary space.
     - name: Prepare Linux temporary space and swap for the LTO link
       if: runner.os == 'Linux'
       shell: bash
@@ -292,9 +315,7 @@ runs:
         sudo mkdir -p "$base/vkstorm-tmp"
         sudo chown "$(id -u):$(id -g)" "$base/vkstorm-tmp"
         echo "TMPDIR=$base/vkstorm-tmp" >> "$GITHUB_ENV"
-        if [ -f /.dockerenv ]; then
-          echo "Building in a container: no swap file added"
-        elif [ "$(df --output=avail -k "$base" | tail -1)" -gt 67108864 ]; then
+        if [ "$(df --output=avail -k "$base" | tail -1)" -gt 67108864 ]; then
           sudo fallocate -l 24G "$base/vkstorm.swap"
           sudo chmod 600 "$base/vkstorm.swap"
           sudo mkswap "$base/vkstorm.swap"
@@ -315,19 +336,22 @@ runs:
       shell: bash
       run: python scripts/tests/check_cpucheck_obj.py "${{ inputs.directory }}"
 
-    # linux-lts fails if anything built or packaged needs more than Ubuntu
-    # 24.04 has: glibc 2.39, and GLIBCXX_3.4.33 from GCC 14's libstdc++.
-    # The ubuntu-26.04 build (linux-latest; no limits in its matrix entry) only reports.
+    # The Linux build fails if anything built or packaged needs more than Ubuntu
+    # 24.04 has: glibc 2.39, GLIBCXX_3.4.33 and CXXABI_1.3.15 from GCC 14's libstdc++
+    # (the platform's limits), or if the compile or link read the runner's /usr.
     - name: Check Linux glibc and libstdc++ requirements
       if: runner.os == 'Linux'
       shell: bash
       env:
         VKSTORM_MAX_GLIBC: ${{ inputs.max_glibc }}
         VKSTORM_MAX_GLIBCXX: ${{ inputs.max_glibcxx }}
-      run: bash scripts/ci_report_glibc.sh "${{ inputs.directory }}/newview"
+        VKSTORM_MAX_CXXABI: ${{ inputs.max_cxxabi }}
+      run: |
+        bash scripts/ci_report_glibc.sh "${{ inputs.directory }}/newview"
+        bash scripts/ci/linux-sysroot/check_host_leaks.sh "$VKSTORM_SYSROOT" "${{ inputs.directory }}" "$CC"
 
-    # The Linux packages of the two builds (stable carries both) would
-    # otherwise share one name: -ubuntu-latest, or -ubuntu24.04 for linux-lts.
+    # The Linux package gets the platform's suffix (-linux), the name that
+    # package.suffix in .github/build-platforms.json and the publish step look for.
     - name: Name the Linux package for its build
       if: runner.os == 'Linux' && env.VIEWER_PACKAGE == 'ON'
       shell: bash
@@ -394,6 +418,22 @@ runs:
         test "${#noise[@]}" = 1 || { echo "Expected one cloud_noise.vkcn in the package, found ${#noise[@]}" >&2; exit 1; }
         root="$(dirname "$(dirname "$(dirname "${noise[0]}")")")"
         python scripts/clouds/check_cloud_noise.py "${noise[0]}" --licences "$root/licenses" --read-only
+
+    # The loader of a real Ubuntu 24.04 over every ELF file of the viewer (the unpacked package of a
+    # Release build, the staged viewer of a qualification build): the claim "runs on Ubuntu 24.04"
+    # tested, not only derived from symbol versions.
+    - name: Check the Linux viewer against Ubuntu 24.04 (ldd)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "$VIEWER_PACKAGE" = ON ]; then
+          viewer="$RUNNER_TEMP/package-contents"
+        else
+          viewer="${{ inputs.directory }}/newview/packaged"
+        fi
+        test -d "$viewer" || { echo "::error::no staged Linux viewer at $viewer"; exit 1; }
+        bash scripts/ci/linux-sysroot/smoke_ldd.sh "$viewer" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Keep qualification builds free of installers
       if: env.VIEWER_PACKAGE != 'ON'
@@ -462,6 +502,14 @@ runs:
         path: |
           ${{ inputs.directory }}/newview/RelWithDebInfo/
           ${{ inputs.directory }}/newview/packaged/
+
+    - name: Upload the Linux sysroot's package list
+      if: always() && runner.os == 'Linux'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.platform }}-sysroot-manifest
+        if-no-files-found: ignore
+        path: ${{ runner.temp }}/linux-sysroot/SYSROOT-MANIFEST.txt
 
     - name: Upload build evidence
       if: always()
